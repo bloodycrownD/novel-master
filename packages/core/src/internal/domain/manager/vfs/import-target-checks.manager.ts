@@ -5,8 +5,8 @@
  * @module domain/manager/vfs/import-target-checks
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 
 export const ImportTargetChecks = {

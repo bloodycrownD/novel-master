@@ -14,7 +14,7 @@ import type { VfsContentStore } from "@/internal/domain/repo/vfs/port/vfs-conten
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import { Path } from "@/internal/common/path.js";
+import { Path } from "@/api/common/path.js";
 import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import type { WorkplaceRepository } from "@/internal/domain/repo/workplace/port/workplace.port.js";
 import { ReplaceResult } from "@/internal/domain/component/vfs/compute-replace-result.js";
@@ -24,10 +24,10 @@ import { WriteWithRevision } from "@/internal/domain/manager/vfs/write-with-revi
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import type { VfsRevisionSource } from "@/internal/domain/model/vfs/vfs-revision.js";
-import { assert } from "@/internal/common/assert.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { ErrorGuards } from "@/internal/errors/guards.js";
-import { Result } from "@/internal/errors/either.js";
+import { assert } from "@/api/common/assert.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { ErrorGuards } from "@/api/common/errors/guards.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 
@@ -159,7 +159,7 @@ export class RevisionAwareVfsService implements VfsService {
                 const entry = TdbcTransaction.unwrapOrRollback(await entryRepo.findByPath(normalized));
                 if (entry == null) {
                     if (!recursive) {
-                        // nm-throw: keep — 平台强制 P2：事务回调内失败靠抛错回滚，域失败由方法边界 catch 收进 Result.err。
+                        // nm-throw: keep — 本项目 tdbc 驱动的事务约定：conn.transaction 回调内失败靠抛错回滚（无 Result 形态），域失败由方法边界 catch（unwrapTxDomainError）收进 Result.err。
                         throw new AppError("VFS_NOT_FOUND", { path: normalized, detail: `Path not found: ${normalized}` });
                     }
                     // WHY: Worktree 可从子文件推断目录，但 vfs_entry 未必有 directory 行。
@@ -211,13 +211,13 @@ export class RevisionAwareVfsService implements VfsService {
                 const existing = TdbcTransaction.unwrapOrRollback(await entryRepo.findByPath(normalized));
                 // entry 缺失（已被 hardDelete）时直接抛 NOT_FOUND。
                 if (existing == null) {
-                    // nm-throw: keep — 平台强制 P2：事务回调内抛错驱动回滚，域失败由方法边界 catch 收进 Result.err。
+                    // nm-throw: keep — 本项目 tdbc 驱动的事务约定：conn.transaction 回调内抛错驱动回滚（无 Result 形态），域失败由方法边界 catch（unwrapTxDomainError）收进 Result.err。
                     throw new AppError("VFS_NOT_FOUND", { path: normalized, detail: `cannot resetHeadToVersion: entry missing for ${normalized}` });
                 }
 
                 const rev = TdbcTransaction.unwrapOrRollback(await revisionRepo.findByPathAndVersion(normalized, version));
                 if (rev == null || rev.status === "deleted") {
-                    // nm-throw: keep — 平台强制 P2：事务回调内抛错驱动回滚，域失败由方法边界 catch 收进 Result.err。
+                    // nm-throw: keep — 本项目 tdbc 驱动的事务约定：conn.transaction 回调内抛错驱动回滚（无 Result 形态），域失败由方法边界 catch（unwrapTxDomainError）收进 Result.err。
                     throw new AppError("VFS_NOT_FOUND", { path: normalized, detail: `cannot resetHeadToVersion: revision missing or deleted for ${normalized}@${version}` });
                 }
                 // 拨回不产新版本：head_version 指回所选全局版本行（§3.2 回滚/拨回语义）。
@@ -298,7 +298,7 @@ export class RevisionAwareVfsService implements VfsService {
                 // 旧路径的历史版本行不改写（「改名视为新文件的开始」）。
                 const found = TdbcTransaction.unwrapOrRollback(await entryRepo.findByPath(normalizedFrom));
                 if (found == null) {
-                    // nm-throw: keep — 平台强制 P2：事务回调内抛错驱动回滚，域失败由方法边界 catch 收进 Result.err。
+                    // nm-throw: keep — 本项目 tdbc 驱动的事务约定：conn.transaction 回调内抛错驱动回滚（无 Result 形态），域失败由方法边界 catch（unwrapTxDomainError）收进 Result.err。
                     throw new AppError("VFS_NOT_FOUND", { path: normalizedFrom, detail: `Path not found: ${normalizedFrom}` });
                 }
                 // head 的 content_hash 在改写**前**取（rename 后旧路径查不到）。

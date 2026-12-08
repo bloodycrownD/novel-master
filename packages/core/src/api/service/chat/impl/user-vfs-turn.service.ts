@@ -14,7 +14,7 @@ import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-
 import type { ToolRunner } from "@/internal/domain/manager/tool/tool-runner.manager.js";
 import { MutatingPaths } from "@/internal/domain/manager/tool/extract-mutating-paths.manager.js";
 import { MutatingPathHeads, MutatingPathRestoreCompositeError } from "@/internal/domain/manager/vfs/restore-mutating-path-heads.manager.js";
-import { AppError } from "@/internal/errors/app-error.js";
+import { AppError } from "@/api/common/errors/app-error.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import type { DefaultMessageCheckpointService } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";

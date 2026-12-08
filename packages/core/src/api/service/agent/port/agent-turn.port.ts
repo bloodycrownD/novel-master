@@ -8,9 +8,9 @@
  * @module api/service/agent/port/agent-turn
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
-import type { AgentRunResult } from "@/internal/domain/model/agent/agent-run-result.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
+import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import type { AgentTurnRuntimePort, RunAgentTurnOptions } from "../impl/run-agent-turn.service.js";
 
 /** 一次 agent 对话回合的定位（项目 + 会话）。 */

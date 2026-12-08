@@ -10,7 +10,7 @@
  */
 
 import {  outcomeValue  } from "../../helpers/outcome-value.js";
-import {  Result  } from "../../../src/internal/errors/either.js";
+import {  Result  } from "../../../src/api/common/errors/either.js";
 import {  unwrap, rejectsErr  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
@@ -23,13 +23,13 @@ import {  type AgentTurnRuntimePort  } from "../../../src/api/service/agent/impl
 import {  type LlmChatResult, type LlmStreamEvent  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import {  BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
+import {  BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
-import type { AbortScope } from "@/internal/domain/component/abort/abort-scope.js";
-import type { AgentAbortRegistry } from "@/internal/infra/abort/agent-abort-registry.js";
+import type { AbortScope } from "@/api/model/abort/abort-scope.js";
+import type { AgentAbortRegistry } from "@/api/model/abort/agent-abort-registry.js";
 import type { AgentStreamRegistry, AgentStreamRegistryHandle } from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
-import {  AppError, AppErrorOps  } from "@/internal/errors/app-error.js";
+import {  AppError, AppErrorOps  } from "@/api/common/errors/app-error.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

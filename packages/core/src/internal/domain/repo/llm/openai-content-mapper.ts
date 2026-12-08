@@ -6,11 +6,11 @@
  * @module domain/repo/llm/openai-content-mapper
  */
 
-import { Guards } from "@/internal/common/guards.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { ContentBlock } from "@/internal/domain/model/chat/content-block.js";
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
+import { Guards } from "@/api/common/guards.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { ContentBlock } from "@/api/model/chat/content-block.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { DegradedToolCall, LlmStreamEvent } from "@/internal/domain/model/llm/llm-protocol-types.js";
 import { InlineThinkingParser } from "./inline-thinking-parser.js";
 import { StreamPartialBlocks } from "./stream-partial-blocks.js";

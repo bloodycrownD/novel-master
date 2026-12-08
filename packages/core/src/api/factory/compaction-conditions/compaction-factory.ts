@@ -9,9 +9,9 @@ import { CompositeConditionTrigger } from "@/internal/domain/component/compactio
 import { VisibleFloorTrigger } from "@/internal/domain/component/compaction-conditions/visible-floor.trigger.js";
 import { TokenRatioConditionTrigger } from "@/internal/domain/manager/compaction-conditions/token-ratio-trigger.manager.js";
 import type { CompactionConditionTrigger, CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
-import { DEFAULT_HIDE_START_DEPTH } from "@/internal/domain/model/compaction-conditions/compaction-conditions.js";
+import { DEFAULT_HIDE_START_DEPTH } from "@/api/model/compaction-conditions/compaction-conditions.js";
 import type { TokenizerFamilyRegistry } from "@/internal/domain/repo/tokenizer/port/tokenizer-family-registry.port.js";
-import { Result } from "@/internal/errors/either.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { ProviderModelService } from "@/api/service/provider/port/provider-model.port.js";
 import { PromptTokenUsage } from "@/api/service/tokenizer/impl/prompt-usage.service.js";
 import { createKkvService } from "@/api/factory/kkv/create-kkv-service.js";

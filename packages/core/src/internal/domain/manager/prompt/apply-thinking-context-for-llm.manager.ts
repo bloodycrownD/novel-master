@@ -21,7 +21,7 @@
  * @module domain/manager/prompt/apply-thinking-context-for-llm
  */
 
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
 
 /** 剥离选项。 */

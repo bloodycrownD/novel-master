@@ -5,8 +5,8 @@
  */
 
 import iconv from "iconv-lite";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 
 /** GPBF bit 11：文件名与注释使用 UTF-8（EFS）。 */
 export const ZIP_GPBF_UTF8_EFS = 0x0800;

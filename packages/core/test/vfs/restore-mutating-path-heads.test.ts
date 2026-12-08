@@ -7,7 +7,7 @@ import {  describe, it  } from "node:test";
 
 import {  MutatingPathHeads  } from "../../src/internal/domain/manager/vfs/restore-mutating-path-heads.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
-import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 
 novelMasterTestFixture();

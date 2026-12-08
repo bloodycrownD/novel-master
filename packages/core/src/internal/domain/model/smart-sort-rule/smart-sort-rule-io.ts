@@ -16,10 +16,10 @@
  */
 
 import { z } from "zod";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import { SerializationDecode } from "@/internal/common/serialization/decode.js";
-import { SMART_SORT_CAPTURE_KINDS, type SmartSortCaptureKind, type SmartSortRule } from "./smart-sort-rule.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import { SerializationDecode } from "@/api/common/serialization/decode.js";
+import { SMART_SORT_CAPTURE_KINDS, type SmartSortCaptureKind, type SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 
 /** Current bundle document schema version. */
 export const SMART_SORT_RULE_BUNDLE_SCHEMA_VERSION = 2;

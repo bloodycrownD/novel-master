@@ -9,33 +9,36 @@
  * @module domain/manager/chat/message.manager
  */
 
-import { Random } from "@/internal/common/random.js";
+import { Random } from "@/api/common/random.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { MessageContentParse } from "@/internal/domain/component/chat/content/parse-message-content.js";
-import type { MessageContent } from "@/internal/domain/model/chat/content-block.js";
-import type { ChatMessageData, ChatMessageHeader, MessageAttachment } from "@/internal/domain/model/chat/message.js";
+import type { MessageContent } from "@/api/model/chat/content-block.js";
+import type { ChatMessageData, ChatMessageHeader, MessageAttachment } from "@/api/model/chat/message.js";
 import { ChatMessage } from "@/internal/domain/component/chat/message/chat-message.js";
-import type { ChatSession } from "@/internal/domain/model/chat/session.js";
-import { messageAttachmentsSchema } from "@/internal/domain/model/chat/message-attachment.schema.js";
+import type { ChatSession } from "@/api/model/chat/session.js";
+import { messageAttachmentsSchema } from "@/api/model/chat/message-attachment.schema.js";
 import type { MessageRepository } from "@/internal/domain/repo/chat/port/message.port.js";
 import type { SessionRepository } from "@/internal/domain/repo/chat/port/session.port.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
-import type { LongTaskHooks } from "@/internal/domain/component/abort/abort-scope.js";
-import type { Outcome } from "@/internal/errors/outcome.js";
+import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import type { MessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/port/message-checkpoint.port.js";
-import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { SESSION_KKV_DOMAIN_BACKFILL_CURSOR, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import { createSessionKkvService } from "@/internal/domain/repo/session-kkv/create-session-kkv-service.js";
 import { TruncateTail } from "@/internal/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.js";
 import { createTruncateTailDeps } from "@/internal/domain/manager/message-checkpoint/checkpoint-repo-deps.manager.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import { SqliteUsageRecordRepository } from "@/internal/domain/repo/usage/impl/sqlite-usage-record.repository.js";
+import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
+import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 import { UsageRecord } from "@/internal/domain/component/usage/build-usage-record.js";
-import { MessageLedger } from "@/internal/domain/manager/chat/message-ledger.manager.js";
 import { MessageDeletionChain } from "@/internal/domain/manager/chat/message-deletion-chain.manager.js";
 import { MessageFork } from "@/internal/domain/manager/chat/message-fork.manager.js";
 
@@ -49,6 +52,20 @@ export interface MessageManagerDeps {
     readonly vfs: VfsEntryRepository;
     readonly checkpoints: MessageCheckpointRepository;
 }
+
+/** {@link DefaultMessageManager.append} 的可选列。 */
+export type MessageAppendOptions = {
+    provider?: string | null;
+    /** 厂商模型 id（写入 `model_name` 列，统计页接续/筛选用）。 */
+    modelName?: string | null;
+    /** 服务商配置 id（写入 `provider_id` 列，写入时快照，供 provider×model 维度统计）。 */
+    providerId?: string | null;
+    raw?: Record<string, unknown> | null;
+    /** 结构化附件；写入 `attachments_json`，不写入 `content_json`。 */
+    attachments?: readonly MessageAttachment[];
+    /** LLM token usage（assistant message 持久化）。 */
+    usage?: MessageUsage;
+};
 
 /**
  * Message manager with monotonic `seq` and fork support.
@@ -120,23 +137,7 @@ export class DefaultMessageManager {
         return Result.ok(message);
     }
 
-    async append(
-        sessionId: string,
-        role: string,
-        content: MessageContent,
-        options?: {
-            provider?: string | null;
-            /** 厂商模型 id（写入 `model_name` 列，统计页接续/筛选用）。 */
-            modelName?: string | null;
-            /** 服务商配置 id（写入 `provider_id` 列，写入时快照，供 provider×model 维度统计）。 */
-            providerId?: string | null;
-            raw?: Record<string, unknown> | null;
-            /** 结构化附件；写入 `attachments_json`，不写入 `content_json`。 */
-            attachments?: readonly MessageAttachment[];
-            /** LLM token usage（assistant message 持久化）。 */
-            usage?: MessageUsage;
-        }
-    ): Promise<Result<ChatMessageData, AppError>> {
+    async append(sessionId: string, role: string, content: MessageContent, options?: MessageAppendOptions): Promise<Result<ChatMessageData, AppError>> {
         const session = await this.deps.sessions.findById(sessionId);
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
@@ -169,10 +170,27 @@ export class DefaultMessageManager {
             ...(attachments != null ? { attachments } : {}),
             ...(options?.usage != null ? { usage: options.usage } : {}),
         };
-        // 记账点（唯一）的事务体（消息 + 账本同事务）在 MessageLedger。
+        // 记账点（唯一）：带 token 真值的 assistant 消息与账本行同事务落库——
+        // chat_message 九列照写不停写（上下文占用 chip 与 session_run_state 依赖
+        // 它，那是「会话内容属性」，随会话删），usage_record 另起一行作「账本」
+        // （永续，删除链不碰），统计读口改打账本后数字不再随删除归零。
+        // 无 token 真值（prompt/completion 皆空）与无 usage 的消息不写账本。
+        // 两条分支都在事务内触碰会话 updated_at_ms（会话活动时间 = 列表相对时间
+        // 与回退规则的依据；只更新消息所属行，子会话的消息不冒泡到父会话）。
+        // 事务内必须用 tx 句柄建仓储：根连接在事务持有连接互斥锁期间不可用
+        // （tdbc 驱动 mutex 语义），与 delete() 的多表同事务写法一致。
         const usageRecord = UsageRecord.buildFromMessage(message);
         await this.deps.conn.transaction(async (tx) => {
-            await MessageLedger.appendInTransaction(tx, { message, usageRecord });
+            const messageRows = new SqliteMessageRepository(tx);
+            const sessions = new SqliteSessionRepository(tx);
+            if (usageRecord == null) {
+                await messageRows.insert(message);
+                await sessions.touchUpdatedAt(message.sessionId, message.createdAtMs);
+            } else {
+                await messageRows.insert(message);
+                await new SqliteUsageRecordRepository(tx).insert(usageRecord);
+                await sessions.touchUpdatedAt(message.sessionId, message.createdAtMs);
+            }
         });
         // 消息「增」不再失效 API 占用（统计优先口径，2026-09-29 真机复验拍板）：
         // 纯追加由读口的「基线 + anchorSeq 之后追加消息的增量估算」覆盖（metric
@@ -276,10 +294,20 @@ export class DefaultMessageManager {
         }
 
         if (afterMessageId == null) {
-            // anchor 为 null → 清空整 session：清空事务体（产出写集合的读留在事务内）
-            // 在 MessageDeletionChain.clearSessionInTransaction。
+            // anchor 为 null → 清空整 session：窄投影读口（1 列 id）替掉 21 列全量
+            // 读，且读移进写事务——旧形态读在事务外，读到 id 集合之后新 append 的
+            // 消息会被 deleteBySession 删掉、但它的 checkpoint 不在 ids 里 ⇒ 孤儿
+            // checkpoint。产出的 ids 就是要删的写集合，按「产出写集合的读必须留在
+            // 事务内」处理。
             await this.deps.conn.transaction(async (tx) => {
-                await MessageDeletionChain.clearSessionInTransaction(tx, sessionId);
+                const messageRows = new SqliteMessageRepository(tx);
+                const ids = await messageRows.listIdsBySession(sessionId);
+                if (ids.length > 0) {
+                    // 发生删除即清 backfill 游标（清空重聊场景 seq 全量复用，防线同 delete）。
+                    await new SqliteSessionKkvRepository(tx).clearDomain(sessionId, SESSION_KKV_DOMAIN_BACKFILL_CURSOR);
+                    await new SqliteMessageCheckpointRepository(tx).deleteCheckpointsForMessages(sessionId, ids);
+                }
+                await messageRows.deleteBySession(sessionId);
             });
             // 清空整 session 也删了全部锚点：提交后安排清理（安排点②）。
             Maintenance.schedule(this.deps.conn, "version-cleanup", "checkpoint-record-gc");

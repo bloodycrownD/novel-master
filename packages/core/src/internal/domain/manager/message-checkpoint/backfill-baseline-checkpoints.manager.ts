@@ -13,10 +13,10 @@ import type { CheckpointPayloadRecord } from "../../component/message-checkpoint
 import type { MessageCheckpointRepository } from "../../repo/message-checkpoint/port/message-checkpoint.port.js";
 import type { CheckpointRepoDeps } from "./checkpoint-repo-deps.manager.js";
 import type { MessageRepository } from "@/internal/domain/repo/chat/port/message.port.js";
-import type { ChatMessageHeader } from "@/internal/domain/model/chat/message.js";
+import type { ChatMessageHeader } from "@/api/model/chat/message.js";
 import type { SessionKkvRepository } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
-import { BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
-import { Result } from "@/internal/errors/either.js";
+import { BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR } from "@/api/model/session-kkv/session-kkv-domains.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { IntegrityRepairOperation } from "@/internal/domain/model/message-checkpoint/integrity-repair-operation.js";
 
 /**

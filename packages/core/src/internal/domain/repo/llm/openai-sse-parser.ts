@@ -7,7 +7,7 @@
  * @module domain/repo/llm/openai-sse-parser
  */
 
-import { Guards } from "@/internal/common/guards.js";
+import { Guards } from "@/api/common/guards.js";
 import type { LlmStreamEvent } from "@/internal/domain/model/llm/llm-protocol-types.js";
 import { OpenAiMapper } from "./openai-content-mapper.js";
 import { SseJsonEvents } from "./sse-json-events.js";

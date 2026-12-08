@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 import {  AnthropicMapper  } from "@/internal/domain/repo/llm/anthropic-content-mapper.js";
 import {  OpenAiMapper  } from "@/internal/domain/repo/llm/openai-content-mapper.js";
 import {  GeminiMapper  } from "@/internal/domain/repo/llm/gemini-content-mapper.js";

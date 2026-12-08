@@ -7,7 +7,7 @@
  * @module domain/repo/llm/stream-partial-blocks
  */
 
-import type { ContentBlock } from "@/internal/domain/model/chat/content-block.js";
+import type { ContentBlock } from "@/api/model/chat/content-block.js";
 import type { LlmStreamEvent } from "@/internal/domain/model/llm/llm-protocol-types.js";
 
 type StreamPartialToolUse = {

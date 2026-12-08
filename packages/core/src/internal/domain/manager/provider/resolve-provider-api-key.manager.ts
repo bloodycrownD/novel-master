@@ -4,9 +4,9 @@
  * @module domain/manager/provider/resolve-provider-api-key
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import { ProviderModel, type LlmProvider } from "@/internal/domain/model/provider/provider.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import { ProviderModel, type LlmProvider } from "@/api/model/provider/provider.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
 import { BuiltinProviders } from "../../model/provider/builtin-providers.js";
 
@@ -27,14 +27,5 @@ export const ProviderApiKey = {
             return Result.ok(fallback);
         }
         return Result.err(new AppError("PROVIDER_API_KEY_NOT_SET", { detail: `API key not set for provider ${provider.id}. Configure it in provider settings.`, providerId: provider.id }));
-    },
-
-    /** list/UI 是否应把该服务商视为已配置可用 API key。 */
-    async isConfigured(provider: Pick<LlmProvider, "id" | "secretRef" | "builtinKey">, secretStore: SecretStore): Promise<boolean> {
-        const ref = ProviderModel.resolveApiKeySecretRef(provider);
-        if (await secretStore.has(ref)) {
-            return true;
-        }
-        return provider.builtinKey != null && BuiltinProviders.defaultApiKey(provider.builtinKey) != null;
     },
 } as const;

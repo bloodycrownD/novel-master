@@ -9,8 +9,8 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
-import type { AbortSignalView } from "@/internal/domain/component/abort/abort-scope.js";
-import type { AbortReason } from "@/internal/errors/outcome.js";
+import type { AbortSignalView } from "@/api/model/abort/abort-scope.js";
+import type { AbortReason } from "@/api/common/errors/outcome.js";
 
 /** 等 onCancel 回调；1s 兜底避免实现回归时整条测试挂死。 */
 function waitForCancel(view: Pick<AbortSignalView, "onCancel">): Promise<AbortReason | "__not_fired__"> {

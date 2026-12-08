@@ -9,9 +9,9 @@ import { TextBlocks } from "@novel-master/core/model/chat";
 import {  MessageBodyText  } from "../../src/internal/domain/component/chat/content/message-body-text.js";
 import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
 import {  SessionKkvServiceFactory  } from "../../src/api/factory/session-kkv/create-session-kkv-service.js";
-import {  AttachmentChip  } from "../../src/internal/domain/component/chat/presentation/attachment-chip.js";
-import {  CORE_CATALOGS  } from "../../src/internal/i18n/index.js";
-import {  createTranslator  } from "../../src/internal/common/i18n.js";
+import {  AttachmentChip  } from "@/api/model/chat/presentation/attachment-chip.js";
+import {  CORE_CATALOGS  } from "../../src/api/common/i18n/index.js";
+import {  createTranslator  } from "../../src/api/common/i18n.js";
 
 const zhT = createTranslator(CORE_CATALOGS, "zh-CN");
 // descriptor 化兼容 shim：断言保持旧字符串口径（zh 渲染逐字一致）。
@@ -19,9 +19,9 @@ const formatStatusLabelFromAttachment = (a: Parameters<typeof AttachmentChip.fro
     const d = AttachmentChip.fromAttachment(a, options);
     return d == null ? null : (zhT(d as never) as string);
 };
-import type { ChatMessageData } from "../../src/internal/domain/model/chat/message.js";
-import type { MessageAttachment } from "../../src/internal/domain/model/chat/message-attachment.schema.js";
-import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/internal/domain/model/session-kkv/session-kkv-domains.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
+import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  WorkplaceServiceFactory  } from "../../src/api/factory/workplace/create-workplace-service.js";
 import {  RuleSnapshot  } from "../../src/internal/domain/manager/workplace/refresh-rule-snapshot.manager.js";

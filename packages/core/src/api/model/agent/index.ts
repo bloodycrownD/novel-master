@@ -5,7 +5,7 @@
  * @module api/model/agent
  */
 
-export type { AgentDefinition, AgentDefinitionPatch, AgentToolPolicy } from "@/internal/domain/model/agent/agent-definition.js";
-export type { AgentRunResult } from "@/internal/domain/model/agent/agent-run-result.js";
-export { DEFAULT_SUBAGENT_DEFINITION, GENERAL_AGENT_ID } from "@/internal/domain/model/agent/general-agent.js";
-export { PENDING_RUN_ID } from "@/internal/domain/component/agent/agent-run-lifecycle-helpers.js";
+export type { AgentDefinition, AgentDefinitionPatch, AgentToolPolicy } from "./agent-definition.js";
+export type { AgentRunResult } from "./agent-run-result.js";
+export { DEFAULT_SUBAGENT_DEFINITION, GENERAL_AGENT_ID } from "./general-agent.js";
+export { PENDING_RUN_ID } from "./pending-run-id.js";

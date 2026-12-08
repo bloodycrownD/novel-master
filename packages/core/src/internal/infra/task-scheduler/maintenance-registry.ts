@@ -16,7 +16,7 @@
  */
 
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 
 const log = LogFactory.create("maintenance");
 

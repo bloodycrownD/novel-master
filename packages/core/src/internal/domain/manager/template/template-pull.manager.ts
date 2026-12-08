@@ -9,8 +9,8 @@
 
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { SessionWorkspaceInit } from "@/internal/domain/manager/template/initialize-session-workspace.manager.js";
 import { SessionWorkspacePush } from "@/internal/domain/manager/template/push-session-workspace.manager.js";

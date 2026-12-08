@@ -7,6 +7,6 @@
  * @module api/model/search
  */
 
-export type { SearchEngineTemplate, CustomEngineDef } from "@/internal/domain/component/tool/search/types.js";
-export type { SearchConfigPublic, SearchConfigStore } from "@/internal/domain/manager/tool/search/search-config.manager.js";
-export { PRESET_ENGINE_TEMPLATES } from "@/internal/domain/component/tool/search/preset-templates.js";
+export type { SearchEngineTemplate, CustomEngineDef } from "./search-engine-template.js";
+export type { SearchConfigPublic, SearchConfigStore } from "./search-config-store.js";
+export { PRESET_ENGINE_TEMPLATES } from "./preset-templates.js";

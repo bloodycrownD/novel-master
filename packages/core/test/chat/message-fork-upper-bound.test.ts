@@ -6,7 +6,7 @@
  * 立刻失真（RULE「给读路径换实现后观测面必须同步换」）。
  */
 import {  outcomeValue  } from "../helpers/outcome-value.js";
-import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";

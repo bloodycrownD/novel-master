@@ -4,7 +4,7 @@
  * @module domain/manager/message-checkpoint/restore-path-model
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
 import type { VfsContentStore } from "@/internal/domain/repo/vfs/port/vfs-content-store.port.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import type { VfsRevisionRepository, VfsRevisionPointerMeta } from "@/internal/domain/repo/vfs/port/vfs-revision.port.js";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  describe, it  } from "node:test";
-import {  Result  } from "../../src/internal/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
 import {  AgentServiceFactory  } from "@novel-master/core/factory";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";

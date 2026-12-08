@@ -1,5 +1,5 @@
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
-import {  Result  } from "../../src/internal/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  z  } from "zod";
@@ -8,7 +8,7 @@ import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/too
 import {  ChatServiceFactory  } from "@novel-master/core/factory";
 import {  SessionKkvServiceFactory  } from "../../src/api/factory/session-kkv/create-session-kkv-service.js";
 import {  WorkplaceServiceFactory  } from "../../src/api/factory/workplace/create-workplace-service.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY  } from "../../src/internal/domain/model/session-kkv/session-kkv-domains.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
@@ -22,7 +22,7 @@ import {  SqliteMessageCheckpointRepository as CheckpointRepo  } from "../../src
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
 import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
-import { Hash } from "@/internal/common/hash.js";
+import { Hash } from "@/api/common/hash.js";
 import {  UserVfsTurnOps  } from "../../src/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js";
 import {  MessageCheckpointFactory  } from "../../src/api/factory/message-checkpoint/message-checkpoint-factory.js";
 import type { UserVfsTurnServiceDeps } from "../../src/api/service/chat/impl/user-vfs-turn.service.js";

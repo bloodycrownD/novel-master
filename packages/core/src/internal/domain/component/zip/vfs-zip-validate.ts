@@ -4,8 +4,8 @@
  * @module domain/component/zip/vfs-zip-validate
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { VfsZipPath } from "./vfs-zip-path.js";
 
 // 闸门常量搬到 vfs-zip-limits.ts（解析器也要用同一组值，独立成模块才能避免

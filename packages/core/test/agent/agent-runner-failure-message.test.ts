@@ -15,7 +15,7 @@
  */
 
 import assert from "node:assert/strict";
-import {  Result  } from "../../src/internal/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
 import {  describe, it  } from "node:test";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
@@ -31,7 +31,7 @@ import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js"
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
-import {  AppError, AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";
 import type { VfsService } from "@novel-master/core/service/vfs";

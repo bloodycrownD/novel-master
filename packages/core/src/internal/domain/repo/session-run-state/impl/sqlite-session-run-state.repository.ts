@@ -9,8 +9,8 @@ import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { SessionRunStateSql } from "@/internal/generated/sql/session-run-state/session_run_state.mapper.generated.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import type { Row } from "@/internal/infra/tdbc/types.js";
-import { Coerce } from "@/internal/common/coerce.js";
-import type { SessionRunState, SessionRunStatus } from "../../../model/session-run-state/session-run-state.js";
+import { Coerce } from "@/api/common/coerce.js";
+import type { SessionRunState, SessionRunStatus } from "@/api/model/session-run-state/session-run-state.js";
 import type { SessionRunStateRepository } from "../port/session-run-state.port.js";
 
 function rowToState(row: Row): SessionRunState {

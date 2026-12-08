@@ -1,6 +1,6 @@
-import {  AppErrorOps, type AppError  } from "@/internal/errors/app-error.js";
-import {  AppError  } from "@/internal/errors/app-error.js";
-import {  Result  } from "@/internal/errors/either.js";
+import {  AppErrorOps, type AppError  } from "@/api/common/errors/app-error.js";
+import {  AppError  } from "@/api/common/errors/app-error.js";
+import {  Result  } from "@/api/common/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";

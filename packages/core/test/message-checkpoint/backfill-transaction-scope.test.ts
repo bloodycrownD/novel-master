@@ -21,7 +21,7 @@ import {  after, before, describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  SqliteWorkplaceRepository  } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import type { WorkplaceRepository } from "@/internal/domain/repo/workplace/port/workplace.port.js";
-import type { WorkplaceDirRule } from "@/internal/domain/model/workplace/workplace-types.js";
+import type { WorkplaceDirRule } from "@/api/model/workplace/workplace-types.js";
 import {  VfsZipBuild  } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
 import {  MessageCheckpointFactory  } from "@novel-master/core/factory";
 import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";

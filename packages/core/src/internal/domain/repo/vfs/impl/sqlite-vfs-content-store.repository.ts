@@ -5,12 +5,12 @@
  */
 
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { SqlValue } from "@/internal/infra/tdbc/types.js";
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
-import { Hash } from "@/internal/common/hash.js";
+import { Hash } from "@/api/common/hash.js";
 import { ZlibCodec, VFS_CONTENT_ENCODING_ZLIB } from "../../../component/common/zlib-codec.js";
 import { decodedContentCache } from "@/internal/infra/content-cache/logic/decoded-content-cache.js";
 import { VfsContentStoreSql } from "@/internal/generated/sql/vfs/vfs_content_store.mapper.generated.js";

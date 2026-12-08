@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  TokenFormat  } from "../../../src/internal/common/token-format.js";
+import {  TokenFormat  } from "../../../src/api/common/token-format.js";
 // 公开子路径直出的同一个 namespace（p22 起从 @novel-master/core/common 出，单源直连）。
 import {  TokenFormat as TokenFormatViaProvider  } from "@novel-master/core/common";
 

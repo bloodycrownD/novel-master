@@ -24,7 +24,7 @@ import {  SqliteWorkplaceRepository  } from "@/internal/domain/repo/workplace/im
 import type {
     WorkplaceDirRule,
     WorkplaceFileRule,
-} from "@/internal/domain/model/workplace/workplace-types.js";
+} from "@/api/model/workplace/workplace-types.js";
 
 import {  CountingTdbcConnection, SqlCounter  } from "../helpers/sql-counting-connection.js";
 

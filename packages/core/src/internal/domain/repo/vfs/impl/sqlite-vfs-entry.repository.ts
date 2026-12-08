@@ -12,18 +12,18 @@
  */
 
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
-import { Coerce } from "@/internal/common/coerce.js";
-import { Path } from "@/internal/common/path.js";
+import { Coerce } from "@/api/common/coerce.js";
+import { Path } from "@/api/common/path.js";
 import { SqliteVfsContentStore } from "./sqlite-vfs-content-store.repository.js";
 import type { VfsContentStore } from "../port/vfs-content-store.port.js";
 import { StoredContent } from "../resolve-stored-content.js";
 import type { VfsEntry, VfsEntryKind } from "../../../model/vfs/vfs-entry.js";
 import type { VfsContentSize } from "../../../model/vfs/vfs-content-size.js";
-import type { VfsListEntry } from "../../../model/vfs/vfs-list-entry.js";
+import type { VfsListEntry } from "@/api/model/vfs/vfs-list-entry.js";
 import type { VfsDeleteOptions, VfsListOptions } from "../../../model/vfs/vfs-options.js";
 import type { VfsEntryRepository } from "../port/vfs-entry.port.js";
 import { VfsEntrySql } from "@/internal/generated/sql/vfs/vfs_entry.mapper.generated.js";

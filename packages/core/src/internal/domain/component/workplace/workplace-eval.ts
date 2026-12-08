@@ -4,10 +4,10 @@
  * @module domain/component/workplace/workplace-eval
  */
 
-import type { DisplayState, FillPolicy, InclusionMode, SortField, SortOrder, WorkplaceDirRule } from "../../model/workplace/workplace-types.js";
-import { DEFAULT_WORKPLACE_DIR_RULE } from "../../model/workplace/default-dir-rule.js";
-import { Path } from "@/internal/common/path.js";
-import { Number } from "@/internal/common/number.js";
+import type { DisplayState, FillPolicy, InclusionMode, SortField, SortOrder, WorkplaceDirRule } from "@/api/model/workplace/workplace-types.js";
+import { DEFAULT_WORKPLACE_DIR_RULE } from "@/api/model/workplace/default-dir-rule.js";
+import { Path } from "@/api/common/path.js";
+import { Number } from "@/api/common/number.js";
 import { SmartSort, type CompiledSmartSortRule, type SmartSortKeyCache } from "./smart-sort.js";
 
 /** File metadata used for sorting within a directory. */

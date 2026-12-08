@@ -12,8 +12,8 @@
 
 import type { AgentSession } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 
 /**
  * 评估持久化的压缩条件（OR 触发器），命中时由调用方直调 `runCompaction`。

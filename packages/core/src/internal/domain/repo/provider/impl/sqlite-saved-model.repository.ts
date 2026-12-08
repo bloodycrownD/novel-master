@@ -9,10 +9,10 @@ import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { LlmSavedModelSql } from "@/internal/generated/sql/provider/llm_saved_model.mapper.generated.js";
 import type { Row } from "@/internal/infra/tdbc/types.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { SavedModelSettingsJson } from "../../../model/provider/saved-model-settings-from-json.js";
-import type { SavedModel } from "../../../model/provider/saved-model.js";
+import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import type { SavedModelRepository } from "../port/saved-model.port.js";
 
 /** 行 → 实体转码：settings 解码失败经 `Result.err` 原样接力（坏行按仓储边界上报）。 */

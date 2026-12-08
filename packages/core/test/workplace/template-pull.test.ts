@@ -19,7 +19,7 @@ import {  SessionKkvServiceFactory  } from "@/api/factory/session-kkv/create-ses
 // ⚠️ 该 pending 集合是**按进程共享**的：settle 会连带等掉本进程其它用例的在途
 // 回填。这在本文件无害（多等而已），但别把它当「只等本次组装」。
 import {  FileCache  } from "@/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY  } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 

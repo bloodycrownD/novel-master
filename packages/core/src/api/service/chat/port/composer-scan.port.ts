@@ -7,7 +7,7 @@
  * @module api/service/chat/port/composer-scan
  */
 
-import type { MessageAttachment } from "@/internal/domain/model/chat/message-attachment.schema.js";
+import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 
 /** 附件扫描服务（发送链 `@path` / `$技能` 扫描与按 path 去重合并）。 */
 export interface ChatAttachmentScanService {

@@ -26,7 +26,7 @@
  * @module domain/component/tool/tool-path-policy
  */
 
-import { Path } from "@/internal/common/path.js";
+import { Path } from "@/api/common/path.js";
 
 /** 约定：tool input 顶层这些字段出现时一律视为路径参与校验。 */
 const PATH_FIELDS = ["path", "from", "to"] as const;

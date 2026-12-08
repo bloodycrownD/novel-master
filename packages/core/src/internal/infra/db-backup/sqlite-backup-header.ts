@@ -9,8 +9,8 @@
  * @module infra/db-backup/sqlite-backup-header
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 
 const SQLITE_MAGIC = "SQLite format 3";
 const SQLITE_HEADER_BYTES = 16;

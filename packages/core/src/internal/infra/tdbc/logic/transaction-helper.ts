@@ -4,9 +4,9 @@
  * @module infra/tdbc/logic/transaction-helper
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import { ErrorGuards } from "@/internal/errors/guards.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import { ErrorGuards } from "@/api/common/errors/guards.js";
 import type { TdbcConnection } from "../ports/connection.port.js";
 
 /**

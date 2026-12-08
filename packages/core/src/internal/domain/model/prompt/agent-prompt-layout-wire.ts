@@ -4,7 +4,7 @@
  * @module domain/model/prompt/agent-prompt-layout-wire
  */
 
-import type { DynamicPromptBlock, PersistTextPromptBlock } from "./agent-prompt-layout.js";
+import type { DynamicPromptBlock, PersistTextPromptBlock } from "@/api/model/prompt/agent-prompt-layout.js";
 
 /** persist 文本块 wire 形状。 */
 type PersistTextBlockWire = {

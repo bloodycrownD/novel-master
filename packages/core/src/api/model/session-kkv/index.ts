@@ -6,4 +6,4 @@
  * @module api/model/session-kkv
  */
 
-export { SESSION_KKV_DOMAIN_STREAM_METRICS, STREAM_METRICS_FINAL_RATE_KEY } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
+export { SESSION_KKV_DOMAIN_STREAM_METRICS, STREAM_METRICS_FINAL_RATE_KEY } from "./session-kkv-domains.js";

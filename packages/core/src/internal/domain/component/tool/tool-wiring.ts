@@ -8,8 +8,8 @@
  * @module domain/component/tool/tool-wiring
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 
 /** 工具接线守卫集合。 */
 export const ToolWiring = {

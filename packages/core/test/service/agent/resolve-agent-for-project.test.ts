@@ -1,7 +1,7 @@
 import {  unwrap, rejectsErr  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "../../../src/internal/common/serialization/decode.js";
+import {  SerializationDecode  } from "../../../src/api/common/serialization/decode.js";
 import type { ZodType } from "zod";
 import { AgentProjectResolver } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import {  AgentServiceFactory  } from "@novel-master/core/factory";

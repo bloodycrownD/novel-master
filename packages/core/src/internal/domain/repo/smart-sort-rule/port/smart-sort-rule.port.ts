@@ -4,7 +4,7 @@
  * @module domain/repo/smart-sort-rule/smart-sort-rule.port
  */
 
-import type { SmartSortRule } from "../../../model/smart-sort-rule/smart-sort-rule.js";
+import type { SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 
 /** Persistence for the flat smart_sort_rule table (spec D2). */
 export interface SmartSortRuleRepository {

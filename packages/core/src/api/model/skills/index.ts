@@ -7,9 +7,9 @@
  * @module api/model/skills
  */
 
-export type { SkillDomain } from "@/internal/domain/model/skills/skill.schema.js";
-export { SKILL_ENTRY_FILE } from "@/internal/domain/component/skills/skill-paths.js";
-export { BUILTIN_SKILL_NAMES } from "@/internal/domain/model/skills/builtin-skill-names.js";
-export { SKILL_NAME_PATTERN } from "@/internal/domain/model/skills/skill-name.js";
-export type { SkillName } from "@/internal/domain/model/skills/skill-name.js";
-export type { EffectiveSkill } from "@/internal/domain/component/effective-skills/effective-skills.js";
+export type { SkillDomain } from "./skill.schema.js";
+export { SKILL_ENTRY_FILE } from "./skill-entry-file.js";
+export { BUILTIN_SKILL_NAMES } from "./builtin-skill-names.js";
+export { SKILL_NAME_PATTERN } from "./skill-name.js";
+export type { SkillName } from "./skill-name.js";
+export type { EffectiveSkill } from "./effective-skill.js";

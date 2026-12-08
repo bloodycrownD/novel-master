@@ -24,7 +24,7 @@ import {  ZlibAccelerator, type ZlibCodecAccelerator  } from "../../src/internal
 import {  ZlibCodec  } from "../../src/internal/domain/component/common/zlib-codec.js";
 import {  LegacyPackCodec  } from "../../src/internal/bootstrap/schema-migrations/vfs-unified-path-v1/legacy-pack-codec.js";
 import {  encodeFossilChainPack, encodeZlibConcatPack  } from "../helpers/pack-fixtures.js";
-import type { Result } from "../../src/internal/errors/either.js";
+import type { Result } from "../../src/api/common/errors/either.js";
 import { LogFactory } from "@novel-master/core/common";
 
 /** 纯 logic 的 Result 解包：成功取 value，失败直接让用例红。 */

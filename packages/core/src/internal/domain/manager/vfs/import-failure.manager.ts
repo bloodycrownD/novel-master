@@ -11,7 +11,7 @@
  * @module domain/manager/vfs/import-failure
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
+import { AppError } from "@/api/common/errors/app-error.js";
 
 /** 导入失败包装集合（原始失败 → `VFS_IMPORT_FAILED`）。 */
 export const ImportFailure = {

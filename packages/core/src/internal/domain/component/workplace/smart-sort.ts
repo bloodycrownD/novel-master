@@ -18,10 +18,10 @@
  * @module domain/component/workplace/smart-sort
  */
 
-import type { CompiledSmartSortRule, SortOrder } from "../../model/workplace/workplace-types.js";
-import type { CoreMessageDescriptor } from "@/internal/i18n/keys.js";
-import { Number } from "@/internal/common/number.js";
-import { Text } from "@/internal/common/text.js";
+import type { CompiledSmartSortRule, SortOrder } from "@/api/model/workplace/workplace-types.js";
+import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
+import { Number } from "@/api/common/number.js";
+import { Text } from "@/api/common/text.js";
 
 export type { CompiledSmartSortRule };
 

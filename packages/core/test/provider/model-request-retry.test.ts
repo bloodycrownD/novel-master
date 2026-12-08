@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/internal/domain/model/provider/builtin-providers.js";
-import {  AppError, AppErrorOps  } from "../../src/internal/errors/app-error.js";
-import {  Result  } from "../../src/internal/errors/either.js";
+import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
 import {  DefaultModelRequestService  } from "../../src/internal/domain/manager/provider/model-request.manager.js";

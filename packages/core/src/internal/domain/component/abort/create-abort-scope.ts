@@ -10,7 +10,7 @@
  * @module domain/component/abort/create-abort-scope
  */
 
-import type { AbortReason, AbortScope, AbortSignalView, Interrupt } from "@/internal/domain/component/abort/abort-scope.js";
+import type { AbortReason, AbortScope, AbortSignalView, Interrupt } from "@/api/model/abort/abort-scope.js";
 import { AbortError } from "../../../infra/abort/create-abort-error.js";
 
 /** `AbortScopeFactory.create` 入参；`controller` 优先于裸 `signal`（两者都给时都监听）。 */

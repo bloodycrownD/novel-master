@@ -25,19 +25,19 @@
  * @module domain/manager/mcp/to-nm-tool
  */
 
-import { Encoding } from "@/internal/common/encoding.js";
-import { Guards } from "@/internal/common/guards.js";
-import { Json } from "@/internal/common/json.js";
-import { Text } from "@/internal/common/text.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { Interrupt } from "@/internal/errors/outcome.js";
+import { Encoding } from "@/api/common/encoding.js";
+import { Guards } from "@/api/common/guards.js";
+import { Json } from "@/api/common/json.js";
+import { Text } from "@/api/common/text.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { Interrupt } from "@/api/common/errors/outcome.js";
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import { OverflowSink } from "@/internal/domain/manager/tool/overflow-sink.manager.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/component/tool/tool-output-limits.js";
 import type { ExternalTool } from "@/internal/domain/model/tool/tool.js";
 import type { McpFailure } from "../../model/mcp/mcp-failure.js";
-import type { McpToolSnapshot } from "../../model/mcp/mcp-tool-snapshot.js";
+import type { McpToolSnapshot } from "@/api/model/mcp/mcp-tool-snapshot.js";
 import { McpToolResultRenderer } from "../../component/mcp/render-mcp-tool-result.js";
 import { McpToolSlug } from "../../component/mcp/slugify-mcp-tool-name.js";
 

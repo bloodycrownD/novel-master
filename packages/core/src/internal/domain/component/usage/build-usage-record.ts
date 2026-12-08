@@ -4,7 +4,7 @@
  * @module domain/component/usage/build-usage-record
  */
 
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { UsageRecordInsert } from "../../model/usage/usage-record.js";
 
 export const UsageRecord = {

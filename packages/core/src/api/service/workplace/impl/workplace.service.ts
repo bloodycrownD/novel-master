@@ -11,11 +11,11 @@
  * @module service/workplace/impl/workplace.service
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
-import type { SetDirRuleInput, SetFileRuleInput, WorkplaceDirEntry, WorkplaceDirRule, WorkplaceListRow } from "@/internal/domain/model/workplace/workplace-types.js";
-import type { WorkplaceRuleView } from "@/internal/domain/model/workplace/workplace-rule-view.js";
+import type { SetDirRuleInput, SetFileRuleInput, WorkplaceDirEntry, WorkplaceDirRule, WorkplaceListRow } from "@/api/model/workplace/workplace-types.js";
+import type { WorkplaceRuleView } from "@/api/model/workplace/workplace-rule-view.js";
 import type { WorkplaceLiveView, WorkplacePersistBlock } from "@/internal/domain/model/workplace/workplace.js";
 
 /**

@@ -7,13 +7,11 @@
  * @module domain/model/prompt/validate-dynamic-macros
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { MessageLike } from "@/internal/common/i18n.js";
-import { MacroScan } from "@/internal/common/macro.js";
-
-/** dynamic 区允许的 `$` 根宏键（与 UI 芯片白名单一致）。 */
-export const ALLOWED_DYNAMIC_ROOT_MACROS = ["time", "week_cn", "filetree"] as const;
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { MessageLike } from "@/api/common/i18n.js";
+import { MacroScan } from "@/api/common/macro.js";
+import { ALLOWED_DYNAMIC_ROOT_MACROS } from "@/api/model/prompt/allowed-dynamic-root-macros.js";
 
 const ALLOWED_ROOT_MACROS = new Set<string>(ALLOWED_DYNAMIC_ROOT_MACROS);
 

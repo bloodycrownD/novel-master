@@ -4,9 +4,9 @@
  * @module domain/component/workplace/workplace-display
  */
 
-import { Xml } from "@/internal/common/xml.js";
-import { DateTime } from "@/internal/common/datetime.js";
-import type { DisplayState } from "../../model/workplace/workplace-types.js";
+import { Xml } from "@/api/common/xml.js";
+import { DateTime } from "@/api/common/datetime.js";
+import type { DisplayState } from "@/api/model/workplace/workplace-types.js";
 import { FrontMatter } from "./front-matter.js";
 
 export const WorkplaceDisplay = {

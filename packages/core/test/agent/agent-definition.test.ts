@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "../../src/internal/common/serialization/decode.js";
-import {  SerializationEncode  } from "../../src/internal/common/serialization/encode.js";
+import {  SerializationDecode  } from "../../src/api/common/serialization/decode.js";
+import {  SerializationEncode  } from "../../src/api/common/serialization/encode.js";
 import type { ZodType } from "zod";
 import { AppErrorOps } from "@novel-master/core/common";
 

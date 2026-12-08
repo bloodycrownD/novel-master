@@ -6,7 +6,7 @@
  * @module domain/repo/llm/usage-parser
  */
 
-import { Guards } from "@/internal/common/guards.js";
+import { Guards } from "@/api/common/guards.js";
 import type { LlmProtocolKind, LlmTokenUsage } from "@/internal/domain/model/llm/llm-protocol-types.js";
 
 /** 各协议 usage 的字段落点（声明式，无独有算法）。 */

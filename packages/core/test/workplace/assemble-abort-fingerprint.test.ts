@@ -17,11 +17,11 @@ import {  describe, it  } from "node:test";
 import {  SessionKkvServiceFactory  } from "../../src/api/factory/session-kkv/create-session-kkv-service.js";
 import {  WorkplaceServiceFactory  } from "../../src/api/factory/workplace/create-workplace-service.js";
 import {  WorkplaceDisplayAssembler  } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
-import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/internal/domain/model/session-kkv/session-kkv-domains.js";
+import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  FileCache  } from "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
-import type { AgentPromptLayout } from "../../src/internal/domain/model/prompt/agent-prompt-layout.js";
+import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
 
 novelMasterTestFixture();

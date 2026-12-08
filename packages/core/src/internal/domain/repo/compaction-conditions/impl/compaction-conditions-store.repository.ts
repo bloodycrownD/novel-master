@@ -5,11 +5,11 @@
  * @module domain/repo/compaction-conditions/compaction-conditions-store.repository
  */
 
-import { SerializationDecode } from "@/internal/common/serialization/decode.js";
+import { SerializationDecode } from "@/api/common/serialization/decode.js";
 import { compactionConditionsSchema } from "@/internal/domain/model/compaction-conditions/compaction-conditions.schema.js";
-import { DEFAULT_HIDE_START_DEPTH, type CompactionConditions } from "@/internal/domain/model/compaction-conditions/compaction-conditions.js";
-import { AppError, AppErrorOps } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { DEFAULT_HIDE_START_DEPTH, type CompactionConditions } from "@/api/model/compaction-conditions/compaction-conditions.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { KkvService } from "@/internal/domain/model/kkv/kkv.js";
 import type { CompactionConditionsStore } from "../port/compaction-conditions-store.port.js";
 

@@ -7,7 +7,7 @@ import { NovelMasterBootstrap } from "@novel-master/core"
 import { TdbcOpen, type TdbcConnection } from "@novel-master/core/driver/tdbc"
 import { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  SessionKkvServiceFactory  } from "@/api/factory/session-kkv/create-session-kkv-service.js";
 import type { DbMaintenanceService } from "@/internal/infra/db-maintenance/index.js";

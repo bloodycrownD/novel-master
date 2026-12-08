@@ -30,11 +30,11 @@ import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vf
 import {  SessionFiles  } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import type {  VfsContentStore  } from "../../src/internal/domain/repo/vfs/port/vfs-content-store.port.js";
-import type {  ChatMessageData  } from "../../src/internal/domain/model/chat/message.js";
-import type {  ChatProject  } from "../../src/internal/domain/model/chat/project.js";
-import type {  ChatSession  } from "../../src/internal/domain/model/chat/session.js";
+import type {  ChatMessageData  } from "@/api/model/chat/message.js";
+import type {  ChatProject  } from "@/api/model/chat/project.js";
+import type {  ChatSession  } from "@/api/model/chat/session.js";
 import type {  TdbcConnection  } from "../../src/internal/infra/tdbc/ports/connection.port.js";
-import {  Random  } from "../../src/internal/common/random.js";
+import {  Random  } from "../../src/api/common/random.js";
 
 export type CheckpointDb = {
     readonly conn: TdbcConnection;

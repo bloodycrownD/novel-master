@@ -4,19 +4,19 @@
  * @module domain/manager/provider/provider-model.service
  */
 
-import { Random } from "@/internal/common/random.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { Random } from "@/api/common/random.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { ModelSuggestion } from "@/internal/domain/model/provider/model-suggestion.js";
-import type { SavedModel } from "@/internal/domain/model/provider/saved-model.js";
-import type { AbortScope } from "@/internal/domain/component/abort/abort-scope.js";
+import type { SavedModel } from "@/api/model/provider/saved-model.js";
+import type { AbortScope } from "@/api/model/abort/abort-scope.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
 import { DefaultSavedModelSettings } from "@/internal/domain/manager/provider/default-saved-model-settings.manager.js";
-import { SavedModelSettings, type SavedModelSettingsPatch } from "@/internal/domain/model/provider/saved-model-settings.js";
+import { SavedModelSettings, type SavedModelSettingsPatch } from "@/api/model/provider/saved-model-settings.js";
 import { SavedModelSettingsJson } from "@/internal/domain/model/provider/saved-model-settings-from-json.js";
 import { TokenCounterModePref } from "@/internal/domain/model/tokenizer/read-token-counter-mode-pref.js";
 import { TokenCounterMode } from "./resolve-token-counter-mode-for-model.service.js";
-import type { TokenizerOverride } from "@/internal/domain/model/tokenizer/tokenizer-override.js";
+import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import { ProviderApiKey } from "@/internal/domain/manager/provider/resolve-provider-api-key.manager.js";
 import { SavedModelUuid } from "@/internal/domain/manager/provider/assert-saved-model-uuid.manager.js";
 import type { ProviderRepository } from "@/internal/domain/repo/provider/port/provider.port.js";

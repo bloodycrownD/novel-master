@@ -7,9 +7,9 @@
  *
  * @module api/service/chat/port/project.port
  */
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
-import type { ChatProject } from "@/internal/domain/model/chat/project.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
+import type { ChatProject } from "@/api/model/chat/project.js";
 
 /**
  * Project application service port.

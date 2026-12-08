@@ -18,11 +18,11 @@ import { AgentActivityTracker } from "@/internal/domain/manager/agent/agent-acti
 import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
 import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { ResolvedAgentForProject } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import type { AgentRunRuntimePort } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 import type { AgentActivityService, AgentRulesService } from "../port/agent-parts.port.js";
 
 /** 内置工具探针装配：同序 new + BuiltinTools.register（原 ToolRegistryFactory.createWithBuiltins 逐字平移，名单探针与策略过滤共用）。 */

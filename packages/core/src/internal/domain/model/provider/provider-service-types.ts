@@ -4,7 +4,7 @@
  * @module domain/model/provider/provider-service-types
  */
 
-import type { LlmProvider } from "./provider.js";
+import type { LlmProvider } from "@/api/model/provider/provider.js";
 import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
 
 export interface CreateProviderInput {

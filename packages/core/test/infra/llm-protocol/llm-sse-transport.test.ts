@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it, mock, afterEach  } from "node:test";
-import {  AppErrorOps  } from "../../../src/internal/errors/app-error.js";
+import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
 import {  LlmSseTransport  } from "../../../src/internal/infra/llm-protocol/logic/llm-sse-transport.js";
 import {  DEFAULT_TICK_MS  } from "../../../src/internal/infra/llm-protocol/logic/sse-chunk-emitter.js";
 

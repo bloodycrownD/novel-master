@@ -7,7 +7,7 @@
  * @module domain/repo/llm/registry
  */
 
-import { assert } from "@/internal/common/assert.js";
+import { assert } from "@/api/common/assert.js";
 import type { FetchFn } from "@/internal/infra/llm-protocol/logic/http-util.js";
 import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
 import type { LlmProtocolAdapter } from "./port/adapter.port.js";

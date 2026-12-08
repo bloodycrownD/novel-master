@@ -16,11 +16,11 @@ import type { BuiltinToolContext } from "./builtin-tool-context.manager.js";
 import { FsCommand, type FsCommandResult } from "../../component/command/fs-command.js";
 import { FsCommandOps } from "./fs-command.manager.js";
 import { ToolOutputLimits, TOOL_OUTPUT_MAX_LINES, TOOL_OUTPUT_MAX_MATCHES } from "../../component/tool/tool-output-limits.js";
-import { AppError, AppErrorOps } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { OverflowSink } from "./overflow-sink.manager.js";
-import { Path } from "@/internal/common/path.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { Path } from "@/api/common/path.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 
 const log = LogFactory.create("tool.vfs");
 

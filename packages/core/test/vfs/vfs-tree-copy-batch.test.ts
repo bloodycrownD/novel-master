@@ -20,7 +20,7 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  SqliteVfsContentStore  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
-import { Hash } from "@/internal/common/hash.js";
+import { Hash } from "@/api/common/hash.js";
 import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsRevisionRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  VfsTreeCopy  } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";

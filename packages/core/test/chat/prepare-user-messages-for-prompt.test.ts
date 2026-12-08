@@ -15,9 +15,9 @@ import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt
 import {  UserMessageFormatter  } from "../../src/internal/domain/component/chat/prompt/user-message-formatter.js";
 const PROMPT_FILE_SEEN_SHORT_TIP = "该文件前文已引用，无需读取或加载";
 import {  DirAttachTreeRenderer  } from "../../src/internal/domain/component/chat/attachment/render-dir-attach-tree.js";
-import type { ChatMessageData } from "../../src/internal/domain/model/chat/message.js";
-import type { MessageAttachment } from "../../src/internal/domain/model/chat/message-attachment.schema.js";
-import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/internal/domain/model/session-kkv/session-kkv-domains.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
+import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attach-budget.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  SessionKkvServiceFactory  } from "../../src/api/factory/session-kkv/create-session-kkv-service.js";

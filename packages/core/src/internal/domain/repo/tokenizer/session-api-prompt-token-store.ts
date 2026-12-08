@@ -30,8 +30,8 @@
  * @module domain/repo/tokenizer/session-api-prompt-token-store
  */
 
-import { PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS } from "@/api/model/session-kkv/session-kkv-domains.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import { sessionApiPromptTokenCache } from "./session-api-prompt-token-cache.js";
 

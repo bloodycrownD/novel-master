@@ -5,9 +5,9 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  Result  } from "../../src/internal/errors/either.js";
-import {  SerializationDecode  } from "../../src/internal/common/serialization/decode.js";
-import {  SerializationEncode  } from "../../src/internal/common/serialization/encode.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
+import {  SerializationDecode  } from "../../src/api/common/serialization/decode.js";
+import {  SerializationEncode  } from "../../src/api/common/serialization/encode.js";
 import type { ZodType } from "zod";
 
 /** decode 已改返回 Result（四期签名）：测试内统一解包——Ok 取 value，Err 抛 error。 */
@@ -19,11 +19,11 @@ import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/a
 import { DEFAULT_WORKPLACE_ASSISTANT_TEXT } from "@novel-master/core/model/prompt"
 import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
 import { MessageBodyText } from "@/internal/domain/component/chat/content/message-body-text.js";
-import {  WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT  } from "../../src/internal/domain/model/prompt/agent-prompt-layout.js";
+import {  WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT  } from "@/api/model/prompt/agent-prompt-layout.js";
 import { WorkplaceDisplayAssembler } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import {  WorkplaceDisplay  } from "../../src/internal/domain/component/workplace/workplace-display.js";
 import {  AgentPromptLayoutValidate  } from "../../src/internal/domain/model/prompt/validate-agent-prompt-layout.js";
-import type { AgentPromptLayout } from "../../src/internal/domain/model/prompt/agent-prompt-layout.js";
+import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import {  createMemorySessionKkv, mockWorkplaceService  } from "../helpers/prompt-layout-test-helpers.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 

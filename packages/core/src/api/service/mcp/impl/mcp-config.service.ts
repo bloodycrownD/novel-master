@@ -6,10 +6,10 @@
  * @module service/mcp/impl/mcp-config.service
  */
 
-import { MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, McpServerConfigOps } from "@/internal/domain/model/mcp/mcp-server-config.js";
+import { MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, McpServerConfigOps } from "@/api/model/mcp/mcp-server-config.js";
 import { McpSecretRefs } from "@/internal/domain/repo/mcp/port/mcp-config-store.port.js";
 import { McpServerRename } from "@/internal/domain/manager/mcp/rename-mcp-server.manager.js";
-import type { McpTransportConfig, McpAuthConfig } from "@/internal/domain/model/mcp/mcp-server-config.js";
+import type { McpTransportConfig, McpAuthConfig } from "@/api/model/mcp/mcp-server-config.js";
 import type { McpConfigService, McpSecretRefKind, McpServerConfigInput } from "../port/mcp-config.port.js";
 
 export const DefaultMcpConfigService: McpConfigService = {

@@ -8,7 +8,7 @@
  * @module domain/component/mcp/slugify-mcp-tool-name
  */
 
-import { Hash } from "@/internal/common/hash.js";
+import { Hash } from "@/api/common/hash.js";
 
 const TOOL_NAME_MAX_LENGTH = 64;
 const SHORT_HASH_LENGTH = 8;

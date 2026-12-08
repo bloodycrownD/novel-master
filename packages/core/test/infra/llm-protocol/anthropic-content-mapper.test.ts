@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AnthropicMapper  } from "../../../src/internal/domain/repo/llm/anthropic-content-mapper.js";
-import type { ChatMessageData } from "../../../src/internal/domain/model/chat/message.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 
 describe("anthropic-content-mapper", () => {
     it("T-PM1: tool_result user + 文本 user 合并为单条 user，tool_result 块前置", () => {

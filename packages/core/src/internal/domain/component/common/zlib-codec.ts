@@ -15,10 +15,10 @@
 
 import { unzlibSync, zlibSync } from "fflate";
 import { ZlibAccelerator } from "./zlib-accelerator.js";
-import { Encoding } from "@/internal/common/encoding.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import { Errors } from "../../../common/errors.js";
+import { Encoding } from "@/api/common/encoding.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import { Errors } from "../../../../api/common/errors.js";
 
 /** 本模块的领域失败：blob 字节损坏或 encoding 不识别。 */
 type VfsContentError = AppError<"VFS_CONTENT_CORRUPT" | "VFS_CONTENT_UNSUPPORTED_FORMAT">;

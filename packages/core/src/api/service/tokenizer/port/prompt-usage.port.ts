@@ -9,11 +9,11 @@
  * @module api/service/tokenizer/port/prompt-usage
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
-import type { Outcome } from "@/internal/errors/outcome.js";
-import type { AgentPromptLayout } from "@/internal/domain/model/prompt/agent-prompt-layout.js";
-import type { PromptRenderContext } from "@/internal/domain/model/prompt/prompt-render-context.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
+import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
+import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 import type { ResolvedPromptTokens, ResolveCurrentPromptTokensOptions } from "../impl/prompt-usage.service.js";
 import type { CountPromptLlmInputParams, PromptTokenCountResult } from "@/internal/domain/repo/tokenizer/port/count-prompt-llm-input.port.js";
 import type { TokenChunkCachePort } from "@/internal/domain/repo/tokenizer/port/token-chunk-cache.port.js";

@@ -1,7 +1,7 @@
 /**
  * T-NULL-DIR：目录行 content_hash 双 NULL；读路径不解 ContentStore、不泄漏 `"null"`。
  */
-import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  readFileSync  } from "node:fs";

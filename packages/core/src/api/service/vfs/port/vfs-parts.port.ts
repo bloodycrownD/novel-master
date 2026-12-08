@@ -9,9 +9,9 @@
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 import type { ZipArchiveCheckDepth } from "@/internal/domain/component/zip/vfs-zip-archive.js";
 import type { VfsEntryNameValidation } from "@/internal/domain/component/vfs/validate-entry-name.js";
-import type { CoreMessageDescriptor } from "@/internal/i18n/keys.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 
 /** 条目名校验结果与 zip 归档校验档位（类型随端口同居转出）。 */
 export type { VfsEntryNameValidation, ZipArchiveCheckDepth };

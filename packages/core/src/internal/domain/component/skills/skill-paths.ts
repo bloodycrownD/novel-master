@@ -8,12 +8,10 @@
  * @module domain/component/skills/skill-paths
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import { Path } from "@/internal/common/path.js";
-import { SKILLS_ROOT } from "@/internal/domain/component/vfs/vfs-roots.js";
-
-/** 技能入口文件（path 缺省值）。 */
-export const SKILL_ENTRY_FILE = "SKILL.md";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Path } from "@/api/common/path.js";
+import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-entry-file.js";
+import { SKILLS_ROOT } from "@/api/model/vfs/vfs-roots.js";
 
 /** 相对路径解析失败原因（service 层据此映射报错文案）。 */
 type SkillRelPathInvalidReason = "empty" | "dotdot" | "escape";

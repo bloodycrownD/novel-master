@@ -6,14 +6,14 @@
  * @module api/service/provider/port/provider-model.port
  */
 
-import type { AbortScope } from "@/internal/domain/component/abort/abort-scope.js";
+import type { AbortScope } from "@/api/model/abort/abort-scope.js";
 import type { ModelSuggestion } from "@/internal/domain/model/provider/model-suggestion.js";
-import type { SavedModel } from "@/internal/domain/model/provider/saved-model.js";
-import type { SavedModelSettingsPatch } from "@/internal/domain/model/provider/saved-model-settings.js";
+import type { SavedModel } from "@/api/model/provider/saved-model.js";
+import type { SavedModelSettingsPatch } from "@/api/model/provider/saved-model-settings.js";
 import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
-import type { TokenizerOverride } from "@/internal/domain/model/tokenizer/tokenizer-override.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 
 /** 数据类型统一自 model 转出（既有导入路径不变）。 */
 export type { ModelRetryPolicy } from "@/internal/domain/model/provider/model-retry-policy.js";

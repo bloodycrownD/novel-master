@@ -18,17 +18,17 @@ import {
     CHARACTER_CARD_MAX_INPUT_BYTES,
     CHARACTER_CARD_MAX_SINGLE_FILE_BYTES,
     CHARACTER_CARD_MAX_TOTAL_CONTENT_BYTES,
-} from "@/internal/domain/model/character-card/character-card-limits.js";
-import {AppError, AppErrorOps} from "@/internal/errors/app-error.js";
-import {Result} from "@/internal/errors/either.js";
-import {Encoding} from "@/internal/common/encoding.js";
-import {Concurrency} from "@/internal/common/concurrency.js";
+} from "@/api/model/vfs/character-card-limits.js";
+import {AppError, AppErrorOps} from "@/api/common/errors/app-error.js";
+import {Result} from "@/api/common/errors/either.js";
+import {Encoding} from "@/api/common/encoding.js";
+import {Concurrency} from "@/api/common/concurrency.js";
 import type {TdbcConnection} from "@/internal/infra/tdbc/ports/connection.port.js";
 import {TdbcTransaction} from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import {ParentDirs} from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import {ImportTargetContext} from "@/internal/domain/component/vfs/import-target-context.js";
 import {ImportTargetChecks} from "@/internal/domain/manager/vfs/import-target-checks.manager.js";
-import {VfsRoots} from "@/internal/domain/component/vfs/vfs-roots.js";
+import {VfsRoots} from "@/api/model/vfs/vfs-roots.js";
 import {VFS_ZIP_MAX_ENTRY_PATH_LEN} from "@/internal/domain/component/zip/vfs-zip-validate.js";
 import {VfsZipPath} from "@/internal/domain/component/zip/vfs-zip-path.js";
 import {BackfillBaselineCheckpoints} from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
@@ -44,7 +44,7 @@ import {VfsImportMetrics} from "@/internal/domain/manager/vfs/vfs-import-metrics
 import type {VfsIoTestHook} from "@/internal/domain/manager/vfs/vfs-io-test-hook.manager.js";
 import {SqliteWorkplaceRepository} from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import {ImportFailure} from "@/internal/domain/manager/vfs/import-failure.manager.js";
-import {LogFactory} from "@/internal/infra/log/logger.js";
+import {LogFactory} from "@/api/common/log/logger.js";
 
 const log = LogFactory.create("vfs.character-card-import");
 const WINDOWS_DRIVE_PATH = /^[a-zA-Z]:[\\/]/;
@@ -180,7 +180,7 @@ export class CharacterCardImportManager {
                     if (existing == null) {
                         TdbcTransaction.unwrapOrRollback(await repoTx.insertDirectory(directoryPath));
                     } else if (existing.entryKind !== "directory") {
-                        // nm-throw: keep — 平台强制 P2：事务回调内抛错驱动整体回滚；外层 catch 把 AppError 原形收进 Result.err。
+                        // nm-throw: keep — 本项目 tdbc 驱动的事务约定：conn.transaction 回调内只有抛错才整体回滚（无 Result 形态），域失败由方法边界 catch 解包收进 Result.err。
                         throw new AppError("VFS_CHARACTER_CARD_INVALID_PATH", {detail: `character card target path is a file, not a directory: ${directoryPath}`});
                     }
                 }
@@ -189,7 +189,7 @@ export class CharacterCardImportManager {
             // 测试钩子裸 Error（非域注入）维持直抛——测试按 instanceof Error 断言回滚；
             // AppError 原形进 Result.err（业务失败走返回值通道），其余包成 VFS_IMPORT_FAILED。
             if (error instanceof Error && error.message === "test import failure") {
-                // nm-throw: keep — 测试故障注入点：调用方按 "test import failure" 原文案直供抛回（用例断言该 message），非业务错误。
+                // nm-throw: keep — 本项目的测试故障注入约定：调用方（导入链测试）按 "test import failure" 原文案直供抛回、用例断言该 message 与回滚，属测试通道非业务错误。
                 throw error;
             }
             if (AppErrorOps.is(error)) return Result.err(error);
@@ -242,7 +242,7 @@ export class CharacterCardImportManager {
                     for (const [logical, content] of shard) {
                         if (this.testHook?.throwOnInsertLogical === logical) {
                             // 测试钩子：故意抛裸 Error 模拟事务内失败，测试按 instanceof Error 断言回滚；这是注入点而非业务错误，不纳入 AppError 口径。
-                            // nm-throw: keep — 测试故障注入点：调用方按 "test import failure" 原文案直供抛回（用例断言该 message），非业务错误。
+                            // nm-throw: keep — 本项目的测试故障注入约定：调用方（导入链测试）按 "test import failure" 原文案直供抛回、用例断言该 message 与回滚，属测试通道非业务错误。
                             throw new Error("test import failure");
                         }
                         // 解包走 unwrapOrRollback（事务回调，总纲 §五例外 2）：失败靠抛错回滚。
@@ -266,7 +266,7 @@ export class CharacterCardImportManager {
                 }
                 // 钩子直抛优先于包装与透传（用例断言原始 Error 原形）。
                 if (error instanceof Error && error.message === "test import failure") {
-                    // nm-throw: keep — 测试故障注入点：调用方按 "test import failure" 原文案直供抛回（用例断言该 message），非业务错误。
+                    // nm-throw: keep — 本项目的测试故障注入约定：调用方（导入链测试）按 "test import failure" 原文案直供抛回、用例断言该 message 与回滚，属测试通道非业务错误。
                     throw error;
                 }
                 if (AppErrorOps.is(error)) return Result.err(error);

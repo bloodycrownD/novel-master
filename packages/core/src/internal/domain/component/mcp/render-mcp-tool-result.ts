@@ -9,8 +9,8 @@
  * @module domain/component/mcp/render-mcp-tool-result
  */
 
-import { Coerce } from "@/internal/common/coerce.js";
-import { Guards } from "@/internal/common/guards.js";
+import { Coerce } from "@/api/common/coerce.js";
+import { Guards } from "@/api/common/guards.js";
 
 export const McpToolResultRenderer = {
     /** content 条目数组 → 换行拼接的纯文本（条目间 `\n`；空条目过滤）。 */

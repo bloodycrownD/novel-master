@@ -8,10 +8,10 @@
  * @module service/chat/impl/session.service
  */
 
-import type { ChatSession } from "@/internal/domain/model/chat/session.js";
-import type { SessionAgentConfig, SessionAgentConfigPatch } from "@/internal/domain/model/chat/session-agent-config.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import type { ChatSession } from "@/api/model/chat/session.js";
+import type { SessionAgentConfig, SessionAgentConfigPatch } from "@/api/model/chat/session-agent-config.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { DefaultSessionManager } from "@/internal/domain/manager/chat/session.manager.js";
 import type { SessionManagerDeps } from "@/internal/domain/manager/chat/session.manager.js";
 import type { SessionService } from "../port/session.port.js";

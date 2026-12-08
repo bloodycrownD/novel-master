@@ -4,10 +4,10 @@
  * @module domain/component/workplace/workplace-file-tree
  */
 
-import { Path } from "@/internal/common/path.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { DisplayState, WorkplaceDirRule } from "../../model/workplace/workplace-types.js";
+import { Path } from "@/api/common/path.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { DisplayState, WorkplaceDirRule } from "@/api/model/workplace/workplace-types.js";
 import { WorkplaceEval, type WorkplaceFileSortMeta } from "./workplace-eval.js";
 import type { CompiledSmartSortRule } from "./smart-sort.js";
 import { WorkplaceLabels } from "./workplace-labels.js";

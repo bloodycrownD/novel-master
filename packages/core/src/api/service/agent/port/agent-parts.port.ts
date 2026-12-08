@@ -6,15 +6,15 @@
  * @module api/service/agent/port/agent-parts.port
  */
 
-import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { ValidateAgentDefinitionOptions, AgentValidationError } from "@/internal/domain/component/agent/validate-agent-definition.js";
 import type { ResolvedAgentForProject } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import type { AgentRunRuntimePort } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
-import type { ErrorKey } from "@/internal/errors/error-codes.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
+import type { ErrorKey } from "@/api/common/errors/error-codes.js";
 
 /** run 解析链的已知失败集合（AGENT_NOT_CONFIGURED / AGENT_NOT_FOUND / AGENT_MODEL_NOT_SET / AGENT_REFERENCED_NOT_FOUND）；随本端口同居转出。 */
 export const AGENT_RUN_RESOLVE_KEYS: ReadonlySet<ErrorKey> = new Set<ErrorKey>(["AGENT_NOT_CONFIGURED", "AGENT_NOT_FOUND", "AGENT_MODEL_NOT_SET", "AGENT_REFERENCED_NOT_FOUND"]);

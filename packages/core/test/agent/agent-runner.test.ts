@@ -1,5 +1,5 @@
 import {  outcomeValue  } from "../helpers/outcome-value.js";
-import {  Result  } from "../../src/internal/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
@@ -13,7 +13,7 @@ import { TextBlocks } from "@novel-master/core/model/chat";
 import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
 import { SimpleEventBus } from "@novel-master/core/common"
 import { EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_FAILED, EVENT_AGENT_STREAM_TEXT_DELTA, type AgentStepCommittedPayload, type  AgentRunFinishedPayload, type  AgentRunStartedPayload, type  AgentStreamTextDeltaPayload } from "@novel-master/core/model/events";
-import {  Random  } from "../../src/internal/common/random.js";
+import {  Random  } from "../../src/api/common/random.js";
 import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";

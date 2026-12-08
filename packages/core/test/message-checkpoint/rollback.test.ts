@@ -2,7 +2,7 @@ import {  CharacterCardImportManager  } from "../../src/internal/domain/manager/
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
-import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";

@@ -33,11 +33,11 @@
  * @module domain/manager/tool/search/search-tool
  */
 
-import { Encoding } from "@/internal/common/encoding.js";
+import { Encoding } from "@/api/common/encoding.js";
 import { z } from "zod";
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/component/tool/tool-output-limits.js";
 import type { Tool } from "../../../model/tool/tool.js";
 import type { BuiltinToolContext } from "../builtin-tool-context.manager.js";
@@ -45,7 +45,7 @@ import { OverflowSink } from "../overflow-sink.manager.js";
 import { SearchEngine, type ResolvedEngineConfig, type SearchChainOutput, type SearchOversizeOutput } from "../../../component/tool/search/types.js";
 import { ToolWiring } from "../../../component/tool/tool-wiring.js";
 import { SearchDispatch, SEARCH_NOT_CONFIGURED_MESSAGE } from "../../../repo/tool/search/engines/dispatch.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 
 const log = LogFactory.create("tool.search");
 

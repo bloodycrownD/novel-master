@@ -10,7 +10,7 @@
  * @module domain/component/chat/prompt/user-message-formatter
  */
 
-import type {MessageAttachment} from "../../../model/chat/message-attachment.schema.js";
+import type {MessageAttachment} from "@/api/model/chat/message-attachment.schema.js";
 
 export const UserMessageFormatter = {
 

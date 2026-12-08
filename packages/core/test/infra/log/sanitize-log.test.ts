@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import {  afterEach, describe, it  } from "node:test";
 import { LogFactory } from "@novel-master/core/common";
 // LogSanitize / LogDetail / LogSink 零外部引用、已收敛回 internal；测试经源文件相对路径导入。
-import {  LogSanitize  } from "../../../src/internal/infra/log/sanitize-log.js";
+import {  LogSanitize  } from "../../../src/api/common/log/sanitize-log.js";
 import type { LogRecord } from "@novel-master/core/common";
-import type { LogDetail, LogSink } from "../../../src/internal/infra/log/log-record.js";
+import type { LogDetail, LogSink } from "../../../src/api/common/log/log-record.js";
 
 /** 捕获 sink（公开 API 范式，无 test-only 导出）。 */
 function captureSink(): { readonly records: LogRecord[]; readonly sink: LogSink } {

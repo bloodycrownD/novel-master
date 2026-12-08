@@ -7,13 +7,13 @@
  * @module domain/component/skills/parse-skill-front-matter
  */
 
-import { FrontMatter } from "@/internal/common/front-matter.js";
-import { Coerce } from "@/internal/common/coerce.js";
-import { Guards } from "@/internal/common/guards.js";
-import type { MessageLike } from "@/internal/common/i18n.js";
-import { LocalizedMessage } from "@/internal/i18n/localized-message.js";
-import { SerializationParseText } from "@/internal/common/serialization/parse-text.js";
-import { skillFrontMatterSchema } from "../../model/skills/skill.schema.js";
+import { FrontMatter } from "@/api/common/front-matter.js";
+import { Coerce } from "@/api/common/coerce.js";
+import { Guards } from "@/api/common/guards.js";
+import type { MessageLike } from "@/api/common/i18n.js";
+import { LocalizedMessage } from "@/api/common/i18n/localized-message.js";
+import { SerializationParseText } from "@/api/common/serialization/parse-text.js";
+import { skillFrontMatterSchema } from "@/api/model/skills/skill.schema.js";
 
 /** front matter 解析结果（含有效性标记与无效原因；invalidReason 供 UI 翻译）。 */
 interface ParsedSkillFrontMatter {

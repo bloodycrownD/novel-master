@@ -3,7 +3,7 @@ import {  describe, it  } from "node:test";
 import {  UserVfsSaveMapping  } from "../../src/internal/domain/component/vfs/user-vfs-save-mapping.js";
 import {  UserVfsSaveBaseline  } from "../../src/internal/domain/manager/vfs/read-user-vfs-save-baseline.manager.js";
 import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
-import {  Result  } from "../../src/internal/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 
 describe("save baseline parity", () => {

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AppError, AppErrorOps, type ErrorParamsMap  } from "../../src/internal/errors/app-error.js";
-import {  DOMAIN_RANGES  } from "../../src/internal/errors/domain.js";
-import {  ErrorCodes  } from "../../src/internal/errors/error-codes.js";
-import {  CORE_MESSAGE_KEYS, type CoreMessageKey  } from "../../src/internal/i18n/keys.js";
-import {  CORE_CATALOGS  } from "../../src/internal/i18n/generated-catalog.js";
+import {  AppError, AppErrorOps, type ErrorParamsMap  } from "../../src/api/common/errors/app-error.js";
+import {  DOMAIN_RANGES  } from "../../src/api/common/errors/domain.js";
+import {  ErrorCodes  } from "../../src/api/common/errors/error-codes.js";
+import {  CORE_MESSAGE_KEYS, type CoreMessageKey  } from "../../src/api/common/i18n/keys.js";
+import {  CORE_CATALOGS  } from "../../src/api/common/i18n/generated-catalog.js";
 
 /** 取 key 的域：最长已登记前缀 + `_`，覆盖 VFS_CHARACTER_CARD / SMART_SORT_RULE / SESSION_FS 等多段 token；TASK_* 与 PROVIDER_MODELS_IN_FLIGHT（handler 级并发冲突）等控制流码落在 IPC 段；PROJECT_* 与 SESSION_BUSY / SESSION_COPYING（会话服务码）占 CHAT 段。 */
 function domainOf(key: string): string {

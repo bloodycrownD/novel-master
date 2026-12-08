@@ -27,11 +27,11 @@
  * @module domain/repo/tool/search/engines/template-engine
  */
 
-import { Encoding } from "@/internal/common/encoding.js";
-import { Guards } from "@/internal/common/guards.js";
+import { Encoding } from "@/api/common/encoding.js";
+import { Guards } from "@/api/common/guards.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/component/tool/tool-output-limits.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { SearchEngine, SEARCH_TEMPLATE_PLACEHOLDER_PATTERN, type FetchFn, type ResolvedEngineConfig, type SearchEngineTemplate, type SearchResponse, type SearchToolOptions, type ToolParams } from "../../../../component/tool/search/types.js";
 
 /** 占位符运行期取值：只有模板真的引用时才要求有值（未引用的可缺省）。 */

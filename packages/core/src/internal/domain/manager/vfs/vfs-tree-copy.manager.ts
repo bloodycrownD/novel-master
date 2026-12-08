@@ -9,14 +9,14 @@
  * @module domain/manager/vfs/vfs-tree-copy
  */
 
-import type { LongTaskHooks } from "@/internal/domain/component/abort/abort-scope.js";
-import { Result } from "@/internal/errors/either.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Interrupt, Outcome } from "@/internal/errors/outcome.js";
+import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
 import type { VfsContentStore } from "../../repo/vfs/port/vfs-content-store.port.js";
 import type { VfsEntryRepository } from "../../repo/vfs/port/vfs-entry.port.js";
 import type { VfsRevisionRepository } from "../../repo/vfs/port/vfs-revision.port.js";
-import { Path } from "@/internal/common/path.js";
+import { Path } from "@/api/common/path.js";
 import { LiveHeadRevisionSeeder } from "./seed-live-head-revisions.manager.js";
 import { VfsExcludePrefixes } from "../../component/vfs/vfs-exclude-prefixes.js";
 

@@ -4,18 +4,18 @@
  * @module domain/manager/workplace/workplace-materialize-engine
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import { WorkplaceDisplay } from "../../component/workplace/workplace-display.js";
-import type { WorkplaceRuleView } from "../../model/workplace/workplace-rule-view.js";
+import type { WorkplaceRuleView } from "@/api/model/workplace/workplace-rule-view.js";
 
 export const WorkplaceMaterializeEngine = {
     /**
    * 从规则视图物化持久 workplace 块文本。
    * 按 DFS 文件行顺序遍历；仅对非 hidden 且 full/header 档位读取 VFS 正文。
    */
-    // nm-style: keep-public — evaluate → materialize 两步管线的物化侧：RuleView（纯规则）与正文读取（IO）分层，workplace.service 单点调用是管线分层，单测直接对拍物化产物。
+    // nm-style: keep-public — evaluate → materialize 两步管线各自的 IO 语义相反：评估产物 WorkplaceRuleView 是 WorkplaceViewCache 的缓存单元（纯规则数据），物化则读**当前** VFS 正文逐行渲染（不可缓存，见 workplace.manager materializePersistBlock 的 mtime 注释）；单测直接对拍 view → 块文本的管线契约，生产入口在 workplace.manager.materializePersistBlock。
     async materializeBlockFromView(view: WorkplaceRuleView, vfs: VfsEntryRepository, mtimeByPath: ReadonlyMap<string, number>): Promise<Result<string, AppError>> {
         const blocks: string[] = [];
         for (const row of view.rows) {

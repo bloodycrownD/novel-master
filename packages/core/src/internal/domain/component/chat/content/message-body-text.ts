@@ -5,8 +5,8 @@
  */
 
 import { ToolOutput } from "@/internal/domain/manager/tool/format-tool-output.manager.js";
-import type { ContentBlock } from "../../../model/chat/content-block.js";
-import type { ChatMessageData } from "../../../model/chat/message.js";
+import type { ContentBlock } from "@/api/model/chat/content-block.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 
 /**
  * 文本缓冲刷成一张卡（本文件 CLI 预览与 service/prompt 卡片投影的 flushText 同构收敛）：

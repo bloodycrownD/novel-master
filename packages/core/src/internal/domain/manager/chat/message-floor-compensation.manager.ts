@@ -10,16 +10,16 @@
  * @module domain/manager/chat/message-floor-compensation
  */
 
-import { assert } from "@/internal/common/assert.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { assert } from "@/api/common/assert.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
-import { SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
+import { SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT } from "@/api/model/session-kkv/session-kkv-domains.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import { CoordinatedWrite } from "@/internal/domain/component/common/coordinated-write.js";
-import type { ChatMessageData } from "../../model/chat/message.js";
-import type { LongTaskHooks } from "@/internal/domain/component/abort/abort-scope.js";
-import type { Outcome } from "@/internal/errors/outcome.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
 
 /** 置位补偿消费的消息窄切片（MessageService 四成员；接口本体在 api/service/chat/port）。 */
 interface FloorCompensationMessagesSlice {

@@ -7,9 +7,9 @@
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import { Path } from "@/internal/common/path.js";
+import { Path } from "@/api/common/path.js";
 import { MessageCheckpointFactory } from "@/api/factory/message-checkpoint/message-checkpoint-factory.js";
-import { VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";
+import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import type { RollbackProbe } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
 import { DefaultSessionFsService } from "@/api/service/session-fs/impl/session-fs.service.js";
 import type { SessionFsService } from "@/api/service/session-fs/port/session-fs.port.js";

@@ -9,8 +9,8 @@
 
 import { strFromU8 } from "fflate";
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { VfsZipParse } from "@/internal/domain/component/zip/vfs-zip-parse.js";
 import { SkillFrontMatter } from "./parse-skill-front-matter.js";
 

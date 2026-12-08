@@ -4,10 +4,10 @@
  * @module domain/repo/llm/sse-parse-errors
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { ContentBlock } from "@/internal/domain/model/chat/content-block.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { ContentBlock } from "@/api/model/chat/content-block.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 import type { DegradedToolCall, LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
 
 const log = LogFactory.create("llm.sse-parse");

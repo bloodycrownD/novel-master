@@ -12,10 +12,10 @@ import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import type { Row } from "@/internal/infra/tdbc/types.js";
-import { Path } from "@/internal/common/path.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { FillPolicy, InclusionMode, SortField, SortOrder, WorkplaceDirRule, WorkplaceFileRule } from "../../../model/workplace/workplace-types.js";
+import { Path } from "@/api/common/path.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { FillPolicy, InclusionMode, SortField, SortOrder, WorkplaceDirRule, WorkplaceFileRule } from "@/api/model/workplace/workplace-types.js";
 import type { WorkplaceRepository } from "../port/workplace.port.js";
 import { WorkplaceDirRuleSql } from "@/internal/generated/sql/workplace/workplace_dir_rule.mapper.generated.js";
 import { WorkplaceFileRuleSql } from "@/internal/generated/sql/workplace/workplace_file_rule.mapper.generated.js";

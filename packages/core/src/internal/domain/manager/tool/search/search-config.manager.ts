@@ -21,16 +21,16 @@
  * @module domain/manager/tool/search/search-config
  */
 
-import { Arrays } from "@/internal/common/arrays.js";
-import { Guards } from "@/internal/common/guards.js";
-import { Json } from "@/internal/common/json.js";
-import { Kkv } from "@/internal/common/kkv.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { Arrays } from "@/api/common/arrays.js";
+import { Guards } from "@/api/common/guards.js";
+import { Json } from "@/api/common/json.js";
+import { Kkv } from "@/api/common/kkv.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
 import type { KkvService } from "@/internal/domain/model/kkv/kkv.js";
 import { CurlImport } from "../../../component/tool/search/curl-import.js";
-import { DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES } from "../../../component/tool/search/preset-templates.js";
+import { DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES } from "@/api/model/search/preset-templates.js";
 import { SearchEngine, type CustomEngineDef, type ResolvedEngineConfig, type SearchEngineTemplate } from "../../../component/tool/search/types.js";
 
 /**
@@ -498,6 +498,12 @@ export const SearchConfig = {
                 await secretStore.delete(SearchConfig.apiKeyRef(engineId));
                 return Result.ok(undefined);
             },
+            /**
+             * 引擎顺序写口：未知 id / 重复项拒绝、合法序列落 KKV（校验不变量在 store 侧单源）。
+             * nm-style: keep-public — SearchConfigStore 写口族成员，唯一外部消费是 desktop
+             * handler `rt.searchConfig.setEngineOrder`（跨层端口调用）；内联会把 KKV 键常量
+             * 与顺序校验搬进 handler 破坏 store 封装，search-config.test 5 处锁定校验语义。
+             */
             async setEngineOrder(order) {
                 const state = await SearchConfig.readEngineState(kkv);
                 if (!state.ok) return Result.err(state.error);

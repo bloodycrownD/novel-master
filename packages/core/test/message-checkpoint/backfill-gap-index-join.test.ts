@@ -20,7 +20,7 @@ import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/mess
 import type { MessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/port/message-checkpoint.port.js";
 import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import type { ChatMessageHeader } from "@/internal/domain/model/chat/message.js";
+import type { ChatMessageHeader } from "@/api/model/chat/message.js";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {  openNovelMasterTestConnection, type NovelMasterTestContext  } from "../helpers/novel-master.js";
 

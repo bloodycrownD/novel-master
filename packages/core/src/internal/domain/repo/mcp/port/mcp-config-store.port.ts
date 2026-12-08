@@ -6,9 +6,9 @@
  * @module domain/model/mcp/mcp-config-store.port
  */
 
-import type { Result } from "@/internal/errors/either.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { McpServerConfig } from "../../../model/mcp/mcp-server-config.js";
+import type { Result } from "@/api/common/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { McpServerConfig } from "@/api/model/mcp/mcp-server-config.js";
 
 /** SKSP ref 命名契约（spec §七）：bearer 密钥 / 自定义 header 表 / OAuth 令牌。 */
 export const McpSecretRefs = {

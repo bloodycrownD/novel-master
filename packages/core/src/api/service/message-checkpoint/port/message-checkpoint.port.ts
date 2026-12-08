@@ -8,7 +8,7 @@
  * @module api/service/message-checkpoint/port/message-checkpoint.port
  */
 
-import type { AbortScope } from "@/internal/domain/component/abort/abort-scope.js";
+import type { AbortScope } from "@/api/model/abort/abort-scope.js";
 
 /**
  * 消息 checkpoint 服务契约：捕获 / 回补（run-agent-turn 发送编排单点消费）

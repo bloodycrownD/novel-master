@@ -7,8 +7,8 @@
  * @module api/model/smart-sort-rule
  */
 
-export { SmartSortRule } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule.js";
-export type { SmartSortCaptureKind } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule.js";
+export { SmartSortRule } from "./smart-sort-rule.js";
+export type { SmartSortCaptureKind } from "./smart-sort-rule.js";
 // 归属例外（check-public-ownership）：SmartSortRuleCompiler.compile 的返回类型，不可拆。
-export type { CompiledSmartSortRule } from "@/internal/domain/component/workplace/smart-sort.js";
-export type { CreateSmartSortRuleInput, UpdateSmartSortRuleInput } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule.schema.js";
+export type { CompiledSmartSortRule } from "./compiled-smart-sort-rule.js";
+export type { CreateSmartSortRuleInput, UpdateSmartSortRuleInput } from "./smart-sort-rule.schema.js";

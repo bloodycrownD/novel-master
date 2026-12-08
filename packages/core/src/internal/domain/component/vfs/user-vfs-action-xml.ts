@@ -7,7 +7,7 @@
  */
 
 import { XMLParser } from "fast-xml-parser";
-import { Xml } from "@/internal/common/xml.js";
+import { Xml } from "@/api/common/xml.js";
 
 type ParsedUserVfsActionElement = {
     readonly name: string;

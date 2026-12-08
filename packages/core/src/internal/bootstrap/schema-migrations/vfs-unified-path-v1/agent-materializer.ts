@@ -17,15 +17,15 @@ import type { SqlValue } from "@/internal/infra/tdbc/types.js";
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { VfsUnifiedPathMigrationSql } from "@/internal/generated/migration/vfs_unified_path_migration.mapper.generated.js";
-import { SerializationDecode } from "@/internal/common/serialization/decode.js";
+import { SerializationDecode } from "@/api/common/serialization/decode.js";
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
 import { agentDefinitionSchema } from "@/internal/domain/model/agent/agent-definition.schema.js";
-import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import { WriteWithRevision } from "@/internal/domain/manager/vfs/write-with-revision.manager.js";
-import { DEFAULT_SUBAGENT_DEFINITION } from "@/internal/domain/model/agent/general-agent.js";
+import { DEFAULT_SUBAGENT_DEFINITION } from "@/api/model/agent/general-agent.js";
 import { DROP_AGENT_DEFINITION_TABLE_SQL } from "./migration-ddl.js";
 import type { MigrationStats } from "./migration-stats.js";
 

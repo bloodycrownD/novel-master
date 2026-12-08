@@ -7,10 +7,10 @@
  * @module api/service/maintenance/port/maintenance
  */
 
-import type { Interrupt, Outcome } from "@/internal/errors/outcome.js";
+import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import type { ExportDatabaseBackupDeps } from "@/internal/domain/manager/provider/export-database-backup.manager.js";
-import type { ProviderTableSnapshot } from "@/internal/domain/repo/provider/provider-tables.js";
+import type { ProviderTableSnapshot } from "@/api/model/backup/provider-tables.js";
 import type { DatabaseMaintenanceResult, StorageStats } from "@/internal/infra/db-maintenance/db-maintenance.port.js";
 
 /** 数据类型随端口同居转出（§4-04 storageStats / runMaintenance 的出入参）。 */

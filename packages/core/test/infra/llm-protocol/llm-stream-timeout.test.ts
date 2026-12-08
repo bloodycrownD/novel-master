@@ -19,7 +19,7 @@
 
 import assert from "node:assert/strict";
 import {  describe, it, mock, afterEach  } from "node:test";
-import {  AppErrorOps  } from "../../../src/internal/errors/app-error.js";
+import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
 import {  LlmSseTransport, type SseByteHandler, type SseTransport  } from "../../../src/internal/infra/llm-protocol/logic/llm-sse-transport.js";
 import {  STREAM_IDLE_TIMEOUT_MS  } from "../../../src/internal/infra/llm-protocol/logic/stream-watchdog.js";
 import {  AnthropicProtocolAdapter  } from "../../../src/internal/domain/repo/llm/anthropic.adapter.js";

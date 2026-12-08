@@ -1,7 +1,14 @@
 import {  describe, it  } from "node:test";
 import assert from "node:assert/strict";
+import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  BUILTIN_PROVIDER_UUID_OPENAI, BUILTIN_PROVIDER_UUID_OPENCODE, BuiltinProviders  } from "../../src/internal/domain/model/provider/builtin-providers.js";
 import {  ProviderApiKey  } from "../../src/internal/domain/manager/provider/resolve-provider-api-key.manager.js";
+import {  ProviderManager  } from "../../src/internal/domain/manager/provider/provider.manager.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
+import type { LlmProvider } from "@/api/model/provider/provider.js";
+import type { ModelSuggestionRepository } from "../../src/internal/domain/repo/provider/port/model-suggestion.port.js";
+import type { ProviderRepository } from "../../src/internal/domain/repo/provider/port/provider.port.js";
+import type { SavedModelRepository } from "../../src/internal/domain/repo/provider/port/saved-model.port.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
 
 function memorySecretStore(): SecretStore {
@@ -69,14 +76,28 @@ describe("resolveProviderApiKey", () => {
     });
 });
 
-describe("providerApiKeyIsConfigured", () => {
-    it("is true for opencode without sksp", async () => {
+describe("providerApiKeyIsConfigured（经 ProviderManager.list 公开入口）", () => {
+    function fakeProviderRow(id: string, builtinKey: string | null): LlmProvider {
+        return { id, builtinKey, protocol: "openai", baseUrl: "https://example.com/v1", displayName: id, secretRef: null, headers: {}, bodyParams: {}, isBuiltin: builtinKey != null, createdAtMs: 0, updatedAtMs: 0 };
+    }
+    function listManager(rows: readonly LlmProvider[], secrets: SecretStore): ProviderManager {
+        return new ProviderManager({
+            providers: { async list() { return Result.ok([...rows]); } } as unknown as ProviderRepository,
+            suggestions: {} as unknown as ModelSuggestionRepository,
+            savedModels: {} as unknown as SavedModelRepository,
+            secretStore: secrets,
+        });
+    }
+
+    it("is true for opencode without sksp（内置默认 key 回落）", async () => {
         const secrets = memorySecretStore();
-        assert.equal(await ProviderApiKey.isConfigured({ id: BUILTIN_PROVIDER_UUID_OPENCODE, secretRef: null, builtinKey: "opencode" }, secrets), true);
+        const items = unwrap(await listManager([fakeProviderRow(BUILTIN_PROVIDER_UUID_OPENCODE, "opencode")], secrets).list());
+        assert.equal(items[0]?.apiKeyStatus, "set");
     });
 
-    it("is false for openai without sksp", async () => {
+    it("is false for openai without sksp（builtin_key 无默认 key）", async () => {
         const secrets = memorySecretStore();
-        assert.equal(await ProviderApiKey.isConfigured({ id: BUILTIN_PROVIDER_UUID_OPENAI, secretRef: null, builtinKey: "openai" }, secrets), false);
+        const items = unwrap(await listManager([fakeProviderRow(BUILTIN_PROVIDER_UUID_OPENAI, "openai")], secrets).list());
+        assert.equal(items[0]?.apiKeyStatus, "not set");
     });
 });

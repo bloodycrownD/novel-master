@@ -13,7 +13,7 @@ import * as tokenizerDrv from "@novel-master/core/driver/nmtp";
 import * as tokenizerMdl from "@novel-master/core/model/tokenizer";
 import * as tokenizer from "../../../src/api/service/tokenizer/index.js";
 import * as readPref from "../../../src/internal/domain/model/tokenizer/read-token-counter-mode-pref.js";
-import {  TOKEN_COUNTER_MODE_OPTIONS, TOKEN_COUNTER_MODE_SELECT_OPTIONS  } from "../../../src/internal/domain/model/provider/token-counter-mode-options.js";
+import {  TOKEN_COUNTER_MODE_OPTIONS, TOKEN_COUNTER_MODE_SELECT_OPTIONS  } from "@/api/model/provider/token-counter-mode-options.js";
 
 const BANNED_EXPORTS = ["readTokenCounterModeFromPreferences"] as const;
 

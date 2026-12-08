@@ -26,20 +26,20 @@
 
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
-import type { SetDirRuleInput, WorkplaceDirRule } from "@/internal/domain/model/workplace/workplace-types.js";
-import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
+import type { SetDirRuleInput, WorkplaceDirRule } from "@/api/model/workplace/workplace-types.js";
+import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { RuleSnapshotCodec } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import { ImportDirRules } from "@/internal/domain/component/vfs/import-dir-rules.js";
-import { VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";
-import { Encoding } from "@/internal/common/encoding.js";
-import { Json } from "@/internal/common/json.js";
-import { Text } from "@/internal/common/text.js";
-import { Path } from "@/internal/common/path.js";
-import { assert } from "@/internal/common/assert.js";
+import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
+import { Encoding } from "@/api/common/encoding.js";
+import { Json } from "@/api/common/json.js";
+import { Text } from "@/api/common/text.js";
+import { Path } from "@/api/common/path.js";
+import { assert } from "@/api/common/assert.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "../../component/tool/tool-output-limits.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 
 const log = LogFactory.create("tool.overflow-sink");
 
@@ -95,17 +95,6 @@ export interface OversizedSinkResult {
 
 export const OverflowSink = {
     /**
-   * content-type → 扩展名映射：含 json → `json`，含 html → `html`，
-   * 其余（text/plain、xml、缺省等）→ `txt`。
-   */
-    extensionForContentType: (contentType: string): "html" | "json" | "txt" => {
-        const lower = contentType.toLowerCase();
-        if (lower.includes("json")) return "json";
-        if (lower.includes("html")) return "html";
-        return "txt";
-    },
-
-    /**
    * 把超预算输出全文落盘到会话 workplace 的 tmp 段（`…/workplace/tmp/`），
    * 返回 `{savedPath, message}`。
    *
@@ -122,7 +111,18 @@ export const OverflowSink = {
         // 根与 OVERFLOW_SINK_DIR 都是受控常量：join 失败属编程错误，走断言通道
         //（sink 的失败本就由调用方降级处理，不占业务错误码）。
         assert(sinkRoot.ok, "[invariant] overflow sink root join failed");
-        const savedPathJoin = Path.join(sinkRoot.value, `${input.tool}-${now.getFullYear()}${month}${day}-${rand4}.${OverflowSink.extensionForContentType(input.contentType)}`);
+        // content-type → 扩展名（原 extensionForContentType 内联）：含 json → `json`，
+        // 含 html → `html`，其余（text/plain、xml、缺省等）→ `txt`。
+        const lowerType = input.contentType.toLowerCase();
+        let extension: "html" | "json" | "txt";
+        if (lowerType.includes("json")) {
+            extension = "json";
+        } else if (lowerType.includes("html")) {
+            extension = "html";
+        } else {
+            extension = "txt";
+        }
+        const savedPathJoin = Path.join(sinkRoot.value, `${input.tool}-${now.getFullYear()}${month}${day}-${rand4}.${extension}`);
         // 工具名带路径段（如 `a/b`）按子目录拼入；含越权 `..` 段时拒绝落盘。
         assert(savedPathJoin.ok, `[invariant] overflow sink file name escapes sink dir: ${input.tool}`);
         const savedPath = savedPathJoin.value;

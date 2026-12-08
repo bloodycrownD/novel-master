@@ -6,7 +6,7 @@
  * @module domain/component/vfs/action-xml-to-tool-uses
  */
 
-import { Coerce } from "@/internal/common/coerce.js";
+import { Coerce } from "@/api/common/coerce.js";
 import { UserVfsActionXml } from "./user-vfs-action-xml.js";
 
 export interface DerivedToolUseInput {

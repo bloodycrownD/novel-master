@@ -13,7 +13,7 @@
  * @module domain/model/smart-sort-rule/builtin-smart-sort-rules
  */
 
-import type { SmartSortCaptureKind } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule.js";
+import type { SmartSortCaptureKind } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 
 /**
  * 内置规则 seed 行（pattern 按 spec 附录 A 定案；description 为描述文字）.

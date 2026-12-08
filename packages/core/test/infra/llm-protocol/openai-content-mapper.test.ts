@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AppErrorOps  } from "../../../src/internal/errors/app-error.js";
-import type { ChatMessageData } from "../../../src/internal/domain/model/chat/message.js";
+import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 import {  OpenAiMapper  } from "../../../src/internal/domain/repo/llm/openai-content-mapper.js";
 import {  ThinkingContext  } from "../../../src/internal/domain/manager/prompt/apply-thinking-context-for-llm.manager.js";
 

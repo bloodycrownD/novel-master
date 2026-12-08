@@ -4,8 +4,8 @@
  * @module domain/manager/vfs/read-user-vfs-save-baseline
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 
 export const UserVfsSaveBaseline = {

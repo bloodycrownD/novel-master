@@ -10,10 +10,10 @@
 import { DatabaseBackupExport } from "@/internal/domain/manager/provider/export-database-backup.manager.js";
 import type { ExportDatabaseBackupDeps } from "@/internal/domain/manager/provider/export-database-backup.manager.js";
 import { ProviderTableSnapshotIo } from "@/internal/domain/repo/provider/provider-table-snapshot.js";
-import type { ProviderTableSnapshot } from "@/internal/domain/repo/provider/provider-tables.js";
+import type { ProviderTableSnapshot } from "@/api/model/backup/provider-tables.js";
 import type { DatabaseMaintenanceResult, StorageStats } from "@/internal/infra/db-maintenance/db-maintenance.port.js";
 import { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
-import type { Interrupt, Outcome } from "@/internal/errors/outcome.js";
+import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import type { MaintenanceService as MaintenanceServicePort } from "../port/maintenance.port.js";
 

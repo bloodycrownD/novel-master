@@ -6,8 +6,8 @@
  * @module api/service/cloud-sync/port/cloud-sync.port
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 import type { CloudSyncCoordinatorDeps, PullOptions, PullResult, PushOptions, PushResult } from "@/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js";
 import type { CloudSyncStatus } from "@/internal/infra/cloud-sync/model/cloud-sync-status.js";
 import type { CloudSyncPaths } from "@/internal/infra/cloud-sync/logic/paths.js";

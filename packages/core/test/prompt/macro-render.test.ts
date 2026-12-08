@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  DateTime  } from "../../src/internal/common/datetime.js";
-import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
-import {  MacroRender  } from "../../src/internal/common/macro.js";
+import {  DateTime  } from "../../src/api/common/datetime.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+import {  MacroRender  } from "../../src/api/common/macro.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 
 const fixedNow = new Date(2026, 4, 24, 15, 30, 45);

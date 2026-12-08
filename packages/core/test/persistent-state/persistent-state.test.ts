@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  createKkvService  } from "../../src/api/factory/kkv/create-kkv-service.js";
 import {  KEY_CURRENT_PROVIDER_ID, WORKSPACE_STATE_MODULE  } from "../../src/internal/domain/model/kkv/workspace-state-keys.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";

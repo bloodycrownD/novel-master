@@ -8,11 +8,11 @@
  * @module api/service/chat/port/presentation
  */
 
-import type { AttachmentChipDescriptor, StatusChipLabelOptions } from "@/internal/domain/component/chat/presentation/attachment-chip.js";
+import type { AttachmentChipDescriptor, StatusChipLabelOptions } from "@/api/model/chat/presentation/attachment-chip.js";
 import type { RollbackConfirmDescriptor, RollbackConfirmKind, RollbackMode } from "@/internal/domain/component/chat/presentation/rollback-confirm.js";
-import type { ToolCallSummarySource, ToolInput } from "@/internal/domain/component/chat/presentation/tool-summary.js";
-import type { ToolResultBlock as ChatToolResultBlock } from "@/internal/domain/model/chat/content-block.js";
-import type { MessageAttachment } from "@/internal/domain/model/chat/message-attachment.schema.js";
+import type { ToolCallSummarySource, ToolInput } from "@/api/model/chat/presentation/tool-summary.js";
+import type { ToolResultBlock as ChatToolResultBlock } from "@/api/model/chat/content-block.js";
+import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 
 /** chat 展示服务（工具卡片摘要 / 附件 chip 文案 / 回滚确认 descriptor）。 */
 export interface ChatPresentationService {

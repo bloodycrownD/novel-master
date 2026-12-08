@@ -15,14 +15,14 @@
  */
 
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { BootstrapProbeSql } from "@/internal/generated/migration/bootstrap_probe.mapper.generated.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
-import type { CoreMessageDescriptor } from "@/internal/i18n/keys.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 import {
     CHAT_SCHEMA_STATEMENTS,
     FILE_CACHE_SCHEMA_STATEMENTS,
@@ -55,7 +55,7 @@ import { FileCacheGcTask } from "@/internal/domain/manager/maintenance/file-cach
 import { PurgeDeletedTask } from "@/internal/domain/manager/maintenance/purge-deleted.manager.js";
 import { createVersionCleanupTask } from "@/internal/domain/manager/maintenance/version-cleanup.manager.js";
 import { createPersistentPreferencesManager } from "@/internal/bootstrap/create-persistent-preferences-manager.js";
-import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention } from "@/internal/domain/model/persistent-preferences/preference-keys.js";
+import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention } from "@/api/model/persistent-preferences/preference-keys.js";
 import { SchemaColumnAlign } from "./schema-align/align-schema-columns.js";
 import { SchemaMigrations, SchemaMigrationsTable } from "./schema-migrations/index.js";
 import type { SchemaMigrationHooks } from "./schema-migrations/schema-migration.types.js";

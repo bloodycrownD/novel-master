@@ -11,11 +11,11 @@
  * @module api/service/agent/port/agent-registry.port
  */
 
-import type { AgentDefinition, AgentDefinitionPatch } from "@/internal/domain/model/agent/agent-definition.js";
+import type { AgentDefinition, AgentDefinitionPatch } from "@/api/model/agent/agent-definition.js";
 import type { ValidateAgentDefinitionOptions } from "@/internal/domain/component/agent/validate-agent-definition.js";
 import type { AgentDefinitionEntry } from "@/internal/domain/repo/agent/port/agent-definition.port.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 
 /**
  * Agent registry 能力契约（文件形态：全局 ∪ 项目层，项目层按展示名覆盖全局）.

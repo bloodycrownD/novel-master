@@ -15,14 +15,14 @@
  * @module domain/repo/provider/provider-table-snapshot
  */
 
-import { Coerce } from "@/internal/common/coerce.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { Coerce } from "@/api/common/coerce.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 import type { Row } from "@/internal/infra/tdbc/types.js";
-import { DB_BACKUP_PROVIDER_TABLES, type ProviderBackupTableName, type ProviderTableSnapshot } from "./provider-tables.js";
+import { DB_BACKUP_PROVIDER_TABLES, type ProviderBackupTableName, type ProviderTableSnapshot } from "@/api/model/backup/provider-tables.js";
 
 const log = LogFactory.create("provider.table-snapshot");
 

@@ -32,8 +32,8 @@
  * @module domain/repo/tokenizer/prompt-whole-cache
  */
 
-import { PROMPT_WHOLE_CACHE_KEY, SESSION_KKV_DOMAIN_TOKEN_CHUNKS } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { PROMPT_WHOLE_CACHE_KEY, SESSION_KKV_DOMAIN_TOKEN_CHUNKS } from "@/api/model/session-kkv/session-kkv-domains.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { TokenCounterKind } from "@/internal/domain/model/tokenizer/tokenizer-family.js";
 import { SeedOnceKkv } from "@/internal/domain/repo/tokenizer/seed-once-kkv.js";

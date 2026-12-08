@@ -5,9 +5,9 @@
  */
 
 import type { CreateProviderInput, EditProviderPatch, ProviderListItem } from "@/internal/domain/model/provider/provider-service-types.js";
-import type { LlmProvider } from "@/internal/domain/model/provider/provider.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { LlmProvider } from "@/api/model/provider/provider.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 
 /** 数据类型统一自 model 转出（既有导入路径不变）。 */
 export type { CreateProviderInput, EditProviderPatch, ProviderListItem } from "@/internal/domain/model/provider/provider-service-types.js";

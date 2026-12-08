@@ -5,7 +5,7 @@
  * @invariant Only `tdbc:sqlite:…` URLs are supported in v1.
  */
 
-import { Result } from "@/internal/errors/either.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { TdbcConnection } from "../ports/connection.port.js";
 import { TdbcError } from "../errors.js";
 import { TdbcRegistry } from "./registry.js";

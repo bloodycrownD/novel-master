@@ -25,10 +25,10 @@
  * @module domain/component/tool/search/types
  */
 
-import { Guards } from "@/internal/common/guards.js";
-import { Number } from "@/internal/common/number.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { Guards } from "@/api/common/guards.js";
+import { Number } from "@/api/common/number.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { CurlImport } from "./curl-import.js";
 
 /** 单条搜索结果（DuckDuckGo 适配器形态；模板引擎不产生该结构）。 */

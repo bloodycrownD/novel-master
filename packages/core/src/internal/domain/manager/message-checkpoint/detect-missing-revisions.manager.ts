@@ -8,8 +8,8 @@
  * @module domain/manager/message-checkpoint/detect-missing-revisions
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { CheckpointRepoDeps } from "./checkpoint-repo-deps.manager.js";
 
 /** `MissingRevisions.findPointers` 依赖（共享底座里只取 revision 一项）。 */

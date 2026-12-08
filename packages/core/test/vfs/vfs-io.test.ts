@@ -1,11 +1,11 @@
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
-import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unzipSync, zipSync  } from "fflate";
 import { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
 import {  VfsZipBuild  } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
-import {  CHARACTER_CARD_MAX_INPUT_BYTES  } from "../../src/internal/domain/model/character-card/character-card-limits.js";
+import {  CHARACTER_CARD_MAX_INPUT_BYTES  } from "@/api/model/vfs/character-card-limits.js";
 import {  VFS_ZIP_MAX_ENTRY_COUNT, VFS_ZIP_MAX_UNCOMPRESSED_BYTES  } from "../../src/internal/domain/component/zip/vfs-zip-validate.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  VfsZipIoManager  } from "../../src/internal/domain/manager/vfs/vfs-zip-io.manager.js";

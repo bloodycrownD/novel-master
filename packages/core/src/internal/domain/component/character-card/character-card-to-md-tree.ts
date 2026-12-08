@@ -8,12 +8,12 @@
  * @module domain/component/character-card/character-card-to-md-tree
  */
 
-import { Encoding } from "@/internal/common/encoding.js";
-import { Guards } from "@/internal/common/guards.js";
-import { Json } from "@/internal/common/json.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import { SerializationStringifyText } from "@/internal/common/serialization/stringify-text.js";
+import { Encoding } from "@/api/common/encoding.js";
+import { Guards } from "@/api/common/guards.js";
+import { Json } from "@/api/common/json.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import { SerializationStringifyText } from "@/api/common/serialization/stringify-text.js";
 import type { MdTree } from "../../model/character-card/character-card.js";
 
 const SPEC_V2 = "chara_card_v2";

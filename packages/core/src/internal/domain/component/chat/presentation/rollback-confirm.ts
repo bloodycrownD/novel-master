@@ -7,10 +7,8 @@
  * @module domain/component/chat/presentation/rollback-confirm
  */
 
-import type { ChatMessageDescriptor } from "@/internal/domain/component/chat/i18n/keys.js";
-
-/** 回滚模式：plain user Undo Send 或现网 Rewind。 */
-export type RollbackMode = "undo_send" | "rewind";
+import type { ChatMessageDescriptor } from "@/api/model/chat/keys.js";
+import type { RollbackMode } from "@/api/model/chat/rollback-mode.js";
 
 /** 确认文案种类。 */
 /** nm-style: keep-public — 回滚确认 descriptor 公共类型。 */

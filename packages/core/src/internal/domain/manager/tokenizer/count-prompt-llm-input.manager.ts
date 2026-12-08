@@ -11,8 +11,8 @@
  * @module domain/manager/tokenizer/count-prompt-llm-input
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { TokenCountCancelledError } from "@/internal/domain/repo/tokenizer/port/token-cancel.port.js";
 import type { TokenCountReading } from "@/internal/domain/repo/tokenizer/port/token-counter.port.js";
 import { TokenizerFamilyResolver } from "@/internal/domain/component/tokenizer/resolve-tokenizer-family.js";
@@ -70,7 +70,10 @@ export const PromptLlmInputCount = {
         try {
             reading = await counter.countText(serialized);
         } catch (error) {
-            if (error instanceof TokenCountCancelledError) throw error; // nm-throw: keep — C3 取消哨兵沿异常通道穿透，不得吞成兜底
+            // nm-throw: keep — 本项目内部约定（C3 取消哨兵）：RN 驱动桥与家族计数器实现抛
+            // TokenCountCancelledError，本 manager 原样穿透、不得吞成兜底；依赖方是 mobile
+            // chat-prompt-tokens.service 的 instanceof catch（取消轮收场），SDK 不检查该型。
+            if (error instanceof TokenCountCancelledError) throw error;
             reading = await (registry.forFamily("heuristic", { model: counterModel, chunks }) ?? registry.approximation).countText(serialized);
         }
         // 口径归一（D5）：estimated 只在「该家族自己的真分词器」时为 false，此时 kind

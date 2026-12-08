@@ -17,7 +17,7 @@ import {  openSqlCountingNovelMasterTestConnection  } from "../helpers/sql-count
 import type { NovelMasterTestContext } from "../helpers/novel-master.js";
 import {  testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
-import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 
 type CountingCtx = NovelMasterTestContext & {
     readonly counter: import("../helpers/sql-counting-connection.js").SqlCounter;

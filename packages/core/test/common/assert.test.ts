@@ -9,8 +9,8 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  AssertionError, assert as invariant  } from "@/internal/common/assert.js";
-import {  AppError, AppErrorOps  } from "@/internal/errors/app-error.js";
+import {  AssertionError, assert as invariant  } from "@/api/common/assert.js";
+import {  AppError, AppErrorOps  } from "@/api/common/errors/app-error.js";
 
 describe("common/assert（T-S25）", () => {
     it("assert(false, msg) 抛 AssertionError，带 [invariant] 前缀且不是 AppError", () => {

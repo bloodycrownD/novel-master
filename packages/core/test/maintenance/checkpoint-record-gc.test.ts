@@ -18,7 +18,7 @@ import { createVersionCleanupTask } from "../../src/internal/domain/manager/main
 import { SessionFiles } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 import { createPersistentPreferences } from "../../src/api/factory/persistent-preferences/create-persistent-preferences.js";
-import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention } from "../../src/internal/domain/model/persistent-preferences/preference-keys.js";
+import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention } from "@/api/model/persistent-preferences/preference-keys.js";
 
 /** 与 service/maintenance 装配点同款的保留上限读取口（读偏好 + parse 统一口径）。 */
 const VersionCleanupTask = createVersionCleanupTask(async (conn) => {

@@ -13,8 +13,8 @@ import type { SecretStore } from "../../model/sksp/secret-store.js";
 import { SkspRefToEnv } from "../../component/sksp/ref-to-env.js";
 import { SkspEnvOverride } from "../../component/sksp/env-override.js";
 import { SkspPlatform, type PlatformSkspName } from "../../component/sksp/platform.js";
-import type { AppError } from "../../../errors/app-error.js";
-import type { Result } from "../../../errors/either.js";
+import type { AppError } from "../../../../api/common/errors/app-error.js";
+import type { Result } from "../../../../api/common/errors/either.js";
 
 /** Env-backed store: get/has only (no set/delete). */
 // nm-style: keep-public — @novel-master/core/sksp 子入口再导出的公共类型契约（无生产直引）

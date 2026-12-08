@@ -13,7 +13,7 @@
  * @module domain/manager/vfs/vfs-import-metrics
  */
 
-import {LogFactory} from "@/internal/infra/log/logger.js";
+import {LogFactory} from "@/api/common/log/logger.js";
 
 const log = LogFactory.create("vfs.import");
 

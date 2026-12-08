@@ -8,14 +8,14 @@
  */
 
 import type { ChatMessage } from "@/internal/domain/component/chat/message/chat-message.js";
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
-import type { AnnotateDraft } from "@/internal/domain/model/chat/annotate-draft.schema.js";
-import type { MessageAttachment } from "@/internal/domain/model/chat/message-attachment.schema.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
+import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 import type { MessageMetadata } from "@/internal/domain/model/chat/message-metadata.js";
-import type { SkillToolRef } from "@/internal/domain/model/chat/content-block.js";
-import type { CoreMessageDescriptor } from "@/internal/i18n/keys.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { SkillToolRef } from "@/api/model/chat/content-block.js";
+import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 
 /** `@路径` 查询命中（start/query 的 UTF-16 偏移口径不变）。 */
 export type AtPathQueryHit = {

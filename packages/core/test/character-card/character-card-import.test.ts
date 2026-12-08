@@ -1,21 +1,21 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
-import {  AppError, AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { type VfsService } from "@novel-master/core/service/vfs";
-import {  CHARACTER_CARD_MAX_FILE_COUNT, CHARACTER_CARD_MAX_SINGLE_FILE_BYTES  } from "../../src/internal/domain/model/character-card/character-card-limits.js";
+import {  CHARACTER_CARD_MAX_FILE_COUNT, CHARACTER_CARD_MAX_SINGLE_FILE_BYTES  } from "@/api/model/vfs/character-card-limits.js";
 import {  CharacterCardToMdTree  } from "../../src/internal/domain/component/character-card/character-card-to-md-tree.js";
 
 import {  WorkplaceServiceFactory  } from "@novel-master/core/factory";
 import {  DefaultWorkplaceService  } from "@/api/service/workplace/impl/workplace.service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  buildBrokenPngBytes, buildPngWithTextChara  } from "./helpers/png-chara-fixture.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USER_VFS_PENDING  } from "../../src/internal/domain/model/session-kkv/session-kkv-domains.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USER_VFS_PENDING  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  sessionApiPromptTokenCache  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
-import type { WorkplaceDirRule } from "../../src/internal/domain/model/workplace/workplace-types.js";
+import type { WorkplaceDirRule } from "@/api/model/workplace/workplace-types.js";
 import type { WorkplaceRepository } from "../../src/internal/domain/repo/workplace/port/workplace.port.js";
 import {  CharacterCardImportManager  } from "../../src/internal/domain/manager/vfs/character-card-import.manager.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";

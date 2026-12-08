@@ -8,14 +8,14 @@
  * @module domain/manager/vfs/vfs.service
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import { EntryNameValidator } from "@/internal/domain/component/vfs/validate-entry-name.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import type { VfsContentSize } from "@/internal/domain/model/vfs/vfs-content-size.js";
 import { ReplaceResult } from "@/internal/domain/component/vfs/compute-replace-result.js";
-import { Path } from "@/internal/common/path.js";
+import { Path } from "@/api/common/path.js";
 import { GlobMatch } from "@/internal/domain/component/vfs/glob-match.js";
 import type { VfsGrepMatch, VfsGrepOptions, VfsListEntry, VfsReadResult, VfsService, VfsListServiceOptions } from "@/internal/domain/model/vfs/vfs-service.js";
 import { VfsGrep } from "@/internal/domain/component/vfs/vfs-grep.js";

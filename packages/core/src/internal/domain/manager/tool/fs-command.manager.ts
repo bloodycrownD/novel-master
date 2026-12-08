@@ -9,15 +9,15 @@
  */
 
 import { SkillPaths } from "@/internal/domain/component/skills/skill-paths.js";
-import { SKILLS_ROOT } from "@/internal/domain/component/vfs/vfs-roots.js";
+import { SKILLS_ROOT } from "@/api/model/vfs/vfs-roots.js";
 import { VfsCopy } from "@/internal/domain/component/vfs/vfs-copy.js";
 import { VfsMove } from "@/internal/domain/component/vfs/vfs-move.js";
 import { FsCommand, type FsCommandClassification, type FsCommandResult, type ParsedFsCommand } from "@/internal/domain/component/command/fs-command.js";
 import type { VfsEntryKind, VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 import { SKILL_TOOL_NAME } from "@/internal/domain/model/tool/tool.js";
 import { ToolOutputLimits, TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/component/tool/tool-output-limits.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 
 export const FsCommandOps = {
     /**
@@ -26,8 +26,7 @@ export const FsCommandOps = {
    * @remarks
    * - write / edit：有非空 `path` 时返回 `[path]`，否则 `paths=null`。
    * - fs：委托 {@link FsCommand.classify}；无 action 时 `paths=null`（不串行化）。
-   * - skill：委托 {@link FsCommandOps.classifySkillToolCall}；write/edit 按域 + 技能文件
-   *   逻辑路径合成键串行化，只读 action 不串行化。
+   * - skill：load/read/list 只读；write/edit 突变，按域 + 技能文件逻辑路径合成键串行化。
    * - 其他 tool：`mutating=false`、`paths=null`。
    */
     classifyMutatingToolCall(name: string, input: unknown): FsCommandClassification {
@@ -42,43 +41,34 @@ export const FsCommandOps = {
             return FsCommand.classify(input);
         }
         if (name === SKILL_TOOL_NAME) {
-            return FsCommandOps.classifySkillToolCall(input);
+            // skill 工具分类（原 classifySkillToolCall 内联）：合成键带 `skill:{domain}:`
+            // 前缀有两重目的——与 write/edit/fs 的普通路径键天然隔离（技能存 meta 域，
+            // 物理上不会与工作区文件同路径）；global 与 project 同名技能是不同 scope 的
+            // 两个文件，互不排队（排在一起只会白损失并行度）。write 的 domain 缺省
+            // project 与 skill-tool 的 write 分支同口径；域/名字缺失或路径非法时保守
+            // 不排队——这类调用会被 schema 或服务层拒绝。
+            const record = input as { action?: unknown; name?: unknown; domain?: unknown; path?: unknown } | null | undefined;
+            const action = record?.action;
+            if (action !== "write" && action !== "edit") {
+                return { mutating: false, paths: null };
+            }
+            const skillName = record?.name;
+            const domain = record?.domain;
+            const effectiveDomain = action === "write" && domain == null ? "project" : domain;
+            if (typeof skillName !== "string" || skillName.length === 0 || (effectiveDomain !== "global" && effectiveDomain !== "project")) {
+                return { mutating: true, paths: null };
+            }
+            const path = record?.path;
+            const resolved = SkillPaths.resolveRelPathCore(skillName, typeof path === "string" ? path : undefined);
+            if (!resolved.ok) {
+                return { mutating: true, paths: null };
+            }
+            return {
+                mutating: true,
+                paths: [`skill:${effectiveDomain}:${SKILLS_ROOT}/${skillName}/${resolved.rel}`],
+            };
         }
         return { mutating: false, paths: null };
-    },
-
-    /**
-   * skill 工具分类：load/read/list 只读；write/edit 突变，返回
-   * `skill:{domain}:{技能文件逻辑路径}` 合成键参与 runParallel 的同路径排队。
-   *
-   * 键带 `skill:{domain}:` 前缀有两重目的：与 write/edit/fs 的普通路径键
-   * 天然隔离（技能存 meta 域，物理上不会与工作区文件同路径）；global 与
-   * project 同名技能是不同 scope 的两个文件，互不排队（排在一起只会白损失
-   * 并行度）。write 的 domain 缺省 project 与 skill-tool 的 write 分支同
-   * 口径；域/名字缺失或路径非法时保守不排队——这类调用会被 schema 或
-   * 服务层拒绝。
-   */
-    classifySkillToolCall(input: unknown): FsCommandClassification {
-        const record = input as { action?: unknown; name?: unknown; domain?: unknown; path?: unknown } | null | undefined;
-        const action = record?.action;
-        if (action !== "write" && action !== "edit") {
-            return { mutating: false, paths: null };
-        }
-        const skillName = record?.name;
-        const domain = record?.domain;
-        const effectiveDomain = action === "write" && domain == null ? "project" : domain;
-        if (typeof skillName !== "string" || skillName.length === 0 || (effectiveDomain !== "global" && effectiveDomain !== "project")) {
-            return { mutating: true, paths: null };
-        }
-        const path = record?.path;
-        const resolved = SkillPaths.resolveRelPathCore(skillName, typeof path === "string" ? path : undefined);
-        if (!resolved.ok) {
-            return { mutating: true, paths: null };
-        }
-        return {
-            mutating: true,
-            paths: [`skill:${effectiveDomain}:${SKILLS_ROOT}/${skillName}/${resolved.rel}`],
-        };
     },
 
     /** Executes a parsed fs command against the injected VFS instance.

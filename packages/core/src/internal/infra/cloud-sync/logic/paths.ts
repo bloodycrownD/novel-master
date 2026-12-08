@@ -7,7 +7,7 @@
  * @module infra/cloud-sync/logic/paths
  */
 
-import { Path } from "@/internal/common/path.js";
+import { Path } from "@/api/common/path.js";
 
 /**
  * 远端对象键名生成。

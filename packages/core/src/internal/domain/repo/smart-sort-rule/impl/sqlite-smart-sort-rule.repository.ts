@@ -8,7 +8,7 @@ import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import type { Row } from "@/internal/infra/tdbc/types.js";
-import type { SmartSortCaptureKind, SmartSortRule } from "../../../model/smart-sort-rule/smart-sort-rule.js";
+import type { SmartSortCaptureKind, SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 import type { SmartSortRuleRepository } from "../port/smart-sort-rule.port.js";
 import { SmartSortRuleSql } from "@/internal/generated/sql/smart-sort-rule/smart_sort_rule.mapper.generated.js";
 

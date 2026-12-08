@@ -1,6 +1,6 @@
 import {  describe, it, mock  } from "node:test";
 import assert from "node:assert/strict";
-import type { ChatMessageData } from "../../src/internal/domain/model/chat/message.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 import {  OpenAiProtocolAdapter  } from "../../src/internal/domain/repo/llm/openai.adapter.js";
 
 describe("OpenAiProtocolAdapter HTTP", () => {

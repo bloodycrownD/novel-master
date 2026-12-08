@@ -17,12 +17,12 @@
 
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  Maintenance  } from "../../src/internal/infra/task-scheduler/maintenance-registry.js";
-import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
 import {  beforeEach, describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import type { ChatMessageData } from "../../src/internal/domain/model/chat/message.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  SqliteUsageRecordRepository  } from "../../src/internal/domain/repo/usage/impl/sqlite-usage-record.repository.js";
 import {  UsageRecord  } from "../../src/internal/domain/component/usage/build-usage-record.js";

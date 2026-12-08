@@ -6,7 +6,7 @@
 
 import type { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
 import type { LlmToolDefinition } from "@/internal/domain/model/llm/llm-protocol-types.js";
-import { SerializationZodToJsonSchema } from "@/internal/common/serialization/zod-to-json-schema.js";
+import { SerializationZodToJsonSchema } from "@/api/common/serialization/zod-to-json-schema.js";
 
 export const ToolDefinitions = {
     /**

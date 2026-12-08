@@ -9,7 +9,7 @@ import {  describe, it  } from "node:test";
  *
  * 口径与 spec §1.1 一致——**调用形态**正则（带 `\s*\(`），注释里裸写
  * `console.warn` 不算命中。白名单三名成员（路径随 api/internal 重组第一步平移进 src/internal/）：
- * - `src/internal/infra/log/logger.ts`：内置 console sink 自身，sink 里再调 logger 会在
+ * - `src/api/common/log/logger.ts`：内置 console sink 自身，sink 里再调 logger 会在
  *   失败路径无限递归；
  * - `src/internal/domain/component/abort/create-abort-scope.ts`：spec §二 明确要求的
  *   「memoize 命中不一致时 dev 下打一条 console.warn」——domain 层不得依赖

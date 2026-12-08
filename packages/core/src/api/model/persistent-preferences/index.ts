@@ -6,5 +6,5 @@
  * @module api/model/persistent-preferences
  */
 
-export { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT } from "@/internal/domain/model/persistent-preferences/preference-keys.js";
-export type { VfsVersionRetention } from "@/internal/domain/model/persistent-preferences/preference-keys.js";
+export { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT } from "./preference-keys.js";
+export type { VfsVersionRetention } from "./preference-keys.js";

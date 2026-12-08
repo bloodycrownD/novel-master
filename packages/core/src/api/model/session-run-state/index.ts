@@ -6,4 +6,4 @@
  * @module api/model/session-run-state
  */
 
-export type { SessionRunState, SessionRunStatus, StreamTokenSource } from "@/internal/domain/model/session-run-state/session-run-state.js";
+export type { SessionRunState, SessionRunStatus, StreamTokenSource } from "./session-run-state.js";

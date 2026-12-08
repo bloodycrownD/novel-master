@@ -5,8 +5,8 @@
  */
 
 import { unzipSync } from "fflate";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { VfsZipCentralDir } from "./vfs-zip-central-dir.js";
 import { DEFAULT_VFS_ZIP_LIMITS, type VfsZipLimits } from "./vfs-zip-limits.js";
 

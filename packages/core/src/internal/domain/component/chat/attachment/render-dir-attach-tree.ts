@@ -5,7 +5,7 @@
  * @module domain/component/chat/attachment/render-dir-attach-tree
  */
 
-import {Encoding} from "@/internal/common/encoding.js";
+import {Encoding} from "@/api/common/encoding.js";
 import type {VfsService} from "@/internal/domain/model/vfs/vfs-service.js";
 import type {SessionKkvService} from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 

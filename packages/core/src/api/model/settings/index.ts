@@ -6,4 +6,4 @@
  * @module api/model/settings
  */
 
-export type { SettingsMessageKey } from "@/internal/domain/component/settings/i18n/keys.js";
+export type { SettingsMessageKey } from "./keys.js";

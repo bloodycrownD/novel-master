@@ -9,9 +9,9 @@
  * @module domain/component/vfs/validate-entry-name
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { CoreMessageDescriptor } from "@/internal/i18n/keys.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
 
 /** assertValid 的失败载荷。 */
 type VfsInvalidNameError = AppError<"VFS_INVALID_NAME">;

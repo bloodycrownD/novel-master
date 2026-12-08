@@ -8,13 +8,13 @@
  * @module domain/component/agent/agent-yaml-codec
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import { SerializationDecode } from "@/internal/common/serialization/decode.js";
-import { SerializationEncode } from "@/internal/common/serialization/encode.js";
-import { SerializationParseText } from "@/internal/common/serialization/parse-text.js";
-import { SerializationStringifyText } from "@/internal/common/serialization/stringify-text.js";
-import type { AgentDefinition } from "../../model/agent/agent-definition.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import { SerializationDecode } from "@/api/common/serialization/decode.js";
+import { SerializationEncode } from "@/api/common/serialization/encode.js";
+import { SerializationParseText } from "@/api/common/serialization/parse-text.js";
+import { SerializationStringifyText } from "@/api/common/serialization/stringify-text.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import { agentDefinitionSchema } from "../../model/agent/agent-definition.schema.js";
 
 export const AgentYamlCodec = {

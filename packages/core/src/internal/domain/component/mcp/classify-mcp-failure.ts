@@ -11,12 +11,12 @@
  * @module domain/component/mcp/classify-mcp-failure
  */
 
-import { Coerce } from "@/internal/common/coerce.js";
-import { Guards } from "@/internal/common/guards.js";
-import { Json } from "@/internal/common/json.js";
-import { Text } from "@/internal/common/text.js";
+import { Coerce } from "@/api/common/coerce.js";
+import { Guards } from "@/api/common/guards.js";
+import { Json } from "@/api/common/json.js";
+import { Text } from "@/api/common/text.js";
 import type { McpFailure, McpFailureAction, McpFailureKind } from "../../model/mcp/mcp-failure.js";
-import type { McpAuthType } from "../../model/mcp/mcp-server-config.js";
+import type { McpAuthType } from "@/api/model/mcp/mcp-server-config.js";
 
 /** `classify` 入参：一次 HTTP 响应（或 CallToolResult 原文）的分类现场。 */
 export interface McpFailureClassifyParams {

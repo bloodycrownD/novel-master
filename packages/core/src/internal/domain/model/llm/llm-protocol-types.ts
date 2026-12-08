@@ -6,7 +6,7 @@
  * @module domain/model/llm/adapter.port
  */
 
-import type { ContentBlock } from "@/internal/domain/model/chat/content-block.js";
+import type { ContentBlock } from "@/api/model/chat/content-block.js";
 
 export type LlmProtocolKind = "openai" | "anthropic" | "gemini";
 

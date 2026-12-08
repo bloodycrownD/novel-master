@@ -18,7 +18,7 @@ export { SqlTemplateParse, TemplateParser } from "./parser.js";
 export { SqlTemplateExpression } from "./expression.js";
 export type { EvaluateTestOptions } from "./expression.js";
 
-import { Result } from "@/internal/errors/either.js";
+import { Result } from "@/api/common/errors/either.js";
 import { TemplateEvaluator } from "./evaluator.js";
 import { TemplateParser } from "./parser.js";
 import type { SqlTemplateError } from "./errors.js";

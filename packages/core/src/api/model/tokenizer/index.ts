@@ -7,10 +7,10 @@
  * @module api/model/tokenizer
  */
 
-export type { TokenizerOverride } from "@/internal/domain/model/tokenizer/tokenizer-override.js";
-export type { ChatTokenMessage } from "@/internal/domain/component/tokenizer/count-tokens.js";
+export type { TokenizerOverride } from "./tokenizer-override.js";
+export type { ChatTokenMessage } from "./chat-token-message.js";
 // 计数契约类型本体在 repo port（随接口同居），barrel 直引 port、不经 manager 转手。
-export type { CountPromptLlmInputParams } from "@/internal/domain/repo/tokenizer/port/count-prompt-llm-input.port.js";
+export type { CountPromptLlmInputParams } from "./count-prompt-llm-input-params.js";
 // 尾窗增量计数器读口形状与依赖类型（H3 §4-91 类型随工厂同组归位）：构造经
 // service/tokenizer 的 PromptUsageService.createIncrementalTokenCounter，类型随数据契约住本出口。
-export type { IncrementalTokenCounter, IncrementalTokenCounterDeps } from "@/internal/infra/tokenizer/logic/incremental-token-counter.js";
+export type { IncrementalTokenCounter, IncrementalTokenCounterDeps } from "./incremental-token-counter.js";

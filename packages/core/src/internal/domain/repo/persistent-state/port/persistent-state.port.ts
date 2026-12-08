@@ -5,8 +5,8 @@
  * @module domain/repo/persistent-state/persistent-state.port
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 
 /**
  * v1 frozen workspace pointers: current project, session, provider, and model.

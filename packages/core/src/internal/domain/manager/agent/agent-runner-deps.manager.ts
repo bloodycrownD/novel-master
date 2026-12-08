@@ -13,16 +13,16 @@ import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-
 import type { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
 import type { ProviderRepository } from "@/internal/domain/repo/provider/port/provider.port.js";
 import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
-import { assert } from "@/internal/common/assert.js";
+import { assert } from "@/api/common/assert.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import type { AgentSession, ChatAgentSession } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import type { DefaultMessageCheckpointService } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
-import type { SimpleEventBus } from "@/internal/common/events.js";
+import type { SimpleEventBus } from "@/api/common/events.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { AgentStreamRegistry } from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { AgentRunnerMessages, AgentRunnerPreferences, AgentRunnerSkills, AgentRunnerPromptTokenUsage, AgentRunnerLastPromptUsage, AgentRunnerCompaction } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 
 /** AgentServiceFactory.createRunner 依赖装配集合。 */

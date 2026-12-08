@@ -40,7 +40,7 @@ import { TextBlocks } from "@novel-master/core/model/chat"
 import { type SessionService } from "@novel-master/core/service/chat";
 import {  ChatServiceFactory  } from "@novel-master/core/factory";
 import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import {  Result  } from "@/internal/errors/either.js";
+import {  Result  } from "@/api/common/errors/either.js";
 import {  openSqlCountingNovelMasterTestConnection  } from "../../helpers/sql-counting-connection.js";
 import {  testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 import type { TdbcConnection } from "../../../src/internal/infra/tdbc/ports/connection.port.js";

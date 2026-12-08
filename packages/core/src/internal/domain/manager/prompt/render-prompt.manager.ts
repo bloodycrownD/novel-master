@@ -8,22 +8,22 @@
  */
 
 import { ChatMessage } from "../../component/chat/message/chat-message.js";
-import type { ChatMessageData } from "../../model/chat/message.js";
-import type { MessageLike } from "../../../common/i18n.js";
-import { Text } from "../../../common/text.js";
-import { TextBlocks } from "../../component/chat/content/text-blocks.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { MessageLike } from "../../../../api/common/i18n.js";
+import { Text } from "../../../../api/common/text.js";
+import { TextBlocks } from "@/api/model/chat/text-blocks.js";
 import { MessageBodyText, flushTextCard } from "../../component/chat/content/message-body-text.js";
-import type { ContentBlock, ToolResultBlock as ChatToolResultBlock } from "../../model/chat/content-block.js";
-import { AgentPromptLayout, DEFAULT_SKILLS_INDEX_PREFIX } from "../../model/prompt/agent-prompt-layout.js";
+import type { ContentBlock, ToolResultBlock as ChatToolResultBlock } from "@/api/model/chat/content-block.js";
+import { AgentPromptLayout, DEFAULT_SKILLS_INDEX_PREFIX } from "@/api/model/prompt/agent-prompt-layout.js";
 import { DynamicMacrosExpansion } from "./expand-dynamic-macros.manager.js";
 import type { LlmExportZones } from "./normalize-for-llm-export.manager.js";
-import type { PromptLlmInput, PromptRenderContext, PromptSkillIndexEntry } from "../../model/prompt/prompt-render-context.js";
+import type { PromptLlmInput, PromptRenderContext, PromptSkillIndexEntry } from "@/api/model/prompt/prompt-render-context.js";
 import { ToolResultBlock } from "../tool/build-tool-result-block.manager.js";
 import { ToolOutput } from "../tool/format-tool-output.manager.js";
-import type { AppError } from "../../../errors/app-error.js";
-import { Result } from "../../../errors/either.js";
+import type { AppError } from "../../../../api/common/errors/app-error.js";
+import { Result } from "../../../../api/common/errors/either.js";
 
-export type { PromptLlmInput, PromptRenderContext } from "../../model/prompt/prompt-render-context.js";
+export type { PromptLlmInput, PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 
 /** One segment from the single assembly traversal (preview / serialize / preview turns). */
 interface PromptAssemblySegment {

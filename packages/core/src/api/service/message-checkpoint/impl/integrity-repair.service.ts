@@ -29,9 +29,9 @@
  * @module api/service/message-checkpoint/impl/integrity-repair.service
  */
 
-import { assert } from "@/internal/common/assert.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { assert } from "@/api/common/assert.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { IntegrityRepairDetection, IntegrityRepairKind, IntegrityRepairOperation } from "@/internal/domain/model/message-checkpoint/integrity-repair-operation.js";
 
 export type { IntegrityRepairDetection, IntegrityRepairKind, IntegrityRepairOperation };

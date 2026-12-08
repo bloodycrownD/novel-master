@@ -17,8 +17,8 @@
  * @module domain/component/chat/resolve-chat-link-target
  */
 
-import { Path } from "@/internal/common/path.js";
-import type {CoreMessageDescriptor} from "@/internal/i18n/keys.js";
+import { Path } from "@/api/common/path.js";
+import type {CoreMessageDescriptor} from "@/api/common/i18n/keys.js";
 
 /** scheme 起始形态：字母开头 + 字母/数字/`+`/`.`/`-` + `:`（大小写不敏感）。 */
 const SCHEME_PATTERN = /^[a-z][a-z0-9+.-]*:/i;

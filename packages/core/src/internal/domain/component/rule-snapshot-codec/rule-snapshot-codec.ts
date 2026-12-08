@@ -5,10 +5,10 @@
  * @module domain/component/rule-snapshot-codec/rule-snapshot-codec
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { WorkplaceRuleView } from "../../model/workplace/workplace-rule-view.js";
-import type { WorkplaceDisplayStatus } from "../../model/workplace/workplace-types.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { WorkplaceRuleView } from "@/api/model/workplace/workplace-rule-view.js";
+import type { WorkplaceDisplayStatus } from "@/api/model/workplace/workplace-types.js";
 
 export type { WorkplaceDisplayStatus };
 

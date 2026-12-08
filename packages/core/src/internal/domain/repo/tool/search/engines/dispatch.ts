@@ -9,8 +9,8 @@
  * @module domain/repo/tool/search/engines/dispatch
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { SearchEngine, type FetchFn, type ResolvedEngineConfig, type SearchResponse, type SearchToolOptions, type ToolParams } from "../../../../component/tool/search/types.js";
 import { Duckduckgo } from "./duckduckgo.js";
 import { TemplateEngine } from "./template-engine.js";

@@ -24,9 +24,9 @@
  * @module domain/repo/tool/search/engines/duckduckgo
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import { Text } from "@/internal/common/text.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import { Text } from "@/api/common/text.js";
 import { SearchEngine, type ResolvedEngineConfig, type SearchResponse, type SearchResult, type SearchToolOptions, type FetchFn } from "../../../../component/tool/search/types.js";
 
 /** DuckDuckGo HTML 端点（硬编码，内置引擎无自定义 baseUrl）。 */

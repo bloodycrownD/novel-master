@@ -13,8 +13,8 @@
  */
 
 import { MessageBodyText } from "@/internal/domain/component/chat/content/message-body-text.js";
-import type { ContentBlock } from "@/internal/domain/model/chat/content-block.js";
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
+import type { ContentBlock } from "@/api/model/chat/content-block.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 
 /** 孤儿 tool_result / tool_use 归一化集合（compaction-safe view-time transform）。 */
 export const OrphanToolResults = {

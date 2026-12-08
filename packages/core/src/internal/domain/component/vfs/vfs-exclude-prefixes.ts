@@ -8,7 +8,7 @@
  * @module domain/component/vfs/vfs-exclude-prefixes
  */
 
-import { Path } from "@/internal/common/path.js";
+import { Path } from "@/api/common/path.js";
 
 export const VfsExcludePrefixes = {
     /** 把调用方传入的排除前缀规范化为带前导 `/` 的无尾斜杠形态。 */

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it, beforeEach  } from "node:test";
-import {  AssertionError  } from "@/internal/common/assert.js";
+import {  AssertionError  } from "@/api/common/assert.js";
 import {  TdbcError  } from "@/internal/infra/tdbc/errors.js";
 import {  TdbcOpen  } from "@/internal/infra/tdbc/logic/open.js";
 import {  TdbcRegistry  } from "@/internal/infra/tdbc/logic/registry.js";

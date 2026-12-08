@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  UserVfsSaveBaseline  } from "../../src/internal/domain/manager/vfs/read-user-vfs-save-baseline.manager.js";
-import {  AppError, AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import type { VfsReadResult, VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
-import {  Result  } from "../../src/internal/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 
 function mockVfs(handlers: {

@@ -8,7 +8,7 @@
  * @module api/model/abort
  */
 
-export type { AbortScope, LongTaskHooks } from "@/internal/domain/component/abort/abort-scope.js";
-export { ABORT_KEY } from "@/internal/domain/component/abort/abort-key.js";
-export type { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
-export type { AgentAbortRegistry } from "@/internal/infra/abort/agent-abort-registry.js";
+export type { AbortScope, LongTaskHooks } from "./abort-scope.js";
+export { ABORT_KEY } from "./abort-key.js";
+export type { AbortRegistry } from "./abort-registry.js";
+export type { AgentAbortRegistry } from "./agent-abort-registry.js";

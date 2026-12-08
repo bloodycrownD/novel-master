@@ -8,12 +8,12 @@
  * @module domain/manager/chat/message-fork
  */
 
-import { Random } from "@/internal/common/random.js";
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
-import type { ChatSession } from "@/internal/domain/model/chat/session.js";
-import type { Outcome } from "@/internal/errors/outcome.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import type { LongTaskHooks } from "@/internal/domain/component/abort/abort-scope.js";
+import { Random } from "@/api/common/random.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { ChatSession } from "@/api/model/chat/session.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";

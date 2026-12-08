@@ -13,8 +13,8 @@ import { unzipSync } from "fflate";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { Path } from "@/internal/common/path.js";
-import { VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";
+import { Path } from "@/api/common/path.js";
+import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SkillsServiceFactory } from "@/api/factory/skills/create-skills-service.js";

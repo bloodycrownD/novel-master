@@ -1,4 +1,4 @@
-import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  afterEach, describe, it, mock  } from "node:test";
@@ -12,7 +12,7 @@ import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/
 import {  ToolOutput  } from "../../src/internal/domain/manager/tool/format-tool-output.manager.js";
 import {  ToolResultBlock  } from "../../src/internal/domain/manager/tool/build-tool-result-block.manager.js";
 import {  AgentTools  } from "../../src/internal/domain/manager/agent/resolve-agent-tools.manager.js";
-import type { AgentDefinition } from "../../src/internal/domain/model/agent/agent-definition.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 
 afterEach(() => {
     mock.timers.reset();

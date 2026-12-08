@@ -11,11 +11,11 @@
  */
 
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 import type { VfsEntry } from "../../../model/vfs/vfs-entry.js";
 import type { VfsContentSize } from "../../../model/vfs/vfs-content-size.js";
-import type { VfsListEntry } from "../../../model/vfs/vfs-list-entry.js";
+import type { VfsListEntry } from "@/api/model/vfs/vfs-list-entry.js";
 import type { VfsDeleteOptions, VfsListOptions } from "../../../model/vfs/vfs-options.js";
 
 /**

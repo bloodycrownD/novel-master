@@ -10,8 +10,8 @@
  */
 
 import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
-import { ANTHROPIC_SAMPLING_DEFAULTS, GEMINI_SAMPLING_DEFAULTS, OPENAI_SAMPLING_DEFAULTS } from "@/internal/domain/model/provider/protocol-sampling-defaults.js";
-import type { SavedModelSamplingSettings } from "@/internal/domain/model/provider/saved-model-settings.js";
+import { ANTHROPIC_SAMPLING_DEFAULTS, GEMINI_SAMPLING_DEFAULTS, OPENAI_SAMPLING_DEFAULTS } from "@/api/model/provider/protocol-sampling-defaults.js";
+import type { SavedModelSamplingSettings } from "@/api/model/provider/saved-model-settings.js";
 
 /**
  * Anthropic adapter 未指定 sampling max_tokens 时的 body 默认值。

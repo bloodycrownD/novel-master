@@ -5,10 +5,10 @@
  * @module domain/repo/llm/adapter.port
  */
 
-import type { ModelSamplingParams } from "@/internal/domain/model/provider/model-sampling-params.js";
+import type { ModelSamplingParams } from "@/api/model/provider/model-sampling-params.js";
 import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";
-import type { AbortScope } from "@/internal/domain/component/abort/abort-scope.js";
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
+import type { AbortScope } from "@/api/model/abort/abort-scope.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { LlmChatResult, LlmListModelsResult, LlmProtocolKind, LlmStreamEvent, LlmToolDefinition } from "@/internal/domain/model/llm/llm-protocol-types.js";
 
 export interface LlmChatRequest {

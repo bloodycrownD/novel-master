@@ -8,7 +8,7 @@ import { z } from "zod";
 import { TokenCounterModePref } from "@/internal/domain/model/tokenizer/read-token-counter-mode-pref.js";
 import { modelSamplingParamsSchema } from "./model-sampling-params.schema.js";
 import { SavedModelPreprocess } from "./saved-model-preprocess.js";
-import type { SavedModelSettings } from "./saved-model-settings.js";
+import type { SavedModelSettings } from "@/api/model/provider/saved-model-settings.js";
 
 const savedModelSamplingSettingsSchema = z.object({ enabled: z.boolean(), params: modelSamplingParamsSchema.optional() }).strict();
 

@@ -8,7 +8,7 @@
 
 import type { SearchEngineTemplate, SearchTemplateValidationError } from "@/internal/domain/component/tool/search/types.js";
 import type { CurlCommandDraft, CurlParseError } from "@/internal/domain/component/tool/search/curl-import.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { Result } from "@/api/common/errors/either.js";
 
 /** 校验 / 解析的已知失败沿原零件的 `Result` 通道回传。 */
 export type { CurlCommandDraft, CurlParseError };

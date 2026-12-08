@@ -1,5 +1,5 @@
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 import type { ModelSuggestion } from "../../../model/provider/model-suggestion.js";
 
 export interface ModelSuggestionRepository {

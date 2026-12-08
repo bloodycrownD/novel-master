@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import {  SmartSort, type CompiledSmartSortRule, type SmartSortKeyCache  } from "../../src/internal/domain/component/workplace/smart-sort.js";
-import {  Number  } from "../../src/internal/common/number.js";
-import {  Text  } from "../../src/internal/common/text.js";
+import {  Number  } from "../../src/api/common/number.js";
+import {  Text  } from "../../src/api/common/text.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 
 function compile(

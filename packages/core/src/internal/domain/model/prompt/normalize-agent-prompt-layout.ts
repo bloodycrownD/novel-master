@@ -4,9 +4,9 @@
  * @module domain/model/prompt/normalize-agent-prompt-layout
  */
 
-import { assert } from "@/internal/common/assert.js";
-import type { PersistTextPromptBlock } from "./agent-prompt-layout.js";
-import { AgentPromptLayout } from "./agent-prompt-layout.js";
+import { assert } from "@/api/common/assert.js";
+import type { PersistTextPromptBlock } from "@/api/model/prompt/agent-prompt-layout.js";
+import { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 
 export const AgentPromptLayoutNormalize = {
     /**

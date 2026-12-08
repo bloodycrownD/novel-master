@@ -4,9 +4,9 @@
  * @module domain/component/vfs/vfs-move
  */
 
-import { AppError, AppErrorOps } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import { Path } from "@/internal/common/path.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import { Path } from "@/api/common/path.js";
 import type { VfsRestorePort } from "../../model/vfs/vfs-restore.js";
 import type { VfsService } from "../../model/vfs/vfs-service.js";
 

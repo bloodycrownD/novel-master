@@ -3,7 +3,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  describe, it  } from "node:test";
 import {  SkillsServiceFactory  } from "@novel-master/core/factory";
-import {  BUILTIN_SKILL_NAMES  } from "../../src/internal/domain/model/skills/builtin-skill-names.js";
+import {  BUILTIN_SKILL_NAMES  } from "@/api/model/skills/builtin-skill-names.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

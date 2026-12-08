@@ -9,8 +9,8 @@
  * @module service/vfs/impl/vfs.service
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import type { VfsListEntry, VfsReadResult, VfsListServiceOptions } from "@/internal/domain/model/vfs/vfs-service.js";
 import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";

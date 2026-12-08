@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  Result  } from "../../src/internal/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
 import {  DynamicMacrosExpansion  } from "@/internal/domain/manager/prompt/expand-dynamic-macros.manager.js";
 import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
 

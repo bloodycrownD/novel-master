@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "../../src/internal/common/serialization/decode.js";
+import {  SerializationDecode  } from "../../src/api/common/serialization/decode.js";
 import type { ZodType } from "zod";
 
 import { AgentDefinitionValidator } from "@/internal/domain/component/agent/validate-agent-definition.js";

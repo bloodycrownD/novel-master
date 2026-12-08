@@ -6,8 +6,8 @@
 
 import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
 import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";
-import type { SavedModelSamplingSettings } from "@/internal/domain/model/provider/saved-model-settings.js";
-import type { ThinkingLevel } from "@/internal/domain/model/provider/saved-model-settings.js";
+import type { SavedModelSamplingSettings } from "@/api/model/provider/saved-model-settings.js";
+import type { ThinkingLevel } from "@/api/model/provider/saved-model-settings.js";
 import { ThinkingWire } from "./resolve-thinking-wire.js";
 
 /** Anthropic 各档位钳制前的 budget_tokens 常数。 */

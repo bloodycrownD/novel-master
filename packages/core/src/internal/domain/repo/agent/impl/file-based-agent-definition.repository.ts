@@ -11,14 +11,14 @@
  */
 
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
-import { SerializationParseText } from "@/internal/common/serialization/parse-text.js";
-import { assert } from "@/internal/common/assert.js";
-import { Path } from "@/internal/common/path.js";
-import { Result } from "@/internal/errors/either.js";
-import type { AppError } from "@/internal/errors/app-error.js";
+import { SerializationParseText } from "@/api/common/serialization/parse-text.js";
+import { assert } from "@/api/common/assert.js";
+import { Path } from "@/api/common/path.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
-import { VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";
-import type { AgentDefinition } from "../../../model/agent/agent-definition.js";
+import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentDefinitionEntry, AgentDefinitionLayer, AgentDefinitionRepository } from "../port/agent-definition.port.js";
 
 /** agents 子目录派生：meta 根来自 VfsRoots（受控常量），join 失败属编程错误，走断言通道。 */

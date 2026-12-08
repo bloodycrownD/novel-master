@@ -4,8 +4,8 @@
  * @module bootstrap/chat/chat-service-factory
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { SqliteProjectRepository } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
@@ -23,7 +23,7 @@ import { MessageCheckpointFactory } from "@/api/factory/message-checkpoint/messa
 import { SessionKkvServiceFactory } from "@/api/factory/session-kkv/create-session-kkv-service.js";
 import { WorkplaceServiceFactory } from "@/api/factory/workplace/create-workplace-service.js";
 import { createSessionRepoDeps } from "@/internal/domain/manager/chat/session-repo-deps.manager.js";
-import { VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";
+import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { DefaultProjectService } from "@/api/service/chat/impl/project.service.js";
 import { DefaultMessageService } from "@/api/service/chat/impl/message.service.js";
 import { DefaultMessageManager } from "@/internal/domain/manager/chat/message.manager.js";

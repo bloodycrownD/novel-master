@@ -1,6 +1,6 @@
-import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
-import {  AppError  } from "../../src/internal/errors/app-error.js";
-import {  Result  } from "../../src/internal/errors/either.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+import {  AppError  } from "../../src/api/common/errors/app-error.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";

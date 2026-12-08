@@ -2,7 +2,7 @@
  * Agent run 内 VFS write：不走已退役的 BlockStore.capture；write 可 upsert file_cache。
  */
 import {  unwrap  } from "../../helpers/result-unwrap.js";
-import {  Result  } from "../../../src/internal/errors/either.js";
+import {  Result  } from "../../../src/api/common/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
@@ -15,7 +15,7 @@ import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js"
 import {  type BuiltinToolContext  } from "../../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../../src/internal/domain/model/session-kkv/session-kkv-domains.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { type VfsService } from "@novel-master/core/service/vfs";
 import {  createMemorySessionKkv  } from "../../helpers/prompt-layout-test-helpers.js";
 import {  noopSavedModelRepository  } from "../../helpers/noop-saved-model-repo.js";

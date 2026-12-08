@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
-import {  Result  } from "../../src/internal/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
 import {  AgentServiceFactory  } from "@novel-master/core/factory";
 import {  type CreateAgentRunnerDeps  } from "../../src/internal/domain/manager/agent/agent-runner-deps.manager.js";

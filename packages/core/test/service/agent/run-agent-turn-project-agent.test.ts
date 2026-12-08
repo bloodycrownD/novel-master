@@ -1,8 +1,8 @@
-import {  Result  } from "../../../src/internal/errors/either.js";
+import {  Result  } from "../../../src/api/common/errors/either.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "../../../src/internal/common/serialization/decode.js";
+import {  SerializationDecode  } from "../../../src/api/common/serialization/decode.js";
 import type { ZodType } from "zod";
 import { type AgentDefinition } from "@novel-master/core/model/agent"
 import { AgentTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";

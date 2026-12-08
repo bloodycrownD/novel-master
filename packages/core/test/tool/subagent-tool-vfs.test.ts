@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
-import type { AgentRunResult } from "@/internal/domain/model/agent/agent-run-result.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import {  Result  } from "@/internal/errors/either.js";
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
+import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import {  Result  } from "@/api/common/errors/either.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 import {  subagentTool, type TaskToolInput, type TaskToolOutput  } from "@/internal/domain/manager/tool/subagent-tool.manager.js";
 import type {
     BuiltinToolContext,

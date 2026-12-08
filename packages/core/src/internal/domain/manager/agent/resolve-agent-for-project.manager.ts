@@ -9,9 +9,9 @@
  * @module domain/manager/agent/resolve-agent-for-project
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import { type AgentRunRuntimePort } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 
 /**

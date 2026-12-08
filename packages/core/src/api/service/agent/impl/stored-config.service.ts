@@ -11,9 +11,9 @@
 import { AgentDefinitionWire } from "@/internal/domain/component/agent/stored-config-validity/assess-agent-definition-wire.js";
 import { DefaultAgentDefinition } from "@/internal/domain/component/agent/stored-config-validity/build-default-agent-definition.js";
 import { StoredConfigLabels, STORED_CONFIG_LABELS, AGENT_LIST_LABELS } from "@/internal/domain/component/agent/stored-config-validity/labels.js";
-import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { StoredConfigInvalidCode, StoredConfigHealth } from "@/internal/domain/component/agent/stored-config-validity/types.js";
-import type { CoreMessageDescriptor } from "@/internal/i18n/keys.js";
+import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
 import type { AgentStoredConfigService } from "../port/stored-config.port.js";
 
 /** 存储配置有效性服务：无状态转调面，进程内单例 {@link agentStoredConfigService}。 */

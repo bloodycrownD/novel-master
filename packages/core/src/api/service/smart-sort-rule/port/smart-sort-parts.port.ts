@@ -13,9 +13,9 @@ import type { SmartSortRuleLogicError } from "@/internal/domain/component/smart-
 import type { MatchSmartSortPatternResult } from "@/internal/domain/component/smart-sort-rule/match-smart-sort-pattern.js";
 import type { ParsedPatternInput } from "@/internal/domain/component/smart-sort-rule/parse-pattern-input.js";
 import type { SmartSortHighlightMatchInput, SmartSortHighlightSegment } from "@/internal/domain/component/smart-sort-rule/split-smart-sort-highlight-segments.js";
-import type { SmartSortCaptureKind, SmartSortRule } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { SmartSortCaptureKind, SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 
 /** 匹配测试结果（类型随 matchPattern 端口同居转出）。 */
 export type { MatchSmartSortPatternResult, SmartSortPatternMatch } from "@/internal/domain/component/smart-sort-rule/match-smart-sort-pattern.js";

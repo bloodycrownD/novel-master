@@ -7,8 +7,8 @@
  * @module api/model/prompt
  */
 
-export { AgentPromptLayout, DEFAULT_SKILLS_INDEX_PREFIX, DEFAULT_WORKPLACE_ASSISTANT_TEXT } from "@/internal/domain/model/prompt/agent-prompt-layout.js";
-export type { PersistPromptBlock, DynamicPromptBlock, PersistTextPromptBlock } from "@/internal/domain/model/prompt/agent-prompt-layout.js";
-export { ALLOWED_DYNAMIC_ROOT_MACROS } from "@/internal/domain/model/prompt/validate-dynamic-macros.js";
-export type { PromptPreviewTurn, PromptTextCardData, PromptToolGroupCardData, PromptWorkplaceCardData, PromptWorkplaceFileCardData } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
-export type { PromptRenderContext, PromptSkillIndexEntry, PromptLlmInput } from "@/internal/domain/model/prompt/prompt-render-context.js";
+export { AgentPromptLayout, DEFAULT_SKILLS_INDEX_PREFIX, DEFAULT_WORKPLACE_ASSISTANT_TEXT } from "./agent-prompt-layout.js";
+export type { PersistPromptBlock, DynamicPromptBlock, PersistTextPromptBlock } from "./agent-prompt-layout.js";
+export { ALLOWED_DYNAMIC_ROOT_MACROS } from "./allowed-dynamic-root-macros.js";
+export type { PromptPreviewTurn, PromptTextCardData, PromptToolGroupCardData, PromptWorkplaceCardData, PromptWorkplaceFileCardData } from "./prompt-preview.js";
+export type { PromptRenderContext, PromptSkillIndexEntry, PromptLlmInput } from "./prompt-render-context.js";

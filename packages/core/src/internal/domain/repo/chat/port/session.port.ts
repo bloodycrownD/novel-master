@@ -4,7 +4,7 @@
  * @module domain/repo/chat/session.port
  */
 
-import type { ChatSession } from "../../../model/chat/session.js";
+import type { ChatSession } from "@/api/model/chat/session.js";
 
 /** Persistence for `chat_session` rows. */
 export interface SessionRepository {

@@ -7,11 +7,11 @@
  * @module api/service/workplace/port/workplace-ops
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
-import type { Outcome } from "@/internal/errors/outcome.js";
-import type { CoreMessageDescriptor } from "@/internal/i18n/keys.js";
-import type { DisplayState, InclusionMode, RuleState, WorkplaceDirRule } from "@/internal/domain/model/workplace/workplace-types.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
+import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
+import type { DisplayState, InclusionMode, RuleState, WorkplaceDirRule } from "@/api/model/workplace/workplace-types.js";
 import type { SortDirPathsOptions, SortFilesForDirOptions, WorkplaceFileSortMeta } from "@/internal/domain/component/workplace/workplace-eval.js";
 import type { AssembleWorkplaceDisplayDeps, AssembleWorkplaceDisplayOptions, AssembleWorkplaceDisplayResult } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import type { RefreshRuleSnapshotDeps } from "@/internal/domain/manager/workplace/refresh-rule-snapshot.manager.js";

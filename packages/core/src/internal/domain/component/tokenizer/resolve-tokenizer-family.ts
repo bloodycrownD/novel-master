@@ -7,7 +7,7 @@
  */
 
 import type { TokenizerFamily } from "@/internal/domain/model/tokenizer/tokenizer-family.js";
-import type { TokenizerOverride } from "@/internal/domain/model/tokenizer/tokenizer-override.js";
+import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 
 /** GPT instruct/completion models that map to tiktoken by exact id. */
 const TEXT_COMPLETION_MODELS = [

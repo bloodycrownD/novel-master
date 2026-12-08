@@ -11,7 +11,7 @@
  * VfsEntryRepository 对 listFileMetaUnderPrefix 计数（命中缓存不触它）。
  */
 import {  unwrap  } from "../helpers/result-unwrap.js";
-import {  Result  } from "../../src/internal/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";

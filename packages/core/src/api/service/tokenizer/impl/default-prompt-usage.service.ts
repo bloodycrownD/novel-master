@@ -20,12 +20,12 @@ import { OpenAiStyleMessageCount } from "@/internal/domain/component/tokenizer/c
 import type { TokenEncoder } from "@/internal/domain/component/tokenizer/count-openai-style-message.js";
 import type { ChatTokenMessage } from "@/internal/domain/component/tokenizer/count-tokens.js";
 import { serializePromptLlmInput } from "@/internal/domain/manager/prompt/serialize-prompt-llm-input.manager.js";
-import type { AgentPromptLayout } from "@/internal/domain/model/prompt/agent-prompt-layout.js";
-import type { PromptRenderContext } from "@/internal/domain/model/prompt/prompt-render-context.js";
+import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
+import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 import type { PromptAssemblyOptions } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
-import type { Outcome } from "@/internal/errors/outcome.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { CountPromptLlmInputParams, PromptTokenCountResult } from "@/internal/domain/repo/tokenizer/port/count-prompt-llm-input.port.js";
 import type { TokenChunkCachePort } from "@/internal/domain/repo/tokenizer/port/token-chunk-cache.port.js";
 import type { PromptUsageService as PromptUsageServicePort } from "../port/prompt-usage.port.js";

@@ -12,8 +12,8 @@
 import { CloudSyncCoordinator, type PullResult, type PushResult } from "@/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js";
 import { CloudSyncStatusParser } from "@/internal/infra/cloud-sync/model/cloud-sync-status.js";
 import { CloudSyncPaths } from "@/internal/infra/cloud-sync/logic/paths.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 import type { CloudSyncStatus } from "@/internal/infra/cloud-sync/model/cloud-sync-status.js";
 import type { CloudSyncPullRequest, CloudSyncPushRequest, CloudSyncService } from "../port/cloud-sync.port.js";
 

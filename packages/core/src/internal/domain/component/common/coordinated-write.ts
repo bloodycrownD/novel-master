@@ -19,9 +19,9 @@
  * @module domain/component/common/coordinated-write
  */
 
-import {assert} from "@/internal/common/assert.js";
-import {Result} from "@/internal/errors/either.js";
-import {AppError} from "@/internal/errors/app-error.js";
+import {assert} from "@/api/common/assert.js";
+import {Result} from "@/api/common/errors/either.js";
+import {AppError} from "@/api/common/errors/app-error.js";
 
 /**
  * 单个写步骤。

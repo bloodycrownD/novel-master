@@ -4,8 +4,8 @@
  * @module api/service/persistent-preferences/port/persistent-preferences.port
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 
 /**
  * v1 frozen preferences; v2 extends via explicit typed methods (no raw UI writes).

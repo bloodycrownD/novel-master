@@ -4,8 +4,8 @@
  * @module domain/component/vfs/vfs-grep
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { VfsGrepMatch, VfsGrepOptions } from "../../model/vfs/vfs-service.js";
 
 export type { VfsGrepOptions };

@@ -10,12 +10,12 @@
  * @module api/service/chat/port/runtime-slice.port
  */
 
-import type { LongTaskHooks } from "@/internal/domain/component/abort/abort-scope.js";
-import type { Outcome } from "@/internal/errors/outcome.js";
-import type { ChatMessageData, ChatMessageHeader } from "@/internal/domain/model/chat/message.js";
-import type { ChatSession } from "@/internal/domain/model/chat/session.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
+import type { ChatMessageData, ChatMessageHeader } from "@/api/model/chat/message.js";
+import type { ChatSession } from "@/api/model/chat/session.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 import type { MessageService } from "./message.port.js";
 import type { SessionService } from "./session.port.js";
 

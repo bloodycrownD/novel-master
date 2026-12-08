@@ -6,8 +6,8 @@
  * @module domain/manager/provider/model-retry-policy.manager
  */
 
-import { AppError, AppErrorOps } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { KkvService } from "@/internal/domain/model/kkv/kkv.js";
 import type { ModelRetryPolicy } from "@/internal/domain/model/provider/model-retry-policy.js";
 

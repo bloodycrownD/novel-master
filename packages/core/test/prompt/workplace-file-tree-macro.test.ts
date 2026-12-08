@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  WorkplaceFileTree  } from "../../src/internal/domain/component/workplace/workplace-file-tree.js";
 import {  WorkplaceLabels  } from "../../src/internal/domain/component/workplace/workplace-labels.js";
-import type { DisplayState } from "../../src/internal/domain/model/workplace/workplace-types.js";
+import type { DisplayState } from "@/api/model/workplace/workplace-types.js";
 
 describe("filetreeMacroLoadStateLabel", () => {
     const cases: Array<[DisplayState, string]> = [

@@ -9,9 +9,9 @@
  * @module domain/repo/workplace/workplace.port
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
-import type { InclusionMode, WorkplaceDirRule, WorkplaceFileRule } from "../../../model/workplace/workplace-types.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
+import type { InclusionMode, WorkplaceDirRule, WorkplaceFileRule } from "@/api/model/workplace/workplace-types.js";
 
 /**
  * Persistence for workplace_dir_rule and workplace_file_rule.

@@ -4,7 +4,7 @@
  * @module domain/component/workplace/front-matter
  */
 
-import { FrontMatter as MarkdownFrontMatter } from "@/internal/common/front-matter.js";
+import { FrontMatter as MarkdownFrontMatter } from "@/api/common/front-matter.js";
 
 export const FrontMatter = {
     /**

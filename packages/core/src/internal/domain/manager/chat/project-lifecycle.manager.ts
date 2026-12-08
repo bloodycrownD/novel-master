@@ -9,9 +9,9 @@
  * @module domain/manager/chat/project-lifecycle
  */
 
-import { Random } from "@/internal/common/random.js";
-import type { ChatProject } from "@/internal/domain/model/chat/project.js";
-import { AppError } from "@/internal/errors/app-error.js";
+import { Random } from "@/api/common/random.js";
+import type { ChatProject } from "@/api/model/chat/project.js";
+import { AppError } from "@/api/common/errors/app-error.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { SqliteProjectRepository } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -22,7 +22,7 @@ import { SqliteSkillRegisterRepository } from "@/internal/domain/repo/skills/imp
 import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import { LiveHeadRevisionSeeder } from "@/internal/domain/manager/vfs/seed-live-head-revisions.manager.js";
 import { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
-import { VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";
+import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 
 /** 项目层三级同构目录行（prd.md:83-95 / 迁移体 §6.1 步骤 4 的补种集同口径）：项目根 + meta / workplace / sessions 三个子层。 */

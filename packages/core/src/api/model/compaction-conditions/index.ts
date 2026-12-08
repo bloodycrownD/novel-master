@@ -6,5 +6,5 @@
  * @module api/model/compaction-conditions
  */
 
-export type { CompactionConditions } from "@/internal/domain/model/compaction-conditions/compaction-conditions.js";
-export { DEFAULT_HIDE_START_DEPTH } from "@/internal/domain/model/compaction-conditions/compaction-conditions.js";
+export type { CompactionConditions } from "./compaction-conditions.js";
+export { DEFAULT_HIDE_START_DEPTH } from "./compaction-conditions.js";

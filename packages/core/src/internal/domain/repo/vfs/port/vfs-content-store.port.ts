@@ -4,8 +4,8 @@
  * @module domain/repo/vfs/vfs-content-store.port
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 
 /**
  * 明文经 ContentStore 落库；多 revision / live entry 可共享同一 blob。

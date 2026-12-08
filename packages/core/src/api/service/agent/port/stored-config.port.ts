@@ -7,10 +7,10 @@
  * @module api/service/agent/port/stored-config.port
  */
 
-import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { StoredConfigInvalidCode, StoredConfigHealth } from "@/internal/domain/component/agent/stored-config-validity/types.js";
 import type { STORED_CONFIG_LABELS, AGENT_LIST_LABELS } from "@/internal/domain/component/agent/stored-config-validity/labels.js";
-import type { CoreMessageDescriptor } from "@/internal/i18n/keys.js";
+import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
 
 /**
  * 存储配置有效性服务契约：wire 健康判定与恢复辅助。

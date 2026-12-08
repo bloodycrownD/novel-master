@@ -4,12 +4,12 @@
  * @module domain/manager/vfs/vfs-zip-io
  */
 
-import { Concurrency } from "@/internal/common/concurrency.js";
-import { Path } from "@/internal/common/path.js";
+import { Concurrency } from "@/api/common/concurrency.js";
+import { Path } from "@/api/common/path.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import { VfsZipBuild } from "@/internal/domain/component/zip/vfs-zip-build.js";
 import { VfsZipParse } from "@/internal/domain/component/zip/vfs-zip-parse.js";
@@ -20,7 +20,7 @@ import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { ImportTargetContext } from "@/internal/domain/component/vfs/import-target-context.js";
 import { ImportTargetChecks } from "@/internal/domain/manager/vfs/import-target-checks.manager.js";
-import { VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";
+import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
@@ -36,7 +36,7 @@ import { VfsImportMetrics } from "@/internal/domain/manager/vfs/vfs-import-metri
 import type { VfsIoTestHook } from "@/internal/domain/manager/vfs/vfs-io-test-hook.manager.js";
 import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import { ImportFailure } from "@/internal/domain/manager/vfs/import-failure.manager.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 import type { VfsExportZipOfPathsRequest } from "@/internal/domain/repo/vfs/port/vfs-io.port.js";
 
 const log = LogFactory.create("vfs.zip-io");
@@ -58,7 +58,7 @@ async function ensureEmptyDirectoryRow(repo: VfsEntryRepository, logical: string
         return;
     }
     if (existing.entryKind !== "directory") {
-        // nm-throw: keep — 平台强制 P2：本函数只在 import 段 B0 的 conn.transaction 回调内调用（见上方 JSDoc），
+        // nm-throw: keep — 本项目 tdbc 驱动的事务约定：本函数只在 import 段 B0 的 conn.transaction 回调内调用（见上方 JSDoc），
         // throw 驱动整体回滚；边界 catch 把 AppError 包成 ImportFailure 收口。
         throw new AppError("VFS_NOT_A_DIRECTORY", { path: logical, detail: `Not a directory: ${logical}` });
     }
@@ -208,7 +208,7 @@ export class VfsZipIoManager {
             // 测试钩子直抛原形；其余（含事务内业务 AppError 与驱动层裸 Error）一律包成
             // VFS_IMPORT_FAILED——zip 侧业务错不透传，parentCheck 失败历来也落本码。
             if (error instanceof Error && error.message === "test import failure") {
-                // nm-throw: keep — 测试故障注入点：调用方按 "test import failure" 原文案直供抛回（用例断言该 message），非业务错误。
+                // nm-throw: keep — 本项目的测试故障注入约定：调用方（导入链测试）按 "test import failure" 原文案直供抛回、用例断言该 message 与回滚，属测试通道非业务错误。
                 throw error;
             }
             return Result.err(ImportFailure.create(error));
@@ -260,7 +260,7 @@ export class VfsZipIoManager {
                     for (const [logical, content] of shard) {
                         if (this.testHook?.throwOnInsertLogical === logical) {
                             // 测试钩子：故意抛裸 Error 模拟事务内失败，测试按 instanceof Error 断言回滚；这是注入点而非业务错误，不纳入 AppError 口径。
-                            // nm-throw: keep — 测试故障注入点：调用方按 "test import failure" 原文案直供抛回（用例断言该 message），非业务错误。
+                            // nm-throw: keep — 本项目的测试故障注入约定：调用方（导入链测试）按 "test import failure" 原文案直供抛回、用例断言该 message 与回滚，属测试通道非业务错误。
                             throw new Error("test import failure");
                         }
                         // 解包走 unwrapOrRollback（事务回调，总纲 §五例外 2）：失败靠抛错回滚。
@@ -283,7 +283,7 @@ export class VfsZipIoManager {
                     log.warn("import compensation failed", { error: compensateError });
                 }
                 if (error instanceof Error && error.message === "test import failure") {
-                    // nm-throw: keep — 测试故障注入点：调用方按 "test import failure" 原文案直供抛回（用例断言该 message），非业务错误。
+                    // nm-throw: keep — 本项目的测试故障注入约定：调用方（导入链测试）按 "test import failure" 原文案直供抛回、用例断言该 message 与回滚，属测试通道非业务错误。
                     throw error;
                 }
                 return Result.err(ImportFailure.create(error, committedShards, committedShards + 1));

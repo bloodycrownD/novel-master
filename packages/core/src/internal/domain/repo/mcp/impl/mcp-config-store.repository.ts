@@ -17,13 +17,13 @@
  * @module domain/repo/mcp/mcp-config-store
  */
 
-import { Kkv } from "@/internal/common/kkv.js";
+import { Kkv } from "@/api/common/kkv.js";
 import { McpConfigParser } from "@/internal/domain/component/mcp/parse-mcp-server-config.js";
-import type { McpServerConfig } from "@/internal/domain/model/mcp/mcp-server-config.js";
+import type { McpServerConfig } from "@/api/model/mcp/mcp-server-config.js";
 import { McpSecretRefs, type McpConfigStore, type McpDisabledTools, type McpRenameOutcome } from "@/internal/domain/repo/mcp/port/mcp-config-store.port.js";
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
 import type { KkvService } from "@/internal/domain/model/kkv/kkv.js";
 

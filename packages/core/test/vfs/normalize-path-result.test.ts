@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AppError, AppErrorOps  } from "@/internal/errors/app-error.js";
-import {  Path  } from "@/internal/common/path.js";
+import {  AppError, AppErrorOps  } from "@/api/common/errors/app-error.js";
+import {  Path  } from "@/api/common/path.js";
 
 /** 把 Result 收成路径串：失败分支在测试里直接断言失败。 */
 function unwrapPath(result: ReturnType<typeof Path.normalize>): string {

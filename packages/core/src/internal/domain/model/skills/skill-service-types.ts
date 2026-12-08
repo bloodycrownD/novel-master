@@ -4,7 +4,7 @@
  * @module domain/model/skills/skill-service-types
  */
 
-import type { SkillDomain, SkillSummary } from "./skill.schema.js";
+import type { SkillDomain, SkillSummary } from "@/api/model/skills/skill.schema.js";
 
 /** 技能清单查询域：global 全局域，或某个项目域。 */
 export type SkillListScope = "global" | { readonly projectId: string };

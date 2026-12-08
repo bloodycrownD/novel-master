@@ -7,8 +7,8 @@
  * @module api/service/chat/port/attachment-xml-codec
  */
 
-import type { AnnotateDraft } from "@/internal/domain/model/chat/annotate-draft.schema.js";
-import type { MessageAttachment } from "@/internal/domain/model/chat/message-attachment.schema.js";
+import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
+import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 
 /** 附件 XML 编解码服务（无状态纯规则，单例经服务出口转出）。 */
 export interface AttachmentXmlCodecService {

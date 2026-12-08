@@ -6,8 +6,8 @@
  * @module domain/component/effective-skills/effective-skills
  */
 
-import type { SkillDomain, SkillSummary } from "../../model/skills/skill.schema.js";
-import type { MessageLike } from "@/internal/common/i18n.js";
+import type { SkillSummary } from "@/api/model/skills/skill.schema.js";
+import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 
 /** 合并输入：两域清单 + 两份关闭名单（不并集，判定按条目范围分走）。 */
 export interface EffectiveSkillsInput {
@@ -25,28 +25,6 @@ export interface EffectiveSkillsInput {
    * （关全局只关全局那份，项目同名副本不受影响）。
    */
     readonly projectDisabledNames?: ReadonlySet<string> | readonly string[];
-}
-
-/** 合并视图条目。 */
-export interface EffectiveSkill {
-    readonly name: string;
-    readonly description: string | null;
-    /** front matter 的展示名；未设置时为 null（展示侧回落 name）。 */
-    readonly displayName: string | null;
-    readonly domain: SkillDomain;
-    /** project 副本覆盖同名 global 技能时为 true（仅 project 条目会标）。 */
-    readonly overridden: boolean;
-    /** 命中本条目范围的关闭名单时为 true（global 条目对两份名单并查）。 */
-    readonly disabled: boolean;
-    /** 该名字命中 global 关闭名单；仅对 global 条目有意义，project 条目恒为 false。 */
-    readonly disabledByGlobal: boolean;
-    readonly valid: boolean;
-    readonly invalidReason?: MessageLike;
-    /**
-   * `valid && !disabled`——是否计入生效（提示词索引 / `$` 候选 / 启用统计）。
-   * 无效技能保留在清单（管理界面展示原因），但不计入生效。
-   */
-    readonly effective: boolean;
 }
 
 export const EffectiveSkills = {

@@ -5,9 +5,9 @@
  */
 
 import { diffArrays, type ArrayChange } from "diff";
-import { Text } from "@/internal/common/text.js";
+import { Text } from "@/api/common/text.js";
 import { UserVfsActionXml } from "./user-vfs-action-xml.js";
-import type { ToolUseBlock } from "@/internal/domain/model/chat/content-block.js";
+import type { ToolUseBlock } from "@/api/model/chat/content-block.js";
 
 /** 保存映射参数对象（>4 参收口）：`replaceAll` 由原 options 展平；原 `saved` 入参（与 `fileContentAtSave` 恒等的死参）已沿调用链删除。 */
 export type UserVfsSaveMappingParams = {

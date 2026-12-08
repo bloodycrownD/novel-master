@@ -7,8 +7,8 @@
  * @module domain/repo/llm/anthropic-sse-parser
  */
 
-import { Guards } from "@/internal/common/guards.js";
-import type { ContentBlock } from "@/internal/domain/model/chat/content-block.js";
+import { Guards } from "@/api/common/guards.js";
+import type { ContentBlock } from "@/api/model/chat/content-block.js";
 import type { DegradedToolCall, LlmStreamEvent } from "@/internal/domain/model/llm/llm-protocol-types.js";
 import type { AnthropicToolNameWire } from "@/internal/infra/llm-protocol/logic/anthropic-tool-names.js";
 import { StreamPartialBlocks } from "./stream-partial-blocks.js";

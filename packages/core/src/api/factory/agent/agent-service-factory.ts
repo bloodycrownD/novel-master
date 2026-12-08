@@ -19,7 +19,7 @@ import { AgentRegistryManager } from "@/internal/domain/manager/agent/agent-regi
 import type { AgentRegistryService } from "@/api/service/agent/port/agent-registry.port.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
 import { AbortRegistryFactory } from "@/internal/domain/component/abort/abort-registry.js";
-import type { AgentAbortRegistry } from "@/internal/infra/abort/agent-abort-registry.js";
+import type { AgentAbortRegistry } from "@/api/model/abort/agent-abort-registry.js";
 import { PromptTokenUsage } from "@/api/service/tokenizer/impl/prompt-usage.service.js";
 import { LastPromptUsage } from "@/api/service/tokenizer/impl/last-prompt-usage.service.js";
 import { Compaction } from "@/api/service/compaction-conditions/impl/run-compaction.service.js";

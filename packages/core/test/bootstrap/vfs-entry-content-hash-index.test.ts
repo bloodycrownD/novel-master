@@ -22,7 +22,7 @@ import { NovelMasterBootstrap } from "@novel-master/core"
 import { TdbcOpen, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  BASELINE_MIGRATION_IDS, SCHEMA_BOOT_VERSION  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
-import {  ErrorMessage  } from "../../src/internal/i18n/error-message.js";
+import {  ErrorMessage  } from "../../src/api/common/i18n/error-message.js";
 import {  SchemaMigrationsTable  } from "../../src/internal/bootstrap/schema-migrations/schema-migrations-table.js";
 import {  execLegacyVfsEntryTable  } from "./helpers/legacy-db-fixtures.js";
 

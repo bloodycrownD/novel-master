@@ -30,18 +30,18 @@
  */
 
 import { z } from "zod";
-import { Encoding } from "@/internal/common/encoding.js";
-import { Text } from "@/internal/common/text.js";
+import { Encoding } from "@/api/common/encoding.js";
+import { Text } from "@/api/common/text.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { CURL_DEFAULT_TIMEOUT_SECONDS, CURL_INPUT_SCHEMA, CURL_MAX_RESPONSE_BYTES, type CurlToolInput, type CurlToolOutput } from "../../component/tool/curl-tool-schema.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "../../component/tool/tool-output-limits.js";
 import type { Tool } from "../../model/tool/tool.js";
 import { OverflowSink, type OversizedSinkResult } from "./overflow-sink.manager.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 
 const log = LogFactory.create("tool.curl");
 

@@ -5,12 +5,12 @@
  */
 
 import { z } from "zod";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { AgentPromptLayoutWire } from "@/internal/domain/model/prompt/agent-prompt-layout-wire.js";
 import { AgentPromptLayoutValidate } from "@/internal/domain/model/prompt/validate-agent-prompt-layout.js";
 import { AgentDefinitionPreprocess } from "./agent-definition-preprocess.js";
-import type { AgentDefinition } from "./agent-definition.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 
 /**
  * 文本块 wire 值 schema：剥 lifecycle 键后 strict 解析。

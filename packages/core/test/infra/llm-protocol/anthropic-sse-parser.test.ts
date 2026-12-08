@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AppErrorOps  } from "../../../src/internal/errors/app-error.js";
+import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
 import {  AnthropicSseParser  } from "../../../src/internal/domain/repo/llm/anthropic-sse-parser.js";
 import {  UsageParser  } from "../../../src/internal/domain/repo/llm/usage-parser.js";
 

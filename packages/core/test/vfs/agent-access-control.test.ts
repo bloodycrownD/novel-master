@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import { TdbcOpen } from "@novel-master/core/driver/tdbc";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
@@ -20,8 +20,8 @@ import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner
 import {  FileTools  } from "../../src/internal/domain/manager/tool/vfs-tools.manager.js";
 import type {  BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { VfsContentStore } from "../../src/internal/domain/repo/vfs/port/vfs-content-store.port.js";
-import {  Result  } from "../../src/internal/errors/either.js";
-import {  AppError  } from "../../src/internal/errors/app-error.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
+import {  AppError  } from "../../src/api/common/errors/app-error.js";
 
 /**
  * 访问规则定向测试（spec Step 8 / §3.3，T-ACC1 + T-ACC2）。

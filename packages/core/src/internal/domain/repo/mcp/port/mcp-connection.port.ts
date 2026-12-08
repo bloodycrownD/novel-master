@@ -7,11 +7,11 @@
  * @module domain/model/mcp/mcp-connection.port
  */
 
-import type { Result } from "@/internal/errors/either.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Interrupt } from "@/internal/errors/outcome.js";
+import type { Result } from "@/api/common/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Interrupt } from "@/api/common/errors/outcome.js";
 import type { McpFailure } from "../../../model/mcp/mcp-failure.js";
-import type { McpServerStatus, McpToolSnapshot } from "../../../model/mcp/mcp-tool-snapshot.js";
+import type { McpServerStatus, McpToolSnapshot } from "@/api/model/mcp/mcp-tool-snapshot.js";
 
 /** MCP 连接管理器：连接状态机 + 工具缓存 + 失败隔离（状态与缓存语义见总体方案 B）。 */
 export interface McpConnectionManager {

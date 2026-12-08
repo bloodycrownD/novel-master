@@ -1,7 +1,7 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "@/internal/common/serialization/decode.js";
+import {  SerializationDecode  } from "@/api/common/serialization/decode.js";
 
 import {  CompactionFactory  } from "@novel-master/core/factory";
 import {  compactionConditionsSchema  } from "../../src/internal/domain/model/compaction-conditions/compaction-conditions.schema.js";

@@ -5,4 +5,4 @@
  * @module api/model/backup
  */
 
-export type { ProviderTableSnapshot } from "@/internal/domain/repo/provider/provider-tables.js";
+export type { ProviderTableSnapshot } from "./provider-tables.js";

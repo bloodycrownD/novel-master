@@ -4,9 +4,9 @@
  * @module domain/component/chat/attachment/prompt-path-seen
  */
 
-import { Path } from "@/internal/common/path.js";
-import {AppError} from "@/internal/errors/app-error.js";
-import {Result} from "@/internal/errors/either.js";
+import { Path } from "@/api/common/path.js";
+import {AppError} from "@/api/common/errors/app-error.js";
+import {Result} from "@/api/common/errors/either.js";
 
 /** 提示词 seen 路径命名空间（无实例状态）。 */
 export const promptPathSeen = {

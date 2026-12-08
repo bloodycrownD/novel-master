@@ -7,7 +7,7 @@
  * @module service/skills/port/skill-doc
  */
 
-import type { Result } from "@/internal/errors/either.js";
+import type { Result } from "@/api/common/errors/either.js";
 import type { SkillFrontMatterValues } from "@/internal/domain/component/skills/with-skill-front-matter-values.js";
 import type { SkillDocBodyVariant } from "@/internal/domain/component/skills/build-new-skill-doc.js";
 import type { SkillZipPreview, SkillZipPreviewError } from "@/internal/domain/component/skills/preview-skill-zip.js";

@@ -6,6 +6,6 @@
  * @module api/model/workplace
  */
 
-export type { InclusionMode, SortField, SortOrder, FillPolicy, WorkplaceListRow, WorkplaceDirEntry, WorkplaceDirRule, SetDirRuleInput, SetFileRuleInput } from "@/internal/domain/model/workplace/workplace-types.js";
-export type { WorkplaceRuleView } from "@/internal/domain/model/workplace/workplace-rule-view.js";
-export { DEFAULT_WORKPLACE_DIR_RULE } from "@/internal/domain/model/workplace/default-dir-rule.js";
+export type { InclusionMode, SortField, SortOrder, FillPolicy, WorkplaceListRow, WorkplaceDirEntry, WorkplaceDirRule, SetDirRuleInput, SetFileRuleInput } from "./workplace-types.js";
+export type { WorkplaceRuleView } from "./workplace-rule-view.js";
+export { DEFAULT_WORKPLACE_DIR_RULE } from "./default-dir-rule.js";

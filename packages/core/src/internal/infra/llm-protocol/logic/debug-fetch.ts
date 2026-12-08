@@ -7,9 +7,9 @@
  * @module infra/llm-protocol/logic/debug-fetch
  */
 
-import { Guards } from "@/internal/common/guards.js";
-import { LogSanitize } from "@/internal/infra/log/index.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { Guards } from "@/api/common/guards.js";
+import { LogSanitize } from "@/api/common/log/index.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 import type { FetchFn } from "./http-util.js";
 
 const log = LogFactory.create("llm.fetch");

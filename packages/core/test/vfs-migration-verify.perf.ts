@@ -29,12 +29,12 @@ import { NovelMasterBootstrap } from "@/internal/bootstrap/novel-master-bootstra
 import { MessageCheckpointFactory } from "@/api/factory/message-checkpoint/message-checkpoint-factory.js";
 import { CheckpointPayload } from "@/internal/domain/component/message-checkpoint/checkpoint-payload.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
-import { SKILL_ID_PATTERN } from "@/internal/domain/model/skills/skill-name.js";
+import { SKILL_ID_PATTERN } from "@/api/model/skills/skill-name.js";
 import { SkillFrontMatter } from "@/internal/domain/component/skills/parse-skill-front-matter.js";
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
-import { SerializationDecode } from "@/internal/common/serialization/decode.js";
+import { SerializationDecode } from "@/api/common/serialization/decode.js";
 import { agentDefinitionSchema } from "@/internal/domain/model/agent/agent-definition.schema.js";
-import { DEFAULT_SUBAGENT_DEFINITION } from "@/internal/domain/model/agent/general-agent.js";
+import { DEFAULT_SUBAGENT_DEFINITION } from "@/api/model/agent/general-agent.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { LegacyPackCodec } from "@/internal/bootstrap/schema-migrations/vfs-unified-path-v1/legacy-pack-codec.js";
 

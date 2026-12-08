@@ -4,7 +4,7 @@
  * @module infra/create-driver-registry
  */
 
-import { assert } from "@/internal/common/assert.js";
+import { assert } from "@/api/common/assert.js";
 
 interface CreateDriverRegistryOptions {
     /** Registry label used in invariant messages ("Tokenizer" / "SKSP" / "TDBC"). */

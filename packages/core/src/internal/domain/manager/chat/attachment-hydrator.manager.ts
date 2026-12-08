@@ -5,7 +5,7 @@
  * 因此这里用对象持有状态，而不是继续堆一排把同一组参数传来传去的自由函数。
  */
 
-import { RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, type WorkplaceDisplayStatus } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
+import { RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, type WorkplaceDisplayStatus } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { FileCache } from "@/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 import { RuleSnapshotCodec } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import { WorkplaceDisplay } from "@/internal/domain/component/workplace/workplace-display.js";
@@ -14,11 +14,11 @@ import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/
 import { EffectiveSkills } from "@/internal/domain/component/effective-skills/effective-skills.js";
 import type { EffectiveSkill } from "@/internal/domain/component/effective-skills/effective-skills.js";
 import type { SkillFileContent, SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
-import type { Outcome } from "@/internal/errors/outcome.js";
-import type { LongTaskHooks } from "@/internal/domain/component/abort/abort-scope.js";
-import type { SkillDomain } from "../../model/skills/skill.schema.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
+import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
+import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
 
 /** hydrate 链消费的技能读窄切片（SkillService 两读口；接口本体在 service/skills/port）。 */
 interface HydratorSkillServiceSlice {
@@ -26,12 +26,12 @@ interface HydratorSkillServiceSlice {
     readSkillFile(domain: SkillDomain | undefined, name: string, path?: string, projectId?: string): Promise<Result<SkillFileContent, AppError>>;
     listSkills(scope: "global" | { readonly projectId: string }, hooks?: LongTaskHooks): Promise<Outcome<SkillListItem[]>>;
 }
-import { Guards } from "@/internal/common/guards.js";
+import { Guards } from "@/api/common/guards.js";
 
 import { MessageBodyText } from "../../component/chat/content/message-body-text.js";
-import { TextBlocks } from "../../component/chat/content/text-blocks.js";
-import type { ChatMessageData } from "../../model/chat/message.js";
-import type { MessageAttachment } from "../../model/chat/message-attachment.schema.js";
+import { TextBlocks } from "@/api/model/chat/text-blocks.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 import { AttachBudget, BINARY_ATTACH_NOTE, OVERSIZED_ATTACH_NOTE } from "../../component/chat/attachment/attach-budget.js";
 import { AttachmentXmlCodec } from "../../component/chat/attachment/attachment-xml-codec.js";
 import { UserVfsActionXml } from "@/internal/domain/component/vfs/user-vfs-action-xml.js";

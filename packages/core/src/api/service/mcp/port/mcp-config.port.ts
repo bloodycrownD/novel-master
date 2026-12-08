@@ -8,9 +8,9 @@
  * @module service/mcp/port/mcp-config
  */
 
-import type { Result } from "@/internal/errors/either.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { McpServerConfig } from "@/internal/domain/model/mcp/mcp-server-config.js";
+import type { Result } from "@/api/common/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { McpServerConfig } from "@/api/model/mcp/mcp-server-config.js";
 import type { McpConfigStore, McpRenameOutcome } from "@/internal/domain/repo/mcp/port/mcp-config-store.port.js";
 
 export type { McpConfigStore, McpRenameOutcome };

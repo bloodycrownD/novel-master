@@ -7,8 +7,8 @@
  */
 
 import { MessageBodyText } from "@/internal/domain/component/chat/content/message-body-text.js";
-import { ANTHROPIC_SAMPLING_DEFAULTS } from "@/internal/domain/model/provider/protocol-sampling-defaults.js";
-import { TextBlocks } from "@/internal/domain/component/chat/content/text-blocks.js";
+import { ANTHROPIC_SAMPLING_DEFAULTS } from "@/api/model/provider/protocol-sampling-defaults.js";
+import { TextBlocks } from "@/api/model/chat/text-blocks.js";
 import type { FetchFn } from "@/internal/infra/llm-protocol/logic/http-util.js";
 import type { LlmChatResult, LlmListModelsResult, LlmToolDefinition } from "@/internal/domain/model/llm/llm-protocol-types.js";
 import type { LlmChatRequest, LlmProtocolAdapter } from "./port/adapter.port.js";

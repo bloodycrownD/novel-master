@@ -5,11 +5,11 @@
  */
 
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { SmartSortRuleCompiler } from "@/internal/domain/component/smart-sort-rule/compile-smart-sort-rule.js";
 import { SmartSortRuleIo, type SmartSortRuleBundleDocument } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-io.js";
-import { SmartSortRule, type SmartSortCaptureKind } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule.js";
+import { SmartSortRule, type SmartSortCaptureKind } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 import { SmartSortRuleSchema, type CreateSmartSortRuleInput, type UpdateSmartSortRuleInput } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule.schema.js";
 import type { SmartSortRuleRepository } from "@/internal/domain/repo/smart-sort-rule/port/smart-sort-rule.port.js";
 import type { CompiledSmartSortRule } from "@/internal/domain/component/workplace/smart-sort.js";

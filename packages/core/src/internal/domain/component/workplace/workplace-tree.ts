@@ -7,9 +7,9 @@
  * @module domain/component/workplace/workplace-tree
  */
 
-import { Path } from "@/internal/common/path.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { Path } from "@/api/common/path.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 
 export const WorkplaceTree = {
     /**

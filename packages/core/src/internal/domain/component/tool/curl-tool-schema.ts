@@ -8,7 +8,7 @@
  */
 
 import { z } from "zod";
-import { Encoding } from "@/internal/common/encoding.js";
+import { Encoding } from "@/api/common/encoding.js";
 
 /** 支持的 HTTP 方法（对齐 curl 常用子集，method 入参枚举来源）。 */
 export const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] as const;

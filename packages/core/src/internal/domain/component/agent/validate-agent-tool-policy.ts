@@ -5,9 +5,9 @@
  */
 
 import { FILE_TOOL_NAMES, FileToolNames, LEGACY_FILE_TOOL_HINTS } from "@/internal/domain/model/tool/file-tool-names.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { AgentToolPolicy } from "../../model/agent/agent-definition.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { AgentToolPolicy } from "@/api/model/agent/agent-definition.js";
 
 /** 本模块唯一的失败载荷。 */
 type AgentToolPolicyError = AppError<"AGENT_INVALID_TOOL_POLICY">;

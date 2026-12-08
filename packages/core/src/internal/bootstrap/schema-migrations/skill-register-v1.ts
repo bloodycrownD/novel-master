@@ -21,7 +21,7 @@
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 import type { SchemaMigration, SchemaMigrationHooks } from "./schema-migration.types.js";
 import { SkillRegisterMigrationSql } from "@/internal/generated/migration/skill_register_migration.mapper.generated.js";
 

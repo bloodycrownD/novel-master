@@ -4,16 +4,16 @@
  * @module domain/manager/workplace/assemble-workplace-display
  */
 
-import { AgentPromptLayout } from "@/internal/domain/model/prompt/agent-prompt-layout.js";
-import type { LongTaskHooks } from "@/internal/domain/component/abort/abort-scope.js";
+import { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
+import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
-import { RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
+import { RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { FileCache } from "@/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 import { RuleSnapshotCodec, type WorkplaceDisplayStatus } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import { WorkplaceDisplay } from "@/internal/domain/component/workplace/workplace-display.js";
 import { type RuleSnapshotEntry } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
-import { Path } from "@/internal/common/path.js";
-import type { Outcome } from "@/internal/errors/outcome.js";
+import { Path } from "@/api/common/path.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
 

@@ -28,8 +28,8 @@ import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { KkvSql } from "@/internal/generated/sql/kkv/kkv.mapper.generated.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { SkillsServiceFactory } from "@/api/factory/skills/create-skills-service.js";
-import { AppErrorOps, type AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppErrorOps, type AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 
 /**
  * 内置 agent-config 技能正文：智能体定义文件（meta/agents/*.yaml）管理指南。

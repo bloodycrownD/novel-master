@@ -4,8 +4,8 @@
  * @module domain/component/tool/tool-output-limits
  */
 
-import { Encoding } from "@/internal/common/encoding.js";
-import { Text } from "@/internal/common/text.js";
+import { Encoding } from "@/api/common/encoding.js";
+import { Text } from "@/api/common/text.js";
 
 export const TOOL_OUTPUT_MAX_LINES = 2000;
 export const TOOL_OUTPUT_MAX_LINE_LENGTH = 2000;

@@ -12,4 +12,4 @@ export {
     SESSION_KKV_COMPOSER_STATUS_DOMAINS,
     RULE_SNAPSHOT_CANON_KEY,
     USER_VFS_PENDING_QUEUE_KEY,
-} from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
+} from "@/api/model/session-kkv/session-kkv-domains.js";

@@ -4,7 +4,7 @@
  * @module domain/model/smart-sort-rule/smart-sort-rule-service-types
  */
 
-import type { SmartSortCaptureKind } from "./smart-sort-rule.js";
+import type { SmartSortCaptureKind } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 
 /** moveRule 目标：top/bottom/up/down 或绝对位次 { index }。 */
 export type SmartSortRuleMoveTarget = "top" | "bottom" | "up" | "down" | { readonly index: number };

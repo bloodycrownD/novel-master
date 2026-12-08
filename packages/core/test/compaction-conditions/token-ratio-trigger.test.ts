@@ -10,16 +10,16 @@ import {  TokenRatioConditionTrigger  } from "../../src/internal/domain/manager/
 import type { TokenRatioTriggerOptions } from "../../src/internal/domain/manager/compaction-conditions/token-ratio-trigger.manager.js";
 import {  sessionApiPromptTokenCache  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
 import {  SessionApiPromptTokenEntry  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
-import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "../../src/internal/domain/model/session-kkv/session-kkv-domains.js";
+import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import {  PromptTokenUsage  } from "../../src/api/service/tokenizer/impl/prompt-usage.service.js";
 import {  chunkCountingFakeFactory, mountTokenizerRegistryForTests  } from "../helpers/mount-tokenizer-registry-for-tests.js";
 import {  TokenizerFamilyRegistry  } from "../../src/internal/domain/manager/tokenizer/family-registry.manager.js";
-import {  Result  } from "../../src/internal/errors/either.js";
-import type { AgentPromptLayout } from "../../src/internal/domain/model/prompt/agent-prompt-layout.js";
-import type { PromptRenderContext } from "../../src/internal/domain/model/prompt/prompt-render-context.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
+import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
+import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 import type { CompactionEvaluationContext } from "../../src/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 
 function systemOnlyEvaluation(

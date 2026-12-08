@@ -15,7 +15,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import type { VfsEntryRepository } from "../../../src/internal/domain/repo/vfs/port/vfs-entry.port.js";
-import type { WorkplaceDirRule } from "../../../src/internal/domain/model/workplace/workplace-types.js";
+import type { WorkplaceDirRule } from "@/api/model/workplace/workplace-types.js";
 import type { WorkplaceRepository } from "../../../src/internal/domain/repo/workplace/port/workplace.port.js";
 import {  ImportDirRules  } from "../../../src/internal/domain/component/vfs/import-dir-rules.js";
 import {  ImportDirRuleEnsurer  } from "../../../src/internal/domain/manager/vfs/ensure-import-dir-rules.manager.js";

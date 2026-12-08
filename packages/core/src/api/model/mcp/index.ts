@@ -7,6 +7,6 @@
  * @module api/model/mcp
  */
 
-export type { McpToolSnapshot, McpServerStatus } from "@/internal/domain/model/mcp/mcp-tool-snapshot.js";
-export type { McpServerConfig, McpTransportType, McpAuthType, McpAuthConfig, McpTransportConfig } from "@/internal/domain/model/mcp/mcp-server-config.js";
-export { MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS } from "@/internal/domain/model/mcp/mcp-server-config.js";
+export type { McpToolSnapshot, McpServerStatus } from "./mcp-tool-snapshot.js";
+export type { McpServerConfig, McpTransportType, McpAuthType, McpAuthConfig, McpTransportConfig } from "./mcp-server-config.js";
+export { MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS } from "./mcp-server-config.js";

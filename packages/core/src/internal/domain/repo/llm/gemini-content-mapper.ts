@@ -4,12 +4,12 @@
  * @module domain/repo/llm/gemini-content-mapper
  */
 
-import { Guards } from "@/internal/common/guards.js";
+import { Guards } from "@/api/common/guards.js";
 import { MessageBodyText } from "@/internal/domain/component/chat/content/message-body-text.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { ContentBlock, ToolResultBlock, ToolUseBlock } from "@/internal/domain/model/chat/content-block.js";
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { ContentBlock, ToolResultBlock, ToolUseBlock } from "@/api/model/chat/content-block.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { LlmToolDefinition } from "@/internal/domain/model/llm/llm-protocol-types.js";
 
 type GeminiPart = Record<string, unknown>;

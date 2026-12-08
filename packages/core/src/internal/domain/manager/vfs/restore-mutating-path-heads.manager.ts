@@ -4,10 +4,10 @@
  * @module domain/manager/vfs/restore-mutating-path-heads
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
-import type { VfsListEntry } from "../../model/vfs/vfs-list-entry.js";
+import type { VfsListEntry } from "@/api/model/vfs/vfs-list-entry.js";
 
 /** 起始 head 快照：路径不存在。 */
 type MutatingPathHeadAbsent = {
@@ -51,8 +51,8 @@ export const MutatingPathHeads = {
     /**
    * 由已 list 出的 entries 直接采集目录快照，避免逐文件 read。
    *
-   * @remarks 回滚只依赖 version（见 {@link MutatingPathHeads.restoreDirectory}），
-   * 故 list 返回的 head_version 已足够，不必再 read 正文。
+   * @remarks 回滚只依赖 version（见 {@link MutatingPathHeads.restore} 的
+   * directory 补偿分支），故 list 返回的 head_version 已足够，不必再 read 正文。
    */
     captureDirectory(path: string, entries: readonly VfsListEntry[]): MutatingPathHeadDirectory {
         const files: MutatingPathHeadDirectory["files"][number][] = [];
@@ -74,6 +74,7 @@ export const MutatingPathHeads = {
     /**
    * 读取 mutating paths 当前 head，供 executeOp 失败时回滚。
    */
+    // nm-style: keep-public — 与 restore 构成捕获/恢复配对：两半共享同一份 MutatingPathHeadSnapshot 形状契约（absent/present/directory 快照 Map），配对半边的生产入口在 api/service/chat/impl/user-vfs-turn.service 补偿链（跨层唯一入口）；内联会把 manager 的捕获管线搬进 service 调用点、拆散配对形状，测试也以这对公开入口验证「捕获→变更→恢复」语义。
     async captureSnapshots(vfs: VfsService, paths: readonly string[]): Promise<Result<Map<string, MutatingPathHeadSnapshot>, AppError>> {
         const snapshots = new Map<string, MutatingPathHeadSnapshot>();
         for (const path of paths) {
@@ -115,45 +116,6 @@ export const MutatingPathHeads = {
     },
 
     /**
-   * directory 补偿：快照外 hardDelete + 快照内 resetHead（禁 write 注水）。
-   */
-    async restoreDirectory(vfs: VfsService, snapshot: MutatingPathHeadDirectory): Promise<Result<void, AppError>> {
-        // 空目录：硬清 D 下残留文件/子树后，确保目录存在
-        if (snapshot.files.length === 0) {
-            const wiped = await vfs.hardDelete(snapshot.path, { recursive: true });
-            if (!wiped.ok && wiped.error.key !== "VFS_NOT_FOUND") return Result.err(wiped.error);
-            const made = await vfs.mkdir(snapshot.path);
-            if (!made.ok && made.error.key !== "VFS_ALREADY_EXISTS") return Result.err(made.error);
-            return Result.ok(undefined);
-        }
-
-        // list 遇 NOT_FOUND ≡ 无快照外文件
-        let currentFilePaths: string[] = [];
-        const listed = await vfs.list(snapshot.path, { recursive: true });
-        if (listed.ok) {
-            currentFilePaths = listed.value.filter((entry) => entry.kind === "file").map((entry) => entry.path);
-        } else if (listed.error.key !== "VFS_NOT_FOUND") {
-            return Result.err(listed.error);
-        }
-
-        const snapshotPaths = new Set(snapshot.files.map((file) => file.path));
-        for (const filePath of currentFilePaths) {
-            if (snapshotPaths.has(filePath)) {
-                continue;
-            }
-            const wiped = await vfs.hardDelete(filePath, { recursive: true });
-            if (!wiped.ok && wiped.error.key !== "VFS_NOT_FOUND") return Result.err(wiped.error);
-        }
-
-        // 快照内只用 version 拨回
-        for (const file of snapshot.files) {
-            const reset = await vfs.resetHeadToVersion(file.path, file.version);
-            if (!reset.ok) return Result.err(reset.error);
-        }
-        return Result.ok(undefined);
-    },
-
-    /**
    * 将给定 paths 恢复为 snapshots 中记录的起始 head。
    *
    * @remarks 走 resetHeadToVersion / hardDelete 补偿原语，禁止 write 注水；
@@ -172,8 +134,40 @@ export const MutatingPathHeads = {
                 continue;
             }
             if (snapshot.kind === "directory") {
-                const restored = await MutatingPathHeads.restoreDirectory(vfs, snapshot);
-                if (!restored.ok) errors.push(restored.error);
+                // directory 补偿：快照外 hardDelete + 快照内 resetHead（禁 write 注水）。
+                // 空目录：硬清 D 下残留文件/子树后，确保目录存在
+                if (snapshot.files.length === 0) {
+                    const wiped = await vfs.hardDelete(snapshot.path, { recursive: true });
+                    if (!wiped.ok && wiped.error.key !== "VFS_NOT_FOUND") {
+                        errors.push(wiped.error);
+                        continue;
+                    }
+                    const made = await vfs.mkdir(snapshot.path);
+                    if (!made.ok && made.error.key !== "VFS_ALREADY_EXISTS") errors.push(made.error);
+                    continue;
+                }
+                // list 遇 NOT_FOUND ≡ 无快照外文件
+                let currentFilePaths: string[] = [];
+                const listed = await vfs.list(snapshot.path, { recursive: true });
+                if (listed.ok) {
+                    currentFilePaths = listed.value.filter((entry) => entry.kind === "file").map((entry) => entry.path);
+                } else if (listed.error.key !== "VFS_NOT_FOUND") {
+                    errors.push(listed.error);
+                    continue;
+                }
+                const snapshotPaths = new Set(snapshot.files.map((file) => file.path));
+                for (const filePath of currentFilePaths) {
+                    if (snapshotPaths.has(filePath)) {
+                        continue;
+                    }
+                    const wiped = await vfs.hardDelete(filePath, { recursive: true });
+                    if (!wiped.ok && wiped.error.key !== "VFS_NOT_FOUND") errors.push(wiped.error);
+                }
+                // 快照内只用 version 拨回
+                for (const file of snapshot.files) {
+                    const reset = await vfs.resetHeadToVersion(file.path, file.version);
+                    if (!reset.ok) errors.push(reset.error);
+                }
                 continue;
             }
             const reset = await vfs.resetHeadToVersion(snapshot.path, snapshot.version);

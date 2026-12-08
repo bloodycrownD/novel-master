@@ -7,7 +7,7 @@
  */
 
 import { AttachmentScanner } from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
-import type { MessageAttachment } from "@/internal/domain/model/chat/message-attachment.schema.js";
+import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 import type { ChatAttachmentScanService as ChatAttachmentScanServicePort } from "../port/composer-scan.port.js";
 
 export const ChatAttachmentScanService = {

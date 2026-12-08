@@ -6,13 +6,8 @@
  */
 
 import {promptPathSeen} from "../attachment/prompt-path-seen.js";
-import {AppError} from "@/internal/errors/app-error.js";
-import {Result} from "@/internal/errors/either.js";
-
-export type AtPathRef = {
-    readonly path: string;
-    readonly kind: "file" | "dir";
-};
+import {AppError} from "@/api/common/errors/app-error.js";
+import {Result} from "@/api/common/errors/either.js";
 
 /** Composer 文本/光标操作命名空间（无实例状态）。 */
 export const composerAtPath = {

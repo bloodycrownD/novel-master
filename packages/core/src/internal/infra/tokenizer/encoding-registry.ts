@@ -37,7 +37,7 @@
  * @module infra/tokenizer/encoding-registry
  */
 
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 
 const log = LogFactory.create("tokenizer.encoding-registry");
 

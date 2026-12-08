@@ -4,10 +4,10 @@
  * @module domain/manager/vfs/ensure-parent-dirs
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { VfsEntryRepository } from "../../repo/vfs/port/vfs-entry.port.js";
-import { Path } from "@/internal/common/path.js";
+import { Path } from "@/api/common/path.js";
 
 /** ParentDirs 两个入口的失败载荷：`VFS_NOT_A_DIRECTORY` + 仓储 / 路径归一化透传。 */
 type VfsParentDirectoryError = AppError;

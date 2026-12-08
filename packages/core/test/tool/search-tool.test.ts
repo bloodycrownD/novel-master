@@ -9,9 +9,9 @@ import {  SEARCH_TOOL_NAME, searchTool  } from "../../src/internal/domain/manage
 import {  SEARCH_NOT_CONFIGURED_MESSAGE, SearchDispatch  } from "../../src/internal/domain/repo/tool/search/engines/dispatch.js";
 import {  AgentTurnService  } from "../../src/api/service/agent/impl/run-agent-turn.service.js";
 import {  SearchConfig, type SearchConfigPublic, type  SearchConfigStore  } from "../../src/internal/domain/manager/tool/search/search-config.manager.js";
-import {  DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES  } from "../../src/internal/domain/component/tool/search/preset-templates.js";
-import {  AppError, AppErrorOps  } from "../../src/internal/errors/app-error.js";
-import {  Result  } from "../../src/internal/errors/either.js";
+import {  DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES  } from "@/api/model/search/preset-templates.js";
+import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
 import type { KkvService } from "../../src/internal/domain/model/kkv/kkv.js";
 import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";

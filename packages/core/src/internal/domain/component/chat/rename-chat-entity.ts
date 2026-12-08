@@ -10,8 +10,8 @@
  * @module domain/component/chat/rename-chat-entity
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 
 /** {@link ChatEntity.rename} 的入参；文案与 kind 由调用方逐字传入。 */
 interface ChatEntityRenameArgs<T extends { id: string }> {

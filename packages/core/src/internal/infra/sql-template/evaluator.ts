@@ -3,7 +3,7 @@
  * Produces final SQL text and ordered parameters for prepared statements.
  */
 
-import { Result } from "@/internal/errors/either.js";
+import { Result } from "@/api/common/errors/either.js";
 import { SqlTemplateContext, type ContextStack } from "./context.js";
 import { SqlTemplateError } from "./errors.js";
 import { SqlTemplateExpression } from "./expression.js";

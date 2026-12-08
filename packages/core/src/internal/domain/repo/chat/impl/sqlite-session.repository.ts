@@ -7,8 +7,8 @@
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import type { Row } from "@/internal/infra/tdbc/types.js";
-import { Coerce } from "@/internal/common/coerce.js";
-import type { ChatSession } from "../../../model/chat/session.js";
+import { Coerce } from "@/api/common/coerce.js";
+import type { ChatSession } from "@/api/model/chat/session.js";
 import type { SessionRepository } from "../port/session.port.js";
 import { BaseSqliteChatRepository } from "./base-sqlite-chat.repository.js";
 import { ChatSessionSql, ChatSessionSqlFragments } from "@/internal/generated/sql/chat/chat_session.mapper.generated.js";

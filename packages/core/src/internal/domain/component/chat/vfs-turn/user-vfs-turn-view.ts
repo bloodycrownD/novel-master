@@ -5,9 +5,9 @@
  */
 
 import {MessageBodyText} from "../content/message-body-text.js";
-import {Coerce} from "@/internal/common/coerce.js";
-import type {ToolResultBlock, ToolUseBlock} from "../../../model/chat/content-block.js";
-import type {ChatMessageData} from "../../../model/chat/message.js";
+import {Coerce} from "@/api/common/coerce.js";
+import type {ToolResultBlock, ToolUseBlock} from "@/api/model/chat/content-block.js";
+import type {ChatMessageData} from "@/api/model/chat/message.js";
 import {MessageMetadata} from "../../../model/chat/message-metadata.js";
 import {ActionXmlToolUses, type DerivedToolUseInput} from "../../vfs/action-xml-to-tool-uses.js";
 import { UserVfsActionXml } from "../../vfs/user-vfs-action-xml.js";

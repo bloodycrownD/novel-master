@@ -10,7 +10,7 @@ import { ProviderTableSnapshotIo } from "@/internal/domain/repo/provider/provide
 import {  NOVEL_MASTER_SCHEMA_STATEMENTS, SCHEMA_BOOT_VERSION  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import { AppErrorOps } from "@novel-master/core/common";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
-import {  ErrorMessage  } from "../../src/internal/i18n/error-message.js";
+import {  ErrorMessage  } from "../../src/api/common/i18n/error-message.js";
 import {  execLegacySavedModelTable, seedLegacySavedModelRows  } from "../bootstrap/helpers/legacy-db-fixtures.js";
 
 const NOW_MS = 1_700_000_000_000;

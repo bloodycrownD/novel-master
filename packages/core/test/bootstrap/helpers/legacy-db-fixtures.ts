@@ -3,11 +3,11 @@
  */
 
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
-import { Hash } from "../../../src/internal/common/hash.js";
-import { Random } from "../../../src/internal/common/random.js";
-import { SerializationEncode } from "../../../src/internal/common/serialization/encode.js";
+import { Hash } from "../../../src/api/common/hash.js";
+import { Random } from "../../../src/api/common/random.js";
+import { SerializationEncode } from "../../../src/api/common/serialization/encode.js";
 import { agentDefinitionSchema } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
-import type { AgentDefinition } from "../../../src/internal/domain/model/agent/agent-definition.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import { ZlibCodec } from "../../../src/internal/domain/component/common/zlib-codec.js";
 import { encodeZlibConcatPack } from "../../helpers/pack-fixtures.js";
 

@@ -8,7 +8,7 @@
  */
 
 import {z} from "zod";
-import type {CompactionConditions} from "./compaction-conditions.js";
+import type {CompactionConditions} from "@/api/model/compaction-conditions/compaction-conditions.js";
 
 const compactionConditionsObjectSchema = z.object({
     schemaVersion: z.literal(4),
@@ -46,4 +46,4 @@ export const compactionConditionsSchema = compactionConditionsDocumentSchema.tra
     };
 });
 
-export {DEFAULT_HIDE_START_DEPTH} from "./compaction-conditions.js";
+export {DEFAULT_HIDE_START_DEPTH} from "@/api/model/compaction-conditions/compaction-conditions.js";

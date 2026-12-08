@@ -3,7 +3,7 @@
  * Does not read runtime params; validates tag names, attributes, and nesting.
  */
 
-import { Result } from "@/internal/errors/either.js";
+import { Result } from "@/api/common/errors/either.js";
 import { SqlTemplateError } from "./errors.js";
 import type { AstNode, ForeachAttrs, TrimAttrs } from "./types.js";
 

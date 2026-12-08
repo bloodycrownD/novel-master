@@ -8,7 +8,7 @@
  * @module domain/model/chat/project-agent-config
  */
 
-import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 
 /**
  * 项目智能体策略模式。

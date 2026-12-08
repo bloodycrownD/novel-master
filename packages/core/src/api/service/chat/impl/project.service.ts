@@ -4,9 +4,9 @@
  * @module service/chat/impl/project.service
  */
 
-import { Random } from "@/internal/common/random.js";
+import { Random } from "@/api/common/random.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import type { ChatProject } from "@/internal/domain/model/chat/project.js";
+import type { ChatProject } from "@/api/model/chat/project.js";
 import type { ProjectRepository } from "@/internal/domain/repo/chat/port/project.port.js";
 import type { SessionRepository } from "@/internal/domain/repo/chat/port/session.port.js";
 import type { MessageRepository } from "@/internal/domain/repo/chat/port/message.port.js";
@@ -15,9 +15,9 @@ import { ProjectLifecycle } from "@/internal/domain/manager/chat/project-lifecyc
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { ChatEntity } from "@/internal/domain/component/chat/rename-chat-entity.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import { ErrorGuards } from "@/internal/errors/guards.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import { ErrorGuards } from "@/api/common/errors/guards.js";
 import type { ProjectService } from "../port/project.port.js";
 
 /** Dependencies for {@link DefaultProjectService}. */

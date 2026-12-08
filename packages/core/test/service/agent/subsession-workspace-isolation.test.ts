@@ -27,8 +27,8 @@
  */
 
 import {  outcomeValue  } from "../../helpers/outcome-value.js";
-import {  Result  } from "../../../src/internal/errors/either.js";
-import type { AppError } from "../../../src/internal/errors/app-error.js";
+import {  Result  } from "../../../src/api/common/errors/either.js";
+import type { AppError } from "../../../src/api/common/errors/app-error.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
@@ -39,11 +39,11 @@ import {  AgentServiceFactory  } from "@novel-master/core/factory";
 import {  type AgentTurnRuntimePort  } from "../../../src/api/service/agent/impl/run-agent-turn.service.js";
 import {  type LlmChatResult  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
 import {  ChatAgentSession  } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
-import type { AgentAbortRegistry } from "@/internal/infra/abort/agent-abort-registry.js";
+import type { AgentAbortRegistry } from "@/api/model/abort/agent-abort-registry.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import type { VfsService } from "@novel-master/core/service/vfs";
 import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
+import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 

@@ -26,10 +26,10 @@ import {  Maintenance  } from "@/internal/infra/task-scheduler/maintenance-regis
 import {  TdbcTransaction  } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import {  VfsTreeCopy  } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import {  SqliteVfsContentStore  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
-import type {  ChatMessageData  } from "@/internal/domain/model/chat/message.js";
-import {  AppError  } from "@/internal/errors/app-error.js";
-import {  Result  } from "@/internal/errors/either.js";
-import type {  Outcome  } from "@/internal/errors/outcome.js";
+import type {  ChatMessageData  } from "@/api/model/chat/message.js";
+import {  AppError  } from "@/api/common/errors/app-error.js";
+import {  Result  } from "@/api/common/errors/either.js";
+import type {  Outcome  } from "@/api/common/errors/outcome.js";
 
 function firstTextBlock(content: MessageContent): string {
     const block = content.blocks[0];

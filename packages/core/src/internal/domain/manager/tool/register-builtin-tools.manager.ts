@@ -10,9 +10,9 @@
 
 import {McpToolSlug} from "@/internal/domain/component/mcp/slugify-mcp-tool-name.js";
 import {McpToolAdapter} from "@/internal/domain/manager/mcp/to-nm-tool.manager.js";
-import type {McpToolSnapshot} from "@/internal/domain/model/mcp/mcp-tool-snapshot.js";
+import type {McpToolSnapshot} from "@/api/model/mcp/mcp-tool-snapshot.js";
 import type {McpConnectionManager} from "@/internal/domain/repo/mcp/port/mcp-connection.port.js";
-import {LogFactory} from "@/internal/infra/log/logger.js";
+import {LogFactory} from "@/api/common/log/logger.js";
 import type {ToolRegistry} from "../../component/tool/tool-registry.js";
 import type {BuiltinToolContext} from "./builtin-tool-context.manager.js";
 import {FileTools} from "./vfs-tools.manager.js";

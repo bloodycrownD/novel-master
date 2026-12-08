@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {  describe, it  } from "node:test";
-import {  createTranslator, type MessageCatalog  } from "../../src/internal/common/i18n.js";
-import type { ChatMessageKey } from "../../src/internal/domain/component/chat/i18n/keys.js";
+import {  createTranslator, type MessageCatalog  } from "../../src/api/common/i18n.js";
+import type { ChatMessageKey } from "@/api/model/chat/keys.js";
 import {  RollbackConfirmView  } from "../../src/internal/domain/component/chat/presentation/rollback-confirm.js";
 
 // i18n 双轨收敛：catalog 唯一真源迁 yaml chat 段，测试消费生成物。
-import { CHAT_CATALOGS } from "../../src/internal/i18n/generated-chat-catalog.js";
+import { CHAT_CATALOGS } from "../../src/api/common/i18n/generated-chat-catalog.js";
 const zhCN = CHAT_CATALOGS["zh-CN"] as MessageCatalog<ChatMessageKey>;
 const enUS = CHAT_CATALOGS["en-US"] as MessageCatalog<ChatMessageKey>;
 const translateZh = createTranslator({ "zh-CN": zhCN }, "zh-CN");

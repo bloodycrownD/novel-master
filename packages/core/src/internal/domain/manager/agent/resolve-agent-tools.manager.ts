@@ -6,7 +6,7 @@
 
 import { FileToolNames } from "@/internal/domain/model/tool/file-tool-names.js";
 import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
-import type { AgentDefinition } from "../../model/agent/agent-definition.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 
 export const AgentTools = {
     /**

@@ -10,8 +10,8 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
-import {  Result  } from "../../src/internal/errors/either.js";
-import {  AppError  } from "../../src/internal/errors/app-error.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
+import {  AppError  } from "../../src/api/common/errors/app-error.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";

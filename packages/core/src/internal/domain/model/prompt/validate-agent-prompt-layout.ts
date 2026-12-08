@@ -7,11 +7,11 @@
  * @module domain/model/prompt/validate-agent-prompt-layout
  */
 
-import { Guards } from "@/internal/common/guards.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { AgentPromptLayout, DynamicPromptBlock, PersistTextPromptBlock } from "./agent-prompt-layout.js";
-import { WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT } from "./agent-prompt-layout.js";
+import { Guards } from "@/api/common/guards.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { AgentPromptLayout, DynamicPromptBlock, PersistTextPromptBlock } from "@/api/model/prompt/agent-prompt-layout.js";
+import { WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT } from "@/api/model/prompt/agent-prompt-layout.js";
 import { AgentPromptLayoutWire } from "./agent-prompt-layout-wire.js";
 import { AgentPromptLayoutNormalize } from "./normalize-agent-prompt-layout.js";
 import { DynamicMacros } from "./validate-dynamic-macros.js";

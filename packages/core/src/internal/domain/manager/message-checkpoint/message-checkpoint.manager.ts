@@ -8,7 +8,7 @@ import { CheckpointCapture } from "@/internal/domain/manager/message-checkpoint/
 import { BackfillRunner } from "@/internal/domain/manager/message-checkpoint/backfill-runner.manager.js";
 import { createCheckpointRepoDeps } from "@/internal/domain/manager/message-checkpoint/checkpoint-repo-deps.manager.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import type { AbortScope } from "@/internal/domain/component/abort/abort-scope.js";
+import type { AbortScope } from "@/api/model/abort/abort-scope.js";
 import { RollbackErrorGuards } from "@/internal/domain/component/message-checkpoint/rollback-error-guards.js";
 
 /** Dependencies for {@link DefaultMessageCheckpointService}. */

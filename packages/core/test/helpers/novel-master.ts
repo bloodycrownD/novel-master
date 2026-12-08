@@ -4,7 +4,7 @@ import { type PersistentPreferences } from "@novel-master/core/service/persisten
 import { type PersistentState } from "@novel-master/core/service/persistent-state";
 import {  createPersistentPreferences, PersistentStateFactory  } from "@novel-master/core/factory";
 // api/internal 重组：SerializationDecode 已随根面收窄退出公开面（plan §3），core 内部消费改从源模块取。
-import {  SerializationDecode  } from "../../src/internal/common/serialization/decode.js";
+import {  SerializationDecode  } from "../../src/api/common/serialization/decode.js";
 import { type AgentRegistryService } from "@novel-master/core/service/agent";
 import {  AgentServiceFactory  } from "@novel-master/core/factory";
 // api/internal 重组：agentDefinitionSchema 已随 /agent 桶收窄退出公开面（plan §3），改从源模块取。

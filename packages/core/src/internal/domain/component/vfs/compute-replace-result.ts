@@ -7,7 +7,7 @@
  * @module domain/component/vfs/compute-replace-result
  */
 
-import { Result } from "@/internal/errors/either.js";
+import { Result } from "@/api/common/errors/either.js";
 import { ReplaceNotFoundError, type VfsReplaceNotFoundError } from "./compute-replace-not-found-error.js";
 import { MatchNormalizer } from "./normalize-for-match.js";
 

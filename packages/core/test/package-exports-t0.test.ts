@@ -15,7 +15,7 @@ import {  sessionAgentConfigSchema  } from "../src/internal/domain/model/chat/se
 import type {
     SessionAgentConfig,
     SessionAgentConfigPatch,
-} from "../src/internal/domain/model/chat/session-agent-config.js";
+} from "@/api/model/chat/session-agent-config.js";
 import {  CompactionFactory  } from "@novel-master/core/factory";
 import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
 import {  ProviderServiceFactory  } from "@novel-master/core/factory";

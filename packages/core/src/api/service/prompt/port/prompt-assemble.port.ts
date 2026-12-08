@@ -6,10 +6,10 @@
  * @module api/service/prompt/port/prompt-assemble.port
  */
 
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { PrepareUserMessagesForPromptRuntime } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 
 /** prepare 的已知失败（`PROMPT_INVALID_MACRO` 等）沿 `Result.err` 接力。 */
 export type { PrepareUserMessagesForPromptRuntime };

@@ -5,7 +5,7 @@
  */
 
 import { ContextWindowSeed } from "@/internal/domain/component/tokenizer/seed-context-window-tokens.js";
-import type { SavedModelSettings } from "../../model/provider/saved-model-settings.js";
+import type { SavedModelSettings } from "@/api/model/provider/saved-model-settings.js";
 
 export const DefaultSavedModelSettings = {
     /**

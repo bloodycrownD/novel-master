@@ -7,8 +7,8 @@
  * @module domain/component/depth/depth-slice
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 
 /** Depth interval parameters (at least one bound required). */
 export interface DepthSlice {

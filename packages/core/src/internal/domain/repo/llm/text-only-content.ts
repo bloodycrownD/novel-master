@@ -4,10 +4,10 @@
  * @module domain/repo/llm/text-only-content
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { ContentBlock } from "@/internal/domain/model/chat/content-block.js";
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { ContentBlock } from "@/api/model/chat/content-block.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 
 export const TextOnlyContent = {
     // nm-style note: 三个成员名剥 TextOnly 主体后不成词（blocksTo / chatMessagesTo / isHistory 丢语义），整体保留原名。

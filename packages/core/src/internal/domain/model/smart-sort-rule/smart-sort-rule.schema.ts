@@ -8,9 +8,9 @@
  */
 
 import { z } from "zod";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import { SMART_SORT_CAPTURE_KINDS, type SmartSortCaptureKind } from "./smart-sort-rule.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import { SMART_SORT_CAPTURE_KINDS, type SmartSortCaptureKind } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 
 /** 本模块的领域失败：写入载荷或 flags 不合法。 */
 type SmartSortRuleInputError = AppError<"SMART_SORT_RULE_INVALID_ARGUMENT">;

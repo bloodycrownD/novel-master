@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { TdbcOpen, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
-import { Hash } from "../../src/internal/common/hash.js";
+import { Hash } from "../../src/api/common/hash.js";
 import { AgentYamlCodec } from "../../src/internal/domain/component/agent/agent-yaml-codec.js";
 import { CheckpointPayload } from "../../src/internal/domain/component/message-checkpoint/checkpoint-payload.js";
 import { SkillFrontMatter } from "../../src/internal/domain/component/skills/parse-skill-front-matter.js";
-import { SKILL_NAME_PATTERN } from "../../src/internal/domain/model/skills/skill-name.js";
+import { SKILL_NAME_PATTERN } from "@/api/model/skills/skill-name.js";
 import { SqliteVfsContentStore } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
-import { DEFAULT_SUBAGENT_DEFINITION } from "../../src/internal/domain/model/agent/general-agent.js";
+import { DEFAULT_SUBAGENT_DEFINITION } from "@/api/model/agent/general-agent.js";
 import { assertMinimumBaseline, NovelMasterBootstrap } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import { SchemaMigrationsTable } from "../../src/internal/bootstrap/schema-migrations/schema-migrations-table.js";
 import {

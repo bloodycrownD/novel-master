@@ -12,16 +12,16 @@
 import type {TdbcConnection} from "@/internal/infra/tdbc/ports/connection.port.js";
 import {SqlTemplateParser} from "@/internal/infra/sql-template/index.js";
 import {TdbcTemplate} from "@/internal/infra/tdbc/logic/template-helper.js";
-import {Coerce} from "@/internal/common/coerce.js";
+import {Coerce} from "@/api/common/coerce.js";
 import {SqliteVfsContentStore} from "./sqlite-vfs-content-store.repository.js";
 import type {VfsContentStore} from "../port/vfs-content-store.port.js";
 import {StoredContent} from "../resolve-stored-content.js";
 import type {VfsRevision, VfsRevisionHistoryEntry, VfsRevisionSource, VfsRevisionStatus} from "../../../model/vfs/vfs-revision.js";
 import type {VfsRevisionAppendInput, VfsRevisionPathVersionPair, VfsRevisionPointerMeta, VfsRevisionRepository} from "../port/vfs-revision.port.js";
-import {AppError} from "@/internal/errors/app-error.js";
-import {Result} from "@/internal/errors/either.js";
-import {Path} from "@/internal/common/path.js";
-import {assert} from "@/internal/common/assert.js";
+import {AppError} from "@/api/common/errors/app-error.js";
+import {Result} from "@/api/common/errors/either.js";
+import {Path} from "@/api/common/path.js";
+import {assert} from "@/api/common/assert.js";
 import {VfsRevisionSql} from "@/internal/generated/sql/vfs/vfs_revision.mapper.generated.js";
 
 /** deleteByVersions / findMetasByPathVersions 的 IN / OR 分块大小（避免单条语句过长）。 */

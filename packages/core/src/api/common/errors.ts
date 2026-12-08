@@ -1,30 +1,106 @@
 /**
- * 错误通道公开入口（`@novel-master/core/errors`；错误通道迁移三期 spec-3 §3.4）：
- * `Result` / `Outcome` / `AppError` 与码表。
+ * 错误归一层：把任意抛出的值变成「可读文案」或「带上下文的 Error」。
  *
- * 分工见总纲 §3.4/§3.5：`Result` 给纯计算（解析、校验、编译，不可能被中断），
- * `Outcome` 给「可能失败、也可能被中断」的操作（长循环、service、handler 的
- * doWork）；`AppError` 是唯一错误类，码表承载 message 模板；域判定走
- * `ErrorGuards.domainOf`（spec-3 §3.7），apps 不再感知任何 per-domain
- * Error 子类。
+ * 三个函数同属一类职责——输入是 `unknown` 异常，输出是确定性文本/Error，
+ * 绝不抛错，所以放同一个类别文件，不再各开单函数文件。
  *
- * `Interrupt` / `ErrorKey` 是 apps 的公开消费类型（type-only）：前者与
- * `Outcome` 同源、`public/abort` 约定从本入口取；后者是 desktop IPC 的
- * 码表 key 类型。`Ok` / `Err` 构造器与 `ResultWire` / `AbortReason` /
- * `ErrorDomain` / `ErrorNumber` 零外部引用，收敛回 internal（构造入口统一
- * 走 `Result` 命名空间，`DOMAIN_RANGES` 段表按 spec-3 §3.7 一直不进公开面）。
- *
- * @module api/common/errors
+ * @module common/errors
  */
 
-export { Result } from "../../internal/errors/either.js";
-// Interrupt 与 Outcome 同源（errors/outcome.ts 唯一权威定义处），
-// 是 apps 的公开消费类型，随 Outcome 一起出公开面（public/abort 注释承诺从 errors 取）。
-export { Outcome, type Interrupt } from "../../internal/errors/outcome.js";
-export { AppError, AppErrorOps } from "../../internal/errors/app-error.js";
-// ErrorGuards.domainOf 是域判定唯一入口（spec-3 §3.7，实现随 guards 统一收进 errors/guards.ts）；
-// DOMAIN_RANGES 段表留在 errors/domain.ts，供 core 内部守卫与 test 引用，不进公开面。
-export { ErrorGuards } from "../../internal/errors/guards.js";
-// ErrorKey / ErrorNumber 两个类型定义在 error-codes.ts，不在 app-error.ts（spec-3 §3.4）；
-// ErrorNumber 零外部引用，收敛回 internal。
-export { ErrorCodes, type ErrorKey } from "../../internal/errors/error-codes.js";
+import {TdbcError} from "../../internal/infra/tdbc/errors.js";
+import {AppError} from "./errors/app-error.js";
+import type {CoreMessageDescriptor} from "./i18n/keys.js";
+import type {MessageLike} from "./i18n.js";
+import {ErrorMessage, LocalizedMessage} from "@/api/common/i18n/index.js";
+
+export const Errors = {
+    /**
+     * 取错误文案：`Error` 取其 `message`，其余（含 `null`、字符串、对象）一律
+     * `String()` 化。
+     *
+     * @remarks 告警/失败原因文案的统一取法。此前散落多份逐字相同的私有副本
+     *   （zlib-accelerator 的回落告警、legacy-pack-codec 的段解码失败摘要等），改动
+     *   文案时容易漏改其中一份。口径固定为「Error 取 message，其余一律
+     *   String 化」——告警链路要求绝不抛错，所以对任何输入都要有确定返回值。
+     *
+     * @param error 任意抛出的值
+     * @returns 可直接拼进告警/失败原因的文本（不抛错、不返回空串）
+     */
+    text: (error: unknown): string => (error instanceof Error ? error.message : String(error)),
+
+    /**
+     * 把任意错误归一成 `Error`，并在前面拼上业务 fallback 文案。
+     *
+     * 跨端 YAML 导入导出都会用这个函数把 decode / 落库阶段的异常统一包装，
+     * 这样调用方拿到的永远是带上下文提示的 Error，不用各自再判一次类型。
+     *
+     * fallback 传 descriptor 时走 i18n 通道（spec §5 G1.9）：产品为
+     * `AppError("CONFIG_DECODE_INVALID_SCHEMA")`，fallback descriptor（reason 参数
+     * 已混入，经 {@link Errors.text} 取原错误文本，不做字符串拼接）经 params.descriptor
+     * 接管 messageKey/messageParams，detail 承载同一份翻译文本作 message——
+     * `ErrorMessage.userOf` 与直接读 `message` 两条消费路径都保持旧 LocalizedYamlError 的
+     * 文案；传 string 时保持旧的 `fallback：message` 拼接（apps 侧自有 fallback
+     * 文案仍走这条通道）。
+     */
+    normalizeYaml: (error: unknown, fallback: string | CoreMessageDescriptor): Error => {
+        if (typeof fallback !== "string") {
+            const descriptor = {key: fallback.key, params: {...fallback.params, reason: Errors.text(error)}};
+            return new AppError("CONFIG_DECODE_INVALID_SCHEMA", {descriptor, detail: LocalizedMessage.resolve(descriptor).text});
+        }
+        if (error instanceof Error) {
+            return new Error(`${fallback}：${error.message}`);
+        }
+        return new Error(fallback);
+    },
+
+    /**
+     * 归一化智能排序规则 YAML 导入的错误，供两端 app 通道的 `catch` 直接 `throw`。
+     *
+     * - 存储/事务类故障（{@link TdbcError}）**原样返回**：`importRules` 整体包
+     *   一条事务，中途失败即回滚；套上「YAML 无效」前缀会把 DB 故障误报成用户格式错误。
+     * - 其余（YAML 语法错 / schema 违规）套 `error.smart_sort_rule.import_yaml_invalid`
+     *   （原错误文本进 `{reason}` 参数，不拼接）。
+     *
+     * @remarks 这段「存储/事务类故障原样上抛、其余套『YAML 无效』前缀」的判据，
+     *   此前在 desktop（`src/main/services/smart-sort-rule-yaml.service.ts`）与
+     *   mobile（`src/services/smart-sort-rule-yaml.service.ts`）**各抄了一份字面量三元**。
+     *   两份都写 ⇒ 两份都会漂：任一端被改坏，另一端照样绿，而旧测试
+     *   （`test/common/storage-failure-bypass.test.ts`）只**重演**这段三元、断言两个
+     *   纯函数各自的行为，压根没守接线——把任一端 app 的 `if (error instanceof TdbcError) throw error;`
+     *   删掉，那条测试照样全绿。
+     *
+     *   收敛到本函数后，两端 app 只剩一次调用，`TdbcError` 的判据与
+     *   `Errors.normalizeYaml` 的前缀**只有这一处**；测试也直接测它 ⇒ 测的就是真正
+     *   被两端执行的那段逻辑，接线被删会立刻红。
+     *
+     *   ⚠️ 判据按**反转**写（只让存储类绕过），不做正向白名单列举：YAML 语法错
+     *   （`parseText`）与 schema 校验错（`decode`）抛的都是 `CONFIG_DECODE_*` 形态
+     *   的 `AppError`，按业务错误正向列举会把最常见的失败路径整类漏判成 DB 类，
+     *   「YAML 无效」标签反而从主路径上消失（功能回归）。
+     *
+     *   ⚠️ 若驱动把异常包了一层（不再 `TdbcError` 派生），本判据会失效 ⇒ 调用方的
+     *   验收必须带一条「注入真实 DB 故障后 message 不含前缀」的断言兜底。
+     *
+     * @param error 通道 catch 到的原始异常。
+     * @returns 应当抛出的 `Error`。存储类返回的就是原对象（未包装、未改 message），
+     *   所以调用方 `throw Errors.normalizeSmartSortImport(error)` 即可，无需再判类型。
+     */
+    normalizeSmartSortImport: (error: unknown): Error => {
+        if (error instanceof TdbcError) {
+            return error;
+        }
+        return Errors.normalizeYaml(error, {key: "error.smart_sort_rule.import_yaml_invalid"});
+    },
+
+    /**
+     * 错误 → 用户可见文案：descriptor 存在时交给宿主 translator 渲染，否则回落 fallback。
+     *
+     * `ErrorMessage.userOf` 自己沿 cause 链（带环检测）找 messageKey，两端曾各有一份逐字
+     * 实现（desktop `format-ipc-error` / mobile `format-error`）；差异只在各自的
+     * `coreT` 实例——catalog 装载与 locale 归宿主，core 不持 translator，故以参数注入。
+     */
+    visibleMessage: (error: unknown, fallback: string, translate: (message: MessageLike) => string): string => {
+        const descriptor = ErrorMessage.userOf(error);
+        return descriptor != null ? translate(descriptor) : fallback;
+    },
+} as const;

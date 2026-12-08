@@ -2,7 +2,7 @@
  * MyBatis-style `test` expression normalization and evaluation via `__ctx__` proxy.
  */
 
-import { Result } from "@/internal/errors/either.js";
+import { Result } from "@/api/common/errors/either.js";
 import { SqlTemplateError } from "./errors.js";
 import type { ContextStack } from "./context.js";
 import { SqlTemplateContextProxy } from "./context-proxy.js";

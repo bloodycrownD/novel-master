@@ -7,17 +7,17 @@
  *
  * @module api/service/chat/port/message.port
  */
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
-import type { Outcome } from "@/internal/errors/outcome.js";
-import type { LongTaskHooks } from "@/internal/domain/component/abort/abort-scope.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
+import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
 import type {
     ChatMessageData,
     MessageAttachment,
     MessageContent,
-} from "@/internal/domain/model/chat/message.js";
+} from "@/api/model/chat/message.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
-import type { ChatSession } from "@/internal/domain/model/chat/session.js";
+import type { ChatSession } from "@/api/model/chat/session.js";
 
 /**
  * Message CRUD and fork (branch) operations.

@@ -10,9 +10,9 @@
  * @module domain/component/agent/build-agent-session-message
  */
 
-import type { ChatMessageData, MessageContent } from "@/internal/domain/model/chat/message.js";
+import type { ChatMessageData, MessageContent } from "@/api/model/chat/message.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
-import type { MessageAttachment } from "@/internal/domain/model/chat/message-attachment.schema.js";
+import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 
 /** {@link AgentSessionMessage.build} 的消息选项（两成员 append 的 options 同形）。 */
 interface AgentSessionMessageOptions {

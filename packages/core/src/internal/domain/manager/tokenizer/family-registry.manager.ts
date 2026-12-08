@@ -9,7 +9,7 @@
 
 import type { TokenCounterFactory, TokenCounterFactoryDeps, TokenizerFamilyRegistry as TokenizerFamilyRegistryPort } from "@/internal/domain/repo/tokenizer/port/tokenizer-family-registry.port.js";
 import type { TokenizerFamily } from "@/internal/domain/model/tokenizer/tokenizer-family.js";
-import type { TokenizerOverride } from "@/internal/domain/model/tokenizer/tokenizer-override.js";
+import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import { HeuristicTokenCounter } from "@/internal/domain/component/tokenizer/heuristic-token-counter.js";
 
 /** `mount` 装配入参：字段提供即覆盖、未提供保留旧值（驱动 register 与两端 runtime 注入能力槽可任意先后）。 */
@@ -62,7 +62,12 @@ class FamilyRegistryContainer implements TokenizerFamilyRegistryPort {
         return factory != null ? factory(deps) : null;
     }
 
-    /** 测试用：复位驱动身份、能力槽与家族表（保留 core 字符折算预注册）。 */
+    /**
+     * 测试用：复位驱动身份、能力槽与家族表（保留 core 字符折算预注册）。
+     * nm-style: keep-public — TokenizerFamilyRegistry 模块单例的测试复位口，复位容器
+     * 内部共享可变状态（factories 表 / identity / 能力槽）；唯一生产引用是
+     * tokenizer-driver-node 的测试装配入口 register-for-tests，跨包复位语义无法内联。
+     */
     clearForTests(): void {
         this.factories = { heuristic: () => new HeuristicTokenCounter() };
         this.identity = "";

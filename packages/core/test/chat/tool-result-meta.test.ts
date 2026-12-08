@@ -15,7 +15,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import type { ToolResultBlock } from "@/internal/domain/model/chat/content-block.js";
+import type { ToolResultBlock } from "@/api/model/chat/content-block.js";
 import {  MessageContentParse  } from "@/internal/domain/component/chat/content/parse-message-content.js";
 import {  DefaultSessionManager  } from "@/internal/domain/manager/chat/session.manager.js";
 import {  SqliteProjectRepository  } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";

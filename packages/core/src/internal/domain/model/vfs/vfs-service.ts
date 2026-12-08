@@ -10,11 +10,11 @@
  */
 
 import type { VfsEntryKind } from "./vfs-entry.js";
-import type { VfsListEntry } from "./vfs-list-entry.js";
+import type { VfsListEntry } from "@/api/model/vfs/vfs-list-entry.js";
 import type { VfsContentSize } from "./vfs-content-size.js";
 import type { VfsListOptions } from "./vfs-options.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 
 export type { VfsEntryKind, VfsListEntry, VfsContentSize };
 

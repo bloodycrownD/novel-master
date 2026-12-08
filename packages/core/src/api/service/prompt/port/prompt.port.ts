@@ -7,14 +7,14 @@
  * @module api/service/prompt/port/prompt
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
-import type { ContentBlock } from "@/internal/domain/model/chat/content-block.js";
-import type { AgentPromptLayout } from "@/internal/domain/model/prompt/agent-prompt-layout.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { ContentBlock } from "@/api/model/chat/content-block.js";
+import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import type { PromptAssemblyOptions, PromptPreviewTurn } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
 import type { PromptLayoutError } from "@/internal/domain/model/prompt/validate-agent-prompt-layout.js";
-import type { PromptLlmInput, PromptRenderContext } from "@/internal/domain/model/prompt/prompt-render-context.js";
+import type { PromptLlmInput, PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 import type { ThinkingContextOptions } from "@/internal/domain/manager/prompt/apply-thinking-context-for-llm.manager.js";
 import type { ResolvePreviewThinkingContextInput, ResolvedPreviewThinkingContext } from "../impl/resolve-preview-thinking-context.service.js";
 

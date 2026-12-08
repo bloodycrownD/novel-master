@@ -4,8 +4,8 @@
  * @module domain/component/workplace/workplace-labels
  */
 
-import type { CoreMessageDescriptor } from "@/internal/i18n/keys.js";
-import type { DisplayState, InclusionMode, RuleState } from "../../model/workplace/workplace-types.js";
+import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
+import type { DisplayState, InclusionMode, RuleState } from "@/api/model/workplace/workplace-types.js";
 
 export const WorkplaceLabels = {
     ruleStateLabel(state: RuleState): CoreMessageDescriptor {

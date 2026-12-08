@@ -4,8 +4,8 @@
  * @module domain/component/chat/content/format-message-cli
  */
 
-import { Text } from "@/internal/common/text.js";
-import type { MessageContent } from "../../../model/chat/content-block.js";
+import { Text } from "@/api/common/text.js";
+import type { MessageContent } from "@/api/model/chat/content-block.js";
 
 export const MessageCliFormat = {
     /**

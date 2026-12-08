@@ -40,9 +40,9 @@
  * @module infra/llm-protocol/logic/llm-sse-transport
  */
 
-import { Text } from "@/internal/common/text.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { Text } from "@/api/common/text.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 import type { FetchFn } from "./http-util.js";
 import { SseChunkEmitter } from "./sse-chunk-emitter.js";
 import { SseDispatch } from "./dispatch-sse-chunk.js";

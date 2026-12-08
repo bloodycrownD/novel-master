@@ -22,8 +22,8 @@
 
 import {AgentTools} from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 import {AgentDefinitionValidator} from "@/internal/domain/component/agent/validate-agent-definition.js";
-import type {AgentDefinition} from "@/internal/domain/model/agent/agent-definition.js";
-import type {AgentRunResult} from "@/internal/domain/model/agent/agent-run-result.js";
+import type {AgentDefinition} from "@/api/model/agent/agent-definition.js";
+import type {AgentRunResult} from "@/api/model/agent/agent-run-result.js";
 import {BuiltinTools} from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import type {
     BuiltinToolContext,
@@ -37,24 +37,24 @@ import type {SearchConfigStore} from "@/internal/domain/manager/tool/search/sear
 import {SEARCH_TOOL_NAME} from "@/internal/domain/manager/tool/search/search-tool.manager.js";
 import {ToolRegistry} from "@/internal/domain/component/tool/tool-registry.js";
 import {AgentAllowedPaths} from "@/internal/domain/component/vfs/agent-allowed-paths.js";
-import {VfsRoots} from "@/internal/domain/component/vfs/vfs-roots.js";
+import {VfsRoots} from "@/api/model/vfs/vfs-roots.js";
 import {FilteringVfsService} from "@/internal/domain/manager/vfs/filtering-vfs.manager.js";
-import type {SimpleEventBus} from "@/internal/common/events.js";
-import {AppError, AppErrorOps} from "@/internal/errors/app-error.js";
+import type {SimpleEventBus} from "@/api/common/events.js";
+import {AppError, AppErrorOps} from "@/api/common/errors/app-error.js";
 import {AbortScopeFactory} from "@/internal/domain/component/abort/create-abort-scope.js";
-import type {AbortScope} from "@/internal/domain/component/abort/abort-scope.js";
-import type {CoreMessageKey} from "@/internal/i18n/keys.js";
-import {Result} from "@/internal/errors/either.js";
-import {TextBlocks} from "@/internal/domain/component/chat/content/text-blocks.js";
+import type {AbortScope} from "@/api/model/abort/abort-scope.js";
+import type {CoreMessageKey} from "@/api/common/i18n/keys.js";
+import {Result} from "@/api/common/errors/either.js";
+import {TextBlocks} from "@/api/model/chat/text-blocks.js";
 
 import {
     EVENT_AGENT_RUN_FAILED,
     EVENT_AGENT_RUN_FINISHED,
     EVENT_SUBAGENT_CHILD_SESSION_CREATED
-} from "@/internal/domain/model/events/event-types.js";
-import type {SendAnnotateDraft} from "@/internal/domain/model/chat/annotate-draft.schema.js";
-import type {ComposerDraftTokenRange} from "@/internal/domain/model/chat/composer-draft.schema.js";
-import type {MessageAttachment} from "@/internal/domain/model/chat/message-attachment.schema.js";
+} from "@/api/model/events/event-types.js";
+import type {SendAnnotateDraft} from "@/api/model/chat/annotate-draft.schema.js";
+import type {ComposerDraftTokenRange} from "@/api/model/chat/composer-draft.schema.js";
+import type {MessageAttachment} from "@/api/model/chat/message-attachment.schema.js";
 import {AttachmentXmlCodec} from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {AttachmentScanner} from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
 import type {CompactionConditionEvaluator} from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
@@ -70,7 +70,7 @@ import type {VfsService} from "@/internal/domain/model/vfs/vfs-service.js";
 import type {WorkplaceService} from "@/internal/domain/model/workplace/workplace.js";
 import type {SessionKkvService} from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type {AgentRegistryManager} from "@/internal/domain/manager/agent/agent-registry.manager.js";
-import type {AgentAbortRegistry} from "@/internal/infra/abort/agent-abort-registry.js";
+import type {AgentAbortRegistry} from "@/api/model/abort/agent-abort-registry.js";
 import type {AgentStreamRegistry, AgentStreamRegistryHandle} from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import type {SkillsManager} from "@/internal/domain/manager/skills/skills.manager.js";
 import type {PersistentPreferencesManager} from "@/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";
@@ -81,7 +81,7 @@ import {AgentRunnerDepsAssembler} from "@/internal/domain/manager/agent/agent-ru
 import {type AgentRunRuntimePort, AgentRunShared} from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import {AgentProjectResolver} from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import type {AgentTurnScope} from "../port/agent-turn.port.js";
-import {LogFactory} from "@/internal/infra/log/logger.js";
+import {LogFactory} from "@/api/common/log/logger.js";
 
 const log = LogFactory.create("agent.turn");
 const searchLog = LogFactory.create("tool.search");

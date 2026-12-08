@@ -1,12 +1,12 @@
-import {  AppErrorOps  } from "@/internal/errors/app-error.js";
+import {  AppErrorOps  } from "@/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
-import type { AgentRunResult } from "@/internal/domain/model/agent/agent-run-result.js";
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
-import {  TextBlock, ToolResultBlock  } from "@/internal/domain/model/chat/content-block.js";
-import {  Result  } from "@/internal/errors/either.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
+import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
+import {  TextBlock, ToolResultBlock  } from "@/api/model/chat/content-block.js";
+import {  Result  } from "@/api/common/errors/either.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  subagentTool, SUBAGENT_STOP_REASON_USER  } from "@/internal/domain/manager/tool/subagent-tool.manager.js";
 import type {

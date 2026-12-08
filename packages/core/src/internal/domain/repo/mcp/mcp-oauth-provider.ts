@@ -20,14 +20,14 @@
  */
 
 import { auth, type FetchLike, type OAuthClientMetadata, type OAuthClientProvider, type OAuthDiscoveryState, type StoredOAuthClientInformation, type StoredOAuthTokens } from "@modelcontextprotocol/client";
-import { Guards } from "@/internal/common/guards.js";
-import { Json } from "@/internal/common/json.js";
-import { Random } from "@/internal/common/random.js";
-import type { McpAuthType, McpServerConfig } from "@/internal/domain/model/mcp/mcp-server-config.js";
+import { Guards } from "@/api/common/guards.js";
+import { Json } from "@/api/common/json.js";
+import { Random } from "@/api/common/random.js";
+import type { McpAuthType, McpServerConfig } from "@/api/model/mcp/mcp-server-config.js";
 import { McpSecretRefs } from "@/internal/domain/repo/mcp/port/mcp-config-store.port.js";
 import type { McpOAuth } from "@/internal/domain/repo/mcp/port/mcp-connection.port.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
 
 /** `mcp/{serverId}/oauth` 单键的持久化形状；undefined 字段经 JSON.stringify 消失即删除语义。 */

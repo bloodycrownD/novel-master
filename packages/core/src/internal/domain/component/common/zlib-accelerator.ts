@@ -13,8 +13,8 @@
  * @module domain/component/common/zlib-accelerator
  */
 
-import { LogFactory } from "@/internal/infra/log/logger.js";
-import { Errors } from "@/internal/common/index.js";
+import { LogFactory } from "@/api/common/log/logger.js";
+import { Errors } from "@/api/common/index.js";
 
 const log = LogFactory.create("vfs.zlib-accelerator");
 

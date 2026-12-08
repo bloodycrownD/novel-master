@@ -4,8 +4,8 @@
  * @module service/chat/impl/message-transcript-effects.service
  */
 
-import { Result } from "@/internal/errors/either.js";
-import { AppError } from "@/internal/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import { TruncateTail } from "@/internal/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.js";

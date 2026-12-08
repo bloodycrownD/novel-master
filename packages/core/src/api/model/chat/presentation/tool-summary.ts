@@ -7,4 +7,4 @@
  * @module api/model/chat/presentation/tool-summary
  */
 
-export { ToolSummary } from "../../../../internal/domain/component/chat/presentation/tool-summary.js";
+export { ToolSummary } from "./tool-summary-format.js";
