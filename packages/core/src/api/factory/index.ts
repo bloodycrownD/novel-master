@@ -34,13 +34,11 @@ export { WorkplaceServiceFactory } from "./workplace/create-workplace-service.js
 // （PromptUsageService.createRateSampler，apps 改调服务方法），format.ts 出口文件已空删除。
 // vfs 段撤出：VfsFileHistoryBound 假公开（apps/core 零消费，仅 createFileHistory
 // 返回值模块内自用），不再从桶转出。
-export { AbortRegistryFactory } from "./abort.js";
-export { SearchConfigFactory } from "./search.js";
-export {
-    McpConfigStoreFactory,
-    McpConnectionManagerFactory,
-    McpOAuthFactory,
-} from "./mcp.js";
-export { VfsRuntimeFactory } from "./vfs.js";
-export { createPromptUsage } from "./tokenizer.js";
-export { SkspFactory } from "./sksp.js";
+export { AbortRegistryFactory } from "./abort/abort-registry-factory.js";
+export { SearchConfigFactory } from "./search/search-config-factory.js";
+export { McpConfigStoreFactory } from "./mcp-config-store/mcp-config-store-factory.js";
+export { McpConnectionManagerFactory } from "./mcp-connection-manager/mcp-connection-manager-factory.js";
+export { McpOAuthFactory } from "./mcp-oauth/mcp-oauth-factory.js";
+export { VfsRuntimeFactory } from "./vfs/vfs-runtime-factory.js";
+export { createPromptUsage } from "./tokenizer/create-prompt-usage-service.js";
+export { SkspFactory } from "./sksp/sksp-factory.js";

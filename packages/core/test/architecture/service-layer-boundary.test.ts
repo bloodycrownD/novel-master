@@ -102,8 +102,8 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/factory/agent/agent-service-factory.ts -> @/api/service/agent/port/agent-turn.port.js",
     "api/factory/agent/agent-service-factory.ts -> @/api/service/tokenizer/impl/prompt-usage.service.js",
     // tokenizer 工厂：增量计数器构造面（internal 构造体不记账）+ 用量读口服务单例（§4-90/91 装配边）。
-    "api/factory/tokenizer.ts -> @/api/service/tokenizer/impl/default-prompt-usage.service.js",
-    "api/factory/tokenizer.ts -> @/api/service/tokenizer/port/prompt-usage.port.js",
+    "api/factory/tokenizer/create-prompt-usage-service.ts -> @/api/service/tokenizer/impl/default-prompt-usage.service.js",
+    "api/factory/tokenizer/create-prompt-usage-service.ts -> @/api/service/tokenizer/port/prompt-usage.port.js",
     "api/factory/agent/agent-service-factory.ts -> @/api/service/tokenizer/impl/last-prompt-usage.service.js",
     "api/factory/agent/agent-service-factory.ts -> @/api/service/compaction-conditions/impl/run-compaction.service.js",
     // chat 工厂：装配保留服务（project/usage-stats/transcript-effects/user-vfs-turn）与
@@ -147,7 +147,7 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     // 本条占位注释说明其缺席是设计内；工厂若未来引 api/service 须在此登记。
     // vfs 域段转出件（layer-exports）：统一 IO 实例本体住 service/vfs/impl，
     // factory/vfs 转出它是装配出口（归位 §4-92 VfsRuntimeFactory 落位后同边）。
-    "api/factory/vfs.ts -> @/api/service/vfs/impl/vfs-io.service.js",
+    "api/factory/vfs/vfs-runtime-factory.ts -> @/api/service/vfs/impl/vfs-io.service.js",
     // —— internal/bootstrap → api/factory（启动/装配线保留的边）——
     // 偏好管理器装配件（原 api/factory/persistent-preferences 同文件入口，归位
     // internal/bootstrap）：构造 PersistentPreferencesManager 仍取 kkv 工厂；
