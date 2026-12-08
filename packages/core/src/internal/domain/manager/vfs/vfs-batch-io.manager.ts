@@ -4,9 +4,9 @@
  * @module domain/manager/vfs/vfs-batch-io
  */
 
-import { Concurrency } from "@/internal/common/concurrency.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { Concurrency } from "@/api/common/concurrency.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
@@ -14,10 +14,10 @@ import { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.man
 import { VfsBatchPath } from "@/internal/domain/component/vfs/vfs-batch-path.js";
 import { WriteWithRevision } from "@/internal/domain/manager/vfs/write-with-revision.manager.js";
 import { ImportTargetContext } from "@/internal/domain/component/vfs/import-target-context.js";
-import { VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";
+import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import { SessionPromptCaches } from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
-import { Path } from "@/internal/common/path.js";
+import { Path } from "@/api/common/path.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
@@ -243,7 +243,7 @@ export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" |
                             const logical = TdbcTransaction.unwrapOrRollback(VfsBatchPath.joinTargetLogicalPath(target, write.relativePath));
                             if (this.testHook?.throwOnWriteLogical === logical) {
                                 // 测试钩子：故意抛裸 Error 模拟事务内失败，测试按 instanceof Error 断言回滚；这是注入点而非业务错误，不纳入 AppError 口径。
-                                // nm-throw: keep — 测试故障注入点：故意裸抛模拟事务内未知失败（失败 message 进批次报告），非业务错误。
+                                // nm-throw: keep — 本项目的测试故障注入约定：测试故意裸抛模拟事务内未知失败（失败 message 进批次报告，批次 IO 契约依赖可区分未知失败），属测试通道非业务错误。
                                 throw new Error("test batch ingest failure");
                             }
                             // WHY 外面保底父链：WriteWithRevision.write 只在**新建**分支调 ParentDirs.ensure，

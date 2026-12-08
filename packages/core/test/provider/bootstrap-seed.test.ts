@@ -21,7 +21,7 @@ describe("bootstrap seed providers", () => {
             new Set(rows.map((r) => r.id)),
             new Set(BUILTIN_PROVIDER_UUIDS),
         );
-        await NovelMasterBootstrap.bootstrap(ctx.conn);
+        await NovelMasterBootstrap.init(ctx.conn);
         const again = await ctx.conn.query<{ id: string }>(
             "SELECT id FROM llm_provider ORDER BY id",
         );

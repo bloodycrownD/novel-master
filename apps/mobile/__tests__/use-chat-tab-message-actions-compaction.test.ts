@@ -22,7 +22,8 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
-import {ABORT_KEY, AbortRegistryFactory} from '@novel-master/core/abort';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
+import {AbortRegistryFactory} from '@novel-master/core/factory';
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
 
@@ -32,8 +33,10 @@ const mockReloadMessages = jest.fn();
 const mockRefreshChatTokenLabel = jest.fn();
 const mockShowToast = jest.fn();
 
-jest.mock('@novel-master/core/compaction', () => ({
-    Compaction: {run: (...args: unknown[]) => mockRunCompaction(...args)},
+// 压缩本体导出面重组：core 的 Compaction.run 改名 DefaultCompactionRunService.runCompaction
+// （api/service/compaction-conditions），替身随新形态，spy 面不变。
+jest.mock('@novel-master/core/service/compaction-conditions', () => ({
+    DefaultCompactionRunService: {runCompaction: (...args: unknown[]) => mockRunCompaction(...args)},
 }));
 
 jest.mock('@react-native-clipboard/clipboard', () => ({
@@ -41,7 +44,7 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
     default: {setString: jest.fn()},
 }));
 
-jest.mock('@/lib/service/projects/project-composer-status.service', () => {
+jest.mock('@/lib/service/projects/impl/project-composer-status.service', () => {
     const legacy = {
     refreshComposerStatusAfterFloorOrCompaction: jest.fn(async () => undefined),
     refreshComposerStatusAfterSessionKkvCleared: jest.fn(async () => undefined),
@@ -49,7 +52,7 @@ jest.mock('@/lib/service/projects/project-composer-status.service', () => {
     return {...legacy, ProjectComposerStatusService: {refreshAfterFloorOrCompaction: legacy.refreshComposerStatusAfterFloorOrCompaction, refreshAfterSessionKkvCleared: legacy.refreshComposerStatusAfterSessionKkvCleared}};
 });
 
-jest.mock('@/lib/service/chat/message-rollback.service', () => {
+jest.mock('@/lib/service/chat/impl/message-rollback.service', () => {
     const legacy = {
     rollbackToMessage: jest.fn(),
 };

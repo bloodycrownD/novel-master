@@ -33,4 +33,4 @@ lib/repository/
 
 ## 守卫
 
-`__tests__/chat-sessions-static-guard.test.ts`（T-U2）：`port/` 只有类型导出且无值 import；`lib` 各层与 `shell` 对 `impl/` 只许 `import type`（语句级抽取，多行与相对路径形式同样命中）。归位文件直引 impl 的迁移债登记在同一测试的 `MIGRATION_DEBT_MOVED_IMPL`（log-sink.mobile 的 document-io、db-file-path 的 rn-file-io）。webview-asset-uri 的 impl 直引债（经 `RnFileIo.toFileUri` 拼 iOS 的 file:// URI）已随 mobile-boundary 片6 把它归位 `lib/platform` 内联清账——两行等价实现就地镜像并注明来源（platform 禁引 repository），登记随之删行退役。登记表是「文件 → 处数」，实际违规集合必须与登记完全相等：新增直引会红，清掉一处要同步删一行登记；随各自功能的重构清掉。
+`__tests__/chat-sessions-static-guard.test.ts`（T-U2）：`port/` 只有类型导出且无值 import；`lib` 各层与 `shell` 对 `impl/` 只许 `import type`（语句级抽取，多行与相对路径形式同样命中）。归位文件直引 impl 的迁移债登记在同一测试的 `MIGRATION_DEBT_MOVED_IMPL`（log-sink.mobile 的 document-io、db-file-path 的 rn-file-io）。webview-asset-uri 的 impl 直引债（经 `RnFileIo.toFileUri` 拼 iOS 的 file:// URI）已随 mobile-boundary 片6 把它归位 `lib/utils` 内联清账——两行等价实现就地镜像并注明来源（utils 禁引 repository），登记随之删行退役。登记表是「文件 → 处数」，实际违规集合必须与登记完全相等：新增直引会红，清掉一处要同步删一行登记；随各自功能的重构清掉。

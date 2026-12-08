@@ -9,13 +9,13 @@
 
 import { strFromU8 } from "fflate";
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { VfsZipParse } from "@/internal/domain/component/zip/vfs-zip-parse.js";
 import { SkillFrontMatter } from "./parse-skill-front-matter.js";
 
 /** 本模块的失败载荷：zip 不可读 / 非法 UTF-8 条目名 / 超出解压限制。 */
-type SkillZipPreviewError = AppError<"VFS_ZIP_INVALID_ARCHIVE" | "VFS_ZIP_INVALID_UTF8" | "VFS_ZIP_PAYLOAD_TOO_LARGE">;
+export type SkillZipPreviewError = AppError<"VFS_ZIP_INVALID_ARCHIVE" | "VFS_ZIP_INVALID_UTF8" | "VFS_ZIP_PAYLOAD_TOO_LARGE">;
 
 /** 技能 zip 预检结果；`skillMd == null` 表示 zip 根缺少 SKILL.md。 */
 export interface SkillZipPreview {

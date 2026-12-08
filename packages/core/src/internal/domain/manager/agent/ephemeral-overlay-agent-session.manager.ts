@@ -7,11 +7,12 @@
  */
 
 import type { AgentSession } from "./chat-agent-session.manager.js";
-import type { ChatMessageData, MessageContent } from "@/internal/domain/model/chat/message.js";
+import { AgentSessionMessage } from "@/internal/domain/component/agent/build-agent-session-message.js";
+import type { ChatMessageData, MessageContent } from "@/api/model/chat/message.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
-import type { MessageAttachment } from "@/internal/domain/model/chat/message-attachment.schema.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 
 /** {@link EphemeralOverlayAgentSession.append} 的消息选项（overlay 不落库，但保留附件透传）。 */
 interface EphemeralAppendOptions {
@@ -53,20 +54,7 @@ export class EphemeralOverlayAgentSession {
 
     async append(role: string, content: MessageContent, options?: EphemeralAppendOptions): Promise<Result<ChatMessageData, AppError>> {
         const seq = this.nextSeq++;
-        const message: ChatMessageData = {
-            id: `ephemeral-${seq}`,
-            sessionId: this.sessionId,
-            seq,
-            role,
-            content,
-            provider: options?.provider ?? null,
-            modelName: options?.modelName ?? null,
-            raw: options?.raw ?? null,
-            createdAtMs: Date.now(),
-            hidden: false,
-            ...(options?.usage != null ? { usage: options.usage } : {}),
-            ...(options?.attachments != null && options.attachments.length > 0 ? { attachments: options.attachments } : {}),
-        };
+        const message = AgentSessionMessage.build({ sessionId: this.sessionId, id: `ephemeral-${seq}`, seq, role, content, options });
         this.overlay.push(message);
         return Result.ok(message);
     }

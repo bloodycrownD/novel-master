@@ -7,7 +7,7 @@
  * approximation counter（cl100k 真分词器优先，经家族注册中心契约取用，app 不直引
  * 驱动包；`counterKind` 仍是 `heuristic`、`estimated: true`——**近似**这件事不变、
  * UI 文案不变，变的是读数本身）。主路径抛未知异常的兜底走 core 管线
- * `PromptLlmInputCount.countApproximate`（approximation 兜底档）。
+ * `PromptUsageService.countApproximate`（approximation 兜底档）。
  *
  * r3-dt-align（对齐 mobile 四层防护）：本文件的整串级重活（build 装配、resolve
  * 计数）与发送链共享 main 进程的单事件循环与单 SQLite 连接，mobile 真机实锤过
@@ -27,25 +27,23 @@
  * @module services/chat-prompt-tokens
  */
 import { app } from "electron";
-import { type AppError } from "@novel-master/core/errors";
-import { Result, type Interrupt } from "@novel-master/core/errors";
+import { type AppError } from "@novel-master/core/common";
+import { Result, type Interrupt } from "@novel-master/core/common";
 import { TokenFormat } from "@novel-master/core/common";
 
-import { TokenCounterMode } from "@novel-master/core/provider";
-import {
-    CurrentPromptTokens,
-    PromptLlmInputCount,
-    serializePromptLlmInput,
-} from "@novel-master/core/tokenizer";
-import { LogFactory } from "@novel-master/core/log";
+import { type PromptUsageService } from "@novel-master/core/service/tokenizer";
+import { createPromptUsage } from "@novel-master/core/factory";
+import { LogFactory } from "@novel-master/core/common";
 import type { PromptChatTokenStatsResponse } from "../../../shared/ipc-types.js";
 import { PromptChatTokenUpdatedForwarder } from "../ipc/forward-prompt-chat-token-updated.js";
 import { Agent } from "../ipc/handlers/agent.js";
 import { DesktopRuntimeSingleton } from "../runtime/desktop-runtime-singleton.js";
-import type { DesktopNovelMasterRuntime } from "../runtime/types.js";
+import type { DesktopNovelMasterRuntime } from "../runtime/desktop-runtime-singleton.js";
 import { SessionPromptInputService, type SessionPromptInputBundle, type SessionPromptScope } from "./session-prompt-input.service.js";
 
 const log = LogFactory.create("desktop.chat-prompt-tokens");
+
+const promptUsage: PromptUsageService = createPromptUsage();
 
 // 传给计数分叉的参数：计数必需的三项。
 type CountArgs = Pick<SessionPromptInputBundle, "layout" | "ctx"> & {
@@ -124,22 +122,23 @@ const chatPromptTokenDebounceExecCounts = new Map<string, number>();
  */
 const readWarmInflight = new Set<string>();
 
-export namespace ChatPromptTokensService {
-    /** buildTokenStats 的参数对象（>4 参签名收口）：计数字段同对象，字段名即文档。 */
-    type BuildTokenStatsParams = {
-        readonly tokenCount: number;
-        readonly estimated: boolean;
-        readonly counterKind: string;
-        readonly contextWindow: number | undefined;
-        readonly source: "api" | "local";
-    };
+/** buildTokenStats 的参数对象（>4 参签名收口）：计数字段同对象，字段名即文档。 */
+type BuildTokenStatsParams = {
+    readonly tokenCount: number;
+    readonly estimated: boolean;
+    readonly counterKind: string;
+    readonly contextWindow: number | undefined;
+    readonly source: "api" | "local";
+};
+
+export const ChatPromptTokensService = {
 
     /**
    * 统计响应装配：main 在产出时把完整 label 拼好（core 的
    * {@link TokenFormat.sourceBadge} + {@link TokenFormat.contextUsageLabel} 单源），
    * renderer 纯渲染 `stats.label`，不再本地拼装（X1：renderer 不能 import core）。
    */
-    function buildTokenStats(p: BuildTokenStatsParams): PromptChatTokenStatsResponse {
+    buildTokenStats(p: BuildTokenStatsParams): PromptChatTokenStatsResponse {
         const { tokenCount, estimated, counterKind, contextWindow, source } = p;
         const pct = contextWindow != null && contextWindow > 0 ? Math.min(999, Math.round((tokenCount / contextWindow) * 100)) : undefined;
         const badge = TokenFormat.sourceBadge(source, counterKind, estimated);
@@ -153,7 +152,7 @@ export namespace ChatPromptTokensService {
             source,
             label,
         };
-    }
+    },
 
     // 主路径与 fallback 的公共骨架：负责构造输入、读取 sessionConfig、解析 savedModelId，
     // 以及 savedModelId 缺失时的 heuristic 早退。只有真正调用 token counter 的部分通过 countFn 分叉。
@@ -165,7 +164,7 @@ export namespace ChatPromptTokensService {
     // 错误通道迁移四期：已知失败沿 `Result` 上行（build 装配失败 / sessionConfig 读
     // 失败 / countFn 已知失败），由 resilient 统一收口降级；弃权（run 在途）返回
     // Result.ok(null)——弃权是数据不是错误（error-matrix-final R3）。
-    async function computeStats(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope, countFn: CountFn, shouldBail?: () => boolean): Promise<NullableStatsResult> {
+    async computeStats(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope, countFn: CountFn, shouldBail?: () => boolean): Promise<NullableStatsResult> {
         const built = await SessionPromptInputService.buildAdapter(runtime, scope, undefined, shouldBail != null ? { shouldBail } : undefined);
         if (!built.ok) return Result.err(built.error);
         if (built.value == null) return Result.ok(null);
@@ -173,7 +172,7 @@ export namespace ChatPromptTokensService {
 
         // 弃权检查点（build/resolve 关键边界，r3-dt-align 第 2 层）：build 的分段 bail 只
         // 管得到 build 段内部，最后一段 bail 到 resolve 派发之间还夹着
-        // getSessionAgentConfig、模型解析、TokenCounterMode.resolveForModel 三次
+        // getSessionAgentConfig、模型解析、resolveTokenCounterMode 三次
         // IO——run 起步的窗口正落在这里。命中即返回 null 哨兵（保留旧标签），
         // 绝不放行到 resolve（error-matrix-final R3）。
         if (shouldBail?.() === true) {
@@ -191,7 +190,7 @@ export namespace ChatPromptTokensService {
             // 口径差是已登记收窄（见 ③ spec `:46`），不要以为拼了就是全量。
             // 压缩评估路径由 agent-runner 传 tools，那是真口径（取舍说明见
             // `serializeToolsForTokenCount` 头注释）。
-            const serialized = await serializePromptLlmInput(layout, ctx);
+            const serialized = await promptUsage.serializeInput(layout, ctx);
             if (!serialized.ok) return Result.err(serialized.error);
             // 无模型可用 → 只能按默认编码估算。仍然走真分词器（cl100k）而不是字符折算：
             // 「预估」标签与 counterKind 语义不变，变的是读数——折算对中文低估八成，而这
@@ -202,15 +201,15 @@ export namespace ChatPromptTokensService {
             // 驱动 register 的 setTimeout(0) 空闲预热，首次兜底抢在预热前仍有一次同步建表。
             const fallback = runtime.tokenCounters.forFamily("heuristic", { model: { vendorModelId: "", tokenizerOverride: "auto" } }) ?? runtime.tokenCounters.approximation;
             const count = (await fallback.countText(serialized.value)).tokenCount;
-            return Result.ok(buildTokenStats({ tokenCount: count, estimated: true, counterKind: "heuristic", contextWindow: undefined, source: "local" }));
+            return Result.ok(ChatPromptTokensService.buildTokenStats({ tokenCount: count, estimated: true, counterKind: "heuristic", contextWindow: undefined, source: "local" }));
         }
 
         const counted = await countFn({ layout, ctx, savedModelId });
         if (!counted.ok) return Result.err(counted.error);
         if (counted.value == null) return Result.ok(null);
         const { tokenCount, estimated, counterKind, contextWindow, source } = counted.value;
-        return Result.ok(buildTokenStats({ tokenCount, estimated, counterKind, contextWindow, source }));
-    }
+        return Result.ok(ChatPromptTokensService.buildTokenStats({ tokenCount, estimated, counterKind, contextWindow, source }));
+    },
 
     /**
    * 判断「暖机算完之后，会话模型还是不是暖机时那一个」。
@@ -224,7 +223,7 @@ export namespace ChatPromptTokensService {
    * 比对不上（读失败、agent 不存在、无可用模型）一律返回 false：宁可信「变了」
    * 去补读一次，也不让旧模型的精确标签闪进 UI。
    */
-    async function isPreciseWarmStillCurrent(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope, warmSavedModelId: string): Promise<boolean> {
+    async isPreciseWarmStillCurrent(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope, warmSavedModelId: string): Promise<boolean> {
         try {
             const sessionConfig = await runtime.sessions.getSessionAgentConfig(scope.sessionId);
             // 读失败（已知失败）与 registry.get 失败同判：宁可信「变了」去补读一次。
@@ -235,7 +234,7 @@ export namespace ChatPromptTokensService {
         } catch {
             return false;
         }
-    }
+    },
 
     /**
    * 两阶段第二相的投递：把暖机**手里已有的**精确档直接推给 renderer
@@ -255,15 +254,15 @@ export namespace ChatPromptTokensService {
    *    档，但闸不能省——将来若有人把估算档也递进来，少了这道闸就会用
    *    `gpt ≈` 盖掉 chip 上已有的 `gpt =`。
    */
-    async function pushPreciseStatsIfReady(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope, warm: PrecisePushMaterial): Promise<void> {
+    async pushPreciseStatsIfReady(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope, warm: PrecisePushMaterial): Promise<void> {
         if (warm.estimated) {
             return;
         }
-        if (!(await isPreciseWarmStillCurrent(runtime, scope, warm.savedModelId))) {
+        if (!(await ChatPromptTokensService.isPreciseWarmStillCurrent(runtime, scope, warm.savedModelId))) {
             // 暖机期间切了模型：手里的精确读数属于旧模型，直接推会让旧标签闪进 UI。
             // 按当下模型补读一次；拿到 null（run 在途被抑制/中途弃权）或已知失败
             // （四期沿 Result 上行）就如实不推，开发期留一条与暖机链同款的告警。
-            const reread = await loadNow(runtime, scope, { armPreciseWarm: false });
+            const reread = await ChatPromptTokensService.loadNow(runtime, scope, { armPreciseWarm: false });
             if (!reread.ok) {
                 if (!app.isPackaged) {
                     log.warn("prompt token precise warm-up failed", { error: reread.error });
@@ -294,23 +293,23 @@ export namespace ChatPromptTokensService {
         const contextWindow = cw.value;
         PromptChatTokenUpdatedForwarder.notify({
             sessionId: scope.sessionId,
-            stats: buildTokenStats({ tokenCount: warm.tokenCount, estimated: warm.estimated, counterKind: warm.counterKind, contextWindow: contextWindow ?? undefined, source: warm.source }),
+            stats: ChatPromptTokensService.buildTokenStats({ tokenCount: warm.tokenCount, estimated: warm.estimated, counterKind: warm.counterKind, contextWindow: contextWindow ?? undefined, source: warm.source }),
         });
-    }
+    },
 
     /** resolve 读口的弃权判据（错误通道迁移二期）：run 在途即本轮读数被在途 run 取代，收成 replaced。 */
-    function bailInterrupt(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope): Interrupt | null {
+    bailInterrupt(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope): Interrupt | null {
         return Agent.isDesktopSessionRunInFlight(runtime, scope.sessionId) ? { kind: "replaced" } : null;
-    }
+    },
 
     /** 「完整口径」resolve 一跳：首帧 resolve 与紧随其后的后台暖机复用同一份 params（口径漂移会让暖过的缓存没人命中）。 */
-    async function countWithWarm(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope, armPreciseWarm: boolean, args: CountArgs): Promise<Result<CountResult | null, AppError>> {
+    async countWithWarm(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope, armPreciseWarm: boolean, args: CountArgs): Promise<Result<CountResult | null, AppError>> {
         const { layout, ctx, savedModelId } = args;
         // 一次「完整口径」resolve 所需的 params 组装（tokenizerOverride / registry /
         // savedModels 三件套）：首帧 resolve 与紧随其后的后台暖机**复用同一份 params**
         // （暖机不重新组装）——口径漂移（比如漏传 `tokenizerOverride`）会让 L1 写入的
         // scope 键对不上，暖过的缓存没人命中，升级推送「偶发失效」。
-        const mode = await TokenCounterMode.resolveForModel(runtime.providerModels, savedModelId);
+        const mode = await runtime.providerModels.resolveTokenCounterMode(savedModelId);
         // 已知失败沿 Result 上行（错误通道迁移七期），由 countFn 的 Result 通道收口。
         if (!mode.ok) return Result.err(mode.error);
         const params = { layout, ctx, savedModelId, registry: runtime.tokenCounters, tokenizerOverride: mode.value, savedModels: runtime.savedModelRepo };
@@ -318,7 +317,7 @@ export namespace ChatPromptTokensService {
         // 统一走本地 tokenizer 重算）。compaction trigger 不走这里，行为不变。
         // 传 sessionKkv：命中上次 completed run 落库的 API 占用（含跨重启），
         // 与压缩评估同一读口、同一口径。
-        const outcome = await CurrentPromptTokens.resolve(scope.sessionId, params, { sessionKkv: runtime.sessionKkv, preferEstimate: true, shouldBail: () => bailInterrupt(runtime, scope) });
+        const outcome = await promptUsage.resolve(scope.sessionId, params, { sessionKkv: runtime.sessionKkv, preferEstimate: true, shouldBail: () => ChatPromptTokensService.bailInterrupt(runtime, scope) });
         if (outcome.kind === "failed") {
             // core 读口的已知失败（现无产出路径）：沿 Result 上行（错误通道迁移
             // 四期），不吞成弃权，由 resilient 收口降级。
@@ -341,7 +340,7 @@ export namespace ChatPromptTokensService {
             !Agent.isDesktopSessionRunInFlight(runtime, scope.sessionId)
         ) {
             readWarmInflight.add(scope.sessionId);
-            void CurrentPromptTokens.resolve(scope.sessionId, params, { sessionKkv: runtime.sessionKkv, shouldBail: () => bailInterrupt(runtime, scope) })
+            void promptUsage.resolve(scope.sessionId, params, { sessionKkv: runtime.sessionKkv, shouldBail: () => ChatPromptTokensService.bailInterrupt(runtime, scope) })
                 .then(async (precise) => {
                     if (precise.kind !== "completed") {
                         // 中途弃权（run 起步，错误通道迁移二期沿返回值到达）：没有更
@@ -355,7 +354,7 @@ export namespace ChatPromptTokensService {
                     }
                     // r3-cache-3：直接推这份精确档（不补读、不重跑 build）；
                     // 只有「暖机期间模型已变」才在 push 内部补读一次。
-                    await pushPreciseStatsIfReady(runtime, scope, {
+                    await ChatPromptTokensService.pushPreciseStatsIfReady(runtime, scope, {
                         savedModelId,
                         tokenCount: precise.value.tokenCount,
                         estimated: precise.value.estimated,
@@ -385,7 +384,7 @@ export namespace ChatPromptTokensService {
             contextWindow: contextWindow ?? undefined,
             source: result.source,
         });
-    }
+    },
 
     /**
    * 真正执行底层计算的一跳（原 `loadChatPromptTokenStats` 函数体）。
@@ -408,17 +407,17 @@ export namespace ChatPromptTokensService {
    * 放在公开入口，补推会把自己判成在途、当场掐掉，chip 就永远停在旧读数。
    * 防抖的 300ms trailing 天然跨过这个窗口：判活执行时 run 早已收尾。
    */
-    async function loadNow(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope, options?: { readonly armPreciseWarm?: boolean }): Promise<NullableStatsResult> {
+    async loadNow(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope, options?: { readonly armPreciseWarm?: boolean }): Promise<NullableStatsResult> {
         const armPreciseWarm = options?.armPreciseWarm ?? true;
         if (Agent.isDesktopSessionRunInFlight(runtime, scope.sessionId)) {
             // 在途即跳过本轮：进得去也停不下才是真问题（mobile 实锤过 build 把
             // POST 派发从 +1.2s 拖到 +19.6s），所以这里连输入装配都不起步。
             return Result.ok(null);
         }
-        return computeStats(runtime, scope, (args) => countWithWarm(runtime, scope, armPreciseWarm, args), () => Agent.isDesktopSessionRunInFlight(runtime, scope.sessionId));
-    }
+        return ChatPromptTokensService.computeStats(runtime, scope, (args) => ChatPromptTokensService.countWithWarm(runtime, scope, armPreciseWarm, args), () => Agent.isDesktopSessionRunInFlight(runtime, scope.sessionId));
+    },
 
-    function scheduleTrailing(runtime: DesktopNovelMasterRuntime, key: string, slot: ChatPromptTokenDebounceSlot): void {
+    scheduleTrailing(runtime: DesktopNovelMasterRuntime, key: string, slot: ChatPromptTokenDebounceSlot): void {
         if (slot.timer != null) {
             clearTimeout(slot.timer);
         }
@@ -431,7 +430,7 @@ export namespace ChatPromptTokensService {
             const previousRun = slot.running;
             const run = (previousRun ? previousRun.catch(() => undefined) : Promise.resolve()).then(() => {
                 chatPromptTokenDebounceExecCounts.set(key, (chatPromptTokenDebounceExecCounts.get(key) ?? 0) + 1);
-                return loadNow(runtime, slot.scope);
+                return ChatPromptTokensService.loadNow(runtime, slot.scope);
             });
             slot.running = run;
             // nm-style: keep-closure — slot 已是对象槽（timer/deferred/running），settle 只做 running===run 才清的 CAS；4 行单调用点，提升后 run.then 需双 wrapper，净收益为负。
@@ -450,7 +449,7 @@ export namespace ChatPromptTokensService {
                 deferred.resolve(run);
             }
         }, CHAT_PROMPT_TOKEN_DEBOUNCE_MS);
-    }
+    },
 
     /**
    * token 统计读口（IPC 并发语义保持）：按 sessionId 做 300ms trailing
@@ -466,7 +465,7 @@ export namespace ChatPromptTokensService {
    * 收场**（不清空、不显示占位），语义与 mobile 的空串哨兵一一对应；已知失败沿
    * `Result.err` 上行（错误通道迁移四期），弃权哨兵与未知异常仍走 rejection 通道。
    */
-    export function load(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope): Promise<Result<PromptChatTokenStatsResponse | null, AppError>> {
+    load(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope): Promise<Result<PromptChatTokenStatsResponse | null, AppError>> {
         const key = scope.sessionId;
         let slot = chatPromptTokenDebounceSlots.get(key);
         if (slot == null) {
@@ -476,7 +475,7 @@ export namespace ChatPromptTokensService {
         slot.scope = scope;
         if (slot.running != null) {
             // 在途复用：并发请求直接挂正在跑的这一轮；追赶轮保证新触发最终被计算。
-            scheduleTrailing(runtime, key, slot);
+            ChatPromptTokensService.scheduleTrailing(runtime, key, slot);
             return slot.running;
         }
         if (slot.deferred == null) {
@@ -486,12 +485,12 @@ export namespace ChatPromptTokensService {
             });
             slot.deferred = { promise, resolve };
         }
-        scheduleTrailing(runtime, key, slot);
+        ChatPromptTokensService.scheduleTrailing(runtime, key, slot);
         return slot.deferred.promise;
-    }
+    },
 
     /** 测试钩子：清空防抖槽与执行计数（用例间隔离，防跨用例串扰）。 */
-    export function resetDebounceForTests(): void {
+    resetDebounceForTests(): void {
         for (const slot of chatPromptTokenDebounceSlots.values()) {
             if (slot.timer != null) {
                 clearTimeout(slot.timer);
@@ -499,28 +498,28 @@ export namespace ChatPromptTokensService {
         }
         chatPromptTokenDebounceSlots.clear();
         chatPromptTokenDebounceExecCounts.clear();
-    }
+    },
 
     /** 测试钩子：读取某 sessionId 的底层计算执行次数。 */
-    export function debounceExecCountForTests(sessionId: string): number {
+    debounceExecCountForTests(sessionId: string): number {
         return chatPromptTokenDebounceExecCounts.get(sessionId) ?? 0;
-    }
+    },
 
     /**
    * 异常兜底：主路径（真 tokenizer / API 占用）抛未知异常时的降级读数。
    *
-   * 走 core 的 `PromptLlmInputCount.countApproximate`（serialize + approximation
+   * 走 core 的 `PromptUsageService.countApproximate`（serialize + approximation
    * 的管线不重复造轮子；原 withRealFallbackCounter 适配壳随旧同步口退役）。
    * 读数是注册中心的 approximation 兜底档（core 字符折算地板，counterKind
    * heuristic、estimated true）——这是完整链路已炸过一次之后的最后一级降级，
    * 主路径（含「无模型早退」）的 cl100k 口径不受影响。
    */
-    async function loadFallback(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope): Promise<NullableStatsResult> {
+    async loadFallback(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope): Promise<NullableStatsResult> {
         // fallback 自身的 build 失败沿 Result 上行：resilient 原样透传给 IPC handler
         // （与旧链路「fallback 再抛 → handler catch」同一终点、同一载荷）。
-        return computeStats(runtime, scope, async (args) => {
+        return ChatPromptTokensService.computeStats(runtime, scope, async (args) => {
             const { layout, ctx, savedModelId } = args;
-            const result = await PromptLlmInputCount.countApproximate({ layout, ctx, savedModelId, registry: runtime.tokenCounters, savedModels: runtime.savedModelRepo });
+            const result = await promptUsage.countApproximate({ layout, ctx, savedModelId, registry: runtime.tokenCounters, savedModels: runtime.savedModelRepo });
             if (!result.ok) return Result.err(result.error);
 
             // contextWindow 读失败（已知失败）按缺省收（错误通道迁移七期，与旧
@@ -536,7 +535,7 @@ export namespace ChatPromptTokensService {
                 source: "local",
             });
         });
-    }
+    },
 
     /**
    * IPC 读口入口：主路径失败时的降级读数。
@@ -547,59 +546,59 @@ export namespace ChatPromptTokensService {
    * 错误直接回 null（保留旧标签），只有真异常才降级。与 mobile 侧同款防陷阱注释。
    */
     // nm-style: keep-local — chat-prompt-tokens-run-suppression.test 直引断言降级读数（3 个调用点）；内联会破坏测试锁名。
-    export async function loadResilient(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope): Promise<Result<PromptChatTokenStatsResponse | null, AppError>> {
+    async loadResilient(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope): Promise<Result<PromptChatTokenStatsResponse | null, AppError>> {
         try {
-            const r = await load(runtime, scope);
+            const r = await ChatPromptTokensService.load(runtime, scope);
             // 已知失败沿 Result 到达（错误通道迁移四期）：与旧「throw → catch → fallback」
             // 同路径降级，fallback 自身的失败再原样透传给 IPC handler。
-            if (!r.ok) return loadFallback(runtime, scope);
+            if (!r.ok) return ChatPromptTokensService.loadFallback(runtime, scope);
             return r;
         } catch (error) {
             // 弃权不再走异常通道（error-matrix-final R3：computeStats 返回 null 哨兵），
             // 本 catch 只兜未知异常 → fallback 降级。
-            return loadFallback(runtime, scope);
+            return ChatPromptTokensService.loadFallback(runtime, scope);
         }
-    }
+    },
+} as const;
 
-    /**
-   * run 终态后的读口补跑（r3-dt-align 第 4 层，注册进 agent.ts 的终态钩子）。
-   *
-   * 走的是**防抖入口** `load`：它自带首帧估算 + 后台暖 +
-   * 精确档推送，语义就是「补跑一拍」；且与 SessionDetailDrawer 在 FINISHED 时
-   * 自发的那次读口 IPC 共享同一防抖槽，会合并成一次底层计算。
-   *
-   * 失败只丢这一拍：绝不让 chip 补刷的异常变成终态事件的噪声（agent.ts 侧还有
-   * 一层 try/catch 兜底）。
-   */
-    Agent.setRunFinishedTokenStatsRefresh((payload) => {
-        let pending: Promise<Result<PromptChatTokenStatsResponse | null, AppError>>;
-        try {
-            const runtime = DesktopRuntimeSingleton.getOrThrow();
-            pending = load(runtime, {
-                projectId: payload.projectId,
-                sessionId: payload.sessionId,
-            });
-        } catch {
-            // runtime 尚未 bootstrap（极早期窗口）时没有读口可补，如实跳过。
-            return;
-        }
-        void pending.then(
-            (r) => {
-                // 已知失败沿 Result 到达（错误通道迁移四期）：与旧 rejection 同款留痕。
-                if (!r.ok && !app.isPackaged) {
-                    log.warn("prompt token post-run refresh failed", { error: r.error });
-                }
-            },
-            (error: unknown) => {
-                // 弃权已沿 null 哨兵返回值到达（error-matrix-final R3），rejection 只剩未知异常。
-                if (!app.isPackaged) {
-                    log.warn("prompt token post-run refresh failed", { error });
-                }
+// 模块加载期注册（原 namespace 体尾语句，求值时机不变）：run 终态后的读口补跑
+// （r3-dt-align 第 4 层，注册进 agent.ts 的终态钩子）。
+//
+// 走的是**防抖入口** `ChatPromptTokensService.load`：它自带首帧估算 + 后台暖 +
+// 精确档推送，语义就是「补跑一拍」；且与 SessionDetailDrawer 在 FINISHED 时
+// 自发的那次读口 IPC 共享同一防抖槽，会合并成一次底层计算。
+//
+// 失败只丢这一拍：绝不让 chip 补刷的异常变成终态事件的噪声（agent.ts 侧还有
+// 一层 try/catch 兜底）。
+Agent.setRunFinishedTokenStatsRefresh((payload) => {
+    let pending: Promise<Result<PromptChatTokenStatsResponse | null, AppError>>;
+    try {
+        const runtime = DesktopRuntimeSingleton.getOrThrow();
+        pending = ChatPromptTokensService.load(runtime, {
+            projectId: payload.projectId,
+            sessionId: payload.sessionId,
+        });
+    } catch {
+        // runtime 尚未 bootstrap（极早期窗口）时没有读口可补，如实跳过。
+        return;
+    }
+    void pending.then(
+        (r) => {
+            // 已知失败沿 Result 到达（错误通道迁移四期）：与旧 rejection 同款留痕。
+            if (!r.ok && !app.isPackaged) {
+                log.warn("prompt token post-run refresh failed", { error: r.error });
             }
-        );
-    });
-}
+        },
+        (error: unknown) => {
+            // 弃权已沿 null 哨兵返回值到达（error-matrix-final R3），rejection 只剩未知异常。
+            if (!app.isPackaged) {
+                log.warn("prompt token post-run refresh failed", { error });
+            }
+        }
+    );
+});
 
 // 此前的 deprecated 链（loadChatPromptTokenLabelResilient + formatChatTokenStatsLabel）
 // 已随 token-source-label 收敛删除：label 现由 buildTokenStats 产出并随 stats 下发
 // （PromptChatTokenStatsResponse.label），零生产消费方，无需迁移。
+

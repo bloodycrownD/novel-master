@@ -3,7 +3,7 @@ import {  describe, it  } from "node:test";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  memoryContentStore  } from "../helpers/memory-content-store.js";
 import {  SqliteVfsRevisionRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import {  TdbcOpen  } from "@novel-master/core";
+import { TdbcOpen } from "@novel-master/core/driver/tdbc";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {
@@ -65,7 +65,7 @@ describe("SqliteVfsRevisionRepository（全局发号 + path 寻址）", () => {
         assert.equal(await conn.query("SELECT COUNT(*) AS n FROM vfs_revision").then((r) => Number(r[0]!.n)), 3);
     });
 
-    it("findByPathAndVersion / findByVersion 双键点查：source 与墓碑形状往返", async () => {
+    it("findByPathAndVersion 点查：source 与墓碑形状往返", async () => {
         const { repo } = await openRevisionRepo({ h1: "正文-h1" });
         await repo.append({ version: 1, path: "/a.md", contentHash: "h1", status: "active", mtimeMs: 10, source: "import" });
         await repo.append({ version: 2, path: "/a.md", contentHash: null, status: "deleted", mtimeMs: 20, source: "rollback" });
@@ -77,7 +77,6 @@ describe("SqliteVfsRevisionRepository（全局发号 + path 寻址）", () => {
         assert.equal(tombstone.content, null);
         assert.equal(tombstone.source, "rollback");
         assert.equal(await repo.findByPathAndVersion("/other.md", 1).then((r) => unwrap(r)), null);
-        assert.equal(await repo.findByVersion(999).then((r) => unwrap(r)), null);
     });
 
     it("content 经 ContentStore 解出：append 传 content 时落 hash；contentHash 直传时跳过 put", async () => {

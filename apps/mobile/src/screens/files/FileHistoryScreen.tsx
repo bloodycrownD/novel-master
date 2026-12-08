@@ -10,16 +10,16 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {ActivityIndicator, FlatList, Pressable, Text, View} from 'react-native';
 import {useRoute, type RouteProp} from '@react-navigation/native';
-import type {FileHistoryEntry} from '@novel-master/core/vfs';
-import {VfsRoots} from '@novel-master/core/vfs';
+import type {FileHistoryEntry} from '@novel-master/core/model/vfs';
+import {VfsRoots} from '@novel-master/core/model/vfs';
 import {Path} from '@novel-master/core/common';
 import {ListStateView} from '@/ui/list-card/ListStateView';
-import {FileHistoryService} from '@/lib/service/files/file-history.service';
+import {FileHistoryService} from '@/lib/service/files/impl/file-history.service';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {FormatError} from '@/lib/errors/format-error';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import {useToast} from '@/ui/toast/toast-context';
+import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
 import {AppConfirm} from '@/lib/app-confirm';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {fileHistoryStyles as styles} from '@/styles/screens/files/FileHistoryScreen.styles';
@@ -36,6 +36,22 @@ const SOURCE_LABEL_KEYS = {
     restore: 'ui.vfs.file_history_source_restore',
     system: 'ui.vfs.file_history_source_system',
 } as const;
+
+/** 还原文件历史版本：还原成 toast 新版本号并刷新列表，finally 复位 restoring；异常交 .catch toast。 */
+async function restoreHistoryVersion(path: string, version: number, setRestoring: (restoring: boolean) => void, reload: () => Promise<void>, showToast: ToastContextValue['showToast']): Promise<void> {
+    setRestoring(true);
+    try {
+        const restored = await FileHistoryService.restoreToVersion({path, version});
+        if (!restored.ok) {
+            showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), restored.error));
+            return;
+        }
+        showToast(coreT({key: "ui.vfs.file_history_restored", params: {version: restored.value.restoredVersion}}));
+        await reload();
+    } finally {
+        setRestoring(false);
+    }
+}
 
 export function FileHistoryScreen() {
     const {tokens} = useTheme();
@@ -76,20 +92,7 @@ export function FileHistoryScreen() {
                 if (picked !== 'confirm') {
                     return;
                 }
-                (async () => {
-                    setRestoring(true);
-                    try {
-                        const restored = await FileHistoryService.restoreToVersion({path, version: entry.version});
-                        if (!restored.ok) {
-                            showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), restored.error));
-                            return;
-                        }
-                        showToast(coreT({key: "ui.vfs.file_history_restored", params: {version: restored.value.restoredVersion}}));
-                        await reload();
-                    } finally {
-                        setRestoring(false);
-                    }
-                })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), err)));
+                restoreHistoryVersion(path, entry.version, setRestoring, reload, showToast).catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), err)));
             });
         },
         [path, displayPath, showToast, reload],

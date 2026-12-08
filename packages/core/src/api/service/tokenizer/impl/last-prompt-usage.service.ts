@@ -4,7 +4,7 @@
  * @module service/tokenizer/last-prompt-usage.service
  */
 
-import type { ModelRoundSummary } from "@/internal/domain/model/agent/agent-run-result.js";
+import type { ModelRoundSummary } from "@/api/model/agent/agent-run-result.js";
 
 export const LastPromptUsage = {
     /**

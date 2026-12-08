@@ -7,13 +7,13 @@ import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {ScrollView, Text, View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {FrontMatter, Text as CommonText} from '@novel-master/core/common';
-import type {AnnotateDraft} from '@novel-master/core/chat';
+import type {AnnotateDraft} from '@novel-master/core/model/chat';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 import {fileMarkdownPreviewStyles} from '@/styles/components/vfs/file-markdown-preview.styles';
 import {useNovelMaster} from '@/components/app/novel-master-context';
-import {VfsMarkdownPreviewEngine} from '@/lib/service/files/vfs-markdown-preview-engine';
-import {AnnotateDraftService} from '@/lib/service/chat/annotate-draft.service';
-import {ChatComposerDraft} from '@/lib/service/chat/composer-draft.service';
+import {VfsMarkdownPreviewEngine} from '@/lib/service/files/impl/vfs-markdown-preview-engine.service';
+import {AnnotateDraftService} from '@/lib/service/chat/impl/annotate-draft.service';
+import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {RichContentBody} from '@/ui/rich-content/RichContentBody';
 import {TranscriptRichHtml} from '@/lib/logic/rich-content/prepare-transcript-rich-html';
 import {RichContentLimits} from '@/lib/logic/rich-content/rich-content-limits';
@@ -22,18 +22,18 @@ import {FrontMatterDocumentHtml} from '../../lib/logic/vfs/build-front-matter-do
 import type {RichDocumentAnnotationMark, RichDocumentRecogitoCreatePayload} from '@/ui/webview-host/rich-document/RichDocumentBridge';
 import {AnnotatePickModal} from '@/ui/vfs-file-manager/AnnotatePickModal';
 import {RichDocumentWebView} from '@/ui/webview-host/rich-document/RichDocumentWebView';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 
 const MARKDOWN_PATH = /\.(md|markdown)$/i;
 
 // 偏离登记：文件名 FileMarkdownPreview 与组件同名，tsx helper namespace 不得撞组件名；
 // helper 主体是 markdown 预览档位判定，按内容主体起名 MarkdownPreview。
-export namespace MarkdownPreview {
+export const MarkdownPreview = {
     // nm-style: keep-public — 预览档位判定谓词（FileEditorScreen 消费）
-    export function isPath(path: string): boolean {
+    isPath(path: string): boolean {
         return MARKDOWN_PATH.test(path);
-    }
-}
+    },
+} as const;
 
 /**
  * 渲染档位：

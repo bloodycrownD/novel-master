@@ -5,16 +5,18 @@
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import {  unwrap  } from "../helpers/result-unwrap.js";
-import {  Result  } from "../../src/internal/errors/either.js";
-import {  AgentServiceFactory, type AgentDefinition  } from "@novel-master/core/agent";
-import {  type CreateAgentRunnerDeps  } from "../../src/internal/bootstrap/agent/agent-service-factory.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
+import { type AgentDefinition } from "@novel-master/core/model/agent";
+import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  type CreateAgentRunnerDeps  } from "../../src/internal/domain/manager/agent/agent-runner-deps.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
-import {  TextBlocks  } from "@novel-master/core/chat";
-import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
+import { TextBlocks } from "@novel-master/core/model/chat";
+import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
-import {  type VfsService  } from "@novel-master/core/vfs";
+import { type VfsService } from "@novel-master/core/service/vfs";
 import type { DefaultMessageCheckpointService } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 
 function minimalDefinition(): AgentDefinition {

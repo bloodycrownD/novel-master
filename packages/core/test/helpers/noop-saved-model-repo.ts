@@ -1,6 +1,6 @@
-import {  Result  } from "../../src/internal/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
 import type { SavedModelRepository } from "../../src/internal/domain/repo/provider/port/saved-model.port.js";
-import type { SavedModel } from "../../src/internal/domain/model/provider/saved-model.js";
+import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import { DefaultSavedModelSettings } from "../../src/internal/domain/manager/provider/default-saved-model-settings.manager.js";
 
 /**

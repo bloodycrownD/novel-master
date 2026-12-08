@@ -6,7 +6,7 @@
  */
 import {jest} from '@jest/globals';
 import {EnrichTranscriptRows} from '@/lib/hooks/chat/enrich-transcript-rows'
-import type {TranscriptRow} from '@/lib/service/chat/ChatTranscriptBridge';
+import type {TranscriptRow} from '@/lib/model/chat/ChatTranscriptBridge';
 
 const mockPrepare = jest.fn((content: string) => `<p>${content}</p>`);
 

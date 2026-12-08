@@ -1,9 +1,9 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
-import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  CompactionFactory  } from "@novel-master/core/compaction";
-import {  createKkvService  } from "../../src/internal/bootstrap/kkv/create-kkv-service.js";
+import {  CompactionFactory  } from "@novel-master/core/factory";
+import {  createKkvService  } from "../../src/api/factory/kkv/create-kkv-service.js";
 import {  openNovelMasterTestConnection  } from "../helpers/novel-master.js";
 
 const MODULE = "nm-compaction-conditions";

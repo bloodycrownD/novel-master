@@ -165,7 +165,7 @@ const mockNavigate = jest.fn();
 // 拉取/推送断言落在这两个替身上（断言意图与原 sessions.pull/pushSessionTemplate 一致）。
 const mockPullTemplate = jest.fn(async () => ({ok: true as const, value: undefined}));
 const mockPushTemplate = jest.fn(async () => ({ok: true as const, value: undefined}));
-jest.mock('@/lib/service/files/files.service', () => ({
+jest.mock('@/lib/service/files/impl/files.service', () => ({
     FilesService: {
         sessionTemplatePull: (...args: unknown[]) => mockPullTemplate(...args),
         sessionTemplatePush: (...args: unknown[]) => mockPushTemplate(...args),
@@ -198,12 +198,12 @@ jest.mock('@/lib/repository/impl/vfs-io.repository', () => ({
 import {VfsIoRepository} from '@/lib/repository/impl/vfs-io.repository';
 import {VfsFileManager} from '../src/components/vfs/VfsFileManager';
 import {useVfsFileManager, type VfsFileManagerController, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
-import {type VfsBatchState} from '@/lib/hooks/vfs/use-vfs-batch';
-import {type VfsToolbarModel} from '@/lib/hooks/vfs/types';
+import {type VfsBatchState} from '@/lib/model/vfs/vfs-batch';
+import {type VfsToolbarModel} from '@/lib/model/vfs/vfs-file-manager';
 import {vfsMoveTargetSlot} from '@/lib/hooks/vfs/vfs-move-target-callback';
-import {navigationContainerRef} from '@/lib/platform/navigation-container-ref';
-import {coreT} from '@/i18n/core';
-import {AppError, Result} from '@novel-master/core/errors';
+import {navigationContainerRef} from '@/lib/utils/navigation-container-ref';
+import {coreT} from '@/lib/infra/i18n/core';
+import {AppError, Result} from '@novel-master/core/common';
 import {Path} from '@novel-master/core/common';
 import {openPopoverMenu, popoverCard} from './helpers/ui-test-utils';
 

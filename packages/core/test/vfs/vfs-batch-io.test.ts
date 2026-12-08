@@ -1,12 +1,13 @@
-import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
-import {  Result  } from "../../src/internal/errors/either.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
-import {  DefaultVfsIoService, type VfsService  } from "@novel-master/core/vfs";
+import { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js"
+import { type VfsService } from "@novel-master/core/service/vfs";
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/internal/domain/model/session-kkv/session-kkv-domains.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  VfsBatchIoManager  } from "../../src/internal/domain/manager/vfs/vfs-batch-io.manager.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK  } from "../../src/internal/domain/component/vfs/vfs-import-chunk.js";

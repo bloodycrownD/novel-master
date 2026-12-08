@@ -245,7 +245,7 @@ type SingleFileImportOutcome =
 export async function startSingleFileImport( targetDir: string ): Promise<SingleFileImportOutcome> {
     const picked = await ipcVfsFilePick();
     if (!picked.ok) {
-        // nm-throw: keep — renderer 侧 IpcResult 解包边界（线格式无 Result 通道），抛给上层 try/catch
+        // nm-throw: keep — 本项目约定：本模块是纯编排层，IpcResult 解包失败一律 throw（线格式无 Result 通道，错误文案由 main 侧给出），toast 归 App 接线；依赖它的是 App 侧对 startSingleFileImport 的 try/catch
         throw new Error(picked.error.message || coreT({key: "ui.vfs.pick_file_failed"}));
     }
     const hostPath = picked.data;
@@ -259,7 +259,7 @@ export async function startSingleFileImport( targetDir: string ): Promise<Single
         overwriteConfirmed: false,
     });
     if (!result.ok) {
-        // nm-throw: keep — renderer 侧 IpcResult 解包边界
+        // nm-throw: keep — 本项目约定：编排层 IpcResult 解包失败一律 throw（线格式无 Result 通道），依赖它的是 App 侧对 startSingleFileImport 的 try/catch
         throw new Error(result.error.message || coreT({key: "ui.common.import_failed"}));
     }
     if (result.data.status === "needs_confirm") {
@@ -285,12 +285,12 @@ export async function confirmSingleFileImport( targetDir: string, hostPaths: str
         overwriteConfirmed: true,
     });
     if (!result.ok) {
-        // nm-throw: keep — renderer 侧 IpcResult 解包边界
+        // nm-throw: keep — 本项目约定：编排层 IpcResult 解包失败一律 throw（线格式无 Result 通道），依赖它的是 App 侧对 confirmSingleFileImport 的 try/catch
         throw new Error(result.error.message || coreT({key: "ui.common.import_failed"}));
     }
     if (result.data.status !== "applied") {
         // 已确认覆盖后 core 仍报 needs_confirm 属协议破损；宁可显式失败也不静默当成功。
-        // nm-throw: keep — 两段式协议不变量破坏（带 overwriteConfirmed 仍回 needs_confirm），属不可达分支。
+        // nm-throw: keep — 本项目约定：两段式协议不变量破坏（带 overwriteConfirmed 仍回 needs_confirm）按编程错误处理，显式抛出而非静默当成功；依赖它的是 App 侧对 confirmSingleFileImport 的 try/catch
         throw new Error(coreT({key: "ui.vfs.import_incomplete"}));
     }
     return {
@@ -318,7 +318,7 @@ export async function exportWorkspaceTarget( target: WorkspaceContextTarget ): P
             logicalPath,
         });
         if (!single.ok) {
-            // nm-throw: keep — renderer 侧 IpcResult 解包边界
+            // nm-throw: keep — 本项目约定：编排层 IpcResult 解包失败一律 throw（线格式无 Result 通道），依赖它的是 App 侧对 exportWorkspaceTarget 的 try/catch
             throw new Error(single.error.message || coreT({key: "ui.common.export_failed"}));
         }
         return single.data;
@@ -327,8 +327,8 @@ export async function exportWorkspaceTarget( target: WorkspaceContextTarget ): P
     const directoryPath = zipDirectoryPathForTarget(target) ?? "/";
     const zip = await ipcVfsZipExport({ directoryPath });
     if (!zip.ok) {
-        // nm-throw: keep — renderer 侧 IpcResult 解包边界
-            throw new Error(zip.error.message || coreT({key: "ui.common.export_failed"}));
+        // nm-throw: keep — 本项目约定：编排层 IpcResult 解包失败一律 throw（线格式无 Result 通道），依赖它的是 App 侧对 exportWorkspaceTarget 的 try/catch
+        throw new Error(zip.error.message || coreT({key: "ui.common.export_failed"}));
     }
     return zip.data;
 }

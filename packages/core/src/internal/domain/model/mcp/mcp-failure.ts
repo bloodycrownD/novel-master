@@ -6,7 +6,7 @@
  * @module domain/model/mcp/mcp-failure
  */
 
-import type { McpTransportType } from "./mcp-server-config.js";
+import type { McpTransportType } from "@/api/model/mcp/mcp-server-config.js";
 
 /** 失败类别（内部码，永不细分）。 */
 export type McpFailureKind = "auth" | "permission" | "rate-limit" | "server" | "protocol" | "network" | "unknown";

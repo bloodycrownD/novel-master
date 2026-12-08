@@ -3,7 +3,7 @@ import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
 import {APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, APP_UI_KEY_UPDATES_SNOOZE_UNTIL} from '@/lib/repository/app-ui-keys';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 import {UpdateCheckHost} from '@/components/updates/UpdateCheckHost';
 
 /** 未写值的 store：auto-check 回退默认开。更新专用偏好直接落在服务里，mock 打在 store 上。 */
@@ -34,15 +34,13 @@ jest.mock('@/ui/toast/toast-context', () => ({
 
 // 更新检查经注册表取：服务是真实实现，偏好 store 与网络检查是上面的 mock。
 jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({updates: jest.requireActual('@/lib/service/updates/updates.service').createUpdatesService({store: mockStore})})},
+    Services: {get: () => ({updates: jest.requireActual('@/lib/service/updates/impl/updates.service').createUpdatesService({store: mockStore})})},
 }));
 
-jest.mock('@/lib/service/updates/check-for-updates', () => {
-    const legacy = {
-    checkForUpdates: (...args: unknown[]) => mockCheckForUpdates(...args),
-};
-    return {...legacy, CheckForUpdates: {check: legacy.checkForUpdates}};
-});
+// 网络检查已搬进 lib/logic（impl 经此模块取 CheckForUpdates），mock 打在新路径上。
+jest.mock('@/lib/logic/updates/check-for-updates', () => ({
+    CheckForUpdates: {check: (...args: unknown[]) => mockCheckForUpdates(...args)},
+}));
 
 jest.mock('@/components/updates/UpdateCheckResultModal', () => ({
     UpdateCheckResultModal: (props: typeof modalProps & object) => {

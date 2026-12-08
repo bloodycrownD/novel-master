@@ -28,14 +28,15 @@
 
 import { z } from "zod";
 
-import { assert } from "@/internal/common/assert.js";
-import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
-import type { TextBlock } from "@/internal/domain/model/chat/content-block.js";
-import type { MessageAttachment } from "@/internal/domain/model/chat/message-attachment.schema.js";
+import { assert } from "@/api/common/assert.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
+import type { TextBlock } from "@/api/model/chat/content-block.js";
+import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 import { AttachmentScanner } from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
-import { AppError, AppErrorOps } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { Tool } from "../../model/tool/tool.js";
+import { ToolWiring } from "../../component/tool/tool-wiring.js";
 import type { BuiltinToolContext } from "./builtin-tool-context.manager.js";
 
 /**
@@ -148,10 +149,9 @@ ${callableList}
         failureReason: z.string().optional().describe("中断原因（如「用户停止」），仅在 stopped=true 时出现"),
     }),
     async run(input, ctx) {
-        const subagent = ctx.subagent;
-        if (subagent == null) {
-            return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: "task 工具未装配 subagent 上下文（当前 agent 不允许派生子代理）" }));
-        }
+        const subagentResult = ToolWiring.requireContext(ctx.subagent, "task", "task 工具未装配 subagent 上下文（当前 agent 不允许派生子代理）");
+        if (!subagentResult.ok) return Result.err(subagentResult.error);
+        const subagent = subagentResult.value;
         // 双保险：depth >= 2 时拒绝（孙 agent 的 registry 本应已 deny task，见 AgentTools.resolveRegistry）。
         if (subagent.depth >= SUBAGENT_MAX_DEPTH) {
             return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `已达子代理递归上限（depth=${subagent.depth}），不允许再派生` }));

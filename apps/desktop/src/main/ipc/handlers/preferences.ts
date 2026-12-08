@@ -5,10 +5,10 @@
  * 与 Result 转码。
  */
 import { IPC_CHANNELS, type IpcChannel, type IpcResult } from "../../../../shared/ipc-types.js";
-import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention } from "@novel-master/core/preferences";
-import type { PersistentPreferences } from "@novel-master/core";
-import type { AppError } from "@novel-master/core/errors";
-import { Result } from "@novel-master/core/errors";
+import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention } from "@novel-master/core/model/persistent-preferences";
+import type { PersistentPreferences } from "@novel-master/core/service/persistent-preferences";
+import type { AppError } from "@novel-master/core/common";
+import { Result } from "@novel-master/core/common";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { IpcResults } from "../ipc-result.js";
 

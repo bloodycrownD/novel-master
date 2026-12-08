@@ -15,7 +15,7 @@ import React, {useCallback, useRef, useState} from 'react';
 import {RefreshControl, Text, View} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import type {McpServerConfig, McpServerStatus} from '@novel-master/core/mcp';
+import type {McpServerConfig, McpServerStatus} from '@novel-master/core/model/mcp';
 import {HelpSection} from '@/ui/help-section/HelpSection';
 import {HelpIcon} from '@/ui/icons/TabIcons';
 import {ModalShell} from '@/ui/dialog/ModalShell';
@@ -29,7 +29,7 @@ import {PreferenceSwitch} from '@/ui/preference-row/PreferenceSwitch';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {McpDeleteConfirmDialog} from '@/components/mcp/McpDeleteConfirmDialog';
 import {McpStatusLabel} from '@/lib/logic/mcp/mcp-status-label';
-import {AppLog} from '@/lib/platform/app-log';
+import {AppLog} from '@/lib/utils/app-log';
 import {BatchMode, useBatchModeBottomInset} from '@/components/batch/BatchMode';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useFocusListReload} from '@/lib/hooks/common/useFocusListReload';
@@ -37,10 +37,10 @@ import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {Services} from '@/lib/service/services';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import {useToast} from '@/ui/toast/toast-context';
+import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/i18n/core';
-import {settingsTranslator} from '@/i18n/settings';
+import {coreT} from '@/lib/infra/i18n/core';
+import {settingsTranslator} from '@/lib/infra/i18n/settings';
 import {mcpServersStyles as styles} from '@/styles/screens/mcp/McpServersScreen.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -53,6 +53,23 @@ interface McpServerRow {
 
 const EMPTY_ROWS: readonly McpServerRow[] = [];
 const log = AppLog.create('mcp.servers');
+
+/** 确认后批量删除 MCP 服务器：逐个删（中途失败即停，已删不回滚），finally 清空待删与 deleting 并重读列表。 */
+async function removeMcpServersConfirmed(ids: readonly string[], batch: {exit: () => void}, ui: {setPendingDeleteIds: (ids: readonly string[]) => void; setDeleting: (deleting: boolean) => void}, reload: (options?: {silent?: boolean}) => Promise<unknown>, showToast: ToastContextValue['showToast']): Promise<void> {
+    try {
+        for (const id of ids) {
+            await Services.get().mcp.mcp.remove(id);
+        }
+        showToast(settingsTranslator({key: 'settings.mcp.toast.deleted'}), {kind: 'success'});
+        batch.exit();
+    } catch (cause) {
+        showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.delete_failed.mobile'}), cause), {kind: 'error'});
+    } finally {
+        ui.setPendingDeleteIds([]);
+        ui.setDeleting(false);
+        await reload({silent: true});
+    }
+}
 
 export function McpServersScreen() {
     const {tokens} = useTheme();
@@ -82,7 +99,7 @@ export function McpServersScreen() {
     const {rows, loading, error, reload, setRows} = useFocusListReload({
         fetcher: useCallback(async () => {
             const read = await mcp.reload();
-            // nm-throw: keep — fetcher 槽位契约：读失败进 useFocusListReload 的 error 态（UI 边界展示通道）
+            // nm-throw: keep — 本项目约定：fetcher 槽位以 throw 报失败；依赖方 = useFocusListReload 的 catch（收进 error 态，配重试）
             if (!read.ok) throw read.error;
             const statuses = new Map(mcp.connectionManager.serverStatuses().map(status => [status.serverId, status]));
             return mcp.servers().map(config => ({config, status: statuses.get(config.id) ?? {serverId: config.id, state: 'pending' as const}}));
@@ -240,21 +257,7 @@ export function McpServersScreen() {
                         return;
                     }
                     setDeleting(true);
-                    void (async () => {
-                        try {
-                            for (const id of pendingDeleteIds) {
-                                await mcp.remove(id);
-                            }
-                            showToast(settingsTranslator({key: 'settings.mcp.toast.deleted'}), {kind: 'success'});
-                            batch.exit();
-                        } catch (cause) {
-                            showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.delete_failed.mobile'}), cause), {kind: 'error'});
-                        } finally {
-                            setPendingDeleteIds([]);
-                            setDeleting(false);
-                            await reload({silent: true});
-                        }
-                    })();
+                    void removeMcpServersConfirmed(pendingDeleteIds, batch, {setPendingDeleteIds, setDeleting}, reload, showToast);
                 }}
             />
             {/* 使用说明弹窗：开关 / 认证（只讲事实的两段；失败原文已由状态位置直显，不再收录入口说明），无输入不避键盘。 */}

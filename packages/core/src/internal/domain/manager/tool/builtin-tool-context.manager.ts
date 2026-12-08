@@ -8,22 +8,22 @@
  * @module domain/manager/tool/builtin-tool-context
  */
 
-import type { MessageAttachment } from "@/internal/domain/model/chat/message-attachment.schema.js";
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
-import type { ChatSession } from "@/internal/domain/model/chat/session.js";
+import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { ChatSession } from "@/api/model/chat/session.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
-import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
-import type { AgentRunResult } from "@/internal/domain/model/agent/agent-run-result.js";
-import type { SkillDomain } from "@/internal/domain/model/skills/skill.schema.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
+import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
+import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
 import type { SkillFileContent, SkillListScope, SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
-import type { EffectiveSkill } from "@/internal/domain/component/effective-skills/effective-skills.js";
+import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
-import type { LongTaskHooks } from "@/internal/domain/component/abort/abort-scope.js";
+import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
 import type { AgentDefinitionEntry } from "@/internal/domain/repo/agent/port/agent-definition.port.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
-import type { Outcome } from "@/internal/errors/outcome.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { ResolvedEngineConfig } from "@/internal/domain/component/tool/search/types.js";
 
 /** task 工具消费的智能体清单窄切片（AgentRegistryService.list）。 */

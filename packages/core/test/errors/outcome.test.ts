@@ -10,8 +10,8 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AppError  } from "../../src/internal/errors/app-error.js";
-import {  Outcome, type AbortReason  } from "../../src/internal/errors/outcome.js";
+import {  AppError  } from "../../src/api/common/errors/app-error.js";
+import {  Outcome, type AbortReason  } from "../../src/api/common/errors/outcome.js";
 
 describe("Outcome 四分支穷尽 + matchOutcome（T-O1）", () => {
     it("四个分支都能构造，matchOutcome 按 kind 分发并携带分支载荷", () => {

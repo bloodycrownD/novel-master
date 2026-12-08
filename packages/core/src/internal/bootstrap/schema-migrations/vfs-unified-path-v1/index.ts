@@ -27,7 +27,7 @@
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 import type { SchemaMigration } from "../schema-migration.types.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { AgentMaterializer } from "./agent-materializer.js";

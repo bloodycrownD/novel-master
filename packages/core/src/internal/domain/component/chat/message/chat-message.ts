@@ -8,9 +8,9 @@
  * @module domain/component/chat/message/chat-message
  */
 
-import type {ChatMessageData} from "../../../model/chat/message.js";
-import type {MessageAttachment} from "../../../model/chat/message-attachment.schema.js";
-import type {MessageContent} from "../../../model/chat/content-block.js";
+import type {ChatMessageData} from "@/api/model/chat/message.js";
+import type {MessageAttachment} from "@/api/model/chat/message-attachment.schema.js";
+import type {MessageContent} from "@/api/model/chat/content-block.js";
 import type {MessageUsage} from "../../../model/chat/message-usage.js";
 import {MessageMetadata} from "../../../model/chat/message-metadata.js";
 

@@ -4,9 +4,9 @@
  * @module infra/llm-protocol/logic/http-util
  */
 
-import { Text } from "@/internal/common/text.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { Text } from "@/api/common/text.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 
 /** 平台 fetch 函数形态（传输机制契约；adapter 与 SSE 传输共用）。 */
 export type FetchFn = typeof globalThis.fetch;

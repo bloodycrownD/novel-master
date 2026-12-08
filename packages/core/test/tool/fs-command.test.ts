@@ -1,5 +1,5 @@
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
-import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  FsCommand, type FsToolInput  } from "../../src/internal/domain/component/command/fs-command.js";
@@ -64,11 +64,11 @@ describe("fs-command parser", () => {
         );
     });
 
-    it("FsCommand.isMutating distinguishes ls from rm", () => {
-        assert.equal(FsCommand.isMutating({ action: "ls", path: "/" }), false);
-        assert.equal(FsCommand.isMutating({ action: "rm", path: "x" }), true);
+    it("FsCommand.classify distinguishes ls from rm", () => {
+        assert.equal(FsCommand.classify({ action: "ls", path: "/" }).mutating, false);
+        assert.equal(FsCommand.classify({ action: "rm", path: "x" }).mutating, true);
         assert.equal(
-            FsCommand.isMutating({ action: "mv", from: "/a", to: "/b" }),
+            FsCommand.classify({ action: "mv", from: "/a", to: "/b" }).mutating,
             true,
         );
     });

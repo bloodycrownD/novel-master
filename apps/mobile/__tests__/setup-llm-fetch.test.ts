@@ -15,12 +15,14 @@ const mockCreateLoggingFetch = jest.fn();
 const mockRegisterSseTransport = jest.fn();
 const mockRegisterNativeSseTransportWith = jest.fn();
 
-// p22 public-surface-ownership：这三个符号从 provider 门面迁到 llm-protocol
-// 直映出口（namespace 成员形态：Registry / DebugFetch / LlmSseTransport），
-// mock 路径随迁，否则拦截不到被测装配的真实导入。
-jest.mock('@novel-master/core/llm-protocol', () => ({
-    Registry: {configureLlmFetch: mockConfigureLlmFetch},
+// mock 路径随被测装配的导入走（拦截不到真实导入就白 mock）：DebugFetch /
+// LlmProtocolBootstrap（漏网归位后 Registry 收根面窄切片）住 `@novel-master/core`
+// 根出口；LlmSseTransport 住 `@novel-master/core/driver/llm-protocol` 直映出口。
+jest.mock('@novel-master/core', () => ({
     DebugFetch: {createLoggingFetch: mockCreateLoggingFetch},
+    LlmProtocolBootstrap: {configureLlmFetch: mockConfigureLlmFetch},
+}));
+jest.mock('@novel-master/core/driver/llm-protocol', () => ({
     LlmSseTransport: {register: mockRegisterSseTransport},
 }));
 
@@ -35,7 +37,7 @@ jest.mock('react-native', () => ({
     NativeModules: {LlmSseNative: nativeModuleState},
 }));
 
-type SetupModule = typeof import('../src/bootstrap/setup-llm-fetch');
+type SetupModule = typeof import('../src/lib/utils/setup-llm-fetch');
 
 /** 按指定 __DEV__ 值隔离加载 setup-llm-fetch（模块级 configured 状态随之重置）。 */
 function loadSetupModule(dev: boolean): SetupModule {
@@ -44,7 +46,7 @@ function loadSetupModule(dev: boolean): SetupModule {
     jest.resetModules();
     jest.isolateModules(() => {
         // eslint-disable-next-line @typescript-eslint/no-var-requires
-        mod = require('../src/bootstrap/setup-llm-fetch') as SetupModule;
+        mod = require('../src/lib/utils/setup-llm-fetch') as SetupModule;
     });
     return mod!;
 }

@@ -10,17 +10,17 @@
  * @module test/helpers/checkpoint-db
  */
 
-import {  TdbcOpen  } from "@novel-master/core";
+import { TdbcOpen } from "@novel-master/core/driver/tdbc";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import {  NovelMasterBootstrap  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  DefaultMessageManager  } from "../../src/internal/domain/manager/chat/message.manager.js";
 import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
-import {  MessageCheckpointFactory  } from "../../src/internal/bootstrap/message-checkpoint/message-checkpoint-factory.js";
-import {  SessionFsServiceFactory  } from "../../src/internal/bootstrap/session-fs/create-session-fs-service.js";
+import {  MessageCheckpointFactory  } from "../../src/api/factory/message-checkpoint/message-checkpoint-factory.js";
+import {  SessionFsServiceFactory  } from "../../src/api/factory/session-fs/create-session-fs-service.js";
 import type {  DefaultMessageCheckpointService  } from "../../src/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 import type {  DefaultMessageRollbackService  } from "../../src/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
-import type {  SessionFsService  } from "../../src/api/service/session-fs/port.js";
+import type {  SessionFsService  } from "../../src/api/service/session-fs/port/session-fs.port.js";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  SqliteProjectRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
@@ -30,11 +30,11 @@ import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vf
 import {  SessionFiles  } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import type {  VfsContentStore  } from "../../src/internal/domain/repo/vfs/port/vfs-content-store.port.js";
-import type {  ChatMessageData  } from "../../src/internal/domain/model/chat/message.js";
-import type {  ChatProject  } from "../../src/internal/domain/model/chat/project.js";
-import type {  ChatSession  } from "../../src/internal/domain/model/chat/session.js";
+import type {  ChatMessageData  } from "@/api/model/chat/message.js";
+import type {  ChatProject  } from "@/api/model/chat/project.js";
+import type {  ChatSession  } from "@/api/model/chat/session.js";
 import type {  TdbcConnection  } from "../../src/internal/infra/tdbc/ports/connection.port.js";
-import {  Random  } from "../../src/internal/common/random.js";
+import {  Random  } from "../../src/api/common/random.js";
 
 export type CheckpointDb = {
     readonly conn: TdbcConnection;
@@ -69,7 +69,7 @@ export async function openCheckpointDb(options?: { wrapConn?: (raw: TdbcConnecti
     BetterSqlite3Register.register();
     const rawConn = await TdbcOpen.open("tdbc:sqlite:file::memory:", { driver: BETTER_SQLITE3_DRIVER_NAME, filename: ":memory:" });
     const conn = options?.wrapConn ? options.wrapConn(rawConn) : rawConn;
-    await NovelMasterBootstrap.bootstrap(conn);
+    await NovelMasterBootstrap.init(conn);
     // content-store 的 pack 写/读分派已随统一路径重做拆除（纯 blob），新装库的
     // 默认装配完全可用——夹具与生产同构，全部走默认 SqliteVfsContentStore，
     // 写入与回滚链共享同一键空间。

@@ -17,9 +17,10 @@ import React, {forwardRef, useCallback, useImperativeHandle, useMemo, useRef, us
 import {View} from 'react-native';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {SKILL_ENTRY_FILE, type SkillListItem} from '@novel-master/core/skills';
-import {VfsRoots} from '@novel-master/core/vfs';
-import type {VfsServiceHandle} from '@/lib/service/files/files.service';
+import {SKILL_ENTRY_FILE} from '@novel-master/core/model/skills';
+import {type SkillListItem} from '@novel-master/core/service/skills';
+import {VfsRoots} from '@novel-master/core/model/vfs';
+import type {VfsServiceHandle} from '@/lib/service/files/port/files.port';
 import {Path} from '@novel-master/core/common';
 import {IconButton} from '@/ui/button/IconButton';
 import {ListStateView} from '@/ui/list-card/ListStateView';
@@ -34,7 +35,7 @@ import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {skillDetailStyles as styles} from '@/styles/screens/skills/SkillDetailScreen.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -113,7 +114,7 @@ export function SkillDetailScreen() {
         setLoading(true);
         try {
             const list = await Services.get().skills.service().listSkills(domain === 'global' ? 'global' : {projectId: projectId!});
-            // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch toast（React 回调，调用方改不动）
+            // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch toast（React 回调，调用方改不动）
             if (list.kind === 'failed') throw list.error;
             // 未注入 hooks：中断分支不可达；真出现时按「清单不可用」收尾，不伪造空清单。
             if (list.kind !== 'completed') return;

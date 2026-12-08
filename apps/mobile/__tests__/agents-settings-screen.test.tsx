@@ -13,9 +13,11 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Text} from 'react-native';
 import {Badge} from '@/ui/badge/Badge';
-import {DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/agent';
-import {AGENT_LIST_LABELS} from '@novel-master/core/stored-config-validity';
-import {coreT} from '@/i18n/core';
+import {DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/model/agent';
+import {agentStoredConfigService} from '@novel-master/core/service/agent';
+
+const AGENT_LIST_LABELS = agentStoredConfigService.agentListLabels;
+import {coreT} from '@/lib/infra/i18n/core';
 import {lightTheme} from '../src/ui/theme/tokens';
 import {UiHost, openPopoverMenu, popoverItemLabels} from './helpers/ui-test-utils';
 
@@ -60,8 +62,16 @@ jest.mock('@/ui/dialog/AppModal', () => {
     return {AppModal: ({children, visible}: {children?: React.ReactNode; visible?: boolean}) => (visible ? mockReact.createElement('View', null, children) : null)};
 });
 
+// agents 服务的存储配置五件照真实实现形态补：核心包 agentStoredConfigService 的同名转调。
+const mockStoredConfigParts = {
+    storedConfigHealth: agentStoredConfigService.storedConfigHealth.bind(agentStoredConfigService),
+    storedConfigInvalidReason: agentStoredConfigService.storedConfigInvalidReason.bind(agentStoredConfigService),
+    buildDefaultAgentDefinition: agentStoredConfigService.buildDefaultAgentDefinition.bind(agentStoredConfigService),
+    storedConfigLabels: agentStoredConfigService.storedConfigLabels,
+    agentListLabels: agentStoredConfigService.agentListLabels,
+};
 // 服务对象保持稳定引用（编辑器的 hook 以 agents 对象为依赖）。
-const mockAgents = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire, delete: mockDelete}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}, createBlank: (...args: unknown[]) => mockCreateBlank(...args)};
+const mockAgents = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire, delete: mockDelete}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}, createBlank: (...args: unknown[]) => mockCreateBlank(...args), ...mockStoredConfigParts};
 const mockProviders = {list: jest.fn().mockResolvedValue({ok: true, value: []}), modelLabelText: jest.fn().mockResolvedValue('gpt-4')};
 const mockProviderModels = {savedList: jest.fn().mockResolvedValue([])};
 jest.mock('@/lib/service/services', () => ({Services: {get: () => ({agents: mockAgents, providers: mockProviders, providerModels: mockProviderModels})}}));

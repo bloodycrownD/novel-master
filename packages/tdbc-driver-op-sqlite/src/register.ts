@@ -9,7 +9,7 @@
  * @internal
  */
 
-import { TdbcRegistry } from "@novel-master/core";
+import { TdbcRegistry } from "@novel-master/core/driver/tdbc";
 import type { OpSqliteAdapter } from "./adapter.js";
 import { OpSqliteDriver } from "./driver.js";
 

@@ -37,7 +37,7 @@
  * @module infra/tokenizer/encoding-registry
  */
 
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 
 const log = LogFactory.create("tokenizer.encoding-registry");
 
@@ -76,7 +76,7 @@ const registryKnobs = {
    */
     factory: null as EncodingFactory | null,
     /** 时钟（仅测试可通过 {@link EncodingRegistry.setClockForTests} 替换为假时钟）。 */
-    clock: () => Date.now(),
+    clock: Date.now,
 };
 
 export const EncodingRegistry = {
@@ -143,7 +143,8 @@ export const EncodingRegistry = {
    * 测试钩子：替换 TTL 判定用的时钟（传 `null` 还原 `Date.now`）。
    * 仅供需要快进失败重试窗口的用例使用，生产代码不应触碰。
    */
+    // nm-style: keep-public — 测试注入点：替换共享时钟槽 registryKnobs.clock（TTL 失败重试窗口的唯一时间来源，独立 IO），生产代码零触碰，删掉则 5 分钟重试窗口无法在用例内快进。
     setClockForTests(now: (() => number) | null): void {
-        registryKnobs.clock = now ?? (() => Date.now());
+        registryKnobs.clock = now ?? Date.now;
     },
 } as const;

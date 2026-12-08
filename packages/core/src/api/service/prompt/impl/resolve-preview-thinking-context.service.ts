@@ -19,8 +19,8 @@ import { LlmProtocol } from "@/internal/domain/manager/provider/infer-llm-protoc
 import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
 import type { ProviderRepository } from "@/internal/domain/repo/provider/port/provider.port.js";
 import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { PersistentPreferencesManager } from "@/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";
 
 /** 预览思考上下文解析入参（端口窄切片 + 已解析的模型 id）。 */
@@ -38,7 +38,7 @@ export interface ResolvePreviewThinkingContextInput {
 }
 
 /** 预览思考上下文解析结果。 */
-interface ResolvedPreviewThinkingContext {
+export interface ResolvedPreviewThinkingContext {
     readonly enabled: boolean;
     readonly requestThinkingEnabled: boolean;
     readonly protocol: LlmProtocolKind;

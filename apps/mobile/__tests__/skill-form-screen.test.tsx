@@ -20,10 +20,10 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import type {SkillListItem} from '@novel-master/core/skills';
-import {AppError} from '@novel-master/core/errors';
+import type {SkillListItem} from '@novel-master/core/service/skills';
+import {AppError} from '@novel-master/core/common';
 import {skillImportSlot, type SkillImportPayload} from '@/lib/hooks/skills/skill-import-callback';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {PreferenceSegmentRow} from '@/ui/preference-row/PreferenceSegmentRow';
 import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 import {PreferenceLongTextBoxRow} from '@/ui/preference-row/PreferenceLongTextBoxRow';
@@ -57,7 +57,7 @@ jest.mock('@/lib/service/services', () => ({
     }})},
 }));
 
-jest.mock('@/lib/service/files/files.service', () => ({FilesService: {pickBytes: jest.fn(), sessionSaveFile: jest.fn()}}));
+jest.mock('@/lib/service/files/impl/files.service', () => ({FilesService: {pickBytes: jest.fn(), sessionSaveFile: jest.fn()}}));
 
 // 确认弹窗桥替身：编辑页顶栏删除走 AppConfirm（回填取消 / 确认两侧）。
 const mockAppConfirm = jest.fn();

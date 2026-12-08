@@ -21,12 +21,12 @@ function captureErrors(fn) {
   }
 }
 
-test("加载包根真实 KFP：entries 31 条零警告（30 hygiene + 1 signatures 防御性保留）+ 尾部 retired 段 22 条留档", () => {
+test("加载包根真实 KFP：entries 151 条零警告（150 hygiene + 1 signatures 防御性保留）+ 尾部 retired 段 22 条留档", () => {
   const { result: manifest, errors } = captureErrors(() => loadKfp());
   assert.equal(errors.length, 0);
-  assert.equal(manifest.entries.length, 31);
+  assert.equal(manifest.entries.length, 151);
   assert.deepEqual(manifest.suppressPrefixes, []);
-  assert.equal(manifest.entries.filter((entry) => entry.rule === "hygiene").length, 30);
+  assert.equal(manifest.entries.filter((entry) => entry.rule === "hygiene").length, 150);
   assert.equal(manifest.entries.filter((entry) => entry.rule === "signatures").length, 1);
   for (const entry of manifest.entries) {
     assert.equal(typeof entry.file, "string");
@@ -35,9 +35,9 @@ test("加载包根真实 KFP：entries 31 条零警告（30 hygiene + 1 signatur
     assert.ok(entry.symbol === null || (typeof entry.symbol === "string" && entry.symbol.length > 0));
   }
   // Step 7 burn-in 复核落盘布局（证据 tmp/golden/E-kfp-33-review.md：retired 23 判定，raceWithCancel 防御性保留在 entries）
-  const defensiveEntry = manifest.entries.find((entry) => entry.rule === "signatures" && entry.symbol === "raceWithCancel" && entry.file === "packages/core/src/domain/abort/logic/create-abort-scope.ts");
+  const defensiveEntry = manifest.entries.find((entry) => entry.rule === "signatures" && entry.symbol === "raceWithCancel" && entry.file === "packages/core/src/domain/component/abort/create-abort-scope.ts");
   assert.ok(defensiveEntry != null && defensiveEntry.reason.includes("防御性保留"), "raceWithCancel 应以防御性保留标注存于 entries");
-  assert.ok(manifest.entries.some((entry) => entry.rule === "hygiene" && entry.symbol === null && entry.file === "packages/core/src/errors/either.ts"));
+  assert.ok(manifest.entries.some((entry) => entry.rule === "hygiene" && entry.symbol === null && entry.file === "packages/core/src/api/common/errors/either.ts"));
   // 尾部 retired 段留档：22 条、每条带退役机制、不参与匹配（loadKfp 只读 entries）
   const raw = JSON.parse(fs.readFileSync(path.join(PKG_ROOT, "known-false-positives.json"), "utf8"));
   assert.equal(raw.retired.length, 22);

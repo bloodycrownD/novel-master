@@ -1,9 +1,0 @@
-[
-  "DEFAULT_WORKPLACE_DIR_RULE",
-  "RuleSnapshot",
-  "RuleSnapshotCodec",
-  "WorkplaceDisplayAssembler",
-  "WorkplaceEval",
-  "WorkplaceLabels",
-  "WorkplaceServiceFactory"
-]

@@ -4,20 +4,20 @@
  */
 import type {agentActivity} from '@/lib/manager/agent-activity';
 import type {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
-import type {AgentsService} from './agents/agents.service';
-import type {AppearanceService} from './appearance/appearance.service';
-import type {ChatConfigService} from './chat-config/chat-config.service';
-import type {CloudSyncService} from './cloud-sync/cloud-sync.service';
-import type {McpService} from './mcp/mcp.service';
-import type {ProvidersService} from './providers/providers.service';
-import type {SearchService} from './search/search.service';
-import type {SkillsService} from './skills/skills.service';
-import type {SmartSortRuleDomainService} from './smart-sort-rule/smart-sort-rule.service';
-import type {StorageService} from './storage/storage.service';
-import type {UpdatesService, UpdateCheckResultKind, UpdateCheckSideEffects} from './updates/updates.service';
-import type {AgentPickerRow} from './agents/agents.service';
-import type {CloudSyncProgressUiState} from './cloud-sync/cloud-sync-progress-ui';
-import type {UsageStatsDomainService} from './usage-stats/usage-stats.service';
+import type {AgentsService} from './agents/port/agents.port';
+import type {AppearanceService} from './appearance/port/appearance.port';
+import type {ChatConfigService} from './chat-config/port/chat-config.port';
+import type {CloudSyncService} from './cloud-sync/port/cloud-sync.port';
+import type {McpService} from './mcp/port/mcp.port';
+import type {ProvidersService} from './providers/port/providers.port';
+import type {SearchService} from './search/port/search.port';
+import type {SkillsService} from './skills/port/skills.port';
+import type {SmartSortRuleDomainService} from './smart-sort-rule/port/smart-sort-rule.port';
+import type {StorageService} from './storage/port/storage.port';
+import type {UpdatesService, UpdateCheckResultKind, UpdateCheckSideEffects} from './updates/port/updates.port';
+import type {AgentPickerRow} from './agents/port/agents.port';
+import type {CloudSyncProgressUiState} from '@/lib/model/cloud-sync/cloud-sync-progress-view';
+import type {UsageStatsDomainService} from './usage-stats/port/usage-stats.port';
 
 export interface ServiceSet {
     readonly appearance: AppearanceService;
@@ -41,5 +41,5 @@ export interface ServiceSet {
 
 // 页面 / 组件用的类型只从这里取：它们是注册表成员的类型或其成员签名的一部分，不另开域文件入口。
 export type {AgentPickerRow, AgentsService, UpdateCheckResultKind, UpdateCheckSideEffects, CloudSyncProgressUiState};
-export type {CloudSyncConfigInput} from '@novel-master/core';
+export type {CloudSyncConfigInput} from '@novel-master/core/driver/cloud-sync';
 export type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';

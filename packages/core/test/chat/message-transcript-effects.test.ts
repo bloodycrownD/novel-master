@@ -4,15 +4,15 @@
 
 import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap, unwrapErr, rejectsErr  } from "../helpers/result-unwrap.js";
-import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from 'node:assert/strict';
 import {  describe, it  } from 'node:test';
-import {  TextBlocks  } from '@novel-master/core/chat';
-import {  ChatServiceFactory  } from '../../src/internal/bootstrap/chat/chat-service-factory.js';
+import { TextBlocks } from '@novel-master/core/model/chat';
+import {  ChatServiceFactory  } from '../../src/api/factory/chat/chat-service-factory.js';
 import {  DefaultMessageTranscriptEffectsService  } from '../../src/api/service/chat/impl/message-transcript-effects.service.js';
-import {  SessionKkvServiceFactory  } from '../../src/internal/bootstrap/session-kkv/create-session-kkv-service.js';
+import {  SessionKkvServiceFactory  } from '../../src/api/factory/session-kkv/create-session-kkv-service.js';
 import type { SessionKkvService } from '../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js';
-import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USER_VFS_PENDING, RULE_SNAPSHOT_CANON_KEY, USER_VFS_PENDING_QUEUE_KEY  } from '../../src/internal/domain/model/session-kkv/session-kkv-domains.js';
+import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USER_VFS_PENDING, RULE_SNAPSHOT_CANON_KEY, USER_VFS_PENDING_QUEUE_KEY  } from '@/api/model/session-kkv/session-kkv-domains.js';
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from '../helpers/novel-master-fixture.js';
 
 novelMasterTestFixture();

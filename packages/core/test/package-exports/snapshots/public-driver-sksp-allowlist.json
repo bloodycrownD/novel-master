@@ -1,0 +1,5 @@
+[
+  "BaseSqliteSecretStore",
+  "SkspError",
+  "SkspRegistry"
+]

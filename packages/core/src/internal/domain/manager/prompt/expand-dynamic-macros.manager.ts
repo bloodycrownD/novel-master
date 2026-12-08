@@ -4,11 +4,11 @@
  * @module domain/manager/prompt/expand-dynamic-macros
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
-import { DateTime } from "@/internal/common/datetime.js";
-import { MacroRender } from "@/internal/common/macro.js";
+import { DateTime } from "@/api/common/datetime.js";
+import { MacroRender } from "@/api/common/macro.js";
 
 
 /** dynamic 宏展开上下文。 */

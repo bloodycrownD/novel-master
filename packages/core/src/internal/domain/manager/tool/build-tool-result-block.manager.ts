@@ -8,11 +8,11 @@
  * @module domain/manager/tool/build-tool-result-block
  */
 
-import { Guards } from "@/internal/common/guards.js";
-import { Encoding } from "@/internal/common/encoding.js";
-import { Number } from "@/internal/common/number.js";
-import { AppErrorOps } from "@/internal/errors/app-error.js";
-import type { ToolResultBlock as ChatToolResultBlock } from "@/internal/domain/model/chat/content-block.js";
+import { Guards } from "@/api/common/guards.js";
+import { Encoding } from "@/api/common/encoding.js";
+import { Number } from "@/api/common/number.js";
+import { AppErrorOps } from "@/api/common/errors/app-error.js";
+import type { ToolResultBlock as ChatToolResultBlock } from "@/api/model/chat/content-block.js";
 import { SkillToolRefResolver } from "@/internal/domain/component/chat/skill-tool-ref.js";
 import { ToolOutput } from "./format-tool-output.manager.js";
 import type { ParallelToolOutcome } from "./tool-runner.manager.js";

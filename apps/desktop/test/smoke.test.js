@@ -55,8 +55,11 @@ test("desktop runtime factory is wired in main process", () => {
     path.join(desktopRoot, "src/main/runtime/create-desktop-runtime.ts"),
     "utf8",
   );
-  assert.match(runtimeFactory, /export namespace DesktopRuntimeFactory/);
-  assert.match(runtimeFactory, /DesktopSksp\.getName\(\)|DesktopSksp\.registerDriver\(\)/);
+  assert.match(runtimeFactory, /export const DesktopRuntimeFactory =/);
+  // 平台 SKSP 装配（重构后形态）：驱动名解析收口到 core 的 SkspFactory，驱动实例
+  // 仍从 SkspRegistry 取（注册在 desktop-runtime-singleton 的 DesktopDb.get）。
+  assert.match(runtimeFactory, /SkspFactory\.resolvePlatformDriverName\(/);
+  assert.match(runtimeFactory, /SkspRegistry\.resolve\(/);
 });
 
 test("renderer build output exists after workspace build", () => {

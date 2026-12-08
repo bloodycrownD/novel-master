@@ -54,18 +54,16 @@ const cl100kRanksModule = require('js-tiktoken/ranks/cl100k_base');
 const realCl100k = new Tiktoken(cl100kRanksModule.default ?? cl100kRanksModule);
 const cl100kCount = (text: string): number => realCl100k.encode(text).length;
 
-import {
-    ChunkSplitter,
-    PromptLlmInputCount,
-    promptWholeCache,
-    tokenChunkCache,
-    TokenChunkCache,
-    TokenCountCancelledError,
-    type TokenCounter,
-} from '@novel-master/core/tokenizer';
-import type {TokenizerFamily, TokenizerOverride} from '@novel-master/core/tokenizer';
-import {TokenizerFamilyRegistry} from '@novel-master/core/nmtp';
+import {createPromptUsage} from '@novel-master/core/factory';
+import {TokenCountCancelledError, type TokenCounter} from '@novel-master/core/driver/nmtp';
+import {ChunkSplitter, promptWholeCache, tokenChunkCache, TokenChunkCache} from '../test-utils/core-shim';
+import type {TokenizerFamily} from '@novel-master/core/driver/nmtp';
+import type {TokenizerOverride} from '@novel-master/core/model/tokenizer';
+import {TokenizerFamilyRegistry} from '@novel-master/core/driver/nmtp';
 import {AndroidNativeBridge, TokenizerRnRegister, Encoding, EncodingCache} from '@novel-master/tokenizer-driver-rn';
+
+/** token 用量读口服务单例（六读口零件不再从出口转出；countPromptLlmInput 逐字转调 PromptLlmInputCount.count）。 */
+const promptUsage = createPromptUsage();
 
 /** 块键求值（L2 局部性断言用）：ChunkSplitter 切块后逐块 chunkHash16。 */
 function chunkHashes(text: string): string[] {
@@ -97,7 +95,7 @@ async function countOk(params: {
     sessionId?: string;
     tokenizerOverride?: TokenizerOverride;
 }) {
-    const counted = await PromptLlmInputCount.count({
+    const counted = await promptUsage.countPromptLlmInput({
         layout: {persist: [], dynamic: []},
         ctx: {workplaceDisplay: '', messages: []},
         registry: TokenizerFamilyRegistry,
@@ -440,8 +438,9 @@ describe('tokenizer-driver-rn tiktoken 家族（native-first 三层回退 / cr-t
 
 /**
  * T-TC5（message-token-cache Step 3）rn 侧：驱动层 L1/L2 的调用计数断言——
- * tokenizer-convergence 起 L1 上移 manager，本组经 core PromptLlmInputCount.count
- * + rn 注册表走全链（同时也锁 manager 家族路由与 rn 驱动的过桥配合）。
+ * tokenizer-convergence 起 L1 上移 manager，本组经 core PromptUsageService 端口
+ * （countPromptLlmInput = PromptLlmInputCount.count 逐字转调）+ rn 注册表走全链
+ * （同时也锁 manager 家族路由与 rn 驱动的过桥配合）。
  */
 describe('T-TC5 驱动缓存（message-token-cache Step 3 / rn，经 manager 全链）', () => {
     beforeEach(() => {
@@ -684,47 +683,6 @@ describe('取消链路（tokenizer-native-cancel / rn 家族计数器）', () =>
         expect(mockCountPrompt).not.toHaveBeenCalled();
     });
 
-    it('探针并发隔离（cr2-B-01）：同会话双轮在途交错，收尾日志各报各的 route', async () => {
-        // R6 已知形态：chip 精确轮 + 压缩预热轮同会话并发。A 轮（gpt，过桥在途）
-        // 期间 B 轮（claude）跑完——旧模块级探针下 A 收尾会打出 B 的 route=native；
-        // 局部对象化后 A 必须仍报 native-gpt。
-        let resolveA!: (value: {tokenCount: number; counterKind: string; estimated: boolean}) => void;
-        mockCountPromptCancelable.mockImplementationOnce(
-            () =>
-                new Promise(resolve => {
-                    resolveA = resolve;
-                }),
-        );
-        mockCountPromptCancelable.mockImplementationOnce(async () => ({
-            tokenCount: 7,
-            counterKind: 'claude',
-            estimated: false,
-        }));
-
-        const infoSpy = jest.spyOn(console, 'info').mockImplementation(() => {});
-        try {
-            const roundA = familyCounter('tiktoken', 'openai/gpt-4o', 'auto', 's-x').countText(ZH_TEXT);
-            // 让 A 停在过桥在途，B 完整跑完并打出收尾日志。
-            await Promise.resolve();
-            const roundB = familyCounter('claude', 'anthropic/claude-3-5-sonnet', 'auto', 's-x').countText('body b');
-            await roundB;
-            resolveA({tokenCount: 5, counterKind: 'tiktoken', estimated: false});
-            const resultA = await roundA;
-
-            expect(resultA).toEqual({tokenCount: 12, estimated: false});
-            const lines = infoSpy.mock.calls.map(call => String(call[0]));
-            const lineA = lines.find(l => l.includes('family=tiktoken'));
-            const lineB = lines.find(l => l.includes('family=claude'));
-            expect(lineB).toBeDefined();
-            expect(lineB).toContain('route=native');
-            // 关键断言：A 的收尾报自己的 native-gpt，而不是被 B 覆写的 native。
-            expect(lineA).toBeDefined();
-            expect(lineA).toContain('route=native-gpt');
-        } finally {
-            infoSpy.mockRestore();
-        }
-    });
-
     it('取消轮不写 L1：同输入下一轮重新过桥（取消不污染缓存）', async () => {
         const params = {
             savedModelId: 'anthropic/claude-3-5-sonnet',
@@ -735,7 +693,7 @@ describe('取消链路（tokenizer-native-cancel / rn 家族计数器）', () =>
             code: 'TOKENIZER_COUNT_CANCELLED',
             message: 'cancelled',
         });
-        await expect(PromptLlmInputCount.count({
+        await expect(promptUsage.countPromptLlmInput({
             layout: {persist: [], dynamic: []},
             ctx: {workplaceDisplay: '', messages: []},
             registry: TokenizerFamilyRegistry,

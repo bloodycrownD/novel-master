@@ -8,7 +8,7 @@ import type {
     ProjectDto,
     ProjectRenameRequest,
 } from "../../../../shared/ipc-types.js";
-import { Result } from "@novel-master/core/errors";
+import { Result } from "@novel-master/core/common";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { IpcResults } from "../ipc-result.js";
 

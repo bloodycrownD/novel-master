@@ -1,7 +1,7 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  WorkplaceServiceFactory  } from "@novel-master/core/workplace";
+import {  WorkplaceServiceFactory  } from "@novel-master/core/factory";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

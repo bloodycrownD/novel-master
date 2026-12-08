@@ -6,9 +6,11 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Result} from '@novel-master/core/errors';
-import {STORED_CONFIG_LABELS} from '@novel-master/core/stored-config-validity';
-import {coreT} from '@/i18n/core';
+import {Result} from '@novel-master/core/common';
+import {agentStoredConfigService} from '@novel-master/core/service/agent';
+
+const STORED_CONFIG_LABELS = agentStoredConfigService.storedConfigLabels;
+import {coreT} from '@/lib/infra/i18n/core';
 import {UiHost} from './helpers/ui-test-utils';
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12};
@@ -23,7 +25,15 @@ const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 // 固定引用：hook 的 useCallback 以 agents 对象为依赖，get() 每次返回新对象会无限重跑加载。
-const mockAgents = {registry: {getRawWire: mockGetRawWire, listAgentIds: mockListAgentIds, delete: jest.fn()}, state: {getCurrentModelId: jest.fn().mockResolvedValue(null)}, providers: {list: jest.fn().mockResolvedValue(Result.ok([]))}, providerModels: {savedList: jest.fn().mockResolvedValue([]), getSavedById: jest.fn().mockResolvedValue(null)}, exportYaml: jest.fn(), importYaml: jest.fn()};
+// agents 服务的存储配置五件照真实实现形态补：核心包 agentStoredConfigService 的同名转调。
+const mockStoredConfigParts = {
+    storedConfigHealth: agentStoredConfigService.storedConfigHealth.bind(agentStoredConfigService),
+    storedConfigInvalidReason: agentStoredConfigService.storedConfigInvalidReason.bind(agentStoredConfigService),
+    buildDefaultAgentDefinition: agentStoredConfigService.buildDefaultAgentDefinition.bind(agentStoredConfigService),
+    storedConfigLabels: agentStoredConfigService.storedConfigLabels,
+    agentListLabels: agentStoredConfigService.agentListLabels,
+};
+const mockAgents = {registry: {getRawWire: mockGetRawWire, listAgentIds: mockListAgentIds, delete: jest.fn()}, state: {getCurrentModelId: jest.fn().mockResolvedValue(null)}, providers: {list: jest.fn().mockResolvedValue(Result.ok([]))}, providerModels: {savedList: jest.fn().mockResolvedValue([]), getSavedById: jest.fn().mockResolvedValue(null)}, exportYaml: jest.fn(), importYaml: jest.fn(), ...mockStoredConfigParts};
 jest.mock('@/lib/service/services', () => ({Services: {get: () => ({agents: mockAgents})}}));
 
 jest.mock('@react-navigation/native', () => ({useNavigation: () => ({goBack: mockGoBack, push: jest.fn()})}));

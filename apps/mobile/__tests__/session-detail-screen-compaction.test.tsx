@@ -19,7 +19,8 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 
-import {ABORT_KEY, AbortRegistryFactory} from '@novel-master/core/abort';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
+import {AbortRegistryFactory} from '@novel-master/core/factory';
 
 const mockSessionsGet = jest.fn(async () => ({
     ok: true as const,
@@ -38,8 +39,10 @@ const mockShowToast = jest.fn();
 const mockGetHideStartDepth = jest.fn();
 const mockRunCompaction = jest.fn();
 
-jest.mock('@novel-master/core/compaction', () => ({
-    Compaction: {run: (...args: unknown[]) => mockRunCompaction(...args)},
+// 压缩本体导出面重组：core 的 Compaction.run 改名 DefaultCompactionRunService.runCompaction
+// （api/service/compaction-conditions），替身随新形态，spy 面不变。
+jest.mock('@novel-master/core/service/compaction-conditions', () => ({
+    DefaultCompactionRunService: {runCompaction: (...args: unknown[]) => mockRunCompaction(...args)},
 }));
 
 const mockRuntime = {
@@ -113,7 +116,7 @@ jest.mock('@/lib/errors/toast-message', () => {
     return {...legacy, ToastMessage: {toast: legacy.toastMessage}};
 });
 
-jest.mock('@/lib/service/chat/chat-agent-meta', () => {
+jest.mock('@/lib/logic/chat/chat-agent-meta', () => {
     const legacy = {
     loadChatAgentMeta: (...args: unknown[]) => mockLoadChatAgentMeta(...args),
     isAgentLocked: (agentMeta: {source?: string} | undefined) => agentMeta == null,
@@ -132,7 +135,7 @@ jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({agentActivity: {isActive: () => false}})},
 }));
 
-jest.mock('@/lib/service/projects/project-composer-status.service', () => {
+jest.mock('@/lib/service/projects/impl/project-composer-status.service', () => {
     const legacy = {
     refreshComposerStatusAfterFloorOrCompaction: jest.fn(async () => undefined),
 };
@@ -182,7 +185,7 @@ jest.mock('react-native', () => {
 });
 
 import {SessionDetailScreen} from '@/screens/chat/SessionDetailScreen';
-import type {ChatAgentMeta} from '@/lib/service/chat/chat-agent-meta';
+import type {ChatAgentMeta} from '@/lib/logic/chat/chat-agent-meta';
 
 function meta(): ChatAgentMeta {
     return {

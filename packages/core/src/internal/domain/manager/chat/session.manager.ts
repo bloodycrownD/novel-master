@@ -4,36 +4,52 @@
  * 自 api/service/chat/impl/session.service 整体下沉（core-api-internal 阶段二裁定五）：
  * 方法体原样搬家只换宿主；应用侧经 api 门面 DefaultSessionService 转调本类，
  * 内部消费方（run-agent-turn 的建子会话等）直接注入本管理器。
- * 同域 SessionCopyMachine / SessionTreeDeletion 随迁同函数域，引用不变。
+ * 同域 SessionCopyMachine 随迁同函数域，引用不变。
  *
  * @module domain/manager/chat/session.manager
  */
 
-import { Random } from "@/internal/common/random.js";
-import { ErrorGuards } from "@/internal/errors/guards.js";
+import { Random } from "@/api/common/random.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import type { ChatSession } from "@/internal/domain/model/chat/session.js";
-import type { SessionAgentConfig, SessionAgentConfigPatch } from "@/internal/domain/model/chat/session-agent-config.js";
+import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
+import type { ChatSession } from "@/api/model/chat/session.js";
+import type { SessionAgentConfig, SessionAgentConfigPatch } from "@/api/model/chat/session-agent-config.js";
 import { sessionAgentConfigSchema } from "@/internal/domain/model/chat/session-agent-config.schema.js";
 import type { ProjectRepository } from "@/internal/domain/repo/chat/port/project.port.js";
 import type { SessionRepository } from "@/internal/domain/repo/chat/port/session.port.js";
 import type { MessageRepository } from "@/internal/domain/repo/chat/port/message.port.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import { SessionCopyMachine } from "@/internal/domain/manager/chat/session-copy-machine.manager.js";
-import { SessionTreeDeletion } from "@/internal/domain/manager/chat/session-tree-deletion.manager.js";
-import { TemplatePullServiceFactory } from "@/internal/bootstrap/template/create-template-pull-service.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import { SerializationDecode } from "@/internal/common/serialization/decode.js";
-import { SessionKkvServiceFactory } from "@/internal/bootstrap/session-kkv/create-session-kkv-service.js";
+import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
+import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
+import { ChatEntity } from "@/internal/domain/component/chat/rename-chat-entity.js";
+import { DefaultTemplatePullService } from "@/internal/domain/manager/template/template-pull.manager.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import { SerializationDecode } from "@/api/common/serialization/decode.js";
+import { createSessionKkvService } from "@/internal/domain/repo/session-kkv/create-session-kkv-service.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import { SessionWorkspaceInit } from "@/internal/domain/manager/template/initialize-session-workspace.manager.js";
-import { AgentRunShared } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
-import { ChatServiceFactory } from "@/internal/bootstrap/chat/chat-service-factory.js";
+import { createSessionRepoDeps } from "@/internal/domain/manager/chat/session-repo-deps.manager.js";
 
 /** 永远写非 null wire JSON（agentId 必填，schema 校验已保证非空）。toWire 失败沿 `Result.err` 上递（五期门⑦）。 */
 function serializeSessionAgentConfigForStorage(config: SessionAgentConfig): Result<string, AppError> {
     return sessionAgentConfigSchema.toWire(config).map((wire) => JSON.stringify(wire));
+}
+
+/** 会话与其全部子孙的 id（不过滤已标记行）：软删标记与 run_state 清理都按这棵树执行。 */
+async function collectSubtreeIds(sessions: SessionRepository, roots: readonly string[]): Promise<string[]> {
+    const all: string[] = [];
+    const queue = [...roots];
+    while (queue.length > 0) {
+        const id = queue.shift()!;
+        all.push(id);
+        for (const child of await sessions.listAllByParentSession(id)) {
+            queue.push(child.id);
+        }
+    }
+    return all;
 }
 
 /** Dependencies for {@link DefaultSessionManager}. */
@@ -88,11 +104,16 @@ export class DefaultSessionManager {
         if (project == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `project not found: ${projectId}`, kind: "project", id: projectId }));
         }
-        // 复制 workspace 当前 agentId + modelId 落到新会话；agentId 缺失回落 registry 首项。
+        // 复制 workspace 当前 agentId + modelId 落到新会话：state 优先，缺失时回落
+        // registry 首项（首项固定 general（valid 文件）；general 缺失/损坏时回落退到
+        // 下一个真实 agent，由 registry 的合并清单保证）。
         // 读取放在事务外：state / agentRegistry 走的是另一套表，不需要在 chat_session 事务内同步。
-        const agentIdResult = await AgentRunShared.resolveWorkspaceForNewSession({ state: this.deps.state, agentRegistry: this.deps.agentRegistry }, projectId);
-        if (!agentIdResult.ok) return Result.err(agentIdResult.error);
-        const agentId = agentIdResult.value;
+        const fromState = await this.deps.state.getCurrentAgentId();
+        if (!fromState.ok) return Result.err(fromState.error);
+        let agentId = fromState.value;
+        if (agentId == null || agentId === "") {
+            agentId = (await this.deps.agentRegistry.listAgentIds(projectId))[0];
+        }
         if (agentId == null || agentId === "") {
             return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { descriptor: { key: "error.chat.session_create_agent_missing" } }));
         }
@@ -104,7 +125,7 @@ export class DefaultSessionManager {
         if (!serialized.ok) return Result.err(serialized.error);
         const configJson = serialized.value;
         const createTransaction = this.deps.conn.transaction(async (tx) => {
-            const r = ChatServiceFactory.createRepoDeps(tx);
+            const r = createSessionRepoDeps(tx);
             const now = Date.now();
             const session: ChatSession = {
                 id: Random.uuid(),
@@ -128,6 +149,7 @@ export class DefaultSessionManager {
         return Result.ok(await createTransaction);
     }
 
+    // nm-style: keep-public — runtime-slice 端口声明的管理器方法：run-agent-turn 发送编排两处经 Pick 窄切片建子会话，测试经接口大量消费。
     async createSubSession(parentSessionId: string, projectId: string, title?: string | null): Promise<Result<ChatSession, AppError>> {
         // 子会话不初始化任何工作区：文件只有一个工作区（父 session VFS），子 agent
         // 的工具操作由 runChildAgent 装配期直接指向父 session scope。这里只 insert
@@ -159,18 +181,16 @@ export class DefaultSessionManager {
     }
 
     async rename(id: string, title: string): Promise<Result<ChatSession, AppError>> {
-        const trimmed = title.trim();
-        if (trimmed.length === 0) {
-            return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: "session title must not be empty" }));
-        }
-        const existing = await this.get(id);
-        if (!existing.ok) return existing;
-        const updatedAtMs = Date.now();
-        const updated = await this.deps.sessions.updateTitle(id, trimmed, updatedAtMs);
-        if (!updated) {
-            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${id}`, kind: "session", id }));
-        }
-        return Result.ok({ ...existing.value, title: trimmed, updatedAtMs });
+        return ChatEntity.rename({
+            id,
+            rawName: title,
+            field: "title",
+            emptyDetail: "session title must not be empty",
+            kind: "session",
+            notFoundDetail: `session not found: ${id}`,
+            getExisting: () => this.get(id),
+            update: (sessionId, trimmed, updatedAtMs) => this.deps.sessions.updateTitle(sessionId, trimmed, updatedAtMs),
+        });
     }
 
     /**
@@ -183,30 +203,60 @@ export class DefaultSessionManager {
     async delete(ids: readonly string[]): Promise<Result<void, AppError>> {
         const unique = [...new Set(ids)];
         if (unique.length === 0) return Result.ok(undefined);
-        // 事务回调内的域失败走「抛错回滚」；到本方法边界把**域失败**收进 Err——
-        // 签名承诺 Result，调用方按 `!r.ok` 消费（RB4b 边界转码，
-        // ErrorGuards.unwrapTxDomainError：过驱动事务边界后 AppError 被包进 TdbcError.cause）。
-        try {
-            await this.deps.conn.transaction(async (tx) => {
-                await SessionTreeDeletion.deleteTrees(tx, unique);
-            });
-        } catch (cause) {
-            const domain = ErrorGuards.unwrapTxDomainError(cause);
-            if (domain != null) return Result.err(domain);
-            // 非域异常（DB 故障等基础设施失败）包 INFRA 收进 Err：本方法承诺 Result，不再 reject。
-            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: cause instanceof Error ? cause.message : String(cause) }, { cause }));
-        }
-        return Result.ok(undefined);
+        // 事务回调内的域失败走「抛错回滚」；到 helper 边界把**域失败**收进 Err——
+        // 签名承诺 Result，调用方按 `!r.ok` 消费（RB4b 边界转码收在
+        // TdbcTransaction.runForResult 内：ErrorGuards.unwrapTxDomainError 沿 cause 链解包，
+        // 过驱动事务边界后 AppError 被包进 TdbcError.cause）。
+        // 整树软删事务体，整批成功或整批失败：任一 id 不存在 / 已标记，或树内任一会话
+        // 仍处于 starting/running，抛错整体回滚，一个会话都不标记。
+        const marked = await TdbcTransaction.runForResult(this.deps.conn, async (tx) => {
+            const sessions = new SqliteSessionRepository(tx);
+            const alive = await sessions.countAlive(unique);
+            if (alive !== unique.length) {
+                // nm-throw: keep — 事务体契约是「已在事务内」，会话不存在/已标记即抛错整体回滚；事务回调通道没有 Result 形态可改
+                throw new AppError("CHAT_NOT_FOUND", { detail: `session not found or already deleted: ${unique.join(",")}`, kind: "session", id: unique.join(",") });
+            }
+            // 整树展开（不过滤已删行）后一次计数判忙碌；命中再逐树定位第一个生成中（starting/running）的会话 id。
+            const treeIds = await collectSubtreeIds(sessions, unique);
+            const runStates = new SqliteSessionRunStateRepository(tx);
+            if (await runStates.countActiveBySessionIds(treeIds) > 0) {
+                let busyId: string | undefined;
+                for (const root of unique) {
+                    for (const id of await collectSubtreeIds(sessions, [root])) {
+                        const state = await runStates.get(id);
+                        if (state != null && (state.status === "starting" || state.status === "running")) {
+                            busyId = id;
+                            break;
+                        }
+                    }
+                    if (busyId != null) break;
+                }
+                if (busyId == null) {
+                    // nm-throw: keep — 事务内失败必须抛错驱动回滚：计数>0 却定位不到生成中的会话，是读与计数之间行被并发改写的不变量破坏；静默放行会误删生成中的会话
+                    throw new AppError("INFRA_UNEXPECTED_ERROR", { detail: "countActiveBySessionIds > 0 but no starting/running session found" });
+                }
+                // nm-throw: keep — 仍有生成中会话即抛错整体回滚（SESSION_BUSY 是调用方要透给 UI 的业务态）；事务回调通道没有 Result 形态可改
+                throw new AppError("SESSION_BUSY", { detail: `session still generating: ${busyId}`, id: busyId });
+            }
+            await sessions.markDeleted(treeIds, Date.now());
+            // 留着 settled 行会在重启水合时生成幽灵 interrupted 单元（项目 delete 同款）。
+            for (const id of treeIds) await runStates.deleteBySession(id);
+        });
+        // 数据清理由 maintenance 的 purge-deleted 任务后台完成：事务提交成功后安排，
+        // 调度器 setImmediate 脱离调用栈（同一任务、同一 after-commit 时机）；必须传
+        // 根连接——事务连接在提交后失效，任务拿它跑会在驱动层报错。
+        if (marked.ok) Maintenance.schedule(this.deps.conn, "purge-deleted");
+        return marked;
     }
 
     /** nm-style: keep-public — SessionService 端口方法（runtime.sessions 跨端契约）；树复制权威在 TemplatePullService。 */
     async pullSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {
-        return TemplatePullServiceFactory.create(this.deps.conn).pullSessionTemplate(sessionId);
+        return new DefaultTemplatePullService(this.deps.conn).pullSessionTemplate(sessionId);
     }
 
     /** nm-style: keep-public — SessionService 端口方法（runtime.sessions 跨端契约）；树复制权威在 TemplatePullService。 */
     async pushSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {
-        return TemplatePullServiceFactory.create(this.deps.conn).pushSessionTemplate(sessionId);
+        return new DefaultTemplatePullService(this.deps.conn).pushSessionTemplate(sessionId);
     }
 
     async getComposerDraftJson(id: string): Promise<Result<string | null, AppError>> {
@@ -270,7 +320,7 @@ export class DefaultSessionManager {
         // 口径收窄：只比较 overlay merge 前后真正变化的字段，避免把「patch 里
         // 出现但值相同」的无效写也清掉（那会让收窄白写，还多一次 KKV 写）。
         if (config.agentId !== baseline.value.agentId || config.modelId !== baseline.value.modelId) {
-            await SessionApiPromptTokenEntry.invalidate(SessionKkvServiceFactory.create(this.deps.conn), id);
+            await SessionApiPromptTokenEntry.invalidate(createSessionKkvService(this.deps.conn), id);
         }
         return Result.ok(config);
     }
@@ -309,7 +359,18 @@ export class DefaultSessionManager {
             copySourceSessionId: src.id,
             copySourceSeq: boundarySeq,
         };
-        const copyTransaction = this.deps.conn.transaction(async (tx) => SessionCopyMachine.createPlaceholderInTransaction(tx, { source: src, placeholder }));
+        // 占位事务体（**已在事务内**）：insert `copying` 占位 + 继承源会话
+        // agent_config_json（v2 后 agentId 必填，源不会是 NULL）。
+        const copyTransaction = this.deps.conn.transaction(async (tx) => {
+            const sessions = new SqliteSessionRepository(tx);
+            await sessions.insert(placeholder);
+            // agent_config_json：继承源会话配置（v2 后 agentId 必填，源不会是 NULL）。
+            const sourceAgentConfigJson = await sessions.getSessionAgentConfig(src.id);
+            if (sourceAgentConfigJson != null) {
+                await sessions.setSessionAgentConfig(placeholder.id, sourceAgentConfigJson, placeholder.createdAtMs);
+            }
+            return placeholder;
+        });
         return Result.ok(await copyTransaction);
     }
 

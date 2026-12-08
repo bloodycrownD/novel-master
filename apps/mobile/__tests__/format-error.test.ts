@@ -1,5 +1,5 @@
-import {TdbcError} from '@novel-master/core';
-import {AppError} from '@novel-master/core/errors';
+import {TdbcError} from '@novel-master/core/driver/tdbc';
+import {AppError} from '@novel-master/core/common';
 import {FormatError} from '@/lib/errors/format-error'
 
 describe('formatError (T4)', () => {

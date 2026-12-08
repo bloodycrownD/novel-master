@@ -14,8 +14,10 @@ import {readFileSync} from 'fs';
 import {join} from 'path';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {ABORT_KEY, AbortError, AbortRegistryFactory} from '@novel-master/core/abort';
-import {createStorageService} from '@/lib/service/storage/storage.service';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
+import {AbortError} from '@novel-master/core/common';
+import {AbortRegistryFactory} from '@novel-master/core/factory';
+import {createStorageService} from '@/lib/service/storage/impl/storage.service';
 import {Services} from '@/lib/service/services';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {StorageConfigScreen} from '@/screens/storage/StorageConfigScreen';
@@ -53,20 +55,20 @@ jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-jest.mock('@/lib/service/storage/db-backup.service', () => ({
+jest.mock('@/lib/service/storage/impl/db-backup.service', () => ({
     createDbBackupService: () => ({exportViaPicker: () => mockExportDatabaseBackup(), importViaPicker: () => mockImportDatabaseBackup()}),
 }));
 
 // 维护成员的实现就在存储服务里：桩打在它的下游（core 维护链、库文件体积采样、仓储）上。
-jest.mock('@novel-master/core', () => ({
-    DbMaintenance: {create: () => ({getStorageStats: async () => ({reclaimableBytes: 1024}), runDatabaseMaintenance: (...args: unknown[]) => mockRunDatabaseMaintenance(...args)})},
+jest.mock('@novel-master/core/service/maintenance', () => ({
+    MaintenanceService: {storageStats: async () => ({reclaimableBytes: 1024}), runMaintenance: (...args: unknown[]) => mockRunDatabaseMaintenance(...args)},
 }));
 jest.mock('@/lib/infra/db/db-file-path', () => ({MobileDatabaseFilePath: {resolve: async () => '/db/novel_master'}}));
 jest.mock('@/lib/repository/repositories', () => ({Repositories: {get: () => ({fileIo: {blobFs: () => ({stat: async () => ({size: '2048'})})}})}}));
 
-jest.mock('@/lib/service/storage/log-export', () => ({LogExport: {export: () => mockExportMobileLogs()}}));
+jest.mock('@/lib/service/storage/impl/log-export', () => ({LogExport: {export: () => mockExportMobileLogs()}}));
 
-jest.mock('@/lib/service/cloud-sync/cloud-sync-config.store', () => ({
+jest.mock('@/lib/service/cloud-sync/impl/cloud-sync-config.service', () => ({
     createCloudSyncConfigStore: () => ({getLocalStatus: () => mockGetCloudSyncLocalStatus()}),
 }));
 

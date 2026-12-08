@@ -33,10 +33,11 @@ describe("expression", () => {
             SqlTemplateExpression.normalize('status == "or"'),
             'status == "or"',
         );
-        assert.equal(
-            SqlTemplateExpression.bindToContext("type == 'not'"),
-            "__ctx__.type == 'not'",
-        );
+        // 字面量里的 not 不被改写（改写会拼出非法表达式使求值失败）、标识符绑定到上下文：
+        // type 取字符串 'not'，等值比较成立即证明两侧都原样到达求值器。
+        const bound = SqlTemplateExpression.evaluateTest("type == 'not'", [{ type: "not" }]);
+        assert.ok(bound.ok);
+        assert.equal(bound.value, true);
     });
 
     it("evaluates comparisons against literal and/or", () => {

@@ -17,8 +17,8 @@ import { register } from "node:module";
 import { describe, it } from "node:test";
 
 import type { UsageStatsFilterDto } from "../shared/ipc-types.js";
-import { AppError } from "@novel-master/core/errors";
-import { Result } from "@novel-master/core/errors";
+import { AppError } from "@novel-master/core/common";
+import { Result } from "@novel-master/core/common";
 
 register(new URL("./usage-stats-runtime-hook.mjs", import.meta.url));
 const { UsageStats } = await import(

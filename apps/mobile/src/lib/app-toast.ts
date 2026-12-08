@@ -12,13 +12,13 @@ const toastSlot = {
     sink: null as AppToastSink | null,
 };
 
-export namespace AppToast {
-    export function registerSink(next: AppToastSink | null): void {
+export const AppToast = {
+    registerSink(next: AppToastSink | null): void {
         toastSlot.sink = next;
-    }
+    },
 
     /** kind 的判定口径见 ToastKind 的注释。 */
-    export function show(message: string, kind: ToastKind = 'info'): void {
+    show(message: string, kind: ToastKind = 'info'): void {
         toastSlot.sink?.(message, kind);
-    }
-}
+    },
+} as const;

@@ -13,7 +13,7 @@
 import React, {useCallback, useState} from 'react';
 import {Pressable, ScrollView, Text, View} from 'react-native';
 import {TokenFormat} from '@novel-master/core/common';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {stackedBarsStyles as styles, CHART_HEIGHT} from '@/styles/ui/charts/StackedBars.styles';
 
 interface StackedBarsDatum {

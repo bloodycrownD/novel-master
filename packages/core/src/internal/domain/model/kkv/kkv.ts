@@ -6,8 +6,8 @@
  * @module domain/model/kkv/kkv.port
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 
 /**
  * Module-scoped key-value store.

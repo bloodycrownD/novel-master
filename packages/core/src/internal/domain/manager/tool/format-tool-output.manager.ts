@@ -12,9 +12,9 @@
  */
 
 import { VfsErrorForLlm } from "@/internal/domain/component/vfs/format-vfs-error-for-llm.js";
-import { AppErrorOps } from "@/internal/errors/app-error.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import { ErrorGuards, isVfsError } from "@/internal/errors/guards.js";
+import { AppErrorOps } from "@/api/common/errors/app-error.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { ErrorGuards, isVfsError } from "@/api/common/errors/guards.js";
 import { TdbcError } from "@/internal/infra/tdbc/index.js";
 import type { ZodIssue } from "zod";
 
@@ -63,10 +63,20 @@ export const ToolOutput = {
         return parts.join("\n\n");
     },
 
-    /** Detects read tool output (including truncated). */
+    /**
+     * Detects read tool output (including truncated).
+     * nm-style: keep-public — read 形态契约谓词（path+content+totalLines+returnedLines+truncated
+     * 五字段同型才算 read）：formatForLlm 分派序首位，互斥性由 curl-tool.test 反向断言锁定
+     * （curl 输出不得误撞）；内联会把分派状态机的谓词层拆进格式化编排。
+     */
     isRead: (rec: Record<string, unknown>): boolean => typeof rec.path === "string" && typeof rec.content === "string" && typeof rec.totalLines === "number" && typeof rec.returnedLines === "number" && typeof rec.truncated === "boolean",
 
-    /** Detects vfs grep tool output (excludes chat_grep). */
+    /**
+     * Detects vfs grep tool output (excludes chat_grep).
+     * nm-style: keep-public — grep 形态契约谓词：matches 数组 + 排除 chat_grep 三字段
+     * （messageId/seq/hidden）是「vfs grep 与聊天 grep 输出互斥」的判定契约，curl-tool.test
+     * 反向断言锁定；多分支守卫内联进 formatForLlm 的 if 条件承载不了。
+     */
     isGrep: (rec: Record<string, unknown>): boolean => {
         if (!Array.isArray(rec.matches) || typeof rec.total !== "number" || typeof rec.truncated !== "boolean") {
             return false;
@@ -89,7 +99,11 @@ export const ToolOutput = {
         return typeof match.path === "string" && typeof match.line === "number" && typeof match.column === "number" && typeof match.excerpt === "string";
     },
 
-    /** Detects glob tool output. */
+    /**
+     * Detects glob tool output.
+     * nm-style: keep-public — glob 形态契约谓词（paths 数组 + 排除 entries/matches 防与
+     * fs ls / grep 形态误撞）：formatForLlm 分派序中的互斥判定，curl-tool.test 反向断言锁定。
+     */
     isGlob: (rec: Record<string, unknown>): boolean => Array.isArray(rec.paths) && typeof rec.total === "number" && typeof rec.truncated === "boolean" && !Array.isArray(rec.entries) && !Array.isArray(rec.matches),
 
     /**
@@ -98,10 +112,14 @@ export const ToolOutput = {
    * 正常形态：`engine` 字符串 + `results` 数组（空结果集也是正常形态；
    * 非空时首元素须具备 title/url/snippet 三字段）或 `results` 字符串
    * （模板引擎透传形态：提取结果的 JSON 文本，attempts 仍可叠加）；
-   * 落盘形态：`savedPath` + `message` +
-   * `engine`。未配置提示是纯字符串输出，不经过本守卫
-   * （formatForLlm 对 string 直通）。
-   */
+     * 落盘形态（overflow-sink Step 6 接线后出现）：`savedPath` + `message` +
+     * `engine`。未配置提示是纯字符串输出，不经过本守卫
+     * （formatForLlm 对 string 直通）。
+     *
+     * nm-style: keep-public — search 双形态契约谓词（正常 results 形态 / savedPath 落盘
+     * 形态 / results 字符串透传形态三选一）：search-tool.test 直接锁守卫真值（空结果集
+     * 命中、curl 形态不误撞）；多分支守卫内联进 formatForLlm 承载不了。
+     */
     isSearch: (rec: Record<string, unknown>): boolean => {
         if (typeof rec.engine !== "string") {
             return false;
@@ -131,10 +149,14 @@ export const ToolOutput = {
     /**
    * Detects curl tool output.
    *
-   * 守卫要求 url + finalUrl + status + body + truncated 同时类型匹配；
-   * 现有工具输出均无 url 字段，不会误撞 read / grep / glob / fs 形状。
-   * method 不入守卫（curl 升级前的历史输出无该字段，formatter 缺省 GET）。
-   */
+     * 守卫要求 url + finalUrl + status + body + truncated 同时类型匹配；
+     * 现有工具输出均无 url 字段，不会误撞 read / grep / glob / fs 形状。
+     * method 不入守卫（curl 升级前的历史输出无该字段，formatter 缺省 GET）。
+     *
+     * nm-style: keep-public — curl 形态契约谓词（url+finalUrl+status+body+truncated
+     * 同型才算 curl）：与 read 形态的互斥性由 curl-tool.test / search-tool.test 双向
+     * 反向断言锁定（read 输出不得误撞 curl、curl 输出不得误撞 read/grep/glob）。
+     */
     isCurl: (rec: Record<string, unknown>): boolean => typeof rec.url === "string" && typeof rec.finalUrl === "string" && typeof rec.status === "number" && typeof rec.body === "string" && typeof rec.truncated === "boolean",
 
     /**

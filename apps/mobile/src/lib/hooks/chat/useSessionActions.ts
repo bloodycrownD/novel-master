@@ -4,13 +4,13 @@
  * `SESSION_BUSY` 用带会话名的守卫提示，其余走通用失败文案。
  */
 import {useCallback, useState} from 'react';
-import type {ChatSession} from '@novel-master/core/chat';
-import {Result, type AppError} from '@novel-master/core/errors';
+import type {ChatSession} from '@novel-master/core/model/chat';
+import {Result, type AppError} from '@novel-master/core/common';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
-import {coreT} from '@/i18n/core';
-import type {SessionsService} from '@/lib/service/chat/sessions.service';
+import {coreT} from '@/lib/infra/i18n/core';
+import type {SessionsService} from '@/lib/service/chat/port/sessions.port';
 
 export type UseSessionActionsParams = {
     service: SessionsService;

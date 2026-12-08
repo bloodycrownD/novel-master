@@ -13,17 +13,22 @@
  * 3. **取消是唯一的异常通道**：桥识别到 Kotlin 的 TOKENIZER_COUNT_CANCELLED
  *    reject 时抛 core `TokenCountCancelledError`，本实现**不得**把它当成「原生
  *    返回 null」而落进兜底重算——那等于先占原生队列再烧一次 JS 线程，比不取消
- *    更贵。await 链上没有任何把异常折算成读数的 catch：异常穿透到 manager 与
- *    调用方（tokenizer-native-cancel 不变量）。
+ *    更贵。await 链上没有任何把异常折算成读数的 catch（唯一的 catch 是探针日志
+ *    壳，记完原样再抛）：异常穿透到 manager 与调用方（tokenizer-native-cancel
+ *    不变量）。
  *
  * 原生档整串一次算完（Android 侧整串计数、不切块），**不消费注入的 L2 块缓存
  * 端口**；L1 整串缓存的上移拦截在 manager（命中不过桥）。
  *
  * @module tokenizer-driver-rn/impl/native-family-counter
  */
-import { ChunkCount, type TokenCountReading, type TokenCounter } from "@novel-master/core/tokenizer";
-import type { TokenCounterFactoryDeps } from "@novel-master/core/nmtp";
-import type { TokenizerFamily } from "@novel-master/core/tokenizer";
+import { type TokenCountReading, type TokenCounter } from "@novel-master/core/driver/nmtp";
+import { createPromptUsage } from "@novel-master/core/factory";
+
+const promptUsage = createPromptUsage();
+
+import type { TokenCounterFactoryDeps } from "@novel-master/core/driver/nmtp";
+import type { TokenizerFamily } from "@novel-master/core/driver/nmtp";
 import { AndroidNativeBridge } from "../android-native-bridge.js";
 import { EncodingCache } from "./encoding-cache.js";
 import { CounterShared } from "./counter-shared.js";
@@ -60,7 +65,7 @@ export class NativeFamilyCounter implements TokenCounter {
         // 家族名：这里跑的是 cl100k 近似，不是该家族的真 tokenizer。报家族名会让
         // 压缩阈值把它当成「家族级精确读数」而不乘 0.85 安全系数，等于拿一个近似
         // 值卡精确阈值——而 cl100k 对 claude/glm 这类非 OpenAI 家族本就有偏差。
-        const count = ChunkCount.approximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), CounterShared.newProbe());
+        const count = promptUsage.countChunksApproximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), CounterShared.newProbe());
         return { tokenCount: count, estimated: true };
     }
 }

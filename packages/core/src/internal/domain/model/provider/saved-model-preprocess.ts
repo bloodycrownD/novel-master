@@ -4,7 +4,7 @@
  * @module domain/model/provider/saved-model-preprocess
  */
 
-import type { ThinkingLevel } from "./saved-model-settings.js";
+import type { ThinkingLevel } from "@/api/model/provider/saved-model-settings.js";
 
 export const SavedModelPreprocess = {
     /** dev-only：将未发布的 `thinking.enabled` 形态映射为 `thinkingLevel`。 */

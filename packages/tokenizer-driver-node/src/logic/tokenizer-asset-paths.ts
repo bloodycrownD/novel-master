@@ -10,7 +10,7 @@
  * @module tokenizer-driver-node/logic/tokenizer-asset-paths
  */
 
-import type { TokenizerFamily } from "@novel-master/core/tokenizer";
+import type { TokenizerFamily } from "@novel-master/core/driver/nmtp";
 
 /** Relative asset paths per tokenizer family (ST parity). */
 export namespace TokenizerAssetPaths {

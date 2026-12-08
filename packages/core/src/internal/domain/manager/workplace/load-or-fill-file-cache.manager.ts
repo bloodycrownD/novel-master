@@ -13,10 +13,10 @@
  * 下次重新回填。
  */
 
-import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
+import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
-import { CHARACTER_CARD_BLOB_COMPRESSED_GATE_BYTES, CHARACTER_CARD_MAX_SINGLE_FILE_BYTES } from "@/internal/domain/model/character-card/character-card-limits.js";
+import { CHARACTER_CARD_BLOB_COMPRESSED_GATE_BYTES, CHARACTER_CARD_MAX_SINGLE_FILE_BYTES } from "@/api/model/vfs/character-card-limits.js";
 import { RuleSnapshotCodec, type FileCachePayload, type WorkplaceDisplayStatus } from "../../component/rule-snapshot-codec/rule-snapshot-codec.js";
 
 export type LoadOrFillFileCacheDeps = {
@@ -31,9 +31,9 @@ export type LoadOrFillFileCacheDeps = {
 export interface FillFileCacheOptions {
     /**
    * `true` 时把「序列化 + 哈希 + 压缩 + 写回 file_cache」整段改成
-   * fire-and-forget 后台任务（推迟一个宏任务，见 {@link FileCache.scheduleBackfill}
-   * 里 JS 线程争抢的说明）：读到的内容立刻返回给组装路径，写回不再
-   * 挡在读者面前。
+   * fire-and-forget 后台任务（推迟一个宏任务，JS 线程争抢的说明见
+   * {@link FileCache.fillFromVfs} 内 defer 分支注释）：读到的内容立刻返回给
+   * 组装路径，写回不再挡在读者面前。
    *
    * 依据：写侧里 hash + deflate 是大头
    * （Hermes 上纯 JS deflate 更贵），而缓存只是加速层——读侧要的正文
@@ -97,6 +97,7 @@ export const FileCache = {
    * filename 档会做一次轻量 meta 探测（`vfs.findContentSize`，不读正文）拿真实
    * `mtimeMs`，避免组装时把 `1970-01-01` 假时间戳写进常驻提示词。
    */
+    // nm-style: keep-public — 「cache 命中即返回、miss 回填」是 file_cache 域的读策略契约：生产入口在 chat 域 attachment-hydrator（跨域唯一读入口，assemble 路径走 fillFromVfs 是另一条「已自行查过 cache」的管线）；内联会把本域读策略搬进 chat 域调用点，14 处测试也以它为入口验证命中/回填/降级语义。
     async loadOrFill(deps: LoadOrFillFileCacheDeps): Promise<FileCachePayload> {
         const key = RuleSnapshotCodec.fileCacheKey(deps.status, deps.path);
         const raw = await deps.sessionKkv.get(deps.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, key);
@@ -115,34 +116,11 @@ export const FileCache = {
    * @remarks 仅测试与显式需要确定性的调用方使用；循环取快照是因为回填
    * 落定前的清理回调才把条目移出集合，单次 `Promise.all` 会漏掉尾批。
    */
+    // nm-style: keep-public — 模块级共享状态 pendingBackfills 的唯一落定闸门：后台回填是 fire-and-forget（生产组装路径不 await），测试断言「缓存最终被回填」必须经它确定性等待；删掉它测试只能轮询/sleep，削弱确定性。
     async settlePendingBackfills(): Promise<void> {
         while (pendingBackfills.size > 0) {
             await Promise.all([...pendingBackfills]);
         }
-    },
-
-    /**
-   * 登记一个后台回填：rejection 静默吞掉，不留 unhandled。
-   *
-   * 为什么要推迟到宏任务（`setTimeout(0)`）而不是直接 `void write()`：
-   * `fflate` 的 `zlibSync` 是**同步 CPU** 工作，fire-and-forget 只是不 await
-   * 它，它照样占着同一条 JS 线程。冷态下 assemble 的 for 循环还在逐个
-   * `await vfs.read`，压缩插在中间会把后面的读全拖慢——实测（3 文件 6M 字符
-   * / Node 22，同一台机器）直接 `void write()` 是 375ms，推迟到宏任务后
-   * 128ms，逼近纯读的 108ms。推迟一个宏任务让本轮读链先跑完，正文先交到
-   * 读者手里，压缩随后在后台把缓存填上。
-   *
-   * file_cache 是纯加速层，写失败（连接关、域被并发清掉、blob 表写不进去）
-   * 的正确后果就是「下次组装重新回填」，不该把错误冒泡到宿主。
-   */
-    scheduleBackfill(write: () => Promise<void>): void {
-        const settled = new Promise<void>((resolve) => {
-            setTimeout(() => void write().then(resolve, resolve), 0);
-        });
-        pendingBackfills.add(settled);
-        void settled.then(() => {
-            pendingBackfills.delete(settled);
-        });
     },
 
     /**
@@ -194,7 +172,23 @@ export const FileCache = {
             return filled.payload;
         }
         if (options?.deferBackfillWrite === true) {
-            FileCache.scheduleBackfill(() => writeFileCache(deps, key, filled.payload));
+            // 后台回填：rejection 静默吞掉，不留 unhandled；file_cache 是纯加速层，
+            // 写失败（连接关、域被并发清掉、blob 表写不进去）的正确后果就是「下次
+            // 组装重新回填」，不该把错误冒泡到宿主。
+            // 为什么推迟到宏任务（setTimeout(0)）而不是直接 `void write()`：
+            // `fflate` 的 `zlibSync` 是**同步 CPU** 工作，fire-and-forget 只是不 await
+            // 它，它照样占着同一条 JS 线程。冷态下 assemble 的 for 循环还在逐个
+            // `await vfs.read`，压缩插在中间会把后面的读全拖慢——实测（3 文件 6M 字符
+            // / Node 22，同一台机器）直接 `void write()` 是 375ms，推迟到宏任务后
+            // 128ms，逼近纯读的 108ms。推迟一个宏任务让本轮读链先跑完，正文先交到
+            // 读者手里，压缩随后在后台把缓存填上。
+            const settled = new Promise<void>((resolve) => {
+                setTimeout(() => void writeFileCache(deps, key, filled.payload).then(resolve, resolve), 0);
+            });
+            pendingBackfills.add(settled);
+            void settled.then(() => {
+                pendingBackfills.delete(settled);
+            });
         } else {
             await writeFileCache(deps, key, filled.payload);
         }

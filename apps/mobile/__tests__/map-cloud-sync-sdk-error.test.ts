@@ -1,5 +1,5 @@
-import {AppError} from '@novel-master/core';
-import {CloudSyncSdkErrorMapper} from '@/lib/service/cloud-sync/map-cloud-sync-sdk-error';
+import {AppError} from '@novel-master/core/common';
+import {CloudSyncSdkErrorMapper} from '@/lib/logic/cloud-sync/map-cloud-sync-sdk-error';
 
 type MappingCase = {
     name: string;

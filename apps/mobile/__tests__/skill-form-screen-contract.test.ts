@@ -57,15 +57,15 @@ describe('SkillFormScreen ZIP 导入源码契约（CR D-1）', () => {
 });
 
 describe('SkillFormScreen 消费 core 单源与名称生成', () => {
-    it('经 skill-ui 再导出消费 SkillFrontMatterValues，无私有实现', () => {
-        expect(src).toMatch(/import \{SkillFrontMatterValues\} from '@\/lib\/logic\/skills\/skill-ui'/);
+    it('经 skill-ui 再导出消费 DefaultSkillDocService，无私有实现', () => {
+        expect(src).toMatch(/import \{DefaultSkillDocService\} from '@\/lib\/logic\/skills\/skill-ui'/);
         // 私有实现不存在：不得出现旧签名的函数定义
         expect(src).not.toMatch(/function withFrontMatterValues\(/);
     });
 
     it('skill-ui.ts 再导出来自 core 单源', () => {
         expect(skillUiSrc).toMatch(
-            /export \{SkillFrontMatterValues\} from '@novel-master\/core\/skills'/,
+            /export \{DefaultSkillDocService\} from '@novel-master\/core\/service\/skills'/,
         );
     });
 

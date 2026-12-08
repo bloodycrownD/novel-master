@@ -2,7 +2,7 @@
  * React Navigation param lists (prototype pageId → route names).
  */
 import type {NavigatorScreenParams} from '@react-navigation/native';
-import type {ComposerDraftTokenRange} from '@novel-master/core/chat';
+import type {ComposerDraftTokenRange} from '@novel-master/core/model/chat';
 
 export type MainTabParamList = {
     Chat: undefined;

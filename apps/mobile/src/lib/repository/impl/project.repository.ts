@@ -1,10 +1,6 @@
-import type {
-    ChatProject,
-    ChatSession,
-    ProjectService,
-    SessionService,
-} from '@novel-master/core/chat';
-import type {AppError, Result} from '@novel-master/core/errors';
+import type {ChatProject, ChatSession} from '@novel-master/core/model/chat';
+import type {ProjectService, SessionService} from '@novel-master/core/service/chat';
+import type {AppError, Result} from '@novel-master/core/common';
 import type {ProjectPort} from '../port/project.port';
 
 type SessionReader = Pick<

@@ -17,9 +17,10 @@ import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { CloudSyncPaths, type ObjectStoragePort } from "@novel-master/core";
+import { cloudSyncService as CoreCloudSyncService } from "@novel-master/core/service/cloud-sync";
+import { type ObjectStoragePort } from "@novel-master/core/driver/cloud-sync";
 import { Path } from "@novel-master/core/common";
-import { Result } from "@novel-master/core/errors";
+import { Result } from "@novel-master/core/common";
 import { CloudSyncService } from "../src/main/services/cloud-sync.service.js";
 import { DbBackupService } from "../src/main/services/db-backup.service.js";
 import { CloudSync } from "../src/main/ipc/handlers/cloud-sync.js";
@@ -40,7 +41,7 @@ function createMemoryRemote(initial: {
     const status: Record<string, unknown> = {
         schemaVersion: 1,
         rev: initial.rev,
-        snapshotKey: CloudSyncPaths.snapshotKey(PREFIX, initial.rev),
+        snapshotKey: CoreCloudSyncService.remotePaths.snapshotKey(PREFIX, initial.rev),
         snapshotSha256: initial.sha256,
         snapshotBytes: initial.snapshot.length,
         lock: null,
@@ -50,13 +51,13 @@ function createMemoryRemote(initial: {
         new TextEncoder().encode(JSON.stringify(status));
     return {
         async head(key: string) {
-            if (key === CloudSyncPaths.statusKey(PREFIX)) {
+            if (key === CoreCloudSyncService.remotePaths.statusKey(PREFIX)) {
                 return { exists: true, etag, bytes: encode().length };
             }
             return { exists: false };
         },
         async get(key: string) {
-            if (key === CloudSyncPaths.statusKey(PREFIX)) {
+            if (key === CoreCloudSyncService.remotePaths.statusKey(PREFIX)) {
                 return { body: encode(), etag };
             }
             return { body: initial.snapshot, etag: "snap-1" };

@@ -1,7 +1,7 @@
 import {  describe, it  } from "node:test";
 import assert from "node:assert/strict";
 import {  TokenCounterMode  } from "../../src/api/service/provider/impl/resolve-token-counter-mode-for-model.service.js";
-import type { ProviderModelService } from "../../src/api/service/provider/port.js";
+import type { ProviderModelService } from "../../src/api/service/provider/port/provider-model.port.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 
 function stubProviderModels(

@@ -5,10 +5,10 @@
  * stop 的 abort key、activity 快照。
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
-import type {ChatSession} from '@novel-master/core/chat';
-import type {SessionsServiceDeps} from '@/lib/service/chat/sessions.service';
+import type {ChatSession} from '@novel-master/core/model/chat';
+import type {SessionsServiceDeps} from '@/lib/service/chat/impl/sessions.service';
 
-const {createSessionsService} = require('@/lib/service/chat/sessions.service');
+const {createSessionsService} = require('@/lib/service/chat/impl/sessions.service');
 
 function makeSession(overrides: Partial<ChatSession> = {}): ChatSession {
     return {
@@ -44,7 +44,6 @@ function makeDeps() {
         subscribe: jest.fn(() => () => undefined),
         stop: jest.fn(() => true),
         evict: jest.fn(),
-        schedulePurge: jest.fn(),
     };
     return {deps, sessions};
 }

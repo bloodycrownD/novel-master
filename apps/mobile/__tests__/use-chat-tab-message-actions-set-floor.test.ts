@@ -5,7 +5,7 @@
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {type ChatMessageData} from '@novel-master/core/chat';
+import {type ChatMessageData} from '@novel-master/core/model/chat';
 
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
@@ -21,7 +21,7 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
     default: {setString: jest.fn()},
 }));
 
-jest.mock('@/lib/service/projects/project-composer-status.service', () => {
+jest.mock('@/lib/service/projects/impl/project-composer-status.service', () => {
     const legacy = {
     refreshComposerStatusAfterFloorOrCompaction: jest.fn(async () => undefined),
     refreshComposerStatusAfterSessionKkvCleared: jest.fn(async () => undefined),
@@ -29,7 +29,7 @@ jest.mock('@/lib/service/projects/project-composer-status.service', () => {
     return {...legacy, ProjectComposerStatusService: {refreshAfterFloorOrCompaction: legacy.refreshComposerStatusAfterFloorOrCompaction, refreshAfterSessionKkvCleared: legacy.refreshComposerStatusAfterSessionKkvCleared}};
 });
 
-jest.mock('@/lib/service/chat/message-rollback.service', () => {
+jest.mock('@/lib/service/chat/impl/message-rollback.service', () => {
     const legacy = {
     rollbackToMessage: jest.fn(),
 };

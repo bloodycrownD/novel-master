@@ -6,7 +6,7 @@
  * @module domain/component/vfs/action-xml-to-tool-uses
  */
 
-import { Coerce } from "@/internal/common/coerce.js";
+import { Coerce } from "@/api/common/coerce.js";
 import { UserVfsActionXml } from "./user-vfs-action-xml.js";
 
 export interface DerivedToolUseInput {
@@ -15,7 +15,11 @@ export interface DerivedToolUseInput {
 }
 
 export const ActionXmlToolUses = {
-    /** 解析 action XML 字符串，按序返回推导的 tool 名与 input（不含 id）。 */
+    /**
+     * 解析 action XML 字符串，按序返回推导的 tool 名与 input（不含 id）。
+     *
+     * nm-style: keep-public — action XML 方言 → tool_use 的映射表（write/edit/mkdir/delete/rename·move 五种 action 的 input 形状与 recursive 双形态收窄）是检查点恢复链的 wire 契约；唯一生产调用方 user-vfs-turn-view 是渲染侧消费，9 处测试逐 action 钉映射。
+     */
     toToolUses: (actionXml: string): DerivedToolUseInput[] => {
         const results: DerivedToolUseInput[] = [];
         for (const action of UserVfsActionXml.parseFromText(actionXml)) {

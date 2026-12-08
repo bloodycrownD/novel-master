@@ -5,13 +5,13 @@
  */
 import React from 'react';
 import {IconButton} from 'react-native-paper';
-import type {ChatSession} from '@novel-master/core/chat';
-import {coreT} from '@/i18n/core';
+import type {ChatSession} from '@novel-master/core/model/chat';
+import {coreT} from '@/lib/infra/i18n/core';
 import {Badge} from '@/ui/badge/Badge';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {ListCard} from '@/ui/list-card/ListCard';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import type {SessionBadge} from '@/lib/service/chat/types';
+import type {SessionBadge} from '@/lib/model/chat/session-row';
 import {SessionRowMenu} from '@/components/chat/SessionRowMenu';
 
 type Props = {

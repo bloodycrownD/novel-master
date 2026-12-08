@@ -4,7 +4,7 @@
  * @module domain/manager/depth/resolve-hide-message-range
  */
 
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 import { ChatMessage } from "@/internal/domain/component/chat/message/chat-message.js";
 import type { DepthSlice } from "../../component/depth/depth-slice.js";
 

@@ -18,7 +18,8 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import { afterEach, describe, it } from "node:test";
 
-import { Result } from "@novel-master/core/errors";
+import { Result, type AppError } from "@novel-master/core/common";
+import type { SavedModel } from "@novel-master/core/model/provider";
 import { coreT } from "../shared/logic/core-i18n.js";
 
 register(new URL("./model-toggle-runtime-hook.mjs", import.meta.url));
@@ -73,6 +74,12 @@ function installRuntime(overrides: Record<string, unknown> = {}) {
                 calls.setEnabled.push({ savedModelId, enabled });
                 return Result.ok(fakeModel(savedModelId, enabled));
             },
+            // 端口方法转调（provider-model.port）：handler 经 rt.providerModels.assertSavedModelUuid
+            // 做 UUID/存在性校验，替身按真实形态转调它传入的 repo 的 findById。
+            assertSavedModelUuid: async (
+                savedModelId: string,
+                savedModels: { findById: (id: string) => Promise<Result<SavedModel | null, AppError>> },
+            ) => savedModels.findById(savedModelId),
         },
         savedModelRepo: {
             findById: async () => Result.ok(null),

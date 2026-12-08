@@ -9,9 +9,9 @@ import { dialog, type BrowserWindow } from "electron";
 import { readFile, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Result } from "@novel-master/core/errors";
+import { Result } from "@novel-master/core/common";
 
-export namespace YamlShared {
+export const YamlShared = {
     /**
    * 通过系统保存对话框把 YAML 文本落盘。
    *
@@ -19,7 +19,7 @@ export namespace YamlShared {
    * 弹出保存对话框后再写到用户选定的路径；不管成功还是取消，
    * 都会在 finally 里清理临时文件。
    */
-    export async function exportWithDialog(yaml: string, fileName: string, parentWindow?: BrowserWindow | null): Promise<"saved" | "cancelled"> {
+    async exportWithDialog(yaml: string, fileName: string, parentWindow?: BrowserWindow | null): Promise<"saved" | "cancelled"> {
         const tmpPath = join(tmpdir(), fileName);
         await writeFile(tmpPath, yaml, "utf8");
 
@@ -35,7 +35,7 @@ export namespace YamlShared {
         } finally {
             await unlink(tmpPath).catch(() => undefined);
         }
-    }
+    },
 
     /**
    * 通过系统打开对话框挑选一个 YAML 文件，把内容交给 `consume` 回调。
@@ -44,7 +44,7 @@ export namespace YamlShared {
    * `consume` 里完成。通道与 mobile 对齐（`Result`）：consume 的已知失败沿
    * `Result.err` 接力；readFile 等平台异常仍走 reject，由调用方 catch 收口。
    */
-    export async function importWithDialog(consume: (yamlText: string) => Promise<Result<void, Error>>, parentWindow?: BrowserWindow | null): Promise<Result<"imported" | "cancelled", Error>> {
+    async importWithDialog(consume: (yamlText: string) => Promise<Result<void, Error>>, parentWindow?: BrowserWindow | null): Promise<Result<"imported" | "cancelled", Error>> {
         const win = parentWindow ?? undefined;
         const openDialogOptions: Electron.OpenDialogOptions = { filters: [{ name: "YAML", extensions: ["yaml", "yml"] }], properties: ["openFile"] };
         const result = win ? await dialog.showOpenDialog(win, openDialogOptions) : await dialog.showOpenDialog(openDialogOptions);
@@ -56,5 +56,5 @@ export namespace YamlShared {
         const consumed = await consume(yaml);
         if (!consumed.ok) return Result.err(consumed.error);
         return Result.ok("imported");
-    }
-}
+    },
+} as const;

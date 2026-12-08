@@ -2,23 +2,23 @@
  * T-CR5：置位/压缩 refresh 推仅 annotate 投影；Undo 路径仍可先空。
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
-import { chatAnnotateDraftStore } from '@novel-master/core/chat';
+import { annotateDraftService } from '@novel-master/core/service/chat';
 
 const mockReplace = jest.fn();
 
-jest.mock('@/lib/service/chat/composer-draft.service', () => ({
+jest.mock('@/lib/logic/chat/composer-draft', () => ({
     ChatComposerDraft: {
         applyComposerStatusAttachmentsReplace: (...args: unknown[]) =>
             mockReplace(...args),
     },
 }));
 
-import {ProjectComposerStatusService} from '@/lib/service/projects/project-composer-status.service'
+import {ProjectComposerStatusService} from '@/lib/service/projects/impl/project-composer-status.service'
 
 describe('composer status after kkv clear (T-CR5)', () => {
     beforeEach(() => {
         mockReplace.mockClear();
-        chatAnnotateDraftStore.resetForTests();
+        annotateDraftService.resetForTests();
     });
 
     it('Undo/手动：refreshComposerStatusAfterSessionKkvCleared 以空 attachments 替换', async () => {
@@ -33,7 +33,7 @@ describe('composer status after kkv clear (T-CR5)', () => {
     });
 
     it('T-CR5: 置位/压缩 refreshComposerStatusAfterFloorOrCompaction 推仅 annotate 投影（非强制 []）', async () => {
-        chatAnnotateDraftStore.add('s1', {
+        annotateDraftService.add('s1', {
             id: 'a-keep',
             path: '/keep.md',
             originalText: 'k',

@@ -5,9 +5,10 @@
  * 损坏的布尔/rev 字符串与缺失 key 的回退行为；与 cloud-sync.service 的非 mock
  * 集成用例见 cloud-sync-config.service.integration.test.ts。
  */
-import {AppError, Result} from '@novel-master/core/errors';
-import type {CloudSyncConfigInput, KkvService} from '@novel-master/core';
-import {CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_SECRET_REF, DEFAULT_CLOUD_SYNC_PATH_PREFIX, createCloudSyncConfigStore, type CloudSyncConfigDeps} from '@/lib/service/cloud-sync/cloud-sync-config.store';
+import {AppError, Result} from '@novel-master/core/common';
+import type {CloudSyncConfigInput} from '@novel-master/core/driver/cloud-sync';
+import type {KkvService} from '@novel-master/core/service/kkv';
+import {CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_SECRET_REF, DEFAULT_CLOUD_SYNC_PATH_PREFIX, createCloudSyncConfigStore, type CloudSyncConfigDeps} from '@/lib/service/cloud-sync/impl/cloud-sync-config.service';
 
 class InMemoryKkv implements KkvService {
     private map = new Map<string, string>();

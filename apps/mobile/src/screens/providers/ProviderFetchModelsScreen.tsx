@@ -20,7 +20,7 @@ import {ListStateView} from '@/ui/list-card/ListStateView';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {DialogField} from '@/ui/dialog/TextInputDialog';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {providerFetchModelsStyles as styles} from '@/styles/screens/providers/ProviderFetchModelsScreen.styles';
 
 type SuggestionRow = {
@@ -32,6 +32,34 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 type FetchRoute = RouteProp<RootStackParamList, 'ProviderFetchModels'>;
 
 const EMPTY_ROWS: SuggestionRow[] = [];
+
+/** 批量保存勾选的模型：逐个保存（任一失败即停并写 saveError），已成功的行标「已添加」、勾选清到只剩未保存行。 */
+async function saveSelectedFetchModels(providerId: string, rows: readonly SuggestionRow[], selected: ReadonlySet<string>, addedSet: ReadonlySet<string>, ui: {setSaving: (saving: boolean) => void; setSaveError: (message: string | undefined) => void; setAddedIds: (update: (prev: ReadonlySet<string>) => ReadonlySet<string>) => void; setSelected: (next: ReadonlySet<string>) => void}): Promise<void> {
+    ui.setSaving(true);
+    ui.setSaveError(undefined);
+    const targets = rows.filter(item => selected.has(item.vendorModelId) && !addedSet.has(item.vendorModelId));
+    const savedNow: string[] = [];
+    for (const item of targets) {
+        const savedModel = await Services.get().providers.providerModels.save(providerId, item.vendorModelId, item.displayName ?? undefined);
+        if (!savedModel.ok) {
+            ui.setSaveError(FormatError.format(savedModel.error));
+            break;
+        }
+        savedNow.push(item.vendorModelId);
+    }
+    if (savedNow.length > 0) {
+        ui.setAddedIds(prev => {
+            const next = new Set(prev);
+            for (const id of savedNow) {
+                next.add(id);
+            }
+            return next;
+        });
+    }
+    const savedNowSet = new Set(savedNow);
+    ui.setSelected(new Set(targets.filter(item => !savedNowSet.has(item.vendorModelId)).map(item => item.vendorModelId)));
+    ui.setSaving(false);
+}
 
 export function ProviderFetchModelsScreen() {
     const navigation = useNavigation<Nav>();
@@ -81,7 +109,7 @@ export function ProviderFetchModelsScreen() {
         setError(undefined);
         try {
             const fetched = await Services.get().providers.providerModels.fetch(providerId);
-            // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch 设错误态（React 回调，调用方改不动）
+            // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch 设错误态（三步取数共用一个失败出口；React 回调，调用方改不动）
             if (!fetched.ok) throw fetched.error;
             const suggestions = await Services.get().providers.providerModels.suggestList(providerId);
             // nm-throw: keep — UI 回调解包边界：同上，交本地 catch 设错误态
@@ -171,32 +199,7 @@ export function ProviderFetchModelsScreen() {
                     if (selected.size === 0 || saving) {
                         return;
                     }
-                    void (async () => {
-                        setSaving(true);
-                        setSaveError(undefined);
-                        const targets = rows.filter(item => selected.has(item.vendorModelId) && !addedSet.has(item.vendorModelId));
-                        const savedNow: string[] = [];
-                        for (const item of targets) {
-                            const savedModel = await Services.get().providers.providerModels.save(providerId, item.vendorModelId, item.displayName ?? undefined);
-                            if (!savedModel.ok) {
-                                setSaveError(FormatError.format(savedModel.error));
-                                break;
-                            }
-                            savedNow.push(item.vendorModelId);
-                        }
-                        if (savedNow.length > 0) {
-                            setAddedIds(prev => {
-                                const next = new Set(prev);
-                                for (const id of savedNow) {
-                                    next.add(id);
-                                }
-                                return next;
-                            });
-                        }
-                        const savedNowSet = new Set(savedNow);
-                        setSelected(new Set(targets.filter(item => !savedNowSet.has(item.vendorModelId)).map(item => item.vendorModelId)));
-                        setSaving(false);
-                    })();
+                    void saveSelectedFetchModels(providerId, rows, selected, addedSet, {setSaving, setSaveError, setAddedIds, setSelected});
                 },
             }]}
             testIDPrefix="provider-fetch-models"

@@ -1,5 +1,5 @@
-import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
-import {  Result  } from "../../src/internal/errors/either.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";

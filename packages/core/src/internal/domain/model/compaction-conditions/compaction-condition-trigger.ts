@@ -4,11 +4,11 @@
  * @module domain/model/compaction-conditions/compaction-condition-trigger
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
-import type { AgentPromptLayout } from "@/internal/domain/model/prompt/agent-prompt-layout.js";
-import type { PromptLlmInput, PromptRenderContext } from "@/internal/domain/model/prompt/prompt-render-context.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
+import type { PromptLlmInput, PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 import type { LlmToolDefinition } from "@/internal/domain/model/llm/llm-protocol-types.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 

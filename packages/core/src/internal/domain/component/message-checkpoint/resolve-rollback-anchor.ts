@@ -4,8 +4,8 @@
  * @module domain/component/message-checkpoint/resolve-rollback-anchor
  */
 
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
-import type { ToolUseBlock } from "@/internal/domain/model/chat/content-block.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { ToolUseBlock } from "@/api/model/chat/content-block.js";
 
 export const RollbackAnchor = {
     /**

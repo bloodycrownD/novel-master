@@ -13,7 +13,7 @@
 import { appendFileSync, mkdirSync, readdirSync, statSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import { app } from "electron";
-import { LogFactory, LogFilePolicy, type LogFileEntry, type LogLevel, type LogRecord } from "@novel-master/core/log";
+import { LogFactory, LogFilePolicy, type LogFileEntry, type LogLevel, type LogRecord } from "@novel-master/core/common";
 import { Number } from "@novel-master/core/common";
 import { LlmDebugFlag } from "./llm-debug-flag.js";
 

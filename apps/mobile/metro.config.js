@@ -13,21 +13,25 @@ const coreSrcRoot = path.resolve(monorepoRoot, 'packages/core/src');
 /** Metro resolves `@novel-master/core` to dist; stale dist misses new domain modules. */
 const coreDistSmokeFiles = [
   'api/index.js',
-  'api/chat.js',
-  'api/provider.js',
+  // core 出口按层重整（layer-exports）：chat 域出口住 service/chat/index.js，
+  // provider 装配面住 factory/index.js（ProviderServiceBundle 随工厂转出）。
+  'api/service/chat/index.js',
+  'api/factory/index.js',
   'internal/domain/model/compaction-conditions/compaction-conditions.schema.js',
-  'internal/domain/model/workplace/default-dir-rule.js',
+  'api/model/workplace/default-dir-rule.js',
   'internal/domain/component/tokenizer/resolve-context-window.js',
   'internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js',
   'internal/domain/component/tokenizer/count-openai-style-message.js',
   'internal/domain/repo/tokenizer/prompt-whole-cache.js',
   'internal/domain/repo/tokenizer/token-chunk-cache.js',
   'internal/infra/tokenizer/encoding-registry.js',
-  'internal/infra/log/index.js',
+  // core-common-merge：log 并入 api/common（api/common/log/index.js）。
+  'api/common/log/index.js',
   // exp/unistyles：基线的清单条目 registry.manager.js 已随 ui-tuning 重命名（registry →
   // family-registry），冒烟基线里没有这个文件、bundle 冒烟起不来；按现名对齐。
   'internal/domain/manager/tokenizer/family-registry.manager.js',
-  'internal/bootstrap/compaction-conditions/compaction-factory.js',
+  // factory-home：compaction 装配工厂出 bootstrap 进 api/factory。
+  'api/factory/compaction-conditions/compaction-factory.js',
 ];
 for (const rel of coreDistSmokeFiles) {
   const abs = path.join(coreDistRoot, rel);
@@ -38,11 +42,11 @@ for (const rel of coreDistSmokeFiles) {
     );
   }
 }
-const coreChatJs = path.join(coreDistRoot, 'api/chat.js');
+const coreChatJs = path.join(coreDistRoot, 'api/model/chat/index.js');
 const coreChatSource = fs.readFileSync(coreChatJs, 'utf8');
-if (!coreChatSource.includes('ChatMessage')) {
+if (!coreChatSource.includes('ChatMessageData')) {
   throw new Error(
-    '[metro] Stale @novel-master/core chat sub-entry (missing ChatMessage). ' +
+    '[metro] Stale @novel-master/core chat data contracts (missing ChatMessageData). ' +
       'Run: npm run rebuild -w @novel-master/core',
   );
 }

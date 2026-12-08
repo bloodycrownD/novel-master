@@ -14,7 +14,7 @@ import React, {useCallback, useRef, useState} from 'react';
 import {RefreshControl, Text, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import type {SearchConfigPublic} from '@novel-master/core';
+import type {SearchConfigPublic} from '@novel-master/core/model/search';
 import {ApiKeyStatusTag} from '@/components/provider/ApiKeyStatusTag';
 import {BuiltinTag} from '@/components/provider/BuiltinTag';
 import {HelpSection} from '@/ui/help-section/HelpSection';
@@ -36,7 +36,7 @@ import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {settingsTranslator} from '@/i18n/settings';
+import {settingsTranslator} from '@/lib/infra/i18n/settings';
 import {Services} from '@/lib/service/services';
 import {SearchEngineMeta} from '@/lib/logic/search/search-engine-meta';
 import {searchEnginesStyles as styles} from '@/styles/screens/search/SearchEnginesScreen.styles';
@@ -67,7 +67,7 @@ export function SearchEnginesScreen() {
     const {rows, loading, error, reload, setRows} = useFocusListReload({
         fetcher: useCallback(async () => {
             const config = await Services.get().search.readConfig();
-            // nm-throw: keep — fetcher 槽位契约：读失败进 useFocusListReload 的 error 态（UI 边界展示通道，四期门⑦沿 Result 到这里转码）
+            // nm-throw: keep — 本项目约定：fetcher 槽位以 throw 报失败；依赖方 = useFocusListReload 的 catch（收进 error 态，配重试；四期门⑦沿 Result 到这里转码）
             if (!config.ok) throw config.error;
             return config.value.engines;
         }, []),

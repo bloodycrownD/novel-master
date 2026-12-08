@@ -8,8 +8,8 @@
  */
 import React from 'react';
 import {Pressable, Text, View} from 'react-native';
-import {ChatAgentMeta} from '@/lib/service/chat/chat-agent-meta';
-import {coreT} from '@/i18n/core';
+import {ChatAgentMeta} from '@/lib/logic/chat/chat-agent-meta';
+import {coreT} from '@/lib/infra/i18n/core';
 import {chatMetaBarStyles} from '@/styles/components/chat/chat-meta-bar.styles';
 
 type Props = {

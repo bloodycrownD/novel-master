@@ -8,11 +8,12 @@
  */
 
 import React, {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
-import {MobileScope} from '@/lib/service/scope/scope.service';
+import {MobileScope} from '@/lib/service/scope/impl/scope.service';
 import {RebootWaiter, type RebootWaiterSlot} from '@/lib/logic/app/reboot-waiter';
-import {SessionsApi} from '@/lib/service/chat/sessions.service';
+import {SessionsApi} from '@/lib/service/chat/impl/sessions-api.service';
 import {Services} from '@/lib/service/services';
-import {StreamTokenEstimator} from '@/lib/service/chat/stream-token-estimator';
+import {AppLog} from '@/lib/utils/app-log';
+import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 import {AppToast} from '@/lib/app-toast';
 import {startMobileApp, type AppHandle} from '../../bootstrap/app-entry';
 
@@ -24,6 +25,9 @@ type RuntimeStatus = 'loading' | 'ready' | 'error';
  * 目的是让调用方永不永挂（永挂会让云同步 pull 的 busy 令牌永不 release）。
  */
 const REBOOT_WAIT_TIMEOUT_MS = 60_000;
+
+/** 常驻保活启动失败的告警出口（应用日志，scope 按功能起）。 */
+const keepaliveLog = AppLog.create('app.keepalive');
 
 interface NovelMasterContextValue {
     status: RuntimeStatus;
@@ -70,6 +74,27 @@ function failBootstrap(cancelled: boolean, ui: BootstrapFailUi, slot: RebootWait
         ui.setStatus('error');
     }
     RebootWaiter.settle(slot, bootToken, {kind: 'reject', error: err});
+}
+
+/**
+ * boot 装配主体：装配整段收在 bootstrap/app-entry（mobile-boundary 片1）：建 runtime、装会话流
+ * 单元管理器（构造注入 core 的 session_run_state 服务）、装载 scope、建 UI 偏好、
+ * 注册仓储/服务/runtime holder、启动清理；重建前的先 detach 收旧资源与取消
+ * 轮询命中时的收尾也在那边。各装配步失败沿 Result.err 上行，走失败终端 failBootstrap；
+ * 成功置 ready、落 runtime/scope/富文本代数并 settle 等待者。
+ */
+async function runAppBootstrap(bootToken: number, runtimeRef: {current: AppHandle['runtime'] | undefined}, isCancelled: () => boolean, ui: BootstrapFailUi & {setRichRenderEpoch: React.Dispatch<React.SetStateAction<number>>; setScope: React.Dispatch<React.SetStateAction<AppHandle['scope']>>}, rebootWaiterRef: RebootWaiterSlot<AppHandle['runtime']>): Promise<void> {
+    const app = await startMobileApp({rebuild: bootToken > 0, previous: runtimeRef.current, isCancelled});
+    if (!app.ok) {
+        failBootstrap(isCancelled(), ui, rebootWaiterRef, bootToken, app.error);
+        return;
+    }
+    ui.setRuntime(app.value.runtime);
+    ui.setAppUi(app.value.appUi);
+    ui.setRichRenderEpoch(app.value.richRenderEpoch);
+    ui.setScope(app.value.scope);
+    ui.setStatus('ready');
+    RebootWaiter.settle(rebootWaiterRef, bootToken, {kind: 'resolve', runtime: app.value.runtime});
 }
 
 export function NovelMasterProvider({children}: {children: ReactNode}) {
@@ -160,23 +185,7 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
         setError(undefined);
         const failUi: BootstrapFailUi = {setRuntime, setAppUi, setError, setStatus};
 
-        const bootstrapPromise = (async () => {
-            // 装配整段收在 bootstrap/app-entry（mobile-boundary 片1）：建 runtime、装会话流
-            // 单元管理器（构造注入 core 的 session_run_state 服务）、装载 scope、建 UI 偏好、
-            // 注册仓储/服务/runtime holder、启动清理；重建前的先 detach 收旧资源与取消
-            // 轮询命中时的收尾也在那边。各装配步失败沿 Result.err 上行，走下面的失败终端。
-            const app = await startMobileApp({rebuild: bootToken > 0, previous: runtimeRef.current, isCancelled: () => cancelled});
-            if (!app.ok) {
-                failBootstrap(cancelled, failUi, rebootWaiterRef, bootToken, app.error);
-                return;
-            }
-            setRuntime(app.value.runtime);
-            setAppUi(app.value.appUi);
-            setRichRenderEpoch(app.value.richRenderEpoch);
-            setScope(app.value.scope);
-            setStatus('ready');
-            RebootWaiter.settle(rebootWaiterRef, bootToken, {kind: 'resolve', runtime: app.value.runtime});
-        })();
+        const bootstrapPromise = runAppBootstrap(bootToken, runtimeRef, () => cancelled, {...failUi, setRichRenderEpoch, setScope}, rebootWaiterRef);
         bootstrapPromise.catch(err => failBootstrap(cancelled, failUi, rebootWaiterRef, bootToken, err));
 
         return () => {
@@ -247,7 +256,7 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
             try {
                 await Services.get().notifications.setResidentEnabled(true);
             } catch (err) {
-                console.error('keepalive: resident boot failed', err);
+                keepaliveLog.error('resident boot failed', {error: err});
             }
         });
     }, [runtime, refreshScope]);
@@ -327,7 +336,7 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
 export function useNovelMaster(): NovelMasterContextValue {
     const ctx = useContext(NovelMasterContext);
     if (!ctx) {
-        // nm-throw: keep — UI 错误边界语义：hook 契约护栏，渲染期抛给错误边界
+        // nm-throw: keep — 本项目约定：hook 契约护栏，Provider 外调用属编程错误——渲染期 throw 中止本次渲染暴露装配错误（应用未挂 Error Boundary，dev 红屏兜底）
         throw new Error('useNovelMaster must be used within NovelMasterProvider');
     }
     return ctx;

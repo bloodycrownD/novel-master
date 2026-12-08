@@ -4,10 +4,10 @@
  * @module infra/cloud-sync/impl/cloud-sync-coordinator
  */
 
-import { LogFactory } from "@/internal/infra/log/logger.js";
-import { AppError, AppErrorOps } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { Interrupt } from "@/internal/errors/outcome.js";
+import { LogFactory } from "@/api/common/log/logger.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { Interrupt } from "@/api/common/errors/outcome.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { CloudSyncLease, DEFAULT_LEASE_SECONDS } from "../logic/lock.js";
 import { PushAgentMutex, type PushAgentLockHandle } from "../logic/push-agent-mutex.js";

@@ -54,25 +54,28 @@ export function NovelMasterProvider({ children }: { children: ReactNode }) {
         setBootToken((t) => t + 1);
     }, []);
 
+    // 引导运行时：ready 后记 dbPath，失败落 error 态（rethrow 经调用方 catch 收口）
+    const bootstrapRuntime = useCallback(async (isCancelled: () => boolean): Promise<void> => {
+        const response = bootToken > 0 && !skipRebootstrap ? await rebootstrap() : await getBootstrapStatus();
+        if (isCancelled()) {
+            return;
+        }
+        if (response.ok) {
+            setDbPath(response.dbPath);
+            setStatus("ready");
+            return;
+        }
+        setDbPath(undefined);
+        setError(formatBootstrapError(response));
+        setStatus("error");
+    }, [bootToken, skipRebootstrap]);
+
     useEffect(() => {
         let cancelled = false;
         setStatus("loading");
         setError(undefined);
 
-        (async () => {
-            const response = bootToken > 0 && !skipRebootstrap ? await rebootstrap() : await getBootstrapStatus();
-            if (cancelled) {
-                return;
-            }
-            if (response.ok) {
-                setDbPath(response.dbPath);
-                setStatus("ready");
-                return;
-            }
-            setDbPath(undefined);
-            setError(formatBootstrapError(response));
-            setStatus("error");
-        })().catch((err) => {
+        void bootstrapRuntime(() => cancelled).catch((err) => {
             if (!cancelled) {
                 setDbPath(undefined);
                 setError(formatThrownError(err));
@@ -83,7 +86,7 @@ export function NovelMasterProvider({ children }: { children: ReactNode }) {
         return () => {
             cancelled = true;
         };
-    }, [bootToken, skipRebootstrap]);
+    }, [bootToken, skipRebootstrap, bootstrapRuntime]);
 
     const value = useMemo<NovelMasterContextValue>(
         () => ({
@@ -148,7 +151,7 @@ export function NovelMasterProvider({ children }: { children: ReactNode }) {
 export function useNovelMaster(): NovelMasterContextValue {
     const ctx = useContext(NovelMasterContext);
     if (!ctx) {
-        // nm-throw: keep — UI 错误边界语义：Context hook 缺 Provider 属渲染期编程护栏（React 惯例 throw）。
+        // nm-throw: keep — 与 React ErrorBoundary 机制的真边界：Context hook 缺 Provider 属渲染期编程错误，React 组件没有失败返回值可走、ErrorBoundary 只以 throw 报错；依赖它的是组件树上层的 ErrorBoundary（接住后展示可读文案而非白屏）
         throw new Error("useNovelMaster must be used within NovelMasterProvider");
     }
     return ctx;

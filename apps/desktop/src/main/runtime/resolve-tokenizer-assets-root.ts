@@ -9,8 +9,8 @@ import { NodeTokenizerLoader } from "@novel-master/tokenizer-driver-node";
 const require = createRequire(import.meta.url);
 
 // nm-style 注记：文件名 resolve- 动词前缀，按内容主体起名（TokenizerAssetsRoot）。
-export namespace TokenizerAssetsRoot {
-    export function resolve(): string {
+export const TokenizerAssetsRoot = {
+    resolve: (): string => {
         if (process.env.NOVEL_MASTER_TOKENIZER_ASSETS) {
             return process.env.NOVEL_MASTER_TOKENIZER_ASSETS;
         }
@@ -23,5 +23,5 @@ export namespace TokenizerAssetsRoot {
             // Node test host — fall through to monorepo default.
         }
         return NodeTokenizerLoader.defaultAssetsRoot();
-    }
-}
+    },
+} as const;

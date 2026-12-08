@@ -9,7 +9,7 @@ import { ipcVfsPath, ipcVfsResolveRoot, ipcWorkplaceBuildListRows } from '@/ipc/
 import {
     isDirectChild,
 } from '@/features/workspace/vfs-tree-utils';
-import { composerAtPath } from './composer-at-path';
+import { ChatParts } from './composer-at-path';
 
 type FileReferencePickerProps = {
     open: boolean;
@@ -26,7 +26,7 @@ export function listPickerChildRows( rows: readonly WorkplaceListRowDto[], curre
     return rows.filter(r => isDirectChild(currentPath, r.path));
 }
 
-export { composerAtPath };
+export { ChatParts };
 
 function toggleInSet(prev: Set<string>, path: string): Set<string> {
     const next = new Set(prev);
@@ -58,12 +58,11 @@ export function FileReferencePicker({
 
     useEffect(() => {
         let cancelled = false;
-        void (async () => {
-            const result = await ipcVfsResolveRoot({ scope: "sessionWorkplace", projectId, sessionId });
+        void ipcVfsResolveRoot({ scope: "sessionWorkplace", projectId, sessionId }).then((result) => {
             if (!cancelled && result.ok) {
                 setWorkspaceRoot(result.data.rootPath);
             }
-        })();
+        });
         return () => {
             cancelled = true;
         };
@@ -106,6 +105,16 @@ export function FileReferencePicker({
     // （vfs-path-interface §2）：effect 里经 ipcVfsPath 算好存 state，未到位按空态。
     const [parentOfCurrent, setParentOfCurrent] = useState<string | null>(null);
     const [cwdDisplay, setCwdDisplay] = useState("");
+    const loadCwdPathLabels = useCallback(async (fromPath: string, rootPath: string, isCancelled: () => boolean): Promise<void> => {
+        const parent = await ipcVfsPath({ op: "dirname", path: fromPath });
+        if (!isCancelled() && parent.ok && parent.data.path != null) {
+            setParentOfCurrent(parent.data.path);
+        }
+        const relative = await ipcVfsPath({ op: "relative", path: fromPath, relativeTo: rootPath });
+        if (!isCancelled() && relative.ok && relative.data.path != null) {
+            setCwdDisplay(relative.data.path === "" ? "/" : relative.data.path);
+        }
+    }, []);
     useEffect(() => {
         if (currentPath == null || workspaceRoot == null) {
             setParentOfCurrent(null);
@@ -113,20 +122,11 @@ export function FileReferencePicker({
             return;
         }
         let cancelled = false;
-        void (async () => {
-            const parent = await ipcVfsPath({ op: "dirname", path: currentPath });
-            if (!cancelled && parent.ok && parent.data.path != null) {
-                setParentOfCurrent(parent.data.path);
-            }
-            const relative = await ipcVfsPath({ op: "relative", path: currentPath, relativeTo: workspaceRoot });
-            if (!cancelled && relative.ok && relative.data.path != null) {
-                setCwdDisplay(relative.data.path === "" ? "/" : relative.data.path);
-            }
-        })();
+        void loadCwdPathLabels(currentPath, workspaceRoot, () => cancelled);
         return () => {
             cancelled = true;
         };
-    }, [currentPath, workspaceRoot]);
+    }, [currentPath, workspaceRoot, loadCwdPathLabels]);
 
     const canGoUp = parentOfCurrent != null && parentOfCurrent !== currentPath;
     const canConfirm = selectedFiles.size > 0 || selectedDirs.size > 0;
@@ -265,7 +265,7 @@ export function FileReferencePicker({
                         className="file-ref-picker__confirm"
                         disabled={!canConfirm}
                         onClick={() => {
-                            const tokens = composerAtPath.tokensFromPickerSelection(selectedDirs, selectedFiles);
+                            const tokens = ChatParts.atPathTokensFromPickerSelection(selectedDirs, selectedFiles);
                             if (!tokens.ok) {
                                 return;
                             }

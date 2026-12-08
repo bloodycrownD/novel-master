@@ -55,7 +55,7 @@ jest.mock('@/lib/hooks/chat/useChatTabMessageActions', () => ({
     }),
 }));
 
-jest.mock('@/lib/service/vfs/workplace-block.service', () => {
+jest.mock('@/lib/service/vfs/impl/workplace-block.service', () => {
     const legacy = {
     clearSessionWorkplaceKkv: jest.fn(),
 };

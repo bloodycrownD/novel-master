@@ -12,9 +12,9 @@
  * @module domain/component/agent/doom-loop
  */
 
-import type { ContentBlock, ToolUseBlock } from "@/internal/domain/model/chat/content-block.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import type { ContentBlock, ToolUseBlock } from "@/api/model/chat/content-block.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 
 /**
  * 构造参数；字段名与 agent 定义的 runtime 同名，可直接把 runtime 传进来。

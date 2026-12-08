@@ -23,14 +23,15 @@
 
 import { z } from "zod";
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import { Outcome } from "@/internal/errors/outcome.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import { Outcome } from "@/api/common/errors/outcome.js";
 import { EffectiveSkills } from "@/internal/domain/component/effective-skills/effective-skills.js";
 import type { SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
 import { SKILL_TOOL_NAME, type Tool } from "../../model/tool/tool.js";
 import type { BuiltinToolContext } from "./builtin-tool-context.manager.js";
 import { SkillTruncation } from "../../component/tool/skill-read-truncation.js";
+import { ToolWiring } from "../../component/tool/tool-wiring.js";
 
 /** `skill` 工具输入：仅剩 load 一个动作，参数只有技能名。 */
 export interface SkillToolInput {
@@ -100,10 +101,9 @@ ${availableSkills}
    * 已知失败走返回值通道（四期门⑦）：service `Result` 失败 `return r` 接力，tool-runner 框架级统一收口。
    */
     async run(input, ctx): Promise<Result<SkillToolLoadOutput, AppError>> {
-        const skills = ctx.skills;
-        if (skills == null) {
-            return Result.err(new AppError("TOOL_FAILED", { toolName: SKILL_TOOL_NAME, detail: "skill 工具未装配 skills 上下文（当前运行时未注入技能服务）" }));
-        }
+        const skillsResult = ToolWiring.requireContext(ctx.skills, SKILL_TOOL_NAME, "skill 工具未装配 skills 上下文（当前运行时未注入技能服务）");
+        if (!skillsResult.ok) return Result.err(skillsResult.error);
+        const skills = skillsResult.value;
         const service = skills.service;
         const name = input.name;
         // 缺 name 已由 schema 的 `min(1)` 拦下并报给模型；这条分支只防御
@@ -136,12 +136,14 @@ ${availableSkills}
         // —— 推导单源在 `domain/tool/logic/skill-read-truncation.ts`。
         const { content, truncated } = SkillTruncation.deriveLoad(result.value.content);
         // 附属文件清单（不含 SKILL.md）：按实际命中域列目录文件。
-        // listSkills 走 Outcome 通道：取消按工具取消码回收（TOOL_CANCELLED 只作展示标签）。
+        // listSkills 走 Outcome 通道：取消按工具取消码回收（TOOL_CANCELLED 只作展示标签）；
+        // 工具层用户停止（cancelled）与 checkpoint 抢占（replaced）同收敛为 TOOL_CANCELLED。
+        const cancelledToToolErr = () => Result.err(new AppError("TOOL_CANCELLED", { toolName: SKILL_TOOL_NAME }));
         const list = Outcome.match<SkillListItem[], Result<SkillListItem[], AppError>>(await service.listSkills(result.value.domain === "global" ? "global" : { projectId: skills.projectId }), {
-            completed: (entries) => Result.ok(entries),
-            cancelled: () => Result.err(new AppError("TOOL_CANCELLED", { toolName: SKILL_TOOL_NAME })),
-            replaced: () => Result.err(new AppError("TOOL_CANCELLED", { toolName: SKILL_TOOL_NAME })),
-            failed: (error) => Result.err(error),
+            completed: Result.ok,
+            cancelled: cancelledToToolErr,
+            replaced: cancelledToToolErr,
+            failed: Result.err,
         });
         if (!list.ok) return Result.err(list.error);
         const files = list.value.find((entry) => entry.name === skillId)?.files.filter((f) => f !== "SKILL.md") ?? [];

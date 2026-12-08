@@ -7,9 +7,9 @@
  */
 
 import { UserVfsActionXml } from "@/internal/domain/component/vfs/user-vfs-action-xml.js";
-import {Coerce} from "@/internal/common/coerce.js";
-import {AnnotateDraftSchema, type AnnotateDraft} from "../../../model/chat/annotate-draft.schema.js";
-import {MessageAttachmentSchema, type MessageAttachment} from "../../../model/chat/message-attachment.schema.js";
+import {Coerce} from "@/api/common/coerce.js";
+import {AnnotateDraftSchema, type AnnotateDraft} from "@/api/model/chat/annotate-draft.schema.js";
+import {MessageAttachmentSchema, type MessageAttachment} from "@/api/model/chat/message-attachment.schema.js";
 import {UserVfsTurns} from "../vfs-turn/user-vfs-turn-view.js";
 
 type AttachmentDisplayKind = "full" | "filename" | "header";

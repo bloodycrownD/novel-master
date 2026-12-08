@@ -9,7 +9,7 @@
 
 import type { MessageRepository } from "@/internal/domain/repo/chat/port/message.port.js";
 import type { CheckpointRepoDeps } from "./checkpoint-repo-deps.manager.js";
-import { SESSION_KKV_COMPOSER_STATUS_DOMAINS, SESSION_KKV_DOMAIN_BACKFILL_CURSOR } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
+import { SESSION_KKV_COMPOSER_STATUS_DOMAINS, SESSION_KKV_DOMAIN_BACKFILL_CURSOR } from "@/api/model/session-kkv/session-kkv-domains.js";
 import type { SessionKkvRepository } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 

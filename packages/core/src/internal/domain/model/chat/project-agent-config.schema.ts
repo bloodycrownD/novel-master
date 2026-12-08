@@ -5,8 +5,8 @@
  */
 
 import {z} from "zod";
-import {AppError} from "@/internal/errors/app-error.js";
-import {Result} from "@/internal/errors/either.js";
+import {AppError} from "@/api/common/errors/app-error.js";
+import {Result} from "@/api/common/errors/either.js";
 import {agentDefinitionSchema} from "@/internal/domain/model/agent/agent-definition.schema.js";
 import type {ProjectAgentConfig} from "./project-agent-config.js";
 

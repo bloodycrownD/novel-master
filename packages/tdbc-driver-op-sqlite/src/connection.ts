@@ -9,9 +9,9 @@ import type {
     ExecuteResult,
     Row,
     TdbcConnection,
-} from "@novel-master/core";
-import { TdbcError } from "@novel-master/core";
-import { AsyncMutex } from "@novel-master/core/tdbc";
+} from "@novel-master/core/driver/tdbc";
+import { TdbcError } from "@novel-master/core/driver/tdbc";
+import { AsyncMutex } from "@novel-master/core/driver/tdbc";
 import type { OpSqliteAdapter } from "./adapter.js";
 import { OpSqliteBindings } from "./bindings.js";
 import { RowMapper } from "./row-mapper.js";

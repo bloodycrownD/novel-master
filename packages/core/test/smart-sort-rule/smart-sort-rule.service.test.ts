@@ -1,10 +1,10 @@
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
-import {  AppErrorOps  } from "@/internal/errors/app-error.js";
+import {  AppErrorOps  } from "@/api/common/errors/app-error.js";
 import {  BuiltinSmartSortRules  } from "@/internal/bootstrap/smart-sort-rule/builtin-smart-sort-rules.js";
-import {  SmartSortRule  } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule.js";
-import {  SmartSortRuleServiceFactory  } from "@/internal/bootstrap/smart-sort-rule/create-smart-sort-rule.service.js";
+import {  SmartSortRule  } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
+import {  SmartSortRuleServiceFactory  } from "@/api/factory/smart-sort-rule/create-smart-sort-rule.service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

@@ -10,17 +10,18 @@
  * react-native 整模块 mock 只留 Linking（service 链路里唯一 RN 依赖）；AppToast
  * 与 settingsTranslator 打桩后按调用断言，不依赖真实文案目录。
  */
-import {AppError, Result} from '@novel-master/core/errors';
-import {McpSecretRefs} from '@novel-master/core/mcp';
+import {AppError, Result} from '@novel-master/core/common';
+import {DefaultMcpConfigService} from '@novel-master/core/service/mcp';
 import {Linking} from 'react-native';
 import {AppToast} from '@/lib/app-toast';
-import {createMcpService, type McpServiceDeps} from '@/lib/service/mcp/mcp.service';
+import {createMcpService} from '@/lib/service/mcp/impl/mcp.service';
+import type {McpServiceDeps} from '@/lib/service/mcp/port/mcp.port';
 
 jest.mock('react-native', () => ({
     Linking: {openURL: jest.fn(), getInitialURL: jest.fn(), addEventListener: jest.fn()},
 }));
 
-jest.mock('@/i18n/settings', () => ({
+jest.mock('@/lib/infra/i18n/settings', () => ({
     // 目录模板在 mock 里不可得：回显 key + params 键值对，断言按「key 与参数都在回显里」进行。
     settingsTranslator: jest.fn((input: {key: string; params?: Record<string, unknown>}) => {
         const rendered = Object.entries(input.params ?? {}).map(([name, value]) => `${name}=${String(value)}`).join(',');
@@ -286,7 +287,7 @@ describe('mcp-oauth-service（CR-10）', () => {
         h.secretGet.mockImplementation(async () => '{"tokens":{"access":"t"}}');
         expect(await service.oauth.authorized('a')).toBe(true);
         expect(h.secretGet).toHaveBeenCalledTimes(2);
-        expect(h.secretGet).toHaveBeenNthCalledWith(1, McpSecretRefs.oauth('a'));
-        expect(h.secretGet).toHaveBeenNthCalledWith(2, McpSecretRefs.oauth('a'));
+        expect(h.secretGet).toHaveBeenNthCalledWith(1, DefaultMcpConfigService.buildSecretRef('oauth', 'a'));
+        expect(h.secretGet).toHaveBeenNthCalledWith(2, DefaultMcpConfigService.buildSecretRef('oauth', 'a'));
     });
 });

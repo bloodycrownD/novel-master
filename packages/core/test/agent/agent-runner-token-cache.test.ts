@@ -5,34 +5,36 @@
  * 既有用例都直接调 helper/driver 或手工构造 context，把 agent-runner 里
  * `tools` / `sessionKkv` 两行删掉也不会变红。
  */
-import {  Result  } from "../../src/internal/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  afterEach, beforeEach, describe, it, mock  } from "node:test";
 import {  z  } from "zod";
-import {  AgentServiceFactory, type AgentDefinition  } from "@novel-master/core/agent";
+import { type AgentDefinition } from "@novel-master/core/model/agent";
+import {  AgentServiceFactory  } from "@novel-master/core/factory";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import {  type CreateAgentRunnerDeps  } from "../../src/internal/bootstrap/agent/agent-service-factory.js";
+import {  type CreateAgentRunnerDeps  } from "../../src/internal/domain/manager/agent/agent-runner-deps.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
-import {  TextBlocks  } from "@novel-master/core/chat";
+import { TextBlocks } from "@novel-master/core/model/chat";
 import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
-import {  SimpleEventBus  } from "@novel-master/core/events";
+import { SimpleEventBus } from "@novel-master/core/common";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
-import {  CurrentPromptTokens, sessionApiPromptTokenCache  } from "@novel-master/core/tokenizer";
+import {  sessionApiPromptTokenCache  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
-import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
-import {  type VfsService  } from "@novel-master/core/vfs";
-import type { MessageService } from "../../src/api/service/chat/port.js";
+import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
+import { type VfsService } from "@novel-master/core/service/vfs";
+import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";
 import {  chunkCountingFakeFactory, mountTokenizerRegistryForTests  } from "../helpers/mount-tokenizer-registry-for-tests.js";
 import {  TokenizerFamilyRegistry  } from "../../src/internal/domain/manager/tokenizer/family-registry.manager.js";
 import {  SessionApiPromptTokenEntry  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
-import {  PROMPT_TOKENS_LAST_USAGE_KEY, RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_PROMPT_TOKENS, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/internal/domain/model/session-kkv/session-kkv-domains.js";
+import {  PROMPT_TOKENS_LAST_USAGE_KEY, RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_PROMPT_TOKENS, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  ChatTokenEstimateMemo  } from "../../src/internal/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
 import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
-import {  EVENT_AGENT_STEP_COMMITTED, type AgentStepCommittedPayload  } from "../../src/internal/domain/model/events/event-types.js";
+import {  EVENT_AGENT_STEP_COMMITTED, type AgentStepCommittedPayload  } from "@/api/model/events/event-types.js";
 import {  TokenRatioConditionTrigger  } from "../../src/internal/domain/manager/compaction-conditions/token-ratio-trigger.manager.js";
 import type { CompactionEvaluationContext } from "../../src/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 import {  PromptTokenUsage  } from "../../src/api/service/tokenizer/impl/prompt-usage.service.js";
@@ -179,8 +181,8 @@ const defaultRunScope = {
 };
 
 /** Outcome 收窄：本文件用例只关心 completed 分支（弃权语义在 resolve-current-prompt-tokens.test.ts）。 */
-async function resolveCompleted(...args: Parameters<typeof CurrentPromptTokens.resolve>) {
-    const outcome = await CurrentPromptTokens.resolve(...args);
+async function resolveCompleted(...args: Parameters<typeof PromptTokenUsage.resolve>) {
+    const outcome = await PromptTokenUsage.resolve(...args);
     assert.equal(outcome.kind, "completed", "非弃权路径必须收成 completed 分支");
     return outcome.value;
 }

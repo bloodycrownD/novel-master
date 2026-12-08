@@ -1,0 +1,59 @@
+/**
+ * MCP 设置域服务端口：core 的 MCP 切片与 SKSP 经手机端窄口露出（成员名保留、类型换
+ * McpRuntimeHandle / BearerSecretHandle），OAuth（发起 / 授权状态 / deep link 监听）
+ * 的依赖绑定住在实现里不进页面。实现住 `impl/mcp.service.ts`。
+ *
+ * @module lib/service/mcp/port/mcp.port
+ */
+import type {McpServerConfig, McpServerStatus, McpToolSnapshot} from '@novel-master/core/model/mcp';
+import type {AppError, Result} from '@novel-master/core/common';
+import type {SecretStore} from '@novel-master/core/driver/sksp';
+import type {McpSecretRefKind, McpServerConfigInput} from '@novel-master/core/service/mcp';
+import type {McpRuntimeSlice} from './mcp-runtime.port';
+
+/** 连接管理器的手机端窄口：界面三口（工具缓存 / 状态面 / 自动补连）；invalidate / connect 等内部口不外漏。 */
+export interface McpConnectionHandle {
+    /** 详情页工具卡读取面：不过滤开关、不看连接状态的原样缓存；从没连过或已作废返回空数组。 */
+    serverTools(serverId: string): readonly McpToolSnapshot[];
+    /** server 级状态唯一读取面。 */
+    serverStatuses(): readonly McpServerStatus[];
+    /** 对 pending / disconnected 的服务器自动补一轮连接（发起后不等结果）。 */
+    connectUnconnected(): Promise<void>;
+}
+
+/** MCP 切片的手机端窄口：切片自有成员保留，connectionManager 收窄到界面三口；oauth 不经此成员外漏（走服务的 oauth 成员）。 */
+export type McpRuntimeHandle = Omit<McpRuntimeSlice, 'connectionManager' | 'oauth'> & {readonly connectionManager: McpConnectionHandle};
+
+/** SKSP bearer 密钥的手机端窄口：has / set / delete（ref 一律 McpSecretRefs.bearer(id)；get 不外漏，oauth 判定走服务的 oauth.authorized）。 */
+export interface BearerSecretHandle {
+    has(ref: string): Promise<boolean>;
+    set(ref: string, plain: string): Promise<void>;
+    delete(ref: string): Promise<boolean>;
+}
+
+export interface McpServiceDeps {
+    readonly mcp: McpRuntimeSlice;
+    readonly secretStore: SecretStore;
+}
+
+export interface McpService {
+    readonly mcp: McpRuntimeHandle;
+    readonly secretStore: BearerSecretHandle;
+    /** 配置操作窄口：归一 / ID 校验 / SKSP ref 构造（core DefaultMcpConfigService 逐字转调，密文格式 `mcp/{id}/{kind}` 不变）。 */
+    readonly config: {
+        /** ID 规则（`mcp__<ID>__<tool>` 的服务器段）。 */
+        isValidId(id: string): boolean;
+        /** 表单值 → 归一配置（transport / auth / timeoutMs 钳制）。 */
+        normalizeServerConfig(input: McpServerConfigInput): McpServerConfig;
+        /** SKSP ref 构造（bearer / headers / oauth）。 */
+        buildSecretRef(kind: McpSecretRefKind, serverId: string): string;
+    };
+    readonly oauth: {
+        /** 发起授权：core start → 系统浏览器；openURL 失败（无浏览器 / scheme 被拦）回收 pending 登记并以 Result.err 上行，UI 边界收口 toast。 */
+        start(serverId: string): Promise<Result<void, AppError>>;
+        /** 挂全局 deep link 监听（runtime 就绪后调用一次；返回解绑函数）。冷启动 getInitialURL 兜进程被回收后的回跳；运行中回调走 addEventListener。 */
+        listen(): () => void;
+        /** OAuth 授权状态：SKSP `mcp/{id}/oauth` 单键 JSON 里存在 `tokens` 键即视为已授权（core McpOAuthProvider 的持久化契约字段，跨实例读回行为 T-M22 锁定）。 */
+        authorized(serverId: string): Promise<boolean>;
+    };
+}

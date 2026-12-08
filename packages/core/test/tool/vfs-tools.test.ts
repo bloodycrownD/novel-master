@@ -4,13 +4,13 @@ import {  describe, it  } from "node:test";
 import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 import {  FileTools  } from "../../src/internal/domain/manager/tool/vfs-tools.manager.js";
-import {  FileToolNames, MUTATING_FILE_TOOL_NAMES  } from "../../src/internal/domain/model/tool/file-tool-names.js";
+import {  MUTATING_FILE_TOOL_NAMES  } from "../../src/internal/domain/model/tool/file-tool-names.js";
 import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import {  WorkplaceServiceFactory  } from "../../src/internal/bootstrap/workplace/create-workplace-service.js";
-import {  SessionKkvServiceFactory  } from "../../src/internal/bootstrap/session-kkv/create-session-kkv-service.js";
-import {  AppError, AppErrorOps  } from "../../src/internal/errors/app-error.js";
-import {  Result  } from "../../src/internal/errors/either.js";
+import {  WorkplaceServiceFactory  } from "../../src/api/factory/workplace/create-workplace-service.js";
+import {  SessionKkvServiceFactory  } from "../../src/api/factory/session-kkv/create-session-kkv-service.js";
+import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
 
 import {  TOOL_OUTPUT_MAX_BYTES, TOOL_OUTPUT_MAX_LINES, TOOL_OUTPUT_MAX_MATCHES  } from "../../src/internal/domain/component/tool/tool-output-limits.js";
 import {  ToolOutput  } from "../../src/internal/domain/manager/tool/format-tool-output.manager.js";
@@ -55,10 +55,10 @@ describe("Builtin file tools V2 (unit)", () => {
             "fs",
             "write",
         ]);
-        assert.equal(FileToolNames.isMutatingName("read"), false);
-        assert.equal(FileToolNames.isMutatingName("glob"), false);
-        assert.equal(FileToolNames.isMutatingName("grep"), false);
-        assert.equal(FileToolNames.isMutatingName("fs"), true);
+        assert.equal(MUTATING_FILE_TOOL_NAMES.has("read"), false);
+        assert.equal(MUTATING_FILE_TOOL_NAMES.has("glob"), false);
+        assert.equal(MUTATING_FILE_TOOL_NAMES.has("grep"), false);
+        assert.equal(MUTATING_FILE_TOOL_NAMES.has("fs"), true);
     });
 
     it("write 绝对路径统一写入与 file_cache（Step 3 起相对路径不再有宽容入口）", async () => {

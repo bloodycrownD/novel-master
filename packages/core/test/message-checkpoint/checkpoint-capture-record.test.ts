@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.js";
-import {  MessageCheckpointFactory  } from "../../src/internal/bootstrap/message-checkpoint/message-checkpoint-factory.js";
+import {  MessageCheckpointFactory  } from "../../src/api/factory/message-checkpoint/message-checkpoint-factory.js";
 import {  SessionFiles  } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 
 describe("capture 紧凑记录（T-RB4）", () => {

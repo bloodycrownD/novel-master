@@ -9,8 +9,8 @@
  * @module domain/repo/vfs/vfs-revision.port
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 import type { VfsRevision, VfsRevisionHistoryEntry, VfsRevisionSource, VfsRevisionStatus } from "../../../model/vfs/vfs-revision.js";
 
 /**
@@ -69,13 +69,6 @@ export interface VfsRevisionRepository {
 
     /** Appends a new revision row; never updates existing rows（blob 触发器按 content_hash 自动计数）。 */
     append(input: VfsRevisionAppendInput): Promise<void>;
-
-    /**
-   * 按全局版本号读完整 revision（解正文；正文损坏走 `Result.err`）。
-   *
-   * @returns `null` when no row exists for the version.
-   */
-    findByVersion(version: number): Promise<Result<VfsRevision | null, AppError>>;
 
     /**
    * (path, version) 双键点查——单文件还原 / 回滚按路径恢复的取数口。

@@ -9,8 +9,8 @@
  * @module domain/component/sksp/platform
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 
 /** 平台对应的 SKSP driver 名称。 */
 export type PlatformSkspName = "windows" | "macos" | "linux";

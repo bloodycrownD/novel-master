@@ -1,9 +1,7 @@
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
-import {
-    NovelMasterBootstrap,
-    TdbcOpen,
-} from "@novel-master/core";
+import { NovelMasterBootstrap } from "@novel-master/core";
+import { TdbcOpen } from "@novel-master/core/driver/tdbc";
 import {
     BETTER_SQLITE3_DRIVER_NAME,
     BetterSqlite3Register,
@@ -11,7 +9,7 @@ import {
 import {
     SkspError,
     SkspRegistry,
-} from "@novel-master/core/sksp";
+} from "@novel-master/core/driver/sksp";
 import { setMacKeychainTestPassthrough } from "../src/keychain.js";
 import { MacSecretStore } from "../src/sqlite-secret-store.js";
 import { SkspMacRegister } from "../src/register.js";

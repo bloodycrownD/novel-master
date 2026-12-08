@@ -35,7 +35,11 @@
  * @module tokenizer-driver-node/impl/encoding-cache
  */
 
-import { EncodingRegistry, TokenizerTextCount } from "@novel-master/core/tokenizer";
+import { EncodingRegistry } from "@novel-master/core/driver/nmtp";
+import { createPromptUsage } from "@novel-master/core/factory";
+
+const promptUsage = createPromptUsage();
+
 import { get_encoding, get_encoding_name_for_model, type Tiktoken, type TiktokenEncoding, type TiktokenModel } from "tiktoken";
 
 /**
@@ -109,7 +113,7 @@ export namespace EncodingCache {
         if (encoding == null) {
             return null;
         }
-        return TokenizerTextCount.count((chunk) => encoding.encode(chunk).length, text);
+        return promptUsage.countText((chunk) => encoding.encode(chunk).length, text);
     }
 
     /**

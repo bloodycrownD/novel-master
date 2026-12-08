@@ -4,10 +4,10 @@
  * @module domain/repo/chat/message.port
  */
 
-import type { LongTaskHooks } from "@/internal/domain/component/abort/abort-scope.js";
-import type { Outcome } from "@/internal/errors/outcome.js";
-import type { ChatMessageData, ChatMessageHeader } from "../../../model/chat/message.js";
-import type { MessageContent } from "../../../model/chat/content-block.js";
+import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
+import type { ChatMessageData, ChatMessageHeader } from "@/api/model/chat/message.js";
+import type { MessageContent } from "@/api/model/chat/content-block.js";
 
 /**
  * Persistence for `chat_message` rows.

@@ -8,9 +8,9 @@
 import {useCallback, useEffect, useState} from 'react';
 import {DeviceEventEmitter} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
-import type {ChatSession} from '@novel-master/core/chat';
-import {Result, type AppError} from '@novel-master/core/errors';
-import type {SessionsService} from '@/lib/service/chat/sessions.service';
+import type {ChatSession} from '@novel-master/core/model/chat';
+import {Result, type AppError} from '@novel-master/core/common';
+import type {SessionsService} from '@/lib/service/chat/port/sessions.port';
 
 /** 成员有任何增减才算变（集合内容相等即不变）。 */
 function setsDiffer(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {

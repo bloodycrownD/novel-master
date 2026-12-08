@@ -16,8 +16,8 @@
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
-import {  BUILTIN_SMART_SORT_RULE_ROWS  } from "@/internal/bootstrap/smart-sort-rule/builtin-smart-sort-rules.js";
-import {  SmartSortRule  } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule.js";
+import {  BUILTIN_SMART_SORT_RULE_ROWS  } from "@/internal/domain/model/smart-sort-rule/builtin-smart-sort-rules.js";
+import {  SmartSortRule  } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 import {  SqliteSmartSortRuleRepository  } from "@/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
 import type { SmartSortRuleRepository } from "@/internal/domain/repo/smart-sort-rule/port/smart-sort-rule.port.js";
 import {  DefaultSmartSortRuleService  } from "@/api/service/smart-sort-rule/impl/smart-sort-rule.service.js";

@@ -9,7 +9,7 @@
  * （不拖整个驱动 + js-tiktoken 进模块图）。
  */
 import { NativeModules, Platform } from "react-native";
-import { TokenCountCancelledError } from "@novel-master/core/tokenizer";
+import { TokenCountCancelledError } from "@novel-master/core/driver/nmtp";
 
 export type NativeCountRequest = {
     serialized: string;

@@ -1,8 +1,8 @@
 /**
  * Session CRUD IPC handlers.
  */
-import { AppError } from "@novel-master/core/errors";
-import { Result } from "@novel-master/core/errors";
+import { AppError } from "@novel-master/core/common";
+import { Result } from "@novel-master/core/common";
 import type {
     IpcResult,
     MessageAttachmentDto,
@@ -21,39 +21,39 @@ import type {
     SessionSetModelOverrideRequest,
 } from "../../../../shared/ipc-types.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
-import { VfsRoots } from "@novel-master/core/vfs";
+import { VfsRoots } from "@novel-master/core/model/vfs";
 import { WorkspaceMutatedForwarder } from "../forward-workspace-mutated.js";
 import { IpcResults } from "../ipc-result.js";
 import { ProjectComposerStatusService } from "../../services/project-composer-status.service.js";
 
-export namespace Sessions {
-    function toDto(session: {
-        id: string;
-        projectId: string;
-        title: string | null;
-        parentSessionId: string | null;
-        createdAtMs: number;
-        updatedAtMs: number;
-        deletedAtMs: number | null;
-        copyStatus: "copying" | "failed" | null;
-        copySourceSessionId: string | null;
-        copySourceSeq: number | null;
-    }): SessionDto {
-        return {
-            id: session.id,
-            projectId: session.projectId,
-            title: session.title,
-            parentSessionId: session.parentSessionId,
-            createdAtMs: session.createdAtMs,
-            updatedAtMs: session.updatedAtMs,
-            deletedAtMs: session.deletedAtMs,
-            copyStatus: session.copyStatus,
-            copySourceSessionId: session.copySourceSessionId,
-            copySourceSeq: session.copySourceSeq,
-        };
-    }
+function toDto(session: {
+    id: string;
+    projectId: string;
+    title: string | null;
+    parentSessionId: string | null;
+    createdAtMs: number;
+    updatedAtMs: number;
+    deletedAtMs: number | null;
+    copyStatus: "copying" | "failed" | null;
+    copySourceSessionId: string | null;
+    copySourceSeq: number | null;
+}): SessionDto {
+    return {
+        id: session.id,
+        projectId: session.projectId,
+        title: session.title,
+        parentSessionId: session.parentSessionId,
+        createdAtMs: session.createdAtMs,
+        updatedAtMs: session.updatedAtMs,
+        deletedAtMs: session.deletedAtMs,
+        copyStatus: session.copyStatus,
+        copySourceSessionId: session.copySourceSessionId,
+        copySourceSeq: session.copySourceSeq,
+    };
+}
 
-    export function listByProject(req: SessionListByProjectRequest): Promise<IpcResult<SessionDto[]>> {
+export const Sessions = {
+    listByProject(req: SessionListByProjectRequest): Promise<IpcResult<SessionDto[]>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -61,9 +61,9 @@ export namespace Sessions {
             const rt = built.value;
             return (await rt.sessions.listByProject(req.projectId)).map((list) => list.map(toDto));
         });
-    }
+    },
 
-    export function create(req: SessionCreateRequest): Promise<IpcResult<SessionDto>> {
+    create(req: SessionCreateRequest): Promise<IpcResult<SessionDto>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -71,9 +71,9 @@ export namespace Sessions {
             const rt = built.value;
             return (await rt.sessions.create(req.projectId, req.title)).map(toDto);
         });
-    }
+    },
 
-    export function rename(req: SessionRenameRequest): Promise<IpcResult<SessionDto>> {
+    rename(req: SessionRenameRequest): Promise<IpcResult<SessionDto>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -81,9 +81,9 @@ export namespace Sessions {
             const rt = built.value;
             return (await rt.sessions.rename(req.id, req.title)).map(toDto);
         });
-    }
+    },
 
-    export function remove(req: SessionDeleteRequest): Promise<IpcResult<void>> {
+    remove(req: SessionDeleteRequest): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -91,9 +91,9 @@ export namespace Sessions {
             const rt = built.value;
             return rt.sessions.delete(req.ids);
         });
-    }
+    },
 
-    export function pullTemplate(req: SessionPullTemplateRequest): Promise<IpcResult<void>> {
+    pullTemplate(req: SessionPullTemplateRequest): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -101,7 +101,7 @@ export namespace Sessions {
             const rt = built.value;
             return rt.sessions.pullSessionTemplate(req.sessionId);
         });
-    }
+    },
 
 /**
  * 推送到项目工作区：用当前聊天工作区（文件 + workplace 规则）整树覆盖
@@ -110,7 +110,7 @@ export namespace Sessions {
  * 成功后按 changedDirs 通知受影响的项目 workplace 子树刷新；sessionId 经
  * 会话查询取得（不改 Request 形状）；失败不 notify。
  */
-    export function pushTemplate(req: SessionPushTemplateRequest): Promise<IpcResult<void>> {
+    pushTemplate(req: SessionPushTemplateRequest): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -123,9 +123,9 @@ export namespace Sessions {
             WorkspaceMutatedForwarder.notify({ changedDirs: [VfsRoots.projectWorkplace(session.value.projectId)] });
             return Result.ok(undefined);
         });
-    }
+    },
 
-    export function getComposerDraft(req: SessionGetComposerDraftRequest): Promise<IpcResult<string | null>> {
+    getComposerDraft(req: SessionGetComposerDraftRequest): Promise<IpcResult<string | null>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -133,9 +133,9 @@ export namespace Sessions {
             const rt = built.value;
             return rt.sessions.getComposerDraftJson(req.sessionId);
         });
-    }
+    },
 
-    export function setComposerDraft(req: SessionSetComposerDraftRequest): Promise<IpcResult<boolean>> {
+    setComposerDraft(req: SessionSetComposerDraftRequest): Promise<IpcResult<boolean>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -143,9 +143,9 @@ export namespace Sessions {
             const rt = built.value;
             return rt.sessions.setComposerDraftJson(req.sessionId, req.draftJson);
         });
-    }
+    },
 
-    export function projectComposerStatus(req: SessionProjectComposerStatusRequest): Promise<IpcResult<MessageAttachmentDto[]>> {
+    projectComposerStatus(req: SessionProjectComposerStatusRequest): Promise<IpcResult<MessageAttachmentDto[]>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -154,7 +154,7 @@ export namespace Sessions {
             // annotate store，不再需要 runtime（十七期第2轮签名审计）。
             return Result.ok(await ProjectComposerStatusService.forSession(req.sessionId));
         });
-    }
+    },
 
 /**
  * 写会话级智能体绑定。
@@ -166,7 +166,7 @@ export namespace Sessions {
  * core 的 `updateSessionAgentConfig` 为 partial overlay：只传 `{ agentId }` 时
  * modelId 会被保留，因此切 agent 不会清掉会话上已有的 modelId 覆盖。
  */
-    export function setAgentBinding(req: SessionSetAgentBindingRequest): Promise<IpcResult<SessionAgentConfigDto>> {
+    setAgentBinding(req: SessionSetAgentBindingRequest): Promise<IpcResult<SessionAgentConfigDto>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -186,7 +186,7 @@ export namespace Sessions {
             // partial overlay：只传 agentId，core 会保留 modelId（切 agent 不清模型覆盖）。
             return rt.sessions.updateSessionAgentConfig(req.sessionId, { agentId });
         });
-    }
+    },
 
 /**
  * 写会话级模型覆盖。
@@ -198,7 +198,7 @@ export namespace Sessions {
  * agentId 会被保留，`modelId: null` 表示显式清除。因此这里不再需要先读当前
  * config 再回写（去 read-modify-write），直接把 modelId 透传给 core 即可。
  */
-    export function setModelOverride(req: SessionSetModelOverrideRequest): Promise<IpcResult<SessionAgentConfigDto>> {
+    setModelOverride(req: SessionSetModelOverrideRequest): Promise<IpcResult<SessionAgentConfigDto>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -207,5 +207,5 @@ export namespace Sessions {
             // partial overlay：core 接受 modelId: null 表示清除，agentId 自动保留。
             return rt.sessions.updateSessionAgentConfig(req.sessionId, { modelId: req.modelId });
         });
-    }
-}
+    },
+} as const;

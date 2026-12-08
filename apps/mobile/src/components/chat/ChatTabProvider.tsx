@@ -30,8 +30,8 @@ import React, {
 } from 'react';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {type ChatMessageData} from '@novel-master/core/chat';
-import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files/files.service';
+import {type ChatMessageData} from '@novel-master/core/model/chat';
+import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files/port/files.port';
 /**
  * 主会话 webview 句柄类型（chat-webview-unify Step 7 起为**统一宿主**的句柄：
  * 转录七方法一字未改，外加一个 M7 命令式 `setComposerText`）。
@@ -43,20 +43,20 @@ import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files/files.
  */
 import type {ChatConversationWebViewHandle} from '@/components/chat/ChatConversationWebView';
 import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
-import type {ChatTranscriptScrollSnapshot} from '@/lib/service/chat/ChatTranscriptBridge';
-import type {TranscriptStreamingMessage} from '@/lib/service/chat/ChatTranscriptBridge';
+import type {ChatTranscriptScrollSnapshot} from '@/lib/model/chat/ChatTranscriptBridge';
+import type {TranscriptStreamingMessage} from '@/lib/model/chat/ChatTranscriptBridge';
 import {EMPTY_STREAM_ROW_IDS, TranscriptStreamProjection} from '@/lib/logic/chat/transcript-stream-projection';
-import type {ChatAgentMeta} from '@/lib/service/chat/chat-agent-meta';
-import type {SessionStreamUnitView} from '@/lib/service/chat/session-stream-unit';
-import {SessionStreamWebviewAdapter} from '@/lib/service/chat/session-stream-webview-adapter';
+import type {ChatAgentMeta} from '@/lib/logic/chat/chat-agent-meta';
+import type {SessionStreamUnitView} from '@/lib/service/chat/port/session-stream-unit-manager.port';
+import {SessionStreamWebviewAdapter} from '@/lib/logic/chat/session-stream-webview-adapter';
 import {ComposerSendState} from '@/lib/logic/chat/composer-send-state';
 import {useToast, type ToastOptions} from '@/ui/toast/toast-context';
 import {useMobileScope} from '@/lib/hooks/common/useMobileScope';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useNovelMaster} from '@/components/app/novel-master-context';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
-import {ChatTranscriptEngine} from '@/lib/service/chat/chat-transcript-engine';
-import {MessagesService} from '@/lib/service/chat/messages.service';
+import {ChatTranscriptEngine} from '@/lib/service/chat/impl/chat-transcript-engine.service';
+import {MessagesService} from '@/lib/service/chat/impl/messages.service';
 import {Services} from '@/lib/service/services';
 import {useChatTabMessages} from '@/lib/hooks/chat/useChatTabMessages';
 import {
@@ -175,10 +175,22 @@ const ChatTabCtx = createContext<ChatTabContextValue | null>(null);
 export function useChatTabContext(): ChatTabContextValue {
     const ctx = useContext(ChatTabCtx);
     if (ctx == null) {
-        // nm-throw: keep — UI 错误边界语义：hook 契约护栏，渲染期抛给错误边界
+        // nm-throw: keep — 本项目约定：hook 契约护栏，Provider 外调用属编程错误——渲染期 throw 中止本次渲染暴露装配错误（应用未挂 Error Boundary，dev 红屏兜底）
         throw new Error('useChatTabContext 须在 ChatTabProvider 内使用');
     }
     return ctx;
+}
+
+/** 消息面变更后的回源刷新：强制拉会话尾部（DB 失败不阻塞），再刷 token 标签。 */
+async function reloadSessionTailAndTokenLabel(manager: ReturnType<typeof MessagesService.streamUnits>, sessionId: string | undefined, projectId: string | undefined, refreshChatTokenLabel: () => Promise<void>): Promise<void> {
+    if (sessionId != null) {
+        try {
+            await manager.loadSessionTailMessages(sessionId, {force: true, projectId});
+        } catch {
+            // DB 失败不阻塞 token 标签刷新
+        }
+    }
+    void refreshChatTokenLabel().catch(() => undefined);
 }
 
 export function ChatTabProvider({children}: {children: ReactNode}) {
@@ -308,7 +320,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
         }
         const sid = sessionId;
         // 单元流式载荷/控制消息 → webview handle 的适配层（哑引擎契约不动，
-        // 映射细节见 lib/service/chat/session-stream-webview-adapter）。
+        // 映射细节见 lib/logic/chat/session-stream-webview-adapter）。
         const handle = SessionStreamWebviewAdapter.create(CHAT_TAB_HANDLE_ID, web);
         manager.attachWebview(sid, handle);
         return () => {
@@ -354,19 +366,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
     const refreshChatTokenLabel = scope.refreshChatTokenLabel;
     const handleMessagesChanged = useCallback(
         (options?: {immediate?: boolean}) => {
-            void (async () => {
-                if (sessionId != null) {
-                    try {
-                        await manager.loadSessionTailMessages(sessionId, {
-                            force: true,
-                            projectId,
-                        });
-                    } catch {
-                        // DB 失败不阻塞 token 标签刷新
-                    }
-                }
-                void refreshChatTokenLabel().catch(() => undefined);
-            })();
+            void reloadSessionTailAndTokenLabel(manager, sessionId, projectId, refreshChatTokenLabel);
         },
         [manager, sessionId, projectId, refreshChatTokenLabel],
     );

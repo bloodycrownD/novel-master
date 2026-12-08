@@ -16,14 +16,14 @@ import { TokenCountCancelledError } from "../../../src/internal/domain/repo/toke
 import { promptWholeCache } from "../../../src/internal/domain/repo/tokenizer/prompt-whole-cache.js";
 import { TokenChunkCache, tokenChunkCache } from "../../../src/internal/domain/repo/tokenizer/token-chunk-cache.js";
 import type { TokenChunkCachePort } from "../../../src/internal/domain/repo/tokenizer/port/token-chunk-cache.port.js";
-import type { CountPromptLlmInputParams } from "../../../src/internal/domain/repo/tokenizer/port/count-prompt-llm-input.port.js";
+import type { CountPromptLlmInputParams } from "@/api/model/tokenizer/count-prompt-llm-input-params.js";
 import { TokenizerFamilyRegistry as TokenizerFamilyRegistrySingleton } from "../../../src/internal/domain/manager/tokenizer/family-registry.manager.js";
 import { serializePromptLlmInput } from "../../../src/internal/domain/manager/prompt/serialize-prompt-llm-input.manager.js";
 import { TokenCountTools } from "../../../src/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
 import { CHARACTERS_PER_TOKEN_RATIO } from "../../../src/internal/domain/component/tokenizer/heuristic-token-counter.js";
-import { Result } from "../../../src/internal/errors/either.js";
-import type { AppError } from "../../../src/internal/errors/app-error.js";
-import type { SavedModel } from "../../../src/internal/domain/model/provider/saved-model.js";
+import { Result } from "../../../src/api/common/errors/either.js";
+import type { AppError } from "../../../src/api/common/errors/app-error.js";
+import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import type { TokenCounterFactory } from "../../../src/internal/domain/repo/tokenizer/port/tokenizer-family-registry.port.js";
 import {  fakeCounterFactory, mountTokenizerRegistryForTests, chunkCountingFakeFactory  } from "../../helpers/mount-tokenizer-registry-for-tests.js";
 

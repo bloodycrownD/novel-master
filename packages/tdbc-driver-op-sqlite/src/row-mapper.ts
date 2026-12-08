@@ -5,7 +5,7 @@
  */
 
 import type { OpSqliteResult } from "./adapter.js";
-import type { Row, SqlValue } from "@novel-master/core";
+import type { Row, SqlValue } from "@novel-master/core/driver/tdbc";
 
 export namespace RowMapper {
     /**

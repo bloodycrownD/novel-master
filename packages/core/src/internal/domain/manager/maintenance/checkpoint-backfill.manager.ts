@@ -16,7 +16,7 @@ import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { BackfillBaselineCheckpoints } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
-import { BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
+import { BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR } from "@/api/model/session-kkv/session-kkv-domains.js";
 import type { MaintenanceTask } from "../../../infra/task-scheduler/maintenance-registry.js";
 
 export const CheckpointBackfillTask: MaintenanceTask = {

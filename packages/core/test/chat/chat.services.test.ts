@@ -2,11 +2,12 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap, rejectsErr, unwrapErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  type Row, type TdbcConnection  } from "@novel-master/core";
+import { type Row, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 
-import {  type MessageContent  } from "@novel-master/core/chat";
-import {  TextBlocks  } from "@novel-master/core/chat";
-import {  ChatServiceFactory, type SessionService } from "@novel-master/core/chat";
+import { type MessageContent } from "@novel-master/core/model/chat";
+import { TextBlocks } from "@novel-master/core/model/chat";
+import { type SessionService } from "@novel-master/core/service/chat";
+import {  ChatServiceFactory  } from "@novel-master/core/factory";
 import {  SqliteSessionRepository  } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  DefaultMessageManager  } from "@/internal/domain/manager/chat/message.manager.js";
@@ -17,7 +18,7 @@ import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  SqliteSkillRegisterRepository  } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
-import {  createSessionRunStateService  } from "@/internal/bootstrap/session-run-state/create-session-run-state-service.js";
+import {  createSessionRunStateService  } from "@/api/factory/session-run-state/create-session-run-state-service.js";
 import {  SqliteSessionRunStateRepository  } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 import {  createFailureInjector  } from "../helpers/failure-injection.js";
 import {  ForkCopySeeder  } from "@/internal/domain/manager/chat/fork-copy-seeder.manager.js";
@@ -25,10 +26,10 @@ import {  Maintenance  } from "@/internal/infra/task-scheduler/maintenance-regis
 import {  TdbcTransaction  } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import {  VfsTreeCopy  } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import {  SqliteVfsContentStore  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
-import type {  ChatMessageData  } from "@/internal/domain/model/chat/message.js";
-import {  AppError  } from "@/internal/errors/app-error.js";
-import {  Result  } from "@/internal/errors/either.js";
-import type {  Outcome  } from "@/internal/errors/outcome.js";
+import type {  ChatMessageData  } from "@/api/model/chat/message.js";
+import {  AppError  } from "@/api/common/errors/app-error.js";
+import {  Result  } from "@/api/common/errors/either.js";
+import type {  Outcome  } from "@/api/common/errors/outcome.js";
 
 function firstTextBlock(content: MessageContent): string {
     const block = content.blocks[0];
@@ -427,6 +428,40 @@ describe("Chat services", () => {
         assert.equal(unwrap(await copyVfs.read(`${sessionWorkplaceRoot(project.id, copy.id)}/note.md`)).content, "body");
     });
 
+    // 应用侧 schedulePurge 注入已收进核心删除事务（layer-exports §4-03）：
+    // 两个删除事务体在标记完成后 Maintenance.schedule(tx, "purge-deleted")，
+    // 调度器 setImmediate 脱离调用栈——事务提交后自动跑，无需应用或测试再安排。
+    it("session/project delete 事务提交后自动安排 purge-deleted", async () => {
+        const ctx = getNovelMasterTestContext();
+        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
+        const session = unwrap(await ctx.sessions.create(project.id));
+        const assistant = unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("checkpoint")));
+        await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1", {
+            versionCheck: false,
+        });
+        unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
+        const checkpointRepo = new SqliteMessageCheckpointRepository(ctx.conn);
+
+        unwrap(await ctx.sessions.delete([session.id]));
+        // 不手动 runOne：等 delete 事务回调内安排的任务在提交后自己跑完。
+        for (let i = 0; i < 200 && await checkpointRepo.hasCheckpoint(session.id, assistant.id); i++) {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+        assert.equal(await checkpointRepo.hasCheckpoint(session.id, assistant.id), false, "会话删除事务提交后自动安排的 purge 已清掉 checkpoint");
+        await assertNoSessionFsData(ctx.conn, session.id);
+
+        // 项目删除事务体同样提交后自动安排（级联清项目下会话数据）。
+        const project2 = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
+        const session2 = unwrap(await ctx.sessions.create(project2.id));
+        const msg2 = unwrap(await ctx.messages.append(session2.id, "assistant", TextBlocks.of("checkpoint")));
+        unwrap(await ctx.messageCheckpoint.capture(session2.id, project2.id, msg2.id));
+        unwrap(await ctx.projects.delete([project2.id]));
+        for (let i = 0; i < 200 && await checkpointRepo.hasCheckpoint(session2.id, msg2.id); i++) {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+        assert.equal(await checkpointRepo.hasCheckpoint(session2.id, msg2.id), false, "项目删除事务提交后自动安排的 purge 已级联清掉 checkpoint");
+    });
+
     it("session delete 标记后数据保留，purgeDeleted 清掉 checkpoint", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
@@ -513,6 +548,25 @@ describe("Chat services", () => {
             copiedRoots.some((e) => e.path === `/projects/${copy.id}` && e.kind === "directory"),
             `列 /projects 应含副本项目目录行: ${copiedRoots.map((e) => e.path).join(",")}`,
         );
+    });
+
+    it("project copy deep-copies agent_config_json（带走且独立：重序列化落副本，改副本不动源）", async () => {
+        const ctx = getNovelMasterTestContext();
+        const projects = new SqliteProjectRepository(ctx.conn);
+        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
+        // 非规范化 JSON（键间空格）：深拷贝链 parse+stringify 重序列化，副本存的不再是原串。
+        const sourceJson = `{"mode":"follow", "definition":{"schemaVersion":1,"name":"项目专属","prompts":{"persist":{},"dynamic":{}}}}`;
+        await projects.updateAgentConfig(project.id, sourceJson, Date.now());
+
+        const copy = unwrap(await ctx.projects.copy(project.id));
+
+        const copiedJson = await projects.getAgentConfig(copy.id);
+        assert.ok(copiedJson != null, "副本应带走源项目的 agent_config_json");
+        assert.deepEqual(JSON.parse(copiedJson), JSON.parse(sourceJson), "副本配置与源等价");
+        assert.notEqual(copiedJson, sourceJson, "副本配置应经 parse+stringify 深拷贝，不是原串直抄");
+        // 副本配置独立：改副本的 agent config 不影响源项目
+        await projects.updateAgentConfig(copy.id, JSON.stringify({ mode: "follow" }), Date.now());
+        assert.equal(await projects.getAgentConfig(project.id), sourceJson);
     });
 });
 

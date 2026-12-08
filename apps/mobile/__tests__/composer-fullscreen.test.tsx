@@ -33,8 +33,8 @@
 import React from 'react';
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {SimpleEventBus} from '@novel-master/core/events';
-import {SessionStreamUnitManager} from '../src/lib/service/chat/session-stream-unit-manager.service';
+import {SimpleEventBus} from '@novel-master/core/common';
+import {SessionStreamUnitManager} from '../src/lib/service/chat/impl/session-stream-unit-manager.service';
 import {NativeChatComposer} from '@/components/chat/NativeChatComposer';
 import {mockCalls, resetMockCalls} from '../test-utils/enriched-markdown-mock';
 
@@ -232,8 +232,8 @@ jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({agentActivity: {isActive: () => false, subscribe: () => () => undefined}, chatConfig: {richText: {read: async () => false}}})},
 }));
 
-jest.mock('@/lib/service/chat/chat-agent-meta', () => {
-    const actual = jest.requireActual('@/lib/service/chat/chat-agent-meta') as Record<
+jest.mock('@/lib/logic/chat/chat-agent-meta', () => {
+    const actual = jest.requireActual('@/lib/logic/chat/chat-agent-meta') as Record<
         string,
         unknown
     >;
@@ -251,7 +251,7 @@ jest.mock('@/lib/service/chat/chat-agent-meta', () => {
     };
 });
 
-jest.mock('@/lib/service/chat/chat-prompt-tokens.service', () => ({
+jest.mock('@/lib/service/chat/impl/chat-prompt-tokens.service', () => ({
     ChatPromptTokenLabel: {loadResilient: jest.fn(async () => '')},
     // cr2-E-2 新导出（手写 mock 需随导出面同步，缺它会炸 meta 加载链）。
     PreciseUpgrade: {cancelDelay: jest.fn(), cancel: jest.fn()},
@@ -264,15 +264,16 @@ jest.mock('@/lib/repository/impl/ui-pref.repository', () => ({
     },
 }));
 
-jest.mock('@/lib/service/chat/chat-transcript-engine', () => {
-    const legacy = {
-    defaultChatTranscriptEngine: () => 'webview',
-    readChatTranscriptEngine: jest.fn(async () => 'webview'),
-};
-    return {...legacy, ChatTranscriptEngine: {read: legacy.readChatTranscriptEngine}};
-});
+// 引擎开关已退役成「读一次、值丢弃」窄口，文件改名 chat-transcript-engine.service：
+// 替身只保留新端口面（read/default，恒 webview），旧 legacy 函数名已不存在。
+jest.mock('@/lib/service/chat/impl/chat-transcript-engine.service', () => ({
+    ChatTranscriptEngine: {
+        default: () => 'webview',
+        read: jest.fn(async () => 'webview'),
+    },
+}));
 
-jest.mock('@/lib/service/projects/project-composer-status.service', () => {
+jest.mock('@/lib/service/projects/impl/project-composer-status.service', () => {
     const legacy = {
     projectComposerStatusForSession: jest.fn(async () => []),
 };
@@ -353,7 +354,7 @@ jest.mock('@/components/skills/SkillPicker', () => ({
 (global as any).__DEV__ = false;
 
 import {ChatTabScreen} from '@/screens/chat/ChatTabScreen';
-import {ChatComposerDraft} from '@/lib/service/chat/composer-draft.service';
+import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {promptEditorOnSavedSlot} from '@/lib/hooks/prompt/prompt-editor-callback';
 
 /**

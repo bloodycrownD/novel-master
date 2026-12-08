@@ -12,7 +12,7 @@
  * @module domain/manager/maintenance/skill-register-gc
  */
 
-import { VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";
+import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { SqliteProjectRepository } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import { SqliteSkillRegisterRepository } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";

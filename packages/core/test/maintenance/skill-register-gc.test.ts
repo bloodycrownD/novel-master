@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
-import {  SkillsServiceFactory  } from "../../src/internal/bootstrap/skills/create-skills-service.js";
+import {  SkillsServiceFactory  } from "../../src/api/factory/skills/create-skills-service.js";
 import {  DbMaintenance  } from "../../src/internal/domain/manager/maintenance/db-maintenance.manager.js";
 import {  SkillRegisterGc  } from "../../src/internal/domain/manager/maintenance/skill-register-gc.manager.js";
 

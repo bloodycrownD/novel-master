@@ -3,7 +3,7 @@
  * 文件引用不再使用 attach chip（认正文 `@路径`）；userAttach 不进状态条。
  * 判定 / partition 单点：`@shared/logic/chat`。
  */
-import { AttachmentChip, composerChips } from '@shared/logic/chat';
+import { ChatParts, ChatPresentationService } from '@shared/logic/chat';
 import { coreT } from '@shared/logic/core-i18n';
 import type { MessageAttachmentDto } from '@shared/ipc-types';
 
@@ -26,7 +26,7 @@ type AttachmentDraftChipsProps = {
  */
 // nm-style: keep-local — attachment-draft-chips.test 直引断言文案口径（10 个调用点）；内联会破坏测试锁名。
 export function formatAttachmentChipLabel(a: MessageAttachmentDto): string {
-    const d = AttachmentChip.fromAttachment(a);
+    const d = ChatPresentationService.attachmentChip(a);
     return d == null ? '' : coreT(d);
 }
 
@@ -94,7 +94,7 @@ export function ComposerStatusChips({
     attachments: readonly MessageAttachmentDto[];
     disabled?: boolean;
 }) {
-    const { status } = composerChips.partition(attachments);
+    const { status } = ChatParts.partitionComposerChips(attachments);
     return (
         <AttachmentDraftChips
             attachments={status}

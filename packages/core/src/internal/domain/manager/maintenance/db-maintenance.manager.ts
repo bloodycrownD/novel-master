@@ -10,7 +10,7 @@
 
 import { FileCacheGcTask } from "@/internal/domain/manager/maintenance/file-cache-gc.manager.js";
 import { SkillRegisterGc } from "@/internal/domain/manager/maintenance/skill-register-gc.manager.js";
-import { Concurrency } from "@/internal/common/concurrency.js";
+import { Concurrency } from "@/api/common/concurrency.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import type { DatabaseMaintenanceResult, DbMaintenanceService, StorageStats } from "@/internal/infra/db-maintenance/db-maintenance.port.js";
 

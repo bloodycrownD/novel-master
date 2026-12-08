@@ -64,13 +64,13 @@ jest.mock('@/lib/service/services', () => ({
     Services: {
         // 取用时才建服务：jest.mock 工厂在 import 阶段执行，早于上面几个 mock 常量的初始化。
         get: () => ({
-            chatConfig: jest.requireActual('@/lib/service/chat-config/chat-config.service').createChatConfigService({preferences: mockRuntime.preferences, compaction: mockRuntime.compactionConditions, store: mockAppUi}),
+            chatConfig: jest.requireActual('@/lib/service/chat-config/impl/chat-config.service').createChatConfigService({preferences: mockRuntime.preferences, compaction: mockRuntime.compactionConditions, store: mockAppUi}),
         }),
     },
 }));
 
 import {ChatConfigScreen} from '@/screens/chat/ChatConfigScreen';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {UiHost, treeText} from './helpers/ui-test-utils';
 
 // 行的 testID（与页面一致）；断言按 testID 找行与行内开关。

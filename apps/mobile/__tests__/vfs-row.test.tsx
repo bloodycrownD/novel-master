@@ -6,8 +6,9 @@
 import {afterEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {type WorkplaceDirEntry} from '@novel-master/core/workplace';
-import {VfsRowMapper, type MappedVfsRow} from '@/lib/logic/vfs/vfs-row-mapper';
+import {type WorkplaceDirEntry} from '@novel-master/core/model/workplace';
+import {VfsRowMapper} from '@/lib/logic/vfs/vfs-row-mapper';
+import type {MappedVfsRow} from '@/lib/model/vfs/vfs-row';
 import {VfsRow} from '@/ui/vfs-file-manager/VfsRow';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 import {fakeMeasureAnchorViews, popoverItemLabels, revealPopoverCard} from './helpers/ui-test-utils';

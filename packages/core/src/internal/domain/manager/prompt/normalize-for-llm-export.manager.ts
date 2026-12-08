@@ -5,8 +5,8 @@
  */
 
 import { MessageBodyText } from "../../component/chat/content/message-body-text.js";
-import { TextBlocks } from "../../component/chat/content/text-blocks.js";
-import type { ChatMessageData } from "../../model/chat/message.js";
+import { TextBlocks } from "@/api/model/chat/text-blocks.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 import { MessageMetadata, VFS_SEMANTIC_KINDS } from "../../model/chat/message-metadata.js";
 import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
 

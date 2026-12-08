@@ -1,19 +1,21 @@
 import assert from "node:assert/strict";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  describe, it  } from "node:test";
-import {  Result  } from "../../src/internal/errors/either.js";
-import {  AgentServiceFactory, type AgentDefinition  } from "@novel-master/core/agent";
+import {  Result  } from "../../src/api/common/errors/either.js";
+import { type AgentDefinition } from "@novel-master/core/model/agent";
+import {  AgentServiceFactory  } from "@novel-master/core/factory";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import {  type CreateAgentRunnerDeps  } from "../../src/internal/bootstrap/agent/agent-service-factory.js";
+import {  type CreateAgentRunnerDeps  } from "../../src/internal/domain/manager/agent/agent-runner-deps.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
-import {  TextBlocks  } from "@novel-master/core/chat";
+import { TextBlocks } from "@novel-master/core/model/chat";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import type { ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
-import {  SimpleEventBus  } from "@novel-master/core/events";
-import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
+import { SimpleEventBus } from "@novel-master/core/common";
+import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
-import {  type VfsService  } from "@novel-master/core/vfs";
+import { type VfsService } from "@novel-master/core/service/vfs";
 
 const RUN_MODEL_ID = "anthropic/claude";
 const PROJECT_ID = "p1";

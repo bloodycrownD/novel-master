@@ -19,11 +19,11 @@
  */
 import React, {useCallback, useMemo} from 'react';
 import {Pressable, Text, View} from 'react-native';
-import type {PromptToolGroupCardData} from '@novel-master/core/prompt';
-import {PromptPreviewTurns} from '@novel-master/core/prompt';
+import type {PromptToolGroupCardData} from '@novel-master/core/model/prompt';
+import {PromptService} from '@novel-master/core/service/prompt';
 import {useOpenPromptDetail} from './PromptTurnCard';
 import {promptToolGroupCardStyles} from '@/styles/components/prompt/prompt-tool-group-card.styles';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 
 /** 悬挂 use 的占位文案（result 为 null，槽位保留不隐藏）。 */
 const LOST_RESULT_TEXT = coreT({key: "ui.prompt.lost_result"});
@@ -49,7 +49,7 @@ type Props = {
 export function PromptToolGroupCard({card, turnId, expanded, onToggle}: Props) {
     const openDetail = useOpenPromptDetail();
     // 解析+收缩是纯函数重活（大 JSON 实测 ~90ms 量级），memo 住防展开态重渲染重跑。
-    const usePreviewJson = useMemo(() => PromptPreviewTurns.formatToolUsePreviewJson(card.inputJson), [card.inputJson]);
+    const usePreviewJson = useMemo(() => PromptService.formatToolUsePreviewJson(card.inputJson), [card.inputJson]);
 
     const handleToggle = useCallback(() => {
         onToggle(card.id);

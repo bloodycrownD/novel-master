@@ -1,4 +1,4 @@
-import {Release} from '@novel-master/core/common';
+import {Release} from '../../test-utils/core-shim';
 
 const WORKFLOW_BODY = `# Novel Master v1.0.3
 

@@ -27,14 +27,14 @@
  * @module domain/manager/message-checkpoint/backfill-runner
  */
 
-import type { AbortScope } from "@/internal/domain/component/abort/abort-scope.js";
+import type { AbortScope } from "@/api/model/abort/abort-scope.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { BackfillBaselineCheckpoints } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
-import { BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
+import { BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR } from "@/api/model/session-kkv/session-kkv-domains.js";
 
 export const BackfillRunner = {
     /**

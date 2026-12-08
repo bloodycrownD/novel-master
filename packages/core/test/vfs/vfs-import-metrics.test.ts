@@ -17,8 +17,9 @@ import { VfsZipIoManager } from "../../src/internal/domain/manager/vfs/vfs-zip-i
 import { VfsZipBuild } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
 import { ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK } from "../../src/internal/domain/component/vfs/vfs-import-chunk.js";
 import { SqliteVfsEntryRepository } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { LogFactory } from "@novel-master/core/log";
-import type { LogDetail, LogRecord } from "@novel-master/core/log";
+import { LogFactory } from "@novel-master/core/common";
+import type { LogDetail } from "../../src/api/common/log/log-record.js";
+import type { LogRecord } from "@novel-master/core/common";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import { openNovelMasterTestConnection, type NovelMasterTestContext } from "../helpers/novel-master.js";
 import { testIsolationSuffix } from "../helpers/novel-master-fixture.js";

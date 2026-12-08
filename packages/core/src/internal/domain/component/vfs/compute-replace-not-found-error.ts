@@ -4,8 +4,8 @@
  * @module domain/component/vfs/compute-replace-not-found-error
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Text } from "@/internal/common/text.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Text } from "@/api/common/text.js";
 
 /** 预览时最多取的字符数，避免错误信息过长。 */
 const MAX_PREVIEW_CHARS = 100;

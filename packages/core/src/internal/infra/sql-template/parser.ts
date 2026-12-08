@@ -3,7 +3,7 @@
  * Does not read runtime params; validates tag names, attributes, and nesting.
  */
 
-import { Result } from "@/internal/errors/either.js";
+import { Result } from "@/api/common/errors/either.js";
 import { SqlTemplateError } from "./errors.js";
 import type { AstNode, ForeachAttrs, TrimAttrs } from "./types.js";
 
@@ -23,21 +23,6 @@ interface ParsedAttribute {
  * 模板 → AST 的词法扫描与构造（TemplateParser 的解析内核）。
  */
 export const SqlTemplateParse = {
-    /**
-   * Parses a SQL template string into an AST.
-   */
-    parseToAst(template: string): Result<AstNode[], SqlTemplateError> {
-        const pos = { value: 0 };
-        const parsed = SqlTemplateParse.parseChildren(template, pos, null);
-        if (!parsed.ok) return Result.err(parsed.error);
-        if (pos.value < template.length) {
-            return Result.err(new SqlTemplateError("UNCLOSED_TAG", "Unexpected trailing content", {
-                offset: pos.value,
-            }));
-        }
-        return Result.ok(parsed.value);
-    },
-
     parseChildren(template: string, pos: { value: number }, closeTag: string | null): Result<AstNode[], SqlTemplateError> {
         const nodes: AstNode[] = [];
 
@@ -341,9 +326,15 @@ export class TemplateParser {
   parse(template: string): Result<AstNode[], SqlTemplateError> {
     const cached = this.astCache.get(template);
     if (cached !== undefined) return Result.ok(cached);
-    const ast = SqlTemplateParse.parseToAst(template);
-    if (!ast.ok) return ast;
-    this.astCache.set(template, ast.value);
-    return ast;
+    const pos = { value: 0 };
+    const parsed = SqlTemplateParse.parseChildren(template, pos, null);
+    if (!parsed.ok) return Result.err(parsed.error);
+    if (pos.value < template.length) {
+      return Result.err(new SqlTemplateError("UNCLOSED_TAG", "Unexpected trailing content", {
+        offset: pos.value,
+      }));
+    }
+    this.astCache.set(template, parsed.value);
+    return Result.ok(parsed.value);
   }
 }

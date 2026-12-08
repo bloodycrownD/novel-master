@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationParseText, SerializationStringifyText  } from "@novel-master/core";
-import {  SerializationDecode  } from "../../src/internal/common/serialization/decode.js";
-import {  SerializationEncode  } from "../../src/internal/common/serialization/encode.js";
+import { SerializationParseText, SerializationStringifyText } from "@novel-master/core/common";
+import {  SerializationDecode  } from "../../src/api/common/serialization/decode.js";
+import {  SerializationEncode  } from "../../src/api/common/serialization/encode.js";
 import type { ZodType } from "zod";
 
-import {  type AgentDefinition  } from "@novel-master/core/agent";
+import { type AgentDefinition } from "@novel-master/core/model/agent";
 import {  agentDefinitionSchema, promptsDocumentSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
-import {  AppErrorOps  } from "@novel-master/core/errors";
+import { AppErrorOps } from "@novel-master/core/common";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 
 /** decode / parseText 已改返回 Result（四期签名）：测试内统一解包——Ok 取 value，Err 抛 error（等价 `if (!r.ok) throw r.error`）。 */

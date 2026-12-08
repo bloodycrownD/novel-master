@@ -2,43 +2,75 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  collectNamedExports  } from "./helpers/export-snapshot.js";
 
-// api/internal 重组：扩到全部 27 个桶键 + i18n（特殊出口），扩列是加强不是放松（plan §7）。
+// layer-exports（2026-12-08）：exports 收成 9 键（. / factory / common / 两 catalog 深键 /
+// service/* / model/* / model/chat/presentation/* / driver/*），按域桶撤销。本测试对每个
+// 具体子路径逐个快照锁面——键越拆越细、锁得越细，扩列是加强不是放松（plan §7）。
+// 通配键按「每个能解析的具体子路径」展开；presentation 是文件粒度专用键（3 桶，rollback-confirm
+// 撤键）；多段 model 域由 ./model/* 跨段捕获（stored-config-validity 已随 §4-33 归位撤出出口）。
 const SUBPATHS = [
-    "abort",
-    "agent",
-    "chat",
-    "compaction",
-    "errors",
-    "events",
-    "feature-flags",
-    "format",
-    "i18n",
-    "kkv",
-    "llm-protocol",
-    "mcp",
-    "message-checkpoint",
-    "nmtp",
-    "preferences",
-    "prompt",
-    "provider",
-    "session-fs",
-    "session-kkv",
-    "session-run-state",
-    "settings",
-    "skills",
-    "sksp",
-    "sksp-node",
-    "smart-sort-rule",
-    "tokenizer",
-    "vfs",
-    "workplace",
+    "factory",
+    "common",
+    "common/i18n/catalog/chat",
+    "common/i18n/catalog/settings",
+    // —— service 层（21 域）——
+    "service/agent",
+    "service/chat",
+    "service/compaction-conditions",
+    "service/kkv",
+    "service/message-checkpoint",
+    "service/mcp",
+    "service/maintenance",
+    "service/persistent-preferences",
+    "service/persistent-state",
+    "service/prompt",
+    "service/provider",
+    "service/search",
+    "service/session-fs",
+    "service/session-kkv",
+    "service/session-run-state",
+    "service/skills",
+    "service/smart-sort-rule",
+    "service/tokenizer",
+    "service/vfs",
+    "service/workplace",
+    "service/cloud-sync",
+    // —— model 层（19 域 + 多段 + presentation 3 桶）——
+    "model/abort",
+    "model/agent",
+    "model/backup",
+    "model/chat",
+    "model/chat/presentation/attachment-chip",
+    "model/chat/presentation/chip-keys",
+    "model/chat/presentation/tool-summary",
+    "model/compaction-conditions",
+    "model/events",
+    "model/mcp",
+    "model/persistent-preferences",
+    "model/prompt",
+    "model/provider",
+    "model/search",
+    "model/session-kkv",
+    "model/session-run-state",
+    "model/settings",
+    "model/skills",
+    "model/smart-sort-rule",
+    "model/tokenizer",
+    "model/vfs",
+    "model/workplace",
+    // —— driver 层（6 文件）——
+    "driver/tdbc",
+    "driver/nmtp",
+    "driver/sksp",
+    "driver/sksp-node",
+    "driver/llm-protocol",
+    "driver/cloud-sync",
 ] as const;
 
 describe("public 子入口 export allowlist 快照", () => {
     for (const name of SUBPATHS) {
         it(`@novel-master/core/${name} 与快照一致`, async () => {
             const snapshot = (
-                await import(`./snapshots/public-${name}-allowlist.json`, {
+                await import(`./snapshots/public-${name.replaceAll("/", "-")}-allowlist.json`, {
                     with: { type: "json" },
                 })
             ).default as string[];
@@ -50,17 +82,21 @@ describe("public 子入口 export allowlist 快照", () => {
 
     it("T-WEC18: workplace allowlist 无 markDirty 遗留 API", async () => {
         const snapshot = (
-            await import("./snapshots/public-workplace-allowlist.json", {
+            await import("./snapshots/public-service-workplace-allowlist.json", {
                 with: { type: "json" },
             })
         ).default as string[];
         const forbidden = ["createSessionWorktreeSnapshotStore", "markDirty", "getOrRefresh", "invalidateSessionWorktreeSnapshot"];
         for (const name of forbidden) {
-            assert.equal(snapshot.includes(name), false, `public/workplace 不应导出 ${name}`);
+            assert.equal(snapshot.includes(name), false, `service/workplace 不应导出 ${name}`);
         }
-        assert.ok(snapshot.includes("WorkplaceDisplayAssembler"));
-        assert.equal(snapshot.includes("createSessionWorktreeBlockStore"), false, "public/workplace 不应再导出 createSessionWorktreeBlockStore");
-        assert.equal(snapshot.includes("captureSessionWorktreeBlock"), false, "public/workplace 不应再导出 captureSessionWorktreeBlock");
-        assert.equal(snapshot.includes("getCapturedBlockOrCapture"), false, "public/workplace 不应再导出 getCapturedBlockOrCapture");
+        // 阳性哨兵随服务层降级（H1 §4-100）换底：WorkplaceDisplayAssembler 已收回
+        // internal manager（assemble-workplace-display.manager.ts），公共面由
+        // WorkplaceOpsService 门面转调——哨兵钉的还是同一件事「allowlist 确实锁着
+        // workplace 的现行合法公共 API」。
+        assert.ok(snapshot.includes("WorkplaceOpsService"));
+        assert.equal(snapshot.includes("createSessionWorktreeBlockStore"), false, "service/workplace 不应再导出 createSessionWorktreeBlockStore");
+        assert.equal(snapshot.includes("captureSessionWorktreeBlock"), false, "service/workplace 不应再导出 captureSessionWorktreeBlock");
+        assert.equal(snapshot.includes("getCapturedBlockOrCapture"), false, "service/workplace 不应再导出 getCapturedBlockOrCapture");
     });
 });

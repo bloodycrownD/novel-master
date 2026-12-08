@@ -9,7 +9,7 @@ import {  SqliteVfsRevisionRepository  } from "@/internal/domain/repo/vfs/impl/s
 import {  RestorePath  } from "@/internal/domain/manager/message-checkpoint/restore-path.manager.js";
 import {  DeletedEntry  } from "@/internal/domain/manager/message-checkpoint/revive-deleted-entry.manager.js";
 import type { VfsContentStore } from "@/internal/domain/repo/vfs/port/vfs-content-store.port.js";
-import {  TdbcOpen  } from "@novel-master/core";
+import { TdbcOpen } from "@novel-master/core/driver/tdbc";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  FrontMatter  } from "@/internal/domain/component/workplace/front-matter.js";
 import {  WorkplaceDisplay  } from "@/internal/domain/component/workplace/workplace-display.js";
 import {  FrontMatter as MarkdownFrontMatter  } from "@novel-master/core/common";
 
@@ -18,8 +17,8 @@ describe("worktree display", () => {
     });
 
     it("parses valid front matter", () => {
-        const lines = FrontMatter.parseMarkdown("---\ntitle: x\n---\nbody");
-        assert.deepEqual(lines, ["1|title: x"]);
+        const body = WorkplaceDisplay.renderFileBlockBody({ logicalPath: "/a.md", display: "header", content: "---\ntitle: x\n---\nbody" });
+        assert.equal(body, "1|title: x");
     });
 
     it("splits front matter from markdown body", () => {
@@ -37,8 +36,8 @@ describe("worktree display", () => {
     });
 
     it("treats unclosed front matter as no front matter", () => {
-        const lines = FrontMatter.parseMarkdown("---\nno close");
-        assert.deepEqual(lines, ["1|（无 Front Matter）"]);
+        const body = WorkplaceDisplay.renderFileBlockBody({ logicalPath: "/a.md", display: "header", content: "---\nno close" });
+        assert.equal(body, "1|（无 Front Matter）");
     });
 
     it("split treats unclosed front matter as no front matter", () => {

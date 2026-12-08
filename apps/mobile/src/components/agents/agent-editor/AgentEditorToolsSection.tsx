@@ -3,8 +3,9 @@
  * 模式单选（commit 行，即选即存）+ 白/黑名单清单（每行勾选即提交）。
  */
 import React from 'react';
-import {TOOL_MODE_OPTIONS, type ToolsMode} from '@/lib/logic/agents/agent-editor-state';
-import {coreT} from '@/i18n/core';
+import {TOOL_MODE_OPTIONS} from '@/lib/logic/agents/agent-editor-state';
+import type {ToolsMode} from '@/lib/model/agents/agent-editor-form';
+import {coreT} from '@/lib/infra/i18n/core';
 import type {Preference} from '@/lib/logic/preference/preference-value';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferencePickerRow} from '@/ui/preference-row/PreferencePickerRow';

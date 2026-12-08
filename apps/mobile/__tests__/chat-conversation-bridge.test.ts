@@ -20,7 +20,7 @@ import {CONVERSATION_BRIDGE_V, CONVERSATION_READY_VERSION, CONVERSATION_THEME_KE
 import {TRANSCRIPT_READY_VERSION, TRANSCRIPT_CAPABILITIES, TRANSCRIPT_CAPABILITY_STREAM_BLOCK_COMMIT, TRANSCRIPT_CAPABILITY_STREAM_PROJECTION, TranscriptCapabilities} from '@/web/chat-transcript/transcript-capabilities'
 // 主题键集的唯一真源（web 侧 shared/host-theme；RN 与 web 两侧清单都从它派生）
 import {HOST_THEME_KEYS} from '@/web/shared/host-theme';
-import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/lib/service/chat/chat-transcript-scroll-cache';
+import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/lib/logic/chat/chat-transcript-scroll-cache';
 
 /**
  * RN 侧 `ConversationHostMessage` 的全量 type 名（运行时投影）。

@@ -9,9 +9,9 @@
  * @module domain/manager/provider/export-database-backup
  */
 
-import {AppError} from "@/internal/errors/app-error.js";
-import type {Result} from "@/internal/errors/either.js";
-import type {Interrupt, Outcome} from "@/internal/errors/outcome.js";
+import {AppError} from "@/api/common/errors/app-error.js";
+import type {Result} from "@/api/common/errors/either.js";
+import type {Interrupt, Outcome} from "@/api/common/errors/outcome.js";
 import type {TdbcConnection} from "@/internal/infra/tdbc/ports/connection.port.js";
 import {ProviderTableSnapshotIo} from "@/internal/domain/repo/provider/provider-table-snapshot.js";
 
@@ -19,7 +19,7 @@ import {ProviderTableSnapshotIo} from "@/internal/domain/repo/provider/provider-
 const EXPORT_ATTACH_ALIAS = "export_db";
 
 /** 导出链路的平台注入点。 */
-type ExportDatabaseBackupDeps = {
+export type ExportDatabaseBackupDeps = {
     /** WAL checkpoint（`busy != 0` 即失败，不进拷贝）：desktop `DesktopDb.checkpoint` / mobile `MobileDb.checkpointMobileDatabase`。 */
     checkpointDatabase: (conn: TdbcConnection) => Promise<Result<void, AppError>>;
     /** 活动库路径解析：desktop `resolveDbPath`（同步）/ mobile `resolveMobileDatabaseFilePath`（异步）。 */
@@ -39,6 +39,12 @@ export const DatabaseBackupExport = {
      * 取消策略：copy 前调用 `checkpoint`，命中沿返回值上行（Outcome 通道，
      * Interrupt 是 Outcome 的 cancelled/replaced 分支子集，原样透传），
      * 由各端边界转 IPC_ABORTED。
+     *
+     * nm-style: keep-public — 唯一生产调用点是 api/service/maintenance 的薄门面转调
+     * （跨层唯一入口，§4.1 允许保留）；内联落点在 service 层文件（不在 manager 侧），
+     * 且本方法承载「checkpoint → copy → scrub」顺序不变量与平台注入协议
+     * {@link ExportDatabaseBackupDeps}（WAL checkpoint / 库路径解析 / 文件拷贝三个
+     * 独立 IO 注入点），测试以注入 deps 走整链。
      */
     async toPath(conn: TdbcConnection, destPath: string, deps: ExportDatabaseBackupDeps, checkpoint?: () => Interrupt | null): Promise<Outcome<void>> {
         const checkpointed = await deps.checkpointDatabase(conn);

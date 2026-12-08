@@ -7,11 +7,11 @@
  * @module domain/component/vfs/format-vfs-error-for-user
  */
 
-import { AppErrorOps } from "@/internal/errors/app-error.js";
-import { ErrorGuards } from "@/internal/errors/guards.js";
-import type { ErrorKey } from "@/internal/errors/error-codes.js";
-import type { CoreMessageDescriptor, CoreMessageKey } from "@/internal/i18n/keys.js";
-import { CORE_MESSAGE_KEYS } from "@/internal/i18n/keys.js";
+import { AppErrorOps } from "@/api/common/errors/app-error.js";
+import { ErrorGuards } from "@/api/common/errors/guards.js";
+import type { ErrorKey } from "@/api/common/errors/error-codes.js";
+import type { CoreMessageDescriptor, CoreMessageKey } from "@/api/common/i18n/keys.js";
+import { CORE_MESSAGE_KEYS } from "@/api/common/i18n/keys.js";
 
 type IpcLikeError = {
     readonly code: string;

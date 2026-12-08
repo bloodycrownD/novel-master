@@ -29,16 +29,17 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, Text, View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
-import type {UsageStatsBucket, UsageStatsFilter, UsageStatsModelRow, UsageStatsRequestRow, UsageStatsSummary} from '@novel-master/core/chat';
+import type {UsageStatsBucket, UsageStatsFilter, UsageStatsModelRow, UsageStatsRequestRow, UsageStatsSummary} from '@novel-master/core/service/chat';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {Tabs, type TabOption} from '@/ui/tabs/Tabs';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {Services} from '@/lib/service/services';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import type {PageTab, ProviderModelFilterValue, ProviderModelOption, RangeKind} from '@/lib/logic/usage-stats/format';
-import {REQUESTS_PAGE_SIZE, UsageStats} from '@/lib/logic/usage-stats/format';
+import type {PageTab, ProviderModelFilterValue, ProviderModelOption, RangeKind} from '@/lib/model/usage-stats/usage-stats-view';
+import {REQUESTS_PAGE_SIZE} from '@/lib/model/usage-stats/usage-stats-view';
+import {UsageStats} from '@/lib/logic/usage-stats/format';
 import {styles} from '@/styles/components/usage-stats/usage-stats.styles';
 import {tokenUsageStatsStyles} from '@/styles/screens/usage-stats/TokenUsageStatsScreen.styles';
 import {StatsFilterBar} from './StatsFilterBar';
@@ -238,7 +239,7 @@ export function TokenUsageStatsScreen() {
     const reloadModels = useCallback(async () => {
         try {
             const providerListResult = await Services.get().providers.providers.list();
-            // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch 回退空选项（React 回调，调用方改不动）
+            // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch 回退空选项（React 回调，调用方改不动）
             if (!providerListResult.ok) throw providerListResult.error;
             const providerList = providerListResult.value;
             const labels: Record<string, string> = {};

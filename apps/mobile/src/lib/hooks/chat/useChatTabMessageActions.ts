@@ -1,32 +1,35 @@
 /**
  * Chat tab message actions: compact, fork, rollback, set-floor, edit, copy.
  */
-import type {Result} from '@novel-master/core/errors';
-import {AppError} from '@novel-master/core/errors';
+import type {Result} from '@novel-master/core/common';
+import {AppError} from '@novel-master/core/common';
 import {useCallback, useRef} from 'react';
 import Clipboard from '@react-native-clipboard/clipboard';
-import {RollbackConfirmView} from '@novel-master/core/chat';
-import {type ChatMessageData, ChatMessage, AttachmentXmlCodec} from '@novel-master/core/chat';
+import {ChatPresentationService} from '@novel-master/core/service/chat';
+import {type ChatMessageData} from '@novel-master/core/model/chat';
+import {ChatParts} from '@novel-master/core/service/chat';
 
 import {FormatError} from '@/lib/errors/format-error';
-import {chatTranslator} from '@/i18n/chat';
-import {coreT} from '@/i18n/core';
+import {chatTranslator} from '@/lib/infra/i18n/chat';
+import {coreT} from '@/lib/infra/i18n/core';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {MessageEdit} from '@/lib/logic/chat/message-edit';
-import {RollbackErrorGuards} from '@novel-master/core/message-checkpoint';
-import {AnnotateDraftService} from '@/lib/service/chat/annotate-draft.service';
-import {ChatComposerDraft} from '@/lib/service/chat/composer-draft.service';
+import {AnnotateDraftService} from '@/lib/service/chat/impl/annotate-draft.service';
+import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
-import {ProjectComposerStatusService} from '@/lib/service/projects/project-composer-status.service';
-import type {RollbackOptions} from '@novel-master/core/message-checkpoint';
-import {MessageRollbackService} from '@/lib/service/chat/message-rollback.service';
-import {MessagesService} from '@/lib/service/chat/messages.service';
-import type {ManualCompactionHooks} from '@/lib/service/chat/manual-compaction.service';
-import {resetRollbackTiming, rollbackTimingLog} from '@/lib/platform/run-timing';
+import {ProjectComposerStatusService} from '@/lib/service/projects/impl/project-composer-status.service';
+import type {RollbackOptions} from '@novel-master/core/service/message-checkpoint';
+import {MessageRollbackService} from '@/lib/service/chat/impl/message-rollback.service';
+import {MessagesService} from '@/lib/service/chat/impl/messages.service';
+import type {ManualCompactionHooks} from '@/lib/service/chat/port/manual-compaction.port';
+import {resetRollbackTiming, rollbackTimingLog} from '@/lib/utils/run-timing';
 import {AppConfirm} from '@/lib/app-confirm';
-import type {SnapshotCompleteSignal} from '@/lib/service/chat/snapshot-complete-signal';
+import type {SnapshotCompleteSignal} from '@/lib/logic/chat/snapshot-complete-signal';
 import type {ChatSubview, ConversationPanel} from '@/lib/hooks/chat/useChatTabScope';
+import {AppLog} from '@/lib/utils/app-log';
+
+const rollbackLog = AppLog.create('chat.rollback');
 
 type UseChatTabMessageActionsParams = {
     projectId: string | undefined;
@@ -212,7 +215,7 @@ export function useChatTabMessageActions({
             // mode 与锚点角色一一对应（与 desktop applyUndoAnnotateRestore 的 anchorRole 对齐）：
             // - undo_send ↔ user 锚点：保留未发送草稿，在下方 applyComposerRestore 里从附件反投影
             // - rewind ↔ assistant 锚点：tail 里没有 user 消息，清空全部批注草稿（含未发送）
-            const mode = ChatMessage.from(target).isUndoSendEligible() ? 'undo_send' : 'rewind';
+            const mode = ChatParts.isUndoSendEligible(target) ? 'undo_send' : 'rewind';
             const restoreText = MessageEdit.editableTextFromMessage(target);
             // 删消息前 snapshot：undo_send 成功后仅解析批注（rewind / undo_send 均清空 ops store）
             const attachmentsSnapshot = mode === 'undo_send' ? target.attachments ?? [] : null;
@@ -233,7 +236,7 @@ export function useChatTabMessageActions({
                 }
                 // 顺序：正文 → parseAnnotate → project + ∪ annotate（不映回 user_ops）
                 if (attachmentsSnapshot != null) {
-                    const restoredAnnotate = AttachmentXmlCodec.decodeAnnotateDrafts(attachmentsSnapshot);
+                    const restoredAnnotate = ChatParts.decodeAnnotateDrafts(attachmentsSnapshot);
                     for (const draft of restoredAnnotate) {
                         AnnotateDraftService.add(sessionId, draft);
                     }
@@ -251,9 +254,9 @@ export function useChatTabMessageActions({
                 // 到达，走同一套 backfill / 降级 / toast 分流；后段未知异常仍由下方
                 // catch 进同一入口，两条通道终端一致。
                 const onRollbackFailure = (error: unknown): void => {
-                    if (!options?.skipVfsReconcile && !options?.revisionHeadBackfill && RollbackErrorGuards.isRevisionBackfillRequired(error)) {
-                        const missingPaths = RollbackErrorGuards.readRevisionBackfillMissingPaths(error);
-                        void AppConfirm.confirm({title: coreT({key: "ui.chat.snapshot_missing"}), message: chatTranslator(RollbackConfirmView.descriptor(mode, 'backfill', {missingPaths})), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.chat.rollback_continue"}), danger: true}}).then(picked => {
+                    if (!options?.skipVfsReconcile && !options?.revisionHeadBackfill && runtime.messageCheckpoint.isRevisionBackfillRequired(error)) {
+                        const missingPaths = runtime.messageCheckpoint.readRevisionBackfillMissingPaths(error);
+                        void AppConfirm.confirm({title: coreT({key: "ui.chat.snapshot_missing"}), message: chatTranslator(ChatPresentationService.rollbackConfirm(mode, 'backfill', {missingPaths})), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.chat.rollback_continue"}), danger: true}}).then(picked => {
                             if (picked !== 'confirm') {
                                 return;
                             }
@@ -265,9 +268,9 @@ export function useChatTabMessageActions({
                         });
                         return;
                     }
-                    if (!options?.skipVfsReconcile && RollbackErrorGuards.isVfsDegradable(error)) {
+                    if (!options?.skipVfsReconcile && runtime.messageCheckpoint.isVfsDegradable(error)) {
                         const errorMessage = FormatError.format(error);
-                        const confirmMessage = chatTranslator(RollbackConfirmView.descriptor(mode, 'degraded'));
+                        const confirmMessage = chatTranslator(ChatPresentationService.rollbackConfirm(mode, 'degraded'));
                         void AppConfirm.confirm({title: coreT({key: "ui.chat.workspace_restore_fail_title"}), message: `${errorMessage}\n\n${confirmMessage}`, cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.chat.rollback_degraded_title"}), danger: true}}).then(picked => {
                             if (picked !== 'confirm') {
                                 return;
@@ -312,7 +315,7 @@ export function useChatTabMessageActions({
                             sessionId,
                         });
                     } catch (err) {
-                        console.warn('[rollback] composer status refresh failed', err);
+                        rollbackLog.warn('composer status refresh failed', {error: err});
                     }
                     rollbackTimingLog('composer status refreshed');
                     resetStreamingDisplay();
@@ -339,7 +342,7 @@ export function useChatTabMessageActions({
                 }
             };
 
-            void AppConfirm.confirm({title: coreT({key: "ui.chat.rollback_confirm_title"}), message: chatTranslator(RollbackConfirmView.descriptor(mode, 'primary')), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.transcript.menu.rollback"}), danger: true}}).then(picked => {
+            void AppConfirm.confirm({title: coreT({key: "ui.chat.rollback_confirm_title"}), message: chatTranslator(ChatPresentationService.rollbackConfirm(mode, 'primary')), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.transcript.menu.rollback"}), danger: true}}).then(picked => {
                 if (picked !== 'confirm') {
                     return;
                 }

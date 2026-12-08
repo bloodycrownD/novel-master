@@ -7,10 +7,10 @@
  */
 import React, {useCallback} from 'react';
 import {Text} from 'react-native';
-import type {Result} from '@novel-master/core/errors';
-import {AppError} from '@novel-master/core/errors';
+import type {Result} from '@novel-master/core/common';
+import {AppError} from '@novel-master/core/common';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {useToast} from '@/ui/toast/toast-context';
 import {agentPickerModalStyles} from '@/styles/components/agents/agent-picker-modal.styles';
 import {

@@ -15,25 +15,18 @@
  * @module test/session-stream-unit-final-rate
  */
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
-import {
-    EVENT_AGENT_RUN_FINISHED,
-    EVENT_AGENT_RUN_STARTED,
-    EVENT_AGENT_STREAM_TEXT_DELTA,
-    SimpleEventBus,
-} from '@novel-master/core/events';
-import {StreamFinalRate} from '@novel-master/core/format';
+import {EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STREAM_TEXT_DELTA} from '@novel-master/core/model/events';
+import {SimpleEventBus} from '@novel-master/core/common';
+import {StreamFinalRate} from '@novel-master/core/model/chat';
 import {
     SESSION_KKV_DOMAIN_STREAM_METRICS,
     STREAM_METRICS_FINAL_RATE_KEY,
-} from '@novel-master/core/session-kkv';
-import type {
-    SessionRunState,
-    SessionRunStateSettleInput,
-    SessionRunStatus,
-} from '@novel-master/core/session-run-state';
+} from '@novel-master/core/model/session-kkv';
+import type {SessionRunState, SessionRunStatus} from '@novel-master/core/model/session-run-state';
+import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
 import {agentActivity} from '@/lib/manager/agent-activity';
 import {AgentStreamMetrics} from '@/lib/hooks/chat/useAgentStreamMetrics'
-import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
+import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 
 const TEST_SETTLED_GRACE_MS = 5_000;
 

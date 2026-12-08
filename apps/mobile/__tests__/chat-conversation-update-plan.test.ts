@@ -10,7 +10,7 @@
  * 前插 + 尾部任何新增 → 全量对账。
  */
 import {describe, expect, it} from '@jest/globals';
-import {type ChatMessageData} from '@novel-master/core/chat';
+import {type ChatMessageData} from '@novel-master/core/model/chat';
 import {ChatConversationUpdatePlan} from '@/lib/logic/chat/chat-conversation-update-plan'
 
 function message(

@@ -2,13 +2,13 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  TextBlocks  } from "@novel-master/core/chat";
+import { TextBlocks } from "@novel-master/core/model/chat";
 
-import {  WorkplaceServiceFactory  } from "@novel-master/core/workplace";
-import {  TemplatePullServiceFactory  } from "../../src/internal/bootstrap/template/create-template-pull-service.js";
+import {  WorkplaceServiceFactory  } from "@novel-master/core/factory";
+import {  DefaultTemplatePullService  } from "@/internal/domain/manager/template/template-pull.manager.js";
 import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  WorkplaceDisplayAssembler  } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
-import {  SessionKkvServiceFactory  } from "@/internal/bootstrap/session-kkv/create-session-kkv-service.js";
+import {  SessionKkvServiceFactory  } from "@/api/factory/session-kkv/create-session-kkv-service.js";
 // CR-F03：本文件原先用「让出 5 次 setImmediate」等 assemble 的 fire-and-forget
 // file_cache 回填。回填写入经 load-or-fill-file-cache 的 scheduleBackfill 推迟到
 // `setTimeout(0)` **宏任务**，而 setImmediate 跑在 check 队列——同一轮里连让 5 次
@@ -19,7 +19,7 @@ import {  SessionKkvServiceFactory  } from "@/internal/bootstrap/session-kkv/cre
 // ⚠️ 该 pending 集合是**按进程共享**的：settle 会连带等掉本进程其它用例的在途
 // 回填。这在本文件无害（多等而已），但别把它当「只等本次组装」。
 import {  FileCache  } from "@/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY  } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 
@@ -119,7 +119,7 @@ describe("template pull", () => {
         await ctx.projectVfs(project.id).write(`${proot}/x.md`, "NEW", {
             versionCheck: false,
         });
-        await TemplatePullServiceFactory.create(ctx.conn).pullSessionTemplate(session.id);
+        await new DefaultTemplatePullService(ctx.conn).pullSessionTemplate(session.id);
 
         const paths = unwrap(await svfs.list(sroot, { recursive: true }))
             .filter((e) => e.kind === "file")
@@ -161,7 +161,7 @@ describe("template pull", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         await svfs.write(`${sroot}/orphan.md`, "orphan");
 
-        await TemplatePullServiceFactory.create(ctx.conn).pullSessionTemplate(session.id);
+        await new DefaultTemplatePullService(ctx.conn).pullSessionTemplate(session.id);
 
         const paths = unwrap(await svfs.list(sroot, { recursive: true }))
             .filter((e) => e.kind === "file")
@@ -196,7 +196,7 @@ describe("template pull", () => {
             "前置条件：file_cache 域应有行",
         );
 
-        await TemplatePullServiceFactory.create(ctx.conn).pullSessionTemplate(session.id);
+        await new DefaultTemplatePullService(ctx.conn).pullSessionTemplate(session.id);
 
         assert.equal(
             (await kkv.listKeys(session.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT)).length,
@@ -225,7 +225,7 @@ describe("template pull", () => {
             "42"
         );
 
-        await TemplatePullServiceFactory.create(ctx.conn).pullSessionTemplate(session.id);
+        await new DefaultTemplatePullService(ctx.conn).pullSessionTemplate(session.id);
 
         assert.equal(
             unwrap(await kkv.get(
@@ -274,7 +274,7 @@ describe("template pull", () => {
             .projectVfs(project.id)
             .write(`${proot}/a.md`, `v2-${suffix}`, { versionCheck: false });
 
-        await TemplatePullServiceFactory.create(ctx.conn).pullSessionTemplate(session.id);
+        await new DefaultTemplatePullService(ctx.conn).pullSessionTemplate(session.id);
 
         const second = await assembleWorkplace(project.id, session.id);
         assert.ok(

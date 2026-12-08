@@ -8,9 +8,9 @@
  * @module domain/component/chat/content/parse-message-content
  */
 
-import { Guards } from "@/internal/common/guards.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { Guards } from "@/api/common/guards.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type {
     ContentBlock,
     ImageBlock,
@@ -21,7 +21,7 @@ import type {
     ThinkingBlock,
     ToolResultBlock,
     ToolUseBlock,
-} from "../../../model/chat/content-block.js";
+} from "@/api/model/chat/content-block.js";
 
 type ContentError = AppError<"CHAT_INVALID_ARGUMENT">;
 

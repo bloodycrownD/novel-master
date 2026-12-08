@@ -9,14 +9,14 @@ import {Pressable, ScrollView, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Icon} from 'react-native-paper';
 import {Path} from '@novel-master/core/common';
-import {DEFAULT_WORKPLACE_DIR_RULE, type FillPolicy, type SetDirRuleInput, type SortField, type SortOrder} from '@novel-master/core/workplace';
+import {DEFAULT_WORKPLACE_DIR_RULE, type FillPolicy, type SetDirRuleInput, type SortField, type SortOrder} from '@novel-master/core/model/workplace';
 import {ModalShell} from '@/ui/dialog/ModalShell';
 import {directoryRuleSheetStyles} from '@/styles/components/vfs/directory-rule-sheet.styles';
 import {Tabs} from '@/ui/tabs/Tabs';
 import {Stepper} from '@/ui/stepper/Stepper';
 import {DirRuleForm} from '@/lib/logic/vfs/dir-rule-form';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 
 type Props = {
     visible: boolean;

@@ -12,14 +12,14 @@
  */
 
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
-import { DEFAULT_SUBAGENT_DEFINITION } from "@/internal/domain/model/agent/general-agent.js";
-import { Result } from "@/internal/errors/either.js";
-import type { AppError } from "@/internal/errors/app-error.js";
+import { DEFAULT_SUBAGENT_DEFINITION } from "@/api/model/agent/general-agent.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
 
 const log = LogFactory.create("bootstrap.seed-general-agent");
 

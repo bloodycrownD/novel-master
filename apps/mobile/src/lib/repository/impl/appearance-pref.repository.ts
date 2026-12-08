@@ -3,7 +3,7 @@
  *
  * @module repository/appearance-pref.repository
  */
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 import type {AppearancePrefPort, AppearancePref} from '../port/appearance-pref.port';
 import type {UiPrefStore} from '../port/ui-pref.port';
 import type {ThemeMode} from '@/ui/theme/tokens';

@@ -3,7 +3,7 @@
  */
 import {describe, expect, it} from '@jest/globals';
 import {RowLogic} from '@/web/chat-transcript/webview/runtime/render/row-logic';
-import {CORE_CATALOGS, createTranslator} from '@novel-master/core/i18n';
+import {CORE_CATALOGS, createTranslator} from '@novel-master/core/common';
 
 const zhT = createTranslator(CORE_CATALOGS, 'zh-CN');
 // descriptor 化兼容 shim：断言保持旧字符串口径（zh 渲染逐字一致）。

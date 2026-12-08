@@ -1,13 +1,13 @@
 import {  unwrap, rejectsErr  } from "../../helpers/result-unwrap.js";
-import {  Result  } from "../../../src/internal/errors/either.js";
+import {  Result  } from "../../../src/api/common/errors/either.js";
 import assert from "node:assert/strict";
 
 // PersistentState.setCurrentModelId 会校验 UUID，测试里统一用这个常量。
 const TEST_SAVED_MODEL_A = "11111111-1111-4111-8111-111111111111";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "../../../src/internal/common/serialization/decode.js";
+import {  SerializationDecode  } from "../../../src/api/common/serialization/decode.js";
 import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
-import {  AppErrorOps  } from "@novel-master/core/errors";
+import { AppErrorOps } from "@novel-master/core/common";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

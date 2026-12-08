@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  Catalog  } from "../../src/internal/i18n/catalog.js";
+import {  Catalog  } from "../../src/api/common/i18n/catalog.js";
 
 describe("parseCoreCatalog", () => {
     it("层级即 key：嵌套展平为 dotted key", () => {

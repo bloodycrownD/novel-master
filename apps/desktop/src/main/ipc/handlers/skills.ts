@@ -20,23 +20,23 @@ import type {
     SkillsUpdateInfoRequest,
     SkillsWriteRequest,
 } from "../../../../shared/ipc-types.js";
-import { Outcome, Result, type AppError } from "@novel-master/core/errors";
+import { Outcome, Result, type AppError } from "@novel-master/core/common";
 import { AssertionError } from "@novel-master/core/common";
-import type { SkillListItem, SkillListScope, SkillLocation } from "@novel-master/core/skills";
+import type { SkillListItem, SkillListScope, SkillLocation } from "@novel-master/core/service/skills";
 import { coreT } from "../../../../shared/logic/core-i18n.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { IpcResults } from "../ipc-result.js";
 
-export namespace Skills {
-    function toSkillLocation(ref: SkillRefDto): SkillLocation {
-        return {
-            domain: ref.domain,
-            ...(ref.projectId != null ? { projectId: ref.projectId } : {}),
-            name: ref.name,
-        };
-    }
+function toSkillLocation(ref: SkillRefDto): SkillLocation {
+    return {
+        domain: ref.domain,
+        ...(ref.projectId != null ? { projectId: ref.projectId } : {}),
+        name: ref.name,
+    };
+}
 
-    export async function list(req: SkillsListRequest): Promise<IpcResult<SkillListItemDto[]>> {
+export const Skills = {
+    async list(req: SkillsListRequest): Promise<IpcResult<SkillListItemDto[]>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -50,11 +50,11 @@ export namespace Skills {
             const listed = Outcome.match<SkillListItem[], Result<SkillListItem[], AppError>>(await rt.skills().listSkills(scope), {
                 completed: (items) => Result.ok(items),
                 cancelled: () => {
-                    // nm-throw: keep — 不变量破坏（本 handler 不注入 hooks，cancelled 不可达，代码写错才可达），按总纲走 AssertionError，不占产品码，由 IpcResults.from 的兜底转码收口
+                    // nm-throw: keep — 本项目编程错误约定：不变量破坏（本 handler 不注入 hooks，cancelled 不可达，代码写错才可达），按总纲走 AssertionError，不占产品码，依赖方 IpcResults.from 的兜底转码收口
                     throw new AssertionError("Skills.list 未注入 hooks，listSkills 不应产生 cancelled");
                 },
                 replaced: () => {
-                    // nm-throw: keep — 不变量破坏（同上，replaced 不可达），按总纲走 AssertionError，不占产品码，由 IpcResults.from 的兜底转码收口
+                    // nm-throw: keep — 本项目编程错误约定：不变量破坏（同上，replaced 不可达），按总纲走 AssertionError，不占产品码，依赖方 IpcResults.from 的兜底转码收口
                     throw new AssertionError("Skills.list 未注入 hooks，listSkills 不应产生 replaced");
                 },
                 failed: (error) => Result.err(error),
@@ -70,9 +70,9 @@ export namespace Skills {
                 files: [...item.files],
             })));
         });
-    }
+    },
 
-    export async function effective(req: SkillsEffectiveRequest): Promise<IpcResult<EffectiveSkillDto[]>> {
+    async effective(req: SkillsEffectiveRequest): Promise<IpcResult<EffectiveSkillDto[]>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -92,9 +92,9 @@ export namespace Skills {
                 effective: row.effective,
             })));
         });
-    }
+    },
 
-    export async function read(req: SkillsReadRequest): Promise<IpcResult<SkillsReadResponse>> {
+    async read(req: SkillsReadRequest): Promise<IpcResult<SkillsReadResponse>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -109,9 +109,9 @@ export namespace Skills {
                 version: f.version,
             }));
         });
-    }
+    },
 
-    export async function write(req: SkillsWriteRequest): Promise<IpcResult<{ version: number }>> {
+    async write(req: SkillsWriteRequest): Promise<IpcResult<{ version: number }>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -119,9 +119,9 @@ export namespace Skills {
             const rt = built.value;
             return rt.skills().writeSkillFile({ domain: req.domain, name: req.name, path: req.path, content: req.content, projectId: req.projectId });
         });
-    }
+    },
 
-    export async function toggle(req: SkillsToggleRequest): Promise<IpcResult<void>> {
+    async toggle(req: SkillsToggleRequest): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -132,9 +132,9 @@ export namespace Skills {
             const scope: SkillListScope = req.domain === "global" ? "global" : { projectId: req.projectId ?? "" };
             return rt.skills().setDisabled(scope, req.name, req.disabled);
         });
-    }
+    },
 
-    export async function remove(req: SkillsDeleteRequest): Promise<IpcResult<void>> {
+    async remove(req: SkillsDeleteRequest): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -142,10 +142,10 @@ export namespace Skills {
             const rt = built.value;
             return rt.skills().deleteSkill(toSkillLocation(req));
         });
-    }
+    },
 
     /** 新建前保留名校验（D2② 门独立暴露）：拒绝时 message 已是中文文案。 */
-    export async function assertCreateName(req: SkillsAssertCreateNameRequest): Promise<IpcResult<void>> {
+    async assertCreateName(req: SkillsAssertCreateNameRequest): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -153,10 +153,10 @@ export namespace Skills {
             const rt = built.value;
             return rt.skills().assertSkillNameNotReservedForCreate(req.domain, req.name, req.projectId);
         });
-    }
+    },
 
     /** 编辑技能信息（改名 + 展示名 + 描述同一提交）：错误码与中文文案透传。 */
-    export async function updateInfo(req: SkillsUpdateInfoRequest): Promise<IpcResult<void>> {
+    async updateInfo(req: SkillsUpdateInfoRequest): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -168,10 +168,10 @@ export namespace Skills {
                 ...(req.description != null ? { description: req.description } : {}),
             });
         });
-    }
+    },
 
     /** 跨范围移动技能（全局 ↔ 项目、项目 A → 项目 B）：错误码与中文文案透传。 */
-    export async function move(req: SkillsMoveRequest): Promise<IpcResult<void>> {
+    async move(req: SkillsMoveRequest): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -182,5 +182,5 @@ export namespace Skills {
                 ...(req.to.projectId != null ? { projectId: req.to.projectId } : {}),
             });
         });
-    }
-}
+    },
+} as const;

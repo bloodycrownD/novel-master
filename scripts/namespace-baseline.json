@@ -1,0 +1,272 @@
+{
+  "note": "nm-style TS namespace 声明基线。站点键 = 文件 + 限定名（祖先 namespace 名点连；关键词形态 namespace/export namespace 才算，declare 环境声明与遗留 module 形态不算，行号会漂、名字才是稳定身份）。gate 拦「基线里没有的键」——新增 namespace → exit 1；基线里已有而当前消失的键是清理改善，不拦（存量只降不升）。确需保留的 namespace 在声明上方加 nm-style: keep-namespace 注释（理由必填），豁免站点不入扫描、不占基线。重建：nm-style namespace --write-baseline。",
+  "toolVersion": "0.1.0",
+  "generatedAt": "2026-12-08T17:04:40.007Z",
+  "includeTests": false,
+  "sites": {
+    "apps/desktop/src/main/runtime/create-desktop-runtime.ts#DesktopRuntimeFactory": {
+      "form": "export",
+      "line": 28
+    },
+    "apps/desktop/src/main/runtime/desktop-runtime-singleton.ts#DesktopDbPath": {
+      "form": "export",
+      "line": 127
+    },
+    "apps/desktop/src/main/runtime/desktop-runtime-singleton.ts#DesktopDb": {
+      "form": "export",
+      "line": 160
+    },
+    "apps/desktop/src/main/runtime/desktop-runtime-singleton.ts#DesktopRuntimeSingleton": {
+      "form": "export",
+      "line": 229
+    },
+    "apps/desktop/src/main/runtime/register-platform-drivers.ts#DesktopSksp": {
+      "form": "export",
+      "line": 11
+    },
+    "apps/desktop/src/main/runtime/resolve-app-icon.ts#AppIcon": {
+      "form": "export",
+      "line": 13
+    },
+    "apps/desktop/src/main/runtime/resolve-tokenizer-assets-root.ts#TokenizerAssetsRoot": {
+      "form": "export",
+      "line": 12
+    },
+    "apps/desktop/src/main/runtime/setup-llm-fetch.ts#LlmFetchSetup": {
+      "form": "export",
+      "line": 21
+    },
+    "apps/mobile/src/styles/components/chat/native-composer/dock.styles.ts#DockStyle": {
+      "form": "export",
+      "line": 101
+    },
+    "apps/mobile/src/web/chat-transcript/stream/block-split.ts#BlockSplit": {
+      "form": "export",
+      "line": 41
+    },
+    "apps/mobile/src/web/chat-transcript/transcript-capabilities.ts#TranscriptCapabilities": {
+      "form": "export",
+      "line": 44
+    },
+    "apps/mobile/src/web/chat-transcript/webview/runtime/stream/stream-checkpoint.ts#StreamCheckpoint": {
+      "form": "export",
+      "line": 21
+    },
+    "apps/mobile/src/web/chat-transcript/webview/ui/labels.ts#Labels": {
+      "form": "export",
+      "line": 72
+    },
+    "apps/mobile/src/web/chat-transcript/webview/ui/render/RefTokenText.tsx#RefTokenSpans": {
+      "form": "export",
+      "line": 36
+    },
+    "apps/mobile/src/web/code-editor/webview/runtime/bridge.ts#CodeEditorBridge": {
+      "form": "export",
+      "line": 16
+    },
+    "apps/mobile/src/web/code-editor/webview/runtime/composer-tokens.ts#ComposerTokens": {
+      "form": "export",
+      "line": 55
+    },
+    "apps/mobile/src/web/code-editor/webview/runtime/editor.ts#CodeEditor": {
+      "form": "export",
+      "line": 64
+    },
+    "apps/mobile/src/web/code-editor/webview/runtime/language-for-path.ts#LanguageForPath": {
+      "form": "export",
+      "line": 5
+    },
+    "apps/mobile/src/web/code-editor/webview/runtime/theme.ts#Theme": {
+      "form": "export",
+      "line": 81
+    },
+    "apps/mobile/src/web/composer-input/webview/runtime/bridge.ts#ComposerBridge": {
+      "form": "export",
+      "line": 18
+    },
+    "apps/mobile/src/web/composer-input/webview/runtime/editor.ts#ComposerEditor": {
+      "form": "export",
+      "line": 92
+    },
+    "apps/mobile/src/web/composer-input/webview/runtime/factory.ts#ComposerFactory": {
+      "form": "export",
+      "line": 48
+    },
+    "apps/mobile/src/web/rich-document/webview/runtime/annotate-collect.ts#AnnotateCollect": {
+      "form": "export",
+      "line": 26
+    },
+    "apps/mobile/src/web/rich-document/webview/runtime/annotate-recogito-map.ts#AnnotateRecogitoMap": {
+      "form": "export",
+      "line": 54
+    },
+    "apps/mobile/src/web/rich-document/webview/runtime/annotate.ts#Annotate": {
+      "form": "export",
+      "line": 33
+    },
+    "apps/mobile/src/web/rich-document/webview/runtime/bridge.ts#RichDocumentBridge": {
+      "form": "export",
+      "line": 28
+    },
+    "apps/mobile/src/web/rich-document/webview/runtime/document-model.ts#DocumentModel": {
+      "form": "export",
+      "line": 26
+    },
+    "apps/mobile/src/web/rich-document/webview/runtime/mermaid.ts#Mermaid": {
+      "form": "export",
+      "line": 12
+    },
+    "apps/mobile/src/web/rich-document/webview/ui/labels.ts#Labels": {
+      "form": "export",
+      "line": 31
+    },
+    "apps/mobile/src/web/shared/clamp-index.ts#ClampIndex": {
+      "form": "export",
+      "line": 7
+    },
+    "apps/mobile/src/web/shared/code-copy.ts#CodeCopy": {
+      "form": "export",
+      "line": 20
+    },
+    "apps/mobile/src/web/shared/decode-entities.ts#DecodeEntities": {
+      "form": "export",
+      "line": 17
+    },
+    "apps/mobile/src/web/shared/host-message-channel.ts#HostMessageChannel": {
+      "form": "export",
+      "line": 17
+    },
+    "apps/mobile/src/web/shared/post.ts#Post": {
+      "form": "export",
+      "line": 20
+    },
+    "apps/mobile/src/web/shared/rich-content-styles.ts#RichContentStyles": {
+      "form": "export",
+      "line": 6
+    },
+    "apps/mobile/src/web/shared/ui/TrustedHtml.tsx#TrustedHtmlWriter": {
+      "form": "export",
+      "line": 35
+    },
+    "packages/cloud-sync-driver-s3/src/create-s3-object-storage.ts#S3ObjectStorage": {
+      "form": "export",
+      "line": 21
+    },
+    "packages/llm-sse-native/src/native.ts#NativeSse": {
+      "form": "export",
+      "line": 36
+    },
+    "packages/llm-sse-native/src/transport.ts#NativeSseTransport": {
+      "form": "export",
+      "line": 76
+    },
+    "packages/sksp-android/src/android-secret-store.ts#AndroidSecretStoreFactory": {
+      "form": "export",
+      "line": 63
+    },
+    "packages/sksp-android/src/native.ts#SkspNative": {
+      "form": "export",
+      "line": 23
+    },
+    "packages/sksp-android/src/register.ts#SkspAndroidRegister": {
+      "form": "export",
+      "line": 13
+    },
+    "packages/sksp-linux/src/register.ts#SkspLinuxRegister": {
+      "form": "export",
+      "line": 13
+    },
+    "packages/sksp-linux/src/sqlite-secret-store.ts#LinuxSecretStore": {
+      "form": "export",
+      "line": 27
+    },
+    "packages/sksp-mac/src/register.ts#SkspMacRegister": {
+      "form": "export",
+      "line": 13
+    },
+    "packages/sksp-mac/src/sqlite-secret-store.ts#MacSecretStore": {
+      "form": "export",
+      "line": 27
+    },
+    "packages/sksp-windows/src/dpapi.ts#Dpapi": {
+      "form": "export",
+      "line": 15
+    },
+    "packages/sksp-windows/src/register.ts#SkspWindowsRegister": {
+      "form": "export",
+      "line": 13
+    },
+    "packages/sksp-windows/src/sqlite-secret-store.ts#WindowsSecretStore": {
+      "form": "export",
+      "line": 39
+    },
+    "packages/tdbc-conformance/src/nested-batch.ts#NestedBatch": {
+      "form": "export",
+      "line": 26
+    },
+    "packages/tdbc-conformance/src/suite.ts#ConformanceSuite": {
+      "form": "export",
+      "line": 38
+    },
+    "packages/tdbc-driver-better-sqlite3/src/index.ts#BetterSqlite3Register": {
+      "form": "export",
+      "line": 20
+    },
+    "packages/tdbc-driver-better-sqlite3/src/row-mapper.ts#RowMapper": {
+      "form": "export",
+      "line": 10
+    },
+    "packages/tdbc-driver-op-sqlite/src/bindings.ts#OpSqliteBindings": {
+      "form": "export",
+      "line": 8
+    },
+    "packages/tdbc-driver-op-sqlite/src/index.ts#OpSqliteRegister": {
+      "form": "export",
+      "line": 31
+    },
+    "packages/tdbc-driver-op-sqlite/src/native.ts#OpSqliteNativeRegister": {
+      "form": "export",
+      "line": 27
+    },
+    "packages/tdbc-driver-op-sqlite/src/register.ts#OpSqliteSharedRegister": {
+      "form": "export",
+      "line": 29
+    },
+    "packages/tdbc-driver-op-sqlite/src/row-mapper.ts#RowMapper": {
+      "form": "export",
+      "line": 10
+    },
+    "packages/tokenizer-driver-node/src/impl/encoding-cache.ts#EncodingCache": {
+      "form": "export",
+      "line": 61
+    },
+    "packages/tokenizer-driver-node/src/logic/tokenizer-asset-paths.ts#TokenizerAssetPaths": {
+      "form": "export",
+      "line": 16
+    },
+    "packages/tokenizer-driver-node/src/node-tokenizer-loader.ts#NodeTokenizerLoader": {
+      "form": "export",
+      "line": 20
+    },
+    "packages/tokenizer-driver-node/src/register-for-tests.ts#TokenizerNodeRegisterForTests": {
+      "form": "export",
+      "line": 12
+    },
+    "packages/tokenizer-driver-node/src/register.ts#TokenizerNodeRegister": {
+      "form": "export",
+      "line": 47
+    },
+    "packages/tokenizer-driver-rn/src/android-native-bridge.ts#AndroidNativeBridge": {
+      "form": "export",
+      "line": 75
+    },
+    "packages/tokenizer-driver-rn/src/impl/encoding-cache.ts#EncodingCache": {
+      "form": "export",
+      "line": 56
+    },
+    "packages/tokenizer-driver-rn/src/register.ts#TokenizerRnRegister": {
+      "form": "export",
+      "line": 29
+    }
+  }
+}

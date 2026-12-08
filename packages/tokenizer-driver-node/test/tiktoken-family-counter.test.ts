@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { encoding_for_model, get_encoding } from "tiktoken";
-import { CHARACTERS_PER_TOKEN_RATIO, OpenAiStyleMessageCount, TokenizerFamilyResolver } from "@novel-master/core/tokenizer";
+import { CHARACTERS_PER_TOKEN_RATIO, TokenizerFamilyResolver } from "@novel-master/core/driver/nmtp";
+import { OpenAiStyleMessageCount } from "../../core/dist/internal/domain/component/tokenizer/count-openai-style-message.js";
 import { EncodingCache } from "../src/impl/encoding-cache.js";
 import { TiktokenFamilyCounter } from "../src/impl/tiktoken-family-counter.js";
-import type { TokenCounterFactoryDeps } from "@novel-master/core/nmtp";
+import type { TokenCounterFactoryDeps } from "@novel-master/core/driver/nmtp";
 
 /** 构造一次 forFamily 的最小 deps（vendorModelId 按需覆盖；L2 端口单测不注入）。 */
 function counterDeps(vendorModelId: string, tokenizerOverride: "auto" | "tiktoken" = "auto"): TokenCounterFactoryDeps {

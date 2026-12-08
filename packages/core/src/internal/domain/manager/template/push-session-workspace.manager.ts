@@ -15,7 +15,7 @@ import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
-import { VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";
+import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 
 /** session 工作区推送回 project 模板的集合。 */
 export const SessionWorkspacePush = {

@@ -2,18 +2,9 @@
  * 将 main 进程 eventBus 发布的事件转发至聚焦中的 renderer 窗口。
  * Agent 流式与 step 事件经 `nm:agent-stream` 通道推送；不含 run 生命周期登记。
  */
-import {
-    EVENT_AGENT_RUN_FAILED,
-    EVENT_AGENT_RUN_FINISHED,
-    EVENT_AGENT_RUN_STARTED,
-    EVENT_AGENT_STEP_COMMITTED,
-    EVENT_AGENT_STREAM_TEXT_DELTA,
-    EVENT_AGENT_STREAM_THINKING_DELTA,
-    EVENT_AGENT_STREAM_TOOL_USE,
-    EVENT_AGENT_STREAM_USAGE,
-    type SimpleEventBus,
-} from "@novel-master/core/events";
-import { LogFactory } from "@novel-master/core/log";
+import { EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_AGENT_STREAM_THINKING_DELTA, EVENT_AGENT_STREAM_TOOL_USE, EVENT_AGENT_STREAM_USAGE } from "@novel-master/core/model/events";
+import { type SimpleEventBus } from "@novel-master/core/common";
+import { LogFactory } from "@novel-master/core/common";
 import { IPC_CHANNELS, type AgentStreamEventPayload } from "../../../shared/ipc-types.js";
 import { EventForwarder } from "./event-forwarder.js";
 

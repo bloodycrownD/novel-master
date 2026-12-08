@@ -2,10 +2,9 @@
  * MyBatis-style `test` expression normalization and evaluation via `__ctx__` proxy.
  */
 
-import { Result } from "@/internal/errors/either.js";
+import { Result } from "@/api/common/errors/either.js";
 import { SqlTemplateError } from "./errors.js";
-import type { ContextStack } from "./context.js";
-import { SqlTemplateContextProxy } from "./context-proxy.js";
+import { SqlTemplateContext, type ContextStack } from "./context.js";
 
 const FORBIDDEN_PATTERN = /[;{}]|=>|\bfunction\b|\bnew\b|\beval\b|\bimport\b|\bconstructor\b/i;
 
@@ -76,11 +75,13 @@ export const SqlTemplateExpression = {
     },
 
     /**
-   * Rewrites bare identifiers to `__ctx__.path` for evaluation in a single scope.
-   * Identifiers inside string literals are left unchanged.
+   * Evaluates a `test` expression against the current context stack.
+   * Missing properties read as `undefined` via a chained Proxy.
+   * Bare identifiers are rewritten to `__ctx__.path` (chained with `?.`);
+   * identifiers inside string literals are left unchanged.
    */
-    bindToContext(expr: string): string {
-        return SqlTemplateExpression.mapOutsideStringLiterals(expr, (segment) =>
+    evaluateTest(expr: string, stack: ContextStack, options?: EvaluateTestOptions): Result<boolean, SqlTemplateError> {
+        const normalized = SqlTemplateExpression.mapOutsideStringLiterals(SqlTemplateExpression.normalize(expr), (segment) =>
             segment.replace(IDENTIFIER_RE, (match) => {
                 const lower = match.toLowerCase();
                 if (RESERVED_WORDS.has(lower)) return match;
@@ -92,14 +93,6 @@ export const SqlTemplateExpression = {
                 return bound;
             })
         );
-    },
-
-    /**
-   * Evaluates a `test` expression against the current context stack.
-   * Missing properties read as `undefined` via a chained Proxy.
-   */
-    evaluateTest(expr: string, stack: ContextStack, options?: EvaluateTestOptions): Result<boolean, SqlTemplateError> {
-        const normalized = SqlTemplateExpression.bindToContext(SqlTemplateExpression.normalize(expr));
         const errorOptions = options?.offset !== undefined ? { offset: options.offset } : undefined;
         if (!normalized) {
             return Result.err(new SqlTemplateError("EXPRESSION_ERROR", "Empty test expression", errorOptions));
@@ -108,7 +101,7 @@ export const SqlTemplateExpression = {
             return Result.err(new SqlTemplateError("EXPRESSION_ERROR", `Disallowed syntax in test expression: ${expr}`, errorOptions));
         }
 
-        const ctx = SqlTemplateContextProxy.mergedForExpression(stack);
+        const ctx = SqlTemplateContext.mergedFor(stack);
         try {
             let fn = compiledTestFunctionCache.get(normalized);
             if (fn === undefined) {

@@ -10,15 +10,18 @@
  *   invalidate 不连接（T-MO2）
  * - setToolDisabled 落库并刷新镜像；remove 连带清镜像、禁用表与 SKSP refs
  */
-import {AppError, Result} from '@novel-master/core/errors';
-import type {KkvService} from '@novel-master/core/kkv';
-import {McpConfigStoreFactory, McpConnectionManagerFactory, McpSecretRefs, type McpConnectionManagerDeps, type McpRequestFn, type McpServerConfig} from '@novel-master/core/mcp';
-import type {SecretStore} from '@novel-master/core/sksp';
-import {McpRuntimeFactory} from '@/bootstrap/mcp-slice';
-import type {McpRuntimeSlice} from '@/lib/manager/mcp-runtime.port';
+import {AppError, Result} from '@novel-master/core/common';
+import type {KkvService} from '@novel-master/core/service/kkv';
+import {McpConfigStoreFactory, McpConnectionManagerFactory} from '@novel-master/core/factory';
+import {DefaultMcpConfigService, type McpRequestFn} from '@novel-master/core/service/mcp';
+import {type McpServerConfig} from '@novel-master/core/model/mcp';
+import type {McpConnectionManagerDeps} from '../test-utils/core-shim';
+import type {SecretStore} from '@novel-master/core/driver/sksp';
+import {McpRuntimeFactory} from '@/lib/service/mcp/impl/mcp-runtime.service';
+import type {McpRuntimeSlice} from '@/lib/service/mcp/port/mcp-runtime.port';
 
-jest.mock('@novel-master/core/mcp', () => {
-    const actual = jest.requireActual<typeof import('@novel-master/core/mcp')>('@novel-master/core/mcp');
+jest.mock('@novel-master/core/factory', () => {
+    const actual = jest.requireActual<typeof import('@novel-master/core/factory')>('@novel-master/core/factory');
     return {
         ...actual,
         // 只 mock 连接管理器工厂（不发真请求、可观测调用）；store / withAfterStep / OAuth 走真实 core 实现。
@@ -96,7 +99,7 @@ function createFakeManager() {
 const fakeRequestFn: McpRequestFn = async () => ({status: 500, headers: {}, bodyText: ''});
 
 function serverConfig(id: string): McpServerConfig {
-    return {id, description: '', enabled: true, transport: {type: 'http', url: `https://${id}.example.com/mcp`}, timeoutMs: 120000, auth: {type: 'bearer', secretRef: McpSecretRefs.bearer(id)}};
+    return {id, description: '', enabled: true, transport: {type: 'http', url: `https://${id}.example.com/mcp`}, timeoutMs: 120000, auth: {type: 'bearer', secretRef: DefaultMcpConfigService.buildSecretRef('bearer', id)}};
 }
 
 function serversJson(kkv: InMemoryKkv): unknown {
@@ -134,27 +137,27 @@ async function makeHarness(seed: {servers?: McpServerConfig[]; disabledTools?: R
 describe('mcp-slice 薄镜像（CR-09 / CR-02 / 连接模型第四阶段）', () => {
     it('rename 成功：KKV 原位替换、SKSP 密钥迁新 ref 清旧 ref、afterRename 落在新 ref、镜像刷新并 invalidate 新旧 ID', async () => {
         const oldConfig = serverConfig('a');
-        const h = await makeHarness({servers: [oldConfig], secrets: {[McpSecretRefs.bearer('a')]: 'key-a'}});
+        const h = await makeHarness({servers: [oldConfig], secrets: {[DefaultMcpConfigService.buildSecretRef('bearer', 'a')]: 'key-a'}});
         const newConfig = {...oldConfig, id: 'b'};
 
         let afterRenameTarget = '';
         await h.mcp.rename('a', newConfig, async () => {
-            afterRenameTarget = McpSecretRefs.bearer(newConfig.id);
+            afterRenameTarget = DefaultMcpConfigService.buildSecretRef('bearer', newConfig.id);
             await h.secretStore.set(afterRenameTarget, 'key-new');
         });
 
         expect(h.mcp.servers().map(config => config.id)).toEqual(['b']);
         expect(serversJson(h.kkv)).toEqual([JSON.parse(JSON.stringify(newConfig))]);
-        expect(afterRenameTarget).toBe(McpSecretRefs.bearer('b'));
-        expect(await h.secretStore.get(McpSecretRefs.bearer('b'))).toBe('key-new');
-        expect(await h.secretStore.get(McpSecretRefs.bearer('a'))).toBeNull();
+        expect(afterRenameTarget).toBe(DefaultMcpConfigService.buildSecretRef('bearer', 'b'));
+        expect(await h.secretStore.get(DefaultMcpConfigService.buildSecretRef('bearer', 'b'))).toBe('key-new');
+        expect(await h.secretStore.get(DefaultMcpConfigService.buildSecretRef('bearer', 'a'))).toBeNull();
         expect(h.fakeManager.invalidate).toHaveBeenCalledWith('a');
         expect(h.fakeManager.invalidate).toHaveBeenCalledWith('b');
     });
 
     it('rename 失败（afterRename 抛错）：转 throw 且回滚不留半截状态——配置回旧 ID、旧密钥仍在旧 ref', async () => {
         const oldConfig = serverConfig('a');
-        const h = await makeHarness({servers: [oldConfig], secrets: {[McpSecretRefs.bearer('a')]: 'key-a'}});
+        const h = await makeHarness({servers: [oldConfig], secrets: {[DefaultMcpConfigService.buildSecretRef('bearer', 'a')]: 'key-a'}});
 
         await expect(
             h.mcp.rename('a', {...oldConfig, id: 'b'}, async () => {
@@ -163,19 +166,19 @@ describe('mcp-slice 薄镜像（CR-09 / CR-02 / 连接模型第四阶段）', ()
         ).rejects.toThrow('写 bearer 失败');
 
         expect(h.mcp.servers().map(config => config.id)).toEqual(['a']);
-        expect(await h.secretStore.get(McpSecretRefs.bearer('a'))).toBe('key-a');
-        expect(await h.secretStore.get(McpSecretRefs.bearer('b'))).toBeNull();
+        expect(await h.secretStore.get(DefaultMcpConfigService.buildSecretRef('bearer', 'a'))).toBe('key-a');
+        expect(await h.secretStore.get(DefaultMcpConfigService.buildSecretRef('bearer', 'b'))).toBeNull();
     });
 
     it('create 撞名被拒：转 throw、不写任何密钥、KKV 不变（CR-02 的 store 级断言）', async () => {
         const existing = serverConfig('a');
-        const h = await makeHarness({servers: [existing], secrets: {[McpSecretRefs.bearer('a')]: 'existing-key'}});
+        const h = await makeHarness({servers: [existing], secrets: {[DefaultMcpConfigService.buildSecretRef('bearer', 'a')]: 'existing-key'}});
 
-        await expect(h.mcp.create({...existing, auth: {type: 'bearer', secretRef: McpSecretRefs.bearer('a')}})).rejects.toThrow('MCP ID 已存在: a');
+        await expect(h.mcp.create({...existing, auth: {type: 'bearer', secretRef: DefaultMcpConfigService.buildSecretRef('bearer', 'a')}})).rejects.toThrow('MCP ID 已存在: a');
 
         expect(h.secretStore.set).not.toHaveBeenCalled();
         expect(serversJson(h.kkv)).toEqual([JSON.parse(JSON.stringify(existing))]);
-        expect(await h.secretStore.get(McpSecretRefs.bearer('a'))).toBe('existing-key');
+        expect(await h.secretStore.get(DefaultMcpConfigService.buildSecretRef('bearer', 'a'))).toBe('existing-key');
     });
 
     it('connect 直连 connectionManager.connect（作废由 core 负责，本层不再 invalidate）', async () => {
@@ -220,7 +223,7 @@ describe('mcp-slice 薄镜像（CR-09 / CR-02 / 连接模型第四阶段）', ()
         const h = await makeHarness({
             servers: [serverConfig('a'), kept],
             disabledTools: {a: ['x']},
-            secrets: {[McpSecretRefs.bearer('a')]: 'key-a', [McpSecretRefs.oauth('a')]: '{"tokens":{}}'},
+            secrets: {[DefaultMcpConfigService.buildSecretRef('bearer', 'a')]: 'key-a', [DefaultMcpConfigService.buildSecretRef('oauth', 'a')]: '{"tokens":{}}'},
         });
 
         await h.mcp.remove('a');
@@ -229,9 +232,9 @@ describe('mcp-slice 薄镜像（CR-09 / CR-02 / 连接模型第四阶段）', ()
         expect(h.mcp.disabledTools('a')).toEqual([]);
         expect(disabledJson(h.kkv)).toEqual({});
         expect(serversJson(h.kkv)).toEqual([JSON.parse(JSON.stringify(kept))]);
-        expect(h.secretStore.delete).toHaveBeenCalledWith(McpSecretRefs.bearer('a'));
-        expect(h.secretStore.delete).toHaveBeenCalledWith(McpSecretRefs.headers('a'));
-        expect(h.secretStore.delete).toHaveBeenCalledWith(McpSecretRefs.oauth('a'));
+        expect(h.secretStore.delete).toHaveBeenCalledWith(DefaultMcpConfigService.buildSecretRef('bearer', 'a'));
+        expect(h.secretStore.delete).toHaveBeenCalledWith(DefaultMcpConfigService.buildSecretRef('headers', 'a'));
+        expect(h.secretStore.delete).toHaveBeenCalledWith(DefaultMcpConfigService.buildSecretRef('oauth', 'a'));
         expect(h.fakeManager.invalidate).toHaveBeenCalledWith('a');
     });
 });

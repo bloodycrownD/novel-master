@@ -12,20 +12,22 @@
  * @module test/service/agent/run-agent-turn-subagent-stream.test
  */
 
-import {  Result  } from "../../../src/internal/errors/either.js";
-import type { AppError } from "../../../src/internal/errors/app-error.js";
+import {  Result  } from "../../../src/api/common/errors/either.js";
+import type { AppError } from "../../../src/api/common/errors/app-error.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  AgentServiceFactory, AgentTurnRunner, type AgentDefinition  } from "@novel-master/core/agent";
+import { type AgentDefinition } from "@novel-master/core/model/agent"
+import { AgentTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
+import {  AgentServiceFactory  } from "@novel-master/core/factory";
 import {  type AgentTurnRuntimePort  } from "../../../src/api/service/agent/impl/run-agent-turn.service.js";
 import {  type LlmChatResult  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
-import {  createKkvService  } from "@/internal/bootstrap/kkv/create-kkv-service.js";
+import {  createKkvService  } from "@/api/factory/kkv/create-kkv-service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
-import {  LogFactory  } from "@novel-master/core/log";
-import type { LogRecord } from "@novel-master/core/log";
+import { LogFactory } from "@novel-master/core/common";
+import type { LogRecord } from "@novel-master/core/common";
 
 novelMasterTestFixture();
 
@@ -265,7 +267,7 @@ async function runTaskTurn(
     await ctx.state.setCurrentAgentId("test-default-agent");
     await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-    const result = unwrap(await AgentTurnRunner.run(
+    const result = unwrap(await AgentTurnService.run(
         runtime,
         { projectId: project.id, sessionId: session.id },
         "请派生子代理完成任务",
@@ -416,7 +418,7 @@ describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const result = unwrap(await AgentTurnRunner.run(
+        const result = unwrap(await AgentTurnService.run(
             runtime,
             { projectId: project.id, sessionId: session.id },
             "请派生子代理完成任务",
@@ -500,7 +502,7 @@ describe("子代理模型运行时检查（模型启用开关）", () => {
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const result = unwrap(await AgentTurnRunner.run(runtime, { projectId: project.id, sessionId: session.id }, "请派生子代理完成任务", { stream: false, onStream: () => {} }));
+        const result = unwrap(await AgentTurnService.run(runtime, { projectId: project.id, sessionId: session.id }, "请派生子代理完成任务", { stream: false, onStream: () => {} }));
 
         // 主 run 收到子 run 失败的 tool_result 后照常收尾。
         assert.equal(result.stopReason, "completed");

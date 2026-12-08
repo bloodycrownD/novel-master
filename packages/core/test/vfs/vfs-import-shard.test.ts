@@ -13,8 +13,8 @@
 
 import {  VfsZipIoManager  } from "../../src/internal/domain/manager/vfs/vfs-zip-io.manager.js";
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
-import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
-import {  isVfsError  } from "../../src/internal/errors/guards.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+import {  isVfsError  } from "../../src/api/common/errors/guards.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
@@ -23,12 +23,12 @@ import {  ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK  } from "../../src/internal/domain/
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
-import type { VfsService } from "@novel-master/core/vfs";
+import type { VfsService } from "@novel-master/core/service/vfs";
 import {  openNovelMasterTestConnection, type NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  probeTransactions, type TransactionProbe  } from "../helpers/transaction-probe.js";
-import {  LogFactory  } from "@novel-master/core/log";
-import type { LogRecord } from "@novel-master/core/log";
+import { LogFactory } from "@novel-master/core/common";
+import type { LogRecord } from "@novel-master/core/common";
 
 /** 分片大小上界（与实现共用常量，防止测试悄悄跟实现漂移）。 */
 const CHUNK = ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK;

@@ -25,17 +25,11 @@
  * 「最后已知明文」基线会失去唯一出处——任何想从 markdown 拿明文的调用方，
  * 都应该等 `onChangeText` 回报。
  */
-import type {ComposerDraftTokenRange} from '@novel-master/core/chat';
+import type {ComposerDraftTokenRange} from '@novel-master/core/model/chat';
 import {ComposerHighlight} from './composer-highlight';
+import type {TokenRange} from '@/lib/model/chat/token-ranges';
 
-/**
- * token 完整区间（含触发符；end 为开区间下标）。
- *
- * 复用 core 草稿 schema 导出的 `ComposerDraftTokenRange`（D1）：持久化层与 UI
- * 层共用同一结构类型，避免 storage → UI 组件目录的反向依赖。形状同构
- * `{ start, end }`，`end` 为开区间。
- */
-export type TokenRange = ComposerDraftTokenRange;
+export type {TokenRange} from '@/lib/model/chat/token-ranges';
 
 /** `nmtoken://` scheme：`@` 文件引用 token 的链接 destination 前缀（D3）。 */
 const NM_TOKEN_SCHEME = 'nmtoken://';
@@ -43,7 +37,21 @@ const NM_TOKEN_SCHEME = 'nmtoken://';
 /** `nmskill://` scheme：`$` 技能 token 的链接 destination 前缀（D3）。 */
 const NM_SKILL_SCHEME = 'nmskill://';
 
-export namespace TokenRanges {
+/** remapTokenRanges 的参数对象（>4 参签名收口）：编辑前后全文 + 现存区间 + 可选双端光标锚，字段名即文档。 */
+type RemapTokenRangesParams = {
+    /** 编辑前明文。 */
+    readonly prev: string;
+    /** 编辑后明文。 */
+    readonly next: string;
+    /** 编辑前的现存胶囊区间。 */
+    readonly ranges: readonly TokenRange[];
+    /** 编辑后光标（纯插入锚：引用落文 / 命令式提交恒有；打字路径不传）。 */
+    readonly nextCursor?: number;
+    /** 编辑前光标（删除锚 D11：净删除时用光标差反推真实删除段）。 */
+    readonly prevCursor?: number;
+};
+
+export const TokenRanges = {
     /**
    * 扫描明文，返回全部 token 区间（按出现顺序，互不重叠）。
    *
@@ -55,9 +63,7 @@ export namespace TokenRanges {
    * spec 已认的取舍，见 chat-ux-fixes-2026-10 A 特性风险 11）。
    */
     // nm-style: keep-public — 区间扫描公开入口（controller / composer 多模块消费）
-    export function scanTokensToRanges(text: string): readonly TokenRange[] {
-        return ComposerHighlight.tokenRanges(text);
-    }
+    scanTokensToRanges: (text: string): readonly TokenRange[] => ComposerHighlight.tokenRanges(text),
 
     /**
    * 单编辑区差分重映射（胶囊确认制的编辑侧核心，2026-10-07 真机轮拍板）。
@@ -92,21 +98,7 @@ export namespace TokenRanges {
    * 或未传编辑前光标则**回退原差分口径**（只增强不回退）。删除锚与插入锚按
    * `delta` 符号分流，互不干扰。
    */
-    /** remapTokenRanges 的参数对象（>4 参签名收口）：编辑前后全文 + 现存区间 + 可选双端光标锚，字段名即文档。 */
-    type RemapTokenRangesParams = {
-        /** 编辑前明文。 */
-        readonly prev: string;
-        /** 编辑后明文。 */
-        readonly next: string;
-        /** 编辑前的现存胶囊区间。 */
-        readonly ranges: readonly TokenRange[];
-        /** 编辑后光标（纯插入锚：引用落文 / 命令式提交恒有；打字路径不传）。 */
-        readonly nextCursor?: number;
-        /** 编辑前光标（删除锚 D11：净删除时用光标差反推真实删除段）。 */
-        readonly prevCursor?: number;
-    };
-
-    export function remapTokenRanges(p: RemapTokenRangesParams): TokenRange[] {
+    remapTokenRanges: (p: RemapTokenRangesParams): TokenRange[] => {
         const {prev, next, ranges, nextCursor, prevCursor} = p;
         if (prev === next) {
             return [...ranges];
@@ -195,7 +187,7 @@ export namespace TokenRanges {
             // 其余情形（区间跨插入点 / 与编辑区相交）一律摘除，不做部分保留。
         }
         return remapped;
-    }
+    },
 
     /**
    * 明文 → 胶囊 markdown 合成（水化 / 命令式 setText 的唯一合成入口）。
@@ -208,9 +200,7 @@ export namespace TokenRanges {
    * 语义吃明文零影响。destination 里的 `(` / `)` 则走百分号编码（对齐库端
    * `LinkCoordinator.sanitizeUrl` 的括号编码口径），避免破坏链接语法。
    */
-    export function synthesizeTokenMarkdown(text: string): string {
-        return TokenRanges.synthesizeTokenMarkdownFromRanges(text, TokenRanges.scanTokensToRanges(text));
-    }
+    synthesizeTokenMarkdown: (text: string): string => TokenRanges.synthesizeTokenMarkdownFromRanges(text, TokenRanges.scanTokensToRanges(text)),
 
     /**
    * 按确认区间合成胶囊 markdown（胶囊确认制的合成侧入口，2026-10-07 真机轮）。
@@ -221,7 +211,7 @@ export namespace TokenRanges {
    * 越界/翻转/负下标的非法区间一律跳过（跳到下一区间，其余段照常拼接）——纯
    * 防御，见循环内守卫注释。
    */
-    export function synthesizeTokenMarkdownFromRanges(text: string, ranges: readonly TokenRange[]): string {
+    synthesizeTokenMarkdownFromRanges: (text: string, ranges: readonly TokenRange[]): string => {
         if (ranges.length === 0) {
             return text;
         }
@@ -256,5 +246,5 @@ export namespace TokenRanges {
         }
         parts.push(text.slice(cursor));
         return parts.join('');
-    }
-}
+    },
+} as const;

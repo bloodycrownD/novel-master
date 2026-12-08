@@ -14,7 +14,7 @@
  * @module domain/component/message-checkpoint/checkpoint-payload
  */
 
-import { Hash } from "@/internal/common/hash.js";
+import { Hash } from "@/api/common/hash.js";
 import type { CheckpointPayloadEntry, CheckpointPayloadRecord } from "../../model/message-checkpoint/message-checkpoint.js";
 
 export type { CheckpointPayloadEntry, CheckpointPayloadRecord };

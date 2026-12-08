@@ -5,9 +5,9 @@
  */
 import React from 'react';
 import {View} from 'react-native';
-import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files/files.service';
+import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files/port/files.port';
 import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
-import type {VfsModelStateSnapshot} from '@/lib/hooks/vfs/types';
+import type {VfsModelStateSnapshot} from '@/lib/model/vfs/vfs-file-manager';
 import {workspacePanelStyles} from '@/styles/components/chat/workspace-panel.styles';
 import {WorkspaceVfsBrowser} from '@/components/chat/WorkspaceVfsBrowser';
 

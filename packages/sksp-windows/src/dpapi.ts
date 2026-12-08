@@ -4,7 +4,7 @@
  * @module dpapi
  */
 
-import { SkspError } from "@novel-master/core/sksp";
+import { SkspError } from "@novel-master/core/driver/sksp";
 
 /** DPAPI 旁路开关（模块内 holder，对象管理）：测试钩子状态。 */
 const dpapiFlags = {

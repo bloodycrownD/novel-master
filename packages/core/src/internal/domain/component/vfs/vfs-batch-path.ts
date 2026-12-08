@@ -4,9 +4,9 @@
  * @module domain/component/vfs/vfs-batch-path
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import { Path } from "@/internal/common/path.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import { Path } from "@/api/common/path.js";
 
 /** 批量路径拼接的失败载荷。 */
 type VfsBatchPathError = AppError<"VFS_INVALID_PATH">;

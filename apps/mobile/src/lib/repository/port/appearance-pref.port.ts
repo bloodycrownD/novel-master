@@ -2,7 +2,7 @@
  * 外观偏好仓储的契约（模块 `nm-mobile-ui`：明暗、跟随系统、种子色），实现见 ../impl/appearance-pref.repository.ts。
  * 键名与写入规则（布尔序列化、种子色 normalize、清空=空串）只住在实现里，不进 ThemeProvider。
  */
-import type {Result} from '@novel-master/core/errors';
+import type {Result} from '@novel-master/core/common';
 import type {ThemeMode} from '@/ui/theme/tokens';
 import type {UiPrefStore} from './ui-pref.port';
 

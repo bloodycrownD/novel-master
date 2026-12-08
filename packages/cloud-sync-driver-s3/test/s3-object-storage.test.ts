@@ -7,7 +7,7 @@ import {
     PutObjectCommand,
     type S3Client,
 } from "@aws-sdk/client-s3";
-import { AppErrorOps } from "@novel-master/core/errors";
+import { AppErrorOps } from "@novel-master/core/common";
 import { S3ObjectStorage } from "../src/create-s3-object-storage.js";
 import type { S3StorageConfig } from "../src/s3-config.js";
 

@@ -5,7 +5,7 @@
  * `StoredConfigHealthDto<T>`（本文件签名在用）与本地同名 const 不可共存
  * （TS2300/TS2395 实测），按内容主体起名 `StoredConfigHealthMapper`（§9.7 冲突逃生口）。
  */
-import type { StoredConfigHealth } from "@novel-master/core/stored-config-validity";
+import type { StoredConfigHealth } from "@novel-master/core/service/agent";
 import type { StoredConfigHealthDto } from "../../../../shared/ipc-types.js";
 
 export const StoredConfigHealthMapper = {

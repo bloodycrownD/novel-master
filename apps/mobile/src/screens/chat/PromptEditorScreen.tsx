@@ -31,16 +31,16 @@ import {CodeEditorWebView, type CodeEditorWebViewHandle} from '@/ui/webview-host
 import {FileMarkdownPreview, type PreviewRenderKind} from '@/components/vfs/FileMarkdownPreview';
 import {EditorScreenShell} from '@/ui/editor-shell/EditorScreenShell';
 import {promptEditorOnSavedSlot, type PromptEditorOnSaved} from '@/lib/hooks/prompt/prompt-editor-callback';
-import {composerAtPath} from '@/lib/logic/chat/composer-at-path';
+import {ChatParts} from '@/lib/logic/chat/composer-at-path';
 import {ComposerTokenInsert, type ComposerTokenInsertion} from '@/lib/logic/chat/composer-token-insert';
 import {TokenRanges} from '@/lib/logic/chat/token-ranges';
-import type {ComposerDraftTokenRange} from '@novel-master/core/chat';
+import type {ComposerDraftTokenRange} from '@novel-master/core/model/chat';
 import {FileReferencePicker} from '@/components/vfs/FileReferencePicker';
 import {SkillPicker} from '@/components/skills/SkillPicker';
 import {composerToolBtnStyle} from '@/styles/components/chat/composer-toolbar.styles';
 import {useNovelMaster} from '@/components/app/novel-master-context';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {promptEditorStyles as styles} from '@/styles/screens/chat/PromptEditorScreen.styles';
 
 /** 伪路径以 .md 结尾：编辑器按 markdown 高亮，预览走 markdown 渲染管线。 */
@@ -107,8 +107,8 @@ export function PromptEditorScreen() {
    * 未就绪时静默降级，旧调用方缺参同理）。 */
     const canOpenPicker = isComposer && projectId != null && sessionId != null && status === 'ready';
     /** 活跃的 `@`/`$` 半截查询：Picker 确认时从查询起点替换到光标（不残留半截）。 */
-    const activeAt = canOpenPicker ? composerAtPath.detectQuery(draft, cursor) : null;
-    const activeSkill = canOpenPicker ? composerAtPath.detectQuery(draft, cursor, '$') : null;
+    const activeAt = canOpenPicker ? ChatParts.detectAtPathQuery(draft, cursor) : null;
+    const activeSkill = canOpenPicker ? ChatParts.detectAtPathQuery(draft, cursor, '$') : null;
 
     /**
    * 全屏侧的确认胶囊区间：进入全屏时路由带入的草稿 `tokenRanges`（ChatTabScreen

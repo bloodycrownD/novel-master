@@ -6,10 +6,10 @@
  * - 已关闭技能可选但标注「已关闭」——显式引用优先于项目负清单；
  * - 骨架（加载/错误重试/空态/列表）由 PickerListModal 承担。
  */
-import {AppError, Result} from '@novel-master/core/errors';
+import {AppError, Result} from '@novel-master/core/common';
 import React, {useCallback} from 'react';
 import {Text, View} from 'react-native';
-import type {EffectiveSkill} from '@novel-master/core/skills';
+import type {EffectiveSkill} from '@novel-master/core/model/skills';
 import {useUnistyles} from 'react-native-unistyles';
 import {SkillUi} from '../../lib/logic/skills/skill-ui';
 import {skillPickerStyles} from '@/styles/components/skills/skill-picker.styles';
@@ -18,7 +18,7 @@ import {
     type PickerListLoadResult,
 } from '@/ui/dialog/PickerListModal';
 import {Services} from '@/lib/service/services';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 
 type SkillPickerProps = {
     visible: boolean;

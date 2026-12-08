@@ -16,7 +16,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 
-import {  TdbcOpen, type TdbcConnection  } from "@novel-master/core";
+import { TdbcOpen, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  NovelMasterBootstrap  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 
@@ -24,7 +24,7 @@ import {  SqliteWorkplaceRepository  } from "@/internal/domain/repo/workplace/im
 import type {
     WorkplaceDirRule,
     WorkplaceFileRule,
-} from "@/internal/domain/model/workplace/workplace-types.js";
+} from "@/api/model/workplace/workplace-types.js";
 
 import {  CountingTdbcConnection, SqlCounter  } from "../helpers/sql-counting-connection.js";
 
@@ -42,7 +42,7 @@ async function openCountedCtx(): Promise<CountedCtx> {
     });
     const counter = new SqlCounter();
     const conn: TdbcConnection = new CountingTdbcConnection(rawConn, counter);
-    await NovelMasterBootstrap.bootstrap(conn);
+    await NovelMasterBootstrap.init(conn);
     return { conn, counter, repo: new SqliteWorkplaceRepository(conn) };
 }
 

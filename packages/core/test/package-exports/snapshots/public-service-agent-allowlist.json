@@ -1,0 +1,7 @@
+[
+  "AGENT_RUN_RESOLVE_KEYS",
+  "DefaultAgentRunLifecycleService",
+  "agentActivityService",
+  "agentRulesService",
+  "agentStoredConfigService"
+]

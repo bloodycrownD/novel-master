@@ -2,19 +2,19 @@
  * annotateDrafts 发送契约（T-AN3/T-AN4/T-AN6 Core 位点）。
  */
 
-import {  Result  } from "../../../src/internal/errors/either.js";
+import {  Result  } from "../../../src/api/common/errors/either.js";
 import {  unwrap, rejectsErr  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
-import {  AppErrorOps  } from "@/internal/errors/app-error.js";
-import {  AgentTurnRunner, type AgentTurnRuntimePort  } from "@/api/service/agent/impl/run-agent-turn.service.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
+import {  AppErrorOps  } from "@/api/common/errors/app-error.js";
+import {  AgentTurnService, type AgentTurnRuntimePort  } from "@/api/service/agent/impl/run-agent-turn.service.js";
 import {  userVfsUnifiedToolTurnFlag  } from "@/internal/infra/config/user-vfs-unified-tool-turn.js";
 import {  UserMessageFormatter  } from "@/internal/domain/component/chat/prompt/user-message-formatter.js";
 import {  AttachmentXmlCodec  } from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {  AttachmentScanner  } from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
-import {  messageAttachmentSchema, type MessageAttachment  } from "@/internal/domain/model/chat/message-attachment.schema.js";
-import type { AnnotateDraft } from "@/internal/domain/model/chat/annotate-draft.schema.js";
+import {  messageAttachmentSchema, type MessageAttachment  } from "@/api/model/chat/message-attachment.schema.js";
+import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import {  tCore  } from "../../helpers/core-i18n.js";
 
 const sampleDefinition: AgentDefinition = {
@@ -130,7 +130,7 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
         // 改为：mock 到 append 后抛错——实际上 runAgentTurn 会继续 runner。
         // 最小：断言空 content + annotate 不抛「消息不能为空」，且 delete 未调用。
         try {
-            unwrap(await AgentTurnRunner.run(
+            unwrap(await AgentTurnService.run(
                 runtime,
                 { projectId: "p1", sessionId: "s1" },
                 "",
@@ -173,7 +173,7 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
         });
 
         try {
-            unwrap(await AgentTurnRunner.run(
+            unwrap(await AgentTurnService.run(
                 runtime,
                 { projectId: "p1", sessionId: "s1" },
                 "hello",
@@ -251,7 +251,7 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
             },
         });
         try {
-            unwrap(await AgentTurnRunner.run(
+            unwrap(await AgentTurnService.run(
                 runtime,
                 { projectId: "p1", sessionId: "s1" },
                 "hello",
@@ -294,7 +294,7 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
         // 发送门是业务失败：沿 Result.err 交回（AGENT_MESSAGE_EMPTY 自带 code + messageKey）。
         await rejectsErr(
             () =>
-                AgentTurnRunner.run(
+                AgentTurnService.run(
                     runtime,
                     { projectId: "p1", sessionId: "s1" },
                     "  ",
@@ -362,7 +362,7 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
         });
 
         try {
-            unwrap(await AgentTurnRunner.run(
+            unwrap(await AgentTurnService.run(
                 runtime,
                 { projectId: "p1", sessionId: "s1" },
                 "hi",
@@ -407,7 +407,7 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
         });
 
         try {
-            unwrap(await AgentTurnRunner.run(
+            unwrap(await AgentTurnService.run(
                 runtime,
                 { projectId: "p1", sessionId: "s1" },
                 "hi",
@@ -452,7 +452,7 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
         });
 
         try {
-            unwrap(await AgentTurnRunner.run(
+            unwrap(await AgentTurnService.run(
                 runtime,
                 { projectId: "p1", sessionId: "s1" },
                 "hi",
@@ -494,7 +494,7 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
         });
 
         try {
-            unwrap(await AgentTurnRunner.run(
+            unwrap(await AgentTurnService.run(
                 runtime,
                 { projectId: "p1", sessionId: "s1" },
                 "hi",

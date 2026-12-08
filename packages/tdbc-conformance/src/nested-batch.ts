@@ -11,7 +11,7 @@
 
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { TdbcError, type TdbcConnection } from "@novel-master/core";
+import { TdbcError, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 
 export type NestedBatchFactory = () => Promise<TdbcConnection>;
 

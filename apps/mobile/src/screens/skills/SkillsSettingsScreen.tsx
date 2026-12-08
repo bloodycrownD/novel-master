@@ -19,10 +19,11 @@ import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {RefreshControl, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import type {ChatProject} from '@novel-master/core/chat';
-import {type SkillDomain, type SkillListItem} from '@novel-master/core/skills';
+import type {ChatProject} from '@novel-master/core/model/chat';
+import {type SkillDomain} from '@novel-master/core/model/skills';
+import {type SkillListItem} from '@novel-master/core/service/skills';
 import {Path} from '@novel-master/core/common';
-import {VfsRoots} from '@novel-master/core/vfs';
+import {VfsRoots} from '@novel-master/core/model/vfs';
 import {AppConfirm} from '@/lib/app-confirm';
 import {BatchMode, useBatchModeBottomInset} from '@/components/batch/BatchMode';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
@@ -48,7 +49,7 @@ import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type SkillTab = 'global' | 'project';
@@ -109,7 +110,7 @@ export function SkillsSettingsScreen() {
     } = useFocusListReload<SkillsPayload>({
         fetcher: useCallback(async () => {
             const [projectList, globalList] = await Promise.all([Services.get().skills.projects.list(), Services.get().skills.service().listSkills('global')]);
-            // nm-throw: keep — fetcher 槽位契约：业务失败抛错由 useFocusListReload 收进 error 态
+            // nm-throw: keep — 本项目约定：fetcher 槽位以 throw 报失败；依赖方 = useFocusListReload 的 catch（收进 error 态，配重试）
             if (globalList.kind === 'failed') throw globalList.error;
             // 未注入 hooks：中断分支不可达；真出现时按空清单收尾，业务失败仍走 throw 通道。
             if (globalList.kind !== 'completed') return EMPTY_PAYLOAD;
@@ -184,7 +185,7 @@ export function SkillsSettingsScreen() {
         try {
             const scope = row.domain === 'global' ? ('global' as const) : ({projectId: row.projectId!} as const);
             const r = await Services.get().skills.service().setDisabled(scope, row.name, !nextEnabled);
-            if (!r.ok) throw r.error; // nm-throw: keep — UI 回调解包边界：失败位转 throw 交调用点 catch toast（React 回调，调用方改不动）
+            if (!r.ok) throw r.error; // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交调用点 catch toast（React 回调，调用方改不动）
             setRows(prev => (row.domain === 'global'
                 ? {...prev, globalSkills: prev.globalSkills.map(s => (s.name === row.name ? {...s, enabled: nextEnabled} : s))}
                 : {...prev, projectSkills: prev.projectSkills.map(t => (t.projectId === row.projectId && t.name === row.name ? {...t, item: {...t.item, enabled: nextEnabled}} : t))}));

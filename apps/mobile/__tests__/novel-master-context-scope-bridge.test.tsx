@@ -8,11 +8,11 @@ import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import notifee from '@notifee/react-native';
 import {Platform} from 'react-native';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
-import type {SessionStreamPrefBridge} from '@/lib/service/chat/session-stream-unit-manager.service';
+import type {SessionStreamPrefBridge} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
-jest.mock('@/lib/service/chat/session-stream-unit-manager.service', () => {
+jest.mock('@/lib/service/chat/impl/session-stream-unit-manager.service', () => {
     const instances: unknown[] = [];
     const prefBridges: SessionStreamPrefBridge[] = [];
     class MockSessionStreamUnitManager {
@@ -31,16 +31,20 @@ jest.mock('@/lib/service/chat/session-stream-unit-manager.service', () => {
 jest.mock('@/lib/manager/startup-cleanup.manager', () => ({
     StartupCleanupManager: {run: jest.fn(async () => undefined)},
 }));
-jest.mock('@novel-master/core/session-run-state', () => ({
+// 只需钉住 createSessionRunStateService（真装配要 DB 依赖）；其余导出必须透传
+// ——tokenizer-driver-rn 的 encoding-cache 在模块顶层调 createPromptUsage()，
+// 整模块替换会让它变 undefined、套件加载即炸。
+jest.mock('@novel-master/core/factory', () => ({
+    ...jest.requireActual('@novel-master/core/factory'),
     createSessionRunStateService: jest.fn(() => ({})),
 }));
-jest.mock('@/lib/service/chat/stream-token-estimator', () => ({
+jest.mock('@/lib/logic/chat/stream-token-estimator', () => ({
     StreamTokenEstimator: {primeModelHint: jest.fn(), createForSession: jest.fn()},
 }));
 jest.mock('@/lib/app-toast', () => ({
     AppToast: {show: jest.fn()},
 }));
-jest.mock('@/lib/service/mcp/mcp.service', () => ({
+jest.mock('@/lib/service/mcp/impl/mcp.service', () => ({
     createMcpService: jest.fn(() => ({oauth: {listen: jest.fn(() => () => undefined)}})),
 }));
 jest.mock('@/lib/repository/impl/ui-pref.repository', () => ({
@@ -59,7 +63,7 @@ jest.mock('../src/bootstrap/create-mobile-runtime', () => ({
 }));
 
 const {NovelMasterProvider, useNovelMaster} = require('@/components/app/novel-master-context');
-const managerModule = require('@/lib/service/chat/session-stream-unit-manager.service');
+const managerModule = require('@/lib/service/chat/impl/session-stream-unit-manager.service');
 
 /** 会话行：ChatSession 形状 + copyStatus（core 落地前测试先行）。 */
 type SessionRow = {

@@ -1,5 +1,6 @@
-import type {ChatSession, SessionService} from '@novel-master/core/chat';
-import type {AppError, Result} from '@novel-master/core/errors';
+import type {ChatSession} from '@novel-master/core/model/chat';
+import type {SessionService} from '@novel-master/core/service/chat';
+import type {AppError, Result} from '@novel-master/core/common';
 import type {SessionPort} from '../port/session.port';
 
 // nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)

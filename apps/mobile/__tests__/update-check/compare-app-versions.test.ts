@@ -1,4 +1,4 @@
-import {Release} from '@novel-master/core/common';
+import {Release} from '../../test-utils/core-shim';
 
 describe('compareAppVersions', () => {
     it('returns -1 when local is older', () => {

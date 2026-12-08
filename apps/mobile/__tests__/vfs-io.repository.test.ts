@@ -8,12 +8,12 @@
  * core 的确认协议（needs-confirm 两段式）在 DefaultVfsIoService 侧测试覆盖，
  * 本文件锁的是 mobile 侧打包与落盘形态。
  */
-import {AppError, AppErrorOps} from '@novel-master/core/errors';
+import {AppError, AppErrorOps} from '@novel-master/core/common';
 import {Encoding} from '@novel-master/core/common';
-import type {VfsIoService} from '@novel-master/core/vfs';
+import type {VfsIoService} from '@novel-master/core/service/vfs';
 import {VfsIoRepository} from '@/lib/repository/impl/vfs-io.repository';
 import {FormatError} from '@/lib/errors/format-error';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 
 const mockPick = jest.fn();
 const mockKeepLocalCopy = jest.fn();

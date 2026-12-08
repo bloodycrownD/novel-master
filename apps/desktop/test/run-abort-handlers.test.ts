@@ -19,8 +19,10 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import { afterEach, describe, it } from "node:test";
 
-import { ABORT_KEY, AbortRegistryFactory, AbortScopeFactory, type AbortScope } from "@novel-master/core/abort";
-import { AppError, Result } from "@novel-master/core/errors";
+import { ABORT_KEY, type AbortScope } from "@novel-master/core/model/abort";
+import { AbortRegistryFactory } from "@novel-master/core/factory";
+import { AbortScopeFactory } from "@novel-master/core/common";
+import { AppError, Result } from "@novel-master/core/common";
 import { IPC_CHANNELS, type IpcChannel } from "../shared/ipc-types.js";
 
 register(new URL("./run-abort-runtime-hook.mjs", import.meta.url));

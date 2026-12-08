@@ -242,7 +242,7 @@ test("CLI 端到端：文本模式汇总行（FINDINGS/PASS）与退出码", () 
 
 test("CLI 端到端：KFP 命中降级 INFO 不阻断（signatures 段 detail 包含 entry.symbol 匹配）", () => {
   const repo = path.join(TMP_ROOT, "kfp-e2e");
-  const rel = path.join("packages", "core", "src", "domain", "abort", "logic", "create-abort-scope.ts");
+  const rel = path.join("packages", "core", "src", "domain", "component", "abort", "create-abort-scope.ts");
   fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
   try {
     fs.writeFileSync(path.join(repo, rel), [

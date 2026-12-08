@@ -9,11 +9,11 @@
  * @module domain/component/session-kkv/file-cache-blob-codec
  */
 
-import { Hash } from "@/internal/common/hash.js";
+import { Hash } from "@/api/common/hash.js";
 import { ZlibCodec, VFS_CONTENT_ENCODING_ZLIB } from "@/internal/domain/component/common/zlib-codec.js";
 import { RuleSnapshotCodec } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 
 /** 本模块的领域失败：blob 字节损坏或 encoding 不识别（与 vfs content-store 同一语义）。 */
 type FileCacheBlobError = AppError<"VFS_CONTENT_CORRUPT" | "VFS_CONTENT_UNSUPPORTED_FORMAT">;
@@ -34,6 +34,8 @@ export const FileCacheBlobCodec = {
    * 压缩（尤其 Hermes 纯 JS deflate）远贵于哈希——压缩后回填（置位/压缩清
    * 域后的常规路径）内容多数未变，blob 已在库里时压缩产物会被 INSERT OR
    * IGNORE 整体丢弃，纯属浪费。
+   *
+   * nm-style: keep-public — 「先哈希查存在、未命中才压缩」的两段式 blob 共享协议由 hashPayload / compressBodyForBlob 成对承载（中间隔着仓储的 blob 存在性检查），内联任一半都会把贵操作压缩的省略不变量搬进仓储。
    */
     hashPayload(value: string): HashedFileCachePayload | null {
         const payload = RuleSnapshotCodec.parseFileCachePayload(value);
@@ -47,7 +49,10 @@ export const FileCacheBlobCodec = {
         };
     },
 
-    /** 压缩 body 为 blob 行字段（blob 未命中时才调用）。 */
+    /**
+     * 压缩 body 为 blob 行字段（blob 未命中时才调用）。
+     * nm-style: keep-public — 与 hashPayload 成对的两段式 blob 共享协议后半段（仅在 blob 未命中分支执行，见 hashPayload 标记）；内联会把「未命中才压缩」的分支结构搬进仓储。
+     */
     compressBodyForBlob(body: string): {
         encoding: string;
         bytes: Uint8Array;

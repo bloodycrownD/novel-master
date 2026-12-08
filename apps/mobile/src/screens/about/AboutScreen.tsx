@@ -4,7 +4,7 @@
  */
 import React, {useCallback, useEffect, useState} from 'react';
 import {Linking, Text, View} from 'react-native';
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 import {useToast} from '@/ui/toast/toast-context';
 import {LineIcon} from '@/ui/icons/line-icons';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
@@ -14,7 +14,7 @@ import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
 import {PreferenceSwitchRow} from '@/ui/preference-row/PreferenceSwitchRow';
 import {usePreferenceSource} from '@/lib/hooks/preference/usePreferenceSource';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {Services} from '@/lib/service/services';
 import {AppConfirm} from '@/lib/app-confirm';
 import type {UpdateCheckData} from '@novel-master/core/common';

@@ -12,8 +12,8 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Result} from '@novel-master/core/errors';
-import type {McpServerConfig, McpServerStatus} from '@novel-master/core/mcp';
+import {Result} from '@novel-master/core/common';
+import type {McpServerConfig, McpServerStatus} from '@novel-master/core/model/mcp';
 
 /** 每个 useFocusEffect 调用点占一槽（React hooks 调用序稳定），存最新回调，由测试手动触发。 */
 const mockFocusEffectSlots: Array<(() => void) | undefined> = [];

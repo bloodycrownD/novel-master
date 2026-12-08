@@ -11,20 +11,20 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {Path} from '@novel-master/core/common';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useToast} from '@/ui/toast/toast-context';
-import {FilesService} from '@/lib/service/files/files.service';
+import {FilesService} from '@/lib/service/files/impl/files.service';
 import {useVfsBatch} from '@/lib/hooks/vfs/use-vfs-batch';
 import {useVfsDirNavigation} from '@/lib/hooks/vfs/useVfsDirNavigation';
 import {useVfsEntryActions} from '@/lib/hooks/vfs/useVfsEntryActions';
 import {useVfsTransfer} from '@/lib/hooks/vfs/useVfsTransfer';
 import {useVfsTemplateSync} from '@/lib/hooks/vfs/useVfsTemplateSync';
 import {vfsMoveTargetSlot} from '@/lib/hooks/vfs/vfs-move-target-callback';
-import {navigationContainerRef} from '@/lib/platform/navigation-container-ref';
-import {type MenuModel, type VfsBatchModel, type VfsConfirmRequest, type VfsCrumb, type VfsFileManagerController, type VfsFileManagerHandle, type VfsFileManagerParams, type VfsToolbarModel} from '@/lib/hooks/vfs/types';
+import {navigationContainerRef} from '@/lib/utils/navigation-container-ref';
+import {type MenuModel, type VfsBatchModel, type VfsConfirmRequest, type VfsCrumb, type VfsFileManagerController, type VfsFileManagerHandle, type VfsFileManagerParams, type VfsToolbarModel} from '@/lib/model/vfs/vfs-file-manager';
 
-export type {VfsFileManagerController, VfsFileManagerHandle, VfsFileManagerParams} from '@/lib/hooks/vfs/types';
+export type {VfsFileManagerController, VfsFileManagerHandle, VfsFileManagerParams} from '@/lib/model/vfs/vfs-file-manager';
 
 export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerController {
     const {rootPath, vfs, workplace, sessionId, onOpenFile, pullFromParent, pushToParent, onOpenFileHistory, readOnly, onDirectoryChange, isProtectedPath, pathLabel, moveTargetLabel} = params;

@@ -2,12 +2,12 @@
  * Default {@link PersistentState} backed by internal KKV
  * （工作区指针存取与失效副作用挂点住 manager/persistent-state）。
  *
- * @module domain/manager/persistent-state/persistent-state.service
+ * @module domain/repo/persistent-state/persistent-state.repository
  */
 
-import { SavedModelIdFormat } from "@/internal/domain/model/provider/saved-model-id-format.js";
-import { AppError, AppErrorOps } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { SavedModelIdFormat } from "@/api/model/provider/saved-model-id-format.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import type { KkvService } from "@/internal/domain/model/kkv/kkv.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";

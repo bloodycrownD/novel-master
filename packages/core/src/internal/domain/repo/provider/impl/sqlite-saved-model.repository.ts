@@ -9,10 +9,10 @@ import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { LlmSavedModelSql } from "@/internal/generated/sql/provider/llm_saved_model.mapper.generated.js";
 import type { Row } from "@/internal/infra/tdbc/types.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { SavedModelSettingsJson } from "../../../model/provider/saved-model-settings-from-json.js";
-import type { SavedModel } from "../../../model/provider/saved-model.js";
+import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import type { SavedModelRepository } from "../port/saved-model.port.js";
 
 /** 行 → 实体转码：settings 解码失败经 `Result.err` 原样接力（坏行按仓储边界上报）。 */
@@ -67,6 +67,7 @@ export class SqliteSavedModelRepository implements SavedModelRepository {
         });
     }
 
+    // nm-style: keep-public — SavedModelRepository 端口方法（saved-model.port 声明）：DefaultProviderModelService 的 editSaved / setEnabled / updateSettings 经端口读-改-写回写，仓储单测直锁整行回写语义。
     /** ⚠️ 整行回写：调用方必须先读过实体再改（读-改-写），否则 enabled 会被打回默认值。 */
     async updateById(model: SavedModel): Promise<void> {
         await TdbcTemplate.execute(this.conn, this.parser, LlmSavedModelSql.updateById, {

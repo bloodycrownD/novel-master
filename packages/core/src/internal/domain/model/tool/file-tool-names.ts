@@ -32,13 +32,8 @@ export const MUTATING_FILE_TOOL_NAMES = new Set<FileToolName>(["write", "edit", 
 /** Tools whose results can open a file in the workspace preview. */
 export const FILE_OPEN_TOOL_NAMES = new Set<FileToolName>(["read", "write", "edit"]);
 
-/** 工具名契约谓词（与常量集合同居：集合的知识只有这里读）。 */
+/** 工具名契约谓词（legacy 名归一；突变判定直接用上方 MUTATING_FILE_TOOL_NAMES 契约集合）。 */
 export const FileToolNames = {
-    /** Returns whether a tool name performs file mutations for checkpoint purposes. */
-    isMutatingName(name: string): boolean {
-        return MUTATING_FILE_TOOL_NAMES.has(name as FileToolName);
-    },
-
     /** Maps legacy agent policy `vfs.read` → `read`. */
     normalizeAgentToolPolicyName(name: string): string {
         return name.startsWith("vfs.") ? name.slice(4) : name;

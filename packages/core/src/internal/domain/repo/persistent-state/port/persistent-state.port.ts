@@ -2,11 +2,11 @@
  * Workspace pointer persistence port 契约本体（KKV module `nm-workspace-state`；
  * service/persistent-state/persistent-state.port 只保留既有导入路径）。
  *
- * @module domain/manager/persistent-state/persistent-state.port
+ * @module domain/repo/persistent-state/persistent-state.port
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 
 /**
  * v1 frozen workspace pointers: current project, session, provider, and model.
@@ -36,7 +36,7 @@ export interface PersistentState {
     resetCurrentModelId(): Promise<void>;
 
     /**
-   * 当前 Agent 指针；实体删除由 {@link import("@/api/service/agent/port.js").AgentRegistryService} 维护。
+   * 当前 Agent 指针；实体删除由 {@link import("@/api/service/agent/port/agent-registry.port.js").AgentRegistryService} 维护。
    */
     getCurrentAgentId(): Promise<Result<string | undefined, AppError>>;
     setCurrentAgentId(id: string): Promise<Result<void, AppError>>;

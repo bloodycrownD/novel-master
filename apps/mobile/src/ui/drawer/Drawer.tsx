@@ -7,7 +7,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import {Modal, Pressable, useWindowDimensions, type StyleProp, type ViewStyle} from 'react-native';
 import Animated, {runOnJS, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 import {Gesture, GestureDetector, GestureHandlerRootView} from 'react-native-gesture-handler';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {drawerStyles as styles} from '@/styles/ui/drawer/Drawer.styles';
 
 const TIMING = {duration: 250};

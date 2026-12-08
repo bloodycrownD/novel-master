@@ -4,11 +4,10 @@
  * @module service/agent/logic/agent-run-shared
  */
 
-import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
-import type { SessionAgentConfig } from "@/internal/domain/model/chat/session-agent-config.js";
-import { AppError, AppErrorOps } from "@/internal/errors/app-error.js";
-import type { ErrorKey } from "@/internal/errors/error-codes.js";
-import { Result } from "@/internal/errors/either.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
+import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 
 /**
  * Agent run 共享的最小 runtime 表面。
@@ -32,13 +31,6 @@ export interface AgentRunRuntimePort {
     };
 }
 
-/**
- * agent run resolve 链的失败形态：
- * 核心侧 {@link AgentRunShared.resolveCurrentDefinition} / {@link AgentRunShared.resolveApplicationModelIdForRun} /
- * `resolveAgentForProject` 与双端 mapResolveError、meta 归一 catch 共用同一口径。
- */
-export const AGENT_RUN_RESOLVE_KEYS: ReadonlySet<ErrorKey> = new Set<ErrorKey>(["AGENT_NOT_CONFIGURED", "AGENT_NOT_FOUND", "AGENT_MODEL_NOT_SET", "AGENT_REFERENCED_NOT_FOUND"]);
-
 /** Agent run 共享的 resolve 语义集合（mobile / desktop runtime 共用）。 */
 export const AgentRunShared = {
     /** Resolves current agent id from state or registry fallback；state 读取失败沿 `Result.err` 回传。projectId 缺省时回落链只看全局层（无项目上下文的视图）。 */
@@ -53,32 +45,8 @@ export const AgentRunShared = {
         return Result.ok(ids[0]);
     },
 
-    /**
-   * 新建会话时解析 workspace 当前 agentId：state 优先，缺失时回落 registry 首项。
-   *
-   * 与 {@link resolveCurrentId} 同语义，只是入参收窄为 session service 实际
-   * 持有的 `{ state, agentRegistry }` 形状（不强制要求 sessions 字段）。
-   */
-    // nm-style: keep-local — 唯一调用点在 service/chat/impl/session.service.ts（本片范围外），内联需跨目录改调用方；保留为 agent-run 共享的 resolve 语义单一入口。
-    async resolveWorkspaceForNewSession(deps: {
-        readonly state: {
-            getCurrentAgentId(): Promise<Result<string | undefined, AppError>>;
-        };
-        readonly agentRegistry: {
-            listAgentIds(projectId?: string): Promise<readonly string[]>;
-        };
-    }, projectId?: string): Promise<Result<string | undefined, AppError>> {
-        const fromState = await deps.state.getCurrentAgentId();
-        if (!fromState.ok) return Result.err(fromState.error);
-        if (fromState.value != null && fromState.value !== "") {
-            return Result.ok(fromState.value);
-        }
-        const ids = await deps.agentRegistry.listAgentIds(projectId);
-        return Result.ok(ids[0]);
-    },
-
     /** Loads agent definition for the current agent pointer；未配置/找不到 agent 沿 `Result.err` 回传（repository 未知异常仍走 throw 通道）。projectId 缺省时解析只看全局层。 */
-    // nm-style: keep-public — resolve 语义族成员（resolveCurrentId / resolveWorkspaceForNewSession / resolveApplicationModelIdForRun 同族）：desktop 的 OrThrow throw 壳与本文件单测消费，内联会拆掉双端共享的 resolve 语义单一入口。
+    // nm-style: keep-public — resolve 语义族成员（resolveCurrentId / resolveCurrentDefinition / resolveApplicationModelIdForRun 同族）：api 门面（agent-parts.service）与 desktop 的 OrThrow 壳双端消费，是多消费方的跨层单一入口。
     async resolveCurrentDefinition(runtime: AgentRunRuntimePort, projectId?: string): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>> {
         const resolvedId = await AgentRunShared.resolveCurrentId(runtime, projectId);
         if (!resolvedId.ok) return Result.err(resolvedId.error);

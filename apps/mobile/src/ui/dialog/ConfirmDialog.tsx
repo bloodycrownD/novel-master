@@ -5,7 +5,7 @@
 import React from 'react';
 import {Text, View} from 'react-native';
 import {useUnistyles} from 'react-native-unistyles';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {Button as AppButton} from '@/ui/button/Button';
 import {confirmDialogStyles as styles} from '@/styles/ui/dialog/ConfirmDialog.styles';
 import {AppDialog} from './AppDialog';

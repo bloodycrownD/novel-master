@@ -5,9 +5,9 @@
  */
 
 import { z } from "zod";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { SessionAgentConfig } from "./session-agent-config.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
 
 const sessionAgentConfigDocumentSchema = z.object({
     agentId: z.string().min(1),

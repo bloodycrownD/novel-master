@@ -12,15 +12,16 @@
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { TextBlocks, ATTACH_PROMPT_CHAR_BUDGET } from "@novel-master/core/chat";
-import { DefaultAgentDefinition } from "@novel-master/core/stored-config-validity";
-import { RuleSnapshotCodec } from "@novel-master/core/workplace";
+import { TextBlocks } from "@novel-master/core/model/chat";
+import { ATTACH_PROMPT_CHAR_BUDGET } from "./core-shim.js";
+import { agentStoredConfigService } from "@novel-master/core/service/agent";
+import { RuleSnapshotCodec } from "./core-shim.js";
 import { Projects } from "../src/main/ipc/handlers/projects.js";
 import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
-import type { DesktopNovelMasterRuntime } from "../src/main/runtime/types.js";
+import type { DesktopNovelMasterRuntime } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { SessionPromptInputService } from "../src/main/services/session-prompt-input.service.js";
 import {
     setupDesktopDbTestEnv,
@@ -89,7 +90,7 @@ describe("session-prompt-input.service (T-CA5 desktop)", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const base = DefaultAgentDefinition.build("extra-info-agent");
+        const base = agentStoredConfigService.buildDefaultAgentDefinition("extra-info-agent");
         // 与 domain prompts.customAttach 对齐；wrap 阶段在 </user-ops> 后注入 <extra-info>。
         // AgentDefinition 全字段 readonly，定制走展开构造而不是属性赋值。
         const definition = {
@@ -452,7 +453,7 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         };
         rt.vfs = wrapped;
         try {
-            const base = DefaultAgentDefinition.build("wp-bail");
+            const base = agentStoredConfigService.buildDefaultAgentDefinition("wp-bail");
             const definition = {
                 ...base,
                 prompts: { ...base.prompts, persist: [], dynamic: [], workplace: "【工作区】" },
@@ -497,3 +498,4 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         assert.equal(previewBundle.ctx.messages.length, 1);
     });
 });
+

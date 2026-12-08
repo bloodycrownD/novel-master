@@ -16,8 +16,8 @@ import {  Maintenance  } from "@/internal/infra/task-scheduler/maintenance-regis
 import {  unwrap, rejectsErr  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  type TdbcConnection  } from "@novel-master/core";
-import {  TextBlocks  } from "@novel-master/core/chat";
+import { type TdbcConnection } from "@novel-master/core/driver/tdbc";
+import { TextBlocks } from "@novel-master/core/model/chat";
 import {  SqliteSessionRepository  } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 

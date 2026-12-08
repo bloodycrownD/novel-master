@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  MessageBodyText  } from "../../src/internal/domain/component/chat/content/message-body-text.js";
 import {  UserVfsTurns, USER_VFS_TURN_ACK_TEXT  } from "../../src/internal/domain/component/chat/vfs-turn/user-vfs-turn-view.js";
-import {  userVfsTurnStorage  } from "../../src/internal/domain/component/chat/vfs-turn/user-vfs-turn-constants.js";
-import type { ChatMessageData } from "../../src/internal/domain/model/chat/message.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
+
+/** 测试夹具：VFS action XML 的落库包裹（与生产 wrapActions 同形；生产面已撤，仅测试构造用）。 */
+const wrapActions = (actionsXml: string): string => `<system-message>\n${actionsXml.trim()}\n</system-message>`;
 
 function msg(
     id: string,
@@ -48,7 +50,7 @@ describe("parseAllUserVfsActionsFromText", () => {
 describe("matchUserVfsTurnAt", () => {
     it("UA 两段可匹配（LLM 路径）", () => {
         const messages: ChatMessageData[] = [
-            msg("u1", 1, "user", [{ type: "text", text: userVfsTurnStorage.wrapActions(DELETE_ACTION_XML) }], {
+            msg("u1", 1, "user", [{ type: "text", text: wrapActions(DELETE_ACTION_XML) }], {
                 metadata: { kind: "user_vfs_action", source: "user", synthetic: true },
             }),
             msg("a1", 2, "assistant", [{ type: "text", text: USER_VFS_TURN_ACK_TEXT }], {
@@ -70,7 +72,7 @@ describe("matchUserVfsTurnAt", () => {
                 "u1",
                 1,
                 "user",
-                [{ type: "text", text: userVfsTurnStorage.wrapActions(DELETE_ACTION_XML) }],
+                [{ type: "text", text: wrapActions(DELETE_ACTION_XML) }],
                 { metadata: { kind: "user_vfs_action", source: "user", synthetic: true } },
             ),
             msg(
@@ -93,7 +95,7 @@ describe("matchUserVfsTurnAt", () => {
                 "u1",
                 1,
                 "user",
-                [{ type: "text", text: userVfsTurnStorage.wrapActions(DELETE_ACTION_XML) }],
+                [{ type: "text", text: wrapActions(DELETE_ACTION_XML) }],
                 { metadata: { kind: "user_vfs_action", source: "user", synthetic: true } },
             ),
             msg(

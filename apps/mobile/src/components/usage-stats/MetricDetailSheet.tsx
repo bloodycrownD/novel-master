@@ -9,10 +9,10 @@
  */
 import React, {useEffect, useState} from 'react';
 import {ScrollView, Text, View} from 'react-native';
-import type {SessionUsageDetail} from '@novel-master/core/chat';
+import type {SessionUsageDetail} from '@novel-master/core/service/chat';
 import {TokenFormat} from '@novel-master/core/common';
 import {ModalShell} from '@/ui/dialog/ModalShell';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {metricDetailSheetStyles} from '@/styles/components/usage-stats/metric-detail-sheet.styles';
 import {UsageStats} from '../../lib/logic/usage-stats/format';
 import {Services} from '@/lib/service/services';

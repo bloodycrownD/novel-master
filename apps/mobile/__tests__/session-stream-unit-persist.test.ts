@@ -19,22 +19,13 @@
  * @module test/session-stream-unit-persist
  */
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
-import {
-    EVENT_AGENT_RUN_FINISHED,
-    EVENT_AGENT_RUN_STARTED,
-    EVENT_AGENT_STEP_COMMITTED,
-    EVENT_AGENT_STREAM_TEXT_DELTA,
-    EVENT_AGENT_STREAM_THINKING_DELTA,
-    SimpleEventBus,
-} from '@novel-master/core/events';
-import type {
-    SessionRunState,
-    SessionRunStateSettleInput,
-    SessionRunStatus,
-} from '@novel-master/core/session-run-state';
+import {EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_AGENT_STREAM_THINKING_DELTA} from '@novel-master/core/model/events';
+import {SimpleEventBus} from '@novel-master/core/common';
+import type {SessionRunState, SessionRunStatus} from '@novel-master/core/model/session-run-state';
+import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
 import {agentActivity} from '@/lib/manager/agent-activity';
-import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
-import {RUN_STATE_WRITETHROUGH_INTERVAL_MS, RUN_STATE_WRITETHROUGH_SLOW_INTERVAL_MS, RunStateWritethrough} from '@/lib/service/chat/run-state-writethrough'
+import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
+import {RUN_STATE_WRITETHROUGH_INTERVAL_MS, RUN_STATE_WRITETHROUGH_SLOW_INTERVAL_MS, RunStateWritethrough} from '@/lib/logic/chat/run-state-writethrough'
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
 
 /** 时钟起点（fake timers 的 Date.now 从此起算，断言可精确）。 */

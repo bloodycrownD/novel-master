@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { encoding_for_model } from "tiktoken";
 
-import { type ChatTokenMessage } from "@novel-master/core/tokenizer";
+import { type ChatTokenMessage } from "@novel-master/core/model/tokenizer";
 
 import { WebTokenizerPrompt } from "../src/impl/web-tokenizer-prompt.js";
 

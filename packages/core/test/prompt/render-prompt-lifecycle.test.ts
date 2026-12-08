@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  describe, it  } from "node:test";
-import {  PromptBuilder, type AgentPromptLayout  } from "@novel-master/core/prompt";
+import { type AgentPromptLayout } from "@novel-master/core/model/prompt"
+import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
 
 const ctx = {
     workplaceDisplay: "",

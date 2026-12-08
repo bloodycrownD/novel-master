@@ -13,14 +13,14 @@
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import {  SqliteVfsContentStore  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
-import {  SessionKkvServiceFactory  } from "@/internal/bootstrap/session-kkv/create-session-kkv-service.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
+import {  SessionKkvServiceFactory  } from "@/api/factory/session-kkv/create-session-kkv-service.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  decodedContentCache  } from "@/internal/infra/content-cache/logic/decoded-content-cache.js";
 import {  openSqlCountingNovelMasterTestConnection, type SqlCounter  } from "../helpers/sql-counting-connection.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import type { NovelMasterTestContext } from "../helpers/novel-master.js";
-import type { TdbcConnection } from "@novel-master/core";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

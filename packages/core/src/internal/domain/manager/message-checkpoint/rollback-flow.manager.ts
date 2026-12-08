@@ -14,17 +14,17 @@
  * @module domain/manager/message-checkpoint/rollback-flow
  */
 
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 import { ChatMessage } from "@/internal/domain/component/chat/message/chat-message.js";
-import type { RollbackMode } from "@/internal/domain/component/chat/presentation/rollback-confirm.js";
+import type { RollbackMode } from "@/api/model/chat/rollback-mode.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { MissingRevisions } from "@/internal/domain/manager/message-checkpoint/detect-missing-revisions.manager.js";
 import { RollbackAnchor } from "@/internal/domain/component/message-checkpoint/resolve-rollback-anchor.js";
 import { RollbackTargetTree } from "@/internal/domain/manager/message-checkpoint/resolve-target-tree.manager.js";
 import { RestorePath } from "@/internal/domain/manager/message-checkpoint/restore-path.manager.js";
 import type { RestorePathPrefetch } from "@/internal/domain/manager/message-checkpoint/restore-path-model.manager.js";
-import { assert } from "@/internal/common/assert.js";
-import { Path } from "@/internal/common/path.js";
+import { assert } from "@/api/common/assert.js";
+import { Path } from "@/api/common/path.js";
 import { TruncateTail } from "@/internal/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.js";
 import type { CheckpointRepoDeps } from "@/internal/domain/manager/message-checkpoint/checkpoint-repo-deps.manager.js";
 import type { MessageRepository } from "@/internal/domain/repo/chat/port/message.port.js";
@@ -34,10 +34,10 @@ import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/i
 import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import { AppError, AppErrorOps } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import { ErrorGuards, isSessionFsError, isVfsError } from "@/internal/errors/guards.js";
-import { ErrorMessage } from "@/internal/i18n/error-message.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import { ErrorGuards, isSessionFsError, isVfsError } from "@/api/common/errors/guards.js";
+import { ErrorMessage } from "@/api/common/i18n/error-message.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";

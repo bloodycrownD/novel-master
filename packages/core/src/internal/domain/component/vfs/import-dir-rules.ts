@@ -7,11 +7,11 @@
  * @module domain/component/vfs/import-dir-rules
  */
 
-import { Path } from "@/internal/common/path.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { WorkplaceDirRule } from "@/internal/domain/model/workplace/workplace-types.js";
-import { DEFAULT_WORKPLACE_DIR_RULE } from "@/internal/domain/model/workplace/default-dir-rule.js";
+import { Path } from "@/api/common/path.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { WorkplaceDirRule } from "@/api/model/workplace/workplace-types.js";
+import { DEFAULT_WORKPLACE_DIR_RULE } from "@/api/model/workplace/default-dir-rule.js";
 
 /** 写入一条默认启用行的载体；Err 即中断补行并原样接力。 */
 export type WriteDefaultDirRule = (dirPath: string) => Promise<Result<void, AppError>>;

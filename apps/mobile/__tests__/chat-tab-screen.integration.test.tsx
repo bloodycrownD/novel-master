@@ -2,15 +2,15 @@ import React from 'react';
 import {StyleSheet, View} from 'react-native';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {SimpleEventBus} from '@novel-master/core/events';
-import {ABORT_KEY} from '@novel-master/core/abort';
+import {SimpleEventBus} from '@novel-master/core/common';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {
     EVENT_AGENT_RUN_FINISHED,
     EVENT_AGENT_RUN_STARTED,
     EVENT_AGENT_STREAM_TEXT_DELTA,
-} from '@novel-master/core/events';
-import {SessionStreamUnitManager} from '../src/lib/service/chat/session-stream-unit-manager.service';
-import {SessionViewCache} from '../src/lib/service/chat/chat-session-view-cache';
+} from '@novel-master/core/model/events';
+import {SessionStreamUnitManager} from '../src/lib/service/chat/impl/session-stream-unit-manager.service';
+import {SessionViewCache} from '../src/lib/logic/chat/chat-session-view-cache';
 import {ChatConversationBridge} from '../src/lib/hooks/chat/ChatConversationBridge'
 import {makeTranscriptReadyPayload} from '../test-utils/transcript-ready';
 import {
@@ -252,10 +252,13 @@ jest.mock('react-native-paper', () => {
     return {...actual, Menu};
 });
 
-jest.mock('@novel-master/core', () => ({
+// 旧 mock 挂在 @novel-master/core barrel（重组后无消费方）；换到 model/chat 后
+// 必须透传真实导出——session-stream-unit（StreamTokenAnchor）、
+// useAgentStreamMetrics（StreamMetricsLine）、composer-draft（ComposerDraftSchema）
+// 都从这里 import，整模块替换会把它们抹成 undefined。
+jest.mock('@novel-master/core/model/chat', () => ({
+    ...jest.requireActual('@novel-master/core/model/chat'),
     TextBlocks: {of: (text: string) => ({blocks: [{type: 'text', text}]})},
-    // 删除流经它安排 purge-deleted 任务（后台维护收敛 Step 7）；集成测试只锁接线。
-    Maintenance: {schedule: jest.fn()},
 }));
 
 // 片5：Provider 链不再走 useRuntime（已退役），runtime 改经 RuntimeHolder 注入
@@ -336,7 +339,7 @@ jest.mock('../src/ui/theme/ThemeContext', () => ({
     }),
 }));
 
-jest.mock('../src/lib/service/chat/chat-agent-meta', () => {
+jest.mock('../src/lib/logic/chat/chat-agent-meta', () => {
     const legacy = {
     loadChatAgentMeta: jest.fn(async () => ({
         // 与新类型契约保持一致：枚举统一为 'session'
@@ -352,7 +355,7 @@ jest.mock('../src/lib/service/chat/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta}};
 });
 
-jest.mock('../src/lib/service/chat/chat-prompt-tokens.service', () => ({
+jest.mock('../src/lib/service/chat/impl/chat-prompt-tokens.service', () => ({
     ChatPromptTokenLabel: {loadResilient: jest.fn(async () => '')},
     // cr2-E-2 新导出（手写 mock 需随导出面同步，缺它会炸 meta 加载链）。
     PreciseUpgrade: {cancelDelay: jest.fn(), cancel: jest.fn()},

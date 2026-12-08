@@ -1,9 +1,11 @@
-import {AppError, CloudSyncCoordinator, Result} from "@novel-master/core";
-import {RequestAbort} from '@novel-master/core/llm-protocol';
-import {ABORT_KEY, AbortError, AbortRegistryFactory} from '@novel-master/core/abort';
-import {createCloudSyncFlow, type CloudSyncServiceDeps} from '@/lib/service/cloud-sync/cloud-sync-coordinator';
-import {createCloudSyncService} from '@/lib/service/cloud-sync/cloud-sync.service';
-import {maintenanceBusy} from '@/lib/service/storage/db-maintenance-busy';
+import {AppError, Result} from "@novel-master/core/common";
+import {RequestAbort} from '@novel-master/core/common';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
+import {AbortError} from '@novel-master/core/common';
+import {AbortRegistryFactory} from '@novel-master/core/factory';
+import {createCloudSyncFlow, type CloudSyncServiceDeps} from '@/lib/service/cloud-sync/impl/cloud-sync-coordinator';
+import {createCloudSyncService} from '@/lib/service/cloud-sync/impl/cloud-sync.service';
+import {maintenanceBusy} from '@/lib/logic/storage/db-maintenance-busy';
 
 const mockGetConfig = jest.fn();
 const mockGetLocalStatus = jest.fn();
@@ -27,7 +29,7 @@ const mockStat = jest.fn();
 // 流程工厂创建时调 createCloudSyncConfigStore(deps) 捕获依赖；把 storeDeps
 // 原样作为首参回传给各 mock（patchLocalStatus 回传其绑定的 kkv），保住
 // 「记账必须落在换代后的 kkv 上」的实参身份断言。
-jest.mock('@/lib/service/cloud-sync/cloud-sync-config.store', () => ({
+jest.mock('@/lib/service/cloud-sync/impl/cloud-sync-config.service', () => ({
     createCloudSyncConfigStore: (storeDeps: unknown) => ({
         get: () => mockGetConfig(storeDeps),
         getLocalStatus: () => mockGetLocalStatus(storeDeps),
@@ -43,14 +45,15 @@ jest.mock('@novel-master/cloud-sync-driver-s3', () => ({
     },
 }));
 
-jest.mock('@novel-master/core', () => {
-    const actual = jest.requireActual('@novel-master/core');
+jest.mock('@novel-master/core/service/cloud-sync', () => {
+    const actual = jest.requireActual('@novel-master/core/service/cloud-sync');
     return {
         ...actual,
-        CloudSyncCoordinator: jest.fn().mockImplementation(() => ({
-            pull: (...args: unknown[]) => mockCoordinatorPull(...args),
-            push: (...args: unknown[]) => mockCoordinatorPush(...args),
-        })),
+        cloudSyncService: {
+            ...actual.cloudSyncService,
+            syncNow: (request: {kind: 'pull' | 'push'}) =>
+                request.kind === 'pull' ? mockCoordinatorPull(request) : mockCoordinatorPush(request),
+        },
     };
 });
 
@@ -70,7 +73,7 @@ jest.mock('@aws-sdk/client-s3', () => ({
     ListObjectsV2Command: class ListObjectsV2Command {},
 }));
 
-jest.mock('@/lib/service/storage/db-backup.service', () => ({
+jest.mock('@/lib/service/storage/impl/db-backup.service', () => ({
     createDbBackupService: () => ({
         exportToPath: (...args: unknown[]) => mockExportToPath(...args),
         importFromBytes: (...args: unknown[]) => mockImportFromBytes(...args),
@@ -168,8 +171,8 @@ describe('computeSha256Hex', () => {
     it('空输入返回已知哈希（经协调器依赖注入的 computeSha256Hex 调用）', async () => {
         mockCoordinatorPush.mockResolvedValue(Result.ok({rev: 2}));
         await flow.push({});
-        const ctor = CloudSyncCoordinator as unknown as {mock: {calls: unknown[][]}};
-        const {computeSha256Hex} = ctor.mock.calls[0]![0] as {computeSha256Hex: (bytes: Uint8Array) => string};
+        const {deps} = mockCoordinatorPush.mock.calls[0]![0] as {deps: {computeSha256Hex: (bytes: Uint8Array) => string}};
+        const {computeSha256Hex} = deps;
         expect(computeSha256Hex(new Uint8Array())).toBe(
             'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
         );
@@ -236,8 +239,11 @@ describe('pullCloudSync', () => {
         // checkpoint 由 service 注入，coordinator 在真实阶段边界调它（T-S16）。
         expect(mockCoordinatorPull).toHaveBeenCalledWith(
             expect.objectContaining({
-                lastSyncedRev: 1,
-                checkpoint: expect.any(Function),
+                kind: 'pull',
+                options: expect.objectContaining({
+                    lastSyncedRev: 1,
+                    checkpoint: expect.any(Function),
+                }),
             }),
         );
         expect(rebootstrap).toHaveBeenCalledTimes(1);
@@ -382,9 +388,12 @@ describe('pushCloudSync', () => {
         expect(result).toEqual({ok: true, value: {rev: 2}});
         expect(mockCoordinatorPush).toHaveBeenCalledWith(
             expect.objectContaining({
-                lastSyncedRev: 1,
-                forceOverwriteRemote: undefined,
-                checkpoint: expect.any(Function),
+                kind: 'push',
+                options: expect.objectContaining({
+                    lastSyncedRev: 1,
+                    forceOverwriteRemote: undefined,
+                    checkpoint: expect.any(Function),
+                }),
             }),
         );
         expect(mockPatchLocalStatus).toHaveBeenCalledWith(
@@ -433,10 +442,10 @@ describe('云同步任务级取消（T-S16）', () => {
 
     it('pull：异步段 abort 后 promise 以 AbortError 原样 reject、账本记 cancelled、进度进终态', async () => {
         const onProgress = jest.fn();
-        mockCoordinatorPull.mockImplementation(async (options: {checkpoint?: () => unknown}) => {
+        mockCoordinatorPull.mockImplementation(async (request: {options: {checkpoint?: () => unknown}}) => {
             // 协调器在真实阶段边界命中：先由用户取消，再问 checkpoint。
             deps.abortRegistry.abort(cancelKey);
-            expect(options.checkpoint?.()).toEqual({kind: 'cancelled', reason: 'user-stop'});
+            expect(request.options.checkpoint?.()).toEqual({kind: 'cancelled', reason: 'user-stop'});
             throw AbortError.create();
         });
 
@@ -462,9 +471,9 @@ describe('云同步任务级取消（T-S16）', () => {
 
     it('push：异步段 abort 后同上，且临时导出文件照常清理', async () => {
         const onProgress = jest.fn();
-        mockCoordinatorPush.mockImplementation(async (options: {checkpoint?: () => unknown}) => {
+        mockCoordinatorPush.mockImplementation(async (request: {options: {checkpoint?: () => unknown}}) => {
             deps.abortRegistry.abort(cancelKey, 'timeout');
-            expect(options.checkpoint?.()).toEqual({kind: 'cancelled', reason: 'timeout'});
+            expect(request.options.checkpoint?.()).toEqual({kind: 'cancelled', reason: 'timeout'});
             throw AbortError.create();
         });
 
@@ -513,9 +522,8 @@ describe('push 快照导出的 Outcome（T-WAL-sync）', () => {
         mockCoordinatorPush.mockResolvedValue(Result.ok({rev: 2}));
         const onProgress = jest.fn();
         await flow.push({onProgress});
-        const ctor = CloudSyncCoordinator as unknown as {mock: {calls: unknown[][]}};
-        return (ctor.mock.calls[0]![0] as {dbSync: {exportSnapshotToPath: (dest: string) => Promise<void>}}).dbSync
-            .exportSnapshotToPath;
+        return ((mockCoordinatorPush.mock.calls[0]![0] as {deps: {dbSync: {exportSnapshotToPath: (dest: string) => Promise<void>}}}).deps.dbSync
+            .exportSnapshotToPath);
     }
 
     it('导出 failed 时抛出原错误，且不读导出文件大小', async () => {

@@ -4,8 +4,8 @@
  * @module register
  */
 
-import type { TdbcConnection } from "@novel-master/core/tdbc";
-import { SkspRegistry } from "@novel-master/core/sksp";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+import { SkspRegistry } from "@novel-master/core/driver/sksp";
 import { AndroidSecretStoreFactory } from "./android-secret-store.js";
 
 // nm-style 注记：文件名 register 太泛，按成员主体起名（SkspAndroidRegister）。

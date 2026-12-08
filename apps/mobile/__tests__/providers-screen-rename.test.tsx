@@ -8,7 +8,7 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {TextInput as DialogInput} from 'react-native';
 import {Button as PaperButton} from 'react-native-paper';
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 
 jest.mock('@/ui/theme/ThemeContext', () => {
     const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
@@ -39,7 +39,7 @@ const mockSavedList = jest.fn(async () => Result.ok([]));
 jest.mock('@/lib/service/services', () => ({Services: {get: () => ({providers: {providers: {list: mockList, edit: mockEdit}, providerModels: {savedList: mockSavedList}}})}}));
 
 import {ProvidersScreen} from '@/screens/providers/ProvidersScreen';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {treeText, UiHost, openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
 
 /** 冲干净 reload / edit 的 await 链。 */

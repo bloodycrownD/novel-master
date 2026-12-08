@@ -4,7 +4,7 @@
  * 偏好对象由父级接线（显示值走 unresolved 哨兵，提交走 commitModelSelect）。
  */
 import React from 'react';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import type {Preference} from '@/lib/logic/preference/preference-value';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferencePickerRow} from '@/ui/preference-row/PreferencePickerRow';

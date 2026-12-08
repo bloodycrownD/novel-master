@@ -3,7 +3,7 @@
  * 1. 测试结果区语义「结果只属于上次点击『测试』时的输入快照」——改正则
  *    （正则行输入框提交）或换捕获数字档位（选择器 onPick）后，
  *    旧结果清空、结果区回 idle 占位文案（与 changeTestText 同范式）。
- * 2. 高亮渲染走 core 单源 SmartSortHighlight.splitSegments：匹配段以 primary
+ * 2. 高亮渲染走 core 单源 SmartSortParts.highlightSegments：匹配段以 primary
  *    色嵌套 Text 渲染（切分算法本身由 core 单测覆盖，此处只锁渲染链路）。
  * 3. 编辑态「改了就存」（2026-12-04 去保存按钮）：每行弹窗确认即整份
  *    updateRule 落盘（校验失败 toast 原因、不回列表）；新建态才有底部「创建」。
@@ -13,7 +13,7 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import type {SmartSortRule} from '@novel-master/core/smart-sort-rule';
+import type {SmartSortRule} from '@novel-master/core/model/smart-sort-rule';
 import {lightTheme} from '@/ui/theme/tokens';
 
 const mockListRules = jest.fn();

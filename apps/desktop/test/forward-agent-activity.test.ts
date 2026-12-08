@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { agentActivity } from "../src/main/runtime/agent-activity.js";
+import { agentActivityService as agentActivity } from "@novel-master/core/service/agent";
 import { AgentActivityForwarder } from "../src/main/ipc/forward-agent-activity.js";
 import { IPC_CHANNELS } from "../shared/ipc-types.js";
 
@@ -28,3 +28,4 @@ describe("forward-agent-activity", () => {
         assert.deepEqual(payloads, [{ active: true }, { active: false }]);
     });
 });
+

@@ -60,8 +60,8 @@ import {chatConversationWebViewStyles} from '@/styles/components/chat/chat-conve
 // 根入口 index.d.ts 未 re-export 此类型，只能从 lib/WebViewTypes 深导入；
 // import type 会被擦除，不影响运行时打包。
 import type {WebViewOpenWindowEvent} from 'react-native-webview/lib/WebViewTypes';
-import {type ChatMessageData} from '@novel-master/core/chat';
-import {bootTimingLog, rollbackTimingLog, timingLog} from '@/lib/platform/run-timing';
+import {type ChatMessageData} from '@novel-master/core/model/chat';
+import {bootTimingLog, rollbackTimingLog, timingLog} from '@/lib/utils/run-timing';
 import Clipboard from '@react-native-clipboard/clipboard';
 import type {
     ChatTranscriptScrollSnapshot,
@@ -73,20 +73,20 @@ import type {
     TranscriptSkillRef,
     TranscriptStreamingMessage,
     TranscriptToolView,
-} from '@/lib/service/chat/ChatTranscriptBridge';
+} from '@/lib/model/chat/ChatTranscriptBridge';
 import {ChatConversationBridge, CONVERSATION_BRIDGE_V, type ConversationHostMessage} from '@/lib/hooks/chat/ChatConversationBridge';
 import {EnrichTranscriptRows} from '@/lib/hooks/chat/enrich-transcript-rows';
 import {HostThemeMapping} from '@/lib/logic/webview-host/host-theme-from-tokens';
-import {YieldQuantum} from '@/lib/platform/yield-quantum';
+import {YieldQuantum} from '@/lib/utils/yield-quantum';
 import {MessageBlocks} from '../../lib/logic/chat/message-blocks';
 import {SnapshotChunkBounds} from '../../lib/logic/chat/snapshot-chunk-bounds';
 import {ChatConversationUpdatePlan} from '../../lib/logic/chat/chat-conversation-update-plan';
 import {EMPTY_STREAMING_ROWS, EMPTY_STREAM_ROW_IDS, TranscriptStreamProjection} from '../../lib/logic/chat/transcript-stream-projection';
 import {CHAT_TRANSCRIPT_WEBVIEW_PACKAGE_ID} from '@/lib/logic/webview-host/chat-transcript/uri';
-import {WebviewAssetUri} from '@/lib/platform/webview-asset-uri';
+import {WebviewAssetUri} from '@/lib/utils/webview-asset-uri';
 import {WebviewThemeInject} from '@/lib/logic/webview-host/webview-theme-inject';
-import {ChatTranscriptTelemetry} from '@/lib/service/chat/chat-transcript-telemetry';
-import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/lib/service/chat/chat-transcript-scroll-cache';
+import {ChatTranscriptTelemetry} from '@/lib/logic/chat/chat-transcript-telemetry';
+import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/lib/logic/chat/chat-transcript-scroll-cache';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {StreamTailHtml} from '../../lib/logic/chat/prepare-stream-tail-html';
 import {BlockSplit} from '@/web/chat-transcript/stream/block-split';
@@ -96,14 +96,14 @@ import {
     TRANSCRIPT_READY_VERSION,
     TranscriptCapabilities,
 } from '@/web/chat-transcript/transcript-capabilities';
-import {AppLog} from '@/lib/platform/app-log';
-import {coreT} from '@/i18n/core';
+import {AppLog} from '@/lib/utils/app-log';
+import {coreT} from '@/lib/infra/i18n/core';
 import {TranscriptLabelsFactory} from '../../lib/logic/chat/transcript-labels';
-import {StreamWireQueue, type StreamWireChunk} from '@/lib/service/chat/stream-wire-queue';
+import {StreamWireQueue, type StreamWireChunk} from '@/lib/logic/chat/stream-wire-queue';
 import {CHAT_TRANSCRIPT_SELECTION_MENU_ITEMS} from '../../lib/logic/chat/chat-transcript-selection-menu';
-import type {ChatTranscriptWebViewHandle} from '@/lib/service/chat/ChatTranscriptWebViewHandle';
+import type {ChatTranscriptWebViewHandle} from '@/lib/model/chat/ChatTranscriptWebViewHandle';
 
-export type {ChatTranscriptWebViewHandle} from '@/lib/service/chat/ChatTranscriptWebViewHandle';
+export type {ChatTranscriptWebViewHandle} from '@/lib/model/chat/ChatTranscriptWebViewHandle';
 
 const log = AppLog.create('chat.transcript-host');
 

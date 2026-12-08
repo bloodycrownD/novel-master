@@ -39,6 +39,31 @@ export function FileHistoryModal({ path, onClose, onRestored }: FileHistoryModal
     // 未到位前按空态渲染。
     const [displayTitle, setDisplayTitle] = useState("");
 
+    // 拉历史条目并算展示标题：标题用「相对归属根」路径，不属任何根回退 basename
+    const loadHistoryEntries = useCallback(async (targetPath: string, isCancelled: () => boolean): Promise<void> => {
+        const [result, relative] = await Promise.all([
+            ipcVfsFileHistoryList({ path: targetPath }),
+            ipcVfsPath({ op: "displayRelative", path: targetPath }),
+        ]);
+        if (isCancelled()) {
+            return;
+        }
+        if (relative.ok) {
+            if (relative.data.path != null) {
+                setDisplayTitle(relative.data.path);
+            } else {
+                const base = await ipcVfsPath({ op: "basename", path: targetPath });
+                if (!isCancelled() && base.ok && base.data.path != null) {
+                    setDisplayTitle(base.data.path);
+                }
+            }
+        }
+        if (result.ok) {
+            setEntries(result.data.entries);
+        } else {
+            setLoadFailed(true);
+        }
+    }, []);
     useEffect(() => {
         if (path == null) {
             setEntries(null);
@@ -50,34 +75,11 @@ export function FileHistoryModal({ path, onClose, onRestored }: FileHistoryModal
         setEntries(null);
         setLoadFailed(false);
         setRestoreTarget(null);
-        void (async () => {
-            const [result, relative] = await Promise.all([
-                ipcVfsFileHistoryList({ path }),
-                ipcVfsPath({ op: "displayRelative", path }),
-            ]);
-            if (cancelled) {
-                return;
-            }
-            if (relative.ok) {
-                if (relative.data.path != null) {
-                    setDisplayTitle(relative.data.path);
-                } else {
-                    const base = await ipcVfsPath({ op: "basename", path });
-                    if (!cancelled && base.ok && base.data.path != null) {
-                        setDisplayTitle(base.data.path);
-                    }
-                }
-            }
-            if (result.ok) {
-                setEntries(result.data.entries);
-            } else {
-                setLoadFailed(true);
-            }
-        })();
+        void loadHistoryEntries(path, () => cancelled);
         return () => {
             cancelled = true;
         };
-    }, [path]);
+    }, [path, loadHistoryEntries]);
 
     const restore = useCallback(async () => {
         if (path == null || restoreTarget == null) {

@@ -1,12 +1,12 @@
 import React from 'react';
 import {Pressable, Text, View} from 'react-native';
-import type {UsageStatsRequestRow} from '@novel-master/core/chat';
+import type {UsageStatsRequestRow} from '@novel-master/core/service/chat';
 import {TokenFormat} from '@novel-master/core/common';
 import {SettingsCard} from '@/ui/preference-row/SettingsCard';
 import {styles as sharedStyles} from '@/styles/components/usage-stats/usage-stats.styles';
 import {requestsTabStyles as styles} from '@/styles/screens/usage-stats/RequestsTab.styles';
-import {coreT} from '@/i18n/core';
-import {REQUESTS_PAGE_SIZE} from '@/lib/logic/usage-stats/format';
+import {coreT} from '@/lib/infra/i18n/core';
+import {REQUESTS_PAGE_SIZE} from '@/lib/model/usage-stats/usage-stats-view';
 
 /**
  * 流水页签（screens/C-4 拆分自主文件）：请求级分页列表（时间倒序，

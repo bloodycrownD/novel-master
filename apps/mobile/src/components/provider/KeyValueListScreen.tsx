@@ -12,15 +12,16 @@
  */
 import React, {useCallback, useEffect, useState} from 'react';
 import {Pressable, Text, View} from 'react-native';
-import type {EditProviderPatch, LlmProvider} from '@novel-master/core/provider';
-import {Result} from '@novel-master/core/errors';
+import type {EditProviderPatch} from '@novel-master/core/service/provider';
+import type {LlmProvider} from '@novel-master/core/model/provider';
+import {Result} from '@novel-master/core/common';
 import {Services} from '@/lib/service/services';
 import {useBatchDeleteConfirm} from '@/lib/hooks/common/useBatchDeleteConfirm';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {IconButton} from '@/ui/button/IconButton';
 import {BatchMode, useBatchModeBottomInset} from '@/components/batch/BatchMode';
 import {ListCard} from '@/ui/list-card/ListCard';

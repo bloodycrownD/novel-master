@@ -13,10 +13,10 @@
  * @module domain/component/tool/search/curl-import
  */
 
-import { Arrays } from "@/internal/common/arrays.js";
-import type { MessageDescriptor } from "@/internal/common/i18n.js";
-import { Result } from "@/internal/errors/either.js";
-import type { CoreMessageKey } from "@/internal/i18n/keys.js";
+import { Arrays } from "@/api/common/arrays.js";
+import type { MessageDescriptor } from "@/api/common/i18n.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { CoreMessageKey } from "@/api/common/i18n/keys.js";
 
 // nm-style: keep-public — parseCommand 的公开 DTO：desktop shared 层（apps/desktop/shared/logic/search-engines.ts）按此类型再导出给 renderer。
 /** curl 解析成功后的表单草稿（method/url/headers/defaultBody 预填；响应映射配置已废除，无需补填）。 */

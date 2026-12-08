@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_AGENT_STREAM_USAGE, SimpleEventBus } from "@novel-master/core/events";
+import { EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_AGENT_STREAM_USAGE } from "@novel-master/core/model/events";
+import { SimpleEventBus } from "@novel-master/core/common";
 import { EventBusForwarder } from "../src/main/ipc/forward-event-bus.js";
 import { IPC_CHANNELS } from "../shared/ipc-types.js";
 

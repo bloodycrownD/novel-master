@@ -8,12 +8,12 @@
  *   会在重进/切会话当场塌回一屏，并触发一次全量快照重渲。
  */
 import {describe, expect, it, beforeEach} from '@jest/globals';
-import {type ChatMessageData} from '@novel-master/core/chat';
+import {type ChatMessageData} from '@novel-master/core/model/chat';
 import {
     SESSION_VIEW_HYDRATE_WINDOW,
     SessionViewCache,
-} from '@/lib/service/chat/chat-session-view-cache';
-import {SessionStreamUnit} from '@/lib/service/chat/session-stream-unit';
+} from '@/lib/logic/chat/chat-session-view-cache';
+import {SessionStreamUnit} from '@/lib/service/chat/impl/session-stream-unit';
 
 function sampleMessage(id: string): ChatMessageData {
     return {

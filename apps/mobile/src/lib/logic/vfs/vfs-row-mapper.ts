@@ -1,29 +1,13 @@
 /**
  * Maps {@link WorkplaceDirEntry} / VFS list entries to list UI rows (prototype vfs-fm).
+ * 行数据契约（MappedVfsRow 等）住 lib/model/vfs/vfs-row。
  */
-import {type VfsListEntry} from '@novel-master/core/vfs';
+import {type VfsListEntry} from '@novel-master/core/model/vfs';
 import {Path} from '@novel-master/core/common';
-import {WorkplaceLabels, type InclusionMode, type WorkplaceDirEntry} from '@novel-master/core/workplace';
-import {coreT} from '@/i18n/core';
-
-type VfsBadgeTone = 'in' | 'follow' | 'muted';
-
-interface VfsRowBadge {
-    readonly label: string;
-    readonly tone: VfsBadgeTone;
-}
-
-export interface MappedVfsRow {
-    readonly path: string;
-    readonly name: string;
-    readonly kind: 'dir' | 'file';
-    readonly subtitle: string;
-    readonly badge: VfsRowBadge | null;
-    /** Directory rule enabled (for toggle menu). */
-    readonly ruleEnabled: boolean;
-    /** 纳入方式：workplace 域 file 行携带（toggle-include 的当前态）；非工作区域 undefined。 */
-    readonly inclusionMode?: InclusionMode;
-}
+import {WorkplaceOpsService} from '@novel-master/core/service/workplace';
+import {type WorkplaceDirEntry} from '@novel-master/core/model/workplace';
+import {coreT} from '@/lib/infra/i18n/core';
+import {type MappedVfsRow, type VfsRowBadge} from '@/lib/model/vfs/vfs-row';
 
 /**
  * Parent logical path; session root `/` → `null`（无父目录），非法路径也返回 `null`。
@@ -34,32 +18,32 @@ export const parentLogicalPath = (path: string): string | null => {
     return parent.ok && parent.value !== '/' ? parent.value : null;
 };
 
-export namespace VfsRowMapper {
+export const VfsRowMapper = {
     /** Whether `childPath` is an immediate child of `dirPath`（`childPath === dirPath` 不是自己的子项）. */
-    export function isDirectChild(dirPath: string, childPath: string): boolean {
+    isDirectChild(dirPath: string, childPath: string): boolean {
         if (childPath === dirPath) return false;
         // 直接取 dirname 比较（不经过 parentLogicalPath 的根收敛——dirPath === '/' 时
         // 父目录就是根，收敛成 null 会把根目录的直接子项判丢）。
         const parent = Path.dirname(childPath);
         return parent.ok && parent.value === dirPath;
-    }
+    },
 
     /** Directory rule on/off badge for list rows. */
-    export function dirRuleBadge(ruleEnabled: boolean): VfsRowBadge {
+    dirRuleBadge(ruleEnabled: boolean): VfsRowBadge {
         return ruleEnabled ? {label: coreT({key: "ui.common.on"}), tone: 'in'} : {label: coreT({key: "ui.common.off"}), tone: 'muted'};
-    }
+    },
 
     /** Patch one directory row after rule enabled toggles (no list reload). */
     // nm-style: keep-public — vfs-row-mapper.test.ts 直接 import 断言，测试锁名
-    export function patchDirRuleRow(row: MappedVfsRow, ruleEnabled: boolean): MappedVfsRow {
+    patchDirRuleRow(row: MappedVfsRow, ruleEnabled: boolean): MappedVfsRow {
         if (row.kind !== 'dir') {
             return row;
         }
         return {...row, ruleEnabled, badge: VfsRowMapper.dirRuleBadge(ruleEnabled)};
-    }
+    },
 
     /** Map a `listDir` entry to vfs-fm subtitle + badge（顺序即排序结果，行序由 reloadRows 保序）. */
-    export function mapDirEntry(entry: WorkplaceDirEntry): MappedVfsRow {
+    mapDirEntry(entry: WorkplaceDirEntry): MappedVfsRow {
         const name = Path.basename(entry.path);
         if (entry.kind === 'dir') {
             // 无规则行的目录按关闭展示（core resolveRuleState 对非根无规则行同为 rule_off）。
@@ -75,8 +59,8 @@ export namespace VfsRowMapper {
             };
         }
 
-        const inclusionText = coreT(WorkplaceLabels.inclusionModeLabel(entry.inclusionMode));
-        const displayText = coreT(WorkplaceLabels.displayStateLabel(entry.displayState));
+        const inclusionText = coreT(WorkplaceOpsService.inclusionModeLabel(entry.inclusionMode));
+        const displayText = coreT(WorkplaceOpsService.displayStateLabel(entry.displayState));
         const subtitle = `${inclusionText}·${displayText}`;
         const mode = entry.inclusionMode;
         let badge: VfsRowBadge;
@@ -103,10 +87,10 @@ export namespace VfsRowMapper {
             ruleEnabled: false,
             inclusionMode: entry.inclusionMode,
         };
-    }
+    },
 
     /** Fallback row when VFS has a path not yet in worktree listing. */
-    export function mapVfsListEntry(entry: VfsListEntry): MappedVfsRow {
+    mapVfsListEntry(entry: VfsListEntry): MappedVfsRow {
         // label 为物理树合成目录行的展示名（项目名/会话名）；未填充时回退路径末段。
         const name = entry.label ?? Path.basename(entry.path);
         if (entry.kind === 'directory') {
@@ -127,5 +111,5 @@ export namespace VfsRowMapper {
             badge: {label: coreT({key: "ui.vfs.row_badge_follow"}), tone: 'follow'},
             ruleEnabled: false,
         };
-    }
-}
+    },
+} as const;

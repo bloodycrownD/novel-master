@@ -4,8 +4,8 @@
  * @module domain/model/message-checkpoint/integrity-repair-operation
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 
 /** 兜底种类：修复 / 重命名引用迁移 / 补缺。 */
 export type IntegrityRepairKind = "repair" | "rename" | "backfill";

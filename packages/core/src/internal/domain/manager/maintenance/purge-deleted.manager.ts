@@ -18,8 +18,8 @@
  * @module domain/manager/maintenance/purge-deleted
  */
 
-import { Path } from "@/internal/common/path.js";
-import { VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";
+import { Path } from "@/api/common/path.js";
+import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteProjectRepository } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
@@ -30,7 +30,7 @@ import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/messag
 import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
 import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import type { MaintenanceTask } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";

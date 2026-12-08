@@ -15,10 +15,10 @@
 
 import { unzlibSync, zlibSync } from "fflate";
 import { ZlibAccelerator } from "./zlib-accelerator.js";
-import { Encoding } from "@/internal/common/encoding.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import { Errors } from "../../../common/errors.js";
+import { Encoding } from "@/api/common/encoding.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import { Errors } from "../../../../api/common/errors.js";
 
 /** 本模块的领域失败：blob 字节损坏或 encoding 不识别。 */
 type VfsContentError = AppError<"VFS_CONTENT_CORRUPT" | "VFS_CONTENT_UNSUPPORTED_FORMAT">;
@@ -74,24 +74,6 @@ export const ZlibCodec = {
         return copy;
     },
 
-    /**
-   * 将已知为二进制 BLOB 的列值收成 Uint8Array；形态不符返回 `VFS_CONTENT_CORRUPT`。
-   *
-   * @remarks string 不得经此函数；zlib-b64 / 存量 string 路径在
-   * {@link ZlibCodec.decodeCompressedBytes} 的约定分支处理。`label` 为错误文案中的
-   * 表.列 名（如 `vfs_content_blob.bytes`），由调用方传入。
-   */
-    asUint8Array(value: unknown, label: string): Result<Uint8Array, VfsContentError> {
-        if (value instanceof Uint8Array) {
-            return Result.ok(value);
-        }
-        // RN quick-sqlite / 部分绑定可能直接给出 ArrayBuffer。
-        if (value instanceof ArrayBuffer) {
-            return Result.ok(new Uint8Array(value));
-        }
-        return Result.err(new AppError("VFS_CONTENT_CORRUPT", { detail: `${label} 期望 Uint8Array/ArrayBuffer，实际 ${Object.prototype.toString.call(value)}`, label, actualType: Object.prototype.toString.call(value) }));
-    },
-
     /** base64 文本 → 字节；非法文本返回 `VFS_CONTENT_CORRUPT`（保留底层原因）。 */
     decodeBase64Text(text: string): Result<Uint8Array, VfsContentError> {
         try {
@@ -106,7 +88,8 @@ export const ZlibCodec = {
    *
    * 三形态兼容（vfs content-store 与 session-kkv file_cache 的 get 共用，
    * 含 RN 平台存量口径）：
-   * - `zlib` + Uint8Array/ArrayBuffer：原样
+   * - `zlib` + Uint8Array/ArrayBuffer：原样（RN quick-sqlite 双形态收整；
+   *   带 byteOffset 的视图不可直接绑参，ArrayBuffer 包装成视图）
    * - `zlib` + string：存量 RN 误存 base64，按 base64 解
    * - `zlib-b64`：取 base64 文本再解码
    *
@@ -121,7 +104,13 @@ export const ZlibCodec = {
                 // 存量：Mobile 曾写 encoding=zlib，但 quick-sqlite 读回为 base64 字符串。
                 return ZlibCodec.decodeBase64Text(bytes);
             }
-            return ZlibCodec.asUint8Array(bytes, label);
+            if (bytes instanceof Uint8Array) {
+                return Result.ok(bytes);
+            }
+            if (bytes instanceof ArrayBuffer) {
+                return Result.ok(new Uint8Array(bytes));
+            }
+            return Result.err(new AppError("VFS_CONTENT_CORRUPT", { detail: `${label} 期望 Uint8Array/ArrayBuffer，实际 ${Object.prototype.toString.call(bytes)}`, label, actualType: Object.prototype.toString.call(bytes) }));
         }
         if (encoding === VFS_CONTENT_ENCODING_ZLIB_B64) {
             if (typeof bytes === "string") {

@@ -12,10 +12,10 @@
  */
 import {errorCodes, isErrorWithCode, isKnownType, keepLocalCopy, pick, saveDocuments, type DocumentPickerOptions, type DocumentPickerResponse} from '@react-native-documents/picker';
 import {Encoding} from '@novel-master/core/common';
-import {LogFactory} from '@novel-master/core/log';
+import {LogFactory} from '@novel-master/core/common';
 import type {DocumentIoPort, DocumentPickPort, ExportViaPickerOptions, PickedFileWithMeta, PickedLocalFile, PickAndReadOptions, PickLocalFileOptions} from '../port/document-io.port';
 import {AppToast} from '@/lib/app-toast';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository';
 
 /** 读字节段耗时打点（spec Step 0 三段之一）：与 core 解析/分片共用同一 scope。 */
@@ -54,7 +54,7 @@ export const DocumentPick: DocumentPickPort = {
                 AppToast.show(coreT({key: "ui.common.cancelled"}));
                 return null;
             }
-            // nm-throw: keep — @react-native-documents/picker 官方 SDK 只以 reject 报错：catch 只归一用户取消为 null，非取消错误原样透传给上层 document-io 编排层的 throw 通道（该层 keep 约定：非取消错误由业务域 catch 映射）
+            // nm-throw: keep — 与 @react-native-documents/picker 官方 SDK 的边界：pick() 失败只以 reject 上行（无 Result 通道）；本层只归一用户取消为 null，非取消错误原样透传给上层 document-io 编排层的 throw 通道，由业务域 catch 映射
             throw error;
         }
         if (file == null) {
@@ -87,7 +87,7 @@ export const DocumentIo: DocumentIoPort = {
             await options.write(tmpPath);
             const [result] = (await saveDocuments({sourceUris: [RnFileIo.toFileUri(tmpPath)], mimeType: options.mimeType, fileName: options.fileName, copy: options.copy ?? true})) ?? [];
             if (result?.error) {
-                // nm-throw: keep — 第三方 SDK（react-native-documents/picker）返回的错误，原样上抛由业务域映射
+                // nm-throw: keep — 与 @react-native-documents/picker 官方 SDK 的边界：saveDocuments 把失败装在返回值的 error 字段（不 reject），本层转成 throw 交给上层编排层 throw 通道，由业务域 catch 映射
                 throw new Error(result.error);
             }
             return 'saved';
@@ -95,7 +95,7 @@ export const DocumentIo: DocumentIoPort = {
             if (DocumentPick.isUserCancelled(error)) {
                 return 'cancelled';
             }
-            // nm-throw: keep — 编排层契约：非取消错误原样上抛，由业务域 catch 映射（本文件头约定的 throw 通道）
+            // nm-throw: keep — 本项目约定（document-io.port 的失败通道定为 throw）：非取消错误原样上抛，依赖方是业务域 catch（cloud-sync 等）做错误映射（本文件头约定的 throw 通道）
             throw error;
         } finally {
             await fs.unlink(tmpPath).catch(() => undefined);
@@ -113,7 +113,7 @@ export const DocumentIo: DocumentIoPort = {
         const fileName = options.localFileName ?? originalName ?? DEFAULT_PICKED_FILE_NAME;
         const [copyResult] = await keepLocalCopy({files: [{uri: file.uri, fileName}], destination: 'cachesDirectory'});
         if (copyResult.status !== 'success') {
-            // nm-throw: keep — 编排层契约：失败以注入的 buildCopyError 抛给业务域 catch（本文件头约定的 throw 通道）
+            // nm-throw: keep — 与 @react-native-documents/picker SDK 的边界：keepLocalCopy 以返回值的 status/copyError 表达失败（不 reject）；本层按 document-io.port 槽位契约以注入的 buildCopyError 抛出（错误类型由业务域注入、避免本层反向依赖业务），依赖方是 pickAndRead* 调用链的业务域 catch
             throw options.buildCopyError?.(copyResult.copyError) ?? new Error(copyResult.copyError ?? coreT({key: 'ui.vfs.document_read_failed'}));
         }
         return {
@@ -143,12 +143,12 @@ export const DocumentIo: DocumentIoPort = {
                 .then(value => value.size)
                 .catch(() => undefined);
             if (typeof size === 'number' && size > options.maxBytes) {
-                // nm-throw: keep — 编排层契约：超限以注入的 buildTooLargeError 抛给业务域 catch（本文件头约定的 throw 通道）
+                // nm-throw: keep — 本项目约定（document-io.port 槽位契约）：maxBytes 体积闸是本项目设计的预检（SDK 无此机制），超限以注入的 buildTooLargeError 抛出，依赖方是调用链的业务域 catch（如 VFS 导入收口成 Result）
                 throw options.buildTooLargeError(size);
             }
         }
         if (!(await fs.exists(picked.fsPath))) {
-            // nm-throw: keep — 编排层契约：文件缺失以注入的 buildMissingError 抛给业务域 catch（本文件头约定的 throw 通道）
+            // nm-throw: keep — 本项目约定（document-io.port 槽位契约）：读前 exists 预检是本项目设计的闸门，文件缺失以注入的 buildMissingError 抛出，依赖方是调用链的业务域 catch
             throw options.buildMissingError?.(picked.fsPath) ?? new Error(coreT({key: 'ui.vfs.document_missing', params: {fs_path: picked.fsPath}}));
         }
         const started = Date.now();

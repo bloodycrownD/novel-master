@@ -4,31 +4,30 @@
  * @module services/db-maintenance
  */
 import { stat } from "node:fs/promises";
-import { DbMaintenance } from "@novel-master/core";
-import { AppError } from "@novel-master/core/errors";
-import { Result, Outcome, type Interrupt } from "@novel-master/core/errors";
+import { MaintenanceService } from "@novel-master/core/service/maintenance";
+import { AppError } from "@novel-master/core/common";
+import { Result, Outcome, type Interrupt } from "@novel-master/core/common";
 import { DesktopRuntimeSingleton } from "../runtime/desktop-runtime-singleton.js";
-import { DesktopDbPath } from "../runtime/resolve-db-path.js";
-import { agentActivity } from "../runtime/agent-activity.js";
+import { DesktopDbPath } from "../runtime/desktop-runtime-singleton.js";
+import { agentActivityService as agentActivity } from "@novel-master/core/service/agent";
 import { syncBusy } from "./cloud-sync.service.js";
 import { maintenanceBusy } from "./db-maintenance-busy.js";
 
-export namespace DbMaintenanceService {
+export const DbMaintenanceService = {
     /** 采样存储统计：库文件体积（main 侧 stat）+ freelist 可回收量（core PRAGMA）。 */
-    export async function getStats(): Promise<Result<{ fileBytes: number; reclaimableBytes: number }, AppError>> {
+    async getStats(): Promise<Result<{ fileBytes: number; reclaimableBytes: number }, AppError>> {
         // 先确保 runtime/库文件就绪再 stat：并行赛跑会在冷启动（库尚未
         // bootstrap 落盘）时拿到 ENOENT。装配的已知失败沿 Result 上行（错误通道迁移七期）。
         const built = await DesktopRuntimeSingleton.get();
         if (!built.ok) return Result.err(built.error);
         const runtime = built.value;
         const fileInfo = await stat(DesktopDbPath.resolve());
-        const maintenance = DbMaintenance.create(runtime.conn);
-        const storage = await maintenance.getStorageStats();
+        const storage = await MaintenanceService.storageStats(runtime.conn);
         return Result.ok({
             fileBytes: fileInfo.size,
             reclaimableBytes: storage.reclaimableBytes,
         });
-    }
+    },
 
     /**
      * 执行数据清理：checkpoint(TRUNCATE) → stat 前体积 → core 维护链路（缓存
@@ -38,7 +37,7 @@ export namespace DbMaintenanceService {
    * busy 必须在进入本函数后立刻置位（renderer 侧也不得不前置 busy，不
    * 能依赖 main 推送），并用 try/finally 保证任何失败路径都复位。
    */
-    export async function run(options?: { readonly checkpoint?: () => Interrupt | null }): Promise<Outcome<{ beforeBytes: number; afterBytes: number }>> {
+    async run(options?: { readonly checkpoint?: () => Interrupt | null }): Promise<Outcome<{ beforeBytes: number; afterBytes: number }>> {
         if (agentActivity.isActive()) {
             return { kind: "failed", error: new AppError("AGENT_BUSY", {detail: "Agent 运行中，请稍后再操作"}) };
         }
@@ -67,7 +66,7 @@ export namespace DbMaintenanceService {
             // stat 前都要把 -wal 全部并回并清空，否则前小后大。
             await runtime.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)");
             const beforeInfo = await stat(dbPath);
-            await DbMaintenance.create(runtime.conn).runDatabaseMaintenance();
+            await MaintenanceService.runMaintenance(runtime.conn);
             await runtime.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)");
             const afterInfo = await stat(dbPath);
             return {
@@ -80,5 +79,6 @@ export namespace DbMaintenanceService {
         } finally {
             maintenanceBusy.set(false);
         }
-    }
-}
+    },
+} as const;
+

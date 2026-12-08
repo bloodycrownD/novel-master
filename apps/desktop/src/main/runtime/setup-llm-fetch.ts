@@ -9,8 +9,8 @@
  * fetch；mobile 端固定注册 native SSE transport + mobile fetch shim。平台底座不同，
  * 故保留双端、不收敛到 core。
  */
-import { DebugFetch, Registry } from "@novel-master/core/llm-protocol";
-import { LogFactory } from "@novel-master/core/log";
+import { DebugFetch, LlmProtocolBootstrap } from "@novel-master/core";
+import { LogFactory } from "@novel-master/core/common";
 import { LlmDebugFlag } from "../log/llm-debug-flag.js";
 
 const log = LogFactory.create("desktop.llm-fetch");
@@ -18,21 +18,21 @@ const log = LogFactory.create("desktop.llm-fetch");
 const setupState = { configured: false };
 
 // nm-style 注记：文件名 setup- 动词前缀，按内容主体起名（LlmFetchSetup，镜像 mobile 同名文件）。
-export namespace LlmFetchSetup {
+export const LlmFetchSetup = {
     /** Registers logging fetch for protocol adapters once per main process. */
-    export function ensureConfigured(): void {
+    ensureConfigured: (): void => {
         if (setupState.configured) {
             return;
         }
         const debugLlm = process.env.NM_DEBUG_LLM_FETCH === "1" || LlmDebugFlag.is();
         if (debugLlm) {
             (globalThis as { __NM_DEBUG_LLM_FETCH__?: boolean }).__NM_DEBUG_LLM_FETCH__ = true;
-            Registry.configureLlmFetch(DebugFetch.createLoggingFetch(globalThis.fetch));
+            LlmProtocolBootstrap.configureLlmFetch(DebugFetch.createLoggingFetch(globalThis.fetch));
             log.info("LLM fetch debug enabled", {
                 nmDebugLlmFetch: process.env.NM_DEBUG_LLM_FETCH === "1",
                 nmDebugDesktop: process.env.NM_DEBUG_DESKTOP === "1",
             });
         }
         setupState.configured = true;
-    }
-}
+    },
+} as const;

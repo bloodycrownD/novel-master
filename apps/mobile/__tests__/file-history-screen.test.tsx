@@ -7,7 +7,7 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import type {FileHistoryEntry} from '@novel-master/core/vfs';
+import type {FileHistoryEntry} from '@novel-master/core/model/vfs';
 
 const mockDismiss = jest.fn();
 
@@ -21,7 +21,7 @@ jest.mock('@react-navigation/native', () => ({
     useRoute: () => ({params: mockRouteParams}),
 }));
 
-jest.mock('@/lib/service/files/file-history.service', () => ({
+jest.mock('@/lib/service/files/impl/file-history.service', () => ({
     FileHistoryService: {
         list: (...args: unknown[]) => mockList(...args),
         restoreToVersion: (...args: unknown[]) => mockRestore(...args),

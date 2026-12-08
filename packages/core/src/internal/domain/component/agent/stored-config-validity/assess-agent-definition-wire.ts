@@ -4,12 +4,12 @@
  * @module domain/component/agent/stored-config-validity/assess-agent-definition-wire
  */
 
-import { Coerce } from "@/internal/common/coerce.js";
-import { Guards } from "@/internal/common/guards.js";
+import { Coerce } from "@/api/common/coerce.js";
+import { Guards } from "@/api/common/guards.js";
 import { agentDefinitionSchema } from "@/internal/domain/model/agent/agent-definition.schema.js";
-import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import { AgentPromptLayoutNormalize } from "@/internal/domain/model/prompt/normalize-agent-prompt-layout.js";
-import { SerializationDecode } from "@/internal/common/serialization/decode.js";
+import { SerializationDecode } from "@/api/common/serialization/decode.js";
 import type { StoredConfigHealth } from "./types.js";
 
 const REMOVED_FEATURE_KEYWORDS = [
@@ -47,6 +47,8 @@ export const AgentDefinitionWire = {
    *
    * 项目 `agent_config_json.definition` 与 registry `get()` 返回领域形态
    *（`prompts.persist` 为数组），不可直接走 wire 判定。
+   *
+   * nm-style: keep-public — 存储双形态甄别判据（无 schemaVersion ∧ name/prompts 形状齐全即领域对象，否则回落 wire assess）由本方法承载；唯一生产调用方 api/service/agent 的 stored-config.service 是该域跨端唯一读入口，6 处测试逐形态钉死。
    */
     resolveFromStorage(stored: unknown): StoredConfigHealth<AgentDefinition> {
         if (stored != null && typeof stored === "object" && !Array.isArray(stored) && !("schemaVersion" in stored)) {

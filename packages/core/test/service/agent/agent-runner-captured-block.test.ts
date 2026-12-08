@@ -2,19 +2,21 @@
  * Agent run 内 VFS write：不走已退役的 BlockStore.capture；write 可 upsert file_cache。
  */
 import {  unwrap  } from "../../helpers/result-unwrap.js";
-import {  Result  } from "../../../src/internal/errors/either.js";
+import {  Result  } from "../../../src/api/common/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  AgentServiceFactory, type AgentDefinition  } from "@novel-master/core/agent";
+import { type AgentDefinition } from "@novel-master/core/model/agent";
+import {  AgentServiceFactory  } from "@novel-master/core/factory";
 import {  InMemoryAgentSession  } from "../../../src/internal/domain/component/agent/in-memory-agent-session.js";
-import {  TextBlocks  } from "@novel-master/core/chat";
-import {  SimpleEventBus  } from "@novel-master/core/events";
-import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
+import { TextBlocks } from "@novel-master/core/model/chat";
+import { SimpleEventBus } from "@novel-master/core/common";
+import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
 import {  type BuiltinToolContext  } from "../../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../../src/internal/domain/model/session-kkv/session-kkv-domains.js";
-import {  type VfsService  } from "@novel-master/core/vfs";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/api/model/session-kkv/session-kkv-domains.js";
+import { type VfsService } from "@novel-master/core/service/vfs";
 import {  createMemorySessionKkv  } from "../../helpers/prompt-layout-test-helpers.js";
 import {  noopSavedModelRepository  } from "../../helpers/noop-saved-model-repo.js";
 

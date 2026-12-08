@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  WorkplaceEval  } from "@novel-master/core/workplace";
+import { WorkplaceEval } from "@/internal/domain/component/workplace/workplace-eval.js";
 import {  Number  } from "@novel-master/core/common";
 
 describe("worktree eval", () => {

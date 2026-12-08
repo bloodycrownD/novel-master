@@ -18,9 +18,9 @@ import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { Vfs } from "../src/main/ipc/handlers/vfs.js";
 import { Workplace } from "../src/main/ipc/handlers/workplace.js";
-import type { DesktopNovelMasterRuntime } from "../src/main/runtime/types.js";
-import type { WorkplaceService } from "@novel-master/core/workplace";
-import { AppError, Result } from "@novel-master/core/errors";
+import type { DesktopNovelMasterRuntime } from "../src/main/runtime/desktop-runtime-singleton.js";
+import type { WorkplaceService } from "@novel-master/core/service/workplace";
+import { AppError, Result } from "@novel-master/core/common";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
@@ -204,3 +204,4 @@ describe("T-D1 Vfs.remove/rename 的规则清理", () => {
         assert.ok(listed.value.some((e) => e.path === `${projectRoot}/改名注入文件后.md`));
     });
 });
+

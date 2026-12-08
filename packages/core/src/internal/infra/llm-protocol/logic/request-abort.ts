@@ -4,7 +4,7 @@
  * @module infra/llm-protocol/logic/request-abort
  */
 
-import { AppErrorOps } from "@/internal/errors/app-error.js";
+import { AppErrorOps } from "@/api/common/errors/app-error.js";
 
 export const RequestAbort = {
     /** Abort-shaped failure without referencing global `DOMException` (missing on Hermes). */

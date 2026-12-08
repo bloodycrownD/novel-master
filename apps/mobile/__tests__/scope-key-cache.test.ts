@@ -5,7 +5,7 @@
  * - clearByProjectPrefix 前缀清理不误删同前缀其它项目
  * - createLruMap：T 含 undefined 值时命中仍刷新新鲜度（CR apps P2-2）
  */
-import {ScopeKeyCache} from '@/lib/service/chat/scope-key-cache'
+import {ScopeKeyCache} from '@/lib/logic/chat/scope-key-cache'
 
 describe('createScopeKeyCache', () => {
     it('builds scope keys as projectId:sessionId', () => {

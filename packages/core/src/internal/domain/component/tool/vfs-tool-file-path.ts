@@ -5,7 +5,7 @@
  */
 
 import { FILE_OPEN_TOOL_NAMES, type FileToolName } from "../../model/tool/file-tool-names.js";
-import { Path } from "@/internal/common/path.js";
+import { Path } from "@/api/common/path.js";
 
 export const VfsToolFilePath = {
     /**

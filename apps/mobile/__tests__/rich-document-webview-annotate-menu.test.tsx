@@ -28,7 +28,7 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
     default: {setString: jest.fn()},
 }));
 
-jest.mock('@/lib/platform/webview-asset-uri', () => {
+jest.mock('@/lib/utils/webview-asset-uri', () => {
     const legacy = {
     getWebViewPackageIndexUri: () => 'file:///rich-document/index.html',
     getWebViewPackageDirUri: () => 'file:///rich-document/',

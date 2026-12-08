@@ -8,8 +8,8 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Result} from '@novel-master/core/errors';
-import {coreT} from '@/i18n/core';
+import {Result} from '@novel-master/core/common';
+import {coreT} from '@/lib/infra/i18n/core';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {UiHost} from './helpers/ui-test-utils';
 

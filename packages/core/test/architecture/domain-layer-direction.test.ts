@@ -103,6 +103,13 @@ const R3_CROSS_MANAGER_ALLOWED = new Set([
     // render-prompt 迁 manager/prompt 后组装链复用 manager/tool 的 ToolResultBlock /
     // ToolOutput（工具结果块构造与输出格式化的唯一实现，component 落点撞 R2 跨主题）。
     "manager:prompt -> manager:tool",
+    // bootstrap 拆分（2026-12-08）：CompactionConditionEvaluator 契约落
+    // manager/compaction-conditions（签名引 AgentSession——manager union，落 model
+    // 会造向上引用，chat-agent-session.manager 同款裁决），成对边按 R3「按需引用，
+    // 逐处登记」落账：契约文件引 agent 的会话 union 类型；agent 侧（agent-runner /
+    // agent-runner-deps）消费该契约。同 tool↔agent 的编排对偶先例。
+    "manager:compaction-conditions -> manager:agent",
+    "manager:agent -> manager:compaction-conditions",
 ]);
 
 /** R2 配套细则：component 层的公共主题（共用纯件清单 + common），可被同层任意主题引用。 */
@@ -283,7 +290,8 @@ const MIGRATION_DEBT = new Map<string, string>([
     // 键内路径随 api/internal 重组第一步的前缀表改写（domain/ → internal/domain/、@/domain/ → @/internal/domain/），账目规模与语义不变。
     ["internal/domain/component/chat/content/message-body-text.ts -> @/internal/domain/manager/tool/format-tool-output.manager.js", "R2/向上：Step 4 拆分遗留（format-tool-output 认识 tool 输出形状），接口归位改名后键随路径更新；解决需拆工具输出格式化段进 component，暂记"],
     ["internal/domain/repo/persistent-state/impl/persistent-state.repository.ts -> @/internal/domain/repo/tokenizer/session-api-prompt-token-store.js", "R2 跨功能：persistent-state 落 repo 后复用 tokenizer 的 session-api token 读口（双删挂点）；解决需抽共用读口或注入，暂记"],
-    ["internal/domain/repo/tokenizer/port/count-prompt-llm-input.port.ts -> ../../provider/port/saved-model.port.js", "R2 跨功能：驱动计数契约的 savedModels Pick 切片跨引 provider 仓储（Step 9 拍板的契约形态随接口落 repo 后显形）；解决需抽窄读取接口或注入，暂记"],
+    // count-prompt-llm-input.port → provider/port/saved-model 条已清偿（2026-12-09 复核）：
+    // port 不再引 saved-model（驱动计数契约的 savedModels 切片已从 port 撤下），键随之删。
     // —— move-map gaps G-3：组件主题值级跨引，按拍板 3 调整主题前暂记（R2）——
     ["internal/domain/component/smart-sort-rule/compile-smart-sort-rule.ts -> @/internal/domain/component/workplace/smart-sort.js", "G-3：拍板3 按实际合并调整主题（SmartSort 收共用主题或 match/compile 随 SmartSort 同主题），调整前暂记"],
     ["internal/domain/component/smart-sort-rule/match-smart-sort-pattern.ts -> @/internal/domain/component/workplace/smart-sort.js", "G-3：同上"],
@@ -291,7 +299,9 @@ const MIGRATION_DEBT = new Map<string, string>([
     // 父目录公式收进 common 的 Path.dirname，跨功能引用随之消失。
     // —— vfs-path-interface §5.2（2026-12-06）：技能根并入 VfsRoots，SKILLS_ROOT 单源
     // 迁 component/vfs/vfs-roots；依赖单向 skills → vfs（与上面四处先例同族，待拍板 3）——
-    ["internal/domain/component/skills/skill-paths.ts -> @/internal/domain/component/vfs/vfs-roots.js", "R2 跨主题：技能根常量单源收进 vfs-roots（VfsRoots.skillRoot 要认技能根，反向引会成环），依赖单向 skills → vfs；同 G-3 族待拍板 3 主题调整，暂记"],
+    // skill-paths → component/vfs/vfs-roots 条已清偿（2026-12-09 复核）：vfs-roots 连同
+    // SKILLS_ROOT 归位 api/model/vfs（数据契约面），skills 改引 @/api/model/vfs/vfs-roots.js，
+    // 出分层扫描范围，方向债不复存在，键随之删。
     // —— component 层其余 R2 / 向上引用（共用件候选按拍板 3）——
     ["internal/domain/component/chat/attachment/attachment-xml-codec.ts -> @/internal/domain/component/vfs/user-vfs-action-xml.js", "R2 跨主题：vfs action XML 解析被 chat 引，共用件候选（拍板3），暂记"],
     ["internal/domain/component/chat/vfs-turn/user-vfs-turn-view.ts -> ../../vfs/action-xml-to-tool-uses.js", "R2 跨主题：同上，暂记"],
@@ -312,10 +322,9 @@ const MIGRATION_DEBT = new Map<string, string>([
     ["internal/domain/component/chat/attachment/render-dir-attach-tree.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "向上引用 component:chat → repo：目录树渲染读会话 KKV 的类型 import 随 SessionKkvService 归位 repo port 改指，暂记"],
     ["internal/domain/repo/persistent-state/impl/persistent-state.repository.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:persistent-state → repo:session-kkv：工作区状态指针读 SessionKkvService 类型随归位改指，暂记"],
     ["internal/domain/repo/tokenizer/prompt-whole-cache.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:tokenizer → repo:session-kkv：全文缓存读 SessionKkvService 类型随归位改指，暂记"],
+    ["internal/domain/repo/tokenizer/seed-once-kkv.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:tokenizer → repo:session-kkv：seed-once 前半段抽单源（prompt-whole-cache / token-chunk-cache 两条 seedFromKkv 逐行同构的前半段），SessionKkvService 类型参数随实现进新文件；与相邻两条同族同债，抽共用窄读口或注入时一并清偿，暂记"],
     ["internal/domain/repo/tokenizer/session-api-prompt-token-store.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:tokenizer → repo:session-kkv：session-api token 读口随归位改指（与上面 persistent-state → tokenizer 条同族），暂记"],
     ["internal/domain/repo/tokenizer/token-chunk-cache.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:tokenizer → repo:session-kkv：块缓存读 SessionKkvService 类型随归位改指，暂记"],
-    ["internal/domain/repo/tool/curl-tool.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:tool → repo:session-kkv：curl 工具读会话 KKV 类型随归位改指，暂记"],
-    ["internal/domain/repo/tool/overflow-sink.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:tool → repo:session-kkv：溢出槽读会话 KKV 类型随归位改指，暂记"],
     ["internal/domain/model/compaction-conditions/compaction-condition-trigger.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "向上引用 model → repo：SessionKkvService 归位 repo port（裁定三）后压缩条件触发器的类型 import 随落点改指（S1 随手改），暂记"],
 ]);
 
@@ -568,7 +577,7 @@ describe("接口归位结构守卫（用户 2026-12-06 拍板）", () => {
                 return walkTsFiles(implDir).map((f) => `${feat.name}/impl/${relative(implDir, f).replace(/\\/g, "/")}`);
             })
             .filter((rel) => !rel.endsWith(".service.ts") && rel.split("/").pop() !== "index.ts");
-        assert.deepEqual(offenders, [], "service/<功能>/impl/ 下的服务实现统一 xxx.service.ts（工厂/装配已落 bootstrap）");
+        assert.deepEqual(offenders, [], "service/<功能>/impl/ 下的服务实现统一 xxx.service.ts（工厂/装配已落 api/factory）");
     });
 });
 
@@ -745,12 +754,12 @@ describe("密钥保管（sksp）归位守卫", () => {
     });
 
     it("./sksp 入口依赖闭包零 node: 内置模块（RN 图安全；node 加密件只许进 ./sksp-node 闭包）", () => {
-        const closure = collectImportClosure("api/sksp.ts");
+        const closure = collectImportClosure("api/driver/sksp.ts");
         const offenders = [...closure].filter((rel) => /from\s+["'](?:node:[\w/]+|(?:fs|path|crypto|zlib|url|util|os|stream|events|http|https|net|child_process|async_hooks|worker_threads))["']/.test(readFileSync(join(SRC_ROOT, rel), "utf8")));
         assert.deepEqual(
             offenders,
             [],
-            `./sksp 入口（@novel-master/core/sksp）依赖闭包出现 node: 内置模块——mobile Metro 无垫片，RN bundle 会解析失败。Node 加密件（AesGcm / SkspNodeFactory）只能经 @novel-master/core/sksp-node 暴露：\n${offenders.join("\n")}`,
+            `./driver/sksp 入口（@novel-master/core/driver/sksp）依赖闭包出现 node: 内置模块——mobile Metro 无垫片，RN bundle 会解析失败。Node 加密件（AesGcm / SkspNodeFactory）只能经 @novel-master/core/driver/sksp-node 暴露：\n${offenders.join("\n")}`,
         );
     });
 

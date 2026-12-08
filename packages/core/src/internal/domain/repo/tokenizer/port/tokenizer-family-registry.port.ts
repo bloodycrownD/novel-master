@@ -11,7 +11,7 @@
 import type { TokenCounter } from "./token-counter.port.js";
 import type { TokenChunkCachePort } from "./token-chunk-cache.port.js";
 import type { TokenizerFamily } from "@/internal/domain/model/tokenizer/tokenizer-family.js";
-import type { TokenizerOverride } from "@/internal/domain/model/tokenizer/tokenizer-override.js";
+import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 
 /** 计数器构造时的模型上下文（manager 解析后传入；不需要的家族忽略）。 */
 export interface TokenCounterModelContext {

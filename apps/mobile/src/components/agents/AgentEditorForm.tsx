@@ -16,14 +16,13 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 // nm-style: keep-local — 本文件的具名导入（core/config-forms 名称较长）单行化后均超 80 列，
 // prettier 必拆回；按可读性保留拆行。
 import {AgentEditorState, PROMPT_REGION_LABELS} from '@/lib/logic/agents/agent-editor-state';
-import {DefaultAgentDefinition, STORED_CONFIG_LABELS, StoredConfigLabels} from '@novel-master/core/stored-config-validity';
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 
 import {promptEditorOnSavedSlot} from '@/lib/hooks/prompt/prompt-editor-callback';
 import {Services} from '@/lib/service/services';
-import {useToast} from '@/ui/toast/toast-context';
+import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import type {AgentDefinition} from '@novel-master/core/agent';
+import type {AgentDefinition} from '@novel-master/core/model/agent';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
@@ -39,7 +38,7 @@ import {AgentEditorToolsSection} from './agent-editor/AgentEditorToolsSection';
 import {PromptLayoutSection} from './agent-editor/PromptLayoutSection';
 import {styles} from '@/styles/components/agents/agent-editor/agent-editor-form.styles';
 import {AgentEditorFormState, useAgentEditorFormState} from '@/lib/hooks/agents/useAgentEditorFormState';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {AppConfirm} from '@/lib/app-confirm';
 
 type StackNav = NativeStackNavigationProp<RootStackParamList>;
@@ -57,6 +56,57 @@ type Props = {
     /** 只读形态的表单数据源（出厂定义常量）。 */
     initialDefinition?: AgentDefinition;
 };
+
+/** 确认后删除智能体：仅存的一个不可删；删成即退出编辑页，失败 toast。 */
+async function deleteAgentConfirmed(agentId: string, navigation: StackNav, showToast: ToastContextValue['showToast']): Promise<void> {
+    try {
+        const {registry} = Services.get().agents;
+        const ids = await registry.listAgentIds();
+        if (ids.length <= 1) {
+            showToast(coreT({key: "ui.agent.min_one_agent"}));
+            return;
+        }
+        await registry.delete(agentId);
+        navigation.goBack();
+    } catch (error) {
+        showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), error), {kind: 'error'});
+    }
+}
+
+/** 确认后以出厂定义覆盖当前智能体：按原始 wire 的显示名重建默认定义回存，成功后重拉表单并回调 onSaved，期间置 recovering，失败 toast。 */
+async function overwriteAgentWithDefault(agentId: string, deps: {loadAgent: () => Promise<void>; onSaved?: () => void | Promise<void>; setRecovering: (recovering: boolean) => void; showToast: ToastContextValue['showToast']}): Promise<void> {
+    deps.setRecovering(true);
+    try {
+        const {registry, builtinToolNames, buildDefaultAgentDefinition} = Services.get().agents;
+        const raw = await registry.getRawWire(agentId);
+        const displayName = AgentEditorFormState.agentDisplayNameFromWire(raw, agentId);
+        const baseName = displayName.trim() || agentId;
+        const def = buildDefaultAgentDefinition(baseName);
+        await registry.upsert(agentId, def, {registeredToolNames: builtinToolNames()});
+        await deps.loadAgent();
+        await deps.onSaved?.();
+        deps.showToast(coreT({key: "ui.agent.template_overwritten"}), {kind: 'success'});
+    } catch (error) {
+        deps.showToast(ToastMessage.toast(coreT({key: "ui.agent.overwrite_default_failed"}), error), {kind: 'error'});
+    } finally {
+        deps.setRecovering(false);
+    }
+}
+
+/** 确认后导入 YAML 覆盖当前智能体：成功后重拉表单并 toast，失败 toast 原因。 */
+async function importAgentYamlConfirmed(agentId: string, loadAgent: () => Promise<void>, showToast: ToastContextValue['showToast']): Promise<void> {
+    try {
+        const imported = await Services.get().agents.importYaml(agentId);
+        if (!imported.ok) {
+            showToast(ToastMessage.toast(coreT({key: "ui.agent.import_yaml_failed"}), imported.error), {kind: 'error'});
+            return;
+        }
+        await loadAgent();
+        showToast(coreT({key: "ui.agent.yaml_imported"}), {kind: 'success'});
+    } catch (error) {
+        showToast(ToastMessage.toast(coreT({key: "ui.agent.import_yaml_failed"}), error), {kind: 'error'});
+    }
+}
 
 export function AgentEditorForm(props: Props) {
     // nm-style: keep-local — 五键解构单行化超 80 列；拆两行会牺牲可读性
@@ -107,20 +157,7 @@ export function AgentEditorForm(props: Props) {
             if (picked !== 'confirm') {
                 return;
             }
-            void (async () => {
-                try {
-                    const {registry} = Services.get().agents;
-                    const ids = await registry.listAgentIds();
-                    if (ids.length <= 1) {
-                        showToast(coreT({key: "ui.agent.min_one_agent"}));
-                        return;
-                    }
-                    await registry.delete(agentId);
-                    navigation.goBack();
-                } catch (error) {
-                    showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), error), {kind: 'error'});
-                }
-            })();
+            void deleteAgentConfirmed(agentId, navigation, showToast);
         });
     }, [agentId, displayName, navigation, showToast]);
 
@@ -130,24 +167,7 @@ export function AgentEditorForm(props: Props) {
             if (picked !== 'confirm') {
                 return;
             }
-            void (async () => {
-                setRecovering(true);
-                try {
-                    const {registry, builtinToolNames} = Services.get().agents;
-                    const raw = await registry.getRawWire(agentId);
-                    const displayName = AgentEditorFormState.agentDisplayNameFromWire(raw, agentId);
-                    const baseName = displayName.trim() || agentId;
-                    const def = DefaultAgentDefinition.build(baseName);
-                    await registry.upsert(agentId, def, {registeredToolNames: builtinToolNames()});
-                    await loadAgent();
-                    await onSaved?.();
-                    showToast(coreT({key: "ui.agent.template_overwritten"}), {kind: 'success'});
-                } catch (error) {
-                    showToast(ToastMessage.toast(coreT({key: "ui.agent.overwrite_default_failed"}), error), {kind: 'error'});
-                } finally {
-                    setRecovering(false);
-                }
-            })();
+            void overwriteAgentWithDefault(agentId, {loadAgent, onSaved, setRecovering, showToast});
         });
     }, [agentId, loadAgent, onSaved, setRecovering, showToast]);
 
@@ -228,19 +248,7 @@ export function AgentEditorForm(props: Props) {
             if (picked !== 'confirm') {
                 return;
             }
-            void (async () => {
-                try {
-                    const imported = await Services.get().agents.importYaml(agentId);
-                    if (!imported.ok) {
-                        showToast(ToastMessage.toast(coreT({key: "ui.agent.import_yaml_failed"}), imported.error), {kind: 'error'});
-                        return;
-                    }
-                    await loadAgent();
-                    showToast(coreT({key: "ui.agent.yaml_imported"}), {kind: 'success'});
-                } catch (error) {
-                    showToast(ToastMessage.toast(coreT({key: "ui.agent.import_yaml_failed"}), error), {kind: 'error'});
-                }
-            })();
+            void importAgentYamlConfirmed(agentId, loadAgent, showToast);
         });
     }, [agentId, loadAgent, showToast]);
 
@@ -264,15 +272,16 @@ export function AgentEditorForm(props: Props) {
     }
 
     if (loadError != null || invalidConfig != null) {
-        const title = invalidConfig != null ? coreT(STORED_CONFIG_LABELS.invalidTitle) : coreT({key: "ui.common.load_failed"});
+        const {storedConfigLabels, storedConfigInvalidReason} = Services.get().agents;
+        const title = invalidConfig != null ? coreT(storedConfigLabels.invalidTitle) : coreT({key: "ui.common.load_failed"});
         let reason = loadError ?? '';
         if (invalidConfig != null) {
-            reason = coreT(StoredConfigLabels.invalidReason(invalidConfig.code));
+            reason = coreT(storedConfigInvalidReason(invalidConfig.code));
         }
         const detail = invalidConfig?.message ?? '';
         return (
             <SettingsPage testID="agent-editor">
-                <AgentEditorInvalidCard title={title} reason={reason} detail={detail} recovering={recovering} onBack={() => navigation.goBack()} onOverwriteDefault={invalidConfig != null ? handleOverwriteDefault : undefined} onDelete={handleDeleteBrokenAgent} />
+                <AgentEditorInvalidCard title={title} reason={reason} detail={detail} recovering={recovering} backLabel={coreT(storedConfigLabels.agentBack)} overwriteLabel={coreT(storedConfigLabels.agentOverwriteDefault)} deleteLabel={coreT(storedConfigLabels.agentDelete)} onBack={() => navigation.goBack()} onOverwriteDefault={invalidConfig != null ? handleOverwriteDefault : undefined} onDelete={handleDeleteBrokenAgent} />
             </SettingsPage>
         );
     }

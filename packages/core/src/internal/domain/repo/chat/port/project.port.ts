@@ -4,7 +4,7 @@
  * @module domain/repo/chat/project.port
  */
 
-import type { ChatProject } from "../../../model/chat/project.js";
+import type { ChatProject } from "@/api/model/chat/project.js";
 
 /** Persistence for `chat_project` rows. */
 export interface ProjectRepository {

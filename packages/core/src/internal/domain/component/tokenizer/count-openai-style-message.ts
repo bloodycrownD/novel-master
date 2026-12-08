@@ -12,7 +12,8 @@
  */
 
 import { TokenizerTextCount } from "@/internal/infra/tokenizer/logic/count-text-with-tokenizer.js";
-import { ChatTokenCount, type ChatTokenMessage } from "./count-tokens.js";
+import { ChatTokenCount } from "./count-tokens.js";
+import type { ChatTokenMessage } from "@/api/model/tokenizer/chat-token-message.js";
 
 /**
  * tiktoken 系编码表的最小结构契约：core 运行时
@@ -20,7 +21,7 @@ import { ChatTokenCount, type ChatTokenMessage } from "./count-tokens.js";
  * 在 core 解析不了。这里只依赖「能把文本 encode 成带长度的序列」这一结构——
  * WASM tiktoken 与 js-tiktoken 的 `Tiktoken` 都满足。
  */
-interface TokenEncoder {
+export interface TokenEncoder {
     encode(text: string): { readonly length: number };
 }
 

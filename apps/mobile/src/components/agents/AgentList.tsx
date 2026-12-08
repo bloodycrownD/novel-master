@@ -10,10 +10,10 @@ import React, {useCallback, useMemo, useState} from 'react';
 import {RefreshControl, View} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import type {AgentDefinition} from '@novel-master/core/agent';
-import {Result, AppError} from '@novel-master/core/errors';
-import {AgentModeTab, type AgentSettingsTab} from '@/lib/logic/agents/agent-mode-tab';
-import {AGENT_LIST_LABELS, AgentDefinitionWire, StoredConfigLabels} from '@novel-master/core/stored-config-validity';
+import type {AgentDefinition} from '@novel-master/core/model/agent';
+import {Result, AppError} from '@novel-master/core/common';
+import {AgentModeTab} from '@/lib/logic/agents/agent-mode-tab';
+import type {AgentSettingsTab} from '@/lib/model/agents/agent-mode-tab';
 import {PopoverMenu, type PopoverMenuItem} from '@/ui/popover-menu/PopoverMenu';
 import {FloatingTabRow} from '@/ui/tabs/FloatingTabRow';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
@@ -28,10 +28,10 @@ import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {Services} from '@/lib/service/services';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
-import {useToast} from '@/ui/toast/toast-context';
+import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {AgentEditorFormState} from '@/lib/hooks/agents/useAgentEditorFormState';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {AppConfirm} from '@/lib/app-confirm';
 import {agentListStyles} from '@/styles/components/agents/agent-list.styles';
 
@@ -61,7 +61,43 @@ const EMPTY_TEXTS: Record<AgentSettingsTab, string> = {
 function agentMeta(d: AgentDefinition, label: string, ws: boolean): string {
     const steps = d.runtime?.maxSteps ?? 20;
     const modelPart = ws ? coreT({key: "ui.agent.list_workspace_suffix", params: {label}}) : label;
-    return `${modelPart} · ${coreT(AGENT_LIST_LABELS.maxSteps(steps))}`;
+    return `${modelPart} · ${coreT(Services.get().agents.agentListLabels.maxSteps(steps))}`;
+}
+
+/** 逐个删除勾选的智能体，删完退批选并刷新列表；失败 toast。 */
+async function deleteAgentsByIds(ids: readonly string[], batch: {exit: () => void}, reload: () => Promise<Result<void, AppError>>, showToast: ToastContextValue['showToast']): Promise<void> {
+    for (const agentId of ids) {
+        await Services.get().agents.registry.delete(agentId);
+    }
+    batch.exit();
+    const lr = await reload();
+    if (!lr.ok) {
+        showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), lr.error), {kind: 'error'});
+    }
+}
+
+/** 复制智能体：按新 id 落一份 `-copy` 后进编辑页；失败交 .catch 收口。 */
+async function duplicateAgentAndOpen(agentId: string, reload: () => Promise<Result<void, AppError>>, navigation: Nav): Promise<void> {
+    const {registry} = Services.get().agents;
+    const def = await registry.get(undefined, agentId);
+    // nm-throw: keep — UI 回调解包边界：失败位转 throw 交 .catch 收口（React 回调，调用方改不动）
+    if (!def.ok) throw def.error;
+    const copyId = `agent-${Date.now()}`;
+    await registry.upsert(copyId, {
+        ...def.value,
+        name: `${def.value.name}-copy`,
+    });
+    await reload();
+    navigation.navigate('AgentEditor', {agentId: copyId});
+}
+
+/** 确认后删除单个智能体并刷新列表；失败 toast。 */
+async function deleteAgentAndReload(agentId: string, reload: () => Promise<Result<void, AppError>>, showToast: ToastContextValue['showToast']): Promise<void> {
+    await Services.get().agents.registry.delete(agentId);
+    const lr = await reload();
+    if (!lr.ok) {
+        showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), lr.error), {kind: 'error'});
+    }
 }
 
 type Props = {
@@ -92,7 +128,7 @@ export function AgentList({onCreate}: Props) {
     const reloadAgentList = async (): Promise<Result<void, AppError>> => {
         setLoading(true);
         try {
-            const {registry, state} = Services.get().agents;
+            const {registry, state, storedConfigHealth, storedConfigInvalidReason} = Services.get().agents;
             const ids = await registry.listAgentIds();
             const workspaceModel = await state.getCurrentModelId();
             // 失败沿 Result 接力（错误通道迁移四期）：焦点回归时 toast，删除后
@@ -113,7 +149,7 @@ export function AgentList({onCreate}: Props) {
                 if (raw == null) {
                     continue;
                 }
-                const health = AgentDefinitionWire.assess(raw);
+                const health = storedConfigHealth(raw);
                 if (health.status === 'valid') {
                     const def = health.value;
                     let meta: string;
@@ -134,7 +170,7 @@ export function AgentList({onCreate}: Props) {
                         id,
                         name: AgentEditorFormState.agentDisplayNameFromWire(raw, id),
                         configInvalid: true,
-                        meta: coreT(StoredConfigLabels.invalidReason(health.code)),
+                        meta: coreT(storedConfigInvalidReason(health.code)),
                     });
                 }
             }
@@ -173,16 +209,7 @@ export function AgentList({onCreate}: Props) {
             if (picked !== 'confirm') {
                 return;
             }
-            (async () => {
-                for (const agentId of ids) {
-                    await Services.get().agents.registry.delete(agentId);
-                }
-                batch.exit();
-                const lr = await reload();
-                if (!lr.ok) {
-                    showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), lr.error), {kind: 'error'});
-                }
-            })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
+            deleteAgentsByIds(ids, batch, reload, showToast).catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
         });
     };
 
@@ -194,32 +221,14 @@ export function AgentList({onCreate}: Props) {
                 setRenamePrompt({agentId, initialName: row.name});
             }
         } else if (action === 'duplicate') {
-            void (async () => {
-                const {registry} = Services.get().agents;
-                const def = await registry.get(undefined, agentId);
-                // nm-throw: keep — UI 回调解包边界：失败位转 throw 交 .catch 收口（React 回调，调用方改不动）
-                if (!def.ok) throw def.error;
-                const copyId = `agent-${Date.now()}`;
-                await registry.upsert(copyId, {
-                    ...def.value,
-                    name: `${def.value.name}-copy`,
-                });
-                await reload();
-                navigation.navigate('AgentEditor', {agentId: copyId});
-            })().catch(() => undefined);
+            void duplicateAgentAndOpen(agentId, reload, navigation).catch(() => undefined);
         } else {
             const displayName = rows.find(r => r.id === agentId)?.name ?? agentId;
             void AppConfirm.confirm({title: coreT({key: "ui.agent.delete_agent_title"}), message: coreT({key: "ui.agent.delete_agent_confirm_msg_named", params: {name: displayName}}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.common.delete"}), danger: true}}).then(picked => {
                 if (picked !== 'confirm') {
                     return;
                 }
-                void (async () => {
-                    await Services.get().agents.registry.delete(agentId);
-                    const lr = await reload();
-                    if (!lr.ok) {
-                        showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), lr.error), {kind: 'error'});
-                    }
-                })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
+                void deleteAgentAndReload(agentId, reload, showToast).catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
             });
         }
     };
@@ -266,7 +275,7 @@ export function AgentList({onCreate}: Props) {
                         let badge: string | undefined;
                         let badgeTone: BadgeTone = 'neutral';
                         if (item.configInvalid) {
-                            badge = coreT(AGENT_LIST_LABELS.configInvalid);
+                            badge = coreT(Services.get().agents.agentListLabels.configInvalid);
                             badgeTone = 'warning';
                         } else if (item.id === GENERAL_AGENT_ID) {
                             badge = coreT({key: "ui.common.builtin"});

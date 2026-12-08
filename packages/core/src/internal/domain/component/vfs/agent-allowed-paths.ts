@@ -11,7 +11,7 @@
  * @module domain/component/vfs/agent-allowed-paths
  */
 
-import { VfsRoots } from "./vfs-roots.js";
+import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 
 export const AgentAllowedPaths = {
     /**

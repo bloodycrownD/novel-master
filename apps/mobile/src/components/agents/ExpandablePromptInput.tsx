@@ -15,7 +15,7 @@
  */
 import React, {useCallback, useEffect, useState} from 'react';
 import {Pressable, Text, View, type NativeSyntheticEvent, type StyleProp, type TextInputSelectionChangeEventData, type TextStyle} from 'react-native';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {expandablePromptInputStyles} from '@/styles/components/agents/expandable-prompt-input.styles';
 
 type PromptSelection = {start: number; end: number};

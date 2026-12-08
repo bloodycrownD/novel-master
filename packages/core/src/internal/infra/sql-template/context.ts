@@ -10,10 +10,14 @@ export type ContextStack = Record<string, unknown>[];
  */
 export const SqlTemplateContext = {
     /**
-   * Pushes a new scope frame onto the stack.
+   * Merges scope frames into a single lookup object (later frames win).
    */
-    pushScope(stack: ContextStack, frame: Record<string, unknown>): ContextStack {
-        return [...stack, frame];
+    mergedFor(stack: ContextStack): Record<string, unknown> {
+        const merged: Record<string, unknown> = {};
+        for (const frame of stack) {
+            Object.assign(merged, frame);
+        }
+        return merged;
     },
 
     /**
@@ -24,11 +28,7 @@ export const SqlTemplateContext = {
         const trimmed = path.trim();
         if (!trimmed) return undefined;
 
-        const merged: Record<string, unknown> = {};
-        for (const frame of stack) {
-            Object.assign(merged, frame);
-        }
-        let current: unknown = merged;
+        let current: unknown = SqlTemplateContext.mergedFor(stack);
 
         for (const part of trimmed.split(".")) {
             if (current === null || current === undefined) return undefined;

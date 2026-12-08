@@ -8,18 +8,19 @@
  * 行为零变化：dirty 仍为渲染期同步派生（savedBaseline vs snapshot）。
  */
 import {useCallback, useMemo, useRef, useState} from 'react';
-import {type AgentDefinition} from '@novel-master/core/agent';
-import type {DynamicPromptBlock} from '@novel-master/core/prompt';
-import type {PersistPromptBlock} from '@novel-master/core/prompt';
-import {DEFAULT_SKILLS_INDEX_PREFIX} from '@novel-master/core/prompt';
-import {AgentEditorState, type AgentEditorFormInput} from '@/lib/logic/agents/agent-editor-state';
+import {type AgentDefinition} from '@novel-master/core/model/agent';
+import type {DynamicPromptBlock} from '@novel-master/core/model/prompt';
+import type {PersistPromptBlock} from '@novel-master/core/model/prompt';
+import {DEFAULT_SKILLS_INDEX_PREFIX} from '@novel-master/core/model/prompt';
+import {AgentEditorState} from '@/lib/logic/agents/agent-editor-state';
+import type {AgentEditorFormInput} from '@/lib/model/agents/agent-editor-form';
 import {AgentToolCatalog} from '@/lib/logic/agents/agent-tool-catalog';
-import * as storedConfig from '@novel-master/core/stored-config-validity';
-import {SavedModelDisplayName} from '@novel-master/core/provider';
-import {type AppError, Result} from '@novel-master/core/errors';
+import type {StoredConfigInvalidCode} from '@novel-master/core/service/agent';
+import {SavedModelDisplayName} from '@novel-master/core/model/provider';
+import {type AppError, Result} from '@novel-master/core/common';
 
 import type {AgentsService} from '@/lib/service/service-set.port';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 
 /** savedList Ok 分支返回数组的元素类型（扁平化后「专属模型」下拉的数据源）。 */
 type SavedModelEntry = Extract<Awaited<ReturnType<AgentsService['providerModels']['selectableList']>>, {ok: true}>['value'][number];
@@ -38,7 +39,7 @@ type SavedProviderOption = {
 };
 
 type InvalidAgentConfig = {
-    code: storedConfig.StoredConfigInvalidCode;
+    code: StoredConfigInvalidCode;
     message: string;
 };
 
@@ -60,8 +61,8 @@ export type AgentEditorFormPatch = Partial<Omit<AgentEditorFormInput, 'persist' 
 
 // 偏离登记：文件名 useAgentEditorFormState 是 React hook 名（hook 豁免收口且不能当 namespace 名），
 // helper 按内容主体（表单状态构建/映射）起名 AgentEditorFormState，与本文件同名 type 值/类型空间分离共存。
-export namespace AgentEditorFormState {
-    export function createInitialFormState(): AgentEditorFormState {
+export const AgentEditorFormState = {
+    createInitialFormState(): AgentEditorFormState {
         return {
             name: '',
             mode: 'all',
@@ -88,14 +89,14 @@ export namespace AgentEditorFormState {
             persist: [],
             dynamic: [],
         };
-    }
+    },
 
     /**
    * 同步把 definition 映射为完整表单状态（不经 registry/providers 装载）。
    * 只读详情（内置 general）用出厂定义常量直接初始化表单走这里；
    * loadAgent 路径复用同一映射后再异步回填模型三件套，两路不漂移。
    */
-    export function formStateFromDefinition(def: AgentDefinition): AgentEditorFormState {
+    formStateFromDefinition(def: AgentDefinition): AgentEditorFormState {
         const promptForm = AgentEditorState.definitionToForm(def);
         const toolsWire = AgentToolCatalog.toolsSelectionFromDefinition(def);
         return {
@@ -124,9 +125,9 @@ export namespace AgentEditorFormState {
             toolsMode: toolsWire.mode,
             toolsSelected: [...toolsWire.selected],
         };
-    }
+    },
 
-    export function agentDisplayNameFromWire(raw: unknown, id: string): string {
+    agentDisplayNameFromWire(raw: unknown, id: string): string {
         if (raw != null && typeof raw === 'object' && 'name' in raw && typeof (raw as {name: unknown}).name === 'string') {
             const trimmed = (raw as {name: string}).name.trim();
             if (trimmed.length > 0) {
@@ -134,8 +135,8 @@ export namespace AgentEditorFormState {
             }
         }
         return id;
-    }
-}
+    },
+} as const;
 
 /**
  * 导出 hook（4 参：id/agents/toast/可选定义）。
@@ -335,7 +336,8 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
                 setLoadError(coreT({key: "ui.agent.not_found", params: {agent_id: agentId}}));
                 return;
             }
-            const health = storedConfig.AgentDefinitionWire.assess(raw);
+            // wire 健康判定走注入口 agents（端口同名转调面），hook 不直引核心服务单例。
+            const health = agents.storedConfigHealth(raw);
             if (health.status === 'invalid') {
                 setDisplayName(AgentEditorFormState.agentDisplayNameFromWire(raw, agentId));
                 setInvalidConfig({code: health.code, message: health.message});

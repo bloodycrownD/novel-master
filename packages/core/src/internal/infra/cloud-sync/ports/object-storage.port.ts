@@ -4,8 +4,8 @@
  * @module infra/cloud-sync/ports/object-storage.port
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 
 /** Head 对象结果 */
 // nm-style: keep-public — packages/core/src/index.ts 主入口再导出的公共类型契约（无生产直引）

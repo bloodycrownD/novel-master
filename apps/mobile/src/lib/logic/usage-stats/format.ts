@@ -1,54 +1,15 @@
 /**
- * 数据统计页纯函数与共享常量（screens/C-4 拆分自主文件）。
+ * 数据统计页纯函数（screens/C-4 拆分自主文件）；页签 / 时间范围 / 筛选值的类型
+ * 与哨兵常量住 `model/usage-stats/usage-stats-view`，本文件只留函数面。
  *
  * - 命中率 = cacheReadTokens / billedInputTokens，展示层计算；
- *   分母为 0（无 cache 数据）返回 null，展示「—」而非 0%；
- * - 时间范围为自然日闭区间 {fromDay, toDay}（本地日期字符串），「今天 /
- *   近 7 天 / 近 30 天」由应用层算出具体日期后传 core，跨度不设上限；
- * - 模型筛选选项哨兵沿用 unlogged 命名，语义为「未记录服务商」——
- *   provider_id IS NULL 的合并行（模型在不在配置集均归此，筛选只传
- *   providerId: null、不筛 model）；每个服务商另有「{服务商} · 其他模型」
- *   归并项，筛该服务商下不在配置集的模型行（filter.model = null 由 core 侧解释）。
+ *   分母为 0（无 cache 数据）返回 null，展示「—」而非 0%。
  */
-import type {UsageStatsRange} from '@novel-master/core/chat';
+import type {UsageStatsRange} from '@novel-master/core/service/chat';
 import {DateTime, TokenFormat} from '@novel-master/core/common';
 import {ModelKey} from '@/lib/logic/providers/model-key';
-
-/** 时间范围筛选种类；custom 需经 MonthRangePickerSheet 选定区间。 */
-export type RangeKind = 'today' | 'last7' | 'last30' | 'custom';
-
-/** 页面主结构页签：汇总（指标卡 + 服务商×模型饼图）/ 图表（按天图表钻取）/ 流水（请求分页）。 */
-export type PageTab = 'summary' | 'detail' | 'requests';
-
-export const MODEL_OPTION_ALL = '__all__';
-export const MODEL_OPTION_UNLOGGED = '__unlogged__';
-
-/** 服务商「其他模型」选项的组合键后缀（与 `ModelKey.providerModel` 拼成选项 id）。 */
-export const MODEL_OTHER_KEY = '__other__';
-
-/** 汇总卡空态文案：统计自本版本才开始积累，统一显示横杠（简洁，不占版面）。 */
-export const SUMMARY_EMPTY_TEXT = '—';
-
-/** 流水页请求级分页页大小（主屏与 RequestsTab 共用，单一来源防两端分页窗口漂移）。 */
-export const REQUESTS_PAGE_SIZE = 10;
-
-/** 服务商×模型筛选项（数据统计维度，配置侧生成）。 */
-export interface ProviderModelOption {
-    readonly providerId: string;
-    readonly providerLabel: string;
-    readonly model: string;
-}
-
-/**
- * 服务商×模型筛选值：`undefined` = 全部；对象 = 具体筛选目标（三形态）：
- * - `{providerId: P, model: M}`：具体 provider×model 组合；
- * - `{providerId: null, model: undefined}`：未记录服务商——
- *   `provider_id IS NULL` 的合并行，模型在不在配置集均归此
- *   （model 不筛，SQL 只留 provider_id IS NULL）；
- * - `{providerId: P, model: null}`：{P} · 其他模型——该服务商下
- *   `model_name IS NULL` 或不在已保存模型集合内的历史行。
- */
-export type ProviderModelFilterValue = {providerId: string; model: string} | {providerId: string; model: null} | {providerId: null; model: undefined} | undefined;
+import {MODEL_OPTION_UNLOGGED, MODEL_OTHER_KEY} from '@/lib/model/usage-stats/usage-stats-view';
+import type {ProviderModelFilterValue, RangeKind} from '@/lib/model/usage-stats/usage-stats-view';
 
 export const UsageStats = {
     /** 日历日偏移的本地日 key：`new Date(y, m, d + offset)` 日历推进（DST 安全），

@@ -6,6 +6,6 @@
  * `setActive` 仅 mobile 消费（测试与迁移期兼容置位），desktop 只走
  * increment/decrement。
  */
-import { AgentActivityTracker } from "@novel-master/core/agent";
+import { agentActivityService } from "@novel-master/core/service/agent";
 
-export const agentActivity = new AgentActivityTracker();
+export const agentActivity = agentActivityService;

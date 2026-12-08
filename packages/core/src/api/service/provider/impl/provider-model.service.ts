@@ -4,18 +4,19 @@
  * @module domain/manager/provider/provider-model.service
  */
 
-import { Random } from "@/internal/common/random.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { Random } from "@/api/common/random.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { ModelSuggestion } from "@/internal/domain/model/provider/model-suggestion.js";
-import type { SavedModel } from "@/internal/domain/model/provider/saved-model.js";
-import type { AbortScope } from "@/internal/domain/component/abort/abort-scope.js";
+import type { SavedModel } from "@/api/model/provider/saved-model.js";
+import type { AbortScope } from "@/api/model/abort/abort-scope.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
 import { DefaultSavedModelSettings } from "@/internal/domain/manager/provider/default-saved-model-settings.manager.js";
-import { SavedModelSettings, type SavedModelSettingsPatch } from "@/internal/domain/model/provider/saved-model-settings.js";
+import { SavedModelSettings, type SavedModelSettingsPatch } from "@/api/model/provider/saved-model-settings.js";
 import { SavedModelSettingsJson } from "@/internal/domain/model/provider/saved-model-settings-from-json.js";
 import { TokenCounterModePref } from "@/internal/domain/model/tokenizer/read-token-counter-mode-pref.js";
-import type { TokenizerOverride } from "@/internal/domain/model/tokenizer/tokenizer-override.js";
+import { TokenCounterMode } from "./resolve-token-counter-mode-for-model.service.js";
+import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import { ProviderApiKey } from "@/internal/domain/manager/provider/resolve-provider-api-key.manager.js";
 import { SavedModelUuid } from "@/internal/domain/manager/provider/assert-saved-model-uuid.manager.js";
 import type { ProviderRepository } from "@/internal/domain/repo/provider/port/provider.port.js";
@@ -25,7 +26,7 @@ import { Registry } from "@/internal/domain/repo/llm/registry.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
 import { ApplicationModelId } from "@/internal/domain/component/provider/application-model-id.js";
 import type { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
-import type { ProviderModelService } from "../port.js";
+import type { ProviderModelService } from "../port/provider-model.port.js";
 
 interface DefaultProviderModelServiceDeps {
     readonly providers: ProviderManager;
@@ -219,9 +220,19 @@ export class DefaultProviderModelService implements ProviderModelService {
         return Result.ok(saved.value != null ? SavedModelSettings.contextWindowTokens(saved.value.settings) : null);
     }
 
+    // nm-style: keep-public — ProviderModelService 端口方法（provider-model.port 声明）：
+    // TokenCounterMode.resolveForModel 经结构化窄切片转调，compaction 工厂与测试经端口消费。
     async getTokenCounterMode(savedModelId: string): Promise<Result<TokenizerOverride, AppError>> {
         const saved = await this.getSavedById(savedModelId);
         if (!saved.ok) return Result.err(saved.error);
         return Result.ok(saved.value != null ? SavedModelSettings.tokenCounterMode(saved.value.settings) : "auto");
+    }
+
+    async resolveTokenCounterMode(savedModelId: string | null | undefined): Promise<Result<TokenizerOverride, AppError>> {
+        return TokenCounterMode.resolveForModel(this, savedModelId);
+    }
+
+    async assertSavedModelUuid(savedModelId: string, savedModels: SavedModelRepository): Promise<Result<SavedModel, AppError>> {
+        return SavedModelUuid.assert(savedModelId, savedModels);
     }
 }

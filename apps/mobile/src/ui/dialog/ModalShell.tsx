@@ -15,7 +15,7 @@
  * 等于啥也不干，所以 Android 全靠 hook 的 translateY（挂在本组件的 panel 上）。
  */
 import React, {type ReactNode} from 'react';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle} from 'react-native';
 import Animated from 'react-native-reanimated';
 import {KeyboardAvoidingView} from 'react-native-keyboard-controller';

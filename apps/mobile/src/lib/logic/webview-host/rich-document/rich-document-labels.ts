@@ -5,7 +5,7 @@
  *
  * @module lib/logic/webview-host/rich-document/rich-document-labels
  */
-import type {MessageLike} from '@novel-master/core/i18n';
+import type {MessageLike} from '@novel-master/core/common';
 import type {RichDocumentLabels} from '@/ui/webview-host/rich-document/RichDocumentBridge';
 
 /** core 文案 translator（zh-CN 固定；descriptor → string）。 */
@@ -23,10 +23,10 @@ const RICH_DOCUMENT_LABEL_KEYS = [
 
 // nm-style: keep-public — 第二桥指定的独立装配面（宿主 init.labels 下发）；内联会把 i18n key 映射埋进 WebView 组件。
 /** core 文案 translator → web 渲染层文案（ui.* map，key 与 core catalog 一一对应）。 */
-export namespace RichDocumentLabelsFactory {
-    export function build(t: Translator): RichDocumentLabels {
+export const RichDocumentLabelsFactory = {
+    build(t: Translator): RichDocumentLabels {
         const ui: Record<string, string> = {};
         for (const key of RICH_DOCUMENT_LABEL_KEYS) ui[key] = t({key});
         return {ui};
-    }
-}
+    },
+} as const;

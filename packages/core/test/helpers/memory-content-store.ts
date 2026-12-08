@@ -1,5 +1,5 @@
-import { AppError } from "../../src/internal/errors/app-error.js";
-import { Result } from "../../src/internal/errors/either.js";
+import { AppError } from "../../src/api/common/errors/app-error.js";
+import { Result } from "../../src/api/common/errors/either.js";
 import type { VfsContentStore } from "../../src/internal/domain/repo/vfs/port/vfs-content-store.port.js";
 
 /**

@@ -12,7 +12,7 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {View} from 'react-native';
-import type {PromptPreviewTurn} from '@novel-master/core/prompt';
+import type {PromptPreviewTurn} from '@novel-master/core/model/prompt';
 import {RealPromptScreen} from '@/screens/chat/RealPromptScreen';
 import {PromptTurnCard} from '@/components/prompt/PromptTurnCard';
 import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
@@ -46,7 +46,7 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-jest.mock('@/lib/service/chat/prompt-preview.service', () => {
+jest.mock('@/lib/service/chat/impl/prompt-preview.service', () => {
     const legacy = {
     buildRealPromptPreviewTurnsAdapter: (...args: unknown[]) =>
         mockBuildTurns(...(args as [])),

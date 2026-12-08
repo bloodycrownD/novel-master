@@ -1,12 +1,13 @@
 import React, {useMemo} from 'react';
 import {Text, View} from 'react-native';
-import type {UsageStatsModelRow, UsageStatsSummary} from '@novel-master/core/chat';
+import type {UsageStatsModelRow, UsageStatsSummary} from '@novel-master/core/service/chat';
 import {TokenFormat} from '@novel-master/core/common';
 import {PieChart} from '@/components/usage-stats/PieChart';
 import {SettingsCard} from '@/ui/preference-row/SettingsCard';
 import type {ThemeTokens} from '@/ui/theme/tokens';
-import {coreT} from '@/i18n/core';
-import {SUMMARY_EMPTY_TEXT, UsageStats} from '@/lib/logic/usage-stats/format';
+import {coreT} from '@/lib/infra/i18n/core';
+import {SUMMARY_EMPTY_TEXT} from '@/lib/model/usage-stats/usage-stats-view';
+import {UsageStats} from '@/lib/logic/usage-stats/format';
 import {styles} from '@/styles/components/usage-stats/usage-stats.styles';
 import {summaryTabStyles} from '@/styles/screens/usage-stats/SummaryTab.styles';
 

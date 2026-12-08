@@ -3,9 +3,9 @@
  * 行列表结构主路径在 ui/render；由 main 注册 Preact 实现。
  * 流式壳已迁 ui/stream；不再保留 renderAssistantBubbleInner 拼串。
  */
-import {AttachmentChip} from '@novel-master/core/domain/chat/presentation/attachment-chip.js';
-import type {AttachmentChipDescriptor} from '@novel-master/core/domain/chat/presentation/attachment-chip.js';
-import {CHIP_TEMPLATE_KEY} from '@novel-master/core/domain/chat/presentation/chip-keys.js';
+import {AttachmentChip} from '@novel-master/core/model/chat/presentation/attachment-chip';
+import type {AttachmentChipDescriptor} from '@novel-master/core/model/chat/presentation/attachment-chip';
+import {CHIP_TEMPLATE_KEY} from '@novel-master/core/model/chat/presentation/chip-keys';
 import {Labels} from '../../ui/labels';
 import type {TranscriptLabels} from '../../ui/labels';
 import {ViewSlot} from '@web/shared/view-slot';

@@ -9,15 +9,15 @@
  * @module domain/component/vfs/validate-entry-name
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { CoreMessageDescriptor } from "@/internal/i18n/keys.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
 
 /** assertValid 的失败载荷。 */
 type VfsInvalidNameError = AppError<"VFS_INVALID_NAME">;
 
 /** {@link EntryNameValidator.validate} 的返回形态（reason 为 invalid_name.* descriptor）。 */
-type VfsEntryNameValidation = { readonly ok: true } | { readonly ok: false; readonly reason: CoreMessageDescriptor };
+export type VfsEntryNameValidation = { readonly ok: true } | { readonly ok: false; readonly reason: CoreMessageDescriptor };
 
 /** C0（U+0000–U+001F，含 \n \r \t）、DEL（U+007F）与 C1（U+0080–U+009F）控制字符。 */
 // 校验目的就是拒绝控制字符，正则必须字面包含它们

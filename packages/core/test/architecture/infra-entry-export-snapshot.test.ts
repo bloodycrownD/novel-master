@@ -1,16 +1,25 @@
 /**
- * T-L8（spec 变更点 6）：infra 7 个 exports 入口与 `./domain/chat/presentation/*` 通配入口的
- * 导出符号快照。基准全部是逐符号列死的契约快照：`./tokenizer` 与 `./nmtp` 经
- * tokenizer-convergence（2026-12-06）拍板有意改面，基准是收敛后契约
- * （INFRA_ENTRY_CONTRACT_SNAPSHOT）；其余 5 个入口原先挂 git 标签 core-domain-pre
- * 逐符号比对，该标签已不在仓内（2026-12-08 实测 git show 报 unknown revision），
- * api/internal 重组又按 plan §3 收窄了这 5 个面的出口——按 §11.2-4 挂收窄后契约
- * （INFRA_ENTRY_PRE_CONTRACT）。守卫形态与强度不变：逐符号列死、多导出/漏导出
- * 都红、`export * from` 递归展开由同一解析器跑，符号集合精确相等（不多不少）。
+ * T-L8（spec 变更点 6）：driver 层入口与 `./model/chat/presentation/*` 通配入口的
+ * 导出符号快照。基准全部是逐符号列死的契约快照。layer-exports（2026-12-08）重排：
+ * llm-protocol / sksp / sksp-node / tdbc 锚点随 exports 键改挂 `./driver/*`（tdbc 面
+ * 随根出口 Tdbc 族并入扩到 12 符号、sksp 的 SkspFactory 挪 factory 后 7 符号）；
+ * `./tokenizer` 与 `./nmtp` 收敛契约合并为 `./driver/nmtp`（计数契约与驱动注册面 12 符号）；
+ * `./log` 键并入 common 单出口——其 6 符号（含 4 个类型，runtime 快照锁不住）改由
+ * COMMON_FACE_CONTRACT 对 common/index.ts 的具名导出全集 AST 锁覆盖（47 符号——
+ * 漏网归位后 AbortScopeFactory / RequestAbort 两件取消机制件并入，比 log 单面更强）；
+ * presentation 锚点改 `./model/chat/presentation/*` 且撤
+ * rollback-confirm 桶（apps 零消费撤键，3 桶仍逐文件逐符号锁死）。守卫形态不变：
+ * 逐符号列死、多导出/漏导出都红、`export * from` 递归展开由同一解析器跑，
+ * 符号集合精确相等（不多不少）。
  *
- * public 入口的符号面另有 test/package-exports 快照守（T-L9），此处只补现状没有快照的入口。
- * 当前入口路径从 package.json exports 值反推（重组后 exports 指 dist/api/*、桶落 src/api/*，
- * 旧值形态经 MOVED_TREES 回推 src/internal/）；基准符号清单写死。
+ * 漏网归位（2026-12-08）：llm-protocol 的 DebugFetch 系宿主侧装配件（驱动包零
+ * 消费），收回 `@novel-master/core` 根启动面——本基准随撤该符号（该入口面仍
+ * 逐符号锁死，根面由 T-L9 main-entry 快照同步收编）。
+ *
+ * public 入口的 runtime 面另有 test/package-exports 快照守（T-L9）+ src/dist 双向比对，
+ * 此处补快照锁不住的类型面与 src 侧 AST 形态。入口路径从 package.json exports 值反推
+ * （exports 指 dist/api/*、桶落 src/api/*，旧值形态经 MOVED_TREES 回推 src/internal/）；
+ * 基准符号清单写死。
  */
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -29,42 +38,97 @@ const PKG = JSON.parse(readFileSync(join(CORE_ROOT, "package.json"), "utf8")) as
  * 守卫形态与强度不变：仍是逐符号列死、多导出/漏导出都红）。
  */
 const INFRA_ENTRY_PRE_CONTRACT: Record<string, string[]> = {
-    "./llm-protocol": [
-        "DebugFetch",
+    "./driver/llm-protocol": [
         "LlmProtocolKind",
         "LlmSseTransport",
-        "Registry",
-        "RequestAbort",
     ],
-    "./sksp": [
+    "./driver/sksp": [
         "BaseSqliteSecretStore",
-        "PlatformSkspName",
         "SecretStore",
         "SkspCryptoStrategy",
         "SkspError",
-        "SkspFactory",
-        "SkspPlatform",
         "SkspRegistry",
     ],
-    "./sksp-node": [
+    "./driver/sksp-node": [
         "SkspNodeFactory",
         "SkspRowBinary",
     ],
-    "./tdbc": [
+    "./driver/tdbc": [
         "AsyncMutex",
+        "BatchResult",
+        "ExecuteResult",
+        "OpenOptions",
         "Row",
+        "SqlValue",
         "TdbcBindings",
         "TdbcConnection",
+        "TdbcDriver",
         "TdbcError",
+        "TdbcOpen",
         "TdbcRegistry",
     ],
-    "./log": [
+};
+
+/**
+ * common 单出口的具名导出全集 AST 锁（layer-exports 后 errors/log/i18n/事件/开关/
+ * Serialization/SQL 模板/AbortError 并入）。runtime 快照（T-L9）锁不住类型导出，
+ * 本清单逐符号锁死含类型在内的全面——原 `./log` 锚的 6 符号是其子集，强度只增不减。
+ * 47 符号（2026-12-09 随 core-common-merge / internal-symbol-homing 换底）：update-check
+ * 全家（UpdateCheck / UpdateCheckData / FetchFn）与 SqliteBackupHeader、
+ * userVfsUnifiedToolTurnFlag 按 layer-exports-plan §3.1 表格拍板「cmn 新增转出」随
+ * api/common barrel 出（apps 生产消费实证：desktop update-check.service / db-backup.service /
+ * handlers/vfs / create-desktop-runtime 与 mobile updates/files/storage 各域共 8 处具名
+ * import @novel-master/core/common），不随「根停转」收窄。
+ */
+const COMMON_FACE_CONTRACT: Record<string, string[]> = {
+    "src/api/common/index.ts": [
+        "AppError",
+        "AppErrorOps",
+        "AssertionError",
+        "CORE_CATALOGS",
+        "Coerce",
+        "Concurrency",
+        "DateTime",
+        "Encoding",
+        "ErrorCodes",
+        "ErrorGuards",
+        "ErrorKey",
+        "Errors",
+        "ErrorMessage",
+        "EventSubscription",
+        "FrontMatter",
+        "Guards",
+        "Interrupt",
+        "Kkv",
         "LogFactory",
         "LogFileEntry",
         "LogFilePolicy",
         "LogLevel",
         "LogRecord",
         "Logger",
+        "MessageCatalog",
+        "MessageLike",
+        "Number",
+        "Outcome",
+        "Path",
+        "Result",
+        "STORAGE_BYTES",
+        "SerializationParseText",
+        "SerializationStringifyText",
+        "SimpleEventBus",
+        "SqlTemplateParser",
+        "Text",
+        "TokenFormat",
+        "AbortError",
+        "AbortScopeFactory",
+        "RequestAbort",
+        "assert",
+        "createTranslator",
+        "FetchFn",
+        "SqliteBackupHeader",
+        "UpdateCheck",
+        "UpdateCheckData",
+        "userVfsUnifiedToolTurnFlag",
     ],
 };
 
@@ -77,46 +141,33 @@ const MOVED_TREES = new Set(["domain", "infra", "bootstrap", "generated", "commo
  * TokenCounterRegistry/DefaultTokenCounterRegistry 回潮）或漏导出都红。
  */
 const INFRA_ENTRY_CONTRACT_SNAPSHOT: Record<string, string[]> = {
-    "./tokenizer": [
+    // 原 ./tokenizer + ./nmtp 两键的收敛契约，layer-exports 后计数契约与驱动注册面
+    // 并入 ./driver/nmtp（数据契约 3 型走 model/tokenizer、读口 6 件走 service/tokenizer、
+    // 增量计数器构造走 service/tokenizer 的 PromptUsageService.createIncrementalTokenCounter
+    // 方法、类型走 model/tokenizer——那些出口的 runtime 面由 T-L9 快照守）。
+    "./driver/nmtp": [
         "CHARACTERS_PER_TOKEN_RATIO",
-        "ChatTokenMessage",
-        "ChunkCount",
-        "ChunkSplitter",
-        "ContextWindow",
-        "CountPromptLlmInputParams",
-        "CurrentPromptTokens",
         "EncodingHandle",
         "EncodingRegistry",
-        "HeuristicTokenCounter",
-        "IncrementalTokenCounter",
-        "OpenAiStyleMessageCount",
-        "PromptLlmInputCount",
-        "TokenChunkCache",
+        "TokenChunkCachePort",
         "TokenCountCancelledError",
         "TokenCountReading",
-        "TokenCountTools",
         "TokenCounter",
+        "TokenCounterFactory",
+        "TokenCounterFactoryDeps",
         "TokenizerFamily",
         "TokenizerFamilyRegistry",
         "TokenizerFamilyResolver",
-        "TokenizerOverride",
-        "TokenizerTextCount",
-        "promptWholeCache",
-        "serializePromptLlmInput",
-        "sessionApiPromptTokenCache",
-        "tokenChunkCache",
-    ],
-    "./nmtp": [
-        "TokenChunkCachePort",
-        "TokenCounterFactory",
-        "TokenCounterFactoryDeps",
-        "TokenizerFamilyRegistry",
     ],
 };
 
-const PRESENTATION_KEY = "./domain/chat/presentation/*";
-/** presentation 通配入口的契约快照（文件清单 + 逐文件符号面；原 git 标签基准的替身）。 */
-const PRESENTATION_FILES = ["attachment-chip.ts", "chip-keys.ts", "rollback-confirm.ts", "tool-summary.ts"];
+const PRESENTATION_KEY = "./model/chat/presentation/*";
+/** presentation 通配入口的契约快照（文件清单 + 逐文件符号面；原 git 标签基准的替身）。
+ * rollback-confirm 桶 apps 零消费撤键（RollbackMode 类型形态随 model/chat、
+ * RollbackConfirmView 值随 service/chat），文件清单相应 4→3；core-common-merge 后
+ * tool-summary 拆出实现本体 tool-summary-format.ts（tool-summary.ts 改薄桶转出），
+ * 文件清单回到 4。 */
+const PRESENTATION_FILES = ["attachment-chip.ts", "chip-keys.ts", "tool-summary-format.ts", "tool-summary.ts"];
 /**
  * api/model 改为转出薄桶（实现本体迁回 internal/domain/component/chat/presentation/），
  * 通配出口整面转出（export *）：重组前该子路径直接指向实现文件本体，每文件符号面
@@ -125,14 +176,21 @@ const PRESENTATION_FILES = ["attachment-chip.ts", "chip-keys.ts", "rollback-conf
 const PRESENTATION_CONTRACT: Record<string, string[]> = {
     "attachment-chip.ts": ["AttachmentChip", "AttachmentChipDescriptor", "StatusChipLabelOptions"],
     "chip-keys.ts": ["CHIP_TEMPLATE_KEY", "CHIP_BARE_KEY", "CHIP_ACTION_KEYS"],
-    "rollback-confirm.ts": ["RollbackConfirmKind", "RollbackConfirmDescriptor", "RollbackConfirmView", "RollbackMode"],
+    "tool-summary-format.ts": ["ToolInput", "ToolSummary", "ToolCallSummarySource"],
     "tool-summary.ts": ["ToolSummary"],
 };
 
-/** package.json exports 值（dist/api 镜像 src/api 结构）反推当前入口的 src 落点；MOVED_TREES 回推仅兜底旧值形态。 */
+/** package.json exports 值（dist/api 镜像 src/api 结构）反推当前入口的 src 落点；MOVED_TREES 回推仅兜底旧值形态。
+ * layer-exports 后 driver 层入口是 `./driver/*` 通配键的代表实例（exports 表无字面键）：
+ * 键不命中时按「通配键尾段代入 target 的 *」展开再反推。 */
 function entrySrcRel(key: string): string {
-    const value = PKG.exports[key].import;
-    assert.ok(value != null, `package.json exports 缺少入口 ${key}`);
+    const direct = PKG.exports[key]?.import;
+    let value = direct;
+    if (value == null) {
+        const wildcard = Object.keys(PKG.exports).find((k) => k.endsWith("/*") && key.startsWith(k.slice(0, -1)));
+        assert.ok(wildcard != null, `package.json exports 缺少入口 ${key}（也无匹配的通配键）`);
+        value = PKG.exports[wildcard].import.replace("*", key.slice(wildcard.length - 1));
+    }
     const srcRel = value.replace(/^\.\//, "").replace(/^dist\//, "src/").replace(/\.js$/, ".ts");
     if (existsSync(join(CORE_ROOT, srcRel))) return srcRel;
     const m = srcRel.match(/^src\/([^/]+)\/(.*)$/);
@@ -194,21 +252,24 @@ function exportedNames(src: EntrySource, pkgRel: string, seen = new Set<string>(
 function sorted(names: string[]): string[] { return [...names].sort(); }
 
 describe("exports 入口导出符号快照（T-L8）", () => {
-    it("infra 7 个入口的导出符号与契约快照逐符号一致（5 个未动入口 + tokenizer/nmtp 收敛后契约）", () => {
+    it("driver 层入口与 common 单出口的导出符号与契约快照逐符号一致（4 个 driver 入口 + nmtp 收敛契约 + common 全面）", () => {
         for (const [key, expected] of Object.entries(INFRA_ENTRY_PRE_CONTRACT)) {
             assert.deepEqual(sorted(currentEntryNames(key)), sorted(expected), `入口 ${key} 导出符号面与契约快照不一致（+当前 -快照）`);
         }
         for (const [key, expected] of Object.entries(INFRA_ENTRY_CONTRACT_SNAPSHOT)) {
             assert.deepEqual(sorted(currentEntryNames(key)), sorted(expected), `入口 ${key} 导出符号面与收敛后契约快照不一致（+当前 -快照）`);
         }
+        for (const [face, expected] of Object.entries(COMMON_FACE_CONTRACT)) {
+            assert.deepEqual(sorted(exportedNames(fsSource(), face)), sorted(expected), `${face} 具名导出全集与契约快照不一致（+当前 -快照）`);
+        }
     });
 
     it("./domain/chat/presentation/* 通配入口的子路径与导出符号面逐文件与契约快照一致", () => {
-        const value = PKG.exports[PRESENTATION_KEY].import.replace(/^\.\//, "").replace(/^dist\//, "src/").replace(/\*$/, "").replace(/\/$/, "");
+        const value = PKG.exports[PRESENTATION_KEY].import.split("*")[0].replace(/^\.\//, "").replace(/^dist\//, "src/").replace(/\/$/, "");
         const m = value.match(/^src\/([^/]+)\/(.*)$/);
         const internalValue = m != null && MOVED_TREES.has(m[1]) ? `src/internal/${m[1]}/${m[2]}` : value;
         const curDir = existsSync(join(CORE_ROOT, value)) ? value : internalValue;
-        assert.ok(existsSync(join(CORE_ROOT, curDir)), `presentation 通配入口的 src 目录不存在：${curDir}（api/internal 重组后应落 src/api/model/chat/presentation；此失配说明收口未完成或 exports 值被改坏）`);
+        assert.ok(existsSync(join(CORE_ROOT, curDir)), `presentation 通配入口的 src 目录不存在：${curDir}（layer-exports 后应落 src/api/model/chat/presentation；此失配说明收口未完成或 exports 值被改坏）`);
         const curFiles = readdirSync(join(CORE_ROOT, curDir)).filter((f) => f.endsWith(".ts")).sort();
         assert.deepEqual(curFiles, PRESENTATION_FILES, `presentation 通配入口的子路径集合变了（当前目录 ${curDir}）`);
         for (const file of PRESENTATION_FILES) {

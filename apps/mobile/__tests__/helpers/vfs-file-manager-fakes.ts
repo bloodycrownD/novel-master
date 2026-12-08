@@ -1,12 +1,13 @@
 /**
  * vfs-file.manager / user-vfs-turn.manager 单测共用的内存 Fake 与 runtime stub
- * （原 vfs-operations.service.test.ts 拆分而来；只 mock 底层，manager 与 core 的
- * moveVfsPath / buildUserVfs*Op 编排逻辑全部真实执行）。
+ * （原 vfs-operations.service.test.ts 拆分而来；只 mock 底层与 userVfsTurn 端口
+ * 五方法，manager 编排逻辑全部真实执行——op 构造收回 core internal，形状由
+ * core 的 build-user-vfs-turn-op 测试锁，这里锁参数透传）。
  */
-import type {UserVfsTurnOp} from '@novel-master/core/chat';
 import {Path} from '@novel-master/core/common';
-import {AppError} from '@novel-master/core/errors';
-import type {VfsListEntry, VfsService} from '@novel-master/core/vfs';
+import {AppError} from '@novel-master/core/common';
+import type {VfsListEntry} from '@novel-master/core/model/vfs';
+import type {VfsService} from '@novel-master/core/service/vfs';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 export type FakeEntry = {path: string; kind: 'file' | 'directory'; relativePath: string};
@@ -144,12 +145,29 @@ export class FakeVfs {
 }
 
 export function makeRuntime(options?: {deleteRulesFails?: boolean}) {
-    const executedOps: {sessionId: string; op: UserVfsTurnOp}[] = [];
+    /** userVfsTurn 端口调用记录（五方法合一后按方法名 + 参数透传锁）。 */
+    const portCalls: {sessionId: string; method: string; args: unknown[]}[] = [];
     const deleteRulesCalls: {rootPath: string; path: string}[] = [];
     const runtime = {
         userVfsTurn: {
-            executeOp: async (sessionId: string, op: UserVfsTurnOp) => {
-                executedOps.push({sessionId, op});
+            createFile: async (sessionId: string, path: string, content?: string) => {
+                portCalls.push({sessionId, method: 'createFile', args: [path, content]});
+                return {ok: true as const};
+            },
+            mkdir: async (sessionId: string, path: string) => {
+                portCalls.push({sessionId, method: 'mkdir', args: [path]});
+                return {ok: true as const};
+            },
+            rename: async (sessionId: string, from: string, to: string) => {
+                portCalls.push({sessionId, method: 'rename', args: [from, to]});
+                return {ok: true as const};
+            },
+            save: async (sessionId: string, p: unknown) => {
+                portCalls.push({sessionId, method: 'save', args: [p]});
+                return {ok: true as const};
+            },
+            delete: async (sessionId: string, path: string, recursive?: boolean) => {
+                portCalls.push({sessionId, method: 'delete', args: [path, recursive]});
                 return {ok: true as const};
             },
         },
@@ -163,7 +181,7 @@ export function makeRuntime(options?: {deleteRulesFails?: boolean}) {
             },
         }),
     } as unknown as MobileNovelMasterRuntime;
-    return {runtime, executedOps, deleteRulesCalls};
+    return {runtime, portCalls, deleteRulesCalls};
 }
 
 export function seededVfs(): FakeVfs {

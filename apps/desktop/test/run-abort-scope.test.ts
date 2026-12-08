@@ -13,14 +13,15 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { ABORT_KEY, AbortScopeFactory, type AbortScope } from "@novel-master/core/abort";
+import { ABORT_KEY, type AbortScope } from "@novel-master/core/model/abort";
+import { AbortScopeFactory } from "@novel-master/core/common";
 import { Backup } from "../src/main/ipc/handlers/backup.js";
 import { CloudSync } from "../src/main/ipc/handlers/cloud-sync.js";
 import { CompactionIpc } from "../src/main/ipc/handlers/compaction.js";
 import { DbMaintenance } from "../src/main/ipc/handlers/db-maintenance.js";
 import { DbMaintenanceService } from "../src/main/services/db-maintenance.service.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
-import type { DesktopNovelMasterRuntime } from "../src/main/runtime/types.js";
+import type { DesktopNovelMasterRuntime } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { setupDesktopDbTestEnv, teardownDesktopDbTestEnv } from "./desktop-db-test-env.js";
 
 function abortedScope(): AbortScope {
@@ -74,3 +75,4 @@ describe("六类长任务 doWork 的入口检查点（T-S15）", () => {
         assert.deepEqual(outcome, CANCELLED);
     });
 });
+

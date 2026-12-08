@@ -11,8 +11,8 @@
  */
 
 import type { VfsEntryKind } from "@/internal/domain/model/vfs/vfs-entry.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 
 export type ParsedFsCommand =
     | { readonly kind: "rm"; readonly path: string; readonly recursive: boolean }
@@ -144,15 +144,6 @@ export const FsCommand = {
             case "cp":
                 return { mutating: true, paths: [parsed.value.from, parsed.value.to] };
         }
-    },
-
-    /**
-   * 突变 fs 子命令返回 true；`ls` 只读。
-   *
-   * @remarks 接收结构化 input（`unknown`），与 {@link FsCommand.classify} 语义一致。
-   */
-    isMutating(input: unknown): boolean {
-        return FsCommand.classify(input).mutating;
     },
 
     requireField(value: string | undefined, field: string): Result<string, AppError> {

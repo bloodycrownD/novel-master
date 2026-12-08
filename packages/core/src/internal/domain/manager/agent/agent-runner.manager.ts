@@ -4,23 +4,23 @@
  * @module domain/manager/agent/agent-runner
  */
 
-import { assert } from "@/internal/common/assert.js";
-import { Text } from "@/internal/common/text.js";
-import { VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";
-import type { ChatMessageData, ChatMessageHeader, MessageContent } from "@/internal/domain/model/chat/message.js";
-import type { ToolResultBlock as ChatToolResultBlock, ToolUseBlock } from "@/internal/domain/model/chat/content-block.js";
-import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
+import { assert } from "@/api/common/assert.js";
+import { Text } from "@/api/common/text.js";
+import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
+import type { ChatMessageData, ChatMessageHeader, MessageContent } from "@/api/model/chat/message.js";
+import type { ToolResultBlock as ChatToolResultBlock, ToolUseBlock } from "@/api/model/chat/content-block.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentSession } from "./chat-agent-session.manager.js";
 import { DoomLoopDetector } from "@/internal/domain/component/agent/doom-loop.js";
 import { ToolResultBlock } from "@/internal/domain/manager/tool/build-tool-result-block.manager.js";
 import { ToolUseMutation } from "@/internal/domain/component/tool/tool-use-mutates-workspace.js";
-import type { AgentRunResult, ModelRoundSummary } from "@/internal/domain/model/agent/agent-run-result.js";
+import type { AgentRunResult, ModelRoundSummary } from "@/api/model/agent/agent-run-result.js";
 import type { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
 import { ToolRunner, type ParallelToolOutcome, type ToolCall } from "@/internal/domain/manager/tool/tool-runner.manager.js";
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import { AppError, AppErrorOps } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { Outcome } from "@/internal/errors/outcome.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { DefaultMessageCheckpointService } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import { ToolDefinitions } from "@/internal/domain/repo/llm/tool-definitions.js";
@@ -29,27 +29,27 @@ import { OrphanToolResults } from "@/internal/domain/manager/prompt/normalize-or
 import { ThinkingContext } from "@/internal/domain/manager/prompt/apply-thinking-context-for-llm.manager.js";
 import { LlmExport } from "@/internal/domain/manager/prompt/normalize-for-llm-export.manager.js";
 import { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
-import type { EffectiveSkill } from "@/internal/domain/component/effective-skills/effective-skills.js";
-import type { SkillDomain } from "@/internal/domain/model/skills/skill.schema.js";
+import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
+import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
 import type { SkillFileContent, SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
 import { LlmProtocol } from "@/internal/domain/manager/provider/infer-llm-protocol-from-model-id.manager.js";
 import type { ProviderRepository } from "@/internal/domain/repo/provider/port/provider.port.js";
 import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
-import type { AbortScope, LongTaskHooks } from "@/internal/domain/component/abort/abort-scope.js";
+import type { AbortScope, LongTaskHooks } from "@/api/model/abort/abort-scope.js";
 import { EphemeralOverlayAgentSession } from "./ephemeral-overlay-agent-session.manager.js";
 import type { AgentStreamRegistry } from "./agent-stream-registry.manager.js";
-import type { SimpleEventBus } from "@/internal/common/events.js";
+import type { SimpleEventBus } from "@/api/common/events.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import { WorkplaceDisplayAssembler, type AssembleWorkplaceDisplayDeps, type AssembleWorkplaceDisplayOptions } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
 
-import type { CompactionConditionEvaluator } from "@/internal/bootstrap/compaction-conditions/compaction-factory.js";
+import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
-import type { MessageAttachment } from "@/internal/domain/model/chat/message-attachment.schema.js";
-import type { ChatSession } from "@/internal/domain/model/chat/session.js";
+import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
+import type { ChatSession } from "@/api/model/chat/session.js";
 import {
     EVENT_AGENT_RUN_FAILED,
     EVENT_AGENT_RUN_FINISHED,
@@ -59,15 +59,15 @@ import {
     EVENT_AGENT_STREAM_THINKING_DELTA,
     EVENT_AGENT_STREAM_TOOL_USE,
     EVENT_AGENT_STREAM_USAGE,
-} from "@/internal/domain/model/events/event-types.js";
+} from "@/api/model/events/event-types.js";
 import type { LlmStreamEvent } from "@/internal/domain/model/llm/llm-protocol-types.js";
-import { Random } from "@/internal/common/random.js";
+import { Random } from "@/api/common/random.js";
 import { DEFAULT_AGENT_MAX_STEPS } from "@/internal/domain/component/agent/agent-run-max-steps.js";
 
 const log = LogFactory.create("agent.runner");
 
 /**
- * Agent runner 的运行入参（原 api/service/agent/port.js 随迁；`AgentRunner` 端口接口随裁定二降级删除，本类即实现与契约本体）。
+ * Agent runner 的运行入参（原 api/service/agent/port 随迁；`AgentRunner` 端口接口随裁定二降级删除，本类即实现与契约本体）。
  */
 export interface AgentRunOptions {
     readonly definition: AgentDefinition;
@@ -449,7 +449,7 @@ export class DefaultAgentRunner {
                 const assembleDeps: AssembleWorkplaceDisplayDeps = { sessionKkv: this.deps.sessionKkv, workplace: wt, vfs: this.deps.toolCtx.vfs, layout: options.definition.prompts };
                 const assembleOptions: AssembleWorkplaceDisplayOptions = {
                     kkvSessionId: session.kkvScopeSessionId,
-                    checkpoint: () => (signal?.aborted === true ? { kind: "cancelled", reason: "user-stop" } : null),
+                    checkpoint: () => AbortScopeFactory.interruptOf(signal),
                 };
                 const assembled = await WorkplaceDisplayAssembler.assemble(session.workplaceScopeSessionId, assembleDeps, assembleOptions);
                 if (assembled.kind === "cancelled" || assembled.kind === "replaced") {

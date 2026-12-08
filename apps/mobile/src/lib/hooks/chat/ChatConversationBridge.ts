@@ -43,7 +43,7 @@ import type {
     TranscriptStreamDeltaPayload,
     TranscriptStreamResetPayload,
     TranscriptStreamStatusPayload,
-} from '../../service/chat/ChatTranscriptBridge';
+} from '../../model/chat/ChatTranscriptBridge';
 // 主题键集的唯一真源在 web 侧 shared/host-theme——本文件与 web 侧 model 都从这里取，
 // 不再各抄一份（原先两份手抄零约束，宿主加 token 时都不红）。
 //
@@ -205,7 +205,7 @@ type ConversationDecodeResult =
     | {readonly ok: true; readonly message: ConversationUpstreamEnvelope}
     | {readonly ok: false; readonly reason: ConversationDecodeFailure};
 
-export namespace ChatConversationBridge {
+export const ChatConversationBridge = {
     /**
    * 宽松 decoder（spec §合成 dispatcher 契约第 1 条，**自带、禁止复用
    * `decodeTranscriptToHost`**）。
@@ -220,7 +220,7 @@ export namespace ChatConversationBridge {
    *   「宽松放行、宿主不消费」处理，校验即丢消息反而掩盖问题。
    */
     // prettier-ignore
-    export function decodeConversationUpstream(raw: unknown): ConversationDecodeResult {
+    decodeConversationUpstream(raw: unknown): ConversationDecodeResult {
         let parsed: unknown = raw;
         if (typeof raw === 'string') {
             try {
@@ -247,18 +247,18 @@ export namespace ChatConversationBridge {
                 payload: Guards.isRecord(parsed.payload) ? parsed.payload : {},
             },
         };
-    }
+    },
 
     /** ready 携带的能力清单（缺省/非数组 → 空清单；「未声明 = 不支持」是硬约定）。 */
     // prettier-ignore
-    export function readReadyCapabilities(payload: Record<string, unknown>): readonly string[] {
+    readReadyCapabilities(payload: Record<string, unknown>): readonly string[] {
         const raw = payload.capabilities;
         return Array.isArray(raw) ? (raw as readonly string[]) : [];
-    }
+    },
 
     /** `scrollSnapshot` → 滚动缓存快照（schema 版本不符返回 null；与旧宿主同口径）。 */
     // prettier-ignore
-    export function parseConversationScrollSnapshot(message: ConversationUpstreamEnvelope, schemaVersion: number): ChatTranscriptScrollSnapshot | null {
+    parseConversationScrollSnapshot(message: ConversationUpstreamEnvelope, schemaVersion: number): ChatTranscriptScrollSnapshot | null {
         if (message.type !== 'scrollSnapshot') {
             return null;
         }
@@ -279,5 +279,5 @@ export namespace ChatConversationBridge {
             offsetY,
             nearBottom,
         };
-    }
-}
+    },
+} as const;

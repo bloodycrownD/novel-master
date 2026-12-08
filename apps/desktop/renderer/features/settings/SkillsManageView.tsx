@@ -133,6 +133,20 @@ export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
         nav.push("skillDetail");
     };
 
+    /** 逐个删除技能引用；失败即停并提示，收口后退出批量态并刷新列表。 */
+    const deleteSkillRefs = useCallback(async (refs: SkillRefDto[]): Promise<void> => {
+        for (const ref of refs) {
+            const res = await ipcSkillsDelete(ref);
+            if (!res.ok) {
+                showToast(res.error.message);
+                break;
+            }
+        }
+        batch.exit();
+        showToast(coreT({key: "ui.skills.deleted_done"}));
+        await reload();
+    }, [batch, reload]);
+
     const menuItems = useMemo((): ContextMenuItem[] => {
         if (menu == null) {
             return [];
@@ -172,6 +186,7 @@ export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
             return;
         }
         if (action === "export-zip") {
+            // nm-style: keep-iife — 本分支源码形态被 test/skills-manage-export-menu.test.ts 源码断言锁死（`current.ref.*` 调用契约），提成具名函数会改写匹配串破坏守卫，故保留 IIFE 壳
             void (async () => {
                 // 技能 ZIP directoryPath = 技能根（IPC 取）join 技能名——界面不自拼
                 // 技能根模板（vfs-path-interface §5.4）。
@@ -379,18 +394,7 @@ export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
                     if (!target) {
                         return;
                     }
-                    void (async () => {
-                        for (const ref of target.refs) {
-                            const res = await ipcSkillsDelete(ref);
-                            if (!res.ok) {
-                                showToast(res.error.message);
-                                break;
-                            }
-                        }
-                        batch.exit();
-                        showToast(coreT({key: "ui.skills.deleted_done"}));
-                        await reload();
-                    })();
+                    void deleteSkillRefs(target.refs);
                 }}
                 onCancel={() => setDeleteConfirm(null)}
             />

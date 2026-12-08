@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  IncrementalTokenCounter  } from "../../../src/internal/infra/tokenizer/logic/incremental-token-counter.js";
-import {  LogFactory  } from "@novel-master/core/log";
+import { LogFactory } from "@novel-master/core/common";
 
 /** 注入依赖类型（模块不再导出，从工厂签名推导）。 */
 type IncrementalTokenCounterDeps = Parameters<typeof IncrementalTokenCounter.create>[0];

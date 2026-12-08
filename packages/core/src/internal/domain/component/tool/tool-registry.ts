@@ -4,7 +4,7 @@
  * @module domain/component/tool/tool-registry
  */
 
-import { assert } from "@/internal/common/assert.js";
+import { assert } from "@/api/common/assert.js";
 import type { RegisteredTool } from "../../model/tool/tool.js";
 
 /**

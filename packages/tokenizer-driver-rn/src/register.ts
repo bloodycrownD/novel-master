@@ -10,9 +10,9 @@
  *
  * @module register
  */
-import { TokenizerFamilyRegistry } from "@novel-master/core/nmtp";
-import type { TokenCounterFactoryDeps } from "@novel-master/core/nmtp";
-import type { TokenizerFamily } from "@novel-master/core/tokenizer";
+import { TokenizerFamilyRegistry } from "@novel-master/core/driver/nmtp";
+import type { TokenCounterFactoryDeps } from "@novel-master/core/driver/nmtp";
+import type { TokenizerFamily } from "@novel-master/core/driver/nmtp";
 import { AndroidNativeBridge } from "./android-native-bridge.js";
 import { ApproximationCounter } from "./impl/approximation-counter.js";
 import { NativeFamilyCounter } from "./impl/native-family-counter.js";

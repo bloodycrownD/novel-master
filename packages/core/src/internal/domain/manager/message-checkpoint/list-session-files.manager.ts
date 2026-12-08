@@ -9,10 +9,10 @@
  * @module domain/manager/message-checkpoint/list-session-files
  */
 
-import { assert } from "@/internal/common/assert.js";
+import { assert } from "@/api/common/assert.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
-import { VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";
-import { Path } from "@/internal/common/path.js";
+import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
+import { Path } from "@/api/common/path.js";
 import { CheckpointPayload, type CheckpointPayloadRecord } from "../../component/message-checkpoint/checkpoint-payload.js";
 import type { SessionFileHead } from "../../model/message-checkpoint/message-checkpoint.js";
 

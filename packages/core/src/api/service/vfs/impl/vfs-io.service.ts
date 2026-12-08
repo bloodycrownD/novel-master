@@ -9,9 +9,9 @@
  */
 
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import { CHARACTER_CARD_MAX_INPUT_BYTES } from "@/internal/domain/model/character-card/character-card-limits.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import { CHARACTER_CARD_MAX_INPUT_BYTES } from "@/api/model/vfs/character-card-limits.js";
 import { VfsZipPath } from "@/internal/domain/component/zip/vfs-zip-path.js";
 import type {
     BatchApplyOptions,

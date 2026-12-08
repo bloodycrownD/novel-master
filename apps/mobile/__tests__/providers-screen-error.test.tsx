@@ -9,7 +9,7 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 
 jest.mock('@/ui/theme/ThemeContext', () => {
     const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
@@ -58,7 +58,7 @@ jest.mock('@/lib/service/services', () => ({
 }));
 
 import {ProvidersScreen} from '@/screens/providers/ProvidersScreen';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {treeText, UiHost} from './helpers/ui-test-utils';
 
 /** 状态视图（ListStateView）节点；没有渲染出来时返回 undefined。 */

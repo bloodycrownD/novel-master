@@ -45,21 +45,21 @@ function settle(choice: AppConfirmChoice): void {
     complete?.(choice);
 }
 
-export namespace AppConfirm {
-    export function registerSink(next: AppConfirmSink | null): void {
+export const AppConfirm = {
+    registerSink(next: AppConfirmSink | null): void {
         confirmSlot.sink = next;
         // 宿主卸载时挂着的弹窗随之消失：等不到用户选择，按「无选择」收场。
         if (next == null) {
             settle(null);
         }
-    }
+    },
 
     /**
      * 弹确认框并等用户选择。并发语义：同一时刻只展示一个弹窗，后到的覆盖
      * 先到的（先到的按 null 收场）——不排队，避免过期确认框在上下文已移动后
      * 又冒出来；调用方对 null 一律按「用户没确认」处理，安全。
      */
-    export function confirm(request: AppConfirmRequest): Promise<AppConfirmChoice> {
+    confirm(request: AppConfirmRequest): Promise<AppConfirmChoice> {
         return new Promise(resolve => {
             if (confirmSlot.sink == null) {
                 resolve(null);
@@ -72,5 +72,5 @@ export namespace AppConfirm {
             };
             confirmSlot.sink(request, confirmSlot.pending);
         });
-    }
-}
+    },
+} as const;

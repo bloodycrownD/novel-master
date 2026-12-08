@@ -4,7 +4,7 @@
  * @module domain/component/agent/stored-config-validity/build-default-agent-definition
  */
 
-import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 
 export const DefaultAgentDefinition = {
     /**

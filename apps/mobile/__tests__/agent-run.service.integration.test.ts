@@ -1,9 +1,9 @@
 import {describe, expect, it, jest} from '@jest/globals';
-import {AppErrorOps} from '@novel-master/core/errors';
-import {ErrorMessage} from '@novel-master/core/i18n';
+import {AppErrorOps} from '@novel-master/core/common';
+import {ErrorMessage} from '@novel-master/core/common';
 
-import {coreT} from '@/i18n/core';
-import {AgentRunService} from '@/lib/service/agents/agent-run.service'
+import {coreT} from '@/lib/infra/i18n/core';
+import {AgentRunService} from '@/lib/service/agents/impl/agent-run.service'
 
 function baseRuntime(overrides: Partial<any> = {}) {
     return {

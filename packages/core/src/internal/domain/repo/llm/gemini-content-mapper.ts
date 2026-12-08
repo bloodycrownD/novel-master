@@ -4,12 +4,12 @@
  * @module domain/repo/llm/gemini-content-mapper
  */
 
-import { Guards } from "@/internal/common/guards.js";
+import { Guards } from "@/api/common/guards.js";
 import { MessageBodyText } from "@/internal/domain/component/chat/content/message-body-text.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { ContentBlock, ToolResultBlock, ToolUseBlock } from "@/internal/domain/model/chat/content-block.js";
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { ContentBlock, ToolResultBlock, ToolUseBlock } from "@/api/model/chat/content-block.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { LlmToolDefinition } from "@/internal/domain/model/llm/llm-protocol-types.js";
 
 type GeminiPart = Record<string, unknown>;
@@ -202,7 +202,10 @@ export const GeminiMapper = {
         return blocks;
     },
 
-    /** Session history → Gemini `contents[]`. */
+    /**
+     * Session history → Gemini `contents[]`.
+     * nm-style: keep-public — 会话历史 → Gemini contents 的翻译表（toolUseLookup 工具配对、orphaned tool_result 合成 functionCall、functionResponse 首件合并等协议口径）由本方法承载；唯一生产调用方 gemini.adapter 的请求装配单点消费，测试直钉翻译语义。
+     */
     chatMessagesToContents(messages: readonly ChatMessageData[], options: ChatMessagesToGeminiContentsOptions = {}): Result<GeminiContent[], AppError> {
         const out: GeminiContent[] = [];
         const lookupSource = options.toolLookupMessages != null && options.toolLookupMessages.length > 0 ? options.toolLookupMessages : messages;
@@ -282,7 +285,10 @@ export const GeminiMapper = {
         return Result.ok(merged);
     },
 
-    /** NM tool definitions → Gemini `tools` array entry. */
+    /**
+     * NM tool definitions → Gemini `tools` array entry.
+     * nm-style: keep-public — 领域工具定义 → Gemini functionDeclarations wire 形状的翻译契约；唯一生产调用方 gemini.adapter 的请求装配单点消费。
+     */
     toolsToFunctionDeclarations(tools: readonly LlmToolDefinition[]): unknown[] {
         return [
             {

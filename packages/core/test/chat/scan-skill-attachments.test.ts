@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AttachmentScanner  } from "../../src/internal/domain/component/chat/attachment/attachment-scanner.js";
-import type { MessageAttachment } from "../../src/internal/domain/model/chat/message-attachment.schema.js";
+import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 
 describe("scanSkillAttachments (T-SK11)", () => {
     it("正文含 `$技能名` → skillAttach 附件（无 path，skillName/name 同值，token 保留）", () => {

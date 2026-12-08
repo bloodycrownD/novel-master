@@ -6,16 +6,16 @@
  */
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
-import type {WorkplaceListRow} from '@novel-master/core/workplace';
-import {VfsRoots} from '@novel-master/core/vfs';
+import type {WorkplaceListRow} from '@novel-master/core/model/workplace';
+import {VfsRoots} from '@novel-master/core/model/vfs';
 import {useUnistyles} from 'react-native-unistyles';
 import {AppModal} from '@/ui/dialog/AppModal';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {fileReferencePickerStyles} from '@/styles/components/vfs/file-reference-picker.styles';
 import {FormatError} from '@/lib/errors/format-error';
-import {FilesService} from '@/lib/service/files/files.service';
+import {FilesService} from '@/lib/service/files/impl/files.service';
 import {VfsRowMapper, parentLogicalPath} from '@/lib/logic/vfs/vfs-row-mapper';
-import {composerAtPath} from '@/lib/logic/chat/composer-at-path';
+import {ChatParts} from '@/lib/logic/chat/composer-at-path';
 
 type Props = {
     visible: boolean;
@@ -26,17 +26,17 @@ type Props = {
     onConfirm: (atPathTokens: string[]) => void;
 };
 
-export {composerAtPath};
+export {ChatParts};
 
 // 偏离登记：文件名 FileReferencePicker 与组件同名，tsx helper namespace 不得撞组件名，
 // 按内容主体（picker 子行过滤）起名 PickerRows；成员名不含完整主体词干，保留全名。
-export namespace PickerRows {
+export const PickerRows = {
     /** 当前目录下的直子行（不含 cwd 自身；目录与文件均显示，含隐藏文件）。 */
-    export function listPickerChildRows(rows: readonly WorkplaceListRow[], currentPath: string): WorkplaceListRow[] {
+    listPickerChildRows(rows: readonly WorkplaceListRow[], currentPath: string): WorkplaceListRow[] {
         return rows.filter(r => VfsRowMapper.isDirectChild(currentPath, r.path));
-    }
+    },
 
-    export function toggleInSet(prev: Set<string>, path: string): Set<string> {
+    toggleInSet(prev: Set<string>, path: string): Set<string> {
         const next = new Set(prev);
         if (next.has(path)) {
             next.delete(path);
@@ -44,8 +44,8 @@ export namespace PickerRows {
             next.add(path);
         }
         return next;
-    }
-}
+    },
+} as const;
 
 export function FileReferencePicker(props: Props) {
     const {visible, onClose} = props;
@@ -111,7 +111,7 @@ export function FileReferencePicker(props: Props) {
     };
 
     const handleConfirm = () => {
-        const tokens = composerAtPath.tokensFromPickerSelection(selectedDirs, selectedFiles);
+        const tokens = ChatParts.atPathTokensFromPickerSelection(selectedDirs, selectedFiles);
         if (!tokens.ok) {
             setError(FormatError.format(tokens.error));
             return;

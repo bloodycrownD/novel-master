@@ -16,7 +16,7 @@
  */
 
 /** One highlight segment: a slice of the tested text + whether it matched. */
-interface SmartSortHighlightSegment {
+export interface SmartSortHighlightSegment {
     readonly text: string;
     readonly matched: boolean;
 }
@@ -38,6 +38,8 @@ export const SmartSortHighlight = {
    *
    * matches 需按出现顺序排列（matchAll 天然有序）；入参用 `{index, text}`
    * 最小结构，各端携带自有 match 形态也能直接复用本切分逻辑。
+   *
+   * nm-style: keep-public — 双端高亮切分的收敛单源（review-full/C-1 单源化产物：desktop/mobile 原各持一份同构副本），原生偏移不漂移 / 零宽匹配不进段 / 尾段省略三条语义由模块头钉死；两端经公开入口消费本切分，内联即重新分叉。
    */
     splitSegments(text: string, matches: readonly SmartSortHighlightMatchInput[]): SmartSortHighlightSegment[] {
         const segments: SmartSortHighlightSegment[] = [];

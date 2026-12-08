@@ -25,7 +25,11 @@
  *
  * @module tokenizer-driver-rn/impl/encoding-cache
  */
-import { EncodingRegistry, TokenizerTextCount } from "@novel-master/core/tokenizer";
+import { EncodingRegistry } from "@novel-master/core/driver/nmtp";
+import { createPromptUsage } from "@novel-master/core/factory";
+
+const promptUsage = createPromptUsage();
+
 import { Tiktoken } from "js-tiktoken/lite";
 import * as cl100kRanksModule from "js-tiktoken/ranks/cl100k_base";
 import * as o200kRanksModule from "js-tiktoken/ranks/o200k_base";
@@ -91,7 +95,7 @@ export namespace EncodingCache {
         if (encoding == null) {
             return null;
         }
-        return TokenizerTextCount.count((chunk) => encoding.encode(chunk).length, text);
+        return promptUsage.countText((chunk) => encoding.encode(chunk).length, text);
     }
 
     /**

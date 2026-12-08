@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it, mock } from "node:test";
 import { Maintenance } from "../../src/internal/infra/task-scheduler/maintenance-registry.js";
 import { BlobGcTask } from "../../src/internal/domain/manager/maintenance/blob-gc.manager.js";
-import { SkillsServiceFactory } from "../../src/internal/bootstrap/skills/create-skills-service.js";
+import { SkillsServiceFactory } from "../../src/api/factory/skills/create-skills-service.js";
 import { VfsZipIoManager } from "../../src/internal/domain/manager/vfs/vfs-zip-io.manager.js";
 import { CharacterCardImportManager } from "../../src/internal/domain/manager/vfs/character-card-import.manager.js";
 import { VfsBatchIoManager } from "../../src/internal/domain/manager/vfs/vfs-batch-io.manager.js";

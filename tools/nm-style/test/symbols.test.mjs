@@ -245,7 +245,7 @@ alpha();
 `,
         ),
         unit(
-          "packages/core/src/public/reexport.ts",
+          "packages/core/src/api/reexport.ts",
           `
 import { alpha } from "./a";
 alpha();
@@ -255,7 +255,7 @@ alpha();
       { snapshotDir },
     );
     const [alpha] = index.find("alpha", null);
-    // named(1) + as 别名(1) + namespace import(1) = 3 个生产调用点；测试文件进 test 桶；core/public 两个都不算
+    // named(1) + as 别名(1) + namespace import(1) = 3 个生产调用点；测试文件进 test 桶；core/api 两个都不算
     assert.deepEqual(index.globalRefs(alpha), refs(3, 0, 1, 0));
     const [ping] = index.find("ping", "Store");
     assert.deepEqual(index.globalRefs(ping), refs(2, 0, 0, 0)); // b.ts 直链 + d.ts namespace 链
@@ -271,7 +271,7 @@ alpha();
     // isProductionPath 口径抽检
     assert.equal(isProductionPath("packages/demo/src/a.ts"), true);
     assert.equal(isProductionPath("apps/desktop/renderer/main.ts"), true);
-    assert.equal(isProductionPath("packages/core/src/public/reexport.ts"), false);
+    assert.equal(isProductionPath("packages/core/src/api/reexport.ts"), false);
     assert.equal(isProductionPath("packages/demo/test/e.test.ts"), false);
     assert.equal(isProductionPath("scripts/tool.mjs"), false);
   } finally {

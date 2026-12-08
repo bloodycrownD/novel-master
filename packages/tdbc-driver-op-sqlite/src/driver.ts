@@ -4,8 +4,8 @@
  * @module tdbc-driver-op-sqlite/driver
  */
 
-import type { OpenOptions, TdbcConnection, TdbcDriver } from "@novel-master/core";
-import { TdbcError } from "@novel-master/core";
+import type { OpenOptions, TdbcConnection, TdbcDriver } from "@novel-master/core/driver/tdbc";
+import { TdbcError } from "@novel-master/core/driver/tdbc";
 import type { OpSqliteAdapter } from "./adapter.js";
 import { OpSqliteConnection } from "./connection.js";
 

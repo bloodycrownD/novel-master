@@ -5,12 +5,13 @@
  */
 
 import { z } from "zod";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { AgentPromptLayoutWire } from "@/internal/domain/model/prompt/agent-prompt-layout-wire.js";
 import { AgentPromptLayoutValidate } from "@/internal/domain/model/prompt/validate-agent-prompt-layout.js";
+import { AgentPromptLayoutNormalize } from "@/internal/domain/model/prompt/normalize-agent-prompt-layout.js";
 import { AgentDefinitionPreprocess } from "./agent-definition-preprocess.js";
-import type { AgentDefinition } from "./agent-definition.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 
 /**
  * 文本块 wire 值 schema：剥 lifecycle 键后 strict 解析。
@@ -47,15 +48,32 @@ const promptsObjectShape = {
 const promptsObjectSchema = z.object(promptsObjectShape).strict();
 
 export const promptsDocumentSchema = z.preprocess((raw, ctx) => {
-    const stripped = AgentDefinitionPreprocess.stripLegacyPrompts(raw);
-    if (!stripped.ok) {
+    const fail = (error: AppError): never => {
         // zod 回调签名由框架锁定，无法返 Result（五期门⑦同款）：removed-feature
         // 拦截的域 AppError 挂进 issue params 走**数据通道**出 zod 管道，decode()
         // 失败分支原样提取进 Err——key / detail 零漂移。
-        ctx.addIssue({ code: "custom", message: stripped.error.message, params: { appError: stripped.error } });
+        ctx.addIssue({ code: "custom", message: error.message, params: { appError: error } });
         return z.NEVER;
+    };
+    if (raw == null || typeof raw !== "object" || Array.isArray(raw)) {
+        return raw;
     }
-    return stripped.value;
+    const record = raw as Record<string, unknown>;
+    // prompts 区 removed-feature 拦截 + persist 旧 worktree 块剥离。
+    if ("blocks" in record) {
+        return fail(new AppError("AGENT_INVALID_SCHEMA", { detail: "prompts.blocks is removed; use prompts.system / persist / dynamic" }));
+    }
+    if ("regions" in record) {
+        return fail(new AppError("AGENT_INVALID_SCHEMA", { detail: "prompts.regions is not supported; use prompts.system / persist / dynamic" }));
+    }
+    if ("chat" in record) {
+        return fail(new AppError("AGENT_INVALID_SCHEMA", { detail: "prompts.chat is not supported; chat is a runtime slot only" }));
+    }
+    const persist = record.persist;
+    if (persist == null || typeof persist !== "object" || Array.isArray(persist)) {
+        return raw;
+    }
+    return { ...record, persist: AgentPromptLayoutNormalize.stripLegacyWorktreeBlocksFromPersistMap(persist as Record<string, unknown>) };
 }, promptsObjectSchema);
 
 const agentToolPolicyDocumentSchema = z.object({ allow: z.array(z.string().min(1)).optional(), deny: z.array(z.string().min(1)).optional() }).strict();
@@ -86,14 +104,26 @@ export const agentDefinitionDocumentSchema = z.object(agentDefinitionDocumentSha
 type AgentDefinitionDocument = z.infer<typeof agentDefinitionDocumentSchema>;
 
 const agentDefinitionWireSchema = z.preprocess((raw, ctx) => {
-    const stripped = AgentDefinitionPreprocess.stripLegacyAgentWire(raw);
-    if (!stripped.ok) {
+    const fail = (error: AppError): never => {
         // 数据通道同款（见 promptsDocumentSchema）：preferredModelId / legacy nested
         // model 拦截的 AppError 原样进 decode() 的 Err。
-        ctx.addIssue({ code: "custom", message: stripped.error.message, params: { appError: stripped.error } });
+        ctx.addIssue({ code: "custom", message: error.message, params: { appError: error } });
         return z.NEVER;
+    };
+    if (raw == null || typeof raw !== "object" || Array.isArray(raw)) {
+        return raw;
     }
-    return stripped.value;
+    const record = raw as Record<string, unknown>;
+    // 根文档 wire 预处理：preferredModelId / legacy nested model 拦截。
+    if ("preferredModelId" in record) {
+        return fail(new AppError("AGENT_INVALID_SCHEMA", { detail: "preferredModelId is removed; use optional model: <savedModelId UUID>" }));
+    }
+    const model = record.model;
+    if (model != null && typeof model === "object" && !Array.isArray(model)) {
+        return fail(new AppError("AGENT_INVALID_SCHEMA", { detail: "legacy nested model block is not supported" }));
+    }
+    // subagentCallable 已废弃且功能未发布，无旧数据需兼容：strict schema 直接拒绝。
+    return raw;
 }, agentDefinitionDocumentSchema);
 
 /** Domain parser: wire document → {@link AgentDefinition}（toWire 由下面的 {@link agentDefinitionSchema} 挂载）。 */

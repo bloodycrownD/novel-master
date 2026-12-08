@@ -26,7 +26,7 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { DbBackupService } from "../src/main/services/db-backup.service.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
-import { DesktopDbPath } from "../src/main/runtime/resolve-db-path.js";
+import { DesktopDbPath } from "../src/main/runtime/desktop-runtime-singleton.js";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
@@ -254,3 +254,4 @@ describe("db-backup 导入吞错治理 (S-CS-07) + 换代信号 (S-CS-01)", () =
         assert.equal(position, 0);
     });
 });
+

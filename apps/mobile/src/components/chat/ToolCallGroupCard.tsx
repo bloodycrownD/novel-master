@@ -4,9 +4,9 @@
 import React from 'react';
 import {Text} from 'react-native';
 import {CollapsibleCard} from '@/ui/card/CollapsibleCard';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {toolCallGroupCardStyles} from '@/styles/components/chat/tool-call-group-card.styles';
-import type {SkillToolRef} from '@novel-master/core/chat';
+import type {SkillToolRef} from '@novel-master/core/model/chat';
 import type {ToolCallView} from '../../lib/logic/chat/message-blocks';
 import {ToolCallCard} from './ToolCallCard';
 

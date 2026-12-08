@@ -7,10 +7,10 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useFocusEffect, useNavigation, useRoute} from '@react-navigation/native';
 import type {RouteProp} from '@react-navigation/native';
-import {SavedModelSettings, THINKING_LEVEL_SELECT_OPTIONS, TOKEN_COUNTER_MODE_SELECT_OPTIONS, type ModelSamplingParams, type SavedModel, type SavedModelSettingsPatch} from '@novel-master/core/provider';
-import {type LlmProtocolKind} from '@novel-master/core/llm-protocol';
-import {type TokenizerOverride} from '@novel-master/core/tokenizer';
-import {Result} from '@novel-master/core/errors';
+import {SavedModelSettings, THINKING_LEVEL_SELECT_OPTIONS, TOKEN_COUNTER_MODE_SELECT_OPTIONS, type ModelSamplingParams, type SavedModel, type SavedModelSettingsPatch} from '@novel-master/core/model/provider';
+import {type LlmProtocolKind} from '@novel-master/core/driver/llm-protocol';
+import {type TokenizerOverride} from '@novel-master/core/model/tokenizer';
+import {Result} from '@novel-master/core/common';
 import {SamplingForm} from '@/components/provider/SamplingForm';
 import {Services} from '@/lib/service/services';
 import {AppConfirm} from '@/lib/app-confirm';
@@ -20,7 +20,7 @@ import type {LineIconName} from '@/ui/icons/line-icons';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceGroupHeader} from '@/ui/preference-row/PreferenceGroupHeader';
@@ -63,7 +63,7 @@ export function ModelSamplingScreen() {
         setLoading(true);
         try {
             const got = await Services.get().providers.providerModels.getSavedById(savedModelId);
-            // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch toast（React 回调，调用方改不动）
+            // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch toast（多步回源共用一个失败出口；React 回调，调用方改不动）
             if (!got.ok) throw got.error;
             if (got.value == null) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), coreT({key: "ui.sampling.model_missing"})), {kind: 'error'});
@@ -139,7 +139,7 @@ export function ModelSamplingScreen() {
         setResetting(true);
         try {
             const updated = await Services.get().providers.providerModels.resetContextWindowToDefault(savedModelId);
-            // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch toast（React 回调，调用方改不动）
+            // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch toast（多步回源共用一个失败出口；React 回调，调用方改不动）
             if (!updated.ok) throw updated.error;
             const cleared = await Services.get().providers.providerModels.updateSettings(savedModelId, {sampling: {enabled: false}});
             // nm-throw: keep — UI 回调解包边界：同上，交本地 catch toast

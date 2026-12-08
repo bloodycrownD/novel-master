@@ -22,7 +22,7 @@ import {useTheme} from '@/ui/theme/ThemeContext';
 import {composerInputWebViewStyles} from '@/styles/components/chat/composer-input-web-view.styles';
 import {COMPOSER_INPUT_WEBVIEW_PACKAGE_ID} from '@/lib/logic/webview-host/composer-input/uri';
 import {HostThemeMapping} from '@/lib/logic/webview-host/host-theme-from-tokens';
-import {WebviewAssetUri} from '@/lib/platform/webview-asset-uri';
+import {WebviewAssetUri} from '@/lib/utils/webview-asset-uri';
 import {COMPOSER_INPUT_BRIDGE_VERSION, composerInputBridge, type ComposerInputMetrics, type ComposerInputMode, type ComposerInputSelection, type ComposerInputTheme as ComposerInputThemeData, type HostToComposerInputMessage} from '@/lib/hooks/chat/ComposerInputBridge';
 
 /**
@@ -74,12 +74,12 @@ export type ComposerInputWebViewHandle = {
 // 偏离登记：文件名 ComposerInputWebView 与组件同名，tsx helper namespace 不得撞组件名，
 // 按任务提示用主题主体名 ComposerInputTheme（与同名 type 值/类型空间分离共存）；
 // toNativeSelectionEvent 语义上属选区事件包装，随文件级 namespace 收容。
-export namespace ComposerInputTheme {
+export const ComposerInputTheme = {
     /** 主题组装：全量宿主主题（`hostThemeFromTokens`）取 composer 子集（胶囊 = primary 字 + primaryMuted 底）。 */
-    export function fromTokens(tokens: ThemeTokens): ComposerInputThemeData {
+    fromTokens(tokens: ThemeTokens): ComposerInputThemeData {
         const {background, text, textSecondary, primary, primaryMuted, selection} = HostThemeMapping.fromTokens(tokens);
         return {background, text, textSecondary, primary, primaryMuted, selection};
-    }
+    },
 
     /**
    * web 上报的选区 → RN 事件形状（`nativeEvent.selection`，ChatComposer 的 setCursor 链）。
@@ -87,22 +87,14 @@ export namespace ComposerInputTheme {
    * `TextInputSelectionChangeEventData` 的 target 等字段为 TextInput 专属，RN 侧两壳
    * 只消费 `nativeEvent.selection`，这里按 main 版口径整体断言类型。
    */
-    export function toNativeSelectionEvent(selection: ComposerInputSelection): NativeSyntheticEvent<TextInputSelectionChangeEventData> {
+    toNativeSelectionEvent(selection: ComposerInputSelection): NativeSyntheticEvent<TextInputSelectionChangeEventData> {
         return {
             nativeEvent: {
                 selection: {start: selection.start, end: selection.end},
             },
         } as NativeSyntheticEvent<TextInputSelectionChangeEventData>;
-    }
-
-    function finiteOrNull(value: unknown): number | null {
-        return typeof value === 'number' && Number.isFinite(value) ? value : null;
-    }
-
-    function sameSelection(a: ComposerInputSelection | null, b: ComposerInputSelection | null): boolean {
-        return a != null && b != null && a.start === b.start && a.end === b.end;
-    }
-}
+    },
+} as const;
 
 export const ComposerInputWebView = forwardRef<ComposerInputWebViewHandle, ComposerInputWebViewProps>(function ComposerInputWebView(props, ref) {
     const {mode, value, onChangeText, onSelectionChange, disabled = false, selection = null, metrics, placeholder = '', theme, testID, style} = props;

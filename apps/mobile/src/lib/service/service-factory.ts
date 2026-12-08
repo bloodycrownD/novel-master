@@ -6,23 +6,23 @@ import {agentActivity} from '@/lib/manager/agent-activity';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
-import {createAgentsService} from './agents/agents.service';
-import {createAppearanceService} from './appearance/appearance.service';
-import {createChatConfigService} from './chat-config/chat-config.service';
-import {createCloudSyncService} from './cloud-sync/cloud-sync.service';
-import {createMcpService} from './mcp/mcp.service';
-import {createProvidersService} from './providers/providers.service';
+import {createAgentsService} from './agents/impl/agents.service';
+import {createAppearanceService} from './appearance/impl/appearance.service';
+import {createChatConfigService} from './chat-config/impl/chat-config.service';
+import {createCloudSyncService} from './cloud-sync/impl/cloud-sync.service';
+import {createMcpService} from './mcp/impl/mcp.service';
+import {createProvidersService} from './providers/impl/providers.service';
 import type {ServiceSet} from './service-set.port';
-import {createSearchService} from './search/search.service';
-import {createSkillsService} from './skills/skills.service';
-import {createSmartSortRuleService} from './smart-sort-rule/smart-sort-rule.service';
-import {createStorageService} from './storage/storage.service';
-import {createUpdatesService} from './updates/updates.service';
-import {createUsageStatsService} from './usage-stats/usage-stats.service';
+import {createSearchService} from './search/impl/search.service';
+import {createSkillsService} from './skills/impl/skills.service';
+import {createSmartSortRuleService} from './smart-sort-rule/impl/smart-sort-rule.service';
+import {createStorageService} from './storage/impl/storage.service';
+import {createUpdatesService} from './updates/impl/updates.service';
+import {createUsageStatsService} from './usage-stats/impl/usage-stats.service';
 
-export namespace ServiceFactory {
+export const ServiceFactory = {
     /** 全量服务：拿到 runtime 与本地偏好 store 的装配方（应用启动）用这个。 */
-    export function create(runtime: MobileNovelMasterRuntime, store: UiPrefStore): ServiceSet {
+    create(runtime: MobileNovelMasterRuntime, store: UiPrefStore): ServiceSet {
         return {
             appearance: createAppearanceService({store}),
             chatConfig: createChatConfigService({preferences: runtime.preferences, compaction: runtime.compactionConditions, store}),
@@ -39,5 +39,5 @@ export namespace ServiceFactory {
             notifications: AgentFinishedNotification,
             agentActivity,
         };
-    }
-}
+    },
+} as const;

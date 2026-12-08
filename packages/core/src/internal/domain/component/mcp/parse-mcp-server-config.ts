@@ -15,11 +15,11 @@
  * @module domain/component/mcp/parse-mcp-server-config
  */
 
-import { Coerce } from "@/internal/common/coerce.js";
-import { Guards } from "@/internal/common/guards.js";
-import { Json } from "@/internal/common/json.js";
-import { MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS } from "../../model/mcp/mcp-server-config.js";
-import type { McpAuthConfig, McpServerConfig, McpTransportConfig, McpTransportType } from "../../model/mcp/mcp-server-config.js";
+import { Coerce } from "@/api/common/coerce.js";
+import { Guards } from "@/api/common/guards.js";
+import { Json } from "@/api/common/json.js";
+import { MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS } from "@/api/model/mcp/mcp-server-config.js";
+import type { McpAuthConfig, McpServerConfig, McpTransportConfig, McpTransportType } from "@/api/model/mcp/mcp-server-config.js";
 
 /** type 别名表（大小写不敏感；spec §七）。 */
 const TYPE_ALIASES: Readonly<Record<string, McpTransportType>> = {

@@ -3,10 +3,10 @@
  * （按展示名或身份 name，双名归一后走 seen 与读取）；管理页与智能体的
  * 技能读写改走通用文件工具（读写面见 skills-dual-name.test.ts）。
  */
-import {  Result  } from "../../src/internal/errors/either.js";
-import type { Outcome } from "../../src/internal/errors/outcome.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
+import type { Outcome } from "../../src/api/common/errors/outcome.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
-import {  AppError, AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
@@ -18,11 +18,11 @@ import {  SKILL_TOOL_NAME  } from "../../src/internal/domain/model/tool/tool.js"
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type {
     EffectiveSkill,
-} from "../../src/internal/domain/component/effective-skills/effective-skills.js";
+} from "@/api/model/skills/effective-skill.js";
 import type {
     SkillListItem,
     SkillService,
-} from "../../src/api/service/skills/port.js";
+} from "../../src/api/service/skills/port/skill.port.js";
 
 /** 构造 fake SkillService：实现 skill 工具（仅 load）用到的服务方法，按调用记录断言。 */
 function fakeSkillService(overrides?: {

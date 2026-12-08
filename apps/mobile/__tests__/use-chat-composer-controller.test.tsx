@@ -23,7 +23,7 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 
 // 打点桩：本文件只关心行为，run-timing 的 console 输出会把断言日志淹掉。
-jest.mock('../src/lib/platform/run-timing', () => ({
+jest.mock('../src/lib/utils/run-timing', () => ({
     resetRunTiming: () => undefined,
     timingLog: () => undefined,
     resetRollbackTiming: () => undefined,
@@ -32,7 +32,7 @@ jest.mock('../src/lib/platform/run-timing', () => ({
 }));
 
 const mockProjectComposerStatus = jest.fn(async () => [] as unknown[]);
-jest.mock('../src/lib/service/projects/project-composer-status.service', () => {
+jest.mock('../src/lib/service/projects/impl/project-composer-status.service', () => {
     const legacy = {
     projectComposerStatusForSession: (...args: unknown[]) =>
         mockProjectComposerStatus(...(args as [])),
@@ -70,10 +70,10 @@ type ChatComposerController = ReturnType<typeof useChatComposerController>;
 type UseChatComposerControllerOptions = Parameters<
     typeof useChatComposerController
 >[0];
-import {ChatComposerDraft} from '../src/lib/service/chat/composer-draft.service';
+import {ChatComposerDraft} from '../src/lib/logic/chat/composer-draft';
 import {TokenRanges} from '../src/lib/logic/chat/token-ranges';
-import {chatAnnotateDraftStore} from '@novel-master/core/chat';
-import {ABORT_KEY} from '@novel-master/core/abort';
+import {annotateDraftService} from '@novel-master/core/service/chat';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
 
 /** 探针（模块被 jest.mock 包了一层计数，实现仍是 actual）。 */
 const mockScanTokensToRanges = jest.mocked(TokenRanges.scanTokensToRanges);
@@ -146,7 +146,7 @@ beforeEach(() => {
     mockStopRun.mockClear();
     mockProjectComposerStatus.mockReset().mockResolvedValue([]);
     ChatComposerDraft.clear('s1');
-    chatAnnotateDraftStore.resetForTests();
+    annotateDraftService.resetForTests();
     __setKeyboardHeightForTests(0);
     Object.assign(mockRuntime, {
         preferences: {

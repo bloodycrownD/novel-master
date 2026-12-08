@@ -16,8 +16,8 @@
 
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import { AppError, AppErrorOps } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { BackfillMissingRevision } from "./backfill-missing-revision.manager.js";
 import { DeletedEntry } from "./revive-deleted-entry.manager.js";

@@ -22,57 +22,57 @@ const ALLOWED_CSS_PROPERTIES = new Set([
     'letter-spacing',
 ]);
 
-export namespace SanitizeRichHtml {
-    /**
-   * 按顶层分号切分 style 声明：逐字符扫描并跟踪引号与括号深度，
-   * 保证 url("a;b") 这类值内的分号/逗号/引号不会被误当声明分隔符。
-   */
-    /**
-   * nm-style: keep-local — CSS 声明分词状态机：引号 / url() 括号深度是循环内不变量，内联进 sanitize 循环会打散解析边界。
-   */
-    function splitStyleDeclarations(style: string): string[] {
-        const declarations: string[] = [];
-        let current = '';
-        let quote: '"' | "'" | null = null;
-        let depth = 0;
-        for (const ch of style) {
-            if (quote !== null) {
-                current += ch;
-                if (ch === quote) {
-                    quote = null;
-                }
-                continue;
-            }
-            if (ch === '"' || ch === "'") {
-                quote = ch;
-                current += ch;
-                continue;
-            }
-            if (ch === '(') {
-                depth++;
-            } else if (ch === ')') {
-                depth = Math.max(0, depth - 1);
-            }
-            if (ch === ';' && depth === 0) {
-                declarations.push(current);
-                current = '';
-                continue;
-            }
+/**
+ * 按顶层分号切分 style 声明：逐字符扫描并跟踪引号与括号深度，
+ * 保证 url("a;b") 这类值内的分号/逗号/引号不会被误当声明分隔符。
+ */
+/**
+ * nm-style: keep-local — CSS 声明分词状态机：引号 / url() 括号深度是循环内不变量，内联进 sanitize 循环会打散解析边界。
+ */
+function splitStyleDeclarations(style: string): string[] {
+    const declarations: string[] = [];
+    let current = '';
+    let quote: '"' | "'" | null = null;
+    let depth = 0;
+    for (const ch of style) {
+        if (quote !== null) {
             current += ch;
+            if (ch === quote) {
+                quote = null;
+            }
+            continue;
         }
-        if (current.trim() !== '') {
+        if (ch === '"' || ch === "'") {
+            quote = ch;
+            current += ch;
+            continue;
+        }
+        if (ch === '(') {
+            depth++;
+        } else if (ch === ')') {
+            depth = Math.max(0, depth - 1);
+        }
+        if (ch === ';' && depth === 0) {
             declarations.push(current);
+            current = '';
+            continue;
         }
-        return declarations;
+        current += ch;
     }
+    if (current.trim() !== '') {
+        declarations.push(current);
+    }
+    return declarations;
+}
 
+export const SanitizeRichHtml = {
     /**
    * 内联 style 白名单过滤：保留名单内且安全的声明，重组为规范化串。
    * 含 CSS 注释（用注释拆分属性名可拼凑出 pos⋯ition 这类写法）或 url()
    * （background:url 可外联加载）的声明整条丢弃；全部被剥时返回 undefined，
    * 调用方删除 style 属性。
    */
-    export function filterInlineStyle(style: string): string | undefined {
+    filterInlineStyle(style: string): string | undefined {
         const kept: string[] = [];
         for (const declaration of splitStyleDeclarations(style)) {
             if (declaration.includes('/*')) {
@@ -93,7 +93,7 @@ export namespace SanitizeRichHtml {
             kept.push(property + ': ' + value);
         }
         return kept.length > 0 ? kept.join('; ') : undefined;
-    }
+    },
 
     /**
    * 消毒富文本 HTML：未知/禁止标签以 escape 转为实体字面量（不 discard 挖空），
@@ -104,7 +104,7 @@ export namespace SanitizeRichHtml {
    * 内联 style 属性走下方 CSS 属性白名单过滤，拦截 position/inset 等可全屏覆盖
    * 伪造 app 界面的布局属性。
    */
-    export function sanitize(html: string): string {
+    sanitize(html: string): string {
         const defaultAllowedTags = sanitizeHtml.defaults.allowedTags.concat(['img', 'div', 'span', 'table', 'thead', 'tbody', 'tr', 'th', 'td']);
         return sanitizeHtml(html, {
             // 伪标签须可见：escape 为 &lt;tag&gt;；危险标签同样不可执行
@@ -146,5 +146,5 @@ export namespace SanitizeRichHtml {
                 },
             },
         });
-    }
-}
+    },
+} as const;

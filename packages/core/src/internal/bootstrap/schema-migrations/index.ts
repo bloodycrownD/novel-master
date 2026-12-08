@@ -4,9 +4,9 @@
  * @module bootstrap/schema-migrations
  */
 
-import { assert } from "@/internal/common/assert.js";
+import { assert } from "@/api/common/assert.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 import type { SchemaMigration, SchemaMigrationHooks } from "./schema-migration.types.js";
 import { SchemaMigrationsTable } from "./schema-migrations-table.js";
 import { SkillRegisterV1 } from "./skill-register-v1.js";
@@ -31,7 +31,7 @@ const log = LogFactory.create("bootstrap.migrations");
  * （message_checkpoint_file 加 path 快照列）、dedup-file-cache-storage-v1
  * （清空 file_cache 存量行的数据迁移，只进基线清单、无 schema 形态可探）。
  *
- * 更早版本的库由 {@link NovelMasterBootstrap.assertMinimumBaseline}（novel-master-bootstrap）fail-fast 拦截。
+ * 更早版本的库由 {@link assertMinimumBaseline}（novel-master-bootstrap）fail-fast 拦截。
  */
 
 /**

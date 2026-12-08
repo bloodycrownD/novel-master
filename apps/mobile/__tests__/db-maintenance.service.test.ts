@@ -12,8 +12,8 @@
  *
  * 真机 RN 环境难入 Jest，照 db-backup.service.test.ts 的全模块 mock 版式。
  */
-import {AbortRegistryFactory} from '@novel-master/core/abort';
-import {createStorageService} from '@/lib/service/storage/storage.service';
+import {AbortRegistryFactory} from '@novel-master/core/factory';
+import {createStorageService} from '@/lib/service/storage/impl/storage.service';
 
 // 经存储服务取维护成员（维护实现住在存储服务里，这是它唯一的装配入口）。
 const createDbMaintenanceService = (deps: {conn: unknown; abortRegistry: unknown}) => createStorageService(deps as never).maintenance;
@@ -23,15 +23,17 @@ const mockStat = jest.fn();
 const mockAgentActive = jest.fn();
 const mockGetStorageStats = jest.fn();
 const mockRunMaintenance = jest.fn();
-const mockCreateService = jest.fn();
 
 const liveConn = {tag: 'live'};
 
-jest.mock('@novel-master/core', () => ({
-    DbMaintenance: {create: (...args: unknown[]) => mockCreateService(...args)},
+jest.mock('@novel-master/core/service/maintenance', () => ({
+    MaintenanceService: {
+        storageStats: (...args: unknown[]) => mockGetStorageStats(...args),
+        runMaintenance: (...args: unknown[]) => mockRunMaintenance(...args),
+    },
 }));
 
-jest.mock('@/lib/service/storage/db-backup.service', () => ({createDbBackupService: () => ({})}));
+jest.mock('@/lib/service/storage/impl/db-backup.service', () => ({createDbBackupService: () => ({})}));
 
 jest.mock('@/lib/infra/db/db-file-path', () => ({
     MobileDatabaseFilePath: {resolve: (...args: unknown[]) => mockGetPath(...args)},
@@ -81,11 +83,6 @@ describe('db-maintenance.service', () => {
         mockAgentActive.mockReset().mockReturnValue(false);
         mockGetStorageStats.mockReset().mockResolvedValue(STORAGE_STATS);
         mockRunMaintenance.mockReset().mockResolvedValue(MAINTENANCE_RESULT);
-        mockCreateService.mockReset().mockReturnValue({
-            getStorageStats: (...args: unknown[]) => mockGetStorageStats(...args),
-            runDatabaseMaintenance: (...args: unknown[]) =>
-                mockRunMaintenance(...args),
-        });
     });
 
     it('T-DMM1: Agent 运行中 getStats reject 中文错误且不触 stat/core', async () => {
@@ -98,7 +95,7 @@ describe('db-maintenance.service', () => {
             expect(stats.error.message).toMatch(/Agent 运行中/);
         }
         expect(mockStat).not.toHaveBeenCalled();
-        expect(mockCreateService).not.toHaveBeenCalled();
+        expect(mockGetStorageStats).not.toHaveBeenCalled();
     });
 
     it('T-DMM1: Agent 运行中 run reject 中文错误且不触 stat/core', async () => {
@@ -111,7 +108,7 @@ describe('db-maintenance.service', () => {
             expect(result.error.message).toMatch(/Agent 运行中/);
         }
         expect(mockStat).not.toHaveBeenCalled();
-        expect(mockCreateService).not.toHaveBeenCalled();
+        expect(mockRunMaintenance).not.toHaveBeenCalled();
     });
 
     it('T-DMM1: getStats 正常路径返回文件体积与可回收量', async () => {
@@ -120,7 +117,7 @@ describe('db-maintenance.service', () => {
         const stats = await maintenance.getStats();
 
         expect(mockStat).toHaveBeenCalledWith('/db/novel_master_vfs');
-        expect(mockCreateService).toHaveBeenCalledWith(liveConn);
+        expect(mockGetStorageStats).toHaveBeenCalledWith(liveConn);
         expect(mockGetStorageStats).toHaveBeenCalledTimes(1);
         // 四期签名：成功值在 Result.value 里。
         expect(stats).toEqual({
@@ -140,7 +137,7 @@ describe('db-maintenance.service', () => {
         const result = await maintenance.run();
 
         expect(mockRunMaintenance).toHaveBeenCalledTimes(1);
-        expect(mockRunMaintenance).toHaveBeenCalledWith();
+        expect(mockRunMaintenance).toHaveBeenCalledWith(liveConn);
         expect(mockStat).toHaveBeenCalledTimes(2);
         expect(result).toEqual({
             ok: true,

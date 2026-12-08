@@ -4,8 +4,8 @@
  * @module domain/component/provider/application-model-id
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 
 type ProviderLogicError = AppError<"PROVIDER_INVALID_ARGUMENT">;
 

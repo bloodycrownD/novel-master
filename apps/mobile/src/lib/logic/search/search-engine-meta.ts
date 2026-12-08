@@ -13,9 +13,9 @@
  * @module lib/logic/search/search-engine-meta
  */
 
-import {PRESET_ENGINE_TEMPLATES, type SearchEngineTemplate} from '@novel-master/core';
-import type {SettingsMessageKey} from '@novel-master/core/settings';
-import {settingsTranslator} from '@/i18n/settings';
+import {PRESET_ENGINE_TEMPLATES, type SearchEngineTemplate} from '@novel-master/core/model/search';
+import type {SettingsMessageKey} from '@novel-master/core/model/settings';
+import {settingsTranslator} from '@/lib/infra/i18n/settings';
 
 /** 预置引擎显示名 key 表（调用期经 settingsTranslator 求值，不冻结译文）。 */
 const ENGINE_LABEL_KEYS: Readonly<Record<string, SettingsMessageKey>> = {

@@ -2,8 +2,8 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "../../src/internal/common/serialization/decode.js";
-import {  SerializationEncode  } from "../../src/internal/common/serialization/encode.js";
+import {  SerializationDecode  } from "../../src/api/common/serialization/decode.js";
+import {  SerializationEncode  } from "../../src/api/common/serialization/encode.js";
 import type { ZodType } from "zod";
 
 /** decode 已改返回 Result（四期签名）：测试内统一解包——Ok 取 value，Err 抛 error。 */
@@ -11,8 +11,9 @@ function decode<T>(raw: unknown, schema: ZodType<T>): T {
     return unwrap(SerializationDecode.decode(raw, schema));
 }
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
-import {  AgentPromptLayout, PromptBuilder  } from "@novel-master/core/prompt";
-import {  WorkplaceDisplayAssembler  } from "@novel-master/core/workplace";
+import { AgentPromptLayout } from "@novel-master/core/model/prompt"
+import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
+import { WorkplaceDisplayAssembler } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import {  AgentDefinitionWire  } from "../../src/internal/domain/component/agent/stored-config-validity/assess-agent-definition-wire.js";
 import {  createMemorySessionKkv, mockWorkplaceService  } from "../helpers/prompt-layout-test-helpers.js";
 

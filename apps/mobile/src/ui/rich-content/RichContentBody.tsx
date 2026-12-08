@@ -7,7 +7,7 @@ import React from 'react';
 import {Text, View} from 'react-native';
 import {richContentBodyStyles as styles} from '@/styles/ui/rich-content/RichContentBody.styles';
 import {RichContentLimits} from '@/lib/logic/rich-content/rich-content-limits';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 
 interface RichContentBodyProps {
     content: string;

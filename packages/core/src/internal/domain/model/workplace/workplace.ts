@@ -6,11 +6,11 @@
  * @module domain/model/workplace/workplace.port
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
-import type { CompiledSmartSortRule, SetDirRuleInput, SetFileRuleInput, WorkplaceDirEntry, WorkplaceDirRule, WorkplaceListRow } from "./workplace-types.js";
-import type { WorkplaceRuleView } from "./workplace-rule-view.js";
-import type { SmartSortRule } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
+import type { CompiledSmartSortRule, SetDirRuleInput, SetFileRuleInput, WorkplaceDirEntry, WorkplaceDirRule, WorkplaceListRow } from "@/api/model/workplace/workplace-types.js";
+import type { WorkplaceRuleView } from "@/api/model/workplace/workplace-rule-view.js";
+import type { SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 
 /**
  * 懒加载智能排序规则 provider：仅当存在 sortField='smart'

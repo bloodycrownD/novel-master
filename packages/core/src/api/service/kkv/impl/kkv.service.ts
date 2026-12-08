@@ -5,8 +5,8 @@
  */
 
 import type { KkvRepository } from "@/internal/domain/repo/kkv/port/kkv.port.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { KkvService } from "@/internal/domain/model/kkv/kkv.js";
 
 /**

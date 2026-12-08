@@ -13,7 +13,7 @@ import {ExpandablePromptInput} from '@/components/agents/ExpandablePromptInput';
 import {
     PROMPT_INLINE_MAX_HEIGHT,
     PROMPT_INLINE_MAX_LINES,
-} from '@/lib/logic/agents/prompt-collapse';
+} from '@/lib/model/agents/prompt-collapse';
 import {lightTheme} from '@/ui/theme/tokens';
 
 jest.mock('@/ui/theme/ThemeContext', () => {

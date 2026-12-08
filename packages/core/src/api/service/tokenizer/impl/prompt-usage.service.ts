@@ -23,12 +23,12 @@
  * @module service/tokenizer/prompt-usage.service
  */
 
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { ResolvedPromptTokens } from "@/internal/domain/model/tokenizer/resolved-prompt-tokens.js";
 import { MessageBodyText } from "@/internal/domain/component/chat/content/message-body-text.js";
 import { PromptLlmInputCount } from "@/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
-import type { CountPromptLlmInputParams } from "@/internal/domain/repo/tokenizer/port/count-prompt-llm-input.port.js";
+import type { CountPromptLlmInputParams } from "@/api/model/tokenizer/count-prompt-llm-input-params.js";
 import { CjkAwareEstimate } from "@/internal/domain/component/tokenizer/estimate-tokens-cjk-aware.js";
 import { promptWholeCache } from "@/internal/domain/repo/tokenizer/prompt-whole-cache.js";
 import type { PromptWholeCacheEntry } from "@/internal/domain/repo/tokenizer/prompt-whole-cache.js";
@@ -36,10 +36,10 @@ import { ChatTokenEstimateMemo } from "@/internal/domain/manager/tokenizer/chat-
 import { TokenizerFamilyResolver } from "@/internal/domain/component/tokenizer/resolve-tokenizer-family.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import { TokenChunkCache, tokenChunkCache } from "@/internal/domain/repo/tokenizer/token-chunk-cache.js";
-import type { Interrupt, Outcome } from "@/internal/errors/outcome.js";
+import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
 import { serializePromptLlmInput } from "@/internal/domain/manager/prompt/serialize-prompt-llm-input.manager.js";
 import { TokenCountTools } from "@/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
-import { AgentPromptLayout } from "@/internal/domain/model/prompt/agent-prompt-layout.js";
+import { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 
 export type { ResolvedPromptTokens };
 

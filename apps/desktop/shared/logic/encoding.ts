@@ -9,7 +9,4 @@
  * 进程注入 js-tiktoken 构造的消费现场见 `renderer/hooks/stream-token-estimator.ts`。
  */
 
-export {
-    EncodingRegistry,
-    type EncodingHandle,
-} from "@novel-master/core/tokenizer";
+export { EncodingRegistry, type EncodingHandle } from "@novel-master/core/driver/nmtp";

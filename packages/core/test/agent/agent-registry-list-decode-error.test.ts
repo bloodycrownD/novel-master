@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  AgentServiceFactory, AgentYamlCodec  } from "@novel-master/core/agent";
-import {  DefaultVfsService, RevisionAwareVfsService  } from "@novel-master/core/vfs";
+import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
+import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
+import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";

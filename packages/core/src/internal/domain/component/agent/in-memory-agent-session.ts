@@ -4,12 +4,13 @@
  * @module domain/component/agent/in-memory-agent-session
  */
 
-import { Random } from "@/internal/common/random.js";
-import type { ChatMessageData, MessageContent } from "@/internal/domain/model/chat/message.js";
+import { Random } from "@/api/common/random.js";
+import { AgentSessionMessage } from "@/internal/domain/component/agent/build-agent-session-message.js";
+import type { ChatMessageData, MessageContent } from "@/api/model/chat/message.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
-import type { MessageAttachment } from "@/internal/domain/model/chat/message-attachment.schema.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 
 /**
  * Ephemeral session storing messages in memory.
@@ -27,22 +28,7 @@ export class InMemoryAgentSession {
     /** 追加一条内存消息；`options.attachments` 供测试断言落库形态。内存实现永不失败，恒 Ok。 */
     async append(role: string, content: MessageContent, options?: {provider?: string | null; modelName?: string | null; raw?: Record<string, unknown> | null; usage?: MessageUsage; attachments?: readonly MessageAttachment[]}): Promise<Result<ChatMessageData, AppError>> {
         this.seq += 1;
-        const message: ChatMessageData = {
-            id: Random.uuid(),
-            sessionId: this.sessionId,
-            seq: this.seq,
-            role,
-            content,
-            provider: options?.provider ?? null,
-            modelName: options?.modelName ?? null,
-            raw: options?.raw ?? null,
-            createdAtMs: Date.now(),
-            hidden: false,
-            ...(options?.usage != null ? { usage: options.usage } : {}),
-            ...(options?.attachments != null && options.attachments.length > 0
-                ? { attachments: options.attachments }
-                : {}),
-        };
+        const message = AgentSessionMessage.build({ sessionId: this.sessionId, id: Random.uuid(), seq: this.seq, role, content, options });
         this.messages.push(message);
         return Result.ok(message);
     }

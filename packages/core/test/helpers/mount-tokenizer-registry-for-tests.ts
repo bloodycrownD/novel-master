@@ -15,7 +15,7 @@ import type { TokenCountReading } from "../../src/internal/domain/repo/tokenizer
 import type { TokenChunkCachePort } from "../../src/internal/domain/repo/tokenizer/port/token-chunk-cache.port.js";
 import type { TokenCounterFactory, TokenCounterFactoryDeps } from "../../src/internal/domain/repo/tokenizer/port/tokenizer-family-registry.port.js";
 import type { TokenizerFamily } from "../../src/internal/domain/model/tokenizer/tokenizer-family.js";
-import type { TokenizerOverride } from "../../src/internal/domain/model/tokenizer/tokenizer-override.js";
+import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 
 /** 假计数器工厂的观测面：每次构造收到的 deps 与每次 countText 收到的文本。 */
 export interface FakeCounterProbe {

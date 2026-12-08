@@ -4,8 +4,8 @@
  * @module domain/component/vfs/vfs-grep
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { VfsGrepMatch, VfsGrepOptions } from "../../model/vfs/vfs-service.js";
 
 export type { VfsGrepOptions };
@@ -56,10 +56,12 @@ export const VfsGrep = {
 
         if (regex != null) {
             return Result.ok({
+                // nm-style: keep-public — regex 臂的行命中判据（g 标志 lastIndex 复位防跨行粘滞）；与 matchColumns 成对构成 LineMatcher 策略臂，唯一消费方 grepContents。
                 lineMatches(line: string) {
                     regex!.lastIndex = 0;
                     return regex!.test(line);
                 },
+                // nm-style: keep-public — regex 臂的列号判据（零宽匹配推进防死循环）；与 lineMatches 成对构成 LineMatcher 策略臂，唯一消费方 grepContents。
                 matchColumns(line: string) {
                     const columns: number[] = [];
                     regex!.lastIndex = 0;
@@ -79,10 +81,12 @@ export const VfsGrep = {
         const haystackNeedle = caseInsensitive ? needle.toLowerCase() : needle;
 
         return Result.ok({
+            // nm-style: keep-public — literal 臂的行命中判据（大小写折叠口径）；与 matchColumns 成对构成 LineMatcher 策略臂，唯一消费方 grepContents。
             lineMatches(line: string) {
                 const haystack = caseInsensitive ? line.toLowerCase() : line;
                 return haystack.includes(haystackNeedle);
             },
+            // nm-style: keep-public — literal 臂的列号判据（同列多命中扫描）；与 lineMatches 成对构成 LineMatcher 策略臂，唯一消费方 grepContents。
             matchColumns(line: string) {
                 const haystack = caseInsensitive ? line.toLowerCase() : line;
                 const columns: number[] = [];
@@ -111,6 +115,8 @@ export const VfsGrep = {
 
     /**
    * 在若干文件内容行中搜索 pattern，返回命中列表（不含条数/字节截断）。
+   *
+   * nm-style: keep-public — grep 内容扫描判据（invert / oneMatchPerFile / 上下文摘录的组装顺序）由本方法承载；唯一生产调用方 vfs.manager 只消费命中列表，内联会把 LineMatcher 策略消费循环搬进 manager。
    */
     grepContents(rows: readonly VfsGrepContentRow[], pattern: string, options?: VfsGrepOptions): Result<VfsGrepMatch[], VfsGrepError> {
         const matcherResult = VfsGrep.createLineMatcher(pattern, options);

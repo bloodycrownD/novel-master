@@ -1,13 +1,13 @@
-import {  AppErrorOps, type AppError  } from "@/internal/errors/app-error.js";
-import {  AppError  } from "@/internal/errors/app-error.js";
-import {  Result  } from "@/internal/errors/either.js";
+import {  AppErrorOps, type AppError  } from "@/api/common/errors/app-error.js";
+import {  AppError  } from "@/api/common/errors/app-error.js";
+import {  Result  } from "@/api/common/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { VfsContentStore } from "../../src/internal/domain/repo/vfs/port/vfs-content-store.port.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
-import {  TdbcOpen  } from "@novel-master/core";
+import { TdbcOpen } from "@novel-master/core/driver/tdbc";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {

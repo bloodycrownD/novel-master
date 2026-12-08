@@ -13,7 +13,8 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  NovelMasterBootstrap, TdbcOpen  } from "@novel-master/core";
+import { NovelMasterBootstrap } from "@novel-master/core"
+import { TdbcOpen } from "@novel-master/core/driver/tdbc";
 import {  SCHEMA_BOOT_VERSION  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 
@@ -48,7 +49,7 @@ async function indexExists(
 describe("skill_register 建表（T-R1 / T-R2 / T-R5-4）", () => {
     it("T-R1-1：空库 bootstrap 后 skill_register 存在、旧负清单表与冗余索引不存在", async () => {
         const conn = await openMemory();
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
 
         assert.equal(await tableExists(conn, "skill_register"), true);
         assert.equal(await tableExists(conn, "skill_disabled_rule"), false, "旧负清单表不应在新装库建出");
@@ -59,7 +60,7 @@ describe("skill_register 建表（T-R1 / T-R2 / T-R5-4）", () => {
 
     it("T-R1-2 / T-R3-1：列集恰为 scope_key/skill_name/enabled，复合主键序正确，无展示元数据列", async () => {
         const conn = await openMemory();
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
 
         const cols = await conn.query<{ name: string; pk: number }>(
             "SELECT name, pk FROM pragma_table_info('skill_register')"
@@ -80,7 +81,7 @@ describe("skill_register 建表（T-R1 / T-R2 / T-R5-4）", () => {
 
     it("T-R2-1：重复 (scope_key, skill_name) 插入被拒；同 name 不同 scope 两行共存", async () => {
         const conn = await openMemory();
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
 
         await conn.execute(
             `INSERT INTO skill_register (scope_key, skill_name, enabled) VALUES ('project:p1', 'foo', 1)`
@@ -102,7 +103,7 @@ describe("skill_register 建表（T-R1 / T-R2 / T-R5-4）", () => {
 
     it("T-R5-4：'global' 行与 project:{pid} 行按 PK 隔离", async () => {
         const conn = await openMemory();
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
 
         await conn.execute(`INSERT INTO skill_register (scope_key, skill_name, enabled) VALUES ('global', 'x', 0)`);
         await conn.execute(`INSERT INTO skill_register (scope_key, skill_name, enabled) VALUES ('project:p1', 'x', 1)`);
@@ -126,7 +127,7 @@ describe("skill_register 建表（T-R1 / T-R2 / T-R5-4）", () => {
         await conn.execute("PRAGMA user_version = 6");
         assert.equal(await tableExists(conn, "skill_register"), false);
 
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
 
         assert.equal(
             await tableExists(conn, "skill_register"),
@@ -151,7 +152,7 @@ describe("skill_register 建表（T-R1 / T-R2 / T-R5-4）", () => {
         await conn.execute("PRAGMA user_version = 5");
         assert.equal(await tableExists(conn, "skill_register"), false);
 
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
 
         assert.equal(
             await tableExists(conn, "skill_register"),
@@ -180,7 +181,7 @@ describe("skill_register 建表（T-R1 / T-R2 / T-R5-4）", () => {
         );
 
         // 再跑一遍 bootstrap（幂等）：表不重复、不报错
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
         assert.equal(await tableExists(conn, "skill_register"), true);
 
         await conn.close();

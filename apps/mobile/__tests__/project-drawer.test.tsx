@@ -5,9 +5,9 @@
 import {afterEach, describe, expect, it, jest} from '@jest/globals';
 import React, {type ReactNode} from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import type {ChatProject} from '@novel-master/core/chat';
+import type {ChatProject} from '@novel-master/core/model/chat';
 import {ProjectDrawer} from '@/components/projects/ProjectDrawer';
-import type {ProjectsService} from '@/lib/service/projects/projects.service';
+import type {ProjectsService} from '@/lib/service/projects/port/projects.port';
 import {ToastContext} from '@/ui/toast/toast-context';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 import {openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';

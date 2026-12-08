@@ -30,9 +30,9 @@
  */
 import React, {forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef} from 'react';
 import {Platform, Text, View} from 'react-native';
-import {VfsRoots} from '@novel-master/core/vfs';
-import {AttachmentChip} from '@novel-master/core/chat';
-import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files/files.service';
+import {VfsRoots} from '@novel-master/core/model/vfs';
+import {ChatPresentationService} from '@novel-master/core/service/chat';
+import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files/port/files.port';
 import {AgentPickerModal} from '@/components/agents/AgentPickerModal';
 import {ChatConversationWebView} from '@/components/chat/ChatConversationWebView';
 import {HostThemeMapping} from '@/lib/logic/webview-host/host-theme-from-tokens';
@@ -58,8 +58,8 @@ import {SegmentedControl} from '@/ui/segmented-control/SegmentedControl';
 import {AndroidKeyboardClipBody} from '@/ui/editor-shell/AndroidKeyboardClipBody';
 import {useToast} from '@/ui/toast/toast-context';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import {AGENT_LOCK_TOAST_GUIDE, ChatAgentMeta, MODEL_LOCK_TOAST} from '@/lib/service/chat/chat-agent-meta';
-import {coreT} from '@/i18n/core';
+import {AGENT_LOCK_TOAST_GUIDE, ChatAgentMeta, MODEL_LOCK_TOAST} from '@/lib/logic/chat/chat-agent-meta';
+import {coreT} from '@/lib/infra/i18n/core';
 import {chatConversationPanelStyles} from '@/styles/components/chat/chat-conversation-panel.styles';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 import {useChatTabContext} from '@/components/chat/ChatTabProvider';
@@ -233,12 +233,12 @@ function ChatConversationWebSurface(props: {
     );
 
     /**
-   * chip 文案表（I 组）：core `AttachmentChip.formatStatusLabelFromAttachment` 单一真源，
+   * chip 文案表（I 组）：core `ChatPresentationService.attachmentChip` 单一真源，
    * 与 web dock 的 resolveChipLabels 同口径；chips 引用稳定时文案引用随稳。
    */
     const chipLabels = useMemo(
         // 显式单参回调：core 该函数第二参是 chip 口径 options，直接当 map 回调会把 index 当 options。
-        () => composer.composerState.chips.map(a => { const d = AttachmentChip.fromAttachment(a); return d == null ? '' : coreT(d); }),
+        () => composer.composerState.chips.map(a => { const d = ChatPresentationService.attachmentChip(a); return d == null ? '' : coreT(d); }),
         [composer.composerState.chips],
     );
 

@@ -23,14 +23,14 @@ import { readdir, readFile } from "node:fs/promises";
 import { after, before, beforeEach, describe, it } from "node:test";
 import type { WebContents } from "electron";
 import { TokenFormat } from "@novel-master/core/common";
-import { promptWholeCache, sessionApiPromptTokenCache } from "@novel-master/core/tokenizer";
+import { promptWholeCache, sessionApiPromptTokenCache } from "./core-shim.js";
 import {
     IPC_CHANNELS,
     type PromptChatTokenStatsResponse,
     type PromptChatTokenUpdatedPayload,
 } from "../shared/ipc-types.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
-import type { DesktopNovelMasterRuntime } from "../src/main/runtime/types.js";
+import type { DesktopNovelMasterRuntime } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
 import { Messages } from "../src/main/ipc/handlers/messages.js";
@@ -685,3 +685,4 @@ describe("chat-prompt-tokens.service", () => {
     });
 
 });
+

@@ -6,9 +6,10 @@
 
 import { CheckpointCapture } from "@/internal/domain/manager/message-checkpoint/checkpoint-capture.manager.js";
 import { BackfillRunner } from "@/internal/domain/manager/message-checkpoint/backfill-runner.manager.js";
-import { MessageCheckpointFactory } from "@/internal/bootstrap/message-checkpoint/message-checkpoint-factory.js";
+import { createCheckpointRepoDeps } from "@/internal/domain/manager/message-checkpoint/checkpoint-repo-deps.manager.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import type { AbortScope } from "@/internal/domain/component/abort/abort-scope.js";
+import type { AbortScope } from "@/api/model/abort/abort-scope.js";
+import { RollbackErrorGuards } from "@/internal/domain/component/message-checkpoint/rollback-error-guards.js";
 
 /** Dependencies for {@link DefaultMessageCheckpointService}. */
 interface MessageCheckpointServiceDeps {
@@ -23,6 +24,8 @@ export class DefaultMessageCheckpointService {
 
     /**
    * capture 事务（扫描持锁 + 建点）在 {@link CheckpointCapture.captureInTransaction}。
+   *
+   * nm-style: keep-public — MessageCheckpointService 端口方法：run-agent-turn 发送编排与 agent-runner 经 Pick 窄切片各一处调用，方法体本身是 capture 事务边界。
    */
     async capture(sessionId: string, projectId: string, messageId: string): Promise<void> {
         await this.deps.conn.transaction(async (tx) => {
@@ -48,7 +51,19 @@ export class DefaultMessageCheckpointService {
    * 也不会抛错。
    */
     async release(sessionId: string, messageId: string): Promise<void> {
-        const { checkpointRepo } = MessageCheckpointFactory.createRepoDeps(this.deps.conn);
+        const { checkpointRepo } = createCheckpointRepoDeps(this.deps.conn);
         await checkpointRepo.deleteCheckpointsForMessages(sessionId, [messageId]);
+    }
+
+    isRevisionBackfillRequired(error: unknown): boolean {
+        return RollbackErrorGuards.isRevisionBackfillRequired(error);
+    }
+
+    readRevisionBackfillMissingPaths(error: unknown): readonly string[] {
+        return RollbackErrorGuards.readRevisionBackfillMissingPaths(error);
+    }
+
+    isVfsDegradable(error: unknown): boolean {
+        return RollbackErrorGuards.isVfsDegradable(error);
     }
 }

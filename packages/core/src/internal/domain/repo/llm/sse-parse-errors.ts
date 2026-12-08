@@ -4,10 +4,10 @@
  * @module domain/repo/llm/sse-parse-errors
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { ContentBlock } from "@/internal/domain/model/chat/content-block.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { ContentBlock } from "@/api/model/chat/content-block.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 import type { DegradedToolCall, LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
 
 const log = LogFactory.create("llm.sse-parse");
@@ -28,6 +28,8 @@ export const SseParseErrors = {
     /**
    * 是否输出畸形 SSE 行的调试告警。
    * 仅读取环境变量：优先 `NM_DEBUG_LLM_SSE=1`，回退 `NM_DEBUG_LLM_FETCH=1`（与 transport 调试一致）。
+   *
+   * nm-style: keep-public — 调试开关判据（双环境变量别名与回退顺序，与 transport 的 NM_DEBUG_LLM_FETCH 同键）由本方法承载；唯一生产调用方同对象 recordMalformedLine 单点消费，测试直钉开关语义。
    */
     isDebugEnabled(): boolean {
         if (process.env.NM_DEBUG_LLM_SSE === "1") {
@@ -39,7 +41,10 @@ export const SseParseErrors = {
         return false;
     },
 
-    /** 记录一条无法 JSON 解析的 SSE data 行。 */
+    /**
+     * 记录一条无法 JSON 解析的 SSE data 行。
+     * nm-style: keep-public — 畸形行诊断口径（计数进 finish 断言 + 调试下经 body 键交给脱敏层压成 {chars, hash}、不落原文）由本方法承载；SSE parser 收尾链单点消费。
+     */
     recordMalformedLine(diag: SseParseDiagnostics, payload: string): void {
         diag.malformedLineCount += 1;
         if (SseParseErrors.isDebugEnabled()) {

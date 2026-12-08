@@ -23,16 +23,16 @@ import { useShellNav } from "@/providers/ShellNavProvider";
 import { ComposerStatusChips } from "./AttachmentDraftChips";
 import { AtPathTypeahead } from "./AtPathTypeahead";
 import { ComposerAtPathInput } from "./ComposerAtPathInput";
-import { composerAtPath, type AtPathRef } from "./composer-at-path";
+import { ChatParts, type AtPathRef } from "./composer-at-path";
 import {
-    chatAnnotateDraftStore,
+    annotateDraftService,
     unionComposerStatusWithAnnotate,
 } from "./chat-annotate-draft";
 import {
     shouldClearComposerBodyAfterAgentStarted,
     shouldClearComposerBodyOnUserMessageAppended,
 } from "./composer-body-clear";
-import { ComposerSendPolicy, isNoModelLabel } from "./composer-send-intent";
+import { DefaultComposerSendIntentService, isNoModelLabel } from "./composer-send-intent";
 import { FileReferencePicker } from "./FileReferencePicker";
 import { SkillTypeahead } from "./SkillTypeahead";
 import { SkillPicker } from "@/features/skills/SkillPicker";
@@ -124,7 +124,7 @@ export function ChatComposer({
 
     // annotate store 变更时重合并状态条（删光 path → chip 消失等）
     useEffect(() => {
-        return chatAnnotateDraftStore.subscribe((changedSessionId) => {
+        return annotateDraftService.subscribe((changedSessionId) => {
             if (changedSessionId !== sessionId) {
                 return;
             }
@@ -137,7 +137,7 @@ export function ChatComposer({
     // 始终按 payload.sessionId 清 annotate store，避免切会话后漏清、再回来重带旧批注。
     useEffect(() => {
         return onUserMessageAppended((payload) => {
-            chatAnnotateDraftStore.clear(payload.sessionId);
+            annotateDraftService.clear(payload.sessionId);
             if (
                 !shouldClearComposerBodyOnUserMessageAppended( payload.sessionId, sessionId )
             ) {
@@ -152,56 +152,58 @@ export function ChatComposer({
     useAutoResizeTextarea(textareaRef, value, 200);
 
     const activeAt = useMemo(
-        () => composerAtPath.detectQuery(value, cursor),
+        () => ChatParts.detectAtPathQuery(value, cursor),
         [value, cursor],
     );
 
     // `$技能名` 手输查询：与 `@` 共用参数化 trigger，空白边界天然互斥
     const activeSkill = useMemo(
-        () => composerAtPath.detectQuery(value, cursor, "$"),
+        () => ChatParts.detectAtPathQuery(value, cursor, "$"),
         [value, cursor],
     );
 
+    // `@` 引用列会话工作区（与提示词 workplace 区同一子树，决定 A 的面板口径）；
+    // 根按业务编号经 IPC 取，不自拼 `/projects/{id}/…` 模板（vfs-path-interface §5.4）。
+    const loadTypeaheadRows = useCallback(async (isCancelled: () => boolean): Promise<void> => {
+        const root = await ipcVfsResolveRoot({ scope: "sessionWorkplace", projectId, sessionId });
+        if (isCancelled() || !root.ok) {
+            return;
+        }
+        const result = await ipcWorkplaceBuildListRows({ rootPath: root.data.rootPath });
+        if (isCancelled() || !result.ok) {
+            return;
+        }
+        setTypeaheadRows(result.data);
+    }, [projectId, sessionId]);
     useEffect(() => {
         if (activeAt == null) {
             return;
         }
         let cancelled = false;
-        void (async () => {
-            // `@` 引用列会话工作区（与提示词 workplace 区同一子树，决定 A 的面板口径）；
-            // 根按业务编号经 IPC 取，不自拼 `/projects/{id}/…` 模板（vfs-path-interface §5.4）。
-            const root = await ipcVfsResolveRoot({ scope: "sessionWorkplace", projectId, sessionId });
-            if (cancelled || !root.ok) {
-                return;
-            }
-            const result = await ipcWorkplaceBuildListRows({ rootPath: root.data.rootPath });
-            if (cancelled || !result.ok) {
-                return;
-            }
-            setTypeaheadRows(result.data);
-        })();
+        void loadTypeaheadRows(() => cancelled);
         return () => {
             cancelled = true;
         };
-    }, [activeAt != null, projectId, sessionId]);
+    }, [activeAt != null, loadTypeaheadRows, projectId, sessionId]);
 
     // 技能候选走 IPC effective（合并视图），不走工作区浏览器
+    const loadSkillRows = useCallback(async (isCancelled: () => boolean): Promise<void> => {
+        const result = await ipcSkillsEffective({ projectId });
+        if (isCancelled() || !result.ok) {
+            return;
+        }
+        setSkillRows(result.data);
+    }, [projectId]);
     useEffect(() => {
         if (activeSkill == null) {
             return;
         }
         let cancelled = false;
-        void (async () => {
-            const result = await ipcSkillsEffective({ projectId });
-            if (cancelled || !result.ok) {
-                return;
-            }
-            setSkillRows(result.data);
-        })();
+        void loadSkillRows(() => cancelled);
         return () => {
             cancelled = true;
         };
-    }, [activeSkill != null, projectId]);
+    }, [activeSkill != null, loadSkillRows, projectId]);
 
     const typeaheadCandidates = useMemo(() => {
         if (activeAt == null) {
@@ -295,7 +297,7 @@ export function ChatComposer({
             if (activeAt == null) {
                 return;
             }
-            const next = composerAtPath.replaceToken(value, cursor, activeAt.start, token);
+            const next = ChatParts.replaceAtPathToken(value, cursor, activeAt.start, token);
             onChange(next.text);
             requestAnimationFrame(() => {
                 const ta = textareaRef.current;
@@ -315,7 +317,7 @@ export function ChatComposer({
             if (activeSkill == null) {
                 return;
             }
-            const next = composerAtPath.replaceToken(value, cursor, activeSkill.start, `$${name}`);
+            const next = ChatParts.replaceAtPathToken(value, cursor, activeSkill.start, `$${name}`);
             onChange(next.text);
             requestAnimationFrame(() => {
                 const ta = textareaRef.current;
@@ -345,7 +347,7 @@ export function ChatComposer({
             // workplace 走常驻前缀 S0 注入，不构造附件；文件引用由 Core 扫描正文 `@path` 生成 attach
             // B4：禁止 started:true 清正文/projected；append 推送后再清（对齐 Mobile）
             // annotate：禁止在 started 清 store；reproject 时 ∪ store 保留至 append
-            const annotateDrafts = chatAnnotateDraftStore.list(sessionId);
+            const annotateDrafts = annotateDraftService.list(sessionId);
             // 防御观测（D-15 定性遗留）：composer 批注 chip 在而 store 读空——正常流程不应发生
             // （append 推送后才清 store），留痕供 e2e errors 收集定位（launchApp 只收 console.error）
             if (
@@ -405,10 +407,10 @@ export function ChatComposer({
             return;
         }
 
-        const intent = ComposerSendPolicy.evaluate({
+        const intent = DefaultComposerSendIntentService.evaluateSendIntent({
             text: value,
             canResumeWithoutInput,
-            hasAnnotateDrafts: chatAnnotateDraftStore.has(sessionId),
+            hasAnnotateDrafts: annotateDraftService.has(sessionId),
             hasModel,
             running,
         });
@@ -426,10 +428,10 @@ export function ChatComposer({
     };
 
     const inputDisabled = (!hasModel && !running) || lastMessageIsPlainUserText;
-    const sendIntent = ComposerSendPolicy.evaluate({
+    const sendIntent = DefaultComposerSendIntentService.evaluateSendIntent({
         text: value,
         canResumeWithoutInput,
-        hasAnnotateDrafts: chatAnnotateDraftStore.has(sessionId),
+        hasAnnotateDrafts: annotateDraftService.has(sessionId),
         hasModel,
         running,
     });

@@ -26,9 +26,9 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Text, View} from 'react-native';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, McpSecretRefs, McpServerConfigOps, type McpAuthConfig, type McpServerConfig, type McpServerStatus, type McpToolSnapshot} from '@novel-master/core/mcp';
-import {Result} from '@novel-master/core/errors';
-import type {SettingsMessageKey} from '@novel-master/core/settings';
+import {MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, type McpServerConfig, type McpServerStatus, type McpToolSnapshot} from '@novel-master/core/model/mcp';
+import {Result} from '@novel-master/core/common';
+import type {SettingsMessageKey} from '@novel-master/core/model/settings';
 import {SettingsFooter} from '@/ui/preference-row/SettingsFooter';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {IconButton} from '@/ui/button/IconButton';
@@ -49,10 +49,10 @@ import {Services} from '@/lib/service/services';
 import {useStackOverrideSetter} from '@/components/context/HeaderContext';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import {useToast} from '@/ui/toast/toast-context';
+import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {settingsTranslator} from '@/i18n/settings';
-import {AppLog} from '@/lib/platform/app-log';
+import {settingsTranslator} from '@/lib/infra/i18n/settings';
+import {AppLog} from '@/lib/utils/app-log';
 import {mcpServerDetailStyles as styles, type McpStatusTone} from '@/styles/screens/mcp/McpServerDetailScreen.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -95,6 +95,55 @@ const log = AppLog.create('mcp.serverDetail');
 
 /** 在途写操作（互斥：同刻只允许一个；null = 空闲）。 */
 type WriteOp = 'clear_key';
+
+/** 详情页状态行：ready 带工具计数，connecting/pending/disabled 各有档位文案；不可用直显 core 事实提示。 */
+function statusLineFor(status: McpServerStatus | null, toolsCount: number): {text: string; tone: McpStatusTone} | null {
+    if (status == null) {
+        return null;
+    }
+    if (status.state === 'ready') {
+        return {text: `${settingsTranslator({key: 'settings.mcp.detail.status_ready'})} · ${settingsTranslator({key: 'settings.mcp.list.tool_count', params: {count: status.toolCount ?? toolsCount}})}`, tone: 'success' as McpStatusTone};
+    }
+    if (status.state === 'connecting') {
+        return {text: settingsTranslator({key: 'settings.mcp.detail.status_connecting'}), tone: 'secondary' as McpStatusTone};
+    }
+    if (status.state === 'pending') {
+        return {text: settingsTranslator({key: 'settings.mcp.detail.status_pending'}), tone: 'secondary' as McpStatusTone};
+    }
+    if (status.state === 'disabled') {
+        return {text: settingsTranslator({key: 'settings.mcp.detail.status_disabled'}), tone: 'secondary' as McpStatusTone};
+    }
+    // 状态不可用：状态位置直显 core 事实提示（failure.detail），不自写文案。
+    // 已断开有原因显示原因，否则显示「已断开」。
+    if (status.state === 'disconnected') {
+        return {text: status.failure?.detail ?? settingsTranslator({key: 'settings.mcp.detail.status_disconnected'}), tone: 'danger' as McpStatusTone};
+    }
+    return {text: status.failure?.detail ?? settingsTranslator({key: 'settings.mcp.detail.status_pending'}), tone: 'danger' as McpStatusTone};
+}
+
+/** 发起 OAuth 重授权：失败 toast 原因，成功 toast 已发起。 */
+async function startOauthAuthorize(serverId: string, showToast: ToastContextValue['showToast']): Promise<void> {
+    const started = await Services.get().mcp.oauth.start(serverId);
+    if (!started.ok) {
+        showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.oauth_start_failed.mobile'}), started.error), {kind: 'error'});
+        return;
+    }
+    showToast(settingsTranslator({key: 'settings.mcp.toast.oauth_started'}));
+}
+
+/** 确认后删除 MCP 服务器：成功 toast 并回列表，失败 toast 原因，finally 复位 deleting。 */
+async function removeMcpServerConfirmed(serverId: string, navigation: Nav, ui: {setDeleteConfirmOpen: (open: boolean) => void; setDeleting: (deleting: boolean) => void}, showToast: ToastContextValue['showToast']): Promise<void> {
+    try {
+        await Services.get().mcp.mcp.remove(serverId);
+        showToast(settingsTranslator({key: 'settings.mcp.toast.deleted'}), {kind: 'success'});
+        ui.setDeleteConfirmOpen(false);
+        navigation.goBack();
+    } catch (cause) {
+        showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.delete_failed.mobile'}), cause), {kind: 'error'});
+    } finally {
+        ui.setDeleting(false);
+    }
+}
 
 export function McpServerDetailScreen() {
     const {tokens} = useTheme();
@@ -195,7 +244,7 @@ export function McpServerDetailScreen() {
                 return;
             }
             try {
-                const [bearerKey, authorized] = await Promise.all([Services.get().mcp.secretStore.has(McpSecretRefs.bearer(serverId)), Services.get().mcp.oauth.authorized(serverId)]);
+                const [bearerKey, authorized] = await Promise.all([Services.get().mcp.secretStore.has(Services.get().mcp.config.buildSecretRef('bearer', serverId)), Services.get().mcp.oauth.authorized(serverId)]);
                 setHasBearerKey(bearerKey);
                 setOauthAuthorized(authorized);
             } catch {
@@ -247,7 +296,7 @@ export function McpServerDetailScreen() {
         if (id === '') {
             return {ok: false, message: settingsTranslator({key: 'settings.mcp.validation.id_required'})};
         }
-        if (!McpServerConfigOps.isValidId(id)) {
+        if (!Services.get().mcp.config.isValidId(id)) {
             return {ok: false, message: settingsTranslator({key: 'settings.mcp.validation.id_invalid'})};
         }
         // 换 ID / 新建撞已有 ID 拦在 UI（镜像同步读）；镜像层的 create / rename 再兜底
@@ -258,16 +307,10 @@ export function McpServerDetailScreen() {
             return {ok: false, message: settingsTranslator({key: 'settings.mcp.validation.url_required'})};
         }
         const timeoutSeconds = Number.parseInt(source.timeoutSeconds.trim(), 10);
-        const timeoutMs = Number.isFinite(timeoutSeconds) && timeoutSeconds > 0 ? Math.max(MCP_MIN_TIMEOUT_MS, timeoutSeconds * 1000) : MCP_DEFAULT_TIMEOUT_MS;
-        let auth: McpAuthConfig;
-        if (source.authType === 'oauth') {
-            auth = {type: 'oauth'};
-        } else if (source.authType === 'bearer') {
-            auth = {type: 'bearer', secretRef: McpSecretRefs.bearer(id)};
-        } else {
-            auth = {type: 'none'};
-        }
-        return {ok: true, config: {id, description, enabled: savedConfig.current?.enabled ?? true, transport: source.transport === 'sse' ? {type: 'sse', url} : {type: 'http', url}, timeoutMs, auth}};
+        // 超时秒 → 毫秒归一交给 core（钳制与缺省在 normalizeServerConfig，超时常量同源）。
+        const timeoutMs = Number.isFinite(timeoutSeconds) && timeoutSeconds > 0 ? timeoutSeconds * 1000 : undefined;
+        const config = Services.get().mcp.config.normalizeServerConfig({id, description, enabled: savedConfig.current?.enabled ?? true, transportType: source.transport, url, authType: source.authType, timeoutMs});
+        return {ok: true, config};
     };
 
     /** 连接某台服务器并回读页面；业务失败不走 reject，原因由状态行直显，编程错误留给调用方记日志。 */
@@ -323,7 +366,7 @@ export function McpServerDetailScreen() {
             return Result.ok(undefined);
         }
         try {
-            await Services.get().mcp.secretStore.set(McpSecretRefs.bearer(serverId), keyDraft);
+            await Services.get().mcp.secretStore.set(Services.get().mcp.config.buildSecretRef('bearer', serverId), keyDraft);
         } catch (cause) {
             return Result.err(cause instanceof Error ? cause : new Error(String(cause)));
         }
@@ -345,7 +388,7 @@ export function McpServerDetailScreen() {
             // 新建先 create 后写密钥：撞名被拒时不留孤儿密钥、不覆盖已有同名服务器的密钥。
             await mcp.create(built.config);
             if (built.config.auth.type === 'bearer' && keyDraft.length > 0) {
-                await Services.get().mcp.secretStore.set(McpSecretRefs.bearer(built.config.id), keyDraft);
+                await Services.get().mcp.secretStore.set(Services.get().mcp.config.buildSecretRef('bearer', built.config.id), keyDraft);
             }
             showToast(settingsTranslator({key: 'settings.mcp.toast.saved'}), {kind: 'success'});
             navigation.goBack();
@@ -372,29 +415,7 @@ export function McpServerDetailScreen() {
     const isBearer = draft.authType === 'bearer';
     const isOauth = draft.authType === 'oauth';
     // 测试连接 / 工具卡只在编辑模式出现（create 模式配置未落库，连接管理器查不到）。
-    const statusLine = (() => {
-        if (status == null) {
-            return null;
-        }
-        if (status.state === 'ready') {
-            return {text: `${settingsTranslator({key: 'settings.mcp.detail.status_ready'})} · ${settingsTranslator({key: 'settings.mcp.list.tool_count', params: {count: status.toolCount ?? tools.length}})}`, tone: 'success' as McpStatusTone};
-        }
-        if (status.state === 'connecting') {
-            return {text: settingsTranslator({key: 'settings.mcp.detail.status_connecting'}), tone: 'secondary' as McpStatusTone};
-        }
-        if (status.state === 'pending') {
-            return {text: settingsTranslator({key: 'settings.mcp.detail.status_pending'}), tone: 'secondary' as McpStatusTone};
-        }
-        if (status.state === 'disabled') {
-            return {text: settingsTranslator({key: 'settings.mcp.detail.status_disabled'}), tone: 'secondary' as McpStatusTone};
-        }
-        // 状态不可用：状态位置直显 core 事实提示（failure.detail），不自写文案。
-        // 已断开有原因显示原因，否则显示「已断开」。
-        if (status.state === 'disconnected') {
-            return {text: status.failure?.detail ?? settingsTranslator({key: 'settings.mcp.detail.status_disconnected'}), tone: 'danger' as McpStatusTone};
-        }
-        return {text: status.failure?.detail ?? settingsTranslator({key: 'settings.mcp.detail.status_pending'}), tone: 'danger' as McpStatusTone};
-    })();
+    const statusLine = statusLineFor(status, tools.length);
 
 
     return (
@@ -443,7 +464,7 @@ export function McpServerDetailScreen() {
                                         if (serverId == null) {
                                             return;
                                         }
-                                        await Services.get().mcp.secretStore.delete(McpSecretRefs.bearer(serverId));
+                                        await Services.get().mcp.secretStore.delete(Services.get().mcp.config.buildSecretRef('bearer', serverId));
                                         setHasBearerKey(false);
                                         showToast(settingsTranslator({key: 'settings.mcp.toast.key_cleared'}), {kind: 'success'});
                                     });
@@ -465,14 +486,7 @@ export function McpServerDetailScreen() {
                                 if (serverId == null) {
                                     return;
                                 }
-                                void (async () => {
-                                    const started = await Services.get().mcp.oauth.start(serverId);
-                                    if (!started.ok) {
-                                        showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.oauth_start_failed.mobile'}), started.error), {kind: 'error'});
-                                        return;
-                                    }
-                                    showToast(settingsTranslator({key: 'settings.mcp.toast.oauth_started'}));
-                                })();
+                                void startOauthAuthorize(serverId, showToast);
                             }}
                         />
                     </>
@@ -493,10 +507,7 @@ export function McpServerDetailScreen() {
                                 return;
                             }
                             setTesting(true);
-                            void (async () => {
-                                await connectQuietly(serverId);
-                                refreshTools();
-                            })().catch((error: unknown) => {
+                            void connectQuietly(serverId).then(() => refreshTools()).catch((error: unknown) => {
                                 // 业务失败不走 reject（由状态行直显）；这里只会接到「服务器不在配置里」这类编程错误，留一条日志，不静默吞掉。
                                 log.warn(`MCP 测试连接意外中止: ${serverId} ${String(error)}`);
                             }).finally(() => setTesting(false));
@@ -535,18 +546,7 @@ export function McpServerDetailScreen() {
                         return;
                     }
                     setDeleting(true);
-                    void (async () => {
-                        try {
-                            await mcp.remove(serverId);
-                            showToast(settingsTranslator({key: 'settings.mcp.toast.deleted'}), {kind: 'success'});
-                            setDeleteConfirmOpen(false);
-                            navigation.goBack();
-                        } catch (cause) {
-                            showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.delete_failed.mobile'}), cause), {kind: 'error'});
-                        } finally {
-                            setDeleting(false);
-                        }
-                    })();
+                    void removeMcpServerConfirmed(serverId, navigation, {setDeleteConfirmOpen, setDeleting}, showToast);
                 }}
             />
         </SettingsPage>

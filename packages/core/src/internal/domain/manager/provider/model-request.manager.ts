@@ -4,9 +4,9 @@
  * @module domain/manager/provider/model-request.manager
  */
 
-import { AppError, AppErrorOps } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import { ErrorGuards } from "@/internal/errors/guards.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import { ErrorGuards } from "@/api/common/errors/guards.js";
 import { SavedModelUuid } from "@/internal/domain/manager/provider/assert-saved-model-uuid.manager.js";
 import { ThinkingLevelPresets } from "@/internal/domain/model/provider/thinking-level-presets.js";
 import { ProviderApiKey } from "@/internal/domain/manager/provider/resolve-provider-api-key.manager.js";
@@ -21,10 +21,10 @@ import type { DefaultModelRetryPolicyService } from "./model-retry-policy.manage
 import { RequestAbort } from "@/internal/infra/llm-protocol/logic/request-abort.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
-import type { AbortScope } from "@/internal/domain/component/abort/abort-scope.js";
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
+import type { AbortScope } from "@/api/model/abort/abort-scope.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { LlmToolDefinition } from "@/internal/domain/model/llm/llm-protocol-types.js";
-import type { ModelSamplingParams } from "@/internal/domain/model/provider/model-sampling-params.js";
+import type { ModelSamplingParams } from "@/api/model/provider/model-sampling-params.js";
 import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";
 
 /**
@@ -251,7 +251,9 @@ export class DefaultModelRequestService {
             } catch (error) {
                 // WHY: cancel must short-circuit retries so terminate actions feel immediate.
                 if (RequestAbort.isAbortLikeError(error)) {
-                    // nm-throw: keep — 取消是控制流不是失败：AbortError 沿 reject 透传（平台协议例外，AbortSignal 链路无 Result 通道），不进 Result。
+                    // nm-throw: keep — 本项目内部约定：取消是控制流不是失败，AbortError 沿 reject 通道上行、不进 Result。
+                    // 依赖方全在本仓——agent-runner 的 AbortError catch（保留 partial 输出）、desktop format-ipc-error
+                    // 与 backup handler 的 RequestAbort.isAbortLikeError（转 cancelled）；第三方 SDK 不检查这个形态。
                     throw error;
                 }
                 const canRetry = attempt <= policy.maxRetries && !attemptEmitted && isRetryableError(error);

@@ -1,15 +1,16 @@
 /**
  * 存储服务的最小用例：备份成员由域工厂以同一份 deps 构造（维护成员的实现就在存储服务里，见 db-maintenance.service.test.ts）。
  */
-import {ABORT_KEY, AbortRegistryFactory} from '@novel-master/core/abort';
-import {createStorageService} from '@/lib/service/storage/storage.service';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
+import {AbortRegistryFactory} from '@novel-master/core/factory';
+import {createStorageService} from '@/lib/service/storage/impl/storage.service';
 
 const mockExportViaPicker = jest.fn();
 const mockImportViaPicker = jest.fn();
 const mockExport = jest.fn();
 
-jest.mock('@/lib/service/storage/db-backup.service', () => ({createDbBackupService: (deps: unknown) => ({exportViaPicker: () => mockExportViaPicker(deps), importViaPicker: (onRebootstrap: unknown) => mockImportViaPicker(deps, onRebootstrap)})}));
-jest.mock('@/lib/service/storage/log-export', () => ({LogExport: {export: () => mockExport()}}));
+jest.mock('@/lib/service/storage/impl/db-backup.service', () => ({createDbBackupService: (deps: unknown) => ({exportViaPicker: () => mockExportViaPicker(deps), importViaPicker: (onRebootstrap: unknown) => mockImportViaPicker(deps, onRebootstrap)})}));
+jest.mock('@/lib/service/storage/impl/log-export', () => ({LogExport: {export: () => mockExport()}}));
 describe('storage.service', () => {
     const abortRegistry = AbortRegistryFactory.create();
     const deps = {conn: {tag: 'conn'}, abortRegistry, kkv: {tag: 'kkv'}, secretStore: {tag: 'sksp'}};

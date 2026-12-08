@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { Release } from "@novel-master/core/common";
+import { Release } from "../core-shim.js";
 
 describe("compareAppVersions", () => {
     it("returns -1 when local is older", () => {

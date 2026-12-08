@@ -10,7 +10,7 @@ import {Dimensions, Pressable, Text, TextInput, View} from 'react-native';
 import {useReanimatedKeyboardAnimation} from 'react-native-keyboard-controller';
 import Animated, {useAnimatedStyle} from 'react-native-reanimated';
 import {useUnistyles} from 'react-native-unistyles';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {messageEditModalStyles} from '@/styles/components/chat/message-edit-modal.styles';
 import {AppModal} from '@/ui/dialog/AppModal';
 

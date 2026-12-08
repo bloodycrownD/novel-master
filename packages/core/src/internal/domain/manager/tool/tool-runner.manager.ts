@@ -6,9 +6,9 @@
 
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
-import { AppError, AppErrorOps } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { AbortReason } from "@/internal/errors/outcome.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { AbortReason } from "@/api/common/errors/outcome.js";
 import { FsCommandOps } from "./fs-command.manager.js";
 import { ToolPathPolicy } from "../../component/tool/tool-path-policy.js";
 import type { ToolRegistry } from "../../component/tool/tool-registry.js";
@@ -54,20 +54,6 @@ function normalizeToolFailure(name: string, e: unknown): AppError {
 function failedOutcome(error: unknown): ParallelToolOutcome {
     return AppErrorOps.is(error, "TOOL_CANCELLED") ? { ok: false, error, kind: "cancelled", reason: "user-stop" } : { ok: false, error };
 }
-
-/** {@link ToolRunner.drainQueue} 入参：runParallel 的共享进行态（游标 + 队列 + 上下文 + 串行化链 + 结果槽）。 */
-type DrainQueueParams<Ctx> = {
-    /** N 个并发 worker 共享的取号游标（对象槽承载，逐个取号、不回退）。 */
-    readonly cursor: { current: number };
-    /** 待执行的工具调用队列（outcomes 按下标对齐）。 */
-    readonly calls: readonly ToolCall[];
-    /** 工具执行上下文（透传给 tool.run）。 */
-    readonly ctx: Ctx;
-    /** 同 path 突变调用的串行化 tail promise 链。 */
-    readonly pathTail: Map<string, Promise<void>>;
-    /** 结果槽（按下标落位，顺序与 calls 对齐）。 */
-    readonly outcomes: ParallelToolOutcome[];
-};
 
 /**
  * Executes tools from a registry with schema validation and consistent errors.
@@ -167,6 +153,8 @@ export class ToolRunner<Ctx = unknown> {
    * Runs multiple tool calls in parallel with bounded concurrency.
    *
    * @remarks Individual failures are captured in {@link ParallelToolOutcome}; order matches `calls`.
+   *
+   * nm-style: keep-public — 两处生产调用（user-vfs-turn 并行工具回合 + agent-runner 并行批），非单点不可内联；并发 worker 主循环与同路径串行化是编排逻辑本体。
    */
     async runParallel(calls: readonly ToolCall[], ctx: Ctx, options?: { concurrency?: number }): Promise<ParallelToolOutcome[]> {
         if (calls.length === 0) {
@@ -178,47 +166,45 @@ export class ToolRunner<Ctx = unknown> {
         const pathTail = new Map<string, Promise<void>>();
         // 取号游标：N 个并发 worker 共享的进行态，对象槽承载（逐个取号、不回退）。
         const cursor = { current: 0 };
-        await Promise.all(Array.from({ length: concurrency }, () => this.drainQueue({ cursor, calls, ctx, pathTail, outcomes })));
-        return outcomes;
-    }
-
-    /** 并发 worker 主循环：共享 cursor 取号，同 path 经 pathTail 串行化，结果落 outcomes。 */
-    private async drainQueue(p: DrainQueueParams<Ctx>): Promise<void> {
-        const { cursor, calls, ctx, pathTail, outcomes } = p;
-        while (true) {
-            const index = cursor.current;
-            cursor.current += 1;
-            if (index >= calls.length) return;
-            const call = calls[index]!;
-            const paths = FsCommandOps.classifyMutatingToolCall(call.name, call.input).paths;
-            let release: (() => void) | undefined;
-            if (paths != null && paths.length > 0) {
-                const prevTails = paths.map((path) => pathTail.get(path) ?? Promise.resolve());
-                const gate = new Promise<void>((resolve) => {
-                    release = resolve;
-                });
-                const myTail = Promise.all(prevTails).then(() => gate);
-                for (const path of paths) {
-                    pathTail.set(path, myTail);
+        // 并发 worker 主循环（原 drainQueue 内联）：共享 cursor 取号，同 path 经
+        // pathTail 串行化，结果落 outcomes。
+        await Promise.all(Array.from({ length: concurrency }, async (): Promise<void> => {
+            while (true) {
+                const index = cursor.current;
+                cursor.current += 1;
+                if (index >= calls.length) return;
+                const call = calls[index]!;
+                const paths = FsCommandOps.classifyMutatingToolCall(call.name, call.input).paths;
+                let release: (() => void) | undefined;
+                if (paths != null && paths.length > 0) {
+                    const prevTails = paths.map((path) => pathTail.get(path) ?? Promise.resolve());
+                    const gate = new Promise<void>((resolve) => {
+                        release = resolve;
+                    });
+                    const myTail = Promise.all(prevTails).then(() => gate);
+                    for (const path of paths) {
+                        pathTail.set(path, myTail);
+                    }
+                    await Promise.all(prevTails);
                 }
-                await Promise.all(prevTails);
-            }
-            try {
                 try {
-                    const result = await this.call(call.name, call.input, ctx);
-                    // 已知失败与取消都沿 Result.err 接力：TOOL_CANCELLED 收成取消 outcome
-                    // （保留 error 供展示层沿用 AppErrorOps.is 分类），其余原样落失败。
-                    outcomes[index] = result.ok ? { ok: true, output: result.value } : failedOutcome(result.error);
-                } catch (error: unknown) {
-                    // 防御性兜底：call 的执行段已全路径沿 Result.err 返回（取消也走返回值
-                    // 通道），此 catch 只兜契约违约与 call 之外的循环体异常。取消 outcome
-                    // 只来自 TOOL_CANCELLED 码（failedOutcome 判定），不再有 AbortError
-                    // reject 形态。
-                    outcomes[index] = failedOutcome(error);
+                    try {
+                        const result = await this.call(call.name, call.input, ctx);
+                        // 已知失败与取消都沿 Result.err 接力：TOOL_CANCELLED 收成取消 outcome
+                        // （保留 error 供展示层沿用 AppErrorOps.is 分类），其余原样落失败。
+                        outcomes[index] = result.ok ? { ok: true, output: result.value } : failedOutcome(result.error);
+                    } catch (error: unknown) {
+                        // 防御性兜底：call 的执行段已全路径沿 Result.err 返回（取消也走返回值
+                        // 通道），此 catch 只兜契约违约与 call 之外的循环体异常。取消 outcome
+                        // 只来自 TOOL_CANCELLED 码（failedOutcome 判定），不再有 AbortError
+                        // reject 形态。
+                        outcomes[index] = failedOutcome(error);
+                    }
+                } finally {
+                    release?.();
                 }
-            } finally {
-                release?.();
             }
-        }
+        }));
+        return outcomes;
     }
 }

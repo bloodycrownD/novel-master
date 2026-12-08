@@ -2,11 +2,9 @@ import { describe, it, before } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 
-import {
-    NovelMasterBootstrap,
-    TdbcOpen,
-} from "@novel-master/core";
-import type { TdbcConnection } from "@novel-master/core/tdbc";
+import { NovelMasterBootstrap } from "@novel-master/core";
+import { TdbcOpen } from "@novel-master/core/driver/tdbc";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {
     BETTER_SQLITE3_DRIVER_NAME,
     BetterSqlite3Register,

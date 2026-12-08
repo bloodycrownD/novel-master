@@ -4,18 +4,18 @@
  * 实现已下沉 manager/workplace/workplace.manager.ts（同域引擎
  * WorkplaceMaterializeEngine/WorkplaceRuleEngine 随宿主同函数域），本文件只保留
  * 应用在调的 9 个端口方法与两个测试接缝（materializeLiveView /
- * materializePersistBlock）的转调。`listDirRules` 仅仓储（repo/tool/overflow-sink）、
+ * materializePersistBlock）的转调。`listDirRules` 仅管理器（manager/tool/overflow-sink.manager）、
  * `renderFileTree` 仅内部管理器（agent-runner / expand-dynamic-macros）消费，
  * 不进门面——两者随实现落在管理器上，由装配链按消费侧注入管理器实例。
  *
  * @module service/workplace/impl/workplace.service
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
-import type { SetDirRuleInput, SetFileRuleInput, WorkplaceDirEntry, WorkplaceDirRule, WorkplaceListRow } from "@/internal/domain/model/workplace/workplace-types.js";
-import type { WorkplaceRuleView } from "@/internal/domain/model/workplace/workplace-rule-view.js";
+import type { SetDirRuleInput, SetFileRuleInput, WorkplaceDirEntry, WorkplaceDirRule, WorkplaceListRow } from "@/api/model/workplace/workplace-types.js";
+import type { WorkplaceRuleView } from "@/api/model/workplace/workplace-rule-view.js";
 import type { WorkplaceLiveView, WorkplacePersistBlock } from "@/internal/domain/model/workplace/workplace.js";
 
 /**

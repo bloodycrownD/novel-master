@@ -18,9 +18,9 @@
  * @module service/vfs/impl/filtering-vfs.service
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import { Path } from "@/internal/common/path.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import { Path } from "@/api/common/path.js";
 import type { VfsContentSize, VfsGrepMatch, VfsGrepOptions, VfsListEntry, VfsReadResult, VfsService, VfsListServiceOptions } from "@/internal/domain/model/vfs/vfs-service.js";
 
 /** delete 的 options 类型从端口派生（ruleScope 形态跟随端口，不直接引过渡符号）。 */

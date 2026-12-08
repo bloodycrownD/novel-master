@@ -3,9 +3,9 @@
  *
  * @module storage/app-ui-prefs
  */
-import { AppErrorOps, type AppError } from "@novel-master/core/errors";
-import { Result } from "@novel-master/core/errors";
-import type { KkvService } from "@novel-master/core/kkv";
+import { AppErrorOps, type AppError } from "@novel-master/core/common";
+import { Result } from "@novel-master/core/common";
+import type { KkvService } from "@novel-master/core/service/kkv";
 
 const DESKTOP_UI_KKV_MODULE = "nm-desktop-ui";
 
@@ -29,8 +29,8 @@ interface DesktopAppUiPreferences {
 }
 
 // nm-style 注记：命名镜像 mobile storage/app-ui-prefs.ts 的 AppUiPrefs 先例。
-export namespace AppUiPrefs {
-    export function create(kkv: KkvService): DesktopAppUiPreferences {
+export const AppUiPrefs = {
+    create(kkv: KkvService): DesktopAppUiPreferences {
         return {
             async get(key: string): Promise<Result<string | undefined, AppError>> {
                 const raw = await kkv.get(DESKTOP_UI_KKV_MODULE, key);
@@ -47,4 +47,4 @@ export namespace AppUiPrefs {
             },
         };
     }
-}
+} as const;

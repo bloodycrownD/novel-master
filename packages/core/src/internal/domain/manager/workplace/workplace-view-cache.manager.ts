@@ -15,9 +15,9 @@
  * @module domain/manager/workplace/workplace-view-cache
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
-import type { WorkplaceRuleContext, WorkplaceRuleView } from "@/internal/domain/model/workplace/workplace-rule-view.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
+import type { WorkplaceRuleContext, WorkplaceRuleView } from "@/api/model/workplace/workplace-rule-view.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 
 /** 读时校验用的校验值三元组（vfs 聚合签名 + 规则表/智能规则表序列化签名）。 */
@@ -85,24 +85,6 @@ export const WorkplaceViewCache = {
         entry.ctx = value.ctx;
         entry.view = value.view;
         entry.filetreeDisplay = value.filetreeDisplay;
-    },
-
-    /**
-   * 命中读取：entry 已发布（sigs 有值 + 三件套齐全）且校验值与刚采样的相等时
-   * 返回缓存结果，否则返回 undefined（miss，由调用方走计算路径）。
-   */
-    getCached(entry: WorkplaceViewCacheEntry, sigs: WorkplaceViewSigs): WorkplaceViewCacheValue | undefined {
-        if (entry.sigs == null || entry.ctx == null || entry.view == null || entry.filetreeDisplay == null) {
-            return undefined;
-        }
-        if (entry.sigs.vfs !== sigs.vfs || entry.sigs.rules !== sigs.rules || entry.sigs.smartRules !== sigs.smartRules) {
-            return undefined;
-        }
-        return {
-            ctx: entry.ctx,
-            view: entry.view,
-            filetreeDisplay: entry.filetreeDisplay,
-        };
     },
 
     /** 测试专用：清空全部连接的缓存（不进 public 导出面）。 */

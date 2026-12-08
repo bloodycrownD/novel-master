@@ -9,8 +9,8 @@ import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { SessionRunStateSql } from "@/internal/generated/sql/session-run-state/session_run_state.mapper.generated.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import type { Row } from "@/internal/infra/tdbc/types.js";
-import { Coerce } from "@/internal/common/coerce.js";
-import type { SessionRunState, SessionRunStatus } from "../../../model/session-run-state/session-run-state.js";
+import { Coerce } from "@/api/common/coerce.js";
+import type { SessionRunState, SessionRunStatus } from "@/api/model/session-run-state/session-run-state.js";
 import type { SessionRunStateRepository } from "../port/session-run-state.port.js";
 
 function rowToState(row: Row): SessionRunState {
@@ -79,6 +79,7 @@ export class SqliteSessionRunStateRepository implements SessionRunStateRepositor
         return Number(rows[0]?.cnt ?? 0);
     }
 
+    /** nm-style: keep-public — SessionRunStateRepository 端口方法（session-run-state.port.ts:37）；session.manager 单点经端口调用，内联会把 SQL 搬进调用层。 */
     async countActiveBySessionIds(sessionIds: readonly string[]): Promise<number> {
         if (sessionIds.length === 0) {
             return 0;

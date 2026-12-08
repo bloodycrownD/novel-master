@@ -11,7 +11,7 @@
  * 记忆的键是**廉价内容指纹**，覆盖产物的全部内容来源段：模型 id + workplace
  * 指纹（assemble 产出，path|status|mtimeMs|bodyLen 列表 join）+
  * 消息尾戳（数量/末 seq/blocks 折算长度和）+ tools 折算长度 + **layout 摘要**（三区
- * 文本与影响组装的布局字段，见 {@link ChatTokenEstimateMemo.digestLayout}）。键逐字符相同 ⇒
+ * 文本与影响组装的布局字段，buildKey 内计算）。键逐字符相同 ⇒
  * 视为同一份产物 ⇒ 读数直接复用，serialize/hash/count 三趟全免。
  * （layout 段必须有：缺了它 agent 定义被编辑后键纹丝
  * 不动、命中编辑前的旧读数——「同键 ⇒ 产物同值」的声明与实现不符。）
@@ -37,9 +37,9 @@
  * @module domain/manager/tokenizer/chat-token-estimate-memo
  */
 
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
-import type { AgentPromptLayout } from "@/internal/domain/model/prompt/agent-prompt-layout.js";
-import { Hash } from "@/internal/common/hash.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
+import { Hash } from "@/api/common/hash.js";
 
 /** 记忆条目：与 `ResolvedPromptTokens` 的 local 分支同构（source 恒 local）。 */
 interface ChatTokenEstimateMemoEntry {
@@ -161,33 +161,6 @@ export const ChatTokenEstimateMemo = {
     },
 
     /**
-   * layout 摘要：键的第五段。
-   *
-   * 覆盖 agent 定义里**所有参与序列化的布局字段**——三区文本（system/persist/
-   * dynamic）+ 决定它们是否进产物的开关（persistEnabled/dynamicEnabled）+
-   * workplace 确认语 + 附加信息（customAttach，运行时注入最新 user 消息）+
-   * 技能索引开关与前缀。只取三区文本会漏「开关一拨、整段正文进出产物而摘要
-   * 不变」的假同，故一并纳入。
-   *
-   * 成本：layout 只有几千字符，一次 JSON.stringify + sha256 相对整串
-   * serialize/hash/count 线性扫可忽略。
-   */
-    digestLayout: (layout: AgentPromptLayout): string => {
-        const serialized = JSON.stringify({
-            system: layout.system,
-            persistEnabled: layout.persistEnabled,
-            persist: layout.persist,
-            dynamicEnabled: layout.dynamicEnabled,
-            dynamic: layout.dynamic,
-            workplace: layout.workplace,
-            customAttach: layout.customAttach,
-            skillsEnabled: layout.skillsEnabled,
-            skillsPrefix: layout.skillsPrefix,
-        });
-        return Hash.sha256Hex(serialized).slice(0, LAYOUT_DIGEST_HEX_LENGTH);
-    },
-
-    /**
    * 组装记忆键：`模型 id | workplace 指纹 | 消息尾戳 | tools 折算长度 | layout
    * 摘要`（段序固定，layout 段追加在尾部）。`workplaceFingerprint` 缺省（调用方
    * 没走 assemble / 旧路径）或 `layout` 缺省时返回 null——没有前缀指纹或布局
@@ -220,7 +193,21 @@ export const ChatTokenEstimateMemo = {
         } catch {
             toolsStamp = "unserializable";
         }
-        const parts = [params.savedModelId ?? "none", fp, msgStamp, toolsStamp, ChatTokenEstimateMemo.digestLayout(params.layout)];
+        // layout 摘要（r4-core-1，原 digestLayout 内联）：覆盖所有参与序列化的布局
+        // 字段——三区文本 + 进产物开关 + workplace 确认语 + customAttach + 技能索引
+        // 开关与前缀；只取三区文本会漏「开关一拨、整段正文进出产物而摘要不变」的假同。
+        const layoutDigest = Hash.sha256Hex(JSON.stringify({
+            system: params.layout.system,
+            persistEnabled: params.layout.persistEnabled,
+            persist: params.layout.persist,
+            dynamicEnabled: params.layout.dynamicEnabled,
+            dynamic: params.layout.dynamic,
+            workplace: params.layout.workplace,
+            customAttach: params.layout.customAttach,
+            skillsEnabled: params.layout.skillsEnabled,
+            skillsPrefix: params.layout.skillsPrefix,
+        })).slice(0, LAYOUT_DIGEST_HEX_LENGTH);
+        const parts = [params.savedModelId ?? "none", fp, msgStamp, toolsStamp, layoutDigest];
         return parts.join("|");
     },
 } as const;

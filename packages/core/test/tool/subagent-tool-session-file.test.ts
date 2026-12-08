@@ -15,30 +15,30 @@
  * @module test/tool/subagent-tool-session-file
  */
 
-import {  Result  } from "../../src/internal/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  AppError, AppErrorOps  } from "@/internal/errors/app-error.js";
-import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
-import {  MessageAttachmentSchema, messageAttachmentsSchema  } from "@/internal/domain/model/chat/message-attachment.schema.js";
+import {  AppError, AppErrorOps  } from "@/api/common/errors/app-error.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
+import {  MessageAttachmentSchema, messageAttachmentsSchema  } from "@/api/model/chat/message-attachment.schema.js";
 import {  subagentTool, TASK_SESSION_RESUME_MAX_MESSAGES  } from "@/internal/domain/manager/tool/subagent-tool.manager.js";
 import type {
     BuiltinToolContext,
     BuiltinToolSubagentContext,
     RunChildAgentOptions,
 } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import type { AgentRegistryService } from "@/api/service/agent/port.js";
-import type { MessageService } from "@/api/service/chat/port.js";
-import type { SessionService } from "@/api/service/chat/port.js";
-import type { ChatSession } from "@/internal/domain/model/chat/session.js";
-import {  TextBlocks  } from "@novel-master/core/chat";
+import type { AgentRegistryService } from "@/api/service/agent/port/agent-registry.port.js";
+import type { MessageService } from "@/api/service/chat/port/message.port.js";
+import type { SessionService } from "@/api/service/chat/port/session.port.js";
+import type { ChatSession } from "@/api/model/chat/session.js";
+import { TextBlocks } from "@novel-master/core/model/chat";
 import {  MessageBodyText  } from "@/internal/domain/component/chat/content/message-body-text.js";
 import {  ATTACH_PROMPT_CHAR_BUDGET  } from "@/internal/domain/component/chat/attachment/attach-budget.js";
 import {  PromptAssembler  } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
-import {  SessionKkvServiceFactory  } from "@/internal/bootstrap/session-kkv/create-session-kkv-service.js";
+import {  SessionKkvServiceFactory  } from "@/api/factory/session-kkv/create-session-kkv-service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

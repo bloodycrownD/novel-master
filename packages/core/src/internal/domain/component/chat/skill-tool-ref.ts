@@ -11,7 +11,7 @@
  * @module domain/component/chat/skill-tool-ref
  */
 
-import type {SkillToolRef} from "@/internal/domain/model/chat/content-block.js";
+import type {SkillToolRef} from "@/api/model/chat/content-block.js";
 
 /** 与 `domain/tool/builtin/skill-tool.ts` 的注册名同字符串（四处同名字符串之一）。 */
     export const SKILL_TOOL_NAME = "skill";
@@ -38,6 +38,8 @@ export const SkillToolRefResolver = {
      *   （工具 schema 现已要求 read 必填，缺省只可能来自旧会话的历史调用），
      *   实际命中域只有工具输出知道——此时返回 undefined，等 `meta.skillRef`。
      * - `projectId` 仅 project 域携带（global 域剥离，避免误导跳转）。
+     *
+     * nm-style: keep-public — 输入侧跳转三元组判据（SKILL_TOOL_NAME 门控 / REF_ACTIONS 白名单 / load·read 缺省等输出侧 / write·edit 补默认 project / global 剥 projectId）由本方法承载，与 fromOutput 成对；唯一生产调用方 api/service/chat 的 chat-parts.service（跨端转出口）只透传结果，9 处测试逐判据钉死。
      */
     fromInput(toolName: string, input: Record<string, unknown> | null | undefined, projectId?: string): SkillToolRef | undefined {
         if (toolName !== SKILL_TOOL_NAME) return undefined;

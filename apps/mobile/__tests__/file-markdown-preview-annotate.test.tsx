@@ -4,8 +4,8 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import { chatAnnotateDraftStore } from '@novel-master/core/chat';
-import {ChatComposerDraft} from '@/lib/service/chat/composer-draft.service';
+import { annotateDraftService } from '@novel-master/core/service/chat';
+import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 
 const mockReadEngine = jest.fn(async () => 'webview' as const);
 
@@ -13,7 +13,7 @@ jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({appUi: {get: jest.fn()}}),
 }));
 
-jest.mock('@/lib/service/files/vfs-markdown-preview-engine', () => {
+jest.mock('@/lib/service/files/impl/vfs-markdown-preview-engine.service', () => {
     const legacy = {
     defaultVfsMarkdownPreviewEngine: () => 'webview',
     readVfsMarkdownPreviewEngine: (...args: unknown[]) => mockReadEngine(...args),
@@ -85,11 +85,11 @@ describe('FileMarkdownPreview annotate wiring (Recogito MD-only)', () => {
         mockReadEngine.mockReset();
         mockReadEngine.mockResolvedValue('webview');
         mockRichDocumentWebView.mockClear();
-        chatAnnotateDraftStore.resetForTests();
+        annotateDraftService.resetForTests();
     });
 
     afterEach(() => {
-        chatAnnotateDraftStore.resetForTests();
+        annotateDraftService.resetForTests();
     });
 
     it('annotateEnabled=false 不传批注 props', async () => {
@@ -123,7 +123,7 @@ title: T
 ---
 hello world
 `;
-        chatAnnotateDraftStore.add(sessionId, {
+        annotateDraftService.add(sessionId, {
             id: 'a1',
             path,
             originalText: 'hello',
@@ -166,8 +166,8 @@ hello world
         expect(String(last?.html ?? '')).not.toContain('data-annotate-id');
         expect(String(last?.html ?? '')).not.toContain('nm-annotate-anchor');
 
-        expect(chatAnnotateDraftStore.chips(sessionId)).toHaveLength(1);
-        expect(chatAnnotateDraftStore.chips(sessionId)[0]?.action).toBe('annotate');
+        expect(annotateDraftService.chips(sessionId)).toHaveLength(1);
+        expect(annotateDraftService.chips(sessionId)[0]?.action).toBe('annotate');
     });
 
     it('缺 render 坐标的草稿不投影到 annotations', async () => {
@@ -178,7 +178,7 @@ title: T
 ---
 hello world
 `;
-        chatAnnotateDraftStore.add(sessionId, {
+        annotateDraftService.add(sessionId, {
             id: 'legacy',
             path,
             originalText: 'hello',
@@ -220,7 +220,7 @@ title: T
 ---
 hello world hello
 `;
-        chatAnnotateDraftStore.add(sessionId, {
+        annotateDraftService.add(sessionId, {
             id: 'a1',
             path,
             originalText: 'hello',
@@ -228,7 +228,7 @@ hello world hello
             renderStart: 0,
             renderEnd: 5,
         });
-        chatAnnotateDraftStore.add(sessionId, {
+        annotateDraftService.add(sessionId, {
             id: 'a2',
             path,
             originalText: 'hello',
@@ -283,7 +283,7 @@ hello world hello
     it('写入 annotate store 后 refreshComposerAnnotateChips 合并进状态条', () => {
         const sessionId = 's-sel-chip';
         const path = '/c.md';
-        chatAnnotateDraftStore.add(sessionId, {
+        annotateDraftService.add(sessionId, {
             id: 'from-sel',
             path,
             originalText: 'alpha',
@@ -291,7 +291,7 @@ hello world hello
         });
         ChatComposerDraft.refreshComposerAnnotateChips(sessionId);
 
-        expect(chatAnnotateDraftStore.chips(sessionId)).toHaveLength(1);
+        expect(annotateDraftService.chips(sessionId)).toHaveLength(1);
         expect(
             ChatComposerDraft.readState(sessionId).attachments.some(
                 a => a.action === 'annotate' && a.path === path,
@@ -313,7 +313,7 @@ title: B
 ---
 beta text
 `;
-        chatAnnotateDraftStore.add(sessionId, {
+        annotateDraftService.add(sessionId, {
             id: 'da',
             path: pathA,
             originalText: 'alpha',
@@ -321,7 +321,7 @@ beta text
             renderStart: 0,
             renderEnd: 5,
         });
-        chatAnnotateDraftStore.add(sessionId, {
+        annotateDraftService.add(sessionId, {
             id: 'db',
             path: pathB,
             originalText: 'beta',

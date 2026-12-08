@@ -15,7 +15,8 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  NovelMasterBootstrap, TdbcOpen, type TdbcConnection  } from "@novel-master/core";
+import { NovelMasterBootstrap } from "@novel-master/core"
+import { TdbcOpen, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  SCHEMA_BOOT_VERSION  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 
@@ -61,7 +62,7 @@ describe("session_file_cache 两表 schema 升级", () => {
     it("T-S1：新建库 bootstrap 后由 DDL 直接建出两表与索引", async () => {
         const conn = await openInMemoryConnection();
         try {
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
             await assertFileCacheSchemaReady(conn);
             const versionRows = await conn.query<{ user_version: number }>(
                 "PRAGMA user_version"
@@ -78,7 +79,7 @@ describe("session_file_cache 两表 schema 升级", () => {
             // 模拟「已升版到上一代」的老库：完整 bootstrap 后删掉两张新表
             // （随表索引一并消亡），把 user_version 钉回 SCHEMA_BOOT_VERSION - 1，
             // 下次 bootstrap 会走「版本落后 → 跑 DDL」的慢路径。
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
             await conn.execute("DROP TABLE session_file_cache_entry");
             await conn.execute("DROP TABLE session_file_cache_blob");
             await conn.execute(`PRAGMA user_version = ${SCHEMA_BOOT_VERSION - 1}`);
@@ -91,7 +92,7 @@ describe("session_file_cache 两表 schema 升级", () => {
                 false
             );
 
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
 
             await assertFileCacheSchemaReady(conn);
             const versionRows = await conn.query<{ user_version: number }>(
@@ -113,10 +114,10 @@ describe("session_file_cache 两表 schema 升级", () => {
     it("T-S3：已升版库（快路径）重复 bootstrap 幂等不报错", async () => {
         const conn = await openInMemoryConnection();
         try {
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
             // user_version 已达 SCHEMA_BOOT_VERSION，第二次 bootstrap 走快路径
             // （跳过 DDL），两表与索引保持存在、不报错。
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
             await assertFileCacheSchemaReady(conn);
         } finally {
             await conn.close();

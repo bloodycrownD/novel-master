@@ -1,6 +1,6 @@
-import {createDbBackupService} from '@/lib/service/storage/db-backup.service';
-import {AbortRegistryFactory} from '@novel-master/core/abort';
-import {maintenanceBusy} from '@/lib/service/storage/db-maintenance-busy';
+import {createDbBackupService} from '@/lib/service/storage/impl/db-backup.service';
+import {AbortRegistryFactory} from '@novel-master/core/factory';
+import {maintenanceBusy} from '@/lib/logic/storage/db-maintenance-busy';
 
 const mockCheckpoint = jest.fn();
 const mockPauseReopen = jest.fn();
@@ -31,20 +31,33 @@ const mockRegisterDriver = jest.fn();
 const liveConn = {tag: 'live'};
 const restoreConn = {close: mockRestoreConnClose};
 
-jest.mock('@novel-master/core', () => ({
-    // 头校验是下沉 core 的纯函数：走真实实现，测试覆盖「拒绝非 SQLite 字节」的真实分支。
-    SqliteBackupHeader: jest.requireActual(
-        '../../../packages/core/dist/internal/infra/db-backup/sqlite-backup-header.js',
-    ).SqliteBackupHeader,
+jest.mock('@novel-master/core/common', () => {
+    // 真模块整体保留（同链路的 i18n translator 等依赖不砍）；只把头校验锚到
+    // 下沉 core 的纯函数真实现，测试覆盖「拒绝非 SQLite 字节」的真实分支。
+    const actual = jest.requireActual('@novel-master/core/common');
+    return {
+        ...actual,
+        SqliteBackupHeader: jest.requireActual(
+            '../../../packages/core/dist/internal/infra/db-backup/sqlite-backup-header.js',
+        ).SqliteBackupHeader,
+    };
+});
+
+jest.mock('@novel-master/core/service/maintenance', () => {
     // 导出链路已下沉 core：走真实实现（平台注入点仍由本测试的 mock 接管）。
-    DatabaseBackupExport: jest.requireActual(
+    const actualBackupExport = jest.requireActual(
         '../../../packages/core/dist/internal/domain/manager/provider/export-database-backup.manager.js',
-    ).DatabaseBackupExport,
-    ProviderTableSnapshotIo: {
-        dump: (...args: unknown[]) => mockDumpSnapshot(...args),
-        scrubInDatabase: (...args: unknown[]) => mockScrubInDatabase(...args),
-        restore: (...args: unknown[]) => mockRestoreSnapshot(...args),
-    },
+    ).DatabaseBackupExport;
+    return {
+        MaintenanceService: {
+            exportBackup: (...args: unknown[]) => actualBackupExport.toPath(...args),
+            readProviderSnapshot: (...args: unknown[]) => mockDumpSnapshot(...args),
+            importBackup: (...args: unknown[]) => mockRestoreSnapshot(...args),
+        },
+    };
+});
+
+jest.mock('@novel-master/core/driver/tdbc', () => ({
     TdbcOpen: {open: (...args: unknown[]) => mockOpen(...args)},
 }));
 

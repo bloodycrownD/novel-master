@@ -3,7 +3,7 @@
  * 会话的调用方都直呼 core sessions.get），其余成员仍逐个转发 core 会话服务。
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
-import type {ChatSession} from '@novel-master/core/chat';
+import type {ChatSession} from '@novel-master/core/model/chat';
 import {createSessionRepository} from '@/lib/repository/impl/session.repository';
 
 function makeSession(overrides: Partial<ChatSession> = {}): ChatSession {

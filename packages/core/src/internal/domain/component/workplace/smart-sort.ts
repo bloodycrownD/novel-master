@@ -18,10 +18,10 @@
  * @module domain/component/workplace/smart-sort
  */
 
-import type { CompiledSmartSortRule, SortOrder } from "../../model/workplace/workplace-types.js";
-import type { CoreMessageDescriptor } from "@/internal/i18n/keys.js";
-import { Number } from "@/internal/common/number.js";
-import { Text } from "@/internal/common/text.js";
+import type { CompiledSmartSortRule, SortOrder } from "@/api/model/workplace/workplace-types.js";
+import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
+import { Number } from "@/api/common/number.js";
+import { Text } from "@/api/common/text.js";
 
 export type { CompiledSmartSortRule };
 
@@ -33,8 +33,8 @@ export const FIXED_MAX_SORT_TUPLE: readonly number[] = [Infinity];
 /**
  * Decorate-sort-undecorate key cache: basename → extracted ordinal tuple
  * (`null` = no ordinal). The caller pre-extracts keys for every basename with
- * {@link SmartSort.extractSortKey} before sorting (D5), so each name matches the rule
- * list exactly once instead of once per comparison.
+ * {@link SmartSort.extractSortKeyDetail} (nums 投影) before sorting (D5), so each name
+ * matches the rule list exactly once instead of once per comparison.
  */
 export type SmartSortKeyCache = Map<string, readonly number[] | null>;
 
@@ -62,8 +62,10 @@ export const SmartSort = {
     },
 
     /**
-   * Same priority walk as {@link SmartSort.extractSortKey} but also reports which rule
+   * Same priority walk as the sort-key projection but also reports which rule
    * claimed the basename (used by the smart-sort-rule preview API, Step 7).
+   *
+   * nm-style: keep-public — D6 优先级游走判据（首条 regex 命中 ∧ 捕获组全解析者胜；fixed 档哨兵元组；g 标志 lastIndex 复位；零捕获组防御跳过）由本方法承载，排序键即其 nums 投影；唯一生产调用方 workplace-eval 的键缓存装配单点消费，测试直钉判据。
    */
     extractSortKeyDetail(basename: string, rules: readonly CompiledSmartSortRule[]): SmartSortKeyDetail | null {
         for (const rule of rules) {
@@ -101,17 +103,6 @@ export const SmartSort = {
             }
         }
         return null;
-    },
-
-    /**
-   * Extracts the ordinal tuple from a basename by trying `rules` in priority
-   * order (D6): the first rule whose regex matches AND whose capture groups all
-   * parse as numbers wins; any unparsable / unmatched group skips that rule and
-   * falls through to the next one. Returns `null` when no rule yields an
-   * ordinal (the basename then orders via the natural fallback).
-   */
-    extractSortKey(basename: string, rules: readonly CompiledSmartSortRule[]): readonly number[] | null {
-        return SmartSort.extractSortKeyDetail(basename, rules)?.nums ?? null;
     },
 
     /**

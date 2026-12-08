@@ -29,11 +29,12 @@ import {View} from 'react-native';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import type {ChatProject} from '@novel-master/core/chat';
+import type {ChatProject} from '@novel-master/core/model/chat';
 import {Path} from '@novel-master/core/common';
-import {VfsRoots} from '@novel-master/core/vfs';
-import {Result} from '@novel-master/core/errors';
-import {NewSkillDoc, SkillName, type SkillDomain, type SkillListItem} from '@novel-master/core/skills';
+import {VfsRoots} from '@novel-master/core/model/vfs';
+import {Result} from '@novel-master/core/common';
+import {type SkillListItem} from '@novel-master/core/service/skills';
+import {SkillName, type SkillDomain} from '@novel-master/core/model/skills';
 import {BatchActionCapsule, type BatchCapsuleAction} from '@/ui/batch/BatchActionCapsule';
 import {useBatchModeBottomInset} from '@/components/batch/BatchMode';
 import {useStackOverrideSetter} from '@/components/context/HeaderContext';
@@ -50,17 +51,18 @@ import {PreferenceSegmentRow} from '@/ui/preference-row/PreferenceSegmentRow';
 import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import type {Preference} from '@/lib/logic/preference/preference-value';
-import {SkillFrontMatterValues} from '@/lib/logic/skills/skill-ui';
+import {DefaultSkillDocService} from '@/lib/logic/skills/skill-ui';
 import {suggestSkillName} from '@/lib/logic/skills/skill-name-suggest';
-import {skillImportSlot, type SkillImportPayload} from '@/lib/hooks/skills/skill-import-callback';
+import {skillImportSlot} from '@/lib/hooks/skills/skill-import-callback';
+import type {SkillImportPayload} from '@/lib/model/skills/skill-import';
 import {useSkillZipPick} from '@/lib/hooks/skills/use-skill-zip-pick';
 import {FormatError} from '@/lib/errors/format-error';
 import {Services} from '@/lib/service/services';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import {useToast} from '@/ui/toast/toast-context';
+import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {skillFormStyles as styles} from '@/styles/screens/skills/SkillFormScreen.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -71,6 +73,53 @@ const SCOPE_OPTIONS: ReadonlyArray<{value: 'global' | 'project'; label: string}>
     {value: 'global', label: coreT({key: 'ui.skills.domain_tag_global'})},
     {value: 'project', label: coreT({key: 'ui.skills.domain_tag_project'})},
 ];
+
+/** 装载项目清单（create/import 选所属项目；预选失效时默认第一个项目），已取消则不落 state。 */
+async function loadProjectOptions(isCancelled: () => boolean, mode: 'create' | 'import' | 'edit', setProjects: React.Dispatch<React.SetStateAction<ChatProject[]>>, setProjectId: (update: (prev: string) => string) => void): Promise<void> {
+    try {
+        const list = await Services.get().skills.projects.list();
+        if (isCancelled()) {
+            return;
+        }
+        setProjects(list);
+        if (mode !== 'edit') {
+            setProjectId(prev => (prev !== '' && list.some(project => project.id === prev) ? prev : list[0]?.id ?? ''));
+        }
+    } catch {
+        if (!isCancelled()) {
+            setProjects([]);
+        }
+    }
+}
+
+/** edit 模式读目标技能当前条目并回填表单；找不到（被并行删除等）toast 后退回，失败 toast 后退回。 */
+async function loadEditingSkillItem(editName: string, editDomain: 'global' | 'project' | undefined, editProjectId: string | undefined, isCancelled: () => boolean, ui: {setLoading: (loading: boolean) => void; setItem: (item: SkillListItem | null) => void; setDisplayName: (name: string) => void; setDescription: (description: string) => void}, showToast: ToastContextValue['showToast'], navigation: Nav): Promise<void> {
+    ui.setLoading(true);
+    try {
+        const list = await Services.get().skills.service().listSkills(editDomain === 'global' ? 'global' : {projectId: editProjectId!});
+        // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch toast（React 回调，调用方改不动）
+        if (list.kind === 'failed') throw list.error;
+        if (isCancelled() || list.kind !== 'completed') {
+            return;
+        }
+        const found = list.value.find(entry => entry.name === editName) ?? null;
+        ui.setItem(found);
+        if (found != null) {
+            ui.setDisplayName(found.displayName ?? '');
+            ui.setDescription(found.description ?? '');
+        } else {
+            showToast(coreT({key: 'ui.skills.missing_toast'}));
+            navigation.goBack();
+        }
+    } catch (cause) {
+        showToast(ToastMessage.toast(coreT({key: 'ui.skills.load_failed'}), cause), {kind: 'error'});
+        navigation.goBack();
+    } finally {
+        if (!isCancelled()) {
+            ui.setLoading(false);
+        }
+    }
+}
 
 export function SkillFormScreen() {
     const {showToast} = useToast();
@@ -108,22 +157,7 @@ export function SkillFormScreen() {
     // 在清单回来前不预判，避免把没加载完的预选洗掉）；edit 模式不做默认选择。
     useEffect(() => {
         let cancelled = false;
-        void (async () => {
-            try {
-                const list = await Services.get().skills.projects.list();
-                if (cancelled) {
-                    return;
-                }
-                setProjects(list);
-                if (mode !== 'edit') {
-                    setProjectId(prev => (prev !== '' && list.some(project => project.id === prev) ? prev : list[0]?.id ?? ''));
-                }
-            } catch {
-                if (!cancelled) {
-                    setProjects([]);
-                }
-            }
-        })();
+        void loadProjectOptions(() => cancelled, mode, setProjects, setProjectId);
         return () => {
             cancelled = true;
         };
@@ -135,33 +169,7 @@ export function SkillFormScreen() {
             return;
         }
         let cancelled = false;
-        void (async () => {
-            setLoading(true);
-            try {
-                const list = await Services.get().skills.service().listSkills(editDomain === 'global' ? 'global' : {projectId: editProjectId!});
-                // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch toast（React 回调，调用方改不动）
-                if (list.kind === 'failed') throw list.error;
-                if (cancelled || list.kind !== 'completed') {
-                    return;
-                }
-                const found = list.value.find(entry => entry.name === editName) ?? null;
-                setItem(found);
-                if (found != null) {
-                    setDisplayName(found.displayName ?? '');
-                    setDescription(found.description ?? '');
-                } else {
-                    showToast(coreT({key: 'ui.skills.missing_toast'}));
-                    navigation.goBack();
-                }
-            } catch (cause) {
-                showToast(ToastMessage.toast(coreT({key: 'ui.skills.load_failed'}), cause), {kind: 'error'});
-                navigation.goBack();
-            } finally {
-                if (!cancelled) {
-                    setLoading(false);
-                }
-            }
-        })();
+        void loadEditingSkillItem(editName, editDomain, editProjectId, () => cancelled, {setLoading, setItem, setDisplayName, setDescription}, showToast, navigation);
         return () => {
             cancelled = true;
         };
@@ -272,7 +280,7 @@ export function SkillFormScreen() {
                 // 展示名相对预填基线有变才写 displayName 字段。
                 const displayNameChanged = displayName !== (imported.preview.name ?? '');
                 if (imported.preview.name !== skillName || imported.preview.description !== description || displayNameChanged) {
-                    const doc = SkillFrontMatterValues.rewrite(imported.preview.skillMd!, {
+                    const doc = DefaultSkillDocService.readFrontMatterValues(imported.preview.skillMd!, {
                         ...(imported.preview.name !== skillName ? {name: skillName} : {}),
                         ...(imported.preview.description !== description ? {description} : {}),
                         ...(displayNameChanged ? {displayName} : {}),
@@ -283,9 +291,9 @@ export function SkillFormScreen() {
                 }
             } else {
                 // 手进创建：仅含 SKILL.md 的新目录；展示名与目录名不同才补 displayName 字段。
-                let doc = NewSkillDoc.build(skillName, description, 'mobile');
+                let doc = DefaultSkillDocService.buildNewDoc(skillName, description, 'mobile');
                 if (displayName !== skillName) {
-                    doc = SkillFrontMatterValues.rewrite(doc, {displayName});
+                    doc = DefaultSkillDocService.readFrontMatterValues(doc, {displayName});
                 }
                 if (!(await writeSkillDoc({domain: domainArg, name: skillName, projectId: projectArg, content: doc}))) {
                     return;

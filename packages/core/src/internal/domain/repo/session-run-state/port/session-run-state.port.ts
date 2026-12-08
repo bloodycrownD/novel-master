@@ -4,7 +4,7 @@
  * @module domain/repo/session-run-state/session-run-state.port
  */
 
-import type { SessionRunState, SessionRunStatus } from "../../../model/session-run-state/session-run-state.js";
+import type { SessionRunState, SessionRunStatus } from "@/api/model/session-run-state/session-run-state.js";
 
 /**
  * `session_run_state` 持久化契约。

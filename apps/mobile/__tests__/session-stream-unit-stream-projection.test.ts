@@ -12,21 +12,15 @@
  * - T-SP32：snapshot 的 streamRows/streamRowIds 引用稳定（内容变化才换）。
  */
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
-import {
-    EVENT_AGENT_RUN_FINISHED,
-    EVENT_AGENT_RUN_STARTED,
-    EVENT_AGENT_STEP_COMMITTED,
-    EVENT_AGENT_STREAM_TEXT_DELTA,
-    EVENT_AGENT_STREAM_TOOL_USE,
-    SimpleEventBus,
-} from '@novel-master/core/events';
+import {EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_AGENT_STREAM_TOOL_USE} from '@novel-master/core/model/events';
+import {SimpleEventBus} from '@novel-master/core/common';
 import {agentActivity} from '@/lib/manager/agent-activity';
-import {LogFactory} from '@novel-master/core/log';
-import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
-import {SessionStreamUnit} from '@/lib/service/chat/session-stream-unit';
-import type {SessionStreamWebviewHandle} from '@/lib/service/chat/session-stream-unit';
+import {LogFactory} from '@novel-master/core/common';
+import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
+import {SessionStreamUnit} from '@/lib/service/chat/impl/session-stream-unit';
+import type {SessionStreamWebviewHandle} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
-import type {ChatMessageData} from '@novel-master/core/chat';
+import type {ChatMessageData} from '@novel-master/core/model/chat';
 
 const CLOCK_START_MS = 2_000_000;
 

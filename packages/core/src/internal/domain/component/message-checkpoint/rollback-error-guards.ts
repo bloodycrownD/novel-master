@@ -9,7 +9,7 @@
  * @module domain/component/message-checkpoint/rollback-error-guards
  */
 
-import { AppErrorOps } from "@/internal/errors/app-error.js";
+import { AppErrorOps } from "@/api/common/errors/app-error.js";
 
 export const RollbackErrorGuards = {
     /** 取 cause 链链尾；visited 拦住自引用与多节点环，环上停在重复进入的节点。 */

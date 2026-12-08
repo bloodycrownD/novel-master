@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { after, before, describe, it } from "node:test";
 import { join } from "node:path";
 import { dialog } from "electron";
-import { AgentYamlCodec } from "@novel-master/core/agent";
+import { agentRulesService } from "@novel-master/core/service/agent";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { DesktopRuntimeFactory } from "../src/main/runtime/create-desktop-runtime.js";
 import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
@@ -352,7 +352,7 @@ tools:
         const yaml = await exportYamlText("yaml-mcp-src");
         assert.match(yaml, /mcp/);
         // 编解码单源在 core：导出物必须能被真实 decode 还原 tools.allow。
-        const decoded = AgentYamlCodec.decode(yaml);
+        const decoded = agentRulesService.decodeYaml(yaml);
         if (!decoded.ok) {
             assert.fail(`decode failed: ${decoded.error.message}`);
         }

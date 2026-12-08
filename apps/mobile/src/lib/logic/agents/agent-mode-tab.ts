@@ -4,10 +4,8 @@
  * @module config-forms/agent/agent-mode-tab
  */
 
-import type { AgentDefinition } from "@novel-master/core/agent";
-
-/** Agent 设置页 tab：主智能体列表 / 子代理列表。 */
-export type AgentSettingsTab = "primary" | "subagent";
+import type { AgentDefinition } from "@novel-master/core/model/agent";
+import type { AgentSettingsTab } from "@/lib/model/agents/agent-mode-tab";
 
 export const AgentModeTab = {
     /**

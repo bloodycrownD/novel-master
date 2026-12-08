@@ -9,19 +9,19 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
-import type { AgentRunResult } from "@/internal/domain/model/agent/agent-run-result.js";
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
+import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 import {  subagentTool  } from "@/internal/domain/manager/tool/subagent-tool.manager.js";
 import type {
     BuiltinToolContext,
     BuiltinToolSubagentContext,
 } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import type { AgentRegistryService } from "@/api/service/agent/port.js";
-import type { MessageService } from "@/api/service/chat/port.js";
-import type { SessionService } from "@/api/service/chat/port.js";
+import type { AgentRegistryService } from "@/api/service/agent/port/agent-registry.port.js";
+import type { MessageService } from "@/api/service/chat/port/message.port.js";
+import type { SessionService } from "@/api/service/chat/port/session.port.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
-import {  Result  } from "@/internal/errors/either.js";
+import {  Result  } from "@/api/common/errors/either.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 
 const generalDef: AgentDefinition = {

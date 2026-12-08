@@ -5,7 +5,7 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Text} from 'react-native';
 import {SeedColorPanel} from '@/components/appearance/SeedColorPanel';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {useToast} from '@/ui/toast/toast-context';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {Scheme} from '@/ui/theme/scheme';

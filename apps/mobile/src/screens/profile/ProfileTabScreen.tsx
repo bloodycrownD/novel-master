@@ -14,10 +14,10 @@ import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnB
 import {Services} from '@/lib/service/services';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {MainTabBarMetrics} from '@/lib/logic/main-tab-bar/main-tab-bar-metrics';
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import type {ThemeMode} from '@/ui/theme/tokens';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceLinkRow} from '@/ui/preference-row/PreferenceLinkRow';
 import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';

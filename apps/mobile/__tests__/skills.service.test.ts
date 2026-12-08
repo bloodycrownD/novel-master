@@ -3,9 +3,9 @@
  * deps 里的 io / projects 经窄句柄薄委托透传（统一路径模型：域归属由路径编码）。
  */
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
-import {Result} from '@novel-master/core/errors';
-import type {SkillsServiceDeps} from '@/lib/service/skills/skills.service';
-import {createSkillsService} from '@/lib/service/skills/skills.service';
+import {Result} from '@novel-master/core/common';
+import type {SkillsServiceDeps} from '@/lib/service/skills/port/skills.port';
+import {createSkillsService} from '@/lib/service/skills/impl/skills.service';
 
 const mockExportBytes = jest.fn();
 jest.mock('@/lib/repository/repositories', () => ({

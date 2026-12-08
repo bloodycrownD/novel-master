@@ -85,10 +85,10 @@
  * 2026-12 lib 分层归位（本次，mobile-boundary 片6）：manager / repository 是业务与
  * 数据层的内部结构，界面层（screens/components/ui/shell + App.tsx）与 lib/hooks
  * 一律不许 import（值与 type、含相对形态，mobile-boundary 规则五/六）；新建
- * lib/platform 平台工具层，禁引 service/manager/repository（规则七）；lib/common
+ * lib/utils 平台工具层，禁引 service/manager/repository（规则七）；lib/common
  * 解散——业务纯函数进 lib/logic（html / atomic-range-delete 进
  * webview-host/composer-input、model-key 进 providers、reboot-waiter 进 app、
- * vfs-row-mapper 进 vfs），平台工具六件进 lib/platform，bottom-capsule-occupancy
+ * vfs-row-mapper 进 vfs），平台工具六件进 lib/utils，bottom-capsule-occupancy
  * 进 lib/hooks/common（规则八）；runtime-holder 随「lib 取 runtime 的基础设施」
  * 定性搬 lib/service（规则三正则同步）；webview-asset-uri 的 impl 直引债随
  * toFileUri 两行等价内联清账，session-lifecycle / user-vfs-turn 的
@@ -342,6 +342,13 @@ const DEAD_PATH_TOKENS = [
     'src/ui/webview-host/rich-document/uri',
     '@/ui/webview-host/rich-document/rich-document-labels',
     'src/ui/webview-host/rich-document/rich-document-labels',
+    // 2026-12 mobile 收口：bootstrap 装配收口（mcp-slice / mobile-sksp / setup-llm-fetch
+    // 出 bootstrap；mcp 切片归 service/mcp/port、request-adapter 归 logic/mcp），老路径退役。
+    '@/lib/manager/mcp-runtime.port',
+    '@/bootstrap/mcp-slice',
+    '@/bootstrap/mobile-sksp',
+    '@/bootstrap/setup-llm-fetch',
+    '@/lib/utils/mcp-request-adapter',
 ] as const;
 
 /** 历次迁移后必须不存在的老位置。 */
@@ -552,13 +559,13 @@ const IMPL_IMPORT_PATH = /(?:@\/lib\/repository\/impl\/|(?:\.\.\/)+repository\/i
 // 迁移债登记（清掉一处删一行）：归位文件直引 repository/impl 的非 type import
 // （文件 → 处数），详见 lib/repository/README.md「守卫」一节。log-sink.mobile 直引
 // document-io.repository 读「上次日志尾巴」（段三随 services/ 退役搬进
-// lib/service/storage，债从老目录登记迁来）；db-file-path 直引 rn-file-io.repository
+// lib/service/storage，storage 收口定性为服务内部件再进 impl/，债随迁更新登记）；db-file-path 直引 rn-file-io.repository
 // （二次归位把 src/db 三件并进 lib/infra/db，债从 MIGRATION_DEBT_OLD_DIR_IMPL
 // 迁来，老目录登记随 db/ 退役删除）。（webview-asset-uri 一条已随 mobile-boundary
-// 片6 清账：归位 lib/platform 时把 RnFileIo.toFileUri 内联成两行等价镜像（platform
+// 片6 清账：归位 lib/utils 时把 RnFileIo.toFileUri 内联成两行等价镜像（utils
 // 禁引 repository），impl 直引归零，登记删行退役。）
 const MIGRATION_DEBT_MOVED_IMPL: Record<string, number> = {
-    'src/lib/service/storage/log-sink.mobile.ts': 1,
+    'src/lib/service/storage/impl/log-sink.mobile.ts': 1,
     'src/lib/infra/db/db-file-path.ts': 1,
 };
 
@@ -597,7 +604,7 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(sources).toContain('src/lib/logic/chat/message-blocks.ts');
         expect(sources).toContain('src/lib/infra/db/connection.ts');
         expect(sources).toContain('src/lib/manager/runtime.port.ts');
-        expect(sources).toContain('src/lib/platform/webview-asset-uri.ts');
+        expect(sources).toContain('src/lib/utils/webview-asset-uri.ts');
         // 2026-12 components 收口的新家。
         expect(sources).toContain('src/lib/hooks/agents/useAgentEditorFormState.ts');
         expect(sources).toContain('src/lib/hooks/chat/useChatComposerController.ts');
@@ -606,8 +613,8 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(sources).toContain('src/lib/hooks/chat/enrich-transcript-rows.ts');
         expect(sources).toContain('src/lib/hooks/prompt/prompt-turn-callback.ts');
         expect(sources).toContain('src/lib/hooks/common/header-config.ts');
-        expect(sources).toContain('src/lib/service/chat/ChatTranscriptBridge.ts');
-        expect(sources).toContain('src/lib/service/chat/ChatTranscriptWebViewHandle.ts');
+        expect(sources).toContain('src/lib/model/chat/ChatTranscriptBridge.ts');
+        expect(sources).toContain('src/lib/model/chat/ChatTranscriptWebViewHandle.ts');
         // 2026-12 ui/ 收口的新家。
         expect(sources).toContain('src/lib/hooks/preference/usePreferenceSource.ts');
         expect(sources).toContain('src/lib/logic/search/search-engine-meta.ts');
@@ -624,13 +631,14 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(readdirSync(join(SRC, 'screens/chat')).sort()).toEqual(['ChatConfigScreen.tsx', 'ChatTabScreen.tsx', 'PromptEditorScreen.tsx', 'PromptTurnDetailScreen.tsx', 'RealPromptScreen.tsx', 'SessionDetailScreen.tsx', 'SubagentSessionScreen.tsx']);
         expect(readdirSync(join(SRC, 'screens/providers')).sort()).toEqual(['ProviderBodyParamsScreen.tsx', 'ProviderCreateScreen.tsx', 'ProviderDetailScreen.tsx', 'ProviderFetchModelsScreen.tsx', 'ProviderHeadersScreen.tsx', 'ProvidersScreen.tsx']);
         expect(readdirSync(join(SRC, 'screens/usage-stats')).sort()).toEqual(['DetailTab.tsx', 'RequestsTab.tsx', 'StatsFilterBar.tsx', 'SummaryTab.tsx', 'TokenUsageStatsScreen.tsx']);
-        const serviceChat = readdirSync(join(SRC, 'lib/service/chat')).sort();
-        for (const file of ['chat-agent-meta.ts', 'chat-prompt-tokens.service.ts', 'manual-compaction.service.ts', 'message-rollback.service.ts', 'prompt-preview.service.ts', 'scope-key-cache.ts', 'session-stream-unit-manager.service.ts', 'session-stream-unit.ts', 'session-stream-webview-adapter.ts', 'snapshot-complete-signal.ts', 'stream-wire-queue.ts', 'ChatTranscriptBridge.ts', 'ChatTranscriptWebViewHandle.ts']) {
-            expect(serviceChat).toContain(file);
+        // 2026-12 服务层形态收口：chat 域根只有 port/ 与 impl/，落位清单锁 impl/。
+        const serviceChatImpl = readdirSync(join(SRC, 'lib/service/chat/impl')).sort();
+        for (const file of ['chat-prompt-tokens.service.ts', 'manual-compaction.service.ts', 'message-rollback.service.ts', 'prompt-preview.service.ts', 'session-stream-unit-manager.service.ts', 'session-stream-unit.ts']) {
+            expect(serviceChatImpl).toContain(file);
         }
         expect(readdirSync(join(SRC, 'components/usage-stats')).sort()).toEqual(['MetricDetailSheet.tsx', 'PieChart.tsx']);
         // mobile-boundary 片6：lib/common 解散（yield-quantum 等平台工具现住
-        // lib/platform，清单见下方 mobile-boundary 规则八），目录本体不得复辟。
+        // lib/utils，清单见下方 mobile-boundary 规则八），目录本体不得复辟。
         expect(existsSync(join(SRC, 'lib/common'))).toBe(false);
     });
 
@@ -698,14 +706,19 @@ describe('T-U0: 目录迁移静态守卫', () => {
         // mobile-boundary 收尾：reboot-waiter 是界面消费的纯函数模块，搬出 bootstrap
         // （片6 定居 lib/logic/app，见下方 mobile-boundary 规则八）——bootstrap/ 对
         // 界面从此只余 app-entry 一个口。
-        expect(readdirSync(join(SRC, 'bootstrap')).sort()).toEqual(['app-entry.ts', 'create-mobile-runtime.ts', 'mcp-slice.ts', 'mobile-sksp.ts', 'setup-llm-fetch.ts']);
+        // 2026-12 bootstrap 收口：装配只余入口与运行时组装两件（sksp / llm-fetch 平台
+        // 机制出 bootstrap 进 lib/utils，mcp 切片归 lib/service/mcp/impl）。
+        expect(readdirSync(join(SRC, 'bootstrap')).sort()).toEqual(['app-entry.ts', 'create-mobile-runtime.ts']);
         // 2026-12 ui/ 收口：lib/logic 新增 search / preference / icon-tile / main-tab-bar / rich-content / webview-host 六个功能目录；
         // mobile-boundary 片6 再增 app（reboot-waiter）与 providers（model-key）。
-        expect(readdirSync(join(SRC, 'lib/logic')).sort()).toEqual(['agents', 'app', 'chat', 'icon-tile', 'main-tab-bar', 'mcp', 'preference', 'provider', 'providers', 'rich-content', 'search', 'skills', 'usage-stats', 'vfs', 'webview-host']);
-        expect(readdirSync(join(SRC, 'lib/logic/agents')).sort()).toEqual(['agent-editor-state.ts', 'agent-mode-tab.ts', 'agent-tool-catalog.ts', 'allocate-agent-display-name.ts', 'prompt-collapse.ts', 'prompt-macro-input.ts']);
-        expect(readdirSync(join(SRC, 'lib/logic/chat')).sort()).toEqual(['chat-conversation-update-plan.ts', 'chat-transcript-selection-menu.ts', 'composer-at-path.ts', 'composer-highlight.ts', 'composer-send-scan.ts', 'composer-send-state.ts', 'composer-token-insert.ts', 'message-blocks.ts', 'message-edit.ts', 'prepare-stream-tail-html.ts', 'send-button.ts', 'snapshot-chunk-bounds.ts', 'token-ranges.ts', 'transcript-labels.ts', 'transcript-stream-projection.ts']);
-        expect(readdirSync(join(SRC, 'lib/logic/mcp')).sort()).toEqual(['mcp-status-label.ts']);
-        expect(readdirSync(join(SRC, 'lib/logic/provider')).sort()).toEqual(['ui-labels.ts']);
+        expect(readdirSync(join(SRC, 'lib/logic')).sort()).toEqual(['agents', 'app', 'chat', 'cloud-sync', 'icon-tile', 'main-tab-bar', 'mcp', 'preference', 'providers', 'rich-content', 'search', 'skills', 'storage', 'updates', 'usage-stats', 'vfs', 'webview-host']);
+        expect(readdirSync(join(SRC, 'lib/logic/agents')).sort()).toEqual(['agent-editor-state.ts', 'agent-mode-tab.ts', 'agent-tool-catalog.ts', 'allocate-agent-display-name.ts', 'prompt-macro-input.ts']);
+        expect(readdirSync(join(SRC, 'lib/logic/chat')).sort()).toEqual(['chat-agent-meta.ts', 'chat-conversation-update-plan.ts', 'chat-link-nav.ts', 'chat-session-view-cache.ts', 'chat-transcript-scroll-cache.ts', 'chat-transcript-selection-menu.ts', 'chat-transcript-telemetry.ts', 'composer-at-path.ts', 'composer-draft.ts', 'composer-highlight.ts', 'composer-send-scan.ts', 'composer-send-state.ts', 'composer-token-insert.ts', 'message-blocks.ts', 'message-edit.ts', 'message-paging.ts', 'prepare-stream-tail-html.ts', 'run-finish-calibration-probe.ts', 'run-state-writethrough.ts', 'scope-key-cache.ts', 'send-button.ts', 'session-default-title.ts', 'session-stream-webview-adapter.ts', 'snapshot-chunk-bounds.ts', 'snapshot-complete-signal.ts', 'stream-apply-buffer.ts', 'stream-token-estimator.ts', 'stream-wire-queue.ts', 'token-ranges.ts', 'transcript-labels.ts', 'transcript-stream-projection.ts']);
+        // 2026-12 类型归家：chat 域桥层与数据契约类型住 lib/model/chat（19 件，多件少件都红）。
+        expect(readdirSync(join(SRC, 'lib/model/chat')).sort()).toEqual(['ChatTranscriptBridge.ts', 'ChatTranscriptWebViewHandle.ts', 'chat-agent-meta.ts', 'chat-link-nav.ts', 'chat-session-view-cache.ts', 'chat-transcript-scroll-cache.ts', 'chat-transcript-telemetry.ts', 'composer-highlight.ts', 'composer-token-insert.ts', 'message-blocks.ts', 'run-finish-calibration-probe.ts', 'run-state-writethrough.ts', 'scope-key-cache.ts', 'session-row.ts', 'snapshot-complete-signal.ts', 'stream-apply-buffer.ts', 'stream-token-estimator.ts', 'stream-wire-queue.ts', 'token-ranges.ts']);
+        expect(readdirSync(join(SRC, 'lib/logic/mcp')).sort()).toEqual(['mcp-request-adapter.ts', 'mcp-status-label.ts']);
+        // 2026-12 类型归家：ui-labels 出 logic/provider 进 lib/model/providers（provider 目录退役）。
+        expect(readdirSync(join(SRC, 'lib/model/providers')).sort()).toEqual(['model-display-label.ts', 'ui-labels.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/skills')).sort()).toEqual(['skill-name-suggest.ts', 'skill-ui.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/usage-stats')).sort()).toEqual(['format.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/vfs')).sort()).toEqual(['build-front-matter-document-html.ts', 'dir-rule-form.ts', 'file-annotate-gate.ts', 'vfs-direct-children-order.ts', 'vfs-import-copy.ts', 'vfs-inclusion-cycle.ts', 'vfs-row-mapper.ts']);
@@ -716,7 +729,8 @@ describe('T-U0: 目录迁移静态守卫', () => {
 
     it('components 分拣落位：runtime 契约、VFS 四件与键盘 hooks 的新家', () => {
         const manager = readdirSync(join(SRC, 'lib/manager')).sort();
-        for (const file of ['mcp-runtime.port.ts', 'runtime.port.ts']) {
+        // 2026-12 MCP 域收口：mcp-runtime.port 归 lib/service/mcp/port（域根不放文件）。
+        for (const file of ['runtime.port.ts']) {
             expect(manager).toContain(file);
         }
         // mobile-boundary 片1 收尾：useRuntime 退役，lib/hooks/app 目录随 hook 删除清空——
@@ -727,11 +741,16 @@ describe('T-U0: 目录迁移静态守卫', () => {
         // 见下方 mobile-boundary 规则八；format-relative-time 死码防复辟断言随之被
         // 「目录不存在」覆盖）。
         expect(existsSync(join(SRC, 'lib/common'))).toBe(false);
-        expect(readdirSync(join(SRC, 'lib/icons')).sort()).not.toContain('entity-icon.ts');
+        // 2026-12 图标归位：lib/icons 整目录退役（entity-icon 死码防复辟由目录不存在
+        // 覆盖），图标清单住 lib/infra/icons。
+        expect(existsSync(join(SRC, 'lib/icons'))).toBe(false);
+        expect(readdirSync(join(SRC, 'lib/infra/icons')).sort()).toEqual(['app-image-paths.ts', 'material-icons.ts']);
         // mobile-boundary 片6：manager 的会话删除 / composer 草稿 / VFS 列表与条目 /
         // 用户 VFS 回合编排整文件搬 service（纯搬迁不改逻辑），另新建 vfs-repository
         // 服务口（hooks 不再直捅仓储盲口），service/vfs 清单更新为新真值。
-        expect(readdirSync(join(SRC, 'lib/service/vfs')).sort()).toEqual(['user-vfs-turn.service.ts', 'vfs-entry.service.ts', 'vfs-list.service.ts', 'vfs-repository.service.ts', 'workplace-block.service.ts']);
+        // 2026-12 服务层形态收口：域根只有 port/ 与 impl/，实现清单锁 impl/。
+        expect(readdirSync(join(SRC, 'lib/service/vfs')).sort()).toEqual(['impl', 'port']);
+        expect(readdirSync(join(SRC, 'lib/service/vfs/impl')).sort()).toEqual(['user-vfs-turn.service.ts', 'vfs-entry.service.ts', 'vfs-list.service.ts', 'vfs-repository.service.ts', 'workplace-block.service.ts']);
         expect(readdirSync(join(SRC, 'lib/hooks/files')).sort()).toEqual(['file-editor-saved-callback.ts']);
         // 2026-12 components 收口：prompt-turn-callback 与既有回调槽同住。
         expect(readdirSync(join(SRC, 'lib/hooks/prompt')).sort()).toEqual(['prompt-editor-callback.ts', 'prompt-turn-callback.ts']);
@@ -948,7 +967,7 @@ describe('T-U1: 层方向守卫（screens→components→hooks→service→manag
 
     // 守卫有牙：扫描范围必须真的盖住界面层与 lib/ 各层，目录再挪动也不会静默缩水。
     it('守卫有牙（扫描范围覆盖界面层与 lib/ 各层）', () => {
-        for (const dir of [['screens', SRC], ['components', SRC], ['logic', join(SRC, 'lib')], ['hooks', join(SRC, 'lib')], ['service', join(SRC, 'lib')], ['manager', join(SRC, 'lib')], ['repository', join(SRC, 'lib')], ['platform', join(SRC, 'lib')]] as const) {
+        for (const dir of [['screens', SRC], ['components', SRC], ['logic', join(SRC, 'lib')], ['hooks', join(SRC, 'lib')], ['service', join(SRC, 'lib')], ['manager', join(SRC, 'lib')], ['repository', join(SRC, 'lib')], ['utils', join(SRC, 'lib')]] as const) {
             expect(collectFiles(join(dir[1], dir[0])).map(toRepoRel).length).toBeGreaterThan(0);
         }
     });
@@ -958,7 +977,7 @@ describe('T-U1: 层方向守卫（screens→components→hooks→service→manag
 // 「守卫」一节）随各自功能重构清掉；段三把 log-sink.mobile 搬进了
 // lib/service/storage、二次归位把 src/db 三件搬进了 lib/infra/db，它们的 impl 直引
 // 债统一在 MIGRATION_DEBT_MOVED_IMPL 里显式登记（webview-asset-uri 一条已随
-// mobile-boundary 片6 platform 归位内联清账，登记删行退役）。实际违规集合必须与
+// mobile-boundary 片6 utils 归位内联清账，登记删行退役）。实际违规集合必须与
 // 登记完全相等——多出直引、或清掉一处没同步删登记，都红。
 describe('T-U2: 直引 repository/impl 的迁移债登记', () => {
     it('归位文件（log-sink.mobile / db-file-path）对 impl 的非 type import 与 MIGRATION_DEBT_MOVED_IMPL 完全相等', () => {
@@ -1058,13 +1077,13 @@ describe('设置页不直接碰 runtime / 旧服务目录', () => {
 //     type、含相对形态都算）——两层是业务/数据层的内部结构，界面调服务只走
 //     @/lib/service（片6 规则五）。
 // 六、lib/hooks 同规则五，manager / repository 一起禁（值与 type、含相对形态；hooks
-//     只许引 service / hooks / logic / platform，片6 规则六）。
-// 七、lib/platform（片6 新建的手机侧平台工具层）禁引 @/lib/service、@/lib/manager、
+//     只许引 service / hooks / logic / utils，片6 规则六）。
+// 七、lib/utils（片6 新建的手机侧平台工具层）禁引 @/lib/service、@/lib/manager、
 //     @/lib/repository（片6 规则七）。
-// 八、src/lib/common 目录解散不复辟；搬家件新址在位（platform 六件、logic 五件、
+// 八、src/lib/common 目录解散不复辟；搬家件新址在位（utils 六件、logic 五件、
 //     hooks/common 登记，片6 规则八）。
 // 九、界面层与 lib/hooks 引 @/lib 只许白名单目录：界面 = 负责人四目录（service /
-//     hooks / logic / platform）+ 四个清单外既有层（errors / app-confirm / app-toast /
+//     hooks / logic / utils）+ 四个清单外既有层（errors / app-confirm / app-toast /
 //     icons，现状用量 41/17/3/1 处，负责人清单未枚举、转正或合并待拍板）；hooks 同
 //     清单减 icons。白名单外（manager / repository / infra / common 等）一律红，
 //     只减不增（片6 规则九）。
@@ -1074,14 +1093,23 @@ describe('设置页不直接碰 runtime / 旧服务目录', () => {
 const UI_AREA_DIRS = ['screens', 'components', 'ui', 'shell'];
 /**
  * CORE_UI_TOOLS 值符号封口白名单（plan §8 规则一；只增不改）。
+ * 2026-12-08 归位（layer-exports §4-08/24-31/85）：四零件按名转出改为零件服务单例
+ * （SmartSortParts / SearchParts / ChatParts / VfsParts），旧零件名随出口撤出从本清单删除。
  *
  * plan §8 清单 45 符号 + 三个界面现状在用、经亲读 core 定义确认无状态的符号：
  * STORAGE_BYTES（common/number.ts:85 纯常量）、AGENT_LIST_LABELS 与
  * AgentDefinitionWire（domain/component/agent/stored-config-validity/ 的 labels.ts:41
  * 常量与 assess-agent-definition-wire.ts:23 无状态对象字面量——原 namespace import
  * 拆具名后入清单）。
+ *
+ * 与四零件单例同类补登：ChatPresentationService / PromptService / WorkplaceOpsService
+ * ——各自域 impl 的 as const 对象字面量（chat/impl/presentation.service.ts、
+ * prompt/impl/prompt.service.ts、workplace/impl/workplace-ops.service.ts），方法体全是
+ * 零件逐字转调、无字段无状态，亲读定义确认。agentStoredConfigService 是类实例服务
+ * 单例（DefaultAgentStoredConfigService），按头部红线（服务对象界面不能引）不入清单，
+ * 其界面引用是真违规，修复方向（走 lib 层中转或拆用零件符号）待负责人裁定。
  */
-const CORE_UI_TOOLS = new Set(['Result', 'AppError', 'AppErrorOps', 'Path', 'Number', 'DateTime', 'TokenFormat', 'Text', 'FrontMatter', 'VfsRoots', 'RequestAbort', 'ABORT_KEY', 'DEFAULT_HIDE_START_DEPTH', 'SKILL_ENTRY_FILE', 'DEFAULT_SKILLS_INDEX_PREFIX', 'MCP_DEFAULT_TIMEOUT_MS', 'MCP_MIN_TIMEOUT_MS', 'McpSecretRefs', 'McpServerConfigOps', 'THINKING_LEVEL_SELECT_OPTIONS', 'TOKEN_COUNTER_MODE_SELECT_OPTIONS', 'ANTHROPIC_SAMPLING_DEFAULTS', 'GEMINI_SAMPLING_DEFAULTS', 'OPENAI_SAMPLING_DEFAULTS', 'ProtocolSamplingDefaults', 'SavedModelSettings', 'SavedModelDisplayName', 'SkillName', 'NewSkillDoc', 'SmartSortRule', 'SmartSortRuleCompiler', 'SmartSortPattern', 'SmartSortHighlight', 'PatternInput', 'EntryNameValidator', 'WorkplaceLabels', 'DEFAULT_WORKPLACE_DIR_RULE', 'AttachmentChip', 'composerChips', 'PromptPreviewTurns', 'ChatLinkResolver', 'SearchEngine', 'DefaultAgentDefinition', 'STORED_CONFIG_LABELS', 'StoredConfigLabels', 'STORAGE_BYTES', 'AGENT_LIST_LABELS', 'AgentDefinitionWire']);
+const CORE_UI_TOOLS = new Set(['Result', 'AppError', 'AppErrorOps', 'Path', 'Number', 'DateTime', 'TokenFormat', 'Text', 'FrontMatter', 'VfsRoots', 'RequestAbort', 'ABORT_KEY', 'DEFAULT_HIDE_START_DEPTH', 'SKILL_ENTRY_FILE', 'DEFAULT_SKILLS_INDEX_PREFIX', 'MCP_DEFAULT_TIMEOUT_MS', 'MCP_MIN_TIMEOUT_MS', 'McpSecretRefs', 'McpServerConfigOps', 'THINKING_LEVEL_SELECT_OPTIONS', 'TOKEN_COUNTER_MODE_SELECT_OPTIONS', 'ANTHROPIC_SAMPLING_DEFAULTS', 'GEMINI_SAMPLING_DEFAULTS', 'OPENAI_SAMPLING_DEFAULTS', 'ProtocolSamplingDefaults', 'SavedModelSettings', 'SavedModelDisplayName', 'SkillName', 'NewSkillDoc', 'SmartSortRule', 'SmartSortParts', 'SearchParts', 'ChatParts', 'VfsParts', 'ChatPresentationService', 'PromptService', 'WorkplaceOpsService', 'WorkplaceLabels', 'DEFAULT_WORKPLACE_DIR_RULE', 'AttachmentChip', 'PromptPreviewTurns', 'DefaultAgentDefinition', 'STORED_CONFIG_LABELS', 'StoredConfigLabels', 'STORAGE_BYTES', 'AGENT_LIST_LABELS', 'AgentDefinitionWire']);
 /** 语句是否 import 自 @novel-master/core 子路径（锚定引号，不误中 @/i18n/core 与其他包）。 */
 const CORE_MODULE_FROM = /from\s*['"]@novel-master\/core(?:\/[^'"]*)?['"]/;
 /** 语句是否 import 自 bootstrap/（别名与相对路径两种形态）。 */
@@ -1092,24 +1120,32 @@ const RUNTIME_HOLDER_FROM = /from\s*['"](?:@\/lib\/service\/runtime-holder|(?:\.
 const REPOSITORIES_FROM = /from\s*['"](?:@\/lib\/repository\/repositories|(?:\.\.\/)+(?:lib\/)?repository\/repositories)['"]/;
 /** 语句是否 import 自 lib/manager、lib/repository（别名与相对路径两种形态；值与 type 都算，规则五/六）。 */
 const MANAGER_REPOSITORY_FROM = /from\s*['"](?:@\/lib\/(?:manager|repository)(?:\/|['"])|(?:\.\.\/)+(?:lib\/)?(?:manager|repository)(?:\/|['"]))/;
-/** 语句是否 import 自 lib/service、lib/manager、lib/repository（platform 层禁引，规则七；别名与相对路径两种形态）。 */
-const PLATFORM_BANNED_FROM = /from\s*['"](?:@\/lib\/(?:service|manager|repository)(?:\/|['"])|(?:\.\.\/)+(?:lib\/)?(?:service|manager|repository)(?:\/|['"]))/;
+/** 语句是否 import 自 lib/service、lib/manager、lib/repository（utils 层禁引，规则七；别名与相对路径两种形态）。 */
+const UTILS_BANNED_FROM = /from\s*['"](?:@\/lib\/(?:service|manager|repository)(?:\/|['"])|(?:\.\.\/)+(?:lib\/)?(?:service|manager|repository)(?:\/|['"]))/;
 /** 语句 import 的 lib 子目录名（@/lib/<dir>/… 与 (../)+lib/<dir>/… 两种形态都抓，规则九）。 */
-const LIB_DIR_FROM = /from\s*['"](?:@\/lib\/([a-z-]+)(?:\/[^'"]*)?|(?:\.\.\/)+lib\/([a-z-]+)(?:\/[^'"]*)?)['"]/;
+const LIB_DIR_FROM = /from\s*['"](?:@\/lib\/([a-z-]+)((?:\/[^'"]*)?)|(?:\.\.\/)+lib\/([a-z-]+)((?:\/[^'"]*)?))['"]/;
 /**
- * 规则九的 lib 子目录白名单：界面层 = 负责人四目录（service / hooks / logic / platform）
+ * 规则九的 lib 子目录白名单：界面层 = 负责人四目录（service / hooks / logic / utils）
  * + 四个清单外既有层（errors / app-confirm / app-toast / icons——错误格式化、确认弹窗桥、
- * 零 React toast 桥、图标清单；现状用量 41/17/3/1 处，负责人清单未枚举其去留，转正或
- * 合并待拍板）；lib/hooks = 同清单减 icons（hooks 现状零引用图标清单）。清单只减不增。
+ * 零 React toast 桥、图标清单；icons 本体已随 2026-12 图标归位迁 lib/infra/icons，目录
+ * 名按历史层放行）+ model（2026-12 类型归家：lib/model/<功能> 是纯类型契约层，界面与
+ * hooks 引它是既定落位）；lib/hooks = 同清单减 icons。清单只减不增（infra 不整层放行，
+ * 仅 i18n / icons 两个子目录经 offLibDir 特例放行）。
  */
-const UI_LIB_DIRS_OK = new Set(['service', 'hooks', 'logic', 'platform', 'errors', 'app-confirm', 'app-toast', 'icons']);
-const HOOKS_LIB_DIRS_OK = new Set(['service', 'hooks', 'logic', 'platform', 'errors', 'app-confirm', 'app-toast']);
+const UI_LIB_DIRS_OK = new Set(['service', 'hooks', 'logic', 'utils', 'errors', 'app-confirm', 'app-toast', 'icons', 'model']);
+const HOOKS_LIB_DIRS_OK = new Set(['service', 'hooks', 'logic', 'utils', 'errors', 'app-confirm', 'app-toast', 'model']);
 
 /** 规则九：一条 import 语句的 lib 子目录是否在白名单外（在白名单外返回目录名，否则 null）。 */
 function offLibDir(statement: string, allow: ReadonlySet<string>): string | null {
     const matched = statement.match(LIB_DIR_FROM);
-    const dir = matched?.[1] ?? matched?.[2];
-    return dir != null && !allow.has(dir) ? dir : null;
+    const dir = matched?.[1] ?? matched?.[3];
+    const sub = matched?.[2] ?? matched?.[4] ?? '';
+    if (dir == null) return null;
+    if (allow.has(dir)) return null;
+    // infra 只放行 i18n / icons 两个子目录（2026-12 文案与图标归位 lib/infra；
+    // db / aws 等平台存储仍禁，反例见下方 infra/db）。
+    if (dir === 'infra' && /^\/(i18n|icons)(\/|$)/.test(sub)) return null;
+    return dir;
 }
 /** bootstrap 唯一放行入口（相对 bootstrap/ 的子路径）。 */
 const BOOTSTRAP_APP_ENTRY = /^app-entry(?:\.ts)?$/;
@@ -1227,6 +1263,15 @@ describe('界面层 core 边界守卫（mobile-boundary §8）', () => {
         expect(consumers).toEqual([ONLY_BOOTSTRAP_CONSUMER]);
     });
 
+    // 2026-12 bootstrap 收口扩面：规则二从界面层扩大到 bootstrap/ 目录外的全部 src 文件
+    // （bootstrap 内部互引豁免）——任何 lib/screens 文件直引装配都算绕过唯一入口。
+    it('规则二（全仓扩面）：bootstrap/ 外任何 src 文件 import bootstrap/ 只许 app-entry 且消费方只有 novel-master-context', () => {
+        const outside = collectFiles(SRC)
+            .filter(full => !toRepoRel(full).startsWith('src/bootstrap/'))
+            .map(full => ({rel: toRepoRel(full), content: readFileSync(full, 'utf8')}));
+        expect(boundaryViolations(outside).filter(violation => violation.rule.startsWith('bootstrap-'))).toEqual([]);
+    });
+
     it('规则三：界面层不 import lib/service/runtime-holder（含 type）', () => {
         expect(boundaryViolations(REAL_UI_SOURCES).filter(violation => violation.rule === 'runtime-holder')).toEqual([]);
     });
@@ -1239,32 +1284,32 @@ describe('界面层 core 边界守卫（mobile-boundary §8）', () => {
         expect(boundaryViolations(REAL_UI_SOURCES).filter(violation => violation.rule === 'manager-repository')).toEqual([]);
     });
 
-    it('规则九：界面层引 @/lib 只许 service/hooks/logic/platform（+ errors/app-confirm/app-toast/icons 既有层）', () => {
+    it('规则九：界面层引 @/lib 只许白名单目录（含 model 归家层；infra 仅 i18n/icons 特例）', () => {
         expect(boundaryViolations(REAL_UI_SOURCES).filter(violation => violation.rule === 'ui-lib-dir')).toEqual([]);
     });
 
-    // 规则六/七/九扫的是 hooks 与 platform 两个目录，语句级判定与规则五共用同一形态
+    // 规则六/七/九扫的是 hooks 与 utils 两个目录，语句级判定与规则五共用同一形态
     // 正则；扫描面非空由上方「守卫有牙（扫描范围覆盖界面层与 lib/ 各层）」钉住。
     it('规则六：lib/hooks 不 import lib/manager、lib/repository（值与 type，含相对形态）', () => {
         expect(layerImportOffenders(join(SRC, 'lib/hooks'), statement => MANAGER_REPOSITORY_FROM.test(statement))).toEqual([]);
     });
 
-    it('规则七：lib/platform 不 import lib/service、lib/manager、lib/repository', () => {
-        expect(layerImportOffenders(join(SRC, 'lib/platform'), statement => PLATFORM_BANNED_FROM.test(statement))).toEqual([]);
+    it('规则七：lib/utils 不 import lib/service、lib/manager、lib/repository', () => {
+        expect(layerImportOffenders(join(SRC, 'lib/utils'), statement => UTILS_BANNED_FROM.test(statement))).toEqual([]);
     });
 
-    it('规则九：lib/hooks 引 @/lib 只许 service/hooks/logic/platform/errors/app-confirm/app-toast', () => {
+    it('规则九：lib/hooks 引 @/lib 只许白名单目录（含 model 归家层；infra 仅 i18n/icons 特例）', () => {
         expect(layerImportOffenders(join(SRC, 'lib/hooks'), statement => offLibDir(statement, HOOKS_LIB_DIRS_OK) != null)).toEqual([]);
     });
 
-    it('规则八：src/lib/common 解散不复辟，搬家件新址在位（platform 六件 / logic 五件 / hooks common 登记）', () => {
+    it('规则八：src/lib/common 解散不复辟，搬家件新址在位（utils 六件 / logic 五件 / hooks common 登记）', () => {
         expect(commonDirViolations(srcRel => existsSync(join(SRC, srcRel)))).toEqual([]);
-        expect(readdirSync(join(SRC, 'lib/platform')).sort()).toEqual(['app-log.ts', 'callback-slot.ts', 'navigation-container-ref.ts', 'run-timing.ts', 'webview-asset-uri.ts', 'yield-quantum.ts']);
+        expect(readdirSync(join(SRC, 'lib/utils')).sort()).toEqual(['app-log.ts', 'callback-slot.ts', 'llm-native-fetch-shim.ts', 'mobile-sksp.ts', 'navigation-container-ref.ts', 'run-timing.ts', 'setup-llm-fetch.ts', 'webview-asset-uri.ts', 'yield-quantum.ts']);
         // logic 五件：html 与 atomic-range-delete 同进 composer-input，model-key 进
         // providers，reboot-waiter 进 app，vfs-row-mapper 进 vfs（vfs 目录另有存量
         // 纯函数，用 toContain 防丢失）。
         expect(readdirSync(join(SRC, 'lib/logic/webview-host/composer-input')).sort()).toEqual(['atomic-range-delete.ts', 'html.ts', 'uri.ts']);
-        expect(readdirSync(join(SRC, 'lib/logic/providers')).sort()).toEqual(['model-key.ts']);
+        expect(readdirSync(join(SRC, 'lib/logic/providers')).sort()).toEqual(['model-display-label.ts', 'model-key.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/app')).sort()).toEqual(['reboot-waiter.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/vfs')).sort()).toContain('vfs-row-mapper.ts');
         expect(readdirSync(join(SRC, 'lib/hooks/common')).sort()).toContain('bottom-capsule-occupancy.ts');
@@ -1272,18 +1317,20 @@ describe('界面层 core 边界守卫（mobile-boundary §8）', () => {
 
     it('守卫有牙（反例）：每种违规造一个合成引用，确认守卫真的会红', () => {
         // 规则一反例：带状态注册表类（AgentEditorForm 曾直接 new 的 ToolRegistry）在白名单外。
-        const registryProbe = [{rel: 'src/screens/agents/FakeAgentsScreen.tsx', content: "import {ToolRegistry, BuiltinTools} from '@novel-master/core/tool';\nconst probe = new ToolRegistry();\n"}];
+        const registryProbe = [{rel: 'src/screens/agents/FakeAgentsScreen.tsx', content: "import {ToolRegistry, BuiltinTools} from '@novel-master/core/factory';\nconst probe = new ToolRegistry();\n"}];
         expect(boundaryViolations(registryProbe)).toContainEqual({rule: 'core-value-symbol', file: 'src/screens/agents/FakeAgentsScreen.tsx', detail: 'ToolRegistry'});
         expect(boundaryViolations(registryProbe)).toContainEqual({rule: 'core-value-symbol', file: 'src/screens/agents/FakeAgentsScreen.tsx', detail: 'BuiltinTools'});
         // 规则一放行面：type import、白名单纯工具、inline type 混合语句的 type 部分。
-        expect(boundaryViolations([{rel: 'src/screens/agents/FakeAgentsScreen.tsx', content: "import type {AgentDefinition} from '@novel-master/core/agent';\nimport {Result, AppError} from '@novel-master/core/errors';\nimport {Path, STORAGE_BYTES} from '@novel-master/core/common';\n"}])).toEqual([]);
-        expect(boundaryViolations([{rel: 'src/screens/chat/FakeChatScreen.tsx', content: "import {DEFAULT_HIDE_START_DEPTH, type CompactionConditions} from '@novel-master/core/compaction';\n"}])).toEqual([]);
+        expect(boundaryViolations([{rel: 'src/screens/agents/FakeAgentsScreen.tsx', content: "import type {AgentDefinition} from '@novel-master/core/model/agent';\nimport {Result, AppError} from '@novel-master/core/common';\nimport {Path, STORAGE_BYTES} from '@novel-master/core/common';\n"}])).toEqual([]);
+        expect(boundaryViolations([{rel: 'src/screens/chat/FakeChatScreen.tsx', content: "import {DEFAULT_HIDE_START_DEPTH, type CompactionConditions} from '@novel-master/core/model/compaction-conditions';\n"}])).toEqual([]);
         // 规则一反例：namespace import 不在逐符号白名单机制内（AgentList 已拆具名）。
-        expect(boundaryViolations([{rel: 'src/components/agents/FakeAgentList.tsx', content: "import * as storedConfig from '@novel-master/core/stored-config-validity';\n"}])).toContainEqual(expect.objectContaining({rule: 'core-namespace-import'}));
+        expect(boundaryViolations([{rel: 'src/components/agents/FakeAgentList.tsx', content: "import * as storedConfig from '@novel-master/core/model/chat';\n"}])).toContainEqual(expect.objectContaining({rule: 'core-namespace-import'}));
         // 规则二反例：bootstrap 非 app-entry 路径（核心工厂真源在 create-mobile-runtime）。
         expect(boundaryViolations([{rel: ONLY_BOOTSTRAP_CONSUMER, content: "import {createSessionRunStateService} from '../../bootstrap/create-mobile-runtime';\n"}])).toContainEqual(expect.objectContaining({rule: 'bootstrap-entry', detail: 'create-mobile-runtime'}));
         // 规则二反例：app-entry 也只许唯一消费方。
         expect(boundaryViolations([{rel: 'src/screens/chat/FakeChatScreen.tsx', content: "import {startMobileApp} from '@/bootstrap/app-entry';\n"}])).toContainEqual(expect.objectContaining({rule: 'bootstrap-consumer'}));
+        // 规则二全仓扩面反例：lib 层文件直引 bootstrap 装配（绕过唯一入口）同样红。
+        expect(boundaryViolations([{rel: 'src/lib/manager/runtime.port.ts', content: "import {MobileRuntimeFactory} from '@/bootstrap/create-mobile-runtime';\n"}])).toContainEqual(expect.objectContaining({rule: 'bootstrap-entry', detail: 'create-mobile-runtime'}));
         // 规则三反例：界面直取 holder（holder 现住 lib/service，正则同步后仍拦）。
         expect(boundaryViolations([{rel: 'src/screens/chat/FakeChatScreen.tsx', content: "import {RuntimeHolder} from '@/lib/service/runtime-holder';\n"}])).toContainEqual(expect.objectContaining({rule: 'runtime-holder'}));
         // 规则四反例：值 import Repositories 盲口红（规则五对同一语句同撞）。
@@ -1308,10 +1355,10 @@ describe('界面层 core 边界守卫（mobile-boundary §8）', () => {
         const hooksProbe = [{rel: 'src/lib/hooks/chat/FakeHook.ts', content: "import {MobileScope} from '@/lib/manager/mobile-scope.manager';\nimport type {RepositorySet} from '../../lib/repository/port/repository-set';\n"}];
         expect(layerImportOffendersFrom(hooksProbe, statement => MANAGER_REPOSITORY_FROM.test(statement))).toEqual(['src/lib/hooks/chat/FakeHook.ts']);
         // 规则六放行面：hooks 引白名单内层不红。
-        expect(layerImportOffendersFrom([{rel: 'src/lib/hooks/chat/FakeHook.ts', content: "import {SessionsApi} from '@/lib/service/chat/sessions.service';\nimport {yieldQuantum} from '@/lib/platform/yield-quantum';\n"}], statement => MANAGER_REPOSITORY_FROM.test(statement))).toEqual([]);
-        // 规则七反例：platform 引 service（别名）与 manager（相对形态）都红。
-        const platformProbe = [{rel: 'src/lib/platform/FakePlatform.ts', content: "import {Services} from '@/lib/service/services';\nimport {MobileScope} from '../../lib/manager/mobile-scope.manager';\n"}];
-        expect(layerImportOffendersFrom(platformProbe, statement => PLATFORM_BANNED_FROM.test(statement))).toEqual(['src/lib/platform/FakePlatform.ts']);
+        expect(layerImportOffendersFrom([{rel: 'src/lib/hooks/chat/FakeHook.ts', content: "import {SessionsApi} from '@/lib/service/chat/impl/sessions.service';\nimport {yieldQuantum} from '@/lib/utils/yield-quantum';\n"}], statement => MANAGER_REPOSITORY_FROM.test(statement))).toEqual([]);
+        // 规则七反例：utils 引 service（别名）与 manager（相对形态）都红。
+        const utilsProbe = [{rel: 'src/lib/utils/FakeUtils.ts', content: "import {Services} from '@/lib/service/services';\nimport {MobileScope} from '../../lib/manager/mobile-scope.manager';\n"}];
+        expect(layerImportOffendersFrom(utilsProbe, statement => UTILS_BANNED_FROM.test(statement))).toEqual(['src/lib/utils/FakeUtils.ts']);
         // 规则八反例：lib/common 目录复辟的场景（exists 注入 true）红。
         expect(commonDirViolations(() => true)).toEqual(['src/lib/common']);
         // 规则九反例：hooks 引白名单外的 icons（hooks 白名单无此层）红。

@@ -8,7 +8,7 @@
  * 透传（成功与失败通道都要）。
  */
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
-import {FilesService} from '@/lib/service/files/files.service';
+import {FilesService} from '@/lib/service/files/impl/files.service';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
 
 const mockPull = jest.fn();

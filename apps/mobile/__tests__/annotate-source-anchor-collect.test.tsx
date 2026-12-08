@@ -6,7 +6,7 @@
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import React from 'react';
-import { chatAnnotateDraftStore } from '@novel-master/core/chat';
+import { annotateDraftService } from '@novel-master/core/service/chat';
 import {AnnotateCollect} from '../src/web/rich-document/webview/runtime/annotate-collect';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -240,11 +240,11 @@ describe('reportRecogitoCreateFromSelection（mobile/B-1 / G-1）', () => {
 describe('T-SA8b 原生菜单 + Recogito 投影', () => {
     beforeEach(() => {
         mockWebViewProps.length = 0;
-        chatAnnotateDraftStore.resetForTests();
+        annotateDraftService.resetForTests();
     });
 
     afterEach(() => {
-        chatAnnotateDraftStore.resetForTests();
+        annotateDraftService.resetForTests();
         delete (global as {document?: unknown}).document;
         delete (global as {window?: unknown}).window;
     });

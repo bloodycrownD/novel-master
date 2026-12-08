@@ -7,13 +7,13 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  Result  } from "../../src/internal/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
 import {  FileCache  } from "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/internal/domain/model/session-kkv/session-kkv-domains.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
-import {  CHARACTER_CARD_BLOB_COMPRESSED_GATE_BYTES, CHARACTER_CARD_MAX_SINGLE_FILE_BYTES  } from "../../src/internal/domain/model/character-card/character-card-limits.js";
+import {  CHARACTER_CARD_BLOB_COMPRESSED_GATE_BYTES, CHARACTER_CARD_MAX_SINGLE_FILE_BYTES  } from "@/api/model/vfs/character-card-limits.js";
 
 /** 只实现 read / findContentSize 的探测专用 fake；read 调用即记数。 */
 function fakeVfs(options: {

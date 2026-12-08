@@ -18,21 +18,25 @@ jest.mock('@novel-master/core', () => ({
     ...(jest.requireActual('@novel-master/core') as Record<string, unknown>),
 }));
 
-// 实现从 @novel-master/core/agent 子路径导入编解码/校验（jest moduleNameMapper
+// 实现从 @novel-master/core/service/agent 子路径导入编解码/校验（jest moduleNameMapper
 // 指向真实 dist），须单独 mock，根入口 mock 拦不住子路径导入。requireActual
-// 展开保住 AppError 等真实导出与 AgentYamlCodec 真编解码（错误通道迁移后
+// 展开保住 AppError 等真实导出与 decodeYaml 真编解码（错误通道迁移后
 // yaml-document-pick 会构造 AppError）。mcp 往返用例经 mockValidateOverride
 // 切到真校验器（见下方 describe 的 beforeEach）。
 let mockValidateOverride: ((...args: any[]) => Promise<unknown>) | undefined;
-jest.mock('@novel-master/core/agent', () => ({
-    ...(jest.requireActual('@novel-master/core/agent') as Record<string, unknown>),
-    AgentDefinitionValidator: {
-        ...(jest.requireActual('@novel-master/core/agent') as Record<string, unknown>)
-            .AgentDefinitionValidator as Record<string, unknown>,
-        validate: (...args: any[]) =>
-            (mockValidateOverride ?? mockValidateAgentDefinition)(...args),
-    },
-}));
+jest.mock('@novel-master/core/service/agent', () => {
+    const actual = jest.requireActual('@novel-master/core/service/agent') as Record<string, unknown>;
+    const rules = actual.agentRulesService as object;
+    return {
+        ...actual,
+        // agentRulesService 是 class 单例，方法在 prototype 上——展开实例会丢方法，
+        // 用原型继承保留真实现，只把 validateDefinition 换成可注入替身。
+        agentRulesService: Object.assign(Object.create(Object.getPrototypeOf(rules)), rules, {
+            validateDefinition: (...args: any[]) =>
+                (mockValidateOverride ?? mockValidateAgentDefinition)(...args),
+        }),
+    };
+});
 
 jest.mock('react-native-blob-util', () => ({
     fs: {
@@ -44,12 +48,12 @@ jest.mock('react-native-blob-util', () => ({
 }));
 
 // 真校验器（requireActual 绕过上方 mock）：mcp 往返用例要跑真实
-// AgentDefinitionValidator，证明 `mcp` 在注册表名单内被接受、未知名仍被拒。
+// validateDefinition，证明 `mcp` 在注册表名单内被接受、未知名仍被拒。
 const realValidateAgentDefinition = (
-    jest.requireActual('@novel-master/core/agent') as {
-        AgentDefinitionValidator: {validate: (...args: any[]) => Promise<unknown>};
+    jest.requireActual('@novel-master/core/service/agent') as {
+        agentRulesService: {validateDefinition: (...args: any[]) => Promise<unknown>};
     }
-).AgentDefinitionValidator.validate;
+).agentRulesService.validateDefinition;
 
 jest.mock('@react-native-documents/picker', () => ({
     errorCodes: {OPERATION_CANCELED: 'OPERATION_CANCELED'},
@@ -61,10 +65,11 @@ jest.mock('@react-native-documents/picker', () => ({
     types: {plainText: 'text/plain'},
 }));
 
-import {createAgentsService, type AgentsServiceDeps} from '@/lib/service/agents/agents.service';
-import {AgentYamlCodec} from '@novel-master/core/agent';
+import {createAgentsService} from '@/lib/service/agents/impl/agents.service';
+import type {AgentsServiceDeps} from '@/lib/service/agents/port/agents.port';
+import {agentRulesService} from '@novel-master/core/service/agent';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
-import {ErrorMessage} from '@novel-master/core/i18n';
+import {ErrorMessage} from '@novel-master/core/common';
 import {FormatError} from '@/lib/errors/format-error';
 
 /** 测试桩按旧 runtime 形状写（agentRegistry 键），这里适配成服务的 deps。 */
@@ -134,7 +139,7 @@ describe('agent-yaml.service', () => {
 
     it('rejects invalid yaml text', () => {
         // 编解码单源在 core：parseText 失败沿 Result.err 回传（AppError 通道，不再抛错）。
-        const decoded = AgentYamlCodec.decode('name: [oops');
+        const decoded = agentRulesService.decodeYaml('name: [oops');
         expect(decoded.ok).toBe(false);
         if (decoded.ok) return;
         expect(decoded.error.key).toBe('CONFIG_DECODE_INVALID_SCHEMA');
@@ -150,7 +155,7 @@ prompts:
       type: text
       role: system
 `;
-        const decoded = AgentYamlCodec.decode(yaml);
+        const decoded = agentRulesService.decodeYaml(yaml);
         expect(decoded.ok).toBe(false);
         if (decoded.ok) return;
         // schema 的 superRefine 把域 AppError 挂在 issue params 上原样带出，key 是 AGENT_INVALID_SCHEMA。
@@ -236,7 +241,7 @@ tools:
         });
         expect(yaml).toContain('mcp');
         // 编解码单源在 core：导出物必须能被真实 decode 还原 tools.allow（形态与顺序一起锁）。
-        const decoded = AgentYamlCodec.decode(yaml);
+        const decoded = agentRulesService.decodeYaml(yaml);
         expect(decoded.ok).toBe(true);
         if (!decoded.ok) return;
         expect(decoded.value.tools?.allow).toEqual(['search', 'mcp', 'curl']);

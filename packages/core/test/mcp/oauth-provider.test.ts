@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { auth, type FetchLike } from "@modelcontextprotocol/client";
-import type { McpServerConfig } from "../../src/internal/domain/model/mcp/mcp-server-config.js";
+import type { McpServerConfig } from "@/api/model/mcp/mcp-server-config.js";
 import { McpSecretRefs } from "../../src/internal/domain/repo/mcp/port/mcp-config-store.port.js";
 import { unwrap, unwrapErr } from "../helpers/result-unwrap.js";
 import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";

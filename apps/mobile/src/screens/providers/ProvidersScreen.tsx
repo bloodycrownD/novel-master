@@ -5,8 +5,8 @@ import React, {useCallback, useState} from 'react';
 import {RefreshControl, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {type ProviderListItem} from '@novel-master/core/provider';
-import {Result, AppError} from '@novel-master/core/errors';
+import {type ProviderListItem} from '@novel-master/core/service/provider';
+import {Result, AppError} from '@novel-master/core/common';
 import {Services} from '@/lib/service/services';
 import {ApiKeyStatusTag} from '@/components/provider/ApiKeyStatusTag';
 import {useBatchDeleteConfirm} from '@/lib/hooks/common/useBatchDeleteConfirm';
@@ -16,9 +16,9 @@ import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnB
 import {AppConfirm} from '@/lib/app-confirm';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import {useToast} from '@/ui/toast/toast-context';
+import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {IconButton} from '@/ui/button/IconButton';
 import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
 import {BatchMode, useBatchModeBottomInset} from '@/components/batch/BatchMode';
@@ -36,6 +36,16 @@ interface ProviderRow extends ProviderListItem {
 }
 
 const EMPTY_ROWS: ProviderRow[] = [];
+
+/** 确认后删除单个服务商：失败 toast（交 .catch），删成刷新列表。 */
+async function deleteProviderConfirmed(providerId: string, deleteProviderOne: (providerId: string) => Promise<Result<void, AppError>>, reload: () => Promise<unknown>, showToast: ToastContextValue['showToast']): Promise<void> {
+    const deleted = await deleteProviderOne(providerId);
+    if (!deleted.ok) {
+        showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error), {kind: 'error'});
+        return;
+    }
+    await reload();
+}
 
 export function ProvidersScreen() {
     const {tokens} = useTheme();
@@ -57,7 +67,7 @@ export function ProvidersScreen() {
     const {rows, loading, error, reload} = useFocusListReload({
         fetcher: useCallback(async () => {
             const listed = await Services.get().providers.providers.list();
-            // nm-throw: keep — fetcher 槽位契约：抛错由 useFocusListReload 收进 error 态（配重试）
+            // nm-throw: keep — 本项目约定：fetcher 槽位以 throw 报失败；依赖方 = useFocusListReload 的 catch（收进 error 态，配重试）
             if (!listed.ok) throw listed.error;
             const enriched: ProviderRow[] = [];
             for (const provider of listed.value) {
@@ -132,14 +142,7 @@ export function ProvidersScreen() {
             if (picked !== 'confirm') {
                 return;
             }
-            (async () => {
-                const deleted = await deleteProviderOne(providerId);
-                if (!deleted.ok) {
-                    showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error), {kind: 'error'});
-                    return;
-                }
-                await reload();
-            })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
+            deleteProviderConfirmed(providerId, deleteProviderOne, reload, showToast).catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
         });
     };
 

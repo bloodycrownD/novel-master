@@ -16,10 +16,10 @@
  */
 
 import { z } from "zod";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import { SerializationDecode } from "@/internal/common/serialization/decode.js";
-import { SMART_SORT_CAPTURE_KINDS, type SmartSortCaptureKind, type SmartSortRule } from "./smart-sort-rule.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import { SerializationDecode } from "@/api/common/serialization/decode.js";
+import { SMART_SORT_CAPTURE_KINDS, type SmartSortCaptureKind, type SmartSortRule } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
 
 /** Current bundle document schema version. */
 export const SMART_SORT_RULE_BUNDLE_SCHEMA_VERSION = 2;
@@ -36,7 +36,10 @@ export const smartSortRuleBundleDocumentSchema = z.object({ schemaVersion: z.lit
 export type SmartSortRuleBundleDocument = z.infer<typeof smartSortRuleBundleDocumentSchema>;
 
 export const SmartSortRuleIo = {
-    /** Domain rules → bundle document（全量、按 sortOrder；description null 省略）。 */
+    /**
+     * Domain rules → bundle document（全量、按 sortOrder；description null 省略）。
+     * nm-style: keep-public — D10 bundle 交换单元的 encode 半边（schemaVersion + 有序 rules 的 wire 形状单源，CLI/desktop/mobile 三端导入导出共用）；唯一生产调用方 api/service/smart-sort-rule 的导出通道只消费文档。
+     */
     encodeBundle(rules: readonly SmartSortRule[]): SmartSortRuleBundleDocument {
         return {
             schemaVersion: SMART_SORT_RULE_BUNDLE_SCHEMA_VERSION,
@@ -58,6 +61,8 @@ export const SmartSortRuleIo = {
    *
    * 这里是 bundle 文档的 schema 入口边界：decode 失败（CONFIG_DECODE_INVALID_SCHEMA）
    * 沿 `Result.err` 回传，由 service / app 的导入通道贴「YAML 无效」标签，保持既有错误契约。
+   *
+   * nm-style: keep-public — D10 bundle 交换单元的 decode 半边（v1 `example`→`description` 兼容迁移 + schema 边界），旧导出可导入的兼容契约由本方法承载；唯一生产调用方 api/service/smart-sort-rule 的导入通道只消费文档。
    */
     decodeBundle(raw: unknown): Result<SmartSortRuleBundleDocument, AppError> {
         // v1 兼容映射：旧文档的 `example` 字段挪到 `description`，schemaVersion
@@ -90,7 +95,10 @@ export const SmartSortRuleIo = {
         return decoded;
     },
 
-    /** Bundle rules → domain entities（时间戳由导入方重新分配；captureKind 缺省 smart，D13）。 */
+    /**
+     * Bundle rules → domain entities（时间戳由导入方重新分配；captureKind 缺省 smart，D13）。
+     * nm-style: keep-public — bundle → 领域实体的落库形状契约（sortOrder 按导入序重排 + 时间戳重分配 + captureKind 缺省）由本方法承载；唯一生产调用方 api/service/smart-sort-rule 的导入通道只消费实体。
+     */
     bundleRulesToEntities(doc: SmartSortRuleBundleDocument, nowMs: number): SmartSortRule[] {
         return doc.rules.map((rule, index) => ({
             ruleId: rule.ruleId,

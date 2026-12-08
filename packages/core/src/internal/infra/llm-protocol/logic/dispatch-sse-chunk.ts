@@ -17,7 +17,7 @@
  */
 
 /** 单次 SSE 响应的分发状态：首包标记需要跨 chunk 复用。 */
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 
 const log = LogFactory.create("llm.fffd-sentinel");
 

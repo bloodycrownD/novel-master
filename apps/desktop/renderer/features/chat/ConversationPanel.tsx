@@ -1,7 +1,7 @@
 import {
-    ChatMessage,
+    ChatParts,
     ComposerDraftSchema,
-    RollbackConfirmView,
+    ChatPresentationService,
     type RollbackMode,
 } from '@shared/logic/chat';
 import { coreT } from '@shared/logic/core-i18n';
@@ -14,7 +14,7 @@ import type {
     AgentStepCommittedPayload,
 } from "@shared/logic/events";
 import { useAgentStream, type UseAgentStreamCallbacks } from '@/hooks/useAgentStream';
-import { useAgentRunLifecycle, RunLifecycle } from '@/hooks/useAgentRunLifecycle';
+import { useAgentRunLifecycle, DefaultAgentRunLifecycleService } from '@/hooks/useAgentRunLifecycle';
 import { useChatMessagesScrollFollow } from '@/hooks/useChatMessagesScrollFollow';
 import { useAgentStreamMetrics } from '@/hooks/useAgentStreamMetrics';
 import { createDesktopStreamTokenEstimator } from '@/hooks/stream-token-estimator';
@@ -313,6 +313,30 @@ export function ConversationPanel({
     }, [viewPromptRequest]);
 
     // 切换会话：重置 UI 运行态；从 DB 水化 attach+text 并投影状态条
+    const hydrateComposerDraft = useCallback(async (isCancelled: () => boolean): Promise<void> => {
+        const [draftRes, statusRes] = await Promise.all([
+            ipcSessionsGetComposerDraft({ sessionId }),
+            ipcSessionsProjectComposerStatus({ sessionId }),
+        ]);
+        if (isCancelled()) {
+            return;
+        }
+        const draft = ComposerDraftSchema.parseJson(draftRes.ok ? draftRes.data : null);
+        const status = statusRes.ok ? statusRes.data : [];
+        // D6：快照连同 tokenRanges 一起存 ref（desktop 无胶囊 UI，读侧渲染语义不变）；
+        // 写回时用它判断正文是否被编辑，未编辑才原样透传。
+        composerDraftSnapshotRef.current = {
+            text: draft.text,
+            ...(draft.tokenRanges !== undefined
+                ? { tokenRanges: draft.tokenRanges }
+                : {}),
+        };
+        setComposerText(draft.text);
+        // 历史 draft attach chip 丢弃；文件引用只认正文 `@路径`
+        // 投影直接作状态条，再 ∪ annotate（切会话回来 store 未清则 chip 仍在）
+        setComposerAttachments(unionComposerStatusWithAnnotate(status, sessionId));
+        composerDraftHydratedRef.current = true;
+    }, [sessionId]);
     useEffect(() => {
         resetUiForSessionChange();
         onStreamReset();
@@ -328,35 +352,12 @@ export function ConversationPanel({
         }
 
         let cancelled = false;
-        void (async () => {
-            const [draftRes, statusRes] = await Promise.all([
-                ipcSessionsGetComposerDraft({ sessionId }),
-                ipcSessionsProjectComposerStatus({ sessionId }),
-            ]);
-            if (cancelled) {
-                return;
-            }
-            const draft = ComposerDraftSchema.parseJson(draftRes.ok ? draftRes.data : null);
-            const status = statusRes.ok ? statusRes.data : [];
-            // D6：快照连同 tokenRanges 一起存 ref（desktop 无胶囊 UI，读侧渲染语义不变）；
-            // 写回时用它判断正文是否被编辑，未编辑才原样透传。
-            composerDraftSnapshotRef.current = {
-                text: draft.text,
-                ...(draft.tokenRanges !== undefined
-                    ? { tokenRanges: draft.tokenRanges }
-                    : {}),
-            };
-            setComposerText(draft.text);
-            // 历史 draft attach chip 丢弃；文件引用只认正文 `@路径`
-            // 投影直接作状态条，再 ∪ annotate（切会话回来 store 未清则 chip 仍在）
-            setComposerAttachments(unionComposerStatusWithAnnotate(status, sessionId));
-            composerDraftHydratedRef.current = true;
-        })();
+        void hydrateComposerDraft(() => cancelled);
 
         return () => {
             cancelled = true;
         };
-    }, [sessionId, resetUiForSessionChange, onStreamReset, readOnly]);
+    }, [sessionId, resetUiForSessionChange, onStreamReset, readOnly, hydrateComposerDraft]);
 
     // 水化完成后：仅持久 attach+text（状态条不进列）
     useEffect(() => {
@@ -422,7 +423,7 @@ export function ConversationPanel({
             // （且安全的）收口方式。
             //
             // 不强制会坏在哪：「发送→立刻停止」——abortUiRun 先行（uiRunning=false、
-            // freezeCount!=null），RunLifecycle.shouldApply 两个判据都不满足 →
+            // freezeCount!=null），DefaultAgentRunLifecycleService.shouldApply 两个判据都不满足 →
             // shouldReload=false；而本轮既没有 step 也没有 assistant 增量，
             // abort-retain 的 overlay 兜底又是空的（没有半截流式文本）→ 用户消息
             // 已落库却永不刷新，而 composer 正文已被清空 = 消息凭空消失。
@@ -459,7 +460,7 @@ export function ConversationPanel({
 
     const onRunFailed = useCallback(
         (payload: AgentRunFailedPayload) => {
-            const shouldReload = RunLifecycle.shouldApply(getUiRunning(), getTranscriptFreezeCount());
+            const shouldReload = DefaultAgentRunLifecycleService.shouldApply(getUiRunning(), getTranscriptFreezeCount());
             if (!failUiRun(payload)) {
                 return;
             }
@@ -487,7 +488,7 @@ export function ConversationPanel({
     // ===== FR8-1：readOnly 子面板放宽守卫（对齐 mobile SubagentSessionScreen）=====
     //
     // readOnly 子会话的典型时序是「面板晚于 run 启动」：mount 时 RUN_STARTED 已是历史。
-    // 主会话的 beginUiRun + RunLifecycle.shouldAccept 守卫在这个场景断裂（beginUiRun 先把
+    // 主会话的 beginUiRun + DefaultAgentRunLifecycleService.shouldAccept 守卫在这个场景断裂（beginUiRun 先把
     // activeRunId 置 null，迟到 RUN_FINISHED 被守卫拒绝 → uiRunning 卡死）。
     // 这里另起一套回调：acceptRunEvent 放宽为非空 runId 即接受、不碰 activeRunId、
     // 只翻 uiRunning + 触发 reload。
@@ -533,29 +534,31 @@ export function ConversationPanel({
     // 极端时序下 run 可能在 IPC 往返期间结束——迟到 RUN_FINISHED 先到→markExternalRunEnded
     // 把 endedRef 置位→markExternalRunActive 退化为 no-op，uiRunning 不会错误翻回 true。
     // 再补一次复询：若第二次查询返回 false（run 确实已结束），markExternalRunEnded 兑底。
+    // readOnly mount probe：主动查 IPC 该 session 是否有 in-flight run（含一次复询兑底）
+    const probeExternalRun = useCallback(async (isCancelled: () => boolean): Promise<void> => {
+        const res = await ipcAgentRunIsActive({ sessionId });
+        if (isCancelled()) {
+            return;
+        }
+        if (res.ok && res.data) {
+            markExternalRunActive();
+            void reloadMessages();
+            // 竞态校正：IPC 往返期间 run 可能已结束，复询一次兑底。
+            const recheck = await ipcAgentRunIsActive({ sessionId });
+            if (isCancelled()) {
+                return;
+            }
+            if (recheck.ok && !recheck.data) {
+                markExternalRunEnded();
+            }
+        }
+    }, [sessionId, markExternalRunActive, markExternalRunEnded, reloadMessages]);
     useEffect(() => {
         if (!readOnly || sessionId == null) {
             return;
         }
         let cancelled = false;
-        void (async () => {
-            const res = await ipcAgentRunIsActive({ sessionId });
-            if (cancelled) {
-                return;
-            }
-            if (res.ok && res.data) {
-                markExternalRunActive();
-                void reloadMessages();
-                // 竞态校正：IPC 往返期间 run 可能已结束，复询一次兑底。
-                const recheck = await ipcAgentRunIsActive({ sessionId });
-                if (cancelled) {
-                    return;
-                }
-                if (recheck.ok && !recheck.data) {
-                    markExternalRunEnded();
-                }
-            }
-        })();
+        void probeExternalRun(() => cancelled);
         return () => {
             cancelled = true;
         };
@@ -666,7 +669,7 @@ export function ConversationPanel({
             }
             const chatMsg = chatMessageFromDto(target);
             return {
-                rollbackMode: ChatMessage.from(chatMsg).isUndoSendEligible()
+                rollbackMode: ChatParts.isUndoSendEligible(chatMsg)
                     ? 'undo_send'
                     : 'rewind',
                 restoreText: editableTextFromMessage(target),
@@ -880,14 +883,14 @@ export function ConversationPanel({
             return coreT({key: "ui.chat.set_floor_confirm_msg"});
         }
         if (confirmState.kind === 'rollback-degraded') {
-            const message = chatTranslator(RollbackConfirmView.descriptor(confirmState.rollbackMode, 'degraded'));
+            const message = chatTranslator(ChatPresentationService.rollbackConfirm(confirmState.rollbackMode, 'degraded'));
             return `${confirmState.errorMessage}\n\n${message}`;
         }
         if (confirmState.kind === 'rollback-backfill') {
-            return chatTranslator(RollbackConfirmView.descriptor(confirmState.rollbackMode, 'backfill', { missingPaths: confirmState.missingLogicalPaths }));
+            return chatTranslator(ChatPresentationService.rollbackConfirm(confirmState.rollbackMode, 'backfill', { missingPaths: confirmState.missingLogicalPaths }));
         }
         if (confirmState.kind === 'rollback') {
-            return chatTranslator(RollbackConfirmView.descriptor(confirmState.rollbackMode, 'primary'));
+            return chatTranslator(ChatPresentationService.rollbackConfirm(confirmState.rollbackMode, 'primary'));
         }
         return '';
     })();

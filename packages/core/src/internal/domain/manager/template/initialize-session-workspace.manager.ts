@@ -12,8 +12,8 @@ import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import { Path } from "@/internal/common/path.js";
-import { VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";
+import { Path } from "@/api/common/path.js";
+import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 
 interface InitializeSessionWorkspaceOptions {
     /** pull 时清空 message checkpoint；create 时不清。 */

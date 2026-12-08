@@ -1,8 +1,8 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import type {WorkplaceListRow} from '@novel-master/core/workplace';
-import {composerAtPath, FileReferencePicker, PickerRows} from '@/components/vfs/FileReferencePicker';
+import type {WorkplaceListRow} from '@novel-master/core/model/workplace';
+import {ChatParts, FileReferencePicker, PickerRows} from '@/components/vfs/FileReferencePicker';
 
 const mockBuildListRows = jest.fn(async () => ({
     ok: true as const,
@@ -63,7 +63,7 @@ jest.mock('@/ui/dialog/AppModal', () => {
 });
 
 // 选择器改经 files 服务的 openWorkplace 出口（runtime 由 holder 持有，界面不可见）。
-jest.mock('@/lib/service/files/files.service', () => ({
+jest.mock('@/lib/service/files/impl/files.service', () => ({
     FilesService: {
         openWorkplace: () => ({
             buildListRows: (...args: unknown[]) => mockBuildListRows(...args),
@@ -117,7 +117,7 @@ describe('listPickerChildRows / atPathTokensFromPickerSelection', () => {
     });
 
     it('目录多选 + 文件多选同确认产出 @path token', () => {
-        const tokens = composerAtPath.tokensFromPickerSelection(
+        const tokens = ChatParts.atPathTokensFromPickerSelection(
             [`${ROOT}/notes`, ROOT],
             [`${ROOT}/a.md`, `${ROOT}/notes/b.md`],
         );

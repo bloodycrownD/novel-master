@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import {  afterEach, describe, it  } from "node:test";
 import {  chatAnnotateDraftStore  } from "../../src/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
-import type { MessageAttachment } from "../../src/internal/domain/model/chat/message-attachment.schema.js";
+import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 
 afterEach(() => {
     chatAnnotateDraftStore.resetForTests();

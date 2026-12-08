@@ -19,9 +19,10 @@
  */
 import React, {useEffect, useState} from 'react';
 import {type AgentStreamMetricsView, AgentStreamMetrics} from '@/lib/hooks/chat/useAgentStreamMetrics';
-import {MessagesService} from '@/lib/service/chat/messages.service';
-import {type SessionStreamUnitView, SessionStreamUnit} from '@/lib/service/chat/session-stream-unit';
-import {timingLog} from '@/lib/platform/run-timing';
+import {MessagesService} from '@/lib/service/chat/impl/messages.service';
+import type {SessionStreamUnitView} from '@/lib/service/chat/port/session-stream-unit-manager.port';
+import {SessionStreamUnit} from '@/lib/service/chat/impl/session-stream-unit';
+import {timingLog} from '@/lib/utils/run-timing';
 import {MetricDetailSheet} from '@/components/usage-stats/MetricDetailSheet';
 import {ChatStreamMetricsBar} from './ChatStreamMetricsBar';
 
@@ -48,11 +49,11 @@ type Props = {
  */
 // 偏离登记：文件名 ChatStreamMetricsBarLive 与组件同名，tsx helper namespace 不得撞组件名，
 // 按内容主体（settled 指标可见性）起名 SettledMetrics，成员剥词尾主体词。
-export namespace SettledMetrics {
-    export function hasVisible(view: SessionStreamUnitView): boolean {
+export const SettledMetrics = {
+    hasVisible(view: SessionStreamUnitView): boolean {
         return SessionStreamUnit.isSettled(view.status) && (view.startedAtMs > 0 || view.metrics.textChars > 0 || view.metrics.thinkingChars > 0 || view.metrics.completionTokens > 0);
-    }
-}
+    },
+} as const;
 
 export function ChatStreamMetricsBarLive({agentRunning, sessionId, contextTokenLabel}: Props) {
     const manager = MessagesService.streamUnits();

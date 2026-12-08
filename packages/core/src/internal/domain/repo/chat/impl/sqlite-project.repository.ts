@@ -7,8 +7,8 @@
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import type { Row } from "@/internal/infra/tdbc/types.js";
-import { Coerce } from "@/internal/common/coerce.js";
-import type { ChatProject } from "../../../model/chat/project.js";
+import { Coerce } from "@/api/common/coerce.js";
+import type { ChatProject } from "@/api/model/chat/project.js";
 import type { ProjectRepository } from "../port/project.port.js";
 import { BaseSqliteChatRepository } from "./base-sqlite-chat.repository.js";
 import { ChatProjectSql, ChatProjectSqlFragments } from "@/internal/generated/sql/chat/chat_project.mapper.generated.js";
@@ -45,6 +45,7 @@ export class SqliteProjectRepository extends BaseSqliteChatRepository<ChatProjec
         return result.changes > 0;
     }
 
+    /** nm-style: keep-public — ProjectRepository 端口方法（project.port.ts:20）；project.service 复制链单点经端口调用。 */
     async getAgentConfig(id: string): Promise<string | null> {
         const rows = await TdbcTemplate.query(this.conn, this.parser, ChatProjectSql.getAgentConfig, { id });
         if (rows.length === 0) {
@@ -53,6 +54,7 @@ export class SqliteProjectRepository extends BaseSqliteChatRepository<ChatProjec
         return Coerce.nullableText(rows[0]!.agent_config_json);
     }
 
+    /** nm-style: keep-public — ProjectRepository 端口方法（project.port.ts:23）；project-lifecycle.manager 单点经端口调用。 */
     async updateAgentConfig(id: string, configJson: string | null, updatedAtMs: number): Promise<boolean> {
         const result = await TdbcTemplate.execute(this.conn, this.parser, ChatProjectSql.updateAgentConfig, { id, configJson, updatedAtMs });
         return result.changes > 0;

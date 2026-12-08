@@ -7,10 +7,10 @@
  * @module service/persistent-preferences/impl/persistent-preferences.service
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { PersistentPreferencesManager } from "@/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";
-import type { PersistentPreferences } from "../port.js";
+import type { PersistentPreferences } from "../port/persistent-preferences.port.js";
 
 export class DefaultPersistentPreferences implements PersistentPreferences {
     constructor(private readonly manager: PersistentPreferencesManager) {}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  serializePromptLlmInput  } from "../../../src/api/tokenizer.js";
-import type { ChatMessageData } from "../../../src/internal/domain/model/chat/message.js";
+import {  serializePromptLlmInput  } from "../../../src/internal/domain/manager/prompt/serialize-prompt-llm-input.manager.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 
 describe("serializePromptLlmInput", () => {
     it("S1: system + two messages via assembly format", async () => {

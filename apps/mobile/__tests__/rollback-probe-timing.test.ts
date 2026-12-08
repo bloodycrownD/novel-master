@@ -2,20 +2,19 @@
  * T-R0 mobile 半（rollback-large-jank Step 1）：[nm-rollback] 打点轴的
  * __DEV__ 门控与窗口语义断言。
  *
- * - __DEV__ 下 resetRollbackTiming 定 t0，其后 rollbackTimingLog 输出
- *   `[nm-rollback] label +Nms` 形态（真机 logcat 过滤口径）。
- * - 未 reset（回滚窗口外）时 no-op——共享代码路径（快照构建等）埋点
- *   不产生日志。
- * - B-01：窗口上限 10s 自动失效——t0 只开不关若无上限，首次回滚后
- *   日常滚动会永久往同一条 t0 打点；超窗后首个站点自愈关窗。
- * - __DEV__=false（生产 bundle）时全 no-op。
+ * 2026-12 mobile 收口：run-timing 的裸 console 打点行已删除（logcat 时间轴
+ * 退役），rollbackTimingLog 保留 t0/超窗自愈状态机、输出侧全线 no-op。
+ * 本文件断言随实现更新为「任何窗口状态下零 console 输出」的防复辟口径：
+ * - __DEV__ 下调用不产生日志（打点行不得复辟）。
+ * - 未 reset（回滚窗口外）/ 生产 bundle 同样零输出。
+ * - B-01：窗口上限 10s 自动失效的状态机仍被边界值执行覆盖。
  */
 import {beforeEach, afterEach, describe, expect, it, jest} from '@jest/globals';
 
 const {
     resetRollbackTiming,
     rollbackTimingLog,
-} = require('@/lib/platform/run-timing');
+} = require('@/lib/utils/run-timing');
 
 describe('rollback timing 轴（T-R0）', () => {
     let logSpy: jest.SpiedFunction<typeof console.log>;
@@ -33,26 +32,18 @@ describe('rollback timing 轴（T-R0）', () => {
         });
     });
 
-    it('T-R0: __DEV__ 下回滚链打点可被探针捕获（[nm-rollback] 前缀 + 相对耗时）', () => {
+    it('T-R0: __DEV__ 下调用零 console 输出（打点行已退役，不得复辟）', () => {
         resetRollbackTiming();
         rollbackTimingLog('core rollback done');
 
-        const lines = logSpy.mock.calls.map(call => String(call[0]));
-        expect(lines.some(l => l.startsWith('[nm-rollback] t0 rollback'))).toBe(
-            true,
-        );
-        expect(
-            lines.some(l =>
-                /^\[nm-rollback\] core rollback done \+\d+ms$/.test(l),
-            ),
-        ).toBe(true);
+        expect(logSpy).not.toHaveBeenCalled();
     });
 
     it('未 reset（回滚窗口外）rollbackTimingLog no-op——共享路径埋点零输出', () => {
         // 直接 require 新模块实例模拟「本轮回滚尚未开始」的窗口外状态：
         // 模块级 rollbackT0 初始为 0。
         jest.resetModules();
-        const fresh = require('@/lib/platform/run-timing');
+        const fresh = require('@/lib/utils/run-timing');
         fresh.rollbackTimingLog('snapshot all chunks done');
         expect(logSpy).not.toHaveBeenCalled();
     });
@@ -90,22 +81,19 @@ describe('rollback timing 窗口上限（B-01）', () => {
         dateSpy.mockRestore();
     });
 
-    it('窗口内（<10s）正常打点——elapsed 相对 t0 可读', () => {
-        const fresh = require('@/lib/platform/run-timing');
+    it('窗口内（<10s）调用零 console 输出（打点行已退役）', () => {
+        const fresh = require('@/lib/utils/run-timing');
         fresh.resetRollbackTiming();
         logSpy.mockClear();
 
         now = T0 + WINDOW_MS - 1;
         fresh.rollbackTimingLog('core rollback done');
 
-        const lines = logSpy.mock.calls.map(call => String(call[0]));
-        expect(lines).toEqual([
-            `[nm-rollback] core rollback done +${WINDOW_MS - 1}ms`,
-        ]);
+        expect(logSpy).not.toHaveBeenCalled();
     });
 
     it('窗口超时（>10s）自动失效——首个超窗站点把 t0 复位为 0 且零输出', () => {
-        const fresh = require('@/lib/platform/run-timing');
+        const fresh = require('@/lib/utils/run-timing');
         fresh.resetRollbackTiming();
         logSpy.mockClear();
 
@@ -119,15 +107,14 @@ describe('rollback timing 窗口上限（B-01）', () => {
         expect(logSpy).not.toHaveBeenCalled();
     });
 
-    it('恰好 10s 边界仍打点（判定为 > 而非 >=，窗口内含端点）', () => {
-        const fresh = require('@/lib/platform/run-timing');
+    it('恰好 10s 边界调用零 console 输出（打点行已退役，窗口判定仍含端点执行）', () => {
+        const fresh = require('@/lib/utils/run-timing');
         fresh.resetRollbackTiming();
         logSpy.mockClear();
 
         now = T0 + WINDOW_MS;
         fresh.rollbackTimingLog('boundary station');
 
-        const lines = logSpy.mock.calls.map(call => String(call[0]));
-        expect(lines).toEqual([`[nm-rollback] boundary station +${WINDOW_MS}ms`]);
+        expect(logSpy).not.toHaveBeenCalled();
     });
 });

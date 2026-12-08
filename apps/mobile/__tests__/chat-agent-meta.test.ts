@@ -1,9 +1,9 @@
 import {describe, expect, it, jest} from '@jest/globals';
-import {DefaultAgentDefinition} from '@novel-master/core/stored-config-validity';
-import {AppError} from '@novel-master/core/errors';
-import {ChatAgentMeta} from '@/lib/service/chat/chat-agent-meta';
+import {agentStoredConfigService} from '@novel-master/core/service/agent';
+import {AppError} from '@novel-master/core/common';
+import {ChatAgentMeta} from '@/lib/logic/chat/chat-agent-meta';
 
-const globalDefinition = DefaultAgentDefinition.build('全局助手');
+const globalDefinition = agentStoredConfigService.buildDefaultAgentDefinition('全局助手');
 
 // core 移除 workspace 回退层后，SessionAgentConfig = { agentId, modelId? }。
 const DEFAULT_SESSION_CONFIG = {agentId: 'default'};
@@ -22,7 +22,7 @@ function mockRuntime(overrides: {
         currentAgentId = 'default',
         currentModelId = 'openai:gpt-4',
         sessionAgentConfig = DEFAULT_SESSION_CONFIG,
-        sessionAgentDefinition = DefaultAgentDefinition.build('会话引用助手'),
+        sessionAgentDefinition = agentStoredConfigService.buildDefaultAgentDefinition('会话引用助手'),
     } = overrides;
     return {
         state: {
@@ -56,7 +56,7 @@ function mockRuntime(overrides: {
     };
 }
 
-jest.mock('@/lib/service/providers/model-display-label', () => {
+jest.mock('@/lib/logic/providers/model-display-label', () => {
     // 展示层解析结构化三态（模型启用开关）：resolve 永远 ok、不回退裸 UUID；
     // text() 负责关闭态「（已关闭）」后缀（桩里原样返回 label 即可）。
     const resolve = jest.fn(async () => ({label: 'GPT-4', enabled: true, exists: true}));
@@ -83,7 +83,7 @@ describe('loadChatAgentMeta', () => {
     });
 
     it('modelSource=agent-pin：agent definition 自带 model 压制一切', async () => {
-        const pinned = DefaultAgentDefinition.build('带 pin 助手');
+        const pinned = agentStoredConfigService.buildDefaultAgentDefinition('带 pin 助手');
         pinned.model = 'openai:pinned-model';
         const loaded = await ChatAgentMeta.load(
             mockRuntime({

@@ -7,7 +7,7 @@ import React, {useCallback, useState, type ReactNode} from 'react';
 import {RefreshControl, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {SmartSortRule} from '@novel-master/core/smart-sort-rule';
+import {SmartSortRule} from '@novel-master/core/model/smart-sort-rule';
 import {BatchMode, useBatchModeBottomInset} from '@/components/batch/BatchMode';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {IconButton} from '@/ui/button/IconButton';
@@ -24,14 +24,20 @@ import {Services} from '@/lib/service/services';
 import {AppConfirm} from '@/lib/app-confirm';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import {useToast} from '@/ui/toast/toast-context';
+import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {smartSortRulesStyles as styles} from '@/styles/screens/smart-sort/SmartSortRulesScreen.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 const EMPTY_RULES: SmartSortRule[] = [];
+
+/** 确认后删除智能排序规则并静默刷新列表；失败交 .catch toast。 */
+async function deleteRuleAndReload(ruleId: string, reload: (options?: {silent?: boolean}) => Promise<unknown>): Promise<void> {
+    await Services.get().smartSortRule.rule.deleteRule(ruleId);
+    await reload({silent: true});
+}
 
 export function SmartSortRulesScreen() {
     const {showToast} = useToast();
@@ -77,10 +83,7 @@ export function SmartSortRulesScreen() {
                 if (picked !== 'confirm') {
                     return;
                 }
-                (async () => {
-                    await Services.get().smartSortRule.rule.deleteRule(rule.ruleId);
-                    await reload({silent: true});
-                })().catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), error), {kind: 'error'}));
+                deleteRuleAndReload(rule.ruleId, reload).catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), error), {kind: 'error'}));
             });
         },
         [reload, showToast],

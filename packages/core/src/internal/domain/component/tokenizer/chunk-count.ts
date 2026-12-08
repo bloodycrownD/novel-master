@@ -29,7 +29,7 @@ export interface ChunkCountStats {
 }
 
 /** 近似档注入的编码表最小契约（WASM tiktoken / js-tiktoken 都满足）；null = 表建不起来。 */
-type ApproxEncoding = { encode(text: string): { readonly length: number } };
+export type ApproxEncoding = { encode(text: string): { readonly length: number } };
 
 /** L2 块平面计数件（双驱动共用）：精确档查缓存逐块计，近似档编码表优先、折算兜底。 */
 export const ChunkCount = {
@@ -51,7 +51,10 @@ export const ChunkCount = {
         return total;
     },
 
-    /** 近似档：编码表在场经 {@link ChunkCount.withCache} 真分词器计数，缺省退字符折算最后一级。 */
+    /**
+     * 近似档：编码表在场经 {@link ChunkCount.withCache} 真分词器计数，缺省退字符折算最后一级。
+     * nm-style: keep-public — 近似档兜底口径（编码表优先、字符折算仅作环境级故障最后一级，见模块头）是双驱动共用的判据；唯一生产调用方 api/service/tokenizer 的 default-prompt-usage.service 只消费读数、不拥有该口径。
+     */
     approximate(text: string, chunks: TokenChunkCachePort | undefined, encoding: ApproxEncoding | null, stats?: ChunkCountStats): number {
         if (encoding == null) {
             return HeuristicTokenCount.estimate(text);

@@ -4,9 +4,9 @@
  * @module domain/component/vfs/format-vfs-error-for-llm
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { ErrorKey } from "@/internal/errors/error-codes.js";
-import { Text } from "@/internal/common/text.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { ErrorKey } from "@/api/common/errors/error-codes.js";
+import { Text } from "@/api/common/text.js";
 import type { VfsReplaceNotFoundDetails } from "./compute-replace-not-found-error.js";
 import { MAX_LCS_SNIPPET_CHARS, MIN_LCS_LENGTH } from "./longest-common-substring.js";
 

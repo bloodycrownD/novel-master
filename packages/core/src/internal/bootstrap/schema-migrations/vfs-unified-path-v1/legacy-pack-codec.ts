@@ -27,9 +27,9 @@
  */
 
 import { applyDelta, getDeltaTargetSize } from "fossil-delta";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import { Errors } from "@/internal/common/index.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import { Errors } from "@/api/common/index.js";
 import { ZlibCodec } from "@/internal/domain/component/common/zlib-codec.js";
 
 /** 小组 format：明文拼接、单流 zlib。 */

@@ -119,7 +119,7 @@
 | `updateSkillInfo(location, changes)`：单事务「校验门 → 目录迁移（entry_id/revision 历史跟随）→ front matter 同步 → 负清单行迁移」；`SkillInfoChanges = {newName?, description?, displayName?}`；校验门含 newName 窄正则、global 域内置不可改名（SKILL_BUILTIN_RENAME）、保留名拒（SKILL_BUILTIN_NAME_RESERVED）、域内撞目录拒（SKILL_ALREADY_EXISTS）、displayName 字符校验与查重（SKILL_INVALID_NAME / SKILL_DISPLAY_NAME_DUPLICATE）；**front matter 解析成功才重写，invalid 技能跳过重写** | `skills.port.ts:95-112`；`skill-service-types.ts:29-34`、`:52-63` |
 | `SkillName.validate(name)`：空串 `error.skill.invalid_name.empty`、非 `[a-z0-9-]{1,64}` 报 `error.skill.invalid_name.pattern`；`SkillName.validateDisplayName`：空/`.`开头/空白/`/` 报 `error.skill.invalid_display_name` | `domain/model/skills/skill-name.ts:39-47`、`:55-60` |
 | `suggestSkillName(displayName)`：窄字符集滑杆；纯中文产出空串；文件头口径已是「调用方按『留空待填』处理（占位符引导，不就地报错）」（HEAD `e67187a18` 更新） | `apps/mobile/src/lib/logic/skills/skill-name-suggest.ts:1-19` |
-| mobile 出口 `SkillsService.service(): SkillService`（惰性工厂转发）——core 契约加方法后 mobile **无需改 service 文件**即可用 | `apps/mobile/src/lib/service/skills/skills.service.ts:23-45` |
+| mobile 出口 `SkillsService.service(): SkillService`（惰性工厂转发）——core 契约加方法后 mobile **无需改 service 文件**即可用 | `apps/mobile/src/lib/service/skills/impl/skills.service.ts` |
 | **desktop 也在消费同一契约**：`Skills.toggle` IPC handler 调 `rt.skills().setDisabled(req.projectId, req.name, req.disabled)`——`setDisabled` 签名参数化后**此处编译必挂**，必须同步 | `apps/desktop/src/main/ipc/handlers/skills.ts:121-129`（调用 `:127`） |
 | 导出链（R5 复用，不改）：`exportZip` → `Repositories.get().vfsIo.exportBytes` → 系统「另存为」，`'saved'|'cancelled'` | `lib/service/skills/skills.service.ts:31`、`:43` |
 
@@ -441,8 +441,8 @@ useFocusEffect(syncHeader);
 | `info_saved`（删除，zh `:213`/en `:212`；keys.ts `:1221`） | — | — | R3 删 `submitEdit` 后全端零生产消费（唯一消费点是被删的 `SkillFormScreen.tsx:306` toast，desktop 零引用已 grep 核实，§9.8） |
 
 **删除流程（两步缺一不可）**：
-1. 删两份 YAML 的键 + **同步删 `packages/core/src/i18n/keys.ts` 的 `CORE_MESSAGE_KEYS` 数组对应行**（手写契约文件，`gen-i18n-catalog.mjs` 不生成它——脚本 `:138-142` 只写三个 generated-*.ts）；新增键**同样要同步往 keys.ts 数组加行**（否则 `ZH_CN: MessageCatalog<CoreMessageKey>` 的全集 Record 断言多键，typecheck 同样红）。
-2. 执行 `node packages/core/scripts/gen-i18n-catalog.mjs` 重建 catalog（catalog 头注释「zh-CN 全量（satisfies 即全集断言）」，`generated-catalog.ts:8` + `common/i18n.ts:29` `MessageCatalog = Readonly<Record<K,...>>`——YAML 与 keys.ts 不同步直接 core typecheck 红），跑 core typecheck + `node scripts/check-dangling-keys.mjs`（防其他键漏；注意该守卫把 keys.ts 字面量算消费，对 keys.ts 残留不红——同步删除靠第 1 步与 typecheck 保证）。
+1. 删两份 YAML 的键 + **同步删 `packages/core/src/api/common/i18n/keys.ts` 的 `CORE_MESSAGE_KEYS` 数组对应行**（手写契约文件，`gen-i18n-catalog.mjs` 不生成它——脚本 `:138-142` 只写三个 generated-*.ts）；新增键**同样要同步往 keys.ts 数组加行**（否则 `ZH_CN: MessageCatalog<CoreMessageKey>` 的全集 Record 断言多键，typecheck 同样红）。
+2. 执行 `node packages/core/scripts/gen-i18n-catalog.mjs` 重建 catalog（catalog 头注释「zh-CN 全量（satisfies 即全集断言）」，`generated-catalog.ts:8` + `api/common/i18n.ts:29` `MessageCatalog = Readonly<Record<K,...>>`——YAML 与 keys.ts 不同步直接 core typecheck 红），跑 core typecheck + `node scripts/check-dangling-keys.mjs`（防其他键漏；注意该守卫把 keys.ts 字面量算消费，对 keys.ts 残留不红——同步删除靠第 1 步与 typecheck 保证）。
 
 - 名称行占位符**沿用现成键 `ui.skills.name_placeholder`**（zh `:173`/en `:172`），不新增 `name_generated_hint`（该键已随 HEAD `e67187a18` 删除，全仓不存在）。其余文案（删除确认、toast、失败提示）全部复用现成键（§2.8 清单），零新增。
 - 界面上不加任何解释性小字（开关语义靠 aria，R9）。
@@ -595,7 +595,7 @@ core 的实现与测试（注册表迁移、`setDisabled` 签名、`listSkills` 
 4. **多选胶囊顺序**：删除在前、导出在后（跟随 danger 在前惯例），不再待定。
 5. **core 读出口**：不新增任何读出口——开关初值直接取 `listSkills` 条目的 `enabled`（注册表方案随条目下发）；「因全局关闭」判定同样由核心层在 `effectiveSkills` 条目带标记、手机端只消费（§9.1），本方案不碰 core port。
 6. **名称行占位符沿用 `ui.skills.name_placeholder`**（审查项闭合记录）：HEAD `e67187a18` 已把旧 `name_generated_hint` 键删除并换成 `name_placeholder`（「例如 weekly-report」，格式示例语义，符合 R9 占位符许可），现状代码（`SkillFormScreen.tsx:431`）与测试（`:205`）都已接它。本方案沿用现成键、不新增 `name_generated_hint`；「填好展示名后自动生成」的引导语义由行为本身承担（跟随 useEffect），不再需要文案。备案。
-7. **删除 i18n 键 `ui.skills.view` / `ui.skills.menu_aria`（含 keys.ts 同步）**：mobile 移除唯一消费点后全端零生产引用（desktop 零命中已核实，§2.8）。删除动机 = 死键清理 + catalog 全集断言的硬约束——`gen-i18n-catalog.mjs` 不生成 `keys.ts`（脚本 `:138-142` 只写三个 generated-*.ts），YAML 删键后 `keys.ts` 的 `CORE_MESSAGE_KEYS` 残留键名会让 `ZH_CN: MessageCatalog<CoreMessageKey>`（全集 `Readonly<Record>` 断言，`generated-catalog.ts:8` + `common/i18n.ts:29`）缺属性、core typecheck 红，所以必须 YAML 与 keys.ts 同步删（§4.5 两步流程）。`check-dangling-keys.mjs` 把 keys.ts 字面量算消费、对残留不红——它是防漏网的第二道，不是删键的强制力。
+7. **删除 i18n 键 `ui.skills.view` / `ui.skills.menu_aria`（含 keys.ts 同步）**：mobile 移除唯一消费点后全端零生产引用（desktop 零命中已核实，§2.8）。删除动机 = 死键清理 + catalog 全集断言的硬约束——`gen-i18n-catalog.mjs` 不生成 `keys.ts`（脚本 `:138-142` 只写三个 generated-*.ts），YAML 删键后 `keys.ts` 的 `CORE_MESSAGE_KEYS` 残留键名会让 `ZH_CN: MessageCatalog<CoreMessageKey>`（全集 `Readonly<Record>` 断言，`generated-catalog.ts:8` + `api/common/i18n.ts:29`）缺属性、core typecheck 红，所以必须 YAML 与 keys.ts 同步删（§4.5 两步流程）。`check-dangling-keys.mjs` 把 keys.ts 字面量算消费、对残留不红——它是防漏网的第二道，不是删键的强制力。
 8. **`ui.skills.info_saved` 键改判删除（第 2 轮表述订正）**：上一版写「桌面端仍在用」不实——grep 核实（排除生成物）全仓生产消费只有 `SkillFormScreen.tsx:306`（`submitEdit` 成功 toast，R3 删除对象），`apps/desktop/src` 零命中。R3 后全端零消费，与 view/menu_aria 同处境：按 §4.5 同一口径删除（YAML zh `:213`/en `:212` + keys.ts `:1221`）。edit 的成功反馈由行组件内建 `ui.common.field_saved` 承担，无键缺失。
 9. **create/import 成功后返回上一页**：`replace('SkillDetail')` 改 `goBack()`，只退一步、不跳栈。入口共三处——管理页新建浮窗（`SkillsSettingsScreen.tsx:224`）、管理页空态按钮（`:372`）、会话面板「新建」（顶栏动作 `SkillPanelScreen.tsx:75-77` 与空态入口 `:128`）：从管理页进入回到技能列表页（新技能出现在列表里，列表聚焦 reload 自动带出）；从会话面板进入回到面板（面板 `focusSilent: true`，聚焦静默刷新带出新技能）。新建态页面底部保留「创建」按钮。选它的理由 = 新建/导入的心智终点是回到入口页就能看到新技能，进文件页是旧路径的残留。
 10. **被覆盖行的徽标优先级（出处备案）**：`rowDecorations` 单徽标位下，overridden 档（neutral「被项目副本覆盖」）优先于新增的「有效」档——被项目副本覆盖的行仍显示「被项目副本覆盖」、不显示「有效」（§3.1/§4.2）。此条不是负责人原文拍板，是主代理按单徽标位现状确定的落地解释，已向负责人报备。

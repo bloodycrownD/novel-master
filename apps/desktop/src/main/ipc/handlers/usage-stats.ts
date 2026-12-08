@@ -7,14 +7,14 @@
  * （进入分支前 + 单条 SQL 完成后），单条 SQL 本身标为不可中断窗口。`doWork`
  * 返回 `Outcome`，边界由 `RunScope.abortable` 三分派。
  */
-import type { UsageStatsBucket, UsageStatsFilter, UsageStatsService } from "@novel-master/core/chat";
-import { ABORT_KEY, type AbortScope } from "@novel-master/core/abort";
-import type { Outcome } from "@novel-master/core/errors";
+import type { UsageStatsBucket, UsageStatsFilter, UsageStatsService } from "@novel-master/core/service/chat";
+import { ABORT_KEY, type AbortScope } from "@novel-master/core/model/abort";
+import type { Outcome } from "@novel-master/core/common";
 
 import type { IpcResult, UsageStatsBucketDto, UsageStatsQueryRequest, UsageStatsQueryResponse } from "../../../../shared/ipc-types.js";
-import { AppError } from "@novel-master/core/errors";
+import { AppError } from "@novel-master/core/common";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
-import type { DesktopNovelMasterRuntime } from "../../runtime/types.js";
+import type { DesktopNovelMasterRuntime } from "../../runtime/desktop-runtime-singleton.js";
 import { FormatIpcError } from "../format-ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
 import { RunScope } from "../run-scope.js";
@@ -199,3 +199,4 @@ export const UsageStats = {
         }
     },
 } as const;
+

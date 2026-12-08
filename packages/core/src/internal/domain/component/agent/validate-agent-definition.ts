@@ -4,16 +4,16 @@
  * @module domain/component/agent/validate-agent-definition
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import { LocalizedMessage } from "@/internal/i18n/localized-message.js";
-import { SerializationDecode } from "@/internal/common/serialization/decode.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import { LocalizedMessage } from "@/api/common/i18n/localized-message.js";
+import { SerializationDecode } from "@/api/common/serialization/decode.js";
 import { AgentToolPolicyValidator } from "./validate-agent-tool-policy.js";
-import type { AgentDefinition } from "../../model/agent/agent-definition.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import { agentDefinitionSchema } from "../../model/agent/agent-definition.schema.js";
 
 /** 本模块的失败载荷：字段形状 / 工具策略 / 模型 pin。 */
-type AgentValidationError = AppError<"AGENT_INVALID_SCHEMA" | "AGENT_INVALID_TOOL_POLICY" | "AGENT_INVALID_MODEL">;
+export type AgentValidationError = AppError<"AGENT_INVALID_SCHEMA" | "AGENT_INVALID_TOOL_POLICY" | "AGENT_INVALID_MODEL">;
 
 export interface ValidateAgentDefinitionOptions {
     /**

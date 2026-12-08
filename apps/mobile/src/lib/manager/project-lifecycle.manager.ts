@@ -2,8 +2,8 @@
  * 项目删除流程：标记 → 清内存 → 删图标文件 → 后台清理。
  * 数据清理不在这里做：标记之后项目对界面已经不存在，真正的级联删除由后台的 purgeDeleted 完成。
  */
-import {ErrorCodes, Result, type AppError} from '@novel-master/core/errors';
-import {LogFactory} from '@novel-master/core/log';
+import {ErrorCodes, Result, type AppError} from '@novel-master/core/common';
+import {LogFactory} from '@novel-master/core/common';
 import type {ProjectPort} from '@/lib/repository/port/project.port';
 
 const log = LogFactory.create('projects.lifecycle');
@@ -22,15 +22,41 @@ export type ProjectEvictContext = {
     clearScrollCacheByProject: (projectId: string) => void;
 };
 
-/** 删除流程：标记 → 清内存 → 删图标文件 → 后台清理。 */
-export namespace ProjectLifecycleManager {
-    /** 删除中的项目 id（进程级锁槽，收在 namespace 内）；标记请求返回前重复触发直接忽略。 */
-    const deletingIds = new Set<string>();
+/** 删除中的项目 id（进程级锁槽，收在本模块内）；标记请求返回前重复触发直接忽略。 */
+const deletingIds = new Set<string>();
 
+/** 清空已删除项目在内存里的缓存：遗忘其全部会话（含逐层子会话）+ 清 per-project 视图与滚动缓存；失败只告警。 */
+async function evictProjectCaches(repo: ProjectPort, ctx: ProjectEvictContext, ids: readonly string[]): Promise<void> {
+    for (const projectId of ids) {
+        // 顶层会话 + 逐层子会话（已标记删除的项目仍列得出来：仓储 findById 不过滤）。
+        const sessionIds: string[] = [];
+        const top = await repo.listSessions(projectId);
+        if (top.ok) {
+            const queue = top.value.map(session => session.id);
+            while (queue.length > 0) {
+                const id = queue.shift() as string;
+                sessionIds.push(id);
+                const children = await repo.listChildSessions(id);
+                if (children.ok) {
+                    queue.push(...children.value.map(session => session.id));
+                }
+            }
+        } else {
+            log.warn('project evict: list sessions failed', {projectId, error: top.error});
+        }
+        for (const sessionId of sessionIds) {
+            ctx.forgetSession(sessionId);
+        }
+        ctx.clearViewCacheByProject(projectId);
+        ctx.clearScrollCacheByProject(projectId);
+    }
+}
+
+export const ProjectLifecycleManager = {
     // nm-style: keep-public — spec：删除流程（标记 → 清内存 → 图标 → 后台清理）定在 manager，
     // 唯一调用方是 service.deleteMany；内联等于让 service 持有流程。
-    /** 标记后立即返回；清内存与后台清理在后台自己跑（清理经 schedulePurge 安排 maintenance 的 purge-deleted 任务）。忙碌与失败原样带回，由调用方决定提示与界面状态。 */
-    export async function deleteFlow(repo: ProjectPort, schedulePurge: () => void, ctx: ProjectEvictContext, ids: readonly string[]): Promise<ProjectDeleteVerdict> {
+    /** 标记后立即返回；清内存与后台清理在后台自己跑（purge-deleted 任务由 core 删除事务提交后自行安排）。忙碌与失败原样带回，由调用方决定提示与界面状态。 */
+    async deleteFlow(repo: ProjectPort, ctx: ProjectEvictContext, ids: readonly string[]): Promise<ProjectDeleteVerdict> {
         if (ids.some(id => deletingIds.has(id))) {
             return {kind: 'ignored'};
         }
@@ -52,39 +78,9 @@ export namespace ProjectLifecycleManager {
             return busy ? {kind: 'busy'} : {kind: 'failed', error: marked.error};
         }
         // 标记一提交项目对界面就不存在了：清内存与后台清理都不等，调用方立刻去刷新界面。
-        void (async () => {
-            for (const projectId of ids) {
-                // 顶层会话 + 逐层子会话（已标记删除的项目仍列得出来：仓储 findById 不过滤）。
-                const sessionIds: string[] = [];
-                const top = await repo.listSessions(projectId);
-                if (top.ok) {
-                    const queue = top.value.map(session => session.id);
-                    while (queue.length > 0) {
-                        const id = queue.shift() as string;
-                        sessionIds.push(id);
-                        const children = await repo.listChildSessions(id);
-                        if (children.ok) {
-                            queue.push(...children.value.map(session => session.id));
-                        }
-                    }
-                } else {
-                    log.warn('project evict: list sessions failed', {projectId, error: top.error});
-                }
-                for (const sessionId of sessionIds) {
-                    ctx.forgetSession(sessionId);
-                }
-                ctx.clearViewCacheByProject(projectId);
-                ctx.clearScrollCacheByProject(projectId);
-            }
-        })()
-            .catch(error => {
-                log.warn('project evict failed', {error});
-            })
-            .then(() =>
-                // 后台清理（不等待）：安排 maintenance 的 purge-deleted 任务，core 调度器
-                // 同名去重、任务逐项小事务、失败项保留软删标记下次启动重试。
-                schedulePurge(),
-            );
+        void evictProjectCaches(repo, ctx, ids).catch(error => {
+            log.warn('project evict failed', {error});
+        });
         return {kind: 'deleted'};
-    }
-}
+    },
+} as const;

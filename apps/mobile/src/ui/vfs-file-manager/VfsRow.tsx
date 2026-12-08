@@ -10,10 +10,10 @@ import {IconButton} from '@/ui/button/IconButton';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {Badge, type BadgeTone} from '@/ui/badge/Badge';
 import {ListCard} from '@/ui/list-card/ListCard';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
 import {type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
-import {type MappedVfsRow} from '@/lib/logic/vfs/vfs-row-mapper';
+import {type MappedVfsRow} from '@/lib/model/vfs/vfs-row';
 
 /** 行徽标 tone → Badge tone（纳入/跟随/中性三态，soft 容器色对）。 */
 const BADGE_TONES: Record<'in' | 'follow' | 'muted', BadgeTone> = {in: 'primary', follow: 'warning', muted: 'neutral'};

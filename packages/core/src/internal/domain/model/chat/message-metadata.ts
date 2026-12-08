@@ -22,7 +22,7 @@ const VFS_SEMANTIC_BY_KIND = { tool_turn_bridge: true, user_vfs_action: true, us
 export const VFS_SEMANTIC_KINDS: ReadonlySet<string> = new Set(Object.keys(VFS_SEMANTIC_BY_KIND).filter((kind) => VFS_SEMANTIC_BY_KIND[kind as KnownMessageMetadataKind]));
 
 /** 写入 `ChatMessageData.raw.metadata` 的键结构。 */
-interface MessageMetadata {
+export interface MessageMetadata {
     /** 消息来源：`user` 表示用户侧 synthetic。 */
     readonly source?: "user";
     /** 行为主体：`user` 表示用户触发的 assistant synthetic。 */

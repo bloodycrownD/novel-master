@@ -14,13 +14,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { before, describe, it } from "node:test";
 
-import {
-    CHARACTERS_PER_TOKEN_RATIO,
-    PromptLlmInputCount,
-    serializePromptLlmInput,
-    TokenCountTools,
-} from "@novel-master/core/tokenizer";
-import { TokenizerFamilyRegistry } from "@novel-master/core/nmtp";
+import { CHARACTERS_PER_TOKEN_RATIO } from "@novel-master/core/driver/nmtp";
+import { PromptLlmInputCount } from "../../core/dist/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
+import { serializePromptLlmInput } from "../../core/dist/internal/domain/manager/prompt/serialize-prompt-llm-input.manager.js";
+import { TokenCountTools } from "../../core/dist/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
+import { TokenizerFamilyRegistry } from "@novel-master/core/driver/nmtp";
 import { EncodingCache } from "../src/impl/encoding-cache.js";
 import { ApproximationCounter } from "../src/impl/approximation-counter.js";
 import { SentencepieceFamilyCounter } from "../src/impl/sentencepiece-family-counter.js";

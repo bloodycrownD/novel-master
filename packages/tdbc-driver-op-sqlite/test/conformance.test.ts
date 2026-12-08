@@ -1,5 +1,5 @@
 import { describe } from "node:test";
-import { TdbcRegistry } from "@novel-master/core/tdbc";
+import { TdbcRegistry } from "@novel-master/core/driver/tdbc";
 import { ConformanceSuite } from "@novel-master/tdbc-conformance";
 import { OpSqliteDriver, OPSQLITE_DRIVER_NAME } from "../src/driver.js";
 import { MockOpSqliteAdapter } from "./mock-adapter.js";

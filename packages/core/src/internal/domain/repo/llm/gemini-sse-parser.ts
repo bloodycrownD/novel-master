@@ -6,8 +6,8 @@
  * @module domain/repo/llm/gemini-sse-parser
  */
 
-import { Guards } from "@/internal/common/guards.js";
-import type { ContentBlock } from "@/internal/domain/model/chat/content-block.js";
+import { Guards } from "@/api/common/guards.js";
+import type { ContentBlock } from "@/api/model/chat/content-block.js";
 import type { DegradedToolCall, LlmStreamEvent } from "@/internal/domain/model/llm/llm-protocol-types.js";
 import { GeminiMapper } from "./gemini-content-mapper.js";
 import { InlineThinkingParser } from "./inline-thinking-parser.js";

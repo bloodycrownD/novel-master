@@ -4,19 +4,19 @@
  * @module domain/manager/agent/chat-agent-session
  */
 
-import type { LongTaskHooks } from "@/internal/domain/component/abort/abort-scope.js";
-import type { MessageContent } from "@/internal/domain/model/chat/message.js";
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
+import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
+import type { MessageContent } from "@/api/model/chat/message.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
-import type { MessageAttachment } from "@/internal/domain/model/chat/message-attachment.schema.js";
-import { assert } from "@/internal/common/assert.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
-import type { Outcome } from "@/internal/errors/outcome.js";
+import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
+import { assert } from "@/api/common/assert.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { EphemeralOverlayAgentSession } from "./ephemeral-overlay-agent-session.manager.js";
 import type { InMemoryAgentSession } from "@/internal/domain/component/agent/in-memory-agent-session.js";
 
-/** 本类消费的消息服务窄切片（原 api/service/chat/port.js MessageService 四成员，签名照抄；manager 层不引 service）。 */
+/** 本类消费的消息服务窄切片（原 api/service/chat/port MessageService 四成员，签名照抄；manager 层不引 service）。 */
 interface ChatAgentSessionMessages {
     listBySession(
         sessionId: string,

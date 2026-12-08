@@ -24,17 +24,17 @@ import {DynamicMacrosExpansion} from "@/internal/domain/manager/prompt/expand-dy
 import {AttachmentScanner} from "../../component/chat/attachment/attachment-scanner.js";
 import {promptPathSeen} from "../../component/chat/attachment/prompt-path-seen.js";
 import {ChatMessage} from "../../component/chat/message/chat-message.js";
-import type {ChatMessageData} from "../../model/chat/message.js";
+import type {ChatMessageData} from "@/api/model/chat/message.js";
 import {AttachBudget} from "../../component/chat/attachment/attach-budget.js";
 import {AttachmentHydrator, type AttachmentHydratorRuntime} from "./attachment-hydrator.manager.js";
-import {AppError} from "@/internal/errors/app-error.js";
-import {Result} from "@/internal/errors/either.js";
+import {AppError} from "@/api/common/errors/app-error.js";
+import {Result} from "@/api/common/errors/either.js";
 
 /** 与 `domain/tool/builtin/skill-tool.ts` 注册名同字符串（方向 B 扫描用）。 */
 const SKILL_TOOL_NAME = "skill";
 
 /** {@link PromptAssembler.prepare} 运行时依赖与可选初始 seen。 */
-interface PrepareUserMessagesForPromptRuntime extends AttachmentHydratorRuntime {
+export interface PrepareUserMessagesForPromptRuntime extends AttachmentHydratorRuntime {
     /**
      * 常驻前缀 path 集合 S0（已或未规范化均可）；prepare 内再规范化后写入 seen。
      * 通常来自 `assembleWorkplaceDisplay().prefixPaths`。

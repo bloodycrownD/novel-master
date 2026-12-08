@@ -11,14 +11,14 @@
  */
 
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
-import { SerializationParseText } from "@/internal/common/serialization/parse-text.js";
-import { assert } from "@/internal/common/assert.js";
-import { Path } from "@/internal/common/path.js";
-import { Result } from "@/internal/errors/either.js";
-import type { AppError } from "@/internal/errors/app-error.js";
+import { SerializationParseText } from "@/api/common/serialization/parse-text.js";
+import { assert } from "@/api/common/assert.js";
+import { Path } from "@/api/common/path.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
-import { VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";
-import type { AgentDefinition } from "../../../model/agent/agent-definition.js";
+import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentDefinitionEntry, AgentDefinitionLayer, AgentDefinitionRepository } from "../port/agent-definition.port.js";
 
 /** agents 子目录派生：meta 根来自 VfsRoots（受控常量），join 失败属编程错误，走断言通道。 */
@@ -67,10 +67,18 @@ export class FileAgentDefinitionRepository implements AgentDefinitionRepository 
         return decoded.ok ? decoded.value : null;
     }
 
+    /**
+     * nm-style: keep-public — agent-definition.port.ts:39 声明的端口方法，
+     * 消费方 agent-registry.manager 持端口接口引用调用，实现必须与端口逐一对齐，不可内联进调用方。
+     */
     async existsAt(layer: AgentDefinitionLayer, projectId: string | undefined, agentId: string): Promise<boolean> {
         return (await this.vfs.read(this.filePath(layer, projectId, agentId))).ok;
     }
 
+    /**
+     * nm-style: keep-public — agent-definition.port.ts:41 声明的端口方法，
+     * 消费方 agent-registry.manager 持端口接口引用调用，实现必须与端口逐一对齐，不可内联进调用方。
+     */
     async getRawWireAt(layer: AgentDefinitionLayer, projectId: string | undefined, agentId: string): Promise<unknown | null> {
         const read = await this.vfs.read(this.filePath(layer, projectId, agentId));
         if (!read.ok) return null;
@@ -78,11 +86,19 @@ export class FileAgentDefinitionRepository implements AgentDefinitionRepository 
         return parsed.ok ? parsed.value : null;
     }
 
+    /**
+     * nm-style: keep-public — agent-definition.port.ts:43 声明的端口方法，
+     * 消费方 agent-registry.manager 持端口接口引用调用，实现必须与端口逐一对齐，不可内联进调用方。
+     */
     async writeGlobal(agentId: string, yaml: string): Promise<Result<void, AppError>> {
         const written = await this.vfs.write(`${AGENTS_GLOBAL_DIR}/${agentId}.yaml`, yaml);
         return written.ok ? Result.ok(undefined) : Result.err(written.error);
     }
 
+    /**
+     * nm-style: keep-public — agent-definition.port.ts:45 声明的端口方法，
+     * 消费方 agent-registry.manager 持端口接口引用调用，实现必须与端口逐一对齐，不可内联进调用方。
+     */
     async deleteAt(layer: AgentDefinitionLayer, projectId: string | undefined, agentId: string): Promise<Result<void, AppError>> {
         const removed = await this.vfs.delete(this.filePath(layer, projectId, agentId));
         return removed.ok ? Result.ok(undefined) : Result.err(removed.error);

@@ -9,7 +9,7 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import type {PromptWorkplaceCardData} from '@novel-master/core/prompt';
+import type {PromptWorkplaceCardData} from '@novel-master/core/model/prompt';
 import {PromptWorkplaceCard} from '@/components/prompt/PromptWorkplaceCard';
 import {lightTheme} from '@/ui/theme/tokens';
 import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';

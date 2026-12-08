@@ -10,10 +10,10 @@ import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { LlmProviderSql } from "@/internal/generated/sql/provider/llm_provider.mapper.generated.js";
 import type { Row } from "@/internal/infra/tdbc/types.js";
 import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
-import { Coerce } from "@/internal/common/coerce.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { LlmProvider } from "../../../model/provider/provider.js";
+import { Coerce } from "@/api/common/coerce.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { LlmProvider } from "@/api/model/provider/provider.js";
 import type { ProviderRepository } from "../port/provider.port.js";
 
 /** 列 JSON 根必须是对象；根非法（非对象/解析失败）降级 {}，不抛错。 */

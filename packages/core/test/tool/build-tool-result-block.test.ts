@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AppError  } from "../../src/internal/errors/app-error.js";
+import {  AppError  } from "../../src/api/common/errors/app-error.js";
 import {  ToolResultBlock  } from "../../src/internal/domain/manager/tool/build-tool-result-block.manager.js";
 
 describe("ToolResultBlock.build", () => {

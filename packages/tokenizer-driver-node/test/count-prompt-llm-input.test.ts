@@ -2,24 +2,21 @@ import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, before, beforeEach, describe, it } from "node:test";
-import { type ChatMessage } from "@novel-master/core/chat";
+import { type ChatMessage } from "@novel-master/core/model/chat";
 
-import { type AgentPromptLayout, type PromptRenderContext } from "@novel-master/core/prompt";
+import { type AgentPromptLayout, type PromptRenderContext } from "@novel-master/core/model/prompt";
 
-import {
-    CHARACTERS_PER_TOKEN_RATIO,
-    ChunkSplitter,
-    ContextWindow,
-    OpenAiStyleMessageCount,
-    PromptLlmInputCount,
-    promptWholeCache,
-    serializePromptLlmInput,
-    TokenChunkCache,
-    TokenCountTools,
-    TokenizerTextCount,
-    tokenChunkCache,
-} from "@novel-master/core/tokenizer";
-import { TokenizerFamilyRegistry } from "@novel-master/core/nmtp";
+import { CHARACTERS_PER_TOKEN_RATIO } from "@novel-master/core/driver/nmtp";
+import { OpenAiStyleMessageCount } from "../../core/dist/internal/domain/component/tokenizer/count-openai-style-message.js";
+import { PromptLlmInputCount } from "../../core/dist/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
+import { serializePromptLlmInput } from "../../core/dist/internal/domain/manager/prompt/serialize-prompt-llm-input.manager.js";
+import { TokenizerTextCount } from "../../core/dist/internal/infra/tokenizer/logic/count-text-with-tokenizer.js";
+import { ChunkSplitter } from "../../core/dist/internal/infra/tokenizer/logic/chunk-splitter.js";
+import { ContextWindow } from "../../core/dist/internal/domain/component/tokenizer/resolve-context-window.js";
+import { promptWholeCache } from "../../core/dist/internal/domain/repo/tokenizer/prompt-whole-cache.js";
+import { tokenChunkCache, TokenChunkCache } from "../../core/dist/internal/domain/repo/tokenizer/token-chunk-cache.js";
+import { TokenCountTools } from "../../core/dist/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
+import { TokenizerFamilyRegistry } from "@novel-master/core/driver/nmtp";
 import { EncodingCache } from "../src/impl/encoding-cache.js";
 import { NodeTokenizerLoader } from "../src/node-tokenizer-loader.js";
 import { TokenizerNodeRegisterForTests } from "../src/register-for-tests.js";

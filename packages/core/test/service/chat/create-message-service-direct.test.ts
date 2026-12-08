@@ -40,7 +40,7 @@ mock.module("../../../src/api/service/chat/impl/session.service.js", {
     },
 });
 
-const { ChatServiceFactory } = await import("../../../src/internal/bootstrap/chat/chat-service-factory.js");
+const { ChatServiceFactory } = await import("../../../src/api/factory/chat/chat-service-factory.js");
 // message.service 未被 mock，动态 import 拿到的是真实类，供 instanceof 正向锚定。
 const { DefaultMessageService } = await import("../../../src/api/service/chat/impl/message.service.js");
 

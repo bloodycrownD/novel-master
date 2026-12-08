@@ -4,10 +4,11 @@
 
 ```text
 lib/service/
-├── service-set.port.ts   契约（纯类型，零运行时导出）：ServiceSet，每个成员的类型来自各域服务文件
-├── service-factory.ts    ServiceFactory —— 唯一同时 import 各域 createXxxService 的地方
+├── service-set.port.ts   契约（纯类型，零运行时导出）：ServiceSet，每个成员的类型来自各域的 port
+├── service-factory.ts    ServiceFactory —— 唯一同时 import 各域 createXxxService（impl/）的地方
 ├── services.ts           Services —— 运行时注册表（应用启动时 provide，各层 get）
-└── <feature>/            一个域一个目录：<feature>.service.ts 的 createXxxService(deps) + 该域私有的纯逻辑文件
+├── runtime-holder.ts     持 runtime 的 holder（界面层禁引，有守卫）
+└── <feature>/            一个域一个目录：port/<主体>.port.ts 显式接口 + impl/<主体>.service.ts 的 createXxxService(deps) + 该域私有的纯逻辑文件（留域根）
 ```
 
 当前成员（`ServiceSet` 十三个域）：
@@ -35,10 +36,11 @@ lib/service/
 - **应用启动**（`runtime/novel-master-context.tsx`）：runtime 就绪后 `Services.provide(ServiceFactory.create(runtime, store))`，与 `Repositories.provide(...)` 同一批、在 `setStatus('ready')` 之前；retry 重建时同一行再跑一次，自然换上新 runtime 的服务。
 - **各层**：`Services.get().<域>.<成员>`，在事件回调和 effect 体内现取，不在模块顶层缓存。`ServiceFactory.create` 必须全部同步、无 await。
 - **域服务用 `createXxxService(deps)` 形态**，`deps` 只收它封装的那几个 core 服务对象（以及需要的 `UiPrefStore`），不持整个 runtime；纯 core 的域不写转发函数，把 core 服务作为成员直接露出（`chatConfig.preferences`）。
+- **port/impl 分层**：`port/<主体>.port.ts` 只放显式 interface 与随迁类型（`XxxServiceDeps`、窄句柄类型），零运行时代码；`impl/<主体>.service.ts` 放工厂与方法体，import 类型只指本域 `../port/`。`service-set.port.ts` 从 port 取成员类型，`service-factory.ts` 从 impl 取工厂——port→impl 反向引用不允许。`agents/port/agent-run.port.ts` 是唯一例外：AgentRunService 是纯 namespace 薄包装，整文件平移进 port。
 - **没有装配方时 `Services.get()` 直接 `AssertionError`**：每个域服务都依赖 runtime，没有可回退的无状态成员，提前访问就是装配顺序错误。
 - **单测不走注册表**：直接 `createXxxService(mockDeps)`；页面测试 `jest.mock('@/lib/service/services')` 给一个带所需域的对象。`Services.get()` 的桩要返回固定引用（页面的 `useCallback` / `useFetch` 依赖里有服务对象，每次新建会无限重跑）。
-- **工厂的返回类型要能写出名字**：`ServiceSet` 被别的文件引用时，靠 `ReturnType<typeof createXxxService>` 推断的成员类型若指向 core 内部 impl 会报 TS2883，所以域服务声明显式接口、工厂写显式返回类型（`providers.service.ts`）。
-- 页面与组件的类型只从 `service-set.port.ts` 取：它导出 `ServiceSet` 与页面会用到的成员类型 / 签名类型；域服务文件内部的类型不出域，页面不 import 单域服务文件，常量一律做成服务成员。
+- **工厂的返回类型要能写出名字**：域服务一律显式 interface（`port/<主体>.port.ts`）+ 工厂显式返回类型标注（`createXxxService(deps): XxxService`）——方法面漏抄会在编译期爆红，不会静默丢失；不用 `ReturnType<typeof createXxxService>` 反推。
+- 页面与组件的类型只从 `service-set.port.ts` 取：它导出 `ServiceSet` 与页面会用到的成员类型 / 签名类型；域服务 port 内部的类型不出域，页面不 import 单域服务文件，常量一律做成服务成员。
 - 服务是「对 core 的出口」，不是杂物袋：页面里不出现 `runtime` 这个变量；仓储经 `Repositories.get()` 取。
 - 域之间可以横向引用（`storage` 用 cloud-sync 的本地状态、`cloudSync` 用 storage 的备份导出），但页面不 import 别的域的服务文件，跨域的数据经各自成员取（如统计页的筛选项经 `providers`）。
 

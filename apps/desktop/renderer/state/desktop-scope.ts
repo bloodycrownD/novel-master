@@ -14,7 +14,7 @@ type DesktopScopeSnapshot = ScopeSnapshotDto;
 
 function unwrap<T>(result: { ok: boolean; data?: T; error?: { message: string } }): T {
     if (!result.ok) {
-        // nm-throw: keep — unwrap 是 renderer 侧 IpcResult 解包边界，与 toIpcResult 互为反向
+        // nm-throw: keep — 本项目约定：unwrap 把 IpcResult 失败转 throw（与 main 侧 toIpcResult 互为反向的解包边界），依赖它的是 loadDesktopScope / setDesktopProject / setDesktopSession 的调用方（ShellNavProvider hydrateNavScope 的 .catch 兜底）
         throw new Error(result.error?.message ?? "IPC request failed");
     }
     return result.data as T;

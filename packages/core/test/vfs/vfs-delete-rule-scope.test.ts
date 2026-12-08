@@ -10,13 +10,13 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
-import {  Result  } from "../../src/internal/errors/either.js";
-import {  AppError  } from "../../src/internal/errors/app-error.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
+import {  AppError  } from "../../src/api/common/errors/app-error.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
-import {  WorkplaceServiceFactory  } from "../../src/internal/bootstrap/workplace/create-workplace-service.js";
+import {  WorkplaceServiceFactory  } from "../../src/api/factory/workplace/create-workplace-service.js";
 import type {  WorkplaceRepository  } from "../../src/internal/domain/repo/workplace/port/workplace.port.js";
 import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.js";
 

@@ -24,7 +24,7 @@ jest.mock('@/lib/repository/repositories', () => ({
     },
 }));
 
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 import {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
 
 beforeEach(() => {

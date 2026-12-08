@@ -4,9 +4,9 @@
  * @module domain/model/provider/saved-model-settings-from-json
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { SavedModelSettings } from "./saved-model-settings.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { SavedModelSettings } from "@/api/model/provider/saved-model-settings.js";
 import { savedModelSettingsSchema, type SavedModelSettingsDocument } from "./saved-model-settings.schema.js";
 
 type SavedModelSettingsError = AppError<"PROVIDER_INVALID_ARGUMENT">;
@@ -44,6 +44,8 @@ export const SavedModelSettingsJson = {
    * merge 后 round-trip 校验，确保 patch 结果可持久化。
    *
    * @param settings 合并后的设置。
+   *
+   * nm-style: keep-public — 「合并结果必须经 toJson→fromJson round-trip 无损」的持久化判据由本方法承载（schema 校验即持久化门槛）；唯一生产调用方 api/service/provider 的 provider-model.service patch 合并链只消费校验结论。
    */
     assertPersistable(settings: SavedModelSettings): Result<void, SavedModelSettingsError> {
         const parsed = SavedModelSettingsJson.fromJson(SavedModelSettingsJson.toJson(settings));

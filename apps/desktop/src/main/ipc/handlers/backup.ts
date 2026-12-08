@@ -10,13 +10,13 @@
  *   不可中断，**禁止 race 早 settle**（补偿链必须与底层流程同生命周期）。
  *   库已换代时 rebootstrap 无条件执行，成功即按自然终态返回。
  */
-import { ABORT_KEY, type AbortScope } from "@novel-master/core/abort";
-import { RequestAbort } from "@novel-master/core/llm-protocol";
-import { AppError, type Outcome } from "@novel-master/core/errors";
+import { ABORT_KEY, type AbortScope } from "@novel-master/core/model/abort";
+import { RequestAbort } from "@novel-master/core/common";
+import { AppError, type Outcome } from "@novel-master/core/common";
 import { BrowserWindow } from "electron";
 import type { BackupExportResult, BackupImportResult, IpcResult } from "../../../../shared/ipc-types.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
-import type { DesktopNovelMasterRuntime } from "../../runtime/types.js";
+import type { DesktopNovelMasterRuntime } from "../../runtime/desktop-runtime-singleton.js";
 import { DbBackupService } from "../../services/db-backup.service.js";
 import { maintenanceBusy } from "../../services/db-maintenance-busy.js";
 import { FormatIpcError } from "../format-ipc-error.js";
@@ -95,3 +95,4 @@ export const Backup = {
         return { kind: "completed", value: result.value };
     },
 } as const;
+

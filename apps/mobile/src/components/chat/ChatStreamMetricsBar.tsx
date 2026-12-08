@@ -8,7 +8,7 @@
 import React from 'react';
 import {Pressable, Text} from 'react-native';
 import {type AgentStreamMetricsView, AgentStreamMetrics} from '@/lib/hooks/chat/useAgentStreamMetrics';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {chatStreamMetricsBarStyles} from '@/styles/components/chat/chat-stream-metrics-bar.styles';
 
 type Props = {

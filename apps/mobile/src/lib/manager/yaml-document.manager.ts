@@ -7,14 +7,14 @@
  * 调用方直接从 `@novel-master/core/common` 取。
  */
 import {types} from '@react-native-documents/picker';
-import {Result, AppError} from '@novel-master/core/errors';
+import {Result, AppError} from '@novel-master/core/common';
 import {Repositories} from '@/lib/repository/repositories';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import type {PickLocalFileOptions} from '@/lib/repository/port/document-io.port';
 
 const YAML_NAME_RE = /\.ya?ml$/i;
 
-export namespace YamlDocumentManager {
+export const YamlDocumentManager = {
     /**
      * 把 YAML 文本通过文档选择器保存到用户指定位置。
      *
@@ -24,13 +24,13 @@ export namespace YamlDocumentManager {
      * 命名与 desktop 的 `yaml-shared` 对齐（`xxxWithDialog`）：两端 UI 形态不同
      * （Electron dialog vs 文档选择器），但都是「弹系统 UI + 回调注入」的编排层。
      */
-    export async function exportWithDialog(yaml: string, fileName: string): Promise<'saved' | 'cancelled'> {
+    async exportWithDialog(yaml: string, fileName: string): Promise<'saved' | 'cancelled'> {
         return Repositories.get().documentIo.exportBytes({
             fileName,
             mimeType: 'application/yaml',
             write: tmpPath => Repositories.get().fileIo.blobFs().writeFile(tmpPath, yaml, 'utf8'),
         });
-    }
+    },
 
     /**
      * 通过文档选择器挑选一个 YAML 文件，把内容读出来交给 `consume` 回调。
@@ -45,7 +45,7 @@ export namespace YamlDocumentManager {
      * 分支产出普通 `Error`，`normalizeSmartSortImport` 还可能原样透传 `TdbcError`；
      * 强改成 AppError 会改掉 formatError 的 messageKey 分派与文案（见本轮 notes）。
      */
-    export async function importWithDialog(consume: (yamlText: string) => Promise<Result<void, Error>>): Promise<Result<void, Error>> {
+    async importWithDialog(consume: (yamlText: string) => Promise<Result<void, Error>>): Promise<Result<void, Error>> {
         const pickOptions: PickLocalFileOptions = {
             // Downloads / file managers often tag .yaml as octet-stream, not a YAML MIME.
             mimeTypes: [types.plainText, 'text/yaml', 'text/x-yaml', 'application/yaml', 'application/x-yaml', ...['yaml', 'yml'].flatMap(Repositories.get().documentIo.knownTypesForExtension), 'application/octet-stream'],
@@ -55,7 +55,10 @@ export namespace YamlDocumentManager {
                 if (name != null && YAML_NAME_RE.test(name)) {
                     return;
                 }
-                // nm-throw: keep — 校验槽位契约只认 throw（zod preprocess 同款例外）：失败位原样解包中止导入
+                // nm-throw: keep — 本项目内部约定，非平台强制：document-io 端口 PickLocalFileOptions 的
+                // assertFileName 校验槽位（类型 `=> void`，见 lib/repository/port/document-io.port.ts）只认
+                // throw 表达校验失败；消费方 document-io.repository 裸调本槽位不 catch，异常沿
+                // pickAndReadText 的 reject 传给上层调用方（agents / smart-sort-rule 服务及其界面侧）catch 收口。
                 throw new AppError('INFRA_VALIDATION_FAILED', {detail: coreT({key: 'ui.vfs.select_yaml'})});
             },
             // nm-style: keep-public — 同 assertFileName：document-io 端口槽位成员，消费方是端口实现
@@ -66,5 +69,5 @@ export namespace YamlDocumentManager {
             return Result.ok(undefined);
         }
         return consume(yaml);
-    }
-}
+    },
+} as const;

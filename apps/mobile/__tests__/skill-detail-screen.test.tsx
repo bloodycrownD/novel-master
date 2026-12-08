@@ -16,7 +16,7 @@ import React from 'react';
 import {BackHandler} from 'react-native';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import type {SkillListItem} from '@novel-master/core/skills';
+import type {SkillListItem} from '@novel-master/core/service/skills';
 
 const mockListSkills = jest.fn();
 
@@ -116,7 +116,7 @@ jest.mock('@/lib/hooks/vfs/useVfsFileManager', () => ({
 
 import {SkillDetailScreen} from '@/screens/skills/SkillDetailScreen';
 import {VfsPathCard} from '@/ui/vfs-file-manager/VfsPathCard';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 
 const SKILL_ROOT = '/meta/skills/skill-8f3a2c';
 

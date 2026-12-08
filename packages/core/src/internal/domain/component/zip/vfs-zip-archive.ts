@@ -10,8 +10,8 @@
  * @module domain/component/zip/vfs-zip-archive
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 
 /** EOCD（`PK\x05\x06`）签名；中央目录解析侧同名常量未导出，这里单独持有。 */
 const EOCD_SIGNATURE = 0x06054b50;
@@ -20,7 +20,7 @@ const EOCD_MIN_BYTES = 22;
 const EOCD_MAX_COMMENT_BYTES = 0xffff;
 
 /** 校验深度：`"magic"` 只验魔数，`"complete"` 额外要求 EOCD 存在。 */
-type ZipArchiveCheckDepth = "magic" | "complete";
+export type ZipArchiveCheckDepth = "magic" | "complete";
 
 export const VfsZipArchive = {
     /**

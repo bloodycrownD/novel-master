@@ -4,9 +4,9 @@
  * @module domain/repo/provider/kkv-model-suggestion.repository
  */
 
-import { SerializationDecode } from "@/internal/common/serialization/decode.js";
-import { AppErrorOps, type AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { SerializationDecode } from "@/api/common/serialization/decode.js";
+import { AppErrorOps, type AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { KkvReaderPort } from "@/internal/domain/model/kkv/kkv-reader.js";
 import type { ModelSuggestion } from "../../../model/provider/model-suggestion.js";
 import { ModelSuggestionCache } from "../../../model/provider/model-suggestion-cache.js";

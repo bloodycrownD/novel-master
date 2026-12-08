@@ -9,7 +9,7 @@
  * @module domain/component/tokenizer/count-tokens
  */
 
-import { TokenizerFamilyResolver } from "./resolve-tokenizer-family.js";
+import type { ChatTokenMessage } from "@/api/model/tokenizer/chat-token-message.js";
 
 /**
  * 注入的编码器：把文本变成 token 数。
@@ -20,17 +20,6 @@ import { TokenizerFamilyResolver } from "./resolve-tokenizer-family.js";
  * nm-style: keep-public — countTokens 公开签名
  */
 export type ChatTokenEncoder = (text: string) => number;
-
-/**
- * OpenAI chat 风格消息（role / content 必填，name 可选）。
- *
- * nm-style: keep-public — countTokens 公开签名
- */
-export interface ChatTokenMessage {
-    readonly role: string;
-    readonly content: string;
-    readonly name?: string;
-}
 
 export const ChatTokenCount = {
     /**
@@ -44,7 +33,7 @@ export const ChatTokenCount = {
    * nm-style: keep-public — 三端共用入口（文档契约），签名类型随同 keep-public
    */
     count(encode: ChatTokenEncoder, messages: readonly ChatTokenMessage[], tiktokenModel?: string): number {
-        const is0301 = tiktokenModel != null ? TokenizerFamilyResolver.isGpt0301TiktokenModel(tiktokenModel) : false;
+        const is0301 = tiktokenModel === "gpt-3.5-turbo-0301";
         const tokensPerMessage = is0301 ? 4 : 3;
         const tokensPerName = is0301 ? -1 : 1;
 

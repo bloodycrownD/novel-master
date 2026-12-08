@@ -7,7 +7,7 @@
  * @module domain/component/agent/stored-config-validity/labels
  */
 
-import type { CoreMessageDescriptor } from "@/internal/i18n/keys.js";
+import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
 import type { StoredConfigInvalidCode } from "./types.js";
 
 export const StoredConfigLabels = {

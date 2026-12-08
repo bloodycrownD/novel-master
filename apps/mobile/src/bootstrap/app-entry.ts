@@ -11,9 +11,10 @@
  * - 注册（Repositories / Services / RuntimeHolder）只在全部装配步成功后发生；
  * - 函数体内不抛业务异常，平台级 reject 仍沿 Promise 通道由调用方 catch。
  */
-import {Result} from '@novel-master/core/errors';
-import {createSessionRunStateService} from '@novel-master/core/session-run-state';
-import {MobileScope, type MobileScopeSnapshot} from '@/lib/service/scope/scope.service';
+import {Result} from '@novel-master/core/common';
+import {createSessionRunStateService} from '@novel-master/core/factory';
+import {MobileScope} from '@/lib/service/scope/impl/scope.service';
+import type {MobileScopeSnapshot} from '@/lib/model/scope/mobile-scope-snapshot';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {StartupCleanupManager} from '@/lib/manager/startup-cleanup.manager';
@@ -21,8 +22,8 @@ import {MobileDb} from '@/lib/infra/db/connection';
 import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
 import {RepositoryFactory} from '@/lib/repository/repository-factory';
 import {Repositories} from '@/lib/repository/repositories';
-import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
-import {StreamTokenEstimator} from '@/lib/service/chat/stream-token-estimator';
+import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
+import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 import {ServiceFactory} from '@/lib/service/service-factory';
 import {Services} from '@/lib/service/services';
 import mobilePackage from '../../package.json';

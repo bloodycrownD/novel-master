@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  Text  } from "../../src/internal/common/text.js";
+import {  Text  } from "../../src/api/common/text.js";
 import {  MAX_LCS_SNIPPET_CHARS, MIN_LCS_LENGTH  } from "../../src/internal/domain/component/vfs/longest-common-substring.js";
 
 describe("longestCommonSubstring", () => {

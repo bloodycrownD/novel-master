@@ -19,7 +19,8 @@
  * @module lib/logic/chat/composer-send-scan
  */
 
-import {AttachmentScanner, type ComposerDraftTokenRange, type MessageAttachment} from '@novel-master/core/chat';
+import {ChatAttachmentScanService} from '@novel-master/core/service/chat';
+import {type ComposerDraftTokenRange, type MessageAttachment} from '@novel-master/core/model/chat';
 
 /** 发送链区间扫描产物（空区间时为固定空对象，调用方可直接判空）。 */
 type ComposerSendScan = {
@@ -33,8 +34,8 @@ const EMPTY_COMPOSER_SEND_SCAN: ComposerSendScan = {
     excludedScanRanges: [],
 };
 
-// namespace 名与下方非导出 type `ComposerSendScan` 同名：值/类型空间分离共存。
-export namespace ComposerSendScan {
+// const 名与上方非导出 type `ComposerSendScan` 同名：值/类型空间分离共存。
+export const ComposerSendScan = {
     /**
    * 扫描发送草稿的确认区间（D9 掩码二段式）。
    *
@@ -43,14 +44,14 @@ export namespace ComposerSendScan {
    * 2. **掩码全量扫描**：区间替换成**等长空白**（下标不变）后全量扫原文——
    *    区间内触发符不再参与识别，手输 token（区间外）照常可扫 →
    *    `fullScanResults`；
-   * 3. **合并**：`AttachmentScanner.mergeByPath(rangeResults, fullScanResults)`——
+   * 3. **合并**：`ChatAttachmentScanService.mergeAttachments(rangeResults, fullScanResults)`——
    *    该函数已有优先，区间结果必须放 existing 位。
    *
    * @param sourceText 未 trim 的草稿原文（区间下标基准）
    * @param content 发送正文（`sourceText.trim()`，core 扫描与落库 body）
    * @param ranges Composer 确认区间；`undefined` / `[]` → 空结果（历史全量扫描）
    */
-    export function scanComposerTokenRangesForSend(sourceText: string, content: string, ranges: readonly ComposerDraftTokenRange[] | undefined): ComposerSendScan {
+    scanComposerTokenRangesForSend: (sourceText: string, content: string, ranges: readonly ComposerDraftTokenRange[] | undefined): ComposerSendScan => {
         // 夹取并排序区间；丢弃非法/零长度/重叠区间（端点相接的相邻区间保留——
         // `$A$$B$` 的第二颗必须作为独立区间扫描）。
         if (ranges == null || ranges.length === 0) {
@@ -87,7 +88,7 @@ export namespace ComposerSendScan {
         const rangeResults: MessageAttachment[] = [];
         for (const range of normalized) {
             const slice = sourceText.slice(range.start, range.end);
-            rangeResults.push(...AttachmentScanner.scanAtPaths(slice), ...AttachmentScanner.scanSkills(slice));
+            rangeResults.push(...ChatAttachmentScanService.scanAttachments(slice));
         }
 
         // 第 2 段：掩码全量扫描。等长空白保证下标不变；区间外的手输 token
@@ -100,7 +101,7 @@ export namespace ComposerSendScan {
             cursor = range.end;
         }
         maskedText += sourceText.slice(cursor);
-        const fullScanResults: MessageAttachment[] = [...AttachmentScanner.scanAtPaths(maskedText), ...AttachmentScanner.scanSkills(maskedText)];
+        const fullScanResults: MessageAttachment[] = ChatAttachmentScanService.scanAttachments(maskedText);
 
         // 第 3 段：合并——existing=区间（区间结果优先，去重键相同则保留区间对象）。
         // 区间换算到 trim 后正文坐标：整体左移 trimStart 字符数，`end` 夹到正文
@@ -115,8 +116,8 @@ export namespace ComposerSendScan {
             }
         }
         return {
-            attachments: AttachmentScanner.mergeByPath(rangeResults, fullScanResults),
+            attachments: ChatAttachmentScanService.mergeAttachments(rangeResults, fullScanResults),
             excludedScanRanges,
         };
-    }
-}
+    },
+} as const;

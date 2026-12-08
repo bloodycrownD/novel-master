@@ -27,17 +27,9 @@ import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { KkvSql } from "@/internal/generated/sql/kkv/kkv.mapper.generated.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import { SkillsServiceFactory } from "@/internal/bootstrap/skills/create-skills-service.js";
-import { AppErrorOps, type AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-
-/**
- * 内置技能名名单（新建拦截与 seed 共用的单一来源）。
- *
- * 语义见 skills.service 的新建门：两域名单内且目录不存在 = 新建，拒绝。
- * 删除不拦（M1-37）：名单内技能可被删，缺失由本 seed 补种兜回。
- */
-export const BUILTIN_SKILL_NAMES: ReadonlySet<string> = new Set(["agent-config"]);
+import { SkillsServiceFactory } from "@/api/factory/skills/create-skills-service.js";
+import { AppErrorOps, type AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 
 /**
  * 内置 agent-config 技能正文：智能体定义文件（meta/agents/*.yaml）管理指南。

@@ -4,11 +4,11 @@
  * @module api/service/session-fs/impl/session-fs.service
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 import type { RollbackOptions } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
 import type { DefaultMessageRollbackService } from "@/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
-import type { SessionFsService } from "../port.js";
+import type { SessionFsService } from "../port/session-fs.port.js";
 
 /** Dependencies for {@link DefaultSessionFsService}. */
 interface SessionFsServiceDeps {

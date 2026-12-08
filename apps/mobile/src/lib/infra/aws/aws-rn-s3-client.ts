@@ -8,9 +8,9 @@ import type {S3StorageConfig} from '@novel-master/cloud-sync-driver-s3';
 import {RnFetchHttpHandler} from './aws-rn-fetch-handler';
 import {AwsRnStreamCollector} from './aws-rn-stream-collector';
 
-export namespace AwsRnS3Client {
+export const AwsRnS3Client = {
     /** 组装 RN 兼容的 S3Client 配置。 */
-    export function createConfig(config: S3StorageConfig): S3ClientConfig {
+    createConfig(config: S3StorageConfig): S3ClientConfig {
         return {
             region: config.region || 'us-east-1',
             endpoint: config.endpoint,
@@ -22,10 +22,10 @@ export namespace AwsRnS3Client {
             requestHandler: new RnFetchHttpHandler({requestTimeout: 300_000}),
             streamCollector: AwsRnStreamCollector.collectResponseBytes,
         };
-    }
+    },
 
     /** 创建 RN 兼容 S3Client（云同步测试连接 / Pull / Push 共用）。 */
-    export function create(config: S3StorageConfig): S3Client {
-        return new S3Client(createConfig(config));
-    }
-}
+    create(config: S3StorageConfig): S3Client {
+        return new S3Client(AwsRnS3Client.createConfig(config));
+    },
+} as const;

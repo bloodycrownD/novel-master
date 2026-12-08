@@ -2,7 +2,7 @@
  * VFS 路径使用静态守卫（vfs-path-interface spec §5.5）。
  *
  * 统一路径重构后，文件在库里住绝对路径（`/projects/<项目编号>/workplace/…`），
- * 「编号 ↔ 路径」的唯一来源是核心层 `VfsRoots`（`@novel-master/core/vfs`）。
+ * 「编号 ↔ 路径」的唯一来源是核心层 `VfsRoots`（`@novel-master/core/model/vfs`）。
  * 前端**可以**看到与回传绝对路径，但**不许**自己对绝对路径做拼接、截取、换算，
  * 也不许按内部目录约定自拼根路径——根按业务编号向核心层要。
  *
@@ -80,7 +80,7 @@ describe('VFS 路径使用静态守卫（vfs-path-interface §5.5）', () => {
         expect(sources).toContain('src/bootstrap/create-mobile-runtime.ts');
         expect(sources).toContain('src/components/vfs/FileReferencePicker.tsx');
         expect(sources).toContain('src/lib/hooks/vfs/useVfsFileManager.ts');
-        expect(sources).toContain('src/lib/service/chat/chat-link-nav.ts');
+        expect(sources).toContain('src/lib/logic/chat/chat-link-nav.ts');
     });
 
     it('src 不含自拼根路径 / 根字面量 / 正则反推（豁免表为空，见文件头）', () => {

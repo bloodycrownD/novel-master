@@ -6,7 +6,7 @@ import { IPC_CHANNELS } from "../../../shared/ipc-types.js";
 import { AppUi } from "./handlers/app-ui.js";
 import { Agent } from "./handlers/agent.js";
 import { RunAbort } from "./handlers/run-abort.js";
-import { agentActivity } from "../runtime/agent-activity.js";
+import { agentActivityService as agentActivity } from "@novel-master/core/service/agent";
 import { Bootstrap } from "./handlers/bootstrap.js";
 import { CompactionIpc } from "./handlers/compaction.js";
 import { CompactionConditions } from "./handlers/compaction-conditions.js";
@@ -35,7 +35,7 @@ import { VfsPathIpc } from "./handlers/vfs-path.js";
 import { FileHistoryIpc } from "./handlers/file-history.js";
 import { VfsBatchService } from "../services/vfs-batch.service.js";
 import { FormatIpcError } from "./format-ipc-error.js";
-import { LogFactory } from "@novel-master/core/log";
+import { LogFactory } from "@novel-master/core/common";
 import type { VfsStartDragFailedPayload, VfsStartDragRequest } from "../../../shared/ipc-types.js";
 
 const dragLog = LogFactory.create("desktop.ipc.vfs");
@@ -293,3 +293,4 @@ export const HandlerRegistry = {
         HandlerRegistry.bindNoArg(IPC_CHANNELS.APP_CHECK_FOR_UPDATES, AppInfo.checkForUpdates);
     },
 } as const;
+

@@ -13,9 +13,9 @@
  * 不能被同文件首条用例消费掉。
  */
 import {describe, expect, it, jest, afterEach} from '@jest/globals';
-import {SimpleEventBus} from '@novel-master/core/events';
-import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
-import {SessionViewCache} from '@/lib/service/chat/chat-session-view-cache';
+import {SimpleEventBus} from '@novel-master/core/common';
+import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
+import {SessionViewCache} from '@/lib/logic/chat/chat-session-view-cache';
 
 /** 与 manager 两张常驻表的 500 LRU 上限同值。 */
 const CAP = 500;

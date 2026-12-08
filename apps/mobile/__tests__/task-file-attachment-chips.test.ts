@@ -16,11 +16,8 @@
  * 与 T-TA1 牙齿同源：name 写成 basename 会被落库硬 parse 拒掉。
  */
 import type {VNode} from 'preact';
-import {
-    MessageAttachmentSchema,
-    type ChatMessageData,
-    type MessageAttachment,
-} from '@novel-master/core/chat';
+import {type ChatMessageData, type MessageAttachment} from '@novel-master/core/model/chat';
+import {MessageAttachmentSchema} from '../test-utils/core-shim';
 import {MessageBlocks} from '@/lib/logic/chat/message-blocks'
 import {MessageRow} from '@/web/chat-transcript/webview/ui/render/MessageRow';
 import {AttachGroup} from '@/web/chat-transcript/webview/ui/render/AttachGroup';

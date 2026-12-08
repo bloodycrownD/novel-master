@@ -1,9 +1,9 @@
 /**
  * CodeEditor WebView 包 id。
  *
- * 只导出包 id，平台 URI 换算法在 `lib/platform/webview-asset-uri.ts`
+ * 只导出包 id，平台 URI 换算法在 `lib/utils/webview-asset-uri.ts`
  * （Android android_asset / iOS MainBundle WebViewDist，同步返回、不做 exists 探测）。
  */
-import type {WebViewAssetPackageId} from '@/lib/platform/webview-asset-uri';
+import type {WebViewAssetPackageId} from '@/lib/utils/webview-asset-uri';
 
 export const CODE_EDITOR_WEBVIEW_PACKAGE_ID = 'code-editor' satisfies WebViewAssetPackageId;

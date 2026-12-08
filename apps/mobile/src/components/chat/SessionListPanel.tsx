@@ -6,10 +6,10 @@ import React, {useCallback} from 'react';
 import {FlatList, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {MainTabBarMetrics} from '@/lib/logic/main-tab-bar/main-tab-bar-metrics';
-import type {ChatSession} from '@novel-master/core/chat';
-import {coreT} from '@/i18n/core';
+import type {ChatSession} from '@novel-master/core/model/chat';
+import {coreT} from '@/lib/infra/i18n/core';
 import {sessionListPanelStyles} from '@/styles/components/chat/session-list-panel.styles';
-import type {SessionBadge} from '@/lib/service/chat/types';
+import type {SessionBadge} from '@/lib/model/chat/session-row';
 import {SessionRow} from '@/components/chat/SessionRow';
 
 type Props = {

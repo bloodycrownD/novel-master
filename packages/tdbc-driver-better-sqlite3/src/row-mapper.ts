@@ -4,7 +4,7 @@
  * @module tdbc-driver-better-sqlite3/row-mapper
  */
 
-import type { Row, SqlValue } from "@novel-master/core";
+import type { Row, SqlValue } from "@novel-master/core/driver/tdbc";
 
 /** Converts a driver row record to a TDBC row. */
 export namespace RowMapper {

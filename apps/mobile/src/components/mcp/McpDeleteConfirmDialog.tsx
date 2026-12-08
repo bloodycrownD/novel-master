@@ -7,7 +7,7 @@ import {Text, View} from 'react-native';
 import {Button} from '@/ui/button/Button';
 import {ModalShell} from '@/ui/dialog/ModalShell';
 import {mcpDeleteConfirmDialogStyles} from '@/styles/components/mcp/mcp-delete-confirm-dialog.styles';
-import {settingsTranslator} from '@/i18n/settings';
+import {settingsTranslator} from '@/lib/infra/i18n/settings';
 
 interface Props {
     /** 待删除的服务器 ID（空数组 = 收起）。 */

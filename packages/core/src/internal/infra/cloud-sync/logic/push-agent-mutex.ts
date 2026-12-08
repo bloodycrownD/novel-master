@@ -19,7 +19,7 @@
  * @module infra/cloud-sync/logic/push-agent-mutex
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
+import { AppError } from "@/api/common/errors/app-error.js";
 
 /** 锁句柄；release 时必须传回同一实例（id 匹配）才生效。 */
 export type PushAgentLockHandle = {

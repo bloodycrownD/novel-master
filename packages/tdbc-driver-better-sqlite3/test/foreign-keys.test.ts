@@ -9,7 +9,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { TdbcOpen } from "@novel-master/core";
+import { TdbcOpen } from "@novel-master/core/driver/tdbc";
 import {
     BetterSqlite3Register,
     BETTER_SQLITE3_DRIVER_NAME,

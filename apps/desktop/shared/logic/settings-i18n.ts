@@ -4,6 +4,6 @@
  * catalog 走 core 构建期内嵌 TS（YAML 唯一真源经 gen-i18n-catalog.mjs 生成）。
  */
 
-export { SETTINGS_CATALOGS } from "@novel-master/core/i18n/catalog/settings";
+export { SETTINGS_CATALOGS } from "@novel-master/core/common/i18n/catalog/settings";
 export { createTranslator, type MessageCatalog } from "@novel-master/core/common";
-export type { SettingsMessageKey } from "@novel-master/core/settings";
+export type { SettingsMessageKey } from "@novel-master/core/model/settings";

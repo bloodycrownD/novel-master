@@ -18,22 +18,14 @@
  *   投影/收尾互不串扰。
  */
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
-import {
-    EVENT_AGENT_RUN_FAILED,
-    EVENT_AGENT_RUN_FINISHED,
-    EVENT_AGENT_RUN_STARTED,
-    EVENT_AGENT_STEP_COMMITTED,
-    EVENT_AGENT_STREAM_TEXT_DELTA,
-    EVENT_AGENT_STREAM_THINKING_DELTA,
-    EVENT_AGENT_STREAM_USAGE,
-    EVENT_SUBAGENT_CHILD_SESSION_CREATED,
-    SimpleEventBus,
-} from '@novel-master/core/events';
+import {EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_AGENT_STREAM_THINKING_DELTA, EVENT_AGENT_STREAM_USAGE, EVENT_SUBAGENT_CHILD_SESSION_CREATED} from '@novel-master/core/model/events';
+import {SimpleEventBus} from '@novel-master/core/common';
 import {agentActivity} from '@/lib/manager/agent-activity';
-import {HeuristicTokenCounter} from '@novel-master/core/tokenizer';
-import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
-import type {SessionStreamWebviewHandle} from '@/lib/service/chat/session-stream-unit';
-import {IncrementalTokenCounter} from '@novel-master/core/tokenizer';
+import {HeuristicTokenCounter} from '../test-utils/core-shim';
+import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
+import type {SessionStreamWebviewHandle} from '@/lib/service/chat/port/session-stream-unit-manager.port';
+import {createPromptUsage} from '@novel-master/core/factory';
+import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
 
 /** 与单元实现同值的 ingress 合并窗口（32ms）。 */
@@ -1360,7 +1352,7 @@ describe('token 化指标（T-M5/T-M7）', () => {
         // 足够长的段落让该段跨过固化阈值进入固化路径。
         const h = createHarness({
             tokenEstimatorFactory: () =>
-                IncrementalTokenCounter.create({
+                createPromptUsage().createIncrementalTokenCounter({
                     encode: text => {
                         if (text.includes('§')) {
                             throw new Error('special token text');
@@ -1398,7 +1390,7 @@ describe('token 化指标（T-M5/T-M7）', () => {
     it('C-1: 构造时不同步建估算器——水合单元零次，真实 run 在 begin() 建两次', () => {
         // 首建 tiktoken 编码表 180–420ms。放在构造函数里的话，「启动水合 / 子
         // 会话懒建」这类**根本不会发起 run** 的路径也要白付一次启动卡顿。
-        const factory = jest.fn(() => IncrementalTokenCounter.create({
+        const factory = jest.fn(() => createPromptUsage().createIncrementalTokenCounter({
             encode: text => text.length,
         }));
         const h = createHarness({tokenEstimatorFactory: factory});

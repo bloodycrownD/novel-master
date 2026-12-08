@@ -17,17 +17,17 @@
 
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  Maintenance  } from "../../src/internal/infra/task-scheduler/maintenance-registry.js";
-import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
 import {  beforeEach, describe, it  } from "node:test";
-import {  TextBlocks  } from "@novel-master/core/chat";
-import type { ChatMessageData } from "../../src/internal/domain/model/chat/message.js";
+import { TextBlocks } from "@novel-master/core/model/chat";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  SqliteUsageRecordRepository  } from "../../src/internal/domain/repo/usage/impl/sqlite-usage-record.repository.js";
 import {  UsageRecord  } from "../../src/internal/domain/component/usage/build-usage-record.js";
 import {  DefaultUsageStatsService  } from "../../src/api/service/chat/impl/usage-stats.service.js";
-import type { UsageStatsRange } from "../../src/api/service/chat/port.js";
+import type { UsageStatsRange } from "../../src/api/service/chat/port/usage-stats.port.js";
 import {  DefaultMessageManager  } from "../../src/internal/domain/manager/chat/message.manager.js";
 import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
@@ -1471,7 +1471,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         // 下次读 miss 现算出新值。追加 2 个 tool_use（现算 2 + 2 = 4，异于陈旧
         // 缓存 3——值可区分，断言有牙）。
         const { ChatServiceFactory } = await import(
-            "../../src/internal/bootstrap/chat/chat-service-factory.js"
+            "../../src/api/factory/chat/chat-service-factory.js"
         );
         const messages = ChatServiceFactory.createMessage(ctx.conn);
         unwrap(await messages.append(session.id, "assistant", {
@@ -1558,7 +1558,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
     it("失效矩阵：delete/updateContent/truncateAfter 失效、hideRange/showRange 不失效（cr-fix-spec-r2 s3/G-2）", async () => {
         const { ctx, session } = await seedSession();
         const { ChatServiceFactory } = await import(
-            "../../src/internal/bootstrap/chat/chat-service-factory.js"
+            "../../src/api/factory/chat/chat-service-factory.js"
         );
         const messages = ChatServiceFactory.createMessage(ctx.conn);
         const svc = new DefaultUsageStatsService(ctx.conn);
@@ -1825,7 +1825,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         assert.equal(before.totalTokens, 190);
 
         const { ChatServiceFactory } = await import(
-            "../../src/internal/bootstrap/chat/chat-service-factory.js"
+            "../../src/api/factory/chat/chat-service-factory.js"
         );
         const messages = ChatServiceFactory.createMessage(ctx.conn);
         // 删单条消息：内容消失，账本行保留。
@@ -1839,7 +1839,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
     it("记账点写入：append 带 token 真值的 assistant 消息 → usage_record 出一行（快照列 + 与消息同 seq/时刻）", async () => {
         const { ctx, session } = await seedSession();
         const { ChatServiceFactory } = await import(
-            "../../src/internal/bootstrap/chat/chat-service-factory.js"
+            "../../src/api/factory/chat/chat-service-factory.js"
         );
         const messages = ChatServiceFactory.createMessage(ctx.conn);
         const appended = unwrap(await messages.append(

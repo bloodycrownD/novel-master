@@ -16,13 +16,12 @@
  * @module domain/manager/vfs/ensure-import-dir-rules
  */
 
-import { Path } from "@/internal/common/path.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { Path } from "@/api/common/path.js";
+import { Result } from "@/api/common/errors/either.js";
 import { ImportDirRules } from "@/internal/domain/component/vfs/import-dir-rules.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import type { WorkplaceRepository } from "@/internal/domain/repo/workplace/port/workplace.port.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 
 const log = LogFactory.create("vfs.import-dir-rules");
 
@@ -64,8 +63,7 @@ export const ImportDirRuleEnsurer = {
                 }
                 existing.add(normalized.value);
             }
-            // nm-style: keep-closure — API 契约要求闭包形态：匹配具名回调类型 WriteDefaultDirRule 注入 ImportDirRules.backfillMissing；绑定的 workplaceRepo 是每次 ensure 的逐调用配置，提升模块级后调用点仍要包一层适配闭包，纯搬家。
-            const writeDefaultRule = async (dirPath: string): Promise<Result<void, AppError>> => {
+            const backfilled = await ImportDirRules.backfillMissing(directories, existing, async (dirPath: string) => {
                 const rule = ImportDirRules.buildDefault(dirPath);
                 if (!rule.ok) {
                     // 逐目录容错（PRD 需求 4）：单个目录补行失败只 warn 并跳过，
@@ -79,8 +77,7 @@ export const ImportDirRuleEnsurer = {
                     log.warn(`补目录规则行失败（directory=${dirPath}）`, { error });
                 }
                 return Result.ok(undefined);
-            };
-            const backfilled = await ImportDirRules.backfillMissing(directories, existing, writeDefaultRule);
+            });
             if (!backfilled.ok) {
                 log.warn(`best-effort 补目录规则行失败（directory=${directoryPath}）`, { error: backfilled.error });
             }

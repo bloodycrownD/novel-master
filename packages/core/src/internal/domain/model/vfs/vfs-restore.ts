@@ -7,8 +7,8 @@
  * @module domain/model/vfs/vfs-restore.port
  */
 
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 import type { VfsReadResult } from "./vfs-service.js";
 
 /** Subset of {@link VfsService} used by message-checkpoint restore logic. */

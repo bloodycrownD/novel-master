@@ -17,9 +17,9 @@ import type {
     VfsResolveRootResponse,
 } from "../../../../shared/ipc-types.js";
 import { Path } from "@novel-master/core/common";
-import { AppError } from "@novel-master/core/errors";
-import { VfsRoots } from "@novel-master/core/vfs";
-import { LogFactory } from "@novel-master/core/log";
+import { AppError } from "@novel-master/core/common";
+import { VfsRoots } from "@novel-master/core/model/vfs";
+import { LogFactory } from "@novel-master/core/common";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { FormatIpcError } from "../format-ipc-error.js";
 import { IpcResults } from "../ipc-result.js";

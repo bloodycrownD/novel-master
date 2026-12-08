@@ -1,18 +1,13 @@
 /**
  * 选 zip + 预检的前置动作（管理页「导入 ZIP」入口与表单页「压缩包」换文件共用）：
- * pickBytes → SkillZip.preview → 校验 zip 根带 SKILL.md，产出导入表单载荷。
+ * pickBytes → DefaultSkillDocService.previewZip → 校验 zip 根带 SKILL.md，产出导入表单载荷。
  * 用户取消选择返回 cancelled（表单不动）；预检失败返回 failed（调用方就地展示）。
  */
 import {useCallback, useState} from 'react';
-import {SkillZip} from '@novel-master/core/skills';
-import {coreT} from '@/i18n/core';
-import {FilesService} from '@/lib/service/files/files.service';
-import {type SkillImportPayload} from './skill-import-callback';
-
-export type SkillZipPick =
-    | {readonly kind: 'cancelled'}
-    | {readonly kind: 'picked'; readonly payload: SkillImportPayload}
-    | {readonly kind: 'failed'; readonly message: string};
+import {DefaultSkillDocService} from '@novel-master/core/service/skills';
+import {coreT} from '@/lib/infra/i18n/core';
+import {FilesService} from '@/lib/service/files/impl/files.service';
+import type {SkillImportPayload, SkillZipPick} from '@/lib/model/skills/skill-import';
 
 export function useSkillZipPick() {
     const [picking, setPicking] = useState(false);
@@ -27,7 +22,7 @@ export function useSkillZipPick() {
                 return {kind: 'cancelled'};
             }
             const {bytes, fileName} = picked.value;
-            const preview = SkillZip.preview(bytes);
+            const preview = DefaultSkillDocService.previewZip(bytes);
             if (!preview.ok) {
                 return {kind: 'failed', message: preview.error.message};
             }

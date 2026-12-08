@@ -16,9 +16,9 @@ import {VfsBatchBridge, VfsFileManager} from '@/components/vfs/VfsFileManager';
 import {VfsPathCard} from '@/ui/vfs-file-manager/VfsPathCard';
 import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {useVfsBackNavigation} from '@/lib/hooks/vfs/useVfsBackNavigation';
-import {FilesService} from '@/lib/service/files/files.service';
+import {FilesService} from '@/lib/service/files/impl/files.service';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {globalTemplateStyles as styles} from '@/styles/screens/files/GlobalTemplateScreen.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;

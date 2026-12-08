@@ -15,9 +15,11 @@
  *
  * @module ipc/run-scope
  */
-import { AbortError, AbortScopeFactory, type AbortRegistry, type AbortScope } from "@novel-master/core/abort";
-import { AppError, Outcome } from "@novel-master/core/errors";
-import { LogFactory } from "@novel-master/core/log";
+import { AbortError } from "@novel-master/core/common";
+import { AbortScopeFactory } from "@novel-master/core/common";
+import { type AbortRegistry, type AbortScope } from "@novel-master/core/model/abort";
+import { AppError, Outcome } from "@novel-master/core/common";
+import { LogFactory } from "@novel-master/core/common";
 import type { IpcResult } from "../../../shared/ipc-types.js";
 import { FormatIpcError } from "./format-ipc-error.js";
 import { IpcResults } from "./ipc-result.js";
@@ -92,14 +94,14 @@ export const RunScope = {
                 completed: (value) => IpcResults.ok(value),
                 cancelled: (reason) => {
                     log.info("run aborted", { key, reason, phase: "handler" });
-                    throw AbortError.create(); // nm-throw: keep — 平台强制（P4 IPC 取消协议）：可中止 handler 统一边界转码，formatIpcError 映射 IPC_ABORTED
+                    throw AbortError.create(); // nm-throw: keep — 本项目 IPC 取消约定（P4 协议）：IpcResult 线格式无「取消」表达，可中止 handler 统一边界转码，依赖方 formatIpcError 映射 IPC_ABORTED
                 },
                 replaced: () => {
                     log.info("run replaced", { key, phase: "handler" });
-                    throw AbortError.create(); // nm-throw: keep — 平台强制（P4 IPC 取消协议）：同上，replaced 亦映射 IPC_ABORTED
+                    throw AbortError.create(); // nm-throw: keep — 本项目 IPC 取消约定（P4 协议）：同上，replaced 亦映射 IPC_ABORTED
                 },
                 failed: (error) => {
-                    // nm-throw: keep — IPC handler 边界统一错误出口（signal-abort-scope §五三分派）：failed 的业务失败在此转 throw，由同函数 catch 收进 formatIpcError 转码，与上方 cancelled/replaced 分支同款
+                    // nm-throw: keep — 本项目 IPC handler 边界转码约定（signal-abort-scope §五三分派）：failed 的业务失败在此转 throw，依赖方是同函数 catch，收进 formatIpcError 转码，与上方 cancelled/replaced 分支同款
                     throw error;
                 },
             });

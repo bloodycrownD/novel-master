@@ -22,8 +22,8 @@
 
 import {AgentTools} from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 import {AgentDefinitionValidator} from "@/internal/domain/component/agent/validate-agent-definition.js";
-import type {AgentDefinition} from "@/internal/domain/model/agent/agent-definition.js";
-import type {AgentRunResult} from "@/internal/domain/model/agent/agent-run-result.js";
+import type {AgentDefinition} from "@/api/model/agent/agent-definition.js";
+import type {AgentRunResult} from "@/api/model/agent/agent-run-result.js";
 import {BuiltinTools} from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import type {
     BuiltinToolContext,
@@ -33,34 +33,35 @@ import type {
 } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type {McpConnectionManager} from "@/internal/domain/repo/mcp/port/mcp-connection.port.js";
 import {SKILL_TOOL_NAME} from "@/internal/domain/model/tool/tool.js";
-import type {SearchConfigStore} from "@/internal/domain/manager/tool/search/search-config.manager.js";
+import type {SearchConfigStore} from "@/api/model/search/search-config-store.js";
 import {SEARCH_TOOL_NAME} from "@/internal/domain/manager/tool/search/search-tool.manager.js";
 import {ToolRegistry} from "@/internal/domain/component/tool/tool-registry.js";
 import {AgentAllowedPaths} from "@/internal/domain/component/vfs/agent-allowed-paths.js";
-import {VfsRoots} from "@/internal/domain/component/vfs/vfs-roots.js";
+import {VfsRoots} from "@/api/model/vfs/vfs-roots.js";
 import {FilteringVfsService} from "@/internal/domain/manager/vfs/filtering-vfs.manager.js";
-import type {SimpleEventBus} from "@/internal/common/events.js";
-import {AppError, AppErrorOps} from "@/internal/errors/app-error.js";
+import type {SimpleEventBus} from "@/api/common/events.js";
+import {AppError, AppErrorOps} from "@/api/common/errors/app-error.js";
 import {AbortScopeFactory} from "@/internal/domain/component/abort/create-abort-scope.js";
-import type {AbortScope} from "@/internal/domain/component/abort/abort-scope.js";
-import type {CoreMessageKey} from "@/internal/i18n/keys.js";
-import {Result} from "@/internal/errors/either.js";
-import {TextBlocks} from "@/internal/domain/component/chat/content/text-blocks.js";
+import type {AbortScope} from "@/api/model/abort/abort-scope.js";
+import type {CoreMessageKey} from "@/api/common/i18n/keys.js";
+import {Result} from "@/api/common/errors/either.js";
+import {TextBlocks} from "@/api/model/chat/text-blocks.js";
 
 import {
     EVENT_AGENT_RUN_FAILED,
     EVENT_AGENT_RUN_FINISHED,
     EVENT_SUBAGENT_CHILD_SESSION_CREATED
-} from "@/internal/domain/model/events/event-types.js";
-import type {SendAnnotateDraft} from "@/internal/domain/model/chat/annotate-draft.schema.js";
-import type {ComposerDraftTokenRange} from "@/internal/domain/model/chat/composer-draft.schema.js";
-import type {MessageAttachment} from "@/internal/domain/model/chat/message-attachment.schema.js";
+} from "@/api/model/events/event-types.js";
+import type {SendAnnotateDraft} from "@/api/model/chat/annotate-draft.schema.js";
+import type {ComposerDraftTokenRange} from "@/api/model/chat/composer-draft.schema.js";
+import type {MessageAttachment} from "@/api/model/chat/message-attachment.schema.js";
 import {AttachmentXmlCodec} from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {AttachmentScanner} from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
-import type {CompactionConditionEvaluator} from "@/internal/bootstrap/compaction-conditions/compaction-factory.js";
+import type {CompactionConditionEvaluator} from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import {CoordinatedWrite} from "@/internal/domain/component/common/coordinated-write.js";
 import type {DefaultMessageCheckpointService} from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 import type {DefaultMessageManager} from "@/internal/domain/manager/chat/message.manager.js";
+import type {AgentRunnerMessages} from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type {DefaultSessionManager} from "@/internal/domain/manager/chat/session.manager.js";
 import type {DefaultModelRequestService} from "@/internal/domain/manager/provider/model-request.manager.js";
 import type {LlmStreamEvent} from "@/internal/domain/model/llm/llm-protocol-types.js";
@@ -70,27 +71,28 @@ import type {VfsService} from "@/internal/domain/model/vfs/vfs-service.js";
 import type {WorkplaceService} from "@/internal/domain/model/workplace/workplace.js";
 import type {SessionKkvService} from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type {AgentRegistryManager} from "@/internal/domain/manager/agent/agent-registry.manager.js";
-import type {AgentAbortRegistry} from "@/internal/infra/abort/agent-abort-registry.js";
+import type {AgentAbortRegistry} from "@/api/model/abort/agent-abort-registry.js";
 import type {AgentStreamRegistry, AgentStreamRegistryHandle} from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import type {SkillsManager} from "@/internal/domain/manager/skills/skills.manager.js";
 import type {PersistentPreferencesManager} from "@/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";
-import {AgentServiceFactory} from "@/internal/bootstrap/agent/agent-service-factory.js";
+import {AgentServiceFactory} from "@/api/factory/agent/agent-service-factory.js";
 import {ChatAgentSession} from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {DEFAULT_AGENT_MAX_STEPS} from "@/internal/domain/component/agent/agent-run-max-steps.js";
-import {AgentRunnerDepsAssembler} from "@/internal/bootstrap/agent/assemble-agent-runner-deps.js";
+import {AgentRunnerDepsAssembler} from "@/internal/domain/manager/agent/agent-runner-deps.manager.js";
 import {type AgentRunRuntimePort, AgentRunShared} from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import {AgentProjectResolver} from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
-import {LogFactory} from "@/internal/infra/log/logger.js";
+import type {AgentTurnScope} from "../port/agent-turn.port.js";
+import {LogFactory} from "@/api/common/log/logger.js";
 
 const log = LogFactory.create("agent.turn");
 const searchLog = LogFactory.create("tool.search");
 
-export interface AgentTurnScope {
-    readonly projectId: string;
-    readonly sessionId: string;
-}
-
 /** Runtime surface required to run one agent dialogue turn. */
+/** run 时段消息读口：agent 链内部消费方（会话适配器、runner、本轮直接读法）所需成员的交集，不依赖 chat 域出口。 */
+type AgentTurnMessages = Pick<DefaultMessageManager, "listBySessionTail" | "append" | "delete">
+    & ConstructorParameters<typeof ChatAgentSession>[0]
+    & AgentRunnerMessages;
+
 export interface AgentTurnRuntimePort extends AgentRunRuntimePort {
     /**
      * Agent abort registry：按 sessionId 索引 in-flight run 的 controller，
@@ -122,7 +124,7 @@ export interface AgentTurnRuntimePort extends AgentRunRuntimePort {
      * 收窄到 {@link DefaultSessionManager} 的三成员（含 `createSubSession`）。
      */
     readonly sessions: Pick<DefaultSessionManager, "get" | "getSessionAgentConfig" | "createSubSession">;
-    readonly messages: DefaultMessageManager;
+    readonly messages: AgentTurnMessages;
     readonly messageCheckpoint: Pick<DefaultMessageCheckpointService, "capture" | "backfillMissingBaselines" | "release">;
     readonly modelRequests: Pick<DefaultModelRequestService, "request">;
     readonly savedModelRepo: SavedModelRepository;
@@ -182,7 +184,7 @@ interface RunAgentTurnAfterResolveContext {
     readonly stream: boolean;
 }
 
-interface RunAgentTurnOptions {
+export interface RunAgentTurnOptions {
     readonly stream?: boolean;
     /**
      * 空 content 续跑且末条为 user（含 App Composer 空发）。
@@ -248,7 +250,7 @@ type ChildModelIds = {
  * 聊天发送编排 namespace 的类型面（显式注解，`as const` 推断的方法类型
  * 不参与属性访问的调用期收窄，注解后成员签名稳定可查）。
  */
-interface AgentTurnRunnerHelpers {
+interface AgentTurnServiceHelpers {
     offsetToSourceLineCol(sourceText: string, offset: number): { readonly line: number; readonly col: number };
 
     assembleSkillsToolContext(runtime: Pick<AgentTurnRuntimePort, "skills">, projectId: string, registry: AgentToolRegistry): Promise<Result<BuiltinToolSkillsContext | undefined, AppError>>;
@@ -293,12 +295,12 @@ interface AgentTurnRunnerHelpers {
 }
 
 /** 前奏停止检查点：scope 已带 reason（用户停止 / 父级级联已兑现）→ 合成 cancelled 结果，否则 undefined（主 run 与子 run 前奏检查点共用）。 */
-const preludeAbortResult = (scope: AbortScope): AgentRunResult | undefined => (scope.reason !== null ? AgentTurnRunner.syntheticCancelledResult() : undefined);
+const preludeAbortResult = (scope: AbortScope): AgentRunResult | undefined => (scope.reason !== null ? AgentTurnService.syntheticCancelledResult() : undefined);
 
 /**
  * 聊天发送编排 namespace（编排 + runner 装配 + 子代理派生 + 前奏收口）。
  */
-export const AgentTurnRunner: AgentTurnRunnerHelpers = {
+export const AgentTurnService: AgentTurnServiceHelpers = {
     /** 0-based 字符偏移 → 1-based 行列；用于批注行号补算。 */
     offsetToSourceLineCol(sourceText: string, offset: number): { readonly line: number; readonly col: number } {
         let line = 1;
@@ -573,7 +575,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
              */
             const finishTurnFailure = (error: unknown): Result<AgentRunResult, AppError> => {
                 if (!runnerEmittedTerminal) {
-                    AgentTurnRunner.safePublish(runtime, EVENT_AGENT_RUN_FAILED, {
+                    AgentTurnService.safePublish(runtime, EVENT_AGENT_RUN_FAILED, {
                         sessionId: scope.sessionId,
                         projectId: scope.projectId,
                         runId: "",
@@ -633,7 +635,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                 // ⓪ 不需要那条规则，也绝不能借它凭空显示一条消息。
                 const entryCancelled = preludeAbortResult(rootScope);
                 if (entryCancelled != null) {
-                    AgentTurnRunner.publishPreludeRunFinished(runtime, scope);
+                    AgentTurnService.publishPreludeRunFinished(runtime, scope);
                     return Result.ok(entryCancelled);
                 }
 
@@ -646,7 +648,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                 await runtime.messageCheckpoint.backfillMissingBaselines(scope.sessionId, scope.projectId, rootScope);
 
                 stage = "resolve-agent";
-                const definition = (await AgentTurnRunner.mapResolveError(() => AgentProjectResolver.resolve(runtime, scope.projectId, scope.sessionId))).definition;
+                const definition = (await AgentTurnService.mapResolveError(() => AgentProjectResolver.resolve(runtime, scope.projectId, scope.sessionId))).definition;
 
                 const hasInput = trimmed !== "" || composerAttachOnly.length > 0 || hasAnnotateDrafts;
 
@@ -668,8 +670,8 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                     if (tailRead.kind !== "completed") {
                         // 读分片间命中取消：与前奏其它检查点同款合成 cancelled 收尾（先发
                         // FINISHED('')，双端 composer 解锁链路不变）。
-                        AgentTurnRunner.publishPreludeRunFinished(runtime, scope);
-                        return Result.ok(AgentTurnRunner.syntheticCancelledResult());
+                        AgentTurnService.publishPreludeRunFinished(runtime, scope);
+                        return Result.ok(AgentTurnService.syntheticCancelledResult());
                     }
                     const tail = tailRead.value;
                     // WHY: only resume on trailing user turn to avoid consecutive assistant runs.
@@ -683,7 +685,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                 const {
                     savedModelId,
                     workspaceModelId
-                } = await AgentTurnRunner.mapResolveError(() => AgentRunShared.resolveApplicationModelIdForRun(runtime, definition, scope.sessionId));
+                } = await AgentTurnService.mapResolveError(() => AgentRunShared.resolveApplicationModelIdForRun(runtime, definition, scope.sessionId));
                 // 镜像到 try 之外的变量：catch 块要把它当 onRunFailed 的入参，而它声明在
                 // try 内、与 catch 不同作用域。catch 只在 runnerEntered 为真时才读它，
                 // 那时该值必然已赋值（`` ?? "" `` 是纯类型兜底，不可达）。
@@ -773,8 +775,8 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                         matchLen = normNeedle.length;
                         haystack = normSource;
                     }
-                    const start = AgentTurnRunner.offsetToSourceLineCol(haystack, at);
-                    const end = AgentTurnRunner.offsetToSourceLineCol(haystack, at + matchLen - 1);
+                    const start = AgentTurnService.offsetToSourceLineCol(haystack, at);
+                    const end = AgentTurnService.offsetToSourceLineCol(haystack, at + matchLen - 1);
                     const enriched: SendAnnotateDraft = {
                         ...draft,
                         startLine: start.line,
@@ -850,7 +852,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                     if (coordinatedRun.error.key === "INFRA_ROLLBACK_DEGRADED") {
                         log.warn("CoordinatedWrite 回滚阶段失败（补偿机制受损）", { cause: coordinatedRun.error.cause, error: coordinatedRun.error });
                     }
-                    AgentTurnRunner.safePublish(runtime, EVENT_AGENT_RUN_FAILED, {
+                    AgentTurnService.safePublish(runtime, EVENT_AGENT_RUN_FAILED, {
                         sessionId: scope.sessionId,
                         projectId: scope.projectId,
                         runId: "",
@@ -866,7 +868,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                     // 同检查点②：先发 FINISHED('') 再返回合成 cancelled。
                     // 此处用户消息已落库，但本次 run 没跑过任何 step，delta 一条都没有——
                     // desktop 侧靠「runId==='' 强制全量 reload」把这条消息捞回面板。
-                    AgentTurnRunner.publishPreludeRunFinished(runtime, scope);
+                    AgentTurnService.publishPreludeRunFinished(runtime, scope);
                     return Result.ok(afterAppendCancelled);
                 }
 
@@ -879,7 +881,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                 const validation = await AgentDefinitionValidator.validate(definition, {registeredToolNames: toolProbe.list()});
                 if (!validation.ok) {
                     // 前奏期校验已知失败（四期门⑦沿 Result 到达）：终态记账与下方 catch 同款。
-                    AgentTurnRunner.safePublish(runtime, EVENT_AGENT_RUN_FAILED, {
+                    AgentTurnService.safePublish(runtime, EVENT_AGENT_RUN_FAILED, {
                         sessionId: scope.sessionId,
                         projectId: scope.projectId,
                         runId: "",
@@ -903,7 +905,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                 // 语义与①相同（用户消息早已 append 落库），终态同款 FINISHED('')。
                 const afterListCancelled = preludeAbortResult(rootScope);
                 if (afterListCancelled != null) {
-                    AgentTurnRunner.publishPreludeRunFinished(runtime, scope);
+                    AgentTurnService.publishPreludeRunFinished(runtime, scope);
                     return Result.ok(afterListCancelled);
                 }
 
@@ -922,12 +924,12 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                 });
                 // 占位替换在筛选之后：筛选结果含 mcp → 换上 mcp__ 工具（读同步缓存）；
                 // runtime.mcp 未注入 → 只注销占位；筛选掉 mcp → 什么都不做（§D）。
-                AgentTurnRunner.assembleMcpTools(runtime, registry);
+                AgentTurnService.assembleMcpTools(runtime, registry);
                 // skill 工具读取：装配期预算生效技能清单（description lambda 用）。
                 // deny 后 registry 不含 skill → 不注入闭包且不产生预算 IO（D4 注册表侧联动）。
                 // 装配失败（effectiveSkills Err）交统一失败收尾：原 throw 进主 catch 的
                 // FAILED('') 补发 + onRunFailed + Result.err 分流由 finishTurnFailure 逐字覆盖。
-                const skillsAssembled = await AgentTurnRunner.assembleSkillsToolContext(runtime, scope.projectId, registry);
+                const skillsAssembled = await AgentTurnService.assembleSkillsToolContext(runtime, scope.projectId, registry);
                 if (!skillsAssembled.ok) return finishTurnFailure(skillsAssembled.error);
                 const skillsCtx = skillsAssembled.value;
 
@@ -938,7 +940,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                 // `loop_start` 拦下。语义与①相同，终态同款 FINISHED('')。
                 const afterSkillsCancelled = preludeAbortResult(rootScope);
                 if (afterSkillsCancelled != null) {
-                    AgentTurnRunner.publishPreludeRunFinished(runtime, scope);
+                    AgentTurnService.publishPreludeRunFinished(runtime, scope);
                     return Result.ok(afterSkillsCancelled);
                 }
                 const session = new ChatAgentSession(runtime.messages, scope.sessionId);
@@ -949,8 +951,8 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                 // search 装配前置（排障插桩版）：先算出 ctx 再展开进 toolCtx，装配结果自身
                 // 打一条日志——「assembleSearchToolContext 打了日志但 toolCtx 里没有」这类
                 // 悬空现象可以靠这一条与下面「toolCtx 构造完成」的对账直接定位。
-                const mainSearchCtx = runtime.searchConfig != null ? await AgentTurnRunner.assembleSearchToolContext(runtime.searchConfig) : undefined;
-                AgentTurnRunner.applySearchToolAvailability(registry, mainSearchCtx);
+                const mainSearchCtx = runtime.searchConfig != null ? await AgentTurnService.assembleSearchToolContext(runtime.searchConfig) : undefined;
+                AgentTurnService.applySearchToolAvailability(registry, mainSearchCtx);
                 searchLog.info("search 装配点结果", {
                     point: "main",
                     hasStore: runtime.searchConfig != null,
@@ -997,11 +999,11 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                         isSessionRunActive: (id: string): boolean => runtime.agentAbortRegistry?.has(id) ?? true,
                         // 子 agent pin → 父 savedModelId（四期门⑦：已知失败沿 Result 回传给 task 工具）。
                         resolveChildModelId: (def: AgentDefinition): Result<ChildModelIds, AppError> => {
-                            return AgentTurnRunner.resolveChildModel(def, savedModelId, workspaceModelId, "error.agent.subagent_model_missing");
+                            return AgentTurnService.resolveChildModel(def, savedModelId, workspaceModelId, "error.agent.subagent_model_missing");
                         },
                         // 根父会话 id：子 agent 的 VFS / 工作区归属指向它（嵌套时孙 agent 也指向根父，不指向中间子会话）。
                         runChildAgent: async (def: AgentDefinition, childSessionId: string, opts: RunChildAgentOptions): Promise<Result<AgentRunResult, AppError>> => {
-                            return AgentTurnRunner.runChildAgent({
+                            return AgentTurnService.runChildAgent({
                                 runtime,
                                 parentProjectId: scope.projectId,
                                 parentSessionId: scope.sessionId,
@@ -1039,9 +1041,8 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                 // 秒级窗口（大会话），命中即在此收尾、不注册 streamRegistry（零清理负担）。
                 const preRunnerCancelled = preludeAbortResult(rootScope);
                 if (preRunnerCancelled != null) {
-                    // 先发 FINISHED('') 再返回合成 cancelled——双端据此收口。
-                    // 顺序不能反：事件同步分发，返回前事件必须已落到订阅方。
-                    AgentTurnRunner.publishPreludeRunFinished(runtime, scope);
+                    // 先发 FINISHED('') 再返回合成 cancelled——双端据此收口。顺序不能反：事件同步分发，返回前事件必须已落到订阅方。
+                    AgentTurnService.publishPreludeRunFinished(runtime, scope);
                     return Result.ok(preRunnerCancelled);
                 }
 
@@ -1058,8 +1059,8 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                 // FAILED('')（细因见该变量的声明注释）。subscribe 本身也走空安全——CLI /
                 // 老 mock 的 runtime.eventBus 是占位对象，观测窗装不上只是「看不到终态」，
                 // 退化成「可能多补一条 FAILED('')」，绝不会把 run 本身带崩。
-                const offTerminalWatch = AgentTurnRunner.subscribeQuietly(runtime, EVENT_AGENT_RUN_FINISHED, markRunnerTerminal);
-                const offFailedWatch = AgentTurnRunner.subscribeQuietly(runtime, EVENT_AGENT_RUN_FAILED, markRunnerTerminal);
+                const offTerminalWatch = AgentTurnService.subscribeQuietly(runtime, EVENT_AGENT_RUN_FINISHED, markRunnerTerminal);
+                const offFailedWatch = AgentTurnService.subscribeQuietly(runtime, EVENT_AGENT_RUN_FAILED, markRunnerTerminal);
                 // 紧前置真：置真之后的失败才调 onRunFailed（见该变量声明）。
                 runnerEntered = true;
                 let result: AgentRunResult;
@@ -1164,7 +1165,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
      * 不变式：`runAgentTurn` 返回 cancelled ⇒ 恰好一条 FINISHED('')。
      */
     publishPreludeRunFinished(runtime: AgentTurnRuntimePort, scope: AgentTurnScope): void {
-        AgentTurnRunner.safePublish(runtime, EVENT_AGENT_RUN_FINISHED, {
+        AgentTurnService.safePublish(runtime, EVENT_AGENT_RUN_FINISHED, {
             sessionId: scope.sessionId,
             projectId: scope.projectId,
             runId: "",
@@ -1317,7 +1318,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
             // 停止按钮状态、只读态都靠事件收口，不发 = 子会话页永久卡在「运行中」。
             const childPreListCancelled = preludeAbortResult(childAbortScope);
             if (childPreListCancelled != null) {
-                AgentTurnRunner.publishPreludeRunFinished(runtime, childScope);
+                AgentTurnService.publishPreludeRunFinished(runtime, childScope);
                 return Result.ok(childPreListCancelled);
             }
 
@@ -1341,13 +1342,13 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
             });
             // 占位替换在筛选之后，与主 run 同口径（子 run 复用同一份 MCP 缓存，
             // cachedTools 同步读，不重复 tools/list）。
-            AgentTurnRunner.assembleMcpTools(runtime, registry);
+            AgentTurnService.assembleMcpTools(runtime, registry);
 
             // skill（D2）：子代理同样注入，清单按父会话 projectId 解析——
             // 与「子代理共享父工作区」语义一致。子 agent 自己的 policy 同样生效（deny 时不注入）。
             // 装配失败（effectiveSkills Err）沿 Result 交回 task 工具：经 ToolRunner.call
             // 的 normalizeToolFailure 同一出口收编（与改前 throw 经异常通道同口）。
-            const skillsAssembled = await AgentTurnRunner.assembleSkillsToolContext(runtime, parentProjectId, registry);
+            const skillsAssembled = await AgentTurnService.assembleSkillsToolContext(runtime, parentProjectId, registry);
             if (!skillsAssembled.ok) return Result.err(skillsAssembled.error);
             const skillsCtx = skillsAssembled.value;
 
@@ -1357,7 +1358,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
             // KKV + 解析技能目录），真机上「子会话页点停止」多半就落在这段窗口。
             const childPostSkillsCancelled = preludeAbortResult(childAbortScope);
             if (childPostSkillsCancelled != null) {
-                AgentTurnRunner.publishPreludeRunFinished(runtime, childScope);
+                AgentTurnService.publishPreludeRunFinished(runtime, childScope);
                 return Result.ok(childPostSkillsCancelled);
             }
 
@@ -1391,8 +1392,8 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                 if (!appended.ok) return Result.err(appended.error);
             }
             // search 装配前置（排障插桩版，同主 run）：先算 ctx 再展开，结果与 toolCtx 对账。
-            const childSearchCtx = runtime.searchConfig != null ? await AgentTurnRunner.assembleSearchToolContext(runtime.searchConfig) : undefined;
-            AgentTurnRunner.applySearchToolAvailability(registry, childSearchCtx);
+            const childSearchCtx = runtime.searchConfig != null ? await AgentTurnService.assembleSearchToolContext(runtime.searchConfig) : undefined;
+            AgentTurnService.applySearchToolAvailability(registry, childSearchCtx);
             searchLog.info("search 装配点结果", {
                 point: "child",
                 hasStore: runtime.searchConfig != null,
@@ -1437,11 +1438,11 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                     isSessionRunActive: (id: string): boolean => runtime.agentAbortRegistry?.has(id) ?? true,
                     // 孙 agent pin → 父子 agent 的 savedModelId（四期门⑦：已知失败沿 Result 回传）。
                     resolveChildModelId: (grandchildDef: AgentDefinition): Result<ChildModelIds, AppError> => {
-                        return AgentTurnRunner.resolveChildModel(grandchildDef, opts.savedModelId, opts.workspaceModelId, "error.agent.grandchild_model_missing");
+                        return AgentTurnService.resolveChildModel(grandchildDef, opts.savedModelId, opts.workspaceModelId, "error.agent.grandchild_model_missing");
                     },
                     // 透传根父会话 id：孙 agent 的工作区同样指向根父，不指向中间子会话。
                     runChildAgent: async (grandchildDef: AgentDefinition, grandchildSessionId: string, grandchildOpts: RunChildAgentOptions): Promise<Result<AgentRunResult, AppError>> => {
-                        return AgentTurnRunner.runChildAgent({
+                        return AgentTurnService.runChildAgent({
                             runtime,
                             parentProjectId,
                             parentSessionId,

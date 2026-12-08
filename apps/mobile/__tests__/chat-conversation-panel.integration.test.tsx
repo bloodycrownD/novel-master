@@ -84,7 +84,7 @@ const mockRuntime: Record<string, any> = {};
 // 片5：面板链不再走 useRuntime（已退役），runtime 改经 RuntimeHolder 注入
 // （installMockRuntime 里 set，holder 持同一 mockRuntime 对象）。
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
-jest.mock('../src/lib/service/projects/project-composer-status.service', () => {
+jest.mock('../src/lib/service/projects/impl/project-composer-status.service', () => {
     const legacy = {
     projectComposerStatusForSession: jest.fn(async () => []),
 };
@@ -175,13 +175,13 @@ jest.mock('@/ui/toast/toast-context', () => ({
 
 import {ChatConversationPanel} from '@/components/chat/ChatConversationPanel';
 import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
-import {ChatComposerDraft} from '../src/lib/service/chat/composer-draft.service';
-import {ComposerDraftSchema} from '@novel-master/core/chat';
-import {AttachmentChip} from '@novel-master/core/chat';
-import {coreT} from '@/i18n/core';
+import {ChatComposerDraft} from '../src/lib/logic/chat/composer-draft';
+import {ComposerDraftSchema} from '@novel-master/core/model/chat';
+import {ChatPresentationService} from '@novel-master/core/service/chat';
+import {coreT} from '@/lib/infra/i18n/core';
 
-// descriptor 化兼容 shim：断言与组件实现同口径（fromAttachment → coreT 渲染）。
-const chipText = (d: ReturnType<typeof AttachmentChip.fromAttachment>): string => (d == null ? '' : coreT(d as never));
+// descriptor 化兼容 shim：断言与组件实现同口径（attachmentChip → coreT 渲染）。
+const chipText = (d: ReturnType<typeof ChatPresentationService.attachmentChip>): string => (d == null ? '' : coreT(d as never));
 
 /**
  * 灌一个够 controller 跑起来的 mock runtime（草稿水化 + 发送决策）。
@@ -913,7 +913,7 @@ describe('ChatConversationPanel · 原生 dock 接线（Step 5）', () => {
         });
 
         expect(lastComposerProps().chipLabels).toEqual([
-            chipText(AttachmentChip.fromAttachment(attachment)),
+            chipText(ChatPresentationService.attachmentChip(attachment)),
         ]);
     });
 

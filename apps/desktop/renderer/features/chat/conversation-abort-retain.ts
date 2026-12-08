@@ -2,7 +2,7 @@ import type {
     AgentRunFinishedPayload,
     AgentStepCommittedPayload,
 } from "@shared/logic/events";
-import { RunLifecycle } from "@shared/logic/agent";
+import { DefaultAgentRunLifecycleService } from "@shared/logic/agent";
 import { ipcMessagesAppend } from "@/ipc/client";
 import { flushAgentStepUi } from "./flush-run-ui";
 
@@ -19,7 +19,7 @@ export function shouldAcceptStreamIngress(uiRunning: boolean): boolean {
 }
 
 export function stepCommittedShouldReload( lifecycle: AbortRetainLifecycle, phase: AgentStepCommittedPayload["phase"] ): boolean {
-    return RunLifecycle.shouldApply(lifecycle.getUiRunning(), lifecycle.getTranscriptFreezeCount(), phase === "assistant" ? {abortRetainPending: lifecycle.getAbortRetainPending(), phase: "assistant"} : undefined);
+    return DefaultAgentRunLifecycleService.shouldApply(lifecycle.getUiRunning(), lifecycle.getTranscriptFreezeCount(), phase === "assistant" ? {abortRetainPending: lifecycle.getAbortRetainPending(), phase: "assistant"} : undefined);
 }
 
 /**
@@ -37,7 +37,7 @@ export function stepCommittedShouldReload( lifecycle: AbortRetainLifecycle, phas
  */
 export function shouldReloadOnRunFinished( uiRunning: boolean, freezeCount: number | null, runId: string ): boolean {
     return (
-        runId === "" || RunLifecycle.shouldApply(uiRunning, freezeCount)
+        runId === "" || DefaultAgentRunLifecycleService.shouldApply(uiRunning, freezeCount)
     );
 }
 

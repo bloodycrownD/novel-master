@@ -1,38 +1,15 @@
 /**
- * Desktop renderer 对 `@novel-master/core/chat` 的具名薄再导出。
+ * Desktop renderer 对 `@novel-master/core/model/chat` 与 `@novel-master/core/service/chat` 的具名薄再导出。
  * 禁止 `export *`；禁止 create*Service 等 runtime 工厂。
  *
  * 类型优先用 `@shared/ipc-types` DTO（如 `ChatMessageDto` / `ContentBlockDto` /
  * `AnnotateDraftDto` / `MessageAttachmentDto`）；下列 domain 类型供迁移过渡。
  */
 
-export type {
-    AnnotateDraft,
-    AtPathRef,
-    ChatMessageData,
-    ComposerDraftTokenRange,
-    ContentBlock,
-    MessageAttachment,
-} from "@novel-master/core/chat";
-export type { RollbackMode } from "@novel-master/core/chat";
+export type { AnnotateDraft, ChatMessage, ChatMessageData, ComposerDraftTokenRange, ContentBlock, MessageAttachment } from "@novel-master/core/model/chat";
+export type { AtPathRef } from "@novel-master/core/model/chat";
+export type { RollbackMode } from "@novel-master/core/model/chat";
 
-export {
-    ChatMessage,
-    chatAnnotateDraftStore,
-    ChatLinkResolver,
-    composerAtPath,
-    AttachmentXmlCodec,
-    ComposerDraftSchema,
-    composerChips,
-    ComposerSendPolicy,
-    SkillToolRefResolver,
-    VfsToolFilePath,
-    AttachmentScanner,
-    MessageMetadata,
-    TextBlocks,
-    USER_VFS_TURN_ACK_TEXT,
-    userVfsTurnStorage,
-} from "@novel-master/core/chat";
-export { ToolSummary } from "@novel-master/core/chat";
-export { AttachmentChip } from "@novel-master/core/chat";
-export { RollbackConfirmView } from "@novel-master/core/chat";
+export { AttachmentXmlCodec, annotateDraftService, DefaultComposerSendIntentService, ChatParts } from "@novel-master/core/service/chat";
+export { ComposerDraftSchema, TextBlocks } from "@novel-master/core/model/chat";
+export { ChatPresentationService } from "@novel-master/core/service/chat";

@@ -7,8 +7,8 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import type {McpServerConfig, McpToolSnapshot} from '@novel-master/core/mcp';
-import {settingsTranslator} from '@/i18n/settings';
+import type {McpServerConfig, McpToolSnapshot} from '@novel-master/core/model/mcp';
+import {settingsTranslator} from '@/lib/infra/i18n/settings';
 import {UiHost} from './helpers/ui-test-utils';
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', danger: '#f00', success: '#0a0', alwaysWhite: '#fff', radiusFull: 999};
@@ -68,6 +68,8 @@ jest.mock('@/lib/service/services', () => ({
         get: () => ({
             mcp: {
                 mcp: mockMcp,
+                // 配置操作窄口用 core 真服务（归一/校验/ref 构造与生产同源，timeoutMs 断言才有意义）。
+                config: jest.requireActual('@novel-master/core/service/mcp').DefaultMcpConfigService,
                 secretStore: {has: (...args: unknown[]) => mockHasSecret(...args), delete: (...args: unknown[]) => mockDeleteSecret(...args)},
                 oauth: {authorized: (...args: unknown[]) => mockOauthAuthorized(...args), start: (...args: unknown[]) => mockOauthStart(...args)},
             },

@@ -1,6 +1,6 @@
 /** 项目仓储的契约：core 项目 / 会话服务的触点，实现见 ../impl/project.repository.ts。 */
-import type {ChatProject, ChatSession} from '@novel-master/core/chat';
-import type {AppError, Result} from '@novel-master/core/errors';
+import type {ChatProject, ChatSession} from '@novel-master/core/model/chat';
+import type {AppError, Result} from '@novel-master/core/common';
 
 export interface ProjectPort {
     list: () => Promise<ChatProject[]>;

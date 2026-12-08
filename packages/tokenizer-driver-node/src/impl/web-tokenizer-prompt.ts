@@ -7,7 +7,7 @@
  * @module tokenizer-driver-node/impl/web-tokenizer-prompt
  */
 
-import type { ChatTokenMessage } from "@novel-master/core/tokenizer";
+import type { ChatTokenMessage } from "@novel-master/core/model/tokenizer";
 
 /** Web tokenizer 计数：Claude 风格提示词串拼装 + 整串编码。 */
 export const WebTokenizerPrompt = {

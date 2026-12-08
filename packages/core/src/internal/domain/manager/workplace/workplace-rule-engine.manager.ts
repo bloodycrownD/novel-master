@@ -11,11 +11,11 @@
 
 import { WorkplaceEval, type WorkplaceFileSortMeta } from "../../component/workplace/workplace-eval.js";
 import { WorkplaceTree } from "../../component/workplace/workplace-tree.js";
-import { Path } from "@/internal/common/path.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { DisplayState, InclusionMode, RuleState, WorkplaceRuleRow } from "../../model/workplace/workplace-types.js";
-import type { WorkplaceRuleContext, WorkplaceRuleView } from "../../model/workplace/workplace-rule-view.js";
+import { Path } from "@/api/common/path.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { DisplayState, InclusionMode, RuleState, WorkplaceRuleRow } from "@/api/model/workplace/workplace-types.js";
+import type { WorkplaceRuleContext, WorkplaceRuleView } from "@/api/model/workplace/workplace-rule-view.js";
 
 /** 每个目录一次性的排序产物：auto 排名 + 完整子文件序列。 */
 interface DirSortPlan {
@@ -51,7 +51,7 @@ export const WorkplaceRuleEngine = {
    * 一次遍历按父目录分组，每个目录只排序两次（auto 名单 / 全量名单），名次与
    * 序列缓存在 Map 中——排序成本从 O(N²·logN) 降为 O(N·logN)。
    */
-    // nm-style: keep-public — 规则引擎语义族成员（与 resolveRuleState / resolveInclusion 同族）：evaluate → materialize 两步管线的规则侧，workplace.service 单点调用是管线分层，单测直接对拍排序产物。
+    // nm-style: keep-public — evaluate → materialize 两步管线的规则侧：产物 WorkplaceRuleView 是 WorkplaceViewCache 的缓存单元（纯规则数据，与物化侧读当前正文语义相反），与 resolveRuleState / resolveInclusion / walkDir 同族共享 ctx 判定口径；单测直接对拍排序产物，生产入口在 workplace.manager 的 computing 闭包。
     evaluateView(rootPath: string, ctx: WorkplaceRuleContext): Result<WorkplaceRuleView, AppError> {
         const filesByDir = new Map<string, string[]>();
         for (const filePath of ctx.fileSet) {

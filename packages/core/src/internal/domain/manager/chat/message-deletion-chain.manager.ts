@@ -1,5 +1,5 @@
 /**
- * 消息删除链（message.service 的 delete / truncateAfter 清空分支事务体收口），
+ * 消息删除链（message.service 的 delete 事务体收口），
  * 与 tail 截断（`TruncateTail`）同族：删除即清 backfill 游标 + 删检查点锚点，
  * 版本行回收交删锚点链提交后的清理安排。
  *
@@ -10,12 +10,12 @@
  * @module domain/manager/chat/message-deletion-chain
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
+import { AppError } from "@/api/common/errors/app-error.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
-import { SESSION_KKV_DOMAIN_BACKFILL_CURSOR } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
+import { SESSION_KKV_DOMAIN_BACKFILL_CURSOR } from "@/api/model/session-kkv/session-kkv-domains.js";
 
 export const MessageDeletionChain = {
     /**
@@ -37,25 +37,5 @@ export const MessageDeletionChain = {
         }
         await new SqliteSessionKkvRepository(tx).clearDomain(sessionId, SESSION_KKV_DOMAIN_BACKFILL_CURSOR);
         await checkpoints.deleteCheckpointsForMessages(sessionId, [messageId]);
-    },
-
-    /**
-     * 清空整 session 的消息与锚点（**已在事务内**；truncateAfter 的 anchor=null 分支）。
-     *
-     * 窄投影读口（1 列 id）替掉 21 列全量读，且**移进写事务**——旧形态
-     * 读在事务外，读到 id 集合之后新 append 的消息会被 deleteBySession 删掉、
-     * 但它的 checkpoint 不在 ids 里 ⇒ 孤儿 checkpoint。产出的 ids 就是要删的
-     * 写集合，按「产出写集合的读必须留在事务内」处理。
-     */
-    async clearSessionInTransaction(tx: TdbcConnection, sessionId: string): Promise<void> {
-        const messages = new SqliteMessageRepository(tx);
-        const checkpoints = new SqliteMessageCheckpointRepository(tx);
-        const ids = await messages.listIdsBySession(sessionId);
-        if (ids.length > 0) {
-            // 发生删除即清 backfill 游标（清空重聊场景 seq 全量复用，防线同 delete）。
-            await new SqliteSessionKkvRepository(tx).clearDomain(sessionId, SESSION_KKV_DOMAIN_BACKFILL_CURSOR);
-            await checkpoints.deleteCheckpointsForMessages(sessionId, ids);
-        }
-        await messages.deleteBySession(sessionId);
     },
 } as const;

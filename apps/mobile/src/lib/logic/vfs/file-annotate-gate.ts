@@ -5,14 +5,14 @@
  * （或路径前缀反解）得出后传入，这里只判「有会话身份」。
  */
 
-export namespace FileAnnotateGate {
+export const FileAnnotateGate = {
     /**
    * 是否挂载划词批注入口。
    * - 仅 `previewMode === true`
    * - 仅带会话身份（sessionId 非空）
    * - 全部文件页 / 技能子树等非会话文件 / 编辑态 → false
    */
-    export function shouldEnable(input: {
+    shouldEnable(input: {
         readonly previewMode: boolean;
         readonly sessionId?: string;
     }): boolean {
@@ -21,5 +21,5 @@ export namespace FileAnnotateGate {
             typeof input.sessionId === 'string' &&
             input.sessionId.length > 0
         );
-    }
-}
+    },
+} as const;

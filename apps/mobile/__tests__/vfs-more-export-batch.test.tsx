@@ -37,7 +37,7 @@ jest.mock('@/lib/repository/impl/vfs-io.repository', () => ({
 }));
 
 import {VfsIoRepository} from '@/lib/repository/impl/vfs-io.repository';
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 import {Path} from '@novel-master/core/common';
 import {useVfsFileManager, type VfsFileManagerController} from '@/lib/hooks/vfs/useVfsFileManager';
 

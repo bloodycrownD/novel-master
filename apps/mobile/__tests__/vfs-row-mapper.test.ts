@@ -1,5 +1,6 @@
-import {type MappedVfsRow, VfsRowMapper} from '@/lib/logic/vfs/vfs-row-mapper'
-import {type WorkplaceDirEntry} from '@novel-master/core/workplace';
+import {VfsRowMapper} from '@/lib/logic/vfs/vfs-row-mapper'
+import type {MappedVfsRow} from '@/lib/model/vfs/vfs-row'
+import {type WorkplaceDirEntry} from '@novel-master/core/model/workplace';
 
 describe('vfs-row-mapper', () => {
     const dirEntry: WorkplaceDirEntry = {

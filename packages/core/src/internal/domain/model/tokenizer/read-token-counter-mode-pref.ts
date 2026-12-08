@@ -7,7 +7,7 @@
  * @module domain/model/tokenizer/read-token-counter-mode-pref
  */
 
-import type { TokenizerOverride } from "./tokenizer-override.js";
+import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import type { TokenizerFamily } from "./tokenizer-family.js";
 
 const VALID_FAMILIES: ReadonlySet<string> = new Set([

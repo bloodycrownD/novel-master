@@ -8,22 +8,15 @@
  * 成 `Result.err`（repository 是 hook 的错误边界）。契约见 ../port/vfs-io.port.ts。
  */
 import {types} from '@react-native-documents/picker';
-import {AppError, Result} from '@novel-master/core/errors';
+import {AppError, Result} from '@novel-master/core/common';
 import {Encoding, Path} from '@novel-master/core/common';
-import {
-    VfsZipArchive,
-    VfsZipPath,
-    CHARACTER_CARD_MAX_INPUT_BYTES,
-    type VfsExportRequest,
-    type VfsImportFormat,
-    type VfsImportOutcome,
-    type VfsIoService,
-} from '@novel-master/core/vfs';
+import {VfsParts, type VfsExportRequest, type VfsImportFormat, type VfsImportOutcome, type VfsIoService} from '@novel-master/core/service/vfs';
+import {CHARACTER_CARD_MAX_INPUT_BYTES} from '@novel-master/core/model/vfs';
 import {DocumentIo} from '@/lib/repository/impl/document-io.repository';
 import type {PickAndReadOptions} from '../port/document-io.port';
 import type {ExportBytesParams, ImportBytesParams, PickedImportBytes, VfsIoPort} from '../port/vfs-io.port';
 import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 
 /** 根目录导出的备用名（`/` 导出全树，无项目归属可解析）。 */
 const WORKSPACE_FALLBACK_ZIP_NAME = 'workspace.zip';
@@ -50,10 +43,10 @@ const CHARACTER_CARD_NAME_RE = /\.(png|json)$/i;
  * 白名单挡不住，最终把关在 core 的 UTF-8 校验（plan 阶段判非 UTF-8 进
  * skippedBinary，由 UI 明示跳过），不做静默解码写库。
  */
-export namespace VfsSingleFileDocumentPick {
+export const VfsSingleFileDocumentPick = {
     /** MIME / UTType filters for single-file VFS import（文本类白名单 + octet-stream 兜底）。 */
     // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
-    export function pickTypes(): string[] {
+    pickTypes(): string[] {
         const fromExtensions = TEXTUAL_EXTENSIONS.flatMap(DocumentIo.knownTypesForExtension);
         return [
             types.plainText,
@@ -69,13 +62,13 @@ export namespace VfsSingleFileDocumentPick {
             // UTF-8 check (skippedBinary), not this list.
             'application/octet-stream',
         ];
-    }
-}
+    },
+} as const;
 
-export namespace CharacterCardDocumentPick {
+export const CharacterCardDocumentPick = {
     /** MIME / UTType filters for character-card import (PNG + JSON). */
     // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
-    export function importPickTypes(): string[] {
+    importPickTypes(): string[] {
         const fromExtensions = ['png', 'json'].flatMap(DocumentIo.knownTypesForExtension);
         return [
             types.images,
@@ -87,8 +80,8 @@ export namespace CharacterCardDocumentPick {
             // WHY: Downloads / file managers often tag cards as octet-stream.
             'application/octet-stream',
         ];
-    }
-}
+    },
+} as const;
 
 /** 校验角色卡文件名（.png / .json）；失败走 `Result.err`，由导入链解包成 throw。 */
 // nm-style: keep-public — 抽出来才能单测（pickImportBytes 里唯一一处校验，另有 3 个用例直接调）
@@ -122,7 +115,7 @@ export const VfsIoRepository: VfsIoPort = {
                 assertFileName: name => {
                     const check = assertCharacterCardFileName(name);
                     if (!check.ok) {
-                        // nm-throw: keep — 校验槽位契约只认 throw（zod preprocess 同款例外）：Result 失败位原样解包中止导入
+                        // nm-throw: keep — 本项目约定（document-io.port 槽位契约）：assertFileName 校验槽位只认 throw（与 zod preprocess 同款例外），Result 失败位在这里原样解包中止导入；依赖方是 document-io 的 pickToLocalPath（同步调用槽位）
                         throw check.error;
                     }
                 },
@@ -152,7 +145,7 @@ export const VfsIoRepository: VfsIoPort = {
             }
             // 读字节后的按格式预检：zip 归档完整性（EOCD）；角色卡 / 单文件的体积闸已由 maxBytes 承接。
             if (format === 'zip') {
-                const archiveCheck = VfsZipArchive.assert(picked.bytes, 'complete');
+                const archiveCheck = VfsParts.assertZipArchive(picked.bytes, 'complete');
                 if (!archiveCheck.ok) return Result.err(archiveCheck.error);
             }
             return Result.ok(picked);
@@ -176,7 +169,7 @@ export const VfsIoRepository: VfsIoPort = {
     /** 统一导出入口：core 取字节 → zip 另存（归档检查 + 名字回退）或单文件另存（MIME 推导）。 */
     async exportBytes(p: ExportBytesParams): Promise<Result<'saved' | 'cancelled', AppError>> {
         // zip 的目录路径在此归一：空白→根、去尾斜杠、非法路径拦下（单文件路径由 core 的批量导出校验）。
-        const dirPath: Result<string, AppError> = p.format === 'zip' ? VfsZipPath.resolveDirectoryPath(p.path) : Result.ok(p.path);
+        const dirPath: Result<string, AppError> = p.format === 'zip' ? VfsParts.resolveZipDirectoryPath(p.path) : Result.ok(p.path);
         if (!dirPath.ok) return Result.err(dirPath.error);
         // 多选导出（MEXP）：paths 非空时走 core 的多路径入口，包内相对路径按当前目录去前缀。
         const batchPaths = p.paths != null && p.paths.length > 0 ? p.paths : null;
@@ -184,11 +177,11 @@ export const VfsIoRepository: VfsIoPort = {
         if (!exported.ok) return Result.err(exported.error);
         const bytes = exported.value;
         if (p.format === 'zip') {
-            const archiveCheck = VfsZipArchive.assert(bytes, 'complete');
+            const archiveCheck = VfsParts.assertZipArchive(bytes, 'complete');
             if (!archiveCheck.ok) return Result.err(archiveCheck.error);
             // zip 名两级回退：覆盖名 > 子目录末段 > 备用名（统一路径模型下导出
             // 目标是子树根，末段即自然名；`/` 全树导出无项目归属 → 备用名）。
-            const base = VfsZipPath.baseNameFromPath(dirPath.value);
+            const base = VfsParts.zipBaseNameFromPath(dirPath.value);
             const zipName = p.fileName ?? (base != null ? `${base}.zip` : WORKSPACE_FALLBACK_ZIP_NAME);
             return Result.ok(await DocumentIo.exportBytes({fileName: zipName, mimeType: 'application/zip', write: tmpPath => RnFileIo.blobFs().writeFile(tmpPath, Encoding.bytesToBase64(bytes), 'base64')}));
         }

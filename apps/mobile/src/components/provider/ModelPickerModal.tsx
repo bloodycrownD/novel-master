@@ -8,8 +8,8 @@
  */
 import React, {useCallback} from 'react';
 import {Text, View} from 'react-native';
-import {SavedModelDisplayName} from '@novel-master/core/provider';
-import {Result, AppError} from '@novel-master/core/errors';
+import {SavedModelDisplayName} from '@novel-master/core/model/provider';
+import {Result, AppError} from '@novel-master/core/common';
 import {Services} from '@/lib/service/services';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {useToast} from '@/ui/toast/toast-context';
@@ -17,7 +17,7 @@ import {modelPickerModalStyles} from '@/styles/components/provider/model-picker-
 import {PickerListModal, type PickerListLoadResult} from '@/ui/dialog/PickerListModal';
 import {IconTile} from '@/ui/icon-tile/IconTile';
 import {ModelKey} from '@/lib/logic/providers/model-key';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 
 interface SavedModelRow {
     readonly savedModelId: string;

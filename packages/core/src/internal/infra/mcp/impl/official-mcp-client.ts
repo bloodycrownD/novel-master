@@ -16,7 +16,7 @@
  */
 
 import { Client, type CallToolResult, type JSONRPCMessage, type MessageExtraInfo, type Transport, type TransportSendOptions } from "@modelcontextprotocol/client";
-import { Guards } from "@/internal/common/guards.js";
+import { Guards } from "@/api/common/guards.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { HttpMcpTransport } from "@/internal/infra/mcp/impl/http-mcp-transport.js";
 import type { McpRequestFn } from "@/internal/infra/mcp/ports/mcp-transport.port.js";

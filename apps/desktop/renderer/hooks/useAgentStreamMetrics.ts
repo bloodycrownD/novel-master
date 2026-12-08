@@ -18,7 +18,7 @@
  *   一致；usage 到达后按 ①「基线 + 增量」口径。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SlidingTokenRate, StreamTokenAnchor, formatStreamMetricsLineText, type IncrementalTokenCounter, type StreamTokenSource, type TokenRateSampler } from "@shared/logic/format";
+import { createPromptUsage, StreamTokenAnchor, formatStreamMetricsLineText, type IncrementalTokenCounter, type StreamTokenSource, type TokenRateSampler } from "@shared/logic/format";
 import { CHARACTERS_PER_TOKEN_RATIO } from "@shared/logic/provider";
 
 /**
@@ -153,17 +153,19 @@ export function useAgentStreamMetrics(running: boolean, runKey?: string | null, 
     const textEstimatorRef = useRef<IncrementalTokenCounter | null>(null);
     const thinkingEstimatorRef = useRef<IncrementalTokenCounter | null>(null);
     /**
-   * 速率采样序列（core 共用采样器）：token 变化才记样本，校正点重 seed
-   * （source 翻转与窗口折叠两种情形；翻转/折叠前末值留作 freeze 回落）。
-   * 序列由本 hook 持有——live 与冻结读同一份，冻结值 = 收尾时的末值快照
-   * （窗口以最后样本时刻收尾，停顿不拉低；无样本则省略速率段）。
+   * 速率采样序列（core 共用采样器，经 tokenizer 计量服务构造）：token 变化
+   * 才记样本，校正点重 seed（source 翻转与窗口折叠两种情形；翻转/折叠前
+   * 末值留作 freeze 回落）。序列由本 hook 持有——live 与冻结读同一份，
+   * 冻结值 = 收尾时的末值快照（窗口以最后样本时刻收尾，停顿不拉低；
+   * 无样本则省略速率段）。
    *
-   * 惰性初始化：`useRef(createTokenRateSampler())` 每次渲染都会白建一个
-   * 采样器再丢弃，改在首次渲染时按需建（ref 稳定，全生命周期复用）。
+   * 惰性初始化：`useRef(createPromptUsage().createRateSampler())` 每次渲染
+   * 都会白建一个采样器再丢弃，改在首次渲染时按需建（ref 稳定，全生命周期
+   * 复用）。
    */
     const rateSamplerRef = useRef<TokenRateSampler | null>(null);
     if (rateSamplerRef.current === null) {
-        rateSamplerRef.current = SlidingTokenRate.createSampler();
+        rateSamplerRef.current = createPromptUsage().createRateSampler();
     }
     const rateSampler: TokenRateSampler = rateSamplerRef.current;
     const [lastRun, setLastRun] = useState<LastRunSnapshot | null>(null);

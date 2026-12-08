@@ -1,16 +1,12 @@
 /**
  * Messages IPC handlers — list, append, edit, hide, delete, rollback.
  */
-import {
-    chatAnnotateDraftStore,
-    MessageMetadata,
-    TextBlocks,
-    type ChatMessageData,
-} from '@novel-master/core/chat';
-import { MessageBodyText } from '@novel-master/core/prompt';
-import { type ContentBlock } from '@novel-master/core/chat';
-import { Result } from "@novel-master/core/errors";
-import { AbortError } from "@novel-master/core/abort";
+import { ChatParts, annotateDraftService } from '@novel-master/core/service/chat';
+import { TextBlocks, type ChatMessageData } from '@novel-master/core/model/chat';
+import { PromptService } from '@novel-master/core/service/prompt';
+import { type ContentBlock } from '@novel-master/core/model/chat';
+import { Result } from "@novel-master/core/common";
+import { AbortError } from "@novel-master/core/common";
 import { assert } from "@novel-master/core/common";
 import type {
     ChatMessageDto,
@@ -35,44 +31,43 @@ import { IpcResults } from "../ipc-result.js";
 import { DesktopRuntimeSingleton } from '../../runtime/desktop-runtime-singleton.js';
 import { ComposerStatusRefresh } from '../../services/notify-composer-status-after-kkv-clear.js';
 
-export namespace Messages {
-    function toDto(msg: ChatMessageData): ChatMessageDto {
-        const metadata = MessageMetadata.read(msg.raw);
-        return {
-            id: msg.id,
-            sessionId: msg.sessionId,
-            role: msg.role,
-            hidden: msg.hidden,
-            seq: msg.seq,
-            createdAtMs: msg.createdAtMs,
-            bodyText: MessageBodyText.fromBlocks(msg.content.blocks),
-            contentBlocks: (msg.content.blocks ?? []).map((block): ContentBlockDto | null => {
-                switch (block.type) {
-                    case 'text':
-                        return { type: 'text', text: block.text };
-                    case 'thinking':
-                        return { type: 'thinking', text: block.text };
-                    case 'tool_use':
-                        return { type: 'tool_use', id: block.id, name: block.name, input: block.input };
-                    case 'tool_result':
-                        return {
-                            type: 'tool_result',
-                            toolUseId: block.toolUseId,
-                            content: block.content,
-                            ...(block.ok !== undefined ? { ok: block.ok } : {}),
-                            ...(block.summary !== undefined ? { summary: block.summary } : {}),
-                            ...(block.meta != null ? { meta: block.meta } : {}),
-                        };
-                    default:
-                        return null;
-                }
-            }).filter((b): b is ContentBlockDto => b != null),
-            ...(metadata != null ? { metadata } : {}),
-            ...(msg.attachments != null && msg.attachments.length > 0 ? { attachments: msg.attachments } : {}),
-        };
-    }
-
-    export function list(req: MessagesListRequest): Promise<IpcResult<ChatMessageDto[]>> {
+function toDto(msg: ChatMessageData): ChatMessageDto {
+    const metadata = ChatParts.readMessageMetadata(msg.raw);
+    return {
+        id: msg.id,
+        sessionId: msg.sessionId,
+        role: msg.role,
+        hidden: msg.hidden,
+        seq: msg.seq,
+        createdAtMs: msg.createdAtMs,
+        bodyText: PromptService.extractBodyText(msg.content.blocks),
+        contentBlocks: (msg.content.blocks ?? []).map((block): ContentBlockDto | null => {
+            switch (block.type) {
+                case 'text':
+                    return { type: 'text', text: block.text };
+                case 'thinking':
+                    return { type: 'thinking', text: block.text };
+                case 'tool_use':
+                    return { type: 'tool_use', id: block.id, name: block.name, input: block.input };
+                case 'tool_result':
+                    return {
+                        type: 'tool_result',
+                        toolUseId: block.toolUseId,
+                        content: block.content,
+                        ...(block.ok !== undefined ? { ok: block.ok } : {}),
+                        ...(block.summary !== undefined ? { summary: block.summary } : {}),
+                        ...(block.meta != null ? { meta: block.meta } : {}),
+                    };
+                default:
+                    return null;
+            }
+        }).filter((b): b is ContentBlockDto => b != null),
+        ...(metadata != null ? { metadata } : {}),
+        ...(msg.attachments != null && msg.attachments.length > 0 ? { attachments: msg.attachments } : {}),
+    };
+}
+export const Messages = {
+    list(req: MessagesListRequest): Promise<IpcResult<ChatMessageDto[]>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -84,9 +79,9 @@ export namespace Messages {
             assert(messagesRead.kind === "completed", "Messages.list 未注入 hooks，listBySession 不应产生中断");
             return Result.ok(messagesRead.value.map(toDto));
         });
-    }
+    },
 
-    export function append(req: MessagesAppendRequest): Promise<IpcResult<ChatMessageDto>> {
+    append(req: MessagesAppendRequest): Promise<IpcResult<ChatMessageDto>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -95,9 +90,9 @@ export namespace Messages {
             const msg = await rt.messages.append(req.sessionId, req.role, TextBlocks.of(req.text));
             return msg.map(toDto);
         });
-    }
+    },
 
-    export function edit(req: MessagesEditRequest): Promise<IpcResult<ChatMessageDto>> {
+    edit(req: MessagesEditRequest): Promise<IpcResult<ChatMessageDto>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -120,9 +115,9 @@ export namespace Messages {
             }
             return (await rt.messages.updateContent(req.messageId, { blocks: merged })).map(toDto);
         });
-    }
+    },
 
-    export function hide(req: MessagesHideRequest): Promise<IpcResult<void>> {
+    hide(req: MessagesHideRequest): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -133,9 +128,9 @@ export namespace Messages {
             const hidden = await rt.messages.hideRange(msg.value.sessionId, msg.value.seq, msg.value.seq);
             return hidden.map(() => undefined);
         });
-    }
+    },
 
-    export function show(req: MessagesShowRequest): Promise<IpcResult<void>> {
+    show(req: MessagesShowRequest): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -146,9 +141,9 @@ export namespace Messages {
             const shown = await rt.messages.showRange(msg.value.sessionId, msg.value.seq, msg.value.seq);
             return shown.map(() => undefined);
         });
-    }
+    },
 
-    export function hideRange(req: MessagesHideRangeRequest): Promise<IpcResult<{ count: number }>> {
+    hideRange(req: MessagesHideRangeRequest): Promise<IpcResult<{ count: number }>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -157,9 +152,9 @@ export namespace Messages {
             const count = await rt.messages.hideRange(req.sessionId, req.fromSeq, req.toSeq);
             return count.map((n) => ({ count: n }));
         });
-    }
+    },
 
-    export function showRange(req: MessagesShowRangeRequest): Promise<IpcResult<{ count: number }>> {
+    showRange(req: MessagesShowRangeRequest): Promise<IpcResult<{ count: number }>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -168,9 +163,9 @@ export namespace Messages {
             const count = await rt.messages.showRange(req.sessionId, req.fromSeq, req.toSeq);
             return count.map((n) => ({ count: n }));
         });
-    }
+    },
 
-    export function truncateAfter(req: MessagesTruncateAfterRequest): Promise<IpcResult<void>> {
+    truncateAfter(req: MessagesTruncateAfterRequest): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -179,9 +174,9 @@ export namespace Messages {
             await rt.messageTranscriptEffects.truncateMessagesAfter(req.sessionId, req.afterSeq);
             return Result.ok(undefined);
         });
-    }
+    },
 
-    export function remove(req: MessagesDeleteRequest): Promise<IpcResult<void>> {
+    remove(req: MessagesDeleteRequest): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -189,9 +184,9 @@ export namespace Messages {
             const rt = built.value;
             return rt.messages.delete(req.messageId);
         });
-    }
+    },
 
-    export function setFloor(req: MessagesSetFloorPayload): Promise<IpcResult<MessagesSetFloorResult>> {
+    setFloor(req: MessagesSetFloorPayload): Promise<IpcResult<MessagesSetFloorResult>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -204,18 +199,18 @@ export namespace Messages {
             await ComposerStatusRefresh.afterFloorOrCompaction({ projectId: req.projectId, sessionId: req.sessionId });
             return Result.ok(result.value);
         });
-    }
+    },
 
-    export function fork(req: MessagesForkRequest): Promise<IpcResult<SessionDto>> {
+    fork(req: MessagesForkRequest): Promise<IpcResult<SessionDto>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
             const forked = await rt.messages.fork(req.sessionId, req.messageId);
-            // nm-throw: keep — 平台强制（P4 IPC 取消协议）——handler 是 IpcResult 线格式出口，中断分支转 AbortError 由 formatIpcError 映射 IPC_ABORTED。
+            // nm-throw: keep — 本项目 IPC 取消约定（P4 协议）——IpcResult 线格式没有「取消」表达，中断分支转 AbortError，依赖方 formatIpcError 映射 IPC_ABORTED（run-scope.ts 边界同款）。
             if (forked.kind === "cancelled" || forked.kind === "replaced") throw AbortError.create();
-            // nm-throw: keep — 合法边界转码——core Result 失败解包上抛，IpcResults.from 的 catch 统一收编转 IpcResult（五期 handler 既有形态）。
+            // nm-throw: keep — 本项目边界转码约定——core Result 失败解包上抛，依赖方 IpcResults.from 的 catch 统一收编转 IpcResult（五期 handler 既有形态）。
             if (forked.kind === "failed") throw forked.error;
             const session = forked.value;
             return Result.ok({
@@ -231,9 +226,9 @@ export namespace Messages {
                 copySourceSeq: session.copySourceSeq,
             });
         });
-    }
+    },
 
-    export function rollback(req: SessionFsRollbackRequest): Promise<IpcResult<void>> {
+    rollback(req: SessionFsRollbackRequest): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -251,9 +246,9 @@ export namespace Messages {
             // D8：undo_send / rewind 均推空状态条；main 侧 annotate store 一并清。
             // main 进程拿不到 mode（mode 由 renderer 算）——renderer 侧的清空 / 反投影
             // 由 renderer 的 applyUndoAnnotateRestore 按锚点角色区分处理（CR-5）。
-            chatAnnotateDraftStore.clear(req.sessionId);
+            annotateDraftService.clear(req.sessionId);
             await ComposerStatusRefresh.afterSessionKkvCleared({ projectId: req.projectId, sessionId: req.sessionId });
             return Result.ok(undefined);
         });
-    }
-}
+    },
+} as const;

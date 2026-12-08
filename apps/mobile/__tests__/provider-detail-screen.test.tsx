@@ -8,7 +8,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {Button as PaperButton} from 'react-native-paper';
 // 输入弹窗（ui/dialog）里的输入框是 RN TextInput，不再是 paper 的。
 import {TextInput as DialogInput} from 'react-native';
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 
 jest.mock('@/ui/theme/ThemeContext', () => {
     const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
@@ -48,7 +48,7 @@ const mockShowToast = jest.fn();
 // 自定义模型 / 重命名走真实弹窗组件（FormInputDialog / TextPromptModal）；行菜单是真实 PopoverMenu。
 
 import {ProviderDetailScreen} from '@/screens/providers/ProviderDetailScreen';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {treeText, UiHost} from './helpers/ui-test-utils';
 
 function host(renderer: TestRenderer.ReactTestRenderer, testID: string) {

@@ -1,9 +1,9 @@
 import {VfsDirectChildrenOrder} from '@/lib/logic/vfs/vfs-direct-children-order'
-import type {CompiledSmartSortRule} from '@novel-master/core/smart-sort-rule';
+import type {CompiledSmartSortRule} from '@novel-master/core/model/smart-sort-rule';
 import {
     type WorkplaceDirRule,
-} from '@novel-master/core/workplace';
-import {DEFAULT_WORKPLACE_DIR_RULE} from '@novel-master/core/workplace';
+} from '@novel-master/core/model/workplace';
+import {DEFAULT_WORKPLACE_DIR_RULE} from '@novel-master/core/model/workplace';
 
 describe('sortOrphanEntries', () => {
     const parent = '/p';

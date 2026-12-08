@@ -8,19 +8,19 @@ function decode<T>(raw: unknown, schema: ZodType<T>): T {
 import {  describe, it, mock  } from "node:test";
 import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
-import {  SerializationDecode  } from "../../src/internal/common/serialization/decode.js";
-import {  AgentServiceFactory  } from "@novel-master/core/agent";
+import {  SerializationDecode  } from "../../src/api/common/serialization/decode.js";
+import {  AgentServiceFactory  } from "@novel-master/core/factory";
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
-import {  SavedModelDisplayName  } from "../../src/internal/domain/model/provider/format-saved-model-display-name.js";
-import {  SavedModel  } from "../../src/internal/domain/model/provider/saved-model.js";
+import {  SavedModelDisplayName  } from "@/api/model/provider/format-saved-model-display-name.js";
+import {  SavedModel  } from "@/api/model/provider/saved-model.js";
 import {  BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/internal/domain/model/provider/builtin-providers.js";
-import {  ProviderServiceFactory  } from "../../src/internal/bootstrap/provider/provider-service-factory.js";
-import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
-import {  SavedModelSettings  } from "../../src/internal/domain/model/provider/saved-model-settings.js";
+import {  ProviderServiceFactory  } from "../../src/api/factory/provider/provider-service-factory.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+import {  SavedModelSettings  } from "@/api/model/provider/saved-model-settings.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
 import {  Registry  } from "../../src/internal/domain/repo/llm/registry.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
-import {  PersistentStateFactory  } from "../../src/internal/bootstrap/persistent-state/create-persistent-state.js";
+import {  PersistentStateFactory  } from "../../src/api/factory/persistent-state/create-persistent-state.js";
 import {  SqliteProjectRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import {  projectAgentConfigSchema  } from "../../src/internal/domain/model/chat/project-agent-config.schema.js";
 

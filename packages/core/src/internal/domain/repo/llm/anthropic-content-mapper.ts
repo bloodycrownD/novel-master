@@ -4,9 +4,9 @@
  * @module domain/repo/llm/anthropic-content-mapper
  */
 
-import { Guards } from "@/internal/common/guards.js";
-import type { ContentBlock } from "@/internal/domain/model/chat/content-block.js";
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
+import { Guards } from "@/api/common/guards.js";
+import type { ContentBlock } from "@/api/model/chat/content-block.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { AnthropicToolNameWire } from "@/internal/infra/llm-protocol/logic/anthropic-tool-names.js";
 
 type AnthropicContentItem = Record<string, unknown>;
@@ -64,7 +64,10 @@ export const AnthropicMapper = {
         });
     },
 
-    /** Anthropic API `content[]` ??NM blocks (unknown types are skipped). */
+    /**
+     * Anthropic API `content[]` ??NM blocks (unknown types are skipped).
+     * nm-style: keep-public — Anthropic wire content → 领域 blocks 的翻译表（text / thinking+signature / redacted_thinking / tool_use / tool_result 形态映射与未知类型跳过口径），与同对象 toWire 成对；唯一生产调用方 anthropic.adapter 的响应装配单点消费，测试直钉翻译语义。
+     */
     contentToBlocks(content: readonly unknown[], toolNames?: AnthropicToolNameWire): ContentBlock[] {
         const blocks: ContentBlock[] = [];
         for (const item of content) {

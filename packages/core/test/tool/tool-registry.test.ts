@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { AssertionError } from "../../src/internal/common/assert.js";
-import { Result } from "../../src/internal/errors/either.js";
+import { AssertionError } from "../../src/api/common/assert.js";
+import { Result } from "../../src/api/common/errors/either.js";
 import {  describe, it  } from "node:test";
 import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
 import {  z  } from "zod";

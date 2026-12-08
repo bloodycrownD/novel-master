@@ -12,59 +12,22 @@
  * @module domain/manager/agent/agent-registry
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
-import type { AgentDefinition, AgentDefinitionPatch } from "@/internal/domain/model/agent/agent-definition.js";
-import { Json } from "@/internal/common/json.js";
+import type { AgentDefinition, AgentDefinitionPatch } from "@/api/model/agent/agent-definition.js";
+import { Json } from "@/api/common/json.js";
 import type { AgentDefinitionEntry, AgentDefinitionLayer, AgentDefinitionRepository } from "@/internal/domain/repo/agent/port/agent-definition.port.js";
 import { AgentDefinitionValidator } from "@/internal/domain/component/agent/validate-agent-definition.js";
 import type { ValidateAgentDefinitionOptions } from "@/internal/domain/component/agent/validate-agent-definition.js";
 import type { PersistentState } from "@/internal/domain/repo/persistent-state/port/persistent-state.port.js";
-import { GENERAL_AGENT_ID } from "@/internal/domain/model/agent/general-agent.js";
-import type { AgentPromptLayout } from "@/internal/domain/model/prompt/agent-prompt-layout.js";
+import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
+import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 
 interface AgentRegistryManagerDeps {
     readonly repository: AgentDefinitionRepository;
     /** 注入时，删除当前 Agent 会清空工作区指针。 */
     readonly state?: PersistentState;
-}
-
-/**
- * prompts 缺省补空布局：除 name 外所有字段均有默认值，prompts 一族
- *（含 persist / dynamic 数组）缺省时补 `[]`，让 `{name}` 成为最小合法
- * create（与内置 general 的空 persist/dynamic 同构）。非对象形状
- *（字符串 / 数字 / 数组、显式 null）不兜底——原样返回 def，直接交
- * AgentDefinitionValidator.validate 报 INVALID_SCHEMA，禁止静默洗白后落盘空布局。
- */
-// nm-style: keep-local — prompts 缺省补空布局是 create 前独立的四段形状归一化（undefined/null/对象/半缺省），内联会让 upsert 同时承担归一化与校验。
-function withDefaultPromptLayouts(def: AgentDefinition): AgentDefinition {
-    const prompts = def.prompts as AgentPromptLayout | undefined;
-    // 仅 undefined（真缺省）补空布局；null 与非对象形状（字符串 / 数字 /
-    // 数组）都是显式脏输入，原样透传给校验层拒绝，不在此兜底。
-    if (prompts === undefined) {
-        return { ...def, prompts: { persist: [], dynamic: [] } };
-    }
-    if (
-        prompts === null ||
-        typeof prompts !== "object" ||
-        Array.isArray(prompts)
-    ) {
-        return def;
-    }
-    const persist = prompts.persist as AgentPromptLayout["persist"] | undefined;
-    const dynamic = prompts.dynamic as AgentPromptLayout["dynamic"] | undefined;
-    if (persist == null || dynamic == null) {
-        return {
-            ...def,
-            prompts: {
-                ...prompts,
-                ...(persist == null ? { persist: [] } : {}),
-                ...(dynamic == null ? { dynamic: [] } : {}),
-            },
-        };
-    }
-    return def;
 }
 
 export class AgentRegistryManager {
@@ -118,7 +81,22 @@ export class AgentRegistryManager {
     }
 
     async upsert(agentId: string, def: AgentDefinition, options: ValidateAgentDefinitionOptions = {}): Promise<Result<void, AppError>> {
-        const defaulted = withDefaultPromptLayouts(def);
+        // prompts 缺省补空布局（create 前形状归一化）：除 name 外所有字段均有默认值，
+        // prompts 一族（含 persist / dynamic 数组）缺省时补 `[]`，让 `{name}` 成为最小
+        // 合法 create（与内置 general 的空 persist/dynamic 同构）。仅 undefined（真缺省）
+        // 补空布局；null 与非对象形状（字符串 / 数字 / 数组）都是显式脏输入，原样透传
+        // 给校验层拒绝——禁止静默洗白后落盘空布局。
+        const prompts = def.prompts as AgentPromptLayout | undefined;
+        let defaulted = def;
+        if (prompts === undefined) {
+            defaulted = { ...def, prompts: { persist: [], dynamic: [] } };
+        } else if (prompts != null && typeof prompts === "object" && !Array.isArray(prompts)) {
+            const persist = prompts.persist as AgentPromptLayout["persist"] | undefined;
+            const dynamic = prompts.dynamic as AgentPromptLayout["dynamic"] | undefined;
+            if (persist == null || dynamic == null) {
+                defaulted = { ...def, prompts: { ...prompts, ...(persist == null ? { persist: [] } : {}), ...(dynamic == null ? { dynamic: [] } : {}) } };
+            }
+        }
         const validation = await AgentDefinitionValidator.validate(defaulted, options);
         if (!validation.ok) return validation;
         const trimmedName = defaulted.name.trim();

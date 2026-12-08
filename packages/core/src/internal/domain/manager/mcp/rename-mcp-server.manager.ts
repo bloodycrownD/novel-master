@@ -8,9 +8,9 @@
  * @module domain/manager/mcp/rename-mcp-server
  */
 
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { McpServerConfig } from "../../model/mcp/mcp-server-config.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { McpServerConfig } from "@/api/model/mcp/mcp-server-config.js";
 import type { McpConfigStore, McpRenameOutcome } from "../../repo/mcp/port/mcp-config-store.port.js";
 
 export const McpServerRename = {

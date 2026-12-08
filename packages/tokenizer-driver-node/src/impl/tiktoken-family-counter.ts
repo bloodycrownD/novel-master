@@ -26,8 +26,12 @@
  * @module tokenizer-driver-node/impl/tiktoken-family-counter
  */
 
-import { ChunkCount, OpenAiStyleMessageCount, TokenizerFamilyResolver, type TokenCountReading, type TokenCounter } from "@novel-master/core/tokenizer";
-import type { TokenCounterFactoryDeps } from "@novel-master/core/nmtp";
+import { TokenizerFamilyResolver, type TokenCountReading, type TokenCounter } from "@novel-master/core/driver/nmtp";
+import { createPromptUsage } from "@novel-master/core/factory";
+
+const promptUsage = createPromptUsage();
+
+import type { TokenCounterFactoryDeps } from "@novel-master/core/driver/nmtp";
 import type { Tiktoken } from "tiktoken";
 import { EncodingCache } from "./encoding-cache.js";
 import { ApproximationCounter } from "./approximation-counter.js";
@@ -55,7 +59,7 @@ export class TiktokenFamilyCounter implements TokenCounter {
             return this.approximation.countText(text);
         }
         const encoding = this.encoding;
-        const overhead = OpenAiStyleMessageCount.count(encoding, [OpenAiStyleMessageCount.wrapSerializedPromptAsSystemMessage("")], this.tiktokenModel);
-        return { tokenCount: overhead + ChunkCount.withCache(text, this.deps.chunks, (chunk) => encoding.encode(chunk).length), estimated: this.forcedCaliber };
+        const overhead = promptUsage.countOpenAiStyle(encoding, [promptUsage.wrapSerializedPromptAsSystemMessage("")], this.tiktokenModel);
+        return { tokenCount: overhead + promptUsage.countChunksWithCache(text, this.deps.chunks, (chunk) => encoding.encode(chunk).length), estimated: this.forcedCaliber };
     }
 }

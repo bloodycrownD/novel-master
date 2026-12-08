@@ -6,7 +6,7 @@ import {useLayoutEffect, useSyncExternalStore} from 'react';
 import {bottomCapsuleOccupancy} from './bottom-capsule-occupancy';
 
 // nm-style: keep-public — React hook 不能内联进组件、也不能收进对象（rules of hooks）；
-// 读写两个 hook 都是 lib/manager 占用登记的 React 侧边界，消费方是 MainTabBar 与批量胶囊宿主。
+// 读写两个 hook 都是 lib/hooks/common/bottom-capsule-occupancy 占用登记的 React 侧边界，消费方是 MainTabBar 与批量胶囊宿主。
 /** 底部胶囊位当前是否被占用；MainTabBar 据此整条隐藏，让位给批量操作胶囊。 */
 export function useBottomCapsuleOccupied(): boolean {
     return useSyncExternalStore(bottomCapsuleOccupancy.subscribe, bottomCapsuleOccupancy.owner) != null;
@@ -18,7 +18,7 @@ export function useBottomCapsuleOccupied(): boolean {
  * ownerId 传 null = 不占用（退出多选 / 页面失焦时宿主把状态算成 null 即可）。
  */
 // nm-style: keep-public — React hook 不能内联进组件、也不能收进对象（rules of hooks）；
-// 它是 lib/manager 占用登记的 React 侧写边界，消费方是批量胶囊宿主（ChatTabScreen）。
+// 它是 lib/hooks/common/bottom-capsule-occupancy 占用登记的 React 侧写边界，消费方是批量胶囊宿主（BatchMode）。
 export function useClaimBottomCapsule(ownerId: string | null): void {
     useLayoutEffect(() => {
         if (ownerId == null) {

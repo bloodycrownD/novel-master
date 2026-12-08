@@ -11,7 +11,11 @@
  */
 
 import { Tokenizer } from "@agnai/web-tokenizers";
-import { OpenAiStyleMessageCount, type TokenCountReading, type TokenCounter, type TokenizerFamily } from "@novel-master/core/tokenizer";
+import { type TokenCountReading, type TokenCounter, type TokenizerFamily } from "@novel-master/core/driver/nmtp";
+import { createPromptUsage } from "@novel-master/core/factory";
+
+const promptUsage = createPromptUsage();
+
 import { ApproximationCounter } from "./approximation-counter.js";
 import { WebTokenizerPrompt } from "./web-tokenizer-prompt.js";
 import { TokenizerAssetPaths } from "../logic/tokenizer-asset-paths.js";
@@ -71,7 +75,7 @@ export class WebTokenizerFamilyCounter implements TokenCounter {
         if (instance == null) {
             return this.approximation.countText(text);
         }
-        const wrapped = OpenAiStyleMessageCount.wrapSerializedPromptAsSystemMessage(text);
+        const wrapped = promptUsage.wrapSerializedPromptAsSystemMessage(text);
         return { tokenCount: WebTokenizerPrompt.count((t) => instance.encode(t), [wrapped]), estimated: false };
     }
 }

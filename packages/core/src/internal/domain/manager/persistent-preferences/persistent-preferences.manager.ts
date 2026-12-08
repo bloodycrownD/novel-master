@@ -8,11 +8,11 @@
  * @module domain/manager/persistent-preferences/persistent-preferences.manager
  */
 
-import { AppError, AppErrorOps } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import { Kkv } from "@/internal/common/kkv.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import { Kkv } from "@/api/common/kkv.js";
 import type { KkvService } from "@/internal/domain/model/kkv/kkv.js";
-import { PREF_KEY_CHAT_LLM_STREAM, PREF_KEY_CHAT_SUBAGENT_STREAM, PREF_KEY_CHAT_THINKING_CONTEXT, PREF_KEY_VFS_USER_VFS_UNIFIED_TOOL_TURN, PREFERENCES_MODULE } from "@/internal/domain/model/persistent-preferences/preference-keys.js";
+import { PREF_KEY_CHAT_LLM_STREAM, PREF_KEY_CHAT_SUBAGENT_STREAM, PREF_KEY_CHAT_THINKING_CONTEXT, PREF_KEY_VFS_USER_VFS_UNIFIED_TOOL_TURN, PREFERENCES_MODULE } from "@/api/model/persistent-preferences/preference-keys.js";
 
 /** 布尔偏好配置：新增开关只加一行，公开三元组方法名保持不变（调用方零改动）。 */
 const BOOLEAN_PREFS = {

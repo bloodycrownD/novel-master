@@ -8,7 +8,7 @@
 import React, {useState} from 'react';
 import {Text, View} from 'react-native';
 import {useRoute} from '@react-navigation/native';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import type {RouteProp} from '@react-navigation/native';
 import {AgentEditorForm} from '@/components/agents/AgentEditorForm';
 import {useUnsavedGuard} from '@/lib/hooks/common/useUnsavedGuard';

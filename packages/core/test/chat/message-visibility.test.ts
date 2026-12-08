@@ -8,9 +8,11 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  ChatServiceFactory, TextBlocks, type SessionService  } from "@novel-master/core/chat";
+import { TextBlocks } from "@novel-master/core/model/chat"
+import { type SessionService } from "@novel-master/core/service/chat";
+import {  ChatServiceFactory  } from "@novel-master/core/factory";
 import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import {  Result  } from "@/internal/errors/either.js";
+import {  Result  } from "@/api/common/errors/either.js";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {  DefaultMessageManager  } from "@/internal/domain/manager/chat/message.manager.js";
 import {  SqliteSessionRepository  } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";

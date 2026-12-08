@@ -23,11 +23,11 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Platform} from 'react-native';
-import {type ChatMessageData} from '@novel-master/core/chat';
+import {type ChatMessageData} from '@novel-master/core/model/chat';
 import {ChatConversationBridge} from '@/lib/hooks/chat/ChatConversationBridge'
 import {ChatConversationWebView} from '@/components/chat/ChatConversationWebView';
 import {SnapshotChunkBounds} from '@/lib/logic/chat/snapshot-chunk-bounds'
-import {resetRollbackTiming} from '@/lib/platform/run-timing';
+import {resetRollbackTiming} from '@/lib/utils/run-timing';
 import {
     clearMockWebViewPostMessages,
     mockWebViewPostMessages,
@@ -78,7 +78,7 @@ jest.mock('sanitize-html', () => {
     return fn;
 });
 
-jest.mock('@/lib/service/chat/chat-transcript-telemetry', () => {
+jest.mock('@/lib/logic/chat/chat-transcript-telemetry', () => {
     const legacy = {
     emitChatTranscriptTelemetry: jest.fn(),
 };
@@ -87,7 +87,7 @@ jest.mock('@/lib/service/chat/chat-transcript-telemetry', () => {
 
 // 与 chat-conversation-webview.test.tsx 同款：让步真实排队 setTimeout(0)，
 // 测试可控观察到多片在途窗口。
-jest.mock('@/lib/platform/yield-quantum', () => {
+jest.mock('@/lib/utils/yield-quantum', () => {
     const legacy = {
     createQuantumYield: () => () =>
         new Promise<void>(resolve => {
@@ -396,14 +396,14 @@ describe('快照分片字节预算（T-R3 组件半）', () => {
         tree.unmount();
     });
 
-    it('A-01: 快照 build 预扫两站都打点——build begin 与 prescan done 成对出现', async () => {
-        // 200 条大消息触发 sendSessionSnapshotNow；打点起点必须早于配对上下文
-        // 与分桶量测两段 O(n) 预扫，否则预扫独占段在回滚轴上不可见。
+    it('A-01: 快照 build 全程零 console 输出（[nm-rollback] 打点行已随 mobile 收口退役，不得复辟）', async () => {
+        // 200 条大消息触发 sendSessionSnapshotNow 的完整链路（配对上下文 + 分桶
+        // 量测两段 O(n) 预扫 + 分片 post）保留为行为覆盖；run-timing 的裸 console
+        // 打点行删除后，整条链路在任何窗口状态下都不得再产生 console 输出。
         const logSpy = jest
             .spyOn(console, 'log')
             .mockImplementation(() => undefined);
         try {
-            // 窗口内打点：先 reset 定 t0，避免构造耗时撞上 B-01 的 10s 窗口上限。
             resetRollbackTiming();
             logSpy.mockClear();
 
@@ -418,31 +418,7 @@ describe('快照分片字节预算（T-R3 组件半）', () => {
             const rollbackLines = logSpy.mock.calls
                 .map(call => String(call[0]))
                 .filter(line => line.startsWith('[nm-rollback] snapshot '));
-            const begin = rollbackLines.find(l =>
-                l.startsWith('[nm-rollback] snapshot build begin (msgs=200)'),
-            );
-            const prescan = rollbackLines.find(l =>
-                l.startsWith(
-                    '[nm-rollback] snapshot prescan done (pairing+bucket, chunks=',
-                ),
-            );
-            expect(begin).toBeDefined();
-            expect(prescan).toBeDefined();
-
-            // 两站 elapsed 之差 = 预扫独占耗时。阈值取 2000ms：本机基线在百 ms 级，
-            // 放宽一个数量级只为吸收 CI 抖动，仍能拦住「预扫被挪到起点之外」的回归。
-            const beginMs = Number(/ \+(\d+)ms$/.exec(begin!)![1]);
-            const prescanMs = Number(/ \+(\d+)ms$/.exec(prescan!)![1]);
-            expect(prescanMs - beginMs).toBeGreaterThanOrEqual(0);
-            expect(prescanMs - beginMs).toBeLessThan(2000);
-
-            // 次序：build begin 必须早于首片 post——否则打点又被挪到了预扫之后。
-            const firstChunkPost = rollbackLines.findIndex(l =>
-                l.startsWith('[nm-rollback] snapshot chunk 1/'),
-            );
-            expect(firstChunkPost).toBeGreaterThan(0);
-            expect(rollbackLines.indexOf(begin!)).toBeLessThan(firstChunkPost);
-            expect(rollbackLines.indexOf(prescan!)).toBeLessThan(firstChunkPost);
+            expect(rollbackLines).toEqual([]);
 
             tree.unmount();
         } finally {

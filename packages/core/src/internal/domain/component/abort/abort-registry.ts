@@ -8,8 +8,8 @@
  * @module domain/component/abort/abort-registry
  */
 
-import type { AbortScope } from "@/internal/domain/component/abort/abort-scope.js";
-import type { AbortReason } from "@/internal/errors/outcome.js";
+import type { AbortScope } from "@/api/model/abort/abort-scope.js";
+import type { AbortReason } from "@/api/common/errors/outcome.js";
 
 export class AbortRegistry {
     private readonly scopes = new Map<string, AbortScope>();

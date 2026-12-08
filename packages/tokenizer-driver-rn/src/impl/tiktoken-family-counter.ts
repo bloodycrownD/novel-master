@@ -14,13 +14,17 @@
  * tiktoken 家族 ⇒ 身份来自强制；gpt 系模型（auto 即 tiktoken）不受影响。
  *
  * 取消语义：原生档被取消时桥抛 core `TokenCountCancelledError`，本实现不得
- * 吞成兜底重算（C3）——原样再抛。
+ * 吞成兜底重算（C3）——探针壳记日志后原样再抛。
  *
  * @module tokenizer-driver-rn/impl/tiktoken-family-counter
  */
-import { ChunkCount, OpenAiStyleMessageCount, TokenizerFamilyResolver } from "@novel-master/core/tokenizer";
-import type { TokenCountReading, TokenCounter, TokenizerFamily } from "@novel-master/core/tokenizer";
-import type { TokenCounterFactoryDeps } from "@novel-master/core/nmtp";
+import { TokenizerFamilyResolver } from "@novel-master/core/driver/nmtp";
+import { createPromptUsage } from "@novel-master/core/factory";
+
+const promptUsage = createPromptUsage();
+
+import type { TokenCountReading, TokenCounter, TokenizerFamily } from "@novel-master/core/driver/nmtp";
+import type { TokenCounterFactoryDeps } from "@novel-master/core/driver/nmtp";
 import type { RnTokenEncoding } from "./encoding-cache.js";
 import { EncodingCache } from "./encoding-cache.js";
 import { AndroidNativeBridge } from "../android-native-bridge.js";
@@ -29,7 +33,7 @@ import { CounterShared } from "./counter-shared.js";
 
 /** per-message overhead：core 公式对**空 content** 的包装串计数（空串在增量计数器里短路不调 encode，恰剩 perMessage + w(role) + tail）。 */
 function messageOverhead(encoding: RnTokenEncoding, tiktokenModel: string): number {
-    return OpenAiStyleMessageCount.count(encoding, [OpenAiStyleMessageCount.wrapSerializedPromptAsSystemMessage("")], tiktokenModel);
+    return promptUsage.countOpenAiStyle(encoding, [promptUsage.wrapSerializedPromptAsSystemMessage("")], tiktokenModel);
 }
 
 export class TiktokenFamilyCounter implements TokenCounter {
@@ -50,7 +54,6 @@ export class TiktokenFamilyCounter implements TokenCounter {
      *   绝不 free()）。
      */
     async countText(text: string): Promise<TokenCountReading> {
-        const probe = CounterShared.newProbe();
         const { vendorModelId } = this.deps.model;
         // cr-tok-1 判定（单点）：auto 下模型自身解析不出 tiktoken 家族 ⇒ 身份来自
         // override 强制。两条回退链共用：原生档直编码的也是 cl100k/o200k 词表，
@@ -59,7 +62,7 @@ export class TiktokenFamilyCounter implements TokenCounter {
         // ① 原生档。编码名出界（p50k/r50k 等两表域外）时不发起过桥（cr2-B-08③）；
         // js 表建不起来时 overhead 公式也算不了，整个精确档都进不去——**已知耦合
         // （cr2-B-10）**：overhead 公式单源在 TS 意味着原生路线与 JS 编码表可用性
-        // 强耦合，表缺时即便原生词表就在包内也会落近似。排查「gpt 为何掉
+        // 强耦合，表缺时即便原生词表就在包里也会落近似。排查「gpt 为何掉
         // estimated:true」先查这里；解耦方案（overhead 闭式）留作后续迭代。
         let nativeCount: number | null = null;
         if (AndroidNativeBridge.isTokenizerAvailable()) {
@@ -82,22 +85,26 @@ export class TiktokenFamilyCounter implements TokenCounter {
             }
         }
         if (nativeCount != null) {
-            return { tokenCount: nativeCount, estimated: forced };
+            const reading = { tokenCount: nativeCount, estimated: forced };
+            return reading;
         }
         // ② JS 档：overhead（空 content 包装串计数）+ content 按 ChunkSplitter 块
         // 求和过 manager 注入的 L2 端口（数值与整串口径差 ≤1%，T-TC5）。编码表是
         // 共享单例句柄，绝不 free()，生命周期由缓存层统一持有。
         const encName = Encoding.resolve(vendorModelId);
         const encoding = encName == null ? null : EncodingCache.get(encName);
+        let reading: TokenCountReading;
         if (encoding == null) {
             // ③ 出界（p50k/r50k 等两表域外编码）或表建不起来 → 走 cl100k 兜底并如实
             // 报近似：cl100k 对这些模型只是近似，冒充精确会让压缩阈值跳过 0.85 安全系数。
-            return { tokenCount: ChunkCount.approximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), probe), estimated: true };
+            reading = { tokenCount: promptUsage.countChunksApproximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), CounterShared.newProbe()), estimated: true };
+        } else {
+            try {
+                reading = { tokenCount: messageOverhead(encoding, TokenizerFamilyResolver.toTiktokenModel(vendorModelId)) + promptUsage.countChunksWithCache(text, this.deps.chunks, (t) => encoding.encode(t).length, CounterShared.newProbe()), estimated: forced };
+            } catch {
+                reading = { tokenCount: promptUsage.countChunksApproximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), CounterShared.newProbe()), estimated: true };
+            }
         }
-        try {
-            return { tokenCount: messageOverhead(encoding, TokenizerFamilyResolver.toTiktokenModel(vendorModelId)) + ChunkCount.withCache(text, this.deps.chunks, (t) => encoding.encode(t).length, probe), estimated: forced };
-        } catch {
-            return { tokenCount: ChunkCount.approximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), probe), estimated: true };
-        }
+        return reading;
     }
 }

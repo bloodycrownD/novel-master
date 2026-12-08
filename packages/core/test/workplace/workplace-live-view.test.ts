@@ -5,7 +5,7 @@ import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-ent
 import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteWorkplaceRepository  } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import {  WorkplaceManager  } from "@/internal/domain/manager/workplace/workplace.manager.js";
-import {  DEFAULT_WORKPLACE_DIR_RULE  } from "@/internal/domain/model/workplace/default-dir-rule.js";
+import {  DEFAULT_WORKPLACE_DIR_RULE  } from "@/api/model/workplace/default-dir-rule.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 function createSpyingWorkplaceService(

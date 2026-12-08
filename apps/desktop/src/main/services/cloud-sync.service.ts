@@ -1,5 +1,6 @@
 /**
- * Desktop 云同步服务：组装 CloudSyncCoordinator、S3 驱动与 DbSyncPort。
+ * Desktop 云同步服务：组装协调器依赖、S3 驱动与 DbSyncPort，经 core
+ * CloudSyncService（syncNow/status/remotePaths）执行同步。
  *
  * @module services/cloud-sync.service
  */
@@ -8,15 +9,16 @@ import { createReadStream } from "node:fs";
 import { readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CloudSyncCoordinator, CloudSyncPaths, CloudSyncStatusParser, type CloudSyncConfigInput, type ObjectStoragePort } from "@novel-master/core";
-import { AppError, AppErrorOps, ErrorGuards, Result, type Interrupt } from "@novel-master/core/errors";
-import { AbortError } from "@novel-master/core/abort";
+import { cloudSyncService, type CloudSyncCoordinatorDeps } from "@novel-master/core/service/cloud-sync";
+import { type CloudSyncConfigInput, type ObjectStoragePort } from "@novel-master/core/driver/cloud-sync";
+import { AppError, AppErrorOps, ErrorGuards, Result, type Interrupt } from "@novel-master/core/common";
+import { AbortError } from "@novel-master/core/common";
 import { S3ObjectStorage } from "@novel-master/cloud-sync-driver-s3";
 import type { S3StorageConfig } from "@novel-master/cloud-sync-driver-s3";
 import { HeadBucketCommand, ListObjectsV2Command, S3Client, type S3ClientConfig } from "@aws-sdk/client-s3";
-import type { DesktopNovelMasterRuntime } from "../runtime/types.js";
+import type { DesktopNovelMasterRuntime } from "../runtime/desktop-runtime-singleton.js";
 import { Concurrency, Path } from "@novel-master/core/common";
-import { agentActivity } from "../runtime/agent-activity.js";
+import { agentActivityService as agentActivity } from "@novel-master/core/service/agent";
 import { maintenanceBusy } from "./db-maintenance-busy.js";
 import { CloudSyncConfigStore, type CloudSyncConfigDto, type CloudSyncLocalMeta } from "./cloud-sync-config.store.js";
 
@@ -162,14 +164,14 @@ class DesktopCloudSyncService {
                             forcePathStyle: publicConfig.value.forcePathStyle,
                         };
                         const storage = S3ObjectStorage.create(storageConfig);
-                        const key = CloudSyncPaths.statusKey(publicConfig.value.pathPrefix);
+                        const key = cloudSyncService.remotePaths.statusKey(publicConfig.value.pathPrefix);
                         const head = await storage.head(key);
                         if (!head.exists) {
                             remoteRev = 0;
                         } else {
                             const { body } = await storage.get(key);
                             const parsed = JSON.parse(new TextDecoder().decode(body));
-                            const status = CloudSyncStatusParser.parse(parsed);
+                            const status = cloudSyncService.status(parsed);
                             remoteRev = status.ok ? status.value.rev : 0;
                         }
                     }
@@ -239,7 +241,7 @@ class DesktopCloudSyncService {
             }
             exportTempPath = built.value.exportTempPath;
             importTempPath = built.value.importTempPath;
-            const pulled = await built.value.coordinator.pull({ lastSyncedRev: meta.lastSyncedRev, ...(options?.checkpoint != null ? { checkpoint: options.checkpoint } : {}) });
+            const pulled = await cloudSyncService.syncNow({ kind: "pull", deps: built.value.deps, options: { lastSyncedRev: meta.lastSyncedRev, ...(options?.checkpoint != null ? { checkpoint: options.checkpoint } : {}) } });
             // 错误通道迁移五期：coordinator.pull 沿 Result 回传已知失败。ALREADY_UP_TO_DATE
             // 走下方 catch 分支的同款记账（「已是最新」+ 不换代）；其余 Err 原样上抛给
             // handler 的 catch（formatIpcError 收口），不重复记账。
@@ -336,7 +338,7 @@ class DesktopCloudSyncService {
                 await this.configStore.recordPush(false, meta.error.message).catch(() => undefined);
                 return Result.err(meta.error);
             }
-            const pushed = await built.value.coordinator.push({ lastSyncedRev: meta.value.lastSyncedRev, forceOverwriteRemote: options?.forceOverwriteRemote, ...(options?.checkpoint != null ? { checkpoint: options.checkpoint } : {}) });
+            const pushed = await cloudSyncService.syncNow({ kind: "push", deps: built.value.deps, options: { lastSyncedRev: meta.value.lastSyncedRev, forceOverwriteRemote: options?.forceOverwriteRemote, ...(options?.checkpoint != null ? { checkpoint: options.checkpoint } : {}) } });
             // 已知失败（NEED_PULL_FIRST / LOCK_HELD_BY_OTHER 等）就地补记账后沿
             // Result 上行（错误通道迁移七期，与旧 catch 失败分支同款）；coordinator
             // 侧未知故障仍走 throw 通道。
@@ -375,7 +377,7 @@ class DesktopCloudSyncService {
     private async buildCoordinator(storageOverride?: ObjectStoragePort): Promise<
         Result<
             {
-                coordinator: CloudSyncCoordinator;
+                deps: CloudSyncCoordinatorDeps;
                 exportTempPath: string;
                 importTempPath: string;
             },
@@ -422,10 +424,10 @@ class DesktopCloudSyncService {
             exportSnapshotToPath: async (destPath: string) => {
                 const { DbBackupService } = await import("./db-backup.service.js");
                 const exported = await DbBackupService.exportToPath(runtime, destPath);
-                // nm-throw: keep — 平台强制：DbSyncPort.exportSnapshotToPath 无返回通道；checkpoint 未完成时导出以 failed 返回且不产出文件，
-                // 不抛会让协调器对不存在的文件 stat、报成 ENOENT。
+                // nm-throw: keep — 本项目 core 端口契约：DbSyncPort.exportSnapshotToPath 无返回通道（只有 throw 一条异常通道）；checkpoint 未完成时导出以 failed 返回且不产出文件，
+                // 不抛会让依赖方 core 协调器对不存在的文件 stat、报成 ENOENT。
                 if (exported.kind === "failed") throw exported.error;
-                if (exported.kind !== "completed") throw AbortError.create(); // nm-throw: keep — 平台强制——DbSyncPort.exportSnapshotToPath 无返回通道，取消只能以 AbortError 抛给协调器收编
+                if (exported.kind !== "completed") throw AbortError.create(); // nm-throw: keep — 本项目 core 端口契约——DbSyncPort.exportSnapshotToPath 无返回通道，取消只能以 AbortError 抛给依赖方 core 协调器收编
             },
             importSnapshot: async (bytes: Uint8Array) => {
                 const { DbBackupService } = await import("./db-backup.service.js");
@@ -442,7 +444,7 @@ class DesktopCloudSyncService {
         };
 
         return Result.ok({
-            coordinator: new CloudSyncCoordinator({
+            deps: {
                 storage,
                 dbSync,
                 pathPrefix: publicConfig.value.pathPrefix,
@@ -463,7 +465,7 @@ class DesktopCloudSyncService {
                     const info = await stat(path);
                     return info.size;
                 },
-            }),
+            },
             exportTempPath,
             importTempPath,
         });
@@ -493,12 +495,12 @@ const storageOverrideSlot = { current: undefined as ObjectStoragePort | undefine
 /** 单例槽（模块内 holder，对象管理）：与 runtime 同寿命，换代时整槽重建（见上）。 */
 const serviceSlot = { current: undefined as DesktopCloudSyncService | undefined };
 
-export namespace CloudSyncService {
-    export function setStorageOverrideForTest(storage: ObjectStoragePort | null): void {
+export const CloudSyncService = {
+    setStorageOverrideForTest(storage: ObjectStoragePort | null): void {
         storageOverrideSlot.current = storage ?? undefined;
-    }
+    },
 
-    export async function get(): Promise<Result<DesktopCloudSyncService, AppError>> {
+    async get(): Promise<Result<DesktopCloudSyncService, AppError>> {
         const { DesktopRuntimeSingleton } = await import("../runtime/desktop-runtime-singleton.js");
         const built = await DesktopRuntimeSingleton.get();
         if (!built.ok) return Result.err(built.error);
@@ -507,12 +509,13 @@ export namespace CloudSyncService {
             serviceSlot.current = new DesktopCloudSyncService(runtime);
         }
         return Result.ok(serviceSlot.current);
-    }
+    },
 
     /** 测试用：重置单例与忙碌状态 */
-    export function resetForTest(): void {
+    resetForTest(): void {
         serviceSlot.current = undefined;
         syncBusy.resetForTest();
         storageOverrideSlot.current = undefined;
-    }
-}
+    },
+} as const;
+

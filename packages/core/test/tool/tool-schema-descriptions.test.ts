@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
+import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
 import {  ToolDefinitions  } from "../../src/internal/domain/repo/llm/tool-definitions.js";
 
 describe("ToolDefinitions.fromRegistry parameter descriptions", () => {

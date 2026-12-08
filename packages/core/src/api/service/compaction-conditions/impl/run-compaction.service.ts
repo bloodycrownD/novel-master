@@ -27,18 +27,19 @@
 
 import { DepthSlice } from "@/internal/domain/component/depth/depth-slice.js";
 import { HideMessageRange } from "@/internal/domain/manager/depth/resolve-hide-message-range.manager.js";
-import { DEFAULT_HIDE_START_DEPTH } from "@/internal/domain/model/compaction-conditions/compaction-conditions.js";
-import type { LongTaskHooks } from "@/internal/domain/component/abort/abort-scope.js";
-import { SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
+import { DEFAULT_HIDE_START_DEPTH } from "@/api/model/compaction-conditions/compaction-conditions.js";
+import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
+import { SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import type { DefaultMessageManager } from "@/internal/domain/manager/chat/message.manager.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { LogFactory } from "@/api/common/log/logger.js";
+import type { CompactionRunService } from "../port/compaction-run.port.js";
 
 const log = LogFactory.create("compaction.run");
 
 /** 压缩触发来源：手动（用户点「压缩上下文」）vs 自动（agent 回合中段条件压缩）。 */
-type CompactionTrigger = "manual" | "auto";
+export type CompactionTrigger = "manual" | "auto";
 
 /**
  * 压缩消费的消息读删窄切片（MessageManager 三成员：消息头投影、按序全量读、
@@ -54,7 +55,7 @@ export interface RunCompactionDeps {
 }
 
 /** runCompaction 的调用参数。 */
-interface RunCompactionParams {
+export interface RunCompactionParams {
     readonly sessionId: string;
     /** hide-message 起始深度（tail 0 = newest），缺省按 {@link DEFAULT_HIDE_START_DEPTH}。 */
     readonly hideStartDepth?: number;
@@ -81,7 +82,7 @@ interface RunCompactionParams {
  * `{ ok: false }` 分不出「取消」与「真失败」，中断单独收
  * `{ ok: false, cancelled: true }`（IPC 边界据此转 `IPC_ABORTED`）。
  */
-interface RunCompactionResult {
+export interface RunCompactionResult {
     readonly ok: boolean;
     readonly cancelled?: true;
 }
@@ -165,3 +166,9 @@ export const Compaction = {
         return hooks?.checkpoint?.() == null ? null : { ok: false, cancelled: true };
     },
 } as const;
+
+/** 压缩执行服务（`@novel-master/core/service/compaction-conditions` 出口）：逐字转调 Compaction.run 本体（layer-exports-plan §4-40）。 */
+export const DefaultCompactionRunService: CompactionRunService = {
+    runCompaction: (deps, options) => Compaction.run(deps, options),
+};
+

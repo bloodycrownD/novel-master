@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  Result  } from "../../src/internal/errors/either.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
 import {  DefaultModelRequestService  } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import type { LlmChatRequest, LlmProtocolAdapter } from "../../src/internal/domain/repo/llm/port/adapter.port.js";
 import type { ProviderRepository } from "../../src/internal/domain/repo/provider/port/provider.port.js";
@@ -8,7 +8,7 @@ import type { SavedModelRepository } from "../../src/internal/domain/repo/provid
 import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
 import type { DefaultModelRetryPolicyService } from "../../src/internal/domain/manager/provider/model-retry-policy.manager.js";
 import {  DefaultSavedModelSettings  } from "../../src/internal/domain/manager/provider/default-saved-model-settings.manager.js";
-import type { SavedModelSettings } from "../../src/internal/domain/model/provider/saved-model-settings.js";
+import type { SavedModelSettings } from "@/api/model/provider/saved-model-settings.js";
 
 const secretStore: SecretStore = {
     get: async () => "k",

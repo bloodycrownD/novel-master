@@ -1,6 +1,6 @@
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
-import type { LlmProvider } from "../../../model/provider/provider.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
+import type { LlmProvider } from "@/api/model/provider/provider.js";
 
 export interface ProviderRepository {
     list(): Promise<Result<LlmProvider[], AppError>>;

@@ -18,10 +18,11 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  NovelMasterBootstrap, TdbcOpen, type TdbcConnection  } from "@novel-master/core";
+import { NovelMasterBootstrap } from "@novel-master/core"
+import { TdbcOpen, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  BASELINE_MIGRATION_IDS, SCHEMA_BOOT_VERSION  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
-import {  ErrorMessage  } from "../../src/internal/i18n/error-message.js";
+import {  ErrorMessage  } from "../../src/api/common/i18n/error-message.js";
 import {  SchemaMigrationsTable  } from "../../src/internal/bootstrap/schema-migrations/schema-migrations-table.js";
 import {  execLegacyVfsEntryTable  } from "./helpers/legacy-db-fixtures.js";
 
@@ -67,7 +68,7 @@ describe("idx_vfs_entry_content_hash schema 升级（W1-P0）", () => {
     it("新建库 bootstrap 后由 align 后收口点建出 content_hash 索引", async () => {
         const conn = await openInMemoryConnection();
         try {
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
 
             const indexSql = await sqliteMasterSql(conn, "index", INDEX_NAME);
             assert.ok(indexSql != null, `${INDEX_NAME} 索引应随 bootstrap 收口点建出`);
@@ -84,12 +85,12 @@ describe("idx_vfs_entry_content_hash schema 升级（W1-P0）", () => {
         try {
             // 模拟「已升版到上一代」的老库：完整 bootstrap 后删索引、把
             // user_version 钉回 SCHEMA_BOOT_VERSION - 1，下次 bootstrap 走慢路径。
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
             await conn.execute(`DROP INDEX IF EXISTS ${INDEX_NAME}`);
             await conn.execute(`PRAGMA user_version = ${SCHEMA_BOOT_VERSION - 1}`);
             assert.equal(await indexExists(conn), false);
 
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
 
             assert.equal(
                 await indexExists(conn),
@@ -105,7 +106,7 @@ describe("idx_vfs_entry_content_hash schema 升级（W1-P0）", () => {
     it("已升版库再 bootstrap 走快路径，DDL 不重跑（删索引后不重建）", async () => {
         const conn = await openInMemoryConnection();
         try {
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
             // 版本保持 SCHEMA_BOOT_VERSION 不动，仅删索引——再 bootstrap 走快路径
             // 跳过全部 DDL，索引不应被重建（快路径「不建」的直证；真实库里该形态
             // 只会来自外部改动，快路径的合同就是信任 user_version；分支内测试机
@@ -113,7 +114,7 @@ describe("idx_vfs_entry_content_hash schema 升级（W1-P0）", () => {
             await conn.execute(`DROP INDEX IF EXISTS ${INDEX_NAME}`);
             assert.equal(await readUserVersion(conn), SCHEMA_BOOT_VERSION);
 
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
 
             assert.equal(
                 await indexExists(conn),
@@ -129,7 +130,7 @@ describe("idx_vfs_entry_content_hash schema 升级（W1-P0）", () => {
     it("blob 触发器守卫同款的 head 引用反查命中 content_hash 索引", async () => {
         const conn = await openInMemoryConnection();
         try {
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
 
             // blob 触发器 DELETE/UPDATE 守卫子查询同款谓词（NOT EXISTS 反查
             // vfs_entry.content_hash；全局发号新表按 version 寻址，无 entry_id 列）。
@@ -163,7 +164,7 @@ describe("idx_vfs_entry_content_hash schema 升级（W1-P0）", () => {
             await execLegacyVfsEntryTable(conn);
 
             await assert.rejects(
-                () => NovelMasterBootstrap.bootstrap(conn),
+                () => NovelMasterBootstrap.init(conn),
                 (error: unknown) => resolvesBaselineTooOld(error),
                 "legacy vfs_entry 应由基线检查拦下并给出升级提示"
             );
@@ -189,7 +190,7 @@ describe("idx_vfs_entry_content_hash schema 升级（W1-P0）", () => {
             );
 
             await assert.rejects(
-                () => NovelMasterBootstrap.bootstrap(conn),
+                () => NovelMasterBootstrap.init(conn),
                 (error: unknown) => resolvesBaselineTooOld(error),
                 "已登记 baseline id 的 legacy vfs_entry 库也应给出升级提示（而非 no such column）"
             );

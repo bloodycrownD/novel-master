@@ -32,10 +32,11 @@
  * @module domain/repo/tokenizer/prompt-whole-cache
  */
 
-import { PROMPT_WHOLE_CACHE_KEY, SESSION_KKV_DOMAIN_TOKEN_CHUNKS } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { PROMPT_WHOLE_CACHE_KEY, SESSION_KKV_DOMAIN_TOKEN_CHUNKS } from "@/api/model/session-kkv/session-kkv-domains.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { TokenCounterKind } from "@/internal/domain/model/tokenizer/tokenizer-family.js";
+import { SeedOnceKkv } from "@/internal/domain/repo/tokenizer/seed-once-kkv.js";
 
 const log = LogFactory.create("tokenizer.prompt-whole-cache");
 
@@ -228,32 +229,18 @@ export const promptWholeCache = {
    * 锁死整个进程内该会话的 L1 续命。
    */
     async seedFromKkv(sessionKkv: SessionKkvService | null | undefined, sessionId: string): Promise<number> {
-        if (sessionKkv == null) {
-            return 0;
-        }
-        if (seededSessions.has(sessionId)) {
-            return 0;
-        }
-        // 先登记再 await：并发调用也只发一次读（同一行读两遍没有意义）。
-        seededSessions.add(sessionId);
-        let raw: string | null;
-        try {
-            raw = await sessionKkv.get(sessionId, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, PROMPT_WHOLE_CACHE_KEY);
-        } catch (error) {
-            log.warn("promptWhole KKV 读取失败，按无种子处理", { error });
-            // 撤销登记：读失败是瞬时的，不撤销则本进程内该会话永远失去 L1 种子。
-            seededSessions.delete(sessionId);
-            return 0;
-        }
-        const items = parsePersistPayload(raw);
+        const items = await SeedOnceKkv.read({
+            sessionKkv,
+            sessionId,
+            seededSessions,
+            cacheKey: PROMPT_WHOLE_CACHE_KEY,
+            log,
+            warnText: "promptWhole KKV 读取失败，按无种子处理",
+            parse: parsePersistPayload,
+            // 「行存在但坏」时同步清掉该会话的持久化表（在撤销登记之前，时序原样）。
+            onParseFailure: () => persistedItems.delete(sessionId),
+        });
         if (items == null) {
-            persistedItems.delete(sessionId);
-            // 只有「行存在但坏」才撤销登记（与 L2 同款，别把这个 bug
-            // 复刻到 L1）：行不存在 = 该会话还没落过盘，本来就没东西可 seed，撤销
-            // 等于把 seed-once 整个废掉（此后每轮都白读一次）。
-            if (raw != null && raw.length > 0) {
-                seededSessions.delete(sessionId);
-            }
             return 0;
         }
         for (const [hash16, scope, count, kind] of items) {
@@ -271,6 +258,8 @@ export const promptWholeCache = {
    * 取走 pending 写、合并进该会话的持久化表（新条目置顶、按 hash+scope 去重、
    * 上限 16 条）并覆盖写 KKV。payload 无变化（本轮全是 L1 命中、无新条目）
    * 时不写库。fire-and-forget：写失败只 warn（缓存持久化不打断计数路径）。
+   *
+   * nm-style: keep-public — 模块级 pendingWrites 队列与 persistedItems 持久化表的写侧收口（取走-合并-覆盖写三段时序 + fire-and-forget 失败只 warn 的容错口径）由本方法承载；唯一生产调用方 prompt-usage.service 的回合末尾单点消费，5 处测试经它钉合并/去重/上限。
    */
     persistPendingWrites(sessionKkv: SessionKkvService | null | undefined, sessionId: string): void {
         const batch = pendingWrites.splice(0, pendingWrites.length);

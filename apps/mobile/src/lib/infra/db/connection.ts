@@ -2,13 +2,17 @@
  * Single SQLite connection for mobile (VFS + SKSP share one DB).
  */
 import {AppState} from 'react-native';
-import {NovelMasterBootstrap, TdbcOpen, type TdbcConnection} from '@novel-master/core';
-import {AppError, Result} from '@novel-master/core/errors';
+import {NovelMasterBootstrap} from '@novel-master/core';
+import {TdbcOpen, type TdbcConnection} from '@novel-master/core/driver/tdbc';
+import {AppError, Result} from '@novel-master/core/common';
 import {OpSqliteNativeRegister} from '@novel-master/tdbc-driver-op-sqlite/native';
 import {SkspAndroidRegister} from '@novel-master/sksp-android';
 import {TokenizerRnRegister} from '@novel-master/tokenizer-driver-rn/native';
 import {MOBILE_TDBC_URL} from './constants';
 import {MobileDatabaseFilePath} from './db-file-path';
+import {AppLog} from '../../utils/app-log';
+
+const log = AppLog.create('db');
 
 /** 单例连接槽（模块内 holder，对象管理）：共享连接、初始化中的 Promise 与导入换库闸门。 */
 const connectionSlot = {
@@ -26,11 +30,11 @@ export const MobileDb = {
    * （JSI 异常、路径不可写、disk I/O error 等）包在 cause 里，UI 只显示主文案。
    */
     logCauseChain: (label: string, err: unknown): void => {
-        console.error(`[nm-boot] ${label} 失败:`, err);
+        log.error(`${label} 失败`, {error: err});
         let cause: unknown = err instanceof Error ? err.cause : undefined;
         let depth = 0;
         while (cause && depth < 5) {
-            console.error(`[nm-boot] ${label} cause[${depth}]:`, cause);
+            log.error(`${label} cause[${depth}]`, {error: cause});
             cause = cause instanceof Error ? cause.cause : undefined;
             depth++;
         }
@@ -53,6 +57,37 @@ export const MobileDb = {
         OpSqliteNativeRegister.register(undefined, () => AppState.currentState === 'background');
     },
 
+    /** 首次 open 的业务体：注册驱动 → TdbcOpen → bootstrap → 缓存路径；initPromise 槽位保证并发只跑一次。 */
+    openConnection: async (): Promise<TdbcConnection> => {
+        MobileDb.registerMobileOpSqliteDriver();
+        SkspAndroidRegister.register();
+        TokenizerRnRegister.register();
+        let c: TdbcConnection;
+        try {
+            c = await TdbcOpen.open(MOBILE_TDBC_URL, {driver: 'op-sqlite'});
+        } catch (openErr: unknown) {
+            MobileDb.logCauseChain('open', openErr);
+            // nm-throw: keep — 与 core tdbc 驱动层的边界：TdbcOpen.open（op-sqlite）失败只以 throw 报错（core 驱动契约，无 Result 通道）；本层补 cause 链日志后原样透传，由调用方（bootstrap catch / 备份回滚 catch）统一收口
+            throw openErr;
+        }
+        try {
+            await NovelMasterBootstrap.init(c);
+        } catch (bootErr: unknown) {
+            MobileDb.logCauseChain('bootstrap', bootErr);
+            // 此时 connectionSlot.conn 还没赋值，MobileDb.closeMobileConnection() 里的 connectionSlot.conn?.close()
+            // 关不到这条连接；不在这里手动 close，局部变量 c 持有的已打开连接
+            // 会随 throw 一起丢弃，文件句柄和 WAL 锁随之泄漏——Android 上重试
+            // 重新 open 同一个库时，新旧连接可能互相锁死。close 本身失败不掩盖
+            // 原始的 bootstrap 错误，所以吞掉它的异常。
+            await c.close().catch(() => {});
+            // nm-throw: keep — 与 core 装配层的边界：NovelMasterBootstrap.init 失败只以 throw 报错（core 装配契约，无 Result 通道）；本层补 cause 链日志并关掉已打开的连接后原样透传，由调用方（bootstrap catch / 备份回滚 catch）统一收口
+            throw bootErr;
+        }
+        await MobileDatabaseFilePath.probeAndCache();
+        connectionSlot.conn = c;
+        return c;
+    },
+
     /** Opens (once) the app DB with core bootstrap and SKSP Android driver. */
     getMobileConnection: async (): Promise<TdbcConnection> => {
         if (connectionSlot.conn) {
@@ -63,35 +98,7 @@ export const MobileDb = {
             return MobileDb.getMobileConnection();
         }
         if (!connectionSlot.initPromise) {
-            connectionSlot.initPromise = (async () => {
-                MobileDb.registerMobileOpSqliteDriver();
-                SkspAndroidRegister.register();
-                TokenizerRnRegister.register();
-                let c: TdbcConnection;
-                try {
-                    c = await TdbcOpen.open(MOBILE_TDBC_URL, {driver: 'op-sqlite'});
-                } catch (openErr: unknown) {
-                    MobileDb.logCauseChain('open', openErr);
-                    // nm-throw: keep — TdbcOpen/op-sqlite 驱动的平台异常：catch 只补 cause 链日志后原样透传，失败通道由调用方（bootstrap catch / 备份回滚 catch）统一收口
-                    throw openErr;
-                }
-                try {
-                    await NovelMasterBootstrap.bootstrap(c);
-                } catch (bootErr: unknown) {
-                    MobileDb.logCauseChain('bootstrap', bootErr);
-                    // 此时 connectionSlot.conn 还没赋值，MobileDb.closeMobileConnection() 里的 connectionSlot.conn?.close()
-                    // 关不到这条连接；不在这里手动 close，局部变量 c 持有的已打开连接
-                    // 会随 throw 一起丢弃，文件句柄和 WAL 锁随之泄漏——Android 上重试
-                    // 重新 open 同一个库时，新旧连接可能互相锁死。close 本身失败不掩盖
-                    // 原始的 bootstrap 错误，所以吞掉它的异常。
-                    await c.close().catch(() => {});
-                    // nm-throw: keep — NovelMasterBootstrap 的平台异常：catch 只补 cause 链日志并清完连接后原样透传，失败通道由调用方（bootstrap catch / 备份回滚 catch）统一收口
-                    throw bootErr;
-                }
-                await MobileDatabaseFilePath.probeAndCache();
-                connectionSlot.conn = c;
-                return c;
-            })();
+            connectionSlot.initPromise = MobileDb.openConnection();
         }
         return connectionSlot.initPromise;
     },

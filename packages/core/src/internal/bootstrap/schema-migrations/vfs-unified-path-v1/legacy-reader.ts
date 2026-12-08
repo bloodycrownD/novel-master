@@ -9,7 +9,7 @@
  * @module bootstrap/schema-migrations/vfs-unified-path-v1/legacy-reader
  */
 
-import { assert } from "@/internal/common/assert.js";
+import { assert } from "@/api/common/assert.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import type { SqlValue } from "@/internal/infra/tdbc/types.js";
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";

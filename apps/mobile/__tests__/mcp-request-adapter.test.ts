@@ -17,8 +17,8 @@
  */
 
 import {NativeSseAbortError} from '@novel-master/llm-sse-native';
-import type {LlmNativeRequestFn} from '../src/lib/service/providers/llm-native-fetch-shim';
-import {McpNativeRequestError, McpRequestAdapter, type McpRequestInput} from '../src/lib/service/mcp/mcp-request-adapter';
+import type {LlmNativeRequestFn} from '../src/lib/utils/llm-native-fetch-shim';
+import {McpNativeRequestError, McpRequestAdapter, type McpRequestInput} from '../src/lib/logic/mcp/mcp-request-adapter';
 
 /** native request / 回落 fetch 迟到 settle 用的 deferred（测取消时序）。 */
 function createDeferred<T>() {

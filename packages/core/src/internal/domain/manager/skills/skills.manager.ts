@@ -14,30 +14,32 @@
 
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
-import type { VfsListEntry } from "@/internal/domain/model/vfs/vfs-list-entry.js";
-import type { LongTaskHooks } from "@/internal/domain/component/abort/abort-scope.js";
-import { assert } from "@/internal/common/assert.js";
+import type { VfsListEntry } from "@/api/model/vfs/vfs-list-entry.js";
+import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
+import { assert } from "@/api/common/assert.js";
 import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { LogFactory } from "@/internal/infra/log/logger.js";
+import { LogFactory } from "@/api/common/log/logger.js";
 
-import { AppError, AppErrorOps } from "@/internal/errors/app-error.js";
-import { ErrorGuards } from "@/internal/errors/guards.js";
-import { Result } from "@/internal/errors/either.js";
-import { Path } from "@/internal/common/path.js";
-import type { Outcome } from "@/internal/errors/outcome.js";
-import type { CoreMessageDescriptor } from "@/internal/i18n/keys.js";
-import { BUILTIN_SKILL_NAMES } from "@/internal/bootstrap/skills/seed-builtin-skills.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
+import { ErrorGuards } from "@/api/common/errors/guards.js";
+import { Result } from "@/api/common/errors/either.js";
+import { Path } from "@/api/common/path.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
+import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
+import { BUILTIN_SKILL_NAMES } from "@/api/model/skills/builtin-skill-names.js";
 import { SkillFrontMatter } from "@/internal/domain/component/skills/parse-skill-front-matter.js";
-import { SKILL_ENTRY_FILE, SkillPaths } from "@/internal/domain/component/skills/skill-paths.js";
-import { SKILLS_ROOT, VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";
+import { SkillPaths } from "@/internal/domain/component/skills/skill-paths.js";
+
+import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-entry-file.js";
+import { SKILLS_ROOT, VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { SkillFrontMatterValues } from "@/internal/domain/component/skills/with-skill-front-matter-values.js";
 import { EffectiveSkills } from "@/internal/domain/component/effective-skills/effective-skills.js";
-import type { EffectiveSkill } from "@/internal/domain/component/effective-skills/effective-skills.js";
-import type { SkillDomain } from "@/internal/domain/model/skills/skill.schema.js";
-import { SkillName } from "@/internal/domain/model/skills/skill-name.js";
+import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
+import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
+import { SkillName } from "@/api/model/skills/skill-name.js";
 import { SqliteSkillRegisterRepository } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
 import type { SkillRegisterRepository } from "@/internal/domain/repo/skills/port/skill-register.port.js";
 import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
@@ -111,15 +113,6 @@ function assertValidSkillName(name: string): Result<void, AppError> {
 /** writeSkillFile 的返回通道（端口契约）。 */
 type WriteSkillResult = Promise<Result<{ version: number }, AppError>>;
 
-/** 写路径 NOT_FOUND 转换的探测参数：原错误 + 命中域定位（另一域存在性探测所需全量上下文）。 */
-type SkillNotFoundProbeParams = {
-    readonly error: unknown;
-    readonly name: string;
-    readonly path: string;
-    readonly domain: SkillDomain;
-    readonly projectId?: string;
-};
-
 /**
  * Default {@link SkillService}。
  */
@@ -139,49 +132,6 @@ export class SkillsManager {
             return Result.err(new AppError("SKILL_MISSING_PROJECT_ID", { descriptor: { key: "error.skill.missing_project_id", params: { skill_name: "" } }, skillName: "" }));
         }
         return Result.ok(VfsRoots.skillRoot("project", projectId));
-    }
-
-    /**
-   * 写路径的 NOT_FOUND 转成可操作文案。
-   *
-   * WHY：edit/write 的域由调用方显式给，失败通常是「域选错」而非「技能不存在」。
-   * 裸 VfsError 会把 `Path not found: /meta/skills/...` 抛给调用方，既泄漏内部
-   * 逻辑路径，也看不出该补 domain 参数——模型据此无法自我修复。
-   *
-   * 另一域探测是三态：`true/false` = 存在/不存在；`null` = **无法确认**（project
-   * 域缺 projectId 时无从探测）。把「查不了」说成「没有」会误导调用方去错误的
-   * 方向新建，所以三态不可并成两态。
-   */
-    // nm-style: keep-local — 独立 IO 管线：另一域存在性三态探测（vfs.read 跨域查证）+
-    // 不变量 assert（仅处理 VFS_NOT_FOUND 写失败，两个调用点已先行守卫）+ hint 三分支
-    // 文案装配（spec G1.4），内联会让 writeSkillFile 同时承担写主链与探测管线。
-    private async toWriteNotFoundError(p: SkillNotFoundProbeParams): Promise<AppError<"SKILL_NOT_FOUND">> {
-        const { error, name, path, domain, projectId } = p;
-        // nm-throw: keep — 不变量破坏（调用方传非 VFS_NOT_FOUND 属调用侧编程错误，两个调用点已先行守卫），按总纲走 assert/AssertionError，不占产品码。
-        assert(AppErrorOps.is(error, "VFS_NOT_FOUND"), "toWriteNotFoundError 仅处理 VFS_NOT_FOUND 的写失败");
-        const otherDomain: SkillDomain = domain === "global" ? "project" : "global";
-        let exists: boolean | null;
-        if (otherDomain === "project" && (projectId == null || projectId.length === 0)) {
-            exists = null;
-        } else {
-            // 错误通道迁移四期适配：vfs.read 已改返回 Result、不再以 throw 报 NOT_FOUND——
-            // 旧的 try/catch 判定会永远走 return true（探测恒真），错误提示「切另一域」。
-            const otherRoot = this.skillRootOf(otherDomain, projectId);
-            exists = otherRoot.ok ? (await this.deps.vfs.read(`${otherRoot.value}/${name}/${path}`)).ok : null;
-        }
-        // 写失败文案必须带命中域与另一域存在性（hint 嵌套 descriptor，spec G1.4）：
-        // 裸 VFS 的 `Path not found: /meta/skills/...` 既认不出是域选错，也无从知道
-        // 该补什么。exists: null 表示**无法确认**另一域（如未提供 projectId），
-        // 此时不得断言该域没有该技能 → probe_failed hint。
-        let hint: CoreMessageDescriptor;
-        if (exists === true) {
-            hint = { key: "error.skill.not_found_in_domain_hint.other_domain", params: { other_domain: otherDomain } };
-        } else if (exists === false) {
-            hint = { key: "error.skill.not_found_in_domain_hint.neither_domain", params: { domain, other_domain: otherDomain } };
-        } else {
-            hint = { key: "error.skill.not_found_in_domain_hint.probe_failed", params: { other_domain: otherDomain } };
-        }
-        return new AppError("SKILL_NOT_FOUND", { descriptor: { key: "error.skill.not_found_in_domain", params: { name, domain, path, hint } }, skillName: name, path, domain });
     }
 
     async listSkills(scope: SkillListScope, hooks?: LongTaskHooks): Promise<Outcome<SkillListItem[]>> {
@@ -299,11 +249,10 @@ export class SkillsManager {
 
     /**
      * read 显式指定域却没找到时的报错语义已内联进 readSkillFile（单点调用）：
-     * 文案点名「在该域不存在」，并附另一域的存在性（三态，同 toWriteNotFoundError：
-     * null = 无法确认）。读与写的提示语不同——写提示「可在该域新建」，读只提示
-     * 「去另一域读」。
+     * 文案点名「在该域不存在」，并附另一域的存在性（三态，与 writeSkillFile 内联的
+     * 写侧探测同形：null = 无法确认）。读与写的提示语不同——写提示「可在该域新建」，
+     * 读只提示「去另一域读」。
      */
-
     async readSkillFile(domain: SkillDomain | undefined, name: string, path?: string, projectId?: string): Promise<Result<SkillFileContent, AppError>> {
         // 技能名不得含 `/`（防路径拼接逃逸；read 等只做该项弱校验）。
         if (name.includes("/")) {
@@ -380,9 +329,38 @@ export class SkillsManager {
         if (written.ok) {
             return Result.ok(written.value);
         }
-        // 非「文件不存在」的写失败原样交回（toWriteNotFoundError 只负责 VFS_NOT_FOUND 的三态探测加工）。
+        // 非「文件不存在」的写失败原样交回（只加工 VFS_NOT_FOUND）。
         if (!AppErrorOps.is(written.error, "VFS_NOT_FOUND")) return Result.err(written.error);
-        return Result.err(await this.toWriteNotFoundError({ error: written.error, name, path: rel.value, domain, projectId }));
+        // 写路径 NOT_FOUND 转可操作文案（原 toWriteNotFoundError 内联；read 侧同语义
+        // 已内联进 readSkillFile）：edit/write 的域由调用方显式给，失败通常是「域选错」
+        // 而非「技能不存在」——裸 VfsError 会把 `Path not found: /meta/skills/...` 抛给
+        // 调用方，既泄漏内部逻辑路径，也看不出该补 domain 参数，模型据此无法自我修复。
+        // 另一域探测是三态：`true/false` = 存在/不存在；`null` = **无法确认**（project
+        // 域缺 projectId 时无从探测）。把「查不了」说成「没有」会误导调用方去错误的
+        // 方向新建，所以三态不可并成两态。
+        const otherDomain: SkillDomain = domain === "global" ? "project" : "global";
+        let exists: boolean | null;
+        if (otherDomain === "project" && (projectId == null || projectId.length === 0)) {
+            exists = null;
+        } else {
+            // 错误通道迁移四期适配：vfs.read 已改返回 Result、不再以 throw 报 NOT_FOUND——
+            // 旧的 try/catch 判定会永远走 return true（探测恒真），错误提示「切另一域」。
+            const otherRoot = this.skillRootOf(otherDomain, projectId);
+            exists = otherRoot.ok ? (await this.deps.vfs.read(`${otherRoot.value}/${name}/${rel.value}`)).ok : null;
+        }
+        // 写失败文案必须带命中域与另一域存在性（hint 嵌套 descriptor，spec G1.4）：
+        // 裸 VFS 的 `Path not found: /meta/skills/...` 既认不出是域选错，也无从知道
+        // 该补什么。exists: null 表示**无法确认**另一域（如未提供 projectId），
+        // 此时不得断言该域没有该技能 → probe_failed hint。
+        let hint: CoreMessageDescriptor;
+        if (exists === true) {
+            hint = { key: "error.skill.not_found_in_domain_hint.other_domain", params: { other_domain: otherDomain } };
+        } else if (exists === false) {
+            hint = { key: "error.skill.not_found_in_domain_hint.neither_domain", params: { domain, other_domain: otherDomain } };
+        } else {
+            hint = { key: "error.skill.not_found_in_domain_hint.probe_failed", params: { other_domain: otherDomain } };
+        }
+        return Result.err(new AppError("SKILL_NOT_FOUND", { descriptor: { key: "error.skill.not_found_in_domain", params: { name, domain, path: rel.value, hint } }, skillName: name, path: rel.value, domain }));
     }
 
     async setDisabled(scope: SkillListScope, name: string, disabled: boolean): Promise<Result<void, AppError>> {

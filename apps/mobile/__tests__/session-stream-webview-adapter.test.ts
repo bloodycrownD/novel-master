@@ -9,7 +9,7 @@
  * 另断言旧 stream-delta 分支已删、未知载荷被忽略。
  */
 import {describe, expect, it, jest} from '@jest/globals';
-import {SessionStreamWebviewAdapter} from '@/lib/service/chat/session-stream-webview-adapter'
+import {SessionStreamWebviewAdapter} from '@/lib/logic/chat/session-stream-webview-adapter'
 
 function createWebHandle() {
     const pushStream = jest.fn();

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AnthropicToolNames  } from "../../../src/internal/infra/llm-protocol/logic/anthropic-tool-names.js";
+import {  AnthropicAdapter  } from "../../../src/internal/domain/repo/llm/anthropic.adapter.js";
 
 describe("anthropic tool name wire encoding", () => {
     it("leaves wire-safe names unchanged", () => {
@@ -17,8 +18,13 @@ describe("anthropic tool name wire encoding", () => {
         assert.equal(AnthropicToolNames.toolsNeedWireEncoding(["read"]), false);
     });
 
-    it("round-trips canonical names", () => {
-        const wire = AnthropicToolNames.createWire(["foo.bar", "read"]);
+    it("round-trips canonical names via adapter wire mapping", () => {
+        const req = {
+            tools: [{ name: "foo.bar" }, { name: "read" }],
+            scope: { signal: new AbortController().signal },
+        } as unknown as Parameters<typeof AnthropicAdapter.resolveToolNameWire>[0];
+        const wire = AnthropicAdapter.resolveToolNameWire(req);
+        assert.ok(wire, "dotted tool names must activate wire encoding");
         assert.equal(wire.toWire("foo.bar"), "foo_bar");
         assert.equal(wire.fromWire("foo_bar"), "foo.bar");
         assert.equal(wire.fromWire("read"), "read");

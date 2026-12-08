@@ -11,11 +11,11 @@
  * `streamRows` 本身 copy-on-write（只在内容变化时换引用），metric/usage tick
  * 不会打穿宿主 memo。
  */
-import type {SessionStreamMessageProjection} from '@/lib/service/chat/session-stream-unit';
-import type {SessionStreamUnitView} from '@/lib/service/chat/session-stream-unit';
-import type {TranscriptRow} from '../../../lib/service/chat/ChatTranscriptBridge';
-import type {TranscriptStreamingMessage} from '../../../lib/service/chat/ChatTranscriptBridge';
-import type {TranscriptToolView} from '../../../lib/service/chat/ChatTranscriptBridge';
+import type {SessionStreamMessageProjection} from '@/lib/service/chat/port/session-stream-unit-manager.port';
+import type {SessionStreamUnitView} from '@/lib/service/chat/port/session-stream-unit-manager.port';
+import type {TranscriptRow} from '@/lib/model/chat/ChatTranscriptBridge';
+import type {TranscriptStreamingMessage} from '@/lib/model/chat/ChatTranscriptBridge';
+import type {TranscriptToolView} from '@/lib/model/chat/ChatTranscriptBridge';
 import {StreamTailHtml} from './prepare-stream-tail-html';
 
 /** 无流式行时的稳定空数组（避免消费者拿到新引用）。 */
@@ -51,27 +51,27 @@ const lastProjectionMemo = {
     output: EMPTY_STREAMING_ROWS as StreamingRows,
 };
 
-export namespace TranscriptStreamProjection {
-    /** service 层工具投影 → 桥层工具投影（同形结构，显式搬字段避免越层扩展）。 */
-    function toBridgeTool(tool: {
-        readonly toolUseId: string;
-        readonly name: string;
-        readonly input: Record<string, unknown>;
-        readonly status: string;
-    }): TranscriptToolView {
-        return {
-            toolUseId: tool.toolUseId,
-            name: tool.name,
-            input: tool.input,
-            status: tool.status,
-        };
-    }
+/** service 层工具投影 → 桥层工具投影（同形结构，显式搬字段避免越层扩展）。 */
+function toBridgeTool(tool: {
+    readonly toolUseId: string;
+    readonly name: string;
+    readonly input: Record<string, unknown>;
+    readonly status: string;
+}): TranscriptToolView {
+    return {
+        toolUseId: tool.toolUseId,
+        name: tool.name,
+        input: tool.input,
+        status: tool.status,
+    };
+}
 
+export const TranscriptStreamProjection = {
     /**
    * `unitView.streamRows` → 宿主 `streamingRows`（spec §2.1.2 投影规则由 unit 负责，
    * 本函数只做结构化映射 + 引用稳定）。`null` / 无投影返回稳定空数组。
    */
-    export function buildStreamingRows(unitView: UnitView): StreamingRows {
+    buildStreamingRows: (unitView: UnitView): StreamingRows => {
         const input = unitView?.streamRows ?? EMPTY_STREAMING_ROWS;
         const cached = streamingRowsCache.get(input);
         if (cached != null) {
@@ -108,7 +108,7 @@ export namespace TranscriptStreamProjection {
         lastProjectionMemo.input = input;
         lastProjectionMemo.output = output;
         return output;
-    }
+    },
 
     /**
    * 把 DB 行改写成流式行身份（I5）：只处理**命中映射的 assistant 行**——
@@ -116,7 +116,7 @@ export namespace TranscriptStreamProjection {
    * 历史行、user 行与未命中的 assistant 行原样保留；空映射直接原样返回
    * （回滚开关等价面，T-SP33）。
    */
-    export function applyStreamRowIds(rows: Rows, ids: RowIds): Rows {
+    applyStreamRowIds: (rows: Rows, ids: RowIds): Rows => {
         if (ids.size === 0) {
             return rows;
         }
@@ -138,11 +138,11 @@ export namespace TranscriptStreamProjection {
             };
         });
         return changed ? next : rows;
-    }
+    },
 
     // nm style 要求签名单行；spec C8 的签名超过 prettier 默认宽度，用忽略标记保留单行。
     // prettier-ignore
-    export function buildStreamingTranscriptRow(message: TranscriptStreamingMessage, richText: boolean, textOverride?: TextOverride): TranscriptRow {
+    buildStreamingTranscriptRow: (message: TranscriptStreamingMessage, richText: boolean, textOverride?: TextOverride): TranscriptRow => {
         const text = textOverride?.text ?? message.text;
         const thinking = textOverride?.thinking ?? message.thinking;
         const textHtml = StreamTailHtml.prepare(text, richText);
@@ -162,5 +162,5 @@ export namespace TranscriptStreamProjection {
             ...(textHtml != null ? {textHtml} : {}),
             ...(thinkingHtml != null ? {thinkingHtml} : {}),
         };
-    }
-}
+    },
+} as const;

@@ -10,9 +10,9 @@
  * @module domain/model/vfs/vfs-io.port
  */
 
-import type { CoreMessageDescriptor } from "@/internal/i18n/keys.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 
 /** 导入格式：ZIP 子树整替换 / 单文件 / 角色卡。 */
 export type VfsImportFormat = "zip" | "file" | "character-card";

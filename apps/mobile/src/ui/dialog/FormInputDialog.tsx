@@ -7,7 +7,7 @@
 import React, {useState} from 'react';
 import {Text, View, type KeyboardTypeOptions} from 'react-native';
 import {useUnistyles} from 'react-native-unistyles';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {Button as AppButton} from '@/ui/button/Button';
 import {AppDialog} from './AppDialog';
 import {formInputDialogStyles as styles} from '@/styles/ui/dialog/FormInputDialog.styles';

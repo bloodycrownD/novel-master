@@ -4,8 +4,8 @@
  * @module ipc/handlers/scope
  */
 import type { IpcResult, ScopeSetProjectRequest, ScopeSetSessionRequest, ScopeSnapshotDto } from "../../../../shared/ipc-types.js";
-import type { AppError } from "@novel-master/core/errors";
-import { Result } from "@novel-master/core/errors";
+import type { AppError } from "@novel-master/core/common";
+import { Result } from "@novel-master/core/common";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { IpcResults } from "../ipc-result.js";
 

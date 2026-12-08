@@ -10,13 +10,13 @@
  */
 
 import { Encoding } from "@novel-master/core/common";
-import type { TdbcConnection, Row } from "@novel-master/core/tdbc";
+import type { TdbcConnection, Row } from "@novel-master/core/driver/tdbc";
 import {
     BaseSqliteSecretStore,
     SkspError,
     type SecretStore,
     type SkspCryptoStrategy,
-} from "@novel-master/core/sksp";
+} from "@novel-master/core/driver/sksp";
 import { SkspNative } from "./native.js";
 
 const ALGO = "android-keystore-aes-gcm-v1";

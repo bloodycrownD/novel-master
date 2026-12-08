@@ -11,8 +11,8 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Text} from 'react-native';
-import type {SmartSortRule} from '@novel-master/core/smart-sort-rule';
-import {coreT} from '@/i18n/core';
+import type {SmartSortRule} from '@novel-master/core/model/smart-sort-rule';
+import {coreT} from '@/lib/infra/i18n/core';
 import {lightTheme} from '../src/ui/theme/tokens';
 import {openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
 

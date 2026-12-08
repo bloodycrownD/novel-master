@@ -10,16 +10,16 @@
  * @module service/chat/impl/message.service
  */
 
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
-import type { MessageContent } from "@/internal/domain/model/chat/content-block.js";
-import type { ChatSession } from "@/internal/domain/model/chat/session.js";
-import type { LongTaskHooks } from "@/internal/domain/component/abort/abort-scope.js";
-import type { Outcome } from "@/internal/errors/outcome.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { MessageContent } from "@/api/model/chat/content-block.js";
+import type { ChatSession } from "@/api/model/chat/session.js";
+import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { DefaultMessageManager } from "@/internal/domain/manager/chat/message.manager.js";
 import type { MessageManagerDeps } from "@/internal/domain/manager/chat/message.manager.js";
-import type { MessageService } from "../port.js";
+import type { MessageService } from "../port/message.port.js";
 
 /**
  * Message service facade with monotonic `seq` and fork support.

@@ -20,6 +20,8 @@ import { scanChainedTernary } from "./rules/chained-ternary.js";
 import { hygieneUnits, scanHygiene, type HygieneMode } from "./rules/hygiene.js";
 import { rangeScanInput, scanSignatures, type SignaturesScanContext } from "./rules/signatures.js";
 import { parseThrowBaseline, scanThrowAudit, throwBaselinePayload, throwGateCompare, type ThrowSite } from "./rules/throw-audit.js";
+import { iifeBaselinePayload, iifeGateCompare, parseIifeBaseline, scanIife } from "./rules/immediate-invoke.js";
+import { namespaceBaselinePayload, namespaceGateCompare, parseNamespaceBaseline, scanNamespace } from "./rules/namespace-decls.js";
 import { scanNestedClosures, type NestedClosure } from "./rules/nested-closures.js";
 import { buildSymbolIndex } from "./lib/symbols.js";
 
@@ -32,6 +34,8 @@ const USAGE_LINES = [
     "  list         bare --summary | --bucket <桶> | clusters --all  [--json] [--include-tests]",
     "  baseline     write dup | bare  --baseline <path>",
     "  throw-audit  [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]   # 八形态 throw 盘点（默认全量表）",
+    "  iife         [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]   # 立即执行函数（IIFE）盘点（存量基线只降不升）",
+    "  namespace    [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]   # TS namespace 声明盘点（存量基线只降不升）",
     "  closures     [--include-tests] [--json]   # 函数内命名闭包盘点 + 捕获集分类（hoist/method/parametrize），盘点不阻断",
     "  index        [--json]",
     "",
@@ -40,11 +44,13 @@ const USAGE_LINES = [
 
 const USAGE = USAGE_LINES.join("\n");
 
-const KNOWN_COMMANDS = new Set(["check", "gate", "list", "baseline", "index", "throw-audit", "closures"]);
+const KNOWN_COMMANDS = new Set(["check", "gate", "list", "baseline", "index", "throw-audit", "closures", "iife", "namespace"]);
 
 const DUP_BASELINE_NOTE = "签名重复基线 v2。新增重复组会让 gate 打红；存量允许保留（刻意重复：双端镜像对、测试 helper、接口实现）。judged 段=人工裁决的有意保留组，键消失时由下次 write 警告丢弃。";
 const BARE_BASELINE_NOTE = "nm-style 裸导出基线。gate bare 判据：新增文件条目或既有文件新增函数名 → exit 1；减少是改善，不阻断。重建：nm-style baseline write bare --baseline <path>。";
 const THROW_BASELINE_NOTE = "throw-audit 基线（p26 R3）。站点键 = 文件 + 站点原文空白归一（语句六形态取 throw 语句、T8 取调用原文、T7 转抛 helper 定义站点取合成文本 `never-throw helper: <名>`）；disposition：ALLOWED（白名单三类）/ BOUNDARY（合法边界转码，理由必填）/ KEEP（nm-throw: keep 存量）/ UNTRIAGED（定性不了的欠账——gate 不拦但报告显数）。gate 拦矩阵判 VIOLATION/VIOLATION-B/BOUNDARY 且未登记的站点；重建：nm-style throw-audit --write-baseline。";
+const IIFE_BASELINE_NOTE = "nm-style 立即执行函数（IIFE）基线。站点键 = 文件 + 调用原文空白归一（不含 void/await/一元外壳，行号会漂、文本才是稳定身份）。gate 拦「基线里没有的键」——新增 IIFE → exit 1；基线里已有而当前消失的键是清理改善，不拦（存量只降不升）。确需保留的 IIFE 在语句上方加 nm-style: keep-iife 注释（理由必填），豁免站点不入扫描、不占基线。重建：nm-style iife --write-baseline。";
+const NAMESPACE_BASELINE_NOTE = "nm-style TS namespace 声明基线。站点键 = 文件 + 限定名（祖先 namespace 名点连；关键词形态 namespace/export namespace 才算，declare 环境声明与遗留 module 形态不算，行号会漂、名字才是稳定身份）。gate 拦「基线里没有的键」——新增 namespace → exit 1；基线里已有而当前消失的键是清理改善，不拦（存量只降不升）。确需保留的 namespace 在声明上方加 nm-style: keep-namespace 注释（理由必填），豁免站点不入扫描、不占基线。重建：nm-style namespace --write-baseline。";
 
 function errorMessage(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
@@ -68,6 +74,8 @@ function main(): number {
     if (command === "list") return runList(rest);
     if (command === "baseline") return runBaseline(rest);
     if (command === "throw-audit") return runThrowAudit(rest);
+    if (command === "iife") return runIife(rest);
+    if (command === "namespace") return runNamespace(rest);
     if (command === "closures") return runClosures(rest);
     if (command === "index") return runIndex(rest);
     console.error(`nm-style: 命令「${command}」尚未实现`);
@@ -246,6 +254,16 @@ function bareBaselineDefault(): string {
 /** throw-audit 缺省基线路径（cwd=被扫仓根）：scripts/throw-audit-baseline.json。 */
 function throwAuditBaselineDefault(): string {
     return path.join("scripts", "throw-audit-baseline.json");
+}
+
+/** iife 缺省基线路径（cwd=被扫仓根）：scripts/iife-baseline.json。 */
+function iifeBaselineDefault(): string {
+    return path.join("scripts", "iife-baseline.json");
+}
+
+/** namespace 缺省基线路径（cwd=被扫仓根）：scripts/namespace-baseline.json。 */
+function namespaceBaselineDefault(): string {
+    return path.join("scripts", "namespace-baseline.json");
 }
 
 /** check 内的 dup 透传：跑一次 gate 比对取数字，不参与 exit code；基线缺失/损坏时降级说明。 */
@@ -647,6 +665,176 @@ function throwAuditPassthrough(): { summary: string; lines: string[] } {
         ],
     };
 }
+/**
+ * `iife [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]`：立即执行函数（IIFE）规则。
+ * 默认打全量盘点表（不阻断）；--gate 与 baseline 比对（基线里没有的键 → exit 1，键消失=清理改善不拦）；
+ * --write-baseline 落盘当前站点（无人工定性字段，键消失直接丢弃）。
+ */
+function runIife(argv: string[]): number {
+    const flags = parseFlags(argv);
+    const { value: baselineOpt, error } = optionValueOf(argv, "--baseline");
+    if (error != null) {
+        console.error(`nm-style: ${error}`);
+        return 2;
+    }
+    const baselinePath = path.resolve(process.cwd(), baselineOpt ?? iifeBaselineDefault());
+    const write = argv.includes("--write-baseline");
+    const gate = argv.includes("--gate");
+    if (write && gate) {
+        console.error("nm-style: --write-baseline 与 --gate 不能同用（先落盘基线，再跑 gate）");
+        return 2;
+    }
+    const sites = scanIife(flags.includeTests);
+
+    if (write) {
+        let old: ReturnType<typeof parseIifeBaseline> | null = null;
+        if (fs.existsSync(baselinePath)) {
+            try {
+                old = parseIifeBaseline(fs.readFileSync(baselinePath, "utf8"));
+            } catch (parseError) {
+                console.error(`nm-style: 旧 iife 基线解析失败，按重建处理 —— ${errorMessage(parseError)}`);
+            }
+        }
+        const payload = iifeBaselinePayload(sites, IIFE_BASELINE_NOTE, flags.includeTests);
+        if (old != null) {
+            for (const key of Object.keys(old.sites)) {
+                if (!(key in payload.sites)) console.error(`nm-style: 基线条目「${key}」已不在当前扫描，重建丢弃（已清理）`);
+            }
+        }
+        fs.mkdirSync(path.dirname(baselinePath), { recursive: true });
+        fs.writeFileSync(baselinePath, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
+        console.log(`已写基线：${sites.length} 站点 → ${baselinePath}`);
+        return 0;
+    }
+
+    if (flags.json) {
+        console.log(JSON.stringify({ sites }, null, 2));
+        return 0;
+    }
+
+    let baseline: ReturnType<typeof parseIifeBaseline> | null = null;
+    if (gate) {
+        if (!fs.existsSync(baselinePath)) {
+            console.error(`nm-style: 基线不存在：${baselinePath}。先跑 nm-style iife --write-baseline。`);
+            return 2;
+        }
+        try {
+            baseline = parseIifeBaseline(fs.readFileSync(baselinePath, "utf8"));
+        } catch (parseError) {
+            console.error(`nm-style: iife 基线解析失败：${baselinePath} —— ${errorMessage(parseError)}`);
+            return 2;
+        }
+    }
+
+    console.log(`== nm-style iife ==（立即执行函数 ${sites.length} 站点；callee 是内联函数定义即命中——void/await/一元/裸调四外壳，回调实参位不命中）`);
+    const byForm = new Map<string, number>();
+    for (const site of sites) byForm.set(site.form, (byForm.get(site.form) ?? 0) + 1);
+    console.log(`形态：${[...byForm.entries()].sort().map(([f, n]) => `${f}=${n}`).join(" ")}`);
+
+    if (baseline != null) {
+        const cmp = iifeGateCompare(baseline, sites);
+        console.log(`新增=${cmp.added.length}　基线消失=${cmp.dropped.length}（清理改善）`);
+        if (cmp.dropped.length > 0) for (const key of cmp.dropped) console.log(`  [已清理] ${key}`);
+        if (cmp.added.length > 0) {
+            console.log(`\n[未登记的立即执行函数] ${cmp.added.length} 处——改成具名函数提升/直接 await 调用；确需保留加 nm-style: keep-iife 注释（理由必填）后重建基线：`);
+            for (const site of cmp.added) console.log(`  ${site.form}  ${site.file}:${site.line}`);
+            console.log(`\niife: FIND（新增 ${cmp.added.length} 处）（基线 ${baselinePath}）`);
+            return 1;
+        }
+        console.log(`\niife: PASS（无新增站点）（基线 ${baselinePath}）`);
+        return 0;
+    }
+
+    for (const site of sites) console.log(`  ${site.form}  ${site.file}:${site.line}  ${site.text.slice(0, 100)}`);
+    console.log(`\niife: ${sites.length} 站点（盘点不阻断；存量走基线只降不升，gate：nm-style iife --gate）`);
+    return 0;
+}
+
+/**
+ * `namespace [--gate] [--write-baseline] [--baseline <path>] [--include-tests] [--json]`：TS namespace 声明规则。
+ * 默认打全量盘点表（不阻断）；--gate 与 baseline 比对（基线里没有的键 → exit 1，键消失=清理改善不拦）；
+ * --write-baseline 落盘当前站点（无人工定性字段，键消失直接丢弃）。
+ */
+function runNamespace(argv: string[]): number {
+    const flags = parseFlags(argv);
+    const { value: baselineOpt, error } = optionValueOf(argv, "--baseline");
+    if (error != null) {
+        console.error(`nm-style: ${error}`);
+        return 2;
+    }
+    const baselinePath = path.resolve(process.cwd(), baselineOpt ?? namespaceBaselineDefault());
+    const write = argv.includes("--write-baseline");
+    const gate = argv.includes("--gate");
+    if (write && gate) {
+        console.error("nm-style: --write-baseline 与 --gate 不能同用（先落盘基线，再跑 gate）");
+        return 2;
+    }
+    const sites = scanNamespace(flags.includeTests);
+
+    if (write) {
+        let old: ReturnType<typeof parseNamespaceBaseline> | null = null;
+        if (fs.existsSync(baselinePath)) {
+            try {
+                old = parseNamespaceBaseline(fs.readFileSync(baselinePath, "utf8"));
+            } catch (parseError) {
+                console.error(`nm-style: 旧 namespace 基线解析失败，按重建处理 —— ${errorMessage(parseError)}`);
+            }
+        }
+        const payload = namespaceBaselinePayload(sites, NAMESPACE_BASELINE_NOTE, flags.includeTests);
+        if (old != null) {
+            for (const key of Object.keys(old.sites)) {
+                if (!(key in payload.sites)) console.error(`nm-style: 基线条目「${key}」已不在当前扫描，重建丢弃（已清理）`);
+            }
+        }
+        fs.mkdirSync(path.dirname(baselinePath), { recursive: true });
+        fs.writeFileSync(baselinePath, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
+        console.log(`已写基线：${sites.length} 站点 → ${baselinePath}`);
+        return 0;
+    }
+
+    if (flags.json) {
+        console.log(JSON.stringify({ sites }, null, 2));
+        return 0;
+    }
+
+    let baseline: ReturnType<typeof parseNamespaceBaseline> | null = null;
+    if (gate) {
+        if (!fs.existsSync(baselinePath)) {
+            console.error(`nm-style: 基线不存在：${baselinePath}。先跑 nm-style namespace --write-baseline。`);
+            return 2;
+        }
+        try {
+            baseline = parseNamespaceBaseline(fs.readFileSync(baselinePath, "utf8"));
+        } catch (parseError) {
+            console.error(`nm-style: namespace 基线解析失败：${baselinePath} —— ${errorMessage(parseError)}`);
+            return 2;
+        }
+    }
+
+    console.log(`== nm-style namespace ==（TS namespace 声明 ${sites.length} 站点；关键词形态 namespace/export namespace 才算——declare 环境声明、遗留 module 形态、object namespace（目标形态）不算）`);
+    const byForm = new Map<string, number>();
+    for (const site of sites) byForm.set(site.form, (byForm.get(site.form) ?? 0) + 1);
+    console.log(`形态：${[...byForm.entries()].sort().map(([f, n]) => `${f}=${n}`).join(" ")}`);
+
+    if (baseline != null) {
+        const cmp = namespaceGateCompare(baseline, sites);
+        console.log(`新增=${cmp.added.length}　基线消失=${cmp.dropped.length}（清理改善）`);
+        if (cmp.dropped.length > 0) for (const key of cmp.dropped) console.log(`  [已清理] ${key}`);
+        if (cmp.added.length > 0) {
+            console.log(`\n[未登记的 namespace 声明] ${cmp.added.length} 处——收编进 object namespace（export const Xxx = { … } as const）；确需保留加 nm-style: keep-namespace 注释（理由必填）后重建基线：`);
+            for (const site of cmp.added) console.log(`  ${site.form}  ${site.file}:${site.line}  ${site.header}`);
+            console.log(`\nnamespace: FIND（新增 ${cmp.added.length} 处）（基线 ${baselinePath}）`);
+            return 1;
+        }
+        console.log(`\nnamespace: PASS（无新增站点）（基线 ${baselinePath}）`);
+        return 0;
+    }
+
+    for (const site of sites) console.log(`  ${site.form}  ${site.file}:${site.line}  ${site.header}`);
+    console.log(`\nnamespace: ${sites.length} 站点（盘点不阻断；存量走基线只降不升，gate：nm-style namespace --gate）`);
+    return 0;
+}
+
 /** `index [--json]`：调试——dump 当前仓（packages+apps 口径树，与 hygiene 引用面同宇宙）的 symbol-index。 */
 function runIndex(argv: string[]): number {
     const flags = parseFlags(argv);

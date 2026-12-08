@@ -7,10 +7,10 @@
  */
 import React from 'react';
 import {Text, View} from 'react-native';
-import type {DynamicPromptBlock} from '@novel-master/core/prompt';
-import {Result} from '@novel-master/core/errors';
+import type {DynamicPromptBlock} from '@novel-master/core/model/prompt';
+import {Result} from '@novel-master/core/common';
 import {PROMPT_REGION_LABELS, ROLE_OPTIONS} from '@/lib/logic/agents/agent-editor-state';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {ExpandablePromptInput} from '../ExpandablePromptInput';
 import {PromptMacroTextInput} from '../PromptMacroTextInput';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';

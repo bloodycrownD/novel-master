@@ -27,11 +27,11 @@ import React, {useCallback} from 'react';
 import {Pressable, Text, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import type {PromptPreviewTurn} from '@novel-master/core/prompt';
+import type {PromptPreviewTurn} from '@novel-master/core/model/prompt';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
 import {promptTurnCardStyles} from '@/styles/components/prompt/prompt-turn-card.styles';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 

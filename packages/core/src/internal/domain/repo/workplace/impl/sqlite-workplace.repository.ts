@@ -12,10 +12,10 @@ import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port
 import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import type { Row } from "@/internal/infra/tdbc/types.js";
-import { Path } from "@/internal/common/path.js";
-import type { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
-import type { FillPolicy, InclusionMode, SortField, SortOrder, WorkplaceDirRule, WorkplaceFileRule } from "../../../model/workplace/workplace-types.js";
+import { Path } from "@/api/common/path.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import type { FillPolicy, InclusionMode, SortField, SortOrder, WorkplaceDirRule, WorkplaceFileRule } from "@/api/model/workplace/workplace-types.js";
 import type { WorkplaceRepository } from "../port/workplace.port.js";
 import { WorkplaceDirRuleSql } from "@/internal/generated/sql/workplace/workplace_dir_rule.mapper.generated.js";
 import { WorkplaceFileRuleSql } from "@/internal/generated/sql/workplace/workplace_file_rule.mapper.generated.js";
@@ -149,6 +149,7 @@ export class SqliteWorkplaceRepository implements WorkplaceRepository {
         return Result.ok(undefined);
     }
 
+    /** nm-style: keep-public — WorkplaceRepository 端口方法（workplace.port.ts:57）；workplace.manager 单点经端口调用，内联会把双表事务 UPDATE 搬进调用层。 */
     async renameRulesUnderPrefix(oldPrefix: string, newPrefix: string): Promise<Result<void, AppError>> {
         // 两条 UPDATE 放进同一事务，避免 dir_rule 成功而 file_rule 失败时留下半套状态。
         // 注意：TDBC 事务不可嵌套——调用方若已身处事务需复用外层 tx，不可经本方法。

@@ -17,7 +17,7 @@ import { SessionKkvSql } from "@/internal/generated/sql/session-kkv/session_kkv.
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import type { SqlValue } from "@/internal/infra/tdbc/types.js";
 import type { SessionKkvEntry } from "../../../model/session-kkv/session-kkv-entry.js";
-import { SESSION_KKV_DOMAIN_FILE_CACHE } from "../../../model/session-kkv/session-kkv-domains.js";
+import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { FileCacheBlobCodec } from "../../../component/session-kkv/file-cache-blob-codec.js";
 import { decodedContentCache } from "@/internal/infra/content-cache/logic/decoded-content-cache.js";
 import { RuleSnapshotCodec } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";

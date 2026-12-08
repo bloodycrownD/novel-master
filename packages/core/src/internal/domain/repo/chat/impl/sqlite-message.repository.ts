@@ -8,16 +8,16 @@ import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/index.js";
 import type { Row } from "@/internal/infra/tdbc/types.js";
-import { Coerce } from "@/internal/common/coerce.js";
-import type { LongTaskHooks } from "@/internal/domain/component/abort/abort-scope.js";
+import { Coerce } from "@/api/common/coerce.js";
+import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import type { Interrupt, Outcome } from "@/internal/errors/outcome.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
 import { MessageContentParse } from "../../../component/chat/content/parse-message-content.js";
-import { MessageAttachmentSchema } from "../../../model/chat/message-attachment.schema.js";
-import type { ChatMessageData, ChatMessageHeader } from "../../../model/chat/message.js";
+import { MessageAttachmentSchema } from "@/api/model/chat/message-attachment.schema.js";
+import type { ChatMessageData, ChatMessageHeader } from "@/api/model/chat/message.js";
 import { ChatMessage } from "../../../component/chat/message/chat-message.js";
-import type { MessageContent } from "../../../model/chat/content-block.js";
+import type { MessageContent } from "@/api/model/chat/content-block.js";
 import type { MessageUsage } from "../../../model/chat/message-usage.js";
 import type { MessageRepository } from "../port/message.port.js";
 import { BaseSqliteChatRepository } from "./base-sqlite-chat.repository.js";
@@ -247,6 +247,7 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
         return rows.map(rowToHeader);
     }
 
+    /** nm-style: keep-public — message.port.ts 声明的端口读口；BackfillBaselineCheckpoints 单点经端口消费。 */
     async countBySession(sessionId: string): Promise<number> {
         const rows = await TdbcTemplate.query<{ n: number }>(this.conn, this.parser, ChatMessageSql.countBySession, { sessionId });
         // COUNT(*) 恒返回一行；SQLite 下 COUNT 结果是 INTEGER，Number() 安全。
@@ -292,6 +293,7 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
         return result.changes > 0;
     }
 
+    /** nm-style: keep-public — message.port.ts 声明的端口写口；fork-copy-seeder 经端口在事务内消费。 */
     async batchInsert(messages: readonly ChatMessageData[], hooks?: LongTaskHooks): Promise<Outcome<void>> {
         // 空数组直接返回，避免驱动对空 parametersList 的行为分歧，
         // 也让 fork/copy 在源会话无消息时不用特殊判断。
@@ -331,7 +333,8 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
                     const hit = hooks?.checkpoint?.();
                     if (hit != null) {
                         interrupt = hit;
-                        // nm-throw: keep — 平台强制（P1 事务回滚）：batchInsert 中断以 throw 让驱动整体回滚，不留半写批；interrupt 台账在出口转回 Outcome。
+                        // nm-throw: keep — 与 better-sqlite3 的边界：其事务只在回调抛异常时整体回滚，不认 Result/Outcome 返回值；
+                        // 中断以 throw 触发回滚不留半写批，interrupt 台账在出口转回 Outcome。
                         throw AbortError.create();
                     }
                     await this.yieldFn?.();
@@ -351,6 +354,7 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
         await TdbcTemplate.execute(this.conn, this.parser, ChatMessageSql.deleteBySession, { sessionId });
     }
 
+    /** nm-style: keep-public — message.port.ts 声明的端口写口；truncate-tail-in-transaction 经端口消费。 */
     async deleteAfterSeq(sessionId: string, afterSeq: number): Promise<void> {
         await TdbcTemplate.execute(this.conn, this.parser, ChatMessageSql.deleteAfterSeq, { sessionId, afterSeq });
     }

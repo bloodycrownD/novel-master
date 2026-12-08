@@ -5,7 +5,7 @@
  */
 
 import { MessageBodyText } from "@/internal/domain/component/chat/content/message-body-text.js";
-import { TextBlocks } from "@/internal/domain/component/chat/content/text-blocks.js";
+import { TextBlocks } from "@/api/model/chat/text-blocks.js";
 import type { FetchFn } from "@/internal/infra/llm-protocol/logic/http-util.js";
 import type { LlmChatResult, LlmListModelsResult } from "@/internal/domain/model/llm/llm-protocol-types.js";
 import type { LlmChatRequest, LlmProtocolAdapter } from "./port/adapter.port.js";
@@ -76,7 +76,7 @@ export class GeminiProtocolAdapter implements LlmProtocolAdapter {
         const url = this.modelUrl(req, "generateContent");
         const headers = { "Content-Type": "application/json", ...req.extraHeaders };
         const fetched = await HttpUtil.fetchJson(this.fetchFn, url, { method: "POST", headers, body: JSON.stringify(this.buildRequestBody(req)), signal: req.scope?.signal });
-        // nm-throw: keep — llm-protocol 协议层边界转码（同 anthropic 口径）。
+        // nm-throw: keep — 本项目 llm-protocol 协议层约定：adapter 契约 @throws（Promise<LlmChatResult> 无失败分支），transport/HttpUtil 的错误走 reject，由 model-request.service 的 catch 收口成 Result。
         if (!fetched.ok) throw fetched.error;
         const raw = fetched.value;
         const record = raw as { candidates?: Array<{ content?: { parts?: unknown[] } }> };
@@ -91,12 +91,12 @@ export class GeminiProtocolAdapter implements LlmProtocolAdapter {
         let contents: unknown[];
         if (req.history != null && req.history.length > 0) {
             const mapped = GeminiMapper.chatMessagesToContents(req.history, { toolLookupMessages: req.toolUseLookupMessages, knownToolNames: req.tools?.map((t) => t.name) });
-            // nm-throw: keep — 同上协议层边界（mapper 解包进 throw 通道）。
+            // nm-throw: keep — 本项目 mapper 解包约定：映射域失败（Result.err）在本层解包进 adapter 的 reject 通道（chat 契约 @throws），由 model-request.service 的 catch 收口成 Result。
             if (!mapped.ok) throw mapped.error;
             contents = mapped.value;
         } else {
             const parts = GeminiMapper.blocksToParts(TextBlocks.of(req.userContent).blocks);
-            // nm-throw: keep — 同上协议层边界。
+            // nm-throw: keep — 本项目 mapper 解包约定：映射域失败在本层解包进 adapter 的 reject 通道（chat 契约 @throws），由 model-request.service 的 catch 收口成 Result。
             if (!parts.ok) throw parts.error;
             contents = [{ role: "user", parts: parts.value }];
         }

@@ -6,16 +6,16 @@
  */
 
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
-import { Random } from "@/internal/common/random.js";
-import { AppError } from "@/internal/errors/app-error.js";
-import { Result } from "@/internal/errors/either.js";
+import { Random } from "@/api/common/random.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import { CoordinatedWrite } from "@/internal/domain/component/common/coordinated-write.js";
-import type { LlmProvider } from "@/internal/domain/model/provider/provider.js";
-import { ProviderModel } from "@/internal/domain/model/provider/provider.js";
+import type { LlmProvider } from "@/api/model/provider/provider.js";
+import { ProviderModel } from "@/api/model/provider/provider.js";
+import { BuiltinProviders } from "@/internal/domain/model/provider/builtin-providers.js";
 import type { ProviderRepository } from "@/internal/domain/repo/provider/port/provider.port.js";
 import type { ModelSuggestionRepository } from "@/internal/domain/repo/provider/port/model-suggestion.port.js";
 import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
-import { ProviderApiKey } from "@/internal/domain/manager/provider/resolve-provider-api-key.manager.js";
 import { HttpUtil } from "@/internal/infra/llm-protocol/logic/http-util.js";
 import type { CreateProviderInput, EditProviderPatch, ProviderListItem } from "@/internal/domain/model/provider/provider-service-types.js";
 
@@ -43,7 +43,11 @@ export class ProviderManager {
         const rows = await this.deps.providers.list();
         if (!rows.ok) return Result.err(rows.error);
         const { secretStore } = this.deps;
-        const items = await Promise.all(rows.value.map(async (p): Promise<ProviderListItem> => ({ ...p, apiKeyStatus: (await ProviderApiKey.isConfigured(p, secretStore)) ? "set" : "not set" })));
+        const items = await Promise.all(rows.value.map(async (p): Promise<ProviderListItem> => {
+            // 已配置 = SKSP 存了 key，或 builtin_key 命中内置默认（原 ProviderApiKey.isConfigured 内联）。
+            const hasKey = await secretStore.has(ProviderModel.resolveApiKeySecretRef(p)) || (p.builtinKey != null && BuiltinProviders.defaultApiKey(p.builtinKey) != null);
+            return { ...p, apiKeyStatus: hasKey ? "set" : "not set" };
+        }));
         return Result.ok(items);
     }
 

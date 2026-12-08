@@ -21,7 +21,7 @@ describe('命名弹窗换 TextInputDialog（旧 VfsPromptModal 已退役）', ()
         expect(fmSrc).toContain('visible={fm.prompt != null}');
         expect(fmSrc).toContain('initialValue={fm.prompt?.defaultValue}');
         expect(fmSrc).toContain('validate={value =>');
-        expect(fmSrc).toContain('EntryNameValidator.validate(value)');
+        expect(fmSrc).toContain('VfsParts.validateEntryName(value)');
         expect(fmSrc).toContain('testID="vfs-prompt"');
         // 旧组件零残留。
         expect(fmSrc).not.toContain('VfsPromptModal');

@@ -8,7 +8,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { NovelMasterBootstrap, TdbcOpen, type TdbcConnection } from "@novel-master/core";
+import { NovelMasterBootstrap } from "@novel-master/core"
+import { TdbcOpen, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { SCHEMA_BOOT_VERSION } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 
@@ -32,7 +33,7 @@ describe("llm_saved_model.enabled schema 升级", () => {
     it("新建库 bootstrap 后有 enabled 列（DEFAULT 1）且 CHECK 拦非 0/1", async () => {
         const conn = await openInMemoryConnection();
         try {
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
             assert.equal(await columnType(conn, "enabled"), "INTEGER");
             const rows = await conn.query<{ user_version: number }>("PRAGMA user_version");
             assert.equal(rows[0]!.user_version, SCHEMA_BOOT_VERSION);
@@ -49,13 +50,13 @@ describe("llm_saved_model.enabled schema 升级", () => {
     it("老库（无该列、落后一代）bootstrap 后补列，存量行 enabled=1", async () => {
         const conn = await openInMemoryConnection();
         try {
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
             await seedProviderWithModel(conn);
             await conn.execute("ALTER TABLE llm_saved_model DROP COLUMN enabled");
             await conn.execute(`PRAGMA user_version = ${SCHEMA_BOOT_VERSION - 1}`);
             assert.equal(await columnType(conn, "enabled"), undefined, "前置：老库没有该列");
 
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
 
             assert.equal(await columnType(conn, "enabled"), "INTEGER");
             const legacy = await conn.query<{ enabled: number }>("SELECT enabled FROM llm_saved_model WHERE id = 'model-v24'");
@@ -68,8 +69,8 @@ describe("llm_saved_model.enabled schema 升级", () => {
     it("重入：第二次 bootstrap 不重复加列不出错", async () => {
         const conn = await openInMemoryConnection();
         try {
-            await NovelMasterBootstrap.bootstrap(conn);
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
+            await NovelMasterBootstrap.init(conn);
             const list = await conn.query<{ name: string }>("SELECT name FROM pragma_table_info('llm_saved_model')");
             assert.equal(list.filter((row) => row.name === "enabled").length, 1);
             const rows = await conn.query<{ user_version: number }>("PRAGMA user_version");

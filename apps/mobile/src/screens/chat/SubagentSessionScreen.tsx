@@ -26,34 +26,67 @@ import {
     useRoute,
     type RouteProp,
 } from '@react-navigation/native';
-import type {ChatMessageData} from '@novel-master/core/chat';
-import {ABORT_KEY} from '@novel-master/core/abort';
-import type {SkillToolRef} from '@novel-master/core/chat';
+import type {ChatMessageData} from '@novel-master/core/model/chat';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
+import type {SkillToolRef} from '@novel-master/core/model/chat';
 import {ChatStreamMetricsBarLive, SettledMetrics} from '@/components/chat/ChatStreamMetricsBarLive';
 import {ChatConversationWebView} from '@/components/chat/ChatConversationWebView';
 import {AppToast} from '@/lib/app-toast';
-import {ChatLinkResolver} from '@novel-master/core/chat';
-import {VfsRoots} from '@novel-master/core/vfs';
+import {ChatParts} from '@novel-master/core/service/chat';
+import {VfsRoots} from '@novel-master/core/model/vfs';
 import type {ChatConversationWebViewHandle} from '@/components/chat/ChatConversationWebView';
 import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
-import {useToast} from '@/ui/toast/toast-context';
+import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {FilesService} from '@/lib/service/files/files.service';
-import {MessagesService} from '@/lib/service/chat/messages.service';
+import {FilesService} from '@/lib/service/files/impl/files.service';
+import {MessagesService} from '@/lib/service/chat/impl/messages.service';
 import {Services} from '@/lib/service/services';
-import {ChatLinkNav} from '@/lib/service/chat/chat-link-nav';
+import {ChatLinkNav} from '@/lib/logic/chat/chat-link-nav';
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
-import type {SessionStreamUnitView} from '@/lib/service/chat/session-stream-unit';
-import {SessionStreamWebviewAdapter} from '@/lib/service/chat/session-stream-webview-adapter';
+import type {SessionStreamUnitView} from '@/lib/service/chat/port/session-stream-unit-manager.port';
+import {SessionStreamWebviewAdapter} from '@/lib/logic/chat/session-stream-webview-adapter';
 import {EMPTY_STREAM_ROW_IDS, TranscriptStreamProjection} from '@/lib/logic/chat/transcript-stream-projection';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {subagentSessionStyles as styles} from '@/styles/screens/chat/SubagentSessionScreen.styles';
 
 type ScreenRoute = RouteProp<RootStackParamList, 'SubagentSessionView'>;
 
 /** 子会话 webview 句柄在单元注册表里的稳定标识（attach/detach 对账用）。 */
 const SUBAGENT_HANDLE_ID = 'subagent-transcript';
+
+/** 子会话首屏消息装载：有单元走单元管线回源（force 防首轮缓存复用旧内容），无单元走本地 listBySession 兜底；失败 toast 空面。 */
+async function loadSubagentMessages(sessionId: string | undefined, manager: ReturnType<typeof MessagesService.streamUnits>, showToast: ToastContextValue['showToast']): Promise<readonly ChatMessageData[]> {
+    if (sessionId == null) {
+        return [];
+    }
+    if (manager.snapshot(sessionId) != null) {
+        try {
+            // force：宽限期内的 settled 单元可能还挂着首轮缓存，复用场景（第二轮 run）
+            // 必须回源，否则进屏先看到旧内容
+            const read = await manager.loadSessionTailMessages(sessionId, {force: true});
+            if (!read.ok) {
+                showToast(ToastMessage.toast(coreT({key: "ui.session.subsession_load_failed"}), read.error), {kind: 'error'});
+                return [];
+            }
+            return read.value ?? [];
+        } catch (error) {
+            showToast(ToastMessage.toast(coreT({key: "ui.session.subsession_load_failed"}), error), {kind: 'error'});
+            return [];
+        }
+    }
+    try {
+        const read = await MessagesService.listBySession(sessionId);
+        // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch toast 空面收口（React 回调，调用方改不动）
+        if (read.kind === 'failed') throw read.error;
+        // 未注入 hooks：中断分支不可达；真出现时按「本次不采纳」保留空面。
+        if (read.kind !== 'completed') return [];
+        return read.value;
+    } catch (error) {
+        showToast(ToastMessage.toast(coreT({key: "ui.session.subsession_load_failed"}), error), {kind: 'error'});
+        return [];
+    }
+}
 
 export function SubagentSessionScreen() {
     const {showToast} = useToast();
@@ -83,37 +116,7 @@ export function SubagentSessionScreen() {
     const hasUnit = unitView != null;
     useEffect(() => {
         let cancelled = false;
-        void (async () => {
-            if (sessionId == null) {
-                return [];
-            }
-            if (manager.snapshot(sessionId) != null) {
-                try {
-                    // force：宽限期内的 settled 单元可能还挂着首轮缓存，复用场景（第二轮 run）
-                    // 必须回源，否则进屏先看到旧内容
-                    const read = await manager.loadSessionTailMessages(sessionId, {force: true});
-                    if (!read.ok) {
-                        showToast(ToastMessage.toast(coreT({key: "ui.session.subsession_load_failed"}), read.error), {kind: 'error'});
-                        return [];
-                    }
-                    return read.value ?? [];
-                } catch (error) {
-                    showToast(ToastMessage.toast(coreT({key: "ui.session.subsession_load_failed"}), error), {kind: 'error'});
-                    return [];
-                }
-            }
-            try {
-                const read = await MessagesService.listBySession(sessionId);
-                // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch toast（React 回调，调用方改不动）
-                if (read.kind === 'failed') throw read.error;
-                // 未注入 hooks：中断分支不可达；真出现时按「本次不采纳」保留空面。
-                if (read.kind !== 'completed') return [];
-                return read.value;
-            } catch (error) {
-                showToast(ToastMessage.toast(coreT({key: "ui.session.subsession_load_failed"}), error), {kind: 'error'});
-                return [];
-            }
-        })()
+        void loadSubagentMessages(sessionId, manager, showToast)
             .then(list => {
                 if (!cancelled) {
                     setMessages(list);
@@ -151,7 +154,7 @@ export function SubagentSessionScreen() {
         }
         const sid = sessionId;
         // 单元载荷/控制消息 → webview handle 适配（与主屏同一份哑引擎契约，
-        // 映射细节见 lib/service/chat/session-stream-webview-adapter）。
+        // 映射细节见 lib/logic/chat/session-stream-webview-adapter）。
         const handle = SessionStreamWebviewAdapter.create(SUBAGENT_HANDLE_ID, web);
         manager.attachWebview(sid, handle);
         return () => {
@@ -203,7 +206,7 @@ export function SubagentSessionScreen() {
                     }
                     if (intent.kind === 'not-found') {
                         // 路径型链接双域探测未命中：用户拍板弹提示，不再静默无动作
-                        AppToast.show(coreT(ChatLinkResolver.notFoundMessage(intent.path)));
+                        AppToast.show(coreT(ChatParts.chatLinkNotFoundMessage(intent.path)));
                         return;
                     }
                     if (intent.kind === 'file') {

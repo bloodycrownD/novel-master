@@ -8,7 +8,7 @@
  */
 import React, {useCallback, useEffect, useState} from 'react';
 import {useFocusEffect} from '@react-navigation/native';
-import {RequestAbort} from '@novel-master/core/llm-protocol';
+import {RequestAbort} from '@novel-master/core/common';
 import {Number, STORAGE_BYTES} from '@novel-master/core/common';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {PreferenceMetricCard} from '@/ui/preference-row/PreferenceMetricCard';
@@ -17,8 +17,8 @@ import {PreferenceDangerRow} from '@/ui/preference-row/PreferenceDangerRow';
 import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/i18n/core';
-import {settingsTranslator} from '@/i18n/settings';
+import {coreT} from '@/lib/infra/i18n/core';
+import {settingsTranslator} from '@/lib/infra/i18n/settings';
 import {useNovelMaster} from '@/components/app/novel-master-context';
 import {Services} from '@/lib/service/services';
 import {AppConfirm} from '@/lib/app-confirm';

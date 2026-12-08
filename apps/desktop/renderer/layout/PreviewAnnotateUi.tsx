@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import type { AnnotateDraft } from "@shared/logic/chat";
 import { coreT } from "@shared/logic/core-i18n";
 import { Button } from "../components/ui/Button";
-import { chatAnnotateDraftStore } from "../features/chat/chat-annotate-draft";
+import { annotateDraftService } from "../features/chat/chat-annotate-draft";
 import { randomUUID } from "../shims/node-crypto";
 
 type FloatingBarProps = {
@@ -92,7 +92,7 @@ export function PreviewAnnotateAddModal({
         }
         setSaving(true);
         try {
-            chatAnnotateDraftStore.add(sessionId, {
+            annotateDraftService.add(sessionId, {
                 id:
                     typeof draftId === "string" && draftId.length > 0
                         ? draftId
@@ -195,7 +195,7 @@ export function PreviewAnnotateDetailModal({
         }
         setSaving(true);
         try {
-            chatAnnotateDraftStore.update(sessionId, draft.id, {
+            annotateDraftService.update(sessionId, draft.id, {
                 userAnnotation: trimmed,
             });
             onClose();
@@ -205,7 +205,7 @@ export function PreviewAnnotateDetailModal({
     };
 
     const handleDelete = () => {
-        chatAnnotateDraftStore.remove(sessionId, draft.id);
+        annotateDraftService.remove(sessionId, draft.id);
         onClose();
     };
 

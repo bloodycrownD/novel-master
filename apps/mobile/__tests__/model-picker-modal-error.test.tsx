@@ -8,7 +8,7 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
@@ -54,10 +54,10 @@ jest.mock('@/ui/dialog/AppModal', () => {
     };
 });
 
-jest.mock('@novel-master/core/provider', () => {
+jest.mock('@novel-master/core/model/provider', () => {
     // 保留真实导出：format-error.ts 也从该入口拿 ProviderError，
     // 全量替换会把错误类抹成 undefined 导致 instanceof 崩。
-    const actual = jest.requireActual('@novel-master/core/provider');
+    const actual = jest.requireActual('@novel-master/core/model/provider');
     return {
         ...actual,
         SavedModelDisplayName: {

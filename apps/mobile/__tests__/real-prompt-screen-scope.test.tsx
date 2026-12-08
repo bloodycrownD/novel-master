@@ -51,7 +51,7 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-jest.mock('@/lib/service/chat/prompt-preview.service', () => {
+jest.mock('@/lib/service/chat/impl/prompt-preview.service', () => {
     const legacy = {
     buildRealPromptPreviewTurnsAdapter: (...args: unknown[]) =>
         mockBuildSegments(...(args as [])),

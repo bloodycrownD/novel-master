@@ -9,23 +9,16 @@ const LEADING_AND_OR = /^\s*(?:AND|OR)\b\s*/i;
  */
 export const SqlTemplateWhere = {
     /**
-   * Removes repeated leading AND/OR tokens (case-insensitive).
-   */
-    stripLeadingAndOr(content: string): string {
-        let s = content;
-        while (LEADING_AND_OR.test(s)) {
-            s = s.replace(LEADING_AND_OR, "");
-        }
-        return s;
-    },
-
-    /**
    * Wraps inner SQL with WHERE when trimmed content is non-empty.
+   * Repeated leading AND/OR tokens are removed (case-insensitive).
    */
     wrap(innerSql: string): string {
         const trimmed = innerSql.trim();
         if (!trimmed) return "";
-        const body = SqlTemplateWhere.stripLeadingAndOr(innerSql);
+        let body = innerSql;
+        while (LEADING_AND_OR.test(body)) {
+            body = body.replace(LEADING_AND_OR, "");
+        }
         const trimmedBody = body.trimStart();
         if (!trimmedBody) return "";
         return `WHERE ${trimmedBody}`;

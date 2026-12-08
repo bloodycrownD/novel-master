@@ -11,8 +11,8 @@ describe("bootstrapNovelMaster", () => {
     it("is idempotent on empty database", async () => {
         const ctx = getNovelMasterTestContext();
         const conn = ctx.conn;
-        await NovelMasterBootstrap.bootstrap(conn);
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
+        await NovelMasterBootstrap.init(conn);
         const rows = await conn.query<{ name: string }>(
             `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'vfs_entry'`,
         );
@@ -22,13 +22,13 @@ describe("bootstrapNovelMaster", () => {
     it("writes SCHEMA_BOOT_VERSION and second boot stays at that version", async () => {
         const ctx = getNovelMasterTestContext();
         const conn = ctx.conn;
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
         const afterFirst = await conn.query<{ user_version: number }>(
             "PRAGMA user_version",
         );
         assert.equal(Number(afterFirst[0]?.user_version), SCHEMA_BOOT_VERSION);
 
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
         const afterSecond = await conn.query<{ user_version: number }>(
             "PRAGMA user_version",
         );
