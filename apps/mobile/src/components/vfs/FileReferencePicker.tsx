@@ -30,13 +30,13 @@ export {ChatParts};
 
 // 偏离登记：文件名 FileReferencePicker 与组件同名，tsx helper namespace 不得撞组件名，
 // 按内容主体（picker 子行过滤）起名 PickerRows；成员名不含完整主体词干，保留全名。
-export namespace PickerRows {
+export const PickerRows = {
     /** 当前目录下的直子行（不含 cwd 自身；目录与文件均显示，含隐藏文件）。 */
-    export function listPickerChildRows(rows: readonly WorkplaceListRow[], currentPath: string): WorkplaceListRow[] {
+    listPickerChildRows(rows: readonly WorkplaceListRow[], currentPath: string): WorkplaceListRow[] {
         return rows.filter(r => VfsRowMapper.isDirectChild(currentPath, r.path));
-    }
+    },
 
-    export function toggleInSet(prev: Set<string>, path: string): Set<string> {
+    toggleInSet(prev: Set<string>, path: string): Set<string> {
         const next = new Set(prev);
         if (next.has(path)) {
             next.delete(path);
@@ -44,8 +44,8 @@ export namespace PickerRows {
             next.add(path);
         }
         return next;
-    }
-}
+    },
+} as const;
 
 export function FileReferencePicker(props: Props) {
     const {visible, onClose} = props;

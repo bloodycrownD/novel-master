@@ -1,18 +1,17 @@
 /**
- * 云同步配置：KKV `nm-cloud-sync` 存非密钥字段，SKSP 存 Secret Access Key。
+ * 云同步配置实现：KKV `nm-cloud-sync` 存非密钥字段，SKSP 存 Secret Access Key。
+ * 方法面与依赖类型见 `../port/cloud-sync-config.port.ts`；数据契约住
+ * `@/lib/model/cloud-sync/cloud-sync-status-view`。
  *
- * @module lib/service/cloud-sync/cloud-sync-config.store
+ * @module lib/service/cloud-sync/impl/cloud-sync-config.service
  */
 import type {CloudSyncConfigInput} from '@novel-master/core/driver/cloud-sync';
 import {Coerce, Kkv, Path} from '@novel-master/core/common';
 import {Result, AppError} from '@novel-master/core/common';
-import {type SecretStore} from '@novel-master/core/driver/sksp';
 import type {S3StorageConfig} from '@novel-master/cloud-sync-driver-s3';
-import type {KkvService} from '@novel-master/core/service/kkv';
 import {coreT} from '@/lib/infra/i18n/core';
-
-/** 配置存储只依赖 KKV 与 SKSP。 */
-export type CloudSyncConfigDeps = {kkv: KkvService; secretStore: SecretStore};
+import type {CloudSyncConfigPublic, CloudSyncLocalStatus, CloudSyncLocalStatusPatch} from '@/lib/model/cloud-sync/cloud-sync-status-view';
+import type {CloudSyncConfigDeps, CloudSyncConfigService} from '../port/cloud-sync-config.port';
 
 /** KKV 模块名 */
 export const CLOUD_SYNC_KKV_MODULE = 'nm-cloud-sync';
@@ -37,46 +36,13 @@ const KEY_LAST_PUSH_AT = 'lastPushAt';
 const KEY_LAST_PULL_RESULT = 'lastPullResult';
 const KEY_LAST_PUSH_RESULT = 'lastPushResult';
 
-/** 对外展示的配置（不含 SK 明文） */
-type CloudSyncConfigPublic = {
-    endpoint: string;
-    bucket: string;
-    region: string;
-    pathPrefix: string;
-    accessKeyId: string;
-    forcePathStyle: boolean;
-    deviceId: string;
-    deviceLabel?: string;
-    secretKeySet: boolean;
-};
-
-/** 本机同步状态（不含云端 rev，由 service 另行读取） */
-export type CloudSyncLocalStatus = {
-    configured: boolean;
-    deviceId: string;
-    lastSyncedRev: number;
-    lastPullAt?: string;
-    lastPushAt?: string;
-    lastPullResult?: string;
-    lastPushResult?: string;
-};
-
 type RandomCrypto = {
     randomUUID?: () => string;
     getRandomValues?: (array: Uint8Array) => Uint8Array;
 };
 
-/** 更新本机 Pull/Push 结果与时间戳。 */
-type CloudSyncLocalStatusPatch = {
-    lastSyncedRev?: number;
-    lastPullAt?: string;
-    lastPushAt?: string;
-    lastPullResult?: string;
-    lastPushResult?: string;
-};
-
 // nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
-export function createCloudSyncConfigStore(deps: CloudSyncConfigDeps) {
+export function createCloudSyncConfigStore(deps: CloudSyncConfigDeps): CloudSyncConfigService {
     /** 读取 SK 明文（组装 S3 配置与「保留已存密钥」复用）。 */
     const readSecretKey = async (): Promise<string | null> => deps.secretStore.get(CLOUD_SYNC_SECRET_REF);
 

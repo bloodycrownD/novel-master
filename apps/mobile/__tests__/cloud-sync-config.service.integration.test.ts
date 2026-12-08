@@ -5,10 +5,10 @@
  * 验证 service 真实消费 store 从 KKV + SKSP 装载的状态。
  */
 import {AppError, Result} from '@novel-master/core/common';
-import {CLOUD_SYNC_SECRET_REF, createCloudSyncConfigStore} from '@/lib/service/cloud-sync/cloud-sync-config.store';
+import {CLOUD_SYNC_SECRET_REF, createCloudSyncConfigStore} from '@/lib/service/cloud-sync/impl/cloud-sync-config.service';
 import {createCloudSyncService} from '@/lib/service/cloud-sync/impl/cloud-sync.service';
 import {AbortRegistryFactory} from '@novel-master/core/factory';
-import type {CloudSyncServiceDeps} from '@/lib/service/cloud-sync/cloud-sync-coordinator';
+import type {CloudSyncServiceDeps} from '@/lib/service/cloud-sync/impl/cloud-sync-coordinator';
 
 // 外部 IO 边界：S3 请求立即拒绝，保证「不触网」且不遗留挂起句柄
 // （store 与 service 本体均不 mock）。

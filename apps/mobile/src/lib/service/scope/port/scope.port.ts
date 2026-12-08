@@ -4,7 +4,7 @@
  * 方法收 runtime——本域未进 ServiceFactory 装配，调用方直接 import）。
  */
 import type {Result, AppError} from '@novel-master/core/common';
-import type {MobileNovelMasterRuntime} from '../../manager/runtime.port';
+import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import type {MobileScopeSnapshot} from '@/lib/model/scope/mobile-scope-snapshot';
 
 export interface ScopeService {

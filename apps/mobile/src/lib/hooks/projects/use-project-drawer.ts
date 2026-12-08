@@ -129,13 +129,16 @@ export function useProjectDrawer({
 
     // 批量复制：对勾选项逐条走单项目复制链（登记为锁、复制中提示、行尾菜单同源）；
     // 正在复制的项目跳过（service 的登记是锁的真源），串行执行避免并发互相踩。
-    const copySelected = useCallback(() => {
-        void (async () => {
-            for (const projectId of selectedIds) {
-                await copyOne(projectId);
-            }
-        })().catch(() => undefined);
+    const copySelectedSerially = useCallback(async () => {
+        for (const projectId of selectedIds) {
+            await copyOne(projectId);
+        }
     }, [selectedIds, copyOne]);
+
+    // 批量复制入口：fire-and-forget，复制失败已被 copyOne 收口为 false。
+    const copySelected = useCallback(() => {
+        void copySelectedSerially().catch(() => undefined);
+    }, [copySelectedSerially]);
 
     // service 的登记是锁的真源（别的入口发起的复制也要在界面上看得到），本地 state 负责让它触发重渲染。
     const mergedCopyingIds = useMemo(

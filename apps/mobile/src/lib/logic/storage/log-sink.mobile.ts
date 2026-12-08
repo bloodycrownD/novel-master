@@ -21,7 +21,7 @@ const LEVEL_RANK: Record<LogLevel, number> = {debug: 0, info: 1, warn: 2, error:
 
 const crashLog = LogFactory.create('crash');
 
-export namespace LogSinkMobile {
+export const LogSinkMobile = {
     /**
    * 安装文件 sink：建目录 → 用 `ls`/`stat` 校准每份文件的字节数与 mtime →
    * 追加 sink 并返回摘除函数。
@@ -30,7 +30,7 @@ export namespace LogSinkMobile {
    * 任何写入异常只 `console.warn` 一次（不回流 logger，避免递归）。
    */
     // nm-style: keep-public — 启动接线在 apps/mobile/index.js（JS 入口不在 TS 引用扫描面内）。
-    export async function installFileSink(): Promise<() => void> {
+    async installFileSink(): Promise<() => void> {
         const fs = RnFileIo.blobFs();
         const dir = `${fs.dirs.DocumentDir}/logs`;
         const minLevel: LogLevel = typeof __DEV__ !== 'undefined' && __DEV__ ? 'debug' : 'info';
@@ -80,7 +80,7 @@ export namespace LogSinkMobile {
                     });
             },
         });
-    }
+    },
 
     /**
    * 安装 JS 全局崩溃钩子：先记 `uncaught_js_error`，再链式调用旧处理器。
@@ -89,7 +89,7 @@ export namespace LogSinkMobile {
    * 不依赖文件 sink 是否就绪（落盘本身是 best-effort，Kotlin 侧同步写才是兜底）。
    */
     // nm-style: keep-public — 启动接线在 apps/mobile/index.js（JS 入口不在 TS 引用扫描面内）。
-    export function installCrashHandler(): void {
+    installCrashHandler(): void {
         if (typeof ErrorUtils === 'undefined') {
             return;
         }
@@ -98,5 +98,5 @@ export namespace LogSinkMobile {
             crashLog.error('uncaught_js_error', {error, isFatal});
             previous(error, isFatal);
         });
-    }
-}
+    },
+} as const;

@@ -11,9 +11,9 @@ type FrontMatterDocumentInput = {
 };
 
 // 文件名带动词 build，按内容主体起名 FrontMatterDocumentHtml。
-export namespace FrontMatterDocumentHtml {
+export const FrontMatterDocumentHtml = {
     /** Sanitized FM block; empty string when there is nothing to show. */
-    export function build(input: FrontMatterDocumentInput): string {
+    build(input: FrontMatterDocumentInput): string {
         const hasContent = input.empty || input.fields.length > 0;
         if (!hasContent) {
             return '';
@@ -35,5 +35,5 @@ export namespace FrontMatterDocumentHtml {
         }
         html += '</div>';
         return html;
-    }
-}
+    },
+} as const;

@@ -3,9 +3,9 @@ import {RequestAbort} from '@novel-master/core/common';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {AbortError} from '@novel-master/core/common';
 import {AbortRegistryFactory} from '@novel-master/core/factory';
-import {createCloudSyncFlow, type CloudSyncServiceDeps} from '@/lib/service/cloud-sync/cloud-sync-coordinator';
+import {createCloudSyncFlow, type CloudSyncServiceDeps} from '@/lib/service/cloud-sync/impl/cloud-sync-coordinator';
 import {createCloudSyncService} from '@/lib/service/cloud-sync/impl/cloud-sync.service';
-import {maintenanceBusy} from '@/lib/service/storage/db-maintenance-busy';
+import {maintenanceBusy} from '@/lib/logic/storage/db-maintenance-busy';
 
 const mockGetConfig = jest.fn();
 const mockGetLocalStatus = jest.fn();
@@ -29,7 +29,7 @@ const mockStat = jest.fn();
 // 流程工厂创建时调 createCloudSyncConfigStore(deps) 捕获依赖；把 storeDeps
 // 原样作为首参回传给各 mock（patchLocalStatus 回传其绑定的 kkv），保住
 // 「记账必须落在换代后的 kkv 上」的实参身份断言。
-jest.mock('@/lib/service/cloud-sync/cloud-sync-config.store', () => ({
+jest.mock('@/lib/service/cloud-sync/impl/cloud-sync-config.service', () => ({
     createCloudSyncConfigStore: (storeDeps: unknown) => ({
         get: () => mockGetConfig(storeDeps),
         getLocalStatus: () => mockGetLocalStatus(storeDeps),
@@ -73,7 +73,7 @@ jest.mock('@aws-sdk/client-s3', () => ({
     ListObjectsV2Command: class ListObjectsV2Command {},
 }));
 
-jest.mock('@/lib/service/storage/db-backup.service', () => ({
+jest.mock('@/lib/service/storage/impl/db-backup.service', () => ({
     createDbBackupService: () => ({
         exportToPath: (...args: unknown[]) => mockExportToPath(...args),
         importFromBytes: (...args: unknown[]) => mockImportFromBytes(...args),

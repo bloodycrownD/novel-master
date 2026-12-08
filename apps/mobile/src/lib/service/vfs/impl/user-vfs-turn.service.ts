@@ -68,9 +68,6 @@ export const UserVfsTurnManager: UserVfsTurnService = {
         const baselineResult = await VfsParts.readUserVfsSaveBaseline(vfs, path);
         if (!baselineResult.ok) return Result.err(baselineResult.error);
         const baseline = baselineResult.value;
-        if (lastKnownContent != null && baseline != null && lastKnownContent !== baseline) {
-            console.info('[user-vfs-turn] external_drift_detected', {path});
-        }
         return UserVfsTurnManager.executeSessionOp(runtime, sessionId, () => runtime.userVfsTurn.save(sessionId, {baseline, path, fileContentAtSave: content}));
     },
 };

@@ -13,14 +13,14 @@ const BUCKET_ERROR_NAMES = new Set(['NoSuchBucket', 'NotFound']);
 
 const PATH_STYLE_FORBIDDEN_NAMES = new Set(['SecondLevelDomainForbidden']);
 
-export namespace CloudSyncSdkErrorMapper {
+export const CloudSyncSdkErrorMapper = {
     /**
    * 将 AWS SDK / Smithy 抛出的未知错误映射为 `CLOUD_SYNC_*` AppError。
    * 已有 `CLOUD_SYNC_*` AppError（如 `CLOUD_SYNC_NOT_CONFIGURED`）原样透传；
    * DB_BACKUP 域的导入终态（REPLACE_INCOMPLETE / IMPORT_FAILED，库文件已换代或已回滚）
    * 同透传——details/文案对用户有意义，降级成 NETWORK 会把换代事实吞掉（error-matrix-final R2）。
    */
-    export function map(error: unknown): AppError {
+    map(error: unknown): AppError {
         if (AppErrorOps.is(error) && (ErrorGuards.domainOf(error.code) === 'CLOUD_SYNC' || error.key === 'DB_BACKUP_REPLACE_INCOMPLETE' || error.key === 'DB_BACKUP_IMPORT_FAILED')) {
             return error;
         }
@@ -88,5 +88,5 @@ export namespace CloudSyncSdkErrorMapper {
         }
 
         return new AppError('CLOUD_SYNC_NETWORK', {descriptor: {key: 'error.cloud_sync.connection_failed_fallback'}, detail: coreT({key: 'error.cloud_sync.connection_failed_fallback'})}, {cause: error});
-    }
-}
+    },
+} as const;

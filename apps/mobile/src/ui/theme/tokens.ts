@@ -113,11 +113,11 @@ export const lightTheme: ThemeTokens = Scheme.tokensFor(Scheme.DEFAULT_SEED_COLO
 
 // nm-style: keep-public — token 模块的类别容器（forMode 的 keep 理由见成员上）；生产单点消失后
 // 仍是无 Provider 处取默认配色的接缝，测试经 Tokens.forMode 消费。
-export namespace Tokens {
+export const Tokens = {
     // nm-style: keep-public — token 模块的类别 API（默认种子色配色，注释即契约「测试与无 Provider
     // 的纯样式计算用」）；8 处测试锁定映射表，生产单点不应把映射逻辑搬进调用方。
     /** 默认种子色下的配色；用户自定义种子色后的 token 由 ThemeProvider 给出。 */
-    export function forMode(mode: ThemeMode): ThemeTokens {
+    forMode(mode: ThemeMode): ThemeTokens {
         return Scheme.tokensFor(Scheme.DEFAULT_SEED_COLOR, mode);
-    }
-}
+    },
+} as const;

@@ -33,7 +33,7 @@ export const ThemeContext = createContext<ThemeContextValue | undefined>(undefin
 export function useTheme(): ThemeContextValue {
     const ctx = useContext(ThemeContext);
     if (!ctx) {
-        // nm-throw: keep — UI 错误边界语义：hook 契约护栏，渲染期抛给错误边界
+        // nm-throw: keep — 本项目约定：hook 契约护栏，Provider 外调用属编程错误——渲染期 throw 中止本次渲染暴露装配错误（应用未挂 Error Boundary，dev 红屏兜底）
         throw new Error('useTheme must be used within ThemeProvider');
     }
     return ctx;

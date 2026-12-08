@@ -28,12 +28,12 @@ const MARKDOWN_PATH = /\.(md|markdown)$/i;
 
 // 偏离登记：文件名 FileMarkdownPreview 与组件同名，tsx helper namespace 不得撞组件名；
 // helper 主体是 markdown 预览档位判定，按内容主体起名 MarkdownPreview。
-export namespace MarkdownPreview {
+export const MarkdownPreview = {
     // nm-style: keep-public — 预览档位判定谓词（FileEditorScreen 消费）
-    export function isPath(path: string): boolean {
+    isPath(path: string): boolean {
         return MARKDOWN_PATH.test(path);
-    }
-}
+    },
+} as const;
 
 /**
  * 渲染档位：

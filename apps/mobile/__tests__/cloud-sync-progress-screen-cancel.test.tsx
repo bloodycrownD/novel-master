@@ -15,7 +15,7 @@ import {join} from 'path';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AbortError} from '@novel-master/core/common';
-import {CloudSyncProgressUi} from '@/lib/service/cloud-sync/cloud-sync-progress-ui';
+import {CloudSyncProgressUi} from '@/lib/logic/cloud-sync/cloud-sync-progress-ui';
 import {CloudSyncProgressScreen} from '@/screens/cloud-sync/CloudSyncProgressScreen';
 
 const CANCEL_ROW = 'cloud-sync-progress-cancel';

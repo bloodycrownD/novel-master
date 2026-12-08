@@ -1,16 +1,19 @@
 /**
- * 云同步进度追踪：UI 回调 + `__DEV__` 日志（`npx react-native log-android` 过滤 `[cloud-sync]`）。
- * 不记录 Secret Key；S3 key 仅输出末段文件名。
+ * 云同步进度追踪（本域服务内部件）：UI 回调 + `__DEV__` 日志。dev 日志走应用日志
+ * 工厂（scope `cloud-sync`，内置 console sink 仍输出 `[cloud-sync] <event>` 前缀，
+ * `npx react-native log-android` 过滤不变）。不记录 Secret Key；S3 key 仅输出末段
+ * 文件名。UI 契约住 `@/lib/model/cloud-sync/cloud-sync-progress-view`，事件映射住
+ * `@/lib/logic/cloud-sync/cloud-sync-progress-ui`。
  *
- * @module lib/service/cloud-sync/cloud-sync-progress-log
+ * @module lib/service/cloud-sync/impl/cloud-sync-progress-log
  */
 import {type ObjectStoragePort} from '@novel-master/core/driver/cloud-sync';
 import {AppErrorOps, ErrorGuards} from '@novel-master/core/common';
-import {CloudSyncProgressUi, type CloudSyncProgressListener} from './cloud-sync-progress-ui';
+import {AppLog} from '@/lib/utils/app-log';
+import {CloudSyncProgressUi} from '@/lib/logic/cloud-sync/cloud-sync-progress-ui';
+import type {CloudSyncProgressListener, CloudSyncProgressOp} from '@/lib/model/cloud-sync/cloud-sync-progress-view';
 
-const LOG_TAG = '[cloud-sync]';
-
-export type CloudSyncProgressOp = 'pull' | 'push' | 'test';
+const progressLog = AppLog.create('cloud-sync');
 
 type CloudSyncProgressOptions = {
     /** 向 UI 层推送阶段进度（生产环境可用） */
@@ -46,7 +49,7 @@ function step(state: ProgressLogState, event: string, detail?: Record<string, un
         return;
     }
     const now = Date.now();
-    console.warn(LOG_TAG, event, {
+    progressLog.warn(event, {
         op: state.op,
         msTotal: now - state.startedAt,
         msStep: now - state.lastAt,
@@ -55,18 +58,20 @@ function step(state: ProgressLogState, event: string, detail?: Record<string, un
     state.lastAt = now;
 }
 
-export namespace CloudSyncProgressLog {
-    /** 日志用 key 缩写（避免路径过长）。 */
-    export function shortStorageKey(key: string): string {
-        const parts = key.split('/').filter(Boolean);
-        if (parts.length <= 2) {
-            return key;
-        }
-        return `…/${parts.slice(-2).join('/')}`;
+/** 日志用 key 缩写（避免路径过长）。 */
+function shortStorageKey(key: string): string {
+    const parts = key.split('/').filter(Boolean);
+    if (parts.length <= 2) {
+        return key;
     }
+    return `…/${parts.slice(-2).join('/')}`;
+}
+
+export const CloudSyncProgressLog = {
+    shortStorageKey,
 
     /** 创建带耗时的进度追踪器（`msTotal` / `msStep` + 可选 UI 回调 + 存储阶段包装）。 */
-    export function create(op: CloudSyncProgressOp, options?: CloudSyncProgressOptions): CloudSyncProgress {
+    create(op: CloudSyncProgressOp, options?: CloudSyncProgressOptions): CloudSyncProgress {
         const startedAt = Date.now();
         const state: ProgressLogState = {op, startedAt, lastAt: startedAt, onUiProgress: options?.onUiProgress};
         const progress: CloudSyncProgress = {
@@ -166,5 +171,5 @@ export namespace CloudSyncProgressLog {
             },
         };
         return progress;
-    }
-}
+    },
+} as const;

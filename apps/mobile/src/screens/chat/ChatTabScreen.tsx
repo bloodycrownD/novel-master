@@ -40,6 +40,23 @@ import {chatTabStyles as styles} from '@/styles/screens/chat/ChatTabScreen.style
 
 type Nav = CompositeNavigationProp<BottomTabNavigationProp<MainTabParamList, 'Chat'>, NativeStackNavigationProp<RootStackParamList>>;
 
+/** 打开会话：持久化当前会话指针，命中 view cache 即同步采纳进 manager 的 idle 消息面防闪，再切到会话子视图。 */
+async function openSessionConversation(session: ChatSession, projectId: string, setCurrentSession: (sessionId: string) => Promise<void>, ctx: ReturnType<typeof useChatTabContext>): Promise<void> {
+    await setCurrentSession(session.id);
+    // 会话切换防闪：view cache 命中即同步采纳进 manager 的 idle 消息面
+    // （Step 7 收口：原 hook 的 hydrateFromSessionCache 等价迁移）。
+    MessagesService.streamUnits().hydrateSessionMessages(session.id, projectId);
+    ctx.setChatSubview('conversation');
+    ctx.setConversationPanel('chat');
+}
+
+/** 批量复制选中会话：逐条走既有单会话复制链，串行避免并发重拉互相踩。 */
+async function copySessionsInBatch(selectedIds: Iterable<string>, copySession: (sessionId: string) => Promise<unknown>): Promise<void> {
+    for (const sessionId of selectedIds) {
+        await copySession(sessionId);
+    }
+}
+
 /** 工作区批量胶囊「更多」浮层菜单各项的单线图标，按 more 菜单的动作键取（与行尾菜单同一套 LineIcon）。 */
 const TOOLBAR_MORE_ICONS: Record<string, LineIconName> = {export: 'upload', import: 'download', 'directory-rule': 'sliders'};
 
@@ -135,14 +152,7 @@ function ChatTabScreenContent() {
             if (!actions.openConversation(session)) {
                 return;
             }
-            void (async () => {
-                await setCurrentSession(session.id);
-                // 会话切换防闪：view cache 命中即同步采纳进 manager 的 idle 消息面
-                // （Step 7 收口：原 hook 的 hydrateFromSessionCache 等价迁移）。
-                MessagesService.streamUnits().hydrateSessionMessages(session.id, projectId);
-                ctx.setChatSubview('conversation');
-                ctx.setConversationPanel('chat');
-            })();
+            void openSessionConversation(session, projectId, setCurrentSession, ctx);
         },
         [ctx, actions, setCurrentSession],
     );
@@ -188,11 +198,7 @@ function ChatTabScreenContent() {
     // 会话批量复制：逐条走既有单会话复制链（占位 / 徽标 / toast 同款）；串行执行，
     // 避免并发重拉互相踩。没有任何选中项时按钮已置灰，这里不再拦。
     const copySelectedSessions = useCallback(() => {
-        void (async () => {
-            for (const sessionId of batch.selectedIds) {
-                await actions.copySession(sessionId);
-            }
-        })().catch(() => undefined);
+        void copySessionsInBatch(batch.selectedIds, id => actions.copySession(id)).catch(() => undefined);
     }, [actions, batch.selectedIds]);
 
     const noneSelected = batch.selectedCount === 0;

@@ -58,7 +58,7 @@ export function SkillPanelScreen() {
                 if (AppErrorOps.is(list.error, 'VFS_NOT_FOUND')) {
                     return [];
                 }
-                // nm-throw: keep — fetcher 槽位契约：抛错由 useFocusListReload 收进 error 态（onError toast）
+                // nm-throw: keep — 本项目约定：fetcher 槽位以 throw 报失败；依赖方 = useFocusListReload 的 catch（error 态 + onError toast）
                 throw list.error;
             }
             return list.value;
@@ -108,7 +108,7 @@ export function SkillPanelScreen() {
                 // 乐观翻转先行；写库失败回滚——业务失败（Result.err resolve）与 reject 都
                 // 进 catch（核心层失败分支不 throw，不解包就会乐观态滞留）。
                 const r = await Services.get().skills.service().setDisabled({projectId}, skill.name, !nextEnabled);
-                if (!r.ok) throw r.error; // nm-throw: keep — UI 回调解包边界：失败位转 throw 交 catch 回滚 + toast（React 回调，调用方改不动）
+                if (!r.ok) throw r.error; // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交 catch 回滚 + toast（乐观翻转靠 catch 复位；React 回调，调用方改不动）
             } catch (error) {
                 flip(!nextEnabled);
                 showToast(ToastMessage.toast(nextEnabled ? coreT({key: "ui.skills.enable_failed"}) : coreT({key: "ui.skills.disable_failed"}), error), {kind: 'error'});

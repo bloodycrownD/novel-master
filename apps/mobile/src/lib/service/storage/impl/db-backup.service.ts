@@ -233,8 +233,10 @@ export function createDbBackupService(deps: DbBackupServiceDeps): DbBackupServic
                     mimeType: 'application/octet-stream',
                     copy: Platform.OS === 'ios',
                     write: destPath => exportToPath(destPath, () => abortScope.checkpoint()).then(outcome => {
-                        if (outcome.kind === 'failed') throw outcome.error; // nm-throw: keep — 平台契约——DocumentIo.write 的失败通道只有 rejection，无 Result 形参（同下方 AbortError）
-                        if (outcome.kind !== 'completed') throw AbortError.create(); // nm-throw: keep — 平台强制——DocumentIo.write 契约无控制流通道，调用方 catch isAbortLikeError 收编
+                        // nm-throw: keep — 本项目约定——mobile DocumentIo 契约（@/lib/repository/port/document-io.port）的 write 回调是 `(tmpPath) => Promise<void>`，无 Result/控制流形参，失败只能以 reject 上报；exportToPath 的已知失败在此转 throw，document-io 实现原样透传给 exportBytes 的调用方 catch
+                        if (outcome.kind === 'failed') throw outcome.error;
+                        // nm-throw: keep — 本项目约定——同上 DocumentIo.write 无控制流通道，取消（不是错误）只能以 AbortError reject 传递；document-io 实现按 isAbortLikeError 收编为「用户取消」返回 'cancelled'
+                        if (outcome.kind !== 'completed') throw AbortError.create();
                     }),
                 };
                 const saved = await Repositories.get().documentIo.exportBytes(exportOptions);

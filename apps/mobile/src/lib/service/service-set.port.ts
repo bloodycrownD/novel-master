@@ -16,7 +16,7 @@ import type {SmartSortRuleDomainService} from './smart-sort-rule/port/smart-sort
 import type {StorageService} from './storage/port/storage.port';
 import type {UpdatesService, UpdateCheckResultKind, UpdateCheckSideEffects} from './updates/port/updates.port';
 import type {AgentPickerRow} from './agents/port/agents.port';
-import type {CloudSyncProgressUiState} from './cloud-sync/cloud-sync-progress-ui';
+import type {CloudSyncProgressUiState} from '@/lib/model/cloud-sync/cloud-sync-progress-view';
 import type {UsageStatsDomainService} from './usage-stats/port/usage-stats.port';
 
 export interface ServiceSet {

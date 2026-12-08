@@ -1,23 +1,11 @@
 /**
- * 云同步进度 → UI 文案与阶段进度（0–1）。
+ * 云同步进度 → UI 文案与阶段进度（0–1）。纯函数，无 React 依赖。
+ * 数据契约（进度种类、UI 快照、监听器）住 `@/lib/model/cloud-sync/cloud-sync-progress-view`。
  *
- * @module lib/service/cloud-sync/cloud-sync-progress-ui
+ * @module lib/logic/cloud-sync/cloud-sync-progress-ui
  */
-import type {CloudSyncProgressOp} from './cloud-sync-progress-log';
+import type {CloudSyncProgressOp, CloudSyncProgressUiState} from '@/lib/model/cloud-sync/cloud-sync-progress-view';
 import {coreT} from '@/lib/infra/i18n/core';
-
-/** 供遮罩层展示的云同步进度快照 */
-export type CloudSyncProgressUiState = {
-    op: CloudSyncProgressOp;
-    event: string;
-    label: string;
-    /** 0–1，阶段估算进度 */
-    progress: number;
-    /** 网络传输等无法精确计量的阶段 */
-    indeterminate?: boolean;
-};
-
-export type CloudSyncProgressListener = (state: CloudSyncProgressUiState) => void;
 
 type StepRule = {
     label: string;
@@ -89,9 +77,9 @@ const PULL_RULES: Record<string, StepRule> = {
 
 const SNAPSHOT_BYTE_THRESHOLD = 64 * 1024;
 
-export namespace CloudSyncProgressUi {
+export const CloudSyncProgressUi = {
     /** 将内部 progress 事件映射为 UI 状态；未知事件返回 null。 */
-    export function mapEvent(op: CloudSyncProgressOp, event: string, detail?: Record<string, unknown>): CloudSyncProgressUiState | null {
+    mapEvent(op: CloudSyncProgressOp, event: string, detail?: Record<string, unknown>): CloudSyncProgressUiState | null {
         if (op !== 'push' && op !== 'pull') {
             return null;
         }
@@ -139,15 +127,15 @@ export namespace CloudSyncProgressUi {
             progress: rule.progress,
             indeterminate: rule.indeterminate,
         };
-    }
+    },
 
     /** 同步开始时的初始 UI 状态 */
-    export function initial(op: 'push' | 'pull'): CloudSyncProgressUiState {
+    initial(op: 'push' | 'pull'): CloudSyncProgressUiState {
         return {
             op,
             event: 'start',
             label: op === 'push' ? coreT({key: "ui.cloud_sync.progress_push_prepare"}) : coreT({key: "ui.cloud_sync.progress_pull_prepare"}),
             progress: 0.02,
         };
-    }
-}
+    },
+} as const;

@@ -63,7 +63,7 @@ export function ModelSamplingScreen() {
         setLoading(true);
         try {
             const got = await Services.get().providers.providerModels.getSavedById(savedModelId);
-            // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch toast（React 回调，调用方改不动）
+            // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch toast（多步回源共用一个失败出口；React 回调，调用方改不动）
             if (!got.ok) throw got.error;
             if (got.value == null) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), coreT({key: "ui.sampling.model_missing"})), {kind: 'error'});
@@ -139,7 +139,7 @@ export function ModelSamplingScreen() {
         setResetting(true);
         try {
             const updated = await Services.get().providers.providerModels.resetContextWindowToDefault(savedModelId);
-            // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch toast（React 回调，调用方改不动）
+            // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch toast（多步回源共用一个失败出口；React 回调，调用方改不动）
             if (!updated.ok) throw updated.error;
             const cleared = await Services.get().providers.providerModels.updateSettings(savedModelId, {sampling: {enabled: false}});
             // nm-throw: keep — UI 回调解包边界：同上，交本地 catch toast

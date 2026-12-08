@@ -6,7 +6,7 @@
  *   内层 release 后外层窗口内仍 busy；
  * - release 不降到负数（防御性钳制，不影响正常配对路径）。
  */
-import {maintenanceBusy} from '@/lib/service/storage/db-maintenance-busy';
+import {maintenanceBusy} from '@/lib/logic/storage/db-maintenance-busy';
 
 describe('db-maintenance-busy 计数配对（ic-20）', () => {
     afterEach(() => {

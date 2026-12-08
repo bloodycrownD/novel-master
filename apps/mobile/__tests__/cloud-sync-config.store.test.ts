@@ -8,7 +8,7 @@
 import {AppError, Result} from '@novel-master/core/common';
 import type {CloudSyncConfigInput} from '@novel-master/core/driver/cloud-sync';
 import type {KkvService} from '@novel-master/core/service/kkv';
-import {CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_SECRET_REF, DEFAULT_CLOUD_SYNC_PATH_PREFIX, createCloudSyncConfigStore, type CloudSyncConfigDeps} from '@/lib/service/cloud-sync/cloud-sync-config.store';
+import {CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_SECRET_REF, DEFAULT_CLOUD_SYNC_PATH_PREFIX, createCloudSyncConfigStore, type CloudSyncConfigDeps} from '@/lib/service/cloud-sync/impl/cloud-sync-config.service';
 
 class InMemoryKkv implements KkvService {
     private map = new Map<string, string>();

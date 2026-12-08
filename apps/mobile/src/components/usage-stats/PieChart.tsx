@@ -43,21 +43,13 @@ const PIE_PALETTE_FIXED = {
 
 // 偏离登记：文件名 PieChart 与组件同名，tsx helper namespace 不得撞组件名；
 // helper 覆盖色板与几何两类渲染纯函数，按「视觉计算」主体起名 PieChartVisual。
-export namespace PieChartVisual {
+export const PieChartVisual = {
     /** 固定循环色板（P2-5，与桌面同序：蓝→青→绿→黄→橙→红→紫→灰蓝）：
    * 索引超长后取模复用。 */
-    export function colors(t: ThemeTokens): string[] {
+    colors(t: ThemeTokens): string[] {
         return [t.primary, PIE_PALETTE_FIXED.teal, t.success, PIE_PALETTE_FIXED.yellow, t.warning, t.danger, PIE_PALETTE_FIXED.purple, PIE_PALETTE_FIXED.slate];
-    }
-
-    /** 角度（弧度，从 12 点方向顺时针）→ 扇区路径端点坐标。 */
-    function arcPoint(angle: number): {x: number; y: number} {
-        return {
-            x: CENTER + RADIUS * Math.sin(angle),
-            y: CENTER - RADIUS * Math.cos(angle),
-        };
-    }
-}
+    },
+} as const;
 
 /** 饼图几何常量：viewBox 200×200，圆心 (100,100)，半径 80。 */
 const SIZE = 200;

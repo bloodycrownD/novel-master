@@ -5,10 +5,10 @@
 import {DEFAULT_WORKPLACE_DIR_RULE, type FillPolicy, type SetDirRuleInput, type WorkplaceDirRule} from '@novel-master/core/model/workplace';
 
 /** 目录规则持久化行 ↔ 表单初值的映射；fill-policy-mobile.test.ts 直接 import 断言归一化口径（测试锁名）。 */
-export namespace DirRuleForm {
+export const DirRuleForm = {
     /** Mobile fill policy 归一化：legacy `full` 映射 `hidden`；未知值兜底 `hidden`。 */
     // nm-style: keep-public — fill-policy-mobile.test.ts 直接 import 断言（fillPolicy 归一化口径），测试锁名
-    export function normalizeFillPolicy(fillPolicy: FillPolicy | undefined): FillPolicy {
+    normalizeFillPolicy(fillPolicy: FillPolicy | undefined): FillPolicy {
         if (fillPolicy === 'full') {
             return 'hidden';
         }
@@ -16,24 +16,24 @@ export namespace DirRuleForm {
             return fillPolicy;
         }
         return 'hidden';
-    }
+    },
 
     /** Map persisted directory rule to sheet form input. */
     // nm-style: keep-public — fill-policy-mobile.test.ts 直接 import 断言（fillPolicy 归一化口径），测试锁名
-    export function toForm(rule: WorkplaceDirRule): SetDirRuleInput {
+    toForm(rule: WorkplaceDirRule): SetDirRuleInput {
         return {
             dirPath: rule.dirPath,
             sortField: rule.sortField,
             sortOrder: rule.sortOrder,
             headCount: rule.headCount,
             tailCount: rule.tailCount,
-            fillPolicy: normalizeFillPolicy(rule.fillPolicy),
+            fillPolicy: DirRuleForm.normalizeFillPolicy(rule.fillPolicy),
             ruleEnabled: rule.ruleEnabled,
         };
-    }
+    },
 
     /** Default form values for new directory creation (Core merge semantics). */
-    export function defaults(dirPath: string) {
+    defaults(dirPath: string) {
         return {
             dirPath,
             sortField: DEFAULT_WORKPLACE_DIR_RULE.sortField,
@@ -43,10 +43,10 @@ export namespace DirRuleForm {
             fillPolicy: DEFAULT_WORKPLACE_DIR_RULE.fillPolicy,
             ruleEnabled: true,
         };
-    }
+    },
 
     /** 无持久化规则记录时弹窗展示的表单初值（规则关闭，其余字段同 Core 默认）。 */
-    export function empty(dirPath: string) {
+    empty(dirPath: string) {
         return {
             dirPath,
             sortField: DEFAULT_WORKPLACE_DIR_RULE.sortField,
@@ -56,5 +56,5 @@ export namespace DirRuleForm {
             fillPolicy: DEFAULT_WORKPLACE_DIR_RULE.fillPolicy,
             ruleEnabled: false,
         };
-    }
-}
+    },
+} as const;

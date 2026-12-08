@@ -55,7 +55,7 @@ jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-jest.mock('@/lib/service/storage/db-backup.service', () => ({
+jest.mock('@/lib/service/storage/impl/db-backup.service', () => ({
     createDbBackupService: () => ({exportViaPicker: () => mockExportDatabaseBackup(), importViaPicker: () => mockImportDatabaseBackup()}),
 }));
 
@@ -66,9 +66,9 @@ jest.mock('@novel-master/core/service/maintenance', () => ({
 jest.mock('@/lib/infra/db/db-file-path', () => ({MobileDatabaseFilePath: {resolve: async () => '/db/novel_master'}}));
 jest.mock('@/lib/repository/repositories', () => ({Repositories: {get: () => ({fileIo: {blobFs: () => ({stat: async () => ({size: '2048'})})}})}}));
 
-jest.mock('@/lib/service/storage/log-export', () => ({LogExport: {export: () => mockExportMobileLogs()}}));
+jest.mock('@/lib/logic/storage/log-export', () => ({LogExport: {export: () => mockExportMobileLogs()}}));
 
-jest.mock('@/lib/service/cloud-sync/cloud-sync-config.store', () => ({
+jest.mock('@/lib/service/cloud-sync/impl/cloud-sync-config.service', () => ({
     createCloudSyncConfigStore: () => ({getLocalStatus: () => mockGetCloudSyncLocalStatus()}),
 }));
 

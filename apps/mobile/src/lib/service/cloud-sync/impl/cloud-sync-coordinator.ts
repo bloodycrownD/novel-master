@@ -1,23 +1,26 @@
 /**
- * Mobile 云同步：组装协调器依赖、S3 驱动与 DbSyncPort，经 core
- * CloudSyncService（syncNow/status/remotePaths）执行同步。
+ * Mobile 云同步流程工厂：组装协调器依赖、S3 驱动与 DbSyncPort，经 core
+ * CloudSyncService（syncNow/status/remotePaths）执行同步。只给本域服务内部
+ * 使用（impl/cloud-sync.service 组装时展开）；返回值契约住
+ * `@/lib/model/cloud-sync/cloud-sync-transfer`。
  *
- * @module lib/service/cloud-sync/cloud-sync-coordinator
+ * @module lib/service/cloud-sync/impl/cloud-sync-coordinator
  */
 import {cloudSyncService, type CloudSyncCoordinatorDeps} from '@novel-master/core/service/cloud-sync';
 import {type CloudSyncConfigInput} from '@novel-master/core/driver/cloud-sync';
 import {type TdbcConnection} from '@novel-master/core/driver/tdbc';
 import type {AbortRegistry} from '@novel-master/core/model/abort';
-import type {KkvService} from '@novel-master/core/service/kkv';
 import {Concurrency, Path} from '@novel-master/core/common';
 import {RequestAbort} from '@novel-master/core/common';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {AbortError} from '@novel-master/core/common';
 import {AbortScopeFactory} from '@novel-master/core/common';
 import {AppError, AppErrorOps, Result} from '@novel-master/core/common';
-import {CloudSyncSdkErrorMapper} from '../../logic/cloud-sync/map-cloud-sync-sdk-error';
+import {CloudSyncSdkErrorMapper} from '@/lib/logic/cloud-sync/map-cloud-sync-sdk-error';
 import {CloudSyncProgressLog, type CloudSyncProgress} from './cloud-sync-progress-log';
-import type {CloudSyncProgressListener} from './cloud-sync-progress-ui';
+import type {CloudSyncProgressListener} from '@/lib/model/cloud-sync/cloud-sync-progress-view';
+import type {CloudSyncPullOptions, CloudSyncPullOutcome, CloudSyncPushOptions, Rebootstrap} from '@/lib/model/cloud-sync/cloud-sync-transfer';
+import type {CloudSyncStatusView} from '@/lib/model/cloud-sync/cloud-sync-status-view';
 import {S3ObjectStorage} from '@novel-master/cloud-sync-driver-s3';
 import {HeadBucketCommand, ListObjectsV2Command} from '@aws-sdk/client-s3';
 import {AwsRnS3Client} from '@/lib/infra/aws/aws-rn-s3-client';
@@ -25,37 +28,16 @@ import ReactNativeBlobUtil from 'react-native-blob-util';
 import {Buffer} from 'buffer';
 import type {S3StorageConfig} from '@novel-master/cloud-sync-driver-s3';
 import {agentActivity} from '@/lib/manager/agent-activity';
-import {createDbBackupService} from '../storage/db-backup.service';
-import {maintenanceBusy} from '../storage/db-maintenance-busy';
+import {createDbBackupService} from '../../storage/impl/db-backup.service';
+import {maintenanceBusy} from '@/lib/logic/storage/db-maintenance-busy';
 import {sha256} from '@noble/hashes/sha2.js';
 import {bytesToHex} from '@noble/hashes/utils.js';
-import {createCloudSyncConfigStore, type CloudSyncConfigDeps, type CloudSyncLocalStatus} from './cloud-sync-config.store';
+import {createCloudSyncConfigStore} from './cloud-sync-config.service';
+import type {CloudSyncConfigDeps} from '../port/cloud-sync-config.port';
 import {coreT} from '@/lib/infra/i18n/core';
-
-export type CloudSyncStatusView = CloudSyncLocalStatus & {
-    remoteRev: number;
-    suggestPull: boolean;
-};
-
-export type CloudSyncPullOutcome = {
-    rev: number;
-    alreadyUpToDate: boolean;
-};
-
-export type CloudSyncPushOptions = {
-    forceOverwriteRemote?: boolean;
-    /** 同步阶段进度，供 UI 遮罩/进度条使用 */
-    onProgress?: CloudSyncProgressListener;
-};
-
-export type CloudSyncPullOptions = {
-    onProgress?: CloudSyncProgressListener;
-};
 
 type Utf8Decoder = {decode: (input: Uint8Array) => string};
 type Utf8DecoderCtor = new () => Utf8Decoder;
-/** pull 换代后的重建回调：记账只需要新 runtime 的 KKV，依赖收窄成这个形状。 */
-export type Rebootstrap = () => Promise<{kkv: KkvService}>;
 type CoordinatorBundle = {
     deps: CloudSyncCoordinatorDeps;
     pathPrefix: string;
@@ -196,10 +178,9 @@ export function createCloudSyncFlow(deps: CloudSyncServiceDeps) {
                     progress?.step('db_export_start', {});
                     const exportStart = Date.now();
                     const exported = await backup.exportToPath(dest);
-                    // nm-throw: keep — 平台强制：DbSyncPort.exportSnapshotToPath 无返回通道；checkpoint 未完成时导出以 failed 返回且不产出文件，
-                    // 不抛会让协调器对不存在的文件 stat、报成 ENOENT。
+                    // nm-throw: keep — 本项目约定——core DbSyncPort（@novel-master/core/service/cloud-sync 的 db-sync.port）的 exportSnapshotToPath 返回 void、无失败通道，已知失败只能 throw；依赖方是 core 的云同步协调器（导出后 stat 快照文件），不抛会对不存在的文件 stat、报成 ENOENT。
                     if (exported.kind === 'failed') throw exported.error;
-                    // nm-throw: keep — 同上：取消也只剩 throw 通道（取消不是错误，AbortError 原样上抛）
+                    // nm-throw: keep — 本项目约定——同上 DbSyncPort 无取消控制流通道，取消（不是错误）以 AbortError 原样上抛；依赖方是 mobile pull 的 catch（RequestAbort.isAbortLikeError 分流为取消终态，不进错误映射）。
                     if (exported.kind !== 'completed') throw AbortError.create();
                     const bytes = await getFileSize(dest);
                     progress?.step('db_export_done', {

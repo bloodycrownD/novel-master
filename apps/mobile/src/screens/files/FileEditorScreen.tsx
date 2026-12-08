@@ -11,7 +11,7 @@ import {useUnsavedGuard} from '@/lib/hooks/common/useUnsavedGuard';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/lib/infra/i18n/core';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import {useToast} from '@/ui/toast/toast-context';
+import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
 import {FilesService} from '@/lib/service/files/impl/files.service';
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
 import {FileMarkdownPreview, MarkdownPreview} from '@/components/vfs/FileMarkdownPreview';
@@ -31,6 +31,34 @@ function formatFileMtime(ms: number): string {
         hour: '2-digit',
         minute: '2-digit',
     });
+}
+
+/** 读文件进编辑器：失败 toast（已取消则静默），读成落内容与 mtime。 */
+async function readFileIntoEditor(vfs: ReturnType<typeof FilesService.sessionVfs>, path: string, isCancelled: () => boolean, ui: {setLoading: (loading: boolean) => void; setContent: (content: string) => void; setSavedContent: (content: string) => void; setMtimeMs: (mtimeMs: number | undefined) => void}, showToast: ToastContextValue['showToast']): Promise<void> {
+    ui.setLoading(true);
+    try {
+        const result = await vfs.read(path);
+        if (!result.ok) {
+            if (!isCancelled()) {
+                showToast(ToastMessage.toast(coreT({key: "ui.common.read_failed"}), result.error), {kind: 'error'});
+            }
+            return;
+        }
+        if (isCancelled()) {
+            return;
+        }
+        ui.setContent(result.value.content);
+        ui.setSavedContent(result.value.content);
+        ui.setMtimeMs(result.value.mtimeMs);
+    } catch (error) {
+        if (!isCancelled()) {
+            showToast(ToastMessage.toast(coreT({key: "ui.common.read_failed"}), error), {kind: 'error'});
+        }
+    } finally {
+        if (!isCancelled()) {
+            ui.setLoading(false);
+        }
+    }
 }
 
 export function FileEditorScreen() {
@@ -85,32 +113,7 @@ export function FileEditorScreen() {
 
     useEffect(() => {
         let cancelled = false;
-        (async () => {
-            setLoading(true);
-            try {
-                const result = await vfs.read(path);
-                if (!result.ok) {
-                    if (!cancelled) {
-                        showToast(ToastMessage.toast(coreT({key: "ui.common.read_failed"}), result.error), {kind: 'error'});
-                    }
-                    return;
-                }
-                if (cancelled) {
-                    return;
-                }
-                setContent(result.value.content);
-                setSavedContent(result.value.content);
-                setMtimeMs(result.value.mtimeMs);
-            } catch (error) {
-                if (!cancelled) {
-                    showToast(ToastMessage.toast(coreT({key: "ui.common.read_failed"}), error), {kind: 'error'});
-                }
-            } finally {
-                if (!cancelled) {
-                    setLoading(false);
-                }
-            }
-        })();
+        readFileIntoEditor(vfs, path, () => cancelled, {setLoading, setContent, setSavedContent, setMtimeMs}, showToast);
         return () => {
             cancelled = true;
         };

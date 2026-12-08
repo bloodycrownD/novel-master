@@ -175,10 +175,22 @@ const ChatTabCtx = createContext<ChatTabContextValue | null>(null);
 export function useChatTabContext(): ChatTabContextValue {
     const ctx = useContext(ChatTabCtx);
     if (ctx == null) {
-        // nm-throw: keep — UI 错误边界语义：hook 契约护栏，渲染期抛给错误边界
+        // nm-throw: keep — 本项目约定：hook 契约护栏，Provider 外调用属编程错误——渲染期 throw 中止本次渲染暴露装配错误（应用未挂 Error Boundary，dev 红屏兜底）
         throw new Error('useChatTabContext 须在 ChatTabProvider 内使用');
     }
     return ctx;
+}
+
+/** 消息面变更后的回源刷新：强制拉会话尾部（DB 失败不阻塞），再刷 token 标签。 */
+async function reloadSessionTailAndTokenLabel(manager: ReturnType<typeof MessagesService.streamUnits>, sessionId: string | undefined, projectId: string | undefined, refreshChatTokenLabel: () => Promise<void>): Promise<void> {
+    if (sessionId != null) {
+        try {
+            await manager.loadSessionTailMessages(sessionId, {force: true, projectId});
+        } catch {
+            // DB 失败不阻塞 token 标签刷新
+        }
+    }
+    void refreshChatTokenLabel().catch(() => undefined);
 }
 
 export function ChatTabProvider({children}: {children: ReactNode}) {
@@ -354,19 +366,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
     const refreshChatTokenLabel = scope.refreshChatTokenLabel;
     const handleMessagesChanged = useCallback(
         (options?: {immediate?: boolean}) => {
-            void (async () => {
-                if (sessionId != null) {
-                    try {
-                        await manager.loadSessionTailMessages(sessionId, {
-                            force: true,
-                            projectId,
-                        });
-                    } catch {
-                        // DB 失败不阻塞 token 标签刷新
-                    }
-                }
-                void refreshChatTokenLabel().catch(() => undefined);
-            })();
+            void reloadSessionTailAndTokenLabel(manager, sessionId, projectId, refreshChatTokenLabel);
         },
         [manager, sessionId, projectId, refreshChatTokenLabel],
     );

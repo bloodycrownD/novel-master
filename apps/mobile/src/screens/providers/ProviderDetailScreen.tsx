@@ -18,7 +18,7 @@ import {useFocusListReload} from '@/lib/hooks/common/useFocusListReload';
 import {Services} from '@/lib/service/services';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import {useToast} from '@/ui/toast/toast-context';
+import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/lib/infra/i18n/core';
 import {ModelKey} from '@/lib/logic/providers/model-key';
@@ -45,6 +45,14 @@ interface ModelRow {
 }
 
 const EMPTY_ROWS: ModelRow[] = [];
+
+/** 拨动模型启用开关：写库成功后只翻这一行的本地状态；失败转 throw 交调用点 .catch toast。 */
+async function setModelEnabledRow(savedModelId: string, enabled: boolean, setRows: React.Dispatch<React.SetStateAction<ModelRow[]>>, showToast: ToastContextValue['showToast']): Promise<void> {
+    const updated = await Services.get().providers.providerModels.setEnabled(savedModelId, enabled);
+    // nm-throw: keep — UI 回调解包边界：失败位转 throw 交调用点 .catch toast（React 回调，调用方改不动）
+    if (!updated.ok) throw updated.error;
+    setRows(current => current.map(row => (row.savedModelId === savedModelId ? {...row, enabled} : row)));
+}
 
 export function ProviderDetailScreen() {
     const {tokens} = useTheme();
@@ -80,7 +88,7 @@ export function ProviderDetailScreen() {
                 return null;
             }
             const got = await Services.get().providers.providers.get(providerId);
-            // nm-throw: keep — fetcher 槽位契约：抛错由 useFocusListReload 收进 error 态（配重试）
+            // nm-throw: keep — 本项目约定：fetcher 槽位以 throw 报失败；依赖方 = useFocusListReload 的 catch（收进 error 态，配重试）
             if (!got.ok) throw got.error;
             const provider = got.value;
             setProviderName(provider.displayName);
@@ -120,7 +128,7 @@ export function ProviderDetailScreen() {
             return;
         }
         const savedModel = await Services.get().providers.providerModels.save(providerId, vendorModelId, modelName);
-        // nm-throw: keep — UI 回调解包边界：失败位转 throw 交 FormInputDialog onSubmit 回调链收口（React 回调，调用方改不动）
+        // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交调用点 .catch（失败静默保持添加弹窗打开；React 回调，调用方改不动）
         if (!savedModel.ok) throw savedModel.error;
         await reload();
         showToast(coreT({key: "ui.provider.models_added_done"}), {kind: 'success'});
@@ -224,12 +232,7 @@ export function ProviderDetailScreen() {
                                     // 启用 / 关闭开关：拨动调 setEnabled 写库，成功后只翻这一行的本地状态，不重载列表
                                     // （重载会拉起加载指示，被开关本身挡住）；关闭的模型留在列表里，可重新打开。
                                     <PreferenceSwitch value={item.enabled} onChange={next => {
-                                        (async () => {
-                                            const updated = await Services.get().providers.providerModels.setEnabled(item.savedModelId, next);
-                                            // nm-throw: keep — UI 回调解包边界：失败位转 throw 交调用点 .catch toast（React 回调，调用方改不动）
-                                            if (!updated.ok) throw updated.error;
-                                            setRows(current => current.map(row => (row.savedModelId === item.savedModelId ? {...row, enabled: next} : row)));
-                                        })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), err), {kind: 'error'}));
+                                        setModelEnabledRow(item.savedModelId, next, setRows, showToast).catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), err), {kind: 'error'}));
                                     }} accessibilityLabel={label} testID={`provider-model-row-${item.savedModelId}-switch`} />
                                 )
                             }
@@ -294,7 +297,7 @@ function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited
         setLoading(true);
         try {
             const got = await Services.get().providers.providers.get(providerId);
-            // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch 设错误态（React 回调，调用方改不动）
+            // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch 设错误态（两步加载共用一个失败出口；React 回调，调用方改不动）
             if (!got.ok) throw got.error;
             const listed = await Services.get().providers.providers.list();
             // nm-throw: keep — UI 回调解包边界：同上，交本地 catch 设错误态

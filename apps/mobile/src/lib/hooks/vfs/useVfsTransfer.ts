@@ -103,6 +103,27 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
         showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), err), {kind: 'error'});
     }, [showToast]);
 
+    /** 确认后的写入主体：同一份字节 confirmed:true 写入 → 刷新 + toast；失败 toast、end() 收尾。 */
+    const applyConfirmedImport = useCallback(async (format: VfsImportFormat, targetPath: string, bytes: Uint8Array, fileName: string) => {
+        try {
+            const applied = await VfsRepositoryApi.importBytes({format, targetDir: targetPath, bytes, fileName, confirmed: true});
+            if (!applied.ok) {
+                showImportFailed(applied.error);
+                return;
+            }
+            // 确认协议下二次调用不再回 needs-confirm；防御性收尾，不假成功。
+            if (applied.value.kind !== 'done') {
+                return;
+            }
+            await reloadVfsListOnly();
+            showToast(importSuccessCopy(format, applied.value.skipped), {kind: 'success'});
+        } catch (err) {
+            showImportFailed(err);
+        } finally {
+            end();
+        }
+    }, [end, importSuccessCopy, reloadVfsListOnly, showImportFailed, showToast]);
+
     /** 弹确认框 → 用户确认后用同一份字节 confirmed:true 写入 → 刷新 + toast；取消只收尾不写入。 */
     const confirmImport = useCallback((format: VfsImportFormat, targetPath: string, bytes: Uint8Array, fileName: string, conflicts: readonly string[]) => {
         const {title, copy} = importConfirmCopy(format, targetPath, conflicts);
@@ -112,29 +133,11 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
             confirmLabel: coreT({key: "ui.common.import"}),
             danger: true,
             onConfirm: () => {
-                (async () => {
-                    try {
-                        const applied = await VfsRepositoryApi.importBytes({format, targetDir: targetPath, bytes, fileName, confirmed: true});
-                        if (!applied.ok) {
-                            showImportFailed(applied.error);
-                            return;
-                        }
-                        // 确认协议下二次调用不再回 needs-confirm；防御性收尾，不假成功。
-                        if (applied.value.kind !== 'done') {
-                            return;
-                        }
-                        await reloadVfsListOnly();
-                        showToast(importSuccessCopy(format, applied.value.skipped), {kind: 'success'});
-                    } catch (err) {
-                        showImportFailed(err);
-                    } finally {
-                        end();
-                    }
-                })();
+                void applyConfirmedImport(format, targetPath, bytes, fileName);
             },
             onCancel: end,
         });
-    }, [askConfirm, end, importConfirmCopy, importSuccessCopy, reloadVfsListOnly, showImportFailed, showToast]);
+    }, [askConfirm, applyConfirmedImport, end, importConfirmCopy]);
 
     /** 两段式导入主体：首调探测冲突（zip / 角色卡恒 needs-confirm 且不解析字节）→ 分派确认或收尾。 */
     const runImport = useCallback(async (format: VfsImportFormat, targetPath: string) => {

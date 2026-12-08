@@ -9,6 +9,7 @@
 import {Result, AppError} from '@novel-master/core/common';
 import type {ChatSession} from '@novel-master/core/model/chat';
 import type {MobileNovelMasterRuntime} from '../../../manager/runtime.port';
+import type {MobileScopeSnapshot} from '@/lib/model/scope/mobile-scope-snapshot';
 import type {ScopeService} from '../port/scope.port';
 
 /** 回退落点：`updatedAtMs` 最大的在用会话；复制占位（`copyStatus` 非空）不作候选。 */

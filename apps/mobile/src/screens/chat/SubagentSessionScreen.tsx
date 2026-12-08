@@ -36,7 +36,7 @@ import {ChatParts} from '@novel-master/core/service/chat';
 import {VfsRoots} from '@novel-master/core/model/vfs';
 import type {ChatConversationWebViewHandle} from '@/components/chat/ChatConversationWebView';
 import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
-import {useToast} from '@/ui/toast/toast-context';
+import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {FilesService} from '@/lib/service/files/impl/files.service';
 import {MessagesService} from '@/lib/service/chat/impl/messages.service';
@@ -54,6 +54,39 @@ type ScreenRoute = RouteProp<RootStackParamList, 'SubagentSessionView'>;
 
 /** 子会话 webview 句柄在单元注册表里的稳定标识（attach/detach 对账用）。 */
 const SUBAGENT_HANDLE_ID = 'subagent-transcript';
+
+/** 子会话首屏消息装载：有单元走单元管线回源（force 防首轮缓存复用旧内容），无单元走本地 listBySession 兜底；失败 toast 空面。 */
+async function loadSubagentMessages(sessionId: string | undefined, manager: ReturnType<typeof MessagesService.streamUnits>, showToast: ToastContextValue['showToast']): Promise<readonly ChatMessageData[]> {
+    if (sessionId == null) {
+        return [];
+    }
+    if (manager.snapshot(sessionId) != null) {
+        try {
+            // force：宽限期内的 settled 单元可能还挂着首轮缓存，复用场景（第二轮 run）
+            // 必须回源，否则进屏先看到旧内容
+            const read = await manager.loadSessionTailMessages(sessionId, {force: true});
+            if (!read.ok) {
+                showToast(ToastMessage.toast(coreT({key: "ui.session.subsession_load_failed"}), read.error), {kind: 'error'});
+                return [];
+            }
+            return read.value ?? [];
+        } catch (error) {
+            showToast(ToastMessage.toast(coreT({key: "ui.session.subsession_load_failed"}), error), {kind: 'error'});
+            return [];
+        }
+    }
+    try {
+        const read = await MessagesService.listBySession(sessionId);
+        // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch toast 空面收口（React 回调，调用方改不动）
+        if (read.kind === 'failed') throw read.error;
+        // 未注入 hooks：中断分支不可达；真出现时按「本次不采纳」保留空面。
+        if (read.kind !== 'completed') return [];
+        return read.value;
+    } catch (error) {
+        showToast(ToastMessage.toast(coreT({key: "ui.session.subsession_load_failed"}), error), {kind: 'error'});
+        return [];
+    }
+}
 
 export function SubagentSessionScreen() {
     const {showToast} = useToast();
@@ -83,37 +116,7 @@ export function SubagentSessionScreen() {
     const hasUnit = unitView != null;
     useEffect(() => {
         let cancelled = false;
-        void (async () => {
-            if (sessionId == null) {
-                return [];
-            }
-            if (manager.snapshot(sessionId) != null) {
-                try {
-                    // force：宽限期内的 settled 单元可能还挂着首轮缓存，复用场景（第二轮 run）
-                    // 必须回源，否则进屏先看到旧内容
-                    const read = await manager.loadSessionTailMessages(sessionId, {force: true});
-                    if (!read.ok) {
-                        showToast(ToastMessage.toast(coreT({key: "ui.session.subsession_load_failed"}), read.error), {kind: 'error'});
-                        return [];
-                    }
-                    return read.value ?? [];
-                } catch (error) {
-                    showToast(ToastMessage.toast(coreT({key: "ui.session.subsession_load_failed"}), error), {kind: 'error'});
-                    return [];
-                }
-            }
-            try {
-                const read = await MessagesService.listBySession(sessionId);
-                // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch toast（React 回调，调用方改不动）
-                if (read.kind === 'failed') throw read.error;
-                // 未注入 hooks：中断分支不可达；真出现时按「本次不采纳」保留空面。
-                if (read.kind !== 'completed') return [];
-                return read.value;
-            } catch (error) {
-                showToast(ToastMessage.toast(coreT({key: "ui.session.subsession_load_failed"}), error), {kind: 'error'});
-                return [];
-            }
-        })()
+        void loadSubagentMessages(sessionId, manager, showToast)
             .then(list => {
                 if (!cancelled) {
                     setMessages(list);

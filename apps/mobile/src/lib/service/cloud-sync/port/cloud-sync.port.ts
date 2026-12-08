@@ -1,19 +1,23 @@
 /**
  * 云同步服务端口：绑定 KKV / SKSP / 连接 / 取消注册表的配置读写与 pull / push 编排的方法面。
- * config / progressUi / cancel 在实现工厂体内组装，getStatusView / testConnection / pull /
- * push 来自域根 `cloud-sync-coordinator.ts` 的流程工厂。实现住 `impl/cloud-sync.service.ts`。
+ * config 来自 `port/cloud-sync-config.port.ts` 的配置服务；progressUi 是纯函数映射对象
+ * （住 `@/lib/logic/cloud-sync/cloud-sync-progress-ui`）；cancel 在实现工厂体内组装，
+ * getStatusView / testConnection / pull / push 来自 `impl/cloud-sync-coordinator.ts` 的
+ * 流程工厂。pull / push 的调用方契约住 `@/lib/model/cloud-sync/cloud-sync-transfer`。
+ * 实现住 `impl/cloud-sync.service.ts`。
  *
  * @module lib/service/cloud-sync/port/cloud-sync.port
  */
 import type {CloudSyncConfigInput} from '@novel-master/core/driver/cloud-sync';
 import type {AppError, Result} from '@novel-master/core/common';
-import type {createCloudSyncConfigStore} from '../cloud-sync-config.store';
-import type {CloudSyncPullOptions, CloudSyncPullOutcome, CloudSyncPushOptions, CloudSyncStatusView, Rebootstrap} from '../cloud-sync-coordinator';
-import type {CloudSyncProgressUi} from '../cloud-sync-progress-ui';
+import type {CloudSyncConfigService} from './cloud-sync-config.port';
+import type {CloudSyncStatusView} from '@/lib/model/cloud-sync/cloud-sync-status-view';
+import type {CloudSyncPullOptions, CloudSyncPullOutcome, CloudSyncPushOptions, Rebootstrap} from '@/lib/model/cloud-sync/cloud-sync-transfer';
+import type {CloudSyncProgressUi} from '@/lib/logic/cloud-sync/cloud-sync-progress-ui';
 
 export interface CloudSyncService {
     /** 配置读写（KKV / SKSP）：含默认路径前缀与组装 S3 配置。 */
-    readonly config: ReturnType<typeof createCloudSyncConfigStore>;
+    readonly config: CloudSyncConfigService;
     /** 进度事件 → UI 文案与阶段进度。 */
     readonly progressUi: typeof CloudSyncProgressUi;
     cancel(): void;

@@ -1,6 +1,6 @@
 import {Result} from '@novel-master/core/common';
-import {CloudSyncProgressLog} from '@/lib/service/cloud-sync/cloud-sync-progress-log';
-import {CloudSyncProgressUi} from '@/lib/service/cloud-sync/cloud-sync-progress-ui'
+import {CloudSyncProgressLog} from '@/lib/service/cloud-sync/impl/cloud-sync-progress-log';
+import {CloudSyncProgressUi} from '@/lib/logic/cloud-sync/cloud-sync-progress-ui'
 
 describe('cloud-sync-progress-log', () => {
     const warnSpy = jest

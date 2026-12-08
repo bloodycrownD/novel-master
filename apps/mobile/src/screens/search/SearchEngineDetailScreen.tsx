@@ -159,7 +159,7 @@ export function SearchEngineDetailScreen() {
             }
             try {
                 const nextConfig = await Services.get().search.readConfig();
-                // nm-throw: keep — UI 回调解包边界：读失败进 catch 的 toast 通道（四期门⑦沿 Result 到这里转码）
+                // nm-throw: keep — 本项目约定：UI 回调解包边界，读失败进紧邻 catch 的 toast 通道（四期门⑦沿 Result 到这里转码）
                 if (!nextConfig.ok) throw nextConfig.error;
                 setConfig(nextConfig.value);
                 const {engines, customEngines} = nextConfig.value;
