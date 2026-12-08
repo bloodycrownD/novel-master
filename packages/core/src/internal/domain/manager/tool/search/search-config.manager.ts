@@ -138,7 +138,7 @@ type SearchConfigSaveError = AppError<"TOOL_SEARCH_INVALID_ARGUMENT"> | AppError
 /**
  * 搜索配置存储（desktop / mobile runtime 用 core 导出的本工厂包
  * `kkv + secretStore` 装配；CLI 无 kkv 不装配）。写方法域校验失败经
- * `Result.err` 返回（v3 拍板：测试搜索按钮退役，`testEngine` 整链随撤，
+ * `Result.err` 返回（无测试搜索入口，
  * 配置正确性由「保存即校验」+ 用户改 URL 后 canRun / 链解析同源判定兜底）；
  * 调用方（apps runtime / IPC 边界）负责把 err 转码为各自的失败形态。
  */
@@ -449,7 +449,7 @@ export const SearchConfig = {
     /**
    * 保存路径模板校验：结构 + 明文密钥检测复用 SearchEngine.validateTemplate（create /
    * updateCustomEngine / updatePresetOverride 三入口共用）；paramHint 流入 agent 可见
-   * 工具描述，另过 findPlaintextSecrets（拍板 4，name 不扫）。失败进 Result，由 store 方法经 `Result.err` 返回。
+   * 工具描述，另过 findPlaintextSecrets（name 不扫）。失败进 Result，由 store 方法经 `Result.err` 返回。
    */
     validateTemplateForSave(raw: unknown): Result<SearchEngineTemplate, AppError<"TOOL_SEARCH_TEMPLATE_INVALID">> {
         const validated = SearchEngine.validateTemplate(raw);

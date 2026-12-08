@@ -1,8 +1,8 @@
 /**
  * `fs` 内置工具的结构化参数解析与 fs 突变分类（纯段；单源）。
  *
- * WHY 结构化参数：原先用命令行字符串 `split(/\s+/)` 解析，路径含空格会被截断。
- * 改成 JSON 参数（`action` + 各字段）后，路径可以是任意字符串，与 read/write/edit 风格一致。
+ * WHY 结构化参数：命令行字符串 `split(/\s+/)` 解析会把含空格路径截断；
+ * JSON 参数（`action` + 各字段）让路径可以是任意字符串，与 read/write/edit 风格一致。
  *
  * 跨工具调用分类（write / edit / fs / skill 的 dispatch）与命令执行段在
  * `domain/manager/tool/fs-command`（引注入的 VfsService 与 model/tool 工具名）。

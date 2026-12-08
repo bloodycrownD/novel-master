@@ -1,8 +1,8 @@
 /**
- * `skill` 工具实现：只保留 load 一个动作（变更点 30，PRD `prd.md:119` 已决
+ * `skill` 工具实现：只保留 load 一个动作（PRD `prd.md:119` 已决
  * 「不再有动作字段」）。
  *
- * 读取、编辑、写入、列清单四个动作随本迭代退役，管理页与智能体改用通用
+ * 读取、编辑、写入、列清单四个动作已移除，管理页与智能体改用通用
  * 文件工具读写 `meta/skills/`（命名约定见 vfs-tools 的 write description 与
  * 技能索引前缀语）。工具内部经 `ctx.skills` 闭包调 {@link SkillService}，
  * **不直接持有 vfs**；name 缺失由 `inputSchema` 承担，失败经
@@ -109,7 +109,7 @@ ${availableSkills}
         // 缺 name 已由 schema 的 `min(1)` 拦下并报给模型；这条分支只防御
         // 「schema 与本函数脱节」，不是给模型看的常规路径。
         if (name === undefined) return Result.err(new AppError("TOOL_INVALID_ARGUMENT", { toolName: SKILL_TOOL_NAME, detail: "skill 内部校验不一致：schema 放行了缺 name 的调用" }));
-        // 双名归一（变更点 30）：展示名 → name；seen 与后续读取全部用归一后的
+        // 双名归一：展示名 → name；seen 与后续读取全部用归一后的
         // 身份 name，与 $ 引用的归一键同键。未命中统一报「技能不存在」。
         const resolved = EffectiveSkills.resolveRef(skills.effective, name);
         if (resolved.name == null) {

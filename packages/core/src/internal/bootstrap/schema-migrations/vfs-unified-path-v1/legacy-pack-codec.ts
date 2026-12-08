@@ -2,7 +2,7 @@
  * vfs_content_pack 容器两种 format 的**迁移专用历史格式解码**（zlib-concat-v1 /
  * fossil-chain-v1）。
  *
- * 运行时的 pack 读侧已随统一路径重做退役（content store 收敛为纯 blob）——本模块
+ * 运行时 pack 读侧已收敛为纯 blob——本模块
  * 是 pack 数据在仓库里的最后一份实现，只服务 `vfs-unified-path-v1` 迁移体：步骤 9
  * 打包抽回（content-reconciler）与步骤 7 改名技能的 head 明文改写（skill-renamer）
  * 依赖它从存量 pack 内解出成员明文，迁移完成后 pack 两表 DROP、本模块不再有任何
@@ -245,9 +245,9 @@ export const LegacyPackCodec = {
    * 按 pack 的 `format` 分派解码组成员：**读路径（content store get/getMany）
    * 的唯一入口**。
    *
-   * @remarks 此前读侧与打包任务各写一份逐字近似（两 if + 未知值抛错）的分派，
+   * @remarks 读侧与打包任务若各写一份逐字近似（两 if + 未知值抛错）的分派，
    *   新增 format 时漏改一处就会变成「写侧认得、读侧不认」的静默分叉，故收口于此
-   *   （打包任务已随第七轮退役，本函数仍是 pack 数据的唯一解码入口）。
+   *   （运行时打包任务已删除，本函数仍是 pack 数据的唯一解码入口）。
    *   形参取 `string` 而非 {@link VfsPackFormat}：库里的 `format` 列在 DDL CHECK
    *   之外仍可能读到脏值，未知值必须响亮失败而不是被类型断言掩过去。
    * @param packBytes pack 行的 bytes（fossil 为含段表的整段流）

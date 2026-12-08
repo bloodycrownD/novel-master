@@ -47,14 +47,14 @@ export interface PromptRenderContext {
     /**
    * workplace 的**结构化文件清单**（`assembleWorkplaceDisplay` 顺产）：
    * 预览侧 workplace 二级卡的数据源——不从 `workplaceDisplay` 展示串反解
-   * （用户拍板：从 session kkv 规则快照源头直通更干净）。缺省/空时预览侧
+   * （从 session kkv 规则快照源头直通更干净）。缺省/空时预览侧
    * workplace 段退普通文本卡。
    */
     readonly workplaceFiles?: readonly PromptWorkplaceFileEntry[];
     /**
    * workplaceDisplay 的**廉价内容指纹**（`assembleWorkplaceDisplay` 产出，
-   * `path|status|mtimeMs|bodyLen` 列表 join，2026-09-30；体量段为 r4-core-4
-   * 所补，挡「mtime 同、正文异」的指纹假同）：token 估算读数的记忆缓存
+   * `path|status|mtimeMs|bodyLen` 列表 join；体量段挡「mtime 同、正文异」的指纹假同）：
+   * token 估算读数的记忆缓存
    * 用它识别「前缀没变」，免掉对组装产物串本身的序列化/哈希。缺省视为
    * 「无指纹」——记忆缓存按 miss 处理（不缓存，行为与无此字段前一致）。
    */

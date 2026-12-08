@@ -23,7 +23,7 @@
  *   降级回字节截断，不因落盘故障丢正文。
  * - 请求体 content-type：headers 显式给就用显式的；有 body 且未显式
  *   给 content-type 时默认 application/json（API 提交的常见口径）。
- * - 不做确认门 / 域名白名单 / SSRF 私网拦截（用户拍板：简单搞、参考
+ * - 不做确认门 / 域名白名单 / SSRF 私网拦截（口径从简、参考
  *   curl；协议白名单之外的限制列为 known limitation，见 spec 偏离记录）。
  *
  * @module domain/repo/tool/curl-tool

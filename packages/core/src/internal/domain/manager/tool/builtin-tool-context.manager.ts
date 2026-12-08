@@ -198,7 +198,7 @@ export type BuiltinToolContext = {
    */
     readonly sessionKkv?: SessionKkvService;
     /**
-   * 可选：VFS 内允许访问的路径前缀白名单（A-14 path policy，Step 8 起智能体
+   * 可选：VFS 内允许访问的路径前缀白名单（智能体
    * 链路已接线）。
    *
    * @remarks
@@ -213,18 +213,9 @@ export type BuiltinToolContext = {
    * 前缀下即拒（`TOOL_FORBIDDEN`）。
    *
    * `undefined` 表示不限制——用户界面编辑通道（`chat-service-factory.ts` 的
-   * resolveToolCtx）**有意**保持不限制（变更点 26：用户通道不接
+   * resolveToolCtx）**有意**保持不限制（用户通道不接
    * FilteringVfsService）；智能体链路（`run-agent-turn.ts` 主/子两处装配）
    * 已注入 `AgentAllowedPaths.build(...)` 且 vfs 换装 FilteringVfsService。
-   * 历史三处缺口（①`..` 不解析 ②漏 `options.cwd`/`options.pathPrefix`
-   * ③`filePath` 幽灵字段）已全部修掉：normalize 前置进
-   * `ToolPathPolicy.isPathAllowed`、嵌套字段已抽取、`filePath` 已从
-   * PATH_FIELDS 删除（全仓无任何工具 inputSchema 声明它）。
-   *
-   * ⚠️ 窗口期（Step 8～Step 9 之间）：`skill` 工具 read/write/edit/list 的
-   * `path` 是技能目录相对路径（无前导 `/`），normalize 失败即被本闸拒
-   * （TOOL_FORBIDDEN）——Step 9 把该工具缩减为只剩 load（无路径参数）后
-   * 自然消解（spec §3.3 第 5 点），合入态不存在该窗口。
    */
     readonly allowedPaths?: readonly string[];
     /**

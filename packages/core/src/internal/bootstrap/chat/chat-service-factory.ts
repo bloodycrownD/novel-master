@@ -61,7 +61,7 @@ export interface ChatServicesSessionDeps {
 }
 
 /**
- * {@link ChatServiceFactory.createBundle} 可选装配项（rollback-large-jank Step 2）。
+ * {@link ChatServiceFactory.createBundle} 可选装配项（消息列表解析的片间让步）。
  *
  * @remarks yieldFn 注入 messageRepo 列表行解析的片间让步（runtime.messages
  * 链——token 标签、prompt input 等全量 listBySession 的消费方自动受益）；
@@ -213,7 +213,7 @@ export const ChatServiceFactory = {
             revisions: revisionRepo,
             toolRunner,
             resolveToolCtx: (sessionId: string, projectId: string): BuiltinToolContext => ({
-                // 统一路径模型：单树服务 + 全部绝对路径（变更点 12 收编 scoped 壳）
+                // 统一路径模型：单树服务 + 全部绝对路径
                 vfs: new RevisionAwareVfsService(conn, new VfsManager(new SqliteVfsEntryRepository(conn))),
                 projectId,
                 sessionId,
@@ -222,7 +222,7 @@ export const ChatServiceFactory = {
                 // 服务，保证 write / mkdir 的补规则行为在两条链路一致。
                 workplace: WorkplaceServiceFactory.create(conn, VfsRoots.sessionWorkplace(projectId, sessionId)),
                 // A-14 path policy：用户 VFS turn 是用户界面编辑走工具链的通道，**有意不接**
-                // FilteringVfsService / allowedPaths（变更点 26：allowedPaths 保持 undefined、
+                // FilteringVfsService / allowedPaths（allowedPaths 保持 undefined、
                 // ctx.vfs 注入 raw 单树服务）——访问规则只约束智能体链路（runAgentTurn）。
                 allowedPaths: undefined,
             }),

@@ -1,10 +1,8 @@
 /**
  * 共享 tail 截断事务逻辑（批量删与回滚共用）。
  *
- * 变更点 24：截断只删消息与检查点锚点——`sweepRevisions` / `deferGlobalOrphanGc`
- * 参数随统一路径重做退役，版本行的回收由删锚点链的 service 层调用点在提交后安排
- * 清理任务（回滚链过渡期挂 DeferredRevisionOrphanGc.schedule，Step 7 统一切换
- * version-cleanup）。
+ * 截断只删消息与检查点锚点：版本行的回收由删锚点链的 service 层调用点在提交后安排
+ * 清理任务（version-cleanup）。
  *
  * @module domain/manager/message-checkpoint/truncate-tail-in-transaction
  */
@@ -44,7 +42,6 @@ export const TruncateTail = {
         const { sessionId, afterSeq } = params;
 
         // 拉 tail（seq > afterSeq ⟺ seq >= afterSeq + 1）：id 列表删除链素材。
-        // read 引用 −1（尾截断的消息不再持有 revision）已随 E1 清理版退役。
         // 本函数在事务内执行：已知失败与中断都必须抛错才能触发整体回滚。
         const tailRead = await deps.messageRepo.listBySessionFromSeq(sessionId, afterSeq + 1);
         // nm-throw: keep — 事务回滚边界：已知失败抛错触发整体回滚，事务外调用没有回滚面。

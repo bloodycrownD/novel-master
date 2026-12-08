@@ -1,7 +1,7 @@
 /**
  * `vfs-unified-path-v1` 的分域路径映射与 parent_path 纯函数。
  *
- * **桥接口径（spec §6.1 步骤 2，2026-12-05 实测确认）**：旧表 `vfs_entry.path` 存的是
+ * **桥接口径（spec §6.1 步骤 2）**：旧表 `vfs_entry.path` 存的是
  * **域内逻辑路径**（session 域 `/大纲.md`、project 域 `/故事`、project-meta 域 `/meta/skills`
  * ——不含 pid 段、域内根行为空串；两 meta 域自带 `/meta` 段），因此映射**按 `scope_key`
  * 解析域后拼目标绝对路径实现，不做表内字符串前缀替换**——否则 project-meta 的

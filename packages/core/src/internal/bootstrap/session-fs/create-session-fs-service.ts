@@ -41,11 +41,10 @@ export const SessionFsServiceFactory = {
     },
 
     /**
-   * 删除会话 checkpoint 锚点行 + 按会话路径前缀删 revision 行（变更点 34 的清理体）。
+   * 删除会话 checkpoint 锚点行 + 按会话路径前缀删 revision 行。
    *
-   * 统一路径重做后的口径：ref_count 手工账本与 sweep 挂点已退役，锚点行删除后
-   * 被释放的版本随会话子树**整体删除**（范围含根自身、上界按后继公式；整体删除
-   * 不走保留上限，blob 回收由 vfs_revision 触发器在删行时接管），entry 行由
+   * 锚点行删除后被释放的版本随会话子树**整体删除**（范围含根自身、上界按后继公式；
+   * 整体删除不走保留上限，blob 回收由 vfs_revision 触发器在删行时接管），entry 行由
    * 调用方的 {@link VfsTreeCopy.deletePrefix} 同前缀删除。
    */
     async deleteData(conn: TdbcConnection, projectId: string, sessionId: string): Promise<void> {

@@ -3,8 +3,7 @@
  *
  * 删除文件写 status='deleted' 墓碑 revision 后物理 DELETE vfs_entry 行。回滚到
  * 「entry 尚在」的 checkpoint 时按路径原位重建 entry 行，使历史版本重新可挂 live
- * head——统一路径模型下恢复一律按路径进行（PRD 已决），`reviveEntryAtVersion`
- * 的 entry_id 入参随模型退役（变更点 12 机械适配；Step 6 重写按路径恢复链）。
+ * head——统一路径模型下恢复一律按路径进行，恢复链按路径定位目标。
  *
  * 领域失败（revision / 正文 / blob 缺失）一律返回 `Result`，不在函数体内
  * throw；`VfsRestorePort` 的异常按 phase 1 端口约定原样透传。
@@ -38,8 +37,8 @@ export const DeletedEntry = {
    * 2. 目标 revision 是 deleted 态（backfill 回补的墓碑等）→ 按删除语义处理；
    * 3. 路径被新 entry 占用（删除后同路径重建场景）→ 先墓碑删掉新 entry，
    *    tail 期新建的同路径文件被回退；
-   * 4. put 幂等保 blob → 重建父目录链 → 按路径重建 entry 行（ref_count 账本已随
-   *    统一路径重做退役，引用判定交 version-cleanup 现算）。
+   * 4. put 幂等保 blob → 重建父目录链 → 按路径重建 entry 行（无 ref_count 账本，
+   *    引用判定交 version-cleanup 现算）。
    *
    * @remarks 占用探测直查 DB（不信 prefetch）：复活场景的路径本就不在 live heads
    *          快照内；直查还能兜住快照过时的边界。
@@ -72,7 +71,7 @@ export const DeletedEntry = {
         }
 
         // 路径被新 entry 占用（删除后同路径重建）：先墓碑删掉新 entry。
-        // 按「回滚后工作区正文 = 目标检查点完成态」拍板——旧内容回来、tail 期
+        // 语义口径「回滚后工作区正文 = 目标检查点完成态」——旧内容回来、tail 期
         // 新建的同路径文件被回退；新 entry 的 revision 历史保留在其 entryId 下。
         const occupied = await entryRepo.findByPath(logicalPath);
         if (!occupied.ok) return Result.err(occupied.error);

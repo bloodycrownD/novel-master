@@ -1,14 +1,13 @@
 /**
- * 文件历史（新功能，变更点 36 / PRD `prd.md:169-171`）：按 path 的版本序列查询
- * 与单文件还原。数据面即 §3.2 的 `idx_vfs_revision_path` 查询（listByPath）。
+ * 文件历史（按 path 的版本序列查询 / 单文件还原）。
  *
  * - `listHistory` 返回版本序列（version / mtime_ms / source / status 删除标记 /
- *   是否当前版本标记）；删除墓碑参与序列（PRD `prd.md:153`「能看到什么时候被删」）
+ *   是否当前版本标记）；删除墓碑参与序列（「能看到什么时候被删」）
  *   但不参与相邻同内容合并；消息维度不落库，version 全局发号按写入顺序递增、
- *   升序即时间序（§3.2 拍板）。
+ *   升序即时间序。
  * - `restoreToVersion` = 读所选版本内容走一次普通写入（`source='restore'`），
  *   消息不动、历史追加一条 restore 记录、只改该文件；同文也发新版本（不走短路）。
- *   对墓碑版本的还原拍板为「恢复」而非报错（PRD `prd.md:153`，全局 / 项目层无
+ *   对墓碑版本的还原按「恢复」处理而非报错（全局 / 项目层无
  *   检查点、文件历史是这类文件的唯一恢复入口）：实现取墓碑前最近一个 active
  *   版本的内容走 restore 写入——entry 行已被硬删时由写链的 `existing == null`
  *   分支按路径原位复活（ParentDirs.ensure + insertAtVersion，与 reviveEntryAtVersion

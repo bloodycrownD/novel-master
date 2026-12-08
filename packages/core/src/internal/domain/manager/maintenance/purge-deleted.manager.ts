@@ -8,7 +8,7 @@
  * 软删标记下次启动重试），每批清完重列队列续清。单飞守卫由调度器的 in-flight
  * 去重承担（同名任务安排多次 = 跑一次）。
  *
- * 清理体全貌（变更点 34）＝ 删 checkpoint 锚点行 + 按会话/项目路径前缀删
+ * 清理体全貌＝ 删 checkpoint 锚点行 + 按会话/项目路径前缀删
  * vfs_revision 行（范围含根自身、上界按后继公式；整体删除不走保留上限，blob 由
  * 触发器接管回收）+ 按前缀删 vfs_entry 行（messages / kkv / workplace 各步不变）。
  * 末尾双 GC 兜底语义保留（标记与清理之间被杀的项）：队列清空后改为安排
@@ -47,14 +47,14 @@ const log = LogFactory.create("maintenance.purge-deleted");
 export const SessionDataPurge = {
     async clear(tx: TdbcConnection, projectId: string, sessionId: string): Promise<void> {
         await new SqliteMessageRepository(tx).deleteBySession(sessionId);
-        // 删锚点行 + 按会话路径前缀删 revision 行（变更点 34，收口在 deleteData）。
+        // 删锚点行 + 按会话路径前缀删 revision 行（收口在 deleteData）。
         await new SqliteMessageCheckpointRepository(tx).deleteCheckpointsForSession(sessionId);
         const root = VfsRoots.sessionRoot(projectId, sessionId);
         await new SqliteVfsRevisionRepository(tx).deleteUnderPrefix(root, Path.subtreeRangeEnd(root));
         await new SqliteSessionKkvRepository(tx).clearSession(sessionId);
         // 统一路径模型：entry 按会话子树绝对前缀删除（版本行已在上一步按前缀删掉）。
         await new SqliteVfsEntryRepository(tx).deleteRecursiveIfAny(root);
-        // workplace 规则行与 VFS 同一绝对路径坐标系（变更点 35），按会话子树前缀清理
+        // workplace 规则行与 VFS 同一绝对路径坐标系，按会话子树前缀清理
         //（含该会话 meta 子树的规则行）。
         await new SqliteWorkplaceRepository(tx).deleteRulesUnderPrefix(root);
     },
@@ -149,7 +149,7 @@ async function purgeProject(conn: TdbcConnection, projectId: string): Promise<nu
         // 避免留下指向已删项目的孤儿行。
         await new SqliteSkillRegisterRepository(tx).removeScope(`project:${projectId}`);
         // 统一路径模型：项目 workplace 与 meta 的版本行随整体删除按前缀直接删
-        // （变更点 34：整体删除不走保留上限，blob 由触发器在删行时接管回收），
+        // （整体删除不走保留上限，blob 由触发器在删行时接管回收），
         // 再各按绝对前缀删 entry——漏掉 entry 会让已删项目的文件残留树中、head
         // 指向已删 revision 行形成永久孤儿（entry 无任何 GC 机制）。
         const workplaceRoot = VfsRoots.projectWorkplace(projectId);
@@ -159,7 +159,7 @@ async function purgeProject(conn: TdbcConnection, projectId: string): Promise<nu
         // entry 按项目前缀整体删（含 `/projects/{pid}` 根自身与 sessions 层级目录行）——
         // 只删 workplace/meta 两个子前缀会留下孤儿目录行（entry 无任何 GC 机制，永久残留）。
         await new SqliteVfsEntryRepository(tx).deleteRecursiveIfAny(VfsRoots.projectRoot(projectId));
-        // workplace 规则行按项目子树前缀清理（变更点 35；会话级规则已随上面逐会话清掉）。
+        // workplace 规则行按项目子树前缀清理（会话级规则已随上面逐会话清掉）。
         await new SqliteWorkplaceRepository(tx).deleteRulesUnderPrefix(VfsRoots.projectRoot(projectId));
         return await new SqliteProjectRepository(tx).delete(projectId) ? 1 : 0;
     });

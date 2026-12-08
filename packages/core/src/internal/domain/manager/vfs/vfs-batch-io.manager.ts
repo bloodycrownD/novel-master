@@ -87,7 +87,7 @@ export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" |
         const resolvedTarget = Path.normalize(targetDir);
         if (!resolvedTarget.ok) return Result.err(resolvedTarget.error);
         const target = resolvedTarget.value;
-        // 六根白名单（变更点 17 / §3.6）：targetDir 必须落在六个合法根之一内。
+        // 六根白名单：targetDir 必须落在六个合法根之一内。
         if (!ImportTargetContext.withinLegalImportRoot(target)) {
             return Result.err(new AppError("VFS_INVALID_PATH", { path: target, detail: `batch ingest target must be within a legal root (meta/workplace/…): ${target}` }));
         }
@@ -188,7 +188,7 @@ export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" |
         const resolvedTarget = Path.normalize(targetDir);
         if (!resolvedTarget.ok) return Result.err(resolvedTarget.error);
         const target = resolvedTarget.value;
-        // 六根白名单（变更点 17 / §3.6）：与 plan 同口径，防绕过 plan 直调 apply。
+        // 六根白名单：与 plan 同口径，防绕过 plan 直调 apply。
         if (!ImportTargetContext.withinLegalImportRoot(target)) {
             return Result.err(new AppError("VFS_INVALID_PATH", { path: target, detail: `batch ingest target must be within a legal root (meta/workplace/…): ${target}` }));
         }
@@ -252,7 +252,7 @@ export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" |
                             // skipNameValidation=true：批量 ingest 是 zip 导入的创建通道，输入是**外部
                             // 文件名**；`validate-entry-name.ts` 的 JSDoc 明确导入链路不走名校验
                             // （外部文件名可先导入再用改名纠正）。传 false 会把「以前能导入的外部文件名」
-                            // 变成「导入失败」，改变一条已拍板的导入语义。
+                            // 变成「导入失败」，改变既有导入语义。
                             TdbcTransaction.unwrapOrRollback(await WriteWithRevision.write({ entryRepo: repoTx, revisionRepo: revisionTx, path: logical, content: write.content, skipNameValidation: true, source: "import" }));
                             shardWritten.push(logical);
                         }
@@ -277,7 +277,7 @@ export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" |
         // 门闸按 `writtenLogical.length > 0` 判定 ⇒ 分片失败只要有已提交分片就清，
         // 同片失败（零写入）与下面两条早退（typeConflicts / 冲突未确认，走在分片之前
         // 直接 return，压根到不了这里）保持不清。
-        // 会话判据由 targetDir 前缀反推（变更点 12 过渡形态，§3.6 口径）：
+        // 会话判据由 targetDir 前缀反推（§3.6 口径）：
         // WHY 清理排在 failedPath 早退**之前**：跨片失败时前几片已真实落库，下一轮
         // 提示词必须按新文件重评（否则拿旧文件重评 = 用户看到过期内容）。
         // 门闸按 `writtenLogical.length > 0` 判定 ⇒ 分片失败只要有已提交分片就清，
@@ -343,7 +343,7 @@ export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" |
         const resolvedTarget = Path.normalize(targetDir);
         if (!resolvedTarget.ok) return Result.err(resolvedTarget.error);
         const target = resolvedTarget.value;
-        // 六根白名单（变更点 17 / §3.6）：与 plan / apply 同口径。
+        // 六根白名单：与 plan / apply 同口径。
         if (!ImportTargetContext.withinLegalImportRoot(target)) {
             return Result.err(new AppError("VFS_INVALID_PATH", { path: target, detail: `batch ingest target must be within a legal root (meta/workplace/…): ${target}` }));
         }

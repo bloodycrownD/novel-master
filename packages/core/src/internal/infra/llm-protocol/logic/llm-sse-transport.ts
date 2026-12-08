@@ -14,7 +14,7 @@
  * 异步到达天然让步，无需节流），XHR 走 {@link SseChunkEmitter.create} 的 32ms
  * 整流（RN burst 平滑）。真正的 SSE 帧解析（data: / \n\n / event 字段）由下游
  * *-sse-parser 经 feedLines 增量处理，跨路径一致。详见
- * `.apm/kb/docs/Iterations/mobile-sse-stream-resilience/spec.md`。
+ * `docs/Iterations/mobile-sse-stream-resilience/spec.md`。
  *
  * 黑洞挂死根治（spec llm-stream-timeout 回炉版 + llm-stream-native 修订，
  * 两层防御；时序装配上移到 post 公共层，三分支共用 settle 守卫，分支内
@@ -26,14 +26,14 @@
  *    黑洞仍由 close 消灭。OkHttp 尊重请求侧 close，连接用完即废不回池；h2 下该头
  *    被协议剥离（无害），死连接只能由用户手动终止。该条件由分支派发表达（XHR 分支
  *    只在 registered transport 缺席时执行，分支内无条件设置 close），不再写恒真判断。
- * 2. 整调用预算已移除（2026-11-28 用户拍板）：流式不再有任何自动超时——XHR 不设
+ * 2. 整调用预算已移除：流式不再有任何自动超时——XHR 不设
  *    xhr.timeout、fetch 不开 whole-call 定时器、native 不下发预算。正常的长输出不再
  *    被掐；真正挂死的连接（不出数据也不报错）由用户手动终止（signal）。transport
  *    自身若抛出超时错误（`LlmSseTimeoutError` / `kind === "timeout"`，如旧版安装包的
  *    Kotlin 默认 600s），公共层仍按「是否已收到响应数据」分级——0 字节 = first-chunk
  *    （可重试）；有输出 = idle（不自动重试）。
  *
- * 已移除：流空闲看门狗（原 idle 30s 自动断流，见下方淘汰记录）——流式的
+ * 已移除：流空闲看门狗——流式的
  * 合法停顿（思考、GLM 工具调用非流段服务端憋生成、排队）与死流无法区分，
  * 固定阈值必然误杀；死流由用户手动终止。
  *
@@ -222,9 +222,9 @@ const SsePostSettle = {
             processedLength: ctx.processedLength,
             bufferedBytes: bufferedBytes(),
         });
-        // LlmStreamTimeoutError 已退役为 AppError("PROVIDER_STREAM_TIMEOUT")：phase 进 params
-        // （重试分级经 details.phase 判），detail 承载原动态 message 文案（失败链占位文案依赖它）。
-        // 整调用预算已移除，这里没有预算数值可报：文案只描述现象与来源（budget）。
+        // 错误形态为 AppError("PROVIDER_STREAM_TIMEOUT")：phase 进 params
+        // （重试分级经 details.phase 判），detail 承载动态 message 文案（失败链占位文案依赖它）。
+        // 这里没有预算数值可报：文案只描述现象与来源（budget）。
         const budget = detail ?? "transport timeout";
         const timeoutDetail = phase === "first-chunk" ? `LLM stream timed out waiting for the first chunk (${budget})` : `LLM stream timed out after the last chunk (${budget})`;
         ctx.settleReject(new AppError("PROVIDER_STREAM_TIMEOUT", { phase, detail: timeoutDetail }));
@@ -351,13 +351,11 @@ export const LlmSseTransport = {
                 logTag,
             };
 
-            // 淘汰记录：流空闲看门狗（原 idle 30s 自动断流）已按产品拍板移除——
-            // 流式的合法停顿（思考、工具调用非流段服务端憋生成、排队）与死流无法
-            // 区分，固定阈值必然误杀（GLM tool_stream 默认 false 实锤）。流式现在
-            // 区分，固定阈值必然误杀（GLM tool_stream 默认 false 实锤）。整调用预算（callTimeout / xhr.timeout / whole-call 定时器）
-            // 也已于 2026-11-28 移除：流式没有任何自动超时，挂死的连接由用户手动终止。settle 守卫时序（先抢占 settle、再断流清理，防
-            // isRequestAborted 吞成 partial）仍由下方分支沿用。
-            // isRequestAborted 吞成 partial）仍由下方分支沿用。
+            // 流空闲看门狗已移除——流式的合法停顿（思考、工具调用非流段服务端憋生成、
+            // 排队）与死流无法区分，固定阈值必然误杀（GLM tool_stream 默认 false）。
+            // 整调用预算（callTimeout / xhr.timeout / whole-call 定时器）也已移除：
+            // 流式没有任何自动超时，挂死的连接由用户手动终止。settle 守卫时序
+            // （先抢占 settle、再断流清理，防 isRequestAborted 吞成 partial）仍由下方分支沿用。
 
             // ===== 分支执行（分支内只保留传输专属清理）=====
 
@@ -398,7 +396,7 @@ export const LlmSseTransport = {
                         }
                         const transportError = typeof error === "object" && error !== null ? (error as { name?: unknown; kind?: unknown }) : undefined;
                         if (transportError != null && (transportError.name === "LlmSseTimeoutError" || transportError.kind === "timeout")) {
-                            // native transport 抛出超时错误（整调用预算已移除；只剩旧版安装包的 Kotlin 默认 600s）：映射同一分级语义（spec §3，T-N2）。
+                            // native transport 抛出超时错误（只剩旧版安装包的 Kotlin 默认 600s）：映射同一分级语义（spec §3）。
                             // detail 透传 wrapper 错误的真实信息。
                             SsePostSettle.handleWholeCallTimeout(ctx, () => 0, `native timeout: ${error instanceof Error ? error.message : String(error)}`);
                             return;
@@ -568,7 +566,7 @@ export const LlmSseTransport = {
                             // fetch 在此完成 UTF-8 解码，再经公共 dispatchChunk 直投
                             // onChunk（即时转发，无节流）；首包日志与 XHR 路径共用同一套
                             // 分发语义。noteActivity 只更新观测打点（lastActivityAt /
-                            // processedLength），不参与任何超时判定（空闲看门狗已退役）。
+                            // processedLength），不参与任何超时判定。
                             const chunk = decoder.decode(value, { stream: true });
                             SsePostSettle.noteActivity(ctx, chunk.length);
                             SseDispatch.dispatchChunk(chunk, dispatchState, onChunk, (bytes) => LlmSseTransport.logSse(logTag, "fetch first chunk", { bytes }));

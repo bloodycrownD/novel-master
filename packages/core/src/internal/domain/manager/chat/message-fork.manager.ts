@@ -3,7 +3,7 @@
  *
  * 顺序钉死：VFS → prepareTarget(REV + RULE) → seedMessages(MSG ids + CK)。
  * 统一路径模型：workplace 子树前缀复制 …/sessions/{src}/workplace → …/{fork}/workplace
- * （变更点 25：会话 meta/ 不复制、不进 record）。
+ * （会话 meta/ 不复制、不进 record）。
  *
  * @module domain/manager/chat/message-fork
  */
@@ -95,7 +95,7 @@ export const MessageFork = {
                 id: Random.uuid(),
                 projectId: source.projectId,
                 title: forkTitle,
-                // P2-13：fork 出的是独立主会话，不继承源会话的 parent 关系。
+                // fork 出的是独立主会话，不继承源会话的 parent 关系。
                 parentSessionId: null,
                 createdAtMs: now,
                 updatedAtMs: now,

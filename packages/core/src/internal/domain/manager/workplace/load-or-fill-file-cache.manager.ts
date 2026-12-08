@@ -2,12 +2,12 @@
  * session kkv file_cache：命中则返回；否则按档位读 VFS 并回写。
  * assemble 常驻前缀与 prepare hydrate 共用，避免双份平行实现。
  *
- * 读取侧降级（huge-card-import-crash）：cache miss 后先轻量探测 content
+ * 读取侧降级：cache miss 后先轻量探测 content
  * 大小（`vfs.findContentSize`，不读正文），超过单文件闸门的文件不进全文
  * 读取、不写 file_cache，直接返回占位内容——保证误导入巨型角色卡的存量
  * 用户重启后 workplace 前缀组装不会整读毒数据触发原生 OOM（崩溃循环）。
  *
- * 写回时序（2026-09-30 workplace 冷路径优化）：`FileCache.fillFromVfs` 的
+ * 写回时序：`FileCache.fillFromVfs` 的
  * `deferBackfillWrite` 把「压缩 + 落库」移出组装关键路径。file_cache 是
  * 加速层，读侧要的正文已经拿到，后台写只是让下次组装变快；写失败静默，
  * 下次重新回填。
@@ -35,9 +35,7 @@ export interface FillFileCacheOptions {
    * 里 JS 线程争抢的说明）：读到的内容立刻返回给组装路径，写回不再
    * 挡在读者面前。
    *
-   * 量化依据（2026-09-30 探针，3 文件合计 6M 字符 / 真实 sqlite + 真实
-   * VFS / Node 22）：改前冷态 assemble 466ms（纯读 108ms，回填写侧占
-   * 77%），改后 128ms。写侧里 hash 127ms + deflate 173ms 是大头
+   * 依据：写侧里 hash + deflate 是大头
    * （Hermes 上纯 JS deflate 更贵），而缓存只是加速层——读侧要的正文
    * 已经在手里了。
    *

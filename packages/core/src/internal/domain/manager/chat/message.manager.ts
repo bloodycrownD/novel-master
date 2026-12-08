@@ -75,7 +75,7 @@ export class DefaultMessageManager {
    * tool_use 的消息 / 编辑 / 删除 / 回滚截断。可见性变化（hideRange/showRange）
    * 不失效——计数含 hidden 行，可见性变化不改计数。纯文本追加不失效（不触发无谓重算）。
    *
-   * 失效写法是**哨兵空串**而非 delete（cr-fix-spec-r2 s3/B-1）：读口
+   * 失效写法是**哨兵空串**而非 delete：读口
    * 「现算回填」与失效存在竞态——SELECT 快照与回填 set 之间隔数百毫秒
    * 解压循环，delete 先落、陈旧 set 后写会让失效被覆盖且不自愈；哨兵让
    * 读口回填前能复核「原值是否仍等于 miss 时所见」，不等即放弃回填。
@@ -174,7 +174,7 @@ export class DefaultMessageManager {
         await this.deps.conn.transaction(async (tx) => {
             await MessageLedger.appendInTransaction(tx, { message, usageRecord });
         });
-        // 消息「增」不再失效 API 占用（统计优先口径，2026-09-29 真机复验拍板）：
+        // 消息「增」不再失效 API 占用（统计优先口径）：
         // 纯追加由读口的「基线 + anchorSeq 之后追加消息的增量估算」覆盖（metric
         // 同款），失效反而会让 run 起步的压缩评估与 chip 首帧跌回估算档（评估
         // 已 preferEstimate 廉价即回，真正多付的是 UI 刷新路径的后台精确计数）。
@@ -218,7 +218,6 @@ export class DefaultMessageManager {
         }
         // 正文替换收进事务（行缺失即抛、不留半写状态）。序列化与压缩编码都
         // 下沉到 repository（port 签名为 MessageContent 对象）。
-        // read 引用换算（旧 blocks −1、新 blocks +1）已随 E1 清理版退役。
         await this.deps.conn.transaction(async (tx) => {
             const messages = new SqliteMessageRepository(tx);
             const existing = await messages.findById(messageId);
@@ -295,11 +294,11 @@ export class DefaultMessageManager {
 
         // tail 截断核心与回滚 / 批量删共用 `TruncateTail.truncate`：删除链、backfill
         // 游标、Composer 状态条域的清理只有一份实现（读也一并留在事务内，产出写集合）。
-        // 版本行回收交删锚点链提交后的清理安排（Step 7 统一接线），截断本身不做。
+        // 版本行回收交删锚点链提交后的清理安排，截断本身不做。
         await this.deps.conn.transaction(async (tx) => {
             await TruncateTail.truncate(MessageCheckpointFactory.createTruncateTailDeps(tx), { sessionId, afterSeq: anchor.seq });
         });
-        // tail 截断删了锚点行：提交后安排清理（安排点②，变更点 24 的缺口就此消除）。
+        // tail 截断删了锚点行：提交后安排清理（安排点②）。
         Maintenance.schedule(this.deps.conn, "version-cleanup", "checkpoint-record-gc");
         await this.invalidatePromptTokens(sessionId);
         await this.invalidateToolUseCount(sessionId);

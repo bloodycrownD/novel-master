@@ -7,11 +7,11 @@
  * 从而保证下游 *-sse-parser 看到的输入序列一致——真正的 data: / \n\n / event 字段
  * 帧解析由 {@link ./sse-line-buffer.js} 的 feedSseLines 增量处理，本就跨路径一致。
  *
- * 历史上文件头曾明示「fetch 故意不走 SseChunkEmitter」：那是 v1.0.2 时期专给 RN
+ * 历史上文件头曾明示「fetch 故意不走 SseChunkEmitter」：那是早期专给 RN
  * XHR burst 做的 32ms 整流，Desktop/CLI 的 fetch 因为异步 reader.read() 天然让步，
  * 不需要再节流。抽公共分发后两条路径共享 dispatch 语义，pacing 策略仍按传输介质
  * 区分（fetch 即时、XHR 节流），行为零回归。详见
- * `.apm/kb/docs/Iterations/mobile-sse-stream-resilience/spec.md`。
+ * `docs/Iterations/mobile-sse-stream-resilience/spec.md`。
  *
  * @module infra/llm-protocol/logic/dispatch-sse-chunk
  */

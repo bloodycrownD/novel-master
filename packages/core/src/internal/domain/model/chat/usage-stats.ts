@@ -1,5 +1,5 @@
 /**
- * Usage stats 数据类型（变更点 4 契约搬家：接口在 api/service/chat/port，数据类型归 model）。
+ * Usage stats 数据类型（接口在 api/service/chat/port，数据类型归 model）。
  *
  * @module domain/model/chat/usage-stats
  */
@@ -161,18 +161,10 @@ export interface SessionUsageLastRequest {
 }
 
 /**
- * 会话详情 · 会话累计（**已移除**，2026-09-29 用户拍板）：曾为
- * `SessionUsageTotals`（assistant usage 行全量求和，含 hidden），随弹窗
- * 「累计输入/输出」两行一并删除——含隐藏消息的累计对用户无意义。最近
- * 请求段（`SessionUsageLastRequest`）不受影响。
- */
-
-/**
  * 会话维度用量详情（metric-detail-sheet 弹窗数据）。**不含 contextUsage**
  * ——`resolveCurrentPromptTokens` 的 params 组装链只存在于双端 app 层，core
- * 装配注入不了；弹窗的「当前上下文占用」由端侧直接复用 chip 现有读数
- * （spec-check 第 1 轮 P0-2 拍板）。**不含会话累计输入/输出**（2026-09-29
- * 用户拍板移除：含 hidden 的累计求和对用户无意义）。空会话返回
+ * 装配注入不了；弹窗的「当前上下文占用」由端侧直接复用 chip 现有读数。
+ * **不含会话累计输入/输出**（含 hidden 的累计求和对用户无意义）。空会话返回
  * `{last: null, visibleMessageCount: 0, toolUseCount: 0}`。
  */
 export interface SessionUsageDetail {

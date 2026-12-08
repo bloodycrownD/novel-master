@@ -9,7 +9,7 @@
  * **env 命名：** `NOVEL_MASTER_PROVIDER_<ID>_API_KEY`（env 变量推导见
  *   internal/domain/component/sksp/ref-to-env.ts 的 toEnvVar）。
  * **备份：** `sksp_secrets` 含平台绑定密文；跨用户/设备恢复可能 DECRYPT_FAILED；
- *   完整备份导出可能含密文（产品层策略见 db-backup 迭代）。
+ *   完整备份导出可能含密文（产品层策略）。
  *
  * 零 native 依赖；平台驱动通过 {@link SkspRegistry.register} 注册。
  * {@link SkspFactory} 供 CI/脚本使用（无 native）。

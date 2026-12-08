@@ -36,7 +36,7 @@ export const WorkplaceServiceFactory = {
             rootPath,
             vfs: new SqliteVfsEntryRepository(conn),
             workplace: new SqliteWorkplaceRepository(conn),
-            // 懒加载 smart 规则 provider（Step 6）：仅当存在 sortField='smart' 的
+            // 懒加载 smart 规则 provider：仅当存在 sortField='smart' 的
             // 目录规则时才被调用（查表 + 编译，启用过滤由 service 承担）；三端
             // runtime 均经本工厂构造，零逐端接线。
             smartRules: () => smartSortRuleService.listCompiledRules(),

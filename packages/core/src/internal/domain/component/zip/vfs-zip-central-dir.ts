@@ -115,9 +115,9 @@ export const VfsZipCentralDir = {
    *          确认。攻击者可控的 `uncompressedSize` 让几百 KB 的 zip 能让
    *          `inflateSync` 分配 GB 级——只在解压之后判就来不及了。
    *
-   * ⚠️ 这里只有**一处**体积闸。曾经还有一道「本条声明值 vs 剩余预算」的单条兜底，
-   *          它被算两遍（`remainingBudget` 传的是已含本条的余额）⇒ 合法包被误杀，
-   *          已随 CR-F05 删除；新增单条闸前先确认它不是同款重复计数。
+   * ⚠️ 这里只有**一处**体积闸。不要再加「本条声明值 vs 剩余预算」的单条兜底——
+   *          它会被算两遍（`remainingBudget` 传的是已含本条的余额）⇒ 合法包被误杀；
+   *          新增单条闸前先确认它不是同款重复计数。
    */
     parse(zipBytes: Uint8Array, limits: VfsZipLimits = DEFAULT_VFS_ZIP_LIMITS): Result<ZipCentralDirEntry[], ZipCentralDirError> {
         if (zipBytes.length < 22) {

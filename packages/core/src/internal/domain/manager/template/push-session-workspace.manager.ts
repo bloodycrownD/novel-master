@@ -28,7 +28,7 @@ export const SessionWorkspacePush = {
         const worktree = new SqliteWorkplaceRepository(tx);
         const fromRoot = VfsRoots.sessionWorkplace(projectId, sessionId);
         const toRoot = VfsRoots.projectWorkplace(projectId);
-        // 统一路径模型：同树前缀替换（变更点 16），规则表同树前缀复制（变更点 35）。
+        // 统一路径模型：同树前缀替换，规则表同树前缀复制。
         await VfsTreeCopy.replaceSubtree({ repo: vfs, from: { pathPrefix: fromRoot }, to: { pathPrefix: toRoot },
             revisions,
             contentStore: new SqliteVfsContentStore(tx),

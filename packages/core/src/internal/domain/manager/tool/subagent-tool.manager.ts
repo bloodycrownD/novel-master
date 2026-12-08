@@ -15,9 +15,9 @@
  *   4. `runChildAgent(def, childSessionId, opts)`（内部派生 AbortController）
  *   5. `messages.listBySession(childSessionId)` 取末条 assistant text
  *      （`AgentRunResult` 不带文本，必须自己 listBySession）
- *   6. fallback（P1-7）：`result.stopReason !== "completed"` 或末条 assistant 无 text block
+ *   6. fallback：`result.stopReason !== "completed"` 或末条 assistant 无 text block
  *      时，`text` 返回 `[子代理未完成任务: stopReason=...]`，`subagentSessionId` 仍填上
- *   7. 返回 `{ text, subagentSessionId: childSessionId }`（P0-1 方案 B）
+ *   7. 返回 `{ text, subagentSessionId: childSessionId }`
  *
  * 静态内置工具：`description` 是 `(ctx) => string` 的 lambda，运行时由
  * `ToolDefinitions.fromRegistry` 求值。装配期 `runAgentTurn`/`runChildAgent` 预算好候选
@@ -71,7 +71,7 @@ export interface TaskToolInput {
 }
 
 /**
- * `task` 工具输出（P0-1 方案 B）：text 回流给主 agent LLM；subagentSessionId 同时
+ * `task` 工具输出：text 回流给主 agent LLM；subagentSessionId 同时
  * 供 UI 卡片读取与主 agent 上下文（task 全 JSON 化后随 content 回流）。
  *
  * 中断回流（phase-1-abort-reflow）：子 agent 被用户停止（stopReason=cancelled）时，
@@ -159,7 +159,7 @@ ${callableList}
 
         // ctx.projectId 在主装配点 = 当前会话项目、子装配点 = 父会话项目——清单按它合并两层。
         const entries = await subagent.agentRegistry.list(ctx.projectId);
-        // 变更点 31：清单是两层文件合并条目（invalid 文件降级标注）——run 期候选
+        // 清单是两层文件合并条目（invalid 文件降级标注）——run 期候选
         // 查找只看 valid 条目，坏文件不进候选也不可被派发。
         const defs = entries.filter((e) => e.kind === "valid").map((e) => ({def: e.def, fileName: e.fileName}));
         // mode !== "primary" 过滤：主 agent（mode=primary）不能被当子 agent 调，防自递归。
@@ -178,7 +178,7 @@ ${callableList}
         }
         const def = hit.def;
 
-        // 子 session title（P2-12）：description 非空优先，否则 prompt.slice(0, 40)。
+        // 子 session title：description 非空优先，否则 prompt.slice(0, 40)。
         // 统一 trim，与 mobile 侧 pendingSubagentSessions 的 title 匹配逻辑保持一致。
         const trimmedDesc = input.description.trim();
         const title = trimmedDesc.length > 0 ? trimmedDesc : input.prompt.trim().slice(0, 40);
@@ -302,7 +302,7 @@ ${callableList}
         if (result.stopReason === "completed" && lastText != null) {
             text = lastText;
         } else {
-            // P1-7 fallback：可读失败原因，仍带上 subagentSessionId 供 UI 跳转看半成品。
+            // fallback：可读失败原因，仍带上 subagentSessionId 供 UI 跳转看半成品。
             text = `[子代理未完成任务: stopReason=${result.stopReason}]`;
         }
 

@@ -1,5 +1,5 @@
 /**
- * version-cleanup：引用现算的版本清理（§3.2 清理拍板 + §3.5 任务清单）。
+ * version-cleanup：引用现算的版本清理。
  *
  * 判定 = 非当前版本 ∧ 不被任何存活锚点 record 引用 ∧ 该路径无引用版本数超出
  * 保留上限 → 删最旧。引用集按 version 单键匹配（全局 PK 全库唯一，record 条目
@@ -7,12 +7,12 @@
  * 命中某 file entry 的 head_version。孤儿 record 不保护任何版本——引用集只算
  * 存活锚点（被撤销轮次的版本按「无引用」收走，PRD 已决 reset --hard 预期）。
  *
- * 保留上限经任务参数传入（变更点 3）：{@link createVersionCleanupTask} 的
+ * 保留上限经任务参数传入：{@link createVersionCleanupTask} 的
  * `readRetentionLimit` 由装配函数（bootstrap/maintenance）注入「读偏好 + parse」
  * 口径，run 时每次现读（设置改动当轮生效）；挑选算法（纯段）在
  * `domain/component/vfs/version-retention`。
  *
- * 现算路线拍板：不加「版本 → 检查点」反向索引，清理时只解「存活锚点 DISTINCT
+ * 现算路线：不加「版本 → 检查点」反向索引，清理时只解「存活锚点 DISTINCT
  * record_hash」对应的记录（去重后数量有限，解析是毫秒级字符串操作）。
  * blob 回收由 vfs_revision 上的触发器在删行时接管，本任务不碰 blob。
  *

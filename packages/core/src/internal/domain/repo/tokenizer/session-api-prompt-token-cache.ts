@@ -14,9 +14,9 @@ interface SessionApiPromptTokenCacheEntry {
    */
     readonly savedModelId?: string;
     /**
-   * 采样时刻提示词已含的末条消息 seq（可选增量锚点，2026-09-29 加）：
+   * 采样时刻提示词已含的末条消息 seq（可选增量锚点）：
    * 读口用它把「采样之后追加的消息」折成增量估算加回（metric 基线+增量
-   * 同款）。与此前被移除的「末尾消息 seq」死字段不同——这个有真实读取方。
+   * 同款）。与已移除的「末尾消息 seq」死字段不同——这个有真实读取方。
    */
     readonly anchorSeq?: number;
 }

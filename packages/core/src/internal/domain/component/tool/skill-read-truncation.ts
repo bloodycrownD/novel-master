@@ -6,8 +6,7 @@
  * vfs read 走 `capUtf8BytesFill` 末行填满口径），推导逻辑独立成纯函数便于
  * 单元测试与语义隔离。
  *
- * 变更点 30 后唯一消费者：`skill-tool` 的 load 分支（read 动作随工具缩减
- * 退役，deriveRead 一并删除）。
+ * 唯一消费者：`skill-tool` 的 load 分支。
  *
  * 纯函数性：输入（明文全文）确定 ⇒ 输出（content/truncated）确定，不读时钟、
  * 不读全局状态。

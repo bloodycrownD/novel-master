@@ -2,8 +2,7 @@
  * SQLite implementation of {@link MessageCheckpointRepository}.
  *
  * 紧凑记录形态：锚点行只记 record_hash；树状态存 checkpoint_record.payload
- * （编解码见 {@link CheckpointPayload}），同一棵树只存一份记录。指针表
- * `message_checkpoint_file` 与 ref 聚合语句已随统一路径重做退役——版本引用由
+ * （编解码见 {@link CheckpointPayload}），同一棵树只存一份记录。版本引用由
  * version-cleanup 现算（存活锚点 DISTINCT record_hash → 解 payload 取版本号），
  * record 行的孤儿回收交 checkpoint-record-gc，两件事都不在本仓储。
  *

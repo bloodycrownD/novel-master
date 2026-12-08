@@ -1,5 +1,5 @@
 /**
- * DefaultSkillService：两域技能读写 / 合并视图 / 启停 / 复制删除（变更点 4：进 manager/skills）。
+ * DefaultSkillService：两域技能读写 / 合并视图 / 启停 / 复制删除。
  *
  * 文件读写走单树 VfsService（两域绝对前缀 `/meta/skills/{name}/` 与
  * `/projects/{pid}/meta/skills/{name}/`），整目录删除走 repo 层
@@ -250,7 +250,7 @@ export class SkillsManager {
                 continue;
             }
             const parsed = SkillFrontMatter.parse(source);
-            // name 必须与所在目录名一致（PRD prd.md:122，变更点 29）：front
+            // name 必须与所在目录名一致（PRD prd.md:122）：front
             // matter 本身有效但 name ≠ 目录名时标 invalid，不阻断其他技能。
             if (parsed.valid && parsed.name != null && parsed.name !== name) {
                 items.push({
@@ -401,9 +401,9 @@ export class SkillsManager {
     async deleteSkill(location: SkillLocation): Promise<Result<void, AppError>> {
         const nameOk = assertValidSkillName(location.name);
         if (!nameOk.ok) return Result.err(nameOk.error);
-        // 内置名不可删门已拆（§3.4 拍板 / M1-37）：任何通道删除都不拦，内置技能
-        // 删掉后由 seed 快路径「agent-config 目录缺失时补种」在下次启动兜回
-        // （变更点 32，T-AG2 锁补种）；新建门与改名门仍是管理页口径，不受此影响。
+        // 内置名不可删门已拆：任何通道删除都不拦，内置技能
+        // 删掉后由 seed 快路径「agent-config 目录缺失时补种」在下次启动兜回；
+        // 新建门与改名门仍是管理页口径，不受此影响。
         // VFS 删除用技能目录绝对前缀；注册表行的 scopeKey 仍是 project:{pid} / 'global'。
         const rootRes = skillRootOfDomain(location.domain, location.projectId);
         if (!rootRes.ok) return Result.err(rootRes.error);
@@ -415,7 +415,7 @@ export class SkillsManager {
 
         await this.deps.conn.transaction(async (tx) => {
             const entryRepo = new SqliteVfsEntryRepository(tx);
-            // 整目录删 entry；旧版本行是技能文件的文件历史，回收统一交 version-cleanup（Step 7）。
+            // 整目录删 entry；旧版本行是技能文件的文件历史，回收统一交 version-cleanup。
             await VfsTreeCopy.deletePrefix(entryRepo, prefix);
 
             // 连带清理注册表行：project 域只清本项目行；global 域清所有项目行，
@@ -431,7 +431,7 @@ export class SkillsManager {
             }
         });
 
-        // 事务提交后安排清理（§3.5 安排点①：deletePrefix 删除链）：被删技能目录的
+        // 事务提交后安排清理（§3.5 安排点①，deletePrefix 删除链）：被删技能目录的
         // 旧 blob 由 blob-gc 兜底回收，被删 entry 挤出的无引用版本交 version-cleanup。
         Maintenance.schedule(this.deps.conn, "blob-gc", "version-cleanup");
         return Result.ok(undefined);
@@ -464,7 +464,7 @@ export class SkillsManager {
             if (!nameOk.ok) return Result.err(nameOk.error);
         }
         // 校验链 1b：展示名字符校验（§3.4 保存校验①：不得含 `/`、空白与 `.` 开头）
-        // 与查重（§3.4 保存校验②，A-1）：比对生效展示名（displayName 缺省回落
+        // 与查重（§3.4 保存校验②）：比对生效展示名（displayName 缺省回落
         // name），查重域 = 合并后仍可见的条目——即 EffectiveSkills.compute 的
         // 合并形态（global ∪ project 同名覆盖；被覆盖副本不参与，因其本不生效）。
             // 另一域需 projectId 才可达，缺失时查重域退化为 global 清单。运行时歧义

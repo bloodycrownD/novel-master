@@ -369,7 +369,7 @@ export interface PromptWorkplaceFileCardData {
  * `workplaceFiles`——`assembleWorkplaceDisplay` 从 session kkv 规则快照
  * 源头顺产，不从展示串反解）。
  * 组头收起（workplace · N 文件），展开后逐文件一张小卡（路径+展示档），
- * 点文件卡看该文件块内正文全屏（用户拍板的三级结构）。
+ * 点文件卡看该文件块内正文全屏（三级结构）。
  */
 export interface PromptWorkplaceCardData {
     readonly type: "workplace";
@@ -387,7 +387,7 @@ export type PromptTurnCardData = PromptTextCardData | PromptToolGroupCardData | 
  * - 合成段轮（system / skills 索引 / workplace 双段 / persist-* / dynamic-*）：
  *   **kind 用该段的真实消息 role**（system 段=system、skills/workplace=user、
  *   workplace·done=assistant、persist 按块自身 role）——不设 template 特殊分类
- *   （用户拍板：轮卡徽标统一 user/assistant/system 消息标记，不特殊区分
+ *   （轮卡徽标统一 user/assistant/system 消息标记，不特殊区分
  *   workplace/persist），每轮一段；
  * - `user` 轮：一条真用户输入消息的全部段（至少一段，无空轮）；
  * - `assistant` 轮：紧跟其后的 assistant 文本 / thinking / tool_call / tool 段，正文在 `body` 一份字符串里。

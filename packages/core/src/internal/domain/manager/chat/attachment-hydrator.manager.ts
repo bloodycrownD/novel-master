@@ -141,7 +141,7 @@ function buildSkillAttachMissingXml(name: string): string {
 
 /** 一轮 prepare 独占的附件 hydrate 状态。 */
 export class AttachmentHydrator {
-    /** 生效技能清单快照（惰性一次，变更点 30：双名归一的数据源）。 */
+    /** 生效技能清单快照（惰性一次；双名归一的数据源）。 */
     private skillSnapshot: Promise<readonly EffectiveSkill[]> | null = null;
 
     constructor(private readonly runtime: AttachmentHydratorRuntime, private readonly seen: Set<string>, private readonly workplaceSeen: Set<string>, private readonly budget: AttachBudget) {}
@@ -252,7 +252,7 @@ export class AttachmentHydrator {
             // 清单读取失败（已知失败）与旧 catch 同款兜底：按空清单收口，走「不存在提示」。
             return effective.ok ? effective.value : [];
         })();
-        // 双名归一（变更点 30 / A-4）：先按展示名精确匹配、再按 name 匹配，
+        // 双名归一：先按展示名精确匹配、再按 name 匹配，
         // 归一目标 name 与 seen 去重键同键——否则迁移后 `$中文名` 引用在
         // hydration 报「技能不存在」。未命中统一报「技能不存在」。
         const resolved = EffectiveSkills.resolveRef(await this.skillSnapshot, ref);

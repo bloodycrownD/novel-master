@@ -149,8 +149,8 @@ export interface BatchApplyOptions {
 export type BatchApplyWithWriterParams = {
     /**
    * ⚠️ 会话通道必传：导入成功后清空该会话的提示词缓存（`rule_snapshot` +
-   * `file_cache`）。过渡形态（变更点 12）：scope 维度删除后以 sessionId 承载，
-   * Step 4 改为按 targetDir 路径前缀判 session。
+   * `file_cache`）。scope 维度删除后以 sessionId 承载，
+   * 按 targetDir 路径前缀判 session。
    */
     readonly sessionId?: string;
     readonly targetDir: string;

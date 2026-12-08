@@ -2,7 +2,7 @@
  * VFS service wrapper that appends vfs_revision rows on file write/delete.
  *
  * 统一路径模型下实现 {@link VfsService}（入参即全树绝对路径，无 scope 维度）。
- * 版本层契约（变更点 14/15）：全局发号（`SELECT MAX(version) + 1`）、来源
+ * 版本层契约：全局发号（`SELECT MAX(version) + 1`）、来源
  * `source` 随版本行落库、rename 按 §3.2 契约发同内容新版本行（旧路径历史保留
  * 在旧 path 下）、ref_count 手工账本全删。
  *
@@ -50,11 +50,10 @@ export type VfsDeleteOptions = { recursive?: boolean; cleanupRules?: boolean };
  *
  * @remarks Directory mkdir/delete bypass revision storage (checkpoint captures files only).
  * `options.source` 声明本实例的写入通道身份（落版本行 source；缺省 `"user"`）——
- * 智能体文件工具链在装配点传 `"agent"`（FilteringVfsService / 两端 runtime，
- * Step 8 / 14 / 15），界面编辑器与管理页通道用缺省。
- * `options.contentStore` 透传给事务内构造的 revision 仓储（append 的 put 通道），
- * 缺省用 SqliteVfsContentStore——G-9 窗口（pack 读侧保留至 Step 18/20）下，无
- * pack 表的新装库须注入绕开 pack member 语句的 store。
+ * 智能体文件工具链在装配点传 `"agent"`（FilteringVfsService / 两端 runtime），
+ * 界面编辑器与管理页通道用缺省。
+ * `options.contentStore` 透传给事务内构造的 revision 仓储（append 的 put 通道）；
+ * 无 pack 表诉求的装配（新装库）可注入纯 blob store。
  */
 export class RevisionAwareVfsService implements VfsService {
     private readonly writeSource: VfsRevisionSource;
@@ -150,7 +149,7 @@ export class RevisionAwareVfsService implements VfsService {
                 const recursive = options?.recursive === true;
                 // 规则清理放回调**开头**（照 zip 链先例用 tx 构造 workplace repo）：
                 // 路径不存在 + recursive 的早退分支也清掉幽灵规则；规则行与 VFS 行
-                // 同一绝对路径坐标系，按被删路径前缀清理（变更点 35），失败抛错整体回滚。
+                // 同一绝对路径坐标系，按被删路径前缀清理，失败抛错整体回滚。
                 if (options?.cleanupRules === true) {
                     const workplaceRepo = this.testHook?.createWorkplaceRepo ? this.testHook.createWorkplaceRepo(tx) : new SqliteWorkplaceRepository(tx);
                     TdbcTransaction.unwrapOrRollback(await workplaceRepo.deleteRulesUnderPrefix(normalized));
@@ -252,8 +251,7 @@ export class RevisionAwareVfsService implements VfsService {
                 const revisionRepo = new SqliteVfsRevisionRepository(tx, this.contentStore);
                 // 物理删 entry，故意不走 deleteWithRevision（禁止注水墓碑）。
                 TdbcTransaction.unwrapOrRollback(await entryRepo.delete(normalized, { recursive: options?.recursive === true }));
-                // 变更点 15 字面口径（2026-12-05 用户拍板「删除文件时旧版本当场清掉」）：
-                // 同一事务内圈定该路径下全部版本行，减掉存活引用后删行。存活引用 =
+                // 删除语义「旧版本当场清掉」：同一事务内圈定该路径下全部版本行，减掉存活引用后删行。存活引用 =
                 // 现有 entry 头 + 存活锚点检查点记录——版本行 path 与 entry.path 同
                 // 坐标系，上一步删净后子树内已无任何 head；应用层减掉检查点引用集
                 // （被存活锚点引用的版本保留，回滚按路径恢复仍可达，验收 prd.md:227），

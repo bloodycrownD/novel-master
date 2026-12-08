@@ -1,9 +1,9 @@
 /**
  * 批量写入（角色卡 / ZIP / 项目复制）后的**纯版本播种**。
  *
- * 职责收窄（变更点 14）：只服务 replaceSubtree 链——ZIP / 角色卡 / 项目复制
- * 与模板拉取；fork/copy 的版本行唯一执行主体是 `ForkCopySeeder.prepareTarget`
- * （变更点 19）。统一路径 + 全局发号形态下播种 = 为每个 live head 走统一全局
+ * 职责收窄：只服务 replaceSubtree 链——ZIP / 角色卡 / 项目复制
+ * 与模板拉取；fork/copy 的版本行唯一执行主体是 `ForkCopySeeder.prepareTarget`。
+ * 统一路径 + 全局发号形态下播种 = 为每个 live head 走统一全局
  * 发号入口新建 revision 行（content_hash 复用既有 blob，blob 触发器自动计数），
  * 并把 entry head_version 重指向全局号；不再有任何 ref_count 维护。
  * 「(entryId,version) 已存在跳过」的防双建去重在全局发号下天然失效——同一链上

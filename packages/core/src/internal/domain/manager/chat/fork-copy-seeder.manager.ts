@@ -3,9 +3,9 @@
  * （prepareTarget）；消息批量插入 + 同树 checkpoint 播种（seedMessages）。
  *
  * 统一路径 + 全局发号形态：fork/copy 的版本行唯一执行主体是 prepareTarget
- * （变更点 19）——目标会话每个文件走统一全局发号入口新建 revision 行，
+ * ——目标会话每个文件走统一全局发号入口新建 revision 行，
  * content_hash 复用源 blob；checkpoint files 的引用号由 seedMessages 现读。
- * 范围钉死在目标会话 workplace 子树（变更点 25）：会话 meta/ 不复制、
+ * 范围钉死在目标会话 workplace 子树：会话 meta/ 不复制、
  * 不播种 revision 行、不进 record。
  *
  * **唯一入口**：workplace / checkpoints / revisions / entries 的 Sqlite 实例仅在此 helper 内自建；
@@ -59,7 +59,7 @@ interface SeedMessagesInput {
 /**
  * 在已开事务内、目标会话的 VFS 树（copyTree）落好之后调用。
  *
- * 全局发号播种契约（变更点 19）：目标会话每个文件的版本行按统一全局发号入口
+ * 全局发号播种契约：目标会话每个文件的版本行按统一全局发号入口
  * 新建（content_hash 复制树已复用的源 blob，blob 触发器自动计数），entry head
  * 重指向全局号；record 引用这批新号由 {@link seedMessages} 播种时现读。内部顺序
  * 钉死：验 blob 存在性 → seedUnderPrefix（全局发号播种）→ 会话 workplace 规则前缀复制（copyRules）。
@@ -73,14 +73,14 @@ async function prepareTarget(tx: TdbcConnection, input: PrepareTargetInput): Pro
     const workplace = new SqliteWorkplaceRepository(tx);
 
     const { projectId, sourceSessionId, targetSessionId } = input;
-    // 变更点 25：复制与播种仅 workplace 子树——会话 meta/ 不复制、不播种
+    // 复制与播种仅 workplace 子树——会话 meta/ 不复制、不播种
     // revision 行、不进 record（fork 后回滚按 payload 恢复不得拨动会话 meta，
     // 验收 prd.md:223）。copyTree 的 from/to 前缀（message/session 两调用点）
     // 与本前缀同口径收窄。
     const targetRoot = SessionFiles.workplaceRoot(projectId, targetSessionId);
 
     // 目标父链目录行：copyTree 的目录段跳过源根自身（relative 为空），目标
-    // workplace 根与会话根行不由复制建出（变更点 25 收窄引入的回归）——spec §3.1
+    // workplace 根与会话根行不由复制建出——spec §3.1
     // 要求各级真实目录行，无行且无子项的 list 报 VFS_NOT_FOUND（fork 后逐级导航
     // 断链）。fork/copy 两链在此统一补行（幂等）；置于验 blob / seedUnderPrefix /
     // copyRules 之前，目录行是目标树的落址基础。
@@ -107,7 +107,7 @@ async function prepareTarget(tx: TdbcConnection, input: PrepareTargetInput): Pro
         return Result.err(seeded.error);
     }
 
-    // 同树前缀复制（变更点 35）：源/目标会话 workplace 根之间按前缀改写复制规则行。
+    // 同树前缀复制：源/目标会话 workplace 根之间按前缀改写复制规则行。
     const copied = await workplace.copyRules(SessionFiles.workplaceRoot(projectId, sourceSessionId), targetRoot);
     if (!copied.ok) {
         return Result.err(copied.error);

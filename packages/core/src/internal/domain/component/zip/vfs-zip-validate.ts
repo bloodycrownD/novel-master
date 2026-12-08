@@ -73,7 +73,7 @@ export const VfsZipValidate = {
    * Validates raw ZIP entries and returns files + explicit empty directories.
    * Does not touch the database.
    *
-   * scope 维度已随统一路径删除（变更点 12）：entry 名形状校验由
+   * entry 名形状校验由
    * {@link VfsZipValidate.assertEntryNameAllowed} 承担，越界可见性由 Step 8 的
    * FilteringVfsService 在服务层过滤；防误嵌套语义重述为「条目不得逃出
    * targetDir」（相对名禁 `..` / 绝对段已在名称校验拦下，此处对拼接后的
@@ -144,7 +144,7 @@ export const VfsZipValidate = {
             files.set(logical.value, content.value);
         }
 
-        // 防误嵌套（变更点 17）：条目不得逃出 targetDir——等于目标目录或落在
+        // 防误嵌套：条目不得逃出 targetDir——等于目标目录或落在
         // 「targetDir + '/'」前缀内；必须在任何写库前硬失败。
         const containmentPrefix = targetDir === "/" ? "/" : `${targetDir}/`;
         for (const logical of [...files.keys(), ...directoryLogicals]) {

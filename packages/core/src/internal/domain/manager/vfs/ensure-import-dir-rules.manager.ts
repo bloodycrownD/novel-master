@@ -41,7 +41,7 @@ export const ImportDirRuleEnsurer = {
     /**
    * 导入事务内补目录规则默认行。
    *
-   * 统一路径模型（变更点 35）：规则行以树内绝对路径为键（dir_path），按 targetDir
+   * 统一路径模型：规则行以树内绝对路径为键（dir_path），按 targetDir
    * 派生目录链直接 upsert dir_rule，无 scope 维度。目录全集含 targetDir 自身；
    * targetDir 自身的规则行若已存在则跳过（内核按 existing 求差），其子目录照常求差补行。
    */

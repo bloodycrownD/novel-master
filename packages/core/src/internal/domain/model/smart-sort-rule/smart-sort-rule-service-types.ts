@@ -1,5 +1,5 @@
 /**
- * SmartSortRuleService 数据类型（变更点 4 契约搬家：接口在 service/smart-sort-rule/port，数据类型归 model）。
+ * SmartSortRuleService 数据类型（接口在 service/smart-sort-rule/port，数据类型归 model）。
  *
  * @module domain/model/smart-sort-rule/smart-sort-rule-service-types
  */

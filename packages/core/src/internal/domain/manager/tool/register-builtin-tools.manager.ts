@@ -37,7 +37,7 @@ export const BuiltinTools = {
    * 经 `ctx.fetchFn` 可选注入（缺省 globalThis.fetch）；search 另读
    * `ctx.search` 闭包解析引擎（未装配时 run 返回可读错误）。
    *
-   * 变更点 32：`agent` 工具随智能体定义文件化整体退役——管理定义改用通用
+   * `agent` 工具已随智能体定义文件化移除——管理定义改用通用
    * 文件工具读写 `meta/agents/*.yaml`，本注册表不再有该工具。
    *
    * `mcp` 占位（`McpToolAdapter.groupTool()`）与其他工具平等地参与名单筛选

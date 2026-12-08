@@ -24,7 +24,7 @@ export const AgentPromptLayoutNormalize = {
     },
 
     /**
-   * 运行期穷举断言：normalize 是否逐字段保值（wave-e H2 Step 2）。
+   * 运行期穷举断言：normalize 是否逐字段保值。
    *
    * **为什么不按「与实际 spread 集合对账」的字面写法实现**：运行期导不出「实际 spread 集合」，
    * 把同一份键表再抄一遍进断言体会让断言恒真——删任一 spread 也不红，正撞牙齿判据①的事故原型。
@@ -57,8 +57,8 @@ export const AgentPromptLayoutNormalize = {
    * {@link AgentPromptLayout} 的全部可选标量字段（`persist` / `dynamic` 两个必填数组除外）。
    * 新增字段时必须同步：① 本白名单；② `test/prompt/normalize-agent-prompt-layout.test.ts`
    * 的「全字段白名单往返」用例夹具；③ 本文件上方 {@link NORMALIZED_OPTIONAL_FIELDS} 的
-   * 编译期穷举守卫与 {@link AgentPromptLayoutNormalize.assertNormalizeCoversAllFields} 的运行期断言
-   * （wave-e H2 Step 1/Step 2）。前两者漏了就静默丢字段，三者缺一不可。
+   * 编译期穷举守卫与 {@link AgentPromptLayoutNormalize.assertNormalizeCoversAllFields} 的运行期断言。
+   * 前两者漏了就静默丢字段，三者缺一不可。
    * ⚠️ 各字段的省略语义**不统一**，勿照抄邻居：
    * `persistEnabled` / `dynamicEnabled` 用 `=== true`（缺省 = 关），
    * 而 `skillsEnabled` 用 `=== false`（缺省 = 开，仅显式 false 表示关闭，
@@ -87,7 +87,7 @@ export const AgentPromptLayoutNormalize = {
 /**
  * normalize 覆盖的**可选字段全集**（`persist` / `dynamic` 两个必填数组除外）。
  *
- * 本常量是「白名单完整性」的唯一事实源（wave-e H2 Step 1）。双向锁：
+ * 本常量是「白名单完整性」的唯一事实源。双向锁：
  * - 给 {@link AgentPromptLayout} 新增可选字段而忘了加进这里 ⇒ `Record` 缺键 ⇒ **编译红**；
  * - 往这里加一个模型上已不存在的字段 ⇒ excess property ⇒ **编译红**。
  *
@@ -113,7 +113,7 @@ export const NORMALIZED_OPTIONAL_FIELDS = {
 export type NormalizedOptionalField = keyof typeof NORMALIZED_OPTIONAL_FIELDS;
 
 /**
- * 每个可选字段的**非省略形态哨兵值**（wave-e H2 Step 2）。
+ * 每个可选字段的**非省略形态哨兵值**。
  *
  * 哨兵逐个选在「normalize 必须保留」的那一侧：`persistEnabled` / `dynamicEnabled` 取 `true`
  * （缺省 = 关），`skillsEnabled` 取 **`false`**（缺省 = 开、仅显式 false 才是关），

@@ -21,7 +21,7 @@ export type DynamicPromptBlock = {
 };
 
 /**
- * 编辑器/UI 用旧 worktree 块形状（域 layout 已废弃；读入 strip，写出 omit）。
+ * 编辑器/UI 用旧 worktree 块形状（域已无此 layout；读入 strip，写出 omit）。
  * @deprecated 使用 {@link AgentPromptLayout.workplace} 非空 string。
  */
 type PersistWorktreePromptBlock = {

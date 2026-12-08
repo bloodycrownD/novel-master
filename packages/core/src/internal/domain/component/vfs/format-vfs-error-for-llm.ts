@@ -59,7 +59,7 @@ export const VfsErrorForLlm = {
         }
         // 补上预览对照：肉眼看起来一样的中文引号 / HTML entity、看不见的换行制表，
         // JSON 转义一摆出来就露馅（“ vs " vs &ldquo;、\n/\t 显形）——且 LLM 能直接
-        // 照抄预览修正 oldString（hex 码点无法反向消费，已退役）。
+        // 照抄预览修正 oldString。
         if (details.oldStringPreview != null || details.fileHintPreview != null) {
             out += "\nPreview (first 100 chars, JSON-escaped):";
             if (details.oldStringPreview != null) {
@@ -75,7 +75,7 @@ export const VfsErrorForLlm = {
 
     /** 将 VFS 域 AppError 格式化为 LLM tool_result 正文（不含 `Error:` 前缀）；LLM 面沿用旧短码标签（`[NOT_FOUND]` 等），判别走 `error.key` 的 switch（穷尽、类型安全），短码只出现在输出模板与标签表的字面量里；非 VFS key 落兜底 message 全文。统一路径模型下 message 里的路径即对外绝对路径，无需脱敏。 */
     format: (error: AppError): string => {
-        // LCS 诊断字段平铺在 AppError details 顶层（VfsError 类退役后的形状）。
+        // LCS 诊断字段平铺在 AppError details 顶层（无 VfsError 包装类）。
         const details: unknown = error.details;
         const path = typeof details === "object" && details != null && typeof (details as {path?: unknown}).path === "string" ? (details as {path?: unknown}).path as string : undefined;
         const logicalPath = path ?? error.message;

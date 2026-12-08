@@ -7,17 +7,16 @@
  * KKV 命中时仍返回 `source:"api"`，并附 `atMs`（「上次请求」标签与时效
  * 判定用）。
  *
- * **统计优先（2026-09-29，用户拍板「像 metric 一样有哪个用哪个」；当晚
- * 真机复验二次修正）**：
+ * **统计优先（像 metric 一样有哪个用哪个）**：
  * - API 命中分支：`读值 = 基线 + 增量估算`（与实时速率条同款语义，RULE
  *   「实时 token 指标语义」条）。基线是上次请求的精确 `promptTokens`，
  *   增量是采样锚点（`anchorSeq`）之后追加的消息折算——不为「刷新一下读数」
  *   付费计数。消息**追加不再失效**该值（增量可覆盖）；删除/隐藏/改写类
  *   路径仍失效。
  * - 本地分支：回落**模型自身家族**的计数器（glm→原生 DJL、gpt→tiktoken
- *   分块），与 fa 的路由语义一致——曾试过对原生家族强制 cl100k 估算
- *   （首次估算计数 + 块表 KKV 读写链在真机上引入新卡顿，且 glm 档消失），
- *   真机复验后撤回：run 内评估与刷新靠每 step usage 回锚走 api 档零计数，
+ *   分块），与 fa 的路由语义一致——不对原生家族强制 cl100k 估算
+ *   （会引入首次估算计数 + 块表 KKV 读写链的新卡顿，且 glm 档消失）：
+ *   run 内评估与刷新靠每 step usage 回锚走 api 档零计数，
  *   本地计数只剩「无统计可用」的低频场景（首开/回滚/置位后），L1 整串
  *   缓存挡重复。
  *
@@ -52,19 +51,19 @@ export interface ResolveCurrentPromptTokensOptions {
    */
     readonly sessionKkv?: SessionKkvService | null;
     /**
-   * 估算优先（2026-09-29 切模型慢复验加）：本地分支不做真分词器计数——
-   * **先查 L1 整串缓存**（命中零成本直读现成读数，含跨重启种子；cr-fix-spec
-   * r2 s2/G-1），miss 才序列化 + heuristic/CJK 折算（`counterKind:"heuristic"`、
+   * 估算优先：本地分支不做真分词器计数——
+   * **先查 L1 整串缓存**（命中零成本直读现成读数，含跨重启种子），
+   * miss 才序列化 + heuristic/CJK 折算（`counterKind:"heuristic"`、
    * `estimated:true`，不进任何缓存）。api 命中分支不受影响（仍精确）。
    *
    * 消费方：压缩评估（无统计时估算+0.85 保守系数，**绝不**为阈值判定阻塞
-   * run——glm 原生整串大上下文单次 ~5.8s）；UI 标签的首帧（后台再跑精确
+   * run）；UI 标签的首帧（后台再跑精确
    * 全量计数升级显示并暖 L1，L1 暖后首帧即精确、无降级闪烁）。缺省
    * false = 完整口径（家族计数器 + 缓存）。
    */
     readonly preferEstimate?: boolean;
     /**
-   * 中途弃权判定（r3-chip-1；错误通道迁移二期改返回值）：返回非 null
+   * 中途弃权判定：返回非 null
    * {@link Interrupt} 即在检查点收成 `Outcome.cancelled` / `Outcome.replaced`
    * 返回，不再抛哨兵。
    *
@@ -76,7 +75,7 @@ export interface ResolveCurrentPromptTokensOptions {
    * 1. preferEstimate 早退段**序列化之前**——序列化 + `lookupWholeCacheEntry`
    *    内的二次序列化都是整串级的；
    * 2. L1/L2 seed 之后、`PromptLlmInputCount.count` 之前——原生家族计数器整串计数
-   *    （glm ~5.8s）之前。
+   *    之前。
    *
    * api 命中分支不设检查点：它只做一次 KKV 读 + 小增量估算，无整串级重活。
    */
@@ -84,13 +83,12 @@ export interface ResolveCurrentPromptTokensOptions {
 }
 
 /**
- * 两分支共用的记忆键构造（r4-core-5：原先两处参数逐字重复）。键含
- * `模型|指纹|消息尾戳|tools|layout 摘要`——layout 段是 r4-core-1 补的，
+ * 两分支共用的记忆键构造。键含
+ * `模型|指纹|消息尾戳|tools|layout 摘要`——
  * agent 定义被编辑后键跟着变，不再命中旧读数。
  *
  * **只在调用处求值**：函数体里的消息尾戳会对 `messages` 做一次
- * JSON.stringify，两个调用点必须留在弃权检查点之后——提取为模块函数天然保持
- * 惰性，调用位置与提取前逐字相同。
+ * JSON.stringify，两个调用点必须留在弃权检查点之后。
  */
 const buildMemoKey = (params: CountPromptLlmInputParams): string | null =>
     ChatTokenEstimateMemo.buildKey({
@@ -187,9 +185,9 @@ export const PromptTokenUsage = {
    * 阈值判定）；无指纹（旧格式值）按兼容处理照常采用。
    */
     async resolve(sessionId: string, params: CountPromptLlmInputParams, options?: ResolveCurrentPromptTokensOptions): Promise<Outcome<ResolvedPromptTokens>> {
-        // r3-chip-1 弃权检查点执行语义（检查点见下方两处调用）：未传 shouldBail 恒
+        // 弃权检查点执行语义（检查点见下方两处调用）：未传 shouldBail 恒
         // null；命中即把调用方给的 Interrupt 直作 Outcome 的 cancelled/replaced
-        // 分支返回（错误通道迁移二期：哨兵 throw 改返回值）。api 命中分支不设
+        // 分支返回。api 命中分支不设
         // 检查点：只一次 KKV 读 + 小增量估算，无整串级重活，不值得为它加判据。
         const entry = await SessionApiPromptTokenEntry.read(options?.sessionKkv, sessionId);
         if (entry != null && (entry.savedModelId == null || entry.savedModelId === params.savedModelId)) {
@@ -206,7 +204,7 @@ export const PromptTokenUsage = {
             };
         }
 
-        // message-token-cache 分层挂接（主代理定稿）：计数编排只做内存层（L1 整串
+        // message-token-cache 分层挂接：计数编排只做内存层（L1 整串
         // 查/写 + L2 块查/写），**代际推进与 KKV 持久化挂本读口的本地计数分支**——
         // 编排签名零改动，CLI / 测试直接调 count 时不推代、不落盘，行为与无缓存前
         // 的计数路径一致。
@@ -219,8 +217,8 @@ export const PromptTokenUsage = {
         //   true：读口的本地分支本身就是用户可见的真实刷新，不存在预热路径）。
         const sessionKkv = options?.sessionKkv ?? null;
 
-        // 估算优先：无统计可用时不做真分词器计数——但**先查 L1 整串缓存**
-        // （cr-fix-spec-r2 s2/G-1，2026-09-29）：L1 命中是零成本现成精确值，
+        // 估算优先：无统计可用时不做真分词器计数——但**先查 L1 整串缓存**：
+        // L1 命中是零成本现成精确值，
         // 拒读它会让「后台暖机写的 L1 永远没人消费」、chip 在 api miss 期间锁死
         // 估算档（mobile 同病为「精确→估算→升级」降级闪烁）——与统计优先
         // 「有哪个用哪个」口径相悖。键构造与计数编排完全同款（scope = 模型/
@@ -232,15 +230,15 @@ export const PromptTokenUsage = {
         // （消费方语义见 ResolveCurrentPromptTokensOptions.preferEstimate）。
         if (options?.preferEstimate === true) {
             // 弃权检查点①：必须在**序列化之前**。下方 serializePromptLlmInput 与
-            // lookupWholeCacheEntry 内部的 chunkHash16 各自把整串过一遍（真机上大
-            // 会话就是秒级），检查点放在序列化之后等于「观察点在重活后面」。
+            // lookupWholeCacheEntry 内部的 chunkHash16 各自把整串过一遍，
+            // 检查点放在序列化之后等于「观察点在重活后面」。
             const stopped = options?.shouldBail?.() ?? null;
             if (stopped != null) {
                 return stopped;
             }
-            // 估算读数记忆（2026-09-30 切会话重算治本）：同「workplace 指纹 + 消息
+            // 估算读数记忆：同「workplace 指纹 + 消息
             // 尾戳 + tools + 模型 + layout」⇒ 序列化产物同值，serialize/hash/count
-            // 三趟整串线性扫（真机 ~2s）全免。条目也可能来自精确分支的回写（升级语义：
+            // 三趟整串线性扫全免。条目也可能来自精确分支的回写（升级语义：
             // 命中即精确档，与下方 L1 预查同精神，不给「锁死估算档」留口）。
             const memoKey = buildMemoKey(params);
             if (memoKey != null) {
@@ -257,7 +255,7 @@ export const PromptTokenUsage = {
                     };
                 }
             }
-            // 增量分解估算（2026-09-30「增量优化哪去了」的落地）：CJK 估算是逐字符
+            // 增量分解估算：CJK 估算是逐字符
             // 计数、完全可加——workplace 段的估读按指纹缓存（同前缀跨刷新/跨会话零
             // 成本），只对消息/system/tools 段现算。内容变更后的估算从 O(整串三趟)
             // 降到 O(消息段)。
@@ -269,7 +267,7 @@ export const PromptTokenUsage = {
             // = cjk(哨兵串) − cjk(哨兵) + 指纹缓存值，与整串口径的差异只剩各段
             // ceil 的 ±1。门控对齐 render 侧：layout 无 workplace 块时 display 根本
             // 不进序列化产物（appendWorkplacePairIfPresent 早退），不分解。
-            // 有指纹时也跳过下方 L1 预查——它要 serialize+hash 整串（真机 ~1.3s），
+            // 有指纹时也跳过下方 L1 预查——它要 serialize+hash 整串，
             // 恰是要消灭的成本；「同内容已有精确读数」由上方记忆精确条目覆盖。
             const fingerprint = params.ctx?.workplaceFingerprint;
             if (fingerprint != null && params.ctx != null && AgentPromptLayout.hasWorkplace(params.layout) && params.ctx.workplaceDisplay.length > 0) {
@@ -316,7 +314,7 @@ export const PromptTokenUsage = {
                     },
                 };
             }
-            // 单趟计数（2026-09-30）：原 `max(heuristic, CJK 感知)` 是两趟整串扫，
+            // 单趟计数：`max(heuristic, CJK 感知)` 是两趟整串扫，
             // 数学上 CJK 感知恒 ≥ heuristic（CJK 部分 1.64 > 1/3.35，非 CJK 部分
             // 同为 /3.35，仅在纯非 CJK 文本上差一个 ceil 取整）——大串上第二趟纯
             // 浪费，直接用 CJK 感知单趟。
@@ -347,14 +345,14 @@ export const PromptTokenUsage = {
         }
 
         // 弃权检查点②：L1/L2 seed 之后、PromptLlmInputCount.count 之前。家族原生计数器
-        // 整串计数（glm ~5.8s）是 resolve 链最重的一步，必须让它成为「起跑前先看
+        // 整串计数是 resolve 链最重的一步，必须让它成为「起跑前先看
         // 一眼」的形态——落在它之后就等于没有弃权点。
         const stopped = options?.shouldBail?.() ?? null;
         if (stopped != null) {
             return stopped;
         }
-        // 精确档记忆预查（2026-09-30 真机实锤补）：后台精确升级**每次进会话都会
-        // 跑**，即便 L1 已有整串条目也要付 serialize+hash（真机 ~1.3s）。同键记忆
+        // 精确档记忆预查：后台精确升级**每次进会话都会
+        // 跑**，即便 L1 已有整串条目也要付 serialize+hash。同键记忆
         // 里已有精确读数（上一轮升级/完整口径回写）时直接复用，重复进入的成本归
         // 零。命中但只有估读时照旧走真计数——升级本来就是来补精确值的。
         const preciseMemoKey = buildMemoKey(params);
@@ -372,11 +370,11 @@ export const PromptTokenUsage = {
                 };
             }
         }
-        // 本地分支回落模型自身家族的计数器（fa 路由语义；强制 cl100k 估算档曾于
-        // 2026-09-29 试行、真机复验后撤回——见模块头「统计优先」说明）。估读的
+        // 本地分支回落模型自身家族的计数器（fa 路由语义；不对原生家族强制
+        // cl100k 估算——见模块头「统计优先」说明）。估读的
         // estimated / counterKind 是编排归一后的口径（fallback 档如实报 heuristic）。
         //
-        // sessionId 一行透传（tokenizer-native-cancel 唯一 core 触点）：读口自带
+        // sessionId 一行透传：读口自带
         // 会话实参、计数 params 此前却没有归属信息源。不新建对象语义——展开原
         // params 后覆盖 sessionId 一项，调用方显式传的值本就以本读口实参为准
         // （读口签名必带 sessionId，两者冲突时以读口为准才是正确归属）。

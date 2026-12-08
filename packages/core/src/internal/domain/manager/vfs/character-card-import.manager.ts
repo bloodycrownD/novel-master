@@ -66,7 +66,7 @@ type CharacterCardImportManagerOptions = {
     readonly sessionKkv?: SessionKkvService;
 };
 
-/** 角色卡导入内部选项（旧 port 的 CharacterCardImportOptions 随 port 合并退役）。 */
+/** 角色卡导入内部选项。 */
 type CardImportOptions = {
     readonly confirmed: boolean;
     readonly directoryPath?: string;
@@ -92,7 +92,7 @@ export class CharacterCardImportManager {
         const directoryPathResult = VfsZipPath.resolveDirectoryPath(options.directoryPath);
         if (!directoryPathResult.ok) return Result.err(directoryPathResult.error);
         const directoryPath = directoryPathResult.value;
-        // 六根白名单（变更点 17 / §3.6）：targetDir 必须落在六个合法根之一内；
+        // 六根白名单：targetDir 必须落在六个合法根之一内；
         // 缺省 `/`（整库导入）语义已删除，同样被拒。
         if (!ImportTargetContext.withinLegalImportRoot(directoryPath)) {
             return Result.err(new AppError("VFS_CHARACTER_CARD_INVALID_PATH", { detail: `character card import target must be within a legal root (meta/workplace/…): ${directoryPath}` }));
@@ -171,7 +171,7 @@ export class CharacterCardImportManager {
             };
             return Result.err(new AppError("VFS_CHARACTER_CARD_TOO_LARGE", fileCount));
         }
-        // 会话上下文由 targetDir 前缀反推（变更点 12）；规则补行按 targetDir 绝对路径直 upsert（变更点 35）
+        // 会话上下文由 targetDir 前缀反推；规则补行按 targetDir 绝对路径直 upsert
         const session = VfsRoots.sessionContextOfPath(directoryPath);
         const fileEntries = [...files];
 
@@ -204,7 +204,7 @@ export class CharacterCardImportManager {
             return Result.err(ImportFailure.create(error));
         }
 
-        // 段 B0 提交后安排清理（§3.5 安排点①：replaceSubtree 替换链，与 ZIP 导入同款）：
+        // 段 B0 提交后安排清理（§3.5 安排点①，replaceSubtree 替换链，与 ZIP 导入同款）：
         // 被替换掉的旧 blob 交 blob-gc 兜底回收，被替换路径挤出的无引用旧版本交
         // version-cleanup 现算回收。
         Maintenance.schedule(this.conn, "blob-gc", "version-cleanup");

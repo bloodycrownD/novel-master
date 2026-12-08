@@ -33,7 +33,7 @@ export interface AssembleWorkplaceDisplayResult {
     /** 常驻前缀展示文本（给模型看的 workplace 块）。 */
     readonly workplaceDisplay: string;
     /**
-   * 结构化文件清单（提示词预览的 workplace 二级卡数据源，2026-10-02）：
+   * 结构化文件清单（提示词预览的 workplace 二级卡数据源）：
    * 逐文件 `path` + 展示档 + **块内正文**（`N|行` 行号格式，与
    * `renderFileBlock` 标签内同口径）——预览侧不再从展示串反解。
    * 无 workplace 块或快照为空时为 `[]`。
@@ -43,14 +43,14 @@ export interface AssembleWorkplaceDisplayResult {
    * S0（attach 去重 seen 初值）：**仅 `status === "full"`** 的规则可见 path，
    * 已规范化为 seen key。无 workplace 块或快照为空时为 `[]`。
    *
-   * 收窄自 v1.5.29 的全量语义：`header` / `filename` 档并未加载全量正文，
+   * 有意只收 `full` 档：`header` / `filename` 档并未加载全量正文，
    * 拿它们去吞 attach 会造成「文件其实没进上下文、附件却被判已引用」。故只有
    * 真正全文注入的条目才允许抑制后续 attach 的全文。
    */
     readonly prefixPaths: string[];
     /**
-   * 规则快照**全部**可见 path（`full` / `header` / `filename`，规范化 seen key），
-   * 即 v1.5.29 旧 `prefixPaths` 的语义。无 workplace 块或快照为空时为 `[]`。
+   * 规则快照**全部**可见 path（`full` / `header` / `filename`，规范化 seen key）。
+   * 无 workplace 块或快照为空时为 `[]`。
    *
    * 喂 `prepareUserMessagesForPrompt` 的 `workplaceSeenPaths`：判定「本次历史里的
    * workplace 附件是否该省略」时，工作区前缀确实已经展示过这些路径（无论哪一档），
@@ -58,14 +58,14 @@ export interface AssembleWorkplaceDisplayResult {
    */
     readonly visiblePaths: string[];
     /**
-   * 本次组装内容的**廉价指纹**（`path|status|mtimeMs|bodyLength` 列表 join，
-   * 2026-09-30）：组装是最贵的读链（冷 5~16s、暖几百 ms 全在 inflate/读盘），
+   * 本次组装内容的**廉价指纹**（`path|status|mtimeMs|bodyLength` 列表 join）：
+   * 组装是最贵的读链，
    * 但「同样这批文件、同样 mtime、同样正文体量」的组装产物必然逐字节相同——
    * 下游（chip 估算读数的记忆缓存）用这个指纹免掉对产物串本身的哈希/序列化。
    *
    * 指纹只覆盖文件身份、mtime 与正文字符数，**不哈希正文**：mtime 前进必变，
    * `bodyLength` 段再加一道——树复制（vfs-tree-copy）保留源 mtime、写侧只有
-   * 毫秒精度，「mtime 同、正文异」的路径确实存在（r4-core-4），长度不同的
+   * 毫秒精度，「mtime 同、正文异」的路径确实存在，长度不同的
    * 改写在指纹上照样可辨。长度与 mtime 双双相同的同长改写仍在覆盖外（下一
    * 次 mtime 前进或消息事件自愈，与消息尾戳同款取舍）。
    */
@@ -177,8 +177,8 @@ export const WorkplaceDisplayAssembler = {
     const fingerprintParts: string[] = [];
     for (const entry of entries) {
         // 按文件粒度的中止观察点（见 LongTaskHooks.checkpoint）
-        // ——2026-09-30 实锤：16s 原子组装段里 17 次停止点按全部真派发却无从
-        // 兑现。单文件的「缓存解析 + VFS 回填」仍是本轮的最小原子单元。
+        // ——组装段是长原子块，停止点必须按文件粒度真派发、可兑现。
+        // 单文件的「缓存解析 + VFS 回填」仍是本轮的最小原子单元。
         const stopped = options?.checkpoint?.();
         if (stopped != null) {
             return stopped;
@@ -211,7 +211,7 @@ export const WorkplaceDisplayAssembler = {
         // 结构化清单（预览侧 workplace 二级卡数据源）：块内正文与展示串同口径，
         // 预览不再从串反解。
         files.push({ path: entry.path, display: entry.status, body: fileBody });
-        // 末段 bodyLength（r4-core-4）：mtime 是毫秒精度且树复制会保留源 mtime，
+        // 末段 bodyLength：mtime 是毫秒精度且树复制会保留源 mtime，
         // 「mtime 同、正文异」会让指纹假同 → 下游记忆/指纹估读返回陈旧值。
         // 体量是零成本字段（payload 已在手），长度异即指纹异。
         fingerprintParts.push(`${entry.path}|${entry.status}|${payload.mtimeMs}|${payload.body.length}`);

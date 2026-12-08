@@ -1,5 +1,5 @@
 /**
- * ProviderService 数据类型（变更点 4 契约搬家：接口在 service/provider/port，数据类型归 model）。
+ * ProviderService 数据类型（接口在 service/provider/port，数据类型归 model）。
  *
  * @module domain/model/provider/provider-service-types
  */

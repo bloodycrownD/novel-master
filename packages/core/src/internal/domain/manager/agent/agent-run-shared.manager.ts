@@ -22,7 +22,7 @@ export interface AgentRunRuntimePort {
         getCurrentAgentId(): Promise<Result<string | undefined, AppError>>;
         getCurrentModelId(): Promise<Result<string | undefined, AppError>>;
     };
-    /** 两层清单的窄切片（变更点 31）：按 projectId 合并（项目层覆盖全局；缺省仅全局层）。 */
+    /** 两层清单的窄切片：按 projectId 合并（项目层覆盖全局；缺省仅全局层）。 */
     readonly agentRegistry: {
         listAgentIds(projectId?: string): Promise<readonly string[]>;
         get(projectId: string | undefined, agentId: string): Promise<Result<AgentDefinition, AppError>>;
@@ -33,7 +33,7 @@ export interface AgentRunRuntimePort {
 }
 
 /**
- * agent run resolve 链的失败形态（AgentRunResolveError 退役后的判别集合）：
+ * agent run resolve 链的失败形态：
  * 核心侧 {@link AgentRunShared.resolveCurrentDefinition} / {@link AgentRunShared.resolveApplicationModelIdForRun} /
  * `resolveAgentForProject` 与双端 mapResolveError、meta 归一 catch 共用同一口径。
  */

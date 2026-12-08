@@ -7,8 +7,7 @@
  * 注释）；FNV-1a 是纯 Uint32 乘加，零转码零堆分配零 BigInt。
  *
  * SHA-256 消费方：vfs content-store / session-kkv file_cache 的内容身份键、
- * message-checkpoint 回填、token 估算 memo（原 domain/vfs/content-store/
- * logic/hash-content.ts 的 ContentHash，2026-11-23 上收）。
+ * message-checkpoint 回填、token 估算 memo。
  *
  * @module common/hash
  */

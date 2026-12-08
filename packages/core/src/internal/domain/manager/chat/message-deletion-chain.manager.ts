@@ -1,7 +1,7 @@
 /**
  * 消息删除链（message.service 的 delete / truncateAfter 清空分支事务体收口），
  * 与 tail 截断（`TruncateTail`）同族：删除即清 backfill 游标 + 删检查点锚点，
- * 版本行回收交删锚点链提交后的清理安排（变更点 24）。
+ * 版本行回收交删锚点链提交后的清理安排。
  *
  * **已在事务内**的业务体：失败靠抛错驱动整体回滚；事务回调内必须用回调传入的
  * tx 现造仓储——外层根连接在事务持有连接互斥锁期间不可用（tdbc 驱动 mutex
@@ -23,7 +23,7 @@ export const MessageDeletionChain = {
      *
      * 发生删除即清 backfill 游标：消息删除改变计数口径（count < 游标或圈段
      * 位移），残留会让下次 backfill 判定错位——清掉走保守全量自愈。
-     * 变更点 24：单条删除链 = 删锚点 + 提交后安排清理——事务内不再做任何
+     * 单条删除链 = 删锚点 + 提交后安排清理——事务内不再做任何
      * revision 行删除，被删锚点释放的版本交清理任务。
      */
     async deleteInTransaction(tx: TdbcConnection, params: { readonly sessionId: string; readonly messageId: string }): Promise<void> {

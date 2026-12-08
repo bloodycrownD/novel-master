@@ -203,16 +203,12 @@ export class DefaultAgentRunner {
 
         const runId = Random.uuid();
 
-        // 注意：EVENT_AGENT_RUN_STARTED 的 publish 位置已下移到主 try 紧前
-        // （r3-run-2 步骤 1）。原先在 `runId` 生成后立刻发，导致
-        // 本段到主 try 之间（savedModels.findById / preferences 读 / wt 解析）
-        // 抛错时「STARTED 已发、终态一个都没有」——desktop 侧 refcount 永久泄漏、
-        // 后续全部 AGENT_BUSY，mobile 侧靠 .finally 兜住只是侥幸。
+        // 注意：EVENT_AGENT_RUN_STARTED 的 publish 位置已下移到主 try 紧前。
+        // 若在 `runId` 生成后立刻发，本段到主 try 之间（savedModels.findById /
+        // preferences 读 / wt 解析）抛错时「STARTED 已发、终态一个都没有」
+        // ——desktop 侧 refcount 永久泄漏、后续全部 AGENT_BUSY。
         // 下移后这条窗口里的抛错不发 STARTED，由入口壳 run-agent-turn 的收口
-        // try 补 FAILED(runId:'')（r3-run-1）——STARTED 与终态天然配对。
-        // round-2 已核下移安全：中间无事件、shouldIgnoreStaleRunStarted 恒等
-        // !uiRunning、mobile starting 单元由 begin() 建立、listCalibratableSessionIds
-        // 语义不变。
+        // try 补 FAILED(runId:'')——STARTED 与终态天然配对。
 
         const rounds: ModelRoundSummary[] = [];
         let stepsExecuted = 0;
@@ -228,8 +224,7 @@ export class DefaultAgentRunner {
      */
         let assistantAppendedInRun = false;
         // 取消 scope：run-agent-turn 传根 scope；CLI / 测试直接调用时缺省为不可取消。
-        // 本片暂只桥接 `scope.signal` 给既有检查点与 toolCtx（检查点换 `scope.checkpoint()`
-        // 属 phase-port-migration Step 5 的后续改动）。
+        // 本片桥接 `scope.signal` 给既有检查点与 toolCtx。
         const scope = options.scope ?? AbortScopeFactory.create();
         const signal = scope.signal;
         let vfsMutatedInRun = false;
@@ -387,7 +382,7 @@ export class DefaultAgentRunner {
         // 每 step usage 回锚的镜像：「最后一次写入携带的锚点」（含 undefined），run 收尾终值写沿用；写入点必须在本 step 全部消息落库之后（见 anchorStepUsage 注释）。
         let lastAnchorSeq: number | undefined;
 
-        // STARTED 下移落点（r3-run-2）：紧贴主 try 之前，与主 try 的 FAILED /
+        // STARTED 下移落点：紧贴主 try 之前，与主 try 的 FAILED /
         // FINISHED 构成「要么都发、要么都不发」的配对（细因见上方 runId 生成
         // 处的注释）。紧邻 try 也保证 publish 与随后的失败处理之间没有其他 await
         // 缝隙——事件到达时下游一定还能看到紧随其后的终态。
@@ -425,7 +420,7 @@ export class DefaultAgentRunner {
 
                 let visible = await session.list();
                 // 压缩评估要的只是「可见条数」；VisibleFloorTrigger 自己再 list() 一次
-                // 就是每 step 的第二次全会话读。条数在此处定死并透传，触发器零读取（RT-02）。
+                // 就是每 step 的第二次全会话读。条数在此处定死并透传，触发器零读取。
                 // 必须在下方 prepare 覆盖 visible 之前取：那份数组已不是 message 列表。
                 const visibleMessageCount = visible.length;
                 // RT-01：另存 prepare 之前的可见集引用，供下方 gemini tool_use 查找源复用。
@@ -442,11 +437,11 @@ export class DefaultAgentRunner {
                 // assemble 先于 prepare：常驻前缀 S0 计入 seen，与最终提示词可见序一致。
                 // 规则评估按 wtRootPath（子 agent 时=父工作区）；rule_snapshot / file_cache
                 // 的 KKV 存取按 session.kkvScopeSessionId（永远=自身，子会话快照隔离）。
-                // checkpoint（LongTaskHooks，2026-09-30）：组装段曾是 16s 级无观察点原子块，
-                // 停止要等它跑完才能兑现；按文件粒度检查 signal。错误通道迁移二期：哨兵类已删，
-                // 中止沿 Outcome.cancelled/replaced 返回值到达，必须在此显式路由进
+                // checkpoint（LongTaskHooks）：组装段是无观察点的长原子块，
+                // 停止要等它跑完才能兑现；按文件粒度检查 signal。中止沿
+                // Outcome.cancelled/replaced 返回值到达，必须在此显式路由进
                 // handleAbort——不能再依赖下方 catch 的 signal?.aborted 兜底判定。
-                // fingerprint（2026-09-30）：组装顺产的内容指纹不能丢——压缩评估链
+                // fingerprint：组装顺产的内容指纹不能丢——压缩评估链
                 // （token-ratio trigger 消费 evaluation.ctx）靠它命中估算记忆、走增量
                 // 分解；丢掉则 run 侧全程无指纹（既不命中记忆也不分解，①②批收益在
                 // 评估链归零）。与 desktop build 的 ctx 同款透传（见
@@ -477,7 +472,7 @@ export class DefaultAgentRunner {
                     sessionKkv: this.deps.sessionKkv,
                     vfs: this.deps.toolCtx.vfs,
                     // seenPaths 只吃 full 档（attach 去重 S0）；workplaceSeenPaths 吃全量可见档
-                    // （workplace 省略判定）——两者分家是 v1.5.30 S0 对齐的关键。
+                    // （workplace 省略判定）——两者分家是 S0 对齐的关键。
                     seenPaths: prefixPaths,
                     workplaceSeenPaths: visiblePaths,
                     extraInfo: options.definition.prompts.customAttach,
@@ -528,7 +523,7 @@ export class DefaultAgentRunner {
                     skillsIndex,
                     // 结构化文件清单（预览侧 workplace 二级卡数据源）：组装顺产直通。
                     workplaceFiles: files,
-                    // 组装指纹随 ctx 进压缩评估（r4-core-2）：只被 token 读口
+                    // 组装指纹随 ctx 进压缩评估：只被 token 读口
                     // （记忆键 / 增量分解的按指纹缓存）消费，渲染侧忽略——零行为影响。
                     workplaceFingerprint: fingerprint,
                 };
@@ -548,7 +543,7 @@ export class DefaultAgentRunner {
                         tools,
                         sessionKkv: this.deps.sessionKkv,
                         // 本 step 开头那次 session.list() 的条数（prepare 覆盖 visible
-                        // 之前取的），供 VisibleFloorTrigger 零读取复用（RT-02）。
+                        // 之前取的），供 VisibleFloorTrigger 零读取复用。
                         visibleMessageCount,
                     };
                     const evaluated = await this.deps.compactionConditions.shouldRequestCompaction(this.deps.session, compactionEvaluation);
@@ -750,7 +745,7 @@ export class DefaultAgentRunner {
                             runId,
                             phase: "assistant",
                             // 落库行 id 已在手：宿主据此直接完成流式行 DB 接管，不再靠 tail
-                            // reload 猜「哪条新增 assistant 是本 step 的」（P1-2 根修）。
+                            // reload 猜「哪条新增 assistant 是本 step 的」。
                             messageId: assistantMessage.id,
                         });
                         // per-step reset：assistant 消息已落库，下一步从空累积开始，
@@ -861,9 +856,9 @@ export class DefaultAgentRunner {
                     ToolResultBlock.build(tu.id, outcomes[i]!, {
                         toolName: tu.name,
                         // task 工具输出对象含 subagentSessionId：ToolResultBlock.build
-                        // 内部从 outcome.output.subagentSessionId 自动检测并透传到 meta（P0-1）。
+                        // 内部从 outcome.output.subagentSessionId 自动检测并透传到 meta。
                         // skill：read 缺省域命中生效副本的解析结果由输出携带，
-                        // projectId 上下文从这里补进 meta.skillRef（T-SK8）。
+                        // projectId 上下文从这里补进 meta.skillRef。
                         skillProjectId: projectId,
                     })
                 );
@@ -957,15 +952,14 @@ export class DefaultAgentRunner {
     }
 
     /**
-   * 每 step usage 回锚（统计优先口径，2026-09-29 用户拍板「有哪个统计用
-   * 哪个」）：请求完成的 usage 带着精确 promptTokens，落进热层/KKV 后，
+   * 每 step usage 回锚（统计优先口径）：请求完成的 usage 带着精确 promptTokens，落进热层/KKV 后，
    * 下一步的压缩评估与 chip 刷新直接命中 api 档——run 内不再为读数付
-   * 本地整串计数（glm 原生大上下文单次 ~5.8s）。
+   * 本地整串计数。
    *
    * 写入点必须在**本 step 全部消息落库之后**（完成/空回复分支与
    * tool_results 落库后，共两个 chokepoint）：`anchorSeq` 是提示词末条
    * 消息的 seq，必须与 usage 对应**同一批可见消息**——锚点后追加的消息
-   * 由读口的增量估算覆盖（纯追加不失效基线，2026-09-29 拍板），锚定
+   * 由读口的增量估算覆盖（纯追加不失效基线），锚定
    * 早了会把已计入基线的消息再算一遍增量。返回值是「本次写入携带的锚点」
    * 镜像，调用点写回 `lastAnchorSeq`；无效 usage / overlay 会话返回 prev
    * 原值（镜像保持上一次写入的锚点）——picked 与锚点出自同一步，不会错位。

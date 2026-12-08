@@ -68,10 +68,9 @@ export class ChatAgentSession {
 
     async list(): Promise<readonly ChatMessageData[]> {
         // 可见-only 走 SQL 层过滤（`AND hidden = 0`，不解压隐藏行正文），返回集合
-        // 与旧「全量 + JS filter(!hidden)」逐条等价（含顺序）。本方法被 agent-runner
+        // 与「全量 + JS filter(!hidden)」逐条等价（含顺序）。本方法被 agent-runner
         // 每 step 调一次，而压缩/置位后的会话里 hidden 行常占多数——全量拉回再逐条
-        // 解压是大会话上的秒级卡顿源（千条会话 212ms → 可见 80 条 14ms；与 UI 读口
-        // 同款修法，2026-09-30 首字延迟排查实锤）。
+        // 解压是大会话上的秒级卡顿源（与 UI 读口同款修法）。
         // 读口改 Outcome 后此处转回数组：已知失败抛出交 runner 收口；未注入 hooks，
         // 中断分支不可达，命中即不变量破坏（断言而非取消语义）。
         const read = await this.messages.listBySession(this.sessionId, { includeHidden: false });

@@ -164,7 +164,7 @@ export const MessageContentParse = {
                     }
                     const ok = typeof raw.ok === "boolean" ? raw.ok : undefined;
                     const summary = typeof raw.summary === "string" && raw.summary !== "" ? raw.summary : undefined;
-                    // contentRef（工具结果引用）白名单已随 E1 清理版退役；存量行若仍带该键，
+                    // contentRef（工具结果引用）白名单已删除；存量行若仍带该键，
                     // 按未知字段静默忽略（内容取不回，读到的是回迁后正文或错误占位）。
                     blocks.push({
                         type: "tool_result",

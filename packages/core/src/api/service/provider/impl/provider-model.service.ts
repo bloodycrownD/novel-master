@@ -1,5 +1,5 @@
 /**
- * Provider model suggestions and saved models（变更点 4：单功能业务进 manager/provider）。
+ * Provider model suggestions and saved models。
  *
  * @module domain/manager/provider/provider-model.service
  */

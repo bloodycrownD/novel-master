@@ -28,7 +28,7 @@ interface MessageRollbackServiceDeps extends CheckpointRepoDeps {
     readonly conn: TdbcConnection;
     readonly messageRepo: MessageRepository;
     /**
-   * 回滚链分段打点探针（rollback-large-jank Step 1）：未注入（默认）时
+   * 回滚链分段打点探针：未注入（默认）时
    * 所有探针点零开销；注入方负责 __DEV__ 门控（见 RollbackProbe 注释）。
    */
     readonly probe?: RollbackProbe;
@@ -62,14 +62,14 @@ export class DefaultMessageRollbackService {
         // `conn.transaction` 块外，已 await，失败只吞 warn）。
         await SessionApiPromptTokenEntry.invalidate(SessionKkvServiceFactory.create(this.deps.conn), sessionId);
         // 回滚物理删尾：工具调用数缓存一并失效（含 hidden 口径下被删的 assistant
-        // 行不再计入）。写哨兵空串而非 delete（cr-fix-spec-r2 s3/B-1：与读口
+        // 行不再计入）。写哨兵空串而非 delete（与读口
         // 「现算回填前复核原值」配合防陈旧回写），best-effort 同上。
         try {
             await SessionKkvServiceFactory.create(this.deps.conn).set(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY, "");
         } catch (error) {
             log.warn(`工具调用数缓存失效失败（下次读数将现算）：${error instanceof Error ? error.message : String(error)}`);
         }
-        // 提交后安排清理（变更点 23 + §3.5 安排点②）：被撤销轮次的版本行交
+        // 提交后安排清理（§3.5 安排点②）：被撤销轮次的版本行交
         // version-cleanup 现算引用后收走，被删锚点释放的孤儿 record 交
         // checkpoint-record-gc。fire-and-forget：不 await、不阻塞
         // rollbackToMessage resolve；放在失效 await 之后排队，避免清理先占连接把

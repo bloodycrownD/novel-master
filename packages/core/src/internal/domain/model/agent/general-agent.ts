@@ -1,9 +1,9 @@
 /**
  * 出厂通用 subagent 定义（general.yaml 的种子内容）与内置 general 的身份常量。
  *
- * general 已落成文件（变更点 31 / §3.4）：身份是文件名
+ * general 已落成文件：身份是文件名
  * {@link GENERAL_AGENT_ID}，本模块只承载身份与出厂内容——启动段缺失重种
- * （seed-general-agent）与迁移落盘（Step 11）用它编码。registry 侧的
+ * （seed-general-agent）与迁移落盘用它编码。registry 侧的
  * general 规则（首位排序、不可删门）见 agent-registry.service.ts。
  *
  * @module domain/model/agent/general-agent

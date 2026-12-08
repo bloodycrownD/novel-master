@@ -17,7 +17,7 @@
  * 入口的两段式「无空窗」短路判定（游标计数比对 + 新增段有界覆盖比对）
  * 判定不确定时保守回退全量扫描。
  *
- * r3-run-4：`scope` 供前奏期的停止意图在扫描/补写前兑现弃权。**中途退出
+ * `scope` 供前奏期的停止意图在扫描/补写前兑现弃权。**中途退出
  * 保留已写部分**（事务正常提交）——安全，因为 backfill 幂等：已写的
  * checkpoint 行不会被覆盖、下一轮发送接着补齐剩余空窗；且中断路径下
  * `confirmedNoGap` 恒为 false → 游标**不写** → 下轮判定必然回退全量，
@@ -51,7 +51,7 @@ export const BackfillRunner = {
         const decision = await BackfillBaselineCheckpoints.decideShortCircuit({ sessionKkv: new SqliteSessionKkvRepository(conn), messageRepo, checkpointRepo, sessionId });
 
         if (decision.kind === "short-circuit") {
-            // 弃权点（r3-run-4）：短路判定本身就是几次单行读、窗口极短，但把它放在
+            // 弃权点：短路判定本身就是几次单行读、窗口极短，但把它放在
             // 游标写入**之前**检查——短路写入只前移游标、不补数据，中途退出无害，
             // 而「停了却仍写游标」纯属没必要的副作用。
             // 判空宽松：旧测试不传 scope 时得到 undefined，不能被误判为已取消。

@@ -108,7 +108,7 @@ export class ToolRunner<Ctx = unknown> {
             runInput = parsedIn.data;
         }
 
-        // A-14: path 白名单二次校验（自带工具 schema 之后的第二道闸；外部工具没有 schema 闸，这里是唯一一道）。
+        // path 白名单二次校验（自带工具 schema 之后的第二道闸；外部工具没有 schema 闸，这里是唯一一道）。
         // ctx 上没有 allowedPaths 时 ToolPathPolicy.check 直接返回 null，向后兼容。
         const disallowedPath = ToolPathPolicy.check(runInput, ctx);
         if (disallowedPath !== null) {

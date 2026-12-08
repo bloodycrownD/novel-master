@@ -3,7 +3,7 @@
  *
  * 老库（user_version=24）的 `skill_disabled_rule`（行存在=禁用的负清单）退役，
  * 换技能注册表 `skill_register (scope_key, skill_name, enabled)`：搬行（只插
- * `scope_key, skill_name` 两列，enabled 恒 0——已关闭技能迁移后保持关闭，R7）→
+ * `scope_key, skill_name` 两列，enabled 恒 0——已关闭技能迁移后保持关闭）→
  * 核对新旧行数不等即抛错回滚（DROP 是不可逆点，INSERT OR IGNORE 静默吞行必须
  * 在这里堵死）→ DROP 旧表。全新库（新 DDL 已建出注册表、旧表不存在）自检为
  * no-op 直接返回；整个迁移跑在 bootstrap 单事务内，任何一步抛错 → 整个
@@ -11,7 +11,7 @@
  * 登记不落库、下次重启重跑（可重入）。
  *
  * 搬行不用无 LIMIT 的整表 INSERT SELECT（quick-sqlite async execute 对它会永久
- * pending，退役迁移 workplace-dir-rule-smart-field-v1 的真机教训）——读全量后走
+ * pending）——读全量后走
  * `TdbcTemplate.insertMultiValues` 分块批量插（本表行数极小：负清单只有被关过的
  * 技能）。迁移不写任何扫描派生值，行集跟上现实由首次 listSkills 对账负责（spec §5）。
  *

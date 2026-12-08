@@ -148,7 +148,7 @@ export const ToolResultBlock = {
 
         // search：引擎 · N 条结果；模板引擎透传形态 results 为 JSON 文本 →
         // 「引擎 · 响应文本」（与 format-tool-output 抬头同词，不解析条数）；
-        // 超预算落盘形态（Step 6 后出现）显示已落盘路径。
+        // 超预算落盘形态显示已落盘路径。
         // 未配置提示是纯字符串输出（非 record），在上方 Guards.isRecord 门处已返回 undefined。
         if (name === "search") {
             if (typeof output.engine === "string" && Array.isArray(output.results)) {
@@ -214,14 +214,10 @@ export const ToolResultBlock = {
             const skillToolName = meta?.toolName;
             const skillRef = skillToolName == null ? undefined : SkillToolRefResolver.fromOutput(skillToolName, outcome.output, meta?.skillProjectId);
 
-            // 引用块（contentRef）已随 v1.5.30 的 unref 回迁整体退役：成功分支恒走
+            // 引用块（contentRef）已整体移除：成功分支恒走
             // 全文形态（`formatForLlm` 直出），read / skill load / skill
-            // read 都不再产 contentRef，也不再触发 revision +1（先保活、后引用是
-            // v1.5.29 的引用化约束，本版整体摘除）。
-            //
-            // E1 清理版（v1.5.40 同批）进一步删除了读侧兜底：存量引用行已由回迁任务
-            // 全部改写回全文（真实库 contentRef 谓词归零 + KKV unrefDone 已置），
-            // 类型与 parse 白名单随 hydrate 一并退役。
+            // read 都不再产 contentRef，也不再触发 revision +1。
+            // 存量引用行已由回迁任务全部改写回全文，读侧不再需要兜底分支。
 
             // 中断回流（phase-1-abort-reflow）：outcome.ok=true 但 output.stopped=true 表示
             // 子 agent 被用户中断。tool-result 要标 ok=false（主 agent 区分「用户停止」与「崩溃」），

@@ -69,7 +69,7 @@ export interface AgentRegistryService {
     /**
    * 删除指定 agent 定义文件；`projectId` 给定删项目层文件，缺省删全局层。
    *
-   * 不可删门精确口径（§3.4 拍板）：只拒绝删除**解析成功（valid）的
+   * 不可删门精确口径：只拒绝删除**解析成功（valid）的
    * general** 文件（防 registry / 管理页通道误删导致空值回落语义漂移）；
    * 损坏（invalid）的 general 可删（管理页修复路径），由启动重种兜回；
    * `fs rm` 直删不经过本门，缺失重种兜底。id 不存在收 `AGENT_NOT_FOUND`。

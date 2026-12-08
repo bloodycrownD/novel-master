@@ -1,19 +1,19 @@
 /**
- * chip token 读数的进程内记忆（2026-09-30「切会话重算」治本点）。
+ * chip token 读数的进程内记忆。
  *
  * 背景：统计优先口径之后，mobile 的 chip 读数主要走「估算档」（api 锚失效的
  * 首帧）——估算分支的重活是 serialize + hash + count 对整份提示词（含
- * workplace 全文）的线性扫，真机实测 ~2s/次；而这条路径**一层缓存都没有**
- * （L1 只收精确档，估读「瞬态不缓存」的假设被切会话来回打脸：同会话第二次
- * 进入照样全价 2s）。持久化缓存（L1/L2/token_chunks）服务的是精确计数路径，
- * 手机上基本不走——这就是用户「持久化白做了」体感的真身。
+ * workplace 全文）的线性扫；而这条路径**一层缓存都没有**
+ * （L1 只收精确档，估读按「瞬态不缓存」假设不落缓存：同会话第二次
+ * 进入照样全价重扫）。持久化缓存（L1/L2/token_chunks）服务的是精确计数路径，
+ * 手机上基本不走。
  *
  * 记忆的键是**廉价内容指纹**，覆盖产物的全部内容来源段：模型 id + workplace
- * 指纹（assemble 产出，path|status|mtimeMs|bodyLen 列表 join，r4-core-4 补体量段）+
+ * 指纹（assemble 产出，path|status|mtimeMs|bodyLen 列表 join）+
  * 消息尾戳（数量/末 seq/blocks 折算长度和）+ tools 折算长度 + **layout 摘要**（三区
  * 文本与影响组装的布局字段，见 {@link ChatTokenEstimateMemo.digestLayout}）。键逐字符相同 ⇒
  * 视为同一份产物 ⇒ 读数直接复用，serialize/hash/count 三趟全免。
- * （layout 段是 r4-core-1 补的：此前只有前四段，agent 定义被编辑后键纹丝
+ * （layout 段必须有：缺了它 agent 定义被编辑后键纹丝
  * 不动、命中编辑前的旧读数——「同键 ⇒ 产物同值」的声明与实现不符。）
  *
  * **键按回合有效**：`ctx.now`（时间宏）与 `ctx.filetree`（`{{$filetree}}`
@@ -26,7 +26,7 @@
  * （preferEstimate=false 分支）完成时把精确读数写进同一键——下一次估算帧
  * 记忆命中直接拿到精确档，语义与「preferEstimate 先查 L1」一致（不给
  * 「锁死估算档」留回归口）。升级是**单向**的：同键下估算写不覆盖已落地的
- * 精确档（r4-core-3，见 {@link ChatTokenEstimateMemo.remember}）。键带模型
+ * 精确档（见 {@link ChatTokenEstimateMemo.remember}）。键带模型
  * id：精确读数按模型分档（家族词表不同），换模型即 miss；估算读数本身模型
  * 无关，但跟键走没有坏处（标签本就按模型展示）。
  *
@@ -63,7 +63,7 @@ const MEMO_MAX_SESSIONS = 64;
 const LAYOUT_DIGEST_HEX_LENGTH = 16;
 
 /**
- * workplace 段估读按指纹的独立缓存（2026-09-30 增量分解）：同一份前缀正文
+ * workplace 段估读按指纹的独立缓存：同一份前缀正文
  * 的 CJK 估读只算一次，跨会话共享（键只有指纹，不含会话/模型——CJK 估读
  * 本就模型无关）。这是「内容变了也只算增量」的最后一层：消息追加后，
  * workplace 段零成本、只现算消息/system/tools 段。
@@ -102,7 +102,7 @@ export const ChatTokenEstimateMemo = {
    * 覆盖式记忆（估算与精确两分支共用同一键空间，见模块头「也存精确档」）。
    *
    * 两条边界：
-   * - **升级单向（r4-core-3）**：同键下既有条目已是精确档（`estimated:false`）、
+   * - **升级单向**：同键下既有条目已是精确档（`estimated:false`）、
    *   新条目却是估算档（`estimated:true`）时保留既有——起于精确写之前、落于
    *   其后的估算写若无条件覆盖，会把已落地的精确档打回估算档，违背模块头的
    *   升级语义（下一轮精确轮虽会自愈，但不该由覆盖来制造回落）。反向（估算
@@ -161,7 +161,7 @@ export const ChatTokenEstimateMemo = {
     },
 
     /**
-   * layout 摘要（r4-core-1）：键的第五段。
+   * layout 摘要：键的第五段。
    *
    * 覆盖 agent 定义里**所有参与序列化的布局字段**——三区文本（system/persist/
    * dynamic）+ 决定它们是否进产物的开关（persistEnabled/dynamicEnabled）+

@@ -1,7 +1,7 @@
 /**
  * SQLite implementation of {@link VfsEntryRepository} via SqlTemplateParser.
  *
- * 统一路径形态（变更点 13）：全库一棵树、path 全局唯一；点查 / parent 等值列目录 /
+ * 统一路径形态：全库一棵树、path 全局唯一；点查 / parent 等值列目录 /
  * 含根自身等值分支的范围子树三类语句；parent_path 不作调用方参数，insert / revive /
  * rename 语句内按表达式派生。非递归列目录走 `listByParent`（行数 = 直接下级数，
  * 验收「列目录开销只与这一层有关」），递归与子树圈定走范围语句。

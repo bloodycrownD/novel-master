@@ -9,8 +9,7 @@
  * 会话根由 `ctx` 的 projectId/sessionId 拼出（与 allowedPaths 同源），
  * 子代理沿用父会话的装配上下文，落盘即落父会话 workplace。
  *
- * 设计口径（SPEC web-search-tool Step 5；路径坐标系随 vfs-unified-path-rework
- * 变更点 18 改为会话 workplace/tmp 段）：
+ * 设计口径（路径坐标系为会话 workplace/tmp 段）：
  * - 文件名 `{workplace}/tmp/{tool}-{yyyyMMdd}-{rand4}.{ext}`：`tool` 是
  *   调用方工具名，`yyyyMMdd` 取本地日期，`rand4` 是 4 位十六进制随机后缀；
  *   `ext` 按调用方传入的 content-type 映射 html / json / txt（缺省 txt）。
@@ -182,7 +181,7 @@ export const OverflowSink = {
         }
         try {
             // 入参已是规范化绝对路径（write / mkdir 侧均经 Path.normalize）；规则行
-            // 以树内绝对路径为键（变更点 35），目录链即绝对路径逐段下钻。
+            // 以树内绝对路径为键，目录链即绝对路径逐段下钻。
             const parts = dirPath.split("/").filter((p) => p !== "");
             const chain: string[] = [];
             let current = "";

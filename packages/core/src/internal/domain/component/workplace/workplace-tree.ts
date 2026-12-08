@@ -1,7 +1,7 @@
 /**
  * Workplace virtual tree construction (VFS ∪ configured paths).
  *
- * 树构造以工作区根绝对路径（rootPath，变更点 35 后规则域无 scope 维度）为边界：
+ * 树构造以工作区根绝对路径（rootPath；规则域无 scope 维度）为边界：
  * 祖先链止于 rootPath，rootPath 自身恒在集合中。
  *
  * @module domain/component/workplace/workplace-tree

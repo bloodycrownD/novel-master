@@ -4,7 +4,7 @@
  */
 
 /**
- * 「已受理、RUN_STARTED 还没到」的占位 runId（r3-run-1 步骤 4）。
+ * 「已受理、RUN_STARTED 还没到」的占位 runId。
  *
  * core 前奏期（backfill / 校验 / 名单 / 技能装配，秒级窗口）不发 RUN_STARTED，
  * 只在收尾时补一条 `runId: ''` 的 FINISHED/FAILED。renderer 这边 beginUiRun

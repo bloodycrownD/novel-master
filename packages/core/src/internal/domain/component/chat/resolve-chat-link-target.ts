@@ -74,9 +74,9 @@ export const ChatLinkResolver = {
             return null;
         }
 
-        // 链接目标按 markdown 语义天然相对工作区根（真机样本「notes/a.md」无前导
-        // `/`）：先补前导 `/` 再 normalize（与文件工具入口的「相对路径宽容」退役
-        // 是两回事——那条删的是工具入参坐标系，这里恢复的是链接识别语义）。
+        // 链接目标按 markdown 语义天然相对工作区根（如「notes/a.md」无前导
+        // `/`）：先补前导 `/` 再 normalize（文件工具入口的「相对路径宽容」
+        // 是另一回事——那条删的是工具入参坐标系，这里恢复的是链接识别语义）。
         const normalizedInput = pathPart.trim().startsWith("/") ? pathPart.trim() : `/${pathPart.trim()}`;
         const resolved = Path.normalize(normalizedInput);
         if (!resolved.ok) {

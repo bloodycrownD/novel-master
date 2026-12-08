@@ -1,5 +1,5 @@
 /**
- * Default {@link DefaultModelRetryPolicyService} backed by internal KKV（变更点 4：进 manager/provider）。
+ * Default {@link DefaultModelRetryPolicyService} backed by internal KKV。
  *
  * KKV key: `policy`
  *

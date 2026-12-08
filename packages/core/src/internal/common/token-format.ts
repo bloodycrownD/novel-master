@@ -81,7 +81,7 @@ export const TokenFormat = {
 
     /**
      * 完整上下文占用标签：`{mark} {connector} {cur} / {cw} ({pct}%)`（已知窗口，
-     * 2026-09-29 用户拍板格式，例如 `glm = 78k / 128k (78%)`）或
+     * 例如 `glm = 78k / 128k (78%)`）或
      * `{mark} {connector} {X} tokens`（未知窗口）。badge 缺省时退化为无前缀形态。
      * 本标签内的数量单位用小写 k/m（与统计页大写 K 的 {@link TokenFormat.count} 区分，
      * 标签视觉更轻）；pct 封顶 999；非法 count 显示 `—`。
@@ -105,7 +105,7 @@ export const TokenFormat = {
      * - `source=api` → `远程 =`（上次 completed run 的 `usage.prompt_tokens` 真值；
      *   不变式：api ⇒ estimated:false 且 counterKind:api）。
      * - `counterKind=heuristic` → `gpt ≈`——一切兜底档同显此行：cl100k 兜底与字符
-     *   折算终极档合并（2026-09-28 拍板：三元组无法区分两者，区分收益低）。
+     *   折算终极档合并（三元组无法区分两者，区分收益低）。
      * - 家族名 + est=false → `家族展示名 =`（精确档）。
      * - 家族名 + est=true → `gpt ≈`（防御：fallback-caliber-align 修复后该态消失，
      *   资产失败回潮时诚实标注估算而非谎报家族精确）。

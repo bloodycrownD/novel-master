@@ -1,7 +1,7 @@
 /**
  * SQLite workplace repository.
  *
- * 规则键 = 树内绝对路径（dir_path / path，变更点 35）；范围语句的上界由本仓储按
+ * 规则键 = 树内绝对路径（dir_path / path）；范围语句的上界由本仓储按
  * §3.1 后继公式（`Path.subtreeRangeEnd`）内部计算，调用方只传前缀。入参为规范化
  * 绝对路径（服务边界已 `Path.normalize`，本层不再二次规范化）。
  *

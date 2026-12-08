@@ -1,5 +1,5 @@
 /**
- * LLM chat request for saved models（变更点 4：请求执行与重试矩阵进 manager/provider）。
+ * LLM chat request for saved models。
  *
  * @module domain/manager/provider/model-request.manager
  */
@@ -104,7 +104,7 @@ function isRetryableError(error: unknown): boolean {
     // abort 形态的 PROVIDER_HTTP_ERROR（XHR onabort 链 reject 的 "Request aborted"）
     // 绝不可重试：一旦因时序窗口逃离 adapter 的 isRequestAborted 吞错
     // （signal 晚于错误判定等竞态），若落入下方「无状态码 → 默认可重试」
-    // 分支，用户停止会触发自动重发形成僵尸循环（黑洞复现实验 r3 实锤）。
+    // 分支，用户停止会触发自动重发形成僵尸循环。
     // 口径与 request-abort.ts 的 isRequestAborted 第三判据对齐。
     if (error.message.toLowerCase().includes("abort")) {
         return false;

@@ -1,21 +1,20 @@
 /**
  * 附件明文体积预算与降级文案的**单源常量 / 累加器**。
  *
- * v1.5.31 起预算与降级统一收敛在 prepare 链（core 唯一来源）：主会话与子会话的
+ * 预算与降级统一收敛在 prepare 链（core 唯一来源）：主会话与子会话的
  * agent-runner 每 step 跑同一个 `prepareUserMessagesForPrompt`，预算天然同口径，
- * 提示词预览 / token 估算也共用它。此前子会话派发侧（`subagent-tool.ts`）自带的
- * 「条数 + 探测字节」双预算软闸整体退役。
+ * 提示词预览 / token 估算也共用它；子会话派发侧不再自带预算软闸。
  *
  * 计量口径：**原始明文 length**（不含行号前缀等渲染开销）——降级判据要稳定可解释，
  * 不受展示档位影响；image / binary / dir 不计字符（没有可注明的正文）。
  *
  * **超限项不占用预算**：`tryConsume` 超限时不动 `used` 并返回 false，调用方据此
- * 降级（不注入正文、只给 filename 档引导文案）。这与已退役的子会话派发链
- * exhausted-sticky 语义（一旦超限，后续全部连带拒绝）**相反，是有意设计**——
+ * 降级（不注入正文、只给 filename 档引导文案）。**有意不采用** exhausted-sticky
+ * 语义（一旦超限，后续全部连带拒绝）——
  * 粘住会让一个超长附件把其后所有附件一并打成降级态。
  *
  * 边界：**workplace 常驻前缀的 full 档不计预算**——它走 assemble 链
- * `loadOrFillFileCache` 直连、根本不经过本累加器，这是 spec Step 4 拍板的设计：
+ * `loadOrFillFileCache` 直连、根本不经过本累加器，这是有意设计：
  * 一条目录规则就能把用户挂的附件预算吃光，是不可接受的行为。prepare 链里另有
  * 一层同向豁免（workplace 源附件由 `isOversizedAttach` 显式放行），两者合起来
  * 才是完整语义。

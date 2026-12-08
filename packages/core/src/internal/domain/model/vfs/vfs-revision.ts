@@ -3,8 +3,8 @@
  *
  * `version` 是全局递增主键（写入时 `SELECT MAX(version) + 1`，全库单连接 +
  * AsyncMutex 串行化写）；版本行直接记 `path`（与 vfs_entry 同一坐标系、含
- * /workplace 段）。旧 `(entryId, version)` 复合寻址与 ref_count 账本随统一
- * 路径重做退役；版本是否仍被引用由清理任务现算（当前版本 ∨ 被存活检查点
+ * /workplace 段）。无 `(entryId, version)` 复合寻址与 ref_count 账本；
+ * 版本是否仍被引用由清理任务现算（当前版本 ∨ 被存活检查点
  * 锚点 record 引用，按 version 单键）。
  *
  * @module domain/model/vfs/vfs-revision

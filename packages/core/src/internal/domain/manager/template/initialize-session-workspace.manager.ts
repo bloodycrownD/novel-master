@@ -27,10 +27,10 @@ export const SessionWorkspaceInit = {
    */
     async initialize(tx: TdbcConnection, projectId: string, sessionId: string, options: InitializeSessionWorkspaceOptions): Promise<void> {
         if (options.clearCheckpoints) {
-            // 删除会话 checkpoint 锚点行 + 按会话路径前缀删 revision 行（变更点 34 的清理体，
-            // 原 SessionFsServiceFactory.deleteData 的等价直造——工厂 bind 直通，零额外逻辑）：
-            // 统一路径重做后的口径：ref_count 手工账本与 sweep 挂点已退役，锚点行删除后
-            // 被释放的版本随会话子树**整体删除**（范围含根自身、上界按后继公式；整体删除
+            // 删除会话 checkpoint 锚点行 + 按会话路径前缀删 revision 行（统一清理体的
+            // 等价直造——工厂 bind 直通，零额外逻辑）：
+            // 锚点行删除后被释放的版本随会话子树**整体删除**（范围含根自身、上界按后继公式；
+            // 整体删除
             // 不走保留上限，blob 回收由 vfs_revision 触发器在删行时接管），entry 行由
             // 下方 VfsTreeCopy.replaceSubtree 的 deletePrefix 同前缀删除。
             await new SqliteMessageCheckpointRepository(tx).deleteCheckpointsForSession(sessionId);
@@ -42,13 +42,13 @@ export const SessionWorkspaceInit = {
         const worktree = new SqliteWorkplaceRepository(tx);
         const fromRoot = VfsRoots.projectWorkplace(projectId);
         const toRoot = VfsRoots.sessionWorkplace(projectId, sessionId);
-        // 统一路径模型：同树前缀替换（变更点 16），规则表同树前缀复制（变更点 35，
-        // 同构目录两侧行路径形状一致）。
+        // 统一路径模型：同树前缀替换，规则表同树前缀复制
+        // （同构目录两侧行路径形状一致）。
         await VfsTreeCopy.replaceSubtree({ repo: vfs, from: { pathPrefix: fromRoot }, to: { pathPrefix: toRoot },
             revisions,
             contentStore: new SqliteVfsContentStore(tx),
         });
-        // 目录行建树（Step 5 修复二轮登记的存量收口）：replaceSubtree 的 deletePrefix
+        // 目录行建树：replaceSubtree 的 deletePrefix
         // 会抹掉 to 前缀行（含子树根自身）、copyTree 的目录段跳过源根自身——项目
         // workplace / 会话根 / 会话 workplace 的行在替换之后补齐（ensureDir 含父链：
         // /projects/{pid} 与 sessions 层随链建出；已有行跳过，pull 重入幂等）。

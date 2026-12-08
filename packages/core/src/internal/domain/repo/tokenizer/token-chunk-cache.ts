@@ -2,8 +2,8 @@
  * L2 块 token 平面缓存（message-token-cache 第二层，进程内跨会话单例）。
  *
  * 条目 `块hash16 × 计数器身份 → 块 token 数`：块文本经双 FNV-1a 轻量哈希
- * （{@link TokenChunkCache.chunkHash16}，16 hex 内容寻址键段——2026-10-03 前为 sha256 截断，
- * Hermes 每块固定开销过大而更换，键域随 KKV payload v2 一次性切换）；计数器
+ * （{@link TokenChunkCache.chunkHash16}，16 hex 内容寻址键段；键域随 KKV payload v2
+ * 一次性切换）；计数器
  * 身份（scope）由 {@link TokenChunkCache.buildCounterScope} 从 vendorModelId / override /
  * family / driver 拼成——同文本不同词表计数不同，换模型/换端自动 miss。
  * 跨会话共享是刻意的：实测全库唯一块中 34.7% 重复，不同会话复用同一份
@@ -24,7 +24,7 @@
  * 的 parse 防御）；KKV 写失败只 warn 不抛——缓存是纯加速数据，持久化不该
  * 把计数路径打断。
  *
- * **每轮省掉整表链（2026-09-30 真机 12.5s 病根）**：整表是一条 MB 级 JSON
+ * **每轮省掉整表链**：整表是一条 MB 级 JSON
  * 链（读=整表 select + `JSON.parse` + 全量 Map 重建；写=整表序列化 + 覆盖
  * 写），历史消息多的会话一次本地计数就能把它走满一遍。两条止血：
  * - **seed-once**（{@link tokenChunkCache.seedFromKkv}）：每会话每进程只
@@ -57,7 +57,7 @@ const CHUNK_CACHE_MAX_TOTAL_ENTRIES = 100_000;
 
 /**
  * 持久化 JSON 版本号（`v` 不符的旧行整体按 miss 丢弃，无迁移）。
- * v2 = 轻量哈希键（token-count-perf-r2）：v1 的 sha256 截断键与 FNV 键值域
+ * v2 = 轻量哈希键：v1 的 sha256 截断键与 FNV 键值域
  * 不同，bump 让旧设备上的 v1 行一次性干净丢弃（不进三代环形占死槽）。
  */
 const TOKEN_CHUNKS_PAYLOAD_VERSION = 2;
@@ -324,12 +324,12 @@ export const tokenChunkCache = {
    * 代——热层当前代的条目更新鲜）。返回载入条数；KKV 行缺失 / 坏 JSON /
    * `v` 不符 / 字段非法 / 读库异常一律静默返回 0（按无种子处理，不抛错）。
    *
-   * **每会话每进程只真读一次**（2026-09-30 真机 12.5s 止血）：已 seed 过的
+   * **每会话每进程只真读一次**：已 seed 过的
    * 会话直接返回 0，连 `sessionKkv.get` 都不发——该行在本进程内只会被
    * {@link tokenChunkCache.advanceGeneration} 覆盖成更新的内容，重复读只是把
    * 热层已有的数据再 parse 一遍。`clearForTests` 会复位这份记录。
    *
-   * **失败可重试（2026-09-30 r3-l2-1）**：读抛错、以及「行存在但解析不出来」
+   * **失败可重试**：读抛错、以及「行存在但解析不出来」
    * （截断 / `v` 不符 / 字段非法）两个失败分支都**撤销登记**
    * （`seededSessions.delete(sessionId)` 再 return 0）——seed-once 的登记只
    * 在「这次读确实成功，或库里确实没这一行」时才有资格留下。库忙、连接瞬断、

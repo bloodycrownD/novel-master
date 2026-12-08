@@ -30,9 +30,9 @@ const CONTENT_GETMANY_CHUNK_SIZE = 500;
  * 读侧仍由 {@link ZlibCodec.decodeCompressedBytes} 兼容存量 `zlib-b64` / `zlib` + base64
  * 文本两种历史形态。
  *
- * 打包遗产（Step 20 收口）：`vfs_content_pack(_member)` 两表已随统一路径重做从
- * canonical DDL 删除（变更点 6），pack 的写读两侧（put 抽回 / gc 清扫 / get 的
- * member 分派）与 mapper 的 pack 语句一并退役——本类自此为纯 blob 内容寻址存储；
+ * 打包遗产：`vfs_content_pack(_member)` 两表已从
+ * canonical DDL 删除，pack 的写读两侧（put 抽回 / gc 清扫 / get 的
+ * member 分派）与 mapper 的 pack 语句一并移除——本类自此为纯 blob 内容寻址存储；
  * 存量库的打包物化由迁移体步骤 9 经 `legacy-pack-codec` 解码后落 blob、再 DROP
  * 两表兜底。
  */
@@ -199,7 +199,7 @@ export class SqliteVfsContentStore implements VfsContentStore {
     async gc(): Promise<number> {
         // 一条 NOT IN 子查询清扫孤立 blob：子查询里显式过滤 NULL content_hash，
         // 避免 NOT IN 遇 NULL 的语义陷阱（NULL 会让整个 NOT IN 结果为空）。
-        // pack 两表已随统一路径重做删除（变更点 6），孤儿 member / 空 pack 清扫
+        // pack 两表已删除，孤儿 member / 空 pack 清扫
         // 不复存在。
         const blobResult = await TdbcTemplate.execute(this.conn, this.parser, VfsContentStoreSql.gcBlobs, {});
         return blobResult.changes;

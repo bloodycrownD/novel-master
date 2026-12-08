@@ -10,8 +10,7 @@
  *
  * 本模块把两端收敛成一份实现，转义口径统一走 `JSON.stringify`
  * （JSON 字符串本身即合法 YAML double-quoted scalar）。
- * 正文引导文案两端原本不同，为避免对任一端造成可见的行为回退，
- * 保留两个正文变体（`variant`），**只有 front matter 的转义是单源的**。
+ * 正文引导文案保留两个变体（`variant`），**只有 front matter 的转义是单源的**。
  *
  * @module domain/component/skills/build-new-skill-doc
  */

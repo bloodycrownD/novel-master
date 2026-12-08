@@ -177,7 +177,7 @@ export const SessionCopyMachine = {
             // 步骤 3：VFS 树复制 + revision + workplace scope，会话级一次性。
             await conn.transaction(async (tx) => {
                 // 事务边界（平台协议例外）：中断/失败必须抛错驱动整体回滚。
-                // 统一路径模型：workplace 子树前缀复制（异步复制链；变更点 25：
+                // 统一路径模型：workplace 子树前缀复制（异步复制链；
                 // 会话 meta/ 不复制、不进 record）。
                 const vfsCopied = await VfsTreeCopy.copyTree({ repo: new SqliteVfsEntryRepository(tx), from: { pathPrefix: SessionFiles.workplaceRoot(placeholder.projectId, sourceId) }, to: { pathPrefix: SessionFiles.workplaceRoot(placeholder.projectId, placeholder.id) }, contentStore: new SqliteVfsContentStore(tx) });
                 if (vfsCopied.kind === "failed") throw vfsCopied.error;

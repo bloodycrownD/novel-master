@@ -2,7 +2,7 @@
  * 幂等种入内置技能（当前仅 agent-config，global 域）。
  *
  * {@link BUILTIN_SKILL_NAMES} 是"内置技能名"的单一来源：服务层的新建拦截
- * （skills.service）与本 seed 共用同一份名单。变更点 32 / §3.4 拍板：global
+ * （skills.service）与本 seed 共用同一份名单。global
  * 域内置名不可删门已拆除——用户或智能体删掉 agent-config 后，由本 seed 的
  * 快路径「目录缺失时补种」在下次启动兜回（删除行为本身不再拦）。
  *
@@ -164,8 +164,8 @@ export const BuiltinSkills = {
     /**
    * 版本化种入内置技能（bootstrap 事务之后的公共路径，快/慢分支共用）。
    * 版本落后即无条件重种，不比对现存内容；台账已当前版仍探测 agent-config
-   * 目录，缺失（被用户/智能体经文件工具删除）时补种——变更点 32 / §3.4
-   * 拍板的自愈路径，与 general.yaml 缺失重种同型。
+   * 目录，缺失（被用户/智能体经文件工具删除）时补种——自愈路径，
+   * 与 general.yaml 缺失重种同型。
    *
    * WHY 走 SkillsManager（服务门面之下的实现宿主）而非直写 VFS：多一层技能名 / 路径校验
    * 与领域语义。只能在 bootstrap 事务之外调用（技能读写经

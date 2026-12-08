@@ -63,7 +63,7 @@ export const CompactionFactory = {
                         resolveContextWindow: (evaluation: CompactionEvaluationContext) => deps.providerModels.getContextWindow(evaluation.modelContext.savedModelId),
                         // nm-style: keep-public — TokenRatioTriggerOptions 的注入回调属性：压缩触发器
                         // 不反向依赖 service（用量读口接线只能在 bootstrap 完成，domain-layer-direction
-                        // 守卫拍板的注入形态），传值即目的，不是可内联的单点函数。
+                        // 守卫约束的注入形态），传值即目的，不是可内联的单点函数。
                         // 用量读口接线（压缩评估必传 tools 的约定与 preferEstimate 语义见触发器）；
                         // override 读失败收成 failed Outcome，触发器按「非 completed 不触发」收口。
                         resolvePromptUsage: async (evaluation: CompactionEvaluationContext) => {

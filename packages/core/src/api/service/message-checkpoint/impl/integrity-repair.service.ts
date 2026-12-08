@@ -1,8 +1,7 @@
 /**
- * 完整性修复统一抽象（S-8）：repair / rename / backfill 三类兜底合一。
+ * 完整性修复统一抽象：repair / rename / backfill 三类兜底合一。
  *
- * ## 为什么需要它
- * 项目里原本散落三套「不一致兜底」逻辑，签名和调用时机各不相同：
+ * ## 三类操作
  *   1. **repair** —— vfs 的 `RevisionRefCount.repair`，重算 checkpoint 指针 + live head，
  *      把偏低的 `vfs_revision.ref_count` 上调（保守纠偏，只增不减）；
  *   2. **backfill** —— chat-message 的 `BackfillBaselineCheckpoints.backfill`，给空窗消息
@@ -14,7 +13,7 @@
  * 统一接口，让上层（bootstrap、importer、migration）能用同一种方式注册和触发，
  * 具体修法仍由各模块自己提供，抽象层只负责「detect → repair」的编排与报告。
  *
- * ## 双引用计数器裁决（T-SC5）
+ * ## 双引用计数器裁决
  * vfs 里有两套 `ref_count`，用途完全不同，**并存不矛盾，绝不强行合一**：
  *   - `vfs_revision.ref_count`：应用层维护（`RevisionRefCount.repair` / `RevisionRefCount.adjust`），
  *     表示「有几条 checkpoint 或 live head 指向这条 revision」，用于 revision 可达性 GC。

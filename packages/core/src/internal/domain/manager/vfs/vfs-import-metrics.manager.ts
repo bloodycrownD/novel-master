@@ -1,9 +1,9 @@
 /**
- * 导入三段耗时打点（spec mobile-03 Step 0）：core 发解析段与每片写库段，
+ * 导入三段耗时打点：core 发解析段与每片写库段，
  * 读字节段由 mobile 的 DocumentIo 以同一 scope 发出。
  *
- * 口径服务 Step 16 真机验收「导入 200+ 文件 ZIP 的分片耗时 ≤ 100 ms」与
- * F.3 取舍（读字节段 > 100 ms 才改 readStream）；数据记入
+ * 口径服务「导入大 ZIP 的分片耗时」验收与
+ * 读字节段改 readStream 的取舍判断；数据记入
  * `docs/Iterations/mobile-refactor-vfs-manager/measure.md`。
  *
  * 打点用 info 级：mobile 文件 sink 的 release 档 minLevel 是 info，debug 会在

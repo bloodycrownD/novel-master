@@ -1,6 +1,6 @@
 /**
  * KKV-backed compaction conditions store (`nm-compaction-conditions`)
- * （变更点 4：存取与副作用挂点进 manager/compaction-conditions）。
+ * （存取与副作用挂点住 manager/compaction-conditions）。
  *
  * @module domain/manager/compaction-conditions/compaction-conditions-store.service
  */

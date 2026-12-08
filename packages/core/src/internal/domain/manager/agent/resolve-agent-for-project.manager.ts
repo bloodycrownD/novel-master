@@ -1,9 +1,8 @@
 /**
  * 按项目 + 会话解析运行时 Agent 定义。
  *
- * 两层解析（变更点 31 / G-38）：定义文件全局与项目两层存放，registry.get
- * 按 projectId 做项目层优先回落全局的解析——「项目智能体功能已下线」的
- * 单层 void 随两层清单恢复。会话始终独立持有 agentId；
+ * 两层解析：定义文件全局与项目两层存放，registry.get
+ * 按 projectId 做项目层优先回落全局的解析。会话始终独立持有 agentId；
  * session.agentId 不存在时收 `Result.err(AGENT_REFERENCED_NOT_FOUND)`。
  *
  * @module domain/manager/agent/resolve-agent-for-project
@@ -33,7 +32,7 @@ export const AgentProjectResolver = {
    * 优先于全局层同名身份）。registry 不存在该 agentId 时收
    * `Result.err(AGENT_REFERENCED_NOT_FOUND)`。
    *
-   * @breaking `sessionId` 在 chat-session-detail-page 迭代由可选升为必填，
+   * @breaking `sessionId` 必填，
    * 所有调用点（core 内 `run-agent-turn.ts` + apps 多处）需同步透传。
    */
     async resolve(runtime: AgentRunRuntimePort, projectId: string, sessionId: string): Promise<Result<ResolvedAgentForProject, AppError>> {

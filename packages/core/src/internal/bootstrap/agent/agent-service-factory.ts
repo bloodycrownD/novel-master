@@ -89,8 +89,8 @@ export const AgentServiceFactory = {
     },
 
     /**
-   * 组装文件后端的 Agent 定义仓储（变更点 3：VFS 能力改构造注入后，RevisionAware
-   * 包装的装配编排从 repository 上移到本装配点；写侧 source='user' 口径不变）。
+   * 组装文件后端的 Agent 定义仓储（RevisionAware
+   * 包装的装配编排在本装配点；写侧 source='user' 口径不变）。
    */
     createFileAgentDefinitionRepository(conn: TdbcConnection): FileAgentDefinitionRepository {
         return new FileAgentDefinitionRepository(new RevisionAwareVfsService(conn, new VfsManager(new SqliteVfsEntryRepository(conn)), { source: "user" }));

@@ -68,11 +68,8 @@ export { SqliteBackupHeader } from "../internal/infra/db-backup/index.js";
  * 数据库维护（数据清理）：存储统计 + 缓存 GC/checkpoint/VACUUM 维护链路
  * （VACUUM 须事务外调用，事务中调用由 SQLite 原生报错兜底）。
  *
- * 四个谓词驱动的后台搬运任务均已退役：消息正文解压/引用化回迁（v1.5.40
- * 第六轮）、存量 blob 形态归一与 VFS 非 head 历史版本打包（v1.5.41 第七轮
- * ——真实库前置确认门均已过）。pack 读路径已随统一路径重做退役（content
- * store 收敛为纯 blob），pack 历史格式解码只剩迁移体 `vfs-unified-path-v1`
- * 的 `legacy-pack-codec`（存量库升级抽回用）。
+ * pack 历史格式解码只剩迁移体 `vfs-unified-path-v1` 的 `legacy-pack-codec`
+ * （存量库升级抽回用），运行时 pack 读路径已收敛为纯 blob。
  */
 export { DbMaintenance } from "../internal/domain/manager/maintenance/db-maintenance.manager.js";
 
@@ -106,18 +103,15 @@ export { BuiltinTools } from "../internal/domain/manager/tool/register-builtin-t
  * desktop / mobile runtime 用 `SearchConfig.createStore` 工厂包
  * `kkv + secretStore` 装配到 `AgentTurnRuntimePort.searchConfig`。
  *
- * 引擎实例 id 已动态化（六预置 ∪ `duckduckgo` ∪ customEngines 现存 id）：
- * 静态清单 `ENGINE_IDS` / `KEY_ENGINE_IDS` 与 `EngineId` / `KeyEngineId`
- * 收窄类型已退役，id 与顺序一律读 `readConfig()`。模板校验走
+ * 引擎实例 id 是动态集合（六预置 ∪ `duckduckgo` ∪ customEngines 现存 id），
+ * id 与顺序一律读 `readConfig()`。模板校验走
  * `SearchEngine.validateTemplate`，curl 导入走 `CurlImport.parseCommand`（双端共用），
- * 出厂模板常量 `PRESET_ENGINE_TEMPLATES` 供预置模板编辑表单预填与恢复默认。
- * v2 透传改造：响应映射类型（SearchEngineFieldMap / SearchEngineEnvelope）
- * 与模板映射字段一并废除，模板引擎结果以 JSON 文本回流。
+ * 出厂模板常量 `PRESET_ENGINE_TEMPLATES` 供预置模板编辑表单预填与恢复默认；
+ * 模板引擎结果以 JSON 文本回流。
  *
  * 只放行双端生产代码真正具名引用的两个 store 类型；其入参类型
  * （SearchConfigDeps、Create/UpdateCustomEngineInput）主入口零消费者，
- * 需要时直接从源模块导入，不占公开面。v3 拍板：测试搜索按钮退役，
- * `testEngine` store 方法与 TestEngine* 载荷类型整链随撤。
+ * 需要时直接从源模块导入，不占公开面。
  */
 export type { SearchEngineTemplate, CustomEngineDef } from "../internal/domain/component/tool/search/types.js";
 export { SearchEngine } from "../internal/domain/component/tool/search/types.js";

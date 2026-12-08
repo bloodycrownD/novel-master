@@ -114,9 +114,7 @@ export interface MessageRepository {
    * @remarks ⚠ 不过滤 hidden：本读口产出的是「即将被 deleteBySession 全删」的
    *          消息集合，漏掉 hidden 行 = 漏删 checkpoint（孤儿行）。
    *
-   * @remarks 本读口原为 `listReadRefTargetsBySession`（id + read 引用指针
-   *          双素材）——read 引用机制随 E1 清理版退役后（v1.5.40 同批），
-   *          refs 消费方全灭，收窄为 id 单素材。
+   * @remarks 本读口只取 id 单素材。
    */
     listIdsBySession(sessionId: string): Promise<readonly string[]>;
 

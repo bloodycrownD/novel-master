@@ -31,7 +31,7 @@ export class DefaultMessageTranscriptEffectsService implements MessageTranscript
 
     /** nm-style: keep-public — MessageTranscriptEffectsService 端口方法，desktop IPC handler 经 runtime 调用；内联会拆掉端口契约。 */
     async truncateMessagesAfter(sessionId: string, afterSeq: number): Promise<void> {
-        // 变更点 24：sweepRevisions 缺口随参数退役消除——截断只删消息与检查点锚点，
+        // 截断只删消息与检查点锚点，
         // 版本行回收交删锚点链提交后的清理安排（安排点②）。
         await this.deps.conn.transaction(async (tx) => {
             await TruncateTail.truncate(MessageCheckpointFactory.createTruncateTailDeps(tx), { sessionId, afterSeq });

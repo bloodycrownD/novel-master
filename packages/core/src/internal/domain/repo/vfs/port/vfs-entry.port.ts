@@ -2,7 +2,7 @@
  * VFS entry repository port (core-internal).
  *
  * 统一路径模型：全库一棵树，`path` 即对外绝对路径且全局唯一（`UNIQUE(path)`），
- * 不再有 scope 维度。三类核心读语句（变更点 13）：点查（`path = ?`）、parent
+ * 不再有 scope 维度。三类核心读语句：点查（`path = ?`）、parent
  * 等值列目录（`WHERE parent_path = ?`，读出行数恰为直接下级数）、范围子树
  * （`path >= root AND path < succ(root + '/')`，含根自身等值分支）。`entry_id`
  * 为内部行号，仅仓储层内部使用，不再被检查点 / 历史引用。
@@ -71,7 +71,7 @@ export interface VfsEntryRepository {
     /**
    * 按路径原位重建文件 entry 行（回滚 / 文件历史对已硬删 entry 的复活专用）。
    *
-   * @remarks 统一路径模型下恢复一律按路径进行（PRD 已决），entry_id 由
+   * @remarks 统一路径模型下恢复一律按路径进行，entry_id 由
    *   AUTOINCREMENT 新分配、不再被检查点 / 历史引用；content 置 NULL、共享既有
    *   blob；head_version / mtime_ms 取目标版本。
    */

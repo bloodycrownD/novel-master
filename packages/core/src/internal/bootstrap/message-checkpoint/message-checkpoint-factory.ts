@@ -21,12 +21,12 @@ import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-
 /** {@link MessageCheckpointFactory.createRollback} 可选装配项（均缺省 = 现状行为）。 */
 export interface MessageRollbackServiceOptions {
     /**
-   * 回滚链分段打点探针（rollback-large-jank Step 1）：mobile 在 __DEV__
+   * 回滚链分段打点探针：mobile 在 __DEV__
    * 下注入；desktop/cli 不注入（恒 no-op）。
    */
     readonly probe?: RollbackProbe;
     /**
-   * plan 拉取列表行解析的片间让步（rollback-large-jank Step 2）：mobile
+   * plan 拉取列表行解析的片间让步：mobile
    * 传 createQuantumYield(16)；缺省不传 → 直通同步 map（现状行为）。
    */
     readonly yieldFn?: () => Promise<void>;
@@ -70,7 +70,7 @@ export const MessageCheckpointFactory = {
     /**
    * 从事务连接构造 {@link TruncateTailDeps}。
    *
-   * 截断只删消息与检查点锚点（变更点 24），依赖只带 message / checkpoint / kkv
+   * 截断只删消息与检查点锚点，依赖只带 message / checkpoint / kkv
    * 三项；checkpoint 复用 {@link MessageCheckpointFactory.createRepoDeps}。
    */
     createTruncateTailDeps(tx: TdbcConnection): TruncateTailDeps {

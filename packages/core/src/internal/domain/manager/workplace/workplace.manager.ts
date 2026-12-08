@@ -1,7 +1,7 @@
 /**
  * Workplace manager.
  *
- * 统一路径模型（变更点 35）：服务绑定工作区根绝对路径（rootPath），规则行以树内
+ * 统一路径模型：服务绑定工作区根绝对路径（rootPath），规则行以树内
  * 绝对路径为键；VFS 扫描、规则读取、缓存键共用该根。实现自
  * `api/service/workplace` 门面原样下沉（只换宿主）；门面只保留应用在调的方法，
  * `listDirRules`/`renderFileTree` 等仅内部消费的方法随实现落在本管理器。
@@ -347,7 +347,7 @@ export class WorkplaceManager implements WorkplaceService {
         for (const row of await this.deps.vfs.listDirectoryMetaUnderPrefix(rootPath)) {
             dirMtimeByPath.set(row.path, row.mtimeMs);
         }
-        // 懒加载（Step 6）：仅当存在 sortField='smart' 的目录规则时才查表编译。
+        // 懒加载：仅当存在 sortField='smart' 的目录规则时才查表编译。
         // 与排序消费端（sortFilesForDir / sortDirPaths）共用同一基线口径——只看
         // sortField、不看 ruleEnabled：disabled 目录规则的排序配置仍生效（与
         // created/updated 的 disabled-仍生效基线对齐），单条规则是否启用由编译

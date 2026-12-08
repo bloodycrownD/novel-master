@@ -3,7 +3,7 @@
  *
  * 区间换算、桶稠密化、模型归并、会话工具调用缓存的读/现算/回填都在这层；
  * SQL 封装在 repo/chat/usage-stats（usage_stats.mapper 唯一消费方）。
- * 会话 KKV 直造仓储（Step 7 purge-deleted「工厂 bind 直通等价」同款先例）：
+ * 会话 KKV 直造仓储（「工厂 bind 直通等价」先例）：
  * get 处解包 `?.value ?? null`、set 直通，与 SessionKkvServiceFactory.create 逐字节等价。
  *
  * @module domain/manager/chat/usage-stats
@@ -223,8 +223,8 @@ export class UsageStatsAggregator {
         // 账本行仍在，「最近一次请求」不再随内容消失；可见数 SQL 数行
         // （hidden 列判定，只剔 hidden 不筛角色），
         // 它属内容侧读数（随会话删），仍打 chat_message。
-        // 工具调用数走会话 KKV `usage_stats.toolUseCount` 缓存（2026-09-29 用户
-        // 拍板「实时算 + 缓存，失效挂 run/编辑/删除」；缓存跟随会话生命周期，
+        // 工具调用数走会话 KKV `usage_stats.toolUseCount` 缓存（实时算 + 缓存，
+        // 失效挂 run/编辑/删除；缓存跟随会话生命周期，
         // fork 新会话天然 miss 重算）；miss 时解压 assistant 行现算并回填——
         // 大会话这笔现算数百毫秒量级，由失效挂点保证只在「真的变了之后」付
         // 一次。会话累计输入/输出已移除（含 hidden 的累计对用户无意义）。
@@ -265,9 +265,9 @@ export class UsageStatsAggregator {
                 if (block.type === "tool_use") toolUseCount += 1;
             }
         }
-        // 回填前复核（cr-fix-spec-r2 s3/B-1）：现算的数百毫秒里若发生失效
+        // 回填前复核：现算的数百毫秒里若发生失效
         // （写哨兵空串），miss 时所见原值已变——放弃回填（本次返回值已出，
-        // 下次读重算），防止陈旧值覆盖失效结果。已知残余（接受，见 fix-spec）：
+        // 下次读重算），防止陈旧值覆盖失效结果。已知残余（接受）：
         // miss 时原值本就是哨兵、现算期间再失效（哨兵幂等不可分辨）→ 复核
         // 通过回填陈旧值，窗口延续到下次失效自愈——两次失效夹一次现算的低
         // 概率场景，不引入版本化哨兵。回填 best-effort，失败只影响下次读数。

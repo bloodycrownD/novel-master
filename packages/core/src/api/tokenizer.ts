@@ -2,8 +2,7 @@
  * Token counting 出口 —— 契约（model/tokenizer）、纯件（component/tokenizer）、
  * KKV 缓存读写（repo/tokenizer）、编排（manager/tokenizer）、用量读口
  * （service/tokenizer）、机制留任件（infra/tokenizer）。对外符号名保留
- * （C6）：CurrentPromptTokens 指向 service 位置；读口薄壳
- * PromptTokens 已退役（风格审查 r2：单行转手 + rawMessages 弃参），调用方直呼
+ * （C6）：CurrentPromptTokens 指向 service 位置，调用方直呼
  * CurrentPromptTokens.resolve。
  *
  * @module api/tokenizer
@@ -41,7 +40,7 @@ export {
     tokenChunkCache,
     TokenChunkCache,
 } from "../internal/domain/repo/tokenizer/token-chunk-cache.js";
-// message-token-cache Step 3：双驱动块流程需要与 core 同源的确定性切分
+// 双驱动块流程需要与 core 同源的确定性切分
 // （golden 锁定行为），切分器本体不动、只接出导出面。
 export { ChunkSplitter } from "../internal/infra/tokenizer/logic/chunk-splitter.js";
 // L2 块平面计数件（双驱动共用：分块 → 逐块查端口 → miss 现算 → 写回 → 求和；

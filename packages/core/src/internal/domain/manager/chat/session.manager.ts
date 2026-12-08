@@ -300,7 +300,7 @@ export class DefaultSessionManager {
             id: Random.uuid(),
             projectId: src.projectId,
             title: src.title == null ? null : `${src.title} (copy)`,
-            // P2-13：fork/copy 出的是独立主会话，不继承源会话的 parent 关系。
+            // fork/copy 出的是独立主会话，不继承源会话的 parent 关系。
             parentSessionId: null,
             createdAtMs: now,
             updatedAtMs: now,

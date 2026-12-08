@@ -2,21 +2,20 @@
  * `search` 工具统一内部接口：模板执行器 / DuckDuckGo 适配器与工具本体共用的
  * 类型和小型纯函数（统一收口于 `SearchEngine` namespace）。
  *
- * 设计口径（SPEC web-search-curl v2 透传改造）：
- * - v3 口径（CR 拍板追认 params-only）：search 工具入参收口为
+ * 设计口径：
+ * - params-only 口径：search 工具入参收口为
  *   `search(engine?, params)`——搜索词与条数不再作为 schema 顶层参数，
  *   由 `params` 承载（搜索词按 q / query / search_query 三键探测、条数按
  *   count / max_results / maxResults 三键归一，见 search-tool run）。
- * - bocha / tavily / brave / searxng 四适配器已退役为出厂模板，deepseek / zhipu
+ * - bocha / tavily / brave / searxng 四适配器已改为出厂模板，deepseek / zhipu
  *   与自定义实例同为模板；模板执行器透传响应——递归提取最长对象数组后以
- *   JSON 文本回流（agent 自行读取字段），不再做 title/url/snippet 标准化映射
- *   （v1 的 resultPath/fieldMap/answerPath/envelope 已整体废除）。
+ *   JSON 文本回流（agent 自行读取字段），不做 title/url/snippet 标准化映射。
  * - 默认条数 5、clamp 1..20（0 或非法值回落 5——「未给有效值」与「缺省」同义，
  *   大于 20 收敛到 20）；模板侧只喂 `{{count}}` 占位符，不再客户端截断。
  * - 适配器 / 执行器不持有任何配置读取逻辑：凭据经 `ResolvedEngineConfig` 参数注入
  *   （明文 key 只在 resolveEngineChain 内现读、不驻留），HTTP 超时统一
  *   `AbortController + setTimeout`（RN/Hermes 兼容，不用 AbortSignal.timeout/any），
- *   无 SSRF 拦截层（照 curl 工具拍板：简单搞）。
+ *   无 SSRF 拦截层（与 curl 工具同口径：简单搞）。
  *
  * 模板模型：`SearchEngineTemplate` 描述一次可执行的引擎请求（占位符
  * URL/headers/defaultBody），`SearchEngine.validateTemplate` 是保存路径的唯一校验
@@ -51,8 +50,7 @@ export interface SearchResponse {
 
 /**
  * 落盘形态输出（超 50KB 保险丝触发后）：正文已写入会话 workplace 的
- * tmp 段（`…/workplace/tmp/`），工具结果只回路径与说明（overflow-sink
- * Step 5/6 接线后出现）。
+ * tmp 段（`…/workplace/tmp/`），工具结果只回路径与说明。
  */
 export interface SearchOversizeOutput {
     readonly engine: string;

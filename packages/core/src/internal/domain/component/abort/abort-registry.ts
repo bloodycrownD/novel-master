@@ -3,7 +3,7 @@
  *
  * 实例（Map）各进程独立，字符串相同不冲突；所有查询/中断对未注册 key 静默 no-op。
  * 原接口 + Map 薄封装工厂（abort-registry.port.ts / create-abort-registry.ts）合并为
- * 本类——内存登记不是可替换的 IO，不做接口与实现分离（用户 2026-12-06 拍板）。
+ * 本类——内存登记不是可替换的 IO，不做接口与实现分离。
  *
  * @module domain/component/abort/abort-registry
  */

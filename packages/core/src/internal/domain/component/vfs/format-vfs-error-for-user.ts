@@ -48,10 +48,9 @@ export const VfsErrorForUser = {
 
     /**
    * 终端用户可见 VFS 文案 descriptor；与 VfsErrorForLlm.format 分离。
-   * scope 参数随统一路径退役（变更点 11/12）。
    */
     format: (error: unknown): CoreMessageDescriptor => {
-        // 旧 ToolError 的 cause 解包（类已退役，等价判 TOOL 域段；cause 双写在 Error.cause 与 details.cause）。
+        // TOOL 域错误的 cause 解包（cause 双写在 Error.cause 与 details.cause）。
         if (ErrorGuards.inDomain(error, "TOOL")) {
             const cause = error.cause ?? (error.details as {cause?: unknown} | undefined)?.cause;
             if (cause != null) {
@@ -98,7 +97,7 @@ export const VfsErrorForUser = {
                 return {key: shape.message as CoreMessageKey};
             case "FORBIDDEN":
                 // 越界访问（FilteringVfsService/ToolPathPolicy，VFS_FORBIDDEN 102031）：
-                // 双端文案映射跟随（变更点 26 / G-8），path 在模板里由 {path} 呈现
+                // 双端文案映射，path 在模板里由 {path} 呈现
                 return {key: "error.vfs.forbidden", params: {path: shape.path ?? shape.message}};
             default: {
                 // 统一路径模型下 path 就是绝对路径；message 里出现的路径同为对外路径，无需脱敏。

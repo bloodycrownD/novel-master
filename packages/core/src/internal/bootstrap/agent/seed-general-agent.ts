@@ -1,5 +1,5 @@
 /**
- * 启动段补种 `/meta/agents/general.yaml`（变更点 9 / §3.4 拍板）。
+ * 启动段补种 `/meta/agents/general.yaml`。
  *
  * general 落文件后，空值回落按**文件名**定位 `general.yaml`：文件被用户/智能体
  * 经文件工具或管理页删除（fs rm 不经过 registry 的不可删门）后，回落链断了——

@@ -1,5 +1,5 @@
 /**
- * Agent definition file repository port（变更点 31：定义文件化）。
+ * Agent definition file repository port。
  *
  * 定义落 `meta/agents/{id}.yaml`（全局 `/meta/agents/`、项目层
  * `/projects/{pid}/meta/agents/`），文件名即身份；本端口只做文件访问与
@@ -19,7 +19,7 @@ export type AgentDefinitionLayer = "global" | "project";
 
 /**
  * 单个定义文件的解析条目：坏文件降级 invalid 并带原因，不炸整个清单
- * （契约翻转：旧 `list()` 一行毒行使全列表失败的形态退役）。
+ * （清单读口不允许单个坏文件使全列表失败）。
  */
 export type AgentDefinitionEntry =
     | { readonly kind: "valid"; readonly fileName: string; readonly filePath: string; readonly layer: AgentDefinitionLayer; readonly def: AgentDefinition }

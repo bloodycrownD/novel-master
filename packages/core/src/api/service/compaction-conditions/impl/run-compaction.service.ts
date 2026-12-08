@@ -1,11 +1,10 @@
 /**
  * 压缩执行器：直调化的 hide-message + token cache 失效。
  *
- * 本模块把原先散落在 `event-orchestrator.service.ts`（kkv 清理 + token cache 失效）
- * 与 `hide-message.handler.ts`（hide-message action）里的逻辑收拢成一个入口，
- * 让 agent-runner / 手动压缩不再绕事件编排器。
+ * agent-runner / 手动压缩直调本模块（hide-message + kkv 清理 + token cache
+ * 失效收拢在一个入口），不经事件编排器。
  *
- * 行为口径（2026-09-29 修正「压缩与文件缓存无关」，2026-10-05 补手动刷新）：
+ * 行为口径：
  * 1. 按 `hideStartDepth` 构造 open-ended depth slice，调用 hide-message；
  * 2. 失效该会话的 prompt token 进程内缓存（可见 prompt 变了，API 占用必须丢）；
  * 3. `trigger: "manual"` 时额外清 `rule_snapshot` + `file_cache` 两域。
@@ -13,7 +12,7 @@
  * **自动压缩（`trigger` 缺省 / `"auto"`）不清这两域**：这两个域按内容寻址、
  * 与消息可见性正交；更重要的是自动压缩发生在 agent 回合**中段**，回合快照
  * 语义要求前缀回合内冻结（`loadOrFillFileCache` 命中无条件返回），中途清缓存
- * 反而破坏该不变量（2026-09-29 用户拍板）。
+ * 反而破坏该不变量。
  *
  * **手动压缩（`trigger: "manual"`）清两域**：手动压缩是用户主动的重整意图，
  * 语义等价于「手动调整工作区规则后的完整刷新」——清域后下一次拼提示词（发送
@@ -48,7 +47,7 @@ type CompactionTrigger = "manual" | "auto";
  */
 export type RunCompactionMessages = Pick<DefaultMessageManager, "listMessageHeadersBySession" | "listBySessionFromSeq" | "hideRange">;
 
-/** runCompaction 的运行时依赖（与事件编排器原先持有的那组服务同构）。 */
+/** runCompaction 的运行时依赖。 */
 export interface RunCompactionDeps {
     readonly sessionKkv: SessionKkvService;
     readonly messages: RunCompactionMessages;

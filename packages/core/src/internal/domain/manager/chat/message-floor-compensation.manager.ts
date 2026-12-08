@@ -49,9 +49,9 @@ export const MessageFloorCompensation = {
     async apply(deps: MessageFloorDeps, params: { readonly sessionId: string; readonly messageId: string }): Promise<Result<SetMessageFloorResult, AppError>> {
         const { messages, sessionKkv } = deps;
         const { sessionId, messageId } = params;
-        // 读路径（2026-09-29 治本）：原先全量 listBySession（大会话连解压秒级）
-        // 只为找锚点 + 算 MAX(seq)——锚点单行 get，MAX(seq) 用尾部一条（含
-        // hidden、按 seq 取最大，与原口径一致）。
+        // 读路径：不全量 listBySession（大会话连解压秒级）
+        // ——锚点单行 get，MAX(seq) 用尾部一条（含
+        // hidden、按 seq 取最大，与全量口径一致）。
         const anchorResult = await messages.get(messageId);
         if (!anchorResult.ok) {
             // get 的 not-found 不带会话上下文，包回原错误形态（含 sessionId）。

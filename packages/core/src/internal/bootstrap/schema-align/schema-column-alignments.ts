@@ -148,14 +148,14 @@ export const SCHEMA_COLUMN_ALIGNMENTS: readonly SchemaColumnAlignment[] = [
         column: "body_params_json",
         addColumnSql: "ALTER TABLE llm_provider ADD COLUMN body_params_json TEXT NOT NULL DEFAULT '{}'",
     },
-    // llm_saved_model.enabled：模型启用/关闭开关（model-enable-toggle）。纯加列 +
-    // DEFAULT 1，存量行语义自动正确（全部启用），无回填；老库靠 v24 bump 走慢路径补列。
+    // llm_saved_model.enabled：模型启用/关闭开关。纯加列 +
+    // DEFAULT 1，存量行语义自动正确（全部启用），无回填；老库靠 bump 走慢路径补列。
     {
         table: "llm_saved_model",
         column: "enabled",
         addColumnSql: "ALTER TABLE llm_saved_model ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1))",
     },
-    // session_run_state token 加列（stream-metrics-tokens：指标条 token 化）。
+    // session_run_state token 加列（指标条 token 化）。
     // 旧库 align 后新列取缺省（0 / 'heuristic'），水合按 0 t 起算兜底。
     {
         table: "session_run_state",
@@ -167,18 +167,15 @@ export const SCHEMA_COLUMN_ALIGNMENTS: readonly SchemaColumnAlignment[] = [
         column: "token_source",
         addColumnSql: "ALTER TABLE session_run_state ADD COLUMN token_source TEXT NOT NULL DEFAULT 'heuristic'",
     },
-    // vfs_content_blob.ref_count：双保险。entry-id migration 的 Step 5b 已先补列，
+    // vfs_content_blob.ref_count：双保险。旧 migration 已先补列，
     // 此条目防「旧库跳过 migration 直进 align」的边角场景（理论上不会发生，但成本低）。
     {
         table: "vfs_content_blob",
         column: "ref_count",
         addColumnSql: "ALTER TABLE vfs_content_blob ADD COLUMN ref_count INTEGER NOT NULL DEFAULT 0",
     },
-    // 消息正文存储两列（明文为正形态）：老库靠
-    // SCHEMA_BOOT_VERSION v17 bump 走慢路径补列；新列全 NULL = 明文行的
-    // 正常形态。存量压缩行的搬运原由后台解压任务（infra/db-maintenance）谓词
-    // 驱动完成，不在 align 里回填（空占位 migration 禁令；数据迁移走后台
-    // 任务拍板）；该任务已随 V1' 退役（v1.5.40 同批，真实库实测谓词归零）。
+    // 消息正文存储两列（明文为正形态）：老库靠 bump 走慢路径补列；新列全 NULL = 明文行的
+    // 正常形态（存量压缩行已由后台任务搬回收敛，不再需要 align 回填）。
     {
         table: "chat_message",
         column: "content_encoding",

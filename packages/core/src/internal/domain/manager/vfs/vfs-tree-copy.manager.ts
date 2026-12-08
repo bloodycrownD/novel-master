@@ -4,7 +4,7 @@
  * 统一路径模型：入参为 `(fromPathPrefix) → (toPathPrefix)` 的同树前缀端点，
  * path 列即对外绝对路径。拷贝只写 entry 行（新建行 head_version 传占位 1），
  * 版本行由链尾单一执行点播种：replaceSubtree 链走 LiveHeadRevisionSeeder，
- * fork/copy 走 ForkCopySeeder.prepareTarget（变更点 14/19）。
+ * fork/copy 走 ForkCopySeeder.prepareTarget。
  *
  * @module domain/manager/vfs/vfs-tree-copy
  */

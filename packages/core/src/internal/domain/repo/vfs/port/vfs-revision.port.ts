@@ -2,7 +2,7 @@
  * VFS revision repository port (append-only file history).
  *
  * 统一路径与全局发号形态：版本按全局 `version` 寻址、版本行直接记 `path`；
- * ref_count 账本与 (entryId, version) 复合寻址已退役。范围语句（maxVersionUnderPrefix
+ * 无 ref_count 账本与 (entryId, version) 复合寻址。范围语句（maxVersionUnderPrefix
  * / deleteUnderPrefix）的上界 `rangeEnd` 由调用方按 §3.1 后继公式算好传入：
  * `rangeEnd = succ(rootPath + '/')`（对「rootPath + '/'」整体取末字节 +1）。
  *
@@ -62,8 +62,8 @@ export interface VfsRevisionRepository {
     /**
    * 全局发号：`MAX(version) + 1`（空表为 1）。
    *
-   * 全仓单连接 + AsyncMutex 串行化写，不会撞号；per-entry 防撞号分配器随统一
-   * 路径重做退役。批量播种在同一事务内按「基准号 + 序数」连续取号。
+   * 全仓单连接 + AsyncMutex 串行化写，不会撞号（无 per-entry 防撞号分配器）。
+   * 批量播种在同一事务内按「基准号 + 序数」连续取号。
    */
     selectMaxVersion(): Promise<number>;
 
@@ -106,7 +106,7 @@ export interface VfsRevisionRepository {
     listByPath(path: string): Promise<ReadonlyArray<VfsRevisionHistoryEntry>>;
 
     /**
-   * 回滚乐观锁观测面（变更点 23）：子树内 `MAX(version)` 单行查询——子树内任何
+   * 回滚乐观锁观测面：子树内 `MAX(version)` 单行查询——子树内任何
    * 写入 / 删除 / rename 都会推高该值，其他会话的写入不落本子树、不误报。
    * 范围含前缀根自身；空子树返回 0。
    */
@@ -137,7 +137,7 @@ export interface VfsRevisionRepository {
     /**
    * version-cleanup 的候选迭代面：全表 `(version, path, status)` 轻量行（不解
    * 正文），`ORDER BY path, version` 走 idx_vfs_revision_path。引用集现算在
-   * 应用层（§3.2 现算路线拍板：不加反向索引），本方法只供按路径分组的候选清单。
+   * 应用层（现算路线：不加反向索引），本方法只供按路径分组的候选清单。
    */
     listAllPathVersions(): Promise<ReadonlyArray<VfsRevisionPathVersionStatus>>;
 }

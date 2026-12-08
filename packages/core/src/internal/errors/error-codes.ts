@@ -17,10 +17,10 @@
  * SMART_SORT_RULE 500-999 / 109 CONFIG 001-499 + PREFERENCES 500-999 / 110 INFRA /
  * 111 DEPTH / 112 EVENTS / 113 FEATURE_FLAGS / 114 FORMAT / 115 KKV /
  * 116 SESSION_FS / 117 PROMPT / 118 SESSION_KKV / 119 SESSION_RUN_STATE /
- * 120 USAGE / 121 WORKPLACE / 122 CLOUD_SYNC（三期 CloudSyncError 退役迁入）/
+ * 120 USAGE / 121 WORKPLACE / 122 CLOUD_SYNC /
  * 123 IPC（TASK_CANCELLED / TASK_REPLACED 与 handler 直构码；控制流码 TOOL_CANCELLED 落 104 段）/
  * 124 CLI（命令行风格参数校验码，desktop handler 复用）/
- * 125 DB_BACKUP（十九期 ProviderTableSnapshot 14 个校验原因迁入，行号与表名走 params）。
+ * 125 DB_BACKUP（provider 三表快照校验；行号与表名走 params）。
  *
  * messageKey 是该码的缺省用户文案模板（i18n 契约 key，见 i18n/keys.ts 与
  * catalog/*.yaml，三处缺一即红）：descriptor 通道优先于它，动态诊断文案走
@@ -61,15 +61,15 @@ export const ErrorCodes = {
     AGENT_IN_USE: {code: 101008, desc: "agent in use"},
     AGENT_DUPLICATE_NAME: {code: 101009, desc: "duplicate agent name", messageKey: "error.agent.duplicate_name"},
     AGENT_BUILTIN_PROTECTED: {code: 101010, desc: "builtin agent protected"},
-    // 101 AGENT 011-013：运行期控制（三期 handler 直构码迁入）。
+    // 101 AGENT 011-013：运行期控制（handler 直构码）。
     AGENT_RUN_FAILED: {code: 101011, desc: "agent run failed"},
     AGENT_BUSY: {code: 101012, desc: "agent busy"},
     AGENT_RUN_IN_FLIGHT: {code: 101013, desc: "agent run in flight"},
-    // 101 AGENT 014-016：agent run resolve 失败（AgentRunResolveError 退役，messageKey 既有）。
+    // 101 AGENT 014-016：agent run resolve 失败。
     AGENT_NOT_CONFIGURED: {code: 101014, desc: "agent not configured", messageKey: "error.agent.not_configured"},
     AGENT_MODEL_NOT_SET: {code: 101015, desc: "agent model not set", messageKey: "error.agent.model_not_set"},
     AGENT_REFERENCED_NOT_FOUND: {code: 101016, desc: "session references a missing agent", messageKey: "error.agent.referenced_not_found"},
-    // 101 AGENT 017：turn 前置的业务失败（AgentTurnError 退役迁入，messageKey 既有；无参数）。
+    // 101 AGENT 017：turn 前置的业务失败（无参数）。
     AGENT_MESSAGE_EMPTY: {code: 101017, desc: "agent turn message is empty", messageKey: "error.agent.message_empty"},
 
     // 102 VFS 001-999：vfs 路径、zip、content-store 与端口失败。
@@ -97,7 +97,7 @@ export const ErrorCodes = {
     VFS_ZIP_NOT_CONFIRMED: {code: 102023, desc: "zip import not confirmed", messageKey: "error.vfs.zip_not_confirmed"},
     VFS_ZIP_EXTERNAL_NOT_SUPPORTED: {code: 102024, desc: "external directory ingest unsupported", messageKey: "error.vfs.zip_external_not_supported"},
     // 102 VFS 025：导入失败已合入 VFS_IMPORT_FAILED（102030），码位不回收。
-    // 102 VFS 026-029：mobile 单文件导入/导出（三期 VfsSingleFileError 退役预登记）。
+    // 102 VFS 026-029：mobile 单文件导入/导出。
     VFS_SINGLE_FILE_TOO_LARGE: {code: 102026, desc: "single-file import payload too large", messageKey: "error.vfs.single_file_too_large"},
     VFS_SINGLE_FILE_READ_FAILED: {code: 102027, desc: "single-file import read failed", messageKey: "error.vfs.single_file_read_failed"},
     VFS_SINGLE_FILE_NOT_FOUND: {code: 102028, desc: "picked file not found on disk", messageKey: "error.vfs.single_file_not_found"},
@@ -105,7 +105,7 @@ export const ErrorCodes = {
     // 102 VFS 030：zip 与角色卡导入失败的统一出口（原 VFS_ZIP_IMPORT_FAILED 102025 /
     // VFS_CHARACTER_CARD_IMPORT_FAILED 103005 已合入本码，码位不回收）。
     VFS_IMPORT_FAILED: {code: 102030, desc: "vfs import failed", messageKey: "error.vfs.import_failed"},
-    // 102 VFS 031：智能体访问规则（spec §3.3 / 变更点 26）——FilteringVfsService 主闸
+    // 102 VFS 031：智能体访问规则——FilteringVfsService 主闸
     // 的越界错误（tool input 层的第二道闸报 TOOL_FORBIDDEN 104008）。
     VFS_FORBIDDEN: {code: 102031, desc: "vfs path outside allowed scope", messageKey: "error.vfs.forbidden"},
 
@@ -134,12 +134,12 @@ export const ErrorCodes = {
     PROVIDER_MALFORMED_SSE: {code: 105012, desc: "malformed provider sse stream", messageKey: "error.provider.malformed_sse"},
     PROVIDER_INVALID_TOOL_ARGUMENTS: {code: 105013, desc: "invalid provider tool arguments", messageKey: "error.provider.invalid_tool_arguments"},
     PROVIDER_MIGRATION_ORPHAN_POINTER: {code: 105014, desc: "migration left an orphan pointer", messageKey: "error.provider.migration_orphan_pointer"},
-    // 105015 曾为 PROVIDER_SAVED_MODEL_IN_USE（删除模型/服务商的静态引用扫描门），
-    // 门随模型启用开关迭代拆除（运行时检查取代，model-enable-toggle spec §5.2），码位退役。
+    // 105015 曾为 PROVIDER_SAVED_MODEL_IN_USE（删除模型/服务商的静态引用扫描门，
+    // 已由运行时检查取代），码位退役。
     PROVIDER_INVALID_MODEL_NAME: {code: 105016, desc: "invalid provider model name", messageKey: "error.provider.invalid_model_name"},
-    // 105 PROVIDER 017：handler 直构码（三期迁入）。
+    // 105 PROVIDER 017：handler 直构码。
     PROVIDER_MODEL_MISMATCH: {code: 105017, desc: "provider model mismatch"},
-    // 105 PROVIDER 018：LLM 流式整调用超时（LlmStreamTimeoutError 退役；phase/timeoutMs 走 params，message 用 detail 承载原动态文案）。
+    // 105 PROVIDER 018：LLM 流式整调用超时（phase/timeoutMs 走 params，message 用 detail 承载动态文案）。
     PROVIDER_STREAM_TIMEOUT: {code: 105018, desc: "provider stream timeout"},
     // 105 PROVIDER 019：执行路径引用了不存在或已关闭的模型（运行时检查，无任何回落）。
     PROVIDER_MODEL_UNAVAILABLE: {code: 105019, desc: "referenced model missing or disabled", messageKey: "error.provider.model_unavailable"},
@@ -159,7 +159,7 @@ export const ErrorCodes = {
     SKILL_MISSING_PROJECT_ID: {code: 107003, desc: "skill project id missing", messageKey: "error.skill.missing_project_id"},
     SKILL_INVALID_PATH: {code: 107004, desc: "invalid skill path"},
     SKILL_NOT_FOUND: {code: 107005, desc: "skill not found", messageKey: "error.skill.not_found"},
-    // 107006 曾为 SKILL_BUILTIN（global 域内置名不可删门），门随统一路径拆除（§3.4 拍板），码位退役。
+    // 107006 曾为 SKILL_BUILTIN（global 域内置名不可删门，门已拆除），码位退役。
     SKILL_BUILTIN_NAME_RESERVED: {code: 107007, desc: "builtin skill name reserved", messageKey: "error.skill.builtin_name_reserved"},
     SKILL_BUILTIN_RENAME: {code: 107008, desc: "builtin skill rename rejected", messageKey: "error.skill.builtin_rename_forbidden"},
     SKILL_ALREADY_EXISTS: {code: 107009, desc: "skill already exists", messageKey: "error.skill.already_exists"},
@@ -183,7 +183,7 @@ export const ErrorCodes = {
     INFRA_BASELINE_TOO_OLD: {code: 110001, desc: "database baseline too old"},
     INFRA_UNSUPPORTED_PLATFORM: {code: 110002, desc: "unsupported platform for sksp driver"},
     // 110 INFRA 003：不变量违规码已改 assert（common/assert.ts），码位不回收。
-    // 110 INFRA 004-005：IPC 边界兜底（三期迁入；message 是边界格式化的动态文案，不配模板）。
+    // 110 INFRA 004-005：IPC 边界兜底（message 是边界格式化的动态文案，不配模板）。
     INFRA_VALIDATION_FAILED: {code: 110004, desc: "request validation failed"},
     INFRA_UNEXPECTED_ERROR: {code: 110005, desc: "unexpected internal error"},
     INFRA_ROLLBACK_DEGRADED: {code: 110006, desc: "coordinated write rollback partially failed", messageKey: "error.infra.rollback_degraded"},
@@ -226,7 +226,7 @@ export const ErrorCodes = {
     WORKPLACE_INVALID_RULE_ROW: {code: 121004, desc: "invalid workplace rule row"},
     WORKPLACE_ROOT_RULE_LOCKED: {code: 121005, desc: "root directory rules cannot be disabled"},
 
-    // 122 CLOUD_SYNC 001-999：云同步协调器与 S3 驱动（三期 CloudSyncError 退役迁入，枚举序号即迁移顺序）。
+    // 122 CLOUD_SYNC 001-999：云同步协调器与 S3 驱动。
     CLOUD_SYNC_NOT_CONFIGURED: {code: 122001, desc: "cloud sync not configured", messageKey: "error.cloud_sync.not_configured"},
     CLOUD_SYNC_NEED_PULL_FIRST: {code: 122002, desc: "remote is ahead; pull first"},
     CLOUD_SYNC_LOCK_HELD_BY_OTHER: {code: 122003, desc: "cloud sync lock held by another device", messageKey: "error.cloud_sync.lock_held_by_other"},
@@ -240,28 +240,28 @@ export const ErrorCodes = {
     CLOUD_SYNC_NETWORK: {code: 122011, desc: "cloud storage network error"},
     CLOUD_SYNC_AUTH: {code: 122012, desc: "cloud storage auth error"},
 
-    // 123 IPC 001-999：跨进程控制流码（总纲 §四：cancelled/replaced 平级，不算用户可见错误）
-    // 与 handler 直构码（003-006 三期迁入）。
+    // 123 IPC 001-999：跨进程控制流码（cancelled/replaced 平级，不算用户可见错误）
+    // 与 handler 直构码（003-006）。
     TASK_CANCELLED: {code: 123001, desc: "task cancelled"},
     TASK_REPLACED: {code: 123002, desc: "task replaced by a newer run"},
     IPC_INVALID_URL: {code: 123003, desc: "invalid external url"},
     IPC_INVALID_MENU: {code: 123004, desc: "unknown menu id"},
     IPC_NO_WINDOW: {code: 123005, desc: "no available window"},
     IPC_INVALID_ARGUMENT: {code: 123006, desc: "invalid ipc argument"},
-    // 123 IPC 007-009：取消链路（signal-abort-scope §五）。IPC_ABORTED 是取消终态，
+    // 123 IPC 007-009：取消链路。IPC_ABORTED 是取消终态，
     // 供 IpcErrorPayload.code 与 renderer 静默收尾；PROVIDER_MODELS_IN_FLIGHT 虽按
-    // provider 命名，但按 spec 落 123 段（handler 级并发冲突，不是 provider 业务失败）。
+    // provider 命名，落 123 段（handler 级并发冲突，不是 provider 业务失败）。
     IPC_ABORTED: {code: 123007, desc: "operation aborted", messageKey: "error.infra.aborted"},
     IPC_INVALID_ABORT_TARGET: {code: 123008, desc: "unknown abort target kind", messageKey: "error.infra.invalid_abort_target"},
     PROVIDER_MODELS_IN_FLIGHT: {code: 123009, desc: "provider models fetch already in flight", messageKey: "error.provider.models_in_flight"},
 
-    // 124 CLI 001-999：命令行风格参数校验码（九期裸 throw 收敛；CLI 包移除后由 desktop
+    // 124 CLI 001-999：命令行风格参数校验码（CLI 包移除后由 desktop
     // handler 复用）。文案随 params.detail 走、不配 messageKey——沿用 CLI 出口按 message
-    // 的 "Usage:" 前缀判 EXIT_USAGE 的旧约定，配模板会把 message 换成翻译文案，断掉该约定。
+    // 的 "Usage:" 前缀判 EXIT_USAGE 的约定，配模板会把 message 换成翻译文案，断掉该约定。
     CLI_INVALID_ARGUMENT: {code: 124001, desc: "invalid cli argument"},
 
-    // 125 DB_BACKUP 001-999：provider 三表快照校验（十九期快照校验错误类退役迁入，
-    // 14 个构造点的 descriptor 一一对应；定位信息 row_index / table 等走 params）。
+    // 125 DB_BACKUP 001-999：provider 三表快照校验（14 个构造点的 descriptor 一一对应；
+    // 定位信息 row_index / table 等走 params）。
     DB_BACKUP_PROVIDER_ROW_ID_MISSING: {code: 125001, desc: "provider row id missing", messageKey: "error.db_backup.provider_row_id_missing"},
     DB_BACKUP_PROVIDER_ROW_PROTOCOL_INVALID: {code: 125002, desc: "provider row protocol invalid", messageKey: "error.db_backup.provider_row_protocol_invalid"},
     DB_BACKUP_PROVIDER_ROW_BASE_URL_EMPTY: {code: 125003, desc: "provider row base url empty", messageKey: "error.db_backup.provider_row_base_url_empty"},
@@ -276,8 +276,8 @@ export const ErrorCodes = {
     DB_BACKUP_SECRET_ROW_CIPHERTEXT_MISSING: {code: 125012, desc: "secret row ciphertext missing", messageKey: "error.db_backup.secret_row_ciphertext_missing"},
     DB_BACKUP_SECRET_ROW_ALGO_EMPTY: {code: 125013, desc: "secret row algo empty", messageKey: "error.db_backup.secret_row_algo_empty"},
     DB_BACKUP_SECRET_ROW_VERSION_NOT_NUMBER: {code: 125014, desc: "secret row version is not a number", messageKey: "error.db_backup.secret_row_version_not_number"},
-    // 库已换代但收尾（服务商三表恢复）失败：不回滚、调用方须重建 runtime——
-    // DatabaseReplacedError 异常哨兵退役（error-matrix-final R2）改走此码。
+    // 库已换代但收尾（服务商三表恢复）失败：不回滚、调用方须重建 runtime
+    // （原 DatabaseReplacedError 哨兵改走此码）。
     DB_BACKUP_REPLACE_INCOMPLETE: {code: 125015, desc: "database replaced but provider tables restore failed", messageKey: "error.db_backup.replace_incomplete"},
     // 导入已进入「关连接」危险期后失败（回退副本拷贝 / 覆盖 / 回滚）：库文件保持旧库
     // （或已回滚），但调用方传入 runtime 的连接已被关闭作废，必须重建后才能继续使用。

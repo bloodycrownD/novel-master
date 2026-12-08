@@ -98,7 +98,7 @@ export const ToolOutput = {
    * 正常形态：`engine` 字符串 + `results` 数组（空结果集也是正常形态；
    * 非空时首元素须具备 title/url/snippet 三字段）或 `results` 字符串
    * （模板引擎透传形态：提取结果的 JSON 文本，attempts 仍可叠加）；
-   * 落盘形态（overflow-sink Step 6 接线后出现）：`savedPath` + `message` +
+   * 落盘形态：`savedPath` + `message` +
    * `engine`。未配置提示是纯字符串输出，不经过本守卫
    * （formatForLlm 对 string 直通）。
    */
@@ -250,9 +250,9 @@ export const ToolOutput = {
                 return `${requestLine}\n${statusLine}\n\n${rec.body}`;
             }
 
-            // skill load（skill 工具唯一动作，变更点 30）：read 同款行号 + 附属文件
+            // skill load（skill 工具唯一动作）：read 同款行号 + 附属文件
             // 清单；alreadyReferenced 短提示（本请求已注入过全文）直接返回提示文本，
-            // 不加行号；截断时提示续读走通用 read 工具（skill 的 read 动作已退役）。
+            // 不加行号；截断时提示续读走通用 read 工具。
             if (rec.action === "load" && typeof rec.content === "string" && typeof rec.version === "number") {
                 if (rec.alreadyReferenced === true) {
                     return rec.content as string;

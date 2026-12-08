@@ -173,7 +173,7 @@ export class ProviderManager {
                     if (originalSecretValue != null) {
                         await this.deps.secretStore.set(originalSecretRef, originalSecretValue);
                     } else if (secretOp === "set") {
-                        // 原本没有 secret：删掉新写的，避免留孤儿凭据。
+                        // 原状态没有 secret：删掉新写的，避免留孤儿凭据。
                         if (await this.deps.secretStore.has(secretRef!)) {
                             await this.deps.secretStore.delete(secretRef!);
                         }

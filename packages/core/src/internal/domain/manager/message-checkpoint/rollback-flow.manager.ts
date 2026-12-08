@@ -1,12 +1,12 @@
 /**
  * 消息回滚状态机（message-rollback.service 的重试循环 + 事务体收口）。
  *
- * 统一路径 + 紧凑记录形态（spec 变更点 23）：plan 段不再做 live 全树扫描（目标树
+ * 统一路径 + 紧凑记录形态：plan 段不再做 live 全树扫描（目标树
  * 来自锚点记录）；文件面乐观锁 = 锚点会话 workplace 子树内 `MAX(version)` 快照
  * （单行查询，走 `idx_vfs_revision_path`），消息面观测量 = afterSeq 后消息 id 序列
  * 逐 id 比对；live 扫描 / 删集合收窄 workplace 子树、事务内单次扫描；恢复按路径；
  * 回滚删除 targetTree 之外的 live 文件发墓碑版本行（source='rollback'）；
- * head_version=0 的记录条目按「当时无文件」处理（S-4 拍板）。
+ * head_version=0 的记录条目按「当时无文件」处理。
  *
  * 提交后的失效挂点（prompt 占用 / 工具调用数缓存）与清理安排在 service——
  * 它们是事务外的跨资源副作用，本对象只承载事务内的状态机。
@@ -51,7 +51,7 @@ export type RollbackOptions = {
 };
 
 /**
- * 回滚链分段打点探针（rollback-large-jank Step 1）。
+ * 回滚链分段打点探针。
  *
  * core 是跨端包没有 `__DEV__` 全局，门控由注入方负责（mobile 在 runtime
  * 装配时仅 __DEV__ 注入，desktop/cli 不注入 → 恒 no-op）。detail 只在探针
@@ -101,7 +101,7 @@ type RollbackPlan = {
     projectId: string;
     sessionId: string;
     /**
-     * 变更点 23：文件面乐观锁快照 = plan 解析时锚点会话 workplace 子树内的
+     * 文件面乐观锁快照 = plan 解析时锚点会话 workplace 子树内的
      * `MAX(version)`（单行查询）。事务开始时重读比对——子树内任何写入 / 删除 /
      * rename 都会推高该子树 MAX（同文短路不产生新版本故不误报）；**不取全库
      * MAX**——其他会话的写入与本会话回滚无冲突，全局号会把并发会话的正常写入
@@ -157,7 +157,7 @@ async function resolveRollbackPlan(deps: RollbackFlowDeps, sessionId: string, pr
         return Result.err(new AppError("SESSION_FS_ROLLBACK_MESSAGE_SESSION_MISMATCH", { descriptor, messageId: anchorMessageId, sessionId }));
     }
 
-    // plan 拉取收窄（rollback-large-jank Step 2）：锚点解析只做 tool_result
+    // plan 拉取收窄：锚点解析只做 tool_result
     // 前向配对（seq 更大方向）、tail 过滤只取锚点之后，锚点之前的消息对 plan
     // 无用——拉取下界 = 触发消息（clicked）的 seq（含），大会话不再把锚点
     // 之前的几百行 content_json 拉回来白 parse 一遍。
@@ -233,7 +233,7 @@ async function resolveRollbackPlan(deps: RollbackFlowDeps, sessionId: string, pr
         }
     }
 
-    // 变更点 23：文件面乐观锁快照——锚点会话 workplace 子树内 MAX(version)。
+    // 文件面乐观锁快照——锚点会话 workplace 子树内 MAX(version)。
     // 单行查询（idx_vfs_revision_path），plan 段不再做 live 全树扫描。
     const [workplaceRoot, workplaceRangeEnd] = workplaceRange(projectId, sessionId);
     const maxVersionSnapshot = await deps.revisionRepo.maxVersionUnderPrefix(workplaceRoot, workplaceRangeEnd);
@@ -259,7 +259,7 @@ async function resolveRollbackPlan(deps: RollbackFlowDeps, sessionId: string, pr
  */
 async function reconcileVfsPaths(deps: RollbackFlowDeps, tx: TdbcConnection, plan: RollbackPlan, useRevisionHeadBackfill: boolean): Promise<VfsReconcileStats> {
     const { targetTree, tailDerivedDeletePaths, projectId, sessionId, hasDirectTargetTree } = plan;
-    // 统一路径模型：单树服务 + 绝对路径（scoped 壳随变更点 12 收编）。
+    // 统一路径模型：单树服务 + 绝对路径。
     // source='rollback'：回滚删除 targetTree 外 live 文件（含 S-4 的「当时无文件」
     // 墓碑删除）发 source='rollback' 的墓碑版本行——删除也是版本（§3.2），在文件
     // 历史可见；「回滚恢复不产生版本」特指把指针拨回的那一半。
@@ -268,9 +268,9 @@ async function reconcileVfsPaths(deps: RollbackFlowDeps, tx: TdbcConnection, pla
     // 期间不可用（tdbc 驱动 mutex 语义），那是死锁不是报错。
     const entryRepo = new SqliteVfsEntryRepository(tx);
     const revisionRepo = new SqliteVfsRevisionRepository(tx);
-    // 变更点 23：事务内单次 live 扫描（workplace 子树）。删集合与恢复短路共用
+    // 事务内单次 live 扫描（workplace 子树）。删集合与恢复短路共用
     // 这一份快照——不复用 plan 段读数（两个时刻的树，短路的依据可能在事务里早已
-    // 不成立），也不做第二次扫描（PRD 验收「回滚过程对工作区的扫描从两遍减到一遍」）。
+    // 不成立），也不做第二次扫描（回滚过程对工作区的扫描保持一遍）。
     const liveHeadRows = await SessionFiles.listHeads(entryRepo, projectId, sessionId);
     // 「需删除路径」在事务内用上面这份 live 快照重算——不新增第二次 live 扫描。
     // 与 toMessage 的空树护栏（S-13）同口径：rewind 分支在 targetTree 为空
@@ -335,7 +335,7 @@ async function reconcileVfsPaths(deps: RollbackFlowDeps, tx: TdbcConnection, pla
 
     for (const [logicalPath, version] of targetTree) {
         if (version === 0) {
-            // S-4 拍板：head_version=0 的记录条目按「当时无文件」处理——live 有
+            // head_version=0 的记录条目按「当时无文件」处理——live 有
             // 该文件则以 source='rollback' 写墓碑删除，live 也没有则 no-op。
             // live head 同为 0（无版本的文件行）时两态一致，同样 no-op。
             if ((liveHeadByPath.get(logicalPath) ?? 0) > 0) {
@@ -432,7 +432,7 @@ export const RollbackFlow = {
             try {
                 await conn.transaction(async (tx) => {
                     probeIfEnabled(deps, "rollback.tx.begin", { attempt });
-                    // 变更点 23：文件面乐观锁——事务刚开始、未写任何东西之前重读
+                    // 文件面乐观锁——事务刚开始、未写任何东西之前重读
                     // workplace 子树 MAX(version)，与 plan 阶段记录的快照对比。
                     // 这里必须用 tx 作用域的仓储——驱动事务持锁期间，只有 tx 面能安全
                     // 查询（外层 conn 会重入驱动的 mutex 死锁）。比对在 reconcile
@@ -490,7 +490,7 @@ export const RollbackFlow = {
                         });
                     }
                     // 截断只删消息与检查点锚点；版本行的回收交提交后安排的清理任务
-                    // （变更点 24；service 提交后的 Maintenance.schedule 承载）。
+                    // （service 提交后的 Maintenance.schedule 承载）。
                     // 事务回调内必须用回调传入的 tx 现造仓储（外层 conn 重入 mutex 死锁）。
                     await TruncateTail.truncate({
                         messageRepo: new SqliteMessageRepository(tx),

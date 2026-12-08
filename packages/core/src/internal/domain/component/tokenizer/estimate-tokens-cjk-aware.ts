@@ -7,9 +7,9 @@
  * ÷3.35 折算，作为各种廉价估算路径的**保守下限**（与真实分词器的偏差
  * 有界：中文≈持平略高、英文高约 20%——高估方向对阈值判定安全）。
  *
- * 消费方：读口 `preferEstimate` 分支（压缩评估，2026-09-29）、api 基线的
+ * 消费方：读口 `preferEstimate` 分支（压缩评估）、api 基线的
  * 增量估算下限（estimateAnchoredDelta）。先例：mock 上报口径的
- * 「一字≈一词元 + 其余 ÷3.35」同族思路（RULE 真机验收条）。
+ * 「一字≈一词元 + 其余 ÷3.35」同族思路。
  *
  * @module domain/component/tokenizer/estimate-tokens-cjk-aware
  */

@@ -90,7 +90,7 @@ export const BackfillBaselineCheckpoints = {
     /**
    * 定位「首个空窗」的下标（`messages` 升序）。
    *
-   * 单查询替代原先从尾部逐条 `hasCheckpoint` 的倒扫（最坏 M 次 SQL 往返，
+   * 单查询而非从尾部逐条 `hasCheckpoint` 的倒扫（最坏 M 次 SQL 往返，
    * 而这段每轮发送都跑）。`findIndex` 命中不了时按「整表都是空窗」兜底
    * （宁可多补不可漏补）。
    */
@@ -189,15 +189,15 @@ export const BackfillBaselineCheckpoints = {
 
         // 头投影（id/seq/role/hidden，不解压 content）：本函数只需要消息 id 与
         // 顺序，而 `listBySession` 会把**含 hidden** 的全会话正文逐条解压——它在
-        // 每轮发送前都跑一次（run-agent-turn 的 backfill 阶段），大会话上正是
-        // 「用户消息落库要等几秒」的主源（2026-09-30 实锤）。
+        // 每轮发送前都跑一次（run-agent-turn 的 backfill 阶段），大会话上是
+        // 「用户消息落库要等几秒」的主源。
         const messages = await messageRepo.listMessageHeadersBySession(sessionId);
         if (messages.length === 0) {
             // 空会话恒无空窗。
             return { confirmedNoGap: true, gapMessageIds: [], record };
         }
 
-        // 弃权点（r3-run-4）：明确前移到定位空窗的那次单查询**之前**——
+        // 弃权点：明确前移到定位空窗的那次单查询**之前**——
         // 「入场即 aborted ⇒ 零定位查询」这条性质不能被稀释。
         if (signal?.aborted === true) {
             return empty;
@@ -222,19 +222,19 @@ export const BackfillBaselineCheckpoints = {
    * **连续前缀复核（TOCTOU 闭合）**：段 1 与段 2 之间可以有别的写插进来，
    * 典型是并发 `capture` 在空窗**中段**为某条消息建了点。gap 的起点若靠
    * 「最后一个 checkpointed id」单点收敛，那种情形下起点会后移 ⇒ 被跳过的
-   * 消息**永久**进不了空窗段（RULE r3-run-4 关心的那一类永久缺口）。
+   * 消息**永久**进不了空窗段（那一类永久缺口）。
    * ⇒ 这里从 gap 头开始逐条 `hasCheckpoint` 复核，**只在连续命中**时跳过，
    * 一旦遇到未命中就停下、之后全部照写 ⇒ 结构性免疫，且代价是 O(gap) 次读。
    *
-   * **已知失败面（OQ4 拍板=i 案：现状接受）**：段 1（事务外扫描）读到的
+   * **已知失败面（现状接受）**：段 1（事务外扫描）读到的
    * head 指针，**在段 2 落笔之前**可能被并发回滚 / 删除 GC 掉——那几条
    * message 行随之消失，`insertCheckpoint` 撞引用完整性就抛
    * `NOT_FOUND: Revision not found`。
    *
    * 这个失败面是**窄且响亮**的：窄在它只在「扫描与补写之间恰好有并发回滚/删除」
    * 这一条窗口里发生（同一会话的并发 GC），响亮在它**立即抛错**、整轮 backfill
-   * 中止，而不是静默写出一批指向幽灵消息的 baseline 快照——后者会造成 RULE
-   * r3-run-4 那种**永久缺口**，那才是真正不可接受的。所以按 i 案保留响亮失败，
+   * 中止，而不是静默写出一批指向幽灵消息的 baseline 快照——后者会造成那种
+   * **永久缺口**，那才是真正不可接受的。所以保留响亮失败，
    * 不加 best-effort 吞错、不加存在性预检（预检只是把同一个窗口从「写时」挪到
    * 「查时」，并不真正消除它）。调用方按普通失败重试即可：backfill 幂等，
    * 下轮重新扫描拿到的是收敛后的空窗段。
@@ -261,7 +261,7 @@ export const BackfillBaselineCheckpoints = {
 
         const now = Date.now();
         for (let i = start; i < gap.length; i++) {
-            // 弃权点（r3-run-4）：同款，提前退出。**中途退出保留已写部分是有意的**——
+            // 弃权点：同款，提前退出。**中途退出保留已写部分是有意的**——
             // backfill 幂等（insertCheckpoint 不覆盖已有行），下轮补齐剩余空窗即可。
             if (signal?.aborted === true) {
                 return { confirmedNoGap: false };
@@ -280,7 +280,7 @@ export const BackfillBaselineCheckpoints = {
    * - 如果会话里没有任何 checkpoint，则从第一条消息开始全部补。
    * - 没有任何 message 或没有任何 live 文件时是空操作（`confirmedNoGap=false`：
    *   无 live 文件时无法建点也无法验证空窗，不算「确认」）。
-   * - r3-run-4：传 `signal` 时在扫描与补写前检查并提前退出，提前退出返回
+   * - 传 `signal` 时在扫描与补写前检查并提前退出，提前退出返回
    *   `confirmedNoGap: false`——**中断态绝不能被当成「确认无空窗」**，否则调用方
    *   会把游标写到 count，下一轮判定短路成「已确认」，剩下的空窗永远补不上。
    *   已 insert 的行随事务提交留下且不可覆盖（幂等），下轮接着补。

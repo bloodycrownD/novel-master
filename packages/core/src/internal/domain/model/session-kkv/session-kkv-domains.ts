@@ -27,7 +27,7 @@ export const SESSION_KKV_DOMAIN_BACKFILL_CURSOR = "backfill_cursor" as const;
  *
  * 纯展示派生值：run 收尾时写一次，冻结态（含跨重启水合）读它拼速率段；
  * 行缺失/损坏即省略速率段，不影响任何账本语义，也不做兜底造数。
- * 置位与手动压缩清 `rule_snapshot` + `file_cache`（2026-10-05 起手动压缩按
+ * 置位与手动压缩清 `rule_snapshot` + `file_cache`（手动压缩按
  * `trigger:"manual"` 清两域、自动压缩不清，见 run-compaction 头注释），本域不受
  * 其影响（上次生成的速率与工作区缓存无关）；会话删除走 `clearSession` 整表清。
  */
@@ -40,7 +40,7 @@ export const STREAM_METRICS_FINAL_RATE_KEY = "finalRate" as const;
  * prompt_tokens 域：最近一次 completed run 的 API prompt 占用（JSON，见
  * `domain/repo/tokenizer/session-api-prompt-token-store`）。
  *
- * 治本点：API 口径的 `promptTokens` 原先只存在进程内 Map，重启即丢——
+ * 治本点：API 口径的 `promptTokens` 若只存进程内 Map 则重启即丢——
  * 同一读口（`resolveCurrentPromptTokens`）重启前报 API 值（无 `~`）、
  * 重启后跌回本地估算（带 `~`），显示与压缩判定双双跳口径。落 session KKV
  * 后重启仍读到同一份 API 值。
@@ -79,7 +79,7 @@ export const TOKEN_CHUNKS_CACHE_KEY = "chunkCache" as const;
  * 数块）并回填；失效口径：**新增含 tool_use 的消息 / 编辑消息 / 删除消息 /
  * 回滚截断 / 会话导入清缓存**（message.service 与 rollback/import 的既有
  * 失效挂点旁路）；hide/show 不失效（含 hidden 口径下可见性变化不改变计数）。
- * **失效写法是哨兵空串 `""` 而非 delete**（cr-fix-spec-r2 s3/B-1）：读口
+ * **失效写法是哨兵空串 `""` 而非 delete**：读口
  * 回填前复核「原值是否仍等于 miss 时所见」，防现算期间失效被陈旧回写
  * 覆盖；`Number.parseInt("")` = NaN 天然当 miss。纯加速数据：行丢失只
  * 退化性能（下次现算），残留不造成错误读数的责任在失效挂点。会话删除

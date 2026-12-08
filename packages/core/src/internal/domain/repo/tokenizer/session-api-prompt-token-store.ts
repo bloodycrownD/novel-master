@@ -1,8 +1,8 @@
 /**
  * 会话级 API prompt 占用的持久化存取层：session KKV 编解码 + 进程内热层。
  *
- * 解决的问题：API 返回的 `promptTokens`（精确口径）原先只存在模块级 Map
- * （{@link sessionApiPromptTokenCache}），进程一退就丢。同一个读口
+ * 解决的问题：API 返回的 `promptTokens`（精确口径）不能只存模块级 Map
+ * （{@link sessionApiPromptTokenCache}）——进程一退就丢。同一个读口
  * （`resolveCurrentPromptTokens`）重启前返回 API 值（`estimated:false`、
  * 标签不带 `~`），重启后 miss 跌回本地估算（带 `~`、且不数 tools 段），
  * 显示与压缩阈值判定双双跳口径。
@@ -21,7 +21,7 @@
  * 不存在缺 `atMs` 的旧行，退化成 0 会让时效判据失真）；可选指纹 `savedModelId`
  * 与可选增量锚点 `anchorSeq` 缺失/非法即省略该键（老行照常解析、无需迁移）。
  *
- * **曾经多带的两个可选加固字段（run 身份、写入时的末尾消息 seq）已移除**——它们
+ * **值里已不带两个可选加固字段（run 身份、写入时的末尾消息 seq）**——它们
  * 实查为零读取方：只有写入、序列化搬运与测试断言，没有任何生产代码读出来做判断
  * （读口命中判定只看 `savedModelId` 指纹）。解析走「只解构已知键」的写法，**未知
  * 键一律静默忽略**：旧行照样能解析出 `{promptTokens, atMs, savedModelId?}`，既不
@@ -44,11 +44,11 @@ const log = LogFactory.create("tokenizer.session-api-store");
  * 未来若加 TTL）使用；`savedModelId` 是指纹字段，缺失时消费方按
  * 「无指纹可比对」的兼容路径处理。
  *
- * `anchorSeq` 是采样时刻提示词已含的末条消息 seq（增量锚点，2026-09-29
- * 加）：读口命中 API 值时用它把「采样之后追加的消息」折成增量估算加回去
+ * `anchorSeq` 是采样时刻提示词已含的末条消息 seq（增量锚点）：
+ * 读口命中 API 值时用它把「采样之后追加的消息」折成增量估算加回去
  * （metric 基线+增量同款语义）。agent-runner 每 step 请求完成后回锚写入。
- * 与此前被移除的「写入时末尾消息 seq」加固字段不同——那个是零读取方的
- * 死字段，这个有真实消费方（读口 delta 估算）。老行没有该键 → 读口 delta
+ * 与「写入时末尾消息 seq」加固字段（已移除，零读取方）不同——这个有真实消费方
+ * （读口 delta 估算）。老行没有该键 → 读口 delta
  * 按 0 处理，值原样使用。
  */
 interface SessionApiPromptTokenEntry {

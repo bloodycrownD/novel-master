@@ -2,7 +2,7 @@
  * Agent 注册表管理器（裁定五下沉：实现宿主；应用侧类型仍是 api/service/agent/port 的
  * {@link AgentRegistryService}，本类结构满足该端口，装配链直接产出管理器实例）。
  *
- * 两层合并与 general 规则的单一归属（变更点 31 / §3.4）：清单 =
+ * 两层合并与 general 规则的单一归属：清单 =
  * 全局 ∪ 项目层文件，项目层条目按展示名覆盖全局层（判据 = 文件内 name
  * 展示名相同，同技能域覆盖同构）；`general` 固定排在 listAgentIds 首位
  * （空值回落目标）；registry.delete 只拒删 valid 的 general（invalid 可删，

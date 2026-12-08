@@ -114,7 +114,7 @@ export interface AgentTurnRuntimePort extends AgentRunRuntimePort {
      * 工作区 agent 注册表管理器（裁定五下沉：实现宿主，Pick 三读口与
      * {@link AgentRunRuntimePort} 的窄声明兼容——test 树结构 mock 免私有字段约束）。
      * `runChildAgent` 装配子 agent 时需要 `list()` 拿可选 name、需要
-     * `createSubSession` 建子 session（P0-3）。
+     * `createSubSession` 建子 session。
      */
     readonly agentRegistry: Pick<AgentRegistryManager, "list" | "listAgentIds" | "get">;
     /**
@@ -456,8 +456,8 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
     /**
      * Appends a user message (optional) and runs the agent loop (streaming via event bus).
      *
-     * **abort 注册前移（2026-09-30 实锤，用户报「发送期间无法终止」）**：controller
-     * 原先直到 runner 起步前才注册，中间隔着 backfill / resolve / append / capture /
+     * **abort 注册前移**：controller
+     * 若直到 runner 起步前才注册，中间隔着 backfill / resolve / append / capture /
      * 技能预算等**整段前奏**（大会话上是秒级）——期间 `agentAbortRegistry.abort(sessionId)`
      * 找不到 controller，`stopRun` 返回 false 把停止意图**整个丢掉**（不是延迟，是丢），
      * 用户体感就是「点了停止没反应，然后它照旧开始生成」。现在从函数入口就注册：
@@ -507,11 +507,10 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
              * 本次 run 期间 core 是否已发过**真实 runId** 的终态事件（FINISHED/FAILED）。
              *
              * 这是 catch 里「要不要补发 FAILED(runId:'')」的**唯一**判据，比 spec 的
-             * `!runnerEntered` 守卫更强一档：r3-run-2 把 STARTED 下移到 agent-runner 主 try
-             * 紧前后，`runnerEntered=true` 与「STARTED 真的发出去了」之间还夹着一小段
-             * runner 自身的前置 IO（`savedModels.findById` / preferences 读）。那段抛错时
-             * STARTED 与 FAILED 都还没发，若只看 `runnerEntered` 就会一个终态都不发
-             * ——正是 r3-run-2 要消灭的 refcount 永久泄漏换个位置复发。
+             * `!runnerEntered` 守卫更强一档：`runnerEntered=true` 与「STARTED 真的发出去了」
+             * 之间还夹着一小段 runner 自身的前置 IO（`savedModels.findById` / preferences 读）。
+             * 那段抛错时 STARTED 与 FAILED 都还没发，若只看 `runnerEntered` 就会一个终态都不发
+             * ——refcount 永久泄漏换个位置复发。
              *
              * 判据用「有没有发过」而不是「有没有发 STARTED」：STARTED 与终态在
              * agent-runner 内部是同生共死的（主 try 的 catch 必发 FAILED），而
@@ -560,7 +559,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
              *
              * 判据一（终态补发，看 `runnerEmittedTerminal`）：core 全程没发过真实 runId
              * 的终态——前奏抛错、或 runner 自身的前置 IO 在 STARTED 之前就炸了
-             * （r3-run-2 把 STARTED 下移后新开的那一小段窗口）——都补发 FAILED(runId:'')
+             * （STARTED 下移后新开的那一小段窗口）——都补发 FAILED(runId:'')
              * 让双端走既有收口链路（composer 解锁 / 错误提示 / refcount 收敛）。
              * 反之 agent-runner 主 try 的 catch 已发过一条**真实 runId** 的 FAILED，
              * 此处绝不补发——否则同一次失败出两条 FAILED、双端双弹 toast。
@@ -592,22 +591,20 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                 throw error;
             };
 
-            // 前奏停止检查点（2026-09-30 真机实锤，用户连点 15 次停止需等 11s 前奏跑完
-            // 才在 loop_start 兑现）：前奏各阶段之间检查根 scope 的 reason，命中即跳过剩余
+            // 前奏停止检查点：前奏各阶段之间检查根 scope 的 reason，命中即跳过剩余
             // 前奏、返回合成 cancelled 结果。合成结果与 runner loop_start 取消路径同款；runner
             // 从未起步，故不发 RUN_STARTED，但**发一条 FINISHED(runId:'') 收口**
-            // （r3-run-1：此前不补这条，desktop 前奏取消会让 refcount 永久泄漏、
-            // 转录冻结永久挂起；mobile 靠 .then 手工补丁——双端都在事件系统之外打补丁，
-            // 现在统一收敛到事件路线）。
+            // （不补这条的话，desktop 前奏取消会让 refcount 永久泄漏、
+            // 转录冻结永久挂起）。
             //
-            // 检查点分布（r3-run-3/run-4 补全覆盖）：
+            // 检查点分布：
             //   ⓪ backfill 之前 —— 这次发送**根本没发生**（用户消息未落库），见下；
             //   ① append+capture 之后 —— 消息已落库，停止不改变「本次发送已发生」；
             //   ② agentRegistry.list() 之后 / skills 装配之后 / runner.run 之前。
 
-            // 收口 try（r3-run-1 步骤 2）：从 backfill 到 `runner.run` 全程包起来。
+            // 收口 try：从 backfill 到 `runner.run` 全程包起来。
             //
-            // 为什么必须包：这段前半（前奏）在改动前**没有**任何 try，是真实抛错出口。
+            // 为什么必须包：这段前半（前奏）若没有任何 try，就是真实抛错出口。
             // 抛错时双端只看到 reject——desktop main 的 refcount 无人收敛（后续全部
             // AGENT_BUSY）、renderer 的 uiRunning 永久 true（停止按钮卡死、composer
             // 锁住）。补一条 FAILED(runId:'') 后，双端走与真实 FAILED 完全相同的收口
@@ -618,17 +615,16 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
             // 漏一处就双发）。合到一个 catch 后，`!runnerEntered` 成为**唯一**的补发
             // 判据——不变式「抛错 ⇒ 恰好一条 FAILED」在结构上就只剩一个出口。
             // 行为与 spec 的两段式等价：前奏抛错不发 onRunFailed、runner 期抛错发
-            // onRunFailed 且不补发 FAILED('')。子 run 侧（runChildAgent）的同款包装
-            // 由 r3-run-3 落。
+            // onRunFailed 且不补发 FAILED('')。子 run 侧（runChildAgent）有同款包装。
             try {
-                // 检查点⓪（r3-run-4）：backfill **之前**的第一道。
+                // 检查点⓪：backfill **之前**的第一道。
                 //
                 // 命中它意味着「这次发送根本没发生」——用户消息尚未 append、没有
                 // checkpoint、没有任何落库痕迹。这与 ①② 的语义差一档：①② 停在一段已经
                 // 追加了用户消息的链上，停止不改变「本次发送已发生」的事实（undo_send 可
                 // 回收）；⓪ 命中时连消息都没有，所以面板上什么都不该出现。
                 //
-                // 与 r3-run-1 的联动（重要，勿改）：⓪ 命中同样要发 FINISHED(runId:'')
+                // 联动（重要，勿改）：⓪ 命中同样要发 FINISHED(runId:'')
                 // 收口——双端（desktop refcount / composer 解锁、mobile 单元 settle）拿到的
                 // 是同一个「run 已结束」事实。settle 之后 desktop 走 reloadMessages，**它会
                 // 拿回旧的消息列表，这是正确行为而不是 bug**：⓪ 的定义就是「没发送过」，
@@ -641,11 +637,11 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                     return Result.ok(entryCancelled);
                 }
 
-                // S-13 扩展：每轮发送开头都尝试 backfill 一下历史空窗消息。Step 9 之后新消息
+                // 每轮发送开头都尝试 backfill 一下历史空窗消息。新消息
                 // 在源头就有 baseline 了，但旧会话里可能还留着没有 checkpoint 的历史消息——
                 // 这里幂等地补齐，确保 undo_send 始终能找到可回滚点。已有 checkpoint 的消息不动。
                 stage = "backfill-baseline-checkpoints";
-                // 传根 scope（r3-run-4）：这段扫描是大会话上秒级的第一站，
+                // 传根 scope：这段扫描是大会话上秒级的第一站，
                 // 用户在这段窗口按停止时在扫描循环内提前退出，而不是被逼着等它跑完。
                 await runtime.messageCheckpoint.backfillMissingBaselines(scope.sessionId, scope.projectId, rootScope);
 
@@ -660,10 +656,9 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                 }
                 if (!hasInput && allowResumeWithoutInput) {
                     stage = "resume-check-last-message";
-                    // 只判末条角色：tail(1) 单行读（含 hidden，与全量末条同义）。原先是全量
-                    // listBySession——含 hidden 整表解压，压缩会话上秒级（2026-09-30 真机
-                    // 实锤 ~4s：续跑/「继续」按钮每轮白付，且这段前奏无停止观察点，用户
-                    // 连点停止无响应）。
+                    // 只判末条角色：tail(1) 单行读（含 hidden，与全量末条同义）。不用全量
+                    // listBySession——含 hidden 整表解压，压缩会话上秒级，且这段前奏无停止
+                    // 观察点，用户连点停止无响应。
                     const tailRead = await runtime.messages.listBySessionTail(scope.sessionId, {limit: 1}, {checkpoint: () => rootScope.checkpoint()});
                     // p26 门⑦边界登记（总纲 §五例外 7a）：throw 喂本函数 catch 的统一收口漏斗
                     // （前奏期唯一终态事件出口）——直接改 return Result.err 会跳过 catch 的
@@ -805,11 +800,11 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                         name: "append-user-message",
                         execute: async () => {
                             const appended = await runtime.messages.append(scope.sessionId, "user", TextBlocks.of(trimmed), mergedAttachments.length > 0 ? {attachments: mergedAttachments} : undefined);
-                            // S-13 治本：每条新 user 消息都写 baseline checkpoint，确保后续步骤失败时
-                            // undo_send 仍有可回滚点。原先仅在 user_ops 附件非空时才 capture，
-                            // 导致普通纯文本 chat 路径无 baseline，undo_send 时 targetTree 空 → 删光工作区。
+                            // 每条新 user 消息都写 baseline checkpoint，确保后续步骤失败时
+                            // undo_send 仍有可回滚点。若仅在 user_ops 附件非空时才 capture，
+                            // 普通纯文本 chat 路径无 baseline，undo_send 时 targetTree 空 → 删光工作区。
                             // 这里把不变式上提到源头（所有 user append 统一走同一 capture）。
-                            // 步骤已知失败沿 Result 回传（四期门⑦），协调器触发逆序补偿。
+                            // 步骤已知失败沿 Result 回传，协调器触发逆序补偿。
                             if (!appended.ok) return Result.err(appended.error);
                             checkpointAnchorMessageId = appended.value.id;
                             await options?.onUserMessageAppended?.();
@@ -868,7 +863,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                 // 跑完剩余前奏（校验 / 子代理名单 / 技能装配）才兑现。
                 const afterAppendCancelled = preludeAbortResult(rootScope);
                 if (afterAppendCancelled != null) {
-                    // 同检查点②：先发 FINISHED('') 再返回合成 cancelled（r3-run-1 步骤 1）。
+                    // 同检查点②：先发 FINISHED('') 再返回合成 cancelled。
                     // 此处用户消息已落库，但本次 run 没跑过任何 step，delta 一条都没有——
                     // desktop 侧靠「runId==='' 强制全量 reload」把这条消息捞回面板。
                     AgentTurnRunner.publishPreludeRunFinished(runtime, scope);
@@ -893,7 +888,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                     return Result.err(validation.error);
                 }
 
-                // 预算候选子代理名单（变更点 31：清单 = 两层文件合并，项目层按展示名
+                // 预算候选子代理名单（清单 = 两层文件合并，项目层按展示名
                 // 覆盖全局）：valid 条目才参与——invalid 文件不进 task 候选文案（否则
                 // 模型调用后才报未找到）。mode !== "primary" 排除主 agent、排除当前
                 // agent 自身防自递归。内置 general 永远 mode:"subagent"，排除自身后
@@ -902,7 +897,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                 // 这里不单独注册 task，只把 callable 塞进下方 toolCtx.subagent.callableAgents 供 description lambda 读。
                 const allDefs = (await runtime.agentRegistry.list(scope.projectId)).filter((e) => e.kind === "valid").map((e) => e.def);
 
-                // 检查点③（r3-run-4，:565 之后）：`agentRegistry.list()` 是前奏尾段的
+                // 检查点③（:565 之后）：`agentRegistry.list()` 是前奏尾段的
                 // 第一件真 IO 活（拉全部 agent 定义），大会话上窗口不小。停在这里比跑完
                 // 后续的 registry resolve + 技能预算装配再兑现快一大截。
                 // 语义与①相同（用户消息早已 append 落库），终态同款 FINISHED('')。
@@ -917,7 +912,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                     description: d.description
                 }));
 
-                // A-14 path policy（Step 8 接线，spec §3.3）：allowedPaths 按节点位置生成；
+                // A-14 path policy（spec §3.3）：allowedPaths 按节点位置生成；
                 // vfs 换装 FilteringVfsService（主闸），ToolPathPolicy 以同一集合做第二道。
                 const allowedPaths = AgentAllowedPaths.build(scope.projectId, scope.sessionId);
                 const vfs = new FilteringVfsService(runtime.vfs(), allowedPaths);
@@ -936,7 +931,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                 if (!skillsAssembled.ok) return finishTurnFailure(skillsAssembled.error);
                 const skillsCtx = skillsAssembled.value;
 
-                // 检查点④（r3-run-4，:577 之后）：`assembleSkillsToolContext` 里的
+                // 检查点④（:577 之后）：`assembleSkillsToolContext` 里的
                 // `effectiveSkills` 是前奏尾段的另一件实打实的 IO（读 KKV + 解析技能目录），
                 // 与上面的 list() 之间是真实的秒级窗口——真机上「发送后立刻停止」的停止
                 // 意图多半就落在这两步里，必须在这里就被兑现，而不是等 runner 起步后由
@@ -1022,7 +1017,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                         parentSignal,
                         callableAgents: callable,
                     },
-                    // A-14 path policy（Step 8 接线）：与 vfs 的 FilteringVfsService 同一集合——
+                    // A-14 path policy：与 vfs 的 FilteringVfsService 同一集合——
                     // ToolPathPolicy 第二道闸，越界 tool input 报 TOOL_FORBIDDEN。
                     allowedPaths,
                 };
@@ -1044,8 +1039,8 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                 // 秒级窗口（大会话），命中即在此收尾、不注册 streamRegistry（零清理负担）。
                 const preRunnerCancelled = preludeAbortResult(rootScope);
                 if (preRunnerCancelled != null) {
-                    // 先发 FINISHED('') 再返回合成 cancelled——双端据此收口（r3-run-1
-                    // 步骤 1）。顺序不能反：事件同步分发，返回前事件必须已落到订阅方。
+                    // 先发 FINISHED('') 再返回合成 cancelled——双端据此收口。
+                    // 顺序不能反：事件同步分发，返回前事件必须已落到订阅方。
                     AgentTurnRunner.publishPreludeRunFinished(runtime, scope);
                     return Result.ok(preRunnerCancelled);
                 }
@@ -1157,13 +1152,13 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
      * 前奏期「检查点命中」的唯一终态出口：发 `EVENT_AGENT_RUN_FINISHED` 后调用方
      * 返回合成 cancelled 结果。
      *
-     * payload 硬约束（r3-run-1 步骤 1，改动前先读这段注释）：
+     * payload 硬约束（改动前先读这段注释）：
      * - `runId: ''`——runner 从未起步，没有真实 runId。前奏终态与真实终态在下游
      *   靠这个「空串」区分（mobile manager 已有 `runId === ''` 放行分支）。
      * - `vfsMutated: false`——**硬约束**。desktop `ShellNavProvider.tsx:341` 按
      *   `vfsMutated !== true` 早退，填 true 会误刷整棵工作区树；前奏期也确实没跑过
      *   任何 tool 轮。
-     * - sessionId/projectId 取本次 run 的 scope（子 run 走 r3-run-3 的同款出口，
+     * - sessionId/projectId 取本次 run 的 scope（子 run 走同款出口，
      *   传 childSessionId / parentProjectId）。
      *
      * 不变式：`runAgentTurn` 返回 cancelled ⇒ 恰好一条 FINISHED('')。
@@ -1215,7 +1210,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
     },
 
     /**
-     * `runChildAgent` 内部装配：递归派生子 agent runner（P0-2 / P0-3 / P0-4 / P1-6）。
+     * `runChildAgent` 内部装配：递归派生子 agent runner。
      *
      * 不抛 "暂未实现" ——本函数是 `task` 工具 `runChildAgent` 闭包背后的真正实现：
      * - VFS（工作区共享）：子 agent `toolCtx.vfs = new FilteringVfsService(runtime.sessionVfs(projectId, parentSessionId), allowedPaths)`
@@ -1225,12 +1220,12 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
      * - 规则快照隔离：ChatAgentSession 构造时第三位传 parentSessionId（规则评估按父
      *   工作区），第四位 kkvScopeSessionId 走默认值=自身（rule_snapshot / file_cache
      *   存子 session 自己的 KKV）。
-     * - abort 派生（P1-6）：子 scope 以父 scope 为 parent 派生（等价 `parentScope.fork()`；
+     * - abort 派生：子 scope 以父 scope 为 parent 派生（等价 `parentScope.fork()`；
      *   额外带 controller 供 agent 门面做所有权登记），父 abort → 子以 `"parent"` 级联，
      *   子退出/完成不反向影响父。
-     * - registry（P1-10）：`AgentTools.resolveRegistry(baseRegistry, def, { depth: parentDepth + 1 })`；
+     * - registry：`AgentTools.resolveRegistry(baseRegistry, def, { depth: parentDepth + 1 })`；
      *   孙 agent（depth >= 2）强制 deny task。
-     * - 装配期 vs run 期（P0-2）：`assembleAgentRunnerDeps({ ..., includeCompactionOrchestrator: false })`
+     * - 装配期 vs run 期：`assembleAgentRunnerDeps({ ..., includeCompactionOrchestrator: false })`
      *   是装配期字段，不在 `AgentRunOptions`。
      */
 // nm-style: keep-local — 子 run 生命周期状态机：childAbortScope 的 tryRegister claim / 反注册、streamHandle 所有权、两道前奏检查点绑成一条链，且整段经 subagent 闭包递归到孙代理；内联进 toolCtx 对象字面量会把同一份 claim/清理状态拆进匿名递归闭包。
@@ -1251,7 +1246,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
         const {runtime, parentProjectId, parentSessionId, parentDepth, parentScope, def, childSessionId, opts, allowedPaths} = args;
         const childDepth = parentDepth + 1;
 
-        // 子 run 的 scope（终态事件的 payload 归属用，r3-run-3）：
+        // 子 run 的 scope（终态事件的 payload 归属用）：
         // sessionId = 子会话自己，projectId = 父会话的项目（子代理共享父工作区）。
         // 与主 run 的 scope 语义对齐，只是 projectId 来自 parentProjectId 而非父
         // sessionId —— 子 run 的 FINISHED('') 必须归属子会话，否则 mobile 子会话页
@@ -1261,9 +1256,9 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
             projectId: parentProjectId,
         };
 
-        // abort 派生（P1-6）：子 agent 退出/完成不应反向影响父 scope。
+        // abort 派生：子 agent 退出/完成不应反向影响父 scope。
         //
-        // r3-run-3 前移：本块原先位于 VFS 装配之后，与下面 `try` 里的 register 之间
+        // 本块与下面 `try` 里的 register 之间
         // 隔着 baseRegistry 装配 + `agentRegistry.list()`（拉全部 agent 定义）+
         // registry resolve + 技能预算——这段窗口内子 scope 还没建好、子
         // 会话页的停止按钮找不到 controller，停止意图**整个丢掉**（不是延迟）。
@@ -1287,8 +1282,8 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
          */
 
         // 子 run controller 挂进 registry，让外部（子会话页停止按钮）能按 childSessionId
-        // 中断子 run。r3-run-3 前移：register 从「装配全部完成之后」提到所有前奏 IO
-        // 之前（紧跟上面 childAbortScope 块），并保持 register 起就纳入 try/finally
+        // 中断子 run。register 在「所有前奏 IO
+        // 之前」（紧跟上面 childAbortScope 块），并保持 register 起就纳入 try/finally
         // 包络——覆盖中间每一个 await（list / skills / session.append）抛错的路径，
         // 否则那些 await 一抛错 finally 不执行，registry 留下孤儿 controller。
         // finally 反注册带所有权比对，防误删新 run 的 controller / partial。形态对齐 runAgentTurn。
@@ -1312,13 +1307,13 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                 }));
             }
 
-            // 子检查点①（r3-run-3）：register 之后、`agentRegistry.list()` 之前。
+            // 子检查点①：register 之后、`agentRegistry.list()` 之前。
             //
             // 位置与主 run 的检查点③同构（「list 之前」），并且刻意排在
             // `streamRegistry.register` **之前**——命中即返回，不给子会话页留下一个
             // 永远等不到 delta 的空 partial 条目，零清理负担。
             //
-            // 为什么要先发事件再返回（r3-run-1 规则）：子会话页的 in-flight 计数、
+            // 为什么要先发事件再返回：子会话页的 in-flight 计数、
             // 停止按钮状态、只读态都靠事件收口，不发 = 子会话页永久卡在「运行中」。
             const childPreListCancelled = preludeAbortResult(childAbortScope);
             if (childPreListCancelled != null) {
@@ -1333,7 +1328,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
             // task 由 resolve deny）。
             const baseRegistry = new ToolRegistry<BuiltinToolContext>();
             BuiltinTools.register(baseRegistry);
-            // 预算候选子代理名单（变更点 31）：两层清单 valid 条目、mode !== "primary"、
+            // 预算候选子代理名单：两层清单 valid 条目、mode !== "primary"、
             // 排除子 agent 自身。invalid 文件不进候选文案。
             // task 是否对 LLM 可见由下方 AgentTools.resolveRegistry 的 depth 判断控制（depth>=2 deny）。
             const childAllDefs = (await runtime.agentRegistry.list(parentProjectId)).filter((e) => e.kind === "valid").map((e) => e.def);
@@ -1356,7 +1351,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
             if (!skillsAssembled.ok) return Result.err(skillsAssembled.error);
             const skillsCtx = skillsAssembled.value;
 
-            // 子检查点②（r3-run-3）：技能预算之后、`session.append(prompt)` 与
+            // 子检查点②：技能预算之后、`session.append(prompt)` 与
             // `runner.run` 之前。与①同款：命中即发 FINISHED('') 再返回合成 cancelled。
             // 插在这里是因为它是子 run 前奏最后一段实打实的 IO（effectiveSkills 读
             // KKV + 解析技能目录），真机上「子会话页点停止」多半就落在这段窗口。
@@ -1462,11 +1457,11 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                     parentSignal: childAbortScope.signal,
                     callableAgents: callable,
                 },
-                // A-14 path policy（Step 8 接线）：allowedPaths 与主装配点同一份（透传）。
+                // A-14 path policy：allowedPaths 与主装配点同一份（透传）。
                 allowedPaths,
             };
 
-            // 装配期 false：子 agent run 不走压缩编排（P0-2）。
+            // 装配期 false：子 agent run 不走压缩编排。
             // 排障插桩：子 run 的 toolCtx 对账点。
             searchLog.info("toolCtx 构造完成", {
                 point: "child",
@@ -1525,7 +1520,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
             // 句柄为 undefined = 子检查点①命中（streamRegistry.register 之前就返回了）
             // 或前奏抛错。此时**不能**反注册：unregister 在 handle 省略时按「不带所有权
             // 比对直接删」处理，会误删同 childSessionId 上别的 run 的 partial。与主 run
-            // 的 finally 同款（r3-run-3 步骤 3）。
+            // 的 finally 同款。
             if (streamHandle != null) {
                 runtime.streamRegistry?.unregister(childSessionId, streamHandle);
             }

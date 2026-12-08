@@ -14,14 +14,12 @@
  * - 突变路径（write/edit 的 `path`、fs rm/rmdir/mkdir/mv/cp 的 `path`/`from`/`to`）
  *   走严格口径 {@link isMutationPathAllowed}——只认自身命中前缀。fs rm 对目录
  *   自动递归删除，祖先目录在 inner 没有「目录冲突」可兜，宽口径放行会让
- *   `rm /projects` 删穿兄弟会话与项目整树（独立复审实证，2026-12-05）。
+ *   `rm /projects` 删穿兄弟会话与项目整树。
  * 只要有一条越界就拒绝。`allowedPaths === undefined` 表示不限制（向后兼容）。
  *
- * Step 8 起智能体链路已接线（`run-agent-turn.ts` 主/子两处装配注入
+ * 智能体链路已接线（`run-agent-turn.ts` 主/子两处装配注入
  * `AgentAllowedPaths.build(...)`），主闸是 `ctx.vfs` 上的 `FilteringVfsService`
- * （越界读写报 VFS_FORBIDDEN），本模块是第二道。历史的三处缺口（`..` 不解析、
- * 漏 `options.cwd`/`options.pathPrefix`、`filePath` 幽灵字段）均已修（清单在
- * `BuiltinToolContext.allowedPaths` 字段注释里收口为已修状态）。
+ * （越界读写报 VFS_FORBIDDEN），本模块是第二道。
  *
  * @module domain/component/tool/tool-path-policy
  */
@@ -123,8 +121,8 @@ export const ToolPathPolicy = {
    * delete 没有目录冲突可兜，必须在第二道闸按严格口径拒（主闸
    * `FilteringVfsService` 的 requireOwn 同款口径）。
    *
-   * nm-style: keep-public — 严格口径是「读宽突变严」安全不变量的具名判据
-   * （2026-12-05 独立复审），与 {@link isPathAllowed} 构成策略对象的成对口径；
+   * nm-style: keep-public — 严格口径是「读宽突变严」安全不变量的具名判据，
+   * 与 {@link isPathAllowed} 构成策略对象的成对口径；
    * 单测按判据级逐条钉边缘语义（段边界伪前缀 / 祖先链双向拒 / 未配置放行），
    * `check` 只是组合入口——内联会把可 {@link} 引用的安全判据埋进组合方法，
    * 判据级契约测试也随之失位。

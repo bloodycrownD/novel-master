@@ -15,8 +15,7 @@ export const AgentTools = {
    * 三层过滤：
    * 1. 用户 policy：无 tools → 全量；allow → 只留名单；deny → 去掉名单。
    * 2. 硬规则（覆盖 policy）：subagent 或 depth >= 2 → 摘 task
-   *    （子智能体不能再生子智能体；孙 agent 双保险）。变更点 32：`agent`
-   *    工具随定义文件化退役，摘除硬规则只余 task。
+   *    （子智能体不能再生子智能体；孙 agent 双保险），摘除硬规则只余 task。
    * 3. prompts.skillsEnabled === false → 摘 skill（技能索引注入随 D4 联动同关）。
    *
    * 用户在 tools.allow/deny 里配 task 是合法的，但对子智能体无效。

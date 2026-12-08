@@ -13,7 +13,7 @@ import type { WorkplaceRuleView } from "./workplace-rule-view.js";
 import type { SmartSortRule } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule.js";
 
 /**
- * 懒加载智能排序规则 provider（spec Step 6）：仅当存在 sortField='smart'
+ * 懒加载智能排序规则 provider：仅当存在 sortField='smart'
  * 的目录规则时才被调用（查表 + 编译），与排序消费端共用基线口径——是否
  * 启用由规则编译结果决定（core/B-1 后加载侧不做启用预过滤）；三端
  * runtime 经 {@link createWorkplaceService} 工厂默认组装，零逐端接线。
@@ -41,7 +41,7 @@ export interface WorkplacePersistBlock {
 /**
  * Workplace configuration and display operations for one workplace subtree.
  *
- * 统一路径模型（变更点 35）：无 scope 维度，服务绑定一个工作区根绝对路径
+ * 统一路径模型：无 scope 维度，服务绑定一个工作区根绝对路径
  * （{@link WorkplaceService.rootPath}），规则行以树内绝对路径为键（dir_rule 的
  * dir_path / file_rule 的 path），方法入参均为该坐标系下的绝对路径。
  */

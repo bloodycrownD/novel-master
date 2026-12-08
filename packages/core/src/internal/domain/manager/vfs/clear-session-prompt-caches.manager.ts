@@ -24,7 +24,7 @@ export const SessionPromptCaches = {
    * 但错误口径与置位**有意不同**：这里整体 try/catch 吞错 + `console.warn`
    * （best-effort）——调用时机是导入事务成功提交之后，文件已落库，缓存对齐失败
    * 只影响下一次提示词重评估，不应让导入报错；**置位**清空失败意味着会话状态
-   * 错乱，裸 await 上抛是刻意的（压缩自 2026-10-05 起同样吞错 warn——见
+   * 错乱，裸 await 上抛是刻意的（压缩侧同样吞错 warn——见
    * run-compaction 头注释，压缩侧的清域也是 best-effort）。
    */
     async clear(sessionId: string, sessionKkv: SessionKkvService): Promise<void> {
@@ -35,7 +35,7 @@ export const SessionPromptCaches = {
             // 全变，落库的旧占用若残留会在重启后被读回、按 api 口径参与阈值判定。
             await SessionApiPromptTokenEntry.invalidate(sessionKkv, sessionId);
             // 工具调用数缓存一并失效（导入可能带入含 tool_use 的消息，best-effort）。
-            // 写哨兵空串而非 delete（cr-fix-spec-r2 s3/B-1：读口回填前按原值复核，
+            // 写哨兵空串而非 delete（读口回填前按原值复核，
             // 哨兵与该协议配套）。
             await sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY, "");
         } catch (error) {

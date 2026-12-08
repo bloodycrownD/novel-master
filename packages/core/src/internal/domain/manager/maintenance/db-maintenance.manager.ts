@@ -1,9 +1,8 @@
 /**
  * 数据库维护（数据清理）服务：存储统计 + 缓存 GC/checkpoint/VACUUM 维护链路。
  *
- * 各端后台搬运任务已全部退役（消息正文解压/引用化回迁随 v1.5.40，blob 形态
- * 归一与 VFS 历史版本打包随 v1.5.41 第七轮）；历史库残留的失败兜底标记已无
- * 消费方（各任务入口均已退役），手动「数据清理」也不再顺带清标记（见
+ * 各端后台搬运任务均已删除；历史库残留的失败兜底标记已无
+ * 消费方，手动「数据清理」也不再顺带清标记（见
  * `runDatabaseMaintenance`）。
  *
  * @module domain/manager/maintenance/db-maintenance.service

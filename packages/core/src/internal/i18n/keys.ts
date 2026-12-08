@@ -1147,7 +1147,7 @@ const UI_MESSAGE_KEYS = [
     "ui.chat_config.theme_light",
     "ui.chat_config.theme_dark",
 
-    // chat_config：版本保留上限设置行（vfs-unified-path-rework Step 17；desktop WorkspaceSettingsView + mobile ProfileTab）
+    // chat_config：版本保留上限设置行（desktop WorkspaceSettingsView + mobile ProfileTab）
     "ui.chat_config.version_section",
     "ui.chat_config.version_retention_limit",
 
@@ -1863,10 +1863,10 @@ const UI_MESSAGE_KEYS = [
     "ui.notification.running_count",
     "ui.notification.running_hint",
 
-    // rich_document（rich-document webview 管线（r6-exemptions 桥接面盘点：1 处未立键，波 3-1 随第二座桥补齐））
+    // rich_document（rich-document webview 管线）
     "ui.rich_document.over_limit_hint",
 
-    // mermaid（mermaid 全屏浮层与桌面失败徽标（r6-exemptions 桥接面盘点：1 处未立键，随第二座桥补齐））
+    // mermaid（mermaid 全屏浮层与桌面失败徽标）
     "ui.mermaid.render_failed_badge",
 
     // menu：desktop 原生应用菜单/关于弹窗（波 4a D 线补键：shell-menu 其余 18 处 + 版本行 composed）

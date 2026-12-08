@@ -14,7 +14,7 @@
  *
  * 注意哦，这不是真正的 ACID 事务——回滚本身也可能失败。回滚失败时 `run()` 返回
  * `INFRA_ROLLBACK_DEGRADED`（根因挂 `cause`、回滚失败清单进 details），上层据此分级告警
- * （error-matrix-final R1：异常哨兵 CoordinatedWriteRollbackError 已退役，全函数纯 Result）。
+ * （全函数纯 Result，不抛异常哨兵）。
  *
  * @module domain/component/common/coordinated-write
  */
@@ -108,7 +108,7 @@ export class CoordinatedWrite {
 
     /** 注册一个步骤，返回 `this` 以便链式调用。 */
     register(step: WriteStep): this {
-        // 编程错误（API 误用）走 assert——error-matrix-final R1，TypeError 形态退役。
+        // 编程错误（API 误用）走 assert，不走 TypeError 形态的 throw。
         assert(step && typeof step.execute === "function", `CoordinatedWrite.register: 步骤 ${step?.name ?? "<匿名>"} 缺少 execute`);
         assert(typeof step.rollback === "function", `CoordinatedWrite.register: 步骤 ${step.name} 缺少 rollback`);
         this.steps.push(step);
@@ -125,7 +125,7 @@ export class CoordinatedWrite {
      *   4. 若回滚阶段出现任何失败，返回 `INFRA_ROLLBACK_DEGRADED`（根因挂 `cause`、
      *      清单进 details）；否则已知的步骤失败沿 `Result.err` 原样返回；根因是未知
      *      异常（非 AppError）时返回 `INFRA_UNEXPECTED_ERROR`（cause 透传，不伪装成
-     *      业务失败——error-matrix-final 矩阵：未知也走返回值）。
+     *      业务失败——未知也走返回值）。
      */
     async run(): Promise<Result<void, AppError>> {
         const executed: WriteStep[] = [];

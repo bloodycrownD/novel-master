@@ -28,7 +28,7 @@ export const ReplaceNotFoundError = {
    * 取字符串前 N 个字符的**原始文本**预览（formatter 侧做 JSON 转义展示）。
    *
    * Array.from 按码点拆分后再拼回，代理对（emoji）不会被从中间切断。
-   * 与退役的 hex 码点转储相比：中文引号 / HTML entity / 换行制表的差异
+   * 原始文本让中文引号 / HTML entity / 换行制表的差异
    * 同样显形，且 LLM 能直接照抄修正 oldString。
    */
     previewChars: (input: string): string => {

@@ -1,9 +1,9 @@
 /**
  * 技能文件路径合成（domain 级单源）。
  *
- * `/meta/skills` 根前缀、入口文件缺省值与相对路径受控解析原先只在
- * service 层（skills.service.ts），tool 层的同路径串行化分类器需要同一
- * 套口径——抽到这里供两层共用，防止出现第二份路径逻辑。
+ * `/meta/skills` 根前缀、入口文件缺省值与相对路径受控解析由
+ * service 层（skills.service.ts）与 tool 层的同路径串行化分类器共用——
+ * 单源在此，防止出现第二份路径逻辑。
  *
  * @module domain/component/skills/skill-paths
  */

@@ -35,7 +35,7 @@ export const VFS_VERSION_RETENTION_DEFAULT = 20;
  * {@link PREF_KEY_VFS_VERSION_RETENTION_LIMIT} 的统一读取口径：原始串 → 上限值。
  * 未设置（undefined）/ 非法值（非 ≥1 整数）一律回落默认 20——version-cleanup 与
  * 两端设置入口（desktop IPC 数字槽 / mobile ProfileTab）三处共用本函数，保证
- * 「设置行显示的值」与「清理实际生效的值」永不劈叉（变更点 41）。
+ * 「设置行显示的值」与「清理实际生效的值」永不劈叉。
  */
 export const VfsVersionRetention = {
     parse: (raw: string | undefined): number => {

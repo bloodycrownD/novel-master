@@ -106,7 +106,7 @@ export interface VfsService {
    * 删除路径（文件单删，目录按 `recursive` 整树删）。
    *
    * @param options.cleanupRules 传入 `true` 时，规则清理（workplace 纳入/目录规则按
-   *   被删路径前缀删，规则行与 VFS 行同一绝对路径坐标系——变更点 35 后无 scope 键）
+   *   被删路径前缀删，规则行与 VFS 行同一绝对路径坐标系，无 scope 键）
    *   与本删除落在同一事务：一起提交或一起回滚。
    */
     delete(path: string, options?: { recursive?: boolean; cleanupRules?: boolean }): Promise<Result<void, AppError>>;
@@ -126,7 +126,7 @@ export interface VfsService {
     hardDelete(path: string, options?: { recursive?: boolean }): Promise<Result<void, AppError>>;
 
     /**
-   * 单文件重命名/移动（单事务 UPDATE path + parent_path，版本行契约见变更点 15）。
+   * 单文件重命名/移动（单事务 UPDATE path + parent_path，版本行契约见 revision-aware）。
    *
    * @remarks
    * 是 rename 还是目录内部移动由服务端实现根据路径前缀判断：

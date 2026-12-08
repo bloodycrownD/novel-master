@@ -1,5 +1,5 @@
 /**
- * Default smart sort rule service（变更点 4：CRUD / 排序 / 重置进 manager/smart-sort-rule）。
+ * Default smart sort rule service。
  *
  * @module domain/manager/smart-sort-rule/smart-sort-rule.service
  */
@@ -45,15 +45,14 @@ interface SmartSortRuleServiceDeps {
 /** Smart sort rule service backed by the smart_sort_rule table. */
 export class DefaultSmartSortRuleService implements SmartSortRuleService {
     /**
-   * 绑**根连接**的仓储记忆化单例（c1 P2-5）。
+   * 绑**根连接**的仓储记忆化单例。
    *
    * `createRules` 每次调用都 new 一个 `SqliteSmartSortRuleRepository`，而后者
    * 持有一份自己的 `SqlTemplateParser`（`SqliteSmartSortRuleRepository` 内的
    * `private readonly parser`）——parser 的 `astCache`
    * （`infra/sql-template/parser.ts`）是**实例级**的，每次 new 就是一份空缓存，
    * `listOrdered` / `find` / `insert` / `update` 各自重新词法扫一遍模板。
-   * 改前 `deps.rules` 是**一个**绑根连接的长寿命仓储，缓存跨调用复用；改后
-   * `this.rules()` 每次都 new，把既有缓存抵消掉了。
+   * 不记忆化的话，`this.rules()` 每次都 new 会把既有缓存抵消掉。
    *
    * 根连接是长寿命的（service 整个生命周期不变），所以根连接上记忆化**零行为
    * 变化**：仓储无 per-call 可变状态，纯委托给 conn。

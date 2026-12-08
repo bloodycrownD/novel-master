@@ -3,8 +3,8 @@
  *
  * 紧凑记录形态：锚点表 `message_checkpoint` 每条消息一行、只记 record_hash；
  * 「树状态 → 版本号列表」存 `checkpoint_record`（payload 由
- * {@link CheckpointPayload} 编解码，同一棵树只存一份记录）。指针表
- * `message_checkpoint_file` 已退役——恢复按记录里的路径进行，不再有 entry 指针。
+ * {@link CheckpointPayload} 编解码，同一棵树只存一份记录）。
+ * 恢复按记录里的路径进行，没有 entry 指针表。
  *
  * @module domain/repo/message-checkpoint/message-checkpoint.port
  */
@@ -100,7 +100,7 @@ export interface MessageCheckpointRepository {
     /**
    * 找出会话内**最后一个**有 checkpoint 的消息 id（按 `chat_message.seq` 最大）。
    *
-   * 「定位首个空窗」的单查询原语——替代原先从消息尾部逐条 `hasCheckpoint`
+   * 「定位首个空窗」的单查询原语——而非从消息尾部逐条 `hasCheckpoint`
    * 倒扫（最坏 M 次 SQL 往返，而这段每轮发送都跑）。
    *
    * @returns `null` when the session has no checkpoint rows at all.

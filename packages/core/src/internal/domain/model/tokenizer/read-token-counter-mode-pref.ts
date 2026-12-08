@@ -37,7 +37,7 @@ export const TokenCounterModePref = {
         if (raw == null || raw === "" || raw === "auto") {
             return "auto";
         }
-        // `heuristic` 已从用户可选列表移除（spec 变更点 11），这里把旧数据归一化为 `auto`。
+        // `heuristic` 已从用户可选列表移除，这里把旧数据归一化为 `auto`。
         if (raw === "heuristic") {
             return "auto";
         }

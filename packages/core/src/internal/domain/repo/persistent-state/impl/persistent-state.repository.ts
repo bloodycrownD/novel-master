@@ -1,6 +1,6 @@
 /**
  * Default {@link PersistentState} backed by internal KKV
- * （变更点 4：工作区指针存取与失效副作用挂点进 manager/persistent-state）。
+ * （工作区指针存取与失效副作用挂点住 manager/persistent-state）。
  *
  * @module domain/manager/persistent-state/persistent-state.service
  */

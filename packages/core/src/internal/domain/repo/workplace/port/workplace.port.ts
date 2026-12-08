@@ -1,9 +1,9 @@
 /**
  * Workplace repository port (core-internal).
  *
- * 规则键随统一路径改形（变更点 35）：`workplace_dir_rule` 以 `dir_path`（目录绝对
+ * 规则键为统一路径形态：`workplace_dir_rule` 以 `dir_path`（目录绝对
  * 路径）、`workplace_file_rule` 以 `path`（文件绝对路径）为主键，与 vfs_entry 同一
- * 坐标系；原 `scope_key + logical_path` 双键退役。全部入参为**规范化绝对路径**
+ * 坐标系（无 `scope_key + logical_path` 双键）。全部入参为**规范化绝对路径**
  * （调用方负责 `Path.normalize`，仓储不再二次规范化）。
  *
  * @module domain/repo/workplace/workplace.port
@@ -41,7 +41,7 @@ export interface WorkplaceRepository {
     findFileRule(path: string): Promise<Result<WorkplaceFileRule | null, AppError>>;
 
     /**
-   * 同树前缀复制（变更点 35）：先清空 `toPrefix` 子树既有规则，再把 `fromPrefix`
+   * 同树前缀复制：先清空 `toPrefix` 子树既有规则，再把 `fromPrefix`
    * 子树（含根自身）的目录/文件规则按前缀改写复制过去——同构目录使两侧行路径
    * 形状一致（`{fromPrefix}/x → {toPrefix}/x`）。
    */

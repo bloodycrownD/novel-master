@@ -233,9 +233,7 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
     async listIdsBySession(sessionId: string): Promise<readonly string[]> {
         // 单列窄投影（19 → 1 列）：只取 id，零 parse。**不过滤 hidden**
         // （hidden 行也要在列，否则漏删 checkpoint = 孤儿行）。
-        // 读口原为 listReadRefTargetsBySession（id + read 引用指针双素材）——
-        // read 引用机制随 E1 清理版退役后（v1.5.40 同批）refs 消费方全灭，
-        // 收窄为 id 单素材；写事务内被调用的性质不变（message.service.ts 的
+        // 读口只要 id 单素材；写事务内被调用的性质不变（message.service.ts 的
         // truncateAfter 空锚分支），仍刻意不走 mapRows 的分片 yieldFn。
         const rows = await TdbcTemplate.query(this.conn, this.parser, ChatMessageSql.listIdsBySession, { sessionId });
         return rows.map((row) => String(row.id));
@@ -258,8 +256,8 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
     /** nm-style: keep-public — MessageRepository 端口读口；BackfillBaselineCheckpoints.decideShortCircuit 单点消费。 */
     async listBySessionOffset(sessionId: string, offset: number): Promise<ChatMessageHeader[]> {
         // 头投影：唯一调用方 BackfillBaselineCheckpoints.decideShortCircuit（backfill 增量段判定）只消费 `id`，
-        // 不取正文字节。原先按 19 列全量取并逐条 JSON.parse——会话导入 / 复制 /
-        // 首次回填时 offset 可能是 0 或很旧，一次调用就把全会话正文拉回来了。
+        // 不取正文字节——会话导入 / 复制 /
+        // 首次回填时 offset 可能是 0 或很旧，全量取正文一次调用就把全会话拉回来了。
         const clampedOffset = Math.max(0, Math.floor(offset));
         const rows = await TdbcTemplate.query(this.conn, this.parser, ChatMessageSql.listBySessionOffset, { sessionId, offset: clampedOffset });
         return rows.map(rowToHeader);
@@ -311,7 +309,7 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
         // runInTransactionOrConn（兜底边界见该函数注释：只针对 conn.transaction()
         // 入口抛出的嵌套码，fn 内部若将来自行抛该码会被误判重跑）。
         // 独占窗口不新增：生产路径的连接本就被外层事务独占整段；根连接路径
-        // （测试直调）与原先的单次 batch 等价地包一层小事务，原子性不变。
+        // （测试直调）等价地包一层小事务，原子性不变。
         // 让步语义照旧：mobile 注入 createQuantumYield 时真正让出事件循环，
         // desktop/CLI/测试缺省注入时退化为一次 microtask 让步（与构造器注入的
         // mapRows 共用同一个 yieldFn，装配端只注入一处）。

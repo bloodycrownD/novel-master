@@ -249,8 +249,7 @@ export const McpOAuthFactory = {
                     return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `OAuth 授权发起失败: ${error instanceof Error ? error.message : String(error)}` }));
                 }
             },
-            // nm-style: keep-public — spec §八指定的双端回调入口（桌面 IPC handler / 移动 deep link service 只调它），
-            // 生产消费在本迭代后续接线波次（Step 13），本波次仅测试可达。
+            // nm-style: keep-public — spec §八指定的双端回调入口（桌面 IPC handler / 移动 deep link service 只调它）。
             /**
              * 接住回调完成 code 换 token：state 校验（CSRF）→ 官方 auth() 交换 →
              * 一次性状态（verifier + state）无论成败都清掉。SKSP infra 失败以

@@ -1,7 +1,6 @@
 /**
  * 文本模板宏原语：`{{ ... }}` 动作扫描（MacroScan）与 Go-style 字段宏替换
- * （MacroRender）。纯文本变换，与 prompt 业务无关（prompt-template 的
- * 原位是命名错挂，2026-11-23 上收 common）。
+ * （MacroRender）。纯文本变换，与 prompt 业务无关。
  *
  * @module common/macro
  */

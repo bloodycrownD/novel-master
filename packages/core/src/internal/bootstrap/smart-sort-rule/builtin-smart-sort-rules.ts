@@ -5,9 +5,9 @@
  * `INSERT OR IGNORE`——已存在的行（含被用户禁用/改名的内置规则）原样保留，
  * 不覆盖；因此「禁用某内置规则后重启保持禁用」。service 层 delete 对
  * `builtin-` 前缀拒绝（仅可禁用不可删除）；唯一删除路径是恢复默认
- * （DELETE WHERE rule_id LIKE 'builtin-%' 后重灌，Step 7 实现）。
+ * （DELETE WHERE rule_id LIKE 'builtin-%' 后重灌）。
  *
- * 优先级（sort_order）按 spec 附录 A 定案（D13 后内置 4→7 条）：三条
+ * 优先级（sort_order）按 spec 附录 A（内置 7 条）：三条
  * fixed 档规则排最前（序章类 1 / 终章类 2 / 番外类 3），四条 smart 档
  * 数字规则顺延 4..7。固定档匹配的是特殊词开头，与数字规则无抢占冲突；
  * volume-chapter 复合规则必须排在 zh-chapter 之前，否则「第2卷 第13章」
@@ -23,7 +23,7 @@ import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port
 import type { SmartSortCaptureKind } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule.js";
 
 /**
- * 内置规则 seed 行（pattern 按 spec 附录 A 定案；description 为描述文字）.
+ * 内置规则 seed 行（pattern 按 spec 附录 A；description 为描述文字）.
  *
  * nm-style: keep-public — 导出常量的声明类型，撤导出会触发声明发射对私有类型的引用错误。
  */
@@ -41,7 +41,7 @@ export interface BuiltinSmartSortRuleSeedRow {
 const NUM_CLASS = "[0-9〇零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]{1,12}";
 
 /**
- * 内置规则集（D13 后 4→7 条）：sort_order 即默认优先级（小者先试、首命中
+ * 内置规则集（7 条）：sort_order 即默认优先级（小者先试、首命中
  * 负责提取）。存量库重跑 seed 时三条新行按新 sortOrder 1..3 插入，与存量
  * 四行的旧 sort_order 1..4 撞号——listOrdered 以 (sort_order, rule_id)
  * 全序决胜，固定档特殊词与数字规则无抢占冲突，语义不受影响；调序/恢复

@@ -87,7 +87,7 @@ type VfsZipIoManagerOptions = {
     readonly sessionKkv?: SessionKkvService;
 };
 
-/** ZIP 导入内部选项（旧 port 的 VfsZipImportOptions & ZipPathOptions 随 port 合并退役）。 */
+/** ZIP 导入内部选项。 */
 type ZipIoImportOptions = {
     readonly confirmed: boolean;
     readonly directoryPath?: string;
@@ -186,14 +186,14 @@ export class VfsZipIoManager {
         const directoryPathResult = VfsZipPath.resolveDirectoryPath(options.directoryPath);
         if (!directoryPathResult.ok) return Result.err(directoryPathResult.error);
         const directoryPath = directoryPathResult.value;
-        // 六根白名单（变更点 17 / §3.6）：targetDir 必须落在六个合法根之一内；
+        // 六根白名单：targetDir 必须落在六个合法根之一内；
         // 缺省 `/`（整库导入）语义已删除，同样被拒。
         if (!ImportTargetContext.withinLegalImportRoot(directoryPath)) {
             return Result.err(new AppError("VFS_INVALID_PATH", { path: directoryPath, detail: `ZIP import target must be within a legal root (meta/workplace/…): ${directoryPath}` }));
         }
         const dirCheck = await assertDirectoryPathNotFile(this.repo, directoryPath);
         if (!dirCheck.ok) return Result.err(dirCheck.error);
-        // 会话上下文由 targetDir 前缀反推（变更点 12）；规则补行按 targetDir 绝对路径直 upsert（变更点 35）
+        // 会话上下文由 targetDir 前缀反推；规则补行按 targetDir 绝对路径直 upsert
         const session = VfsRoots.sessionContextOfPath(directoryPath);
 
         const parseStarted = Date.now();
@@ -228,7 +228,7 @@ export class VfsZipIoManager {
             return Result.err(ImportFailure.create(error));
         }
 
-        // 段 B0 提交后安排清理（§3.5 安排点①：replaceSubtree 替换链）：被替换掉的
+        // 段 B0 提交后安排清理（§3.5 安排点①，replaceSubtree 替换链）：被替换掉的
         // 旧 blob 交 blob-gc 兜底回收，被替换路径挤出的无引用旧版本交 version-cleanup
         // 现算回收（blob 行的即时递减由触发器接管）。
         Maintenance.schedule(this.conn, "blob-gc", "version-cleanup");
