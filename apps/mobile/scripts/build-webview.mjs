@@ -77,25 +77,18 @@ const WEBVIEW_CORE_ALLOWLIST = {
     // ── 族 0 · 对外转出本体（api/internal 重组后的桶路径）──────────────────
     // row-logic / tool-logic 的 @novel-master/core/domain/chat/presentation/* 深引
     // 经 exports 映射落在 api/model 桶文件（内部转出 internal/component 同名实现），
-    // 两个路径段都要放行。键值随 api/internal 重组更新（2026-12-08）。
+    // 两个路径段都要放行。
     'api/model/chat/presentation/attachment-chip.js',
     'api/model/chat/presentation/chip-keys.js',
     'api/model/chat/presentation/tool-summary.js',
-
-    // ── 族 1 · 转录渲染展示件（web 深引本体）─────────────────────────────
-    // row-logic / tool-logic 渲染消息行时逐叶子深引的展示纯件；attachment-chip
-    // 的 rename/move 分类引 attachment-path、action 词表取 chip-keys。
-    // 删了会怎样：@file chip 判定失效、chip 文案退化为裸 path、工具摘要退化成原始 key。
+    'api/model/chat/presentation/tool-summary-format.js',
     'internal/domain/component/chat/message/attachment-path.js',
-    'internal/domain/component/chat/presentation/attachment-chip.js',
-    'internal/domain/component/chat/presentation/chip-keys.js',
-    'internal/domain/component/chat/presentation/tool-summary.js',
 
-    // ── 族 2 · 展示件传递依赖（core 内部随族 1 带进）─────────────────────
+    // ── 族 1 · 展示件传递依赖（core 内部随族 0 带进）─────────────────────
     // attachment-chip / tool-summary 内部引 Text.truncateText 截断，text.js
     // 又按 UTF-8 字节引 encoding.js（中文/emoji 场景按字符数估算会超预算）。
     // 删了会怎样：webview 侧得重抄截断与字节预算——重抄就是两处漂移的起点。
-    // 键值随 core-common-merge 更新（2026-12-09）：encoding/text 落 api/common。
+    // encoding/text 住 api/common。
     'api/common/encoding.js',
     'api/common/text.js',
   ],

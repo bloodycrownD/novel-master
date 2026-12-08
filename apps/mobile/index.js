@@ -10,7 +10,7 @@ import React from 'react';
 import {AppRegistry} from 'react-native';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import App from './src/App';
-import {LogSinkMobile} from './src/lib/logic/storage/log-sink.mobile';
+import {LogSinkMobile} from './src/lib/service/storage/impl/log-sink.mobile';
 import {name as appName} from './app.json';
 
 // 崩溃钩子同步装（不依赖文件 sink 就绪）；文件 sink 异步装——mkdir/ls/stat 都是

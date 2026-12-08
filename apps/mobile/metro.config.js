@@ -42,7 +42,7 @@ for (const rel of coreDistSmokeFiles) {
     );
   }
 }
-const coreChatJs = path.join(coreDistRoot, 'api/model/chat/index.js');
+const coreChatJs = path.join(coreDistRoot, 'api/model/chat/message.d.ts');
 const coreChatSource = fs.readFileSync(coreChatJs, 'utf8');
 if (!coreChatSource.includes('ChatMessageData')) {
   throw new Error(
