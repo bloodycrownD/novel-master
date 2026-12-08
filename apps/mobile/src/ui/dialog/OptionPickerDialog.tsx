@@ -10,7 +10,7 @@ import React, {useCallback} from 'react';
 import {Text, View} from 'react-native';
 import {Result} from '@novel-master/core/common';
 import {Badge} from '@/ui/badge/Badge';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {IconTile} from '@/ui/icon-tile/IconTile';
 import type {LineIconName} from '@/ui/icons/line-icons';
 import {optionPickerDialogStyles as styles} from '@/styles/ui/dialog/OptionPickerDialog.styles';

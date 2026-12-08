@@ -9,7 +9,7 @@ import {Result, type AppError} from '@novel-master/core/common';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import type {SessionsService} from '@/lib/service/chat/sessions.service';
 
 export type UseSessionActionsParams = {

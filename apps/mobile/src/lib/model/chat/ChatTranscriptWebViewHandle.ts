@@ -15,7 +15,7 @@
  * 表达，不再有第二条提交通道。
  */
 import type {TranscriptToolView} from './ChatTranscriptBridge';
-import type {StreamWireChunk} from '@/lib/logic/chat/stream-wire-queue';
+import type {StreamWireChunk} from './stream-wire-queue';
 
 export type ChatTranscriptWebViewHandle = {
     pushStream: (payload: {

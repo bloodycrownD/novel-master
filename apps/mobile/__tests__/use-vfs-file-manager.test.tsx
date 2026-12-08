@@ -202,7 +202,7 @@ import {type VfsBatchState} from '@/lib/hooks/vfs/use-vfs-batch';
 import {type VfsToolbarModel} from '@/lib/hooks/vfs/types';
 import {vfsMoveTargetSlot} from '@/lib/hooks/vfs/vfs-move-target-callback';
 import {navigationContainerRef} from '@/lib/utils/navigation-container-ref';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {AppError, Result} from '@novel-master/core/common';
 import {Path} from '@novel-master/core/common';
 import {openPopoverMenu, popoverCard} from './helpers/ui-test-utils';

@@ -7,7 +7,7 @@ import {Modal, Pressable, useWindowDimensions, View} from 'react-native';
 import Animated, {runOnJS, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 import {Text, TouchableRipple} from 'react-native-paper';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {actionSheetStyles as styles} from '@/styles/ui/sheet/ActionSheet.styles';
 
 const TIMING = {duration: 220};

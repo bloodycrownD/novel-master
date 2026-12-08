@@ -5,7 +5,7 @@
 import React, {useEffect, useRef} from 'react';
 import {ActivityIndicator, Animated, Easing, Text, View} from 'react-native';
 import type {CloudSyncProgressUiState} from '@/lib/service/service-set.port';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {cloudSyncProgressPanelStyles} from '@/styles/components/cloud-sync/cloud-sync-progress-panel.styles';
 import {SettingsCard} from '@/ui/preference-row/SettingsCard';
 import {useTheme} from '@/ui/theme/ThemeContext';

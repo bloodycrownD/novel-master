@@ -35,7 +35,7 @@ import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {skillDetailStyles as styles} from '@/styles/screens/skills/SkillDetailScreen.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;

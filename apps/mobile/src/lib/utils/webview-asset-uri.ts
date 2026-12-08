@@ -19,12 +19,12 @@ export const WebviewAssetUri = {
         const anyMod = ReactNativeBlobUtil as unknown as {fs?: typeof ReactNativeBlobUtil.fs; default?: {fs?: typeof ReactNativeBlobUtil.fs}};
         const fsModule = anyMod.fs ?? anyMod.default?.fs;
         if (fsModule?.dirs == null) {
-            // nm-throw: keep — 平台边界：react-native-blob-util 原生模块缺失/未链接，同步 API 无失败位
+            // nm-throw: keep — 与 react-native-blob-util 的边界：`fs.dirs` 是同步访问器，原生模块缺失/未链接时库不提供任何失败位（无 Result/error 通道），只能在 JS 侧以 throw 表达装配失败
             throw new Error('react-native-blob-util.fs.dirs 不可用');
         }
         const dir = fsModule.dirs.MainBundleDir;
         if (typeof dir !== 'string' || dir.trim().length === 0) {
-            // nm-throw: keep — 平台边界：iOS MainBundleDir 未解析（原生模块链接问题），同步 API 无失败位
+            // nm-throw: keep — 与 react-native-blob-util 的边界：`fs.dirs.MainBundleDir` 的返回值库不做校验（原生模块链接问题时空值），同步访问器无失败位，只能在 JS 侧以 throw 表达
             throw new Error('无法解析 iOS MainBundleDir，WebView 资产 URI 不可用（请确认 react-native-blob-util 已链接）');
         }
         return dir.replace(/\/+$/, '');
@@ -43,7 +43,7 @@ export const WebviewAssetUri = {
             const path = `${WebviewAssetUri.iosMainBundleDir()}/WebViewDist/${pkg}/index.html`;
             return path.startsWith('file://') ? path : `file://${path}`;
         }
-        // nm-throw: keep — 平台边界：仅 android/ios 有 WebView 资产布局，同步 API 无失败位
+        // nm-throw: keep — 本项目约定：WebView 资产布局只覆盖 android（android_asset）与 iOS（MainBundle/WebViewDist）两端，其它 Platform.OS 没有这套布局；同步签名无失败位，组件层同步取 URI，失败只能以 throw 表达
         throw new Error(`WebView 资产 URI 不支持平台: ${Platform.OS}`);
     },
 
@@ -60,7 +60,7 @@ export const WebviewAssetUri = {
             const path = `${WebviewAssetUri.iosMainBundleDir()}/WebViewDist/${pkg}/`;
             return path.startsWith('file://') ? path : `file://${path}`;
         }
-        // nm-throw: keep — 平台边界：仅 android/ios 有 WebView 资产布局，同步 API 无失败位
+        // nm-throw: keep — 本项目约定：同上一处——WebView 资产布局只覆盖 android / iOS 两端，其它 Platform.OS 没有这套布局；同步签名无失败位，失败只能以 throw 表达
         throw new Error(`WebView 资产目录 URI 不支持平台: ${Platform.OS}`);
     },
 } as const;

@@ -9,7 +9,7 @@ import {Result, AppError} from '@novel-master/core/common';
 import {type SecretStore} from '@novel-master/core/driver/sksp';
 import type {S3StorageConfig} from '@novel-master/cloud-sync-driver-s3';
 import type {KkvService} from '@novel-master/core/service/kkv';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 
 /** 配置存储只依赖 KKV 与 SKSP。 */
 export type CloudSyncConfigDeps = {kkv: KkvService; secretStore: SecretStore};

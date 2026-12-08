@@ -2,6 +2,10 @@
  * Scope-keyed in-memory cache factory (`projectId:sessionId` keys).
  * 可选 `maxEntries` 启用 LRU：读取刷新新鲜度，插入超限时淘汰最旧条目。
  */
+import type {LruMap} from '@/lib/model/chat/scope-key-cache';
+
+export type {LruMap} from '@/lib/model/chat/scope-key-cache';
+
 type ScopeKeyCache<T> = {
     /** 当前条目数（测试/诊断用）。 */
     readonly size: number;
@@ -110,14 +114,3 @@ export namespace ScopeKeyCache {
     }
 }
 
-/**
- * 扁平键的 LRU Map 类型（`ScopeKeyCache.createLruMap` 的返回形状）。
- */
-export type LruMap<T> = {
-    /** 当前条目数（测试/诊断用）。 */
-    readonly size: number;
-    get(k: string): T | undefined;
-    set(k: string, value: T): void;
-    delete(k: string): void;
-    clear(): void;
-};

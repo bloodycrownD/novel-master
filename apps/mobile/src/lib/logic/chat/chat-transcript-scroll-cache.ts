@@ -3,16 +3,11 @@
  * v1 inverted FlatList snapshots are discarded on read.
  */
 import {ScopeKeyCache} from './scope-key-cache';
+import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/lib/model/chat/chat-transcript-scroll-cache';
+import type {ChatTranscriptScrollSnapshot} from '@/lib/model/chat/chat-transcript-scroll-cache';
 
-/** Transcript → host 滚动快照 schema（v2，前向 DOM 语义）。 */
-export const CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION = 2 as const;
-
-export type ChatTranscriptScrollSnapshot = {
-    readonly schemaVersion: typeof CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION;
-    /** Distance from visual bottom, px (forward DOM scrollTop semantics). */
-    readonly offsetY: number;
-    readonly nearBottom: boolean;
-};
+export {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/lib/model/chat/chat-transcript-scroll-cache';
+export type {ChatTranscriptScrollSnapshot} from '@/lib/model/chat/chat-transcript-scroll-cache';
 
 /** @deprecated v1 inverted list snapshot — rejected by transcript cache. */
 type LegacyChatListScrollSnapshot = {

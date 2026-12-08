@@ -17,7 +17,7 @@ import {AppDialog} from '@/ui/dialog/AppDialog';
 import {PreferenceLongTextBoxRow} from '@/ui/preference-row/PreferenceLongTextBoxRow';
 import {UiHost, UI_TOKENS, treeText} from '../helpers/ui-test-utils';
 
-jest.mock('@/i18n/core', () => ({coreT: ({key, params}: {key: string; params?: Record<string, string>}) => (params ? `${key}|${params.name ?? ''}` : key)}));
+jest.mock('@/lib/infra/i18n/core', () => ({coreT: ({key, params}: {key: string; params?: Record<string, string>}) => (params ? `${key}|${params.name ?? ''}` : key)}));
 const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 

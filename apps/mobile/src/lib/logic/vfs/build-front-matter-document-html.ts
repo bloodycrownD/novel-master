@@ -3,7 +3,7 @@
  * so FM and markdown body share one #doc scroll container.
  */
 import {Html} from '@/lib/logic/webview-host/composer-input/html';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 
 type FrontMatterDocumentInput = {
     readonly fields: readonly {readonly key: string; readonly value: string}[];

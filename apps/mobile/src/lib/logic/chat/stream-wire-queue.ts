@@ -1,13 +1,9 @@
 /**
  * FIFO 流式 wire 队列：保序写入 thinking / 正文分区，相邻同 kind 可合并。
  */
+import type {StreamWireChunk, StreamWireKind} from '@/lib/model/chat/stream-wire-queue';
 
-export type StreamWireKind = 'text' | 'thinking';
-
-export type StreamWireChunk = {
-    readonly kind: StreamWireKind;
-    readonly delta: string;
-};
+export type {StreamWireChunk, StreamWireKind} from '@/lib/model/chat/stream-wire-queue';
 
 export namespace StreamWireQueue {
     /** 追加 wire 块；与队尾同 kind 时合并 delta，禁止 kind 重排。 */

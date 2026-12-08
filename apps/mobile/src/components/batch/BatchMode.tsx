@@ -17,7 +17,7 @@
 import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {batchModeStyles} from '@/styles/components/batch/batch-mode.styles';
 import {useBatchBackExit} from '@/lib/hooks/common/useBatchBackExit';
 import {useClaimBottomCapsule} from '@/lib/hooks/common/use-bottom-capsule-occupancy';

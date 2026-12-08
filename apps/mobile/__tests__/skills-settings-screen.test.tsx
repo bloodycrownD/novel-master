@@ -16,7 +16,7 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {SkillListItem} from '@novel-master/core/service/skills';
 import {Badge} from '@/ui/badge/Badge';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {skillImportSlot, type SkillImportPayload} from '@/lib/hooks/skills/skill-import-callback';
 
 const mockListSkills = jest.fn();

@@ -9,7 +9,7 @@ import {Text, View} from 'react-native';
 import type {PersistPromptBlock, PersistTextPromptBlock} from '@novel-master/core/model/prompt';
 import {Result} from '@novel-master/core/common';
 import {AgentEditorState, PROMPT_REGION_LABELS, ROLE_OPTIONS} from '@/lib/logic/agents/agent-editor-state';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceLongTextBoxRow} from '@/ui/preference-row/PreferenceLongTextBoxRow';
 import {PreferencePickerRow} from '@/ui/preference-row/PreferencePickerRow';

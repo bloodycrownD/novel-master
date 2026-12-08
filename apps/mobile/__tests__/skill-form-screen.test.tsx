@@ -23,7 +23,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import type {SkillListItem} from '@novel-master/core/service/skills';
 import {AppError} from '@novel-master/core/common';
 import {skillImportSlot, type SkillImportPayload} from '@/lib/hooks/skills/skill-import-callback';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {PreferenceSegmentRow} from '@/ui/preference-row/PreferenceSegmentRow';
 import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 import {PreferenceLongTextBoxRow} from '@/ui/preference-row/PreferenceLongTextBoxRow';

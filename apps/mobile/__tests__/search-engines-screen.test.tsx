@@ -12,7 +12,7 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {SearchConfigPublic} from '@novel-master/core/model/search';
-import {settingsTranslator} from '@/i18n/settings';
+import {settingsTranslator} from '@/lib/infra/i18n/settings';
 import {UiHost, treeText} from './helpers/ui-test-utils';
 
 const TOKENS = {background: '#fff', bgSecondary: '#eee', surface: '#f8f8f8', surfaceElevated: '#fff', surfaceVariant: '#eee', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', primaryContainer: '#dcecff', danger: '#f00', success: '#0a0', alwaysWhite: '#fff', radiusFull: 999};

@@ -9,7 +9,7 @@ import type {McpServerConfig, McpServerStatus, McpToolSnapshot} from '@novel-mas
 import type {AppError, Result} from '@novel-master/core/common';
 import type {SecretStore} from '@novel-master/core/driver/sksp';
 import type {McpSecretRefKind, McpServerConfigInput} from '@novel-master/core/service/mcp';
-import type {McpRuntimeSlice} from '@/lib/manager/mcp-runtime.port';
+import type {McpRuntimeSlice} from './mcp-runtime.port';
 
 /** 连接管理器的手机端窄口：界面三口（工具缓存 / 状态面 / 自动补连）；invalidate / connect 等内部口不外漏。 */
 export interface McpConnectionHandle {

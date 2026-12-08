@@ -21,7 +21,7 @@ import {Repositories} from '@/lib/repository/repositories';
 import {createDbBackupService} from '../db-backup.service';
 import {maintenanceBusy} from '../db-maintenance-busy';
 import {LogExport} from '../log-export';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import type {StorageService, StorageServiceDeps} from '../port/storage.port';
 
 // nm-style: keep-public — spec：service 是页面的唯一出口（接口+类型族形态），ServiceFactory 是唯一调用方

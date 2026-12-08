@@ -9,7 +9,7 @@ import {KeyValueListScreen, BODY_PARAMS_CODEC} from '@/components/provider/KeyVa
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type BodyParamsRoute = RouteProp<RootStackParamList, 'ProviderBodyParams'>;

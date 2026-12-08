@@ -70,7 +70,7 @@ jest.mock('@/lib/service/services', () => ({
 }));
 
 import {ChatConfigScreen} from '@/screens/chat/ChatConfigScreen';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {UiHost, treeText} from './helpers/ui-test-utils';
 
 // 行的 testID（与页面一致）；断言按 testID 找行与行内开关。

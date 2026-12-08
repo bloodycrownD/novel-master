@@ -1,5 +1,5 @@
 import type {AgentDefinition, AgentToolPolicy} from '@novel-master/core/model/agent';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import type {ToolsMode} from './agent-editor-state';
 
 /** catalog 单条目（mcp 是与其他工具平等的一条，spec §D）。 */

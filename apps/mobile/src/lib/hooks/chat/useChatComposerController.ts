@@ -37,17 +37,17 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useAnimatedReaction, runOnJS} from 'react-native-reanimated';
 import {useReanimatedKeyboardAnimation} from 'react-native-keyboard-controller';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {DefaultComposerSendIntentService, ChatAttachmentScanService} from '@novel-master/core/service/chat';
 import {type MessageAttachment} from '@novel-master/core/model/chat';
 import {assert} from '@novel-master/core/common';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
 import type {AgentRunScope} from '@/lib/service/agents/port/agent-run.port';
-import {AnnotateDraftService} from '@/lib/service/chat/annotate-draft.service';
-import {MessagesService} from '@/lib/service/chat/messages.service';
+import {AnnotateDraftService} from '@/lib/service/chat/impl/annotate-draft.service';
+import {MessagesService} from '@/lib/service/chat/impl/messages.service';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {FormatError} from '@/lib/errors/format-error';
-import {ChatComposerDraft} from '@/lib/service/chat/composer-draft.service';
+import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {ProjectComposerStatusService} from '@/lib/service/projects/project-composer-status.service';
 import {ChatParts} from '../../logic/chat/composer-at-path';
 import {ComposerTokenInsert} from '../../logic/chat/composer-token-insert';
@@ -56,6 +56,10 @@ import {ComposerHighlight} from '../../logic/chat/composer-highlight';
 import {TokenRanges, type TokenRange} from '../../logic/chat/token-ranges';
 import type {ComposerInputSelection} from './ComposerInputBridge';
 import type {ConversationDockAction} from './ChatConversationBridge';
+import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
+import {AppLog} from '@/lib/utils/app-log';
+
+const composerLog = AppLog.create('chat.composer');
 
 /**
  * 持久化区间逐条过形态校验，丢弃不合法的（旧格式 `$name`、越界、半截）。
@@ -64,6 +68,34 @@ import type {ConversationDockAction} from './ChatConversationBridge';
 function filterValidTokenRanges(plain: string, ranges: readonly TokenRange[]): readonly TokenRange[] {
     const kept = ranges.filter(range => ComposerHighlight.isValidTokenRangeText(plain, range));
     return kept.length === ranges.length ? ranges : kept;
+}
+
+/**
+ * 草稿水化链（挂载 / 换会话一轮）：DB 草稿水化 → 投影状态附件替换 → 回灌编辑器。
+ * isCancelled 由 effect 清理翻转，翻转后任何一步都不再写状态。
+ */
+async function hydrateComposerDraft(sessionId: string, rt: MobileNovelMasterRuntime, syncFromDraft: () => void, isCancelled: () => boolean): Promise<void> {
+    // 草稿水化失败：沿用内存缓存里的初值，不阻断 dock 渲染
+    const hydrated = await ChatComposerDraft.hydrateFromDb(sessionId, rt.sessions);
+    if (!hydrated.ok) {
+        return;
+    }
+    if (isCancelled()) {
+        return;
+    }
+    try {
+        const status = await ProjectComposerStatusService.forSession(sessionId);
+        if (isCancelled()) {
+            return;
+        }
+        ChatComposerDraft.applyComposerStatusAttachmentsReplace({sessionId, attachments: status});
+    } catch {
+        // 投影失败时仍用已水化的 attach+text
+    }
+    if (isCancelled()) {
+        return;
+    }
+    syncFromDraft();
 }
 
 /**
@@ -398,30 +430,7 @@ export function useChatComposerController({
 
     useEffect(() => {
         let cancelled = false;
-        void (async () => {
-            const rt = runtimeRef.current;
-            // 草稿水化失败：沿用内存缓存里的初值，不阻断 dock 渲染
-            const hydrated = await ChatComposerDraft.hydrateFromDb(sessionId, rt.sessions);
-            if (!hydrated.ok) {
-                return;
-            }
-            if (cancelled) {
-                return;
-            }
-            try {
-                const status = await ProjectComposerStatusService.forSession(sessionId);
-                if (cancelled) {
-                    return;
-                }
-                ChatComposerDraft.applyComposerStatusAttachmentsReplace({sessionId, attachments: status});
-            } catch {
-                // 投影失败时仍用已水化的 attach+text
-            }
-            if (cancelled) {
-                return;
-            }
-            syncFromDraft();
-        })();
+        void hydrateComposerDraft(sessionId, runtimeRef.current, syncFromDraft, () => cancelled);
         return () => {
             cancelled = true;
         };
@@ -587,7 +596,7 @@ export function useChatComposerController({
                     } else {
                         detail = {name: typeof err, message: String(err)};
                     }
-                    console.error('[novel-master/chat] run failed', detail);
+                    composerLog.error('run failed', {error: detail});
                 }
                 setError(FormatError.format(err));
             }

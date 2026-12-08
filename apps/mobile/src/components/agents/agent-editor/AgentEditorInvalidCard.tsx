@@ -5,7 +5,7 @@
 import React from 'react';
 import {Text, View} from 'react-native';
 import {agentStoredConfigService} from '@novel-master/core/service/agent';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {Button} from '@/ui/button/Button';
 import {SettingsCard} from '@/ui/preference-row/SettingsCard';
 import {styles} from '@/styles/components/agents/agent-editor/agent-editor-form.styles';

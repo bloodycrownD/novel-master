@@ -9,7 +9,7 @@ import {Button as PaperButton} from 'react-native-paper';
 import {AppDialog} from '@/ui/dialog/AppDialog';
 import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
 import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {UI_TOKENS, UiHost, treeText} from '../helpers/ui-test-utils';
 
 jest.mock('@/ui/theme/ThemeContext', () => {

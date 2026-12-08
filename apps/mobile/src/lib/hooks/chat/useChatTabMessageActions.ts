@@ -10,23 +10,26 @@ import {type ChatMessageData} from '@novel-master/core/model/chat';
 import {ChatParts} from '@novel-master/core/service/chat';
 
 import {FormatError} from '@/lib/errors/format-error';
-import {chatTranslator} from '@/i18n/chat';
-import {coreT} from '@/i18n/core';
+import {chatTranslator} from '@/lib/infra/i18n/chat';
+import {coreT} from '@/lib/infra/i18n/core';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {MessageEdit} from '@/lib/logic/chat/message-edit';
-import {AnnotateDraftService} from '@/lib/service/chat/annotate-draft.service';
-import {ChatComposerDraft} from '@/lib/service/chat/composer-draft.service';
+import {AnnotateDraftService} from '@/lib/service/chat/impl/annotate-draft.service';
+import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {ProjectComposerStatusService} from '@/lib/service/projects/project-composer-status.service';
 import type {RollbackOptions} from '@novel-master/core/service/message-checkpoint';
-import {MessageRollbackService} from '@/lib/service/chat/message-rollback.service';
-import {MessagesService} from '@/lib/service/chat/messages.service';
-import type {ManualCompactionHooks} from '@/lib/service/chat/manual-compaction.service';
+import {MessageRollbackService} from '@/lib/service/chat/impl/message-rollback.service';
+import {MessagesService} from '@/lib/service/chat/impl/messages.service';
+import type {ManualCompactionHooks} from '@/lib/service/chat/port/manual-compaction.port';
 import {resetRollbackTiming, rollbackTimingLog} from '@/lib/utils/run-timing';
 import {AppConfirm} from '@/lib/app-confirm';
 import type {SnapshotCompleteSignal} from '@/lib/logic/chat/snapshot-complete-signal';
 import type {ChatSubview, ConversationPanel} from '@/lib/hooks/chat/useChatTabScope';
+import {AppLog} from '@/lib/utils/app-log';
+
+const rollbackLog = AppLog.create('chat.rollback');
 
 type UseChatTabMessageActionsParams = {
     projectId: string | undefined;
@@ -312,7 +315,7 @@ export function useChatTabMessageActions({
                             sessionId,
                         });
                     } catch (err) {
-                        console.warn('[rollback] composer status refresh failed', err);
+                        rollbackLog.warn('composer status refresh failed', {error: err});
                     }
                     rollbackTimingLog('composer status refreshed');
                     resetStreamingDisplay();

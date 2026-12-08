@@ -122,7 +122,7 @@ import {ScopeKeyCache, type LruMap} from '../../logic/chat/scope-key-cache';
 import {MessagePaging} from '../../logic/chat/message-paging';
 import {YieldQuantum} from '@/lib/utils/yield-quantum';
 import {LogFactory} from '@novel-master/core/common';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {AppState} from 'react-native';
 
 /**

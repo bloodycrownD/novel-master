@@ -10,7 +10,7 @@ import React, {useEffect, useState} from 'react';
 import {Pressable, Text, View} from 'react-native';
 import {DateTime} from '@novel-master/core/common';
 import {ModalShell} from '../dialog/ModalShell';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {monthRangePickerSheetStyles as styles} from '@/styles/ui/sheet/MonthRangePickerSheet.styles';
 
 type Props = {

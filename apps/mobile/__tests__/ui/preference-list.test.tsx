@@ -30,7 +30,7 @@ jest.mock('react-native-safe-area-context', () => ({
     ...jest.requireActual('react-native-safe-area-context'),
     useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
 }));
-jest.mock('@/i18n/core', () => ({coreT: ({key}: {key: string}) => key}));
+jest.mock('@/lib/infra/i18n/core', () => ({coreT: ({key}: {key: string}) => key}));
 // ModalShell 经 AppModal 走 RN 原生 Modal，jest 环境渲染不出内容，换透传 View。
 jest.mock('@/ui/dialog/AppModal', () => {
     const mockReact = require('react');

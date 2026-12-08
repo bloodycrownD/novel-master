@@ -113,7 +113,7 @@ jest.mock('@/lib/service/services', () => ({
 
 import {ProfileTabScreen} from '@/screens/profile/ProfileTabScreen';
 import {UiHost, treeText} from './helpers/ui-test-utils';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 
 const ROW_IDS = ['profile-file-browser', 'profile-current-model', 'profile-providers', 'profile-current-agent', 'profile-agents', 'profile-mcp', 'profile-search', 'profile-skills', 'profile-storage', 'profile-cloud-sync', 'profile-token-stats', 'profile-version-retention', 'profile-chat-config', 'profile-smart-sort', 'profile-theme-mode', 'profile-follow-system', 'profile-theme-seed', 'profile-rich-text', 'profile-notifications', 'profile-about'];
 const ROUTES: Record<string, string> = {

@@ -13,7 +13,7 @@ import type {ToastOptions} from '@/ui/toast/toast-context';
 import {ChatAgentMeta as ChatAgentMetaService} from '@/lib/logic/chat/chat-agent-meta';
 import type {ChatAgentMeta} from '@/lib/logic/chat/chat-agent-meta';
 import {ModelDisplayLabel} from '@/lib/logic/providers/model-display-label';
-import * as promptTokens from '@/lib/service/chat/chat-prompt-tokens.service';
+import * as promptTokens from '@/lib/service/chat/impl/chat-prompt-tokens.service';
 import {FilesService, type VfsServiceHandle, type WorkplaceHandle} from '@/lib/service/files/files.service';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
@@ -25,7 +25,7 @@ import {ChatParts} from '@novel-master/core/service/chat';
 import {VfsRoots} from '@novel-master/core/model/vfs';
 import {SessionLifecycleManager} from '@/lib/service/chat/session-lifecycle.service';
 import {Result, AppError} from '@novel-master/core/common';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {createProjectsService} from '@/lib/service/projects/projects.service';
 import {createSessionsService} from '@/lib/service/chat/sessions.service';
 import {useSessionList} from '@/lib/hooks/chat/useSessionList';
@@ -416,7 +416,8 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
         const round = ++refreshChatMetaRoundRef.current;
         // 落地权判据：在途槽里还是这一轮（中途没被别的会话/参数的轮次顶掉）。
         const isCurrentRound = () => refreshChatMetaInflightRef.current?.round === round;
-        const promise = (async () => {
+        // 一轮 meta 装载：读当前模型可用性 + 拉会话 agent meta 并写状态（身份闸过滤旧轮落地）。
+        const loadAndApplyChatMeta = async (): Promise<void> => {
             // getCurrentModelId 与 loadChatAgentMeta 互不依赖（后者只需
             // projectId/sessionId），并行发起；两路赋值顺序保持
             // （先 hasWorkspaceModel 后 agentMeta），失败语义不变。
@@ -488,7 +489,8 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
                 setAgentMeta(undefined);
                 showToastRef.current(ToastMessage.toast(coreT({key: "ui.session.agent_info_load_failed"}), error), {kind: 'error'});
             }
-        })();
+        };
+        const promise = loadAndApplyChatMeta();
         refreshChatMetaInflightRef.current = {key, round, promise};
         // 落定后清引用：只清自己这一轮，避免覆盖后继（不同参数）的刷新；
         // 完成后无 inflight，下次调用（如重新聚焦）正常发起新一轮。

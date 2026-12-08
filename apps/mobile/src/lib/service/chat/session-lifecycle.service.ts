@@ -8,7 +8,7 @@ import type {SessionService} from '@novel-master/core/service/chat';
 import {AppError, Result} from '@novel-master/core/common';
 import {LogFactory} from '@novel-master/core/common';
 import {SessionViewCache} from '@/lib/logic/chat/chat-session-view-cache';
-import {ChatComposerDraft} from '@/lib/service/chat/composer-draft.service';
+import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
 import type {SessionPort} from '@/lib/repository/port/session.port';
 

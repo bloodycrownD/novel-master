@@ -8,7 +8,7 @@ import {Linking} from 'react-native';
 import {useToast} from '@/ui/toast/toast-context';
 import {useAutoUpdateCheck} from '@/lib/hooks/updates/useAutoUpdateCheck';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {AppConfirm} from '@/lib/app-confirm';
 import type {UpdateCheckData} from '@novel-master/core/common';
 import {UpdateCheckResultModal} from './UpdateCheckResultModal';

@@ -36,7 +36,7 @@ import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {settingsTranslator} from '@/i18n/settings';
+import {settingsTranslator} from '@/lib/infra/i18n/settings';
 import {Services} from '@/lib/service/services';
 import {SearchEngineMeta} from '@/lib/logic/search/search-engine-meta';
 import {searchEnginesStyles as styles} from '@/styles/screens/search/SearchEnginesScreen.styles';

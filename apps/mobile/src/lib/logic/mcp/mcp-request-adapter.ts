@@ -22,7 +22,7 @@
  * （infra/mcp/ports/mcp-transport.port.ts），此处按 spec 写明的签名做鸭子
  * 类型声明，结构兼容即接上；本文件不 import core 运行时。
  *
- * @module lib/utils/mcp-request-adapter
+ * @module lib/logic/mcp/mcp-request-adapter
  */
 
 import {NativeSseAbortError, NativeSseTransport} from '@novel-master/llm-sse-native';
@@ -106,7 +106,9 @@ export const McpRequestAdapter = {
             return async (req: McpRequestInput): Promise<McpRequestOutput> => {
                 const requestId = `mcp-request-${MCP_REQUEST_ID_PREFIX}-${requestIdCounter.next++}`;
                 if (req.signal?.aborted === true) {
-                    // nm-throw: keep — 平台强制（McpRequestFn AbortError 契约）：aborted signal 立即 reject，请求不发出
+                    // nm-throw: keep — 本项目约定（core McpRequestFn 契约，mcp-transport.port 定义）：中止必须
+                    // 以 AbortError reject；依赖方 core HttpMcpTransport 原样透传 + 连接管理器
+                    // RequestAbort.isAbortLikeError 按 name 识别，官方 MCP SDK 不检查该类型
                     throw new NativeSseAbortError(requestId);
                 }
                 // RN fetch 无超时语义：自带 AbortSignal 定时器兜 timeoutMs（spec 风险表——回落分支超时语义弱于原生）。
@@ -130,12 +132,13 @@ export const McpRequestAdapter = {
                     // 属性窄化不因 await 失效（#9998），=== 比较会被 CFA 判 no overlap。
                     if (req.signal?.aborted) {
                         // 外层 signal 中止（用户取消 / core 的超时收割）：同归 AbortError，不当失败弹给用户。
-                        // nm-throw: keep — 平台强制（McpRequestFn AbortError 契约）
+                        // nm-throw: keep — 本项目约定（McpRequestFn AbortError 契约，依赖方见上）
                         throw new NativeSseAbortError(requestId);
                     }
                     if (controller.signal.aborted) {
                         // 自带定时器到点：归 network/retry，不冒充用户取消。
-                        // nm-throw: keep — 平台强制（Promise 无 Result 通道）：传输失败以 reject 上行交 transport 归一
+                        // nm-throw: keep — 本项目约定（McpRequestFn 失败通道，与官方 MCP SDK Transport.send
+                        // 只认 reject 同构）：传输失败以 reject 上行交 core transport 归一 McpFailure
                         throw new McpNativeRequestError({kind: 'network', action: 'retry', detail: `call timeout after ${deps.timeoutMs}ms`});
                     }
                     // nm-throw: keep — 同上
@@ -154,11 +157,12 @@ export const McpRequestAdapter = {
             if (req.method !== 'GET' && req.method !== 'POST') {
                 // native 只收 GET/POST（Kotlin 侧按 GET/其余二分），越界属误用：
                 // 防御性归位 protocol/report，请求不发出。
-                // nm-throw: keep — 平台强制（Promise 无 Result 通道）：误用以 reject 上行
+                // nm-throw: keep — 本项目约定（McpRequestFn 失败通道，同官方 SDK Transport.send 只认 reject）：误用防御性归 protocol/report 上行
                 throw new McpNativeRequestError({kind: 'protocol', action: 'report', detail: `mcp-request 仅支持 GET/POST（收到 ${req.method}）`});
             }
             if (req.signal?.aborted === true) {
-                // nm-throw: keep — 平台强制（McpRequestFn AbortError 契约）：aborted signal 立即 reject，请求不发出
+                // nm-throw: keep — 本项目约定（core McpRequestFn 契约）：aborted signal 立即 reject，
+                // 请求不发出（依赖方 core transport 透传 + isAbortLikeError 识别，官方 SDK 不检查）
                 throw new NativeSseAbortError(requestId);
             }
             // 本地取消标记：race 的 abort 分支置位；native 的 "abort" reject 据此与本端主动取消同归 AbortError。
@@ -175,17 +179,20 @@ export const McpRequestAdapter = {
             } catch (err) {
                 if (err instanceof NativeSseAbortError) {
                     // 用户取消是终态：AbortError 形态原样上抛，core 的 isAbortLikeError 按 name 识别。
-                    // nm-throw: keep — 平台强制（AbortError 原样上抛交 core 识别）
+                    // nm-throw: keep — 本项目约定（AbortError 原样上抛）：依赖方 core 连接管理器
+                    // RequestAbort.isAbortLikeError 按 name 收成用户取消
                     throw err;
                 }
                 const code = (err as {code?: unknown} | null)?.code;
                 if (code === 'abort' || cancelState.userAborted) {
                     // native 侧取消回传（requestAbort 后的 reject("abort")）：统一成 AbortError。
-                    // nm-throw: keep — 平台强制（AbortError）：native abort 回传统一成 AbortError
+                    // nm-throw: keep — 本项目约定（AbortError 契约）：native abort 回传统一成
+                    // AbortError，交 core isAbortLikeError 按 name 识别
                     throw new NativeSseAbortError(requestId);
                 }
                 if (code === 'invalid') {
-                    // nm-throw: keep — 平台强制（Promise 无 Result 通道）：spec Step 6 映射 invalid → protocol/report
+                    // nm-throw: keep — 本项目约定（McpRequestFn 失败通道）：spec Step 6 映射
+                    // invalid → protocol/report，交 core transport 归一
                     throw new McpNativeRequestError({kind: 'protocol', action: 'report', detail: err instanceof Error ? err.message : String(err)});
                 }
                 // network / timeout 及未识别 reject 一律归 network/retry（detail 原文透出，transport 侧不再细分）。

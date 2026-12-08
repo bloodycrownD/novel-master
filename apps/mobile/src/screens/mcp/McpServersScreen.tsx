@@ -39,8 +39,8 @@ import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/i18n/core';
-import {settingsTranslator} from '@/i18n/settings';
+import {coreT} from '@/lib/infra/i18n/core';
+import {settingsTranslator} from '@/lib/infra/i18n/settings';
 import {mcpServersStyles as styles} from '@/styles/screens/mcp/McpServersScreen.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;

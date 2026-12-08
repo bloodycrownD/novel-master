@@ -44,7 +44,7 @@ export const RnFileIo: FileIoPort = {
         const anyMod = ReactNativeBlobUtil as unknown as {fs?: typeof ReactNativeBlobUtil.fs; default?: {fs?: typeof ReactNativeBlobUtil.fs}};
         const fs = anyMod.fs ?? anyMod.default?.fs;
         if (fs == null) {
-            // nm-throw: keep — 平台边界：native 模块未注入（平台能力缺失，非不变量破坏），同步访问器无失败位；调用方 17 处 >10，不改签名
+            // nm-throw: keep — 与 react-native-blob-util 的边界：包以 CJS/ESM 两种形态存在，native 模块未注入时 fs 槽位缺失（库无失败位，平台能力缺失而非不变量破坏）；同步访问器签名无失败位，调用方 17 处 >10，不改签名
             throw new AppError('INFRA_UNSUPPORTED_PLATFORM', {detail: 'react-native-blob-util.fs unavailable'});
         }
         return fs;

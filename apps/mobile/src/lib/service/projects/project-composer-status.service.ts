@@ -7,7 +7,7 @@
  */
 import {annotateDraftService} from '@novel-master/core/service/chat';
 import {type MessageAttachment} from '@novel-master/core/model/chat';
-import {ChatComposerDraft} from '@/lib/service/chat/composer-draft.service';
+import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 
 export namespace ProjectComposerStatusService {
     /** session 真源 → 状态条 attachments（仅 annotate chip）。 */

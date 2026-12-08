@@ -11,7 +11,7 @@ import {type InclusionMode, type SetDirRuleInput} from '@novel-master/core/model
 import {type WorkplaceService} from '@novel-master/core/service/workplace';
 import type {MobileNovelMasterRuntime} from '../../manager/runtime.port';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {VfsInclusionCycle} from '../../logic/vfs/vfs-inclusion-cycle';
 import {Repositories} from '@/lib/repository/repositories';
 import {UserVfsTurnManager, type ExecuteSessionUserVfsOpOptions} from './user-vfs-turn.service';

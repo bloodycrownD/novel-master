@@ -36,7 +36,7 @@ export const MobileDatabaseFilePath = {
         const dirsWithSupport = dirs as typeof dirs & {ApplicationSupportDir?: string};
         const base = dirs.DocumentDir ?? dirs.LibraryDir ?? dirsWithSupport.ApplicationSupportDir;
         if (typeof base !== 'string' || base.length === 0) {
-            // nm-throw: keep — 平台边界：设备未返回可用的数据库根目录，同步路径解析无失败位
+            // nm-throw: keep — 与 react-native-blob-util 的边界：dirs 表由原生模块填充，设备未返回可用目录（DocumentDir/LibraryDir/ApplicationSupportDir 全空）时库无失败位；同步路径解析只能以 throw 表达
             throw new Error('无法定位应用数据库目录');
         }
         const fileNames = [MOBILE_VFS_DB_NAME, `${MOBILE_VFS_DB_NAME}.db`];

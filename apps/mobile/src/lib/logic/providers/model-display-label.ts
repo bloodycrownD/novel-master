@@ -3,7 +3,7 @@
  */
 import {SavedModelDisplayName} from '@novel-master/core/model/provider';
 import type {ProvidersServiceDeps} from '../../service/providers/port/providers.port';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 
 /** 模型 label 解析结果：exists=false 时 label 是占位文案「模型不存在」。 */
 export interface ModelDisplayLabelResult {

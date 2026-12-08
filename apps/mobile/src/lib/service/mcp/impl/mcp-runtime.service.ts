@@ -17,14 +17,14 @@
  * core 写路径的业务失败（create / rename 撞名、KKV 写失败）在本边界转 throw
  * 冒出、由 UI 收口（core 的 SearchConfigStore 写路径同款口径）。
  *
- * @module bootstrap/mcp-slice
+ * @module lib/service/mcp/impl/mcp-runtime.service
  */
 import {Result, type AppError} from '@novel-master/core/common';
 import {LogFactory} from '@novel-master/core/common';
 import {McpConfigStoreFactory, McpConnectionManagerFactory, McpOAuthFactory} from '@novel-master/core/factory';
 import {DefaultMcpConfigService, type McpHttpRequest, type McpHttpResponse, type McpRequestFn} from '@novel-master/core/service/mcp';
 import {MCP_DEFAULT_TIMEOUT_MS, type McpServerConfig} from '@novel-master/core/model/mcp';
-import type {McpRuntimeFactoryDeps, McpRuntimeSlice} from '@/lib/manager/mcp-runtime.port';
+import type {McpRuntimeFactoryDeps, McpRuntimeSlice} from '../port/mcp-runtime.port';
 
 const log = LogFactory.create('mcp.config');
 
@@ -79,7 +79,8 @@ export const McpRuntimeFactory = {
         // nm-style: keep-local — 写路径共用管线：core 落库成功后一次刷新两份镜像并 invalidate 对应 server（工具过滤走连接管理器出口的活镜像，setToolDisabled 无需 invalidate）。
         const persistThrough = async (write: () => Promise<Result<void, AppError>>, invalidateId: string | null): Promise<void> => {
             const written = await write();
-            // nm-throw: keep — 写路径口径（见文件头）：core 的业务失败转 throw，由 UI 边界收口
+            // nm-throw: keep — 本项目约定（写路径口径，见文件头）：core store 的 Result 业务失败转 throw，
+            // 依赖方是 src/screens/mcp 两个设置页写路径的 try/catch 收口（MCP SDK 不感知）
             if (!written.ok) throw written.error;
             const refreshed = await refreshMirror();
             // nm-throw: keep — 同上
@@ -102,7 +103,8 @@ export const McpRuntimeFactory = {
             },
             rename: async (serverId: string, config: McpServerConfig, afterRename?: () => Promise<void>) => {
                 const renamed = await DefaultMcpConfigService.renameServer({configStore: store}, serverId, config, afterRename);
-                // nm-throw: keep — 写路径口径（见文件头）：core 的业务失败转 throw，由 UI 边界收口
+                // nm-throw: keep — 本项目约定（写路径口径，见文件头）：core store 的 Result 业务失败转 throw，
+                // 依赖方是 src/screens/mcp 两个设置页写路径的 try/catch 收口（MCP SDK 不感知）
                 if (!renamed.ok) throw renamed.error;
                 const refreshed = await refreshMirror();
                 // nm-throw: keep — 同上

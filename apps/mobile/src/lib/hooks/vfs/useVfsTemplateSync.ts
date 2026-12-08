@@ -6,7 +6,7 @@
 import {useCallback, useState} from 'react';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {type VfsConfirmRequest, type VfsTransferTask} from '@/lib/hooks/vfs/types';
 import {FilesService} from '@/lib/service/files/files.service';
 

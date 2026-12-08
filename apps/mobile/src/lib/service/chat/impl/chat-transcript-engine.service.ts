@@ -21,23 +21,19 @@
  *
  * 本文件**不删**：它是这段历史的口径出处，也是将来真要清理该键时的锚点。
  * 消费方仅剩 `ChatTabProvider`（读一次、值丢弃）。
+ * 端口与随迁类型见 `../port/chat-transcript-engine.port.ts`。
  */
 import {APP_UI_KEY_CHAT_TRANSCRIPT_ENGINE} from '@/lib/repository/app-ui-keys';
 import {Repositories} from '@/lib/repository/repositories';
+import type {ChatTranscriptEngine as ChatTranscriptEnginePort, ChatTranscriptEngineValue} from '../port/chat-transcript-engine.port';
 import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
 
-/**
- * 引擎取值。`'legacy-rn'` 只为**兼容既有 KKV 存量**而保留在联合类型里——
- * 它已不再是可选分支，代码里不应再出现按它分支的判断。
- */
-type ChatTranscriptEngine = 'legacy-rn' | 'webview';
-
-const DEFAULT_ENGINE: ChatTranscriptEngine = 'webview';
-const ALLOWED_ENGINES: readonly ChatTranscriptEngine[] = ['legacy-rn', 'webview'];
+const DEFAULT_ENGINE: ChatTranscriptEngineValue = 'webview';
+const ALLOWED_ENGINES: readonly ChatTranscriptEngineValue[] = ['legacy-rn', 'webview'];
 
 export const ChatTranscriptEngine = {
     /** 恒为 `webview`（引擎开关已退役，见文件头）。 */
-    default: (): ChatTranscriptEngine => {
+    default: (): ChatTranscriptEngineValue => {
         return DEFAULT_ENGINE;
     },
 
@@ -47,8 +43,8 @@ export const ChatTranscriptEngine = {
    * 保留读动作是为了让这个键有个显式消费点（理由见文件头），返回值不带任何
    * 分支语义——调用方拿到的永远是 `DEFAULT_ENGINE`。
    */
-    read: async (appUi: UiPrefStore | null | undefined): Promise<ChatTranscriptEngine> => {
+    read: async (appUi: UiPrefStore | null | undefined): Promise<ChatTranscriptEngineValue> => {
         await Repositories.get().uiPref.readEnumPref(appUi, APP_UI_KEY_CHAT_TRANSCRIPT_ENGINE, ALLOWED_ENGINES, DEFAULT_ENGINE);
         return DEFAULT_ENGINE;
     },
-} as const;
+} as const satisfies ChatTranscriptEnginePort;

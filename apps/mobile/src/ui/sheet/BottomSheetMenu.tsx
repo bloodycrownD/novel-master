@@ -7,7 +7,7 @@
  * 遮罩色取主题 scrimMenu 经 backdropColor 传给 ModalShell。
  */
 import React from 'react';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {Pressable, Text} from 'react-native';
 import {useUnistyles} from 'react-native-unistyles';
 import {ModalShell} from '@/ui/dialog/ModalShell';

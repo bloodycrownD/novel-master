@@ -12,8 +12,8 @@ import type {ThemeTokens} from '@/ui/theme/tokens';
 import {fileMarkdownPreviewStyles} from '@/styles/components/vfs/file-markdown-preview.styles';
 import {useNovelMaster} from '@/components/app/novel-master-context';
 import {VfsMarkdownPreviewEngine} from '@/lib/service/files/vfs-markdown-preview-engine';
-import {AnnotateDraftService} from '@/lib/service/chat/annotate-draft.service';
-import {ChatComposerDraft} from '@/lib/service/chat/composer-draft.service';
+import {AnnotateDraftService} from '@/lib/service/chat/impl/annotate-draft.service';
+import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {RichContentBody} from '@/ui/rich-content/RichContentBody';
 import {TranscriptRichHtml} from '@/lib/logic/rich-content/prepare-transcript-rich-html';
 import {RichContentLimits} from '@/lib/logic/rich-content/rich-content-limits';
@@ -22,7 +22,7 @@ import {FrontMatterDocumentHtml} from '../../lib/logic/vfs/build-front-matter-do
 import type {RichDocumentAnnotationMark, RichDocumentRecogitoCreatePayload} from '@/ui/webview-host/rich-document/RichDocumentBridge';
 import {AnnotatePickModal} from '@/ui/vfs-file-manager/AnnotatePickModal';
 import {RichDocumentWebView} from '@/ui/webview-host/rich-document/RichDocumentWebView';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 
 const MARKDOWN_PATH = /\.(md|markdown)$/i;
 

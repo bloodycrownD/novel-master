@@ -1,7 +1,7 @@
 /**
  * Chat meta bar token labels (aligns with CLI `prompt render --tokens`).
  *
- * @module lib/service/chat/chat-prompt-tokens.service
+ * @module lib/service/chat/impl/chat-prompt-tokens.service
  *
  * Boundary: per-model counter mode comes from
  * ProviderModelService.resolveTokenCounterMode → `PromptUsageService.resolve`（API 优先，否则本地）。
@@ -29,37 +29,18 @@ import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 // jest 会整体 mock `@novel-master/core/service/provider`，经 common 直取可让 T-TL4
 // 对拍 core 真实现而非 mock 行为）。
 import {TokenFormat} from '@novel-master/core/common';
-import {LogFactory} from '@novel-master/core/common';
-import {SessionPromptInputService} from './session-prompt-input.service';
-import type {SessionPromptScope} from './session-prompt-input.service';
+import {AppLog} from '@/lib/utils/app-log';
+import {SessionPromptInputService} from '../session-prompt-input.service';
+import type {SessionPromptScope} from '../session-prompt-input.service';
+import type {BailCheck, ChatPromptTokenLabel as ChatPromptTokenLabelPort, PreciseUpgrade as PreciseUpgradePort, TokenLabelFrame, TokenLabelOptions, TokenLabelResult, UpgradeRequest} from '../port/chat-prompt-tokens.port';
+
+// TokenLabelOptions 随迁 port（真源），经此 re-export 保持 `import * as promptTokens` 的类型访问面不变。
+export type {TokenLabelOptions} from '../port/chat-prompt-tokens.port';
 
 const promptUsage: PromptUsageService = createPromptUsage();
 
 /** 会话身份（可空）：延迟计时/在途取消的统一入参形态。 */
 type SessionId = string | null | undefined;
-
-/** 弃权判据：真值即本轮刷新让路。 */
-type BailCheck = () => boolean;
-
-/**
- * 占用标签（源记号 + =/≈ 连接符 + pct + 占比）由 core 的
- * `TokenFormat.sourceBadge` + `TokenFormat.contextUsageLabel` 统一给出，
- * 本文件不再自备一份映射（与 desktop main 的 buildTokenStats 同源同形）。
- */
-type TokenLabelResult = {
-    tokenCount: number;
-    estimated: boolean;
-    counterKind: string;
-    source?: 'api' | 'local';
-    contextWindow?: number;
-};
-
-/** 一帧标签读数：`label === ''` 是「中途弃权」哨兵（hook 对空串不写 meta）。 */
-type TokenLabelFrame = {
-    label: string;
-    upgradeWorthy: boolean;
-    savedModelId?: string;
-};
 
 /**
  * 会话首帧/两阶段的 token 占用标签读口（load 家族：单发 / resilient / fallback）。
@@ -105,9 +86,6 @@ export const ChatPromptTokenLabel = {
    */
     // nm-style: keep-local — 四参签名（runtime 长类型 + scope 类型 + bail）单行化超 80 列
     loadWithFlag: async (runtime: MobileNovelMasterRuntime, scope: SessionPromptScope, preferEstimate: boolean, shouldBail?: BailCheck): Promise<Result<TokenLabelFrame, AppError>> => {
-        // chip 链分段计时（__DEV__ 诊断，logcat 过滤 [nm-chip]）：2026-09-30 停止
-        // 失灵/压缩跳变两轮定位的关键读数（build=整串装配 / resolve=读口含 KKV）。
-        const t0 = Date.now();
         const opt = shouldBail != null ? {shouldBail} : undefined;
         const bundle = await SessionPromptInputService.build(runtime, scope, undefined, opt);
         if (!bundle.ok) {
@@ -119,24 +97,14 @@ export const ChatPromptTokenLabel = {
             // run 起步后中途弃权（error-matrix-final R3：弃权沿 null 哨兵到达）：
             // label 空串是「保留旧标签」哨兵（hook 侧对空串不写 meta），不走
             // fallback——fallback 会再算一遍，恰是要避免的。
-            if (__DEV__) {
-                console.log('[nm-chip] bailed (run in flight)');
-            }
             return Result.ok({label: '', upgradeWorthy: false});
         }
         const {definition, layout, ctx} = bundle.value;
-        if (__DEV__) {
-            const msg = `[nm-chip] build ${Date.now() - t0}ms est=${preferEstimate}`;
-            console.log(msg);
-        }
         // 弃权检查点（build/resolve 关键边界，r3-chip-1）：build 的分段 bail 只管得到
         // build 段内部，最后一段 bail 到 resolve 派发之间还夹着 getSessionAgentConfig、
         // 模型解析、resolveTokenCounterModeForModel 三次 IO——run 起步的
         // 窗口正落在这里。命中即按空串哨兵收场，绝不放行到 resolve。
         if (shouldBail?.() === true) {
-            if (__DEV__) {
-                console.log('[nm-chip] bailed at build/resolve boundary');
-            }
             return Result.ok({label: '', upgradeWorthy: false});
         }
         const conf = await runtime.sessions.getSessionAgentConfig(scope.sessionId);
@@ -206,9 +174,6 @@ export const ChatPromptTokenLabel = {
             }
             if (outcome.kind !== 'completed') {
                 // 中途弃权（run 起步）：core 不再抛哨兵，收成空串哨兵。
-                if (__DEV__) {
-                    console.log('[nm-chip] bailed during resolve (run in flight)');
-                }
                 return Result.ok({label: '', upgradeWorthy: false});
             }
             result = outcome.value;
@@ -218,9 +183,6 @@ export const ChatPromptTokenLabel = {
                 // 撤掉。与 bail 同款收成空串哨兵——不重试、不回落 fallback（重算一遍等于
                 // 取消白做），也不打 warn（取消不是失败）。哨兵类型归属 core（tokenizer-
                 // convergence）：驱动桥抛 core TokenCountCancelledError，app 侧 catch 同型。
-                if (__DEV__) {
-                    console.log('[nm-chip] cancelled during resolve');
-                }
                 return Result.ok({label: '', upgradeWorthy: false});
             }
             // 已知失败原样透传；未知异常（非 AppError）转 INFRA_UNEXPECTED_ERROR
@@ -235,10 +197,6 @@ export const ChatPromptTokenLabel = {
         // 已知失败沿 Result 接力（错误通道迁移四期）：同 counterMode 口径。
         if (!window.ok) return Result.err(window.error);
         const cw = window.value;
-        if (__DEV__) {
-            const msg = `[nm-chip] resolve ${Date.now() - t0}ms est=${preferEstimate}`;
-            console.log(msg);
-        }
         return Result.ok({
             label: ChatPromptTokenLabel.format({...result, contextWindow: cw ?? undefined}),
             upgradeWorthy: result.source === 'local' && result.estimated,
@@ -263,9 +221,7 @@ export const ChatPromptTokenLabel = {
                 return ChatPromptTokenLabel.loadFallback(runtime, scope);
             }
         } catch (error) {
-            if (__DEV__) {
-                console.warn('[nm/chat] prompt count failed, message fallback', error);
-            }
+            upgradeLog.warn('prompt count failed, message fallback', {sessionId: scope.sessionId, error});
             return ChatPromptTokenLabel.loadFallback(runtime, scope);
         }
         const frame = first.value;
@@ -375,21 +331,7 @@ export const ChatPromptTokenLabel = {
         const label = ChatPromptTokenLabel.format({tokenCount: count, estimated: true, counterKind: 'heuristic', source: 'local', contextWindow});
         return Result.ok(label);
     },
-} as const;
-
-// nm-style: keep-public — 类型位置经 namespace 访问：useChatTabScope.ts:175 promptTokens.TokenLabelOptions
-export type TokenLabelOptions = {
-    /** 首帧估算档的后台精确升级回填。 */
-    readonly onPreciseUpgrade?: (label: string) => void;
-    readonly shouldBail?: BailCheck;
-    /**
-   * 精确升级轮的追加弃权判据（2026-10-01 侧滑退出被堵实锤）：升级是秒级
-   * 后台重活，视图已切走（退出会话/切到别的会话）时继续跑纯属浪费，且它
-   * 占着 JS 线程与原生模块队列，正是堵返回键的那只手。首帧轮不受此判据
-   * 影响——首帧是 chip 显示的必要首拍且轻（估算档）。
-   */
-    readonly shouldBailPrecise?: BailCheck;
-};
+} as const satisfies ChatPromptTokenLabelPort;
 
 /**
  * 后台精确升级在途登记（按 sessionId）：值是**这一轮的轮次号与模型身份**。
@@ -401,8 +343,8 @@ export type TokenLabelOptions = {
  */
 const preciseUpgradeInflight = new Map<string, {round: number; savedModelId: string}>();
 
-/** 读数链路开发期留痕（错误通道迁移四期新增两处 Result 失败留痕走 logger，不占裸 console 基线）。 */
-const upgradeLog = LogFactory.create('chat.prompt-tokens');
+/** 读数链路开发期留痕（错误通道迁移四期新增两处 Result 失败留痕走 logger，不占裸 console 基线；catch 通道两处已随裸 console 清理并入本 logger）。 */
+const upgradeLog = AppLog.create('chat.prompt-tokens');
 
 /** 轮次号自增源（模块内 holder，对象管理）：只在 `ChatPromptTokenLabel.loadResilient` 构造请求时消费。 */
 const preciseUpgradeRoundCounter = { seq: 0 };
@@ -428,21 +370,6 @@ const preciseUpgradeDelaySlot = {
 
 /** 升级轮启动延迟计时器（按 sessionId）：由 {@link PreciseUpgrade.cancelDelay} 收口。 */
 const preciseUpgradeDelayTimers = new Map<string, ReturnType<typeof setTimeout>>();
-
-/** 一次后台精确升级请求：轮次起步时所需的全部上下文。 */
-type UpgradeRequest = {
-    readonly runtime: MobileNovelMasterRuntime;
-    readonly scope: SessionPromptScope;
-    /** 发起它的首帧标签：精确标签与之一致时不必回调（读数没变）。 */
-    readonly baselineLabel: string;
-    readonly onPreciseUpgrade: (label: string) => void;
-    /** 升级轮的中途弃权判定（run 起步即撤——升级永远不该与发送链竞争）。 */
-    readonly shouldBail?: () => boolean;
-    /** 本轮轮次号：在途登记与 finally 清理都按它比对，切模型取消后旧轮不会误删新轮标记。 */
-    readonly round: number;
-    /** 本轮计数针对的模型身份（解析失败时为空串）：切模型判据。 */
-    readonly savedModelId: string;
-};
 
 /**
  * 升级补跑槽（按 sessionId，只留最新一次）：升级在途期间又来了「同样是估算
@@ -534,11 +461,6 @@ export const PreciseUpgrade = {
         if (sessionId == null) {
             return;
         }
-        if (__DEV__) {
-            // R8 送达延迟观测的第一时间戳：cancel dispatch 与 native reject 落定之间
-            // 的间距，就是取消链路的送达延迟（logcat 过滤 [nm-chip]）。
-            console.log('[nm-chip] cancel dispatch ' + sessionId);
-        }
         runtime.tokenCounters.cancelSessionCounts?.(sessionId);
     },
 
@@ -608,9 +530,6 @@ export const PreciseUpgrade = {
         // 切模型的旧轮不再白跑一整轮装配（判据本体见 upgradeBailCheck）。
         try {
             if (upgradeBailCheck(request, sessionId, gen)) {
-                if (__DEV__) {
-                    console.log('[nm-chip] precise upgrade bailed before start');
-                }
                 return;
             }
             // nm-style: keep-local — 四实参（request 深字段）无法单行；单实参调用 + 多行拆分
@@ -636,9 +555,7 @@ export const PreciseUpgrade = {
         } catch (error) {
             // 升级失败保持首帧估算标签；下次刷新/api 真值自愈。开发期留痕
             // （cr-fix-spec-r2 full/I-1）：静默失败会让 chip 永停估算档且无从排查。
-            if (__DEV__) {
-                console.warn('[chat] prompt token precise upgrade failed', error);
-            }
+            upgradeLog.warn('prompt token precise upgrade failed', {sessionId, error});
         } finally {
             // 只摘自己这一轮：切模型取消后新轮已用新轮次号登记，无条件 delete 会把
             // 新轮的标记一起抹掉，后续升级请求就再无在途去重可用。
@@ -658,4 +575,4 @@ export const PreciseUpgrade = {
             }
         }
     },
-} as const;
+} as const satisfies PreciseUpgradePort;

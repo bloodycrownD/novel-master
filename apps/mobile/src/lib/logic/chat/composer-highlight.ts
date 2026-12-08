@@ -8,13 +8,11 @@
  * 空体 `$$` / `@@` 不命中；路径含 `@`、名字含 `$` 仍无法表达（既有口径，非新增限制）。
  * 行为契约见 `__tests__/fixtures/composer-token-cases.json`。
  */
-const COMPOSER_TOKEN_RE = /@([^\s@$]+)@|\$([^\s$@]+)\$/g;
+import type {ComposerTokenRange} from '@/lib/model/chat/composer-highlight';
 
-/** `$技能名$` / `@路径@` 的完整区间（含两端触发符，end 为开区间下标）。 */
-export type ComposerTokenRange = {
-    readonly start: number;
-    readonly end: number;
-};
+export type {ComposerTokenRange} from '@/lib/model/chat/composer-highlight';
+
+const COMPOSER_TOKEN_RE = /@([^\s@$]+)@|\$([^\s$@]+)\$/g;
 
 type ComposerSegment = {readonly kind: 'plain'; readonly text: string} | {readonly kind: 'token'; readonly text: string};
 

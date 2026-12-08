@@ -1,9 +1,9 @@
 /**
  * 生成链路首帧延迟打点（__DEV__ 门控的临时诊断工具）。
  *
- * 用法：executeRun 入口 resetRunTiming() 定 t0，链路各站 timingLog('站名')，
- * logcat 过滤 `[nm-timing]` 即得「点发送 → 状态条渲染」全链路相对时间轴。
- * 生产/测试环境所有函数为 no-op。
+ * 用法：executeRun 入口 resetRunTiming() 定 t0，链路各站 timingLog('站名')。
+ * 打点输出已随裸 console 清理移除（logcat 时间轴不再可用）；窗口状态机
+ * （t0 / 超窗自愈）保留，API 与调用点不动，生产/测试环境所有函数为 no-op。
  *
  * 三条轴（发送 / 回滚 / 冷启动）共用一份 {@link createTimingAxis} 实现，差异
  * 只在标签、reset 文案、窗口上限与 t0 起点：回滚轴带窗口自愈，冷启动轴的
@@ -12,14 +12,14 @@
  * @module lib/utils/run-timing
  */
 
-/** 一条打点轴：`reset()` 定 t0，`log(label)` 打相对 t0 的耗时。 */
+/** 一条打点轴：`reset()` 定 t0，`log` 按窗口状态机维护 t0（无输出）。 */
 type TimingAxis = {
     readonly reset: () => void;
     readonly log: (message: string) => void;
 };
 
 type TimingAxisOptions = {
-    /** reset 时输出 `[<label>] t0 <resetMessage>`。 */
+    /** 历史打点文案（输出已移除；保留签名兼容既有调用点）。 */
     readonly resetMessage?: string;
     /**
    * 窗口上限（毫秒）：超窗后首个站点把 t0 复位为 0（自愈关窗），后续站点
@@ -44,7 +44,6 @@ function createTimingAxis(label: string, options: TimingAxisOptions = {}): Timin
             return;
         }
         t0 = Date.now();
-        console.log(`[${label}] t0 ${options.resetMessage ?? ''}`);
     };
     // nm-style: keep-closure — t0 重绑 + 超窗自愈（置 0 后续 no-op）是三实例各自的状态机，闭包是既定设计
     const log = (message: string): void => {
@@ -55,7 +54,6 @@ function createTimingAxis(label: string, options: TimingAxisOptions = {}): Timin
             t0 = 0;
             return;
         }
-        console.log(`[${label}] ${message} +${Date.now() - t0}ms`);
     };
     return {reset, log};
 }

@@ -9,7 +9,7 @@ import {TdbcError} from '@novel-master/core/driver/tdbc';
 import {AppErrorOps, ErrorGuards} from '@novel-master/core/common';
 import {Errors} from '@novel-master/core/common';
 import {VfsParts} from '@novel-master/core/service/vfs';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 
 export namespace FormatError {
     /** core VfsParts.errorForUser（descriptor）→ 中文 string。 */

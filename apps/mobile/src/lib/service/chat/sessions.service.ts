@@ -7,7 +7,7 @@ import {ABORT_KEY} from '@novel-master/core/model/abort';
 import type {ChatSession, ComposerDraftTokenRange} from '@novel-master/core/model/chat';
 import type {SessionService} from '@novel-master/core/service/chat';
 import {AppError, Result} from '@novel-master/core/common';
-import {ChatComposerDraft} from '@/lib/service/chat/composer-draft.service';
+import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {SessionLifecycleManager} from '@/lib/service/chat/session-lifecycle.service';
 import {RepositoryFactory} from '@/lib/repository/repository-factory';

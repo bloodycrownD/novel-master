@@ -8,6 +8,9 @@ import {AppErrorOps, AppError, Result} from '@novel-master/core/common';
 import type {KkvService} from '@novel-master/core/service/kkv';
 import type {UiPrefPort, UiPrefStore} from '../port/ui-pref.port';
 import {APP_UI_DEFAULTS, APP_UI_KKV_MODULE, APP_UI_KEY_LAST_RUN_VERSION, APP_UI_KEY_RICH_RENDER_EPOCH} from '../app-ui-keys';
+import {AppLog} from '../../utils/app-log';
+
+const log = AppLog.create('ui-pref');
 
 export const UiPrefRepository: UiPrefPort = {
     /**
@@ -74,7 +77,7 @@ export const UiPrefRepository: UiPrefPort = {
             await store.set(key, value ? 'true' : 'false');
             return Result.ok(undefined);
         } catch (error) {
-            console.warn(`[app-ui-pref] write ${key} failed:`, error);
+            log.warn(`write ${key} failed`, {error});
             return Result.err(error instanceof Error ? error : new Error(String(error)));
         }
     },

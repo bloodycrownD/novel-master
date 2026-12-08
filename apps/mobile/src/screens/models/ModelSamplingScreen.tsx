@@ -20,7 +20,7 @@ import type {LineIconName} from '@/ui/icons/line-icons';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceGroupHeader} from '@/ui/preference-row/PreferenceGroupHeader';

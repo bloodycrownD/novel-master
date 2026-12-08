@@ -28,7 +28,7 @@ import {agentActivity} from '@/lib/manager/agent-activity';
 import {MOBILE_TDBC_URL} from '@/lib/infra/db/constants';
 import {maintenanceBusy} from './db-maintenance-busy';
 import type {ExportViaPickerOptions} from '@/lib/repository/port/document-io.port';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 
 const BACKUP_EXT = '.nmbackup';
 /** 分块落盘，避免 100MB+ Uint8Array → 单次 base64 撑爆 Hermes 堆。 */

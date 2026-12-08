@@ -17,8 +17,8 @@ import {DefaultMcpConfigService, type McpRequestFn} from '@novel-master/core/ser
 import {type McpServerConfig} from '@novel-master/core/model/mcp';
 import type {McpConnectionManagerDeps} from '../test-utils/core-shim';
 import type {SecretStore} from '@novel-master/core/driver/sksp';
-import {McpRuntimeFactory} from '@/bootstrap/mcp-slice';
-import type {McpRuntimeSlice} from '@/lib/manager/mcp-runtime.port';
+import {McpRuntimeFactory} from '@/lib/service/mcp/impl/mcp-runtime.service';
+import type {McpRuntimeSlice} from '@/lib/service/mcp/port/mcp-runtime.port';
 
 jest.mock('@novel-master/core/factory', () => {
     const actual = jest.requireActual<typeof import('@novel-master/core/factory')>('@novel-master/core/factory');

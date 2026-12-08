@@ -8,7 +8,7 @@ import {ScrollView, Text, View} from 'react-native';
 import {ChatPresentationService} from '@novel-master/core/service/chat';
 import {ChatParts} from '@novel-master/core/service/chat';
 import {type MessageAttachment} from '@novel-master/core/model/chat';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {attachmentDraftChipsStyles} from '@/styles/components/chat/attachment-draft-chips.styles';
 
 type AttachmentDraftChipsProps = {

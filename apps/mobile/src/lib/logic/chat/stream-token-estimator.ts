@@ -35,9 +35,10 @@
 
 import {createPromptUsage} from '@novel-master/core/factory';
 import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
+import type {StreamTokenModelHintRuntime} from '@/lib/model/chat/stream-token-estimator';
 
-/** core Result 的线上结构（`Result` 本体尚未进 public 面，三期收口时换真类型）。 */
-type ResultWire<T> = {readonly ok: true; readonly value: T} | {readonly ok: false; readonly error: unknown};
+export type {StreamTokenModelHintRuntime} from '@/lib/model/chat/stream-token-estimator';
+
 // 编码表的**单例缓存下沉到驱动**（stream-metrics-native ④）：本文件原来自己维护
 // 一份 `encodingByCacheKey`，而驱动侧的兜底计数也要用 cl100k——同进程两份表就是
 // 白付两次 185–248ms 的构造。驱动的 `EncodingCache.get` 是惰性构造 + 按名缓存 +
@@ -62,23 +63,6 @@ const vendorModelHintInFlight = new Set<string>();
 
 /** 编码表按编码名缓存（惰性单例 + 构造失败缓存 null）已下沉到 RN 驱动
  * （`getRnEncoding`），本文件不再自持一份 map——否则同进程会建两份表。 */
-
-/** 会话/模型仓储窄口（估算器只消费这一小撮读取方法）。 */
-export interface StreamTokenModelHintRuntime {
-    readonly sessions: {
-        // ResultWire：core 的 Result 线上结构（`Result` 本体尚未进 public 面，三期收口）。
-        getSessionAgentConfig(id: string): Promise<ResultWire<{agentId: string; modelId?: string | undefined}>>;
-    };
-    readonly agentRegistry: {
-        // 五期门⑦：registry 读口已知失败走 Result（结构同 ResultWire）。
-        // 变更点 31 两层化：projectId 缺省（undefined）只解析全局层。
-        get(projectId: string | undefined, agentId: string): Promise<ResultWire<{model?: string | undefined}>>;
-    };
-    readonly providerModels: {
-        // 五期门⑦：getSavedById 已知失败走 Result（结构同 ResultWire）。
-        getSavedById(id: string): Promise<ResultWire<{vendorModelId: string} | null>>;
-    };
-}
 
 export namespace StreamTokenEstimator {
     /**

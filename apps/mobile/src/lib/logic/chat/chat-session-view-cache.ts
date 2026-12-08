@@ -1,13 +1,10 @@
 /**
  * In-memory per-session message tail + paging flag (survives list ↔ conversation).
  */
-import {type ChatMessageData} from '@novel-master/core/model/chat';
 import {ScopeKeyCache} from './scope-key-cache';
+import type {SessionViewCache} from '@/lib/model/chat/chat-session-view-cache';
 
-export type SessionViewCache = {
-    readonly messages: readonly ChatMessageData[];
-    readonly hasMoreMessages: boolean;
-};
+export type {SessionViewCache} from '@/lib/model/chat/chat-session-view-cache';
 
 /**
  * view-cache 命中采纳进消息面时的窗口大小（条数）：对齐消息管线的分页

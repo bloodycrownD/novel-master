@@ -14,12 +14,23 @@
  */
 import {useCallback, useRef} from 'react';
 import {WorkplaceBlockService} from '@/lib/service/vfs/workplace-block.service';
-import {MessagesService} from '@/lib/service/chat/messages.service';
+import {MessagesService} from '@/lib/service/chat/impl/messages.service';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {SnapshotCompleteSignal} from '@/lib/logic/chat/snapshot-complete-signal';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {useChatTabContext} from '@/components/chat/ChatTabProvider';
+import {type ToastOptions} from '@/ui/toast/toast-context';
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
+
+/** 重置工作区缓存：清掉该会话的 KKV 工作区块，成功/失败各弹对应 toast。 */
+async function resetWorkplaceCache(projectId: string, sessionId: string, showToast: (message: string, options?: ToastOptions) => void): Promise<void> {
+    try {
+        await WorkplaceBlockService.clearSessionKkv(RuntimeHolder.get(), {projectId, sessionId});
+        showToast(coreT({key: "ui.chat.reset_workplace_cache_done"}), {kind: 'success'});
+    } catch {
+        showToast(coreT({key: "ui.chat.reset_workplace_cache_failed"}), {kind: 'error'});
+    }
+}
 
 export function useChatTabController() {
     const ctx = useChatTabContext();
@@ -74,17 +85,7 @@ export function useChatTabController() {
         if (ctx.projectId == null || ctx.sessionId == null) {
             return;
         }
-        void (async () => {
-            try {
-                await WorkplaceBlockService.clearSessionKkv(RuntimeHolder.get(), {
-                    projectId: ctx.projectId!,
-                    sessionId: ctx.sessionId!,
-                });
-                ctx.showToast(coreT({key: "ui.chat.reset_workplace_cache_done"}), {kind: 'success'});
-            } catch {
-                ctx.showToast(coreT({key: "ui.chat.reset_workplace_cache_failed"}), {kind: 'error'});
-            }
-        })();
+        void resetWorkplaceCache(ctx.projectId, ctx.sessionId, ctx.showToast);
     }, [ctx]);
 
     const onNavigateRealPrompt = useCallback(() => {

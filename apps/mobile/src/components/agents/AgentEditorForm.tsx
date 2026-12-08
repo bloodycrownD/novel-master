@@ -39,7 +39,7 @@ import {AgentEditorToolsSection} from './agent-editor/AgentEditorToolsSection';
 import {PromptLayoutSection} from './agent-editor/PromptLayoutSection';
 import {styles} from '@/styles/components/agents/agent-editor/agent-editor-form.styles';
 import {AgentEditorFormState, useAgentEditorFormState} from '@/lib/hooks/agents/useAgentEditorFormState';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {AppConfirm} from '@/lib/app-confirm';
 
 type StackNav = NativeStackNavigationProp<RootStackParamList>;

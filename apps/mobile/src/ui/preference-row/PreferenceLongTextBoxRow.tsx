@@ -9,7 +9,7 @@
 import React, {useState} from 'react';
 import {Pressable, Text, View} from 'react-native';
 import {useUnistyles} from 'react-native-unistyles';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
 import {LineIcon} from '@/ui/icons/line-icons';
 import type {PreferenceRowProps} from '@/ui/preference-row/PreferenceRow';

@@ -39,7 +39,7 @@ import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {FilesService} from '@/lib/service/files/files.service';
-import {MessagesService} from '@/lib/service/chat/messages.service';
+import {MessagesService} from '@/lib/service/chat/impl/messages.service';
 import {Services} from '@/lib/service/services';
 import {ChatLinkNav} from '@/lib/logic/chat/chat-link-nav';
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
@@ -47,7 +47,7 @@ import type {RootStackParamList} from '@/lib/hooks/common/types';
 import type {SessionStreamUnitView} from '@/lib/service/chat/session-stream-unit';
 import {SessionStreamWebviewAdapter} from '@/lib/logic/chat/session-stream-webview-adapter';
 import {EMPTY_STREAM_ROW_IDS, TranscriptStreamProjection} from '@/lib/logic/chat/transcript-stream-projection';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {subagentSessionStyles as styles} from '@/styles/screens/chat/SubagentSessionScreen.styles';
 
 type ScreenRoute = RouteProp<RootStackParamList, 'SubagentSessionView'>;

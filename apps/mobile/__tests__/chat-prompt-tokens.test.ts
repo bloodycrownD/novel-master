@@ -4,7 +4,7 @@ import {
     PreciseUpgrade,
     PRECISE_UPGRADE_START_DELAY_MS,
     type TokenLabelOptions,
-} from '@/lib/service/chat/chat-prompt-tokens.service';
+} from '@/lib/service/chat/impl/chat-prompt-tokens.service';
 // 取消哨兵类型已归属 core（tokenizer-convergence）：服务与测试用同一份类，
 // instanceof 判定才成立。本套件 mock 了 '@novel-master/core/service/tokenizer'，但 mock
 // 是 requireActual 展开——真身类可达。

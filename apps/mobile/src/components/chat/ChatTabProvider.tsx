@@ -55,8 +55,8 @@ import {useMobileScope} from '@/lib/hooks/common/useMobileScope';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useNovelMaster} from '@/components/app/novel-master-context';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
-import {ChatTranscriptEngine} from '@/lib/service/chat/chat-transcript-engine';
-import {MessagesService} from '@/lib/service/chat/messages.service';
+import {ChatTranscriptEngine} from '@/lib/service/chat/impl/chat-transcript-engine.service';
+import {MessagesService} from '@/lib/service/chat/impl/messages.service';
 import {Services} from '@/lib/service/services';
 import {useChatTabMessages} from '@/lib/hooks/chat/useChatTabMessages';
 import {

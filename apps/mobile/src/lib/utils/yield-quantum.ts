@@ -17,8 +17,8 @@
  * 传极大值使所有调用同步直通（等价于使用方经构造参数注入同步 resolve
  * 的 yield mock，调用方零参、测试面收窄到构造处）。默认 16ms 即生产取值。
  */
-export namespace YieldQuantum {
-    export function create(intervalMs = 16): () => Promise<void> {
+export const YieldQuantum = {
+    create(intervalMs = 16): () => Promise<void> {
         let lastYieldAt = Date.now();
         return async () => {
             const now = Date.now();
@@ -27,5 +27,5 @@ export namespace YieldQuantum {
                 lastYieldAt = Date.now();
             }
         };
-    }
-}
+    },
+} as const;

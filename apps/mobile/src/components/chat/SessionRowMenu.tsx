@@ -3,7 +3,7 @@
  * 复制中 / 失败的会话不能作为复制来源（core 会拒），「复制」项置灰。
  */
 import React from 'react';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {IconButton} from '@/ui/button/IconButton';
 import {PopoverMenu, type PopoverMenuItem} from '@/ui/popover-menu/PopoverMenu';
 import type {SessionMenuAction} from '@/lib/logic/chat/types';

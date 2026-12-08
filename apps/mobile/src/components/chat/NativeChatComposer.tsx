@@ -53,7 +53,7 @@
  * 命令式 setText 通道落文并补发 change（F5/F6）。
  */
 import React, {forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState} from 'react';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import type {LayoutChangeEvent, TextStyle} from 'react-native';
 import {Pressable, ScrollView, Text, View} from 'react-native';
 import Svg, {Path, Rect} from 'react-native-svg';

@@ -6,6 +6,7 @@
 import {annotateDraftService} from '@novel-master/core/service/chat';
 import {ComposerDraftSchema, type ComposerDraftTokenRange, type MessageAttachment} from '@novel-master/core/model/chat';
 import {Result, AppError} from '@novel-master/core/common';
+import {AppLog} from '@/lib/utils/app-log';
 
 type ChatComposerDraft = {
     readonly text: string;
@@ -23,6 +24,9 @@ const EMPTY: ChatComposerDraft = {text: '', attachments: []};
 
 type DraftListener = (sessionId: string) => void;
 const listeners = new Set<DraftListener>();
+
+/** fire-and-forget 落库失败的告警通道（手机端应用日志入口，scope 按功能）。 */
+const composerDraftLog = AppLog.create('chat.composer-draft');
 
 type ComposerDraftPersistence = {
     getComposerDraftJson(id: string): Promise<Result<string | null, AppError>>;
@@ -44,7 +48,7 @@ export const ChatComposerDraft = {
 
     /** fire-and-forget 落库失败仅告警，不产生 unhandled rejection。 */
     warnPersistFailure: (error: unknown): void => {
-        console.warn('[chat-composer-draft] persist draft failed:', error);
+        composerDraftLog.warn('persist draft failed', {error});
     },
 
     /** 订阅草稿变更（attachments 合并等）；返回取消订阅。 */

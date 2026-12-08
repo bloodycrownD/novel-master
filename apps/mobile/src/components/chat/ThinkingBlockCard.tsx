@@ -4,7 +4,7 @@
 import React, {useState} from 'react';
 import {Text} from 'react-native';
 import {CollapsibleCard} from '@/ui/card/CollapsibleCard';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {RichContentBody} from '@/ui/rich-content/RichContentBody';
 import {RichContentLimits} from '@/lib/logic/rich-content/rich-content-limits';
 import {useTheme} from '@/ui/theme/ThemeContext';

@@ -14,7 +14,7 @@ import type {MainTabParamList, RootStackParamList} from '@/lib/hooks/common/type
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {PaperTheme} from '@/ui/theme/paper-theme';
 import {rootNavigatorStyles as styles} from '@/styles/shell/navigation/RootNavigator.styles';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {ChatTabScreen} from '@/screens/chat/ChatTabScreen';
 import {ProfileTabScreen} from '@/screens/profile/ProfileTabScreen';
 import {AgentsSettingsScreen} from '@/screens/agents/AgentsSettingsScreen';

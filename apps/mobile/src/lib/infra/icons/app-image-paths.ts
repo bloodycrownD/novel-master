@@ -18,34 +18,22 @@ export const MODEL_OUTPUT_DIR = 'model-output';
 /** Android 上裁剪库输出固定是 JPEG，扩展名不能改。 */
 export const APP_IMAGE_EXT = '.jpg';
 
-export namespace AppImagePaths {
-    export function root(documentDir: string): string {
-        return `${documentDir}/${APP_IMAGE_ROOT_DIR}`;
-    }
+export const AppImagePaths = {
+    root: (documentDir: string): string => `${documentDir}/${APP_IMAGE_ROOT_DIR}`,
 
     /** 仅为启动扫尾保留：存量图标文件都在这个目录下。 */
-    export function projectIconDir(documentDir: string): string {
-        return `${root(documentDir)}/${PROJECT_ICON_DIR}`;
-    }
+    projectIconDir: (documentDir: string): string => `${AppImagePaths.root(documentDir)}/${PROJECT_ICON_DIR}`,
 
     // nm-style: keep-public — spec §四 预留目录（将来给模型读图/收模型产图），生产消费随后续功能接入；
     // 现阶段由单测锁定路径契约，删掉等于撕掉已定的目录规则。
-    export function modelInputDir(documentDir: string, projectId: string): string {
-        return `${root(documentDir)}/${MODEL_INPUT_DIR}/${projectId}`;
-    }
+    modelInputDir: (documentDir: string, projectId: string): string => `${AppImagePaths.root(documentDir)}/${MODEL_INPUT_DIR}/${projectId}`,
 
     // nm-style: keep-public — 同 modelInputDir：spec 预留目录规则，测试锁契约。
-    export function modelInput(documentDir: string, projectId: string, fileId: string): string {
-        return `${modelInputDir(documentDir, projectId)}/${fileId}${APP_IMAGE_EXT}`;
-    }
+    modelInput: (documentDir: string, projectId: string, fileId: string): string => `${AppImagePaths.modelInputDir(documentDir, projectId)}/${fileId}${APP_IMAGE_EXT}`,
 
     // nm-style: keep-public — 同 modelInputDir：spec 预留目录规则，测试锁契约。
-    export function modelOutputDir(documentDir: string, projectId: string): string {
-        return `${root(documentDir)}/${MODEL_OUTPUT_DIR}/${projectId}`;
-    }
+    modelOutputDir: (documentDir: string, projectId: string): string => `${AppImagePaths.root(documentDir)}/${MODEL_OUTPUT_DIR}/${projectId}`,
 
     // nm-style: keep-public — 同 modelInputDir：spec 预留目录规则，测试锁契约。
-    export function modelOutput(documentDir: string, projectId: string, fileId: string): string {
-        return `${modelOutputDir(documentDir, projectId)}/${fileId}${APP_IMAGE_EXT}`;
-    }
-}
+    modelOutput: (documentDir: string, projectId: string, fileId: string): string => `${AppImagePaths.modelOutputDir(documentDir, projectId)}/${fileId}${APP_IMAGE_EXT}`,
+} as const;

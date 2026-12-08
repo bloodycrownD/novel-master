@@ -5,7 +5,7 @@
  */
 import {useCallback, useState} from 'react';
 import {DefaultSkillDocService} from '@novel-master/core/service/skills';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {FilesService} from '@/lib/service/files/files.service';
 import {type SkillImportPayload} from './skill-import-callback';
 

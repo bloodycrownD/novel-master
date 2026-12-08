@@ -8,7 +8,7 @@
  * placeholderTextColor 是 props（非样式），经 useUnistyles 取主题值。
  */
 import React, {useCallback, useEffect, useState, type ReactNode} from 'react';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {
     ActivityIndicator,
     FlatList,

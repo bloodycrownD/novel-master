@@ -11,7 +11,7 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {Path} from '@novel-master/core/common';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useToast} from '@/ui/toast/toast-context';
 import {FilesService} from '@/lib/service/files/files.service';

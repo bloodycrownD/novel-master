@@ -10,7 +10,7 @@ import {IconButton} from '@/ui/button/IconButton';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {Badge, type BadgeTone} from '@/ui/badge/Badge';
 import {ListCard} from '@/ui/list-card/ListCard';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
 import {type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
 import {type MappedVfsRow} from '@/lib/logic/vfs/vfs-row-mapper';

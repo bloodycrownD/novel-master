@@ -40,7 +40,7 @@ import {SkillPicker} from '@/components/skills/SkillPicker';
 import {composerToolBtnStyle} from '@/styles/components/chat/composer-toolbar.styles';
 import {useNovelMaster} from '@/components/app/novel-master-context';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {promptEditorStyles as styles} from '@/styles/screens/chat/PromptEditorScreen.styles';
 
 /** 伪路径以 .md 结尾：编辑器按 markdown 高亮，预览走 markdown 渲染管线。 */

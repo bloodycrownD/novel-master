@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import {AgentToolCatalog} from '@/lib/logic/agents/agent-tool-catalog';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {ListRow} from '@/ui/list-card/ListRow';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceSwitch} from '@/ui/preference-row/PreferenceSwitch';

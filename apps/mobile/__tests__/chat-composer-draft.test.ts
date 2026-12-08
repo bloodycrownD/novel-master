@@ -1,5 +1,5 @@
 import {describe, expect, it, jest} from '@jest/globals';
-import {ChatComposerDraft} from '../src/lib/service/chat/composer-draft.service';
+import {ChatComposerDraft} from '../src/lib/logic/chat/composer-draft';
 import {annotateDraftService} from '@novel-master/core/service/chat';
 
 describe('chat-composer-draft', () => {

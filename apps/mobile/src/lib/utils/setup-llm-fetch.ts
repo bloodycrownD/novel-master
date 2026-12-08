@@ -14,7 +14,7 @@
  * 两端**不**逐字镜像——desktop 只在调试开关下安装 logging fetch；本端固定注册
  * native SSE transport + mobile fetch shim。平台底座不同，故保留双端、不收敛到 core。
  *
- * @module bootstrap/setup-llm-fetch
+ * @module lib/utils/setup-llm-fetch
  */
 
 import {NativeModules} from 'react-native';

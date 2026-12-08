@@ -4,7 +4,7 @@ import {AgentPromptLayout, DEFAULT_SKILLS_INDEX_PREFIX, DEFAULT_WORKPLACE_ASSIST
 import {PromptService} from "@novel-master/core/service/prompt";
 import { ErrorMessage } from "@novel-master/core/common";
 import { SavedModelIdFormat } from "@novel-master/core/model/provider";
-import { coreT } from "@/i18n/core";
+import { coreT } from "@/lib/infra/i18n/core";
 import { AgentToolCatalog } from "./agent-tool-catalog";
 
 export type ToolsMode = "default" | "allow" | "deny";

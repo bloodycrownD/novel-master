@@ -8,7 +8,7 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 
 import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {AbortRegistryFactory} from '@novel-master/core/factory';
-import {ManualCompactionService} from '@/lib/service/chat/manual-compaction.service'
+import {ManualCompactionService} from '@/lib/service/chat/impl/manual-compaction.service'
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 const mockRunCompaction = jest.fn();

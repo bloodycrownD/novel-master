@@ -30,7 +30,7 @@ import {maintenanceBusy} from '../storage/db-maintenance-busy';
 import {sha256} from '@noble/hashes/sha2.js';
 import {bytesToHex} from '@noble/hashes/utils.js';
 import {createCloudSyncConfigStore, type CloudSyncConfigDeps, type CloudSyncLocalStatus} from './cloud-sync-config.store';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 
 export type CloudSyncStatusView = CloudSyncLocalStatus & {
     remoteRev: number;

@@ -21,7 +21,7 @@ import {VfsFileManager} from '@/components/vfs/VfsFileManager';
 import {VfsPathCard} from '@/ui/vfs-file-manager/VfsPathCard';
 import {BatchActionCapsule} from '@/ui/batch/BatchActionCapsule';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {vfsMoveTargetStyles as styles} from '@/styles/screens/files/VfsMoveTargetScreen.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;

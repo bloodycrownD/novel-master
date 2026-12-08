@@ -16,7 +16,7 @@ import {Tabs} from '@/ui/tabs/Tabs';
 import {Stepper} from '@/ui/stepper/Stepper';
 import {DirRuleForm} from '@/lib/logic/vfs/dir-rule-form';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 
 type Props = {
     visible: boolean;

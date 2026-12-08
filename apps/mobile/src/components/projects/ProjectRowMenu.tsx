@@ -1,5 +1,5 @@
 import React from 'react';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {IconButton} from '@/ui/button/IconButton';
 import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
 import type {ProjectMenuAction} from '@/lib/hooks/projects/use-project-drawer';

@@ -17,8 +17,8 @@ const log = LogFactory.create('projects.startup-cleanup');
 /** 项目图标 emoji 键的历史前缀（KKV 模块 nm-mobile-ui，键名拼项目 id）；功能已删，仅扫尾持有。 */
 const PROJECT_ICON_EMOJI_KEY_PREFIX = 'projectIconEmoji.';
 
-export namespace StartupCleanupManager {
-    export async function run(sessions: Pick<SessionPort, 'resumeCopies'>, appUi: UiPrefStore, fileIo: FileIoPort): Promise<void> {
+export const StartupCleanupManager = {
+    async run(sessions: Pick<SessionPort, 'resumeCopies'>, appUi: UiPrefStore, fileIo: FileIoPort): Promise<void> {
         // 图标扫尾（功能已删的存量清理）：emoji 键写空（KKV 口没有 delete，写空串即未设置）
         // + 图标目录清空；目录不存在即无事可做。失败只告警，重复执行无副作用。
         try {
@@ -46,5 +46,5 @@ export namespace StartupCleanupManager {
         if (!resumed.ok) {
             log.warn('startup resume copies failed', {error: resumed.error});
         }
-    }
-}
+    },
+} as const;

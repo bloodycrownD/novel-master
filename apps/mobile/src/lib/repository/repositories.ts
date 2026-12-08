@@ -13,25 +13,25 @@ const NOT_PROVIDED = 'Repositories 未注入：project / session 仓储需要 ru
 const STATELESS: RepositorySet = {
     ...RepositoryFactory.stateless(),
     get project(): RepositorySet['project'] {
-        // nm-throw: keep — 不变量破坏（装配顺序错了才可达），按总纲走 AssertionError，不占产品码。
+        // nm-throw: keep — 本项目总纲约定：不变量破坏（装配顺序错了才可达）走 AssertionError，不占产品错误码；依赖方是启动装配方（app-entry 的 Repositories.provide 时序）
         throw new AssertionError(NOT_PROVIDED);
     },
     get session(): RepositorySet['session'] {
-        // nm-throw: keep — 同 project：装配顺序错了才可达。
+        // nm-throw: keep — 同 project（不变量破坏走 AssertionError 的总纲约定）：装配顺序错了才可达，依赖方同上
         throw new AssertionError(NOT_PROVIDED);
     },
 };
 
 const holder: {current: RepositorySet | null} = {current: null};
 
-export namespace Repositories {
+export const Repositories = {
     // nm-style: keep-public — 注册表的写入侧只该有一个调用方（应用启动的装配方），单点是设计目标
     /** 应用启动（runtime 就绪）时调用；传 null 注销（热重载 / 测试清理）。 */
-    export function provide(next: RepositorySet | null): void {
+    provide(next: RepositorySet | null): void {
         holder.current = next;
-    }
+    },
 
-    export function get(): RepositorySet {
+    get(): RepositorySet {
         return holder.current ?? STATELESS;
-    }
-}
+    },
+} as const;

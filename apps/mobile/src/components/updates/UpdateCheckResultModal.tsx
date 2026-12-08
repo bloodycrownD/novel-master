@@ -9,7 +9,7 @@ import React from 'react';
 import {Modal, Pressable, Text, View} from 'react-native';
 import {updateCheckResultModalStyles} from '@/styles/components/updates/update-check-result-modal.styles';
 import {Button} from '@/ui/button/Button';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import type {UpdateCheckResultKind} from '@/lib/service/service-set.port';
 
 type Props = {

@@ -8,7 +8,7 @@ import {type UserVfsTurnExecuteResult} from '@novel-master/core/service/chat';
 import {VfsParts, type VfsService} from '@novel-master/core/service/vfs';
 
 import {Result} from '@novel-master/core/common';
-import {ChatComposerDraft} from '@/lib/service/chat/composer-draft.service';
+import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import type {MobileNovelMasterRuntime} from '../../manager/runtime.port';
 import {ProjectComposerStatusService} from '@/lib/service/projects/project-composer-status.service';
 

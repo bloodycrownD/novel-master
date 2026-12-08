@@ -58,7 +58,7 @@ jest.mock('@/lib/service/services', () => ({
 }));
 
 import {ProvidersScreen} from '@/screens/providers/ProvidersScreen';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {treeText, UiHost} from './helpers/ui-test-utils';
 
 /** 状态视图（ListStateView）节点；没有渲染出来时返回 undefined。 */

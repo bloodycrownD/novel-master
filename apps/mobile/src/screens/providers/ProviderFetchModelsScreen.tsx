@@ -20,7 +20,7 @@ import {ListStateView} from '@/ui/list-card/ListStateView';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {DialogField} from '@/ui/dialog/TextInputDialog';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import {providerFetchModelsStyles as styles} from '@/styles/screens/providers/ProviderFetchModelsScreen.styles';
 
 type SuggestionRow = {

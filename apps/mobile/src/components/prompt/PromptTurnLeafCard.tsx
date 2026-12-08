@@ -16,7 +16,7 @@ import {Pressable, Text} from 'react-native';
 import type {PromptTextCardData} from '@novel-master/core/model/prompt';
 import {useOpenPromptDetail} from './PromptTurnCard';
 import {promptTurnLeafCardStyles} from '@/styles/components/prompt/prompt-turn-leaf-card.styles';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 
 /** 详情页标题：thinking 卡单独叫「thinking」，其余读 core 给的 role 展示标签。 */
 function promptLeafTitle(card: PromptTextCardData): string {

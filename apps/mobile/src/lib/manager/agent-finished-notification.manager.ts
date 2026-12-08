@@ -89,9 +89,142 @@ interface AgentKeepAliveLabel {
     readonly sessionTitle?: string;
 }
 
-export namespace AgentFinishedNotification {
+/**
+   * 把一次起/停决策排到链尾，并立即更新期望态。
+   *
+   * 期望态在入队时写入（而非执行时），所以「stop 在途期间来了 start」
+   * 会让链上尚未执行的 stop 直接跳过、或 stop 完成后补一次 start，
+   * 两种时序最终都收敛到运行——新 run 不会裸奔。
+   */
+function enqueueKeepAliveSync(desired: boolean): Promise<void> {
+    keepAliveState.desired = desired;
+    const task = keepAliveState.chain.then(() => reconcileKeepAlive());
+    // 链本身吞错（否则任一 reject 会卡死后续排队），调用侧自行 catch。
+    keepAliveState.chain = task.then(
+        () => undefined,
+        () => undefined,
+    );
+    return task;
+}
+
+/**
+   * 按最新期望态对齐实际运行态（只在链尾执行，天然串行）。
+   *
+   * 运行中且标签未变时 no-op（保持既有起停语义）；标签变化（会话加入/收尾）
+   * 时同 id 重发通知 = 原位刷新内容（项目 · 会话名随最新 run 更新）。
+   */
+async function reconcileKeepAlive(): Promise<void> {
+    // 纯防御兜底：标签路径的入参已全部透传 keepAliveState.resident，desired=true 而
+    // resident=false 的组合正常不可达；若未来回归把 true 直接写进标签路径，
+    // 这里按 no-op 处理（对齐版本后返回），不给「关开关后标签操作复活服务」留门。
+    // 正确性由入参本身保证，不依赖本分支。
+    if (keepAliveState.desired && !keepAliveState.resident) {
+        keepAliveState.displayedVersion = keepAliveState.labelsVersion;
+        return;
+    }
+    if (keepAliveState.desired === keepAliveState.running && keepAliveState.displayedVersion === keepAliveState.labelsVersion) {
+        return;
+    }
+    if (!keepAliveState.desired && !keepAliveState.running) {
+        // 从未运行过（如保活开关关着的收尾调用）：对齐版本即可，不必真调 stop。
+        keepAliveState.displayedVersion = keepAliveState.labelsVersion;
+        return;
+    }
+    if (keepAliveState.desired) {
+        const {title, body} = buildKeepAliveContent();
+        await ensureChannels();
+        timingLog('keepalive: notifee displayNotification begin (channels ready)');
+        await notifee.displayNotification({
+            id: KEEPALIVE_NOTIFICATION_ID,
+            title,
+            body,
+            android: {
+                channelId: CHANNEL_AGENT_KEEPALIVE,
+                asForegroundService: true,
+                ongoing: true,
+                smallIcon: 'ic_launcher',
+                // 无 pressAction 时 notifee 不设 contentIntent——Android 点按无任何
+                // 反应（连拉起应用都不会）。带 default pressAction：点按拉起应用
+                // （launcher），PRESS 事件因无 data.sessionId 走既有 no-op 分支，
+                // 不做会话跳转。
+                pressAction: {
+                    id: 'default',
+                },
+            },
+        });
+        timingLog('keepalive: notifee displayNotification returned (visible now)');
+        keepAliveState.running = true;
+        keepAliveState.displayedVersion = keepAliveState.labelsVersion;
+        return;
+    }
+    try {
+        await notifee.stopForegroundService();
+    } finally {
+        // stop 抛错也要复位标记，否则永久卡 true、之后所有 start 都 no-op。
+        keepAliveState.running = false;
+        keepAliveState.displayedVersion = -1;
+    }
+}
+
+async function ensureChannels(): Promise<void> {
+    if (notificationState.channelsReady) {
+        return;
+    }
+    await notifee.createChannel({
+        id: CHANNEL_AGENT_FINISHED,
+        name: coreT({key: "ui.notification.channel_finished"}),
+        importance: AndroidImportance.DEFAULT,
+    });
+    await notifee.createChannel({
+        id: CHANNEL_AGENT_KEEPALIVE,
+        name: coreT({key: "ui.notification.channel_running"}),
+        importance: AndroidImportance.LOW,
+    });
+    notificationState.channelsReady = true;
+}
+
+/** 授权态归一：AUTHORIZED / PROVISIONAL 视为 authorized，DENIED 视为 denied。 */
+function isAuthorizationGranted(status: number): boolean {
+    return status === AuthorizationStatus.AUTHORIZED || status === AuthorizationStatus.PROVISIONAL;
+}
+
+function labelEquals(a: AgentKeepAliveLabel | undefined, b: AgentKeepAliveLabel | undefined): boolean {
+    if (a === b) {
+        return true;
+    }
+    if (a == null || b == null) {
+        return false;
+    }
+    return a.projectName === b.projectName && a.sessionTitle === b.sessionTitle;
+}
+
+/** 组装保活通知内容：空闲态仅 title；有标签时为最近登记的会话 +（多会话时）总数。 */
+function buildKeepAliveContent(): {
+    title: string;
+    body?: string;
+} {
+    const labels = [...keepAliveLabels.values()];
+    if (labels.length === 0) {
+        // 空闲：仅 title、不设 body（常驻开关拉起后的默认态）。
+        return {title: coreT({key: "ui.notification.idle_title"})};
+    }
+    const latest = labels[labels.length - 1];
+    const scopeText = latest == null ? '' : [latest.projectName, latest.sessionTitle].filter(Boolean).join(' · ');
+    const title = latest?.sessionTitle != null ? coreT({key: "ui.notification.running_title", params: {session: latest.sessionTitle}}) : coreT({key: "ui.notification.running_title_plain"});
+    const lines: string[] = [];
+    if (scopeText !== '') {
+        lines.push(scopeText);
+    }
+    if (labels.length > 1) {
+        lines.push(coreT({key: "ui.notification.running_count", params: {count: labels.length}}));
+    }
+    lines.push(coreT({key: "ui.notification.running_hint"}));
+    return {title, body: lines.join('\n')};
+}
+
+export const AgentFinishedNotification = {
     /** 仅测试用：复位保活模块级状态（签名不变，调用方零改动）。 */
-    export function resetKeepAliveStateForTests(): void {
+    resetKeepAliveStateForTests(): void {
         keepAliveState.running = false;
         keepAliveState.desired = false;
         keepAliveState.resident = false;
@@ -99,25 +232,7 @@ export namespace AgentFinishedNotification {
         keepAliveState.labelsVersion = 0;
         keepAliveState.displayedVersion = -1;
         keepAliveState.chain = Promise.resolve();
-    }
-
-    /**
-   * 把一次起/停决策排到链尾，并立即更新期望态。
-   *
-   * 期望态在入队时写入（而非执行时），所以「stop 在途期间来了 start」
-   * 会让链上尚未执行的 stop 直接跳过、或 stop 完成后补一次 start，
-   * 两种时序最终都收敛到运行——新 run 不会裸奔。
-   */
-    function enqueueKeepAliveSync(desired: boolean): Promise<void> {
-        keepAliveState.desired = desired;
-        const task = keepAliveState.chain.then(() => reconcileKeepAlive());
-        // 链本身吞错（否则任一 reject 会卡死后续排队），调用侧自行 catch。
-        keepAliveState.chain = task.then(
-            () => undefined,
-            () => undefined,
-        );
-        return task;
-    }
+    },
 
     /**
    * 常驻开关的唯一驱动入口：写 keepAliveState.resident 并按开关值入队起/停。
@@ -132,89 +247,13 @@ export namespace AgentFinishedNotification {
    * run 继续跑，仅失去保活）。start/stop 的标签分支一律透传 keepAliveState.resident，
    * true 永远只经本函数写入——这是「关开关后标签操作不复活服务」的不变量来源。
    */
-    export function setResidentEnabled(enabled: boolean): Promise<void> {
+    setResidentEnabled(enabled: boolean): Promise<void> {
         if (Platform.OS !== 'android') {
             return Promise.resolve();
         }
         keepAliveState.resident = enabled;
         return enqueueKeepAliveSync(enabled);
-    }
-
-    /**
-   * 按最新期望态对齐实际运行态（只在链尾执行，天然串行）。
-   *
-   * 运行中且标签未变时 no-op（保持既有起停语义）；标签变化（会话加入/收尾）
-   * 时同 id 重发通知 = 原位刷新内容（项目 · 会话名随最新 run 更新）。
-   */
-    async function reconcileKeepAlive(): Promise<void> {
-        // 纯防御兜底：标签路径的入参已全部透传 keepAliveState.resident，desired=true 而
-        // resident=false 的组合正常不可达；若未来回归把 true 直接写进标签路径，
-        // 这里按 no-op 处理（对齐版本后返回），不给「关开关后标签操作复活服务」留门。
-        // 正确性由入参本身保证，不依赖本分支。
-        if (keepAliveState.desired && !keepAliveState.resident) {
-            keepAliveState.displayedVersion = keepAliveState.labelsVersion;
-            return;
-        }
-        if (keepAliveState.desired === keepAliveState.running && keepAliveState.displayedVersion === keepAliveState.labelsVersion) {
-            return;
-        }
-        if (!keepAliveState.desired && !keepAliveState.running) {
-            // 从未运行过（如保活开关关着的收尾调用）：对齐版本即可，不必真调 stop。
-            keepAliveState.displayedVersion = keepAliveState.labelsVersion;
-            return;
-        }
-        if (keepAliveState.desired) {
-            const {title, body} = buildKeepAliveContent();
-            await ensureChannels();
-            timingLog('keepalive: notifee displayNotification begin (channels ready)');
-            await notifee.displayNotification({
-                id: KEEPALIVE_NOTIFICATION_ID,
-                title,
-                body,
-                android: {
-                    channelId: CHANNEL_AGENT_KEEPALIVE,
-                    asForegroundService: true,
-                    ongoing: true,
-                    smallIcon: 'ic_launcher',
-                    // 无 pressAction 时 notifee 不设 contentIntent——Android 点按无任何
-                    // 反应（连拉起应用都不会）。带 default pressAction：点按拉起应用
-                    // （launcher），PRESS 事件因无 data.sessionId 走既有 no-op 分支，
-                    // 不做会话跳转。
-                    pressAction: {
-                        id: 'default',
-                    },
-                },
-            });
-            timingLog('keepalive: notifee displayNotification returned (visible now)');
-            keepAliveState.running = true;
-            keepAliveState.displayedVersion = keepAliveState.labelsVersion;
-            return;
-        }
-        try {
-            await notifee.stopForegroundService();
-        } finally {
-            // stop 抛错也要复位标记，否则永久卡 true、之后所有 start 都 no-op。
-            keepAliveState.running = false;
-            keepAliveState.displayedVersion = -1;
-        }
-    }
-
-    async function ensureChannels(): Promise<void> {
-        if (notificationState.channelsReady) {
-            return;
-        }
-        await notifee.createChannel({
-            id: CHANNEL_AGENT_FINISHED,
-            name: coreT({key: "ui.notification.channel_finished"}),
-            importance: AndroidImportance.DEFAULT,
-        });
-        await notifee.createChannel({
-            id: CHANNEL_AGENT_KEEPALIVE,
-            name: coreT({key: "ui.notification.channel_running"}),
-            importance: AndroidImportance.LOW,
-        });
-        notificationState.channelsReady = true;
-    }
+    },
 
     /**
    * 申请 Android 13+ POST_NOTIFICATIONS 运行时权限。
@@ -223,7 +262,7 @@ export namespace AgentFinishedNotification {
    * 拒绝后置降级标记、不再重复申请；Android 13 以下与 iOS 直接视为已授权
    * （iOS 本次不承诺通知，实际不走到发送路径）。
    */
-    export async function ensurePermission(): Promise<boolean> {
+    async ensurePermission(): Promise<boolean> {
         if (Platform.OS !== 'android' || Platform.Version < 33) {
             return true;
         }
@@ -236,17 +275,12 @@ export namespace AgentFinishedNotification {
             notificationState.permissionDenied = true;
         }
         return granted;
-    }
+    },
 
     /** 是否重置权限降级标记（仅测试用）。 */
-    export function resetAgentNotificationPermissionStateForTests(): void {
+    resetAgentNotificationPermissionStateForTests(): void {
         notificationState.permissionDenied = false;
-    }
-
-    /** 授权态归一：AUTHORIZED / PROVISIONAL 视为 authorized，DENIED 视为 denied。 */
-    function isAuthorizationGranted(status: number): boolean {
-        return status === AuthorizationStatus.AUTHORIZED || status === AuthorizationStatus.PROVISIONAL;
-    }
+    },
 
     /**
    * 查询通知权限状态（设置页「通知权限」行展示用）。
@@ -255,13 +289,13 @@ export namespace AgentFinishedNotification {
    * 范围），均恒 authorized；Android 13+ 经 notifee.getNotificationSettings()
    * 读取 authorizationStatus 判定。
    */
-    export async function getPermissionStatus(): Promise<'authorized' | 'denied'> {
+    async getPermissionStatus(): Promise<'authorized' | 'denied'> {
         if (Platform.OS !== 'android' || Platform.Version < 33) {
             return 'authorized';
         }
         const settings = await notifee.getNotificationSettings();
         return isAuthorizationGranted(settings.authorizationStatus) ? 'authorized' : 'denied';
-    }
+    },
 
     /**
    * 手动申请通知权限（设置页「通知权限」行点击路径）。
@@ -272,7 +306,7 @@ export namespace AgentFinishedNotification {
    * channelId），由用户手动开启——notifee 9.1.8 无法区分软拒绝/永久拒绝，
    * 采用「手动申请被拒即跳设置页」的行为推断，无需三态区分。
    */
-    export async function requestPermissionManually(): Promise<'authorized' | 'denied'> {
+    async requestPermissionManually(): Promise<'authorized' | 'denied'> {
         if (Platform.OS !== 'android' || Platform.Version < 33) {
             return 'authorized';
         }
@@ -282,17 +316,17 @@ export namespace AgentFinishedNotification {
         }
         await notifee.openNotificationSettings();
         return 'denied';
-    }
+    },
 
     /** app 是否在前台（active）。 */
-    export function isInForeground(): boolean {
+    isInForeground(): boolean {
         return AppState.currentState === 'active';
-    }
+    },
 
     /** 清除失败合并窗口记录（仅测试用）。 */
-    export function resetFailedNotifyMergeStateForTests(): void {
+    resetFailedNotifyMergeStateForTests(): void {
         lastFailedNotifyAt.clear();
-    }
+    },
 
     /**
    * 发送「生成结束」本地通知。
@@ -304,12 +338,12 @@ export namespace AgentFinishedNotification {
    * 前台（AppState active）不发；失败通知按会话 5 分钟窗口合并抑制。
    * 通知 data 携带 sessionId，点按路径据此直达会话。
    */
-    export async function notifyRunFinished(input: {readonly sessionId: string; readonly sessionTitle: string | null | undefined; readonly status: 'finished' | 'failed'}): Promise<void> {
+    async notifyRunFinished(input: {readonly sessionId: string; readonly sessionTitle: string | null | undefined; readonly status: 'finished' | 'failed'}): Promise<void> {
         if (Platform.OS !== 'android') {
             return;
         }
         // 前台一律不发（含停留生成中会话的界面——前台自有完成反馈）。
-        if (isInForeground()) {
+        if (AgentFinishedNotification.isInForeground()) {
             return;
         }
         if (input.status === 'failed') {
@@ -343,7 +377,7 @@ export namespace AgentFinishedNotification {
                 },
             },
         });
-    }
+    },
 
     /**
    * 登记保活内容标签（run 受理/标签查回后调用）。
@@ -354,7 +388,7 @@ export namespace AgentFinishedNotification {
    * 无标签 start（受理段）在常驻模式下同样 no-op：受理时该会话无标签，
    * delete 不改版本，reconcile 不刷新。
    */
-    export function startKeepAliveService(sessionId?: string, label?: AgentKeepAliveLabel): Promise<void> {
+    startKeepAliveService(sessionId?: string, label?: AgentKeepAliveLabel): Promise<void> {
         if (Platform.OS !== 'android') {
             return Promise.resolve();
         }
@@ -370,7 +404,7 @@ export namespace AgentFinishedNotification {
             }
         }
         return enqueueKeepAliveSync(keepAliveState.resident);
-    }
+    },
 
     /**
    * 摘除保活内容标签（单会话 run 收尾调用）。
@@ -381,7 +415,7 @@ export namespace AgentFinishedNotification {
    * 不带 sessionId（Manager dispose 专用）：清空全部标签并无条件停服务
    * （无论 resident）。
    */
-    export function stopKeepAliveService(sessionId?: string): Promise<void> {
+    stopKeepAliveService(sessionId?: string): Promise<void> {
         if (Platform.OS !== 'android') {
             return Promise.resolve();
         }
@@ -396,41 +430,7 @@ export namespace AgentFinishedNotification {
             keepAliveState.labelsVersion += 1;
         }
         return enqueueKeepAliveSync(false);
-    }
-
-    function labelEquals(a: AgentKeepAliveLabel | undefined, b: AgentKeepAliveLabel | undefined): boolean {
-        if (a === b) {
-            return true;
-        }
-        if (a == null || b == null) {
-            return false;
-        }
-        return a.projectName === b.projectName && a.sessionTitle === b.sessionTitle;
-    }
-
-    /** 组装保活通知内容：空闲态仅 title；有标签时为最近登记的会话 +（多会话时）总数。 */
-    function buildKeepAliveContent(): {
-        title: string;
-        body?: string;
-    } {
-        const labels = [...keepAliveLabels.values()];
-        if (labels.length === 0) {
-            // 空闲：仅 title、不设 body（常驻开关拉起后的默认态）。
-            return {title: coreT({key: "ui.notification.idle_title"})};
-        }
-        const latest = labels[labels.length - 1];
-        const scopeText = latest == null ? '' : [latest.projectName, latest.sessionTitle].filter(Boolean).join(' · ');
-        const title = latest?.sessionTitle != null ? coreT({key: "ui.notification.running_title", params: {session: latest.sessionTitle}}) : coreT({key: "ui.notification.running_title_plain"});
-        const lines: string[] = [];
-        if (scopeText !== '') {
-            lines.push(scopeText);
-        }
-        if (labels.length > 1) {
-            lines.push(coreT({key: "ui.notification.running_count", params: {count: labels.length}}));
-        }
-        lines.push(coreT({key: "ui.notification.running_hint"}));
-        return {title, body: lines.join('\n')};
-    }
+    },
 
     /**
    * 注册通知点按处理：切 scope 到目标会话（经注入的回调）并导航到 Chat tab。
@@ -439,7 +439,7 @@ export namespace AgentFinishedNotification {
    * 在 dispose 时退订；app 被杀后点通知属冷启动场景，PRD 未承诺
    * （杀 app 后 run 已终止）。
    */
-    export function registerTapHandling(onTapSession: (sessionId: string) => void | Promise<void>): () => void {
+    registerTapHandling(onTapSession: (sessionId: string) => void | Promise<void>): () => void {
         tapSlot.handler = onTapSession;
         return notifee.onForegroundEvent(({type, detail}) => {
             if (type !== EventType.PRESS) {
@@ -450,10 +450,10 @@ export namespace AgentFinishedNotification {
                 void tapSlot.handler?.(sessionId);
             }
         });
-    }
+    },
 
     /** 通知点按后的编程式导航：回根 stack 并落到 Chat tab。 */
-    export function navigateToChatTab(): void {
+    navigateToChatTab(): void {
         // 惰性 require：本模块对 navigation-container-ref 的顶层 import 在特定
         // 依赖解析顺序下会构成 metro 运行时 require-cycle 报错（点按导航链），
         // 调用时导航模块早已初始化完毕，按需引入即可打破初始化期环。
@@ -464,8 +464,8 @@ export namespace AgentFinishedNotification {
         }
         // MainTabs 的参数为 NavigatorScreenParams；无类型参数时用泛型安全的裸 navigate。
         (ref.navigate as (name: string, params?: {screen?: string}) => void)('MainTabs', {screen: 'Chat'});
-    }
-}
+    },
+} as const;
 
 // 前台服务 runner：常驻 promise（既不 resolve 也不 reject），
 // 服务由 stopKeepAliveService 的 stopForegroundService 主动结束。

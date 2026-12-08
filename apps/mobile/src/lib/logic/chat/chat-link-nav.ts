@@ -17,13 +17,9 @@
 
 import {Path} from '@novel-master/core/common';
 import {ChatParts} from '@novel-master/core/service/chat';
-import type {AppError, Result} from '@novel-master/core/common';
-import type {VfsListEntry} from '@novel-master/core/model/vfs';
+import type {ChatLinkProbeVfs} from '@/lib/model/chat/chat-link-nav';
 
-/** 探测所需的最小 VFS 面（VfsService.list 的结构子集，测试可直传 stub）。 */
-export type ChatLinkProbeVfs = {
-    list(dir: string): Promise<Result<readonly VfsListEntry[], AppError>>;
-};
+export type {ChatLinkProbeVfs} from '@/lib/model/chat/chat-link-nav';
 
 /** 链接点击的执行意图：应用内打开文件 / 外跳系统浏览器 / 路径未命中 / 无动作。 */
 type ChatLinkOpenIntent = {kind: 'file'; scope: 'session' | 'project'; path: string} | {kind: 'external'; url: string} | {kind: 'not-found'; path: string} | {kind: 'none'};
