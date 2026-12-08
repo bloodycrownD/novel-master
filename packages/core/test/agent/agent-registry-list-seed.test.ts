@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  AgentServiceFactory  } from "@novel-master/core/agent";
-import {  DefaultVfsService, RevisionAwareVfsService  } from "@novel-master/core/vfs";
+import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  RevisionAwareVfsService  } from "@novel-master/core/vfs";
+import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  GENERAL_AGENT_ID } from "../../src/internal/domain/model/agent/general-agent.js";
 import {  GENERAL_AGENT_FILE_PATH, BuiltinGeneralAgent  } from "../../src/internal/bootstrap/agent/seed-general-agent.js";

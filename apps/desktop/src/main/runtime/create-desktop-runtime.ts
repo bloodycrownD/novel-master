@@ -5,23 +5,13 @@
  * @module runtime/create-desktop-runtime
  */
 import { ABORT_KEY, AbortRegistryFactory, AbortScopeFactory, type AgentAbortRegistry } from "@novel-master/core/abort";
-import { AgentServiceFactory } from "@novel-master/core/agent";
-import { CompactionFactory } from "@novel-master/core/compaction";
-import { ProviderServiceFactory } from "@novel-master/core/provider";
+import { AgentServiceFactory, ChatServiceFactory, CompactionFactory, createKkvService, createPersistentPreferences, MessageCheckpointFactory, PersistentStateFactory, ProviderServiceFactory, SessionFsServiceFactory, SessionKkvServiceFactory, SkillsServiceFactory, SmartSortRuleServiceFactory, WorkplaceServiceFactory } from "@novel-master/core/factory";
 import { TokenizerFamilyRegistry } from "@novel-master/core/nmtp";
 import { SimpleEventBus } from "@novel-master/core/events";
-import { ChatServiceFactory } from "@novel-master/core/chat";
-import { PersistentStateFactory, SearchConfig, createPersistentPreferences } from "@novel-master/core";
+import { SearchConfig } from "@novel-master/core";
 import { McpConfigStoreFactory, McpConnectionManagerFactory, McpOAuthFactory, type McpConfigStore, type McpDisabledTools, type McpRequestFn, type McpServerConfig } from "@novel-master/core/mcp";
 import { userVfsUnifiedToolTurnFlag } from "@novel-master/core/feature-flags";
-import { SmartSortRuleServiceFactory } from "@novel-master/core/smart-sort-rule";
-import { MessageCheckpointFactory } from "@novel-master/core/message-checkpoint";
-import { SessionFsServiceFactory } from "@novel-master/core/session-fs";
 import { DefaultVfsIoService, RevisionAwareVfsService, VfsManager, SqliteVfsEntryRepository, type VfsService } from "@novel-master/core/vfs";
-import { WorkplaceServiceFactory } from "@novel-master/core/workplace";
-import { createKkvService } from "@novel-master/core/kkv";
-import { SessionKkvServiceFactory } from "@novel-master/core/session-kkv";
-import { SkillsServiceFactory } from "@novel-master/core/skills";
 import { SkspFactory, SkspRegistry } from "@novel-master/core/sksp";
 import { DesktopDb } from "./connection.js";
 import { DesktopSksp } from "./register-platform-drivers.js";

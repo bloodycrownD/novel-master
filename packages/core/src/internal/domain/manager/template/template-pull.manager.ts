@@ -15,7 +15,7 @@ import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registr
 import { SessionWorkspaceInit } from "@/internal/domain/manager/template/initialize-session-workspace.manager.js";
 import { SessionWorkspacePush } from "@/internal/domain/manager/template/push-session-workspace.manager.js";
 import { SessionPromptCaches } from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
-import { SessionKkvServiceFactory } from "@/internal/bootstrap/session-kkv/create-session-kkv-service.js";
+import { createSessionKkvService } from "@/internal/domain/repo/session-kkv/create-session-kkv-service.js";
 
 /**
  * Default template pull: replace session subtree from project template.
@@ -46,7 +46,7 @@ export class DefaultTemplatePullService {
         // <workplace> 前缀会继续注入已被替换掉的旧正文。
         // pushSessionTemplate 不加：push 是会话 → 项目方向，会话侧文件树不变，
         // 自己的 file_cache 依然有效，清了只会让下一 step 无谓重算。
-        await SessionPromptCaches.clear(sessionId, SessionKkvServiceFactory.create(this.conn));
+        await SessionPromptCaches.clear(sessionId, createSessionKkvService(this.conn));
         return Result.ok(undefined);
     }
 

@@ -29,7 +29,7 @@ import {PreferenceSwitch} from '@/ui/preference-row/PreferenceSwitch';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {McpDeleteConfirmDialog} from '@/components/mcp/McpDeleteConfirmDialog';
 import {McpStatusLabel} from '@/lib/logic/mcp/mcp-status-label';
-import {AppLog} from '@/lib/platform/app-log';
+import {AppLog} from '@/lib/utils/app-log';
 import {BatchMode, useBatchModeBottomInset} from '@/components/batch/BatchMode';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useFocusListReload} from '@/lib/hooks/common/useFocusListReload';

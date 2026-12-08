@@ -34,7 +34,7 @@ describe("WAL：bootstrap 开库", () => {
         try {
             const conn = await openFileConnection(dbPath);
             assert.equal(await scalar<string>(conn, "PRAGMA journal_mode"), "delete", "前置：新库默认不是 wal");
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
             assert.equal(await scalar<string>(conn, "PRAGMA journal_mode"), "wal");
             await conn.close();
 
@@ -52,7 +52,7 @@ describe("WAL：bootstrap 开库", () => {
         const dbPath = join(dir, "novel.db");
         try {
             const first = await openFileConnection(dbPath);
-            await NovelMasterBootstrap.bootstrap(first);
+            await NovelMasterBootstrap.init(first);
             assert.equal(await scalar<number>(first, "PRAGMA busy_timeout"), 5000);
             await first.close();
 
@@ -62,7 +62,7 @@ describe("WAL：bootstrap 开库", () => {
                 assert.equal(await scalar<number>(second, "PRAGMA busy_timeout"), 1, "前置：这次连接的 busy_timeout 不是 5000");
                 assert.equal(await scalar<number>(second, "PRAGMA user_version"), SCHEMA_BOOT_VERSION, "前置：走快路径");
 
-                await NovelMasterBootstrap.bootstrap(second);
+                await NovelMasterBootstrap.init(second);
 
                 assert.equal(await scalar<number>(second, "PRAGMA busy_timeout"), 5000);
             } finally {

@@ -41,8 +41,9 @@ import { Result } from "@/internal/errors/either.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/component/tool/tool-output-limits.js";
 import type { Tool } from "../../../model/tool/tool.js";
 import type { BuiltinToolContext } from "../builtin-tool-context.manager.js";
-import { OverflowSink } from "../../../repo/tool/overflow-sink.js";
+import { OverflowSink } from "../overflow-sink.manager.js";
 import { SearchEngine, type ResolvedEngineConfig, type SearchChainOutput, type SearchOversizeOutput } from "../../../component/tool/search/types.js";
+import { ToolWiring } from "../../../component/tool/tool-wiring.js";
 import { SearchDispatch, SEARCH_NOT_CONFIGURED_MESSAGE } from "../../../repo/tool/search/engines/dispatch.js";
 import { LogFactory } from "@/internal/infra/log/logger.js";
 
@@ -160,12 +161,13 @@ ${engineSection}
         }),
     ]),
     async run(input, ctx) {
-        const search = ctx.search;
-        if (search == null) {
+        const searchResult = ToolWiring.requireContext(ctx.search, SEARCH_TOOL_NAME, `Tool failed: ${SEARCH_TOOL_NAME}`, { cause: new Error("search 工具未装配搜索上下文（当前运行时未注入搜索配置）") });
+        if (!searchResult.ok) {
             // 未装配闭包（CLI 无 kkv / 旧测试 mock）：可读错误而非崩溃。
             log.warn("search run：ctx.search 未注入（工具未装配搜索上下文）");
-            return Result.err(new AppError("TOOL_FAILED", {toolName: SEARCH_TOOL_NAME, cause: new Error("search 工具未装配搜索上下文（当前运行时未注入搜索配置）"), detail: `Tool failed: ${SEARCH_TOOL_NAME}`}));
+            return Result.err(searchResult.error);
         }
+        const search = searchResult.value;
 
         // 引擎链解析：engineOrderV2 优先级序（显式 input.engine 时先钉该引擎，
         // 不可用则沿序顺位回落）；链空是合法常态（全关）→ 中性配置指引提示

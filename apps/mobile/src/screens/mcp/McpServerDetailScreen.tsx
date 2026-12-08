@@ -52,7 +52,7 @@ import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {settingsTranslator} from '@/i18n/settings';
-import {AppLog} from '@/lib/platform/app-log';
+import {AppLog} from '@/lib/utils/app-log';
 import {mcpServerDetailStyles as styles, type McpStatusTone} from '@/styles/screens/mcp/McpServerDetailScreen.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;

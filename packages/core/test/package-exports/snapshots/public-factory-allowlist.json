@@ -1,0 +1,16 @@
+[
+  "AgentServiceFactory",
+  "ChatServiceFactory",
+  "CompactionFactory",
+  "MessageCheckpointFactory",
+  "PersistentStateFactory",
+  "ProviderServiceFactory",
+  "SessionFsServiceFactory",
+  "SessionKkvServiceFactory",
+  "SkillsServiceFactory",
+  "SmartSortRuleServiceFactory",
+  "WorkplaceServiceFactory",
+  "createKkvService",
+  "createPersistentPreferences",
+  "createSessionRunStateService"
+]

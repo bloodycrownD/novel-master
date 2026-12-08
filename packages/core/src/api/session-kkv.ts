@@ -7,7 +7,6 @@
  * @module public/session-kkv
  */
 
-export { SessionKkvServiceFactory } from "../internal/bootstrap/session-kkv/create-session-kkv-service.js";
 export type { SessionKkvService } from "../internal/domain/repo/session-kkv/port/session-kkv.port.js";
 export {
     SESSION_KKV_DOMAIN_STREAM_METRICS,

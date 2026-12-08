@@ -2,7 +2,7 @@
  * KKV-backed compaction conditions store (`nm-compaction-conditions`)
  * （变更点 4：存取与副作用挂点进 manager/compaction-conditions）。
  *
- * @module domain/manager/compaction-conditions/compaction-conditions-store.service
+ * @module domain/repo/compaction-conditions/compaction-conditions-store.repository
  */
 
 import { SerializationDecode } from "@/internal/common/serialization/decode.js";

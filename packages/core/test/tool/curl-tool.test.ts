@@ -6,7 +6,7 @@ import {  afterEach, describe, it, mock  } from "node:test";
 import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import {  curlTool  } from "../../src/internal/domain/repo/tool/curl-tool.js";
+import {  curlTool  } from "../../src/internal/domain/manager/tool/curl-tool.manager.js";
 import {  TOOL_OUTPUT_MAX_BYTES  } from "../../src/internal/domain/component/tool/tool-output-limits.js";
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import {  ToolOutput  } from "../../src/internal/domain/manager/tool/format-tool-output.manager.js";

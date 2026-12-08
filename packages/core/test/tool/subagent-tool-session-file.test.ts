@@ -38,7 +38,7 @@ import {  TextBlocks  } from "@novel-master/core/chat";
 import {  MessageBodyText  } from "@/internal/domain/component/chat/content/message-body-text.js";
 import {  ATTACH_PROMPT_CHAR_BUDGET  } from "@/internal/domain/component/chat/attachment/attach-budget.js";
 import {  PromptAssembler  } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
-import {  SessionKkvServiceFactory  } from "@/internal/bootstrap/session-kkv/create-session-kkv-service.js";
+import {  SessionKkvServiceFactory  } from "@/api/factory/session-kkv/create-session-kkv-service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

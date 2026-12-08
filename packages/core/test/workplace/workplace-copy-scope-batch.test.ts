@@ -42,7 +42,7 @@ async function openCountedCtx(): Promise<CountedCtx> {
     });
     const counter = new SqlCounter();
     const conn: TdbcConnection = new CountingTdbcConnection(rawConn, counter);
-    await NovelMasterBootstrap.bootstrap(conn);
+    await NovelMasterBootstrap.init(conn);
     return { conn, counter, repo: new SqliteWorkplaceRepository(conn) };
 }
 

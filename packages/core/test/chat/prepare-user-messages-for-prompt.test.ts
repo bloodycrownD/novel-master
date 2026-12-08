@@ -20,7 +20,7 @@ import type { MessageAttachment } from "../../src/internal/domain/model/chat/mes
 import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/internal/domain/model/session-kkv/session-kkv-domains.js";
 import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attach-budget.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
-import {  SessionKkvServiceFactory  } from "../../src/internal/bootstrap/session-kkv/create-session-kkv-service.js";
+import {  SessionKkvServiceFactory  } from "../../src/api/factory/session-kkv/create-session-kkv-service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

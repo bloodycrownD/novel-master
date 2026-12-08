@@ -6,7 +6,7 @@
  *   npx tsx --tsconfig tsconfig.test.json test/vfs-migration-verify.perf.ts crash <库副本路径> <中断步骤号>
  *
  * verify 模式全程不写正本：自己把正本三件（主文件 + wal + shm）复制到 tmp/vfs-mig-verify/
- * 下，迁移走真实 bootstrap 链路（NovelMasterBootstrap.bootstrap，含慢路径 DDL → runPending
+ * 下，迁移走真实 bootstrap 链路（NovelMasterBootstrap.init，含慢路径 DDL → runPending
  * → align → 索引收口 → seed → 事务外 seed 与启动维护段）。比对预期（rev_map 重编号、
  * 分域路径映射、检查点反解、规则表映射）按 spec §6.1 步骤 2/4/5/6 的口径在本脚本内
  * 独立重建，不 import 迁移体实现——避免「用被测物的映射函数验证被测物」的循环论证。
@@ -26,7 +26,7 @@ import { TdbcOpen } from "@/internal/infra/tdbc/index.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { NovelMasterBootstrap } from "@/internal/bootstrap/novel-master-bootstrap.js";
-import { MessageCheckpointFactory } from "@/internal/bootstrap/message-checkpoint/message-checkpoint-factory.js";
+import { MessageCheckpointFactory } from "@/api/factory/message-checkpoint/message-checkpoint-factory.js";
 import { CheckpointPayload } from "@/internal/domain/component/message-checkpoint/checkpoint-payload.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { SKILL_ID_PATTERN } from "@/internal/domain/model/skills/skill-name.js";
@@ -411,7 +411,7 @@ async function runMigration(conn: TdbcConnection): Promise<{ totalMs: number; st
     const stepMarks: [string, number][] = [];
     let last = performance.now();
     const t0 = last;
-    await NovelMasterBootstrap.bootstrap(conn, {
+    await NovelMasterBootstrap.init(conn, {
         onStep: (step) => {
             const now = performance.now();
             stepMarks.push([step, now - last]);
@@ -976,7 +976,7 @@ async function crashRecover(sourceDb: string, mainCounts: MigCounts, results: Ch
     // 重新启动：迁移重新执行并成功，终态与主副本一致（随机技能名不同 → 只比计数与等式）。
     const conn2 = await openDb(crashDb);
     const t = performance.now();
-    await NovelMasterBootstrap.bootstrap(conn2);
+    await NovelMasterBootstrap.init(conn2);
     const rerunMs = performance.now() - t;
     const uv2 = num((await q<Row>(conn2, "PRAGMA user_version"))[0]?.user_version);
     const mig2 = (await q<Row>(conn2, "SELECT id FROM schema_migrations WHERE id='vfs-unified-path-v1'")).length;
@@ -1006,7 +1006,7 @@ async function verifyEmptyDb(results: CheckResult[]): Promise<void> {
     // 迁移体步骤通知在自检 no-op 分支之前 return——收到任何 step 通知即说明没走 no-op。
     const seenSteps: string[] = [];
     const t = performance.now();
-    await NovelMasterBootstrap.bootstrap(conn, {onStep: (step) => seenSteps.push(step)});
+    await NovelMasterBootstrap.init(conn, {onStep: (step) => seenSteps.push(step)});
     const ms = performance.now() - t;
     const uv = num((await q<Row>(conn, "PRAGMA user_version"))[0]?.user_version);
     const scopeCols = num((await q<Row>(conn, "SELECT COUNT(*) AS n FROM pragma_table_info('vfs_entry') WHERE name='scope_key'"))[0]?.n);
@@ -1028,7 +1028,7 @@ async function main(): Promise<void> {
         const dbPath = process.argv[3]!;
         const step = process.argv[4]!;
         const conn = await openDb(dbPath);
-        await NovelMasterBootstrap.bootstrap(conn, {
+        await NovelMasterBootstrap.init(conn, {
             onStep: (s) => {
                 if (s === step) {
                     console.error(`[crash] 迁移步骤 ${s} 强制杀进程（SIGKILL）`);

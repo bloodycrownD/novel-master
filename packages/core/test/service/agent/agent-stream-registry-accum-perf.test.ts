@@ -19,7 +19,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  performance  } from "node:perf_hooks";
-import {  AgentServiceFactory  } from "@novel-master/core/agent";
+import {  AgentServiceFactory  } from "@novel-master/core/factory";
 
 const SESSION_ID = "perf-session";
 

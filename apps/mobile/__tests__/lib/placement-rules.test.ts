@@ -4,7 +4,7 @@
  * 依赖方向只有一条：shell → screens → components → hooks → service → manager →
  * repository → core；screens 与 components 现住 src 顶层，hooks 及以下留 lib/；
  * logic 是组件旁纯函数层，被 components / hooks / manager 引用，自己不碰界面与
- * 服务层；lib/platform 是手机侧平台工具层（mobile-boundary 片6 新建：让出事件
+ * 服务层；lib/utils 是手机侧平台工具层（mobile-boundary 片6 新建：让出事件
  * 循环、导航回调槽、开发期耗时打点、内嵌网页资源地址），不引
  * service/manager/repository；ui/ 是纯组件层。lib/ 从此是纯逻辑区：不允许出现 .tsx，也不允许
  * import React / react-native 的运行时值（hooks 层除外——它是 React 层本身；
@@ -72,7 +72,7 @@ const MIGRATION_DEBT_HOOKS_UI = new Set<string>([
  * 不许再添（守卫只放行清单内的文件）。清掉一处删一行。
  */
 const ALLOWED_RN_API_FILES: Record<string, readonly string[]> = {
-    'lib/platform/webview-asset-uri.ts': ['Platform'],
+    'lib/utils/webview-asset-uri.ts': ['Platform'],
     'lib/manager/agent-finished-notification.manager.ts': ['AppState', 'Platform'],
     'lib/infra/db/connection.ts': ['AppState'],
     'lib/service/chat/session-stream-unit-manager.service.ts': ['AppState'],

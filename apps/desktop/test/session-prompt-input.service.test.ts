@@ -12,9 +12,10 @@
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { TextBlocks, ATTACH_PROMPT_CHAR_BUDGET } from "@novel-master/core/chat";
+import { TextBlocks } from "@novel-master/core/chat";
+import { ATTACH_PROMPT_CHAR_BUDGET } from "./core-shim.js";
 import { DefaultAgentDefinition } from "@novel-master/core/stored-config-validity";
-import { RuleSnapshotCodec } from "@novel-master/core/workplace";
+import { RuleSnapshotCodec } from "./core-shim.js";
 import { Projects } from "../src/main/ipc/handlers/projects.js";
 import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";

@@ -29,7 +29,7 @@ import { Result } from "@/internal/errors/either.js";
 import { Path } from "@/internal/common/path.js";
 import type { Outcome } from "@/internal/errors/outcome.js";
 import type { CoreMessageDescriptor } from "@/internal/i18n/keys.js";
-import { BUILTIN_SKILL_NAMES } from "@/internal/bootstrap/skills/seed-builtin-skills.js";
+import { BUILTIN_SKILL_NAMES } from "@/internal/domain/model/skills/builtin-skill-names.js";
 import { SkillFrontMatter } from "@/internal/domain/component/skills/parse-skill-front-matter.js";
 import { SKILL_ENTRY_FILE, SkillPaths } from "@/internal/domain/component/skills/skill-paths.js";
 import { SKILLS_ROOT, VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";

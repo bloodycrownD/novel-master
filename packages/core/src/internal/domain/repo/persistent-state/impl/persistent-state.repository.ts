@@ -2,7 +2,7 @@
  * Default {@link PersistentState} backed by internal KKV
  * （变更点 4：工作区指针存取与失效副作用挂点进 manager/persistent-state）。
  *
- * @module domain/manager/persistent-state/persistent-state.service
+ * @module domain/repo/persistent-state/persistent-state.repository
  */
 
 import { SavedModelIdFormat } from "@/internal/domain/model/provider/saved-model-id-format.js";

@@ -22,7 +22,7 @@ import {useTheme} from '@/ui/theme/ThemeContext';
 import {composerInputWebViewStyles} from '@/styles/components/chat/composer-input-web-view.styles';
 import {COMPOSER_INPUT_WEBVIEW_PACKAGE_ID} from '@/lib/logic/webview-host/composer-input/uri';
 import {HostThemeMapping} from '@/lib/logic/webview-host/host-theme-from-tokens';
-import {WebviewAssetUri} from '@/lib/platform/webview-asset-uri';
+import {WebviewAssetUri} from '@/lib/utils/webview-asset-uri';
 import {COMPOSER_INPUT_BRIDGE_VERSION, composerInputBridge, type ComposerInputMetrics, type ComposerInputMode, type ComposerInputSelection, type ComposerInputTheme as ComposerInputThemeData, type HostToComposerInputMessage} from '@/lib/hooks/chat/ComposerInputBridge';
 
 /**

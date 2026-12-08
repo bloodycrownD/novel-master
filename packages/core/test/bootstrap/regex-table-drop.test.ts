@@ -76,7 +76,7 @@ describe("regex 表幂等清理（T-RX1）", () => {
         });
         await seedLegacyRegexTables(conn);
 
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
 
         assert.deepEqual(await listRegexTables(conn), [], "正则两表应被 DROP");
         assert.equal(await readUserVersion(conn), SCHEMA_BOOT_VERSION, "版本应推进到 SCHEMA_BOOT_VERSION");
@@ -91,7 +91,7 @@ describe("regex 表幂等清理（T-RX1）", () => {
             filename: ":memory:",
         });
 
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
 
         assert.deepEqual(await listRegexTables(conn), []);
         assert.equal(await readUserVersion(conn), SCHEMA_BOOT_VERSION);
@@ -105,14 +105,14 @@ describe("regex 表幂等清理（T-RX1）", () => {
             driver: BETTER_SQLITE3_DRIVER_NAME,
             filename: ":memory:",
         });
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
         assert.equal(await readUserVersion(conn), SCHEMA_BOOT_VERSION);
 
         // 模拟整库恢复旧备份：user_version 回退到 10 且正则两表重现（旧库文件里的数据）。
         await seedLegacyRegexTables(conn);
         assert.equal(await readUserVersion(conn), 10);
 
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
 
         assert.deepEqual(await listRegexTables(conn), [], "再次 boot 应再次清理");
         assert.equal(await readUserVersion(conn), SCHEMA_BOOT_VERSION);

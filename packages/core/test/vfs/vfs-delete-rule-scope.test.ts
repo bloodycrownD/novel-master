@@ -16,7 +16,7 @@ import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/i
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
-import {  WorkplaceServiceFactory  } from "../../src/internal/bootstrap/workplace/create-workplace-service.js";
+import {  WorkplaceServiceFactory  } from "../../src/api/factory/workplace/create-workplace-service.js";
 import type {  WorkplaceRepository  } from "../../src/internal/domain/repo/workplace/port/workplace.port.js";
 import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.js";
 

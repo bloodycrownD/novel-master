@@ -5,9 +5,9 @@ import {  describe, it  } from "node:test";
 import {  z  } from "zod";
 import {  type  TdbcConnection  } from "@novel-master/core";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import {  ChatServiceFactory  } from "@novel-master/core/chat";
-import {  SessionKkvServiceFactory  } from "../../src/internal/bootstrap/session-kkv/create-session-kkv-service.js";
-import {  WorkplaceServiceFactory  } from "../../src/internal/bootstrap/workplace/create-workplace-service.js";
+import {  ChatServiceFactory  } from "@novel-master/core/factory";
+import {  SessionKkvServiceFactory  } from "../../src/api/factory/session-kkv/create-session-kkv-service.js";
+import {  WorkplaceServiceFactory  } from "../../src/api/factory/workplace/create-workplace-service.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY  } from "../../src/internal/domain/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
@@ -24,7 +24,7 @@ import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.
 import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import { Hash } from "@/internal/common/hash.js";
 import {  UserVfsTurnOps  } from "../../src/api/service/vfs/impl/build-user-vfs-turn-op.service.js";
-import {  MessageCheckpointFactory  } from "../../src/internal/bootstrap/message-checkpoint/message-checkpoint-factory.js";
+import {  MessageCheckpointFactory  } from "../../src/api/factory/message-checkpoint/message-checkpoint-factory.js";
 import type { UserVfsTurnServiceDeps } from "../../src/api/service/chat/impl/user-vfs-turn.service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 

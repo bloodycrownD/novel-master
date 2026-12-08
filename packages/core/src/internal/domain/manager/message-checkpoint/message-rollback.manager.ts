@@ -17,7 +17,7 @@ import { Result } from "@/internal/errors/either.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
-import { SessionKkvServiceFactory } from "@/internal/bootstrap/session-kkv/create-session-kkv-service.js";
+import { createSessionKkvService } from "@/internal/domain/repo/session-kkv/create-session-kkv-service.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { LogFactory } from "@/internal/infra/log/logger.js";
 
@@ -60,12 +60,12 @@ export class DefaultMessageRollbackService {
         // 回滚成功后可见 prompt 变了：API 占用双删（进程内热层 + session KKV
         // 行）。本类只持有 conn，就地建一个无状态的 SessionKkvService（删除在
         // `conn.transaction` 块外，已 await，失败只吞 warn）。
-        await SessionApiPromptTokenEntry.invalidate(SessionKkvServiceFactory.create(this.deps.conn), sessionId);
+        await SessionApiPromptTokenEntry.invalidate(createSessionKkvService(this.deps.conn), sessionId);
         // 回滚物理删尾：工具调用数缓存一并失效（含 hidden 口径下被删的 assistant
         // 行不再计入）。写哨兵空串而非 delete（cr-fix-spec-r2 s3/B-1：与读口
         // 「现算回填前复核原值」配合防陈旧回写），best-effort 同上。
         try {
-            await SessionKkvServiceFactory.create(this.deps.conn).set(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY, "");
+            await createSessionKkvService(this.deps.conn).set(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY, "");
         } catch (error) {
             log.warn(`工具调用数缓存失效失败（下次读数将现算）：${error instanceof Error ? error.message : String(error)}`);
         }

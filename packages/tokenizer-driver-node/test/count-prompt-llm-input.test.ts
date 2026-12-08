@@ -8,17 +8,16 @@ import { type AgentPromptLayout, type PromptRenderContext } from "@novel-master/
 
 import {
     CHARACTERS_PER_TOKEN_RATIO,
-    ChunkSplitter,
-    ContextWindow,
     OpenAiStyleMessageCount,
     PromptLlmInputCount,
-    promptWholeCache,
     serializePromptLlmInput,
-    TokenChunkCache,
-    TokenCountTools,
     TokenizerTextCount,
-    tokenChunkCache,
 } from "@novel-master/core/tokenizer";
+import { ChunkSplitter } from "../../core/dist/internal/infra/tokenizer/logic/chunk-splitter.js";
+import { ContextWindow } from "../../core/dist/internal/domain/component/tokenizer/resolve-context-window.js";
+import { promptWholeCache } from "../../core/dist/internal/domain/repo/tokenizer/prompt-whole-cache.js";
+import { tokenChunkCache, TokenChunkCache } from "../../core/dist/internal/domain/repo/tokenizer/token-chunk-cache.js";
+import { TokenCountTools } from "../../core/dist/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
 import { TokenizerFamilyRegistry } from "@novel-master/core/nmtp";
 import { EncodingCache } from "../src/impl/encoding-cache.js";
 import { NodeTokenizerLoader } from "../src/node-tokenizer-loader.js";

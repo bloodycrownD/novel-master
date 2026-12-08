@@ -76,7 +76,7 @@ export const MobileDb = {
                     throw openErr;
                 }
                 try {
-                    await NovelMasterBootstrap.bootstrap(c);
+                    await NovelMasterBootstrap.init(c);
                 } catch (bootErr: unknown) {
                     MobileDb.logCauseChain('bootstrap', bootErr);
                     // 此时 connectionSlot.conn 还没赋值，MobileDb.closeMobileConnection() 里的 connectionSlot.conn?.close()

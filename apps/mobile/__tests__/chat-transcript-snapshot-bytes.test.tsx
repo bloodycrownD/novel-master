@@ -27,7 +27,7 @@ import {type ChatMessageData} from '@novel-master/core/chat';
 import {ChatConversationBridge} from '@/lib/hooks/chat/ChatConversationBridge'
 import {ChatConversationWebView} from '@/components/chat/ChatConversationWebView';
 import {SnapshotChunkBounds} from '@/lib/logic/chat/snapshot-chunk-bounds'
-import {resetRollbackTiming} from '@/lib/platform/run-timing';
+import {resetRollbackTiming} from '@/lib/utils/run-timing';
 import {
     clearMockWebViewPostMessages,
     mockWebViewPostMessages,
@@ -87,7 +87,7 @@ jest.mock('@/lib/logic/chat/chat-transcript-telemetry', () => {
 
 // 与 chat-conversation-webview.test.tsx 同款：让步真实排队 setTimeout(0)，
 // 测试可控观察到多片在途窗口。
-jest.mock('@/lib/platform/yield-quantum', () => {
+jest.mock('@/lib/utils/yield-quantum', () => {
     const legacy = {
     createQuantumYield: () => () =>
         new Promise<void>(resolve => {

@@ -12,7 +12,7 @@
  * - 函数体内不抛业务异常，平台级 reject 仍沿 Promise 通道由调用方 catch。
  */
 import {Result} from '@novel-master/core/errors';
-import {createSessionRunStateService} from '@novel-master/core/session-run-state';
+import {createSessionRunStateService} from '@novel-master/core/factory';
 import {MobileScope, type MobileScopeSnapshot} from '@/lib/service/scope/scope.service';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';

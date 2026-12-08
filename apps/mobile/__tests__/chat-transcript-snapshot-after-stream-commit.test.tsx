@@ -77,7 +77,7 @@ jest.mock('@/lib/logic/chat/chat-transcript-telemetry', () => {
     return {...legacy, ChatTranscriptTelemetry: {emit: legacy.emitChatTranscriptTelemetry}};
 });
 
-jest.mock('@/lib/platform/yield-quantum', () => {
+jest.mock('@/lib/utils/yield-quantum', () => {
     const legacy = {
     createQuantumYield: () => () =>
         new Promise<void>(resolve => {

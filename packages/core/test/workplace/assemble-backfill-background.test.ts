@@ -26,8 +26,8 @@ import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-sn
 import { Hash } from "@/internal/common/hash.js";
 import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
 import type { AgentPromptLayout } from "../../src/internal/domain/model/prompt/agent-prompt-layout.js";
-import {  SessionKkvServiceFactory  } from "../../src/internal/bootstrap/session-kkv/create-session-kkv-service.js";
-import {  WorkplaceServiceFactory  } from "../../src/internal/bootstrap/workplace/create-workplace-service.js";
+import {  SessionKkvServiceFactory  } from "../../src/api/factory/session-kkv/create-session-kkv-service.js";
+import {  WorkplaceServiceFactory  } from "../../src/api/factory/workplace/create-workplace-service.js";
 import {  WorkplaceDisplayAssembler  } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 

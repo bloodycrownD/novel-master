@@ -120,7 +120,7 @@ function releaseChunkGate(): void {
     mockChunkGate = null;
 }
 
-jest.mock('@/lib/platform/yield-quantum', () => {
+jest.mock('@/lib/utils/yield-quantum', () => {
     const legacy = {
     createQuantumYield: () => () => {
         const gate = mockChunkGate;

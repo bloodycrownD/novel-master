@@ -23,7 +23,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { after, before, beforeEach, describe, it } from "node:test";
 import type { WebContents } from "electron";
 import { TokenFormat } from "@novel-master/core/common";
-import { promptWholeCache, sessionApiPromptTokenCache } from "@novel-master/core/tokenizer";
+import { promptWholeCache, sessionApiPromptTokenCache } from "./core-shim.js";
 import {
     IPC_CHANNELS,
     type PromptChatTokenStatsResponse,

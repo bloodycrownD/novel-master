@@ -55,14 +55,11 @@ const realCl100k = new Tiktoken(cl100kRanksModule.default ?? cl100kRanksModule);
 const cl100kCount = (text: string): number => realCl100k.encode(text).length;
 
 import {
-    ChunkSplitter,
     PromptLlmInputCount,
-    promptWholeCache,
-    tokenChunkCache,
-    TokenChunkCache,
     TokenCountCancelledError,
     type TokenCounter,
 } from '@novel-master/core/tokenizer';
+import {ChunkSplitter, promptWholeCache, tokenChunkCache, TokenChunkCache} from '../test-utils/core-shim';
 import type {TokenizerFamily, TokenizerOverride} from '@novel-master/core/tokenizer';
 import {TokenizerFamilyRegistry} from '@novel-master/core/nmtp';
 import {AndroidNativeBridge, TokenizerRnRegister, Encoding, EncodingCache} from '@novel-master/tokenizer-driver-rn';

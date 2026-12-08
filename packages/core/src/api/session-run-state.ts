@@ -7,7 +7,6 @@
  * @module public/session-run-state
  */
 
-export { createSessionRunStateService } from "../internal/bootstrap/session-run-state/create-session-run-state-service.js";
 export type {
     SessionRunStateSettleInput,
 } from "./service/session-run-state/port/session-run-state.port.js";

@@ -23,7 +23,7 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 
 // 打点桩：本文件只关心行为，run-timing 的 console 输出会把断言日志淹掉。
-jest.mock('../src/lib/platform/run-timing', () => ({
+jest.mock('../src/lib/utils/run-timing', () => ({
     resetRunTiming: () => undefined,
     timingLog: () => undefined,
     resetRollbackTiming: () => undefined,

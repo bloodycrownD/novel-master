@@ -20,7 +20,6 @@ export { Path } from "../../internal/common/index.js";
 export { Encoding } from "../../internal/common/index.js";
 export { Errors } from "../../internal/common/index.js";
 export { Kkv } from "../../internal/common/index.js";
-export { Release } from "../../internal/common/index.js";
 export { UpdateCheck, type FetchFn, type UpdateCheckData } from "../../internal/common/index.js";
 export { TokenFormat } from "../../internal/common/index.js";
 export { FrontMatter } from "../../internal/common/index.js";

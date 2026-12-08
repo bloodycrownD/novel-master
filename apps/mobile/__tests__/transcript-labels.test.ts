@@ -12,11 +12,8 @@
  */
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {
-    CORE_CATALOGS,
-    CORE_MESSAGE_KEYS,
-    LABEL_KEY_DOMAINS,
-} from '@novel-master/core/i18n';
+import {CORE_CATALOGS} from '@novel-master/core/i18n';
+import {CORE_MESSAGE_KEYS, LABEL_KEY_DOMAINS} from '../test-utils/core-shim';
 import {TranscriptLabelsFactory} from '../src/lib/logic/chat/transcript-labels'
 import {coreT} from '../src/i18n/core';
 import {DEFAULT_LABELS, DEFAULT_UI_LABELS, Labels} from '../src/web/chat-transcript/webview/ui/labels';

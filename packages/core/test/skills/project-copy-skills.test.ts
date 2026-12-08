@@ -12,7 +12,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  outcomeValue  } from "../helpers/outcome-value.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SkillsServiceFactory  } from "@novel-master/core/skills";
+import {  SkillsServiceFactory  } from "@novel-master/core/factory";
 import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

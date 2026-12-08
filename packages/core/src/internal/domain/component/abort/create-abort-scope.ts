@@ -66,13 +66,18 @@ const SignalView = {
         };
     },
 
-    /** 中断检查：已 aborted 即 user-stop 中断，否则 null。 */
+    /** 中断检查：已 aborted 即 user-stop 中断，否则 null（转调 {@link AbortScopeFactory.interruptOf}）。 */
     checkpoint(signal: AbortSignal): Interrupt | null {
-        return signal.aborted ? { kind: "cancelled", reason: "user-stop" } : null;
+        return AbortScopeFactory.interruptOf(signal);
     },
 } as const;
 
 export const AbortScopeFactory = {
+    /** 可空裸 signal 的中断判定：aborted 即 user-stop 中断，未给 signal / 未 aborted → null（长任务分段检查点与裸 signal 视图共用）。 */
+    interruptOf(signal?: AbortSignal): Interrupt | null {
+        return signal?.aborted === true ? { kind: "cancelled", reason: "user-stop" } : null;
+    },
+
     /**
    * 分段弃权判据（error-matrix-final R3）：判据命中即 replaced 让路（弃权走返回值不走异常），
    * 无判据/未命中 → null（不中断）。build 分段检查点与 checkpoint 位共用（desktop/mobile 双端收敛点）。

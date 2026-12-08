@@ -30,7 +30,7 @@ async function execBootstrapSchemaDdl(conn: TdbcConnection): Promise<void> {
 /** 注册 better-sqlite3 驱动并打开已 bootstrap 的内存库。 */
 async function openMemoryDb(): Promise<TdbcConnection> {
     const conn = await openRawMemoryDb();
-    await NovelMasterBootstrap.bootstrap(conn);
+    await NovelMasterBootstrap.init(conn);
     return conn;
 }
 
@@ -204,7 +204,7 @@ describe("provider-table-snapshot", () => {
             const exportConn = await TdbcOpen.open(`tdbc:sqlite:file:${attachPath}`, {
                 driver: BETTER_SQLITE3_DRIVER_NAME,
             });
-            await NovelMasterBootstrap.bootstrap(exportConn);
+            await NovelMasterBootstrap.init(exportConn);
             await seedTestProviderData(exportConn);
             assert.ok((await countProviderRows(exportConn)) > 0);
             await exportConn.close();
@@ -241,7 +241,7 @@ describe("provider-table-snapshot", () => {
             await ProviderTableSnapshotIo.scrub(target);
             await ProviderTableSnapshotIo.restore(target, snapshot);
             await assert.rejects(
-                NovelMasterBootstrap.bootstrap(target),
+                NovelMasterBootstrap.init(target),
                 (err: unknown) => {
                     const descriptor = ErrorMessage.userOf(err);
                     return descriptor != null && descriptor.key === "error.infra.baseline_too_old";

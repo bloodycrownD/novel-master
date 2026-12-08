@@ -10,7 +10,7 @@ describe("bootstrap DDL smoke (T-B1)", () => {
             driver: BETTER_SQLITE3_DRIVER_NAME,
             filename: ":memory:",
         });
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
 
         for (const tableName of [
             "chat_session",

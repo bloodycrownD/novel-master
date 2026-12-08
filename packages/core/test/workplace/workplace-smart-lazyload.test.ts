@@ -1,7 +1,7 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  WorkplaceServiceFactory  } from "@novel-master/core/workplace";
+import {  WorkplaceServiceFactory  } from "@novel-master/core/factory";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 
 // 独立文件（独享库）：本用例验证懒加载口径，必须保证评估时库里不存在其他

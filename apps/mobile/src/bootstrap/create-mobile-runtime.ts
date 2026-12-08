@@ -5,22 +5,14 @@
  */
 
 import {ABORT_KEY, AbortRegistryFactory, AbortScopeFactory, type AgentAbortRegistry} from '@novel-master/core/abort';
-import {AgentServiceFactory} from '@novel-master/core/agent';
-import {CompactionFactory, type CompactionConditionEvaluator, type CompactionConditionsStore} from '@novel-master/core/compaction';
+import {type CompactionConditionEvaluator, type CompactionConditionsStore} from '@novel-master/core/compaction';
 import {SimpleEventBus} from '@novel-master/core/events';
-import {ChatServiceFactory} from '@novel-master/core/chat';
-import {createPersistentPreferences, PersistentStateFactory, SearchConfig} from '@novel-master/core';
+import {AgentServiceFactory, ChatServiceFactory, CompactionFactory, createKkvService, createPersistentPreferences, MessageCheckpointFactory, PersistentStateFactory, ProviderServiceFactory, SessionFsServiceFactory, SessionKkvServiceFactory, SkillsServiceFactory, SmartSortRuleServiceFactory, WorkplaceServiceFactory} from '@novel-master/core/factory';
+import {SearchConfig} from '@novel-master/core';
 import {userVfsUnifiedToolTurnFlag} from '@novel-master/core/feature-flags';
 import {TokenizerFamilyRegistry} from '@novel-master/core/nmtp';
-import {ProviderServiceFactory, type ProviderModelService} from '@novel-master/core/provider';
-import {SmartSortRuleServiceFactory} from '@novel-master/core/smart-sort-rule';
-import {MessageCheckpointFactory} from '@novel-master/core/message-checkpoint';
-import {SessionFsServiceFactory} from '@novel-master/core/session-fs';
+import {type ProviderModelService} from '@novel-master/core/provider';
 import {RevisionAwareVfsService, VfsManager, DefaultVfsIoService, SqliteVfsEntryRepository, VfsRoots} from '@novel-master/core/vfs';
-import {WorkplaceServiceFactory} from '@novel-master/core/workplace';
-import {createKkvService} from '@novel-master/core/kkv';
-import {SessionKkvServiceFactory} from '@novel-master/core/session-kkv';
-import {SkillsServiceFactory} from '@novel-master/core/skills';
 import {SkspFactory, SkspRegistry} from '@novel-master/core/sksp';
 import {NativeModules} from 'react-native';
 import type {LlmSseNativeModule} from '@novel-master/llm-sse-native/native';
@@ -29,9 +21,9 @@ import {Result, AppError} from '@novel-master/core/errors';
 import {MobileSksp} from './mobile-sksp';
 import {LlmFetchSetup} from './setup-llm-fetch';
 import {McpRuntimeFactory} from './mcp-slice';
-import {McpRequestAdapter} from '@/lib/platform/mcp-request-adapter';
-import {rollbackTimingLog} from '@/lib/platform/run-timing';
-import {YieldQuantum} from '@/lib/platform/yield-quantum';
+import {McpRequestAdapter} from '@/lib/utils/mcp-request-adapter';
+import {rollbackTimingLog} from '@/lib/utils/run-timing';
+import {YieldQuantum} from '@/lib/utils/yield-quantum';
 import type {MobileRuntimeCore} from '@/lib/manager/runtime.port';
 
 /** lazy evaluator 单槽：首调创建并写回，后续复用（惰性初始化 memo）。 */

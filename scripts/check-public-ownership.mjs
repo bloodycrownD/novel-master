@@ -48,8 +48,8 @@ const printExceptions = process.argv.includes("--print");
 const EXCEPTIONS = [
   {
     barrel: "compaction",
-    domains: ["domain/component/depth", "domain/manager/depth", "domain/model/compaction-conditions", "domain/repo/compaction-conditions"],
-    why: "depth / compaction-conditions 是 compaction 的实现细节，对外语义统一是 compaction（store 端口原在 service/compaction-conditions，api/internal 重组后落 domain/repo）",
+    domains: ["domain/component/depth", "domain/manager/depth", "domain/model/compaction-conditions", "domain/repo/compaction-conditions", "domain/manager/compaction-conditions"],
+    why: "depth / compaction-conditions 是 compaction 的实现细节，对外语义统一是 compaction（store 端口原在 service/compaction-conditions，api/internal 重组后落 domain/repo；求值器 bootstrap 整改后实现自 bootstrap 落 domain/manager/compaction-conditions，域语义不变，与同域 model/repo 层同口径）",
   },
   {
     barrel: "vfs",

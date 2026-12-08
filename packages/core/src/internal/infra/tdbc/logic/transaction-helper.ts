@@ -5,7 +5,8 @@
  */
 
 import { AppError } from "@/internal/errors/app-error.js";
-import type { Result } from "@/internal/errors/either.js";
+import { Result } from "@/internal/errors/either.js";
+import { ErrorGuards } from "@/internal/errors/guards.js";
 import type { TdbcConnection } from "../ports/connection.port.js";
 
 /**
@@ -35,6 +36,26 @@ export const TdbcTransaction = {
             }
             throw error;
         }
+    },
+
+    /**
+     * 事务回调 → Result 助手：事务回调内的已知失败走「抛错回滚」（{@link TdbcTransaction.unwrapOrRollback}
+     * 升级为 throw 保住原子性），本成员直用 `conn.transaction` 开事务跑 `fn`，边界 catch 把域失败
+     * 收进 `Result.err`（{@link ErrorGuards.unwrapTxDomainError} 沿 cause 链取 AppError 本体——
+     * 过驱动事务边界后 AppError 被包进 TdbcError.cause）；非域异常（DB 故障等基础设施失败）包
+     * INFRA_UNEXPECTED_ERROR 收进 Err。签名承诺 Result 的 delete 类方法用它，调用方零 try/catch。
+     * 不附带 {@link TdbcTransaction.runInTransactionOrConn} 的嵌套兜底语义——调用点都在方法边界，
+     * 无「已在事务中复用 conn」的分支需求。
+     */
+    async runForResult(conn: TdbcConnection, fn: (tx: TdbcConnection) => Promise<void>): Promise<Result<void, AppError>> {
+        try {
+            await conn.transaction(fn);
+        } catch (cause) {
+            const domain = ErrorGuards.unwrapTxDomainError(cause);
+            if (domain != null) return Result.err(domain);
+            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: cause instanceof Error ? cause.message : String(cause) }, { cause }));
+        }
+        return Result.ok(undefined);
     },
 
     /**

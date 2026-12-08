@@ -126,6 +126,12 @@ module.exports = {
       repoRoot,
       'packages/core/dist/api/agent.js',
     ),
+    // 装配工厂子路径（bootstrap 整改后工厂只从 /factory 出）：同其它 core
+    // 子路径直连 dist 真实文件。
+    '^@novel-master/core/factory$': path.join(
+      repoRoot,
+      'packages/core/dist/api/factory/index.js',
+    ),
     // 取消域 barrel（ABORT_KEY / AbortRegistry / createAbortScope 等）：
     // exports 只声明 import 条件，Jest 的 require 解析不到，同其它 core
     // 子路径直连 dist 真实文件。

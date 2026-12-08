@@ -19,7 +19,6 @@ export { SmartSortHighlight } from "../internal/domain/component/smart-sort-rule
 export { PatternInput } from "../internal/domain/component/smart-sort-rule/parse-pattern-input.js";
 // 归属例外（check-public-ownership）：SmartSortRuleCompiler.compile 的返回类型，不可拆。
 export type { CompiledSmartSortRule } from "../internal/domain/component/workplace/smart-sort.js";
-export { SmartSortRuleServiceFactory } from "../internal/bootstrap/smart-sort-rule/create-smart-sort-rule.service.js";
 export type {
     SmartSortRuleService,
     SmartSortRuleMoveTarget,

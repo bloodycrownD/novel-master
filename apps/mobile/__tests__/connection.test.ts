@@ -22,7 +22,7 @@ jest.mock('react-native-blob-util', () => ({
 jest.mock('@novel-master/core', () => ({
     TdbcOpen: {open: (...args: unknown[]) => mockOpen(...args)},
     NovelMasterBootstrap: {
-        bootstrap: (...args: unknown[]) => mockBootstrap(...args),
+        init: (...args: unknown[]) => mockBootstrap(...args),
     },
 }));
 

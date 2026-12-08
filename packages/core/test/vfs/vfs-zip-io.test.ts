@@ -10,7 +10,7 @@ import {  type VfsService  } from "@novel-master/core/vfs";
 import {  CharacterCardToMdTree  } from "../../src/internal/domain/component/character-card/character-card-to-md-tree.js";
 import {  VfsZipBuild  } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
 import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
-import {  WorkplaceServiceFactory  } from "@novel-master/core/workplace";
+import {  WorkplaceServiceFactory  } from "@novel-master/core/factory";
 import {  DefaultWorkplaceService  } from "@/api/service/workplace/impl/workplace.service.js";
 import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import type { WorkplaceDirRule } from "../../src/internal/domain/model/workplace/workplace-types.js";

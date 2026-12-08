@@ -9,7 +9,7 @@ import { AppError } from "@/internal/errors/app-error.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import { TruncateTail } from "@/internal/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.js";
-import { MessageCheckpointFactory } from "@/internal/bootstrap/message-checkpoint/message-checkpoint-factory.js";
+import { createTruncateTailDeps } from "@/internal/domain/manager/message-checkpoint/checkpoint-repo-deps.manager.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { MessageFloorCompensation, type SetMessageFloorResult } from "@/internal/domain/manager/chat/message-floor-compensation.manager.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
@@ -34,7 +34,7 @@ export class DefaultMessageTranscriptEffectsService implements MessageTranscript
         // 变更点 24：sweepRevisions 缺口随参数退役消除——截断只删消息与检查点锚点，
         // 版本行回收交删锚点链提交后的清理安排（安排点②）。
         await this.deps.conn.transaction(async (tx) => {
-            await TruncateTail.truncate(MessageCheckpointFactory.createTruncateTailDeps(tx), { sessionId, afterSeq });
+            await TruncateTail.truncate(createTruncateTailDeps(tx), { sessionId, afterSeq });
         });
         Maintenance.schedule(this.deps.conn, "version-cleanup", "checkpoint-record-gc");
         // 与 MessageService.truncateAfter 同口径：tail 删除后可见 prompt 变了，API 占用

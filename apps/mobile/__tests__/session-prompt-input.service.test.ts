@@ -25,7 +25,8 @@
  *   `visiblePaths`（全量档），prepare 段照常 hydrate 附件。
  */
 import {describe, expect, it, jest} from '@jest/globals';
-import {TextBlocks, ATTACH_PROMPT_CHAR_BUDGET} from '@novel-master/core/chat';
+import {TextBlocks} from '@novel-master/core/chat';
+import {ATTACH_PROMPT_CHAR_BUDGET} from '../test-utils/core-shim';
 import {DefaultAgentDefinition} from '@novel-master/core/stored-config-validity';
 
 import {SessionPromptInputService} from '@/lib/service/chat/session-prompt-input.service'

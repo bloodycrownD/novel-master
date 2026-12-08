@@ -22,7 +22,7 @@ import {  TextBlocks  } from "../../../src/internal/domain/component/chat/conten
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "../../../src/internal/domain/model/session-kkv/session-kkv-domains.js";
 import {  sessionApiPromptTokenCache  } from "../../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
 import {  SessionApiPromptTokenEntry  } from "../../../src/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
-import {  ChatServiceFactory  } from "../../../src/internal/bootstrap/chat/chat-service-factory.js";
+import {  ChatServiceFactory  } from "../../../src/api/factory/chat/chat-service-factory.js";
 import {  SessionPromptCaches  } from "../../../src/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 import {  Maintenance  } from "../../../src/internal/infra/task-scheduler/maintenance-registry.js";
 import type { SessionKkvService } from "../../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";

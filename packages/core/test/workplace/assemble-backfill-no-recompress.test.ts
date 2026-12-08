@@ -44,7 +44,7 @@ mock.module("../../src/internal/domain/component/session-kkv/file-cache-blob-cod
 
 // 3) mock 之后再动态 import 被测链路（顺序不可换）。
 const { SessionKkvServiceFactory } = await import(
-    "../../src/internal/bootstrap/session-kkv/create-session-kkv-service.js"
+    "../../src/api/factory/session-kkv/create-session-kkv-service.js"
 );
 const { SESSION_KKV_DOMAIN_FILE_CACHE } = await import(
     "../../src/internal/domain/model/session-kkv/session-kkv-domains.js"
@@ -56,7 +56,7 @@ const {
     WorkplaceDisplayAssembler,
 } = await import("../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js");
 const { WorkplaceServiceFactory } = await import(
-    "../../src/internal/bootstrap/workplace/create-workplace-service.js"
+    "../../src/api/factory/workplace/create-workplace-service.js"
 );
 const { FileCache } = await import(
     "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js"

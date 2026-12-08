@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  TdbcOpen, type TdbcConnection  } from "@novel-master/core";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
-import {  BASELINE_MIGRATION_IDS, NovelMasterBootstrap  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
+import {  assertMinimumBaseline, BASELINE_MIGRATION_IDS, NovelMasterBootstrap  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import {  ErrorMessage  } from "../../src/internal/i18n/error-message.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 import {  SchemaMigrationsTable  } from "../../src/internal/bootstrap/schema-migrations/schema-migrations-table.js";
@@ -31,7 +31,7 @@ describe("bootstrap 版本基线检查（T-BL1 / T-BL2）", () => {
 
         // schema_migrations 表里一条 baseline id 都没有登记。
         await SchemaMigrationsTable.ensure(conn);
-        const baseline = await NovelMasterBootstrap.assertMinimumBaseline(conn);
+        const baseline = await assertMinimumBaseline(conn);
         assert.ok(!baseline.ok, "legacy 形态 + 缺 baseline 登记，应返回 v1.4.27 升级提示（Result.err）");
         {
             const descriptor = ErrorMessage.userOf(baseline.error);
@@ -51,7 +51,7 @@ describe("bootstrap 版本基线检查（T-BL1 / T-BL2）", () => {
         await execLegacyWorktreeRuleTables(conn);
 
         await SchemaMigrationsTable.ensure(conn);
-        const baseline = await NovelMasterBootstrap.assertMinimumBaseline(conn);
+        const baseline = await assertMinimumBaseline(conn);
         assert.ok(!baseline.ok && isBaselineTooOld(baseline.error), "worktree_* 残留 + 缺 baseline 登记，应返回 v1.4.27 升级提示（Result.err）");
     });
 
@@ -61,7 +61,7 @@ describe("bootstrap 版本基线检查（T-BL1 / T-BL2）", () => {
         await execLegacyVfsEntryTable(conn);
 
         await SchemaMigrationsTable.ensure(conn);
-        const baseline = await NovelMasterBootstrap.assertMinimumBaseline(conn);
+        const baseline = await assertMinimumBaseline(conn);
         assert.ok(!baseline.ok && isBaselineTooOld(baseline.error), "vfs_entry 旧主键形态 + 缺 baseline 登记，应返回 v1.4.27 升级提示（Result.err）");
     });
 
@@ -71,7 +71,7 @@ describe("bootstrap 版本基线检查（T-BL1 / T-BL2）", () => {
         await execLegacyV107ChatDdl(conn);
 
         await SchemaMigrationsTable.ensure(conn);
-        const baseline = await NovelMasterBootstrap.assertMinimumBaseline(conn);
+        const baseline = await assertMinimumBaseline(conn);
         assert.ok(!baseline.ok && isBaselineTooOld(baseline.error), "chat_session 缺 agent_config_json + 缺 baseline 登记，应返回 v1.4.27 升级提示（Result.err）");
     });
 
@@ -81,7 +81,7 @@ describe("bootstrap 版本基线检查（T-BL1 / T-BL2）", () => {
         await execLegacyChatProjectWithAgentConfig(conn);
 
         await SchemaMigrationsTable.ensure(conn);
-        const baseline = await NovelMasterBootstrap.assertMinimumBaseline(conn);
+        const baseline = await assertMinimumBaseline(conn);
         assert.ok(!baseline.ok && isBaselineTooOld(baseline.error), "chat_project 配置残留 + 缺 baseline 登记，应返回 v1.4.27 升级提示（Result.err）");
     });
 
@@ -98,7 +98,7 @@ describe("bootstrap 版本基线检查（T-BL1 / T-BL2）", () => {
         );
 
         // 已登记 baseline id：应返回 ok（不触发 fail-fast）。
-        const baseline = await NovelMasterBootstrap.assertMinimumBaseline(conn);
+        const baseline = await assertMinimumBaseline(conn);
         assert.ok(baseline.ok, "已登记 baseline id 时不触发 fail-fast");
     });
 
@@ -106,7 +106,7 @@ describe("bootstrap 版本基线检查（T-BL1 / T-BL2）", () => {
         // 新装路径：没有任何实体表，也没有登记任何 migration，但也没有 legacy 表征。
         const conn = await openMemoryConn();
         await SchemaMigrationsTable.ensure(conn);
-        const baseline = await NovelMasterBootstrap.assertMinimumBaseline(conn);
+        const baseline = await assertMinimumBaseline(conn);
         assert.ok(baseline.ok, "全新空库不触发 fail-fast");
     });
 
@@ -115,7 +115,7 @@ describe("bootstrap 版本基线检查（T-BL1 / T-BL2）", () => {
         await execLegacySavedModelTable(conn);
 
         await assert.rejects(
-            NovelMasterBootstrap.bootstrap(conn),
+            NovelMasterBootstrap.init(conn),
             (err: unknown) => isBaselineTooOld(err),
             "bootstrapNovelMaster 应在 migration runner 之前 fail-fast"
         );

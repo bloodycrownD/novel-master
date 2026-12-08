@@ -21,7 +21,7 @@ import {  ImportDirRules  } from "../../../src/internal/domain/component/vfs/imp
 import {  ImportDirRuleEnsurer  } from "../../../src/internal/domain/manager/vfs/ensure-import-dir-rules.manager.js";
 import {  SqliteWorkplaceRepository  } from "../../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  WorkplaceServiceFactory  } from "../../../src/internal/bootstrap/workplace/create-workplace-service.js";
+import {  WorkplaceServiceFactory  } from "../../../src/api/factory/workplace/create-workplace-service.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import {  openCheckpointDb, checkpointTestId  } from "../../helpers/checkpoint-db.js";
 

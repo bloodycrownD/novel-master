@@ -3,7 +3,7 @@
  *
  * 扫描 `apps/mobile/src/**`（排除 `src/web/**`）：`src/web` 的 `main.ts` /
  * `ToolGroup.tsx` / `snapshot.ts` 是 web bundle 装配/诊断的唯一出口（无 logger 依赖），
- * 按 §7.3 保留并在 spec 清单登记。`lib/platform/run-timing.ts`（`__DEV__` 门控）与
+ * 按 §7.3 保留并在 spec 清单登记。`lib/utils/run-timing.ts`（`__DEV__` 门控）与
  * `services/log-sink.mobile.ts`（日志落盘 sink 本尊）两个白名单单独固定；
  * 其余业务文件按实测基线**只允许下降**。
  *
@@ -19,7 +19,7 @@ const SRC_ROOT = join(__dirname, '../src');
 
 /** 白名单：需保留的系统级 console（固定计数，不参与业务 30 处预算）。 */
 const WHITELIST_BASELINE: Readonly<Record<string, number>> = {
-    'src/lib/platform/run-timing.ts': 5,
+    'src/lib/utils/run-timing.ts': 5,
     'src/lib/service/storage/log-sink.mobile.ts': 1,
 };
 

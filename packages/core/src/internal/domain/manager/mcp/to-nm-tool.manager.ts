@@ -33,7 +33,7 @@ import { AppError } from "@/internal/errors/app-error.js";
 import { Result } from "@/internal/errors/either.js";
 import type { Interrupt } from "@/internal/errors/outcome.js";
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import { OverflowSink } from "@/internal/domain/repo/tool/overflow-sink.js";
+import { OverflowSink } from "@/internal/domain/manager/tool/overflow-sink.manager.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/component/tool/tool-output-limits.js";
 import type { ExternalTool } from "@/internal/domain/model/tool/tool.js";
 import type { McpFailure } from "../../model/mcp/mcp-failure.js";

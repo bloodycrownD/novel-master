@@ -6,7 +6,7 @@ import {  type VfsService  } from "@novel-master/core/vfs";
 import {  CHARACTER_CARD_MAX_FILE_COUNT, CHARACTER_CARD_MAX_SINGLE_FILE_BYTES  } from "../../src/internal/domain/model/character-card/character-card-limits.js";
 import {  CharacterCardToMdTree  } from "../../src/internal/domain/component/character-card/character-card-to-md-tree.js";
 
-import {  WorkplaceServiceFactory  } from "@novel-master/core/workplace";
+import {  WorkplaceServiceFactory  } from "@novel-master/core/factory";
 import {  DefaultWorkplaceService  } from "@/api/service/workplace/impl/workplace.service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  buildBrokenPngBytes, buildPngWithTextChara  } from "./helpers/png-chara-fixture.js";

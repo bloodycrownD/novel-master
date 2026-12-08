@@ -35,7 +35,7 @@ export type {
 /**
  * 启动与迁移：Novel Master 运行时基础建表。
  */
-export { NovelMasterBootstrap } from "./factory/index.js";
+export { NovelMasterBootstrap } from "../internal/bootstrap/novel-master-bootstrap.js";
 
 /**
  * 宿主注册的 zlib 加速器（Node 侧 `node:zlib`）：desktop main / CLI 启动
@@ -89,7 +89,6 @@ export type {
 /**
  * 偏好与持久状态：对 KKV 的稳定封装（非 UI 模块直连 KKV）。
  */
-export { PersistentStateFactory, createPersistentPreferences } from "./factory/index.js";
 export type { PersistentState } from "../internal/domain/repo/persistent-state/port/persistent-state.port.js";
 export type { PersistentPreferences } from "./service/persistent-preferences/port/persistent-preferences.port.js";
 

@@ -2,7 +2,7 @@ import type { AgentDefinition } from "@novel-master/core/agent";
 import type { DynamicPromptBlock, PersistPromptBlock as EditorPersistPromptBlock, PersistTextPromptBlock } from "@novel-master/core/prompt";
 import { AgentPromptLayout, AgentPromptLayoutValidate, DEFAULT_SKILLS_INDEX_PREFIX, DEFAULT_WORKPLACE_ASSISTANT_TEXT } from "@novel-master/core/prompt";
 import { ErrorMessage } from "@novel-master/core/i18n";
-import { SavedModelUuid } from "@novel-master/core/provider";
+import { SavedModelIdFormat } from "@novel-master/core/provider";
 import { coreT } from "../logic/core-i18n.js";
 import { AgentToolCatalog } from "./agent-tool-catalog.js";
 
@@ -355,7 +355,7 @@ export function buildAgentDefinitionFromForm(input: AgentEditorFormInput): { ok:
     let modelPin: string | undefined;
     if (input.modelEnabled && input.savedModelId.trim()) {
         const trimmed = input.savedModelId.trim();
-        if (!SavedModelUuid.isFormat(trimmed)) {
+        if (!SavedModelIdFormat.isFormat(trimmed)) {
             return { ok: false, message: coreT({key: "ui.agent.dedicated_model_uuid_invalid"}) };
         }
         modelPin = trimmed;

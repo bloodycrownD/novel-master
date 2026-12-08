@@ -2,12 +2,13 @@ import {  unwrap  } from "./helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import * as coreMain from "@novel-master/core";
-import {  createKkvService  } from "@novel-master/core/kkv";
-import {  AgentServiceFactory, AgentProjectResolver  } from "@novel-master/core/agent";
+import {  createKkvService  } from "@novel-master/core/factory";
+import {  AgentProjectResolver  } from "@novel-master/core/agent";
+import {  AgentServiceFactory  } from "@novel-master/core/factory";
 // api/internal 重组：ResolvedAgentForProject 已随 /agent 桶收窄退出公开面（plan §3），
 // 类型契约改从源模块锁定（行为断言不变）。
 import type { ResolvedAgentForProject } from "../src/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
-import {  ChatServiceFactory  } from "@novel-master/core/chat";
+import {  ChatServiceFactory  } from "@novel-master/core/factory";
 // sessionAgentConfigSchema 与两个 type 不同源文件：schema 在 .schema.ts，类型在 .ts。
 // （本文件在 test/ 根、depth 1：源模块相对路径是一层 ../；plan §7 里的 ../../ 是按子目录层级笔误。）
 import {  sessionAgentConfigSchema  } from "../src/internal/domain/model/chat/session-agent-config.schema.js";
@@ -15,11 +16,11 @@ import type {
     SessionAgentConfig,
     SessionAgentConfigPatch,
 } from "../src/internal/domain/model/chat/session-agent-config.js";
-import {  CompactionFactory  } from "@novel-master/core/compaction";
+import {  CompactionFactory  } from "@novel-master/core/factory";
 import {  PromptBuilder  } from "@novel-master/core/prompt";
-import {  ProviderServiceFactory  } from "@novel-master/core/provider";
-import {  SessionFsServiceFactory  } from "@novel-master/core/session-fs";
-import {  WorkplaceServiceFactory  } from "@novel-master/core/workplace";
+import {  ProviderServiceFactory  } from "@novel-master/core/factory";
+import {  SessionFsServiceFactory  } from "@novel-master/core/factory";
+import {  WorkplaceServiceFactory  } from "@novel-master/core/factory";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "./helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -58,6 +59,30 @@ describe("T0 package exports (@novel-master/core entry)", () => {
         assert.equal(mainEntry.SessionFsServiceFactory, undefined);
         assert.equal(mainEntry.VfsServiceFactory, undefined);
         assert.equal(mainEntry.WorkplaceServiceFactory, undefined);
+    });
+
+    it("does not leak factory symbols from feature sub-entry buckets", async () => {
+        // bootstrap 整改（factory 搬 api/factory）：工厂只从 /factory 子路径出，
+        // 功能桶删除工厂转出——同一「防泄漏」职责在新出口面上的延伸。
+        const featureBuckets = [
+            "agent", "chat", "compaction", "kkv", "message-checkpoint", "provider",
+            "session-fs", "session-kkv", "session-run-state", "skills",
+            "smart-sort-rule", "workplace",
+        ] as const;
+        const factorySymbols = [
+            "AgentServiceFactory", "ChatServiceFactory", "CompactionFactory",
+            "createKkvService", "MessageCheckpointFactory", "PersistentStateFactory",
+            "createPersistentPreferences", "ProviderServiceFactory",
+            "SessionFsServiceFactory", "SessionKkvServiceFactory",
+            "createSessionRunStateService", "SkillsServiceFactory",
+            "SmartSortRuleServiceFactory", "WorkplaceServiceFactory",
+        ] as const;
+        for (const bucket of featureBuckets) {
+            const mod = (await import(`@novel-master/core/${bucket}`)) as Record<string, unknown>;
+            for (const sym of factorySymbols) {
+                assert.equal(mod[sym], undefined, `@novel-master/core/${bucket} 不应导出工厂符号 ${sym}（工厂只从 /factory 出）`);
+            }
+        }
     });
 
     it("exports createKkvService from @novel-master/core/kkv", async () => {

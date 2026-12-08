@@ -26,6 +26,10 @@
       "types": "./dist/api/chat.d.ts",
       "import": "./dist/api/chat.js"
     },
+    "./factory": {
+      "types": "./dist/api/factory/index.d.ts",
+      "import": "./dist/api/factory/index.js"
+    },
     "./settings": {
       "types": "./dist/api/settings.d.ts",
       "import": "./dist/api/settings.js"

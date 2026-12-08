@@ -9,7 +9,7 @@ import { SkillFrontMatter } from "../../src/internal/domain/component/skills/par
 import { SKILL_NAME_PATTERN } from "../../src/internal/domain/model/skills/skill-name.js";
 import { SqliteVfsContentStore } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { DEFAULT_SUBAGENT_DEFINITION } from "../../src/internal/domain/model/agent/general-agent.js";
-import { NovelMasterBootstrap } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
+import { assertMinimumBaseline, NovelMasterBootstrap } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import { SchemaMigrationsTable } from "../../src/internal/bootstrap/schema-migrations/schema-migrations-table.js";
 import {
     execLegacyVfsEntryTable,
@@ -113,10 +113,10 @@ function stripUndefined(value: unknown): unknown {
 describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 / T-SK2）", () => {
     it("T-MIG5：五域形态过 assertMinimumBaseline（放行不 fail-fast）并完成迁移；更老形态仍被拦", async () => {
         const conn = await openLegacyFiveDomainConn();
-        const baseline = await NovelMasterBootstrap.assertMinimumBaseline(conn);
+        const baseline = await assertMinimumBaseline(conn);
         assert.ok(baseline.ok, "五域形态（scope_key 存在）不触发 baseline fail-fast，放行至 runPending 的迁移");
 
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
         const applied = await SchemaMigrationsTable.listAppliedIds(conn);
         assert.ok(applied.has("vfs-unified-path-v1"), "迁移在 bootstrap 事务内执行并登记");
         assert.equal(await count(conn, "SELECT COUNT(*) AS n FROM pragma_table_info('vfs_entry') WHERE name = 'scope_key'"), 0, "迁移后无 scope_key 列");
@@ -124,7 +124,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         const oldConn = await openMemoryConn();
         await execLegacyVfsEntryTable(oldConn);
         await SchemaMigrationsTable.ensure(oldConn);
-        const oldBaseline = await NovelMasterBootstrap.assertMinimumBaseline(oldConn);
+        const oldBaseline = await assertMinimumBaseline(oldConn);
         assert.ok(!oldBaseline.ok, "更老形态（path 主键 + 无 baseline 登记）仍被拦");
         await oldConn.close();
         await conn.close();
@@ -132,7 +132,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
 
     it("T-MIG1a：五域路径映射逐条断言（含 /tmp 换算、project-meta 不与 global-meta 撞键、parent_path 派生、根行补种）", async () => {
         const conn = await openLegacyFiveDomainConn();
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
         const paths = new Set((await conn.query<{ path: string }>("SELECT path AS path FROM vfs_entry")).map((row) => String(row.path)));
         const pid = FIVE_DOMAIN.projectId;
         const sid = FIVE_DOMAIN.sessionId;
@@ -176,7 +176,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
 
     it("T-MIG1b：版本序列经 rev_map 一一对应、content_hash 不变、悬空 head 补头、frontmatter 改写豁免条款", async () => {
         const conn = await openLegacyFiveDomainConn();
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
         const pid = FIVE_DOMAIN.projectId;
         const sid = FIVE_DOMAIN.sessionId;
 
@@ -234,7 +234,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
 
     it("T-SK2：中文技能随机 name + displayName 保留 + 两域同名映射同一新 name + 禁用清单键改写 + 目录迁就 name", async () => {
         const conn = await openLegacyFiveDomainConn();
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
         const pid = FIVE_DOMAIN.projectId;
 
         // 两域同名的「翻译技能」映射到同一个新随机 name（覆盖合并保持）。
@@ -281,7 +281,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
 
     it("T-MIG1c：智能体定义文件化——tools 清洗、general 落文件、表退役", async () => {
         const conn = await openLegacyFiveDomainConn();
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
         const store = new SqliteVfsContentStore(conn);
         const agentFiles = (await conn.query<{ path: string }>("SELECT path AS path FROM vfs_entry WHERE path LIKE '/meta/agents/%' ORDER BY path")).map((row) => String(row.path));
         assert.equal(agentFiles.length, 4, "3 个 agent 定义 + general.yaml 共 4 个文件");
@@ -325,7 +325,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
 
     it("T-MIG1d：规则表落位——meta 域无 /meta/meta 双段、global-meta 原样、join 不中丢弃、冗余索引退役", async () => {
         const conn = await openLegacyFiveDomainConn();
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
         const pid = FIVE_DOMAIN.projectId;
         const sid = FIVE_DOMAIN.sessionId;
         const dirRules = (await conn.query<{ p: string }>("SELECT dir_path AS p FROM workplace_dir_rule ORDER BY dir_path")).map((row) => String(row.p));
@@ -345,7 +345,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
 
     it("T-MIG1e：检查点紧凑化——payload 反解逐锚点断言、三类剔除计数、指针表退役", async () => {
         const conn = await openLegacyFiveDomainConn();
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
         const sid = FIVE_DOMAIN.sessionId;
 
         const readEntries = async (messageId: string): Promise<CheckpointPayload.Entry[]> => {
@@ -396,7 +396,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
 
     it("T-MIG1f：blob 计数等式与孤儿清理、pack 抽回（被引用成员物化、零引用不物化）、file_cache 清空", async () => {
         const conn = await openLegacyFiveDomainConn();
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
         const pid = FIVE_DOMAIN.projectId;
         const sid = FIVE_DOMAIN.sessionId;
 
@@ -440,7 +440,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         // 新装库：bootstrap 全新路径 → 迁移自检 no-op 且登记（种子段种的根行之外，
         // seed 还会建 /meta 链目录行——迁移 no-op 的判据是「无迁移产物形态」而非「只有根行」）。
         const fresh = await openMemoryConn();
-        await NovelMasterBootstrap.bootstrap(fresh);
+        await NovelMasterBootstrap.init(fresh);
         assert.ok((await SchemaMigrationsTable.listAppliedIds(fresh)).has("vfs-unified-path-v1"), "新装库迁移登记");
         const rootRow = (await fresh.query<{ kind: string; parent: string; head: number }>("SELECT entry_kind AS kind, parent_path AS parent, head_version AS head FROM vfs_entry WHERE path = '/'"))[0]!;
         assert.equal(String(rootRow.kind), "directory");
@@ -450,15 +450,15 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         // 两个独立夹具库各自迁移 → 确定性一致。
         const connA = await openLegacyFiveDomainConn();
         const connB = await openLegacyFiveDomainConn();
-        await NovelMasterBootstrap.bootstrap(connA);
-        await NovelMasterBootstrap.bootstrap(connB);
+        await NovelMasterBootstrap.init(connA);
+        await NovelMasterBootstrap.init(connB);
         const snapshotA = await snapshotMigrationOwnedTables(connA);
         const snapshotB = await snapshotMigrationOwnedTables(connB);
         assert.equal(snapshotA, snapshotB, "同一夹具两次迁移对迁移体辖属表逐表一致（随机名生成不影响结构一致性——内容层随机名除外）");
 
         // 已迁移库重跑 bootstrap（快路径 runPending）→ 登记判重 skip，迁移体 no-op 不再改写。
         const beforeRerun = await snapshotMigrationOwnedTables(connA);
-        await NovelMasterBootstrap.bootstrap(connA);
+        await NovelMasterBootstrap.init(connA);
         assert.equal(await snapshotMigrationOwnedTables(connA), beforeRerun, "已迁移库重跑 no-op");
         // 迁移体对新形态库直跑也是 no-op（幂等自检，不依赖登记判重）。
         await connA.transaction(async (tx) => {
@@ -477,7 +477,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         // 失败注入走 bootstrap 的显式 hooks 参数（核心层同一份代码要在手机端打包，不能用 node:async_hooks），
         // 调用链把它一路传到迁移体步骤 9 的步骤通知。
         await assert.rejects(
-            () => NovelMasterBootstrap.bootstrap(conn, {
+            () => NovelMasterBootstrap.init(conn, {
                 onStep: (step) => {
                     if (step === "9") throw new Error("injected-step9-failure");
                 },
@@ -488,7 +488,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         assert.equal(await snapshotDb(conn), before, "回滚后夹具与迁移前逐表一致（表、索引、触发器、全行数据）");
 
         // 重新执行成功（单事务可重入：重跑从零开始）。
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
         assert.ok((await SchemaMigrationsTable.listAppliedIds(conn)).has("vfs-unified-path-v1"), "重跑迁移成功并登记");
         assert.equal(await count(conn, "SELECT COUNT(*) AS n FROM pragma_table_info('vfs_entry') WHERE name = 'scope_key'"), 0);
         await conn.close();

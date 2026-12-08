@@ -17,7 +17,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/internal/errors/either.js";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
 import {  AgentDefinition  } from "@novel-master/core/agent";
-import {  type CreateAgentRunnerDeps  } from "../../src/internal/bootstrap/agent/agent-service-factory.js";
+import {  type CreateAgentRunnerDeps  } from "../../src/api/factory/agent/agent-service-factory.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
@@ -56,7 +56,7 @@ mock.module("../../src/api/service/compaction-conditions/impl/run-compaction.ser
     },
 });
 
-const { AgentServiceFactory } = await import("@novel-master/core/agent");
+const { AgentServiceFactory } = await import("@novel-master/core/factory");
 // InMemoryAgentSession 只服务测试，已不在 core/agent 公开面；直接从源模块取（与其余 agent-runner 用例同款）。
 const { InMemoryAgentSession } = await import(
     "../../src/internal/domain/component/agent/in-memory-agent-session.js"
@@ -73,7 +73,7 @@ const { noopSavedModelRepository } = await import(
 // RT-02 牙齿用例必须装**真实** VisibleFloorTrigger（纯 stub 的 evaluator 从不
 // list()，第二次读根本不存在 ⇒ listCalls 恒等于 stepCount，断言无牙）。
 const { CompactionFactory } = await import(
-    "../../src/internal/bootstrap/compaction-conditions/compaction-factory.js"
+    "../../src/api/factory/compaction-conditions/compaction-factory.js"
 );
 
 const RUN_MODEL_ID = "anthropic/claude";

@@ -18,7 +18,7 @@ import type {BuiltinToolContext} from "./builtin-tool-context.manager.js";
 import {FileTools} from "./vfs-tools.manager.js";
 import {subagentTool} from "./subagent-tool.manager.js";
 import {skillTool} from "./skill-tool.manager.js";
-import {curlTool} from "../../repo/tool/curl-tool.js";
+import {curlTool} from "./curl-tool.manager.js";
 import {searchTool} from "./search/search-tool.manager.js";
 
 const log = LogFactory.create("tool.mcp");

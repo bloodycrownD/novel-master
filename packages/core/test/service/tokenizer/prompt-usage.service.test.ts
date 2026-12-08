@@ -14,7 +14,9 @@ import type { ModelRoundSummary } from "../../../src/internal/domain/model/agent
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, PROMPT_WHOLE_CACHE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY  } from "../../../src/internal/domain/model/session-kkv/session-kkv-domains.js";
 import {  PromptTokenUsage  } from "../../../src/api/service/tokenizer/impl/prompt-usage.service.js";
 import {  LastPromptUsage  } from "../../../src/api/service/tokenizer/impl/last-prompt-usage.service.js";
-import {  promptWholeCache, sessionApiPromptTokenCache, tokenChunkCache  } from "../../../src/api/tokenizer.js";
+import {  promptWholeCache  } from "../../../src/internal/domain/repo/tokenizer/prompt-whole-cache.js";
+import {  sessionApiPromptTokenCache  } from "../../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
+import {  tokenChunkCache  } from "../../../src/internal/domain/repo/tokenizer/token-chunk-cache.js";
 import type { PromptRenderContext } from "../../../src/internal/domain/model/prompt/prompt-render-context.js";
 import {  SessionApiPromptTokenEntry  } from "../../../src/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import {  CjkAwareEstimate  } from "../../../src/internal/domain/component/tokenizer/estimate-tokens-cjk-aware.js";

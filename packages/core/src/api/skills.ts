@@ -7,7 +7,6 @@
  * @module api/skills
  */
 
-export { SkillsServiceFactory } from "../internal/bootstrap/skills/create-skills-service.js";
 export type {
     SkillService,
     SkillListScope,
@@ -22,8 +21,8 @@ export { SkillZip } from "../internal/domain/component/skills/preview-skill-zip.
 export type { SkillZipPreview } from "../internal/domain/component/skills/preview-skill-zip.js";
 export { SKILL_ENTRY_FILE } from "../internal/domain/component/skills/skill-paths.js";
 export type { SkillDomain } from "../internal/domain/model/skills/skill.schema.js";
-// 归属例外（check-public-ownership）：skills 域概念，bootstrap 只是定义处。
-export { BUILTIN_SKILL_NAMES } from "../internal/bootstrap/skills/seed-builtin-skills.js";
+// 归属例外（check-public-ownership）：skills 域概念，model 只是定义处。
+export { BUILTIN_SKILL_NAMES } from "../internal/domain/model/skills/builtin-skill-names.js";
 export {
     SKILL_NAME_PATTERN,
     SkillName,

@@ -73,7 +73,7 @@ function subtreeRangeEnd(base: string): string {
 async function openGcTestConnection(): Promise<TdbcConnection> {
     BetterSqlite3Register.register();
     const conn = await TdbcOpen.open("tdbc:sqlite:file::memory:", { driver: BETTER_SQLITE3_DRIVER_NAME, filename: ":memory:" });
-    await NovelMasterBootstrap.bootstrap(conn);
+    await NovelMasterBootstrap.init(conn);
     await conn.execute(G9_PACK_MEMBER_DDL);
     return conn;
 }
@@ -518,7 +518,7 @@ describe("CS-07 存量库升级路径（user_version 17 → SCHEMA_BOOT_VERSION�
             );
 
             // ── 升级 ──────────────────────────────────────────────────────────
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
 
             // ── ① v2 存在且带守卫 / ② 旧名已 DROP / user_version 已 bump ───────
             const after = await conn.query<{ name: string; sql: string }>(
@@ -654,7 +654,7 @@ describe("CS-07 第三条升级路径：被撤回 v18 留下的 user_version = 1
             );
 
             // ── 升级 ──────────────────────────────────────────────────────────
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
 
             // ── ① v2 存在且带守卫 / ② 旧名已 DROP / user_version 已 bump ───────
             const after = await conn.query<{ name: string; sql: string | null }>(

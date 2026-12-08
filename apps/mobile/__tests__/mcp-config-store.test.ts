@@ -12,7 +12,8 @@
  */
 import {AppError, Result} from '@novel-master/core/errors';
 import type {KkvService} from '@novel-master/core/kkv';
-import {McpConfigStoreFactory, McpConnectionManagerFactory, McpSecretRefs, type McpConnectionManagerDeps, type McpRequestFn, type McpServerConfig} from '@novel-master/core/mcp';
+import {McpConfigStoreFactory, McpConnectionManagerFactory, McpSecretRefs, type McpRequestFn, type McpServerConfig} from '@novel-master/core/mcp';
+import type {McpConnectionManagerDeps} from '../test-utils/core-shim';
 import type {SecretStore} from '@novel-master/core/sksp';
 import {McpRuntimeFactory} from '@/bootstrap/mcp-slice';
 import type {McpRuntimeSlice} from '@/lib/manager/mcp-runtime.port';

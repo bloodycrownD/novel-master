@@ -42,7 +42,7 @@ export {ToolResultBlock} from '../../../packages/core/dist/internal/domain/manag
 export {BuiltinTools} from '../../../packages/core/dist/internal/domain/manager/tool/register-builtin-tools.manager.js';
 export {AgentTools} from '../../../packages/core/dist/internal/domain/manager/agent/resolve-agent-tools.manager.js';
 export {AgentDefinitionValidator} from '../../../packages/core/dist/internal/domain/component/agent/validate-agent-definition.js';
-export {AgentServiceFactory} from '../../../packages/core/dist/api/agent.js';
+export {AgentServiceFactory} from '../../../packages/core/dist/api/factory/agent/agent-service-factory.js';
 export {ChatAgentSession} from '../../../packages/core/dist/internal/domain/manager/agent/chat-agent-session.manager.js';
 export {AGENT_RUN_RESOLVE_KEYS, AgentRunShared} from '../../../packages/core/dist/internal/domain/manager/agent/agent-run-shared.manager.js';
 export {AgentTurnRunner} from '../../../packages/core/dist/api/service/agent/impl/run-agent-turn.service.js';
@@ -56,3 +56,15 @@ export {DEFAULT_USER_VFS_UNIFIED_TOOL_TURN, userVfsUnifiedToolTurnFlag} from '..
 export {USER_VFS_TURN_SPAN} from '../../../packages/core/dist/internal/domain/component/chat/vfs-turn/user-vfs-turn-view.js';
 export {USER_VFS_TURN_ACK_TEXT, userVfsTurnStorage} from '../../../packages/core/dist/internal/domain/component/chat/vfs-turn/user-vfs-turn-constants.js';
 export type {ParsedUserVfsAction, ParsedUserVfsEditHunk, UserVfsTurnView} from '../../../packages/core/dist/internal/domain/component/chat/vfs-turn/user-vfs-turn-view.js';
+// 撤桶导出（layout 方案四 4.2）：仅测试使用的符号不再从 core 桶流出，测试经
+// 本 shim 直连 dist 深文件（exports 无 dist 通配键，深 subpath import 会被拒）。
+export {Release} from '../../../packages/core/dist/internal/common/release.js';
+export {promptWholeCache} from '../../../packages/core/dist/internal/domain/repo/tokenizer/prompt-whole-cache.js';
+export {sessionApiPromptTokenCache} from '../../../packages/core/dist/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js';
+export {tokenChunkCache, TokenChunkCache} from '../../../packages/core/dist/internal/domain/repo/tokenizer/token-chunk-cache.js';
+export {ChunkSplitter} from '../../../packages/core/dist/internal/infra/tokenizer/logic/chunk-splitter.js';
+export {HeuristicTokenCounter} from '../../../packages/core/dist/internal/domain/component/tokenizer/heuristic-token-counter.js';
+export {ATTACH_PROMPT_CHAR_BUDGET} from '../../../packages/core/dist/internal/domain/component/chat/attachment/attach-budget.js';
+export {MessageAttachmentSchema} from '../../../packages/core/dist/internal/domain/model/chat/message-attachment.schema.js';
+export {CORE_MESSAGE_KEYS, LABEL_KEY_DOMAINS} from '../../../packages/core/dist/internal/i18n/keys.js';
+export type {McpConnectionManagerDeps} from '../../../packages/core/dist/internal/domain/manager/mcp/create-mcp-connection-manager.manager.js';

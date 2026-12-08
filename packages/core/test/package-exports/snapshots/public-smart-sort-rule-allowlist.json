@@ -3,6 +3,5 @@
   "SmartSortHighlight",
   "SmartSortPattern",
   "SmartSortRule",
-  "SmartSortRuleCompiler",
-  "SmartSortRuleServiceFactory"
+  "SmartSortRuleCompiler"
 ]

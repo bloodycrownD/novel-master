@@ -7,7 +7,8 @@ import { dirname, resolve } from "node:path";
 import { AppError, Result } from "@novel-master/core/errors";
 import { deflateSync, inflateSync } from "node:zlib";
 import { NovelMasterBootstrap, TdbcOpen, ZlibAccelerator, type TdbcConnection } from "@novel-master/core";
-import { ChatServiceFactory, type ChatServicesSessionDeps } from "@novel-master/core/chat";
+import { ChatServiceFactory } from "@novel-master/core/factory";
+import { type ChatServicesSessionDeps } from "@novel-master/core/chat";
 import { LogFactory } from "@novel-master/core/log";
 import { BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { TokenizerNodeRegister } from "@novel-master/tokenizer-driver-node";
@@ -62,7 +63,7 @@ export namespace DesktopDb {
                 const c = await TdbcOpen.open(`tdbc:sqlite:file:${dbPath}`, { driver: "better-sqlite3" });
                 // bootstrap 事务外段已挂 Maintenance.runAllAtStartup：已删项目/会话的
                 // purge（purge-deleted 任务）与全部维护任务在这里跑，不再显式触发。
-                await NovelMasterBootstrap.bootstrap(c);
+                await NovelMasterBootstrap.init(c);
                 connectionSlot.current = c;
                 // 不等待：续做复制按任务拆小事务，不能拖慢首屏。
                 const startupBundle = ChatServiceFactory.createBundle(c, startupOnlySessionDeps);

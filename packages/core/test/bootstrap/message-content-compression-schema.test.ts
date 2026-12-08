@@ -111,7 +111,7 @@ describe("消息正文压缩存储 schema（T-C10）", () => {
             // SCHEMA_BOOT_VERSION - 1（当前落 16），模拟真实上一版存量库（形态
             // 对齐 A12 先例——锁「加列忘 bump」bug 形态）。fixture 版本用常量
             // 表达式跟随 BOOT 演进：将来 v18 再加列时此处自动落 17。
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
             await conn.execute("ALTER TABLE chat_message DROP COLUMN content_encoding");
             await conn.execute("ALTER TABLE chat_message DROP COLUMN content_blob");
             await conn.execute(`PRAGMA user_version = ${SCHEMA_BOOT_VERSION - 1}`);
@@ -124,7 +124,7 @@ describe("消息正文压缩存储 schema（T-C10）", () => {
     VALUES ( '${legacyMessageId}', '${sessionId}', 1, 'user', '{"blocks":[{"type":"text","text":"legacy-plaintext"}]}', ${now} )`
             );
 
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
 
             const columns = await tableColumnNames(conn, "chat_message");
             assert.ok(
@@ -199,11 +199,11 @@ describe("消息正文压缩存储 schema（T-C10）", () => {
     it("快路径：连续 bootstrap 幂等，两列就位且第二次 bootstrap 除幂等补建段（pack 两表一索引）外不下发任何 DDL", async () => {
         const conn = await openInMemoryConnection();
         try {
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
             // 第二次 bootstrap：user_version 已达 SCHEMA_BOOT_VERSION，走快路径——
             // 用 DDL 探针连接包一层，断言期间未观测到任何 ALTER TABLE / CREATE。
             const probe = new DdlProbeConnection(conn);
-            await NovelMasterBootstrap.bootstrap(probe);
+            await NovelMasterBootstrap.init(probe);
 
             const columns = await tableColumnNames(conn, "chat_message");
             assert.ok(columns.has("content_encoding"));
@@ -245,13 +245,13 @@ describe("消息正文压缩存储 schema（T-C10）", () => {
         // 唯一正解是 bump SCHEMA_BOOT_VERSION 让它重新走慢路径。
         const conn = await openInMemoryConnection();
         try {
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
             // DROP 两列，把 user_version 顶到 SCHEMA_BOOT_VERSION。
             await conn.execute("ALTER TABLE chat_message DROP COLUMN content_encoding");
             await conn.execute("ALTER TABLE chat_message DROP COLUMN content_blob");
             await conn.execute(`PRAGMA user_version = ${SCHEMA_BOOT_VERSION}`);
 
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
 
             const columns = await tableColumnNames(conn, "chat_message");
             assert.ok(

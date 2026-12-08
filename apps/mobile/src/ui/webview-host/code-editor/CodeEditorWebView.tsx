@@ -12,7 +12,7 @@ import {codeEditorWebViewStyles as styles} from '@/styles/ui/webview-host/code-e
 import {codeEditorBridge, type CodeEditorSelection, type CodeEditorTheme, type HostToCodeEditorMessage} from './CodeEditorBridge';
 import {CODE_EDITOR_WEBVIEW_PACKAGE_ID} from '@/lib/logic/webview-host/code-editor/uri';
 import {HostThemeMapping} from '@/lib/logic/webview-host/host-theme-from-tokens';
-import {WebviewAssetUri} from '@/lib/platform/webview-asset-uri';
+import {WebviewAssetUri} from '@/lib/utils/webview-asset-uri';
 import {WebviewThemeInject} from '@/lib/logic/webview-host/webview-theme-inject';
 import {useTheme} from '@/ui/theme/ThemeContext';
 

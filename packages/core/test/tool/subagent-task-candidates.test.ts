@@ -21,9 +21,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { AgentServiceFactory, AgentTurnRunner, AgentYamlCodec, type AgentDefinition } from "@novel-master/core/agent";
+import {  AgentTurnRunner, AgentYamlCodec, type AgentDefinition  } from "@novel-master/core/agent";
+import {  AgentServiceFactory  } from "@novel-master/core/factory";
 import type { AgentTurnRuntimePort } from "../../src/api/service/agent/impl/run-agent-turn.service.js";
-import { DefaultVfsService, RevisionAwareVfsService } from "@novel-master/core/vfs";
+import { RevisionAwareVfsService } from "@novel-master/core/vfs";
+import { DefaultVfsService } from "../../src/api/service/vfs/impl/vfs.service.js";
 import { AppErrorOps, type AppError } from "../../src/internal/errors/app-error.js";
 import { Result } from "../../src/internal/errors/either.js";
 import { projectAgentsDir } from "../../src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.js";

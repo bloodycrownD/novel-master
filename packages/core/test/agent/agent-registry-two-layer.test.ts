@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  AgentServiceFactory  } from "@novel-master/core/agent";
-import {  DefaultVfsService, RevisionAwareVfsService  } from "@novel-master/core/vfs";
+import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  RevisionAwareVfsService  } from "@novel-master/core/vfs";
+import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  AgentYamlCodec } from "../../src/internal/domain/component/agent/agent-yaml-codec.js";
 import {  projectAgentsDir } from "../../src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.js";

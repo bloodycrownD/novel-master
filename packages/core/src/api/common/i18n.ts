@@ -13,6 +13,5 @@
  */
 
 export { createTranslator, type MessageLike } from "../../internal/i18n/index.js";
-export { CORE_MESSAGE_KEYS, LABEL_KEY_DOMAINS } from "../../internal/i18n/index.js";
 export { CORE_CATALOGS } from "../../internal/i18n/index.js";
 export { ErrorMessage } from "../../internal/i18n/index.js";

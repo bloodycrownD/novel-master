@@ -2,7 +2,7 @@
  * `curl` 工具的入参校验（schema 段）：协议白名单、header 防 CRLF 注入、
  * 字节预算与跨字段校验（GET/HEAD 不携带 body）。
  *
- * HTTP 执行段（fetch / 超时 / 落盘）在 `domain/repo/tool/curl-tool`。
+ * HTTP 执行段（fetch / 超时 / 落盘）在 `domain/manager/tool/curl-tool.manager`。
  *
  * @module domain/component/tool/curl-tool-schema
  */

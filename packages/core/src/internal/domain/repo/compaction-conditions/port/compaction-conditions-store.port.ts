@@ -2,7 +2,7 @@
  * Compaction conditions KKV store port 契约本体
  * （service/compaction-conditions/compaction-conditions-store.port 只保留既有导入路径）。
  *
- * @module domain/manager/compaction-conditions/compaction-conditions-store.port
+ * @module domain/repo/compaction-conditions/compaction-conditions-store.port
  */
 
 import type { CompactionConditions } from "@/internal/domain/model/compaction-conditions/compaction-conditions.js";

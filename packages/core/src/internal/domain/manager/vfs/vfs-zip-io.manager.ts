@@ -19,6 +19,7 @@ import { LiveHeadRevisionSeeder } from "@/internal/domain/manager/vfs/seed-live-
 import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { ImportTargetContext } from "@/internal/domain/component/vfs/import-target-context.js";
+import { ImportTargetChecks } from "@/internal/domain/manager/vfs/import-target-checks.manager.js";
 import { VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -61,15 +62,6 @@ async function ensureEmptyDirectoryRow(repo: VfsEntryRepository, logical: string
         // throw 驱动整体回滚；边界 catch 把 AppError 包成 ImportFailure 收口。
         throw new AppError("VFS_NOT_A_DIRECTORY", { path: logical, detail: `Not a directory: ${logical}` });
     }
-}
-
-async function assertDirectoryPathNotFile(repo: VfsEntryRepository, directoryPath: string): Promise<Result<void, AppError>> {
-    const existing = await repo.findByPath(directoryPath);
-    if (!existing.ok) return Result.err(existing.error);
-    if (existing.value != null && existing.value.entryKind === "file") {
-        return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: `ZIP target path is a file, not a directory: ${directoryPath}` }));
-    }
-    return Result.ok(undefined);
 }
 
 type VfsZipIoManagerOptions = {
@@ -121,7 +113,7 @@ export class VfsZipIoManager {
         const baseResult = VfsZipPath.resolveDirectoryPath(p.baseDirectory);
         if (!baseResult.ok) return Result.err(baseResult.error);
         const base = baseResult.value;
-        const dirCheck = await assertDirectoryPathNotFile(this.repo, base);
+        const dirCheck = await ImportTargetChecks.assertDirectoryPathNotFile(this.repo, base, (p) => new AppError("VFS_ZIP_INVALID_PATH", { detail: `ZIP target path is a file, not a directory: ${p}` }));
         if (!dirCheck.ok) return Result.err(dirCheck.error);
         const zipFiles = new Map<string, string>();
         const directoryZipNames: string[] = [];
@@ -179,19 +171,13 @@ export class VfsZipIoManager {
         // 五期业务抛点收编：confirmed 门闸在首个写之前、零副作用，走返回值通道
         //（本方法自四期起已是 Result 签名，段 B0 之前的路径全部 Result.err）。
         // 导入事务链（段 B0 起）仍按边界抛出，由 importFailure 收口。
-        if (options.confirmed !== true) {
-            return Result.err(new AppError("VFS_ZIP_NOT_CONFIRMED", { detail: "import requires explicit confirmation (CLI --yes or mobile confirm dialog)" }));
-        }
-
-        const directoryPathResult = VfsZipPath.resolveDirectoryPath(options.directoryPath);
+        const directoryPathResult = ImportTargetContext.resolveDirectory(options, {
+            notConfirmed: () => new AppError("VFS_ZIP_NOT_CONFIRMED", { detail: "import requires explicit confirmation (CLI --yes or mobile confirm dialog)" }),
+            outsideLegalRoot: (directoryPath) => new AppError("VFS_INVALID_PATH", { path: directoryPath, detail: `ZIP import target must be within a legal root (meta/workplace/…): ${directoryPath}` }),
+        });
         if (!directoryPathResult.ok) return Result.err(directoryPathResult.error);
         const directoryPath = directoryPathResult.value;
-        // 六根白名单（变更点 17 / §3.6）：targetDir 必须落在六个合法根之一内；
-        // 缺省 `/`（整库导入）语义已删除，同样被拒。
-        if (!ImportTargetContext.withinLegalImportRoot(directoryPath)) {
-            return Result.err(new AppError("VFS_INVALID_PATH", { path: directoryPath, detail: `ZIP import target must be within a legal root (meta/workplace/…): ${directoryPath}` }));
-        }
-        const dirCheck = await assertDirectoryPathNotFile(this.repo, directoryPath);
+        const dirCheck = await ImportTargetChecks.assertDirectoryPathNotFile(this.repo, directoryPath, (p) => new AppError("VFS_ZIP_INVALID_PATH", { detail: `ZIP target path is a file, not a directory: ${p}` }));
         if (!dirCheck.ok) return Result.err(dirCheck.error);
         // 会话上下文由 targetDir 前缀反推（变更点 12）；规则补行按 targetDir 绝对路径直 upsert（变更点 35）
         const session = VfsRoots.sessionContextOfPath(directoryPath);

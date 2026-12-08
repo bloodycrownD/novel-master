@@ -2,7 +2,7 @@
  * Workspace pointer persistence port 契约本体（KKV module `nm-workspace-state`；
  * service/persistent-state/persistent-state.port 只保留既有导入路径）。
  *
- * @module domain/manager/persistent-state/persistent-state.port
+ * @module domain/repo/persistent-state/persistent-state.port
  */
 
 import type { AppError } from "@/internal/errors/app-error.js";

@@ -1,10 +1,10 @@
 /**
  * 幂等种入内置技能（当前仅 agent-config，global 域）。
  *
- * {@link BUILTIN_SKILL_NAMES} 是"内置技能名"的单一来源：服务层的新建拦截
- * （skills.service）与本 seed 共用同一份名单。变更点 32 / §3.4 拍板：global
- * 域内置名不可删门已拆除——用户或智能体删掉 agent-config 后，由本 seed 的
- * 快路径「目录缺失时补种」在下次启动兜回（删除行为本身不再拦）。
+ * BUILTIN_SKILL_NAMES（住 domain/model/skills/builtin-skill-names）是"内置技能名"
+ * 的单一来源：服务层的新建拦截（skills 管理器）与本 seed 共用同一份名单。变更点 32 /
+ * §3.4 拍板：global 域内置名不可删门已拆除——用户或智能体删掉 agent-config 后，由本
+ * seed 的快路径「目录缺失时补种」在下次启动兜回（删除行为本身不再拦）。
  *
  * 注意与 BuiltinProviders.seed 的差异：技能没有数据行记录（存 VFS 文件），
  * 幂等与升级语义靠 kkv 版本台账实现（与 schema_migrations 的 applied
@@ -27,17 +27,9 @@ import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { KkvSql } from "@/internal/generated/sql/kkv/kkv.mapper.generated.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import { SkillsServiceFactory } from "@/internal/bootstrap/skills/create-skills-service.js";
+import { SkillsServiceFactory } from "@/api/factory/skills/create-skills-service.js";
 import { AppErrorOps, type AppError } from "@/internal/errors/app-error.js";
 import { Result } from "@/internal/errors/either.js";
-
-/**
- * 内置技能名名单（新建拦截与 seed 共用的单一来源）。
- *
- * 语义见 skills.service 的新建门：两域名单内且目录不存在 = 新建，拒绝。
- * 删除不拦（M1-37）：名单内技能可被删，缺失由本 seed 补种兜回。
- */
-export const BUILTIN_SKILL_NAMES: ReadonlySet<string> = new Set(["agent-config"]);
 
 /**
  * 内置 agent-config 技能正文：智能体定义文件（meta/agents/*.yaml）管理指南。

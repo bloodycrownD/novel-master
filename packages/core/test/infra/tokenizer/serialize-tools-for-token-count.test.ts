@@ -14,7 +14,8 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import type { LlmToolDefinition } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
-import {  PromptLlmInputCount, serializePromptLlmInput, TokenCountTools  } from "../../../src/api/tokenizer.js";
+import {  PromptLlmInputCount, serializePromptLlmInput  } from "../../../src/api/tokenizer.js";
+import {  TokenCountTools  } from "../../../src/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
 import {  mountTokenizerRegistryForTests, chunkCountingFakeFactory  } from "../../helpers/mount-tokenizer-registry-for-tests.js";
 import {  TokenizerFamilyRegistry  } from "../../../src/internal/domain/manager/tokenizer/family-registry.manager.js";
 

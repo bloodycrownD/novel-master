@@ -10,6 +10,7 @@
       "@novel-master/core/common": ["./src/api/common/index.ts"],
       "@novel-master/core/agent": ["./src/api/agent.ts"],
       "@novel-master/core/chat": ["./src/api/chat.ts"],
+      "@novel-master/core/factory": ["./src/api/factory/index.ts"],
       "@novel-master/core/compaction": ["./src/api/compaction.ts"],
       "@novel-master/core/errors": ["./src/api/common/errors.ts"],
       "@novel-master/core/events": ["./src/api/events.ts"],

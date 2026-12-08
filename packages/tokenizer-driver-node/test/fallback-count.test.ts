@@ -18,8 +18,8 @@ import {
     CHARACTERS_PER_TOKEN_RATIO,
     PromptLlmInputCount,
     serializePromptLlmInput,
-    TokenCountTools,
 } from "@novel-master/core/tokenizer";
+import { TokenCountTools } from "../../core/dist/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
 import { TokenizerFamilyRegistry } from "@novel-master/core/nmtp";
 import { EncodingCache } from "../src/impl/encoding-cache.js";
 import { ApproximationCounter } from "../src/impl/approximation-counter.js";

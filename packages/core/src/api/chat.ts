@@ -5,7 +5,6 @@ export type {
     MessageAttachment,
     MessageContent,
 } from "../internal/domain/model/chat/message.js";
-export { MessageAttachmentSchema } from "../internal/domain/model/chat/message-attachment.schema.js";
 export type {
     AnnotateDraft,
     SendAnnotateDraft,
@@ -19,9 +18,6 @@ export type {
     /** Composer 草稿中的确认胶囊区间（`[start, end)`，UTF-16 码元偏移）。 */
     ComposerDraftTokenRange,
 } from "../internal/domain/model/chat/composer-draft.schema.js";
-export {
-    ATTACH_PROMPT_CHAR_BUDGET,
-} from "../internal/domain/component/chat/attachment/attach-budget.js";
 export { PromptAssembler } from "../internal/domain/manager/chat/prompt-assembler.manager.js";
 export { AttachmentXmlCodec } from "../internal/domain/component/chat/attachment/attachment-xml-codec.js";
 export { AttachmentScanner } from "../internal/domain/component/chat/attachment/attachment-scanner.js";
@@ -44,8 +40,7 @@ export {
 } from "../internal/domain/component/chat/vfs-turn/user-vfs-turn-constants.js";
 export { ChatMessage } from "../internal/domain/component/chat/message/chat-message.js";
 export type { ChatMessageKey } from "../internal/domain/component/chat/i18n/keys.js";
-export { ChatServiceFactory } from "../internal/bootstrap/chat/chat-service-factory.js";
-export type { ChatServicesSessionDeps } from "../internal/bootstrap/chat/chat-service-factory.js";
+export type { ChatServicesSessionDeps } from "./factory/chat/chat-service-factory.js";
 // —— agent run 时段的 runtime 管理器类型（阶段二对外别名，成组转出）——
 // run-agent-turn 的 runtime 端口在阶段二收窄到管理器：会话建子会话（createSubSession）
 // 与压缩执行（listMessageHeadersBySession / listBySessionFromSeq）走管理器独有方法。
@@ -65,7 +60,6 @@ export type {
     UserVfsTurnService,
     UserVfsTurnOp,
 } from "./service/chat/port/user-vfs-turn.port.js";
-export type { MessageService } from "./service/chat/port/message.port.js";
 export type { SessionService } from "./service/chat/port/session.port.js";
 export type { ProjectService } from "./service/chat/port/project.port.js";
 export type {

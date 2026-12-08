@@ -46,7 +46,7 @@ import { WorkplaceDisplayAssembler, type AssembleWorkplaceDisplayDeps, type Asse
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
 
-import type { CompactionConditionEvaluator } from "@/internal/bootstrap/compaction-conditions/compaction-factory.js";
+import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
 import type { MessageAttachment } from "@/internal/domain/model/chat/message-attachment.schema.js";
 import type { ChatSession } from "@/internal/domain/model/chat/session.js";
@@ -454,7 +454,7 @@ export class DefaultAgentRunner {
                 const assembleDeps: AssembleWorkplaceDisplayDeps = { sessionKkv: this.deps.sessionKkv, workplace: wt, vfs: this.deps.toolCtx.vfs, layout: options.definition.prompts };
                 const assembleOptions: AssembleWorkplaceDisplayOptions = {
                     kkvSessionId: session.kkvScopeSessionId,
-                    checkpoint: () => (signal?.aborted === true ? { kind: "cancelled", reason: "user-stop" } : null),
+                    checkpoint: () => AbortScopeFactory.interruptOf(signal),
                 };
                 const assembled = await WorkplaceDisplayAssembler.assemble(session.workplaceScopeSessionId, assembleDeps, assembleOptions);
                 if (assembled.kind === "cancelled" || assembled.kind === "replaced") {

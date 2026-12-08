@@ -86,7 +86,7 @@ type ConversationComposerState = {
     /** 键盘态（RN 侧 `useReanimatedKeyboardAnimation` 派生）。 */
     readonly keyboardUp: boolean;
 };
-import {resetRunTiming, timingLog} from '@/lib/platform/run-timing';
+import {resetRunTiming, timingLog} from '@/lib/utils/run-timing';
 
 /** ⛶ 全屏编辑入口载荷：当前输入文本原样带给父层（父层负责导航与保存回填）。 */
 export type ComposerFullscreenPayload = {text: string};

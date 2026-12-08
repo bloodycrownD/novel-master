@@ -27,6 +27,7 @@ import type {TdbcConnection} from "@/internal/infra/tdbc/ports/connection.port.j
 import {TdbcTransaction} from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import {ParentDirs} from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import {ImportTargetContext} from "@/internal/domain/component/vfs/import-target-context.js";
+import {ImportTargetChecks} from "@/internal/domain/manager/vfs/import-target-checks.manager.js";
 import {VfsRoots} from "@/internal/domain/component/vfs/vfs-roots.js";
 import {VFS_ZIP_MAX_ENTRY_PATH_LEN} from "@/internal/domain/component/zip/vfs-zip-validate.js";
 import {VfsZipPath} from "@/internal/domain/component/zip/vfs-zip-path.js";
@@ -85,24 +86,15 @@ export class CharacterCardImportManager {
     }
 
     async import(tree: MdTree, options: CardImportOptions): Promise<Result<{written: number; skipped: number}, AppError>> {
-        if (!options.confirmed) {
-            return Result.err(new AppError("VFS_CHARACTER_CARD_NOT_CONFIRMED", {detail: "import requires explicit confirmation (CLI --yes or confirm dialog)"}));
-        }
-
-        const directoryPathResult = VfsZipPath.resolveDirectoryPath(options.directoryPath);
+        const directoryPathResult = ImportTargetContext.resolveDirectory(options, {
+            notConfirmed: () => new AppError("VFS_CHARACTER_CARD_NOT_CONFIRMED", {detail: "import requires explicit confirmation (CLI --yes or confirm dialog)"}),
+            outsideLegalRoot: (directoryPath) => new AppError("VFS_CHARACTER_CARD_INVALID_PATH", { detail: `character card import target must be within a legal root (meta/workplace/…): ${directoryPath}` }),
+        });
         if (!directoryPathResult.ok) return Result.err(directoryPathResult.error);
         const directoryPath = directoryPathResult.value;
-        // 六根白名单（变更点 17 / §3.6）：targetDir 必须落在六个合法根之一内；
-        // 缺省 `/`（整库导入）语义已删除，同样被拒。
-        if (!ImportTargetContext.withinLegalImportRoot(directoryPath)) {
-            return Result.err(new AppError("VFS_CHARACTER_CARD_INVALID_PATH", { detail: `character card import target must be within a legal root (meta/workplace/…): ${directoryPath}` }));
-        }
-        const directoryRow = await this.repo.findByPath(directoryPath);
         // 业务 AppError 原形透传（不影响既有语义）。
-        if (!directoryRow.ok) return Result.err(directoryRow.error);
-        if (directoryRow.value != null && directoryRow.value.entryKind === "file") {
-            return Result.err(new AppError("VFS_CHARACTER_CARD_INVALID_PATH", {detail: `character card target path is a file, not a directory: ${directoryPath}`}));
-        }
+        const dirCheck = await ImportTargetChecks.assertDirectoryPathNotFile(this.repo, directoryPath, (p) => new AppError("VFS_CHARACTER_CARD_INVALID_PATH", {detail: `character card target path is a file, not a directory: ${p}`}));
+        if (!dirCheck.ok) return Result.err(dirCheck.error);
 
         // Phase A + 体积闸门：路径校验、逻辑路径拼装、条目/体积检查一次扫完；
         // 任何 delete 之前失败，保证零写库。

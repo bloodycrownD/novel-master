@@ -36,6 +36,7 @@ import { AttachmentScanner } from "@/internal/domain/component/chat/attachment/a
 import { AppError, AppErrorOps } from "@/internal/errors/app-error.js";
 import { Result } from "@/internal/errors/either.js";
 import type { Tool } from "../../model/tool/tool.js";
+import { ToolWiring } from "../../component/tool/tool-wiring.js";
 import type { BuiltinToolContext } from "./builtin-tool-context.manager.js";
 
 /**
@@ -148,10 +149,9 @@ ${callableList}
         failureReason: z.string().optional().describe("中断原因（如「用户停止」），仅在 stopped=true 时出现"),
     }),
     async run(input, ctx) {
-        const subagent = ctx.subagent;
-        if (subagent == null) {
-            return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: "task 工具未装配 subagent 上下文（当前 agent 不允许派生子代理）" }));
-        }
+        const subagentResult = ToolWiring.requireContext(ctx.subagent, "task", "task 工具未装配 subagent 上下文（当前 agent 不允许派生子代理）");
+        if (!subagentResult.ok) return Result.err(subagentResult.error);
+        const subagent = subagentResult.value;
         // 双保险：depth >= 2 时拒绝（孙 agent 的 registry 本应已 deny task，见 AgentTools.resolveRegistry）。
         if (subagent.depth >= SUBAGENT_MAX_DEPTH) {
             return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `已达子代理递归上限（depth=${subagent.depth}），不允许再派生` }));

@@ -14,7 +14,7 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SkillsServiceFactory  } from "@novel-master/core/skills";
+import {  SkillsServiceFactory  } from "@novel-master/core/factory";
 import {  SkillsManager  } from "../../src/internal/domain/manager/skills/skills.manager.js";
 import {  SqliteSkillRegisterRepository  } from "../../src/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
 import type {  SkillRegisterRepository  } from "../../src/internal/domain/repo/skills/port/skill-register.port.js";

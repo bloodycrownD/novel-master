@@ -85,10 +85,10 @@
  * 2026-12 lib 分层归位（本次，mobile-boundary 片6）：manager / repository 是业务与
  * 数据层的内部结构，界面层（screens/components/ui/shell + App.tsx）与 lib/hooks
  * 一律不许 import（值与 type、含相对形态，mobile-boundary 规则五/六）；新建
- * lib/platform 平台工具层，禁引 service/manager/repository（规则七）；lib/common
+ * lib/utils 平台工具层，禁引 service/manager/repository（规则七）；lib/common
  * 解散——业务纯函数进 lib/logic（html / atomic-range-delete 进
  * webview-host/composer-input、model-key 进 providers、reboot-waiter 进 app、
- * vfs-row-mapper 进 vfs），平台工具六件进 lib/platform，bottom-capsule-occupancy
+ * vfs-row-mapper 进 vfs），平台工具六件进 lib/utils，bottom-capsule-occupancy
  * 进 lib/hooks/common（规则八）；runtime-holder 随「lib 取 runtime 的基础设施」
  * 定性搬 lib/service（规则三正则同步）；webview-asset-uri 的 impl 直引债随
  * toFileUri 两行等价内联清账，session-lifecycle / user-vfs-turn 的
@@ -555,7 +555,7 @@ const IMPL_IMPORT_PATH = /(?:@\/lib\/repository\/impl\/|(?:\.\.\/)+repository\/i
 // lib/service/storage，债从老目录登记迁来）；db-file-path 直引 rn-file-io.repository
 // （二次归位把 src/db 三件并进 lib/infra/db，债从 MIGRATION_DEBT_OLD_DIR_IMPL
 // 迁来，老目录登记随 db/ 退役删除）。（webview-asset-uri 一条已随 mobile-boundary
-// 片6 清账：归位 lib/platform 时把 RnFileIo.toFileUri 内联成两行等价镜像（platform
+// 片6 清账：归位 lib/utils 时把 RnFileIo.toFileUri 内联成两行等价镜像（utils
 // 禁引 repository），impl 直引归零，登记删行退役。）
 const MIGRATION_DEBT_MOVED_IMPL: Record<string, number> = {
     'src/lib/service/storage/log-sink.mobile.ts': 1,
@@ -597,7 +597,7 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(sources).toContain('src/lib/logic/chat/message-blocks.ts');
         expect(sources).toContain('src/lib/infra/db/connection.ts');
         expect(sources).toContain('src/lib/manager/runtime.port.ts');
-        expect(sources).toContain('src/lib/platform/webview-asset-uri.ts');
+        expect(sources).toContain('src/lib/utils/webview-asset-uri.ts');
         // 2026-12 components 收口的新家。
         expect(sources).toContain('src/lib/hooks/agents/useAgentEditorFormState.ts');
         expect(sources).toContain('src/lib/hooks/chat/useChatComposerController.ts');
@@ -630,7 +630,7 @@ describe('T-U0: 目录迁移静态守卫', () => {
         }
         expect(readdirSync(join(SRC, 'components/usage-stats')).sort()).toEqual(['MetricDetailSheet.tsx', 'PieChart.tsx']);
         // mobile-boundary 片6：lib/common 解散（yield-quantum 等平台工具现住
-        // lib/platform，清单见下方 mobile-boundary 规则八），目录本体不得复辟。
+        // lib/utils，清单见下方 mobile-boundary 规则八），目录本体不得复辟。
         expect(existsSync(join(SRC, 'lib/common'))).toBe(false);
     });
 
@@ -948,7 +948,7 @@ describe('T-U1: 层方向守卫（screens→components→hooks→service→manag
 
     // 守卫有牙：扫描范围必须真的盖住界面层与 lib/ 各层，目录再挪动也不会静默缩水。
     it('守卫有牙（扫描范围覆盖界面层与 lib/ 各层）', () => {
-        for (const dir of [['screens', SRC], ['components', SRC], ['logic', join(SRC, 'lib')], ['hooks', join(SRC, 'lib')], ['service', join(SRC, 'lib')], ['manager', join(SRC, 'lib')], ['repository', join(SRC, 'lib')], ['platform', join(SRC, 'lib')]] as const) {
+        for (const dir of [['screens', SRC], ['components', SRC], ['logic', join(SRC, 'lib')], ['hooks', join(SRC, 'lib')], ['service', join(SRC, 'lib')], ['manager', join(SRC, 'lib')], ['repository', join(SRC, 'lib')], ['utils', join(SRC, 'lib')]] as const) {
             expect(collectFiles(join(dir[1], dir[0])).map(toRepoRel).length).toBeGreaterThan(0);
         }
     });
@@ -958,7 +958,7 @@ describe('T-U1: 层方向守卫（screens→components→hooks→service→manag
 // 「守卫」一节）随各自功能重构清掉；段三把 log-sink.mobile 搬进了
 // lib/service/storage、二次归位把 src/db 三件搬进了 lib/infra/db，它们的 impl 直引
 // 债统一在 MIGRATION_DEBT_MOVED_IMPL 里显式登记（webview-asset-uri 一条已随
-// mobile-boundary 片6 platform 归位内联清账，登记删行退役）。实际违规集合必须与
+// mobile-boundary 片6 utils 归位内联清账，登记删行退役）。实际违规集合必须与
 // 登记完全相等——多出直引、或清掉一处没同步删登记，都红。
 describe('T-U2: 直引 repository/impl 的迁移债登记', () => {
     it('归位文件（log-sink.mobile / db-file-path）对 impl 的非 type import 与 MIGRATION_DEBT_MOVED_IMPL 完全相等', () => {
@@ -1058,13 +1058,13 @@ describe('设置页不直接碰 runtime / 旧服务目录', () => {
 //     type、含相对形态都算）——两层是业务/数据层的内部结构，界面调服务只走
 //     @/lib/service（片6 规则五）。
 // 六、lib/hooks 同规则五，manager / repository 一起禁（值与 type、含相对形态；hooks
-//     只许引 service / hooks / logic / platform，片6 规则六）。
-// 七、lib/platform（片6 新建的手机侧平台工具层）禁引 @/lib/service、@/lib/manager、
+//     只许引 service / hooks / logic / utils，片6 规则六）。
+// 七、lib/utils（片6 新建的手机侧平台工具层）禁引 @/lib/service、@/lib/manager、
 //     @/lib/repository（片6 规则七）。
-// 八、src/lib/common 目录解散不复辟；搬家件新址在位（platform 六件、logic 五件、
+// 八、src/lib/common 目录解散不复辟；搬家件新址在位（utils 六件、logic 五件、
 //     hooks/common 登记，片6 规则八）。
 // 九、界面层与 lib/hooks 引 @/lib 只许白名单目录：界面 = 负责人四目录（service /
-//     hooks / logic / platform）+ 四个清单外既有层（errors / app-confirm / app-toast /
+//     hooks / logic / utils）+ 四个清单外既有层（errors / app-confirm / app-toast /
 //     icons，现状用量 41/17/3/1 处，负责人清单未枚举、转正或合并待拍板）；hooks 同
 //     清单减 icons。白名单外（manager / repository / infra / common 等）一律红，
 //     只减不增（片6 规则九）。
@@ -1092,18 +1092,18 @@ const RUNTIME_HOLDER_FROM = /from\s*['"](?:@\/lib\/service\/runtime-holder|(?:\.
 const REPOSITORIES_FROM = /from\s*['"](?:@\/lib\/repository\/repositories|(?:\.\.\/)+(?:lib\/)?repository\/repositories)['"]/;
 /** 语句是否 import 自 lib/manager、lib/repository（别名与相对路径两种形态；值与 type 都算，规则五/六）。 */
 const MANAGER_REPOSITORY_FROM = /from\s*['"](?:@\/lib\/(?:manager|repository)(?:\/|['"])|(?:\.\.\/)+(?:lib\/)?(?:manager|repository)(?:\/|['"]))/;
-/** 语句是否 import 自 lib/service、lib/manager、lib/repository（platform 层禁引，规则七；别名与相对路径两种形态）。 */
-const PLATFORM_BANNED_FROM = /from\s*['"](?:@\/lib\/(?:service|manager|repository)(?:\/|['"])|(?:\.\.\/)+(?:lib\/)?(?:service|manager|repository)(?:\/|['"]))/;
+/** 语句是否 import 自 lib/service、lib/manager、lib/repository（utils 层禁引，规则七；别名与相对路径两种形态）。 */
+const UTILS_BANNED_FROM = /from\s*['"](?:@\/lib\/(?:service|manager|repository)(?:\/|['"])|(?:\.\.\/)+(?:lib\/)?(?:service|manager|repository)(?:\/|['"]))/;
 /** 语句 import 的 lib 子目录名（@/lib/<dir>/… 与 (../)+lib/<dir>/… 两种形态都抓，规则九）。 */
 const LIB_DIR_FROM = /from\s*['"](?:@\/lib\/([a-z-]+)(?:\/[^'"]*)?|(?:\.\.\/)+lib\/([a-z-]+)(?:\/[^'"]*)?)['"]/;
 /**
- * 规则九的 lib 子目录白名单：界面层 = 负责人四目录（service / hooks / logic / platform）
+ * 规则九的 lib 子目录白名单：界面层 = 负责人四目录（service / hooks / logic / utils）
  * + 四个清单外既有层（errors / app-confirm / app-toast / icons——错误格式化、确认弹窗桥、
  * 零 React toast 桥、图标清单；现状用量 41/17/3/1 处，负责人清单未枚举其去留，转正或
  * 合并待拍板）；lib/hooks = 同清单减 icons（hooks 现状零引用图标清单）。清单只减不增。
  */
-const UI_LIB_DIRS_OK = new Set(['service', 'hooks', 'logic', 'platform', 'errors', 'app-confirm', 'app-toast', 'icons']);
-const HOOKS_LIB_DIRS_OK = new Set(['service', 'hooks', 'logic', 'platform', 'errors', 'app-confirm', 'app-toast']);
+const UI_LIB_DIRS_OK = new Set(['service', 'hooks', 'logic', 'utils', 'errors', 'app-confirm', 'app-toast', 'icons']);
+const HOOKS_LIB_DIRS_OK = new Set(['service', 'hooks', 'logic', 'utils', 'errors', 'app-confirm', 'app-toast']);
 
 /** 规则九：一条 import 语句的 lib 子目录是否在白名单外（在白名单外返回目录名，否则 null）。 */
 function offLibDir(statement: string, allow: ReadonlySet<string>): string | null {
@@ -1239,27 +1239,27 @@ describe('界面层 core 边界守卫（mobile-boundary §8）', () => {
         expect(boundaryViolations(REAL_UI_SOURCES).filter(violation => violation.rule === 'manager-repository')).toEqual([]);
     });
 
-    it('规则九：界面层引 @/lib 只许 service/hooks/logic/platform（+ errors/app-confirm/app-toast/icons 既有层）', () => {
+    it('规则九：界面层引 @/lib 只许 service/hooks/logic/utils（+ errors/app-confirm/app-toast/icons 既有层）', () => {
         expect(boundaryViolations(REAL_UI_SOURCES).filter(violation => violation.rule === 'ui-lib-dir')).toEqual([]);
     });
 
-    // 规则六/七/九扫的是 hooks 与 platform 两个目录，语句级判定与规则五共用同一形态
+    // 规则六/七/九扫的是 hooks 与 utils 两个目录，语句级判定与规则五共用同一形态
     // 正则；扫描面非空由上方「守卫有牙（扫描范围覆盖界面层与 lib/ 各层）」钉住。
     it('规则六：lib/hooks 不 import lib/manager、lib/repository（值与 type，含相对形态）', () => {
         expect(layerImportOffenders(join(SRC, 'lib/hooks'), statement => MANAGER_REPOSITORY_FROM.test(statement))).toEqual([]);
     });
 
-    it('规则七：lib/platform 不 import lib/service、lib/manager、lib/repository', () => {
-        expect(layerImportOffenders(join(SRC, 'lib/platform'), statement => PLATFORM_BANNED_FROM.test(statement))).toEqual([]);
+    it('规则七：lib/utils 不 import lib/service、lib/manager、lib/repository', () => {
+        expect(layerImportOffenders(join(SRC, 'lib/utils'), statement => UTILS_BANNED_FROM.test(statement))).toEqual([]);
     });
 
-    it('规则九：lib/hooks 引 @/lib 只许 service/hooks/logic/platform/errors/app-confirm/app-toast', () => {
+    it('规则九：lib/hooks 引 @/lib 只许 service/hooks/logic/utils/errors/app-confirm/app-toast', () => {
         expect(layerImportOffenders(join(SRC, 'lib/hooks'), statement => offLibDir(statement, HOOKS_LIB_DIRS_OK) != null)).toEqual([]);
     });
 
-    it('规则八：src/lib/common 解散不复辟，搬家件新址在位（platform 六件 / logic 五件 / hooks common 登记）', () => {
+    it('规则八：src/lib/common 解散不复辟，搬家件新址在位（utils 六件 / logic 五件 / hooks common 登记）', () => {
         expect(commonDirViolations(srcRel => existsSync(join(SRC, srcRel)))).toEqual([]);
-        expect(readdirSync(join(SRC, 'lib/platform')).sort()).toEqual(['app-log.ts', 'callback-slot.ts', 'llm-native-fetch-shim.ts', 'mcp-request-adapter.ts', 'navigation-container-ref.ts', 'run-timing.ts', 'webview-asset-uri.ts', 'yield-quantum.ts']);
+        expect(readdirSync(join(SRC, 'lib/utils')).sort()).toEqual(['app-log.ts', 'callback-slot.ts', 'llm-native-fetch-shim.ts', 'mcp-request-adapter.ts', 'navigation-container-ref.ts', 'run-timing.ts', 'webview-asset-uri.ts', 'yield-quantum.ts']);
         // logic 五件：html 与 atomic-range-delete 同进 composer-input，model-key 进
         // providers，reboot-waiter 进 app，vfs-row-mapper 进 vfs（vfs 目录另有存量
         // 纯函数，用 toContain 防丢失）。
@@ -1308,10 +1308,10 @@ describe('界面层 core 边界守卫（mobile-boundary §8）', () => {
         const hooksProbe = [{rel: 'src/lib/hooks/chat/FakeHook.ts', content: "import {MobileScope} from '@/lib/manager/mobile-scope.manager';\nimport type {RepositorySet} from '../../lib/repository/port/repository-set';\n"}];
         expect(layerImportOffendersFrom(hooksProbe, statement => MANAGER_REPOSITORY_FROM.test(statement))).toEqual(['src/lib/hooks/chat/FakeHook.ts']);
         // 规则六放行面：hooks 引白名单内层不红。
-        expect(layerImportOffendersFrom([{rel: 'src/lib/hooks/chat/FakeHook.ts', content: "import {SessionsApi} from '@/lib/service/chat/sessions.service';\nimport {yieldQuantum} from '@/lib/platform/yield-quantum';\n"}], statement => MANAGER_REPOSITORY_FROM.test(statement))).toEqual([]);
-        // 规则七反例：platform 引 service（别名）与 manager（相对形态）都红。
-        const platformProbe = [{rel: 'src/lib/platform/FakePlatform.ts', content: "import {Services} from '@/lib/service/services';\nimport {MobileScope} from '../../lib/manager/mobile-scope.manager';\n"}];
-        expect(layerImportOffendersFrom(platformProbe, statement => PLATFORM_BANNED_FROM.test(statement))).toEqual(['src/lib/platform/FakePlatform.ts']);
+        expect(layerImportOffendersFrom([{rel: 'src/lib/hooks/chat/FakeHook.ts', content: "import {SessionsApi} from '@/lib/service/chat/sessions.service';\nimport {yieldQuantum} from '@/lib/utils/yield-quantum';\n"}], statement => MANAGER_REPOSITORY_FROM.test(statement))).toEqual([]);
+        // 规则七反例：utils 引 service（别名）与 manager（相对形态）都红。
+        const utilsProbe = [{rel: 'src/lib/utils/FakeUtils.ts', content: "import {Services} from '@/lib/service/services';\nimport {MobileScope} from '../../lib/manager/mobile-scope.manager';\n"}];
+        expect(layerImportOffendersFrom(utilsProbe, statement => UTILS_BANNED_FROM.test(statement))).toEqual(['src/lib/utils/FakeUtils.ts']);
         // 规则八反例：lib/common 目录复辟的场景（exists 注入 true）红。
         expect(commonDirViolations(() => true)).toEqual(['src/lib/common']);
         // 规则九反例：hooks 引白名单外的 icons（hooks 白名单无此层）红。

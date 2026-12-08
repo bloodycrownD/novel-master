@@ -17,7 +17,7 @@ import { Path } from "@/internal/common/path.js";
 import { VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";
 import { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { SkillsServiceFactory } from "@/internal/bootstrap/skills/create-skills-service.js";
+import { SkillsServiceFactory } from "@/api/factory/skills/create-skills-service.js";
 import { VfsZipBuild } from "@/internal/domain/component/zip/vfs-zip-build.js";
 import { SkillZip } from "@/internal/domain/component/skills/preview-skill-zip.js";
 

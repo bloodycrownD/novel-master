@@ -57,7 +57,7 @@ import type {ComposerDraftTokenRange} from "@/internal/domain/model/chat/compose
 import type {MessageAttachment} from "@/internal/domain/model/chat/message-attachment.schema.js";
 import {AttachmentXmlCodec} from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {AttachmentScanner} from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
-import type {CompactionConditionEvaluator} from "@/internal/bootstrap/compaction-conditions/compaction-factory.js";
+import type {CompactionConditionEvaluator} from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import {CoordinatedWrite} from "@/internal/domain/component/common/coordinated-write.js";
 import type {DefaultMessageCheckpointService} from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 import type {DefaultMessageManager} from "@/internal/domain/manager/chat/message.manager.js";
@@ -74,10 +74,10 @@ import type {AgentAbortRegistry} from "@/internal/infra/abort/agent-abort-regist
 import type {AgentStreamRegistry, AgentStreamRegistryHandle} from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import type {SkillsManager} from "@/internal/domain/manager/skills/skills.manager.js";
 import type {PersistentPreferencesManager} from "@/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";
-import {AgentServiceFactory} from "@/internal/bootstrap/agent/agent-service-factory.js";
+import {AgentServiceFactory} from "@/api/factory/agent/agent-service-factory.js";
 import {ChatAgentSession} from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {DEFAULT_AGENT_MAX_STEPS} from "@/internal/domain/component/agent/agent-run-max-steps.js";
-import {AgentRunnerDepsAssembler} from "@/internal/bootstrap/agent/assemble-agent-runner-deps.js";
+import {AgentRunnerDepsAssembler} from "@/internal/domain/manager/agent/agent-runner-deps.manager.js";
 import {type AgentRunRuntimePort, AgentRunShared} from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import {AgentProjectResolver} from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import {LogFactory} from "@/internal/infra/log/logger.js";

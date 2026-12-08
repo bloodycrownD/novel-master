@@ -29,9 +29,9 @@ import { AppError } from "@/internal/errors/app-error.js";
 import { Result } from "@/internal/errors/either.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
-import { SessionKkvServiceFactory } from "@/internal/bootstrap/session-kkv/create-session-kkv-service.js";
+import { createSessionKkvService } from "@/internal/domain/repo/session-kkv/create-session-kkv-service.js";
 import { TruncateTail } from "@/internal/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.js";
-import { MessageCheckpointFactory } from "@/internal/bootstrap/message-checkpoint/message-checkpoint-factory.js";
+import { createTruncateTailDeps } from "@/internal/domain/manager/message-checkpoint/checkpoint-repo-deps.manager.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { LogFactory } from "@/internal/infra/log/logger.js";
 import { UsageRecord } from "@/internal/domain/component/usage/build-usage-record.js";
@@ -64,7 +64,7 @@ export class DefaultMessageManager {
    * 都在 `conn.transaction` 块外，KKV 删除已 await（失败只吞 warn，不冒泡）。
    */
     private async invalidatePromptTokens(sessionId: string): Promise<void> {
-        await SessionApiPromptTokenEntry.invalidate(SessionKkvServiceFactory.create(this.deps.conn), sessionId);
+        await SessionApiPromptTokenEntry.invalidate(createSessionKkvService(this.deps.conn), sessionId);
     }
 
     /**
@@ -82,7 +82,7 @@ export class DefaultMessageManager {
    */
     private async invalidateToolUseCount(sessionId: string): Promise<void> {
         try {
-            await SessionKkvServiceFactory.create(this.deps.conn).set(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY, "");
+            await createSessionKkvService(this.deps.conn).set(sessionId, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY, "");
         } catch (error) {
             log.warn(`工具调用数缓存失效失败（下次读数将现算）：${error instanceof Error ? error.message : String(error)}`);
         }
@@ -297,7 +297,7 @@ export class DefaultMessageManager {
         // 游标、Composer 状态条域的清理只有一份实现（读也一并留在事务内，产出写集合）。
         // 版本行回收交删锚点链提交后的清理安排（Step 7 统一接线），截断本身不做。
         await this.deps.conn.transaction(async (tx) => {
-            await TruncateTail.truncate(MessageCheckpointFactory.createTruncateTailDeps(tx), { sessionId, afterSeq: anchor.seq });
+            await TruncateTail.truncate(createTruncateTailDeps(tx), { sessionId, afterSeq: anchor.seq });
         });
         // tail 截断删了锚点行：提交后安排清理（安排点②，变更点 24 的缺口就此消除）。
         Maintenance.schedule(this.deps.conn, "version-cleanup", "checkpoint-record-gc");

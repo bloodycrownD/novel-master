@@ -3,7 +3,7 @@
  *
  * 工具名契约（FILE_TOOL_NAMES 族 + 突变谓词）在 `domain/model/tool/file-tool-names`；
  * write 落盘后的配套动作（file_cache upsert + 目录规则补写）在
- * `domain/repo/tool/overflow-sink`（manager → repo 方向合法）。
+ * `domain/manager/tool/overflow-sink.manager`。
  *
  * @module domain/manager/tool/vfs-tools
  */
@@ -18,7 +18,7 @@ import { FsCommandOps } from "./fs-command.manager.js";
 import { ToolOutputLimits, TOOL_OUTPUT_MAX_LINES, TOOL_OUTPUT_MAX_MATCHES } from "../../component/tool/tool-output-limits.js";
 import { AppError, AppErrorOps } from "@/internal/errors/app-error.js";
 import { Result } from "@/internal/errors/either.js";
-import { OverflowSink } from "../../repo/tool/overflow-sink.js";
+import { OverflowSink } from "./overflow-sink.manager.js";
 import { Path } from "@/internal/common/path.js";
 import { LogFactory } from "@/internal/infra/log/logger.js";
 

@@ -21,7 +21,7 @@ const log = LogFactory.create("bootstrap.migrations");
  * rename-worktree-tables-to-workplace-v1、vfs-content-blob-zlib-v1、vfs-revision-ref-count-v1、
  * vfs-entry-id-redesign-v1、session-agent-config-v2、project-agent-config-cleanup-v1、
  * orphan-revision-gc-v1（运行期 deleteGlobalOrphans 持续维护）、table-constraints-v1b
- * （约束形态已是 canonical DDL，legacy 探针见 NovelMasterBootstrap.assertMinimumBaseline）、
+ * （约束形态已是 canonical DDL，legacy 探针见 assertMinimumBaseline）、
  * usage-cache-model-backfill-v1（第四轮退役：数据回填迁移，v1.5.4 首发引入，
  * 所有 ≥v1.5.5 的库均已登记应用记录，进入 BASELINE_MIGRATION_IDS 判据；
  * 数据迁移无 schema 形态可探，老库识别依赖既有 legacy 探针）。
@@ -38,7 +38,7 @@ const log = LogFactory.create("bootstrap.migrations");
  * dedup-file-cache-storage-v1（v1.5.22 首发，清空 file_cache 存量行的数据迁移，
  * 按惯例只进基线清单、无 schema 形态可探）。
  *
- * 更早版本的库由 {@link NovelMasterBootstrap.assertMinimumBaseline}（novel-master-bootstrap）fail-fast 拦截。
+ * 更早版本的库由 {@link assertMinimumBaseline}（novel-master-bootstrap）fail-fast 拦截。
  */
 
 /**

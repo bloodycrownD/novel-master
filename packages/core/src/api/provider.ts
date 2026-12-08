@@ -22,6 +22,7 @@ export {
     ANTHROPIC_SAMPLING_DEFAULTS,
     GEMINI_SAMPLING_DEFAULTS,
 } from "../internal/domain/model/provider/protocol-sampling-defaults.js";
+export { SavedModelIdFormat } from "../internal/domain/model/provider/saved-model-id-format.js";
 export { SavedModel } from "../internal/domain/model/provider/saved-model.js";
 export type {
     ThinkingLevel,
@@ -35,8 +36,7 @@ export {
     TOKEN_COUNTER_MODE_SELECT_OPTIONS,
 } from "../internal/domain/model/provider/token-counter-mode-options.js";
 export { TokenCounterMode } from "./service/provider/impl/resolve-token-counter-mode-for-model.service.js";
-export { ProviderServiceFactory } from "../internal/bootstrap/provider/provider-service-factory.js";
-export type { ProviderServiceBundle } from "../internal/bootstrap/provider/provider-service-factory.js";
+export type { ProviderServiceBundle } from "./factory/provider/provider-service-factory.js";
 export type {
     ProviderService,
     ProviderListItem,

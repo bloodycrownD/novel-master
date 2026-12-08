@@ -3,6 +3,8 @@ import {  describe, it  } from "node:test";
 import {  collectNamedExports  } from "./helpers/export-snapshot.js";
 
 // api/internal 重组：扩到全部 27 个桶键 + i18n（特殊出口），扩列是加强不是放松（plan §7）。
+// bootstrap 整改（factory 搬 api/factory）：工厂只从 /factory 子路径出，新出口必须进
+// 快照体系（否则它是无守卫面），故 SUBPATHS 加 "factory"。
 const SUBPATHS = [
     "abort",
     "agent",
@@ -10,6 +12,7 @@ const SUBPATHS = [
     "compaction",
     "errors",
     "events",
+    "factory",
     "feature-flags",
     "format",
     "i18n",

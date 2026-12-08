@@ -34,7 +34,7 @@ import { after, before, describe, it } from "node:test";
 import {
     promptWholeCache,
     sessionApiPromptTokenCache,
-} from "@novel-master/core/tokenizer";
+} from "./core-shim.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { CompactionIpc } from "../src/main/ipc/handlers/compaction.js";
 import { Messages } from "../src/main/ipc/handlers/messages.js";

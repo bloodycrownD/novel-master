@@ -26,7 +26,7 @@ describe("chat_project.deleted_at_ms schema 升级", () => {
     it("新建库 bootstrap 后有 deleted_at_ms 列且 list 过滤已标记行", async () => {
         const conn = await openInMemoryConnection();
         try {
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
             assert.equal(await columnType(conn, "deleted_at_ms"), "INTEGER");
             const rows = await conn.query<{ user_version: number }>("PRAGMA user_version");
             assert.equal(rows[0]!.user_version, SCHEMA_BOOT_VERSION);
@@ -48,13 +48,13 @@ describe("chat_project.deleted_at_ms schema 升级", () => {
     it("老库（无该列、落后一代）bootstrap 后补上该列，存量行保持未标记", async () => {
         const conn = await openInMemoryConnection();
         try {
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
             await conn.execute("INSERT INTO chat_project (id, name, created_at_ms, updated_at_ms) VALUES ('legacy', '旧项目', 1, 1)");
             await conn.execute("ALTER TABLE chat_project DROP COLUMN deleted_at_ms");
             await conn.execute(`PRAGMA user_version = ${SCHEMA_BOOT_VERSION - 1}`);
             assert.equal(await columnType(conn, "deleted_at_ms"), undefined, "前置：老库没有该列");
 
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
 
             assert.equal(await columnType(conn, "deleted_at_ms"), "INTEGER");
             const rows = await conn.query<{ deleted_at_ms: number | null }>("SELECT deleted_at_ms FROM chat_project WHERE id = 'legacy'");

@@ -9,7 +9,6 @@
   "Maintenance",
   "NovelMasterBootstrap",
   "PRESET_ENGINE_TEMPLATES",
-  "PersistentStateFactory",
   "ProviderTableSnapshotIo",
   "SearchConfig",
   "SearchEngine",
@@ -22,6 +21,5 @@
   "TdbcRegistry",
   "ToolRegistry",
   "ToolResultBlock",
-  "ZlibAccelerator",
-  "createPersistentPreferences"
+  "ZlibAccelerator"
 ]

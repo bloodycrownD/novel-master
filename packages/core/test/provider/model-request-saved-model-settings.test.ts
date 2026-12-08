@@ -1,8 +1,8 @@
 import {  BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/internal/domain/model/provider/builtin-providers.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  ProviderServiceFactory  } from "../../src/internal/bootstrap/provider/provider-service-factory.js";
-import {  createKkvService  } from "../../src/internal/bootstrap/kkv/create-kkv-service.js";
+import {  ProviderServiceFactory  } from "../../src/api/factory/provider/provider-service-factory.js";
+import {  createKkvService  } from "../../src/api/factory/kkv/create-kkv-service.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
 import {  Registry  } from "../../src/internal/domain/repo/llm/registry.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";

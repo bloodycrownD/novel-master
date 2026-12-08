@@ -6,7 +6,7 @@
  * 树内绝对路径，宿主侧执行 moveBatch 并收尾（退出多选、刷新清单）。
  * 函数不进路由参数，范式同 `file-editor-saved-callback`。
  */
-import {CallbackSlot} from '@/lib/platform/callback-slot';
+import {CallbackSlot} from '@/lib/utils/callback-slot';
 
 /** 模块级单槽：每次进选择页覆盖写入，选择页挂载读走。 */
 export const vfsMoveTargetSlot = CallbackSlot.create<(targetDir: string) => void>();

@@ -23,7 +23,7 @@ import type {RollbackOptions} from '@novel-master/core/message-checkpoint';
 import {MessageRollbackService} from '@/lib/service/chat/message-rollback.service';
 import {MessagesService} from '@/lib/service/chat/messages.service';
 import type {ManualCompactionHooks} from '@/lib/service/chat/manual-compaction.service';
-import {resetRollbackTiming, rollbackTimingLog} from '@/lib/platform/run-timing';
+import {resetRollbackTiming, rollbackTimingLog} from '@/lib/utils/run-timing';
 import {AppConfirm} from '@/lib/app-confirm';
 import type {SnapshotCompleteSignal} from '@/lib/logic/chat/snapshot-complete-signal';
 import type {ChatSubview, ConversationPanel} from '@/lib/hooks/chat/useChatTabScope';

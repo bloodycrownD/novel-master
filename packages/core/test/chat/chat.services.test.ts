@@ -6,7 +6,8 @@ import {  type Row, type TdbcConnection  } from "@novel-master/core";
 
 import {  type MessageContent  } from "@novel-master/core/chat";
 import {  TextBlocks  } from "@novel-master/core/chat";
-import {  ChatServiceFactory, type SessionService } from "@novel-master/core/chat";
+import {  type SessionService  } from "@novel-master/core/chat";
+import {  ChatServiceFactory  } from "@novel-master/core/factory";
 import {  SqliteSessionRepository  } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  DefaultMessageManager  } from "@/internal/domain/manager/chat/message.manager.js";
@@ -17,7 +18,7 @@ import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  SqliteSkillRegisterRepository  } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
-import {  createSessionRunStateService  } from "@/internal/bootstrap/session-run-state/create-session-run-state-service.js";
+import {  createSessionRunStateService  } from "@/api/factory/session-run-state/create-session-run-state-service.js";
 import {  SqliteSessionRunStateRepository  } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 import {  createFailureInjector  } from "../helpers/failure-injection.js";
 import {  ForkCopySeeder  } from "@/internal/domain/manager/chat/fork-copy-seeder.manager.js";

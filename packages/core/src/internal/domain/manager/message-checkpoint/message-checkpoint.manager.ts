@@ -6,7 +6,7 @@
 
 import { CheckpointCapture } from "@/internal/domain/manager/message-checkpoint/checkpoint-capture.manager.js";
 import { BackfillRunner } from "@/internal/domain/manager/message-checkpoint/backfill-runner.manager.js";
-import { MessageCheckpointFactory } from "@/internal/bootstrap/message-checkpoint/message-checkpoint-factory.js";
+import { createCheckpointRepoDeps } from "@/internal/domain/manager/message-checkpoint/checkpoint-repo-deps.manager.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import type { AbortScope } from "@/internal/domain/component/abort/abort-scope.js";
 
@@ -48,7 +48,7 @@ export class DefaultMessageCheckpointService {
    * 也不会抛错。
    */
     async release(sessionId: string, messageId: string): Promise<void> {
-        const { checkpointRepo } = MessageCheckpointFactory.createRepoDeps(this.deps.conn);
+        const { checkpointRepo } = createCheckpointRepoDeps(this.deps.conn);
         await checkpointRepo.deleteCheckpointsForMessages(sessionId, [messageId]);
     }
 }

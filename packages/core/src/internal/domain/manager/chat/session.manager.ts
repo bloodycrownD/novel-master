@@ -10,8 +10,8 @@
  */
 
 import { Random } from "@/internal/common/random.js";
-import { ErrorGuards } from "@/internal/errors/guards.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import type { ChatSession } from "@/internal/domain/model/chat/session.js";
 import type { SessionAgentConfig, SessionAgentConfigPatch } from "@/internal/domain/model/chat/session-agent-config.js";
 import { sessionAgentConfigSchema } from "@/internal/domain/model/chat/session-agent-config.schema.js";
@@ -21,15 +21,16 @@ import type { MessageRepository } from "@/internal/domain/repo/chat/port/message
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import { SessionCopyMachine } from "@/internal/domain/manager/chat/session-copy-machine.manager.js";
 import { SessionTreeDeletion } from "@/internal/domain/manager/chat/session-tree-deletion.manager.js";
-import { TemplatePullServiceFactory } from "@/internal/bootstrap/template/create-template-pull-service.js";
+import { ChatEntity } from "@/internal/domain/component/chat/rename-chat-entity.js";
+import { DefaultTemplatePullService } from "@/internal/domain/manager/template/template-pull.manager.js";
 import { AppError } from "@/internal/errors/app-error.js";
 import { Result } from "@/internal/errors/either.js";
 import { SerializationDecode } from "@/internal/common/serialization/decode.js";
-import { SessionKkvServiceFactory } from "@/internal/bootstrap/session-kkv/create-session-kkv-service.js";
+import { createSessionKkvService } from "@/internal/domain/repo/session-kkv/create-session-kkv-service.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import { SessionWorkspaceInit } from "@/internal/domain/manager/template/initialize-session-workspace.manager.js";
 import { AgentRunShared } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
-import { ChatServiceFactory } from "@/internal/bootstrap/chat/chat-service-factory.js";
+import { createSessionRepoDeps } from "@/internal/domain/manager/chat/session-repo-deps.manager.js";
 
 /** 永远写非 null wire JSON（agentId 必填，schema 校验已保证非空）。toWire 失败沿 `Result.err` 上递（五期门⑦）。 */
 function serializeSessionAgentConfigForStorage(config: SessionAgentConfig): Result<string, AppError> {
@@ -104,7 +105,7 @@ export class DefaultSessionManager {
         if (!serialized.ok) return Result.err(serialized.error);
         const configJson = serialized.value;
         const createTransaction = this.deps.conn.transaction(async (tx) => {
-            const r = ChatServiceFactory.createRepoDeps(tx);
+            const r = createSessionRepoDeps(tx);
             const now = Date.now();
             const session: ChatSession = {
                 id: Random.uuid(),
@@ -159,18 +160,16 @@ export class DefaultSessionManager {
     }
 
     async rename(id: string, title: string): Promise<Result<ChatSession, AppError>> {
-        const trimmed = title.trim();
-        if (trimmed.length === 0) {
-            return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: "session title must not be empty" }));
-        }
-        const existing = await this.get(id);
-        if (!existing.ok) return existing;
-        const updatedAtMs = Date.now();
-        const updated = await this.deps.sessions.updateTitle(id, trimmed, updatedAtMs);
-        if (!updated) {
-            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${id}`, kind: "session", id }));
-        }
-        return Result.ok({ ...existing.value, title: trimmed, updatedAtMs });
+        return ChatEntity.rename({
+            id,
+            rawName: title,
+            field: "title",
+            emptyDetail: "session title must not be empty",
+            kind: "session",
+            notFoundDetail: `session not found: ${id}`,
+            getExisting: () => this.get(id),
+            update: (sessionId, trimmed, updatedAtMs) => this.deps.sessions.updateTitle(sessionId, trimmed, updatedAtMs),
+        });
     }
 
     /**
@@ -183,30 +182,21 @@ export class DefaultSessionManager {
     async delete(ids: readonly string[]): Promise<Result<void, AppError>> {
         const unique = [...new Set(ids)];
         if (unique.length === 0) return Result.ok(undefined);
-        // 事务回调内的域失败走「抛错回滚」；到本方法边界把**域失败**收进 Err——
-        // 签名承诺 Result，调用方按 `!r.ok` 消费（RB4b 边界转码，
-        // ErrorGuards.unwrapTxDomainError：过驱动事务边界后 AppError 被包进 TdbcError.cause）。
-        try {
-            await this.deps.conn.transaction(async (tx) => {
-                await SessionTreeDeletion.deleteTrees(tx, unique);
-            });
-        } catch (cause) {
-            const domain = ErrorGuards.unwrapTxDomainError(cause);
-            if (domain != null) return Result.err(domain);
-            // 非域异常（DB 故障等基础设施失败）包 INFRA 收进 Err：本方法承诺 Result，不再 reject。
-            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: cause instanceof Error ? cause.message : String(cause) }, { cause }));
-        }
-        return Result.ok(undefined);
+        // 事务回调内的域失败走「抛错回滚」；到 helper 边界把**域失败**收进 Err——
+        // 签名承诺 Result，调用方按 `!r.ok` 消费（RB4b 边界转码收在
+        // TdbcTransaction.runForResult 内：ErrorGuards.unwrapTxDomainError 沿 cause 链解包，
+        // 过驱动事务边界后 AppError 被包进 TdbcError.cause）。
+        return TdbcTransaction.runForResult(this.deps.conn, (tx) => SessionTreeDeletion.deleteTrees(tx, unique));
     }
 
     /** nm-style: keep-public — SessionService 端口方法（runtime.sessions 跨端契约）；树复制权威在 TemplatePullService。 */
     async pullSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {
-        return TemplatePullServiceFactory.create(this.deps.conn).pullSessionTemplate(sessionId);
+        return new DefaultTemplatePullService(this.deps.conn).pullSessionTemplate(sessionId);
     }
 
     /** nm-style: keep-public — SessionService 端口方法（runtime.sessions 跨端契约）；树复制权威在 TemplatePullService。 */
     async pushSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {
-        return TemplatePullServiceFactory.create(this.deps.conn).pushSessionTemplate(sessionId);
+        return new DefaultTemplatePullService(this.deps.conn).pushSessionTemplate(sessionId);
     }
 
     async getComposerDraftJson(id: string): Promise<Result<string | null, AppError>> {
@@ -270,7 +260,7 @@ export class DefaultSessionManager {
         // 口径收窄：只比较 overlay merge 前后真正变化的字段，避免把「patch 里
         // 出现但值相同」的无效写也清掉（那会让收窄白写，还多一次 KKV 写）。
         if (config.agentId !== baseline.value.agentId || config.modelId !== baseline.value.modelId) {
-            await SessionApiPromptTokenEntry.invalidate(SessionKkvServiceFactory.create(this.deps.conn), id);
+            await SessionApiPromptTokenEntry.invalidate(createSessionKkvService(this.deps.conn), id);
         }
         return Result.ok(config);
     }

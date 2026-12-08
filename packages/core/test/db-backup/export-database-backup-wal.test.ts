@@ -35,7 +35,7 @@ async function openWalFileDb(): Promise<{conn: TdbcConnection; dbPath: string}> 
     const dir = await makeTempDir();
     const dbPath = join(dir, "wal.db");
     const conn = await TdbcOpen.open(`tdbc:sqlite:file:${dbPath}`, { driver: BETTER_SQLITE3_DRIVER_NAME });
-    await NovelMasterBootstrap.bootstrap(conn);
+    await NovelMasterBootstrap.init(conn);
     const mode = await conn.query<{ journal_mode: string }>("PRAGMA journal_mode=WAL");
     assert.equal(mode[0]?.journal_mode, "wal", "前提：文件库必须已切到 WAL，否则下面的断言测不到东西");
     return { conn, dbPath };

@@ -46,6 +46,7 @@ import { LogFactory } from "@/internal/infra/log/logger.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { TokenizerFamily } from "@/internal/domain/model/tokenizer/tokenizer-family.js";
 import type { TokenizerOverride } from "@/internal/domain/model/tokenizer/tokenizer-override.js";
+import { SeedOnceKkv } from "@/internal/domain/repo/tokenizer/seed-once-kkv.js";
 
 const log = LogFactory.create("tokenizer.chunk-cache");
 
@@ -339,33 +340,16 @@ export const tokenChunkCache = {
    * 「正确性」，且坏行属于应当被上游写侧修掉的异常形态，不是常态。
    */
     async seedFromKkv(sessionKkv: SessionKkvService | null | undefined, sessionId: string): Promise<number> {
-        if (sessionKkv == null) {
-            return 0;
-        }
-        if (seededSessions.has(sessionId)) {
-            return 0;
-        }
-        // 先登记再 await：并发调用也只发一次读（同一行读两遍没有意义）。
-        seededSessions.add(sessionId);
-        let raw: string | null;
-        try {
-            raw = await sessionKkv.get(sessionId, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY);
-        } catch (error) {
-            log.warn(`KKV 读取失败（session=${sessionId}），按无种子处理`, { error });
-            // 撤销登记：读失败是瞬时的，不撤销则本进程内该会话永远失去种子。
-            seededSessions.delete(sessionId);
-            return 0;
-        }
-        const items = TokenChunkCache.parsePayload(raw);
+        const items = await SeedOnceKkv.read({
+            sessionKkv,
+            sessionId,
+            seededSessions,
+            cacheKey: TOKEN_CHUNKS_CACHE_KEY,
+            log,
+            warnText: `KKV 读取失败（session=${sessionId}），按无种子处理`,
+            parse: (raw) => TokenChunkCache.parsePayload(raw),
+        });
         if (items == null) {
-            // 只有「行存在但坏」（截断 / 版本不符 / 字段非法）才撤销登记：那种行
-            // 可能是别的写入方瞬态写坏、随后被修好，留着登记会让本进程永久按
-            // 「无种子」处理。**行不存在（首次运行/该会话还没落过盘）不是失败**——
-            // 那就是「本来就没东西可 seed」，撤销登记等于把 seed-once 整个废掉
-            // （此后每轮都白读一次整表，正是本次要治的病）。
-            if (raw != null && raw.length > 0) {
-                seededSessions.delete(sessionId);
-            }
             return 0;
         }
         for (const [hash16, scope, count] of items) {

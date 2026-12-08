@@ -8,7 +8,7 @@
  * 列对齐，仅跑 pending migration 与 builtin seed，避免 RN 上数十次桥接往返。
  *
  * 最低支持版本：v1.5.23。低于此版本的极旧库需先升级到 v1.5.23，再升级到本版本——
- * {@link NovelMasterBootstrap.assertMinimumBaseline} 会在 migration runner 之前做 fail-fast 检查，
+ * {@link assertMinimumBaseline} 会在 migration runner 之前做 fail-fast 检查，
  * 防止跨大版本升级走样。
  *
  * @module bootstrap/novel-master-bootstrap
@@ -54,7 +54,7 @@ import { CheckpointRecordGcTask } from "@/internal/domain/manager/maintenance/ch
 import { FileCacheGcTask } from "@/internal/domain/manager/maintenance/file-cache-gc.manager.js";
 import { PurgeDeletedTask } from "@/internal/domain/manager/maintenance/purge-deleted.manager.js";
 import { createVersionCleanupTask } from "@/internal/domain/manager/maintenance/version-cleanup.manager.js";
-import { createPersistentPreferencesManager } from "@/internal/bootstrap/persistent-preferences/create-persistent-preferences.js";
+import { createPersistentPreferencesManager } from "@/api/factory/persistent-preferences/create-persistent-preferences.js";
 import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention } from "@/internal/domain/model/persistent-preferences/preference-keys.js";
 import { SchemaColumnAlign } from "./schema-align/align-schema-columns.js";
 import { SchemaMigrations, SchemaMigrationsTable } from "./schema-migrations/index.js";
@@ -272,10 +272,6 @@ const BASELINE_TOO_OLD_MESSAGE: CoreMessageDescriptor = {
 };
 
 /**
- * Novel Master bootstrap 操作族（DDL 编排 + 基线检查 + 内置数据 seed）。
- */
-export const NovelMasterBootstrap = {
-    /**
    * 版本基线检查：migration runner 之前 fail-fast。
    *
    * 判断逻辑：`schema_migrations` 表里必须至少有一条 baseline id 被登记；
@@ -296,7 +292,8 @@ export const NovelMasterBootstrap = {
    * 短路之内）：见下方前置探测的注释——v1.3.10~v1.4.06 库已被 baseline 登记
    * 命中提前 return，漏判就会拿裸 `no such column` 顶掉升级提示。`some()` 语义不动。
    */
-    async assertMinimumBaseline(tx: TdbcConnection): Promise<Result<void, AppError>> {
+// nm-style: keep-bare — 拆对象成员后的源级导出，供 baseline 测试直调（启动加载对外只留 init）。
+export async function assertMinimumBaseline(tx: TdbcConnection): Promise<Result<void, AppError>> {
         await SchemaMigrationsTable.ensure(tx);
         const applied = await SchemaMigrationsTable.listAppliedIds(tx);
 
@@ -359,9 +356,13 @@ export const NovelMasterBootstrap = {
         }
     }
         return Result.ok(undefined);
-    },
+}
 
-    /**
+/**
+ * Novel Master bootstrap 启动入口（对象唯一公开方法）：DDL 编排 + 迁移 + 基线校验 +
+ * 内置数据 seed + 启动维护段。负责人裁决：启动加载不应有其它对外有效方法，
+ * 对外只暴露 init（基线检查与根行种子是模块级函数，供测试源级直调）。
+ *
    * 确保所有实体表存在并写入内置 provider。可安全重复调用。
    *
    * **入口清进程内派生缓存（2026-09-30）**：bootstrap 是双端「拿到库句柄」的
@@ -375,8 +376,9 @@ export const NovelMasterBootstrap = {
    *
      * @param conn - 已打开的 TDBC 连接
      * @param hooks - 只供测试注入的迁移期回调（步骤通知），生产不传
-     */
-    async bootstrap(conn: TdbcConnection, hooks?: SchemaMigrationHooks): Promise<void> {
+   */
+export const NovelMasterBootstrap = {
+    async init(conn: TdbcConnection, hooks?: SchemaMigrationHooks): Promise<void> {
         decodedContentCache.clear();
         const parser = new SqlTemplateParser();
         // 必须在事务外、快路径提前返回之前：事务内切 WAL 会报错；busy_timeout 是
@@ -387,9 +389,9 @@ export const NovelMasterBootstrap = {
             const bootRows = await TdbcTemplate.query<{ user_version: number }>(tx, parser, BootstrapProbeSql.probeUserVersion, {});
             if (Number(bootRows[0]?.user_version ?? 0) >= SCHEMA_BOOT_VERSION) {
                 // 快路径：表结构已与当前 DDL/列对齐合同一致，跳过数十次 CREATE/PRAGMA。
-                TdbcTransaction.unwrapOrRollback(await NovelMasterBootstrap.assertMinimumBaseline(tx));
+                TdbcTransaction.unwrapOrRollback(await assertMinimumBaseline(tx));
                 await SchemaMigrations.runPending(tx, hooks);
-                await NovelMasterBootstrap.seedRootEntry(tx);
+                await seedRootEntry(tx);
                 await BuiltinProviders.seed(tx);
                 await BuiltinSmartSortRules.seed(tx);
                 return;
@@ -399,7 +401,7 @@ export const NovelMasterBootstrap = {
             //（如 legacy vfs_entry（path 主键）没有 content_hash 列，索引 DDL 会以
             //「no such column」炸掉、顶掉本应给出的升级提示）。事务内抛错整体回滚，
             // 先后顺序对非 legacy 库无持久影响。
-            TdbcTransaction.unwrapOrRollback(await NovelMasterBootstrap.assertMinimumBaseline(tx));
+            TdbcTransaction.unwrapOrRollback(await assertMinimumBaseline(tx));
             for (const sql of NOVEL_MASTER_SCHEMA_STATEMENTS) {
                 await tx.execute(sql);
             }
@@ -417,7 +419,7 @@ export const NovelMasterBootstrap = {
             await tx.execute("CREATE INDEX IF NOT EXISTS idx_vfs_entry_parent ON vfs_entry(parent_path)");
             await tx.execute("CREATE INDEX IF NOT EXISTS idx_vfs_revision_path ON vfs_revision(path, version)");
             await tx.execute("CREATE INDEX IF NOT EXISTS idx_vfs_entry_content_hash ON vfs_entry(content_hash) WHERE content_hash IS NOT NULL");
-            await NovelMasterBootstrap.seedRootEntry(tx);
+            await seedRootEntry(tx);
             await BuiltinProviders.seed(tx);
             await BuiltinSmartSortRules.seed(tx);
             // user_version 为整数 pragma，不能参数绑定。
@@ -471,8 +473,9 @@ export const NovelMasterBootstrap = {
             log.warn("启动维护任务执行失败（不阻断启动，下次启动重试）", { error });
         }
     },
+} as const;
 
-    /**
+/**
    * 种根行 `/` 与顶层挂载目录（变更点 9 / M3-15③）：canonical DDL 只建表不插行，
    * 新装库的根行由本种子段创建、迁移库由 vfs-unified-path-v1 迁移体步骤 4 补种，
    * 两处口径一致（path='/'、entry_kind='directory'、parent_path 空串、head_version=0）。
@@ -484,11 +487,11 @@ export const NovelMasterBootstrap = {
    * DDL 通道豁免（idx_chat_session_parent 同款）：单条幂等种子语句、无复用面，
    * 不进 mapper。mtime_ms 取进程时钟（种子行无展示语义，列 NOT NULL 仅为满足 DDL）。
    */
-    async seedRootEntry(tx: TdbcConnection): Promise<void> {
+// nm-style: keep-bare — 拆对象成员后的源级导出（init 事务内自调用，测试可直调）。
+export async function seedRootEntry(tx: TdbcConnection): Promise<void> {
         const now = Date.now();
         await tx.execute(`INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/', '', 'directory', 0, ${now})`);
         await tx.execute(`INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/meta', '/', 'directory', 0, ${now})`);
         await tx.execute(`INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/workplace', '/', 'directory', 0, ${now})`);
         await tx.execute(`INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/projects', '/', 'directory', 0, ${now})`);
-    },
-} as const;
+}

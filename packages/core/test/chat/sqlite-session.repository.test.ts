@@ -170,7 +170,7 @@ describe("SqliteSessionRepository legacy 库 bootstrap", () => {
             `INSERT INTO chat_session (id, project_id, title, created_at_ms, updated_at_ms)
     VALUES ('${sessionId}', '${projectId}', 'legacy-bootstrap', ${now}, ${now})`,
         );
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
 
         const columns = await conn.query<{ name: string }>(
             `SELECT name FROM pragma_table_info('chat_session')`,

@@ -16,8 +16,8 @@ import {  NovelMasterBootstrap  } from "../../src/internal/bootstrap/novel-maste
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  DefaultMessageManager  } from "../../src/internal/domain/manager/chat/message.manager.js";
 import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
-import {  MessageCheckpointFactory  } from "../../src/internal/bootstrap/message-checkpoint/message-checkpoint-factory.js";
-import {  SessionFsServiceFactory  } from "../../src/internal/bootstrap/session-fs/create-session-fs-service.js";
+import {  MessageCheckpointFactory  } from "../../src/api/factory/message-checkpoint/message-checkpoint-factory.js";
+import {  SessionFsServiceFactory  } from "../../src/api/factory/session-fs/create-session-fs-service.js";
 import type {  DefaultMessageCheckpointService  } from "../../src/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 import type {  DefaultMessageRollbackService  } from "../../src/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
 import type {  SessionFsService  } from "../../src/api/service/session-fs/port/session-fs.port.js";
@@ -69,7 +69,7 @@ export async function openCheckpointDb(options?: { wrapConn?: (raw: TdbcConnecti
     BetterSqlite3Register.register();
     const rawConn = await TdbcOpen.open("tdbc:sqlite:file::memory:", { driver: BETTER_SQLITE3_DRIVER_NAME, filename: ":memory:" });
     const conn = options?.wrapConn ? options.wrapConn(rawConn) : rawConn;
-    await NovelMasterBootstrap.bootstrap(conn);
+    await NovelMasterBootstrap.init(conn);
     // content-store 的 pack 写/读分派已随统一路径重做拆除（纯 blob），新装库的
     // 默认装配完全可用——夹具与生产同构，全部走默认 SqliteVfsContentStore，
     // 写入与回滚链共享同一键空间。

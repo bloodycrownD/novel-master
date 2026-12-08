@@ -7,10 +7,10 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {
     AttachmentXmlCodec,
     chatAnnotateDraftStore,
-    MessageAttachmentSchema,
     type ChatMessageData,
     type MessageAttachment,
 } from '@novel-master/core/chat';
+import {MessageAttachmentSchema} from '../test-utils/core-shim';
 import {ChatComposerDraft} from '../src/lib/service/chat/composer-draft.service';
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';

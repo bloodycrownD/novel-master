@@ -103,6 +103,13 @@ const R3_CROSS_MANAGER_ALLOWED = new Set([
     // render-prompt 迁 manager/prompt 后组装链复用 manager/tool 的 ToolResultBlock /
     // ToolOutput（工具结果块构造与输出格式化的唯一实现，component 落点撞 R2 跨主题）。
     "manager:prompt -> manager:tool",
+    // bootstrap 拆分（2026-12-08）：CompactionConditionEvaluator 契约落
+    // manager/compaction-conditions（签名引 AgentSession——manager union，落 model
+    // 会造向上引用，chat-agent-session.manager 同款裁决），成对边按 R3「按需引用，
+    // 逐处登记」落账：契约文件引 agent 的会话 union 类型；agent 侧（agent-runner /
+    // agent-runner-deps）消费该契约。同 tool↔agent 的编排对偶先例。
+    "manager:compaction-conditions -> manager:agent",
+    "manager:agent -> manager:compaction-conditions",
 ]);
 
 /** R2 配套细则：component 层的公共主题（共用纯件清单 + common），可被同层任意主题引用。 */
@@ -312,10 +319,9 @@ const MIGRATION_DEBT = new Map<string, string>([
     ["internal/domain/component/chat/attachment/render-dir-attach-tree.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "向上引用 component:chat → repo：目录树渲染读会话 KKV 的类型 import 随 SessionKkvService 归位 repo port 改指，暂记"],
     ["internal/domain/repo/persistent-state/impl/persistent-state.repository.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:persistent-state → repo:session-kkv：工作区状态指针读 SessionKkvService 类型随归位改指，暂记"],
     ["internal/domain/repo/tokenizer/prompt-whole-cache.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:tokenizer → repo:session-kkv：全文缓存读 SessionKkvService 类型随归位改指，暂记"],
+    ["internal/domain/repo/tokenizer/seed-once-kkv.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:tokenizer → repo:session-kkv：seed-once 前半段抽单源（prompt-whole-cache / token-chunk-cache 两条 seedFromKkv 逐行同构的前半段），SessionKkvService 类型参数随实现进新文件；与相邻两条同族同债，抽共用窄读口或注入时一并清偿，暂记"],
     ["internal/domain/repo/tokenizer/session-api-prompt-token-store.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:tokenizer → repo:session-kkv：session-api token 读口随归位改指（与上面 persistent-state → tokenizer 条同族），暂记"],
     ["internal/domain/repo/tokenizer/token-chunk-cache.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:tokenizer → repo:session-kkv：块缓存读 SessionKkvService 类型随归位改指，暂记"],
-    ["internal/domain/repo/tool/curl-tool.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:tool → repo:session-kkv：curl 工具读会话 KKV 类型随归位改指，暂记"],
-    ["internal/domain/repo/tool/overflow-sink.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:tool → repo:session-kkv：溢出槽读会话 KKV 类型随归位改指，暂记"],
     ["internal/domain/model/compaction-conditions/compaction-condition-trigger.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "向上引用 model → repo：SessionKkvService 归位 repo port（裁定三）后压缩条件触发器的类型 import 随落点改指（S1 随手改），暂记"],
 ]);
 
@@ -568,7 +574,7 @@ describe("接口归位结构守卫（用户 2026-12-06 拍板）", () => {
                 return walkTsFiles(implDir).map((f) => `${feat.name}/impl/${relative(implDir, f).replace(/\\/g, "/")}`);
             })
             .filter((rel) => !rel.endsWith(".service.ts") && rel.split("/").pop() !== "index.ts");
-        assert.deepEqual(offenders, [], "service/<功能>/impl/ 下的服务实现统一 xxx.service.ts（工厂/装配已落 bootstrap）");
+        assert.deepEqual(offenders, [], "service/<功能>/impl/ 下的服务实现统一 xxx.service.ts（工厂/装配已落 api/factory）");
     });
 });
 

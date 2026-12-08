@@ -96,7 +96,7 @@ describe("exports 全键的 dist/api 解析守卫（X4，泛化版）", () => {
 
     it("exports 全部键（含通配代表实例）解析到 dist/api 下且不进 src", () => {
         const keys = Object.keys(PKG.exports);
-        assert.equal(keys.length, 36, "exports 键数漂移——新增/删除出口必须同步本守卫覆盖面与快照守卫");
+        assert.equal(keys.length, 37, "exports 键数漂移——新增/删除出口必须同步本守卫覆盖面与快照守卫（bootstrap 整改新增 ./factory 键，36→37）");
         let checked = 0;
         for (const key of keys) {
             // exports 键 "./abort" 对应 import 说明符 "@novel-master/core/abort"（剥掉键的 "./" 拼包名）；根键 "." 即裸包名。
@@ -119,21 +119,44 @@ describe("exports 全键的 dist/api 解析守卫（X4，泛化版）", () => {
                 checked += 1;
             }
         }
-        assert.ok(checked >= 36, `实际解析的说明符数 ${checked} 少于键数 36`);
+        assert.ok(checked >= 37, `实际解析的说明符数 ${checked} 少于键数 37`);
     });
 
-    it("解析到的 dist 模块可 import 且导出非空（抽查 kkv）", async () => {
+    it("解析到的 dist 模块不再导出工厂符号（抽查 kkv：桶不转出工厂）", async () => {
+        // 桶清空工厂转出后可能只剩类型导出（运行时 named 为空是合法形态），
+        // 「公共桶真实可用」的空壳检查随正向职责挪到 /factory 断言，本条只锁负向。
         const resolved = resolveViaNode("@novel-master/core/kkv");
+        const mod = (await import(pathToFileURL(resolved).href)) as Record<string, unknown>;
+        const named = Object.keys(mod).filter(k => k !== "default");
+        assert.equal(
+            named.includes("createKkvService"),
+            false,
+            `功能桶不应再转出工厂符号 createKkvService（工厂只从 /factory 出），实际导出：${named.join(", ")}`
+        );
+    });
+
+    it("解析到的 dist /factory 可 import 且导出全部工厂符号（正向，继承原 kkv 抽查的「公共桶真实可用」职责）", async () => {
+        const resolved = resolveViaNode("@novel-master/core/factory");
         const mod = (await import(pathToFileURL(resolved).href)) as Record<string, unknown>;
         const named = Object.keys(mod).filter(k => k !== "default");
         assert.ok(
             named.length > 0,
             `${resolved} 解析成功但没有任何 named export，公共桶可能是空壳。`
         );
-        assert.ok(
-            named.includes("createKkvService"),
-            `公共桶应导出 createKkvService，实际导出：${named.join(", ")}`
-        );
+        const factorySymbols = [
+            "AgentServiceFactory", "ChatServiceFactory", "CompactionFactory",
+            "createKkvService", "MessageCheckpointFactory", "PersistentStateFactory",
+            "createPersistentPreferences", "ProviderServiceFactory",
+            "SessionFsServiceFactory", "SessionKkvServiceFactory",
+            "createSessionRunStateService", "SkillsServiceFactory",
+            "SmartSortRuleServiceFactory", "WorkplaceServiceFactory",
+        ];
+        for (const sym of factorySymbols) {
+            assert.ok(
+                named.includes(sym),
+                `@novel-master/core/factory 应导出工厂符号 ${sym}，实际导出：${named.join(", ")}`
+            );
+        }
     });
 
     it("src 侧（tsx paths 解析）与 dist 侧导出集合逐键一致（D-207 双向不漂移）", async () => {
@@ -157,6 +180,6 @@ describe("exports 全键的 dist/api 解析守卫（X4，泛化版）", () => {
             );
             compared += 1;
         }
-        assert.ok(compared >= 35, `实际双向比对的键数 ${compared} 少于非通配键数`);
+        assert.ok(compared >= 36, `实际双向比对的键数 ${compared} 少于非通配键数`);
     });
 });

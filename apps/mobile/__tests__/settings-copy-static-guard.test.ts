@@ -42,7 +42,7 @@ const EXEMPTIONS = new Map<string, string[]>([
     ['src/components/context/ChatTabNavContext.tsx', ['useChatTabNavigation 须在 ChatTabNavigationProvider 内使用']],
     // 平台边界 throw（react-native-blob-util / 仅 android·ios 有 WebView 资产布局）：
     // 装配期编程诊断，经错误边界展示，不进常规文案。
-    ['src/lib/platform/webview-asset-uri.ts', ['react-native-blob-util.fs.dirs 不可用', '无法解析 iOS MainBundleDir，WebView 资产 URI 不可用（请确认 react-native-blob-util 已链接）', 'WebView 资产 URI 不支持平台: ${', 'WebView 资产目录 URI 不支持平台: ${']],
+    ['src/lib/utils/webview-asset-uri.ts', ['react-native-blob-util.fs.dirs 不可用', '无法解析 iOS MainBundleDir，WebView 资产 URI 不可用（请确认 react-native-blob-util 已链接）', 'WebView 资产 URI 不支持平台: ${', 'WebView 资产目录 URI 不支持平台: ${']],
     // 降级告警走 log.warn（logcat 诊断），不进 toast。
     ['src/bootstrap/mcp-slice.ts', ['MCP 配置读取失败，按空镜像降级: ${']],
     // 平台不支持加密存储驱动的编程期诊断。
@@ -65,8 +65,8 @@ const EXEMPTIONS = new Map<string, string[]>([
     // assert 不变量 / 平台边界 throw（段三把 services/ 并进 lib/service 后进入扫描面；
     // 纯搬迁不改文案，编程期诊断经错误边界展示，不进常规文案）。
     ['src/lib/service/chat/prompt-preview.service.ts', ['prompt preview 未传 shouldBail，弃权不应出现']],
-    ['src/lib/platform/mcp-request-adapter.ts', ['mcp-request 仅支持 GET/POST（收到 ${']],
-    ['src/lib/platform/llm-native-fetch-shim.ts', ['llm-native-fetch 仅支持 GET/POST 非流式请求（收到 ${', 'llm-native-fetch 仅支持 string body（收到 ${']],
+    ['src/lib/utils/mcp-request-adapter.ts', ['mcp-request 仅支持 GET/POST（收到 ${']],
+    ['src/lib/utils/llm-native-fetch-shim.ts', ['llm-native-fetch 仅支持 GET/POST 非流式请求（收到 ${', 'llm-native-fetch 仅支持 string body（收到 ${']],
 ]);
 
 function collectFiles(dir: string, acc: string[] = []): string[] {

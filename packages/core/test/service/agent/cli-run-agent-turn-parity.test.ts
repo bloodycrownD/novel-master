@@ -13,12 +13,14 @@ import type { ZodType } from "zod";
 function decode<T>(raw: unknown, schema: ZodType<T>): T {
     return unwrap(SerializationDecode.decode(raw, schema));
 }
-import {  AgentServiceFactory, AgentTurnRunner, type AgentDefinition  } from "@novel-master/core/agent";
+import {  AgentTurnRunner, type AgentDefinition  } from "@novel-master/core/agent";
+import {  AgentServiceFactory  } from "@novel-master/core/factory";
 import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  type AgentTurnRuntimePort  } from "../../../src/api/service/agent/impl/run-agent-turn.service.js";
-import {  ChatServiceFactory, MessageMetadata, TextBlocks  } from "@novel-master/core/chat";
+import {  MessageMetadata, TextBlocks  } from "@novel-master/core/chat";
+import {  ChatServiceFactory  } from "@novel-master/core/factory";
 import {  userVfsUnifiedToolTurnFlag  } from "@/internal/infra/config/user-vfs-unified-tool-turn.js";
-import {  SessionKkvServiceFactory  } from "../../../src/internal/bootstrap/session-kkv/create-session-kkv-service.js";
+import {  SessionKkvServiceFactory  } from "../../../src/api/factory/session-kkv/create-session-kkv-service.js";
 import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 

@@ -51,7 +51,7 @@ async function snapshotDb(conn: TdbcConnection): Promise<string> {
 describe("skill-register-v1 迁移（T-R7）", () => {
     it("T-R7-1：旧表禁用行以 enabled=0 搬入注册表（行数全量对账）、旧表 DROP、关闭状态不丢", async () => {
         const conn = await openLegacyRegisterConn();
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
 
         const applied = await SchemaMigrationsTable.listAppliedIds(conn);
         assert.ok(applied.has("skill-register-v1"), "迁移在 bootstrap 事务内执行并登记");
@@ -82,7 +82,7 @@ describe("skill-register-v1 迁移（T-R7）", () => {
 
     it("T-R7-2：全新空库 bootstrap——迁移登记、迁移体 no-op（注册表为空）、user_version 升满", async () => {
         const conn = await openMemoryConn();
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
 
         const applied = await SchemaMigrationsTable.listAppliedIds(conn);
         assert.ok(applied.has("skill-register-v1"), "全新库迁移也登记（no-op 登记）");
@@ -95,16 +95,16 @@ describe("skill-register-v1 迁移（T-R7）", () => {
 
     it("T-R7-3：重复 bootstrap 幂等（行集不变）；两个独立夹具库迁移结果一致", async () => {
         const conn1 = await openLegacyRegisterConn();
-        await NovelMasterBootstrap.bootstrap(conn1);
+        await NovelMasterBootstrap.init(conn1);
         const query = "SELECT scope_key, skill_name, enabled FROM skill_register ORDER BY scope_key, skill_name";
         const rows1 = await conn1.query<{ scope_key: string; skill_name: string; enabled: number }>(query);
         assert.equal(rows1.length, 2);
 
-        await NovelMasterBootstrap.bootstrap(conn1);
+        await NovelMasterBootstrap.init(conn1);
         assert.deepEqual(await conn1.query<{ scope_key: string; skill_name: string; enabled: number }>(query), rows1, "重复 bootstrap 行集不变、不报错");
 
         const conn2 = await openLegacyRegisterConn();
-        await NovelMasterBootstrap.bootstrap(conn2);
+        await NovelMasterBootstrap.init(conn2);
         assert.deepEqual(await conn2.query<{ scope_key: string; skill_name: string; enabled: number }>(query), rows1, "两个独立夹具库迁移结果一致");
 
         await conn1.close();
@@ -118,7 +118,7 @@ describe("skill-register-v1 迁移（T-R7）", () => {
         // 极小夹具下只有 skill-register-v1 会发步骤通知（vfs-unified-path-v1 自检 no-op
         // 在 notifyStep 之前返回），注入点单值。
         await assert.rejects(
-            () => NovelMasterBootstrap.bootstrap(conn, { onStep: (step) => { if (step === "1") throw new Error("inject-rollback"); } }),
+            () => NovelMasterBootstrap.init(conn, { onStep: (step) => { if (step === "1") throw new Error("inject-rollback"); } }),
             /inject-rollback/
         );
 
@@ -128,7 +128,7 @@ describe("skill-register-v1 迁移（T-R7）", () => {
         assert.equal(await count(conn, "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'"), 0, "迁移登记表本身也被回滚，失败迁移的登记不落库");
         assert.equal(await count(conn, "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'skill_disabled_rule'"), 1, "旧表仍在（未走到 DROP）");
         // 重跑（无注入）迁移成功。
-        await NovelMasterBootstrap.bootstrap(conn);
+        await NovelMasterBootstrap.init(conn);
         assert.equal(await count(conn, "SELECT COUNT(*) AS n FROM skill_register"), 2, "重跑迁移成功搬行");
 
         await conn.close();

@@ -21,7 +21,7 @@ import {useVfsEntryActions} from '@/lib/hooks/vfs/useVfsEntryActions';
 import {useVfsTransfer} from '@/lib/hooks/vfs/useVfsTransfer';
 import {useVfsTemplateSync} from '@/lib/hooks/vfs/useVfsTemplateSync';
 import {vfsMoveTargetSlot} from '@/lib/hooks/vfs/vfs-move-target-callback';
-import {navigationContainerRef} from '@/lib/platform/navigation-container-ref';
+import {navigationContainerRef} from '@/lib/utils/navigation-container-ref';
 import {type MenuModel, type VfsBatchModel, type VfsConfirmRequest, type VfsCrumb, type VfsFileManagerController, type VfsFileManagerHandle, type VfsFileManagerParams, type VfsToolbarModel} from '@/lib/hooks/vfs/types';
 
 export type {VfsFileManagerController, VfsFileManagerHandle, VfsFileManagerParams} from '@/lib/hooks/vfs/types';

@@ -20,7 +20,8 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 
-import {  ChatServiceFactory, TextBlocks, type SessionService  } from "@novel-master/core/chat";
+import {  TextBlocks, type SessionService  } from "@novel-master/core/chat";
+import {  ChatServiceFactory  } from "@novel-master/core/factory";
 import type { TdbcConnection } from "@novel-master/core";
 import {  Result  } from "../../src/internal/errors/either.js";
 import {  openSqlCountingNovelMasterTestConnection  } from "../helpers/sql-counting-connection.js";

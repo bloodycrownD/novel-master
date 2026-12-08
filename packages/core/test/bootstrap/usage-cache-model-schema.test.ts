@@ -63,7 +63,7 @@ describe("chat_message cache/模型列 schema（T-S1）", () => {
     it("新库直建：bootstrap 后含三新列与 created_at 索引", async () => {
         const conn = await openInMemoryConnection();
         try {
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
 
             assertNewColumns(await tableColumnNames(conn, "chat_message"));
             assert.equal(
@@ -91,7 +91,7 @@ describe("chat_message cache/模型列 schema（T-S1）", () => {
             );
             await conn.execute("PRAGMA user_version = 7");
 
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
 
             assertNewColumns(await tableColumnNames(conn, "chat_message"));
             assert.equal(
@@ -118,7 +118,7 @@ describe("chat_message cache/模型列 schema（T-S1）", () => {
             assert.equal(rows[0]!.model_name, null, "新列默认 NULL");
 
             // 二次 bootstrap 走快路径（user_version 已达 8），幂等无错。
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
             assertNewColumns(await tableColumnNames(conn, "chat_message"));
         } finally {
             await conn.close();

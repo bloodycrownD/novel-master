@@ -90,7 +90,7 @@ async function assertSessionGone(projectId: string, sessionId: string): Promise<
 describe("purge-deleted 任务", () => {
     it("清理体全貌：锚点 / 消息 / kkv / entry / revision / workplace 规则行前缀全清，整体删除不受保留上限约束", async () => {
         const a = await seedSessionWithData("pg");
-        const { createPersistentPreferences } = await import("../../src/internal/bootstrap/persistent-preferences/create-persistent-preferences.js");
+        const { createPersistentPreferences } = await import("../../src/api/factory/persistent-preferences/create-persistent-preferences.js");
         const { PREF_KEY_VFS_VERSION_RETENTION_LIMIT } = await import("../../src/internal/domain/model/persistent-preferences/preference-keys.js");
         const prefs = createPersistentPreferences(db.conn);
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "1");

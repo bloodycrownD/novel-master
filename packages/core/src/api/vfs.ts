@@ -2,7 +2,6 @@ export type { VfsListEntry } from "../internal/domain/model/vfs/vfs-list-entry.j
 // 统一路径模型：VfsScope / LogicalPath / ScopedVfsService / PhysicalVfsService /
 // VfsServiceFactory 随 vfs-path-mapper 退役（变更点 11/12）；两端改用单树
 // DefaultVfsService + 全部绝对路径（runtime 装配归各端 surface Step）。
-export { DefaultVfsService } from "./service/vfs/impl/vfs.service.js";
 export { RevisionAwareVfsService } from "../internal/domain/manager/vfs/revision-aware.manager.js";
 // 文件历史（变更点 36）：按 path 的版本序列查询与单文件还原，两端接口（desktop
 // IPC / mobile service 层）统一消费入口。

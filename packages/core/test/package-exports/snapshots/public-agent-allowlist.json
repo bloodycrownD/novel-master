@@ -4,7 +4,6 @@
   "AgentDefinitionValidator",
   "AgentProjectResolver",
   "AgentRunShared",
-  "AgentServiceFactory",
   "AgentTools",
   "AgentTurnRunner",
   "AgentYamlCodec",

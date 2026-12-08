@@ -3,7 +3,7 @@ import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
-import {  SessionFsServiceFactory  } from "@novel-master/core/session-fs";
+import {  SessionFsServiceFactory  } from "@novel-master/core/factory";
 import type { TdbcConnection } from "@novel-master/core";
 import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";

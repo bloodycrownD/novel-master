@@ -55,7 +55,7 @@ describe("统一路径三服务索引的 bootstrap 收口点（变更点 9 / T-L
     it("新装库 bootstrap 后三条服务索引齐全且形态正确", async () => {
         const conn = await openInMemoryConnection();
         try {
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
 
             for (const contract of INDEX_CONTRACTS) {
                 const sql = await sqliteMasterSql(conn, contract.name);
@@ -70,7 +70,7 @@ describe("统一路径三服务索引的 bootstrap 收口点（变更点 9 / T-L
     it("parent_path 等值列目录查询走 idx_vfs_entry_parent", async () => {
         const conn = await openInMemoryConnection();
         try {
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
             await seedPlanRows(conn);
 
             const plan = await conn.query<{ detail: string }>(`EXPLAIN QUERY PLAN SELECT path FROM vfs_entry WHERE parent_path = '/workplace' ORDER BY path`);
@@ -84,7 +84,7 @@ describe("统一路径三服务索引的 bootstrap 收口点（变更点 9 / T-L
     it("vfs_revision 按 path 查历史走 idx_vfs_revision_path", async () => {
         const conn = await openInMemoryConnection();
         try {
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
             await seedPlanRows(conn);
 
             const plan = await conn.query<{ detail: string }>(`EXPLAIN QUERY PLAN SELECT version, content_hash FROM vfs_revision WHERE path = '/workplace/f3.md' ORDER BY version`);
@@ -98,13 +98,13 @@ describe("统一路径三服务索引的 bootstrap 收口点（变更点 9 / T-L
     it("三条索引一起删除后钉回上一代，慢路径经收口点幂等建回", async () => {
         const conn = await openInMemoryConnection();
         try {
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
             for (const contract of INDEX_CONTRACTS) {
                 await conn.execute(`DROP INDEX IF EXISTS ${contract.name}`);
             }
             await conn.execute(`PRAGMA user_version = ${SCHEMA_BOOT_VERSION - 1}`);
 
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
 
             for (const contract of INDEX_CONTRACTS) {
                 const sql = await sqliteMasterSql(conn, contract.name);

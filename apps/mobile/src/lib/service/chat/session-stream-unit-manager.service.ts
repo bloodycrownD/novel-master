@@ -108,7 +108,7 @@ import type {SessionRunState, SessionRunStateSettleInput, SessionRunStatus} from
 import {ABORT_KEY} from '@novel-master/core/abort';
 import {agentActivity} from '@/lib/manager/agent-activity';
 import {AgentRunService} from '@/lib/service/agents/port/agent-run.port';
-import {bootTimingLog, timingLog} from '@/lib/platform/run-timing';
+import {bootTimingLog, timingLog} from '@/lib/utils/run-timing';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import {SessionStreamUnit, SESSION_STREAM_MESSAGES_PAGE_SIZE, STREAM_ROW_IDS_LIMIT} from './session-stream-unit';
@@ -119,7 +119,7 @@ import {RunFinishCalibrationProbe} from '../../logic/chat/run-finish-calibration
 import {SessionViewCache} from '../../logic/chat/chat-session-view-cache';
 import {ScopeKeyCache, type LruMap} from '../../logic/chat/scope-key-cache';
 import {MessagePaging} from '../../logic/chat/message-paging';
-import {YieldQuantum} from '@/lib/platform/yield-quantum';
+import {YieldQuantum} from '@/lib/utils/yield-quantum';
 import {LogFactory} from '@novel-master/core/log';
 import {coreT} from '@/i18n/core';
 import {AppState} from 'react-native';

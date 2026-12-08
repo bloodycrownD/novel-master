@@ -1,7 +1,5 @@
 [
   "CORE_CATALOGS",
-  "CORE_MESSAGE_KEYS",
   "ErrorMessage",
-  "LABEL_KEY_DOMAINS",
   "createTranslator"
 ]

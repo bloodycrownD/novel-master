@@ -9,7 +9,8 @@ import type {
     TdbcConnection,
 } from "@novel-master/core";
 import type { AbortRegistry, AgentAbortRegistry } from "@novel-master/core/abort";
-import type { AgentRegistryService, AgentServiceFactory } from "@novel-master/core/agent";
+import type { AgentRegistryService } from "@novel-master/core/agent";
+import type { AgentServiceFactory, MessageCheckpointFactory, ProviderServiceFactory } from "@novel-master/core/factory";
 import type {
     MessageRuntimeSlice,
     MessageTranscriptEffectsService,
@@ -27,11 +28,9 @@ import type {
     ProviderModelService,
     ProviderService,
     ProviderServiceBundle,
-    ProviderServiceFactory,
 } from "@novel-master/core/provider";
 import type { SecretStore } from "@novel-master/core/sksp";
 import type { TokenizerFamilyRegistry } from "@novel-master/core/tokenizer";
-import type { MessageCheckpointFactory } from "@novel-master/core/message-checkpoint";
 import type { SessionFsService } from "@novel-master/core/session-fs";
 import type { SmartSortRuleService } from "@novel-master/core/smart-sort-rule";
 import type { VfsIoService, VfsService } from "@novel-master/core/vfs";

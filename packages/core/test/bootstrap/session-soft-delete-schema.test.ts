@@ -27,7 +27,7 @@ describe("chat_session 软删除/复制四列 schema 升级", () => {
     it("新建库 bootstrap 后有四列且 user_version 升到当前版本", async () => {
         const conn = await openInMemoryConnection();
         try {
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
             for (const [column, type] of [["deleted_at_ms", "INTEGER"], ["copy_status", "TEXT"], ["copy_source_session_id", "TEXT"], ["copy_source_seq", "INTEGER"]] as const) {
                 assert.equal(await columnType(conn, column), type, `新库应有 ${column} 列`);
             }
@@ -42,7 +42,7 @@ describe("chat_session 软删除/复制四列 schema 升级", () => {
     it("老库（无四列、落后一代）bootstrap 后补上四列，存量行保持 NULL", async () => {
         const conn = await openInMemoryConnection();
         try {
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
             await conn.execute("INSERT INTO chat_session (id, project_id, created_at_ms, updated_at_ms) VALUES ('legacy', 'p-1', 1, 1)");
             for (const column of SOFT_DELETE_COLUMNS) {
                 await conn.execute(`ALTER TABLE chat_session DROP COLUMN ${column}`);
@@ -51,7 +51,7 @@ describe("chat_session 软删除/复制四列 schema 升级", () => {
             assert.equal(await columnType(conn, "deleted_at_ms"), undefined, "前置：老库没有 deleted_at_ms 列");
             assert.equal(await columnType(conn, "copy_status"), undefined, "前置：老库没有 copy_status 列");
 
-            await NovelMasterBootstrap.bootstrap(conn);
+            await NovelMasterBootstrap.init(conn);
 
             assert.equal(await columnType(conn, "deleted_at_ms"), "INTEGER");
             assert.equal(await columnType(conn, "copy_status"), "TEXT");
