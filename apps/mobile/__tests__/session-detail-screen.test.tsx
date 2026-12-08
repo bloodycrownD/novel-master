@@ -120,7 +120,7 @@ jest.mock('@/lib/errors/toast-message', () => {
 const mockLoadChatAgentMeta = jest.fn();
 // isAgentLocked / isModelLocked / isAgentDeleted 的 mock 跟真实逻辑保持一致：
 // agent 卡仅 meta 未加载时锁（none 态放开为待重选）；model 卡 none 态仍锁。
-jest.mock('@/lib/service/chat/chat-agent-meta', () => {
+jest.mock('@/lib/logic/chat/chat-agent-meta', () => {
     const legacy = {
     loadChatAgentMeta: (...args: unknown[]) => mockLoadChatAgentMeta(...args),
     isAgentLocked: (meta: {source?: string} | undefined) => meta == null,
@@ -245,8 +245,8 @@ jest.mock('react-native', () => {
 });
 
 import {SessionDetailScreen} from '@/screens/chat/SessionDetailScreen';
-import {createAgentsService} from '@/lib/service/agents/agents.service'
-import type {ChatAgentMeta} from '@/lib/service/chat/chat-agent-meta';
+import {createAgentsService} from '@/lib/service/agents/impl/agents.service'
+import type {ChatAgentMeta} from '@/lib/logic/chat/chat-agent-meta';
 
 function flushPromises(): Promise<void> {
     return new Promise(resolve => setImmediate(resolve));

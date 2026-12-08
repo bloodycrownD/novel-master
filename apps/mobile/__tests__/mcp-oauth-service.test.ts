@@ -14,7 +14,8 @@ import {AppError, Result} from '@novel-master/core/errors';
 import {McpSecretRefs} from '@novel-master/core/mcp';
 import {Linking} from 'react-native';
 import {AppToast} from '@/lib/app-toast';
-import {createMcpService, type McpServiceDeps} from '@/lib/service/mcp/mcp.service';
+import {createMcpService} from '@/lib/service/mcp/impl/mcp.service';
+import type {McpServiceDeps} from '@/lib/service/mcp/port/mcp.port';
 
 jest.mock('react-native', () => ({
     Linking: {openURL: jest.fn(), getInitialURL: jest.fn(), addEventListener: jest.fn()},

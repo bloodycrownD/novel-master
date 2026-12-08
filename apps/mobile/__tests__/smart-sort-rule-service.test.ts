@@ -21,7 +21,7 @@ jest.mock('@novel-master/core', () => ({
     SerializationStringifyText: {stringify: (doc: unknown) => `${JSON.stringify(doc)}\n`},
 }));
 
-import {createSmartSortRuleService} from '@/lib/service/smart-sort-rule/smart-sort-rule.service';
+import {createSmartSortRuleService} from '@/lib/service/smart-sort-rule/impl/smart-sort-rule.service';
 
 describe('smart-sort-rule service', () => {
     beforeEach(() => {

@@ -8,7 +8,7 @@ import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port
 import { BUILTIN_SMART_SORT_RULE_ROWS } from "@/internal/bootstrap/smart-sort-rule/builtin-smart-sort-rules.js";
 import { SqliteSmartSortRuleRepository } from "@/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
 import { DefaultSmartSortRuleService } from "@/api/service/smart-sort-rule/impl/smart-sort-rule.service.js";
-import type { SmartSortRuleService } from "@/api/service/smart-sort-rule/port.js";
+import type { SmartSortRuleService } from "@/api/service/smart-sort-rule/port/smart-sort-rule.port.js";
 
 /** SmartSortRule service 工厂集合。 */
 export const SmartSortRuleServiceFactory = {

@@ -17,9 +17,9 @@ import type {
     BuiltinToolContext,
     BuiltinToolSubagentContext,
 } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import type { AgentRegistryService } from "@/api/service/agent/port.js";
-import type { MessageService } from "@/api/service/chat/port.js";
-import type { SessionService } from "@/api/service/chat/port.js";
+import type { AgentRegistryService } from "@/api/service/agent/port/agent-registry.port.js";
+import type { MessageService } from "@/api/service/chat/port/message.port.js";
+import type { SessionService } from "@/api/service/chat/port/session.port.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 import {  Result  } from "@/internal/errors/either.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";

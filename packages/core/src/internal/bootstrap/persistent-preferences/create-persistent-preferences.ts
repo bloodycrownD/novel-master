@@ -8,7 +8,7 @@ import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port
 import { createKkvService } from "@/internal/bootstrap/kkv/create-kkv-service.js";
 import { PersistentPreferencesManager } from "@/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";
 import { DefaultPersistentPreferences } from "@/api/service/persistent-preferences/impl/persistent-preferences.service.js";
-import type { PersistentPreferences } from "@/api/service/persistent-preferences/port.js";
+import type { PersistentPreferences } from "@/api/service/persistent-preferences/port/persistent-preferences.port.js";
 
 /**
  * 构造偏好存储管理器（实现宿主；装配链与 bootstrap 业务直调共用本入口）。

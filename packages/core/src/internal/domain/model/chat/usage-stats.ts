@@ -1,5 +1,5 @@
 /**
- * Usage stats 数据类型（变更点 4 契约搬家：接口在 api/service/chat/port，数据类型归 model）。
+ * Usage stats 数据类型（变更点 4 契约搬家：接口在 api/service/chat/port/usage-stats.port，数据类型归 model）。
  *
  * @module domain/model/chat/usage-stats
  */

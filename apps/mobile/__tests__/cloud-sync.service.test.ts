@@ -2,7 +2,7 @@ import {AppError, CloudSyncCoordinator, Result} from "@novel-master/core";
 import {RequestAbort} from '@novel-master/core/llm-protocol';
 import {ABORT_KEY, AbortError, AbortRegistryFactory} from '@novel-master/core/abort';
 import {createCloudSyncFlow, type CloudSyncServiceDeps} from '@/lib/service/cloud-sync/cloud-sync-coordinator';
-import {createCloudSyncService} from '@/lib/service/cloud-sync/cloud-sync.service';
+import {createCloudSyncService} from '@/lib/service/cloud-sync/impl/cloud-sync.service';
 import {maintenanceBusy} from '@/lib/service/storage/db-maintenance-busy';
 
 const mockGetConfig = jest.fn();

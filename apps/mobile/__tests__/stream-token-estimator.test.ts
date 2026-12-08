@@ -19,7 +19,7 @@ import {describe, expect, it, jest, afterEach} from '@jest/globals';
 import {Tiktoken} from 'js-tiktoken/lite';
 import * as cl100kRanksModule from 'js-tiktoken/ranks/cl100k_base';
 import * as o200kRanksModule from 'js-tiktoken/ranks/o200k_base';
-import {type StreamTokenModelHintRuntime, StreamTokenEstimator} from '@/lib/service/chat/stream-token-estimator';
+import {type StreamTokenModelHintRuntime, StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 // 编码名解析单源（tokenizer-convergence）：estimator 删自抄查表后，解析断言
 // 直对驱动 encoding 子路径的导出（与生产 import 同源）。
 import {Encoding} from '@novel-master/tokenizer-driver-rn/encoding';

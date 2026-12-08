@@ -27,7 +27,7 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
-import {ChatAgentMeta} from '../src/lib/service/chat/chat-agent-meta';
+import {ChatAgentMeta} from '../src/lib/logic/chat/chat-agent-meta';
 import {
     ChatPromptTokenLabel,
     PreciseUpgrade,
@@ -45,7 +45,7 @@ jest.mock('@react-navigation/native', () => ({
     useFocusEffect: () => undefined,
 }));
 
-jest.mock('../src/lib/service/chat/chat-agent-meta', () => {
+jest.mock('../src/lib/logic/chat/chat-agent-meta', () => {
     const legacy = {
     loadChatAgentMeta: jest.fn(),
 };

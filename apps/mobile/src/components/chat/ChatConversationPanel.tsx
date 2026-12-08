@@ -58,7 +58,7 @@ import {SegmentedControl} from '@/ui/segmented-control/SegmentedControl';
 import {AndroidKeyboardClipBody} from '@/ui/editor-shell/AndroidKeyboardClipBody';
 import {useToast} from '@/ui/toast/toast-context';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import {AGENT_LOCK_TOAST_GUIDE, ChatAgentMeta, MODEL_LOCK_TOAST} from '@/lib/service/chat/chat-agent-meta';
+import {AGENT_LOCK_TOAST_GUIDE, ChatAgentMeta, MODEL_LOCK_TOAST} from '@/lib/logic/chat/chat-agent-meta';
 import {coreT} from '@/i18n/core';
 import {chatConversationPanelStyles} from '@/styles/components/chat/chat-conversation-panel.styles';
 import type {ThemeTokens} from '@/ui/theme/tokens';

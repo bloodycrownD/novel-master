@@ -33,11 +33,11 @@ import type { BuiltinToolContext, BuiltinToolSubagentContext } from "../../src/i
 import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
 import type { LlmChatResult, LlmToolDefinition } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
 import { SqliteVfsEntryRepository } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import type { AgentRegistryService } from "../../src/api/service/agent/port.js";
-import type { MessageService } from "../../src/api/service/chat/port.js";
-import type { SessionService } from "../../src/api/service/chat/port.js";
+import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
+import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
+import type { SessionService } from "../../src/api/service/chat/port/session.port.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "../../src/internal/domain/manager/provider/model-request.manager.js";
-import type { UserVfsTurnService } from "../../src/api/service/chat/port.js";
+import type { UserVfsTurnService } from "../../src/api/service/chat/port/user-vfs-turn.port.js";
 import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix } from "../helpers/novel-master-fixture.js";
 import { unwrap, rejectsErr } from "../helpers/result-unwrap.js";
 

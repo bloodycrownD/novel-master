@@ -12,7 +12,7 @@ import {MobileScope} from '@/lib/service/scope/scope.service';
 import {RebootWaiter, type RebootWaiterSlot} from '@/lib/logic/app/reboot-waiter';
 import {SessionsApi} from '@/lib/service/chat/sessions.service';
 import {Services} from '@/lib/service/services';
-import {StreamTokenEstimator} from '@/lib/service/chat/stream-token-estimator';
+import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 import {AppToast} from '@/lib/app-toast';
 import {startMobileApp, type AppHandle} from '../../bootstrap/app-entry';
 

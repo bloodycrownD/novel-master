@@ -17,7 +17,7 @@ import {Html} from '@/lib/logic/webview-host/composer-input/html';
 import {TranscriptCapabilities} from '@web/chat-transcript/transcript-capabilities';
 import {ChatConversationBridge} from '@/lib/hooks/chat/ChatConversationBridge';
 import {join} from 'node:path';
-import {CHAT_TRANSCRIPT_BRIDGE_VERSION} from '@/lib/service/chat/ChatTranscriptBridge';
+import {CHAT_TRANSCRIPT_BRIDGE_VERSION} from '@/lib/logic/chat/ChatTranscriptBridge';
 
 const webSrc = (rel: string) =>
     readFileSync(join(__dirname, '../src/web', rel), 'utf8');
@@ -150,7 +150,7 @@ describe('T-N7 webview 块提交 append-only 契约', () => {
         expect(rn).toContain('TranscriptCapabilities.include(');
         expect(rn).toContain('!streamBlockCapableRef.current');
         // bridge 类型声明 capabilities 可选（旧 dist 缺字段按不支持处理）
-        expect(rnSrc('lib/service/chat/ChatTranscriptBridge.ts')).toMatch(
+        expect(rnSrc('lib/logic/chat/ChatTranscriptBridge.ts')).toMatch(
             /capabilities\?: readonly string\[\];/,
         );
     });
@@ -208,7 +208,7 @@ describe('T-N7 webview 块提交 append-only 契约', () => {
     });
 
     it('协议契约：streamBlockCommit payload 形状（kind/html/text/tailHtml?/tailText?）', () => {
-        const bridgeTs = rnSrc('lib/service/chat/ChatTranscriptBridge.ts');
+        const bridgeTs = rnSrc('lib/logic/chat/ChatTranscriptBridge.ts');
         expect(bridgeTs).toContain("'streamBlockCommit'");
         // 完成块三元组 + 尾块二元组均在 payload 类型内；尾块载荷按 C-orch-1
         // 仅末个 commit 携带，故为可选字段（webview 缺载荷保持现状）。
@@ -274,7 +274,7 @@ describe('T-N7 webview 块提交 append-only 契约', () => {
     });
 
     it('协议契约：streamBlockCommit 携带 streamId/seq/blockKey；流式收尾走 streamStatus', () => {
-        const bridgeTs = rnSrc('lib/service/chat/ChatTranscriptBridge.ts');
+        const bridgeTs = rnSrc('lib/logic/chat/ChatTranscriptBridge.ts');
         expect(bridgeTs).toContain('readonly streamId: string;');
         expect(bridgeTs).toContain('readonly seq: number;');
         expect(bridgeTs).toContain('readonly blockKey: string;');

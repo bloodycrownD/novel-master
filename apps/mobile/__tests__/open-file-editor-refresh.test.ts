@@ -22,7 +22,7 @@ jest.mock('@react-navigation/native', () => ({
     useFocusEffect: () => undefined,
 }));
 
-jest.mock('@/lib/service/chat/chat-agent-meta', () => {
+jest.mock('@/lib/logic/chat/chat-agent-meta', () => {
     const legacy = {
     loadChatAgentMeta: jest.fn(async () => ({
         source: 'session',

@@ -51,7 +51,7 @@ jest.mock('@/lib/service/services', () => ({
 }));
 
 import {AgentList} from '@/components/agents/AgentList';
-import {createAgentsService} from '@/lib/service/agents/agents.service';
+import {createAgentsService} from '@/lib/service/agents/impl/agents.service';
 
 // mode 三档 + 缺省 + invalid 各一条：invalid 行无 def → 双边显示。
 // general 是真实文件条目（出厂定义 mode=subagent），listAgentIds 固定首位。

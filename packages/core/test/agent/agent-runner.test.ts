@@ -21,7 +21,7 @@ import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.
 import {  type VfsService  } from "@novel-master/core/vfs";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";
-import type { SkillService } from "../../src/api/service/skills/port.js";
+import type { SkillService } from "../../src/api/service/skills/port/skill.port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  LogFactory  } from "@novel-master/core/log";
 import type { LogRecord } from "@novel-master/core/log";

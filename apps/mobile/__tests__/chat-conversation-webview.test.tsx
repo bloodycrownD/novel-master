@@ -14,13 +14,13 @@
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import React from 'react';
-import {ChatTranscriptTelemetry} from '@/lib/service/chat/chat-transcript-telemetry';
+import {ChatTranscriptTelemetry} from '@/lib/logic/chat/chat-transcript-telemetry';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AppState, Linking, Platform, Text} from 'react-native';
 import {type ChatMessageData} from '@novel-master/core/chat';
 import {CONVERSATION_BRIDGE_V} from '@/lib/hooks/chat/ChatConversationBridge';
-import type {TranscriptStreamingMessage} from '@/lib/service/chat/ChatTranscriptBridge';
+import type {TranscriptStreamingMessage} from '@/lib/logic/chat/ChatTranscriptBridge';
 import {
     ChatConversationWebView,
     type ChatConversationWebViewHandle,
@@ -90,7 +90,7 @@ jest.mock('sanitize-html', () => {
     return fn;
 });
 
-jest.mock('@/lib/service/chat/chat-transcript-telemetry', () => {
+jest.mock('@/lib/logic/chat/chat-transcript-telemetry', () => {
     const legacy = {
     emitChatTranscriptTelemetry: jest.fn(),
 };
@@ -280,7 +280,7 @@ const ClipboardMock = require('@react-native-clipboard/clipboard').default as {
 };
 
 /** 遥测 mock：本文件已整体 mock 掉 chat-transcript-telemetry（见顶部 jest.mock）。 */
-const telemetryMock = require('@/lib/service/chat/chat-transcript-telemetry')
+const telemetryMock = require('@/lib/logic/chat/chat-transcript-telemetry')
     .ChatTranscriptTelemetry.emit as jest.Mock;
 
 /**

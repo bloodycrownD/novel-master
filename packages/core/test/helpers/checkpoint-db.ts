@@ -20,7 +20,7 @@ import {  MessageCheckpointFactory  } from "../../src/internal/bootstrap/message
 import {  SessionFsServiceFactory  } from "../../src/internal/bootstrap/session-fs/create-session-fs-service.js";
 import type {  DefaultMessageCheckpointService  } from "../../src/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 import type {  DefaultMessageRollbackService  } from "../../src/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
-import type {  SessionFsService  } from "../../src/api/service/session-fs/port.js";
+import type {  SessionFsService  } from "../../src/api/service/session-fs/port/session-fs.port.js";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  SqliteProjectRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";

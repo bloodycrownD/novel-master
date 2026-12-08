@@ -19,7 +19,7 @@ import type {
     UsageStatsRequestPageQuery,
     UsageStatsService,
     UsageStatsSummary,
-} from "../port.js";
+} from "../port/usage-stats.port.js";
 
 /** TDBC-backed 默认统计服务（变更点 4 / Step 8：编排 manager，业务规则在 UsageStatsAggregator）。 */
 export class DefaultUsageStatsService implements UsageStatsService {

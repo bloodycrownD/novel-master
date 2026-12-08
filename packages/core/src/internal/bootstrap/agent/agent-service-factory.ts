@@ -29,7 +29,7 @@ import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { PersistentState } from "@/internal/domain/repo/persistent-state/port/persistent-state.port.js";
 import { AgentRegistryManager } from "@/internal/domain/manager/agent/agent-registry.manager.js";
-import type { AgentRegistryService } from "@/api/service/agent/port.js";
+import type { AgentRegistryService } from "@/api/service/agent/port/agent-registry.port.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
 import type { AbortScope } from "@/internal/domain/component/abort/abort-scope.js";
 import type { AgentAbortRegistry } from "@/internal/infra/abort/agent-abort-registry.js";

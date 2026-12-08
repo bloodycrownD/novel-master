@@ -9,7 +9,7 @@ import {MainTabBarMetrics} from '@/lib/logic/main-tab-bar/main-tab-bar-metrics';
 import type {ChatSession} from '@novel-master/core/chat';
 import {coreT} from '@/i18n/core';
 import {sessionListPanelStyles} from '@/styles/components/chat/session-list-panel.styles';
-import type {SessionBadge} from '@/lib/service/chat/types';
+import type {SessionBadge} from '@/lib/logic/chat/types';
 import {SessionRow} from '@/components/chat/SessionRow';
 
 type Props = {

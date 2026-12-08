@@ -63,7 +63,7 @@ const MIGRATION_DEBT_HOOKS_UI = new Set<string>([
     'lib/hooks/common/useMobileScope.ts',
     'lib/hooks/updates/useAutoUpdateCheck.ts',
     'lib/hooks/vfs/useVfsBackNavigation.ts',
-    'lib/service/chat/session-stream-webview-adapter.ts',
+    'lib/logic/chat/session-stream-webview-adapter.ts',
 ]);
 
 /**
@@ -76,7 +76,7 @@ const ALLOWED_RN_API_FILES: Record<string, readonly string[]> = {
     'lib/manager/agent-finished-notification.manager.ts': ['AppState', 'Platform'],
     'lib/infra/db/connection.ts': ['AppState'],
     'lib/service/chat/session-stream-unit-manager.service.ts': ['AppState'],
-    'lib/service/mcp/mcp.service.ts': ['Linking'],
+    'lib/service/mcp/impl/mcp.service.ts': ['Linking'],
     'lib/service/storage/db-backup.service.ts': ['Platform'],
 };
 

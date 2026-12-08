@@ -21,7 +21,7 @@ import type {
 import type {
     SkillFileContent,
     SkillService,
-} from "../../src/api/service/skills/port.js";
+} from "../../src/api/service/skills/port/skill.port.js";
 import {  SessionKkvServiceFactory  } from "../../src/internal/bootstrap/session-kkv/create-session-kkv-service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 

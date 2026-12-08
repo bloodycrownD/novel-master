@@ -22,7 +22,7 @@ import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
 import {RepositoryFactory} from '@/lib/repository/repository-factory';
 import {Repositories} from '@/lib/repository/repositories';
 import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
-import {StreamTokenEstimator} from '@/lib/service/chat/stream-token-estimator';
+import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 import {ServiceFactory} from '@/lib/service/service-factory';
 import {Services} from '@/lib/service/services';
 import mobilePackage from '../../package.json';

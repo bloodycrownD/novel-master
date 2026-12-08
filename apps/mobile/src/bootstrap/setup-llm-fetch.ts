@@ -21,7 +21,7 @@ import {NativeModules} from 'react-native';
 import {DebugFetch, LlmSseTransport, Registry} from '@novel-master/core/llm-protocol';
 import {LogFactory} from '@novel-master/core/log';
 import {NativeSse, type LlmSseNativeModule} from '@novel-master/llm-sse-native/native';
-import {LlmNativeFetchShim, type LlmNativeRequestDeps} from '@/lib/service/providers/llm-native-fetch-shim';
+import {LlmNativeFetchShim, type LlmNativeRequestDeps} from '@/lib/platform/llm-native-fetch-shim';
 
 const log = LogFactory.create('llm.sse-native');
 

@@ -12,9 +12,9 @@ import type {
 import {  ToolRunner  } from "@/internal/domain/manager/tool/tool-runner.manager.js";
 import {  ToolRegistry  } from "@/internal/domain/component/tool/tool-registry.js";
 import {  Result  } from "@/internal/errors/either.js";
-import type { AgentRegistryService } from "@/api/service/agent/port.js";
-import type { MessageService } from "@/api/service/chat/port.js";
-import type { SessionService } from "@/api/service/chat/port.js";
+import type { AgentRegistryService } from "@/api/service/agent/port/agent-registry.port.js";
+import type { MessageService } from "@/api/service/chat/port/message.port.js";
+import type { SessionService } from "@/api/service/chat/port/session.port.js";
 
 const generalDef: AgentDefinition = {
     name: "general",

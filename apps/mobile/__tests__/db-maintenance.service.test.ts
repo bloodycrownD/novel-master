@@ -13,7 +13,7 @@
  * 真机 RN 环境难入 Jest，照 db-backup.service.test.ts 的全模块 mock 版式。
  */
 import {AbortRegistryFactory} from '@novel-master/core/abort';
-import {createStorageService} from '@/lib/service/storage/storage.service';
+import {createStorageService} from '@/lib/service/storage/impl/storage.service';
 
 // 经存储服务取维护成员（维护实现住在存储服务里，这是它唯一的装配入口）。
 const createDbMaintenanceService = (deps: {conn: unknown; abortRegistry: unknown}) => createStorageService(deps as never).maintenance;

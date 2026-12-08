@@ -73,7 +73,7 @@ import type {
     TranscriptSkillRef,
     TranscriptStreamingMessage,
     TranscriptToolView,
-} from '@/lib/service/chat/ChatTranscriptBridge';
+} from '@/lib/logic/chat/ChatTranscriptBridge';
 import {ChatConversationBridge, CONVERSATION_BRIDGE_V, type ConversationHostMessage} from '@/lib/hooks/chat/ChatConversationBridge';
 import {EnrichTranscriptRows} from '@/lib/hooks/chat/enrich-transcript-rows';
 import {HostThemeMapping} from '@/lib/logic/webview-host/host-theme-from-tokens';
@@ -85,8 +85,8 @@ import {EMPTY_STREAMING_ROWS, EMPTY_STREAM_ROW_IDS, TranscriptStreamProjection} 
 import {CHAT_TRANSCRIPT_WEBVIEW_PACKAGE_ID} from '@/lib/logic/webview-host/chat-transcript/uri';
 import {WebviewAssetUri} from '@/lib/platform/webview-asset-uri';
 import {WebviewThemeInject} from '@/lib/logic/webview-host/webview-theme-inject';
-import {ChatTranscriptTelemetry} from '@/lib/service/chat/chat-transcript-telemetry';
-import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/lib/service/chat/chat-transcript-scroll-cache';
+import {ChatTranscriptTelemetry} from '@/lib/logic/chat/chat-transcript-telemetry';
+import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/lib/logic/chat/chat-transcript-scroll-cache';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {StreamTailHtml} from '../../lib/logic/chat/prepare-stream-tail-html';
 import {BlockSplit} from '@/web/chat-transcript/stream/block-split';
@@ -99,11 +99,11 @@ import {
 import {AppLog} from '@/lib/platform/app-log';
 import {coreT} from '@/i18n/core';
 import {TranscriptLabelsFactory} from '../../lib/logic/chat/transcript-labels';
-import {StreamWireQueue, type StreamWireChunk} from '@/lib/service/chat/stream-wire-queue';
+import {StreamWireQueue, type StreamWireChunk} from '@/lib/logic/chat/stream-wire-queue';
 import {CHAT_TRANSCRIPT_SELECTION_MENU_ITEMS} from '../../lib/logic/chat/chat-transcript-selection-menu';
-import type {ChatTranscriptWebViewHandle} from '@/lib/service/chat/ChatTranscriptWebViewHandle';
+import type {ChatTranscriptWebViewHandle} from '@/lib/logic/chat/ChatTranscriptWebViewHandle';
 
-export type {ChatTranscriptWebViewHandle} from '@/lib/service/chat/ChatTranscriptWebViewHandle';
+export type {ChatTranscriptWebViewHandle} from '@/lib/logic/chat/ChatTranscriptWebViewHandle';
 
 const log = AppLog.create('chat.transcript-host');
 

@@ -67,7 +67,7 @@ import { DEFAULT_AGENT_MAX_STEPS } from "@/internal/domain/component/agent/agent
 const log = LogFactory.create("agent.runner");
 
 /**
- * Agent runner 的运行入参（原 api/service/agent/port.js 随迁；`AgentRunner` 端口接口随裁定二降级删除，本类即实现与契约本体）。
+ * Agent runner 的运行入参（原 api/service/agent/port 随迁；`AgentRunner` 端口接口随裁定二降级删除，本类即实现与契约本体）。
  */
 export interface AgentRunOptions {
     readonly definition: AgentDefinition;

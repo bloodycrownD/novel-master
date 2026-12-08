@@ -1,4 +1,4 @@
-import {CHAT_TRANSCRIPT_TELEMETRY_ENABLED, ChatTranscriptTelemetry} from '@/lib/service/chat/chat-transcript-telemetry'
+import {CHAT_TRANSCRIPT_TELEMETRY_ENABLED, ChatTranscriptTelemetry} from '@/lib/logic/chat/chat-transcript-telemetry'
 
 describe('chat-transcript-telemetry', () => {
     const infoSpy = jest

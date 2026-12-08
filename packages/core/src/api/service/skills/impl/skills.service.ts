@@ -17,7 +17,7 @@ import type { AppError } from "@/internal/errors/app-error.js";
 import type { Result } from "@/internal/errors/either.js";
 import type { Outcome } from "@/internal/errors/outcome.js";
 import { SkillsManager } from "@/internal/domain/manager/skills/skills.manager.js";
-import type { SkillService } from "../port.js";
+import type { SkillService } from "../port/skill.port.js";
 
 export class SkillsService implements SkillService {
     constructor(private readonly manager: SkillsManager) {}

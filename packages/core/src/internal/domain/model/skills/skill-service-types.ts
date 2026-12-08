@@ -1,5 +1,5 @@
 /**
- * SkillService 数据类型（变更点 4 契约搬家：接口在 service/skills/port，数据类型归 model）。
+ * SkillService 数据类型（变更点 4 契约搬家：接口在 service/skills/port/skill.port，数据类型归 model）。
  *
  * @module domain/model/skills/skill-service-types
  */

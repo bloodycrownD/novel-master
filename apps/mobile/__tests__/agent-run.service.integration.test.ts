@@ -3,7 +3,7 @@ import {AppErrorOps} from '@novel-master/core/errors';
 import {ErrorMessage} from '@novel-master/core/i18n';
 
 import {coreT} from '@/i18n/core';
-import {AgentRunService} from '@/lib/service/agents/agent-run.service'
+import {AgentRunService} from '@/lib/service/agents/port/agent-run.port'
 
 function baseRuntime(overrides: Partial<any> = {}) {
     return {

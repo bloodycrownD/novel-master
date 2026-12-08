@@ -26,7 +26,7 @@ jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({status: 'ready'}),
 }));
 
-import {createAppearanceService} from '@/lib/service/appearance/appearance.service';
+import {createAppearanceService} from '@/lib/service/appearance/impl/appearance.service';
 import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
 import {Services} from '@/lib/service/services';
 import type {ServiceSet} from '@/lib/service/service-set.port';

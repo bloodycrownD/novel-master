@@ -17,9 +17,9 @@ import type {
 import {  AgentTools  } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 import {  ToolRegistry  } from "@/internal/domain/component/tool/tool-registry.js";
 import {  BuiltinTools  } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import type { AgentRegistryService } from "@/api/service/agent/port.js";
-import type { MessageService } from "@/api/service/chat/port.js";
-import type { SessionService } from "@/api/service/chat/port.js";
+import type { AgentRegistryService } from "@/api/service/agent/port/agent-registry.port.js";
+import type { MessageService } from "@/api/service/chat/port/message.port.js";
+import type { SessionService } from "@/api/service/chat/port/session.port.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 
 const generalDef: AgentDefinition = {

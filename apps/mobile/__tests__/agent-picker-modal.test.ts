@@ -1,5 +1,5 @@
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
-import {createAgentsService} from '@/lib/service/agents/agents.service'
+import {createAgentsService} from '@/lib/service/agents/impl/agents.service'
 
 const mockSetCurrentAgentId = jest.fn(async () => undefined);
 const mockGetCurrentAgentId = jest.fn(

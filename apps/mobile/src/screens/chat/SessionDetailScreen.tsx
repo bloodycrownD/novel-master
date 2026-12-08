@@ -26,7 +26,7 @@ import {MessagesService} from '@/lib/service/chat/messages.service';
 import {SessionsApi} from '@/lib/service/chat/sessions.service';
 import {AgentPickerModal} from '@/components/agents/AgentPickerModal';
 import {ModelPickerModal} from '@/components/provider/ModelPickerModal';
-import {AGENT_LOCK_TOAST_STATEMENT, AGENT_RESELECT_HINT, ChatAgentMeta, MODEL_LOCK_TOAST} from '@/lib/service/chat/chat-agent-meta';
+import {AGENT_LOCK_TOAST_STATEMENT, AGENT_RESELECT_HINT, ChatAgentMeta, MODEL_LOCK_TOAST} from '@/lib/logic/chat/chat-agent-meta';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';

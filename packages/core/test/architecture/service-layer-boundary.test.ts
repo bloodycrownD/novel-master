@@ -8,7 +8,7 @@
  *    BOOTSTRAP_ASSEMBLY_ALLOWED 逐条登记（账外即红、账内条目失效也红）；domain 四层与
  *    infra 不在白名单范围（绝对禁止）——阶段一的绝对规则（缺口 D 处置）保持不变；
  * ③ 仓储（internal/domain/repo/**）禁引管理器/服务；
- * ④ 服务实现不得调用另一服务——「另一服务」按服务形态声明判定（api/service/<域>/port.ts 的
+ * ④ 服务实现不得调用另一服务——「另一服务」按服务形态声明判定（api/service/<域>/port/ 下 *.port.ts 的
  *    接口、impl/*.service.ts 的类，与结构②③的布局同口径），检测走 TypeScript 编译器类型解析：
  *    this 自调用与文件内本地窄结构类型不算（与方案 §0 的窄切片先例同口径），SessionKkvService
  *    归位 repo port 后按仓储读口放行。阶段二清偿了跨域账（消息/会话/技能/偏好改打管理器）；
@@ -89,7 +89,7 @@ function isApiFaceTarget(targetRel: string): boolean {
 const BOOTSTRAP_ASSEMBLY_ALLOWED = new Set([
     // agent 工厂：装配 agent 注册表管理器（裁定五下沉：结构满足端口，应用侧类型不变，
     // 白名单里的 impl 引用随门面消失删除）与 tokenizer/压缩的 retained 服务单例。
-    "internal/bootstrap/agent/agent-service-factory.ts -> @/api/service/agent/port.js",
+    "internal/bootstrap/agent/agent-service-factory.ts -> @/api/service/agent/port/agent-registry.port.js",
     "internal/bootstrap/agent/agent-service-factory.ts -> @/api/service/tokenizer/impl/prompt-usage.service.js",
     "internal/bootstrap/agent/agent-service-factory.ts -> @/api/service/tokenizer/impl/last-prompt-usage.service.js",
     "internal/bootstrap/agent/agent-service-factory.ts -> @/api/service/compaction-conditions/impl/run-compaction.service.js",
@@ -103,30 +103,35 @@ const BOOTSTRAP_ASSEMBLY_ALLOWED = new Set([
     "internal/bootstrap/chat/chat-service-factory.ts -> @/api/service/chat/impl/usage-stats.service.js",
     "internal/bootstrap/chat/chat-service-factory.ts -> @/api/service/chat/impl/message-transcript-effects.service.js",
     "internal/bootstrap/chat/chat-service-factory.ts -> @/api/service/chat/impl/user-vfs-turn.service.js",
-    "internal/bootstrap/chat/chat-service-factory.ts -> @/api/service/chat/port.js",
+    "internal/bootstrap/chat/chat-service-factory.ts -> @/api/service/chat/port/message.port.js",
+    "internal/bootstrap/chat/chat-service-factory.ts -> @/api/service/chat/port/project.port.js",
+    "internal/bootstrap/chat/chat-service-factory.ts -> @/api/service/chat/port/usage-stats.port.js",
+    "internal/bootstrap/chat/chat-service-factory.ts -> @/api/service/chat/port/message-transcript-effects.port.js",
+    "internal/bootstrap/chat/chat-service-factory.ts -> @/api/service/chat/port/user-vfs-turn.port.js",
     // 压缩条件工厂：ProviderModelService 端口类型 + token 用量写口单例。
-    "internal/bootstrap/compaction-conditions/compaction-factory.ts -> @/api/service/provider/port.js",
+    "internal/bootstrap/compaction-conditions/compaction-factory.ts -> @/api/service/provider/port/provider-model.port.js",
     "internal/bootstrap/compaction-conditions/compaction-factory.ts -> @/api/service/tokenizer/impl/prompt-usage.service.js",
     // kkv 工厂：装配保留服务 DefaultKkvService。
     "internal/bootstrap/kkv/create-kkv-service.ts -> @/api/service/kkv/impl/kkv.service.js",
     // 偏好工厂：门面（应用消费）+ 端口类型；管理器经同文件 createPersistentPreferencesManager 产出。
     "internal/bootstrap/persistent-preferences/create-persistent-preferences.ts -> @/api/service/persistent-preferences/impl/persistent-preferences.service.js",
-    "internal/bootstrap/persistent-preferences/create-persistent-preferences.ts -> @/api/service/persistent-preferences/port.js",
+    "internal/bootstrap/persistent-preferences/create-persistent-preferences.ts -> @/api/service/persistent-preferences/port/persistent-preferences.port.js",
     // provider 工厂：装配 provider 管理器（裁定五下沉：impl 引用随门面消失删除，
     // 白名单余 provider-model 门面与端口类型）。
     "internal/bootstrap/provider/provider-service-factory.ts -> @/api/service/provider/impl/provider-model.service.js",
-    "internal/bootstrap/provider/provider-service-factory.ts -> @/api/service/provider/port.js",
+    "internal/bootstrap/provider/provider-service-factory.ts -> @/api/service/provider/port/provider.port.js",
+    "internal/bootstrap/provider/provider-service-factory.ts -> @/api/service/provider/port/provider-model.port.js",
     // session-fs 工厂：装配保留服务（回滚已降管理器，工厂只传 deps）。
     "internal/bootstrap/session-fs/create-session-fs-service.ts -> @/api/service/session-fs/impl/session-fs.service.js",
-    "internal/bootstrap/session-fs/create-session-fs-service.ts -> @/api/service/session-fs/port.js",
+    "internal/bootstrap/session-fs/create-session-fs-service.ts -> @/api/service/session-fs/port/session-fs.port.js",
     // session-run-state 工厂：端口类型（实现是仓储形态，见裁定三）。
-    "internal/bootstrap/session-run-state/create-session-run-state-service.ts -> @/api/service/session-run-state/port.js",
+    "internal/bootstrap/session-run-state/create-session-run-state-service.ts -> @/api/service/session-run-state/port/session-run-state.port.js",
     // skills 工厂：门面（应用消费）+ 端口类型；管理器经同文件 createManager 产出（bootstrap 直调共用）。
     "internal/bootstrap/skills/create-skills-service.ts -> @/api/service/skills/impl/skills.service.js",
-    "internal/bootstrap/skills/create-skills-service.ts -> @/api/service/skills/port.js",
+    "internal/bootstrap/skills/create-skills-service.ts -> @/api/service/skills/port/skill.port.js",
     // smart-sort-rule 工厂：装配保留服务与端口类型。
     "internal/bootstrap/smart-sort-rule/create-smart-sort-rule.service.ts -> @/api/service/smart-sort-rule/impl/smart-sort-rule.service.js",
-    "internal/bootstrap/smart-sort-rule/create-smart-sort-rule.service.ts -> @/api/service/smart-sort-rule/port.js",
+    "internal/bootstrap/smart-sort-rule/create-smart-sort-rule.service.ts -> @/api/service/smart-sort-rule/port/smart-sort-rule.port.js",
     // workplace 工厂：直接产出管理器实例（消费面声明在 model 层全量接口上），无 api/service 引用——
     // 本条占位注释说明其缺席是设计内；工厂若未来引 api/service 须在此登记。
 ]);
@@ -206,11 +211,11 @@ const REPO_DOWNWARD_DEBT = new Map<string, string>([
 
 // —— ④ 服务实现调另一服务（编译器版） ——
 
-/** 服务形态声明：api/service/<域>/port.ts 的接口、impl/*.service.ts 的类（结构②③布局同口径）。 */
+/** 服务形态声明：api/service/<域>/port/ 下 *.port.ts 的接口、impl/*.service.ts 的类（结构②③布局同口径）。 */
 function isServiceFormDecl(targetRel: string, decl: ts.Declaration): boolean {
     const m = targetRel.match(/^api\/service\/([^/]+)\/(.*)$/);
     if (m == null) return false;
-    if (m[2] === "port.ts") return ts.isInterfaceDeclaration(decl);
+    if (m[2].startsWith("port/") && m[2].endsWith(".port.ts")) return ts.isInterfaceDeclaration(decl);
     if (m[2].startsWith("impl/") && targetRel.endsWith(".service.ts")) return ts.isClassDeclaration(decl);
     return false;
 }
@@ -365,7 +370,7 @@ describe("服务层边界守卫（服务降级阶段二目标态）", () => {
         assert.equal(
             unexpected.length,
             0,
-            `服务实现出现账外服务调服务（${actualKeys.length} 个键）：\n${unexpectedReport}\n——「另一服务」= port.ts 接口 / impl 类（this 自调用与文件内本地窄结构不算，SessionKkvService 归位 repo port 后按仓储读口放行）；确属存量的，在 SERVICE_CALL_DEBT 登记键并带理由`,
+            `服务实现出现账外服务调服务（${actualKeys.length} 个键）：\n${unexpectedReport}\n——「另一服务」= port/*.port.ts 接口 / impl 类（this 自调用与文件内本地窄结构不算，SessionKkvService 归位 repo port 后按仓储读口放行）；确属存量的，在 SERVICE_CALL_DEBT 登记键并带理由`,
         );
         assert.equal(
             stale.length,
@@ -442,11 +447,11 @@ describe("守卫有牙（夹具）", () => {
 
     it("④：服务实现调另一服务（port 接口 / impl 类，跨域与同域都算）被报出；仓储读口、this 自调用、文件内窄结构放行", () => {
         const root = fixtureRoot({
-            "api/service/beta/port.ts": "export interface BService { hello(): string }",
-            "api/service/alpha/port.ts": "export interface AlphaHelper { ping(): string }",
+            "api/service/beta/port/beta.port.ts": "export interface BService { hello(): string }",
+            "api/service/alpha/port/alpha.port.ts": "export interface AlphaHelper { ping(): string }",
             "internal/domain/repo/r/port/r.port.ts": "export interface RRepo { get(): number }",
-            "api/service/alpha/impl/a.service.ts": `import type { BService } from "../../beta/port.js";
-import type { AlphaHelper } from "../port.js";
+            "api/service/alpha/impl/a.service.ts": `import type { BService } from "../../beta/port/beta.port.js";
+import type { AlphaHelper } from "../port/alpha.port.js";
 import type { RRepo } from "../../../internal/domain/repo/r/port/r.port.js";
 
 interface NarrowDeps { hello(): string }

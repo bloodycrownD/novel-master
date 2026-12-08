@@ -22,7 +22,7 @@ import type {
 } from "../../src/internal/domain/component/effective-skills/effective-skills.js";
 import type {
     SkillService,
-} from "../../src/api/service/skills/port.js";
+} from "../../src/api/service/skills/port/skill.port.js";
 import {  AgentTurnRunner  } from "../../src/api/service/agent/impl/run-agent-turn.service.js";
 import {  AgentTools  } from "../../src/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 import type { AgentDefinition } from "../../src/internal/domain/model/agent/agent-definition.js";

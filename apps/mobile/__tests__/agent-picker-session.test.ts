@@ -1,5 +1,5 @@
 import {describe, expect, it, jest} from '@jest/globals';
-import {createAgentsService} from '@/lib/service/agents/agents.service'
+import {createAgentsService} from '@/lib/service/agents/impl/agents.service'
 
 // core 移除 workspace 回退层后，SessionAgentConfig = { agentId, modelId? }。
 function mockRuntime(sessionAgentConfig: {agentId: string; modelId?: string}) {

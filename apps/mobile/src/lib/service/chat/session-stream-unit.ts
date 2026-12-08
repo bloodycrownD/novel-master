@@ -53,11 +53,11 @@ import type {StreamTokenSource} from '@novel-master/core/session-run-state';
 import type {TokenRateSampler} from '@novel-master/core/format';
 import {CHARACTERS_PER_TOKEN_RATIO} from '@novel-master/core/tokenizer';
 import {LogFactory} from '@novel-master/core/log';
-import type {StreamWireChunk, StreamWireKind} from './stream-wire-queue';
-import {StreamWireQueue} from './stream-wire-queue';
-import {StreamApplyBuffer} from './stream-apply-buffer';
-import {SessionViewCache} from './chat-session-view-cache';
-import {MessagePaging} from './message-paging';
+import type {StreamWireChunk, StreamWireKind} from '../../logic/chat/stream-wire-queue';
+import {StreamWireQueue} from '../../logic/chat/stream-wire-queue';
+import {StreamApplyBuffer} from '../../logic/chat/stream-apply-buffer';
+import {SessionViewCache} from '../../logic/chat/chat-session-view-cache';
+import {MessagePaging} from '../../logic/chat/message-paging';
 
 /** 单元侧日志 scope（detail 只放 id/status/err，正文永不进日志）。 */
 const log = LogFactory.create('chat.stream-unit');

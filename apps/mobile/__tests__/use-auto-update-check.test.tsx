@@ -34,7 +34,7 @@ jest.mock('@/ui/toast/toast-context', () => ({
 
 // 更新检查经注册表取：服务是真实实现，偏好 store 与网络检查是上面的 mock。
 jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({updates: jest.requireActual('@/lib/service/updates/updates.service').createUpdatesService({store: mockStore})})},
+    Services: {get: () => ({updates: jest.requireActual('@/lib/service/updates/impl/updates.service').createUpdatesService({store: mockStore})})},
 }));
 
 jest.mock('@/lib/service/updates/check-for-updates', () => {

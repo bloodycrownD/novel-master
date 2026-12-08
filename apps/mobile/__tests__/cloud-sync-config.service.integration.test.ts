@@ -6,7 +6,7 @@
  */
 import {AppError, Result} from '@novel-master/core/errors';
 import {CLOUD_SYNC_SECRET_REF, createCloudSyncConfigStore} from '@/lib/service/cloud-sync/cloud-sync-config.store';
-import {createCloudSyncService} from '@/lib/service/cloud-sync/cloud-sync.service';
+import {createCloudSyncService} from '@/lib/service/cloud-sync/impl/cloud-sync.service';
 import {AbortRegistryFactory} from '@novel-master/core/abort';
 import type {CloudSyncServiceDeps} from '@/lib/service/cloud-sync/cloud-sync-coordinator';
 

@@ -1,5 +1,5 @@
 import {describe, expect, it} from '@jest/globals';
-import {type StreamWireChunk, StreamWireQueue} from '@/lib/service/chat/stream-wire-queue'
+import {type StreamWireChunk, StreamWireQueue} from '@/lib/logic/chat/stream-wire-queue'
 
 describe('stream-wire-queue', () => {
     it('think A → text B → think C 保序', () => {

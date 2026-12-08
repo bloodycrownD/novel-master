@@ -34,13 +34,13 @@ jest.mock('@/lib/manager/startup-cleanup.manager', () => ({
 jest.mock('@novel-master/core/session-run-state', () => ({
     createSessionRunStateService: jest.fn(() => ({})),
 }));
-jest.mock('@/lib/service/chat/stream-token-estimator', () => ({
+jest.mock('@/lib/logic/chat/stream-token-estimator', () => ({
     StreamTokenEstimator: {primeModelHint: jest.fn(), createForSession: jest.fn()},
 }));
 jest.mock('@/lib/app-toast', () => ({
     AppToast: {show: jest.fn()},
 }));
-jest.mock('@/lib/service/mcp/mcp.service', () => ({
+jest.mock('@/lib/service/mcp/impl/mcp.service', () => ({
     createMcpService: jest.fn(() => ({oauth: {listen: jest.fn(() => () => undefined)}})),
 }));
 jest.mock('@/lib/repository/impl/ui-pref.repository', () => ({

@@ -18,7 +18,7 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
-import {ChatAgentMeta} from '../src/lib/service/chat/chat-agent-meta'
+import {ChatAgentMeta} from '../src/lib/logic/chat/chat-agent-meta'
 
 // useSessionList 的聚焦重拉走 @react-navigation 的 useFocusEffect：容器外的
 // hook 挂法不触发 focus（与真实容器外行为一致），挂载拉取由 scope 的 mount
@@ -27,7 +27,7 @@ jest.mock('@react-navigation/native', () => ({
     useFocusEffect: () => undefined,
 }));
 
-jest.mock('../src/lib/service/chat/chat-agent-meta', () => {
+jest.mock('../src/lib/logic/chat/chat-agent-meta', () => {
     const legacy = {
     loadChatAgentMeta: jest.fn(),
 };

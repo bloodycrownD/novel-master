@@ -25,7 +25,7 @@ import { Registry } from "@/internal/domain/repo/llm/registry.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
 import { ApplicationModelId } from "@/internal/domain/component/provider/application-model-id.js";
 import type { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
-import type { ProviderModelService } from "../port.js";
+import type { ProviderModelService } from "../port/provider-model.port.js";
 
 interface DefaultProviderModelServiceDeps {
     readonly providers: ProviderManager;

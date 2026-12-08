@@ -22,7 +22,7 @@ import {  CurrentPromptTokens, sessionApiPromptTokenCache  } from "@novel-master
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
 import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
 import {  type VfsService  } from "@novel-master/core/vfs";
-import type { MessageService } from "../../src/api/service/chat/port.js";
+import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";
 import {  chunkCountingFakeFactory, mountTokenizerRegistryForTests  } from "../helpers/mount-tokenizer-registry-for-tests.js";

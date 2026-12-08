@@ -8,7 +8,7 @@ import {SkillToolRefResolver, VfsToolFilePath} from '@novel-master/core/chat';
 import type {SkillToolRef} from '@novel-master/core/chat';
 import {Text} from '@novel-master/core/common';
 import {coreT} from '@/i18n/core';
-import type {TranscriptRow} from '../../../lib/service/chat/ChatTranscriptBridge';
+import type {TranscriptRow} from '../../../lib/logic/chat/ChatTranscriptBridge';
 
 export interface ToolCallView {
     readonly toolUseId: string;

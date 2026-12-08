@@ -41,7 +41,7 @@ import {coreT} from '@/i18n/core';
 import {ComposerSendPolicy, AttachmentScanner, type MessageAttachment} from '@novel-master/core/chat';
 import {assert} from '@novel-master/core/common';
 import {ABORT_KEY} from '@novel-master/core/abort';
-import type {AgentRunScope} from '@/lib/service/agents/agent-run.service';
+import type {AgentRunScope} from '@/lib/service/agents/port/agent-run.port';
 import {AnnotateDraftService} from '@/lib/service/chat/annotate-draft.service';
 import {MessagesService} from '@/lib/service/chat/messages.service';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';

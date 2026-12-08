@@ -12,7 +12,7 @@
  */
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {type ChatLinkProbeVfs, ChatLinkNav} from '@/lib/service/chat/chat-link-nav'
+import {type ChatLinkProbeVfs, ChatLinkNav} from '@/lib/logic/chat/chat-link-nav'
 
 const rnSrc = (rel: string) =>
     readFileSync(join(__dirname, '../src', rel), 'utf8');

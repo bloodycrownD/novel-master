@@ -31,16 +31,16 @@ const BUSINESS_BASELINE: Readonly<Record<string, number>> = {
     'src/components/app/novel-master-context.tsx': 1,
     'src/screens/providers/ProviderCreateScreen.tsx': 1,
     'src/lib/hooks/chat/useChatTabMessageActions.ts': 1,
-    'src/lib/service/agents/agent-run.service.ts': 1,
+    'src/lib/service/agents/port/agent-run.port.ts': 1,
     'src/lib/service/chat/chat-prompt-tokens.service.ts': 10,
-    'src/lib/service/chat/chat-transcript-telemetry.ts': 1,
+    'src/lib/logic/chat/chat-transcript-telemetry.ts': 1,
     'src/lib/service/cloud-sync/cloud-sync-progress-log.ts': 1,
-    'src/lib/service/chat/run-state-writethrough.ts': 1,
+    'src/lib/logic/chat/run-state-writethrough.ts': 1,
     'src/lib/service/chat/session-prompt-input.service.ts': 5,
     'src/lib/service/vfs/user-vfs-turn.service.ts': 1,
     'src/lib/repository/impl/ui-pref.repository.ts': 1,
     'src/lib/service/chat/composer-draft.service.ts': 1,
-    'src/lib/service/appearance/appearance.service.ts': 1,
+    'src/lib/service/appearance/impl/appearance.service.ts': 1,
 };
 
 /** 业务文件（白名单之外）裸 console 总预算（当前实际 30 处）。 */

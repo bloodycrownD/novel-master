@@ -14,7 +14,7 @@ import { SmartSortRuleSchema, type CreateSmartSortRuleInput, type UpdateSmartSor
 import type { SmartSortRuleRepository } from "@/internal/domain/repo/smart-sort-rule/port/smart-sort-rule.port.js";
 import type { CompiledSmartSortRule } from "@/internal/domain/component/workplace/smart-sort.js";
 import type { SmartSortRuleMoveTarget } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-service-types.js";
-import type { SmartSortRuleService } from "../port.js";
+import type { SmartSortRuleService } from "../port/smart-sort-rule.port.js";
 
 /** resetDefaults 重灌用的内置 seed 行（结构兼容 bootstrap 常量）。 */
 interface SmartSortBuiltinSeedRow {

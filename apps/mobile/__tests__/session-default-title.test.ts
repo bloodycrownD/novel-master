@@ -1,4 +1,4 @@
-import {SessionDefaultTitle} from '@/lib/service/chat/session-default-title'
+import {SessionDefaultTitle} from '@/lib/logic/chat/session-default-title'
 
 describe('nextDefaultSessionTitle', () => {
     it('returns 新会话1 when no numbered titles exist', () => {

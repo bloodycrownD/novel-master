@@ -4,8 +4,8 @@ import type {
     SessionService,
 } from '@novel-master/core/chat';
 import {Result, type AppError} from '@novel-master/core/errors';
-import {SessionViewCache} from '@/lib/service/chat/chat-session-view-cache';
-import {ChatTranscriptScrollCache} from '@/lib/service/chat/chat-transcript-scroll-cache';
+import {SessionViewCache} from '@/lib/logic/chat/chat-session-view-cache';
+import {ChatTranscriptScrollCache} from '@/lib/logic/chat/chat-transcript-scroll-cache';
 import {ProjectLifecycleManager} from '@/lib/manager/project-lifecycle.manager';
 import {RepositoryFactory} from '@/lib/repository/repository-factory';
 import type {

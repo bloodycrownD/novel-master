@@ -64,7 +64,7 @@ jest.mock('@/lib/service/services', () => ({
     Services: {
         // 取用时才建服务：jest.mock 工厂在 import 阶段执行，早于上面几个 mock 常量的初始化。
         get: () => ({
-            chatConfig: jest.requireActual('@/lib/service/chat-config/chat-config.service').createChatConfigService({preferences: mockRuntime.preferences, compaction: mockRuntime.compactionConditions, store: mockAppUi}),
+            chatConfig: jest.requireActual('@/lib/service/chat-config/impl/chat-config.service').createChatConfigService({preferences: mockRuntime.preferences, compaction: mockRuntime.compactionConditions, store: mockAppUi}),
         }),
     },
 }));

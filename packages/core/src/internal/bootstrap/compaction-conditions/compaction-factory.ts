@@ -14,7 +14,7 @@ import { DEFAULT_HIDE_START_DEPTH } from "@/internal/domain/model/compaction-con
 import type { TokenizerFamilyRegistry } from "@/internal/domain/repo/tokenizer/port/tokenizer-family-registry.port.js";
 import { AppError } from "@/internal/errors/app-error.js";
 import { Result } from "@/internal/errors/either.js";
-import type { ProviderModelService } from "@/api/service/provider/port.js";
+import type { ProviderModelService } from "@/api/service/provider/port/provider-model.port.js";
 import { PromptTokenUsage } from "@/api/service/tokenizer/impl/prompt-usage.service.js";
 import { createKkvService } from "@/internal/bootstrap/kkv/create-kkv-service.js";
 import { DefaultCompactionConditionsStore } from "@/internal/domain/repo/compaction-conditions/impl/compaction-conditions-store.repository.js";

@@ -29,7 +29,7 @@ import {Result, AppError} from '@novel-master/core/errors';
 import {MobileSksp} from './mobile-sksp';
 import {LlmFetchSetup} from './setup-llm-fetch';
 import {McpRuntimeFactory} from './mcp-slice';
-import {McpRequestAdapter} from '@/lib/service/mcp/mcp-request-adapter';
+import {McpRequestAdapter} from '@/lib/platform/mcp-request-adapter';
 import {rollbackTimingLog} from '@/lib/platform/run-timing';
 import {YieldQuantum} from '@/lib/platform/yield-quantum';
 import type {MobileRuntimeCore} from '@/lib/manager/runtime.port';

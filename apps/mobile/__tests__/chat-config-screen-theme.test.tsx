@@ -111,7 +111,7 @@ jest.mock('@/lib/service/services', () => ({
         get: () => ({
             providers: {state: {getCurrentModelId: mockGetCurrentModelId}, modelLabelText: mockModelLabel},
             agents: {currentDisplayLabel: mockCurrentDisplayLabel},
-            chatConfig: jest.requireActual('@/lib/service/chat-config/chat-config.service').createChatConfigService({preferences: mockRuntime.preferences, compaction: mockRuntime.compactionConditions, store: mockAppUi}),
+            chatConfig: jest.requireActual('@/lib/service/chat-config/impl/chat-config.service').createChatConfigService({preferences: mockRuntime.preferences, compaction: mockRuntime.compactionConditions, store: mockAppUi}),
             notifications: {setResidentEnabled: jest.fn().mockResolvedValue(undefined), ensurePermission: jest.fn().mockResolvedValue(true), getPermissionStatus: jest.fn().mockResolvedValue('authorized'), requestPermissionManually: jest.fn().mockResolvedValue('authorized')},
         }),
     },

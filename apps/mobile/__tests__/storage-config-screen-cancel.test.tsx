@@ -15,7 +15,7 @@ import {join} from 'path';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {ABORT_KEY, AbortError, AbortRegistryFactory} from '@novel-master/core/abort';
-import {createStorageService} from '@/lib/service/storage/storage.service';
+import {createStorageService} from '@/lib/service/storage/impl/storage.service';
 import {Services} from '@/lib/service/services';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {StorageConfigScreen} from '@/screens/storage/StorageConfigScreen';

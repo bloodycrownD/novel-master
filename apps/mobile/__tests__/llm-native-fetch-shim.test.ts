@@ -20,7 +20,7 @@
  */
 
 import {NativeSseAbortError, NativeSseTransportError} from '@novel-master/llm-sse-native';
-import {LLM_NATIVE_FETCH_CALL_TIMEOUT_MS, type LlmNativeRequestDeps, type LlmNativeRequestFn, LlmNativeFetchShim} from '../src/lib/service/providers/llm-native-fetch-shim';
+import {LLM_NATIVE_FETCH_CALL_TIMEOUT_MS, type LlmNativeRequestDeps, type LlmNativeRequestFn, LlmNativeFetchShim} from '../src/lib/platform/llm-native-fetch-shim';
 
 /** 测试里把依赖绑成 fetch 形状（与装配点 setup-llm-fetch.ts 的那一行包装同形）。 */
 const bindNativeFetch = (deps: LlmNativeRequestDeps): typeof globalThis.fetch => ((input, init) => LlmNativeFetchShim.performRequest(deps, input, init)) as unknown as typeof globalThis.fetch;

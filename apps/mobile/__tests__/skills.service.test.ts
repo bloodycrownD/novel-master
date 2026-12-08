@@ -4,8 +4,8 @@
  */
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import {Result} from '@novel-master/core/errors';
-import type {SkillsServiceDeps} from '@/lib/service/skills/skills.service';
-import {createSkillsService} from '@/lib/service/skills/skills.service';
+import type {SkillsServiceDeps} from '@/lib/service/skills/port/skills.port';
+import {createSkillsService} from '@/lib/service/skills/impl/skills.service';
 
 const mockExportBytes = jest.fn();
 jest.mock('@/lib/repository/repositories', () => ({

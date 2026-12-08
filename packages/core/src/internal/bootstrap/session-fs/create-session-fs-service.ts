@@ -12,7 +12,7 @@ import { MessageCheckpointFactory } from "@/internal/bootstrap/message-checkpoin
 import { VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";
 import type { RollbackProbe } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
 import { DefaultSessionFsService } from "@/api/service/session-fs/impl/session-fs.service.js";
-import type { SessionFsService } from "@/api/service/session-fs/port.js";
+import type { SessionFsService } from "@/api/service/session-fs/port/session-fs.port.js";
 
 /**
  * {@link SessionFsServiceFactory.create} 可选装配项（均缺省 = 现状行为）。

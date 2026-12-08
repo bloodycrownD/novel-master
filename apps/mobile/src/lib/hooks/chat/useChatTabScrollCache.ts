@@ -2,7 +2,7 @@
  * Chat tab scroll cache helpers（chat-webview-unify Step 8：legacy 双引擎分流已退役）。
  *
  * 退役前这里做的是「双引擎分流」：按 `useWebviewTranscript` 在
- * `chat-list-scroll-cache`（v1，legacy RN FlatList 语义：offsetY 是「距底部距离」）
+ * v1 缓存（legacy RN FlatList 语义：offsetY 是「距底部距离」；文件已删）
  * 与 `chat-transcript-scroll-cache`（v2，WebView 前向 DOM 语义）之间选一边读、
  * 选一边写，读到 v1 时还会发一条 `legacy_cache_discarded` 遥测。
  *
@@ -14,8 +14,8 @@
  * - `legacy_cache_discarded` 遥测分支随之删除：没有「读错版本」这回事了。
  */
 import {useCallback} from 'react';
-import type {ChatTranscriptScrollSnapshot} from '@/lib/service/chat/ChatTranscriptBridge';
-import {ChatTranscriptScrollCache} from '@/lib/service/chat/chat-transcript-scroll-cache';
+import type {ChatTranscriptScrollSnapshot} from '@/lib/logic/chat/ChatTranscriptBridge';
+import {ChatTranscriptScrollCache} from '@/lib/logic/chat/chat-transcript-scroll-cache';
 
 type UseChatTabScrollCacheParams = {
     projectId: string | undefined;

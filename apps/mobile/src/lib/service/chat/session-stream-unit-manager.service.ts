@@ -60,7 +60,7 @@
  * - requestStreamReset(sessionId)：广播 reset-stream 控制消息（消息操作后
  *   清流式显示的屏幕驱动入口）。
  *
- * Step 7 新增：收尾校准探针接线（lib/service/chat/run-finish-calibration-probe，
+ * Step 7 新增：收尾校准探针接线（lib/logic/chat/run-finish-calibration-probe，
  * 自旧 use-run-resume-probe 收尾方向迁入的最小版）——低频轮询 + 前台回焦
  * 校准「running 单元 + registry 无注册」的悬挂现场（终态事件丢失兜底），
  * 走 finishRun('failed') 等效收尾；starting 单元不参与（runId 未回填，
@@ -107,18 +107,18 @@ import type {SessionKkvService} from '@novel-master/core/session-kkv';
 import type {SessionRunState, SessionRunStateSettleInput, SessionRunStatus} from '@novel-master/core/session-run-state';
 import {ABORT_KEY} from '@novel-master/core/abort';
 import {agentActivity} from '@/lib/manager/agent-activity';
-import {AgentRunService} from '@/lib/service/agents/agent-run.service';
+import {AgentRunService} from '@/lib/service/agents/port/agent-run.port';
 import {bootTimingLog, timingLog} from '@/lib/platform/run-timing';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import {SessionStreamUnit, SESSION_STREAM_MESSAGES_PAGE_SIZE, STREAM_ROW_IDS_LIMIT} from './session-stream-unit';
 import type {SessionStreamRunSettledStatus, SessionStreamUnitMetrics, SessionStreamUnitView, SessionStreamWebviewHandle} from './session-stream-unit';
-import {RunStateWritethrough} from './run-state-writethrough';
+import {RunStateWritethrough} from '../../logic/chat/run-state-writethrough';
 import type {IncrementalTokenCounter} from '@novel-master/core/tokenizer';
-import {RunFinishCalibrationProbe} from './run-finish-calibration-probe';
-import {SessionViewCache} from './chat-session-view-cache';
-import {ScopeKeyCache, type LruMap} from './scope-key-cache';
-import {MessagePaging} from './message-paging';
+import {RunFinishCalibrationProbe} from '../../logic/chat/run-finish-calibration-probe';
+import {SessionViewCache} from '../../logic/chat/chat-session-view-cache';
+import {ScopeKeyCache, type LruMap} from '../../logic/chat/scope-key-cache';
+import {MessagePaging} from '../../logic/chat/message-paging';
 import {YieldQuantum} from '@/lib/platform/yield-quantum';
 import {LogFactory} from '@novel-master/core/log';
 import {coreT} from '@/i18n/core';
@@ -295,7 +295,7 @@ interface SessionStreamSettledProjection {
 
 interface SessionStreamUnitManagerParams {
     readonly runtime: SessionStreamManagerRuntime;
-    /** 测试注入用；默认走 lib/service/agents/agent-run.service 的包装。 */
+    /** 测试注入用；默认走 lib/service/agents/port/agent-run.port 的包装。 */
     readonly runAgentTurn?: RunAgentTurnFn;
     /** settled(finished/failed) 的宽限销毁时长；缺省用单元模块默认值（测试可覆盖）。 */
     readonly settledGraceMs?: number;

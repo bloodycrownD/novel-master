@@ -30,11 +30,11 @@ import { DefaultSessionManager } from "@/internal/domain/manager/chat/session.ma
 import { DefaultUsageStatsService } from "@/api/service/chat/impl/usage-stats.service.js";
 import { DefaultMessageTranscriptEffectsService } from "@/api/service/chat/impl/message-transcript-effects.service.js";
 import { DefaultUserVfsTurnService } from "@/api/service/chat/impl/user-vfs-turn.service.js";
-import type { MessageService } from "@/api/service/chat/port.js";
-import type { ProjectService } from "@/api/service/chat/port.js";
-import type { UsageStatsService } from "@/api/service/chat/port.js";
-import type { MessageTranscriptEffectsService } from "@/api/service/chat/port.js";
-import type { UserVfsTurnService } from "@/api/service/chat/port.js";
+import type { MessageService } from "@/api/service/chat/port/message.port.js";
+import type { ProjectService } from "@/api/service/chat/port/project.port.js";
+import type { UsageStatsService } from "@/api/service/chat/port/usage-stats.port.js";
+import type { MessageTranscriptEffectsService } from "@/api/service/chat/port/message-transcript-effects.port.js";
+import type { UserVfsTurnService } from "@/api/service/chat/port/user-vfs-turn.port.js";
 
 /** Shared chat services wired from one connection. */
 interface ChatServiceBundle {

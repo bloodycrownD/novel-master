@@ -10,7 +10,7 @@ import {
     EVENT_AGENT_STREAM_TEXT_DELTA,
 } from '@novel-master/core/events';
 import {SessionStreamUnitManager} from '../src/lib/service/chat/session-stream-unit-manager.service';
-import {SessionViewCache} from '../src/lib/service/chat/chat-session-view-cache';
+import {SessionViewCache} from '../src/lib/logic/chat/chat-session-view-cache';
 import {ChatConversationBridge} from '../src/lib/hooks/chat/ChatConversationBridge'
 import {makeTranscriptReadyPayload} from '../test-utils/transcript-ready';
 import {
@@ -336,7 +336,7 @@ jest.mock('../src/ui/theme/ThemeContext', () => ({
     }),
 }));
 
-jest.mock('../src/lib/service/chat/chat-agent-meta', () => {
+jest.mock('../src/lib/logic/chat/chat-agent-meta', () => {
     const legacy = {
     loadChatAgentMeta: jest.fn(async () => ({
         // 与新类型契约保持一致：枚举统一为 'session'

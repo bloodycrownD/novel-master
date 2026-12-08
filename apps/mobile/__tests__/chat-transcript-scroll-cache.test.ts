@@ -1,8 +1,8 @@
 import {
     CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION,
     type ChatTranscriptScrollSnapshot,
-} from '@/lib/service/chat/ChatTranscriptBridge';
-import {ChatTranscriptScrollCache} from '@/lib/service/chat/chat-transcript-scroll-cache';
+} from '@/lib/logic/chat/ChatTranscriptBridge';
+import {ChatTranscriptScrollCache} from '@/lib/logic/chat/chat-transcript-scroll-cache';
 
 describe('chat-transcript-scroll-cache', () => {
     beforeEach(() => {

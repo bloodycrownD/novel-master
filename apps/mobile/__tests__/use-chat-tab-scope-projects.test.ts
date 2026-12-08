@@ -9,9 +9,9 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {AppError} from '@novel-master/core/errors';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
-import {SessionViewCache} from '../src/lib/service/chat/chat-session-view-cache';
-import {ChatTranscriptScrollCache} from '../src/lib/service/chat/chat-transcript-scroll-cache';
-import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '../src/lib/service/chat/ChatTranscriptBridge';
+import {SessionViewCache} from '../src/lib/logic/chat/chat-session-view-cache';
+import {ChatTranscriptScrollCache} from '../src/lib/logic/chat/chat-transcript-scroll-cache';
+import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '../src/lib/logic/chat/ChatTranscriptBridge';
 
 // useSessionList 的聚焦重拉走 @react-navigation 的 useFocusEffect：容器外的
 // hook 挂法不触发 focus（与真实容器外行为一致），挂载拉取由 scope 的 mount
@@ -20,7 +20,7 @@ jest.mock('@react-navigation/native', () => ({
     useFocusEffect: () => undefined,
 }));
 
-jest.mock('../src/lib/service/chat/chat-agent-meta', () => {
+jest.mock('../src/lib/logic/chat/chat-agent-meta', () => {
     const legacy = {
         loadChatAgentMeta: jest.fn(async () => ({
             ok: true,

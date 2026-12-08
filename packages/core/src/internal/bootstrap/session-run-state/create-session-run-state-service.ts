@@ -6,7 +6,7 @@
 
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
-import type { SessionRunStateService } from "@/api/service/session-run-state/port.js";
+import type { SessionRunStateService } from "@/api/service/session-run-state/port/session-run-state.port.js";
 
 /**
  * 创建基于 SQLite `session_run_state` 的 {@link SessionRunStateService}。

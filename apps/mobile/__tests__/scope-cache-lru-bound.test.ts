@@ -2,13 +2,13 @@
  * b2/B-6：scope 缓存模块统一启用 LRU 上限（500）。
  * 插入超过上限后 size 封顶，最旧条目被淘汰。
  *
- * r6-C3 起 v1 `chat-list-scroll-cache` 的读写面已删除（快照本体只在 v2），
+ * r6-C3 起 v1 缓存的读写面已删除（快照本体只在 v2），
  * LRU 上限由共用的 `createScopeKeyCache` 承担，故本文件只覆盖仍有生产读写的
  * v2 transcript 缓存与 session view 缓存。
  */
-import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/lib/service/chat/ChatTranscriptBridge';
-import {ChatTranscriptScrollCache} from '@/lib/service/chat/chat-transcript-scroll-cache';
-import {SessionViewCache} from '@/lib/service/chat/chat-session-view-cache';
+import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/lib/logic/chat/ChatTranscriptBridge';
+import {ChatTranscriptScrollCache} from '@/lib/logic/chat/chat-transcript-scroll-cache';
+import {SessionViewCache} from '@/lib/logic/chat/chat-session-view-cache';
 const transcriptKey = ChatTranscriptScrollCache.key;
 
 const CAP = 500;

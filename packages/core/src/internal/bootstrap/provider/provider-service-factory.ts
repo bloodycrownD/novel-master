@@ -14,8 +14,8 @@ import { ProviderManager } from "@/internal/domain/manager/provider/provider.man
 import { DefaultProviderModelService } from "@/api/service/provider/impl/provider-model.service.js";
 import { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import { DefaultModelRetryPolicyService } from "@/internal/domain/manager/provider/model-retry-policy.manager.js";
-import type { ProviderService } from "@/api/service/provider/port.js";
-import type { ProviderModelService } from "@/api/service/provider/port.js";
+import type { ProviderService } from "@/api/service/provider/port/provider.port.js";
+import type { ProviderModelService } from "@/api/service/provider/port/provider-model.port.js";
 
 export interface ProviderServiceBundle {
     readonly providers: ProviderService;

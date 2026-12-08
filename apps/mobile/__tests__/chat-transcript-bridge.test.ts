@@ -12,8 +12,8 @@ import {
     CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION,
     type HostToTranscriptType,
     type TranscriptToHostType,
-} from '@/lib/service/chat/ChatTranscriptBridge';
-import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION as SOURCE_SCHEMA_VERSION} from '@/lib/service/chat/chat-transcript-scroll-cache';
+} from '@/lib/logic/chat/ChatTranscriptBridge';
+import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION as SOURCE_SCHEMA_VERSION} from '@/lib/logic/chat/chat-transcript-scroll-cache';
 
 /** 编译期穷尽：union 增删 type 时这里必须同步（否则 tsc 报错）。 */
 const HOST_TO_TRANSCRIPT_TYPES: Record<HostToTranscriptType, true> = {
@@ -57,7 +57,7 @@ const TRANSCRIPT_TO_HOST_TYPES: Record<TranscriptToHostType, true> = {
  */
 function declaredWireTypes(startMarker: string, endMarker: string): string[] {
     const source = readFileSync(
-        join(__dirname, '../src/lib/service/chat/ChatTranscriptBridge.ts'),
+        join(__dirname, '../src/lib/logic/chat/ChatTranscriptBridge.ts'),
         'utf8',
     );
     const start = source.indexOf(startMarker);

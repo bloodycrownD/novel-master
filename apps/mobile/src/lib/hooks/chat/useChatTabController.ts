@@ -16,7 +16,7 @@ import {useCallback, useRef} from 'react';
 import {WorkplaceBlockService} from '@/lib/service/vfs/workplace-block.service';
 import {MessagesService} from '@/lib/service/chat/messages.service';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
-import {SnapshotCompleteSignal} from '@/lib/service/chat/snapshot-complete-signal';
+import {SnapshotCompleteSignal} from '@/lib/logic/chat/snapshot-complete-signal';
 import {coreT} from '@/i18n/core';
 import {useChatTabContext} from '@/components/chat/ChatTabProvider';
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';

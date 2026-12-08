@@ -27,7 +27,7 @@ import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/i
 import {  SqliteUsageRecordRepository  } from "../../src/internal/domain/repo/usage/impl/sqlite-usage-record.repository.js";
 import {  UsageRecord  } from "../../src/internal/domain/component/usage/build-usage-record.js";
 import {  DefaultUsageStatsService  } from "../../src/api/service/chat/impl/usage-stats.service.js";
-import type { UsageStatsRange } from "../../src/api/service/chat/port.js";
+import type { UsageStatsRange } from "../../src/api/service/chat/port/usage-stats.port.js";
 import {  DefaultMessageManager  } from "../../src/internal/domain/manager/chat/message.manager.js";
 import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";

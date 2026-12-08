@@ -64,9 +64,10 @@ export type { SkillToolRef } from "../internal/domain/model/chat/content-block.j
 export type {
     UserVfsTurnService,
     UserVfsTurnOp,
-} from "./service/chat/port.js";
-export type { SessionService, MessageService } from "./service/chat/port.js";
-export type { ProjectService } from "./service/chat/port.js";
+} from "./service/chat/port/user-vfs-turn.port.js";
+export type { MessageService } from "./service/chat/port/message.port.js";
+export type { SessionService } from "./service/chat/port/session.port.js";
+export type { ProjectService } from "./service/chat/port/project.port.js";
 export type {
     UsageStatsService,
     UsageStatsRange,
@@ -78,8 +79,8 @@ export type {
     UsageStatsRequestPage,
     UsageStatsRequestPageQuery,
     SessionUsageDetail,
-} from "./service/chat/port.js";
-export type { MessageTranscriptEffectsService } from "./service/chat/port.js";
+} from "./service/chat/port/usage-stats.port.js";
+export type { MessageTranscriptEffectsService } from "./service/chat/port/message-transcript-effects.port.js";
 // chat 域展示层：实现住 internal/domain/component/chat/presentation/，
 // 对外经本门面；`./domain/chat/presentation/*` 通配出口的逐文件薄桶
 // （api/model/chat/presentation/）按真实消费另行收窄转出。

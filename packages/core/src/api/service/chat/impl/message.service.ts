@@ -19,7 +19,7 @@ import type { AppError } from "@/internal/errors/app-error.js";
 import { Result } from "@/internal/errors/either.js";
 import { DefaultMessageManager } from "@/internal/domain/manager/chat/message.manager.js";
 import type { MessageManagerDeps } from "@/internal/domain/manager/chat/message.manager.js";
-import type { MessageService } from "../port.js";
+import type { MessageService } from "../port/message.port.js";
 
 /**
  * Message service facade with monotonic `seq` and fork support.

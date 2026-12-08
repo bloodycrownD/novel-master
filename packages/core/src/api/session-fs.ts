@@ -6,4 +6,4 @@
  */
 
 export { SessionFsServiceFactory } from "../internal/bootstrap/session-fs/create-session-fs-service.js";
-export type { SessionFsService } from "./service/session-fs/port.js";
+export type { SessionFsService } from "./service/session-fs/port/session-fs.port.js";

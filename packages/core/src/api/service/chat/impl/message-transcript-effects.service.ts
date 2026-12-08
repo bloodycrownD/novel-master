@@ -14,7 +14,7 @@ import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registr
 import { MessageFloorCompensation, type SetMessageFloorResult } from "@/internal/domain/manager/chat/message-floor-compensation.manager.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { DefaultMessageManager } from "@/internal/domain/manager/chat/message.manager.js";
-import type { MessageTranscriptEffectsService } from "../port.js";
+import type { MessageTranscriptEffectsService } from "../port/message-transcript-effects.port.js";
 
 /** {@link DefaultMessageTranscriptEffectsService} 依赖。 */
 interface MessageTranscriptEffectsServiceDeps {

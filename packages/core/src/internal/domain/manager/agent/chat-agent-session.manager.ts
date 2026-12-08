@@ -16,7 +16,7 @@ import type { Outcome } from "@/internal/errors/outcome.js";
 import type { EphemeralOverlayAgentSession } from "./ephemeral-overlay-agent-session.manager.js";
 import type { InMemoryAgentSession } from "@/internal/domain/component/agent/in-memory-agent-session.js";
 
-/** 本类消费的消息服务窄切片（原 api/service/chat/port.js MessageService 四成员，签名照抄；manager 层不引 service）。 */
+/** 本类消费的消息服务窄切片（原 api/service/chat/port MessageService 四成员，签名照抄；manager 层不引 service）。 */
 interface ChatAgentSessionMessages {
     listBySession(
         sessionId: string,

@@ -10,7 +10,7 @@ import {Concurrency, Path} from '@novel-master/core/common';
 import {RequestAbort} from '@novel-master/core/llm-protocol';
 import {ABORT_KEY, AbortError, AbortScopeFactory} from '@novel-master/core/abort';
 import {AppError, AppErrorOps, Result} from '@novel-master/core/errors';
-import {CloudSyncSdkErrorMapper} from './map-cloud-sync-sdk-error';
+import {CloudSyncSdkErrorMapper} from '../../logic/cloud-sync/map-cloud-sync-sdk-error';
 import {CloudSyncProgressLog, type CloudSyncProgress} from './cloud-sync-progress-log';
 import type {CloudSyncProgressListener} from './cloud-sync-progress-ui';
 import {S3ObjectStorage} from '@novel-master/cloud-sync-driver-s3';
@@ -27,12 +27,12 @@ import {bytesToHex} from '@noble/hashes/utils.js';
 import {createCloudSyncConfigStore, type CloudSyncConfigDeps, type CloudSyncLocalStatus} from './cloud-sync-config.store';
 import {coreT} from '@/i18n/core';
 
-type CloudSyncStatusView = CloudSyncLocalStatus & {
+export type CloudSyncStatusView = CloudSyncLocalStatus & {
     remoteRev: number;
     suggestPull: boolean;
 };
 
-type CloudSyncPullOutcome = {
+export type CloudSyncPullOutcome = {
     rev: number;
     alreadyUpToDate: boolean;
 };
@@ -50,7 +50,7 @@ export type CloudSyncPullOptions = {
 type Utf8Decoder = {decode: (input: Uint8Array) => string};
 type Utf8DecoderCtor = new () => Utf8Decoder;
 /** pull 换代后的重建回调：记账只需要新 runtime 的 KKV，依赖收窄成这个形状。 */
-type Rebootstrap = () => Promise<{kkv: KkvService}>;
+export type Rebootstrap = () => Promise<{kkv: KkvService}>;
 type CoordinatorBundle = {
     coordinator: CloudSyncCoordinator;
     pathPrefix: string;

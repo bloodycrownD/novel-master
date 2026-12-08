@@ -113,7 +113,7 @@ jest.mock('@/lib/errors/toast-message', () => {
     return {...legacy, ToastMessage: {toast: legacy.toastMessage}};
 });
 
-jest.mock('@/lib/service/chat/chat-agent-meta', () => {
+jest.mock('@/lib/logic/chat/chat-agent-meta', () => {
     const legacy = {
     loadChatAgentMeta: (...args: unknown[]) => mockLoadChatAgentMeta(...args),
     isAgentLocked: (agentMeta: {source?: string} | undefined) => agentMeta == null,
@@ -182,7 +182,7 @@ jest.mock('react-native', () => {
 });
 
 import {SessionDetailScreen} from '@/screens/chat/SessionDetailScreen';
-import type {ChatAgentMeta} from '@/lib/service/chat/chat-agent-meta';
+import type {ChatAgentMeta} from '@/lib/logic/chat/chat-agent-meta';
 
 function meta(): ChatAgentMeta {
     return {

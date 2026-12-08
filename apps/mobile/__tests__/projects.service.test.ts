@@ -4,9 +4,9 @@
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import {AppError} from '@novel-master/core/errors';
-import {SessionViewCache} from '@/lib/service/chat/chat-session-view-cache';
-import {ChatTranscriptScrollCache} from '@/lib/service/chat/chat-transcript-scroll-cache';
-import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/lib/service/chat/ChatTranscriptBridge';
+import {SessionViewCache} from '@/lib/logic/chat/chat-session-view-cache';
+import {ChatTranscriptScrollCache} from '@/lib/logic/chat/chat-transcript-scroll-cache';
+import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/lib/logic/chat/ChatTranscriptBridge';
 
 const busyError = new AppError('PROJECT_BUSY');
 

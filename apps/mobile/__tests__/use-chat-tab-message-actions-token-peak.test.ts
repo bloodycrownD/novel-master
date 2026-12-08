@@ -14,7 +14,7 @@ import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {type ChatMessageData} from '@novel-master/core/chat';
-import {SnapshotCompleteSignal} from '../src/lib/service/chat/snapshot-complete-signal'
+import {SnapshotCompleteSignal} from '../src/lib/logic/chat/snapshot-complete-signal'
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
 

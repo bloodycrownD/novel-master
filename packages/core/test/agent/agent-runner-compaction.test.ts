@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import {  after, describe, it, mock  } from "node:test";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/internal/errors/either.js";
-import type { MessageService } from "../../src/api/service/chat/port.js";
+import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
 import {  AgentDefinition  } from "@novel-master/core/agent";
 import {  type CreateAgentRunnerDeps  } from "../../src/internal/bootstrap/agent/agent-service-factory.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";

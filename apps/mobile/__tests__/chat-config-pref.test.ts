@@ -3,7 +3,7 @@ import type {PersistentPreferences} from '@novel-master/core';
 import {PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT} from '@novel-master/core/preferences';
 import {UiPrefRepository} from '@/lib/repository/impl/ui-pref.repository';
 import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
-import {createChatConfigService} from '@/lib/service/chat-config/chat-config.service';
+import {createChatConfigService} from '@/lib/service/chat-config/impl/chat-config.service';
 import {createMemoryKkv} from './helpers/memory-kkv';
 
 function storeWith(raw: Record<string, string | undefined>): UiPrefStore {

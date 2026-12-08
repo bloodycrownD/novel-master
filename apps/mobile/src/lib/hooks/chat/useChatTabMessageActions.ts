@@ -25,7 +25,7 @@ import {MessagesService} from '@/lib/service/chat/messages.service';
 import type {ManualCompactionHooks} from '@/lib/service/chat/manual-compaction.service';
 import {resetRollbackTiming, rollbackTimingLog} from '@/lib/platform/run-timing';
 import {AppConfirm} from '@/lib/app-confirm';
-import type {SnapshotCompleteSignal} from '@/lib/service/chat/snapshot-complete-signal';
+import type {SnapshotCompleteSignal} from '@/lib/logic/chat/snapshot-complete-signal';
 import type {ChatSubview, ConversationPanel} from '@/lib/hooks/chat/useChatTabScope';
 
 type UseChatTabMessageActionsParams = {

@@ -43,7 +43,7 @@ import type {
     TranscriptStreamDeltaPayload,
     TranscriptStreamResetPayload,
     TranscriptStreamStatusPayload,
-} from '../../service/chat/ChatTranscriptBridge';
+} from '../../logic/chat/ChatTranscriptBridge';
 // 主题键集的唯一真源在 web 侧 shared/host-theme——本文件与 web 侧 model 都从这里取，
 // 不再各抄一份（原先两份手抄零约束，宿主加 token 时都不红）。
 //

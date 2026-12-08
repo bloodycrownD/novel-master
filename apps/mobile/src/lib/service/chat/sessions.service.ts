@@ -10,8 +10,8 @@ import {ChatComposerDraft} from '@/lib/service/chat/composer-draft.service';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {SessionLifecycleManager} from '@/lib/service/chat/session-lifecycle.service';
 import {RepositoryFactory} from '@/lib/repository/repository-factory';
-import {ChatAgentMeta} from './chat-agent-meta';
-import {SessionDefaultTitle} from './session-default-title';
+import {ChatAgentMeta} from '../../logic/chat/chat-agent-meta';
+import {SessionDefaultTitle} from '../../logic/chat/session-default-title';
 
 /** activity() 的一次快照：活跃（生成中）与中断集合，外加变更订阅口。 */
 export type SessionsActivity = {

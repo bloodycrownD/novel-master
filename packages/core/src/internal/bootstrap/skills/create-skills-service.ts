@@ -10,7 +10,7 @@ import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import { SkillsManager } from "@/internal/domain/manager/skills/skills.manager.js";
 import { SkillsService } from "@/api/service/skills/impl/skills.service.js";
-import type { SkillService } from "@/api/service/skills/port.js";
+import type { SkillService } from "@/api/service/skills/port/skill.port.js";
 
 /** Skills service 工厂集合。 */
 export const SkillsServiceFactory = {

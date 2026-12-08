@@ -43,12 +43,12 @@ import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files/files.
  */
 import type {ChatConversationWebViewHandle} from '@/components/chat/ChatConversationWebView';
 import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
-import type {ChatTranscriptScrollSnapshot} from '@/lib/service/chat/ChatTranscriptBridge';
-import type {TranscriptStreamingMessage} from '@/lib/service/chat/ChatTranscriptBridge';
+import type {ChatTranscriptScrollSnapshot} from '@/lib/logic/chat/ChatTranscriptBridge';
+import type {TranscriptStreamingMessage} from '@/lib/logic/chat/ChatTranscriptBridge';
 import {EMPTY_STREAM_ROW_IDS, TranscriptStreamProjection} from '@/lib/logic/chat/transcript-stream-projection';
-import type {ChatAgentMeta} from '@/lib/service/chat/chat-agent-meta';
+import type {ChatAgentMeta} from '@/lib/logic/chat/chat-agent-meta';
 import type {SessionStreamUnitView} from '@/lib/service/chat/session-stream-unit';
-import {SessionStreamWebviewAdapter} from '@/lib/service/chat/session-stream-webview-adapter';
+import {SessionStreamWebviewAdapter} from '@/lib/logic/chat/session-stream-webview-adapter';
 import {ComposerSendState} from '@/lib/logic/chat/composer-send-state';
 import {useToast, type ToastOptions} from '@/ui/toast/toast-context';
 import {useMobileScope} from '@/lib/hooks/common/useMobileScope';
@@ -308,7 +308,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
         }
         const sid = sessionId;
         // 单元流式载荷/控制消息 → webview handle 的适配层（哑引擎契约不动，
-        // 映射细节见 lib/service/chat/session-stream-webview-adapter）。
+        // 映射细节见 lib/logic/chat/session-stream-webview-adapter）。
         const handle = SessionStreamWebviewAdapter.create(CHAT_TAB_HANDLE_ID, web);
         manager.attachWebview(sid, handle);
         return () => {

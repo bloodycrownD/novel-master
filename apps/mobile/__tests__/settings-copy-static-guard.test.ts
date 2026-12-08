@@ -27,7 +27,7 @@ const EXEMPTIONS = new Map<string, string[]>([
     // AssertionError 不变量文案：应用启动装配错误的编程期诊断。
     ['src/lib/service/services.ts', ['Services 未注入：']],
     // assert 不变量文案。
-    ['src/lib/service/storage/storage.service.ts', ['run 未接入取消来源']],
+    ['src/lib/service/storage/impl/storage.service.ts', ['run 未接入取消来源']],
     // 平台边界 / 编程期诊断（db 三件随二次归位进 lib/infra/db 后进入扫描面；
     // 纯搬迁不改文案，编程期诊断经错误边界展示，不进常规文案）。
     ['src/lib/infra/db/connection.ts', ['} 失败:`', '数据库导出失败：有其他操作正在读取数据库，WAL 未截断，请稍后重试']],
@@ -58,15 +58,15 @@ const EXEMPTIONS = new Map<string, string[]>([
     // mobile-boundary 片6：holder 随 lib 取 runtime 的基础设施定性搬 lib/service，登记随迁）。
     ['src/lib/service/runtime-holder.ts', ['RuntimeHolder 未注入：']],
     // 会话默认名「新会话N」的取值本体（命名前缀常量与解析正则），非界面文案。
-    ['src/lib/service/chat/session-default-title.ts', ['新会话']],
+    ['src/lib/logic/chat/session-default-title.ts', ['新会话']],
     // runtime 未就绪的 toast 存量文案（组件分拣把文件搬进 lib 后进入扫描面；
     // 纯搬迁不改文案，i18n 化随聊天页收口另做）。
     ['src/lib/hooks/chat/useChatComposerController.ts', ['运行时尚未就绪，请稍后重试']],
     // assert 不变量 / 平台边界 throw（段三把 services/ 并进 lib/service 后进入扫描面；
     // 纯搬迁不改文案，编程期诊断经错误边界展示，不进常规文案）。
     ['src/lib/service/chat/prompt-preview.service.ts', ['prompt preview 未传 shouldBail，弃权不应出现']],
-    ['src/lib/service/mcp/mcp-request-adapter.ts', ['mcp-request 仅支持 GET/POST（收到 ${']],
-    ['src/lib/service/providers/llm-native-fetch-shim.ts', ['llm-native-fetch 仅支持 GET/POST 非流式请求（收到 ${', 'llm-native-fetch 仅支持 string body（收到 ${']],
+    ['src/lib/platform/mcp-request-adapter.ts', ['mcp-request 仅支持 GET/POST（收到 ${']],
+    ['src/lib/platform/llm-native-fetch-shim.ts', ['llm-native-fetch 仅支持 GET/POST 非流式请求（收到 ${', 'llm-native-fetch 仅支持 string body（收到 ${']],
 ]);
 
 function collectFiles(dir: string, acc: string[] = []): string[] {

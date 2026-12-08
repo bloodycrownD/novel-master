@@ -11,7 +11,7 @@ import {Badge} from '@/ui/badge/Badge';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {ListCard} from '@/ui/list-card/ListCard';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import type {SessionBadge} from '@/lib/service/chat/types';
+import type {SessionBadge} from '@/lib/logic/chat/types';
 import {SessionRowMenu} from '@/components/chat/SessionRowMenu';
 
 type Props = {

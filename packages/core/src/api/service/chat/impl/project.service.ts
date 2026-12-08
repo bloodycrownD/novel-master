@@ -15,7 +15,7 @@ import { ProjectLifecycle } from "@/internal/domain/manager/chat/project-lifecyc
 import { AppError } from "@/internal/errors/app-error.js";
 import { Result } from "@/internal/errors/either.js";
 import { ErrorGuards } from "@/internal/errors/guards.js";
-import type { ProjectService } from "../port.js";
+import type { ProjectService } from "../port/project.port.js";
 
 /** Dependencies for {@link DefaultProjectService}. */
 interface ProjectServiceDeps {

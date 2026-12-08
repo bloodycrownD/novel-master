@@ -4,7 +4,7 @@ export { AgentYamlCodec } from "../internal/domain/component/agent/agent-yaml-co
 export { AgentTools } from "../internal/domain/manager/agent/resolve-agent-tools.manager.js";
 export type { AgentRunResult } from "../internal/domain/model/agent/agent-run-result.js";
 export { AgentServiceFactory } from "../internal/bootstrap/agent/agent-service-factory.js";
-export type { AgentRegistryService } from "./service/agent/port.js";
+export type { AgentRegistryService } from "./service/agent/port/agent-registry.port.js";
 export {
     AgentRunShared,
     AGENT_RUN_RESOLVE_KEYS,

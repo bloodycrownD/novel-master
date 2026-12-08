@@ -1,6 +1,6 @@
-import type {TranscriptRow} from '../../service/chat/ChatTranscriptBridge';
+import type {TranscriptRow} from '../../logic/chat/ChatTranscriptBridge';
 import {TranscriptRichHtml} from '@/lib/logic/rich-content/prepare-transcript-rich-html';
-import {ScopeKeyCache} from '@/lib/service/chat/scope-key-cache';
+import {ScopeKeyCache} from '@/lib/logic/chat/scope-key-cache';
 
 // 有界 LRU：空串编码「已算过但无 html」，命中时按 miss 返回 undefined。
 const richHtmlCache = ScopeKeyCache.create<string>({maxEntries: 500});

@@ -91,7 +91,7 @@ export type {
  */
 export { PersistentStateFactory, createPersistentPreferences } from "./factory/index.js";
 export type { PersistentState } from "../internal/domain/repo/persistent-state/port/persistent-state.port.js";
-export type { PersistentPreferences } from "./service/persistent-preferences/port.js";
+export type { PersistentPreferences } from "./service/persistent-preferences/port/persistent-preferences.port.js";
 
 /**
  * Tool 运行时：注册表、执行器与内置 `vfs.*` 工具。

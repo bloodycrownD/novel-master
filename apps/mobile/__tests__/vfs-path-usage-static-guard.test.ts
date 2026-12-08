@@ -80,7 +80,7 @@ describe('VFS 路径使用静态守卫（vfs-path-interface §5.5）', () => {
         expect(sources).toContain('src/bootstrap/create-mobile-runtime.ts');
         expect(sources).toContain('src/components/vfs/FileReferencePicker.tsx');
         expect(sources).toContain('src/lib/hooks/vfs/useVfsFileManager.ts');
-        expect(sources).toContain('src/lib/service/chat/chat-link-nav.ts');
+        expect(sources).toContain('src/lib/logic/chat/chat-link-nav.ts');
     });
 
     it('src 不含自拼根路径 / 根字面量 / 正则反推（豁免表为空，见文件头）', () => {

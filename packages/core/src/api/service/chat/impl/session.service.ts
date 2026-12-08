@@ -14,7 +14,7 @@ import type { AppError } from "@/internal/errors/app-error.js";
 import { Result } from "@/internal/errors/either.js";
 import { DefaultSessionManager } from "@/internal/domain/manager/chat/session.manager.js";
 import type { SessionManagerDeps } from "@/internal/domain/manager/chat/session.manager.js";
-import type { SessionService } from "../port.js";
+import type { SessionService } from "../port/session.port.js";
 
 /**
  * Session service facade; `create` copies project template into session VFS.

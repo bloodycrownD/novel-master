@@ -13,9 +13,9 @@
  */
 import type {SessionStreamMessageProjection} from '@/lib/service/chat/session-stream-unit';
 import type {SessionStreamUnitView} from '@/lib/service/chat/session-stream-unit';
-import type {TranscriptRow} from '../../../lib/service/chat/ChatTranscriptBridge';
-import type {TranscriptStreamingMessage} from '../../../lib/service/chat/ChatTranscriptBridge';
-import type {TranscriptToolView} from '../../../lib/service/chat/ChatTranscriptBridge';
+import type {TranscriptRow} from '../../../lib/logic/chat/ChatTranscriptBridge';
+import type {TranscriptStreamingMessage} from '../../../lib/logic/chat/ChatTranscriptBridge';
+import type {TranscriptToolView} from '../../../lib/logic/chat/ChatTranscriptBridge';
 import {StreamTailHtml} from './prepare-stream-tail-html';
 
 /** 无流式行时的稳定空数组（避免消费者拿到新引用）。 */

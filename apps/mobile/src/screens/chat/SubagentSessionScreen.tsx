@@ -41,11 +41,11 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import {FilesService} from '@/lib/service/files/files.service';
 import {MessagesService} from '@/lib/service/chat/messages.service';
 import {Services} from '@/lib/service/services';
-import {ChatLinkNav} from '@/lib/service/chat/chat-link-nav';
+import {ChatLinkNav} from '@/lib/logic/chat/chat-link-nav';
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import type {SessionStreamUnitView} from '@/lib/service/chat/session-stream-unit';
-import {SessionStreamWebviewAdapter} from '@/lib/service/chat/session-stream-webview-adapter';
+import {SessionStreamWebviewAdapter} from '@/lib/logic/chat/session-stream-webview-adapter';
 import {EMPTY_STREAM_ROW_IDS, TranscriptStreamProjection} from '@/lib/logic/chat/transcript-stream-projection';
 import {coreT} from '@/i18n/core';
 import {subagentSessionStyles as styles} from '@/styles/screens/chat/SubagentSessionScreen.styles';
@@ -151,7 +151,7 @@ export function SubagentSessionScreen() {
         }
         const sid = sessionId;
         // 单元载荷/控制消息 → webview handle 适配（与主屏同一份哑引擎契约，
-        // 映射细节见 lib/service/chat/session-stream-webview-adapter）。
+        // 映射细节见 lib/logic/chat/session-stream-webview-adapter）。
         const handle = SessionStreamWebviewAdapter.create(SUBAGENT_HANDLE_ID, web);
         manager.attachWebview(sid, handle);
         return () => {

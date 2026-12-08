@@ -18,8 +18,8 @@ import { AppError } from "@/internal/errors/app-error.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import type { DefaultMessageCheckpointService } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
-import type { MessageService } from "../port.js";
-import type { UserVfsTurnExecuteResult, UserVfsTurnOp, UserVfsTurnService } from "../port.js";
+import type { MessageService } from "../port/message.port.js";
+import type { UserVfsTurnExecuteResult, UserVfsTurnOp, UserVfsTurnService } from "../port/user-vfs-turn.port.js";
 
 /** {@link DefaultUserVfsTurnService} 依赖。 */
 export interface UserVfsTurnServiceDeps {

@@ -1,5 +1,5 @@
-import {createProvidersService} from '@/lib/service/providers/providers.service';
-import {ModelDisplayLabel} from '@/lib/service/providers/model-display-label';
+import {createProvidersService} from '@/lib/service/providers/impl/providers.service';
+import {ModelDisplayLabel} from '@/lib/logic/providers/model-display-label';
 import {Result} from '@novel-master/core/errors';
 
 const deps = () => ({

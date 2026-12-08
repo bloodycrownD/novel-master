@@ -606,8 +606,8 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(sources).toContain('src/lib/hooks/chat/enrich-transcript-rows.ts');
         expect(sources).toContain('src/lib/hooks/prompt/prompt-turn-callback.ts');
         expect(sources).toContain('src/lib/hooks/common/header-config.ts');
-        expect(sources).toContain('src/lib/service/chat/ChatTranscriptBridge.ts');
-        expect(sources).toContain('src/lib/service/chat/ChatTranscriptWebViewHandle.ts');
+        expect(sources).toContain('src/lib/logic/chat/ChatTranscriptBridge.ts');
+        expect(sources).toContain('src/lib/logic/chat/ChatTranscriptWebViewHandle.ts');
         // 2026-12 ui/ 收口的新家。
         expect(sources).toContain('src/lib/hooks/preference/usePreferenceSource.ts');
         expect(sources).toContain('src/lib/logic/search/search-engine-meta.ts');
@@ -625,7 +625,7 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(readdirSync(join(SRC, 'screens/providers')).sort()).toEqual(['ProviderBodyParamsScreen.tsx', 'ProviderCreateScreen.tsx', 'ProviderDetailScreen.tsx', 'ProviderFetchModelsScreen.tsx', 'ProviderHeadersScreen.tsx', 'ProvidersScreen.tsx']);
         expect(readdirSync(join(SRC, 'screens/usage-stats')).sort()).toEqual(['DetailTab.tsx', 'RequestsTab.tsx', 'StatsFilterBar.tsx', 'SummaryTab.tsx', 'TokenUsageStatsScreen.tsx']);
         const serviceChat = readdirSync(join(SRC, 'lib/service/chat')).sort();
-        for (const file of ['chat-agent-meta.ts', 'chat-prompt-tokens.service.ts', 'manual-compaction.service.ts', 'message-rollback.service.ts', 'prompt-preview.service.ts', 'scope-key-cache.ts', 'session-stream-unit-manager.service.ts', 'session-stream-unit.ts', 'session-stream-webview-adapter.ts', 'snapshot-complete-signal.ts', 'stream-wire-queue.ts', 'ChatTranscriptBridge.ts', 'ChatTranscriptWebViewHandle.ts']) {
+        for (const file of ['chat-prompt-tokens.service.ts', 'manual-compaction.service.ts', 'message-rollback.service.ts', 'prompt-preview.service.ts', 'session-stream-unit-manager.service.ts', 'session-stream-unit.ts']) {
             expect(serviceChat).toContain(file);
         }
         expect(readdirSync(join(SRC, 'components/usage-stats')).sort()).toEqual(['MetricDetailSheet.tsx', 'PieChart.tsx']);
@@ -701,9 +701,9 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(readdirSync(join(SRC, 'bootstrap')).sort()).toEqual(['app-entry.ts', 'create-mobile-runtime.ts', 'mcp-slice.ts', 'mobile-sksp.ts', 'setup-llm-fetch.ts']);
         // 2026-12 ui/ 收口：lib/logic 新增 search / preference / icon-tile / main-tab-bar / rich-content / webview-host 六个功能目录；
         // mobile-boundary 片6 再增 app（reboot-waiter）与 providers（model-key）。
-        expect(readdirSync(join(SRC, 'lib/logic')).sort()).toEqual(['agents', 'app', 'chat', 'icon-tile', 'main-tab-bar', 'mcp', 'preference', 'provider', 'providers', 'rich-content', 'search', 'skills', 'usage-stats', 'vfs', 'webview-host']);
+        expect(readdirSync(join(SRC, 'lib/logic')).sort()).toEqual(['agents', 'app', 'chat', 'cloud-sync', 'icon-tile', 'main-tab-bar', 'mcp', 'preference', 'provider', 'providers', 'rich-content', 'search', 'skills', 'usage-stats', 'vfs', 'webview-host']);
         expect(readdirSync(join(SRC, 'lib/logic/agents')).sort()).toEqual(['agent-editor-state.ts', 'agent-mode-tab.ts', 'agent-tool-catalog.ts', 'allocate-agent-display-name.ts', 'prompt-collapse.ts', 'prompt-macro-input.ts']);
-        expect(readdirSync(join(SRC, 'lib/logic/chat')).sort()).toEqual(['chat-conversation-update-plan.ts', 'chat-transcript-selection-menu.ts', 'composer-at-path.ts', 'composer-highlight.ts', 'composer-send-scan.ts', 'composer-send-state.ts', 'composer-token-insert.ts', 'message-blocks.ts', 'message-edit.ts', 'prepare-stream-tail-html.ts', 'send-button.ts', 'snapshot-chunk-bounds.ts', 'token-ranges.ts', 'transcript-labels.ts', 'transcript-stream-projection.ts']);
+        expect(readdirSync(join(SRC, 'lib/logic/chat')).sort()).toEqual(['ChatTranscriptBridge.ts', 'ChatTranscriptWebViewHandle.ts', 'chat-agent-meta.ts', 'chat-conversation-update-plan.ts', 'chat-link-nav.ts', 'chat-session-view-cache.ts', 'chat-transcript-scroll-cache.ts', 'chat-transcript-selection-menu.ts', 'chat-transcript-telemetry.ts', 'composer-at-path.ts', 'composer-highlight.ts', 'composer-send-scan.ts', 'composer-send-state.ts', 'composer-token-insert.ts', 'message-blocks.ts', 'message-edit.ts', 'message-paging.ts', 'prepare-stream-tail-html.ts', 'run-finish-calibration-probe.ts', 'run-state-writethrough.ts', 'scope-key-cache.ts', 'send-button.ts', 'session-default-title.ts', 'session-stream-webview-adapter.ts', 'snapshot-chunk-bounds.ts', 'snapshot-complete-signal.ts', 'stream-apply-buffer.ts', 'stream-token-estimator.ts', 'stream-wire-queue.ts', 'token-ranges.ts', 'transcript-labels.ts', 'transcript-stream-projection.ts', 'types.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/mcp')).sort()).toEqual(['mcp-status-label.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/provider')).sort()).toEqual(['ui-labels.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/skills')).sort()).toEqual(['skill-name-suggest.ts', 'skill-ui.ts']);
@@ -1259,12 +1259,12 @@ describe('界面层 core 边界守卫（mobile-boundary §8）', () => {
 
     it('规则八：src/lib/common 解散不复辟，搬家件新址在位（platform 六件 / logic 五件 / hooks common 登记）', () => {
         expect(commonDirViolations(srcRel => existsSync(join(SRC, srcRel)))).toEqual([]);
-        expect(readdirSync(join(SRC, 'lib/platform')).sort()).toEqual(['app-log.ts', 'callback-slot.ts', 'navigation-container-ref.ts', 'run-timing.ts', 'webview-asset-uri.ts', 'yield-quantum.ts']);
+        expect(readdirSync(join(SRC, 'lib/platform')).sort()).toEqual(['app-log.ts', 'callback-slot.ts', 'llm-native-fetch-shim.ts', 'mcp-request-adapter.ts', 'navigation-container-ref.ts', 'run-timing.ts', 'webview-asset-uri.ts', 'yield-quantum.ts']);
         // logic 五件：html 与 atomic-range-delete 同进 composer-input，model-key 进
         // providers，reboot-waiter 进 app，vfs-row-mapper 进 vfs（vfs 目录另有存量
         // 纯函数，用 toContain 防丢失）。
         expect(readdirSync(join(SRC, 'lib/logic/webview-host/composer-input')).sort()).toEqual(['atomic-range-delete.ts', 'html.ts', 'uri.ts']);
-        expect(readdirSync(join(SRC, 'lib/logic/providers')).sort()).toEqual(['model-key.ts']);
+        expect(readdirSync(join(SRC, 'lib/logic/providers')).sort()).toEqual(['model-display-label.ts', 'model-key.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/app')).sort()).toEqual(['reboot-waiter.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/vfs')).sort()).toContain('vfs-row-mapper.ts');
         expect(readdirSync(join(SRC, 'lib/hooks/common')).sort()).toContain('bottom-capsule-occupancy.ts');

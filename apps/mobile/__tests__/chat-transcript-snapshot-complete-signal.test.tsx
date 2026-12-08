@@ -72,7 +72,7 @@ jest.mock('sanitize-html', () => {
     return fn;
 });
 
-jest.mock('@/lib/service/chat/chat-transcript-telemetry', () => {
+jest.mock('@/lib/logic/chat/chat-transcript-telemetry', () => {
     const legacy = {
     emitChatTranscriptTelemetry: jest.fn(),
 };

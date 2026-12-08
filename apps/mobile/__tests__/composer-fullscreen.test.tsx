@@ -232,8 +232,8 @@ jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({agentActivity: {isActive: () => false, subscribe: () => () => undefined}, chatConfig: {richText: {read: async () => false}}})},
 }));
 
-jest.mock('@/lib/service/chat/chat-agent-meta', () => {
-    const actual = jest.requireActual('@/lib/service/chat/chat-agent-meta') as Record<
+jest.mock('@/lib/logic/chat/chat-agent-meta', () => {
+    const actual = jest.requireActual('@/lib/logic/chat/chat-agent-meta') as Record<
         string,
         unknown
     >;

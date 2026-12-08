@@ -22,7 +22,7 @@ import type {
 import type {
     SkillListItem,
     SkillService,
-} from "../../src/api/service/skills/port.js";
+} from "../../src/api/service/skills/port/skill.port.js";
 
 /** 构造 fake SkillService：实现 skill 工具（仅 load）用到的服务方法，按调用记录断言。 */
 function fakeSkillService(overrides?: {

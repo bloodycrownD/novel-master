@@ -2,7 +2,7 @@ import {describe, expect, it, jest} from '@jest/globals';
 
 jest.mock('@novel-master/core', () => ({}));
 
-import {MessagePaging} from '@/lib/service/chat/message-paging'
+import {MessagePaging} from '@/lib/logic/chat/message-paging'
 
 describe('message-paging', () => {
     it('prepends older messages before current', () => {

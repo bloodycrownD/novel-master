@@ -23,7 +23,7 @@ export { SmartSortRuleServiceFactory } from "../internal/bootstrap/smart-sort-ru
 export type {
     SmartSortRuleService,
     SmartSortRuleMoveTarget,
-} from "./service/smart-sort-rule/port.js";
+} from "./service/smart-sort-rule/port/smart-sort-rule.port.js";
 export type {
     CreateSmartSortRuleInput,
     UpdateSmartSortRuleInput,
