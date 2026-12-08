@@ -18,9 +18,9 @@ import {Result} from '@novel-master/core/common';
 import {MobileDatabaseFilePath} from '@/lib/infra/db/db-file-path';
 import {agentActivity} from '@/lib/manager/agent-activity';
 import {Repositories} from '@/lib/repository/repositories';
-import {createDbBackupService} from '../db-backup.service';
-import {maintenanceBusy} from '../db-maintenance-busy';
-import {LogExport} from '../log-export';
+import {createDbBackupService} from './db-backup.service';
+import {maintenanceBusy} from '@/lib/logic/storage/db-maintenance-busy';
+import {LogExport} from '@/lib/logic/storage/log-export';
 import {coreT} from '@/lib/infra/i18n/core';
 import type {StorageService, StorageServiceDeps} from '../port/storage.port';
 

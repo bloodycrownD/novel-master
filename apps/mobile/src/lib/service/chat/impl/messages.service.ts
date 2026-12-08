@@ -10,7 +10,7 @@ import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {ManualCompactionService} from './manual-compaction.service';
 import type {MessagesService as MessagesServicePort} from '../port/messages.port';
 import type {ManualCompactionHooks} from '../port/manual-compaction.port';
-import type {SessionStreamUnitManager} from '../session-stream-unit-manager.service';
+import type {SessionStreamUnitManager} from '../port/session-stream-unit-manager.port';
 
 // nm-style: keep-public — 界面与 hooks 的唯一 runtime 出口（跨层唯一入口薄门面，§4.1）
 export const MessagesService: MessagesServicePort = {

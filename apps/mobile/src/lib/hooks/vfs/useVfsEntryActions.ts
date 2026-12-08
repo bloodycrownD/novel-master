@@ -12,12 +12,14 @@ import type {ToastOptions} from '@/ui/toast/toast-context';
 import {FormatError} from '@/lib/errors/format-error';
 import {coreT} from '@/lib/infra/i18n/core';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
-import {VfsEntryManager, type MoveBatchParams} from '@/lib/service/vfs/vfs-entry.service';
+import {VfsEntryManager} from '@/lib/service/vfs/impl/vfs-entry.service';
+import type {MoveBatchParams} from '@/lib/service/vfs/port/vfs-entry.port';
 import {DirRuleForm} from '@/lib/logic/vfs/dir-rule-form';
-import {type VfsConfirmRequest, type VfsPromptState} from '@/lib/hooks/vfs/types';
-import {VfsRowMapper, parentLogicalPath, type MappedVfsRow} from '@/lib/logic/vfs/vfs-row-mapper';
-import {type VfsBatchState} from '@/lib/hooks/vfs/use-vfs-batch';
-import {type VfsServiceHandle, type WorkplaceHandle} from '@/lib/service/files/files.service';
+import {type VfsConfirmRequest, type VfsPromptState} from '@/lib/model/vfs/vfs-file-manager';
+import {VfsRowMapper, parentLogicalPath} from '@/lib/logic/vfs/vfs-row-mapper';
+import type {MappedVfsRow} from '@/lib/model/vfs/vfs-row';
+import {type VfsBatchState} from '@/lib/model/vfs/vfs-batch';
+import {type VfsServiceHandle, type WorkplaceHandle} from '@/lib/service/files/port/files.port';
 
 /** {@link useVfsEntryActions} 的参数：导航与批量状态由壳从其它子 hook 传入。 */
 export type UseVfsEntryActionsParams = {

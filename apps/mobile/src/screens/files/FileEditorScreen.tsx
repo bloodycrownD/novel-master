@@ -12,7 +12,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/lib/infra/i18n/core';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
-import {FilesService} from '@/lib/service/files/files.service';
+import {FilesService} from '@/lib/service/files/impl/files.service';
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
 import {FileMarkdownPreview, MarkdownPreview} from '@/components/vfs/FileMarkdownPreview';
 import {FileAnnotateGate} from '@/lib/logic/vfs/file-annotate-gate';

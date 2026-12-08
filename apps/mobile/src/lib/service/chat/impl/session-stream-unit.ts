@@ -42,7 +42,7 @@
  *   force 直发触发平移到单元侧，屏幕 Step 6 接线消费）。
  *   作用域守卫（蓝本 sessionIdRef）结构性消失：结果只可能落回自己家。
  *
- * @module lib/service/chat/session-stream-unit
+ * @module lib/service/chat/impl/session-stream-unit
  */
 import type {ChatMessageData} from '@novel-master/core/model/chat';
 import {Result, type AppError, type Outcome} from '@novel-master/core/common';
@@ -50,15 +50,15 @@ import type {AgentStepCommittedPhase} from '@novel-master/core/model/events';
 import {createPromptUsage} from '@novel-master/core/factory';
 import {StreamTokenAnchor} from '@novel-master/core/model/chat';
 import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
-import type {StreamTokenSource} from '@novel-master/core/model/session-run-state';
 import type {TokenRateSampler} from '@novel-master/core/model/chat';
 import {CHARACTERS_PER_TOKEN_RATIO} from '@novel-master/core/driver/nmtp';
 import {LogFactory} from '@novel-master/core/common';
-import type {StreamWireChunk, StreamWireKind} from '../../logic/chat/stream-wire-queue';
-import {StreamWireQueue} from '../../logic/chat/stream-wire-queue';
-import {StreamApplyBuffer} from '../../logic/chat/stream-apply-buffer';
-import {SessionViewCache} from '../../logic/chat/chat-session-view-cache';
-import {MessagePaging} from '../../logic/chat/message-paging';
+import type {StreamWireChunk, StreamWireKind} from '../../../logic/chat/stream-wire-queue';
+import {StreamWireQueue} from '../../../logic/chat/stream-wire-queue';
+import {StreamApplyBuffer} from '../../../logic/chat/stream-apply-buffer';
+import {SessionViewCache} from '../../../logic/chat/chat-session-view-cache';
+import {MessagePaging} from '../../../logic/chat/message-paging';
+import type {SessionStreamMessageProjection, SessionStreamMessageStatus, SessionStreamRunSettledStatus, SessionStreamToolView, SessionStreamUnitControlMessage, SessionStreamUnitMetrics, SessionStreamUnitSettledStatus, SessionStreamUnitStatus, SessionStreamUnitStreamPayload, SessionStreamUnitTokenSource, SessionStreamUnitView, SessionStreamWebviewHandle} from '../port/session-stream-unit-manager.port';
 
 /** 单元侧日志 scope（detail 只放 id/status/err，正文永不进日志）。 */
 const log = LogFactory.create('chat.stream-unit');
@@ -74,54 +74,6 @@ const SESSION_STREAM_APPLY_INTERVAL_MS = 64;
 
 /** 消息管线分页大小（对齐蓝本 useChatTabMessages 的 CHAT_PAGE_SIZE）。 */
 export const SESSION_STREAM_MESSAGES_PAGE_SIZE = 40;
-
-/** 单元的活跃态：idle=已建未受理，starting=已受理未回填 runId，running=run 进行中。 */
-type SessionStreamUnitActiveStatus = 'idle' | 'starting' | 'running';
-
-/** 单元的终态子类型：interrupted 仅来自水合，finished/failed 来自事件收尾。 */
-type SessionStreamUnitSettledStatus = 'interrupted' | 'finished' | 'failed';
-
-/**
- * 单元全量状态（状态机节点）。
- *
- * nm-style: keep-public — spec C4 明确要求保留的声明面：它是
- * SessionStreamUnitView.status 的公共类型的一部分，撤导出会让外部消费方
- * 只能拿到字面量联合、丢掉语义名。
- */
-export type SessionStreamUnitStatus =
-    | SessionStreamUnitActiveStatus
-    | SessionStreamUnitSettledStatus;
-
-/** 事件收尾驱动的 run 终态（interrupted 不经事件路径，故不在其列）。 */
-export type SessionStreamRunSettledStatus = 'finished' | 'failed';
-
-/**
- * 流式工具卡投影（与桥层 `TranscriptToolView` 结构同形、分属两层：
- * service 不 import component，宿主侧 buildStreamingRows 做结构化映射）。
- */
-type SessionStreamToolView = {
-    readonly toolUseId: string;
-    readonly name: string;
-    readonly input: Record<string, unknown>;
-    readonly status: string;
-};
-
-/** 流式行状态：一条 assistant 行从出现到 DB 接管只翻转一次（I5/I6）。 */
-type SessionStreamMessageStatus = 'streaming' | 'finished';
-
-/**
- * 流式行投影（`snapshot().streamRows` 的元素，宿主 `buildStreamingRows`
- * 的结构化映射源；与桥类型 `TranscriptStreamingMessage` 结构同形）。
- */
-export type SessionStreamMessageProjection = {
-    readonly streamId: string;
-    readonly status: SessionStreamMessageStatus;
-    readonly text: string;
-    readonly thinking: string;
-    readonly tools: readonly SessionStreamToolView[];
-    /** DB message id：流式中为 null，接管后补齐（行身份 id 始终是 streamId）。 */
-    readonly messageId: string | null;
-};
 
 /** 单元内部流式 step 记录（不暴露原始结构，只经 streamRows 投影）。 */
 type StreamStepRecord = {
@@ -142,79 +94,6 @@ type StreamToolUseEvent = {
 };
 
 /**
- * 流式载荷（onStreamPayload 的线上形状；适配器映射到宿主的
- * `pushStream({streamId, segments, tools})`）：
- * - stream-batch：apply 缓冲下发的合并段 + 当前 tools 快照（tools-only 时
- *   `segments: []`）；`streamId` 由推送时从当前 step 记录取，不跨 step。
- */
-export type SessionStreamUnitStreamPayload = {
-    readonly type: 'stream-batch';
-    readonly streamId: string;
-    readonly segments: readonly StreamWireChunk[];
-    readonly tools?: readonly SessionStreamToolView[];
-};
-
-/**
- * 控制类消息（onControlMessage 的线上形状；Step 6 屏幕接线消费）：
- * - reset-stream：对应 webview 的 resetStream(streamIds)，`streamIds` 为
- *   `clearStreamProjection()` 清掉的流式行 id；
- * - force-snapshot：要求句柄侧立即直发全量快照（绕过 defer/streamActive
- *   拦截）——subagent 长任务期间消息可见的驱动面，蓝本是 webview 组件内
- *   pendingSubagentSessions 变化时的 force 直发。
- *
- * nm-style: keep-public — 单元 ↔ webview handle 的控制消息线上契约（跨层唯一
- * 形状真源；适配器按此逐字段收窄，测试按此构造 reset/force 两变体）。
- */
-export type SessionStreamUnitControlMessage =
-    | {readonly type: 'reset-stream'; readonly streamIds: readonly string[]}
-    | {readonly type: 'force-snapshot'};
-
-/**
- * webview 句柄（多句柄注册表的成员）。
- *
- * 流式推送只发给「最后 attach 的可见句柄」；控制类消息对全句柄广播。
- * 载荷/消息的具体类型由 Step 3 事件管线与 Step 6 屏幕接线填实，
- * 本节点以 unknown 立形状。
- */
-export interface SessionStreamWebviewHandle {
-    /** 句柄唯一标识（attach/detach 对账用）。 */
-    readonly handleId: string;
-    /** 句柄是否可见（缺省视为可见；不可见句柄不收流式推送）。 */
-    isVisible?(): boolean;
-    /** 流式消息回调（仅流式目标句柄收到）。 */
-    onStreamPayload?(payload: unknown): void;
-    /** 控制类消息回调（全句柄广播收到）。 */
-    onControlMessage?(message: unknown): void;
-}
-
-/**
- * 指标快照：run 级累计（新 run 重置=新单元天然零值；step 边界不清）。
- *
- * token 字段（stream-metrics-tokens / stream-metrics-native ①）：
- * `completionTokens = max(0, 基线 + 增量估算)`，其中
- * - 增量估算：未注入 token 估算器（②）时是启发式 `ceil(totalChars /
- *   CHARACTERS_PER_TOKEN_RATIO)`（与 `HeuristicTokenCounter.countText` 单次
- *   全量计数严格一致）；注入估算器时是「文本 + 思考尾窗增量估算」之和；
- * - 基线：usage 事件到达时重锚为 `usageValue − 当时的增量估算`——真值成为
- *   基线，此后每个 delta 的增量继续叠加上去（第二步文本流不再冻结在上一
- *   步 usage 值上）。多步 run 的数字因此单调增长，而不是停在旧真值。
- * `tokenSource` 记录当前基线的来源（usage=基线来自事件真值；heuristic=基线
- * 为 0 的纯估算），不再表示「真值后不再回写」。
- */
-export interface SessionStreamUnitMetrics {
-    readonly textChars: number;
-    readonly thinkingChars: number;
-    readonly completionTokens: number;
-    readonly tokenSource: SessionStreamUnitTokenSource;
-}
-
-/** token 计数来源：usage=基线来自事件真值（run 级累计），读值=基线+增量；
- * heuristic=基线为 0 的纯估算。
- * 复用 core 的中立类型（别名）——联合字面量单一声明在 core 的
- * `StreamTokenSource`，消费端不再各写一份。 */
-type SessionStreamUnitTokenSource = StreamTokenSource;
-
-/**
  * 消息仓库窄口（单元消息管线回源 DB 用）。
  *
  * 单元本体不持有 runtime——由 manager 构造时从 runtime.messages 透传
@@ -231,62 +110,6 @@ interface SessionStreamMessageStore {
         sessionId: string,
         options: {limit: number; beforeSeq?: number},
     ): Promise<Outcome<readonly ChatMessageData[]>>;
-}
-
-/** 单元只读投影：snapshot(sessionId) 的返回形状，屏幕订阅的唯一消费面。 */
-export interface SessionStreamUnitView {
-    readonly sessionId: string;
-    readonly projectId: string;
-    readonly status: SessionStreamUnitStatus;
-    /** null = 已受理但 RUN_STARTED 未达（starting）。 */
-    readonly runId: string | null;
-    /** 进入终态的时间戳（毫秒）；活跃态为 null。LRU 淘汰按此排序。 */
-    readonly settledAtMs: number | null;
-    /** 指标：run 级累计字数（事件即归账，不经缓冲节拍）。 */
-    readonly metrics: SessionStreamUnitMetrics;
-    /** run 开始时刻（毫秒，begin() 受理时置位）；未开始为 0。运行中重进连续计时。 */
-    readonly startedAtMs: number;
-    /** 终态冻结的历时（毫秒）=「上次生成」；活跃态为 null（消费方按 startedAtMs 实时算）。 */
-    readonly elapsedMs: number | null;
-    /** 本 step 的 in-flight partial（step 边界随 core streamRegistry 重置清零）。 */
-    readonly partialText: string;
-    readonly partialThinking: string;
-    /**
-   * 流式行投影（旧→新；当前 streaming 记录恒在最后，见 §2.1.2 的投影规则）：
-   * - `finished && messageId == null` 且非空的冻结记录在前，最多最近 32 条
-   *   （step 提交到 DB reload 之间，上一轮行必须继续出现在快照里）；
-   * - 当前 streaming 记录（含空记录：宿主据它渲染 waiting-first）在最后；
-   * - interrupted 水合单元只投影那条 interrupted finished 行。
-   * 返回内部引用且仅在内容变化时换新数组（copy-on-write，T-SP32）。
-   */
-    readonly streamRows: readonly SessionStreamMessageProjection[];
-    /**
-   * DB message id → streamId 的接管映射（宿主把 DB 行改写成流式行身份用）。
-   * 引用稳定契约同 pendingChildrenByTitle：内容变化才换新 Map。
-   */
-    readonly streamRowIds: ReadonlyMap<string, string>;
-    /** 子会话链接：run 进行中创建、尚未终态的 child session id（插入序）。 */
-    readonly pendingChildren: readonly string[];
-    /**
-   * 子会话链接的 title → childSessionId 映射（Step 6 屏幕接线：任务卡
-   * 可点性的数据源——ChatTranscriptWebView 的 pendingSubagentSessions
-   * props 形状）。返回内部引用且仅在内容变化时换新引用（copy-on-write）：
-   * 消费方（webview memo / effect 依赖）按引用比较判断变化，无谓新引用
-   * 会打穿 memo 使隐藏 webview 被记脏。调用方只读、不得 mutate。
-   */
-    readonly pendingChildrenByTitle: ReadonlyMap<string, string>;
-    /**
-   * 消息面（Step 4 消息管线）：本会话当前持有的消息行（tail 加载/分页/
-   * step 级 reload 的结果）。无消息仓库且缓存未命中时为空数组。
-   * 返回内部引用（写入点均为内容变化时整体换新数组，见 applyMessages
-   * 的引用稳定守卫）——引用稳定是消费方 webview memo 比较成立的必要
-   * 条件。调用方只读、不得 mutate。
-   */
-    readonly messages: readonly ChatMessageData[];
-    /** 是否还有更早的消息可翻页（tail 探针/分页结果推导）。 */
-    readonly hasMoreMessages: boolean;
-    /** 分页加载是否在途（防重入）。 */
-    readonly loadingMoreMessages: boolean;
 }
 
 /** 单元构造参数。 */
@@ -1666,6 +1489,10 @@ export class SessionStreamUnit {
     }
 }
 
+// nm-style: keep-namespace — 与上方 class SessionStreamUnit 同名合并：isSettled
+// 作为类的静态方法经合并生效（调用方 `SessionStreamUnit.isSettled(...)`），
+// type-guard 依赖本文件 import 的 SessionStreamUnitSettledStatus（随迁在
+// port），合并形态保留。
 export namespace SessionStreamUnit {
     /** 状态是否为终态（settled 单元不阻塞同会话新 run，仅占 LRU 槽位）。 */
     // prettier-ignore

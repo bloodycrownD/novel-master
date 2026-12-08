@@ -6,7 +6,7 @@ import React from 'react';
 import {coreT} from '@/lib/infra/i18n/core';
 import {IconButton} from '@/ui/button/IconButton';
 import {PopoverMenu, type PopoverMenuItem} from '@/ui/popover-menu/PopoverMenu';
-import type {SessionMenuAction} from '@/lib/logic/chat/types';
+import type {SessionMenuAction} from '@/lib/model/chat/session-row';
 
 type Props = {
     sessionId: string;

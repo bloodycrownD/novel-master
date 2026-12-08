@@ -5,12 +5,8 @@ import {PromptService} from "@novel-master/core/service/prompt";
 import { ErrorMessage } from "@novel-master/core/common";
 import { SavedModelIdFormat } from "@novel-master/core/model/provider";
 import { coreT } from "@/lib/infra/i18n/core";
+import type { AgentEditorFormInput, AgentMode, ToolsMode } from "@/lib/model/agents/agent-editor-form";
 import { AgentToolCatalog } from "./agent-tool-catalog";
-
-export type ToolsMode = "default" | "allow" | "deny";
-
-/** 智能体作用域（与域 {@link AgentDefinition}["mode"] 对应）。 */
-export type AgentMode = "primary" | "subagent" | "all";
 
 /** persist / dynamic 文本块可选角色（system 单独顶置）。 */
 const PROMPT_BLOCK_ROLES = ["user", "assistant"] as const;
@@ -37,39 +33,6 @@ export const ROLE_OPTIONS = PROMPT_BLOCK_ROLES.map((role) => ({
     value: role,
     label: ROLE_LABELS[role],
 }));
-
-/** Agent 编辑器表单（三区 layout，非扁平 prompts）。 */
-export type AgentEditorFormInput = {
-    name: string;
-    /** 暴露范围（与域 {@link AgentDefinition}["mode"] 对应；缺省按 "all" 解释）。 */
-    mode: AgentMode;
-    maxSteps: string;
-    modelEnabled: boolean;
-    providerId: string;
-    savedModelId: string;
-    toolsMode: ToolsMode;
-    toolsSelected: readonly string[];
-    systemEnabled: boolean;
-    systemContent: string;
-    persistEnabled: boolean;
-    dynamicEnabled: boolean;
-    /** 常驻工作区开关（与域 `prompts.workplace` 对应）。 */
-    workplaceEnabled: boolean;
-    /** 常驻工作区助手确认语（开时默认 {@link DEFAULT_WORKPLACE_ASSISTANT_TEXT}）。 */
-    workplaceAssistantText: string;
-    /** 自定义附加信息开关（与域 `prompts.customAttach` 对应）。 */
-    customAttachEnabled?: boolean;
-    /** 自定义附加信息文本（开但 trim 空时静默省略，不阻断保存）。 */
-    customAttachText?: string;
-    /** 技能能力总开关（与域 `prompts.skillsEnabled` 对应；缺省开）。 */
-    skillsEnabled?: boolean;
-    /** 技能索引前缀语（与域 `prompts.skillsPrefix` 对应；等于默认值时 omit）。 */
-    skillsPrefixText?: string;
-    /** 人类可读的 agent 描述（与域 `description` 对应；多行文本，空则 omit）。 */
-    description?: string;
-    persist: readonly PersistPromptBlock[];
-    dynamic: readonly DynamicPromptBlock[];
-};
 
 /** 常驻工作区在编辑器中的类型标签（菜单与徽章；不展示 wire 槽位名）。 */
 export const WORKPLACE_BLOCK_LABEL = coreT({ key: "ui.agent.workplace_label" });

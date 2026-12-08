@@ -1,4 +1,4 @@
-import type {TranscriptRow} from '../../logic/chat/ChatTranscriptBridge';
+import type {TranscriptRow} from '../../model/chat/ChatTranscriptBridge';
 import {TranscriptRichHtml} from '@/lib/logic/rich-content/prepare-transcript-rich-html';
 import {ScopeKeyCache} from '@/lib/logic/chat/scope-key-cache';
 

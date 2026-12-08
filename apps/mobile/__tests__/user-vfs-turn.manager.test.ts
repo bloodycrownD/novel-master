@@ -4,7 +4,7 @@
  * （write/fs/mv 工具映射、allocToolIds、save mapping）已收回 core internal，
  * 形状由 core 的 build-user-vfs-turn-op 测试锁。
  */
-import {UserVfsTurnManager} from '@/lib/service/vfs/user-vfs-turn.service';
+import {UserVfsTurnManager} from '@/lib/service/vfs/impl/user-vfs-turn.service';
 import {asVfs, FakeVfs, makeRuntime, seededVfs} from './helpers/vfs-file-manager-fakes';
 
 describe('user-vfs-turn 会话 scope 编排（mock userVfsTurn 端口）', () => {

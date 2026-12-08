@@ -8,9 +8,9 @@
  */
 
 import React, {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
-import {MobileScope} from '@/lib/service/scope/scope.service';
+import {MobileScope} from '@/lib/service/scope/impl/scope.service';
 import {RebootWaiter, type RebootWaiterSlot} from '@/lib/logic/app/reboot-waiter';
-import {SessionsApi} from '@/lib/service/chat/sessions.service';
+import {SessionsApi} from '@/lib/service/chat/impl/sessions-api.service';
 import {Services} from '@/lib/service/services';
 import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 import {AppToast} from '@/lib/app-toast';

@@ -19,28 +19,24 @@ const cache = ScopeKeyCache.create<ChatTranscriptScrollSnapshot>({
     maxEntries: 500,
 });
 
-export namespace ChatTranscriptScrollCache {
+export const ChatTranscriptScrollCache = {
     // nm-style: keep-public — scoped cache 的 key 收口（隐藏 cache 对象）
-    export function key(projectId: string, sessionId: string): string {
-        return cache.key(projectId, sessionId);
-    }
+    key: (projectId: string, sessionId: string): string => cache.key(projectId, sessionId),
 
     // nm-style: keep-public — scoped cache 的读取收口（隐藏 cache 对象）
-    export function get(key: string): ChatTranscriptScrollSnapshot | undefined {
-        return cache.get(key);
-    }
+    get: (key: string): ChatTranscriptScrollSnapshot | undefined => cache.get(key),
 
-    export function set(key: string, snap: ChatTranscriptScrollSnapshot): void {
+    set: (key: string, snap: ChatTranscriptScrollSnapshot): void => {
         if (snap.schemaVersion !== CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION) {
             return;
         }
         cache.set(key, snap);
-    }
+    },
 
     /** 项目删除后按前缀清理其全部会话快照。 */
-    export function clearByProject(projectId: string): void {
+    clearByProject: (projectId: string): void => {
         cache.clearByProjectPrefix(projectId);
-    }
+    },
 
     /**
    * v2-only 读闸门：v1（无 `schemaVersion`）一律返回 undefined。
@@ -50,7 +46,7 @@ export namespace ChatTranscriptScrollCache {
    * （v1 的唯一写入者 `MessageList` 已删），故返回值就是快照本身——原先配套的
    * `discardedLegacy` 标志与 `legacy_cache_discarded` 遥测一并退场。
    */
-    export function normalize(snap: LegacyChatListScrollSnapshot | ChatTranscriptScrollSnapshot | undefined): ChatTranscriptScrollSnapshot | undefined {
+    normalize: (snap: LegacyChatListScrollSnapshot | ChatTranscriptScrollSnapshot | undefined): ChatTranscriptScrollSnapshot | undefined => {
         if (snap == null) {
             return undefined;
         }
@@ -58,15 +54,13 @@ export namespace ChatTranscriptScrollCache {
             return snap;
         }
         return undefined;
-    }
+    },
 
     /** Test-only: reset process-wide cache between cases. */
-    export function clearAll(): void {
+    clearAll: (): void => {
         cache.clearAll();
-    }
+    },
 
     /** Test-only: entry count for LRU-bound assertions. */
-    export function size(): number {
-        return cache.size;
-    }
-}
+    size: (): number => cache.size,
+} as const;

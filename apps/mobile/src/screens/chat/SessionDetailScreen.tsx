@@ -23,7 +23,7 @@ import {KeyboardAvoidingView} from 'react-native-keyboard-controller';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {type ManualCompactionHooks} from '@/lib/service/chat/port/manual-compaction.port';
 import {MessagesService} from '@/lib/service/chat/impl/messages.service';
-import {SessionsApi} from '@/lib/service/chat/sessions.service';
+import {SessionsApi} from '@/lib/service/chat/impl/sessions-api.service';
 import {AgentPickerModal} from '@/components/agents/AgentPickerModal';
 import {ModelPickerModal} from '@/components/provider/ModelPickerModal';
 import {AGENT_LOCK_TOAST_STATEMENT, AGENT_RESELECT_HINT, ChatAgentMeta, MODEL_LOCK_TOAST} from '@/lib/logic/chat/chat-agent-meta';
@@ -33,7 +33,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/lib/infra/i18n/core';
 import {Services} from '@/lib/service/services';
 import {AppConfirm} from '@/lib/app-confirm';
-import {ProjectComposerStatusService} from '@/lib/service/projects/project-composer-status.service';
+import {ProjectComposerStatusService} from '@/lib/service/projects/impl/project-composer-status.service';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {sessionDetailStyles as styles} from '@/styles/screens/chat/SessionDetailScreen.styles';
 

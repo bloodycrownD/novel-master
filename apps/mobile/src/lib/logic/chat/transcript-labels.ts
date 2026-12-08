@@ -7,7 +7,7 @@
  * @module lib/logic/chat/transcript-labels
  */
 import type {MessageLike} from '@novel-master/core/common';
-import type {TranscriptLabels} from '../../../lib/logic/chat/ChatTranscriptBridge';
+import type {TranscriptLabels} from '@/lib/model/chat/ChatTranscriptBridge';
 
 /** core 文案 translator（zh-CN 固定；descriptor → string）。 */
 type Translator = (m: MessageLike) => string;
@@ -58,10 +58,10 @@ const UI_LABEL_KEYS = [
 
 // 偏离登记：文件名主体 TranscriptLabels 与本文件 import 的类型 TranscriptLabels 撞名，
 // 按 p23 XxxFactory 先例加角色后缀起名 TranscriptLabelsFactory。
-export namespace TranscriptLabelsFactory {
+export const TranscriptLabelsFactory = {
     // nm-style: keep-public — spec C32 指定的独立装配面（宿主 init.labels 下发 + T-SP22 单测直测）；内联会把 i18n key 映射埋进 WebView 组件，测试只能绕道渲染。
     /** core 文案 translator → web 渲染层文案（四元组 + ui.* map，key 与 core catalog 一一对应）。 */
-    export function build(t: Translator): TranscriptLabels {
+    build: (t: Translator): TranscriptLabels => {
         const ui: Record<string, string> = {};
         for (const key of UI_LABEL_KEYS) ui[key] = t({key});
         return {
@@ -71,5 +71,5 @@ export namespace TranscriptLabelsFactory {
             loadOlder: t({key: 'label.transcript.load_older'}),
             ui,
         };
-    }
-}
+    },
+} as const;

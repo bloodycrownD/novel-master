@@ -31,7 +31,7 @@ import React, {
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {type ChatMessageData} from '@novel-master/core/model/chat';
-import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files/files.service';
+import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files/port/files.port';
 /**
  * 主会话 webview 句柄类型（chat-webview-unify Step 7 起为**统一宿主**的句柄：
  * 转录七方法一字未改，外加一个 M7 命令式 `setComposerText`）。
@@ -43,11 +43,11 @@ import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files/files.
  */
 import type {ChatConversationWebViewHandle} from '@/components/chat/ChatConversationWebView';
 import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
-import type {ChatTranscriptScrollSnapshot} from '@/lib/logic/chat/ChatTranscriptBridge';
-import type {TranscriptStreamingMessage} from '@/lib/logic/chat/ChatTranscriptBridge';
+import type {ChatTranscriptScrollSnapshot} from '@/lib/model/chat/ChatTranscriptBridge';
+import type {TranscriptStreamingMessage} from '@/lib/model/chat/ChatTranscriptBridge';
 import {EMPTY_STREAM_ROW_IDS, TranscriptStreamProjection} from '@/lib/logic/chat/transcript-stream-projection';
 import type {ChatAgentMeta} from '@/lib/logic/chat/chat-agent-meta';
-import type {SessionStreamUnitView} from '@/lib/service/chat/session-stream-unit';
+import type {SessionStreamUnitView} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 import {SessionStreamWebviewAdapter} from '@/lib/logic/chat/session-stream-webview-adapter';
 import {ComposerSendState} from '@/lib/logic/chat/composer-send-state';
 import {useToast, type ToastOptions} from '@/ui/toast/toast-context';

@@ -29,7 +29,7 @@ import {TextBlocks} from '@novel-master/core/model/chat';
 import {ATTACH_PROMPT_CHAR_BUDGET} from '../test-utils/core-shim';
 import {agentStoredConfigService} from '@novel-master/core/service/agent';
 
-import {SessionPromptInputService} from '@/lib/service/chat/session-prompt-input.service'
+import {SessionPromptInputService} from '@/lib/service/chat/impl/session-prompt-input.service'
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 /** 从消息 content（{ blocks: [...] }）里拼出纯文本，供断言关键字。 */

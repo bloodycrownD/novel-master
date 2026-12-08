@@ -16,7 +16,7 @@ import React, {type ReactNode} from 'react';
 
 import {View} from 'react-native';
 import {VfsCrumbs} from '@/ui/vfs-file-manager/VfsCrumbs';
-import {type VfsCrumb} from '@/lib/hooks/vfs/types';
+import {type VfsCrumb} from '@/lib/model/vfs/vfs-file-manager';
 import {IconButton} from '@/ui/button/IconButton';
 import {PopoverMenu, type PopoverMenuItem} from '@/ui/popover-menu/PopoverMenu';
 import {coreT} from '@/lib/infra/i18n/core';

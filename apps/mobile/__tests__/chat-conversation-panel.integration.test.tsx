@@ -84,7 +84,7 @@ const mockRuntime: Record<string, any> = {};
 // 片5：面板链不再走 useRuntime（已退役），runtime 改经 RuntimeHolder 注入
 // （installMockRuntime 里 set，holder 持同一 mockRuntime 对象）。
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
-jest.mock('../src/lib/service/projects/project-composer-status.service', () => {
+jest.mock('../src/lib/service/projects/impl/project-composer-status.service', () => {
     const legacy = {
     projectComposerStatusForSession: jest.fn(async () => []),
 };

@@ -13,7 +13,7 @@
  * （不含 desktop 独有的 'cli'）：
  * agent 自带 pin 压制 → 否则跟随会话配置。
  */
-type ChatAgentModelSource = 'agent-pin' | 'session';
+export type ChatAgentModelSource = 'agent-pin' | 'session';
 
 export interface ChatAgentMeta {
     readonly source: 'session' | 'none';

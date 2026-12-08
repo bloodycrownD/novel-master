@@ -48,7 +48,7 @@ import {MessagesService} from '@/lib/service/chat/impl/messages.service';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {FormatError} from '@/lib/errors/format-error';
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
-import {ProjectComposerStatusService} from '@/lib/service/projects/project-composer-status.service';
+import {ProjectComposerStatusService} from '@/lib/service/projects/impl/project-composer-status.service';
 import {ChatParts} from '../../logic/chat/composer-at-path';
 import {ComposerTokenInsert} from '../../logic/chat/composer-token-insert';
 import {ComposerSendScan} from '../../logic/chat/composer-send-scan';

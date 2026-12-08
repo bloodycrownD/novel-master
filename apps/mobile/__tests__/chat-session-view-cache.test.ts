@@ -13,7 +13,7 @@ import {
     SESSION_VIEW_HYDRATE_WINDOW,
     SessionViewCache,
 } from '@/lib/logic/chat/chat-session-view-cache';
-import {SessionStreamUnit} from '@/lib/service/chat/session-stream-unit';
+import {SessionStreamUnit} from '@/lib/service/chat/impl/session-stream-unit';
 
 function sampleMessage(id: string): ChatMessageData {
     return {

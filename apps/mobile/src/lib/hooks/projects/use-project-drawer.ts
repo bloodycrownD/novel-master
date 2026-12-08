@@ -4,7 +4,7 @@ import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/lib/infra/i18n/core';
 import {useToast} from '@/ui/toast/toast-context';
-import type {ProjectsService} from '@/lib/service/projects/projects.service';
+import type {ProjectsService} from '@/lib/service/projects/port/projects.port';
 
 export type NamePromptState =
     | {mode: 'create'}

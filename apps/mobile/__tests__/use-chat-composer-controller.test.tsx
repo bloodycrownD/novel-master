@@ -32,7 +32,7 @@ jest.mock('../src/lib/utils/run-timing', () => ({
 }));
 
 const mockProjectComposerStatus = jest.fn(async () => [] as unknown[]);
-jest.mock('../src/lib/service/projects/project-composer-status.service', () => {
+jest.mock('../src/lib/service/projects/impl/project-composer-status.service', () => {
     const legacy = {
     projectComposerStatusForSession: (...args: unknown[]) =>
         mockProjectComposerStatus(...(args as [])),

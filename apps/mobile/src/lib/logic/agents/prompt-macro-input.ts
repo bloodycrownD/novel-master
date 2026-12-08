@@ -41,12 +41,12 @@ type TextInsertionResult = {
     readonly selection: TextSelectionRange;
 };
 
-export namespace PromptMacroInput {
+export const PromptMacroInput = {
     /**
    * 扫描全文，返回已闭合且内文为白名单根宏的 span（含手输与芯片插入形态）。
    * 未闭合 `{{`、非白名单、残缺 token 均不纳入。
    */
-    export function findWhitelistMacroRanges(text: string): readonly WhitelistMacroRange[] {
+    findWhitelistMacroRanges(text: string): readonly WhitelistMacroRange[] {
         const ranges: WhitelistMacroRange[] = [];
         let index = 0;
 
@@ -74,10 +74,10 @@ export namespace PromptMacroInput {
         }
 
         return ranges;
-    }
+    },
 
     /** 将纯文本拆分为字面量段与白名单完整宏 token。 */
-    export function splitPromptMacroSegments(text: string): readonly PromptMacroSegment[] {
+    splitPromptMacroSegments(text: string): readonly PromptMacroSegment[] {
         if (text === '') {
             return [];
         }
@@ -103,13 +103,13 @@ export namespace PromptMacroInput {
         }
 
         return segments;
-    }
+    },
 
     /**
    * 单次连续删除若碰到白名单宏区间，整段删掉。
    * @returns 新的纯文本；无需原子删时返回 null
    */
-    export function tryAtomicMacroDelete(prevValue: string, changedValue: string): string | null {
+    tryAtomicMacroDelete(prevValue: string, changedValue: string): string | null {
         if (changedValue.length >= prevValue.length) {
             return null;
         }
@@ -140,13 +140,13 @@ export namespace PromptMacroInput {
         }
 
         return prevValue.slice(0, hitRange.start) + prevValue.slice(hitRange.end);
-    }
+    },
 
-    export function insertTextAtSelection(value: string, selection: TextSelectionRange, insert: string): TextInsertionResult {
+    insertTextAtSelection(value: string, selection: TextSelectionRange, insert: string): TextInsertionResult {
         const start = Math.max(0, Math.min(selection.start, value.length));
         const end = Math.max(start, Math.min(selection.end, value.length));
         const next = value.slice(0, start) + insert + value.slice(end);
         const cursor = start + insert.length;
         return {next, selection: {start: cursor, end: cursor}};
-    }
-}
+    },
+} as const;

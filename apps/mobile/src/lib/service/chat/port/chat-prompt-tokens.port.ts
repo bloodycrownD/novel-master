@@ -7,7 +7,7 @@
  */
 import type {Result, AppError} from '@novel-master/core/common';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
-import type {SessionPromptScope} from '../session-prompt-input.service';
+import type {SessionPromptScope} from './session-prompt-input.port';
 
 /** 弃权判据：真值即本轮刷新让路。 */
 export type BailCheck = () => boolean;

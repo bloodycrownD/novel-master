@@ -9,8 +9,8 @@ import {type AppError, Result} from '@novel-master/core/common';
 import {coreT} from '@/lib/infra/i18n/core';
 import {APP_UI_KEY_UPDATES_AUTO_CHECK, APP_UI_KEY_UPDATES_DISMISSED_VERSION, APP_UI_KEY_UPDATES_LAST_CHECK_AT, APP_UI_KEY_UPDATES_LAST_CHECK_REMOTE_VERSION, APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, APP_UI_KEY_UPDATES_SNOOZE_UNTIL} from '@/lib/repository/app-ui-keys';
 import {Repositories} from '@/lib/repository/repositories';
-import {AppMeta} from '../app-meta';
-import {CheckForUpdates} from '../check-for-updates';
+import {AppMeta} from '@/lib/model/updates/app-meta';
+import {CheckForUpdates} from '@/lib/logic/updates/check-for-updates';
 import type {UpdateCheckSideEffects, UpdatesAboutState, UpdatesService, UpdatesServiceDeps} from '../port/updates.port';
 
 /** 24h snooze window after user taps「今日不再提醒」. */

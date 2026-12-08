@@ -34,8 +34,8 @@ const EMPTY_COMPOSER_SEND_SCAN: ComposerSendScan = {
     excludedScanRanges: [],
 };
 
-// namespace 名与下方非导出 type `ComposerSendScan` 同名：值/类型空间分离共存。
-export namespace ComposerSendScan {
+// const 名与上方非导出 type `ComposerSendScan` 同名：值/类型空间分离共存。
+export const ComposerSendScan = {
     /**
    * 扫描发送草稿的确认区间（D9 掩码二段式）。
    *
@@ -51,7 +51,7 @@ export namespace ComposerSendScan {
    * @param content 发送正文（`sourceText.trim()`，core 扫描与落库 body）
    * @param ranges Composer 确认区间；`undefined` / `[]` → 空结果（历史全量扫描）
    */
-    export function scanComposerTokenRangesForSend(sourceText: string, content: string, ranges: readonly ComposerDraftTokenRange[] | undefined): ComposerSendScan {
+    scanComposerTokenRangesForSend: (sourceText: string, content: string, ranges: readonly ComposerDraftTokenRange[] | undefined): ComposerSendScan => {
         // 夹取并排序区间；丢弃非法/零长度/重叠区间（端点相接的相邻区间保留——
         // `$A$$B$` 的第二颗必须作为独立区间扫描）。
         if (ranges == null || ranges.length === 0) {
@@ -119,5 +119,5 @@ export namespace ComposerSendScan {
             attachments: ChatAttachmentScanService.mergeAttachments(rangeResults, fullScanResults),
             excludedScanRanges,
         };
-    }
-}
+    },
+} as const;

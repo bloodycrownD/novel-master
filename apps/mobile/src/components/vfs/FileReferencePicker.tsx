@@ -13,7 +13,7 @@ import {AppModal} from '@/ui/dialog/AppModal';
 import {coreT} from '@/lib/infra/i18n/core';
 import {fileReferencePickerStyles} from '@/styles/components/vfs/file-reference-picker.styles';
 import {FormatError} from '@/lib/errors/format-error';
-import {FilesService} from '@/lib/service/files/files.service';
+import {FilesService} from '@/lib/service/files/impl/files.service';
 import {VfsRowMapper, parentLogicalPath} from '@/lib/logic/vfs/vfs-row-mapper';
 import {ChatParts} from '@/lib/logic/chat/composer-at-path';
 

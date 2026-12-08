@@ -4,6 +4,7 @@
 import {type ChatMessageData, type ContentBlock, type MessageAttachment, type ToolResultBlock, type ToolUseBlock} from '@novel-master/core/model/chat';
 
 import {ChatParts, ChatPresentationService} from '@novel-master/core/service/chat';
+import type {SkillToolRef} from '@novel-master/core/model/chat';
 import {Text} from '@novel-master/core/common';
 import {coreT} from '@/lib/infra/i18n/core';
 import type {TranscriptRow} from '@/lib/model/chat/ChatTranscriptBridge';
@@ -16,29 +17,26 @@ export type {ToolCallView, ChatListItem, BuildChatListItemsOptions} from '@/lib/
 // nm-style: keep-public — 工具卡片摘要单源在 core（ChatPresentationService，§4-32 H1 服务转调），本文件只保留入口名给 ToolCallCard。
 export {ChatPresentationService} from '@novel-master/core/service/chat';
 
-export namespace MessageBlocks {
-    function blocksForMessage(message: ChatMessageData): readonly ContentBlock[] {
-        return message.content.blocks ?? [];
-    }
+function blocksForMessage(message: ChatMessageData): readonly ContentBlock[] {
+    return message.content.blocks ?? [];
+}
 
+export const MessageBlocks = {
     /**
    * user_ops 已拆除：遗留操作日志附件（非 annotate）不再兼容展示，直接丢弃；
    * 批注（annotate）与其它来源附件照常保留。列表与 transcript 共用此口径。
    */
     // nm-style: keep-public — 生产同文件两处回调过滤（buildChatListItemsWithContext 的 .some 与 transcriptRowFromItem 的 .filter，脚本不计数回调值引用）；导出仅供测试直接 import，本片禁改测试。
-    export function isDisplayableAttachment(a: MessageAttachment): boolean {
-        return !(a.source === 'user_ops' && a.action !== 'annotate');
-    }
+    isDisplayableAttachment: (a: MessageAttachment): boolean => !(a.source === 'user_ops' && a.action !== 'annotate'),
 
     /** tool_use ids from an assistant message (block order preserved). */
-    export function toolUseIdsFromMessage(message: ChatMessageData): string[] {
-        return blocksForMessage(message)
+    toolUseIdsFromMessage: (message: ChatMessageData): string[] =>
+        blocksForMessage(message)
             .filter((b): b is ToolUseBlock => b.type === 'tool_use')
-            .map(b => b.id);
-    }
+            .map(b => b.id),
 
     /** User row that only carries tool_result blocks (never shown as its own bubble). */
-    export function isToolResultsOnly(message: ChatMessageData): boolean {
+    isToolResultsOnly: (message: ChatMessageData): boolean => {
         if (message.role !== 'user') {
             return false;
         }
@@ -47,17 +45,15 @@ export namespace MessageBlocks {
             return false;
         }
         return blocks.every(block => block.type === 'tool_result');
-    }
+    },
 
-    export function hasToolUse(message: ChatMessageData): boolean {
-        return blocksForMessage(message).some(block => block.type === 'tool_use');
-    }
+    hasToolUse: (message: ChatMessageData): boolean => blocksForMessage(message).some(block => block.type === 'tool_use'),
 
     /**
    * First user message after assistant whose tool_result ids cover all assistant tool_use ids.
    */
     // prettier-ignore
-    export function resolveToolResultsMessageId(messages: readonly ChatMessageData[], assistant: ChatMessageData): string | undefined {
+    resolveToolResultsMessageId: (messages: readonly ChatMessageData[], assistant: ChatMessageData): string | undefined => {
         const required = new Set(MessageBlocks.toolUseIdsFromMessage(assistant));
         if (required.size === 0) {
             return undefined;
@@ -77,11 +73,11 @@ export namespace MessageBlocks {
             }
         }
         return undefined;
-    }
+    },
 
     /** Maps tool_use id → tool_result block from user messages in session order. */
     // prettier-ignore
-    export function buildToolResultByUseId(messages: readonly ChatMessageData[]): Map<string, ToolResultBlock> {
+    buildToolResultByUseId: (messages: readonly ChatMessageData[]): Map<string, ToolResultBlock> => {
         const map = new Map<string, ToolResultBlock>();
         // Pair against all messages so hidden tool_result rows still resolve assistant tool cards.
         for (const message of messages) {
@@ -92,24 +88,14 @@ export namespace MessageBlocks {
             }
         }
         return map;
-    }
+    },
 
     /** True when every tool_use on the assistant has a paired tool_result. */
     // prettier-ignore
-    export function turnToolResultsComplete(assistant: ChatMessageData, messages: readonly ChatMessageData[]): boolean {
+    turnToolResultsComplete: (assistant: ChatMessageData, messages: readonly ChatMessageData[]): boolean => {
         // prettier-ignore
         return turnToolResultsCompleteWith(assistant, MessageBlocks.buildToolResultByUseId(messages));
-    }
-
-    /** O(1) 判定版本：tool_use id 全部命中预扫 map 即视为本轮工具结果齐备。 */
-    // prettier-ignore
-    function turnToolResultsCompleteWith(assistant: ChatMessageData, results: ReadonlyMap<string, ToolResultBlock>): boolean {
-        const required = MessageBlocks.toolUseIdsFromMessage(assistant);
-        if (required.length === 0) {
-            return true;
-        }
-        return required.every(id => results.has(id));
-    }
+    },
 
     /**
    * 工具配对预扫上下文（init-busy-yield Step 5 消 O(n²)）：
@@ -119,14 +105,8 @@ export namespace MessageBlocks {
    * Step 6 起快照分片构建（sendSessionSnapshotNow）经 buildTranscriptRowsWithContext
    * 复用同一份预扫，逐片行转换共享全量配对上下文。
    */
-    interface ToolPairingContext {
-        readonly results: ReadonlyMap<string, ToolResultBlock>;
-        readonly lastIncompleteAssistant: ChatMessageData | undefined;
-    }
-
-    /** 一次 O(n) 扫描构建工具配对上下文（等价旧 lastIncompleteToolAssistant 的全量扫描）。 */
     // prettier-ignore
-    export function buildToolPairingContext(messages: readonly ChatMessageData[]): ToolPairingContext {
+    buildToolPairingContext: (messages: readonly ChatMessageData[]): ToolPairingContext => {
         const results = MessageBlocks.buildToolResultByUseId(messages);
         let lastIncompleteAssistant: ChatMessageData | undefined;
         for (const message of messages) {
@@ -138,30 +118,18 @@ export namespace MessageBlocks {
             }
         }
         return {results, lastIncompleteAssistant};
-    }
+    },
 
     /** Current turn tool execution: agent running + last assistant with incomplete results. */
     // prettier-ignore
-    export function isTurnToolExecuting(assistant: ChatMessageData, messages: readonly ChatMessageData[], agentRunning: boolean): boolean {
+    isTurnToolExecuting: (assistant: ChatMessageData, messages: readonly ChatMessageData[], agentRunning: boolean): boolean => {
         // prettier-ignore
         return isTurnToolExecutingWith(assistant, MessageBlocks.buildToolPairingContext(messages), agentRunning);
-    }
-
-    /** O(1) 判定版本：agent 运行中且该消息正是预扫出的最后一条结果不齐备 assistant。 */
-    // prettier-ignore
-    function isTurnToolExecutingWith(assistant: ChatMessageData, context: ToolPairingContext, agentRunning: boolean): boolean {
-        if (!agentRunning || !MessageBlocks.hasToolUse(assistant)) {
-            return false;
-        }
-        if (turnToolResultsCompleteWith(assistant, context.results)) {
-            return false;
-        }
-        return context.lastIncompleteAssistant?.id === assistant.id;
-    }
+    },
 
     // nm-style: keep-public — 生产单点在本文件 buildChatListItemsWithContext 的 map 回调；导出仅供测试直接 import（5 处）锁契约，本片禁改测试，撤导出会破坏编译。
     // prettier-ignore
-    export function toolCallViewFromUse(use: ToolUseBlock, results: ReadonlyMap<string, ToolResultBlock>, options?: BuildChatListItemsOptions): ToolCallView {
+    toolCallViewFromUse: (use: ToolUseBlock, results: ReadonlyMap<string, ToolResultBlock>, options?: BuildChatListItemsOptions): ToolCallView => {
         const result = results.get(use.id);
         if (result == null) {
             const view: ToolCallView = {
@@ -209,12 +177,10 @@ export namespace MessageBlocks {
                 : {}),
             ...(skillRef != null ? {skillRef} : {}),
         };
-    }
+    },
 
     /** 工具卡片可打开的逻辑文件路径；不可打开时返回 undefined。 */
-    export function vfsToolFilePath(tool: ToolCallView): string | undefined {
-        return ChatParts.resolveVfsToolFilePath(tool.name, tool.input);
-    }
+    vfsToolFilePath: (tool: ToolCallView): string | undefined => ChatParts.resolveVfsToolFilePath(tool.name, tool.input),
 
     /**
    * 解析 skill 卡片的跳转三元组：优先 tool_result meta 透传的 skillRef
@@ -222,146 +188,17 @@ export namespace MessageBlocks {
    * （write/edit 必含；read 缺省域在 pending 时解析不出，返回 undefined）。
    */
     // prettier-ignore
-    export function skillToolRef(tool: ToolCallView, projectId?: string): SkillToolRef | undefined {
+    skillToolRef: (tool: ToolCallView, projectId?: string): SkillToolRef | undefined => {
         if (tool.skillRef != null) return tool.skillRef;
         return ChatParts.parseSkillToolRef(tool.name, tool.input, projectId);
-    }
+    },
 
     /** Flattens session messages into chat bubbles (tool_use embedded on assistant rows). */
     // prettier-ignore
-    export function buildChatListItems(messages: readonly ChatMessageData[], options: BuildChatListItemsOptions = {}): ChatListItem[] {
+    buildChatListItems: (messages: readonly ChatMessageData[], options: BuildChatListItemsOptions = {}): ChatListItem[] => {
         // prettier-ignore
         return buildChatListItemsWithContext(messages, MessageBlocks.buildToolPairingContext(messages), options);
-    }
-
-    /**
-   * 基于既有配对上下文构建聊天气泡（预扫一次、循环内只读，消 O(n²)）。
-   * selectTailTranscriptRows 以「全量 messages 的上下文 + tail 消息」调用，
-   * 保持与全量构建后按 tail id 过滤完全等价。
-   */
-    // prettier-ignore
-    function buildChatListItemsWithContext(messages: readonly ChatMessageData[], context: ToolPairingContext, options: BuildChatListItemsOptions): ChatListItem[] {
-        const agentRunning = options.agentRunning ?? false;
-        const runUiStopped = options.runUiStopped ?? false;
-        const items: ChatListItem[] = [];
-
-        for (let index = 0; index < messages.length; index += 1) {
-            const message = messages[index]!;
-            const blocks = blocksForMessage(message);
-            const textParts: string[] = [];
-            const thinkingParts: string[] = [];
-            const toolUses: ToolUseBlock[] = [];
-            let hasToolResult = false;
-
-            for (const block of blocks) {
-                switch (block.type) {
-                    case 'text':
-                        if (block.text.trim()) {
-                            textParts.push(block.text);
-                        }
-                        break;
-                    case 'thinking':
-                        if (block.text.trim()) {
-                            thinkingParts.push(block.text);
-                        }
-                        break;
-                    case 'redacted_thinking':
-                        thinkingParts.push(coreT({key: "ui.chat.thinking_sanitized"}));
-                        break;
-                    case 'tool_use':
-                        toolUses.push(block);
-                        break;
-                    case 'tool_result':
-                        hasToolResult = true;
-                        break;
-                    default:
-                        break;
-                }
-            }
-
-            // tool_results-only user rows are paired with assistant; never shown as bubbles.
-            if (hasToolResult && textParts.length === 0 && thinkingParts.length === 0) {
-                continue;
-            }
-
-            const hasToolUse = toolUses.length > 0;
-            // user ops 已拆除：遗留的 user_ops 操作日志附件（非 annotate）不再兼容展示，
-            // 直接丢弃——仅保留批注（annotate）与其它来源附件。
-            // prettier-ignore
-            const hasAttachments = (message.attachments ?? []).some(MessageBlocks.isDisplayableAttachment);
-            // 未配对 tool_use 的展示状态：runUiStopped 一律 error；仅「本轮执行消息」保留 pending。
-            // prettier-ignore
-            const unpairedPending = hasToolUse && !runUiStopped && isTurnToolExecutingWith(message, context, agentRunning);
-            const tools = toolUses.map((use): ToolCallView => {
-                const view = MessageBlocks.toolCallViewFromUse(use, context.results, options);
-                return view.status === 'pending' && !unpairedPending
-                    ? {...view, status: 'error'}
-                    : view;
-            });
-
-            // 空正文但有 attachments 仍须进列表；否则真实提示词看得到、UI 没有。
-            // user_ops 遗留操作日志已丢弃：仅剩 ops 日志的旧消息不再生成空行。
-            if (
-                textParts.length > 0 ||
-                thinkingParts.length > 0 ||
-                hasToolUse ||
-                hasAttachments
-            ) {
-                items.push({
-                    kind: 'message',
-                    message,
-                    textParts,
-                    thinkingParts,
-                    tools,
-                });
-            }
-        }
-
-        return items;
-    }
-
-    /** 单个聊天气泡 → Web transcript 行（逐 item 独立转换，不依赖跨消息状态）。 */
-    function transcriptRowFromItem(item: ChatListItem): TranscriptRow {
-        // 与 buildChatListItems 同口径：丢弃 user_ops 遗留操作日志（非 annotate），
-        // 仅保留批注与其它来源附件。
-        // prettier-ignore
-        const rawAttachments = item.message.role === 'user' ? item.message.attachments ?? [] : [];
-        // prettier-ignore
-        const rowAttachments = rawAttachments.filter(MessageBlocks.isDisplayableAttachment).map(a => ({
-            source: a.source,
-            type: a.type,
-            name: a.name,
-            path: a.path ?? a.name,
-            // skillAttach 的技能名真源（落库与 name 同值）：显式透传，
-            // 避免 path 兜底把技能名伪装成路径的形状错位
-            ...(a.skillName != null ? {skillName: a.skillName} : {}),
-            ...(a.action != null ? {action: a.action} : {}),
-            ...(a.content !== undefined ? {content: a.content} : {}),
-        }));
-        return {
-            kind: 'message',
-            id: item.message.id,
-            role: item.message.role === 'user' ? 'user' : 'assistant',
-            hidden: item.message.hidden,
-            text: Text.decodeHtmlEntities(item.textParts.join('\n')),
-            thinking: Text.decodeHtmlEntities(item.thinkingParts.join('\n')),
-            ...(rawAttachments.length > 0 ? {attachments: rowAttachments} : {}),
-            ...(item.tools.length > 0
-                ? {
-                        tools: item.tools.map(t => ({
-                            toolUseId: t.toolUseId,
-                            name: t.name,
-                            input: t.input,
-                            status: t.status,
-                            resultContent: t.resultContent,
-                            ...(t.summary != null ? {summary: t.summary} : {}),
-                            ...(t.subagentSessionId != null ? {subagentSessionId: t.subagentSessionId} : {}),
-                            ...(t.skillRef != null ? {skillRef: t.skillRef} : {}),
-                        })),
-                    }
-                : {}),
-        };
-    }
+    },
 
     /**
    * tail 行选择：appendTail 必须带全量上下文，否则 tool pending/complete 在多轮
@@ -372,14 +209,14 @@ export namespace MessageBlocks {
    */
     // nm-style: keep-public — 生产单点在 ChatConversationWebView（本片禁改），测试直接 import 锁 tail 行构建语义。
     // prettier-ignore
-    export function selectTailTranscriptRows(messages: readonly ChatMessageData[], tail: readonly ChatMessageData[], options: BuildChatListItemsOptions = {}): TranscriptRow[] {
+    selectTailTranscriptRows: (messages: readonly ChatMessageData[], tail: readonly ChatMessageData[], options: BuildChatListItemsOptions = {}): TranscriptRow[] => {
         if (tail.length === 0) {
             return [];
         }
         const context = MessageBlocks.buildToolPairingContext(messages);
         // prettier-ignore
         return buildChatListItemsWithContext(tail, context, options).map(transcriptRowFromItem);
-    }
+    },
 
     /**
    * Maps session messages to Web transcript rows (seq ascending, forward DOM order).
@@ -389,9 +226,9 @@ export namespace MessageBlocks {
    */
     // nm-style: keep-public — 生产单点在 ChatConversationWebView（本片禁改），测试直接 import 锁全量行构建。
     // prettier-ignore
-    export function buildTranscriptRows(messages: readonly ChatMessageData[], options: BuildChatListItemsOptions = {}): TranscriptRow[] {
+    buildTranscriptRows: (messages: readonly ChatMessageData[], options: BuildChatListItemsOptions = {}): TranscriptRow[] => {
         return MessageBlocks.buildChatListItems(messages, options).map(transcriptRowFromItem);
-    }
+    },
 
     /**
    * 基于既有配对上下文构建消息片段的 transcript rows（init-busy-yield Step 6
@@ -400,8 +237,172 @@ export namespace MessageBlocks {
    * 生成（spec C10），本函数只处理 DB 消息。
    */
     // prettier-ignore
-    export function buildTranscriptRowsWithContext(messages: readonly ChatMessageData[], context: ToolPairingContext, options: BuildChatListItemsOptions = {}): TranscriptRow[] {
+    buildTranscriptRowsWithContext: (messages: readonly ChatMessageData[], context: ToolPairingContext, options: BuildChatListItemsOptions = {}): TranscriptRow[] => {
         // prettier-ignore
         return buildChatListItemsWithContext(messages, context, options).map(transcriptRowFromItem);
+    },
+} as const;
+
+/** O(1) 判定版本：tool_use id 全部命中预扫 map 即视为本轮工具结果齐备。 */
+// prettier-ignore
+function turnToolResultsCompleteWith(assistant: ChatMessageData, results: ReadonlyMap<string, ToolResultBlock>): boolean {
+    const required = MessageBlocks.toolUseIdsFromMessage(assistant);
+    if (required.length === 0) {
+        return true;
     }
+    return required.every(id => results.has(id));
+}
+
+/**
+ * 工具配对预扫上下文（init-busy-yield Step 5 消 O(n²)）：
+ * 一次 O(n) 扫描产出全量 messages 的 toolUseId→result map
+ * 与「最后一条结果不齐备的 assistant」，供逐消息循环内 O(1) 判定复用，
+ * 取代旧实现里每条消息现场重建 map / 全量重扫的写法（语义严格等价）。
+ * Step 6 起快照分片构建（sendSessionSnapshotNow）经 buildTranscriptRowsWithContext
+ * 复用同一份预扫，逐片行转换共享全量配对上下文。
+ */
+interface ToolPairingContext {
+    readonly results: ReadonlyMap<string, ToolResultBlock>;
+    readonly lastIncompleteAssistant: ChatMessageData | undefined;
+}
+
+/** O(1) 判定版本：agent 运行中且该消息正是预扫出的最后一条结果不齐备 assistant。 */
+// prettier-ignore
+function isTurnToolExecutingWith(assistant: ChatMessageData, context: ToolPairingContext, agentRunning: boolean): boolean {
+    if (!agentRunning || !MessageBlocks.hasToolUse(assistant)) {
+        return false;
+    }
+    if (turnToolResultsCompleteWith(assistant, context.results)) {
+        return false;
+    }
+    return context.lastIncompleteAssistant?.id === assistant.id;
+}
+
+/**
+ * 基于既有配对上下文构建聊天气泡（预扫一次、循环内只读，消 O(n²)）。
+ * selectTailTranscriptRows 以「全量 messages 的上下文 + tail 消息」调用，
+ * 保持与全量构建后按 tail id 过滤完全等价。
+ */
+// prettier-ignore
+function buildChatListItemsWithContext(messages: readonly ChatMessageData[], context: ToolPairingContext, options: BuildChatListItemsOptions): ChatListItem[] {
+    const agentRunning = options.agentRunning ?? false;
+    const runUiStopped = options.runUiStopped ?? false;
+    const items: ChatListItem[] = [];
+
+    for (let index = 0; index < messages.length; index += 1) {
+        const message = messages[index]!;
+        const blocks = blocksForMessage(message);
+        const textParts: string[] = [];
+        const thinkingParts: string[] = [];
+        const toolUses: ToolUseBlock[] = [];
+        let hasToolResult = false;
+
+        for (const block of blocks) {
+            switch (block.type) {
+                case 'text':
+                    if (block.text.trim()) {
+                        textParts.push(block.text);
+                    }
+                    break;
+                case 'thinking':
+                    if (block.text.trim()) {
+                        thinkingParts.push(block.text);
+                    }
+                    break;
+                case 'redacted_thinking':
+                    thinkingParts.push(coreT({key: "ui.chat.thinking_sanitized"}));
+                    break;
+                case 'tool_use':
+                    toolUses.push(block);
+                    break;
+                case 'tool_result':
+                    hasToolResult = true;
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        // tool_results-only user rows are paired with assistant; never shown as bubbles.
+        if (hasToolResult && textParts.length === 0 && thinkingParts.length === 0) {
+            continue;
+        }
+
+        const hasToolUse = toolUses.length > 0;
+        // user ops 已拆除：遗留的 user_ops 操作日志附件（非 annotate）不再兼容展示，
+        // 直接丢弃——仅保留批注（annotate）与其它来源附件。
+        // prettier-ignore
+        const hasAttachments = (message.attachments ?? []).some(MessageBlocks.isDisplayableAttachment);
+        // 未配对 tool_use 的展示状态：runUiStopped 一律 error；仅「本轮执行消息」保留 pending。
+        // prettier-ignore
+        const unpairedPending = hasToolUse && !runUiStopped && isTurnToolExecutingWith(message, context, agentRunning);
+        const tools = toolUses.map((use): ToolCallView => {
+            const view = MessageBlocks.toolCallViewFromUse(use, context.results, options);
+            return view.status === 'pending' && !unpairedPending
+                ? {...view, status: 'error'}
+                : view;
+        });
+
+        // 空正文但有 attachments 仍须进列表；否则真实提示词看得到、UI 没有。
+        // user_ops 遗留操作日志已丢弃：仅剩 ops 日志的旧消息不再生成空行。
+        if (
+            textParts.length > 0 ||
+            thinkingParts.length > 0 ||
+            hasToolUse ||
+            hasAttachments
+        ) {
+            items.push({
+                kind: 'message',
+                message,
+                textParts,
+                thinkingParts,
+                tools,
+            });
+        }
+    }
+
+    return items;
+}
+
+/** 单个聊天气泡 → Web transcript 行（逐 item 独立转换，不依赖跨消息状态）。 */
+function transcriptRowFromItem(item: ChatListItem): TranscriptRow {
+    // 与 buildChatListItems 同口径：丢弃 user_ops 遗留操作日志（非 annotate），
+    // 仅保留批注与其它来源附件。
+    // prettier-ignore
+    const rawAttachments = item.message.role === 'user' ? item.message.attachments ?? [] : [];
+    // prettier-ignore
+    const rowAttachments = rawAttachments.filter(MessageBlocks.isDisplayableAttachment).map(a => ({
+        source: a.source,
+        type: a.type,
+        name: a.name,
+        path: a.path ?? a.name,
+        // skillAttach 的技能名真源（落库与 name 同值）：显式透传，
+        // 避免 path 兜底把技能名伪装成路径的形状错位
+        ...(a.skillName != null ? {skillName: a.skillName} : {}),
+        ...(a.action != null ? {action: a.action} : {}),
+        ...(a.content !== undefined ? {content: a.content} : {}),
+    }));
+    return {
+        kind: 'message',
+        id: item.message.id,
+        role: item.message.role === 'user' ? 'user' : 'assistant',
+        hidden: item.message.hidden,
+        text: Text.decodeHtmlEntities(item.textParts.join('\n')),
+        thinking: Text.decodeHtmlEntities(item.thinkingParts.join('\n')),
+        ...(rawAttachments.length > 0 ? {attachments: rowAttachments} : {}),
+        ...(item.tools.length > 0
+            ? {
+                    tools: item.tools.map(t => ({
+                        toolUseId: t.toolUseId,
+                        name: t.name,
+                        input: t.input,
+                        status: t.status,
+                        resultContent: t.resultContent,
+                        ...(t.summary != null ? {summary: t.summary} : {}),
+                        ...(t.subagentSessionId != null ? {subagentSessionId: t.subagentSessionId} : {}),
+                        ...(t.skillRef != null ? {skillRef: t.skillRef} : {}),
+                    })),
+                }
+            : {}),
+    };
 }

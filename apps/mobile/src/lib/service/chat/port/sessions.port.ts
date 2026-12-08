@@ -1,0 +1,44 @@
+/**
+ * 会话域服务的端口：会话管理唯一出口的方法面与随迁类型。页面与 hooks 只经
+ * 这里取形状，实现住 `../impl/sessions.service.ts`（createSessionsService(deps)
+ * 工厂，deps 由装配方注入）。
+ */
+import type {ChatSession} from '@novel-master/core/model/chat';
+import type {SessionService} from '@novel-master/core/service/chat';
+import type {AppError, Result} from '@novel-master/core/common';
+
+/** activity() 的一次快照：活跃（生成中）与中断集合，外加变更订阅口。 */
+export type SessionsActivity = {
+    activeIds: ReadonlySet<string>;
+    interruptedIds: ReadonlySet<string>;
+    subscribe: (listener: () => void) => () => void;
+};
+
+export type SessionsServiceDeps = {
+    sessions: SessionService;
+    /** 活跃 run 会话 id（manager.activeSessionIds）；删除守卫与「生成中」徽标的判活源。 */
+    activeSessionIds: () => readonly string[];
+    /** 中断态会话 id（manager.interruptedSessionIds）；「已中断」徽标的唯一判据。 */
+    interruptedSessionIds: () => ReadonlySet<string>;
+    /** manager 变更订阅：受理 / 收尾 / 替换均触发。 */
+    subscribe: (listener: () => void) => () => void;
+    /** 停止生成（manager.stop）；abort key 由 service 按 ABORT_KEY.agent 组装。 */
+    stop: (key: string) => boolean;
+    /** 删除标记成功后的集中清内存；projectId 由 remove 的调用方传入。 */
+    evict: (sessionId: string, projectId: string) => void;
+};
+
+export interface SessionsService {
+    list(projectId: string): Promise<Result<ChatSession[], AppError>>;
+    /** 新建会话：标题按项目内现有命名取下一个默认名。 */
+    create(projectId: string): Promise<Result<ChatSession, AppError>>;
+    rename(id: string, title: string): Promise<Result<ChatSession, AppError>>;
+    /** 批量软删除：忙碌（本会话或整批中有生成中的）→ `SESSION_BUSY`（带会话 id）。 */
+    remove(ids: readonly string[], projectId: string): Promise<Result<void, AppError>>;
+    /** 异步复制：只落占位；来源忙 / 复制中 / 本地重复点击 → `SESSION_COPYING`。 */
+    copy(id: string): Promise<Result<ChatSession, AppError>>;
+    /** 停止生成：走单元的 abort 语义；run 已收尾时 abort 不中，不算失败。 */
+    stop(sessionId: string): Result<void, AppError>;
+    /** 运行态快照：列表徽标与禁用态的判活源，变更经 subscribe 通知。 */
+    activity(): SessionsActivity;
+}

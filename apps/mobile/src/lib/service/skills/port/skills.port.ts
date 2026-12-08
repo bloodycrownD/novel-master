@@ -15,7 +15,7 @@ import type {AppError, Outcome, Result} from '@novel-master/core/common';
 import type {SkillService, SkillListScope, SkillListItem, SkillLocation, SkillMoveTarget} from '@novel-master/core/service/skills';
 import type {EffectiveSkill, SkillDomain} from '@novel-master/core/model/skills';
 import type {VfsImportOutcome, VfsImportRequest, VfsIoService, VfsService} from '@novel-master/core/service/vfs';
-import type {VfsServiceHandle} from '@/lib/service/files/files.service';
+import type {VfsServiceHandle} from '@/lib/service/files/port/files.port';
 
 /** writeSkillFile 参数（核心包桶文件未导出该类型，按原字段形状内联）。 */
 export interface SkillWriteParams {

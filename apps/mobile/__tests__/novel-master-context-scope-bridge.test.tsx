@@ -8,11 +8,11 @@ import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import notifee from '@notifee/react-native';
 import {Platform} from 'react-native';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
-import type {SessionStreamPrefBridge} from '@/lib/service/chat/session-stream-unit-manager.service';
+import type {SessionStreamPrefBridge} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
-jest.mock('@/lib/service/chat/session-stream-unit-manager.service', () => {
+jest.mock('@/lib/service/chat/impl/session-stream-unit-manager.service', () => {
     const instances: unknown[] = [];
     const prefBridges: SessionStreamPrefBridge[] = [];
     class MockSessionStreamUnitManager {
@@ -59,7 +59,7 @@ jest.mock('../src/bootstrap/create-mobile-runtime', () => ({
 }));
 
 const {NovelMasterProvider, useNovelMaster} = require('@/components/app/novel-master-context');
-const managerModule = require('@/lib/service/chat/session-stream-unit-manager.service');
+const managerModule = require('@/lib/service/chat/impl/session-stream-unit-manager.service');
 
 /** 会话行：ChatSession 形状 + copyStatus（core 落地前测试先行）。 */
 type SessionRow = {

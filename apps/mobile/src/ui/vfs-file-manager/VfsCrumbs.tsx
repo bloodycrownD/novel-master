@@ -10,7 +10,7 @@ import {IconButton as PaperIconButton} from 'react-native-paper';
 import {useUnistyles} from 'react-native-unistyles';
 import {coreT} from '@/lib/infra/i18n/core';
 import {vfsCrumbsStyles as styles} from '@/styles/ui/vfs-file-manager/VfsCrumbs.styles';
-import {type VfsCrumb} from '@/lib/hooks/vfs/types';
+import {type VfsCrumb} from '@/lib/model/vfs/vfs-file-manager';
 
 type Props = {
     /** 根目录的显示名（项目工作区是项目名）。 */

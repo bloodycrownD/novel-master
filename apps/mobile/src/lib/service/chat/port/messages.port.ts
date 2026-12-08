@@ -8,7 +8,7 @@
  */
 import type {ChatMessageData, ChatSession, MessageContent} from '@novel-master/core/model/chat';
 import type {Outcome, Result, AppError} from '@novel-master/core/common';
-import type {SessionStreamUnitManager} from '../session-stream-unit-manager.service';
+import type {SessionStreamUnitManager} from './session-stream-unit-manager.port';
 import type {ManualCompactionHooks} from './manual-compaction.port';
 
 export interface MessagesService {

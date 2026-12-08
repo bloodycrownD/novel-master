@@ -11,7 +11,7 @@ import type {ComposerTokenInsertion} from '@/lib/model/chat/composer-token-inser
 
 export type {ComposerTokenInsertion} from '@/lib/model/chat/composer-token-insert';
 
-export namespace ComposerTokenInsert {
+export const ComposerTokenInsert = {
     /**
    * 用 token 替换 `[replaceStart, cursor)` 区间（chip 模型，2026-10-20 真机轮
    * 用户定口径）：**不插入任何分隔空格**——胶囊之间、胶囊与前后文本之间直接
@@ -20,7 +20,7 @@ export namespace ComposerTokenInsert {
    * - 多 token（@ 选择器多选）也直接拼接（无连接空格）；
    * - 光标落在插入段末尾。
    */
-    export function buildTokenInsertion(text: string, cursor: number, replaceStart: number, token: string | readonly string[]): ComposerTokenInsertion {
+    buildTokenInsertion: (text: string, cursor: number, replaceStart: number, token: string | readonly string[]): ComposerTokenInsertion => {
         const before = text.slice(0, replaceStart);
         const after = text.slice(cursor);
         const tokens = typeof token === 'string' ? [token] : token;
@@ -36,7 +36,7 @@ export namespace ComposerTokenInsert {
             cursor: before.length + joined.length,
             tokenRanges,
         };
-    }
+    },
 
     /**
    * Picker 确认的「活动查询」守卫（dock 与全屏共用，2026-10-20 真机轮定）。
@@ -47,12 +47,8 @@ export namespace ComposerTokenInsert {
    * 已插入 token 当成活跃查询，第二次确认把上一颗整颗替换掉（「连插互替换」的
    * 真因）。真手输的 `$半截` / `@半截` 不在任何确认区间内，替换补全语义不变。
    */
-    export function queryWithinConfirmedRange(ranges: readonly ComposerTokenRange[], start: number, end: number): boolean {
-        return ranges.some(r => r.start <= start && end <= r.end);
-    }
+    queryWithinConfirmedRange: (ranges: readonly ComposerTokenRange[], start: number, end: number): boolean => ranges.some(r => r.start <= start && end <= r.end),
 
     /** draft 持久化只保留状态 chip（workplace / user_ops）；文件引用由正文 `@` 扫描。 */
-    export function statusOnlyComposerAttachments(attachments: readonly MessageAttachment[]): MessageAttachment[] {
-        return attachments.filter(a => a.source === 'workplace' || a.source === 'user_ops');
-    }
-}
+    statusOnlyComposerAttachments: (attachments: readonly MessageAttachment[]): MessageAttachment[] => attachments.filter(a => a.source === 'workplace' || a.source === 'user_ops'),
+} as const;

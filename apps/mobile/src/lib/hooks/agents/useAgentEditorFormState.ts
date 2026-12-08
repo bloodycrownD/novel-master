@@ -12,7 +12,8 @@ import {type AgentDefinition} from '@novel-master/core/model/agent';
 import type {DynamicPromptBlock} from '@novel-master/core/model/prompt';
 import type {PersistPromptBlock} from '@novel-master/core/model/prompt';
 import {DEFAULT_SKILLS_INDEX_PREFIX} from '@novel-master/core/model/prompt';
-import {AgentEditorState, type AgentEditorFormInput} from '@/lib/logic/agents/agent-editor-state';
+import {AgentEditorState} from '@/lib/logic/agents/agent-editor-state';
+import type {AgentEditorFormInput} from '@/lib/model/agents/agent-editor-form';
 import {AgentToolCatalog} from '@/lib/logic/agents/agent-tool-catalog';
 import {agentStoredConfigService, type StoredConfigInvalidCode} from '@novel-master/core/service/agent';
 import {SavedModelDisplayName} from '@novel-master/core/model/provider';
@@ -60,8 +61,8 @@ export type AgentEditorFormPatch = Partial<Omit<AgentEditorFormInput, 'persist' 
 
 // 偏离登记：文件名 useAgentEditorFormState 是 React hook 名（hook 豁免收口且不能当 namespace 名），
 // helper 按内容主体（表单状态构建/映射）起名 AgentEditorFormState，与本文件同名 type 值/类型空间分离共存。
-export namespace AgentEditorFormState {
-    export function createInitialFormState(): AgentEditorFormState {
+export const AgentEditorFormState = {
+    createInitialFormState(): AgentEditorFormState {
         return {
             name: '',
             mode: 'all',
@@ -88,14 +89,14 @@ export namespace AgentEditorFormState {
             persist: [],
             dynamic: [],
         };
-    }
+    },
 
     /**
    * 同步把 definition 映射为完整表单状态（不经 registry/providers 装载）。
    * 只读详情（内置 general）用出厂定义常量直接初始化表单走这里；
    * loadAgent 路径复用同一映射后再异步回填模型三件套，两路不漂移。
    */
-    export function formStateFromDefinition(def: AgentDefinition): AgentEditorFormState {
+    formStateFromDefinition(def: AgentDefinition): AgentEditorFormState {
         const promptForm = AgentEditorState.definitionToForm(def);
         const toolsWire = AgentToolCatalog.toolsSelectionFromDefinition(def);
         return {
@@ -124,9 +125,9 @@ export namespace AgentEditorFormState {
             toolsMode: toolsWire.mode,
             toolsSelected: [...toolsWire.selected],
         };
-    }
+    },
 
-    export function agentDisplayNameFromWire(raw: unknown, id: string): string {
+    agentDisplayNameFromWire(raw: unknown, id: string): string {
         if (raw != null && typeof raw === 'object' && 'name' in raw && typeof (raw as {name: unknown}).name === 'string') {
             const trimmed = (raw as {name: string}).name.trim();
             if (trimmed.length > 0) {
@@ -134,8 +135,8 @@ export namespace AgentEditorFormState {
             }
         }
         return id;
-    }
-}
+    },
+} as const;
 
 /**
  * 导出 hook（4 参：id/agents/toast/可选定义）。

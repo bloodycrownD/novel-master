@@ -16,8 +16,9 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {coreT} from '@/lib/infra/i18n/core';
 import {VfsImportCopy} from '@/lib/logic/vfs/vfs-import-copy';
-import {VfsRepositoryApi, type ExportBytesParams} from '@/lib/service/vfs/vfs-repository.service';
-import {type VfsConfirmRequest, type VfsTransferTask} from '@/lib/hooks/vfs/types';
+import {VfsRepositoryApi} from '@/lib/service/vfs/impl/vfs-repository.service';
+import type {ExportBytesParams} from '@/lib/service/vfs/port/vfs-repository.port';
+import {type VfsConfirmRequest, type VfsTransferTask} from '@/lib/model/vfs/vfs-file-manager';
 
 /** {@link useVfsTransfer} 的参数。 */
 export type UseVfsTransferParams = {

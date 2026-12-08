@@ -8,7 +8,7 @@ jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({appUi: {get: jest.fn()}}),
 }));
 
-jest.mock('@/lib/service/files/vfs-markdown-preview-engine', () => {
+jest.mock('@/lib/service/files/impl/vfs-markdown-preview-engine.service', () => {
     const legacy = {
     defaultVfsMarkdownPreviewEngine: () => 'webview',
     readVfsMarkdownPreviewEngine: (...args: unknown[]) => mockReadEngine(...args),

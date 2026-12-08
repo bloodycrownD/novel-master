@@ -73,7 +73,7 @@ import type {
     TranscriptSkillRef,
     TranscriptStreamingMessage,
     TranscriptToolView,
-} from '@/lib/logic/chat/ChatTranscriptBridge';
+} from '@/lib/model/chat/ChatTranscriptBridge';
 import {ChatConversationBridge, CONVERSATION_BRIDGE_V, type ConversationHostMessage} from '@/lib/hooks/chat/ChatConversationBridge';
 import {EnrichTranscriptRows} from '@/lib/hooks/chat/enrich-transcript-rows';
 import {HostThemeMapping} from '@/lib/logic/webview-host/host-theme-from-tokens';
@@ -101,9 +101,9 @@ import {coreT} from '@/lib/infra/i18n/core';
 import {TranscriptLabelsFactory} from '../../lib/logic/chat/transcript-labels';
 import {StreamWireQueue, type StreamWireChunk} from '@/lib/logic/chat/stream-wire-queue';
 import {CHAT_TRANSCRIPT_SELECTION_MENU_ITEMS} from '../../lib/logic/chat/chat-transcript-selection-menu';
-import type {ChatTranscriptWebViewHandle} from '@/lib/logic/chat/ChatTranscriptWebViewHandle';
+import type {ChatTranscriptWebViewHandle} from '@/lib/model/chat/ChatTranscriptWebViewHandle';
 
-export type {ChatTranscriptWebViewHandle} from '@/lib/logic/chat/ChatTranscriptWebViewHandle';
+export type {ChatTranscriptWebViewHandle} from '@/lib/model/chat/ChatTranscriptWebViewHandle';
 
 const log = AppLog.create('chat.transcript-host');
 

@@ -63,7 +63,7 @@ jest.mock('@/ui/dialog/AppModal', () => {
 });
 
 // 选择器改经 files 服务的 openWorkplace 出口（runtime 由 holder 持有，界面不可见）。
-jest.mock('@/lib/service/files/files.service', () => ({
+jest.mock('@/lib/service/files/impl/files.service', () => ({
     FilesService: {
         openWorkplace: () => ({
             buildListRows: (...args: unknown[]) => mockBuildListRows(...args),

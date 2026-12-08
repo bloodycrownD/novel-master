@@ -64,14 +64,14 @@ const vendorModelHintInFlight = new Set<string>();
 /** 编码表按编码名缓存（惰性单例 + 构造失败缓存 null）已下沉到 RN 驱动
  * （`getRnEncoding`），本文件不再自持一份 map——否则同进程会建两份表。 */
 
-export namespace StreamTokenEstimator {
+export const StreamTokenEstimator = {
     /**
    * 建一条实时 token 估算器（尾窗增量计数）；编码表不可用时返回 null，
    * 调用方（SessionStreamUnit）回退启发式。编码名解析单源在 RN 驱动
    * `Encoding.resolveWithFallback`（本文件删自抄查表，tokenizer-convergence）。
    */
     // nm-style: keep-public — stream-token-estimator.test.ts 直接 import 多用例断言（null 回退/计数口径），测试锁名
-    export function create(options?: {readonly vendorModelId?: string | null | undefined}): IncrementalTokenCounter | null {
+    create: (options?: {readonly vendorModelId?: string | null | undefined}): IncrementalTokenCounter | null => {
         const encoding = EncodingCache.get(Encoding.resolveWithFallback(options?.vendorModelId ?? ''));
         if (encoding == null) {
             return null;
@@ -79,11 +79,11 @@ export namespace StreamTokenEstimator {
         return createPromptUsage().createIncrementalTokenCounter({
             encode: text => encoding.encode(text).length,
         });
-    }
+    },
 
     /** 解析会话的 vendor model id（失败/缺配置 → null，不抛）。 */
     // nm-style: keep-public — stream-token-estimator.test.ts 直接 import 断言，测试锁名
-    export async function resolveVendorModelId(runtime: StreamTokenModelHintRuntime, sessionId: string): Promise<string | null> {
+    resolveVendorModelId: async (runtime: StreamTokenModelHintRuntime, sessionId: string): Promise<string | null> => {
         try {
             const sessionConfig = await runtime.sessions.getSessionAgentConfig(sessionId);
             // 失败 → null（错误通道迁移四期：与旧 catch 同款兜底，不抛）。
@@ -108,19 +108,19 @@ export namespace StreamTokenEstimator {
         } catch {
             return null;
         }
-    }
+    },
 
     /**
    * 预热会话的 vendor model id 提示（装配方在会话切换时调用；幂等、在途去重）。
    * 结果落会话级缓存，供该会话的 run 创建估算器时同步取用；解析落地后顺带
    * 空闲预热两张编码表（见 `.then` 回调内注释）。
    */
-    export function primeModelHint(runtime: StreamTokenModelHintRuntime, sessionId: string): void {
+    primeModelHint: (runtime: StreamTokenModelHintRuntime, sessionId: string): void => {
         if (vendorModelHintBySession.has(sessionId) || vendorModelHintInFlight.has(sessionId)) {
             return;
         }
         vendorModelHintInFlight.add(sessionId);
-        void resolveVendorModelId(runtime, sessionId)
+        void StreamTokenEstimator.resolveVendorModelId(runtime, sessionId)
             .then(vendorModelId => {
                 if (vendorModelHintBySession.size >= VENDOR_MODEL_HINT_CACHE_MAX) {
                     // 简单 FIFO 淘汰：提示只是「首轮少猜一次编码」，丢旧无害。
@@ -147,7 +147,7 @@ export namespace StreamTokenEstimator {
             .finally(() => {
                 vendorModelHintInFlight.delete(sessionId);
             });
-    }
+    },
 
     /**
    * 为某会话建实时 token 估算器（`SessionStreamUnit` 的
@@ -158,7 +158,7 @@ export namespace StreamTokenEstimator {
    * 跳变、污染速率窗口）；要换编码只能等下一个 run。
    */
     // nm-style: keep-public — stream-token-estimator.test.ts 直接 import 断言 hint 缓存/TTL 语义，测试锁名
-    export function createForSession(runtime: StreamTokenModelHintRuntime, sessionId: string): IncrementalTokenCounter | null {
+    createForSession: (runtime: StreamTokenModelHintRuntime, sessionId: string): IncrementalTokenCounter | null => {
         // 读会话级 vendor model id（命中即返；未解析或已过期返回 undefined）。
         // **过期即淘汰**：判定过期时直接 `delete`，让 prime 的 `has` 早退守卫放行、
         // 重新解析一次；条目留在 map 里会让 prime 被 `has()` 挡死、该会话此后永久
@@ -174,8 +174,8 @@ export namespace StreamTokenEstimator {
         }
         if (hint === undefined) {
             // 首轮没赶上预热：按 cl100k 起算，同时踢一次解析（下一轮 run 用得上）。
-            primeModelHint(runtime, sessionId);
+            StreamTokenEstimator.primeModelHint(runtime, sessionId);
         }
-        return create({vendorModelId: hint ?? null});
-    }
-}
+        return StreamTokenEstimator.create({vendorModelId: hint ?? null});
+    },
+} as const;

@@ -23,11 +23,11 @@ type SendButtonState = {
     readonly action: ConversationDockAction;
 };
 
-export namespace SendButton {
-    export function resolve(input: {
+export const SendButton = {
+    resolve: (input: {
         readonly canSend: boolean;
         readonly running: boolean;
-    }): SendButtonState {
+    }): SendButtonState => {
         // 分支优先级 disabled → danger → primary（与 web 版 resolveSendButtonState 逐字对齐）
         let variant: SendButtonState['variant'];
         if (!input.canSend) {
@@ -43,5 +43,5 @@ export namespace SendButton {
             variant,
             action: input.running ? 'terminate' : 'send',
         };
-    }
-}
+    },
+} as const;

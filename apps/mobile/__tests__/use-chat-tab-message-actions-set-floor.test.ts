@@ -21,7 +21,7 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
     default: {setString: jest.fn()},
 }));
 
-jest.mock('@/lib/service/projects/project-composer-status.service', () => {
+jest.mock('@/lib/service/projects/impl/project-composer-status.service', () => {
     const legacy = {
     refreshComposerStatusAfterFloorOrCompaction: jest.fn(async () => undefined),
     refreshComposerStatusAfterSessionKkvCleared: jest.fn(async () => undefined),

@@ -21,7 +21,7 @@ jest.mock('@react-navigation/native', () => ({
     useRoute: () => ({params: mockRouteParams}),
 }));
 
-jest.mock('@/lib/service/files/file-history.service', () => ({
+jest.mock('@/lib/service/files/impl/file-history.service', () => ({
     FileHistoryService: {
         list: (...args: unknown[]) => mockList(...args),
         restoreToVersion: (...args: unknown[]) => mockRestore(...args),

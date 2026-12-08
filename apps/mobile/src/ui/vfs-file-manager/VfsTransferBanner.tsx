@@ -8,7 +8,7 @@ import {ActivityIndicator, Text, View} from 'react-native';
 import {useUnistyles} from 'react-native-unistyles';
 import {coreT} from '@/lib/infra/i18n/core';
 import {vfsTransferBannerStyles as styles} from '@/styles/ui/vfs-file-manager/VfsTransferBanner.styles';
-import {type VfsTransferTask} from '@/lib/hooks/vfs/types';
+import {type VfsTransferTask} from '@/lib/model/vfs/vfs-file-manager';
 
 export function VfsTransferBanner({task}: {task: VfsTransferTask}) {
     const {theme} = useUnistyles();

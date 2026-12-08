@@ -84,7 +84,7 @@ jest.mock('@/lib/errors/toast-message', () => {
 // unifiedToolTurnEnabled 是 session 域保存那一支的开关，jest.mock 工厂被提升到
 // import 之前，不能引用后面声明的 const（TDZ）——所以只导出 jest.fn()，
 // 由用例在运行时通过 requireMock 改实现。
-jest.mock('@/lib/service/files/files.service', () => {
+jest.mock('@/lib/service/files/impl/files.service', () => {
     const legacy = {
     sessionSaveVfsFile: jest.fn(),
     unifiedToolTurnEnabled: jest.fn(() => false),
@@ -497,7 +497,7 @@ describe('FileEditorScreen', () => {
     it('T-FEPar-2: 重渲染之后 session 域保存成功，回调仍被调用一次', async () => {
         // 会话工作区文件（路径前缀反解会话身份）+ 统一工具回合开关打开（否则走 vfs.write 另一支，不触发回调）。
         mockRouteParams.path = '/projects/p1/sessions/s1/workplace/notes/a.md';
-        const vfsOps = jest.requireMock('@/lib/service/files/files.service') as {
+        const vfsOps = jest.requireMock('@/lib/service/files/impl/files.service') as {
             sessionSaveVfsFile: jest.Mock;
             unifiedToolTurnEnabled: jest.Mock;
         };
@@ -533,7 +533,7 @@ describe('FileEditorScreen', () => {
         // 改用核心层 VfsRoots.sessionContextOfPath 反解后「会话根之下」都算
         // （与桌面主进程的会话通道选择口径对齐）。
         mockRouteParams.path = '/projects/p1/sessions/s1/meta/agent.json';
-        const vfsOps = jest.requireMock('@/lib/service/files/files.service') as {
+        const vfsOps = jest.requireMock('@/lib/service/files/impl/files.service') as {
             sessionSaveVfsFile: jest.Mock;
             unifiedToolTurnEnabled: jest.Mock;
         };

@@ -1,19 +1,7 @@
 import type {AgentDefinition, AgentToolPolicy} from '@novel-master/core/model/agent';
 import {coreT} from '@/lib/infra/i18n/core';
-import type {ToolsMode} from './agent-editor-state';
-
-/** catalog 单条目（mcp 是与其他工具平等的一条，spec §D）。 */
-export interface AgentToolCatalogEntry {
-    readonly name: string;
-    readonly label: string;
-    readonly description: string;
-}
-
-/** catalog 分组：builtin 单组静态硬编码（智能体名单只存 `mcp` 占位词，不动态分组）。 */
-export interface AgentToolCatalogGroup {
-    readonly id: 'builtin';
-    readonly entries: readonly AgentToolCatalogEntry[];
-}
+import type {AgentToolCatalogEntry, AgentToolCatalogGroup} from '@/lib/model/agents/agent-tool-catalog';
+import type {ToolsMode} from '@/lib/model/agents/agent-editor-form';
 
 /** Catalog of V2 builtin tools for Agent policy UI（与 registerBuiltinTools 同步；mcp 为第 12 条占位）。 */
 export const BUILTIN_TOOL_CATALOG: ReadonlyArray<AgentToolCatalogEntry> = [

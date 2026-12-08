@@ -20,7 +20,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {AppState, Linking, Platform, Text} from 'react-native';
 import {type ChatMessageData} from '@novel-master/core/model/chat';
 import {CONVERSATION_BRIDGE_V} from '@/lib/hooks/chat/ChatConversationBridge';
-import type {TranscriptStreamingMessage} from '@/lib/logic/chat/ChatTranscriptBridge';
+import type {TranscriptStreamingMessage} from '@/lib/model/chat/ChatTranscriptBridge';
 import {
     ChatConversationWebView,
     type ChatConversationWebViewHandle,

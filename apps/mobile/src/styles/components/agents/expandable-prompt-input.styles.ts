@@ -3,7 +3,7 @@
  * inlineInput 的集中限高（8 行）常量来自 lib/logic/agents/prompt-collapse。
  */
 import {StyleSheet} from 'react-native-unistyles';
-import {PROMPT_INLINE_MAX_HEIGHT} from '@/lib/logic/agents/prompt-collapse';
+import {PROMPT_INLINE_MAX_HEIGHT} from '@/lib/model/agents/prompt-collapse';
 
 export const expandablePromptInputStyles = StyleSheet.create(theme => ({
     root: {gap: 6},

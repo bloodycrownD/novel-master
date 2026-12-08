@@ -6,7 +6,7 @@ import {SettingsCard} from '@/ui/preference-row/SettingsCard';
 import {styles as sharedStyles} from '@/styles/components/usage-stats/usage-stats.styles';
 import {requestsTabStyles as styles} from '@/styles/screens/usage-stats/RequestsTab.styles';
 import {coreT} from '@/lib/infra/i18n/core';
-import {REQUESTS_PAGE_SIZE} from '@/lib/logic/usage-stats/format';
+import {REQUESTS_PAGE_SIZE} from '@/lib/model/usage-stats/usage-stats-view';
 
 /**
  * 流水页签（screens/C-4 拆分自主文件）：请求级分页列表（时间倒序，

@@ -13,17 +13,17 @@ import {coreT} from '@/lib/infra/i18n/core';
 //    用正则锁死了它的精确形态，合并成 `export {a, b} from ...` 会把那条测试打红。
 export {DefaultSkillDocService} from '@novel-master/core/service/skills';
 
-export namespace SkillUi {
+export const SkillUi = {
     /** 域徽标三态：全局 / 项目 / 项目 · 覆盖全局。 */
-    export function domainBadgeLabel(domain: SkillDomain, overridden: boolean): string {
+    domainBadgeLabel(domain: SkillDomain, overridden: boolean): string {
         if (domain === 'global') {
             return coreT({key: "ui.skills.domain_tag_global"});
         }
         return overridden ? coreT({key: "ui.skills.domain_tag_overridden"}) : coreT({key: "ui.skills.domain_tag_project"});
-    }
+    },
 
     /** 域徽标前景色（区分两域；覆盖态沿用项目色 + 文案区分）。 */
-    export function domainBadgeColor(domain: SkillDomain, tokens: {primary: string; textSecondary: string}): string {
+    domainBadgeColor(domain: SkillDomain, tokens: {primary: string; textSecondary: string}): string {
         return domain === 'global' ? tokens.textSecondary : tokens.primary;
-    }
-}
+    },
+} as const;

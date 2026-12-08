@@ -20,8 +20,8 @@ type ScopeKeyCache<T> = {
 
 const KEY_SEPARATOR = ':';
 
-export namespace ScopeKeyCache {
-    export function create<T>(options: {readonly maxEntries?: number} = {}): ScopeKeyCache<T> {
+export const ScopeKeyCache = {
+    create: <T>(options: {readonly maxEntries?: number} = {}): ScopeKeyCache<T> => {
         const {maxEntries} = options;
         const entries = new Map<string, T>();
         return {
@@ -65,7 +65,7 @@ export namespace ScopeKeyCache {
                 }
             },
         };
-    }
+    },
 
     /**
    * 扁平键的 LRU Map（`create` 的同款淘汰语义，去掉 key/clearByProjectPrefix）。
@@ -77,7 +77,7 @@ export namespace ScopeKeyCache {
    * 与 `clearByProjectPrefix` 列为必需成员，而以裸 sessionId 为键的表用不上这两条
    * —— 复用会产生两个从未被调用的死成员。
    */
-    export function createLruMap<T>(maxEntries: number): LruMap<T> {
+    createLruMap: <T>(maxEntries: number): LruMap<T> => {
         const entries = new Map<string, T>();
         return {
             get size() {
@@ -111,6 +111,6 @@ export namespace ScopeKeyCache {
                 entries.clear();
             },
         };
-    }
-}
+    },
+} as const;
 

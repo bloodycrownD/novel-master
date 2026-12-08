@@ -14,7 +14,8 @@ import {ChatAgentMeta as ChatAgentMetaService} from '@/lib/logic/chat/chat-agent
 import type {ChatAgentMeta} from '@/lib/logic/chat/chat-agent-meta';
 import {ModelDisplayLabel} from '@/lib/logic/providers/model-display-label';
 import * as promptTokens from '@/lib/service/chat/impl/chat-prompt-tokens.service';
-import {FilesService, type VfsServiceHandle, type WorkplaceHandle} from '@/lib/service/files/files.service';
+import {FilesService} from '@/lib/service/files/impl/files.service';
+import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files/port/files.port';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 // nm-style: keep-local — 三具名 + service 路径单行化超 80 列
@@ -23,11 +24,11 @@ import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
 import {ChatLinkNav} from '@/lib/logic/chat/chat-link-nav';
 import {ChatParts} from '@novel-master/core/service/chat';
 import {VfsRoots} from '@novel-master/core/model/vfs';
-import {SessionLifecycleManager} from '@/lib/service/chat/session-lifecycle.service';
+import {SessionLifecycleManager} from '@/lib/service/chat/impl/session-lifecycle.service';
 import {Result, AppError} from '@novel-master/core/common';
 import {coreT} from '@/lib/infra/i18n/core';
-import {createProjectsService} from '@/lib/service/projects/projects.service';
-import {createSessionsService} from '@/lib/service/chat/sessions.service';
+import {createProjectsService} from '@/lib/service/projects/impl/projects.service';
+import {createSessionsService} from '@/lib/service/chat/impl/sessions.service';
 import {useSessionList} from '@/lib/hooks/chat/useSessionList';
 import {useSessionActions} from '@/lib/hooks/chat/useSessionActions';
 import type {UiPrefStore} from '@/lib/service/service-set.port';

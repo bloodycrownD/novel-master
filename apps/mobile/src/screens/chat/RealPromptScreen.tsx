@@ -18,7 +18,7 @@ import {PromptToolGroupCard} from '@/components/prompt/PromptToolGroupCard';
 import {PromptTurnLeafCard} from '@/components/prompt/PromptTurnLeafCard';
 import {PromptWorkplaceCard} from '@/components/prompt/PromptWorkplaceCard';
 import {useMobileScope} from '@/lib/hooks/common/useMobileScope';
-import {PromptPreviewService} from '@/lib/service/chat/prompt-preview.service';
+import {PromptPreviewService} from '@/lib/service/chat/impl/prompt-preview.service';
 import {coreT} from '@/lib/infra/i18n/core';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {realPromptStyles as styles} from '@/styles/screens/chat/RealPromptScreen.styles';

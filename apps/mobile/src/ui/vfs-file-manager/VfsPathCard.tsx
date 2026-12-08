@@ -13,7 +13,7 @@ import {ScrollView, Text, View} from 'react-native';
 import {useUnistyles} from 'react-native-unistyles';
 import {LineIcon} from '@/ui/icons/line-icons';
 import {vfsPathCardStyles as styles} from '@/styles/ui/vfs-file-manager/VfsPathCard.styles';
-import {type VfsCrumb} from '@/lib/hooks/vfs/types';
+import {type VfsCrumb} from '@/lib/model/vfs/vfs-file-manager';
 
 type Props = {
     /** 根目录的显示名。 */

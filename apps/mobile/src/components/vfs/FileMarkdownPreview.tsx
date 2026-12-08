@@ -11,7 +11,7 @@ import type {AnnotateDraft} from '@novel-master/core/model/chat';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 import {fileMarkdownPreviewStyles} from '@/styles/components/vfs/file-markdown-preview.styles';
 import {useNovelMaster} from '@/components/app/novel-master-context';
-import {VfsMarkdownPreviewEngine} from '@/lib/service/files/vfs-markdown-preview-engine';
+import {VfsMarkdownPreviewEngine} from '@/lib/service/files/impl/vfs-markdown-preview-engine.service';
 import {AnnotateDraftService} from '@/lib/service/chat/impl/annotate-draft.service';
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {RichContentBody} from '@/ui/rich-content/RichContentBody';

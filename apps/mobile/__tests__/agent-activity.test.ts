@@ -3,7 +3,7 @@ import {join} from 'path';
 import {agentActivity} from '@/lib/manager/agent-activity';
 import {EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED} from '@novel-master/core/model/events';
 import {SimpleEventBus} from '@novel-master/core/common';
-import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
+import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 
 describe('agent-activity', () => {
     afterEach(() => {
@@ -256,7 +256,7 @@ describe('agent-activity', () => {
             const lifecycleSources = [
                 join(__dirname, '../src/components/chat/ChatTabProvider.tsx'),
                 join(__dirname, '../src/lib/hooks/chat/useChatTabMessages.ts'),
-                join(__dirname, '../src/lib/service/chat/session-stream-unit.ts'),
+                join(__dirname, '../src/lib/service/chat/impl/session-stream-unit.ts'),
             ];
             for (const sourcePath of lifecycleSources) {
                 const source = readFileSync(sourcePath, 'utf8');

@@ -20,8 +20,8 @@ import {SimpleEventBus} from '@novel-master/core/common';
 import type {MessageAttachment} from '@novel-master/core/model/chat';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {agentActivity} from '@/lib/manager/agent-activity';
-import {SessionStreamUnit} from '@/lib/service/chat/session-stream-unit';
-import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
+import {SessionStreamUnit} from '@/lib/service/chat/impl/session-stream-unit';
+import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import {Platform} from 'react-native';
 import notifee, {onForegroundEventUnsubscribe} from '@notifee/react-native';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'

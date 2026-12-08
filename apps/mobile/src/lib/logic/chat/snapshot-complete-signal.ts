@@ -18,19 +18,13 @@
  */
 
 /** 快照完成信号盒：webview 侧 notify，回滚链侧 consumeNext。 */
-export interface SnapshotCompleteSignal {
-    /** 快照全部片 post 且 deferred actions 排空后调用（组件侧）。 */
-    notify(): void;
-    /**
-   * 等待下一次快照完成信号。
-   *
-   * @returns 'signaled'（等到了信号）或 'timeout'（超时兜底）。
-   */
-    consumeNext(timeoutMs: number): Promise<'signaled' | 'timeout'>;
-}
+import type {SnapshotCompleteSignal as SnapshotCompleteSignalContract} from '@/lib/model/chat/snapshot-complete-signal';
 
-export namespace SnapshotCompleteSignal {
-    export function create(): SnapshotCompleteSignal {
+/** 信号盒契约真源在 @/lib/model/chat/snapshot-complete-signal（类型归家）；同名类型别名与下方 const 值/类型空间分离共存。 */
+export type SnapshotCompleteSignal = SnapshotCompleteSignalContract;
+
+export const SnapshotCompleteSignal = {
+    create: (): SnapshotCompleteSignal => {
         let waiting: (() => void) | null = null;
         let pending = false;
         return {
@@ -63,5 +57,5 @@ export namespace SnapshotCompleteSignal {
                 });
             },
         };
-    }
-}
+    },
+} as const;

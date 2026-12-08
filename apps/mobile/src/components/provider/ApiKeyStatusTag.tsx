@@ -1,7 +1,7 @@
 import React from 'react';
 import {Text, View} from 'react-native';
 import {apiKeyStatusTagStyles} from '@/styles/components/provider/api-key-status-tag.styles';
-import {API_KEY_STATUS_LABELS} from '../../lib/logic/provider/ui-labels';
+import {API_KEY_STATUS_LABELS} from '../../lib/model/providers/ui-labels';
 
 type Props = {
     status: 'set' | 'not set';

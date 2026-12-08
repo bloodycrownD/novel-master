@@ -5,9 +5,9 @@ import type {StreamWireChunk, StreamWireKind} from '@/lib/model/chat/stream-wire
 
 export type {StreamWireChunk, StreamWireKind} from '@/lib/model/chat/stream-wire-queue';
 
-export namespace StreamWireQueue {
+export const StreamWireQueue = {
     /** 追加 wire 块；与队尾同 kind 时合并 delta，禁止 kind 重排。 */
-    export function append(queue: StreamWireChunk[], chunk: StreamWireChunk): void {
+    append: (queue: StreamWireChunk[], chunk: StreamWireChunk): void => {
         if (chunk.delta.length === 0) {
             return;
         }
@@ -20,10 +20,10 @@ export namespace StreamWireQueue {
             return;
         }
         queue.push({kind: chunk.kind, delta: chunk.delta});
-    }
+    },
 
     /** 合并队列中相邻同 kind 段，返回新数组（输入顺序不变）。 */
-    export function coalesce(queue: readonly StreamWireChunk[]): StreamWireChunk[] {
+    coalesce: (queue: readonly StreamWireChunk[]): StreamWireChunk[] => {
         if (queue.length === 0) {
             return [];
         }
@@ -41,14 +41,14 @@ export namespace StreamWireQueue {
             }
         }
         return out;
-    }
+    },
 
     /** 队列内字符总数（用于溢出判定）。 */
-    export function charCount(queue: readonly StreamWireChunk[]): number {
+    charCount: (queue: readonly StreamWireChunk[]): number => {
         let total = 0;
         for (const chunk of queue) {
             total += chunk.delta.length;
         }
         return total;
-    }
-}
+    },
+} as const;

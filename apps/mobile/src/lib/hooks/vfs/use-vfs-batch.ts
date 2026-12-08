@@ -6,23 +6,7 @@
  */
 import {useCallback, useMemo, useState} from 'react';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
-
-export type VfsBatchState = {
-    readonly active: boolean;
-    readonly selectedIds: ReadonlySet<string>;
-    readonly selectedCount: number;
-    /** 当前目录行已全部勾选：全选开关此时按下即取消全选（空目录不算全选）。 */
-    readonly allSelected: boolean;
-    /** 是否允许进入批量态（只读场景 false，长按不进批量）。 */
-    readonly canSelect: boolean;
-    readonly exit: () => void;
-    readonly toggle: (path: string) => void;
-    /** 全选 / 取消全选切换：已全选时清空，否则勾选当前目录全部行。 */
-    readonly selectAll: () => void;
-    /** 长按：进入多选并勾选该项（已在多选则仅切换勾选）；canSelect 为 false 时 no-op。 */
-    readonly longPress: (path: string) => void;
-    readonly isSelected: (path: string) => boolean;
-};
+import type {VfsBatchState} from '@/lib/model/vfs/vfs-batch';
 
 // nm-style: keep-public — VFS 批量多选状态机的 hook 边界，单点是消费 hook 的正常形态
 export function useVfsBatch({rowPaths, canSelect}: {rowPaths: readonly string[]; canSelect: boolean}): VfsBatchState {

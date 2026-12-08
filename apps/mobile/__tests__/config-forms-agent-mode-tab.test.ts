@@ -5,7 +5,7 @@ import { it } from "@jest/globals";
 // 走 barrel 导入，顺带锁 lib/hooks/agents/index.ts 的具名导出面。
 import { agentModeMatchesTab } from "@/lib/logic/agents/agent-mode-tab";
 import { DEFAULT_SUBAGENT_DEFINITION } from "@novel-master/core/model/agent";
-import { API_KEY_STATUS_LABELS } from "@/lib/logic/provider/ui-labels";
+import { API_KEY_STATUS_LABELS } from "@/lib/model/providers/ui-labels";
 
 /**
  * T-C1：mode × tab 八格判定矩阵。

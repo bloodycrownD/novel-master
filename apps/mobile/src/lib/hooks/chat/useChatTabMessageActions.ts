@@ -18,7 +18,7 @@ import {MessageEdit} from '@/lib/logic/chat/message-edit';
 import {AnnotateDraftService} from '@/lib/service/chat/impl/annotate-draft.service';
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
-import {ProjectComposerStatusService} from '@/lib/service/projects/project-composer-status.service';
+import {ProjectComposerStatusService} from '@/lib/service/projects/impl/project-composer-status.service';
 import type {RollbackOptions} from '@novel-master/core/service/message-checkpoint';
 import {MessageRollbackService} from '@/lib/service/chat/impl/message-rollback.service';
 import {MessagesService} from '@/lib/service/chat/impl/messages.service';

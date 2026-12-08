@@ -133,7 +133,7 @@ jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({agentActivity: {isActive: () => false}})},
 }));
 
-jest.mock('@/lib/service/projects/project-composer-status.service', () => {
+jest.mock('@/lib/service/projects/impl/project-composer-status.service', () => {
     const legacy = {
     refreshComposerStatusAfterFloorOrCompaction: jest.fn(async () => undefined),
 };

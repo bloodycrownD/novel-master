@@ -10,7 +10,7 @@ import type {AppError, Result} from '@novel-master/core/common';
 import type {ProviderListItem, ProviderModelService, ProviderService} from '@novel-master/core/service/provider';
 import type {SavedModel} from '@novel-master/core/model/provider';
 import type {SessionService} from '@novel-master/core/service/chat';
-import type {AgentMode} from '@/lib/logic/agents/agent-editor-state';
+import type {AgentMode} from '@/lib/model/agents/agent-editor-form';
 
 export interface AgentsServiceDeps {
     readonly registry: AgentRegistryService;

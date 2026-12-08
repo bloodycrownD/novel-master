@@ -6,7 +6,7 @@ import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import {AppError} from '@novel-master/core/common';
 import {SessionViewCache} from '@/lib/logic/chat/chat-session-view-cache';
 import {ChatTranscriptScrollCache} from '@/lib/logic/chat/chat-transcript-scroll-cache';
-import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/lib/logic/chat/ChatTranscriptBridge';
+import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/lib/model/chat/ChatTranscriptBridge';
 
 const busyError = new AppError('PROJECT_BUSY');
 
@@ -20,7 +20,7 @@ function deferred<T>() {
 
 const {
     createProjectsService,
-} = require('@/lib/service/projects/projects.service');
+} = require('@/lib/service/projects/impl/projects.service');
 
 function makeDeps(): Deps {
     return {

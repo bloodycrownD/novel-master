@@ -1,30 +1,13 @@
 /**
  * Maps {@link WorkplaceDirEntry} / VFS list entries to list UI rows (prototype vfs-fm).
+ * 行数据契约（MappedVfsRow 等）住 lib/model/vfs/vfs-row。
  */
 import {type VfsListEntry} from '@novel-master/core/model/vfs';
 import {Path} from '@novel-master/core/common';
 import {WorkplaceOpsService} from '@novel-master/core/service/workplace';
-import {type InclusionMode, type WorkplaceDirEntry} from '@novel-master/core/model/workplace';
+import {type WorkplaceDirEntry} from '@novel-master/core/model/workplace';
 import {coreT} from '@/lib/infra/i18n/core';
-
-type VfsBadgeTone = 'in' | 'follow' | 'muted';
-
-interface VfsRowBadge {
-    readonly label: string;
-    readonly tone: VfsBadgeTone;
-}
-
-export interface MappedVfsRow {
-    readonly path: string;
-    readonly name: string;
-    readonly kind: 'dir' | 'file';
-    readonly subtitle: string;
-    readonly badge: VfsRowBadge | null;
-    /** Directory rule enabled (for toggle menu). */
-    readonly ruleEnabled: boolean;
-    /** 纳入方式：workplace 域 file 行携带（toggle-include 的当前态）；非工作区域 undefined。 */
-    readonly inclusionMode?: InclusionMode;
-}
+import {type MappedVfsRow, type VfsRowBadge} from '@/lib/model/vfs/vfs-row';
 
 /**
  * Parent logical path; session root `/` → `null`（无父目录），非法路径也返回 `null`。

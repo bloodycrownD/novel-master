@@ -6,13 +6,8 @@
 import {useCallback, useState} from 'react';
 import {DefaultSkillDocService} from '@novel-master/core/service/skills';
 import {coreT} from '@/lib/infra/i18n/core';
-import {FilesService} from '@/lib/service/files/files.service';
-import {type SkillImportPayload} from './skill-import-callback';
-
-export type SkillZipPick =
-    | {readonly kind: 'cancelled'}
-    | {readonly kind: 'picked'; readonly payload: SkillImportPayload}
-    | {readonly kind: 'failed'; readonly message: string};
+import {FilesService} from '@/lib/service/files/impl/files.service';
+import type {SkillImportPayload, SkillZipPick} from '@/lib/model/skills/skill-import';
 
 export function useSkillZipPick() {
     const [picking, setPicking] = useState(false);

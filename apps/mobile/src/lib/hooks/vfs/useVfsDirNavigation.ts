@@ -8,11 +8,11 @@ import {Path} from '@novel-master/core/common';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {coreT} from '@/lib/infra/i18n/core';
-import {VfsRepositoryApi} from '@/lib/service/vfs/vfs-repository.service';
+import {VfsRepositoryApi} from '@/lib/service/vfs/impl/vfs-repository.service';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
-import {VfsListManager} from '@/lib/service/vfs/vfs-list.service';
-import {type MappedVfsRow} from '@/lib/logic/vfs/vfs-row-mapper';
-import {type VfsServiceHandle, type WorkplaceHandle} from '@/lib/service/files/files.service';
+import {VfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
+import {type MappedVfsRow} from '@/lib/model/vfs/vfs-row';
+import {type VfsServiceHandle, type WorkplaceHandle} from '@/lib/service/files/port/files.port';
 
 /** {@link useVfsDirNavigation} 的参数：单树服务句柄与浏览边界根由壳传入。 */
 export type UseVfsDirNavigationParams = {

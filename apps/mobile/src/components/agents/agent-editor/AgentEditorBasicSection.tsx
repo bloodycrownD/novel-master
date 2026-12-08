@@ -4,7 +4,8 @@
  * 2026-12-04 去「保存」按钮改「改了就存」），偏好对象由父级接线。
  */
 import React from 'react';
-import {MODE_OPTIONS, type AgentMode} from '@/lib/logic/agents/agent-editor-state';
+import {MODE_OPTIONS} from '@/lib/logic/agents/agent-editor-state';
+import type {AgentMode} from '@/lib/model/agents/agent-editor-form';
 import {coreT} from '@/lib/infra/i18n/core';
 import type {Preference} from '@/lib/logic/preference/preference-value';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';

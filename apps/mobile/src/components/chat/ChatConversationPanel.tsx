@@ -32,7 +32,7 @@ import React, {forwardRef, useCallback, useEffect, useImperativeHandle, useMemo,
 import {Platform, Text, View} from 'react-native';
 import {VfsRoots} from '@novel-master/core/model/vfs';
 import {ChatPresentationService} from '@novel-master/core/service/chat';
-import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files/files.service';
+import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files/port/files.port';
 import {AgentPickerModal} from '@/components/agents/AgentPickerModal';
 import {ChatConversationWebView} from '@/components/chat/ChatConversationWebView';
 import {HostThemeMapping} from '@/lib/logic/webview-host/host-theme-from-tokens';

@@ -30,8 +30,8 @@ import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 // 对拍 core 真实现而非 mock 行为）。
 import {TokenFormat} from '@novel-master/core/common';
 import {AppLog} from '@/lib/utils/app-log';
-import {SessionPromptInputService} from '../session-prompt-input.service';
-import type {SessionPromptScope} from '../session-prompt-input.service';
+import {SessionPromptInputService} from './session-prompt-input.service';
+import type {SessionPromptScope} from '../port/session-prompt-input.port';
 import type {BailCheck, ChatPromptTokenLabel as ChatPromptTokenLabelPort, PreciseUpgrade as PreciseUpgradePort, TokenLabelFrame, TokenLabelOptions, TokenLabelResult, UpgradeRequest} from '../port/chat-prompt-tokens.port';
 
 // TokenLabelOptions 随迁 port（真源），经此 re-export 保持 `import * as promptTokens` 的类型访问面不变。

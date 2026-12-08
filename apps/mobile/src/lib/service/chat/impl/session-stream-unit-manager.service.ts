@@ -74,7 +74,7 @@
  * 交接进 idle 视图（宽限销毁/LRU/替换沿不断档）。useChatTabMessages 的
  * 数据管线随之退役，Provider 消息显示单一来源本 manager。
  *
- * @module lib/service/chat/session-stream-unit-manager.service
+ * @module lib/service/chat/impl/session-stream-unit-manager.service
  */
 import {
     EVENT_AGENT_RUN_FAILED,
@@ -98,32 +98,31 @@ import type {
     AgentStreamUsagePayload,
     SubagentChildSessionCreatedPayload,
 } from '@novel-master/core/model/events';
-import type {ChatMessageData, ComposerDraftTokenRange, MessageAttachment, SendAnnotateDraft} from '@novel-master/core/model/chat';
+import type {ChatMessageData} from '@novel-master/core/model/chat';
 import {Result, type AppError} from '@novel-master/core/common';
 import type {EventSubscription} from '@novel-master/core/common';
 import {StreamFinalRate} from '@novel-master/core/model/chat';
 import {SESSION_KKV_DOMAIN_STREAM_METRICS as METRICS_DOMAIN, STREAM_METRICS_FINAL_RATE_KEY as FINAL_RATE_KEY} from '@novel-master/core/model/session-kkv';
-import type {SessionKkvService} from '@novel-master/core/service/session-kkv';
-import type {SessionRunState, SessionRunStatus} from '@novel-master/core/model/session-run-state';
+import type {SessionRunState} from '@novel-master/core/model/session-run-state';
 import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {agentActivity} from '@/lib/manager/agent-activity';
-import {AgentRunService} from '@/lib/service/agents/port/agent-run.port';
+import {AgentRunService} from '@/lib/service/agents/impl/agent-run.service';
 import {bootTimingLog, timingLog} from '@/lib/utils/run-timing';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
-import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import {SessionStreamUnit, SESSION_STREAM_MESSAGES_PAGE_SIZE, STREAM_ROW_IDS_LIMIT} from './session-stream-unit';
-import type {SessionStreamRunSettledStatus, SessionStreamUnitMetrics, SessionStreamUnitView, SessionStreamWebviewHandle} from './session-stream-unit';
-import {RunStateWritethrough} from '../../logic/chat/run-state-writethrough';
+import {RunStateWritethrough} from '../../../logic/chat/run-state-writethrough';
 import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
-import {RunFinishCalibrationProbe} from '../../logic/chat/run-finish-calibration-probe';
-import {SessionViewCache} from '../../logic/chat/chat-session-view-cache';
-import {ScopeKeyCache, type LruMap} from '../../logic/chat/scope-key-cache';
-import {MessagePaging} from '../../logic/chat/message-paging';
+import {RunFinishCalibrationProbe} from '../../../logic/chat/run-finish-calibration-probe';
+import {SessionViewCache} from '../../../logic/chat/chat-session-view-cache';
+import {ScopeKeyCache, type LruMap} from '../../../logic/chat/scope-key-cache';
+import {MessagePaging} from '../../../logic/chat/message-paging';
 import {YieldQuantum} from '@/lib/utils/yield-quantum';
 import {LogFactory} from '@novel-master/core/common';
 import {coreT} from '@/lib/infra/i18n/core';
 import {AppState} from 'react-native';
+import type {IdleMessageView, IdleMessageViewEntry, RunAgentTurnFn, SessionStreamManagerRuntime, SessionStreamPrefBridge, SessionStreamRunSettledStatus, SessionStreamRunStateStore, SessionStreamScopeBridge, SessionStreamSettledProjection, SessionStreamStartOptions, SessionStreamStartResult, SessionStreamUiBridge, SessionStreamUnitManagerParams, SessionStreamUnitView, SessionStreamWebviewHandle} from '../port/session-stream-unit-manager.port';
+import type {SessionStreamUnitManager as SessionStreamUnitManagerPort} from '../port/session-stream-unit-manager.port';
 
 /**
  * reset-stream 的下一拍 force-snapshot 目标（P0-4）：只在该会话仍是同一
@@ -162,30 +161,6 @@ const SESSION_STREAM_MAX_MESSAGE_VIEWS = 500;
 const EMPTY_STREAM_ROW_IDS: ReadonlyMap<string, string> = new Map();
 
 /**
- * 无单元会话消息面在 LRU 表内的**存储形态**：只存消息面本身。
- *
- * in-flight（`loadingMoreMessages`）刻意不入表——LRU 是有界淘汰的，而
- * `loadOlderSessionMessages` 的 idle 分支读-改-写跨一个 `await`：标记若留在表里，别的
- * 路径灌进 CAP+1 个 sessionId 就能把本会话连标记带数据一起淘汰，await 落地
- * 时读到 null ⇒ 本次「上翻更早消息」被静默丢弃（页面永远翻不动）。
- * 标记与兜底基线都在 `idleLoadingMore`（不参与淘汰）。
- */
-interface IdleMessageViewEntry {
-    readonly messages: readonly ChatMessageData[];
-    readonly hasMoreMessages: boolean;
-    /**
-   * DB message id → streamId 接管映射（单元出表时交接；idle 侧的 tail/分页
-   * 刷新必须保留它，否则已接管的 assistant 行回退 DB id → remount/闪动）。
-   */
-    readonly streamRowIds: ReadonlyMap<string, string>;
-}
-
-/** 读口形态 = 存储形态 + 从 `idleLoadingMore` 合成的 in-flight 标记。 */
-interface IdleMessageView extends IdleMessageViewEntry {
-    readonly loadingMoreMessages: boolean;
-}
-
-/**
  * idle 上翻的在途态。**不参与 LRU 淘汰**（与 `units` 的
  * `SESSION_STREAM_MAX_SETTLED_UNITS` 同款保护）：条目只在一次
  * `loadOlderSessionMessages` 的 await 窗口内存活，天然受并发上翻数约束。
@@ -195,148 +170,13 @@ interface IdleOlderLoadInFlight {
     readonly base: IdleMessageViewEntry;
 }
 
-/** Manager 实际依赖的 runtime 子集（测试可传 mock）。messages 为 Step 4 消息管线所需。 */
-type SessionStreamManagerRuntime = Pick<MobileNovelMasterRuntime, 'eventBus' | 'abortRegistry' | 'sessions' | 'projects' | 'messages'> & {
-    /**
-   * session KKV 面（冻结末值速率的落库/读回）。缺省即速率不落库——
-   * 冻结值仍走内存 settled 投影，只是不跨重启（测试/极简 runtime 用）。
-   */
-    readonly sessionKkv?: SessionKkvService;
-};
-
-/** fire-and-forget 的 runAgentTurn 形状（测试可注入 mock）。 */
-type RunAgentTurnFn = (
-    runtime: SessionStreamManagerRuntime,
-    scope: {projectId: string; sessionId: string},
-    content: string,
-    options?: SessionStreamStartOptions,
-) => Promise<unknown> | Promise<{ok: false; error: unknown}> | Promise<{ok: true; value: {stopReason?: unknown}}>;
-
-/** startRun 的 options 契约（供 ChatComposer.executeRun 等 UI 侧消费）。 */
-interface SessionStreamStartOptions {
-    /** 原样透传给 runAgentTurn。 */
-    readonly stream?: boolean;
-    readonly annotateDrafts?: readonly SendAnnotateDraft[];
-    readonly allowResumeWithoutInput?: boolean;
-    /**
-   * D9：Composer 确认胶囊区间（**已换算到 trim 后正文坐标**；空/缺失 →
-   * core 全量扫描不掩码）。core 发送挂点把这几段替换成等长空白后再全量扫描，
-   * 贴邻 chip（`$A$$B$` / `@path@$技能$`）的触发符不再参与全量识别。
-   */
-    readonly excludedScanRanges?: readonly ComposerDraftTokenRange[];
-    /**
-   * Composer 显式附件（D9 区间扫描结果由此透传；core 只放行
-   * `source === 'attach'`，并在合并时位于 existing 位 = 区间结果优先）。
-   */
-    readonly attachments?: readonly MessageAttachment[];
-    /**
-   * 用户消息 append 成功后回调（透传 runAgentTurn 同名回调）——
-   * UI 侧在此清批注草稿与输入草稿（失败不丢草稿的既有语义不变）。
-   */
-    readonly onUserMessageAppended?: () => void | Promise<void>;
-    /** run 终态回调（由事件订阅驱动，与 UI 面板可见性无关）。 */
-    readonly onSettled?: (status: SessionStreamRunSettledStatus) => void;
-}
-
-/** startRun 同步返回的受理/拒绝结果（拒绝时带明确错误信息）。 */
-type SessionStreamStartResult = {readonly ok: true} | {readonly ok: false; readonly error: string};
-
-/** 失败 toast 上浮桥（Manager 在 React 外，经 Provider 注入）。 */
-interface SessionStreamUiBridge {
-    onError(message: string): void;
-}
-
-/** 通知偏好读取桥（appUi 通道）：isNotificationEnabled = 消息通知总开关
- * （默认开）——同时管生成结束通知与生成期间常驻保活，一个开关整体启停。 */
-export interface SessionStreamPrefBridge {
-    isNotificationEnabled(): Promise<boolean>;
-}
-
-/** scope 同步桥：通知点按后切换会话（React 外）；读取当前会话用于去重切换。 */
-interface SessionStreamScopeBridge {
-    /** 当前会话 id（无会话/未就绪为 null）。 */
-    getCurrentSessionId(): string | null;
-    setCurrentSession(sessionId: string): Promise<void>;
-}
-
-/**
- * run 状态持久层窄口（manager 只消费这三个方法；真装配为 core 的
- * `createSessionRunStateService(conn)`，测试注入 mock）。不注入时
- * manager 无持久化行为（纯内存，Step 2-4 的既有语义）。
- */
-interface SessionStreamRunStateStore {
-    upsert(state: SessionRunState): Promise<void>;
-    settle(input: SessionRunStateSettleInput): Promise<void>;
-    listByStatuses(statuses: readonly SessionRunStatus[]): Promise<SessionRunState[]>;
-}
-
-/**
- * manager 级 settled 投影条目：run 收尾后的「上次生成」快照。
- *
- * 常驻 map（sessionId → 条目），独立于单元生命周期：不随单元宽限销毁或
- * LRU 淘汰清除（否则单元淘汰后「上次生成」断源），仅被同会话新 run 收尾
- * 覆盖、随 forgetSession（会话删除链路）清理，或重启后由 settled 行回填。
- */
-interface SessionStreamSettledProjection {
-    readonly sessionId: string;
-    /** 冻结的最终指标（「上次生成」的数据源）。 */
-    readonly metrics: SessionStreamUnitMetrics;
-    /** run 开始时刻（毫秒）；starting 阶段中断的 run 可能为 0。 */
-    readonly startedAtMs: number;
-    /** 收尾时刻（毫秒）；持久层回填时以 updated_at_ms 近似。 */
-    readonly settledAtMs: number;
-    /** 终态冻结的历时 =「上次生成」；回填时以 settledAtMs-startedAtMs 近似。 */
-    readonly elapsedMs: number;
-    /**
-   * 收尾冻结的末值速率（token/秒）=「上次生成」的速率段数据源。
-   * null = 省略速率段（无样本、旧数据、session KKV 行缺失或解析失败）。
-   */
-    readonly rateTokensPerSecond: number | null;
-}
-
-interface SessionStreamUnitManagerParams {
-    readonly runtime: SessionStreamManagerRuntime;
-    /** 测试注入用；默认走 lib/service/agents/port/agent-run.port 的包装。 */
-    readonly runAgentTurn?: RunAgentTurnFn;
-    /** settled(finished/failed) 的宽限销毁时长；缺省用单元模块默认值（测试可覆盖）。 */
-    readonly settledGraceMs?: number;
-    /** settled 单元 LRU 上限；缺省 SESSION_STREAM_MAX_SETTLED_UNITS（测试可覆盖）。 */
-    readonly maxSettledUnits?: number;
-    /**
-   * run 状态持久层服务（可注入；真装配 Step 6 由 runtime 侧传
-   * `createSessionRunStateService(conn)`）。注入后 manager 构造即异步
-   * kick 水合（starting/running 行 → interrupted 单元、settled 行 →
-   * settled 投影回填，完成后 markHydrated）。
-   */
-    readonly runStateService?: SessionStreamRunStateStore;
-    /** 写通节流参数透传（测试可覆盖；缺省用模块默认 250ms/1s/1MB）。 */
-    readonly writethrough?: {
-        readonly intervalMs?: number;
-        readonly slowIntervalMs?: number;
-        readonly largePayloadChars?: number;
-    };
-    /**
-   * 量子化让步函数（init-busy-yield Step 2）：水合逐行循环的让步点用。
-   * 缺省 YieldQuantum.create()（16ms 时间量子 + setTimeout(0)）；测试经此
-   * 注入同步 resolve 的 mock（fake timers 下无需真实定时器）。
-   */
-    readonly yieldQuantum?: () => Promise<void>;
-    /**
-   * 实时 token 估算器工厂（stream-metrics-native ②）：透传给每个单元的
-   * `tokenEstimatorFactory`（正文/思考各建一条）。不注入 = 旧启发式行为
-   * （`ceil(chars/3.35)`），**未收到 usage 前**与旧口径严格一致；usage 到达后
-   * 按 ①「基线 + 增量」口径。
-   */
-    readonly tokenEstimatorFactory?: (sessionId: string) => IncrementalTokenCounter | null;
-}
-
 /**
  * 会话流式单元编排器：app 级单会话串行 / 跨会话并行 run 的发起门禁、
  * 事件收尾、通知与保活，以及 per-session 单元注册表（宽限销毁 + LRU）。
  *
  * 生命周期跟随 runtime：Provider retry 重建时须先 {@link dispose} 再销毁连接。
  */
-export class SessionStreamUnitManager {
+export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     private readonly runtime: SessionStreamManagerRuntime;
     private readonly runAgentTurnFn: RunAgentTurnFn;
     private readonly units = new Map<string, SessionStreamUnit>();
@@ -706,117 +546,120 @@ export class SessionStreamUnitManager {
         if (this.hydratePromise != null) {
             return this.hydratePromise;
         }
-        const run = (async () => {
-            bootTimingLog('hydrate begin');
-            const store = this.runStateStore;
-            if (store == null) {
-                this.markHydrated();
-                return;
-            }
-            const activeRows = await store.listByStatuses(['starting', 'running']);
-            bootTimingLog(`hydrate active rows listed (n=${activeRows.length})`);
-            if (this.disposed) {
-                // dispose 已发生（慢扫描撞上 runtime 重建）：不再往死 manager 里
-                // 建单元，直接放行。
-                this.markHydrated();
-                return;
-            }
-            for (const row of activeRows) {
-                // Step 2 水合分片：逐行量子让步（忙期让出事件循环，交互可插队）。
-                // 让步点后必须复查 disposed——分片拉长了水合窗口，dispose 可能落在
-                // 任意两行之间；后续行不再 adopt，直接放行（不卡死在无 run 态）。
-                // 全有或全无语义保持：markHydrated 只在循环收尾调用一次，分片期间
-                // snapshot 恒 null、不提前 expose 单元。
-                await this.yieldQuantum();
-                if (this.disposed) {
-                    this.markHydrated();
-                    return;
-                }
-                const existing = this.units.get(row.sessionId);
-                if (existing != null && this.isActiveUnit(existing)) {
-                    // 水合窗口内新受理的 run 优先：不 adopt、不覆盖。
-                    continue;
-                }
-                const unit = this.adoptInterruptedUnit(row.sessionId, row.projectId);
-                let pendingChildren: readonly string[] = [];
-                if (row.pendingChildrenJson != null) {
-                    try {
-                        const parsed: unknown = JSON.parse(row.pendingChildrenJson);
-                        if (Array.isArray(parsed)) {
-                            pendingChildren = parsed.filter((id): id is string => typeof id === 'string');
-                        }
-                    } catch {
-                        // 损坏的 JSON 按空链接处理，不阻断水合
-                    }
-                }
-                unit.hydrateFromRunState({
-                    runId: row.runId,
-                    startedAtMs: row.startedAtMs,
-                    settledAtMs: row.updatedAtMs,
-                    metrics: {
-                        textChars: row.textChars,
-                        thinkingChars: row.thinkingChars,
-                        completionTokens: row.completionTokens,
-                        tokenSource: row.tokenSource,
-                    },
-                    partialText: row.partialText ?? '',
-                    partialThinking: row.partialThinking ?? '',
-                    pendingChildren,
-                });
-            }
-            const settledRows = await store.listByStatuses(['settled']);
-            bootTimingLog(`hydrate settled rows listed (n=${settledRows.length})`);
-            for (const row of settledRows) {
-                // settled 回填同款分片让步 + disposed 复查：dispose 已清空的
-                // settledProjections 不再被后续行回填（防死 manager 泄漏条目）。
-                await this.yieldQuantum();
-                if (this.disposed) {
-                    this.markHydrated();
-                    return;
-                }
-                // 冻结末值速率从 session KKV 读回（run_state 不存速率，见域常量注释）；
-                // 行缺失/解析失败即省略速率段——不造数、不报错。
-                const sid = row.sessionId;
-                const kkv = this.runtime.sessionKkv;
-                let rawRate: string | null = null;
-                if (kkv != null) {
-                    rawRate = await kkv.get(sid, METRICS_DOMAIN, FINAL_RATE_KEY);
-                }
-                // 快照没带 runId（旧格式/身份未知）→ 兼容采用；带 runId 但与 settled
-                // 行不一致（settled 行被新 run 覆盖、KKV 还留着上一轮残留的竞态窗口）
-                // → 视为缺值，不把上一轮的速度拼到本轮「上次生成」上。
-                const rateSnapshot = StreamFinalRate.parseSnapshot(rawRate);
-                const snapshotRunId = rateSnapshot?.runId;
-                const mismatch = snapshotRunId != null && snapshotRunId !== row.runId;
-                let finalRate: number | null = null;
-                if (rateSnapshot != null && !mismatch) {
-                    finalRate = rateSnapshot.rate;
-                }
-                this.settledProjections.set(sid, {
-                    sessionId: sid,
-                    metrics: {
-                        textChars: row.textChars,
-                        thinkingChars: row.thinkingChars,
-                        completionTokens: row.completionTokens,
-                        tokenSource: row.tokenSource,
-                    },
-                    startedAtMs: row.startedAtMs,
-                    settledAtMs: row.updatedAtMs,
-                    elapsedMs: Math.max(0, row.updatedAtMs - row.startedAtMs),
-                    rateTokensPerSecond: finalRate,
-                });
-            }
-            const activeCount = activeRows.length;
-            const settledCount = settledRows.length;
-            // prettier-ignore
-            bootTimingLog(`hydrate complete (active=${activeCount}, settled=${settledCount})`);
-            this.markHydrated();
-        })();
+        const run = this.hydrateFromStore();
         this.hydratePromise = run.catch(err => {
             log.error('hydrate failed', {err});
             this.markHydrated();
         });
         return this.hydratePromise;
+    }
+
+    /** 水合主体：扫持久层行恢复内存现场（hydrate 的单飞体；dispose/量子让步语义见 hydrate 注释）。 */
+    private async hydrateFromStore(): Promise<void> {
+        bootTimingLog('hydrate begin');
+        const store = this.runStateStore;
+        if (store == null) {
+            this.markHydrated();
+            return;
+        }
+        const activeRows = await store.listByStatuses(['starting', 'running']);
+        bootTimingLog(`hydrate active rows listed (n=${activeRows.length})`);
+        if (this.disposed) {
+            // dispose 已发生（慢扫描撞上 runtime 重建）：不再往死 manager 里
+            // 建单元，直接放行。
+            this.markHydrated();
+            return;
+        }
+        for (const row of activeRows) {
+            // Step 2 水合分片：逐行量子让步（忙期让出事件循环，交互可插队）。
+            // 让步点后必须复查 disposed——分片拉长了水合窗口，dispose 可能落在
+            // 任意两行之间；后续行不再 adopt，直接放行（不卡死在无 run 态）。
+            // 全有或全无语义保持：markHydrated 只在循环收尾调用一次，分片期间
+            // snapshot 恒 null、不提前 expose 单元。
+            await this.yieldQuantum();
+            if (this.disposed) {
+                this.markHydrated();
+                return;
+            }
+            const existing = this.units.get(row.sessionId);
+            if (existing != null && this.isActiveUnit(existing)) {
+                // 水合窗口内新受理的 run 优先：不 adopt、不覆盖。
+                continue;
+            }
+            const unit = this.adoptInterruptedUnit(row.sessionId, row.projectId);
+            let pendingChildren: readonly string[] = [];
+            if (row.pendingChildrenJson != null) {
+                try {
+                    const parsed: unknown = JSON.parse(row.pendingChildrenJson);
+                    if (Array.isArray(parsed)) {
+                        pendingChildren = parsed.filter((id): id is string => typeof id === 'string');
+                    }
+                } catch {
+                    // 损坏的 JSON 按空链接处理，不阻断水合
+                }
+            }
+            unit.hydrateFromRunState({
+                runId: row.runId,
+                startedAtMs: row.startedAtMs,
+                settledAtMs: row.updatedAtMs,
+                metrics: {
+                    textChars: row.textChars,
+                    thinkingChars: row.thinkingChars,
+                    completionTokens: row.completionTokens,
+                    tokenSource: row.tokenSource,
+                },
+                partialText: row.partialText ?? '',
+                partialThinking: row.partialThinking ?? '',
+                pendingChildren,
+            });
+        }
+        const settledRows = await store.listByStatuses(['settled']);
+        bootTimingLog(`hydrate settled rows listed (n=${settledRows.length})`);
+        for (const row of settledRows) {
+            // settled 回填同款分片让步 + disposed 复查：dispose 已清空的
+            // settledProjections 不再被后续行回填（防死 manager 泄漏条目）。
+            await this.yieldQuantum();
+            if (this.disposed) {
+                this.markHydrated();
+                return;
+            }
+            // 冻结末值速率从 session KKV 读回（run_state 不存速率，见域常量注释）；
+            // 行缺失/解析失败即省略速率段——不造数、不报错。
+            const sid = row.sessionId;
+            const kkv = this.runtime.sessionKkv;
+            let rawRate: string | null = null;
+            if (kkv != null) {
+                rawRate = await kkv.get(sid, METRICS_DOMAIN, FINAL_RATE_KEY);
+            }
+            // 快照没带 runId（旧格式/身份未知）→ 兼容采用；带 runId 但与 settled
+            // 行不一致（settled 行被新 run 覆盖、KKV 还留着上一轮残留的竞态窗口）
+            // → 视为缺值，不把上一轮的速度拼到本轮「上次生成」上。
+            const rateSnapshot = StreamFinalRate.parseSnapshot(rawRate);
+            const snapshotRunId = rateSnapshot?.runId;
+            const mismatch = snapshotRunId != null && snapshotRunId !== row.runId;
+            let finalRate: number | null = null;
+            if (rateSnapshot != null && !mismatch) {
+                finalRate = rateSnapshot.rate;
+            }
+            this.settledProjections.set(sid, {
+                sessionId: sid,
+                metrics: {
+                    textChars: row.textChars,
+                    thinkingChars: row.thinkingChars,
+                    completionTokens: row.completionTokens,
+                    tokenSource: row.tokenSource,
+                },
+                startedAtMs: row.startedAtMs,
+                settledAtMs: row.updatedAtMs,
+                elapsedMs: Math.max(0, row.updatedAtMs - row.startedAtMs),
+                rateTokensPerSecond: finalRate,
+            });
+        }
+        const activeCount = activeRows.length;
+        const settledCount = settledRows.length;
+        // prettier-ignore
+        bootTimingLog(`hydrate complete (active=${activeCount}, settled=${settledCount})`);
+        this.markHydrated();
     }
 
     /**
@@ -1331,45 +1174,7 @@ export class SessionStreamUnitManager {
         // 项目名两查询并发，查回后带标签再调同一函数，经既有 labelsVersion →
         // reconcileKeepAlive「同 id 原位刷新」把内容切到「正在生成 · 会话名」；
         // 取不到名字不阻塞、仅内容缺省。
-        void (async () => {
-            timingLog('keepalive: begin');
-            const enabled = (await this.prefBridge?.isNotificationEnabled()) ?? false;
-            if (!enabled) {
-                timingLog('keepalive: disabled by pref, skip');
-                return;
-            }
-            await AgentFinishedNotification.startKeepAliveService(sessionId);
-            timingLog('keepalive: initial start (default content) returned');
-            const titles = Promise.all([
-                (async () => {
-                    try {
-                        const session = await this.runtime.sessions.get(sessionId);
-                        // 名字取不到不阻塞保活（错误通道迁移四期：Result 失败同款兜底）
-                        const title = session.ok ? session.value?.title ?? undefined : undefined;
-                        timingLog('keepalive: session title fetched');
-                        return title;
-                    } catch {
-                        // 名字取不到不阻塞保活
-                        return undefined;
-                    }
-                })(),
-                (async () => {
-                    try {
-                        const project = await this.runtime.projects.get(projectId);
-                        // 同上
-                        const name = project.ok ? project.value?.name ?? undefined : undefined;
-                        timingLog('keepalive: project name fetched');
-                        return name;
-                    } catch {
-                        // 同上
-                        return undefined;
-                    }
-                })(),
-            ]);
-            const [sessionTitle, projectName] = await titles;
-            await AgentFinishedNotification.startKeepAliveService(sessionId, {projectName, sessionTitle});
-            timingLog('keepalive: label refresh returned');
-        })().catch(err => {
+        void this.startKeepAliveQuietly(sessionId, projectId).catch(err => {
             log.error('startKeepAlive failed', {sessionId, err});
         });
 
@@ -1682,24 +1487,76 @@ export class SessionStreamUnitManager {
 
         unit.invokeOnSettled(status);
         // 完成通知：开关开才发（桥未注入时降级不发）；会话名尽力取、取不到不阻塞。
-        void (async () => {
-            if (this.prefBridge == null) {
-                return;
-            }
-            const enabled = await this.prefBridge.isNotificationEnabled();
-            if (!enabled) {
-                return;
-            }
-            let sessionTitle: string | null | undefined;
-            try {
-                const session = await this.runtime.sessions.get(sessionId);
-                // 会话名取不到不阻塞通知（错误通道迁移四期：Result 失败同款兜底）
-                sessionTitle = session.ok ? session.value?.title : undefined;
-            } catch {
-                // 会话名取不到不阻塞通知
-            }
-            await AgentFinishedNotification.notifyRunFinished({sessionId, sessionTitle, status});
-        })().catch(() => undefined);
+        void this.notifyRunFinishedQuietly(sessionId, status).catch(() => undefined);
+    }
+
+    /**
+   * 受理后的保活通知两段式起停：消息通知总开关开启才操作（开关关时受理不产生
+   * 任何通知刷新）。第一段无标签登记受理意图，第二段会话名/项目名两查询并发，
+   * 查回后带标签原位刷新；取不到名字不阻塞、仅内容缺省。
+   */
+    private async startKeepAliveQuietly(sessionId: string, projectId: string): Promise<void> {
+        timingLog('keepalive: begin');
+        const enabled = (await this.prefBridge?.isNotificationEnabled()) ?? false;
+        if (!enabled) {
+            timingLog('keepalive: disabled by pref, skip');
+            return;
+        }
+        await AgentFinishedNotification.startKeepAliveService(sessionId);
+        timingLog('keepalive: initial start (default content) returned');
+        const titles = Promise.all([
+            this.fetchSessionTitleForKeepAlive(sessionId),
+            this.fetchProjectNameForKeepAlive(projectId),
+        ]);
+        const [sessionTitle, projectName] = await titles;
+        await AgentFinishedNotification.startKeepAliveService(sessionId, {projectName, sessionTitle});
+        timingLog('keepalive: label refresh returned');
+    }
+
+    /** 保活标签的会话名（名字取不到不阻塞保活，错误通道迁移四期：Result 失败同款兜底）。 */
+    private async fetchSessionTitleForKeepAlive(sessionId: string): Promise<string | undefined> {
+        try {
+            const session = await this.runtime.sessions.get(sessionId);
+            const title = session.ok ? session.value?.title ?? undefined : undefined;
+            timingLog('keepalive: session title fetched');
+            return title;
+        } catch {
+            // 名字取不到不阻塞保活
+            return undefined;
+        }
+    }
+
+    /** 保活标签的项目名（语义同 {@link fetchSessionTitleForKeepAlive}）。 */
+    private async fetchProjectNameForKeepAlive(projectId: string): Promise<string | undefined> {
+        try {
+            const project = await this.runtime.projects.get(projectId);
+            const name = project.ok ? project.value?.name ?? undefined : undefined;
+            timingLog('keepalive: project name fetched');
+            return name;
+        } catch {
+            // 同上
+            return undefined;
+        }
+    }
+
+    /** 完成通知：开关开才发（桥未注入时降级不发）；会话名尽力取、取不到不阻塞。 */
+    private async notifyRunFinishedQuietly(sessionId: string, status: SessionStreamRunSettledStatus): Promise<void> {
+        if (this.prefBridge == null) {
+            return;
+        }
+        const enabled = await this.prefBridge.isNotificationEnabled();
+        if (!enabled) {
+            return;
+        }
+        let sessionTitle: string | null | undefined;
+        try {
+            const session = await this.runtime.sessions.get(sessionId);
+            // 会话名取不到不阻塞通知（错误通道迁移四期：Result 失败同款兜底）
+            sessionTitle = session.ok ? session.value?.title : undefined;
+        } catch {
+            // 会话名取不到不阻塞通知
+        }
+        await AgentFinishedNotification.notifyRunFinished({sessionId, sessionTitle, status});
     }
 
     /** 单会话收尾：摘标签（剩余会话由通知模块维持）；吞错但留日志，防 unhandled rejection。 */

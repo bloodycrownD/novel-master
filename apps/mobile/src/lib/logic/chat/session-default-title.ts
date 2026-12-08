@@ -3,11 +3,11 @@ const DEFAULT_SESSION_TITLE_PREFIX = '新会话';
 
 const NUMBERED_TITLE_RE = /^新会话(\d+)$/;
 
-export namespace SessionDefaultTitle {
+export const SessionDefaultTitle = {
     /**
    * Next unused default session title within a project.
    */
-    export function next(existingTitles: ReadonlyArray<string | null | undefined>): string {
+    next: (existingTitles: ReadonlyArray<string | null | undefined>): string => {
         const used = new Set<number>();
         for (const raw of existingTitles) {
             if (raw == null || raw === '') {
@@ -23,5 +23,5 @@ export namespace SessionDefaultTitle {
             n += 1;
         }
         return `${DEFAULT_SESSION_TITLE_PREFIX}${n}`;
-    }
-}
+    },
+} as const;

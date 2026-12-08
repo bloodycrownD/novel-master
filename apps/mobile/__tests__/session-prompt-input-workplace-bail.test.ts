@@ -27,7 +27,7 @@ jest.mock('@novel-master/core/service/workplace', () => {
     };
 });
 
-import {SessionPromptInputService} from '@/lib/service/chat/session-prompt-input.service'
+import {SessionPromptInputService} from '@/lib/service/chat/impl/session-prompt-input.service'
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 function makeStubRuntime(): MobileNovelMasterRuntime {

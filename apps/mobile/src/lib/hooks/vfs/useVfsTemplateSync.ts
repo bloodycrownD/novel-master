@@ -7,8 +7,8 @@ import {useCallback, useState} from 'react';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {coreT} from '@/lib/infra/i18n/core';
-import {type VfsConfirmRequest, type VfsTransferTask} from '@/lib/hooks/vfs/types';
-import {FilesService} from '@/lib/service/files/files.service';
+import {type VfsConfirmRequest, type VfsTransferTask} from '@/lib/model/vfs/vfs-file-manager';
+import {FilesService} from '@/lib/service/files/impl/files.service';
 
 /** {@link useVfsTemplateSync} 的参数：宿主注入的回调随配置对象透传。 */
 export type UseVfsTemplateSyncParams = {

@@ -10,7 +10,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {coreT} from '@/lib/infra/i18n/core';
-import type {SessionsService} from '@/lib/service/chat/sessions.service';
+import type {SessionsService} from '@/lib/service/chat/port/sessions.port';
 
 export type UseSessionActionsParams = {
     service: SessionsService;

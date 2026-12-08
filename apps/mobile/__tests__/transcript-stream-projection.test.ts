@@ -6,7 +6,7 @@
  */
 import {describe, expect, it} from '@jest/globals';
 import type {SessionStreamUnitView} from '@/lib/service/chat/session-stream-unit';
-import type {TranscriptRow} from '@/lib/logic/chat/ChatTranscriptBridge';
+import type {TranscriptRow} from '@/lib/model/chat/ChatTranscriptBridge';
 import {EMPTY_STREAM_ROW_IDS, TranscriptStreamProjection} from '@/lib/logic/chat/transcript-stream-projection'
 
 function view(

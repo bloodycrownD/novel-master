@@ -13,7 +13,7 @@
  */
 import {readFileSync} from 'fs';
 import {join} from 'path';
-import {SessionStreamUnitManager} from '../src/lib/service/chat/session-stream-unit-manager.service';
+import {SessionStreamUnitManager} from '../src/lib/service/chat/impl/session-stream-unit-manager.service';
 import {SimpleEventBus} from '@novel-master/core/common';
 import {SessionViewCache} from '../src/lib/logic/chat/chat-session-view-cache';
 import type {MobileNovelMasterRuntime} from '../src/lib/manager/runtime.port';

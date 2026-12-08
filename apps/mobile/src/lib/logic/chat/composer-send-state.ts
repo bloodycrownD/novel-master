@@ -11,9 +11,9 @@ type ComposerSendState = {
     readonly lastMessageIsPlainUserText: boolean;
 };
 
-export namespace ComposerSendState {
+export const ComposerSendState = {
     /** 取会话列表中末条未隐藏消息（对应 spec `lastVisible`）。 */
-    export function findLastVisibleMessage(messages: readonly ChatMessageData[]): ChatMessageData | undefined {
+    findLastVisibleMessage: (messages: readonly ChatMessageData[]): ChatMessageData | undefined => {
         for (let i = messages.length - 1; i >= 0; i--) {
             const msg = messages[i];
             if (msg != null && !msg.hidden) {
@@ -21,10 +21,10 @@ export namespace ComposerSendState {
             }
         }
         return undefined;
-    }
+    },
 
     /** 由末条可见消息推导 Composer 发送规则。 */
-    export function derive(lastMessage: ChatMessageData | undefined): ComposerSendState {
+    derive: (lastMessage: ChatMessageData | undefined): ComposerSendState => {
         if (lastMessage == null) {
             return {
                 canResumeWithoutInput: false,
@@ -35,5 +35,5 @@ export namespace ComposerSendState {
             canResumeWithoutInput: lastMessage.role === 'user',
             lastMessageIsPlainUserText: ChatParts.isPlainUserText(lastMessage),
         };
-    }
-}
+    },
+} as const;

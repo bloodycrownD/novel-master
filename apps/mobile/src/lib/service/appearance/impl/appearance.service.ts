@@ -5,15 +5,18 @@
 import {Result} from '@novel-master/core/common';
 import type {AppearancePrefPort, AppearancePref} from '@/lib/repository/port/appearance-pref.port';
 import {Repositories} from '@/lib/repository/repositories';
+import {AppLog} from '@/lib/utils/app-log';
 import {Scheme} from '@/ui/theme/scheme';
 import type {ThemeMode} from '@/ui/theme/tokens';
 import type {AppearanceService, AppearanceServiceDeps} from '../port/appearance.port';
+
+const log = AppLog.create('appearance');
 
 async function persist(write: (pref: AppearancePrefPort) => Promise<Result<void, Error>>): Promise<Result<void, Error>> {
     const saved = await write(Repositories.get().appearancePref);
     if (!saved.ok) {
         // fire-and-forget 场景（如 void setMode(...)）下不冒泡成 unhandled rejection。
-        console.warn('[ThemeProvider] persist theme mode failed:', saved.error);
+        log.warn('persist theme pref failed', {error: saved.error});
     }
     return saved;
 }

@@ -20,7 +20,8 @@
 import React, {useEffect, useState} from 'react';
 import {type AgentStreamMetricsView, AgentStreamMetrics} from '@/lib/hooks/chat/useAgentStreamMetrics';
 import {MessagesService} from '@/lib/service/chat/impl/messages.service';
-import {type SessionStreamUnitView, SessionStreamUnit} from '@/lib/service/chat/session-stream-unit';
+import type {SessionStreamUnitView} from '@/lib/service/chat/port/session-stream-unit-manager.port';
+import {SessionStreamUnit} from '@/lib/service/chat/impl/session-stream-unit';
 import {timingLog} from '@/lib/utils/run-timing';
 import {MetricDetailSheet} from '@/components/usage-stats/MetricDetailSheet';
 import {ChatStreamMetricsBar} from './ChatStreamMetricsBar';

@@ -72,7 +72,7 @@ jest.mock('@/lib/repository/impl/vfs-io.repository', () => ({
 
 import {WorkspaceVfsBrowser} from '@/components/chat/WorkspaceVfsBrowser';
 import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
-import type {VfsModelStateSnapshot} from '@/lib/hooks/vfs/types';
+import type {VfsModelStateSnapshot} from '@/lib/model/vfs/vfs-file-manager';
 import {Path} from '@novel-master/core/common';
 
 const fakeVfs = {

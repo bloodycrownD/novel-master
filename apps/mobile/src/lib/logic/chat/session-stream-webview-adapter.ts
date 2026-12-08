@@ -11,20 +11,20 @@
  * SessionStreamWebviewHandle 的回调参数为 unknown（线上形状由单元模块
  * 定义），本适配器用显式类型判定收窄——不用 `as` 双重断言。
  */
-import type {ChatTranscriptWebViewHandle} from '@/lib/logic/chat/ChatTranscriptWebViewHandle';
+import type {ChatTranscriptWebViewHandle} from '@/lib/model/chat/ChatTranscriptWebViewHandle';
 import {Guards} from '@novel-master/core/common';
 import type {StreamWireChunk} from './stream-wire-queue';
 import type {
     SessionStreamUnitStreamPayload,
     SessionStreamWebviewHandle,
-} from '../../service/chat/session-stream-unit';
+} from '../../service/chat/port/session-stream-unit-manager.port';
 
 /** 载荷里的工具卡元素类型（经 SessionStreamUnitStreamPayload 派生，避免再导出内部类型）。 */
 type ToolView = NonNullable<SessionStreamUnitStreamPayload['tools']>[number];
 
-export namespace SessionStreamWebviewAdapter {
+export const SessionStreamWebviewAdapter = {
     // prettier-ignore
-    export function create(handleId: string, web: ChatTranscriptWebViewHandle): SessionStreamWebviewHandle {
+    create: (handleId: string, web: ChatTranscriptWebViewHandle): SessionStreamWebviewHandle => {
         return {
             handleId,
             onStreamPayload: payload => {
@@ -95,5 +95,5 @@ export namespace SessionStreamWebviewAdapter {
                 }
             },
         };
-    }
-}
+    },
+} as const;

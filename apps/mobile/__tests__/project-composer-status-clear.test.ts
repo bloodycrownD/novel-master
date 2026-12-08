@@ -13,7 +13,7 @@ jest.mock('@/lib/service/chat/composer-draft.service', () => ({
     },
 }));
 
-import {ProjectComposerStatusService} from '@/lib/service/projects/project-composer-status.service'
+import {ProjectComposerStatusService} from '@/lib/service/projects/impl/project-composer-status.service'
 
 describe('composer status after kkv clear (T-CR5)', () => {
     beforeEach(() => {

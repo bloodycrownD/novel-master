@@ -14,7 +14,7 @@ import type {FileHistoryEntry} from '@novel-master/core/model/vfs';
 import {VfsRoots} from '@novel-master/core/model/vfs';
 import {Path} from '@novel-master/core/common';
 import {ListStateView} from '@/ui/list-card/ListStateView';
-import {FileHistoryService} from '@/lib/service/files/file-history.service';
+import {FileHistoryService} from '@/lib/service/files/impl/file-history.service';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {FormatError} from '@/lib/errors/format-error';
 import {coreT} from '@/lib/infra/i18n/core';

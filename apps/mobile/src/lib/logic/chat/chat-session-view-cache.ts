@@ -2,9 +2,10 @@
  * In-memory per-session message tail + paging flag (survives list ↔ conversation).
  */
 import {ScopeKeyCache} from './scope-key-cache';
-import type {SessionViewCache} from '@/lib/model/chat/chat-session-view-cache';
+import type {SessionViewCache as SessionViewCacheContract} from '@/lib/model/chat/chat-session-view-cache';
 
-export type {SessionViewCache} from '@/lib/model/chat/chat-session-view-cache';
+/** view-cache 契约真源在 @/lib/model/chat/chat-session-view-cache（类型归家）；同名类型别名与下方 const 值/类型空间分离共存。 */
+export type SessionViewCache = SessionViewCacheContract;
 
 /**
  * view-cache 命中采纳进消息面时的窗口大小（条数）：对齐消息管线的分页

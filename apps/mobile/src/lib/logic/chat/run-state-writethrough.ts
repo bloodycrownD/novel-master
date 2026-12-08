@@ -18,6 +18,11 @@
  * @module lib/logic/chat/run-state-writethrough
  */
 import type {SessionRunState} from '@novel-master/core/model/session-run-state';
+import {AppLog} from '@/lib/utils/app-log';
+import type {RunStateWritethrough as RunStateWritethroughContract} from '@/lib/model/chat/run-state-writethrough';
+
+/** 写通 coalescer 契约真源在 @/lib/model/chat/run-state-writethrough（类型归家）；同名类型别名与下方 const 值/类型空间分离共存。 */
+export type RunStateWritethrough = RunStateWritethroughContract;
 
 /** 正常合并窗口（毫秒）：窗口内多次 append 只产生一次写。 */
 export const RUN_STATE_WRITETHROUGH_INTERVAL_MS = 250;
@@ -33,20 +38,6 @@ const RUN_STATE_WRITETHROUGH_LARGE_PAYLOAD_CHARS = 1_000_000;
 
 /** 实际落库函数（manager 注入 runState 服务的 upsert 窄口）。 */
 type RunStateWritethroughWriteFn = (state: SessionRunState) => Promise<void>;
-
-/** 写通 coalescer 实例（三态语义见模块注释）。 */
-export interface RunStateWritethrough {
-    /** 全量快照暂存 + 节流调度（大载荷自动升到慢档）。 */
-    append(state: SessionRunState): void;
-    /** 立即写（同步发起；无待写数据 no-op；dispose 后 no-op）。 */
-    flush(): void;
-    /** 丢弃未写数据并停用（此后一切方法 no-op）。 */
-    dispose(): void;
-    /** 是否已停用（诊断/测试用）。 */
-    isDisposed(): boolean;
-    /** 是否有待写数据（诊断/测试用）。 */
-    hasPending(): boolean;
-}
 
 /** 估算单次载荷大小（字符数）：partial 两段 + pending 链接 JSON。 */
 type RunStateWritethroughOptions = {
@@ -67,30 +58,33 @@ type RunStateWritethroughSlot = {
     disposed: boolean;
 };
 
-export namespace RunStateWritethrough {
-    function clearTimer(slot: RunStateWritethroughSlot): void {
-        if (slot.timer != null) {
-            clearTimeout(slot.timer);
-            slot.timer = null;
-        }
-        slot.scheduledMs = 0;
-    }
+/** 落库失败告警通道（手机端应用日志入口，scope 按功能）。 */
+const writethroughLog = AppLog.create('chat.run-state-writethrough');
 
-    /** 定时到期/flush 的共同落点：取走 pending 并同步发起写（吞错留日志）。 */
-    function writeNow(slot: RunStateWritethroughSlot, write: RunStateWritethroughWriteFn): void {
+function clearTimer(slot: RunStateWritethroughSlot): void {
+    if (slot.timer != null) {
+        clearTimeout(slot.timer);
         slot.timer = null;
-        slot.scheduledMs = 0;
-        if (slot.pending == null) {
-            return;
-        }
-        const state = slot.pending;
-        slot.pending = null;
-        write(state).catch(err => {
-            console.error('[novel-master/run-state-writethrough] write failed', err);
-        });
     }
+    slot.scheduledMs = 0;
+}
 
-    export function create(write: RunStateWritethroughWriteFn, options?: RunStateWritethroughOptions): RunStateWritethrough {
+/** 定时到期/flush 的共同落点：取走 pending 并同步发起写（吞错留日志）。 */
+function writeNow(slot: RunStateWritethroughSlot, write: RunStateWritethroughWriteFn): void {
+    slot.timer = null;
+    slot.scheduledMs = 0;
+    if (slot.pending == null) {
+        return;
+    }
+    const state = slot.pending;
+    slot.pending = null;
+    write(state).catch(err => {
+        writethroughLog.error('run state write failed', {error: err});
+    });
+}
+
+export const RunStateWritethrough = {
+    create: (write: RunStateWritethroughWriteFn, options?: RunStateWritethroughOptions): RunStateWritethrough => {
         const intervalMs = options?.intervalMs ?? RUN_STATE_WRITETHROUGH_INTERVAL_MS;
         const slowIntervalMs = options?.slowIntervalMs ?? RUN_STATE_WRITETHROUGH_SLOW_INTERVAL_MS;
         const largePayloadChars = options?.largePayloadChars ?? RUN_STATE_WRITETHROUGH_LARGE_PAYLOAD_CHARS;
@@ -139,5 +133,5 @@ export namespace RunStateWritethrough {
                 return slot.pending != null;
             },
         };
-    }
-}
+    },
+} as const;

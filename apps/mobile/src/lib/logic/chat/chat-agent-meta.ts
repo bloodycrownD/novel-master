@@ -13,26 +13,13 @@ import {Result, AppError} from '@novel-master/core/common';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import {ModelDisplayLabel} from '@/lib/logic/providers/model-display-label';
 import {coreT} from '@/lib/infra/i18n/core';
+import type {ChatAgentMeta as ChatAgentMetaContract} from '@/lib/model/chat/chat-agent-meta';
+import type {ChatAgentModelSource} from '@/lib/model/chat/chat-agent-meta';
 
-/**
- * modelSource 与 desktop `PromptAgentMetaResponse.modelSource` 同语义
- * （不含 desktop 独有的 'cli'）：
- * agent 自带 pin 压制 → 否则跟随会话配置。
- */
-type ChatAgentModelSource = 'agent-pin' | 'session';
+export type {ChatAgentModelSource};
 
-export interface ChatAgentMeta {
-    readonly source: 'session' | 'none';
-    readonly agentId: string | undefined;
-    readonly agentName: string;
-    readonly modelLabel: string;
-    /** Full prompt token label（core 单源拼装，e.g. `gemma = 24k / 128k (19%)`、`远程 = 24k / 128k (19%)`、`gpt ≈ 2.3k tokens`）. */
-    readonly tokenLabel: string;
-    /** Agent has dedicated model pin (no workspace suffix). */
-    readonly hasDedicatedModel: boolean;
-    /** 生效模型来源（agent pin → 会话）。 */
-    readonly modelSource: ChatAgentModelSource;
-}
+/** meta 契约真源在 @/lib/model/chat/chat-agent-meta（类型归家）；同名类型别名与下方 const 值/类型空间分离共存。 */
+export type ChatAgentMeta = ChatAgentMetaContract;
 
 /**
  * 锁定 / 待重选提示文案统一收口（screens/C-11）。
@@ -51,7 +38,7 @@ export const AGENT_RESELECT_HINT = coreT({key: "ui.session.agent_deleted_hint"})
 /** 模型锁定提示：会话面板与会话详情页共用同一文案。 */
 export const MODEL_LOCK_TOAST = coreT({key: "ui.session.agent_lock_model_toast"});
 
-export namespace ChatAgentMeta {
+export const ChatAgentMeta = {
     /**
    * 按项目 + 会话解析 Agent 元信息。
    *
@@ -66,7 +53,7 @@ export namespace ChatAgentMeta {
    * meta（Ok）；其余失败同走 Err（已知 AppError 原样透传，未知异常转
    * INFRA_UNEXPECTED_ERROR），调用方「锁定 + 错误文案」报错态。
    */
-    export async function load(runtime: MobileNovelMasterRuntime, projectId: string, sessionId: string): Promise<Result<ChatAgentMeta, AppError>> {
+    load: async (runtime: MobileNovelMasterRuntime, projectId: string, sessionId: string): Promise<Result<ChatAgentMeta, AppError>> => {
         try {
             // resolveAgentForProject 与 getSessionAgentConfig 互不依赖（后者只需
             // sessionId，且为无副作用的读取），并行发起；resolveModelDisplayLabel
@@ -139,7 +126,7 @@ export namespace ChatAgentMeta {
             }
             return Result.err(new AppError('INFRA_UNEXPECTED_ERROR', {detail: error instanceof Error ? error.message : String(error)}, {cause: error}));
         }
-    }
+    },
 
     /**
    * Agent 是否被锁定（不可在会话内切换）。
@@ -148,9 +135,7 @@ export namespace ChatAgentMeta {
    * source='none'（绑定的智能体已被删除）时不再锁定——智能体卡放开为
    * 「待重选」，可点击弹 picker 重选，写入新 agentId 后悬空即解除。
    */
-    export function isLocked(meta: ChatAgentMeta | undefined): boolean {
-        return meta == null;
-    }
+    isLocked: (meta: ChatAgentMeta | undefined): boolean => meta == null,
 
     /**
    * 智能体是否处于「已删待重选」态（meta 已加载且解析失败）。
@@ -158,9 +143,7 @@ export namespace ChatAgentMeta {
    * 该态下智能体卡不锁定：可点击弹 picker，选中存在的智能体后悬空解除。
    */
     // nm-style: keep-public — chat-agent-meta.test.ts 直接 import 断言；session-detail-screen 两测试经它渲染分支
-    export function isDeleted(meta: ChatAgentMeta | undefined): boolean {
-        return meta != null && meta.source === 'none';
-    }
+    isDeleted: (meta: ChatAgentMeta | undefined): boolean => meta != null && meta.source === 'none',
 
     /**
    * Model 是否被锁定（不可在会话内覆盖）。
@@ -171,10 +154,10 @@ export namespace ChatAgentMeta {
    * 注意 isLocked 拆分后不能再借它判定，这里直接写 source 条件。
    * hasDedicatedModel 已是 boolean（非 optional），不需要再兜 ?? false。
    */
-    export function isModelLocked(meta: ChatAgentMeta | undefined): boolean {
+    isModelLocked: (meta: ChatAgentMeta | undefined): boolean => {
         if (!meta) {
             return true;
         }
         return meta.source !== 'session' || meta.modelSource === 'agent-pin' || meta.hasDedicatedModel;
-    }
-}
+    },
+} as const;

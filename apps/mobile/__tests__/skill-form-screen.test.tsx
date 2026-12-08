@@ -57,7 +57,7 @@ jest.mock('@/lib/service/services', () => ({
     }})},
 }));
 
-jest.mock('@/lib/service/files/files.service', () => ({FilesService: {pickBytes: jest.fn(), sessionSaveFile: jest.fn()}}));
+jest.mock('@/lib/service/files/impl/files.service', () => ({FilesService: {pickBytes: jest.fn(), sessionSaveFile: jest.fn()}}));
 
 // 确认弹窗桥替身：编辑页顶栏删除走 AppConfirm（回填取消 / 确认两侧）。
 const mockAppConfirm = jest.fn();

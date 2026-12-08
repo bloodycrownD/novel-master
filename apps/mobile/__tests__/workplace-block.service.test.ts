@@ -5,7 +5,7 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 
 const mockRefresh = jest.fn(async () => undefined);
 
-jest.mock('@/lib/service/projects/project-composer-status.service', () => {
+jest.mock('@/lib/service/projects/impl/project-composer-status.service', () => {
     const legacy = {
     refreshComposerStatusAfterSessionKkvCleared: (...args: unknown[]) =>
         mockRefresh(...args),
@@ -13,7 +13,7 @@ jest.mock('@/lib/service/projects/project-composer-status.service', () => {
     return {...legacy, ProjectComposerStatusService: {refreshAfterSessionKkvCleared: legacy.refreshComposerStatusAfterSessionKkvCleared}};
 });
 
-import {WorkplaceBlockService} from '@/lib/service/vfs/workplace-block.service'
+import {WorkplaceBlockService} from '@/lib/service/vfs/impl/workplace-block.service'
 
 describe('workplace-block.service', () => {
     beforeEach(() => {

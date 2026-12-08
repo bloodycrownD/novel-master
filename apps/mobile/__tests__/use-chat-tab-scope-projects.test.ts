@@ -11,7 +11,7 @@ import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
 import {SessionViewCache} from '../src/lib/logic/chat/chat-session-view-cache';
 import {ChatTranscriptScrollCache} from '../src/lib/logic/chat/chat-transcript-scroll-cache';
-import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '../src/lib/logic/chat/ChatTranscriptBridge';
+import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '../src/lib/model/chat/ChatTranscriptBridge';
 
 // useSessionList 的聚焦重拉走 @react-navigation 的 useFocusEffect：容器外的
 // hook 挂法不触发 focus（与真实容器外行为一致），挂载拉取由 scope 的 mount

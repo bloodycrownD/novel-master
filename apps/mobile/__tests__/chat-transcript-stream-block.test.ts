@@ -17,7 +17,7 @@ import {Html} from '@/lib/logic/webview-host/composer-input/html';
 import {TranscriptCapabilities} from '@web/chat-transcript/transcript-capabilities';
 import {ChatConversationBridge} from '@/lib/hooks/chat/ChatConversationBridge';
 import {join} from 'node:path';
-import {CHAT_TRANSCRIPT_BRIDGE_VERSION} from '@/lib/logic/chat/ChatTranscriptBridge';
+import {CHAT_TRANSCRIPT_BRIDGE_VERSION} from '@/lib/model/chat/ChatTranscriptBridge';
 
 const webSrc = (rel: string) =>
     readFileSync(join(__dirname, '../src/web', rel), 'utf8');

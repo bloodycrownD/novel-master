@@ -11,7 +11,7 @@
  * committed 三态（skip-committed/consume-committed）随流式投影协议删除。
  */
 import {type ChatMessageData} from '@novel-master/core/model/chat';
-import type {TranscriptScrollIntent} from '../../../lib/logic/chat/ChatTranscriptBridge';
+import type {TranscriptScrollIntent} from '@/lib/model/chat/ChatTranscriptBridge';
 import type {ChatTranscriptTelemetryEvent} from '@/lib/logic/chat/chat-transcript-telemetry';
 import {MessageBlocks} from './message-blocks';
 
@@ -70,13 +70,13 @@ type MessagesUpdatePlan =
         }
     | {readonly kind: 'snapshot'; readonly intent: 'stick' | 'preserve'};
 
-export namespace ChatConversationUpdatePlan {
+export const ChatConversationUpdatePlan = {
     /**
    * nm-style: keep-public — 纯决策面与 React 状态宿主隔离：effect 只读 ref / 派发副作用，
    * 分支判定与遥测载荷在此可表驱动单测（先例 snapshot-chunk-bounds.ts）；内联回 effect
    * 会让每条分支重新绑定 ref 时序，无法在不挂 WebView 的情况下钉死优先级。
    */
-    export function planOpenSnapshot(input: OpenSnapshotInput): OpenSnapshotPlan {
+    planOpenSnapshot: (input: OpenSnapshotInput): OpenSnapshotPlan => {
         const {
             messageCount,
             hasStreamingMessage,
@@ -121,10 +121,10 @@ export namespace ChatConversationUpdatePlan {
             restoreScroll,
             events: [scrollEvent, readyEvent],
         };
-    }
+    },
 
     /** nm-style: keep-public — 同上；分支优先级必须有独立纯测试钉死。 */
-    export function planMessagesUpdate(input: UpdateInput): MessagesUpdatePlan {
+    planMessagesUpdate: (input: UpdateInput): MessagesUpdatePlan => {
         const {
             messages,
             previousMessages,
@@ -212,5 +212,5 @@ export namespace ChatConversationUpdatePlan {
         const stick = shrunk || tailReplaced;
         const intent: 'stick' | 'preserve' = stick ? 'stick' : 'preserve';
         return {kind: 'snapshot', intent};
-    }
-}
+    },
+} as const;

@@ -36,7 +36,7 @@ import type {SessionKkvService} from '@novel-master/core/service/session-kkv';
 import type {SkillService} from '@novel-master/core/service/skills';
 import type {SearchConfigStore} from '@novel-master/core/model/search';
 import type {McpRuntimeSlice} from '@/lib/manager/mcp-runtime.port';
-import type {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
+import type {SessionStreamUnitManager} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 
 /** Open connection with domain services (no CLI scope resolver or mock LLM). */
 export interface MobileNovelMasterRuntime {

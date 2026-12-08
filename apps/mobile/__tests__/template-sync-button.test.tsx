@@ -22,7 +22,7 @@ jest.mock('@react-navigation/native', () => ({
 
 // 推送入口已收进 files 服务（hooks 经 holder 取 core 值）：推送断言落在
 // mockPushTemplate 上（断言意图与原 sessions.pushSessionTemplate 一致）。
-jest.mock('@/lib/service/files/files.service', () => ({
+jest.mock('@/lib/service/files/impl/files.service', () => ({
     FilesService: {
         sessionTemplatePull: jest.fn(async () => ({ok: true as const, value: undefined})),
         sessionTemplatePush: (...args: unknown[]) => mockPushTemplate(...args),

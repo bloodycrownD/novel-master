@@ -5,9 +5,7 @@
  */
 
 import type { AgentDefinition } from "@novel-master/core/model/agent";
-
-/** Agent 设置页 tab：主智能体列表 / 子代理列表。 */
-export type AgentSettingsTab = "primary" | "subagent";
+import type { AgentSettingsTab } from "@/lib/model/agents/agent-mode-tab";
 
 export const AgentModeTab = {
     /**

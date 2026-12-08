@@ -1,9 +1,9 @@
 import {RichContentLimits} from '@/lib/logic/rich-content/rich-content-limits';
 import {TranscriptRichHtml} from '@/lib/logic/rich-content/prepare-transcript-rich-html';
 
-export namespace StreamTailHtml {
+export const StreamTailHtml = {
     /** Pre-render stream tail HTML on RN when richText is on; Web applies `.rich` class for typography. */
-    export function prepare(content: string, richText: boolean): string | undefined {
+    prepare: (content: string, richText: boolean): string | undefined => {
         if (!richText) {
             return undefined;
         }
@@ -12,5 +12,5 @@ export namespace StreamTailHtml {
             return undefined;
         }
         return TranscriptRichHtml.prepare(trimmed);
-    }
-}
+    },
+} as const;

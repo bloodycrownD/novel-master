@@ -20,7 +20,7 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {SKILL_ENTRY_FILE} from '@novel-master/core/model/skills';
 import {type SkillListItem} from '@novel-master/core/service/skills';
 import {VfsRoots} from '@novel-master/core/model/vfs';
-import type {VfsServiceHandle} from '@/lib/service/files/files.service';
+import type {VfsServiceHandle} from '@/lib/service/files/port/files.port';
 import {Path} from '@novel-master/core/common';
 import {IconButton} from '@/ui/button/IconButton';
 import {ListStateView} from '@/ui/list-card/ListStateView';

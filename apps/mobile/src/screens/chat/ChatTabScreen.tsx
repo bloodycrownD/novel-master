@@ -23,7 +23,7 @@ import {TokenRanges} from '@/lib/logic/chat/token-ranges';
 import {ComposerHighlight} from '@/lib/logic/chat/composer-highlight';
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {MessagesService} from '@/lib/service/chat/impl/messages.service';
-import {SessionsApi} from '@/lib/service/chat/sessions.service';
+import {SessionsApi} from '@/lib/service/chat/impl/sessions-api.service';
 import {ChatConversationPanel} from '@/components/chat/ChatConversationPanel';
 import {ChatSubrow} from '@/components/chat/ChatSubrow';
 import {ChatTabNavigationProvider, useChatTabWorkspaceBackState} from '@/components/chat/ChatTabNavigationProvider';
@@ -35,7 +35,7 @@ import {useChatTabNavigation} from '@/components/context/ChatTabNavContext';
 import {coreT} from '@/lib/infra/i18n/core';
 import {type LineIconName} from '@/ui/icons/line-icons';
 import {type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
-import {type VfsModelStateSnapshot} from '@/lib/hooks/vfs/types';
+import {type VfsModelStateSnapshot} from '@/lib/model/vfs/vfs-file-manager';
 import {chatTabStyles as styles} from '@/styles/screens/chat/ChatTabScreen.styles';
 
 type Nav = CompositeNavigationProp<BottomTabNavigationProp<MainTabParamList, 'Chat'>, NativeStackNavigationProp<RootStackParamList>>;

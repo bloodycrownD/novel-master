@@ -5,7 +5,8 @@
 import {agentRulesService} from '@novel-master/core/service/agent';
 import {Errors} from '@novel-master/core/common';
 import {Result, type AppError} from '@novel-master/core/common';
-import {AgentEditorState, type AgentMode} from '@/lib/logic/agents/agent-editor-state';
+import {AgentEditorState} from '@/lib/logic/agents/agent-editor-state';
+import type {AgentMode} from '@/lib/model/agents/agent-editor-form';
 import {AllocateAgentDisplayName} from '@/lib/logic/agents/allocate-agent-display-name';
 import {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
 import type {AgentPickerRow, AgentPickerRows, AgentProviderModelsHandle, AgentProvidersHandle, AgentRegistryHandle, AgentStateHandle, AgentsService, AgentsServiceDeps} from '../port/agents.port';
