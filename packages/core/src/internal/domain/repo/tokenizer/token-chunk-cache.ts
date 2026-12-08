@@ -289,6 +289,8 @@ export const tokenChunkCache = {
    *
    * 无新记录的轮次跳过序列化与写入（整表内容与上次落盘逐条相同）；**代际
    * 轮换在任何分支都照旧执行**，内存语义与优化前完全一致。
+   *
+   * nm-style: keep-public — 模块级 generationRing 三代环形共享状态的换代操作（当前→二→三轮转、脏标记消费、真实刷新时整表 fire-and-forget 持久化）由本方法承载；唯一生产调用方 prompt-usage.service 的每轮计数收尾单点消费，28 处测试经它钉轮换/持久化语义。
    */
     advanceGeneration(sessionId: string, options?: AdvanceGenerationOptions): void {
         const sessionKkv = options?.persist?.sessionKkv;
@@ -377,7 +379,10 @@ export const tokenChunkCache = {
         generationRing.currentGenDirty = false;
     },
 
-    /** 测试用：注入小总量上限（clearForTests 会恢复默认值）。 */
+    /**
+     * 测试用：注入小总量上限（clearForTests 会恢复默认值）。
+     * nm-style: keep-public — 模块级 generationRing 共享状态的测试注入接缝（maxTotalEntries 只有测试需要偏离默认；clearForTests 复位），生产没有等价入口。
+     */
     setMaxTotalEntriesForTests(max: number): void {
         generationRing.maxTotalEntries = max;
         TokenChunkCache.enforceTotalCap();

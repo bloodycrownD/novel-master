@@ -16,6 +16,9 @@
  */
 // nm-style: keep-local — 候选现算的独立算法段（风险 4 双保险的第一道闸：非当前 ∧ 未被存活锚点引用 + 每路径保留最近 limit），内联会把分桶与截断规则埋进任务主链。
 export const VersionRetention = {
+    /**
+     * nm-style: keep-public — 候选现算判据（非当前 ∧ 未被存活锚点引用 + 每路径保留最近 limit）是清理风险 4 双保险的第一道闸，本模块零 IO、判据独立于任务编排；唯一生产调用方 version-cleanup.manager 只消费 victim 集合，内联会把分桶与截断规则埋进任务主链。
+     */
     collectExcessVersions(rows: ReadonlyArray<{ path: string; version: number }>, currentVersions: ReadonlySet<number>, referencedVersions: ReadonlySet<number>, limit: number): number[] {
         const perPath = new Map<string, number[]>();
         for (const row of rows) {

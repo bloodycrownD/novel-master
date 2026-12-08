@@ -42,7 +42,11 @@ export const Registry = {
         return adapter;
     },
 
-    /** Clears registry (tests). @internal */
+    /**
+     * Clears registry (tests). @internal
+     *
+     * nm-style: keep-public — 模块级 adapters Map 单例的复位接缝：getProtocolAdapter 的懒装配与 configureLlmFetch 读写同一份共享状态，生产路径没有「清空后回到未配置态」的等价入口；多处测试用它隔离注册表状态（换 fetch 假件 / 复位懒装配）。
+     */
     clearProtocolAdapters(): void {
         adapters.clear();
     },

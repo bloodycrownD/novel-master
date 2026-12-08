@@ -33,6 +33,8 @@ export const AgentPromptLayoutNormalize = {
    * ⇒ 新增第 8 个字段只要进了 {@link NORMALIZED_OPTIONAL_FIELDS} 与哨兵表，就自动进入断言面，**不必改测试**。
    *
    * 供测试与生产双用；失败即抛 `Error`（不 exit），由调用方决定怎么报。
+   *
+   * nm-style: keep-public — 哨兵值驱动的字段覆盖不变量断言（删任一条件 spread 即红）依赖本模块私有的 NORMALIZE_FIELD_SENTINELS / NORMALIZED_OPTIONAL_FIELDS 键表，离开这里无法实现；exhaustive 测试经它钉 normalize 的逐字段保值不变量。
    */
     assertNormalizeCoversAllFields(): void {
         const normalized = AgentPromptLayoutNormalize.normalizeDomain({

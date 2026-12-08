@@ -6,8 +6,8 @@
 
 import { Xml } from "@/api/common/xml.js";
 import { DateTime } from "@/api/common/datetime.js";
+import { FrontMatter as MarkdownFrontMatter } from "@/api/common/front-matter.js";
 import type { DisplayState } from "@/api/model/workplace/workplace-types.js";
-import { FrontMatter } from "./front-matter.js";
 
 export const WorkplaceDisplay = {
     /**
@@ -27,8 +27,19 @@ export const WorkplaceDisplay = {
                 const idx = params.logicalPath.lastIndexOf("/");
                 return `1|${idx >= 0 ? params.logicalPath.slice(idx + 1) : params.logicalPath}`;
             }
-            case "header":
-                return FrontMatter.parseMarkdown(params.content).join("\n");
+            case "header": {
+                // header 档 = YAML front matter 行号正文；无 front matter / 空 front matter 回落提示行。
+                const split = MarkdownFrontMatter.splitMarkdown(params.content);
+                let lines: string[];
+                if (split.frontMatterLines === null) {
+                    lines = ["1|（无 Front Matter）"];
+                } else if (split.frontMatterLines.length === 0) {
+                    lines = ["1|（空 Front Matter）"];
+                } else {
+                    lines = split.frontMatterLines.map((line, idx) => `${idx + 1}|${line}`);
+                }
+                return lines.join("\n");
+            }
             default:
                 return "";
         }

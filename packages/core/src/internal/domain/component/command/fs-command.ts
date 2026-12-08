@@ -146,15 +146,6 @@ export const FsCommand = {
         }
     },
 
-    /**
-   * 突变 fs 子命令返回 true；`ls` 只读。
-   *
-   * @remarks 接收结构化 input（`unknown`），与 {@link FsCommand.classify} 语义一致。
-   */
-    isMutating(input: unknown): boolean {
-        return FsCommand.classify(input).mutating;
-    },
-
     requireField(value: string | undefined, field: string): Result<string, AppError> {
         if (typeof value !== "string" || value === "") {
             return Result.err(new AppError("TOOL_INVALID_ARGUMENT", { toolName: "fs", detail: `Invalid fs command: missing or empty ${field}` }));

@@ -47,6 +47,8 @@ export const AgentDefinitionWire = {
    *
    * 项目 `agent_config_json.definition` 与 registry `get()` 返回领域形态
    *（`prompts.persist` 为数组），不可直接走 wire 判定。
+   *
+   * nm-style: keep-public — 存储双形态甄别判据（无 schemaVersion ∧ name/prompts 形状齐全即领域对象，否则回落 wire assess）由本方法承载；唯一生产调用方 api/service/agent 的 stored-config.service 是该域跨端唯一读入口，6 处测试逐形态钉死。
    */
     resolveFromStorage(stored: unknown): StoredConfigHealth<AgentDefinition> {
         if (stored != null && typeof stored === "object" && !Array.isArray(stored) && !("schemaVersion" in stored)) {

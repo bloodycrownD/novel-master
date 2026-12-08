@@ -202,7 +202,10 @@ export const GeminiMapper = {
         return blocks;
     },
 
-    /** Session history → Gemini `contents[]`. */
+    /**
+     * Session history → Gemini `contents[]`.
+     * nm-style: keep-public — 会话历史 → Gemini contents 的翻译表（toolUseLookup 工具配对、orphaned tool_result 合成 functionCall、functionResponse 首件合并等协议口径）由本方法承载；唯一生产调用方 gemini.adapter 的请求装配单点消费，测试直钉翻译语义。
+     */
     chatMessagesToContents(messages: readonly ChatMessageData[], options: ChatMessagesToGeminiContentsOptions = {}): Result<GeminiContent[], AppError> {
         const out: GeminiContent[] = [];
         const lookupSource = options.toolLookupMessages != null && options.toolLookupMessages.length > 0 ? options.toolLookupMessages : messages;
@@ -282,7 +285,10 @@ export const GeminiMapper = {
         return Result.ok(merged);
     },
 
-    /** NM tool definitions → Gemini `tools` array entry. */
+    /**
+     * NM tool definitions → Gemini `tools` array entry.
+     * nm-style: keep-public — 领域工具定义 → Gemini functionDeclarations wire 形状的翻译契约；唯一生产调用方 gemini.adapter 的请求装配单点消费。
+     */
     toolsToFunctionDeclarations(tools: readonly LlmToolDefinition[]): unknown[] {
         return [
             {

@@ -4,7 +4,7 @@
  * @module domain/component/tool/tool-use-mutates-workspace
  */
 
-import { FileToolNames } from "../../model/tool/file-tool-names.js";
+import { FileToolName, MUTATING_FILE_TOOL_NAMES } from "../../model/tool/file-tool-names.js";
 import { FsCommand } from "../command/fs-command.js";
 
 export const ToolUseMutation = {
@@ -14,7 +14,7 @@ export const ToolUseMutation = {
      */
     any(toolUses: ReadonlyArray<{ name: string; input: Record<string, unknown> }>): boolean {
         return toolUses.some((tu) => {
-            if (!FileToolNames.isMutatingName(tu.name)) {
+            if (!MUTATING_FILE_TOOL_NAMES.has(tu.name as FileToolName)) {
                 return false;
             }
             if (tu.name !== "fs") {

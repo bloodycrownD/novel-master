@@ -52,14 +52,4 @@ export const DynamicMacros = {
         }
         return Result.ok(undefined);
     },
-
-    /**
-   * persist 区禁止任何 `{{` 宏语法。
-   */
-    rejectPersist(content: string, blockLabel: MessageLike): Result<void, PromptMacroError> {
-        if (content.includes("{{")) {
-            return Result.err(new AppError("PROMPT_INVALID_MACRO", { descriptor: { key: "error.prompt.invalid_macro.persist_forbidden", params: { block: blockLabel } } }));
-        }
-        return Result.ok(undefined);
-    },
 } as const;

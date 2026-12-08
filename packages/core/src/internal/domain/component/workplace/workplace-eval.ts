@@ -46,7 +46,7 @@ export const WorkplaceEval = {
         const cache: SmartSortKeyCache = new Map();
         for (const base of basenames) {
             if (!cache.has(base)) {
-                cache.set(base, SmartSort.extractSortKey(base, rules));
+                cache.set(base, SmartSort.extractSortKeyDetail(base, rules)?.nums ?? null);
             }
         }
         return cache;
@@ -79,6 +79,8 @@ export const WorkplaceEval = {
 
     /**
    * Evaluates display state for one file under its parent directory.
+   *
+   * nm-style: keep-public — 单文件展示态判定判据（hide/show 短路、目录未启用即隐藏、head/tail 优先窗口命中即 full、否则按 fillPolicy）由本方法承载；唯一生产调用方 workplace-rule-engine.manager 只消费 DisplayState，7 处测试逐分支钉死。
    */
     evaluateFileDisplay(params: { readonly inclusion: InclusionMode; readonly parentRuleOn: boolean; readonly dirRule: WorkplaceDirRule | null; readonly indexInSortedAutoFiles: number; readonly autoFileCount: number; readonly logicalPath: string }): DisplayState {
         if (params.inclusion === "hide") {

@@ -64,7 +64,10 @@ export const AnthropicMapper = {
         });
     },
 
-    /** Anthropic API `content[]` ??NM blocks (unknown types are skipped). */
+    /**
+     * Anthropic API `content[]` ??NM blocks (unknown types are skipped).
+     * nm-style: keep-public — Anthropic wire content → 领域 blocks 的翻译表（text / thinking+signature / redacted_thinking / tool_use / tool_result 形态映射与未知类型跳过口径），与同对象 toWire 成对；唯一生产调用方 anthropic.adapter 的响应装配单点消费，测试直钉翻译语义。
+     */
     contentToBlocks(content: readonly unknown[], toolNames?: AnthropicToolNameWire): ContentBlock[] {
         const blocks: ContentBlock[] = [];
         for (const item of content) {

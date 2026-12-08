@@ -24,7 +24,10 @@ export const composerAtPath = {
         return Result.ok(`@${store.value}`);
     },
 
-    /** 选择器多选 → 正文 token 列表（先 dir 后 file）。 */
+    /**
+     * 选择器多选 → 正文 token 列表（先 dir 后 file）。
+     * nm-style: keep-public — 「目录先于文件、逐项 normalize 失败即短路」的 token 生成顺序契约由本方法承载；唯一生产调用方 api/service/chat 的 chat-parts.service（跨端转出口）只透传结果。
+     */
     tokensFromPickerSelection(selectedDirs: Iterable<string>, selectedFiles: Iterable<string>): Result<string[], AppError> {
         const tokens: string[] = [];
         for (const dir of selectedDirs) {
@@ -40,7 +43,11 @@ export const composerAtPath = {
         return Result.ok(tokens);
     },
 
-    /** 光标处未完成的 `@…` / `$…` 查询；无活跃 token 时返回 null。 */
+    /**
+     * 光标处未完成的 `@…` / `$…` 查询；无活跃 token 时返回 null。
+     *
+     * nm-style: keep-public — typeahead 查询边界判据（触发符前须为空白、query 内禁空白、光标钳制）是双端输入框共享的解析口径；唯一生产调用方 api/service/chat 的 chat-parts.service（跨端转出口）只透传结果，13 处测试逐边界钉死。
+     */
     detectQuery(text: string, cursor: number, trigger: "@" | "$" = "@"): {
         readonly start: number;
         readonly query: string
@@ -64,7 +71,10 @@ export const composerAtPath = {
         return {start: at, query};
     },
 
-    /** 用完整 token 替换 `[start, cursor)`，并在末尾补空格（若尚无）。 */
+    /**
+     * 用完整 token 替换 `[start, cursor)`，并在末尾补空格（若尚无）。
+     * nm-style: keep-public — token 替换 + 补空格 + 新光标位的编辑规则由本方法承载；唯一生产调用方 api/service/chat 的 chat-parts.service（跨端转出口）只透传结果。
+     */
     replaceToken(text: string, cursor: number, start: number, token: string): {
         readonly text: string;
         readonly cursor: number

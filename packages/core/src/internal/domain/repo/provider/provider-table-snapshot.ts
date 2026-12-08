@@ -39,6 +39,8 @@ const KNOWN_PROTOCOLS: ReadonlySet<LlmProtocolKind> = new Set(["openai", "anthro
 export const ProviderTableSnapshotIo = {
     /**
    * 从当前连接主库读取三张服务商表的全量行。
+   *
+   * nm-style: keep-public — 备份交换单元（三表全量快照）的读半边，与 restore 写半边成对；唯一生产调用方 db-backup 备份链单点消费，测试直钉快照形状。
    */
     async dump(conn: TdbcConnection): Promise<ProviderTableSnapshot> {
         const snapshot: Record<ProviderBackupTableName, Row[]> = {
@@ -54,6 +56,8 @@ export const ProviderTableSnapshotIo = {
 
     /**
    * 在当前连接主库上删除三张服务商表的全部行。
+   *
+   * nm-style: keep-public — 主库三表清空的 fixture 接缝：生产清空走 scrubInDatabase（ATTACH 副本路径）与 restore（事务内 scrubWithPrefix），主库裸清空仅测试 setup 消费；生产没有等价入口，测试经它隔离表状态。
    */
     async scrub(conn: TdbcConnection): Promise<void> {
         await ProviderTableSnapshotIo.scrubWithPrefix(conn);
@@ -65,6 +69,8 @@ export const ProviderTableSnapshotIo = {
    * @param conn - 持有主库的连接（live DB）
    * @param attachPath - 待清除副本的绝对路径，通过 `?` 绑定以防注入
    * @param alias - ATTACH 别名（字面量写入 SQL，由调用方控制）
+   *
+   * nm-style: keep-public — 云同步拉取前清副本的接缝（ATTACH ? 绑定防注入 + finally DETACH 收尾的事务形态）由本方法承载；唯一生产调用方 cloud-sync pull 链单点消费。
    */
     async scrubInDatabase(conn: TdbcConnection, attachPath: string, alias: string): Promise<void> {
         await conn.execute(`ATTACH DATABASE ? AS ${alias}`, [attachPath]);

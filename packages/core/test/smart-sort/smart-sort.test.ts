@@ -30,7 +30,7 @@ function decorate(
 ): SmartSortKeyCache {
     const cache: SmartSortKeyCache = new Map();
     for (const name of names) {
-        cache.set(name, SmartSort.extractSortKey(name, rules));
+        cache.set(name, SmartSort.extractSortKeyDetail(name, rules)?.nums ?? null);
     }
     return cache;
 }
@@ -167,22 +167,22 @@ describe("extractSortKey (T-SS3)", () => {
 
     it("takes the first matching rule by priority", () => {
         const volume = compile("t-volume", "第([0-9]{1,4})卷");
-        assert.deepEqual(SmartSort.extractSortKey("第3章", [zhChapter, volume]), [3]);
-        assert.deepEqual(SmartSort.extractSortKey("第3卷", [zhChapter, volume]), [3]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("第3章", [zhChapter, volume])?.nums ?? null, [3]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("第3卷", [zhChapter, volume])?.nums ?? null, [3]);
         // Coarse rule wins even though a later rule matches more precisely:
         const coarse = compile("t-coarse", "(\\d+)");
         const strict = compile("t-strict", "^(\\d+)-(\\d+)$");
-        assert.deepEqual(SmartSort.extractSortKey("1-2", [coarse, strict]), [1]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("1-2", [coarse, strict])?.nums ?? null, [1]);
     });
 
     it("falls through to the next rule when a capture group is unparsable", () => {
         // Group 2 captures "" for 第12章 → unparsable → skip rule 1, use rule 2.
         const broken = compile("t-broken", "(第)章?(\\d*)");
-        assert.deepEqual(SmartSort.extractSortKey("第12章", [broken, zhChapter]), [12]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("第12章", [broken, zhChapter])?.nums ?? null, [12]);
         // A group that did not participate in the match (undefined) also skips.
         const alt = compile("t-alt", "^(?:a(\\d+)|b(\\d+))$");
         const anyDigit = compile("t-digit", "(\\d+)");
-        assert.deepEqual(SmartSort.extractSortKey("b5", [alt, anyDigit]), [5]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("b5", [alt, anyDigit])?.nums ?? null, [5]);
     });
 
     it("treats an overflowing capture group as a conversion failure and skips the rule (core/B-4)", () => {
@@ -190,28 +190,28 @@ describe("extractSortKey (T-SS3)", () => {
         // 规则（与 unparsable 组同语义），绝不产出 ±Infinity 数字元组与哨兵混序。
         const huge = compile("t-huge", "第(\\d+)章");
         const firstDigit = compile("t-first", "第(\\d)");
-        assert.equal(SmartSort.extractSortKey(`第${"9".repeat(400)}章`, [huge]), null);
+        assert.equal(SmartSort.extractSortKeyDetail(`第${"9".repeat(400)}章`, [huge])?.nums ?? null, null);
         assert.deepEqual(
-            SmartSort.extractSortKey(`第${"9".repeat(400)}章`, [huge, firstDigit]),
+            SmartSort.extractSortKeyDetail(`第${"9".repeat(400)}章`, [huge, firstDigit])?.nums ?? null,
             [9]
         );
     });
 
     it("defends against zero-capture-group rules by skipping them", () => {
-        // Compile-time validation (Step 7) is the real gate; extractSortKey must
+        // Compile-time validation (Step 7) is the real gate; extractSortKeyDetail must
         // simply never let such a rule claim the basename.
         const noGroup = compile("t-nogroup", "第\\d+章");
-        assert.equal(SmartSort.extractSortKey("第12章", [noGroup, zhChapter])[0], 12);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("第12章", [noGroup, zhChapter])?.nums, [12]);
     });
 
     it("returns null when nothing matches or no rules are given", () => {
-        assert.equal(SmartSort.extractSortKey("公告.txt", [zhChapter]), null);
-        assert.equal(SmartSort.extractSortKey("第12章", []), null);
+        assert.equal(SmartSort.extractSortKeyDetail("公告.txt", [zhChapter])?.nums ?? null, null);
+        assert.equal(SmartSort.extractSortKeyDetail("第12章", [])?.nums ?? null, null);
     });
 
     it("converts Chinese-numeral capture groups into values", () => {
-        assert.deepEqual(SmartSort.extractSortKey("第十二章.txt", [zhChapter]), [12]);
-        assert.deepEqual(SmartSort.extractSortKey("第两千零一章.txt", [zhChapter]), [2001]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("第十二章.txt", [zhChapter])?.nums ?? null, [12]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("第两千零一章.txt", [zhChapter])?.nums ?? null, [2001]);
     });
 
     it("D13 fixed 档：命中即哨兵元组，忽略捕获组管道", () => {
@@ -231,7 +231,7 @@ describe("extractSortKey (T-SS3)", () => {
         };
         assert.equal(SmartSort.extractSortKeyDetail("番外3.txt", [withGroups])?.nums[0], Infinity);
         // smart 档行为零变化：未命中 fixed 规则的名字照旧走捕获组管道。
-        assert.deepEqual(SmartSort.extractSortKey("第一章.txt", [prologue, zhChapter]), [1]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("第一章.txt", [prologue, zhChapter])?.nums ?? null, [1]);
     });
 });
 
@@ -392,39 +392,39 @@ describe("builtin rule set, appendix A verbatim (T-SS5)", () => {
         assert.equal(extra?.ruleId, "builtin-zh-extra");
         assert.equal(extra?.nums[0], Infinity);
         // 序章类不在开头不命中（pattern 锚定 ^）：退回数字规则。
-        assert.deepEqual(SmartSort.extractSortKey("非番外 第一章", builtinRules), [1]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("非番外 第一章", builtinRules)?.nums ?? null, [1]);
     });
 
     it("each builtin rule matches its own example with the right ordinal", () => {
-        assert.deepEqual(SmartSort.extractSortKey("第2卷 第13章", [volumeChapter]), [2, 13]);
-        assert.deepEqual(SmartSort.extractSortKey("第十二章 风起", [zhChapter]), [12]);
-        assert.deepEqual(SmartSort.extractSortKey("Chapter 12", [enChapter]), [12]);
-        assert.deepEqual(SmartSort.extractSortKey("001、开端", [numeric]), [1]); // leading zeros → 1
+        assert.deepEqual(SmartSort.extractSortKeyDetail("第2卷 第13章", [volumeChapter])?.nums ?? null, [2, 13]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("第十二章 风起", [zhChapter])?.nums ?? null, [12]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("Chapter 12", [enChapter])?.nums ?? null, [12]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("001、开端", [numeric])?.nums ?? null, [1]); // leading zeros → 1
     });
 
     it("en-chapter is case-insensitive via flags 'i'", () => {
-        assert.deepEqual(SmartSort.extractSortKey("chapter 5", [enChapter]), [5]);
-        assert.deepEqual(SmartSort.extractSortKey("PART 3", [enChapter]), [3]);
-        assert.deepEqual(SmartSort.extractSortKey("Episode.21", [enChapter]), [21]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("chapter 5", [enChapter])?.nums ?? null, [5]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("PART 3", [enChapter])?.nums ?? null, [3]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("Episode.21", [enChapter])?.nums ?? null, [21]);
     });
 
     it("zh-volume-chapter must precede zh-chapter (appendix note 1)", () => {
         // zh-chapter alone matches 第2卷 first and would drop the chapter number.
-        assert.deepEqual(SmartSort.extractSortKey("第2卷 第13章", [zhChapter]), [2]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("第2卷 第13章", [zhChapter])?.nums ?? null, [2]);
         // With the compound rule first in priority, the full tuple is extracted.
-        assert.deepEqual(SmartSort.extractSortKey("第2卷 第13章", builtinRules), [2, 13]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("第2卷 第13章", builtinRules)?.nums ?? null, [2, 13]);
     });
 
     it("priority list assigns each example to the intended rule", () => {
-        assert.deepEqual(SmartSort.extractSortKey("第2卷 第13章", builtinRules), [2, 13]);
-        assert.deepEqual(SmartSort.extractSortKey("第十二章 风起", builtinRules), [12]);
-        assert.deepEqual(SmartSort.extractSortKey("Chapter 12", builtinRules), [12]);
-        assert.deepEqual(SmartSort.extractSortKey("001、开端", builtinRules), [1]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("第2卷 第13章", builtinRules)?.nums ?? null, [2, 13]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("第十二章 风起", builtinRules)?.nums ?? null, [12]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("Chapter 12", builtinRules)?.nums ?? null, [12]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("001、开端", builtinRules)?.nums ?? null, [1]);
     });
 
     it("directory names 第一卷/第十卷 hit zh-chapter (appendix note 2)", () => {
-        assert.deepEqual(SmartSort.extractSortKey("第一卷", builtinRules), [1]);
-        assert.deepEqual(SmartSort.extractSortKey("第十卷", builtinRules), [10]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("第一卷", builtinRules)?.nums ?? null, [1]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("第十卷", builtinRules)?.nums ?? null, [10]);
         assert.deepEqual(sortSmart(["第十卷", "第一卷", "第三卷"], builtinRules), [
             "第一卷",
             "第三卷",
@@ -433,8 +433,8 @@ describe("builtin rule set, appendix A verbatim (T-SS5)", () => {
     });
 
     it("handles uppercase numerals and larger ordinals through the builtin patterns", () => {
-        assert.deepEqual(SmartSort.extractSortKey("第贰卷 第拾叁章", [volumeChapter]), [2, 13]);
-        assert.deepEqual(SmartSort.extractSortKey("第一千零一章", [zhChapter]), [1001]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("第贰卷 第拾叁章", [volumeChapter])?.nums ?? null, [2, 13]);
+        assert.deepEqual(SmartSort.extractSortKeyDetail("第一千零一章", [zhChapter])?.nums ?? null, [1001]);
     });
 });
 

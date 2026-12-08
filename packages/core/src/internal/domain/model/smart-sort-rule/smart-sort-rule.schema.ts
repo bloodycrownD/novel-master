@@ -59,7 +59,10 @@ export const SmartSortRuleSchema = {
         return Result.err(new AppError("SMART_SORT_RULE_INVALID_ARGUMENT", { detail: `Invalid flags '${flags}': ${issue ?? "invalid"}`, ...detail }));
     },
 
-    /** Parses create payload; applies flags default + syntax check (Err on bad flags/schema). */
+    /**
+     * Parses create payload; applies flags default + syntax check (Err on bad flags/schema).
+     * nm-style: keep-public — 创建入参判据（schema safeParse + flags 语法闸 + captureKind/enabled 缺省填充）由本方法承载；唯一生产调用方 api/service/smart-sort-rule 的 create 通道只消费判过形的字段。
+     */
     parseCreateInput(raw: unknown): Result<CreateSmartSortRuleFields, SmartSortRuleInputError> {
         const parsed = createSmartSortRuleSchema.safeParse(raw);
         if (!parsed.success) {
@@ -80,7 +83,10 @@ export const SmartSortRuleSchema = {
         });
     },
 
-    /** Parses update payload; validates flags syntax when present (Err on bad flags/schema). */
+    /**
+     * Parses update payload; validates flags syntax when present (Err on bad flags/schema).
+     * nm-style: keep-public — 更新入参判据（schema safeParse + flags 在场才验语法）由本方法承载，与 parseCreateInput 成对；唯一生产调用方 api/service/smart-sort-rule 的 update 通道只消费判过形的字段。
+     */
     parseUpdateInput(raw: unknown): Result<UpdateSmartSortRuleInput, SmartSortRuleInputError> {
         const parsed = updateSmartSortRuleSchema.safeParse(raw);
         if (!parsed.success) {

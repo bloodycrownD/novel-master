@@ -78,6 +78,8 @@ export const ZlibAccelerator = {
 
     /**
    * 尝试走加速器 deflate；未注册 / 返回 null / 抛错 → null（调用方回落 fflate）。
+   *
+   * nm-style: keep-public — 读取本模块共享的加速器注册槽（acceleratorSlot）与告警闩锁（warned，每方向一次），「抛错回落 + 闩锁只提示一次」的防御语义由本方法承载；唯一生产调用方 ZlibCodec.compress 单点消费，test/vfs/zlib-accelerator.test.ts 直钉注册/回落语义。
    */
     tryDeflate(data: Uint8Array, level?: number): Uint8Array | null {
         const accelerator = acceleratorSlot.current;
@@ -98,6 +100,8 @@ export const ZlibAccelerator = {
 
     /**
    * 尝试走加速器 inflate；未注册 / 返回 null / 抛错 → null（调用方回落 fflate）。
+   *
+   * nm-style: keep-public — 读取本模块共享的加速器注册槽（acceleratorSlot）与告警闩锁（warned，每方向一次），「抛错回落 + 闩锁只提示一次」的防御语义由本方法承载；唯一生产调用方 ZlibCodec.decompress 单点消费，test/vfs/zlib-accelerator.test.ts 直钉注册/回落语义。
    */
     tryInflate(data: Uint8Array): Uint8Array | null {
         const accelerator = acceleratorSlot.current;

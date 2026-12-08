@@ -36,7 +36,10 @@ export const WorkplaceLabels = {
         }
     },
 
-    /** `{{$filetree}}` 宏文件行尾加载状态文案（进提示词，保持 string 不迁，spec G3.2）。 */
+    /**
+     * `{{$filetree}}` 宏文件行尾加载状态文案（进提示词，保持 string 不迁，spec G3.2）。
+     * nm-style: keep-public — 进提示词的加载状态文案契约（string 形态、三档措辞）由本方法承载，与 displayStateLabel 的 descriptor 形态成对；唯一生产调用方 workplace-file-tree 的宏装配只消费字符串。
+     */
     filetreeMacroLoadStateLabel(state: DisplayState): string {
         switch (state) {
             case "full":

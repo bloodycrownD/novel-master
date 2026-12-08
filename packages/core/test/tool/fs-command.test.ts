@@ -64,11 +64,11 @@ describe("fs-command parser", () => {
         );
     });
 
-    it("FsCommand.isMutating distinguishes ls from rm", () => {
-        assert.equal(FsCommand.isMutating({ action: "ls", path: "/" }), false);
-        assert.equal(FsCommand.isMutating({ action: "rm", path: "x" }), true);
+    it("FsCommand.classify distinguishes ls from rm", () => {
+        assert.equal(FsCommand.classify({ action: "ls", path: "/" }).mutating, false);
+        assert.equal(FsCommand.classify({ action: "rm", path: "x" }).mutating, true);
         assert.equal(
-            FsCommand.isMutating({ action: "mv", from: "/a", to: "/b" }),
+            FsCommand.classify({ action: "mv", from: "/a", to: "/b" }).mutating,
             true,
         );
     });

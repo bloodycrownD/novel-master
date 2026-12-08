@@ -38,7 +38,6 @@ export const Catalog = {
                     continue;
                 }
                 if (value === null || typeof value !== "object" || Array.isArray(value)) {
-                    // nm-throw: keep — 本项目约定（spec §2.4）：parseCore 是宿主启动加载链的边界校验器，catalog 结构不变量被写坏（构建期内嵌资源错误）必须当场 fail fast、绝不静默降级；依赖方是各宿主「启动加载一次」的 i18n 装载点与 golden 测试。
                     let actualType: string;
                     if (value === null) {
                         actualType = "null";
@@ -47,6 +46,7 @@ export const Catalog = {
                     } else {
                         actualType = typeof value;
                     }
+                    // nm-throw: keep — 本项目约定（spec §2.4）：parseCore 是宿主启动加载链的边界校验器，catalog 结构不变量被写坏（构建期内嵌资源错误）必须当场 fail fast、绝不静默降级；依赖方是各宿主「启动加载一次」的 i18n 装载点与 golden 测试。
                     throw new Error(`[parseCoreCatalog] ${key || "<根>"} 的中间节点必须是对象映射、叶子必须是字符串（形似数字/布尔的裸值必须加引号），实际是 ${actualType}`);
                 }
                 pending.push([value as Record<string, unknown>, key]);

@@ -414,7 +414,7 @@ export const LlmSseTransport = {
                 const dispatchState = SseDispatch.createState();
                 const emitter = SseChunkEmitter.create(onChunk);
 
-                ctx.abortStream = xhr.abort.bind(xhr);
+                ctx.abortStream = xhr.abort?.bind(xhr);
                 ctx.cleanupBranch = emitter.dispose.bind(emitter);
 
                 xhr.open(init.method ?? "POST", url);

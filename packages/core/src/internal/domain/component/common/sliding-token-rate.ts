@@ -81,7 +81,11 @@ export const SlidingTokenRate = {
         return (tokenDelta * 1_000) / elapsedMs;
     },
 
-    /** 建一个采样器（持有可变样本序列，组件级单例使用）。 */
+    /**
+     * 建一个采样器（持有可变样本序列，组件级单例使用）。
+     *
+     * nm-style: keep-public — 工厂闭包持有 5 槽采样状态（样本序列 / 末 tokens / 末来源 / 末时刻 / 稳定末值），同刻去重、时钟回拨丢弃、窗口折叠三个时序不变量由闭包承载；唯一生产调用方是组件级单例装配点，13 处测试经工厂直钉时序语义，内联会把状态机搬进装配方。
+     */
     createSampler(): TokenRateSampler {
         let samples: TokenRateSample[] = [];
         let lastTokens: number | null = null;

@@ -56,6 +56,8 @@ export const OpenAiMapper = {
     /**
    * NM blocks → OpenAI message `content` (string or multimodal parts array).
    * `tool_use` / `tool_result` are handled at the message level by {@link OpenAiMapper.chatMessagesTo}.
+   *
+   * nm-style: keep-public — 领域 blocks → OpenAI outbound content 的翻译表（text/image_url 形态、thinking 拒绝口径）由本方法承载；唯一生产调用方 openai.adapter 的请求装配单点消费，测试直钉翻译语义。
    */
     blocksToMessageContent(blocks: readonly ContentBlock[]): Result<string | OpenAiContentPart[], AppError> {
         const contentBlocks = blocks.filter((b) => b.type !== "tool_use" && b.type !== "tool_result");
@@ -246,6 +248,8 @@ export const OpenAiMapper = {
     /**
    * Apply one OpenAI stream chunk; returns stream events and mutates accumulators.
    * @internal
+   *
+   * nm-style: keep-public — OpenAI 流块 → 累积状态的翻译（content/reasoning_content/tool_calls 三通道、InlineThinkingParser 直发文本增量）由本方法承载；唯一生产调用方 openai-sse-parser 的分片循环单点消费，测试直钉流翻译语义。
    */
     streamDeltaToEvents(delta: unknown, state: OpenAiStreamAccumulatorState, onStream?: (event: LlmStreamEvent) => void): void {
         if (!Guards.isRecord(delta)) {
@@ -313,7 +317,10 @@ export const OpenAiMapper = {
         }
     },
 
-    /** Build final blocks from stream accumulators and emit `tool-use` events. */
+    /**
+     * Build final blocks from stream accumulators and emit `tool-use` events.
+     * nm-style: keep-public — 流累积 → 终态 blocks 的收口翻译（argumentsJson 解析失败降级 DegradedToolCall 的容错口径）由本方法承载；唯一生产调用方 openai-sse-parser 的 finalize 单点消费，测试直钉收口语义。
+     */
     streamAccumulatorsToBlocks(state: OpenAiStreamAccumulatorState, onStream?: (event: LlmStreamEvent) => void): OpenAiStreamBlocks {
         const blocks = OpenAiMapper.blocksFromReplyStrings(state.textParts.join(""), state.thinkingParts.join(""));
         const degradedToolCalls: DegradedToolCall[] = [];
@@ -354,7 +361,10 @@ export const OpenAiMapper = {
         return { blocks, degradedToolCalls };
     },
 
-    /** Partial stream snapshot on user cancel (see {@link StreamPartialBlocks.build}). */
+    /**
+     * Partial stream snapshot on user cancel (see {@link StreamPartialBlocks.build}).
+     * nm-style: keep-public — 取消时刻的部分流快照翻译（已收文本/thinking + 可解析的 tool_use 半成品）由本方法承载；唯一生产调用方 openai-sse-parser 的取消分支单点消费，测试直钉快照语义。
+     */
     streamAccumulatorsToPartialBlocks(state: OpenAiStreamAccumulatorState, onStream?: (event: LlmStreamEvent) => void): ContentBlock[] {
         const blocks = StreamPartialBlocks.build({ text: state.textParts.join(""), thinking: state.thinkingParts.join("") }, onStream);
 

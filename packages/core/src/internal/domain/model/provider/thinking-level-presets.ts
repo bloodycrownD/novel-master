@@ -8,7 +8,7 @@ import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-t
 import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";
 import type { SavedModelSamplingSettings } from "@/api/model/provider/saved-model-settings.js";
 import type { ThinkingLevel } from "@/api/model/provider/saved-model-settings.js";
-import { ThinkingWire } from "./resolve-thinking-wire.js";
+import { ANTHROPIC_BODY_DEFAULT_MAX_TOKENS } from "./resolve-thinking-wire.js";
 
 /** Anthropic 各档位钳制前的 budget_tokens 常数。 */
 const ANTHROPIC_PRESET_BUDGET: Record<Exclude<ThinkingLevel, "off">, number> = {
@@ -43,6 +43,8 @@ export const ThinkingLevelPresets = {
    * @param protocol Provider 协议。
    * @param vendorModelId 厂商模型 id（Gemini 启发式用）。
    * @param sampling 已保存采样小节（Anthropic budget 上限钳制用）。
+   *
+   * nm-style: keep-public — 档位→协议参数的 preset 映射表（openai reasoning_effort / anthropic budget 按 effective max_tokens 钳制 / gemini 2.5 thinkingBudget 与 3.x thinkingLevel 分叉）由本方法承载，模块头注明它是该映射的唯一实现；唯一生产调用方 model-request.manager 单点消费，20 处测试逐档逐协议钉映射。
    */
     toModelThinkingParams(level: ThinkingLevel, protocol: LlmProtocolKind, vendorModelId: string, sampling: SavedModelSamplingSettings): ModelThinkingParams | undefined {
         if (level === "off") {
@@ -56,7 +58,12 @@ export const ThinkingLevelPresets = {
                     openai: { reasoning_effort: level },
                 };
             case "anthropic": {
-                const effectiveMax = ThinkingWire.resolveEffectiveMaxTokens(sampling, "anthropic");
+                // 有效 max_tokens：采样启用且带 anthropic.max_tokens 用其值，否则 body 默认
+                //（同源 ANTHROPIC_SAMPLING_DEFAULTS，钳制公式依赖它，见该常量注释）。
+                let effectiveMax: number = ANTHROPIC_BODY_DEFAULT_MAX_TOKENS;
+                if (sampling.enabled && sampling.params?.protocol === "anthropic" && sampling.params.anthropic.max_tokens != null) {
+                    effectiveMax = sampling.params.anthropic.max_tokens;
+                }
                 const budget = Math.min(ANTHROPIC_PRESET_BUDGET[level], Math.max(1, Math.floor(effectiveMax * ANTHROPIC_THINKING_BUDGET_RATIO)));
                 return {
                     protocol: "anthropic",

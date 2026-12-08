@@ -32,7 +32,7 @@ export const SeedOnceKkv = {
    * 逐字一致。
    */
     async read<T>(options: {readonly sessionKkv: SessionKkvService | null | undefined; readonly sessionId: string; readonly seededSessions: Set<string>; readonly cacheKey: string; readonly log: Logger; readonly warnText: string; readonly parse: (raw: string | null | undefined) => T[] | null; readonly onParseFailure?: () => void}): Promise<T[] | null> {
-        const {sessionKkv, sessionId, seededSessions, cacheKey, log, warnText, parse, onParseFailure} = options;
+        const {sessionKkv, sessionId, seededSessions, cacheKey, log, warnText, parse} = options;
         if (sessionKkv == null) {
             return null;
         }
@@ -52,7 +52,8 @@ export const SeedOnceKkv = {
         }
         const items = parse(raw);
         if (items == null) {
-            onParseFailure?.();
+            // 经 options 成员访问调用（不走解构局部名），钩子的注册位绑定对检查器可见。
+            options.onParseFailure?.();
             // 只有「行存在但坏」才撤销登记：行不存在 = 该会话还没落过盘，本来就没
             // 东西可 seed，撤销等于把 seed-once 整个废掉（此后每轮都白读一次）。
             if (raw != null && raw.length > 0) {

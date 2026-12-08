@@ -53,7 +53,10 @@ export const DepthSlice = {
         return Result.ok(undefined);
     },
 
-    /** Message ids whose tail depth matches the slice; invalid slice → `Err`. */
+    /**
+     * Message ids whose tail depth matches the slice; invalid slice → `Err`.
+     * nm-style: keep-public — tail 深度判据（第 i 条 depth = n-1-i，0 = 最新）是区间语义的具名实现，validate+match 两判据在此组合；唯一生产调用方 api/service/compaction-conditions 的 run-compaction.service 只消费 id 列表。
+     */
     messageIds(visibleMessages: readonly { readonly id: string }[], slice: DepthSlice): Result<string[], DepthLogicError> {
         const validated = DepthSlice.validate(slice);
         if (!validated.ok) {

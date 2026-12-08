@@ -30,6 +30,8 @@ export const VfsZipValidate = {
     /**
    * Decodes bytes as UTF-8 text; rejects invalid sequences.
    * Uses round-trip encoding (not `fatal: true`) so Hermes matches Node behavior.
+   *
+   * nm-style: keep-public — validateEntries 导入管线的 UTF-8 闸步骤（BOM 剥离 + round-trip 字节级比对，为对齐 Hermes 与 Node 行为而不用 fatal: true）；同文件唯一调用方是管线主入口 validateEntries（其 keep-public 注明步骤族口径），判据单测直钉本步骤。
    */
     decodeUtf8Entry(bytes: Uint8Array, entryName: string): Result<string, AppError<"VFS_ZIP_INVALID_UTF8">> {
         // 去掉 UTF-8 BOM 再解码；round-trip 比对覆盖 BOM 之后的每个字节。

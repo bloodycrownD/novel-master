@@ -34,26 +34,6 @@ interface AgentPromptLayoutWireOptions {
 }
 
 export const AgentPromptLayoutValidate = {
-    /**
-   * 将 wire `prompts.workplace`（`boolean | string`）归一为域内非空 string；关则 `undefined`。
-   * 失败：空串 / 仅空白 / 非 boolean 非 string。
-   */
-    resolveWorkplaceFromWire(workplace: boolean | string | undefined): Result<string | undefined, PromptLayoutError> {
-        if (workplace === undefined || workplace === false) {
-            return Result.ok(undefined);
-        }
-        if (workplace === true) {
-            return Result.ok(WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT);
-        }
-        if (typeof workplace === "string") {
-            if (workplace.trim().length < 1) {
-                return Result.err(new AppError("PROMPT_INVALID_LAYOUT", { descriptor: { key: "error.prompt.invalid_layout.workplace_nonempty_string" } }));
-            }
-            return Result.ok(workplace);
-        }
-        return Result.err(new AppError("PROMPT_INVALID_LAYOUT", { descriptor: { key: "error.prompt.invalid_layout.workplace_type" } }));
-    },
-
     blockLabel(name: string): string {
         return `块「${name}」`;
     },
@@ -117,9 +97,9 @@ export const AgentPromptLayoutValidate = {
             if (typeof record.content !== "string") {
                 return Result.err(new AppError("PROMPT_INVALID_LAYOUT", { descriptor: { key: "error.prompt.invalid_layout.text_content_required", params: { block: label } } }));
             }
-            const macros = DynamicMacros.rejectPersist(record.content, label);
-            if (!macros.ok) {
-                return Result.err(macros.error);
+            // persist 区禁止任何 `{{` 宏语法。
+            if (record.content.includes("{{")) {
+                return Result.err(new AppError("PROMPT_INVALID_MACRO", { descriptor: { key: "error.prompt.invalid_macro.persist_forbidden", params: { block: label } } }));
             }
             persist.push({ name, type: "text", role, content: record.content });
         }
@@ -160,9 +140,21 @@ export const AgentPromptLayoutValidate = {
 
         const persistEnabled = options?.persistEnabled === true;
         const dynamicEnabled = options?.dynamicEnabled === true;
-        const workplace = AgentPromptLayoutValidate.resolveWorkplaceFromWire(options?.workplace);
-        if (!workplace.ok) {
-            return Result.err(workplace.error);
+        // wire `prompts.workplace`（boolean | string）归一为域内非空 string；关则 undefined。
+        // 失败：空串 / 仅空白 / 非 boolean 非 string；`true` 兼容为常驻助手文本。
+        const workplaceWire = options?.workplace;
+        let workplace: string | undefined;
+        if (workplaceWire === undefined || workplaceWire === false) {
+            workplace = undefined;
+        } else if (workplaceWire === true) {
+            workplace = WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT;
+        } else if (typeof workplaceWire === "string") {
+            if (workplaceWire.trim().length < 1) {
+                return Result.err(new AppError("PROMPT_INVALID_LAYOUT", { descriptor: { key: "error.prompt.invalid_layout.workplace_nonempty_string" } }));
+            }
+            workplace = workplaceWire;
+        } else {
+            return Result.err(new AppError("PROMPT_INVALID_LAYOUT", { descriptor: { key: "error.prompt.invalid_layout.workplace_type" } }));
         }
         const customAttachRaw = options?.customAttach;
         const customAttach = typeof customAttachRaw === "string" && customAttachRaw.trim().length > 0 ? customAttachRaw : undefined;
@@ -202,7 +194,7 @@ export const AgentPromptLayoutValidate = {
             ...(system != null && system.trim() !== "" ? { system } : {}),
             ...(persistEnabled ? { persistEnabled: true } : {}),
             ...(dynamicEnabled ? { dynamicEnabled: true } : {}),
-            ...(workplace.value != null ? { workplace: workplace.value } : {}),
+            ...(workplace != null ? { workplace } : {}),
             ...(customAttach != null ? { customAttach } : {}),
             ...(options?.skillsEnabled === false ? { skillsEnabled: false } : {}),
             ...(() => {

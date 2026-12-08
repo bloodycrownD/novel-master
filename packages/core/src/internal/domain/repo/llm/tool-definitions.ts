@@ -10,10 +10,12 @@ import { SerializationZodToJsonSchema } from "@/api/common/serialization/zod-to-
 
 export const ToolDefinitions = {
     /**
-   * &#25226; registry &#37324;&#25152;&#26377;&#24037;&#20855;&#26144;&#23556;&#25104; LLM &#20391;&#23450;&#20041;&#12290;
+   * 把 registry 里所有工具映射成 LLM 侧定义。
    *
-   * &#35013;&#37197;&#26399;&#35843;&#29992;&#65306;&#27599;&#20010;&#24037;&#20855;&#30340; `description` &#26159; `(ctx) => string` &#20989;&#25968;&#65292;
-   * &#36825;&#37324;&#25226; ctx &#20256;&#36827;&#21435;&#27714;&#20540;&#25104;&#26368;&#32456;&#23383;&#31526;&#20018;&#12290;
+   * 装配期调用：每个工具的 `description` 是 `(ctx) => string` 函数，
+   * 这里把 ctx 传进去求值成最终字符串。
+   *
+   * nm-style: keep-public — registry → LLM 工具定义的映射契约（自带工具 zod inputSchema 转 JSON Schema、外部工具 inputJsonSchema 原样透出不回退）由本方法承载；唯一生产调用方 agent-runner.manager 的装配链只消费定义数组，12 处测试直钉映射口径。
    */
     fromRegistry<Ctx>(registry: ToolRegistry<Ctx>, ctx: Ctx): LlmToolDefinition[] {
         return registry.list().map((name) => {

@@ -31,7 +31,10 @@ const ELIDE_PATH_MIN_LENGTH = 20;
 
 export const ChatLinkResolver = {
 
-    /** 判定 href 是否为 http(s) 外部链接。 */
+    /**
+     * 判定 href 是否为 http(s) 外部链接。
+     * nm-style: keep-public — 三端共用的 http(s) 外跳判定单源（HTTPS_PATTERN 常量在本模块，mobile RN / desktop renderer / desktop main 共享同一口径）；唯一生产调用方 api/service/chat 的 chat-parts.service（跨端转出口）只透传结果。
+     */
     isHttp(href: string): boolean {
         return HTTPS_PATTERN.test(href);
     },
@@ -105,7 +108,10 @@ export const ChatLinkResolver = {
     },
 
 
-    /** 聊天路径链接未命中的提示文案（descriptor，宿主 translator 渲染）。 */
+    /**
+     * 聊天路径链接未命中的提示文案（descriptor，宿主 translator 渲染）。
+     * nm-style: keep-public — 未命中文案的 descriptor 形态（key + elidePath 省略参数）是宿主 translator 渲染契约；唯一生产调用方 api/service/chat 的 chat-parts.service（跨端转出口）只透传结果。
+     */
     notFoundMessage(path: string): CoreMessageDescriptor {
         return { key: "label.chat.link_not_found", params: { path: ChatLinkResolver.elidePath(path) } };
     },
