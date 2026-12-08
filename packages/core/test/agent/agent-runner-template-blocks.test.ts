@@ -8,8 +8,8 @@ import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/too
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import {  TextBlocks  } from "@novel-master/core/chat";
 import {  MessageBodyText  } from "@novel-master/core/prompt";
-import {  type  ModelRequestService  } from "@novel-master/core/provider";
-import {  type ModelRequestOptions  } from "../../src/api/service/provider/port.js";
+import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
+import type { ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
 import {  SimpleEventBus  } from "@novel-master/core/events";
 import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
@@ -131,7 +131,7 @@ describe("AgentRunner template blocks", () => {
         await seedWorkplaceKkv(sessionKkv, SNAPSHOT_BODY);
 
         const captured: { options?: ModelRequestOptions } = {};
-        const model: ModelRequestService = {
+        const model: Pick<DefaultModelRequestService, "request"> = {
             request: mock.fn(async (_modelId, _content, options) => {
                 captured.options = options;
                 return Result.ok({
@@ -188,7 +188,7 @@ describe("AgentRunner template blocks", () => {
         await seedWorkplaceKkv(sessionKkv, SNAPSHOT_BODY);
 
         const histories: ModelRequestOptions[] = [];
-        const model: ModelRequestService = {
+        const model: Pick<DefaultModelRequestService, "request"> = {
             request: mock.fn(async (_modelId, _content, options) => {
                 histories.push(options);
                 if (histories.length < 2) {

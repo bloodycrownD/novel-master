@@ -1,15 +1,16 @@
 /**
  * Agent runner: model round-trips, tools, doom loop, event bus integration.
  *
- * @module service/agent/impl/agent-runner
+ * @module domain/manager/agent/agent-runner
  */
 
 import { assert } from "@/internal/common/assert.js";
 import { Text } from "@/internal/common/text.js";
 import { VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";
-import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
+import type { ChatMessageData, ChatMessageHeader, MessageContent } from "@/internal/domain/model/chat/message.js";
 import type { ToolResultBlock as ChatToolResultBlock, ToolUseBlock } from "@/internal/domain/model/chat/content-block.js";
-import type { AgentSession } from "@/internal/domain/model/agent/agent-session.js";
+import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
+import type { AgentSession } from "./chat-agent-session.manager.js";
 import { DoomLoopDetector } from "@/internal/domain/component/agent/doom-loop.js";
 import { ToolResultBlock } from "@/internal/domain/manager/tool/build-tool-result-block.manager.js";
 import { ToolUseMutation } from "@/internal/domain/component/tool/tool-use-mutates-workspace.js";
@@ -19,35 +20,36 @@ import { ToolRunner, type ParallelToolOutcome, type ToolCall } from "@/internal/
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import { AppError, AppErrorOps } from "@/internal/errors/app-error.js";
 import { Result } from "@/internal/errors/either.js";
-import type { MessageCheckpointService } from "@/api/service/message-checkpoint/port.js";
+import type { Outcome } from "@/internal/errors/outcome.js";
+import type { DefaultMessageCheckpointService } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
+import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import { ToolDefinitions } from "@/internal/domain/repo/llm/tool-definitions.js";
-import { LastPromptUsage } from "@/api/service/tokenizer/impl/last-prompt-usage.service.js";
-import { PromptTokenUsage } from "@/api/service/tokenizer/impl/prompt-usage.service.js";
-import type { ModelRequestOptions, ModelRequestService } from "@/api/service/provider/port.js";
 import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
 import { OrphanToolResults } from "@/internal/domain/manager/prompt/normalize-orphan-tool-results-for-llm.manager.js";
 import { ThinkingContext } from "@/internal/domain/manager/prompt/apply-thinking-context-for-llm.manager.js";
 import { LlmExport } from "@/internal/domain/manager/prompt/normalize-for-llm-export.manager.js";
 import { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
-import type { SkillService } from "@/api/service/skills/port.js";
+import type { EffectiveSkill } from "@/internal/domain/component/effective-skills/effective-skills.js";
+import type { SkillDomain } from "@/internal/domain/model/skills/skill.schema.js";
+import type { SkillFileContent, SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
 import { LlmProtocol } from "@/internal/domain/manager/provider/infer-llm-protocol-from-model-id.manager.js";
 import type { ProviderRepository } from "@/internal/domain/repo/provider/port/provider.port.js";
 import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
 import { LogFactory } from "@/internal/infra/log/logger.js";
-import type { AgentRunOptions, AgentRunner as AgentRunnerPort } from "@/api/service/agent/port.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
-import { EphemeralOverlayAgentSession } from "./ephemeral-overlay-agent-session.service.js";
+import type { AbortScope, LongTaskHooks } from "@/internal/domain/component/abort/abort-scope.js";
+import { EphemeralOverlayAgentSession } from "./ephemeral-overlay-agent-session.manager.js";
+import type { AgentStreamRegistry } from "./agent-stream-registry.manager.js";
 import type { SimpleEventBus } from "@/internal/common/events.js";
-import type { SessionKkvService } from "@/internal/domain/model/session-kkv/session-kkv.js";
+import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import { WorkplaceDisplayAssembler, type AssembleWorkplaceDisplayDeps, type AssembleWorkplaceDisplayOptions } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
 
 import type { CompactionConditionEvaluator } from "@/internal/bootstrap/compaction-conditions/compaction-factory.js";
-import { Compaction } from "@/api/service/compaction-conditions/impl/run-compaction.service.js";
-import type { MessageService } from "@/api/service/chat/port.js";
-import type { AgentStreamRegistry } from "@/api/service/agent/port.js";
-import type { PersistentPreferences } from "@/api/service/persistent-preferences/port.js";
+import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
+import type { MessageAttachment } from "@/internal/domain/model/chat/message-attachment.schema.js";
+import type { ChatSession } from "@/internal/domain/model/chat/session.js";
 import {
     EVENT_AGENT_RUN_FAILED,
     EVENT_AGENT_RUN_FINISHED,
@@ -64,9 +66,87 @@ import { DEFAULT_AGENT_MAX_STEPS } from "@/internal/domain/component/agent/agent
 
 const log = LogFactory.create("agent.runner");
 
+/**
+ * Agent runner 的运行入参（原 api/service/agent/port.js 随迁；`AgentRunner` 端口接口随裁定二降级删除，本类即实现与契约本体）。
+ */
+export interface AgentRunOptions {
+    readonly definition: AgentDefinition;
+    readonly sessionId: string;
+    readonly projectId: string;
+    /** Resolved saved model UUID (host reads state/flags; Core does not). */
+    readonly savedModelId: string;
+    /** Workspace current model id. */
+    readonly workspaceModelId: string;
+    readonly maxSteps?: number;
+    readonly stream?: boolean;
+    readonly onStream?: (event: LlmStreamEvent) => void;
+    /** When false, assistant/tool turns are kept in an ephemeral overlay only
+   * ({@link EphemeralOverlayAgentSession}); default true. */
+    readonly persistMessages?: boolean;
+    /** When false, skip `agent.run.*` / stream bus events; default true. */
+    readonly publishRunLifecycle?: boolean;
+    /**
+   * 取消作用域：调用方 UI / runtime 的中断经它级联进本 run。
+   *
+   * 缺省（CLI / 测试直接调用）视为不可取消；`run-agent-turn` 总会传入根 scope。
+   */
+    readonly scope?: AbortScope;
+}
+
+/**
+ * manager 层不引 api/service：以下窄切片承载原服务端口/单例被本类消费的成员
+ * （签名照抄原 port；值由 bootstrap 在装配期注入，单例依赖由 createRunner 默认填充）。
+ */
+
+/** skillAttach 附件 hydrate 消费的技能读窄切片（SkillService 三读口，签名照抄 service/skills/port）。 */
+export interface AgentRunnerSkills {
+    effectiveSkills(projectId: string): Promise<Result<EffectiveSkill[], AppError>>;
+    readSkillFile(domain: SkillDomain | undefined, name: string, path?: string, projectId?: string): Promise<Result<SkillFileContent, AppError>>;
+    listSkills(scope: "global" | { readonly projectId: string }, hooks?: LongTaskHooks): Promise<Outcome<SkillListItem[]>>;
+}
+
+/** 压缩执行所需的消息服务切片（MessageService 全部成员，签名照抄 api/service/chat/port）。 */
+export interface AgentRunnerMessages {
+    listBySession(sessionId: string, options?: { includeHidden?: boolean }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
+    listMessageHeadersBySession(sessionId: string): Promise<ChatMessageHeader[]>;
+    listBySessionFromSeq(sessionId: string, fromSeq: number, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
+    listBySessionTail(sessionId: string, options: { limit: number }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
+    listBySessionTailOfRole(sessionId: string, options: { role: string; limit: number }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
+    listBySessionPage(sessionId: string, options: { limit: number; beforeSeq?: number }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
+    get(id: string): Promise<Result<ChatMessageData, AppError>>;
+    append(sessionId: string, role: string, content: MessageContent, options?: { provider?: string | null; modelName?: string | null; providerId?: string | null; raw?: Record<string, unknown> | null; attachments?: readonly MessageAttachment[]; usage?: MessageUsage }): Promise<Result<ChatMessageData, AppError>>;
+    delete(id: string): Promise<Result<void, AppError>>;
+    updateContent(messageId: string, content: MessageContent): Promise<Result<ChatMessageData, AppError>>;
+    fork(sessionId: string, upToMessageId: string, hooks?: LongTaskHooks): Promise<Outcome<ChatSession>>;
+    hideRange(sessionId: string, fromSeq: number, toSeq: number): Promise<Result<number, AppError>>;
+    showRange(sessionId: string, fromSeq: number, toSeq: number): Promise<Result<number, AppError>>;
+    truncateAfter(sessionId: string, afterMessageId: string | null): Promise<Result<void, AppError>>;
+}
+
+/** 思考上下文偏好窄切片（PersistentPreferences 单成员，签名照抄 service/persistent-preferences/port）。 */
+export interface AgentRunnerPreferences {
+    getThinkingContextEnabled(): Promise<Result<boolean, AppError>>;
+}
+
+/** prompt token 用量写口窄切片（PromptTokenUsage 两写口，签名照抄 service/tokenizer/impl/prompt-usage.service）。 */
+export interface AgentRunnerPromptTokenUsage {
+    recordUsage(sessionId: string, usage: { promptTokens: number; atMs: number; savedModelId?: string; anchorSeq?: number }, sessionKkv?: SessionKkvService | null): void;
+    invalidate(sessionId: string, sessionKkv?: SessionKkvService | null): Promise<void>;
+}
+
+/** 每 run 终值用量回锚读口窄切片（LastPromptUsage.pick，签名照抄 service/tokenizer/impl/last-prompt-usage.service）。 */
+export interface AgentRunnerLastPromptUsage {
+    pick(rounds: readonly ModelRoundSummary[]): number | undefined;
+}
+
+/** 压缩执行器窄切片（Compaction.run，签名照抄 service/compaction-conditions/impl/run-compaction.service）。 */
+export interface AgentRunnerCompaction {
+    run(deps: { sessionKkv: SessionKkvService; messages: AgentRunnerMessages }, params: { sessionId: string; hideStartDepth?: number }): Promise<{ ok: boolean; cancelled?: true }>;
+}
+
 interface DefaultAgentRunnerDeps {
     readonly session: AgentSession;
-    readonly modelRequests: ModelRequestService;
+    readonly modelRequests: Pick<DefaultModelRequestService, "request">;
     readonly savedModels: SavedModelRepository;
     /** 用于自定义服务商协议推断；缺省时仅内置固定 UUID 可解析。 */
     readonly providers?: Pick<ProviderRepository, "findById">;
@@ -78,7 +158,7 @@ interface DefaultAgentRunnerDeps {
    * 被 policy deny）置空——显式引用不受工具禁用影响（SPEC「$ 引用」节）。
    * 未注入时 hydrate 走「原样带过」降级路径。
    */
-    readonly skills?: () => SkillService;
+    readonly skills?: () => AgentRunnerSkills;
     readonly eventBus: SimpleEventBus;
     readonly sessionKkv: SessionKkvService;
     readonly workplace: (rootPath: string) => WorkplaceService;
@@ -86,22 +166,28 @@ interface DefaultAgentRunnerDeps {
    * mutating 工具并行 settled 后同步 checkpoint；失败会中断当前 agent run。
    * @remarks 在 append tool_results 之前 await，避免对话继续但无 checkpoint。
    */
-    readonly messageCheckpoint?: MessageCheckpointService;
+    readonly messageCheckpoint?: Pick<DefaultMessageCheckpointService, "capture" | "backfillMissingBaselines" | "release">;
     readonly compactionConditions?: CompactionConditionEvaluator;
     /** 压缩执行所需的消息服务（hide + 截断入口）；对话轨由 assembleAgentRunnerDeps 注入。 */
-    readonly messages?: MessageService;
+    readonly messages?: AgentRunnerMessages;
+    /** prompt token 用量写口（进程内热层 + session KKV 双写/失效）；bootstrap 以 PromptTokenUsage 单例默认填充。 */
+    readonly promptTokenUsage: AgentRunnerPromptTokenUsage;
+    /** 每 run 终值用量回锚读口；bootstrap 以 LastPromptUsage 单例默认填充。 */
+    readonly lastPromptUsage: AgentRunnerLastPromptUsage;
+    /** 压缩执行器（run 内条件压缩直调）；bootstrap 以 Compaction 单例默认填充。 */
+    readonly compaction: AgentRunnerCompaction;
     /** 按 sessionId 累积 in-flight 流式 partial，供子会话首次进入查询。 */
     readonly streamRegistry?: AgentStreamRegistry;
     /** 每步 tool_use 查找源（可见-only；见 {@link CreateAgentRunnerDeps} 同名字段）。 */
     readonly listVisibleSessionMessages?: () => Promise<readonly ChatMessageData[]>;
     /** 思考上下文偏好窄切片（每 run 一次快照；未注入时等同默认开）。 */
-    readonly preferences?: Pick<PersistentPreferences, "getThinkingContextEnabled">;
+    readonly preferences?: AgentRunnerPreferences;
 }
 
 /**
  * Executes agent loops: conditions → LLM → tools → repeat up to maxSteps.
  */
-export class DefaultAgentRunner implements AgentRunnerPort {
+export class DefaultAgentRunner {
     private readonly toolRunner: ToolRunner<BuiltinToolContext>;
 
     constructor(private readonly deps: DefaultAgentRunnerDeps) {
@@ -247,7 +333,7 @@ export class DefaultAgentRunner implements AgentRunnerPort {
                 if (publishRunLifecycle) {
                     bus.publish(EVENT_AGENT_RUN_FINISHED, { sessionId, projectId, runId, stopReason, vfsMutated: vfsMutatedInRun });
                 }
-                void PromptTokenUsage.invalidate(sessionId, this.deps.sessionKkv);
+                void this.deps.promptTokenUsage.invalidate(sessionId, this.deps.sessionKkv);
                 return Result.ok({ stepsExecuted, finished, stopReason, rounds });
             }
             const runError = e instanceof Error ? e.message : String(e);
@@ -280,7 +366,7 @@ export class DefaultAgentRunner implements AgentRunnerPort {
             // FAILED / 非 Abort throw 不到达 FINISHED：必清 API 占用（进程内热层 +
             // session KKV 行双删），避免重启后从 KKV 读回旧值。
             // run 收尾不等 IO：这里刻意保持 fire-and-forget（不 await KKV 删除）。
-            void PromptTokenUsage.invalidate(sessionId, this.deps.sessionKkv);
+            void this.deps.promptTokenUsage.invalidate(sessionId, this.deps.sessionKkv);
             if (publishRunLifecycle) {
                 bus.publish(EVENT_AGENT_RUN_FAILED, {
                     sessionId,
@@ -481,7 +567,7 @@ export class DefaultAgentRunner implements AgentRunnerPort {
                         const hiddenDepth = await this.deps.compactionConditions!.getHideStartDepth();
                         if (!hiddenDepth.ok) return finishRunFailure(hiddenDepth.error);
                         const hideStartDepth = hiddenDepth.value;
-                        await Compaction.run({ sessionKkv: this.deps.sessionKkv, messages }, { sessionId, hideStartDepth });
+                        await this.deps.compaction.run({ sessionKkv: this.deps.sessionKkv, messages }, { sessionId, hideStartDepth });
                         stepCompactionEmitted = true;
                     }
                 }
@@ -853,13 +939,13 @@ export class DefaultAgentRunner implements AgentRunnerPort {
         // 终 step usage 缺 promptTokens 而 picked 取自前步时，锚点也是前步的）。
         // persistMessages=false（overlay run）的终值同样不落——锚点口径属持久
         // 会话，与 anchorStepUsage / 失败消息落库同一条豁免，走 else 连旧值失效。
-        const picked = LastPromptUsage.pick(rounds);
+        const picked = this.deps.lastPromptUsage.pick(rounds);
         if (persistMessages && stopReason === "completed" && picked !== undefined) {
             const usageRecord = {promptTokens: picked, atMs: Date.now(), savedModelId: options.savedModelId, ...(lastAnchorSeq != null ? {anchorSeq: lastAnchorSeq} : {})};
-            PromptTokenUsage.recordUsage(sessionId, usageRecord, this.deps.sessionKkv);
+            this.deps.promptTokenUsage.recordUsage(sessionId, usageRecord, this.deps.sessionKkv);
         } else {
             // run 收尾不等 IO：这里刻意保持 fire-and-forget（不 await KKV 删除）。
-            void PromptTokenUsage.invalidate(sessionId, this.deps.sessionKkv);
+            void this.deps.promptTokenUsage.invalidate(sessionId, this.deps.sessionKkv);
         }
 
         return Result.ok({
@@ -895,7 +981,7 @@ export class DefaultAgentRunner implements AgentRunnerPort {
             return args.prevAnchorSeq;
         }
         const usageRecord = {promptTokens, atMs: Date.now(), savedModelId: args.savedModelId, ...(args.anchorSeq != null ? {anchorSeq: args.anchorSeq} : {})};
-        PromptTokenUsage.recordUsage(args.sessionId, usageRecord, this.deps.sessionKkv);
+        this.deps.promptTokenUsage.recordUsage(args.sessionId, usageRecord, this.deps.sessionKkv);
         return args.anchorSeq;
     }
 }

@@ -15,7 +15,7 @@
 
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
-import type { SessionKkvService } from "@/internal/domain/model/session-kkv/session-kkv.js";
+import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import { CHARACTER_CARD_BLOB_COMPRESSED_GATE_BYTES, CHARACTER_CARD_MAX_SINGLE_FILE_BYTES } from "@/internal/domain/model/character-card/character-card-limits.js";
 import { RuleSnapshotCodec, type FileCachePayload, type WorkplaceDisplayStatus } from "../../component/rule-snapshot-codec/rule-snapshot-codec.js";
 

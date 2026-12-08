@@ -21,7 +21,7 @@ import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/i
 import {  SqliteMessageCheckpointRepository as CheckpointRepo  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
-import {  RevisionAwareVfsService  } from "../../src/api/service/vfs/impl/revision-aware-vfs.service.js";
+import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import { Hash } from "@/internal/common/hash.js";
 import {  UserVfsTurnOps  } from "../../src/api/service/vfs/impl/build-user-vfs-turn-op.service.js";
 import {  MessageCheckpointFactory  } from "../../src/internal/bootstrap/message-checkpoint/message-checkpoint-factory.js";

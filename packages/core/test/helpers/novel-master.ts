@@ -5,16 +5,12 @@ import {  AgentServiceFactory, type AgentRegistryService  } from "@novel-master/
 // api/internal 重组：agentDefinitionSchema 已随 /agent 桶收窄退出公开面（plan §3），改从源模块取。
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  ChatServiceFactory, type MessageService, type ProjectService, type SessionService  } from "@novel-master/core/chat";
-import {  SqliteProjectRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
-import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
-import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  DefaultProjectService  } from "../../src/api/service/chat/impl/project.service.js";
-import {  DefaultSessionService  } from "../../src/api/service/chat/impl/session.service.js";
+import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  MessageCheckpointFactory, type MessageCheckpointService  } from "@novel-master/core/message-checkpoint";
 import {  SessionFsServiceFactory, type SessionFsService  } from "@novel-master/core/session-fs";
 import {  SessionKkvServiceFactory, type SessionKkvService  } from "@novel-master/core/session-kkv";
-import {  DefaultVfsService, RevisionAwareVfsService, type VfsService  } from "@novel-master/core/vfs";
+import {  RevisionAwareVfsService, type VfsService  } from "@novel-master/core/vfs";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 
 export interface NovelMasterTestContext {
@@ -60,23 +56,26 @@ export async function openNovelMasterTestConnection(options?: { wrapConn?: (raw:
         ),
     );
     await state.setCurrentAgentId("test-default-agent");
-    const projectRepo = new SqliteProjectRepository(conn);
-    const sessionRepo = new SqliteSessionRepository(conn);
-    const messageRepo = new SqliteMessageRepository(conn);
     const vfsRepo = new SqliteVfsEntryRepository(conn);
     // 统一路径模型过渡形态（变更点 12）：VfsServiceFactory 五域工厂退役，五个
     // ctx 入口暂时都返回同一棵单树服务（生产同款装配）。域内相对路径坐标系已
     // 不存在，消费方测试随各语义 Step（5/6/12/14/15）翻修时逐步改绝对路径或去
     // fixture 化；ctx 五方法形态的收敛不在路径层 Step 内。
-    const singleTreeVfs = (): VfsService => new RevisionAwareVfsService(conn, new DefaultVfsService(vfsRepo));
+    // 阶段二：内层单树服务直接产出管理器（DefaultVfsService 门面只保留 8 个应用
+    // 方法，不再满足 RevisionAware 包装要求的完整 VfsService）。
+    const singleTreeVfs = (): VfsService => new RevisionAwareVfsService(conn, new VfsManager(vfsRepo));
+    // 阶段二：sessions / messages 与生产同款走管理器实例（createBundle 产出）——
+    // run-compaction / SessionSubsession 等用例要打管理器独有方法（createSubSession、
+    // listMessageHeadersBySession），门面上已无这些成员。
+    const { projects, sessions, messages } = ChatServiceFactory.createBundle(conn, { state, agentRegistry });
     return {
         conn,
         state,
         agentRegistry,
         preferences: createPersistentPreferences(conn),
-        projects: new DefaultProjectService({ conn, projects: projectRepo, sessions: sessionRepo, messages: messageRepo, vfs: vfsRepo }),
-        sessions: new DefaultSessionService({ conn, projects: projectRepo, sessions: sessionRepo, messages: messageRepo, vfs: vfsRepo, state, agentRegistry }),
-        messages: ChatServiceFactory.createMessage(conn),
+        projects,
+        sessions,
+        messages,
         sessionFs: SessionFsServiceFactory.create(conn),
         messageCheckpoint: MessageCheckpointFactory.create(conn),
         sessionKkv: SessionKkvServiceFactory.create(conn),

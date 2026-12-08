@@ -68,8 +68,6 @@ export const ChatMessageSql = {
     SET content_json = #{json}, content_encoding = NULL, content_blob = NULL
     WHERE id = #{id}
 `,
-    updateHidden: `UPDATE chat_message SET hidden = #{hidden} WHERE id = #{id}
-`,
     updateHiddenRange: `UPDATE chat_message
     SET hidden = #{hidden}
     WHERE session_id = #{sessionId} AND seq >= #{fromSeq} AND seq <= #{toSeq} AND hidden = #{prevHidden}
@@ -106,7 +104,6 @@ export const ChatMessageSqlParams = {
     listIdsAfterSeq: ["sessionId", "afterSeq"],
     insert: [],
     updateContent: ["json", "id"],
-    updateHidden: ["hidden", "id"],
     updateHiddenRange: ["hidden", "sessionId", "fromSeq", "toSeq", "prevHidden"],
     deleteBySession: ["sessionId"],
     deleteAfterSeq: ["sessionId", "afterSeq"],

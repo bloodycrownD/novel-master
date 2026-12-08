@@ -43,7 +43,7 @@
 import { Hash } from "@/internal/common/hash.js";
 import { SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
 import { LogFactory } from "@/internal/infra/log/logger.js";
-import type { SessionKkvService } from "@/internal/domain/model/session-kkv/session-kkv.js";
+import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { TokenizerFamily } from "@/internal/domain/model/tokenizer/tokenizer-family.js";
 import type { TokenizerOverride } from "@/internal/domain/model/tokenizer/tokenizer-override.js";
 

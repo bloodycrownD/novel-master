@@ -80,7 +80,7 @@ export const ProviderTableSnapshotIo = {
    *
    * INSERT 之前先跑 service 级 {@link ProviderTableSnapshotIo.validate}，把过去
    * 绕过 service upsert 的 raw INSERT 路径（db-backup import / cloud-sync pull）
-   * 拉回到与 DefaultProviderService.create 等价的校验水位。校验在事务外执行，
+   * 拉回到与 ProviderManager.create 等价的校验水位。校验在事务外执行，
    * 校验失败是调用方预期的业务失败（Result 通道），本函数作为写库边界把它
    * 转成 throw，保持「任意行非法则抛 AppError（`DB_BACKUP_*` 码表）、主库保持
    * 原状」的对外契约。
@@ -123,7 +123,7 @@ export const ProviderTableSnapshotIo = {
    * 再决定是否进入 scrub + INSERT 流程。
    *
    * llm_provider 行与 SqliteProviderRepository.rowToProvider +
-   * DefaultProviderService.requireNonEmptyDisplayName 对齐；llm_saved_model
+   * ProviderManager.requireNonEmptyDisplayName 对齐；llm_saved_model
    * 只校验两种 schema 都有的不变式（provider_id 命中、vendor_model_id /
    * settings_json 非空）；sksp_secrets 的 iv 允许 NULL，其余字段必填。
    */

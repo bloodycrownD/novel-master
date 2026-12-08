@@ -167,13 +167,13 @@ export const BuiltinSkills = {
    * 目录，缺失（被用户/智能体经文件工具删除）时补种——变更点 32 / §3.4
    * 拍板的自愈路径，与 general.yaml 缺失重种同型。
    *
-   * WHY 走 SkillsService 而非直写 VFS：多一层技能名 / 路径校验
-   * 与领域语义。只能在 bootstrap 事务之外调用（SkillsService 内部经
+   * WHY 走 SkillsManager（服务门面之下的实现宿主）而非直写 VFS：多一层技能名 / 路径校验
+   * 与领域语义。只能在 bootstrap 事务之外调用（技能读写经
    * RevisionAwareVfsService 另起连接级装配，事务内嵌套冲突）——技能正文
    * 存 VFS（vfs_entry/revision/内容寻址 blob），migration 事务内裸写等于
    * 重实现一遍 VFS 写路径，故升级逻辑挂本 seed 而非 SCHEMA_MIGRATIONS。
    *
-   * 错误通道迁移四期：SkillsService 已是 Result 通道，本函数把已知读/写
+   * 错误通道迁移四期：SkillsManager 已是 Result 通道，本函数把已知读/写
    * 失败经 `Result` 返回，决定权交给调用方——唯一调用方
    * novel-master-bootstrap 按 `!ok` 分支记日志不阻断启动（SQL 级未知异常
    * 仍走 throw，由调用方原 catch 收口）。
@@ -184,10 +184,10 @@ export const BuiltinSkills = {
         const parser = new SqlTemplateParser();
         const ledgerRows = await TdbcTemplate.query<{ value: string }>(conn, parser, KkvSql.getValueByKey, { module: SEEDS_MODULE, key: AGENT_CONFIG_LEDGER_KEY });
         const appliedVersion = ledgerRows.length === 0 ? null : Number.parseInt(String(ledgerRows[0]!.value), 10);
-        const service = SkillsServiceFactory.create(conn);
+        const manager = SkillsServiceFactory.createManager(conn);
         // 错误通道迁移二期：readSkillFile 已改 Result 通道——Err 不再抛出，
         // 存在性判定改为按 `!ok` 收窄（非 NOT_FOUND 的失败按 Result 原样返回）。
-        const existing = await service.readSkillFile("global", "agent-config");
+        const existing = await manager.readSkillFile("global", "agent-config");
         let exists = true;
         if (!existing.ok) {
             if (!AppErrorOps.is(existing.error, "SKILL_NOT_FOUND")) {
@@ -202,7 +202,7 @@ export const BuiltinSkills = {
         }
         // 版本落后或技能缺失：写当前文案（存在性只决定是否需要 seed 特权豁免
         // 新建拦截——首种/补种时目录必不存在；版本落后重种走整文件覆盖）。
-        const written = await service.writeSkillFile({ domain: "global", name: "agent-config", content: AGENT_CONFIG_SKILL_MD, builtinSeed: !exists });
+        const written = await manager.writeSkillFile({ domain: "global", name: "agent-config", content: AGENT_CONFIG_SKILL_MD, builtinSeed: !exists });
         if (!written.ok) {
             return Result.err(written.error);
         }

@@ -1,18 +1,48 @@
 /**
  * Chat-backed agent session (SQLite via MessageService).
  *
- * @module service/agent/impl/chat-agent-session
+ * @module domain/manager/agent/chat-agent-session
  */
 
+import type { LongTaskHooks } from "@/internal/domain/component/abort/abort-scope.js";
 import type { MessageContent } from "@/internal/domain/model/chat/message.js";
 import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
-import type { MessageService } from "@/api/service/chat/port.js";
 import type { MessageAttachment } from "@/internal/domain/model/chat/message-attachment.schema.js";
 import { assert } from "@/internal/common/assert.js";
 import type { AppError } from "@/internal/errors/app-error.js";
 import type { Result } from "@/internal/errors/either.js";
-import type { AgentSession } from "@/internal/domain/model/agent/agent-session.js";
+import type { Outcome } from "@/internal/errors/outcome.js";
+import type { EphemeralOverlayAgentSession } from "./ephemeral-overlay-agent-session.manager.js";
+import type { InMemoryAgentSession } from "@/internal/domain/component/agent/in-memory-agent-session.js";
+
+/** 本类消费的消息服务窄切片（原 api/service/chat/port.js MessageService 四成员，签名照抄；manager 层不引 service）。 */
+interface ChatAgentSessionMessages {
+    listBySession(
+        sessionId: string,
+        options?: { includeHidden?: boolean },
+        hooks?: LongTaskHooks
+    ): Promise<Outcome<ChatMessageData[]>>;
+    append(
+        sessionId: string,
+        role: string,
+        content: MessageContent,
+        options?: {
+            provider?: string | null;
+            /** 厂商模型 id（写入 `model_name` 列，统计页接续/筛选用）。 */
+            modelName?: string | null;
+            /** 服务商配置 id（写入 `provider_id` 列，写入时快照，供 provider×model 维度统计）。 */
+            providerId?: string | null;
+            raw?: Record<string, unknown> | null;
+            /** 结构化附件；写入 `attachments_json`，不写入 `content_json`。 */
+            attachments?: readonly MessageAttachment[];
+            /** LLM token usage（assistant message 持久化）。 */
+            usage?: MessageUsage;
+        }
+    ): Promise<Result<ChatMessageData, AppError>>;
+    hideRange(sessionId: string, fromSeq: number, toSeq: number): Promise<Result<number, AppError>>;
+    truncateAfter(sessionId: string, afterMessageId: string | null): Promise<Result<void, AppError>>;
+}
 
 /** {@link ChatAgentSession.append} 的消息选项（透传 `MessageService.append`）。 */
 interface ChatAgentSessionAppendOptions {
@@ -25,7 +55,7 @@ interface ChatAgentSessionAppendOptions {
 }
 
 /**
- * Agent session adapter over {@link MessageService}.
+ * Agent session adapter over {@link ChatAgentSessionMessages}.
  *
  * workplaceScopeSessionId 决定规则评估与 workplace 服务的 scope：主 session 等于
  * 自身；子 session 指向父 session（子 agent 在父 session 工作区工作）。
@@ -33,8 +63,8 @@ interface ChatAgentSessionAppendOptions {
  * sessionId（子会话仅做规则快照隔离）。runChildAgent 装配子 agent 时显式传入
  * parentSessionId 作为第三位位置参数，第四位走默认值（= childSessionId）。
  */
-export class ChatAgentSession implements AgentSession {
-    constructor(private readonly messages: MessageService, readonly sessionId: string, readonly workplaceScopeSessionId: string = sessionId, readonly kkvScopeSessionId: string = sessionId) {}
+export class ChatAgentSession {
+    constructor(private readonly messages: ChatAgentSessionMessages, readonly sessionId: string, readonly workplaceScopeSessionId: string = sessionId, readonly kkvScopeSessionId: string = sessionId) {}
 
     async list(): Promise<readonly ChatMessageData[]> {
         // 可见-only 走 SQL 层过滤（`AND hidden = 0`，不解压隐藏行正文），返回集合
@@ -66,3 +96,14 @@ export class ChatAgentSession implements AgentSession {
         return this.messages.truncateAfter(this.sessionId, afterMessageId);
     }
 }
+
+/**
+ * Agent session 统一类型：三个实现的结构化 union（原
+ * domain/model/agent/agent-session.ts 端口删除后的类型别名，非端口接口）。
+ *
+ * 上层消费方（CreateAgentRunnerDeps.session、assemble-agent-runner-deps、
+ * compaction-factory 的 shouldRequestCompaction）经本别名引用；component/model
+ * 等低层消费方用文件内本地结构化窄切片，不上引本文件。union 住本文件是因
+ * manager/** 命名守卫只收 *.manager.ts，而它引用 manager 类、不能下沉 model 层。
+ */
+export type AgentSession = ChatAgentSession | EphemeralOverlayAgentSession | InMemoryAgentSession;

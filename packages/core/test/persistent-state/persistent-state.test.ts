@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  createKkvService  } from "../../src/internal/bootstrap/kkv/create-kkv-service.js";
+import {  KEY_CURRENT_PROVIDER_ID, WORKSPACE_STATE_MODULE  } from "../../src/internal/domain/model/kkv/workspace-state-keys.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 
 const TEST_SAVED_MODEL_ID = "00000000-0000-4000-8000-000000000099";
@@ -21,7 +23,7 @@ describe("PersistentState", () => {
         const ctx = getNovelMasterTestContext();
         await ctx.state.setCurrentProjectId("p1");
         await ctx.state.setCurrentSessionId("s1");
-        await ctx.state.setCurrentProviderId("prov1");
+        await createKkvService(ctx.conn).set(WORKSPACE_STATE_MODULE, KEY_CURRENT_PROVIDER_ID, "prov1");
         const setModel = await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
         assert.ok(setModel.ok, "setCurrentModelId 应成功");
         const setAgent = await ctx.state.setCurrentAgentId("agent-1");

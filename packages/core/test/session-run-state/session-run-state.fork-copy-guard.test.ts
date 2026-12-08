@@ -15,6 +15,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
 import {  createSessionRunStateService  } from "../../src/internal/bootstrap/session-run-state/create-session-run-state-service.js";
+import {  SqliteSessionRunStateRepository  } from "../../src/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 import {  ChatServiceFactory  } from "../../src/internal/bootstrap/chat/chat-service-factory.js";
 import type { SessionRunState } from "../../src/internal/domain/model/session-run-state/session-run-state.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -63,8 +64,10 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
 
         const forked = unwrap(await ctx.messages.fork(session.id, m2.id));
 
-        assert.equal(unwrap(await svc.get(forked.id)), null);
-        assert.deepEqual(unwrap(await svc.get(session.id)), row);
+        // get 已随服务端口死方法退役：断言改打同一仓储（工厂原样转发，语义不变）。
+        const repo = new SqliteSessionRunStateRepository(ctx.conn);
+        assert.equal(unwrap(await repo.get(forked.id)), null);
+        assert.deepEqual(unwrap(await repo.get(session.id)), row);
         // 语义补充：m1 之后 fork 与全量 fork 一致——本守护只关心 run_state，
         // 不重复覆盖 fork 内容语义。
         assert.notEqual(forked.id, session.id);
@@ -83,8 +86,9 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
 
         const copied = unwrap(await ctx.sessions.copy(session.id));
 
-        assert.equal(unwrap(await svc.get(copied.id)), null);
-        assert.deepEqual(unwrap(await svc.get(session.id)), row);
+        const repo = new SqliteSessionRunStateRepository(ctx.conn);
+        assert.equal(unwrap(await repo.get(copied.id)), null);
+        assert.deepEqual(unwrap(await repo.get(session.id)), row);
     });
 
     it("置位（setMessageFloorAtMessage）后既有 run_state 行不变", async () => {
@@ -105,7 +109,7 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
 
         unwrap(await effects.setMessageFloorAtMessage(project.id, session.id, anchor.id));
 
-        assert.deepEqual(unwrap(await svc.get(session.id)), row);
+        assert.deepEqual(unwrap(await new SqliteSessionRunStateRepository(ctx.conn).get(session.id)), row);
     });
 
     it("压缩（truncateMessagesAfter）后既有 run_state 行不变", async () => {
@@ -126,6 +130,6 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
         // 消息 tail 已删，但 run 态不是消息面数据——行原样。
         const messages = outcomeValue(await ctx.messages.listBySession(session.id));
         assert.equal(messages.length, 1);
-        assert.deepEqual(unwrap(await svc.get(session.id)), row);
+        assert.deepEqual(unwrap(await new SqliteSessionRunStateRepository(ctx.conn).get(session.id)), row);
     });
 });

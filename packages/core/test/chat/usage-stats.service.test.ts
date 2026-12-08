@@ -28,6 +28,11 @@ import {  SqliteUsageRecordRepository  } from "../../src/internal/domain/repo/us
 import {  UsageRecord  } from "../../src/internal/domain/component/usage/build-usage-record.js";
 import {  DefaultUsageStatsService  } from "../../src/api/service/chat/impl/usage-stats.service.js";
 import type { UsageStatsRange } from "../../src/api/service/chat/port.js";
+import {  DefaultMessageManager  } from "../../src/internal/domain/manager/chat/message.manager.js";
+import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 
@@ -44,6 +49,17 @@ const isChatInvalidArgument = (error: unknown): boolean => AppErrorOps.is(error,
 process.env.TZ = "EST5EDT";
 
 novelMasterTestFixture();
+
+/** truncateAfter 是管理器独有方法（门面已收缩）：直构 manager/chat 消息管理器。 */
+function messageManagerFor(ctx: NovelMasterTestContext): DefaultMessageManager {
+    return new DefaultMessageManager({
+        conn: ctx.conn,
+        sessions: new SqliteSessionRepository(ctx.conn),
+        messages: new SqliteMessageRepository(ctx.conn),
+        vfs: new SqliteVfsEntryRepository(ctx.conn),
+        checkpoints: new SqliteMessageCheckpointRepository(ctx.conn),
+    });
+}
 
 // 统计查询扫全表（账本表 usage_record 自 v20 起为唯一数据源），而 fixture 是
 // 整文件共享一条库：每个用例前清空账本表、消息表与模型配置表隔离数据
@@ -1539,7 +1555,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         );
     });
 
-    it("失效矩阵：delete/updateContent/truncateAfter 失效、hide/show 不失效（cr-fix-spec-r2 s3/G-2）", async () => {
+    it("失效矩阵：delete/updateContent/truncateAfter 失效、hideRange/showRange 不失效（cr-fix-spec-r2 s3/G-2）", async () => {
         const { ctx, session } = await seedSession();
         const { ChatServiceFactory } = await import(
             "../../src/internal/bootstrap/chat/chat-service-factory.js"
@@ -1566,18 +1582,18 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         // 预热缓存（miss 现算 3 → 回填）。
         assert.equal((unwrap(await svc.getSessionUsageDetail(session.id))).toolUseCount, 3);
 
-        // hide/show：可见性变化不改含 hidden 口径的计数 → 缓存不失效（读数
-        // 仍是缓存值；若失效会触发现算——值相同无法区分，故以「缓存行值
+        // hideRange/showRange：可见性变化不改含 hidden 口径的计数 → 缓存不失效
+        //（读数仍是缓存值；若失效会触发现算——值相同无法区分，故以「缓存行值
         // 不变」+ 下一步 delete 的对照来锁）。
-        unwrap(await messages.hide(seq2));
-        unwrap(await messages.show(seq2));
+        unwrap(await messages.hideRange(session.id, 2, 2));
+        unwrap(await messages.showRange(session.id, 2, 2));
         const afterVisibility = await ctx.conn.query<{ value: string }>(
             `SELECT value
     FROM session_kkv_entry
     WHERE session_id = ? AND domain = 'usage_stats' AND key = 'toolUseCount'`,
             [session.id]
         );
-        assert.equal(afterVisibility[0]?.value, "3", "hide/show 不得失效缓存");
+        assert.equal(afterVisibility[0]?.value, "3", "hideRange/showRange 不得失效缓存");
 
         // delete：删掉 seq2（1 个 tool_use）→ 失效 → 重算 2。
         unwrap(await messages.delete(seq2));
@@ -1599,7 +1615,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
 
         // truncateAfter：截掉 seq3（含 1 个 tool_use）→ 失效 → 重算 2。
         // 锚 seq1（seq2 已被本用例前段删除，不能再当锚）。
-        unwrap(await messages.truncateAfter(session.id, seq1));
+        unwrap(await messageManagerFor(ctx).truncateAfter(session.id, seq1));
         assert.equal(
             (unwrap(await svc.getSessionUsageDetail(session.id))).toolUseCount,
             2,
@@ -1816,7 +1832,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         unwrap(await messages.delete(msg2));
         assert.deepEqual(unwrap(await svc.getSummary(filter)), before, "删单条消息后统计不变");
         // 回滚截尾：锚 seq1，截掉其后全部（此时 seq2 已删、seq3 被截）。
-        unwrap(await messages.truncateAfter(session.id, msg1));
+        unwrap(await messageManagerFor(ctx).truncateAfter(session.id, msg1));
         assert.deepEqual(unwrap(await svc.getSummary(filter)), before, "回滚截尾后统计不变");
     });
 

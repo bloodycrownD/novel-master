@@ -7,7 +7,7 @@
       ]
     },
     "packages/core": {
-      "entry": ["src/index.ts", "src/public/**/*.ts"]
+      "entry": ["src/api/**/*.ts", "test/**", "scripts/*.mjs"]
     },
     "packages/cloud-sync-driver-s3": { "entry": ["src/index.ts"] },
     "packages/sksp-android": { "entry": ["src/index.ts"] },
@@ -34,7 +34,7 @@
       "entry": [
         "index.js",
         "src/App.tsx",
-        "src/runtime/create-mobile-runtime.ts",
+        "src/bootstrap/create-mobile-runtime.ts",
         "scripts/build-webview.mjs",
         "e2e/wdio.conf.ts",
         "e2e/setup.ts",

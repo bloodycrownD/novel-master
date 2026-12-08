@@ -12,10 +12,26 @@ import {  ChatServiceFactory, TextBlocks, type SessionService  } from "@novel-ma
 import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  Result  } from "@/internal/errors/either.js";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import {  DefaultMessageManager  } from "@/internal/domain/manager/chat/message.manager.js";
+import {  SqliteSessionRepository  } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 
 novelMasterTestFixture();
+
+/** listMessageHeadersBySession 是管理器独有读口（门面已收缩）：直构 manager/chat 消息管理器。 */
+function messageManagerFor(ctx: NovelMasterTestContext): DefaultMessageManager {
+    return new DefaultMessageManager({
+        conn: ctx.conn,
+        sessions: new SqliteSessionRepository(ctx.conn),
+        messages: new SqliteMessageRepository(ctx.conn),
+        vfs: new SqliteVfsEntryRepository(ctx.conn),
+        checkpoints: new SqliteMessageCheckpointRepository(ctx.conn),
+    });
+}
 
 /**
  * resumeCopies 用工厂装配（同产物链）：事务边界与批量插入的降级判定对跨产物
@@ -60,21 +76,6 @@ function recordingConnection(inner: TdbcConnection): {
 }
 
 describe("Message visibility", () => {
-    it("hides and shows a single message", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S"));
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("msg1")));
-
-        unwrap(await ctx.messages.hide(m1.id));
-        const hidden = unwrap(await ctx.messages.get(m1.id));
-        assert.equal(hidden.hidden, true);
-
-        unwrap(await ctx.messages.show(m1.id));
-        const shown = unwrap(await ctx.messages.get(m1.id));
-        assert.equal(shown.hidden, false);
-    });
-
     it("hides a range of messages by seq", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
@@ -101,7 +102,7 @@ describe("Message visibility", () => {
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("visible-1")));
         const m2 = unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("hidden-1")));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("visible-2")));
-        unwrap(await ctx.messages.hide(m2.id));
+        unwrap(await ctx.messages.hideRange(session.id, m2.seq, m2.seq));
 
         const visibleOnly = outcomeValue(await ctx.messages.listBySession(session.id, {
             includeHidden: false,
@@ -126,9 +127,9 @@ describe("Message visibility", () => {
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("h1")));
         unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("h2")));
         const m3 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("h3")));
-        unwrap(await ctx.messages.hide(m3.id));
+        unwrap(await ctx.messages.hideRange(session.id, m3.seq, m3.seq));
 
-        const headers = await ctx.messages.listMessageHeadersBySession(session.id);
+        const headers = await messageManagerFor(ctx).listMessageHeadersBySession(session.id);
         assert.equal(headers.length, 3);
         assert.deepEqual(
             headers.map((h) => [h.seq, h.role, h.hidden]),
@@ -150,7 +151,7 @@ describe("Message visibility", () => {
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("o1")));
         unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("o2")));
         const m3 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("o3")));
-        unwrap(await ctx.messages.hide(m3.id));
+        unwrap(await ctx.messages.hideRange(session.id, m3.seq, m3.seq));
 
         const { conn, sqls } = recordingConnection(ctx.conn);
         const repo = new SqliteMessageRepository(conn);
@@ -266,8 +267,8 @@ describe("Message visibility", () => {
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         const m2 = unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("2")));
 
-        unwrap(await ctx.messages.hide(m1.id));
-        unwrap(await ctx.messages.hide(m2.id));
+        unwrap(await ctx.messages.hideRange(session.id, m1.seq, m1.seq));
+        unwrap(await ctx.messages.hideRange(session.id, m2.seq, m2.seq));
 
         const count = unwrap(await ctx.messages.showRange(session.id, 1, 2));
         assert.equal(count, 2);
@@ -284,7 +285,7 @@ describe("Message visibility", () => {
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         const m2 = unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("2")));
 
-        unwrap(await ctx.messages.hide(m1.id));
+        unwrap(await ctx.messages.hideRange(session.id, m1.seq, m1.seq));
 
         const forked = unwrap(await ctx.messages.fork(session.id, m2.id));
         const forkedMsgs = outcomeValue(await ctx.messages.listBySession(forked.id));
@@ -301,7 +302,7 @@ describe("Message visibility", () => {
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("2")));
 
-        unwrap(await ctx.messages.hide(m1.id));
+        unwrap(await ctx.messages.hideRange(session.id, m1.seq, m1.seq));
 
         // copy 只落占位（不复制数据），hidden 状态随后台链 resumeCopies 带过去。
         const copy = unwrap(await ctx.sessions.copy(session.id));

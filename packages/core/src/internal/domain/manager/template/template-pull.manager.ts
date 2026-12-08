@@ -4,7 +4,7 @@
  * global → project 的模板拉取链已随全局文件管理器迭代拆除；本服务仅保留
  * project → session 的初始化链（{@link initializeSessionWorkspace}）。
  *
- * @module service/template/impl/template-pull.service
+ * @module domain/manager/template/template-pull
  */
 
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
@@ -16,12 +16,11 @@ import { SessionWorkspaceInit } from "@/internal/domain/manager/template/initial
 import { SessionWorkspacePush } from "@/internal/domain/manager/template/push-session-workspace.manager.js";
 import { SessionPromptCaches } from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 import { SessionKkvServiceFactory } from "@/internal/bootstrap/session-kkv/create-session-kkv-service.js";
-import type { TemplatePullService } from "../port.js";
 
 /**
  * Default template pull: replace session subtree from project template.
  */
-export class DefaultTemplatePullService implements TemplatePullService {
+export class DefaultTemplatePullService {
     constructor(private readonly conn: TdbcConnection) {}
 
     /** nm-style: keep-public — TemplatePullService 端口方法；chat session.service 单点消费。 */

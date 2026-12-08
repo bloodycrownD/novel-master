@@ -19,7 +19,7 @@ import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqli
 import {  SqliteWorkplaceRepository  } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import {  SqliteSmartSortRuleRepository  } from "@/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
 import {  SmartSortRuleCompiler  } from "@/internal/domain/component/smart-sort-rule/compile-smart-sort-rule.js";
-import {  DefaultWorkplaceService  } from "@/api/service/workplace/impl/workplace.service.js";
+import {  WorkplaceManager  } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import {  WorkplaceViewCache  } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -69,7 +69,7 @@ function createSpyingWorkplaceService(conn: import("@novel-master/core").TdbcCon
     };
 
     const smartRepo = new SqliteSmartSortRuleRepository(conn);
-    const wt = new DefaultWorkplaceService({
+    const wt = new WorkplaceManager({
         conn,
         rootPath,
         vfs,

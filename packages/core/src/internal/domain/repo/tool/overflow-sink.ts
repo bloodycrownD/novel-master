@@ -24,9 +24,11 @@
  * @module domain/repo/tool/overflow-sink
  */
 
-import type { SessionKkvService } from "@/internal/domain/model/session-kkv/session-kkv.js";
-import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
+import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
+import type { AppError } from "@/internal/errors/app-error.js";
+import type { Result } from "@/internal/errors/either.js";
+import type { SetDirRuleInput, WorkplaceDirRule } from "@/internal/domain/model/workplace/workplace-types.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
 import { RuleSnapshotCodec } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import { ImportDirRules } from "@/internal/domain/component/vfs/import-dir-rules.js";
@@ -42,6 +44,18 @@ import { LogFactory } from "@/internal/infra/log/logger.js";
 const log = LogFactory.create("tool.overflow-sink");
 
 /**
+ * 目录规则读写切片（`WorkplaceService` 形状收窄到本模块需要的两个成员，就地
+ * 结构化定义——repo 层不引 manager / api 服务形状）。实现宿主是
+ * manager/workplace/workplace.manager.ts，装配点注入完整 manager 时结构兼容。
+ */
+interface WorkplaceRuleSink {
+    /** 拉取根子树内全部目录规则行（一次取全量、内存求差集用）。 */
+    listDirRules(): Promise<WorkplaceDirRule[]>;
+    /** 写入一条目录规则（缺省字段即默认启用）。 */
+    setDirRule(input: SetDirRuleInput): Promise<Result<void, AppError>>;
+}
+
+/**
  * sink 与写后配套动作读取的运行时上下文切片（`BuiltinToolContext` 的窄化，
  * 就地结构化定义——repo 层不引 manager）。装配点传入完整 ctx 时结构兼容。
  */
@@ -51,8 +65,8 @@ export interface OverflowSinkContext {
     readonly vfs: Pick<VfsService, "write">;
     /** 可选：落盘 / write 成功后 upsert `file_cache` `full:{path}`。 */
     readonly sessionKkv?: Pick<SessionKkvService, "set">;
-    /** 可选：为新建目录链补默认目录规则行。 */
-    readonly workplace?: Pick<WorkplaceService, "setDirRule" | "listDirRules">;
+    /** 可选：为新建目录链补默认目录规则行（见 {@link WorkplaceRuleSink}）。 */
+    readonly workplace?: WorkplaceRuleSink;
 }
 
 /** 落盘子目录段（会话 workplace 根下的相对段；绝对落点由 sink 内拼装）。 */

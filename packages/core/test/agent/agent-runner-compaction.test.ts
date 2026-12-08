@@ -19,7 +19,7 @@ import type { MessageService } from "../../src/api/service/chat/port.js";
 import {  AgentDefinition  } from "@novel-master/core/agent";
 import {  type CreateAgentRunnerDeps  } from "../../src/internal/bootstrap/agent/agent-service-factory.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import type { ModelRequestService } from "@novel-master/core/provider";
+import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
 import type { VfsService } from "@novel-master/core/vfs";
 
@@ -128,7 +128,7 @@ function mockToolCtx(vfs: VfsService): BuiltinToolContext {
 
 function createMockModel(
     responses: LlmChatResult[],
-): ModelRequestService & { callCount: () => number } {
+): Pick<DefaultModelRequestService, "request"> & { callCount: () => number } {
     let calls = 0;
     return {
         callCount: () => calls,
@@ -138,7 +138,8 @@ function createMockModel(
             if (r == null) {
                 throw new Error("Unexpected extra model request");
             }
-      return Result.ok(r);
+
+      return Result.ok(r);
         }),
     };
 }

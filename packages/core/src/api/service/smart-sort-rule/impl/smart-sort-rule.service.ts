@@ -1,5 +1,5 @@
 /**
- * Default smart sort rule service（变更点 4：CRUD / 排序 / 预览 / 重置进 manager/smart-sort-rule）。
+ * Default smart sort rule service（变更点 4：CRUD / 排序 / 重置进 manager/smart-sort-rule）。
  *
  * @module domain/manager/smart-sort-rule/smart-sort-rule.service
  */
@@ -12,8 +12,8 @@ import { SmartSortRuleIo, type SmartSortRuleBundleDocument } from "@/internal/do
 import { SmartSortRule, type SmartSortCaptureKind } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule.js";
 import { SmartSortRuleSchema, type CreateSmartSortRuleInput, type UpdateSmartSortRuleInput } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule.schema.js";
 import type { SmartSortRuleRepository } from "@/internal/domain/repo/smart-sort-rule/port/smart-sort-rule.port.js";
-import { SmartSort, type CompiledSmartSortRule, type SmartSortKeyCache } from "@/internal/domain/component/workplace/smart-sort.js";
-import type { SmartSortRuleMoveTarget, SmartSortRulePreviewDraft, SmartSortRulePreviewLine, SmartSortRulePreviewResult } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-service-types.js";
+import type { CompiledSmartSortRule } from "@/internal/domain/component/workplace/smart-sort.js";
+import type { SmartSortRuleMoveTarget } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-service-types.js";
 import type { SmartSortRuleService } from "../port.js";
 
 /** resetDefaults 重灌用的内置 seed 行（结构兼容 bootstrap 常量）。 */
@@ -353,51 +353,7 @@ export class DefaultSmartSortRuleService implements SmartSortRuleService {
         });
     }
 
-    /** nm-style: keep-public — SmartSortRuleService 端口方法；CLI `sort-rule preview` 单点消费。 */
-    async previewSort(names: readonly string[], draftRules?: readonly SmartSortRulePreviewDraft[]): Promise<Result<SmartSortRulePreviewResult, AppError>> {
-        let compiled: readonly CompiledSmartSortRule[];
-        if (draftRules !== undefined) {
-            const compiledDrafts: CompiledSmartSortRule[] = [];
-            for (const draft of draftRules) {
-                const compiledRule = SmartSortRuleCompiler.compile({
-                    ruleId: draft.ruleId,
-                    name: draft.name,
-                    pattern: draft.pattern,
-                    flags: draft.flags,
-                    captureKind: draft.captureKind ?? "smart",
-                    description: null,
-                    enabled: true,
-                    sortOrder: 0,
-                    createdAtMs: 0,
-                    updatedAtMs: 0,
-                });
-                if (!compiledRule.ok) return Result.err(compiledRule.error);
-                compiledDrafts.push(compiledRule.value);
-            }
-            compiled = compiledDrafts;
-        } else {
-            const listed = await this.listCompiledRules();
-            if (!listed.ok) return Result.err(listed.error);
-            compiled = listed.value;
-        }
-        const lines: SmartSortRulePreviewLine[] = names.map((name) => {
-            const detail = SmartSort.extractSortKeyDetail(name, compiled);
-            return {
-                name,
-                matchedRuleId: detail?.ruleId ?? null,
-                nums: detail?.nums ?? null,
-            };
-        });
-        const cache: SmartSortKeyCache = new Map();
-        for (const name of names) {
-            if (!cache.has(name)) {
-                cache.set(name, SmartSort.extractSortKey(name, compiled));
-            }
-        }
-        const sortedNames = [...names].sort((a, b) => SmartSort.compareBasenames(a, b, "asc", cache));
-        return Result.ok({ lines, sortedNames });
-    }
-
+    /** nm-style: keep-public — SmartSortRuleService 端口方法；WorkplaceServiceFactory 懒加载 smart 规则的单点消费。 */
     /** 启用规则逐条预编译；任一编译失败（存量数据违约）经 `Result.err` 原样接力。 */
     async listCompiledRules(): Promise<Result<CompiledSmartSortRule[], AppError>> {
         const rules = await this.rules().listOrdered();

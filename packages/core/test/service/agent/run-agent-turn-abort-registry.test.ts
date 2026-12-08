@@ -19,20 +19,38 @@ import {  TextBlocks  } from "@novel-master/core/chat";
 import {  AgentServiceFactory, AgentTurnRunner, type AgentDefinition  } from "@novel-master/core/agent";
 import {  type AgentTurnRuntimePort  } from "../../../src/api/service/agent/impl/run-agent-turn.service.js";
 import {  type LlmChatResult, type LlmStreamEvent  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
-import type { ModelRequestService, ModelRequestOptions } from "@/api/service/provider/port.js";
+import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
 import type { AbortScope } from "@/internal/domain/component/abort/abort-scope.js";
-import type { AgentAbortRegistry } from "@/api/service/agent/port.js";
-import type { AgentStreamRegistry, AgentStreamRegistryHandle } from "@/api/service/agent/port.js";
-import type { SkillService } from "@/api/service/skills/port.js";
+import type { AgentAbortRegistry } from "@/internal/infra/abort/agent-abort-registry.js";
+import type { AgentStreamRegistry, AgentStreamRegistryHandle } from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import {  AppError, AppErrorOps  } from "@/internal/errors/app-error.js";
-import type { UserVfsTurnService } from "@/api/service/chat/port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
+
+import {  DefaultSessionManager  } from "@/internal/domain/manager/chat/session.manager.js";
+import {  SqliteProjectRepository  } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import {  SqliteSessionRepository  } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+
+/** createSubSession 仅管理器有（门面已删）：直构 manager/chat 会话管理器（与 test/chat 同款）。 */
+function sessionManagerFor(ctx: ReturnType<typeof getNovelMasterTestContext>): DefaultSessionManager {
+    return new DefaultSessionManager({
+        conn: ctx.conn,
+        projects: new SqliteProjectRepository(ctx.conn),
+        sessions: new SqliteSessionRepository(ctx.conn),
+        messages: new SqliteMessageRepository(ctx.conn),
+        vfs: new SqliteVfsEntryRepository(ctx.conn),
+        state: ctx.state,
+        agentRegistry: ctx.agentRegistry,
+    });
+}
+
 
 const TEST_SAVED_MODEL_ID = "00000000-0000-4000-8000-0000000000a4";
 const PROJECT_MODEL_ID = "00000000-0000-4000-8000-0000000000a5";
@@ -77,14 +95,14 @@ function countingStreamRegistry(): {
 }
 
 /**
- * 可卡门的 skills 工厂：返回的 SkillService 只实现 `effectiveSkills`
+ * 可卡门的 skills 工厂：返回的技能窄切片只实现 `effectiveSkills`
  * （`assembleSkillsToolContext` 唯一会调的方法），并在其中挂一道 gate。
  *
  * 观测面选它而不是「toolsCtx 有没有 skills」：`effectiveSkills` 才是前奏里
  * 真正读 KKV / 解析技能目录的 IO 点，「停在这里 ⇒ effectiveSkills 调 0 次」
  * 才是有牙齿的断言。
  */
-function gatedSkills(opts: { readonly onEnter: () => void; readonly gate: Promise<void> }): { readonly factory: () => SkillService; readonly calls: () => number } {
+function gatedSkills(opts: { readonly onEnter: () => void; readonly gate: Promise<void> }): { readonly factory: AgentTurnRuntimePort["skills"]; readonly calls: () => number } {
     let calls = 0;
     return {
         factory: () =>
@@ -96,7 +114,7 @@ function gatedSkills(opts: { readonly onEnter: () => void; readonly gate: Promis
                     await opts.gate;
                     return Result.ok([]) as never;
                 },
-            } as unknown as SkillService),
+            } as unknown as ReturnType<NonNullable<AgentTurnRuntimePort["skills"]>>),
         calls: () => calls,
     };
 }
@@ -108,12 +126,6 @@ const childAgentDef: AgentDefinition = {
     model: PROJECT_MODEL_ID,
     mode: "subagent",
 };
-
-function mockUserVfsTurn(): UserVfsTurnService {
-    return {
-        executeOp: async () => ({ ok: true }),
-    };
-}
 
 /** 构造一轮 task tool_use 的 model 响应。 */
 function taskToolUseResponse(toolUseId: string): LlmChatResult {
@@ -154,7 +166,7 @@ interface ScriptedModelOptions {
     readonly onCall?: Record<number, () => void>;
 }
 
-function scriptedModel(opts: ScriptedModelOptions): ModelRequestService {
+function scriptedModel(opts: ScriptedModelOptions): Pick<DefaultModelRequestService, "request"> {
     let calls = 0;
     return {
         request: async (_savedModelId: string, _userContent: string, _options?: ModelRequestOptions): Promise<Result<LlmChatResult, AppError>> => {
@@ -173,7 +185,7 @@ function scriptedModel(opts: ScriptedModelOptions): ModelRequestService {
 function makeRuntime(
     ctx: ReturnType<typeof getNovelMasterTestContext>,
     args: {
-        readonly modelRequests: ModelRequestService;
+        readonly modelRequests: Pick<DefaultModelRequestService, "request">;
         readonly abortRegistry: AgentAbortRegistry;
     }
 ): AgentTurnRuntimePort {
@@ -186,8 +198,7 @@ function makeRuntime(
         },
         agentRegistry: registry,
         agentAbortRegistry: args.abortRegistry,
-        projects: ctx.projects,
-        messages: ctx.messages,
+        messages: ctx.messages as AgentTurnRuntimePort["messages"],
         messageCheckpoint: ctx.messageCheckpoint,
         modelRequests: args.modelRequests,
         savedModelRepo: {
@@ -234,8 +245,7 @@ function makeRuntime(
                     displayByPath: new Map(),
                 }),
             } as ReturnType<AgentTurnRuntimePort["workplace"]>),
-        userVfsTurn: mockUserVfsTurn(),
-        sessions: ctx.sessions,
+        sessions: sessionManagerFor(ctx),
     };
 }
 
@@ -358,8 +368,9 @@ describe("runChildAgent abort registry 注册 / 父级联（T-R2 / T-A4）", () 
 
         const runtime = makeRuntime(ctx, { modelRequests, abortRegistry });
         // 包一层 sessions.createSubSession 捕获 childSessionId（保留其他方法不变）。
-        const originalCreateSubSession = ctx.sessions.createSubSession.bind(ctx.sessions);
-        runtime.sessions = new Proxy(ctx.sessions, {
+        const sessionsManager = sessionManagerFor(ctx);
+        const originalCreateSubSession = sessionsManager.createSubSession.bind(sessionsManager);
+        runtime.sessions = new Proxy(sessionsManager, {
             get(target, prop, receiver) {
                 if (prop === "createSubSession") {
                     // 错误通道迁移二期：createSubSession 返回 Result——解包后再捕获 id。
@@ -435,8 +446,9 @@ describe("runChildAgent abort registry 注册 / 父级联（T-R2 / T-A4）", () 
         const session = unwrap(await ctx.sessions.create(project.id, "S-A4"));
 
         const runtime = makeRuntime(ctx, { modelRequests, abortRegistry });
-        const originalCreateSubSession = ctx.sessions.createSubSession.bind(ctx.sessions);
-        runtime.sessions = new Proxy(ctx.sessions, {
+        const sessionsManager = sessionManagerFor(ctx);
+        const originalCreateSubSession = sessionsManager.createSubSession.bind(sessionsManager);
+        runtime.sessions = new Proxy(sessionsManager, {
             get(target, prop, receiver) {
                 if (prop === "createSubSession") {
                     // 错误通道迁移二期：createSubSession 返回 Result——解包后再捕获 id。
@@ -503,7 +515,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
 
         const abortRegistry = AgentServiceFactory.createAbortRegistry();
         let modelCalls = 0;
-        const modelRequests: ModelRequestService = {
+        const modelRequests: Pick<DefaultModelRequestService, "request"> = {
             request: async () => {
                 modelCalls += 1;
                 return Result.ok(textDoneResponse("停止生效时不该走到这里"));
@@ -584,7 +596,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
 
         const abortRegistry = AgentServiceFactory.createAbortRegistry();
         let modelCalls = 0;
-        const modelRequests: ModelRequestService = {
+        const modelRequests: Pick<DefaultModelRequestService, "request"> = {
             request: async () => {
                 modelCalls += 1;
                 return Result.ok(textDoneResponse("组装期间停止不该走到模型"));
@@ -671,7 +683,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         const abortRegistry = AgentServiceFactory.createAbortRegistry();
         let modelCalls = 0;
         let backfillCalls = 0;
-        const modelRequests: ModelRequestService = {
+        const modelRequests: Pick<DefaultModelRequestService, "request"> = {
             request: async () => {
                 modelCalls += 1;
                 return Result.ok(textDoneResponse("入口就停了，不该走到这里"));
@@ -732,7 +744,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
 
         const abortRegistry = AgentServiceFactory.createAbortRegistry();
         let modelCalls = 0;
-        const modelRequests: ModelRequestService = {
+        const modelRequests: Pick<DefaultModelRequestService, "request"> = {
             request: async () => {
                 modelCalls += 1;
                 return Result.ok(textDoneResponse("停止生效时不该走到这里"));
@@ -824,7 +836,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
 
         const abortRegistry = AgentServiceFactory.createAbortRegistry();
         let modelCalls = 0;
-        const modelRequests: ModelRequestService = {
+        const modelRequests: Pick<DefaultModelRequestService, "request"> = {
             request: async () => {
                 modelCalls += 1;
                 return Result.ok(textDoneResponse("停止生效时不该走到这里"));
@@ -886,7 +898,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
 
         const abortRegistry = AgentServiceFactory.createAbortRegistry();
         let modelCalls = 0;
-        const modelRequests: ModelRequestService = {
+        const modelRequests: Pick<DefaultModelRequestService, "request"> = {
             request: async () => {
                 modelCalls += 1;
                 return Result.ok(textDoneResponse("停止生效时不该走到这里"));
@@ -972,7 +984,7 @@ describe("流式超时收敛后的 registry 自愈（T-T6 / llm-stream-timeout�
         // 随后以流中断超时收敛上抛（模拟传输层 watchdog 兜底后的状态）。
         let firstRunSawRegistered = false;
         let calls = 0;
-        const modelRequests: ModelRequestService = {
+        const modelRequests: Pick<DefaultModelRequestService, "request"> = {
             request: async () => {
                 calls += 1;
                 if (calls === 1) {
@@ -1031,7 +1043,7 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         await ensureDefaultAgentModel(ctx);
 
         const abortRegistry = AgentServiceFactory.createAbortRegistry();
-        const modelRequests: ModelRequestService = {
+        const modelRequests: Pick<DefaultModelRequestService, "request"> = {
             request: async () => {
                 throw new Error("检查点命中不该发模型请求");
             },
@@ -1094,7 +1106,7 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         await ensureDefaultAgentModel(ctx);
 
         const abortRegistry = AgentServiceFactory.createAbortRegistry();
-        const modelRequests: ModelRequestService = {
+        const modelRequests: Pick<DefaultModelRequestService, "request"> = {
             request: async () => {
                 throw new Error("检查点命中不该发模型请求");
             },
@@ -1153,7 +1165,7 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         await ensureDefaultAgentModel(ctx);
 
         const abortRegistry = AgentServiceFactory.createAbortRegistry();
-        const modelRequests: ModelRequestService = {
+        const modelRequests: Pick<DefaultModelRequestService, "request"> = {
             request: async () => {
                 throw new Error("前奏就炸了，不该走到模型");
             },
@@ -1211,7 +1223,7 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         await ensureDefaultAgentModel(ctx);
 
         const abortRegistry = AgentServiceFactory.createAbortRegistry();
-        const modelRequests: ModelRequestService = {
+        const modelRequests: Pick<DefaultModelRequestService, "request"> = {
             request: async () => {
                 throw new Error("模型侧炸了");
             },
@@ -1254,7 +1266,7 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         await ensureDefaultAgentModel(ctx);
 
         const abortRegistry = AgentServiceFactory.createAbortRegistry();
-        const modelRequests: ModelRequestService = {
+        const modelRequests: Pick<DefaultModelRequestService, "request"> = {
             request: async () => {
                 throw new Error("不该走到模型");
             },
@@ -1348,7 +1360,7 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
         let childSessionCreated = false;
 
         let modelCalls = 0;
-        const modelRequests: ModelRequestService = {
+        const modelRequests: Pick<DefaultModelRequestService, "request"> = {
             request: async () => {
                 modelCalls += 1;
                 // 子 run 从未起步 ⇒ 这里的两次调用都属于主 agent（第 0 次发起 task，
@@ -1370,8 +1382,9 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
         const streams = countingStreamRegistry();
         runtime.streamRegistry = streams.registry;
 
-        const originalCreateSubSession = ctx.sessions.createSubSession.bind(ctx.sessions);
-        runtime.sessions = new Proxy(ctx.sessions, {
+        const sessionsManager = sessionManagerFor(ctx);
+        const originalCreateSubSession = sessionsManager.createSubSession.bind(sessionsManager);
+        runtime.sessions = new Proxy(sessionsManager, {
             get(target, prop, receiver) {
                 if (prop === "createSubSession") {
                     // 错误通道迁移二期：createSubSession 返回 Result——解包后再捕获 id。
@@ -1458,7 +1471,7 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
         const seenChildIds: string[] = [];
 
         let modelCalls = 0;
-        const modelRequests: ModelRequestService = {
+        const modelRequests: Pick<DefaultModelRequestService, "request"> = {
             request: async () => {
                 modelCalls += 1;
                 if (modelCalls > 1) {
@@ -1478,8 +1491,9 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
         runtime.streamRegistry = streams.registry;
 
         // 子会话刚创建、runChildAgent 尚未进入时，停**父**会话。
-        const originalCreateSubSession = ctx.sessions.createSubSession.bind(ctx.sessions);
-        runtime.sessions = new Proxy(ctx.sessions, {
+        const sessionsManager = sessionManagerFor(ctx);
+        const originalCreateSubSession = sessionsManager.createSubSession.bind(sessionsManager);
+        runtime.sessions = new Proxy(sessionsManager, {
             get(target, prop, receiver) {
                 if (prop === "createSubSession") {
                     // 错误通道迁移二期：createSubSession 返回 Result——解包后再捕获 id。

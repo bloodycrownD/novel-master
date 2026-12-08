@@ -6,7 +6,7 @@
 
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
-import type { SessionKkvService } from "@/internal/domain/model/session-kkv/session-kkv.js";
+import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 
 /** Session KKV service 工厂集合。 */
 export const SessionKkvServiceFactory = {

@@ -13,7 +13,8 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
-import {  RevisionAwareVfsService  } from "../../src/api/service/vfs/impl/revision-aware-vfs.service.js";
+import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
+import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  AppError, AppErrorOps  } from "../../src/internal/errors/app-error.js";
 import {  Result  } from "../../src/internal/errors/either.js";
 import {  VfsErrorForUser  } from "../../src/internal/domain/component/vfs/format-vfs-error-for-user.js";
@@ -141,7 +142,7 @@ describe("VFS entry name validation (service)", () => {
             // rename 走 RevisionAware（Step 4 起 rename 链按 §3.2 契约发 source='rename'
             // 版本行，须注入绕开 pack member 语句的 content store——G-9 窗口）
             const renamed = "/第 3 章【终稿】.txt";
-            const revVfs = new RevisionAwareVfsService(conn, vfs, { contentStore: store });
+            const revVfs = new RevisionAwareVfsService(conn, new VfsManager(new SqliteVfsEntryRepository(conn, store)), { contentStore: store });
             unwrap(await revVfs.renamePath(zh, renamed));
             assert.equal(unwrap(await vfs.read(renamed)).content, "内容");
 

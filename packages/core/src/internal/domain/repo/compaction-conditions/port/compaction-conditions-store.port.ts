@@ -14,5 +14,4 @@ export interface CompactionConditionsStore {
     getConditions(): Promise<Result<CompactionConditions | null, AppError>>;
     /** 端口无失败位、apps set 路径按异常收口：schema 违约在写入口仍 throw。 */
     setConditions(conditions: CompactionConditions): Promise<void>;
-    clearConditions(): Promise<void>;
 }

@@ -46,6 +46,16 @@ export { ChatMessage } from "../internal/domain/component/chat/message/chat-mess
 export type { ChatMessageKey } from "../internal/domain/component/chat/i18n/keys.js";
 export { ChatServiceFactory } from "../internal/bootstrap/chat/chat-service-factory.js";
 export type { ChatServicesSessionDeps } from "../internal/bootstrap/chat/chat-service-factory.js";
+// —— agent run 时段的 runtime 管理器类型（阶段二对外别名，成组转出）——
+// run-agent-turn 的 runtime 端口在阶段二收窄到管理器：会话建子会话（createSubSession）
+// 与压缩执行（listMessageHeadersBySession / listBySessionFromSeq）走管理器独有方法。
+// 两端 runtime 装配的 sessions / messages 字段以这两个别名声明（值由
+// ChatServiceFactory.createBundle 产出的管理器实例承担）；实现类名
+// DefaultSessionManager / DefaultMessageManager 留在 internal，应用只认别名。
+export type SessionRuntimeSlice =
+    import("../internal/domain/manager/chat/session.manager.js").DefaultSessionManager;
+export type MessageRuntimeSlice =
+    import("../internal/domain/manager/chat/message.manager.js").DefaultMessageManager;
 // 归属例外（check-public-ownership）：VFS 工具卡路径解析，desktop/mobile
 // 的 transcript 消费方都在 chat 门面取（domain/tool 无独立出口）。
 export { VfsToolFilePath } from "../internal/domain/component/tool/vfs-tool-file-path.js";

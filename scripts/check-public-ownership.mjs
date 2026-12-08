@@ -145,6 +145,82 @@ const EXCEPTIONS = [
     symbols: ["SlidingTokenRate", "TokenRateSampler", "SLIDING_TOKEN_RATE_WINDOW_MS"],
     why: "速率滑窗是通用纯件（变更点 5 拍板进 component/common），消费方在 format 组装链，公开出口随 format 门面",
   },
+  // —— 装配链存量登记（api/internal 重组 7d3aa79bb 既定布局，2026-12-08 服务降级阶段一收口补登）：
+  // 工厂与装配类型住 internal/bootstrap（demotion-decisions 裁定六：bootstrap 是组装起点，
+  // 调用服务与工厂装配），对外语义域随各门面——定义处与语义域分离，同 BUILTIN_SKILL_NAMES 先例。
+  // 以下 15 个符号是重组后桶转出工厂的全部存量；新增 bootstrap 转出仍会红，须另行登记或回门面。
+  {
+    barrel: "agent",
+    domains: ["bootstrap"],
+    symbols: ["AgentServiceFactory"],
+    why: "工厂住 bootstrap 装配链（裁定六：bootstrap 是组装起点），语义域随 agent 门面；api/internal 重组既定布局，存量登记",
+  },
+  {
+    barrel: "chat",
+    domains: ["bootstrap"],
+    symbols: ["ChatServiceFactory", "ChatServicesSessionDeps"],
+    why: "工厂与装配依赖类型住 bootstrap 装配链（裁定六），语义域随 chat 门面；api/internal 重组既定布局，存量登记",
+  },
+  {
+    barrel: "compaction",
+    domains: ["bootstrap"],
+    symbols: ["CompactionFactory", "CompactionConditionEvaluator"],
+    why: "工厂与求值器住 bootstrap 装配链（裁定六），语义域随 compaction 门面；api/internal 重组既定布局，存量登记",
+  },
+  {
+    barrel: "kkv",
+    domains: ["bootstrap"],
+    symbols: ["createKkvService"],
+    why: "工厂住 bootstrap 装配链（裁定六），语义域随 kkv 门面；api/internal 重组既定布局，存量登记",
+  },
+  {
+    barrel: "message-checkpoint",
+    domains: ["bootstrap"],
+    symbols: ["MessageCheckpointFactory"],
+    why: "工厂住 bootstrap 装配链（裁定六；降级后 create/createRollback 返回 manager 类），语义域随 message-checkpoint 门面；api/internal 重组既定布局，存量登记",
+  },
+  {
+    barrel: "provider",
+    domains: ["bootstrap"],
+    symbols: ["ProviderServiceFactory", "ProviderServiceBundle"],
+    why: "工厂与 bundle 类型住 bootstrap 装配链（裁定六），语义域随 provider 门面；api/internal 重组既定布局，存量登记",
+  },
+  {
+    barrel: "session-fs",
+    domains: ["bootstrap"],
+    symbols: ["SessionFsServiceFactory"],
+    why: "工厂住 bootstrap 装配链（裁定六），语义域随 session-fs 门面；api/internal 重组既定布局，存量登记",
+  },
+  {
+    barrel: "session-kkv",
+    domains: ["bootstrap"],
+    symbols: ["SessionKkvServiceFactory"],
+    why: "工厂住 bootstrap 装配链（裁定六），语义域随 session-kkv 门面；api/internal 重组既定布局，存量登记",
+  },
+  {
+    barrel: "session-run-state",
+    domains: ["bootstrap"],
+    symbols: ["createSessionRunStateService"],
+    why: "工厂函数住 bootstrap 装配链（裁定六），语义域随 session-run-state 门面；api/internal 重组既定布局，存量登记",
+  },
+  {
+    barrel: "skills",
+    domains: ["bootstrap"],
+    symbols: ["SkillsServiceFactory"],
+    why: "工厂住 bootstrap 装配链（裁定六），语义域随 skills 门面；与上方 BUILTIN_SKILL_NAMES 同属 bootstrap 定义处登记",
+  },
+  {
+    barrel: "smart-sort-rule",
+    domains: ["bootstrap"],
+    symbols: ["SmartSortRuleServiceFactory"],
+    why: "工厂住 bootstrap 装配链（裁定六），语义域随 smart-sort-rule 门面；api/internal 重组既定布局，存量登记",
+  },
+  {
+    barrel: "workplace",
+    domains: ["bootstrap"],
+    symbols: ["WorkplaceServiceFactory"],
+    why: "工厂住 bootstrap 装配链（裁定六），语义域随 workplace 门面；api/internal 重组既定布局，存量登记",
+  },
 ];
 
 const DOMAIN_LAYERS = ["model", "component", "repo", "manager"];

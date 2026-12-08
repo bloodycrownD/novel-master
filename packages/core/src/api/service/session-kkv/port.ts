@@ -5,7 +5,7 @@
  */
 
 export { SessionKkvServiceFactory } from "../../../internal/bootstrap/session-kkv/create-session-kkv-service.js";
-export type { SessionKkvService } from "../../../internal/domain/model/session-kkv/session-kkv.js";
+export type { SessionKkvService } from "../../../internal/domain/repo/session-kkv/port/session-kkv.port.js";
 export {
     SESSION_KKV_DOMAIN_FILE_CACHE,
     SESSION_KKV_DOMAIN_RULE_SNAPSHOT,

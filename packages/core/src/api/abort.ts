@@ -13,3 +13,4 @@ export { ABORT_KEY } from "../internal/domain/component/abort/abort-key.js";
 export { AbortScopeFactory } from "../internal/domain/component/abort/create-abort-scope.js";
 export { AbortError } from "../internal/infra/abort/create-abort-error.js";
 export { AbortRegistryFactory, AbortRegistry } from "../internal/domain/component/abort/abort-registry.js";
+export type { AgentAbortRegistry } from "../internal/infra/abort/agent-abort-registry.js";

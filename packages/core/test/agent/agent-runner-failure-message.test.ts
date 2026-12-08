@@ -26,7 +26,7 @@ import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-ab
 import {  EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, SimpleEventBus, type AgentRunFailedPayload, type  AgentRunFinishedPayload  } from "@novel-master/core/events";
 import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import {  type ModelRequestService  } from "@novel-master/core/provider";
+import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
 import {  AppError, AppErrorOps  } from "../../src/internal/errors/app-error.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
@@ -120,7 +120,7 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         const session = new InMemoryAgentSession();
         await session.append("user", TextBlocks.of("go"));
 
-        const model: ModelRequestService = {
+        const model: Pick<DefaultModelRequestService, "request"> = {
             request: async () => {
                 throw new Error("网络连接失败");
             },
@@ -179,7 +179,7 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         await session.append("user", TextBlocks.of("go"));
 
         const controller = new AbortController();
-        const model: ModelRequestService = {
+        const model: Pick<DefaultModelRequestService, "request"> = {
             request: async () => {
                 controller.abort();
                 const err = new Error("aborted");
@@ -211,7 +211,7 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         const session = new InMemoryAgentSession();
         await session.append("user", TextBlocks.of("go"));
 
-        const model: ModelRequestService = {
+        const model: Pick<DefaultModelRequestService, "request"> = {
             request: async () => {
                 throw new Error("网络连接失败");
             },
@@ -244,7 +244,7 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         await session.append("user", TextBlocks.of("go"));
 
         let calls = 0;
-        const model: ModelRequestService = {
+        const model: Pick<DefaultModelRequestService, "request"> = {
             request: async () => {
                 calls += 1;
                 // 模拟传输层 watchdog 空闲超时收敛上抛（流中断，已有部分输出）
@@ -307,7 +307,7 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
             },
         ];
         let calls = 0;
-        const model: ModelRequestService = {
+        const model: Pick<DefaultModelRequestService, "request"> = {
             request: async () => {
                 const r = responses[calls];
                 calls += 1;
@@ -349,7 +349,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         const session = new InMemoryAgentSession();
         await session.append("user", TextBlocks.of("go"));
 
-        const model: ModelRequestService = {
+        const model: Pick<DefaultModelRequestService, "request"> = {
             request: async () => (Result.ok({ assistantText: "", blocks: [], raw: {} })),
         };
         const registry = new ToolRegistry();
@@ -393,7 +393,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         const session = new InMemoryAgentSession();
         await session.append("user", TextBlocks.of("go"));
 
-        const model: ModelRequestService = {
+        const model: Pick<DefaultModelRequestService, "request"> = {
             request: async () => (Result.ok({
                 assistantText: "  \n\t",
                 blocks: [{ type: "text", text: "  \n\t" }],
@@ -433,7 +433,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
             { assistantText: "", blocks: [], raw: {} },
         ];
         let calls = 0;
-        const model: ModelRequestService = {
+        const model: Pick<DefaultModelRequestService, "request"> = {
             request: async () => {
                 const r = responses[calls];
                 calls += 1;
@@ -466,7 +466,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         const session = new InMemoryAgentSession();
         await session.append("user", TextBlocks.of("go"));
 
-        const model: ModelRequestService = {
+        const model: Pick<DefaultModelRequestService, "request"> = {
             request: async () => (Result.ok({ assistantText: "", blocks: [], raw: {} })),
         };
         const registry = new ToolRegistry();
@@ -493,7 +493,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         const session = new InMemoryAgentSession();
         await session.append("user", TextBlocks.of("go"));
 
-        const model: ModelRequestService = {
+        const model: Pick<DefaultModelRequestService, "request"> = {
             request: async () => (Result.ok({
                 assistantText: "hello",
                 blocks: [{ type: "text", text: "hello" }],
@@ -527,7 +527,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         await session.append("user", TextBlocks.of("go"));
 
         const controller = new AbortController();
-        const model: ModelRequestService = {
+        const model: Pick<DefaultModelRequestService, "request"> = {
             request: async () => {
                 // 请求正常返回空 blocks，但 signal 已置 abort（provider 未透传中断）
                 controller.abort();

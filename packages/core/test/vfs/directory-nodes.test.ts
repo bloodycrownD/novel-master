@@ -3,7 +3,7 @@ import {  AppError  } from "@/internal/errors/app-error.js";
 import {  Result  } from "@/internal/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
+import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { VfsContentStore } from "../../src/internal/domain/repo/vfs/port/vfs-content-store.port.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
@@ -17,7 +17,7 @@ import {
 } from "../../src/internal/generated/schema/schema.generated.js";
 
 /**
- * VFS 目录节点行为定向测试（DefaultVfsService，统一路径形态）。
+ * VFS 目录节点行为定向测试（VfsManager，统一路径形态）。
  *
  * 不经 novel-master-fixture（import 链拉进 agent 域暂红文件，G-34）：自建内存库 +
  * canonical DDL。workplace 视图（buildListRows）断言不在此文件——规则域键形改造
@@ -66,13 +66,13 @@ function memoryContentStore(): VfsContentStore {
     };
 }
 
-async function openVfs(): Promise<{ conn: TdbcConnection; vfs: DefaultVfsService }> {
+async function openVfs(): Promise<{ conn: TdbcConnection; vfs: VfsManager }> {
     BetterSqlite3Register.register();
     const conn = await TdbcOpen.open("tdbc:sqlite:file::memory:", { driver: BETTER_SQLITE3_DRIVER_NAME, filename: ":memory:" });
     for (const sql of [...VFS_SCHEMA_STATEMENTS, ...VFS_REVISION_SCHEMA_STATEMENTS, ...VFS_CONTENT_BLOB_SCHEMA_STATEMENTS]) {
         await conn.execute(sql);
     }
-    return { conn, vfs: new DefaultVfsService(new SqliteVfsEntryRepository(conn, memoryContentStore())) };
+    return { conn, vfs: new VfsManager(new SqliteVfsEntryRepository(conn, memoryContentStore())) };
 }
 
 describe("VFS directory nodes", () => {

@@ -1,7 +1,7 @@
 /**
  * 默认角色卡导入：confirmed 门闸 + Phase A 路径校验 + Phase B 子树替换（对齐 ZIP）。
  *
- * @module domain/manager/vfs/character-card-import.service
+ * @module domain/manager/vfs/character-card-import
  */
 
 import {LiveHeadRevisionSeeder} from "@/internal/domain/manager/vfs/seed-live-head-revisions.manager.js";
@@ -35,7 +35,7 @@ import {SqliteMessageRepository} from "@/internal/domain/repo/chat/impl/sqlite-m
 import {
     SqliteMessageCheckpointRepository
 } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import type {SessionKkvService} from "@/internal/domain/model/session-kkv/session-kkv.js";
+import type {SessionKkvService} from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import {SessionPromptCaches} from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 import {VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK} from "@/internal/domain/component/vfs/vfs-import-chunk.js";
 import {ImportDirRuleEnsurer} from "@/internal/domain/manager/vfs/ensure-import-dir-rules.manager.js";
@@ -51,7 +51,7 @@ const WINDOWS_DRIVE_PATH = /^[a-zA-Z]:[\\/]/;
 /** @internal 导入事务回滚单测钩子；字段与 {@link VfsIoTestHook} 同源，缺字段时编译期报错 */
 export type CharacterCardImportTestHook = Pick<VfsIoTestHook, "throwOnInsertLogical" | "fixedShardSize" | "onBeforeDeletePrefix" | "disableFastPath" | "onFastPath" | "createWorkplaceRepo">;
 
-type DefaultCharacterCardImportServiceOptions = {
+type CharacterCardImportManagerOptions = {
     /** @internal import rollback tests only */
     readonly testHook?: CharacterCardImportTestHook;
     /**
@@ -73,12 +73,12 @@ type CardImportOptions = {
 };
 
 /** 内部协作对象：不再直接对外（VfsIoService 统一入口），旧方法签名保持。 */
-export class DefaultCharacterCardImportService {
+export class CharacterCardImportManager {
     private readonly testHook?: CharacterCardImportTestHook;
     private readonly backfillBaseline: boolean;
     private readonly sessionKkv?: SessionKkvService;
 
-    constructor(private readonly conn: TdbcConnection, private readonly repo: VfsEntryRepository, options: DefaultCharacterCardImportServiceOptions = {}) {
+    constructor(private readonly conn: TdbcConnection, private readonly repo: VfsEntryRepository, options: CharacterCardImportManagerOptions = {}) {
         this.testHook = options.testHook;
         this.backfillBaseline = options.backfillBaseline ?? true;
         this.sessionKkv = options.sessionKkv;

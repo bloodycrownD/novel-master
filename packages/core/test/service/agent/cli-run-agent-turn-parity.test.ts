@@ -19,9 +19,30 @@ import {  type AgentTurnRuntimePort  } from "../../../src/api/service/agent/impl
 import {  ChatServiceFactory, MessageMetadata, TextBlocks  } from "@novel-master/core/chat";
 import {  userVfsUnifiedToolTurnFlag  } from "@/internal/infra/config/user-vfs-unified-tool-turn.js";
 import {  SessionKkvServiceFactory  } from "../../../src/internal/bootstrap/session-kkv/create-session-kkv-service.js";
+import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
+
+import {  DefaultSessionManager  } from "@/internal/domain/manager/chat/session.manager.js";
+import {  SqliteProjectRepository  } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import {  SqliteSessionRepository  } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+
+/** createSubSession 仅管理器有（门面已删）：直构 manager/chat 会话管理器（与 test/chat 同款）。 */
+function sessionManagerFor(ctx: ReturnType<typeof getNovelMasterTestContext>): DefaultSessionManager {
+    return new DefaultSessionManager({
+        conn: ctx.conn,
+        projects: new SqliteProjectRepository(ctx.conn),
+        sessions: new SqliteSessionRepository(ctx.conn),
+        messages: new SqliteMessageRepository(ctx.conn),
+        vfs: new SqliteVfsEntryRepository(ctx.conn),
+        state: ctx.state,
+        agentRegistry: ctx.agentRegistry,
+    });
+}
+
 
 const TEST_SAVED_MODEL_ID = "00000000-0000-4000-8000-000000000088";
 const PROJECT_MODEL_ID = "00000000-0000-4000-8000-000000000089";
@@ -59,15 +80,13 @@ function makeRuntime(
     ctx: ReturnType<typeof getNovelMasterTestContext>,
     registry: ReturnType<typeof AgentServiceFactory.createRegistry>,
 ): AgentTurnRuntimePort {
-    const { userVfsTurn } = ChatServiceFactory.createUserVfsTurnBundle(ctx.conn);
     return {
         state: {
             getCurrentAgentId: () => ctx.state.getCurrentAgentId(),
             getCurrentModelId: async () => Result.ok(TEST_SAVED_MODEL_ID),
         },
         agentRegistry: registry,
-        projects: ctx.projects,
-        messages: ctx.messages,
+        messages: ctx.messages as AgentTurnRuntimePort["messages"],
         savedModelRepo: {
             // 错误通道迁移四期：findById 走 Result 通道（查不到 → Ok(null)，调用方降级）
             findById: async () => Result.ok(null),
@@ -78,7 +97,6 @@ function makeRuntime(
         compactionConditionEvaluator:
             undefined as unknown as AgentTurnRuntimePort["compactionConditionEvaluator"],
         eventOrchestrator: {} as AgentTurnRuntimePort["eventOrchestrator"],
-        userVfsTurn,
         sessionKkv: SessionKkvServiceFactory.create(ctx.conn),
         sessionVfs: (projectId, sessionId) => ctx.sessionVfs(projectId, sessionId),
         workplace: (_scope) =>
@@ -91,7 +109,7 @@ function makeRuntime(
                     displayByPath: new Map(),
                 }),
             }) as ReturnType<AgentTurnRuntimePort["workplace"]>,
-        sessions: ctx.sessions,
+        sessions: sessionManagerFor(ctx),
     };
 }
 
@@ -142,10 +160,8 @@ describe("cli-run-agent-turn parity", () => {
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         // 旧库残留 custom 配置——resolve 应忽略，走 session.agentId。
-        unwrap(await ctx.projects.updateAgentConfig(project.id, {
-            mode: "custom",
-            definition: customDefinition,
-        }));
+        // 项目智能体服务口已删（裁定一）：setup 直写仓储 JSON 种一行残留配置，断言意图不变（resolve 忽略它）。
+        await new SqliteProjectRepository(ctx.conn).updateAgentConfig(project.id, JSON.stringify({ mode: "custom", definition: customDefinition }), Date.now());
         const session = unwrap(await ctx.sessions.create(project.id, "S1"));
         unwrap(await ctx.sessions.updateSessionAgentConfig(session.id, {
             agentId: "global-agent",
@@ -174,6 +190,8 @@ describe("cli-run-agent-turn parity", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const runtime = makeRuntime(ctx, registry);
+        // userVfsTurn 已不在 runtime deps 面（VFS 写链路直用），用例内自取服务执行写操作。
+        const { userVfsTurn } = ChatServiceFactory.createUserVfsTurnBundle(ctx.conn);
 
         unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("模型回复")));
         const originalUser = unwrap(await ctx.messages.append(
@@ -181,7 +199,7 @@ describe("cli-run-agent-turn parity", () => {
             "user",
             TextBlocks.of("用户续跑"),
         ));
-        await runtime.userVfsTurn!.executeOp(
+        await userVfsTurn.executeOp(
             session.id,
             writeOp("/parity.md", "content"),
         );

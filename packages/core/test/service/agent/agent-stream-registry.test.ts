@@ -22,7 +22,7 @@ import {  TextBlocks  } from "@novel-master/core/chat";
 import {  SimpleEventBus  } from "@novel-master/core/events";
 import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
 import {  type BuiltinToolContext  } from "../../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import {  type ModelRequestService  } from "@novel-master/core/provider";
+import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
 import {  type VfsService  } from "@novel-master/core/vfs";
 import {  createMemorySessionKkv  } from "../../helpers/prompt-layout-test-helpers.js";
@@ -211,7 +211,7 @@ function scriptedModel(
         onStreamDelta?: (callIdx: number, ev: { type: "text-delta"; text: string }) => void;
         onRequestStart?: (callIdx: number) => void;
     } = {},
-): ModelRequestService & { callCount: () => number } {
+): Pick<DefaultModelRequestService, "request"> & { callCount: () => number } {
     let calls = 0;
     return {
         callCount: () => calls,

@@ -5,7 +5,7 @@
  */
 
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import type { AgentSession } from "@/internal/domain/model/agent/agent-session.js";
+import type { AgentSession } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import { CompositeConditionTrigger } from "@/internal/domain/component/compaction-conditions/composite-trigger.js";
 import { VisibleFloorTrigger } from "@/internal/domain/component/compaction-conditions/visible-floor.trigger.js";
 import { TokenRatioConditionTrigger } from "@/internal/domain/manager/compaction-conditions/token-ratio-trigger.manager.js";

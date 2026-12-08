@@ -31,13 +31,9 @@ export interface SessionRunStateSettleInput {
  *   不做 CoordinatedWrite；写通侧节流合并后调这里全量覆盖写。
  * - {@link listByStatuses} 供水合：`['starting','running']` 一批建 interrupted
  *   单元、`['settled']` 一批回填「上次生成」metrics 投影。
- * - 删除方法供会话/项目删除联动在删除事务内调用；不清理的话，孤儿
- *   starting/running 行会在重启水合时生成幽灵 interrupted 单元。
  * - fork / copy 会话**不**复制本表行。
  */
 export interface SessionRunStateService {
-    get(sessionId: string): Promise<SessionRunState | null>;
-
     /** UPSERT 覆盖写该会话的行（不存在则插入）。 */
     upsert(state: SessionRunState): Promise<void>;
 
@@ -52,16 +48,4 @@ export interface SessionRunStateService {
     listByStatuses(
         statuses: readonly SessionRunStatus[]
     ): Promise<SessionRunState[]>;
-
-    /** 删除该会话的行（会话删除联动），返回是否删到。 */
-    deleteBySession(sessionId: string): Promise<boolean>;
-
-    /** 删除该项目的全部行（项目删除级联），返回是否删到。 */
-    deleteByProject(projectId: string): Promise<boolean>;
-
-    /** 该项目下处于 starting / running 的行数。 */
-    countActiveByProject(projectId: string): Promise<number>;
-
-    /** 这批会话 id 里处于 starting / running 的行数（会话删除守卫的整树快路径）。 */
-    countActiveBySessionIds(sessionIds: readonly string[]): Promise<number>;
 }

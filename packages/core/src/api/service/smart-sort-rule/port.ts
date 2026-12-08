@@ -8,7 +8,7 @@
 import type { CompiledSmartSortRule } from "@/internal/domain/component/workplace/smart-sort.js";
 import type { SmartSortRule } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule.js";
 import type { SmartSortRuleBundleDocument } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-io.js";
-import type { SmartSortRuleMoveTarget, SmartSortRulePreviewDraft, SmartSortRulePreviewResult } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-service-types.js";
+import type { SmartSortRuleMoveTarget } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-service-types.js";
 import type { CreateSmartSortRuleInput, UpdateSmartSortRuleInput } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule.schema.js";
 import type { AppError } from "@/internal/errors/app-error.js";
 import type { Result } from "@/internal/errors/either.js";
@@ -53,13 +53,6 @@ export interface SmartSortRuleService {
 
     /** 删除 `builtin-%` 后重灌内置规则，用户规则不动。 */
     resetDefaults(): Promise<void>;
-
-    /**
-   * 排序测试（纯方法，D11）：给定规则集（缺省用库内启用规则）+ 文件名
-   * 列表，返回逐行命中明细与排序后顺序。草稿规则与库内存量规则的
-   * 编译失败都走 `Result.err`（四期起存量规则不再 throw）。
-   */
-    previewSort(names: readonly string[], draftRules?: readonly SmartSortRulePreviewDraft[]): Promise<Result<SmartSortRulePreviewResult, AppError>>;
 
     /** 启用规则按 sortOrder 预编译（workplace 排序输入）；编译失败走 `Result.err`。 */
     listCompiledRules(): Promise<Result<CompiledSmartSortRule[], AppError>>;

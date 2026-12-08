@@ -36,7 +36,7 @@ import { SqliteVfsEntryRepository } from "../../src/internal/domain/repo/vfs/imp
 import type { AgentRegistryService } from "../../src/api/service/agent/port.js";
 import type { MessageService } from "../../src/api/service/chat/port.js";
 import type { SessionService } from "../../src/api/service/chat/port.js";
-import type { ModelRequestOptions, ModelRequestService } from "../../src/api/service/provider/port.js";
+import type { DefaultModelRequestService, ModelRequestOptions } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import type { UserVfsTurnService } from "../../src/api/service/chat/port.js";
 import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix } from "../helpers/novel-master-fixture.js";
 import { unwrap, rejectsErr } from "../helpers/result-unwrap.js";
@@ -94,8 +94,11 @@ function makeTaskToolCtx(projectId: string, registry: AgentRegistryService, capt
 /** 一轮纯文本完成响应。 */
 const textDone = (text: string): LlmChatResult => ({ assistantText: text, blocks: [{ type: "text", text }], raw: {} });
 
+/** 端口已降级为 manager 类（private deps 名义类型）：mock 结构补齐 request 签名后桥接一次。 */
+type ScriptedModelRequestService = DefaultModelRequestService & { readonly toolsByCall: (readonly LlmToolDefinition[] | undefined)[] };
+
 /** 按调用序回放并记录每次 request 的 tools——task description 文案是预算过滤的断言缝。 */
-function scriptedToolsModel(responses: readonly LlmChatResult[]): ModelRequestService & { readonly toolsByCall: (readonly LlmToolDefinition[] | undefined)[] } {
+function scriptedToolsModel(responses: readonly LlmChatResult[]): ScriptedModelRequestService {
     const toolsByCall: (readonly LlmToolDefinition[] | undefined)[] = [];
     let calls = 0;
     return {
@@ -107,14 +110,14 @@ function scriptedToolsModel(responses: readonly LlmChatResult[]): ModelRequestSe
             if (r == null) throw new Error(`scriptedToolsModel: 第 ${calls - 1} 次调用无预设响应（responses.length=${responses.length}）`);
             return Result.ok(r);
         },
-    };
+    } as unknown as ScriptedModelRequestService;
 }
 
 function mockUserVfsTurn(): UserVfsTurnService {
     return { executeOp: async () => ({ ok: true }) };
 }
 
-function makeRuntime(ctx: ReturnType<typeof getNovelMasterTestContext>, modelRequests: ModelRequestService): AgentTurnRuntimePort {
+function makeRuntime(ctx: ReturnType<typeof getNovelMasterTestContext>, modelRequests: DefaultModelRequestService): AgentTurnRuntimePort {
     return {
         state: {
             getCurrentAgentId: () => ctx.state.getCurrentAgentId(),

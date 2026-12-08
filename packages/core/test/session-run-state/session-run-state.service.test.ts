@@ -13,6 +13,7 @@ import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  createSessionRunStateService  } from "../../src/internal/bootstrap/session-run-state/create-session-run-state-service.js";
+import {  SqliteSessionRunStateRepository  } from "../../src/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 import type { SessionRunState } from "../../src/internal/domain/model/session-run-state/session-run-state.js";
 import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -46,6 +47,8 @@ describe("SessionRunStateService", () => {
     it("UPSERT 原子覆盖：同 sessionId 二次写全列覆盖", async () => {
         const ctx = getNovelMasterTestContext();
         const svc = createSessionRunStateService(ctx.conn);
+        // get 已随服务端口死方法退役：断言改打同一仓储（工厂本就是 repo.get 的原样转发）。
+        const repo = new SqliteSessionRunStateRepository(ctx.conn);
         const sid = `upsert-${testIsolationSuffix()}`;
         const pid = `proj-${testIsolationSuffix()}`;
 
@@ -72,7 +75,7 @@ describe("SessionRunStateService", () => {
             })
         );
 
-        const row = unwrap(await svc.get(sid));
+        const row = unwrap(await repo.get(sid));
         assert.notEqual(row, null);
         assert.equal(row!.runId, "run-new");
         assert.equal(row!.status, "running");
@@ -120,6 +123,7 @@ describe("SessionRunStateService", () => {
     it("settled 行字段语义：settle 后 partial 清空、metrics 保留", async () => {
         const ctx = getNovelMasterTestContext();
         const svc = createSessionRunStateService(ctx.conn);
+        const repo = new SqliteSessionRunStateRepository(ctx.conn);
         const sid = `settle-${testIsolationSuffix()}`;
         const pid = `proj-${testIsolationSuffix()}`;
 
@@ -152,7 +156,7 @@ describe("SessionRunStateService", () => {
             updatedAtMs: 4000,
         });
 
-        const row = unwrap(await svc.get(sid));
+        const row = unwrap(await repo.get(sid));
         assert.notEqual(row, null);
         assert.equal(row!.status, "settled");
         assert.equal(row!.partialText, null);
@@ -180,12 +184,14 @@ describe("SessionRunStateService", () => {
     it("删行与按 session 删除：deleteBySession 生效且幂等", async () => {
         const ctx = getNovelMasterTestContext();
         const svc = createSessionRunStateService(ctx.conn);
+        // deleteBySession/get 已随服务端口死方法退役：改打同一仓储（工厂原样转发，语义不变）。
+        const repo = new SqliteSessionRunStateRepository(ctx.conn);
         const sid = `del-${testIsolationSuffix()}`;
         const pid = `proj-${testIsolationSuffix()}`;
         await svc.upsert(makeRow(sid, pid));
-        assert.equal(await svc.deleteBySession(sid), true);
-        assert.equal(unwrap(await svc.get(sid)), null);
-        assert.equal(await svc.deleteBySession(sid), false);
+        assert.equal(await repo.deleteBySession(sid), true);
+        assert.equal(unwrap(await repo.get(sid)), null);
+        assert.equal(await repo.deleteBySession(sid), false);
     });
 
     it("会话删除级联：含子会话的 run_state 行一并清理", async () => {
@@ -205,8 +211,9 @@ describe("SessionRunStateService", () => {
         // run_state 行在 delete 的标记事务里就地清掉，不等 purge
         unwrap(await ctx.sessions.delete([parent.id]));
 
-        assert.equal(unwrap(await svc.get(parent.id)), null);
-        assert.equal(unwrap(await svc.get(child.id)), null);
+        const repo = new SqliteSessionRunStateRepository(ctx.conn);
+        assert.equal(unwrap(await repo.get(parent.id)), null);
+        assert.equal(unwrap(await repo.get(child.id)), null);
     });
 
     it("项目删除级联：多会话项目的 run_state 行全清（有进行中的行时拒绝删除）", async () => {
@@ -222,14 +229,15 @@ describe("SessionRunStateService", () => {
         await svc.upsert(makeRow(sub.id, project.id, { status: "settled" }));
 
         assert.equal(unwrapErr(await ctx.projects.delete([project.id])).key, "PROJECT_BUSY");
-        assert.notEqual(await svc.get(sub.id), null);
+        const repo = new SqliteSessionRunStateRepository(ctx.conn);
+        assert.notEqual(await repo.get(sub.id), null);
 
         await svc.upsert(makeRow(s1.id, project.id, { status: "settled" }));
         await svc.upsert(makeRow(s2.id, project.id, { status: "settled" }));
         await deleteAndPurge(project.id);
 
-        assert.equal(unwrap(await svc.get(s1.id)), null);
-        assert.equal(unwrap(await svc.get(s2.id)), null);
-        assert.equal(unwrap(await svc.get(sub.id)), null);
+        assert.equal(unwrap(await repo.get(s1.id)), null);
+        assert.equal(unwrap(await repo.get(s2.id)), null);
+        assert.equal(unwrap(await repo.get(sub.id)), null);
     });
 });

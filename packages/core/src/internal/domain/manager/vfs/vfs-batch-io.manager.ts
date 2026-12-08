@@ -1,7 +1,7 @@
 /**
  * VFS 批量 ingest/export：plan + 非 session 事务 apply + session writer apply。
  *
- * @module domain/manager/vfs/vfs-batch-io.service
+ * @module domain/manager/vfs/vfs-batch-io
  */
 
 import { Concurrency } from "@/internal/common/concurrency.js";
@@ -15,7 +15,7 @@ import { VfsBatchPath } from "@/internal/domain/component/vfs/vfs-batch-path.js"
 import { WriteWithRevision } from "@/internal/domain/manager/vfs/write-with-revision.manager.js";
 import { ImportTargetContext } from "@/internal/domain/component/vfs/import-target-context.js";
 import { VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";
-import type { SessionKkvService } from "@/internal/domain/model/session-kkv/session-kkv.js";
+import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import { SessionPromptCaches } from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 import { Path } from "@/internal/common/path.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
@@ -63,7 +63,7 @@ function exportRelativePath(childLogical: string, anchorLogical: string, selecti
     return Result.ok(under.length === 0 ? rootName : `${rootName}/${under}`);
 }
 
-type DefaultVfsBatchIoServiceOptions = {
+type VfsBatchIoManagerOptions = {
     /** @internal 回滚单测专用 */
     readonly testHook?: VfsBatchImportTestHook;
     /**
@@ -74,11 +74,11 @@ type DefaultVfsBatchIoServiceOptions = {
 };
 
 /** 内部协作对象：批量协议四成员签名随 {@link VfsIoService} 的迁入成员锁定。 */
-export class DefaultVfsBatchIoService implements Pick<VfsIoService, "planBatchIngest" | "applyBatchIngest" | "applyBatchIngestWithWriter" | "planBatchExport"> {
+export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" | "applyBatchIngest" | "applyBatchIngestWithWriter" | "planBatchExport"> {
     private readonly testHook?: VfsBatchImportTestHook;
     private readonly sessionKkv?: SessionKkvService;
 
-    constructor(private readonly conn: TdbcConnection, private readonly repo: VfsEntryRepository, options: DefaultVfsBatchIoServiceOptions = {}) {
+    constructor(private readonly conn: TdbcConnection, private readonly repo: VfsEntryRepository, options: VfsBatchIoManagerOptions = {}) {
         this.testHook = options.testHook;
         this.sessionKkv = options.sessionKkv;
     }

@@ -6,22 +6,22 @@
 
 import type { AppError } from "@/internal/errors/app-error.js";
 import type { Result } from "@/internal/errors/either.js";
-import type { RollbackOptions } from "@/api/service/message-checkpoint/port.js";
-import type { MessageRollbackService } from "@/api/service/message-checkpoint/port.js";
+import type { RollbackOptions } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
+import type { DefaultMessageRollbackService } from "@/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
 import type { SessionFsService } from "../port.js";
 
 /** Dependencies for {@link DefaultSessionFsService}. */
 interface SessionFsServiceDeps {
-    readonly messageRollback: MessageRollbackService;
+    readonly messageRollback: DefaultMessageRollbackService;
 }
 
 /**
- * Thin facade over {@link MessageRollbackService} for cross-app rollback API stability.
+ * Thin facade over {@link DefaultMessageRollbackService} for cross-app rollback API stability.
  */
 export class DefaultSessionFsService implements SessionFsService {
     constructor(private readonly deps: SessionFsServiceDeps) {}
 
-    /** nm-style: keep-public — SessionFsService 端口方法；MessageRollbackService 是唯一实现，这里只做分层门面。 */
+    /** nm-style: keep-public — SessionFsService 端口方法；DefaultMessageRollbackService 是唯一实现，这里只做分层门面。 */
     async rollbackFilesToMessage(sessionId: string, projectId: string, messageId: string, options?: RollbackOptions): Promise<Result<void, AppError>> {
         return this.deps.messageRollback.rollbackToMessage(sessionId, projectId, messageId, options);
     }

@@ -8,18 +8,18 @@ import { Result } from "@/internal/errors/either.js";
 import { AppError } from "@/internal/errors/app-error.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
-import { TruncateTail } from "@/internal/bootstrap/message-checkpoint/checkpoint-repo-wiring.js";
+import { TruncateTail } from "@/internal/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.js";
 import { MessageCheckpointFactory } from "@/internal/bootstrap/message-checkpoint/message-checkpoint-factory.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { MessageFloorCompensation, type SetMessageFloorResult } from "@/internal/domain/manager/chat/message-floor-compensation.manager.js";
-import type { SessionKkvService } from "@/internal/domain/model/session-kkv/session-kkv.js";
-import type { MessageService } from "../port.js";
+import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
+import type { DefaultMessageManager } from "@/internal/domain/manager/chat/message.manager.js";
 import type { MessageTranscriptEffectsService } from "../port.js";
 
 /** {@link DefaultMessageTranscriptEffectsService} 依赖。 */
 interface MessageTranscriptEffectsServiceDeps {
     readonly conn: TdbcConnection;
-    readonly messages: MessageService;
+    readonly messages: Pick<DefaultMessageManager, "get" | "hideRange" | "showRange" | "listBySessionTail">;
     readonly sessionKkv: SessionKkvService;
 }
 

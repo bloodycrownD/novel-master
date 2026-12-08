@@ -32,8 +32,8 @@ import { DEFAULT_HIDE_START_DEPTH } from "@/internal/domain/model/compaction-con
 import type { LongTaskHooks } from "@/internal/domain/component/abort/abort-scope.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
-import type { MessageService } from "@/api/service/chat/port.js";
-import type { SessionKkvService } from "@/internal/domain/model/session-kkv/session-kkv.js";
+import type { DefaultMessageManager } from "@/internal/domain/manager/chat/message.manager.js";
+import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import { LogFactory } from "@/internal/infra/log/logger.js";
 
 const log = LogFactory.create("compaction.run");
@@ -41,10 +41,17 @@ const log = LogFactory.create("compaction.run");
 /** 压缩触发来源：手动（用户点「压缩上下文」）vs 自动（agent 回合中段条件压缩）。 */
 type CompactionTrigger = "manual" | "auto";
 
+/**
+ * 压缩消费的消息读删窄切片（MessageManager 三成员：消息头投影、按序全量读、
+ * 区间隐藏——前两个是管理器独有读口，不经 api 门面；签名照抄
+ * manager/chat/message.manager，MessageService 门面不含前两者）。
+ */
+export type RunCompactionMessages = Pick<DefaultMessageManager, "listMessageHeadersBySession" | "listBySessionFromSeq" | "hideRange">;
+
 /** runCompaction 的运行时依赖（与事件编排器原先持有的那组服务同构）。 */
 export interface RunCompactionDeps {
     readonly sessionKkv: SessionKkvService;
-    readonly messages: MessageService;
+    readonly messages: RunCompactionMessages;
 }
 
 /** runCompaction 的调用参数。 */

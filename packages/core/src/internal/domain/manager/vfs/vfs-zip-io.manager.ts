@@ -1,7 +1,7 @@
 /**
  * Default VFS ZIP IO: export scan + import transactional subtree replace.
  *
- * @module domain/manager/vfs/vfs-zip-io.service
+ * @module domain/manager/vfs/vfs-zip-io
  */
 
 import { Concurrency } from "@/internal/common/concurrency.js";
@@ -27,7 +27,7 @@ import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vf
 import { BackfillBaselineCheckpoints } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import type { SessionKkvService } from "@/internal/domain/model/session-kkv/session-kkv.js";
+import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import { SessionPromptCaches } from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 import { VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK } from "@/internal/domain/component/vfs/vfs-import-chunk.js";
 import { ImportDirRuleEnsurer } from "@/internal/domain/manager/vfs/ensure-import-dir-rules.manager.js";
@@ -72,7 +72,7 @@ async function assertDirectoryPathNotFile(repo: VfsEntryRepository, directoryPat
     return Result.ok(undefined);
 }
 
-type DefaultVfsZipIoServiceOptions = {
+type VfsZipIoManagerOptions = {
     /** @internal import rollback tests only */
     readonly testHook?: VfsZipImportTestHook;
     /**
@@ -94,12 +94,12 @@ type ZipIoImportOptions = {
 };
 
 /** 内部协作对象：不再直接对外（VfsIoService 统一入口），旧方法签名保持。 */
-export class DefaultVfsZipIoService {
+export class VfsZipIoManager {
     private readonly testHook?: VfsZipImportTestHook;
     private readonly backfillBaseline: boolean;
     private readonly sessionKkv?: SessionKkvService;
 
-    constructor(private readonly conn: TdbcConnection, private readonly repo: VfsEntryRepository, options: DefaultVfsZipIoServiceOptions = {}) {
+    constructor(private readonly conn: TdbcConnection, private readonly repo: VfsEntryRepository, options: VfsZipIoManagerOptions = {}) {
         this.testHook = options.testHook;
         this.backfillBaseline = options.backfillBaseline ?? true;
         this.sessionKkv = options.sessionKkv;

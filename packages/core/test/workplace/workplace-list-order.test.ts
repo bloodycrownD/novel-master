@@ -2,6 +2,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  WorkplaceServiceFactory  } from "@novel-master/core/workplace";
+import {  WorkplaceManager  } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 
@@ -41,7 +42,9 @@ describe("worktree list order", () => {
         assert.ok(aIdx > parentIdx, "a.md after parent dir");
         assert.ok(subIdx < aIdx, "sub dir before sibling a.md");
 
-        const display = unwrap(await wt.renderDisplay());
+        // renderDisplay 已随死方法退役：display 断言改打其委托目标
+        // materializePersistBlock（实现内部函数），DFS 顺序断言意图不变。
+        const display = unwrap(await (wt as WorkplaceManager).materializePersistBlock()).workplaceDisplay;
         const subPos = display.indexOf(`path="${root}/parent/sub/b.md"`);
         const aPos = display.indexOf(`path="${root}/parent/a.md"`);
         assert.ok(subPos >= 0, "sub file in display");

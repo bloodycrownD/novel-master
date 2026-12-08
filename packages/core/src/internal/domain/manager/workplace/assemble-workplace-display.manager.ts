@@ -14,7 +14,7 @@ import { WorkplaceDisplay } from "@/internal/domain/component/workplace/workplac
 import { type RuleSnapshotEntry } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import { Path } from "@/internal/common/path.js";
 import type { Outcome } from "@/internal/errors/outcome.js";
-import type { SessionKkvService } from "@/internal/domain/model/session-kkv/session-kkv.js";
+import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
 
 /** {@link assembleWorkplaceDisplay} 依赖。 */

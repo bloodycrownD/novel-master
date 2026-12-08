@@ -6,8 +6,8 @@ import {  SerializationDecode  } from "../../../src/internal/common/serializatio
 import type { ZodType } from "zod";
 import {  AgentServiceFactory, AgentTurnRunner, type AgentDefinition  } from "@novel-master/core/agent";
 import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
+import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import {  type AgentTurnRuntimePort  } from "../../../src/api/service/agent/impl/run-agent-turn.service.js";
-import type { UserVfsTurnService } from "@/api/service/chat/port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 /** decode 已改返回 Result（四期签名）：测试内统一解包——Ok 取 value，Err 抛 error。 */
@@ -36,12 +36,6 @@ const customDefinition: AgentDefinition = {
     model: PROJECT_MODEL_ID,
 };
 
-function mockUserVfsTurn(): UserVfsTurnService {
-    return {
-        executeOp: async () => ({ ok: true }),
-    };
-}
-
 function makeRuntime(
     ctx: ReturnType<typeof getNovelMasterTestContext>,
     registry: ReturnType<typeof AgentServiceFactory.createRegistry>,
@@ -53,7 +47,6 @@ function makeRuntime(
             getCurrentModelId: async () => Result.ok(TEST_SAVED_MODEL_ID),
         },
         agentRegistry: registry,
-        projects: ctx.projects,
         messages: {
             listBySession: async () => [],
             append: async () => ({ id: "m1", role: "user", content: { blocks: [] } }),
@@ -61,6 +54,7 @@ function makeRuntime(
         } as AgentTurnRuntimePort["messages"],
         messageCheckpoint: {
             capture: async () => undefined,
+            release: async () => undefined,
             backfillMissingBaselines: async () => undefined,
         } as AgentTurnRuntimePort["messageCheckpoint"],
         modelRequests: {} as AgentTurnRuntimePort["modelRequests"],
@@ -89,8 +83,7 @@ function makeRuntime(
             clearSession: async () => undefined,
             listKeys: async () => [],
         },
-        userVfsTurn: mockUserVfsTurn(),
-        sessions: overrides?.sessions ?? ctx.sessions,
+        sessions: overrides?.sessions ?? (ctx.sessions as AgentTurnRuntimePort["sessions"]),
     };
 }
 
@@ -120,10 +113,8 @@ describe("runAgentTurn project agent config", () => {
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         // 旧库残留 custom 配置——runner 应忽略它，走 session 级。
-        unwrap(await ctx.projects.updateAgentConfig(project.id, {
-            mode: "custom",
-            definition: customDefinition,
-        }));
+        // 项目智能体服务口已删（裁定一）：setup 直写仓储 JSON 种一行残留配置，断言意图不变（runner 忽略它，走 session 级）。
+        await new SqliteProjectRepository(ctx.conn).updateAgentConfig(project.id, JSON.stringify({ mode: "custom", definition: customDefinition }), Date.now());
         const session = unwrap(await ctx.sessions.create(project.id, "S1"));
         unwrap(await ctx.sessions.updateSessionAgentConfig(session.id, {
             agentId: "global-agent",

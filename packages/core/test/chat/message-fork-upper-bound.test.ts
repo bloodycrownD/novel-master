@@ -64,7 +64,7 @@ async function seedSession(
         ids.push(m.id);
         seqs.push(m.seq);
         if (i % 7 === 3) {
-            unwrap(await ctx.messages.hide(m.id));
+            unwrap(await ctx.messages.hideRange(sessionId, m.seq, m.seq));
         }
     }
     return { ids, seqs };

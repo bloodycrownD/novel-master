@@ -8,7 +8,7 @@ import {  VfsZipBuild  } from "../../src/internal/domain/component/zip/vfs-zip-b
 import {  CHARACTER_CARD_MAX_INPUT_BYTES  } from "../../src/internal/domain/model/character-card/character-card-limits.js";
 import {  VFS_ZIP_MAX_ENTRY_COUNT, VFS_ZIP_MAX_UNCOMPRESSED_BYTES  } from "../../src/internal/domain/component/zip/vfs-zip-validate.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  DefaultVfsZipIoService  } from "../../src/api/service/vfs/impl/vfs-zip-io.service.js";
+import {  VfsZipIoManager  } from "../../src/internal/domain/manager/vfs/vfs-zip-io.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -183,7 +183,7 @@ describe("VfsIoService（统一导入导出入口）", () => {
         assert.equal(new TextDecoder().decode(entries["sub/y.md"]!), "y-内容");
 
         // 与旧协作对象出口（改前链路）导出的归档内容一致
-        const legacy = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn));
+        const legacy = new VfsZipIoManager(ctx.conn, new SqliteVfsEntryRepository(ctx.conn));
         const legacyEntries = unzipSync(unwrap(await legacy.export({directoryPath: `${projectRoot}/a`})));
         assert.deepEqual(Object.keys(entries).sort(), Object.keys(legacyEntries).sort());
         for (const name of Object.keys(entries)) {

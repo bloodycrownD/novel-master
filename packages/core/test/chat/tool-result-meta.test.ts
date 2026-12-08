@@ -17,9 +17,28 @@ import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
 import type { ToolResultBlock } from "@/internal/domain/model/chat/content-block.js";
 import {  MessageContentParse  } from "@/internal/domain/component/chat/content/parse-message-content.js";
+import {  DefaultSessionManager  } from "@/internal/domain/manager/chat/session.manager.js";
+import {  SqliteProjectRepository  } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import {  SqliteSessionRepository  } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
+
+/** createSubSession 仅管理器有（门面已删）：直构 manager/chat 会话管理器。 */
+function sessionManagerFor(ctx: NovelMasterTestContext): DefaultSessionManager {
+    return new DefaultSessionManager({
+        conn: ctx.conn,
+        projects: new SqliteProjectRepository(ctx.conn),
+        sessions: new SqliteSessionRepository(ctx.conn),
+        messages: new SqliteMessageRepository(ctx.conn),
+        vfs: new SqliteVfsEntryRepository(ctx.conn),
+        state: ctx.state,
+        agentRegistry: ctx.agentRegistry,
+    });
+}
 
 describe("ToolResultBlock.meta parse（C5 + C36）单元", () => {
     it("tool_result 带 meta.subagentSessionId round-trip", () => {
@@ -165,7 +184,7 @@ describe("ToolResultBlock.meta 持久化闭环（T-S5，集成）", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const parent = unwrap(await ctx.sessions.create(project.id, "父"));
-        const child = unwrap(await ctx.sessions.createSubSession(
+        const child = unwrap(await sessionManagerFor(ctx).createSubSession(
             parent.id,
             project.id,
             "查大纲",

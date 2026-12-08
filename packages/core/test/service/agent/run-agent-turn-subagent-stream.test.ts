@@ -3,7 +3,7 @@
  * stream 传导由 `chat.subagentStream` 偏好决定的集成测试。
  *
  * 走 runAgentTurn 完整路径（真实 in-memory DB + scriptedModel 按调用序回放），
- * 让 task 工具触发 runChildAgent，在 ModelRequestService.request 的 options
+ * 让 task 工具触发 runChildAgent，在 Pick<DefaultModelRequestService, "request">.request 的 options
  * 缝上断言子 run 的 stream：偏好关 → false、偏好开（默认）→ true、runtime
  * 未注入 preferences → true（兼容口径）、偏好键脏值 → 回退 true 且 run 不炸
  * （T-S4 并断言回退标签日志恰好记一次）、偏好读抛非 PreferencesError →
@@ -21,17 +21,33 @@ import {  describe, it  } from "node:test";
 import {  AgentServiceFactory, AgentTurnRunner, type AgentDefinition  } from "@novel-master/core/agent";
 import {  type AgentTurnRuntimePort  } from "../../../src/api/service/agent/impl/run-agent-turn.service.js";
 import {  type LlmChatResult  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
-import type {
-    ModelRequestService,
-    ModelRequestOptions,
-} from "@/api/service/provider/port.js";
-import type { UserVfsTurnService } from "@/api/service/chat/port.js";
+import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  createKkvService  } from "@/internal/bootstrap/kkv/create-kkv-service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 import {  LogFactory  } from "@novel-master/core/log";
 import type { LogRecord } from "@novel-master/core/log";
 
 novelMasterTestFixture();
+
+import {  DefaultSessionManager  } from "@/internal/domain/manager/chat/session.manager.js";
+import {  SqliteProjectRepository  } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import {  SqliteSessionRepository  } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+
+/** createSubSession 仅管理器有（门面已删）：直构 manager/chat 会话管理器（与 test/chat 同款）。 */
+function sessionManagerFor(ctx: ReturnType<typeof getNovelMasterTestContext>): DefaultSessionManager {
+    return new DefaultSessionManager({
+        conn: ctx.conn,
+        projects: new SqliteProjectRepository(ctx.conn),
+        sessions: new SqliteSessionRepository(ctx.conn),
+        messages: new SqliteMessageRepository(ctx.conn),
+        vfs: new SqliteVfsEntryRepository(ctx.conn),
+        state: ctx.state,
+        agentRegistry: ctx.agentRegistry,
+    });
+}
+
 
 const TEST_SAVED_MODEL_ID = "00000000-0000-4000-8000-0000000000a4";
 const PROJECT_MODEL_ID = "00000000-0000-4000-8000-0000000000a5";
@@ -43,12 +59,6 @@ const childAgentDef: AgentDefinition = {
     model: PROJECT_MODEL_ID,
     mode: "subagent",
 };
-
-function mockUserVfsTurn(): UserVfsTurnService {
-    return {
-        executeOp: async () => ({ ok: true }),
-    };
-}
 
 /** 构造一轮 task tool_use 的 model 响应。 */
 function taskToolUseResponse(toolUseId: string): LlmChatResult {
@@ -85,7 +95,7 @@ function textDoneResponse(text: string): LlmChatResult {
  */
 function scriptedModel(
     responses: readonly LlmChatResult[],
-): ModelRequestService & { readonly streams: boolean[] } {
+): Pick<DefaultModelRequestService, "request"> & { readonly streams: boolean[] } {
     const streams: boolean[] = [];
     let calls = 0;
     return {
@@ -112,7 +122,7 @@ function scriptedModel(
 function makeRuntime(
     ctx: ReturnType<typeof getNovelMasterTestContext>,
     args: {
-        readonly modelRequests: ModelRequestService;
+        readonly modelRequests: Pick<DefaultModelRequestService, "request">;
         /** 不传（undefined）即模拟旧测试 mock 未注入 preferences 字段的口径。 */
         readonly preferences?: AgentTurnRuntimePort["preferences"];
     },
@@ -127,8 +137,7 @@ function makeRuntime(
         agentRegistry: registry,
         abortRegistry: AgentServiceFactory.createAbortRegistry(),
         ...(args.preferences != null ? { preferences: args.preferences } : {}),
-        projects: ctx.projects,
-        messages: ctx.messages,
+        messages: ctx.messages as AgentTurnRuntimePort["messages"],
         messageCheckpoint: ctx.messageCheckpoint,
         modelRequests: args.modelRequests,
         savedModelRepo: {
@@ -178,8 +187,7 @@ function makeRuntime(
                         displayByPath: new Map(),
                     }),
             }) as ReturnType<AgentTurnRuntimePort["workplace"]>,
-        userVfsTurn: mockUserVfsTurn(),
-        sessions: ctx.sessions,
+        sessions: sessionManagerFor(ctx),
     };
 }
 
@@ -286,21 +294,22 @@ describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
             const streams = await runTaskTurn(ctx.preferences);
             assert.equal(streams[1], false, "子 run 的 stream 应跟随偏好 false");
         } finally {
-            await ctx.preferences.resetSubagentStreamEnabled();
+            // reset 已随死方法退役，清理改 set 反值（写回默认 true）。
+            await ctx.preferences.setSubagentStreamEnabled(true);
         }
     });
 
     it("T-S2：偏好 true（默认，unset）→ 子 run 的请求 stream === true", async () => {
         const ctx = getNovelMasterTestContext();
-        // 先保证键 unset（同文件共享一条 in-memory DB，防前序用例串扰）
-        await ctx.preferences.resetSubagentStreamEnabled();
+        // 先保证键为默认值（同文件共享一条 in-memory DB，防前序用例串扰；reset 已退役改 set 反值）
+        await ctx.preferences.setSubagentStreamEnabled(true);
         const streams = await runTaskTurn(ctx.preferences);
         assert.equal(streams[1], true, "子 run 的 stream 应为默认 true");
     });
 
     it("T-S3：runtime 不注入 preferences 字段 → 子 run 的请求 stream === true", async () => {
         const ctx = getNovelMasterTestContext();
-        await ctx.preferences.resetSubagentStreamEnabled();
+        await ctx.preferences.setSubagentStreamEnabled(true);
         // 故意不注入 preferences（旧测试 mock 的兼容口径）
         const streams = await runTaskTurn(undefined);
         assert.equal(streams[1], true, "未注入 preferences 时子 run 应回退 true");
@@ -340,13 +349,14 @@ describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
             );
         } finally {
             LogFactory.restoreDefaultSink();
-            await ctx.preferences.resetSubagentStreamEnabled();
+            // reset 已随死方法退役，清理改 set 反值。
+            await ctx.preferences.setSubagentStreamEnabled(true);
         }
     });
 
     it("T-S5：偏好读取抛非 PreferencesError → 重抛不吞：子 run 不启动，失败 tool_result 回流主 run", async () => {
         const ctx = getNovelMasterTestContext();
-        await ctx.preferences.resetSubagentStreamEnabled();
+        await ctx.preferences.setSubagentStreamEnabled(true);
         await seedChildAgent(ctx);
         await ensureDefaultAgentModel(ctx);
 
@@ -364,7 +374,7 @@ describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
             userContent: string;
             historyText: string;
         }> = [];
-        const modelRequests: ModelRequestService = {
+        const modelRequests: Pick<DefaultModelRequestService, "request"> = {
             request: async (
                 _savedModelId: string,
                 userContent: string,
@@ -440,7 +450,7 @@ describe("子代理模型运行时检查（模型启用开关）", () => {
         // task 工具链也走 runner 前奏的 enabled 检查：子代理 def.model 关闭时，
         // 子 run 在发任何请求前失败（无回落），错误经失败 tool_result 回流主 run。
         const ctx = getNovelMasterTestContext();
-        await ctx.preferences.resetSubagentStreamEnabled();
+        await ctx.preferences.setSubagentStreamEnabled(true);
         await seedChildAgent(ctx);
         await ensureDefaultAgentModel(ctx);
 
@@ -461,7 +471,7 @@ describe("子代理模型运行时检查（模型启用开关）", () => {
         };
 
         const calls: string[] = [];
-        const modelRequests: ModelRequestService = {
+        const modelRequests: Pick<DefaultModelRequestService, "request"> = {
             request: async (_savedModelId: string, userContent: string): Promise<Result<LlmChatResult, AppError>> => {
                 const responses = [
                     taskToolUseResponse("tu-disabled"),

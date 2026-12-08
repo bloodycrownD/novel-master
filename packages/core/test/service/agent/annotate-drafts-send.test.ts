@@ -9,7 +9,6 @@ import {  describe, it  } from "node:test";
 import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
 import {  AppErrorOps  } from "@/internal/errors/app-error.js";
 import {  AgentTurnRunner, type AgentTurnRuntimePort  } from "@/api/service/agent/impl/run-agent-turn.service.js";
-import type { UserVfsTurnService } from "@/api/service/chat/port.js";
 import {  userVfsUnifiedToolTurnFlag  } from "@/internal/infra/config/user-vfs-unified-tool-turn.js";
 import {  UserMessageFormatter  } from "@/internal/domain/component/chat/prompt/user-message-formatter.js";
 import {  AttachmentXmlCodec  } from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
@@ -28,12 +27,6 @@ function emptyRuleView() {
     return { rows: [] as const, displayByPath: new Map() };
 }
 
-function mockUserVfsTurn(): UserVfsTurnService {
-    return {
-        executeOp: async () => ({ ok: true }),
-    };
-}
-
 function makeRuntime(overrides: {
     readonly listBySession?: () => Promise<
         ReadonlyArray<{ id?: string; role: string; content: unknown; raw?: unknown }>
@@ -45,7 +38,6 @@ function makeRuntime(overrides: {
         opts?: { attachments?: readonly MessageAttachment[] },
     ) => Promise<{ id: string }>;
     readonly delete?: (id: string) => Promise<void>;
-    readonly userVfsTurn?: UserVfsTurnService;
     readonly sessionVfs?: () => {
         read: (path: string) => Promise<unknown>;
     };
@@ -61,9 +53,6 @@ function makeRuntime(overrides: {
             // 错误通道迁移四期：agentRegistry.get 走 Result 通道。
             get: async () => Result.ok(sampleDefinition) as never,
         },
-        projects: {
-            getAgentConfig: async () => Result.ok({ mode: "follow" }),
-        } as AgentTurnRuntimePort["projects"],
         messages: {
             listBySession: overrides.listBySession ?? (async () => []),
             // 错误通道迁移二期：append/delete 走 Result 通道——override 仍写裸值，这里统一包 Ok。
@@ -78,6 +67,7 @@ function makeRuntime(overrides: {
         } as AgentTurnRuntimePort["messages"],
         messageCheckpoint: {
             capture: async () => undefined,
+            release: async () => undefined,
             backfillMissingBaselines: async () => undefined,
         } as AgentTurnRuntimePort["messageCheckpoint"],
         modelRequests: {} as AgentTurnRuntimePort["modelRequests"],
@@ -107,7 +97,6 @@ function makeRuntime(overrides: {
         savedModelRepo: {
             getById: async () => null,
         } as AgentTurnRuntimePort["savedModelRepo"],
-        userVfsTurn: overrides.userVfsTurn,
         sessions: {
             getSessionAgentConfig: async () => Result.ok({ mode: "follow" }),
         },
@@ -133,7 +122,6 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
                 appended.push({ attachments: opts?.attachments });
                 return { id: "u-new" };
             },
-            userVfsTurn: mockUserVfsTurn(),
         });
 
         // stub runner：避免真实 LLM；runAgentTurn 在 append 后会进 runner
@@ -182,7 +170,6 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
                 appendedAtts = opts?.attachments;
                 return { id: "u1" };
             },
-            userVfsTurn: mockUserVfsTurn(),
         });
 
         try {
@@ -262,7 +249,6 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
                 appendedAtts = opts?.attachments;
                 return { id: "u-an6" };
             },
-            userVfsTurn: mockUserVfsTurn(),
         });
         try {
             unwrap(await AgentTurnRunner.run(
@@ -304,7 +290,7 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
 
     it("无输入且无 annotate → 仍返回消息不能为空", async () => {
         userVfsUnifiedToolTurnFlag.refresh(true);
-        const runtime = makeRuntime({ userVfsTurn: mockUserVfsTurn() });
+        const runtime = makeRuntime({});
         // 发送门是业务失败：沿 Result.err 交回（AGENT_MESSAGE_EMPTY 自带 code + messageKey）。
         await rejectsErr(
             () =>
@@ -370,7 +356,6 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
                 appendedAtts = opts?.attachments;
                 return { id: "u-lin1" };
             },
-            userVfsTurn: mockUserVfsTurn(),
             sessionVfs: () => ({
                 read: async () => Result.ok({ content: source }),
             }),
@@ -415,7 +400,6 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
                 appendedAtts = opts?.attachments;
                 return { id: "u-lin2" };
             },
-            userVfsTurn: mockUserVfsTurn(),
             sessionVfs: () => ({
                 // 错误通道迁移四期：read 失败走 Result.err（不再 throw）
                 read: async () => Result.err(new Error("no such file")),
@@ -462,7 +446,6 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
                 appendedAtts = opts?.attachments;
                 return { id: "u-lin3" };
             },
-            userVfsTurn: mockUserVfsTurn(),
             sessionVfs: () => ({
                 read: async () => Result.ok({ content: source }),
             }),
@@ -504,7 +487,6 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
                 appendedAtts = opts?.attachments;
                 return { id: "u-lin4" };
             },
-            userVfsTurn: mockUserVfsTurn(),
             sessionVfs: () => ({
                 // 故意返回和草稿行号不同的内容，验证不被覆盖
                 read: async () => ({ content: "L1\nL2\ntarget\nL4\n" }),

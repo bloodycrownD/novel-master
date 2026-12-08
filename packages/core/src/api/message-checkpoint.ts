@@ -6,5 +6,4 @@
 
 export { RollbackErrorGuards } from "../internal/domain/component/message-checkpoint/rollback-error-guards.js";
 export { MessageCheckpointFactory } from "../internal/bootstrap/message-checkpoint/message-checkpoint-factory.js";
-export type { MessageCheckpointService } from "./service/message-checkpoint/port.js";
-export type { RollbackOptions } from "./service/message-checkpoint/port.js";
+export type { RollbackOptions } from "../internal/domain/manager/message-checkpoint/rollback-flow.manager.js";

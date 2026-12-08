@@ -5,6 +5,7 @@ import {  SerializationDecode  } from "../../../src/internal/common/serializatio
 import type { ZodType } from "zod";
 import {  AgentServiceFactory, AgentProjectResolver  } from "@novel-master/core/agent";
 import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
+import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import {  AppErrorOps  } from "@novel-master/core/errors";
 import type { AgentDefinition } from "@novel-master/core/agent";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
@@ -47,10 +48,8 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
         const session = unwrap(await ctx.sessions.create(project.id, "S1"));
         // 旧库可能残留 custom 配置——resolve 应忽略，不再截断 session。
         const custom = customDefinition("项目专属助手");
-        unwrap(await ctx.projects.updateAgentConfig(project.id, {
-            mode: "custom",
-            definition: custom,
-        }));
+        // 项目智能体服务口已删（裁定一）：setup 直写仓储 JSON 种一行残留配置，断言意图不变（resolve 忽略它）。
+        await new SqliteProjectRepository(ctx.conn).updateAgentConfig(project.id, JSON.stringify({ mode: "custom", definition: custom }), Date.now());
         unwrap(await ctx.sessions.updateSessionAgentConfig(session.id, {
             agentId: "global-agent",
         }));
@@ -58,7 +57,6 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
         const runtime = {
             state: ctx.state,
             agentRegistry: registry,
-            projects: ctx.projects,
             sessions: ctx.sessions,
         };
 
@@ -97,12 +95,6 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
         const runtime = {
             state: ctx.state,
             agentRegistry: registry,
-            projects: {
-                getAgentConfig: async () => ({
-                    mode: "custom" as const,
-                    definition: undefined,
-                }),
-            },
             sessions: ctx.sessions,
         };
 
@@ -134,10 +126,8 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         // 旧库残留 custom 配置——项目智能体下线后应被忽略。
         const custom = customDefinition("项目专属助手");
-        unwrap(await ctx.projects.updateAgentConfig(project.id, {
-            mode: "custom",
-            definition: custom,
-        }));
+        // 项目智能体服务口已删（裁定一）：setup 直写仓储 JSON 种一行残留配置，断言意图不变（resolve 忽略它）。
+        await new SqliteProjectRepository(ctx.conn).updateAgentConfig(project.id, JSON.stringify({ mode: "custom", definition: custom }), Date.now());
         await registry.upsert(
             "session-agent",
             decode(
@@ -158,7 +148,6 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
         const runtime = {
             state: ctx.state,
             agentRegistry: registry,
-            projects: ctx.projects,
             sessions: ctx.sessions,
         };
 
@@ -211,7 +200,6 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
         const runtime = {
             state: ctx.state,
             agentRegistry: registry,
-            projects: ctx.projects,
             sessions: ctx.sessions,
         };
 
@@ -253,7 +241,6 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
         const runtime = {
             state: ctx.state,
             agentRegistry: registry,
-            projects: ctx.projects,
             sessions: ctx.sessions,
         };
 
@@ -291,7 +278,6 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
         const runtime = {
             state: ctx.state,
             agentRegistry: registry,
-            projects: ctx.projects,
             sessions: ctx.sessions,
         };
 

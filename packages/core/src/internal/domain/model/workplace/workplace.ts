@@ -39,17 +39,6 @@ export interface WorkplacePersistBlock {
 }
 
 /**
- * 向后兼容：列表 + 持久块 + 宏树。
- *
- * @deprecated 使用 {@link WorkplaceLiveView} / {@link WorkplacePersistBlock}。
- */
-export interface WorkplaceMaterialized {
-    readonly listRows: readonly WorkplaceListRow[];
-    readonly workplaceDisplay: string;
-    readonly filetreeDisplay: string;
-}
-
-/**
  * Workplace configuration and display operations for one workplace subtree.
  *
  * 统一路径模型（变更点 35）：无 scope 维度，服务绑定一个工作区根绝对路径
@@ -80,25 +69,12 @@ export interface WorkplaceService {
     renameRules(oldPrefix: string, newPrefix: string): Promise<Result<void, AppError>>;
 
     /**
-   * 向后兼容：组合 {@link materializeLiveView} 与 {@link materializePersistBlock}。
-   *
-   * @deprecated 新代码请使用 {@link materializeLiveView} / {@link materializePersistBlock}。
-   */
-    materialize(): Promise<Result<WorkplaceMaterialized, AppError>>;
-
-    /** 消费方 ①：实时列表 + 宏树（无缓存，并发调用合并为单次 metadata）。 */
-    materializeLiveView(): Promise<Result<WorkplaceLiveView, AppError>>;
-
-    /** 消费方 ②：仅持久 workplace 块（供快照缓存与提示词）。 */
-    materializePersistBlock(): Promise<Result<WorkplacePersistBlock, AppError>>;
-
-    /**
    * 评估规则视图（不含文件正文）。
    * 供常驻工作区 assemble 在空 `rule_snapshot` 时写入快照。
    */
     evaluateRuleView(): Promise<Result<WorkplaceRuleView, AppError>>;
 
-    /** 工作区列表行（委托 {@link materializeLiveView}）。 */
+    /** 工作区列表行。 */
     buildListRows(): Promise<Result<WorkplaceListRow[], AppError>>;
 
     /**
@@ -123,13 +99,7 @@ export interface WorkplaceService {
     relativePath(path: string): Result<string, AppError>;
 
     /**
-   * 持久 workplace 块（委托 {@link materializePersistBlock}：直读 VFS 的 live materialize）。
-   *
-   * **聊天常驻前缀**请用 {@link assembleWorkplaceDisplay}（session kkv），勿与本方法混用。
-   * CLI：仅 `vfs|project workplace display`（无 session）走此路径；`session workplace display` 走 assemble。
+   * `{{$filetree}}` 宏树。
    */
-    renderDisplay(): Promise<Result<string, AppError>>;
-
-    /** `{{$filetree}}` 宏树（委托 {@link materializeLiveView}）。 */
     renderFileTree(): Promise<Result<string, AppError>>;
 }

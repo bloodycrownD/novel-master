@@ -67,6 +67,31 @@ const R3_CROSS_MANAGER_ALLOWED = new Set([
     "manager:skills -> manager:vfs",
     "manager:agent -> manager:persistent-state",
     "manager:persistent-state -> manager:provider",
+    // 服务降级阶段一（2026-12-08，demotion-stage1 §2.6 缺口 D）：AgentRunner 搬
+    // manager/agent 后，run 内 checkpoint capture/backfill/release 与每步模型请求
+    // 编排直引 S2/S3 新落点——登记制优于文件内本地窄类型（ModelRequestOptions 十余
+    // 字段复制易漂移），理由同既有 manager:chat -> manager:message-checkpoint 条目。
+    // token-ratio 触发器的 _session 参数改文件内本地类型，不登记（零成本无新边）。
+    "manager:agent -> manager:message-checkpoint",
+    "manager:agent -> manager:provider",
+    // 同批（S1 落地 agent-runner.manager.ts 实测显形）：这四对在搬家前是 service→manager
+    // 下引（合法），AgentRunner 随裁定二降级进 manager 层后成跨管理器编排边，按 R3
+    // 「按需引用，逐处登记」落账——runner 是工具循环/提示词组装/工作区展示的编排者，
+    // 与既有 manager:tool -> manager:agent 互为编排对偶；prompt 侧同
+    // manager:tokenizer -> manager:prompt 的逐字节同源理由。
+    "manager:agent -> manager:tool",
+    "manager:agent -> manager:prompt",
+    "manager:agent -> manager:chat",
+    "manager:agent -> manager:workplace",
+    // 服务降级阶段二（2026-12-08，demotion-stage2 §2.6 缺口 B）：SessionService 实现沉没
+    // manager/chat/session.manager.ts 后，原 service→manager 下引（合法）显形成跨管理器
+    // 编排边，按 R3「按需引用，逐处登记」落账——建会话时经 AgentRunShared 一次性复制
+    // workspace 指针、新会话 workspace 初始化经 SessionWorkspaceInit.initialize。两新边
+    // 文件级单向：AgentRunShared 仅引 model/errors（无 manager/chat 回边），
+    // SessionWorkspaceInit 仅回指 manager/vfs（账上既有条目）；feature 级 chat↔agent 与
+    // 账上既有 manager:agent -> manager:chat 成对，同 tool↔agent 的编排对偶先例。
+    "manager:chat -> manager:agent",
+    "manager:chat -> manager:template",
     // 分词器收敛（2026-12-06）：token-ratio 触发器改注入 resolvePromptUsage
     // （读数类型 ResolvedPromptTokens 落 model/tokenizer），不再引用 manager/tokenizer
     // ——原 R3 登记「manager:compaction-conditions -> manager:tokenizer」随之删除。
@@ -257,7 +282,6 @@ const MIGRATION_DEBT = new Map<string, string>([
     // —— 接口归位节点（2026-12-06）：搬移落位产生的结构债（清一项删一项）——
     // 键内路径随 api/internal 重组第一步的前缀表改写（domain/ → internal/domain/、@/domain/ → @/internal/domain/），账目规模与语义不变。
     ["internal/domain/component/chat/content/message-body-text.ts -> @/internal/domain/manager/tool/format-tool-output.manager.js", "R2/向上：Step 4 拆分遗留（format-tool-output 认识 tool 输出形状），接口归位改名后键随路径更新；解决需拆工具输出格式化段进 component，暂记"],
-    ["internal/domain/repo/persistent-state/impl/persistent-state.repository.ts -> @/internal/domain/manager/provider/assert-saved-model-uuid.manager.js", "向上：persistent-state 仓储落 repo 后复用 SavedModelUuid.isFormat 指针格式校验（Step 7 R3 登记的延续）；解决需把指针格式校验下沉 model，暂记"],
     ["internal/domain/repo/persistent-state/impl/persistent-state.repository.ts -> @/internal/domain/repo/tokenizer/session-api-prompt-token-store.js", "R2 跨功能：persistent-state 落 repo 后复用 tokenizer 的 session-api token 读口（双删挂点）；解决需抽共用读口或注入，暂记"],
     ["internal/domain/repo/tokenizer/port/count-prompt-llm-input.port.ts -> ../../provider/port/saved-model.port.js", "R2 跨功能：驱动计数契约的 savedModels Pick 切片跨引 provider 仓储（Step 9 拍板的契约形态随接口落 repo 后显形）；解决需抽窄读取接口或注入，暂记"],
     // —— move-map gaps G-3：组件主题值级跨引，按拍板 3 调整主题前暂记（R2）——
@@ -281,6 +305,18 @@ const MIGRATION_DEBT = new Map<string, string>([
     //    结构张力（风格审查 r2 暴露；port 上移 model 归接口归位后续节点）——
     ["internal/domain/component/tokenizer/heuristic-token-counter.ts -> @/internal/domain/repo/tokenizer/port/token-counter.port.js", "向上引用 component:tokenizer → repo：CR r2 finding 2 拍板无状态纯计算件落 component（implements TokenCounter），而 port 本体住 repo/tokenizer/port 是 spec 文件清单拍板（跨包契约、双驱动实现）；按 §6.1「被低层注入消费的能力契约留 model」上移 port 牵动双驱动包与 public 面，归接口归位后续节点，暂记"],
     ["internal/domain/component/tokenizer/chunk-count.ts -> @/internal/domain/repo/tokenizer/port/token-chunk-cache.port.js", "向上引用 component:tokenizer → repo：style1 拍板 L2 块计数主体落 component（类型位消费 TokenChunkCachePort），上轮定向测试未含本守卫漏登记；同 heuristic 条，port 落点调整归接口归位后续节点，暂记（键随文件改名 count-chunks-with-cache → chunk-count 更新，违规本体不变）"],
+    // —— 服务降级阶段一（2026-12-08，demotion-stage1 §3.1 裁定三）：SessionKkvService 服务
+    //    形态接口归位 repo/session-kkv/port 后，读侧消费方的类型 import 随落点改指 repo
+    //    port，跨功能/向上引用为归位显形债（同族先例：上面「接口归位节点」各条）；
+    //    解决需抽共用窄读口、契约类型落 model 或注入，暂记 ——
+    ["internal/domain/component/chat/attachment/render-dir-attach-tree.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "向上引用 component:chat → repo：目录树渲染读会话 KKV 的类型 import 随 SessionKkvService 归位 repo port 改指，暂记"],
+    ["internal/domain/repo/persistent-state/impl/persistent-state.repository.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:persistent-state → repo:session-kkv：工作区状态指针读 SessionKkvService 类型随归位改指，暂记"],
+    ["internal/domain/repo/tokenizer/prompt-whole-cache.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:tokenizer → repo:session-kkv：全文缓存读 SessionKkvService 类型随归位改指，暂记"],
+    ["internal/domain/repo/tokenizer/session-api-prompt-token-store.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:tokenizer → repo:session-kkv：session-api token 读口随归位改指（与上面 persistent-state → tokenizer 条同族），暂记"],
+    ["internal/domain/repo/tokenizer/token-chunk-cache.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:tokenizer → repo:session-kkv：块缓存读 SessionKkvService 类型随归位改指，暂记"],
+    ["internal/domain/repo/tool/curl-tool.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:tool → repo:session-kkv：curl 工具读会话 KKV 类型随归位改指，暂记"],
+    ["internal/domain/repo/tool/overflow-sink.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:tool → repo:session-kkv：溢出槽读会话 KKV 类型随归位改指，暂记"],
+    ["internal/domain/model/compaction-conditions/compaction-condition-trigger.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "向上引用 model → repo：SessionKkvService 归位 repo port（裁定三）后压缩条件触发器的类型 import 随落点改指（S1 随手改），暂记"],
 ]);
 
 function fixtureRoot(files: Record<string, string>): string {
@@ -546,7 +582,10 @@ describe("接口归位结构守卫（用户 2026-12-06 拍板）", () => {
 const TEST_ROOT = join(import.meta.dirname, "..");
 
 /** 夹具豁免：文件内模板串刻意写入不存在的 import（守卫有牙的夹具本体）。 */
-const TEST_IMPORT_FIXTURE_EXEMPT = new Set(["architecture/domain-layer-direction.test.ts"]);
+const TEST_IMPORT_FIXTURE_EXEMPT = new Set([
+    "architecture/domain-layer-direction.test.ts",
+    "architecture/service-layer-boundary.test.ts",
+]);
 
 function testImportTarget(fromFile: string, spec: string): string | null {
     const base = spec.startsWith("@/") ? join(SRC_ROOT, spec.slice(2)) : resolve(dirname(fromFile), spec);

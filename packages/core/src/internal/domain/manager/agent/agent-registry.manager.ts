@@ -1,5 +1,6 @@
 /**
- * Default {@link AgentRegistryService} implementation（变更点 4：两层合并、general 规则进 manager/agent）。
+ * Agent 注册表管理器（裁定五下沉：实现宿主；应用侧类型仍是 api/service/agent/port 的
+ * {@link AgentRegistryService}，本类结构满足该端口，装配链直接产出管理器实例）。
  *
  * 两层合并与 general 规则的单一归属（变更点 31 / §3.4）：清单 =
  * 全局 ∪ 项目层文件，项目层条目按展示名覆盖全局层（判据 = 文件内 name
@@ -8,7 +9,7 @@
  * 启动重种兜回）。三处虚拟 general 分支（list 合并 / upsert 拒同名 /
  * delete raw wire 拒删）随文件化拆除——general 是真实文件，不再有虚拟形态。
  *
- * @module domain/manager/agent/agent-registry.service
+ * @module domain/manager/agent/agent-registry
  */
 
 import { AppError } from "@/internal/errors/app-error.js";
@@ -21,10 +22,9 @@ import { AgentDefinitionValidator } from "@/internal/domain/component/agent/vali
 import type { ValidateAgentDefinitionOptions } from "@/internal/domain/component/agent/validate-agent-definition.js";
 import type { PersistentState } from "@/internal/domain/repo/persistent-state/port/persistent-state.port.js";
 import { GENERAL_AGENT_ID } from "@/internal/domain/model/agent/general-agent.js";
-import type { AgentRegistryService } from "../port.js";
 import type { AgentPromptLayout } from "@/internal/domain/model/prompt/agent-prompt-layout.js";
 
-interface DefaultAgentRegistryServiceDeps {
+interface AgentRegistryManagerDeps {
     readonly repository: AgentDefinitionRepository;
     /** 注入时，删除当前 Agent 会清空工作区指针。 */
     readonly state?: PersistentState;
@@ -67,8 +67,8 @@ function withDefaultPromptLayouts(def: AgentDefinition): AgentDefinition {
     return def;
 }
 
-export class DefaultAgentRegistryService implements AgentRegistryService {
-    constructor(private readonly deps: DefaultAgentRegistryServiceDeps) {}
+export class AgentRegistryManager {
+    constructor(private readonly deps: AgentRegistryManagerDeps) {}
 
     async listAgentIds(projectId: string): Promise<readonly string[]> {
         const ids: string[] = [];

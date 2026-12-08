@@ -16,7 +16,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "../../src/internal/domain/component/chat/content/text-blocks.js";
-import {  ChatAgentSession  } from "../../src/api/service/agent/impl/chat-agent-session.service.js";
+import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {  Compaction  } from "../../src/api/service/compaction-conditions/impl/run-compaction.service.js";
 import {  CompactionFactory  } from "../../src/internal/bootstrap/compaction-conditions/compaction-factory.js";
 import {  createKkvService  } from "../../src/internal/bootstrap/kkv/create-kkv-service.js";
@@ -24,7 +24,7 @@ import {  sessionApiPromptTokenCache  } from "../../src/internal/domain/repo/tok
 import {  SessionApiPromptTokenEntry  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "../../src/internal/domain/model/session-kkv/session-kkv-domains.js";
 import type { MessageService } from "../../src/api/service/chat/port.js";
-import type { SessionKkvService } from "../../src/internal/domain/model/session-kkv/session-kkv.js";
+import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import {  LogFactory  } from "@novel-master/core/log";
 import type { LogRecord } from "@novel-master/core/log";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";

@@ -49,7 +49,7 @@ describe("inferLlmProtocolFromSavedModelId", () => {
             const ctx = getNovelMasterTestContext();
             const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
             const providerId = BUILTIN_KEY_TO_UUID[key]!;
-            const saved = unwrap(await bundle.providerModels.create(providerId, vendorModelId));
+            const saved = unwrap(await bundle.providerModels.save(providerId, vendorModelId));
             assert.equal(
                 await LlmProtocol.fromSavedModelId(saved.id, bundle.savedModelRepo),
                 expected,
@@ -60,7 +60,7 @@ describe("inferLlmProtocolFromSavedModelId", () => {
     it("T-PI5b：providerId 为固定内置 UUID 时仍解析到正确 protocol", async () => {
         const ctx = getNovelMasterTestContext();
         const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
-        const saved = unwrap(await bundle.providerModels.create(
+        const saved = unwrap(await bundle.providerModels.save(
             BUILTIN_PROVIDER_UUID_OPENAI,
             "gpt-4o",
         ));
@@ -79,7 +79,7 @@ describe("inferLlmProtocolFromSavedModelId", () => {
             displayName: "custom-gateway",
             apiKey: "k",
         }));
-        const saved = unwrap(await bundle.providerModels.create(created.id, "some-model"));
+        const saved = unwrap(await bundle.providerModels.save(created.id, "some-model"));
         assert.equal(
             await LlmProtocol.fromSavedModelId(saved.id, bundle.savedModelRepo),
             "anthropic",

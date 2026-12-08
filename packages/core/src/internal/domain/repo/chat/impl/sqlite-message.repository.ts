@@ -363,11 +363,6 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
         return rows.map((row) => String(row.id));
     }
 
-    async updateHidden(messageId: string, hidden: boolean): Promise<boolean> {
-        const result = await TdbcTemplate.execute(this.conn, this.parser, ChatMessageSql.updateHidden, { id: messageId, hidden: hidden ? 1 : 0 });
-        return result.changes > 0;
-    }
-
     async updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<number> {
         const result = await TdbcTemplate.execute(this.conn, this.parser, ChatMessageSql.updateHiddenRange, { sessionId, fromSeq, toSeq, hidden: hidden ? 1 : 0, prevHidden: hidden ? 0 : 1 });
         return result.changes;

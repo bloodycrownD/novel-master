@@ -32,7 +32,7 @@
 import { z } from "zod";
 import { Encoding } from "@/internal/common/encoding.js";
 import { Text } from "@/internal/common/text.js";
-import type { SessionKkvService } from "@/internal/domain/model/session-kkv/session-kkv.js";
+import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 import { AppError } from "@/internal/errors/app-error.js";

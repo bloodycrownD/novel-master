@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import {  afterEach, describe, it  } from "node:test";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USAGE_STATS, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USAGE_STATS_TOOL_USE_COUNT_KEY  } from "../../src/internal/domain/model/session-kkv/session-kkv-domains.js";
 import {  sessionApiPromptTokenCache  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
-import type { SessionKkvService } from "../../src/internal/domain/model/session-kkv/session-kkv.js";
+import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import {  SessionPromptCaches  } from "../../src/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  LogFactory  } from "@novel-master/core/log";

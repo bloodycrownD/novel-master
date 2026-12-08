@@ -11,11 +11,11 @@ import {  type CreateAgentRunnerDeps  } from "../../src/internal/bootstrap/agent
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import {  TextBlocks  } from "@novel-master/core/chat";
 import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
-import {  type ModelRequestService  } from "@novel-master/core/provider";
+import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  type VfsService  } from "@novel-master/core/vfs";
-import type { MessageCheckpointService } from "../../src/api/service/message-checkpoint/port.js";
+import type { DefaultMessageCheckpointService } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 
 function minimalDefinition(): AgentDefinition {
     return {
@@ -81,10 +81,10 @@ function mockVfs(): VfsService {
     } as unknown as VfsService;
 }
 
-function mutatingToolRoundModel(): ModelRequestService {
+function mutatingToolRoundModel(): Pick<DefaultModelRequestService, "request"> {
     return {
         // 错误通道迁移四期：request 走 Result 通道。
-        request: mock.fn(async (): Promise<Awaited<ReturnType<ModelRequestService["request"]>>> =>
+        request: mock.fn(async (): Promise<Awaited<ReturnType<Pick<DefaultModelRequestService, "request">["request"]>>> =>
             Result.ok({
                 assistantText: "",
                 blocks: [
@@ -107,7 +107,7 @@ describe("AgentRunner message checkpoint", () => {
         await session.append("user", TextBlocks.of("go"));
 
         const captureError = new Error("capture failed");
-        const messageCheckpoint: MessageCheckpointService = {
+        const messageCheckpoint: Pick<DefaultMessageCheckpointService, "capture" | "backfillMissingBaselines" | "release"> = {
             capture: mock.fn(async () => {
                 throw captureError;
             }),
@@ -155,7 +155,7 @@ describe("AgentRunner message checkpoint", () => {
         const session = new InMemoryAgentSession();
         await session.append("user", TextBlocks.of("go"));
 
-        const messageCheckpoint: MessageCheckpointService = {
+        const messageCheckpoint: Pick<DefaultMessageCheckpointService, "capture" | "backfillMissingBaselines" | "release"> = {
             capture: mock.fn(async () => {}),
         };
 

@@ -5,7 +5,7 @@
  * 「基线 + anchorSeq 后增量估算」覆盖（2026-09-29 真机复验拍板）。
  *
  * 覆盖挂点：
- * - message.service：delete / updateContent / hide / show / hideRange /
+ * - message.service：delete / updateContent / hideRange /
  *   showRange / truncateAfter（append 不失效，见首条用例）
  * - session.service：updateSessionAgentConfig（会话级切 Agent / 切模型）
  * - message-checkpoint：rollbackToMessage（回滚）
@@ -25,7 +25,7 @@ import {  SessionApiPromptTokenEntry  } from "../../../src/internal/domain/repo/
 import {  ChatServiceFactory  } from "../../../src/internal/bootstrap/chat/chat-service-factory.js";
 import {  SessionPromptCaches  } from "../../../src/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 import {  Maintenance  } from "../../../src/internal/infra/task-scheduler/maintenance-registry.js";
-import type { SessionKkvService } from "../../../src/internal/domain/model/session-kkv/session-kkv.js";
+import type { SessionKkvService } from "../../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -129,33 +129,6 @@ describe("prompt 占用失效挂点", () => {
         await seedRow(ctx.sessionKkv, session.id);
 
         unwrap(await ctx.messages.updateContent(message.id, TextBlocks.of("after")));
-        await assertRowGone(ctx.sessionKkv, session.id);
-    });
-
-    it("message.hide 后 KKV 行被清", async () => {
-        const { ctx, session } = await makeSession();
-        const message = unwrap(await ctx.messages.append(
-            session.id,
-            "user",
-            TextBlocks.of("hide me")
-        ));
-        await seedRow(ctx.sessionKkv, session.id);
-
-        unwrap(await ctx.messages.hide(message.id));
-        await assertRowGone(ctx.sessionKkv, session.id);
-    });
-
-    it("message.show 后 KKV 行被清（可见性恢复同样改变可见 prompt）", async () => {
-        const { ctx, session } = await makeSession();
-        const message = unwrap(await ctx.messages.append(
-            session.id,
-            "user",
-            TextBlocks.of("show me")
-        ));
-        unwrap(await ctx.messages.hide(message.id));
-        await seedRow(ctx.sessionKkv, session.id);
-
-        unwrap(await ctx.messages.show(message.id));
         await assertRowGone(ctx.sessionKkv, session.id);
     });
 

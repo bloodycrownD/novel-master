@@ -38,7 +38,7 @@ import {SEARCH_TOOL_NAME} from "@/internal/domain/manager/tool/search/search-too
 import {ToolRegistry} from "@/internal/domain/component/tool/tool-registry.js";
 import {AgentAllowedPaths} from "@/internal/domain/component/vfs/agent-allowed-paths.js";
 import {VfsRoots} from "@/internal/domain/component/vfs/vfs-roots.js";
-import {FilteringVfsService} from "@/api/service/vfs/impl/filtering-vfs.service.js";
+import {FilteringVfsService} from "@/internal/domain/manager/vfs/filtering-vfs.manager.js";
 import type {SimpleEventBus} from "@/internal/common/events.js";
 import {AppError, AppErrorOps} from "@/internal/errors/app-error.js";
 import {AbortScopeFactory} from "@/internal/domain/component/abort/create-abort-scope.js";
@@ -59,28 +59,27 @@ import {AttachmentXmlCodec} from "@/internal/domain/component/chat/attachment/at
 import {AttachmentScanner} from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
 import type {CompactionConditionEvaluator} from "@/internal/bootstrap/compaction-conditions/compaction-factory.js";
 import {CoordinatedWrite} from "@/internal/domain/component/common/coordinated-write.js";
-import type {MessageCheckpointService} from "@/api/service/message-checkpoint/port.js";
-import type {MessageService, SessionService} from "@/api/service/chat/port.js";
-import type {ProjectService} from "@/api/service/chat/port.js";
-import type {ModelRequestService} from "@/api/service/provider/port.js";
+import type {DefaultMessageCheckpointService} from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
+import type {DefaultMessageManager} from "@/internal/domain/manager/chat/message.manager.js";
+import type {DefaultSessionManager} from "@/internal/domain/manager/chat/session.manager.js";
+import type {DefaultModelRequestService} from "@/internal/domain/manager/provider/model-request.manager.js";
 import type {LlmStreamEvent} from "@/internal/domain/model/llm/llm-protocol-types.js";
 import type {ProviderRepository} from "@/internal/domain/repo/provider/port/provider.port.js";
 import type {SavedModelRepository} from "@/internal/domain/repo/provider/port/saved-model.port.js";
 import type {VfsService} from "@/internal/domain/model/vfs/vfs-service.js";
 import type {WorkplaceService} from "@/internal/domain/model/workplace/workplace.js";
-import type {UserVfsTurnService} from "@/api/service/chat/port.js";
-import type {SessionKkvService} from "@/internal/domain/model/session-kkv/session-kkv.js";
-import type {AgentRegistryService} from "@/api/service/agent/port.js";
-import type {AgentAbortRegistry} from "@/api/service/agent/port.js";
-import type {AgentStreamRegistry, AgentStreamRegistryHandle} from "@/api/service/agent/port.js";
-import type {SkillService} from "@/api/service/skills/port.js";
-import type {PersistentPreferences} from "@/api/service/persistent-preferences/port.js";
+import type {SessionKkvService} from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
+import type {AgentRegistryManager} from "@/internal/domain/manager/agent/agent-registry.manager.js";
+import type {AgentAbortRegistry} from "@/internal/infra/abort/agent-abort-registry.js";
+import type {AgentStreamRegistry, AgentStreamRegistryHandle} from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
+import type {SkillsManager} from "@/internal/domain/manager/skills/skills.manager.js";
+import type {PersistentPreferencesManager} from "@/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";
 import {AgentServiceFactory} from "@/internal/bootstrap/agent/agent-service-factory.js";
-import {ChatAgentSession} from "./chat-agent-session.service.js";
+import {ChatAgentSession} from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {DEFAULT_AGENT_MAX_STEPS} from "@/internal/domain/component/agent/agent-run-max-steps.js";
 import {AgentRunnerDepsAssembler} from "@/internal/bootstrap/agent/assemble-agent-runner-deps.js";
 import {type AgentRunRuntimePort, AgentRunShared} from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
-import {AgentProjectResolver} from "./resolve-agent-for-project.service.js";
+import {AgentProjectResolver} from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import {LogFactory} from "@/internal/infra/log/logger.js";
 
 const log = LogFactory.create("agent.turn");
@@ -112,27 +111,24 @@ export interface AgentTurnRuntimePort extends AgentRunRuntimePort {
      */
     readonly streamRegistry?: AgentStreamRegistry;
     /**
-     * 工作区 agent 注册表。父接口 {@link AgentRunRuntimePort} 已声明窄类型
-     * `{ listAgentIds, get }`，这里重新声明收窄到完整 {@link AgentRegistryService}
-     * （含本次新增的 `list()`）——`runChildAgent` 装配子 agent 时需要 `list()`
-     * 拿可选 name、需要 `createSubSession` 建子 session（P0-3）。
+     * 工作区 agent 注册表管理器（裁定五下沉：实现宿主，Pick 三读口与
+     * {@link AgentRunRuntimePort} 的窄声明兼容——test 树结构 mock 免私有字段约束）。
+     * `runChildAgent` 装配子 agent 时需要 `list()` 拿可选 name、需要
+     * `createSubSession` 建子 session（P0-3）。
      */
-    readonly agentRegistry: AgentRegistryService;
+    readonly agentRegistry: Pick<AgentRegistryManager, "list" | "listAgentIds" | "get">;
     /**
-     * 会话服务。父接口已声明窄类型 `{ getSessionAgentConfig }`，这里重新声明收窄到
-     * 完整 {@link SessionService}（含 `createSubSession`）。
+     * 会话管理器。父接口已声明窄类型 `{ getSessionAgentConfig }`，这里重新声明
+     * 收窄到 {@link DefaultSessionManager} 的三成员（含 `createSubSession`）。
      */
-    readonly sessions: SessionService;
-    readonly projects: ProjectService;
-    readonly messages: MessageService;
-    readonly messageCheckpoint: MessageCheckpointService;
-    readonly modelRequests: ModelRequestService;
+    readonly sessions: Pick<DefaultSessionManager, "get" | "getSessionAgentConfig" | "createSubSession">;
+    readonly messages: DefaultMessageManager;
+    readonly messageCheckpoint: Pick<DefaultMessageCheckpointService, "capture" | "backfillMissingBaselines" | "release">;
+    readonly modelRequests: Pick<DefaultModelRequestService, "request">;
     readonly savedModelRepo: SavedModelRepository;
     readonly providerRepo?: Pick<ProviderRepository, "findById">;
     readonly eventBus: SimpleEventBus;
     readonly compactionConditionEvaluator: CompactionConditionEvaluator;
-    /** 用户 VFS 写入端口：executeOp 由 VFS 写链路直接消费，本模块不再使用该成员。 */
-    readonly userVfsTurn?: UserVfsTurnService;
     /** write 成功后 upsert `file_cache`；须由 runtime 注入。 */
     readonly sessionKkv: SessionKkvService;
     readonly state: AgentRunRuntimePort["state"];
@@ -147,14 +143,13 @@ export interface AgentTurnRuntimePort extends AgentRunRuntimePort {
      * 声明为可选是为了不强制旧测试 mock 补字段——未注入时 skill
      * 的 run 抛 ToolError，且 description 预算跳过（不产生 IO）。
      */
-    readonly skills?: () => SkillService;
+    readonly skills?: () => Pick<SkillsManager, "effectiveSkills" | "readSkillFile" | "listSkills">;
     /**
-     * 偏好窄切片。三端 runtime 对象均已携带完整
-     * `preferences: PersistentPreferences` 字段，结构化兼容无需 app 端改动；
+     * 偏好窄切片。三端 runtime 对象均已携带完整偏好字段，结构化兼容无需 app 端改动；
      * 声明为可选是为了不强制旧测试 mock 补字段——thinkingContext 未注入
      * 时等同默认关，subagentStream 未注入时等同默认开。
      */
-    readonly preferences?: Pick<PersistentPreferences, "getThinkingContextEnabled" | "getSubagentStreamEnabled">;
+    readonly preferences?: Pick<PersistentPreferencesManager, "getThinkingContextEnabled" | "getSubagentStreamEnabled">;
     /**
      * 搜索配置存储（search 工具用）：desktop / mobile runtime 用 core 导出
      * 的 `SearchConfig.createStore(kkv + secretStore)` 工厂装配。

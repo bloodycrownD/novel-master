@@ -6,11 +6,11 @@
 
 import type { AppError } from "@/internal/errors/app-error.js";
 import type { Result } from "@/internal/errors/either.js";
-import type { AgentSession } from "@/internal/domain/model/agent/agent-session.js";
+import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
 import type { AgentPromptLayout } from "@/internal/domain/model/prompt/agent-prompt-layout.js";
 import type { PromptLlmInput, PromptRenderContext } from "@/internal/domain/model/prompt/prompt-render-context.js";
 import type { LlmToolDefinition } from "@/internal/domain/model/llm/llm-protocol-types.js";
-import type { SessionKkvService } from "@/internal/domain/model/session-kkv/session-kkv.js";
+import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 
 interface CompactionConditionModelContext {
     readonly workspaceModelId: string;
@@ -47,7 +47,12 @@ export interface CompactionEvaluationContext {
     readonly visibleMessageCount?: number;
 }
 
+/** 触发器消费的会话窄切片（原 domain/model/agent/agent-session.ts 端口删除后的本地结构化类型；实现方只用 `list()`）。 */
+interface CompactionTriggerSession {
+    list(): Promise<readonly ChatMessageData[]>;
+}
+
 /** Returns true when this trigger slice is satisfied. */
 export interface CompactionConditionTrigger {
-    shouldTrigger(session: AgentSession, evaluation: CompactionEvaluationContext): Promise<Result<boolean, AppError>>;
+    shouldTrigger(session: CompactionTriggerSession, evaluation: CompactionEvaluationContext): Promise<Result<boolean, AppError>>;
 }

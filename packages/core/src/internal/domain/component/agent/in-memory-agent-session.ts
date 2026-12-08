@@ -10,12 +10,11 @@ import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js
 import type { MessageAttachment } from "@/internal/domain/model/chat/message-attachment.schema.js";
 import type { AppError } from "@/internal/errors/app-error.js";
 import { Result } from "@/internal/errors/either.js";
-import type { AgentSession } from "../../model/agent/agent-session.js";
 
 /**
  * Ephemeral session storing messages in memory.
  */
-export class InMemoryAgentSession implements AgentSession {
+export class InMemoryAgentSession {
     private readonly messages: ChatMessageData[] = [];
     private seq = 0;
 

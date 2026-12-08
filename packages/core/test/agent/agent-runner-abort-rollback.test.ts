@@ -13,7 +13,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import {  AgentServiceFactory, type AgentDefinition  } from "@novel-master/core/agent";
-import {  ChatAgentSession  } from "../../src/api/service/agent/impl/chat-agent-session.service.js";
+import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {  type CreateAgentRunnerDeps  } from "../../src/internal/bootstrap/agent/agent-service-factory.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import {  TextBlocks  } from "@novel-master/core/chat";
@@ -22,7 +22,7 @@ import {  SimpleEventBus  } from "@novel-master/core/events";
 import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import {  type ModelRequestService  } from "@novel-master/core/provider";
+import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";
@@ -101,7 +101,7 @@ function mockToolCtx(): BuiltinToolContext {
 }
 
 /** 单条文本助手回复的 mock 模型。 */
-function singleTextModel(text: string): ModelRequestService & { callCount: () => number } {
+function singleTextModel(text: string): Pick<DefaultModelRequestService, "request"> & { callCount: () => number } {
     let calls = 0;
     return {
         callCount: () => calls,
@@ -117,7 +117,7 @@ function singleTextModel(text: string): ModelRequestService & { callCount: () =>
 }
 
 /** 单条 tool_use 助手回复的 mock 模型。 */
-function singleToolUseModel(): ModelRequestService & { callCount: () => number } {
+function singleToolUseModel(): Pick<DefaultModelRequestService, "request"> & { callCount: () => number } {
     let calls = 0;
     return {
         callCount: () => calls,
@@ -280,7 +280,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         unwrap(await session.append("user", TextBlocks.of("go")));
 
         const controller = new AbortController();
-        const model: ModelRequestService & { callCount: () => number } = {
+        const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
             callCount: () => 1,
             request: async () => {
                 controller.abort();
@@ -329,7 +329,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         unwrap(await session.append("user", TextBlocks.of("go")));
 
         const controller = new AbortController();
-        const model: ModelRequestService & { callCount: () => number } = {
+        const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
             callCount: () => 1,
             request: async () => {
                 controller.abort();
@@ -407,7 +407,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         unwrap(await session.append("user", TextBlocks.of("go")));
 
         const controller = new AbortController();
-        const model: ModelRequestService & { callCount: () => number } = {
+        const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
             callCount: () => 1,
             request: async () => (Result.ok({
                 assistantText: "",
@@ -441,6 +441,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
                 toolCtx: mockToolCtx(),
                 messageCheckpoint: {
                     capture: async () => undefined,
+                    release: async () => undefined,
                     backfillMissingBaselines: async () => undefined,
                 },
             }),
@@ -468,7 +469,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         unwrap(await session.append("user", TextBlocks.of("go")));
 
         const controller = new AbortController();
-        const model: ModelRequestService & { callCount: () => number } = {
+        const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
             callCount: () => 1,
             request: async () => (Result.ok({
                 assistantText: "",
@@ -508,6 +509,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
                     capture: async () => {
                         throw err;
                     },
+                    release: async () => undefined,
                     backfillMissingBaselines: async () => undefined,
                 },
             }),
@@ -531,7 +533,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         const session = new InMemoryAgentSession();
         unwrap(await session.append("user", TextBlocks.of("go")));
 
-        const model: ModelRequestService & { callCount: () => number } = {
+        const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
             callCount: () => 1,
             request: async () => (Result.ok({
                 assistantText: "",
@@ -558,6 +560,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
                     capture: async () => {
                         throw new Error("non-abort boom");
                     },
+                    release: async () => undefined,
                     backfillMissingBaselines: async () => undefined,
                 },
             }),

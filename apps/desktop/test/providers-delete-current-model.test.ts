@@ -42,12 +42,14 @@ describe("providers.delete 级联清理 currentModelId（CR-F04）", () => {
             apiKey: "sk-cr-f04",
         });
         if (!created.ok) throw created.error;
-        // 四期签名：providerModels.create 沿 Result 回传，解包取实体。
-        const savedCreated = await rt.providerModels.create(created.value.id, "cr-f04-model");
+        // 端口上的 create 兼容别名已删（save 的旧签名）；setup 改走 save，同样沿 Result 回传实体。
+        const savedCreated = await rt.providerModels.save(created.value.id, "cr-f04-model");
         if (!savedCreated.ok) throw savedCreated.error;
         const saved = savedCreated.value;
 
-        await rt.state.setCurrentProviderId(created.value.id);
+        // state.setCurrentProviderId 已删；currentProviderId 指针在持久层就是
+        // `nm-workspace-state` 的裸 kkv.set（无 prompt token 失效副作用），直写严格等价。
+        await rt.kkv.set("nm-workspace-state", "currentProviderId", created.value.id);
         await rt.state.setCurrentModelId(saved.id);
         const currentModel = await rt.state.getCurrentModelId();
         if (!currentModel.ok) throw currentModel.error;

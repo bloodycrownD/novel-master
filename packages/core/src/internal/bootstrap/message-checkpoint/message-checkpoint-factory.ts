@@ -12,10 +12,11 @@ import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/i
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import { DefaultMessageCheckpointService } from "@/api/service/message-checkpoint/impl/message-checkpoint.service.js";
-import { DefaultMessageRollbackService } from "@/api/service/message-checkpoint/impl/message-rollback.service.js";
-import type { MessageCheckpointService } from "@/api/service/message-checkpoint/port.js";
-import type { MessageRollbackService, RollbackProbe } from "@/api/service/message-checkpoint/port.js";
+import { DefaultMessageCheckpointService } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
+import { DefaultMessageRollbackService } from "@/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
+import type { RollbackProbe } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
+import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 
 /** {@link MessageCheckpointFactory.createRollback} 可选装配项（均缺省 = 现状行为）。 */
 export interface MessageRollbackServiceOptions {
@@ -33,23 +34,27 @@ export interface MessageRollbackServiceOptions {
 
 export const MessageCheckpointFactory = {
     /**
-   * Creates a {@link MessageCheckpointService} for the given connection.
+   * Creates a {@link DefaultMessageCheckpointService} for the given connection.
    *
-   * nm-style: keep-public — 边界隔离壳：`api/message-checkpoint.ts` 只导出端口与本工厂，
+   * nm-style: keep-public — 边界隔离壳：`api/message-checkpoint.ts` 只导出本工厂，
    * 不导出实现类 `DefaultMessageCheckpointService`；删掉这个方法会把实现类暴露到 public 面。
    * 与 `createRollback` 不同，它没有装配逻辑（无 repo 构造、无 deps 展开）。
    */
-    create(conn: TdbcConnection): MessageCheckpointService {
+    create(conn: TdbcConnection): DefaultMessageCheckpointService {
         return new DefaultMessageCheckpointService({ conn });
     },
 
-    /** Creates a {@link MessageRollbackService} for the given connection. */
-    createRollback(conn: TdbcConnection, options?: MessageRollbackServiceOptions): MessageRollbackService {
+    /** Creates a {@link DefaultMessageRollbackService} for the given connection. */
+    createRollback(conn: TdbcConnection, options?: MessageRollbackServiceOptions): DefaultMessageRollbackService {
         return new DefaultMessageRollbackService({
             conn,
             messageRepo: new SqliteMessageRepository(conn, options?.yieldFn),
             ...MessageCheckpointFactory.createRepoDeps(conn),
             probe: options?.probe,
+            // 事务内 VFS 装配（缺口 D）：rollback 降 manager 后不再引 api/service，
+            // revision-aware 包装（source='rollback'）改由 bootstrap 注入——bootstrap
+            // 引 manager 合法，RollbackFlow 契约与参数不变。
+            createVfs: (tx) => new RevisionAwareVfsService(tx, new VfsManager(new SqliteVfsEntryRepository(tx)), { source: "rollback" }),
         });
     },
 

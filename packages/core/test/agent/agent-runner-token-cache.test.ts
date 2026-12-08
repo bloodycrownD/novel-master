@@ -17,7 +17,7 @@ import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agen
 import {  TextBlocks  } from "@novel-master/core/chat";
 import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
 import {  SimpleEventBus  } from "@novel-master/core/events";
-import {  type ModelRequestService  } from "@novel-master/core/provider";
+import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  CurrentPromptTokens, sessionApiPromptTokenCache  } from "@novel-master/core/tokenizer";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
 import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
@@ -31,7 +31,7 @@ import {  SessionApiPromptTokenEntry  } from "../../src/internal/domain/repo/tok
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_PROMPT_TOKENS, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/internal/domain/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  ChatTokenEstimateMemo  } from "../../src/internal/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
-import type { SessionKkvService } from "../../src/internal/domain/model/session-kkv/session-kkv.js";
+import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import {  EVENT_AGENT_STEP_COMMITTED, type AgentStepCommittedPayload  } from "../../src/internal/domain/model/events/event-types.js";
 import {  TokenRatioConditionTrigger  } from "../../src/internal/domain/manager/compaction-conditions/token-ratio-trigger.manager.js";
 import type { CompactionEvaluationContext } from "../../src/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
@@ -155,7 +155,7 @@ function runnerDeps(
 
 function createMockModel(
     responses: LlmChatResult[],
-): ModelRequestService & { callCount: () => number } {
+): Pick<DefaultModelRequestService, "request"> & { callCount: () => number } {
     let calls = 0;
     return {
         callCount: () => calls,
@@ -475,7 +475,7 @@ describe("AgentRunner session API prompt token cache", () => {
         const session = new InMemoryAgentSession();
         unwrap(await session.append("user", TextBlocks.of("go")));
 
-        const model: ModelRequestService = {
+        const model: Pick<DefaultModelRequestService, "request"> = {
             request: mock.fn(async () => {
                 throw new Error("upstream boom");
             }),

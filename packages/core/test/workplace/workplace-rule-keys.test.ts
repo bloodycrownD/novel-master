@@ -10,8 +10,9 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
-import {  WorkplaceServiceFactory  } from "../../src/internal/bootstrap/workplace/create-workplace-service.js";
+import {  WorkplaceManager  } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
 
 describe("WorkplaceRepository 新键形往返（T-WP1①）", () => {
     it("dir_rule 以 dir_path 为主键 upsert/find/list 往返一致，ON CONFLICT 覆盖不新增行", async () => {
@@ -110,7 +111,7 @@ describe("WorkplaceService 绑定工作区根（T-WP1① 服务面）", () => {
         await db.createProject(projectId);
         await db.createSession(projectId, sessionId);
         const root = `/projects/${projectId}/sessions/${sessionId}/workplace`;
-        const wt = WorkplaceServiceFactory.create(db.conn, root);
+        const wt = new WorkplaceManager({ conn: db.conn, rootPath: root, vfs: new SqliteVfsEntryRepository(db.conn), workplace: new SqliteWorkplaceRepository(db.conn) });
         assert.equal(wt.rootPath, root);
 
         // 往返：子目录规则全字段落库
@@ -145,7 +146,7 @@ describe("WorkplaceService 绑定工作区根（T-WP1① 服务面）", () => {
         await db.createProject(projectId);
         await db.createSession(projectId, sessionId);
         const root = `/projects/${projectId}/sessions/${sessionId}/workplace`;
-        const wt = WorkplaceServiceFactory.create(db.conn, root);
+        const wt = new WorkplaceManager({ conn: db.conn, rootPath: root, vfs: new SqliteVfsEntryRepository(db.conn), workplace: new SqliteWorkplaceRepository(db.conn) });
         const oldDir = `${root}/旧名`;
         const newDir = `${root}/新名`;
         unwrap(await wt.setDirRule({ dirPath: oldDir, headCount: 4 }));
@@ -167,7 +168,7 @@ describe("WorkplaceService 绑定工作区根（T-WP1① 服务面）", () => {
         await db.createProject(projectId);
         await db.createSession(projectId, sessionId);
         const root = `/projects/${projectId}/sessions/${sessionId}/workplace`;
-        const wt = WorkplaceServiceFactory.create(db.conn, root);
+        const wt = new WorkplaceManager({ conn: db.conn, rootPath: root, vfs: new SqliteVfsEntryRepository(db.conn), workplace: new SqliteWorkplaceRepository(db.conn) });
         await db.writeWorkplaceFile(projectId, sessionId, "故事/第一章.md", "正文");
 
         const rootListing = unwrap(await wt.listDir(root));

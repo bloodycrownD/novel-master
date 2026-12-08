@@ -19,7 +19,8 @@ import {  TextBlocks  } from "@novel-master/core/chat";
 import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
 import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import {  type LlmChatRequest, type  ModelRequestService  } from "@novel-master/core/provider";
+import type { LlmChatRequest } from "../../src/internal/domain/repo/llm/port/adapter.port.js";
+import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  type VfsService  } from "@novel-master/core/vfs";
@@ -114,7 +115,7 @@ function installFakeClock(): { clock: { now: number }; restore: () => void } {
 
 function makeRunner(
     session: InMemoryAgentSession,
-    model: ModelRequestService,
+    model: Pick<DefaultModelRequestService, "request">,
 ): ReturnType<typeof AgentServiceFactory.createRunner> {
     const registry = new ToolRegistry();
     BuiltinTools.register(registry);
@@ -135,7 +136,7 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
             const session = new InMemoryAgentSession();
             await session.append("user", TextBlocks.of("go"));
 
-            const model: ModelRequestService = {
+            const model: Pick<DefaultModelRequestService, "request"> = {
                 request: async (_id, _prompt, req: LlmChatRequest) => {
                     // 此刻 runner 已记录 requestStartedAtMs；推进时钟模拟各事件时点。
                     const started = Date.now();
@@ -184,7 +185,7 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
             const session = new InMemoryAgentSession();
             await session.append("user", TextBlocks.of("go"));
 
-            const model: ModelRequestService = {
+            const model: Pick<DefaultModelRequestService, "request"> = {
                 request: async (_id, _prompt, _req: LlmChatRequest) => {
                     const started = Date.now();
                     clock.now = started + 1800;
@@ -226,7 +227,7 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
             await session.append("user", TextBlocks.of("go"));
 
             const controller = new AbortController();
-            const model: ModelRequestService = {
+            const model: Pick<DefaultModelRequestService, "request"> = {
                 request: async (_id, _prompt, _req: LlmChatRequest) => {
                     const started = Date.now();
                     // 请求进行中 abort，但 request 正常返回（post-model abort 路径）

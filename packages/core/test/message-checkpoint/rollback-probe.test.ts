@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
 import {  MessageCheckpointFactory, type MessageRollbackServiceOptions  } from "../../src/internal/bootstrap/message-checkpoint/message-checkpoint-factory.js";
-import type { RollbackProbe } from "../../src/api/service/message-checkpoint/port.js";
+import type { RollbackProbe } from "../../src/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

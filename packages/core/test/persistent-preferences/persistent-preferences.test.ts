@@ -17,16 +17,9 @@ describe("PersistentPreferences", () => {
         const r = await ctx.preferences.getLlmStreamEnabled();
         assert.ok(!r.ok, "无效存储布尔值应走 Err 通道");
         if (!r.ok) assert.ok(AppErrorOps.is(r.error, "PREFERENCES_INVALID_VALUE"));
-        // 清理：同库后续用例（v2 defaults）会读到该键，不能留脏值
-        await ctx.preferences.resetLlmStreamEnabled();
-    });
-
-    it("lists preference entries sorted by key", async () => {
-        const ctx = getNovelMasterTestContext();
-        await ctx.preferences.setLlmStreamEnabled(false);
-        const list = await ctx.preferences.list();
-        assert.deepEqual(list, [{ key: "chat.llmStream", value: "false" }]);
-        await ctx.preferences.resetLlmStreamEnabled();
+        // 清理：同库后续用例（v2 defaults）会读到该键，不能留脏值。
+        // reset 已随死方法退役，清理改 set 反值（写回默认 true）。
+        await ctx.preferences.setLlmStreamEnabled(true);
     });
 
     describe("v2 defaults (C1)", () => {
@@ -38,17 +31,8 @@ describe("PersistentPreferences", () => {
         });
     });
 
-    describe("v2 reset (C3)", () => {
-        it("reset llmStream restores default true", async () => {
-            const ctx = getNovelMasterTestContext();
-            await ctx.preferences.setLlmStreamEnabled(false);
-            const reset = await ctx.preferences.resetLlmStreamEnabled();
-            assert.ok(reset.ok, "重置偏好应成功");
-            const r = await ctx.preferences.getLlmStreamEnabled();
-            assert.ok(r.ok, "读取偏好应成功");
-            if (r.ok) assert.equal(r.value, true);
-        });
-    });
+    // v2 reset (C3) 的用例已随 resetXxx 死方法删除（原「reset llmStream
+    // restores default true」）：重置语义由 set 反值 + defaults 用例覆盖。
 
     describe("v2 round-trip", () => {
         it("llmStream boolean round-trip", async () => {
@@ -68,17 +52,13 @@ describe("PersistentPreferences", () => {
             if (r.ok) assert.equal(r.value, true);
         });
 
-        it("boolean round-trip and reset", async () => {
+        it("boolean round-trip", async () => {
             const ctx = getNovelMasterTestContext();
             await ctx.preferences.setUserVfsUnifiedToolTurn(false);
             const off = await ctx.preferences.getUserVfsUnifiedToolTurn();
             assert.ok(off.ok, "读取偏好应成功");
             if (off.ok) assert.equal(off.value, false);
-            const reset = await ctx.preferences.resetUserVfsUnifiedToolTurn();
-            assert.ok(reset.ok, "重置偏好应成功");
-            const r = await ctx.preferences.getUserVfsUnifiedToolTurn();
-            assert.ok(r.ok, "读取偏好应成功");
-            if (r.ok) assert.equal(r.value, true);
+            // reset 半段已随 resetUserVfsUnifiedToolTurn 死方法删除。
         });
 
         it("throws PreferencesError on invalid stored boolean", async () => {
@@ -97,7 +77,8 @@ describe("PersistentPreferences", () => {
             const r = await ctx.preferences.getSubagentStreamEnabled();
             assert.ok(r.ok, "读取偏好应成功");
             if (r.ok) assert.equal(r.value, true);
-            await ctx.preferences.resetSubagentStreamEnabled();
+            // 清理改 set 反值（reset 已随死方法退役）。
+            await ctx.preferences.setSubagentStreamEnabled(true);
         });
 
         it("T-P2: set/get round-trip（false 与 true 双向）", async () => {
@@ -110,21 +91,11 @@ describe("PersistentPreferences", () => {
             const on = await ctx.preferences.getSubagentStreamEnabled();
             assert.ok(on.ok, "读取偏好应成功");
             if (on.ok) assert.equal(on.value, true);
-            await ctx.preferences.resetSubagentStreamEnabled();
+            // 清理改 set 反值（reset 已随死方法退役）。
+            await ctx.preferences.setSubagentStreamEnabled(true);
         });
 
-        it("T-P3: reset restores default true", async () => {
-            const ctx = getNovelMasterTestContext();
-            await ctx.preferences.setSubagentStreamEnabled(false);
-            const off = await ctx.preferences.getSubagentStreamEnabled();
-            assert.ok(off.ok, "读取偏好应成功");
-            if (off.ok) assert.equal(off.value, false);
-            const reset = await ctx.preferences.resetSubagentStreamEnabled();
-            assert.ok(reset.ok, "重置偏好应成功");
-            const r = await ctx.preferences.getSubagentStreamEnabled();
-            assert.ok(r.ok, "读取偏好应成功");
-            if (r.ok) assert.equal(r.value, true);
-        });
+        // T-P3（reset restores default true）已随 resetSubagentStreamEnabled 死方法删除。
 
         it("T-P4: throws PreferencesError on invalid stored boolean", async () => {
             const ctx = getNovelMasterTestContext();
@@ -133,8 +104,8 @@ describe("PersistentPreferences", () => {
             const r = await ctx.preferences.getSubagentStreamEnabled();
             assert.ok(!r.ok, "无效存储布尔值应走 Err 通道");
             if (!r.ok) assert.ok(AppErrorOps.is(r.error, "PREFERENCES_INVALID_VALUE"));
-            // 清理：同库共享一条 in-memory DB，list 排序断言是全量 deepEqual，不能留脏值
-            await ctx.preferences.resetSubagentStreamEnabled();
+            // 清理：同库共享一条 in-memory DB，不能留脏值；reset 已退役改 set 反值。
+            await ctx.preferences.setSubagentStreamEnabled(true);
         });
     });
 
@@ -146,17 +117,13 @@ describe("PersistentPreferences", () => {
             if (r.ok) assert.equal(r.value, false);
         });
 
-        it("set true 后 get 为 true，reset 后回到 false", async () => {
+        it("set true 后 get 为 true", async () => {
             const ctx = getNovelMasterTestContext();
             await ctx.preferences.setThinkingContextEnabled(true);
             const on = await ctx.preferences.getThinkingContextEnabled();
             assert.ok(on.ok, "读取偏好应成功");
             if (on.ok) assert.equal(on.value, true);
-            const reset = await ctx.preferences.resetThinkingContextEnabled();
-            assert.ok(reset.ok, "重置偏好应成功");
-            const r = await ctx.preferences.getThinkingContextEnabled();
-            assert.ok(r.ok, "读取偏好应成功");
-            if (r.ok) assert.equal(r.value, false);
+            // reset 半段已随 resetThinkingContextEnabled 死方法删除。
         });
 
         it("throws PreferencesError on invalid stored boolean", async () => {

@@ -4,7 +4,7 @@ import {  describe, it  } from "node:test";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteWorkplaceRepository  } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
-import {  DefaultWorkplaceService  } from "@/api/service/workplace/impl/workplace.service.js";
+import {  WorkplaceManager  } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import {  DEFAULT_WORKPLACE_DIR_RULE  } from "@/internal/domain/model/workplace/default-dir-rule.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -46,7 +46,7 @@ function createSpyingWorkplaceService(
         computeEntrySignature: (...args) => baseRepo.computeEntrySignature(...args),
     };
 
-    const wt = new DefaultWorkplaceService({
+    const wt = new WorkplaceManager({
         conn,
         rootPath: `/projects/${projectId}/workplace`,
         vfs,
@@ -140,7 +140,7 @@ describe("worktree materializeLiveView", () => {
         await svfs.write(`${root}/55/诗歌.txt`, "poem", { versionCheck: false });
         unwrap(await svfs.delete(`${root}/55`, { recursive: true }));
 
-        const wt = new DefaultWorkplaceService({
+        const wt = new WorkplaceManager({
             conn: ctx.conn,
             rootPath: `/projects/${project.id}/sessions/${session.id}/workplace`,
             vfs: new SqliteVfsEntryRepository(ctx.conn),
@@ -181,7 +181,7 @@ describe("worktree materializeLiveView", () => {
         await svfs.write(`${root}/原/c.md`, "c", { versionCheck: false });
         await svfs.write(`${root}/其他/d.md`, "d", { versionCheck: false });
 
-        const wt = new DefaultWorkplaceService({
+        const wt = new WorkplaceManager({
             conn: ctx.conn,
             rootPath: `/projects/${project.id}/sessions/${session.id}/workplace`,
             vfs: new SqliteVfsEntryRepository(ctx.conn),
@@ -281,7 +281,7 @@ describe("worktree materializeLiveView", () => {
             close: () => real.close(),
         };
 
-        const wt = new DefaultWorkplaceService({
+        const wt = new WorkplaceManager({
             conn: ctx.conn,
             rootPath: `/projects/${project.id}/sessions/${session.id}/workplace`,
             vfs: new SqliteVfsEntryRepository(ctx.conn),
@@ -319,7 +319,7 @@ describe("幽灵规则路径过滤（loadContextMetadata 兜底）", () => {
         projectId: string,
         sessionId: string,
     ) {
-        return new DefaultWorkplaceService({
+        return new WorkplaceManager({
             conn: ctx.conn,
             rootPath: `/projects/${projectId}/sessions/${sessionId}/workplace`,
             vfs: new SqliteVfsEntryRepository(ctx.conn),

@@ -10,7 +10,7 @@ import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sql
 import { Path } from "@/internal/common/path.js";
 import { MessageCheckpointFactory } from "@/internal/bootstrap/message-checkpoint/message-checkpoint-factory.js";
 import { VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";
-import type { RollbackProbe } from "@/api/service/message-checkpoint/port.js";
+import type { RollbackProbe } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
 import { DefaultSessionFsService } from "@/api/service/session-fs/impl/session-fs.service.js";
 import type { SessionFsService } from "@/api/service/session-fs/port.js";
 

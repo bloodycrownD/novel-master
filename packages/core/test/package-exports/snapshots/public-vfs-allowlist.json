@@ -10,6 +10,7 @@
   "UserVfsTurnOps",
   "VfsEntryOps",
   "VfsErrorForUser",
+  "VfsManager",
   "VfsMove",
   "VfsRoots",
   "VfsZipArchive",

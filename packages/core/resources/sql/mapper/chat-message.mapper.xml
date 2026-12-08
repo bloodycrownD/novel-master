@@ -113,10 +113,6 @@
     WHERE id = #{id}
   </update>
 
-  <update id="updateHidden">
-    UPDATE chat_message SET hidden = #{hidden} WHERE id = #{id}
-  </update>
-
   <!-- prevHidden 绑「行当前状态」（目标态取反），替代原 JS 条件拼接——只更新未被同步过的行。 -->
   <update id="updateHiddenRange">
     UPDATE chat_message

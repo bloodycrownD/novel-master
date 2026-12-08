@@ -92,17 +92,4 @@ export class DefaultCompactionConditionsStore implements CompactionConditionsSto
         if (!validated.ok) throw invalidSchemaError(validated.error);
         await this.kkv.set(MODULE, KEY_POLICY, JSON.stringify(validated.value));
     }
-
-    /** nm-style: keep-public — CompactionConditionsStore 端口方法；CLI `nm compaction-conditions clear` 单点消费。 */
-    async clearConditions(): Promise<void> {
-        try {
-            await this.kkv.delete(MODULE, KEY_POLICY);
-        } catch (error) {
-            if (AppErrorOps.is(error, "KKV_NOT_FOUND")) {
-                return;
-            }
-            // nm-throw: keep — 端口签名是 Promise<void>、没有失败位（port 注明由 apps 按异常收口）；要改 Result 须先改端口与两端调用方，不在这条调用链里单点改
-            throw error;
-        }
-    }
 }

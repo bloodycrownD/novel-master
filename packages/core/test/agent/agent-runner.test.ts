@@ -4,7 +4,7 @@ import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import {  AgentServiceFactory, type AgentDefinition  } from "@novel-master/core/agent";
-import {  ChatAgentSession  } from "../../src/api/service/agent/impl/chat-agent-session.service.js";
+import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {  type CreateAgentRunnerDeps  } from "../../src/internal/bootstrap/agent/agent-service-factory.js";
 import {  AppError  } from "@novel-master/core/errors";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
@@ -15,7 +15,7 @@ import {  Random  } from "../../src/internal/common/random.js";
 import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import {  type ModelRequestService  } from "@novel-master/core/provider";
+import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  type VfsService  } from "@novel-master/core/vfs";
@@ -104,7 +104,7 @@ function mockToolCtx(vfs: VfsService): BuiltinToolContext {
 
 function createMockModel(
     responses: LlmChatResult[],
-): ModelRequestService & { callCount: () => number } {
+): Pick<DefaultModelRequestService, "request"> & { callCount: () => number } {
     let calls = 0;
     return {
         callCount: () => calls,
@@ -177,7 +177,7 @@ describe("AgentRunner", () => {
         });
 
         const histories: unknown[] = [];
-        const model: ModelRequestService = {
+        const model: Pick<DefaultModelRequestService, "request"> = {
             request: async (_savedModelId, _userContent, options) => {
                 histories.push(options?.history);
                 return Result.ok({
@@ -305,7 +305,7 @@ describe("AgentRunner", () => {
         unwrap(await session.append("user", TextBlocks.of("go")));
 
         const controller = new AbortController();
-        const model: ModelRequestService & { callCount: () => number } = {
+        const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
             callCount: () => 1,
             request: async () => {
                 controller.abort();
@@ -363,7 +363,7 @@ describe("AgentRunner", () => {
 
         const controller = new AbortController();
         let runParallelInvoked = false;
-        const model: ModelRequestService & { callCount: () => number } = {
+        const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
             callCount: () => 1,
             request: async () => {
                 controller.abort();
@@ -429,7 +429,7 @@ describe("AgentRunner", () => {
 
         const controller = new AbortController();
         let calls = 0;
-        const model: ModelRequestService & { callCount: () => number } = {
+        const model: Pick<DefaultModelRequestService, "request"> & { callCount: () => number } = {
             callCount: () => calls,
             request: mock.fn(async () => {
                 calls += 1;
@@ -547,9 +547,9 @@ describe("AgentRunner", () => {
             runIds.push(p.runId);
         });
 
-        const model: ModelRequestService & {
+        const model: Pick<DefaultModelRequestService, "request"> & {
             callCount: () => number;
-            request: ModelRequestService["request"];
+            request: Pick<DefaultModelRequestService, "request">["request"];
         } = {
             callCount: () => 0,
             request: async (_id, _prompt, options) => {
@@ -1709,7 +1709,7 @@ describe("AgentRunner", () => {
             }));
 
             const histories: unknown[] = [];
-            const model: ModelRequestService = {
+            const model: Pick<DefaultModelRequestService, "request"> = {
                 request: async (_savedModelId, _userContent, options) => {
                     histories.push(options?.history);
                     return Result.ok({

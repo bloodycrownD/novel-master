@@ -43,7 +43,7 @@ export {BuiltinTools} from '../../../packages/core/dist/internal/domain/manager/
 export {AgentTools} from '../../../packages/core/dist/internal/domain/manager/agent/resolve-agent-tools.manager.js';
 export {AgentDefinitionValidator} from '../../../packages/core/dist/internal/domain/component/agent/validate-agent-definition.js';
 export {AgentServiceFactory} from '../../../packages/core/dist/api/agent.js';
-export {ChatAgentSession} from '../../../packages/core/dist/api/service/agent/impl/chat-agent-session.service.js';
+export {ChatAgentSession} from '../../../packages/core/dist/internal/domain/manager/agent/chat-agent-session.manager.js';
 export {AGENT_RUN_RESOLVE_KEYS, AgentRunShared} from '../../../packages/core/dist/internal/domain/manager/agent/agent-run-shared.manager.js';
 export {AgentTurnRunner} from '../../../packages/core/dist/api/service/agent/impl/run-agent-turn.service.js';
 export type {AgentDefinition} from '../../../packages/core/dist/internal/domain/model/agent/agent-definition.js';

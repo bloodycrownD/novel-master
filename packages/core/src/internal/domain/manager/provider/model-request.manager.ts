@@ -1,7 +1,7 @@
 /**
  * LLM chat request for saved models（变更点 4：请求执行与重试矩阵进 manager/provider）。
  *
- * @module domain/manager/provider/model-request.service
+ * @module domain/manager/provider/model-request.manager
  */
 
 import { AppError, AppErrorOps } from "@/internal/errors/app-error.js";
@@ -16,22 +16,46 @@ import { Registry } from "@/internal/domain/repo/llm/registry.js";
 import type { LlmChatResult, LlmProtocolKind, LlmStreamEvent } from "@/internal/domain/model/llm/llm-protocol-types.js";
 import type { LlmProtocolAdapter } from "@/internal/domain/repo/llm/port/adapter.port.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
-import type { ModelRetryPolicy, ModelRetryPolicyService } from "../port.js";
-import type { ModelRequestOptions, ModelRequestService } from "../port.js";
+import type { ModelRetryPolicy } from "@/internal/domain/model/provider/model-retry-policy.js";
+import type { DefaultModelRetryPolicyService } from "./model-retry-policy.manager.js";
 import { RequestAbort } from "@/internal/infra/llm-protocol/logic/request-abort.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
+import type { AbortScope } from "@/internal/domain/component/abort/abort-scope.js";
+import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
+import type { LlmToolDefinition } from "@/internal/domain/model/llm/llm-protocol-types.js";
+import type { ModelSamplingParams } from "@/internal/domain/model/provider/model-sampling-params.js";
+import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";
+
+/**
+ * DefaultModelRequestService 请求选项（含 AbortScope 这类 component 类型，落 manager
+ * 侧而非 model——拆进 model 会造 model → component 向上违规）。
+ */
+export interface ModelRequestOptions {
+    readonly history?: readonly ChatMessageData[];
+    /** Full session messages (including hidden) for Gemini tool_use id → name resolution. */
+    readonly toolUseLookupMessages?: readonly ChatMessageData[];
+    readonly system?: string;
+    readonly tools?: readonly LlmToolDefinition[];
+    readonly stream?: boolean;
+    readonly onStream?: (event: LlmStreamEvent) => void;
+    readonly sampling?: ModelSamplingParams;
+    /** 覆盖已保存模型的思考参数。 */
+    readonly thinking?: ModelThinkingParams;
+    /** 取消作用域（必填）：传输层断流与重试退避都由它驱动。 */
+    readonly scope: AbortScope;
+}
 
 interface DefaultModelRequestServiceDeps {
     readonly providers: ProviderRepository;
     readonly savedModels: SavedModelRepository;
     readonly secretStore: SecretStore;
     /**
-   * Optional persisted retry policy (KKV-backed via {@link ModelRetryPolicyService}).
+   * Optional persisted retry policy (KKV-backed via {@link DefaultModelRetryPolicyService}).
    *
    * WHY: provider services wire storage concerns; request service only consumes a port.
    */
-    readonly retryPolicies?: ModelRetryPolicyService;
+    readonly retryPolicies?: Pick<DefaultModelRetryPolicyService, "getPolicy">;
     /** Optional explicit retry policy override (tests / callers without storage). */
     readonly retryPolicy?: ModelRetryPolicy;
     readonly resolveAdapter?: (kind: LlmProtocolKind) => LlmProtocolAdapter;
@@ -126,7 +150,7 @@ async function delayWithSignal(ms: number, signal?: AbortSignal): Promise<void> 
 }
 
 /** Sends chat requests via protocol adapters. */
-export class DefaultModelRequestService implements ModelRequestService {
+export class DefaultModelRequestService {
     constructor(private readonly deps: DefaultModelRequestServiceDeps) {}
 
     async request(savedModelId: string, userContent: string, options?: ModelRequestOptions): Promise<Result<LlmChatResult, AppError>> {

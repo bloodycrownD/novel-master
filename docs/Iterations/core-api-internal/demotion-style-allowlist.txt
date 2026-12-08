@@ -1,0 +1,18 @@
+# 豁免账（2026-12-08 瘦身）：只留阻断候选类条目（INLINE_CANDIDATE / DEAD / TEST_ONLY /
+# FAKE_PUBLIC / PASS_THROUGH / signatures 五类）。AMBIGUOUS / KEEP_PUBLIC / KEEP_LOCAL 在
+# nm-style 阻断矩阵恒不阻断（report.ts HYGIENE_NEVER_BLOCKING），比较器已对齐同口径：
+# 这三类的新增自动进第⑤栏「信息项，不阻断、不需记账」，不再入本账。
+#
+# 裁定五改名事实记录：阶段二下沉的实现宿主统一改 *Manager 命名（MessageManager/
+# SessionManager/SkillsManager/VfsManager/WorkplaceManager/PersistentPreferencesManager/
+# AgentRegistryManager/ProviderManager/CharacterCardImportManager/VfsBatchIoManager/
+# VfsZipIoManager），对应门面保留端口方法集转调；全部搬家文件做过「剥 import/export 后
+# 字节一致」比对，方法体零改写。
+# 格式：规则|符号 :: 理由（全规则统一两段键，signatures 的判定子类不进键）。在册条目不阻断；账外新增仍红。
+# 硬约束：不为消条目改方法名、改逻辑、删测试、批量加 KFP 或 keep 指令。
+
+hygiene|createRollback.createVfs :: 缺口 D 注入接缝（stage1 §2.3/§10）：rollback 降 manager 后守卫 R2 禁引 api/service，revision-aware VFS 包装（source='rollback'）改由 bootstrap 工厂注入；内联=把 service 构造搬回 manager，R2 必红。
+hygiene|createAgentStreamRegistry :: 裁定二 §2.7 抽取对象：端口删除后实现抽为 manager/agent 工厂函数、AgentServiceFactory.createStreamRegistry 转调；唯一生产调用方是 bootstrap 工厂，内联=实现搬回 bootstrap 层，违反方案落位。
+hygiene|SqliteSessionRunStateRepository.countActiveBySessionIds :: 仓储端口接口实现（session-run-state.port.ts:37），接口实现不可内联；裁定一 #12 删服务死方法后唯一生产消费是 session-tree-deletion.manager 的活跃会话检查活链路。
+hygiene|WorkplaceManager.listDirRules :: 唯一生产消费是 repo/tool/overflow-sink（管理器实例依赖注入的仓储读口）；内联=把管理器读口搬进仓储，违反层级方向，故保留。
+signatures|append :: 原位置 api/service/chat/impl/message.service.ts:118（HEAD）。方法体逐字未变（唯一差异是失效挂点注释随裁定一 hide/show 死方法删除同步收窄列举）；参数表四参语义逐一相同，options 类型从 Parameters<MessageService["append"]>[3] 端口反查展开为与 chat/port.ts:57-73 端口声明逐字段同构（同字段/同型/同注释）的字面量并按端口同款换行——manager 层禁引 api/service（守卫②）的类型依赖本地结构化强制改写，PARAMS 判定即来自该多行参数表；等效性由 test/chat 全域 458/458 钉住。

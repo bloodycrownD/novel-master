@@ -5,12 +5,12 @@
  * @module domain/manager/persistent-state/persistent-state.service
  */
 
-import { SavedModelUuid } from "@/internal/domain/manager/provider/assert-saved-model-uuid.manager.js";
+import { SavedModelIdFormat } from "@/internal/domain/model/provider/saved-model-id-format.js";
 import { AppError, AppErrorOps } from "@/internal/errors/app-error.js";
 import { Result } from "@/internal/errors/either.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import type { KkvService } from "@/internal/domain/model/kkv/kkv.js";
-import type { SessionKkvService } from "@/internal/domain/model/session-kkv/session-kkv.js";
+import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { PersistentState } from "../port/persistent-state.port.js";
 import { KEY_CURRENT_AGENT_ID, KEY_CURRENT_MODEL_ID, KEY_CURRENT_PROJECT_ID, KEY_CURRENT_PROVIDER_ID, KEY_CURRENT_SESSION_ID, WORKSPACE_STATE_MODULE } from "@/internal/domain/model/kkv/workspace-state-keys.js";
 
@@ -64,11 +64,6 @@ export class DefaultPersistentState implements PersistentState {
         return this.getPointer("currentProviderId");
     }
 
-    /** nm-style: keep-public — PersistentState 端口方法；CLI `nm provider use` 单点消费（apps 禁调）。 */
-    setCurrentProviderId(id: string): Promise<Result<void, AppError>> {
-        return this.setPointer("currentProviderId", id);
-    }
-
     resetCurrentProviderId(): Promise<void> {
         return this.resetPointer("currentProviderId");
     }
@@ -80,7 +75,7 @@ export class DefaultPersistentState implements PersistentState {
     async setCurrentModelId(id: string): Promise<Result<void, AppError>> {
         const trimmed = id.trim();
         if (trimmed.includes("/")) return Result.err(new AppError("PROVIDER_INVALID_SAVED_MODEL_ID", { detail: `Invalid saved model id (legacy path not accepted): ${id}`, modelId: id }));
-        if (!SavedModelUuid.isFormat(trimmed)) return Result.err(new AppError("PROVIDER_INVALID_SAVED_MODEL_ID", { detail: `Invalid saved model id (expected UUID): ${id}`, modelId: id }));
+        if (!SavedModelIdFormat.isFormat(trimmed)) return Result.err(new AppError("PROVIDER_INVALID_SAVED_MODEL_ID", { detail: `Invalid saved model id (expected UUID): ${id}`, modelId: id }));
         return this.setPointer("currentModelId", trimmed);
     }
 

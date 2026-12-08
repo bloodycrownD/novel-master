@@ -9,10 +9,16 @@ import {  TextBlocks  } from "@novel-master/core/chat";
 import {  ChatServiceFactory, type SessionService } from "@novel-master/core/chat";
 import {  SqliteSessionRepository  } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import {  DefaultMessageManager  } from "@/internal/domain/manager/chat/message.manager.js";
+import {  DefaultSessionManager  } from "@/internal/domain/manager/chat/session.manager.js";
+import {  SqliteProjectRepository  } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  SqliteSkillRegisterRepository  } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
 import {  createSessionRunStateService  } from "@/internal/bootstrap/session-run-state/create-session-run-state-service.js";
+import {  SqliteSessionRunStateRepository  } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 import {  createFailureInjector  } from "../helpers/failure-injection.js";
 import {  ForkCopySeeder  } from "@/internal/domain/manager/chat/fork-copy-seeder.manager.js";
 import {  Maintenance  } from "@/internal/infra/task-scheduler/maintenance-registry.js";
@@ -48,6 +54,30 @@ async function assertNoSessionFsData(
 
 
 novelMasterTestFixture();
+
+/** 沉没后管理器独有读口/截断（truncateAfter 等）不经 api 门面：直构 manager/chat 消息管理器。 */
+function messageManagerFor(ctx: NovelMasterTestContext): DefaultMessageManager {
+    return new DefaultMessageManager({
+        conn: ctx.conn,
+        sessions: new SqliteSessionRepository(ctx.conn),
+        messages: new SqliteMessageRepository(ctx.conn),
+        vfs: new SqliteVfsEntryRepository(ctx.conn),
+        checkpoints: new SqliteMessageCheckpointRepository(ctx.conn),
+    });
+}
+
+/** createSubSession 仅管理器有（门面已删）：直构 manager/chat 会话管理器。 */
+function sessionManagerFor(ctx: NovelMasterTestContext): DefaultSessionManager {
+    return new DefaultSessionManager({
+        conn: ctx.conn,
+        projects: new SqliteProjectRepository(ctx.conn),
+        sessions: new SqliteSessionRepository(ctx.conn),
+        messages: new SqliteMessageRepository(ctx.conn),
+        vfs: new SqliteVfsEntryRepository(ctx.conn),
+        state: ctx.state,
+        agentRegistry: ctx.agentRegistry,
+    });
+}
 
 describe("Chat services", () => {
     it("session create copies project template to session vfs", async () => {
@@ -171,7 +201,7 @@ describe("Chat services", () => {
         unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("partial")));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("tool_results")));
 
-        unwrap(await ctx.messages.truncateAfter(session.id, u1.id));
+        unwrap(await messageManagerFor(ctx).truncateAfter(session.id, u1.id));
         const list = outcomeValue(await ctx.messages.listBySession(session.id));
         assert.equal(list.length, 1, "仅保留 anchor");
         assert.equal(list[0]!.id, u1.id);
@@ -184,7 +214,7 @@ describe("Chat services", () => {
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("a")));
         unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("b")));
 
-        unwrap(await ctx.messages.truncateAfter(session.id, null));
+        unwrap(await messageManagerFor(ctx).truncateAfter(session.id, null));
         const list = outcomeValue(await ctx.messages.listBySession(session.id));
         assert.equal(list.length, 0, "session 被清空");
     });
@@ -205,7 +235,7 @@ describe("Chat services", () => {
         });
         assert.equal(await checkpointRepo.hasCheckpoint(session.id, a1.id), true);
 
-        unwrap(await ctx.messages.truncateAfter(session.id, u1.id));
+        unwrap(await messageManagerFor(ctx).truncateAfter(session.id, u1.id));
         assert.equal(
             await checkpointRepo.hasCheckpoint(session.id, a1.id),
             false,
@@ -580,7 +610,7 @@ describe("project soft delete", () => {
         assert.equal(busy.key, "PROJECT_BUSY");
         assert.ok((await ctx.projects.get(project.id)).ok);
         assert.equal((await ctx.projects.list()).some((p) => p.id === project.id), true);
-        assert.notEqual(await runStates.get(session.id), null, "运行状态行未被删");
+        assert.notEqual(await new SqliteSessionRunStateRepository(ctx.conn).get(session.id), null, "运行状态行未被删");
         assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ?", [session.id]), 1);
 
         await runStates.upsert(runState(session.id, project.id, "starting"));
@@ -588,7 +618,7 @@ describe("project soft delete", () => {
 
         await runStates.upsert(runState(session.id, project.id, "settled"));
         unwrap(await ctx.projects.delete([project.id]));
-        assert.equal(await runStates.get(session.id), null, "标记时删掉 run_state 行，避免重启水合出幽灵单元");
+        assert.equal(await new SqliteSessionRunStateRepository(ctx.conn).get(session.id), null, "标记时删掉 run_state 行，避免重启水合出幽灵单元");
         await Maintenance.runOne(ctx.conn, "purge-deleted");
     });
 
@@ -618,8 +648,8 @@ describe("project soft delete", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`Sub-${testIsolationSuffix()}`));
         const parent = unwrap(await ctx.sessions.create(project.id));
-        const child = unwrap(await ctx.sessions.createSubSession(parent.id, project.id));
-        const grandchild = unwrap(await ctx.sessions.createSubSession(child.id, project.id));
+        const child = unwrap(await sessionManagerFor(ctx).createSubSession(parent.id, project.id));
+        const grandchild = unwrap(await sessionManagerFor(ctx).createSubSession(child.id, project.id));
 
         assert.deepEqual(unwrap(await ctx.sessions.listByParentSession(parent.id)).map((s) => s.id), [child.id]);
         assert.deepEqual(unwrap(await ctx.sessions.listByParentSession(child.id)).map((s) => s.id), [grandchild.id]);
@@ -711,7 +741,7 @@ describe("session soft delete / async copy", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const child = unwrap(await ctx.sessions.createSubSession(session.id, project.id));
+        const child = unwrap(await sessionManagerFor(ctx).createSubSession(session.id, project.id));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("keep")));
         const runStates = createSessionRunStateService(ctx.conn);
         await runStates.upsert(runState(session.id, project.id, "running"));
@@ -721,7 +751,7 @@ describe("session soft delete / async copy", () => {
         assert.equal((busy.details as { id: string }).id, session.id, "params 带第一个忙碌的会话 id");
         const rows = await ctx.conn.query<{ deleted_at_ms: number | null }>("SELECT deleted_at_ms FROM chat_session WHERE id = ?", [session.id]);
         assert.equal(rows[0]!.deleted_at_ms, null, "未标记");
-        assert.notEqual(await runStates.get(session.id), null, "运行状态行未被删");
+        assert.notEqual(await new SqliteSessionRunStateRepository(ctx.conn).get(session.id), null, "运行状态行未被删");
         assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ?", [session.id]), 1, "消息未动");
 
         await runStates.upsert(runState(session.id, project.id, "starting"));
@@ -758,8 +788,8 @@ describe("session soft delete / async copy", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const parent = unwrap(await ctx.sessions.create(project.id, "parent"));
-        const child = unwrap(await ctx.sessions.createSubSession(parent.id, project.id));
-        const grandchild = unwrap(await ctx.sessions.createSubSession(child.id, project.id));
+        const child = unwrap(await sessionManagerFor(ctx).createSubSession(parent.id, project.id));
+        const grandchild = unwrap(await sessionManagerFor(ctx).createSubSession(child.id, project.id));
 
         unwrap(await ctx.sessions.delete([parent.id]));
 
@@ -800,7 +830,7 @@ describe("session soft delete / async copy", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const parent = unwrap(await ctx.sessions.create(project.id));
-        const child = unwrap(await ctx.sessions.createSubSession(parent.id, project.id));
+        const child = unwrap(await sessionManagerFor(ctx).createSubSession(parent.id, project.id));
         await ctx.conn.execute("UPDATE chat_session SET updated_at_ms = 1000 WHERE id = ?", [parent.id]);
         await ctx.conn.execute("UPDATE chat_session SET updated_at_ms = 1000 WHERE id = ?", [child.id]);
 

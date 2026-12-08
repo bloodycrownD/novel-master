@@ -21,12 +21,12 @@ import type { ProviderRepository } from "@/internal/domain/repo/provider/port/pr
 import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
 import type { AppError } from "@/internal/errors/app-error.js";
 import { Result } from "@/internal/errors/either.js";
-import type { PersistentPreferences } from "@/api/service/persistent-preferences/port.js";
+import type { PersistentPreferencesManager } from "@/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";
 
 /** 预览思考上下文解析入参（端口窄切片 + 已解析的模型 id）。 */
 export interface ResolvePreviewThinkingContextInput {
     /** 偏好窄切片：读「思考内容进入上下文」开关。 */
-    readonly preferences: Pick<PersistentPreferences, "getThinkingContextEnabled">;
+    readonly preferences: Pick<PersistentPreferencesManager, "getThinkingContextEnabled">;
     /** 已保存模型仓库窄切片：读思考档位、参与协议推断。 */
     readonly savedModels: Pick<SavedModelRepository, "findById">;
     /** 服务商仓库窄切片：参与协议推断。 */

@@ -12,7 +12,7 @@
  * @module test/message-checkpoint/backfill-transaction-scope
  */
 
-import {  DefaultVfsZipIoService  } from "../../src/api/service/vfs/impl/vfs-zip-io.service.js";
+import {  VfsZipIoManager  } from "../../src/internal/domain/manager/vfs/vfs-zip-io.manager.js";
 import {  ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK  } from "../../src/internal/domain/component/vfs/vfs-import-chunk.js";
 import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
@@ -88,7 +88,7 @@ describe("CS-05b backfill 事务边界", () => {
 
         probe.reset();
         // 钉住每片 200：耗时自适应的片边界会漂移，「文件片 ×3」才确定。
-        await new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv, testHook: { fixedShardSize: CHUNK } }).import(VfsZipBuild.build(filesMap(450)), {
+        await new VfsZipIoManager(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv, testHook: { fixedShardSize: CHUNK } }).import(VfsZipBuild.build(filesMap(450)), {
             confirmed: true,
             directoryPath: seeded.workplaceRoot,
         });
@@ -157,7 +157,7 @@ describe("CS-05b backfill 事务边界", () => {
         const records: LogRecord[] = [];
         LogFactory.setDefaultSink({ write: (record) => records.push(record) });
         try {
-            const zipSvc = new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), {
+            const zipSvc = new VfsZipIoManager(conn, new SqliteVfsEntryRepository(conn), {
             sessionKkv: ctx.sessionKkv,
                 testHook: {
                     createWorkplaceRepo: (tx) => {
@@ -241,7 +241,7 @@ describe("CS-05b backfill 事务边界", () => {
         LogFactory.setDefaultSink({ write: (record) => records.push(record) });
         try {
             await assert.doesNotReject(() =>
-                new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv }).import(
+                new VfsZipIoManager(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv }).import(
                     VfsZipBuild.build(expected),
                     { confirmed: true, directoryPath: seeded.workplaceRoot }
                 )

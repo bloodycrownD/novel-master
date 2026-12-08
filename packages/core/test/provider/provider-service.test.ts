@@ -3,7 +3,7 @@ import {  describe, it, mock  } from "node:test";
 import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
 import {  ProviderServiceFactory  } from "../../src/internal/bootstrap/provider/provider-service-factory.js";
-import {  DefaultProviderService  } from "../../src/api/service/provider/impl/provider.service.js";
+import {  ProviderManager  } from "../../src/internal/domain/manager/provider/provider.manager.js";
 import {  createKkvService  } from "../../src/internal/bootstrap/kkv/create-kkv-service.js";
 import {  KkvModelSuggestionRepository  } from "../../src/internal/domain/repo/provider/impl/kkv-model-suggestion.repository.js";
 import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
@@ -78,7 +78,7 @@ describe("ProviderService", () => {
             displayName: "旧名称",
             apiKey: "k",
         }));
-        const saved = unwrap(await bundle.providerModels.create(provider.id, "m1"));
+        const saved = unwrap(await bundle.providerModels.save(provider.id, "m1"));
         assert.equal(SavedModel.displayName(saved, provider.displayName), "旧名称/m1");
 
         await rejectsErr(
@@ -152,7 +152,7 @@ describe("ProviderService", () => {
             displayName: "guardgw" + testIsolationSuffix(),
             apiKey: "guard-secret",
         }));
-        const saved = unwrap(await bundle.providerModels.create(created.id, "guard-model"));
+        const saved = unwrap(await bundle.providerModels.save(created.id, "guard-model"));
         const project = unwrap(await ctx.projects.create(`proj-guard-${Date.now()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         unwrap(await ctx.sessions.updateSessionAgentConfig(session.id, {
@@ -185,7 +185,7 @@ describe("ProviderService", () => {
             displayName: "softgw" + testIsolationSuffix(),
             apiKey: "soft-secret",
         }));
-        const saved = unwrap(await bundle.providerModels.create(created.id, "soft-model"));
+        const saved = unwrap(await bundle.providerModels.save(created.id, "soft-model"));
         await ctx.state.setCurrentModelId(saved.id);
 
         // 不抛 SAVED_MODEL_IN_USE —— 只有 currentModelId 引用
@@ -204,7 +204,7 @@ describe("ProviderService", () => {
         assert.equal(
             unwrap(await ctx.state.getCurrentModelId()),
             saved.id,
-            "DefaultProviderService 不负责清 currentModelId 软指针",
+            "ProviderManager 不负责清 currentModelId 软指针",
         );
         await ctx.state.resetCurrentModelId();
     });
@@ -270,7 +270,7 @@ describe("ProviderService", () => {
         failingProvidersRepo.insert = async () => {
             throw new Error("insert boom");
         };
-        const service = new DefaultProviderService({
+        const service = new ProviderManager({
             providers: failingProvidersRepo,
             suggestions: new KkvModelSuggestionRepository(kkv),
             savedModels: new SqliteSavedModelRepository(ctx.conn),

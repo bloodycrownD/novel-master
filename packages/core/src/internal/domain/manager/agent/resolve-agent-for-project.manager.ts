@@ -6,13 +6,12 @@
  * 单层 void 随两层清单恢复。会话始终独立持有 agentId；
  * session.agentId 不存在时收 `Result.err(AGENT_REFERENCED_NOT_FOUND)`。
  *
- * @module service/agent/impl/resolve-agent-for-project.service
+ * @module domain/manager/agent/resolve-agent-for-project
  */
 
 import { AppError } from "@/internal/errors/app-error.js";
 import { Result } from "@/internal/errors/either.js";
 import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
-import type { ProjectService } from "@/api/service/chat/port.js";
 import { type AgentRunRuntimePort } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 
 /**
@@ -23,11 +22,6 @@ export type ResolvedAgentForProject = {
     readonly agentId: string;
     readonly definition: AgentDefinition;
 };
-
-/** {@link AgentProjectResolver.resolve} 所需 runtime 表面。 */
-interface ResolveAgentForProjectRuntimePort extends AgentRunRuntimePort {
-    readonly projects: ProjectService;
-}
 
 /** 项目域 Agent 解析入口集合。 */
 export const AgentProjectResolver = {
@@ -42,8 +36,7 @@ export const AgentProjectResolver = {
    * @breaking `sessionId` 在 chat-session-detail-page 迭代由可选升为必填，
    * 所有调用点（core 内 `run-agent-turn.ts` + apps 多处）需同步透传。
    */
-    async resolve(runtime: ResolveAgentForProjectRuntimePort, projectId: string, sessionId: string): Promise<Result<ResolvedAgentForProject, AppError>> {
-        void runtime.projects;
+    async resolve(runtime: AgentRunRuntimePort, projectId: string, sessionId: string): Promise<Result<ResolvedAgentForProject, AppError>> {
         // 会话独立持有 agentId，去 registry 取 definition（两层解析）。
         const sessionConfig = await runtime.sessions.getSessionAgentConfig(sessionId);
         if (!sessionConfig.ok) return Result.err(sessionConfig.error);

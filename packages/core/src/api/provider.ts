@@ -44,6 +44,3 @@ export type {
     CreateProviderInput,
 } from "./service/provider/port.js";
 export type { ProviderModelService } from "./service/provider/port.js";
-export type {
-    ModelRequestService,
-} from "./service/provider/port.js";

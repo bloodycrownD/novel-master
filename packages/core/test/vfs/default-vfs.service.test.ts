@@ -4,6 +4,7 @@ import {  Result  } from "../../src/internal/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
+import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { VfsContentStore } from "../../src/internal/domain/repo/vfs/port/vfs-content-store.port.js";
 import {  rejectsErr, unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
@@ -20,7 +21,7 @@ import {
  * DefaultVfsService（统一路径树服务）定向测试。
  *
  * 不经 novel-master-fixture（import 链拉进 agent 域暂红文件，G-34）：自建内存库 +
- * canonical DDL，直测收编后的 DefaultVfsService（入参即全树绝对路径）。revision-aware
+ * canonical DDL，直测收编后的 DefaultVfsService（入参即全树绝对路径）。replace / glob / grep 仅内部消费、已沉没 manager/vfs/vfs.manager.ts，专属用例改打 VfsManager；门面只保留应用在调的 8 方法。revision-aware
  * 包装链的写路径契约（墓碑 / 版本推进）归 Step 4 重写，不在本文件主题内——正文存储
  * 注入内存版 VfsContentStore 与 repository 定向测试同款（G-9 窗口）。
  */
@@ -59,13 +60,14 @@ function memoryContentStore(): VfsContentStore {
     };
 }
 
-async function openVfs(): Promise<{ conn: TdbcConnection; vfs: DefaultVfsService }> {
+async function openVfs(): Promise<{ conn: TdbcConnection; vfs: DefaultVfsService; manager: VfsManager }> {
     BetterSqlite3Register.register();
     const conn = await TdbcOpen.open("tdbc:sqlite:file::memory:", { driver: BETTER_SQLITE3_DRIVER_NAME, filename: ":memory:" });
     for (const sql of [...VFS_SCHEMA_STATEMENTS, ...VFS_REVISION_SCHEMA_STATEMENTS, ...VFS_CONTENT_BLOB_SCHEMA_STATEMENTS]) {
         await conn.execute(sql);
     }
-    return { conn, vfs: new DefaultVfsService(new SqliteVfsEntryRepository(conn, memoryContentStore())) };
+    const repo = new SqliteVfsEntryRepository(conn, memoryContentStore());
+    return { conn, vfs: new DefaultVfsService(repo), manager: new VfsManager(repo) };
 }
 
 describe("DefaultVfsService (integration)", () => {
@@ -110,27 +112,27 @@ describe("DefaultVfsService (integration)", () => {
     });
 
     it("replaces first occurrence and all occurrences", async () => {
-        const { conn, vfs } = await openVfs();
+        const { conn, manager } = await openVfs();
         try {
-            unwrap(await vfs.write("/r.txt", "hello world"));
-            const once = unwrap(await vfs.replace("/r.txt", "world", "there"));
+            unwrap(await manager.write("/r.txt", "hello world"));
+            const once = unwrap(await manager.replace("/r.txt", "world", "there"));
             assert.equal(once.replacements, 1);
-            assert.equal(unwrap(await vfs.read("/r.txt")).content, "hello there");
+            assert.equal(unwrap(await manager.read("/r.txt")).content, "hello there");
 
-            unwrap(await vfs.write("/all.txt", "a X b X"));
-            const all = unwrap(await vfs.replace("/all.txt", "X", "Y", { replaceAll: true }));
+            unwrap(await manager.write("/all.txt", "a X b X"));
+            const all = unwrap(await manager.replace("/all.txt", "X", "Y", { replaceAll: true }));
             assert.equal(all.replacements, 2);
-            assert.equal(unwrap(await vfs.read("/all.txt")).content, "a Y b Y");
+            assert.equal(unwrap(await manager.read("/all.txt")).content, "a Y b Y");
         } finally {
             await conn.close();
         }
     });
 
     it("fails replace when oldString is missing", async () => {
-        const { conn, vfs } = await openVfs();
+        const { conn, manager } = await openVfs();
         try {
-            unwrap(await vfs.write("/missing.txt", "hello"));
-            await rejectsErr(() => vfs.replace("/missing.txt", "nope", "x"), (e: unknown) => {
+            unwrap(await manager.write("/missing.txt", "hello"));
+            await rejectsErr(() => manager.replace("/missing.txt", "nope", "x"), (e: unknown) => {
                 assert.ok(AppErrorOps.is(e, "VFS_REPLACE_NOT_FOUND"));
             });
         } finally {
@@ -139,13 +141,13 @@ describe("DefaultVfsService (integration)", () => {
     });
 
     it("glob and grep", async () => {
-        const { conn, vfs } = await openVfs();
+        const { conn, manager } = await openVfs();
         try {
-            unwrap(await vfs.write("/docs/a.md", "# A"));
-            unwrap(await vfs.write("/docs/b.txt", "plain"));
-            const paths = unwrap(await vfs.glob("**/*.md"));
+            unwrap(await manager.write("/docs/a.md", "# A"));
+            unwrap(await manager.write("/docs/b.txt", "plain"));
+            const paths = unwrap(await manager.glob("**/*.md"));
             assert.deepEqual(paths, ["/docs/a.md"]);
-            const hits = unwrap(await vfs.grep("#"));
+            const hits = unwrap(await manager.grep("#"));
             assert.equal(hits.length, 1);
             assert.equal(hits[0]!.path, "/docs/a.md");
             assert.equal(hits[0]!.line, 1);
@@ -155,11 +157,11 @@ describe("DefaultVfsService (integration)", () => {
     });
 
     it("grep with pathGlob filters by file pattern", async () => {
-        const { conn, vfs } = await openVfs();
+        const { conn, manager } = await openVfs();
         try {
-            unwrap(await vfs.write("/grep-glob/a.md", "# A"));
-            unwrap(await vfs.write("/grep-glob/b.txt", "# B"));
-            const hits = unwrap(await vfs.grep("#", { pathGlob: "/grep-glob/**/*.md" }));
+            unwrap(await manager.write("/grep-glob/a.md", "# A"));
+            unwrap(await manager.write("/grep-glob/b.txt", "# B"));
+            const hits = unwrap(await manager.grep("#", { pathGlob: "/grep-glob/**/*.md" }));
             assert.equal(hits.length, 1);
             assert.equal(hits[0]!.path, "/grep-glob/a.md");
             assert.equal(hits[0]!.line, 1);

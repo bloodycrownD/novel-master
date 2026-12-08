@@ -7,7 +7,7 @@
  * @module domain/manager/compaction-conditions/token-ratio.trigger
  */
 
-import type { AgentSession } from "@/internal/domain/model/agent/agent-session.js";
+import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
 import type { ResolvedPromptTokens } from "@/internal/domain/model/tokenizer/resolved-prompt-tokens.js";
 import type { AppError } from "@/internal/errors/app-error.js";
 import { Result } from "@/internal/errors/either.js";
@@ -33,11 +33,16 @@ export interface TokenRatioTriggerOptions {
  */
 const DEFAULT_HEURISTIC_SAFETY_FACTOR = 0.85;
 
+/** 会话参数占位窄切片（原 domain/model/agent/agent-session.ts 端口删除后的本地结构化类型；`_session` 未使用，零成本避免 manager:compaction-conditions → manager:agent 新边）。 */
+interface TokenRatioTriggerSession {
+    list(): Promise<readonly ChatMessageData[]>;
+}
+
 /** Fires when full prompt tokens exceed `floor(contextWindow * tokenRatio)`. */
 export class TokenRatioConditionTrigger implements CompactionConditionTrigger {
     constructor(private readonly options: TokenRatioTriggerOptions) {}
 
-    async shouldTrigger(_session: AgentSession, evaluation: CompactionEvaluationContext): Promise<Result<boolean, AppError>> {
+    async shouldTrigger(_session: TokenRatioTriggerSession, evaluation: CompactionEvaluationContext): Promise<Result<boolean, AppError>> {
         const contextWindow = await this.options.resolveContextWindow(evaluation);
         if (!contextWindow.ok) return Result.err(contextWindow.error);
         if (contextWindow.value == null) {

@@ -4,8 +4,8 @@
  * @module bootstrap/create-mobile-runtime
  */
 
-import {ABORT_KEY, AbortRegistryFactory, AbortScopeFactory} from '@novel-master/core/abort';
-import {AgentServiceFactory, type AgentAbortRegistry} from '@novel-master/core/agent';
+import {ABORT_KEY, AbortRegistryFactory, AbortScopeFactory, type AgentAbortRegistry} from '@novel-master/core/abort';
+import {AgentServiceFactory} from '@novel-master/core/agent';
 import {CompactionFactory, type CompactionConditionEvaluator, type CompactionConditionsStore} from '@novel-master/core/compaction';
 import {SimpleEventBus} from '@novel-master/core/events';
 import {ChatServiceFactory} from '@novel-master/core/chat';
@@ -16,7 +16,7 @@ import {ProviderServiceFactory, type ProviderModelService} from '@novel-master/c
 import {SmartSortRuleServiceFactory} from '@novel-master/core/smart-sort-rule';
 import {MessageCheckpointFactory} from '@novel-master/core/message-checkpoint';
 import {SessionFsServiceFactory} from '@novel-master/core/session-fs';
-import {RevisionAwareVfsService, DefaultVfsService, DefaultVfsIoService, SqliteVfsEntryRepository, VfsRoots} from '@novel-master/core/vfs';
+import {RevisionAwareVfsService, VfsManager, DefaultVfsIoService, SqliteVfsEntryRepository, VfsRoots} from '@novel-master/core/vfs';
 import {WorkplaceServiceFactory} from '@novel-master/core/workplace';
 import {createKkvService} from '@novel-master/core/kkv';
 import {SessionKkvServiceFactory} from '@novel-master/core/session-kkv';
@@ -186,7 +186,7 @@ export const MobileRuntimeFactory = {
             sessionKkv,
             // 单树服务（统一路径模型）：revision 装饰层带版本链（写路径发号、删除
             // 发墓碑），与 desktop runtime 同款装配。
-            vfs: () => new RevisionAwareVfsService(conn, new DefaultVfsService(new SqliteVfsEntryRepository(conn))),
+            vfs: () => new RevisionAwareVfsService(conn, new VfsManager(new SqliteVfsEntryRepository(conn))),
             vfsIo: () => new DefaultVfsIoService(conn, new SqliteVfsEntryRepository(conn), {sessionKkv}),
             workplace,
             skills: () => SkillsServiceFactory.create(conn),

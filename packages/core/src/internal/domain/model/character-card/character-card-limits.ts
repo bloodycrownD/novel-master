@@ -6,7 +6,7 @@
  * 每次重启的 workplace 前缀组装还会整读全文，形成「重启必崩」的崩溃循环。
  * 本模块集中定义两道闸门的阈值：
  *
- * - 导入侧（防新增）：`importFromBytes` 入口 + md 树三闸（内联在 character-card-import.service）
+ * - 导入侧（防新增）：`importFromBytes` 入口 + md 树三闸（内联在 character-card-import.manager）
  * - 读取侧（救存量、保启动存活）：workplace 前缀组装对超大文件降级为占位符
  *
  * @module domain/model/character-card/character-card-limits

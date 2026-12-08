@@ -6,7 +6,7 @@
 
 import { attachmentPath } from "@/internal/domain/component/chat/message/attachment-path.js";
 import { UserVfsSaveMapping } from "@/internal/domain/component/vfs/user-vfs-save-mapping.js";
-import type { UserVfsTurnOp, UserVfsTurnToolSpec } from "@/api/service/chat/port.js";
+import type { UserVfsTurnOp, UserVfsTurnToolSpec } from "@/internal/domain/model/chat/user-vfs-turn-op.js";
 
 /** 工具 ID 自增序号（模块内 holder，对象管理）。 */
 const toolIdCounter = { seq: 0 };

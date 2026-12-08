@@ -9,7 +9,7 @@ import {
 } from "./desktop-db-test-env.js";
 
 // subagent-stream-toggle Step 4（T-D1）：直调 IPC handler，验证
-// chat.subagentStream 偏好经 desktop runtime 的 get/set/reset 全链可用。
+// chat.subagentStream 偏好经 desktop runtime 的 get/set 全链可用。
 describe("preferences IPC handlers — subagentStream（T-D1）", () => {
     let tempDir: string;
 
@@ -44,21 +44,6 @@ describe("preferences IPC handlers — subagentStream（T-D1）", () => {
             return;
         }
         assert.equal(got.data, false);
-    });
-
-    it("reset 后恢复默认 true（依赖上一用例已 set false）", async () => {
-        // 直接经共享 runtime 调 core 的 reset（IPC 五件套不含 reset 通道）。
-        const rtR = await DesktopRuntimeSingleton.get();
-        if (!rtR.ok) throw rtR.error;
-        const rt = rtR.value;
-        await rt.preferences.resetSubagentStreamEnabled();
-
-        const got = await Preferences.get("subagentStream");
-        assert.equal(got.ok, true);
-        if (!got.ok) {
-            return;
-        }
-        assert.equal(got.data, true);
     });
 });
 

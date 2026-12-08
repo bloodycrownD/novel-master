@@ -3,10 +3,10 @@
  *
  * Used by {@link runRunAgentAction} so event-triggered agents do not persist turns.
  *
- * @module service/agent/impl/ephemeral-overlay-agent-session
+ * @module domain/manager/agent/ephemeral-overlay-agent-session
  */
 
-import type { AgentSession } from "@/internal/domain/model/agent/agent-session.js";
+import type { AgentSession } from "./chat-agent-session.manager.js";
 import type { ChatMessageData, MessageContent } from "@/internal/domain/model/chat/message.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
 import type { MessageAttachment } from "@/internal/domain/model/chat/message-attachment.schema.js";
@@ -30,7 +30,7 @@ interface EphemeralAppendOptions {
 /**
  * {@link AgentSession} that lists base + overlay messages; {@link append} never hits SQLite.
  */
-export class EphemeralOverlayAgentSession implements AgentSession {
+export class EphemeralOverlayAgentSession {
     private readonly overlay: ChatMessageData[] = [];
     private nextSeq = 1_000_000_000;
 

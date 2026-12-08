@@ -1,9 +1,9 @@
 /**
- * 统一 VFS IO 服务：按 format 分支的 import/export，批量协议转发三个内部协作对象。
+ * 统一 VFS IO 服务：按 format 分支的 import/export，批量协议转发三个内部协作管理器。
  *
- * 实现不重写任何既有链路——zip / 角色卡 / 批量三个 Default* 协作对象保持原方法，
- * 本类只做分支、确认协议与体积闸先后口径（角色卡 48MB 原始输入闸先于
- * needs-confirm；ZIP 解压后总量 / 条数闸在确认后的那次调用返回）。
+ * 实现不重写任何既有链路——zip / 角色卡 / 批量三个 *Manager 协作对象（裁定五下沉，
+ * 住 manager/vfs）保持原方法，本类只做分支、确认协议与体积闸先后口径（角色卡
+ * 48MB 原始输入闸先于 needs-confirm；ZIP 解压后总量 / 条数闸在确认后的那次调用返回）。
  *
  * @module service/vfs/impl/vfs-io.service
  */
@@ -26,11 +26,11 @@ import type {
     VfsImportRequest,
     VfsIoService,
 } from "@/internal/domain/repo/vfs/port/vfs-io.port.js";
-import type { SessionKkvService } from "@/internal/domain/model/session-kkv/session-kkv.js";
+import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
-import { DefaultVfsZipIoService } from "./vfs-zip-io.service.js";
-import { DefaultVfsBatchIoService } from "./vfs-batch-io.service.js";
-import { DefaultCharacterCardImportService } from "./character-card-import.service.js";
+import { VfsZipIoManager } from "@/internal/domain/manager/vfs/vfs-zip-io.manager.js";
+import { VfsBatchIoManager } from "@/internal/domain/manager/vfs/vfs-batch-io.manager.js";
+import { CharacterCardImportManager } from "@/internal/domain/manager/vfs/character-card-import.manager.js";
 import type { VfsIoTestHook } from "@/internal/domain/manager/vfs/vfs-io-test-hook.manager.js";
 
 type DefaultVfsIoServiceOptions = {
@@ -42,22 +42,22 @@ type DefaultVfsIoServiceOptions = {
 };
 
 export class DefaultVfsIoService implements VfsIoService {
-    private readonly zip: DefaultVfsZipIoService;
-    private readonly card: DefaultCharacterCardImportService;
-    private readonly batch: DefaultVfsBatchIoService;
+    private readonly zip: VfsZipIoManager;
+    private readonly card: CharacterCardImportManager;
+    private readonly batch: VfsBatchIoManager;
 
     constructor(conn: TdbcConnection, repo: VfsEntryRepository, options: DefaultVfsIoServiceOptions = {}) {
-        this.zip = new DefaultVfsZipIoService(conn, repo, {
+        this.zip = new VfsZipIoManager(conn, repo, {
             testHook: options.testHook,
             backfillBaseline: options.backfillBaseline,
             sessionKkv: options.sessionKkv,
         });
-        this.card = new DefaultCharacterCardImportService(conn, repo, {
+        this.card = new CharacterCardImportManager(conn, repo, {
             testHook: options.testHook,
             backfillBaseline: options.backfillBaseline,
             sessionKkv: options.sessionKkv,
         });
-        this.batch = new DefaultVfsBatchIoService(conn, repo, {testHook: options.testHook, sessionKkv: options.sessionKkv});
+        this.batch = new VfsBatchIoManager(conn, repo, {testHook: options.testHook, sessionKkv: options.sessionKkv});
     }
 
     async import(req: VfsImportRequest): Promise<Result<VfsImportOutcome, AppError>> {

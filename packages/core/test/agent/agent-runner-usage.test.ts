@@ -16,7 +16,8 @@ import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agen
 import {  TextBlocks  } from "@novel-master/core/chat";
 import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import {  type ModelRequestService, type  SavedModel  } from "@novel-master/core/provider";
+import type { SavedModel } from "@novel-master/core/provider";
+import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  DefaultSavedModelSettings  } from "../../src/internal/domain/manager/provider/default-saved-model-settings.manager.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
@@ -106,7 +107,7 @@ function mockToolCtx(vfs: VfsService): BuiltinToolContext {
     };
 }
 
-function createMockModel(responses: LlmChatResult[]): ModelRequestService {
+function createMockModel(responses: LlmChatResult[]): Pick<DefaultModelRequestService, "request"> {
     let calls = 0;
     return {
         request: mock.fn(async () => {
@@ -288,7 +289,7 @@ describe("agent-runner 流中 usage 事件（T-M4）", () => {
             streamUsage?: number[];
             result: LlmChatResult;
         }>,
-    ): ModelRequestService {
+    ): Pick<DefaultModelRequestService, "request"> {
         let calls = 0;
         return {
             request: mock.fn(async (_savedModelId: string, _userContent: string, options: { onStream?: (ev: { type: string; usage?: { completionTokens?: number } }) => void }) => {
@@ -468,7 +469,7 @@ describe("agent-runner provider/modelName 落库（T-S3）", () => {
         const requestCalls = mock.fn(async () =>
             Result.ok({ assistantText: "hi", blocks: [{ type: "text" as const, text: "hi" }], raw: {} }),
         );
-        const model = { request: requestCalls } as unknown as ModelRequestService;
+        const model = { request: requestCalls } as unknown as Pick<DefaultModelRequestService, "request">;
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
@@ -497,7 +498,7 @@ describe("agent-runner provider/modelName 落库（T-S3）", () => {
         const requestCalls = mock.fn(async () =>
             Result.ok({ assistantText: "hi", blocks: [{ type: "text" as const, text: "hi" }], raw: {} }),
         );
-        const model = { request: requestCalls } as unknown as ModelRequestService;
+        const model = { request: requestCalls } as unknown as Pick<DefaultModelRequestService, "request">;
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);

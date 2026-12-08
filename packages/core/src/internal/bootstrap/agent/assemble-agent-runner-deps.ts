@@ -11,7 +11,7 @@ import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/
 import { assert } from "@/internal/common/assert.js";
 import type { CompactionConditionEvaluator } from "@/internal/bootstrap/compaction-conditions/compaction-factory.js";
 import type { CreateAgentRunnerDeps } from "./agent-service-factory.js";
-import type { ChatAgentSession } from "@/api/service/agent/impl/chat-agent-session.service.js";
+import type { ChatAgentSession } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { AgentTurnRuntimePort } from "@/api/service/agent/impl/run-agent-turn.service.js";
 
 /** 工厂入参：对话轨 / 事件轨共用；差异经 includeCompactionOrchestrator 显式表达。 */

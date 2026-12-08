@@ -2,6 +2,7 @@ import {  BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/internal/domain/model/
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import {  ProviderServiceFactory  } from "../../src/internal/bootstrap/provider/provider-service-factory.js";
+import {  createKkvService  } from "../../src/internal/bootstrap/kkv/create-kkv-service.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
 import {  Registry  } from "../../src/internal/domain/repo/llm/registry.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -48,7 +49,7 @@ describe("ModelRequestService saved model sampling", () => {
             const secrets = memorySecretStore();
             const bundle = ProviderServiceFactory.create(ctx.conn, secrets);
             await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`, "sk-test");
-            const saved = unwrap(await bundle.providerModels.create(BUILTIN_PROVIDER_UUID_OPENAI, "profile-merge"));
+            const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "profile-merge"));
             await bundle.providerModels.updateSettings(saved.id, {
                 sampling: {
                     enabled: true,
@@ -84,7 +85,7 @@ describe("ModelRequestService saved model sampling", () => {
             const secrets = memorySecretStore();
             const bundle = ProviderServiceFactory.create(ctx.conn, secrets);
             await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`, "sk-test");
-            const saved = unwrap(await bundle.providerModels.create(BUILTIN_PROVIDER_UUID_OPENAI, "no-profile"));
+            const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "no-profile"));
             await bundle.modelRequests.request(saved.id, "hi", {
                 system: "test",
             });
@@ -118,15 +119,17 @@ describe("ModelRequestService saved model sampling", () => {
         try {
             const secrets = memorySecretStore();
             const bundle = ProviderServiceFactory.create(ctx.conn, secrets);
-            const retryPolicies = ProviderServiceFactory.createRetryPolicy(ctx.conn);
-            await retryPolicies.setPolicy({
+            // setPolicy 已随死方法移除：setup 直写 KKV（模块 nm-model-retry、键 policy，
+            // 与 DefaultModelRetryPolicyService 的存储键一致）。
+            const kkv = createKkvService(ctx.conn);
+            await kkv.set("nm-model-retry", "policy", JSON.stringify({
                 maxRetries: 1,
                 baseDelayMs: 0,
                 maxDelayMs: 0,
                 jitterRatio: 0,
-            });
+            }));
             await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`, "sk-test");
-            const saved = unwrap(await bundle.providerModels.create(BUILTIN_PROVIDER_UUID_OPENAI, "retry-policy"));
+            const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "retry-policy"));
 
             const out = unwrap(await bundle.modelRequests.request(saved.id, "hi", {
                 system: "test",

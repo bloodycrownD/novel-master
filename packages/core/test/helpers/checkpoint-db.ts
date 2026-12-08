@@ -13,17 +13,18 @@
 import {  TdbcOpen  } from "@novel-master/core";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import {  NovelMasterBootstrap  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
-import {  ChatServiceFactory  } from "../../src/internal/bootstrap/chat/chat-service-factory.js";
-import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
-import {  RevisionAwareVfsService  } from "../../src/api/service/vfs/impl/revision-aware-vfs.service.js";
+import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
+import {  DefaultMessageManager  } from "../../src/internal/domain/manager/chat/message.manager.js";
+import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  MessageCheckpointFactory  } from "../../src/internal/bootstrap/message-checkpoint/message-checkpoint-factory.js";
 import {  SessionFsServiceFactory  } from "../../src/internal/bootstrap/session-fs/create-session-fs-service.js";
-import type {  MessageCheckpointService  } from "../../src/api/service/message-checkpoint/port.js";
-import type {  MessageRollbackService  } from "../../src/api/service/message-checkpoint/port.js";
+import type {  DefaultMessageCheckpointService  } from "../../src/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
+import type {  DefaultMessageRollbackService  } from "../../src/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
 import type {  SessionFsService  } from "../../src/api/service/session-fs/port.js";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  SqliteProjectRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  SessionFiles  } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
@@ -42,9 +43,9 @@ export type CheckpointDb = {
     readonly entryRepo: SqliteVfsEntryRepository;
     readonly revisionRepo: SqliteVfsRevisionRepository;
     readonly vfs: RevisionAwareVfsService;
-    readonly messages: ReturnType<typeof ChatServiceFactory.createMessage>;
-    readonly messageCheckpoint: MessageCheckpointService;
-    readonly rollback: MessageRollbackService;
+    readonly messages: DefaultMessageManager;
+    readonly messageCheckpoint: DefaultMessageCheckpointService;
+    readonly rollback: DefaultMessageRollbackService;
     readonly sessionFs: SessionFsService;
     createProject(projectId: string): Promise<ChatProject>;
     createSession(projectId: string, sessionId: string): Promise<ChatSession>;
@@ -76,8 +77,10 @@ export async function openCheckpointDb(options?: { wrapConn?: (raw: TdbcConnecti
     const revisionRepo = new SqliteVfsRevisionRepository(conn);
     const checkpointRepo = new SqliteMessageCheckpointRepository(conn);
     const contentStore = new SqliteVfsContentStore(conn);
-    const vfs = new RevisionAwareVfsService(conn, new DefaultVfsService(entryRepo));
-    const messages = ChatServiceFactory.createMessage(conn);
+    // 阶段二：单树内层直接产出管理器、消息面走管理器（truncateAfter 等
+    // 管理器独有方法已不进门面），与生产装配同构。
+    const vfs = new RevisionAwareVfsService(conn, new VfsManager(entryRepo));
+    const messages = new DefaultMessageManager({ conn, sessions: new SqliteSessionRepository(conn), messages: new SqliteMessageRepository(conn), vfs: entryRepo, checkpoints: checkpointRepo });
     const now = Date.now();
     return {
         conn,

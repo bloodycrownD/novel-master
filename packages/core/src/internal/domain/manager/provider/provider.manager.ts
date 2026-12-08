@@ -1,7 +1,8 @@
 /**
- * 默认 provider CRUD 服务（变更点 4：单功能业务进 manager/provider）。
+ * Provider CRUD 管理器（裁定五下沉：实现宿主；应用侧类型仍是 api/service/provider/port 的
+ * {@link ProviderService}，本类结构满足该端口，装配链直接产出管理器实例）。
  *
- * @module domain/manager/provider/provider.service
+ * @module domain/manager/provider/provider.manager
  */
 
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
@@ -16,9 +17,9 @@ import type { ModelSuggestionRepository } from "@/internal/domain/repo/provider/
 import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
 import { ProviderApiKey } from "@/internal/domain/manager/provider/resolve-provider-api-key.manager.js";
 import { HttpUtil } from "@/internal/infra/llm-protocol/logic/http-util.js";
-import type { CreateProviderInput, EditProviderPatch, ProviderListItem, ProviderService } from "../port.js";
+import type { CreateProviderInput, EditProviderPatch, ProviderListItem } from "@/internal/domain/model/provider/provider-service-types.js";
 
-interface DefaultProviderServiceDeps {
+interface ProviderManagerDeps {
     readonly providers: ProviderRepository;
     readonly suggestions: ModelSuggestionRepository;
     readonly savedModels: SavedModelRepository;
@@ -33,9 +34,9 @@ function requireNonEmptyDisplayName(raw: string, providerId?: string): Result<st
     return Result.ok(trimmed);
 }
 
-/** Provider 配置服务。 */
-export class DefaultProviderService implements ProviderService {
-    constructor(private readonly deps: DefaultProviderServiceDeps) {}
+/** Provider 配置管理器。 */
+export class ProviderManager {
+    constructor(private readonly deps: ProviderManagerDeps) {}
 
     async list(): Promise<Result<ProviderListItem[], AppError>> {
         // 已知失败走返回值（六期门⑦）：storage 失败收 Result.err，决定权交给上层。

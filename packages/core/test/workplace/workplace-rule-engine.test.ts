@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  WorkplaceServiceFactory  } from "@novel-master/core/workplace";
+import {  WorkplaceManager  } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -21,7 +22,8 @@ describe("worktree rule engine (integration)", () => {
             inclusionMode: "show",
         });
 
-        const live = unwrap(await wt.materializeLiveView());
+        // materializeLiveView 已降为实现内部函数，断言打实现类。
+        const live = unwrap(await (wt as WorkplaceManager).materializeLiveView());
         const dirRoot = live.listRows.find((r) => r.kind === "dir" && r.path === root);
         assert.ok(dirRoot);
         assert.equal(dirRoot.ruleState, "rule_on");

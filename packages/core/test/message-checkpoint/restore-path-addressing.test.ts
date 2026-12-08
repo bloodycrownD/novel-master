@@ -3,7 +3,7 @@ import {  describe, it  } from "node:test";
 import {  rejectsErr, unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import {  memoryContentStore  } from "../helpers/memory-content-store.js";
 import {  DefaultVfsService  } from "@/api/service/vfs/impl/vfs.service.js";
-import {  RevisionAwareVfsService  } from "@/api/service/vfs/impl/revision-aware-vfs.service.js";
+import {  RevisionAwareVfsService  } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsRevisionRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  RestorePath  } from "@/internal/domain/manager/message-checkpoint/restore-path.manager.js";

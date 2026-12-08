@@ -6,7 +6,7 @@
 
 import type { AppError } from "@/internal/errors/app-error.js";
 import type { Result } from "@/internal/errors/either.js";
-import type { RollbackOptions } from "@/api/service/message-checkpoint/port.js";
+import type { RollbackOptions } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
 
 /**
  * Session-scoped rollback entry point (delegates to message checkpoint restore).
@@ -21,7 +21,7 @@ export interface SessionFsService {
    * Anchor without its own checkpoint uses the nearest prior checkpoint tree (or empty baseline).
    *
    * 名字点明「files」：本门面只负责工作区/VFS 面（分层的稳定 API），消息截断与
-   * 回滚计划装配的唯一实现在 `MessageRollbackService.rollbackToMessage`。
+   * 回滚计划装配的唯一实现在 `DefaultMessageRollbackService.rollbackToMessage`。
    */
     rollbackFilesToMessage(sessionId: string, projectId: string, messageId: string, options?: RollbackOptions): Promise<Result<void, AppError>>;
 }

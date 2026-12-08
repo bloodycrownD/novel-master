@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unwrapErr  } from "../helpers/result-unwrap.js";
 import {  ImportTargetContext  } from "@/internal/domain/component/vfs/import-target-context.js";
-import {  DefaultVfsZipIoService  } from "@/api/service/vfs/impl/vfs-zip-io.service.js";
-import {  DefaultCharacterCardImportService  } from "@/api/service/vfs/impl/character-card-import.service.js";
-import {  DefaultVfsBatchIoService  } from "@/api/service/vfs/impl/vfs-batch-io.service.js";
+import {  VfsZipIoManager  } from "@/internal/domain/manager/vfs/vfs-zip-io.manager.js";
+import {  CharacterCardImportManager  } from "@/internal/domain/manager/vfs/character-card-import.manager.js";
+import {  VfsBatchIoManager  } from "@/internal/domain/manager/vfs/vfs-batch-io.manager.js";
 import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  TdbcOpen  } from "@novel-master/core";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
@@ -44,7 +44,7 @@ describe("三条导入链的 targetDir 白名单快速失败", () => {
 
     it("ZIP 导入：targetDir 缺省（/）被白名单拒绝，任何写库之前失败", async () => {
         const conn = await openConn();
-        const service = new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn));
+        const service = new VfsZipIoManager(conn, new SqliteVfsEntryRepository(conn));
         const err = unwrapErr(await service.import(new TextEncoder().encode("PK"), { confirmed: true }));
         assert.equal(err.key, "VFS_INVALID_PATH");
         const err2 = unwrapErr(await service.import(new TextEncoder().encode("PK"), { confirmed: true, directoryPath: "/somewhere" }));
@@ -53,14 +53,14 @@ describe("三条导入链的 targetDir 白名单快速失败", () => {
 
     it("角色卡导入：targetDir 根外被白名单拒绝", async () => {
         const conn = await openConn();
-        const service = new DefaultCharacterCardImportService(conn, new SqliteVfsEntryRepository(conn));
+        const service = new CharacterCardImportManager(conn, new SqliteVfsEntryRepository(conn));
         const err = unwrapErr(await service.import(new Map([["a.md", "x"]]), { confirmed: true, directoryPath: "/projects/p1/other" }));
         assert.equal(err.key, "VFS_CHARACTER_CARD_INVALID_PATH");
     });
 
     it("批量导入：planBatchIngest 的 targetDir 根外被白名单拒绝", async () => {
         const conn = await openConn();
-        const service = new DefaultVfsBatchIoService(conn, new SqliteVfsEntryRepository(conn));
+        const service = new VfsBatchIoManager(conn, new SqliteVfsEntryRepository(conn));
         const err = unwrapErr(await service.planBatchIngest("/", []));
         assert.equal(err.key, "VFS_INVALID_PATH");
     });

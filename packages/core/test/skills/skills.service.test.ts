@@ -15,7 +15,7 @@ import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  SkillsServiceFactory  } from "@novel-master/core/skills";
-import {  SkillsService  } from "../../src/api/service/skills/impl/skills.service.js";
+import {  SkillsManager  } from "../../src/internal/domain/manager/skills/skills.manager.js";
 import {  SqliteSkillRegisterRepository  } from "../../src/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
 import type {  SkillRegisterRepository  } from "../../src/internal/domain/repo/skills/port/skill-register.port.js";
 import {  AGENT_CONFIG_SKILL_MD  } from "../../src/internal/bootstrap/skills/seed-builtin-skills.js";
@@ -817,7 +817,7 @@ describe("SkillService（T-SK5）", () => {
 /**
  * 注册表行为锁：孤儿行（新设计口径）、读失败降级、全局范围（R5）与
  * T-R2-2。共用文件级内存库（novelMasterTestFixture），技能名一律带
- * isolation suffix；读失败用例直接构造 SkillsService（register 是测试注入缝）。
+ * isolation suffix；读失败用例直接构造 SkillsManager（register 是测试注入缝）。
  */
 describe("注册表行为（孤儿行 / 读失败降级 / R5 / T-R2-2）", () => {
     it("T-REG-3：目录消失后注册表行仍在（孤儿行不清理），同名技能再次出现仍是关闭状态", async () => {
@@ -865,7 +865,7 @@ describe("注册表行为（孤儿行 / 读失败降级 / R5 / T-R2-2）", () =>
             copyScopeRules: (fromScopeKey, toScopeKey) => real.copyScopeRules(fromScopeKey, toScopeKey),
             moveRow: (fromScopeKey, toScopeKey, skillName) => real.moveRow(fromScopeKey, toScopeKey, skillName),
         };
-        const service = new SkillsService({ conn: ctx.conn, vfs: ctx.globalMetaVfs(), register: failingRead });
+        const service = new SkillsManager({ conn: ctx.conn, vfs: ctx.globalMetaVfs(), register: failingRead });
 
         const outcome = await service.listSkills("global");
         assert.equal(outcome.kind, "completed", "读失败降级：错误不向调用方抛（listSkills 方法主体不抛的既有契约）");

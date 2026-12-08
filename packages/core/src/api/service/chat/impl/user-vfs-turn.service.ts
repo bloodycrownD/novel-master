@@ -16,8 +16,8 @@ import { MutatingPaths } from "@/internal/domain/manager/tool/extract-mutating-p
 import { MutatingPathHeads, MutatingPathRestoreCompositeError } from "@/internal/domain/manager/vfs/restore-mutating-path-heads.manager.js";
 import { AppError } from "@/internal/errors/app-error.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import type { MessageCheckpointService } from "@/api/service/message-checkpoint/port.js";
-import type { SessionKkvService } from "@/internal/domain/model/session-kkv/session-kkv.js";
+import type { DefaultMessageCheckpointService } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
+import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { MessageService } from "../port.js";
 import type { UserVfsTurnExecuteResult, UserVfsTurnOp, UserVfsTurnService } from "../port.js";
 
@@ -44,7 +44,7 @@ export interface UserVfsTurnServiceDeps {
     /**
    * 历史依赖：checkpoint 已改挂带 user_ops 的 user append；保留以便工厂签名稳定。
    */
-    readonly messageCheckpoint: MessageCheckpointService;
+    readonly messageCheckpoint: DefaultMessageCheckpointService;
 }
 
 /**

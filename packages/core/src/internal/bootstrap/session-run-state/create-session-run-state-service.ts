@@ -21,15 +21,10 @@ import type { SessionRunStateService } from "@/api/service/session-run-state/por
 export function createSessionRunStateService(conn: TdbcConnection): SessionRunStateService {
     const repo = new SqliteSessionRunStateRepository(conn);
     return {
-        get: repo.get.bind(repo),
         upsert: repo.upsert.bind(repo),
         settle: async (input) => {
             await repo.upsert({ ...input, status: "settled", partialText: null, partialThinking: null, pendingChildrenJson: null });
         },
         listByStatuses: repo.listByStatuses.bind(repo),
-        deleteBySession: repo.deleteBySession.bind(repo),
-        deleteByProject: repo.deleteByProject.bind(repo),
-        countActiveByProject: repo.countActiveByProject.bind(repo),
-        countActiveBySessionIds: repo.countActiveBySessionIds.bind(repo),
     };
 }

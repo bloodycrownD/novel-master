@@ -1,7 +1,7 @@
 /**
  * T-P3 / T-P4 / T-P8 / T-P9（phase-agent-policy）：经 runAgentTurn 完整路径锁
  * 「MCP 占位替换」的装配语义（spec §D）。走真实 in-memory DB + scriptedModel
- * 按调用序回放，在 ModelRequestService.request 的 options.tools 缝上断言模型
+ * 按调用序回放，在 Pick<DefaultModelRequestService, "request">.request 的 options.tools 缝上断言模型
  * 侧工具名单：
  * - T-P4：无策略 → 主 run 见全部自带 + mcp__ 工具，从不出现占位 mcp；
  * - T-P3：allow ["mcp","read"] → 替换后的 mcp__ 与 read，allow 外的自带工具不出现；
@@ -21,14 +21,30 @@ import {  AgentServiceFactory, AgentTurnRunner, type AgentDefinition  } from "@n
 import {  type AgentTurnRuntimePort  } from "../../../src/api/service/agent/impl/run-agent-turn.service.js";
 import {  type LlmChatResult  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
 import type { McpConnectionManager } from "@novel-master/core/mcp";
-import type {
-    ModelRequestService,
-    ModelRequestOptions,
-} from "@/api/service/provider/port.js";
-import type { UserVfsTurnService } from "@/api/service/chat/port.js";
+import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
+
+import {  DefaultSessionManager  } from "@/internal/domain/manager/chat/session.manager.js";
+import {  SqliteProjectRepository  } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import {  SqliteSessionRepository  } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+
+/** createSubSession 仅管理器有（门面已删）：直构 manager/chat 会话管理器（与 test/chat 同款）。 */
+function sessionManagerFor(ctx: ReturnType<typeof getNovelMasterTestContext>): DefaultSessionManager {
+    return new DefaultSessionManager({
+        conn: ctx.conn,
+        projects: new SqliteProjectRepository(ctx.conn),
+        sessions: new SqliteSessionRepository(ctx.conn),
+        messages: new SqliteMessageRepository(ctx.conn),
+        vfs: new SqliteVfsEntryRepository(ctx.conn),
+        state: ctx.state,
+        agentRegistry: ctx.agentRegistry,
+    });
+}
+
 
 const TEST_SAVED_MODEL_ID = "00000000-0000-4000-8000-0000000000b1";
 const PROJECT_MODEL_ID = "00000000-0000-4000-8000-0000000000b2";
@@ -40,12 +56,6 @@ const childAgentDef: AgentDefinition = {
     model: PROJECT_MODEL_ID,
     mode: "subagent",
 };
-
-function mockUserVfsTurn(): UserVfsTurnService {
-    return {
-        executeOp: async () => ({ ok: true }),
-    };
-}
 
 /** 构造一轮 task tool_use 的 model 响应。 */
 function taskToolUseResponse(toolUseId: string): LlmChatResult {
@@ -94,7 +104,7 @@ function stubMcpManager(): McpConnectionManager {
  * 按调用序回放的 mock modelRequests：记录每次 request 收到的模型侧工具名
  * （options.tools 的 name 列表），作为占位替换的断言缝。
  */
-function scriptedModel(responses: readonly LlmChatResult[]): ModelRequestService & { readonly toolNames: readonly (readonly string[])[] } {
+function scriptedModel(responses: readonly LlmChatResult[]): Pick<DefaultModelRequestService, "request"> & { readonly toolNames: readonly (readonly string[])[] } {
     const toolNames: string[][] = [];
     let calls = 0;
     return {
@@ -113,7 +123,7 @@ function scriptedModel(responses: readonly LlmChatResult[]): ModelRequestService
 }
 
 /** 装配一轮 run 的 runtime；`args.mcp` 传 stubMcpManager() 注入 MCP 切片，不注入 = T-P9 的「无 MCP 运行环境」。 */
-function makeRuntime(ctx: ReturnType<typeof getNovelMasterTestContext>, args: { readonly modelRequests: ModelRequestService; readonly mcp?: McpConnectionManager }): AgentTurnRuntimePort {
+function makeRuntime(ctx: ReturnType<typeof getNovelMasterTestContext>, args: { readonly modelRequests: Pick<DefaultModelRequestService, "request">; readonly mcp?: McpConnectionManager }): AgentTurnRuntimePort {
     const registry = AgentServiceFactory.createRegistry(ctx.conn, ctx.state);
     return {
         state: {
@@ -123,8 +133,7 @@ function makeRuntime(ctx: ReturnType<typeof getNovelMasterTestContext>, args: { 
         },
         agentRegistry: registry,
         abortRegistry: AgentServiceFactory.createAbortRegistry(),
-        projects: ctx.projects,
-        messages: ctx.messages,
+        messages: ctx.messages as AgentTurnRuntimePort["messages"],
         messageCheckpoint: ctx.messageCheckpoint,
         modelRequests: args.modelRequests,
         ...(args.mcp != null ? { mcp: { connectionManager: args.mcp } } : {}),
@@ -175,8 +184,7 @@ function makeRuntime(ctx: ReturnType<typeof getNovelMasterTestContext>, args: { 
                         displayByPath: new Map(),
                     }),
             }) as ReturnType<AgentTurnRuntimePort["workplace"]>,
-        userVfsTurn: mockUserVfsTurn(),
-        sessions: ctx.sessions,
+        sessions: sessionManagerFor(ctx),
     };
 }
 

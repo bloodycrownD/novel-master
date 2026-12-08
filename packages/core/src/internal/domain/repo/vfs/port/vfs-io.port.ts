@@ -2,7 +2,7 @@
  * VFS 导入导出统一端口：按 format 分支的 import/export + 批量 ingest/export 协议。
  *
  * zip / 角色卡 / 批量三条链路的实现住在 domain/manager/vfs 的三个协作对象里
- * （DefaultVfsZipIoService / DefaultCharacterCardImportService / DefaultVfsBatchIoService）；
+ * （VfsZipIoManager / CharacterCardImportManager / VfsBatchIoManager）；
  * service/vfs/impl/vfs-io.service 是对它们的分支门面，本端口是对外唯一形状
  * （旧 vfs-zip-io.port / vfs-batch-io.port / character-card-import.port 已删除，
  * batch 数据类型原样迁入本文件）。

@@ -55,7 +55,7 @@ describe("ModelRequestService tool_use session round-trip", () => {
         const secrets = memorySecretStore();
         const bundle = ProviderServiceFactory.create(ctx.conn, secrets);
         await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_ANTHROPIC}/apiKey`, "sk-ant-test");
-        const model = unwrap(await bundle.providerModels.create(BUILTIN_PROVIDER_UUID_ANTHROPIC, "claude-3-5-sonnet"));
+        const model = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_ANTHROPIC, "claude-3-5-sonnet"));
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));

@@ -11,7 +11,7 @@ import {  TextBlocks  } from "@novel-master/core/chat";
 import {  SimpleEventBus  } from "@novel-master/core/events";
 import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
 import {  type BuiltinToolContext  } from "../../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import {  type ModelRequestService  } from "@novel-master/core/provider";
+import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../../src/internal/domain/model/session-kkv/session-kkv-domains.js";
 import {  type VfsService  } from "@novel-master/core/vfs";
@@ -74,7 +74,7 @@ function mockToolCtx(
 
 function createMockModel(
     responses: LlmChatResult[],
-): ModelRequestService & { callCount: () => number } {
+): Pick<DefaultModelRequestService, "request"> & { callCount: () => number } {
     let calls = 0;
     return {
         callCount: () => calls,

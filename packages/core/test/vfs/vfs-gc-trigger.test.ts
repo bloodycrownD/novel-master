@@ -34,8 +34,8 @@ import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vf
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import {  VfsTreeCopy  } from "../../src/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
-import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
-import {  RevisionAwareVfsService  } from "../../src/api/service/vfs/impl/revision-aware-vfs.service.js";
+import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
+import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 
 // vfs-revision.sql 的触发器 DDL 已随统一路径重做迁 resources/sql/schema/vfs-revision.sql；
@@ -80,7 +80,7 @@ async function openGcTestConnection(): Promise<TdbcConnection> {
 
 /** 单树服务装配（fixture 同款生产形态）：write 链走真 blob 表，触发器计数可观测。 */
 function singleTreeVfs(conn: TdbcConnection): RevisionAwareVfsService {
-    return new RevisionAwareVfsService(conn, new DefaultVfsService(new SqliteVfsEntryRepository(conn)));
+    return new RevisionAwareVfsService(conn, new VfsManager(new SqliteVfsEntryRepository(conn)));
 }
 
 async function blobRefCount(conn: TdbcConnection, hash: string): Promise<number | null> {

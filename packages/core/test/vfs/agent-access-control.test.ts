@@ -10,8 +10,8 @@ import {
     VFS_REVISION_SCHEMA_STATEMENTS,
     VFS_SCHEMA_STATEMENTS,
 } from "../../src/internal/generated/schema/schema.generated.js";
-import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
-import {  FilteringVfsService  } from "../../src/api/service/vfs/impl/filtering-vfs.service.js";
+import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
+import {  FilteringVfsService  } from "../../src/internal/domain/manager/vfs/filtering-vfs.manager.js";
 import {  AgentAllowedPaths  } from "../../src/internal/domain/component/vfs/agent-allowed-paths.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  ToolPathPolicy  } from "../../src/internal/domain/component/tool/tool-path-policy.js";
@@ -34,7 +34,7 @@ import {  AppError  } from "../../src/internal/errors/app-error.js";
  * 子代理范围与父会话相同（prd.md:213）。
  *
  * 不经 novel-master-fixture（G-34 窗口）：自建内存库 + canonical DDL +
- * 内存版 VfsContentStore（G-9 窗口），inner 走 DefaultVfsService 纯 repo 形态
+ * 内存版 VfsContentStore（G-9 窗口），inner 走 VfsManager 纯 repo 形态
  * （无 revision / maintenance 挂点，与访问过滤正交）。
  */
 
@@ -89,13 +89,13 @@ const TREE_FILES: readonly (readonly [path: string, content: string])[] = [
     ["/projects/p2/meta/别项目设定.md", "其他项目设定"],
 ];
 
-async function openAccess(): Promise<{ conn: TdbcConnection; inner: DefaultVfsService; allowed: FilteringVfsService }> {
+async function openAccess(): Promise<{ conn: TdbcConnection; inner: VfsManager; allowed: FilteringVfsService }> {
     BetterSqlite3Register.register();
     const conn = await TdbcOpen.open("tdbc:sqlite:file::memory:", { driver: BETTER_SQLITE3_DRIVER_NAME, filename: ":memory:" });
     for (const sql of [...VFS_SCHEMA_STATEMENTS, ...VFS_REVISION_SCHEMA_STATEMENTS, ...VFS_CONTENT_BLOB_SCHEMA_STATEMENTS]) {
         await conn.execute(sql);
     }
-    const inner = new DefaultVfsService(new SqliteVfsEntryRepository(conn, memoryContentStore()));
+    const inner = new VfsManager(new SqliteVfsEntryRepository(conn, memoryContentStore()));
     for (const [path, content] of TREE_FILES) {
         unwrap(await inner.write(path, content));
     }

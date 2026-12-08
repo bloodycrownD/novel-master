@@ -24,11 +24,11 @@ import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/
 import { Registry } from "@/internal/domain/repo/llm/registry.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
 import { ApplicationModelId } from "@/internal/domain/component/provider/application-model-id.js";
+import type { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
 import type { ProviderModelService } from "../port.js";
-import type { ProviderService } from "../port.js";
 
 interface DefaultProviderModelServiceDeps {
-    readonly providers: ProviderService;
+    readonly providers: ProviderManager;
     readonly providerRepo: ProviderRepository;
     readonly suggestions: ModelSuggestionRepository;
     readonly savedModels: SavedModelRepository;
@@ -105,11 +105,6 @@ export class DefaultProviderModelService implements ProviderModelService {
         };
         await this.deps.savedModels.insert(model);
         return Result.ok(model);
-    }
-
-    /** nm-style: keep-public — ProviderModelService 端口 create 兼容别名（save 的旧签名），120 处调用点按端口契约消费。 */
-    async create(providerId: string, vendorModelId: string): Promise<Result<SavedModel, AppError>> {
-        return this.save(providerId, vendorModelId);
     }
 
     async savedList(providerId: string): Promise<Result<SavedModel[], AppError>> {

@@ -4,16 +4,21 @@
  * @module domain/component/compaction-conditions/composite-trigger
  */
 
-import type { AgentSession } from "@/internal/domain/model/agent/agent-session.js";
+import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
 import type { AppError } from "@/internal/errors/app-error.js";
 import { Result } from "@/internal/errors/either.js";
 import type { CompactionEvaluationContext, CompactionConditionTrigger } from "../../model/compaction-conditions/compaction-condition-trigger.js";
+
+/** 本组件透传会话用的窄切片（原 domain/model/agent/agent-session.ts 端口删除后的本地结构化类型）。 */
+interface CompositeTriggerSession {
+    list(): Promise<readonly ChatMessageData[]>;
+}
 
 /** Any child satisfied → trigger fires. */
 export class CompositeConditionTrigger implements CompactionConditionTrigger {
     constructor(private readonly triggers: readonly CompactionConditionTrigger[]) {}
 
-    async shouldTrigger(session: AgentSession, evaluation: CompactionEvaluationContext): Promise<Result<boolean, AppError>> {
+    async shouldTrigger(session: CompositeTriggerSession, evaluation: CompactionEvaluationContext): Promise<Result<boolean, AppError>> {
         for (const trigger of this.triggers) {
             const r = await trigger.shouldTrigger(session, evaluation);
             if (!r.ok) return r;

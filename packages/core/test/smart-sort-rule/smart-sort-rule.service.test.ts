@@ -143,34 +143,8 @@ describe("T-SR1: SmartSortRuleService CRUD/move/reorder", () => {
         assert.ok(unwrap(await svc.listCompiledRules()).some((r) => r.ruleId === a.ruleId));
     });
 
-    it("previewSort reports matched rule + nums and sorts accordingly", async () => {
-        const ctx = getNovelMasterTestContext();
-        const svc = SmartSortRuleServiceFactory.create(ctx.conn);
-        const result = unwrap(await svc.previewSort(["第十章 风起.txt", "第2卷 第13章.txt", "001、开端.txt", "Chapter 12.txt"]));
-        const byName = new Map(result.lines.map((l) => [l.name, l]));
-        assert.deepEqual(byName.get("第2卷 第13章.txt")!.nums, [2, 13]);
-        assert.equal(byName.get("第2卷 第13章.txt")!.matchedRuleId, "builtin-zh-volume-chapter");
-        assert.deepEqual(byName.get("第十章 风起.txt")!.nums, [10]);
-        assert.equal(byName.get("001、开端.txt")!.matchedRuleId, "builtin-numeric");
-        assert.deepEqual(byName.get("Chapter 12.txt")!.nums, [12]);
-        // 排序后（元组逐位）：001 [1] < 第2卷 [2,13] < 第十章 [10] < Chapter 12 [12]
-        assert.deepEqual(result.sortedNames, ["001、开端.txt", "第2卷 第13章.txt", "第十章 风起.txt", "Chapter 12.txt"]);
-    });
-
-    it("D13：previewSort 内置七条下序章哨兵最前、终章/番外沉底（同值文件名决胜）", async () => {
-        const ctx = getNovelMasterTestContext();
-        const svc = SmartSortRuleServiceFactory.create(ctx.conn);
-        const result = unwrap(await svc.previewSort(["终章.txt", "第十章.txt", "序章.txt", "番外.txt", "第一章.txt"]));
-        const byName = new Map(result.lines.map((l) => [l.name, l]));
-        assert.equal(byName.get("序章.txt")!.matchedRuleId, "builtin-zh-prologue");
-        assert.equal(byName.get("序章.txt")!.nums?.[0], -Infinity);
-        assert.equal(byName.get("终章.txt")!.matchedRuleId, "builtin-zh-finale");
-        assert.equal(byName.get("终章.txt")!.nums?.[0], Infinity);
-        assert.equal(byName.get("番外.txt")!.matchedRuleId, "builtin-zh-extra");
-        // 同为 +∞：「番」U+756A <「终」U+7EC8 → 番外在终章前（D13 同值 tiebreak
-        // 定稿接受现状，测试锁行为；如需终章在前须改用不同权重——已否决）。
-        assert.deepEqual(result.sortedNames, ["序章.txt", "第一章.txt", "第十章.txt", "番外.txt", "终章.txt"]);
-    });
+    // previewSort 两条专属用例（命中明细/排序顺序、D13 序章/终章哨兵）已随
+    // previewSort 死方法删除：哨兵与比较语义由 test/smart-sort/smart-sort.test.ts 锁。
 
     it("D13：create/update 携带 captureKind 且 round-trip 无损（缺省 smart）", async () => {
         const ctx = getNovelMasterTestContext();

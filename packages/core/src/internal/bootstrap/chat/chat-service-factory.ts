@@ -17,19 +17,20 @@ import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js"
 import { ToolRunner } from "@/internal/domain/manager/tool/tool-runner.manager.js";
 import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import { DefaultVfsService } from "@/api/service/vfs/impl/vfs.service.js";
-import { RevisionAwareVfsService } from "@/api/service/vfs/impl/revision-aware-vfs.service.js";
+import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import { MessageCheckpointFactory } from "@/internal/bootstrap/message-checkpoint/message-checkpoint-factory.js";
 import { SessionKkvServiceFactory } from "@/internal/bootstrap/session-kkv/create-session-kkv-service.js";
 import { WorkplaceServiceFactory } from "@/internal/bootstrap/workplace/create-workplace-service.js";
 import { VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";
 import { DefaultProjectService } from "@/api/service/chat/impl/project.service.js";
-import { DefaultSessionService } from "@/api/service/chat/impl/session.service.js";
 import { DefaultMessageService } from "@/api/service/chat/impl/message.service.js";
+import { DefaultMessageManager } from "@/internal/domain/manager/chat/message.manager.js";
+import { DefaultSessionManager } from "@/internal/domain/manager/chat/session.manager.js";
 import { DefaultUsageStatsService } from "@/api/service/chat/impl/usage-stats.service.js";
 import { DefaultMessageTranscriptEffectsService } from "@/api/service/chat/impl/message-transcript-effects.service.js";
 import { DefaultUserVfsTurnService } from "@/api/service/chat/impl/user-vfs-turn.service.js";
-import type { SessionService, MessageService } from "@/api/service/chat/port.js";
+import type { MessageService } from "@/api/service/chat/port.js";
 import type { ProjectService } from "@/api/service/chat/port.js";
 import type { UsageStatsService } from "@/api/service/chat/port.js";
 import type { MessageTranscriptEffectsService } from "@/api/service/chat/port.js";
@@ -38,8 +39,10 @@ import type { UserVfsTurnService } from "@/api/service/chat/port.js";
 /** Shared chat services wired from one connection. */
 interface ChatServiceBundle {
     readonly projects: ProjectService;
-    readonly sessions: SessionService;
-    readonly messages: MessageService;
+    /** 会话管理器（实现宿主）：agent 链建子会话（createSubSession）走管理器独有方法。 */
+    readonly sessions: DefaultSessionManager;
+    /** 消息管理器（实现宿主）：agent-runner / run-compaction 走管理器独有方法（listMessageHeadersBySession 等）。 */
+    readonly messages: DefaultMessageManager;
     readonly usageStats: UsageStatsService;
 }
 
@@ -77,6 +80,11 @@ export const ChatServiceFactory = {
     /**
    * Creates project, session, and message services sharing repositories.
    *
+   * sessions / messages 产出管理器实例（实现宿主）：agent 链（run-agent-turn 的
+   * runtime 端口声明 `Pick<DefaultSessionManager, …>` 与 `DefaultMessageManager`）
+   * 建子会话与压缩执行走管理器独有方法，结构化赋值兼容 `SessionService` /
+   * `MessageService` 端口，消费方零改动；project / usageStats 仍是保留服务。
+   *
    * @param conn - Open connection after {@link NovelMasterBootstrap.bootstrap}
    * @param sessionDeps - Session service 创建会话时读 workspace 当前指针所需；
    *   projects/messages 不消费此参数。
@@ -97,7 +105,7 @@ export const ChatServiceFactory = {
             vfs: vfsRepo,
         });
 
-        const sessions = new DefaultSessionService({
+        const sessions = new DefaultSessionManager({
             conn,
             projects: projectRepo,
             sessions: sessionRepo,
@@ -107,7 +115,7 @@ export const ChatServiceFactory = {
             agentRegistry: sessionDeps.agentRegistry,
         });
 
-        const messages = new DefaultMessageService({
+        const messages = new DefaultMessageManager({
             conn,
             sessions: sessionRepo,
             messages: messageRepo,
@@ -158,7 +166,15 @@ export const ChatServiceFactory = {
     createMessageTranscriptEffects(conn: TdbcConnection): MessageTranscriptEffectsService {
         return new DefaultMessageTranscriptEffectsService({
             conn,
-            messages: ChatServiceFactory.createMessage(conn),
+            // 裁定五：置位补偿消费的是消息管理器读口（get/hideRange/showRange/listBySessionTail），
+            // 直接注入管理器实例——不再经 MessageService 门面。
+            messages: new DefaultMessageManager({
+                conn,
+                sessions: new SqliteSessionRepository(conn),
+                messages: new SqliteMessageRepository(conn),
+                vfs: new SqliteVfsEntryRepository(conn),
+                checkpoints: new SqliteMessageCheckpointRepository(conn),
+            }),
             sessionKkv: SessionKkvServiceFactory.create(conn),
         });
     },
@@ -198,7 +214,7 @@ export const ChatServiceFactory = {
             toolRunner,
             resolveToolCtx: (sessionId: string, projectId: string): BuiltinToolContext => ({
                 // 统一路径模型：单树服务 + 全部绝对路径（变更点 12 收编 scoped 壳）
-                vfs: new RevisionAwareVfsService(conn, new DefaultVfsService(new SqliteVfsEntryRepository(conn))),
+                vfs: new RevisionAwareVfsService(conn, new VfsManager(new SqliteVfsEntryRepository(conn))),
                 projectId,
                 sessionId,
                 sessionKkv,

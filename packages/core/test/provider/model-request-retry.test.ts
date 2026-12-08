@@ -5,12 +5,12 @@ import {  AppError, AppErrorOps  } from "../../src/internal/errors/app-error.js"
 import {  Result  } from "../../src/internal/errors/either.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
-import {  DefaultModelRequestService  } from "../../src/api/service/provider/impl/model-request.service.js";
+import {  DefaultModelRequestService  } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import type { LlmProtocolAdapter } from "../../src/internal/domain/repo/llm/port/adapter.port.js";
 import type { ProviderRepository } from "../../src/internal/domain/repo/provider/port/provider.port.js";
 import type { SavedModelRepository } from "../../src/internal/domain/repo/provider/port/saved-model.port.js";
 import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
-import type { ModelRetryPolicyService } from "../../src/api/service/provider/port.js";
+import type { DefaultModelRetryPolicyService } from "../../src/internal/domain/manager/provider/model-retry-policy.manager.js";
 import {  DefaultSavedModelSettings  } from "../../src/internal/domain/manager/provider/default-saved-model-settings.manager.js";
 
 const providerRepo: ProviderRepository = {
@@ -61,11 +61,8 @@ const secretStore: SecretStore = {
     delete: async () => undefined,
 };
 
-const noRetryPolicies: ModelRetryPolicyService = {
-    // port 已改返回 Result：getPolicy 成功未设置 => ok(null)，set/clear 幂等成功
+const noRetryPolicies: Pick<DefaultModelRetryPolicyService, "getPolicy"> = {
     getPolicy: async () => Result.ok(null),
-    setPolicy: async () => Result.ok(undefined),
-    clearPolicy: async () => Result.ok(undefined),
 };
 
 describe("DefaultModelRequestService retry", () => {

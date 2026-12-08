@@ -14,7 +14,7 @@ import {  WorkplaceServiceFactory  } from "@novel-master/core/workplace";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteWorkplaceRepository  } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
-import {  DefaultWorkplaceService  } from "@/api/service/workplace/impl/workplace.service.js";
+import {  WorkplaceManager  } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import {  WorkplaceViewCache  } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
 import {  openNovelMasterTestConnection  } from "../helpers/novel-master.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -72,7 +72,7 @@ function createSpyingWorkplaceService(
         computeEntrySignature: (...args) => baseRepo.computeEntrySignature(...args),
     };
 
-    const wt = new DefaultWorkplaceService({
+    const wt = new WorkplaceManager({
         conn,
         rootPath,
         vfs,

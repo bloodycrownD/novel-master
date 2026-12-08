@@ -36,11 +36,9 @@ import {  describe, it  } from "node:test";
 import {  AgentServiceFactory, AgentTurnRunner, type AgentDefinition  } from "@novel-master/core/agent";
 import {  type AgentTurnRuntimePort  } from "../../../src/api/service/agent/impl/run-agent-turn.service.js";
 import {  type LlmChatResult  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
-import {  ChatAgentSession  } from "@/api/service/agent/impl/chat-agent-session.service.js";
-import type { MessageService } from "@/api/service/chat/port.js";
-import type { AgentAbortRegistry } from "@/api/service/agent/port.js";
-import type { ModelRequestService, ModelRequestOptions } from "@/api/service/provider/port.js";
-import type { UserVfsTurnService } from "@/api/service/chat/port.js";
+import {  ChatAgentSession  } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
+import type { AgentAbortRegistry } from "@/internal/infra/abort/agent-abort-registry.js";
+import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import type { VfsService } from "@novel-master/core/vfs";
 import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
@@ -48,6 +46,25 @@ import {  RuleSnapshotCodec  } from "@/internal/domain/component/rule-snapshot-c
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
+
+import {  DefaultSessionManager  } from "@/internal/domain/manager/chat/session.manager.js";
+import {  SqliteProjectRepository  } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import {  SqliteSessionRepository  } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+
+/** createSubSession 仅管理器有（门面已删）：直构 manager/chat 会话管理器（与 test/chat 同款）。 */
+function sessionManagerFor(ctx: ReturnType<typeof getNovelMasterTestContext>): DefaultSessionManager {
+    return new DefaultSessionManager({
+        conn: ctx.conn,
+        projects: new SqliteProjectRepository(ctx.conn),
+        sessions: new SqliteSessionRepository(ctx.conn),
+        messages: new SqliteMessageRepository(ctx.conn),
+        vfs: new SqliteVfsEntryRepository(ctx.conn),
+        state: ctx.state,
+        agentRegistry: ctx.agentRegistry,
+    });
+}
+
 
 const TEST_SAVED_MODEL_ID = "00000000-0000-4000-8000-0000000000a4";
 const PROJECT_MODEL_ID = "00000000-0000-4000-8000-0000000000a5";
@@ -64,12 +81,6 @@ const workplaceChildAgentDef: AgentDefinition = {
     ...childAgentDef,
     prompts: { persist: [], dynamic: [], workplace: "i have seen workplace" },
 };
-
-function mockUserVfsTurn(): UserVfsTurnService {
-    return {
-        executeOp: async () => ({ ok: true }),
-    };
-}
 
 function writeToolUseResponse(toolUseId: string, filePath: string, content: string): LlmChatResult {
     return {
@@ -133,7 +144,7 @@ interface ScriptedModelOptions {
     readonly onCall?: Record<number, () => void>;
 }
 
-function scriptedModel(opts: ScriptedModelOptions): ModelRequestService {
+function scriptedModel(opts: ScriptedModelOptions): Pick<DefaultModelRequestService, "request"> {
     let calls = 0;
     return {
         request: async (_savedModelId: string, _userContent: string, _options?: ModelRequestOptions): Promise<Result<LlmChatResult, AppError>> => {
@@ -184,7 +195,7 @@ function realEventBus(): AgentTurnRuntimePort["eventBus"] {
 function makeRuntime(
     ctx: ReturnType<typeof getNovelMasterTestContext>,
     args: {
-        readonly modelRequests: ModelRequestService;
+        readonly modelRequests: Pick<DefaultModelRequestService, "request">;
         readonly abortRegistry: AgentAbortRegistry;
         readonly vfsOverride?: AgentTurnRuntimePort["vfs"];
         readonly workplaceOverride?: AgentTurnRuntimePort["workplace"];
@@ -202,8 +213,7 @@ function makeRuntime(
         },
         agentRegistry: registry,
         abortRegistry: args.abortRegistry,
-        projects: ctx.projects,
-        messages: ctx.messages,
+        messages: ctx.messages as AgentTurnRuntimePort["messages"],
         messageCheckpoint: ctx.messageCheckpoint,
         modelRequests: args.modelRequests,
         savedModelRepo: {
@@ -252,8 +262,7 @@ function makeRuntime(
                             displayByPath: new Map(),
                         }),
                 } as ReturnType<AgentTurnRuntimePort["workplace"]>)),
-        userVfsTurn: mockUserVfsTurn(),
-        sessions: ctx.sessions,
+        sessions: sessionManagerFor(ctx),
     };
 }
 
@@ -274,8 +283,9 @@ async function seedChildAgent(ctx: ReturnType<typeof getNovelMasterTestContext>,
 /** 包一层 sessions.createSubSession 捕获每个 childSessionId。 */
 function captureChildSessions(runtime: AgentTurnRuntimePort, sink: string[]): void {
     const ctx = getNovelMasterTestContext();
-    const originalCreateSubSession = ctx.sessions.createSubSession.bind(ctx.sessions);
-    runtime.sessions = new Proxy(ctx.sessions, {
+    const sessionsManager = sessionManagerFor(ctx);
+    const originalCreateSubSession = sessionsManager.createSubSession.bind(sessionsManager);
+    runtime.sessions = new Proxy(sessionsManager, {
         get(target, prop, receiver) {
             if (prop === "createSubSession") {
                 // 错误通道迁移二期：createSubSession 返回 Result——解包后再捕获 id。
@@ -326,7 +336,7 @@ describe("T-SS-1：createSubSession 不初始化任何工作区", () => {
         );
 
         // 派生子 session。
-        const child = unwrap(await ctx.sessions.createSubSession(parent.id, project.id, "子"));
+        const child = unwrap(await sessionManagerFor(ctx).createSubSession(parent.id, project.id, "子"));
 
         // 子 session 的 VFS scope 天然为空：createSubSession 从不为其写入任何 entry。
         // 统一路径模型：scope_key 已退役，直查子会话子树的 vfs_entry 行（repo 层，含根自身）。
@@ -358,7 +368,7 @@ describe("T-SS-1：createSubSession 不初始化任何工作区", () => {
         await ctx.projectVfs(project.id).write(`/projects/${project.id}/workplace/sub/b.md`, "B");
         const parent = unwrap(await ctx.sessions.create(project.id, "父"));
 
-        const child = unwrap(await ctx.sessions.createSubSession(parent.id, project.id, "子"));
+        const child = unwrap(await sessionManagerFor(ctx).createSubSession(parent.id, project.id, "子"));
 
         // 直查子会话子树行（统一路径模型下无 per-scope list，repo 层前缀扫描含根自身）。
         const childRoot = `/projects/${project.id}/sessions/${child.id}/workplace`;
@@ -377,7 +387,7 @@ describe("T-SS-1：createSubSession 不初始化任何工作区", () => {
 
 describe("T-SS-2：ChatAgentSession 工作区 / KKV 归属语义", () => {
     it("主 session：workplaceScopeSessionId 与 kkvScopeSessionId 都等于 sessionId（默认值）", () => {
-        const messages = {} as MessageService;
+        const messages = {} as AgentTurnRuntimePort["messages"];
         const session = new ChatAgentSession(messages, "sess-main");
         assert.equal(session.sessionId, "sess-main");
         assert.equal(session.workplaceScopeSessionId, "sess-main");
@@ -385,7 +395,7 @@ describe("T-SS-2：ChatAgentSession 工作区 / KKV 归属语义", () => {
     });
 
     it("子 session：workplaceScopeSessionId 指向父，kkvScopeSessionId 恒等自身", () => {
-        const messages = {} as MessageService;
+        const messages = {} as AgentTurnRuntimePort["messages"];
         // runChildAgent 装配形态：new ChatAgentSession(messages, childSessionId, parentSessionId)
         // 第三位 = 工作区归属（父）；第四位 kkvScopeSessionId 走默认值 = 自身。
         const session = new ChatAgentSession(messages, "child-sess", "parent-sess");
@@ -693,7 +703,7 @@ describe("T-SS-7：子会话首次装配 workplace 的 KKV 快照隔离", () => 
 
 describe("T-SS-8：嵌套 / 多子 session 共享父工作区", () => {
     it("装配层：父子孙三层 workplaceScopeSessionId 都指向根父；kkvScopeSessionId 各自等于自身", () => {
-        const messages = {} as MessageService;
+        const messages = {} as AgentTurnRuntimePort["messages"];
         // runChildAgent 装配：主 session 归属自身；子 session 传 parentSessionId（根父）；
         // 递归装配孙 session 时透传同一 parentSessionId（根父），不指向中间子会话。
         const parentSession = new ChatAgentSession(messages, "root", "root");

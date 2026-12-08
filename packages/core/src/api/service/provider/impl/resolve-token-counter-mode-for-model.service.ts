@@ -7,10 +7,11 @@
 import type { AppError } from "@/internal/errors/app-error.js";
 import { Result } from "@/internal/errors/either.js";
 import type { TokenizerOverride } from "@/internal/domain/model/tokenizer/tokenizer-override.js";
-import type { ProviderModelService } from "../port.js";
 
-/** 读口只需 getTokenCounterMode 这一个能力。 */
-type TokenCounterModeReader = Pick<ProviderModelService, "getTokenCounterMode">;
+/** 读口只需 getTokenCounterMode 这一个能力（就地结构化窄切片，不耦合服务端口类型）。 */
+type TokenCounterModeReader = {
+    getTokenCounterMode(savedModelId: string): Promise<Result<TokenizerOverride, AppError>>;
+};
 type TokenCounterModeResult = Promise<Result<TokenizerOverride, AppError>>;
 
 /** per-model token counter 解析集合。 */

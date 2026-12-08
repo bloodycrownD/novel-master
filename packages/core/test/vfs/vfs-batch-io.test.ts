@@ -3,10 +3,11 @@ import {  Result  } from "../../src/internal/errors/either.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
-import {  DefaultVfsIoService, DefaultVfsService, type VfsService  } from "@novel-master/core/vfs";
+import {  DefaultVfsIoService, type VfsService  } from "@novel-master/core/vfs";
+import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/internal/domain/model/session-kkv/session-kkv-domains.js";
-import {  DefaultVfsBatchIoService  } from "../../src/api/service/vfs/impl/vfs-batch-io.service.js";
+import {  VfsBatchIoManager  } from "../../src/internal/domain/manager/vfs/vfs-batch-io.manager.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK  } from "../../src/internal/domain/component/vfs/vfs-import-chunk.js";
 import {  openNovelMasterTestConnection  } from "../helpers/novel-master.js";
@@ -31,7 +32,7 @@ describe("VfsBatchIoService", () => {
         const vfs = ctx.projectVfs(project.id);
         unwrap(await vfs.write(`${root}/keep.md`, "keep"));
 
-        const batch = new DefaultVfsBatchIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
+        const batch = new VfsBatchIoManager(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
         const plan = unwrap(await batch.planBatchIngest(`${root}/chap`, [
             { kind: "file", relativePath: "a.md", bytes: enc("A") },
             { kind: "file", relativePath: "b.md", bytes: enc("B") },
@@ -53,7 +54,7 @@ describe("VfsBatchIoService", () => {
         const vfs = ctx.projectVfs(project.id);
         unwrap(await vfs.write(`${root}/chap/a.md`, "old"));
 
-        const batch = new DefaultVfsBatchIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
+        const batch = new VfsBatchIoManager(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
         const plan = unwrap(await batch.planBatchIngest(`${root}/chap`, [
             { kind: "file", relativePath: "a.md", bytes: enc("new") },
         ]));
@@ -73,7 +74,7 @@ describe("VfsBatchIoService", () => {
         const vfs = ctx.projectVfs(project.id);
 
         const bad = new Uint8Array([0xff, 0xfe, 0xfd]);
-        const batch = new DefaultVfsBatchIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
+        const batch = new VfsBatchIoManager(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
         const plan = unwrap(await batch.planBatchIngest(root, [
             { kind: "file", relativePath: "bad.bin", bytes: bad },
             { kind: "file", relativePath: "ok.md", bytes: enc("ok") },
@@ -96,7 +97,7 @@ describe("VfsBatchIoService", () => {
         const root = `/projects/${project.id}/workplace`;
         const vfs = ctx.projectVfs(project.id);
 
-        const batch = new DefaultVfsBatchIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
+        const batch = new VfsBatchIoManager(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
         const plan = unwrap(await batch.planBatchIngest(root, [
             { kind: "directory", relativePath: "empty" },
         ]));
@@ -117,7 +118,7 @@ describe("VfsBatchIoService", () => {
         unwrap(await vfs.write(`${root}/chap/a.md`, "A"));
         unwrap(await vfs.write(`${root}/chap/sub/b.md`, "B"));
 
-        const batch = new DefaultVfsBatchIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
+        const batch = new VfsBatchIoManager(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
         const plan = unwrap(await batch.planBatchExport([`${root}/chap`]));
         const rels = plan.files.map((f) => f.relativePath).sort();
         assert.deepEqual(rels, ["a.md", "sub/b.md"]);
@@ -133,7 +134,7 @@ describe("VfsBatchIoService", () => {
         unwrap(await vfs.write(`${root}/卷一/第一章.md`, "A"));
         unwrap(await vfs.write(`${root}/卷二/第一章.md`, "B"));
 
-        const batch = new DefaultVfsBatchIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
+        const batch = new VfsBatchIoManager(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
         const plan = unwrap(await batch.planBatchExport([
             `${root}/卷一/第一章.md`,
             `${root}/卷二/第一章.md`,
@@ -153,7 +154,7 @@ describe("VfsBatchIoService", () => {
         const vfs = ctx.projectVfs(project.id);
         unwrap(await vfs.write(`${root}/卷一/第一章.md`, "A"));
 
-        const batch = new DefaultVfsBatchIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
+        const batch = new VfsBatchIoManager(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
         const plan = unwrap(await batch.planBatchExport([`${root}/卷一/第一章.md`]));
         assert.equal(plan.files.length, 1);
         assert.equal(plan.files[0]!.relativePath, "第一章.md");
@@ -169,7 +170,7 @@ describe("VfsBatchIoService", () => {
         unwrap(await vfs.write(`${root}/卷一/a.md`, "单文件"));
         unwrap(await vfs.write(`${root}/卷一/子/b.md`, "目录里的"));
 
-        const batch = new DefaultVfsBatchIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
+        const batch = new VfsBatchIoManager(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
         const plan = unwrap(await batch.planBatchExport([
             // 单文件在前 ⇒ 它先占住 `卷一/a.md`；随后目录分支再产出同 rel ⇒ 撞名
             `${root}/卷一/a.md`,
@@ -192,7 +193,7 @@ describe("VfsBatchIoService", () => {
         const root = `/projects/${project.id}/workplace`;
         const vfs = ctx.projectVfs(project.id);
 
-        const batch = new DefaultVfsBatchIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), {
+        const batch = new VfsBatchIoManager(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), {
             sessionKkv: ctx.sessionKkv,
             testHook: { throwOnWriteLogical: `${root}/chap/b.md` },
         });
@@ -226,7 +227,7 @@ describe("VfsBatchIoService", () => {
         const failIndex = 200; // 第 2 片（0-based）的首个文件
         const failLogical = `${root}/chap/f${String(failIndex).padStart(4, "0")}.md`;
         // 自适应分片的片边界随实测耗时漂移 ⇒ 钉住每片 200，「前 200 个 = 第 1 片」才确定。
-        const batch = new DefaultVfsBatchIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), {
+        const batch = new VfsBatchIoManager(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), {
             sessionKkv: ctx.sessionKkv,
             testHook: { throwOnWriteLogical: failLogical, fixedShardSize: CHUNK },
         });
@@ -268,7 +269,7 @@ describe("VfsBatchIoService", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const root = `/projects/${project.id}/workplace`;
-        const batch = new DefaultVfsBatchIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
+        const batch = new VfsBatchIoManager(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
         const plan = unwrap(await batch.planBatchIngest(root, [
             { kind: "file", relativePath: "foo", bytes: enc("file") },
             { kind: "directory", relativePath: "foo" },
@@ -286,7 +287,7 @@ describe("VfsBatchIoService", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const root = `/projects/${project.id}/workplace`;
-        const batch = new DefaultVfsBatchIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
+        const batch = new VfsBatchIoManager(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
         const plan = unwrap(await batch.planBatchIngest(root, [
             { kind: "file", relativePath: "foo", bytes: enc("parent") },
             { kind: "file", relativePath: "foo/bar.txt", bytes: enc("child") },
@@ -307,7 +308,7 @@ describe("VfsBatchIoService", () => {
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
 
-        const batch = new DefaultVfsBatchIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
+        const batch = new VfsBatchIoManager(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
         const plan = unwrap(await batch.planBatchIngest(`${root}/chap`, [
             { kind: "file", relativePath: "a.md", bytes: enc("A") },
             { kind: "file", relativePath: "b.md", bytes: enc("B") },
@@ -394,7 +395,7 @@ describe("VfsBatchIoService 导入后清 session 提示词缓存", () => {
         assert.deepEqual(seeded.ruleKeys, ["tc1:canon"]);
         assert.deepEqual(seeded.fileKeys, ["tc1:full:/a.md"]);
 
-        const batch = new DefaultVfsBatchIoService(
+        const batch = new VfsBatchIoManager(
             ctx.conn,
             new SqliteVfsEntryRepository(ctx.conn),
             { sessionKkv: ctx.sessionKkv },
@@ -429,7 +430,7 @@ describe("VfsBatchIoService 导入后清 session 提示词缓存", () => {
         const seeded = await seedDirtyCaches(session.id, "tc2");
         assert.deepEqual(seeded.ruleKeys, ["tc2:canon"]);
 
-        const batch = new DefaultVfsBatchIoService(
+        const batch = new VfsBatchIoManager(
             ctx.conn,
             new SqliteVfsEntryRepository(ctx.conn),
             { sessionKkv: ctx.sessionKkv },
@@ -465,7 +466,7 @@ describe("VfsBatchIoService 导入后清 session 提示词缓存", () => {
                 throw new Error("kkv-boom");
             },
         });
-        const batch = new DefaultVfsBatchIoService(
+        const batch = new VfsBatchIoManager(
             ctx.conn,
             new SqliteVfsEntryRepository(ctx.conn),
             { sessionKkv: throwingKkv },
@@ -506,7 +507,7 @@ describe("VfsBatchIoService 导入后清 session 提示词缓存", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
         unwrap(await vfs.write(`${root}/导入/a.md`, "old"));
 
-        const batch = new DefaultVfsBatchIoService(
+        const batch = new VfsBatchIoManager(
             ctx.conn,
             new SqliteVfsEntryRepository(ctx.conn),
             { sessionKkv: ctx.sessionKkv },
@@ -553,7 +554,7 @@ describe("VfsBatchIoService 导入后清 session 提示词缓存", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        const batch = new DefaultVfsBatchIoService(
+        const batch = new VfsBatchIoManager(
             ctx.conn,
             new SqliteVfsEntryRepository(ctx.conn),
             { sessionKkv: ctx.sessionKkv },
@@ -625,7 +626,7 @@ describe("VfsBatchIoService 导入后清 session 提示词缓存", () => {
         // 预置同名文件 ⇒ plan 带 conflict，才能造出「零写入早退」
         unwrap(await vfs.write(`${root}/导入/a.md`, "old"));
 
-        const batch = new DefaultVfsBatchIoService(
+        const batch = new VfsBatchIoManager(
             ctx.conn,
             new SqliteVfsEntryRepository(ctx.conn),
             { sessionKkv: ctx.sessionKkv },
@@ -725,7 +726,7 @@ describe("VfsBatchIoService 导入后清 session 提示词缓存", () => {
 
         // 场景一：**同片**失败（零写入）⇒ 两域保持脏 key 原样。抛错点在第 1 片内，
         // 没有任何已提交分片，门闸 writtenLogical.length > 0 不该放行。
-        const sameShardBatch = new DefaultVfsBatchIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), {
+        const sameShardBatch = new VfsBatchIoManager(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), {
             sessionKkv: ctx.sessionKkv,
             testHook: { throwOnWriteLogical: `${root}/chap/b.md` },
         });
@@ -756,7 +757,7 @@ describe("VfsBatchIoService 导入后清 session 提示词缓存", () => {
         const total = 401;
         const failIndex = 200;
         const failLogical = `${root}/chap2/f${String(failIndex).padStart(4, "0")}.md`;
-        const crossShardBatch = new DefaultVfsBatchIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), {
+        const crossShardBatch = new VfsBatchIoManager(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), {
             sessionKkv: ctx.sessionKkv,
             testHook: { throwOnWriteLogical: failLogical, fixedShardSize: CHUNK },
         });
@@ -803,7 +804,7 @@ describe("VfsBatchIoService 分片事务计数", () => {
     let conn: TdbcConnection;
     let probe: TransactionProbe;
     let ctx: Awaited<ReturnType<typeof openNovelMasterTestConnection>>;
-    const singleTree = (): VfsService => new DefaultVfsService(new SqliteVfsEntryRepository(conn));
+    const singleTree = (): VfsService => new VfsManager(new SqliteVfsEntryRepository(conn));
 
     before(async () => {
         ctx = await openNovelMasterTestConnection();
@@ -830,7 +831,7 @@ describe("VfsBatchIoService 分片事务计数", () => {
         }));
 
         // 「恰好 3 条事务」要求片边界确定 ⇒ 钉住每片 200。
-        const batch = new DefaultVfsBatchIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv, testHook: { fixedShardSize: CHUNK } });
+        const batch = new VfsBatchIoManager(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv, testHook: { fixedShardSize: CHUNK } });
         const plan = unwrap(await batch.planBatchIngest(`${root}/chap`, entries));
         probe.reset();
         const report = unwrap(await batch.applyBatchIngest(`${root}/chap`, plan, {
@@ -857,7 +858,7 @@ describe("VfsBatchIoService 分片事务计数", () => {
     it("T-B6d: plan.writes 为空（纯 mkdir）⇒ 只跑段 B0 一条事务；全空 plan ⇒ 零事务", async () => {
         const project = unwrap(await ctx.projects.create(`P-batchio-${testIsolationSuffix()}`));
         const root = `/projects/${project.id}/workplace`;
-        const batch = new DefaultVfsBatchIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv });
+        const batch = new VfsBatchIoManager(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv });
 
         const mkdirOnly = unwrap(await batch.planBatchIngest(root, [
             { kind: "directory", relativePath: "empty-dir" },

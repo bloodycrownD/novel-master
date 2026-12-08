@@ -17,9 +17,9 @@ import { after, before, describe, it, mock } from "node:test";
 import { Maintenance } from "../../src/internal/infra/task-scheduler/maintenance-registry.js";
 import { BlobGcTask } from "../../src/internal/domain/manager/maintenance/blob-gc.manager.js";
 import { SkillsServiceFactory } from "../../src/internal/bootstrap/skills/create-skills-service.js";
-import { DefaultVfsZipIoService } from "../../src/api/service/vfs/impl/vfs-zip-io.service.js";
-import { DefaultCharacterCardImportService } from "../../src/api/service/vfs/impl/character-card-import.service.js";
-import { DefaultVfsBatchIoService } from "../../src/api/service/vfs/impl/vfs-batch-io.service.js";
+import { VfsZipIoManager } from "../../src/internal/domain/manager/vfs/vfs-zip-io.manager.js";
+import { CharacterCardImportManager } from "../../src/internal/domain/manager/vfs/character-card-import.manager.js";
+import { VfsBatchIoManager } from "../../src/internal/domain/manager/vfs/vfs-batch-io.manager.js";
 import { SqliteVfsEntryRepository } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { VfsZipBuild } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
 import { SessionFiles } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
@@ -106,7 +106,7 @@ describe("blob 回收契约（T-GC4）", () => {
         await db.createSession(projectId, sessionId);
         // 替换目标已有一份内容（import 段 B0 deletePrefix + 覆盖写都会挤出旧 blob 引用）。
         await db.writeWorkplaceFile(projectId, sessionId, "zip-old.md", "zip-resident-content");
-        const zipSvc = new DefaultVfsZipIoService(db.conn, new SqliteVfsEntryRepository(db.conn));
+        const zipSvc = new VfsZipIoManager(db.conn, new SqliteVfsEntryRepository(db.conn));
         const bytes = VfsZipBuild.build(new Map([["zip-new.md", "zip-imported-content"]]));
         const watcher = watchSchedule();
         try {
@@ -127,7 +127,7 @@ describe("blob 回收契约（T-GC4）", () => {
         await db.createProject(projectId);
         await db.createSession(projectId, sessionId);
         await db.writeWorkplaceFile(projectId, sessionId, "card-old.md", "card-resident-content");
-        const cardSvc = new DefaultCharacterCardImportService(db.conn, new SqliteVfsEntryRepository(db.conn));
+        const cardSvc = new CharacterCardImportManager(db.conn, new SqliteVfsEntryRepository(db.conn));
         const watcher = watchSchedule();
         try {
             const imported = await cardSvc.import(new Map([["card-new.md", "# card\n\n角色卡正文"]]), { confirmed: true, directoryPath: SessionFiles.workplaceRoot(projectId, sessionId) });
@@ -150,7 +150,7 @@ describe("blob 回收契约（T-GC4）", () => {
         // 旧版本行被挤出「当前」、blob 引用转移——没有提交后安排就要等下一次任意
         // 安排点或启动兜底才回收（正是审查点名的缺口）。
         await db.writeWorkplaceFile(projectId, sessionId, "overwrite.md", "batch-resident-content");
-        const batchSvc = new DefaultVfsBatchIoService(db.conn, new SqliteVfsEntryRepository(db.conn));
+        const batchSvc = new VfsBatchIoManager(db.conn, new SqliteVfsEntryRepository(db.conn));
         const targetDir = SessionFiles.workplaceRoot(projectId, sessionId);
         const plan = unwrap(await batchSvc.planBatchIngest(targetDir, [
             { kind: "file", relativePath: "overwrite.md", bytes: new TextEncoder().encode("batch-overwritten-content") },

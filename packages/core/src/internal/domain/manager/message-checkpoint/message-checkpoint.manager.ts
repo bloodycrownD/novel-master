@@ -1,7 +1,7 @@
 /**
- * Default {@link MessageCheckpointService} implementation.
+ * Default {@link DefaultMessageCheckpointService} implementation.
  *
- * @module api/service/message-checkpoint/impl/message-checkpoint.service
+ * @module domain/manager/message-checkpoint/message-checkpoint
  */
 
 import { CheckpointCapture } from "@/internal/domain/manager/message-checkpoint/checkpoint-capture.manager.js";
@@ -9,7 +9,6 @@ import { BackfillRunner } from "@/internal/domain/manager/message-checkpoint/bac
 import { MessageCheckpointFactory } from "@/internal/bootstrap/message-checkpoint/message-checkpoint-factory.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import type { AbortScope } from "@/internal/domain/component/abort/abort-scope.js";
-import type { MessageCheckpointService } from "../port.js";
 
 /** Dependencies for {@link DefaultMessageCheckpointService}. */
 interface MessageCheckpointServiceDeps {
@@ -19,7 +18,7 @@ interface MessageCheckpointServiceDeps {
 /**
  * Scans session files and writes a checkpoint tree (files only, no empty dirs).
  */
-export class DefaultMessageCheckpointService implements MessageCheckpointService {
+export class DefaultMessageCheckpointService {
     constructor(private readonly deps: MessageCheckpointServiceDeps) {}
 
     /**

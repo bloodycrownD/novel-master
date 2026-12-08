@@ -168,9 +168,6 @@ export interface MessageRepository {
     /** 列出 seq > afterSeq 的消息 id（截断 tail 用，避免全量 listBySession）。 */
     listIdsAfterSeq(sessionId: string, afterSeq: number): Promise<string[]>;
 
-    /** Update the hidden state of a single message. Returns true if message was found. */
-    updateHidden(messageId: string, hidden: boolean): Promise<boolean>;
-
     /** Update the hidden state of messages in a seq range. Returns count of affected rows. */
     updateHiddenRange(sessionId: string, fromSeq: number, toSeq: number, hidden: boolean): Promise<number>;
 }

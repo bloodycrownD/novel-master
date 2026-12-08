@@ -12,8 +12,8 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { DefaultCharacterCardImportService } from "../../src/api/service/vfs/impl/character-card-import.service.js";
-import { DefaultVfsZipIoService } from "../../src/api/service/vfs/impl/vfs-zip-io.service.js";
+import { CharacterCardImportManager } from "../../src/internal/domain/manager/vfs/character-card-import.manager.js";
+import { VfsZipIoManager } from "../../src/internal/domain/manager/vfs/vfs-zip-io.manager.js";
 import { VfsZipBuild } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
 import { ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK } from "../../src/internal/domain/component/vfs/vfs-import-chunk.js";
 import { SqliteVfsEntryRepository } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -78,7 +78,7 @@ describe("Step 0 导入打点（vfs.import）", () => {
         const {records, detach} = collectImportEvents();
         try {
             // 钉住每片 200：耗时自适应的片边界会漂移，这里要恰好 3 片。
-            const imported = await new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv, testHook: { fixedShardSize: CHUNK } }).import(
+            const imported = await new VfsZipIoManager(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv, testHook: { fixedShardSize: CHUNK } }).import(
                 VfsZipBuild.build(filesMap(450)),
                 { confirmed: true, directoryPath: root }
             );
@@ -111,7 +111,7 @@ describe("Step 0 导入打点（vfs.import）", () => {
         const root = `/projects/${project.value.id}/workplace`;
         const {records, detach} = collectImportEvents();
         try {
-            const imported = await new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), {
+            const imported = await new VfsZipIoManager(conn, new SqliteVfsEntryRepository(conn), {
                 sessionKkv: ctx.sessionKkv,
                 testHook: { disableFastPath: true, fixedShardSize: CHUNK },
             }).import(VfsZipBuild.build(filesMap(450)), { confirmed: true, directoryPath: root });
@@ -145,7 +145,7 @@ describe("Step 0 导入打点（vfs.import）", () => {
         const bytes = new TextEncoder().encode(JSON.stringify(card));
         const {records, detach} = collectImportEvents();
         try {
-            const imported = await new DefaultCharacterCardImportService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv }).importFromBytes(
+            const imported = await new CharacterCardImportManager(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv }).importFromBytes(
                 bytes,
                 { confirmed: true, directoryPath: root }
             );

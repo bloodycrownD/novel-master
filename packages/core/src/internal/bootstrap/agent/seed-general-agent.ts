@@ -15,8 +15,8 @@ import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port
 import { LogFactory } from "@/internal/infra/log/logger.js";
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { DefaultVfsService } from "@/api/service/vfs/impl/vfs.service.js";
-import { RevisionAwareVfsService } from "@/api/service/vfs/impl/revision-aware-vfs.service.js";
+import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import { DEFAULT_SUBAGENT_DEFINITION } from "@/internal/domain/model/agent/general-agent.js";
 import { Result } from "@/internal/errors/either.js";
 import type { AppError } from "@/internal/errors/app-error.js";
@@ -36,7 +36,7 @@ export const BuiltinGeneralAgent = {
         if (found.ok && found.value != null) {
             return Result.ok(undefined);
         }
-        const vfs = new RevisionAwareVfsService(conn, new DefaultVfsService(entryRepo), { source: "system" });
+        const vfs = new RevisionAwareVfsService(conn, new VfsManager(entryRepo), { source: "system" });
         const yaml = AgentYamlCodec.encode(DEFAULT_SUBAGENT_DEFINITION);
         if (!yaml.ok) return Result.err(yaml.error);
         const written = await vfs.write(GENERAL_AGENT_FILE_PATH, yaml.value);

@@ -7,8 +7,8 @@ import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/too
 import {  type CreateAgentRunnerDeps  } from "../../src/internal/bootstrap/agent/agent-service-factory.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import {  TextBlocks  } from "@novel-master/core/chat";
-import {  type  ModelRequestService  } from "@novel-master/core/provider";
-import {  type ModelRequestOptions  } from "../../src/api/service/provider/port.js";
+import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
+import type { ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
 import {  SimpleEventBus  } from "@novel-master/core/events";
 import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
@@ -95,7 +95,7 @@ describe("AgentRunner dynamic 区 once 语义", () => {
         };
 
         const captured: ModelRequestOptions[] = [];
-        const model: ModelRequestService = {
+        const model: Pick<DefaultModelRequestService, "request"> = {
             async request(_id, _prompt, options) {
                 captured.push(options);
                 const step = captured.length - 1;
@@ -161,7 +161,7 @@ describe("AgentRunner dynamic 区 once 语义", () => {
         };
 
         const captured: ModelRequestOptions[] = [];
-        const model: ModelRequestService = {
+        const model: Pick<DefaultModelRequestService, "request"> = {
             async request(_id, _prompt, options) {
                 captured.push(options);
                 if (captured.length % 2 === 1) {
@@ -249,7 +249,7 @@ describe("AgentRunner dynamic 区 once 语义", () => {
         };
 
         let systemArg: string | undefined;
-        const model: ModelRequestService = {
+        const model: Pick<DefaultModelRequestService, "request"> = {
             async request(_id, _prompt, options) {
                 systemArg = options.system;
                 return Result.ok({

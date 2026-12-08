@@ -17,9 +17,9 @@
  * @module test/vfs/vfs-batch-ingest-revision-alignment
  */
 
-import {  DefaultVfsBatchIoService  } from "../../src/api/service/vfs/impl/vfs-batch-io.service.js";
-import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
-import {  RevisionAwareVfsService  } from "../../src/api/service/vfs/impl/revision-aware-vfs.service.js";
+import {  VfsBatchIoManager  } from "../../src/internal/domain/manager/vfs/vfs-batch-io.manager.js";
+import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
+import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  CheckpointPayload  } from "@/internal/domain/component/message-checkpoint/checkpoint-payload.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
@@ -45,7 +45,7 @@ describe("CS-06 批量 ingest 与 revision 层对齐", () => {
         conn = ctx.conn;
         // 生产同款装配（RevisionAware 包装）：种子写入与 batch 覆盖写共享同一套
         // 全局发号版本语义，D1/D5 的「多版历史」断言才有对照物。
-        vfs = new RevisionAwareVfsService(conn, new DefaultVfsService(new SqliteVfsEntryRepository(conn)));
+        vfs = new RevisionAwareVfsService(conn, new VfsManager(new SqliteVfsEntryRepository(conn)));
     });
 
     after(async () => {
@@ -81,7 +81,7 @@ describe("CS-06 批量 ingest 与 revision 层对齐", () => {
         const root = `/projects/${project.id}/workplace`;
         unwrap(await vfs.write(`${root}/chap/a.md`, "old-a"));
 
-        const batch = new DefaultVfsBatchIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv });
+        const batch = new VfsBatchIoManager(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv });
         const plan = unwrap(await batch.planBatchIngest(`${root}/chap`, [
             { kind: "file", relativePath: "a.md", bytes: enc("new-a") },
             { kind: "file", relativePath: "b.md", bytes: enc("B") },
@@ -121,7 +121,7 @@ describe("CS-06 批量 ingest 与 revision 层对齐", () => {
         const root = `/projects/${project.id}/workplace`;
         unwrap(await vfs.write(`${root}/a.md`, "old"));
 
-        const batch = new DefaultVfsBatchIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv });
+        const batch = new VfsBatchIoManager(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv });
         const plan = unwrap(await batch.planBatchIngest(root, [
             { kind: "file", relativePath: "a.md", bytes: enc("new") },
             { kind: "file", relativePath: "b.md", bytes: enc("b") },
@@ -152,7 +152,7 @@ describe("CS-06 批量 ingest 与 revision 层对齐", () => {
             }))
         ).id;
 
-        const batch = new DefaultVfsBatchIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv });
+        const batch = new VfsBatchIoManager(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv });
         const plan = unwrap(await batch.planBatchIngest(`${root}/chap`, [
             { kind: "file", relativePath: "pinned.md", bytes: enc("pinned-body") },
         ]));
@@ -189,7 +189,7 @@ describe("CS-06 批量 ingest 与 revision 层对齐", () => {
         unwrap(await vfs.write(`${root}/x.md`, "v1"));
         unwrap(await vfs.write(`${root}/x.md`, "v2"));
 
-        const batch = new DefaultVfsBatchIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv });
+        const batch = new VfsBatchIoManager(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv });
         const plan = unwrap(await batch.planBatchIngest(root, [
             { kind: "file", relativePath: "x.md", bytes: enc("v3") },
         ]));
@@ -214,7 +214,7 @@ describe("CS-06 批量 ingest 与 revision 层对齐", () => {
         const project = unwrap(await ctx.projects.create(`P-idem-${testIsolationSuffix()}`));
         const root = `/projects/${project.id}/workplace`;
 
-        const batch = new DefaultVfsBatchIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv });
+        const batch = new VfsBatchIoManager(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv });
         const entries = [{ kind: "file" as const, relativePath: "same.md", bytes: enc("same") }];
         unwrap(await batch.applyBatchIngest(
             root,
@@ -248,7 +248,7 @@ describe("CS-06 批量 ingest 与 revision 层对齐", () => {
         const project = unwrap(await ctx.projects.create(`P-name-${testIsolationSuffix()}`));
         const root = `/projects/${project.id}/workplace`;
 
-        const batch = new DefaultVfsBatchIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv });
+        const batch = new VfsBatchIoManager(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv });
         const plan = unwrap(await batch.planBatchIngest(root, [
             { kind: "file", relativePath: "尾随空格.md ", bytes: enc("x") },
             { kind: "file", relativePath: "控制符\u0001.md", bytes: enc("z") },

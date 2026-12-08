@@ -10,7 +10,6 @@ import {  AgentTurnRunner, type AgentTurnRuntimePort  } from "@/api/service/agen
 import {  AttachmentScanner  } from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
 import type { ComposerDraftTokenRange } from "@/internal/domain/model/chat/composer-draft.schema.js";
 import type { MessageAttachment } from "@/internal/domain/model/chat/message-attachment.schema.js";
-import type { UserVfsTurnService } from "@/api/service/chat/port.js";
 import {  tCore  } from "../../helpers/core-i18n.js";
 
 /** 发送侧（mobile）区间扫描口径：逐区间 slice 单独扫（D9）。 */
@@ -24,12 +23,6 @@ function scanComposerRanges(
         out.push(...AttachmentScanner.scanAtPaths(slice), ...AttachmentScanner.scanSkills(slice));
     }
     return out;
-}
-
-function mockUserVfsTurn(): UserVfsTurnService {
-    return {
-        executeOp: async () => ({ ok: true }),
-    };
 }
 
 const sampleDefinition: AgentDefinition = {
@@ -81,7 +74,6 @@ function makeRuntime(overrides: {
         opts?: { attachments?: readonly unknown[] },
     ) => Promise<{ id: string }>;
     readonly delete?: (id: string) => Promise<void>;
-    readonly userVfsTurn?: UserVfsTurnService;
     readonly evaluateRuleView?: () => Promise<ReturnType<typeof emptyRuleView>>;
     readonly listKeys?: (sessionId: string, domain: string) => Promise<string[]>;
     /** 覆盖 messageCheckpoint.capture（默认 no-op）。 */
@@ -116,9 +108,6 @@ function makeRuntime(overrides: {
             // 错误通道迁移四期：agentRegistry.get 走 Result 通道（签名两层化：projectId + agentId）。
             get: async () => Result.ok(definition) as never,
         },
-        projects: {
-            getAgentConfig: async () => Result.ok({ mode: "follow" }),
-        } as AgentTurnRuntimePort["projects"],
         messages: {
             // 错误通道迁移八期：读口走 Outcome——override 仍写裸数组，这里统一包 completed。
             listBySession: async () => ({ kind: "completed" as const, value: await (overrides.listBySession ?? (async () => []))() }),
@@ -171,12 +160,9 @@ function makeRuntime(overrides: {
             clearSession: async () => undefined,
             listKeys: overrides.listKeys ?? (async () => []),
         },
-        ...(overrides.userVfsTurn != null
-            ? { userVfsTurn: overrides.userVfsTurn }
-            : {}),
         sessions: {
             getSessionAgentConfig: async () => Result.ok({ mode: "follow" }),
-        },
+        } as AgentTurnRuntimePort["sessions"],
     };
 }
 
@@ -453,7 +439,6 @@ describe("runAgentTurn", () => {
             definition: workplaceOnDefinition,
             evaluateRuleView: async () => ruleViewWithFile("/delta.md"),
             listKeys: async () => [],
-            userVfsTurn: mockUserVfsTurn(),
             append: async (_sid, _role, _content, opts) => {
                 appendedOpts = opts;
                 return { id: "m-sr1" };

@@ -58,7 +58,7 @@ export const VfsZipPath = {
    * 相对目标目录的目录 marker entry 名。
    *
    * nm-style: keep-local — 与 entryNameRelativeToDirectory 成对的目录变体（尾斜杠 + 拒绝目标目录自身），
-   * 共同定义 ZIP entry 命名规则；service 单点消费，内联会把命名规则拆进 vfs-zip-io.service。
+   * 共同定义 ZIP entry 命名规则；service 单点消费，内联会把命名规则拆进 vfs-zip-io.manager。
    */
     directoryEntryNameRelativeToDirectory(logical: string, directoryPath: string): Result<string, VfsZipPathError> {
         const relative = VfsZipPath.entryNameRelativeToDirectory(logical, directoryPath);

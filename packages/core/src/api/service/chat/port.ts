@@ -15,7 +15,6 @@ import type { Outcome } from "@/internal/errors/outcome.js";
 import type { LongTaskHooks } from "@/internal/domain/component/abort/abort-scope.js";
 import type {
     ChatMessageData,
-    ChatMessageHeader,
     MessageAttachment,
     MessageContent,
 } from "@/internal/domain/model/chat/message.js";
@@ -23,13 +22,9 @@ import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js
 import type { ChatSession } from "@/internal/domain/model/chat/session.js";
 import type { SessionAgentConfig, SessionAgentConfigPatch } from "@/internal/domain/model/chat/session-agent-config.js";
 import type { SetMessageFloorResult } from "@/internal/domain/manager/chat/message-floor-compensation.manager.js";
-import type { ValidateAgentDefinitionOptions } from "@/internal/domain/component/agent/validate-agent-definition.js";
 import type { ChatProject } from "@/internal/domain/model/chat/project.js";
-import type {
-    ProjectAgentConfig,
-    ProjectAgentConfigPatch,
-} from "@/internal/domain/model/chat/project-agent-config.js";
 import type { SessionUsageDetail, UsageStatsBucket, UsageStatsFilter, UsageStatsModelRow, UsageStatsRequestPage, UsageStatsRequestPageQuery, UsageStatsSummary } from "@/internal/domain/model/chat/usage-stats.js";
+import type { UserVfsTurnExecuteResult, UserVfsTurnOp } from "@/internal/domain/model/chat/user-vfs-turn-op.js";
 
 /**
  * Message CRUD and fork (branch) operations.
@@ -46,30 +41,9 @@ export interface MessageService {
         hooks?: LongTaskHooks
     ): Promise<Outcome<ChatMessageData[]>>;
 
-    /** 消息头投影（无正文不解压）——压缩/置位的区间逻辑专用轻量读。 */
-    listMessageHeadersBySession(
-        sessionId: string
-    ): Promise<ChatMessageHeader[]>;
-
-    /** 按 seq 升序取 `seq >= fromSeq` 的全量消息（锚定窗口补拉真行用）。 */
-    listBySessionFromSeq(
-        sessionId: string,
-        fromSeq: number,
-        hooks?: LongTaskHooks
-    ): Promise<Outcome<ChatMessageData[]>>;
     listBySessionTail(
         sessionId: string,
         options: { limit: number },
-        hooks?: LongTaskHooks
-    ): Promise<Outcome<ChatMessageData[]>>;
-    /**
-   * tail + role 过滤：取该 role 的最后 `limit` 条（role 在 SQL 子查询里滤，
-   * limit 只数该 role 的行 ⇒ 夹在中间的其它 role 消息不占配额）。
-   * subagent 工具取「末条 assistant 文本」专用。
-   */
-    listBySessionTailOfRole(
-        sessionId: string,
-        options: { role: string; limit: number },
         hooks?: LongTaskHooks
     ): Promise<Outcome<ChatMessageData[]>>;
     listBySessionPage(
@@ -114,25 +88,11 @@ export interface MessageService {
    */
     fork(sessionId: string, upToMessageId: string, hooks?: LongTaskHooks): Promise<Outcome<ChatSession>>;
 
-    /** Hide a single message from LLM prompt rendering. */
-    hide(messageId: string): Promise<Result<void, AppError>>;
-
-    /** Show a previously hidden message. */
-    show(messageId: string): Promise<Result<void, AppError>>;
-
     /** Hide a range of messages by seq. Returns count of affected messages. */
     hideRange(sessionId: string, fromSeq: number, toSeq: number): Promise<Result<number, AppError>>;
 
     /** Show a range of messages by seq. Returns count of affected messages. */
     showRange(sessionId: string, fromSeq: number, toSeq: number): Promise<Result<number, AppError>>;
-
-    /**
-   * 删除 `sessionId` 中严格位于 `afterMessageId` 之后的所有消息（及其 checkpoint 指针），
-   * 不含 anchor 自身；`afterMessageId` 为 null 时清空 session 内全部消息。
-   *
-   * 主要给 agent turn abort 回滚用——干净回到 turn 起点。
-   */
-    truncateAfter(sessionId: string, afterMessageId: string | null): Promise<Result<void, AppError>>;
 }
 
 /** Session CRUD, template copy on create, and full copy. */
@@ -150,26 +110,6 @@ export interface SessionService {
 
     /** Creates session and copies project template VFS into session domain. */
     create(projectId: string, title?: string | null): Promise<Result<ChatSession, AppError>>;
-
-    /**
-   * 创建子 agent 会话（SPEC agent-subagent / P0-4）。
-   *
-   * 与 {@link create} 不同：**仅 insert**（带 `parentSessionId`），完全不碰 VFS 与
-   * KKV——不调 `initializeSessionWorkspace`、不创建 child scope、不调 `copyVfsTree`、
-   * 不复制项目模板，也不写默认 agent 配置。文件只有一个工作区（父 session VFS）：
-   * 子 agent run 的 VFS 访问由 `runChildAgent` 装配期
-   * `toolCtx.vfs = runtime.sessionVfs(projectId, parentSessionId)` 指向父 session
-   * scope 实现；子会话自身的 rule_snapshot / file_cache 首次装配时写入（仅快照
-   * 隔离，规则评估仍按父工作区）。
-   *
-   * 子 session delete 时 `deleteVfsPrefix(session:{pid}:{childId})` 是无害空操作
-   * （child scope 根本没建过），不需 special-case。
-   */
-    createSubSession(
-        parentSessionId: string,
-        projectId: string,
-        title?: string | null
-    ): Promise<Result<ChatSession, AppError>>;
 
     rename(id: string, title: string): Promise<Result<ChatSession, AppError>>;
 
@@ -243,9 +183,6 @@ export interface SessionService {
 /**
  * 消息 transcript 副作用统一入口（tail 截断 / 置位）。
  *
- * hide / show 不在这里：它们是 `MessageService.hideRange` / `showRange` 的
- * 纯委托包装，runtime 已直接暴露 messages，调用方直连即可。
- *
  * `SetMessageFloorResult` 类型本体在 `domain/manager/chat/message-floor-compensation`，
  * 本文件保留既有导入路径（消费方不变）。
  */
@@ -291,16 +228,6 @@ export interface ProjectService {
 
     /** Copies project metadata and project-domain template VFS only. */
     copy(id: string): Promise<Result<ChatProject, AppError>>;
-
-    /** 读取项目智能体配置；列 NULL 时返回 `{ mode: "follow" }`。 */
-    getAgentConfig(id: string): Promise<Result<ProjectAgentConfig, AppError>>;
-
-    /** 合并 patch、校验并持久化项目智能体配置。 */
-    updateAgentConfig(
-        id: string,
-        patch: ProjectAgentConfigPatch,
-        options?: ValidateAgentDefinitionOptions
-    ): Promise<Result<ProjectAgentConfig, AppError>>;
 }
 
 /**
@@ -369,29 +296,12 @@ export interface UsageStatsService {
 
 /**
  * 用户 VFS 用例端口：execute 即时执行合成 tool（磁盘写链路）。
+ *
+ * 三 types（UserVfsTurnToolSpec / UserVfsTurnOp / UserVfsTurnExecuteResult）的
+ * 定义本体已迁 `internal/domain/model/chat/user-vfs-turn-op`（chat 与 vfs 两域
+ * 共用，落 model 消除跨域类型引用）；本文件保留既有导入路径（消费方不变）。
  */
-
-/** 单次 VFS 操作中的 tool 调用规格（含 flush 配对用 id）。 */
-export interface UserVfsTurnToolSpec {
-    readonly id: string;
-    readonly name: string;
-    readonly input: unknown;
-}
-
-/** `executeOp` 入参：action XML 真源 + 待执行的 tool 列表。 */
-export interface UserVfsTurnOp {
-    readonly actionXml: string;
-    readonly tools: readonly UserVfsTurnToolSpec[];
-}
-
-/** `executeOp` 执行结果。 */
-export type UserVfsTurnExecuteResult =
-    | { readonly ok: true }
-    | {
-            readonly ok: false;
-            readonly error: unknown;
-            readonly partialFailure?: true;
-        };
+export type { UserVfsTurnToolSpec, UserVfsTurnOp, UserVfsTurnExecuteResult } from "@/internal/domain/model/chat/user-vfs-turn-op.js";
 
 /**
  * 用户 VFS 操作编排：即时 ToolRunner 执行（写盘 + 失败回滚 restore）。

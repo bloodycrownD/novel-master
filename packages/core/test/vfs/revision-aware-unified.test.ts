@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import {  memoryContentStore  } from "../helpers/memory-content-store.js";
-import {  DefaultVfsService  } from "@/api/service/vfs/impl/vfs.service.js";
-import {  RevisionAwareVfsService  } from "@/api/service/vfs/impl/revision-aware-vfs.service.js";
+import {  VfsManager  } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import {  RevisionAwareVfsService  } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsRevisionRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import type { VfsContentStore } from "@/internal/domain/repo/vfs/port/vfs-content-store.port.js";
@@ -37,7 +37,7 @@ async function openVfs(options: { readonly source?: "agent" | "user" } = {}): Pr
     const store = memoryContentStore();
     const entryRepo = new SqliteVfsEntryRepository(conn, store);
     const revisionRepo = new SqliteVfsRevisionRepository(conn, store);
-    const vfs = new RevisionAwareVfsService(conn, new DefaultVfsService(entryRepo), { source: options.source, contentStore: store });
+    const vfs = new RevisionAwareVfsService(conn, new VfsManager(entryRepo), { source: options.source, contentStore: store });
     return { conn, vfs, entryRepo, revisionRepo, store };
 }
 
