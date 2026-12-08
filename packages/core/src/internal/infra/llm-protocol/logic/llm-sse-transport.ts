@@ -169,6 +169,9 @@ type SsePostSettleCtx = {
     logTag: string;
 };
 
+/** native 分支单次 chunk 投递参数（>4 参收口，{@link SsePostSettle.deliverNativeChunk}）。 */
+type SseNativeChunkParams = { readonly ctx: SsePostSettleCtx; readonly state: SseDispatchState; readonly onChunk: SseByteHandler; readonly logTag: string; readonly chunk: string };
+
 /** XHR 分支新文本投递参数（>4 参收口，{@link SsePostSettle.deliverNewText}）。 */
 type SseNewTextParams = { readonly ctx: SsePostSettleCtx; readonly xhr: SseXmlHttpRequest; readonly state: SseDispatchState; readonly emitter: SseEmitterHandle; readonly logTag: string };
 
@@ -225,6 +228,15 @@ const SsePostSettle = {
         SsePostSettle.rejectOnce(ctx, reject, new AppError("PROVIDER_STREAM_TIMEOUT", { phase, detail: timeoutDetail }));
         ctx.abortStream?.();
         ctx.cleanupBranch?.();
+    },
+
+    // nm-style: keep-public — native 分支专用投递接缝：成员形态让 transport.post 的四个普通实参
+    // 保持同行（一行转调，signatures ARGS 判定只看普通实参是否拆行）；内联即回到分支内多语句
+    // 回调、实参拆行。与 XHR 分支 deliverNewText 同族对称，单调用点是形态结果而非内联候选。
+    /** native 分支 chunk 投递（wrapper 多次异步调用）：观测计数与首包台账经 ctx/state 共享，裸参数化会拆散台账。 */
+    deliverNativeChunk(p: SseNativeChunkParams): void {
+        SsePostSettle.noteActivity(p.ctx, p.chunk.length);
+        SseDispatch.dispatchChunk(p.chunk, p.state, p.onChunk, (bytes) => LlmSseTransport.logSse(p.logTag, "native first chunk", { bytes }));
     },
 
     /** XHR 分支新文本投递：按 ctx.xhrCursor 切增量，游标与观测计数经 ctx 原子推进（settled 守卫由调用侧直读）。 */
@@ -379,10 +391,7 @@ export const LlmSseTransport = {
 
                 // native 侧已合批（~10 事件/s），JS 侧直投（与 fetch 同款即时转发）；
                 // 观测计数与首包台账经 ctx/state 共享。
-                void transport.post(url, init, (chunk) => {
-                    SsePostSettle.noteActivity(ctx, chunk.length);
-                    SseDispatch.dispatchChunk(chunk, dispatchState, onChunk, (bytes) => LlmSseTransport.logSse(logTag, "native first chunk", { bytes }));
-                }, postOptions).then(
+                void transport.post(url, init, (chunk) => SsePostSettle.deliverNativeChunk({ ctx, state: dispatchState, onChunk, logTag, chunk }), postOptions).then(
                     (result) => {
                         SsePostSettle.resolveOnce(ctx, resolve, result);
                     },

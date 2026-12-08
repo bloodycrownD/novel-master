@@ -47,7 +47,7 @@ const { SessionKkvServiceFactory } = await import(
     "../../src/api/factory/session-kkv/create-session-kkv-service.js"
 );
 const { SESSION_KKV_DOMAIN_FILE_CACHE } = await import(
-    "../../src/internal/domain/model/session-kkv/session-kkv-domains.js"
+    "@/api/model/session-kkv/session-kkv-domains.js"
 );
 const { RuleSnapshotCodec } = await import(
     "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js"

@@ -1101,8 +1101,15 @@ const UI_AREA_DIRS = ['screens', 'components', 'ui', 'shell'];
  * AgentDefinitionWire（domain/component/agent/stored-config-validity/ 的 labels.ts:41
  * 常量与 assess-agent-definition-wire.ts:23 无状态对象字面量——原 namespace import
  * 拆具名后入清单）。
+ *
+ * 与四零件单例同类补登：ChatPresentationService / PromptService / WorkplaceOpsService
+ * ——各自域 impl 的 as const 对象字面量（chat/impl/presentation.service.ts、
+ * prompt/impl/prompt.service.ts、workplace/impl/workplace-ops.service.ts），方法体全是
+ * 零件逐字转调、无字段无状态，亲读定义确认。agentStoredConfigService 是类实例服务
+ * 单例（DefaultAgentStoredConfigService），按头部红线（服务对象界面不能引）不入清单，
+ * 其界面引用是真违规，修复方向（走 lib 层中转或拆用零件符号）待负责人裁定。
  */
-const CORE_UI_TOOLS = new Set(['Result', 'AppError', 'AppErrorOps', 'Path', 'Number', 'DateTime', 'TokenFormat', 'Text', 'FrontMatter', 'VfsRoots', 'RequestAbort', 'ABORT_KEY', 'DEFAULT_HIDE_START_DEPTH', 'SKILL_ENTRY_FILE', 'DEFAULT_SKILLS_INDEX_PREFIX', 'MCP_DEFAULT_TIMEOUT_MS', 'MCP_MIN_TIMEOUT_MS', 'McpSecretRefs', 'McpServerConfigOps', 'THINKING_LEVEL_SELECT_OPTIONS', 'TOKEN_COUNTER_MODE_SELECT_OPTIONS', 'ANTHROPIC_SAMPLING_DEFAULTS', 'GEMINI_SAMPLING_DEFAULTS', 'OPENAI_SAMPLING_DEFAULTS', 'ProtocolSamplingDefaults', 'SavedModelSettings', 'SavedModelDisplayName', 'SkillName', 'NewSkillDoc', 'SmartSortRule', 'SmartSortParts', 'SearchParts', 'ChatParts', 'VfsParts', 'WorkplaceLabels', 'DEFAULT_WORKPLACE_DIR_RULE', 'AttachmentChip', 'PromptPreviewTurns', 'DefaultAgentDefinition', 'STORED_CONFIG_LABELS', 'StoredConfigLabels', 'STORAGE_BYTES', 'AGENT_LIST_LABELS', 'AgentDefinitionWire']);
+const CORE_UI_TOOLS = new Set(['Result', 'AppError', 'AppErrorOps', 'Path', 'Number', 'DateTime', 'TokenFormat', 'Text', 'FrontMatter', 'VfsRoots', 'RequestAbort', 'ABORT_KEY', 'DEFAULT_HIDE_START_DEPTH', 'SKILL_ENTRY_FILE', 'DEFAULT_SKILLS_INDEX_PREFIX', 'MCP_DEFAULT_TIMEOUT_MS', 'MCP_MIN_TIMEOUT_MS', 'McpSecretRefs', 'McpServerConfigOps', 'THINKING_LEVEL_SELECT_OPTIONS', 'TOKEN_COUNTER_MODE_SELECT_OPTIONS', 'ANTHROPIC_SAMPLING_DEFAULTS', 'GEMINI_SAMPLING_DEFAULTS', 'OPENAI_SAMPLING_DEFAULTS', 'ProtocolSamplingDefaults', 'SavedModelSettings', 'SavedModelDisplayName', 'SkillName', 'NewSkillDoc', 'SmartSortRule', 'SmartSortParts', 'SearchParts', 'ChatParts', 'VfsParts', 'ChatPresentationService', 'PromptService', 'WorkplaceOpsService', 'WorkplaceLabels', 'DEFAULT_WORKPLACE_DIR_RULE', 'AttachmentChip', 'PromptPreviewTurns', 'DefaultAgentDefinition', 'STORED_CONFIG_LABELS', 'StoredConfigLabels', 'STORAGE_BYTES', 'AGENT_LIST_LABELS', 'AgentDefinitionWire']);
 /** 语句是否 import 自 @novel-master/core 子路径（锚定引号，不误中 @/i18n/core 与其他包）。 */
 const CORE_MODULE_FROM = /from\s*['"]@novel-master\/core(?:\/[^'"]*)?['"]/;
 /** 语句是否 import 自 bootstrap/（别名与相对路径两种形态）。 */

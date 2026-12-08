@@ -6,8 +6,7 @@ import {
     type TokenLabelOptions,
 } from '@/lib/service/chat/impl/chat-prompt-tokens.service';
 // 取消哨兵类型已归属 core（tokenizer-convergence）：服务与测试用同一份类，
-// instanceof 判定才成立。本套件 mock 了 '@novel-master/core/service/tokenizer'，但 mock
-// 是 requireActual 展开——真身类可达。
+// instanceof 判定才成立（本套件不再 mock 该类型所在的模块，真身直取）。
 import {TokenCountCancelledError} from '@novel-master/core/driver/nmtp';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
@@ -40,15 +39,21 @@ const mockFamilyCountText = jest.fn(async (text: string) => ({
 // badge/label 走 `@novel-master/core/common` 取 core 真实现（不被本 mock 覆盖），
 // 因此本套件断言的标签字符串与 desktop 测试同源对拍（token-source-label T-TL4）。
 // 读口薄壳 PromptTokens 已退役（CR r2 finding 1：单行转手 + rawMessages 弃参）：
-// CurrentPromptTokens.resolve / serializePromptLlmInput 迁到 tokenizer 直映出口，
-// TokenCounterMode.resolveForModel 留在 provider——mock 随归属拆开。
-jest.mock('@novel-master/core/service/tokenizer', () => ({
-    ...jest.requireActual('@novel-master/core/service/tokenizer'),
-    // 错误通道迁移二期：core 读口改走 Outcome（completed/failed/cancelled/replaced），
-    // 不再抛弃权哨兵（PromptTokenResolveBailedError 随之退役，无需在 mock 里复刻）。
-    // 桩仍按裸结果配置，这里统一包成 completed——弃权/失败用 kind 直返或 reject 表达。
-    CurrentPromptTokens: {
-        ...jest.requireActual('@novel-master/core/service/tokenizer').CurrentPromptTokens,
+// CurrentPromptTokens.resolve / serializePromptLlmInput 迁到 tokenizer 直映出口。
+// 分支起服务改直调 runtime.providerModels.resolveTokenCounterMode（core 内部
+// 委托 TokenCounterMode.resolveForModel），provider 模块 mock 断链退役——
+// 替身随归属移到 stubRuntime 的 providerModels 上（见下）。
+jest.mock('@novel-master/core/factory', () => ({
+    ...jest.requireActual('@novel-master/core/factory'),
+    // §4-90：app 业务 service 调用点按 createPromptUsage() 机械替换——被测服务
+    // 不再直调读口薄壳 CurrentPromptTokens.resolve，改调 PromptUsageService
+    // （resolve / serializeInput）。tokenizer 模块命名空间的旧 mock 随之断链
+    // （DefaultPromptUsageService 直引 impl 文件，不经出口命名空间），缝挪到
+    // 服务工厂这里。桩语义与旧读口 mock 逐字一致：
+    // - resolve 按裸结果配置，这里统一包成 Outcome completed（错误通道迁移二期：
+    //   core 不再抛弃权哨兵——弃权/失败用 kind 直返或 reject 表达）；
+    // - serializeInput 按裸值配置，包成 Result ok。
+    createPromptUsage: () => ({
         resolve: async (...args: unknown[]) => {
             const value = await mockResolvePromptTokensWithBackfill(...args);
             if (value != null && typeof value === 'object' && 'tokenCount' in value) {
@@ -56,25 +61,12 @@ jest.mock('@novel-master/core/service/tokenizer', () => ({
             }
             return value;
         },
-    },
-    serializePromptLlmInput: async (...args: unknown[]) => ({
-        ok: true as const,
-        value: await mockSerializePromptLlmInput(...args),
+        serializeInput: async (...args: unknown[]) => ({
+            ok: true as const,
+            value: await mockSerializePromptLlmInput(...args),
+        }),
     }),
 }));
-jest.mock('@novel-master/core/service/provider', () => ({
-    ...jest.requireActual('@novel-master/core/service/provider'),
-    // 端口走 Result 通道（错误通道迁移）：桩仍按裸结果配置，出口统一包成
-    // ok——被测服务的 `!counterMode.ok` / `!serialized.ok` 解包面保持原样。
-    TokenCounterMode: {
-        ...jest.requireActual('@novel-master/core/service/provider').TokenCounterMode,
-        resolveForModel: async (...args: unknown[]) => ({
-            ok: true as const,
-            value: await mockResolveTokenCounterModeForModel(...args),
-        }),
-    },
-}));
-
 // prompt 六零件归位（§4-70~75）：被测服务的正文提取改走 PromptService.extractBodyText
 // 转调（fallback 计数吃真实提取的文本），原 MessageBodyText.fromBlocks 桩随直连
 // 退役一并撤除——出口 mock 块已无桩可立，整体删除保持真实实现。
@@ -132,6 +124,26 @@ function stubRuntime(overrides?: {
             getTokenCounterMode: jest
                 .fn()
                 .mockResolvedValue(overrides?.tokenCounterMode ?? 'auto'),
+            // 分支新形态：服务直调 runtime.providerModels.resolveTokenCounterMode
+            // （core ProviderModelService.resolveTokenCounterMode →
+            // TokenCounterMode.resolveForModel）。替身按真实实现同构：空 id →
+            // ok("auto")；非空经存档档位读口取档（本套件的测试缝是
+            // mockResolveTokenCounterModeForModel，对齐真实实现的
+            // getTokenCounterMode 角色），统一包成 Result ok——服务侧
+            // `!counterMode.ok` 解包面保持原样。
+            resolveTokenCounterMode: jest
+                .fn()
+                .mockImplementation(
+                    async (savedModelId: string | null | undefined) => {
+                        if (savedModelId == null || savedModelId === '') {
+                            return {ok: true as const, value: 'auto' as const};
+                        }
+                        return {
+                            ok: true as const,
+                            value: await mockResolveTokenCounterModeForModel(savedModelId),
+                        };
+                    },
+                ),
         },
         // 兜底计数（tokenizer-convergence）：countFallback 首选 forFamily("heuristic")
         // （驱动 approximation counter 桩，真 cl100k 读数）；approximation 是

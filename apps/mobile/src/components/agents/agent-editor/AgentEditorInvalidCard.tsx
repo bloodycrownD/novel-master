@@ -1,11 +1,10 @@
 /**
  * Agent 加载失败 / 配置损坏的恢复卡（comp-rest/C-3 自 AgentEditorForm 拆出）：
- * 返回 / 覆盖默认 / 删除三个动作的语义保持原样。
+ * 返回 / 覆盖默认 / 删除三个动作的语义保持原样；按钮朗读文案由表单经服务文案表
+ * coreT 后以字符串传入，本组件不碰服务与 core。
  */
 import React from 'react';
 import {Text, View} from 'react-native';
-import {agentStoredConfigService} from '@novel-master/core/service/agent';
-import {coreT} from '@/lib/infra/i18n/core';
 import {Button} from '@/ui/button/Button';
 import {SettingsCard} from '@/ui/preference-row/SettingsCard';
 import {styles} from '@/styles/components/agents/agent-editor/agent-editor-form.styles';
@@ -15,13 +14,17 @@ type Props = {
     reason: string;
     detail: string;
     recovering: boolean;
+    /** 三个动作按钮的朗读文案（coreT 解析后的字符串）。 */
+    backLabel: string;
+    overwriteLabel: string;
+    deleteLabel: string;
     onBack: () => void;
     /** 仅配置损坏时提供（加载失败不显示覆盖入口）。 */
     onOverwriteDefault?: () => void;
     onDelete: () => void;
 };
 
-export function AgentEditorInvalidCard({title, reason, detail, recovering, onBack, onOverwriteDefault, onDelete}: Props) {
+export function AgentEditorInvalidCard({title, reason, detail, recovering, backLabel, overwriteLabel, deleteLabel, onBack, onOverwriteDefault, onDelete}: Props) {
     return (
         <SettingsCard testID="agent-editor-invalid">
             <View style={styles.invalidText}>
@@ -30,9 +33,9 @@ export function AgentEditorInvalidCard({title, reason, detail, recovering, onBac
                 {typeof __DEV__ !== 'undefined' && __DEV__ && detail.length > 0 ? <Text style={styles.invalidDetail}>{detail}</Text> : null}
             </View>
             <View style={styles.invalidActions}>
-                <Button mode="text" onPress={onBack} disabled={recovering} accessibilityLabel={coreT(agentStoredConfigService.storedConfigLabels.agentBack)}>{coreT(agentStoredConfigService.storedConfigLabels.agentBack)}</Button>
-                {onOverwriteDefault != null ? <Button mode="text" onPress={onOverwriteDefault} disabled={recovering} accessibilityLabel={coreT(agentStoredConfigService.storedConfigLabels.agentOverwriteDefault)}>{coreT(agentStoredConfigService.storedConfigLabels.agentOverwriteDefault)}</Button> : null}
-                <Button mode="text" tone="danger" onPress={onDelete} disabled={recovering} accessibilityLabel={coreT(agentStoredConfigService.storedConfigLabels.agentDelete)}>{coreT(agentStoredConfigService.storedConfigLabels.agentDelete)}</Button>
+                <Button mode="text" onPress={onBack} disabled={recovering} accessibilityLabel={backLabel}>{backLabel}</Button>
+                {onOverwriteDefault != null ? <Button mode="text" onPress={onOverwriteDefault} disabled={recovering} accessibilityLabel={overwriteLabel}>{overwriteLabel}</Button> : null}
+                <Button mode="text" tone="danger" onPress={onDelete} disabled={recovering} accessibilityLabel={deleteLabel}>{deleteLabel}</Button>
             </View>
         </SettingsCard>
     );

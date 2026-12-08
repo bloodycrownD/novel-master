@@ -1,4 +1,4 @@
-import {CheckForUpdates} from '@/lib/service/updates/check-for-updates'
+import {CheckForUpdates} from '@/lib/logic/updates/check-for-updates'
 
 describe('checkForUpdates', () => {
     it('reports update-available when local is older', async () => {

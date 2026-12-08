@@ -31,7 +31,11 @@ jest.mock('@/lib/service/chat/impl/session-stream-unit-manager.service', () => {
 jest.mock('@/lib/manager/startup-cleanup.manager', () => ({
     StartupCleanupManager: {run: jest.fn(async () => undefined)},
 }));
+// 只需钉住 createSessionRunStateService（真装配要 DB 依赖）；其余导出必须透传
+// ——tokenizer-driver-rn 的 encoding-cache 在模块顶层调 createPromptUsage()，
+// 整模块替换会让它变 undefined、套件加载即炸。
 jest.mock('@novel-master/core/factory', () => ({
+    ...jest.requireActual('@novel-master/core/factory'),
     createSessionRunStateService: jest.fn(() => ({})),
 }));
 jest.mock('@/lib/logic/chat/stream-token-estimator', () => ({

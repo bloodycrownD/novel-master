@@ -33,8 +33,10 @@ const mockReloadMessages = jest.fn();
 const mockRefreshChatTokenLabel = jest.fn();
 const mockShowToast = jest.fn();
 
+// 压缩本体导出面重组：core 的 Compaction.run 改名 DefaultCompactionRunService.runCompaction
+// （api/service/compaction-conditions），替身随新形态，spy 面不变。
 jest.mock('@novel-master/core/service/compaction-conditions', () => ({
-    Compaction: {run: (...args: unknown[]) => mockRunCompaction(...args)},
+    DefaultCompactionRunService: {runCompaction: (...args: unknown[]) => mockRunCompaction(...args)},
 }));
 
 jest.mock('@react-native-clipboard/clipboard', () => ({

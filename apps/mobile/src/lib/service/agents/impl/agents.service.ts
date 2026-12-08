@@ -1,8 +1,10 @@
 /**
  * 智能体域服务实现：空白智能体创建、选择器行数据与选中写入、当前智能体显示名、
- * YAML 导入导出、内置工具名单探针。方法面与随迁类型见 `../port/agents.port.ts`。
+ * YAML 导入导出、内置工具名单探针、存储配置有效性转调面（健康判定 / 默认定义
+ * 构建 / 失效文案，核心包 agentStoredConfigService 的同名直通）。方法面与随迁
+ * 类型见 `../port/agents.port.ts`。
  */
-import {agentRulesService} from '@novel-master/core/service/agent';
+import {agentRulesService, agentStoredConfigService} from '@novel-master/core/service/agent';
 import {Errors} from '@novel-master/core/common';
 import {Result, type AppError} from '@novel-master/core/common';
 import {AgentEditorState} from '@/lib/logic/agents/agent-editor-state';
@@ -187,6 +189,12 @@ export function createAgentsService(deps: AgentsServiceDeps): AgentsService {
         providerModels: providerModelsHandle,
         builtinToolNames,
         createBlank,
+        // 存储配置有效性五件：核心包无状态转调面的同名直通（文案表原引用转出），界面经注册表取用。
+        storedConfigHealth: raw => agentStoredConfigService.storedConfigHealth(raw),
+        buildDefaultAgentDefinition: name => agentStoredConfigService.buildDefaultAgentDefinition(name),
+        storedConfigInvalidReason: code => agentStoredConfigService.storedConfigInvalidReason(code),
+        storedConfigLabels: agentStoredConfigService.storedConfigLabels,
+        agentListLabels: agentStoredConfigService.agentListLabels,
         picker: {loadRows, loadSessionRows, selectWorkspace, selectSession, isRowSelected},
         currentDisplayLabel,
         exportYaml,

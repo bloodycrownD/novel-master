@@ -95,8 +95,9 @@ const WEBVIEW_CORE_ALLOWLIST = {
     // attachment-chip / tool-summary 内部引 Text.truncateText 截断，text.js
     // 又按 UTF-8 字节引 encoding.js（中文/emoji 场景按字符数估算会超预算）。
     // 删了会怎样：webview 侧得重抄截断与字节预算——重抄就是两处漂移的起点。
-    'internal/common/encoding.js',
-    'internal/common/text.js',
+    // 键值随 core-common-merge 更新（2026-12-09）：encoding/text 落 api/common。
+    'api/common/encoding.js',
+    'api/common/text.js',
   ],
   // 实测 0 个 core 模块（annotorious 是 node_modules，不算）。
   'rich-document': [],

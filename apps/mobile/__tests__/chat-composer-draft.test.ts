@@ -1,5 +1,6 @@
 import {describe, expect, it, jest} from '@jest/globals';
 import {ChatComposerDraft} from '../src/lib/logic/chat/composer-draft';
+import {LogFactory} from '@novel-master/core/common';
 import {annotateDraftService} from '@novel-master/core/service/chat';
 
 describe('chat-composer-draft', () => {
@@ -344,7 +345,9 @@ describe('chat-composer-draft · tokenRanges 持久化（D1）', () => {
 
 describe('chat-composer-draft 持久化失败（infra/B-2）', () => {
     it('setComposerDraftJson reject：warn 有日志、无 unhandled rejection、内存缓存不受影响', async () => {
-        const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        // 落库失败告警已迁到 AppLog（core LogFactory）通道：scope 即旧 console 前缀方括号里的标识。
+        const records: {level: string; scope: string; message: string; detail?: Record<string, unknown>}[] = [];
+        const detach = LogFactory.addSink({write: record => records.push(record)});
         const unhandled: unknown[] = [];
         const onUnhandled = (reason: unknown) => {
             unhandled.push(reason);
@@ -382,16 +385,18 @@ describe('chat-composer-draft 持久化失败（infra/B-2）', () => {
             ChatComposerDraft.clear('s-persist', sessions);
             await new Promise(resolve => setImmediate(resolve));
 
-            expect(warnSpy).toHaveBeenCalledWith(
-                '[chat-composer-draft] persist draft failed:',
-                expect.objectContaining({message: 'db locked'}),
+            const warns = records.filter(record => record.level === 'warn' && record.scope === 'chat.composer-draft');
+            expect(warns.length).toBeGreaterThanOrEqual(1);
+            expect(warns[0]!.message).toBe('persist draft failed');
+            expect(warns[0]!.detail).toEqual(
+                expect.objectContaining({error: expect.objectContaining({name: 'Error', message: 'db locked'})}),
             );
             expect(unhandled).toEqual([]);
             // 落库失败不影响内存缓存语义。
             expect(ChatComposerDraft.readState('s-persist').text).toBe('');
         } finally {
             process.off('unhandledRejection', onUnhandled);
-            warnSpy.mockRestore();
+            detach();
         }
     });
 });

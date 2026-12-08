@@ -126,15 +126,15 @@ export interface DesktopNovelMasterRuntime {
  * Production: Electron userData/novel.db (isolated from CLI and mobile paths).
  * Tests/dev: NOVEL_MASTER_DB env override avoids requiring a live Electron app.
  */
-export namespace DesktopDbPath {
-    export function resolve(): string {
+export const DesktopDbPath = {
+    resolve: (): string => {
         if (process.env.NOVEL_MASTER_DB) {
             return process.env.NOVEL_MASTER_DB;
         }
         const { app } = require("electron") as typeof import("electron");
         return path.join(app.getPath("userData"), "novel.db");
-    }
-}
+    },
+} as const;
 
 /**
  * Single SQLite connection for desktop (VFS + SKSP share one DB).
@@ -159,9 +159,9 @@ const startupOnlySessionDeps: ChatServicesSessionDeps = {
 };
 
 // nm-style 注记：命名镜像 mobile db/connection.ts 的 MobileDb 先例。
-export namespace DesktopDb {
+export const DesktopDb = {
     /** Opens (once) the app DB with core bootstrap and platform drivers. */
-    export async function get(): Promise<TdbcConnection> {
+    get: async (): Promise<TdbcConnection> => {
         if (connectionSlot.current) {
             return connectionSlot.current;
         }
@@ -201,24 +201,24 @@ export namespace DesktopDb {
             })();
         }
         return connectionSlot.pending;
-    }
+    },
 
     /** Closes the shared connection and clears init state (backup import / rebootstrap). */
-    export async function close(): Promise<void> {
+    close: async (): Promise<void> => {
         await connectionSlot.current?.close();
         connectionSlot.current = undefined;
         connectionSlot.pending = undefined;
-    }
+    },
 
     /** WAL checkpoint before file-level copy (export backup)；`busy != 0` 表示有读事务挡住、WAL 没截断，拷贝会缺数据。 */
-    export async function checkpoint(connection: TdbcConnection): Promise<Result<void, AppError>> {
+    checkpoint: async (connection: TdbcConnection): Promise<Result<void, AppError>> => {
         const rows = await connection.query<{ busy: number }>("PRAGMA wal_checkpoint(TRUNCATE)");
         if (rows[0]?.busy !== 0) {
             return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "数据库导出失败：有其他操作正在读取数据库，WAL 未截断，请稍后重试" }));
         }
         return Result.ok(undefined);
-    }
-}
+    },
+} as const;
 
 /** runtime 单例槽（模块内 holder，对象管理）：共享 runtime 与首次装配的在途 Promise。 */
 const runtimeSlot = {
@@ -228,14 +228,14 @@ const runtimeSlot = {
     pending: undefined as Promise<Result<DesktopNovelMasterRuntime, AppError>> | undefined,
 };
 
-export namespace DesktopRuntimeSingleton {
+export const DesktopRuntimeSingleton = {
     /**
    * Returns the shared runtime, creating it on first call.
    * 装配的已知失败沿 `Result.err` 上行（错误通道迁移七期），消费方按各自
    * 通道收口（IPC 经 toIpcResult / formatIpcError；进程级 bootstrap 落日志）；
    * 未知的装配异常仍走 rejection 通道。
    */
-    export async function get(): Promise<Result<DesktopNovelMasterRuntime, AppError>> {
+    get: async (): Promise<Result<DesktopNovelMasterRuntime, AppError>> => {
         if (runtimeSlot.current) {
             return Result.ok(runtimeSlot.current);
         }
@@ -248,41 +248,41 @@ export namespace DesktopRuntimeSingleton {
             });
         }
         return runtimeSlot.pending;
-    }
+    },
 
     /** Synchronous access when handlers know bootstrap already completed. */
-    export function getOrThrow(): DesktopNovelMasterRuntime {
+    getOrThrow: (): DesktopNovelMasterRuntime => {
         if (!runtimeSlot.current) {
             // nm-throw: keep — 同步访问器的不变量：调用方契约保证 bootstrap 已完成（名字即契约），未初始化属编程错误。
             throw new Error("Desktop runtime not initialized");
         }
         return runtimeSlot.current;
-    }
+    },
 
     /** 只读当前句柄，不触发装配：退出收尾这类「有就处理、没有就跳过」的调用点用。 */
-    export function peek(): DesktopNovelMasterRuntime | undefined {
+    peek: (): DesktopNovelMasterRuntime | undefined => {
         return runtimeSlot.current;
-    }
+    },
 
     /** Closes DB and rebuilds the full service graph (backup import, etc.). */
-    export async function rebootstrap(): Promise<Result<DesktopNovelMasterRuntime, AppError>> {
-        await resetForTest();
-        return get();
-    }
+    rebootstrap: async (): Promise<Result<DesktopNovelMasterRuntime, AppError>> => {
+        await DesktopRuntimeSingleton.resetForTest();
+        return DesktopRuntimeSingleton.get();
+    },
 
     /**
    * Drop the runtime handle without closing the DB.
    * Call immediately before `DesktopDb.close` during backup import so
    * concurrent IPC cannot observe a closed `runtime.conn` (better-sqlite3 abort).
    */
-    export function clearHandle(): void {
+    clearHandle: (): void => {
         runtimeSlot.current = undefined;
         runtimeSlot.pending = undefined;
-    }
+    },
 
     /** Clears singleton state between integration tests (system Node host). */
-    export async function resetForTest(): Promise<void> {
+    resetForTest: async (): Promise<void> => {
         await DesktopDb.close();
-        clearHandle();
-    }
-}
+        DesktopRuntimeSingleton.clearHandle();
+    },
+} as const;

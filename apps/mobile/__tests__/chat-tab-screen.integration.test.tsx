@@ -252,7 +252,12 @@ jest.mock('react-native-paper', () => {
     return {...actual, Menu};
 });
 
+// 旧 mock 挂在 @novel-master/core barrel（重组后无消费方）；换到 model/chat 后
+// 必须透传真实导出——session-stream-unit（StreamTokenAnchor）、
+// useAgentStreamMetrics（StreamMetricsLine）、composer-draft（ComposerDraftSchema）
+// 都从这里 import，整模块替换会把它们抹成 undefined。
 jest.mock('@novel-master/core/model/chat', () => ({
+    ...jest.requireActual('@novel-master/core/model/chat'),
     TextBlocks: {of: (text: string) => ({blocks: [{type: 'text', text}]})},
 }));
 

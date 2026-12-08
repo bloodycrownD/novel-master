@@ -7,7 +7,10 @@
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 
 const mockWarnings: unknown[][] = [];
+// 只换 LogFactory 收警告；Result 用真实现——manager 的 resumeCopies 兜底走 Result.err，
+// 整模块 mock 会把 Result 一并 mock 掉（读 err 报 undefined）。
 jest.mock('@novel-master/core/common', () => ({
+    ...jest.requireActual('@novel-master/core/common'),
     LogFactory: {create: () => ({warn: (...args: unknown[]) => mockWarnings.push(args)})},
 }));
 

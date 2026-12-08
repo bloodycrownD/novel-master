@@ -7,7 +7,17 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
+import {agentStoredConfigService} from '@novel-master/core/service/agent';
 import {UiHost, openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
+
+// agents 服务的存储配置五件照真实实现形态补：核心包 agentStoredConfigService 的同名转调。
+const mockStoredConfigParts = {
+    storedConfigHealth: agentStoredConfigService.storedConfigHealth.bind(agentStoredConfigService),
+    storedConfigInvalidReason: agentStoredConfigService.storedConfigInvalidReason.bind(agentStoredConfigService),
+    buildDefaultAgentDefinition: agentStoredConfigService.buildDefaultAgentDefinition.bind(agentStoredConfigService),
+    storedConfigLabels: agentStoredConfigService.storedConfigLabels,
+    agentListLabels: agentStoredConfigService.agentListLabels,
+};
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', primaryContainer: '#d6e6ff', onPrimaryContainer: '#003a70', onSurfaceVariant: '#444', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
@@ -31,7 +41,7 @@ jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.
 jest.mock('@/components/context/HeaderContext', () => ({useStackOverrideSetter: () => () => undefined}));
 jest.mock('@/ui/dialog/TextPromptModal', () => ({TextPromptModal: () => null}));
 jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({agents: {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}}, providers: {modelLabelText: jest.fn().mockResolvedValue('gpt-4')}})},
+    Services: {get: () => ({agents: {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}, ...mockStoredConfigParts}, providers: {modelLabelText: jest.fn().mockResolvedValue('gpt-4')}})},
 }));
 
 import {AgentList} from '@/components/agents/AgentList';

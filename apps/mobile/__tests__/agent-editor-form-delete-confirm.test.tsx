@@ -25,7 +25,15 @@ const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 // 固定引用：hook 的 useCallback 以 agents 对象为依赖，get() 每次返回新对象会无限重跑加载。
-const mockAgents = {registry: {getRawWire: mockGetRawWire, listAgentIds: mockListAgentIds, delete: jest.fn()}, state: {getCurrentModelId: jest.fn().mockResolvedValue(null)}, providers: {list: jest.fn().mockResolvedValue(Result.ok([]))}, providerModels: {savedList: jest.fn().mockResolvedValue([]), getSavedById: jest.fn().mockResolvedValue(null)}, exportYaml: jest.fn(), importYaml: jest.fn()};
+// agents 服务的存储配置五件照真实实现形态补：核心包 agentStoredConfigService 的同名转调。
+const mockStoredConfigParts = {
+    storedConfigHealth: agentStoredConfigService.storedConfigHealth.bind(agentStoredConfigService),
+    storedConfigInvalidReason: agentStoredConfigService.storedConfigInvalidReason.bind(agentStoredConfigService),
+    buildDefaultAgentDefinition: agentStoredConfigService.buildDefaultAgentDefinition.bind(agentStoredConfigService),
+    storedConfigLabels: agentStoredConfigService.storedConfigLabels,
+    agentListLabels: agentStoredConfigService.agentListLabels,
+};
+const mockAgents = {registry: {getRawWire: mockGetRawWire, listAgentIds: mockListAgentIds, delete: jest.fn()}, state: {getCurrentModelId: jest.fn().mockResolvedValue(null)}, providers: {list: jest.fn().mockResolvedValue(Result.ok([]))}, providerModels: {savedList: jest.fn().mockResolvedValue([]), getSavedById: jest.fn().mockResolvedValue(null)}, exportYaml: jest.fn(), importYaml: jest.fn(), ...mockStoredConfigParts};
 jest.mock('@/lib/service/services', () => ({Services: {get: () => ({agents: mockAgents})}}));
 
 jest.mock('@react-navigation/native', () => ({useNavigation: () => ({goBack: mockGoBack, push: jest.fn()})}));

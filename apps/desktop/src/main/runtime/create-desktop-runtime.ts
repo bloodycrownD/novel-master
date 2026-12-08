@@ -25,12 +25,12 @@ import type { AppError } from "@novel-master/core/common";
 import { Result } from "@novel-master/core/common";
 
 // nm-style 注记：文件名 create- 动词前缀，按内容主体起名（DesktopRuntimeFactory，镜像 mobile 的 MobileRuntimeFactory）。
-export namespace DesktopRuntimeFactory {
+export const DesktopRuntimeFactory = {
     /**
    * Opens the app DB once and returns service handles aligned with CLI/mobile runtime.
    */
     // nm-style: keep-local — runtime.test / agent-registry-handlers / agent-run-saved-model-session 等多测试直引构造 runtime（8 个调用点）；进程级装配入口不随调用点搬移。
-    export async function create(): Promise<Result<DesktopNovelMasterRuntime, AppError>> {
+    create: async (): Promise<Result<DesktopNovelMasterRuntime, AppError>> => {
         LlmFetchSetup.ensureConfigured();
         const conn = await DesktopDb.get();
         const dbPath = DesktopDbPath.resolve();
@@ -202,6 +202,6 @@ export namespace DesktopRuntimeFactory {
             mcp: { connectionManager: mcpConnections },
             mcpOAuth,
         });
-    }
-}
+    },
+} as const;
 

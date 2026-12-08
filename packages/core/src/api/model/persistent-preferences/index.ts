@@ -7,4 +7,6 @@
  */
 
 export { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT } from "./preference-keys.js";
-export type { VfsVersionRetention } from "./preference-keys.js";
+// VfsVersionRetention 本体是 const 解析器（parse 归一口径），desktop 经值消费；
+// export type 会让消费方 TS1362（值用法撞 type-only 导出）。
+export { VfsVersionRetention } from "./preference-keys.js";

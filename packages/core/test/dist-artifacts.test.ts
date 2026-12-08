@@ -6,10 +6,12 @@ import {  describe, it  } from "node:test";
 
 const distRoot = join(fileURLToPath(new URL("..", import.meta.url)), "dist");
 
-/** Paths re-exported from dist/index.js for event-bus iteration (Metro / CLI). */
+/** Paths re-exported from dist for event-bus iteration (Metro / CLI). */
 const REQUIRED_DIST_FILES = [
     "internal/domain/model/compaction-conditions/compaction-conditions.schema.js",
-    "internal/common/events.js",
+    // events 随 core-common-merge 归位 src/api/common/events.ts（common 出口转出
+    // SimpleEventBus / EventSubscription），dist 落点相应改 api/common/。
+    "api/common/events.js",
 ] as const;
 
 describe("core dist artifacts", () => {

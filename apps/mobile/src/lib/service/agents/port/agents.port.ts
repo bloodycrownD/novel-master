@@ -1,10 +1,12 @@
 /**
  * 智能体域服务端口：registry / state / providers / providerModels 经手机端窄句柄露出
  * （成员 = 界面与 hooks 实际调用过的核心方法并集，界面拿不到核心服务对象）；其余成员
- * 是带手机侧编排的闭包。实现住 `impl/agents.service.ts`。
+ * 是带手机侧编排的闭包。存储配置有效性五件（storedConfigHealth / buildDefaultAgentDefinition /
+ * storedConfigInvalidReason / 两张文案表）是核心包 agentStoredConfigService 的同名转调面，
+ * 界面经注册表取用、不直接引该服务单例。实现住 `impl/agents.service.ts`。
  */
 import type {AgentDefinition} from '@novel-master/core/model/agent';
-import type {AgentRegistryService} from '@novel-master/core/service/agent';
+import type {AgentRegistryService, AgentStoredConfigService, StoredConfigHealth, StoredConfigInvalidCode} from '@novel-master/core/service/agent';
 import type {PersistentState} from '@novel-master/core/service/persistent-state';
 import type {AppError, Result} from '@novel-master/core/common';
 import type {ProviderListItem, ProviderModelService, ProviderService} from '@novel-master/core/service/provider';
@@ -66,6 +68,16 @@ export interface AgentsService {
     readonly providerModels: AgentProviderModelsHandle;
     /** 内置工具名单探针：agentRulesService 同序装配内置表 + list（返回值不变）。 */
     builtinToolNames(): string[];
+    /** wire 健康判定：核心包 agentStoredConfigService 同名方法的原样转调（无状态）。 */
+    storedConfigHealth(raw: unknown): StoredConfigHealth<AgentDefinition>;
+    /** 默认定义构建：与「新建空白 Agent」同款 prompts / runtime，保留显示名（核心包同名方法转调）。 */
+    buildDefaultAgentDefinition(name: string): AgentDefinition;
+    /** 失效原因 → 用户可读说明 descriptor（核心包同名方法原样转调，签名直取服务类型）。 */
+    storedConfigInvalidReason: AgentStoredConfigService['storedConfigInvalidReason'];
+    /** 存储配置失效面板与操作按钮文案表（核心包同一引用）。 */
+    readonly storedConfigLabels: AgentStoredConfigService['storedConfigLabels'];
+    /** Agent 列表文案表（核心包同一引用）。 */
+    readonly agentListLabels: AgentStoredConfigService['agentListLabels'];
     /** 创建空白智能体；`mode` 传入时作为新定义的默认作用域直接落库，不传则维持既有行为（缺省 all，双侧可见）。 */
     createBlank(mode?: AgentMode, id?: string): Promise<Result<string, AppError>>;
     readonly picker: {

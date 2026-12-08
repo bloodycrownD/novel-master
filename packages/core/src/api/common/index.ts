@@ -12,9 +12,11 @@
  * `@novel-master/core/common/i18n/catalog/chat` 与
  * `@novel-master/core/common/i18n/catalog/settings` 两个固定深键。
  *
- * 只服务单一功能域的机制不进本出口：SQL 模板解析（SqlTemplateParser）、
- * 备份头格式断言（SqliteBackupHeader）、userVfs 开关与 update-check 链路
- * （UpdateCheck）定义仍在 internal 各域原处。
+ * 单一功能域机制随 apps 消费转出：update-check 链路（UpdateCheck）定义已
+ * 平移进本目录随 barrel 出；SQL 模板解析（SqlTemplateParser）、备份头
+ * 格式断言（SqliteBackupHeader）与 userVfs 开关
+ * （userVfsUnifiedToolTurnFlag）定义仍在 internal 各域原处，经守卫例外表
+ * common 条目登记后从本出口转出（两端 apps 具名消费）。
  *
  * @module api/common
  */
@@ -37,6 +39,28 @@ export { SimpleEventBus } from "./events.js";
 export type { EventSubscription } from "./events.js";
 export { SerializationParseText } from "./serialization/parse-text.js";
 export { SerializationStringifyText } from "./serialization/stringify-text.js";
+
+// update-check 链路（layer-exports-plan §3 cmn 段）：定义已平移进本目录，
+// desktop `update-check.service` / mobile `check-for-updates` 两端平台壳经本出口消费。
+export { UpdateCheck, type FetchFn, type UpdateCheckData } from "./update-check.js";
+
+// SQL 模板解析随 common 转出（layer-exports-plan §3 cmn 段、守卫例外表 common 条目同段登记）：
+// tdbc-conformance 套件 C10 经本出口取 `new SqlTemplateParser()` 跑 `#{...}` 模板用例。
+/**
+ * MyBatis 风格动态 SQL 模板解析（`#{...}` 与 `${...}`）。
+ *
+ * @remarks
+ * `${name}` 会以原始字符串内联到 SQL，调用方必须自行做白名单或校验，避免注入风险。
+ */
+export { SqlTemplateParser } from "../../internal/infra/sql-template/index.js";
+
+// 备份头格式断言（layer-exports-plan §3 cmn 段、守卫例外表 common 条目同段登记）：
+// desktop `db-backup.service` 导入/导出前经本出口取 `SqliteBackupHeader.assert` 校验文件头。
+export { SqliteBackupHeader } from "../../internal/infra/db-backup/index.js";
+
+// userVfs 统一 tool turn 开关（layer-exports-plan §3 feature-flags 行 cmn 归位、
+// 守卫例外表 common 条目同段登记）：desktop runtime 装配与 vfs ipc 经本出口读写。
+export { userVfsUnifiedToolTurnFlag } from "../../internal/infra/config/user-vfs-unified-tool-turn.js";
 
 // —— 错误通道段（原 @novel-master/core/errors 面并入）——
 export { Result } from "./errors/either.js";

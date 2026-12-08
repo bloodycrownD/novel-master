@@ -24,6 +24,7 @@ jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({status: mockRuntimeStatus}),
 }));
 
+import {LogFactory} from '@novel-master/core/common';
 import {createAppearanceService} from '@/lib/service/appearance/impl/appearance.service';
 import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
 import {Services} from '@/lib/service/services';
@@ -232,7 +233,10 @@ describe('ThemeProvider 持久化失败不冒泡', () => {
     });
 
     it('setMode：appUi.set reject 时 warn 有日志、无 unhandled rejection、乐观切换生效', async () => {
-        const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        // 持久化失败告警已迁到 AppLog（core LogFactory）通道，由 appearance 服务打出：
+        // scope 即旧 console 前缀方括号里的标识，message 固定为 'persist theme pref failed'。
+        const records: {level: string; scope: string; message: string; detail?: Record<string, unknown>}[] = [];
+        const detach = LogFactory.addSink({write: record => records.push(record)});
         const unhandled: unknown[] = [];
         const onUnhandled = (reason: unknown) => {
             unhandled.push(reason);
@@ -251,11 +255,16 @@ describe('ThemeProvider 持久化失败不冒泡', () => {
                 await settle();
             });
 
-            expect(warnSpy).toHaveBeenCalledWith('[ThemeProvider] persist theme mode failed:', expect.objectContaining({message: 'kv busy'}));
+            const warns = records.filter(record => record.level === 'warn' && record.scope === 'appearance');
+            expect(warns.length).toBeGreaterThanOrEqual(1);
+            expect(warns[0]!.message).toBe('persist theme pref failed');
+            expect(warns[0]!.detail).toEqual(
+                expect.objectContaining({error: expect.objectContaining({name: 'Error', message: 'kv busy'})}),
+            );
             expect(unhandled).toEqual([]);
         } finally {
             process.off('unhandledRejection', onUnhandled);
-            warnSpy.mockRestore();
+            detach();
             mounted.unmount();
         }
     });

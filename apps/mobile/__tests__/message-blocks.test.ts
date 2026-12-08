@@ -1,6 +1,11 @@
-import {USER_VFS_TURN_ACK_TEXT, userVfsTurnStorage} from '@novel-master/core';
+import {USER_VFS_TURN_ACK_TEXT} from '@novel-master/core';
 import {type ChatMessageData} from '@novel-master/core/model/chat';
 import {type BuildChatListItemsOptions, type ChatListItem, MessageBlocks} from '@/lib/logic/chat/message-blocks';
+
+// 核心 api 出口已撤 userVfsTurnStorage（§4-31 生产零消费撤面，core-shim 随之断供）；
+// 历史 UA fixture 改为内联撤面前的落库包裹（与原 core 实现逐字一致），断言面不变。
+const legacyUaWrapActions = (actionsXml: string): string =>
+    `<system-message>\n${actionsXml.trim()}\n</system-message>`;
 
 function msg(
     id: string,
@@ -798,7 +803,7 @@ describe('message-blocks', () => {
             msg(
                 'u1',
                 'user',
-                [{type: 'text', text: userVfsTurnStorage.wrapActions(actionXml)}],
+                [{type: 'text', text: legacyUaWrapActions(actionXml)}],
                 1,
                 false,
                 {
@@ -831,7 +836,7 @@ describe('message-blocks', () => {
             msg(
                 'u1',
                 'user',
-                [{type: 'text', text: userVfsTurnStorage.wrapActions(actionXml)}],
+                [{type: 'text', text: legacyUaWrapActions(actionXml)}],
                 1,
                 true,
                 {

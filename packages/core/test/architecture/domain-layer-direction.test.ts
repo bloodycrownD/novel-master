@@ -290,7 +290,8 @@ const MIGRATION_DEBT = new Map<string, string>([
     // 键内路径随 api/internal 重组第一步的前缀表改写（domain/ → internal/domain/、@/domain/ → @/internal/domain/），账目规模与语义不变。
     ["internal/domain/component/chat/content/message-body-text.ts -> @/internal/domain/manager/tool/format-tool-output.manager.js", "R2/向上：Step 4 拆分遗留（format-tool-output 认识 tool 输出形状），接口归位改名后键随路径更新；解决需拆工具输出格式化段进 component，暂记"],
     ["internal/domain/repo/persistent-state/impl/persistent-state.repository.ts -> @/internal/domain/repo/tokenizer/session-api-prompt-token-store.js", "R2 跨功能：persistent-state 落 repo 后复用 tokenizer 的 session-api token 读口（双删挂点）；解决需抽共用读口或注入，暂记"],
-    ["internal/domain/repo/tokenizer/port/count-prompt-llm-input.port.ts -> ../../provider/port/saved-model.port.js", "R2 跨功能：驱动计数契约的 savedModels Pick 切片跨引 provider 仓储（Step 9 拍板的契约形态随接口落 repo 后显形）；解决需抽窄读取接口或注入，暂记"],
+    // count-prompt-llm-input.port → provider/port/saved-model 条已清偿（2026-12-09 复核）：
+    // port 不再引 saved-model（驱动计数契约的 savedModels 切片已从 port 撤下），键随之删。
     // —— move-map gaps G-3：组件主题值级跨引，按拍板 3 调整主题前暂记（R2）——
     ["internal/domain/component/smart-sort-rule/compile-smart-sort-rule.ts -> @/internal/domain/component/workplace/smart-sort.js", "G-3：拍板3 按实际合并调整主题（SmartSort 收共用主题或 match/compile 随 SmartSort 同主题），调整前暂记"],
     ["internal/domain/component/smart-sort-rule/match-smart-sort-pattern.ts -> @/internal/domain/component/workplace/smart-sort.js", "G-3：同上"],
@@ -298,7 +299,9 @@ const MIGRATION_DEBT = new Map<string, string>([
     // 父目录公式收进 common 的 Path.dirname，跨功能引用随之消失。
     // —— vfs-path-interface §5.2（2026-12-06）：技能根并入 VfsRoots，SKILLS_ROOT 单源
     // 迁 component/vfs/vfs-roots；依赖单向 skills → vfs（与上面四处先例同族，待拍板 3）——
-    ["internal/domain/component/skills/skill-paths.ts -> @/internal/domain/component/vfs/vfs-roots.js", "R2 跨主题：技能根常量单源收进 vfs-roots（VfsRoots.skillRoot 要认技能根，反向引会成环），依赖单向 skills → vfs；同 G-3 族待拍板 3 主题调整，暂记"],
+    // skill-paths → component/vfs/vfs-roots 条已清偿（2026-12-09 复核）：vfs-roots 连同
+    // SKILLS_ROOT 归位 api/model/vfs（数据契约面），skills 改引 @/api/model/vfs/vfs-roots.js，
+    // 出分层扫描范围，方向债不复存在，键随之删。
     // —— component 层其余 R2 / 向上引用（共用件候选按拍板 3）——
     ["internal/domain/component/chat/attachment/attachment-xml-codec.ts -> @/internal/domain/component/vfs/user-vfs-action-xml.js", "R2 跨主题：vfs action XML 解析被 chat 引，共用件候选（拍板3），暂记"],
     ["internal/domain/component/chat/vfs-turn/user-vfs-turn-view.ts -> ../../vfs/action-xml-to-tool-uses.js", "R2 跨主题：同上，暂记"],

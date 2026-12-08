@@ -19,7 +19,6 @@ import { TextBlocks } from "@novel-master/core/model/chat";
 import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
 import { SimpleEventBus } from "@novel-master/core/common";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
-import { CurrentPromptTokens } from "@novel-master/core/service/tokenizer";
 import {  sessionApiPromptTokenCache  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
 import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
@@ -182,8 +181,8 @@ const defaultRunScope = {
 };
 
 /** Outcome 收窄：本文件用例只关心 completed 分支（弃权语义在 resolve-current-prompt-tokens.test.ts）。 */
-async function resolveCompleted(...args: Parameters<typeof CurrentPromptTokens.resolve>) {
-    const outcome = await CurrentPromptTokens.resolve(...args);
+async function resolveCompleted(...args: Parameters<typeof PromptTokenUsage.resolve>) {
+    const outcome = await PromptTokenUsage.resolve(...args);
     assert.equal(outcome.kind, "completed", "非弃权路径必须收成 completed 分支");
     return outcome.value;
 }

@@ -15,7 +15,7 @@ import {DEFAULT_SKILLS_INDEX_PREFIX} from '@novel-master/core/model/prompt';
 import {AgentEditorState} from '@/lib/logic/agents/agent-editor-state';
 import type {AgentEditorFormInput} from '@/lib/model/agents/agent-editor-form';
 import {AgentToolCatalog} from '@/lib/logic/agents/agent-tool-catalog';
-import {agentStoredConfigService, type StoredConfigInvalidCode} from '@novel-master/core/service/agent';
+import type {StoredConfigInvalidCode} from '@novel-master/core/service/agent';
 import {SavedModelDisplayName} from '@novel-master/core/model/provider';
 import {type AppError, Result} from '@novel-master/core/common';
 
@@ -336,7 +336,8 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
                 setLoadError(coreT({key: "ui.agent.not_found", params: {agent_id: agentId}}));
                 return;
             }
-            const health = agentStoredConfigService.storedConfigHealth(raw);
+            // wire 健康判定走注入口 agents（端口同名转调面），hook 不直引核心服务单例。
+            const health = agents.storedConfigHealth(raw);
             if (health.status === 'invalid') {
                 setDisplayName(AgentEditorFormState.agentDisplayNameFromWire(raw, agentId));
                 setInvalidConfig({code: health.code, message: health.message});

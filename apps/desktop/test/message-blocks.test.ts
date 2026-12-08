@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ChatMessageDto } from "@shared/ipc-types";
-import { USER_VFS_TURN_ACK_TEXT, userVfsTurnStorage } from "./core-shim.js";
+import { USER_VFS_TURN_ACK_TEXT } from "./core-shim.js";
+
+/** 测试夹具：VFS action XML 的落库包裹（与生产 wrapActions 同形；生产面已撤，仅测试构造用）。 */
+const wrapActions = (actionsXml: string): string => `<system-message>\n${actionsXml.trim()}\n</system-message>`;
 import {
     buildChatListItems,
     isTurnToolExecuting,
@@ -348,9 +351,9 @@ test("T-UO2x：历史 UA 两段按普通 message，无 user_vfs_turn", () => {
             role: "user",
             hidden: false,
             createdAtMs: 1,
-            bodyText: userVfsTurnStorage.wrapActions(actionXml),
+            bodyText: wrapActions(actionXml),
             contentBlocks: [
-                { type: "text", text: userVfsTurnStorage.wrapActions(actionXml) },
+                { type: "text", text: wrapActions(actionXml) },
             ],
             metadata: {
                 kind: "user_vfs_action",

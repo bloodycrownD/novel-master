@@ -20,6 +20,25 @@ type ScopeKeyCache<T> = {
 
 const KEY_SEPARATOR = ':';
 
+/** LRU 命中刷新：delete+set 重插把条目挪到最新位（Map 插入序即新鲜度），原样返回命中值。 */
+function lruTouch<T>(entries: Map<string, T>, k: string, hit: T | undefined): T | undefined {
+    entries.delete(k);
+    entries.set(k, hit as T);
+    return hit;
+}
+
+/** LRU 写入：重插置最新，超过 maxEntries（可选上限）时按插入序淘汰最旧条目。 */
+function lruInsert<T>(entries: Map<string, T>, k: string, value: T, maxEntries: number | undefined): void {
+    entries.delete(k);
+    entries.set(k, value);
+    if (maxEntries != null && entries.size > maxEntries) {
+        const oldest = entries.keys().next().value;
+        if (oldest !== undefined) {
+            entries.delete(oldest);
+        }
+    }
+}
+
 export const ScopeKeyCache = {
     create: <T>(options: {readonly maxEntries?: number} = {}): ScopeKeyCache<T> => {
         const {maxEntries} = options;
@@ -33,22 +52,11 @@ export const ScopeKeyCache = {
             },
             get(k) {
                 const hit = entries.get(k);
-                if (hit !== undefined) {
-                    // LRU：命中即刷新新鲜度。
-                    entries.delete(k);
-                    entries.set(k, hit);
-                }
-                return hit;
+                // LRU：命中即刷新新鲜度。
+                return hit !== undefined ? lruTouch(entries, k, hit) : hit;
             },
             set(k, value) {
-                entries.delete(k);
-                entries.set(k, value);
-                if (maxEntries != null && entries.size > maxEntries) {
-                    const oldest = entries.keys().next().value;
-                    if (oldest !== undefined) {
-                        entries.delete(oldest);
-                    }
-                }
+                lruInsert(entries, k, value, maxEntries);
             },
             clear(k) {
                 entries.delete(k);
@@ -87,22 +95,11 @@ export const ScopeKeyCache = {
                 const hit = entries.get(k);
                 // 命中判据用 has 而非 `hit !== undefined`：T 允许 undefined 值时，
                 // 后者会让那条永不刷新新鲜度 ⇒ 被优先淘汰（症状与病因相距甚远）。
-                if (entries.has(k)) {
-                    // LRU：命中即刷新新鲜度。
-                    entries.delete(k);
-                    entries.set(k, hit as T);
-                }
-                return hit;
+                // LRU：命中即刷新新鲜度。
+                return entries.has(k) ? lruTouch(entries, k, hit) : hit;
             },
             set(k, value) {
-                entries.delete(k);
-                entries.set(k, value);
-                if (entries.size > maxEntries) {
-                    const oldest = entries.keys().next().value;
-                    if (oldest !== undefined) {
-                        entries.delete(oldest);
-                    }
-                }
+                lruInsert(entries, k, value, maxEntries);
             },
             delete(k) {
                 entries.delete(k);

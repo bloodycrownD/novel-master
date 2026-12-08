@@ -3,8 +3,8 @@ import { describe, it } from "node:test";
 import { AppError } from "@novel-master/core/common";
 import { AbortError } from "@novel-master/core/common";
 import { ErrorMessage } from "@novel-master/core/common";
+import { AssertionError } from "@novel-master/core/common";
 import { coreT } from "../shared/logic/core-i18n.js";
-import { AssertionError } from "../../../packages/core/src/internal/common/assert.js";
 import { FormatIpcError } from "../src/main/ipc/format-ipc-error.js";
 
 describe("formatIpcError", () => {

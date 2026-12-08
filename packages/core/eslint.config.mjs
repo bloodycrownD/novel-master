@@ -75,11 +75,11 @@ export default tseslint.config(
     },
   },
   // S-5 契约：public barrel 文件禁止 re-export 带 @deprecated 的符号。
-  // 这里把规则作用域收紧到 src/index.ts 和 src/public/**/*.ts，
-  // 既对得上 spec 的「index.ts / public/*.ts」措辞，也不会误伤 test
-  // 和内部模块（它们偶尔会需要保留 @deprecated 做向下兼容）。
+  // 这里把规则作用域收紧到公共桶：2.0 布局的 api 顶层门面（src/api/*.ts）与
+  // api/**/index.ts 域桶（旧布局的 src/index.ts / src/public/**/*.ts 已退役），
+  // 同样不会误伤 test 和内部模块（它们偶尔会需要保留 @deprecated 做向下兼容）。
   {
-    files: ["src/index.ts", "src/public/**/*.ts"],
+    files: ["src/api/*.ts", "src/api/**/index.ts"],
     plugins: {
       "novel-s5": {
         rules: {

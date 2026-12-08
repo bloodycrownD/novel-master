@@ -251,7 +251,7 @@ function splitSqlStatements(text) {
   const stmts = [];
   let buf = "";
   let inTriggerBody = false; // CREATE TRIGGER ... BEGIN ... END;：体内分号属语句本体，不切分
-  for (const line of text.split(NL)) {
+  for (const line of text.split(/\r?\n/)) { // 兼容 CRLF 源：行尾 \r 不进生成物，输出恒 LF
     const trimmed = line.trim();
     if (trimmed.startsWith("--")) {
       buf += line + NL;

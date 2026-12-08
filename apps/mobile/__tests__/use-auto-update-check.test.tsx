@@ -37,12 +37,10 @@ jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({updates: jest.requireActual('@/lib/service/updates/impl/updates.service').createUpdatesService({store: mockStore})})},
 }));
 
-jest.mock('@/lib/service/updates/check-for-updates', () => {
-    const legacy = {
-    checkForUpdates: (...args: unknown[]) => mockCheckForUpdates(...args),
-};
-    return {...legacy, CheckForUpdates: {check: legacy.checkForUpdates}};
-});
+// 网络检查已搬进 lib/logic（impl 经此模块取 CheckForUpdates），mock 打在新路径上。
+jest.mock('@/lib/logic/updates/check-for-updates', () => ({
+    CheckForUpdates: {check: (...args: unknown[]) => mockCheckForUpdates(...args)},
+}));
 
 jest.mock('@/components/updates/UpdateCheckResultModal', () => ({
     UpdateCheckResultModal: (props: typeof modalProps & object) => {

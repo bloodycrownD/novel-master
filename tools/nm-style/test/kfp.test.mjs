@@ -37,7 +37,7 @@ test("加载包根真实 KFP：entries 151 条零警告（150 hygiene + 1 signat
   // Step 7 burn-in 复核落盘布局（证据 tmp/golden/E-kfp-33-review.md：retired 23 判定，raceWithCancel 防御性保留在 entries）
   const defensiveEntry = manifest.entries.find((entry) => entry.rule === "signatures" && entry.symbol === "raceWithCancel" && entry.file === "packages/core/src/domain/component/abort/create-abort-scope.ts");
   assert.ok(defensiveEntry != null && defensiveEntry.reason.includes("防御性保留"), "raceWithCancel 应以防御性保留标注存于 entries");
-  assert.ok(manifest.entries.some((entry) => entry.rule === "hygiene" && entry.symbol === null && entry.file === "packages/core/src/errors/either.ts"));
+  assert.ok(manifest.entries.some((entry) => entry.rule === "hygiene" && entry.symbol === null && entry.file === "packages/core/src/api/common/errors/either.ts"));
   // 尾部 retired 段留档：22 条、每条带退役机制、不参与匹配（loadKfp 只读 entries）
   const raw = JSON.parse(fs.readFileSync(path.join(PKG_ROOT, "known-false-positives.json"), "utf8"));
   assert.equal(raw.retired.length, 22);

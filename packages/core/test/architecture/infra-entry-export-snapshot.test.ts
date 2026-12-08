@@ -71,8 +71,14 @@ const INFRA_ENTRY_PRE_CONTRACT: Record<string, string[]> = {
 
 /**
  * common 单出口的具名导出全集 AST 锁（layer-exports 后 errors/log/i18n/事件/开关/
- * Serialization/SQL 模板/备份头/AbortError 并入）。runtime 快照（T-L9）锁不住类型导出，
+ * Serialization/SQL 模板/AbortError 并入）。runtime 快照（T-L9）锁不住类型导出，
  * 本清单逐符号锁死含类型在内的全面——原 `./log` 锚的 6 符号是其子集，强度只增不减。
+ * 47 符号（2026-12-09 随 core-common-merge / internal-symbol-homing 换底）：update-check
+ * 全家（UpdateCheck / UpdateCheckData / FetchFn）与 SqliteBackupHeader、
+ * userVfsUnifiedToolTurnFlag 按 layer-exports-plan §3.1 表格拍板「cmn 新增转出」随
+ * api/common barrel 出（apps 生产消费实证：desktop update-check.service / db-backup.service /
+ * handlers/vfs / create-desktop-runtime 与 mobile updates/files/storage 各域共 8 处具名
+ * import @novel-master/core/common），不随「根停转」收窄。
  */
 const COMMON_FACE_CONTRACT: Record<string, string[]> = {
     "src/api/common/index.ts": [
@@ -90,7 +96,6 @@ const COMMON_FACE_CONTRACT: Record<string, string[]> = {
         "Errors",
         "ErrorMessage",
         "EventSubscription",
-        "FetchFn",
         "FrontMatter",
         "Guards",
         "Interrupt",
@@ -112,16 +117,17 @@ const COMMON_FACE_CONTRACT: Record<string, string[]> = {
         "SerializationStringifyText",
         "SimpleEventBus",
         "SqlTemplateParser",
-        "SqliteBackupHeader",
         "Text",
         "TokenFormat",
-        "UpdateCheck",
-        "UpdateCheckData",
         "AbortError",
         "AbortScopeFactory",
         "RequestAbort",
         "assert",
         "createTranslator",
+        "FetchFn",
+        "SqliteBackupHeader",
+        "UpdateCheck",
+        "UpdateCheckData",
         "userVfsUnifiedToolTurnFlag",
     ],
 };
@@ -158,8 +164,10 @@ const INFRA_ENTRY_CONTRACT_SNAPSHOT: Record<string, string[]> = {
 const PRESENTATION_KEY = "./model/chat/presentation/*";
 /** presentation 通配入口的契约快照（文件清单 + 逐文件符号面；原 git 标签基准的替身）。
  * rollback-confirm 桶 apps 零消费撤键（RollbackMode 类型形态随 model/chat、
- * RollbackConfirmView 值随 service/chat），文件清单相应 4→3。 */
-const PRESENTATION_FILES = ["attachment-chip.ts", "chip-keys.ts", "tool-summary.ts"];
+ * RollbackConfirmView 值随 service/chat），文件清单相应 4→3；core-common-merge 后
+ * tool-summary 拆出实现本体 tool-summary-format.ts（tool-summary.ts 改薄桶转出），
+ * 文件清单回到 4。 */
+const PRESENTATION_FILES = ["attachment-chip.ts", "chip-keys.ts", "tool-summary-format.ts", "tool-summary.ts"];
 /**
  * api/model 改为转出薄桶（实现本体迁回 internal/domain/component/chat/presentation/），
  * 通配出口整面转出（export *）：重组前该子路径直接指向实现文件本体，每文件符号面
@@ -168,6 +176,7 @@ const PRESENTATION_FILES = ["attachment-chip.ts", "chip-keys.ts", "tool-summary.
 const PRESENTATION_CONTRACT: Record<string, string[]> = {
     "attachment-chip.ts": ["AttachmentChip", "AttachmentChipDescriptor", "StatusChipLabelOptions"],
     "chip-keys.ts": ["CHIP_TEMPLATE_KEY", "CHIP_BARE_KEY", "CHIP_ACTION_KEYS"],
+    "tool-summary-format.ts": ["ToolInput", "ToolSummary", "ToolCallSummarySource"],
     "tool-summary.ts": ["ToolSummary"],
 };
 

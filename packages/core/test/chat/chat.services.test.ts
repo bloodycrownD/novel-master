@@ -549,6 +549,25 @@ describe("Chat services", () => {
             `列 /projects 应含副本项目目录行: ${copiedRoots.map((e) => e.path).join(",")}`,
         );
     });
+
+    it("project copy deep-copies agent_config_json（带走且独立：重序列化落副本，改副本不动源）", async () => {
+        const ctx = getNovelMasterTestContext();
+        const projects = new SqliteProjectRepository(ctx.conn);
+        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
+        // 非规范化 JSON（键间空格）：深拷贝链 parse+stringify 重序列化，副本存的不再是原串。
+        const sourceJson = `{"mode":"follow", "definition":{"schemaVersion":1,"name":"项目专属","prompts":{"persist":{},"dynamic":{}}}}`;
+        await projects.updateAgentConfig(project.id, sourceJson, Date.now());
+
+        const copy = unwrap(await ctx.projects.copy(project.id));
+
+        const copiedJson = await projects.getAgentConfig(copy.id);
+        assert.ok(copiedJson != null, "副本应带走源项目的 agent_config_json");
+        assert.deepEqual(JSON.parse(copiedJson), JSON.parse(sourceJson), "副本配置与源等价");
+        assert.notEqual(copiedJson, sourceJson, "副本配置应经 parse+stringify 深拷贝，不是原串直抄");
+        // 副本配置独立：改副本的 agent config 不影响源项目
+        await projects.updateAgentConfig(copy.id, JSON.stringify({ mode: "follow" }), Date.now());
+        assert.equal(await projects.getAgentConfig(project.id), sourceJson);
+    });
 });
 
 async function countRows(conn: TdbcConnection, sql: string, parameters: readonly unknown[]): Promise<number> {

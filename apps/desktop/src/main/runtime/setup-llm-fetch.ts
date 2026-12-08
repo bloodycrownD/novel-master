@@ -18,9 +18,9 @@ const log = LogFactory.create("desktop.llm-fetch");
 const setupState = { configured: false };
 
 // nm-style 注记：文件名 setup- 动词前缀，按内容主体起名（LlmFetchSetup，镜像 mobile 同名文件）。
-export namespace LlmFetchSetup {
+export const LlmFetchSetup = {
     /** Registers logging fetch for protocol adapters once per main process. */
-    export function ensureConfigured(): void {
+    ensureConfigured: (): void => {
         if (setupState.configured) {
             return;
         }
@@ -34,5 +34,5 @@ export namespace LlmFetchSetup {
             });
         }
         setupState.configured = true;
-    }
-}
+    },
+} as const;

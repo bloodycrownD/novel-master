@@ -14,7 +14,6 @@ import type {AgentDefinition} from '@novel-master/core/model/agent';
 import {Result, AppError} from '@novel-master/core/common';
 import {AgentModeTab} from '@/lib/logic/agents/agent-mode-tab';
 import type {AgentSettingsTab} from '@/lib/model/agents/agent-mode-tab';
-import {agentStoredConfigService} from '@novel-master/core/service/agent';
 import {PopoverMenu, type PopoverMenuItem} from '@/ui/popover-menu/PopoverMenu';
 import {FloatingTabRow} from '@/ui/tabs/FloatingTabRow';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
@@ -62,7 +61,7 @@ const EMPTY_TEXTS: Record<AgentSettingsTab, string> = {
 function agentMeta(d: AgentDefinition, label: string, ws: boolean): string {
     const steps = d.runtime?.maxSteps ?? 20;
     const modelPart = ws ? coreT({key: "ui.agent.list_workspace_suffix", params: {label}}) : label;
-    return `${modelPart} · ${coreT(agentStoredConfigService.agentListLabels.maxSteps(steps))}`;
+    return `${modelPart} · ${coreT(Services.get().agents.agentListLabels.maxSteps(steps))}`;
 }
 
 /** 逐个删除勾选的智能体，删完退批选并刷新列表；失败 toast。 */
@@ -129,7 +128,7 @@ export function AgentList({onCreate}: Props) {
     const reloadAgentList = async (): Promise<Result<void, AppError>> => {
         setLoading(true);
         try {
-            const {registry, state} = Services.get().agents;
+            const {registry, state, storedConfigHealth, storedConfigInvalidReason} = Services.get().agents;
             const ids = await registry.listAgentIds();
             const workspaceModel = await state.getCurrentModelId();
             // 失败沿 Result 接力（错误通道迁移四期）：焦点回归时 toast，删除后
@@ -150,7 +149,7 @@ export function AgentList({onCreate}: Props) {
                 if (raw == null) {
                     continue;
                 }
-                const health = agentStoredConfigService.storedConfigHealth(raw);
+                const health = storedConfigHealth(raw);
                 if (health.status === 'valid') {
                     const def = health.value;
                     let meta: string;
@@ -171,7 +170,7 @@ export function AgentList({onCreate}: Props) {
                         id,
                         name: AgentEditorFormState.agentDisplayNameFromWire(raw, id),
                         configInvalid: true,
-                        meta: coreT(agentStoredConfigService.storedConfigInvalidReason(health.code)),
+                        meta: coreT(storedConfigInvalidReason(health.code)),
                     });
                 }
             }
@@ -276,7 +275,7 @@ export function AgentList({onCreate}: Props) {
                         let badge: string | undefined;
                         let badgeTone: BadgeTone = 'neutral';
                         if (item.configInvalid) {
-                            badge = coreT(agentStoredConfigService.agentListLabels.configInvalid);
+                            badge = coreT(Services.get().agents.agentListLabels.configInvalid);
                             badgeTone = 'warning';
                         } else if (item.id === GENERAL_AGENT_ID) {
                             badge = coreT({key: "ui.common.builtin"});

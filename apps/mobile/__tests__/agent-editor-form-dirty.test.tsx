@@ -11,7 +11,17 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/common';
+import {agentStoredConfigService} from '@novel-master/core/service/agent';
 import {UiHost} from './helpers/ui-test-utils';
+
+// agents 服务的存储配置五件照真实实现形态补：核心包 agentStoredConfigService 的同名转调。
+const mockStoredConfigParts = {
+    storedConfigHealth: agentStoredConfigService.storedConfigHealth.bind(agentStoredConfigService),
+    storedConfigInvalidReason: agentStoredConfigService.storedConfigInvalidReason.bind(agentStoredConfigService),
+    buildDefaultAgentDefinition: agentStoredConfigService.buildDefaultAgentDefinition.bind(agentStoredConfigService),
+    storedConfigLabels: agentStoredConfigService.storedConfigLabels,
+    agentListLabels: agentStoredConfigService.agentListLabels,
+};
 
 const mockGetRawWire = jest.fn();
 const mockGoBack = jest.fn();
@@ -56,7 +66,7 @@ jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockS
 
 // 固定引用：hook 的 useCallback 以 agents 对象为依赖，get() 每次返回新对象会无限重跑加载。
 // builtinToolNames 是探针的手机端出口（服务成员），替身与旧 ToolRegistry 桩同值。
-const mockAgents = {registry: mockRuntime.agentRegistry, state: mockRuntime.state, providers: mockRuntime.providers, providerModels: mockRuntime.providerModels, builtinToolNames: jest.fn(() => ['read']), exportYaml: jest.fn(), importYaml: jest.fn()};
+const mockAgents = {registry: mockRuntime.agentRegistry, state: mockRuntime.state, providers: mockRuntime.providers, providerModels: mockRuntime.providerModels, builtinToolNames: jest.fn(() => ['read']), exportYaml: jest.fn(), importYaml: jest.fn(), ...mockStoredConfigParts};
 
 jest.mock('@/lib/service/services', () => ({Services: {get: () => ({agents: mockAgents})}}));
 

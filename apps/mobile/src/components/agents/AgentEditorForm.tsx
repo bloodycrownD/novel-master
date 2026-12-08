@@ -16,7 +16,6 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 // nm-style: keep-local — 本文件的具名导入（core/config-forms 名称较长）单行化后均超 80 列，
 // prettier 必拆回；按可读性保留拆行。
 import {AgentEditorState, PROMPT_REGION_LABELS} from '@/lib/logic/agents/agent-editor-state';
-import {agentStoredConfigService} from '@novel-master/core/service/agent';
 import {Result} from '@novel-master/core/common';
 
 import {promptEditorOnSavedSlot} from '@/lib/hooks/prompt/prompt-editor-callback';
@@ -78,11 +77,11 @@ async function deleteAgentConfirmed(agentId: string, navigation: StackNav, showT
 async function overwriteAgentWithDefault(agentId: string, deps: {loadAgent: () => Promise<void>; onSaved?: () => void | Promise<void>; setRecovering: (recovering: boolean) => void; showToast: ToastContextValue['showToast']}): Promise<void> {
     deps.setRecovering(true);
     try {
-        const {registry, builtinToolNames} = Services.get().agents;
+        const {registry, builtinToolNames, buildDefaultAgentDefinition} = Services.get().agents;
         const raw = await registry.getRawWire(agentId);
         const displayName = AgentEditorFormState.agentDisplayNameFromWire(raw, agentId);
         const baseName = displayName.trim() || agentId;
-        const def = agentStoredConfigService.buildDefaultAgentDefinition(baseName);
+        const def = buildDefaultAgentDefinition(baseName);
         await registry.upsert(agentId, def, {registeredToolNames: builtinToolNames()});
         await deps.loadAgent();
         await deps.onSaved?.();
@@ -273,15 +272,16 @@ export function AgentEditorForm(props: Props) {
     }
 
     if (loadError != null || invalidConfig != null) {
-        const title = invalidConfig != null ? coreT(agentStoredConfigService.storedConfigLabels.invalidTitle) : coreT({key: "ui.common.load_failed"});
+        const {storedConfigLabels, storedConfigInvalidReason} = Services.get().agents;
+        const title = invalidConfig != null ? coreT(storedConfigLabels.invalidTitle) : coreT({key: "ui.common.load_failed"});
         let reason = loadError ?? '';
         if (invalidConfig != null) {
-            reason = coreT(agentStoredConfigService.storedConfigInvalidReason(invalidConfig.code));
+            reason = coreT(storedConfigInvalidReason(invalidConfig.code));
         }
         const detail = invalidConfig?.message ?? '';
         return (
             <SettingsPage testID="agent-editor">
-                <AgentEditorInvalidCard title={title} reason={reason} detail={detail} recovering={recovering} onBack={() => navigation.goBack()} onOverwriteDefault={invalidConfig != null ? handleOverwriteDefault : undefined} onDelete={handleDeleteBrokenAgent} />
+                <AgentEditorInvalidCard title={title} reason={reason} detail={detail} recovering={recovering} backLabel={coreT(storedConfigLabels.agentBack)} overwriteLabel={coreT(storedConfigLabels.agentOverwriteDefault)} deleteLabel={coreT(storedConfigLabels.agentDelete)} onBack={() => navigation.goBack()} onOverwriteDefault={invalidConfig != null ? handleOverwriteDefault : undefined} onDelete={handleDeleteBrokenAgent} />
             </SettingsPage>
         );
     }

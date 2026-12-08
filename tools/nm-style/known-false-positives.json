@@ -108,7 +108,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/errors/either.ts",
+      "file": "packages/core/src/api/common/errors/either.ts",
       "symbol": null,
       "category": "runtime-api",
       "reason": "Ok/Err 跨类同名 DEAD_METHOD 共 12 处：Result 运行时的两侧链式 API（toJSON / mapErr / orElse / unwrapOrElse / mapAsync / andThenAsync 等），按名字全局计数恒为 0；删任一方法都会拆掉 Result 类型与线上序列化形态。",
@@ -1215,7 +1215,7 @@
   "retired": [
     {
       "rule": "hygiene",
-      "file": "packages/core/src/errors/guards.ts",
+      "file": "packages/core/src/api/common/errors/guards.ts",
       "symbol": "isVfsError",
       "category": "checker-blind-spot",
       "reason": "export const 箭头函数不在 check-inline 的导出识别范围，同文件唯一命中是模块注释里的 {@link isVfsError}（JSDocLink 被当成标识符引用），真实消费者在其它文件；本行另有 keep-public 标注。",
@@ -1224,7 +1224,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/errors/guards.ts",
+      "file": "packages/core/src/api/common/errors/guards.ts",
       "symbol": "isSessionFsError",
       "category": "checker-blind-spot",
       "reason": "与 isVfsError 同因：export const 箭头函数 + 同文件唯一命中是模块注释的 JSDocLink（guards.ts:6），实现是跨文件域守卫；删除会拆掉 public 守卫面。",
@@ -1296,7 +1296,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/errors/app-error.ts",
+      "file": "packages/core/src/api/common/errors/app-error.ts",
       "symbol": "toJSON",
       "category": "serialization-hook",
       "reason": "JSON.stringify 的序列化钩子，静态分析看不到隐式调用；已写 keep-public（:213），跨类同名分支不读指令。",
@@ -1341,7 +1341,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/common/update-check.ts",
+      "file": "packages/core/src/api/common/update-check.ts",
       "symbol": "checkForUpdates",
       "reason": "object namespace 的成员绑定（UpdateCheck.check = checkForUpdates），不是单点私有函数；check-inline 把「被对象字面量引用」数成 1 ref 判 INLINE_LOCAL",
       "retiredReason": "成员绑定机制修复：`UpdateCheck.check = checkForUpdates` 识别为 object-binding form，不再按「对象字面量 1 ref」判单点私有 INLINE_LOCAL。**预判「成员绑定 6 条退役」之一**"

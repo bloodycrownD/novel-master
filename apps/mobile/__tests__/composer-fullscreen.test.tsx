@@ -264,13 +264,14 @@ jest.mock('@/lib/repository/impl/ui-pref.repository', () => ({
     },
 }));
 
-jest.mock('@/lib/service/chat/impl/chat-transcript-engine', () => {
-    const legacy = {
-    defaultChatTranscriptEngine: () => 'webview',
-    readChatTranscriptEngine: jest.fn(async () => 'webview'),
-};
-    return {...legacy, ChatTranscriptEngine: {read: legacy.readChatTranscriptEngine}};
-});
+// 引擎开关已退役成「读一次、值丢弃」窄口，文件改名 chat-transcript-engine.service：
+// 替身只保留新端口面（read/default，恒 webview），旧 legacy 函数名已不存在。
+jest.mock('@/lib/service/chat/impl/chat-transcript-engine.service', () => ({
+    ChatTranscriptEngine: {
+        default: () => 'webview',
+        read: jest.fn(async () => 'webview'),
+    },
+}));
 
 jest.mock('@/lib/service/projects/impl/project-composer-status.service', () => {
     const legacy = {

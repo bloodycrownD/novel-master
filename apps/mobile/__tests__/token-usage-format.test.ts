@@ -6,7 +6,10 @@
  */
 import {describe, expect, it} from '@jest/globals';
 import {DateTime} from '@novel-master/core/common';
-import {SUMMARY_EMPTY_TEXT, UsageStats} from '@/lib/logic/usage-stats/format'
+// lib 目录归位：UsageStats 函数面留 format，SUMMARY_EMPTY_TEXT 哨兵随类型/常量
+// 搬去 model/usage-stats/usage-stats-view（与 SummaryTab 的 import 同源）。
+import {UsageStats} from '@/lib/logic/usage-stats/format'
+import {SUMMARY_EMPTY_TEXT} from '@/lib/model/usage-stats/usage-stats-view';
 
 describe('token-usage/format', () => {
     describe('hitRate', () => {

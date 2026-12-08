@@ -33,7 +33,7 @@ import type {ChatProject} from '@novel-master/core/model/chat';
 import {Path} from '@novel-master/core/common';
 import {VfsRoots} from '@novel-master/core/model/vfs';
 import {Result} from '@novel-master/core/common';
-import {DefaultSkillDocService, type SkillListItem} from '@novel-master/core/service/skills';
+import {type SkillListItem} from '@novel-master/core/service/skills';
 import {SkillName, type SkillDomain} from '@novel-master/core/model/skills';
 import {BatchActionCapsule, type BatchCapsuleAction} from '@/ui/batch/BatchActionCapsule';
 import {useBatchModeBottomInset} from '@/components/batch/BatchMode';

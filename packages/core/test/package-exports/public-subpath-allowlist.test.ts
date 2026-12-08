@@ -90,7 +90,11 @@ describe("public 子入口 export allowlist 快照", () => {
         for (const name of forbidden) {
             assert.equal(snapshot.includes(name), false, `service/workplace 不应导出 ${name}`);
         }
-        assert.ok(snapshot.includes("WorkplaceDisplayAssembler"));
+        // 阳性哨兵随服务层降级（H1 §4-100）换底：WorkplaceDisplayAssembler 已收回
+        // internal manager（assemble-workplace-display.manager.ts），公共面由
+        // WorkplaceOpsService 门面转调——哨兵钉的还是同一件事「allowlist 确实锁着
+        // workplace 的现行合法公共 API」。
+        assert.ok(snapshot.includes("WorkplaceOpsService"));
         assert.equal(snapshot.includes("createSessionWorktreeBlockStore"), false, "service/workplace 不应再导出 createSessionWorktreeBlockStore");
         assert.equal(snapshot.includes("captureSessionWorktreeBlock"), false, "service/workplace 不应再导出 captureSessionWorktreeBlock");
         assert.equal(snapshot.includes("getCapturedBlockOrCapture"), false, "service/workplace 不应再导出 getCapturedBlockOrCapture");

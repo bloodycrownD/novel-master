@@ -80,10 +80,12 @@ describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5�
         const importCopy = readSrc(IMPORT_COPY_SRC);
         // 三份文案语义各异（i18n 后锁三份 coreT 取模板的调用形态+键名+占位实参）：
         // ZIP 覆盖全部文件、角色卡只覆盖同名角色卡、单文件报数量。
-        expect(importCopy).toContain('function zipImportConfirmCopy(path: string)');
-        expect(importCopy).toContain('function characterCardImportConfirmCopy(path: string)');
+        // （nm-code-style 对象化：namespace 收敛成 const 对象后，三个 builder 是
+        // VfsImportCopy 的方法成员，签名断言随新形态。）
+        expect(importCopy).toContain('zipImportConfirmCopy(path: string): string {');
+        expect(importCopy).toContain('characterCardImportConfirmCopy(path: string): string {');
         expect(importCopy).toContain(
-            'function singleFileImportConfirmCopy(conflictCount: number)',
+            'singleFileImportConfirmCopy(conflictCount: number): string {',
         );
         expect(importCopy).toContain(`coreT({key: "ui.vfs.import_overwrite_confirm", params: {target: importTargetLabel(path)}})`);
         expect(importCopy).toContain(`coreT({key: "ui.vfs.import_card_confirm", params: {target: importTargetLabel(path)}})`);

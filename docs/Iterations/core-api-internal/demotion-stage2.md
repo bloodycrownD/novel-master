@@ -98,7 +98,7 @@
 ## §3 装配链与出口面
 
 - **装配链**（全部归收口者 T6）：`bootstrap/chat/chat-service-factory.ts`（message/session 门面改包管理器实例；agent-runner 的 messages 依赖改注入 manager——run-compaction 需要管理器独有方法）；`bootstrap/skills/create-skills-service.ts`、`bootstrap/workplace/create-workplace-service.ts`、`bootstrap/persistent-preferences/create-persistent-preferences.ts`（返回门面，内部构造管理器）；`bootstrap/novel-master-bootstrap.ts:465`、`bootstrap/skills/seed-builtin-skills.ts:190/:205`（业务直调改走管理器）；vfs 实例装配点（DefaultVfsService 构造处）改构造 manager/vfs。
-- **出口面**：7 个服务的 port 接口位置全部不动（chat/skills/persistent-preferences 的 port 在 api/service；VfsService/WorkplaceService 接口在 model 层）；api 桶导出的符号不变；**port 接口按「仅应用在调」收缩**（MessageService 删 4 方法、SessionService 删 createSubSession；VfsService/WorkplaceService/SkillService/PersistentPreferences 的接口方法集不变——它们的方法都有应用调用方，仅实现搬家）；package.json exports 零改动；快照零 diff（类型符号不动）。
+- **出口面**：7 个服务的 port 接口位置全部不动（chat/skills/persistent-preferences 的 port 在 api/service；VfsService/WorkplaceService 接口在 model 层）；api 桶导出的符号不变；**port 接口按「仅应用在调」收缩**（MessageService 删 6 方法、SessionService 删 createSubSession；VfsService/WorkplaceService/SkillService/PersistentPreferences 的接口方法集不变——它们的方法都有应用调用方，仅实现搬家）；package.json exports 零改动；快照零 diff（类型符号不动）。
 - **类型搬迁**：`UserVfsTurnOp`/`UserVfsTurnToolSpec`/`UserVfsTurnExecuteResult` 从 chat port 迁 `internal/domain/model/chat/user-vfs-turn-op.ts`（model 层），chat port `export type` 转出保持 api 面不变——消除 vfs 域对 chat 域的类型引用。
 
 ## §4 并行片划分（片与片不共用文件；装配链与守卫归收口者）
@@ -144,6 +144,6 @@
 | 缺口 A | run-agent-turn 两个死 deps 字段（:126 `projects` 必选未用、:135 `userVfsTurn` 未用且 :134 注释自证）漏处置，T5 重接后 §5.1 跨域清零验收必红——已并入 T5：删两字段两 import，构造点 :1040/:1481 本就不传，行为零变化；apps runtime 自有 projects 字段不受影响 |
 | 缺口 B | session.service 下沉产生两条未登记跨管理器边：:89 AgentRunShared（manager/agent）、:118 SessionWorkspaceInit（manager/template）——§2.6 由「仅一条新边」更正为三条，chat→agent 与 chat→template 由 T6 在 R3 落账带 why；成环复验两新边单向无回边，「无环」结论维持 |
 | 缺口 C | skills.service :520/:630 方法体内联构造 RevisionAwareVfsService（阶段一后留在 api/service/vfs）——下沉即 manager→service R4 硬违规；处置：RevisionAwareVfsService 一并下沉 manager/vfs（依赖仅 component/repo/model 已核实；api/vfs.ts 转出来源改 manager 路径，api 面与 apps 零变化），归 T3 |
-| 小错 D | MessageService 门面保留数 9→10（port 现状 14 方法含 truncateAfter:124，删 4 留 10） |
+| 小错 D | MessageService 门面保留数 9→10（port 现状 16 方法含 truncateAfter:124，删 6 留 10） |
 | 小错 E | §2 表补两个管理器结构化调用方：listBySessionTail 另有 message-floor-compensation.manager:70、effectiveSkills 另有 attachment-hydrator.manager:251（均本地结构化依赖、TS 盲区，注入换实例后零改动；§0.2 盲区计数 3→5） |
 | 未跑项 | core build/全量测试属 T6 执行期验收未跑；§0 编译器 API 盘点未复跑（以生产树 grep 关键方法反验替代，本机已跑） |
