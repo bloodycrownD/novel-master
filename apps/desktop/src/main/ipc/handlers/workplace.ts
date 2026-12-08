@@ -18,7 +18,7 @@ import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton
 import { WorkspaceMutatedForwarder } from "../forward-workspace-mutated.js";
 import { FormatIpcError } from "../format-ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
-import type { DesktopNovelMasterRuntime } from "../../runtime/types.js";
+import type { DesktopNovelMasterRuntime } from "../../runtime/desktop-runtime-singleton.js";
 
 export const Workplace = {
     /**
@@ -145,3 +145,4 @@ export const Workplace = {
         }
     },
 } as const;
+

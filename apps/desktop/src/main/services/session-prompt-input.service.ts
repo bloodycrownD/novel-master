@@ -10,7 +10,7 @@ import { PromptAssemble, PromptService } from "@novel-master/core/service/prompt
 import { type AgentPromptLayout, type PromptLlmInput, type PromptRenderContext } from "@novel-master/core/model/prompt";
 import { WorkplaceOpsService } from "@novel-master/core/service/workplace";
 import { VfsRoots } from "@novel-master/core/model/vfs";
-import type { DesktopNovelMasterRuntime } from "../runtime/types.js";
+import type { DesktopNovelMasterRuntime } from "../runtime/desktop-runtime-singleton.js";
 
 export interface SessionPromptScope {
     readonly projectId: string;
@@ -32,14 +32,14 @@ export interface SessionPromptInputBundle {
 /** null = build 分段弃权（run 在途，调用方保留旧标签）；弃权走返回值不走异常（error-matrix-final R3）。 */
 type PromptInputResult = Promise<Result<SessionPromptInputBundle | null, AppError>>;
 
-export namespace SessionPromptInputService {
+export const SessionPromptInputService = {
     /**
    * Desktop prompt-input adapter：把 desktop runtime（messages / workplace / sessionKkv /
    * skills）适配到 core 的 assemble + PromptAssemble + PromptBuilder。已知失败沿
    * `Result.err`；分段弃权（run 在途）返回 `Result.ok(null)`——弃权是数据不是错误，
    * 调用方判 null 保留旧标签（error-matrix-final R3：异常哨兵退役）。
    */
-    export async function buildAdapter(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope, definition?: AgentDefinition, options?: PromptBuildOptions): PromptInputResult {
+    async buildAdapter(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope, definition?: AgentDefinition, options?: PromptBuildOptions): PromptInputResult {
         // 分段弃权：每段之间看一眼「run 是不是已经起步了」。mobile 真机实锤过
         // 这条链会把 POST 派发从 +1.2s 拖到 +19.6s（build 与发送链抢同一条 SQLite
         // 连接），desktop main 是同进程同连接，问题一模一样。
@@ -122,5 +122,6 @@ export namespace SessionPromptInputService {
         const built = await PromptService.llmInput(resolved.prompts, ctx);
         if (!built.ok) return Result.err(built.error);
         return Result.ok({ definition: resolved, layout: resolved.prompts, ctx, input: built.value });
-    }
-}
+    },
+} as const;
+

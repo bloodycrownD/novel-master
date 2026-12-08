@@ -25,8 +25,8 @@ import { IpcResults } from "../ipc-result.js";
 import { StoredConfigHealthMapper } from "./stored-config-health-dto.js";
 import { BrowserWindow } from "electron";
 
-export namespace AgentRegistry {
-    export async function list(): Promise<IpcResult<AgentRegistryListItemDto[]>> {
+export const AgentRegistry = {
+    async list(): Promise<IpcResult<AgentRegistryListItemDto[]>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -58,9 +58,9 @@ export namespace AgentRegistry {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function get(req: AgentRegistryGetRequest): Promise<IpcResult<AgentRegistryGetResponse>> {
+    async get(req: AgentRegistryGetRequest): Promise<IpcResult<AgentRegistryGetResponse>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -81,9 +81,9 @@ export namespace AgentRegistry {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function upsert(req: AgentRegistryUpsertRequest): Promise<IpcResult<void>> {
+    async upsert(req: AgentRegistryUpsertRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -95,9 +95,9 @@ export namespace AgentRegistry {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function update(req: AgentRegistryUpdateRequest): Promise<IpcResult<void>> {
+    async update(req: AgentRegistryUpdateRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -111,9 +111,9 @@ export namespace AgentRegistry {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function remove(req: AgentRegistryDeleteRequest): Promise<IpcResult<void>> {
+    async remove(req: AgentRegistryDeleteRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -125,9 +125,9 @@ export namespace AgentRegistry {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function createBlank(req?: AgentRegistryCreateBlankRequest): Promise<IpcResult<{ agentId: string }>> {
+    async createBlank(req?: AgentRegistryCreateBlankRequest): Promise<IpcResult<{ agentId: string }>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -157,9 +157,9 @@ export namespace AgentRegistry {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function exportYaml(req: AgentYamlExportRequest): Promise<IpcResult<"saved" | "cancelled">> {
+    async exportYaml(req: AgentYamlExportRequest): Promise<IpcResult<"saved" | "cancelled">> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -175,9 +175,9 @@ export namespace AgentRegistry {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function importYaml(req: AgentYamlImportRequest): Promise<IpcResult<"imported" | "cancelled">> {
+    async importYaml(req: AgentYamlImportRequest): Promise<IpcResult<"imported" | "cancelled">> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -212,5 +212,5 @@ export namespace AgentRegistry {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
-}
+    },
+} as const;

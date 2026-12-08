@@ -21,33 +21,33 @@ import type {
     ProviderModelsUpdateSettingsRequest,
 } from "../../../../shared/ipc-types.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
-import type { DesktopNovelMasterRuntime } from "../../runtime/types.js";
+import type { DesktopNovelMasterRuntime } from "../../runtime/desktop-runtime-singleton.js";
 import { FormatIpcError } from "../ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
 import { RunScope } from "../run-scope.js";
 
-export namespace ProviderModels {
-    function toSavedDetailDto(model: SavedModel, providerDisplayName: string): ProviderModelSavedDetailDto {
-        return {
-            id: model.id,
-            providerId: model.providerId,
-            vendorModelId: model.vendorModelId,
-            modelName: model.modelName,
-            displayName: SavedModelDisplayName.format(providerDisplayName, model.modelName),
-            settings: model.settings,
-            enabled: model.enabled,
-            createdAtMs: model.createdAtMs,
-            updatedAtMs: model.updatedAtMs,
-        };
-    }
+function toSavedDetailDto(model: SavedModel, providerDisplayName: string): ProviderModelSavedDetailDto {
+    return {
+        id: model.id,
+        providerId: model.providerId,
+        vendorModelId: model.vendorModelId,
+        modelName: model.modelName,
+        displayName: SavedModelDisplayName.format(providerDisplayName, model.modelName),
+        settings: model.settings,
+        enabled: model.enabled,
+        createdAtMs: model.createdAtMs,
+        updatedAtMs: model.updatedAtMs,
+    };
+}
 
-    async function resolveProviderDisplayName(rt: DesktopNovelMasterRuntime, providerId: string): Promise<Result<string, AppError>> {
-        const provider = await rt.providers.get(providerId);
-        if (!provider.ok) return Result.err(provider.error);
-        return Result.ok(provider.value.displayName);
-    }
+async function resolveProviderDisplayName(rt: DesktopNovelMasterRuntime, providerId: string): Promise<Result<string, AppError>> {
+    const provider = await rt.providers.get(providerId);
+    if (!provider.ok) return Result.err(provider.error);
+    return Result.ok(provider.value.displayName);
+}
 
-    export async function savedList(req: ProviderModelsSavedListRequest): Promise<IpcResult<ProviderModelSavedDto[]>> {
+export const ProviderModels = {
+    async savedList(req: ProviderModelsSavedListRequest): Promise<IpcResult<ProviderModelSavedDto[]>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -70,7 +70,7 @@ export namespace ProviderModels {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
     /**
    * 拉取并保存模型列表（signal-abort-scope §五）。
@@ -80,7 +80,7 @@ export namespace ProviderModels {
    * `provider-model.service.fetch` → `adapter.listModels` → `fetchJson` 的
    * `signal`：单次网络请求由 signal 真断，请求内部不再插检查点。
    */
-    export async function fetch(req: ProviderModelsFetchRequest): Promise<IpcResult<void>> {
+    async fetch(req: ProviderModelsFetchRequest): Promise<IpcResult<void>> {
         const built = await DesktopRuntimeSingleton.get();
         if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
         const rt = built.value;
@@ -88,20 +88,20 @@ export namespace ProviderModels {
             { registry: rt.abortRegistry, key: ABORT_KEY.providerModels(req.providerId), timeoutMs: 60_000, exclusive: true },
             (scope) => ProviderModels.doFetch(rt, req.providerId, scope)
         );
-    }
+    },
 
     /** 可中断的模型拉取段：请求前与请求后（写回建议表之前）各一个检查点。 */
     // nm-style: keep-local — run-abort-handlers.test 动态 import 解构直引并调用（断言中止 scope 行为）；内联会破坏测试锁名。
-    export async function doFetch(rt: DesktopNovelMasterRuntime, providerId: string, scope: AbortScope): Promise<Outcome<void>> {
+    async doFetch(rt: DesktopNovelMasterRuntime, providerId: string, scope: AbortScope): Promise<Outcome<void>> {
         const stopped = RunScope.outcomeIfAborted(scope);
         if (stopped != null) return stopped;
         const fetched = await rt.providerModels.fetch(providerId, scope);
         const interrupted = RunScope.outcomeIfAborted(scope);
         if (interrupted != null) return interrupted;
         return fetched.ok ? { kind: "completed", value: undefined } : { kind: "failed", error: fetched.error };
-    }
+    },
 
-    export async function suggestList(req: ProviderModelsSavedListRequest): Promise<IpcResult<ProviderModelSuggestionDto[]>> {
+    async suggestList(req: ProviderModelsSavedListRequest): Promise<IpcResult<ProviderModelSuggestionDto[]>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -118,9 +118,9 @@ export namespace ProviderModels {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function save(req: ProviderModelsSaveRequest): Promise<IpcResult<void>> {
+    async save(req: ProviderModelsSaveRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -132,9 +132,9 @@ export namespace ProviderModels {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function setEnabled(req: ProviderModelsSetEnabledRequest): Promise<IpcResult<void>> {
+    async setEnabled(req: ProviderModelsSetEnabledRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -146,9 +146,9 @@ export namespace ProviderModels {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function editSaved(req: ProviderModelsEditSavedRequest): Promise<IpcResult<ProviderModelSavedDetailDto>> {
+    async editSaved(req: ProviderModelsEditSavedRequest): Promise<IpcResult<ProviderModelSavedDetailDto>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -162,9 +162,9 @@ export namespace ProviderModels {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function deleteSaved(req: ProviderModelsDeleteSavedRequest): Promise<IpcResult<void>> {
+    async deleteSaved(req: ProviderModelsDeleteSavedRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -189,9 +189,9 @@ export namespace ProviderModels {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function getSaved(req: ProviderModelsGetSavedRequest): Promise<IpcResult<ProviderModelSavedDetailDto | null>> {
+    async getSaved(req: ProviderModelsGetSavedRequest): Promise<IpcResult<ProviderModelSavedDetailDto | null>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -208,9 +208,9 @@ export namespace ProviderModels {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function updateSettings(req: ProviderModelsUpdateSettingsRequest): Promise<IpcResult<void>> {
+    async updateSettings(req: ProviderModelsUpdateSettingsRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -228,9 +228,9 @@ export namespace ProviderModels {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function resetContextWindow(req: ProviderModelsResetContextWindowRequest): Promise<IpcResult<ProviderModelSavedDetailDto>> {
+    async resetContextWindow(req: ProviderModelsResetContextWindowRequest): Promise<IpcResult<ProviderModelSavedDetailDto>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -244,5 +244,6 @@ export namespace ProviderModels {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
-}
+    },
+} as const;
+

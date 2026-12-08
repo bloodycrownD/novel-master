@@ -4,7 +4,7 @@ import {CloudSyncService, syncBusy} from "../src/main/services/cloud-sync.servic
 import { DbMaintenanceService } from "../src/main/services/db-maintenance.service.js";
 import { maintenanceBusy } from "../src/main/services/db-maintenance-busy.js";
 import { DbMaintenance } from "../src/main/ipc/handlers/db-maintenance.js";
-import { agentActivity } from "../src/main/runtime/agent-activity.js";
+import { agentActivityService as agentActivity } from "@novel-master/core/service/agent";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import {
     setupDesktopDbTestEnv,
@@ -142,3 +142,4 @@ describe("db-maintenance ipc handlers", () => {
         }
     });
 });
+

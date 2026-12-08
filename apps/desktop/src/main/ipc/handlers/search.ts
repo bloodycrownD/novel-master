@@ -27,8 +27,8 @@ import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton
 import { FormatIpcError } from "../ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
 
-export namespace Search {
-    export async function getConfig(): Promise<IpcResult<SearchConfigDto>> {
+export const Search = {
+    async getConfig(): Promise<IpcResult<SearchConfigDto>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -38,9 +38,9 @@ export namespace Search {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function saveEngineKey(req: SearchSaveEngineKeyRequest): Promise<IpcResult<void>> {
+    async saveEngineKey(req: SearchSaveEngineKeyRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -50,9 +50,9 @@ export namespace Search {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function clearEngineKey(req: SearchClearEngineKeyRequest): Promise<IpcResult<void>> {
+    async clearEngineKey(req: SearchClearEngineKeyRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -62,9 +62,9 @@ export namespace Search {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function setEnabled(req: SearchSetEnabledRequest): Promise<IpcResult<void>> {
+    async setEnabled(req: SearchSetEnabledRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -74,9 +74,9 @@ export namespace Search {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function setEngineBaseUrl(req: SearchSetEngineBaseUrlRequest): Promise<IpcResult<void>> {
+    async setEngineBaseUrl(req: SearchSetEngineBaseUrlRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -87,9 +87,9 @@ export namespace Search {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function setEngineOrder(req: SearchSetEngineOrderRequest): Promise<IpcResult<void>> {
+    async setEngineOrder(req: SearchSetEngineOrderRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -100,9 +100,9 @@ export namespace Search {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function createCustomEngine(req: SearchCreateCustomEngineRequest): Promise<IpcResult<void>> {
+    async createCustomEngine(req: SearchCreateCustomEngineRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -112,9 +112,9 @@ export namespace Search {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function updateCustomEngine(req: SearchUpdateCustomEngineRequest): Promise<IpcResult<void>> {
+    async updateCustomEngine(req: SearchUpdateCustomEngineRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -125,9 +125,9 @@ export namespace Search {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function deleteCustomEngine(req: SearchDeleteCustomEngineRequest): Promise<IpcResult<void>> {
+    async deleteCustomEngine(req: SearchDeleteCustomEngineRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -137,9 +137,9 @@ export namespace Search {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function updatePresetOverride(req: SearchUpdatePresetOverrideRequest): Promise<IpcResult<void>> {
+    async updatePresetOverride(req: SearchUpdatePresetOverrideRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -149,9 +149,9 @@ export namespace Search {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function resetPresetOverride(req: SearchResetPresetOverrideRequest): Promise<IpcResult<void>> {
+    async resetPresetOverride(req: SearchResetPresetOverrideRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -161,5 +161,5 @@ export namespace Search {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
-}
+    },
+} as const;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { coreT } from "@shared/logic/core-i18n";
 import { useShellNav } from "../providers/ShellNavProvider";
 import { previewTabKey } from "./preview-tab-utils";
@@ -16,22 +16,23 @@ export function PreviewEditorTabs() {
     // 不能发 IPC，effect 里逐 tab 经 ipcVfsPath displayRelative 算好存 state；
     // 未到位前按空标题渲染。
     const [titles, setTitles] = useState<Record<string, string>>({});
+    // 逐 tab 的悬停标题：displayRelative 展示路径，不属任何业务根回退 tab 名。
+    const loadTabTitles = useCallback(async (isCancelled: () => boolean): Promise<void> => {
+        const entries = await Promise.all(previewTabs.map(async (tab) => {
+            const rel = await ipcVfsPath({ op: "displayRelative", path: tab.path });
+            return [previewTabKey(tab.path), rel.ok && rel.data.path != null ? rel.data.path : tab.name] as const;
+        }));
+        if (!isCancelled()) {
+            setTitles(Object.fromEntries(entries));
+        }
+    }, [previewTabs]);
     useEffect(() => {
         let cancelled = false;
-        void (async () => {
-            // 单个 tab 的悬停标题：displayRelative 展示路径，不属任何业务根回退 tab 名。
-            const entries = await Promise.all(previewTabs.map(async (tab) => {
-                const rel = await ipcVfsPath({ op: "displayRelative", path: tab.path });
-                return [previewTabKey(tab.path), rel.ok && rel.data.path != null ? rel.data.path : tab.name] as const;
-            }));
-            if (!cancelled) {
-                setTitles(Object.fromEntries(entries));
-            }
-        })();
+        void loadTabTitles(() => cancelled);
         return () => {
             cancelled = true;
         };
-    }, [previewTabs]);
+    }, [previewTabs, loadTabTitles]);
 
     if (previewTabs.length === 0) {
         return <div className="preview-editor-tabs preview-editor-tabs--empty" />;

@@ -1,7 +1,7 @@
 /**
  * Composer 三分支发送状态（基于 core ChatMessage）。
  */
-import { ChatParts, type ChatMessage, type ChatMessageData, type ContentBlock } from "@shared/logic/chat";
+import { ChatParts, type ChatMessageData, type ContentBlock } from "@shared/logic/chat";
 import type { ChatMessageDto, ContentBlockDto } from "@shared/ipc-types";
 
 function blockFromDto(dto: ContentBlockDto): ContentBlock | null {
@@ -49,7 +49,7 @@ export function chatMessageFromDto(dto: ChatMessageDto): ChatMessageData {
         ...(dto.attachments != null && dto.attachments.length > 0
             ? { attachments: dto.attachments }
             : {}),
-    });
+    };
 }
 
 type ComposerSendState = {

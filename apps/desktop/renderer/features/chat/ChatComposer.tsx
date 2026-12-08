@@ -162,46 +162,48 @@ export function ChatComposer({
         [value, cursor],
     );
 
+    // `@` 引用列会话工作区（与提示词 workplace 区同一子树，决定 A 的面板口径）；
+    // 根按业务编号经 IPC 取，不自拼 `/projects/{id}/…` 模板（vfs-path-interface §5.4）。
+    const loadTypeaheadRows = useCallback(async (isCancelled: () => boolean): Promise<void> => {
+        const root = await ipcVfsResolveRoot({ scope: "sessionWorkplace", projectId, sessionId });
+        if (isCancelled() || !root.ok) {
+            return;
+        }
+        const result = await ipcWorkplaceBuildListRows({ rootPath: root.data.rootPath });
+        if (isCancelled() || !result.ok) {
+            return;
+        }
+        setTypeaheadRows(result.data);
+    }, [projectId, sessionId]);
     useEffect(() => {
         if (activeAt == null) {
             return;
         }
         let cancelled = false;
-        void (async () => {
-            // `@` 引用列会话工作区（与提示词 workplace 区同一子树，决定 A 的面板口径）；
-            // 根按业务编号经 IPC 取，不自拼 `/projects/{id}/…` 模板（vfs-path-interface §5.4）。
-            const root = await ipcVfsResolveRoot({ scope: "sessionWorkplace", projectId, sessionId });
-            if (cancelled || !root.ok) {
-                return;
-            }
-            const result = await ipcWorkplaceBuildListRows({ rootPath: root.data.rootPath });
-            if (cancelled || !result.ok) {
-                return;
-            }
-            setTypeaheadRows(result.data);
-        })();
+        void loadTypeaheadRows(() => cancelled);
         return () => {
             cancelled = true;
         };
-    }, [activeAt != null, projectId, sessionId]);
+    }, [activeAt != null, loadTypeaheadRows, projectId, sessionId]);
 
     // 技能候选走 IPC effective（合并视图），不走工作区浏览器
+    const loadSkillRows = useCallback(async (isCancelled: () => boolean): Promise<void> => {
+        const result = await ipcSkillsEffective({ projectId });
+        if (isCancelled() || !result.ok) {
+            return;
+        }
+        setSkillRows(result.data);
+    }, [projectId]);
     useEffect(() => {
         if (activeSkill == null) {
             return;
         }
         let cancelled = false;
-        void (async () => {
-            const result = await ipcSkillsEffective({ projectId });
-            if (cancelled || !result.ok) {
-                return;
-            }
-            setSkillRows(result.data);
-        })();
+        void loadSkillRows(() => cancelled);
         return () => {
             cancelled = true;
         };
-    }, [activeSkill != null, projectId]);
+    }, [activeSkill != null, loadSkillRows, projectId]);
 
     const typeaheadCandidates = useMemo(() => {
         if (activeAt == null) {

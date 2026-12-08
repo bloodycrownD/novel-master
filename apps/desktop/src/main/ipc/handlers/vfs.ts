@@ -37,7 +37,7 @@ import { BrowserWindow, dialog } from "electron";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
-import type { DesktopNovelMasterRuntime } from "../../runtime/types.js";
+import type { DesktopNovelMasterRuntime } from "../../runtime/desktop-runtime-singleton.js";
 import { UserVfsTurnExecuteService } from "../../services/user-vfs-turn-execute.service.js";
 import { VfsBatchService } from "../../services/vfs-batch.service.js";
 import { VfsCharacterCardService } from "../../services/vfs-character-card.service.js";
@@ -79,42 +79,166 @@ type BatchIngestFromPathsOutcome =
             readonly skippedBinary: readonly string[];
         };
 
-export namespace Vfs {
-    /**
+/**
    * `executeSessionUserVfsOp` 的错误侧是 `unknown`（user-vfs-turn port 的异构
    * 形态），writer 端口契约是 `Result<void, AppError>`——在此归一：AppError 原样
    * 透传，其余包 INFRA_UNEXPECTED_ERROR（与 formatIpcError 的未知分支同款）。
    */
-    function toWriterResult(r: Result<void, unknown>): Result<void, AppError> {
-        if (r.ok) return Result.ok(undefined);
-        return Result.err(AppErrorOps.is(r.error) ? r.error : new AppError("INFRA_UNEXPECTED_ERROR", { detail: r.error instanceof Error ? r.error.message : String(r.error) }, { cause: r.error }));
-    }
+function toWriterResult(r: Result<void, unknown>): Result<void, AppError> {
+    if (r.ok) return Result.ok(undefined);
+    return Result.err(AppErrorOps.is(r.error) ? r.error : new AppError("INFRA_UNEXPECTED_ERROR", { detail: r.error instanceof Error ? r.error.message : String(r.error) }, { cause: r.error }));
+}
 
-    function focusedWindow(): BrowserWindow | undefined {
-        return BrowserWindow.getFocusedWindow() ?? undefined;
-    }
+function focusedWindow(): BrowserWindow | undefined {
+    return BrowserWindow.getFocusedWindow() ?? undefined;
+}
 
-    /** VFS 变更成功后通知 renderer 刷新 Explorer（消费方 ①）：载荷为受影响目录集合。 */
-    function pushWorkspaceMutated(changedDirs: readonly string[]): void {
-        WorkspaceMutatedForwarder.notify({ changedDirs });
-    }
+/** VFS 变更成功后通知 renderer 刷新 Explorer（消费方 ①）：载荷为受影响目录集合。 */
+function pushWorkspaceMutated(changedDirs: readonly string[]): void {
+    WorkspaceMutatedForwarder.notify({ changedDirs });
+}
 
-    /**
+/**
    * rename 前探测旧路径条目类型：目录重命名后要同步迁移 workplace 规则，
    * 而规则迁移与否取决于旧路径是目录还是文件，必须在 rename 真正执行前判定
    * （执行后旧路径条目已消失，parent list 里查不到）。
    */
-    async function findEntryKindBeforeRename(vfs: VfsService, oldPath: string): Promise<Result<"directory" | "file" | undefined, AppError>> {
-        const parentDir = Path.dirname(oldPath);
-        // 已知失败沿 Result 上行（错误通道迁移四期），调用方 Vfs.rename 转码。
-        if (!parentDir.ok) return Result.err(parentDir.error);
-        const siblings = await vfs.list(parentDir.value);
-        // 已知失败沿 Result 上行（错误通道迁移四期），调用方 Vfs.rename 转码。
-        if (!siblings.ok) return Result.err(siblings.error);
-        return Result.ok(siblings.value.find((e) => e.path === oldPath)?.kind);
+async function findEntryKindBeforeRename(vfs: VfsService, oldPath: string): Promise<Result<"directory" | "file" | undefined, AppError>> {
+    const parentDir = Path.dirname(oldPath);
+    // 已知失败沿 Result 上行（错误通道迁移四期），调用方 Vfs.rename 转码。
+    if (!parentDir.ok) return Result.err(parentDir.error);
+    const siblings = await vfs.list(parentDir.value);
+    // 已知失败沿 Result 上行（错误通道迁移四期），调用方 Vfs.rename 转码。
+    if (!siblings.ok) return Result.err(siblings.error);
+    return Result.ok(siblings.value.find((e) => e.path === oldPath)?.kind);
+}
+
+
+type IngestOptions = {
+    targetDir: string;
+    hostPaths: readonly string[];
+    overwriteConfirmed: boolean;
+};
+type IngestResult = Result<BatchIngestFromPathsOutcome, AppError>;
+
+/**
+   * 单棵目录树递归展开进 entries：只 push 不重绑，数组引用传参即保共享；空目录显式记 directory。
+   *
+   * nm-style: keep-local — 递归函数（自引用即「唯一调用点」的计数假象），不可内联。
+   */
+async function walkDir(entries: BatchIngestRawEntry[], absDir: string, relativePrefix: string): Promise<void> {
+    const children = await readdir(absDir, { withFileTypes: true });
+    if (children.length === 0) {
+        entries.push({ relativePath: relativePrefix, kind: "directory" });
+        return;
+    }
+    let hasFileOrNonEmpty = false;
+    for (const child of children) {
+        const childAbs = join(absDir, child.name);
+        const childRel = relativePrefix ? `${relativePrefix}/${child.name}` : child.name;
+        if (child.isDirectory()) {
+            await walkDir(entries, childAbs, childRel);
+            hasFileOrNonEmpty = true;
+        } else if (child.isFile()) {
+            const bytes = new Uint8Array(await readFile(childAbs));
+            entries.push({ relativePath: childRel, kind: "file", bytes });
+            hasFileOrNonEmpty = true;
+        }
+    }
+    if (!hasFileOrNonEmpty) {
+        entries.push({ relativePath: relativePrefix, kind: "directory" });
+    }
+}
+
+/**
+   * 批量摄取完整一跳：本机路径树展开（顶层文件→basename、顶层目录→以目录名为根保留相对结构）→ core plan（两段式 needs_confirm 协议）→ apply（会话子树统一 tool turn 时走 writer 适配器）。
+   *
+   * nm-style: keep-local — 独立 IO 管线（宿主目录展开 → plan → apply/writer 分派），
+   * 内联进 handler 会把两段式协议编排与 IPC 边界耦成一段。
+   */
+async function ingestBatch(rt: DesktopNovelMasterRuntime, options: IngestOptions): Promise<IngestResult> {
+    const targetDir = options.targetDir;
+    if (options.hostPaths.length === 0) {
+        return Result.ok({
+            status: "applied",
+            report: { written: [], skipped: [], failed: [] },
+            skippedBinary: [],
+        });
     }
 
-    export async function read(req: VfsReadRequest): Promise<IpcResult<VfsReadResultDto>> {
+    const entries: BatchIngestRawEntry[] = [];
+    for (const hostPath of options.hostPaths) {
+        const info = await stat(hostPath);
+        const topName = basename(hostPath);
+        if (info.isDirectory()) {
+            await walkDir(entries, hostPath, topName);
+        } else if (info.isFile()) {
+            const bytes = new Uint8Array(await readFile(hostPath));
+            entries.push({ relativePath: topName, kind: "file", bytes });
+        }
+    }
+
+    const rawEntries = entries;
+    const io = rt.vfsIo();
+    const planned = await io.planBatchIngest(targetDir, rawEntries);
+    // 失败沿 Result 返回，由本 handler 就地转码。
+    if (!planned.ok) return Result.err(planned.error);
+    const plan = planned.value;
+
+    if (plan.conflicts.length > 0 && !options.overwriteConfirmed) {
+        return Result.ok({
+            status: "needs_confirm",
+            conflicts: plan.conflicts.map((c) => ({
+                logicalPath: c.logicalPath,
+                reason: c.reason,
+            })),
+            skippedBinary: [...plan.skippedBinary],
+        });
+    }
+
+    const applyOptions = { overwriteConfirmed: options.overwriteConfirmed };
+    let report: BatchApplyReport;
+
+    const session = VfsRoots.sessionContextOfPath(targetDir);
+    if (session != null && userVfsUnifiedToolTurnFlag.isEnabled()) {
+        const vfs = rt.vfs();
+        // BatchIngestWriter 适配器（core port，`domain/vfs/ports/vfs-io.port.ts`）：
+        // writer 端口已知失败沿 `Result.err` 回传，由 `applyBatchIngestWithWriter` 逐项聚合进
+        // `Report.failed`（Result 契约之外的未知异常仍按 catch 落表，不整批 err）。
+        const writer: BatchIngestWriter = {
+            async mkdir(logicalPath: string): Promise<Result<void, AppError>> {
+                return toWriterResult(await UserVfsTurnExecuteService.executeSessionOp(session.sessionId, () => rt.userVfsTurn.mkdir(session.sessionId, logicalPath)));
+            },
+            async writeFile(logicalPath: string, content: string): Promise<Result<void, AppError>> {
+                const baselineResult = await VfsParts.readUserVfsSaveBaseline(vfs, logicalPath);
+                if (!baselineResult.ok) return Result.err(baselineResult.error);
+                const baseline = baselineResult.value;
+                if (baseline == null)
+                    return toWriterResult(await UserVfsTurnExecuteService.executeSessionOp(session.sessionId, () => rt.userVfsTurn.createFile(session.sessionId, logicalPath, content)));
+                const exec = await rt.userVfsTurn.save(session.sessionId, { baseline, path: logicalPath, fileContentAtSave: content });
+                if (exec == null) return Result.ok(undefined);
+                return toWriterResult(exec.ok ? Result.ok(undefined) : Result.err(exec.error));
+            },
+        };
+        const appliedWithWriter = await io.applyBatchIngestWithWriter({ sessionId: session.sessionId, targetDir, plan, options: applyOptions, writer });
+        if (!appliedWithWriter.ok) return Result.err(appliedWithWriter.error);
+        report = appliedWithWriter.value;
+    } else {
+        const applied = await io.applyBatchIngest(targetDir, plan, applyOptions);
+        if (!applied.ok) return Result.err(applied.error);
+        report = applied.value;
+    }
+
+    return Result.ok({
+        status: "applied",
+        report,
+        skippedBinary: [...plan.skippedBinary],
+    });
+}
+
+
+export const Vfs = {
+    async read(req: VfsReadRequest): Promise<IpcResult<VfsReadResultDto>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -132,9 +256,9 @@ export namespace Vfs {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function write(req: VfsWriteRequest): Promise<IpcResult<void>> {
+    async write(req: VfsWriteRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -166,9 +290,9 @@ export namespace Vfs {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function mkdir(req: VfsMkdirRequest): Promise<IpcResult<void>> {
+    async mkdir(req: VfsMkdirRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -189,9 +313,9 @@ export namespace Vfs {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function remove(req: VfsDeleteRequest): Promise<IpcResult<void>> {
+    async remove(req: VfsDeleteRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -218,9 +342,9 @@ export namespace Vfs {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function rename(req: VfsRenameRequest): Promise<IpcResult<void>> {
+    async rename(req: VfsRenameRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -264,9 +388,9 @@ export namespace Vfs {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function exportZip(req: VfsZipRequest): Promise<IpcResult<VfsZipExportResult>> {
+    async exportZip(req: VfsZipRequest): Promise<IpcResult<VfsZipExportResult>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -317,9 +441,9 @@ export namespace Vfs {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function importZip(req: VfsZipRequest): Promise<IpcResult<VfsZipImportResult>> {
+    async importZip(req: VfsZipRequest): Promise<IpcResult<VfsZipImportResult>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -338,10 +462,10 @@ export namespace Vfs {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
     /** 弹框选 zip 读字节：技能新建弹窗预检用，预检（previewSkillZip）在 Renderer。 */
-    export async function pickZip(): Promise<IpcResult<VfsZipPickResult>> {
+    async pickZip(): Promise<IpcResult<VfsZipPickResult>> {
         try {
             const picked = await VfsZipService.pickBytesWithDialog(focusedWindow());
             if (!picked.ok) return { ok: false, error: FormatIpcError.format(picked.error) };
@@ -349,10 +473,10 @@ export namespace Vfs {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
     /** 字节直写导入（不弹框）：新建弹窗创建时整包落入技能目录。 */
-    export async function importZipBytes(req: VfsZipBytesImportRequest): Promise<IpcResult<void>> {
+    async importZipBytes(req: VfsZipBytesImportRequest): Promise<IpcResult<void>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -366,9 +490,9 @@ export namespace Vfs {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function characterCardImport(req: VfsCharacterCardImportRequest): Promise<IpcResult<VfsCharacterCardImportResult>> {
+    async characterCardImport(req: VfsCharacterCardImportRequest): Promise<IpcResult<VfsCharacterCardImportResult>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -381,7 +505,7 @@ export namespace Vfs {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
     /**
    * 弹框选单个本机文件，只回路径：菜单侧单文件导入的入口。
@@ -390,7 +514,7 @@ export namespace Vfs {
    * `VFS_BATCH_INGEST_FROM_PATHS`（两段式 + needs_confirm 协议）。这里不做 scope
    * 解析也无写库动作，故不推 workspaceMutated。
    */
-    export async function filePick(): Promise<IpcResult<VfsFilePickResult>> {
+    async filePick(): Promise<IpcResult<VfsFilePickResult>> {
         try {
             // 原 pickHostFileWithDialog 内联：弹框选单个本机文件，只回路径。⚠️ 刻意不传
             // filters——VFS 内容既不限扩展名也不限格式，白名单只会把无扩展名文件挡在门外；
@@ -403,10 +527,10 @@ export namespace Vfs {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
     /** 单文件另存导出：无库变更，故不推 workspaceMutated。 */
-    export async function fileExport(req: VfsFileExportRequest): Promise<IpcResult<VfsFileExportResult>> {
+    async fileExport(req: VfsFileExportRequest): Promise<IpcResult<VfsFileExportResult>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -442,131 +566,9 @@ export namespace Vfs {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    type IngestOptions = {
-        targetDir: string;
-        hostPaths: readonly string[];
-        overwriteConfirmed: boolean;
-    };
-    type IngestResult = Result<BatchIngestFromPathsOutcome, AppError>;
-
-    /**
-   * 单棵目录树递归展开进 entries：只 push 不重绑，数组引用传参即保共享；空目录显式记 directory。
-   *
-   * nm-style: keep-local — 递归函数（自引用即「唯一调用点」的计数假象），不可内联。
-   */
-    async function walkDir(entries: BatchIngestRawEntry[], absDir: string, relativePrefix: string): Promise<void> {
-        const children = await readdir(absDir, { withFileTypes: true });
-        if (children.length === 0) {
-            entries.push({ relativePath: relativePrefix, kind: "directory" });
-            return;
-        }
-        let hasFileOrNonEmpty = false;
-        for (const child of children) {
-            const childAbs = join(absDir, child.name);
-            const childRel = relativePrefix ? `${relativePrefix}/${child.name}` : child.name;
-            if (child.isDirectory()) {
-                await walkDir(entries, childAbs, childRel);
-                hasFileOrNonEmpty = true;
-            } else if (child.isFile()) {
-                const bytes = new Uint8Array(await readFile(childAbs));
-                entries.push({ relativePath: childRel, kind: "file", bytes });
-                hasFileOrNonEmpty = true;
-            }
-        }
-        if (!hasFileOrNonEmpty) {
-            entries.push({ relativePath: relativePrefix, kind: "directory" });
-        }
-    }
-
-    /**
-   * 批量摄取完整一跳：本机路径树展开（顶层文件→basename、顶层目录→以目录名为根保留相对结构）→ core plan（两段式 needs_confirm 协议）→ apply（会话子树统一 tool turn 时走 writer 适配器）。
-   *
-   * nm-style: keep-local — 独立 IO 管线（宿主目录展开 → plan → apply/writer 分派），
-   * 内联进 handler 会把两段式协议编排与 IPC 边界耦成一段。
-   */
-    async function ingestBatch(rt: DesktopNovelMasterRuntime, options: IngestOptions): Promise<IngestResult> {
-        const targetDir = options.targetDir;
-        if (options.hostPaths.length === 0) {
-            return Result.ok({
-                status: "applied",
-                report: { written: [], skipped: [], failed: [] },
-                skippedBinary: [],
-            });
-        }
-
-        const entries: BatchIngestRawEntry[] = [];
-        for (const hostPath of options.hostPaths) {
-            const info = await stat(hostPath);
-            const topName = basename(hostPath);
-            if (info.isDirectory()) {
-                await walkDir(entries, hostPath, topName);
-            } else if (info.isFile()) {
-                const bytes = new Uint8Array(await readFile(hostPath));
-                entries.push({ relativePath: topName, kind: "file", bytes });
-            }
-        }
-
-        const rawEntries = entries;
-        const io = rt.vfsIo();
-        const planned = await io.planBatchIngest(targetDir, rawEntries);
-        // 失败沿 Result 返回，由本 handler 就地转码。
-        if (!planned.ok) return Result.err(planned.error);
-        const plan = planned.value;
-
-        if (plan.conflicts.length > 0 && !options.overwriteConfirmed) {
-            return Result.ok({
-                status: "needs_confirm",
-                conflicts: plan.conflicts.map((c) => ({
-                    logicalPath: c.logicalPath,
-                    reason: c.reason,
-                })),
-                skippedBinary: [...plan.skippedBinary],
-            });
-        }
-
-        const applyOptions = { overwriteConfirmed: options.overwriteConfirmed };
-        let report: BatchApplyReport;
-
-        const session = VfsRoots.sessionContextOfPath(targetDir);
-        if (session != null && userVfsUnifiedToolTurnFlag.isEnabled()) {
-            const vfs = rt.vfs();
-            // BatchIngestWriter 适配器（core port，`domain/vfs/ports/vfs-io.port.ts`）：
-            // writer 端口已知失败沿 `Result.err` 回传，由 `applyBatchIngestWithWriter` 逐项聚合进
-            // `Report.failed`（Result 契约之外的未知异常仍按 catch 落表，不整批 err）。
-            const writer: BatchIngestWriter = {
-                async mkdir(logicalPath: string): Promise<Result<void, AppError>> {
-                    return toWriterResult(await UserVfsTurnExecuteService.executeSessionOp(session.sessionId, () => rt.userVfsTurn.mkdir(session.sessionId, logicalPath)));
-                },
-                async writeFile(logicalPath: string, content: string): Promise<Result<void, AppError>> {
-                    const baselineResult = await VfsParts.readUserVfsSaveBaseline(vfs, logicalPath);
-                    if (!baselineResult.ok) return Result.err(baselineResult.error);
-                    const baseline = baselineResult.value;
-                    if (baseline == null)
-                        return toWriterResult(await UserVfsTurnExecuteService.executeSessionOp(session.sessionId, () => rt.userVfsTurn.createFile(session.sessionId, logicalPath, content)));
-                    const exec = await rt.userVfsTurn.save(session.sessionId, { baseline, path: logicalPath, fileContentAtSave: content });
-                    if (exec == null) return Result.ok(undefined);
-                    return toWriterResult(exec.ok ? Result.ok(undefined) : Result.err(exec.error));
-                },
-            };
-            const appliedWithWriter = await io.applyBatchIngestWithWriter({ sessionId: session.sessionId, targetDir, plan, options: applyOptions, writer });
-            if (!appliedWithWriter.ok) return Result.err(appliedWithWriter.error);
-            report = appliedWithWriter.value;
-        } else {
-            const applied = await io.applyBatchIngest(targetDir, plan, applyOptions);
-            if (!applied.ok) return Result.err(applied.error);
-            report = applied.value;
-        }
-
-        return Result.ok({
-            status: "applied",
-            report,
-            skippedBinary: [...plan.skippedBinary],
-        });
-    }
-
-    export async function batchIngestFromPaths(req: VfsBatchIngestFromPathsRequest): Promise<IpcResult<VfsBatchIngestFromPathsResult>> {
+    async batchIngestFromPaths(req: VfsBatchIngestFromPathsRequest): Promise<IpcResult<VfsBatchIngestFromPathsResult>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -596,9 +598,9 @@ export namespace Vfs {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function batchExportStage(req: VfsBatchExportStageRequest): Promise<IpcResult<VfsBatchExportStageResult>> {
+    async batchExportStage(req: VfsBatchExportStageRequest): Promise<IpcResult<VfsBatchExportStageResult>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -608,9 +610,9 @@ export namespace Vfs {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function batchClearStaging(req: VfsBatchClearStagingRequest): Promise<IpcResult<void>> {
+    async batchClearStaging(req: VfsBatchClearStagingRequest): Promise<IpcResult<void>> {
         try {
             const cleared = await VfsBatchService.clearStaging(req.stagingRoot);
             if (!cleared.ok) return { ok: false, error: FormatIpcError.format(cleared.error) };
@@ -618,5 +620,6 @@ export namespace Vfs {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
-}
+    },
+} as const;
+

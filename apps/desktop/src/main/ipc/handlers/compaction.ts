@@ -31,7 +31,7 @@ import type {
     IpcResult,
 } from "../../../../shared/ipc-types.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
-import type { DesktopNovelMasterRuntime } from "../../runtime/types.js";
+import type { DesktopNovelMasterRuntime } from "../../runtime/desktop-runtime-singleton.js";
 import { ComposerStatusRefresh } from "../../services/notify-composer-status-after-kkv-clear.js";
 import { FormatIpcError } from "../format-ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
@@ -109,3 +109,4 @@ export const CompactionIpc = {
         return { kind: "completed", value: { ok: result.ok } };
     },
 } as const;
+

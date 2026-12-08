@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { AppIcon } from "../runtime/resolve-app-icon.js";
-import type { DesktopNovelMasterRuntime } from "../runtime/types.js";
+import type { DesktopNovelMasterRuntime } from "../runtime/desktop-runtime-singleton.js";
 import { LogFactory } from "@novel-master/core/common";
 
 const log = LogFactory.create("desktop.vfs-batch");
@@ -48,44 +48,44 @@ const STAGING_TTL_MS = 5 * 60 * 1000;
 
 const stagingTtlTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-export namespace VfsBatchService {
+function resolveDragIcon(): Electron.NativeImage {
+    const iconPath = AppIcon.resolvePath();
+    if (iconPath != null) {
+        const fromPath = nativeImage.createFromPath(iconPath);
+        if (!fromPath.isEmpty()) {
+            return fromPath.resize({ width: 32, height: 32 });
+        }
+    }
+    const fallback = nativeImage.createFromBuffer(FALLBACK_DRAG_ICON_PNG);
+    // 固定 1×1 PNG 解码失败属不可达分支（平台不变量破坏，nativeImage 异常），编程错误走 assert。
+    assert(!fallback.isEmpty(), "拖出图标无效");
+    return fallback;
+}
+
+/**
+ * staging 根目录的权威基准（`userData/vfs-batch-export`）。
+ *
+ * 抽成单一函数是给 `clearStaging` 的包含断言与 stagingRoot 构造共用，
+ * 消除「两处各写一遍基准」的漂移（S-D-02）。
+ */
+function stagingBase(): string {
+    return join(app.getPath("userData"), "vfs-batch-export");
+}
+
+export const VfsBatchService = {
     /**
    * @internal 测试用：禁止 createEmpty。
    *
    * nm-style: keep-public — 测试直引入口（apps/desktop/test/vfs-batch-staging.test.ts）；
    * 本片改动范围只到 src，删 wrapper 需同步改测试 import，留给收口轮。
    */
-    export function resolveDragIconForTest(): Electron.NativeImage {
+    resolveDragIconForTest(): Electron.NativeImage {
         return resolveDragIcon();
-    }
-
-    function resolveDragIcon(): Electron.NativeImage {
-        const iconPath = AppIcon.resolvePath();
-        if (iconPath != null) {
-            const fromPath = nativeImage.createFromPath(iconPath);
-            if (!fromPath.isEmpty()) {
-                return fromPath.resize({ width: 32, height: 32 });
-            }
-        }
-        const fallback = nativeImage.createFromBuffer(FALLBACK_DRAG_ICON_PNG);
-        // 固定 1×1 PNG 解码失败属不可达分支（平台不变量破坏，nativeImage 异常），编程错误走 assert。
-        assert(!fallback.isEmpty(), "拖出图标无效");
-        return fallback;
-    }
-
-    /**
-   * staging 根目录的权威基准（`userData/vfs-batch-export`）。
-   *
-   * 抽成单一函数是给 `clearStaging` 的包含断言与 stagingRoot 构造共用，
-   * 消除「两处各写一遍基准」的漂移（S-D-02）。
-   */
-    function stagingBase(): string {
-        return join(app.getPath("userData"), "vfs-batch-export");
-    }
+    },
 
     /** 删除 export staging 临时目录；dragEnd / 取消 / 失败 / TTL 到期时调用。 */
     // nm-style: keep-local — vfs-batch-staging.test 直引断言 S-D-02 路径包含护栏与 TTL 清理（7 个调用点）；内联会破坏测试锁名。
-    export async function clearStaging(stagingRoot: string): Promise<Result<void, AppError>> {
+    async clearStaging(stagingRoot: string): Promise<Result<void, AppError>> {
         if (stagingRoot.trim() === "") {
             return Result.ok(undefined);
         }
@@ -107,16 +107,16 @@ export namespace VfsBatchService {
         }
         await rm(stagingRoot, { recursive: true, force: true }).catch(() => undefined);
         return Result.ok(undefined);
-    }
+    },
 
     /** @internal 测试辅助：当前注册的 staging TTL 数量。 */
-    export function stagingTtlCountForTest(): number {
+    stagingTtlCountForTest(): number {
         return stagingTtlTimers.size;
-    }
+    },
 
     /** 将树内路径导出物化到 userData 临时目录，返回 startDrag 顶层路径。 */
     // nm-style: keep-local — 与 clearStaging / stagingTtlCountForTest 共享模块级 stagingTtlTimers 的 TTL 生命周期（测试锁名）；内联进 handler 需跨模块外泄状态。
-    export async function stage(runtime: DesktopNovelMasterRuntime, logicalPaths: readonly string[]): Promise<Result<ExportStageResult, AppError>> {
+    async stage(runtime: DesktopNovelMasterRuntime, logicalPaths: readonly string[]): Promise<Result<ExportStageResult, AppError>> {
         if (logicalPaths.length === 0) {
             return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: "没有可导出的路径" }));
         }
@@ -185,11 +185,11 @@ export namespace VfsBatchService {
             // cause 走第三参 options（禁塞 params，防 firstDescriptorOf 误认 descriptor）。
             return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "导出物化失败" }, { cause: err }));
         }
-    }
+    },
 
     /** 调用 webContents.startDrag；已知失败沿 `Result.err` 返回，由 handler 转码 toast。 */
     // nm-style: keep-local — 依赖同文件私有 drag-icon 管线（resolveDragIcon + FALLBACK_DRAG_ICON_PNG，测试经 resolveDragIconForTest 锁住「禁止 createEmpty」）；内联进 handler 需把 resolveDragIcon 升为导出。
-    export function startDragExport(webContents: WebContents, filePaths: readonly string[]): Result<void, AppError> {
+    startDragExport(webContents: WebContents, filePaths: readonly string[]): Result<void, AppError> {
         if (filePaths.length === 0) {
             return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: "没有可拖出的文件" }));
         }
@@ -201,5 +201,6 @@ export namespace VfsBatchService {
             icon,
         });
         return Result.ok(undefined);
-    }
-}
+    },
+} as const;
+

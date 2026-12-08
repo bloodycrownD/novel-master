@@ -236,12 +236,11 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
             return;
         }
         let cancelled = false;
-        void (async () => {
-            const result = await ipcVfsResolveRoot({ scope: "sessionWorkplace", projectId, sessionId: workspaceSessionId });
+        void ipcVfsResolveRoot({ scope: "sessionWorkplace", projectId, sessionId: workspaceSessionId }).then((result) => {
             if (!cancelled && result.ok) {
                 setWorkspaceRoot(result.data.rootPath);
             }
-        })();
+        });
         return () => {
             cancelled = true;
         };
@@ -625,119 +624,118 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
 
 
 
+    // mount 时从 PersistentState 水化 chat-rail 导航（缺失 id 由 main 兜底，renderer 解析显示名与下钻视图）
+    const hydrateNavScope = useCallback(async (isCancelled: () => boolean): Promise<void> => {
+
+        const scope = await loadDesktopScope();
+
+        if (isCancelled()) {
+
+            return;
+
+        }
+
+
+
+        let nextProjectId = scope.projectId;
+
+        let nextSessionId = scope.sessionId;
+
+        let nextProjectName: string | undefined;
+
+        let nextSessionName: string | undefined;
+
+
+
+        const projectsResult = await ipcProjectsList();
+
+        if (isCancelled()) {
+
+            return;
+
+        }
+
+        const projects = projectsResult.ok ? projectsResult.data : [];
+
+
+
+        if (nextProjectId != null) {
+
+            const project = projects.find((p) => p.id === nextProjectId);
+
+            if (!project) {
+
+                // Stored project no longer exists — fall back to project list.
+
+                nextProjectId = undefined;
+
+                nextSessionId = undefined;
+
+            } else {
+
+                nextProjectName = project.name;
+
+            }
+
+        }
+
+
+
+        if (nextProjectId != null && nextSessionId != null) {
+
+            const sessionsResult = await ipcSessionsListByProject({
+
+                projectId: nextProjectId,
+
+            });
+
+            if (isCancelled()) {
+
+                return;
+
+            }
+
+            const sessions = sessionsResult.ok ? sessionsResult.data : [];
+
+            const session = sessions.find((s) => s.id === nextSessionId);
+
+            if (!session) {
+
+                // Stored session missing — stay on sessions list for the project.
+
+                nextSessionId = undefined;
+
+            } else {
+
+                nextSessionName = session.title ?? coreT({key: "ui.nav.untitled_session"});
+
+            }
+
+        }
+
+
+
+        const nextViewId = viewIdForScope(nextProjectId, nextSessionId);
+
+        setProjectId(nextProjectId);
+
+        setProjectName(nextProjectName);
+
+        setSessionId(nextSessionId);
+
+        setSessionName(nextSessionName);
+
+        setViewId(nextViewId);
+
+    }, []);
+
     useEffect(() => {
 
         let cancelled = false;
 
 
 
-        (async () => {
-
-            // Intent: hydrate chat-rail nav from PersistentState after runtime bootstrap.
-
-            // Main reconciles missing ids; renderer resolves display names and drill-down view.
-
-            const scope = await loadDesktopScope();
-
-            if (cancelled) {
-
-                return;
-
-            }
-
-
-
-            let nextProjectId = scope.projectId;
-
-            let nextSessionId = scope.sessionId;
-
-            let nextProjectName: string | undefined;
-
-            let nextSessionName: string | undefined;
-
-
-
-            const projectsResult = await ipcProjectsList();
-
-            if (cancelled) {
-
-                return;
-
-            }
-
-            const projects = projectsResult.ok ? projectsResult.data : [];
-
-
-
-            if (nextProjectId != null) {
-
-                const project = projects.find((p) => p.id === nextProjectId);
-
-                if (!project) {
-
-                    // Stored project no longer exists — fall back to project list.
-
-                    nextProjectId = undefined;
-
-                    nextSessionId = undefined;
-
-                } else {
-
-                    nextProjectName = project.name;
-
-                }
-
-            }
-
-
-
-            if (nextProjectId != null && nextSessionId != null) {
-
-                const sessionsResult = await ipcSessionsListByProject({
-
-                    projectId: nextProjectId,
-
-                });
-
-                if (cancelled) {
-
-                    return;
-
-                }
-
-                const sessions = sessionsResult.ok ? sessionsResult.data : [];
-
-                const session = sessions.find((s) => s.id === nextSessionId);
-
-                if (!session) {
-
-                    // Stored session missing — stay on sessions list for the project.
-
-                    nextSessionId = undefined;
-
-                } else {
-
-                    nextSessionName = session.title ?? coreT({key: "ui.nav.untitled_session"});
-
-                }
-
-            }
-
-
-
-            const nextViewId = viewIdForScope(nextProjectId, nextSessionId);
-
-            setProjectId(nextProjectId);
-
-            setProjectName(nextProjectName);
-
-            setSessionId(nextSessionId);
-
-            setSessionName(nextSessionName);
-
-            setViewId(nextViewId);
-
-        })().catch(() => {
+        void hydrateNavScope(() => cancelled).catch(() => {
 
             // Scope hydration failure is non-fatal; user stays on default projects view.
 
@@ -751,7 +749,7 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
 
         };
 
-    }, []);
+    }, [hydrateNavScope]);
 
 
 
@@ -964,7 +962,7 @@ export function useShellNav(): ShellNavContextValue {
 
     if (!ctx) {
 
-        // nm-throw: keep — UI 错误边界语义：Context hook 缺 Provider 属渲染期编程护栏（React 惯例 throw）。
+        // nm-throw: keep — 与 React ErrorBoundary 机制的真边界：Context hook 缺 Provider 属渲染期编程错误，React 组件没有失败返回值可走、ErrorBoundary 只以 throw 报错；依赖它的是组件树上层的 ErrorBoundary（接住后展示可读文案而非白屏）
 
         throw new Error("useShellNav must be used within ShellNavProvider");
 

@@ -98,12 +98,11 @@ export function PreviewPane() {
             return;
         }
         let cancelled = false;
-        void (async () => {
-            const result = await ipcVfsResolveRoot({ scope: "sessionWorkplace", projectId, sessionId });
+        void ipcVfsResolveRoot({ scope: "sessionWorkplace", projectId, sessionId }).then((result) => {
             if (!cancelled && result.ok) {
                 setSessionWorkplaceRoot(result.data.rootPath);
             }
-        })();
+        });
         return () => {
             cancelled = true;
         };

@@ -98,6 +98,17 @@ export function FetchModelsModal({
         }
     }, [providerId]);
 
+    /** 中止进行中的 models 拉取；bridge 不可用时静默，复位取消态让用户可再点。 */
+    const cancelRequest = useCallback(async (): Promise<void> => {
+        try {
+            await ipcRunAbort({ kind: "models", id: providerId });
+        } catch {
+            // IPC bridge 不可用时保持 loading，用户可再次点击取消。
+        } finally {
+            setCancelling(false);
+        }
+    }, [providerId]);
+
     useEffect(() => {
         if (!open) {
             return;
@@ -178,15 +189,7 @@ export function FetchModelsModal({
                             return;
                         }
                         setCancelling(true);
-                        void (async () => {
-                            try {
-                                await ipcRunAbort({ kind: "models", id: providerId });
-                            } catch {
-                                // IPC bridge 不可用时保持 loading，用户可再次点击取消。
-                            } finally {
-                                setCancelling(false);
-                            }
-                        })();
+                        void cancelRequest();
                     }}
                 >
                     {settingsTranslator({ key: "settings.long_task.cancel" })}

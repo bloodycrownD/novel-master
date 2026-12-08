@@ -60,26 +60,27 @@ export function SkillDetailView({ nav }: { nav: SettingsNavHandle }) {
     const domain = ref?.domain ?? "global";
     const listRequest = domain === "global" ? { domain: "global" as const } : { domain: "project" as const, projectId: ref?.projectId };
 
+    const resolveVisiblePath = useCallback(async (isCancelled: () => boolean): Promise<void> => {
+        const root = await ipcVfsResolveRoot({ scope: "skills", skillDomain: domain, projectId: ref?.projectId });
+        if (!root.ok || isCancelled()) {
+            return;
+        }
+        const joined = await ipcVfsPath({ op: "join", base: root.data.rootPath, segments: [selected] });
+        if (!isCancelled() && joined.ok && joined.data.path != null) {
+            setVisiblePath(joined.data.path);
+        }
+    }, [ref, domain, selected]);
     useEffect(() => {
         if (ref == null) {
             setVisiblePath("");
             return;
         }
         let cancelled = false;
-        void (async () => {
-            const root = await ipcVfsResolveRoot({ scope: "skills", skillDomain: domain, projectId: ref.projectId });
-            if (!root.ok || cancelled) {
-                return;
-            }
-            const joined = await ipcVfsPath({ op: "join", base: root.data.rootPath, segments: [selected] });
-            if (!cancelled && joined.ok && joined.data.path != null) {
-                setVisiblePath(joined.data.path);
-            }
-        })();
+        void resolveVisiblePath(() => cancelled);
         return () => {
             cancelled = true;
         };
-    }, [ref, domain, selected]);
+    }, [ref, domain, selected, resolveVisiblePath]);
 
     const reloadFiles = useCallback(async () => {
         if (ref == null) {

@@ -19,12 +19,10 @@ import { VfsRuntimeFactory } from "@novel-master/core/factory";
 import { type VfsService } from "@novel-master/core/service/vfs";
 import { SkspFactory } from "@novel-master/core/factory";
 import { SkspRegistry } from "@novel-master/core/driver/sksp";
-import { DesktopDb } from "./connection.js";
-import { DesktopDbPath } from "./resolve-db-path.js";
+import { DesktopDb, DesktopDbPath, type DesktopNovelMasterRuntime } from "./desktop-runtime-singleton.js";
 import { LlmFetchSetup } from "./setup-llm-fetch.js";
 import type { AppError } from "@novel-master/core/common";
 import { Result } from "@novel-master/core/common";
-import type { DesktopNovelMasterRuntime } from "./types.js";
 
 // nm-style 注记：文件名 create- 动词前缀，按内容主体起名（DesktopRuntimeFactory，镜像 mobile 的 MobileRuntimeFactory）。
 export namespace DesktopRuntimeFactory {
@@ -206,3 +204,4 @@ export namespace DesktopRuntimeFactory {
         });
     }
 }
+

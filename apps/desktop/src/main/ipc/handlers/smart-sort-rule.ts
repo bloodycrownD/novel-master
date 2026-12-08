@@ -36,8 +36,8 @@ import { IpcResults } from "../ipc-result.js";
 /** 根目录导出的备用名：项目已删除或域无 projectId 时使用（原 smart-sort-rule-yaml.service 内联携带）。 */
 const EXPORT_FILE_NAME = "smart-sort-rules.yaml";
 
-export namespace SmartSortRule {
-    export async function list(): Promise<IpcResult<SmartSortRuleDto[]>> {
+export const SmartSortRule = {
+    async list(): Promise<IpcResult<SmartSortRuleDto[]>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -45,9 +45,9 @@ export namespace SmartSortRule {
             const rt = built.value;
             return Result.ok((await rt.smartSortRule.listRules()) as SmartSortRuleDto[]);
         });
-    }
+    },
 
-    export async function create(req: SmartSortRuleCreateRequest): Promise<IpcResult<SmartSortRuleDto>> {
+    async create(req: SmartSortRuleCreateRequest): Promise<IpcResult<SmartSortRuleDto>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -64,9 +64,9 @@ export namespace SmartSortRule {
             const rule = await rt.smartSortRule.createRule(patch);
             return rule.map((value) => value as SmartSortRuleDto);
         });
-    }
+    },
 
-    export async function update(req: SmartSortRuleUpdateRequest): Promise<IpcResult<SmartSortRuleDto>> {
+    async update(req: SmartSortRuleUpdateRequest): Promise<IpcResult<SmartSortRuleDto>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -75,9 +75,9 @@ export namespace SmartSortRule {
             const rule = await rt.smartSortRule.updateRule(req.ruleId, req.patch);
             return rule.map((value) => value as SmartSortRuleDto);
         });
-    }
+    },
 
-    export async function remove(req: SmartSortRuleIdRequest): Promise<IpcResult<void>> {
+    async remove(req: SmartSortRuleIdRequest): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -85,9 +85,9 @@ export namespace SmartSortRule {
             const rt = built.value;
             return rt.smartSortRule.deleteRule(req.ruleId);
         });
-    }
+    },
 
-    export async function deleteBatch(req: SmartSortRuleDeleteBatchRequest): Promise<IpcResult<void>> {
+    async deleteBatch(req: SmartSortRuleDeleteBatchRequest): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -95,9 +95,9 @@ export namespace SmartSortRule {
             const rt = built.value;
             return rt.smartSortRule.deleteBatch(req.ruleIds);
         });
-    }
+    },
 
-    export async function setEnabled(req: SmartSortRuleSetEnabledRequest): Promise<IpcResult<SmartSortRuleDto>> {
+    async setEnabled(req: SmartSortRuleSetEnabledRequest): Promise<IpcResult<SmartSortRuleDto>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -106,9 +106,9 @@ export namespace SmartSortRule {
             const rule = await rt.smartSortRule.setEnabled(req.ruleId, req.enabled);
             return rule.map((value) => value as SmartSortRuleDto);
         });
-    }
+    },
 
-    export async function setEnabledBatch(req: SmartSortRuleSetEnabledBatchRequest): Promise<IpcResult<void>> {
+    async setEnabledBatch(req: SmartSortRuleSetEnabledBatchRequest): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -117,9 +117,9 @@ export namespace SmartSortRule {
             await rt.smartSortRule.setEnabledBatch(req.ruleIds, req.enabled);
             return Result.ok(undefined);
         });
-    }
+    },
 
-    export async function move(req: SmartSortRuleMoveRequest): Promise<IpcResult<SmartSortRuleDto[]>> {
+    async move(req: SmartSortRuleMoveRequest): Promise<IpcResult<SmartSortRuleDto[]>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -128,9 +128,9 @@ export namespace SmartSortRule {
             const rules = await rt.smartSortRule.moveRule(req.ruleId, req.to);
             return rules.map((value) => value as SmartSortRuleDto[]);
         });
-    }
+    },
 
-    export async function reorder(req: SmartSortRuleReorderRequest): Promise<IpcResult<SmartSortRuleDto[]>> {
+    async reorder(req: SmartSortRuleReorderRequest): Promise<IpcResult<SmartSortRuleDto[]>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -139,9 +139,9 @@ export namespace SmartSortRule {
             const rules = await rt.smartSortRule.reorderRules(req.orderedIds);
             return rules.map((value) => value as SmartSortRuleDto[]);
         });
-    }
+    },
 
-    export async function resetDefaults(): Promise<IpcResult<void>> {
+    async resetDefaults(): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -150,7 +150,7 @@ export namespace SmartSortRule {
             await rt.smartSortRule.resetDefaults();
             return Result.ok(undefined);
         });
-    }
+    },
 
     /**
    * 正则匹配测试（fix ②：替代旧排序预览）：直调 core 纯函数，不走 runtime。
@@ -158,7 +158,7 @@ export namespace SmartSortRule {
    * string，翻译发生在 IPC 边界（main 侧 coreT），renderer 直接渲染。非法正则
    * 是合法测试结局：data 内联 ok:false + error，不升格为 IPC 错误。
    */
-    export async function match(req: SmartSortRuleMatchRequest): Promise<IpcResult<SmartSortRuleMatchResultDto>> {
+    async match(req: SmartSortRuleMatchRequest): Promise<IpcResult<SmartSortRuleMatchResultDto>> {
         return IpcResults.from(async (): Promise<Result<SmartSortRuleMatchResultDto, AppError>> => {
             const result = SmartSortParts.matchPattern(req.pattern, req.flags, req.text, req.captureKind ?? "smart");
             if (!result.ok) return Result.ok({ ok: false as const, error: result.error });
@@ -167,9 +167,9 @@ export namespace SmartSortRule {
                 matches: result.matches.map((m) => ({ ...m, tuple: m.tuple == null ? null : coreT(m.tuple) })),
             });
         });
-    }
+    },
 
-    export async function exportYaml(): Promise<IpcResult<SmartSortRuleYamlExportResult>> {
+    async exportYaml(): Promise<IpcResult<SmartSortRuleYamlExportResult>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -180,9 +180,9 @@ export namespace SmartSortRule {
             const yaml = SerializationStringifyText.stringify(doc, "yaml");
             return Result.ok(await YamlShared.exportWithDialog(yaml, EXPORT_FILE_NAME, BrowserWindow.getFocusedWindow()));
         });
-    }
+    },
 
-    export async function importYaml(): Promise<IpcResult<SmartSortRuleYamlImportResult>> {
+    async importYaml(): Promise<IpcResult<SmartSortRuleYamlImportResult>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -210,5 +210,5 @@ export namespace SmartSortRule {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
-}
+    },
+} as const;

@@ -20,7 +20,7 @@ import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { Vfs } from "../src/main/ipc/handlers/vfs.js";
-import type { DesktopNovelMasterRuntime } from "../src/main/runtime/types.js";
+import type { DesktopNovelMasterRuntime } from "../src/main/runtime/desktop-runtime-singleton.js";
 import type { WorkplaceService } from "@novel-master/core/service/workplace";
 import { AppError, Result } from "@novel-master/core/common";
 import {
@@ -324,3 +324,4 @@ describe("VfsRoots 反推下沉后的主进程口径（行为不变六处的锁�
         }
     });
 });
+

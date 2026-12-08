@@ -28,22 +28,25 @@ const seamsState = {
     defaultPromise: null as Promise<AppInfoSeams> | null,
 };
 
+/** 默认 seam 装配：动态 import electron 与 update-check.service（懒加载，避免模块加载期拉起 electron app）后拼装平台实现。 */
+async function buildDefaultSeams(): Promise<AppInfoSeams> {
+    const [{ app, shell }, { UpdateCheckService }] = await Promise.all([import("electron"), import("../../services/update-check.service.js")]);
+    return {
+        getVersion: () => app.getVersion(),
+        getName: () => app.getName(),
+        getPlatform: () => process.platform,
+        runUpdateCheck: UpdateCheckService.run,
+        openExternal: (url) => shell.openExternal(url),
+    };
+}
+
 export const AppInfo = {
     async getSeams(): Promise<AppInfoSeams> {
         if (seamsState.override) {
             return seamsState.override;
         }
         if (!seamsState.defaultPromise) {
-            seamsState.defaultPromise = (async () => {
-                const [{ app, shell }, { UpdateCheckService }] = await Promise.all([import("electron"), import("../../services/update-check.service.js")]);
-                return {
-                    getVersion: () => app.getVersion(),
-                    getName: () => app.getName(),
-                    getPlatform: () => process.platform,
-                    runUpdateCheck: UpdateCheckService.run,
-                    openExternal: (url) => shell.openExternal(url),
-                };
-            })();
+            seamsState.defaultPromise = buildDefaultSeams();
         }
         return seamsState.defaultPromise;
     },
@@ -67,8 +70,8 @@ export const AppInfo = {
             openExternal:
                 overrides.openExternal ??
                 (async () => {
-                    // nm-throw: keep — 测试 seam 未配置属编程错误（用例忘了覆盖），必须显式炸掉而不是静默给默认值；
-                    // openExternal 契约是 Promise<void>，失败只有 reject 通道（平台强制 P3 家族）。
+                    // nm-throw: keep — 本项目测试 seam 约定：AppInfoSeams.openExternal 未被测试覆盖属编程错误（用例忘了覆盖），必须显式炸掉而不是静默给默认值；
+                    // 契约是 Promise<void>，失败只有 reject 通道，依赖方是 AppInfo.openExternal 的 catch（转 IPC 错误 payload）。
                     throw new Error("openExternal not configured for tests");
                 }),
         };

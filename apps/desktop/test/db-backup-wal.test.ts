@@ -16,9 +16,9 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { TdbcOpen } from "@novel-master/core/driver/tdbc";
 import { DbBackupService } from "../src/main/services/db-backup.service.js";
-import { DesktopDb } from "../src/main/runtime/connection.js";
+import { DesktopDb } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
-import { DesktopDbPath } from "../src/main/runtime/resolve-db-path.js";
+import { DesktopDbPath } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { setupDesktopDbTestEnv, teardownDesktopDbTestEnv } from "./desktop-db-test-env.js";
 
 describe("desktop 备份 WAL（Step 11a）", () => {
@@ -143,3 +143,4 @@ describe("desktop 备份 WAL（Step 11a）", () => {
         assert.deepEqual(live.map((row) => row.v), ["in-wal", "after-snapshot"], "活动库应为导入的备份");
     });
 });
+

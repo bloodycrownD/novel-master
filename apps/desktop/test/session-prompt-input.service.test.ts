@@ -21,7 +21,7 @@ import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
-import type { DesktopNovelMasterRuntime } from "../src/main/runtime/types.js";
+import type { DesktopNovelMasterRuntime } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { SessionPromptInputService } from "../src/main/services/session-prompt-input.service.js";
 import {
     setupDesktopDbTestEnv,
@@ -498,3 +498,4 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         assert.equal(previewBundle.ctx.messages.length, 1);
     });
 });
+

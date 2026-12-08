@@ -17,7 +17,7 @@ import { Result } from "@novel-master/core/common";
 import { Path } from "@novel-master/core/common";
 import { CloudSyncService } from "../src/main/services/cloud-sync.service.js";
 import { CloudSync } from "../src/main/ipc/handlers/cloud-sync.js";
-import { DesktopDbPath } from "../src/main/runtime/resolve-db-path.js";
+import { DesktopDbPath } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { setupDesktopDbTestEnv, teardownDesktopDbTestEnv } from "./desktop-db-test-env.js";
 
 const PREFIX = "novel-master/sync/";
@@ -96,3 +96,4 @@ describe("cloud-sync push 的导出失败（T-WAL-sync）", () => {
         }
     });
 });
+

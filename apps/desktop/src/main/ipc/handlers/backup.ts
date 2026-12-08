@@ -16,7 +16,7 @@ import { AppError, type Outcome } from "@novel-master/core/common";
 import { BrowserWindow } from "electron";
 import type { BackupExportResult, BackupImportResult, IpcResult } from "../../../../shared/ipc-types.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
-import type { DesktopNovelMasterRuntime } from "../../runtime/types.js";
+import type { DesktopNovelMasterRuntime } from "../../runtime/desktop-runtime-singleton.js";
 import { DbBackupService } from "../../services/db-backup.service.js";
 import { maintenanceBusy } from "../../services/db-maintenance-busy.js";
 import { FormatIpcError } from "../format-ipc-error.js";
@@ -95,3 +95,4 @@ export const Backup = {
         return { kind: "completed", value: result.value };
     },
 } as const;
+

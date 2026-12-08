@@ -16,9 +16,9 @@ import { AbortError } from "@novel-master/core/common";
 import { S3ObjectStorage } from "@novel-master/cloud-sync-driver-s3";
 import type { S3StorageConfig } from "@novel-master/cloud-sync-driver-s3";
 import { HeadBucketCommand, ListObjectsV2Command, S3Client, type S3ClientConfig } from "@aws-sdk/client-s3";
-import type { DesktopNovelMasterRuntime } from "../runtime/types.js";
+import type { DesktopNovelMasterRuntime } from "../runtime/desktop-runtime-singleton.js";
 import { Concurrency, Path } from "@novel-master/core/common";
-import { agentActivity } from "../runtime/agent-activity.js";
+import { agentActivityService as agentActivity } from "@novel-master/core/service/agent";
 import { maintenanceBusy } from "./db-maintenance-busy.js";
 import { CloudSyncConfigStore, type CloudSyncConfigDto, type CloudSyncLocalMeta } from "./cloud-sync-config.store.js";
 
@@ -424,10 +424,10 @@ class DesktopCloudSyncService {
             exportSnapshotToPath: async (destPath: string) => {
                 const { DbBackupService } = await import("./db-backup.service.js");
                 const exported = await DbBackupService.exportToPath(runtime, destPath);
-                // nm-throw: keep — 平台强制：DbSyncPort.exportSnapshotToPath 无返回通道；checkpoint 未完成时导出以 failed 返回且不产出文件，
-                // 不抛会让协调器对不存在的文件 stat、报成 ENOENT。
+                // nm-throw: keep — 本项目 core 端口契约：DbSyncPort.exportSnapshotToPath 无返回通道（只有 throw 一条异常通道）；checkpoint 未完成时导出以 failed 返回且不产出文件，
+                // 不抛会让依赖方 core 协调器对不存在的文件 stat、报成 ENOENT。
                 if (exported.kind === "failed") throw exported.error;
-                if (exported.kind !== "completed") throw AbortError.create(); // nm-throw: keep — 平台强制——DbSyncPort.exportSnapshotToPath 无返回通道，取消只能以 AbortError 抛给协调器收编
+                if (exported.kind !== "completed") throw AbortError.create(); // nm-throw: keep — 本项目 core 端口契约——DbSyncPort.exportSnapshotToPath 无返回通道，取消只能以 AbortError 抛给依赖方 core 协调器收编
             },
             importSnapshot: async (bytes: Uint8Array) => {
                 const { DbBackupService } = await import("./db-backup.service.js");
@@ -495,12 +495,12 @@ const storageOverrideSlot = { current: undefined as ObjectStoragePort | undefine
 /** 单例槽（模块内 holder，对象管理）：与 runtime 同寿命，换代时整槽重建（见上）。 */
 const serviceSlot = { current: undefined as DesktopCloudSyncService | undefined };
 
-export namespace CloudSyncService {
-    export function setStorageOverrideForTest(storage: ObjectStoragePort | null): void {
+export const CloudSyncService = {
+    setStorageOverrideForTest(storage: ObjectStoragePort | null): void {
         storageOverrideSlot.current = storage ?? undefined;
-    }
+    },
 
-    export async function get(): Promise<Result<DesktopCloudSyncService, AppError>> {
+    async get(): Promise<Result<DesktopCloudSyncService, AppError>> {
         const { DesktopRuntimeSingleton } = await import("../runtime/desktop-runtime-singleton.js");
         const built = await DesktopRuntimeSingleton.get();
         if (!built.ok) return Result.err(built.error);
@@ -509,12 +509,13 @@ export namespace CloudSyncService {
             serviceSlot.current = new DesktopCloudSyncService(runtime);
         }
         return Result.ok(serviceSlot.current);
-    }
+    },
 
     /** 测试用：重置单例与忙碌状态 */
-    export function resetForTest(): void {
+    resetForTest(): void {
         serviceSlot.current = undefined;
         syncBusy.resetForTest();
         storageOverrideSlot.current = undefined;
-    }
-}
+    },
+} as const;
+

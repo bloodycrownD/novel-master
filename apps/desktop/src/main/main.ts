@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { ChatParts } from "@novel-master/core/service/chat";
 import { LogFactory } from "@novel-master/core/common";
 import { DesktopLogSink } from "./log/desktop-log-sink.js";
-import { DesktopDb } from "./runtime/connection.js";
+import { DesktopDb } from "./runtime/desktop-runtime-singleton.js";
 import { AppIcon } from "./runtime/resolve-app-icon.js";
 import { Agent } from "./ipc/handlers/agent.js";
 import { EventBusForwarder } from "./ipc/forward-event-bus.js";
@@ -212,3 +212,4 @@ app.on("before-quit", (event) => {
     const closeTimeout = new Promise<undefined>((resolve) => setTimeout(resolve, MCP_QUIT_CLOSE_TIMEOUT_MS));
     void Promise.race([runtime.mcp.connectionManager.closeAll(), closeTimeout]).finally(() => app.quit());
 });
+

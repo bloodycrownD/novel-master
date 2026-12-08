@@ -14,7 +14,7 @@ import type { Outcome } from "@novel-master/core/common";
 import type { IpcResult, UsageStatsBucketDto, UsageStatsQueryRequest, UsageStatsQueryResponse } from "../../../../shared/ipc-types.js";
 import { AppError } from "@novel-master/core/common";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
-import type { DesktopNovelMasterRuntime } from "../../runtime/types.js";
+import type { DesktopNovelMasterRuntime } from "../../runtime/desktop-runtime-singleton.js";
 import { FormatIpcError } from "../format-ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
 import { RunScope } from "../run-scope.js";
@@ -199,3 +199,4 @@ export const UsageStats = {
         }
     },
 } as const;
+

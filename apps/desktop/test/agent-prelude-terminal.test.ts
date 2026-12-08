@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { afterEach, describe, it } from "node:test";
-import { agentActivity } from "../src/main/runtime/agent-activity.js";
+import { agentActivityService as agentActivity } from "@novel-master/core/service/agent";
 
 // 必须在动态 import agent.ts 之前注册 hook，否则真实模块已加载、mock 不生效。
 register(
@@ -209,3 +209,4 @@ describe("r3-run-1/2 desktop main run 登记收口", () => {
         await waitForBackgroundFinally();
     });
 });
+

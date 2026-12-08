@@ -19,12 +19,12 @@ import { AppError, type Outcome } from "@novel-master/core/common";
 import { Errors } from "@novel-master/core/common";
 import { Result, type Interrupt } from "@novel-master/core/common";
 import { BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
-import { DesktopDb } from "../runtime/connection.js";
+import { DesktopDb } from "../runtime/desktop-runtime-singleton.js";
 import { DesktopRuntimeSingleton } from "../runtime/desktop-runtime-singleton.js";
-import { DesktopDbPath } from "../runtime/resolve-db-path.js";
-import { agentActivity } from "../runtime/agent-activity.js";
+import { DesktopDbPath } from "../runtime/desktop-runtime-singleton.js";
+import { agentActivityService as agentActivity } from "@novel-master/core/service/agent";
 import { maintenanceBusy } from "./db-maintenance-busy.js";
-import type { DesktopNovelMasterRuntime } from "../runtime/types.js";
+import type { DesktopNovelMasterRuntime } from "../runtime/desktop-runtime-singleton.js";
 import { LogFactory } from "@novel-master/core/common";
 
 const log = LogFactory.create("desktop.db-backup");
@@ -62,13 +62,13 @@ const fsOps: {
     open: openFileHandle,
 };
 
-export namespace DbBackupService {
+export const DbBackupService = {
     /** 测试缝：替换 fs 操作实现。测试负责在 finally 恢复原实现。 */
-    export function setFsOpsForTest(ops: Partial<typeof fsOps> | null): void {
+    setFsOpsForTest(ops: Partial<typeof fsOps> | null): void {
         fsOps.copyFile = ops?.copyFile ?? copyFile;
         fsOps.unlink = ops?.unlink ?? unlink;
         fsOps.open = ops?.open ?? openFileHandle;
-    }
+    },
 
     /**
    * 将数据库导出到指定路径（checkpoint → 拷贝 → 清除服务商三表），无文件对话框。
@@ -80,7 +80,7 @@ export namespace DbBackupService {
    * 最外层流程（备份导入 / 云同步 pull）另持一枚令牌、在 rebootstrap 完成
    * 之后 release，含重建窗口的完整互斥。计数语义下嵌套调用互不提前清位。
    */
-    export async function exportToPath(runtime: DesktopNovelMasterRuntime, destPath: string, checkpoint?: () => Interrupt | null): Promise<Outcome<void>> {
+    async exportToPath(runtime: DesktopNovelMasterRuntime, destPath: string, checkpoint?: () => Interrupt | null): Promise<Outcome<void>> {
         maintenanceBusy.acquire();
         try {
             // return await（非裸 return）：async try-finally 里裸 return promise 的 finally 先于 settle 执行，release 会提前放行 busy。
@@ -88,21 +88,21 @@ export namespace DbBackupService {
         } finally {
             maintenanceBusy.release();
         }
-    }
+    },
 
     /** 删掉主库旁残留的 `-wal`/`-shm`：它们属于被覆盖前的旧库，留着会让新库按旧日志恢复。 */
-    async function removeJournalSidecars(dbPath: string): Promise<void> {
+    async removeJournalSidecars(dbPath: string): Promise<void> {
         for (const suffix of ["-wal", "-shm"]) {
             try {
                 await fsOps.unlink(`${dbPath}${suffix}`);
             } catch (error) {
                 const enoent = typeof error === "object" && error != null && "code" in error && error.code === "ENOENT";
                 // ENOENT = 本来就没有这个 sidecar，不算失败。
-                // nm-throw: keep — 平台契约——非 ENOENT 的删除失败必须中断导入链路（残留 -wal 会让新库按旧日志恢复），错误只有 throw 一条通道送进 replaceLiveDatabase 的回滚 catch。
+                // nm-throw: keep — 本项目导入链路约定——非 ENOENT 的删除失败必须中断导入链路（残留 -wal 会让新库按旧日志恢复）；removeJournalSidecars 返回类型无 Result 通道，错误只有 throw 一条通道送进依赖方 replaceLiveDatabase 的回滚 catch。
                 if (!enoent) throw error;
             }
         }
-    }
+    },
 
     /**
    * 「关连接 → 备份 → 覆盖 → 恢复三表」的危险动作链，两条导入路径共用。
@@ -118,12 +118,12 @@ export namespace DbBackupService {
    *   **②覆盖失败且回滚成功** ⇒ 冗余，finally 删掉；**③覆盖成功但三表恢复失败**
    *   ⇒ 同样保留（CR-F01：此时 bak 是磁盘上唯一一份含未同步本地改动的旧库，
    *   删掉即无声丢数据），并把路径写进错误文案。
-   *   unlink 本身仍可吞但留 console.error 痕迹。
+   *   unlink 本身仍可吞但留 log.error 痕迹（desktop 日志走 LogFactory）。
    *
    * @param replace 覆盖动作：FromPath 走 copyFile，FromBytes 走 writeFile。
    * @param providerSnapshot 覆盖前 dump 的本机服务商三表。
    */
-    async function replaceLiveDatabase(replace: (dbPath: string) => Promise<void>, providerSnapshot: ProviderTableSnapshot): Promise<Result<void, AppError>> {
+    async replaceLiveDatabase(replace: (dbPath: string) => Promise<void>, providerSnapshot: ProviderTableSnapshot): Promise<Result<void, AppError>> {
         const dbPath = DesktopDbPath.resolve();
         const bakPath = `${dbPath}.nmbackup.bak`;
 
@@ -152,7 +152,7 @@ export namespace DbBackupService {
                 bakCreated = true;
             }
             await replace(dbPath);
-            await removeJournalSidecars(dbPath);
+            await DbBackupService.removeJournalSidecars(dbPath);
             databaseReplaced = true;
 
             // 短连接打开 live DB，仅用于导入后恢复本机服务商三表（不跑 bootstrap）。
@@ -205,7 +205,7 @@ export namespace DbBackupService {
             }
         }
         return Result.ok(undefined);
-    }
+    },
 
     /**
    * 从本地快照文件导入数据库（路径级校验 → close → cp 替换 → restore），无对话框与 rebootstrap。
@@ -215,7 +215,7 @@ export namespace DbBackupService {
    * + 覆盖库文件」窗口；最外层流程在 rebootstrap 完成之后 release（见
    * backup.ts / cloud-sync.ts 调用路径），含重建窗口的完整互斥。
    */
-    export async function importFromPath(srcPath: string): Promise<Result<DbImportOutcome, AppError>> {
+    async importFromPath(srcPath: string): Promise<Result<DbImportOutcome, AppError>> {
         maintenanceBusy.acquire();
         try {
             // 路径级校验：只读前 16 字节确认 SQLite 魔数，不整包读入。禁止 `readFile(path, enc, 16)`
@@ -236,22 +236,22 @@ export namespace DbBackupService {
             const liveConn = await DesktopDb.get();
             const providerSnapshot = await MaintenanceService.readProviderSnapshot(liveConn);
 
-            const replaced = await replaceLiveDatabase((dbPath) => fsOps.copyFile(srcPath, dbPath), providerSnapshot);
+            const replaced = await DbBackupService.replaceLiveDatabase((dbPath) => fsOps.copyFile(srcPath, dbPath), providerSnapshot);
             if (!replaced.ok) return Result.err(replaced.error);
         } finally {
             maintenanceBusy.release();
         }
         return Result.ok({ databaseReplaced: true, providerTablesRestored: true });
-    }
+    },
 
     /**
    * 从内存中的备份字节导入数据库（dump → close → replace → restore），无对话框与 rebootstrap。
    * 调用方须在 `databaseReplaced === true` 时执行 rebootstrap，再记账、最后放互斥令牌。
    *
-   * ic-20：busy 为计数/令牌配对——同 {@link importFromPath}。
+   * ic-20：busy 为计数/令牌配对——同 {@link DbBackupService.importFromPath}。
    */
     // nm-style: keep-local — db-backup-busy.test 直引断言字节导入的互斥令牌语义（3 个调用点）；内联会破坏测试锁名。
-    export async function importFromBytes(bytes: Uint8Array): Promise<Result<DbImportOutcome, AppError>> {
+    async importFromBytes(bytes: Uint8Array): Promise<Result<DbImportOutcome, AppError>> {
         maintenanceBusy.acquire();
         try {
             // 内存态校验：bytes 已在堆上，不涉及整包读盘。失败沿 Result.err（同 FromPath 口径）。
@@ -261,13 +261,13 @@ export namespace DbBackupService {
             const liveConn = await DesktopDb.get();
             const providerSnapshot = await MaintenanceService.readProviderSnapshot(liveConn);
 
-            const replaced = await replaceLiveDatabase((dbPath) => writeFile(dbPath, bytes), providerSnapshot);
+            const replaced = await DbBackupService.replaceLiveDatabase((dbPath) => writeFile(dbPath, bytes), providerSnapshot);
             if (!replaced.ok) return Result.err(replaced.error);
         } finally {
             maintenanceBusy.release();
         }
         return Result.ok({ databaseReplaced: true, providerTablesRestored: true });
-    }
+    },
 
     /**
    * 只负责「Agent 守卫 + 原生保存对话框」：返回目标路径（用户取消返回 `null`）。
@@ -275,7 +275,7 @@ export namespace DbBackupService {
    * 单独拆出是取消策略表的硬要求：备份导出的取消 scope **必须在对话框 resolve
    * 之后才创建**（对话框期间的 abort 不承诺生效），300s deadline 也只覆盖 copy 段。
    */
-    export async function pickExportPath(parentWindow?: BrowserWindow | null): Promise<Result<string | null, AppError>> {
+    async pickExportPath(parentWindow?: BrowserWindow | null): Promise<Result<string | null, AppError>> {
         if (agentActivity.isActive()) {
             return Result.err(new AppError("AGENT_BUSY", { detail: "Agent 运行中，请稍后再导出数据库" }));
         }
@@ -289,20 +289,20 @@ export namespace DbBackupService {
             return Result.ok(null);
         }
         return Result.ok(result.filePath);
-    }
+    },
 
     // nm-style: keep-local — db-backup-export-dialog.test 直引断言导出对话框编排（3 个调用点）；内联会破坏测试锁名。
-    export async function exportWithDialog(runtime: DesktopNovelMasterRuntime, parentWindow?: BrowserWindow | null): Promise<Result<"saved" | "cancelled", AppError>> {
-        const picked = await pickExportPath(parentWindow);
+    async exportWithDialog(runtime: DesktopNovelMasterRuntime, parentWindow?: BrowserWindow | null): Promise<Result<"saved" | "cancelled", AppError>> {
+        const picked = await DbBackupService.pickExportPath(parentWindow);
         if (!picked.ok) return Result.err(picked.error);
         if (picked.value == null) return Result.ok("cancelled");
 
-        const exported = await exportToPath(runtime, picked.value);
+        const exported = await DbBackupService.exportToPath(runtime, picked.value);
         if (exported.kind === "failed") return Result.err(exported.error);
         return Result.ok(exported.kind === "completed" ? "saved" : "cancelled");
-    }
+    },
 
-    export async function importWithDialog(parentWindow?: BrowserWindow | null): Promise<Result<"imported" | "cancelled", AppError>> {
+    async importWithDialog(parentWindow?: BrowserWindow | null): Promise<Result<"imported" | "cancelled", AppError>> {
         if (agentActivity.isActive()) {
             return Result.err(new AppError("AGENT_BUSY", { detail: "Agent 运行中，请稍后再导入数据库" }));
         }
@@ -318,8 +318,9 @@ export namespace DbBackupService {
         // 走路径级导入：整包 readFile 会把 200MB 级备份拉进 Node 堆，
         // 且与 mobile（pick 到本地路径 → FromPath）的形态不一致。
         // 返回类型不变（Result："imported" | "cancelled"），调用方 handlers/backup.ts 同步适配。
-        const imported = await importFromPath(pickedPath);
+        const imported = await DbBackupService.importFromPath(pickedPath);
         if (!imported.ok) return Result.err(imported.error);
         return Result.ok("imported");
-    }
-}
+    },
+} as const;
+

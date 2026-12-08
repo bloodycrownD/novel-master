@@ -6,7 +6,7 @@ import { IPC_CHANNELS } from "../../../shared/ipc-types.js";
 import { AppUi } from "./handlers/app-ui.js";
 import { Agent } from "./handlers/agent.js";
 import { RunAbort } from "./handlers/run-abort.js";
-import { agentActivity } from "../runtime/agent-activity.js";
+import { agentActivityService as agentActivity } from "@novel-master/core/service/agent";
 import { Bootstrap } from "./handlers/bootstrap.js";
 import { CompactionIpc } from "./handlers/compaction.js";
 import { CompactionConditions } from "./handlers/compaction-conditions.js";
@@ -293,3 +293,4 @@ export const HandlerRegistry = {
         HandlerRegistry.bindNoArg(IPC_CHANNELS.APP_CHECK_FOR_UPDATES, AppInfo.checkForUpdates);
     },
 } as const;
+

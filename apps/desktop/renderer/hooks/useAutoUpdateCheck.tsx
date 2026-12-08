@@ -57,6 +57,54 @@ async function persistFailedCheck(): Promise<void> {
     await ipcAppUiSet(KEY_LAST_STATUS, "error");
 }
 
+/** 首屏后台更新检查：按开关与 snooze 决定是否检查，结果以 modal 呈现（错误/已最新/有更新）。 */
+async function runAutoUpdateCheck(setResultModal: (kind: UpdateCheckResultKind) => void, showUpdate: (data: UpdateCheckData) => void): Promise<void> {
+    const autoRes = await ipcAppUiGet(KEY_AUTO_CHECK);
+    const autoCheck = autoRes.ok ? autoRes.data !== "false" : true;
+    if (!autoCheck) return;
+
+    const snoozeUntil = await readSnoozeUntil();
+    const snoozed = isSnoozed(snoozeUntil);
+
+    let checkRes;
+    try {
+        checkRes = await ipcAppCheckForUpdates();
+    } catch {
+        await persistFailedCheck();
+        if (!snoozed) {
+            setResultModal("error");
+        }
+        return;
+    }
+    if (!checkRes.ok) {
+        await persistFailedCheck();
+        if (!snoozed) {
+            setResultModal("error");
+        }
+        return;
+    }
+    await persistSuccessfulCheck(checkRes.data);
+
+    if (checkRes.data.status === "up-to-date") {
+        if (!snoozed) {
+            setResultModal("up-to-date");
+        }
+        return;
+    }
+
+    if (checkRes.data.status !== "update-available") return;
+
+    const dismissedRes = await ipcAppUiGet(KEY_DISMISSED);
+    const dismissed = dismissedRes.ok ? dismissedRes.data : undefined;
+    if (dismissed === checkRes.data.remoteVersion) return;
+
+    const updateData = checkRes.data;
+    showToast(coreT({key: "ui.update.available_line", params: {version: updateData.remoteVersion}}), UPDATE_TOAST_MS, {
+        actionLabel: coreT({key: "ui.common.view"}),
+        onAction: () => showUpdate(updateData),
+    });
+}
+
 export function AutoUpdateCheckHost() {
     const ranRef = useRef(false);
     const [updateModal, setUpdateModal] = useState<UpdateCheckData | null>(null);
@@ -70,52 +118,7 @@ export function AutoUpdateCheckHost() {
         ranRef.current = true;
 
         const timer = setTimeout(() => {
-            void (async () => {
-                const autoRes = await ipcAppUiGet(KEY_AUTO_CHECK);
-                const autoCheck = autoRes.ok ? autoRes.data !== "false" : true;
-                if (!autoCheck) return;
-
-                const snoozeUntil = await readSnoozeUntil();
-                const snoozed = isSnoozed(snoozeUntil);
-
-                let checkRes;
-                try {
-                    checkRes = await ipcAppCheckForUpdates();
-                } catch {
-                    await persistFailedCheck();
-                    if (!snoozed) {
-                        setResultModal("error");
-                    }
-                    return;
-                }
-                if (!checkRes.ok) {
-                    await persistFailedCheck();
-                    if (!snoozed) {
-                        setResultModal("error");
-                    }
-                    return;
-                }
-                await persistSuccessfulCheck(checkRes.data);
-
-                if (checkRes.data.status === "up-to-date") {
-                    if (!snoozed) {
-                        setResultModal("up-to-date");
-                    }
-                    return;
-                }
-
-                if (checkRes.data.status !== "update-available") return;
-
-                const dismissedRes = await ipcAppUiGet(KEY_DISMISSED);
-                const dismissed = dismissedRes.ok ? dismissedRes.data : undefined;
-                if (dismissed === checkRes.data.remoteVersion) return;
-
-                const updateData = checkRes.data;
-                showToast(coreT({key: "ui.update.available_line", params: {version: updateData.remoteVersion}}), UPDATE_TOAST_MS, {
-                    actionLabel: coreT({key: "ui.common.view"}),
-                    onAction: () => setUpdateModal(updateData),
-                });
-            })();
+            void runAutoUpdateCheck(setResultModal, setUpdateModal);
         }, AUTO_CHECK_DELAY_MS);
 
         return () => clearTimeout(timer);

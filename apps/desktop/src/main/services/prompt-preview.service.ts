@@ -11,7 +11,7 @@ import { type PromptPreviewTurn, type PromptRenderContext, type PromptSkillIndex
 import { agentRulesService } from "@novel-master/core/service/agent";
 import { type AppError } from "@novel-master/core/common";
 import { Result } from "@novel-master/core/common";
-import type { DesktopNovelMasterRuntime } from "../runtime/types.js";
+import type { DesktopNovelMasterRuntime } from "../runtime/desktop-runtime-singleton.js";
 import { SessionPromptInputService } from "./session-prompt-input.service.js";
 
 interface PromptPreviewScope {
@@ -22,12 +22,12 @@ interface PromptPreviewScope {
 /** 与 core skill-tool 的 SKILL_TOOL_NAME 同值（core 未公开导出，本地常量）。 */
 const SKILL_TOOL_NAME = "skill";
 
-export namespace PromptPreviewService {
+export const PromptPreviewService = {
     /**
    * Desktop preview adapter：把 desktop runtime 适配到 core 的 prompt 组装与
    * `PromptBuilder.previewTurns`；失败沿用 core 的 `Result` 通道。
    */
-    export async function buildRealTurnsAdapter(runtime: DesktopNovelMasterRuntime, scope: PromptPreviewScope): Promise<Result<readonly PromptPreviewTurn[], AppError>> {
+    async buildRealTurnsAdapter(runtime: DesktopNovelMasterRuntime, scope: PromptPreviewScope): Promise<Result<readonly PromptPreviewTurn[], AppError>> {
         // 错误通道迁移五期：agentRulesService.resolveForProject 沿 Result 回传，Err 并进本函数通道。
         const resolvedAgent = await agentRulesService.resolveForProject(runtime, scope.projectId, scope.sessionId);
         if (!resolvedAgent.ok) return Result.err(resolvedAgent.error);
@@ -41,7 +41,7 @@ export namespace PromptPreviewService {
         if (bundle == null) {
             // 预览不传 shouldBail，弃权不可达——编程错误（error-matrix-final R3 后
             // buildAdapter 返回值含 null），按不变量破断言出。
-            // nm-throw: keep — 不变量破坏（预览固定不传 shouldBail，弃权分支代码写错才可达），按总纲走 AssertionError，不占产品码，由 IpcResults.from 的兜底转码收口
+            // nm-throw: keep — 本项目编程错误约定：不变量破坏（预览固定不传 shouldBail，弃权分支代码写错才可达），按总纲走 AssertionError，不占产品码，依赖方 IpcResults.from 的兜底转码收口
             throw new AssertionError("prompt preview 未传 shouldBail，弃权不应出现");
         }
         const { layout, ctx } = bundle;
@@ -89,5 +89,6 @@ export namespace PromptPreviewService {
         const turns = await PromptService.previewTurns(layout, previewCtx, turnOptions);
         if (!turns.ok) return Result.err(turns.error);
         return Result.ok(turns.value);
-    }
-}
+    },
+} as const;
+

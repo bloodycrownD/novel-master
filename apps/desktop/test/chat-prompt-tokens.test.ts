@@ -30,7 +30,7 @@ import {
     type PromptChatTokenUpdatedPayload,
 } from "../shared/ipc-types.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
-import type { DesktopNovelMasterRuntime } from "../src/main/runtime/types.js";
+import type { DesktopNovelMasterRuntime } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
 import { Messages } from "../src/main/ipc/handlers/messages.js";
@@ -685,3 +685,4 @@ describe("chat-prompt-tokens.service", () => {
     });
 
 });
+

@@ -22,8 +22,8 @@ import { LogFactory } from "@novel-master/core/common";
 
 const log = LogFactory.create("desktop.ipc.cloud-sync");
 
-export namespace CloudSync {
-    export async function getConfig(): Promise<IpcResult<CloudSyncConfigDto>> {
+export const CloudSync = {
+    async getConfig(): Promise<IpcResult<CloudSyncConfigDto>> {
         try {
             const serviceR = await CloudSyncService.get();
             // runtime 装配的已知失败沿 Result 到达（错误通道迁移七期），就地转码。
@@ -33,9 +33,9 @@ export namespace CloudSync {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function setConfig(req: CloudSyncSetConfigRequest): Promise<IpcResult<void>> {
+    async setConfig(req: CloudSyncSetConfigRequest): Promise<IpcResult<void>> {
         try {
             const serviceR = await CloudSyncService.get();
             if (!serviceR.ok) return IpcResults.err(FormatIpcError.format(serviceR.error));
@@ -46,9 +46,9 @@ export namespace CloudSync {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function setEnabled(enabled: boolean): Promise<IpcResult<void>> {
+    async setEnabled(enabled: boolean): Promise<IpcResult<void>> {
         try {
             const serviceR = await CloudSyncService.get();
             if (!serviceR.ok) return IpcResults.err(FormatIpcError.format(serviceR.error));
@@ -58,9 +58,9 @@ export namespace CloudSync {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function testConnection(): Promise<IpcResult<void>> {
+    async testConnection(): Promise<IpcResult<void>> {
         try {
             const serviceR = await CloudSyncService.get();
             if (!serviceR.ok) return IpcResults.err(FormatIpcError.format(serviceR.error));
@@ -71,9 +71,9 @@ export namespace CloudSync {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
-    export async function getLocalStatus(): Promise<IpcResult<CloudSyncLocalStatusDto>> {
+    async getLocalStatus(): Promise<IpcResult<CloudSyncLocalStatusDto>> {
         try {
             const serviceR = await CloudSyncService.get();
             if (!serviceR.ok) return IpcResults.err(FormatIpcError.format(serviceR.error));
@@ -84,7 +84,7 @@ export namespace CloudSync {
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
     /**
    * 云同步 pull（signal-abort-scope §五）：key 固定 `sync:local`（S3 配置无
@@ -94,7 +94,7 @@ export namespace CloudSync {
    * rebootstrap/记账属于不可中断窗口——库已换代却提前 settle 会让 runtime
    * 继续绑在已关闭的连接上，比「取消不生效」危险得多。
    */
-    export async function pull(): Promise<IpcResult<CloudSyncPullResult>> {
+    async pull(): Promise<IpcResult<CloudSyncPullResult>> {
         // ic-20 外层令牌：busy 为计数/令牌配对——底层快照搬运函数已
         // acquire/release 自平衡；pull 会整库替换并 rebootstrap，这里再持一枚
         // 覆盖「库文件已替换、rebootstrap 尚未完成」的重建窗口，release 严格在
@@ -119,11 +119,11 @@ export namespace CloudSync {
         } finally {
             maintenanceBusy.release();
         }
-    }
+    },
 
     /** 可中断的 pull 段：入口检查点 + 未换代时的阶段边界检查点。 */
     // nm-style: keep-local — run-abort-scope.test 直引断言 pull 段取消/换代语义；内联会破坏测试锁名。
-    export async function doPull(scope: AbortScope): Promise<Outcome<CloudSyncPullResult>> {
+    async doPull(scope: AbortScope): Promise<Outcome<CloudSyncPullResult>> {
         const stopped = RunScope.outcomeIfAborted(scope);
         if (stopped != null) return stopped;
         try {
@@ -179,13 +179,13 @@ export namespace CloudSync {
             const message = err instanceof Error ? err.message : String(err);
             return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: message }, { cause: err }) };
         }
-    }
+    },
 
     /**
    * 云同步 push：同 key、不设 timeout、**禁止 race**（临时文件清理与底层流程
    * 同生命周期）。入口检查点之后进入快照导出 → 上传的连续段。
    */
-    export async function push(req?: CloudSyncPushRequest): Promise<IpcResult<CloudSyncPushResult>> {
+    async push(req?: CloudSyncPushRequest): Promise<IpcResult<CloudSyncPushResult>> {
         const built = await DesktopRuntimeSingleton.get();
         if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
         const rt = built.value;
@@ -193,11 +193,11 @@ export namespace CloudSync {
             { registry: rt.abortRegistry, key: ABORT_KEY.cloudSync("local"), exclusive: true, conflictError: new AppError("CLI_INVALID_ARGUMENT", { detail: "云同步进行中，请稍后再试" }) },
             (scope) => CloudSync.doPush(req, scope)
         );
-    }
+    },
 
     /** 可中断的 push 段：仅入口检查点（上传完成即自然终态，不把已推送翻成取消）。 */
     // nm-style: keep-local — run-abort-scope.test 直引断言 push 段取消语义；内联会破坏测试锁名。
-    export async function doPush(req: CloudSyncPushRequest | undefined, scope: AbortScope): Promise<Outcome<CloudSyncPushResult>> {
+    async doPush(req: CloudSyncPushRequest | undefined, scope: AbortScope): Promise<Outcome<CloudSyncPushResult>> {
         const stopped = RunScope.outcomeIfAborted(scope);
         if (stopped != null) return stopped;
         const serviceR = await CloudSyncService.get();
@@ -205,5 +205,5 @@ export namespace CloudSync {
         // push:exported / push:before-upload 阶段边界由 core coordinator 判停。
         const pushed = await serviceR.value.push({ forceOverwriteRemote: req?.forceOverwriteRemote, checkpoint: () => scope.checkpoint() });
         return pushed.ok ? { kind: "completed", value: pushed.value } : { kind: "failed", error: pushed.error };
-    }
-}
+    },
+} as const;

@@ -143,8 +143,8 @@ async function readPublicConfig(kkv: KkvService): Promise<Result<CloudSyncPublic
     });
 }
 
-export namespace CloudSyncConfigStore {
-    export function create(kkv: KkvService, secretStore: SecretStore): CloudSyncConfigStore {
+export const CloudSyncConfigStore = {
+    create(kkv: KkvService, secretStore: SecretStore): CloudSyncConfigStore {
         return {
             async getConfig() {
                 const publicConfig = await readPublicConfig(kkv);
@@ -240,5 +240,5 @@ export namespace CloudSyncConfigStore {
                 ]);
             },
         };
-    }
-}
+    },
+} as const;

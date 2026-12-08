@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { agentActivity } from "../src/main/runtime/agent-activity.js";
+import { agentActivityService as agentActivity } from "@novel-master/core/service/agent";
 
 describe("agent-activity refcount", () => {
     afterEach(() => {
@@ -55,3 +55,4 @@ describe("agent-activity refcount", () => {
         assert.deepEqual(events, [true, false]);
     });
 });
+

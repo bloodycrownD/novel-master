@@ -13,7 +13,7 @@ import type { AppError } from "@novel-master/core/common";
 import type { Result } from "@novel-master/core/common";
 import { LogFactory } from "@novel-master/core/common";
 import { LlmDebugFlag } from "../log/llm-debug-flag.js";
-import type { DesktopNovelMasterRuntime } from "../runtime/types.js";
+import type { DesktopNovelMasterRuntime } from "../runtime/desktop-runtime-singleton.js";
 
 const log = LogFactory.create("desktop.agent-run");
 
@@ -21,7 +21,7 @@ const turnService = AgentServiceFactory.createTurnService();
 
 export type AgentRunScope = AgentTurnScope;
 
-export namespace AgentRunService {
+export const AgentRunService = {
     /**
    * resolve 链失败转码（错误通道迁移五期跨片收口）：core 的 resolve 系沿
    * `Result.err` 回传已知失败（不再 throw），转码统一走 core 的
@@ -39,17 +39,17 @@ export namespace AgentRunService {
    * throw 边界。名字里的 `OrThrow` 就是这层语义（与 `getOrThrow` 同款），
    * 防止后来者把它当裸值 getter 用。
    */
-    export async function resolveCurrentDefinitionOrThrow(runtime: DesktopNovelMasterRuntime): Promise<{ agentId: string; definition: AgentDefinition }> {
+    async resolveCurrentDefinitionOrThrow(runtime: DesktopNovelMasterRuntime): Promise<{ agentId: string; definition: AgentDefinition }> {
         return turnService.mapResolveError(() => agentRulesService.resolveCurrentDefinition(runtime));
-    }
+    },
 
     /** {@link resolveCurrentDefinitionOrThrow} 的模型侧同款：失败原样抛 `AppError`，其余不变。 */
     // nm-style: keep-local — agent-run-saved-model-session.test 与 agent-prelude-terminal / agent-run-early-exit 的 mock 装置直引断言模型解析抛错通道；内联会破坏测试锁名。
-    export async function resolveSavedModelIdOrThrow(runtime: DesktopNovelMasterRuntime, definition: AgentDefinition, sessionId: string): Promise<{ savedModelId: string; workspaceModelId: string }> {
+    async resolveSavedModelIdOrThrow(runtime: DesktopNovelMasterRuntime, definition: AgentDefinition, sessionId: string): Promise<{ savedModelId: string; workspaceModelId: string }> {
         return turnService.mapResolveError(() => agentRulesService.resolveApplicationModelIdForRun(runtime, definition, sessionId));
-    }
+    },
 
-    export async function run(runtime: DesktopNovelMasterRuntime, scope: AgentRunScope, userContent: string, options?: RunAgentTurnOptions): Promise<Result<AgentRunResult, AppError>> {
+    async run(runtime: DesktopNovelMasterRuntime, scope: AgentRunScope, userContent: string, options?: RunAgentTurnOptions): Promise<Result<AgentRunResult, AppError>> {
         return turnService.run(runtime, scope, userContent, {
             ...options,
             onAfterResolveModel: async (ctx) => {
@@ -94,8 +94,8 @@ export namespace AgentRunService {
                 });
             },
         });
-    }
-}
+    },
+} as const;
 
 type RunAgentTurnOptions = {
     readonly stream?: boolean;
@@ -105,3 +105,4 @@ type RunAgentTurnOptions = {
     readonly signal?: AbortSignal;
     readonly onUserMessageAppended?: () => void | Promise<void>;
 };
+

@@ -21,9 +21,9 @@ import type {
 } from "../../../../shared/ipc-types.js";
 import { coreT } from "../../../../shared/logic/core-i18n.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
-import type { DesktopNovelMasterRuntime } from "../../runtime/types.js";
+import type { DesktopNovelMasterRuntime } from "../../runtime/desktop-runtime-singleton.js";
 import { AgentRunService } from "../../services/agent-run.service.js";
-import { agentActivity } from "../../runtime/agent-activity.js";
+import { agentActivityService as agentActivity } from "@novel-master/core/service/agent";
 import { LogFactory } from "@novel-master/core/common";
 import { AppError, Result } from "@novel-master/core/common";
 import { FormatIpcError } from "../format-ipc-error.js";
@@ -70,23 +70,86 @@ const tokenStatsRefreshSlot = {
 };
 
 // namespace 要求单一连续块：模块级状态从函数区中段上移到文件头（仍为文件私有，语义不变）。
-export namespace Agent {
-    /** 展示层模型解析三态（模型开关 spec §5.3）：存在/已关闭/不存在；err 只留给仓储与服务商 IO 失败。 */
-    type ResolvedModelLabel = { label: string; enabled: boolean; exists: boolean };
+// Object namespace 转换（原 namespace 体内私有成员上移到模块顶层，语义不变）。
 
-    async function resolveModelLabel(rt: DesktopNovelMasterRuntime, savedModelId: string): Promise<Result<ResolvedModelLabel, AppError>> {
-        const saved = await rt.providerModels.getSavedById(savedModelId);
-        if (!saved.ok) return Result.err(saved.error);
-        // 不存在（悬空引用）：占位 label + exists:false，展示层一律 Result.ok——报错只在两个执行落点（request / run 前奏）。
-        if (saved.value == null) {
-            return Result.ok({ label: coreT({key: "ui.provider.model_missing"}), enabled: false, exists: false });
-        }
-        const provider = await rt.providers.get(saved.value.providerId);
-        if (!provider.ok) return Result.err(provider.error);
-        return Result.ok({ label: SavedModelDisplayName.format(provider.value.displayName, saved.value.modelName), enabled: saved.value.enabled, exists: true });
+/** 展示层模型解析三态（模型开关 spec §5.3）：存在/已关闭/不存在；err 只留给仓储与服务商 IO 失败。 */
+type ResolvedModelLabel = { label: string; enabled: boolean; exists: boolean };
+
+async function resolveModelLabel(rt: DesktopNovelMasterRuntime, savedModelId: string): Promise<Result<ResolvedModelLabel, AppError>> {
+    const saved = await rt.providerModels.getSavedById(savedModelId);
+    if (!saved.ok) return Result.err(saved.error);
+    // 不存在（悬空引用）：占位 label + exists:false，展示层一律 Result.ok——报错只在两个执行落点（request / run 前奏）。
+    if (saved.value == null) {
+        return Result.ok({ label: coreT({key: "ui.provider.model_missing"}), enabled: false, exists: false });
     }
+    const provider = await rt.providers.get(saved.value.providerId);
+    if (!provider.ok) return Result.err(provider.error);
+    return Result.ok({ label: SavedModelDisplayName.format(provider.value.displayName, saved.value.modelName), enabled: saved.value.enabled, exists: true });
+}
 
-    export function resolveCurrent(): Promise<IpcResult<AgentResolveCurrentResponse>> {
+function finishTrackedRun(sessionId: string, runId: string): void {
+    const entry = activeRuns.get(sessionId);
+    const trackedRunId = entry?.runId ?? sessionRunIds.get(sessionId);
+    // r3-run-1 步骤 3：core 前奏期命中检查点 / 前奏抛错时发的终态事件 runId 是
+    // 空串（''）——此刻 RUN_STARTED 还没到，entry.runId 仍是 null，
+    // trackedRunId 落成 undefined（或上一轮遗留的真实 id），与 '' 不相等会被
+    // 静默丢弃 → refcount 永久泄漏、后续全部 AGENT_BUSY。这里显式放行
+    // 「runId 为空串且本 entry 尚无真实 runId」这一种前奏终态形态。
+    //
+    // 必须要求 entry != null：entry 已经不在表里说明 .finally（或外层 catch）
+    // 已经做过一次清理与递减，此时再减就是双递减。
+    const isPreludeTerminal = runId === "" && entry != null && entry.runId == null;
+    if (trackedRunId !== runId && !isPreludeTerminal) {
+        return;
+    }
+    if (entry != null) {
+        entry.terminalSeen = true;
+    }
+    activeRuns.delete(sessionId);
+    sessionRunIds.delete(sessionId);
+    agentActivity.decrement();
+}
+
+/**
+ * 终态之后补跑一次读口（补跑槽的 desktop 等价物）。
+ *
+ * 放在 `finishTrackedRun(...)` **之后**、与终态处理同一条路径里，是 spec 的
+ * 硬要求：另起一个 eventBus 订阅就变成「订阅顺序竞争」，不保证排在收口之后。
+ *
+ * 语义是 mobile 的 onSettled 补刷：run 期间 chip 一直被抑制（第 2 层），
+ * 结束时若没有下一次触发，chip 就永远停在旧读数。这里补的那一拍经读口
+ * **防抖入口**走（自带首帧估算 + 后台暖 + 精确档推送），于是和
+ * SessionDetailDrawer 在 FINISHED 时自发的那次读口 IPC 合并成一次底层
+ * 计算，不会双跑重活。
+ *
+ * 已知边界（留痕）：① 抽屉那次自发 reload 不在抑制范围内（run 已结束，多
+ * 一次读口而已，且走防抖合并）；② stale 终态（runId 与 entry 不匹配、
+ * finishTrackedRun 早退）也会补一拍——被防抖合并吃掉，不影响正确性。
+ */
+function refreshChatTokenStatsAfterRun(payload: {
+    readonly sessionId: string;
+    readonly projectId: string;
+}): void {
+    if (tokenStatsRefreshSlot.refresh == null) {
+        return;
+    }
+    try {
+        tokenStatsRefreshSlot.refresh(payload);
+    } catch (err) {
+        // 补拍失败绝不能影响终态收口（refcount / activeRuns 已在上游处理完）。
+        log.error("agent/run token stats refresh failed", { sessionId: payload.sessionId, error: err });
+    }
+}
+
+function detachRunLifecycleListeners(): void {
+    for (const sub of agentRuntime.lifecycleSubs) {
+        sub.unsubscribe();
+    }
+    agentRuntime.lifecycleSubs = [];
+}
+
+export const Agent = {
+    resolveCurrent(): Promise<IpcResult<AgentResolveCurrentResponse>> {
         return IpcResults.from(async (): Promise<Result<AgentResolveCurrentResponse, AppError>> => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -114,9 +177,9 @@ export namespace Agent {
             }
             return Result.ok({ agentId, agentName: definition.name, modelLabel, hasDedicatedModel });
         });
-    }
+    },
 
-    export function listPicker(): Promise<IpcResult<AgentListPickerResponse>> {
+    listPicker(): Promise<IpcResult<AgentListPickerResponse>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -138,9 +201,9 @@ export namespace Agent {
             }
             return Result.ok({ rows, currentId });
         });
-    }
+    },
 
-    export function setCurrent(req: AgentSetCurrentRequest): Promise<IpcResult<void>> {
+    setCurrent(req: AgentSetCurrentRequest): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -148,9 +211,9 @@ export namespace Agent {
             const rt = built.value;
             return rt.state.setCurrentAgentId(req.agentId);
         });
-    }
+    },
 
-    export function modelListPicker(): Promise<IpcResult<ModelListPickerResponse>> {
+    modelListPicker(): Promise<IpcResult<ModelListPickerResponse>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -182,9 +245,9 @@ export namespace Agent {
             }
             return Result.ok({ rows, currentId, ...(current != null ? { currentModel: current } : {}) });
         });
-    }
+    },
 
-    export function modelSetCurrent(req: ModelSetCurrentRequest): Promise<IpcResult<void>> {
+    modelSetCurrent(req: ModelSetCurrentRequest): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
@@ -198,12 +261,12 @@ export namespace Agent {
             }
             return rt.state.setCurrentModelId(saved.value.id);
         });
-    }
+    },
 
     /**
    * RUN_STARTED 时登记 runId（main 进程 eventBus 订阅，非 renderer 侧）。
    */
-    export function onCoreRunStarted({
+    onCoreRunStarted({
         sessionId,
         runId,
     }: AgentRunStartedPayload): void {
@@ -212,33 +275,10 @@ export namespace Agent {
             entry.runId = runId;
         }
         sessionRunIds.set(sessionId, runId);
-    }
-
-    function finishTrackedRun(sessionId: string, runId: string): void {
-        const entry = activeRuns.get(sessionId);
-        const trackedRunId = entry?.runId ?? sessionRunIds.get(sessionId);
-        // r3-run-1 步骤 3：core 前奏期命中检查点 / 前奏抛错时发的终态事件 runId 是
-        // 空串（''）——此刻 RUN_STARTED 还没到，entry.runId 仍是 null，
-        // trackedRunId 落成 undefined（或上一轮遗留的真实 id），与 '' 不相等会被
-        // 静默丢弃 → refcount 永久泄漏、后续全部 AGENT_BUSY。这里显式放行
-        // 「runId 为空串且本 entry 尚无真实 runId」这一种前奏终态形态。
-        //
-        // 必须要求 entry != null：entry 已经不在表里说明 .finally（或外层 catch）
-        // 已经做过一次清理与递减，此时再减就是双递减。
-        const isPreludeTerminal = runId === "" && entry != null && entry.runId == null;
-        if (trackedRunId !== runId && !isPreludeTerminal) {
-            return;
-        }
-        if (entry != null) {
-            entry.terminalSeen = true;
-        }
-        activeRuns.delete(sessionId);
-        sessionRunIds.delete(sessionId);
-        agentActivity.decrement();
-    }
+    },
 
     /** RUN_FINISHED 时清理 run 登记。 */
-    export function onCoreRunFinished({
+    onCoreRunFinished({
         sessionId,
         projectId,
         runId,
@@ -253,11 +293,11 @@ export namespace Agent {
         if (wasTracked) {
             refreshChatTokenStatsAfterRun({ sessionId, projectId });
         }
-    }
+    },
 
     /** RUN_FAILED 时清理 run 登记。 */
     // nm-style: keep-local — agent-prelude-terminal.test / chat-prompt-tokens-run-suppression.test 直引断言前奏终态清理；内联会破坏测试锁名。
-    export function onCoreRunFailed({
+    onCoreRunFailed({
         sessionId,
         projectId,
         runId,
@@ -267,7 +307,7 @@ export namespace Agent {
         if (wasTracked) {
             refreshChatTokenStatsAfterRun({ sessionId, projectId });
         }
-    }
+    },
 
     /**
    * 会话是否有在途 run（r3-dt-align 第 1 层的唯一判活源）。
@@ -283,74 +323,36 @@ export namespace Agent {
    * 收 runtime 作参数而不是自己 `getDesktopRuntime()`：读口 service 手里已经有
    * 同一个 runtime（单测还会传 Proxy 探针），走参数才不会被绕开。
    */
-    export function isDesktopSessionRunInFlight(runtime: DesktopNovelMasterRuntime, sessionId: string): boolean {
+    isDesktopSessionRunInFlight(runtime: DesktopNovelMasterRuntime, sessionId: string): boolean {
         return runtime.agentAbortRegistry.has(sessionId);
-    }
+    },
 
     /** 注册/注销 run 结束后的读口补跑（读口 service 在模块加载时注册自己）。 */
     // nm-style: keep-local — 注入槽：写的是本模块私有状态 tokenStatsRefreshSlot.refresh，为避免 chat-prompt-tokens.service ↔ agent.ts 依赖环而设计（见上方注释）；内联需把模块状态外泄给读口 service。
-    export function setRunFinishedTokenStatsRefresh(refresh: RunFinishedTokenStatsRefresh | null): void {
+    setRunFinishedTokenStatsRefresh(refresh: RunFinishedTokenStatsRefresh | null): void {
         tokenStatsRefreshSlot.refresh = refresh;
-    }
-
-    /**
-   * 终态之后补跑一次读口（补跑槽的 desktop 等价物）。
-   *
-   * 放在 `finishTrackedRun(...)` **之后**、与终态处理同一条路径里，是 spec 的
-   * 硬要求：另起一个 eventBus 订阅就变成「订阅顺序竞争」，不保证排在收口之后。
-   *
-   * 语义是 mobile 的 onSettled 补刷：run 期间 chip 一直被抑制（第 2 层），
-   * 结束时若没有下一次触发，chip 就永远停在旧读数。这里补的那一拍经读口
-   * **防抖入口**走（自带首帧估算 + 后台暖 + 精确档推送），于是和
-   * SessionDetailDrawer 在 FINISHED 时自发的那次读口 IPC 合并成一次底层
-   * 计算，不会双跑重活。
-   *
-   * 已知边界（留痕）：① 抽屉那次自发 reload 不在抑制范围内（run 已结束，多
-   * 一次读口而已，且走防抖合并）；② stale 终态（runId 与 entry 不匹配、
-   * finishTrackedRun 早退）也会补一拍——被防抖合并吃掉，不影响正确性。
-   */
-    function refreshChatTokenStatsAfterRun(payload: {
-        readonly sessionId: string;
-        readonly projectId: string;
-    }): void {
-        if (tokenStatsRefreshSlot.refresh == null) {
-            return;
-        }
-        try {
-            tokenStatsRefreshSlot.refresh(payload);
-        } catch (err) {
-            // 补拍失败绝不能影响终态收口（refcount / activeRuns 已在上游处理完）。
-            log.error("agent/run token stats refresh failed", { sessionId: payload.sessionId, error: err });
-        }
-    }
-
-    function detachRunLifecycleListeners(): void {
-        for (const sub of agentRuntime.lifecycleSubs) {
-            sub.unsubscribe();
-        }
-        agentRuntime.lifecycleSubs = [];
-    }
+    },
 
     /**
    * 订阅 core run 生命周期事件，与 `Agent.run` 同模块维护 activeRuns / agentActive。
    * 返回 cleanup 供 rebootstrap / quit。
    */
     // nm-style: keep-local — agent-run-lifecycle.test 直引断言订阅与 cleanup 契约；内联会破坏测试锁名。
-    export function attachRunLifecycleListeners(eventBus: SimpleEventBus): () => void {
+    attachRunLifecycleListeners(eventBus: SimpleEventBus): () => void {
         detachRunLifecycleListeners();
 
-        agentRuntime.lifecycleSubs = [
-            eventBus.subscribe(EVENT_AGENT_RUN_STARTED, onCoreRunStarted),
-            eventBus.subscribe(EVENT_AGENT_RUN_FINISHED, onCoreRunFinished),
-            eventBus.subscribe(EVENT_AGENT_RUN_FAILED, (payload: unknown) => {
-                onCoreRunFailed(payload as AgentRunFailedPayload);
-            }),
-        ];
+    agentRuntime.lifecycleSubs = [
+        eventBus.subscribe(EVENT_AGENT_RUN_STARTED, Agent.onCoreRunStarted),
+        eventBus.subscribe(EVENT_AGENT_RUN_FINISHED, Agent.onCoreRunFinished),
+        eventBus.subscribe(EVENT_AGENT_RUN_FAILED, (payload: unknown) => {
+            Agent.onCoreRunFailed(payload as AgentRunFailedPayload);
+        }),
+    ];
 
         return detachRunLifecycleListeners;
-    }
+    },
 
-    export async function abort(req: AgentAbortRequest): Promise<IpcResult<void>> {
+    async abort(req: AgentAbortRequest): Promise<IpcResult<void>> {
         // 原 abortAgentRun 内联（Phase 3 Step 24(a)）：改调 core registry
         // （rt.agentAbortRegistry.abort），不再依赖 activeRuns 里的 controller。
         // refcount 递减交给 RUN_FINISHED/FAILED 的 finishTrackedRun。
@@ -363,19 +365,19 @@ export namespace Agent {
         built.value.agentAbortRegistry.abort(req.sessionId);
         // activeRuns 的清理交给 finally / finishTrackedRun；这里只负责中断信号。
         return { ok: true, data: undefined };
-    }
+    },
 
     /**
    * 查询某 session 是否有 in-flight run——转调 rt.agentAbortRegistry.has(sessionId)。
    * renderer 的 readOnly 子面板用它判断 stale，避免在 run 进行中渲染可交互 UI。
    */
-    export async function runIsActive(req: AgentRunIsActiveRequest): Promise<IpcResult<boolean>> {
+    async runIsActive(req: AgentRunIsActiveRequest): Promise<IpcResult<boolean>> {
         const built = await DesktopRuntimeSingleton.get();
         // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
         if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
         const rt = built.value;
         return { ok: true, data: rt.agentAbortRegistry.has(req.sessionId) };
-    }
+    },
 
     /**
    * 测试专用：按 `Agent.run` → RUN_STARTED 的真实登记形态放进一条 tracked
@@ -384,13 +386,13 @@ export namespace Agent {
    * 的 wasTracked 闸）之后，单测想触发补推就必须先把 run「登记」进来——直接调
    * onCoreRunFinished 而不登记，事件会被当子 run 终态过滤掉。生产代码不得调用。
    */
-    export function registerTrackedRunForTests(sessionId: string, runId: string): void {
+    registerTrackedRunForTests(sessionId: string, runId: string): void {
         activeRuns.set(sessionId, { runId, terminalSeen: false });
         sessionRunIds.set(sessionId, runId);
         agentActivity.increment();
-    }
+    },
 
-    export async function run(req: AgentRunRequest): Promise<IpcResult<{ started: boolean }>> {
+    async run(req: AgentRunRequest): Promise<IpcResult<{ started: boolean }>> {
         if (agentActivity.isActive()) {
             return { ok: false, error: { code: "AGENT_BUSY", message: "Agent 正在运行" } };
         }
@@ -474,14 +476,14 @@ export namespace Agent {
             agentActivity.decrement();
             return { ok: false, error: FormatIpcError.format(err) };
         }
-    }
+    },
 
     /**
    * 测试专用内省：暴露 run 追踪 map 的当前大小，用于断言早退兜底无泄漏。
    * 仅在单测中引用，生产代码不应依赖。
    */
     // nm-style: keep-public — 测试契约：apps/desktop/test/agent-prelude-terminal.test.ts 与 agent-run-early-exit.test.ts 动态 import 解构直引
-    export function __testRunTrackingState(): {
+    __testRunTrackingState(): {
         activeRunsCount: number;
         sessionRunIdsCount: number;
     } {
@@ -489,5 +491,6 @@ export namespace Agent {
             activeRunsCount: activeRuns.size,
             sessionRunIdsCount: sessionRunIds.size,
         };
-    }
-}
+    },
+} as const;
+
