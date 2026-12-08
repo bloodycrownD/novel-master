@@ -18,9 +18,13 @@
  *
  * @module tokenizer-driver-rn/impl/tiktoken-family-counter
  */
-import { ChunkCount, OpenAiStyleMessageCount, TokenizerFamilyResolver } from "@novel-master/core/tokenizer";
-import type { TokenCountReading, TokenCounter, TokenizerFamily } from "@novel-master/core/tokenizer";
-import type { TokenCounterFactoryDeps } from "@novel-master/core/nmtp";
+import { TokenizerFamilyResolver } from "@novel-master/core/driver/nmtp";
+import { createPromptUsage } from "@novel-master/core/factory";
+
+const promptUsage = createPromptUsage();
+
+import type { TokenCountReading, TokenCounter, TokenizerFamily } from "@novel-master/core/driver/nmtp";
+import type { TokenCounterFactoryDeps } from "@novel-master/core/driver/nmtp";
 import type { RnTokenEncoding } from "./encoding-cache.js";
 import { EncodingCache } from "./encoding-cache.js";
 import { AndroidNativeBridge } from "../android-native-bridge.js";
@@ -29,7 +33,7 @@ import { CounterShared } from "./counter-shared.js";
 
 /** per-message overhead：core 公式对**空 content** 的包装串计数（空串在增量计数器里短路不调 encode，恰剩 perMessage + w(role) + tail）。 */
 function messageOverhead(encoding: RnTokenEncoding, tiktokenModel: string): number {
-    return OpenAiStyleMessageCount.count(encoding, [OpenAiStyleMessageCount.wrapSerializedPromptAsSystemMessage("")], tiktokenModel);
+    return promptUsage.countOpenAiStyle(encoding, [promptUsage.wrapSerializedPromptAsSystemMessage("")], tiktokenModel);
 }
 
 export class TiktokenFamilyCounter implements TokenCounter {
@@ -99,13 +103,13 @@ export class TiktokenFamilyCounter implements TokenCounter {
                 // ③ 出界（p50k/r50k 等两表域外编码）或表建不起来 → 走 cl100k 兜底并如实
                 // 报近似：cl100k 对这些模型只是近似，冒充精确会让压缩阈值跳过 0.85 安全系数。
                 probe.route = "fallback";
-                reading = { tokenCount: ChunkCount.approximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), probe), estimated: true };
+                reading = { tokenCount: promptUsage.countChunksApproximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), probe), estimated: true };
             } else {
                 try {
-                    reading = { tokenCount: messageOverhead(encoding, TokenizerFamilyResolver.toTiktokenModel(vendorModelId)) + ChunkCount.withCache(text, this.deps.chunks, (t) => encoding.encode(t).length, probe), estimated: forced };
+                    reading = { tokenCount: messageOverhead(encoding, TokenizerFamilyResolver.toTiktokenModel(vendorModelId)) + promptUsage.countChunksWithCache(text, this.deps.chunks, (t) => encoding.encode(t).length, probe), estimated: forced };
                 } catch {
                     probe.route = "fallback";
-                    reading = { tokenCount: ChunkCount.approximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), probe), estimated: true };
+                    reading = { tokenCount: promptUsage.countChunksApproximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), probe), estimated: true };
                 }
             }
             CounterShared.probeLog(`[nm-tok-js] family=tiktoken chars=${text.length} ms=${Date.now() - t0} route=${probe.route} est=${reading.estimated} l2Hit=${probe.chunkTotal - probe.chunkMisses}/${probe.chunkTotal}`);

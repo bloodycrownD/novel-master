@@ -7,8 +7,8 @@
  * 本模块不再持有本地实现，文案统一经 core 的 `StreamMetricsLine.build`
  * （内部调用 core 的 `StreamMetricsLine.formatElapsed`）生成。
  */
-import {type StreamTokenSource} from '@novel-master/core/session-run-state';
-import {StreamMetricsLine} from '@novel-master/core/format';
+import {type StreamTokenSource} from '@novel-master/core/model/session-run-state';
+import {StreamMetricsLine} from '@novel-master/core/model/chat';
 import {coreT} from '@/i18n/core';
 
 /**

@@ -20,6 +20,8 @@ import type { DefaultMessageCheckpointService } from "@/internal/domain/manager/
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { MessageService } from "../port/message.port.js";
 import type { UserVfsTurnExecuteResult, UserVfsTurnOp, UserVfsTurnService } from "../port/user-vfs-turn.port.js";
+import { UserVfsTurnOps } from "@/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js";
+import type { UserVfsSaveOpParams } from "@/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js";
 
 /** {@link DefaultUserVfsTurnService} 依赖。 */
 export interface UserVfsTurnServiceDeps {
@@ -120,5 +122,29 @@ export class DefaultUserVfsTurnService implements UserVfsTurnService {
 
         // 写盘已成功：不再记操作日志（user ops 拆除，E-core）。
         return { ok: true };
+    }
+
+    // —— 五个会话操作（layer-exports-plan §4-93）：实现内合一「build op + executeSessionOp」，
+    // 参数与原两步一致；op 构造（allocToolIds、attachmentPath、save mapping）逐位不变 ——
+
+    async createFile(sessionId: string, path: string, content = ""): Promise<UserVfsTurnExecuteResult> {
+        return this.executeOp(sessionId, UserVfsTurnOps.buildCreateFile(path, content));
+    }
+
+    async mkdir(sessionId: string, path: string): Promise<UserVfsTurnExecuteResult> {
+        return this.executeOp(sessionId, UserVfsTurnOps.buildMkdir(path));
+    }
+
+    async rename(sessionId: string, from: string, to: string): Promise<UserVfsTurnExecuteResult> {
+        return this.executeOp(sessionId, UserVfsTurnOps.buildRename(from, to));
+    }
+
+    async save(sessionId: string, p: UserVfsSaveOpParams): Promise<UserVfsTurnExecuteResult | null> {
+        const op = UserVfsTurnOps.buildSave(p);
+        return op == null ? null : this.executeOp(sessionId, op);
+    }
+
+    async delete(sessionId: string, path: string, recursive = true): Promise<UserVfsTurnExecuteResult> {
+        return this.executeOp(sessionId, UserVfsTurnOps.buildDelete(path, recursive));
     }
 }

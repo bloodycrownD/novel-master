@@ -3,7 +3,7 @@ import {  describe, it  } from "node:test";
 import {  SerializationDecode  } from "../../src/internal/common/serialization/decode.js";
 import {  SerializationEncode  } from "../../src/internal/common/serialization/encode.js";
 import type { ZodType } from "zod";
-import {  AppErrorOps  } from "@novel-master/core/errors";
+import { AppErrorOps } from "@novel-master/core/common";
 
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";

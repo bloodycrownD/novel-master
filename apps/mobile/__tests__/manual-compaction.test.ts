@@ -6,15 +6,16 @@
  */
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 
-import {ABORT_KEY, AbortRegistryFactory} from '@novel-master/core/abort';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
+import {AbortRegistryFactory} from '@novel-master/core/factory';
 import {ManualCompactionService} from '@/lib/service/chat/manual-compaction.service'
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 const mockRunCompaction = jest.fn();
 const mockGetHideStartDepth = jest.fn();
 
-jest.mock('@novel-master/core/compaction', () => ({
-    Compaction: {run: (...args: unknown[]) => mockRunCompaction(...args)},
+jest.mock('@novel-master/core/service/compaction-conditions', () => ({
+    DefaultCompactionRunService: {runCompaction: (...args: unknown[]) => mockRunCompaction(...args)},
 }));
 
 function stubRuntime(): MobileNovelMasterRuntime {

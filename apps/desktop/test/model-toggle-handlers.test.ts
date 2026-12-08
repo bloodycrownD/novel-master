@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import { afterEach, describe, it } from "node:test";
 
-import { Result } from "@novel-master/core/errors";
+import { Result } from "@novel-master/core/common";
 import { coreT } from "../shared/logic/core-i18n.js";
 
 register(new URL("./model-toggle-runtime-hook.mjs", import.meta.url));

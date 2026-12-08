@@ -13,8 +13,8 @@ import {  sessionApiPromptTokenCache  } from "../../src/internal/domain/repo/tok
 import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import {  SessionPromptCaches  } from "../../src/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
-import {  LogFactory  } from "@novel-master/core/log";
-import type { LogRecord } from "@novel-master/core/log";
+import { LogFactory } from "@novel-master/core/common";
+import type { LogRecord } from "@novel-master/core/common";
 
 afterEach(() => {
     sessionApiPromptTokenCache.clearAll();

@@ -18,7 +18,7 @@ import {ChatTranscriptTelemetry} from '@/lib/logic/chat/chat-transcript-telemetr
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AppState, Linking, Platform, Text} from 'react-native';
-import {type ChatMessageData} from '@novel-master/core/chat';
+import {type ChatMessageData} from '@novel-master/core/model/chat';
 import {CONVERSATION_BRIDGE_V} from '@/lib/hooks/chat/ChatConversationBridge';
 import type {TranscriptStreamingMessage} from '@/lib/logic/chat/ChatTranscriptBridge';
 import {
@@ -31,7 +31,7 @@ import {
 } from '../test-utils/react-native-webview-mock';
 import {CHAT_TRANSCRIPT_SELECTION_MENU_ITEMS} from '@/lib/logic/chat/chat-transcript-selection-menu';
 import {TranscriptLabelsFactory} from '@/lib/logic/chat/transcript-labels'
-import {CORE_CATALOGS} from '@novel-master/core/i18n';
+import {CORE_CATALOGS} from '@novel-master/core/common';
 import {coreT} from '@/i18n/core';
 import {
     TRANSCRIPT_CAPABILITIES,

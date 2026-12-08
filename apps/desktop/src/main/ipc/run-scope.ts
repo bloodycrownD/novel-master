@@ -15,9 +15,11 @@
  *
  * @module ipc/run-scope
  */
-import { AbortError, AbortScopeFactory, type AbortRegistry, type AbortScope } from "@novel-master/core/abort";
-import { AppError, Outcome } from "@novel-master/core/errors";
-import { LogFactory } from "@novel-master/core/log";
+import { AbortError } from "@novel-master/core/common";
+import { AbortScopeFactory } from "@novel-master/core/factory";
+import { type AbortRegistry, type AbortScope } from "@novel-master/core/model/abort";
+import { AppError, Outcome } from "@novel-master/core/common";
+import { LogFactory } from "@novel-master/core/common";
 import type { IpcResult } from "../../../shared/ipc-types.js";
 import { FormatIpcError } from "./format-ipc-error.js";
 import { IpcResults } from "./ipc-result.js";

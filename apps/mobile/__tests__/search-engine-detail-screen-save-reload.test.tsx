@@ -25,7 +25,7 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Button as PaperButton} from 'react-native-paper';
-import type {SearchConfigPublic} from '@novel-master/core';
+import type {SearchConfigPublic} from '@novel-master/core/model/search';
 import {coreT} from '@/i18n/core';
 import {settingsTranslator} from '@/i18n/settings';
 import {UiHost} from './helpers/ui-test-utils';

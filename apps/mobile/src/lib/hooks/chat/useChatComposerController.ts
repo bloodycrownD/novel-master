@@ -38,9 +38,10 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useAnimatedReaction, runOnJS} from 'react-native-reanimated';
 import {useReanimatedKeyboardAnimation} from 'react-native-keyboard-controller';
 import {coreT} from '@/i18n/core';
-import {ComposerSendPolicy, AttachmentScanner, type MessageAttachment} from '@novel-master/core/chat';
+import {DefaultComposerSendIntentService, ChatAttachmentScanService} from '@novel-master/core/service/chat';
+import {type MessageAttachment} from '@novel-master/core/model/chat';
 import {assert} from '@novel-master/core/common';
-import {ABORT_KEY} from '@novel-master/core/abort';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
 import type {AgentRunScope} from '@/lib/service/agents/port/agent-run.port';
 import {AnnotateDraftService} from '@/lib/service/chat/annotate-draft.service';
 import {MessagesService} from '@/lib/service/chat/messages.service';
@@ -48,7 +49,7 @@ import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {FormatError} from '@/lib/errors/format-error';
 import {ChatComposerDraft} from '@/lib/service/chat/composer-draft.service';
 import {ProjectComposerStatusService} from '@/lib/service/projects/project-composer-status.service';
-import {composerAtPath} from '../../logic/chat/composer-at-path';
+import {ChatParts} from '../../logic/chat/composer-at-path';
 import {ComposerTokenInsert} from '../../logic/chat/composer-token-insert';
 import {ComposerSendScan} from '../../logic/chat/composer-send-scan';
 import {ComposerHighlight} from '../../logic/chat/composer-highlight';
@@ -498,7 +499,7 @@ export function useChatComposerController({
             // 保留 existing——最终结果与 core 自行扫描逐项一致（手输 `$技能` /
             // `@路径` 照常挂载、贴字 `$` 维持不识别），发送行为零变化，只是让
             // 「与现状一致」可以在本链路端到端断言。
-            const sendAttachments = tokenRangesRef.current.length > 0 ? sendScan.attachments : [...AttachmentScanner.scanAtPaths(content), ...AttachmentScanner.scanSkills(content)];
+            const sendAttachments = tokenRangesRef.current.length > 0 ? sendScan.attachments : ChatAttachmentScanService.scanAttachments(content);
 
             // 有正文 / 批注草稿 → 成功后清输入
             // annotate 仅在 onUserMessageAppended 清 store（与正文分轨可并存于回调）
@@ -596,7 +597,7 @@ export function useChatComposerController({
 
     const sendIntent = useMemo(
         () =>
-            ComposerSendPolicy.evaluate({
+            DefaultComposerSendIntentService.evaluateSendIntent({
                 text,
                 canResumeWithoutInput,
                 hasAnnotateDrafts,
@@ -703,7 +704,7 @@ export function useChatComposerController({
             // 不能自带终止符）：尾 `@` 统一在这里补，与 `insertSkillToken` 的 `$…$` 对称。
             const tokens = pathTokens.map(token => `${token}@`);
             const current = textRef.current;
-            const activeAt = composerAtPath.detectQuery(current, cursor);
+            const activeAt = ChatParts.detectAtPathQuery(current, cursor);
             const replaceStart = activeAt != null && !ComposerTokenInsert.queryWithinConfirmedRange(tokenRangesRef.current, activeAt.start, cursor) ? activeAt.start : cursor;
             const next = ComposerTokenInsert.buildTokenInsertion(current, cursor, replaceStart, tokens);
             commitComposerText(next.text, next.cursor, next.tokenRanges);
@@ -716,7 +717,7 @@ export function useChatComposerController({
             const current = textRef.current;
             // 明文带终止符：`$技能名$`，与 composer 高亮/发送扫描的 bounded 口径一致
             const token = `$${skillName}$`;
-            const activeSkill = composerAtPath.detectQuery(current, cursor, '$');
+            const activeSkill = ChatParts.detectAtPathQuery(current, cursor, '$');
             const replaceStart = activeSkill != null && !ComposerTokenInsert.queryWithinConfirmedRange(tokenRangesRef.current, activeSkill.start, cursor) ? activeSkill.start : cursor;
             const next = ComposerTokenInsert.buildTokenInsertion(current, cursor, replaceStart, token);
             commitComposerText(next.text, next.cursor, next.tokenRanges);

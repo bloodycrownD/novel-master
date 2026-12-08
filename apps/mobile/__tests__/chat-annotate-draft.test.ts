@@ -2,30 +2,30 @@
  * Mobile annotate store 直连 core 烟测（主测在 core；T-X2-3）。
  */
 import {describe, expect, it, afterEach} from '@jest/globals';
-import { chatAnnotateDraftStore, ComposerSendPolicy } from '@novel-master/core/chat';
+import { annotateDraftService, DefaultComposerSendIntentService } from '@novel-master/core/service/chat';
 
 afterEach(() => {
-    chatAnnotateDraftStore.resetForTests();
+    annotateDraftService.resetForTests();
 });
 
 describe('chat-annotate-draft wiring', () => {
     it('CRUD/chip 直连 core 可用', () => {
         const sessionId = 's-mobile-wire';
-        chatAnnotateDraftStore.add(sessionId, {
+        annotateDraftService.add(sessionId, {
             id: 'a1',
             path: '/wire.md',
             originalText: 'x',
             userAnnotation: 'y',
         });
-        expect(chatAnnotateDraftStore.has(sessionId)).toBe(true);
-        const chips = chatAnnotateDraftStore.chips(sessionId);
+        expect(annotateDraftService.has(sessionId)).toBe(true);
+        const chips = annotateDraftService.chips(sessionId);
         expect(chips).toHaveLength(1);
         expect(chips[0]?.action).toBe('annotate');
         expect(chips[0]?.path).toBe('/wire.md');
     });
 
     it('T-AN4: 仅 hasAnnotateDrafts → resolveComposerSendIntent 可发', () => {
-        const intent = ComposerSendPolicy.evaluate({
+        const intent = DefaultComposerSendIntentService.evaluateSendIntent({
             text: '',
             canResumeWithoutInput: false,
             hasAnnotateDrafts: true,

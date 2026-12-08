@@ -4,7 +4,7 @@
  * 通用键值原语）；弹 toast、开详情确认弹窗等表现由调用方注入。实现住 `impl/updates.service.ts`。
  */
 import type {UpdateCheckData} from '@novel-master/core/common';
-import type {AppError, Result} from '@novel-master/core/errors';
+import type {AppError, Result} from '@novel-master/core/common';
 import type {AppMeta} from '../app-meta';
 import type {CheckForUpdates} from '../check-for-updates';
 import type {ToastOptions} from '@/ui/toast/toast-context';

@@ -4,12 +4,13 @@
  */
 import { mkdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { AppError, Result } from "@novel-master/core/errors";
+import { AppError, Result } from "@novel-master/core/common";
 import { deflateSync, inflateSync } from "node:zlib";
-import { NovelMasterBootstrap, TdbcOpen, ZlibAccelerator, type TdbcConnection } from "@novel-master/core";
+import { NovelMasterBootstrap, ZlibAccelerator } from "@novel-master/core";
+import { TdbcOpen, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { ChatServiceFactory } from "@novel-master/core/factory";
-import { type ChatServicesSessionDeps } from "@novel-master/core/chat";
-import { LogFactory } from "@novel-master/core/log";
+import { type ChatServicesSessionDeps } from "@novel-master/core/factory";
+import { LogFactory } from "@novel-master/core/common";
 import { BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { TokenizerNodeRegister } from "@novel-master/tokenizer-driver-node";
 import { DesktopSksp } from "./register-platform-drivers.js";

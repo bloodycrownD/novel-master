@@ -3,8 +3,9 @@
  * 内存 Map 作 UI 缓存；`composer_draft_json`（text+tokenRanges，attach 恒空）为权威。
  */
 
-import {chatAnnotateDraftStore, ComposerDraftSchema, type ComposerDraftTokenRange, type MessageAttachment} from '@novel-master/core/chat';
-import {Result, AppError} from '@novel-master/core/errors';
+import {annotateDraftService} from '@novel-master/core/service/chat';
+import {ComposerDraftSchema, type ComposerDraftTokenRange, type MessageAttachment} from '@novel-master/core/model/chat';
+import {Result, AppError} from '@novel-master/core/common';
 
 type ChatComposerDraft = {
     readonly text: string;
@@ -210,7 +211,7 @@ export const ChatComposerDraft = {
         }
         const prev = bySession.get(sessionId) ?? EMPTY;
         const replaced = [...statusProjected];
-        const merged = chatAnnotateDraftStore.union(replaced, sessionId);
+        const merged = annotateDraftService.union(replaced, sessionId);
         if (!prev.text && merged.length === 0) {
             bySession.delete(sessionId);
             ChatComposerDraft.notifyDraftListeners(sessionId);

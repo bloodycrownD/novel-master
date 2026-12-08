@@ -15,7 +15,7 @@ import React, {useCallback, useRef, useState} from 'react';
 import {RefreshControl, Text, View} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import type {McpServerConfig, McpServerStatus} from '@novel-master/core/mcp';
+import type {McpServerConfig, McpServerStatus} from '@novel-master/core/model/mcp';
 import {HelpSection} from '@/ui/help-section/HelpSection';
 import {HelpIcon} from '@/ui/icons/TabIcons';
 import {ModalShell} from '@/ui/dialog/ModalShell';

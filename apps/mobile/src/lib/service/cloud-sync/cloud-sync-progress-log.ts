@@ -4,8 +4,8 @@
  *
  * @module lib/service/cloud-sync/cloud-sync-progress-log
  */
-import {type ObjectStoragePort} from '@novel-master/core';
-import {AppErrorOps, ErrorGuards} from '@novel-master/core/errors';
+import {type ObjectStoragePort} from '@novel-master/core/driver/cloud-sync';
+import {AppErrorOps, ErrorGuards} from '@novel-master/core/common';
 import {CloudSyncProgressUi, type CloudSyncProgressListener} from './cloud-sync-progress-ui';
 
 const LOG_TAG = '[cloud-sync]';

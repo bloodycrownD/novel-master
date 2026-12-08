@@ -4,9 +4,9 @@
  * meta 子树）保持 `vfs.list` 权威源 + 客户端 orphan 排序。core 服务对象一律由
  * 调用方（hook / service）以参数注入，本模块不持 runtime。
  */
-import {Result} from '@novel-master/core/errors';
-import type {VfsService} from '@novel-master/core/vfs';
-import type {WorkplaceService} from '@novel-master/core/workplace';
+import {Result} from '@novel-master/core/common';
+import type {VfsService} from '@novel-master/core/service/vfs';
+import type {WorkplaceService} from '@novel-master/core/service/workplace';
 import {VfsRowMapper, type MappedVfsRow} from '@/lib/logic/vfs/vfs-row-mapper';
 import {VfsDirectChildrenOrder} from '../../logic/vfs/vfs-direct-children-order';
 

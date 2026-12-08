@@ -27,27 +27,17 @@ import type {
     VfsZipBytesImportRequest,
     VfsZipRequest,
 } from "../../../../shared/ipc-types.js";
-import { userVfsUnifiedToolTurnFlag } from "@novel-master/core/feature-flags";
-import { AppError, AppErrorOps, Result } from "@novel-master/core/errors";
+import { userVfsUnifiedToolTurnFlag } from "@novel-master/core/common";
+import { AppError, AppErrorOps, Result } from "@novel-master/core/common";
 import { Path, assert } from "@novel-master/core/common";
 
-import {
-    VfsZipArchive,
-    VfsZipPath,
-    UserVfsSaveBaseline,
-    UserVfsTurnOps,
-    VfsRoots,
-    type BatchApplyReport,
-    type BatchIngestRawEntry,
-    type BatchIngestWriter,
-    type VfsService,
-} from "@novel-master/core/vfs";
+import { VfsParts, type BatchApplyReport, type BatchIngestRawEntry, type BatchIngestWriter, type VfsService } from "@novel-master/core/service/vfs";
+import { VfsRoots } from "@novel-master/core/model/vfs";
 import { BrowserWindow, dialog } from "electron";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import type { DesktopNovelMasterRuntime } from "../../runtime/types.js";
-import { VfsEntryOps, VfsMove } from "../../services/vfs-operations.service.js";
 import { UserVfsTurnExecuteService } from "../../services/user-vfs-turn-execute.service.js";
 import { VfsBatchService } from "../../services/vfs-batch.service.js";
 import { VfsCharacterCardService } from "../../services/vfs-character-card.service.js";
@@ -55,7 +45,7 @@ import { VfsZipService } from "../../services/vfs-zip.service.js";
 import { WorkspaceMutatedForwarder } from "../forward-workspace-mutated.js";
 import { FormatIpcError } from "../format-ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
-import { LogFactory } from "@novel-master/core/log";
+import { LogFactory } from "@novel-master/core/common";
 import { coreT } from "../../../../shared/logic/core-i18n.js";
 
 const log = LogFactory.create("desktop.ipc.vfs");
@@ -154,7 +144,7 @@ export namespace Vfs {
 
             const session = userVfsUnifiedToolTurnFlag.isEnabled() ? VfsRoots.sessionContextOfPath(req.path) : null;
             if (session != null) {
-                const baselineRes = await UserVfsSaveBaseline.read(vfs, req.path);
+                const baselineRes = await VfsParts.readUserVfsSaveBaseline(vfs, req.path);
                 if (!baselineRes.ok) return IpcResults.err(FormatIpcError.format(baselineRes.error));
                 const baseline = baselineRes.value;
                 if (
@@ -164,11 +154,8 @@ export namespace Vfs {
                 ) {
                     log.info("user-vfs-turn external_drift_detected", { path: req.path });
                 }
-                const op = UserVfsTurnOps.buildSave({ baseline, path: req.path, fileContentAtSave: req.content });
-                if (op != null) {
-                    const exec = await UserVfsTurnExecuteService.executeSessionOp(rt, session.sessionId, op);
-                    if (!exec.ok) return IpcResults.err(FormatIpcError.format(exec.error));
-                }
+                const exec = await rt.userVfsTurn.save(session.sessionId, { baseline, path: req.path, fileContentAtSave: req.content });
+                if (exec != null && !exec.ok) return IpcResults.err(FormatIpcError.format(exec.error));
                 pushWorkspaceMutated([dirnameOf(req.path)]);
                 return { ok: true, data: undefined };
             }
@@ -190,7 +177,7 @@ export namespace Vfs {
 
             const session = userVfsUnifiedToolTurnFlag.isEnabled() ? VfsRoots.sessionContextOfPath(req.path) : null;
             if (session != null) {
-                const exec = await UserVfsTurnExecuteService.executeSessionOp(rt, session.sessionId, UserVfsTurnOps.buildMkdir(req.path));
+                const exec = await UserVfsTurnExecuteService.executeSessionOp(session.sessionId, () => rt.userVfsTurn.mkdir(session.sessionId, req.path));
                 if (!exec.ok) return IpcResults.err(FormatIpcError.format(exec.error));
                 pushWorkspaceMutated([dirnameOf(req.path)]);
                 return { ok: true, data: undefined };
@@ -214,7 +201,7 @@ export namespace Vfs {
 
             const session = userVfsUnifiedToolTurnFlag.isEnabled() ? VfsRoots.sessionContextOfPath(req.path) : null;
             if (session != null) {
-                const exec = await UserVfsTurnExecuteService.executeSessionOp(rt, session.sessionId, UserVfsTurnOps.buildDelete(req.path, recursive));
+                const exec = await UserVfsTurnExecuteService.executeSessionOp(session.sessionId, () => rt.userVfsTurn.delete(session.sessionId, req.path, recursive));
                 if (!exec.ok) return IpcResults.err(FormatIpcError.format(exec.error));
                 // userVfsTurn 写入通道不经 VfsService.delete 的事务，规则清理仍在
                 // 删除后执行；已知失败沿 Result 返回给渲染层，不再静默吞掉。
@@ -223,7 +210,7 @@ export namespace Vfs {
             } else {
                 // 规则清理并入删除事务（cleanupRules 语义见 VfsService.delete），不再
                 // 删除后单独调规则服务。
-                await VfsEntryOps.deleteEntry(rt.vfs(), req.path, { recursive, cleanupRules: true });
+                await VfsParts.deleteEntry(rt.vfs(), req.path, { recursive, cleanupRules: true });
             }
 
             pushWorkspaceMutated([dirnameOf(req.path)]);
@@ -245,7 +232,7 @@ export namespace Vfs {
                 // kind 必须在 execute 之前判定：execute 后旧路径已消失，parent list 查不到。
                 const kindRes = await findEntryKindBeforeRename(rt.vfs(), req.oldPath);
                 if (!kindRes.ok) return IpcResults.err(FormatIpcError.format(kindRes.error));
-                const exec = await UserVfsTurnExecuteService.executeSessionOp(rt, session.sessionId, UserVfsTurnOps.buildRename(req.oldPath, req.newPath));
+                const exec = await UserVfsTurnExecuteService.executeSessionOp(session.sessionId, () => rt.userVfsTurn.rename(session.sessionId, req.oldPath, req.newPath));
                 if (!exec.ok) return IpcResults.err(FormatIpcError.format(exec.error));
                 // 目录 rename 后迁移 workplace 规则（对齐 mobile 的 migrateWorkplaceDirRename
                 // 口径）；文件不迁移规则，与 mobile 一致。
@@ -260,7 +247,7 @@ export namespace Vfs {
             const vfs = rt.vfs();
             const kindRes = await findEntryKindBeforeRename(vfs, req.oldPath);
             if (!kindRes.ok) return IpcResults.err(FormatIpcError.format(kindRes.error));
-            const moved = await VfsMove.move(vfs, req.oldPath, req.newPath);
+            const moved = await VfsParts.moveEntry(vfs, req.oldPath, req.newPath);
             if (!moved.ok) return IpcResults.err(FormatIpcError.format(moved.error));
             // 目录 rename 后迁移 workplace 规则：不迁移的话残留规则会把旧路径整链
             // 渲染成幽灵目录，对它再操作报 NOT_FOUND。迁移失败以错误返回给渲染层。
@@ -287,17 +274,17 @@ export namespace Vfs {
             const rt = built.value;
             // 原 exportVfsZipWithDialog 内联：导出 VFS 子树为 ZIP，默认名 = 覆盖名（fileName）
             // > 子目录末段 > 根目录项目名 > 备用名；仅作保存框默认值，用户可改。
-            const directoryPathResult = VfsZipPath.resolveDirectoryPath(req.directoryPath);
+            const directoryPathResult = VfsParts.resolveZipDirectoryPath(req.directoryPath);
             if (!directoryPathResult.ok)
                 return IpcResults.err(FormatIpcError.format(directoryPathResult.error));
             const directoryPath = directoryPathResult.value;
             const exported = await rt.vfsIo().export({ format: "zip", path: directoryPath });
             if (!exported.ok) return IpcResults.err(FormatIpcError.format(exported.error));
             const bytes = exported.value;
-            const archiveCheck = VfsZipArchive.assert(bytes, "magic");
+            const archiveCheck = VfsParts.assertZipArchive(bytes, "magic");
             if (!archiveCheck.ok) return IpcResults.err(FormatIpcError.format(archiveCheck.error));
 
-            const base = VfsZipPath.baseNameFromPath(directoryPath);
+            const base = VfsParts.zipBaseNameFromPath(directoryPath);
             // 项目根（/projects/{pid} 精确两层）按项目名命名——末段是 pid 编号，
             // 直接取末段会导出成一串 uuid；只有真有可读末段的子目录才取末段。
             // 反推下沉核心层并保持「精确等于项目根」口径：项目根之下的子树不走项目名。
@@ -550,17 +537,17 @@ export namespace Vfs {
             // `Report.failed`（Result 契约之外的未知异常仍按 catch 落表，不整批 err）。
             const writer: BatchIngestWriter = {
                 async mkdir(logicalPath: string): Promise<Result<void, AppError>> {
-                    return toWriterResult(await UserVfsTurnExecuteService.executeSessionOp(rt, session.sessionId, UserVfsTurnOps.buildMkdir(logicalPath)));
+                    return toWriterResult(await UserVfsTurnExecuteService.executeSessionOp(session.sessionId, () => rt.userVfsTurn.mkdir(session.sessionId, logicalPath)));
                 },
                 async writeFile(logicalPath: string, content: string): Promise<Result<void, AppError>> {
-                    const baselineResult = await UserVfsSaveBaseline.read(vfs, logicalPath);
+                    const baselineResult = await VfsParts.readUserVfsSaveBaseline(vfs, logicalPath);
                     if (!baselineResult.ok) return Result.err(baselineResult.error);
                     const baseline = baselineResult.value;
                     if (baseline == null)
-                        return toWriterResult(await UserVfsTurnExecuteService.executeSessionOp(rt, session.sessionId, UserVfsTurnOps.buildCreateFile(logicalPath, content)));
-                    const op = UserVfsTurnOps.buildSave({ baseline, path: logicalPath, fileContentAtSave: content });
-                    if (op == null) return Result.ok(undefined);
-                    return toWriterResult(await UserVfsTurnExecuteService.executeSessionOp(rt, session.sessionId, op));
+                        return toWriterResult(await UserVfsTurnExecuteService.executeSessionOp(session.sessionId, () => rt.userVfsTurn.createFile(session.sessionId, logicalPath, content)));
+                    const exec = await rt.userVfsTurn.save(session.sessionId, { baseline, path: logicalPath, fileContentAtSave: content });
+                    if (exec == null) return Result.ok(undefined);
+                    return toWriterResult(exec.ok ? Result.ok(undefined) : Result.err(exec.error));
                 },
             };
             const appliedWithWriter = await io.applyBatchIngestWithWriter({ sessionId: session.sessionId, targetDir, plan, options: applyOptions, writer });

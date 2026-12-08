@@ -3,7 +3,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../src/internal/domain/model/provider/builtin-providers.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  TextBlocks  } from "@novel-master/core/chat";
+import { TextBlocks } from "@novel-master/core/model/chat";
 import {  ProviderServiceFactory  } from "../../src/api/factory/provider/provider-service-factory.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
 import {  Registry  } from "../../src/internal/domain/repo/llm/registry.js";

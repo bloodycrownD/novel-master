@@ -9,12 +9,11 @@
  */
 import { useEffect, useState } from "react";
 import {
-    SkillZip,
+    DefaultSkillDocService,
     validateSkillName,
     type SkillZipPreview,
 } from "@shared/logic/skills";
 import type { ProjectDto, SkillDomainDto, SkillRefDto } from "@shared/ipc-types";
-import { SkillFrontMatterValues } from "@shared/logic/skills";
 import {
     ipcSkillsAssertCreateName,
     ipcSkillsList,
@@ -26,7 +25,7 @@ import {
 } from "@/ipc/client";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { coreT } from "@shared/logic/core-i18n";
-import { NewSkillDoc, toSkillRef } from "./skill-ui";
+import { toSkillRef } from "./skill-ui";
 
 /** 导入态：zip 字节（创建时落盘）+ 预检结果（预填与 front matter 重写判定）。 */
 type ImportedSkill = {
@@ -97,7 +96,7 @@ export function NewSkillModal({
             if (pickRes.data == null) {
                 return;
             }
-            const previewResult = SkillZip.preview(pickRes.data);
+            const previewResult = DefaultSkillDocService.previewZip(pickRes.data);
             if (!previewResult.ok) {
                 setError(previewResult.error.message);
                 return;
@@ -192,7 +191,7 @@ export function NewSkillModal({
                         domain,
                         ...(domain === "project" ? { projectId } : {}),
                         name: trimmedName,
-                        content: SkillFrontMatterValues.rewrite(imported.preview.skillMd!, {
+                        content: DefaultSkillDocService.readFrontMatterValues(imported.preview.skillMd!, {
                             name: trimmedName,
                             description: trimmedDesc,
                         }),
@@ -207,7 +206,7 @@ export function NewSkillModal({
                     domain,
                     ...(domain === "project" ? { projectId } : {}),
                     name: trimmedName,
-                    content: NewSkillDoc.build(trimmedName, trimmedDesc),
+                    content: DefaultSkillDocService.buildNewDoc(trimmedName, trimmedDesc),
                 });
                 if (!res.ok) {
                     setError(res.error.message);

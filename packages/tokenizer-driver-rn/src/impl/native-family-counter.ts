@@ -22,9 +22,13 @@
  *
  * @module tokenizer-driver-rn/impl/native-family-counter
  */
-import { ChunkCount, type TokenCountReading, type TokenCounter } from "@novel-master/core/tokenizer";
-import type { TokenCounterFactoryDeps } from "@novel-master/core/nmtp";
-import type { TokenizerFamily } from "@novel-master/core/tokenizer";
+import { type TokenCountReading, type TokenCounter } from "@novel-master/core/driver/nmtp";
+import { createPromptUsage } from "@novel-master/core/factory";
+
+const promptUsage = createPromptUsage();
+
+import type { TokenCounterFactoryDeps } from "@novel-master/core/driver/nmtp";
+import type { TokenizerFamily } from "@novel-master/core/driver/nmtp";
 import { AndroidNativeBridge } from "../android-native-bridge.js";
 import { EncodingCache } from "./encoding-cache.js";
 import { CounterShared } from "./counter-shared.js";
@@ -68,7 +72,7 @@ export class NativeFamilyCounter implements TokenCounter {
             // 压缩阈值把它当成「家族级精确读数」而不乘 0.85 安全系数，等于拿一个近似
             // 值卡精确阈值——而 cl100k 对 claude/glm 这类非 OpenAI 家族本就有偏差。
             probe.route = "fallback";
-            const count = ChunkCount.approximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), probe);
+            const count = promptUsage.countChunksApproximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), probe);
             CounterShared.probeLog(`[nm-tok-js] family=${this.family} chars=${text.length} ms=${Date.now() - t0} route=${probe.route}`);
             return { tokenCount: count, estimated: true };
         } catch (error) {

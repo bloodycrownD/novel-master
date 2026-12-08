@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import {  AgentServiceFactory  } from "@novel-master/core/factory";
-import {  RevisionAwareVfsService  } from "@novel-master/core/vfs";
+import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  GENERAL_AGENT_ID } from "../../src/internal/domain/model/agent/general-agent.js";
@@ -34,7 +34,7 @@ describe("general 落文件后的 registry 语义（T-AG2）", () => {
     });
 
     it("空 agentId 回落链：state 为空时 resolveCurrentId 回落到 general 首位", async () => {
-        const { AgentRunShared } = await import("@novel-master/core/agent");
+        const { AgentRunShared } = await import("@/internal/domain/manager/agent/agent-run-shared.manager.js");
         const ctx = getNovelMasterTestContext();
         const registry = AgentServiceFactory.createRegistry(ctx.conn);
         const resolved = unwrap(await AgentRunShared.resolveCurrentId(

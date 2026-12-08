@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
+import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 
-import {  AgentTools, AgentDefinitionValidator, type AgentDefinition, type  AgentToolPolicy  } from "@novel-master/core/agent";
+import { type AgentDefinition, type  AgentToolPolicy } from "@novel-master/core/model/agent"
+import { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
+import { AgentDefinitionValidator } from "@/internal/domain/component/agent/validate-agent-definition.js";
 import {  AgentToolPolicyValidator  } from "../../src/internal/domain/component/agent/validate-agent-tool-policy.js";
-import {  AppError, AppErrorOps  } from "@novel-master/core/errors";
+import { AppError, AppErrorOps } from "@novel-master/core/common";
 
 import {  ToolDefinitions  } from "../../src/internal/domain/repo/llm/tool-definitions.js";
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";

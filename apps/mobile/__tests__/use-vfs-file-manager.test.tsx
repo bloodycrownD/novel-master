@@ -203,7 +203,7 @@ import {type VfsToolbarModel} from '@/lib/hooks/vfs/types';
 import {vfsMoveTargetSlot} from '@/lib/hooks/vfs/vfs-move-target-callback';
 import {navigationContainerRef} from '@/lib/utils/navigation-container-ref';
 import {coreT} from '@/i18n/core';
-import {AppError, Result} from '@novel-master/core/errors';
+import {AppError, Result} from '@novel-master/core/common';
 import {Path} from '@novel-master/core/common';
 import {openPopoverMenu, popoverCard} from './helpers/ui-test-utils';
 

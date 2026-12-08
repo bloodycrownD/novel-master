@@ -1,5 +1,6 @@
 /**
- * Desktop 云同步服务：组装 CloudSyncCoordinator、S3 驱动与 DbSyncPort。
+ * Desktop 云同步服务：组装协调器依赖、S3 驱动与 DbSyncPort，经 core
+ * CloudSyncService（syncNow/status/remotePaths）执行同步。
  *
  * @module services/cloud-sync.service
  */
@@ -8,9 +9,10 @@ import { createReadStream } from "node:fs";
 import { readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CloudSyncCoordinator, CloudSyncPaths, CloudSyncStatusParser, type CloudSyncConfigInput, type ObjectStoragePort } from "@novel-master/core";
-import { AppError, AppErrorOps, ErrorGuards, Result, type Interrupt } from "@novel-master/core/errors";
-import { AbortError } from "@novel-master/core/abort";
+import { cloudSyncService, type CloudSyncCoordinatorDeps } from "@novel-master/core/service/cloud-sync";
+import { type CloudSyncConfigInput, type ObjectStoragePort } from "@novel-master/core/driver/cloud-sync";
+import { AppError, AppErrorOps, ErrorGuards, Result, type Interrupt } from "@novel-master/core/common";
+import { AbortError } from "@novel-master/core/common";
 import { S3ObjectStorage } from "@novel-master/cloud-sync-driver-s3";
 import type { S3StorageConfig } from "@novel-master/cloud-sync-driver-s3";
 import { HeadBucketCommand, ListObjectsV2Command, S3Client, type S3ClientConfig } from "@aws-sdk/client-s3";
@@ -162,14 +164,14 @@ class DesktopCloudSyncService {
                             forcePathStyle: publicConfig.value.forcePathStyle,
                         };
                         const storage = S3ObjectStorage.create(storageConfig);
-                        const key = CloudSyncPaths.statusKey(publicConfig.value.pathPrefix);
+                        const key = cloudSyncService.remotePaths.statusKey(publicConfig.value.pathPrefix);
                         const head = await storage.head(key);
                         if (!head.exists) {
                             remoteRev = 0;
                         } else {
                             const { body } = await storage.get(key);
                             const parsed = JSON.parse(new TextDecoder().decode(body));
-                            const status = CloudSyncStatusParser.parse(parsed);
+                            const status = cloudSyncService.status(parsed);
                             remoteRev = status.ok ? status.value.rev : 0;
                         }
                     }
@@ -239,7 +241,7 @@ class DesktopCloudSyncService {
             }
             exportTempPath = built.value.exportTempPath;
             importTempPath = built.value.importTempPath;
-            const pulled = await built.value.coordinator.pull({ lastSyncedRev: meta.lastSyncedRev, ...(options?.checkpoint != null ? { checkpoint: options.checkpoint } : {}) });
+            const pulled = await cloudSyncService.syncNow({ kind: "pull", deps: built.value.deps, options: { lastSyncedRev: meta.lastSyncedRev, ...(options?.checkpoint != null ? { checkpoint: options.checkpoint } : {}) } });
             // 错误通道迁移五期：coordinator.pull 沿 Result 回传已知失败。ALREADY_UP_TO_DATE
             // 走下方 catch 分支的同款记账（「已是最新」+ 不换代）；其余 Err 原样上抛给
             // handler 的 catch（formatIpcError 收口），不重复记账。
@@ -336,7 +338,7 @@ class DesktopCloudSyncService {
                 await this.configStore.recordPush(false, meta.error.message).catch(() => undefined);
                 return Result.err(meta.error);
             }
-            const pushed = await built.value.coordinator.push({ lastSyncedRev: meta.value.lastSyncedRev, forceOverwriteRemote: options?.forceOverwriteRemote, ...(options?.checkpoint != null ? { checkpoint: options.checkpoint } : {}) });
+            const pushed = await cloudSyncService.syncNow({ kind: "push", deps: built.value.deps, options: { lastSyncedRev: meta.value.lastSyncedRev, forceOverwriteRemote: options?.forceOverwriteRemote, ...(options?.checkpoint != null ? { checkpoint: options.checkpoint } : {}) } });
             // 已知失败（NEED_PULL_FIRST / LOCK_HELD_BY_OTHER 等）就地补记账后沿
             // Result 上行（错误通道迁移七期，与旧 catch 失败分支同款）；coordinator
             // 侧未知故障仍走 throw 通道。
@@ -375,7 +377,7 @@ class DesktopCloudSyncService {
     private async buildCoordinator(storageOverride?: ObjectStoragePort): Promise<
         Result<
             {
-                coordinator: CloudSyncCoordinator;
+                deps: CloudSyncCoordinatorDeps;
                 exportTempPath: string;
                 importTempPath: string;
             },
@@ -442,7 +444,7 @@ class DesktopCloudSyncService {
         };
 
         return Result.ok({
-            coordinator: new CloudSyncCoordinator({
+            deps: {
                 storage,
                 dbSync,
                 pathPrefix: publicConfig.value.pathPrefix,
@@ -463,7 +465,7 @@ class DesktopCloudSyncService {
                     const info = await stat(path);
                     return info.size;
                 },
-            }),
+            },
             exportTempPath,
             importTempPath,
         });

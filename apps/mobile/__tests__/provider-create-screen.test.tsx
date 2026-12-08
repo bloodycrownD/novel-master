@@ -10,7 +10,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {Button as PaperButton} from 'react-native-paper';
 // 输入弹窗（ui/dialog）里的输入框是 RN TextInput，不再是 paper 的。
 import {TextInput as DialogInput} from 'react-native';
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 
 jest.mock('@/ui/theme/ThemeContext', () => {
     const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');

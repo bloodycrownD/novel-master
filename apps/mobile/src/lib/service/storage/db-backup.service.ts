@@ -12,11 +12,15 @@
  */
 import {Platform} from 'react-native';
 import {types} from '@react-native-documents/picker';
-import {DatabaseBackupExport, ProviderTableSnapshotIo, SqliteBackupHeader, TdbcOpen, type TdbcConnection} from '@novel-master/core';
-import type {Outcome} from '@novel-master/core/errors';
-import {AppError} from '@novel-master/core/errors';
-import {ABORT_KEY, AbortError, AbortScopeFactory, type AbortRegistry} from '@novel-master/core/abort';
-import {Result, type Interrupt} from '@novel-master/core/errors';
+import {MaintenanceService} from '@novel-master/core/service/maintenance';
+import {SqliteBackupHeader} from '@novel-master/core/common';
+import {TdbcOpen, type TdbcConnection} from '@novel-master/core/driver/tdbc';
+import type {Outcome} from '@novel-master/core/common';
+import {AppError} from '@novel-master/core/common';
+import {ABORT_KEY, type AbortRegistry} from '@novel-master/core/model/abort';
+import {AbortError} from '@novel-master/core/common';
+import {AbortScopeFactory} from '@novel-master/core/factory';
+import {Result, type Interrupt} from '@novel-master/core/common';
 import {Repositories} from '@/lib/repository/repositories';
 import {MobileDb} from '@/lib/infra/db/connection';
 import {MobileDatabaseFilePath} from '@/lib/infra/db/db-file-path';
@@ -57,7 +61,7 @@ export function createDbBackupService(deps: DbBackupServiceDeps) {
 
     /**
      * 将数据库导出到指定路径（checkpoint → 拷贝 → 清除服务商表），无分享对话框。
-     * 调用方负责 Agent 守卫与目标路径管理；共享链路在 core（{@link DatabaseBackupExport.toPath}），
+     * 调用方负责 Agent 守卫与目标路径管理；共享链路在 core（{@link MaintenanceService.exportBackup}），
      * 本壳只保留 mobile 的 busy 计数与平台注入点（异步路径解析 / blobFs.cp）。
      *
      * busy 互斥在此底层置位（计数/令牌配对）：云同步等直调路径不经上层包装
@@ -67,7 +71,7 @@ export function createDbBackupService(deps: DbBackupServiceDeps) {
         maintenanceBusy.acquire();
         try {
             // return await（非裸 return）：async try-finally 里裸 return promise 的 finally 先于 settle 执行，release 会提前放行 busy。
-            return await DatabaseBackupExport.toPath(deps.conn, destPath, {checkpointDatabase: MobileDb.checkpointMobileDatabase, resolveDbPath: MobileDatabaseFilePath.resolve, copyFile: async (from, to) => { await Repositories.get().fileIo.blobFs().cp(from, to); }}, checkpoint);
+            return await MaintenanceService.exportBackup(deps.conn, destPath, {checkpointDatabase: MobileDb.checkpointMobileDatabase, resolveDbPath: MobileDatabaseFilePath.resolve, copyFile: async (from, to) => { await Repositories.get().fileIo.blobFs().cp(from, to); }}, checkpoint);
         } finally {
             maintenanceBusy.release();
         }
@@ -109,7 +113,7 @@ export function createDbBackupService(deps: DbBackupServiceDeps) {
             const bakPath = `${dbPath}.nmbackup.bak`;
 
             const liveConn = await MobileDb.getMobileConnection();
-            const providerSnapshot = await ProviderTableSnapshotIo.dump(liveConn);
+            const providerSnapshot = await MaintenanceService.readProviderSnapshot(liveConn);
 
             const fs = Repositories.get().fileIo.blobFs();
             const dbExists = await fs.exists(dbPath);
@@ -138,7 +142,7 @@ export function createDbBackupService(deps: DbBackupServiceDeps) {
                 MobileDb.registerMobileOpSqliteDriver();
                 const restoreConn = await TdbcOpen.open(MOBILE_TDBC_URL, {driver: 'op-sqlite'});
                 try {
-                    await ProviderTableSnapshotIo.restore(restoreConn, providerSnapshot);
+                    await MaintenanceService.importBackup(restoreConn, providerSnapshot);
                 } finally {
                     await restoreConn.close();
                 }

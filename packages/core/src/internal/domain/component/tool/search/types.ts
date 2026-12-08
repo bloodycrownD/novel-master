@@ -155,7 +155,7 @@ export interface CustomEngineDef {
 }
 
 /** 模板校验失败载荷（错误码 `TOOL_SEARCH_TEMPLATE_INVALID`；与运行时引擎失败的 TOOL_SEARCH_FAILED 通道互不相干）。 */
-type SearchTemplateValidationError = AppError<"TOOL_SEARCH_TEMPLATE_INVALID">;
+export type SearchTemplateValidationError = AppError<"TOOL_SEARCH_TEMPLATE_INVALID">;
 
 /** URL 校验用占位符示例值：替换后才能对 `{{baseUrl}}/search?...` 这类模板串做 `new URL()`。 */
 const TEMPLATE_PLACEHOLDER_EXAMPLES: Readonly<Record<string, string>> = {

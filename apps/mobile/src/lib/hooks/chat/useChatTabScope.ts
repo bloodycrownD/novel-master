@@ -5,10 +5,9 @@ import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from
 import {Linking} from 'react-native';
 import {AppToast} from '@/lib/app-toast';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import type {ChatProject} from '@novel-master/core/chat';
-import type {SkillToolRef} from '@novel-master/core/chat';
-import {ABORT_KEY} from '@novel-master/core/abort';
-import {Maintenance} from '@novel-master/core';
+import type {ChatProject} from '@novel-master/core/model/chat';
+import type {SkillToolRef} from '@novel-master/core/model/chat';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {ChatAgentMeta as ChatAgentMetaService} from '@/lib/logic/chat/chat-agent-meta';
@@ -22,10 +21,10 @@ import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
 import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
 import {ChatLinkNav} from '@/lib/logic/chat/chat-link-nav';
-import {ChatLinkResolver} from '@novel-master/core/chat';
-import {VfsRoots} from '@novel-master/core/vfs';
+import {ChatParts} from '@novel-master/core/service/chat';
+import {VfsRoots} from '@novel-master/core/model/vfs';
 import {SessionLifecycleManager} from '@/lib/service/chat/session-lifecycle.service';
-import {Result, AppError} from '@novel-master/core/errors';
+import {Result, AppError} from '@novel-master/core/common';
 import {coreT} from '@/i18n/core';
 import {createProjectsService} from '@/lib/service/projects/projects.service';
 import {createSessionsService} from '@/lib/service/chat/sessions.service';
@@ -120,7 +119,6 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
                         forgetSession: id => runtime.sessionStreamUnitManager.forgetSession(id),
                         sessions: runtime.sessions,
                     }),
-                schedulePurge: () => Maintenance.schedule(runtime.conn, 'purge-deleted'),
             }),
         [runtime],
     );
@@ -547,7 +545,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
     const backFromConversation = useCallback(() => setSubview('sessions'), []);
 
     const projectsService = useMemo(
-        () => createProjectsService({projects: runtime.projects, sessions: runtime.sessions, forgetSession: id => runtime.sessionStreamUnitManager.forgetSession(id), schedulePurge: () => Maintenance.schedule(runtime.conn, 'purge-deleted')}),
+        () => createProjectsService({projects: runtime.projects, sessions: runtime.sessions, forgetSession: id => runtime.sessionStreamUnitManager.forgetSession(id)}),
         [runtime],
     );
 
@@ -756,7 +754,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
                 }
                 if (intent.kind === 'not-found') {
                     // 路径型链接双域探测未命中：用户拍板弹提示，不再静默无动作
-                    AppToast.show(coreT(ChatLinkResolver.notFoundMessage(intent.path)));
+                    AppToast.show(coreT(ChatParts.chatLinkNotFoundMessage(intent.path)));
                 }
             });
         },

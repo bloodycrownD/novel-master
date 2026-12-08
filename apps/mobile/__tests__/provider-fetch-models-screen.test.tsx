@@ -11,7 +11,7 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {TextInput} from 'react-native';
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 
 jest.mock('@/ui/theme/ThemeContext', () => {
     const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');

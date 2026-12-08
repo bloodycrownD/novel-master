@@ -22,7 +22,8 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
-import {ABORT_KEY, AbortRegistryFactory} from '@novel-master/core/abort';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
+import {AbortRegistryFactory} from '@novel-master/core/factory';
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
 
@@ -32,7 +33,7 @@ const mockReloadMessages = jest.fn();
 const mockRefreshChatTokenLabel = jest.fn();
 const mockShowToast = jest.fn();
 
-jest.mock('@novel-master/core/compaction', () => ({
+jest.mock('@novel-master/core/service/compaction-conditions', () => ({
     Compaction: {run: (...args: unknown[]) => mockRunCompaction(...args)},
 }));
 

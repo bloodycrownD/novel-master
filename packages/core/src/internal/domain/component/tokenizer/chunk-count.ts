@@ -29,7 +29,7 @@ export interface ChunkCountStats {
 }
 
 /** 近似档注入的编码表最小契约（WASM tiktoken / js-tiktoken 都满足）；null = 表建不起来。 */
-type ApproxEncoding = { encode(text: string): { readonly length: number } };
+export type ApproxEncoding = { encode(text: string): { readonly length: number } };
 
 /** L2 块平面计数件（双驱动共用）：精确档查缓存逐块计，近似档编码表优先、折算兜底。 */
 export const ChunkCount = {

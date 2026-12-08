@@ -20,7 +20,7 @@
 import { FrontMatter } from "@/internal/common/front-matter.js";
 
 /** front matter 重写值：只提交要改的字段，未提交字段不动。 */
-interface SkillFrontMatterValues {
+export interface SkillFrontMatterValues {
     readonly name?: string;
     readonly description?: string;
     readonly displayName?: string;

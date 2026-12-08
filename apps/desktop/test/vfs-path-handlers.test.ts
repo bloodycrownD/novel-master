@@ -21,8 +21,8 @@ import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { Vfs } from "../src/main/ipc/handlers/vfs.js";
 import type { DesktopNovelMasterRuntime } from "../src/main/runtime/types.js";
-import type { WorkplaceService } from "@novel-master/core/workplace";
-import { AppError, Result } from "@novel-master/core/errors";
+import type { WorkplaceService } from "@novel-master/core/service/workplace";
+import { AppError, Result } from "@novel-master/core/common";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,

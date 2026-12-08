@@ -8,7 +8,7 @@ import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqli
 import {  Path  } from "@/internal/common/path.js";
 import type { VfsContentStore } from "@/internal/domain/repo/vfs/port/vfs-content-store.port.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
-import {  TdbcOpen  } from "@novel-master/core";
+import { TdbcOpen } from "@novel-master/core/driver/tdbc";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {

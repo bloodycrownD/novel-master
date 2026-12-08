@@ -3,9 +3,10 @@
  * 数据清理不在这里做：标记之后会话对界面已经不存在，真正的级联删除由后台 purgeDeleted 完成；
  * 复制只落占位，消息与文件的搬运由 resumeCopies 后台分批完成。
  */
-import type {ChatSession, SessionService} from '@novel-master/core/chat';
-import {AppError, Result} from '@novel-master/core/errors';
-import {LogFactory} from '@novel-master/core/log';
+import type {ChatSession} from '@novel-master/core/model/chat';
+import type {SessionService} from '@novel-master/core/service/chat';
+import {AppError, Result} from '@novel-master/core/common';
+import {LogFactory} from '@novel-master/core/common';
 import {SessionViewCache} from '@/lib/logic/chat/chat-session-view-cache';
 import {ChatComposerDraft} from '@/lib/service/chat/composer-draft.service';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
@@ -22,13 +23,13 @@ export type SessionEvictContext = {
 
 export namespace SessionLifecycleManager {
     /**
-   * 标记成功后立即返回；清内存与后台清理在后台自己跑（清理经 schedulePurge 安排
-   * maintenance 的 purge-deleted 任务，core 调度器同名去重 + 事务提交后执行）。
+   * 标记成功后立即返回；清内存与后台清理在后台自己跑（purge-deleted 任务由 core
+   * 删除事务提交后自行安排，core 调度器同名去重 + 事务提交后执行）。
    * 忙碌（mobile 侧运行态命中或 core delete 守卫拒绝，`SESSION_BUSY`）与失败原样
    * 带回，由调用方决定提示与界面状态。
    */
     // nm-style: keep-public — manager 层对外入口（删除流编排：忙碌守卫 + 标记 + 后台清理），单点是消费 hook 的正常形态
-    export async function deleteFlow(repo: SessionPort, schedulePurge: () => void, evictSession: (sessionId: string) => void, ids: readonly string[], activeIds: ReadonlySet<string>): Promise<Result<void, AppError>> {
+    export async function deleteFlow(repo: SessionPort, evictSession: (sessionId: string) => void, ids: readonly string[], activeIds: ReadonlySet<string>): Promise<Result<void, AppError>> {
         const busyId = ids.find(id => activeIds.has(id));
         if (busyId != null) {
             return Result.err(new AppError('SESSION_BUSY', {id: busyId}));
@@ -42,7 +43,6 @@ export namespace SessionLifecycleManager {
             for (const sessionId of ids) {
                 evictSession(sessionId);
             }
-            schedulePurge();
         })()
             .catch(error => {
                 log.warn('session evict failed', {error});

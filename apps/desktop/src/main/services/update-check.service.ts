@@ -4,7 +4,7 @@
  */
 
 import { app } from "electron";
-import { type AppError, Result } from "@novel-master/core/errors";
+import { type AppError, Result } from "@novel-master/core/common";
 import { UpdateCheck, type UpdateCheckData } from "@novel-master/core/common";
 
 export namespace UpdateCheckService {

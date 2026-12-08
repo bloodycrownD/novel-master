@@ -1,6 +1,6 @@
 import React from 'react';
 import {Pressable, Text, View} from 'react-native';
-import type {UsageStatsRequestRow} from '@novel-master/core/chat';
+import type {UsageStatsRequestRow} from '@novel-master/core/service/chat';
 import {TokenFormat} from '@novel-master/core/common';
 import {SettingsCard} from '@/ui/preference-row/SettingsCard';
 import {styles as sharedStyles} from '@/styles/components/usage-stats/usage-stats.styles';

@@ -7,7 +7,7 @@
  */
 import ReactNativeBlobUtil from 'react-native-blob-util';
 
-import {AppError} from '@novel-master/core/errors';
+import {AppError} from '@novel-master/core/common';
 import type {FileIoPort} from '../port/file-io.port';
 
 export const RnFileIo: FileIoPort = {

@@ -3,7 +3,7 @@ import test from "node:test";
 
 // 走 barrel 导入，顺带锁 shared/config-forms/agent.ts 的具名导出面。
 import { agentModeMatchesTab } from "../../shared/config-forms/agent.js";
-import { DEFAULT_SUBAGENT_DEFINITION } from "@novel-master/core/agent";
+import { DEFAULT_SUBAGENT_DEFINITION } from "@novel-master/core/model/agent";
 
 /**
  * T-C1：mode × tab 八格判定矩阵。

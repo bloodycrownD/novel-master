@@ -8,7 +8,7 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {TextInput as DialogInput} from 'react-native';
 import {Button as PaperButton} from 'react-native-paper';
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 
 // 确认弹窗桥替身：批量删除用例里按「确认」自动收场（对齐旧 Alert 自动点删除钮的打法）。
 const mockAppConfirm = jest.fn();

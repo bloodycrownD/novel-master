@@ -4,7 +4,7 @@
  *
  * 镜像原因：core 该模块既未在 `packages/core/package.json` 的 exports 里暴露叶子
  * 子路径，也不在 webview 构建门 B 的 core 白名单（`scripts/build-webview.mjs` 的
- * `WEBVIEW_CORE_ALLOWLIST`）；经 `@novel-master/core/chat` barrel 引入会把整条闭包
+ * `WEBVIEW_CORE_ALLOWLIST`）；经 `@novel-master/core/service/chat` 引入会把整条闭包
  * 拉进 bundle，故不能直接 import。**镜像纪律**：工具名集合、`vfs.` 前缀剥离、
  * `path ?? file_path` 回落、`Path.normalize` 规范化（trim / 补前导 `/` /
  * 折叠 `.` `..` / 越根拒绝）与返回通道（解析不出返回 `undefined`）都与 core 一致。

@@ -1,5 +1,5 @@
 import {PROMPT_INSERTABLE_MACROS, PromptMacroInput} from '@/lib/logic/agents/prompt-macro-input'
-import {ALLOWED_DYNAMIC_ROOT_MACROS} from '@novel-master/core/prompt';
+import {ALLOWED_DYNAMIC_ROOT_MACROS} from '@novel-master/core/model/prompt';
 
 describe('PROMPT_INSERTABLE_MACROS', () => {
     it('白名单与 core 单源一致（防 N-P0-01 再犯）', () => {

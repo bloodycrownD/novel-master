@@ -4,7 +4,7 @@
  * 搜索是唯一在 service-factory 里换构造调用的域（`runtime.searchConfig` 直通 → 本工厂）。
  * 方法面见 `../port/search.port.ts`。
  */
-import type {SearchConfigStore} from '@novel-master/core';
+import type {SearchConfigStore} from '@novel-master/core/model/search';
 import type {SearchService} from '../port/search.port';
 
 // nm-style: keep-public — spec：service 是页面的唯一出口（接口+工厂形态）；ServiceFactory 是唯一调用方，内联会把域装配搬进工厂

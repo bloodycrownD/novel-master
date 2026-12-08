@@ -4,8 +4,8 @@
  *
  * @module repository/ui-pref.repository
  */
-import {AppErrorOps, AppError, Result} from '@novel-master/core/errors';
-import type {KkvService} from '@novel-master/core/kkv';
+import {AppErrorOps, AppError, Result} from '@novel-master/core/common';
+import type {KkvService} from '@novel-master/core/service/kkv';
 import type {UiPrefPort, UiPrefStore} from '../port/ui-pref.port';
 import {APP_UI_DEFAULTS, APP_UI_KKV_MODULE, APP_UI_KEY_LAST_RUN_VERSION, APP_UI_KEY_RICH_RENDER_EPOCH} from '../app-ui-keys';
 

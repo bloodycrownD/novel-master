@@ -4,8 +4,8 @@ import {  SerializationDecode  } from "../../src/internal/common/serialization/d
 
 import {  AgentServiceFactory  } from "@novel-master/core/factory";
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
-import {  AppError, AppErrorOps  } from "@novel-master/core/errors";
-import type { AgentDefinition } from "@novel-master/core/agent";
+import { AppError, AppErrorOps } from "@novel-master/core/common";
+import type { AgentDefinition } from "@novel-master/core/model/agent";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 

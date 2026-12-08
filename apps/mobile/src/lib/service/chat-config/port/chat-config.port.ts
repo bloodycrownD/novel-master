@@ -4,9 +4,10 @@
  * 开关是绑定「store + 键 + 默认值」的读写，键名不出服务与仓储；版本保留上限读 core 的
  * raw 偏好口。实现住 `impl/chat-config.service.ts`。
  */
-import type {CompactionConditions, CompactionConditionsStore} from '@novel-master/core/compaction';
-import type {PersistentPreferences} from '@novel-master/core';
-import type {AppError, Result} from '@novel-master/core/errors';
+import type {CompactionConditions} from '@novel-master/core/model/compaction-conditions';
+import type {CompactionConditionsStore} from '@novel-master/core/service/compaction-conditions';
+import type {PersistentPreferences} from '@novel-master/core/service/persistent-preferences';
+import type {AppError, Result} from '@novel-master/core/common';
 import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
 
 export interface ChatConfigServiceDeps {

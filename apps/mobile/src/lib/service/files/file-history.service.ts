@@ -5,15 +5,16 @@
  * 对象，也不持 runtime——连接经 RuntimeHolder 取）；repository 层不加壳——core
  * 入口已是 Result 通道，无 throw 收口与加工需求，1:1 转手 wrapper 按仓储纪律不落。
  */
-import {type AppError, Result} from '@novel-master/core/errors';
-import {FileHistory, type FileHistoryEntry} from '@novel-master/core/vfs';
+import {type AppError, Result} from '@novel-master/core/common';
+import {VfsRuntimeFactory} from '@novel-master/core/factory';
+import {type FileHistoryEntry} from '@novel-master/core/model/vfs';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
 
 export namespace FileHistoryService {
     /** 列文件历史：version 升序即时间序，相邻同内容已合并，删除墓碑参与序列。 */
     // nm-style: keep-public — 文件服务出口：Step 15 的文件历史屏按依赖方向只经 service 互引，不直引 core 装配细节
     export async function list(p: {path: string}): Promise<Result<readonly FileHistoryEntry[], AppError>> {
-        const listed = await FileHistory.listHistory(RuntimeHolder.get().conn, p.path);
+        const listed = await VfsRuntimeFactory.createFileHistory(RuntimeHolder.get().conn).listHistory(p.path);
         if (!listed.ok) {
             return Result.err(listed.error);
         }
@@ -23,7 +24,7 @@ export namespace FileHistoryService {
     /** 还原到指定版本；墓碑版本 = 恢复已删除文件。返回还原产生的新 head 版本号。 */
     // nm-style: keep-public — 同 list：文件历史屏的唯一还原出口
     export async function restoreToVersion(p: {path: string; version: number}): Promise<Result<{restoredVersion: number}, AppError>> {
-        const restored = await FileHistory.restoreToVersion(RuntimeHolder.get().conn, p.path, p.version);
+        const restored = await VfsRuntimeFactory.createFileHistory(RuntimeHolder.get().conn).restoreToVersion(p.path, p.version);
         if (!restored.ok) {
             return Result.err(restored.error);
         }

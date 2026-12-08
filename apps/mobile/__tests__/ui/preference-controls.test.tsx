@@ -8,7 +8,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {StyleSheet, Text} from 'react-native';
-import {AppError, Result} from '@novel-master/core/errors';
+import {AppError, Result} from '@novel-master/core/common';
 import {Badge} from '@/ui/badge/Badge';
 import {PickerListModal} from '@/ui/dialog/PickerListModal';
 import {Tabs} from '@/ui/tabs/Tabs';

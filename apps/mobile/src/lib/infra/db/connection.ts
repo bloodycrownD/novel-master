@@ -2,8 +2,9 @@
  * Single SQLite connection for mobile (VFS + SKSP share one DB).
  */
 import {AppState} from 'react-native';
-import {NovelMasterBootstrap, TdbcOpen, type TdbcConnection} from '@novel-master/core';
-import {AppError, Result} from '@novel-master/core/errors';
+import {NovelMasterBootstrap} from '@novel-master/core';
+import {TdbcOpen, type TdbcConnection} from '@novel-master/core/driver/tdbc';
+import {AppError, Result} from '@novel-master/core/common';
 import {OpSqliteNativeRegister} from '@novel-master/tdbc-driver-op-sqlite/native';
 import {SkspAndroidRegister} from '@novel-master/sksp-android';
 import {TokenizerRnRegister} from '@novel-master/tokenizer-driver-rn/native';

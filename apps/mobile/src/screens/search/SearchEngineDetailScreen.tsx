@@ -14,7 +14,7 @@
  * 「密钥必填」门槛（跨字段约束，随模板字段提交口检查）。create 模式仍是一次性
  * 提交：凭据 + 全量模板表单 + 底部「创建」。v2 透传口径：响应侧零映射配置，
  * 字段止于 paramHint；请求头不出现在表单里，提交时按「认证方式 + 请求头名称」
- * 重建认证头、出厂非认证头原样保留），统一走 core 的 `SearchEngine.validateTemplate`。
+ * 重建认证头、出厂非认证头原样保留），统一走 core 的 `SearchParts.validateTemplate`。
  * 清除/恢复默认的回读走静默分支（不闪全屏 loading）。已知 id 判定查 `readConfig()`
  * 动态清单（预置 ∪ DDG ∪ 自定义实例）。凭证安全口径同列表页：只显配置状态标签，
  * 不回显 key 明文。
@@ -24,9 +24,10 @@ import {ActivityIndicator, View} from 'react-native';
 import type {ReactNode} from 'react';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {SearchEngine, type SearchConfigPublic, type SearchEngineTemplate} from '@novel-master/core';
-import {Result} from '@novel-master/core/errors';
-import type {SettingsMessageKey} from '@novel-master/core/settings';
+import {SearchParts} from '@novel-master/core/service/search';
+import {type SearchConfigPublic, type SearchEngineTemplate} from '@novel-master/core/model/search';
+import {Result} from '@novel-master/core/common';
+import type {SettingsMessageKey} from '@novel-master/core/model/settings';
 import {IconButton} from '@/ui/button/IconButton';
 import {PreferenceGroupHeader} from '@/ui/preference-row/PreferenceGroupHeader';
 import {AppConfirm} from '@/lib/app-confirm';
@@ -242,7 +243,7 @@ export function SearchEngineDetailScreen() {
         } else if (source.authStyle === 'header' && authName.length > 0) {
             baseHeaders[authName] = '{{apiKey}}';
         }
-        const validated = SearchEngine.validateTemplate({name: source.name, method: source.method, url: source.url, headers: baseHeaders, paramHint: source.paramHint});
+        const validated = SearchParts.validateTemplate({name: source.name, method: source.method, url: source.url, headers: baseHeaders, paramHint: source.paramHint});
         if (!validated.ok) {
             const err = validated.error;
             const invalidKey = err.messageKey == null;

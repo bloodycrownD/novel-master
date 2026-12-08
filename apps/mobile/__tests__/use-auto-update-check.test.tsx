@@ -3,7 +3,7 @@ import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
 import {APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, APP_UI_KEY_UPDATES_SNOOZE_UNTIL} from '@/lib/repository/app-ui-keys';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 import {UpdateCheckHost} from '@/components/updates/UpdateCheckHost';
 
 /** 未写值的 store：auto-check 回退默认开。更新专用偏好直接落在服务里，mock 打在 store 上。 */

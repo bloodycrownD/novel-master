@@ -10,7 +10,8 @@
  */
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import {AppState} from 'react-native';
-import {EVENT_AGENT_RUN_STARTED, SimpleEventBus} from '@novel-master/core/events';
+import {EVENT_AGENT_RUN_STARTED} from '@novel-master/core/model/events';
+import {SimpleEventBus} from '@novel-master/core/common';
 import {RUN_FINISH_CALIBRATION_INTERVAL_MS, RUN_FINISH_CALIBRATION_RECONFIRM_DELAY_MS, RunFinishCalibrationProbe} from '@/lib/logic/chat/run-finish-calibration-probe'
 import {
     SessionStreamUnitManager,

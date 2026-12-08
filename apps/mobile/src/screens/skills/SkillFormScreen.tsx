@@ -29,11 +29,12 @@ import {View} from 'react-native';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import type {ChatProject} from '@novel-master/core/chat';
+import type {ChatProject} from '@novel-master/core/model/chat';
 import {Path} from '@novel-master/core/common';
-import {VfsRoots} from '@novel-master/core/vfs';
-import {Result} from '@novel-master/core/errors';
-import {NewSkillDoc, SkillName, type SkillDomain, type SkillListItem} from '@novel-master/core/skills';
+import {VfsRoots} from '@novel-master/core/model/vfs';
+import {Result} from '@novel-master/core/common';
+import {DefaultSkillDocService, type SkillListItem} from '@novel-master/core/service/skills';
+import {SkillName, type SkillDomain} from '@novel-master/core/model/skills';
 import {BatchActionCapsule, type BatchCapsuleAction} from '@/ui/batch/BatchActionCapsule';
 import {useBatchModeBottomInset} from '@/components/batch/BatchMode';
 import {useStackOverrideSetter} from '@/components/context/HeaderContext';
@@ -50,7 +51,7 @@ import {PreferenceSegmentRow} from '@/ui/preference-row/PreferenceSegmentRow';
 import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import type {Preference} from '@/lib/logic/preference/preference-value';
-import {SkillFrontMatterValues} from '@/lib/logic/skills/skill-ui';
+import {DefaultSkillDocService} from '@/lib/logic/skills/skill-ui';
 import {suggestSkillName} from '@/lib/logic/skills/skill-name-suggest';
 import {skillImportSlot, type SkillImportPayload} from '@/lib/hooks/skills/skill-import-callback';
 import {useSkillZipPick} from '@/lib/hooks/skills/use-skill-zip-pick';
@@ -272,7 +273,7 @@ export function SkillFormScreen() {
                 // 展示名相对预填基线有变才写 displayName 字段。
                 const displayNameChanged = displayName !== (imported.preview.name ?? '');
                 if (imported.preview.name !== skillName || imported.preview.description !== description || displayNameChanged) {
-                    const doc = SkillFrontMatterValues.rewrite(imported.preview.skillMd!, {
+                    const doc = DefaultSkillDocService.readFrontMatterValues(imported.preview.skillMd!, {
                         ...(imported.preview.name !== skillName ? {name: skillName} : {}),
                         ...(imported.preview.description !== description ? {description} : {}),
                         ...(displayNameChanged ? {displayName} : {}),
@@ -283,9 +284,9 @@ export function SkillFormScreen() {
                 }
             } else {
                 // 手进创建：仅含 SKILL.md 的新目录；展示名与目录名不同才补 displayName 字段。
-                let doc = NewSkillDoc.build(skillName, description, 'mobile');
+                let doc = DefaultSkillDocService.buildNewDoc(skillName, description, 'mobile');
                 if (displayName !== skillName) {
-                    doc = SkillFrontMatterValues.rewrite(doc, {displayName});
+                    doc = DefaultSkillDocService.readFrontMatterValues(doc, {displayName});
                 }
                 if (!(await writeSkillDoc({domain: domainArg, name: skillName, projectId: projectArg, content: doc}))) {
                     return;

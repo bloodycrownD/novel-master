@@ -10,8 +10,10 @@
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { TdbcOpen, CloudSyncPaths, type ObjectStoragePort } from "@novel-master/core";
-import { Result } from "@novel-master/core/errors";
+import { TdbcOpen } from "@novel-master/core/driver/tdbc";
+import { cloudSyncService as CoreCloudSyncService } from "@novel-master/core/service/cloud-sync";
+import { type ObjectStoragePort } from "@novel-master/core/driver/cloud-sync";
+import { Result } from "@novel-master/core/common";
 import { Path } from "@novel-master/core/common";
 import { CloudSyncService } from "../src/main/services/cloud-sync.service.js";
 import { CloudSync } from "../src/main/ipc/handlers/cloud-sync.js";
@@ -25,7 +27,7 @@ function createMemoryRemote(): ObjectStoragePort {
     const status = {
         schemaVersion: 1,
         rev: 0,
-        snapshotKey: CloudSyncPaths.snapshotKey(PREFIX, 1),
+        snapshotKey: CoreCloudSyncService.remotePaths.snapshotKey(PREFIX, 1),
         snapshotSha256: "sha-of-remote",
         snapshotBytes: 2,
         lock: null,
@@ -34,7 +36,7 @@ function createMemoryRemote(): ObjectStoragePort {
     const etag = "etag-1";
     return {
         async head(key) {
-            return key === CloudSyncPaths.statusKey(PREFIX) ? { exists: true, etag, bytes: encode().length } : { exists: false };
+            return key === CoreCloudSyncService.remotePaths.statusKey(PREFIX) ? { exists: true, etag, bytes: encode().length } : { exists: false };
         },
         async get() {
             return { body: encode(), etag };

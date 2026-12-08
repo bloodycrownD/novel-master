@@ -31,7 +31,7 @@ jest.mock('@/lib/service/chat/session-stream-unit-manager.service', () => {
 jest.mock('@/lib/manager/startup-cleanup.manager', () => ({
     StartupCleanupManager: {run: jest.fn(async () => undefined)},
 }));
-jest.mock('@novel-master/core/session-run-state', () => ({
+jest.mock('@novel-master/core/factory', () => ({
     createSessionRunStateService: jest.fn(() => ({})),
 }));
 jest.mock('@/lib/logic/chat/stream-token-estimator', () => ({

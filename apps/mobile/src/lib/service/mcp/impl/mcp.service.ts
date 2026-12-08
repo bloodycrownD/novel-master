@@ -20,8 +20,8 @@
  * @module lib/service/mcp/impl/mcp.service
  */
 import {Linking} from 'react-native';
-import {AppError, Result} from '@novel-master/core/errors';
-import {McpSecretRefs} from '@novel-master/core/mcp';
+import {AppError, Result} from '@novel-master/core/common';
+import {DefaultMcpConfigService} from '@novel-master/core/service/mcp';
 import {AppToast} from '@/lib/app-toast';
 import {settingsTranslator} from '@/i18n/settings';
 import {coreT} from '@/i18n/core';
@@ -102,6 +102,11 @@ export function createMcpService(deps: McpServiceDeps): McpService {
     return {
         mcp,
         secretStore,
+        config: {
+            isValidId: id => DefaultMcpConfigService.isValidId(id),
+            normalizeServerConfig: input => DefaultMcpConfigService.normalizeServerConfig(input),
+            buildSecretRef: (kind, serverId) => DefaultMcpConfigService.buildSecretRef(kind, serverId),
+        },
         oauth: {
         /**
      * 发起授权：core start → 系统浏览器；openURL 失败（无浏览器 / scheme 被拦）
@@ -148,7 +153,7 @@ export function createMcpService(deps: McpServiceDeps): McpService {
      */
         // nm-style: keep-public — 判定要解 SKSP 单键 JSON 的持久化形状，唯一调用方是详情页；内联等于让页面自己解存储格式
         authorized: async (serverId: string): Promise<boolean> => {
-            const raw = await deps.secretStore.get(McpSecretRefs.oauth(serverId));
+            const raw = await deps.secretStore.get(DefaultMcpConfigService.buildSecretRef('oauth', serverId));
             if (raw == null) {
                 return false;
             }

@@ -3,7 +3,8 @@
  */
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
-import { TextBlocks, chatAnnotateDraftStore } from "@novel-master/core/chat";
+import { TextBlocks } from "@novel-master/core/model/chat";
+import { annotateDraftService } from "@novel-master/core/service/chat";
 import { IPC_CHANNELS } from "../shared/ipc-types.js";
 import { ComposerAttachmentsSuggestForwarder } from "../src/main/ipc/forward-composer-attachments-suggest.js";
 import { Messages } from "../src/main/ipc/handlers/messages.js";
@@ -22,7 +23,7 @@ describe("handleMessagesRollback (T-UO4 / D8)", () => {
     let projectId: string;
 
     beforeEach(() => {
-        chatAnnotateDraftStore.resetForTests();
+        annotateDraftService.resetForTests();
     });
 
     before(async () => {
@@ -84,13 +85,13 @@ describe("handleMessagesRollback (T-UO4 / D8)", () => {
         const msg = appended.value;
 
         // main 进程预置一条未发送批注草稿（renderer 侧另有独立 store，此处只验 main 半边）
-        chatAnnotateDraftStore.add(sessionId, {
+        annotateDraftService.add(sessionId, {
             id: "a-unsent",
             path: "/keep.md",
             originalText: "foo",
             userAnnotation: "note",
         });
-        assert.equal(chatAnnotateDraftStore.list(sessionId).length, 1);
+        assert.equal(annotateDraftService.list(sessionId).length, 1);
 
         const sent: Array<{ channel: string; payload: unknown }> = [];
         ComposerAttachmentsSuggestForwarder.setTarget(() => {
@@ -109,7 +110,7 @@ describe("handleMessagesRollback (T-UO4 / D8)", () => {
         });
         assert.equal(result.ok, true);
 
-        assert.equal(chatAnnotateDraftStore.list(sessionId).length, 0);
+        assert.equal(annotateDraftService.list(sessionId).length, 0);
 
         assert.equal(sent.length, 1);
         assert.equal(sent[0]?.channel, IPC_CHANNELS.COMPOSER_ATTACHMENTS_SUGGEST);
@@ -140,13 +141,13 @@ describe("handleMessagesRollback (T-UO4 / D8)", () => {
         const assistant = assistantAppend.value;
         void userMsg;
 
-        chatAnnotateDraftStore.add(sessionId, {
+        annotateDraftService.add(sessionId, {
             id: "a-unsent",
             path: "/keep.md",
             originalText: "foo",
             userAnnotation: "note",
         });
-        assert.equal(chatAnnotateDraftStore.list(sessionId).length, 1);
+        assert.equal(annotateDraftService.list(sessionId).length, 1);
 
         const sent: Array<{ channel: string; payload: unknown }> = [];
         ComposerAttachmentsSuggestForwarder.setTarget(() => {
@@ -164,7 +165,7 @@ describe("handleMessagesRollback (T-UO4 / D8)", () => {
             skipVfsReconcile: true,
         });
         assert.equal(result.ok, true);
-        assert.equal(chatAnnotateDraftStore.list(sessionId).length, 0);
+        assert.equal(annotateDraftService.list(sessionId).length, 0);
         assert.equal(sent.length, 1);
         assert.deepEqual(sent[0]?.payload, {
             sessionId,

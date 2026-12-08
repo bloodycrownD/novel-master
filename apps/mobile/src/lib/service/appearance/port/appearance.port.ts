@@ -5,7 +5,7 @@
  */
 import type {AppearancePref} from '@/lib/repository/port/appearance-pref.port';
 import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
-import type {Result} from '@novel-master/core/errors';
+import type {Result} from '@novel-master/core/common';
 import type {ThemeMode} from '@/ui/theme/tokens';
 
 export interface AppearanceServiceDeps {

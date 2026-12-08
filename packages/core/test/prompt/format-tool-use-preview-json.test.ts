@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  PromptPreviewTurns  } from "@novel-master/core/prompt";
+import { PromptPreviewTurns } from "@/internal/domain/component/prompt/prompt-preview-turns.js";
 
 describe("formatToolUsePreviewJson（tool use 格子预览：保结构截大 key）", () => {
     it("超长字符串值截断、顶层 key 结构保留", () => {

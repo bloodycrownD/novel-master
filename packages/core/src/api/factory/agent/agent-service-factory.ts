@@ -26,11 +26,18 @@ import type { AgentAbortRegistry } from "@/internal/infra/abort/agent-abort-regi
 import { PromptTokenUsage } from "@/api/service/tokenizer/impl/prompt-usage.service.js";
 import { LastPromptUsage } from "@/api/service/tokenizer/impl/last-prompt-usage.service.js";
 import { Compaction } from "@/api/service/compaction-conditions/impl/run-compaction.service.js";
+import { AgentTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
+import type { AgentTurnService as AgentTurnServicePort } from "@/api/service/agent/port/agent-turn.port.js";
 
 export const AgentServiceFactory = {
     /** Creates an agent runner with injected dependencies.（原 createAgentRunner） */
     createRunner(deps: CreateAgentRunnerDeps): DefaultAgentRunner {
         return new DefaultAgentRunner({ ...deps, promptTokenUsage: deps.promptTokenUsage ?? PromptTokenUsage, lastPromptUsage: deps.lastPromptUsage ?? LastPromptUsage, compaction: deps.compaction ?? Compaction });
+    },
+
+    /** Agent turn 服务装配入口（§4-10 bundle 实例）：无状态单例，即 run-agent-turn 本体。 */
+    createTurnService(): AgentTurnServicePort {
+        return AgentTurnService;
     },
 
     /**

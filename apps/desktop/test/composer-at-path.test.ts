@@ -3,17 +3,17 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AttachmentScanner } from "@shared/logic/chat";
-import { composerAtPath } from "@/features/chat/composer-at-path";
-import { ComposerSendPolicy } from "@/features/chat/composer-send-intent";
+import { ChatAttachmentScanService } from "@novel-master/core/service/chat";
+import { ChatParts } from "@/features/chat/composer-at-path";
+import { DefaultComposerSendIntentService } from "@/features/chat/composer-send-intent";
 import { renderComposerAtPathHighlightHtml } from "@/features/chat/ComposerAtPathInput";
 
 test("T-ATD2: Picker 确认 token 为 @path；目录带尾 /；扫描落库带前导 /", () => {
-    const tokensResult = composerAtPath.tokensFromPickerSelection(["/notes"], ["/a.md"]);
+    const tokensResult = ChatParts.atPathTokensFromPickerSelection(["/notes"], ["/a.md"]);
     if (!tokensResult.ok) throw tokensResult.error;
     const tokens = tokensResult.value;
     assert.deepEqual(tokens, ["@/notes/", "@/a.md"]);
-    const scanned = AttachmentScanner.scanAtPaths(tokens.join(" "));
+    const scanned = ChatAttachmentScanService.scanAttachments(tokens.join(" "));
     assert.equal(scanned.length, 2);
     assert.equal(scanned[0]!.path, "/notes/");
     assert.equal(scanned[0]!.type, "dir");
@@ -22,46 +22,46 @@ test("T-ATD2: Picker 确认 token 为 @path；目录带尾 /；扫描落库带�
 });
 
 test("T-ATD3: 点选替换为完整 @path", () => {
-    const active = composerAtPath.detectQuery("见 @ab", 5);
+    const active = ChatParts.detectAtPathQuery("见 @ab", 5);
     assert.ok(active);
     assert.equal(active!.query, "ab");
-    const tokenResult = composerAtPath.formatToken("/ab.md", false);
+    const tokenResult = ChatParts.formatAtPathToken("/ab.md", false);
     if (!tokenResult.ok) throw tokenResult.error;
-    const next = composerAtPath.replaceToken("见 @ab", 5, active!.start, tokenResult.value);
+    const next = ChatParts.replaceAtPathToken("见 @ab", 5, active!.start, tokenResult.value);
     assert.equal(next.text, "见 @/ab.md ");
     assert.ok(next.text.includes("@/ab.md"));
 });
 
 test("findActiveAtQuery: @/a.md 无尾空格为活跃；带尾空格则关闭", () => {
     const bare = "@/a.md";
-    assert.ok(composerAtPath.detectQuery(bare, bare.length));
-    assert.equal(composerAtPath.detectQuery(bare, bare.length)!.query, "/a.md");
+    assert.ok(ChatParts.detectAtPathQuery(bare, bare.length));
+    assert.equal(ChatParts.detectAtPathQuery(bare, bare.length)!.query, "/a.md");
     const withSpace = "@/a.md ";
-    assert.equal(composerAtPath.detectQuery(withSpace, withSpace.length), null);
+    assert.equal(ChatParts.detectAtPathQuery(withSpace, withSpace.length), null);
 });
 
 test("T-ATD4: 删除正文 @path 后门闩扫描无该 path", () => {
-    const withAt = ComposerSendPolicy.evaluate({
+    const withAt = DefaultComposerSendIntentService.evaluateSendIntent({
         text: "看 @/a.md",
         canResumeWithoutInput: false,
         hasModel: true,
     });
     assert.equal(withAt.hasSendable, true);
     assert.equal(withAt.attachOnly.length, 0);
-    assert.equal(AttachmentScanner.scanAtPaths("看 @/a.md").length, 1);
+    assert.equal(ChatAttachmentScanService.scanAttachments("看 @/a.md").length, 1);
 
-    const without = ComposerSendPolicy.evaluate({
+    const without = DefaultComposerSendIntentService.evaluateSendIntent({
         text: "",
         canResumeWithoutInput: false,
         hasModel: true,
     });
     assert.equal(without.hasSendable, false);
     assert.equal(without.attachOnly.length, 0);
-    assert.equal(AttachmentScanner.scanAtPaths("").length, 0);
+    assert.equal(ChatAttachmentScanService.scanAttachments("").length, 0);
 });
 
 test("T-CR3/门闩: 空输入 → 不可发；attachOnly 恒空", () => {
-    const intent = ComposerSendPolicy.evaluate({
+    const intent = DefaultComposerSendIntentService.evaluateSendIntent({
         text: "",
         canResumeWithoutInput: false,
         hasModel: true,

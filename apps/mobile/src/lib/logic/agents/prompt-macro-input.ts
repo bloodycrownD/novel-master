@@ -1,7 +1,7 @@
 /**
  * dynamic 区可插入的 `$` 根宏白名单。
  *
- * ⚠️ 本数组**刻意内联**，不得改回从 `@novel-master/core/prompt` 导入：
+ * ⚠️ 本数组**刻意内联**，不得改回从 `@novel-master/core/model/prompt` 导入：
  * 本模块被 WebView 产物 `webview-dist/composer-input/app.js` 引用
  * （`src/web/composer-input/webview/runtime/editor.ts`），而 core 的 public barrel
  * 会把 provider 整表拖进 IIFE，其顶层 `Object.fromEntries` 在 minSdk 26（Chromium 58）

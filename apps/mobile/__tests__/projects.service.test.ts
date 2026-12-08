@@ -3,7 +3,7 @@
  * core 服务用 mock；会话级缓存（SessionViewCache / ChatTranscriptScrollCache）用真实实现。
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
-import {AppError} from '@novel-master/core/errors';
+import {AppError} from '@novel-master/core/common';
 import {SessionViewCache} from '@/lib/logic/chat/chat-session-view-cache';
 import {ChatTranscriptScrollCache} from '@/lib/logic/chat/chat-transcript-scroll-cache';
 import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/lib/logic/chat/ChatTranscriptBridge';
@@ -50,7 +50,6 @@ function makeDeps(): Deps {
             })),
         },
         forgetSession: jest.fn(),
-        schedulePurge: jest.fn(),
     } as unknown as Deps;
 }
 
@@ -66,8 +65,6 @@ type Deps = {
     >;
     sessions: Record<'listByProject' | 'listByParentSession', jest.Mock>;
     forgetSession: jest.Mock;
-    /** 删除标记成功后安排 maintenance 的 purge-deleted 任务（取代旧 purgeDeleted 端口）。 */
-    schedulePurge: jest.Mock;
 };
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -176,12 +173,13 @@ describe('ProjectsService deleteMany（T-D1）', () => {
 
         pending.resolve({ok: true, value: undefined});
         expect(await flow).toEqual({kind: 'deleted'});
-        // 标记一完成 deleteMany 就返回：清内存还没跑完（一个会话都没遗忘、purge 没安排）。
+        // 标记一完成 deleteMany 就返回：清内存还没跑完（一个会话都没遗忘）。
         expect(deps.forgetSession).not.toHaveBeenCalled();
-        expect(deps.schedulePurge).not.toHaveBeenCalled();
 
         gate.resolve();
-        await waitFor(() => deps.schedulePurge.mock.calls.length === 1);
+        // purge-deleted 的安排已收进 core 删除事务（Maintenance.schedule after-commit），
+        // 「删除成功后安排 purge」断言由 packages/core/test/chat/chat.services.test.ts 承接。
+        await waitFor(() => deps.forgetSession.mock.calls.length === 4);
 
         expect(
             deps.forgetSession.mock.calls
@@ -199,7 +197,6 @@ describe('ProjectsService deleteMany（T-D1）', () => {
         expect(
             SessionViewCache.get(SessionViewCache.key('p2', 'p2s1')),
         ).toBeUndefined();
-        expect(deps.schedulePurge).toHaveBeenCalledTimes(1);
     });
 
     it('忙碌：返回 busy，界面状态一个都不动（不遗忘、不清缓存、不触发清理）', async () => {
@@ -233,7 +230,6 @@ describe('ProjectsService deleteMany（T-D1）', () => {
                 ChatTranscriptScrollCache.key('p1', 'p1s1'),
             ),
         ).toBeDefined();
-        expect(deps.schedulePurge).not.toHaveBeenCalled();
     });
 
     it('标记完成前重复触发被忽略：core.delete 只调一次', async () => {
@@ -250,7 +246,7 @@ describe('ProjectsService deleteMany（T-D1）', () => {
         expect(await first).toEqual({kind: 'deleted'});
     });
 
-    it('其他失败：原样带回 failed；标记成功后仍安排后台清理', async () => {
+    it('其他失败：原样带回 failed', async () => {
         const deps = makeDeps();
         const service = createProjectsService(deps);
         deps.projects.delete.mockImplementation(async () => ({
@@ -259,14 +255,5 @@ describe('ProjectsService deleteMany（T-D1）', () => {
         }));
         const verdict = await service.deleteMany(['ghost']);
         expect(verdict).toEqual({kind: 'failed', error: expect.any(AppError)});
-        expect(deps.schedulePurge).not.toHaveBeenCalled();
-
-        deps.projects.delete.mockImplementation(async () => ({
-            ok: true,
-            value: undefined,
-        }));
-        expect(await service.deleteMany(['p1'])).toEqual({kind: 'deleted'});
-        await flush();
-        expect(deps.schedulePurge).toHaveBeenCalledTimes(1);
     });
 });

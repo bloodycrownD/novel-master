@@ -5,4 +5,4 @@ export type { FileSystemPort } from "./ports/file-system.port.js";
 export type {
     ObjectStorageHeadResult,
     ObjectStoragePort,
-} from "@novel-master/core";
+} from "@novel-master/core/driver/cloud-sync";

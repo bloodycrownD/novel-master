@@ -8,14 +8,14 @@
  *   单元、agentActive refcount 归零）；stop 经 abortRegistry.abort 生效。
  */
 import {beforeEach, afterEach, describe, expect, it, jest} from '@jest/globals';
-import {SimpleEventBus} from '@novel-master/core/events';
-import {ABORT_KEY} from '@novel-master/core/abort';
+import {SimpleEventBus} from '@novel-master/core/common';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {
     EVENT_AGENT_RUN_FINISHED,
     EVENT_AGENT_RUN_STARTED,
     EVENT_AGENT_STREAM_TEXT_DELTA,
     EVENT_SUBAGENT_CHILD_SESSION_CREATED,
-} from '@novel-master/core/events';
+} from '@novel-master/core/model/events';
 import {agentActivity} from '@/lib/manager/agent-activity';
 import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
 import type {SessionStreamWebviewHandle} from '@/lib/service/chat/session-stream-unit';

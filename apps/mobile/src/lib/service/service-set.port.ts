@@ -41,5 +41,5 @@ export interface ServiceSet {
 
 // 页面 / 组件用的类型只从这里取：它们是注册表成员的类型或其成员签名的一部分，不另开域文件入口。
 export type {AgentPickerRow, AgentsService, UpdateCheckResultKind, UpdateCheckSideEffects, CloudSyncProgressUiState};
-export type {CloudSyncConfigInput} from '@novel-master/core';
+export type {CloudSyncConfigInput} from '@novel-master/core/driver/cloud-sync';
 export type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';

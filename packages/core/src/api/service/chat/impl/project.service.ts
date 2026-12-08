@@ -13,6 +13,7 @@ import type { MessageRepository } from "@/internal/domain/repo/chat/port/message
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import { ProjectLifecycle } from "@/internal/domain/manager/chat/project-lifecycle.manager.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
+import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { ChatEntity } from "@/internal/domain/component/chat/rename-chat-entity.js";
 import { AppError } from "@/internal/errors/app-error.js";
 import { Result } from "@/internal/errors/either.js";
@@ -87,7 +88,12 @@ export class DefaultProjectService implements ProjectService {
         const unique = [...new Set(ids)];
         if (unique.length === 0) return Result.ok(undefined);
         // 事务回调内的域失败走「抛错回滚」；到 helper 边界收进 Err（过驱动事务边界后 AppError 被包进 TdbcError.cause）。
-        return TdbcTransaction.runForResult(this.deps.conn, (tx) => ProjectLifecycle.deleteInTransaction(tx, unique));
+        const marked = await TdbcTransaction.runForResult(this.deps.conn, (tx) => ProjectLifecycle.deleteInTransaction(tx, unique));
+        // 数据清理由 maintenance 的 purge-deleted 任务后台完成：事务提交成功后安排，
+        // 调度器 setImmediate 脱离调用栈（同一任务、同一 after-commit 时机）；必须传
+        // 根连接——事务连接在提交后失效，任务拿它跑会在驱动层报错。
+        if (marked.ok) Maintenance.schedule(this.deps.conn, "purge-deleted");
+        return marked;
     }
 
     async copy(id: string): Promise<Result<ChatProject, AppError>> {

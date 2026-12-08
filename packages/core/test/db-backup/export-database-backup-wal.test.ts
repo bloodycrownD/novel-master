@@ -12,8 +12,9 @@ import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
-import { NovelMasterBootstrap, TdbcOpen, type TdbcConnection } from "@novel-master/core";
-import { AppError, Result } from "@novel-master/core/errors";
+import { NovelMasterBootstrap } from "@novel-master/core"
+import { TdbcOpen, type TdbcConnection } from "@novel-master/core/driver/tdbc";
+import { AppError, Result } from "@novel-master/core/common";
 import { BetterSqlite3Register, BETTER_SQLITE3_DRIVER_NAME } from "@novel-master/tdbc-driver-better-sqlite3";
 import { DatabaseBackupExport } from "../../src/internal/domain/manager/provider/export-database-backup.manager.js";
 

@@ -4,17 +4,10 @@
  * @module ipc/handlers/agent
  */
 
-import { SavedModelDisplayName, SavedModelUuid } from "@novel-master/core/provider";
-import { AgentRunShared } from "@novel-master/core/agent";
-import {
-    EVENT_AGENT_RUN_FAILED,
-    EVENT_AGENT_RUN_FINISHED,
-    EVENT_AGENT_RUN_STARTED,
-    type AgentRunFailedPayload,
-    type AgentRunFinishedPayload,
-    type AgentRunStartedPayload,
-    type SimpleEventBus,
-} from "@novel-master/core/events";
+import { SavedModelDisplayName } from "@novel-master/core/model/provider";
+import { agentRulesService } from "@novel-master/core/service/agent";
+import { EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, type AgentRunFailedPayload, type AgentRunFinishedPayload, type AgentRunStartedPayload } from "@novel-master/core/model/events";
+import { type SimpleEventBus } from "@novel-master/core/common";
 import type {
     AgentAbortRequest,
     AgentListPickerResponse,
@@ -31,8 +24,8 @@ import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton
 import type { DesktopNovelMasterRuntime } from "../../runtime/types.js";
 import { AgentRunService } from "../../services/agent-run.service.js";
 import { agentActivity } from "../../runtime/agent-activity.js";
-import { LogFactory } from "@novel-master/core/log";
-import { AppError, Result } from "@novel-master/core/errors";
+import { LogFactory } from "@novel-master/core/common";
+import { AppError, Result } from "@novel-master/core/common";
 import { FormatIpcError } from "../format-ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
 import { UserMessageAppendedForwarder } from "../forward-user-message-appended.js";
@@ -99,7 +92,7 @@ export namespace Agent {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const resolvedId = await AgentRunShared.resolveCurrentId(rt);
+            const resolvedId = await agentRulesService.resolveCurrentId(rt);
             // 错误通道迁移：core 沿 Result 回传，已知失败就地并进本 handler 的 Result 通道。
             if (!resolvedId.ok) return Result.err(resolvedId.error);
             const agentId = resolvedId.value;
@@ -197,7 +190,7 @@ export namespace Agent {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const saved = await SavedModelUuid.assert(req.savedModelId, rt.savedModelRepo);
+            const saved = await rt.providerModels.assertSavedModelUuid(req.savedModelId, rt.savedModelRepo);
             if (!saved.ok) return Result.err(saved.error);
             // 接口层兜底（模型开关 spec §5.3）：已关闭的模型不允许被设为默认——正常 UI 到不了这里。
             if (!saved.value.enabled) {
@@ -282,7 +275,7 @@ export namespace Agent {
    * 判据写死 `rt.agentAbortRegistry.has(sessionId)`，不用上面的 `activeRuns`：
    * - `activeRuns` 只在 desktop 自己的 `Agent.run` 入口登记，靠终态事件
    *   清理，是 **refcount 影子**，语义上「desktop 认为有 run 在跑」；
-   * - `agentAbortRegistry` 在 core `AgentTurnRunner.run` **函数入口**注册（受理即在途），
+   * - `agentAbortRegistry` 在 core `AgentTurnService.run` **函数入口**注册（受理即在途），
    *   由 core 自己的 finally 反注册，额外覆盖子 run，且不依赖终态事件到没到
    *   ——前奏期抛错/取消那些「refcount 已被回收、core 却还在跑」的窗口，它照样
    *   判真。`Agent.runIsActive` 早就是这条判据，本函数是它的同步版。
@@ -413,7 +406,7 @@ export namespace Agent {
             await AgentRunService.resolveSavedModelIdOrThrow(rt, (await AgentRunService.resolveCurrentDefinitionOrThrow(rt)).definition, req.sessionId);
             const { sessionId } = req;
             // Phase 3 Step 24：不再自建 AbortController / 不再传 signal。
-            // core AgentTurnRunner.run 内部自建 internalController 注册到 rt.agentAbortRegistry，
+            // core AgentTurnService.run 内部自建 internalController 注册到 rt.agentAbortRegistry，
             // 停止按钮经 ipcAgentAbort → rt.agentAbortRegistry.abort(sessionId) 中断。
             // activeRuns 退化为 refcount 影子——只跟 RUN_STARTED/FINISHED/FAILED 与
             // runId 比对 + finishTrackedRun 的 agentActivity.decrement()。

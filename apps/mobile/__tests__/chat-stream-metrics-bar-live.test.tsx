@@ -12,13 +12,13 @@ import React from 'react';
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Text} from 'react-native';
-import {SimpleEventBus} from '@novel-master/core/events';
+import {SimpleEventBus} from '@novel-master/core/common';
 import {
     EVENT_AGENT_RUN_FINISHED,
     EVENT_AGENT_RUN_STARTED,
     EVENT_AGENT_STREAM_TEXT_DELTA,
     EVENT_AGENT_STREAM_USAGE,
-} from '@novel-master/core/events';
+} from '@novel-master/core/model/events';
 import {agentActivity} from '@/lib/manager/agent-activity';
 import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
 

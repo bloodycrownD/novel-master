@@ -3,12 +3,12 @@
  *
  * @module lib/service/cloud-sync/cloud-sync-config.store
  */
-import type {CloudSyncConfigInput} from '@novel-master/core';
+import type {CloudSyncConfigInput} from '@novel-master/core/driver/cloud-sync';
 import {Coerce, Kkv, Path} from '@novel-master/core/common';
-import {Result, AppError} from '@novel-master/core/errors';
-import {type SecretStore} from '@novel-master/core/sksp';
+import {Result, AppError} from '@novel-master/core/common';
+import {type SecretStore} from '@novel-master/core/driver/sksp';
 import type {S3StorageConfig} from '@novel-master/cloud-sync-driver-s3';
-import type {KkvService} from '@novel-master/core/kkv';
+import type {KkvService} from '@novel-master/core/service/kkv';
 import {coreT} from '@/i18n/core';
 
 /** 配置存储只依赖 KKV 与 SKSP。 */

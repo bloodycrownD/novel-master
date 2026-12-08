@@ -4,12 +4,15 @@
  * 核心服务对象，也调不到窄口之外的核心方法。`modelLabelText` 是绑定依赖的模型行展示文本
  * （已关闭 / 已删除统一显示「模型不存在」）。实现住 `impl/providers.service.ts`。
  */
-import type {AbortScope} from '@novel-master/core/abort';
-import type {SessionAgentConfig, SessionAgentConfigPatch, SessionService} from '@novel-master/core/chat';
-import type {PersistentState} from '@novel-master/core';
-import type {ProviderModelService, ProviderService, ProviderServiceBundle} from '@novel-master/core/provider';
-import type {CreateProviderInput, EditProviderPatch, LlmProvider, ProviderListItem, SavedModel, SavedModelSettingsPatch} from '@novel-master/core/provider';
-import type {AppError, Result} from '@novel-master/core/errors';
+import type {AbortScope} from '@novel-master/core/model/abort';
+import type {SessionAgentConfig, SessionAgentConfigPatch} from '@novel-master/core/model/chat';
+import type {SessionService} from '@novel-master/core/service/chat';
+import type {PersistentState} from '@novel-master/core/service/persistent-state';
+import type {ProviderModelService, ProviderService} from '@novel-master/core/service/provider';
+import type {ProviderServiceBundle} from '@novel-master/core/factory';
+import type {CreateProviderInput, EditProviderPatch, ProviderListItem} from '@novel-master/core/service/provider';
+import type {LlmProvider, SavedModel, SavedModelSettingsPatch} from '@novel-master/core/model/provider';
+import type {AppError, Result} from '@novel-master/core/common';
 
 /** 远程拉取的模型建议（未落库）：核心包 ModelSuggestion 的字段镜像（桶文件未导出该类型，按原字段形状内联）。 */
 export interface ModelSuggestion {

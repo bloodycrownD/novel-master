@@ -7,8 +7,8 @@
  * DynamicBlocksCard（块操作乐观提交，失败回滚 + toast）。
  */
 import React from 'react';
-import {DEFAULT_SKILLS_INDEX_PREFIX} from '@novel-master/core/prompt';
-import {Result} from '@novel-master/core/errors';
+import {DEFAULT_SKILLS_INDEX_PREFIX} from '@novel-master/core/model/prompt';
+import {Result} from '@novel-master/core/common';
 import {AgentEditorState, PROMPT_REGION_LABELS, WORKPLACE_ASSISTANT_TEXT_LABEL, WORKPLACE_BLOCK_LABEL} from '@/lib/logic/agents/agent-editor-state';
 import {coreT} from '@/i18n/core';
 import type {Preference} from '@/lib/logic/preference/preference-value';

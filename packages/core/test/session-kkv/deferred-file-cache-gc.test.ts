@@ -6,7 +6,7 @@ import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/internal/domain/model
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  Maintenance  } from "../../src/internal/infra/task-scheduler/maintenance-registry.js";
 import {  FileCacheGcTask  } from "../../src/internal/domain/manager/maintenance/file-cache-gc.manager.js";
-import type { TdbcConnection } from "@novel-master/core";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

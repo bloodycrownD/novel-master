@@ -5,8 +5,8 @@
  */
 
 import Database from "better-sqlite3";
-import type { OpenOptions, TdbcConnection, TdbcDriver } from "@novel-master/core";
-import { TdbcError } from "@novel-master/core";
+import type { OpenOptions, TdbcConnection, TdbcDriver } from "@novel-master/core/driver/tdbc";
+import { TdbcError } from "@novel-master/core/driver/tdbc";
 import { BetterSqlite3Connection } from "./connection.js";
 
 export const BETTER_SQLITE3_DRIVER_NAME = "better-sqlite3";

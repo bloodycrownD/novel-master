@@ -14,8 +14,8 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Result} from '@novel-master/core/errors';
-import type {McpServerConfig, McpServerStatus} from '@novel-master/core/mcp';
+import {Result} from '@novel-master/core/common';
+import type {McpServerConfig, McpServerStatus} from '@novel-master/core/model/mcp';
 import {settingsTranslator} from '@/i18n/settings';
 import {UiHost, treeText} from './helpers/ui-test-utils';
 

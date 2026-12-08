@@ -9,8 +9,8 @@
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { describe, it } from "node:test";
-import type { McpServerConfig, McpServerStatus, McpToolSnapshot } from "@novel-master/core/mcp";
-import { Result } from "@novel-master/core/errors";
+import type { McpServerConfig, McpServerStatus, McpToolSnapshot } from "@novel-master/core/model/mcp";
+import { Result } from "@novel-master/core/common";
 import { makeConnectionManager, makeRuntime, makeSecretStore, runtimeHolder, type MockConnectionManager, type MockRuntime, type MockSecretStore } from "./mcp-handlers-mock-runtime.js";
 
 // 必须在动态 import handler 之前注册 hook，否则真实单例已加载、mock 不生效。

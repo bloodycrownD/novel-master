@@ -1,8 +1,8 @@
 /**
  * Thin wrapper for session message rollback (Core parity with CLI).
  */
-import type {RollbackOptions} from '@novel-master/core/message-checkpoint';
-import type {AppError, Result} from '@novel-master/core/errors';
+import type {RollbackOptions} from '@novel-master/core/service/message-checkpoint';
+import type {AppError, Result} from '@novel-master/core/common';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 type RollbackScope = {readonly projectId: string; readonly sessionId: string};

@@ -19,7 +19,7 @@ import {ProviderTableSnapshotIo} from "@/internal/domain/repo/provider/provider-
 const EXPORT_ATTACH_ALIAS = "export_db";
 
 /** 导出链路的平台注入点。 */
-type ExportDatabaseBackupDeps = {
+export type ExportDatabaseBackupDeps = {
     /** WAL checkpoint（`busy != 0` 即失败，不进拷贝）：desktop `DesktopDb.checkpoint` / mobile `MobileDb.checkpointMobileDatabase`。 */
     checkpointDatabase: (conn: TdbcConnection) => Promise<Result<void, AppError>>;
     /** 活动库路径解析：desktop `resolveDbPath`（同步）/ mobile `resolveMobileDatabaseFilePath`（异步）。 */

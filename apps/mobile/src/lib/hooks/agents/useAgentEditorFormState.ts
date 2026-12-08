@@ -8,15 +8,15 @@
  * 行为零变化：dirty 仍为渲染期同步派生（savedBaseline vs snapshot）。
  */
 import {useCallback, useMemo, useRef, useState} from 'react';
-import {type AgentDefinition} from '@novel-master/core/agent';
-import type {DynamicPromptBlock} from '@novel-master/core/prompt';
-import type {PersistPromptBlock} from '@novel-master/core/prompt';
-import {DEFAULT_SKILLS_INDEX_PREFIX} from '@novel-master/core/prompt';
+import {type AgentDefinition} from '@novel-master/core/model/agent';
+import type {DynamicPromptBlock} from '@novel-master/core/model/prompt';
+import type {PersistPromptBlock} from '@novel-master/core/model/prompt';
+import {DEFAULT_SKILLS_INDEX_PREFIX} from '@novel-master/core/model/prompt';
 import {AgentEditorState, type AgentEditorFormInput} from '@/lib/logic/agents/agent-editor-state';
 import {AgentToolCatalog} from '@/lib/logic/agents/agent-tool-catalog';
-import * as storedConfig from '@novel-master/core/stored-config-validity';
-import {SavedModelDisplayName} from '@novel-master/core/provider';
-import {type AppError, Result} from '@novel-master/core/errors';
+import {agentStoredConfigService, type StoredConfigInvalidCode} from '@novel-master/core/service/agent';
+import {SavedModelDisplayName} from '@novel-master/core/model/provider';
+import {type AppError, Result} from '@novel-master/core/common';
 
 import type {AgentsService} from '@/lib/service/service-set.port';
 import {coreT} from '@/i18n/core';
@@ -38,7 +38,7 @@ type SavedProviderOption = {
 };
 
 type InvalidAgentConfig = {
-    code: storedConfig.StoredConfigInvalidCode;
+    code: StoredConfigInvalidCode;
     message: string;
 };
 
@@ -335,7 +335,7 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
                 setLoadError(coreT({key: "ui.agent.not_found", params: {agent_id: agentId}}));
                 return;
             }
-            const health = storedConfig.AgentDefinitionWire.assess(raw);
+            const health = agentStoredConfigService.storedConfigHealth(raw);
             if (health.status === 'invalid') {
                 setDisplayName(AgentEditorFormState.agentDisplayNameFromWire(raw, agentId));
                 setInvalidConfig({code: health.code, message: health.message});

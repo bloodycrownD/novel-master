@@ -18,7 +18,7 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationParseText  } from "@novel-master/core";
+import { SerializationParseText } from "@novel-master/core/common";
 import {  SmartSortRuleIo  } from "../../src/internal/domain/model/smart-sort-rule/smart-sort-rule-io.js";
 // TdbcError 与 Errors.normalizeSmartSortImport 同源（src）：barrel 走 dist 副本，
 // 跨模块副本 instanceof 会漏判、DB 故障会被误套「YAML 无效」标签（本文件 D1 的牙齿）。

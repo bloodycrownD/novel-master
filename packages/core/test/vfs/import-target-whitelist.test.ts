@@ -6,7 +6,7 @@ import {  VfsZipIoManager  } from "@/internal/domain/manager/vfs/vfs-zip-io.mana
 import {  CharacterCardImportManager  } from "@/internal/domain/manager/vfs/character-card-import.manager.js";
 import {  VfsBatchIoManager  } from "@/internal/domain/manager/vfs/vfs-batch-io.manager.js";
 import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  TdbcOpen  } from "@novel-master/core";
+import { TdbcOpen } from "@novel-master/core/driver/tdbc";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 

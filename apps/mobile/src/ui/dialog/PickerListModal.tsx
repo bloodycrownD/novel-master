@@ -20,8 +20,8 @@ import {
     type ViewStyle,
 } from 'react-native';
 import {useUnistyles} from 'react-native-unistyles';
-import type {Result} from '@novel-master/core/errors';
-import {AppError} from '@novel-master/core/errors';
+import type {Result} from '@novel-master/core/common';
+import {AppError} from '@novel-master/core/common';
 import {FormatError} from '@/lib/errors/format-error';
 import {IconTile} from '@/ui/icon-tile/IconTile';
 import {pickerListModalStyles as styles} from '@/styles/ui/dialog/PickerListModal.styles';

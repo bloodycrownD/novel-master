@@ -3,14 +3,14 @@
  */
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import { chatAnnotateDraftStore } from "@novel-master/core/chat";
+import { annotateDraftService } from "@novel-master/core/service/chat";
 import { IPC_CHANNELS } from "../shared/ipc-types.js";
 import { ComposerAttachmentsSuggestForwarder } from "../src/main/ipc/forward-composer-attachments-suggest.js";
 import { ComposerStatusRefresh } from "../src/main/services/notify-composer-status-after-kkv-clear.js";
 
 describe("refresh-composer-status-after-kkv-clear (T-CR5)", () => {
     beforeEach(() => {
-        chatAnnotateDraftStore.resetForTests();
+        annotateDraftService.resetForTests();
     });
 
     it("Undo rewind/手动：推空 attachments", async () => {
@@ -41,19 +41,19 @@ describe("refresh-composer-status-after-kkv-clear (T-CR5)", () => {
             } as never;
         });
 
-        chatAnnotateDraftStore.add("s1", {
+        annotateDraftService.add("s1", {
             id: "a1",
             path: "/keep.md",
             originalText: "foo",
             userAnnotation: "note1",
         });
-        chatAnnotateDraftStore.add("s1", {
+        annotateDraftService.add("s1", {
             id: "a2",
             path: "/keep.md",
             originalText: "bar",
             userAnnotation: "note2",
         });
-        chatAnnotateDraftStore.add("s1", {
+        annotateDraftService.add("s1", {
             id: "a3",
             path: "/other.md",
             originalText: "baz",
@@ -86,7 +86,7 @@ describe("refresh-composer-status-after-kkv-clear (T-CR5)", () => {
         });
 
         // 清空 store 后再推 → 空 attachments（D7 收窄口径）
-        chatAnnotateDraftStore.resetForTests();
+        annotateDraftService.resetForTests();
         await ComposerStatusRefresh.afterFloorOrCompaction({ projectId: "p1", sessionId: "s1" });
         assert.equal(sent.length, 2);
         assert.deepEqual(sent[1]?.payload, {

@@ -2,7 +2,7 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  TextBlocks  } from "@novel-master/core/chat";
+import { TextBlocks } from "@novel-master/core/model/chat";
 import {  MissingRevisions  } from "../../src/internal/domain/manager/message-checkpoint/detect-missing-revisions.manager.js";
 import {  RestorePath, type RestorePathPrefetch  } from "../../src/internal/domain/manager/message-checkpoint/restore-path.manager.js";
 import type { VfsContentStore } from "../../src/internal/domain/repo/vfs/port/vfs-content-store.port.js";

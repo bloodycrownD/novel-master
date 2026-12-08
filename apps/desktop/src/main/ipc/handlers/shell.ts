@@ -1,5 +1,5 @@
 import { BrowserWindow, type IpcMainInvokeEvent } from "electron";
-import { LogFactory } from "@novel-master/core/log";
+import { LogFactory } from "@novel-master/core/common";
 import { ShellMenu } from "../../shell-menu.js";
 import type { IpcResult, ShellMenuPopupRequest, ShellMenuId } from "../../../../shared/ipc-types.js";
 

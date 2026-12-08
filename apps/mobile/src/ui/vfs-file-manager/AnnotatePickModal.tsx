@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import {Pressable, Text, View} from 'react-native';
-import type {AnnotateDraft} from '@novel-master/core/chat';
+import type {AnnotateDraft} from '@novel-master/core/model/chat';
 import {coreT} from '@/i18n/core';
 import {annotatePickModalStyles as styles} from '@/styles/ui/vfs-file-manager/AnnotatePickModal.styles';
 import {ModalShell} from '@/ui/dialog/ModalShell';

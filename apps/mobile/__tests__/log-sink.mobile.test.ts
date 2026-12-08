@@ -1,5 +1,5 @@
-import {LogFactory} from '@novel-master/core/log';
-import type {LogRecord} from '@novel-master/core/log';
+import {LogFactory} from '@novel-master/core/common';
+import type {LogRecord} from '@novel-master/core/common';
 import {LogSinkMobile} from '@/lib/service/storage/log-sink.mobile';
 import {fs as mockFs, MOCK_DIRS} from '../test-utils/react-native-blob-util-mock';
 

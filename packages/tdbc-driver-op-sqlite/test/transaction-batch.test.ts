@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it, before, after } from "node:test";
-import type { TdbcConnection } from "@novel-master/core";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { OpSqliteDriver, OPSQLITE_DRIVER_NAME } from "../src/driver.js";
 import { MockOpSqliteAdapter } from "./mock-adapter.js";
 

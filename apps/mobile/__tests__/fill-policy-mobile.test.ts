@@ -1,4 +1,4 @@
-import {type WorkplaceDirRule} from '@novel-master/core/workplace';
+import {type WorkplaceDirRule} from '@novel-master/core/model/workplace';
 import {DirRuleForm} from '@/lib/logic/vfs/dir-rule-form'
 
 describe('DirRuleForm.normalizeFillPolicy', () => {

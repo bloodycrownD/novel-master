@@ -5,7 +5,7 @@
 import {afterEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import type {ChatSession} from '@novel-master/core/chat';
+import type {ChatSession} from '@novel-master/core/model/chat';
 import {SessionRow} from '@/components/chat/SessionRow';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 

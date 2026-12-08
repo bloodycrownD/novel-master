@@ -1,7 +1,0 @@
-[
-  "BaseSqliteSecretStore",
-  "SkspError",
-  "SkspFactory",
-  "SkspPlatform",
-  "SkspRegistry"
-]

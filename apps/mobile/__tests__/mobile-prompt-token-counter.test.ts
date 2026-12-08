@@ -54,14 +54,12 @@ const cl100kRanksModule = require('js-tiktoken/ranks/cl100k_base');
 const realCl100k = new Tiktoken(cl100kRanksModule.default ?? cl100kRanksModule);
 const cl100kCount = (text: string): number => realCl100k.encode(text).length;
 
-import {
-    PromptLlmInputCount,
-    TokenCountCancelledError,
-    type TokenCounter,
-} from '@novel-master/core/tokenizer';
+import {PromptLlmInputCount} from '@novel-master/core/service/tokenizer';
+import {TokenCountCancelledError, type TokenCounter} from '@novel-master/core/driver/nmtp';
 import {ChunkSplitter, promptWholeCache, tokenChunkCache, TokenChunkCache} from '../test-utils/core-shim';
-import type {TokenizerFamily, TokenizerOverride} from '@novel-master/core/tokenizer';
-import {TokenizerFamilyRegistry} from '@novel-master/core/nmtp';
+import type {TokenizerFamily} from '@novel-master/core/driver/nmtp';
+import type {TokenizerOverride} from '@novel-master/core/model/tokenizer';
+import {TokenizerFamilyRegistry} from '@novel-master/core/driver/nmtp';
 import {AndroidNativeBridge, TokenizerRnRegister, Encoding, EncodingCache} from '@novel-master/tokenizer-driver-rn';
 
 /** 块键求值（L2 局部性断言用）：ChunkSplitter 切块后逐块 chunkHash16。 */

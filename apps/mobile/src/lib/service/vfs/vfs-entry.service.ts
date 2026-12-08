@@ -4,10 +4,11 @@
  * userVfsTurn 分支经 UserVfsTurnManager。core 服务对象由调用方（hook / service）
  * 以参数注入，本模块不持 runtime。
  */
-import {AppError, AppErrorOps, Result} from '@novel-master/core/errors';
+import {AppError, AppErrorOps, Result} from '@novel-master/core/common';
 import {Path} from '@novel-master/core/common';
-import {UserVfsTurnOps, VfsMove, type VfsService} from '@novel-master/core/vfs';
-import {type InclusionMode, type SetDirRuleInput, type WorkplaceService} from '@novel-master/core/workplace';
+import {VfsParts, type VfsService} from '@novel-master/core/service/vfs';
+import {type InclusionMode, type SetDirRuleInput} from '@novel-master/core/model/workplace';
+import {type WorkplaceService} from '@novel-master/core/service/workplace';
 import type {MobileNovelMasterRuntime} from '../../manager/runtime.port';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
@@ -86,8 +87,9 @@ export namespace VfsEntryManager {
     export async function deleteEntry(p: DeleteEntryParams): Promise<Result<void, unknown>> {
         const {runtime, vfs, path} = p;
         const recursive = p.recursive ?? true;
-        if (p.useUserVfsTurn && p.sessionId != null) {
-            const deleted = await UserVfsTurnManager.executeSessionOp(runtime, p.sessionId, UserVfsTurnOps.buildDelete(path, recursive));
+        const sessionId = p.sessionId;
+        if (p.useUserVfsTurn && sessionId != null) {
+            const deleted = await UserVfsTurnManager.executeSessionOp(runtime, sessionId, () => runtime.userVfsTurn.delete(sessionId, path, recursive));
             if (!deleted.ok) return deleted;
             const cleared = await runtime.workplace(p.rootPath ?? path).deleteRules(path);
             if (!cleared.ok) p.notify?.(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), cleared.error));
@@ -108,7 +110,7 @@ export namespace VfsEntryManager {
             const renamed = await UserVfsTurnManager.sessionRenameFile({runtime, sessionId, oldPath, newPath, options});
             if (!renamed.ok) return renamed;
         } else {
-            const renamed = await VfsMove.move(vfs, oldPath, newPath);
+            const renamed = await VfsParts.moveEntry(vfs, oldPath, newPath);
             if (!renamed.ok) return renamed;
         }
         if (isDir && workplace != null) {

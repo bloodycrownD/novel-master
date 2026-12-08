@@ -72,8 +72,8 @@ type UseChatComposerControllerOptions = Parameters<
 >[0];
 import {ChatComposerDraft} from '../src/lib/service/chat/composer-draft.service';
 import {TokenRanges} from '../src/lib/logic/chat/token-ranges';
-import {chatAnnotateDraftStore} from '@novel-master/core/chat';
-import {ABORT_KEY} from '@novel-master/core/abort';
+import {annotateDraftService} from '@novel-master/core/service/chat';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
 
 /** 探针（模块被 jest.mock 包了一层计数，实现仍是 actual）。 */
 const mockScanTokensToRanges = jest.mocked(TokenRanges.scanTokensToRanges);
@@ -146,7 +146,7 @@ beforeEach(() => {
     mockStopRun.mockClear();
     mockProjectComposerStatus.mockReset().mockResolvedValue([]);
     ChatComposerDraft.clear('s1');
-    chatAnnotateDraftStore.resetForTests();
+    annotateDraftService.resetForTests();
     __setKeyboardHeightForTests(0);
     Object.assign(mockRuntime, {
         preferences: {

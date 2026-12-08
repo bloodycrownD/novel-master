@@ -20,7 +20,7 @@ import {  decodedContentCache  } from "@/internal/infra/content-cache/logic/deco
 import {  openSqlCountingNovelMasterTestConnection, type SqlCounter  } from "../helpers/sql-counting-connection.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import type { NovelMasterTestContext } from "../helpers/novel-master.js";
-import type { TdbcConnection } from "@novel-master/core";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

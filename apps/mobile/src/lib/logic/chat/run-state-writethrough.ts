@@ -17,7 +17,7 @@
  *
  * @module lib/logic/chat/run-state-writethrough
  */
-import type {SessionRunState} from '@novel-master/core/session-run-state';
+import type {SessionRunState} from '@novel-master/core/model/session-run-state';
 
 /** 正常合并窗口（毫秒）：窗口内多次 append 只产生一次写。 */
 export const RUN_STATE_WRITETHROUGH_INTERVAL_MS = 250;

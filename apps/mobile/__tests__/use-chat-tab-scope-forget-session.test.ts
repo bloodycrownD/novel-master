@@ -19,7 +19,7 @@
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {AppError} from '@novel-master/core/errors';
+import {AppError} from '@novel-master/core/common';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
 

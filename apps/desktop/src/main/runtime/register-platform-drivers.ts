@@ -5,8 +5,8 @@
 import { SkspMacRegister } from "@novel-master/sksp-mac";
 import { SkspWindowsRegister } from "@novel-master/sksp-windows";
 import { SkspLinuxRegister } from "@novel-master/sksp-linux";
-import { SkspPlatform, type PlatformSkspName } from "@novel-master/core/sksp";
-import { type AppError, Result } from "@novel-master/core/errors";
+import { SkspPlatform, type PlatformSkspName } from "@novel-master/core/driver/sksp";
+import { type AppError, Result } from "@novel-master/core/common";
 
 export type { PlatformSkspName };
 

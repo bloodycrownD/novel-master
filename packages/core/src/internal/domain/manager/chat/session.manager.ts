@@ -21,6 +21,7 @@ import type { MessageRepository } from "@/internal/domain/repo/chat/port/message
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import { SessionCopyMachine } from "@/internal/domain/manager/chat/session-copy-machine.manager.js";
 import { SessionTreeDeletion } from "@/internal/domain/manager/chat/session-tree-deletion.manager.js";
+import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { ChatEntity } from "@/internal/domain/component/chat/rename-chat-entity.js";
 import { DefaultTemplatePullService } from "@/internal/domain/manager/template/template-pull.manager.js";
 import { AppError } from "@/internal/errors/app-error.js";
@@ -186,7 +187,12 @@ export class DefaultSessionManager {
         // 签名承诺 Result，调用方按 `!r.ok` 消费（RB4b 边界转码收在
         // TdbcTransaction.runForResult 内：ErrorGuards.unwrapTxDomainError 沿 cause 链解包，
         // 过驱动事务边界后 AppError 被包进 TdbcError.cause）。
-        return TdbcTransaction.runForResult(this.deps.conn, (tx) => SessionTreeDeletion.deleteTrees(tx, unique));
+        const marked = await TdbcTransaction.runForResult(this.deps.conn, (tx) => SessionTreeDeletion.deleteTrees(tx, unique));
+        // 数据清理由 maintenance 的 purge-deleted 任务后台完成：事务提交成功后安排，
+        // 调度器 setImmediate 脱离调用栈（同一任务、同一 after-commit 时机）；必须传
+        // 根连接——事务连接在提交后失效，任务拿它跑会在驱动层报错。
+        if (marked.ok) Maintenance.schedule(this.deps.conn, "purge-deleted");
+        return marked;
     }
 
     /** nm-style: keep-public — SessionService 端口方法（runtime.sessions 跨端契约）；树复制权威在 TemplatePullService。 */

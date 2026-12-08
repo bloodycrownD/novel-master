@@ -1,10 +1,10 @@
 /**
  * Provider model IPC handlers — fetch, save, sampling settings.
  */
-import { SavedModelDisplayName } from "@novel-master/core/provider";
-import type { SavedModel } from "@novel-master/core/provider";
-import { ABORT_KEY, type AbortScope } from "@novel-master/core/abort";
-import { type AppError, Result, type Outcome } from "@novel-master/core/errors";
+import { SavedModelDisplayName } from "@novel-master/core/model/provider";
+import type { SavedModel } from "@novel-master/core/model/provider";
+import { ABORT_KEY, type AbortScope } from "@novel-master/core/model/abort";
+import { type AppError, Result, type Outcome } from "@novel-master/core/common";
 import type {
     IpcResult,
     ProviderModelSavedDetailDto,

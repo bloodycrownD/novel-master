@@ -7,10 +7,11 @@
  *
  * @module lib/manager/mcp-runtime.port
  */
-import type {Result, AppError} from '@novel-master/core/errors';
-import type {KkvService} from '@novel-master/core/kkv';
-import type {McpConnectionManager, McpOAuth, McpRequestFn, McpServerConfig, McpServerStatus} from '@novel-master/core/mcp';
-import type {SecretStore} from '@novel-master/core/sksp';
+import type {Result, AppError} from '@novel-master/core/common';
+import type {KkvService} from '@novel-master/core/service/kkv';
+import type {McpConnectionManager, McpOAuth, McpRequestFn} from '@novel-master/core/service/mcp';
+import type {McpServerConfig, McpServerStatus} from '@novel-master/core/model/mcp';
+import type {SecretStore} from '@novel-master/core/driver/sksp';
 
 /** 配置镜像（同步读）+ per-server 工具启停 + 连接管理器与 OAuth 的 runtime 切片。 */
 export interface McpRuntimeSlice {

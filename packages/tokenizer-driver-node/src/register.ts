@@ -11,8 +11,8 @@
  * @module register
  */
 
-import { TokenizerFamilyRegistry, type TokenCounterFactory } from "@novel-master/core/nmtp";
-import type { TokenizerFamily } from "@novel-master/core/tokenizer";
+import { TokenizerFamilyRegistry, type TokenCounterFactory } from "@novel-master/core/driver/nmtp";
+import type { TokenizerFamily } from "@novel-master/core/driver/nmtp";
 import { ApproximationCounter } from "./impl/approximation-counter.js";
 import { EncodingCache } from "./impl/encoding-cache.js";
 import { SentencepieceFamilyCounter } from "./impl/sentencepiece-family-counter.js";

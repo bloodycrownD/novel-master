@@ -3,12 +3,13 @@
  * 消息操作菜单的条目构建已随 MessageActionMenu 退役（chat-webview-unify Step 8，
  * 2026-10-01）——web 侧 menu.ts 的 buildMenuItems 是唯一真源。
  */
-import {type ChatMessageData, type ContentBlock, type MessageContent, ChatMessage} from '@novel-master/core/chat';
+import {type ChatMessageData, type ContentBlock, type MessageContent} from '@novel-master/core/model/chat';
+import {ChatParts} from '@novel-master/core/service/chat';
 
 export namespace MessageEdit {
     /** Re-export Core 规则。 */
     export function editableTextFromMessage(message: ChatMessageData): string | null {
-        return ChatMessage.from(message).editableText();
+        return ChatParts.editableText(message);
     }
 
     /**

@@ -4,7 +4,7 @@
  *
  * @module lib/logic/cloud-sync/map-cloud-sync-sdk-error
  */
-import {AppError, AppErrorOps, ErrorGuards} from '@novel-master/core/errors';
+import {AppError, AppErrorOps, ErrorGuards} from '@novel-master/core/common';
 import {coreT} from '@/i18n/core';
 
 const AUTH_ERROR_NAMES = new Set(['CredentialsProviderError', 'InvalidAccessKeyId', 'SignatureDoesNotMatch']);

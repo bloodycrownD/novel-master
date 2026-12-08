@@ -6,8 +6,8 @@
  * providers / savedModelRepo 属于 providers 域，页面经 `Services.get().providers` 取。
  * 实现住 `impl/usage-stats.service.ts`。
  */
-import type {AppError, Result} from '@novel-master/core/errors';
-import type {SessionUsageDetail, UsageStatsBucket, UsageStatsFilter, UsageStatsModelRow, UsageStatsRequestPage, UsageStatsRequestPageQuery, UsageStatsSummary, UsageStatsService} from '@novel-master/core/chat';
+import type {AppError, Result} from '@novel-master/core/common';
+import type {SessionUsageDetail, UsageStatsBucket, UsageStatsFilter, UsageStatsModelRow, UsageStatsRequestPage, UsageStatsRequestPageQuery, UsageStatsSummary, UsageStatsService} from '@novel-master/core/service/chat';
 
 /**
  * 数据统计服务的手机端窄接口：统计页三页签（汇总 / 图表 / 流水、小时钻取）与

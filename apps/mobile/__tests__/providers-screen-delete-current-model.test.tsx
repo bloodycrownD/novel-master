@@ -15,7 +15,7 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 
 // 确认弹窗桥替身：用例里按「确认」自动收场（对齐旧 Alert 手动点删除钮后的链路）。
 const mockAppConfirm = jest.fn();

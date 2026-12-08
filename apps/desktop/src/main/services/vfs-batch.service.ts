@@ -4,9 +4,9 @@
  *
  * @module services/vfs-batch
  */
-import { type BatchExportSkip } from "@novel-master/core/vfs";
-import { AppError } from "@novel-master/core/errors";
-import { Result } from "@novel-master/core/errors";
+import { type BatchExportSkip } from "@novel-master/core/service/vfs";
+import { AppError } from "@novel-master/core/common";
+import { Result } from "@novel-master/core/common";
 import { assert } from "@novel-master/core/common";
 import { app, nativeImage, type WebContents } from "electron";
 import { randomUUID } from "node:crypto";
@@ -14,7 +14,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { AppIcon } from "../runtime/resolve-app-icon.js";
 import type { DesktopNovelMasterRuntime } from "../runtime/types.js";
-import { LogFactory } from "@novel-master/core/log";
+import { LogFactory } from "@novel-master/core/common";
 
 const log = LogFactory.create("desktop.vfs-batch");
 

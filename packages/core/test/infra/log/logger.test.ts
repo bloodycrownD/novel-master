@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  afterEach, describe, it  } from "node:test";
-import {  LogFactory  } from "@novel-master/core/log";
-import type { LogRecord } from "@novel-master/core/log";
+import { LogFactory } from "@novel-master/core/common";
+import type { LogRecord } from "@novel-master/core/common";
 // LogSink 零外部引用、已收敛回 internal；测试经源文件相对路径导入。
 import type { LogSink } from "../../../src/internal/infra/log/log-record.js";
 

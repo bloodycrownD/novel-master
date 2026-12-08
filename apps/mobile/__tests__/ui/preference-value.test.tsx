@@ -5,7 +5,7 @@
 import React from 'react';
 import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {AppError, Result} from '@novel-master/core/errors';
+import {AppError, Result} from '@novel-master/core/common';
 import {usePreferenceCommit} from '@/ui/preference-row/usePreferenceCommit';
 import {usePreferenceSource} from '@/lib/hooks/preference/usePreferenceSource';
 import type {Preference} from '@/lib/logic/preference/preference-value';

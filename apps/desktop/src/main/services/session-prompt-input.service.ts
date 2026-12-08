@@ -1,14 +1,15 @@
 /**
  * Builds {@link PromptLlmInput} for current agent + session (real prompt / token count).
  */
-import { AbortScopeFactory } from "@novel-master/core/abort";
-import { AgentProjectResolver, type AgentDefinition } from "@novel-master/core/agent";
-import { type AppError } from "@novel-master/core/errors";
-import { Result, type Interrupt } from "@novel-master/core/errors";
-import { PromptAssembler } from "@novel-master/core/chat";
-import { PromptBuilder, type AgentPromptLayout, type PromptLlmInput, type PromptRenderContext } from "@novel-master/core/prompt";
-import { WorkplaceDisplayAssembler } from "@novel-master/core/workplace";
-import { VfsRoots } from "@novel-master/core/vfs";
+import { AbortScopeFactory } from "@novel-master/core/factory";
+import { agentRulesService } from "@novel-master/core/service/agent";
+import { type AgentDefinition } from "@novel-master/core/model/agent";
+import { type AppError } from "@novel-master/core/common";
+import { Result, type Interrupt } from "@novel-master/core/common";
+import { PromptAssemble, PromptService } from "@novel-master/core/service/prompt";
+import { type AgentPromptLayout, type PromptLlmInput, type PromptRenderContext } from "@novel-master/core/model/prompt";
+import { WorkplaceOpsService } from "@novel-master/core/service/workplace";
+import { VfsRoots } from "@novel-master/core/model/vfs";
 import type { DesktopNovelMasterRuntime } from "../runtime/types.js";
 
 export interface SessionPromptScope {
@@ -34,7 +35,7 @@ type PromptInputResult = Promise<Result<SessionPromptInputBundle | null, AppErro
 export namespace SessionPromptInputService {
     /**
    * Desktop prompt-input adapter：把 desktop runtime（messages / workplace / sessionKkv /
-   * skills）适配到 core 的 assemble + PromptAssembler + PromptBuilder。已知失败沿
+   * skills）适配到 core 的 assemble + PromptAssemble + PromptBuilder。已知失败沿
    * `Result.err`；分段弃权（run 在途）返回 `Result.ok(null)`——弃权是数据不是错误，
    * 调用方判 null 保留旧标签（error-matrix-final R3：异常哨兵退役）。
    */
@@ -44,13 +45,13 @@ export namespace SessionPromptInputService {
         // 连接），desktop main 是同进程同连接，问题一模一样。
         const shouldBail = options?.shouldBail;
 
-        // 错误通道迁移四期：AgentProjectResolver.resolve 沿 Result 回传，Err 直接并进本
+        // 错误通道迁移四期：agentRulesService.resolveForProject 沿 Result 回传，Err 直接并进本
         // 函数的 Result 通道（token 读口已有 resilient 降级、预览侧有 ipcErr 收口）。
         let resolved: AgentDefinition;
         if (definition != null) {
             resolved = definition;
         } else {
-            const resolvedAgent = await AgentProjectResolver.resolve(runtime, scope.projectId, scope.sessionId);
+            const resolvedAgent = await agentRulesService.resolveForProject(runtime, scope.projectId, scope.sessionId);
             if (!resolvedAgent.ok) return Result.err(resolvedAgent.error);
             resolved = resolvedAgent.value.definition;
         }
@@ -77,7 +78,7 @@ export namespace SessionPromptInputService {
         // 重复序列化/计数。
         const workplaceArgs = { sessionKkv: runtime.sessionKkv, workplace: wt, vfs, layout: resolved.prompts };
         const assembleOptions = { checkpoint: (): Interrupt | null => AbortScopeFactory.bailedInterrupt(shouldBail) };
-        const assembled = await WorkplaceDisplayAssembler.assemble(scope.sessionId, workplaceArgs, assembleOptions);
+        const assembled = await WorkplaceOpsService.assembleDisplay(scope.sessionId, workplaceArgs, assembleOptions);
         if (assembled.kind === "failed") {
             // 组装内的已知失败（如路径解析）沿 Result 返回（错误通道迁移四期），
             // 不吞成弃权；收口在 token 读口的 resilient（err → fallback 降级）与
@@ -103,7 +104,7 @@ export namespace SessionPromptInputService {
             skills: runtime.skills(),
             projectId: scope.projectId,
         };
-        const prepared = await PromptAssembler.prepare(visibleMessages, prepareRuntime);
+        const prepared = await PromptAssemble.assemble(visibleMessages, prepareRuntime);
         if (!prepared.ok) return Result.err(prepared.error);
         const messages = prepared.value;
         if (AbortScopeFactory.bailedInterrupt(shouldBail) != null) return Result.ok(null);
@@ -118,7 +119,7 @@ export namespace SessionPromptInputService {
         };
         // 预览与 token 计数默认 agentStepIndex 为 0，含 once dynamic 块。
         // 四期签名：PromptBuilder.llmInput 沿 Result 回传，Err 并进本函数通道。
-        const built = await PromptBuilder.llmInput(resolved.prompts, ctx);
+        const built = await PromptService.llmInput(resolved.prompts, ctx);
         if (!built.ok) return Result.err(built.error);
         return Result.ok({ definition: resolved, layout: resolved.prompts, ctx, input: built.value });
     }

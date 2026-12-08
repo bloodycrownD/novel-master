@@ -19,13 +19,13 @@
  * renderer 现有 `!result.ok → showToast(result.error.message)` 链路会自动
  * 弹出这里的文案，零改动。
  *
- * namespace 注：本文件按文件名应叫 `Compaction`，但 core `@novel-master/core/compaction`
+ * namespace 注：本文件按文件名应叫 `Compaction`，但 core `@novel-master/core/service/compaction-conditions`
  * 的 `Compaction`（`Compaction.run`）在本文件体内使用，本地同名 const 与 import
  * 冲突（TS2300），按内容主体起名 `CompactionIpc`（§9.7 冲突逃生口）。
  */
-import { ABORT_KEY, type AbortScope, type LongTaskHooks } from "@novel-master/core/abort";
-import { AppError, type Outcome } from "@novel-master/core/errors";
-import { Compaction, type RunCompactionDeps } from "@novel-master/core/compaction";
+import { ABORT_KEY, type AbortScope, type LongTaskHooks } from "@novel-master/core/model/abort";
+import { AppError, type Outcome } from "@novel-master/core/common";
+import { DefaultCompactionRunService, type RunCompactionDeps, type RunCompactionParams } from "@novel-master/core/service/compaction-conditions";
 import type {
     CompactionManualRequest,
     IpcResult,
@@ -91,13 +91,13 @@ export const CompactionIpc = {
         // 提示词（发送或预览）时 workplace 块按当前工作区重评估。自动压缩不传、
         // 缺省 auto，不清（保住「回合内前缀冻结」）。
         const hooks: LongTaskHooks = { checkpoint: () => scope.checkpoint() };
-        const params: Parameters<typeof Compaction.run>[1] & { readonly hooks: LongTaskHooks } = {
+        const params: RunCompactionParams & { readonly hooks: LongTaskHooks } = {
             sessionId: req.sessionId,
             hideStartDepth,
             trigger: "manual",
             hooks,
         };
-        const result = await Compaction.run(deps, params);
+        const result = await DefaultCompactionRunService.runCompaction(deps, params);
         // hooks 命中时 core 返回 cancelled 形态（`ok:false` 分不出取消与真失败）。
         if ("cancelled" in result && result.cancelled === true) {
             return { kind: "cancelled", reason: scope.reason ?? "user-stop" };

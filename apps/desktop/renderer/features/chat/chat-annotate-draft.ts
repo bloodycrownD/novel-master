@@ -4,10 +4,10 @@
  */
 
 import type { AnnotateDraft, MessageAttachment } from "@shared/logic/chat";
-import { chatAnnotateDraftStore } from "@shared/logic/chat";
+import { annotateDraftService } from "@shared/logic/chat";
 import type { MessageAttachmentDto } from "@shared/ipc-types";
 
-export { chatAnnotateDraftStore };
+export { annotateDraftService };
 export type { AnnotateDraft };
 
 function toAttachmentDto(a: MessageAttachment): MessageAttachmentDto {
@@ -34,5 +34,5 @@ function toMessageAttachment(a: MessageAttachmentDto): MessageAttachment {
 
 /** 投影结果 ∪ annotate store chips（按 path 一只；DTO）。 */
 export function unionComposerStatusWithAnnotate(projected: readonly MessageAttachmentDto[], sessionId: string | undefined): MessageAttachmentDto[] {
-    return chatAnnotateDraftStore.union(projected.map(toMessageAttachment), sessionId).map(toAttachmentDto);
+    return annotateDraftService.union(projected.map(toMessageAttachment), sessionId).map(toAttachmentDto);
 }

@@ -4,20 +4,20 @@
  * VfsRepository，删除编排断言走 VfsEntryManager.deleteEntry；会话域的
  * userVfsTurn 编排在 user-vfs-turn.manager.test.ts。
  */
-import {AppError} from '@novel-master/core/errors';
-import {VfsMove} from '@novel-master/core/vfs';
-import {type WorkplaceDirEntry} from '@novel-master/core/workplace';
+import {AppError} from '@novel-master/core/common';
+import {VfsParts} from '@novel-master/core/service/vfs';
+import {type WorkplaceDirEntry} from '@novel-master/core/model/workplace';
 import {VfsRepository} from '@/lib/repository/impl/vfs.repository';
 import {VfsListManager} from '@/lib/service/vfs/vfs-list.service';
 import {VfsEntryManager} from '@/lib/service/vfs/vfs-entry.service';
 import {asVfs, FakeVfs, makeRuntime, seededVfs} from './helpers/vfs-file-manager-fakes';
 
-describe('vfs 改名/移动冲突（core VfsMove.move 直呼）', () => {
+describe('vfs 改名/移动冲突（core VfsParts.moveEntry 直呼）', () => {
     // core moveVfsPath 迁 Result 后，失败在 CLI/UI 边界抛 AppError（key=VFS_*），
     // 不再是旧 VfsError short code。
     it('文件改名目标已存在 → VFS_ALREADY_EXISTS 且双端内容不变', async () => {
         const vfs = seededVfs();
-        const denied = await VfsMove.move(asVfs(vfs), '/a.md', '/b.md');
+        const denied = await VfsParts.moveEntry(asVfs(vfs), '/a.md', '/b.md');
         expect(denied.ok).toBe(false);
         if (!denied.ok) {
             expect(denied.error).toMatchObject({name: 'VFS_ALREADY_EXISTS'});
@@ -28,7 +28,7 @@ describe('vfs 改名/移动冲突（core VfsMove.move 直呼）', () => {
 
     it('目录改名目标已存在（非空）→ VFS_ALREADY_EXISTS 且子树未动', async () => {
         const vfs = seededVfs();
-        const deniedDir = await VfsMove.move(asVfs(vfs), '/old', '/target');
+        const deniedDir = await VfsParts.moveEntry(asVfs(vfs), '/old', '/target');
         expect(deniedDir.ok).toBe(false);
         if (!deniedDir.ok) {
             expect(deniedDir.error).toMatchObject({name: 'VFS_ALREADY_EXISTS'});
@@ -40,7 +40,7 @@ describe('vfs 改名/移动冲突（core VfsMove.move 直呼）', () => {
 
     it('rename 源不存在 → VFS_NOT_FOUND', async () => {
         const vfs = seededVfs();
-        const missing = await VfsMove.move(asVfs(vfs), '/missing.md', '/c.md');
+        const missing = await VfsParts.moveEntry(asVfs(vfs), '/missing.md', '/c.md');
         expect(missing.ok).toBe(false);
         if (!missing.ok) {
             expect(missing.error).toMatchObject({name: 'VFS_NOT_FOUND'});
@@ -51,14 +51,14 @@ describe('vfs 改名/移动冲突（core VfsMove.move 直呼）', () => {
 describe('vfs 改名成功路径与路径边界', () => {
     it('文件改名：旧路径 NOT_FOUND、新路径内容保留', async () => {
         const vfs = seededVfs();
-        await VfsMove.move(asVfs(vfs), '/a.md', '/renamed.md');
+        await VfsParts.moveEntry(asVfs(vfs), '/a.md', '/renamed.md');
         expect(vfs.files.has('/a.md')).toBe(false);
         expect(vfs.files.get('/renamed.md')).toBe('content-a');
     });
 
     it('目录改名：子树路径整体 remap', async () => {
         const vfs = seededVfs();
-        await VfsMove.move(asVfs(vfs), '/old', '/fresh');
+        await VfsParts.moveEntry(asVfs(vfs), '/old', '/fresh');
         expect(vfs.files.has('/old/sub/note.md')).toBe(false);
         expect(vfs.files.get('/fresh/sub/note.md')).toBe('note');
         expect(vfs.dirs.has('/fresh/sub')).toBe(true);
@@ -66,7 +66,7 @@ describe('vfs 改名成功路径与路径边界', () => {
 
     it('目标路径带尾斜杠可归一化成功', async () => {
         const vfs = seededVfs();
-        await VfsMove.move(asVfs(vfs), '/a.md', '/moved.md/');
+        await VfsParts.moveEntry(asVfs(vfs), '/a.md', '/moved.md/');
         expect(vfs.files.get('/moved.md')).toBe('content-a');
     });
 
@@ -131,21 +131,14 @@ describe('vfs-entry.manager 批量删除部分失败（cleanupRules 同事务清
         expect(vfs.deleteCalls[1]).toEqual({path: '/b.md', options: {recursive: true, cleanupRules: true}});
     });
 
-    it('useUserVfsTurn 时经 executeOp 发 rm 操作，成功后仍清 worktree 规则', async () => {
+    it('useUserVfsTurn 时经端口 delete 发删除（recursive 透传），成功后仍清 worktree 规则', async () => {
         const vfs = seededVfs();
-        const {runtime, executedOps, deleteRulesCalls} = makeRuntime();
+        const {runtime, portCalls, deleteRulesCalls} = makeRuntime();
 
         await VfsEntryManager.deleteEntry({runtime, vfs: asVfs(vfs), path: '/old', useUserVfsTurn: true, sessionId: 's1', rootPath: '/projects/p1/sessions/s1/workplace', recursive: false});
 
-        expect(executedOps).toHaveLength(1);
-        expect(executedOps[0]!.sessionId).toBe('s1');
-        expect(executedOps[0]!.op.tools).toEqual([
-            {
-                id: expect.any(String),
-                name: 'fs',
-                input: {action: 'rm', path: '/old', recursive: false},
-            },
-        ]);
+        // rm 工具形状（fs/action=rm/path/recursive）由 core 的 build-user-vfs-turn-op 测试锁。
+        expect(portCalls).toEqual([{sessionId: 's1', method: 'delete', args: ['/old', false]}]);
         expect(deleteRulesCalls).toEqual([{rootPath: '/projects/p1/sessions/s1/workplace', path: '/old'}]);
     });
 });

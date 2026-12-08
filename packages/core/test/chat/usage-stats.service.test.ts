@@ -21,7 +21,7 @@ import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
 import {  beforeEach, describe, it  } from "node:test";
-import {  TextBlocks  } from "@novel-master/core/chat";
+import { TextBlocks } from "@novel-master/core/model/chat";
 import type { ChatMessageData } from "../../src/internal/domain/model/chat/message.js";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  SqliteUsageRecordRepository  } from "../../src/internal/domain/repo/usage/impl/sqlite-usage-record.repository.js";

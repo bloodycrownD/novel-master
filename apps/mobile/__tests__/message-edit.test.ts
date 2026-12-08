@@ -1,4 +1,4 @@
-import {type ChatMessageData} from '@novel-master/core/chat';
+import {type ChatMessageData} from '@novel-master/core/model/chat';
 import {MessageEdit} from '@/lib/logic/chat/message-edit'
 
 function msg(

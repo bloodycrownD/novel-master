@@ -11,9 +11,9 @@ import type {
     WorkplaceSetDirRuleRequest,
     WorkplaceSetFileRuleRequest,
 } from "../../../../shared/ipc-types.js";
-import { RuleSnapshot } from "@novel-master/core/workplace";
+import { WorkplaceOpsService } from "@novel-master/core/service/workplace";
 import { Path } from "@novel-master/core/common";
-import { VfsRoots } from "@novel-master/core/vfs";
+import { VfsRoots } from "@novel-master/core/model/vfs";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { WorkspaceMutatedForwarder } from "../forward-workspace-mutated.js";
 import { FormatIpcError } from "../format-ipc-error.js";
@@ -27,7 +27,7 @@ export const Workplace = {
    *
    * 镜像注：mobile 同名入口在 apps/mobile/src/services/workplace-rule-delta-draft.service.ts。
    * 两端形态不同（本端从会话 workplace 根解析 sessionId，mobile 由调用方传入已解析的
-   * workplace/sessionId），共同语义只有 core 的 RuleSnapshot.refresh 调用，故不收敛。
+   * workplace/sessionId），共同语义只有 core 的 refreshRuleSnapshot（RuleSnapshot.refresh 转调）调用，故不收敛。
    */
     async refreshRuleSnapshotAfterRuleChange(rt: DesktopNovelMasterRuntime, rootPath: string): Promise<void> {
         // 反推下沉核心层（VfsRoots.sessionContextOfPath），并保持「精确等于会话
@@ -36,7 +36,7 @@ export const Workplace = {
         if (session == null || rootPath !== VfsRoots.sessionWorkplace(session.projectId, session.sessionId)) {
             return;
         }
-        await RuleSnapshot.refresh(session.sessionId, {
+        await WorkplaceOpsService.refreshRuleSnapshot(session.sessionId, {
             sessionKkv: rt.sessionKkv,
             workplace: rt.workplace(rootPath),
         });

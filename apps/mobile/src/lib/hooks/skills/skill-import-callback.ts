@@ -5,7 +5,7 @@
  * 照 `file-editor-saved-callback` 的「push 前写入、挂载时读走」范式，经
  * `CallbackSlot` 传递（表单页换文件重选后也写回这里再走同一条读通道）。
  */
-import type {SkillZipPreview} from '@novel-master/core/skills';
+import type {SkillZipPreview} from '@novel-master/core/service/skills';
 import {CallbackSlot} from '@/lib/utils/callback-slot';
 
 /** 导入表单载荷：zip 字节（创建时落盘）+ 文件名（压缩包卡展示）+ 预检结果（预填）。 */

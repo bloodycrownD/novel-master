@@ -17,7 +17,7 @@
 import { Text } from "@/internal/common/text.js";
 
 /** 摘要入参（取三份旧签名的并集：WebView 侧允许 null/undefined）。 */
-type ToolInput = Record<string, unknown> | null | undefined;
+export type ToolInput = Record<string, unknown> | null | undefined;
 
 /**
  * 工具摘要操作族（三端单源）。
@@ -171,7 +171,7 @@ export const ToolSummary = {
 } as const;
 
 /** 工具卡片摘要入参（RN `ToolCallView` 与 WebView `ToolCallRow` 的结构并集）。 */
-interface ToolCallSummarySource {
+export interface ToolCallSummarySource {
         readonly name?: string | null;
         readonly input?: Record<string, unknown> | null;
         readonly status?: string;

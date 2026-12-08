@@ -4,7 +4,7 @@
  * 锁定「draft 只保留状态 chip」的过滤口径。
  */
 import {ComposerTokenInsert} from '@/lib/logic/chat/composer-token-insert'
-import type {MessageAttachment} from '@novel-master/core/chat';
+import type {MessageAttachment} from '@novel-master/core/model/chat';
 
 describe('buildTokenInsertion', () => {
     test('@ 选择器多选：直接拼接、零分隔空格（chip 模型，2026-10-20 用户定口径）', () => {

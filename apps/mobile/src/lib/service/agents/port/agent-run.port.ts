@@ -1,9 +1,11 @@
 /**
- * Mobile agent run adapter — thin wrapper over core `AgentTurnRunner.run`.
+ * Mobile agent run adapter — thin wrapper over core `AgentTurnService.run`.
  */
-import {AgentTurnRunner, type AgentRunResult, type AgentTurnScope} from '@novel-master/core/agent';
-import type {AppError, Result} from '@novel-master/core/errors';
-import type {ComposerDraftTokenRange, MessageAttachment, SendAnnotateDraft} from '@novel-master/core/chat';
+import {type AgentTurnScope} from '@novel-master/core/service/agent';
+import {AgentServiceFactory} from '@novel-master/core/factory';
+import {type AgentRunResult} from '@novel-master/core/model/agent';
+import type {AppError, Result} from '@novel-master/core/common';
+import type {ComposerDraftTokenRange, MessageAttachment, SendAnnotateDraft} from '@novel-master/core/model/chat';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 export type AgentRunScope = AgentTurnScope;
@@ -18,10 +20,12 @@ export type AgentRunOptions = {
     readonly onUserMessageAppended?: () => void | Promise<void>;
 };
 
+const turnService = AgentServiceFactory.createTurnService();
+
 export namespace AgentRunService {
     /** Appends a user message and runs the agent loop (streaming via event bus). */
     export async function run(runtime: MobileNovelMasterRuntime, scope: AgentRunScope, userContent: string, options?: AgentRunOptions): Promise<Result<AgentRunResult, AppError>> {
-        return AgentTurnRunner.run(runtime, scope, userContent, {
+        return turnService.run(runtime, scope, userContent, {
             ...options,
             onRunFailed: ctx => {
                 if (typeof __DEV__ !== 'undefined' && __DEV__) {

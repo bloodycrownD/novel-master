@@ -4,7 +4,7 @@ import { SmartSortRule } from "../../src/main/ipc/handlers/smart-sort-rule.js";
 
 /**
  * nm:sort-rule/match handler 级测试（dtcli/G-1 桌面行为测试）：
- * handler 直调 core 纯函数 matchSmartSortPattern，这里锁的是 DTO 透传契约——
+ * handler 经 core 零件服务 SmartSortParts.matchPattern 转调，这里锁的是 DTO 透传契约——
  * match 的 index（原文偏移，供高亮切分消费）/tuple 展示字段原样到达 renderer，
  * 以及「非法正则是合法测试结局」：ok:false 内联在结果里，不作 IPC 错误。
  */

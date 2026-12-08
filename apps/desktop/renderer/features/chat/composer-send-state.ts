@@ -1,7 +1,7 @@
 /**
  * Composer 三分支发送状态（基于 core ChatMessage）。
  */
-import { ChatMessage, type ContentBlock } from "@shared/logic/chat";
+import { ChatParts, type ChatMessage, type ChatMessageData, type ContentBlock } from "@shared/logic/chat";
 import type { ChatMessageDto, ContentBlockDto } from "@shared/ipc-types";
 
 function blockFromDto(dto: ContentBlockDto): ContentBlock | null {
@@ -30,9 +30,9 @@ function blockFromDto(dto: ContentBlockDto): ContentBlock | null {
     }
 }
 
-/** 将 IPC DTO 转为 {@link ChatMessage} 供领域行为使用。 */
-export function chatMessageFromDto(dto: ChatMessageDto): ChatMessage {
-    return ChatMessage.from({
+/** 将 IPC DTO 转为领域数据形态供 {@link ChatParts} 值判定使用。 */
+export function chatMessageFromDto(dto: ChatMessageDto): ChatMessageData {
+    return {
         id: dto.id,
         sessionId: dto.sessionId,
         role: dto.role,
@@ -81,6 +81,6 @@ export function deriveComposerSendState( lastMessage: ChatMessageDto | undefined
     const msg = chatMessageFromDto(lastMessage);
     return {
         canResumeWithoutInput: lastMessage.role === "user",
-        lastMessageIsPlainUserText: ChatMessage.from(msg).isPlainUserText(),
+        lastMessageIsPlainUserText: ChatParts.isPlainUserText(msg),
     };
 }

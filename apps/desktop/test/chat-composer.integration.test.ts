@@ -3,11 +3,11 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ComposerSendPolicy, isNoModelLabel } from "@/features/chat/composer-send-intent";
+import { DefaultComposerSendIntentService, isNoModelLabel } from "@/features/chat/composer-send-intent";
 import { coreT } from "@shared/logic/core-i18n";
 
 test("T-CR3: 空输入 + 无 resume → 不可发；attachOnly 恒空", () => {
-    const intent = ComposerSendPolicy.evaluate({
+    const intent = DefaultComposerSendIntentService.evaluateSendIntent({
         text: "",
         canResumeWithoutInput: false,
         hasModel: true,
@@ -19,7 +19,7 @@ test("T-CR3: 空输入 + 无 resume → 不可发；attachOnly 恒空", () => {
 });
 
 test("T-ATD*: 正文含 @path 可发；attachOnly 恒空", () => {
-    const intent = ComposerSendPolicy.evaluate({
+    const intent = DefaultComposerSendIntentService.evaluateSendIntent({
         text: "见 @/a.md",
         canResumeWithoutInput: true,
         hasModel: true,
@@ -30,7 +30,7 @@ test("T-ATD*: 正文含 @path 可发；attachOnly 恒空", () => {
 });
 
 test("空输入 + 不可 resume → 禁用发送", () => {
-    const intent = ComposerSendPolicy.evaluate({
+    const intent = DefaultComposerSendIntentService.evaluateSendIntent({
         text: "",
         canResumeWithoutInput: false,
         hasModel: true,
@@ -40,7 +40,7 @@ test("空输入 + 不可 resume → 禁用发送", () => {
 });
 
 test("T-AN4: 仅 hasAnnotateDrafts → 可发；intent 须透传", () => {
-    const without = ComposerSendPolicy.evaluate({
+    const without = DefaultComposerSendIntentService.evaluateSendIntent({
         text: "",
         canResumeWithoutInput: false,
         hasModel: true,
@@ -48,7 +48,7 @@ test("T-AN4: 仅 hasAnnotateDrafts → 可发；intent 须透传", () => {
     assert.equal(without.hasSendable, false);
     assert.equal(without.sendDisabled, true);
 
-    const withAnnotate = ComposerSendPolicy.evaluate({
+    const withAnnotate = DefaultComposerSendIntentService.evaluateSendIntent({
         text: "",
         canResumeWithoutInput: false,
         hasAnnotateDrafts: true,

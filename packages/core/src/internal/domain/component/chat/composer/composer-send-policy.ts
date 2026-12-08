@@ -6,7 +6,7 @@
 
 import {AttachmentScanner} from "../attachment/attachment-scanner.js";
 
-type ComposerSendIntentInput = {
+export type ComposerSendIntentInput = {
     text: string;
     canResumeWithoutInput: boolean;
     hasAnnotateDrafts?: boolean;
@@ -14,7 +14,7 @@ type ComposerSendIntentInput = {
     running?: boolean;
 };
 
-type ComposerSendIntent = {
+export type ComposerSendIntent = {
     hasSendable: boolean;
     allowResumeWithoutInput: boolean;
     attachOnly: readonly [];

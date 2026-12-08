@@ -3,8 +3,9 @@
  * 原样保留，`rule` 只是两个智能排序屏实际调用过的八个小方法，不再是 core 服务
  * 对象），YAML 导入导出（系统文档选择器）是手机侧编排。实现住 `impl/smart-sort-rule.service.ts`。
  */
-import type {CreateSmartSortRuleInput, SmartSortRule, SmartSortRuleMoveTarget, SmartSortRuleService, UpdateSmartSortRuleInput} from '@novel-master/core/smart-sort-rule';
-import type {AppError, Result} from '@novel-master/core/errors';
+import type {CreateSmartSortRuleInput, SmartSortRule, UpdateSmartSortRuleInput} from '@novel-master/core/model/smart-sort-rule';
+import type {SmartSortRuleMoveTarget, SmartSortRuleService} from '@novel-master/core/service/smart-sort-rule';
+import type {AppError, Result} from '@novel-master/core/common';
 
 export interface SmartSortRuleServiceDeps {
     readonly rule: SmartSortRuleService;

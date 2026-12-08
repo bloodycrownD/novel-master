@@ -21,10 +21,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import {  AgentTurnRunner, AgentYamlCodec, type AgentDefinition  } from "@novel-master/core/agent";
+import { type AgentDefinition } from "@novel-master/core/model/agent"
+import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
+import { AgentTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
 import {  AgentServiceFactory  } from "@novel-master/core/factory";
 import type { AgentTurnRuntimePort } from "../../src/api/service/agent/impl/run-agent-turn.service.js";
-import { RevisionAwareVfsService } from "@novel-master/core/vfs";
+import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import { DefaultVfsService } from "../../src/api/service/vfs/impl/vfs.service.js";
 import { AppErrorOps, type AppError } from "../../src/internal/errors/app-error.js";
 import { Result } from "../../src/internal/errors/either.js";
@@ -283,7 +285,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        unwrap(await AgentTurnRunner.run(runtime, { projectId: project.id, sessionId: session.id }, "你好", { stream: false, onStream: () => {} }));
+        unwrap(await AgentTurnService.run(runtime, { projectId: project.id, sessionId: session.id }, "你好", { stream: false, onStream: () => {} }));
         assert.equal(modelRequests.toolsByCall.length, 1);
         assertTaskDescription(modelRequests.toolsByCall[0], goodName, ghostName, ghostFile, "主 run");
     });
@@ -312,7 +314,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const result = unwrap(await AgentTurnRunner.run(runtime, { projectId: project.id, sessionId: session.id }, "请派生子代理", { stream: false, onStream: () => {} }));
+        const result = unwrap(await AgentTurnService.run(runtime, { projectId: project.id, sessionId: session.id }, "请派生子代理", { stream: false, onStream: () => {} }));
         assert.equal(result.stopReason, "completed");
         assert.equal(modelRequests.toolsByCall.length, 3, `应恰好 3 次 model 调用（主/子/主），实际=${modelRequests.toolsByCall.length}`);
         // 子装配点 ：1326 同型 filter 的行为面：清单含 invalid 条目时子 run 仍正常装配

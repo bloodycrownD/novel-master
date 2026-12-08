@@ -4,12 +4,12 @@
  * @module services/cloud-sync-config.store
  */
 import { randomUUID } from "node:crypto";
-import type { CloudSyncConfigInput } from "@novel-master/core";
-import { AppError } from "@novel-master/core/errors";
+import type { CloudSyncConfigInput } from "@novel-master/core/driver/cloud-sync";
+import { AppError } from "@novel-master/core/common";
 import { Coerce, Kkv, Path } from "@novel-master/core/common";
-import { Result } from "@novel-master/core/errors";
-import type { KkvService } from "@novel-master/core/kkv";
-import type { SecretStore } from "@novel-master/core/sksp";
+import { Result } from "@novel-master/core/common";
+import type { KkvService } from "@novel-master/core/service/kkv";
+import type { SecretStore } from "@novel-master/core/driver/sksp";
 
 export const CLOUD_SYNC_KKV_MODULE = "nm-cloud-sync";
 const CLOUD_SYNC_SKSP_SECRET_REF = "cloud-sync/s3-secret-key";

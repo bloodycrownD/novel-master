@@ -4,7 +4,7 @@
  *
  * @module lib/service/cloud-sync/impl/cloud-sync.service
  */
-import {ABORT_KEY} from '@novel-master/core/abort';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {createCloudSyncConfigStore} from '../cloud-sync-config.store';
 import {createCloudSyncFlow, type CloudSyncServiceDeps} from '../cloud-sync-coordinator';
 import {CloudSyncProgressUi} from '../cloud-sync-progress-ui';

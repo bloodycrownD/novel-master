@@ -15,14 +15,10 @@
  *   保活/通知与点按注册的吸收 smoke。
  */
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
-import {
-    EVENT_AGENT_RUN_FAILED,
-    EVENT_AGENT_RUN_FINISHED,
-    EVENT_AGENT_RUN_STARTED,
-    SimpleEventBus,
-} from '@novel-master/core/events';
-import type {MessageAttachment} from '@novel-master/core/chat';
-import {ABORT_KEY} from '@novel-master/core/abort';
+import {EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED} from '@novel-master/core/model/events';
+import {SimpleEventBus} from '@novel-master/core/common';
+import type {MessageAttachment} from '@novel-master/core/model/chat';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {agentActivity} from '@/lib/manager/agent-activity';
 import {SessionStreamUnit} from '@/lib/service/chat/session-stream-unit';
 import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';

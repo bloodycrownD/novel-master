@@ -2,7 +2,7 @@
  * 外观服务实现：主题偏好的读、写与明暗仲裁。React 状态留在 shell 的 ThemeProvider，
  * 这里只做「归一化种子色 + 调仓储写 + 失败只 warn 不冒泡」。方法面见 `../port/appearance.port.ts`。
  */
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 import type {AppearancePrefPort, AppearancePref} from '@/lib/repository/port/appearance-pref.port';
 import {Repositories} from '@/lib/repository/repositories';
 import {Scheme} from '@/ui/theme/scheme';

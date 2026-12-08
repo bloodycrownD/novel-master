@@ -1,8 +1,8 @@
 /**
  * Session CRUD IPC handlers.
  */
-import { AppError } from "@novel-master/core/errors";
-import { Result } from "@novel-master/core/errors";
+import { AppError } from "@novel-master/core/common";
+import { Result } from "@novel-master/core/common";
 import type {
     IpcResult,
     MessageAttachmentDto,
@@ -21,7 +21,7 @@ import type {
     SessionSetModelOverrideRequest,
 } from "../../../../shared/ipc-types.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
-import { VfsRoots } from "@novel-master/core/vfs";
+import { VfsRoots } from "@novel-master/core/model/vfs";
 import { WorkspaceMutatedForwarder } from "../forward-workspace-mutated.js";
 import { IpcResults } from "../ipc-result.js";
 import { ProjectComposerStatusService } from "../../services/project-composer-status.service.js";

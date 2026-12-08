@@ -1,6 +1,6 @@
 /** 会话仓储的契约：core 会话服务的触点，实现见 ../impl/session.repository.ts。 */
-import type {ChatSession} from '@novel-master/core/chat';
-import type {AppError, Result} from '@novel-master/core/errors';
+import type {ChatSession} from '@novel-master/core/model/chat';
+import type {AppError, Result} from '@novel-master/core/common';
 
 export interface SessionPort {
     listByProject: (projectId: string) => Promise<Result<ChatSession[], AppError>>;

@@ -8,9 +8,9 @@
  * @module sqlite-secret-store
  */
 
-import type { TdbcConnection, Row } from "@novel-master/core/tdbc";
-import { BaseSqliteSecretStore, type SecretStore, type SkspCryptoStrategy } from "@novel-master/core/sksp";
-import { SkspRowBinary } from "@novel-master/core/sksp-node";
+import type { TdbcConnection, Row } from "@novel-master/core/driver/tdbc";
+import { BaseSqliteSecretStore, type SecretStore, type SkspCryptoStrategy } from "@novel-master/core/driver/sksp";
+import { SkspRowBinary } from "@novel-master/core/driver/sksp-node";
 import { Dpapi } from "./dpapi.js";
 
 const ALGO = "dpapi-v1";

@@ -7,7 +7,6 @@
 import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
 import type { SessionAgentConfig } from "@/internal/domain/model/chat/session-agent-config.js";
 import { AppError, AppErrorOps } from "@/internal/errors/app-error.js";
-import type { ErrorKey } from "@/internal/errors/error-codes.js";
 import { Result } from "@/internal/errors/either.js";
 
 /**
@@ -31,13 +30,6 @@ export interface AgentRunRuntimePort {
         getSessionAgentConfig(id: string): Promise<Result<SessionAgentConfig, AppError>>;
     };
 }
-
-/**
- * agent run resolve 链的失败形态（AgentRunResolveError 退役后的判别集合）：
- * 核心侧 {@link AgentRunShared.resolveCurrentDefinition} / {@link AgentRunShared.resolveApplicationModelIdForRun} /
- * `resolveAgentForProject` 与双端 mapResolveError、meta 归一 catch 共用同一口径。
- */
-export const AGENT_RUN_RESOLVE_KEYS: ReadonlySet<ErrorKey> = new Set<ErrorKey>(["AGENT_NOT_CONFIGURED", "AGENT_NOT_FOUND", "AGENT_MODEL_NOT_SET", "AGENT_REFERENCED_NOT_FOUND"]);
 
 /** Agent run 共享的 resolve 语义集合（mobile / desktop runtime 共用）。 */
 export const AgentRunShared = {

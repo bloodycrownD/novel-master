@@ -13,7 +13,8 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { ABORT_KEY, AbortScopeFactory, type AbortScope } from "@novel-master/core/abort";
+import { ABORT_KEY, type AbortScope } from "@novel-master/core/model/abort";
+import { AbortScopeFactory } from "@novel-master/core/factory";
 import { Backup } from "../src/main/ipc/handlers/backup.js";
 import { CloudSync } from "../src/main/ipc/handlers/cloud-sync.js";
 import { CompactionIpc } from "../src/main/ipc/handlers/compaction.js";

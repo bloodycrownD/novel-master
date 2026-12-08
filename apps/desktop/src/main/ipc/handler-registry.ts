@@ -35,7 +35,7 @@ import { VfsPathIpc } from "./handlers/vfs-path.js";
 import { FileHistoryIpc } from "./handlers/file-history.js";
 import { VfsBatchService } from "../services/vfs-batch.service.js";
 import { FormatIpcError } from "./format-ipc-error.js";
-import { LogFactory } from "@novel-master/core/log";
+import { LogFactory } from "@novel-master/core/common";
 import type { VfsStartDragFailedPayload, VfsStartDragRequest } from "../../../shared/ipc-types.js";
 
 const dragLog = LogFactory.create("desktop.ipc.vfs");

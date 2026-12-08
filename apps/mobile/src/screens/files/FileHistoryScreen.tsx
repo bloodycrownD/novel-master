@@ -10,8 +10,8 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {ActivityIndicator, FlatList, Pressable, Text, View} from 'react-native';
 import {useRoute, type RouteProp} from '@react-navigation/native';
-import type {FileHistoryEntry} from '@novel-master/core/vfs';
-import {VfsRoots} from '@novel-master/core/vfs';
+import type {FileHistoryEntry} from '@novel-master/core/model/vfs';
+import {VfsRoots} from '@novel-master/core/model/vfs';
 import {Path} from '@novel-master/core/common';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {FileHistoryService} from '@/lib/service/files/file-history.service';

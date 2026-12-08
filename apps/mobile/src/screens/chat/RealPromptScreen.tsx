@@ -11,7 +11,7 @@
  */
 import React, {useCallback, useRef, useState} from 'react';
 import {ActivityIndicator, FlatList, Text, View} from 'react-native';
-import type {PromptPreviewTurn} from '@novel-master/core/prompt';
+import type {PromptPreviewTurn} from '@novel-master/core/model/prompt';
 import {useFocusEffect, useRoute, type RouteProp} from '@react-navigation/native';
 import {PromptTurnCard} from '@/components/prompt/PromptTurnCard';
 import {PromptToolGroupCard} from '@/components/prompt/PromptToolGroupCard';

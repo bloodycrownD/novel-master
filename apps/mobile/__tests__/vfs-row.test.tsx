@@ -6,7 +6,7 @@
 import {afterEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {type WorkplaceDirEntry} from '@novel-master/core/workplace';
+import {type WorkplaceDirEntry} from '@novel-master/core/model/workplace';
 import {VfsRowMapper, type MappedVfsRow} from '@/lib/logic/vfs/vfs-row-mapper';
 import {VfsRow} from '@/ui/vfs-file-manager/VfsRow';
 import type {ThemeTokens} from '@/ui/theme/tokens';

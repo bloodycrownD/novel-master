@@ -3,7 +3,8 @@ import {  Result  } from "../../src/internal/errors/either.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
-import {  DefaultVfsIoService, type VfsService  } from "@novel-master/core/vfs";
+import { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js"
+import { type VfsService } from "@novel-master/core/service/vfs";
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/internal/domain/model/session-kkv/session-kkv-domains.js";

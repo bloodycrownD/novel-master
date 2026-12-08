@@ -34,7 +34,7 @@ import {Result} from "@/internal/errors/either.js";
 const SKILL_TOOL_NAME = "skill";
 
 /** {@link PromptAssembler.prepare} 运行时依赖与可选初始 seen。 */
-interface PrepareUserMessagesForPromptRuntime extends AttachmentHydratorRuntime {
+export interface PrepareUserMessagesForPromptRuntime extends AttachmentHydratorRuntime {
     /**
      * 常驻前缀 path 集合 S0（已或未规范化均可）；prepare 内再规范化后写入 seen。
      * 通常来自 `assembleWorkplaceDisplay().prefixPaths`。

@@ -7,7 +7,7 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import type {FileHistoryEntry} from '@novel-master/core/vfs';
+import type {FileHistoryEntry} from '@novel-master/core/model/vfs';
 
 const mockDismiss = jest.fn();
 

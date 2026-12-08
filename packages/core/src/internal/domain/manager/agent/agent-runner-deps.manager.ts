@@ -16,7 +16,6 @@ import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/
 import { assert } from "@/internal/common/assert.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import type { AgentSession, ChatAgentSession } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
-import type { DefaultMessageManager } from "@/internal/domain/manager/chat/message.manager.js";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import type { DefaultMessageCheckpointService } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 import type { SimpleEventBus } from "@/internal/common/events.js";
@@ -77,7 +76,7 @@ export interface AssembleAgentRunnerDepsInput {
     readonly session: ChatAgentSession;
     /** AgentTurnRuntimePort 或 EventActionDeps 的 runtime 切片（modelRequests、eventBus 等）；skills / preferences 用本功能既有窄切片（AgentRunnerSkills / AgentRunnerPreferences，签名照抄 port，结构兼容 runtime 端口），避免跨功能直引 manager 类。 */
     readonly runtime: {
-        readonly messages: DefaultMessageManager;
+        readonly messages: AgentRunnerMessages;
         readonly modelRequests: Pick<DefaultModelRequestService, "request">;
         readonly messageCheckpoint: Pick<DefaultMessageCheckpointService, "capture" | "backfillMissingBaselines" | "release">;
         readonly eventBus: SimpleEventBus;

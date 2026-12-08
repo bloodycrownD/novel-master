@@ -10,7 +10,7 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 import {treeText, UiHost} from './helpers/ui-test-utils';
 
 const mockGetRawWire = jest.fn();

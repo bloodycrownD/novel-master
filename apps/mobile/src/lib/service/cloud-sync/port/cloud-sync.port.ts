@@ -5,8 +5,8 @@
  *
  * @module lib/service/cloud-sync/port/cloud-sync.port
  */
-import type {CloudSyncConfigInput} from '@novel-master/core';
-import type {AppError, Result} from '@novel-master/core/errors';
+import type {CloudSyncConfigInput} from '@novel-master/core/driver/cloud-sync';
+import type {AppError, Result} from '@novel-master/core/common';
 import type {createCloudSyncConfigStore} from '../cloud-sync-config.store';
 import type {CloudSyncPullOptions, CloudSyncPullOutcome, CloudSyncPushOptions, CloudSyncStatusView, Rebootstrap} from '../cloud-sync-coordinator';
 import type {CloudSyncProgressUi} from '../cloud-sync-progress-ui';

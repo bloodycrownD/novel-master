@@ -13,7 +13,7 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  TextBlocks  } from "@novel-master/core/chat";
+import { TextBlocks } from "@novel-master/core/model/chat";
 import {  createSessionRunStateService  } from "../../src/api/factory/session-run-state/create-session-run-state-service.js";
 import {  SqliteSessionRunStateRepository  } from "../../src/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 import {  ChatServiceFactory  } from "../../src/api/factory/chat/chat-service-factory.js";

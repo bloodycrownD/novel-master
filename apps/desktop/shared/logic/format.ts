@@ -1,5 +1,5 @@
 /**
- * Desktop renderer 对 `@novel-master/core/format` 的具名薄再导出。
+ * Desktop renderer 对 `@novel-master/core/model/chat`（公式段）与 `@novel-master/core/factory`（采样器工厂）的具名薄再导出。
  * 禁止 `export *`。
  *
  * `StreamMetricsLine.formatElapsed`（秒数文案）取 core 唯一实现——desktop hook
@@ -10,20 +10,13 @@
  * hook 消费。
  */
 
-import { StreamMetricsLine, type StreamMetricsLineInput, type StreamMetricsLineParts } from "@novel-master/core/format";
+import { StreamMetricsLine, type StreamMetricsLineInput, type StreamMetricsLineParts } from "@novel-master/core/model/chat";
 import { coreT } from "./core-i18n.js";
 
-export {
-    StreamMetricsLine,
-    SlidingTokenRate,
-    SLIDING_TOKEN_RATE_WINDOW_MS,
-    type TokenRateSampler,
-    type StreamMetricsLineInput,
-    type StreamMetricsLineParts,
-    StreamTokenAnchor,
-} from "@novel-master/core/format";
-export { IncrementalTokenCounter } from "@novel-master/core/tokenizer";
-export { type StreamTokenSource } from "@novel-master/core/session-run-state";
+export { StreamMetricsLine, type TokenRateSampler, type StreamMetricsLineInput, type StreamMetricsLineParts, StreamTokenAnchor } from "@novel-master/core/model/chat";
+export { createSlidingTokenRate } from "@novel-master/core/factory";
+export { createIncrementalTokenCounter, type IncrementalTokenCounter } from "@novel-master/core/factory";
+export { type StreamTokenSource } from "@novel-master/core/model/session-run-state";
 
 /** metrics 条整行：`{prefix} · {elapsed} · {body}`（descriptor 经 coreT 翻译）。 */
 // nm-style: keep-public — desktop shared/logic 是 renderer 唯一的 core-descriptor→string 翻译边界（apps/desktop/renderer 零 `@novel-master/core` import）；唯一调用方 renderer hook 经本层拿整行 string，内联会把它拉回直连 core + translator。

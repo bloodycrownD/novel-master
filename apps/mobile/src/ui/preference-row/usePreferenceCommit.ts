@@ -8,7 +8,7 @@
  *   写入期间父级给了第三个值时，写入结束后乐观值被清，界面从乐观值跳到父级的那个值——父级为准。
  */
 import {useEffect, useRef, useState} from 'react';
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 import {coreT} from '@/i18n/core';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {useToast} from '@/ui/toast/toast-context';

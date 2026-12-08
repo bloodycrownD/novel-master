@@ -1,55 +1,56 @@
 /**
  * tests/G-5：user-vfs-turn.manager 会话 scope 编排单测（自 vfs-operations.service
- * 拆分）。mock userVfsTurn 端口记录 op，断言 buildUserVfs*Op 的编排与透明传参。
+ * 拆分）。mock userVfsTurn 端口五方法记录参数，断言包装层的透明传参；op 构造
+ * （write/fs/mv 工具映射、allocToolIds、save mapping）已收回 core internal，
+ * 形状由 core 的 build-user-vfs-turn-op 测试锁。
  */
 import {UserVfsTurnManager} from '@/lib/service/vfs/user-vfs-turn.service';
 import {asVfs, FakeVfs, makeRuntime, seededVfs} from './helpers/vfs-file-manager-fakes';
 
 describe('user-vfs-turn 会话 scope 编排（mock userVfsTurn 端口）', () => {
-    it('sessionCreateFile 发 write（new-file）op 且透传 content', async () => {
-        const {runtime, executedOps} = makeRuntime();
+    it('sessionCreateFile 透传 (path, content) 到端口 createFile', async () => {
+        const {runtime, portCalls} = makeRuntime();
         await UserVfsTurnManager.sessionCreateFile(runtime, 's1', '/new.md', 'hello');
-        expect(executedOps).toHaveLength(1);
-        expect(executedOps[0]!.op.tools[0]).toMatchObject({
-            name: 'write',
-            input: {path: '/new.md', content: 'hello'},
-        });
+        expect(portCalls).toEqual([{sessionId: 's1', method: 'createFile', args: ['/new.md', 'hello']}]);
     });
 
-    it('sessionCreateDirectory 去尾斜杠后发 mkdir op', async () => {
-        const {runtime, executedOps} = makeRuntime();
+    it('sessionCreateDirectory 去尾斜杠后透传到端口 mkdir', async () => {
+        const {runtime, portCalls} = makeRuntime();
         await UserVfsTurnManager.sessionCreateDirectory(runtime, 's1', 'dir/');
-        expect(executedOps[0]!.op.tools[0]).toMatchObject({
-            name: 'fs',
-            input: {action: 'mkdir', path: 'dir'},
-        });
+        expect(portCalls).toEqual([{sessionId: 's1', method: 'mkdir', args: ['dir']}]);
     });
 
-    it('sessionRenameFile 发 mv op（from/to 透传）', async () => {
-        const {runtime, executedOps} = makeRuntime();
+    it('sessionRenameFile 透传 (from, to) 到端口 rename', async () => {
+        const {runtime, portCalls} = makeRuntime();
         await UserVfsTurnManager.sessionRenameFile({runtime, sessionId: 's1', oldPath: '/a.md', newPath: '/b/c.md'});
-        expect(executedOps[0]!.op.tools[0]).toMatchObject({
-            name: 'fs',
-            input: {action: 'mv', from: '/a.md', to: '/b/c.md'},
-        });
+        expect(portCalls).toEqual([{sessionId: 's1', method: 'rename', args: ['/a.md', '/b/c.md']}]);
     });
 
-    it('sessionSaveFile 内容无变化时 no-op（不执行 op）；有变化时执行', async () => {
+    it('sessionSaveFile 把 {baseline, path, fileContentAtSave} 透传端口 save（内容相同与不同都照传）', async () => {
         const vfs = seededVfs();
-        const {runtime, executedOps} = makeRuntime();
+        const {runtime, portCalls} = makeRuntime();
 
         await UserVfsTurnManager.sessionSaveFile({runtime, sessionId: 's1', vfs: asVfs(vfs), path: '/a.md', content: 'content-a'});
-        expect(executedOps).toHaveLength(0);
+        expect(portCalls).toEqual([
+            {sessionId: 's1', method: 'save', args: [{baseline: 'content-a', path: '/a.md', fileContentAtSave: 'content-a'}]},
+        ]);
 
         await UserVfsTurnManager.sessionSaveFile({runtime, sessionId: 's1', vfs: asVfs(vfs), path: '/a.md', content: 'content-a2'});
-        expect(executedOps).toHaveLength(1);
-        expect(executedOps[0]!.op.tools.length).toBeGreaterThan(0);
+        expect(portCalls[1]!.args[0]).toEqual({baseline: 'content-a', path: '/a.md', fileContentAtSave: 'content-a2'});
     });
 
-    it('sessionSaveFile 外部漂移（lastKnownContent 与基线不一致）仍执行保存', async () => {
+    it('sessionSaveFile 外部漂移（lastKnownContent 与基线不一致）仍透传保存参数', async () => {
         const vfs = seededVfs();
-        const {runtime, executedOps} = makeRuntime();
+        const {runtime, portCalls} = makeRuntime();
         await UserVfsTurnManager.sessionSaveFile({runtime, sessionId: 's1', vfs: asVfs(vfs), path: '/a.md', content: 'content-a2', lastKnownContent: 'stale'});
-        expect(executedOps).toHaveLength(1);
+        expect(portCalls).toEqual([
+            {sessionId: 's1', method: 'save', args: [{baseline: 'content-a', path: '/a.md', fileContentAtSave: 'content-a2'}]},
+        ]);
+    });
+
+    it('executeSessionOp：run 返回 null（save no-op）直接成功返回，不触发后续分支', async () => {
+        const {runtime} = makeRuntime();
+        const result = await UserVfsTurnManager.executeSessionOp(runtime, 's1', async () => null);
+        expect(result.ok).toBe(true);
     });
 });

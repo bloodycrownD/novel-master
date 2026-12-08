@@ -5,7 +5,7 @@
  * 与 run-abort-runtime-stub.mjs 同契约：真实 `getDesktopRuntime()` 返回
  * `Result<DesktopNovelMasterRuntime, AppError>`，替身必须同形回 `Result.ok(rt)`。
  */
-import { Result } from "@novel-master/core/errors";
+import { Result } from "@novel-master/core/common";
 
 export const DesktopRuntimeSingleton = {
   async get() {

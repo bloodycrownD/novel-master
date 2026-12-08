@@ -5,9 +5,10 @@
  *
  * @module lib/service/mcp/port/mcp.port
  */
-import type {McpServerStatus, McpToolSnapshot} from '@novel-master/core/mcp';
-import type {AppError, Result} from '@novel-master/core/errors';
-import type {SecretStore} from '@novel-master/core/sksp';
+import type {McpServerConfig, McpServerStatus, McpToolSnapshot} from '@novel-master/core/model/mcp';
+import type {AppError, Result} from '@novel-master/core/common';
+import type {SecretStore} from '@novel-master/core/driver/sksp';
+import type {McpSecretRefKind, McpServerConfigInput} from '@novel-master/core/service/mcp';
 import type {McpRuntimeSlice} from '@/lib/manager/mcp-runtime.port';
 
 /** 连接管理器的手机端窄口：界面三口（工具缓存 / 状态面 / 自动补连）；invalidate / connect 等内部口不外漏。 */
@@ -38,6 +39,15 @@ export interface McpServiceDeps {
 export interface McpService {
     readonly mcp: McpRuntimeHandle;
     readonly secretStore: BearerSecretHandle;
+    /** 配置操作窄口：归一 / ID 校验 / SKSP ref 构造（core DefaultMcpConfigService 逐字转调，密文格式 `mcp/{id}/{kind}` 不变）。 */
+    readonly config: {
+        /** ID 规则（`mcp__<ID>__<tool>` 的服务器段）。 */
+        isValidId(id: string): boolean;
+        /** 表单值 → 归一配置（transport / auth / timeoutMs 钳制）。 */
+        normalizeServerConfig(input: McpServerConfigInput): McpServerConfig;
+        /** SKSP ref 构造（bearer / headers / oauth）。 */
+        buildSecretRef(kind: McpSecretRefKind, serverId: string): string;
+    };
     readonly oauth: {
         /** 发起授权：core start → 系统浏览器；openURL 失败（无浏览器 / scheme 被拦）回收 pending 登记并以 Result.err 上行，UI 边界收口 toast。 */
         start(serverId: string): Promise<Result<void, AppError>>;

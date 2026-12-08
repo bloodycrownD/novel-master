@@ -12,8 +12,9 @@
  */
 import React, {useCallback, useEffect, useState} from 'react';
 import {Pressable, Text, View} from 'react-native';
-import type {EditProviderPatch, LlmProvider} from '@novel-master/core/provider';
-import {Result} from '@novel-master/core/errors';
+import type {EditProviderPatch} from '@novel-master/core/service/provider';
+import type {LlmProvider} from '@novel-master/core/model/provider';
+import {Result} from '@novel-master/core/common';
 import {Services} from '@/lib/service/services';
 import {useBatchDeleteConfirm} from '@/lib/hooks/common/useBatchDeleteConfirm';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';

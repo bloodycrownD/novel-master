@@ -19,9 +19,11 @@
  *
  * @module bootstrap/mcp-slice
  */
-import {Result, type AppError} from '@novel-master/core/errors';
-import {LogFactory} from '@novel-master/core/log';
-import {McpConfigStoreFactory, McpConnectionManagerFactory, McpOAuthFactory, McpServerRename, MCP_DEFAULT_TIMEOUT_MS, type McpHttpRequest, type McpHttpResponse, type McpRequestFn, type McpServerConfig} from '@novel-master/core/mcp';
+import {Result, type AppError} from '@novel-master/core/common';
+import {LogFactory} from '@novel-master/core/common';
+import {McpConfigStoreFactory, McpConnectionManagerFactory, McpOAuthFactory} from '@novel-master/core/factory';
+import {DefaultMcpConfigService, type McpHttpRequest, type McpHttpResponse, type McpRequestFn} from '@novel-master/core/service/mcp';
+import {MCP_DEFAULT_TIMEOUT_MS, type McpServerConfig} from '@novel-master/core/model/mcp';
 import type {McpRuntimeFactoryDeps, McpRuntimeSlice} from '@/lib/manager/mcp-runtime.port';
 
 const log = LogFactory.create('mcp.config');
@@ -99,7 +101,7 @@ export const McpRuntimeFactory = {
                 await persistThrough(() => store.create(config), config.id);
             },
             rename: async (serverId: string, config: McpServerConfig, afterRename?: () => Promise<void>) => {
-                const renamed = await McpServerRename.withAfterStep({configStore: store}, serverId, config, afterRename);
+                const renamed = await DefaultMcpConfigService.renameServer({configStore: store}, serverId, config, afterRename);
                 // nm-throw: keep — 写路径口径（见文件头）：core 的业务失败转 throw，由 UI 边界收口
                 if (!renamed.ok) throw renamed.error;
                 const refreshed = await refreshMirror();

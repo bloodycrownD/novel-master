@@ -13,7 +13,7 @@ import type { AgentDefinition } from "../../model/agent/agent-definition.js";
 import { agentDefinitionSchema } from "../../model/agent/agent-definition.schema.js";
 
 /** 本模块的失败载荷：字段形状 / 工具策略 / 模型 pin。 */
-type AgentValidationError = AppError<"AGENT_INVALID_SCHEMA" | "AGENT_INVALID_TOOL_POLICY" | "AGENT_INVALID_MODEL">;
+export type AgentValidationError = AppError<"AGENT_INVALID_SCHEMA" | "AGENT_INVALID_TOOL_POLICY" | "AGENT_INVALID_MODEL">;
 
 export interface ValidateAgentDefinitionOptions {
     /**

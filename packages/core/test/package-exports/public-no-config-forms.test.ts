@@ -9,12 +9,20 @@ const KNOWN_LEAKS = new Set<string>();
 const PUBLIC_DIR = join(import.meta.dirname, "../../src/api");
 const SRC_DIR = join(import.meta.dirname, "../../src");
 
+/** 递归收集 dir 下全部 .ts 文件（layer-exports 后出口分布在 service/model/factory/driver/common 层目录）。 */
+function walkTs(dir: string, out: string[] = []): string[] {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) walkTs(full, out);
+        else if (entry.name.endsWith(".ts")) out.push(full);
+    }
+    return out;
+}
+
 describe("public/* 架构守卫", () => {
     it("除 KNOWN_LEAKS 外不得 import config-forms", () => {
-        for (const file of readdirSync(PUBLIC_DIR).filter((f) =>
-            f.endsWith(".ts")
-        )) {
-            const src = readFileSync(join(PUBLIC_DIR, file), "utf8");
+        for (const file of walkTs(PUBLIC_DIR)) {
+            const src = readFileSync(file, "utf8");
             const importsConfigForms = /from\s+["'].*config-forms/.test(src);
       if (importsConfigForms && !KNOWN_LEAKS.has(file)) {
         assert.fail(`${file} 不得依赖 config-forms`);

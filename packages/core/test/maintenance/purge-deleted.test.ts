@@ -17,7 +17,7 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { type Row, type TdbcConnection } from "@novel-master/core";
+import { type Row, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { AppError } from "@/internal/errors/app-error.js";
 import { PurgeDeletedTask } from "../../src/internal/domain/manager/maintenance/purge-deleted.manager.js";
 import { SqliteSessionRepository } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";

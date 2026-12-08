@@ -16,7 +16,7 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Platform} from 'react-native';
-import {type ChatMessageData} from '@novel-master/core/chat';
+import {type ChatMessageData} from '@novel-master/core/model/chat';
 import {ChatConversationBridge} from '@/lib/hooks/chat/ChatConversationBridge'
 import type {TranscriptStreamingMessage} from '@/lib/logic/chat/ChatTranscriptBridge';
 import {ChatConversationWebView} from '@/components/chat/ChatConversationWebView';

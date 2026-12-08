@@ -14,10 +14,10 @@
 import {readFileSync} from 'fs';
 import {join} from 'path';
 import {SessionStreamUnitManager} from '../src/lib/service/chat/session-stream-unit-manager.service';
-import {SimpleEventBus} from '@novel-master/core/events';
+import {SimpleEventBus} from '@novel-master/core/common';
 import {SessionViewCache} from '../src/lib/logic/chat/chat-session-view-cache';
 import type {MobileNovelMasterRuntime} from '../src/lib/manager/runtime.port';
-import type {ChatMessageData} from '@novel-master/core/chat';
+import type {ChatMessageData} from '@novel-master/core/model/chat';
 
 function makeMessage(sid: string, seq: number): ChatMessageData {
     return {

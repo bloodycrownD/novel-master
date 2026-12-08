@@ -6,8 +6,8 @@
  * 落盘失败由行自己回滚并 toast；压缩三行共用一份已保存的 conditions，每次只改自己的字段。
  */
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {DEFAULT_HIDE_START_DEPTH, type CompactionConditions} from '@novel-master/core/compaction';
-import {Result} from '@novel-master/core/errors';
+import {DEFAULT_HIDE_START_DEPTH, type CompactionConditions} from '@novel-master/core/model/compaction-conditions';
+import {Result} from '@novel-master/core/common';
 import {Services} from '@/lib/service/services';
 import {coreT} from '@/i18n/core';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';

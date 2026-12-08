@@ -3,7 +3,7 @@ import {  Result  } from "../../src/internal/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  z  } from "zod";
-import {  type  TdbcConnection  } from "@novel-master/core";
+import { type  TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import {  ChatServiceFactory  } from "@novel-master/core/factory";
 import {  SessionKkvServiceFactory  } from "../../src/api/factory/session-kkv/create-session-kkv-service.js";
@@ -23,7 +23,7 @@ import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vf
 import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
 import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import { Hash } from "@/internal/common/hash.js";
-import {  UserVfsTurnOps  } from "../../src/api/service/vfs/impl/build-user-vfs-turn-op.service.js";
+import {  UserVfsTurnOps  } from "../../src/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js";
 import {  MessageCheckpointFactory  } from "../../src/api/factory/message-checkpoint/message-checkpoint-factory.js";
 import type { UserVfsTurnServiceDeps } from "../../src/api/service/chat/impl/user-vfs-turn.service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";

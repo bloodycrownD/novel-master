@@ -2,7 +2,7 @@
  * 全部仓储的集合与工厂契约。使用方只认这里：经 `RepositoryFactory.create(...)` 或运行时注册表
  * `Repositories.get()` 拿到 `RepositorySet`，不 import 任何单个实现。
  */
-import type {ProjectService, SessionService} from '@novel-master/core/chat';
+import type {ProjectService, SessionService} from '@novel-master/core/service/chat';
 import type {AppearancePrefPort} from './appearance-pref.port';
 import type {DocumentIoPort} from './document-io.port';
 import type {FileIoPort} from './file-io.port';

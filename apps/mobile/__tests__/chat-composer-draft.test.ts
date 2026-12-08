@@ -1,6 +1,6 @@
 import {describe, expect, it, jest} from '@jest/globals';
 import {ChatComposerDraft} from '../src/lib/service/chat/composer-draft.service';
-import {chatAnnotateDraftStore} from '@novel-master/core/chat';
+import {annotateDraftService} from '@novel-master/core/service/chat';
 
 describe('chat-composer-draft', () => {
     it('reads and writes per session', () => {
@@ -68,15 +68,15 @@ describe('chat-composer-draft', () => {
     });
 
     it('T-AN1: replace projected 后再 ∪ annotate，chip 不被冲掉', () => {
-        chatAnnotateDraftStore.resetForTests();
+        annotateDraftService.resetForTests();
         const sessionId = 's-an1-m';
-        chatAnnotateDraftStore.add(sessionId, {
+        annotateDraftService.add(sessionId, {
             id: 'a1',
             path: '/note.md',
             originalText: 'sel',
             userAnnotation: 'mark',
         });
-        chatAnnotateDraftStore.add(sessionId, {
+        annotateDraftService.add(sessionId, {
             id: 'a2',
             path: '/note.md',
             originalText: 'sel2',
@@ -107,7 +107,7 @@ describe('chat-composer-draft', () => {
         expect(state.attachments.filter(a => a.action === 'annotate').length).toBe(
             1,
         );
-        chatAnnotateDraftStore.resetForTests();
+        annotateDraftService.resetForTests();
     });
 
     it('CD-5: hydrateChatComposerDraftFromDb 遇非法附件不清空正文', async () => {

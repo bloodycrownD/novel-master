@@ -2,7 +2,7 @@
  * 构造 v1.0.x 风格缺列表，用于 schema 列对齐（T-B3）集成测试。
  */
 
-import type { TdbcConnection } from "@novel-master/core";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { Hash } from "../../../src/internal/common/hash.js";
 import { Random } from "../../../src/internal/common/random.js";
 import { SerializationEncode } from "../../../src/internal/common/serialization/encode.js";

@@ -1,7 +1,7 @@
 /**
  * Helpers for message edit and action menu items.
  */
-import { ChatMessage } from '@shared/logic/chat';
+import { ChatParts } from '@shared/logic/chat';
 import { coreT } from '@shared/logic/core-i18n';
 import type { ChatMessageDto } from '@shared/ipc-types';
 import { chatMessageFromDto } from './composer-send-state';
@@ -14,7 +14,7 @@ interface MessageActionMenuItem {
 
 /** Re-export Core 规则；DTO 经 {@link chatMessageFromDto} 适配。 */
 export function editableTextFromMessage( message: ChatMessageDto ): string | null {
-    return ChatMessage.from(chatMessageFromDto(message)).editableText();
+    return ChatParts.editableText(chatMessageFromDto(message));
 }
 
 export function isSetFloorEligibleMessage(message: ChatMessageDto): boolean {

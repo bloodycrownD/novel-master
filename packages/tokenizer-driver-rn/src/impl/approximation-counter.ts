@@ -6,8 +6,12 @@
  *
  * @module tokenizer-driver-rn/impl/approximation-counter
  */
-import { ChunkCount, type TokenCountReading, type TokenCounter } from "@novel-master/core/tokenizer";
-import type { TokenCounterFactoryDeps } from "@novel-master/core/nmtp";
+import { type TokenCountReading, type TokenCounter } from "@novel-master/core/driver/nmtp";
+import { createPromptUsage } from "@novel-master/core/factory";
+
+const promptUsage = createPromptUsage();
+
+import type { TokenCounterFactoryDeps } from "@novel-master/core/driver/nmtp";
 import { EncodingCache } from "./encoding-cache.js";
 import { CounterShared } from "./counter-shared.js";
 
@@ -31,7 +35,7 @@ export class ApproximationCounter implements TokenCounter {
             if (nativeCount == null) {
                 probe.route = "fallback";
             }
-            const count = nativeCount ?? ChunkCount.approximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), probe);
+            const count = nativeCount ?? promptUsage.countChunksApproximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), probe);
             CounterShared.probeLog(`[nm-tok-js] family=heuristic chars=${text.length} ms=${Date.now() - t0} route=${probe.route}`);
             return { tokenCount: count, estimated: true };
         } catch (error) {

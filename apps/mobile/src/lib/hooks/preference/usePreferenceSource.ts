@@ -5,7 +5,7 @@
  * `value === undefined && !loading && !error` 即读取抛了异常：此时 value 与 error 都保持 undefined。
  */
 import {useCallback, useEffect, useMemo, useState} from 'react';
-import type {Result} from '@novel-master/core/errors';
+import type {Result} from '@novel-master/core/common';
 import type {CommitPreference} from '@/lib/logic/preference/preference-value';
 
 // nm-style: keep-public — 组件层的数据来源约定 hook：自带三份 state 与 read / commit 闭包（独立状态边界，React hook 不能内联进调用方）；

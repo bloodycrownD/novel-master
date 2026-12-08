@@ -15,6 +15,7 @@ import { DefaultSavedModelSettings } from "@/internal/domain/manager/provider/de
 import { SavedModelSettings, type SavedModelSettingsPatch } from "@/internal/domain/model/provider/saved-model-settings.js";
 import { SavedModelSettingsJson } from "@/internal/domain/model/provider/saved-model-settings-from-json.js";
 import { TokenCounterModePref } from "@/internal/domain/model/tokenizer/read-token-counter-mode-pref.js";
+import { TokenCounterMode } from "./resolve-token-counter-mode-for-model.service.js";
 import type { TokenizerOverride } from "@/internal/domain/model/tokenizer/tokenizer-override.js";
 import { ProviderApiKey } from "@/internal/domain/manager/provider/resolve-provider-api-key.manager.js";
 import { SavedModelUuid } from "@/internal/domain/manager/provider/assert-saved-model-uuid.manager.js";
@@ -223,5 +224,13 @@ export class DefaultProviderModelService implements ProviderModelService {
         const saved = await this.getSavedById(savedModelId);
         if (!saved.ok) return Result.err(saved.error);
         return Result.ok(saved.value != null ? SavedModelSettings.tokenCounterMode(saved.value.settings) : "auto");
+    }
+
+    async resolveTokenCounterMode(savedModelId: string | null | undefined): Promise<Result<TokenizerOverride, AppError>> {
+        return TokenCounterMode.resolveForModel(this, savedModelId);
+    }
+
+    async assertSavedModelUuid(savedModelId: string, savedModels: SavedModelRepository): Promise<Result<SavedModel, AppError>> {
+        return SavedModelUuid.assert(savedModelId, savedModels);
     }
 }

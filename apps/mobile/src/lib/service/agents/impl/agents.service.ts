@@ -2,10 +2,10 @@
  * 智能体域服务实现：空白智能体创建、选择器行数据与选中写入、当前智能体显示名、
  * YAML 导入导出、内置工具名单探针。方法面与随迁类型见 `../port/agents.port.ts`。
  */
-import {BuiltinTools, ToolRegistry} from '@novel-master/core';
-import {AgentRunShared, AgentDefinitionValidator, AgentYamlCodec} from '@novel-master/core/agent';
+import {ToolRegistryFactory} from '@novel-master/core/factory';
+import {agentRulesService} from '@novel-master/core/service/agent';
 import {Errors} from '@novel-master/core/common';
-import {Result, type AppError} from '@novel-master/core/errors';
+import {Result, type AppError} from '@novel-master/core/common';
 import {AgentEditorState, type AgentMode} from '@/lib/logic/agents/agent-editor-state';
 import {AllocateAgentDisplayName} from '@/lib/logic/agents/allocate-agent-display-name';
 import {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
@@ -106,7 +106,7 @@ export function createAgentsService(deps: AgentsServiceDeps): AgentsService {
      * 未知异常仍由调用方 refreshAgentLabel 的 catch 收口）。
      */
     async function currentDisplayLabel(): Promise<string> {
-        const resolved = await AgentRunShared.resolveCurrentId({state, agentRegistry: registry, sessions});
+        const resolved = await agentRulesService.resolveCurrentId({state, agentRegistry: registry, sessions});
         if (!resolved.ok) {
             return '—';
         }
@@ -129,7 +129,7 @@ export function createAgentsService(deps: AgentsServiceDeps): AgentsService {
             if (!def.ok) {
                 return Result.err(Errors.normalizeYaml(def.error, {key: 'error.agent.yaml_export_failed'}));
             }
-            const encoded = AgentYamlCodec.encode(def.value);
+            const encoded = agentRulesService.encodeYaml(def.value);
             if (!encoded.ok) {
                 return Result.err(Errors.normalizeYaml(encoded.error, {key: 'error.agent.yaml_export_failed'}));
             }
@@ -143,13 +143,13 @@ export function createAgentsService(deps: AgentsServiceDeps): AgentsService {
     async function importYaml(agentId: string): Promise<Result<void, Error>> {
         return YamlDocumentManager.importWithDialog(async yaml => {
             try {
-                const decoded = AgentYamlCodec.decode(yaml);
+                const decoded = agentRulesService.decodeYaml(yaml);
                 if (!decoded.ok) {
                     return Result.err(Errors.normalizeYaml(decoded.error, {key: 'error.agent.yaml_invalid'}));
                 }
                 const def = decoded.value;
                 const toolNames = builtinToolNames();
-                const validation = await AgentDefinitionValidator.validate(def, {registeredToolNames: toolNames});
+                const validation = await agentRulesService.validateDefinition(def, {registeredToolNames: toolNames});
                 if (!validation.ok) {
                     return Result.err(Errors.normalizeYaml(validation.error, {key: 'error.agent.yaml_invalid'}));
                 }
@@ -164,11 +164,9 @@ export function createAgentsService(deps: AgentsServiceDeps): AgentsService {
         });
     }
 
-    /** 内置工具名单探针：同序 new ToolRegistry + BuiltinTools.register + list（与旧界面内联写法逐字一致，返回值不变）。 */
+    /** 内置工具名单探针：工厂同序装配（new ToolRegistry + BuiltinTools.register）+ list，返回值不变。 */
     function builtinToolNames(): string[] {
-        const probe = new ToolRegistry();
-        BuiltinTools.register(probe);
-        return probe.list();
+        return ToolRegistryFactory.createWithBuiltins().list();
     }
 
     const registryHandle: AgentRegistryHandle = {

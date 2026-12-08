@@ -59,7 +59,7 @@ import { LogFactory } from "@/internal/infra/log/logger.js";
 const log = LogFactory.create("tokenizer.incremental");
 
 /** 注入依赖：`encode` 由宿主绑定（真 tiktoken 或测试假实现）。 */
-interface IncrementalTokenCounterDeps {
+export interface IncrementalTokenCounterDeps {
     /** 把一段文本编码为 token 数；抛错表示这段文本不可编码（调用方吞掉）。 */
     readonly encode: (text: string) => number;
     /** 尾窗字符数（尾窗每次读值重算），默认可由常量 {@link DEFAULT_TAIL_CHARS} 取。 */

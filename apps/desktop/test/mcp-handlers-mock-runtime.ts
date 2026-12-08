@@ -9,8 +9,8 @@
  *
  * @module test/mcp-handlers-mock-runtime
  */
-import { AppError, Result } from "@novel-master/core/errors";
-import type { McpServerConfig, McpServerStatus, McpToolSnapshot } from "@novel-master/core/mcp";
+import { AppError, Result } from "@novel-master/core/common";
+import type { McpServerConfig, McpServerStatus, McpToolSnapshot } from "@novel-master/core/model/mcp";
 
 /** 内存 SecretStore：记录 set / delete 调用；`failSet` 置错时下一次 set 抛出（bearer 写入失败回滚用例）。 */
 export function makeSecretStore(initial: Readonly<Record<string, string>> = {}): MockSecretStore {

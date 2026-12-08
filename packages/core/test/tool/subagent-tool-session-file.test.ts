@@ -34,7 +34,7 @@ import type { AgentRegistryService } from "@/api/service/agent/port/agent-regist
 import type { MessageService } from "@/api/service/chat/port/message.port.js";
 import type { SessionService } from "@/api/service/chat/port/session.port.js";
 import type { ChatSession } from "@/internal/domain/model/chat/session.js";
-import {  TextBlocks  } from "@novel-master/core/chat";
+import { TextBlocks } from "@novel-master/core/model/chat";
 import {  MessageBodyText  } from "@/internal/domain/component/chat/content/message-body-text.js";
 import {  ATTACH_PROMPT_CHAR_BUDGET  } from "@/internal/domain/component/chat/attachment/attach-budget.js";
 import {  PromptAssembler  } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";

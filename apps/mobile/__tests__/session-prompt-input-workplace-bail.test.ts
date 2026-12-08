@@ -10,19 +10,19 @@
  * assemble-abort-fingerprint.test.ts 锁定，这里只钉「接线与转换」。
  */
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
-import {TextBlocks} from '@novel-master/core/chat';
-import {DefaultAgentDefinition} from '@novel-master/core/stored-config-validity';
+import {TextBlocks} from '@novel-master/core/model/chat';
+import {agentStoredConfigService} from '@novel-master/core/service/agent';
 
 const mockAssemble = jest.fn();
 
-jest.mock('@novel-master/core/workplace', () => {
-    // 真模块整体保留，只把 WorkplaceDisplayAssembler.assemble 换成可控桩。
-    const actual = jest.requireActual('@novel-master/core/workplace');
+jest.mock('@novel-master/core/service/workplace', () => {
+    // 真模块整体保留，只把 WorkplaceOpsService.assembleDisplay（WorkplaceDisplayAssembler.assemble 转调）换成可控桩。
+    const actual = jest.requireActual('@novel-master/core/service/workplace');
     return {
         ...actual,
-        WorkplaceDisplayAssembler: {
-            ...actual.WorkplaceDisplayAssembler,
-            assemble: (...args: unknown[]) => mockAssemble(...args),
+        WorkplaceOpsService: {
+            ...actual.WorkplaceOpsService,
+            assembleDisplay: (...args: unknown[]) => mockAssemble(...args),
         },
     };
 });
@@ -63,7 +63,7 @@ function makeStubRuntime(): MobileNovelMasterRuntime {
 }
 
 function workplaceDefinition() {
-    const definition = DefaultAgentDefinition.build('wp-agent');
+    const definition = agentStoredConfigService.buildDefaultAgentDefinition('wp-agent');
     definition.prompts = {
         ...definition.prompts,
         persist: [],

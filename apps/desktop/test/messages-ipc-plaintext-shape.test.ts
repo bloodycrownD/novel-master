@@ -17,7 +17,7 @@
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { TextBlocks } from "@novel-master/core/chat";
+import { TextBlocks } from "@novel-master/core/model/chat";
 import { Messages } from "../src/main/ipc/handlers/messages.js";
 import { Projects } from "../src/main/ipc/handlers/projects.js";
 import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";

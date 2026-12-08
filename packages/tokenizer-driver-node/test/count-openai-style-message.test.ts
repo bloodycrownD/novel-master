@@ -3,7 +3,7 @@
  * 与 node 原实现输出**逐字节一致**。
  *
  * 两方对拍：
- * 1. core 下沉版（`@novel-master/core/tokenizer`，node 驱动的 tiktoken 家族计数器经
+ * 1. core 下沉版（`@novel-master/core/driver/nmtp`，node 驱动的 tiktoken 家族计数器经
  *    它求包装 overhead——原 node re-export shim 已随旧编排删除，re-export 覆盖面断言
  *    随之退役）；
  * 2. 独立参考实现：手写 ST `/openai/count` 算法 + 真 tiktoken encode，
@@ -17,10 +17,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { encoding_for_model, get_encoding } from "tiktoken";
 
-import {
-    OpenAiStyleMessageCount,
-    type ChatTokenMessage,
-} from "@novel-master/core/tokenizer";
+import { OpenAiStyleMessageCount } from "../../core/dist/internal/domain/component/tokenizer/count-openai-style-message.js";
+import { type ChatTokenMessage } from "@novel-master/core/model/tokenizer";
 
 /** 独立参考实现：ST `/openai/count` 的算法，不经过 core 的 countTokens。 */
 function referenceCount(

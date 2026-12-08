@@ -1,10 +1,10 @@
 /**
  * 聊天配置服务实现：core 的偏好 / 压缩条件以手机端窄句柄露出（成员名原样保留）。版本
- * 保留上限读 core 的 raw 偏好口（键常量与解析口径走 @novel-master/core/preferences，
+ * 保留上限读 core 的 raw 偏好口（键常量与解析口径走 @novel-master/core/model/persistent-preferences，
  * 三端同一份）。方法面与随迁类型见 `../port/chat-config.port.ts`。
  */
-import {Result} from '@novel-master/core/errors';
-import {PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention} from '@novel-master/core/preferences';
+import {Result} from '@novel-master/core/common';
+import {PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention} from '@novel-master/core/model/persistent-preferences';
 import {APP_UI_KEY_CHAT_RICH_TEXT, APP_UI_KEY_MESSAGE_NOTIFICATION} from '@/lib/repository/app-ui-keys';
 import {Repositories} from '@/lib/repository/repositories';
 import type {ChatConfigService, ChatConfigServiceDeps, ChatPreferencesHandle, CompactionConditionsHandle} from '../port/chat-config.port';

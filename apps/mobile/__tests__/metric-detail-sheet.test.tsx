@@ -17,7 +17,7 @@ import React from 'react';
 import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Text} from 'react-native';
-import type {SessionUsageDetail} from '@novel-master/core/chat';
+import type {SessionUsageDetail} from '@novel-master/core/service/chat';
 
 const mockGetSessionUsageDetail = jest.fn();
 

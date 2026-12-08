@@ -1074,6 +1074,8 @@ describe('设置页不直接碰 runtime / 旧服务目录', () => {
 const UI_AREA_DIRS = ['screens', 'components', 'ui', 'shell'];
 /**
  * CORE_UI_TOOLS 值符号封口白名单（plan §8 规则一；只增不改）。
+ * 2026-12-08 归位（layer-exports §4-08/24-31/85）：四零件按名转出改为零件服务单例
+ * （SmartSortParts / SearchParts / ChatParts / VfsParts），旧零件名随出口撤出从本清单删除。
  *
  * plan §8 清单 45 符号 + 三个界面现状在用、经亲读 core 定义确认无状态的符号：
  * STORAGE_BYTES（common/number.ts:85 纯常量）、AGENT_LIST_LABELS 与
@@ -1081,7 +1083,7 @@ const UI_AREA_DIRS = ['screens', 'components', 'ui', 'shell'];
  * 常量与 assess-agent-definition-wire.ts:23 无状态对象字面量——原 namespace import
  * 拆具名后入清单）。
  */
-const CORE_UI_TOOLS = new Set(['Result', 'AppError', 'AppErrorOps', 'Path', 'Number', 'DateTime', 'TokenFormat', 'Text', 'FrontMatter', 'VfsRoots', 'RequestAbort', 'ABORT_KEY', 'DEFAULT_HIDE_START_DEPTH', 'SKILL_ENTRY_FILE', 'DEFAULT_SKILLS_INDEX_PREFIX', 'MCP_DEFAULT_TIMEOUT_MS', 'MCP_MIN_TIMEOUT_MS', 'McpSecretRefs', 'McpServerConfigOps', 'THINKING_LEVEL_SELECT_OPTIONS', 'TOKEN_COUNTER_MODE_SELECT_OPTIONS', 'ANTHROPIC_SAMPLING_DEFAULTS', 'GEMINI_SAMPLING_DEFAULTS', 'OPENAI_SAMPLING_DEFAULTS', 'ProtocolSamplingDefaults', 'SavedModelSettings', 'SavedModelDisplayName', 'SkillName', 'NewSkillDoc', 'SmartSortRule', 'SmartSortRuleCompiler', 'SmartSortPattern', 'SmartSortHighlight', 'PatternInput', 'EntryNameValidator', 'WorkplaceLabels', 'DEFAULT_WORKPLACE_DIR_RULE', 'AttachmentChip', 'composerChips', 'PromptPreviewTurns', 'ChatLinkResolver', 'SearchEngine', 'DefaultAgentDefinition', 'STORED_CONFIG_LABELS', 'StoredConfigLabels', 'STORAGE_BYTES', 'AGENT_LIST_LABELS', 'AgentDefinitionWire']);
+const CORE_UI_TOOLS = new Set(['Result', 'AppError', 'AppErrorOps', 'Path', 'Number', 'DateTime', 'TokenFormat', 'Text', 'FrontMatter', 'VfsRoots', 'RequestAbort', 'ABORT_KEY', 'DEFAULT_HIDE_START_DEPTH', 'SKILL_ENTRY_FILE', 'DEFAULT_SKILLS_INDEX_PREFIX', 'MCP_DEFAULT_TIMEOUT_MS', 'MCP_MIN_TIMEOUT_MS', 'McpSecretRefs', 'McpServerConfigOps', 'THINKING_LEVEL_SELECT_OPTIONS', 'TOKEN_COUNTER_MODE_SELECT_OPTIONS', 'ANTHROPIC_SAMPLING_DEFAULTS', 'GEMINI_SAMPLING_DEFAULTS', 'OPENAI_SAMPLING_DEFAULTS', 'ProtocolSamplingDefaults', 'SavedModelSettings', 'SavedModelDisplayName', 'SkillName', 'NewSkillDoc', 'SmartSortRule', 'SmartSortParts', 'SearchParts', 'ChatParts', 'VfsParts', 'WorkplaceLabels', 'DEFAULT_WORKPLACE_DIR_RULE', 'AttachmentChip', 'PromptPreviewTurns', 'DefaultAgentDefinition', 'STORED_CONFIG_LABELS', 'StoredConfigLabels', 'STORAGE_BYTES', 'AGENT_LIST_LABELS', 'AgentDefinitionWire']);
 /** 语句是否 import 自 @novel-master/core 子路径（锚定引号，不误中 @/i18n/core 与其他包）。 */
 const CORE_MODULE_FROM = /from\s*['"]@novel-master\/core(?:\/[^'"]*)?['"]/;
 /** 语句是否 import 自 bootstrap/（别名与相对路径两种形态）。 */
@@ -1272,14 +1274,14 @@ describe('界面层 core 边界守卫（mobile-boundary §8）', () => {
 
     it('守卫有牙（反例）：每种违规造一个合成引用，确认守卫真的会红', () => {
         // 规则一反例：带状态注册表类（AgentEditorForm 曾直接 new 的 ToolRegistry）在白名单外。
-        const registryProbe = [{rel: 'src/screens/agents/FakeAgentsScreen.tsx', content: "import {ToolRegistry, BuiltinTools} from '@novel-master/core/tool';\nconst probe = new ToolRegistry();\n"}];
+        const registryProbe = [{rel: 'src/screens/agents/FakeAgentsScreen.tsx', content: "import {ToolRegistry, BuiltinTools} from '@novel-master/core/factory';\nconst probe = new ToolRegistry();\n"}];
         expect(boundaryViolations(registryProbe)).toContainEqual({rule: 'core-value-symbol', file: 'src/screens/agents/FakeAgentsScreen.tsx', detail: 'ToolRegistry'});
         expect(boundaryViolations(registryProbe)).toContainEqual({rule: 'core-value-symbol', file: 'src/screens/agents/FakeAgentsScreen.tsx', detail: 'BuiltinTools'});
         // 规则一放行面：type import、白名单纯工具、inline type 混合语句的 type 部分。
-        expect(boundaryViolations([{rel: 'src/screens/agents/FakeAgentsScreen.tsx', content: "import type {AgentDefinition} from '@novel-master/core/agent';\nimport {Result, AppError} from '@novel-master/core/errors';\nimport {Path, STORAGE_BYTES} from '@novel-master/core/common';\n"}])).toEqual([]);
-        expect(boundaryViolations([{rel: 'src/screens/chat/FakeChatScreen.tsx', content: "import {DEFAULT_HIDE_START_DEPTH, type CompactionConditions} from '@novel-master/core/compaction';\n"}])).toEqual([]);
+        expect(boundaryViolations([{rel: 'src/screens/agents/FakeAgentsScreen.tsx', content: "import type {AgentDefinition} from '@novel-master/core/model/agent';\nimport {Result, AppError} from '@novel-master/core/common';\nimport {Path, STORAGE_BYTES} from '@novel-master/core/common';\n"}])).toEqual([]);
+        expect(boundaryViolations([{rel: 'src/screens/chat/FakeChatScreen.tsx', content: "import {DEFAULT_HIDE_START_DEPTH, type CompactionConditions} from '@novel-master/core/model/compaction-conditions';\n"}])).toEqual([]);
         // 规则一反例：namespace import 不在逐符号白名单机制内（AgentList 已拆具名）。
-        expect(boundaryViolations([{rel: 'src/components/agents/FakeAgentList.tsx', content: "import * as storedConfig from '@novel-master/core/stored-config-validity';\n"}])).toContainEqual(expect.objectContaining({rule: 'core-namespace-import'}));
+        expect(boundaryViolations([{rel: 'src/components/agents/FakeAgentList.tsx', content: "import * as storedConfig from '@novel-master/core/model/chat';\n"}])).toContainEqual(expect.objectContaining({rule: 'core-namespace-import'}));
         // 规则二反例：bootstrap 非 app-entry 路径（核心工厂真源在 create-mobile-runtime）。
         expect(boundaryViolations([{rel: ONLY_BOOTSTRAP_CONSUMER, content: "import {createSessionRunStateService} from '../../bootstrap/create-mobile-runtime';\n"}])).toContainEqual(expect.objectContaining({rule: 'bootstrap-entry', detail: 'create-mobile-runtime'}));
         // 规则二反例：app-entry 也只许唯一消费方。

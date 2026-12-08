@@ -10,10 +10,10 @@ import React, {useCallback, useMemo, useState} from 'react';
 import {RefreshControl, View} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import type {AgentDefinition} from '@novel-master/core/agent';
-import {Result, AppError} from '@novel-master/core/errors';
+import type {AgentDefinition} from '@novel-master/core/model/agent';
+import {Result, AppError} from '@novel-master/core/common';
 import {AgentModeTab, type AgentSettingsTab} from '@/lib/logic/agents/agent-mode-tab';
-import {AGENT_LIST_LABELS, AgentDefinitionWire, StoredConfigLabels} from '@novel-master/core/stored-config-validity';
+import {agentStoredConfigService} from '@novel-master/core/service/agent';
 import {PopoverMenu, type PopoverMenuItem} from '@/ui/popover-menu/PopoverMenu';
 import {FloatingTabRow} from '@/ui/tabs/FloatingTabRow';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
@@ -61,7 +61,7 @@ const EMPTY_TEXTS: Record<AgentSettingsTab, string> = {
 function agentMeta(d: AgentDefinition, label: string, ws: boolean): string {
     const steps = d.runtime?.maxSteps ?? 20;
     const modelPart = ws ? coreT({key: "ui.agent.list_workspace_suffix", params: {label}}) : label;
-    return `${modelPart} · ${coreT(AGENT_LIST_LABELS.maxSteps(steps))}`;
+    return `${modelPart} · ${coreT(agentStoredConfigService.agentListLabels.maxSteps(steps))}`;
 }
 
 type Props = {
@@ -113,7 +113,7 @@ export function AgentList({onCreate}: Props) {
                 if (raw == null) {
                     continue;
                 }
-                const health = AgentDefinitionWire.assess(raw);
+                const health = agentStoredConfigService.storedConfigHealth(raw);
                 if (health.status === 'valid') {
                     const def = health.value;
                     let meta: string;
@@ -134,7 +134,7 @@ export function AgentList({onCreate}: Props) {
                         id,
                         name: AgentEditorFormState.agentDisplayNameFromWire(raw, id),
                         configInvalid: true,
-                        meta: coreT(StoredConfigLabels.invalidReason(health.code)),
+                        meta: coreT(agentStoredConfigService.storedConfigInvalidReason(health.code)),
                     });
                 }
             }
@@ -266,7 +266,7 @@ export function AgentList({onCreate}: Props) {
                         let badge: string | undefined;
                         let badgeTone: BadgeTone = 'neutral';
                         if (item.configInvalid) {
-                            badge = coreT(AGENT_LIST_LABELS.configInvalid);
+                            badge = coreT(agentStoredConfigService.agentListLabels.configInvalid);
                             badgeTone = 'warning';
                         } else if (item.id === GENERAL_AGENT_ID) {
                             badge = coreT({key: "ui.common.builtin"});

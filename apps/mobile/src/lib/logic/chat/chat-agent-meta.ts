@@ -7,9 +7,9 @@
  * 项目智能体已下线：会话始终独立持有 agentId（必填），
  * 可选 modelId 覆盖 agent pin。meta 这里只把 core 的解析结果翻译成 UI 标签。
  */
-import {AppErrorOps} from '@novel-master/core/errors';
-import {AGENT_RUN_RESOLVE_KEYS, AgentProjectResolver} from '@novel-master/core/agent';
-import {Result, AppError} from '@novel-master/core/errors';
+import {AppErrorOps} from '@novel-master/core/common';
+import {AGENT_RUN_RESOLVE_KEYS, agentRulesService} from '@novel-master/core/service/agent';
+import {Result, AppError} from '@novel-master/core/common';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import {ModelDisplayLabel} from '@/lib/logic/providers/model-display-label';
 import {coreT} from '@/i18n/core';
@@ -76,7 +76,7 @@ export namespace ChatAgentMeta {
             // 转 Err）时，本路在途的拒绝不会变成 unhandled rejection；
             // 真正的错误仍在下方 await 按原语义抛出。
             sessionConfigPromise.catch(() => undefined);
-            const resolved = await AgentProjectResolver.resolve(runtime, projectId, sessionId);
+            const resolved = await agentRulesService.resolveForProject(runtime, projectId, sessionId);
             if (!resolved.ok) {
                 // 归一口径与下方 catch 同款（错误通道迁移四期：不再借 throw 进 catch）：
                 // RESOLVE_KEYS 内的 agent 解析失败收成待重选 none meta，其余已知失败

@@ -5,16 +5,16 @@
  * `format-ipc-error` 逐条对齐；desktop 第 1 条 ZodError 是 desktop 独有入口，
  * mobile 无该分支（T-A4 镜像门对此条豁免）。本函数只产文案字符串，不产 code。
  */
-import {TdbcError} from '@novel-master/core';
-import {AppErrorOps, ErrorGuards} from '@novel-master/core/errors';
+import {TdbcError} from '@novel-master/core/driver/tdbc';
+import {AppErrorOps, ErrorGuards} from '@novel-master/core/common';
 import {Errors} from '@novel-master/core/common';
-import {VfsErrorForUser} from '@novel-master/core/vfs';
+import {VfsParts} from '@novel-master/core/service/vfs';
 import {coreT} from '@/i18n/core';
 
 export namespace FormatError {
-    /** core VfsErrorForUser.format（descriptor）→ 中文 string。 */
+    /** core VfsParts.errorForUser（descriptor）→ 中文 string。 */
     export function formatVfsForUser(error: unknown): string {
-        return coreT(VfsErrorForUser.format(error));
+        return coreT(VfsParts.errorForUser(error));
     }
 
     function read(error: Error): unknown {

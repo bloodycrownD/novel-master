@@ -8,7 +8,7 @@ import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {AppError, Result} from '@novel-master/core/errors';
+import {AppError, Result} from '@novel-master/core/common';
 import {StyleSheet, Text as RNText, TextInput as RNTextInput} from 'react-native';
 import {Button as PaperButton} from 'react-native-paper';
 import {AppDialog} from '@/ui/dialog/AppDialog';

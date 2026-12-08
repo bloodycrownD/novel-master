@@ -10,7 +10,7 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 import {UiHost} from './helpers/ui-test-utils';
 
 const mockGetRawWire = jest.fn();
@@ -110,7 +110,7 @@ import {AgentEditorScreen} from '@/screens/agents/AgentEditorScreen';
 import {AgentEditorForm} from '@/components/agents/AgentEditorForm';
 import {PromptEditorScreen} from '@/screens/chat/PromptEditorScreen';
 import {promptEditorOnSavedSlot} from '@/lib/hooks/prompt/prompt-editor-callback';
-import {DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/agent';
+import {DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/model/agent';
 
 function findBanner(root: TestRenderer.ReactTestInstance) {
     return root.findAll(node => typeof node.children?.[0] === 'string').filter(node => String(node.children[0]).includes('有未保存的更改'));

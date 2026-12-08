@@ -18,7 +18,7 @@
  *   一致；usage 到达后按 ①「基线 + 增量」口径。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SlidingTokenRate, StreamTokenAnchor, formatStreamMetricsLineText, type IncrementalTokenCounter, type StreamTokenSource, type TokenRateSampler } from "@shared/logic/format";
+import { createSlidingTokenRate, StreamTokenAnchor, formatStreamMetricsLineText, type IncrementalTokenCounter, type StreamTokenSource, type TokenRateSampler } from "@shared/logic/format";
 import { CHARACTERS_PER_TOKEN_RATIO } from "@shared/logic/provider";
 
 /**
@@ -163,7 +163,7 @@ export function useAgentStreamMetrics(running: boolean, runKey?: string | null, 
    */
     const rateSamplerRef = useRef<TokenRateSampler | null>(null);
     if (rateSamplerRef.current === null) {
-        rateSamplerRef.current = SlidingTokenRate.createSampler();
+        rateSamplerRef.current = createSlidingTokenRate();
     }
     const rateSampler: TokenRateSampler = rateSamplerRef.current;
     const [lastRun, setLastRun] = useState<LastRunSnapshot | null>(null);

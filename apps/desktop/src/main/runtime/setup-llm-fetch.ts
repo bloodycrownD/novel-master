@@ -9,8 +9,8 @@
  * fetch；mobile 端固定注册 native SSE transport + mobile fetch shim。平台底座不同，
  * 故保留双端、不收敛到 core。
  */
-import { DebugFetch, Registry } from "@novel-master/core/llm-protocol";
-import { LogFactory } from "@novel-master/core/log";
+import { DebugFetch, Registry } from "@novel-master/core/driver/llm-protocol";
+import { LogFactory } from "@novel-master/core/common";
 import { LlmDebugFlag } from "../log/llm-debug-flag.js";
 
 const log = LogFactory.create("desktop.llm-fetch");

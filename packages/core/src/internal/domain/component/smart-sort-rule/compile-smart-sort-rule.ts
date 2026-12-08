@@ -24,7 +24,7 @@ interface SmartSortRuleValidationFields {
 }
 
 /** 本模块的领域失败：草稿不合法（name/flags/捕获组）或正则不可编译。 */
-type SmartSortRuleLogicError = AppError<"SMART_SORT_RULE_INVALID_ARGUMENT" | "SMART_SORT_RULE_INVALID_PATTERN">;
+export type SmartSortRuleLogicError = AppError<"SMART_SORT_RULE_INVALID_ARGUMENT" | "SMART_SORT_RULE_INVALID_PATTERN">;
 
 export const SmartSortRuleCompiler = {
     /**

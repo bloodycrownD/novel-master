@@ -11,7 +11,7 @@
  */
 
 import { SentencePieceProcessor } from "@agnai/sentencepiece-js";
-import type { TokenCountReading, TokenCounter } from "@novel-master/core/tokenizer";
+import type { TokenCountReading, TokenCounter } from "@novel-master/core/driver/nmtp";
 import { ApproximationCounter } from "./approximation-counter.js";
 import { TokenizerAssetPaths } from "../logic/tokenizer-asset-paths.js";
 import { NodeTokenizerLoader } from "../node-tokenizer-loader.js";

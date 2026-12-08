@@ -17,7 +17,7 @@ import { AgentPromptLayoutNormalize } from "./normalize-agent-prompt-layout.js";
 import { DynamicMacros } from "./validate-dynamic-macros.js";
 
 /** 本模块的领域失败：布局结构不合法，或布局内的宏不合法。 */
-type PromptLayoutError = AppError<"PROMPT_INVALID_LAYOUT" | "PROMPT_INVALID_MACRO">;
+export type PromptLayoutError = AppError<"PROMPT_INVALID_LAYOUT" | "PROMPT_INVALID_MACRO">;
 
 /** wire 布局的开关与可选字段（缺省语义见各字段注释）。 */
 interface AgentPromptLayoutWireOptions {

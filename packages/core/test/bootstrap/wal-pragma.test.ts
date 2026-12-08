@@ -13,7 +13,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { NovelMasterBootstrap, TdbcOpen, type Row, type TdbcConnection } from "@novel-master/core";
+import { NovelMasterBootstrap } from "@novel-master/core"
+import { TdbcOpen, type Row, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { SCHEMA_BOOT_VERSION } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 

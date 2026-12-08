@@ -1,8 +1,5 @@
-import {
-    USER_VFS_TURN_ACK_TEXT,
-    userVfsTurnStorage,
-    type ChatMessageData,
-} from '@novel-master/core/chat';
+import {USER_VFS_TURN_ACK_TEXT, userVfsTurnStorage} from '@novel-master/core';
+import {type ChatMessageData} from '@novel-master/core/model/chat';
 import {type BuildChatListItemsOptions, type ChatListItem, MessageBlocks} from '@/lib/logic/chat/message-blocks';
 
 function msg(

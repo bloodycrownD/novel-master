@@ -2,7 +2,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  AppError, AppErrorOps  } from "../../src/internal/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  type VfsService  } from "@novel-master/core/vfs";
+import { type VfsService } from "@novel-master/core/service/vfs";
 import {  CHARACTER_CARD_MAX_FILE_COUNT, CHARACTER_CARD_MAX_SINGLE_FILE_BYTES  } from "../../src/internal/domain/model/character-card/character-card-limits.js";
 import {  CharacterCardToMdTree  } from "../../src/internal/domain/component/character-card/character-card-to-md-tree.js";
 
@@ -19,8 +19,8 @@ import type { WorkplaceDirRule } from "../../src/internal/domain/model/workplace
 import type { WorkplaceRepository } from "../../src/internal/domain/repo/workplace/port/workplace.port.js";
 import {  CharacterCardImportManager  } from "../../src/internal/domain/manager/vfs/character-card-import.manager.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
-import {  LogFactory  } from "@novel-master/core/log";
-import type { LogRecord } from "@novel-master/core/log";
+import { LogFactory } from "@novel-master/core/common";
+import type { LogRecord } from "@novel-master/core/common";
 import {  tCore  } from "../helpers/core-i18n.js";
 
 novelMasterTestFixture();

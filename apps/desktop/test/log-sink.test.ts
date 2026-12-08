@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { LogFactory } from "@novel-master/core/log";
+import { LogFactory } from "@novel-master/core/common";
 import { DesktopLogSink } from "../src/main/log/desktop-log-sink.js";
 
 function pad2(value: number): string {

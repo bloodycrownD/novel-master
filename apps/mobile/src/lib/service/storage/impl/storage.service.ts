@@ -4,16 +4,17 @@
  * `../port/storage.port.ts`。
  *
  * 数据清理（maintenance）的 mobile 侧实现住在本服务：清理执行链在 core
- * `DbMaintenance.create`（缓存 GC → 防御性 checkpoint → VACUUM，事务外、驱动层互斥串行），
+ * `MaintenanceService`（缓存 GC → 防御性 checkpoint → VACUUM，事务外、驱动层互斥串行），
  * 本服务只补 Agent 运行守卫与数据库文件体积采样（blob-util stat）。
  * 错误口径：Agent 运行中守卫沿 `Result.err` 上行；其余平台异常（blobFs stat 等）
  * 仍以 reject 上抛（由调用方 catch 收口）。
  */
-import {DbMaintenance} from '@novel-master/core';
-import {AppError} from '@novel-master/core/errors';
-import {ABORT_KEY, AbortScopeFactory} from '@novel-master/core/abort';
+import {MaintenanceService} from '@novel-master/core/service/maintenance';
+import {AppError} from '@novel-master/core/common';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
+import {AbortScopeFactory} from '@novel-master/core/factory';
 import {assert} from '@novel-master/core/common';
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 import {MobileDatabaseFilePath} from '@/lib/infra/db/db-file-path';
 import {agentActivity} from '@/lib/manager/agent-activity';
 import {Repositories} from '@/lib/repository/repositories';
@@ -42,7 +43,7 @@ export function createStorageService(deps: StorageServiceDeps): StorageService {
         if (agentActivity.isActive()) {
             return Result.err(new AppError('AGENT_BUSY', {descriptor: {key: 'error.db_backup.maintenance_busy'}, detail: coreT({key: 'error.db_backup.maintenance_busy'})}));
         }
-        const [fileBytes, stats] = await Promise.all([statDatabaseFileBytes(), DbMaintenance.create(deps.conn).getStorageStats()]);
+        const [fileBytes, stats] = await Promise.all([statDatabaseFileBytes(), MaintenanceService.storageStats(deps.conn)]);
         return Result.ok({
             fileBytes,
             reclaimableBytes: stats.reclaimableBytes,
@@ -71,7 +72,7 @@ export function createStorageService(deps: StorageServiceDeps): StorageService {
             maintenanceBusy.acquire();
             try {
                 const beforeBytes = await statDatabaseFileBytes();
-                await DbMaintenance.create(deps.conn).runDatabaseMaintenance();
+                await MaintenanceService.runMaintenance(deps.conn);
                 const afterBytes = await statDatabaseFileBytes();
                 return Result.ok({beforeBytes, afterBytes});
             } finally {

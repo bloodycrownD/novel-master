@@ -2,7 +2,7 @@
  * 文件浏览器控制器 hook 的对外类型：宿主句柄、hook 入参、渲染给纯组件的控制器。
  * 类型单收一处，hook 实现文件只放行为（spec D 节目录树）。
  */
-import {type SetDirRuleInput} from '@novel-master/core/workplace';
+import {type SetDirRuleInput} from '@novel-master/core/model/workplace';
 import {type MappedVfsRow} from '@/lib/logic/vfs/vfs-row-mapper';
 import {type VfsBatchState} from '@/lib/hooks/vfs/use-vfs-batch';
 import {type VfsServiceHandle, type WorkplaceHandle} from '@/lib/service/files/files.service';

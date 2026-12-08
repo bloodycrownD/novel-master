@@ -6,7 +6,7 @@
  * 快照分片正确性绑死在旧组件的重构/删除上（r6-C4）。本模块不 import 任何宿主
  * 组件，两个宿主任意 import；旧组件保留 re-export 保兼容。
  */
-import {type ChatMessageData} from '@novel-master/core/chat';
+import {type ChatMessageData} from '@novel-master/core/model/chat';
 import {Encoding} from '@novel-master/core/common';
 import type {TranscriptRow} from '../../../lib/logic/chat/ChatTranscriptBridge';
 

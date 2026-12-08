@@ -1,5 +1,5 @@
-import {AppErrorOps, AppError, Result} from '@novel-master/core/errors';
-import type {KkvService} from '@novel-master/core/kkv';
+import {AppErrorOps, AppError, Result} from '@novel-master/core/common';
+import type {KkvService} from '@novel-master/core/service/kkv';
 import {APP_UI_DEFAULTS, APP_UI_KKV_MODULE, APP_UI_KEY_LAST_RUN_VERSION, APP_UI_KEY_RICH_RENDER_EPOCH, APP_UI_KEY_THEME} from '../src/lib/repository/app-ui-keys';
 import type {UiPrefStore} from '../src/lib/repository/port/ui-pref.port';
 import {UiPrefRepository} from '../src/lib/repository/impl/ui-pref.repository';

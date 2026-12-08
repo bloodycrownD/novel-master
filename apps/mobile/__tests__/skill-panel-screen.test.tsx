@@ -11,8 +11,8 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import type {EffectiveSkill} from '@novel-master/core/skills';
-import {AppError, Result} from '@novel-master/core/errors';
+import type {EffectiveSkill} from '@novel-master/core/model/skills';
+import {AppError, Result} from '@novel-master/core/common';
 import {treeText} from './helpers/ui-test-utils';
 import {coreT} from '@/i18n/core';
 

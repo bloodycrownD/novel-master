@@ -13,8 +13,10 @@ const coreSrcRoot = path.resolve(monorepoRoot, 'packages/core/src');
 /** Metro resolves `@novel-master/core` to dist; stale dist misses new domain modules. */
 const coreDistSmokeFiles = [
   'api/index.js',
-  'api/chat.js',
-  'api/provider.js',
+  // core 出口按层重整（layer-exports）：chat 域出口住 service/chat/index.js，
+  // provider 装配面住 factory/index.js（ProviderServiceBundle 随工厂转出）。
+  'api/service/chat/index.js',
+  'api/factory/index.js',
   'internal/domain/model/compaction-conditions/compaction-conditions.schema.js',
   'internal/domain/model/workplace/default-dir-rule.js',
   'internal/domain/component/tokenizer/resolve-context-window.js',
@@ -38,11 +40,11 @@ for (const rel of coreDistSmokeFiles) {
     );
   }
 }
-const coreChatJs = path.join(coreDistRoot, 'api/chat.js');
+const coreChatJs = path.join(coreDistRoot, 'api/model/chat/index.js');
 const coreChatSource = fs.readFileSync(coreChatJs, 'utf8');
-if (!coreChatSource.includes('ChatMessage')) {
+if (!coreChatSource.includes('ChatMessageData')) {
   throw new Error(
-    '[metro] Stale @novel-master/core chat sub-entry (missing ChatMessage). ' +
+    '[metro] Stale @novel-master/core chat data contracts (missing ChatMessageData). ' +
       'Run: npm run rebuild -w @novel-master/core',
   );
 }

@@ -4,9 +4,9 @@
  * @module services/db-maintenance
  */
 import { stat } from "node:fs/promises";
-import { DbMaintenance } from "@novel-master/core";
-import { AppError } from "@novel-master/core/errors";
-import { Result, Outcome, type Interrupt } from "@novel-master/core/errors";
+import { MaintenanceService } from "@novel-master/core/service/maintenance";
+import { AppError } from "@novel-master/core/common";
+import { Result, Outcome, type Interrupt } from "@novel-master/core/common";
 import { DesktopRuntimeSingleton } from "../runtime/desktop-runtime-singleton.js";
 import { DesktopDbPath } from "../runtime/resolve-db-path.js";
 import { agentActivity } from "../runtime/agent-activity.js";
@@ -22,8 +22,7 @@ export namespace DbMaintenanceService {
         if (!built.ok) return Result.err(built.error);
         const runtime = built.value;
         const fileInfo = await stat(DesktopDbPath.resolve());
-        const maintenance = DbMaintenance.create(runtime.conn);
-        const storage = await maintenance.getStorageStats();
+        const storage = await MaintenanceService.storageStats(runtime.conn);
         return Result.ok({
             fileBytes: fileInfo.size,
             reclaimableBytes: storage.reclaimableBytes,
@@ -67,7 +66,7 @@ export namespace DbMaintenanceService {
             // stat 前都要把 -wal 全部并回并清空，否则前小后大。
             await runtime.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)");
             const beforeInfo = await stat(dbPath);
-            await DbMaintenance.create(runtime.conn).runDatabaseMaintenance();
+            await MaintenanceService.runMaintenance(runtime.conn);
             await runtime.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)");
             const afterInfo = await stat(dbPath);
             return {

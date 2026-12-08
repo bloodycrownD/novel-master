@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { after, before, describe, it } from "node:test";
 import { join } from "node:path";
 import { dialog } from "electron";
-import { AgentYamlCodec } from "@novel-master/core/agent";
+import { AgentYamlCodec } from "@novel-master/core/service/agent";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { DesktopRuntimeFactory } from "../src/main/runtime/create-desktop-runtime.js";
 import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";

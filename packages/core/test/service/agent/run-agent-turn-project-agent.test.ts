@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  SerializationDecode  } from "../../../src/internal/common/serialization/decode.js";
 import type { ZodType } from "zod";
-import {  AgentTurnRunner, type AgentDefinition  } from "@novel-master/core/agent";
+import { type AgentDefinition } from "@novel-master/core/model/agent"
+import { AgentTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
 import {  AgentServiceFactory  } from "@novel-master/core/factory";
 import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
@@ -125,7 +126,7 @@ describe("runAgentTurn project agent config", () => {
         let capturedDefinition: AgentDefinition | undefined;
 
         try {
-            unwrap(await AgentTurnRunner.run(
+            unwrap(await AgentTurnService.run(
                 runtime,
                 { projectId: project.id, sessionId: session.id },
                 "hello",
@@ -201,7 +202,7 @@ describe("runAgentTurn project agent config", () => {
         let capturedDefinition: AgentDefinition | undefined;
         let capturedModel: string | undefined;
         try {
-            unwrap(await AgentTurnRunner.run(
+            unwrap(await AgentTurnService.run(
                 runtime,
                 { projectId: project.id, sessionId: session.id },
                 "hello",

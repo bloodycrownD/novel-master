@@ -23,10 +23,10 @@ import type {
     SmartSortRuleYamlImportResult,
 } from "../../../../shared/ipc-types.js";
 import { BrowserWindow } from "electron";
-import { SerializationParseText, SerializationStringifyText } from "@novel-master/core";
+import { SerializationParseText, SerializationStringifyText } from "@novel-master/core/common";
 import { Errors } from "@novel-master/core/common";
-import { SmartSortPattern } from "@novel-master/core/smart-sort-rule";
-import { type AppError, Result } from "@novel-master/core/errors";
+import { SmartSortParts } from "@novel-master/core/service/smart-sort-rule";
+import { type AppError, Result } from "@novel-master/core/common";
 import { coreT } from "../../../../shared/logic/core-i18n.js";
 import { FormatIpcError } from "../format-ipc-error.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
@@ -160,7 +160,7 @@ export namespace SmartSortRule {
    */
     export async function match(req: SmartSortRuleMatchRequest): Promise<IpcResult<SmartSortRuleMatchResultDto>> {
         return IpcResults.from(async (): Promise<Result<SmartSortRuleMatchResultDto, AppError>> => {
-            const result = SmartSortPattern.match(req.pattern, req.flags, req.text, req.captureKind ?? "smart");
+            const result = SmartSortParts.matchPattern(req.pattern, req.flags, req.text, req.captureKind ?? "smart");
             if (!result.ok) return Result.ok({ ok: false as const, error: result.error });
             return Result.ok({
                 ok: true as const,

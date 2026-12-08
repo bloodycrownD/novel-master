@@ -1,14 +1,14 @@
 /**
  * VFS / workplace 的 core 访问收口，只留带加工的四个口：deleteEntry（透传
- * recursive 与 cleanupRules）、createFile / createDirectory（core 的 VfsEntryOps
+ * recursive 与 cleanupRules）、createFile / createDirectory（core 的 VfsParts
  * 失败靠 throw，这里是把它们收进 Result 的错误边界）、refreshRuleSnapshot（参数
  * 聚合）。1:1 的纯转发已删，调用方直接用 core 服务对象。每个函数只收它封装的
  * 那几个 core 服务对象，不持 runtime。
  */
-import {VfsEntryOps, type VfsService} from '@novel-master/core/vfs';
-import {RuleSnapshot, type WorkplaceService} from '@novel-master/core/workplace';
-import {Result, type AppError} from '@novel-master/core/errors';
-import type {SessionKkvService} from '@novel-master/core/session-kkv';
+import {VfsParts, type VfsService} from '@novel-master/core/service/vfs';
+import {WorkplaceOpsService, type WorkplaceService} from '@novel-master/core/service/workplace';
+import {Result, type AppError} from '@novel-master/core/common';
+import type {SessionKkvService} from '@novel-master/core/service/session-kkv';
 import type {VfsPort} from '../port/vfs.port';
 
 /** 规则快照刷新的参数：会话 KKV 与 scope 对应的 workplace。 */
@@ -32,32 +32,32 @@ export const VfsRepository: VfsPort = {
         return Result.ok(undefined);
     },
 
-    /** 新建文件：core 的 VfsEntryOps 失败靠 throw，这里 catch 收进 Result.err 成为真正的边界。 */
+    /** 新建文件：core 的 VfsParts.createEntryFile 失败靠 throw，这里 catch 收进 Result.err 成为真正的边界。 */
     // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
     async createFile(vfs: VfsService, path: string, content = ''): Promise<Result<void, unknown>> {
         try {
-            await VfsEntryOps.createFile(vfs, path, content);
+            await VfsParts.createEntryFile(vfs, path, content);
             return Result.ok(undefined);
         } catch (error) {
             return Result.err(error);
         }
     },
 
-    /** 新建目录：同 createFile，VfsEntryOps 的 throw 在此收进 Result。 */
+    /** 新建目录：同 createEntryFile，VfsParts 的 throw 在此收进 Result。 */
     // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
     async createDirectory(vfs: VfsService, path: string): Promise<Result<void, unknown>> {
         try {
-            await VfsEntryOps.createDirectory(vfs, path);
+            await VfsParts.createEntryDirectory(vfs, path);
             return Result.ok(undefined);
         } catch (error) {
             return Result.err(error);
         }
     },
 
-    /** 规则保存后：RuleSnapshot.refresh（evaluate→写 canon→clear file_cache）。 */
+    /** 规则保存后：refreshRuleSnapshot（RuleSnapshot.refresh 转调；evaluate→写 canon→clear file_cache）。 */
     // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
     refreshRuleSnapshot(p: RefreshRuleSnapshotParams): Promise<Result<void, AppError>> {
-        return RuleSnapshot.refresh(p.sessionId, {
+        return WorkplaceOpsService.refreshRuleSnapshot(p.sessionId, {
             sessionKkv: p.sessionKkv,
             workplace: p.workplace,
         });

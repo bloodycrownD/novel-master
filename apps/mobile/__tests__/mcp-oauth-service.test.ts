@@ -10,8 +10,8 @@
  * react-native 整模块 mock 只留 Linking（service 链路里唯一 RN 依赖）；AppToast
  * 与 settingsTranslator 打桩后按调用断言，不依赖真实文案目录。
  */
-import {AppError, Result} from '@novel-master/core/errors';
-import {McpSecretRefs} from '@novel-master/core/mcp';
+import {AppError, Result} from '@novel-master/core/common';
+import {DefaultMcpConfigService} from '@novel-master/core/service/mcp';
 import {Linking} from 'react-native';
 import {AppToast} from '@/lib/app-toast';
 import {createMcpService} from '@/lib/service/mcp/impl/mcp.service';
@@ -287,7 +287,7 @@ describe('mcp-oauth-service（CR-10）', () => {
         h.secretGet.mockImplementation(async () => '{"tokens":{"access":"t"}}');
         expect(await service.oauth.authorized('a')).toBe(true);
         expect(h.secretGet).toHaveBeenCalledTimes(2);
-        expect(h.secretGet).toHaveBeenNthCalledWith(1, McpSecretRefs.oauth('a'));
-        expect(h.secretGet).toHaveBeenNthCalledWith(2, McpSecretRefs.oauth('a'));
+        expect(h.secretGet).toHaveBeenNthCalledWith(1, DefaultMcpConfigService.buildSecretRef('oauth', 'a'));
+        expect(h.secretGet).toHaveBeenNthCalledWith(2, DefaultMcpConfigService.buildSecretRef('oauth', 'a'));
     });
 });

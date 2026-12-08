@@ -1,6 +1,6 @@
 import {describe, expect, it, jest} from '@jest/globals';
-import {AppErrorOps} from '@novel-master/core/errors';
-import {ErrorMessage} from '@novel-master/core/i18n';
+import {AppErrorOps} from '@novel-master/core/common';
+import {ErrorMessage} from '@novel-master/core/common';
 
 import {coreT} from '@/i18n/core';
 import {AgentRunService} from '@/lib/service/agents/port/agent-run.port'

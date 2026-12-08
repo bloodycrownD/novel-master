@@ -3,8 +3,8 @@
  * 方法面与随迁类型见 `../port/smart-sort-rule.port.ts`。
  */
 import {Errors} from '@novel-master/core/common';
-import {Result} from '@novel-master/core/errors';
-import {SerializationParseText, SerializationStringifyText} from '@novel-master/core';
+import {Result} from '@novel-master/core/common';
+import {SerializationParseText, SerializationStringifyText} from '@novel-master/core/common';
 import {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
 import type {SmartSortRuleDomainService, SmartSortRuleHandle, SmartSortRuleServiceDeps} from '../port/smart-sort-rule.port';
 

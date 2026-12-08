@@ -12,7 +12,7 @@
  */
 import {errorCodes, isErrorWithCode, isKnownType, keepLocalCopy, pick, saveDocuments, type DocumentPickerOptions, type DocumentPickerResponse} from '@react-native-documents/picker';
 import {Encoding} from '@novel-master/core/common';
-import {LogFactory} from '@novel-master/core/log';
+import {LogFactory} from '@novel-master/core/common';
 import type {DocumentIoPort, DocumentPickPort, ExportViaPickerOptions, PickedFileWithMeta, PickedLocalFile, PickAndReadOptions, PickLocalFileOptions} from '../port/document-io.port';
 import {AppToast} from '@/lib/app-toast';
 import {coreT} from '@/i18n/core';

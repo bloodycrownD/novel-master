@@ -13,3 +13,10 @@ export { promptWholeCache } from "../../../packages/core/dist/internal/domain/re
 export { sessionApiPromptTokenCache } from "../../../packages/core/dist/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
 export { ATTACH_PROMPT_CHAR_BUDGET } from "../../../packages/core/dist/internal/domain/component/chat/attachment/attach-budget.js";
 export { RuleSnapshotCodec } from "../../../packages/core/dist/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
+// VfsZipBuild / VfsZipParse 生产零消费已撤面（layer-exports §4-T）：仅测试仍需，
+// 经本 shim 直连 dist 深文件（对齐 apps/mobile/test-utils/core-shim.ts 同名条目）。
+export { VfsZipBuild } from "../../../packages/core/dist/internal/domain/component/zip/vfs-zip-build.js";
+export { VfsZipParse } from "../../../packages/core/dist/internal/domain/component/zip/vfs-zip-parse.js";
+// userVfsTurnStorage / USER_VFS_TURN_ACK_TEXT 生产零消费已撤面（layer-exports §4-31 T）：
+// 仅测试仍需，经本 shim 直连 dist 深文件（对齐 apps/mobile/test-utils/core-shim.ts 同名条目）。
+export { userVfsTurnStorage, USER_VFS_TURN_ACK_TEXT } from "../../../packages/core/dist/internal/domain/component/chat/vfs-turn/user-vfs-turn-constants.js";

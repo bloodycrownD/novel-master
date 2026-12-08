@@ -20,9 +20,9 @@ import type {
     SkillsUpdateInfoRequest,
     SkillsWriteRequest,
 } from "../../../../shared/ipc-types.js";
-import { Outcome, Result, type AppError } from "@novel-master/core/errors";
+import { Outcome, Result, type AppError } from "@novel-master/core/common";
 import { AssertionError } from "@novel-master/core/common";
-import type { SkillListItem, SkillListScope, SkillLocation } from "@novel-master/core/skills";
+import type { SkillListItem, SkillListScope, SkillLocation } from "@novel-master/core/service/skills";
 import { coreT } from "../../../../shared/logic/core-i18n.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { IpcResults } from "../ipc-result.js";

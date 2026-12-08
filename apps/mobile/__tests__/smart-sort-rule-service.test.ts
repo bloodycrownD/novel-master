@@ -4,7 +4,7 @@
  * 智能排序规则域服务：YAML 导入导出编排（文档选择器 mock）。断言取消 / 成功 / 已知失败三态的返回形状。
  */
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 
 const mockImportWithDialog = jest.fn();
 const mockExportWithDialog = jest.fn();
@@ -15,8 +15,9 @@ const mockRule = {importRules: mockRuleImportRules, exportRules: mockRuleExportR
 
 // 工厂在被 mock 模块首次加载时就会执行，早于桩常量的初始化，所以成员写成调用时再转手的箭头。
 jest.mock('@/lib/manager/yaml-document.manager', () => ({YamlDocumentManager: {importWithDialog: (...args: unknown[]) => mockImportWithDialog(...args), exportWithDialog: (...args: unknown[]) => mockExportWithDialog(...args)}}));
-// core 主入口在测试里是 shim，不含序列化工具；这里只桩服务实际用到的两个成员。
-jest.mock('@novel-master/core', () => ({
+// Result / Errors 用真模块（common 已映射到 dist 产物），只桩本套件断言依赖的两个序列化成员。
+jest.mock('@novel-master/core/common', () => ({
+    ...jest.requireActual('@novel-master/core/common'),
     SerializationParseText: {parse: (text: string) => ({parsed: text})},
     SerializationStringifyText: {stringify: (doc: unknown) => `${JSON.stringify(doc)}\n`},
 }));

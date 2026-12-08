@@ -1,4 +1,4 @@
-import { ToolSummary } from "@shared/logic/chat";
+import { ChatPresentationService } from "@shared/logic/chat";
 import { coreT } from "@shared/logic/core-i18n";
 import type { ToolCallView } from "./message-blocks";
 import { skillToolRef, vfsToolFilePath } from "./message-blocks";
@@ -64,7 +64,7 @@ export function ToolCallCard({
             const firstLine = tool.summary.split("\n")[0]?.trim() ?? "";
             return firstLine.length > 120 ? `${firstLine.slice(0, 117)}…` : firstLine;
         }
-        const fromInput = ToolSummary.summarizeInput(tool.name, tool.input);
+        const fromInput = ChatPresentationService.summarizeInput(tool.name, tool.input);
         if (fromInput) {
             return fromInput;
         }

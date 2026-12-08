@@ -18,7 +18,7 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import type {SearchConfigPublic} from '@novel-master/core';
+import type {SearchConfigPublic} from '@novel-master/core/model/search';
 import {settingsTranslator} from '@/i18n/settings';
 import './helpers/ui-test-utils';
 

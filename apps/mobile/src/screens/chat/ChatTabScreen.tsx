@@ -6,7 +6,7 @@ import {Text, View} from 'react-native';
 import {useFocusEffect, useNavigation, type CompositeNavigationProp} from '@react-navigation/native';
 import type {BottomTabNavigationProp} from '@react-navigation/bottom-tabs';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import type {ChatSession} from '@novel-master/core/chat';
+import type {ChatSession} from '@novel-master/core/model/chat';
 import {AppHeader} from '@/components/chrome/AppHeader';
 import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
 import {TextInputDialog} from '@/ui/dialog/TextInputDialog';

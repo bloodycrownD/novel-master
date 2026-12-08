@@ -5,7 +5,7 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {BackHandler} from 'react-native';
 import {type RouteProp, useFocusEffect, useNavigation, useRoute} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {RequestAbort} from '@novel-master/core/llm-protocol';
+import {RequestAbort} from '@novel-master/core/driver/llm-protocol';
 import {CloudSyncProgressPanel} from '@/components/cloud-sync/CloudSyncProgressPanel';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
@@ -20,7 +20,7 @@ import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useNovelMaster} from '@/components/app/novel-master-context';
 import {Services} from '@/lib/service/services';
 import type {CloudSyncProgressUiState} from '@/lib/service/service-set.port';
-import {AppErrorOps} from '@novel-master/core/errors';
+import {AppErrorOps} from '@novel-master/core/common';
 
 type Route = RouteProp<RootStackParamList, 'CloudSyncProgress'>;
 type Nav = NativeStackNavigationProp<RootStackParamList, 'CloudSyncProgress'>;

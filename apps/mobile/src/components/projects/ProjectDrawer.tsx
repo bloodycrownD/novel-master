@@ -1,7 +1,7 @@
 import React, {useCallback} from 'react';
 import {FlatList, View} from 'react-native';
 import {Portal, Text} from 'react-native-paper';
-import type {ChatProject} from '@novel-master/core/chat';
+import type {ChatProject} from '@novel-master/core/model/chat';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {coreT} from '@/i18n/core';
 import {projectDrawerStyles} from '@/styles/components/projects/project-drawer.styles';

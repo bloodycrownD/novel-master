@@ -29,7 +29,7 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, Text, View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
-import type {UsageStatsBucket, UsageStatsFilter, UsageStatsModelRow, UsageStatsRequestRow, UsageStatsSummary} from '@novel-master/core/chat';
+import type {UsageStatsBucket, UsageStatsFilter, UsageStatsModelRow, UsageStatsRequestRow, UsageStatsSummary} from '@novel-master/core/service/chat';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {Tabs, type TabOption} from '@/ui/tabs/Tabs';
 import {useToast} from '@/ui/toast/toast-context';

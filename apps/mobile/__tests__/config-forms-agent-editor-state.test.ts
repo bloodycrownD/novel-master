@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { it } from "@jest/globals";
 import {PROMPT_REGION_LABELS, AgentEditorState} from '@/lib/logic/agents/agent-editor-state';
 import {AgentToolCatalog} from '@/lib/logic/agents/agent-tool-catalog';
-import { AgentPromptLayoutValidate, DEFAULT_WORKPLACE_ASSISTANT_TEXT } from "@novel-master/core/prompt";
+import {PromptService} from "@novel-master/core/service/prompt";
+import {DEFAULT_WORKPLACE_ASSISTANT_TEXT} from "@novel-master/core/model/prompt";
 
 it("PROMPT_REGION_LABELS 三区主文案为中文且无 wire 英文主标签", () => {
     assert.equal(PROMPT_REGION_LABELS.layoutTitle, "提示词模版");
@@ -1037,7 +1038,7 @@ it("T-WP8: 关 omit workplace；再开文案空则预填默认", () => {
     assert.equal(clearedThenOn.workplaceAssistantText, DEFAULT_WORKPLACE_ASSISTANT_TEXT);
 });
 
-it("layoutFromFormInput output passes AgentPromptLayoutValidate.validate", () => {
+it("layoutFromFormInput output passes PromptService.validateLayout", () => {
     const layout = AgentEditorState.layoutFromFormInput({
         systemEnabled: true,
         systemContent: "sys",
@@ -1051,7 +1052,7 @@ it("layoutFromFormInput output passes AgentPromptLayoutValidate.validate", () =>
             { name: "d2", type: "text", role: "user", content: "b" },
         ],
     });
-    const validated = AgentPromptLayoutValidate.validate(layout);
+    const validated = PromptService.validateLayout(layout);
     assert.ok(validated.ok, validated.ok ? "" : validated.error.message);
 });
 

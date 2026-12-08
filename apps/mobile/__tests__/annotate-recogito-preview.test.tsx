@@ -7,7 +7,7 @@ import React from 'react';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {AnnotateRecogitoMap} from '@/web/rich-document/webview/runtime/annotate-recogito-map';
-import { chatAnnotateDraftStore } from '@novel-master/core/chat';
+import { annotateDraftService } from '@novel-master/core/service/chat';
 
 const mockReadEngine = jest.fn(async () => 'webview' as const);
 
@@ -105,11 +105,11 @@ describe('T-RG2 无插锚预览主路径', () => {
   it('MD 预览 html 为干净渲染，不含 nm-annotate-anchor', async () => {
     mockReadEngine.mockResolvedValue('webview');
     mockRichDocumentWebView.mockClear();
-    chatAnnotateDraftStore.resetForTests();
+    annotateDraftService.resetForTests();
     const sessionId = 's-rg2';
     const path = '/a.md';
     const content = 'hello world\n';
-    chatAnnotateDraftStore.add(sessionId, {
+    annotateDraftService.add(sessionId, {
       id: 'x',
       path,
       originalText: 'hello',
@@ -138,7 +138,7 @@ describe('T-RG2 无插锚预览主路径', () => {
     expect(String(last.html ?? '')).toContain('hello world');
     expect(String(last.html ?? '')).not.toContain('nm-annotate-anchor');
     expect(String(last.html ?? '')).not.toContain('data-annotate-id');
-    chatAnnotateDraftStore.resetForTests();
+    annotateDraftService.resetForTests();
   });
 });
 
@@ -169,7 +169,7 @@ describe('T-RG3 Mobile Recogito 初始化与草稿映射接线', () => {
   it('MD annotateEnabled 向 WebView 传 annotations（render 坐标）', async () => {
     mockReadEngine.mockResolvedValue('webview');
     mockRichDocumentWebView.mockClear();
-    chatAnnotateDraftStore.resetForTests();
+    annotateDraftService.resetForTests();
     const sessionId = 's-rg3';
     const path = '/note.md';
     const content = `---
@@ -177,7 +177,7 @@ title: T
 ---
 hello world
 `;
-    chatAnnotateDraftStore.add(sessionId, {
+    annotateDraftService.add(sessionId, {
       id: 'a1',
       path,
       originalText: 'hello',
@@ -215,7 +215,7 @@ hello world
         renderEnd: 5,
       },
     ]);
-    chatAnnotateDraftStore.resetForTests();
+    annotateDraftService.resetForTests();
   });
 });
 
@@ -224,16 +224,16 @@ describe('T-RG4 plain 无批注', () => {
     mockReadEngine.mockReset();
     mockReadEngine.mockResolvedValue('webview');
     mockRichDocumentWebView.mockClear();
-    chatAnnotateDraftStore.resetForTests();
+    annotateDraftService.resetForTests();
   });
 
   afterEach(() => {
-    chatAnnotateDraftStore.resetForTests();
+    annotateDraftService.resetForTests();
   });
 
   it('txt Tab 即使 annotateEnabled 也不挂 RichDocumentWebView / Recogito', async () => {
     const sessionId = 's-rg4';
-    chatAnnotateDraftStore.add(sessionId, {
+    annotateDraftService.add(sessionId, {
       id: 'a1',
       path: '/note.md',
       originalText: 'hello',

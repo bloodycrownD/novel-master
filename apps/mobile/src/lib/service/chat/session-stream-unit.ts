@@ -44,15 +44,16 @@
  *
  * @module lib/service/chat/session-stream-unit
  */
-import type {ChatMessageData} from '@novel-master/core/chat';
-import {Result, type AppError, type Outcome} from '@novel-master/core/errors';
-import type {AgentStepCommittedPhase} from '@novel-master/core/events';
-import {SlidingTokenRate, StreamTokenAnchor} from '@novel-master/core/format';
-import type {IncrementalTokenCounter} from '@novel-master/core/tokenizer';
-import type {StreamTokenSource} from '@novel-master/core/session-run-state';
-import type {TokenRateSampler} from '@novel-master/core/format';
-import {CHARACTERS_PER_TOKEN_RATIO} from '@novel-master/core/tokenizer';
-import {LogFactory} from '@novel-master/core/log';
+import type {ChatMessageData} from '@novel-master/core/model/chat';
+import {Result, type AppError, type Outcome} from '@novel-master/core/common';
+import type {AgentStepCommittedPhase} from '@novel-master/core/model/events';
+import {createSlidingTokenRate} from '@novel-master/core/factory';
+import {StreamTokenAnchor} from '@novel-master/core/model/chat';
+import type {IncrementalTokenCounter} from '@novel-master/core/factory';
+import type {StreamTokenSource} from '@novel-master/core/model/session-run-state';
+import type {TokenRateSampler} from '@novel-master/core/model/chat';
+import {CHARACTERS_PER_TOKEN_RATIO} from '@novel-master/core/driver/nmtp';
+import {LogFactory} from '@novel-master/core/common';
 import type {StreamWireChunk, StreamWireKind} from '../../logic/chat/stream-wire-queue';
 import {StreamWireQueue} from '../../logic/chat/stream-wire-queue';
 import {StreamApplyBuffer} from '../../logic/chat/stream-apply-buffer';
@@ -386,7 +387,7 @@ export class SessionStreamUnit {
    * 末值速率（窗口以最后样本时刻收尾，不受收尾前停顿影响）。单元自持而
    * 非组件持有——冻结值要与实时值同源，且须跨单元存活/水合后的读取。
    */
-    private readonly rateSampler: TokenRateSampler = SlidingTokenRate.createSampler();
+    private readonly rateSampler: TokenRateSampler = createSlidingTokenRate();
     private startedAtMsValue = 0;
     private elapsedMsValue: number | null = null;
     /**

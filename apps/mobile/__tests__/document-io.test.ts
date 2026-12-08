@@ -38,7 +38,7 @@ jest.mock('react-native-blob-util', () => ({
     },
 }));
 
-import {LogFactory} from '@novel-master/core/log';
+import {LogFactory} from '@novel-master/core/common';
 import {DocumentIo} from '@/lib/repository/impl/document-io.repository'
 
 // pickAndReadBytes 已删（生产零引用）：裸字节形态经 pickAndReadFileWithMeta 取，链路完全相同。

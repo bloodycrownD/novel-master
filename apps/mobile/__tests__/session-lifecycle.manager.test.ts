@@ -3,7 +3,7 @@
  * evict 的集中清内存（流单元遗忘口、会话视图缓存、输入草稿、保活服务）。
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
-import {AppError, ErrorCodes} from '@novel-master/core/errors';
+import {AppError, ErrorCodes} from '@novel-master/core/common';
 
 jest.mock('@/lib/manager/agent-finished-notification.manager', () => ({
     AgentFinishedNotification: {
@@ -36,9 +36,8 @@ beforeEach(() => {
 describe('SessionLifecycleManager.deleteFlow（T-M1）', () => {
     it('activeIds 命中时返回 SESSION_BUSY，不调 markDeleted、不清内存', async () => {
         const repo = makeRepo();
-        const schedulePurge = jest.fn();
         const evict = jest.fn();
-        const result = await SessionLifecycleManager.deleteFlow(repo, schedulePurge, evict, ids, new Set(['s2']));
+        const result = await SessionLifecycleManager.deleteFlow(repo, evict, ids, new Set(['s2']));
 
         expect(result.ok).toBe(false);
         const error = (result as {error: AppError}).error;
@@ -47,27 +46,25 @@ describe('SessionLifecycleManager.deleteFlow（T-M1）', () => {
         expect(JSON.stringify(error.details)).toContain('s2');
         expect(repo.markDeleted).not.toHaveBeenCalled();
         expect(evict).not.toHaveBeenCalled();
-        expect(schedulePurge).not.toHaveBeenCalled();
     });
 
     it('markDeleted 返回忙碌（core 守卫拒绝）时原样透传，后台链不跑', async () => {
         const repo = makeRepo();
         repo.markDeleted.mockImplementation(async () => ({ok: false, error: new AppError('SESSION_BUSY')}));
-        const schedulePurge = jest.fn();
         const evict = jest.fn();
-        const result = await SessionLifecycleManager.deleteFlow(repo, schedulePurge, evict, ids, new Set<string>());
+        const result = await SessionLifecycleManager.deleteFlow(repo, evict, ids, new Set<string>());
 
         expect(result.ok).toBe(false);
         expect((result as {error: AppError}).error.key).toBe('SESSION_BUSY');
         expect(evict).not.toHaveBeenCalled();
-        expect(schedulePurge).not.toHaveBeenCalled();
     });
 
-    it('成功时 markDeleted 之后同步阶段即结束：evict 每个 id 被调、后台安排 purge-deleted', async () => {
+    // purge-deleted 的安排已收进 core 删除事务（Maintenance.schedule after-commit），
+    // 「删除成功后安排 purge」断言由 packages/core/test/chat/chat.services.test.ts 承接。
+    it('成功时 markDeleted 之后同步阶段即结束：evict 每个 id 被调', async () => {
         const repo = makeRepo();
-        const schedulePurge = jest.fn();
         const evict = jest.fn();
-        const result = await SessionLifecycleManager.deleteFlow(repo, schedulePurge, evict, ids, new Set<string>());
+        const result = await SessionLifecycleManager.deleteFlow(repo, evict, ids, new Set<string>());
 
         expect(result).toEqual({ok: true, value: undefined});
         expect(repo.markDeleted).toHaveBeenCalledTimes(1);
@@ -75,19 +72,16 @@ describe('SessionLifecycleManager.deleteFlow（T-M1）', () => {
         expect(evict).toHaveBeenCalledTimes(2);
         expect(evict).toHaveBeenNthCalledWith(1, 's1');
         expect(evict).toHaveBeenNthCalledWith(2, 's2');
-        expect(schedulePurge).toHaveBeenCalledTimes(1);
     });
 
-    it('后台链抛错（evict 注入口异常）不冒泡，后台 purge 不再安排', async () => {
+    it('后台链抛错（evict 注入口异常）不冒泡', async () => {
         const repo = makeRepo();
-        const schedulePurge = jest.fn();
         const evict = jest.fn(() => {
             throw new Error('boom');
         });
-        const result = await SessionLifecycleManager.deleteFlow(repo, schedulePurge, evict, ids, new Set<string>());
+        const result = await SessionLifecycleManager.deleteFlow(repo, evict, ids, new Set<string>());
         expect(result.ok).toBe(true);
         await new Promise(resolve => setTimeout(resolve, 0));
-        expect(schedulePurge).not.toHaveBeenCalled();
     });
 });
 

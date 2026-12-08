@@ -5,7 +5,7 @@
  * 组件侧只负责 mention ref 优先与纯文本 fallback 的提交（见 ChatComposer 的
  * commitComposerText）。
  */
-import type {MessageAttachment} from '@novel-master/core/chat';
+import type {MessageAttachment} from '@novel-master/core/model/chat';
 import type {ComposerTokenRange} from './composer-highlight';
 
 export type ComposerTokenInsertion = {

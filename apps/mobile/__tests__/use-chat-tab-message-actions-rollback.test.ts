@@ -4,12 +4,8 @@
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {
-    AttachmentXmlCodec,
-    chatAnnotateDraftStore,
-    type ChatMessageData,
-    type MessageAttachment,
-} from '@novel-master/core/chat';
+import {AttachmentXmlCodec, annotateDraftService} from '@novel-master/core/service/chat';
+import {type ChatMessageData, type MessageAttachment} from '@novel-master/core/model/chat';
 import {MessageAttachmentSchema} from '../test-utils/core-shim';
 import {ChatComposerDraft} from '../src/lib/service/chat/composer-draft.service';
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
@@ -108,7 +104,7 @@ describe('useChatTabMessageActions rollback', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockAppConfirm.mockResolvedValue('confirm');
-        chatAnnotateDraftStore.resetForTests();
+        annotateDraftService.resetForTests();
         mockRollbackToMessage.mockResolvedValue({ok: true, value: undefined});
         mockReloadMessages.mockResolvedValue([]);
         mockSetDraftRestoreToken.mockImplementation(
@@ -121,7 +117,7 @@ describe('useChatTabMessageActions rollback', () => {
     });
 
     afterEach(() => {
-        chatAnnotateDraftStore.resetForTests();
+        annotateDraftService.resetForTests();
     });
 
     it('T-M1: plain user 确认文案含「及之后」', async () => {
@@ -339,7 +335,7 @@ describe('useChatTabMessageActions rollback', () => {
     });
 
     it('T-UD1: undo_send 含 annotate → store 含 path 草稿 + chip；与未发送并存', async () => {
-        chatAnnotateDraftStore.add('s1', {
+        annotateDraftService.add('s1', {
             id: 'unsent-keep',
             path: '/keep.md',
             originalText: '未发送原文',
@@ -362,7 +358,7 @@ describe('useChatTabMessageActions rollback', () => {
 
         expect(mockRollbackToMessage).toHaveBeenCalled();
         expect(ChatComposerDraft.readState('s1').text).toBe('请看批注');
-        const drafts = chatAnnotateDraftStore.list('s1');
+        const drafts = annotateDraftService.list('s1');
         expect(drafts).toHaveLength(2);
         expect(
             drafts.some(d => d.id === 'unsent-keep' && d.path === '/keep.md'),
@@ -374,7 +370,7 @@ describe('useChatTabMessageActions rollback', () => {
             userAnnotation: '请改短',
         });
         expect(restored?.id).not.toBe('sent-ann');
-        const chips = chatAnnotateDraftStore.chips('s1');
+        const chips = annotateDraftService.chips('s1');
         expect(
             chips.some(c => c.path === '/chapter/a.md' && c.action === 'annotate'),
         ).toBe(true);
@@ -410,8 +406,8 @@ describe('useChatTabMessageActions rollback', () => {
         });
 
         expect(ChatComposerDraft.readState('s1').text).toBe('仅正文 @/a.md');
-        expect(chatAnnotateDraftStore.list('s1')).toEqual([]);
-        expect(chatAnnotateDraftStore.chips('s1')).toEqual([]);
+        expect(annotateDraftService.list('s1')).toEqual([]);
+        expect(annotateDraftService.chips('s1')).toEqual([]);
         expect(ChatComposerDraft.readState('s1').attachments ?? []).toEqual([]);
     });
 
@@ -441,8 +437,8 @@ describe('useChatTabMessageActions rollback', () => {
         });
 
         expect(ChatComposerDraft.readState('s1').text).toBe('消息批注 Undo');
-        expect(chatAnnotateDraftStore.list('s1')).toEqual([]);
-        expect(chatAnnotateDraftStore.chips('s1')).toEqual([]);
+        expect(annotateDraftService.list('s1')).toEqual([]);
+        expect(annotateDraftService.chips('s1')).toEqual([]);
         expect(ChatComposerDraft.readState('s1').attachments ?? []).toEqual([]);
     });
 
@@ -579,7 +575,7 @@ describe('useChatTabMessageActions rollback', () => {
         expect(mockRollbackToMessage).toHaveBeenCalled();
         expect(ChatComposerDraft.readState('s1').text).toBe('请看历史批注');
         // 批注草稿确实从存活的那条附件反投影回来了（旧口径下这里是 []）。
-        const restored = chatAnnotateDraftStore.list('s1').find(
+        const restored = annotateDraftService.list('s1').find(
             d => d.path === '/chapter/a.md',
         );
         expect(restored).toMatchObject({
@@ -588,7 +584,7 @@ describe('useChatTabMessageActions rollback', () => {
             userAnnotation: '请改短',
         });
         expect(
-            chatAnnotateDraftStore.chips('s1').some(
+            annotateDraftService.chips('s1').some(
                 c => c.path === '/chapter/a.md' && c.action === 'annotate',
             ),
         ).toBe(true);

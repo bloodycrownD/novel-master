@@ -7,9 +7,9 @@
  * 与错误通道逐字不变。不进 ServiceSet（评审新2：合入点守卫的 Services.get()
  * 消费方双向 toEqual 不动）。
  */
-import {ABORT_KEY} from '@novel-master/core/abort';
-import type {ChatMessageData, ChatSession, MessageContent} from '@novel-master/core/chat';
-import type {Outcome, Result, AppError} from '@novel-master/core/errors';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
+import type {ChatMessageData, ChatSession, MessageContent} from '@novel-master/core/model/chat';
+import type {Outcome, Result, AppError} from '@novel-master/core/common';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import type {SessionStreamUnitManager} from './session-stream-unit-manager.service';
 import {ManualCompactionService, type ManualCompactionHooks} from './manual-compaction.service';

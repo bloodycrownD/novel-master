@@ -1,9 +1,10 @@
 /**
  * Maps {@link WorkplaceDirEntry} / VFS list entries to list UI rows (prototype vfs-fm).
  */
-import {type VfsListEntry} from '@novel-master/core/vfs';
+import {type VfsListEntry} from '@novel-master/core/model/vfs';
 import {Path} from '@novel-master/core/common';
-import {WorkplaceLabels, type InclusionMode, type WorkplaceDirEntry} from '@novel-master/core/workplace';
+import {WorkplaceOpsService} from '@novel-master/core/service/workplace';
+import {type InclusionMode, type WorkplaceDirEntry} from '@novel-master/core/model/workplace';
 import {coreT} from '@/i18n/core';
 
 type VfsBadgeTone = 'in' | 'follow' | 'muted';
@@ -75,8 +76,8 @@ export namespace VfsRowMapper {
             };
         }
 
-        const inclusionText = coreT(WorkplaceLabels.inclusionModeLabel(entry.inclusionMode));
-        const displayText = coreT(WorkplaceLabels.displayStateLabel(entry.displayState));
+        const inclusionText = coreT(WorkplaceOpsService.inclusionModeLabel(entry.inclusionMode));
+        const displayText = coreT(WorkplaceOpsService.displayStateLabel(entry.displayState));
         const subtitle = `${inclusionText}·${displayText}`;
         const mode = entry.inclusionMode;
         let badge: VfsRowBadge;

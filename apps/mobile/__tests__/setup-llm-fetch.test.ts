@@ -18,7 +18,7 @@ const mockRegisterNativeSseTransportWith = jest.fn();
 // p22 public-surface-ownership：这三个符号从 provider 门面迁到 llm-protocol
 // 直映出口（namespace 成员形态：Registry / DebugFetch / LlmSseTransport），
 // mock 路径随迁，否则拦截不到被测装配的真实导入。
-jest.mock('@novel-master/core/llm-protocol', () => ({
+jest.mock('@novel-master/core/driver/llm-protocol', () => ({
     Registry: {configureLlmFetch: mockConfigureLlmFetch},
     DebugFetch: {createLoggingFetch: mockCreateLoggingFetch},
     LlmSseTransport: {register: mockRegisterSseTransport},

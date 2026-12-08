@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { after, before, describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { VfsZipBuild } from "@novel-master/core/vfs";
+import { VfsZipBuild } from "./core-shim.js";
 import { Projects } from "../src/main/ipc/handlers/projects.js";
 import { Skills } from "../src/main/ipc/handlers/skills.js";
 import { Vfs } from "../src/main/ipc/handlers/vfs.js";
@@ -21,7 +21,7 @@ import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
 } from "./desktop-db-test-env.js";
-import { SkillFrontMatterValues } from "@shared/logic/skills";
+import { DefaultSkillDocService } from "@shared/logic/skills";
 import { NewSkillModal } from "@/features/skills/NewSkillModal";
 import { SkillInfoEditModal } from "@/features/skills/SkillInfoEditModal";
 
@@ -134,7 +134,7 @@ describe("SkillFrontMatterValues.rewrite（表单值重写 front matter，core �
     it("替换既有 name/description，保留其余键与正文", () => {
         const source =
             "---\nname: old-name\ndescription: 旧描述\nextra: 保留\n---\n\n正文。\n";
-        const out = SkillFrontMatterValues.rewrite(source, {
+        const out = DefaultSkillDocService.readFrontMatterValues(source, {
             name: "new-name",
             description: "含: 冒号的描述",
         });
@@ -143,7 +143,7 @@ describe("SkillFrontMatterValues.rewrite（表单值重写 front matter，core �
 
     it("缺失 name/description 键时补全", () => {
         const source = "---\nname: old\n---\n\n正文。\n";
-        const out = SkillFrontMatterValues.rewrite(source, {
+        const out = DefaultSkillDocService.readFrontMatterValues(source, {
             name: "old",
             description: "新描述",
         });
@@ -152,7 +152,7 @@ describe("SkillFrontMatterValues.rewrite（表单值重写 front matter，core �
     });
 
     it("无 front matter 块时前置补一个", () => {
-        const out = SkillFrontMatterValues.rewrite("只有正文。\n", {
+        const out = DefaultSkillDocService.readFrontMatterValues("只有正文。\n", {
             name: "n",
             description: "d",
         });

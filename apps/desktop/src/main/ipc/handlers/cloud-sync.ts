@@ -1,8 +1,8 @@
 /**
  * 云同步 IPC 处理器：配置、测试连接、Pull/Push。
  */
-import { ABORT_KEY, type AbortScope } from "@novel-master/core/abort";
-import { AppError, type Outcome } from "@novel-master/core/errors";
+import { ABORT_KEY, type AbortScope } from "@novel-master/core/model/abort";
+import { AppError, type Outcome } from "@novel-master/core/common";
 import type {
     CloudSyncConfigDto,
     CloudSyncLocalStatusDto,
@@ -18,7 +18,7 @@ import { maintenanceBusy } from "../../services/db-maintenance-busy.js";
 import { FormatIpcError } from "../ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
 import { RunScope } from "../run-scope.js";
-import { LogFactory } from "@novel-master/core/log";
+import { LogFactory } from "@novel-master/core/common";
 
 const log = LogFactory.create("desktop.ipc.cloud-sync");
 

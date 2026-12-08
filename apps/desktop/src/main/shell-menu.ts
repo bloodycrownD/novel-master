@@ -2,7 +2,7 @@
  * Application menu (accelerators + popup submenus for in-window menubar on Windows/Linux).
  */
 import { app, BrowserWindow, Menu, dialog, type MenuItemConstructorOptions } from "electron";
-import { LogFactory } from "@novel-master/core/log";
+import { LogFactory } from "@novel-master/core/common";
 import type { ShellMenuId } from "../../shared/ipc-types.js";
 import { DesktopDiagnostics } from "./log/desktop-diagnostics.js";
 import { coreT } from "../../shared/logic/core-i18n.js";

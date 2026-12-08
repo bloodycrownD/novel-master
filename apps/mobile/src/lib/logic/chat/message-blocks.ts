@@ -1,11 +1,11 @@
 /**
  * Message block parsing and tool_use / tool_result pairing for chat UI.
  */
-import {type ChatMessageData, type ContentBlock, type MessageAttachment, type ToolResultBlock, type ToolUseBlock} from '@novel-master/core/chat';
-import {ToolResultBlock as CoreToolResultBlock} from '@novel-master/core';
+import {type ChatMessageData, type ContentBlock, type MessageAttachment, type ToolResultBlock, type ToolUseBlock} from '@novel-master/core/model/chat';
+import {ToolResultBlock as CoreToolResultBlock} from '@novel-master/core/factory';
 
-import {SkillToolRefResolver, VfsToolFilePath} from '@novel-master/core/chat';
-import type {SkillToolRef} from '@novel-master/core/chat';
+import {ChatParts} from '@novel-master/core/service/chat';
+import type {SkillToolRef} from '@novel-master/core/model/chat';
 import {Text} from '@novel-master/core/common';
 import {coreT} from '@/i18n/core';
 import type {TranscriptRow} from '../../../lib/logic/chat/ChatTranscriptBridge';
@@ -52,8 +52,8 @@ export interface BuildChatListItemsOptions {
     readonly pendingSubagentSessions?: ReadonlyMap<string, string>;
 }
 
-// nm-style: keep-public — 工具卡片摘要单源在 core（`domain/chat/presentation/tool-summary.ts` 的 ToolSummary），本文件只保留入口名给 ToolCallCard。
-export {ToolSummary} from '@novel-master/core/chat';
+// nm-style: keep-public — 工具卡片摘要单源在 core（ChatPresentationService，§4-32 H1 服务转调），本文件只保留入口名给 ToolCallCard。
+export {ChatPresentationService} from '@novel-master/core/service/chat';
 
 export namespace MessageBlocks {
     function blocksForMessage(message: ChatMessageData): readonly ContentBlock[] {
@@ -252,7 +252,7 @@ export namespace MessageBlocks {
 
     /** 工具卡片可打开的逻辑文件路径；不可打开时返回 undefined。 */
     export function vfsToolFilePath(tool: ToolCallView): string | undefined {
-        return VfsToolFilePath.resolve(tool.name, tool.input);
+        return ChatParts.resolveVfsToolFilePath(tool.name, tool.input);
     }
 
     /**
@@ -263,7 +263,7 @@ export namespace MessageBlocks {
     // prettier-ignore
     export function skillToolRef(tool: ToolCallView, projectId?: string): SkillToolRef | undefined {
         if (tool.skillRef != null) return tool.skillRef;
-        return SkillToolRefResolver.fromInput(tool.name, tool.input, projectId);
+        return ChatParts.parseSkillToolRef(tool.name, tool.input, projectId);
     }
 
     /** Flattens session messages into chat bubbles (tool_use embedded on assistant rows). */

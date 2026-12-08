@@ -2,7 +2,7 @@
  * IPC handlers for app metadata and GitHub release update checks (main-process fetch).
  */
 
-import { AppError, Result } from "@novel-master/core/errors";
+import { AppError, Result } from "@novel-master/core/common";
 import type { UpdateCheckData } from "@novel-master/core/common";
 import { FormatIpcError } from "../format-ipc-error.js";
 import type {

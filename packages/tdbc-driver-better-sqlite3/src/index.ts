@@ -4,7 +4,7 @@
  * @module tdbc-driver-better-sqlite3
  */
 
-import { TdbcRegistry } from "@novel-master/core";
+import { TdbcRegistry } from "@novel-master/core/driver/tdbc";
 import { BetterSqlite3Driver } from "./driver.js";
 
 export { BetterSqlite3Connection } from "./connection.js";

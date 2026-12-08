@@ -13,8 +13,10 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/agent';
-import {AGENT_LIST_LABELS} from '@novel-master/core/stored-config-validity';
+import {DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/model/agent';
+import {agentStoredConfigService} from '@novel-master/core/service/agent';
+
+const AGENT_LIST_LABELS = agentStoredConfigService.agentListLabels;
 import {coreT} from '@/i18n/core';
 import {UiHost} from './helpers/ui-test-utils';
 

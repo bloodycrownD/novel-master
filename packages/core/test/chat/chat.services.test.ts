@@ -2,11 +2,11 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap, rejectsErr, unwrapErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  type Row, type TdbcConnection  } from "@novel-master/core";
+import { type Row, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 
-import {  type MessageContent  } from "@novel-master/core/chat";
-import {  TextBlocks  } from "@novel-master/core/chat";
-import {  type SessionService  } from "@novel-master/core/chat";
+import { type MessageContent } from "@novel-master/core/model/chat";
+import { TextBlocks } from "@novel-master/core/model/chat";
+import { type SessionService } from "@novel-master/core/service/chat";
 import {  ChatServiceFactory  } from "@novel-master/core/factory";
 import {  SqliteSessionRepository  } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
@@ -426,6 +426,40 @@ describe("Chat services", () => {
 
         await svfs.write(notePath, "mutated", { versionCheck: false });
         assert.equal(unwrap(await copyVfs.read(`${sessionWorkplaceRoot(project.id, copy.id)}/note.md`)).content, "body");
+    });
+
+    // 应用侧 schedulePurge 注入已收进核心删除事务（layer-exports §4-03）：
+    // 两个删除事务体在标记完成后 Maintenance.schedule(tx, "purge-deleted")，
+    // 调度器 setImmediate 脱离调用栈——事务提交后自动跑，无需应用或测试再安排。
+    it("session/project delete 事务提交后自动安排 purge-deleted", async () => {
+        const ctx = getNovelMasterTestContext();
+        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
+        const session = unwrap(await ctx.sessions.create(project.id));
+        const assistant = unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("checkpoint")));
+        await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1", {
+            versionCheck: false,
+        });
+        unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
+        const checkpointRepo = new SqliteMessageCheckpointRepository(ctx.conn);
+
+        unwrap(await ctx.sessions.delete([session.id]));
+        // 不手动 runOne：等 delete 事务回调内安排的任务在提交后自己跑完。
+        for (let i = 0; i < 200 && await checkpointRepo.hasCheckpoint(session.id, assistant.id); i++) {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+        assert.equal(await checkpointRepo.hasCheckpoint(session.id, assistant.id), false, "会话删除事务提交后自动安排的 purge 已清掉 checkpoint");
+        await assertNoSessionFsData(ctx.conn, session.id);
+
+        // 项目删除事务体同样提交后自动安排（级联清项目下会话数据）。
+        const project2 = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
+        const session2 = unwrap(await ctx.sessions.create(project2.id));
+        const msg2 = unwrap(await ctx.messages.append(session2.id, "assistant", TextBlocks.of("checkpoint")));
+        unwrap(await ctx.messageCheckpoint.capture(session2.id, project2.id, msg2.id));
+        unwrap(await ctx.projects.delete([project2.id]));
+        for (let i = 0; i < 200 && await checkpointRepo.hasCheckpoint(session2.id, msg2.id); i++) {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+        assert.equal(await checkpointRepo.hasCheckpoint(session2.id, msg2.id), false, "项目删除事务提交后自动安排的 purge 已级联清掉 checkpoint");
     });
 
     it("session delete 标记后数据保留，purgeDeleted 清掉 checkpoint", async () => {

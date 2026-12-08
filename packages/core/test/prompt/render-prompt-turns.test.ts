@@ -3,7 +3,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  readFileSync  } from "node:fs";
 import {  join  } from "node:path";
 import {  describe, it  } from "node:test";
-import {  TextBlocks, type ChatMessageData, type  ContentBlock  } from "@novel-master/core/chat";
+import { TextBlocks, type ChatMessageData, type  ContentBlock } from "@novel-master/core/model/chat";
 import {  UserMessageFormatter  } from "../../src/internal/domain/component/chat/prompt/user-message-formatter.js";
 import {  AttachmentXmlCodec  } from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {  tCore  } from "../helpers/core-i18n.js";
@@ -13,7 +13,9 @@ const summaryOf = (m: unknown) => tCore(m as Parameters<typeof tCore>[0]);
 const metaOf = (parts: readonly unknown[]) => parts.map((m) => summaryOf(m)).join(" · ");
 import {  UserVfsActionXml  } from "@/internal/domain/component/vfs/user-vfs-action-xml.js";
 
-import {  PromptBuilder, MessageBodyText, type AgentPromptLayout, type  PromptPreviewTurn, type  PromptRenderContext, type  PromptToolGroupCardData  } from "@novel-master/core/prompt";
+import { type AgentPromptLayout, type  PromptPreviewTurn, type  PromptRenderContext, type  PromptToolGroupCardData } from "@novel-master/core/model/prompt"
+import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
+import { MessageBodyText } from "@/internal/domain/component/chat/content/message-body-text.js";
 import {  type PromptTurnCardData  } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
 
 const fixedNow = new Date(2026, 4, 24, 9, 0, 0);

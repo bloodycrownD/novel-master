@@ -4,42 +4,37 @@
  * @module lib/manager/runtime.port
  */
 
-import type {
-    PersistentPreferences,
-    PersistentState,
-    TdbcConnection,
-} from '@novel-master/core';
-import type {AbortRegistry, AgentAbortRegistry} from '@novel-master/core/abort';
-import type {AgentRegistryService} from '@novel-master/core/agent';
+import type {PersistentPreferences} from '@novel-master/core/service/persistent-preferences';
+import type {PersistentState} from '@novel-master/core/service/persistent-state';
+import type {TdbcConnection} from '@novel-master/core/driver/tdbc';
+import type {AbortRegistry, AgentAbortRegistry} from '@novel-master/core/model/abort';
+import type {AgentRegistryService} from '@novel-master/core/service/agent';
 import type {AgentServiceFactory, MessageCheckpointFactory, ProviderServiceFactory} from '@novel-master/core/factory';
 import type {
-    MessageRuntimeSlice,
+    MessageRuntimeService,
     MessageTranscriptEffectsService,
     ProjectService,
-    SessionRuntimeSlice,
+    SessionRuntimeService,
     UsageStatsService,
     UserVfsTurnService,
-} from '@novel-master/core/chat';
+} from '@novel-master/core/service/chat';
 import type {
     CompactionConditionEvaluator,
     CompactionConditionsStore,
-} from '@novel-master/core/compaction';
-import type {SimpleEventBus} from '@novel-master/core/events';
-import type {SecretStore} from '@novel-master/core/sksp';
-import type {
-    ProviderModelService,
-    ProviderService,
-    ProviderServiceBundle,
-} from '@novel-master/core/provider';
-import type {TokenizerFamilyRegistry} from '@novel-master/core/tokenizer';
-import type {SmartSortRuleService} from '@novel-master/core/smart-sort-rule';
-import type {SessionFsService} from '@novel-master/core/session-fs';
-import type {VfsIoService, VfsService} from '@novel-master/core/vfs';
-import type {WorkplaceService} from '@novel-master/core/workplace';
-import type {KkvService} from '@novel-master/core/kkv';
-import type {SessionKkvService} from '@novel-master/core/session-kkv';
-import type {SkillService} from '@novel-master/core/skills';
-import type {SearchConfigStore} from '@novel-master/core';
+} from '@novel-master/core/service/compaction-conditions';
+import type {SimpleEventBus} from '@novel-master/core/common';
+import type {SecretStore} from '@novel-master/core/driver/sksp';
+import type {ProviderModelService, ProviderService} from '@novel-master/core/service/provider';
+import type {ProviderServiceBundle} from '@novel-master/core/factory';
+import type {TokenizerFamilyRegistry} from '@novel-master/core/driver/nmtp';
+import type {SmartSortRuleService} from '@novel-master/core/service/smart-sort-rule';
+import type {SessionFsService} from '@novel-master/core/service/session-fs';
+import type {VfsIoService, VfsService} from '@novel-master/core/service/vfs';
+import type {WorkplaceService} from '@novel-master/core/service/workplace';
+import type {KkvService} from '@novel-master/core/service/kkv';
+import type {SessionKkvService} from '@novel-master/core/service/session-kkv';
+import type {SkillService} from '@novel-master/core/service/skills';
+import type {SearchConfigStore} from '@novel-master/core/model/search';
 import type {McpRuntimeSlice} from '@/lib/manager/mcp-runtime.port';
 import type {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
 
@@ -53,8 +48,8 @@ export interface MobileNovelMasterRuntime {
     /** 会话级规则快照 / file_cache；Agent write upsert 与常驻工作区共用。 */
     readonly sessionKkv: SessionKkvService;
     readonly projects: ProjectService;
-    readonly sessions: SessionRuntimeSlice;
-    readonly messages: MessageRuntimeSlice;
+    readonly sessions: SessionRuntimeService;
+    readonly messages: MessageRuntimeService;
     /** Token 用量统计聚合（天/小时桶、汇总、分模型）。 */
     readonly usageStats: UsageStatsService;
     /** tail 截断 / 置位消息 transcript（不 capture worktree 块；hide/show 直连 messages）。 */

@@ -1,11 +1,11 @@
 /**
  * Prompt IPC handlers — real prompt preview turns, chat token label, agent meta.
  */
-import { AgentProjectResolver, AGENT_RUN_RESOLVE_KEYS } from "@novel-master/core/agent";
-import { type AppError } from "@novel-master/core/errors";
-import { SavedModelDisplayName } from "@novel-master/core/provider";
-import { PromptPreviewTurns } from "@novel-master/core/prompt";
-import { Result } from "@novel-master/core/errors";
+import { agentRulesService, AGENT_RUN_RESOLVE_KEYS } from "@novel-master/core/service/agent";
+import { type AppError } from "@novel-master/core/common";
+import { SavedModelDisplayName } from "@novel-master/core/model/provider";
+import { PromptService } from "@novel-master/core/service/prompt";
+import { Result } from "@novel-master/core/common";
 import type {
     IpcResult,
     PromptAgentMetaResponse,
@@ -48,7 +48,7 @@ export const Prompt = {
                             inputJson: card.inputJson,
                             // 保结构截大 key 的预览在 main 侧算好下发（renderer 不引
                             // core 运行时——这条 import 会把 zod 等整图拖进沙箱 bundle）。
-                            inputPreview: PromptPreviewTurns.formatToolUsePreviewJson(card.inputJson),
+                            inputPreview: PromptService.formatToolUsePreviewJson(card.inputJson),
                             result: card.result,
                             status: card.status,
                             parallel: card.parallel,
@@ -95,7 +95,7 @@ export const Prompt = {
             const built = await DesktopRuntimeSingleton.get();
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const resolved = await AgentProjectResolver.resolve(rt, req.projectId, req.sessionId);
+            const resolved = await agentRulesService.resolveForProject(rt, req.projectId, req.sessionId);
             // resolve 已知失败沿 Result 到达（错误通道迁移四期），就地归一（错误通道
             // 迁移七期）：resolve keys → source:'none'（T-C2 口径不变），其余沿 Result
             // 上行交 toIpcResult 转码。
@@ -153,28 +153,28 @@ export const Prompt = {
 // core 侧加字段而 DTO 未跟时，下列导出 const 构造 {} 编译红（TS2741：差集键 missing）
 type CoreGroupParityCheck = Record<
     Exclude<
-        keyof import("@novel-master/core/prompt").PromptToolGroupCardData,
+        keyof import("@novel-master/core/model/prompt").PromptToolGroupCardData,
         keyof PromptToolGroupDto
     >,
     never
 >;
 type CoreTextParityCheck = Record<
     Exclude<
-        keyof import("@novel-master/core/prompt").PromptTextCardData,
+        keyof import("@novel-master/core/model/prompt").PromptTextCardData,
         keyof PromptTextCardDto
     >,
     never
 >;
 type CoreWorkplaceParityCheck = Record<
     Exclude<
-        keyof import("@novel-master/core/prompt").PromptWorkplaceCardData,
+        keyof import("@novel-master/core/model/prompt").PromptWorkplaceCardData,
         keyof import("../../../../shared/ipc-types.js").PromptWorkplaceDto
     >,
     never
 >;
 type CoreWorkplaceFileParityCheck = Record<
     Exclude<
-        keyof import("@novel-master/core/prompt").PromptWorkplaceFileCardData,
+        keyof import("@novel-master/core/model/prompt").PromptWorkplaceFileCardData,
         keyof import("../../../../shared/ipc-types.js").PromptWorkplaceFileDto
     >,
     never

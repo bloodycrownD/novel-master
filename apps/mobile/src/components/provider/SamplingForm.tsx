@@ -4,9 +4,9 @@
  * 打开开关时（该协议还没有已保存参数）把协议默认值整体写成显式值，关闭开关则关掉自定义采样。
  */
 import React from 'react';
-import {type LlmProtocolKind} from '@novel-master/core/llm-protocol';
-import {ANTHROPIC_SAMPLING_DEFAULTS, GEMINI_SAMPLING_DEFAULTS, OPENAI_SAMPLING_DEFAULTS, ProtocolSamplingDefaults, type ModelSamplingParams} from '@novel-master/core/provider';
-import type {Result} from '@novel-master/core/errors';
+import {type LlmProtocolKind} from '@novel-master/core/driver/llm-protocol';
+import {ANTHROPIC_SAMPLING_DEFAULTS, GEMINI_SAMPLING_DEFAULTS, OPENAI_SAMPLING_DEFAULTS, ProtocolSamplingDefaults, type ModelSamplingParams} from '@novel-master/core/model/provider';
+import type {Result} from '@novel-master/core/common';
 import {PreferenceStepperRow} from '@/ui/preference-row/PreferenceStepperRow';
 import {PreferenceSwitchRow} from '@/ui/preference-row/PreferenceSwitchRow';
 import {coreT} from '@/i18n/core';

@@ -16,9 +16,9 @@
  */
 
 import {Path} from '@novel-master/core/common';
-import {ChatLinkResolver} from '@novel-master/core/chat';
-import type {AppError, Result} from '@novel-master/core/errors';
-import type {VfsListEntry} from '@novel-master/core/vfs';
+import {ChatParts} from '@novel-master/core/service/chat';
+import type {AppError, Result} from '@novel-master/core/common';
+import type {VfsListEntry} from '@novel-master/core/model/vfs';
 
 /** 探测所需的最小 VFS 面（VfsService.list 的结构子集，测试可直传 stub）。 */
 export type ChatLinkProbeVfs = {
@@ -39,11 +39,11 @@ export const ChatLinkNav = {
    */
     resolveChatLinkIntent: async (href: string, deps: {vfs: ChatLinkProbeVfs | null; sessionRoot: string | null; projectRoot: string | null}): Promise<ChatLinkOpenIntent> => {
         const trimmed = href.trim();
-        if (ChatLinkResolver.isHttp(trimmed)) {
+        if (ChatParts.isHttpChatLink(trimmed)) {
             return {kind: 'external', url: trimmed};
         }
         // mailto 及其它 scheme、非法序列、纯锚点等均为 null → 维持现状无动作
-        const target = ChatLinkResolver.resolve(trimmed);
+        const target = ChatParts.resolveChatLink(trimmed);
         if (target == null) {
             return {kind: 'none'};
         }

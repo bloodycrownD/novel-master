@@ -1,7 +1,7 @@
 import { GetObjectCommand, HeadObjectCommand, NotFound, PutObjectCommand, S3Client, type S3ClientConfig } from "@aws-sdk/client-s3";
-import { AppError } from "@novel-master/core/errors";
-import { Result } from "@novel-master/core/errors";
-import type { ObjectStoragePort } from "@novel-master/core";
+import { AppError } from "@novel-master/core/common";
+import { Result } from "@novel-master/core/common";
+import type { ObjectStoragePort } from "@novel-master/core/driver/cloud-sync";
 import type { S3StorageConfig } from "./s3-config.js";
 import type { FileSystemPort } from "./ports/file-system.port.js";
 

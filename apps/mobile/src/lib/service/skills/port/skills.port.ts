@@ -8,11 +8,13 @@
  * 统一路径模型：技能目录在单树上的绝对前缀 `/meta/skills/{name}`（global）与
  * `/projects/{pid}/meta/skills/{name}`（project），域归属由路径本身编码。
  */
-import type {LongTaskHooks} from '@novel-master/core/abort';
-import type {ChatProject, ProjectService} from '@novel-master/core/chat';
-import type {AppError, Outcome, Result} from '@novel-master/core/errors';
-import type {SkillService, EffectiveSkill, SkillDomain, SkillListScope, SkillListItem, SkillLocation, SkillMoveTarget} from '@novel-master/core/skills';
-import type {VfsImportOutcome, VfsImportRequest, VfsIoService, VfsService} from '@novel-master/core/vfs';
+import type {LongTaskHooks} from '@novel-master/core/model/abort';
+import type {ChatProject} from '@novel-master/core/model/chat';
+import type {ProjectService} from '@novel-master/core/service/chat';
+import type {AppError, Outcome, Result} from '@novel-master/core/common';
+import type {SkillService, SkillListScope, SkillListItem, SkillLocation, SkillMoveTarget} from '@novel-master/core/service/skills';
+import type {EffectiveSkill, SkillDomain} from '@novel-master/core/model/skills';
+import type {VfsImportOutcome, VfsImportRequest, VfsIoService, VfsService} from '@novel-master/core/service/vfs';
 import type {VfsServiceHandle} from '@/lib/service/files/files.service';
 
 /** writeSkillFile 参数（核心包桶文件未导出该类型，按原字段形状内联）。 */

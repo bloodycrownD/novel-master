@@ -10,6 +10,7 @@ import type { AbortScope } from "@/internal/domain/component/abort/abort-scope.j
 import type { ModelSuggestion } from "@/internal/domain/model/provider/model-suggestion.js";
 import type { SavedModel } from "@/internal/domain/model/provider/saved-model.js";
 import type { SavedModelSettingsPatch } from "@/internal/domain/model/provider/saved-model-settings.js";
+import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
 import type { TokenizerOverride } from "@/internal/domain/model/tokenizer/tokenizer-override.js";
 import type { AppError } from "@/internal/errors/app-error.js";
 import type { Result } from "@/internal/errors/either.js";
@@ -53,4 +54,8 @@ export interface ProviderModelService {
     getSavedById(savedModelId: string): Promise<Result<SavedModel | null, AppError>>;
     getContextWindow(savedModelId: string): Promise<Result<number | null, AppError>>;
     getTokenCounterMode(savedModelId: string): Promise<Result<TokenizerOverride, AppError>>;
+    /** per-model token counter 模式解析（savedModelId 缺省/未知收 "auto"；读口失败沿 Result.err 透传）。 */
+    resolveTokenCounterMode(savedModelId: string | null | undefined): Promise<Result<TokenizerOverride, AppError>>;
+    /** UUID saved model id 校验（拒 legacy 路径并确保 DB 行存在；错误码 PROVIDER_INVALID_SAVED_MODEL_ID 不变）。 */
+    assertSavedModelUuid(savedModelId: string, savedModels: SavedModelRepository): Promise<Result<SavedModel, AppError>>;
 }

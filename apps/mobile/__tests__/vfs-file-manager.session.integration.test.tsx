@@ -207,7 +207,7 @@ import {VfsIoRepository} from '@/lib/repository/impl/vfs-io.repository'
 import {VfsFileManager} from '../src/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 import {coreT} from '@/i18n/core';
-import {AppError} from '@novel-master/core/errors';
+import {AppError} from '@novel-master/core/common';
 import {Path} from '@novel-master/core/common';
 import {openPopoverMenu, popoverCard, popoverItemLabels} from './helpers/ui-test-utils';
 

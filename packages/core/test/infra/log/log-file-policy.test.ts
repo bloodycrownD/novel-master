@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  LogFilePolicy  } from "@novel-master/core/log";
-import type { LogFileEntry } from "@novel-master/core/log";
+import { LogFilePolicy } from "@novel-master/core/common";
+import type { LogFileEntry } from "@novel-master/core/common";
 
 const MB = 1024 * 1024;
 const NOW = new Date(2026, 10, 7, 9, 8, 7); // 本地时间 2026-11-07 09:08:07

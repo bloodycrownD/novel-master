@@ -32,8 +32,9 @@ import type {
     McpToolListRequest,
     McpToolRowDto,
 } from "../../../../shared/ipc-types.js";
-import { MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, McpSecretRefs, McpServerRename, McpServerConfigOps, type McpAuthConfig, type McpServerConfig, type McpServerStatus, type McpTransportConfig } from "@novel-master/core/mcp";
-import { AppError } from "@novel-master/core/errors";
+import { type McpServerConfig, type McpServerStatus } from "@novel-master/core/model/mcp";
+import { DefaultMcpConfigService } from "@novel-master/core/service/mcp";
+import { AppError } from "@novel-master/core/common";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { FormatIpcError } from "../ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
@@ -107,33 +108,18 @@ export namespace Mcp {
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
             const id = req.id.trim();
-            if (!McpServerConfigOps.isValidId(id)) return { ok: false, error: FormatIpcError.format(new AppError("INFRA_VALIDATION_FAILED", { detail: "ID 只能使用英文字母、数字和下划线" })) };
+            if (!DefaultMcpConfigService.isValidId(id)) return { ok: false, error: FormatIpcError.format(new AppError("INFRA_VALIDATION_FAILED", { detail: "ID 只能使用英文字母、数字和下划线" })) };
             const url = req.url?.trim() ?? "";
             if (req.transportType !== "stdio" && !/^https?:\/\//i.test(url)) return { ok: false, error: FormatIpcError.format(new AppError("INFRA_VALIDATION_FAILED", { detail: "URL 必须以 http:// 或 https:// 开头" })) };
-            let transport: McpTransportConfig;
-            if (req.transportType === "stdio") {
-                transport = { type: "stdio" };
-            } else if (req.transportType === "sse") {
-                transport = { type: "sse", url };
-            } else {
-                transport = { type: "http", url };
-            }
-            let auth: McpAuthConfig;
-            if (req.authType === "oauth") {
-                auth = { type: "oauth" };
-            } else if (req.authType === "bearer") {
-                auth = { type: "bearer", secretRef: McpSecretRefs.bearer(id) };
-            } else {
-                auth = { type: "none" };
-            }
-            const config: McpServerConfig = {
+            const config: McpServerConfig = DefaultMcpConfigService.normalizeServerConfig({
                 id,
                 description: req.description.trim(),
-                enabled: req.enabled !== false,
-                transport,
-                timeoutMs: req.timeoutMs != null && Number.isFinite(req.timeoutMs) && req.timeoutMs > 0 ? Math.max(MCP_MIN_TIMEOUT_MS, Math.trunc(req.timeoutMs)) : MCP_DEFAULT_TIMEOUT_MS,
-                auth,
-            };
+                enabled: req.enabled,
+                transportType: req.transportType,
+                url,
+                authType: req.authType,
+                timeoutMs: req.timeoutMs,
+            });
             const previousId = req.previousId?.trim();
             // bearer 明文：undefined=保留、空串=清除、非空=覆盖（SKSP 直写，SecretStore 无 Result 通道、失败以 throw 收进 catch）。
             // 写入时机：新建在 create 成功之后（撞名被拒时不覆盖已有同名 server 的密钥）；
@@ -141,8 +127,8 @@ export namespace Mcp {
             // 原地编辑保持先写后 save。
             const writeBearer = async (): Promise<void> => {
                 if (req.authType !== "bearer" || req.bearerToken == null) return;
-                if (req.bearerToken === "") await rt.secretStore.delete(McpSecretRefs.bearer(id));
-                else await rt.secretStore.set(McpSecretRefs.bearer(id), req.bearerToken);
+                if (req.bearerToken === "") await rt.secretStore.delete(DefaultMcpConfigService.buildSecretRef("bearer", id));
+                else await rt.secretStore.set(DefaultMcpConfigService.buildSecretRef("bearer", id), req.bearerToken);
             };
             let oauthMigrated: boolean | undefined;
             if (req.create === true) {
@@ -153,7 +139,7 @@ export namespace Mcp {
                 // 换 ID：core 统一编排（rename（SKSP 密钥迁新 ref、配置原位替换、清旧 ref）
                 // → afterRename 写用户新填的 bearer），任一步失败按旧配置改回旧 ID，
                 // 不留「密钥改了一半」的状态。
-                const renamed = await McpServerRename.withAfterStep({ configStore: rt.mcpConfig }, previousId, config, writeBearer);
+                const renamed = await DefaultMcpConfigService.renameServer({ configStore: rt.mcpConfig }, previousId, config, writeBearer);
                 if (!renamed.ok) return { ok: false, error: FormatIpcError.format(renamed.error) };
                 oauthMigrated = renamed.value.oauthMigrated;
                 rt.mcp.connectionManager.invalidate(previousId);
@@ -298,7 +284,7 @@ export namespace Mcp {
             if (!configs.ok) return { ok: false, error: FormatIpcError.format(configs.error) };
             // SKSP oauth 键的容错解析（缺失 / 损坏 JSON 按未授权）就地展开在 map 回调里。
             const entries = await Promise.all(configs.value.filter((config) => config.auth.type === "oauth").map(async (config) => {
-                const raw = await rt.secretStore.get(McpSecretRefs.oauth(config.id));
+                const raw = await rt.secretStore.get(DefaultMcpConfigService.buildSecretRef("oauth", config.id));
                 let authorized = false;
                 if (raw != null) {
                     try {

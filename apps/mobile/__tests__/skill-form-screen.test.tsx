@@ -20,8 +20,8 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import type {SkillListItem} from '@novel-master/core/skills';
-import {AppError} from '@novel-master/core/errors';
+import type {SkillListItem} from '@novel-master/core/service/skills';
+import {AppError} from '@novel-master/core/common';
 import {skillImportSlot, type SkillImportPayload} from '@/lib/hooks/skills/skill-import-callback';
 import {coreT} from '@/i18n/core';
 import {PreferenceSegmentRow} from '@/ui/preference-row/PreferenceSegmentRow';

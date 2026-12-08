@@ -6,9 +6,9 @@ import {
     type TokenLabelOptions,
 } from '@/lib/service/chat/chat-prompt-tokens.service';
 // 取消哨兵类型已归属 core（tokenizer-convergence）：服务与测试用同一份类，
-// instanceof 判定才成立。本套件 mock 了 '@novel-master/core/tokenizer'，但 mock
+// instanceof 判定才成立。本套件 mock 了 '@novel-master/core/service/tokenizer'，但 mock
 // 是 requireActual 展开——真身类可达。
-import {TokenCountCancelledError} from '@novel-master/core/tokenizer';
+import {TokenCountCancelledError} from '@novel-master/core/driver/nmtp';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 const mockResolvePromptTokensWithBackfill = jest.fn();
@@ -42,13 +42,13 @@ const mockFamilyCountText = jest.fn(async (text: string) => ({
 // 读口薄壳 PromptTokens 已退役（CR r2 finding 1：单行转手 + rawMessages 弃参）：
 // CurrentPromptTokens.resolve / serializePromptLlmInput 迁到 tokenizer 直映出口，
 // TokenCounterMode.resolveForModel 留在 provider——mock 随归属拆开。
-jest.mock('@novel-master/core/tokenizer', () => ({
-    ...jest.requireActual('@novel-master/core/tokenizer'),
+jest.mock('@novel-master/core/service/tokenizer', () => ({
+    ...jest.requireActual('@novel-master/core/service/tokenizer'),
     // 错误通道迁移二期：core 读口改走 Outcome（completed/failed/cancelled/replaced），
     // 不再抛弃权哨兵（PromptTokenResolveBailedError 随之退役，无需在 mock 里复刻）。
     // 桩仍按裸结果配置，这里统一包成 completed——弃权/失败用 kind 直返或 reject 表达。
     CurrentPromptTokens: {
-        ...jest.requireActual('@novel-master/core/tokenizer').CurrentPromptTokens,
+        ...jest.requireActual('@novel-master/core/service/tokenizer').CurrentPromptTokens,
         resolve: async (...args: unknown[]) => {
             const value = await mockResolvePromptTokensWithBackfill(...args);
             if (value != null && typeof value === 'object' && 'tokenCount' in value) {
@@ -62,12 +62,12 @@ jest.mock('@novel-master/core/tokenizer', () => ({
         value: await mockSerializePromptLlmInput(...args),
     }),
 }));
-jest.mock('@novel-master/core/provider', () => ({
-    ...jest.requireActual('@novel-master/core/provider'),
+jest.mock('@novel-master/core/service/provider', () => ({
+    ...jest.requireActual('@novel-master/core/service/provider'),
     // 端口走 Result 通道（错误通道迁移）：桩仍按裸结果配置，出口统一包成
     // ok——被测服务的 `!counterMode.ok` / `!serialized.ok` 解包面保持原样。
     TokenCounterMode: {
-        ...jest.requireActual('@novel-master/core/provider').TokenCounterMode,
+        ...jest.requireActual('@novel-master/core/service/provider').TokenCounterMode,
         resolveForModel: async (...args: unknown[]) => ({
             ok: true as const,
             value: await mockResolveTokenCounterModeForModel(...args),
@@ -75,14 +75,9 @@ jest.mock('@novel-master/core/provider', () => ({
     },
 }));
 
-jest.mock('@novel-master/core/prompt', () => ({
-    ...jest.requireActual('@novel-master/core/prompt'),
-    MessageBodyText: {
-        ...jest.requireActual('@novel-master/core/prompt').MessageBodyText,
-        fromBlocks: () => 'hello',
-    },
-}));
-
+// prompt 六零件归位（§4-70~75）：被测服务的正文提取改走 PromptService.extractBodyText
+// 转调（fallback 计数吃真实提取的文本），原 MessageBodyText.fromBlocks 桩随直连
+// 退役一并撤除——出口 mock 块已无桩可立，整体删除保持真实实现。
 jest.mock('@/lib/service/chat/session-prompt-input.service', () => {
     const legacy = {
     buildSessionPromptInputAdapter: (...args: unknown[]) =>

@@ -9,9 +9,9 @@
  *   创建完成后进详情页再设置。
  */
 import React, {useState} from 'react';
-import type {LlmProtocolKind} from '@novel-master/core/llm-protocol';
-import type {Result} from '@novel-master/core/errors';
-import type {LlmProvider} from '@novel-master/core/provider';
+import type {LlmProtocolKind} from '@novel-master/core/driver/llm-protocol';
+import type {Result} from '@novel-master/core/common';
+import type {LlmProvider} from '@novel-master/core/model/provider';
 import {coreT} from '@/i18n/core';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceGroupHeader} from '@/ui/preference-row/PreferenceGroupHeader';

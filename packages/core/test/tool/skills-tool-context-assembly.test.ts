@@ -23,7 +23,7 @@ import type {
 import type {
     SkillService,
 } from "../../src/api/service/skills/port/skill.port.js";
-import {  AgentTurnRunner  } from "../../src/api/service/agent/impl/run-agent-turn.service.js";
+import {  AgentTurnService  } from "../../src/api/service/agent/impl/run-agent-turn.service.js";
 import {  AgentTools  } from "../../src/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 import type { AgentDefinition } from "../../src/internal/domain/model/agent/agent-definition.js";
 
@@ -57,7 +57,7 @@ describe("assembleSkillsToolContext（主/子两装配点共用）", () => {
     }
 
     it("runtime.skills 缺省（未注入）时返回 undefined", async () => {
-        const r = await AgentTurnRunner.assembleSkillsToolContext({}, "p1", registryWithSkillOpt(false));
+        const r = await AgentTurnService.assembleSkillsToolContext({}, "p1", registryWithSkillOpt(false));
         assert.ok(r.ok);
         assert.equal(r.value, undefined);
     });
@@ -69,7 +69,7 @@ describe("assembleSkillsToolContext（主/子两装配点共用）", () => {
             effectiveSkills: async (): Promise<Result<EffectiveSkill[], AppError>> => Result.err(failure),
         };
         const runtime = { skills: () => svc };
-        const r = await AgentTurnRunner.assembleSkillsToolContext(runtime, "proj-9", registryWithSkillOpt(false));
+        const r = await AgentTurnService.assembleSkillsToolContext(runtime, "proj-9", registryWithSkillOpt(false));
         assert.ok(!r.ok);
         assert.equal(r.error, failure);
     });
@@ -77,7 +77,7 @@ describe("assembleSkillsToolContext（主/子两装配点共用）", () => {
     it("registry 含 skill 时预算 effective 清单并注入 projectId", async () => {
         const svc = spySkillService();
         const runtime = { skills: () => svc as SkillService };
-        const r = await AgentTurnRunner.assembleSkillsToolContext(
+        const r = await AgentTurnService.assembleSkillsToolContext(
             runtime,
             "proj-9",
             registryWithSkillOpt(false),
@@ -95,7 +95,7 @@ describe("assembleSkillsToolContext（主/子两装配点共用）", () => {
         const runtime = { skills: () => svc as SkillService };
         const registry = registryWithSkillOpt(true);
         assert.ok(!registry.list().includes(SKILL_TOOL_NAME));
-        const r = await AgentTurnRunner.assembleSkillsToolContext(runtime, "proj-9", registry);
+        const r = await AgentTurnService.assembleSkillsToolContext(runtime, "proj-9", registry);
         assert.ok(r.ok);
         assert.equal(r.value, undefined);
         assert.deepEqual(svc.calls, [], "deny 后不应调用 effectiveSkills");

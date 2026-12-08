@@ -97,7 +97,12 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     // agent 工厂：装配 agent 注册表管理器（裁定五下沉：结构满足端口，应用侧类型不变，
     // 白名单里的 impl 引用随门面消失删除）与 tokenizer/压缩的 retained 服务单例。
     "api/factory/agent/agent-service-factory.ts -> @/api/service/agent/port/agent-registry.port.js",
+    "api/factory/agent/agent-service-factory.ts -> @/api/service/agent/impl/run-agent-turn.service.js",
+    "api/factory/agent/agent-service-factory.ts -> @/api/service/agent/port/agent-turn.port.js",
     "api/factory/agent/agent-service-factory.ts -> @/api/service/tokenizer/impl/prompt-usage.service.js",
+    // tokenizer 工厂：增量计数器构造面（internal 构造体不记账）+ 用量读口服务单例（§4-90/91 装配边）。
+    "api/factory/tokenizer.ts -> @/api/service/tokenizer/impl/default-prompt-usage.service.js",
+    "api/factory/tokenizer.ts -> @/api/service/tokenizer/port/prompt-usage.port.js",
     "api/factory/agent/agent-service-factory.ts -> @/api/service/tokenizer/impl/last-prompt-usage.service.js",
     "api/factory/agent/agent-service-factory.ts -> @/api/service/compaction-conditions/impl/run-compaction.service.js",
     // chat 工厂：装配保留服务（project/usage-stats/transcript-effects/user-vfs-turn）与
@@ -139,6 +144,9 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/factory/smart-sort-rule/create-smart-sort-rule.service.ts -> @/api/service/smart-sort-rule/port/smart-sort-rule.port.js",
     // workplace 工厂：直接产出管理器实例（消费面声明在 model 层全量接口上），无 api/service 引用——
     // 本条占位注释说明其缺席是设计内；工厂若未来引 api/service 须在此登记。
+    // vfs 域段转出件（layer-exports）：统一 IO 实例本体住 service/vfs/impl，
+    // factory/vfs 转出它是装配出口（归位 §4-92 VfsRuntimeFactory 落位后同边）。
+    "api/factory/vfs.ts -> @/api/service/vfs/impl/vfs-io.service.js",
     // —— internal/bootstrap → api/factory（启动加载保留的装配边）——
     "internal/bootstrap/novel-master-bootstrap.ts -> @/api/factory/persistent-preferences/create-persistent-preferences.js",
     "internal/bootstrap/skills/seed-builtin-skills.ts -> @/api/factory/skills/create-skills-service.js",

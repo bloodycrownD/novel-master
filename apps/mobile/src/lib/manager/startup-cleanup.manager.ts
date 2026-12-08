@@ -5,8 +5,8 @@
  * 外段的 Maintenance.runAllAtStartup 含 purge-deleted 任务，启动时全跑一遍承接。
  * 任何一步失败只记录，不影响启动。
  */
-import {Result} from '@novel-master/core/errors';
-import {LogFactory} from '@novel-master/core/log';
+import {Result} from '@novel-master/core/common';
+import {LogFactory} from '@novel-master/core/common';
 import {AppImagePaths} from '@/lib/icons/app-image-paths';
 import type {FileIoPort} from '@/lib/repository/port/file-io.port';
 import type {SessionPort} from '@/lib/repository/port/session.port';

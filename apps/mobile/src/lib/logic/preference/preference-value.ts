@@ -1,4 +1,4 @@
-import type {Result} from '@novel-master/core/errors';
+import type {Result} from '@novel-master/core/common';
 
 /** 草稿模式（新建表单页）：value 是页面草稿，改了就回调，不落盘。 */
 export type DraftPreference<T> = {mode: 'draft'; value: T; onChange: (next: T) => void};

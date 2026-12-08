@@ -7,9 +7,9 @@
  * @module sqlite-secret-store
  */
 
-import type { TdbcConnection } from "@novel-master/core/tdbc";
-import { BaseSqliteSecretStore, type SecretStore } from "@novel-master/core/sksp";
-import { SkspNodeFactory } from "@novel-master/core/sksp-node";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+import { BaseSqliteSecretStore, type SecretStore } from "@novel-master/core/driver/sksp";
+import { SkspNodeFactory } from "@novel-master/core/driver/sksp-node";
 import { getOrCreateMasterKey } from "./keychain.js";
 
 const ALGO = "macos-keychain-aes-gcm-v1";

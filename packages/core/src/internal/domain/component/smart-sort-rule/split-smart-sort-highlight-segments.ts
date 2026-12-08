@@ -16,7 +16,7 @@
  */
 
 /** One highlight segment: a slice of the tested text + whether it matched. */
-interface SmartSortHighlightSegment {
+export interface SmartSortHighlightSegment {
     readonly text: string;
     readonly matched: boolean;
 }

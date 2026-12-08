@@ -5,7 +5,7 @@
  * `../port/updates.port.ts`。
  */
 import type {UpdateCheckData} from '@novel-master/core/common';
-import {type AppError, Result} from '@novel-master/core/errors';
+import {type AppError, Result} from '@novel-master/core/common';
 import {coreT} from '@/i18n/core';
 import {APP_UI_KEY_UPDATES_AUTO_CHECK, APP_UI_KEY_UPDATES_DISMISSED_VERSION, APP_UI_KEY_UPDATES_LAST_CHECK_AT, APP_UI_KEY_UPDATES_LAST_CHECK_REMOTE_VERSION, APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, APP_UI_KEY_UPDATES_SNOOZE_UNTIL} from '@/lib/repository/app-ui-keys';
 import {Repositories} from '@/lib/repository/repositories';

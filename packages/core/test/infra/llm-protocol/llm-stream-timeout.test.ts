@@ -23,8 +23,8 @@ import {  AppErrorOps  } from "../../../src/internal/errors/app-error.js";
 import {  LlmSseTransport, type SseByteHandler, type SseTransport  } from "../../../src/internal/infra/llm-protocol/logic/llm-sse-transport.js";
 import {  STREAM_IDLE_TIMEOUT_MS  } from "../../../src/internal/infra/llm-protocol/logic/stream-watchdog.js";
 import {  AnthropicProtocolAdapter  } from "../../../src/internal/domain/repo/llm/anthropic.adapter.js";
-import {  LogFactory  } from "@novel-master/core/log";
-import type { LogRecord } from "@novel-master/core/log";
+import { LogFactory } from "@novel-master/core/common";
+import type { LogRecord } from "@novel-master/core/common";
 
 const SSE_URL = "https://api.example.com/v1/chat/completions";
 

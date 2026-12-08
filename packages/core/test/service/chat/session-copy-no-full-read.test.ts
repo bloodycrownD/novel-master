@@ -36,7 +36,8 @@ import {  outcomeValue  } from "../../helpers/outcome-value.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
-import {  TextBlocks, type SessionService  } from "@novel-master/core/chat";
+import { TextBlocks } from "@novel-master/core/model/chat"
+import { type SessionService } from "@novel-master/core/service/chat";
 import {  ChatServiceFactory  } from "@novel-master/core/factory";
 import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  Result  } from "@/internal/errors/either.js";

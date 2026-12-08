@@ -2,7 +2,7 @@
  * 目录规则持久化行 ↔ DirectoryRuleSheet 表单初值的映射（纯函数），与 mobile
  * 的 fillPolicy 归一化同住一处（T-U0：ui/ 不引 services/）。
  */
-import {DEFAULT_WORKPLACE_DIR_RULE, type FillPolicy, type SetDirRuleInput, type WorkplaceDirRule} from '@novel-master/core/workplace';
+import {DEFAULT_WORKPLACE_DIR_RULE, type FillPolicy, type SetDirRuleInput, type WorkplaceDirRule} from '@novel-master/core/model/workplace';
 
 /** 目录规则持久化行 ↔ 表单初值的映射；fill-policy-mobile.test.ts 直接 import 断言归一化口径（测试锁名）。 */
 export namespace DirRuleForm {

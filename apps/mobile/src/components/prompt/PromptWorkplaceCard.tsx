@@ -12,7 +12,7 @@
  */
 import React, {useCallback} from 'react';
 import {Pressable, Text, View} from 'react-native';
-import type {PromptWorkplaceCardData} from '@novel-master/core/prompt';
+import type {PromptWorkplaceCardData} from '@novel-master/core/model/prompt';
 import {useOpenPromptDetail} from './PromptTurnCard';
 import {promptWorkplaceCardStyles} from '@/styles/components/prompt/prompt-workplace-card.styles';
 import {coreT} from '@/i18n/core';

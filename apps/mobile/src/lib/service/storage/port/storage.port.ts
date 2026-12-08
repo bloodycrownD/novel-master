@@ -4,9 +4,9 @@
  * `impl/storage.service.ts`（数据清理的 mobile 侧实现：Agent 运行守卫 + 数据库
  * 文件体积采样；备份域子件 `db-backup.service.ts` 留域根）。
  */
-import type {AppError, Result} from '@novel-master/core/errors';
-import type {KkvService} from '@novel-master/core/kkv';
-import type {SecretStore} from '@novel-master/core/sksp';
+import type {AppError, Result} from '@novel-master/core/common';
+import type {KkvService} from '@novel-master/core/service/kkv';
+import type {SecretStore} from '@novel-master/core/driver/sksp';
 import type {createDbBackupService, DbBackupServiceDeps} from '../db-backup.service';
 import type {LogExport} from '../log-export';
 

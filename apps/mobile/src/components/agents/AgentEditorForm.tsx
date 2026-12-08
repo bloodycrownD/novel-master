@@ -16,14 +16,14 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 // nm-style: keep-local — 本文件的具名导入（core/config-forms 名称较长）单行化后均超 80 列，
 // prettier 必拆回；按可读性保留拆行。
 import {AgentEditorState, PROMPT_REGION_LABELS} from '@/lib/logic/agents/agent-editor-state';
-import {DefaultAgentDefinition, STORED_CONFIG_LABELS, StoredConfigLabels} from '@novel-master/core/stored-config-validity';
-import {Result} from '@novel-master/core/errors';
+import {agentStoredConfigService} from '@novel-master/core/service/agent';
+import {Result} from '@novel-master/core/common';
 
 import {promptEditorOnSavedSlot} from '@/lib/hooks/prompt/prompt-editor-callback';
 import {Services} from '@/lib/service/services';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import type {AgentDefinition} from '@novel-master/core/agent';
+import type {AgentDefinition} from '@novel-master/core/model/agent';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
@@ -137,7 +137,7 @@ export function AgentEditorForm(props: Props) {
                     const raw = await registry.getRawWire(agentId);
                     const displayName = AgentEditorFormState.agentDisplayNameFromWire(raw, agentId);
                     const baseName = displayName.trim() || agentId;
-                    const def = DefaultAgentDefinition.build(baseName);
+                    const def = agentStoredConfigService.buildDefaultAgentDefinition(baseName);
                     await registry.upsert(agentId, def, {registeredToolNames: builtinToolNames()});
                     await loadAgent();
                     await onSaved?.();
@@ -264,10 +264,10 @@ export function AgentEditorForm(props: Props) {
     }
 
     if (loadError != null || invalidConfig != null) {
-        const title = invalidConfig != null ? coreT(STORED_CONFIG_LABELS.invalidTitle) : coreT({key: "ui.common.load_failed"});
+        const title = invalidConfig != null ? coreT(agentStoredConfigService.storedConfigLabels.invalidTitle) : coreT({key: "ui.common.load_failed"});
         let reason = loadError ?? '';
         if (invalidConfig != null) {
-            reason = coreT(StoredConfigLabels.invalidReason(invalidConfig.code));
+            reason = coreT(agentStoredConfigService.storedConfigInvalidReason(invalidConfig.code));
         }
         const detail = invalidConfig?.message ?? '';
         return (

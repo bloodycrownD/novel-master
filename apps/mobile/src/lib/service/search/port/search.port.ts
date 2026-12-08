@@ -3,8 +3,8 @@
  * 完全同名（两屏 12 处调用点零改动）。实现住 `impl/search.service.ts`（搜索是唯一在
  * service-factory 里换构造调用的域：`runtime.searchConfig` 直通 → 本工厂）。
  */
-import type {CustomEngineDef, SearchConfigPublic, SearchEngineTemplate} from '@novel-master/core';
-import type {AppError, Result} from '@novel-master/core/errors';
+import type {CustomEngineDef, SearchConfigPublic, SearchEngineTemplate} from '@novel-master/core/model/search';
+import type {AppError, Result} from '@novel-master/core/common';
 
 /** 新建自定义引擎入参：核心包 CreateCustomEngineInput 的字段镜像（主入口不占公开面、子路径不暴露，按原字段形状内联）。 */
 export interface CreateCustomEngineInput {

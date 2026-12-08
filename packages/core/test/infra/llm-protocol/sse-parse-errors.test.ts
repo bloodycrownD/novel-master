@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import {  afterEach, describe, it  } from "node:test";
 import {  AppErrorOps  } from "../../../src/internal/errors/app-error.js";
 import {  SseParseErrors  } from "../../../src/internal/domain/repo/llm/sse-parse-errors.js";
-import {  LogFactory  } from "@novel-master/core/log";
-import type { LogRecord } from "@novel-master/core/log";
+import { LogFactory } from "@novel-master/core/common";
+import type { LogRecord } from "@novel-master/core/common";
 
 /** 捕获 sink：返回 records 与还原函数（finally 恢复，防污染同文件后续用例）。 */
 function captureLogs(): { readonly records: LogRecord[]; restore(): void } {

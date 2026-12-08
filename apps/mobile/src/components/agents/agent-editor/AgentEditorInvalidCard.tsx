@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import {Text, View} from 'react-native';
-import {STORED_CONFIG_LABELS} from '@novel-master/core/stored-config-validity';
+import {agentStoredConfigService} from '@novel-master/core/service/agent';
 import {coreT} from '@/i18n/core';
 import {Button} from '@/ui/button/Button';
 import {SettingsCard} from '@/ui/preference-row/SettingsCard';
@@ -30,9 +30,9 @@ export function AgentEditorInvalidCard({title, reason, detail, recovering, onBac
                 {typeof __DEV__ !== 'undefined' && __DEV__ && detail.length > 0 ? <Text style={styles.invalidDetail}>{detail}</Text> : null}
             </View>
             <View style={styles.invalidActions}>
-                <Button mode="text" onPress={onBack} disabled={recovering} accessibilityLabel={coreT(STORED_CONFIG_LABELS.agentBack)}>{coreT(STORED_CONFIG_LABELS.agentBack)}</Button>
-                {onOverwriteDefault != null ? <Button mode="text" onPress={onOverwriteDefault} disabled={recovering} accessibilityLabel={coreT(STORED_CONFIG_LABELS.agentOverwriteDefault)}>{coreT(STORED_CONFIG_LABELS.agentOverwriteDefault)}</Button> : null}
-                <Button mode="text" tone="danger" onPress={onDelete} disabled={recovering} accessibilityLabel={coreT(STORED_CONFIG_LABELS.agentDelete)}>{coreT(STORED_CONFIG_LABELS.agentDelete)}</Button>
+                <Button mode="text" onPress={onBack} disabled={recovering} accessibilityLabel={coreT(agentStoredConfigService.storedConfigLabels.agentBack)}>{coreT(agentStoredConfigService.storedConfigLabels.agentBack)}</Button>
+                {onOverwriteDefault != null ? <Button mode="text" onPress={onOverwriteDefault} disabled={recovering} accessibilityLabel={coreT(agentStoredConfigService.storedConfigLabels.agentOverwriteDefault)}>{coreT(agentStoredConfigService.storedConfigLabels.agentOverwriteDefault)}</Button> : null}
+                <Button mode="text" tone="danger" onPress={onDelete} disabled={recovering} accessibilityLabel={coreT(agentStoredConfigService.storedConfigLabels.agentDelete)}>{coreT(agentStoredConfigService.storedConfigLabels.agentDelete)}</Button>
             </View>
         </SettingsCard>
     );

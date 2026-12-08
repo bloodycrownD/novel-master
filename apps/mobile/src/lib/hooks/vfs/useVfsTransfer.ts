@@ -11,7 +11,7 @@
  * 只在编排壳 useVfsFileManager 内调用。
  */
 import {useCallback, useRef, useState} from 'react';
-import {type VfsImportFormat} from '@novel-master/core/vfs';
+import {type VfsImportFormat} from '@novel-master/core/service/vfs';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {coreT} from '@/i18n/core';

@@ -1,8 +1,8 @@
 /**
  * Agent runner 测试用 sessionKkv / worktree mock。
  */
-import type { SessionKkvService } from "@novel-master/core/session-kkv";
-import type { WorkplaceService } from "@novel-master/core/workplace";
+import type { SessionKkvService } from "@novel-master/core/service/session-kkv";
+import type { WorkplaceService } from "@novel-master/core/service/workplace";
 
 /** 进程内内存 {@link SessionKkvService}（单测用）。 */
 export function createMemorySessionKkv(): SessionKkvService {

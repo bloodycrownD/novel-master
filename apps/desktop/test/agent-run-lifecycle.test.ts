@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import {
-    EVENT_AGENT_RUN_FINISHED,
-    EVENT_AGENT_RUN_STARTED,
-    SimpleEventBus,
-} from "@novel-master/core/events";
+import { EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED } from "@novel-master/core/model/events";
+import { SimpleEventBus } from "@novel-master/core/common";
 import { agentActivity } from "../src/main/runtime/agent-activity.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { EventBusForwarder } from "../src/main/ipc/forward-event-bus.js";

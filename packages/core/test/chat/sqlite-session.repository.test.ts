@@ -2,7 +2,8 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
 import {  describe, it  } from "node:test";
-import {  NovelMasterBootstrap, TdbcOpen  } from "@novel-master/core";
+import { NovelMasterBootstrap } from "@novel-master/core"
+import { TdbcOpen } from "@novel-master/core/driver/tdbc";
 import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import {  ComposerDraftSchema  } from "../../src/internal/domain/model/chat/composer-draft.schema.js";
 import {  chatAnnotateDraftStore  } from "../../src/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";

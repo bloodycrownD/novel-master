@@ -1,6 +1,6 @@
 import React, {useMemo} from 'react';
 import {Text, View} from 'react-native';
-import type {UsageStatsModelRow, UsageStatsSummary} from '@novel-master/core/chat';
+import type {UsageStatsModelRow, UsageStatsSummary} from '@novel-master/core/service/chat';
 import {TokenFormat} from '@novel-master/core/common';
 import {PieChart} from '@/components/usage-stats/PieChart';
 import {SettingsCard} from '@/ui/preference-row/SettingsCard';

@@ -6,7 +6,7 @@
 import React, {useEffect, useMemo, useRef} from 'react';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {MainTabBarMetrics} from '@/lib/logic/main-tab-bar/main-tab-bar-metrics';
-import {VfsRoots} from '@novel-master/core/vfs';
+import {VfsRoots} from '@novel-master/core/model/vfs';
 import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {type VfsModelStateSnapshot} from '@/lib/hooks/vfs/types';
 import {type VfsServiceHandle, type WorkplaceHandle} from '@/lib/service/files/files.service';

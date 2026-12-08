@@ -16,12 +16,12 @@ import {  after, describe, it, mock  } from "node:test";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/internal/errors/either.js";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
-import {  AgentDefinition  } from "@novel-master/core/agent";
+import { AgentDefinition } from "@novel-master/core/model/agent";
 import {  type CreateAgentRunnerDeps  } from "../../src/api/factory/agent/agent-service-factory.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
-import type { VfsService } from "@novel-master/core/vfs";
+import type { VfsService } from "@novel-master/core/service/vfs";
 
 /** 捕获 runCompaction 调用参数，供断言。 */
 const runCompactionCalls: Array<{
@@ -61,9 +61,10 @@ const { AgentServiceFactory } = await import("@novel-master/core/factory");
 const { InMemoryAgentSession } = await import(
     "../../src/internal/domain/component/agent/in-memory-agent-session.js"
 );
-const { TextBlocks } = await import("@novel-master/core/chat");
-const { SimpleEventBus } = await import("@novel-master/core/events");
-const { BuiltinTools, ToolRegistry } = await import("@novel-master/core");
+const { TextBlocks } = await import("@novel-master/core/model/chat");
+const { SimpleEventBus } = await import("@novel-master/core/common");
+const { BuiltinTools } = await import("@/internal/domain/manager/tool/register-builtin-tools.manager.js");
+const { ToolRegistry } = await import("@/internal/domain/component/tool/tool-registry.js");
 const { createMemorySessionKkv } = await import(
     "../helpers/prompt-layout-test-helpers.js"
 );

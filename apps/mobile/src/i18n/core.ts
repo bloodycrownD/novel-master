@@ -7,7 +7,7 @@
  * @module i18n/core
  */
 
-import { CORE_CATALOGS, createTranslator, type MessageLike } from "@novel-master/core/i18n";
+import { CORE_CATALOGS, createTranslator, type MessageLike } from "@novel-master/core/common";
 
 /** mobile 当前的 core 文案语言（G6 做语言切换时改这里，coreT 与朗读语言都跟着它走）。 */
 export const CORE_LOCALE = "zh-CN";

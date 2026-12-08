@@ -18,8 +18,8 @@
  */
 
 import {NativeModules} from 'react-native';
-import {DebugFetch, LlmSseTransport, Registry} from '@novel-master/core/llm-protocol';
-import {LogFactory} from '@novel-master/core/log';
+import {DebugFetch, LlmSseTransport, Registry} from '@novel-master/core/driver/llm-protocol';
+import {LogFactory} from '@novel-master/core/common';
 import {NativeSse, type LlmSseNativeModule} from '@novel-master/llm-sse-native/native';
 import {LlmNativeFetchShim, type LlmNativeRequestDeps} from '@/lib/utils/llm-native-fetch-shim';
 

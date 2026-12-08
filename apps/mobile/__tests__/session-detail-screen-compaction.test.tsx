@@ -19,7 +19,8 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 
-import {ABORT_KEY, AbortRegistryFactory} from '@novel-master/core/abort';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
+import {AbortRegistryFactory} from '@novel-master/core/factory';
 
 const mockSessionsGet = jest.fn(async () => ({
     ok: true as const,
@@ -38,7 +39,7 @@ const mockShowToast = jest.fn();
 const mockGetHideStartDepth = jest.fn();
 const mockRunCompaction = jest.fn();
 
-jest.mock('@novel-master/core/compaction', () => ({
+jest.mock('@novel-master/core/service/compaction-conditions', () => ({
     Compaction: {run: (...args: unknown[]) => mockRunCompaction(...args)},
 }));
 

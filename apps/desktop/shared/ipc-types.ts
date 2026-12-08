@@ -6,11 +6,11 @@
  * 是 core 的同一份定义——DTO 只做类型引用（type-only，运行期纯 JSON 形状），
  * 不另抄一份以免与 core 校验口径漂移。
  */
-import type { CustomEngineDef, SearchEngineTemplate } from "@novel-master/core";
-import type { McpAuthType, McpTransportType } from "@novel-master/core/mcp";
+import type { CustomEngineDef, SearchEngineTemplate } from "@novel-master/core/model/search";
+import type { McpAuthType, McpTransportType } from "@novel-master/core/model/mcp";
 // MCP 响应 DTO 直接引用 core 形状（照 SearchConfigDto 引用 core 模板族的口径）；re-export 供 renderer 侧 import（不直连 core）。
-export type { McpAuthType, McpServerConfig, McpServerStatus, McpTransportType } from "@novel-master/core/mcp";
-import type { ErrorKey } from "@novel-master/core/errors";
+export type { McpAuthType, McpServerConfig, McpServerStatus, McpTransportType } from "@novel-master/core/model/mcp";
+import type { ErrorKey } from "@novel-master/core/common";
 
 export const IPC_CHANNELS = {
     BOOTSTRAP_STATUS: "nm:bootstrap/status",
@@ -559,7 +559,7 @@ export type VfsBatchExportStageRequest = {
 /**
  * 一条被跳过的批量导出项（不丢数据、只报告）。
  *
- * 形状与 core 的 `BatchExportSkip`（`@novel-master/core/vfs`）逐字段一致。
+ * 形状与 core 的 `BatchExportSkip`（`@novel-master/core/service/vfs`）逐字段一致。
  * 这里**刻意不 import core 的类型**：本文件是「零 import 的可序列化 DTO 面」，
  * 跨包 import 会把 DTO 面绑进 core 的编译面。本地复刻形状的代价是 core 改字段时
  * 要手工同步一次，故 JSDoc 显式点名两处必须一起看。
@@ -617,7 +617,7 @@ export type VfsFileHistoryListRequest = {
 /**
  * 一条文件历史展示条目。
  *
- * 形状与 core 的 `FileHistoryEntry`（`@novel-master/core/vfs`）逐字段一致，这里
+ * 形状与 core 的 `FileHistoryEntry`（`@novel-master/core/model/vfs`）逐字段一致，这里
  * 刻意不 import core 的类型（本文件是零 import 的可序列化 DTO 面）——core 改
  * 字段时两处要手工同步一次。`source` / `status` 与 core 的 `VfsRevisionSource` /
  * `VfsRevisionStatus` 联合同步；相邻同内容的合并已在 core 完成（组代表 = 组内
@@ -905,7 +905,7 @@ export type AgentRunRequest = {
     readonly allowResumeWithoutInput?: boolean;
     /** Composer 附件；当前仅 `source===attach` 生效（Core 发送时再扫描合并 `@path`）。workplace/user_ops 为历史只读兼容。 */
     readonly attachments?: readonly MessageAttachmentDto[];
-    /** 本轮未发送批注草稿；main 透传至 Core `AgentTurnRunner.run`。 */
+    /** 本轮未发送批注草稿；main 透传至 Core `AgentTurnService.run`。 */
     readonly annotateDrafts?: readonly AnnotateDraftDto[];
 };
 
@@ -1344,7 +1344,7 @@ export type MessageAttachmentDto = {
     readonly action?: MessageAttachmentActionDto;
 };
 
-/** 与 Core `AnnotateDraft` 对齐（App → main → AgentTurnRunner.run）。 */
+/** 与 Core `AnnotateDraft` 对齐（App → main → AgentTurnService.run）。 */
 type AnnotateDraftDto = {
     readonly id: string;
     readonly path: string;

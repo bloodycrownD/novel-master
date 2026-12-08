@@ -5,8 +5,8 @@
  */
 import {useCallback, useState} from 'react';
 import {Path} from '@novel-master/core/common';
-import {VfsRoots} from '@novel-master/core/vfs';
-import {type SetDirRuleInput} from '@novel-master/core/workplace';
+import {VfsRoots} from '@novel-master/core/model/vfs';
+import {type SetDirRuleInput} from '@novel-master/core/model/workplace';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {FormatError} from '@/lib/errors/format-error';

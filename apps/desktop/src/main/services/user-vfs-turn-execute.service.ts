@@ -3,10 +3,9 @@
  *
  * @module services/user-vfs-turn-execute.service
  */
-import { type UserVfsTurnOp } from "@novel-master/core/chat";
-import { Result } from "@novel-master/core/errors";
+import { type UserVfsTurnExecuteResult } from "@novel-master/core/service/chat";
+import { Result } from "@novel-master/core/common";
 import { ComposerAttachmentsSuggestForwarder } from "../ipc/forward-composer-attachments-suggest.js";
-import type { DesktopNovelMasterRuntime } from "../runtime/types.js";
 import { ProjectComposerStatusService } from "./project-composer-status.service.js";
 
 export namespace UserVfsTurnExecuteService {
@@ -19,8 +18,10 @@ export namespace UserVfsTurnExecuteService {
    * 是异构形态），转码统一走 formatIpcError。成功后轻量 refresh：读 main 侧
    * annotate store 投影推送（无净 diff preview）。
    */
-    export async function executeSessionOp(rt: DesktopNovelMasterRuntime, sessionId: string, op: UserVfsTurnOp): Promise<Result<void, unknown>> {
-        const result = await rt.userVfsTurn.executeOp(sessionId, op);
+    export async function executeSessionOp(sessionId: string, run: () => Promise<UserVfsTurnExecuteResult | null>): Promise<Result<void, unknown>> {
+        const result = await run();
+        // `null`（save 的 no-op：内容无变化）原样成功返回——调用方跳过执行与推送。
+        if (result == null) return Result.ok(undefined);
         if (!result.ok) return Result.err(result.error);
         const attachments = await ProjectComposerStatusService.forSession(sessionId);
         ComposerAttachmentsSuggestForwarder.notify({

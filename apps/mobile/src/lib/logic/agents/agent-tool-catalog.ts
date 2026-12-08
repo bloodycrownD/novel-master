@@ -1,4 +1,4 @@
-import type {AgentDefinition, AgentToolPolicy} from '@novel-master/core/agent';
+import type {AgentDefinition, AgentToolPolicy} from '@novel-master/core/model/agent';
 import {coreT} from '@/i18n/core';
 import type {ToolsMode} from './agent-editor-state';
 

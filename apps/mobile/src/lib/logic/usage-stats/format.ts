@@ -10,7 +10,7 @@
  *   providerId: null、不筛 model）；每个服务商另有「{服务商} · 其他模型」
  *   归并项，筛该服务商下不在配置集的模型行（filter.model = null 由 core 侧解释）。
  */
-import type {UsageStatsRange} from '@novel-master/core/chat';
+import type {UsageStatsRange} from '@novel-master/core/service/chat';
 import {DateTime, TokenFormat} from '@novel-master/core/common';
 import {ModelKey} from '@/lib/logic/providers/model-key';
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, describe, it, mock } from "node:test";
-import { Result } from "@novel-master/core/errors";
+import { Result } from "@novel-master/core/common";
 import { AppInfo } from "../../src/main/ipc/handlers/app-info.js";
 
 const sampleUpdateData = {

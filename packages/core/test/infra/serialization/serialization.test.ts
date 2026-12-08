@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  z  } from "zod";
-import {  SerializationParseText, SerializationStringifyText  } from "@novel-master/core";
+import { SerializationParseText, SerializationStringifyText } from "@novel-master/core/common";
 import {  SerializationDecode  } from "../../../src/internal/common/serialization/decode.js";
 import {  SerializationEncode  } from "../../../src/internal/common/serialization/encode.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";

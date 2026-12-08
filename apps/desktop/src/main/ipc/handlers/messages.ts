@@ -1,16 +1,12 @@
 /**
  * Messages IPC handlers — list, append, edit, hide, delete, rollback.
  */
-import {
-    chatAnnotateDraftStore,
-    MessageMetadata,
-    TextBlocks,
-    type ChatMessageData,
-} from '@novel-master/core/chat';
-import { MessageBodyText } from '@novel-master/core/prompt';
-import { type ContentBlock } from '@novel-master/core/chat';
-import { Result } from "@novel-master/core/errors";
-import { AbortError } from "@novel-master/core/abort";
+import { ChatParts, annotateDraftService } from '@novel-master/core/service/chat';
+import { TextBlocks, type ChatMessageData } from '@novel-master/core/model/chat';
+import { PromptService } from '@novel-master/core/service/prompt';
+import { type ContentBlock } from '@novel-master/core/model/chat';
+import { Result } from "@novel-master/core/common";
+import { AbortError } from "@novel-master/core/common";
 import { assert } from "@novel-master/core/common";
 import type {
     ChatMessageDto,
@@ -37,7 +33,7 @@ import { ComposerStatusRefresh } from '../../services/notify-composer-status-aft
 
 export namespace Messages {
     function toDto(msg: ChatMessageData): ChatMessageDto {
-        const metadata = MessageMetadata.read(msg.raw);
+        const metadata = ChatParts.readMessageMetadata(msg.raw);
         return {
             id: msg.id,
             sessionId: msg.sessionId,
@@ -45,7 +41,7 @@ export namespace Messages {
             hidden: msg.hidden,
             seq: msg.seq,
             createdAtMs: msg.createdAtMs,
-            bodyText: MessageBodyText.fromBlocks(msg.content.blocks),
+            bodyText: PromptService.extractBodyText(msg.content.blocks),
             contentBlocks: (msg.content.blocks ?? []).map((block): ContentBlockDto | null => {
                 switch (block.type) {
                     case 'text':
@@ -251,7 +247,7 @@ export namespace Messages {
             // D8：undo_send / rewind 均推空状态条；main 侧 annotate store 一并清。
             // main 进程拿不到 mode（mode 由 renderer 算）——renderer 侧的清空 / 反投影
             // 由 renderer 的 applyUndoAnnotateRestore 按锚点角色区分处理（CR-5）。
-            chatAnnotateDraftStore.clear(req.sessionId);
+            annotateDraftService.clear(req.sessionId);
             await ComposerStatusRefresh.afterSessionKkvCleared({ projectId: req.projectId, sessionId: req.sessionId });
             return Result.ok(undefined);
         });

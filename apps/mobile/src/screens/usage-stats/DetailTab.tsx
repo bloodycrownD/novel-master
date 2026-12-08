@@ -1,6 +1,6 @@
 import React, {useMemo} from 'react';
 import {Text, View} from 'react-native';
-import type {UsageStatsBucket} from '@novel-master/core/chat';
+import type {UsageStatsBucket} from '@novel-master/core/service/chat';
 import {DateTime, TokenFormat} from '@novel-master/core/common';
 import {StackedBars} from '@/ui/charts/StackedBars';
 import {SettingsCard} from '@/ui/preference-row/SettingsCard';

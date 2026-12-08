@@ -1,17 +1,12 @@
 /**
  * Real prompt preview: agent prompts + structured turns.
  */
-import {BuiltinTools, ToolRegistry} from '@novel-master/core';
-import {AgentProjectResolver, AgentTools, type AgentDefinition} from '@novel-master/core/agent';
-import {
-    PreviewThinkingContext,
-    PromptBuilder,
-    ThinkingContext,
-    type PromptPreviewTurn,
-    type PromptRenderContext,
-    type PromptSkillIndexEntry,
-} from '@novel-master/core/prompt';
-import {Result, AppError} from '@novel-master/core/errors';
+import {ToolRegistryFactory} from '@novel-master/core/factory';
+import {agentRulesService} from '@novel-master/core/service/agent';
+import {type AgentDefinition} from '@novel-master/core/model/agent';
+import {PromptService} from '@novel-master/core/service/prompt';
+import {type PromptPreviewTurn, type PromptRenderContext, type PromptSkillIndexEntry} from '@novel-master/core/model/prompt';
+import {Result, AppError} from '@novel-master/core/common';
 import {AssertionError} from '@novel-master/core/common';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
@@ -34,9 +29,7 @@ export namespace PromptPreviewService {
    * 失败沿 `Result.err` 接力：清单读取失败不静默降级成无索引。
    */
     async function budget(runtime: MobileNovelMasterRuntime, projectId: string, definition: AgentDefinition): Promise<Result<readonly PromptSkillIndexEntry[] | undefined, AppError>> {
-        const probe = new ToolRegistry();
-        BuiltinTools.register(probe);
-        const registry = AgentTools.resolveRegistry(probe, definition);
+        const registry = agentRulesService.resolveToolRegistry(ToolRegistryFactory.createWithBuiltins(), definition);
         if (!registry.list().includes(SKILL_TOOL_NAME)) {
             return Result.ok(undefined);
         }
@@ -68,7 +61,7 @@ export namespace PromptPreviewService {
    */
     export async function buildRealTurns(scope: PromptPreviewScope): Promise<Result<readonly PromptPreviewTurn[], AppError>> {
         const runtime = RuntimeHolder.get();
-        const resolved = await AgentProjectResolver.resolve(runtime, scope.projectId, scope.sessionId);
+        const resolved = await agentRulesService.resolveForProject(runtime, scope.projectId, scope.sessionId);
         if (!resolved.ok) return Result.err(resolved.error);
         const {definition} = resolved.value;
         const built = await SessionPromptInputService.build(runtime, scope, definition);
@@ -93,19 +86,19 @@ export namespace PromptPreviewService {
             agentModelId: definition.model,
             sessionModelId: sessionConfig.value.modelId,
         };
-        const thinking = await PreviewThinkingContext.resolve(thinkingContext);
+        const thinking = await PromptService.resolvePreviewThinkingContext(thinkingContext);
         if (!thinking.ok) return Result.err(thinking.error);
         const {enabled, protocol, requestThinkingEnabled} = thinking.value;
         // 预览输入 ctx.messages 不含合成消息，但容量 1 判定只看 assistant 消息，
         // 判定代码与 wire 侧同一段，两侧保留集合一致（T-PV2）。
-        const filteredMessages = ThinkingContext.applyForLlm(ctx.messages, {
+        const filteredMessages = PromptService.applyThinkingContext(ctx.messages, {
             enabled,
             protocol,
             retainProtocolMinimum: false,
             requestThinkingEnabled,
         });
         const previewCtx: PromptRenderContext = skillsIndex != null ? {...ctx, skillsIndex, messages: filteredMessages} : {...ctx, messages: filteredMessages};
-        const turns = await PromptBuilder.previewTurns(layout, previewCtx, {includeThinkingBlocks: enabled});
+        const turns = await PromptService.previewTurns(layout, previewCtx, {includeThinkingBlocks: enabled});
         if (!turns.ok) return Result.err(turns.error);
         return Result.ok(turns.value);
     }

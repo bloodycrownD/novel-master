@@ -17,8 +17,9 @@ import React, {forwardRef, useCallback, useImperativeHandle, useMemo, useRef, us
 import {View} from 'react-native';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {SKILL_ENTRY_FILE, type SkillListItem} from '@novel-master/core/skills';
-import {VfsRoots} from '@novel-master/core/vfs';
+import {SKILL_ENTRY_FILE} from '@novel-master/core/model/skills';
+import {type SkillListItem} from '@novel-master/core/service/skills';
+import {VfsRoots} from '@novel-master/core/model/vfs';
 import type {VfsServiceHandle} from '@/lib/service/files/files.service';
 import {Path} from '@novel-master/core/common';
 import {IconButton} from '@/ui/button/IconButton';

@@ -3,11 +3,13 @@
  * （成员 = 界面与 hooks 实际调用过的核心方法并集，界面拿不到核心服务对象）；其余成员
  * 是带手机侧编排的闭包。实现住 `impl/agents.service.ts`。
  */
-import type {AgentDefinition, AgentRegistryService} from '@novel-master/core/agent';
-import type {PersistentState} from '@novel-master/core';
-import type {AppError, Result} from '@novel-master/core/errors';
-import type {ProviderListItem, ProviderModelService, ProviderService, SavedModel} from '@novel-master/core/provider';
-import type {SessionService} from '@novel-master/core/chat';
+import type {AgentDefinition} from '@novel-master/core/model/agent';
+import type {AgentRegistryService} from '@novel-master/core/service/agent';
+import type {PersistentState} from '@novel-master/core/service/persistent-state';
+import type {AppError, Result} from '@novel-master/core/common';
+import type {ProviderListItem, ProviderModelService, ProviderService} from '@novel-master/core/service/provider';
+import type {SavedModel} from '@novel-master/core/model/provider';
+import type {SessionService} from '@novel-master/core/service/chat';
 import type {AgentMode} from '@/lib/logic/agents/agent-editor-state';
 
 export interface AgentsServiceDeps {
@@ -62,7 +64,7 @@ export interface AgentsService {
     readonly state: AgentStateHandle;
     readonly providers: AgentProvidersHandle;
     readonly providerModels: AgentProviderModelsHandle;
-    /** 内置工具名单探针：同序 new ToolRegistry + BuiltinTools.register + list（返回值不变）。 */
+    /** 内置工具名单探针：工厂同序装配（new ToolRegistry + BuiltinTools.register）+ list（返回值不变）。 */
     builtinToolNames(): string[];
     /** 创建空白智能体；`mode` 传入时作为新定义的默认作用域直接落库，不传则维持既有行为（缺省 all，双侧可见）。 */
     createBlank(mode?: AgentMode, id?: string): Promise<Result<string, AppError>>;

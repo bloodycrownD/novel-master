@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {  afterEach, beforeEach, describe, it  } from "node:test";
 import {  DebugFetch  } from "../../../src/internal/infra/llm-protocol/logic/debug-fetch.js";
-import {  LogFactory  } from "@novel-master/core/log";
-import type { LogRecord } from "@novel-master/core/log";
+import { LogFactory } from "@novel-master/core/common";
+import type { LogRecord } from "@novel-master/core/common";
 
 describe("debug-fetch redactUrl", () => {
     it("redacts key query param on valid URL", () => {

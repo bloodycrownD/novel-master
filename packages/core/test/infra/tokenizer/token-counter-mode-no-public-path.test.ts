@@ -5,9 +5,13 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import * as core from "@novel-master/core";
-import * as provider from "@novel-master/core/provider";
-import * as tokenizerPub from "@novel-master/core/tokenizer";
-import * as tokenizer from "../../../src/api/tokenizer.js";
+// 原 /provider、/tokenizer 桶已按层拆分：拆出的每个出口逐半断言同一组禁出符号（强度只增不减）。
+import * as providerSvc from "@novel-master/core/service/provider";
+import * as providerMdl from "@novel-master/core/model/provider";
+import * as tokenizerSvc from "@novel-master/core/service/tokenizer";
+import * as tokenizerDrv from "@novel-master/core/driver/nmtp";
+import * as tokenizerMdl from "@novel-master/core/model/tokenizer";
+import * as tokenizer from "../../../src/api/service/tokenizer/index.js";
 import * as readPref from "../../../src/internal/domain/model/tokenizer/read-token-counter-mode-pref.js";
 import {  TOKEN_COUNTER_MODE_OPTIONS, TOKEN_COUNTER_MODE_SELECT_OPTIONS  } from "../../../src/internal/domain/model/provider/token-counter-mode-options.js";
 
@@ -60,13 +64,14 @@ describe("T9 tokenCounter.mode no public read path", () => {
         // plan §3 收窄清单把它撤出公开面（零外部消费），isValid 契约锚回源模块
         // read-token-counter-mode-pref；公开面上它、provider 上解析器与 pref 键
         // 一样保持 undefined——收窄与原「provider 不再出校验」守卫同时锁死。
-        const tokenizerSurface = tokenizerPub as Record<string, unknown>;
-        assert.equal(tokenizerSurface.TokenCounterModePref, undefined);
+        for (const surface of [providerSvc, providerMdl, tokenizerSvc, tokenizerDrv, tokenizerMdl]) {
+            const rec = surface as Record<string, unknown>;
+            assert.equal(rec.TokenCounterModePref, undefined);
+            assert.equal(rec.isValidTokenCounterModePref, undefined);
+            assert.equal(rec.parseTokenCounterModePref, undefined);
+            assert.equal(rec.TOKEN_COUNTER_MODE_PREF_KEY, undefined);
+        }
         assert.equal(typeof readPref.TokenCounterModePref.isValid, "function");
-        const pub = provider as Record<string, unknown>;
-        assert.equal(pub.isValidTokenCounterModePref, undefined);
-        assert.equal(pub.parseTokenCounterModePref, undefined);
-        assert.equal(pub.TOKEN_COUNTER_MODE_PREF_KEY, undefined);
     });
 });
 

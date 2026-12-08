@@ -5,7 +5,7 @@
  *
  * @module lib/logic/webview-host/rich-document/rich-document-labels
  */
-import type {MessageLike} from '@novel-master/core/i18n';
+import type {MessageLike} from '@novel-master/core/common';
 import type {RichDocumentLabels} from '@/ui/webview-host/rich-document/RichDocumentBridge';
 
 /** core 文案 translator（zh-CN 固定；descriptor → string）。 */

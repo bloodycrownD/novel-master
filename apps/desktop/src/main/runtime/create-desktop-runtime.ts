@@ -4,21 +4,26 @@
  *
  * @module runtime/create-desktop-runtime
  */
-import { ABORT_KEY, AbortRegistryFactory, AbortScopeFactory, type AgentAbortRegistry } from "@novel-master/core/abort";
+import { ABORT_KEY, type AgentAbortRegistry } from "@novel-master/core/model/abort";
+import { AbortRegistryFactory, AbortScopeFactory } from "@novel-master/core/factory";
 import { AgentServiceFactory, ChatServiceFactory, CompactionFactory, createKkvService, createPersistentPreferences, MessageCheckpointFactory, PersistentStateFactory, ProviderServiceFactory, SessionFsServiceFactory, SessionKkvServiceFactory, SkillsServiceFactory, SmartSortRuleServiceFactory, WorkplaceServiceFactory } from "@novel-master/core/factory";
-import { TokenizerFamilyRegistry } from "@novel-master/core/nmtp";
-import { SimpleEventBus } from "@novel-master/core/events";
-import { SearchConfig } from "@novel-master/core";
-import { McpConfigStoreFactory, McpConnectionManagerFactory, McpOAuthFactory, type McpConfigStore, type McpDisabledTools, type McpRequestFn, type McpServerConfig } from "@novel-master/core/mcp";
-import { userVfsUnifiedToolTurnFlag } from "@novel-master/core/feature-flags";
-import { DefaultVfsIoService, RevisionAwareVfsService, VfsManager, SqliteVfsEntryRepository, type VfsService } from "@novel-master/core/vfs";
-import { SkspFactory, SkspRegistry } from "@novel-master/core/sksp";
+import { TokenizerFamilyRegistry } from "@novel-master/core/driver/nmtp";
+import { SimpleEventBus } from "@novel-master/core/common";
+import { SearchConfigFactory } from "@novel-master/core/factory";
+import { McpConfigStoreFactory, McpConnectionManagerFactory, McpOAuthFactory } from "@novel-master/core/factory";
+import { type McpConfigStore, type McpDisabledTools, type McpRequestFn } from "@novel-master/core/service/mcp";
+import { type McpServerConfig } from "@novel-master/core/model/mcp";
+import { userVfsUnifiedToolTurnFlag } from "@novel-master/core/common";
+import { VfsRuntimeFactory } from "@novel-master/core/factory";
+import { type VfsService } from "@novel-master/core/service/vfs";
+import { SkspFactory } from "@novel-master/core/factory";
+import { SkspRegistry } from "@novel-master/core/driver/sksp";
 import { DesktopDb } from "./connection.js";
 import { DesktopSksp } from "./register-platform-drivers.js";
 import { DesktopDbPath } from "./resolve-db-path.js";
 import { LlmFetchSetup } from "./setup-llm-fetch.js";
-import type { AppError } from "@novel-master/core/errors";
-import { Result } from "@novel-master/core/errors";
+import type { AppError } from "@novel-master/core/common";
+import { Result } from "@novel-master/core/common";
 import type { DesktopNovelMasterRuntime } from "./types.js";
 
 // nm-style 注记：文件名 create- 动词前缀，按内容主体起名（DesktopRuntimeFactory，镜像 mobile 的 MobileRuntimeFactory）。
@@ -51,7 +56,7 @@ export namespace DesktopRuntimeFactory {
             env: envStore,
         });
         // search 工具配置：KKV `nm-search` 模块 + SKSP key ref（与 mobile 同构，core 工厂统一逻辑）
-        const searchConfig = SearchConfig.createStore({ kkv, secretStore });
+        const searchConfig = SearchConfigFactory.createStore({ kkv, secretStore });
 
         // MCP 域装配（mcp-support Step 13/14）：配置 store 包一层读缓存——connection
         // manager 的 listServers 是同步签名、KKV 读是异步，经缓存桥接；写方法成功后
@@ -182,8 +187,8 @@ export namespace DesktopRuntimeFactory {
             sessionKkv,
             // 统一路径模型唯一树服务：RevisionAware 包 Default（生产同款装配，
             // 镜像 mobile 的单 vfs() 形态）；进程内单例，conn 关闭前全程复用。
-            vfs: (() => new RevisionAwareVfsService(conn, new VfsManager(new SqliteVfsEntryRepository(conn)))) as () => VfsService,
-            vfsIo: () => new DefaultVfsIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: SessionKkvServiceFactory.create(conn) }),
+            vfs: (() => VfsRuntimeFactory.createTreeService(conn)) as () => VfsService,
+            vfsIo: () => VfsRuntimeFactory.createIoService(conn),
             workplace: (rootPath: string) => WorkplaceServiceFactory.create(conn, rootPath),
             skills: () => SkillsServiceFactory.create(conn),
             secretStore,

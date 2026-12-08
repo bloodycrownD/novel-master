@@ -8,7 +8,7 @@
  */
 import React, {useCallback} from 'react';
 import {Text, View} from 'react-native';
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 import {Badge} from '@/ui/badge/Badge';
 import {coreT} from '@/i18n/core';
 import {IconTile} from '@/ui/icon-tile/IconTile';

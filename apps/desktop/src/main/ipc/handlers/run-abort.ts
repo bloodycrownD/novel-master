@@ -10,9 +10,9 @@
  *
  * @module ipc/handlers/run-abort
  */
-import { ABORT_KEY } from "@novel-master/core/abort";
-import { AppError } from "@novel-master/core/errors";
-import { LogFactory } from "@novel-master/core/log";
+import { ABORT_KEY } from "@novel-master/core/model/abort";
+import { AppError } from "@novel-master/core/common";
+import { LogFactory } from "@novel-master/core/common";
 import type { AgentAbortRequest, IpcResult, RunAbortRequest, RunAbortResponse } from "../../../../shared/ipc-types.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { FormatIpcError } from "../format-ipc-error.js";

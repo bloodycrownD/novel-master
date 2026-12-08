@@ -17,7 +17,7 @@ import {ListStateView} from '@/ui/list-card/ListStateView';
 import type {CommitPreference} from '@/lib/logic/preference/preference-value';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 import {coreT} from '@/i18n/core';
 
 type FormState = {

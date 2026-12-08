@@ -18,16 +18,16 @@ jest.mock('@novel-master/core', () => ({
     ...(jest.requireActual('@novel-master/core') as Record<string, unknown>),
 }));
 
-// 实现从 @novel-master/core/agent 子路径导入编解码/校验（jest moduleNameMapper
+// 实现从 @novel-master/core/service/agent 子路径导入编解码/校验（jest moduleNameMapper
 // 指向真实 dist），须单独 mock，根入口 mock 拦不住子路径导入。requireActual
 // 展开保住 AppError 等真实导出与 AgentYamlCodec 真编解码（错误通道迁移后
 // yaml-document-pick 会构造 AppError）。mcp 往返用例经 mockValidateOverride
 // 切到真校验器（见下方 describe 的 beforeEach）。
 let mockValidateOverride: ((...args: any[]) => Promise<unknown>) | undefined;
-jest.mock('@novel-master/core/agent', () => ({
-    ...(jest.requireActual('@novel-master/core/agent') as Record<string, unknown>),
+jest.mock('@novel-master/core/service/agent', () => ({
+    ...(jest.requireActual('@novel-master/core/service/agent') as Record<string, unknown>),
     AgentDefinitionValidator: {
-        ...(jest.requireActual('@novel-master/core/agent') as Record<string, unknown>)
+        ...(jest.requireActual('@novel-master/core/service/agent') as Record<string, unknown>)
             .AgentDefinitionValidator as Record<string, unknown>,
         validate: (...args: any[]) =>
             (mockValidateOverride ?? mockValidateAgentDefinition)(...args),
@@ -46,7 +46,7 @@ jest.mock('react-native-blob-util', () => ({
 // 真校验器（requireActual 绕过上方 mock）：mcp 往返用例要跑真实
 // AgentDefinitionValidator，证明 `mcp` 在注册表名单内被接受、未知名仍被拒。
 const realValidateAgentDefinition = (
-    jest.requireActual('@novel-master/core/agent') as {
+    jest.requireActual('@novel-master/core/service/agent') as {
         AgentDefinitionValidator: {validate: (...args: any[]) => Promise<unknown>};
     }
 ).AgentDefinitionValidator.validate;
@@ -63,9 +63,9 @@ jest.mock('@react-native-documents/picker', () => ({
 
 import {createAgentsService} from '@/lib/service/agents/impl/agents.service';
 import type {AgentsServiceDeps} from '@/lib/service/agents/port/agents.port';
-import {AgentYamlCodec} from '@novel-master/core/agent';
+import {AgentYamlCodec} from '@novel-master/core/service/agent';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
-import {ErrorMessage} from '@novel-master/core/i18n';
+import {ErrorMessage} from '@novel-master/core/common';
 import {FormatError} from '@/lib/errors/format-error';
 
 /** 测试桩按旧 runtime 形状写（agentRegistry 键），这里适配成服务的 deps。 */

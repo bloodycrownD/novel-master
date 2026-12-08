@@ -6,7 +6,7 @@
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React, {useState} from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {AppError} from '@novel-master/core/errors';
+import {AppError} from '@novel-master/core/common';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
 import {SessionViewCache} from '../src/lib/logic/chat/chat-session-view-cache';

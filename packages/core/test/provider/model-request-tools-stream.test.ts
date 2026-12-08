@@ -3,7 +3,8 @@ import {  describe, it, mock  } from "node:test";
 import {  AnthropicProtocolAdapter  } from "../../src/internal/domain/repo/llm/anthropic.adapter.js";
 import {  OpenAiProtocolAdapter  } from "../../src/internal/domain/repo/llm/openai.adapter.js";
 import {  GeminiProtocolAdapter  } from "../../src/internal/domain/repo/llm/gemini.adapter.js";
-import {  ToolRegistry, BuiltinTools  } from "@novel-master/core";
+import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
+import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
 
 import {  ToolDefinitions  } from "../../src/internal/domain/repo/llm/tool-definitions.js";
 

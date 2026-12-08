@@ -9,7 +9,7 @@ import { dialog, type BrowserWindow } from "electron";
 import { readFile, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Result } from "@novel-master/core/errors";
+import { Result } from "@novel-master/core/common";
 
 export namespace YamlShared {
     /**

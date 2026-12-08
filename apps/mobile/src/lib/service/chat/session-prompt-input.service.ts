@@ -1,13 +1,15 @@
 /**
  * Builds {@link PromptLlmInput} for current agent + session (real prompt / token count).
  */
-import {AbortScopeFactory} from '@novel-master/core/abort';
-import {type AgentDefinition, AgentProjectResolver} from '@novel-master/core/agent';
+import {AbortScopeFactory} from '@novel-master/core/factory';
+import {type AgentDefinition} from '@novel-master/core/model/agent';
+import {agentRulesService} from '@novel-master/core/service/agent';
 
-import {PromptAssembler} from '@novel-master/core/chat';
-import {PromptBuilder, type AgentPromptLayout, type PromptLlmInput, type PromptRenderContext} from '@novel-master/core/prompt';
-import {WorkplaceDisplayAssembler} from '@novel-master/core/workplace';
-import {Result, AppError, type Interrupt} from '@novel-master/core/errors';
+
+import {PromptAssemble, PromptService} from '@novel-master/core/service/prompt';
+import {type AgentPromptLayout, type PromptLlmInput, type PromptRenderContext} from '@novel-master/core/model/prompt';
+import {WorkplaceOpsService} from '@novel-master/core/service/workplace';
+import {Result, AppError, type Interrupt} from '@novel-master/core/common';
 import type {MobileNovelMasterRuntime as MobileRuntime} from '@/lib/manager/runtime.port';
 
 export interface SessionPromptScope {
@@ -48,7 +50,7 @@ export namespace SessionPromptInputService {
         if (definition != null) {
             resolved = definition;
         } else {
-            const r = await AgentProjectResolver.resolve(runtime, scope.projectId, scope.sessionId);
+            const r = await agentRulesService.resolveForProject(runtime, scope.projectId, scope.sessionId);
             if (!r.ok) return Result.err(r.error);
             resolved = r.value.definition;
         }
@@ -80,7 +82,7 @@ export namespace SessionPromptInputService {
         // fingerprint 透传给 ctx——token 估算读数的记忆缓存靠它免掉重复序列化/计数。
         const workplaceContext = {sessionKkv: runtime.sessionKkv, workplace: wt, vfs, layout: resolved.prompts};
         const stopOptions = {checkpoint: (): Interrupt | null => AbortScopeFactory.bailedInterrupt(shouldBail)};
-        const assembled = await WorkplaceDisplayAssembler.assemble(scope.sessionId, workplaceContext, stopOptions);
+        const assembled = await WorkplaceOpsService.assembleDisplay(scope.sessionId, workplaceContext, stopOptions);
         if (assembled.kind === 'failed') {
             // 组装内的已知失败（如路径解析）：沿 Result 通道接力，不吞成弃权。
             return Result.err(assembled.error);
@@ -107,7 +109,7 @@ export namespace SessionPromptInputService {
             skills: runtime.skills(),
             projectId: scope.projectId,
         };
-        const prepared = await PromptAssembler.prepare(visibleMessages, prepareRuntime);
+        const prepared = await PromptAssemble.assemble(visibleMessages, prepareRuntime);
         if (!prepared.ok) return Result.err(prepared.error);
         const messages = prepared.value;
         if (AbortScopeFactory.bailedInterrupt(shouldBail) != null) return Result.ok(null);
@@ -123,7 +125,7 @@ export namespace SessionPromptInputService {
             workplaceFiles,
             workplaceFingerprint: fingerprint,
         };
-        const inputResult = await PromptBuilder.llmInput(resolved.prompts, ctx);
+        const inputResult = await PromptService.llmInput(resolved.prompts, ctx);
         if (!inputResult.ok) return Result.err(inputResult.error);
         if (__DEV__) {
             console.log(`[nm-chip-build] layout +${Date.now() - diagT0}ms`);

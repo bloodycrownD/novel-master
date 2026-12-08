@@ -13,7 +13,7 @@
  */
 import React, {useCallback} from 'react';
 import {Pressable, Text} from 'react-native';
-import type {PromptTextCardData} from '@novel-master/core/prompt';
+import type {PromptTextCardData} from '@novel-master/core/model/prompt';
 import {useOpenPromptDetail} from './PromptTurnCard';
 import {promptTurnLeafCardStyles} from '@/styles/components/prompt/prompt-turn-leaf-card.styles';
 import {coreT} from '@/i18n/core';

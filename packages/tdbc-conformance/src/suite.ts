@@ -6,13 +6,13 @@
 
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { SqlTemplateParser } from "@novel-master/core/common";
 import {
-    SqlTemplateParser,
     TdbcError,
     TdbcOpen,
     type TdbcConnection,
-} from "@novel-master/core";
-import { TdbcRegistry } from "@novel-master/core/tdbc";
+} from "@novel-master/core/driver/tdbc";
+import { TdbcRegistry } from "@novel-master/core/driver/tdbc";
 
 export type ConformanceFactory = () => Promise<TdbcConnection>;
 

@@ -4,7 +4,7 @@
  */
 import React, {useCallback, useEffect, useState} from 'react';
 import {Linking, Text, View} from 'react-native';
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 import {useToast} from '@/ui/toast/toast-context';
 import {LineIcon} from '@/ui/icons/line-icons';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';

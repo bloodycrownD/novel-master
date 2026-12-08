@@ -6,8 +6,8 @@
  */
 import React from 'react';
 import {Text, View} from 'react-native';
-import type {PersistPromptBlock, PersistTextPromptBlock} from '@novel-master/core/prompt';
-import {Result} from '@novel-master/core/errors';
+import type {PersistPromptBlock, PersistTextPromptBlock} from '@novel-master/core/model/prompt';
+import {Result} from '@novel-master/core/common';
 import {AgentEditorState, PROMPT_REGION_LABELS, ROLE_OPTIONS} from '@/lib/logic/agents/agent-editor-state';
 import {coreT} from '@/i18n/core';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';

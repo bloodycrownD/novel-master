@@ -5,10 +5,11 @@
  * RuntimeHolder 上的新工厂成员。包 manager 与 repository，返回 Result；
  * 调用方只经这一个文件互引，不直引仓储实现。
  */
-import {type AppError, Result} from '@novel-master/core/errors';
-import {userVfsUnifiedToolTurnFlag} from '@novel-master/core/feature-flags';
-import type {VfsListEntry, VfsReadResult} from '@novel-master/core/vfs';
-import type {SetDirRuleInput, SetFileRuleInput, WorkplaceDirEntry, WorkplaceDirRule, WorkplaceListRow, WorkplaceRuleView} from '@novel-master/core/workplace';
+import {type AppError, Result} from '@novel-master/core/common';
+import {userVfsUnifiedToolTurnFlag} from '@novel-master/core/common';
+import type {VfsListEntry} from '@novel-master/core/model/vfs';
+import type {VfsReadResult} from '@novel-master/core/service/vfs';
+import type {SetDirRuleInput, SetFileRuleInput, WorkplaceDirEntry, WorkplaceDirRule, WorkplaceListRow, WorkplaceRuleView} from '@novel-master/core/model/workplace';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {UserVfsTurnManager} from '@/lib/service/vfs/user-vfs-turn.service';
 import type {PickedImportBytes} from '@/lib/repository/port/vfs-io.port';

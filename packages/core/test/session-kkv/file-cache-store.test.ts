@@ -6,7 +6,7 @@ import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-sn
 import {  FileCacheBlobCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-blob-codec.js";
 import { Hash } from "@/internal/common/hash.js";
 import {  VFS_CONTENT_ENCODING_ZLIB_B64, VFS_CONTENT_ENCODING_ZLIB  } from "../../src/internal/domain/component/common/zlib-codec.js";
-import type { TdbcConnection } from "@novel-master/core";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

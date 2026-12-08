@@ -5,8 +5,8 @@
  *
  * 读写口径：读失败（KKV 异常）与非法值一律回退默认值；`writeBoolPref` 写失败沿 Result 回传。
  */
-import type {AppError, Result} from '@novel-master/core/errors';
-import type {KkvService} from '@novel-master/core/kkv';
+import type {AppError, Result} from '@novel-master/core/common';
+import type {KkvService} from '@novel-master/core/service/kkv';
 
 export interface UiPrefStore {
     get(key: string): Promise<Result<string | undefined, AppError>>;

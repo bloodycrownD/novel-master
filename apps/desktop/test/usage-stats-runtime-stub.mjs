@@ -7,7 +7,7 @@
  * 替身必须同契约回 `Result.ok(rt)`——裸 runtime 没有 `ok` 字段，会被 handler
  * 误判成装配失败（Err(undefined) → INFRA_UNEXPECTED_ERROR）。
  */
-import { Result } from "@novel-master/core/errors";
+import { Result } from "@novel-master/core/common";
 
 export const DesktopRuntimeSingleton = {
   async get() {

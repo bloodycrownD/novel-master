@@ -1,12 +1,12 @@
 /**
  * Agent registry CRUD IPC handlers.
  */
-import { BuiltinTools, ToolRegistry } from "@novel-master/core";
-import { AgentDefinitionValidator, AgentYamlCodec } from "@novel-master/core/agent";
+import { ToolRegistryFactory } from "@novel-master/core/factory";
+import { agentRulesService } from "@novel-master/core/service/agent";
 import { Errors } from "@novel-master/core/common";
-import { Result } from "@novel-master/core/errors";
+import { Result } from "@novel-master/core/common";
 import * as configForms from "../../../../shared/config-forms/agent.js";
-import { AgentDefinitionWire } from "@novel-master/core/stored-config-validity";
+import { agentStoredConfigService } from "@novel-master/core/service/agent";
 import type {
     AgentRegistryCreateBlankRequest,
     AgentRegistryDeleteRequest,
@@ -77,7 +77,7 @@ export namespace AgentRegistry {
                     },
                 };
             }
-            const health = StoredConfigHealthMapper.toDto(AgentDefinitionWire.assess(raw));
+            const health = StoredConfigHealthMapper.toDto(agentStoredConfigService.storedConfigHealth(raw));
             return { ok: true, data: { ...health, wire: raw } };
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
@@ -90,8 +90,7 @@ export namespace AgentRegistry {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
-            const probe = new ToolRegistry();
-            BuiltinTools.register(probe);
+            const probe = ToolRegistryFactory.createWithBuiltins();
             const def = req.definition as Parameters<typeof rt.agentRegistry.upsert>[1];
             const opts = { registeredToolNames: probe.list() };
             return IpcResults.from(await rt.agentRegistry.upsert(req.agentId, def, opts));
@@ -106,8 +105,7 @@ export namespace AgentRegistry {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
-            const probe = new ToolRegistry();
-            BuiltinTools.register(probe);
+            const probe = ToolRegistryFactory.createWithBuiltins();
             const patch = req.patch as Parameters<typeof rt.agentRegistry.update>[1];
             const opts = { registeredToolNames: probe.list() };
             const updated = await rt.agentRegistry.update(req.agentId, patch, opts);
@@ -139,8 +137,7 @@ export namespace AgentRegistry {
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
             const agentId = `agent-${Date.now()}`;
-            const probe = new ToolRegistry();
-            BuiltinTools.register(probe);
+            const probe = ToolRegistryFactory.createWithBuiltins();
             const defaultPrompts = configForms.createDefaultAgentEditorPrompts();
             // 起名查重吃文件化清单的展示名（valid 取 def.name；invalid 无可靠展示名
             // 回退文件名——allocateAgentDisplayName 的注释契约）。listAgentIds 只有
@@ -175,7 +172,7 @@ export namespace AgentRegistry {
             const def = await rt.agentRegistry.get(undefined, req.agentId);
             // registry 已知失败就地短路（与本 handler 上方 built 短路同款），未知异常仍由 catch 兜。
             if (!def.ok) return { ok: false, error: FormatIpcError.format(def.error) };
-            const encoded = AgentYamlCodec.encode(def.value);
+            const encoded = agentRulesService.encodeYaml(def.value);
             if (!encoded.ok) return { ok: false, error: FormatIpcError.format(encoded.error) };
             const result = await YamlShared.exportWithDialog(encoded.value, `${req.agentId}.agent.yaml`, BrowserWindow.getFocusedWindow());
             return { ok: true, data: result };
@@ -196,12 +193,11 @@ export namespace AgentRegistry {
             // nm-style: keep-closure — 单调用点 + importWithDialog consume 契约要求 yaml 末参回调形态，提升后一行 wrapper 不可免，收益为负。
             const importAgentFromYaml = async (yaml: string) => {
                 try {
-                    const defR = AgentYamlCodec.decode(yaml);
+                    const defR = agentRulesService.decodeYaml(yaml);
                     if (!defR.ok) return Result.err(Errors.normalizeYaml(defR.error, "Agent YAML 无效"));
                     const def = defR.value;
-                    const probe = new ToolRegistry();
-                    BuiltinTools.register(probe);
-                    const validation = await AgentDefinitionValidator.validate(def, { registeredToolNames: probe.list() });
+                    const probe = ToolRegistryFactory.createWithBuiltins();
+                    const validation = await agentRulesService.validateDefinition(def, { registeredToolNames: probe.list() });
                     if (!validation.ok) return Result.err(Errors.normalizeYaml(validation.error, "Agent YAML 无效"));
                     const saved = await rt.agentRegistry.upsert(req.agentId, def, { registeredToolNames: probe.list() });
                     if (!saved.ok) return Result.err(Errors.normalizeYaml(saved.error, "Agent YAML 无效"));

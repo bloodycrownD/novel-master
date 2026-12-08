@@ -2,7 +2,7 @@
  * 主题 context：值面由应用根装配层（shell providers）的 ThemeProvider 仲裁后给出。
  */
 import {createContext, useContext} from 'react';
-import type {Result} from '@novel-master/core/errors';
+import type {Result} from '@novel-master/core/common';
 import type {MaterialScheme} from './scheme';
 import type {ThemeMode, ThemeTokens} from './tokens';
 

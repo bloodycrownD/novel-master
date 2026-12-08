@@ -16,7 +16,7 @@ import React from 'react';
 import {BackHandler} from 'react-native';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import type {SkillListItem} from '@novel-master/core/skills';
+import type {SkillListItem} from '@novel-master/core/service/skills';
 
 const mockListSkills = jest.fn();
 

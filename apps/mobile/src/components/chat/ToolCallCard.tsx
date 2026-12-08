@@ -4,8 +4,8 @@
 import React from 'react';
 import {Pressable, Text, View} from 'react-native';
 import {coreT} from '@/i18n/core';
-import {MessageBlocks, ToolSummary, type ToolCallView} from '../../lib/logic/chat/message-blocks';
-import type {SkillToolRef} from '@novel-master/core/chat';
+import {MessageBlocks, ChatPresentationService, type ToolCallView} from '../../lib/logic/chat/message-blocks';
+import type {SkillToolRef} from '@novel-master/core/model/chat';
 import {toolCallCardStyles} from '@/styles/components/chat/tool-call-card.styles';
 
 type Props = {
@@ -42,7 +42,7 @@ export function ToolCallCard({tool, showFullParams, groupItem = false, onOpenFil
     const canOpenSkill = skillRef != null && onOpenSkillDetail != null;
     const canOpen = canOpenFile || canOpenSubagent || canOpenSkill;
     // prettier-ignore
-    const detail = showFullParams ? JSON.stringify(tool.input, null, 2) : ToolSummary.callSummary(tool);
+    const detail = showFullParams ? JSON.stringify(tool.input, null, 2) : ChatPresentationService.toolSummary(tool);
     const statusMeta = STATUS_META[tool.status];
     // prettier-ignore
     let openHint: string;

@@ -86,7 +86,7 @@ import {
     EVENT_AGENT_STREAM_TOOL_USE,
     EVENT_AGENT_STREAM_USAGE,
     EVENT_SUBAGENT_CHILD_SESSION_CREATED,
-} from '@novel-master/core/events';
+} from '@novel-master/core/model/events';
 import type {
     AgentRunFailedPayload,
     AgentRunFinishedPayload,
@@ -97,15 +97,16 @@ import type {
     AgentStreamToolUsePayload,
     AgentStreamUsagePayload,
     SubagentChildSessionCreatedPayload,
-} from '@novel-master/core/events';
-import type {ChatMessageData, ComposerDraftTokenRange, MessageAttachment, SendAnnotateDraft} from '@novel-master/core/chat';
-import {Result, type AppError} from '@novel-master/core/errors';
-import type {EventSubscription} from '@novel-master/core/events';
-import {StreamFinalRate} from '@novel-master/core/format';
-import {SESSION_KKV_DOMAIN_STREAM_METRICS as METRICS_DOMAIN, STREAM_METRICS_FINAL_RATE_KEY as FINAL_RATE_KEY} from '@novel-master/core/session-kkv';
-import type {SessionKkvService} from '@novel-master/core/session-kkv';
-import type {SessionRunState, SessionRunStateSettleInput, SessionRunStatus} from '@novel-master/core/session-run-state';
-import {ABORT_KEY} from '@novel-master/core/abort';
+} from '@novel-master/core/model/events';
+import type {ChatMessageData, ComposerDraftTokenRange, MessageAttachment, SendAnnotateDraft} from '@novel-master/core/model/chat';
+import {Result, type AppError} from '@novel-master/core/common';
+import type {EventSubscription} from '@novel-master/core/common';
+import {StreamFinalRate} from '@novel-master/core/model/chat';
+import {SESSION_KKV_DOMAIN_STREAM_METRICS as METRICS_DOMAIN, STREAM_METRICS_FINAL_RATE_KEY as FINAL_RATE_KEY} from '@novel-master/core/model/session-kkv';
+import type {SessionKkvService} from '@novel-master/core/service/session-kkv';
+import type {SessionRunState, SessionRunStatus} from '@novel-master/core/model/session-run-state';
+import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {agentActivity} from '@/lib/manager/agent-activity';
 import {AgentRunService} from '@/lib/service/agents/port/agent-run.port';
 import {bootTimingLog, timingLog} from '@/lib/utils/run-timing';
@@ -114,13 +115,13 @@ import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import {SessionStreamUnit, SESSION_STREAM_MESSAGES_PAGE_SIZE, STREAM_ROW_IDS_LIMIT} from './session-stream-unit';
 import type {SessionStreamRunSettledStatus, SessionStreamUnitMetrics, SessionStreamUnitView, SessionStreamWebviewHandle} from './session-stream-unit';
 import {RunStateWritethrough} from '../../logic/chat/run-state-writethrough';
-import type {IncrementalTokenCounter} from '@novel-master/core/tokenizer';
+import type {IncrementalTokenCounter} from '@novel-master/core/factory';
 import {RunFinishCalibrationProbe} from '../../logic/chat/run-finish-calibration-probe';
 import {SessionViewCache} from '../../logic/chat/chat-session-view-cache';
 import {ScopeKeyCache, type LruMap} from '../../logic/chat/scope-key-cache';
 import {MessagePaging} from '../../logic/chat/message-paging';
 import {YieldQuantum} from '@/lib/utils/yield-quantum';
-import {LogFactory} from '@novel-master/core/log';
+import {LogFactory} from '@novel-master/core/common';
 import {coreT} from '@/i18n/core';
 import {AppState} from 'react-native';
 

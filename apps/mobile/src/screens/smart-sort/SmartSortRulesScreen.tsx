@@ -7,7 +7,7 @@ import React, {useCallback, useState, type ReactNode} from 'react';
 import {RefreshControl, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {SmartSortRule} from '@novel-master/core/smart-sort-rule';
+import {SmartSortRule} from '@novel-master/core/model/smart-sort-rule';
 import {BatchMode, useBatchModeBottomInset} from '@/components/batch/BatchMode';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {IconButton} from '@/ui/button/IconButton';

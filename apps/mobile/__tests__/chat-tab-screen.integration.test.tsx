@@ -2,13 +2,13 @@ import React from 'react';
 import {StyleSheet, View} from 'react-native';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {SimpleEventBus} from '@novel-master/core/events';
-import {ABORT_KEY} from '@novel-master/core/abort';
+import {SimpleEventBus} from '@novel-master/core/common';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {
     EVENT_AGENT_RUN_FINISHED,
     EVENT_AGENT_RUN_STARTED,
     EVENT_AGENT_STREAM_TEXT_DELTA,
-} from '@novel-master/core/events';
+} from '@novel-master/core/model/events';
 import {SessionStreamUnitManager} from '../src/lib/service/chat/session-stream-unit-manager.service';
 import {SessionViewCache} from '../src/lib/logic/chat/chat-session-view-cache';
 import {ChatConversationBridge} from '../src/lib/hooks/chat/ChatConversationBridge'
@@ -252,10 +252,8 @@ jest.mock('react-native-paper', () => {
     return {...actual, Menu};
 });
 
-jest.mock('@novel-master/core', () => ({
+jest.mock('@novel-master/core/model/chat', () => ({
     TextBlocks: {of: (text: string) => ({blocks: [{type: 'text', text}]})},
-    // 删除流经它安排 purge-deleted 任务（后台维护收敛 Step 7）；集成测试只锁接线。
-    Maintenance: {schedule: jest.fn()},
 }));
 
 // 片5：Provider 链不再走 useRuntime（已退役），runtime 改经 RuntimeHolder 注入

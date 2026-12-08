@@ -33,7 +33,7 @@
 import React from 'react';
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {SimpleEventBus} from '@novel-master/core/events';
+import {SimpleEventBus} from '@novel-master/core/common';
 import {SessionStreamUnitManager} from '../src/lib/service/chat/session-stream-unit-manager.service';
 import {NativeChatComposer} from '@/components/chat/NativeChatComposer';
 import {mockCalls, resetMockCalls} from '../test-utils/enriched-markdown-mock';

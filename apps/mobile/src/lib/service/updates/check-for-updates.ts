@@ -6,7 +6,7 @@
  */
 
 import {UpdateCheck, type FetchFn, type UpdateCheckData} from '@novel-master/core/common';
-import {type AppError, Result} from '@novel-master/core/errors';
+import {type AppError, Result} from '@novel-master/core/common';
 import {AppMeta} from './app-meta';
 
 export namespace CheckForUpdates {

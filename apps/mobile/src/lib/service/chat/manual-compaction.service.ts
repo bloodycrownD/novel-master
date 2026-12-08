@@ -18,9 +18,10 @@
  * @module lib/service/chat/manual-compaction.service
  */
 
-import {Compaction} from '@novel-master/core/compaction';
-import {ABORT_KEY, AbortScopeFactory} from '@novel-master/core/abort';
-import type {Interrupt, Outcome} from '@novel-master/core/errors';
+import {DefaultCompactionRunService} from '@novel-master/core/service/compaction-conditions';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
+import {AbortScopeFactory} from '@novel-master/core/factory';
+import type {Interrupt, Outcome} from '@novel-master/core/common';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 /**
@@ -101,7 +102,7 @@ export namespace ManualCompactionService {
                         // ⚠️ 这行硬写 manual 依赖「本编排只服务手动入口」这一前置（见上 JSDoc
                         // 首行）：将来接自动压缩必须先加 trigger 透传参数，不得沿用。
                         const compactionOptions = {sessionId, hideStartDepth: hiddenDepth.value, trigger: 'manual' as const};
-                        const result = await Compaction.run(compactionDeps, compactionOptions);
+                        const result = await DefaultCompactionRunService.runCompaction(compactionDeps, compactionOptions);
                         // `completed.value` 是压缩本体自己的 `ok`——「明确返回失败」仍是
                         // 完成态的一部分（不是 failed，保留 `onFailed(undefined)` 的既有语义）。
                         work = {kind: 'completed', value: result.ok};

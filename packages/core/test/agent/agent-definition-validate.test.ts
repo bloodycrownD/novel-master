@@ -3,12 +3,12 @@ import {  describe, it  } from "node:test";
 import {  SerializationDecode  } from "../../src/internal/common/serialization/decode.js";
 import type { ZodType } from "zod";
 
-import {  AgentDefinitionValidator  } from "@novel-master/core/agent";
+import { AgentDefinitionValidator } from "@/internal/domain/component/agent/validate-agent-definition.js";
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
-import {  AgentDefinition  } from "@novel-master/core/agent";
+import { AgentDefinition } from "@novel-master/core/model/agent";
 import {  ValidateAgentDefinitionOptions  } from "../../src/internal/domain/component/agent/validate-agent-definition.js";
-import {  AppErrorOps  } from "@novel-master/core/errors";
-import type { ErrorKey } from "@novel-master/core/errors";
+import { AppErrorOps } from "@novel-master/core/common";
+import type { ErrorKey } from "@novel-master/core/common";
 import {  tCore  } from "../helpers/core-i18n.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 

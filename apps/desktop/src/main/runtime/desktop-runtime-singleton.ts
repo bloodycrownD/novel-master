@@ -2,8 +2,8 @@
  * Main-process runtime singleton lifecycle.
  * Invariant: one open DB + service graph per app session; rebootstrap closes first.
  */
-import type { AppError } from "@novel-master/core/errors";
-import { Result } from "@novel-master/core/errors";
+import type { AppError } from "@novel-master/core/common";
+import { Result } from "@novel-master/core/common";
 import { DesktopDb } from "./connection.js";
 import { DesktopRuntimeFactory } from "./create-desktop-runtime.js";
 import type { DesktopNovelMasterRuntime } from "./types.js";

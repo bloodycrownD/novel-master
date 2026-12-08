@@ -6,8 +6,8 @@
  *
  * @module lib/service/vfs/vfs-repository.service
  */
-import type {AppError, Result} from '@novel-master/core/errors';
-import type {VfsImportFormat, VfsImportOutcome} from '@novel-master/core/vfs';
+import type {AppError, Result} from '@novel-master/core/common';
+import type {VfsImportFormat, VfsImportOutcome} from '@novel-master/core/service/vfs';
 import type {ExportBytesParams, PickedImportBytes} from '@/lib/repository/port/vfs-io.port';
 import {Repositories} from '@/lib/repository/repositories';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';

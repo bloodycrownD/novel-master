@@ -1,7 +1,7 @@
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  DefaultVfsIoService  } from "@novel-master/core/vfs";
+import { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
 import {  VfsZipBuild  } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
 import {  Concurrency  } from "../../src/internal/common/concurrency.js";
 import {  LiveHeadRevisionSeeder  } from "../../src/internal/domain/manager/vfs/seed-live-head-revisions.manager.js";

@@ -3,9 +3,9 @@
  *
  * @module storage/app-ui-prefs
  */
-import { AppErrorOps, type AppError } from "@novel-master/core/errors";
-import { Result } from "@novel-master/core/errors";
-import type { KkvService } from "@novel-master/core/kkv";
+import { AppErrorOps, type AppError } from "@novel-master/core/common";
+import { Result } from "@novel-master/core/common";
+import type { KkvService } from "@novel-master/core/service/kkv";
 
 const DESKTOP_UI_KKV_MODULE = "nm-desktop-ui";
 

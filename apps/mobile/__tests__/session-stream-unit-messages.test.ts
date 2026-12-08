@@ -29,14 +29,8 @@
  *   塌回一屏；idle 路径同款守卫。
  */
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
-import {
-    EVENT_AGENT_RUN_FINISHED,
-    EVENT_AGENT_RUN_STARTED,
-    EVENT_AGENT_STEP_COMMITTED,
-    EVENT_AGENT_STREAM_TEXT_DELTA,
-    EVENT_SUBAGENT_CHILD_SESSION_CREATED,
-    SimpleEventBus,
-} from '@novel-master/core/events';
+import {EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_SUBAGENT_CHILD_SESSION_CREATED} from '@novel-master/core/model/events';
+import {SimpleEventBus} from '@novel-master/core/common';
 import {agentActivity} from '@/lib/manager/agent-activity';
 import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
 import {SESSION_STREAM_MESSAGES_PAGE_SIZE} from '@/lib/service/chat/session-stream-unit';
@@ -47,12 +41,9 @@ import {
 } from '@/lib/logic/chat/chat-session-view-cache';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
 import * as finishedNotification from '@/lib/manager/agent-finished-notification.manager';
-import type {ChatMessageData} from '@novel-master/core/chat';
-import type {
-    SessionRunState,
-    SessionRunStateSettleInput,
-    SessionRunStatus,
-} from '@novel-master/core/session-run-state';
+import type {ChatMessageData} from '@novel-master/core/model/chat';
+import type {SessionRunState, SessionRunStatus} from '@novel-master/core/model/session-run-state';
+import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
 
 /** 与单元实现同值的 ingress 合并窗口（32ms）。 */
 const SESSION_STREAM_INGRESS_COALESCE_MS = 32;

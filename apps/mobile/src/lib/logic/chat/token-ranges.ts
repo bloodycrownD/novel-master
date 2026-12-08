@@ -25,7 +25,7 @@
  * 「最后已知明文」基线会失去唯一出处——任何想从 markdown 拿明文的调用方，
  * 都应该等 `onChangeText` 回报。
  */
-import type {ComposerDraftTokenRange} from '@novel-master/core/chat';
+import type {ComposerDraftTokenRange} from '@novel-master/core/model/chat';
 import {ComposerHighlight} from './composer-highlight';
 
 /**

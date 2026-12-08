@@ -12,8 +12,8 @@
  * （logger → sink → 失败 → logger 会无限递归），no-raw-console 守卫把它列为
  * 唯一白名单。
  */
-import {LogFilePolicy, LogFactory} from '@novel-master/core/log';
-import type {LogLevel} from '@novel-master/core/log';
+import {LogFilePolicy, LogFactory} from '@novel-master/core/common';
+import type {LogLevel} from '@novel-master/core/common';
 import {Encoding} from '@novel-master/core/common';
 import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository';
 

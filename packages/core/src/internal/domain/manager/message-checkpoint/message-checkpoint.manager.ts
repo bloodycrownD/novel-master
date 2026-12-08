@@ -9,6 +9,7 @@ import { BackfillRunner } from "@/internal/domain/manager/message-checkpoint/bac
 import { createCheckpointRepoDeps } from "@/internal/domain/manager/message-checkpoint/checkpoint-repo-deps.manager.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import type { AbortScope } from "@/internal/domain/component/abort/abort-scope.js";
+import { RollbackErrorGuards } from "@/internal/domain/component/message-checkpoint/rollback-error-guards.js";
 
 /** Dependencies for {@link DefaultMessageCheckpointService}. */
 interface MessageCheckpointServiceDeps {
@@ -50,5 +51,17 @@ export class DefaultMessageCheckpointService {
     async release(sessionId: string, messageId: string): Promise<void> {
         const { checkpointRepo } = createCheckpointRepoDeps(this.deps.conn);
         await checkpointRepo.deleteCheckpointsForMessages(sessionId, [messageId]);
+    }
+
+    isRevisionBackfillRequired(error: unknown): boolean {
+        return RollbackErrorGuards.isRevisionBackfillRequired(error);
+    }
+
+    readRevisionBackfillMissingPaths(error: unknown): readonly string[] {
+        return RollbackErrorGuards.readRevisionBackfillMissingPaths(error);
+    }
+
+    isVfsDegradable(error: unknown): boolean {
+        return RollbackErrorGuards.isVfsDegradable(error);
     }
 }

@@ -11,10 +11,13 @@
 import { access, copyFile, open as openFileHandle, unlink, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { dialog, type BrowserWindow } from "electron";
-import { DatabaseBackupExport, ProviderTableSnapshotIo, SqliteBackupHeader, TdbcOpen, type ProviderTableSnapshot } from "@novel-master/core";
-import { AppError , type Outcome} from "@novel-master/core/errors";
+import { MaintenanceService } from "@novel-master/core/service/maintenance";
+import { SqliteBackupHeader } from "@novel-master/core/common";
+import { TdbcOpen } from "@novel-master/core/driver/tdbc";
+import { type ProviderTableSnapshot } from "@novel-master/core/model/backup";
+import { AppError, type Outcome } from "@novel-master/core/common";
 import { Errors } from "@novel-master/core/common";
-import { Result, type Interrupt } from "@novel-master/core/errors";
+import { Result, type Interrupt } from "@novel-master/core/common";
 import { BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { DesktopDb } from "../runtime/connection.js";
 import { DesktopRuntimeSingleton } from "../runtime/desktop-runtime-singleton.js";
@@ -22,7 +25,7 @@ import { DesktopDbPath } from "../runtime/resolve-db-path.js";
 import { agentActivity } from "../runtime/agent-activity.js";
 import { maintenanceBusy } from "./db-maintenance-busy.js";
 import type { DesktopNovelMasterRuntime } from "../runtime/types.js";
-import { LogFactory } from "@novel-master/core/log";
+import { LogFactory } from "@novel-master/core/common";
 
 const log = LogFactory.create("desktop.db-backup");
 
@@ -69,7 +72,7 @@ export namespace DbBackupService {
 
     /**
    * 将数据库导出到指定路径（checkpoint → 拷贝 → 清除服务商三表），无文件对话框。
-   * 调用方负责 Agent 守卫与目标路径管理；共享链路在 core（{@link DatabaseBackupExport.toPath}），
+   * 调用方负责 Agent 守卫与目标路径管理；共享链路在 core（{@link MaintenanceService.exportBackup}），
    * 本壳只保留 desktop 的 busy 计数与平台注入点。
    *
    * ic-20：busy 为计数/令牌配对——底层入口 acquire、出口 finally release
@@ -81,7 +84,7 @@ export namespace DbBackupService {
         maintenanceBusy.acquire();
         try {
             // return await（非裸 return）：async try-finally 里裸 return promise 的 finally 先于 settle 执行，release 会提前放行 busy。
-            return await DatabaseBackupExport.toPath(runtime.conn, destPath, { checkpointDatabase: DesktopDb.checkpoint, resolveDbPath: DesktopDbPath.resolve, copyFile }, checkpoint);
+            return await MaintenanceService.exportBackup(runtime.conn, destPath, { checkpointDatabase: DesktopDb.checkpoint, resolveDbPath: DesktopDbPath.resolve, copyFile }, checkpoint);
         } finally {
             maintenanceBusy.release();
         }
@@ -157,7 +160,7 @@ export namespace DbBackupService {
             const restoreDbPath = resolve(DesktopDbPath.resolve());
             const restoreConn = await TdbcOpen.open(`tdbc:sqlite:file:${restoreDbPath}`, { driver: "better-sqlite3" });
             try {
-                await ProviderTableSnapshotIo.restore(restoreConn, providerSnapshot);
+                await MaintenanceService.importBackup(restoreConn, providerSnapshot);
             } finally {
                 await restoreConn.close();
             }
@@ -231,7 +234,7 @@ export namespace DbBackupService {
             if (!checked.ok) return Result.err(checked.error);
 
             const liveConn = await DesktopDb.get();
-            const providerSnapshot = await ProviderTableSnapshotIo.dump(liveConn);
+            const providerSnapshot = await MaintenanceService.readProviderSnapshot(liveConn);
 
             const replaced = await replaceLiveDatabase((dbPath) => fsOps.copyFile(srcPath, dbPath), providerSnapshot);
             if (!replaced.ok) return Result.err(replaced.error);
@@ -256,7 +259,7 @@ export namespace DbBackupService {
             if (!checked.ok) return Result.err(checked.error);
 
             const liveConn = await DesktopDb.get();
-            const providerSnapshot = await ProviderTableSnapshotIo.dump(liveConn);
+            const providerSnapshot = await MaintenanceService.readProviderSnapshot(liveConn);
 
             const replaced = await replaceLiveDatabase((dbPath) => writeFile(dbPath, bytes), providerSnapshot);
             if (!replaced.ok) return Result.err(replaced.error);

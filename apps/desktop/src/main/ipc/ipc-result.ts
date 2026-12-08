@@ -12,8 +12,8 @@
  * @module ipc/ipc-result
  */
 import type { IpcErrorPayload, IpcResult } from "../../../shared/ipc-types.js";
-import { type AppError } from "@novel-master/core/errors";
-import { type Result } from "@novel-master/core/errors";
+import { type AppError } from "@novel-master/core/common";
+import { type Result } from "@novel-master/core/common";
 import { FormatIpcError } from "./format-ipc-error.js";
 
 /**

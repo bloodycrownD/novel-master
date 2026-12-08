@@ -1,4 +1,4 @@
-import {Result} from '@novel-master/core/errors';
+import {Result} from '@novel-master/core/common';
 import {CloudSyncProgressLog} from '@/lib/service/cloud-sync/cloud-sync-progress-log';
 import {CloudSyncProgressUi} from '@/lib/service/cloud-sync/cloud-sync-progress-ui'
 

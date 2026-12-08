@@ -1,12 +1,8 @@
 /**
- * Desktop renderer 对 `@novel-master/core/prompt` 的具名薄再导出。
+ * Desktop renderer 对 `@novel-master/core/model/prompt` 与 `@novel-master/core/service/prompt` 的具名薄再导出。
  * 禁止 `export *`。
  */
 
-export type {
-    DynamicPromptBlock,
-    PersistPromptBlock,
-    PersistTextPromptBlock,
-} from "@novel-master/core/prompt";
+export type { DynamicPromptBlock, PersistPromptBlock, PersistTextPromptBlock } from "@novel-master/core/model/prompt";
 
-export { ALLOWED_DYNAMIC_ROOT_MACROS, DEFAULT_SKILLS_INDEX_PREFIX } from "@novel-master/core/prompt";
+export { ALLOWED_DYNAMIC_ROOT_MACROS, DEFAULT_SKILLS_INDEX_PREFIX } from "@novel-master/core/model/prompt";

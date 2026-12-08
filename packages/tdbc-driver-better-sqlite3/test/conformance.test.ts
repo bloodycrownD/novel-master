@@ -1,6 +1,6 @@
 import { describe } from "node:test";
-import { TdbcOpen } from "@novel-master/core";
-import { TdbcRegistry } from "@novel-master/core/tdbc";
+import { TdbcOpen } from "@novel-master/core/driver/tdbc";
+import { TdbcRegistry } from "@novel-master/core/driver/tdbc";
 import { ConformanceSuite } from "@novel-master/tdbc-conformance";
 import {
     BetterSqlite3Register,

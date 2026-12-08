@@ -8,6 +8,7 @@
  * @module api/service/chat/port/user-vfs-turn.port
  */
 import type { UserVfsTurnExecuteResult, UserVfsTurnOp } from "@/internal/domain/model/chat/user-vfs-turn-op.js";
+import type { UserVfsSaveOpParams } from "@/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js";
 
 /**
  * 用户 VFS 用例端口：execute 即时执行合成 tool（磁盘写链路）。
@@ -17,9 +18,14 @@ import type { UserVfsTurnExecuteResult, UserVfsTurnOp } from "@/internal/domain/
  * 共用，落 model 消除跨域类型引用）；本文件保留既有导入路径（消费方不变）。
  */
 export type { UserVfsTurnToolSpec, UserVfsTurnOp, UserVfsTurnExecuteResult } from "@/internal/domain/model/chat/user-vfs-turn-op.js";
+export type { UserVfsSaveOpParams } from "@/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js";
 
 /**
  * 用户 VFS 操作编排：即时 ToolRunner 执行（写盘 + 失败回滚 restore）。
+ *
+ * 五个会话操作方法（createFile/mkdir/rename/save/delete）在实现内合一
+ * 「build op + executeSessionOp」两步——参数与原两步一致（layer-exports-plan
+ * §4-93）；allocToolIds 与 save mapping 逐位不变。
  */
 export interface UserVfsTurnService {
     /**
@@ -29,4 +35,23 @@ export interface UserVfsTurnService {
         sessionId: string,
         op: UserVfsTurnOp
     ): Promise<UserVfsTurnExecuteResult>;
+
+    /** 新建文件（write）：参数同原 buildCreateFile + executeSessionOp 两步。 */
+    createFile(sessionId: string, path: string, content?: string): Promise<UserVfsTurnExecuteResult>;
+
+    /** 新建目录：参数同原 buildMkdir + executeSessionOp 两步。 */
+    mkdir(sessionId: string, path: string): Promise<UserVfsTurnExecuteResult>;
+
+    /** 重命名/移动（同目录 rename、跨目录 move、VFS mv）：参数同原 buildRename 两步。 */
+    rename(sessionId: string, from: string, to: string): Promise<UserVfsTurnExecuteResult>;
+
+    /**
+   * 保存编辑（锚点 diff，edit/write 分派）：参数同原 buildSave 两步。
+   * 内容无变化（no-op）返回 `null`，调用方跳过执行与后续刷新（与原 buildSave
+   * 返回 null 的语义逐位一致）。
+   */
+    save(sessionId: string, p: UserVfsSaveOpParams): Promise<UserVfsTurnExecuteResult | null>;
+
+    /** 删除（递归缺省 true）：参数同原 buildDelete + executeSessionOp 两步。 */
+    delete(sessionId: string, path: string, recursive?: boolean): Promise<UserVfsTurnExecuteResult>;
 }

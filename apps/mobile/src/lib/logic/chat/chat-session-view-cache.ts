@@ -1,7 +1,7 @@
 /**
  * In-memory per-session message tail + paging flag (survives list ↔ conversation).
  */
-import {type ChatMessageData} from '@novel-master/core/chat';
+import {type ChatMessageData} from '@novel-master/core/model/chat';
 import {ScopeKeyCache} from './scope-key-cache';
 
 export type SessionViewCache = {

@@ -6,7 +6,7 @@ import {ActivityIndicator, Keyboard, Pressable, Text, View} from 'react-native';
 import {useRoute, type RouteProp} from '@react-navigation/native';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {Path, Number} from '@novel-master/core/common';
-import {VfsRoots} from '@novel-master/core/vfs';
+import {VfsRoots} from '@novel-master/core/model/vfs';
 import {useUnsavedGuard} from '@/lib/hooks/common/useUnsavedGuard';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';

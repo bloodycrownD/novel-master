@@ -26,9 +26,9 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Text, View} from 'react-native';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, McpSecretRefs, McpServerConfigOps, type McpAuthConfig, type McpServerConfig, type McpServerStatus, type McpToolSnapshot} from '@novel-master/core/mcp';
-import {Result} from '@novel-master/core/errors';
-import type {SettingsMessageKey} from '@novel-master/core/settings';
+import {MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, type McpServerConfig, type McpServerStatus, type McpToolSnapshot} from '@novel-master/core/model/mcp';
+import {Result} from '@novel-master/core/common';
+import type {SettingsMessageKey} from '@novel-master/core/model/settings';
 import {SettingsFooter} from '@/ui/preference-row/SettingsFooter';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {IconButton} from '@/ui/button/IconButton';
@@ -195,7 +195,7 @@ export function McpServerDetailScreen() {
                 return;
             }
             try {
-                const [bearerKey, authorized] = await Promise.all([Services.get().mcp.secretStore.has(McpSecretRefs.bearer(serverId)), Services.get().mcp.oauth.authorized(serverId)]);
+                const [bearerKey, authorized] = await Promise.all([Services.get().mcp.secretStore.has(Services.get().mcp.config.buildSecretRef('bearer', serverId)), Services.get().mcp.oauth.authorized(serverId)]);
                 setHasBearerKey(bearerKey);
                 setOauthAuthorized(authorized);
             } catch {
@@ -247,7 +247,7 @@ export function McpServerDetailScreen() {
         if (id === '') {
             return {ok: false, message: settingsTranslator({key: 'settings.mcp.validation.id_required'})};
         }
-        if (!McpServerConfigOps.isValidId(id)) {
+        if (!Services.get().mcp.config.isValidId(id)) {
             return {ok: false, message: settingsTranslator({key: 'settings.mcp.validation.id_invalid'})};
         }
         // 换 ID / 新建撞已有 ID 拦在 UI（镜像同步读）；镜像层的 create / rename 再兜底
@@ -258,16 +258,10 @@ export function McpServerDetailScreen() {
             return {ok: false, message: settingsTranslator({key: 'settings.mcp.validation.url_required'})};
         }
         const timeoutSeconds = Number.parseInt(source.timeoutSeconds.trim(), 10);
-        const timeoutMs = Number.isFinite(timeoutSeconds) && timeoutSeconds > 0 ? Math.max(MCP_MIN_TIMEOUT_MS, timeoutSeconds * 1000) : MCP_DEFAULT_TIMEOUT_MS;
-        let auth: McpAuthConfig;
-        if (source.authType === 'oauth') {
-            auth = {type: 'oauth'};
-        } else if (source.authType === 'bearer') {
-            auth = {type: 'bearer', secretRef: McpSecretRefs.bearer(id)};
-        } else {
-            auth = {type: 'none'};
-        }
-        return {ok: true, config: {id, description, enabled: savedConfig.current?.enabled ?? true, transport: source.transport === 'sse' ? {type: 'sse', url} : {type: 'http', url}, timeoutMs, auth}};
+        // 超时秒 → 毫秒归一交给 core（钳制与缺省在 normalizeServerConfig，超时常量同源）。
+        const timeoutMs = Number.isFinite(timeoutSeconds) && timeoutSeconds > 0 ? timeoutSeconds * 1000 : undefined;
+        const config = Services.get().mcp.config.normalizeServerConfig({id, description, enabled: savedConfig.current?.enabled ?? true, transportType: source.transport, url, authType: source.authType, timeoutMs});
+        return {ok: true, config};
     };
 
     /** 连接某台服务器并回读页面；业务失败不走 reject，原因由状态行直显，编程错误留给调用方记日志。 */
@@ -323,7 +317,7 @@ export function McpServerDetailScreen() {
             return Result.ok(undefined);
         }
         try {
-            await Services.get().mcp.secretStore.set(McpSecretRefs.bearer(serverId), keyDraft);
+            await Services.get().mcp.secretStore.set(Services.get().mcp.config.buildSecretRef('bearer', serverId), keyDraft);
         } catch (cause) {
             return Result.err(cause instanceof Error ? cause : new Error(String(cause)));
         }
@@ -345,7 +339,7 @@ export function McpServerDetailScreen() {
             // 新建先 create 后写密钥：撞名被拒时不留孤儿密钥、不覆盖已有同名服务器的密钥。
             await mcp.create(built.config);
             if (built.config.auth.type === 'bearer' && keyDraft.length > 0) {
-                await Services.get().mcp.secretStore.set(McpSecretRefs.bearer(built.config.id), keyDraft);
+                await Services.get().mcp.secretStore.set(Services.get().mcp.config.buildSecretRef('bearer', built.config.id), keyDraft);
             }
             showToast(settingsTranslator({key: 'settings.mcp.toast.saved'}), {kind: 'success'});
             navigation.goBack();
@@ -443,7 +437,7 @@ export function McpServerDetailScreen() {
                                         if (serverId == null) {
                                             return;
                                         }
-                                        await Services.get().mcp.secretStore.delete(McpSecretRefs.bearer(serverId));
+                                        await Services.get().mcp.secretStore.delete(Services.get().mcp.config.buildSecretRef('bearer', serverId));
                                         setHasBearerKey(false);
                                         showToast(settingsTranslator({key: 'settings.mcp.toast.key_cleared'}), {kind: 'success'});
                                     });

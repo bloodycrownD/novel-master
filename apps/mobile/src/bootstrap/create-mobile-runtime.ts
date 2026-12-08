@@ -4,20 +4,23 @@
  * @module bootstrap/create-mobile-runtime
  */
 
-import {ABORT_KEY, AbortRegistryFactory, AbortScopeFactory, type AgentAbortRegistry} from '@novel-master/core/abort';
-import {type CompactionConditionEvaluator, type CompactionConditionsStore} from '@novel-master/core/compaction';
-import {SimpleEventBus} from '@novel-master/core/events';
+import {ABORT_KEY, type AgentAbortRegistry} from '@novel-master/core/model/abort';
+import {AbortRegistryFactory, AbortScopeFactory} from '@novel-master/core/factory';
+import {type CompactionConditionEvaluator, type CompactionConditionsStore} from '@novel-master/core/service/compaction-conditions';
+import {SimpleEventBus} from '@novel-master/core/common';
 import {AgentServiceFactory, ChatServiceFactory, CompactionFactory, createKkvService, createPersistentPreferences, MessageCheckpointFactory, PersistentStateFactory, ProviderServiceFactory, SessionFsServiceFactory, SessionKkvServiceFactory, SkillsServiceFactory, SmartSortRuleServiceFactory, WorkplaceServiceFactory} from '@novel-master/core/factory';
-import {SearchConfig} from '@novel-master/core';
-import {userVfsUnifiedToolTurnFlag} from '@novel-master/core/feature-flags';
-import {TokenizerFamilyRegistry} from '@novel-master/core/nmtp';
-import {type ProviderModelService} from '@novel-master/core/provider';
-import {RevisionAwareVfsService, VfsManager, DefaultVfsIoService, SqliteVfsEntryRepository, VfsRoots} from '@novel-master/core/vfs';
-import {SkspFactory, SkspRegistry} from '@novel-master/core/sksp';
+import {SearchConfigFactory} from '@novel-master/core/factory';
+import {userVfsUnifiedToolTurnFlag} from '@novel-master/core/common';
+import {TokenizerFamilyRegistry} from '@novel-master/core/driver/nmtp';
+import {type ProviderModelService} from '@novel-master/core/service/provider';
+import {VfsRuntimeFactory} from '@novel-master/core/factory';
+import {VfsRoots} from '@novel-master/core/model/vfs';
+import {SkspFactory} from '@novel-master/core/factory';
+import {SkspRegistry} from '@novel-master/core/driver/sksp';
 import {NativeModules} from 'react-native';
 import type {LlmSseNativeModule} from '@novel-master/llm-sse-native/native';
 import {MobileDb} from '@/lib/infra/db/connection';
-import {Result, AppError} from '@novel-master/core/errors';
+import {Result, AppError} from '@novel-master/core/common';
 import {MobileSksp} from './mobile-sksp';
 import {LlmFetchSetup} from './setup-llm-fetch';
 import {McpRuntimeFactory} from './mcp-slice';
@@ -98,7 +101,7 @@ export const MobileRuntimeFactory = {
         // runtime 直接暴露该单例（tokenizer-convergence：估算默认注册中心退役）。
         const tokenCounters = TokenizerFamilyRegistry;
         // search 配置依赖 kkv + secretStore，在两者之后装配。
-        const searchConfig = SearchConfig.createStore({kkv, secretStore});
+        const searchConfig = SearchConfigFactory.createStore({kkv, secretStore});
 
         // MCP 接入切片（spec mcp-support Step 13/14）：请求适配 = 原生 request（整调用
         // callTimeout 由工厂按各 server 的 timeoutMs 选建；iOS / Jest 原生未注册时
@@ -178,8 +181,8 @@ export const MobileRuntimeFactory = {
             sessionKkv,
             // 单树服务（统一路径模型）：revision 装饰层带版本链（写路径发号、删除
             // 发墓碑），与 desktop runtime 同款装配。
-            vfs: () => new RevisionAwareVfsService(conn, new VfsManager(new SqliteVfsEntryRepository(conn))),
-            vfsIo: () => new DefaultVfsIoService(conn, new SqliteVfsEntryRepository(conn), {sessionKkv}),
+            vfs: () => VfsRuntimeFactory.createTreeService(conn),
+            vfsIo: () => VfsRuntimeFactory.createIoService(conn, sessionKkv),
             workplace,
             skills: () => SkillsServiceFactory.create(conn),
             secretStore,

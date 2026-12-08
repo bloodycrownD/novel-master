@@ -4,8 +4,8 @@
  * @module lib/service/scope/scope.service
  */
 
-import {Result, AppError} from '@novel-master/core/errors';
-import type {ChatSession} from '@novel-master/core/chat';
+import {Result, AppError} from '@novel-master/core/common';
+import type {ChatSession} from '@novel-master/core/model/chat';
 import type {MobileNovelMasterRuntime} from '../../manager/runtime.port';
 
 export interface MobileScopeSnapshot {

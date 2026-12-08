@@ -11,8 +11,9 @@ function decode<T>(raw: unknown, schema: ZodType<T>): T {
     return unwrap(SerializationDecode.decode(raw, schema));
 }
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
-import {  AgentPromptLayout, PromptBuilder  } from "@novel-master/core/prompt";
-import {  WorkplaceDisplayAssembler  } from "@novel-master/core/workplace";
+import { AgentPromptLayout } from "@novel-master/core/model/prompt"
+import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
+import { WorkplaceDisplayAssembler } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import {  AgentDefinitionWire  } from "../../src/internal/domain/component/agent/stored-config-validity/assess-agent-definition-wire.js";
 import {  createMemorySessionKkv, mockWorkplaceService  } from "../helpers/prompt-layout-test-helpers.js";
 

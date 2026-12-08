@@ -5,7 +5,7 @@ import {  SerializationEncode  } from "../../src/internal/common/serialization/e
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  AGENT_LIST_LABELS, AgentDefinitionWire, DefaultAgentDefinition, STORED_CONFIG_LABELS  } from "../../src/internal/domain/component/agent/stored-config-validity/index.js";
 import {  FileAgentDefinitionRepository  } from "../../src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.js";
-import {  RevisionAwareVfsService  } from "@novel-master/core/vfs";
+import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";

@@ -2,7 +2,7 @@
  * 聊天 markdown 链接的路由意图解析（desktop renderer 侧，node:test 可直测）。
  *
  * 职责拆分（vfs-path-interface §5.4）：本文件只做「识别 → 解析 target → 意图」，
- * 意图识别留在界面（ChatLinkResolver：http 外跳、识别不出则静默）；候选根探测
+ * 意图识别留在界面（ChatParts：http 外跳、识别不出则静默）；候选根探测
  * 整条搬主进程（注入 ipcVfsResolveChatLink，候选根按会话工作区 → 项目工作区 →
  * 全局工作区在 main 侧由 VfsRoots 合成）；意图执行（selectPreviewFile /
  * ipcAppOpenExternal）由 ShellNavProvider 接线完成。
@@ -14,7 +14,7 @@
  * @module renderer/features/chat/chat-link-route
  */
 
-import { ChatLinkResolver } from "@shared/logic/chat";
+import { ChatParts } from "@shared/logic/chat";
 import type {
     IpcResult,
     VfsResolveChatLinkRequest,
@@ -50,10 +50,10 @@ type ChatLinkDeps = {
  */
 export async function resolveChatLinkAction(href: string, deps: ChatLinkDeps): Promise<ChatLinkAction> {
     const trimmed = href.trim();
-    if (ChatLinkResolver.isHttp(trimmed)) {
+    if (ChatParts.isHttpChatLink(trimmed)) {
         return { kind: "external", url: trimmed };
     }
-    const target = ChatLinkResolver.resolve(trimmed);
+    const target = ChatParts.resolveChatLink(trimmed);
     if (target == null) {
         return { kind: "none" };
     }

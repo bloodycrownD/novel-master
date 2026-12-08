@@ -5,7 +5,7 @@
  * `VACUUM / checkpoint` 是 better-sqlite3 同步段，标为**不可中断窗口**——中止
  * 只能落在入口检查点，窗口内点击取消按自然终态 settle（T-S15 例外条款）。
  */
-import { ABORT_KEY, type AbortScope } from "@novel-master/core/abort";
+import { ABORT_KEY, type AbortScope } from "@novel-master/core/model/abort";
 import type { DbMaintenanceResult, DbStatsResult, IpcResult } from "../../../../shared/ipc-types.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { DbMaintenanceService } from "../../services/db-maintenance.service.js";

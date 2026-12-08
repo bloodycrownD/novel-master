@@ -10,149 +10,37 @@
       "types": "./dist/api/index.d.ts",
       "import": "./dist/api/index.js"
     },
-    "./abort": {
-      "types": "./dist/api/abort.d.ts",
-      "import": "./dist/api/abort.js"
+    "./factory": {
+      "types": "./dist/api/factory/index.d.ts",
+      "import": "./dist/api/factory/index.js"
+    },
+    "./service/*": {
+      "types": "./dist/api/service/*/index.d.ts",
+      "import": "./dist/api/service/*/index.js"
+    },
+    "./model/*": {
+      "types": "./dist/api/model/*/index.d.ts",
+      "import": "./dist/api/model/*/index.js"
+    },
+    "./model/chat/presentation/*": {
+      "types": "./dist/api/model/chat/presentation/*.d.ts",
+      "import": "./dist/api/model/chat/presentation/*.js"
+    },
+    "./driver/*": {
+      "types": "./dist/api/driver/*.d.ts",
+      "import": "./dist/api/driver/*.js"
     },
     "./common": {
       "types": "./dist/api/common/index.d.ts",
       "import": "./dist/api/common/index.js"
     },
-    "./agent": {
-      "types": "./dist/api/agent.d.ts",
-      "import": "./dist/api/agent.js"
-    },
-    "./chat": {
-      "types": "./dist/api/chat.d.ts",
-      "import": "./dist/api/chat.js"
-    },
-    "./factory": {
-      "types": "./dist/api/factory/index.d.ts",
-      "import": "./dist/api/factory/index.js"
-    },
-    "./settings": {
-      "types": "./dist/api/settings.d.ts",
-      "import": "./dist/api/settings.js"
-    },
-    "./preferences": {
-      "types": "./dist/api/preferences.d.ts",
-      "import": "./dist/api/preferences.js"
-    },
-    "./compaction": {
-      "types": "./dist/api/compaction.d.ts",
-      "import": "./dist/api/compaction.js"
-    },
-    "./errors": {
-      "types": "./dist/api/common/errors.d.ts",
-      "import": "./dist/api/common/errors.js"
-    },
-    "./events": {
-      "types": "./dist/api/events.d.ts",
-      "import": "./dist/api/events.js"
-    },
-    "./feature-flags": {
-      "types": "./dist/api/feature-flags.d.ts",
-      "import": "./dist/api/feature-flags.js"
-    },
-    "./prompt": {
-      "types": "./dist/api/prompt.d.ts",
-      "import": "./dist/api/prompt.js"
-    },
-    "./provider": {
-      "types": "./dist/api/provider.d.ts",
-      "import": "./dist/api/provider.js"
-    },
-    "./smart-sort-rule": {
-      "types": "./dist/api/smart-sort-rule.d.ts",
-      "import": "./dist/api/smart-sort-rule.js"
-    },
-    "./message-checkpoint": {
-      "types": "./dist/api/message-checkpoint.d.ts",
-      "import": "./dist/api/message-checkpoint.js"
-    },
-    "./session-fs": {
-      "types": "./dist/api/session-fs.d.ts",
-      "import": "./dist/api/session-fs.js"
-    },
-    "./vfs": {
-      "types": "./dist/api/vfs.d.ts",
-      "import": "./dist/api/vfs.js"
-    },
-    "./workplace": {
-      "types": "./dist/api/workplace.d.ts",
-      "import": "./dist/api/workplace.js"
-    },
-    "./format": {
-      "types": "./dist/api/format.d.ts",
-      "import": "./dist/api/format.js"
-    },
-    "./mcp": {
-      "types": "./dist/api/mcp.d.ts",
-      "import": "./dist/api/mcp.js"
-    },
-    "./tdbc": {
-      "types": "./dist/api/driver/tdbc.d.ts",
-      "import": "./dist/api/driver/tdbc.js"
-    },
-    "./sksp": {
-      "types": "./dist/api/sksp.d.ts",
-      "import": "./dist/api/sksp.js"
-    },
-    "./sksp-node": {
-      "types": "./dist/api/driver/sksp-node.d.ts",
-      "import": "./dist/api/driver/sksp-node.js"
-    },
-    "./nmtp": {
-      "types": "./dist/api/driver/nmtp.d.ts",
-      "import": "./dist/api/driver/nmtp.js"
-    },
-    "./tokenizer": {
-      "types": "./dist/api/tokenizer.d.ts",
-      "import": "./dist/api/tokenizer.js"
-    },
-    "./llm-protocol": {
-      "types": "./dist/api/llm-protocol.d.ts",
-      "import": "./dist/api/llm-protocol.js"
-    },
-    "./log": {
-      "types": "./dist/api/common/log.d.ts",
-      "import": "./dist/api/common/log.js"
-    },
-    "./kkv": {
-      "types": "./dist/api/kkv.d.ts",
-      "import": "./dist/api/kkv.js"
-    },
-    "./session-kkv": {
-      "types": "./dist/api/session-kkv.d.ts",
-      "import": "./dist/api/session-kkv.js"
-    },
-    "./session-run-state": {
-      "types": "./dist/api/session-run-state.d.ts",
-      "import": "./dist/api/session-run-state.js"
-    },
-    "./skills": {
-      "types": "./dist/api/skills.d.ts",
-      "import": "./dist/api/skills.js"
-    },
-    "./stored-config-validity": {
-      "types": "./dist/api/model/agent/stored-config-validity/index.d.ts",
-      "import": "./dist/api/model/agent/stored-config-validity/index.js"
-    },
-    "./i18n": {
-      "types": "./dist/api/common/i18n.d.ts",
-      "import": "./dist/api/common/i18n.js"
-    },
-    "./i18n/catalog/chat": {
+    "./common/i18n/catalog/chat": {
       "types": "./dist/api/common/i18n/catalog/chat.d.ts",
       "import": "./dist/api/common/i18n/catalog/chat.js"
     },
-    "./i18n/catalog/settings": {
+    "./common/i18n/catalog/settings": {
       "types": "./dist/api/common/i18n/catalog/settings.d.ts",
       "import": "./dist/api/common/i18n/catalog/settings.js"
-    },
-    "./domain/chat/presentation/*": {
-      "types": "./dist/api/model/chat/presentation/*",
-      "import": "./dist/api/model/chat/presentation/*"
     }
   },
   "scripts": {

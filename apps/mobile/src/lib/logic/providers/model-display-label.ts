@@ -1,7 +1,7 @@
 /**
  * Saved model label helpers for workspace currentModelId (UUID).
  */
-import {SavedModelDisplayName} from '@novel-master/core/provider';
+import {SavedModelDisplayName} from '@novel-master/core/model/provider';
 import type {ProvidersServiceDeps} from '../../service/providers/port/providers.port';
 import {coreT} from '@/i18n/core';
 

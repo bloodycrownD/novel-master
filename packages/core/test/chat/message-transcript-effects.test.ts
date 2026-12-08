@@ -7,7 +7,7 @@ import {  unwrap, unwrapErr, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
 import assert from 'node:assert/strict';
 import {  describe, it  } from 'node:test';
-import {  TextBlocks  } from '@novel-master/core/chat';
+import { TextBlocks } from '@novel-master/core/model/chat';
 import {  ChatServiceFactory  } from '../../src/api/factory/chat/chat-service-factory.js';
 import {  DefaultMessageTranscriptEffectsService  } from '../../src/api/service/chat/impl/message-transcript-effects.service.js';
 import {  SessionKkvServiceFactory  } from '../../src/api/factory/session-kkv/create-session-kkv-service.js';

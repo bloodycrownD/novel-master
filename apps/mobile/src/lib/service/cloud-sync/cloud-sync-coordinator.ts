@@ -1,15 +1,20 @@
 /**
- * Mobile 云同步：组装 CloudSyncCoordinator、S3 驱动与 DbSyncPort。
+ * Mobile 云同步：组装协调器依赖、S3 驱动与 DbSyncPort，经 core
+ * CloudSyncService（syncNow/status/remotePaths）执行同步。
  *
  * @module lib/service/cloud-sync/cloud-sync-coordinator
  */
-import {CloudSyncCoordinator, CloudSyncPaths, CloudSyncStatusParser, type CloudSyncConfigInput, type TdbcConnection} from '@novel-master/core';
-import type {AbortRegistry} from '@novel-master/core/abort';
-import type {KkvService} from '@novel-master/core/kkv';
+import {cloudSyncService, type CloudSyncCoordinatorDeps} from '@novel-master/core/service/cloud-sync';
+import {type CloudSyncConfigInput} from '@novel-master/core/driver/cloud-sync';
+import {type TdbcConnection} from '@novel-master/core/driver/tdbc';
+import type {AbortRegistry} from '@novel-master/core/model/abort';
+import type {KkvService} from '@novel-master/core/service/kkv';
 import {Concurrency, Path} from '@novel-master/core/common';
-import {RequestAbort} from '@novel-master/core/llm-protocol';
-import {ABORT_KEY, AbortError, AbortScopeFactory} from '@novel-master/core/abort';
-import {AppError, AppErrorOps, Result} from '@novel-master/core/errors';
+import {RequestAbort} from '@novel-master/core/driver/llm-protocol';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
+import {AbortError} from '@novel-master/core/common';
+import {AbortScopeFactory} from '@novel-master/core/factory';
+import {AppError, AppErrorOps, Result} from '@novel-master/core/common';
 import {CloudSyncSdkErrorMapper} from '../../logic/cloud-sync/map-cloud-sync-sdk-error';
 import {CloudSyncProgressLog, type CloudSyncProgress} from './cloud-sync-progress-log';
 import type {CloudSyncProgressListener} from './cloud-sync-progress-ui';
@@ -52,7 +57,7 @@ type Utf8DecoderCtor = new () => Utf8Decoder;
 /** pull 换代后的重建回调：记账只需要新 runtime 的 KKV，依赖收窄成这个形状。 */
 export type Rebootstrap = () => Promise<{kkv: KkvService}>;
 type CoordinatorBundle = {
-    coordinator: CloudSyncCoordinator;
+    deps: CloudSyncCoordinatorDeps;
     pathPrefix: string;
     exportTempPath: string;
     importTempPath: string;
@@ -91,7 +96,7 @@ export function createCloudSyncFlow(deps: CloudSyncServiceDeps) {
         });
         const publicConfig = await config.get();
         if (!publicConfig.ok) return Result.err(publicConfig.error);
-        const key = CloudSyncPaths.statusKey(publicConfig.value.pathPrefix);
+        const key = cloudSyncService.remotePaths.statusKey(publicConfig.value.pathPrefix);
         const head = await storage.head(key);
         if (!head.exists) {
             return Result.ok(0);
@@ -107,7 +112,7 @@ export function createCloudSyncFlow(deps: CloudSyncServiceDeps) {
                     text += String.fromCharCode(body[i]!);
                 }
             }
-            const parsedStatus = CloudSyncStatusParser.parse(JSON.parse(text));
+            const parsedStatus = cloudSyncService.status(JSON.parse(text));
             if (!parsedStatus.ok) return Result.err(parsedStatus.error);
             return Result.ok(parsedStatus.value.rev);
         } catch (error) {
@@ -137,7 +142,7 @@ export function createCloudSyncFlow(deps: CloudSyncServiceDeps) {
         const exportTempPath = `${ReactNativeBlobUtil.fs.dirs.CacheDir}/cloud-sync-export-${stamp}.nmbackup`;
         const importTempPath = `${ReactNativeBlobUtil.fs.dirs.CacheDir}/cloud-sync-import-${stamp}.nmbackup`;
 
-        const coordinator = new CloudSyncCoordinator({
+        const coordinatorDeps: CloudSyncCoordinatorDeps = {
             storage,
             pathPrefix,
             deviceId: publicConfig.value.deviceId,
@@ -225,9 +230,9 @@ export function createCloudSyncFlow(deps: CloudSyncServiceDeps) {
                     return Result.ok(imported.value);
                 },
             },
-        });
+        };
 
-        return Result.ok({coordinator, pathPrefix, exportTempPath, importTempPath});
+        return Result.ok({deps: coordinatorDeps, pathPrefix, exportTempPath, importTempPath});
     }
 
     /** 读取本机状态与云端 rev，供 Profile 展示。已知失败沿 `Result.err` 上行；云端 rev 读不到按缺省 0 收（旧 catch 同路径）。 */
@@ -345,7 +350,6 @@ export function createCloudSyncFlow(deps: CloudSyncServiceDeps) {
         // finally 里要引用临时路径（需 != null 守卫）——不提升就会 TDZ，
         // 或让 `unlink(undefined)` 用一个新错盖掉原始错。
         let progress: CloudSyncProgress | undefined;
-        let coordinator: CloudSyncCoordinator;
         let exportTempPath: string | undefined;
         let importTempPath: string | undefined;
         // catch 分支要用它记账，必须声明在 try 之外。
@@ -364,12 +368,11 @@ export function createCloudSyncFlow(deps: CloudSyncServiceDeps) {
             if (abortScope.checkpoint() != null) throw AbortError.create();
             const created = await createCoordinator(undefined, progress);
             if (!created.ok) return Result.err(created.error);
-            coordinator = created.value.coordinator;
             exportTempPath = created.value.exportTempPath;
             importTempPath = created.value.importTempPath;
 
             progress.step('coordinator_pull_start', {});
-            const pulled = await coordinator.pull({lastSyncedRev: local.value.lastSyncedRev, checkpoint: () => abortScope.checkpoint()});
+            const pulled = await cloudSyncService.syncNow({kind: 'pull', deps: created.value.deps, options: {lastSyncedRev: local.value.lastSyncedRev, checkpoint: () => abortScope.checkpoint()}});
             if (!pulled.ok) {
                 if (AppErrorOps.is(pulled.error, 'CLOUD_SYNC_ALREADY_UP_TO_DATE')) {
                     // ⚠️ `.catch(() => undefined)` 是**有意补的对称**（CR cloudsync P2-3）：
@@ -501,11 +504,11 @@ export function createCloudSyncFlow(deps: CloudSyncServiceDeps) {
                 progress.fail(created.error);
                 return Result.err(created.error);
             }
-            const {coordinator, exportTempPath} = created.value;
+            const {deps: coordinatorDeps, exportTempPath} = created.value;
 
             try {
                 progress.step('coordinator_push_start', {});
-                const pushed = await coordinator.push({lastSyncedRev: local.value.lastSyncedRev, forceOverwriteRemote: options?.forceOverwriteRemote, checkpoint: () => abortScope.checkpoint()});
+                const pushed = await cloudSyncService.syncNow({kind: 'push', deps: coordinatorDeps, options: {lastSyncedRev: local.value.lastSyncedRev, forceOverwriteRemote: options?.forceOverwriteRemote, checkpoint: () => abortScope.checkpoint()}});
                 if (!pushed.ok) {
                     // 业务失败（需先拉取 / 锁被他人持有 / 互斥超时等）：与 catch 的未知
                     // 异常通道分开，沿 Result.err 上行，屏幕按 NEED_PULL_FIRST 分流转。

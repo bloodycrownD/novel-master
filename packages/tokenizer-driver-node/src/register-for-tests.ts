@@ -4,7 +4,7 @@
  * @module register-for-tests
  */
 
-import { TokenizerFamilyRegistry } from "@novel-master/core/nmtp";
+import { TokenizerFamilyRegistry } from "@novel-master/core/driver/nmtp";
 import { TokenizerNodeRegister } from "./register.js";
 
 // nm-style 注记：文件名 register-for-tests 太泛，按成员主体起名（TokenizerNodeRegisterForTests）。

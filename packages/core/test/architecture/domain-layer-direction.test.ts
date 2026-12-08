@@ -751,12 +751,12 @@ describe("密钥保管（sksp）归位守卫", () => {
     });
 
     it("./sksp 入口依赖闭包零 node: 内置模块（RN 图安全；node 加密件只许进 ./sksp-node 闭包）", () => {
-        const closure = collectImportClosure("api/sksp.ts");
+        const closure = collectImportClosure("api/driver/sksp.ts");
         const offenders = [...closure].filter((rel) => /from\s+["'](?:node:[\w/]+|(?:fs|path|crypto|zlib|url|util|os|stream|events|http|https|net|child_process|async_hooks|worker_threads))["']/.test(readFileSync(join(SRC_ROOT, rel), "utf8")));
         assert.deepEqual(
             offenders,
             [],
-            `./sksp 入口（@novel-master/core/sksp）依赖闭包出现 node: 内置模块——mobile Metro 无垫片，RN bundle 会解析失败。Node 加密件（AesGcm / SkspNodeFactory）只能经 @novel-master/core/sksp-node 暴露：\n${offenders.join("\n")}`,
+            `./driver/sksp 入口（@novel-master/core/driver/sksp）依赖闭包出现 node: 内置模块——mobile Metro 无垫片，RN bundle 会解析失败。Node 加密件（AesGcm / SkspNodeFactory）只能经 @novel-master/core/driver/sksp-node 暴露：\n${offenders.join("\n")}`,
         );
     });
 

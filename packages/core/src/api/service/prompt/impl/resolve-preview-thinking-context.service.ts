@@ -38,7 +38,7 @@ export interface ResolvePreviewThinkingContextInput {
 }
 
 /** 预览思考上下文解析结果。 */
-interface ResolvedPreviewThinkingContext {
+export interface ResolvedPreviewThinkingContext {
     readonly enabled: boolean;
     readonly requestThinkingEnabled: boolean;
     readonly protocol: LlmProtocolKind;

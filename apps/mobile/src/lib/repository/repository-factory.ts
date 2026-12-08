@@ -2,7 +2,7 @@
  * 仓储工厂：唯一 import `impl/` 的地方。使用方经这里拿仓储，不认识具体实现文件。
  * 带状态的 project / session 由 core 服务构造；其余六个是无状态函数包，直接给出。
  */
-import type {ProjectService, SessionService} from '@novel-master/core/chat';
+import type {ProjectService, SessionService} from '@novel-master/core/service/chat';
 import {AppearancePrefRepository} from './impl/appearance-pref.repository';
 import {DocumentIo} from './impl/document-io.repository';
 import {createProjectRepository} from './impl/project.repository';

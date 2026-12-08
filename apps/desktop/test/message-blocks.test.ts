@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ChatMessageDto } from "@shared/ipc-types";
-import {
-    USER_VFS_TURN_ACK_TEXT,
-    userVfsTurnStorage,
-} from "@shared/logic/chat";
+import { USER_VFS_TURN_ACK_TEXT, userVfsTurnStorage } from "./core-shim.js";
 import {
     buildChatListItems,
     isTurnToolExecuting,

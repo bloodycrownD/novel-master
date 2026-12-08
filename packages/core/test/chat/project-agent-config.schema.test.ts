@@ -11,7 +11,7 @@ function decode<T>(raw: unknown, schema: ZodType<T>): T {
 }
 import {  projectAgentConfigSchema, projectAgentModeSchema  } from "../../src/internal/domain/model/chat/project-agent-config.schema.js";
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
-import {  AppErrorOps  } from "@novel-master/core/errors";
+import { AppErrorOps } from "@novel-master/core/common";
 import {  tCore  } from "../helpers/core-i18n.js";
 
 function minimalDefinitionWire() {

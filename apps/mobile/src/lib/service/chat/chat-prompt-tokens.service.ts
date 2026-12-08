@@ -4,7 +4,7 @@
  * @module lib/service/chat/chat-prompt-tokens.service
  *
  * Boundary: per-model counter mode comes from
- * {@link TokenCounterMode.resolveForModel} → `CurrentPromptTokens.resolve`（API 优先，否则本地）。
+ * ProviderModelService.resolveTokenCounterMode → `PromptUsageService.resolve`（API 优先，否则本地）。
  * {@link ChatPromptTokenLabel.loadResilient} falls back to visible-message heuristic
  * (`counterKind: "heuristic"`) when {@link buildSessionPromptInputAdapter} reports
  * `Result.err`（错误通道迁移四期）；bail 弃权沿 build 的 null 哨兵到达（error-matrix-final R3）。
@@ -16,20 +16,24 @@
  * `heuristic`、`estimated: true`——**近似**这件事不变，变的是读数本身）。
  */
 
-import {ABORT_KEY} from '@novel-master/core/abort';
-import {MessageBodyText} from '@novel-master/core/prompt';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
+import {PromptService} from '@novel-master/core/service/prompt';
 
-import {CurrentPromptTokens, serializePromptLlmInput, TokenCountCancelledError, type CountPromptLlmInputParams} from '@novel-master/core/tokenizer';
-import {TokenCounterMode} from '@novel-master/core/provider';
-import {Result, AppError} from '@novel-master/core/errors';
+import {type PromptUsageService} from '@novel-master/core/service/tokenizer';
+import {createPromptUsage} from '@novel-master/core/factory';
+import {TokenCountCancelledError} from '@novel-master/core/driver/nmtp';
+import {type CountPromptLlmInputParams} from '@novel-master/core/model/tokenizer';
+import {Result, AppError} from '@novel-master/core/common';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 // badge/label 走 common 入口取真身实现（token-source-label 单源；本套件的
-// jest 会整体 mock `@novel-master/core/provider`，经 common 直取可让 T-TL4
+// jest 会整体 mock `@novel-master/core/service/provider`，经 common 直取可让 T-TL4
 // 对拍 core 真实现而非 mock 行为）。
 import {TokenFormat} from '@novel-master/core/common';
-import {LogFactory} from '@novel-master/core/log';
+import {LogFactory} from '@novel-master/core/common';
 import {SessionPromptInputService} from './session-prompt-input.service';
 import type {SessionPromptScope} from './session-prompt-input.service';
+
+const promptUsage: PromptUsageService = createPromptUsage();
 
 /** 会话身份（可空）：延迟计时/在途取消的统一入参形态。 */
 type SessionId = string | null | undefined;
@@ -144,7 +148,7 @@ export const ChatPromptTokenLabel = {
             // 消息正文、不做整串装配，量级比 resolve 段小一个数量级；② 无模型即无
             // 会话升级价值，丢掉这轮读数没有损失（下一轮刷新自然补上）。真要补也不难，
             // 但会让「无 bail 分支」这个例外从注释升格成需要长期维护的分支。
-            const serialized = await serializePromptLlmInput(layout, ctx);
+            const serialized = await promptUsage.serializeInput(layout, ctx);
             if (!serialized.ok) return Result.err(serialized.error);
             const count = await ChatPromptTokenLabel.countFallback(runtime, serialized.value);
             return Result.ok({
@@ -158,7 +162,7 @@ export const ChatPromptTokenLabel = {
             });
         }
         const models = runtime.providerModels;
-        const counterMode = await TokenCounterMode.resolveForModel(models, savedModelId);
+        const counterMode = await models.resolveTokenCounterMode(savedModelId);
         // 已知失败沿 Result 接力（错误通道迁移四期）：首帧轮由 resilient 的 !ok
         // 分支回落 fallback（与旧异常通道同终端），升级轮由 run 的
         // !ok 分支留痕返回。
@@ -184,7 +188,7 @@ export const ChatPromptTokenLabel = {
                     },
                 },
             };
-            const resolveOptions: Parameters<typeof CurrentPromptTokens.resolve>[2] = {
+            const resolveOptions: Parameters<PromptUsageService['resolve']>[2] = {
                 sessionKkv: runtime.sessionKkv,
                 ...(preferEstimate ? {preferEstimate: true} : {}),
                 // r3-chip-1：resolve 段的弃权判据透传给 core 读口（错误通道迁移二期：
@@ -194,7 +198,7 @@ export const ChatPromptTokenLabel = {
                 // 无判据时恒 null（与不传同义，core 恒不弃权）。
                 shouldBail: () => (shouldBail != null && shouldBail() === true ? {kind: 'replaced'} : null),
             };
-            const resultPromise = CurrentPromptTokens.resolve(scope.sessionId, resolveRequest, resolveOptions);
+            const resultPromise = promptUsage.resolve(scope.sessionId, resolveRequest, resolveOptions);
             const outcome = await resultPromise;
             if (outcome.kind === 'failed') {
                 // core 读口的已知失败（现无产出路径）：沿 Result 通道上抛，不吞成弃权。
@@ -334,7 +338,7 @@ export const ChatPromptTokenLabel = {
         if (allOutcome.kind !== 'completed') return Result.ok('');
         const all = allOutcome.value;
         const visible = all.filter(m => !m.hidden);
-        const bodyText = MessageBodyText.fromBlocks;
+        const bodyText = PromptService.extractBodyText;
         const lines = visible.map(m => `${m.role}: ${bodyText(m.content.blocks)}`);
         const serialized = lines.join('\n\n');
         const count = await ChatPromptTokenLabel.countFallback(runtime, serialized);

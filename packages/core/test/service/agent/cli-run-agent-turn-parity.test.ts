@@ -13,11 +13,13 @@ import type { ZodType } from "zod";
 function decode<T>(raw: unknown, schema: ZodType<T>): T {
     return unwrap(SerializationDecode.decode(raw, schema));
 }
-import {  AgentTurnRunner, type AgentDefinition  } from "@novel-master/core/agent";
+import { type AgentDefinition } from "@novel-master/core/model/agent"
+import { AgentTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
 import {  AgentServiceFactory  } from "@novel-master/core/factory";
 import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  type AgentTurnRuntimePort  } from "../../../src/api/service/agent/impl/run-agent-turn.service.js";
-import {  MessageMetadata, TextBlocks  } from "@novel-master/core/chat";
+import { TextBlocks } from "@novel-master/core/model/chat"
+import { MessageMetadata } from "@/internal/domain/model/chat/message-metadata.js";
 import {  ChatServiceFactory  } from "@novel-master/core/factory";
 import {  userVfsUnifiedToolTurnFlag  } from "@/internal/infra/config/user-vfs-unified-tool-turn.js";
 import {  SessionKkvServiceFactory  } from "../../../src/api/factory/session-kkv/create-session-kkv-service.js";
@@ -119,11 +121,11 @@ async function runUntilRunner(
     runtime: AgentTurnRuntimePort,
     scope: { projectId: string; sessionId: string },
     content: string,
-    options?: Parameters<typeof AgentTurnRunner.run>[3],
+    options?: Parameters<typeof AgentTurnService.run>[3],
 ): Promise<AgentDefinition | undefined> {
     let capturedDefinition: AgentDefinition | undefined;
     try {
-        unwrap(await AgentTurnRunner.run(runtime, scope, content, {
+        unwrap(await AgentTurnService.run(runtime, scope, content, {
             ...options,
             onAfterResolveModel: async (resolveCtx) => {
                 capturedDefinition = resolveCtx.definition;

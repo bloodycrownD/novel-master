@@ -1,6 +1,6 @@
-import type {CompactionConditionsStore} from '@novel-master/core/compaction';
-import type {PersistentPreferences} from '@novel-master/core';
-import {PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT} from '@novel-master/core/preferences';
+import type {CompactionConditionsStore} from '@novel-master/core/service/compaction-conditions';
+import type {PersistentPreferences} from '@novel-master/core/service/persistent-preferences';
+import {PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT} from '@novel-master/core/model/persistent-preferences';
 import {UiPrefRepository} from '@/lib/repository/impl/ui-pref.repository';
 import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
 import {createChatConfigService} from '@/lib/service/chat-config/impl/chat-config.service';
@@ -108,7 +108,7 @@ describe('message-notification-pref', () => {
 });
 
 // vfs-unified-path-rework Step 17（变更点 41 / T-GC2 设置入口）：版本保留上限
-// 经 core raw 偏好口读写，键常量与回落口径走 @novel-master/core/preferences。
+// 经 core raw 偏好口读写，键常量与回落口径走 @novel-master/core/model/persistent-preferences。
 describe('version-retention-limit-pref', () => {
     it('未配置时默认 20', async () => {
         await expect(serviceWithPrefs(prefsWith({})).versionRetentionLimit.read()).resolves.toBe(VFS_VERSION_RETENTION_DEFAULT);

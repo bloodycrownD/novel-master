@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { TdbcOpen, type TdbcConnection } from "@novel-master/core";
+import { TdbcOpen, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { Hash } from "../../src/internal/common/hash.js";
 import { AgentYamlCodec } from "../../src/internal/domain/component/agent/agent-yaml-codec.js";

@@ -17,7 +17,7 @@
  * @module test/helpers/sql-counting-connection
  */
 
-import type {  TdbcConnection  } from "@novel-master/core";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  openNovelMasterTestConnection, type NovelMasterTestContext  } from "./novel-master.js";
 
 /** 单条已记录的 SQL。 */

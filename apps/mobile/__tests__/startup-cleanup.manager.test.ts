@@ -7,7 +7,7 @@
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 
 const mockWarnings: unknown[][] = [];
-jest.mock('@novel-master/core/log', () => ({
+jest.mock('@novel-master/core/common', () => ({
     LogFactory: {create: () => ({warn: (...args: unknown[]) => mockWarnings.push(args)})},
 }));
 

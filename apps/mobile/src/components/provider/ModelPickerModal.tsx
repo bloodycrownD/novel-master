@@ -8,8 +8,8 @@
  */
 import React, {useCallback} from 'react';
 import {Text, View} from 'react-native';
-import {SavedModelDisplayName} from '@novel-master/core/provider';
-import {Result, AppError} from '@novel-master/core/errors';
+import {SavedModelDisplayName} from '@novel-master/core/model/provider';
+import {Result, AppError} from '@novel-master/core/common';
 import {Services} from '@/lib/service/services';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {useToast} from '@/ui/toast/toast-context';

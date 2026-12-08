@@ -10,8 +10,8 @@ import type {
     ExecuteResult,
     Row,
     TdbcConnection,
-} from "@novel-master/core";
-import { AsyncMutex, TdbcBindings, TdbcError } from "@novel-master/core/tdbc";
+} from "@novel-master/core/driver/tdbc";
+import { AsyncMutex, TdbcBindings, TdbcError } from "@novel-master/core/driver/tdbc";
 import { RowMapper } from "./row-mapper.js";
 
 /** 单条语句的绑定参数集（与 core `TdbcConnection` 契约同构的类型别名，只为签名一行写完）。 */

@@ -7,7 +7,7 @@
  * approximation counter（cl100k 真分词器优先，经家族注册中心契约取用，app 不直引
  * 驱动包；`counterKind` 仍是 `heuristic`、`estimated: true`——**近似**这件事不变、
  * UI 文案不变，变的是读数本身）。主路径抛未知异常的兜底走 core 管线
- * `PromptLlmInputCount.countApproximate`（approximation 兜底档）。
+ * `PromptUsageService.countApproximate`（approximation 兜底档）。
  *
  * r3-dt-align（对齐 mobile 四层防护）：本文件的整串级重活（build 装配、resolve
  * 计数）与发送链共享 main 进程的单事件循环与单 SQLite 连接，mobile 真机实锤过
@@ -27,17 +27,13 @@
  * @module services/chat-prompt-tokens
  */
 import { app } from "electron";
-import { type AppError } from "@novel-master/core/errors";
-import { Result, type Interrupt } from "@novel-master/core/errors";
+import { type AppError } from "@novel-master/core/common";
+import { Result, type Interrupt } from "@novel-master/core/common";
 import { TokenFormat } from "@novel-master/core/common";
 
-import { TokenCounterMode } from "@novel-master/core/provider";
-import {
-    CurrentPromptTokens,
-    PromptLlmInputCount,
-    serializePromptLlmInput,
-} from "@novel-master/core/tokenizer";
-import { LogFactory } from "@novel-master/core/log";
+import { type PromptUsageService } from "@novel-master/core/service/tokenizer";
+import { createPromptUsage } from "@novel-master/core/factory";
+import { LogFactory } from "@novel-master/core/common";
 import type { PromptChatTokenStatsResponse } from "../../../shared/ipc-types.js";
 import { PromptChatTokenUpdatedForwarder } from "../ipc/forward-prompt-chat-token-updated.js";
 import { Agent } from "../ipc/handlers/agent.js";
@@ -46,6 +42,8 @@ import type { DesktopNovelMasterRuntime } from "../runtime/types.js";
 import { SessionPromptInputService, type SessionPromptInputBundle, type SessionPromptScope } from "./session-prompt-input.service.js";
 
 const log = LogFactory.create("desktop.chat-prompt-tokens");
+
+const promptUsage: PromptUsageService = createPromptUsage();
 
 // 传给计数分叉的参数：计数必需的三项。
 type CountArgs = Pick<SessionPromptInputBundle, "layout" | "ctx"> & {
@@ -173,7 +171,7 @@ export namespace ChatPromptTokensService {
 
         // 弃权检查点（build/resolve 关键边界，r3-dt-align 第 2 层）：build 的分段 bail 只
         // 管得到 build 段内部，最后一段 bail 到 resolve 派发之间还夹着
-        // getSessionAgentConfig、模型解析、TokenCounterMode.resolveForModel 三次
+        // getSessionAgentConfig、模型解析、resolveTokenCounterMode 三次
         // IO——run 起步的窗口正落在这里。命中即返回 null 哨兵（保留旧标签），
         // 绝不放行到 resolve（error-matrix-final R3）。
         if (shouldBail?.() === true) {
@@ -191,7 +189,7 @@ export namespace ChatPromptTokensService {
             // 口径差是已登记收窄（见 ③ spec `:46`），不要以为拼了就是全量。
             // 压缩评估路径由 agent-runner 传 tools，那是真口径（取舍说明见
             // `serializeToolsForTokenCount` 头注释）。
-            const serialized = await serializePromptLlmInput(layout, ctx);
+            const serialized = await promptUsage.serializeInput(layout, ctx);
             if (!serialized.ok) return Result.err(serialized.error);
             // 无模型可用 → 只能按默认编码估算。仍然走真分词器（cl100k）而不是字符折算：
             // 「预估」标签与 counterKind 语义不变，变的是读数——折算对中文低估八成，而这
@@ -310,7 +308,7 @@ export namespace ChatPromptTokensService {
         // savedModels 三件套）：首帧 resolve 与紧随其后的后台暖机**复用同一份 params**
         // （暖机不重新组装）——口径漂移（比如漏传 `tokenizerOverride`）会让 L1 写入的
         // scope 键对不上，暖过的缓存没人命中，升级推送「偶发失效」。
-        const mode = await TokenCounterMode.resolveForModel(runtime.providerModels, savedModelId);
+        const mode = await runtime.providerModels.resolveTokenCounterMode(savedModelId);
         // 已知失败沿 Result 上行（错误通道迁移七期），由 countFn 的 Result 通道收口。
         if (!mode.ok) return Result.err(mode.error);
         const params = { layout, ctx, savedModelId, registry: runtime.tokenCounters, tokenizerOverride: mode.value, savedModels: runtime.savedModelRepo };
@@ -318,7 +316,7 @@ export namespace ChatPromptTokensService {
         // 统一走本地 tokenizer 重算）。compaction trigger 不走这里，行为不变。
         // 传 sessionKkv：命中上次 completed run 落库的 API 占用（含跨重启），
         // 与压缩评估同一读口、同一口径。
-        const outcome = await CurrentPromptTokens.resolve(scope.sessionId, params, { sessionKkv: runtime.sessionKkv, preferEstimate: true, shouldBail: () => bailInterrupt(runtime, scope) });
+        const outcome = await promptUsage.resolve(scope.sessionId, params, { sessionKkv: runtime.sessionKkv, preferEstimate: true, shouldBail: () => bailInterrupt(runtime, scope) });
         if (outcome.kind === "failed") {
             // core 读口的已知失败（现无产出路径）：沿 Result 上行（错误通道迁移
             // 四期），不吞成弃权，由 resilient 收口降级。
@@ -341,7 +339,7 @@ export namespace ChatPromptTokensService {
             !Agent.isDesktopSessionRunInFlight(runtime, scope.sessionId)
         ) {
             readWarmInflight.add(scope.sessionId);
-            void CurrentPromptTokens.resolve(scope.sessionId, params, { sessionKkv: runtime.sessionKkv, shouldBail: () => bailInterrupt(runtime, scope) })
+            void promptUsage.resolve(scope.sessionId, params, { sessionKkv: runtime.sessionKkv, shouldBail: () => bailInterrupt(runtime, scope) })
                 .then(async (precise) => {
                     if (precise.kind !== "completed") {
                         // 中途弃权（run 起步，错误通道迁移二期沿返回值到达）：没有更
@@ -509,7 +507,7 @@ export namespace ChatPromptTokensService {
     /**
    * 异常兜底：主路径（真 tokenizer / API 占用）抛未知异常时的降级读数。
    *
-   * 走 core 的 `PromptLlmInputCount.countApproximate`（serialize + approximation
+   * 走 core 的 `PromptUsageService.countApproximate`（serialize + approximation
    * 的管线不重复造轮子；原 withRealFallbackCounter 适配壳随旧同步口退役）。
    * 读数是注册中心的 approximation 兜底档（core 字符折算地板，counterKind
    * heuristic、estimated true）——这是完整链路已炸过一次之后的最后一级降级，
@@ -520,7 +518,7 @@ export namespace ChatPromptTokensService {
         // （与旧链路「fallback 再抛 → handler catch」同一终点、同一载荷）。
         return computeStats(runtime, scope, async (args) => {
             const { layout, ctx, savedModelId } = args;
-            const result = await PromptLlmInputCount.countApproximate({ layout, ctx, savedModelId, registry: runtime.tokenCounters, savedModels: runtime.savedModelRepo });
+            const result = await promptUsage.countApproximate({ layout, ctx, savedModelId, registry: runtime.tokenCounters, savedModels: runtime.savedModelRepo });
             if (!result.ok) return Result.err(result.error);
 
             // contextWindow 读失败（已知失败）按缺省收（错误通道迁移七期，与旧

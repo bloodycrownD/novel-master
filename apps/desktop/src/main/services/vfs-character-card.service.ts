@@ -5,7 +5,7 @@
  *
  * @module services/vfs-character-card
  */
-import { AppError, Result } from "@novel-master/core/errors";
+import { AppError, Result } from "@novel-master/core/common";
 import { coreT } from "../../../shared/logic/core-i18n.js";
 import { dialog, type BrowserWindow } from "electron";
 import { readFile } from "node:fs/promises";
