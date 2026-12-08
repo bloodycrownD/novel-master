@@ -21,7 +21,6 @@
  * @module domain/component/common/sliding-token-rate
  */
 
-import type { StreamTokenSource } from "@/api/model/session-run-state/session-run-state.js";
 // 采样器读口契约住 api/model/chat（对外数据契约）；序列维护实现留本文件。
 import type { TokenRateSampler } from "@/api/model/chat/token-rate-sampler.js";
 

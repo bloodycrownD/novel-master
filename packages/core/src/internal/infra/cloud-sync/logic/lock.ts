@@ -48,6 +48,7 @@ export const CloudSyncLease = {
     /**
    * 续租：保留持有人与获取时间，将 `expiresAt` 延长至当前时刻 + `leaseSeconds`。
    */
+    // nm-style: keep-public — CloudSyncLock 租约不变量的唯一推进操作（holderDeviceId/acquiredAt 不可变、仅 expiresAt 延长）；lock.test.ts 锁定「续租不重置获取时间」这条审计不变量，内联进 coordinator 上传续租点后该不变量失去独立断言面。
     renew(lock: CloudSyncLock, leaseSeconds: number = DEFAULT_LEASE_SECONDS): CloudSyncLock {
         return {
             holderDeviceId: lock.holderDeviceId,

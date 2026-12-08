@@ -31,11 +31,13 @@ import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
 import { BUILTIN_SKILL_NAMES } from "@/api/model/skills/builtin-skill-names.js";
 import { SkillFrontMatter } from "@/internal/domain/component/skills/parse-skill-front-matter.js";
-import { SKILL_ENTRY_FILE, SkillPaths } from "@/internal/domain/component/skills/skill-paths.js";
+import { SkillPaths } from "@/internal/domain/component/skills/skill-paths.js";
+
+import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-entry-file.js";
 import { SKILLS_ROOT, VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { SkillFrontMatterValues } from "@/internal/domain/component/skills/with-skill-front-matter-values.js";
 import { EffectiveSkills } from "@/internal/domain/component/effective-skills/effective-skills.js";
-import type { EffectiveSkill } from "@/internal/domain/component/effective-skills/effective-skills.js";
+import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
 import { SkillName } from "@/api/model/skills/skill-name.js";
 import { SqliteSkillRegisterRepository } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";

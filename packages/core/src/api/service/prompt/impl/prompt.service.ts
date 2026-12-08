@@ -15,7 +15,9 @@ import { AgentPromptLayoutValidate } from "@/internal/domain/model/prompt/valida
 import { MessageBodyText } from "@/internal/domain/component/chat/content/message-body-text.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { ContentBlock } from "@/api/model/chat/content-block.js";
-import type { PromptAssemblyOptions, PromptPreviewTurn } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
+import type { PromptAssemblyOptions } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
+
+import type { PromptPreviewTurn } from "@/api/model/prompt/prompt-preview.js";
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import type { PromptLlmInput, PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 import type { ThinkingContextOptions } from "@/internal/domain/manager/prompt/apply-thinking-context-for-llm.manager.js";

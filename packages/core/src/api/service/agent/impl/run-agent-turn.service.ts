@@ -33,7 +33,7 @@ import type {
 } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type {McpConnectionManager} from "@/internal/domain/repo/mcp/port/mcp-connection.port.js";
 import {SKILL_TOOL_NAME} from "@/internal/domain/model/tool/tool.js";
-import type {SearchConfigStore} from "@/internal/domain/manager/tool/search/search-config.manager.js";
+import type {SearchConfigStore} from "@/api/model/search/search-config-store.js";
 import {SEARCH_TOOL_NAME} from "@/internal/domain/manager/tool/search/search-tool.manager.js";
 import {ToolRegistry} from "@/internal/domain/component/tool/tool-registry.js";
 import {AgentAllowedPaths} from "@/internal/domain/component/vfs/agent-allowed-paths.js";

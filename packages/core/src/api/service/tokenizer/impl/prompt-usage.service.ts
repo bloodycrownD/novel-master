@@ -29,7 +29,7 @@ import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/
 import type { ResolvedPromptTokens } from "@/internal/domain/model/tokenizer/resolved-prompt-tokens.js";
 import { MessageBodyText } from "@/internal/domain/component/chat/content/message-body-text.js";
 import { PromptLlmInputCount } from "@/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
-import type { CountPromptLlmInputParams } from "@/internal/domain/repo/tokenizer/port/count-prompt-llm-input.port.js";
+import type { CountPromptLlmInputParams } from "@/api/model/tokenizer/count-prompt-llm-input-params.js";
 import { CjkAwareEstimate } from "@/internal/domain/component/tokenizer/estimate-tokens-cjk-aware.js";
 import { promptWholeCache } from "@/internal/domain/repo/tokenizer/prompt-whole-cache.js";
 import type { PromptWholeCacheEntry } from "@/internal/domain/repo/tokenizer/prompt-whole-cache.js";

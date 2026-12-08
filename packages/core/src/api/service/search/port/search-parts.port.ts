@@ -6,7 +6,9 @@
  * @module api/service/search/port/search-parts.port
  */
 
-import type { SearchEngineTemplate, SearchTemplateValidationError } from "@/internal/domain/component/tool/search/types.js";
+import type { SearchTemplateValidationError } from "@/internal/domain/component/tool/search/types.js";
+
+import type { SearchEngineTemplate } from "@/api/model/search/search-engine-template.js";
 import type { CurlCommandDraft, CurlParseError } from "@/internal/domain/component/tool/search/curl-import.js";
 import type { Result } from "@/api/common/errors/either.js";
 

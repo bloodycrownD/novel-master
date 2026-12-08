@@ -18,7 +18,7 @@ import {  SKILL_TOOL_NAME  } from "../../src/internal/domain/model/tool/tool.js"
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type {
     EffectiveSkill,
-} from "../../src/internal/domain/component/effective-skills/effective-skills.js";
+} from "@/api/model/skills/effective-skill.js";
 import type {
     SkillListItem,
     SkillService,

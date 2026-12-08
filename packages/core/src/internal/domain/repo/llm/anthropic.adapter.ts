@@ -38,7 +38,14 @@ export const AnthropicAdapter = {
         if (names.size === 0 || !AnthropicToolNames.toolsNeedWireEncoding([...names])) {
             return undefined;
         }
-        return AnthropicToolNames.createWire([...names]);
+        const wireToCanonical = new Map<string, string>();
+        for (const canonical of names) {
+            wireToCanonical.set(AnthropicToolNames.toWireToolName(canonical), canonical);
+        }
+        return {
+            toWire: AnthropicToolNames.toWireToolName,
+            fromWire: (wire) => wireToCanonical.get(wire) ?? wire,
+        };
     },
 } as const;
 

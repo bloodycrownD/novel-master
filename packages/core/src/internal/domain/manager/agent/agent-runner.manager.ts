@@ -29,7 +29,7 @@ import { OrphanToolResults } from "@/internal/domain/manager/prompt/normalize-or
 import { ThinkingContext } from "@/internal/domain/manager/prompt/apply-thinking-context-for-llm.manager.js";
 import { LlmExport } from "@/internal/domain/manager/prompt/normalize-for-llm-export.manager.js";
 import { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
-import type { EffectiveSkill } from "@/internal/domain/component/effective-skills/effective-skills.js";
+import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
 import type { SkillFileContent, SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
 import { LlmProtocol } from "@/internal/domain/manager/provider/infer-llm-protocol-from-model-id.manager.js";

@@ -12,7 +12,8 @@
  */
 
 import { TokenizerTextCount } from "@/internal/infra/tokenizer/logic/count-text-with-tokenizer.js";
-import { ChatTokenCount, type ChatTokenMessage } from "./count-tokens.js";
+import { ChatTokenCount } from "./count-tokens.js";
+import type { ChatTokenMessage } from "@/api/model/tokenizer/chat-token-message.js";
 
 /**
  * tiktoken 系编码表的最小结构契约（下沉时的类型修正，P1-2）：core 运行时

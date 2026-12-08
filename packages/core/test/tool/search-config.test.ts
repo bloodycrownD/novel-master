@@ -4,7 +4,9 @@ import {  describe, it  } from "node:test";
 
 import {  KEY_CUSTOM_ENGINES, KEY_ENABLED_ENGINES, KEY_ENGINE_BASE_URLS, KEY_ENGINE_ORDER_V2, KEY_PRESET_OVERRIDES, SEARCH_KKV_MODULE, SearchConfig, type SearchConfigDeps  } from "../../src/internal/domain/manager/tool/search/search-config.manager.js";
 import {  DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES  } from "@/api/model/search/preset-templates.js";
-import {  SearchEngine, type SearchEngineTemplate  } from "../../src/internal/domain/component/tool/search/types.js";
+import { SearchEngine } from "../../src/internal/domain/component/tool/search/types.js";
+
+import { type SearchEngineTemplate } from "@/api/model/search/search-engine-template.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import type { KkvService } from "../../src/internal/domain/model/kkv/kkv.js";

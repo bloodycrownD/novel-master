@@ -26,7 +26,9 @@ export interface McpHttpResponse {
 
 /**
  * 极小请求函数契约：桌面 fetch 与移动端原生 `request` 各自适配成这个形态。
- * `signal` 中止时必须以 `AbortError`（name 为 "AbortError"）reject，transport 原样透传、不包装。
+ * `signal` 中止时必须以 `AbortError`（name 为 "AbortError"）reject，transport 原样透传、不包装——
+ * 这是本项目的内部约定：官方 MCP SDK 不检查错误形态，依赖它的是我们自己的
+ * `RequestAbort.isAbortLikeError`（http-mcp-transport 以它区分「用户取消」与「真故障」）。
  */
 export type McpRequestFn = (request: McpHttpRequest) => Promise<McpHttpResponse>;
 

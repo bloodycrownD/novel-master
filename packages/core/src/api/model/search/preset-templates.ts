@@ -24,7 +24,7 @@
  * @module domain/component/tool/search/preset-templates
  */
 
-import type { SearchEngineTemplate } from "@/internal/domain/component/tool/search/types.js";
+import type { SearchEngineTemplate } from "@/api/model/search/search-engine-template.js";
 
 /** 出厂预置模板（键即引擎 id；对象顺序即出厂序，DDG 另在 meta 中、恒排其后）。 */
 export const PRESET_ENGINE_TEMPLATES = {

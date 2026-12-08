@@ -9,8 +9,10 @@
  */
 
 import type { AttachmentChipDescriptor, StatusChipLabelOptions } from "@/api/model/chat/presentation/attachment-chip.js";
-import type { RollbackConfirmDescriptor, RollbackConfirmKind, RollbackMode } from "@/internal/domain/component/chat/presentation/rollback-confirm.js";
-import type { ToolCallSummarySource, ToolInput } from "@/api/model/chat/presentation/tool-summary.js";
+import type { RollbackConfirmDescriptor, RollbackConfirmKind } from "@/internal/domain/component/chat/presentation/rollback-confirm.js";
+
+import type { RollbackMode } from "@/api/model/chat/rollback-mode.js";
+import type { ToolCallSummarySource, ToolInput } from "@/api/model/chat/presentation/tool-summary-format.js";
 import type { ToolResultBlock as ChatToolResultBlock } from "@/api/model/chat/content-block.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 

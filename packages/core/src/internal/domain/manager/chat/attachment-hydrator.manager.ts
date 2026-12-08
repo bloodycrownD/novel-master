@@ -12,7 +12,7 @@ import { WorkplaceDisplay } from "@/internal/domain/component/workplace/workplac
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import { EffectiveSkills } from "@/internal/domain/component/effective-skills/effective-skills.js";
-import type { EffectiveSkill } from "@/internal/domain/component/effective-skills/effective-skills.js";
+import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { SkillFileContent, SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";

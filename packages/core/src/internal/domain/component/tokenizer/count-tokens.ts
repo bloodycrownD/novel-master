@@ -9,7 +9,6 @@
  * @module domain/component/tokenizer/count-tokens
  */
 
-import { TokenizerFamilyResolver } from "./resolve-tokenizer-family.js";
 import type { ChatTokenMessage } from "@/api/model/tokenizer/chat-token-message.js";
 
 /**
@@ -34,7 +33,7 @@ export const ChatTokenCount = {
    * nm-style: keep-public — 三端共用入口（文档契约），签名类型随同 keep-public
    */
     count(encode: ChatTokenEncoder, messages: readonly ChatTokenMessage[], tiktokenModel?: string): number {
-        const is0301 = tiktokenModel != null ? TokenizerFamilyResolver.isGpt0301TiktokenModel(tiktokenModel) : false;
+        const is0301 = tiktokenModel === "gpt-3.5-turbo-0301";
         const tokensPerMessage = is0301 ? 4 : 3;
         const tokensPerName = is0301 ? -1 : 1;
 

@@ -116,6 +116,7 @@ export const SseChunkEmitter = {
                 buffer = "";
             },
 
+            // nm-style: keep-public — 闭包私有缓冲 buffer 的唯一只读窗口（超时观测打点 bufferedBytes 的取数口）；create 闭包外无法触达 buffer，改用 flush() 取数会停表并清空缓冲、破坏「只读，不改缓冲行为」语义。
             bufferedLength(): number {
                 return buffer.length;
             },

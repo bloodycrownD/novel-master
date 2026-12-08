@@ -32,7 +32,8 @@ import { Guards } from "@/api/common/guards.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/component/tool/tool-output-limits.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { SearchEngine, SEARCH_TEMPLATE_PLACEHOLDER_PATTERN, type FetchFn, type ResolvedEngineConfig, type SearchEngineTemplate, type SearchResponse, type SearchToolOptions, type ToolParams } from "../../../../component/tool/search/types.js";
+import { SearchEngine, SEARCH_TEMPLATE_PLACEHOLDER_PATTERN, type FetchFn, type ResolvedEngineConfig, type SearchResponse, type SearchToolOptions, type ToolParams } from "../../../../component/tool/search/types.js";
+import type { SearchEngineTemplate } from "@/api/model/search/search-engine-template.js";
 
 /** 占位符运行期取值：只有模板真的引用时才要求有值（未引用的可缺省）。 */
 interface TemplatePlaceholderValues {

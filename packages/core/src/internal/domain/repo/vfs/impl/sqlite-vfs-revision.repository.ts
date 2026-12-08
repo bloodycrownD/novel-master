@@ -41,22 +41,6 @@ type RevisionRow = {
     readonly source: string;
 };
 
-/** nm-style: keep-local — findByVersion / findByPathAndVersion 两点查共用的行装配（status 收窄 + 正文经 ContentStore 解出）。 */
-async function rowToRevision(contentStore: VfsContentStore, row: RevisionRow): Promise<Result<VfsRevision, AppError>> {
-    const status: VfsRevisionStatus = String(row.status) === "deleted" ? "deleted" : "active";
-    const contentHash = Coerce.nullableText(row.content_hash);
-    const resolved = await StoredContent.resolveRevision(contentStore, {status, content: null, contentHash});
-    if (!resolved.ok) return Result.err(resolved.error);
-    return Result.ok({
-        version: Number(row.version),
-        path: String(row.path),
-        content: resolved.value,
-        status,
-        mtimeMs: Number(row.mtime_ms),
-        source: String(row.source) as VfsRevisionSource,
-        contentHash,
-    });
-}
 
 /**
  * TDBC-backed vfs_revision repository（append-only；正文经 ContentStore）。
@@ -89,18 +73,18 @@ export class SqliteVfsRevisionRepository implements VfsRevisionRepository {
         await TdbcTemplate.execute(this.conn, this.parser, VfsRevisionSql.append, {version: input.version, path: resolved.value, contentHash, status: input.status, mtimeMs: input.mtimeMs, source: input.source});
     }
 
-    async findByVersion(version: number): Promise<Result<VfsRevision | null, AppError>> {
-        const rows = await TdbcTemplate.query<RevisionRow>(this.conn, this.parser, VfsRevisionSql.findByVersion, {version});
-        if (rows.length === 0) return Result.ok(null);
-        return rowToRevision(this.contentStore, rows[0]!);
-    }
-
     async findByPathAndVersion(path: string, version: number): Promise<Result<VfsRevision | null, AppError>> {
         const resolved = Path.normalize(path);
         if (!resolved.ok) return Result.err(resolved.error);
         const rows = await TdbcTemplate.query<RevisionRow>(this.conn, this.parser, VfsRevisionSql.findByPathAndVersion, {path: resolved.value, version});
         if (rows.length === 0) return Result.ok(null);
-        return rowToRevision(this.contentStore, rows[0]!);
+        // 行装配：status 收窄 + 正文经 ContentStore 解出（deleted 墓碑返回 null 正文）。
+        const row = rows[0]!;
+        const status: VfsRevisionStatus = String(row.status) === "deleted" ? "deleted" : "active";
+        const contentHash = Coerce.nullableText(row.content_hash);
+        const resolvedContent = status === "deleted" ? Result.ok(null) : await StoredContent.activeFile(this.contentStore, {content: null, contentHash});
+        if (!resolvedContent.ok) return Result.err(resolvedContent.error);
+        return Result.ok({version: Number(row.version), path: String(row.path), content: resolvedContent.value, status, mtimeMs: Number(row.mtime_ms), source: String(row.source) as VfsRevisionSource, contentHash});
     }
 
     async findMetaByPathAndVersion(path: string, version: number): Promise<VfsRevisionPointerMeta | null> {

@@ -4,30 +4,60 @@ import {  DebugFetch  } from "../../../src/internal/infra/llm-protocol/logic/deb
 import { LogFactory } from "@novel-master/core/common";
 import type { LogRecord } from "@novel-master/core/common";
 
-describe("debug-fetch redactUrl", () => {
-    it("redacts key query param on valid URL", () => {
-        const redacted = DebugFetch.redactUrl(
+describe("debug-fetch URL 脱敏（经 createLoggingFetch 日志验证）", () => {
+    const originalDebugEnv = process.env.NM_DEBUG_LLM_FETCH;
+    let records: LogRecord[] = [];
+
+    /** 全部日志的可读投影：message + 已脱敏 detail。 */
+    function rendered(): string {
+        return records.map((record) => `${record.message} ${JSON.stringify(record.detail ?? {})}`).join("\n");
+    }
+
+    beforeEach(() => {
+        process.env.NM_DEBUG_LLM_FETCH = "1";
+        records = [];
+        LogFactory.setDefaultSink({ write: (record) => records.push(record) });
+    });
+
+    afterEach(() => {
+        if (originalDebugEnv === undefined) {
+            delete process.env.NM_DEBUG_LLM_FETCH;
+        } else {
+            process.env.NM_DEBUG_LLM_FETCH = originalDebugEnv;
+        }
+        LogFactory.restoreDefaultSink();
+    });
+
+    async function fetchLogged(url: string): Promise<string> {
+        const fetchFn = DebugFetch.createLoggingFetch(async () => stubResponse());
+        await fetchFn(url, { method: "GET" });
+        return rendered();
+    }
+
+    it("redacts key query param on valid URL", async () => {
+        const text = await fetchLogged(
             "https://generativelanguage.googleapis.com/v1beta/models/gemini:generateContent?key=SECRET123",
         );
-        assert.ok(!redacted.includes("SECRET123"));
-        assert.match(redacted, /key=\*\*\*/);
+        assert.ok(!text.includes("SECRET123"));
+        assert.match(text, /key=\*\*\*/);
     });
 
-    it("preserves non-key query params", () => {
-        const redacted = DebugFetch.redactUrl("https://api.example.com/v1?alt=sse&key=SECRET");
-        assert.match(redacted, /alt=sse/);
-        assert.match(redacted, /key=\*\*\*/);
+    it("preserves non-key query params", async () => {
+        const text = await fetchLogged("https://api.example.com/v1?alt=sse&key=SECRET");
+        assert.match(text, /alt=sse/);
+        assert.match(text, /key=\*\*\*/);
     });
 
-    it("falls back to regex when URL constructor fails", () => {
-        const redacted = DebugFetch.redactUrl("not-a-url?key=SECRET&foo=bar");
-        assert.ok(!redacted.includes("SECRET"));
-        assert.match(redacted, /key=\*\*\*/);
+    it("falls back to regex when URL constructor fails", async () => {
+        const text = await fetchLogged("not-a-url?key=SECRET&foo=bar");
+        assert.ok(!text.includes("SECRET"));
+        assert.match(text, /key=\*\*\*/);
     });
 
-    it("leaves URLs without key unchanged", () => {
+    it("leaves URLs without key unchanged", async () => {
         const url = "https://api.anthropic.com/v1/messages";
-        assert.equal(DebugFetch.redactUrl(url), url);
+        const text = await fetchLogged(url);
+        assert.ok(text.includes(url));
     });
 });
 

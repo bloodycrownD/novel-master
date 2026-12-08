@@ -19,6 +19,7 @@ export interface SavedModel {
     readonly updatedAtMs: number;
 }
 
+// nm-style: keep-public — public snapshot allowlist 冻结面成员（api 导出集合不可动）：displayName 是 SavedModel 主文案的语义入口（语义收敛到 SavedModelDisplayName.format，生产已直用后者），provider 测试经它断言文案拼接契约。
 export const SavedModel = {
     /**
    * 派生已保存模型主文案。

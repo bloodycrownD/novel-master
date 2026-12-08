@@ -21,7 +21,7 @@ export const Catalog = {
     parseCore(text: string): MessageCatalog<CoreMessageKey> {
         const root: unknown = parseYaml(text);
         if (root === null || typeof root !== "object" || Array.isArray(root)) {
-            // nm-throw: keep — catalog 结构不变量：构建期内嵌资源写坏即打包错误，非用户可触发失败。
+            // nm-throw: keep — 本项目约定（spec §2.4）：parseCore 是宿主启动加载链的边界校验器，catalog 结构不变量被写坏（构建期内嵌资源错误）必须当场 fail fast、绝不静默降级；依赖方是各宿主「启动加载一次」的 i18n 装载点与 golden 测试。
             throw new Error("[parseCoreCatalog] 根节点必须是对象映射（error / label / ui 三棵子树）");
         }
         const flat: Record<string, string> = {};
@@ -38,7 +38,7 @@ export const Catalog = {
                     continue;
                 }
                 if (value === null || typeof value !== "object" || Array.isArray(value)) {
-                    // nm-throw: keep — catalog 结构不变量：构建期内嵌资源写坏即打包错误，非用户可触发失败。
+                    // nm-throw: keep — 本项目约定（spec §2.4）：parseCore 是宿主启动加载链的边界校验器，catalog 结构不变量被写坏（构建期内嵌资源错误）必须当场 fail fast、绝不静默降级；依赖方是各宿主「启动加载一次」的 i18n 装载点与 golden 测试。
                     let actualType: string;
                     if (value === null) {
                         actualType = "null";
@@ -54,7 +54,7 @@ export const Catalog = {
         }
         for (const key of Object.keys(flat)) {
             if (!CORE_MESSAGE_KEY_PATTERN.test(key)) {
-                // nm-throw: keep — catalog 结构不变量：构建期内嵌资源写坏即打包错误，非用户可触发失败。
+                // nm-throw: keep — 本项目约定（spec §2.4）：parseCore 是宿主启动加载链的边界校验器，catalog 结构不变量被写坏（构建期内嵌资源错误）必须当场 fail fast、绝不静默降级；依赖方是各宿主「启动加载一次」的 i18n 装载点与 golden 测试。
                 throw new Error(`[parseCoreCatalog] key 不匹配 keyRule（^(error|label|ui)\\.域.名字段，全小写 snake_case，3-5 段）：${key}`);
             }
             const [area, domain] = key.split(".") as [string, string];
@@ -70,7 +70,7 @@ export const Catalog = {
                     domains = UI_KEY_DOMAINS;
             }
             if (!domains.includes(domain)) {
-                // nm-throw: keep — catalog 结构不变量：构建期内嵌资源写坏即打包错误，非用户可触发失败。
+                // nm-throw: keep — 本项目约定（spec §2.4）：parseCore 是宿主启动加载链的边界校验器，catalog 结构不变量被写坏（构建期内嵌资源错误）必须当场 fail fast、绝不静默降级；依赖方是各宿主「启动加载一次」的 i18n 装载点与 golden 测试。
                 throw new Error(`[parseCoreCatalog] key 的域不在词表内（${area}.* 只允许 ${domains.join(" / ")}）：${key}`);
             }
         }

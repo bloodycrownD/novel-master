@@ -149,6 +149,7 @@ export class SqliteWorkplaceRepository implements WorkplaceRepository {
         return Result.ok(undefined);
     }
 
+    /** nm-style: keep-public — WorkplaceRepository 端口方法（workplace.port.ts:57）；workplace.manager 单点经端口调用，内联会把双表事务 UPDATE 搬进调用层。 */
     async renameRulesUnderPrefix(oldPrefix: string, newPrefix: string): Promise<Result<void, AppError>> {
         // 两条 UPDATE 放进同一事务，避免 dir_rule 成功而 file_rule 失败时留下半套状态。
         // 注意：TDBC 事务不可嵌套——调用方若已身处事务需复用外层 tx，不可经本方法。

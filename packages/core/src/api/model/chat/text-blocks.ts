@@ -4,7 +4,7 @@
  * @module domain/component/chat/content/text-blocks
  */
 
-import type { MessageContent } from "../../../model/chat/content-block.js";
+import type { MessageContent } from "./content-block.js";
 
 export const TextBlocks = {
     /** Single text block; shorthand for tests and `nm message append --content`. */

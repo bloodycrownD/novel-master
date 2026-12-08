@@ -79,6 +79,7 @@ export class SqliteSessionRunStateRepository implements SessionRunStateRepositor
         return Number(rows[0]?.cnt ?? 0);
     }
 
+    /** nm-style: keep-public — SessionRunStateRepository 端口方法（session-run-state.port.ts:37）；session.manager 单点经端口调用，内联会把 SQL 搬进调用层。 */
     async countActiveBySessionIds(sessionIds: readonly string[]): Promise<number> {
         if (sessionIds.length === 0) {
             return 0;

@@ -86,21 +86,43 @@ export const AbortScopeFactory = {
         return shouldBail?.() === true ? { kind: "replaced" } : null;
     },
 
-    isDevEnvironment(): boolean {
-        const g = globalThis as { __DEV__?: boolean; process?: { env?: Record<string, string | undefined> } };
-        if (g.__DEV__ === true) {
-            return true;
+    /**
+     * 创建可驱动 scope。
+     *
+     * 同一 `controller` 与 {@link AbortScopeFactory.fromController} 共用 WeakMap：命中即返回既有
+     * 实例（后续 `parent` 会补挂、`timeoutMs` 被忽略，dev 下 warn）。
+     */
+    create(opts: CreateAbortScopeOptions = {}): AbortScope {
+        const controller = opts.controller;
+        if (controller !== undefined) {
+            const existing = controllerScopes.get(controller);
+            if (existing !== undefined) {
+                // 后向 memoize 命中：能补的 parent 级联补上，dev 下把不一致 opts 记一条 warn。
+                const fields: string[] = [];
+                if (opts.parent !== undefined) {
+                    controls.get(existing)?.attachParent(opts.parent);
+                    fields.push("parent");
+                }
+                if (opts.timeoutMs !== undefined) {
+                    fields.push("timeoutMs");
+                }
+                if (opts.signal !== undefined) {
+                    fields.push("signal");
+                }
+                const g = globalThis as { __DEV__?: boolean; process?: { env?: Record<string, string | undefined> } };
+                const isDev = g.__DEV__ === true || g.process?.env?.NODE_ENV !== "production";
+                if (fields.length > 0 && isDev) {
+                    console.warn(`[abort] createAbortScope 命中 controller memoize：复用既有实例，后续 opts 不一致（${fields.join(", ")}）`);
+                }
+                return existing;
+            }
         }
-        return g.process?.env?.NODE_ENV !== "production";
-    },
-
-    warnInconsistentOptions(fields: string[]): void {
-        if (fields.length === 0 || !AbortScopeFactory.isDevEnvironment()) {
-            return;
+        const scope = AbortScopeFactory.buildScope(opts);
+        if (controller !== undefined) {
+            controllerScopes.set(controller, scope);
         }
-        console.warn(`[abort] createAbortScope 命中 controller memoize：复用既有实例，后续 opts 不一致（${fields.join(", ")}）`);
+        return scope;
     },
-
     /** `rejectWith` 自身的异常也要能落到 reject 上，不能让它把取消钩子打断。 */
     abortPayload(rejectWith?: () => unknown): unknown {
         if (rejectWith === undefined) {
@@ -163,15 +185,6 @@ export const AbortScopeFactory = {
         }
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
         return null;
-    },
-
-    deadlineOf(parent: AbortSignalView): number | null {
-        const control = controls.get(parent as AbortScope);
-        if (control !== undefined) {
-            return control.disposed ? null : control.deadlineAt;
-        }
-        const value = (parent as { readonly deadlineAt?: number | null }).deadlineAt;
-        return typeof value === "number" ? value : null;
     },
 
     buildScope(opts: CreateAbortScopeOptions): AbortScope {
@@ -333,6 +346,7 @@ export const AbortScopeFactory = {
         };
 
         controls.set(scope, {
+            /** nm-style: keep-public — controls WeakMap 的跨实例控制面：attachParent 经 parentControl.addChild 调用的是另一个 scope 闭包的方法，闭包状态属于另一实例，物理上不可内联。 */
             addChild(child) {
                 if (disposed) {
                     return;
@@ -342,6 +356,7 @@ export const AbortScopeFactory = {
                     child.abort("parent");
                 }
             },
+            /** nm-style: keep-public — controls WeakMap 的跨实例控制面：父 scope 的 detach 经 parentControl.removeChild 调用另一 scope 闭包的方法，物理上不可内联。 */
             removeChild(child) {
                 children.delete(child);
             },
@@ -390,7 +405,16 @@ export const AbortScopeFactory = {
         }
 
         const ownDeadlineAt = opts.timeoutMs !== undefined ? Date.now() + opts.timeoutMs : null;
-        const parentDeadlineAt = opts.parent !== undefined ? AbortScopeFactory.deadlineOf(opts.parent) : null;
+        let parentDeadlineAt: number | null = null;
+        if (opts.parent !== undefined) {
+            const parentControl = controls.get(opts.parent as AbortScope);
+            if (parentControl !== undefined) {
+                parentDeadlineAt = parentControl.disposed ? null : parentControl.deadlineAt;
+            } else {
+                const value = (opts.parent as { readonly deadlineAt?: number | null }).deadlineAt;
+                parentDeadlineAt = typeof value === "number" ? value : null;
+            }
+        }
         deadlineAt = ownDeadlineAt !== null && parentDeadlineAt !== null ? Math.min(ownDeadlineAt, parentDeadlineAt) : ownDeadlineAt ?? parentDeadlineAt;
         if (reason === null && ownDeadlineAt !== null && (parentDeadlineAt === null || ownDeadlineAt <= parentDeadlineAt)) {
             timer = setTimeout(() => {
@@ -401,51 +425,16 @@ export const AbortScopeFactory = {
         return scope;
     },
 
-    /** 后向 memoize 命中时：能补的 parent 级联补上，dev 下把不一致 opts 记一条 warn。 */
-    reconcileExistingScope(scope: AbortScope, opts: CreateAbortScopeOptions): void {
-        const fields: string[] = [];
-        if (opts.parent !== undefined) {
-            controls.get(scope)?.attachParent(opts.parent);
-            fields.push("parent");
-        }
-        if (opts.timeoutMs !== undefined) {
-            fields.push("timeoutMs");
-        }
-        if (opts.signal !== undefined) {
-            fields.push("signal");
-        }
-        AbortScopeFactory.warnInconsistentOptions(fields);
-    },
-
-    /**
-   * 创建可驱动 scope。
-   *
-   * 同一 `controller` 与 {@link AbortScopeFactory.fromController} 共用 WeakMap：命中即返回既有
-   * 实例（后续 `parent` 会补挂、`timeoutMs` 被忽略，dev 下 warn）。
-   */
-    create(opts: CreateAbortScopeOptions = {}): AbortScope {
-        const controller = opts.controller;
-        if (controller !== undefined) {
-            const existing = controllerScopes.get(controller);
-            if (existing !== undefined) {
-                AbortScopeFactory.reconcileExistingScope(existing, opts);
-                return existing;
-            }
-        }
-        const scope = AbortScopeFactory.buildScope(opts);
-        if (controller !== undefined) {
-            controllerScopes.set(controller, scope);
-        }
-        return scope;
-    },
-
     /** 按 controller memoize 取 scope；`abort()` 反向委托 `controller.abort()`。 */
     fromController(controller: AbortController): AbortScope {
         const existing = controllerScopes.get(controller);
         return existing ?? AbortScopeFactory.create({ controller });
     },
 
-    /** 裸 `AbortSignal` 只读适配：无定时器、无 dispose，reason 恒为 null。 */
+    /**
+     * 裸 `AbortSignal` 只读适配：无定时器、无 dispose，reason 恒为 null。
+     * nm-style: keep-public — 裸 signal → AbortSignalView 只读适配的唯一工厂入口，适配契约（无定时器、reason 恒 null、race 取消通道）由 T-S8 契约测试（test/abort/signal-view.test.ts）钉死；唯一生产调用方 tool-runner.manager 只消费视图、不拥有适配逻辑。
+     */
     signalView(signal: AbortSignal): AbortSignalView {
         // nm-style: keep-closure — AbortSignalView.onCancel 实现位：绑定本视图的 signal 参数，race 与属性位两处共用同一引用。
         const onCancel = (fn: (reason: AbortReason) => void): (() => void) => SignalView.onCancel(signal, fn);

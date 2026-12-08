@@ -6,7 +6,9 @@ import {  TemplateEngine  } from "../../src/internal/domain/repo/tool/search/eng
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  TOOL_OUTPUT_MAX_BYTES  } from "../../src/internal/domain/component/tool/tool-output-limits.js";
 import {  Encoding  } from "../../src/api/common/encoding.js";
-import type { ResolvedEngineConfig, SearchEngineTemplate } from "../../src/internal/domain/component/tool/search/types.js";
+import type { ResolvedEngineConfig } from "../../src/internal/domain/component/tool/search/types.js";
+
+import type { SearchEngineTemplate } from "@/api/model/search/search-engine-template.js";
 
 /** 构造记录调用参数的 mock fetchFn：按序回放预设 Response（照 search-engines 旧测试先例）。 */
 function makeFetch(responses: readonly Response[]): typeof globalThis.fetch & {

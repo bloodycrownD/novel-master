@@ -22,7 +22,9 @@ import { promptWholeCache } from "@/internal/domain/repo/tokenizer/prompt-whole-
 import { TokenChunkCache, tokenChunkCache } from "@/internal/domain/repo/tokenizer/token-chunk-cache.js";
 import type { TokenChunkCachePort } from "@/internal/domain/repo/tokenizer/port/token-chunk-cache.port.js";
 import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
-import type { CountPromptLlmInputParams, PromptTokenCountResult } from "@/internal/domain/repo/tokenizer/port/count-prompt-llm-input.port.js";
+import type { PromptTokenCountResult } from "@/internal/domain/repo/tokenizer/port/count-prompt-llm-input.port.js";
+
+import type { CountPromptLlmInputParams } from "@/api/model/tokenizer/count-prompt-llm-input-params.js";
 
 export const PromptLlmInputCount = {
     /**

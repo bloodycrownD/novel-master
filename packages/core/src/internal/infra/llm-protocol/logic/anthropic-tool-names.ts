@@ -24,19 +24,8 @@ export const AnthropicToolNames = {
         return canonical.replace(/\./g, "_");
     },
 
-    /** Builds bidirectional mapping for a request's declared/historical tools. */
-    createWire(canonicalNames: readonly string[]): AnthropicToolNameWire {
-        const wireToCanonical = new Map<string, string>();
-        for (const canonical of canonicalNames) {
-            wireToCanonical.set(AnthropicToolNames.toWireToolName(canonical), canonical);
-        }
-        return {
-            toWire: AnthropicToolNames.toWireToolName,
-            fromWire: (wire) => wireToCanonical.get(wire) ?? wire,
-        };
-    },
-
     /** True when any tool name would be rejected by strict wire validators. */
+    // nm-style: keep-public — 封装模块私有不变量 ANTHROPIC_WIRE_TOOL_NAME_PATTERN（严格网关接受的 wire 名字形状）；唯一消费方是 adapter 的择路判定，内联它得把 pattern 导出给消费方、泄漏规则实现细节。
     toolsNeedWireEncoding(canonicalNames: readonly string[]): boolean {
         return canonicalNames.some((name) => !ANTHROPIC_WIRE_TOOL_NAME_PATTERN.test(name));
     },

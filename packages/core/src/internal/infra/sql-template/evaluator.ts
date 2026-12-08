@@ -7,56 +7,51 @@ import { Result } from "@/api/common/errors/either.js";
 import { SqlTemplateContext, type ContextStack } from "./context.js";
 import { SqlTemplateError } from "./errors.js";
 import { SqlTemplateExpression } from "./expression.js";
-import { SqlTemplatePlaceholder } from "./placeholder.js";
-import { SqlTemplateForeach } from "./tags/foreach.js";
 import { SqlTemplateTrim } from "./tags/trim.js";
 import { SqlTemplateWhere } from "./tags/where.js";
 import type { AstNode } from "./types.js";
-import type { SqlParseResult } from "./types.js";
 
-interface EvaluateState {
+/** 求值累积槽：SQL 片段与绑定参数按树序累积。 */
+export interface EvaluateState {
     parts: string[];
     parameters: unknown[];
 }
 
 /**
  * Evaluates an AST against runtime parameters.
+ * AST 求值递归器：stack / state / placeholder 三态贯穿整棵树，入口装配由
+ * SqlTemplateParser.parse 承担。
  */
-export class TemplateEvaluator {
-    constructor(private readonly placeholder: string) {}
-
-    evaluate(nodes: AstNode[], params: Record<string, unknown>): Result<SqlParseResult, SqlTemplateError> {
-        const stack: ContextStack = [params];
-        const state: EvaluateState = { parts: [], parameters: [] };
-        const evaluated = this.evaluateNodes(nodes, stack, state);
-        if (!evaluated.ok) return Result.err(evaluated.error);
-        return Result.ok({ sql: state.parts.join(""), parameters: state.parameters });
-    }
-
-    private evaluateNodes(nodes: AstNode[], stack: ContextStack, state: EvaluateState): Result<null, SqlTemplateError> {
+export const SqlTemplateEvaluate = {
+    // nm-style: keep-local — nodes 与自身递归（foreach/if/where/trim/choose 子树）共享 stack、state 累积槽与 placeholder，内联会把树遍历状态机拆散进每个 case。
+    nodes(nodes: AstNode[], stack: ContextStack, state: EvaluateState, placeholder: string): Result<null, SqlTemplateError> {
         for (const node of nodes) {
             switch (node.type) {
                 case "text":
                     state.parts.push(node.value);
                     break;
                 case "bind": {
-                    const { fragment, parameters } = SqlTemplatePlaceholder.renderBind(node.kind, node.path, stack, this.placeholder);
-                    state.parts.push(fragment);
-                    state.parameters.push(...parameters);
+                    const value = SqlTemplateContext.resolvePath(stack, node.path);
+                    if (node.kind === "hash") {
+                        state.parts.push(placeholder);
+                        state.parameters.push(value);
+                    } else {
+                        state.parts.push(value === null || value === undefined ? "" : String(value));
+                    }
                     break;
                 }
                 case "if": {
                     const test = SqlTemplateExpression.evaluateTest(node.test, stack, { offset: node.testOffset });
                     if (!test.ok) return Result.err(test.error);
                     if (test.value) {
-                        const children = this.evaluateNodes(node.children, stack, state);
+                        const children = SqlTemplateEvaluate.nodes(node.children, stack, state, placeholder);
                         if (!children.ok) return Result.err(children.error);
                     }
                     break;
                 }
                 case "where": {
                     const innerState: EvaluateState = { parts: [], parameters: [] };
-                    const children = this.evaluateNodes(node.children, stack, innerState);
+                    const children = SqlTemplateEvaluate.nodes(node.children, stack, innerState, placeholder);
                     if (!children.ok) return Result.err(children.error);
                     state.parameters.push(...innerState.parameters);
                     const wrapped = SqlTemplateWhere.wrap(innerState.parts.join(""));
@@ -65,7 +60,11 @@ export class TemplateEvaluator {
                 }
                 case "foreach": {
                     const collection = SqlTemplateContext.resolvePath(stack, node.attrs.collection);
-                    const items = SqlTemplateForeach.normalizeCollection(collection);
+                    let items: unknown[];
+                    if (collection === null || collection === undefined) items = [];
+                    else if (Array.isArray(collection)) items = collection;
+                    else if (typeof collection === "object") items = Object.values(collection as Record<string, unknown>);
+                    else items = [];
                     if (items.length === 0) break;
 
                     const open = node.attrs.open ?? "";
@@ -82,9 +81,9 @@ export class TemplateEvaluator {
                         if (node.attrs.index) {
                             frame[node.attrs.index] = index;
                         }
-                        const childStack = SqlTemplateContext.pushScope(stack, frame);
+                        const childStack = [...stack, frame];
                         const chunkState: EvaluateState = { parts: [], parameters: [] };
-                        const chunk = this.evaluateNodes(node.children, childStack, chunkState);
+                        const chunk = SqlTemplateEvaluate.nodes(node.children, childStack, chunkState, placeholder);
                         if (!chunk.ok) return Result.err(chunk.error);
                         state.parameters.push(...chunkState.parameters);
                         chunks.push(chunkState.parts.join(""));
@@ -95,10 +94,23 @@ export class TemplateEvaluator {
                 }
                 case "trim": {
                     const innerState: EvaluateState = { parts: [], parameters: [] };
-                    const children = this.evaluateNodes(node.children, stack, innerState);
+                    const children = SqlTemplateEvaluate.nodes(node.children, stack, innerState, placeholder);
                     if (!children.ok) return Result.err(children.error);
                     state.parameters.push(...innerState.parameters);
-                    state.parts.push(SqlTemplateTrim.applyOverrides(innerState.parts.join(""), node.attrs));
+                    let content = innerState.parts.join("");
+                    for (const token of SqlTemplateTrim.parseOverrides(node.attrs.prefixOverrides)) {
+                        const re = new RegExp(`^\\s*${SqlTemplateTrim.escapeRegExp(token)}\\b\\s*`, "i");
+                        if (re.test(content)) {
+                            content = content.replace(re, "");
+                        }
+                    }
+                    for (const token of SqlTemplateTrim.parseOverrides(node.attrs.suffixOverrides)) {
+                        const re = new RegExp(`\\s*${SqlTemplateTrim.escapeRegExp(token)}\\b\\s*$`, "i");
+                        if (re.test(content)) {
+                            content = content.replace(re, "");
+                        }
+                    }
+                    state.parts.push(`${node.attrs.prefix ?? ""}${content}${node.attrs.suffix ?? ""}`);
                     break;
                 }
                 case "choose": {
@@ -107,14 +119,14 @@ export class TemplateEvaluator {
                         const test = SqlTemplateExpression.evaluateTest(when.test, stack, { offset: when.testOffset });
                         if (!test.ok) return Result.err(test.error);
                         if (test.value) {
-                            const children = this.evaluateNodes(when.children, stack, state);
+                            const children = SqlTemplateEvaluate.nodes(when.children, stack, state, placeholder);
                             if (!children.ok) return Result.err(children.error);
                             matched = true;
                             break;
                         }
                     }
                     if (!matched && node.otherwise) {
-                        const children = this.evaluateNodes(node.otherwise, stack, state);
+                        const children = SqlTemplateEvaluate.nodes(node.otherwise, stack, state, placeholder);
                         if (!children.ok) return Result.err(children.error);
                     }
                     break;
@@ -126,5 +138,5 @@ export class TemplateEvaluator {
             }
         }
         return Result.ok(null);
-    }
-}
+    },
+} as const;

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  SqlTemplateError  } from "@/internal/infra/sql-template/errors.js";
-import {  SqlTemplateParse  } from "@/internal/infra/sql-template/parser.js";
+import {  TemplateParser  } from "@/internal/infra/sql-template/parser.js";
 
 describe("parser", () => {
     it("builds AST for nested if", () => {
-        const parsed = SqlTemplateParse.parseToAst(
+        const parsed = new TemplateParser().parse(
             '<if test="a">X<if test="b">Y</if></if>',
         );
         assert.ok(parsed.ok);
@@ -20,7 +20,7 @@ describe("parser", () => {
     });
 
     it("rejects unknown tags with UNKNOWN_TAG and location", () => {
-        const parsed = SqlTemplateParse.parseToAst("<unknown>x</unknown>");
+        const parsed = new TemplateParser().parse("<unknown>x</unknown>");
         assert.ok(!parsed.ok);
         const err = parsed.error;
         assert.ok(err instanceof SqlTemplateError);
@@ -30,7 +30,7 @@ describe("parser", () => {
     });
 
     it("rejects unclosed if with UNCLOSED_TAG", () => {
-        const parsed = SqlTemplateParse.parseToAst('<if test="x">body');
+        const parsed = new TemplateParser().parse('<if test="x">body');
         assert.ok(!parsed.ok);
         const err = parsed.error;
         assert.ok(err instanceof SqlTemplateError);
@@ -38,7 +38,7 @@ describe("parser", () => {
     });
 
     it("preserves static comparison a < b as text", () => {
-        const parsed = SqlTemplateParse.parseToAst("SELECT * FROM t WHERE a < b");
+        const parsed = new TemplateParser().parse("SELECT * FROM t WHERE a < b");
         assert.ok(parsed.ok);
         const ast = parsed.value;
         assert.equal(ast.length, 1);

@@ -10,7 +10,7 @@
  */
 
 import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
-import type { EffectiveSkill } from "@/internal/domain/component/effective-skills/effective-skills.js";
+import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
 import type { SkillFileContent, SkillInfoChanges, SkillListScope, SkillListItem, SkillLocation, SkillMoveTarget, SkillWriteParams } from "@/internal/domain/model/skills/skill-service-types.js";
 import type { AppError } from "@/api/common/errors/app-error.js";

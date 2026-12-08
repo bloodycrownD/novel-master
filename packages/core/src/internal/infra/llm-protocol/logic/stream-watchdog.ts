@@ -38,6 +38,7 @@ interface StreamWatchdogOptions {
     readonly onTimeout: () => void;
 }
 
+// nm-style: keep-public — 产品拍板的退役留档原语（2026-09-26 空闲看门狗下线，文件头注释留档）：未来配置化空闲策略的复用点；STREAM_IDLE_TIMEOUT_MS 经 provider 子入口在 allowlist 冻结面（api 导出集合不可动），原语级测试锁定其定时器语义防止复用时回归。
 export const StreamWatchdog = {
     /**
    * 创建空闲看门狗。构造时不启动定时器——首个 {@link StreamWatchdogHandle.noteActivity}

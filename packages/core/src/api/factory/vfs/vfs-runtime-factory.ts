@@ -12,7 +12,9 @@ import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
-import { FileHistory, type FileHistoryEntry } from "@/internal/domain/manager/vfs/file-history.manager.js";
+import { FileHistory } from "@/internal/domain/manager/vfs/file-history.manager.js";
+
+import { type FileHistoryEntry } from "@/api/model/vfs/file-history-entry.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";

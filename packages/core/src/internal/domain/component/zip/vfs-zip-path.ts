@@ -25,6 +25,8 @@ export const VfsZipPath = {
     /**
    * 从目标路径推导 ZIP 基名：子目录取末段、文件取文件名；根目录返回 null
    * （由调用方解析项目名兜底，见各端 exportVfsZip 的目录名/项目名规则）。
+   *
+   * nm-style: keep-public — 基名派生规则与同模块 entry 命名规则共同构成 ZIP 路径映射契约；唯一生产调用方 api/service/vfs 的 vfs-parts.service 是跨层转出口，派生规则不该拆进 service。
    */
     baseNameFromPath(targetPath: string): string | null {
         const normalized = targetPath.replace(/\/+$/, "");

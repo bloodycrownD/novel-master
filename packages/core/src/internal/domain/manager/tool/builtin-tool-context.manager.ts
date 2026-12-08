@@ -17,7 +17,7 @@ import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
 import type { SkillFileContent, SkillListScope, SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
-import type { EffectiveSkill } from "@/internal/domain/component/effective-skills/effective-skills.js";
+import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
 import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
 import type { AgentDefinitionEntry } from "@/internal/domain/repo/agent/port/agent-definition.port.js";

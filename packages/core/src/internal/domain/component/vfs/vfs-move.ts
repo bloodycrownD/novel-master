@@ -23,6 +23,8 @@ export const VfsMove = {
    * @remarks
    * On ALREADY_EXISTS, probes with read: file content → NOT_A_DIRECTORY;
    * IS_DIRECTORY → idempotent success.
+   *
+   * nm-style: keep-public — 「已存在目录视为成功、文件报 NOT_A_DIRECTORY」的 mkdir 幂等判据（mkdir → read 二段探测）由本方法承载，与下方 mkdirIgnoreExists 的宽松口径（不区分文件/目录）是两条语义；唯一生产调用方 ensure-directory-chain.manager 只消费判定结果。
    */
     async mkdirIgnoreExistingDirectory(vfs: VfsRestorePort, path: string): Promise<Result<void, VfsNotADirectoryError>> {
         const made = await vfs.mkdir(path);

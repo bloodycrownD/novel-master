@@ -165,14 +165,9 @@ type SsePostSettleCtx = {
     cleanupBranch: (() => void) | undefined;
     /** XHR responseText 消费游标（deliverNewText 的 slice 起点，跨回调推进）。 */
     xhrCursor: number;
-    /** 以 rejectOnce 语义 settle 失败终态（transport 超时错误映射专用入口）。 */
-    settleReject: (error: Error) => void;
     /** 日志标签（超时日志用）。 */
     logTag: string;
 };
-
-/** native 分支单次 chunk 投递参数（>4 参收口，{@link SsePostSettle.deliverNativeChunk}）。 */
-type SseNativeChunkParams = { readonly ctx: SsePostSettleCtx; readonly state: SseDispatchState; readonly onChunk: SseByteHandler; readonly logTag: string; readonly chunk: string };
 
 /** XHR 分支新文本投递参数（>4 参收口，{@link SsePostSettle.deliverNewText}）。 */
 type SseNewTextParams = { readonly ctx: SsePostSettleCtx; readonly xhr: SseXmlHttpRequest; readonly state: SseDispatchState; readonly emitter: SseEmitterHandle; readonly logTag: string };
@@ -209,7 +204,7 @@ const SsePostSettle = {
      * 超时错误（旧版安装包的 Kotlin 默认 600s）与 XHR 的 ontimeout 回调（未设超时，留作防御）。
      * `detail` 区分来源；`bufferedBytes` 由调用方绑定（读值时刻=超时触发时刻）。
      */
-    handleWholeCallTimeout(ctx: SsePostSettleCtx, bufferedBytes: () => number, detail?: string): void {
+    handleWholeCallTimeout(ctx: SsePostSettleCtx, reject: (error: Error) => void, bufferedBytes: () => number, detail?: string): void {
         if (ctx.settled) {
             // 迟到的触发与其它 settle 来源竞态：丢弃。
             return;
@@ -227,15 +222,9 @@ const SsePostSettle = {
         // 整调用预算已移除，这里没有预算数值可报：文案只描述现象与来源（budget）。
         const budget = detail ?? "transport timeout";
         const timeoutDetail = phase === "first-chunk" ? `LLM stream timed out waiting for the first chunk (${budget})` : `LLM stream timed out after the last chunk (${budget})`;
-        ctx.settleReject(new AppError("PROVIDER_STREAM_TIMEOUT", { phase, detail: timeoutDetail }));
+        SsePostSettle.rejectOnce(ctx, reject, new AppError("PROVIDER_STREAM_TIMEOUT", { phase, detail: timeoutDetail }));
         ctx.abortStream?.();
         ctx.cleanupBranch?.();
-    },
-
-    /** native 分支 chunk 投递（wrapper 多次异步调用）：观测计数与首包台账经 ctx/state 共享，裸参数化会拆散台账。 */
-    deliverNativeChunk(p: SseNativeChunkParams): void {
-        SsePostSettle.noteActivity(p.ctx, p.chunk.length);
-        SseDispatch.dispatchChunk(p.chunk, p.state, p.onChunk, (bytes) => LlmSseTransport.logSse(p.logTag, "native first chunk", { bytes }));
     },
 
     /** XHR 分支新文本投递：按 ctx.xhrCursor 切增量，游标与观测计数经 ctx 原子推进（settled 守卫由调用侧直读）。 */
@@ -264,11 +253,13 @@ export const LlmSseTransport = {
     },
 
     /** @internal Test hook: force a fake transport; `undefined` restores. */
+    // nm-style: keep-public — 测试注入点：transportSlots.overrideForTests 是传输择优的共享强制位，mobile 用例借它注入 fake transport 才能在无原生管子的测试环境覆盖 native 分支（priority 高于真实注册位，删除即无法隔离择优逻辑）。
     setOverrideForTests(transport: SseTransport | undefined): void {
         transportSlots.overrideForTests = transport;
     },
 
     /** @internal Reset cached RN detection and transport test overrides. */
+    // nm-style: keep-public — 测试隔离点：xhrSelection.cached 是进程寿命共享缓存、两个强制位是跨用例共享状态，用例间不重置会把上一例的 RN 判定/分支强制泄漏进下一例（缓存为特性、生产永不重置，故只有测试需要此入口）。
     resetShouldUseXhrCacheForTests(): void {
         xhrSelection.cached = undefined;
         xhrSelection.overrideForTests = undefined;
@@ -276,6 +267,7 @@ export const LlmSseTransport = {
     },
 
     /** @internal Force XHR/fetch branch in tests. */
+    // nm-style: keep-public — 测试注入点：xhrSelection.overrideForTests 是 XHR/fetch 择优的共享强制位，桌面/CLI 测试环境没有 XMLHttpRequest、不强制永远进不了 XHR 分支（RN 主力路径由它才可测）。
     setShouldUseXhrOverrideForTests(value: boolean | undefined): void {
         xhrSelection.overrideForTests = value;
         xhrSelection.cached = undefined;
@@ -285,6 +277,7 @@ export const LlmSseTransport = {
    * True on React Native where fetch streaming bodies are unavailable.
    * Result is cached for the process lifetime.
    */
+    // nm-style: keep-public — 独立承载 xhrSelection 共享状态（进程寿命 RN 判定缓存 + 测试强制位）的读写门面；内联进 post 的分支条件会把「override → 缓存命中 → 计算并写缓存」的状态机拆进 Promise 构造器。
     shouldUseXhr(): boolean {
         if (xhrSelection.overrideForTests !== undefined) {
             return xhrSelection.overrideForTests;
@@ -347,7 +340,6 @@ export const LlmSseTransport = {
                 abortStream: undefined,
                 cleanupBranch: undefined,
                 xhrCursor: 0,
-                settleReject: (error) => SsePostSettle.rejectOnce(ctx, reject, error),
                 logTag,
             };
 
@@ -380,13 +372,17 @@ export const LlmSseTransport = {
                         signal.addEventListener("abort", () => controller.abort(), { once: true });
                     }
                 }
-                ctx.abortStream = () => controller.abort();
+                ctx.abortStream = controller.abort.bind(controller);
 
                 const dispatchState = SseDispatch.createState();
             const postOptions = { providerId, signal: controller.signal, logTag };
 
-                // native 侧已合批（~10 事件/s），JS 侧直投（与 fetch 同款即时转发）。
-                void transport.post(url, init, (chunk) => SsePostSettle.deliverNativeChunk({ ctx, state: dispatchState, onChunk, logTag, chunk }), postOptions).then(
+                // native 侧已合批（~10 事件/s），JS 侧直投（与 fetch 同款即时转发）；
+                // 观测计数与首包台账经 ctx/state 共享。
+                void transport.post(url, init, (chunk) => {
+                    SsePostSettle.noteActivity(ctx, chunk.length);
+                    SseDispatch.dispatchChunk(chunk, dispatchState, onChunk, (bytes) => LlmSseTransport.logSse(logTag, "native first chunk", { bytes }));
+                }, postOptions).then(
                     (result) => {
                         SsePostSettle.resolveOnce(ctx, resolve, result);
                     },
@@ -400,7 +396,7 @@ export const LlmSseTransport = {
                         if (transportError != null && (transportError.name === "LlmSseTimeoutError" || transportError.kind === "timeout")) {
                             // native transport 抛出超时错误（整调用预算已移除；只剩旧版安装包的 Kotlin 默认 600s）：映射同一分级语义（spec §3，T-N2）。
                             // detail 透传 wrapper 错误的真实信息。
-                            SsePostSettle.handleWholeCallTimeout(ctx, () => 0, `native timeout: ${error instanceof Error ? error.message : String(error)}`);
+                            SsePostSettle.handleWholeCallTimeout(ctx, reject, () => 0, `native timeout: ${error instanceof Error ? error.message : String(error)}`);
                             return;
                         }
                         SsePostSettle.rejectOnce(ctx, reject, error instanceof Error ? error : new Error(String(error)));
@@ -418,8 +414,8 @@ export const LlmSseTransport = {
                 const dispatchState = SseDispatch.createState();
                 const emitter = SseChunkEmitter.create(onChunk);
 
-                ctx.abortStream = () => xhr.abort();
-                ctx.cleanupBranch = () => emitter.dispose();
+                ctx.abortStream = xhr.abort.bind(xhr);
+                ctx.cleanupBranch = emitter.dispose.bind(emitter);
 
                 xhr.open(init.method ?? "POST", url);
             // 整调用预算已移除：不设 xhr.timeout（0 = 不超时），挂死的连接由用户手动终止（signal → xhr.abort）。
@@ -446,7 +442,7 @@ export const LlmSseTransport = {
                 // 未设 xhr.timeout，RN 不会派发 'timeout'；留作防御——真到了也走公共层的超时分级。
                 // rejectOnce 抢占 settle 后，RN 后续补发的 load/error/abort 回调被 settled 守卫丢弃。
                 xhr.ontimeout = () => {
-                    SsePostSettle.handleWholeCallTimeout(ctx, () => emitter.bufferedLength());
+                    SsePostSettle.handleWholeCallTimeout(ctx, reject, () => emitter.bufferedLength());
                 };
 
                 xhr.onload = () => {
@@ -528,7 +524,7 @@ export const LlmSseTransport = {
                         signal.addEventListener("abort", () => controller.abort(), { once: true });
                     }
                 }
-                ctx.abortStream = () => controller.abort();
+                ctx.abortStream = controller.abort.bind(controller);
 
                 const dispatchState = SseDispatch.createState();
 

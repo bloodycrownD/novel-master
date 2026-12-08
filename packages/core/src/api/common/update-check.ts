@@ -50,10 +50,6 @@ type GitHubLatestReleaseJson = {
     body?: string | null;
 };
 
-function latestReleaseApiUrl(): string {
-    return `https://api.github.com/repos/${GITHUB_REPO.owner}/${GITHUB_REPO.name}/releases/latest`;
-}
-
 /** GitHub release tag_name → semver（剥前导 `v`）；非法 tag 抛错。 */
 function parseTag(tagName: string): string {
     const trimmed = tagName.trim();
@@ -70,7 +66,7 @@ async function resolveLatest(fetchFn: FetchFn = fetch): Promise<LatestRelease> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     try {
-        const response = await fetchFn(latestReleaseApiUrl(), {signal: controller.signal, headers: {Accept: "application/vnd.github+json"}});
+        const response = await fetchFn(`https://api.github.com/repos/${GITHUB_REPO.owner}/${GITHUB_REPO.name}/releases/latest`, {signal: controller.signal, headers: {Accept: "application/vnd.github+json"}});
         if (response.status === 404) {
             // nm-throw: keep — GitHub API 远端边界（infra 适配层）：404 是第三方服务状态，update-check 链路按未知异常上行。
             throw new Error("未找到任何发行版");
@@ -154,7 +150,6 @@ async function checkForUpdates(localVersion: string, fetchFn?: FetchFn, releaseN
 
 /** 更新检查的 object namespace（成员名去掉 `update-check` 冗余前缀）。 */
 export const UpdateCheck = {
-    latestReleaseApiUrl,
     parseTag,
     resolveLatest,
     check: checkForUpdates,

@@ -8,24 +8,24 @@ import { FileToolNames } from "../../model/tool/file-tool-names.js";
 import { FsCommand } from "../command/fs-command.js";
 
 export const ToolUseMutation = {
-    /** 单个 tool_use 是否会改变 session 工作区可见 VFS 状态。 */
-    mutates(name: string, input: Record<string, unknown>): boolean {
-        if (!FileToolNames.isMutatingName(name)) {
-            return false;
-        }
-        if (name !== "fs") {
-            return true; // write | edit
-        }
-        const action = typeof input.action === "string" ? input.action : "";
-        // checkpoint 对无 action 保守视为突变；runner 路径串行化则视为非突变（见 fs-command）
-        if (action === "") {
-            return true;
-        }
-        return FsCommand.classify(input).mutating;
-    },
-
-    /** 一轮并行 tool_use 中是否存在任一突变。 */
+    /**
+     * 一轮并行 tool_use 中是否存在任一突变（单 tool_use 判据：突变名单命中即突变；fs 按 action 分类，checkpoint 无 action 保守视为突变）。
+     * nm-style: keep-public — 突变判据（FileToolNames 突变名单 + FsCommand.action 分类矩阵）归 component 域；唯一生产调用方 agent-runner.manager 的 checkpoint 位只消费布尔读数，内联会把判据表搬进 manager。
+     */
     any(toolUses: ReadonlyArray<{ name: string; input: Record<string, unknown> }>): boolean {
-        return toolUses.some((tu) => ToolUseMutation.mutates(tu.name, tu.input));
+        return toolUses.some((tu) => {
+            if (!FileToolNames.isMutatingName(tu.name)) {
+                return false;
+            }
+            if (tu.name !== "fs") {
+                return true; // write | edit
+            }
+            const action = typeof tu.input.action === "string" ? tu.input.action : "";
+            // checkpoint 对无 action 保守视为突变；runner 路径串行化则视为非突变（见 fs-command）
+            if (action === "") {
+                return true;
+            }
+            return FsCommand.classify(tu.input).mutating;
+        });
     },
 } as const;

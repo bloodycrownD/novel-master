@@ -17,7 +17,7 @@ import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 import type {
     EffectiveSkill,
-} from "../../src/internal/domain/component/effective-skills/effective-skills.js";
+} from "@/api/model/skills/effective-skill.js";
 import type {
     SkillFileContent,
     SkillService,

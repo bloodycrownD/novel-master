@@ -249,6 +249,7 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
         return rows.map(rowToHeader);
     }
 
+    /** nm-style: keep-public — message.port.ts 声明的端口读口；BackfillBaselineCheckpoints 单点经端口消费。 */
     async countBySession(sessionId: string): Promise<number> {
         const rows = await TdbcTemplate.query<{ n: number }>(this.conn, this.parser, ChatMessageSql.countBySession, { sessionId });
         // COUNT(*) 恒返回一行；SQLite 下 COUNT 结果是 INTEGER，Number() 安全。
@@ -294,6 +295,7 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
         return result.changes > 0;
     }
 
+    /** nm-style: keep-public — message.port.ts 声明的端口写口；fork-copy-seeder 经端口在事务内消费。 */
     async batchInsert(messages: readonly ChatMessageData[], hooks?: LongTaskHooks): Promise<Outcome<void>> {
         // 空数组直接返回，避免驱动对空 parametersList 的行为分歧，
         // 也让 fork/copy 在源会话无消息时不用特殊判断。
@@ -333,7 +335,8 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
                     const hit = hooks?.checkpoint?.();
                     if (hit != null) {
                         interrupt = hit;
-                        // nm-throw: keep — 平台强制（P1 事务回滚）：batchInsert 中断以 throw 让驱动整体回滚，不留半写批；interrupt 台账在出口转回 Outcome。
+                        // nm-throw: keep — 与 better-sqlite3 的边界：其事务只在回调抛异常时整体回滚，不认 Result/Outcome 返回值；
+                        // 中断以 throw 触发回滚不留半写批，interrupt 台账在出口转回 Outcome。
                         throw AbortError.create();
                     }
                     await this.yieldFn?.();
@@ -353,6 +356,7 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
         await TdbcTemplate.execute(this.conn, this.parser, ChatMessageSql.deleteBySession, { sessionId });
     }
 
+    /** nm-style: keep-public — message.port.ts 声明的端口写口；truncate-tail-in-transaction 经端口消费。 */
     async deleteAfterSeq(sessionId: string, afterSeq: number): Promise<void> {
         await TdbcTemplate.execute(this.conn, this.parser, ChatMessageSql.deleteAfterSeq, { sessionId, afterSeq });
     }

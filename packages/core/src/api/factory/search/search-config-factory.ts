@@ -8,7 +8,9 @@
  */
 
 import { SearchConfig } from "@/internal/domain/manager/tool/search/search-config.manager.js";
-import type { SearchConfigDeps, SearchConfigStore } from "@/internal/domain/manager/tool/search/search-config.manager.js";
+import type { SearchConfigDeps } from "@/internal/domain/manager/tool/search/search-config.manager.js";
+
+import type { SearchConfigStore } from "@/api/model/search/search-config-store.js";
 
 /**
  * SearchConfig store 装配工厂：工厂体逐字转调 `SearchConfig.createStore`，

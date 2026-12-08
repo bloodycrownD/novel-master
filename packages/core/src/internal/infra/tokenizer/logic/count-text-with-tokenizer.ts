@@ -43,6 +43,8 @@
  */
 
 import { IncrementalTokenCounter } from "./incremental-token-counter.js";
+// 读口契约类型住 api/model/tokenizer；工厂（值）留本目录 incremental-token-counter。
+import type { IncrementalTokenCounter as IncrementalTokenCounterContract } from "@/api/model/tokenizer/incremental-token-counter.js";
 
 export const TokenizerTextCount = {
     /**
@@ -65,7 +67,7 @@ export const TokenizerTextCount = {
         // 路径**，失败段由固化路径「1 字符计 1 token」兜底且**不丢段**（不丢段这一点
         // 见 `incremental-token-counter.ts` 的 `commitOnce`）。循环结束后尾窗残留 ≤1
         // 字符——单字符不可能触发特殊 token，**读值路径实际不再可能失败**。
-        const counter: IncrementalTokenCounter = IncrementalTokenCounter.create({
+        const counter: IncrementalTokenCounterContract = IncrementalTokenCounter.create({
             encode,
             tailChars: 0,
             commitStepChars: 1,

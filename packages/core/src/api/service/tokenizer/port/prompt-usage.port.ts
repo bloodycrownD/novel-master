@@ -15,14 +15,16 @@ import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 import type { ResolvedPromptTokens, ResolveCurrentPromptTokensOptions } from "../impl/prompt-usage.service.js";
-import type { CountPromptLlmInputParams, PromptTokenCountResult } from "@/internal/domain/repo/tokenizer/port/count-prompt-llm-input.port.js";
+import type { PromptTokenCountResult } from "@/internal/domain/repo/tokenizer/port/count-prompt-llm-input.port.js";
+
+import type { CountPromptLlmInputParams } from "@/api/model/tokenizer/count-prompt-llm-input-params.js";
 import type { TokenChunkCachePort } from "@/internal/domain/repo/tokenizer/port/token-chunk-cache.port.js";
 import type { ApproxEncoding, ChunkCountStats } from "@/internal/domain/component/tokenizer/chunk-count.js";
-import type { ChatTokenMessage } from "@/internal/domain/component/tokenizer/count-tokens.js";
+import type { ChatTokenMessage } from "@/api/model/tokenizer/chat-token-message.js";
 import type { TokenEncoder } from "@/internal/domain/component/tokenizer/count-openai-style-message.js";
 import type { PromptAssemblyOptions } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
-import type { TokenRateSampler } from "@/internal/domain/component/common/sliding-token-rate.js";
-import type { IncrementalTokenCounter, IncrementalTokenCounterDeps } from "@/internal/infra/tokenizer/logic/incremental-token-counter.js";
+import type { TokenRateSampler } from "@/api/model/chat/token-rate-sampler.js";
+import type { IncrementalTokenCounter, IncrementalTokenCounterDeps } from "@/api/model/tokenizer/incremental-token-counter.js";
 
 /** token 用量读口服务（apps 的 chat-prompt-tokens 与两个 tokenizer 驱动共用）。 */
 export interface PromptUsageService {

@@ -67,10 +67,18 @@ export class FileAgentDefinitionRepository implements AgentDefinitionRepository 
         return decoded.ok ? decoded.value : null;
     }
 
+    /**
+     * nm-style: keep-public — agent-definition.port.ts:39 声明的端口方法，
+     * 消费方 agent-registry.manager 持端口接口引用调用，实现必须与端口逐一对齐，不可内联进调用方。
+     */
     async existsAt(layer: AgentDefinitionLayer, projectId: string | undefined, agentId: string): Promise<boolean> {
         return (await this.vfs.read(this.filePath(layer, projectId, agentId))).ok;
     }
 
+    /**
+     * nm-style: keep-public — agent-definition.port.ts:41 声明的端口方法，
+     * 消费方 agent-registry.manager 持端口接口引用调用，实现必须与端口逐一对齐，不可内联进调用方。
+     */
     async getRawWireAt(layer: AgentDefinitionLayer, projectId: string | undefined, agentId: string): Promise<unknown | null> {
         const read = await this.vfs.read(this.filePath(layer, projectId, agentId));
         if (!read.ok) return null;
@@ -78,11 +86,19 @@ export class FileAgentDefinitionRepository implements AgentDefinitionRepository 
         return parsed.ok ? parsed.value : null;
     }
 
+    /**
+     * nm-style: keep-public — agent-definition.port.ts:43 声明的端口方法，
+     * 消费方 agent-registry.manager 持端口接口引用调用，实现必须与端口逐一对齐，不可内联进调用方。
+     */
     async writeGlobal(agentId: string, yaml: string): Promise<Result<void, AppError>> {
         const written = await this.vfs.write(`${AGENTS_GLOBAL_DIR}/${agentId}.yaml`, yaml);
         return written.ok ? Result.ok(undefined) : Result.err(written.error);
     }
 
+    /**
+     * nm-style: keep-public — agent-definition.port.ts:45 声明的端口方法，
+     * 消费方 agent-registry.manager 持端口接口引用调用，实现必须与端口逐一对齐，不可内联进调用方。
+     */
     async deleteAt(layer: AgentDefinitionLayer, projectId: string | undefined, agentId: string): Promise<Result<void, AppError>> {
         const removed = await this.vfs.delete(this.filePath(layer, projectId, agentId));
         return removed.ok ? Result.ok(undefined) : Result.err(removed.error);

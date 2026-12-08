@@ -19,7 +19,7 @@ import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-
 import {  SKILL_TOOL_NAME  } from "../../src/internal/domain/model/tool/tool.js";
 import type {
     EffectiveSkill,
-} from "../../src/internal/domain/component/effective-skills/effective-skills.js";
+} from "@/api/model/skills/effective-skill.js";
 import type {
     SkillService,
 } from "../../src/api/service/skills/port/skill.port.js";

@@ -54,6 +54,7 @@ export const ChunkSplitter = {
    * - 同输入双调用结果逐项相等（确定性）；
    * - 空串返回空数组。
    */
+    // nm-style: keep-public — golden 契约入口：承载「确定性划分」不变量（同输入同块序列、join 逐字节还原），是 L2 内容寻址缓存正确性的前提（切分点漂移 = 旧块 hash 全失活）；chunk-splitter.test.ts 的 15 个 golden 用例直接锁定块序列，内联进 ChunkCount.withCache 后只能经缓存副作用间接观察，契约面与可读性都退化。
     splitText(text: string): string[] {
         const chunks: string[] = [];
         const n = text.length;

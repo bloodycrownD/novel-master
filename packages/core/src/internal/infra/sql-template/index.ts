@@ -2,7 +2,7 @@
  * SQL template parser: MyBatis-style dynamic SQL to prepared statements.
  *
  * Two-phase pipeline: {@link TemplateParser} (syntax → AST) then
- * {@link TemplateEvaluator} (AST + params → sql/parameters).
+ * {@link SqlTemplateEvaluate.nodes} (AST + params → sql/parameters).
  */
 
 export { SqlTemplateError } from "./errors.js";
@@ -19,8 +19,10 @@ export { SqlTemplateExpression } from "./expression.js";
 export type { EvaluateTestOptions } from "./expression.js";
 
 import { Result } from "@/api/common/errors/either.js";
-import { TemplateEvaluator } from "./evaluator.js";
+import { SqlTemplateEvaluate } from "./evaluator.js";
+import type { EvaluateState } from "./evaluator.js";
 import { TemplateParser } from "./parser.js";
+import type { ContextStack } from "./context.js";
 import type { SqlTemplateError } from "./errors.js";
 import type { ParseOptions, SqlParseResult } from "./types.js";
 
@@ -54,7 +56,10 @@ export class SqlTemplateParser {
     parse(template: string, params: Record<string, unknown>): Result<SqlParseResult, SqlTemplateError> {
         const ast = this.parser.parse(template);
         if (!ast.ok) return Result.err(ast.error);
-        const evaluator = new TemplateEvaluator(this.placeholder);
-        return evaluator.evaluate(ast.value, params);
+        const stack: ContextStack = [params];
+        const state: EvaluateState = { parts: [], parameters: [] };
+        const evaluated = SqlTemplateEvaluate.nodes(ast.value, stack, state, this.placeholder);
+        if (!evaluated.ok) return Result.err(evaluated.error);
+        return Result.ok({ sql: state.parts.join(""), parameters: state.parameters });
     }
 }

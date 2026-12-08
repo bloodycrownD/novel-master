@@ -48,7 +48,10 @@ const PATH_ARRAY_FIELDS = ["fileAttachment"] as const;
 const PATH_OPTION_FIELDS = ["cwd", "pathPrefix"] as const;
 
 export const ToolPathPolicy = {
-    /** 从 tool input 顶层提取所有路径字段（约定字段名见 {@link PATH_FIELDS} / {@link PATH_ARRAY_FIELDS} / {@link PATH_OPTION_FIELDS}）。 */
+    /**
+     * 从 tool input 顶层提取所有路径字段（约定字段名见 {@link PATH_FIELDS} / {@link PATH_ARRAY_FIELDS} / {@link PATH_OPTION_FIELDS}）。
+     * nm-style: keep-public — 抽取字段约定是第二道闸的攻击面清单（漏抽任一字段＝开了不设防旁路），字段集由本方法单点承载；15 处判据级单测逐字段钉死（含 fileAttachment 数组与 options.cwd/pathPrefix），内联进 check 会把攻击面清单埋进组合入口。
+     */
     extractInputPaths(input: unknown): readonly string[] {
         if (typeof input !== "object" || input === null) {
             return [];
@@ -98,6 +101,8 @@ export const ToolPathPolicy = {
    * 才不会被第二道闸拦断。宽口径只服务读导航：突变路径走严格口径
    * {@link isMutationPathAllowed}——祖先目录的删除不存在 inner 目录冲突兜底
    * （fs rm 对目录自动递归）。
+   *
+   * nm-style: keep-public — 宽口径判据（自身命中 ∪ 祖先链放行）与 {@link isMutationPathAllowed} 构成「读宽突变严」成对口径（同款 keep-public 先例）；9 处判据级单测钉段边界伪前缀 / 祖先链双向 / 未配置放行，内联进 findDisallowedPath 会把口径埋进组合循环。
    */
     isPathAllowed(path: string, allowedPaths?: readonly string[]): boolean {
         if (allowedPaths === undefined) {
@@ -148,6 +153,8 @@ export const ToolPathPolicy = {
    *
    * 给 `ToolRunner.call()` 用——它只需要知道「是否要拒」以及「拒哪条路径」，
    * 不需要知道每条具体校验过程。
+   *
+   * nm-style: keep-public — 「拒首条越界路径」的 fail-fast 顺序契约由本方法承载（runner 的报错文案要指出拒哪条）；唯一生产调用方 check 是组合入口，3 处测试以已抽取路径直接钉定位语义。
    */
     findDisallowedPath(paths: readonly string[], allowedPaths?: readonly string[]): string | null {
         if (allowedPaths === undefined) {
@@ -168,6 +175,8 @@ export const ToolPathPolicy = {
    * `ToolRunner` 是 `Ctx = unknown` 的泛型，这里用 duck typing 把 path
    * policy 与具体上下文类型解耦：只要 ctx 长得像 `{ allowedPaths?: string[] }`
    * 就能套上策略。
+   *
+   * nm-style: keep-public — duck-typing 形状容错（非对象 / 缺字段 / null / 非数组逐级回落 undefined）是 ToolRunner 泛型解耦接缝的契约本体；6 处测试逐形状钉死，内联进 check 会把容错矩阵埋进组合入口。
    */
     readAllowedPaths(ctx: unknown): readonly string[] | undefined {
         if (typeof ctx !== "object" || ctx === null) {

@@ -99,7 +99,8 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
         const entryKind: VfsEntryKind = kindRaw === "directory" ? "directory" : "file";
         // 新表无 content 列（统一路径重做删除死列）：active 文件行必有 content_hash
         // （CHECK 约束），正文从 ContentStore 解出；path 即身份，无 scope 维度。
-        const resolvedContent = await StoredContent.resolveEntry(this.contentStore, { entryKind, content: null, contentHash: Coerce.nullableText(row.content_hash) });
+        // 目录不走 ContentStore，正文为空串。
+        const resolvedContent = entryKind === "directory" ? Result.ok("") : await StoredContent.activeFile(this.contentStore, { content: null, contentHash: Coerce.nullableText(row.content_hash) });
         if (!resolvedContent.ok) return Result.err(resolvedContent.error);
         return Result.ok({
             entryId: Number(row.entry_id),
@@ -126,6 +127,7 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
         return Result.ok(Coerce.nullableText(row.content_hash));
     }
 
+    /** nm-style: keep-public — VfsEntryRepository 端口方法（vfs-entry.port.ts:49）；rollback-flow.manager 经端口调用，内联会把分块查询搬进调用层。 */
     async findContentHashesByPaths(paths: ReadonlyArray<string>): Promise<Result<Map<string, string | null>, AppError>> {
         const result = new Map<string, string | null>();
         if (paths.length === 0) {
@@ -226,7 +228,8 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
     }
 
     /** 按路径复活 entry 行：entry_id 由 AUTOINCREMENT 新分配（恢复一律按路径进行，
-     * 新模型下 entry_id 不再被检查点/历史引用）。 */
+     * 新模型下 entry_id 不再被检查点/历史引用）。
+     * nm-style: keep-public — VfsEntryRepository 端口方法（vfs-entry.port.ts:78）；revive-deleted-entry.manager 经端口调用，内联会把 SQL 搬进调用层。 */
     async reviveEntryAtVersion(input: { path: string; contentHash: string; headVersion: number; mtimeMs: number }): Promise<Result<void, AppError>> {
         const resolved = Path.normalize(input.path);
         if (!resolved.ok) return Result.err(resolved.error);

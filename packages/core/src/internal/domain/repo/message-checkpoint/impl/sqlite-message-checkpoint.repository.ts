@@ -43,6 +43,7 @@ export class SqliteMessageCheckpointRepository implements MessageCheckpointRepos
 
     constructor(private readonly conn: TdbcConnection) {}
 
+    /** nm-style: keep-public — MessageCheckpointRepository 端口方法（message-checkpoint.port.ts:28）；backfill-baseline-checkpoints.manager 经端口调用，内联会把 SQL 搬进调用层。 */
     async hasCheckpoint(sessionId: string, messageId: string): Promise<boolean> {
         const rows = await TdbcTemplate.query<{ one: number }>(this.conn, this.parser, MessageCheckpointSql.hasCheckpoint, { sessionId, messageId });
         return rows.length > 0;

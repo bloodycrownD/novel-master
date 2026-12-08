@@ -123,9 +123,4 @@ export const TokenizerFamilyResolver = {
     toTiktokenModel(vendorModelId: string): string {
         return matchGptTokenizerModel(vendorModelId.toLowerCase()) ?? "gpt-3.5-turbo";
     },
-
-    /** True when model id uses the 0301 per-message overhead variant. */
-    isGpt0301TiktokenModel(tiktokenModel: string): boolean {
-        return tiktokenModel === "gpt-3.5-turbo-0301";
-    },
 } as const;

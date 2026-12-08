@@ -1,42 +1,25 @@
 /**
- * Zod schemas for smart sort rule write payloads (Service/CLI inputs).
+ * smart sort rule 写入载荷的 Result 化校验（Service/CLI 输入）。
  *
  * 校验失败走 `Result`（key `SMART_SORT_RULE_INVALID_ARGUMENT`），本模块不抛；
  * 调用方（service）在边界按 `if (!r.ok) throw r.error` 解包。
+ * zod schema 常量与入参类型（数据契约）住 api/model/smart-sort-rule/smart-sort-rule.schema。
  *
  * @module domain/model/smart-sort-rule/smart-sort-rule.schema
  */
 
-import { z } from "zod";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { SMART_SORT_CAPTURE_KINDS, type SmartSortCaptureKind } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
+import type { SmartSortCaptureKind } from "@/api/model/smart-sort-rule/smart-sort-rule.js";
+import {
+    createSmartSortRuleSchema,
+    flagsSchema,
+    updateSmartSortRuleSchema,
+    type UpdateSmartSortRuleInput,
+} from "@/api/model/smart-sort-rule/smart-sort-rule.schema.js";
 
 /** 本模块的领域失败：写入载荷或 flags 不合法。 */
 type SmartSortRuleInputError = AppError<"SMART_SORT_RULE_INVALID_ARGUMENT">;
-
-/**
- * captureKind 三档枚举（D13）：值域单源 SMART_SORT_CAPTURE_KINDS。
- * fixed 档不禁止捕获组共存（语义：固定元组优先、捕获组被忽略）。
- */
-const captureKindSchema = z.enum(SMART_SORT_CAPTURE_KINDS as [SmartSortCaptureKind, ...SmartSortCaptureKind[]]);
-
-/**
- * flags 字段共享校验：仅 g/i/m/s/u/y 字符、不重复（与表 CHECK
- * `flags NOT GLOB '*[^gimsuy]*'` 口径一致，重复约束超出 SQL 能力、由应用层守）。
- */
-const flagsCharsSchema = z.string().regex(/^[gimsuy]*$/, "flags may only contain characters g/i/m/s/u/y");
-const flagsSchema = flagsCharsSchema.refine((s) => new Set(s).size === s.length, { message: "flags must not repeat characters" });
-
-/** Create payload: name/pattern 必填，flags 缺省 ''，description 可选。 */
-export const createSmartSortRuleSchema = z.object({ name: z.string().min(1), pattern: z.string().min(1), flags: z.string().optional(), captureKind: captureKindSchema.optional(), description: z.string().nullable().optional(), enabled: z.boolean().optional() }).strict();
-
-export type CreateSmartSortRuleInput = z.infer<typeof createSmartSortRuleSchema>;
-
-/** Partial patch for rule updates (all fields optional). */
-export const updateSmartSortRuleSchema = z.object({ name: z.string().min(1).optional(), pattern: z.string().min(1).optional(), flags: z.string().optional(), captureKind: captureKindSchema.optional(), description: z.string().nullable().optional(), enabled: z.boolean().optional() }).strict();
-
-export type UpdateSmartSortRuleInput = z.infer<typeof updateSmartSortRuleSchema>;
 
 /** create 解析结果（flags 已缺省 ''，description 已归一 string | null）。 */
 interface CreateSmartSortRuleFields {

@@ -53,6 +53,10 @@ type LineChangeRegion = {
  * 行级 diff（Myers，`diff` 包 diffArrays）→ 闭区间变更块：相邻 added/removed
  * （中间没有公共行）归并成一个变更块。
  * 纯插入侧 oldStart > oldEnd、纯删除侧 newStart > newEnd，由对称扩展处理。
+ *
+ * nm-style: keep-local — 函数体是 5 个块游标（oldIdx/newIdx/blockOldStart/blockNewStart/inBlock）
+ * 加 flush 闭包组成的归并状态机，承载「相邻变更归并成闭区间」这一独立不变量；
+ * 内联进 mapToToolUses 会把该状态机与锚点扩展循环的逐区间的游标互相缠绕，两个不变量失去边界。
  */
 function collectChangeRegions(parts: ReadonlyArray<ArrayChange<unknown>>): LineChangeRegion[] {
     const regions: LineChangeRegion[] = [];
@@ -97,8 +101,10 @@ function collectChangeRegions(parts: ReadonlyArray<ArrayChange<unknown>>): LineC
 
 export const UserVfsSaveMapping = {
     /**
-   * 将用户保存映射为 `edit` 多 hunk 或 `write` fallback / no-op。
-   */
+     * 将用户保存映射为 `edit` 多 hunk 或 `write` fallback / no-op。
+     * nm-style: keep-public — 保存→edit/write 的映射规则认识 UserVfsSaveMappingParams/hunk 契约，归 component 域；
+     * 唯一生产调用方 build-user-vfs-turn-op.manager 持域对象引用编排，内联进 manager 是分层违规。
+     */
     mapToToolUses(p: UserVfsSaveMappingParams): UserVfsSaveMappingResult {
         const { baseline, path, fileContentAtSave } = p;
         const content = fileContentAtSave;
@@ -182,7 +188,8 @@ export const UserVfsSaveMapping = {
         return UserVfsActionXml.build("write", { path, content });
     },
 
-    /** 生成 edit：每个 hunk 一条 `<action name="edit">`（oldString/newString）。 */
+    /** 生成 edit：每个 hunk 一条 `<action name="edit">`（oldString/newString）。
+     * nm-style: keep-public — edit action XML 的字段拼装与换行 join 是本组件的 wire 契约；唯一生产调用方 build-user-vfs-turn-op.manager 只认结果串，不该知道字段形状。 */
     buildEditActionXml(path: string, editHunks: readonly UserVfsEditHunk[]): string {
         const actions = editHunks.map((hunk) => UserVfsActionXml.build("edit", { path, oldString: hunk.oldString, newString: hunk.newString }));
         return actions.join("\n");

@@ -21,33 +21,16 @@ const redactHeaderValue = (key: string, value: string): string => {
 };
 
 export const DebugFetch = {
-    /** Whether LLM fetch logging is active. */
-    // nm-style note: 剥 Fetch 主体得 isLlmDebugEnabled（语义保留）；createLoggingFetch 剥后不成词，保留原名。
-    isLlmDebugEnabled(): boolean {
-        if (process.env.NM_DEBUG_LLM_FETCH === "1") {
-            return true;
-        }
-        const g = globalThis as { __NM_DEBUG_LLM_FETCH__?: boolean; __DEV__?: boolean };
-        return g.__NM_DEBUG_LLM_FETCH__ === true || g.__DEV__ === true;
-    },
-
-    /** Redact sensitive query params (e.g. Gemini `?key=`) from logged URLs. */
-    redactUrl(url: string): string {
-        try {
-            const u = new URL(url);
-            if (u.searchParams.has("key")) {
-                u.searchParams.set("key", "***");
-            }
-            return u.toString();
-        } catch {
-            return url.replace(/([?&]key=)[^&]+/gi, "$1***");
-        }
-    },
-
     /** Wraps fetch with console logging (no API keys). */
     createLoggingFetch(base: FetchFn = globalThis.fetch): FetchFn {
         return async (input, init) => {
-            if (!DebugFetch.isLlmDebugEnabled()) {
+            // 调试总开关：env `NM_DEBUG_LLM_FETCH=1`、globalThis.__NM_DEBUG_LLM_FETCH__ 或 RN `__DEV__` 任一开启即生效。
+            let debugEnabled = process.env.NM_DEBUG_LLM_FETCH === "1";
+            if (!debugEnabled) {
+                const g = globalThis as { __NM_DEBUG_LLM_FETCH__?: boolean; __DEV__?: boolean };
+                debugEnabled = g.__NM_DEBUG_LLM_FETCH__ === true || g.__DEV__ === true;
+            }
+            if (!debugEnabled) {
                 return base(input, init);
             }
 
@@ -60,6 +43,18 @@ export const DebugFetch = {
                 url = input.url;
             }
             const method = init?.method ?? "GET";
+
+            // URL 脱敏：Gemini 的 `?key=` 打码；URL 解析失败时正则兜底。
+            let loggedUrl: string;
+            try {
+                const u = new URL(url);
+                if (u.searchParams.has("key")) {
+                    u.searchParams.set("key", "***");
+                }
+                loggedUrl = u.toString();
+            } catch {
+                loggedUrl = url.replace(/([?&]key=)[^&]+/gi, "$1***");
+            }
 
             // headers 脱敏：authorization / x-api-key 一律打码。
             const headers = init?.headers;
@@ -78,7 +73,7 @@ export const DebugFetch = {
                 }
             }
 
-            log.debug(`→ ${method} ${DebugFetch.redactUrl(url)}`);
+            log.debug(`→ ${method} ${loggedUrl}`);
             log.debug("request headers", { headers: loggedHeaders });
 
             // body 摘要：字符串 JSON 只取结构字段，非 JSON 不落原文（G6 硬要求）。

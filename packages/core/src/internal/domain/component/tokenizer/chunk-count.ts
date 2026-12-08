@@ -51,7 +51,10 @@ export const ChunkCount = {
         return total;
     },
 
-    /** 近似档：编码表在场经 {@link ChunkCount.withCache} 真分词器计数，缺省退字符折算最后一级。 */
+    /**
+     * 近似档：编码表在场经 {@link ChunkCount.withCache} 真分词器计数，缺省退字符折算最后一级。
+     * nm-style: keep-public — 近似档兜底口径（编码表优先、字符折算仅作环境级故障最后一级，见模块头）是双驱动共用的判据；唯一生产调用方 api/service/tokenizer 的 default-prompt-usage.service 只消费读数、不拥有该口径。
+     */
     approximate(text: string, chunks: TokenChunkCachePort | undefined, encoding: ApproxEncoding | null, stats?: ChunkCountStats): number {
         if (encoding == null) {
             return HeuristicTokenCount.estimate(text);

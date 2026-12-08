@@ -9,8 +9,10 @@
  */
 
 import { PromptTokenUsage } from "./prompt-usage.service.js";
-import { IncrementalTokenCounter, type IncrementalTokenCounterDeps } from "@/internal/infra/tokenizer/logic/incremental-token-counter.js";
-import { SlidingTokenRate, type TokenRateSampler } from "@/internal/domain/component/common/sliding-token-rate.js";
+import { IncrementalTokenCounter } from "@/internal/infra/tokenizer/logic/incremental-token-counter.js";
+import { type IncrementalTokenCounter as IncrementalTokenCounterContract, type IncrementalTokenCounterDeps } from "@/api/model/tokenizer/incremental-token-counter.js";
+import { SlidingTokenRate } from "@/internal/domain/component/common/sliding-token-rate.js";
+import { type TokenRateSampler } from "@/api/model/chat/token-rate-sampler.js";
 import type { ResolvedPromptTokens, ResolveCurrentPromptTokensOptions } from "./prompt-usage.service.js";
 import { PromptLlmInputCount } from "@/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
 import { TokenizerTextCount } from "@/internal/infra/tokenizer/logic/count-text-with-tokenizer.js";
@@ -18,7 +20,7 @@ import { ChunkCount } from "@/internal/domain/component/tokenizer/chunk-count.js
 import type { ApproxEncoding, ChunkCountStats } from "@/internal/domain/component/tokenizer/chunk-count.js";
 import { OpenAiStyleMessageCount } from "@/internal/domain/component/tokenizer/count-openai-style-message.js";
 import type { TokenEncoder } from "@/internal/domain/component/tokenizer/count-openai-style-message.js";
-import type { ChatTokenMessage } from "@/internal/domain/component/tokenizer/count-tokens.js";
+import type { ChatTokenMessage } from "@/api/model/tokenizer/chat-token-message.js";
 import { serializePromptLlmInput } from "@/internal/domain/manager/prompt/serialize-prompt-llm-input.manager.js";
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
@@ -26,7 +28,9 @@ import type { PromptAssemblyOptions } from "@/internal/domain/manager/prompt/ren
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
-import type { CountPromptLlmInputParams, PromptTokenCountResult } from "@/internal/domain/repo/tokenizer/port/count-prompt-llm-input.port.js";
+import type { PromptTokenCountResult } from "@/internal/domain/repo/tokenizer/port/count-prompt-llm-input.port.js";
+
+import type { CountPromptLlmInputParams } from "@/api/model/tokenizer/count-prompt-llm-input-params.js";
 import type { TokenChunkCachePort } from "@/internal/domain/repo/tokenizer/port/token-chunk-cache.port.js";
 import type { PromptUsageService as PromptUsageServicePort } from "../port/prompt-usage.port.js";
 
@@ -67,7 +71,7 @@ export const DefaultPromptUsageService = {
         return serializePromptLlmInput(layout, ctx, options);
     },
 
-    createIncrementalTokenCounter(deps: IncrementalTokenCounterDeps): IncrementalTokenCounter {
+    createIncrementalTokenCounter(deps: IncrementalTokenCounterDeps): IncrementalTokenCounterContract {
         return IncrementalTokenCounter.create(deps);
     },
 

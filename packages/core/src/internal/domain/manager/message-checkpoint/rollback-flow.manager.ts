@@ -16,7 +16,7 @@
 
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import { ChatMessage } from "@/internal/domain/component/chat/message/chat-message.js";
-import type { RollbackMode } from "@/internal/domain/component/chat/presentation/rollback-confirm.js";
+import type { RollbackMode } from "@/api/model/chat/rollback-mode.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { MissingRevisions } from "@/internal/domain/manager/message-checkpoint/detect-missing-revisions.manager.js";
 import { RollbackAnchor } from "@/internal/domain/component/message-checkpoint/resolve-rollback-anchor.js";
