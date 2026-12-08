@@ -54,13 +54,16 @@ const cl100kRanksModule = require('js-tiktoken/ranks/cl100k_base');
 const realCl100k = new Tiktoken(cl100kRanksModule.default ?? cl100kRanksModule);
 const cl100kCount = (text: string): number => realCl100k.encode(text).length;
 
-import {PromptLlmInputCount} from '@novel-master/core/service/tokenizer';
+import {createPromptUsage} from '@novel-master/core/factory';
 import {TokenCountCancelledError, type TokenCounter} from '@novel-master/core/driver/nmtp';
 import {ChunkSplitter, promptWholeCache, tokenChunkCache, TokenChunkCache} from '../test-utils/core-shim';
 import type {TokenizerFamily} from '@novel-master/core/driver/nmtp';
 import type {TokenizerOverride} from '@novel-master/core/model/tokenizer';
 import {TokenizerFamilyRegistry} from '@novel-master/core/driver/nmtp';
 import {AndroidNativeBridge, TokenizerRnRegister, Encoding, EncodingCache} from '@novel-master/tokenizer-driver-rn';
+
+/** token 用量读口服务单例（六读口零件不再从出口转出；countPromptLlmInput 逐字转调 PromptLlmInputCount.count）。 */
+const promptUsage = createPromptUsage();
 
 /** 块键求值（L2 局部性断言用）：ChunkSplitter 切块后逐块 chunkHash16。 */
 function chunkHashes(text: string): string[] {
@@ -92,7 +95,7 @@ async function countOk(params: {
     sessionId?: string;
     tokenizerOverride?: TokenizerOverride;
 }) {
-    const counted = await PromptLlmInputCount.count({
+    const counted = await promptUsage.countPromptLlmInput({
         layout: {persist: [], dynamic: []},
         ctx: {workplaceDisplay: '', messages: []},
         registry: TokenizerFamilyRegistry,
@@ -435,8 +438,9 @@ describe('tokenizer-driver-rn tiktoken 家族（native-first 三层回退 / cr-t
 
 /**
  * T-TC5（message-token-cache Step 3）rn 侧：驱动层 L1/L2 的调用计数断言——
- * tokenizer-convergence 起 L1 上移 manager，本组经 core PromptLlmInputCount.count
- * + rn 注册表走全链（同时也锁 manager 家族路由与 rn 驱动的过桥配合）。
+ * tokenizer-convergence 起 L1 上移 manager，本组经 core PromptUsageService 端口
+ * （countPromptLlmInput = PromptLlmInputCount.count 逐字转调）+ rn 注册表走全链
+ * （同时也锁 manager 家族路由与 rn 驱动的过桥配合）。
  */
 describe('T-TC5 驱动缓存（message-token-cache Step 3 / rn，经 manager 全链）', () => {
     beforeEach(() => {
@@ -730,7 +734,7 @@ describe('取消链路（tokenizer-native-cancel / rn 家族计数器）', () =>
             code: 'TOKENIZER_COUNT_CANCELLED',
             message: 'cancelled',
         });
-        await expect(PromptLlmInputCount.count({
+        await expect(promptUsage.countPromptLlmInput({
             layout: {persist: [], dynamic: []},
             ctx: {workplaceDisplay: '', messages: []},
             registry: TokenizerFamilyRegistry,

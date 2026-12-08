@@ -87,8 +87,9 @@ function isApiFaceTarget(targetRel: string): boolean {
  * - api/factory 树对 api/service 的装配边（原 internal/bootstrap 白名单随文件搬移平移，
  *   装配面对服务声明的引用逐条可追溯，账外即红、条目失效也红）；api/factory 内部互引是
  *   同一棵装配树的组织引用，不记账、直接放行；
- * - internal/bootstrap 只剩启动加载，保留 2 条对 api/factory 装配符号的引用
- *   （novel-master-bootstrap 启动维护段取偏好工厂、seed-builtin-skills 取技能工厂管理器）。
+ * - internal/bootstrap 只剩启动/装配加载，保留 2 条对 api/factory 装配符号的引用
+ *   （偏好管理器装配件 create-persistent-preferences-manager 取 kkv 工厂、
+ *   seed-builtin-skills 取技能工厂管理器）。
  * manager/repo/component/model/infra 对 api/service、api/factory 的引用不在此列——
  * 没有例外（manager 引 api/factory 账外即红，夹具牙口不变）。
  */
@@ -123,7 +124,7 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/factory/compaction-conditions/compaction-factory.ts -> @/api/service/tokenizer/impl/prompt-usage.service.js",
     // kkv 工厂：装配保留服务 DefaultKkvService。
     "api/factory/kkv/create-kkv-service.ts -> @/api/service/kkv/impl/kkv.service.js",
-    // 偏好工厂：门面（应用消费）+ 端口类型；管理器经同文件 createPersistentPreferencesManager 产出。
+    // 偏好工厂：门面（应用消费）+ 端口类型；管理器经 internal/bootstrap/create-persistent-preferences-manager 装配件产出。
     "api/factory/persistent-preferences/create-persistent-preferences.ts -> @/api/service/persistent-preferences/impl/persistent-preferences.service.js",
     "api/factory/persistent-preferences/create-persistent-preferences.ts -> @/api/service/persistent-preferences/port/persistent-preferences.port.js",
     // provider 工厂：装配 provider 管理器（裁定五下沉：impl 引用随门面消失删除，
@@ -147,8 +148,11 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     // vfs 域段转出件（layer-exports）：统一 IO 实例本体住 service/vfs/impl，
     // factory/vfs 转出它是装配出口（归位 §4-92 VfsRuntimeFactory 落位后同边）。
     "api/factory/vfs.ts -> @/api/service/vfs/impl/vfs-io.service.js",
-    // —— internal/bootstrap → api/factory（启动加载保留的装配边）——
-    "internal/bootstrap/novel-master-bootstrap.ts -> @/api/factory/persistent-preferences/create-persistent-preferences.js",
+    // —— internal/bootstrap → api/factory（启动/装配线保留的边）——
+    // 偏好管理器装配件（原 api/factory/persistent-preferences 同文件入口，归位
+    // internal/bootstrap）：构造 PersistentPreferencesManager 仍取 kkv 工厂；
+    // novel-master-bootstrap 改经装配件取偏好，对偏好工厂的直接边随迁消失。
+    "internal/bootstrap/create-persistent-preferences-manager.ts -> @/api/factory/kkv/create-kkv-service.js",
     "internal/bootstrap/skills/seed-builtin-skills.ts -> @/api/factory/skills/create-skills-service.js",
 ]);
 

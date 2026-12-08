@@ -47,9 +47,9 @@
 import type {ChatMessageData} from '@novel-master/core/model/chat';
 import {Result, type AppError, type Outcome} from '@novel-master/core/common';
 import type {AgentStepCommittedPhase} from '@novel-master/core/model/events';
-import {createSlidingTokenRate} from '@novel-master/core/factory';
+import {createPromptUsage} from '@novel-master/core/factory';
 import {StreamTokenAnchor} from '@novel-master/core/model/chat';
-import type {IncrementalTokenCounter} from '@novel-master/core/factory';
+import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
 import type {StreamTokenSource} from '@novel-master/core/model/session-run-state';
 import type {TokenRateSampler} from '@novel-master/core/model/chat';
 import {CHARACTERS_PER_TOKEN_RATIO} from '@novel-master/core/driver/nmtp';
@@ -370,7 +370,7 @@ export class SessionStreamUnit {
     private baseTokens = 0;
     /**
    * 实时 token 估算器（stream-metrics-native ②）：正文/思考各一条独立尾窗
-   * 计数器（`createIncrementalTokenCounter` 的宿主绑定由装配方经
+   * 计数器（`PromptUsageService.createIncrementalTokenCounter` 的宿主绑定由装配方经
    * `tokenEstimatorFactory` 注入）。工厂不在构造函数里调、在 `begin()` 里
    * 调（首建编码表 180–420ms，水合 / 懒建路径不经 `begin()` 天然免付）；
    * 两条都建不起来（未注入/构造失败）时保持 null，走启发式兜底——投影形状
@@ -387,7 +387,7 @@ export class SessionStreamUnit {
    * 末值速率（窗口以最后样本时刻收尾，不受收尾前停顿影响）。单元自持而
    * 非组件持有——冻结值要与实时值同源，且须跨单元存活/水合后的读取。
    */
-    private readonly rateSampler: TokenRateSampler = createSlidingTokenRate();
+    private readonly rateSampler: TokenRateSampler = createPromptUsage().createRateSampler();
     private startedAtMsValue = 0;
     private elapsedMsValue: number | null = null;
     /**

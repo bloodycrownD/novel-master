@@ -9,6 +9,8 @@
  */
 
 import { PromptTokenUsage } from "./prompt-usage.service.js";
+import { IncrementalTokenCounter, type IncrementalTokenCounterDeps } from "@/internal/infra/tokenizer/logic/incremental-token-counter.js";
+import { SlidingTokenRate, type TokenRateSampler } from "@/internal/domain/component/common/sliding-token-rate.js";
 import type { ResolvedPromptTokens, ResolveCurrentPromptTokensOptions } from "./prompt-usage.service.js";
 import { PromptLlmInputCount } from "@/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
 import { TokenizerTextCount } from "@/internal/infra/tokenizer/logic/count-text-with-tokenizer.js";
@@ -63,5 +65,13 @@ export const DefaultPromptUsageService = {
 
     serializeInput(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<string, AppError>> {
         return serializePromptLlmInput(layout, ctx, options);
+    },
+
+    createIncrementalTokenCounter(deps: IncrementalTokenCounterDeps): IncrementalTokenCounter {
+        return IncrementalTokenCounter.create(deps);
+    },
+
+    createRateSampler(): TokenRateSampler {
+        return SlidingTokenRate.createSampler();
     },
 } as const satisfies PromptUsageServicePort;

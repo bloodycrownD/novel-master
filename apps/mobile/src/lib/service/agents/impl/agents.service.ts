@@ -2,7 +2,6 @@
  * 智能体域服务实现：空白智能体创建、选择器行数据与选中写入、当前智能体显示名、
  * YAML 导入导出、内置工具名单探针。方法面与随迁类型见 `../port/agents.port.ts`。
  */
-import {ToolRegistryFactory} from '@novel-master/core/factory';
 import {agentRulesService} from '@novel-master/core/service/agent';
 import {Errors} from '@novel-master/core/common';
 import {Result, type AppError} from '@novel-master/core/common';
@@ -164,9 +163,9 @@ export function createAgentsService(deps: AgentsServiceDeps): AgentsService {
         });
     }
 
-    /** 内置工具名单探针：工厂同序装配（new ToolRegistry + BuiltinTools.register）+ list，返回值不变。 */
+    /** 内置工具名单探针：agentRulesService 同序装配内置表 + list，返回值不变。 */
     function builtinToolNames(): string[] {
-        return ToolRegistryFactory.createWithBuiltins().list();
+        return agentRulesService.builtinToolNames();
     }
 
     const registryHandle: AgentRegistryHandle = {

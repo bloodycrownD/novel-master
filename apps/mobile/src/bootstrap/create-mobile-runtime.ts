@@ -5,7 +5,8 @@
  */
 
 import {ABORT_KEY, type AgentAbortRegistry} from '@novel-master/core/model/abort';
-import {AbortRegistryFactory, AbortScopeFactory} from '@novel-master/core/factory';
+import {AbortRegistryFactory} from '@novel-master/core/factory';
+import {AbortScopeFactory} from '@novel-master/core/common';
 import {type CompactionConditionEvaluator, type CompactionConditionsStore} from '@novel-master/core/service/compaction-conditions';
 import {SimpleEventBus} from '@novel-master/core/common';
 import {AgentServiceFactory, ChatServiceFactory, CompactionFactory, createKkvService, createPersistentPreferences, MessageCheckpointFactory, PersistentStateFactory, ProviderServiceFactory, SessionFsServiceFactory, SessionKkvServiceFactory, SkillsServiceFactory, SmartSortRuleServiceFactory, WorkplaceServiceFactory} from '@novel-master/core/factory';

@@ -54,7 +54,7 @@ import { CheckpointRecordGcTask } from "@/internal/domain/manager/maintenance/ch
 import { FileCacheGcTask } from "@/internal/domain/manager/maintenance/file-cache-gc.manager.js";
 import { PurgeDeletedTask } from "@/internal/domain/manager/maintenance/purge-deleted.manager.js";
 import { createVersionCleanupTask } from "@/internal/domain/manager/maintenance/version-cleanup.manager.js";
-import { createPersistentPreferencesManager } from "@/api/factory/persistent-preferences/create-persistent-preferences.js";
+import { createPersistentPreferencesManager } from "@/internal/bootstrap/create-persistent-preferences-manager.js";
 import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention } from "@/internal/domain/model/persistent-preferences/preference-keys.js";
 import { SchemaColumnAlign } from "./schema-align/align-schema-columns.js";
 import { SchemaMigrations, SchemaMigrationsTable } from "./schema-migrations/index.js";

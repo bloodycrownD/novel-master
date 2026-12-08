@@ -20,7 +20,7 @@ import { SessionKkvServiceFactory } from "@/api/factory/session-kkv/create-sessi
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 
 /** 文件历史绑定面：conn 由工厂绑定，方法即 FileHistory 同一函数。 */
-export type VfsFileHistoryBound = {
+type VfsFileHistoryBound = {
     listHistory(path: string): Promise<Result<readonly FileHistoryEntry[], AppError>>;
     restoreToVersion(path: string, version: number): Promise<Result<{ restoredVersion: number }, AppError>>;
 };

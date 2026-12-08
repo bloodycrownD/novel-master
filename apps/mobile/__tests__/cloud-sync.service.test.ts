@@ -1,5 +1,5 @@
 import {AppError, Result} from "@novel-master/core/common";
-import {RequestAbort} from '@novel-master/core/driver/llm-protocol';
+import {RequestAbort} from '@novel-master/core/common';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {AbortError} from '@novel-master/core/common';
 import {AbortRegistryFactory} from '@novel-master/core/factory';

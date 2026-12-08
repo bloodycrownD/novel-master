@@ -2,9 +2,8 @@
  * Message block parsing and tool_use / tool_result pairing for chat UI.
  */
 import {type ChatMessageData, type ContentBlock, type MessageAttachment, type ToolResultBlock, type ToolUseBlock} from '@novel-master/core/model/chat';
-import {ToolResultBlock as CoreToolResultBlock} from '@novel-master/core/factory';
 
-import {ChatParts} from '@novel-master/core/service/chat';
+import {ChatParts, ChatPresentationService} from '@novel-master/core/service/chat';
 import type {SkillToolRef} from '@novel-master/core/model/chat';
 import {Text} from '@novel-master/core/common';
 import {coreT} from '@/i18n/core';
@@ -240,7 +239,7 @@ export namespace MessageBlocks {
             toolUseId: use.id,
             name: use.name,
             input: use.input,
-            status: CoreToolResultBlock.resolveOk(result) ? 'success' : 'error',
+            status: ChatPresentationService.resolveOk(result) ? 'success' : 'error',
             resultContent: result.content,
             ...(result.summary != null ? {summary: result.summary} : {}),
             ...(typeof subagentSessionId === 'string' && subagentSessionId.length > 0

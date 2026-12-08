@@ -20,7 +20,8 @@ import { register } from "node:module";
 import { afterEach, describe, it } from "node:test";
 
 import { ABORT_KEY, type AbortScope } from "@novel-master/core/model/abort";
-import { AbortRegistryFactory, AbortScopeFactory } from "@novel-master/core/factory";
+import { AbortRegistryFactory } from "@novel-master/core/factory";
+import { AbortScopeFactory } from "@novel-master/core/common";
 import { AppError, Result } from "@novel-master/core/common";
 import { IPC_CHANNELS, type IpcChannel } from "../shared/ipc-types.js";
 

@@ -19,8 +19,6 @@ import { DefaultCompactionConditionsStore } from "@/internal/domain/repo/compact
 import type { CompactionConditionsStore } from "@/internal/domain/repo/compaction-conditions/port/compaction-conditions-store.port.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 
-export type { CompactionConditionEvaluator };
-
 interface CreateCompactionConditionEvaluatorDeps {
     readonly conditionsStore: CompactionConditionsStore;
     readonly tokenCounters: TokenizerFamilyRegistry;

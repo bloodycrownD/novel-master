@@ -45,6 +45,14 @@ export { ErrorCodes, type ErrorKey } from "../../internal/errors/error-codes.js"
 // 统一取消错误构造器（layer-exports-plan 修订 B1①）：abort 桶注释本就承诺
 // 错误判定走错误通道，构造器归 common 错误段。
 export { AbortError } from "../../internal/infra/abort/create-abort-error.js";
+// 取消作用域创建件（layer-exports 漏网归位）：apps 的业务 service / ipc 直接
+// 消费 create / fromController / bailedInterrupt，不是装配输入，随 AbortError
+// 同住取消段。
+export { AbortScopeFactory } from "../../internal/domain/component/abort/create-abort-scope.js";
+// 取消形状错误的判定件（layer-exports 漏网归位）：isAbortLikeError / isAborted 是
+// 不带业务含义的取消机制件（11 个驱动包零消费，apps 业务 ipc / service 消费），
+// 随 AbortError / AbortScopeFactory 同住取消段。
+export { RequestAbort } from "../../internal/infra/llm-protocol/logic/request-abort.js";
 
 // —— 日志段（原 @novel-master/core/log 面并入）——
 // `Logger` 是 spec A1 公开面类型：mobile 端 `AppLog` 的导出推断类型

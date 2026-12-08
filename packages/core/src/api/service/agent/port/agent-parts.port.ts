@@ -8,6 +8,7 @@
 
 import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
 import type { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
+import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { ValidateAgentDefinitionOptions, AgentValidationError } from "@/internal/domain/component/agent/validate-agent-definition.js";
 import type { ResolvedAgentForProject } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import type { AgentRunRuntimePort } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
@@ -29,8 +30,10 @@ export interface AgentRulesService {
     encodeYaml(def: AgentDefinition): Result<string, AppError>;
     /** YAML wire 解码为 Agent 定义（schema 校验通道不变）。 */
     decodeYaml(yaml: string): Result<AgentDefinition, AppError>;
-    /** 按 agent 工具策略过滤出可用工具 registry（名单与顺序不变）。 */
-    resolveToolRegistry<Ctx>(baseRegistry: ToolRegistry<Ctx>, definition: AgentDefinition, options?: { readonly depth?: number }): ToolRegistry<Ctx>;
+    /** 内置工具名单探针：装配内置工具表后 list（同序 new ToolRegistry + BuiltinTools.register，名单与顺序不变）。 */
+    builtinToolNames(): string[];
+    /** 按 agent 工具策略过滤内置工具 registry（内部默认装配内置表；名单与顺序不变）。 */
+    resolveToolRegistry(definition: AgentDefinition, options?: { readonly depth?: number }): ToolRegistry<BuiltinToolContext>;
     /** 从 state 或 registry 回落解析当前 agentId（projectId 缺省只看全局层）。 */
     resolveCurrentId(runtime: AgentRunRuntimePort, projectId?: string): Promise<Result<string | undefined, AppError>>;
     /** 解析当前 agent 定义；未配置 / 找不到沿 `Result.err` 回传。 */

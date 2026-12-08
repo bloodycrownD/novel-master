@@ -5,7 +5,7 @@ import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 
 import {  WorkplaceServiceFactory  } from "@novel-master/core/factory";
-import {  TemplatePullServiceFactory  } from "../../src/api/factory/template/create-template-pull-service.js";
+import {  DefaultTemplatePullService  } from "@/internal/domain/manager/template/template-pull.manager.js";
 import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  WorkplaceDisplayAssembler  } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import {  SessionKkvServiceFactory  } from "@/api/factory/session-kkv/create-session-kkv-service.js";
@@ -119,7 +119,7 @@ describe("template pull", () => {
         await ctx.projectVfs(project.id).write(`${proot}/x.md`, "NEW", {
             versionCheck: false,
         });
-        await TemplatePullServiceFactory.create(ctx.conn).pullSessionTemplate(session.id);
+        await new DefaultTemplatePullService(ctx.conn).pullSessionTemplate(session.id);
 
         const paths = unwrap(await svfs.list(sroot, { recursive: true }))
             .filter((e) => e.kind === "file")
@@ -161,7 +161,7 @@ describe("template pull", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         await svfs.write(`${sroot}/orphan.md`, "orphan");
 
-        await TemplatePullServiceFactory.create(ctx.conn).pullSessionTemplate(session.id);
+        await new DefaultTemplatePullService(ctx.conn).pullSessionTemplate(session.id);
 
         const paths = unwrap(await svfs.list(sroot, { recursive: true }))
             .filter((e) => e.kind === "file")
@@ -196,7 +196,7 @@ describe("template pull", () => {
             "前置条件：file_cache 域应有行",
         );
 
-        await TemplatePullServiceFactory.create(ctx.conn).pullSessionTemplate(session.id);
+        await new DefaultTemplatePullService(ctx.conn).pullSessionTemplate(session.id);
 
         assert.equal(
             (await kkv.listKeys(session.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT)).length,
@@ -225,7 +225,7 @@ describe("template pull", () => {
             "42"
         );
 
-        await TemplatePullServiceFactory.create(ctx.conn).pullSessionTemplate(session.id);
+        await new DefaultTemplatePullService(ctx.conn).pullSessionTemplate(session.id);
 
         assert.equal(
             unwrap(await kkv.get(
@@ -274,7 +274,7 @@ describe("template pull", () => {
             .projectVfs(project.id)
             .write(`${proot}/a.md`, `v2-${suffix}`, { versionCheck: false });
 
-        await TemplatePullServiceFactory.create(ctx.conn).pullSessionTemplate(session.id);
+        await new DefaultTemplatePullService(ctx.conn).pullSessionTemplate(session.id);
 
         const second = await assembleWorkplace(project.id, session.id);
         assert.ok(

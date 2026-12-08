@@ -9,7 +9,7 @@
  * fetch；mobile 端固定注册 native SSE transport + mobile fetch shim。平台底座不同，
  * 故保留双端、不收敛到 core。
  */
-import { DebugFetch, Registry } from "@novel-master/core/driver/llm-protocol";
+import { DebugFetch, LlmProtocolBootstrap } from "@novel-master/core";
 import { LogFactory } from "@novel-master/core/common";
 import { LlmDebugFlag } from "../log/llm-debug-flag.js";
 
@@ -27,7 +27,7 @@ export namespace LlmFetchSetup {
         const debugLlm = process.env.NM_DEBUG_LLM_FETCH === "1" || LlmDebugFlag.is();
         if (debugLlm) {
             (globalThis as { __NM_DEBUG_LLM_FETCH__?: boolean }).__NM_DEBUG_LLM_FETCH__ = true;
-            Registry.configureLlmFetch(DebugFetch.createLoggingFetch(globalThis.fetch));
+            LlmProtocolBootstrap.configureLlmFetch(DebugFetch.createLoggingFetch(globalThis.fetch));
             log.info("LLM fetch debug enabled", {
                 nmDebugLlmFetch: process.env.NM_DEBUG_LLM_FETCH === "1",
                 nmDebugDesktop: process.env.NM_DEBUG_DESKTOP === "1",

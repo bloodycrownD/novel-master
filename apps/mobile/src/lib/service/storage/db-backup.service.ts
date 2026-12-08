@@ -19,7 +19,7 @@ import type {Outcome} from '@novel-master/core/common';
 import {AppError} from '@novel-master/core/common';
 import {ABORT_KEY, type AbortRegistry} from '@novel-master/core/model/abort';
 import {AbortError} from '@novel-master/core/common';
-import {AbortScopeFactory} from '@novel-master/core/factory';
+import {AbortScopeFactory} from '@novel-master/core/common';
 import {Result, type Interrupt} from '@novel-master/core/common';
 import {Repositories} from '@/lib/repository/repositories';
 import {MobileDb} from '@/lib/infra/db/connection';

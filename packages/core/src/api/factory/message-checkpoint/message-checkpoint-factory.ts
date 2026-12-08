@@ -10,24 +10,9 @@ import { createCheckpointRepoDeps, createTruncateTailDeps, type CheckpointRepoDe
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { DefaultMessageCheckpointService } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
-import { DefaultMessageRollbackService } from "@/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
-import type { RollbackProbe } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
+import { DefaultMessageRollbackService, type MessageRollbackServiceOptions } from "@/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
 import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
-
-/** {@link MessageCheckpointFactory.createRollback} 可选装配项（均缺省 = 现状行为）。 */
-export interface MessageRollbackServiceOptions {
-    /**
-   * 回滚链分段打点探针（rollback-large-jank Step 1）：mobile 在 __DEV__
-   * 下注入；desktop/cli 不注入（恒 no-op）。
-   */
-    readonly probe?: RollbackProbe;
-    /**
-   * plan 拉取列表行解析的片间让步（rollback-large-jank Step 2）：mobile
-   * 传 createQuantumYield(16)；缺省不传 → 直通同步 map（现状行为）。
-   */
-    readonly yieldFn?: () => Promise<void>;
-}
 
 export const MessageCheckpointFactory = {
     /**

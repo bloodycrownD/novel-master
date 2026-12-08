@@ -24,7 +24,8 @@ import {agentActivity} from '@/lib/manager/agent-activity';
 import {HeuristicTokenCounter} from '../test-utils/core-shim';
 import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
 import type {SessionStreamWebviewHandle} from '@/lib/service/chat/session-stream-unit';
-import {createIncrementalTokenCounter, type IncrementalTokenCounter} from '@novel-master/core/factory';
+import {createPromptUsage} from '@novel-master/core/factory';
+import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
 
 /** 与单元实现同值的 ingress 合并窗口（32ms）。 */
@@ -1351,7 +1352,7 @@ describe('token 化指标（T-M5/T-M7）', () => {
         // 足够长的段落让该段跨过固化阈值进入固化路径。
         const h = createHarness({
             tokenEstimatorFactory: () =>
-                createIncrementalTokenCounter({
+                createPromptUsage().createIncrementalTokenCounter({
                     encode: text => {
                         if (text.includes('§')) {
                             throw new Error('special token text');
@@ -1389,7 +1390,7 @@ describe('token 化指标（T-M5/T-M7）', () => {
     it('C-1: 构造时不同步建估算器——水合单元零次，真实 run 在 begin() 建两次', () => {
         // 首建 tiktoken 编码表 180–420ms。放在构造函数里的话，「启动水合 / 子
         // 会话懒建」这类**根本不会发起 run** 的路径也要白付一次启动卡顿。
-        const factory = jest.fn(() => createIncrementalTokenCounter({
+        const factory = jest.fn(() => createPromptUsage().createIncrementalTokenCounter({
             encode: text => text.length,
         }));
         const h = createHarness({tokenEstimatorFactory: factory});

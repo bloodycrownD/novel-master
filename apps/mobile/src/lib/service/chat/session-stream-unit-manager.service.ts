@@ -115,7 +115,7 @@ import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import {SessionStreamUnit, SESSION_STREAM_MESSAGES_PAGE_SIZE, STREAM_ROW_IDS_LIMIT} from './session-stream-unit';
 import type {SessionStreamRunSettledStatus, SessionStreamUnitMetrics, SessionStreamUnitView, SessionStreamWebviewHandle} from './session-stream-unit';
 import {RunStateWritethrough} from '../../logic/chat/run-state-writethrough';
-import type {IncrementalTokenCounter} from '@novel-master/core/factory';
+import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
 import {RunFinishCalibrationProbe} from '../../logic/chat/run-finish-calibration-probe';
 import {SessionViewCache} from '../../logic/chat/chat-session-view-cache';
 import {ScopeKeyCache, type LruMap} from '../../logic/chat/scope-key-cache';

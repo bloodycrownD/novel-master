@@ -18,7 +18,8 @@
  */
 
 import {NativeModules} from 'react-native';
-import {DebugFetch, LlmSseTransport, Registry} from '@novel-master/core/driver/llm-protocol';
+import {DebugFetch, LlmProtocolBootstrap} from '@novel-master/core';
+import {LlmSseTransport} from '@novel-master/core/driver/llm-protocol';
 import {LogFactory} from '@novel-master/core/common';
 import {NativeSse, type LlmSseNativeModule} from '@novel-master/llm-sse-native/native';
 import {LlmNativeFetchShim, type LlmNativeRequestDeps} from '@/lib/utils/llm-native-fetch-shim';
@@ -68,6 +69,6 @@ export const LlmFetchSetup = {
             }
             shim = globalThis.fetch;
         }
-        Registry.configureLlmFetch(typeof __DEV__ !== 'undefined' && __DEV__ ? DebugFetch.createLoggingFetch(shim) : shim);
+        LlmProtocolBootstrap.configureLlmFetch(typeof __DEV__ !== 'undefined' && __DEV__ ? DebugFetch.createLoggingFetch(shim) : shim);
     },
 } as const;

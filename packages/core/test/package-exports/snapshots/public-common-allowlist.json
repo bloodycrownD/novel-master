@@ -1,5 +1,6 @@
 [
   "AbortError",
+  "AbortScopeFactory",
   "AppError",
   "AppErrorOps",
   "AssertionError",
@@ -20,6 +21,7 @@
   "Number",
   "Outcome",
   "Path",
+  "RequestAbort",
   "Result",
   "STORAGE_BYTES",
   "SerializationParseText",

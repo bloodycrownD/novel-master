@@ -1,7 +1,6 @@
 /**
  * Real prompt preview: agent prompts + structured turns.
  */
-import {ToolRegistryFactory} from '@novel-master/core/factory';
 import {agentRulesService} from '@novel-master/core/service/agent';
 import {type AgentDefinition} from '@novel-master/core/model/agent';
 import {PromptService} from '@novel-master/core/service/prompt';
@@ -29,7 +28,7 @@ export namespace PromptPreviewService {
    * 失败沿 `Result.err` 接力：清单读取失败不静默降级成无索引。
    */
     async function budget(runtime: MobileNovelMasterRuntime, projectId: string, definition: AgentDefinition): Promise<Result<readonly PromptSkillIndexEntry[] | undefined, AppError>> {
-        const registry = agentRulesService.resolveToolRegistry(ToolRegistryFactory.createWithBuiltins(), definition);
+        const registry = agentRulesService.resolveToolRegistry(definition);
         if (!registry.list().includes(SKILL_TOOL_NAME)) {
             return Result.ok(undefined);
         }

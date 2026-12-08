@@ -9,9 +9,6 @@ import type { AgentStreamRegistry } from "@/internal/domain/manager/agent/agent-
 import { createAgentStreamRegistry } from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { CreateAgentRunnerDeps } from "@/internal/domain/manager/agent/agent-runner-deps.manager.js";
-
-/** 接口本体落 manager/agent/agent-runner-deps（依赖装配下沉）；此处 re-export 供既有消费面（测试树）从本文件取型。 */
-export type { CreateAgentRunnerDeps };
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { FileAgentDefinitionRepository } from "@/internal/domain/repo/agent/impl/file-based-agent-definition.repository.js";
 import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";

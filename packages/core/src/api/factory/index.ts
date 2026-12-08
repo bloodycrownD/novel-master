@@ -1,8 +1,8 @@
 /**
  * 对外装配工厂归置点（`@novel-master/core/factory`）：工厂类符号统一从这里
  * 转出（api 是声明面，只转出实现，不写逻辑）。功能桶不再转出工厂符号，
- * 消费方一律经本子路径取；TemplatePullServiceFactory 维持现状不进公开面。
- * 启动入口 NovelMasterBootstrap 不在此处（它不是工厂）——根出口直接转出。
+ * 消费方一律经本子路径取。启动入口 NovelMasterBootstrap 不在此处
+ * （它不是工厂）——根出口直接转出。
  */
 
 /**
@@ -27,27 +27,20 @@ export { SmartSortRuleServiceFactory } from "./smart-sort-rule/create-smart-sort
 export { WorkplaceServiceFactory } from "./workplace/create-workplace-service.js";
 
 // —— 域段转出件（layer-exports-plan §3：abort/tool/search/mcp/vfs/tokenizer/format/sksp）——
-export {
-    AbortRegistryFactory,
-    AbortScopeFactory,
-} from "./abort.js";
-export {
-    ToolRegistry,
-    ToolRegistryFactory,
-    ToolResultBlock,
-} from "./tool.js";
+// AbortScopeFactory 已归位 `@novel-master/core/common`（apps 业务 service / ipc 消费）。
+// tool 段撤出：ToolRegistryFactory 归位 agent 域服务（agentRulesService.builtinToolNames /
+// resolveToolRegistry 内部装配内置表），tool.ts 出口文件已空删除。
+// format 段撤出：速率滑窗采样器工厂 createSlidingTokenRate 归位 tokenizer 域服务
+// （PromptUsageService.createRateSampler，apps 改调服务方法），format.ts 出口文件已空删除。
+// vfs 段撤出：VfsFileHistoryBound 假公开（apps/core 零消费，仅 createFileHistory
+// 返回值模块内自用），不再从桶转出。
+export { AbortRegistryFactory } from "./abort.js";
 export { SearchConfigFactory } from "./search.js";
 export {
     McpConfigStoreFactory,
     McpConnectionManagerFactory,
     McpOAuthFactory,
 } from "./mcp.js";
-export { VfsRuntimeFactory, type VfsFileHistoryBound } from "./vfs.js";
-export {
-    createIncrementalTokenCounter,
-    createPromptUsage,
-    type IncrementalTokenCounter,
-    type IncrementalTokenCounterDeps,
-} from "./tokenizer.js";
-export { createSlidingTokenRate } from "./format.js";
+export { VfsRuntimeFactory } from "./vfs.js";
+export { createPromptUsage } from "./tokenizer.js";
 export { SkspFactory } from "./sksp.js";

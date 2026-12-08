@@ -1,7 +1,6 @@
 /**
  * Agent registry CRUD IPC handlers.
  */
-import { ToolRegistryFactory } from "@novel-master/core/factory";
 import { agentRulesService } from "@novel-master/core/service/agent";
 import { Errors } from "@novel-master/core/common";
 import { Result } from "@novel-master/core/common";
@@ -90,9 +89,8 @@ export namespace AgentRegistry {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
-            const probe = ToolRegistryFactory.createWithBuiltins();
             const def = req.definition as Parameters<typeof rt.agentRegistry.upsert>[1];
-            const opts = { registeredToolNames: probe.list() };
+            const opts = { registeredToolNames: agentRulesService.builtinToolNames() };
             return IpcResults.from(await rt.agentRegistry.upsert(req.agentId, def, opts));
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
@@ -105,9 +103,8 @@ export namespace AgentRegistry {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
-            const probe = ToolRegistryFactory.createWithBuiltins();
             const patch = req.patch as Parameters<typeof rt.agentRegistry.update>[1];
-            const opts = { registeredToolNames: probe.list() };
+            const opts = { registeredToolNames: agentRulesService.builtinToolNames() };
             const updated = await rt.agentRegistry.update(req.agentId, patch, opts);
             if (!updated.ok) return IpcResults.err(FormatIpcError.format(updated.error));
             return { ok: true, data: undefined };
@@ -137,7 +134,6 @@ export namespace AgentRegistry {
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
             const agentId = `agent-${Date.now()}`;
-            const probe = ToolRegistryFactory.createWithBuiltins();
             const defaultPrompts = configForms.createDefaultAgentEditorPrompts();
             // 起名查重吃文件化清单的展示名（valid 取 def.name；invalid 无可靠展示名
             // 回退文件名——allocateAgentDisplayName 的注释契约）。listAgentIds 只有
@@ -154,7 +150,7 @@ export namespace AgentRegistry {
                 runtime: { maxSteps: 20 },
                 prompts: configForms.layoutFromFormInput(defaultPrompts),
             };
-            const opts = { registeredToolNames: probe.list() };
+            const opts = { registeredToolNames: agentRulesService.builtinToolNames() };
             const saved = await rt.agentRegistry.upsert(agentId, definition, opts);
             if (!saved.ok) return { ok: false, error: FormatIpcError.format(saved.error) };
             return { ok: true, data: { agentId } };
@@ -196,10 +192,10 @@ export namespace AgentRegistry {
                     const defR = agentRulesService.decodeYaml(yaml);
                     if (!defR.ok) return Result.err(Errors.normalizeYaml(defR.error, "Agent YAML 无效"));
                     const def = defR.value;
-                    const probe = ToolRegistryFactory.createWithBuiltins();
-                    const validation = await agentRulesService.validateDefinition(def, { registeredToolNames: probe.list() });
+                    const toolNames = agentRulesService.builtinToolNames();
+                    const validation = await agentRulesService.validateDefinition(def, { registeredToolNames: toolNames });
                     if (!validation.ok) return Result.err(Errors.normalizeYaml(validation.error, "Agent YAML 无效"));
-                    const saved = await rt.agentRegistry.upsert(req.agentId, def, { registeredToolNames: probe.list() });
+                    const saved = await rt.agentRegistry.upsert(req.agentId, def, { registeredToolNames: toolNames });
                     if (!saved.ok) return Result.err(Errors.normalizeYaml(saved.error, "Agent YAML 无效"));
                     return Result.ok(undefined);
                 } catch (error) {

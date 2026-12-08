@@ -33,7 +33,8 @@
  * @module lib/logic/chat/stream-token-estimator
  */
 
-import {createIncrementalTokenCounter, type IncrementalTokenCounter} from '@novel-master/core/factory';
+import {createPromptUsage} from '@novel-master/core/factory';
+import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
 
 /** core Result 的线上结构（`Result` 本体尚未进 public 面，三期收口时换真类型）。 */
 type ResultWire<T> = {readonly ok: true; readonly value: T} | {readonly ok: false; readonly error: unknown};
@@ -91,7 +92,7 @@ export namespace StreamTokenEstimator {
         if (encoding == null) {
             return null;
         }
-        return createIncrementalTokenCounter({
+        return createPromptUsage().createIncrementalTokenCounter({
             encode: text => encoding.encode(text).length,
         });
     }

@@ -17,7 +17,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/internal/errors/either.js";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
 import { AgentDefinition } from "@novel-master/core/model/agent";
-import {  type CreateAgentRunnerDeps  } from "../../src/api/factory/agent/agent-service-factory.js";
+import {  type CreateAgentRunnerDeps  } from "../../src/internal/domain/manager/agent/agent-runner-deps.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";

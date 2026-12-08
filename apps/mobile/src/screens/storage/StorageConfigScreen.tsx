@@ -8,7 +8,7 @@
  */
 import React, {useCallback, useEffect, useState} from 'react';
 import {useFocusEffect} from '@react-navigation/native';
-import {RequestAbort} from '@novel-master/core/driver/llm-protocol';
+import {RequestAbort} from '@novel-master/core/common';
 import {Number, STORAGE_BYTES} from '@novel-master/core/common';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {PreferenceMetricCard} from '@/ui/preference-row/PreferenceMetricCard';

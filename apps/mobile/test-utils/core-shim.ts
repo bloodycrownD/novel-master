@@ -34,7 +34,6 @@ export {TextBlocks} from '../../../packages/core/dist/internal/domain/component/
 // build）收口后可切真实 re-export（maintenance-registry.js 窄文件），测试只关心
 // 「删除动作会触发调度」这一接线，不关心调度体。
 export const Maintenance = {schedule: (_conn: unknown, ..._ids: readonly string[]) => undefined} as const;
-export {ToolResultBlock} from '../../../packages/core/dist/internal/domain/manager/tool/build-tool-result-block.manager.js';
 export {AgentTools} from '../../../packages/core/dist/internal/domain/manager/agent/resolve-agent-tools.manager.js';
 export {AgentDefinitionValidator} from '../../../packages/core/dist/internal/domain/component/agent/validate-agent-definition.js';
 export {AgentServiceFactory} from '../../../packages/core/dist/api/factory/agent/agent-service-factory.js';
@@ -60,3 +59,9 @@ export {ATTACH_PROMPT_CHAR_BUDGET} from '../../../packages/core/dist/internal/do
 export {MessageAttachmentSchema} from '../../../packages/core/dist/internal/domain/model/chat/message-attachment.schema.js';
 export {CORE_MESSAGE_KEYS, LABEL_KEY_DOMAINS} from '../../../packages/core/dist/internal/i18n/keys.js';
 export type {McpConnectionManagerDeps} from '../../../packages/core/dist/internal/domain/manager/mcp/create-mcp-connection-manager.manager.js';
+// LLM fetch 调试抓包件（setup-llm-fetch 自根面导入 DebugFetch，漏网归位后
+// 根面才转出）：直连 dist 深文件，同上不拉主 barrel。
+export {DebugFetch} from '../../../packages/core/dist/internal/infra/llm-protocol/logic/debug-fetch.js';
+// LLM 协议栈宿主注册钩子（漏网归位后 Registry 自 driver 出口收回根面窄切片）：
+// 直连 dist 深文件，同上不拉主 barrel。
+export {LlmProtocolBootstrap} from '../../../packages/core/dist/internal/bootstrap/llm-protocol-bootstrap.js';

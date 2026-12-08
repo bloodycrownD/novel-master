@@ -11,7 +11,7 @@
  *   库已换代时 rebootstrap 无条件执行，成功即按自然终态返回。
  */
 import { ABORT_KEY, type AbortScope } from "@novel-master/core/model/abort";
-import { RequestAbort } from "@novel-master/core/driver/llm-protocol";
+import { RequestAbort } from "@novel-master/core/common";
 import { AppError, type Outcome } from "@novel-master/core/common";
 import { BrowserWindow } from "electron";
 import type { BackupExportResult, BackupImportResult, IpcResult } from "../../../../shared/ipc-types.js";

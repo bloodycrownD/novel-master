@@ -11,6 +11,7 @@
 import type { AttachmentChipDescriptor, StatusChipLabelOptions } from "@/internal/domain/component/chat/presentation/attachment-chip.js";
 import type { RollbackConfirmDescriptor, RollbackConfirmKind, RollbackMode } from "@/internal/domain/component/chat/presentation/rollback-confirm.js";
 import type { ToolCallSummarySource, ToolInput } from "@/internal/domain/component/chat/presentation/tool-summary.js";
+import type { ToolResultBlock as ChatToolResultBlock } from "@/internal/domain/model/chat/content-block.js";
 import type { MessageAttachment } from "@/internal/domain/model/chat/message-attachment.schema.js";
 
 /** chat 展示服务（工具卡片摘要 / 附件 chip 文案 / 回滚确认 descriptor）。 */
@@ -23,4 +24,6 @@ export interface ChatPresentationService {
     attachmentChip(a: Pick<MessageAttachment, "action" | "path" | "name" | "source" | "content">, options?: StatusChipLabelOptions): AttachmentChipDescriptor | null;
     /** 回滚确认 Alert descriptor（`RollbackConfirmView.descriptor` 转调）。 */
     rollbackConfirm(mode: RollbackMode, kind: RollbackConfirmKind, ctx?: { missingPaths?: readonly string[] }): RollbackConfirmDescriptor;
+    /** tool_result 块成败判定（`ToolResultBlock.resolveOk` 转调）：显式 `ok` 优先，legacy 块按 `Error:` 前缀推断。 */
+    resolveOk(block: ChatToolResultBlock): boolean;
 }

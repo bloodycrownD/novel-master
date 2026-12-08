@@ -6,7 +6,7 @@
  * @module ipc/format-ipc-error
  */
 import type { IpcErrorPayload } from "../../../shared/ipc-types.js";
-import { RequestAbort } from "@novel-master/core/driver/llm-protocol";
+import { RequestAbort } from "@novel-master/core/common";
 import { AppErrorOps, ErrorGuards } from "@novel-master/core/common";
 import { Errors } from "@novel-master/core/common";
 import { coreT } from "../../../shared/logic/core-i18n.js";

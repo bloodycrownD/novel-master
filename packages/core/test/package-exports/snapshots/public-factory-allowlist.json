@@ -1,6 +1,5 @@
 [
   "AbortRegistryFactory",
-  "AbortScopeFactory",
   "AgentServiceFactory",
   "ChatServiceFactory",
   "CompactionFactory",
@@ -16,15 +15,10 @@
   "SkillsServiceFactory",
   "SkspFactory",
   "SmartSortRuleServiceFactory",
-  "ToolRegistry",
-  "ToolRegistryFactory",
-  "ToolResultBlock",
   "VfsRuntimeFactory",
   "WorkplaceServiceFactory",
-  "createIncrementalTokenCounter",
   "createKkvService",
   "createPersistentPreferences",
   "createPromptUsage",
-  "createSessionRunStateService",
-  "createSlidingTokenRate"
+  "createSessionRunStateService"
 ]

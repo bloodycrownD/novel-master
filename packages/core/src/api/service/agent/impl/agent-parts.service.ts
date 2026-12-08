@@ -15,13 +15,22 @@ import { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.
 import { AgentRunShared } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import { AgentProjectResolver } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import { AgentActivityTracker } from "@/internal/domain/manager/agent/agent-activity-tracker.manager.js";
-import type { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
+import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
+import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
 import type { ResolvedAgentForProject } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import type { AgentRunRuntimePort } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import type { AppError } from "@/internal/errors/app-error.js";
 import type { Result } from "@/internal/errors/either.js";
 import type { AgentActivityService, AgentRulesService } from "../port/agent-parts.port.js";
+
+/** 内置工具探针装配：同序 new + BuiltinTools.register（原 ToolRegistryFactory.createWithBuiltins 逐字平移，名单探针与策略过滤共用）。 */
+function builtinToolProbe(): ToolRegistry<BuiltinToolContext> {
+    const registry = new ToolRegistry<BuiltinToolContext>();
+    BuiltinTools.register(registry);
+    return registry;
+}
 
 /** Agent 规则零件服务：无状态转调面，进程内单例 {@link agentRulesService}。 */
 export class DefaultAgentRulesService implements AgentRulesService {
@@ -34,8 +43,12 @@ export class DefaultAgentRulesService implements AgentRulesService {
     decodeYaml(yaml: string): Result<AgentDefinition, AppError> {
         return AgentYamlCodec.decode(yaml);
     }
-    resolveToolRegistry<Ctx>(baseRegistry: ToolRegistry<Ctx>, definition: AgentDefinition, options?: { readonly depth?: number }): ToolRegistry<Ctx> {
-        return AgentTools.resolveRegistry(baseRegistry, definition, options);
+    builtinToolNames(): string[] {
+        return builtinToolProbe().list();
+    }
+    // 内部默认装配内置表（builtinToolProbe）再按策略过滤；AgentTools.resolveRegistry 调用原样。
+    resolveToolRegistry(definition: AgentDefinition, options?: { readonly depth?: number }): ToolRegistry<BuiltinToolContext> {
+        return AgentTools.resolveRegistry(builtinToolProbe(), definition, options);
     }
     resolveCurrentId(runtime: AgentRunRuntimePort, projectId?: string): Promise<Result<string | undefined, AppError>> {
         return AgentRunShared.resolveCurrentId(runtime, projectId);

@@ -20,7 +20,7 @@
 
 import {DefaultCompactionRunService} from '@novel-master/core/service/compaction-conditions';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
-import {AbortScopeFactory} from '@novel-master/core/factory';
+import {AbortScopeFactory} from '@novel-master/core/common';
 import type {Interrupt, Outcome} from '@novel-master/core/common';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 

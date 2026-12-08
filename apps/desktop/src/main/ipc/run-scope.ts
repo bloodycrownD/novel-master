@@ -16,7 +16,7 @@
  * @module ipc/run-scope
  */
 import { AbortError } from "@novel-master/core/common";
-import { AbortScopeFactory } from "@novel-master/core/factory";
+import { AbortScopeFactory } from "@novel-master/core/common";
 import { type AbortRegistry, type AbortScope } from "@novel-master/core/model/abort";
 import { AppError, Outcome } from "@novel-master/core/common";
 import { LogFactory } from "@novel-master/core/common";

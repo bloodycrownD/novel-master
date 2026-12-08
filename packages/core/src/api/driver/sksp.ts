@@ -32,6 +32,4 @@ export type { SecretStore } from "../../internal/domain/model/sksp/secret-store.
 export { SkspError } from "../../internal/domain/model/sksp/sksp-error.js";
 export { SkspRegistry } from "../../internal/domain/component/sksp/registry.js";
 export { BaseSqliteSecretStore } from "../../internal/domain/repo/sksp/base-sqlite-secret-store.js";
-export { SkspPlatform } from "../../internal/domain/component/sksp/platform.js";
 export type { SkspCryptoStrategy } from "../../internal/domain/model/sksp/sksp-strategy.js";
-export type { PlatformSkspName } from "../../internal/domain/component/sksp/platform.js";

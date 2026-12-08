@@ -5,7 +5,8 @@
  * @module runtime/create-desktop-runtime
  */
 import { ABORT_KEY, type AgentAbortRegistry } from "@novel-master/core/model/abort";
-import { AbortRegistryFactory, AbortScopeFactory } from "@novel-master/core/factory";
+import { AbortRegistryFactory } from "@novel-master/core/factory";
+import { AbortScopeFactory } from "@novel-master/core/common";
 import { AgentServiceFactory, ChatServiceFactory, CompactionFactory, createKkvService, createPersistentPreferences, MessageCheckpointFactory, PersistentStateFactory, ProviderServiceFactory, SessionFsServiceFactory, SessionKkvServiceFactory, SkillsServiceFactory, SmartSortRuleServiceFactory, WorkplaceServiceFactory } from "@novel-master/core/factory";
 import { TokenizerFamilyRegistry } from "@novel-master/core/driver/nmtp";
 import { SimpleEventBus } from "@novel-master/core/common";
@@ -19,7 +20,6 @@ import { type VfsService } from "@novel-master/core/service/vfs";
 import { SkspFactory } from "@novel-master/core/factory";
 import { SkspRegistry } from "@novel-master/core/driver/sksp";
 import { DesktopDb } from "./connection.js";
-import { DesktopSksp } from "./register-platform-drivers.js";
 import { DesktopDbPath } from "./resolve-db-path.js";
 import { LlmFetchSetup } from "./setup-llm-fetch.js";
 import type { AppError } from "@novel-master/core/common";
@@ -47,7 +47,7 @@ export namespace DesktopRuntimeFactory {
         userVfsUnifiedToolTurnFlag.refresh(unifiedTurnPref.value);
         const smartSortRule = SmartSortRuleServiceFactory.create(conn);
 
-        const skspName = DesktopSksp.getName();
+        const skspName = SkspFactory.resolvePlatformDriverName(process.platform);
         if (!skspName.ok) return Result.err(skspName.error);
         const dbStore = SkspRegistry.resolve(skspName.value).createStore(conn);
         const envStore = process.env.NM_SKSP_DISABLE_ENV === "1" ? undefined : SkspFactory.createEnvSecretStore();

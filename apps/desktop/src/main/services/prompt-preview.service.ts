@@ -8,7 +8,6 @@
 import { AssertionError } from "@novel-master/core/common";
 import { PromptService } from "@novel-master/core/service/prompt";
 import { type PromptPreviewTurn, type PromptRenderContext, type PromptSkillIndexEntry } from "@novel-master/core/model/prompt";
-import { ToolRegistryFactory } from "@novel-master/core/factory";
 import { agentRulesService } from "@novel-master/core/service/agent";
 import { type AppError } from "@novel-master/core/common";
 import { Result } from "@novel-master/core/common";
@@ -49,7 +48,7 @@ export namespace PromptPreviewService {
         // 预算技能索引（与 agent-runner 同源：effectiveSkills 生效清单）。
         // D4 联动：resolve 后 registry 不含 skill（policy 禁用）时保持 undefined，
         // 预览不出现技能索引段——工具与索引同进退。
-        const toolRegistry = agentRulesService.resolveToolRegistry(ToolRegistryFactory.createWithBuiltins(), definition);
+        const toolRegistry = agentRulesService.resolveToolRegistry(definition);
         let skillsIndex: readonly PromptSkillIndexEntry[] | undefined;
         if (toolRegistry.list().includes(SKILL_TOOL_NAME)) {
             const effective = await runtime.skills().effectiveSkills(scope.projectId);

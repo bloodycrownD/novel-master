@@ -167,7 +167,6 @@ const FACTORY_FACES = {
   "factory/search.ts": { domains: ["domain/manager/tool"], why: "SearchConfig.store 工厂本体住 manager/tool/search" },
   "factory/mcp.ts": { domains: ["domain/manager/mcp", "domain/repo/mcp"], why: "连接/OAuth 工厂住 manager/mcp 与 repo/mcp（oauth provider 与 config store 仓储同域）" },
   "factory/vfs.ts": { domains: ["domain/manager/vfs", "domain/repo/vfs", "service/vfs"], why: "单树装配五件套：树服务/文件历史/管理器住 manager/vfs、entry 仓储住 repo/vfs、统一 IO 实例住 service/vfs/impl（factory→service 装配边，service-layer-boundary ASSEMBLY_FACES_ALLOWED 同步登记）" },
-  "factory/tokenizer.ts": { domains: ["infra/tokenizer"], why: "IncrementalTokenCounter 实现住 infra/tokenizer/logic（H3 §4-91 转出件落位）" },
   "factory/format.ts": { domains: ["domain/component/common"], why: "速率滑窗是通用纯件（变更点 5 拍板进 component/common），值构造随工厂" },
   "factory/sksp.ts": { domains: ["domain/manager/sksp"], why: "SkspFactory 组合工厂住 manager/sksp（工厂编排层）" },
 };

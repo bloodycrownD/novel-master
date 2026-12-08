@@ -5,7 +5,7 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {BackHandler} from 'react-native';
 import {type RouteProp, useFocusEffect, useNavigation, useRoute} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {RequestAbort} from '@novel-master/core/driver/llm-protocol';
+import {RequestAbort} from '@novel-master/core/common';
 import {CloudSyncProgressPanel} from '@/components/cloud-sync/CloudSyncProgressPanel';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';

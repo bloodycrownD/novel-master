@@ -5,11 +5,16 @@
  * 随根出口 Tdbc 族并入扩到 12 符号、sksp 的 SkspFactory 挪 factory 后 7 符号）；
  * `./tokenizer` 与 `./nmtp` 收敛契约合并为 `./driver/nmtp`（计数契约与驱动注册面 12 符号）；
  * `./log` 键并入 common 单出口——其 6 符号（含 4 个类型，runtime 快照锁不住）改由
- * COMMON_FACE_CONTRACT 对 common/index.ts 的具名导出全集 AST 锁覆盖（45 符号，
- * 比 log 单面更强）；presentation 锚点改 `./model/chat/presentation/*` 且撤
+ * COMMON_FACE_CONTRACT 对 common/index.ts 的具名导出全集 AST 锁覆盖（47 符号——
+ * 漏网归位后 AbortScopeFactory / RequestAbort 两件取消机制件并入，比 log 单面更强）；
+ * presentation 锚点改 `./model/chat/presentation/*` 且撤
  * rollback-confirm 桶（apps 零消费撤键，3 桶仍逐文件逐符号锁死）。守卫形态不变：
  * 逐符号列死、多导出/漏导出都红、`export * from` 递归展开由同一解析器跑，
  * 符号集合精确相等（不多不少）。
+ *
+ * 漏网归位（2026-12-08）：llm-protocol 的 DebugFetch 系宿主侧装配件（驱动包零
+ * 消费），收回 `@novel-master/core` 根启动面——本基准随撤该符号（该入口面仍
+ * 逐符号锁死，根面由 T-L9 main-entry 快照同步收编）。
  *
  * public 入口的 runtime 面另有 test/package-exports 快照守（T-L9）+ src/dist 双向比对，
  * 此处补快照锁不住的类型面与 src 侧 AST 形态。入口路径从 package.json exports 值反推
@@ -34,19 +39,14 @@ const PKG = JSON.parse(readFileSync(join(CORE_ROOT, "package.json"), "utf8")) as
  */
 const INFRA_ENTRY_PRE_CONTRACT: Record<string, string[]> = {
     "./driver/llm-protocol": [
-        "DebugFetch",
         "LlmProtocolKind",
         "LlmSseTransport",
-        "Registry",
-        "RequestAbort",
     ],
     "./driver/sksp": [
         "BaseSqliteSecretStore",
-        "PlatformSkspName",
         "SecretStore",
         "SkspCryptoStrategy",
         "SkspError",
-        "SkspPlatform",
         "SkspRegistry",
     ],
     "./driver/sksp-node": [
@@ -118,6 +118,8 @@ const COMMON_FACE_CONTRACT: Record<string, string[]> = {
         "UpdateCheck",
         "UpdateCheckData",
         "AbortError",
+        "AbortScopeFactory",
+        "RequestAbort",
         "assert",
         "createTranslator",
         "userVfsUnifiedToolTurnFlag",
@@ -135,7 +137,8 @@ const MOVED_TREES = new Set(["domain", "infra", "bootstrap", "generated", "commo
 const INFRA_ENTRY_CONTRACT_SNAPSHOT: Record<string, string[]> = {
     // 原 ./tokenizer + ./nmtp 两键的收敛契约，layer-exports 后计数契约与驱动注册面
     // 并入 ./driver/nmtp（数据契约 3 型走 model/tokenizer、读口 6 件走 service/tokenizer、
-    // IncrementalTokenCounter 走 factory——那些出口的 runtime 面由 T-L9 快照守）。
+    // 增量计数器构造走 service/tokenizer 的 PromptUsageService.createIncrementalTokenCounter
+    // 方法、类型走 model/tokenizer——那些出口的 runtime 面由 T-L9 快照守）。
     "./driver/nmtp": [
         "CHARACTERS_PER_TOKEN_RATIO",
         "EncodingHandle",

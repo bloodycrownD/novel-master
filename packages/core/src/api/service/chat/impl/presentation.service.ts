@@ -12,7 +12,9 @@ import { RollbackConfirmView } from "@/internal/domain/component/chat/presentati
 import type { RollbackConfirmDescriptor, RollbackConfirmKind, RollbackMode } from "@/internal/domain/component/chat/presentation/rollback-confirm.js";
 import { ToolSummary } from "@/internal/domain/component/chat/presentation/tool-summary.js";
 import type { ToolCallSummarySource, ToolInput } from "@/internal/domain/component/chat/presentation/tool-summary.js";
+import type { ToolResultBlock as ChatToolResultBlock } from "@/internal/domain/model/chat/content-block.js";
 import type { MessageAttachment } from "@/internal/domain/model/chat/message-attachment.schema.js";
+import { ToolResultBlock } from "@/internal/domain/manager/tool/build-tool-result-block.manager.js";
 import type { ChatPresentationService as ChatPresentationServicePort } from "../port/presentation.port.js";
 
 export const ChatPresentationService = {
@@ -30,5 +32,9 @@ export const ChatPresentationService = {
 
     rollbackConfirm(mode: RollbackMode, kind: RollbackConfirmKind, ctx?: { missingPaths?: readonly string[] }): RollbackConfirmDescriptor {
         return RollbackConfirmView.descriptor(mode, kind, ctx);
+    },
+
+    resolveOk(block: ChatToolResultBlock): boolean {
+        return ToolResultBlock.resolveOk(block);
     },
 } as const satisfies ChatPresentationServicePort;

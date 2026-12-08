@@ -1,8 +1,7 @@
 /**
  * Message block parsing and tool_use / tool_result pairing for chat UI.
  */
-import { ChatParts } from "@shared/logic/chat";
-import { ToolResultBlock } from "@shared/logic/root";
+import { ChatParts, ChatPresentationService } from "@shared/logic/chat";
 import type { ChatMessageDto, ContentBlockDto } from "@shared/ipc-types";
 
 type ToolCallStatus = "success" | "error" | "pending" | "interrupted";
@@ -188,7 +187,7 @@ export function buildChatListItems(messages: readonly ChatMessageDto[], options:
                 toolUseId: use.id,
                 name: use.name,
                 input: use.input,
-                status: ToolResultBlock.resolveOk(result) ? "success" : "error",
+                status: ChatPresentationService.resolveOk(result) ? "success" : "error",
                 resultContent: result.content,
                 ...(result.summary != null ? { summary: result.summary } : {}),
                 ...(result.meta?.subagentSessionId != null ? { subagentSessionId: result.meta.subagentSessionId } : {}),

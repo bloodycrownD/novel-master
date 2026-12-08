@@ -1,6 +1,5 @@
 [
   "BaseSqliteSecretStore",
   "SkspError",
-  "SkspPlatform",
   "SkspRegistry"
 ]

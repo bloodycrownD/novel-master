@@ -17,7 +17,7 @@ import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  WorkplaceServiceFactory  } from "@novel-master/core/factory";
-import {  TemplatePullServiceFactory  } from "../../../src/api/factory/template/create-template-pull-service.js";
+import {  DefaultTemplatePullService  } from "@/internal/domain/manager/template/template-pull.manager.js";
 import {  SqliteWorkplaceRepository  } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import {  AppErrorOps  } from "@/internal/errors/app-error.js";
 import {  SessionWorkspacePush  } from "@/internal/domain/manager/template/push-session-workspace.manager.js";
@@ -43,7 +43,7 @@ describe("push-session-workspace（session → project 整树推送）", () => {
         unwrap(await svfs.write(`${sessionRoot}/b.md`, `B-new-${suffix}`));
         unwrap(await svfs.write(`${sessionRoot}/sub/c.md`, `C-${suffix}`));
 
-        await TemplatePullServiceFactory.create(ctx.conn).pushSessionTemplate(session.id);
+        await new DefaultTemplatePullService(ctx.conn).pushSessionTemplate(session.id);
 
         // project 树 == session 快照：b'/c 在，a 被删
         const paths = unwrap(await pvfs.list(projectRoot, { recursive: true }))
@@ -97,7 +97,7 @@ describe("push-session-workspace（session → project 整树推送）", () => {
         unwrap(await swt.setDirRule({ dirPath: sessionRoot, ruleEnabled: true, headCount: 5 }));
         unwrap(await swt.setFileRule({ path: `${sessionRoot}/c.md`, inclusionMode: "show" }));
 
-        await TemplatePullServiceFactory.create(ctx.conn).pushSessionTemplate(session.id);
+        await new DefaultTemplatePullService(ctx.conn).pushSessionTemplate(session.id);
 
         // push 后：project 规则 == session 版本（headCount=5），session 没有的规则被清除
         const projectDirRule = unwrap(await pwt.getDirRule(projectRoot));
@@ -130,7 +130,7 @@ describe("push-session-workspace（session → project 整树推送）", () => {
         unwrap(await svfs.write(`${sessionRoot}/a.md`, `A2-${suffix}`));
         unwrap(await svfs.write(`${sessionRoot}/new.md`, `NEW-${suffix}`));
 
-        await TemplatePullServiceFactory.create(ctx.conn).pushSessionTemplate(session.id);
+        await new DefaultTemplatePullService(ctx.conn).pushSessionTemplate(session.id);
 
         assert.equal(
             unwrap(await pvfs.read(`${projectRoot}/a.md`)).content,
@@ -156,7 +156,7 @@ describe("push-session-workspace（session → project 整树推送）", () => {
     it("T-WP4a: 会话不存在走 Err 通道（CHAT_NOT_FOUND）", async () => {
         const ctx = getNovelMasterTestContext();
         const suffix = testIsolationSuffix();
-        const pushed = await TemplatePullServiceFactory.create(ctx.conn).pushSessionTemplate(`missing-${suffix}`);
+        const pushed = await new DefaultTemplatePullService(ctx.conn).pushSessionTemplate(`missing-${suffix}`);
         assert.ok(!pushed.ok, "会话不存在应走 Err 通道");
         if (!pushed.ok) {
             assert.ok(AppErrorOps.is(pushed.error, "CHAT_NOT_FOUND"), "应为 CHAT_NOT_FOUND");

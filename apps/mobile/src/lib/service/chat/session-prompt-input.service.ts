@@ -1,7 +1,7 @@
 /**
  * Builds {@link PromptLlmInput} for current agent + session (real prompt / token count).
  */
-import {AbortScopeFactory} from '@novel-master/core/factory';
+import {AbortScopeFactory} from '@novel-master/core/common';
 import {type AgentDefinition} from '@novel-master/core/model/agent';
 import {agentRulesService} from '@novel-master/core/service/agent';
 

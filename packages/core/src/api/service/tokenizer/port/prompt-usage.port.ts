@@ -21,6 +21,8 @@ import type { ApproxEncoding, ChunkCountStats } from "@/internal/domain/componen
 import type { ChatTokenMessage } from "@/internal/domain/component/tokenizer/count-tokens.js";
 import type { TokenEncoder } from "@/internal/domain/component/tokenizer/count-openai-style-message.js";
 import type { PromptAssemblyOptions } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
+import type { TokenRateSampler } from "@/internal/domain/component/common/sliding-token-rate.js";
+import type { IncrementalTokenCounter, IncrementalTokenCounterDeps } from "@/internal/infra/tokenizer/logic/incremental-token-counter.js";
 
 /** token 用量读口服务（apps 的 chat-prompt-tokens 与两个 tokenizer 驱动共用）。 */
 export interface PromptUsageService {
@@ -42,4 +44,8 @@ export interface PromptUsageService {
     wrapSerializedPromptAsSystemMessage(serialized: string): ChatTokenMessage;
     /** 整串序列化（`serializePromptLlmInput` = PromptBuilder.cliText 转调；token 计数 parity 契约不变）。 */
     serializeInput(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<string, AppError>>;
+    /** 尾窗增量计数器构造（`IncrementalTokenCounter.create` 逐字转调；encode 由宿主绑定，实例由应用自持）。 */
+    createIncrementalTokenCounter(deps: IncrementalTokenCounterDeps): IncrementalTokenCounter;
+    /** 流式速率滑窗采样器构造（原 factory 的 createSlidingTokenRate 归位；`SlidingTokenRate.createSampler` 逐字转调，同刻去重/时钟回拨丢弃/校正点重 seed 语义全在零件本体不动）。 */
+    createRateSampler(): TokenRateSampler;
 }

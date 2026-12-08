@@ -1193,6 +1193,22 @@
       "category": "callback-prop",
       "reason": "seed-once 前半段（E3 抽取）的解析失败钩子槽位：seed-once-kkv.ts 的 SeedOnceKkv.read 契约声明 onParseFailure?: () => void，调用点在对象字面量里传箭头（清该会话 persistedItems），属性本身就是终值而非待内联的单点函数；内联无从谈起（钩子的调用方在 SeedOnceKkv.read 内部，不在本文件）。形态同既有 callback-prop 条目（shell-menu.ts onAbout、ProviderConfigForm.tsx onCommit）。",
       "basis": "prompt-whole-cache.ts seedFromKkv 的 SeedOnceKkv.read 调用（onParseFailure: () => persistedItems.delete(sessionId)）；契约声明 repo/tokenizer/seed-once-kkv.ts read 的 options.onParseFailure；check-hygiene 把对象字面量回调成员当定义按名计数（同名 onParseFailure 另两处是同契约参数，判 AMBIGUOUS，唯此处形似局部定义判 DEAD）。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "packages/core/src/api/service/tokenizer/impl/default-prompt-usage.service.ts",
+      "symbol": "createIncrementalTokenCounter",
+      "category": "port-impl",
+      "reason": "DefaultPromptUsageService 是 PromptUsageService 端口（api/service/tokenizer/port/prompt-usage.port.ts）的实现对象，createIncrementalTokenCounter 体 = `IncrementalTokenCounter.create(deps)` 与端口其余 9 个成员同款逐字转调——IncrementalTokenCounter 的值本体住 internal/infra（不进公开面，公开面只有 model/tokenizer 的 type），apps 调用点拿不到该值、无法直呼 g，「调用点直呼 g」的 PASS_THROUGH 修法对端口实现不成立。与 port-impl 条目（deleteAfterSeq）同构：H3 §4-91 归位把 factory 工厂函数升为服务方法的必然落点形态。",
+      "basis": "prompt-usage.port.ts:48 声明；实现 default-prompt-usage.service.ts:71；生产调用 apps/desktop/renderer/hooks/stream-token-estimator.ts:43、apps/mobile/src/lib/logic/chat/stream-token-estimator.ts:95；测试 desktop use-agent-stream-metrics-hook.test.tsx:391、mobile session-stream-unit-pipeline.test.ts:1355/1393。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "packages/core/src/api/service/tokenizer/impl/default-prompt-usage.service.ts",
+      "symbol": "createRateSampler",
+      "category": "port-impl",
+      "reason": "DefaultPromptUsageService 是 PromptUsageService 端口（api/service/tokenizer/port/prompt-usage.port.ts）的实现对象，createRateSampler 体 = `SlidingTokenRate.createSampler()` 与端口其余 9 个成员同款逐字转调——SlidingTokenRate 零件本体住 internal/domain/component/common（不进公开面，公开面只有 model/chat 的 TokenRateSampler type），apps 调用点拿不到该值、无法直呼 g，「调用点直呼 g」的 PASS_THROUGH 修法对端口实现不成立。与 port-impl 条目（createIncrementalTokenCounter）同构：H3 §4-51 采样器工厂从 factory/format 撤出升为服务方法的必然落点形态。",
+      "basis": "prompt-usage.port.ts:50 声明；实现 default-prompt-usage.service.ts:74；生产调用 apps/desktop/renderer/hooks/useAgentStreamMetrics.ts:168、apps/mobile/src/lib/service/chat/session-stream-unit.ts:390。"
     }
   ],
   "suppressPrefixes": [],
