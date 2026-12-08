@@ -160,49 +160,49 @@
       "disposition": "KEEP",
       "reason": "不变量破坏（预览固定不传 shouldBail，弃权分支代码写错才可达），按总纲走 AssertionError，不占产品码，由 IpcResults.from 的兜底转码收口"
     },
-    "apps/mobile/src/db/connection.ts#throw openErr;": {
+    "apps/mobile/src/lib/infra/db/connection.ts#throw openErr;": {
       "form": "T6",
       "line": 76,
       "disposition": "KEEP",
       "reason": "TdbcOpen/op-sqlite 驱动的平台异常：catch 只补 cause 链日志后原样透传，失败通道由调用方（bootstrap catch / 备份回滚 catch）统一收口"
     },
-    "apps/mobile/src/db/connection.ts#throw bootErr;": {
+    "apps/mobile/src/lib/infra/db/connection.ts#throw bootErr;": {
       "form": "T6",
       "line": 89,
       "disposition": "KEEP",
       "reason": "NovelMasterBootstrap 的平台异常：catch 只补 cause 链日志并清完连接后原样透传，失败通道由调用方（bootstrap catch / 备份回滚 catch）统一收口"
     },
-    "apps/mobile/src/db/db-file-path.ts#throw new Error('无法定位应用数据库目录');": {
+    "apps/mobile/src/lib/infra/db/db-file-path.ts#throw new Error('无法定位应用数据库目录');": {
       "form": "T4",
       "line": 40,
       "disposition": "KEEP",
       "reason": "平台边界：设备未返回可用的数据库根目录，同步路径解析无失败位"
     },
-    "apps/mobile/src/lib/common/webview-asset-uri.ts#throw new Error('react-native-blob-util.fs.dirs 不可用');": {
+    "apps/mobile/src/lib/utils/webview-asset-uri.ts#throw new Error('react-native-blob-util.fs.dirs 不可用');": {
       "form": "T4",
       "line": 24,
       "disposition": "KEEP",
       "reason": "平台边界：react-native-blob-util 原生模块缺失/未链接，同步 API 无失败位"
     },
-    "apps/mobile/src/lib/common/webview-asset-uri.ts#throw new Error('无法解析 iOS MainBundleDir，WebView 资产 URI 不可用（请确认 react-native-blob-util 已链接）');": {
+    "apps/mobile/src/lib/utils/webview-asset-uri.ts#throw new Error('无法解析 iOS MainBundleDir，WebView 资产 URI 不可用（请确认 react-native-blob-util 已链接）');": {
       "form": "T4",
       "line": 29,
       "disposition": "KEEP",
       "reason": "平台边界：iOS MainBundleDir 未解析（原生模块链接问题），同步 API 无失败位"
     },
-    "apps/mobile/src/lib/common/webview-asset-uri.ts#throw new Error(`WebView 资产 URI 不支持平台: ${Platform.OS}`);": {
+    "apps/mobile/src/lib/utils/webview-asset-uri.ts#throw new Error(`WebView 资产 URI 不支持平台: ${Platform.OS}`);": {
       "form": "T4",
       "line": 45,
       "disposition": "KEEP",
       "reason": "平台边界：仅 android/ios 有 WebView 资产布局，同步 API 无失败位"
     },
-    "apps/mobile/src/lib/common/webview-asset-uri.ts#throw new Error(`WebView 资产目录 URI 不支持平台: ${Platform.OS}`);": {
+    "apps/mobile/src/lib/utils/webview-asset-uri.ts#throw new Error(`WebView 资产目录 URI 不支持平台: ${Platform.OS}`);": {
       "form": "T4",
       "line": 59,
       "disposition": "KEEP",
       "reason": "平台边界：仅 android/ios 有 WebView 资产布局，同步 API 无失败位"
     },
-    "apps/mobile/src/lib/components/agents/AgentList.tsx#throw def.error;": {
+    "apps/mobile/src/components/agents/AgentList.tsx#throw def.error;": {
       "form": "T1",
       "line": 365,
       "disposition": "KEEP",
@@ -226,13 +226,13 @@
       "disposition": "KEEP",
       "reason": "写路径口径（见文件头）：core 的业务失败转 throw，由 UI 边界收口"
     },
-    "apps/mobile/src/lib/components/app/mobile-sksp.ts#throw new Error(`当前平台（${platform}）暂不支持加密存储驱动`);": {
+    "apps/mobile/src/lib/utils/mobile-sksp.ts#throw new Error(`当前平台（${platform}）暂不支持加密存储驱动`);": {
       "form": "T4",
       "line": 12,
       "disposition": "KEEP",
       "reason": "平台边界：仅 Android 提供原生加密存储驱动（OS 能力差异）"
     },
-    "apps/mobile/src/lib/components/app/novel-master-context.tsx#throw new Error('useNovelMaster must be used within NovelMasterProvider');": {
+    "apps/mobile/src/components/app/novel-master-context.tsx#throw new Error('useNovelMaster must be used within NovelMasterProvider');": {
       "form": "T4",
       "line": 395,
       "disposition": "KEEP",
@@ -244,25 +244,25 @@
       "disposition": "KEEP",
       "reason": "invariant：hook 契约要求只在 status==='ready' 的 Provider 树内调用"
     },
-    "apps/mobile/src/lib/components/chat/ChatTabProvider.tsx#throw new Error('useChatTabContext 须在 ChatTabProvider 内使用');": {
+    "apps/mobile/src/components/chat/ChatTabProvider.tsx#throw new Error('useChatTabContext 须在 ChatTabProvider 内使用');": {
       "form": "T4",
       "line": 183,
       "disposition": "KEEP",
       "reason": "UI 错误边界语义：hook 契约护栏，渲染期抛给错误边界"
     },
-    "apps/mobile/src/lib/components/provider/KeyValueListScreen.tsx#throw got.error;": {
+    "apps/mobile/src/components/provider/KeyValueListScreen.tsx#throw got.error;": {
       "form": "T1",
       "line": 114,
       "disposition": "KEEP",
       "reason": "UI 加载回调：失败转 throw 交本地 catch 设错误态（React 回调，调用方改不动）"
     },
-    "apps/mobile/src/lib/hooks/chat/ChatTabNavContext.tsx#throw new Error('useChatTabNavigation 须在 ChatTabNavigationProvider 内使用');": {
+    "apps/mobile/src/components/context/ChatTabNavContext.tsx#throw new Error('useChatTabNavigation 须在 ChatTabNavigationProvider 内使用');": {
       "form": "T4",
       "line": 48,
       "disposition": "KEEP",
       "reason": "UI 错误边界语义：hook 契约护栏，渲染期抛给错误边界"
     },
-    "apps/mobile/src/lib/hooks/common/HeaderContext.tsx#throw new Error('useHeaderContext requires HeaderProvider');": {
+    "apps/mobile/src/components/context/HeaderContext.tsx#throw new Error('useHeaderContext requires HeaderProvider');": {
       "form": "T4",
       "line": 88,
       "disposition": "KEEP",
@@ -322,253 +322,253 @@
       "disposition": "KEEP",
       "reason": "同 project：装配顺序错了才可达。"
     },
-    "apps/mobile/src/lib/screens/chat/SubagentSessionScreen.tsx#throw read.error;": {
+    "apps/mobile/src/screens/chat/SubagentSessionScreen.tsx#throw read.error;": {
       "form": "T1",
       "line": 111,
       "disposition": "KEEP",
       "reason": "UI 回调解包边界：失败位转 throw 交本地 catch toast（React 回调，调用方改不动）"
     },
-    "apps/mobile/src/lib/screens/mcp/McpServersScreen.tsx#throw read.error;": {
+    "apps/mobile/src/screens/mcp/McpServersScreen.tsx#throw read.error;": {
       "form": "T1",
       "line": 113,
       "disposition": "KEEP",
       "reason": "fetcher 槽位契约：读失败进 useFocusListReload 的 error 态（UI 边界展示通道）"
     },
-    "apps/mobile/src/lib/screens/models/ModelSamplingScreen.tsx#throw got.error;": {
+    "apps/mobile/src/screens/models/ModelSamplingScreen.tsx#throw got.error;": {
       "form": "T1",
       "line": 59,
       "disposition": "KEEP",
       "reason": "UI 回调解包边界：失败位转 throw 交本地 catch toast（React 回调，调用方改不动）"
     },
-    "apps/mobile/src/lib/screens/models/ModelSamplingScreen.tsx#throw gotProvider.error;": {
+    "apps/mobile/src/screens/models/ModelSamplingScreen.tsx#throw gotProvider.error;": {
       "form": "T1",
       "line": 66,
       "disposition": "KEEP",
       "reason": "UI 回调解包边界：同上，交本地 catch toast"
     },
-    "apps/mobile/src/lib/screens/models/ModelSamplingScreen.tsx#throw updated.error;": {
+    "apps/mobile/src/screens/models/ModelSamplingScreen.tsx#throw updated.error;": {
       "form": "T1",
       "line": 135,
       "disposition": "KEEP",
       "reason": "UI 回调解包边界：失败位转 throw 交本地 catch toast（React 回调，调用方改不动）"
     },
-    "apps/mobile/src/lib/screens/models/ModelSamplingScreen.tsx#throw cleared.error;": {
+    "apps/mobile/src/screens/models/ModelSamplingScreen.tsx#throw cleared.error;": {
       "form": "T1",
       "line": 138,
       "disposition": "KEEP",
       "reason": "UI 回调解包边界：同上，交本地 catch toast"
     },
-    "apps/mobile/src/lib/screens/providers/ProviderDetailScreen.tsx#throw got.error;": {
+    "apps/mobile/src/screens/providers/ProviderDetailScreen.tsx#throw got.error;": {
       "form": "T1",
       "line": 355,
       "disposition": "KEEP",
       "reason": "UI 回调解包边界：失败位转 throw 交本地 catch 设错误态（React 回调，调用方改不动）"
     },
-    "apps/mobile/src/lib/screens/providers/ProviderDetailScreen.tsx#throw saved.error;": {
+    "apps/mobile/src/screens/providers/ProviderDetailScreen.tsx#throw saved.error;": {
       "form": "T1",
       "line": 91,
       "disposition": "KEEP",
       "reason": "fetcher 槽位契约：同上，收进 hook error 态"
     },
-    "apps/mobile/src/lib/screens/providers/ProviderDetailScreen.tsx#throw savedModel.error;": {
+    "apps/mobile/src/screens/providers/ProviderDetailScreen.tsx#throw savedModel.error;": {
       "form": "T1",
       "line": 125,
       "disposition": "KEEP",
       "reason": "UI 回调解包边界：失败位转 throw 交 FormInputDialog onSubmit 回调链收口（React 回调，调用方改不动）"
     },
-    "apps/mobile/src/lib/screens/providers/ProviderDetailScreen.tsx#throw deleted.error;": {
+    "apps/mobile/src/screens/providers/ProviderDetailScreen.tsx#throw deleted.error;": {
       "form": "T1",
       "line": 156,
       "disposition": "KEEP",
       "reason": "UI 回调解包边界：失败位转 throw 交调用点 .catch toast（React 回调，调用方改不动）"
     },
-    "apps/mobile/src/lib/screens/providers/ProviderDetailScreen.tsx#throw renamed.error;": {
+    "apps/mobile/src/screens/providers/ProviderDetailScreen.tsx#throw renamed.error;": {
       "form": "T1",
       "line": 171,
       "disposition": "KEEP",
       "reason": "UI 回调解包边界：失败位转 throw 交本地 catch toast（React 回调，调用方改不动）"
     },
-    "apps/mobile/src/lib/screens/providers/ProviderDetailScreen.tsx#throw error;": {
+    "apps/mobile/src/screens/providers/ProviderDetailScreen.tsx#throw error;": {
       "form": "T6",
       "line": 178,
       "disposition": "KEEP",
       "reason": "失败不关弹窗：这里 rethrow 是为了阻断 handleConfirm 的 onClose（让弹窗保持打开）；promise 由其调用点的 `.catch(() => undefined)` 静默收尾（TextPromptModal.tsx）。不是平台契约，但换成返回值要改 TextPromptModal 的确认协议"
     },
-    "apps/mobile/src/lib/screens/providers/ProviderDetailScreen.tsx#throw listed.error;": {
+    "apps/mobile/src/screens/providers/ProviderDetailScreen.tsx#throw listed.error;": {
       "form": "T1",
       "line": 358,
       "disposition": "KEEP",
       "reason": "UI 回调解包边界：同上，交本地 catch 设错误态"
     },
-    "apps/mobile/src/lib/screens/providers/ProviderFetchModelsScreen.tsx#throw fetched.error;": {
+    "apps/mobile/src/screens/providers/ProviderFetchModelsScreen.tsx#throw fetched.error;": {
       "form": "T1",
       "line": 86,
       "disposition": "KEEP",
       "reason": "UI 回调解包边界：失败位转 throw 交本地 catch 设错误态（React 回调，调用方改不动）"
     },
-    "apps/mobile/src/lib/screens/providers/ProviderFetchModelsScreen.tsx#throw suggestions.error;": {
+    "apps/mobile/src/screens/providers/ProviderFetchModelsScreen.tsx#throw suggestions.error;": {
       "form": "T1",
       "line": 89,
       "disposition": "KEEP",
       "reason": "UI 回调解包边界：同上，交本地 catch 设错误态"
     },
-    "apps/mobile/src/lib/screens/providers/ProviderFetchModelsScreen.tsx#throw saved.error;": {
+    "apps/mobile/src/screens/providers/ProviderFetchModelsScreen.tsx#throw saved.error;": {
       "form": "T1",
       "line": 93,
       "disposition": "KEEP",
       "reason": "UI 回调解包边界：同上，交本地 catch 设错误态"
     },
-    "apps/mobile/src/lib/screens/providers/ProvidersScreen.tsx#throw listed.error;": {
+    "apps/mobile/src/screens/providers/ProvidersScreen.tsx#throw listed.error;": {
       "form": "T1",
       "line": 59,
       "disposition": "KEEP",
       "reason": "fetcher 槽位契约：抛错由 useFocusListReload 收进 error 态（配重试）"
     },
-    "apps/mobile/src/lib/screens/providers/ProvidersScreen.tsx#throw saved.error;": {
+    "apps/mobile/src/screens/providers/ProvidersScreen.tsx#throw saved.error;": {
       "form": "T1",
       "line": 64,
       "disposition": "KEEP",
       "reason": "fetcher 槽位契约：同上，收进 hook error 态"
     },
-    "apps/mobile/src/lib/screens/search/SearchEngineDetailScreen.tsx#throw nextConfig.error;": {
+    "apps/mobile/src/screens/search/SearchEngineDetailScreen.tsx#throw nextConfig.error;": {
       "form": "T1",
       "line": 161,
       "disposition": "KEEP",
       "reason": "UI 回调解包边界：读失败进 catch 的 toast 通道（四期门⑦沿 Result 到这里转码）"
     },
-    "apps/mobile/src/lib/screens/search/SearchEnginesScreen.tsx#throw config.error;": {
+    "apps/mobile/src/screens/search/SearchEnginesScreen.tsx#throw config.error;": {
       "form": "T1",
       "line": 93,
       "disposition": "KEEP",
       "reason": "fetcher 槽位契约：读失败进 useFocusListReload 的 error 态（UI 边界展示通道，四期门⑦沿 Result 到这里转码）"
     },
-    "apps/mobile/src/lib/screens/skills/SkillDetailScreen.tsx#throw list.error;": {
+    "apps/mobile/src/screens/skills/SkillDetailScreen.tsx#throw list.error;": {
       "form": "T1",
       "line": 73,
       "disposition": "KEEP",
       "reason": "UI 回调解包边界：失败位转 throw 交本地 catch toast（React 回调，调用方改不动）"
     },
-    "apps/mobile/src/lib/screens/skills/SkillPanelScreen.tsx#throw list.error;": {
+    "apps/mobile/src/screens/skills/SkillPanelScreen.tsx#throw list.error;": {
       "form": "T1",
       "line": 59,
       "disposition": "KEEP",
       "reason": "fetcher 槽位契约：抛错由 useFocusListReload 收进 error 态（onError toast）"
     },
-    "apps/mobile/src/lib/screens/skills/SkillsSettingsScreen.tsx#throw globalList.error;": {
+    "apps/mobile/src/screens/skills/SkillsSettingsScreen.tsx#throw globalList.error;": {
       "form": "T1",
       "line": 106,
       "disposition": "KEEP",
       "reason": "fetcher 槽位契约：业务失败抛错由 useFocusListReload 收进 error 态"
     },
-    "apps/mobile/src/lib/screens/skills/SkillsSettingsScreen.tsx#throw list.error;": {
+    "apps/mobile/src/screens/skills/SkillsSettingsScreen.tsx#throw list.error;": {
       "form": "T1",
       "line": 112,
       "disposition": "KEEP",
       "reason": "fetcher 槽位契约：同上，业务失败抛错收进 hook error 态"
     },
-    "apps/mobile/src/lib/screens/usage-stats/TokenUsageStatsScreen.tsx#throw providerListResult.error;": {
+    "apps/mobile/src/screens/usage-stats/TokenUsageStatsScreen.tsx#throw providerListResult.error;": {
       "form": "T1",
       "line": 241,
       "disposition": "KEEP",
       "reason": "UI 回调解包边界：失败位转 throw 交本地 catch 回退空选项（React 回调，调用方改不动）"
     },
-    "apps/mobile/src/lib/service/chat/prompt-preview.service.ts#throw new AssertionError('prompt preview 未传 shouldBail，弃权不应出现');": {
+    "apps/mobile/src/lib/service/chat/impl/prompt-preview.service.ts#throw new AssertionError('prompt preview 未传 shouldBail，弃权不应出现');": {
       "form": "T5",
       "line": 73,
       "disposition": "KEEP",
       "reason": "不变量破坏（代码写错才可达），按总纲走 assert/AssertionError，不占产品码"
     },
-    "apps/mobile/src/lib/service/cloud-sync/cloud-sync-coordinator.ts#throw exported.error;": {
+    "apps/mobile/src/lib/service/cloud-sync/impl/cloud-sync-coordinator.ts#throw exported.error;": {
       "form": "T1",
       "line": 196,
       "disposition": "KEEP",
       "reason": "平台强制：DbSyncPort.exportSnapshotToPath 无返回通道；checkpoint 未完成时导出以 failed 返回且不产出文件，"
     },
-    "apps/mobile/src/lib/service/cloud-sync/cloud-sync-coordinator.ts#throw AbortError.create();": {
+    "apps/mobile/src/lib/service/cloud-sync/impl/cloud-sync-coordinator.ts#throw AbortError.create();": {
       "form": "T2",
       "line": 498,
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（control-signal）"
     },
-    "apps/mobile/src/lib/service/cloud-sync/cloud-sync-coordinator.ts#throw CloudSyncSdkErrorMapper.map(listError ?? headError);": {
+    "apps/mobile/src/lib/service/cloud-sync/impl/cloud-sync-coordinator.ts#throw CloudSyncSdkErrorMapper.map(listError ?? headError);": {
       "form": "T6",
       "line": 279,
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（control-signal）"
     },
-    "apps/mobile/src/lib/service/cloud-sync/cloud-sync-coordinator.ts#throw error;": {
+    "apps/mobile/src/lib/service/cloud-sync/impl/cloud-sync-coordinator.ts#throw error;": {
       "form": "T6",
       "line": 554,
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（control-signal）"
     },
-    "apps/mobile/src/lib/service/cloud-sync/cloud-sync-coordinator.ts#throw CloudSyncSdkErrorMapper.map(error);": {
+    "apps/mobile/src/lib/service/cloud-sync/impl/cloud-sync-coordinator.ts#throw CloudSyncSdkErrorMapper.map(error);": {
       "form": "T6",
       "line": 538,
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（control-signal）"
     },
-    "apps/mobile/src/lib/service/mcp/mcp-request-adapter.ts#throw new NativeSseAbortError(requestId);": {
+    "apps/mobile/src/lib/logic/mcp/mcp-request-adapter.ts#throw new NativeSseAbortError(requestId);": {
       "form": "T5",
       "line": 185,
       "disposition": "KEEP",
       "reason": "平台强制（AbortError）：native abort 回传统一成 AbortError"
     },
-    "apps/mobile/src/lib/service/mcp/mcp-request-adapter.ts#throw new McpNativeRequestError({kind: 'network', action: 'retry', detail: `call timeout after ${deps.timeoutMs}ms`});": {
+    "apps/mobile/src/lib/logic/mcp/mcp-request-adapter.ts#throw new McpNativeRequestError({kind: 'network', action: 'retry', detail: `call timeout after ${deps.timeoutMs}ms`});": {
       "form": "T5",
       "line": 139,
       "disposition": "KEEP",
       "reason": "平台强制（Promise 无 Result 通道）：传输失败以 reject 上行交 transport 归一"
     },
-    "apps/mobile/src/lib/service/mcp/mcp-request-adapter.ts#throw new McpNativeRequestError({kind: 'network', action: 'retry', detail: err instanceof Error ? err.message : String(err)});": {
+    "apps/mobile/src/lib/logic/mcp/mcp-request-adapter.ts#throw new McpNativeRequestError({kind: 'network', action: 'retry', detail: err instanceof Error ? err.message : String(err)});": {
       "form": "T5",
       "line": 193,
       "disposition": "KEEP",
       "reason": "同上"
     },
-    "apps/mobile/src/lib/service/mcp/mcp-request-adapter.ts#throw new McpNativeRequestError({kind: 'protocol', action: 'report', detail: `mcp-request 仅支持 GET/POST（收到 ${req.method}）`});": {
+    "apps/mobile/src/lib/logic/mcp/mcp-request-adapter.ts#throw new McpNativeRequestError({kind: 'protocol', action: 'report', detail: `mcp-request 仅支持 GET/POST（收到 ${req.method}）`});": {
       "form": "T5",
       "line": 158,
       "disposition": "KEEP",
       "reason": "平台强制（Promise 无 Result 通道）：误用以 reject 上行"
     },
-    "apps/mobile/src/lib/service/mcp/mcp-request-adapter.ts#throw err;": {
+    "apps/mobile/src/lib/logic/mcp/mcp-request-adapter.ts#throw err;": {
       "form": "T6",
       "line": 179,
       "disposition": "KEEP",
       "reason": "平台强制（AbortError 原样上抛交 core 识别）"
     },
-    "apps/mobile/src/lib/service/mcp/mcp-request-adapter.ts#throw new McpNativeRequestError({kind: 'protocol', action: 'report', detail: err instanceof Error ? err.message : String(err)});": {
+    "apps/mobile/src/lib/logic/mcp/mcp-request-adapter.ts#throw new McpNativeRequestError({kind: 'protocol', action: 'report', detail: err instanceof Error ? err.message : String(err)});": {
       "form": "T5",
       "line": 189,
       "disposition": "KEEP",
       "reason": "平台强制（Promise 无 Result 通道）：spec Step 6 映射 invalid → protocol/report"
     },
-    "apps/mobile/src/lib/service/providers/llm-native-fetch-shim.ts#throw new NativeSseAbortError(requestId);": {
+    "apps/mobile/src/lib/utils/llm-native-fetch-shim.ts#throw new NativeSseAbortError(requestId);": {
       "form": "T5",
       "line": 273,
       "disposition": "KEEP",
       "reason": "平台强制（fetch AbortError）：native abort 回传统一成 AbortError reject"
     },
-    "apps/mobile/src/lib/service/providers/llm-native-fetch-shim.ts#throw new Error(`llm-native-fetch 仅支持 GET/POST 非流式请求（收到 ${method}）`);": {
+    "apps/mobile/src/lib/utils/llm-native-fetch-shim.ts#throw new Error(`llm-native-fetch 仅支持 GET/POST 非流式请求（收到 ${method}）`);": {
       "form": "T4",
       "line": 228,
       "disposition": "KEEP",
       "reason": "native bridge fetch 适配层：fetch 形状契约以 reject 报错（测试钉 'GET/POST' 拒绝）"
     },
-    "apps/mobile/src/lib/service/providers/llm-native-fetch-shim.ts#throw new Error(`llm-native-fetch 仅支持 string body（收到 ${typeof rawBody}）`);": {
+    "apps/mobile/src/lib/utils/llm-native-fetch-shim.ts#throw new Error(`llm-native-fetch 仅支持 string body（收到 ${typeof rawBody}）`);": {
       "form": "T4",
       "line": 237,
       "disposition": "KEEP",
       "reason": "native bridge fetch 适配层：fetch 形状契约以 reject 报错"
     },
-    "apps/mobile/src/lib/service/providers/llm-native-fetch-shim.ts#throw err;": {
+    "apps/mobile/src/lib/utils/llm-native-fetch-shim.ts#throw err;": {
       "form": "T6",
       "line": 280,
       "disposition": "KEEP",
       "reason": "平台强制（fetch AbortError 同族）：未知 bridge 错误原样 reject（fetch 契约）"
     },
-    "apps/mobile/src/lib/service/providers/llm-native-fetch-shim.ts#throw new NativeSseTransportError(code, err instanceof Error ? err.message : String(err), requestId);": {
+    "apps/mobile/src/lib/utils/llm-native-fetch-shim.ts#throw new NativeSseTransportError(code, err instanceof Error ? err.message : String(err), requestId);": {
       "form": "T5",
       "line": 277,
       "disposition": "KEEP",
@@ -580,13 +580,13 @@
       "disposition": "KEEP",
       "reason": "不变量破坏（装配顺序错了才可达），按总纲走 AssertionError，不占产品码。"
     },
-    "apps/mobile/src/lib/service/storage/db-backup.service.ts#throw outcome.error;": {
+    "apps/mobile/src/lib/service/storage/impl/db-backup.service.ts#throw outcome.error;": {
       "form": "T1",
       "line": 250,
       "disposition": "KEEP",
       "reason": "平台契约——DocumentIo.write 的失败通道只有 rejection，无 Result 形参（同下方 AbortError）"
     },
-    "apps/mobile/src/lib/service/storage/db-backup.service.ts#throw AbortError.create();": {
+    "apps/mobile/src/lib/service/storage/impl/db-backup.service.ts#throw AbortError.create();": {
       "form": "T2",
       "line": 251,
       "disposition": "KEEP",
@@ -604,13 +604,13 @@
       "disposition": "KEEP",
       "reason": "UI 错误边界语义：hook 契约护栏，渲染期抛给错误边界"
     },
-    "apps/mobile/src/ui/webview-host/typed-message-bridge.ts#throw new Error(versionError);": {
+    "apps/mobile/src/lib/logic/webview-host/typed-message-bridge.ts#throw new Error(versionError);": {
       "form": "T4",
       "line": 45,
       "disposition": "KEEP",
       "reason": "webview bridge 边界：坏信封由宿主 onMessage catch 后静默丢弃"
     },
-    "apps/mobile/src/ui/webview-host/typed-message-bridge.ts#throw new Error(shapeError);": {
+    "apps/mobile/src/lib/logic/webview-host/typed-message-bridge.ts#throw new Error(shapeError);": {
       "form": "T4",
       "line": 49,
       "disposition": "KEEP",
@@ -718,67 +718,67 @@
       "disposition": "KEEP",
       "reason": "迁移体跑在 bootstrap 单事务回调内，异常即回滚信号（spec §6.1）；写入口失败解包成 throw 是回滚契约。"
     },
-    "packages/core/src/internal/common/assert.ts#throw new AssertionError(message);": {
+    "packages/core/src/api/common/assert.ts#throw new AssertionError(message);": {
       "form": "T5",
       "line": 18,
       "disposition": "KEEP",
       "reason": "不变量破坏（代码写错才可达），按总纲走 assert/AssertionError，不占产品码。"
     },
-    "packages/core/src/internal/common/update-check.ts#throw new Error(`无法解析版本标签: ${tagName}`);": {
+    "packages/core/src/api/common/update-check.ts#throw new Error(`无法解析版本标签: ${tagName}`);": {
       "form": "T4",
       "line": 63,
       "disposition": "KEEP",
       "reason": "远端 tag 解析属版本号解析 infra 适配层（update-check 链路），不是本地参数校验。"
     },
-    "packages/core/src/internal/common/update-check.ts#throw new Error(\"未找到任何发行版\");": {
+    "packages/core/src/api/common/update-check.ts#throw new Error(\"未找到任何发行版\");": {
       "form": "T4",
       "line": 76,
       "disposition": "KEEP",
       "reason": "GitHub API 远端边界（infra 适配层）：404 是第三方服务状态，update-check 链路按未知异常上行。"
     },
-    "packages/core/src/internal/common/update-check.ts#throw new Error(`GitHub API 错误 (${response.status})`);": {
+    "packages/core/src/api/common/update-check.ts#throw new Error(`GitHub API 错误 (${response.status})`);": {
       "form": "T4",
       "line": 80,
       "disposition": "KEEP",
       "reason": "HTTP 非 2xx 属 GitHub API 边界故障（infra 适配层），调用方无参数可纠正。"
     },
-    "packages/core/src/internal/common/update-check.ts#throw new Error(\"GitHub API 响应缺少 tag_name\");": {
+    "packages/core/src/api/common/update-check.ts#throw new Error(\"GitHub API 响应缺少 tag_name\");": {
       "form": "T4",
       "line": 86,
       "disposition": "KEEP",
       "reason": "第三方响应字段缺失属 API 契约破缺（infra 适配层），不是本地参数校验。"
     },
-    "packages/core/src/internal/common/update-check.ts#throw new Error(\"GitHub API 响应缺少 html_url\");": {
+    "packages/core/src/api/common/update-check.ts#throw new Error(\"GitHub API 响应缺少 html_url\");": {
       "form": "T4",
       "line": 91,
       "disposition": "KEEP",
       "reason": "第三方响应字段缺失属 API 契约破缺（infra 适配层），不是本地参数校验。"
     },
-    "packages/core/src/internal/common/update-check.ts#throw new Error(`发行版链接域名校验失败（预期 ${expectedPrefix}，实际 ${htmlUrl}）`);": {
+    "packages/core/src/api/common/update-check.ts#throw new Error(`发行版链接域名校验失败（预期 ${expectedPrefix}，实际 ${htmlUrl}）`);": {
       "form": "T4",
       "line": 99,
       "disposition": "KEEP",
       "reason": "发行版链接域名校验属 GitHub API 边界（infra 适配层），调用方无参数可纠正。"
     },
-    "packages/core/src/internal/common/update-check.ts#throw new Error(\"检查更新超时，请稍后重试\");": {
+    "packages/core/src/api/common/update-check.ts#throw new Error(\"检查更新超时，请稍后重试\");": {
       "form": "T4",
       "line": 110,
       "disposition": "KEEP",
       "reason": "AbortController 超时是 fetch 平台边界（策略 §2 硬例外），在适配层转成用户文案。"
     },
-    "packages/core/src/internal/common/update-check.ts#throw err;": {
+    "packages/core/src/api/common/update-check.ts#throw err;": {
       "form": "T6",
       "line": 114,
       "disposition": "KEEP",
       "reason": "原样再抛保留原始网络错误信息；resolveLatest 属 GitHub API 边界（infra 适配层），reject 由 IPC 边界 formatIpcError 收口。"
     },
-    "packages/core/src/internal/common/update-check.ts#throw new Error(\"网络不可用，无法检查更新\");": {
+    "packages/core/src/api/common/update-check.ts#throw new Error(\"网络不可用，无法检查更新\");": {
       "form": "T4",
       "line": 117,
       "disposition": "KEEP",
       "reason": "非 Error 抛出值来自注入的 fetchFn（网络边界），update-check 属 infra 适配层。"
     },
-    "packages/core/src/internal/common/update-check.ts#throw new Error(\"更新检查已禁用（测试环境）\");": {
+    "packages/core/src/api/common/update-check.ts#throw new Error(\"更新检查已禁用（测试环境）\");": {
       "form": "T4",
       "line": 137,
       "disposition": "KEEP",
@@ -904,7 +904,7 @@
       "disposition": "KEEP",
       "reason": "读失败必须按任务失败收场：吞掉会按「无当前版本」续跑、把全部 live head 当成可清理候选（误删）；失败交 schedule/runAllAtStartup 吞错通道兜住"
     },
-    "packages/core/src/domain/manager/message-checkpoint/rollback-flow.manager.ts#throw new AppError(\"SESSION_FS_ROLLBACK_CONFLICT\", { descriptor: { key: \"error.session_fs.rollback_conflict\", params: { expected_message_count: plan.maxVersionSnapshot, actual_message_count: currentMaxVersion } }, expectedMessageCount: plan.maxVersionSnapshot, actualMessageCount: currentMaxVersion, sessionId, messageId: anchorMessageId, });": {
+    "packages/core/src/internal/domain/manager/message-checkpoint/rollback-flow.manager.ts#throw new AppError(\"SESSION_FS_ROLLBACK_CONFLICT\", { descriptor: { key: \"error.session_fs.rollback_conflict\", params: { expected_message_count: plan.maxVersionSnapshot, actual_message_count: currentMaxVersion } }, expectedMessageCount: plan.maxVersionSnapshot, actualMessageCount: currentMaxVersion, sessionId, messageId: anchorMessageId, });": {
       "form": "T3",
       "line": 447,
       "disposition": "ALLOWED",
@@ -916,7 +916,7 @@
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（transaction）"
     },
-    "packages/core/src/domain/manager/message-checkpoint/rollback-flow.manager.ts#throw new AppError(\"SESSION_FS_ROLLBACK_TAIL_DRIFT\", { descriptor: { key: \"error.session_fs.rollback_tail_drift\", params: { expected_message_count: plan.tailMessageIds.length, actual_message_count: actualTailIds.length } }, expectedMessageCount: plan.tailMessageIds.length, actualMessageCount: actualTailIds.length, sessionId, messageId: anchorMessageId, });": {
+    "packages/core/src/internal/domain/manager/message-checkpoint/rollback-flow.manager.ts#throw new AppError(\"SESSION_FS_ROLLBACK_TAIL_DRIFT\", { descriptor: { key: \"error.session_fs.rollback_tail_drift\", params: { expected_message_count: plan.tailMessageIds.length, actual_message_count: actualTailIds.length } }, expectedMessageCount: plan.tailMessageIds.length, actualMessageCount: actualTailIds.length, sessionId, messageId: anchorMessageId, });": {
       "form": "T3",
       "line": 484,
       "disposition": "ALLOWED",
@@ -1138,37 +1138,37 @@
       "disposition": "KEEP",
       "reason": "port 契约锁定：vfs-entry.port.ts renamePrefixInScope 声明 Promise<void>；改 Result"
     },
-    "packages/core/src/internal/errors/either.ts#throw new Error(\"Result.revive 收到非 Result 线上形态：调用方对载荷的形状断言不成立\");": {
+    "packages/core/src/api/common/errors/either.ts#throw new Error(\"Result.revive 收到非 Result 线上形态：调用方对载荷的形状断言不成立\");": {
       "form": "T4",
       "line": 254,
       "disposition": "KEEP",
       "reason": "不变形破坏（线上载荷形状断言不成立），必须开发期炸出来"
     },
-    "packages/core/src/internal/errors/guards.ts#throw new Error(`domainOf: 未登记的错误码 ${code}（码表外的 code 是不变量破坏）`);": {
+    "packages/core/src/api/common/errors/guards.ts#throw new Error(`domainOf: 未登记的错误码 ${code}（码表外的 code 是不变量破坏）`);": {
       "form": "T4",
       "line": 28,
       "disposition": "KEEP",
       "reason": "码表外 code 属不变量破坏，返回 undefined 会让错误格式化静默走兜底"
     },
-    "packages/core/src/internal/i18n/catalog.ts#throw new Error(\"[parseCoreCatalog] 根节点必须是对象映射（error / label / ui 三棵子树）\");": {
+    "packages/core/src/api/common/i18n/catalog.ts#throw new Error(\"[parseCoreCatalog] 根节点必须是对象映射（error / label / ui 三棵子树）\");": {
       "form": "T4",
       "line": 25,
       "disposition": "KEEP",
       "reason": "catalog 结构不变量：构建期内嵌资源写坏即打包错误，非用户可触发失败。"
     },
-    "packages/core/src/internal/i18n/catalog.ts#throw new Error(`[parseCoreCatalog] ${key || \"<根>\"} 的中间节点必须是对象映射、叶子必须是字符串（形似数字/布尔的裸值必须加引号），实际是 ${actualType}`);": {
+    "packages/core/src/api/common/i18n/catalog.ts#throw new Error(`[parseCoreCatalog] ${key || \"<根>\"} 的中间节点必须是对象映射、叶子必须是字符串（形似数字/布尔的裸值必须加引号），实际是 ${actualType}`);": {
       "form": "T4",
       "line": 50,
       "disposition": "KEEP",
       "reason": "catalog 结构不变量：构建期内嵌资源写坏即打包错误，非用户可触发失败。"
     },
-    "packages/core/src/internal/i18n/catalog.ts#throw new Error(`[parseCoreCatalog] key 不匹配 keyRule（^(error|label|ui)\\\\.域.名字段，全小写 snake_case，3-5 段）：${key}`);": {
+    "packages/core/src/api/common/i18n/catalog.ts#throw new Error(`[parseCoreCatalog] key 不匹配 keyRule（^(error|label|ui)\\\\.域.名字段，全小写 snake_case，3-5 段）：${key}`);": {
       "form": "T4",
       "line": 58,
       "disposition": "KEEP",
       "reason": "catalog 结构不变量：构建期内嵌资源写坏即打包错误，非用户可触发失败。"
     },
-    "packages/core/src/internal/i18n/catalog.ts#throw new Error(`[parseCoreCatalog] key 的域不在词表内（${area}.* 只允许 ${domains.join(\" / \")}）：${key}`);": {
+    "packages/core/src/api/common/i18n/catalog.ts#throw new Error(`[parseCoreCatalog] key 的域不在词表内（${area}.* 只允许 ${domains.join(\" / \")}）：${key}`);": {
       "form": "T4",
       "line": 74,
       "disposition": "KEEP",

@@ -44,9 +44,11 @@ export const TdbcTransaction = {
      * 收进 `Result.err`（{@link ErrorGuards.unwrapTxDomainError} 沿 cause 链取 AppError 本体——
      * 过驱动事务边界后 AppError 被包进 TdbcError.cause）；非域异常（DB 故障等基础设施失败）包
      * INFRA_UNEXPECTED_ERROR 收进 Err。签名承诺 Result 的 delete 类方法用它，调用方零 try/catch。
-     * 不附带 {@link TdbcTransaction.runInTransactionOrConn} 的嵌套兜底语义——调用点都在方法边界，
-     * 无「已在事务中复用 conn」的分支需求。
-     */
+   * 不附带 {@link TdbcTransaction.runInTransactionOrConn} 的嵌套兜底语义——调用点都在方法边界，
+   * 无「已在事务中复用 conn」的分支需求。
+   *
+   * nm-style: keep-public — 两处生产调用（project.service 整树软删 + session.manager delete 事务体）：delete 类方法共用的事务边界→Result 收口，内联会在两处复刻 unwrapTxDomainError 解包。
+   */
     async runForResult(conn: TdbcConnection, fn: (tx: TdbcConnection) => Promise<void>): Promise<Result<void, AppError>> {
         try {
             await conn.transaction(fn);

@@ -24,6 +24,8 @@ export class DefaultMessageCheckpointService {
 
     /**
    * capture 事务（扫描持锁 + 建点）在 {@link CheckpointCapture.captureInTransaction}。
+   *
+   * nm-style: keep-public — MessageCheckpointService 端口方法：run-agent-turn 发送编排与 agent-runner 经 Pick 窄切片各一处调用，方法体本身是 capture 事务边界。
    */
     async capture(sessionId: string, projectId: string, messageId: string): Promise<void> {
         await this.deps.conn.transaction(async (tx) => {

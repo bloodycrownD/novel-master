@@ -89,10 +89,10 @@ export interface SymbolIndex {
     find(name: string, containerName?: string | null): SymbolInfo[];
 }
 
-/** 生产路径判定（沿旧 find-fake-exports 口径）：非 test、非 core public、且位于 packages|apps 的 src 下。 */
+/** 生产路径判定（沿旧 find-fake-exports 口径）：非 test、非 core 对外面（api）、且位于 packages|apps 的 src 下。 */
 export function isProductionPath(rel: string): boolean {
     if (isTestPath(rel)) return false;
-    if (rel.startsWith("packages/core/src/public/")) return false;
+    if (rel.startsWith("packages/core/src/api/")) return false;
     return /^packages\/[^/]+\/src\//.test(rel) || /^apps\/[^/]+\/src\//.test(rel) || /^apps\/desktop\/(renderer|shared|src)\//.test(rel);
 }
 

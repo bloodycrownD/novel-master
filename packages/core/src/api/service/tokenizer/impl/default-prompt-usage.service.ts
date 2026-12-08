@@ -34,6 +34,7 @@ import type { CountPromptLlmInputParams } from "@/api/model/tokenizer/count-prom
 import type { TokenChunkCachePort } from "@/internal/domain/repo/tokenizer/port/token-chunk-cache.port.js";
 import type { PromptUsageService as PromptUsageServicePort } from "../port/prompt-usage.port.js";
 
+// nm-style: keep-public — PromptUsageService 端口实现单例：不直接被 import 消费，经 createPromptUsage() 工厂返回，两端 chat-prompt-tokens 与流式 token 估算经工厂取用。
 export const DefaultPromptUsageService = {
     resolve(sessionId: string, params: CountPromptLlmInputParams, options?: ResolveCurrentPromptTokensOptions): Promise<Outcome<ResolvedPromptTokens>> {
         return PromptTokenUsage.resolve(sessionId, params, options);

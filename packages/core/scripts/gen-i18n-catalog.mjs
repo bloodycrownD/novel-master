@@ -138,7 +138,7 @@ export const ${exportName} = {
 writeFileSync(outFile, domainBody("CoreMessageKey", 'import type { CoreMessageKey } from "./keys.js";', domains.core, domainsEn.core, "CORE_CATALOGS", "generated-catalog"), "utf8");
 // keys.ts 在 VFS 统一路径重构后住 domain/component/{chat,settings}/i18n/（搬目录时
 // 本脚本的两行 import 模板曾漏改，2026-12-06 模型启用开关迭代重生成时修正）。
-writeFileSync(join(here, "../src/api/common/i18n/generated-chat-catalog.ts"), domainBody("ChatMessageKey", 'import type { ChatMessageKey } from "@/internal/domain/component/chat/i18n/keys.js";', domains.chat, domainsEn.chat, "CHAT_CATALOGS", "generated-chat-catalog"), "utf8");
-writeFileSync(join(here, "../src/api/common/i18n/generated-settings-catalog.ts"), domainBody("SettingsMessageKey", 'import type { SettingsMessageKey } from "@/internal/domain/component/settings/i18n/keys.js";', domains.settings, domainsEn.settings, "SETTINGS_CATALOGS", "generated-settings-catalog"), "utf8");
+writeFileSync(join(here, "../src/api/common/i18n/generated-chat-catalog.ts"), domainBody("ChatMessageKey", 'import type { ChatMessageKey } from "@/api/model/chat/keys.js";', domains.chat, domainsEn.chat, "CHAT_CATALOGS", "generated-chat-catalog"), "utf8");
+writeFileSync(join(here, "../src/api/common/i18n/generated-settings-catalog.ts"), domainBody("SettingsMessageKey", 'import type { SettingsMessageKey } from "@/api/model/settings/keys.js";', domains.settings, domainsEn.settings, "SETTINGS_CATALOGS", "generated-settings-catalog"), "utf8");
 console.log("generated: catalog / chat / settings");
 console.log(`generated ${outFile} (zh-CN ${Object.keys(zhCn).length} keys, en-US ${Object.keys(enUs).length} keys)`);

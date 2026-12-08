@@ -149,6 +149,7 @@ export class DefaultSessionManager {
         return Result.ok(await createTransaction);
     }
 
+    // nm-style: keep-public — runtime-slice 端口声明的管理器方法：run-agent-turn 发送编排两处经 Pick 窄切片建子会话，测试经接口大量消费。
     async createSubSession(parentSessionId: string, projectId: string, title?: string | null): Promise<Result<ChatSession, AppError>> {
         // 子会话不初始化任何工作区：文件只有一个工作区（父 session VFS），子 agent
         // 的工具操作由 runChildAgent 装配期直接指向父 session scope。这里只 insert

@@ -67,6 +67,7 @@ export class SqliteSavedModelRepository implements SavedModelRepository {
         });
     }
 
+    // nm-style: keep-public — SavedModelRepository 端口方法（saved-model.port 声明）：DefaultProviderModelService 的 editSaved / setEnabled / updateSettings 经端口读-改-写回写，仓储单测直锁整行回写语义。
     /** ⚠️ 整行回写：调用方必须先读过实体再改（读-改-写），否则 enabled 会被打回默认值。 */
     async updateById(model: SavedModel): Promise<void> {
         await TdbcTemplate.execute(this.conn, this.parser, LlmSavedModelSql.updateById, {

@@ -60,7 +60,8 @@ import {AttachmentScanner} from "@/internal/domain/component/chat/attachment/att
 import type {CompactionConditionEvaluator} from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import {CoordinatedWrite} from "@/internal/domain/component/common/coordinated-write.js";
 import type {DefaultMessageCheckpointService} from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
-import type {MessageRuntimeService} from "@/api/service/chat/port/runtime-slice.port.js";
+import type {DefaultMessageManager} from "@/internal/domain/manager/chat/message.manager.js";
+import type {AgentRunnerMessages} from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type {DefaultSessionManager} from "@/internal/domain/manager/chat/session.manager.js";
 import type {DefaultModelRequestService} from "@/internal/domain/manager/provider/model-request.manager.js";
 import type {LlmStreamEvent} from "@/internal/domain/model/llm/llm-protocol-types.js";
@@ -87,6 +88,11 @@ const log = LogFactory.create("agent.turn");
 const searchLog = LogFactory.create("tool.search");
 
 /** Runtime surface required to run one agent dialogue turn. */
+/** run 时段消息读口：agent 链内部消费方（会话适配器、runner、本轮直接读法）所需成员的交集，不依赖 chat 域出口。 */
+type AgentTurnMessages = Pick<DefaultMessageManager, "listBySessionTail" | "append" | "delete">
+    & ConstructorParameters<typeof ChatAgentSession>[0]
+    & AgentRunnerMessages;
+
 export interface AgentTurnRuntimePort extends AgentRunRuntimePort {
     /**
      * Agent abort registry：按 sessionId 索引 in-flight run 的 controller，
@@ -118,8 +124,7 @@ export interface AgentTurnRuntimePort extends AgentRunRuntimePort {
      * 收窄到 {@link DefaultSessionManager} 的三成员（含 `createSubSession`）。
      */
     readonly sessions: Pick<DefaultSessionManager, "get" | "getSessionAgentConfig" | "createSubSession">;
-    /** 消息运行时读口（runtime-slice 公开端口，值由 ChatServiceFactory 产出的管理器实例承担）：两端 runtime 均已按本端口声明。 */
-    readonly messages: MessageRuntimeService;
+    readonly messages: AgentTurnMessages;
     readonly messageCheckpoint: Pick<DefaultMessageCheckpointService, "capture" | "backfillMissingBaselines" | "release">;
     readonly modelRequests: Pick<DefaultModelRequestService, "request">;
     readonly savedModelRepo: SavedModelRepository;

@@ -13,6 +13,7 @@ import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 
+// nm-style: keep-public — 两处生产调用（ChatServiceFactory.createRepoDeps 转发 + DefaultSessionManager.create 事务块装配），非单点不可内联。
 // nm-style: keep-bare — ChatServiceFactory.createRepoDeps 本体下沉（manager 不能引
 // api/factory），session.manager 事务块唯一生产消费；签名与原工厂方法一致，名称入豁免账。
 /**

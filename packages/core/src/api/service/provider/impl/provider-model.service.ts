@@ -220,6 +220,8 @@ export class DefaultProviderModelService implements ProviderModelService {
         return Result.ok(saved.value != null ? SavedModelSettings.contextWindowTokens(saved.value.settings) : null);
     }
 
+    // nm-style: keep-public — ProviderModelService 端口方法（provider-model.port 声明）：
+    // TokenCounterMode.resolveForModel 经结构化窄切片转调，compaction 工厂与测试经端口消费。
     async getTokenCounterMode(savedModelId: string): Promise<Result<TokenizerOverride, AppError>> {
         const saved = await this.getSavedById(savedModelId);
         if (!saved.ok) return Result.err(saved.error);

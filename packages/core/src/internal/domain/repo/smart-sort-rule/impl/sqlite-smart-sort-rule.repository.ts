@@ -34,6 +34,7 @@ export class SqliteSmartSortRuleRepository implements SmartSortRuleRepository {
 
     constructor(private readonly conn: TdbcConnection) {}
 
+    // nm-style: keep-public — SmartSortRuleRepository 端口方法（smart-sort-rule.port 声明）：SmartSortRuleService 经 rules() 端口读口多处调用（11 处），workplace 工厂 smartRuleRows 亦经端口消费。
     async listOrdered(): Promise<SmartSortRule[]> {
         const rows = await TdbcTemplate.query(this.conn, this.parser, SmartSortRuleSql.listOrdered, {});
         return rows.map(rowToRule);

@@ -153,6 +153,8 @@ export class ToolRunner<Ctx = unknown> {
    * Runs multiple tool calls in parallel with bounded concurrency.
    *
    * @remarks Individual failures are captured in {@link ParallelToolOutcome}; order matches `calls`.
+   *
+   * nm-style: keep-public — 两处生产调用（user-vfs-turn 并行工具回合 + agent-runner 并行批），非单点不可内联；并发 worker 主循环与同路径串行化是编排逻辑本体。
    */
     async runParallel(calls: readonly ToolCall[], ctx: Ctx, options?: { concurrency?: number }): Promise<ParallelToolOutcome[]> {
         if (calls.length === 0) {

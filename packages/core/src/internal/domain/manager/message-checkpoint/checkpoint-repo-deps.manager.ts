@@ -25,6 +25,7 @@ export type CheckpointRepoDeps = {
     readonly checkpointRepo: MessageCheckpointRepository;
 };
 
+// nm-style: keep-public — 两处生产调用（MessageCheckpointFactory.createRepoDeps 转发 + DefaultMessageCheckpointService.release 事务外装配），非单点不可内联。
 // nm-style: keep-bare — MessageCheckpointFactory 的 createRepoDeps / createTruncateTailDeps
 // 本体下沉（manager 不能引 api/factory），bootstrap 工厂保留单行转发；签名与原工厂方法
 // 逐字一致，消费方 message-checkpoint.manager / message.manager / message-transcript-effects，
@@ -45,6 +46,7 @@ export function createCheckpointRepoDeps(conn: TdbcConnection): CheckpointRepoDe
  * 截断只删消息与检查点锚点（变更点 24），依赖只带 message / checkpoint / kkv
  * 三项；checkpoint 复用 {@link createCheckpointRepoDeps} 的同源仓储。
  */
+// nm-style: keep-public — 三处生产调用（MessageCheckpointFactory 转发 + message.manager 截断 + message-transcript-effects 转写裁剪）加三处测试直调，非单点不可内联。
 // nm-style: keep-bare — MessageCheckpointFactory.createTruncateTailDeps 本体下沉，签名与原工厂方法逐字一致。
 export function createTruncateTailDeps(tx: TdbcConnection): TruncateTailDeps {
     return {
