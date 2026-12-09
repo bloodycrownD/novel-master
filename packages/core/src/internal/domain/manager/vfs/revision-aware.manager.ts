@@ -9,7 +9,7 @@
  * @module domain/manager/vfs/revision-aware-vfs.service
  */
 
-import { EntryNameValidator } from "@/internal/domain/component/vfs/validate-entry-name.js";
+import { EntryNameValidator } from "@/api/common/vfs/validate-entry-name.js";
 import type { VfsContentStore } from "@/internal/domain/repo/vfs/port/vfs-content-store.port.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";

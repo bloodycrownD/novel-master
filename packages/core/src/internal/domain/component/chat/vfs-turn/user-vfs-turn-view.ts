@@ -4,11 +4,11 @@
  * @module domain/component/chat/vfs-turn/user-vfs-turn-view
  */
 
-import {MessageBodyText} from "../content/message-body-text.js";
+import {MessageBodyText} from "@/api/common/chat/message-body-text.js";
 import {Coerce} from "@/api/common/coerce.js";
 import type {ToolResultBlock, ToolUseBlock} from "@/api/model/chat/content-block.js";
 import type {ChatMessageData} from "@/api/model/chat/message.js";
-import {MessageMetadata} from "../../../model/chat/message-metadata.js";
+import {MessageMetadata} from "@/api/common/chat/message-metadata.js";
 import {ActionXmlToolUses, type DerivedToolUseInput} from "../../vfs/action-xml-to-tool-uses.js";
 import { UserVfsActionXml } from "../../vfs/user-vfs-action-xml.js";
 import {attachmentPath} from "../message/attachment-path.js";

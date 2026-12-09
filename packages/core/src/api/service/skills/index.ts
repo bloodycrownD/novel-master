@@ -1,8 +1,8 @@
 /**
- * skills 域服务出口（`@novel-master/core/service/skills`）：技能服务端口与
- * 文档编写服务（layer-exports-plan §3.2 skills 行 svc + H1 §4-82~84）。
- * SkillFrontMatterValues / NewSkillDoc / SkillZip 三零件已收回核心，应用经
- * DefaultSkillDocService 转调（SkillZipPreview 描述符类型随端口转出）。
+ * skills 域服务出口（`@novel-master/core/service/skills`）：技能服务端口
+ * （layer-exports-plan §3.2 skills 行 svc）。文档编写服务（§4-82~84）已整体
+ * 撤出——SkillFrontMatterValues / NewSkillDoc / SkillZip 三纯零件改
+ * `@novel-master/core/common` 直接导出（SkillZipPreview 描述符类型随零件转出）。
  * 数据契约走 `@novel-master/core/model/skills`。
  *
  * @module api/service/skills
@@ -15,11 +15,3 @@ export type {
     SkillLocation,
     SkillMoveTarget,
 } from "./port/skill.port.js";
-export type {
-    SkillDocService,
-    SkillFrontMatterValues,
-    SkillDocBodyVariant,
-    SkillZipPreview,
-    SkillZipPreviewError,
-} from "./port/skill-doc.port.js";
-export { DefaultSkillDocService } from "./impl/skill-doc.service.js";

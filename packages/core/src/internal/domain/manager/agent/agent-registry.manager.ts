@@ -14,7 +14,7 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
+import { AgentYamlCodec } from "@/api/common/agent/agent-yaml-codec.js";
 import type { AgentDefinition, AgentDefinitionPatch } from "@/api/model/agent/agent-definition.js";
 import { Json } from "@/api/common/json.js";
 import type { AgentDefinitionEntry, AgentDefinitionLayer, AgentDefinitionRepository } from "@/internal/domain/repo/agent/port/agent-definition.port.js";

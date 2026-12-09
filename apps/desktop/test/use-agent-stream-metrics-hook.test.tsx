@@ -20,7 +20,7 @@ import { EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_START
 import { CHARACTERS_PER_TOKEN_RATIO } from "@novel-master/core/driver/nmtp";
 import type { AgentStreamMetricsView } from "@/hooks/useAgentStreamMetrics";
 import type { UseAgentStreamCallbacks } from "@/hooks/useAgentStream";
-import { createPromptUsage, type IncrementalTokenCounter } from "@shared/logic/format";
+import { IncrementalTokenCounter, type IncrementalTokenCounterInstance } from "@shared/logic/format";
 import type { ReactTestRenderer } from "react-test-renderer";
 
 // 见文件头：先注册解析钩子，再动态导入 react 家族与 hook（整棵依赖树统一根副本）。
@@ -88,7 +88,7 @@ type MetricsHostProps = {
     readonly frame: number;
     /** 可选实时 token 估算器工厂（②；缺省 = 启发式路径）。 */
     readonly estimatorFactory?:
-        | (() => IncrementalTokenCounter | null)
+        | (() => IncrementalTokenCounterInstance | null)
         | undefined;
 };
 
@@ -98,7 +98,7 @@ function MetricsHost({ box, running, runKey, estimatorFactory }: MetricsHostProp
 }
 
 function createMetricsHarness(
-    estimatorFactory?: () => IncrementalTokenCounter | null,
+    estimatorFactory?: () => IncrementalTokenCounterInstance | null,
 ) {
     const box: { api: MetricsHookApi | null } = { api: null };
     let renderer: ReactTestRenderer | undefined;
@@ -388,7 +388,7 @@ describe("useAgentStreamMetrics 状态机（desktop-metrics/test-1）", () => {
         // 对应真机上 js-tiktoken 遇特殊 token 文本（disallowedSpecial="all"）。
         // 计数器跨过固化阈值时该段进入固化路径。
         const h = createMetricsHarness(() =>
-            createPromptUsage().createIncrementalTokenCounter({
+            IncrementalTokenCounter.create({
                 encode: text => {
                     if (text.includes("!")) {
                         throw new Error("special token text");

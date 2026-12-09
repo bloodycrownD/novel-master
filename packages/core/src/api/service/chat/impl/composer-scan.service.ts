@@ -6,16 +6,12 @@
  * @module api/service/chat/impl/composer-scan
  */
 
-import { AttachmentScanner } from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
+import { AttachmentScanner } from "@/api/common/chat/attachment-scanner.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 import type { ChatAttachmentScanService as ChatAttachmentScanServicePort } from "../port/composer-scan.port.js";
 
 export const ChatAttachmentScanService = {
     scanAttachments(text: string): MessageAttachment[] {
         return [...AttachmentScanner.scanAtPaths(text), ...AttachmentScanner.scanSkills(text)];
-    },
-
-    mergeAttachments(existing: readonly MessageAttachment[], incoming: readonly MessageAttachment[]): MessageAttachment[] {
-        return AttachmentScanner.mergeByPath(existing, incoming);
     },
 } as const satisfies ChatAttachmentScanServicePort;

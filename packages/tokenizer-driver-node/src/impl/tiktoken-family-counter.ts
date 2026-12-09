@@ -26,6 +26,7 @@
  * @module tokenizer-driver-node/impl/tiktoken-family-counter
  */
 
+import { ChunkCount, OpenAiStyleMessageCount } from "@novel-master/core/common";
 import { TokenizerFamilyResolver, type TokenCountReading, type TokenCounter } from "@novel-master/core/driver/nmtp";
 import { createPromptUsage } from "@novel-master/core/factory";
 
@@ -59,7 +60,7 @@ export class TiktokenFamilyCounter implements TokenCounter {
             return this.approximation.countText(text);
         }
         const encoding = this.encoding;
-        const overhead = promptUsage.countOpenAiStyle(encoding, [promptUsage.wrapSerializedPromptAsSystemMessage("")], this.tiktokenModel);
-        return { tokenCount: overhead + promptUsage.countChunksWithCache(text, this.deps.chunks, (chunk) => encoding.encode(chunk).length), estimated: this.forcedCaliber };
+        const overhead = OpenAiStyleMessageCount.count(encoding, [promptUsage.wrapSerializedPromptAsSystemMessage("")], this.tiktokenModel);
+        return { tokenCount: overhead + ChunkCount.withCache(text, this.deps.chunks, (chunk) => encoding.encode(chunk).length), estimated: this.forcedCaliber };
     }
 }

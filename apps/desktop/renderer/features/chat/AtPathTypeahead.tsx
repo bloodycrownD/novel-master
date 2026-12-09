@@ -2,7 +2,7 @@
  * 手输 `@` typeahead：最多 5 条；点选插入完整 `@path`。
  */
 import { coreT } from "@shared/logic/core-i18n";
-import { ChatParts, type AtPathRef } from "./composer-at-path";
+import { composerAtPath, type AtPathRef } from "./composer-at-path";
 
 type AtPathTypeaheadProps = {
     open: boolean;
@@ -25,7 +25,7 @@ export function AtPathTypeahead({
             aria-label={coreT({key: "ui.chat.file_path_suggest_aria"})}
         >
             {candidates.map((ref) => {
-                const token = ChatParts.formatAtPathToken(ref.path, ref.kind === "dir");
+                const token = composerAtPath.formatToken(ref.path, ref.kind === "dir");
                 if (!token.ok) {
                     return null;
                 }

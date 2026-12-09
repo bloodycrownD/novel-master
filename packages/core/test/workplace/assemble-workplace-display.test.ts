@@ -10,7 +10,7 @@ import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-sn
 import {  FileCache  } from "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 import {  FileTools  } from "../../src/internal/domain/manager/tool/vfs-tools.manager.js";
 import {  TextBlocks  } from "@/api/model/chat/text-blocks.js";
-import {  MessageBodyText  } from "../../src/internal/domain/component/chat/content/message-body-text.js";
+import {  MessageBodyText  } from "@/api/common/chat/message-body-text.js";
 import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";

@@ -20,6 +20,7 @@
  */
 
 import {ChatAttachmentScanService} from '@novel-master/core/service/chat';
+import {AttachmentScanner} from '@novel-master/core/common';
 import {type ComposerDraftTokenRange, type MessageAttachment} from '@novel-master/core/model/chat';
 
 /** 发送链区间扫描产物（空区间时为固定空对象，调用方可直接判空）。 */
@@ -44,7 +45,7 @@ export const ComposerSendScan = {
    * 2. **掩码全量扫描**：区间替换成**等长空白**（下标不变）后全量扫原文——
    *    区间内触发符不再参与识别，手输 token（区间外）照常可扫 →
    *    `fullScanResults`；
-   * 3. **合并**：`ChatAttachmentScanService.mergeAttachments(rangeResults, fullScanResults)`——
+   * 3. **合并**：`AttachmentScanner.mergeByPath(rangeResults, fullScanResults)`——
    *    该函数已有优先，区间结果必须放 existing 位。
    *
    * @param sourceText 未 trim 的草稿原文（区间下标基准）
@@ -116,7 +117,7 @@ export const ComposerSendScan = {
             }
         }
         return {
-            attachments: ChatAttachmentScanService.mergeAttachments(rangeResults, fullScanResults),
+            attachments: AttachmentScanner.mergeByPath(rangeResults, fullScanResults),
             excludedScanRanges,
         };
     },

@@ -40,6 +40,44 @@ export type { EventSubscription } from "./events.js";
 export { SerializationParseText } from "./serialization/parse-text.js";
 export { SerializationStringifyText } from "./serialization/stringify-text.js";
 
+// —— 域零件段（2026-12-09 收敛）：原服务端口的纯函数成员改直接导出，零件本体
+// 随 api 定义住 ./agent/ ./chat/ ./tool/ ./prompt/ ./search/ ./skills/
+// ./smart-sort-rule/ ./tokenizer/ ./vfs/ ./cloud-sync/（带依赖的服务成员仍走
+// 各域 service 出口，不经本桶）。
+export { AgentYamlCodec } from "./agent/agent-yaml-codec.js";
+export { AgentDefinitionWire } from "./agent/assess-agent-definition-wire.js";
+export { DefaultAgentDefinition } from "./agent/build-default-agent-definition.js";
+export { StoredConfigLabels, STORED_CONFIG_LABELS, AGENT_LIST_LABELS } from "./agent/labels.js";
+export { BuiltinToolProbe } from "./agent/builtin-tool-probe.js";
+export { composerAtPath } from "./chat/composer-at-path.js";
+export { composerChips } from "./chat/composer-chips.js";
+export { ComposerSendPolicy, type ComposerSendIntentInput, type ComposerSendIntent } from "./chat/composer-send-policy.js";
+export { ChatLinkResolver } from "./chat/resolve-chat-link-target.js";
+export { SkillToolRefResolver } from "./chat/skill-tool-ref.js";
+export { MessageMetadata } from "./chat/message-metadata.js";
+export { AttachmentScanner } from "./chat/attachment-scanner.js";
+export { RollbackConfirmView } from "./chat/rollback-confirm.js";
+export { MessageBodyText } from "./chat/message-body-text.js";
+export { VfsToolFilePath } from "./tool/vfs-tool-file-path.js";
+export { ThinkingContext } from "./prompt/apply-thinking-context-for-llm.manager.js";
+export { AgentPromptLayoutValidate } from "./prompt/validate-agent-prompt-layout.js";
+export { CurlImport } from "./search/curl-import.js";
+export { SkillFrontMatterValues } from "./skills/with-skill-front-matter-values.js";
+export { NewSkillDoc, type SkillDocBodyVariant } from "./skills/build-new-skill-doc.js";
+export { SkillZip, type SkillZipPreview, type SkillZipPreviewError } from "./skills/preview-skill-zip.js";
+export { SmartSortPattern } from "./smart-sort-rule/match-smart-sort-pattern.js";
+export { SmartSortHighlight } from "./smart-sort-rule/split-smart-sort-highlight-segments.js";
+export { PatternInput } from "./smart-sort-rule/parse-pattern-input.js";
+export { ChunkCount } from "./tokenizer/chunk-count.js";
+export { OpenAiStyleMessageCount } from "./tokenizer/count-openai-style-message.js";
+export { IncrementalTokenCounter } from "./tokenizer/incremental-token-counter.js";
+export { SlidingTokenRate } from "./tokenizer/sliding-token-rate.js";
+export { EntryNameValidator } from "./vfs/validate-entry-name.js";
+export { VfsErrorForUser } from "./vfs/format-vfs-error-for-user.js";
+export { VfsZipPath } from "./vfs/vfs-zip-path.js";
+export { VfsZipArchive } from "./vfs/vfs-zip-archive.js";
+export { CloudSyncStatusParser } from "./cloud-sync/cloud-sync-status.js";
+
 // update-check 链路（layer-exports-plan §3 cmn 段）：定义已平移进本目录，
 // desktop `update-check.service` / mobile `check-for-updates` 两端平台壳经本出口消费。
 export { UpdateCheck, type FetchFn, type UpdateCheckData } from "./update-check.js";

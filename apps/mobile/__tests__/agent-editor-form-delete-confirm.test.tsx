@@ -7,9 +7,8 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/common';
-import {agentStoredConfigService} from '@novel-master/core/service/agent';
+import {StoredConfigLabels, STORED_CONFIG_LABELS, AGENT_LIST_LABELS, DefaultAgentDefinition} from '@novel-master/core/common';
 
-const STORED_CONFIG_LABELS = agentStoredConfigService.storedConfigLabels;
 import {coreT} from '@/lib/utils/i18n/core';
 import {UiHost} from './helpers/ui-test-utils';
 
@@ -25,15 +24,7 @@ const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 // 固定引用：hook 的 useCallback 以 agents 对象为依赖，get() 每次返回新对象会无限重跑加载。
-// agents 服务的存储配置五件照真实实现形态补：核心包 agentStoredConfigService 的同名转调。
-const mockStoredConfigParts = {
-    storedConfigHealth: agentStoredConfigService.storedConfigHealth.bind(agentStoredConfigService),
-    storedConfigInvalidReason: agentStoredConfigService.storedConfigInvalidReason.bind(agentStoredConfigService),
-    buildDefaultAgentDefinition: agentStoredConfigService.buildDefaultAgentDefinition.bind(agentStoredConfigService),
-    storedConfigLabels: agentStoredConfigService.storedConfigLabels,
-    agentListLabels: agentStoredConfigService.agentListLabels,
-};
-const mockAgents = {registry: {getRawWire: mockGetRawWire, listAgentIds: mockListAgentIds, delete: jest.fn()}, state: {getCurrentModelId: jest.fn().mockResolvedValue(null)}, providers: {list: jest.fn().mockResolvedValue(Result.ok([]))}, providerModels: {savedList: jest.fn().mockResolvedValue([]), getSavedById: jest.fn().mockResolvedValue(null)}, exportYaml: jest.fn(), importYaml: jest.fn(), ...mockStoredConfigParts};
+const mockAgents = {registry: {getRawWire: mockGetRawWire, listAgentIds: mockListAgentIds, delete: jest.fn()}, state: {getCurrentModelId: jest.fn().mockResolvedValue(null)}, providers: {list: jest.fn().mockResolvedValue(Result.ok([]))}, providerModels: {savedList: jest.fn().mockResolvedValue([]), getSavedById: jest.fn().mockResolvedValue(null)}, exportYaml: jest.fn(), importYaml: jest.fn()};
 jest.mock('@/lib/service/services', () => ({Services: {get: () => ({agents: mockAgents})}}));
 
 jest.mock('@react-navigation/native', () => ({useNavigation: () => ({goBack: mockGoBack, push: jest.fn()})}));

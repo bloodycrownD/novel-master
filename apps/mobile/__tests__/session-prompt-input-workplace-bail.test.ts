@@ -11,7 +11,7 @@
  */
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import {TextBlocks} from '@novel-master/core/model/chat';
-import {agentStoredConfigService} from '@novel-master/core/service/agent';
+import {DefaultAgentDefinition} from '@novel-master/core/common';
 
 const mockAssemble = jest.fn();
 
@@ -63,7 +63,7 @@ function makeStubRuntime(): MobileNovelMasterRuntime {
 }
 
 function workplaceDefinition() {
-    const definition = agentStoredConfigService.buildDefaultAgentDefinition('wp-agent');
+    const definition = DefaultAgentDefinition.build('wp-agent');
     definition.prompts = {
         ...definition.prompts,
         persist: [],

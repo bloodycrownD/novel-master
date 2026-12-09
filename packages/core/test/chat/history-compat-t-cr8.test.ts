@@ -6,7 +6,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  MessageBodyText  } from "../../src/internal/domain/component/chat/content/message-body-text.js";
+import {  MessageBodyText  } from "@/api/common/chat/message-body-text.js";
 import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
 import {  SessionKkvServiceFactory  } from "../../src/api/factory/session-kkv/create-session-kkv-service.js";
 import {  AttachmentChip  } from "@/api/model/chat/presentation/attachment-chip.js";

@@ -22,10 +22,8 @@
  *
  * @module tokenizer-driver-rn/impl/native-family-counter
  */
+import { ChunkCount } from "@novel-master/core/common";
 import { type TokenCountReading, type TokenCounter } from "@novel-master/core/driver/nmtp";
-import { createPromptUsage } from "@novel-master/core/factory";
-
-const promptUsage = createPromptUsage();
 
 import type { TokenCounterFactoryDeps } from "@novel-master/core/driver/nmtp";
 import type { TokenizerFamily } from "@novel-master/core/driver/nmtp";
@@ -65,7 +63,7 @@ export class NativeFamilyCounter implements TokenCounter {
         // 家族名：这里跑的是 cl100k 近似，不是该家族的真 tokenizer。报家族名会让
         // 压缩阈值把它当成「家族级精确读数」而不乘 0.85 安全系数，等于拿一个近似
         // 值卡精确阈值——而 cl100k 对 claude/glm 这类非 OpenAI 家族本就有偏差。
-        const count = promptUsage.countChunksApproximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), CounterShared.newProbe());
+        const count = ChunkCount.approximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), CounterShared.newProbe());
         return { tokenCount: count, estimated: true };
     }
 }

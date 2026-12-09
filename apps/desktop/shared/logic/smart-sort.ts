@@ -3,3 +3,4 @@
  * renderer 不得直接 import core（X1 gate），纯函数经 shared 再导出单源共享。
  */
 export { SmartSortParts } from "@novel-master/core/service/smart-sort-rule";
+export { SmartSortPattern, SmartSortHighlight, PatternInput } from "@novel-master/core/common";

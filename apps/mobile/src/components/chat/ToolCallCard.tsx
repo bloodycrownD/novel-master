@@ -5,6 +5,7 @@ import React from 'react';
 import {Pressable, Text, View} from 'react-native';
 import {coreT} from '@/lib/utils/i18n/core';
 import {MessageBlocks, ChatPresentationService, type ToolCallView} from '../../lib/logic/chat/message-blocks';
+import {ToolSummary} from '@novel-master/core/model/chat/presentation/tool-summary';
 import type {SkillToolRef} from '@novel-master/core/model/chat';
 import {toolCallCardStyles} from '@/styles/components/chat/tool-call-card.styles';
 
@@ -42,7 +43,7 @@ export function ToolCallCard({tool, showFullParams, groupItem = false, onOpenFil
     const canOpenSkill = skillRef != null && onOpenSkillDetail != null;
     const canOpen = canOpenFile || canOpenSubagent || canOpenSkill;
     // prettier-ignore
-    const detail = showFullParams ? JSON.stringify(tool.input, null, 2) : ChatPresentationService.toolSummary(tool);
+    const detail = showFullParams ? JSON.stringify(tool.input, null, 2) : ToolSummary.callSummary(tool);
     const statusMeta = STATUS_META[tool.status];
     // prettier-ignore
     let openHint: string;

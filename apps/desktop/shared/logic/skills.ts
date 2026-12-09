@@ -9,9 +9,8 @@
 import { SkillName } from "@novel-master/core/model/skills";
 import { coreT } from "./core-i18n.js";
 
-export { DefaultSkillDocService } from "@novel-master/core/service/skills";
+export { NewSkillDoc, SkillZip, SkillFrontMatterValues, type SkillZipPreview } from "@novel-master/core/common";
 export { SKILL_NAME_PATTERN } from "@novel-master/core/model/skills";
-export type { SkillZipPreview } from "@novel-master/core/service/skills";
 export { BUILTIN_SKILL_NAMES } from "@novel-master/core/model/skills";
 
 // nm-style: keep-public — shared/logic 是 core-descriptor→string 的翻译边界，且 skill-zip-import.test 以源码正则锁死 SkillInfoEditModal `import { …, validateSkillName } from "@shared/logic/skills"` 的消费契约；内联会破坏测试锁名。

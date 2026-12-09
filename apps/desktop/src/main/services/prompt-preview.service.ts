@@ -6,6 +6,7 @@
  * assistant 轮正文已在 `body` 一份字符串里。
  */
 import { AssertionError } from "@novel-master/core/common";
+import { ThinkingContext } from "@novel-master/core/common";
 import { PromptService } from "@novel-master/core/service/prompt";
 import { type PromptPreviewTurn, type PromptRenderContext, type PromptSkillIndexEntry } from "@novel-master/core/model/prompt";
 import { agentRulesService } from "@novel-master/core/service/agent";
@@ -78,7 +79,7 @@ export const PromptPreviewService = {
         const thinking = thinkingResult.value;
         // 预览输入 ctx.messages 不含合成消息，但容量 1 判定只看 assistant 消息，
         // 判定代码与 wire 侧同一段，两侧保留集合一致（T-PV2）。
-        const filteredMessages = PromptService.applyThinkingContext(ctx.messages, {
+        const filteredMessages = ThinkingContext.applyForLlm(ctx.messages, {
             enabled: thinking.enabled,
             protocol: thinking.protocol,
             retainProtocolMinimum: false,

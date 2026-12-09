@@ -3,7 +3,7 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  ComposerSendPolicy  } from "../../src/internal/domain/component/chat/composer/composer-send-policy.js";
+import {  ComposerSendPolicy  } from "@/api/common/chat/composer-send-policy.js";
 
 describe("resolveComposerSendIntent", () => {
     it("T-CR3: 空输入 + 无 resume → 不可发；attachOnly 恒空", () => {

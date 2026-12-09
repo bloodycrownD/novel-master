@@ -51,7 +51,7 @@ import {PreferenceSegmentRow} from '@/ui/preference-row/PreferenceSegmentRow';
 import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import type {Preference} from '@/lib/logic/preference/preference-value';
-import {DefaultSkillDocService} from '@/lib/logic/skills/skill-ui';
+import {SkillFrontMatterValues, NewSkillDoc} from '@/lib/logic/skills/skill-ui';
 import {suggestSkillName} from '@/lib/logic/skills/skill-name-suggest';
 import {skillImportSlot} from '@/lib/hooks/skills/skill-import-callback';
 import type {SkillImportPayload} from '@/lib/model/skills/skill-import';
@@ -280,7 +280,7 @@ export function SkillFormScreen() {
                 // 展示名相对预填基线有变才写 displayName 字段。
                 const displayNameChanged = displayName !== (imported.preview.name ?? '');
                 if (imported.preview.name !== skillName || imported.preview.description !== description || displayNameChanged) {
-                    const doc = DefaultSkillDocService.readFrontMatterValues(imported.preview.skillMd!, {
+                    const doc = SkillFrontMatterValues.rewrite(imported.preview.skillMd!, {
                         ...(imported.preview.name !== skillName ? {name: skillName} : {}),
                         ...(imported.preview.description !== description ? {description} : {}),
                         ...(displayNameChanged ? {displayName} : {}),
@@ -291,9 +291,9 @@ export function SkillFormScreen() {
                 }
             } else {
                 // 手进创建：仅含 SKILL.md 的新目录；展示名与目录名不同才补 displayName 字段。
-                let doc = DefaultSkillDocService.buildNewDoc(skillName, description, 'mobile');
+                let doc = NewSkillDoc.build(skillName, description, 'mobile');
                 if (displayName !== skillName) {
-                    doc = DefaultSkillDocService.readFrontMatterValues(doc, {displayName});
+                    doc = SkillFrontMatterValues.rewrite(doc, {displayName});
                 }
                 if (!(await writeSkillDoc({domain: domainArg, name: skillName, projectId: projectArg, content: doc}))) {
                     return;

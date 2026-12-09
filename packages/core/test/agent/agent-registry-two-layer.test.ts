@@ -5,7 +5,7 @@ import {  AgentServiceFactory  } from "@novel-master/core/factory";
 import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  AgentYamlCodec } from "../../src/internal/domain/component/agent/agent-yaml-codec.js";
+import {  AgentYamlCodec } from "@/api/common/agent/agent-yaml-codec.js";
 import {  projectAgentsDir } from "../../src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";

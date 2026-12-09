@@ -1,8 +1,7 @@
 [
-  "AttachmentXmlCodec",
-  "ChatAttachmentScanService",
-  "ChatParts",
-  "ChatPresentationService",
-  "DefaultComposerSendIntentService",
-  "annotateDraftService"
+ "AttachmentXmlCodec",
+ "ChatAttachmentScanService",
+ "ChatParts",
+ "ChatPresentationService",
+ "annotateDraftService"
 ]

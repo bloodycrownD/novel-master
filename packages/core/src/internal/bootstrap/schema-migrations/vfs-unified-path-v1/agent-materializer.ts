@@ -18,7 +18,7 @@ import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { VfsUnifiedPathMigrationSql } from "@/internal/generated/migration/vfs_unified_path_migration.mapper.generated.js";
 import { SerializationDecode } from "@/api/common/serialization/decode.js";
-import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
+import { AgentYamlCodec } from "@/api/common/agent/agent-yaml-codec.js";
 import { agentDefinitionSchema } from "@/internal/domain/model/agent/agent-definition.schema.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";

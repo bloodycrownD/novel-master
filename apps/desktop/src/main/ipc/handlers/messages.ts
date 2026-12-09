@@ -1,9 +1,10 @@
 /**
  * Messages IPC handlers — list, append, edit, hide, delete, rollback.
  */
-import { ChatParts, annotateDraftService } from '@novel-master/core/service/chat';
+import { MessageMetadata } from '@novel-master/core/common';
+import { annotateDraftService } from '@novel-master/core/service/chat';
 import { TextBlocks, type ChatMessageData } from '@novel-master/core/model/chat';
-import { PromptService } from '@novel-master/core/service/prompt';
+import { MessageBodyText } from '@novel-master/core/common';
 import { type ContentBlock } from '@novel-master/core/model/chat';
 import { Result } from "@novel-master/core/common";
 import { AbortError } from "@novel-master/core/common";
@@ -32,7 +33,7 @@ import { DesktopRuntimeSingleton } from '../../runtime/desktop-runtime-singleton
 import { ComposerStatusRefresh } from '../../services/notify-composer-status-after-kkv-clear.js';
 
 function toDto(msg: ChatMessageData): ChatMessageDto {
-    const metadata = ChatParts.readMessageMetadata(msg.raw);
+    const metadata = MessageMetadata.read(msg.raw);
     return {
         id: msg.id,
         sessionId: msg.sessionId,
@@ -40,7 +41,7 @@ function toDto(msg: ChatMessageData): ChatMessageDto {
         hidden: msg.hidden,
         seq: msg.seq,
         createdAtMs: msg.createdAtMs,
-        bodyText: PromptService.extractBodyText(msg.content.blocks),
+        bodyText: MessageBodyText.fromBlocks(msg.content.blocks),
         contentBlocks: (msg.content.blocks ?? []).map((block): ContentBlockDto | null => {
             switch (block.type) {
                 case 'text':

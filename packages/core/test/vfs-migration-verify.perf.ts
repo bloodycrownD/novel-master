@@ -31,7 +31,7 @@ import { CheckpointPayload } from "@/internal/domain/component/message-checkpoin
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { SKILL_ID_PATTERN } from "@/api/model/skills/skill-name.js";
 import { SkillFrontMatter } from "@/internal/domain/component/skills/parse-skill-front-matter.js";
-import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
+import { AgentYamlCodec } from "@/api/common/agent/agent-yaml-codec.js";
 import { SerializationDecode } from "@/api/common/serialization/decode.js";
 import { agentDefinitionSchema } from "@/internal/domain/model/agent/agent-definition.schema.js";
 import { DEFAULT_SUBAGENT_DEFINITION } from "@/api/model/agent/general-agent.js";

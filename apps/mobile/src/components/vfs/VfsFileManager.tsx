@@ -18,7 +18,7 @@ import {BatchBar} from '@/ui/batch/BatchBar';
 import {type BatchSelectionView} from '@/components/batch/BatchMode';
 import {type BatchCapsuleAction} from '@/ui/batch/BatchActionCapsule';
 import {coreT} from '@/lib/utils/i18n/core';
-import {VfsParts} from '@novel-master/core/service/vfs';
+import {EntryNameValidator} from '@novel-master/core/common';
 import {WorkplaceOpsService} from '@novel-master/core/service/workplace';
 import {VfsInclusionCycle} from '@/lib/logic/vfs/vfs-inclusion-cycle';
 import {useTheme} from '@/ui/theme/ThemeContext';
@@ -275,7 +275,7 @@ export function VfsFileManager({fm, actionsInHost = false, hideMoreButton = fals
                 initialValue={fm.prompt?.defaultValue}
                 autoFocus
                 validate={value => {
-                    const check = VfsParts.validateEntryName(value);
+                    const check = EntryNameValidator.validate(value);
                     return check.ok ? undefined : coreT(check.reason);
                 }}
                 onSubmit={fm.actions.onPromptSubmit}

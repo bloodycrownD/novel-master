@@ -13,7 +13,7 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { NewSkillDoc } from "../../src/internal/domain/component/skills/build-new-skill-doc.js";
+import { NewSkillDoc } from "@/api/common/skills/build-new-skill-doc.js";
 import {  SkillFrontMatter  } from "../../src/internal/domain/component/skills/parse-skill-front-matter.js";
 
 describe("NewSkillDoc.build（wave-e H3）", () => {

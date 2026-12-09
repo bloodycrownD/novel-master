@@ -19,7 +19,7 @@ import {  Result  } from "../../src/api/common/errors/either.js";
 import {  RequestAbort  } from "../../src/internal/infra/llm-protocol/logic/request-abort.js";
 import {  PushAgentMutex  } from "../../src/internal/infra/cloud-sync/logic/push-agent-mutex.js";
 import {  CloudSyncPaths  } from "../../src/internal/infra/cloud-sync/logic/paths.js";
-import type { CloudSyncStatus } from "../../src/internal/infra/cloud-sync/model/cloud-sync-status.js";
+import type { CloudSyncStatus } from "@/api/common/cloud-sync/cloud-sync-status.js";
 import type { DbSyncPort } from "../../src/internal/infra/cloud-sync/ports/db-sync.port.js";
 import type { ObjectStoragePort } from "../../src/internal/infra/cloud-sync/ports/object-storage.port.js";
 

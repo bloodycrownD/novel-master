@@ -19,7 +19,7 @@ import {  AgentServiceFactory  } from "@novel-master/core/factory";
 import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  type AgentTurnRuntimePort  } from "../../../src/api/service/agent/impl/run-agent-turn.service.js";
 import { TextBlocks } from "@novel-master/core/model/chat"
-import { MessageMetadata } from "@/internal/domain/model/chat/message-metadata.js";
+import { MessageMetadata } from "@/api/common/chat/message-metadata.js";
 import {  ChatServiceFactory  } from "@novel-master/core/factory";
 import {  userVfsUnifiedToolTurnFlag  } from "@/internal/infra/config/user-vfs-unified-tool-turn.js";
 import {  SessionKkvServiceFactory  } from "../../../src/api/factory/session-kkv/create-session-kkv-service.js";

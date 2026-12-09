@@ -2,7 +2,8 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {WorkplaceListRow} from '@novel-master/core/model/workplace';
-import {ChatParts, FileReferencePicker, PickerRows} from '@/components/vfs/FileReferencePicker';
+import {FileReferencePicker, PickerRows} from '@/components/vfs/FileReferencePicker';
+import {composerAtPath} from '@novel-master/core/common';
 
 const mockBuildListRows = jest.fn(async () => ({
     ok: true as const,
@@ -117,7 +118,7 @@ describe('listPickerChildRows / atPathTokensFromPickerSelection', () => {
     });
 
     it('目录多选 + 文件多选同确认产出 @path token', () => {
-        const tokens = ChatParts.atPathTokensFromPickerSelection(
+        const tokens = composerAtPath.tokensFromPickerSelection(
             [`${ROOT}/notes`, ROOT],
             [`${ROOT}/a.md`, `${ROOT}/notes/b.md`],
         );

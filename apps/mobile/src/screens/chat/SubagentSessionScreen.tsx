@@ -32,7 +32,7 @@ import type {SkillToolRef} from '@novel-master/core/model/chat';
 import {ChatStreamMetricsBarLive, SettledMetrics} from '@/components/chat/ChatStreamMetricsBarLive';
 import {ChatConversationWebView} from '@/components/chat/ChatConversationWebView';
 import {AppToast} from '@/lib/app-toast';
-import {ChatParts} from '@novel-master/core/service/chat';
+import {ChatLinkResolver} from '@novel-master/core/common';
 import {VfsRoots} from '@novel-master/core/model/vfs';
 import type {ChatConversationWebViewHandle} from '@/components/chat/ChatConversationWebView';
 import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
@@ -206,7 +206,7 @@ export function SubagentSessionScreen() {
                     }
                     if (intent.kind === 'not-found') {
                         // 路径型链接双域探测未命中：用户拍板弹提示，不再静默无动作
-                        AppToast.show(coreT(ChatParts.chatLinkNotFoundMessage(intent.path)));
+                        AppToast.show(coreT(ChatLinkResolver.notFoundMessage(intent.path)));
                         return;
                     }
                     if (intent.kind === 'file') {

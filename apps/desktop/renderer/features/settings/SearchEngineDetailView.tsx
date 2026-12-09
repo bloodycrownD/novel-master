@@ -22,7 +22,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { IpcResult, SearchConfigDto } from "@shared/ipc-types";
 import { coreT } from "@shared/logic/core-i18n";
-import { PRESET_ENGINE_TEMPLATES, SearchParts, type CustomEngineDef, type SearchEngineTemplate } from "@shared/logic/search-engines";
+import { PRESET_ENGINE_TEMPLATES, SearchParts, CurlImport, type CustomEngineDef, type SearchEngineTemplate } from "@shared/logic/search-engines";
 import {
     ipcSearchClearEngineKey,
     ipcSearchCreateCustomEngine,
@@ -502,7 +502,7 @@ export function SearchEngineDetailView({ nav }: { nav: SettingsNavHandle }) {
                             onClick={() => {
                                 // curl 导入：解析失败整体拒绝；成功一次回填方法/端点/请求头（认证头反推三态）
                                 // 与密钥。v3 表单无请求体字段，-d 原文不再预填 defaultBody。
-                                const parsed = SearchParts.parseCurl(curlText);
+                                const parsed = CurlImport.parseCommand(curlText);
                                 if (!parsed.ok) {
                                     toastSettingsError(coreT(parsed.error.message));
                                     return;

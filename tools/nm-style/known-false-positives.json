@@ -1209,6 +1209,38 @@
       "category": "port-impl",
       "reason": "DefaultPromptUsageService 是 PromptUsageService 端口（api/service/tokenizer/port/prompt-usage.port.ts）的实现对象，createRateSampler 体 = `SlidingTokenRate.createSampler()` 与端口其余 9 个成员同款逐字转调——SlidingTokenRate 零件本体住 internal/domain/component/common（不进公开面，公开面只有 model/chat 的 TokenRateSampler type），apps 调用点拿不到该值、无法直呼 g，「调用点直呼 g」的 PASS_THROUGH 修法对端口实现不成立。与 port-impl 条目（createIncrementalTokenCounter）同构：H3 §4-51 采样器工厂从 factory/format 撤出升为服务方法的必然落点形态。",
       "basis": "prompt-usage.port.ts:50 声明；实现 default-prompt-usage.service.ts:74；生产调用 apps/desktop/renderer/hooks/useAgentStreamMetrics.ts:168、apps/mobile/src/lib/service/chat/session-stream-unit.ts:390。"
+    },
+    {
+      "file": "packages/core/src/api/common/chat/attachment-scanner.ts",
+      "symbol": "AttachmentScanner.scanAtPaths",
+      "rule": "hygiene",
+      "verdict": "INLINE_CANDIDATE",
+      "reason": "纯收敛搬迁（2026-12-09 纯函数进 common）：零件文件从 internal 平移进 api/common 后，hygiene 键随路径新增；verdict（INLINE_CANDIDATE / PASS_THROUGH）在旧路径即存在——消费面零变化（同一批 apps/internal 调用方），非本次改动引入的新增阻断项。",
+      "basis": "生产单点调用（api/service/chat 的 composer-scan.service.scanAttachments 拼 scanAtPaths + scanSkills），与 scanSkills 成对；内联会把扫描拼装顺序拆散到调用方。旧路径（internal/domain/component/chat/attachment/attachment-scanner.ts）同键同 verdict，实证：nm-style check 对 HEAD 版本文件在 in-scope 探针目录复跑得出同两条。"
+    },
+    {
+      "file": "packages/core/src/api/common/chat/attachment-scanner.ts",
+      "symbol": "AttachmentScanner.scanSkills",
+      "rule": "hygiene",
+      "verdict": "INLINE_CANDIDATE",
+      "reason": "纯收敛搬迁（2026-12-09 纯函数进 common）：零件文件从 internal 平移进 api/common 后，hygiene 键随路径新增；verdict（INLINE_CANDIDATE / PASS_THROUGH）在旧路径即存在——消费面零变化（同一批 apps/internal 调用方），非本次改动引入的新增阻断项。",
+      "basis": "同 scanAtPaths 成对条目（composer-scan.service.scanAttachments 的另一半）；旧路径同 verdict。"
+    },
+    {
+      "file": "packages/core/src/api/common/chat/message-body-text.ts",
+      "symbol": "MessageBodyText.formatForCliPreview",
+      "rule": "hygiene",
+      "verdict": "INLINE_CANDIDATE",
+      "reason": "纯收敛搬迁（2026-12-09 纯函数进 common）：零件文件从 internal 平移进 api/common 后，hygiene 键随路径新增；verdict（INLINE_CANDIDATE / PASS_THROUGH）在旧路径即存在——消费面零变化（同一批 apps/internal 调用方），非本次改动引入的新增阻断项。",
+      "basis": "生产单点调用（internal render-prompt.manager 的 cli 预览路径）；本体与消费者零改动，旧路径同 verdict。"
+    },
+    {
+      "file": "packages/core/src/api/common/chat/resolve-chat-link-target.ts",
+      "symbol": "ChatLinkResolver.isHttp",
+      "rule": "hygiene",
+      "verdict": "PASS_THROUGH",
+      "reason": "纯收敛搬迁（2026-12-09 纯函数进 common）：零件文件从 internal 平移进 api/common 后，hygiene 键随路径新增；verdict（INLINE_CANDIDATE / PASS_THROUGH）在旧路径即存在——消费面零变化（同一批 apps/internal 调用方），非本次改动引入的新增阻断项。",
+      "basis": "chat 域对外语义门（桌面 main.ts 的 will-navigate 拦截与双端链接路由都经它判 http 外跳）；底层 isHttpUrl 是 Path 工具，域包装承载「聊天链接语义」边界。旧路径同 verdict。"
     }
   ],
   "suppressPrefixes": [],

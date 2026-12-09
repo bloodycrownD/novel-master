@@ -8,7 +8,7 @@ import { z } from "zod";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { AgentPromptLayoutWire } from "@/internal/domain/model/prompt/agent-prompt-layout-wire.js";
-import { AgentPromptLayoutValidate } from "@/internal/domain/model/prompt/validate-agent-prompt-layout.js";
+import { AgentPromptLayoutValidate } from "@/api/common/prompt/validate-agent-prompt-layout.js";
 import { AgentPromptLayoutNormalize } from "@/internal/domain/model/prompt/normalize-agent-prompt-layout.js";
 import { AgentDefinitionPreprocess } from "./agent-definition-preprocess.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";

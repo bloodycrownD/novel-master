@@ -7,7 +7,7 @@ import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import {  userVfsUnifiedToolTurnFlag  } from "@/internal/infra/config/user-vfs-unified-tool-turn.js";
 import {  AppErrorOps  } from "@/api/common/errors/app-error.js";
 import {  AgentTurnService, type AgentTurnRuntimePort  } from "@/api/service/agent/impl/run-agent-turn.service.js";
-import {  AttachmentScanner  } from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
+import {  AttachmentScanner  } from "@/api/common/chat/attachment-scanner.js";
 import type { ComposerDraftTokenRange } from "@/api/model/chat/composer-draft.schema.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 import {  tCore  } from "../../helpers/core-i18n.js";

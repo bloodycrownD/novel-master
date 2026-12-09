@@ -31,6 +31,7 @@ import { userVfsUnifiedToolTurnFlag } from "@novel-master/core/common";
 import { AppError, AppErrorOps, Result } from "@novel-master/core/common";
 import { Path, assert } from "@novel-master/core/common";
 
+import { VfsZipArchive, VfsZipPath } from "@novel-master/core/common";
 import { VfsParts, type BatchApplyReport, type BatchIngestRawEntry, type BatchIngestWriter, type VfsService } from "@novel-master/core/service/vfs";
 import { VfsRoots } from "@novel-master/core/model/vfs";
 import { BrowserWindow, dialog } from "electron";
@@ -398,17 +399,17 @@ export const Vfs = {
             const rt = built.value;
             // 原 exportVfsZipWithDialog 内联：导出 VFS 子树为 ZIP，默认名 = 覆盖名（fileName）
             // > 子目录末段 > 根目录项目名 > 备用名；仅作保存框默认值，用户可改。
-            const directoryPathResult = VfsParts.resolveZipDirectoryPath(req.directoryPath);
+            const directoryPathResult = VfsZipPath.resolveDirectoryPath(req.directoryPath);
             if (!directoryPathResult.ok)
                 return IpcResults.err(FormatIpcError.format(directoryPathResult.error));
             const directoryPath = directoryPathResult.value;
             const exported = await rt.vfsIo().export({ format: "zip", path: directoryPath });
             if (!exported.ok) return IpcResults.err(FormatIpcError.format(exported.error));
             const bytes = exported.value;
-            const archiveCheck = VfsParts.assertZipArchive(bytes, "magic");
+            const archiveCheck = VfsZipArchive.assert(bytes, "magic");
             if (!archiveCheck.ok) return IpcResults.err(FormatIpcError.format(archiveCheck.error));
 
-            const base = VfsParts.zipBaseNameFromPath(directoryPath);
+            const base = VfsZipPath.baseNameFromPath(directoryPath);
             // 项目根（/projects/{pid} 精确两层）按项目名命名——末段是 pid 编号，
             // 直接取末段会导出成一串 uuid；只有真有可读末段的子目录才取末段。
             // 反推下沉核心层并保持「精确等于项目根」口径：项目根之下的子树不走项目名。

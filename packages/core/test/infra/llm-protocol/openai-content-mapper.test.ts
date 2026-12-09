@@ -3,7 +3,7 @@ import {  describe, it  } from "node:test";
 import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import {  OpenAiMapper  } from "../../../src/internal/domain/repo/llm/openai-content-mapper.js";
-import {  ThinkingContext  } from "../../../src/internal/domain/manager/prompt/apply-thinking-context-for-llm.manager.js";
+import {  ThinkingContext  } from "@/api/common/prompt/apply-thinking-context-for-llm.manager.js";
 
 // 六期签名适配：两个 mapper 返回 Result，本地同名 wrapper 拆包（失败原样抛出
 // AppError，assert.throws 用例语义不变），调用点与断言语义零改动。

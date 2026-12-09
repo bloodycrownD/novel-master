@@ -17,7 +17,7 @@ import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
-import {  VfsErrorForUser  } from "../../src/internal/domain/component/vfs/format-vfs-error-for-user.js";
+import {  VfsErrorForUser  } from "@/api/common/vfs/format-vfs-error-for-user.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { VfsContentStore } from "../../src/internal/domain/repo/vfs/port/vfs-content-store.port.js";

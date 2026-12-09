@@ -13,11 +13,11 @@ export type { DbSyncPort } from "./ports/db-sync.port.js";
 export {
     CloudSyncStatusParser,
     EMPTY_CLOUD_SYNC_STATUS,
-} from "./model/cloud-sync-status.js";
+} from "@/api/common/cloud-sync/cloud-sync-status.js";
 export type {
     CloudSyncLock,
     CloudSyncStatus,
-} from "./model/cloud-sync-status.js";
+} from "@/api/common/cloud-sync/cloud-sync-status.js";
 export type { CloudSyncConfigInput } from "./model/cloud-sync-config.js";
 
 export {

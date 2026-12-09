@@ -5,7 +5,7 @@ import type {Result} from '@novel-master/core/common';
 import {AppError} from '@novel-master/core/common';
 import {useCallback, useRef} from 'react';
 import Clipboard from '@react-native-clipboard/clipboard';
-import {ChatPresentationService} from '@novel-master/core/service/chat';
+import {RollbackConfirmView} from '@novel-master/core/common';
 import {type ChatMessageData} from '@novel-master/core/model/chat';
 import {ChatParts} from '@novel-master/core/service/chat';
 
@@ -256,7 +256,7 @@ export function useChatTabMessageActions({
                 const onRollbackFailure = (error: unknown): void => {
                     if (!options?.skipVfsReconcile && !options?.revisionHeadBackfill && runtime.messageCheckpoint.isRevisionBackfillRequired(error)) {
                         const missingPaths = runtime.messageCheckpoint.readRevisionBackfillMissingPaths(error);
-                        void AppConfirm.confirm({title: coreT({key: "ui.chat.snapshot_missing"}), message: chatTranslator(ChatPresentationService.rollbackConfirm(mode, 'backfill', {missingPaths})), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.chat.rollback_continue"}), danger: true}}).then(picked => {
+                        void AppConfirm.confirm({title: coreT({key: "ui.chat.snapshot_missing"}), message: chatTranslator(RollbackConfirmView.descriptor(mode, 'backfill', {missingPaths})), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.chat.rollback_continue"}), danger: true}}).then(picked => {
                             if (picked !== 'confirm') {
                                 return;
                             }
@@ -270,7 +270,7 @@ export function useChatTabMessageActions({
                     }
                     if (!options?.skipVfsReconcile && runtime.messageCheckpoint.isVfsDegradable(error)) {
                         const errorMessage = FormatError.format(error);
-                        const confirmMessage = chatTranslator(ChatPresentationService.rollbackConfirm(mode, 'degraded'));
+                        const confirmMessage = chatTranslator(RollbackConfirmView.descriptor(mode, 'degraded'));
                         void AppConfirm.confirm({title: coreT({key: "ui.chat.workspace_restore_fail_title"}), message: `${errorMessage}\n\n${confirmMessage}`, cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.chat.rollback_degraded_title"}), danger: true}}).then(picked => {
                             if (picked !== 'confirm') {
                                 return;
@@ -342,7 +342,7 @@ export function useChatTabMessageActions({
                 }
             };
 
-            void AppConfirm.confirm({title: coreT({key: "ui.chat.rollback_confirm_title"}), message: chatTranslator(ChatPresentationService.rollbackConfirm(mode, 'primary')), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.transcript.menu.rollback"}), danger: true}}).then(picked => {
+            void AppConfirm.confirm({title: coreT({key: "ui.chat.rollback_confirm_title"}), message: chatTranslator(RollbackConfirmView.descriptor(mode, 'primary')), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.transcript.menu.rollback"}), danger: true}}).then(picked => {
                 if (picked !== 'confirm') {
                     return;
                 }

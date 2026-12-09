@@ -1,11 +1,12 @@
 /**
  * Agent registry CRUD IPC handlers.
  */
-import { agentRulesService } from "@novel-master/core/service/agent";
+import { AgentYamlCodec, BuiltinToolProbe } from "@novel-master/core/common";
 import { Errors } from "@novel-master/core/common";
 import { Result } from "@novel-master/core/common";
 import * as configForms from "../../../../shared/config-forms/agent.js";
-import { agentStoredConfigService } from "@novel-master/core/service/agent";
+import { agentRulesService } from "@novel-master/core/service/agent";
+import { AgentDefinitionWire } from "@novel-master/core/common";
 import type {
     AgentRegistryCreateBlankRequest,
     AgentRegistryDeleteRequest,
@@ -76,7 +77,7 @@ export const AgentRegistry = {
                     },
                 };
             }
-            const health = StoredConfigHealthMapper.toDto(agentStoredConfigService.storedConfigHealth(raw));
+            const health = StoredConfigHealthMapper.toDto(AgentDefinitionWire.assess(raw));
             return { ok: true, data: { ...health, wire: raw } };
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
@@ -90,7 +91,7 @@ export const AgentRegistry = {
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
             const def = req.definition as Parameters<typeof rt.agentRegistry.upsert>[1];
-            const opts = { registeredToolNames: agentRulesService.builtinToolNames() };
+            const opts = { registeredToolNames: BuiltinToolProbe.registry().list() };
             return IpcResults.from(await rt.agentRegistry.upsert(req.agentId, def, opts));
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
@@ -104,7 +105,7 @@ export const AgentRegistry = {
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
             const patch = req.patch as Parameters<typeof rt.agentRegistry.update>[1];
-            const opts = { registeredToolNames: agentRulesService.builtinToolNames() };
+            const opts = { registeredToolNames: BuiltinToolProbe.registry().list() };
             const updated = await rt.agentRegistry.update(req.agentId, patch, opts);
             if (!updated.ok) return IpcResults.err(FormatIpcError.format(updated.error));
             return { ok: true, data: undefined };
@@ -150,7 +151,7 @@ export const AgentRegistry = {
                 runtime: { maxSteps: 20 },
                 prompts: configForms.layoutFromFormInput(defaultPrompts),
             };
-            const opts = { registeredToolNames: agentRulesService.builtinToolNames() };
+            const opts = { registeredToolNames: BuiltinToolProbe.registry().list() };
             const saved = await rt.agentRegistry.upsert(agentId, definition, opts);
             if (!saved.ok) return { ok: false, error: FormatIpcError.format(saved.error) };
             return { ok: true, data: { agentId } };
@@ -168,7 +169,7 @@ export const AgentRegistry = {
             const def = await rt.agentRegistry.get(undefined, req.agentId);
             // registry 已知失败就地短路（与本 handler 上方 built 短路同款），未知异常仍由 catch 兜。
             if (!def.ok) return { ok: false, error: FormatIpcError.format(def.error) };
-            const encoded = agentRulesService.encodeYaml(def.value);
+            const encoded = AgentYamlCodec.encode(def.value);
             if (!encoded.ok) return { ok: false, error: FormatIpcError.format(encoded.error) };
             const result = await YamlShared.exportWithDialog(encoded.value, `${req.agentId}.agent.yaml`, BrowserWindow.getFocusedWindow());
             return { ok: true, data: result };
@@ -189,10 +190,10 @@ export const AgentRegistry = {
             // nm-style: keep-closure — 单调用点 + importWithDialog consume 契约要求 yaml 末参回调形态，提升后一行 wrapper 不可免，收益为负。
             const importAgentFromYaml = async (yaml: string) => {
                 try {
-                    const defR = agentRulesService.decodeYaml(yaml);
+                    const defR = AgentYamlCodec.decode(yaml);
                     if (!defR.ok) return Result.err(Errors.normalizeYaml(defR.error, "Agent YAML 无效"));
                     const def = defR.value;
-                    const toolNames = agentRulesService.builtinToolNames();
+                    const toolNames = BuiltinToolProbe.registry().list();
                     const validation = await agentRulesService.validateDefinition(def, { registeredToolNames: toolNames });
                     if (!validation.ok) return Result.err(Errors.normalizeYaml(validation.error, "Agent YAML 无效"));
                     const saved = await rt.agentRegistry.upsert(req.agentId, def, { registeredToolNames: toolNames });

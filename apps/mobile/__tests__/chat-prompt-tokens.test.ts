@@ -67,7 +67,7 @@ jest.mock('@novel-master/core/factory', () => ({
         }),
     }),
 }));
-// prompt 六零件归位（§4-70~75）：被测服务的正文提取改走 PromptService.extractBodyText
+// prompt 六零件归位（§4-70~75）：被测服务的正文提取改走 MessageBodyText.fromBlocks
 // 转调（fallback 计数吃真实提取的文本），原 MessageBodyText.fromBlocks 桩随直连
 // 退役一并撤除——出口 mock 块已无桩可立，整体删除保持真实实现。
 jest.mock('@/lib/service/chat/impl/session-prompt-input.service', () => {

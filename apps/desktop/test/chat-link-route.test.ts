@@ -111,8 +111,8 @@ test("T-L6 源码契约: main.ts 挂 will-navigate + setWindowOpenHandler + open
     assert.ok(src.includes("shell.openExternal"));
     // MF-2：dev 放行 vite full-reload（拦截会拦死 location.reload 触发的导航）
     assert.ok(src.includes("isDev && url.startsWith(DEV_SERVER_URL)"));
-    // MF-4：http(s) 判定经 core 单源 isHttpUrl（ChatParts.isHttpChatLink 转调），不再内联正则
-    assert.ok(src.includes('ChatParts.isHttpChatLink(url)'));
+    // MF-4：http(s) 判定经 core 单源 isHttpUrl（ChatLinkResolver.isHttp 转调），不再内联正则
+    assert.ok(src.includes('ChatLinkResolver.isHttp(url)'));
     assert.ok(!src.includes('/^https?:'));
 });
 
@@ -149,10 +149,10 @@ test("T-L6 源码契约: MessageList 正文与流式尾巴均透传 onLinkClick�
     assert.ok(shell.includes("ipcAppOpenExternal(action.url)"));
     assert.ok(shell.includes("openChatWorkspacePreview(action.path)"));
     // not-found：全部候选根未命中弹「{省略路径} 不存在」提示（用户拍板，不再静默无动作；
-    // 文案经 ChatParts.chatLinkNotFoundMessage 出翻译描述符，coreT 解包后进 toast）
+    // 文案经 ChatLinkResolver.notFoundMessage 出翻译描述符，coreT 解包后进 toast）
     assert.ok(
         shell.includes(
-            "showToast(coreT(ChatParts.chatLinkNotFoundMessage(action.path)))",
+            "showToast(coreT(ChatLinkResolver.notFoundMessage(action.path)))",
         ),
     );
 });

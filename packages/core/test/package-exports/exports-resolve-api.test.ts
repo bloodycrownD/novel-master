@@ -172,17 +172,17 @@ describe("exports 全键的 dist/api 解析守卫（X4，layer-exports 9 键版�
             "createSessionRunStateService", "SkillsServiceFactory",
             "SmartSortRuleServiceFactory", "WorkplaceServiceFactory",
             // —— layer-exports 新增域段转出件 ——
-            // BuiltinTools 已收回核心不再转出（§4-07，装配走 agentRulesService.builtinToolNames /
+            // BuiltinTools 已收回核心不再转出（§4-07，名单探针装配走 @novel-master/core/common 的 BuiltinToolProbe /
             // resolveToolRegistry 内部内置表装配）；ToolRegistryFactory / ToolRegistry 同批归位撤出本桶；
             // vfs 内部件不转出，装配入口 VfsRuntimeFactory（§4-92）；计数器工厂已归位（构造走 service/tokenizer 的
-            // PromptUsageService.createIncrementalTokenCounter 方法，类型走 model/tokenizer），不在本桶。
+            // @novel-master/core/common 的 IncrementalTokenCounter.create，类型走 model/tokenizer），不在本桶。
             // AbortScopeFactory 已归位 @novel-master/core/common（apps 业务 service/ipc 消费），不在本桶。
             "AbortRegistryFactory",
             // ToolResultBlock 已归位：apps 的 tool_result 成败判定改调 ChatPresentationService.resolveOk（service/chat），不在本桶。
             "SearchConfigFactory",
             "McpConfigStoreFactory", "McpConnectionManagerFactory", "McpOAuthFactory",
             "VfsRuntimeFactory",
-            // 速率滑窗采样器工厂已归位：apps 改调 PromptUsageService.createRateSampler（service/tokenizer），不在本桶。
+            // 速率滑窗采样器工厂已改 @novel-master/core/common 直接导出（SlidingTokenRate.createSampler），不在本桶。
             "SkspFactory",
         ];
         for (const sym of factorySymbols) {

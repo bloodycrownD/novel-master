@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
-import {  MessageBodyText  } from "../../src/internal/domain/component/chat/content/message-body-text.js";
+import {  MessageBodyText  } from "@/api/common/chat/message-body-text.js";
 import {  ChatMessage  } from "../../src/internal/domain/component/chat/message/chat-message.js";
 import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
 import {  UserMessageFormatter  } from "../../src/internal/domain/component/chat/prompt/user-message-formatter.js";

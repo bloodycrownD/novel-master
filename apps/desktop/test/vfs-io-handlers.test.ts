@@ -25,7 +25,7 @@ import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { Vfs } from "../src/main/ipc/handlers/vfs.js";
 import { VfsZipService } from "../src/main/services/vfs-zip.service.js";
-import { VfsParts } from "@novel-master/core/service/vfs";
+import { VfsZipArchive } from "@novel-master/core/common";
 import { VfsZipBuild, VfsZipParse } from "./core-shim.js";
 import { userVfsUnifiedToolTurnFlag } from "@novel-master/core/common";
 import {
@@ -116,7 +116,7 @@ describe("T-D2/T-D3 VFS IO 链路经 vfsIo() 行为不变", () => {
         assert.equal(exported.data, "saved");
 
         const bytes = new Uint8Array(await readFile(exportTarget));
-        assert.equal(VfsParts.assertZipArchive(bytes, "magic").ok, true);
+        assert.equal(VfsZipArchive.assert(bytes, "magic").ok, true);
         const parsed = VfsZipParse.parse(bytes);
         assert.ok(parsed.ok, "导出字节应为合法 zip");
         const fileEntry = [...parsed.value.entries()].find(([name]) => name.includes("包内文件.txt"));

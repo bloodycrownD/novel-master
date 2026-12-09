@@ -4,7 +4,7 @@ import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import type { Result } from "../../src/api/common/errors/either.js";
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  SerializationDecode  } from "@/api/common/serialization/decode.js";
-import {  AgentPromptLayoutValidate  } from "../../src/internal/domain/model/prompt/validate-agent-prompt-layout.js";
+import {  AgentPromptLayoutValidate  } from "@/api/common/prompt/validate-agent-prompt-layout.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 import type { AppError } from "../../src/api/common/errors/app-error.js";
 

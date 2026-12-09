@@ -21,7 +21,7 @@ const coreDistSmokeFiles = [
   'api/model/workplace/default-dir-rule.js',
   'internal/domain/component/tokenizer/resolve-context-window.js',
   'internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js',
-  'internal/domain/component/tokenizer/count-openai-style-message.js',
+  'api/common/tokenizer/count-openai-style-message.js',
   'internal/domain/repo/tokenizer/prompt-whole-cache.js',
   'internal/domain/repo/tokenizer/token-chunk-cache.js',
   'internal/infra/tokenizer/encoding-registry.js',

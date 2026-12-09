@@ -1,7 +1,8 @@
 /**
- * Agent 域规则零件服务端口：定义校验 / YAML 编解码 / 工具名单过滤 /
- * run 解析语义 / 项目解析与进程内活动计数（layer-exports-plan §3.2 agent 行
- * H1 §4-11~16）。零件本体住 internal，经本端口同名方法转调，不再从出口转出。
+ * Agent 域规则零件服务端口：定义校验 / 工具策略过滤 / run 解析语义 /
+ * 项目解析与进程内活动计数（layer-exports-plan §3.2 agent 行
+ * H1 §4-11~16）。零件本体住 internal，经本端口同名方法转调，不再从出口转出
+ * （YAML 编解码与内置工具名单探针已改 `@novel-master/core/common` 直接导出）。
  *
  * @module api/service/agent/port/agent-parts.port
  */
@@ -20,18 +21,12 @@ import type { ErrorKey } from "@/api/common/errors/error-codes.js";
 export const AGENT_RUN_RESOLVE_KEYS: ReadonlySet<ErrorKey> = new Set<ErrorKey>(["AGENT_NOT_CONFIGURED", "AGENT_NOT_FOUND", "AGENT_MODEL_NOT_SET", "AGENT_REFERENCED_NOT_FOUND"]);
 
 /**
- * Agent 规则零件服务契约：对校验器 / 编解码器 / 工具过滤 / run 与项目
- * 解析器的逐字转调；错误码与 Result 通道与原零件一致。
+ * Agent 规则零件服务契约：对校验器 / 工具过滤 / run 与项目解析器的逐字转调；
+ * 错误码与 Result 通道与原零件一致。
  */
 export interface AgentRulesService {
     /** 写入门禁校验（AGENT_INVALID_SCHEMA / AGENT_INVALID_TOOL_POLICY / AGENT_INVALID_MODEL）。 */
     validateDefinition(def: AgentDefinition, options?: ValidateAgentDefinitionOptions): Promise<Result<void, AgentValidationError>>;
-    /** Agent 定义编码为 YAML wire（wire 格式不变）。 */
-    encodeYaml(def: AgentDefinition): Result<string, AppError>;
-    /** YAML wire 解码为 Agent 定义（schema 校验通道不变）。 */
-    decodeYaml(yaml: string): Result<AgentDefinition, AppError>;
-    /** 内置工具名单探针：装配内置工具表后 list（同序 new ToolRegistry + BuiltinTools.register，名单与顺序不变）。 */
-    builtinToolNames(): string[];
     /** 按 agent 工具策略过滤内置工具 registry（内部默认装配内置表；名单与顺序不变）。 */
     resolveToolRegistry(definition: AgentDefinition, options?: { readonly depth?: number }): ToolRegistry<BuiltinToolContext>;
     /** 从 state 或 registry 回落解析当前 agentId（projectId 缺省只看全局层）。 */

@@ -17,7 +17,7 @@
  */
 
 import {ABORT_KEY} from '@novel-master/core/model/abort';
-import {PromptService} from '@novel-master/core/service/prompt';
+import {MessageBodyText} from '@novel-master/core/common';
 
 import {type PromptUsageService} from '@novel-master/core/service/tokenizer';
 import {createPromptUsage} from '@novel-master/core/factory';
@@ -294,7 +294,7 @@ export const ChatPromptTokenLabel = {
         if (allOutcome.kind !== 'completed') return Result.ok('');
         const all = allOutcome.value;
         const visible = all.filter(m => !m.hidden);
-        const bodyText = PromptService.extractBodyText;
+        const bodyText = MessageBodyText.fromBlocks;
         const lines = visible.map(m => `${m.role}: ${bodyText(m.content.blocks)}`);
         const serialized = lines.join('\n\n');
         const count = await ChatPromptTokenLabel.countFallback(runtime, serialized);

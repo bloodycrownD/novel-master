@@ -9,7 +9,9 @@
  */
 import { useEffect, useState } from "react";
 import {
-    DefaultSkillDocService,
+    SkillZip,
+    SkillFrontMatterValues,
+    NewSkillDoc,
     validateSkillName,
     type SkillZipPreview,
 } from "@shared/logic/skills";
@@ -96,7 +98,7 @@ export function NewSkillModal({
             if (pickRes.data == null) {
                 return;
             }
-            const previewResult = DefaultSkillDocService.previewZip(pickRes.data);
+            const previewResult = SkillZip.preview(pickRes.data);
             if (!previewResult.ok) {
                 setError(previewResult.error.message);
                 return;
@@ -191,7 +193,7 @@ export function NewSkillModal({
                         domain,
                         ...(domain === "project" ? { projectId } : {}),
                         name: trimmedName,
-                        content: DefaultSkillDocService.readFrontMatterValues(imported.preview.skillMd!, {
+                        content: SkillFrontMatterValues.rewrite(imported.preview.skillMd!, {
                             name: trimmedName,
                             description: trimmedDesc,
                         }),
@@ -206,7 +208,7 @@ export function NewSkillModal({
                     domain,
                     ...(domain === "project" ? { projectId } : {}),
                     name: trimmedName,
-                    content: DefaultSkillDocService.buildNewDoc(trimmedName, trimmedDesc),
+                    content: NewSkillDoc.build(trimmedName, trimmedDesc),
                 });
                 if (!res.ok) {
                     setError(res.error.message);

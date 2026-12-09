@@ -4,7 +4,7 @@
 import { app, BrowserWindow, nativeImage, shell, type WebContents } from "electron";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ChatParts } from "@novel-master/core/service/chat";
+import { ChatLinkResolver } from "@novel-master/core/common";
 import { LogFactory } from "@novel-master/core/common";
 import { DesktopLogSink } from "./log/desktop-log-sink.js";
 import { DesktopDb } from "./runtime/desktop-runtime-singleton.js";
@@ -126,12 +126,12 @@ function createMainWindow(): BrowserWindow {
             return; // dev：vite full-reload 放行
         }
         event.preventDefault();
-        if (ChatParts.isHttpChatLink(url)) {
+        if (ChatLinkResolver.isHttp(url)) {
             void shell.openExternal(url).catch(() => undefined);
         }
     });
     window.webContents.setWindowOpenHandler(({ url }) => {
-        if (ChatParts.isHttpChatLink(url)) {
+        if (ChatLinkResolver.isHttp(url)) {
             void shell.openExternal(url).catch(() => undefined);
         }
         return { action: "deny" };

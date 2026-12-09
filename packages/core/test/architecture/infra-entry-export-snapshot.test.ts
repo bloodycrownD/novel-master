@@ -73,6 +73,10 @@ const INFRA_ENTRY_PRE_CONTRACT: Record<string, string[]> = {
  * common 单出口的具名导出全集 AST 锁（layer-exports 后 errors/log/i18n/事件/开关/
  * Serialization/SQL 模板/AbortError 并入）。runtime 快照（T-L9）锁不住类型导出，
  * 本清单逐符号锁死含类型在内的全面——原 `./log` 锚的 6 符号是其子集，强度只增不减。
+ * 2026-12-09 纯函数收敛第二轮新增 40 符号：agent / chat / tool / prompt / search /
+ * skills / smart-sort-rule / tokenizer / vfs / cloud-sync 十域纯零件（原服务端口的
+ * 纯函数成员改直接导出，零件本体随 api 定义住 ./agent/ 等子目录），apps 生产消费
+ * 实证后随 barrel 出。
  * 47 符号（2026-12-09 随 core-common-merge / internal-symbol-homing 换底）：update-check
  * 全家（UpdateCheck / UpdateCheckData / FetchFn）与 SqliteBackupHeader、
  * userVfsUnifiedToolTurnFlag 按 layer-exports-plan §3.1 表格拍板「cmn 新增转出」随
@@ -85,6 +89,46 @@ const COMMON_FACE_CONTRACT: Record<string, string[]> = {
         "AppError",
         "AppErrorOps",
         "AssertionError",
+        "AGENT_LIST_LABELS",
+        "AgentDefinitionWire",
+        "AgentPromptLayoutValidate",
+        "AgentYamlCodec",
+        "AttachmentScanner",
+        "BuiltinToolProbe",
+        "ChatLinkResolver",
+        "ChunkCount",
+        "CloudSyncStatusParser",
+        "ComposerSendIntent",
+        "ComposerSendIntentInput",
+        "ComposerSendPolicy",
+        "CurlImport",
+        "DefaultAgentDefinition",
+        "EntryNameValidator",
+        "IncrementalTokenCounter",
+        "MessageBodyText",
+        "MessageMetadata",
+        "NewSkillDoc",
+        "OpenAiStyleMessageCount",
+        "PatternInput",
+        "RollbackConfirmView",
+        "SkillDocBodyVariant",
+        "SkillFrontMatterValues",
+        "SkillToolRefResolver",
+        "SkillZip",
+        "SkillZipPreview",
+        "SkillZipPreviewError",
+        "SlidingTokenRate",
+        "SmartSortHighlight",
+        "SmartSortPattern",
+        "STORED_CONFIG_LABELS",
+        "StoredConfigLabels",
+        "ThinkingContext",
+        "VfsErrorForUser",
+        "VfsToolFilePath",
+        "VfsZipArchive",
+        "VfsZipPath",
+        "composerAtPath",
+        "composerChips",
         "CORE_CATALOGS",
         "Coerce",
         "Concurrency",
@@ -143,7 +187,7 @@ const MOVED_TREES = new Set(["domain", "infra", "bootstrap", "generated", "commo
 const INFRA_ENTRY_CONTRACT_SNAPSHOT: Record<string, string[]> = {
     // 原 ./tokenizer + ./nmtp 两键的收敛契约，layer-exports 后计数契约与驱动注册面
     // 并入 ./driver/nmtp（数据契约 3 型走 model/tokenizer、读口 6 件走 service/tokenizer、
-    // 增量计数器构造走 service/tokenizer 的 PromptUsageService.createIncrementalTokenCounter
+    // 增量计数器构造走 @novel-master/core/common 的 IncrementalTokenCounter.create
     // 方法、类型走 model/tokenizer——那些出口的 runtime 面由 T-L9 快照守）。
     "./driver/nmtp": [
         "CHARACTERS_PER_TOKEN_RATIO",

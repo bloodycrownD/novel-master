@@ -1,7 +1,8 @@
 /**
  * Message block parsing and tool_use / tool_result pairing for chat UI.
  */
-import { ChatParts, ChatPresentationService } from "@shared/logic/chat";
+import { SkillToolRefResolver, VfsToolFilePath } from "@shared/logic/chat";
+import { ChatPresentationService } from "@shared/logic/chat";
 import type { ChatMessageDto, ContentBlockDto } from "@shared/ipc-types";
 
 type ToolCallStatus = "success" | "error" | "pending" | "interrupted";
@@ -105,7 +106,7 @@ function isTurnToolExecutingWith(assistant: ChatMessageDto, context: ToolPairing
 
 /** 解析工具卡片对应的 VFS 文件路径；不可打开时返回 undefined。 */
 export function vfsToolFilePath(tool: ToolCallView): string | undefined {
-    return ChatParts.resolveVfsToolFilePath(tool.name, tool.input);
+    return VfsToolFilePath.resolve(tool.name, tool.input);
 }
 
 /**
@@ -115,7 +116,7 @@ export function vfsToolFilePath(tool: ToolCallView): string | undefined {
  */
 export function skillToolRef(tool: ToolCallView, projectId?: string): ToolCallView["skillRef"] {
     if (tool.skillRef != null) return tool.skillRef;
-    return ChatParts.parseSkillToolRef(tool.name, tool.input, projectId);
+    return SkillToolRefResolver.fromInput(tool.name, tool.input, projectId);
 }
 
 // nm-style: keep-public — 消息 → 列表项的视图组装入口；MessageList 只负责渲染，解析与工具配对语义不归调用方

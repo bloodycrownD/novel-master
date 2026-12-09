@@ -33,8 +33,8 @@
  * @module lib/logic/chat/stream-token-estimator
  */
 
-import {createPromptUsage} from '@novel-master/core/factory';
-import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
+import {IncrementalTokenCounter} from '@novel-master/core/common';
+import type {IncrementalTokenCounter as IncrementalTokenCounterContract} from '@novel-master/core/model/tokenizer';
 import type {StreamTokenModelHintRuntime} from '@/lib/model/chat/stream-token-estimator';
 
 export type {StreamTokenModelHintRuntime} from '@/lib/model/chat/stream-token-estimator';
@@ -71,13 +71,13 @@ export const StreamTokenEstimator = {
    * `Encoding.resolveWithFallback`（本文件删自抄查表，tokenizer-convergence）。
    */
     // nm-style: keep-public — stream-token-estimator.test.ts 直接 import 多用例断言（null 回退/计数口径），测试锁名
-    create: (options?: {readonly vendorModelId?: string | null | undefined}): IncrementalTokenCounter | null => {
+    create: (options?: {readonly vendorModelId?: string | null | undefined}): IncrementalTokenCounterContract | null => {
         const encoding = EncodingCache.get(Encoding.resolveWithFallback(options?.vendorModelId ?? ''));
         if (encoding == null) {
             return null;
         }
-        return createPromptUsage().createIncrementalTokenCounter({
-            encode: text => encoding.encode(text).length,
+        return IncrementalTokenCounter.create({
+            encode: (text: string) => encoding.encode(text).length,
         });
     },
 
@@ -158,7 +158,7 @@ export const StreamTokenEstimator = {
    * 跳变、污染速率窗口）；要换编码只能等下一个 run。
    */
     // nm-style: keep-public — stream-token-estimator.test.ts 直接 import 断言 hint 缓存/TTL 语义，测试锁名
-    createForSession: (runtime: StreamTokenModelHintRuntime, sessionId: string): IncrementalTokenCounter | null => {
+    createForSession: (runtime: StreamTokenModelHintRuntime, sessionId: string): IncrementalTokenCounterContract | null => {
         // 读会话级 vendor model id（命中即返；未解析或已过期返回 undefined）。
         // **过期即淘汰**：判定过期时直接 `delete`，让 prime 的 `has` 早退守卫放行、
         // 重新解析一次；条目留在 map 里会让 prime 被 `has()` 挡死、该会话此后永久

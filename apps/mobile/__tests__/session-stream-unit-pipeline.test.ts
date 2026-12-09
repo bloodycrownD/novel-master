@@ -19,13 +19,13 @@
  */
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import {EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_AGENT_STREAM_THINKING_DELTA, EVENT_AGENT_STREAM_USAGE, EVENT_SUBAGENT_CHILD_SESSION_CREATED} from '@novel-master/core/model/events';
-import {SimpleEventBus} from '@novel-master/core/common';
+import {IncrementalTokenCounter, SimpleEventBus} from '@novel-master/core/common';
 import {agentActivity} from '@/lib/manager/agent-activity';
 import {HeuristicTokenCounter} from '../test-utils/core-shim';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import type {SessionStreamWebviewHandle} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 import {createPromptUsage} from '@novel-master/core/factory';
-import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
+import type {IncrementalTokenCounter as IncrementalTokenCounterContract} from '@novel-master/core/model/tokenizer';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
 
 /** 与单元实现同值的 ingress 合并窗口（32ms）。 */
@@ -50,7 +50,7 @@ function createHarness(options?: {
     readonly settledGraceMs?: number;
     readonly tokenEstimatorFactory?: (
         sessionId: string,
-    ) => IncrementalTokenCounter | null;
+    ) => IncrementalTokenCounterContract | null;
 }) {
     const eventBus = new SimpleEventBus();
     const abortRegistry = {
@@ -1157,7 +1157,7 @@ describe('token 化指标（T-M5/T-M7）', () => {
     it('②注入估算器：token 由估算器给出（非字符折算），usage 重锚后增量继续叠加', () => {
         // 假估算器：1 字符 = 1 token（与 ceil(chars/3.35) 可区分）；每条通道
         // 一条独立实例（正文/思考分别累计）。
-        const createFakeEstimator = (): IncrementalTokenCounter => {
+        const createFakeEstimator = (): IncrementalTokenCounterContract => {
             let text = '';
             return {
                 push(delta: string) {
@@ -1352,7 +1352,7 @@ describe('token 化指标（T-M5/T-M7）', () => {
         // 足够长的段落让该段跨过固化阈值进入固化路径。
         const h = createHarness({
             tokenEstimatorFactory: () =>
-                createPromptUsage().createIncrementalTokenCounter({
+                IncrementalTokenCounter.create({
                     encode: text => {
                         if (text.includes('§')) {
                             throw new Error('special token text');
@@ -1390,7 +1390,7 @@ describe('token 化指标（T-M5/T-M7）', () => {
     it('C-1: 构造时不同步建估算器——水合单元零次，真实 run 在 begin() 建两次', () => {
         // 首建 tiktoken 编码表 180–420ms。放在构造函数里的话，「启动水合 / 子
         // 会话懒建」这类**根本不会发起 run** 的路径也要白付一次启动卡顿。
-        const factory = jest.fn(() => createPromptUsage().createIncrementalTokenCounter({
+        const factory = jest.fn(() => IncrementalTokenCounter.create({
             encode: text => text.length,
         }));
         const h = createHarness({tokenEstimatorFactory: factory});

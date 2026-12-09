@@ -12,7 +12,7 @@ import {  AgentTurnService, type AgentTurnRuntimePort  } from "@/api/service/age
 import {  userVfsUnifiedToolTurnFlag  } from "@/internal/infra/config/user-vfs-unified-tool-turn.js";
 import {  UserMessageFormatter  } from "@/internal/domain/component/chat/prompt/user-message-formatter.js";
 import {  AttachmentXmlCodec  } from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
-import {  AttachmentScanner  } from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
+import {  AttachmentScanner  } from "@/api/common/chat/attachment-scanner.js";
 import {  messageAttachmentSchema, type MessageAttachment  } from "@/api/model/chat/message-attachment.schema.js";
 import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import {  tCore  } from "../../helpers/core-i18n.js";

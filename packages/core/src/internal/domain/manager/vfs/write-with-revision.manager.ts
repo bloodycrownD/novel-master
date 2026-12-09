@@ -14,7 +14,7 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { ParentDirs } from "./ensure-parent-dirs.manager.js";
-import { EntryNameValidator } from "../../component/vfs/validate-entry-name.js";
+import { EntryNameValidator } from "@/api/common/vfs/validate-entry-name.js";
 import { Path } from "@/api/common/path.js";
 import type { VfsRevisionSource } from "../../model/vfs/vfs-revision.js";
 import type { VfsEntryRepository } from "../../repo/vfs/port/vfs-entry.port.js";

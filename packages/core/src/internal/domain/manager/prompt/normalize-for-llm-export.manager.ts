@@ -4,10 +4,10 @@
  * @module domain/manager/prompt/normalize-for-llm-export
  */
 
-import { MessageBodyText } from "../../component/chat/content/message-body-text.js";
+import { MessageBodyText } from "@/api/common/chat/message-body-text.js";
 import { TextBlocks } from "@/api/model/chat/text-blocks.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
-import { MessageMetadata, VFS_SEMANTIC_KINDS } from "../../model/chat/message-metadata.js";
+import { MessageMetadata, VFS_SEMANTIC_KINDS } from "@/api/common/chat/message-metadata.js";
 import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
 
 /** 组装三区边界（相对 `buildPromptLlmInputFromLayout` 的 messages 数组）。 */

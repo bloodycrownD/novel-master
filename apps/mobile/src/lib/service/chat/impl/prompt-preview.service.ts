@@ -5,6 +5,7 @@
 import {agentRulesService} from '@novel-master/core/service/agent';
 import {type AgentDefinition} from '@novel-master/core/model/agent';
 import {PromptService} from '@novel-master/core/service/prompt';
+import {ThinkingContext} from '@novel-master/core/common';
 import {type PromptPreviewTurn, type PromptRenderContext, type PromptSkillIndexEntry} from '@novel-master/core/model/prompt';
 import {Result, AppError} from '@novel-master/core/common';
 import {AssertionError} from '@novel-master/core/common';
@@ -79,7 +80,7 @@ export const PromptPreviewService: PromptPreviewServicePort = {
         const {enabled, protocol, requestThinkingEnabled} = thinking.value;
         // 预览输入 ctx.messages 不含合成消息，但容量 1 判定只看 assistant 消息，
         // 判定代码与 wire 侧同一段，两侧保留集合一致（T-PV2）。
-        const filteredMessages = PromptService.applyThinkingContext(ctx.messages, {
+        const filteredMessages = ThinkingContext.applyForLlm(ctx.messages, {
             enabled,
             protocol,
             retainProtocolMinimum: false,

@@ -6,7 +6,7 @@
  *
  * @module services/vfs-zip
  */
-import { VfsParts } from "@novel-master/core/service/vfs";
+import { VfsZipArchive } from "@novel-master/core/common";
 import { AppError } from "@novel-master/core/common";
 import { Result } from "@novel-master/core/common";
 import { dialog, type BrowserWindow } from "electron";
@@ -26,14 +26,14 @@ export const VfsZipService = {
             return Result.ok(null);
         }
         const bytes = new Uint8Array(await readFile(result.filePaths[0]!));
-        const archiveCheck = VfsParts.assertZipArchive(bytes, "magic");
+        const archiveCheck = VfsZipArchive.assert(bytes, "magic");
         if (!archiveCheck.ok) return Result.err(archiveCheck.error);
         return Result.ok(bytes);
     },
 
     /** 字节直写导入（不弹框）：选文件与确认已在 Renderer 前置完成；targetDir 为绝对路径（六根白名单校验在 core）。 */
     async importBytes(runtime: DesktopNovelMasterRuntime, options: ImportVfsZipBytesOptions): Promise<Result<void, AppError>> {
-        const archiveCheck = VfsParts.assertZipArchive(options.bytes, "magic");
+        const archiveCheck = VfsZipArchive.assert(options.bytes, "magic");
         if (!archiveCheck.ok) return archiveCheck;
         const outcome = await runtime.vfsIo().import({ format: "zip", targetDir: options.directoryPath, bytes: options.bytes, fileName: "", overwriteConfirmed: options.confirmed });
         if (!outcome.ok) return Result.err(outcome.error);

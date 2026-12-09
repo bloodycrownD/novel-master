@@ -22,7 +22,7 @@ import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
 import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
 import {ChatLinkNav} from '@/lib/logic/chat/chat-link-nav';
-import {ChatParts} from '@novel-master/core/service/chat';
+import {ChatLinkResolver} from '@novel-master/core/common';
 import {VfsRoots} from '@novel-master/core/model/vfs';
 import {SessionLifecycleManager} from '@/lib/service/chat/impl/session-lifecycle.service';
 import {Result, AppError} from '@novel-master/core/common';
@@ -757,7 +757,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
                 }
                 if (intent.kind === 'not-found') {
                     // 路径型链接双域探测未命中：用户拍板弹提示，不再静默无动作
-                    AppToast.show(coreT(ChatParts.chatLinkNotFoundMessage(intent.path)));
+                    AppToast.show(coreT(ChatLinkResolver.notFoundMessage(intent.path)));
                 }
             });
         },

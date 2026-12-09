@@ -1,5 +1,5 @@
 /**
- * 工具卡片 VFS 文件路径解析（**权威实现**：core `domain/tool/logic/vfs-tool-file-path.ts`
+ * 工具卡片 VFS 文件路径解析（**权威实现**：core `@novel-master/core/common` 出口的
  * 的 `resolveVfsToolFilePath`；本文件是 WebView bundle 的镜像）。
  *
  * 镜像原因：core 该模块既未在 `packages/core/package.json` 的 exports 里暴露叶子

@@ -11,10 +11,8 @@
  * @module tokenizer-driver-node/impl/approximation-counter
  */
 
+import { ChunkCount } from "@novel-master/core/common";
 import { type TokenCountReading, type TokenCounter } from "@novel-master/core/driver/nmtp";
-import { createPromptUsage } from "@novel-master/core/factory";
-
-const promptUsage = createPromptUsage();
 
 import type { TokenChunkCachePort } from "@novel-master/core/driver/nmtp";
 import { EncodingCache } from "./encoding-cache.js";
@@ -26,6 +24,6 @@ export class ApproximationCounter implements TokenCounter {
     constructor(private readonly chunks?: TokenChunkCachePort) {}
 
     async countText(text: string): Promise<TokenCountReading> {
-        return { tokenCount: promptUsage.countChunksApproximate(text, this.chunks, EncodingCache.getDefault()), estimated: true };
+        return { tokenCount: ChunkCount.approximate(text, this.chunks, EncodingCache.getDefault()), estimated: true };
     }
 }

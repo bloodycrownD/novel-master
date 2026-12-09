@@ -18,72 +18,30 @@ hygiene|WorkplaceManager.listDirRules :: 唯一生产消费是 repo/tool/overflo
 hygiene|items.onParseFailure :: 抽取假阳性：seed-once 前半段抽进 SeedOnceKkv.read 后，调用点 prompt-whole-cache.ts:242 新增 options 字面量的 onParseFailure 箭头成员（object-arrow）；工具按标识符跨文件归因不了「实参成员→形参解构→seed-once-kkv.ts:55 onParseFailure?.() 调用」链，报「生产 0 引用」为假——引用真实存在（seed-once-kkv.ts:55）。同形 items.parse 因同名多定义判 AMBIGUOUS 不阻断，本条因名字唯一落 DEAD 桶。行为由 prompt-whole-cache.test.ts:414（坏行撤销登记重试）钉住。
 signatures|append :: 原位置 api/service/chat/impl/message.service.ts:118（HEAD）。方法体逐字未变（唯一差异是失效挂点注释随裁定一 hide/show 死方法删除同步收窄列举）；参数表四参语义逐一相同，options 类型从 Parameters<MessageService["append"]>[3] 端口反查展开为与 chat/port.ts:57-73 端口声明逐字段同构（同字段/同型/同注释）的字面量并按端口同款换行——manager 层禁引 api/service（守卫②）的类型依赖本地结构化强制改写，PARAMS 判定即来自该多行参数表；等效性由 test/chat 全域 458/458 钉住。
 
-# ── 2026-12-09 收口轮追加：目标一「接口布局统一」新建的 port/impl 转调门面（61 条 PASS_THROUGH）──
+# ── 2026-12-09 纯函数收敛（第二轮）：负责人裁定无状态纯函数转手是放错位置——
+# 45 条「纯函数」成员删除端口声明与实现，零件本体改 @novel-master/core/common 直接导出，
+# 对应豁免条目随之删除；16 条带依赖成员（runtime / 仓储 / 连接 / 模块级缓存单例）保留原样。
+# ── 2026-12-09 收口轮追加：目标一「接口布局统一」新建的 port/impl 转调门面（61 条 PASS_THROUGH，其中 45 条已按上轮裁定改为直接导出并销账）──
 # 方法体是 layer-exports-plan §3.2/§4 各行拍板的端口成员集的逐字转调（impl 文件头均注明出处）。
 # 这些成员是 apps 的公共协议边界：apps 禁引 internal/domain（守卫层级方向），转调不可内联——
 # 内联=让 apps 直依赖内部零件或把零件搬进 api 层；删成员=改方案拍板并通过审查的端口面，属公开面
 # 决策而非风格修复。nm-style 的 PASS_THROUGH 形态判定不区分端口协议边界，新增键按比较器口径逐条
 # 记账。消费方数字来自本轮 apps+packages 生产代码的 `.方法(` 成员调用扫描（计文件数，不含测试与
 # 门面/port 文件自身）；「0 调用」条目在行内单独注明现状与保留依据。
-hygiene|DefaultAgentRulesService.encodeYaml :: agent 规则门面（port/agent-parts.port.ts，§3.2 agent 行 H1 §4-11~16 端口成员集）：逐字转调 AgentYamlCodec.encode；双端 2 个生产文件在调。
-hygiene|DefaultAgentRulesService.decodeYaml :: 同族端口成员（§4-11~16）：逐字转调 AgentYamlCodec.decode；双端 2 个生产文件在调。
-hygiene|DefaultAgentRulesService.builtinToolNames :: 同族端口成员（§4-11~16）：逐字转调 builtinToolProbe().list()（原 ToolRegistryFactory.createWithBuiltins 逐字平移）；双端 3 个生产文件在调。
 hygiene|DefaultAgentRulesService.resolveForProject :: 同族端口成员（§4-11~16）：逐字转调 AgentProjectResolver.resolve；双端 6 个生产文件在调。
-hygiene|DefaultAgentStoredConfigService.storedConfigHealth :: agent 存储配置门面（port/stored-config.port.ts，§4-33 H1 端口成员集）：逐字转调 AgentDefinitionWire.assess；双端 3 个生产文件在调。
-hygiene|DefaultAgentStoredConfigService.storedConfigHealthFromStorage :: 同族端口成员（port/stored-config.port.ts:26，§4-33 H1）：逐字转调 AgentDefinitionWire.resolveFromStorage；当前双端暂无调用点（健康判定生产走同族 storedConfigHealth 读口），按方案拍板的端口成员集保留协议完整性；删除=偏离方案端口面（公开面决策，非风格修复范围）。
-hygiene|DefaultAgentStoredConfigService.buildDefaultAgentDefinition :: 同族端口成员（§4-33 H1）：逐字转调 DefaultAgentDefinition.build；双端 2 个生产文件在调。
-hygiene|DefaultAgentStoredConfigService.storedConfigInvalidReason :: 同族端口成员（§4-33 H1）：逐字转调 StoredConfigLabels.invalidReason；双端 3 个生产文件在调。
-hygiene|ChatParts.detectAtPathQuery :: chat 零件门面（port/chat-parts.port.ts，§3.2 chat 行 H1 §4-24~30 端口成员集）：逐字转调 composerAtPath.detectQuery；双端 3 个生产文件在调（原两端 renderer 各自 import 本地 composer-at-path，本轮收口进服务端口）。
-hygiene|ChatParts.formatAtPathToken :: 同族端口成员（§4-24~30）：逐字转调 composerAtPath.formatToken；1 个生产文件在调。
-hygiene|ChatParts.replaceAtPathToken :: 同族端口成员（§4-24~30）：逐字转调 composerAtPath.replaceToken；1 个生产文件在调。
-hygiene|ChatParts.atPathTokensFromPickerSelection :: 同族端口成员（§4-24~30）：逐字转调 composerAtPath.tokensFromPickerSelection；双端 2 个生产文件在调。
-hygiene|ChatParts.partitionComposerChips :: 同族端口成员（§4-24~30）：逐字转调 composerChips.partition；双端 2 个生产文件在调。
-hygiene|ChatParts.isHttpChatLink :: 同族端口成员（§4-24~30）：逐字转调 ChatLinkResolver.isHttp；双端 3 个生产文件在调。
-hygiene|ChatParts.resolveChatLink :: 同族端口成员（§4-24~30）：逐字转调 ChatLinkResolver.resolve；双端 2 个生产文件在调。
-hygiene|ChatParts.chatLinkNotFoundMessage :: 同族端口成员（§4-24~30）：逐字转调 ChatLinkResolver.notFoundMessage；双端 3 个生产文件在调。
-hygiene|ChatParts.parseSkillToolRef :: 同族端口成员（§4-24~30）：逐字转调 SkillToolRefResolver.fromInput；双端 2 个生产文件在调。
-hygiene|ChatParts.readMessageMetadata :: 同族端口成员（§4-24~30）：逐字转调 MessageMetadata.read；1 个生产文件在调。
-hygiene|ChatParts.resolveVfsToolFilePath :: 同族端口成员（§4-24~30）：逐字转调 VfsToolFilePath.resolve；双端 2 个生产文件在调。
-hygiene|ChatAttachmentScanService.mergeAttachments :: composer 附件扫描门面（§4-21 H1）：逐字转调 AttachmentScanner.mergeAttachments；1 个生产文件在调。
-hygiene|DefaultComposerSendIntentService.evaluateSendIntent :: 发送门闩门面（§4-23）：逐字转调 ComposerSendPolicy.evaluate；双端 2 个生产文件在调。
-hygiene|ChatPresentationService.toolSummary :: chat 展示门面（port/presentation 端口，§4-32 H1）：逐字转调 ToolSummary 零件；1 个生产文件在调。
-hygiene|ChatPresentationService.attachmentChip :: 同族端口成员（§4-32 H1）：逐字转调 AttachmentChip 零件；双端 4 个生产文件在调。
-hygiene|ChatPresentationService.rollbackConfirm :: 同族端口成员（§4-32 H1）：逐字转调 RollbackConfirmView 零件；双端 2 个生产文件在调。
-hygiene|DefaultCloudSyncService.status :: 云同步门面（port/cloud-sync 端口，§4-06 H1）：逐字转调 CloudSyncStatusParser.parse；双端 3 个生产文件在调。
 hygiene|DefaultCompactionRunService.runCompaction :: 压缩执行门面（§4-40）：逐字转调 Compaction.run；双端 2 个生产文件在调。
 hygiene|MaintenanceService.exportBackup :: 维护备份门面（port/maintenance.port.ts，§4-05 H1）：逐字转调 DatabaseBackupExport.toPath；双端 2 个生产文件在调。
 hygiene|MaintenanceService.readProviderSnapshot :: 同族端口成员（§4-05 H1）：逐字转调 ProviderTableSnapshotIo.dump；双端 2 个生产文件在调。
 hygiene|MaintenanceService.importBackup :: 同族端口成员（§4-05 H1）：逐字转调 ProviderTableSnapshotIo.restore；双端 2 个生产文件在调。
 hygiene|DefaultMcpConfigService.renameServer :: MCP 配置操作门面（§4-60~62）：逐字转调 McpServerRename.withAfterStep；双端 2 个生产文件在调。
-hygiene|PromptService.applyThinkingContext :: prompt 域门面（port/prompt 端口，§4-70~75）：逐字转调 ThinkingContext 零件；双端 2 个生产文件在调。
 hygiene|PromptService.resolvePreviewThinkingContext :: 同族端口成员（§4-70~75）：逐字转调 PreviewThinkingContext 零件；双端 2 个生产文件在调。
-hygiene|PromptService.validateLayout :: 同族端口成员（§4-70~75）：逐字转调 AgentPromptLayoutValidate 零件；双端 2 个生产文件在调。
-hygiene|PromptService.extractBodyText :: 同族端口成员（§4-70~75）：逐字转调 MessageBodyText 零件；1 个生产文件在调。
 hygiene|DefaultProviderModelService.assertSavedModelUuid :: provider 模型门面（port/provider-model.port.ts，方案 §4-81 行拍板「service/provider 加 assertSavedModelUuid()，2 处，同一断言错误码不变」）：逐字转调 SavedModelUuid.assert；impl 内部 requireSavedModel 与 apps 共用。
-hygiene|SearchParts.parseCurl :: search 零件门面（§4-08）：逐字转调 CurlImport.parseCommand；1 个生产文件在调。
-hygiene|DefaultSkillDocService.readFrontMatterValues :: 技能文档编写门面（§4-82~84）：逐字转调 component/skills 零件本体；双端 2 个生产文件在调。
-hygiene|DefaultSkillDocService.buildNewDoc :: 同族端口成员（§4-82~84）：逐字转调 component/skills 零件本体；双端 2 个生产文件在调。
-hygiene|DefaultSkillDocService.previewZip :: 同族端口成员（§4-82~84）：逐字转调 component/skills 零件本体；双端 2 个生产文件在调。
-hygiene|SmartSortParts.matchPattern :: 智能排序编辑器预览门面（§4-85 H1 四零件端口成员集）：逐字转调 domain/component/smart-sort-rule 本体；双端 2 个生产文件在调。
-hygiene|SmartSortParts.highlightSegments :: 同族端口成员（§4-85 H1）：逐字转调同上零件本体；双端 2 个生产文件在调。
-hygiene|SmartSortParts.parsePatternInput :: 同族端口成员（§4-85 H1）：逐字转调同上零件本体；双端 2 个生产文件在调。
-hygiene|SmartSortParts.formatPatternInput :: 同族端口成员（§4-85 H1）：逐字转调同上零件本体；双端 2 个生产文件在调。
 hygiene|DefaultPromptUsageService.countPromptLlmInput :: token 用量读口门面（port/prompt-usage.port.ts，§4-90 行明列 countPromptLlmInput() 为端口成员）：逐字转调 PromptLlmInputCount.count；当前生产走 resolve/serializeInput 组合读口，mobile 全链用例直驱本成员（mobile-prompt-token-counter.test.ts:98/737）。
-hygiene|DefaultPromptUsageService.countChunksWithCache :: 同族端口成员（§4-90 行明列 countChunks() 端口成员，impl 拆 withCache/approximate 两个逐字转调）：转调 ChunkCount.withCache；双端 2 个生产文件 4 处调用在调（tokenizer-driver-node tiktoken-family-counter.ts:63、tokenizer-driver-rn tiktoken-family-counter.ts:109，经 @novel-master/core/factory 的 createPromptUsage 实例）；删除=偏离方案端口面（公开面决策，非风格修复范围）。
-hygiene|DefaultPromptUsageService.countChunksApproximate :: 同族端口成员（§4-90 行明列 countChunks()）：转调 ChunkCount.approximate；双端 2 个生产文件 4 处调用在调（tokenizer-driver-node approximation-counter.ts:29、tokenizer-driver-rn approximation-counter.ts:38 / native-family-counter.ts:75 / tiktoken-family-counter.ts:106，同上条 createPromptUsage 实例）；保留依据同上条。
-hygiene|DefaultPromptUsageService.countOpenAiStyle :: 同族端口成员（§4-90 行明列 countOpenAiStyle()）：转调 OpenAiStyleMessageCount.count；双端 2 个生产文件 2 处调用在调（tokenizer-driver-node tiktoken-family-counter.ts:62、tokenizer-driver-rn tiktoken-family-counter.ts:36，同上条 createPromptUsage 实例）；保留依据同上条。
 hygiene|DefaultPromptUsageService.serializeInput :: 同族端口成员（§4-90 行明列 serializeInput()）：逐字转调 serializePromptLlmInput；双端 2 个生产文件在调（mobile chat-prompt-tokens.service.ts:119 在列）。
-hygiene|DefaultPromptUsageService.createIncrementalTokenCounter :: 同族端口成员（§4-91 H3 工厂）：逐字转调 IncrementalTokenCounter.create；双端 2 个生产文件在调。
-hygiene|DefaultPromptUsageService.createRateSampler :: 同族端口成员（§4-90 H1）：逐字转调 SlidingTokenRate.createSampler；双端 2 个生产文件在调。
-hygiene|VfsParts.validateEntryName :: VFS 零件门面（port/vfs-parts.port.ts，§3.2 vfs 行 H1 §4-94~99 端口成员集）：逐字转调 domain 零件本体；双端 2 个生产文件在调。
-hygiene|VfsParts.errorForUser :: 同族端口成员（§4-94~99）：逐字转调 domain 零件本体（i18n key 不变）；双端 2 个生产文件在调。
 hygiene|VfsParts.readUserVfsSaveBaseline :: 同族端口成员（§4-94~99）：逐字转调 domain 零件本体；双端 2 个生产文件在调。
 hygiene|VfsParts.moveEntry :: 同族端口成员（§4-94~99）：逐字转调 domain 零件本体；双端 2 个生产文件在调。
 hygiene|VfsParts.createEntryFile :: 同族端口成员（§4-94~99）：逐字转调 domain 零件本体；1 个生产文件在调。
 hygiene|VfsParts.createEntryDirectory :: 同族端口成员（§4-94~99）：逐字转调 domain 零件本体；1 个生产文件在调。
-hygiene|VfsParts.resolveZipDirectoryPath :: 同族端口成员（§4-94~99）：逐字转调 domain 零件本体；双端 2 个生产文件在调。
-hygiene|VfsParts.zipBaseNameFromPath :: 同族端口成员（§4-94~99）：逐字转调 domain 零件本体；双端 2 个生产文件在调。
-hygiene|VfsParts.assertZipArchive :: 同族端口成员（§4-94~99）：逐字转调 domain 零件本体；双端 3 个生产文件在调。
 hygiene|WorkplaceOpsService.assembleDisplay :: workplace 规则操作门面（port/workplace-ops 端口，§4-100 H1 四零件端口成员集）：逐字转调 WorkplaceDisplayAssembler 本体；双端 2 个生产文件在调。
 hygiene|WorkplaceOpsService.refreshRuleSnapshot :: 同族端口成员（§4-100 H1）：逐字转调 RuleSnapshot 本体；双端 4 个生产文件在调。
 hygiene|SkspFactory.resolvePlatformDriverName :: sksp 装配面（方法位已有 nm-style: keep-public 指令与理由：apps 唯一解析通道，内联会把 SkspPlatform 重曝给应用）；PASS_THROUGH 形态判定先于 keep 指令求值（hygiene.ts 形态桶不受指令豁免），desktop 启动装配 create-desktop-runtime.ts 1 处在调，故按比较器口径记账。

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ChatParts } from "@/features/chat/FileReferencePicker";
+import { composerAtPath } from "@/features/chat/FileReferencePicker";
 import { listPickerChildRows } from "@/features/chat/FileReferencePicker";
 import type { WorkplaceListRowDto } from "@shared/ipc-types";
 
@@ -38,16 +38,16 @@ test("listPickerChildRows：点目录进 cwd 后仅显示直子（含隐藏文�
 });
 
 test("勾选目录确认产出 @path/ token", () => {
-    const dirs = ChatParts.atPathTokensFromPickerSelection(["/notes"], []);
+    const dirs = composerAtPath.tokensFromPickerSelection(["/notes"], []);
     if (!dirs.ok) throw dirs.error;
     assert.deepEqual(dirs.value, ["@/notes/"]);
-    const root = ChatParts.atPathTokensFromPickerSelection(["/"], []);
+    const root = composerAtPath.tokensFromPickerSelection(["/"], []);
     if (!root.ok) throw root.error;
     assert.deepEqual(root.value, ["@/"]);
 });
 
 test("文件多选确认产出多条 @path token", () => {
-    const files = ChatParts.atPathTokensFromPickerSelection([], [
+    const files = composerAtPath.tokensFromPickerSelection([], [
         "/a.md",
         "/notes/b.md",
     ]);
@@ -56,7 +56,7 @@ test("文件多选确认产出多条 @path token", () => {
 });
 
 test("多目录与多文件同确认不互斥", () => {
-    const mixed = ChatParts.atPathTokensFromPickerSelection(
+    const mixed = composerAtPath.tokensFromPickerSelection(
         ["/notes", "/"],
         ["/a.md", "/notes/b.md"],
     );

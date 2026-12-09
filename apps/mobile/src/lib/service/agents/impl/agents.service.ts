@@ -1,10 +1,13 @@
 /**
  * 智能体域服务实现：空白智能体创建、选择器行数据与选中写入、当前智能体显示名、
- * YAML 导入导出、内置工具名单探针、存储配置有效性转调面（健康判定 / 默认定义
- * 构建 / 失效文案，核心包 agentStoredConfigService 的同名直通）。方法面与随迁
- * 类型见 `../port/agents.port.ts`。
+ * YAML 导入导出（编解码走 core AgentYamlCodec 纯零件）。存储配置有效性五件与
+ * 内置工具名单探针已改 core 纯零件直接导出（@novel-master/core/common：
+ * AgentDefinitionWire / DefaultAgentDefinition / StoredConfigLabels /
+ * STORED_CONFIG_LABELS / AGENT_LIST_LABELS / BuiltinToolProbe），不再占端口成员。
+ * 方法面与随迁类型见 `../port/agents.port.ts`。
  */
-import {agentRulesService, agentStoredConfigService} from '@novel-master/core/service/agent';
+import {AgentYamlCodec, BuiltinToolProbe} from '@novel-master/core/common';
+import {agentRulesService} from '@novel-master/core/service/agent';
 import {Errors} from '@novel-master/core/common';
 import {Result, type AppError} from '@novel-master/core/common';
 import {AgentEditorState} from '@/lib/logic/agents/agent-editor-state';
@@ -131,7 +134,7 @@ export function createAgentsService(deps: AgentsServiceDeps): AgentsService {
             if (!def.ok) {
                 return Result.err(Errors.normalizeYaml(def.error, {key: 'error.agent.yaml_export_failed'}));
             }
-            const encoded = agentRulesService.encodeYaml(def.value);
+            const encoded = AgentYamlCodec.encode(def.value);
             if (!encoded.ok) {
                 return Result.err(Errors.normalizeYaml(encoded.error, {key: 'error.agent.yaml_export_failed'}));
             }
@@ -145,12 +148,12 @@ export function createAgentsService(deps: AgentsServiceDeps): AgentsService {
     async function importYaml(agentId: string): Promise<Result<void, Error>> {
         return YamlDocumentManager.importWithDialog(async yaml => {
             try {
-                const decoded = agentRulesService.decodeYaml(yaml);
+                const decoded = AgentYamlCodec.decode(yaml);
                 if (!decoded.ok) {
                     return Result.err(Errors.normalizeYaml(decoded.error, {key: 'error.agent.yaml_invalid'}));
                 }
                 const def = decoded.value;
-                const toolNames = builtinToolNames();
+                const toolNames = BuiltinToolProbe.registry().list();
                 const validation = await agentRulesService.validateDefinition(def, {registeredToolNames: toolNames});
                 if (!validation.ok) {
                     return Result.err(Errors.normalizeYaml(validation.error, {key: 'error.agent.yaml_invalid'}));
@@ -164,11 +167,6 @@ export function createAgentsService(deps: AgentsServiceDeps): AgentsService {
                 return Result.err(Errors.normalizeYaml(error, {key: 'error.agent.yaml_invalid'}));
             }
         });
-    }
-
-    /** 内置工具名单探针：agentRulesService 同序装配内置表 + list，返回值不变。 */
-    function builtinToolNames(): string[] {
-        return agentRulesService.builtinToolNames();
     }
 
     const registryHandle: AgentRegistryHandle = {
@@ -187,14 +185,7 @@ export function createAgentsService(deps: AgentsServiceDeps): AgentsService {
         state: stateHandle,
         providers: providersHandle,
         providerModels: providerModelsHandle,
-        builtinToolNames,
         createBlank,
-        // 存储配置有效性五件：核心包无状态转调面的同名直通（文案表原引用转出），界面经注册表取用。
-        storedConfigHealth: raw => agentStoredConfigService.storedConfigHealth(raw),
-        buildDefaultAgentDefinition: name => agentStoredConfigService.buildDefaultAgentDefinition(name),
-        storedConfigInvalidReason: code => agentStoredConfigService.storedConfigInvalidReason(code),
-        storedConfigLabels: agentStoredConfigService.storedConfigLabels,
-        agentListLabels: agentStoredConfigService.agentListLabels,
         picker: {loadRows, loadSessionRows, selectWorkspace, selectSession, isRowSelected},
         currentDisplayLabel,
         exportYaml,

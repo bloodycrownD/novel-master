@@ -28,7 +28,7 @@ interface HydratorSkillServiceSlice {
 }
 import { Guards } from "@/api/common/guards.js";
 
-import { MessageBodyText } from "../../component/chat/content/message-body-text.js";
+import { MessageBodyText } from "@/api/common/chat/message-body-text.js";
 import { TextBlocks } from "@/api/model/chat/text-blocks.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
@@ -36,7 +36,7 @@ import { AttachBudget, BINARY_ATTACH_NOTE, OVERSIZED_ATTACH_NOTE } from "../../c
 import { AttachmentXmlCodec } from "../../component/chat/attachment/attachment-xml-codec.js";
 import { UserVfsActionXml } from "@/internal/domain/component/vfs/user-vfs-action-xml.js";
 import { promptPathSeen } from "../../component/chat/attachment/prompt-path-seen.js";
-import { AttachmentScanner } from "../../component/chat/attachment/attachment-scanner.js";
+import { AttachmentScanner } from "@/api/common/chat/attachment-scanner.js";
 import { DirAttachTreeRenderer } from "../../component/chat/attachment/render-dir-attach-tree.js";
 import { UserMessageFormatter } from "../../component/chat/prompt/user-message-formatter.js";
 

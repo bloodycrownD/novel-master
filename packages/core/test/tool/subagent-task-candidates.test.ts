@@ -22,7 +22,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { type AgentDefinition } from "@novel-master/core/model/agent"
-import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
+import { AgentYamlCodec } from "@/api/common/agent/agent-yaml-codec.js";
 import { AgentTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
 import {  AgentServiceFactory  } from "@novel-master/core/factory";
 import type { AgentTurnRuntimePort } from "../../src/api/service/agent/impl/run-agent-turn.service.js";

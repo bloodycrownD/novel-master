@@ -1,7 +1,7 @@
 import {
     ChatParts,
     ComposerDraftSchema,
-    ChatPresentationService,
+    RollbackConfirmView,
     type RollbackMode,
 } from '@shared/logic/chat';
 import { coreT } from '@shared/logic/core-i18n';
@@ -883,14 +883,14 @@ export function ConversationPanel({
             return coreT({key: "ui.chat.set_floor_confirm_msg"});
         }
         if (confirmState.kind === 'rollback-degraded') {
-            const message = chatTranslator(ChatPresentationService.rollbackConfirm(confirmState.rollbackMode, 'degraded'));
+            const message = chatTranslator(RollbackConfirmView.descriptor(confirmState.rollbackMode, 'degraded'));
             return `${confirmState.errorMessage}\n\n${message}`;
         }
         if (confirmState.kind === 'rollback-backfill') {
-            return chatTranslator(ChatPresentationService.rollbackConfirm(confirmState.rollbackMode, 'backfill', { missingPaths: confirmState.missingLogicalPaths }));
+            return chatTranslator(RollbackConfirmView.descriptor(confirmState.rollbackMode, 'backfill', { missingPaths: confirmState.missingLogicalPaths }));
         }
         if (confirmState.kind === 'rollback') {
-            return chatTranslator(ChatPresentationService.rollbackConfirm(confirmState.rollbackMode, 'primary'));
+            return chatTranslator(RollbackConfirmView.descriptor(confirmState.rollbackMode, 'primary'));
         }
         return '';
     })();

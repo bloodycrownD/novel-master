@@ -8,6 +8,7 @@ import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 import type {WorkplaceListRow} from '@novel-master/core/model/workplace';
 import {VfsRoots} from '@novel-master/core/model/vfs';
+import {composerAtPath} from '@novel-master/core/common';
 import {useUnistyles} from 'react-native-unistyles';
 import {AppModal} from '@/ui/dialog/AppModal';
 import {coreT} from '@/lib/utils/i18n/core';
@@ -15,7 +16,6 @@ import {fileReferencePickerStyles} from '@/styles/components/vfs/file-reference-
 import {FormatError} from '@/lib/errors/format-error';
 import {FilesService} from '@/lib/service/files/impl/files.service';
 import {VfsRowMapper, parentLogicalPath} from '@/lib/logic/vfs/vfs-row-mapper';
-import {ChatParts} from '@/lib/logic/chat/composer-at-path';
 
 type Props = {
     visible: boolean;
@@ -26,7 +26,6 @@ type Props = {
     onConfirm: (atPathTokens: string[]) => void;
 };
 
-export {ChatParts};
 
 // 偏离登记：文件名 FileReferencePicker 与组件同名，tsx helper namespace 不得撞组件名，
 // 按内容主体（picker 子行过滤）起名 PickerRows；成员名不含完整主体词干，保留全名。
@@ -111,7 +110,7 @@ export function FileReferencePicker(props: Props) {
     };
 
     const handleConfirm = () => {
-        const tokens = ChatParts.atPathTokensFromPickerSelection(selectedDirs, selectedFiles);
+        const tokens = composerAtPath.tokensFromPickerSelection(selectedDirs, selectedFiles);
         if (!tokens.ok) {
             setError(FormatError.format(tokens.error));
             return;

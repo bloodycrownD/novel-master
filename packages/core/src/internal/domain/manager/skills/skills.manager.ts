@@ -35,7 +35,7 @@ import { SkillPaths } from "@/internal/domain/component/skills/skill-paths.js";
 
 import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-entry-file.js";
 import { SKILLS_ROOT, VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import { SkillFrontMatterValues } from "@/internal/domain/component/skills/with-skill-front-matter-values.js";
+import { SkillFrontMatterValues } from "@/api/common/skills/with-skill-front-matter-values.js";
 import { EffectiveSkills } from "@/internal/domain/component/effective-skills/effective-skills.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { SkillDomain } from "@/api/model/skills/skill.schema.js";

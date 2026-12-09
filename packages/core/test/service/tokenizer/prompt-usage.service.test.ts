@@ -20,7 +20,7 @@ import {  tokenChunkCache  } from "../../../src/internal/domain/repo/tokenizer/t
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 import {  SessionApiPromptTokenEntry  } from "../../../src/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import {  CjkAwareEstimate  } from "../../../src/internal/domain/component/tokenizer/estimate-tokens-cjk-aware.js";
-import {  MessageBodyText  } from "../../../src/internal/domain/component/chat/content/message-body-text.js";
+import {  MessageBodyText  } from "@/api/common/chat/message-body-text.js";
 import {  createMemorySessionKkv  } from "../../helpers/prompt-layout-test-helpers.js";
 import {  TokenizerFamilyRegistry  } from "../../../src/internal/domain/manager/tokenizer/family-registry.manager.js";
 import {  chunkCountingFakeFactory, fakeCounterFactory, mountTokenizerRegistryForTests  } from "../../helpers/mount-tokenizer-registry-for-tests.js";

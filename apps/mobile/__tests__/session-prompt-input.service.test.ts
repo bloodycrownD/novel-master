@@ -27,7 +27,7 @@
 import {describe, expect, it, jest} from '@jest/globals';
 import {TextBlocks} from '@novel-master/core/model/chat';
 import {ATTACH_PROMPT_CHAR_BUDGET} from '../test-utils/core-shim';
-import {agentStoredConfigService} from '@novel-master/core/service/agent';
+import {DefaultAgentDefinition} from '@novel-master/core/common';
 
 import {SessionPromptInputService} from '@/lib/service/chat/impl/session-prompt-input.service'
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
@@ -155,7 +155,7 @@ describe('buildSessionPromptInputAdapter (T-CA5 mobile)', () => {
     it('definition.prompts.customAttach 非空时预览路径 messages 含 <extra-info> 块', async () => {
         const runtime = makeStubRuntime();
         const definition =
-            agentStoredConfigService.buildDefaultAgentDefinition('extra-info-agent');
+            DefaultAgentDefinition.build('extra-info-agent');
         // 与 domain prompts.customAttach 对齐；wrap 阶段在 </user-ops> 后注入 <extra-info>。
         definition.prompts = {
             ...definition.prompts,
@@ -201,7 +201,7 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
         makeStubRuntime({workplaceFiles: WORKPLACE_FILES});
 
     const makeBailDefinition = () => {
-        const definition = agentStoredConfigService.buildDefaultAgentDefinition('bail-agent');
+        const definition = DefaultAgentDefinition.build('bail-agent');
         // 显式开 workplace 块：不这样的话组装短路、检查点只剩 build 的 4 道，
         // 断言含义就跟着 fixture 形态跑了（r4-app-3）。
         definition.prompts = {...definition.prompts, workplace: '【工作区】'};
@@ -303,7 +303,7 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
 
     it('不传 shouldBail：行为不变（预览等非 chip 消费方不受弃权影响）', async () => {
         const runtime = makeStubRuntime();
-        const definition = agentStoredConfigService.buildDefaultAgentDefinition('plain-agent');
+        const definition = DefaultAgentDefinition.build('plain-agent');
         const bundleResult = await SessionPromptInputService.build(
             runtime,
             {projectId: 'p1', sessionId: 's1'},
@@ -375,7 +375,7 @@ describe('buildSessionPromptInputAdapter 附件预算降级 parity（T-A8）', (
             ],
             vfsBodies: {[HUGE_PATH]: OVER_BUDGET_BODY},
         });
-        const definition = agentStoredConfigService.buildDefaultAgentDefinition('budget-agent');
+        const definition = DefaultAgentDefinition.build('budget-agent');
 
         const bundleResult = await SessionPromptInputService.build(
             runtime,
@@ -444,7 +444,7 @@ describe('buildSessionPromptInputAdapter S0 双读接线（d-s0/G-1）', () => {
             ],
             vfsBodies: {[HEADER_PATH]: 'HEADER-BODY'},
         });
-        const definition = agentStoredConfigService.buildDefaultAgentDefinition('s0-agent');
+        const definition = DefaultAgentDefinition.build('s0-agent');
         // 显式开 workplace 块：不开则组装短路，两集合恒为 []，本用例没有牙齿。
         definition.prompts = {...definition.prompts, workplace: '【工作区】'};
 

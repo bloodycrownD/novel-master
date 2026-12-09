@@ -10,6 +10,7 @@
 import {types} from '@react-native-documents/picker';
 import {AppError, Result} from '@novel-master/core/common';
 import {Encoding, Path} from '@novel-master/core/common';
+import {VfsZipArchive, VfsZipPath} from '@novel-master/core/common';
 import {VfsParts, type VfsExportRequest, type VfsImportFormat, type VfsImportOutcome, type VfsIoService} from '@novel-master/core/service/vfs';
 import {CHARACTER_CARD_MAX_INPUT_BYTES} from '@novel-master/core/model/vfs';
 import {DocumentIo} from '@/lib/repository/impl/document-io.repository';
@@ -145,7 +146,7 @@ export const VfsIoRepository: VfsIoPort = {
             }
             // 读字节后的按格式预检：zip 归档完整性（EOCD）；角色卡 / 单文件的体积闸已由 maxBytes 承接。
             if (format === 'zip') {
-                const archiveCheck = VfsParts.assertZipArchive(picked.bytes, 'complete');
+                const archiveCheck = VfsZipArchive.assert(picked.bytes, 'complete');
                 if (!archiveCheck.ok) return Result.err(archiveCheck.error);
             }
             return Result.ok(picked);
@@ -169,7 +170,7 @@ export const VfsIoRepository: VfsIoPort = {
     /** 统一导出入口：core 取字节 → zip 另存（归档检查 + 名字回退）或单文件另存（MIME 推导）。 */
     async exportBytes(p: ExportBytesParams): Promise<Result<'saved' | 'cancelled', AppError>> {
         // zip 的目录路径在此归一：空白→根、去尾斜杠、非法路径拦下（单文件路径由 core 的批量导出校验）。
-        const dirPath: Result<string, AppError> = p.format === 'zip' ? VfsParts.resolveZipDirectoryPath(p.path) : Result.ok(p.path);
+        const dirPath: Result<string, AppError> = p.format === 'zip' ? VfsZipPath.resolveDirectoryPath(p.path) : Result.ok(p.path);
         if (!dirPath.ok) return Result.err(dirPath.error);
         // 多选导出（MEXP）：paths 非空时走 core 的多路径入口，包内相对路径按当前目录去前缀。
         const batchPaths = p.paths != null && p.paths.length > 0 ? p.paths : null;
@@ -177,11 +178,11 @@ export const VfsIoRepository: VfsIoPort = {
         if (!exported.ok) return Result.err(exported.error);
         const bytes = exported.value;
         if (p.format === 'zip') {
-            const archiveCheck = VfsParts.assertZipArchive(bytes, 'complete');
+            const archiveCheck = VfsZipArchive.assert(bytes, 'complete');
             if (!archiveCheck.ok) return Result.err(archiveCheck.error);
             // zip 名两级回退：覆盖名 > 子目录末段 > 备用名（统一路径模型下导出
             // 目标是子树根，末段即自然名；`/` 全树导出无项目归属 → 备用名）。
-            const base = VfsParts.zipBaseNameFromPath(dirPath.value);
+            const base = VfsZipPath.baseNameFromPath(dirPath.value);
             const zipName = p.fileName ?? (base != null ? `${base}.zip` : WORKSPACE_FALLBACK_ZIP_NAME);
             return Result.ok(await DocumentIo.exportBytes({fileName: zipName, mimeType: 'application/zip', write: tmpPath => RnFileIo.blobFs().writeFile(tmpPath, Encoding.bytesToBase64(bytes), 'base64')}));
         }

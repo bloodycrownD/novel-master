@@ -5,6 +5,6 @@
  */
 
 export * from "./types.js";
-export * from "./labels.js";
-export { AgentDefinitionWire } from "./assess-agent-definition-wire.js";
-export { DefaultAgentDefinition } from "./build-default-agent-definition.js";
+export * from "@/api/common/agent/labels.js";
+export { AgentDefinitionWire } from "@/api/common/agent/assess-agent-definition-wire.js";
+export { DefaultAgentDefinition } from "@/api/common/agent/build-default-agent-definition.js";

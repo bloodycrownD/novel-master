@@ -9,6 +9,7 @@ import { createReadStream } from "node:fs";
 import { readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CloudSyncStatusParser } from "@novel-master/core/common";
 import { cloudSyncService, type CloudSyncCoordinatorDeps } from "@novel-master/core/service/cloud-sync";
 import { type CloudSyncConfigInput, type ObjectStoragePort } from "@novel-master/core/driver/cloud-sync";
 import { AppError, AppErrorOps, ErrorGuards, Result, type Interrupt } from "@novel-master/core/common";
@@ -171,7 +172,7 @@ class DesktopCloudSyncService {
                         } else {
                             const { body } = await storage.get(key);
                             const parsed = JSON.parse(new TextDecoder().decode(body));
-                            const status = cloudSyncService.status(parsed);
+                            const status = CloudSyncStatusParser.parse(parsed);
                             remoteRev = status.ok ? status.value.rev : 0;
                         }
                     }

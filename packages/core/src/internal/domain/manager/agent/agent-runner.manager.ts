@@ -26,7 +26,7 @@ import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal
 import { ToolDefinitions } from "@/internal/domain/repo/llm/tool-definitions.js";
 import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
 import { OrphanToolResults } from "@/internal/domain/manager/prompt/normalize-orphan-tool-results-for-llm.manager.js";
-import { ThinkingContext } from "@/internal/domain/manager/prompt/apply-thinking-context-for-llm.manager.js";
+import { ThinkingContext } from "@/api/common/prompt/apply-thinking-context-for-llm.manager.js";
 import { LlmExport } from "@/internal/domain/manager/prompt/normalize-for-llm-export.manager.js";
 import { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";

@@ -9,7 +9,9 @@ import { ipcVfsPath, ipcVfsResolveRoot, ipcWorkplaceBuildListRows } from '@/ipc/
 import {
     isDirectChild,
 } from '@/features/workspace/vfs-tree-utils';
-import { ChatParts } from './composer-at-path';
+import { composerAtPath } from '@shared/logic/chat';
+
+export { composerAtPath };
 
 type FileReferencePickerProps = {
     open: boolean;
@@ -26,7 +28,6 @@ export function listPickerChildRows( rows: readonly WorkplaceListRowDto[], curre
     return rows.filter(r => isDirectChild(currentPath, r.path));
 }
 
-export { ChatParts };
 
 function toggleInSet(prev: Set<string>, path: string): Set<string> {
     const next = new Set(prev);
@@ -265,7 +266,7 @@ export function FileReferencePicker({
                         className="file-ref-picker__confirm"
                         disabled={!canConfirm}
                         onClick={() => {
-                            const tokens = ChatParts.atPathTokensFromPickerSelection(selectedDirs, selectedFiles);
+                            const tokens = composerAtPath.tokensFromPickerSelection(selectedDirs, selectedFiles);
                             if (!tokens.ok) {
                                 return;
                             }

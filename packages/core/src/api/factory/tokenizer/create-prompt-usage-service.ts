@@ -3,7 +3,7 @@
  * 用量读口的装配入口（layer-exports-plan §3.2 tokenizer 行 H1 §4-90）。用量读口
  * 经 createPromptUsage 取服务单例，契约走 `@novel-master/core/service/tokenizer`。
  * 尾窗增量计数器（H3 §4-91）不再从 factory 转出：构造走 PromptUsageService 的
- * createIncrementalTokenCounter 方法，类型随数据契约走
+ * 增量计数器构造走 @novel-master/core/common 的 IncrementalTokenCounter.create，类型随数据契约走
  * `@novel-master/core/model/tokenizer`。
  *
  * @module api/factory/tokenizer/create-prompt-usage-service

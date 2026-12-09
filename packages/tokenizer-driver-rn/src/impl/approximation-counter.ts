@@ -6,10 +6,8 @@
  *
  * @module tokenizer-driver-rn/impl/approximation-counter
  */
+import { ChunkCount } from "@novel-master/core/common";
 import { type TokenCountReading, type TokenCounter } from "@novel-master/core/driver/nmtp";
-import { createPromptUsage } from "@novel-master/core/factory";
-
-const promptUsage = createPromptUsage();
 
 import type { TokenCounterFactoryDeps } from "@novel-master/core/driver/nmtp";
 import { EncodingCache } from "./encoding-cache.js";
@@ -27,7 +25,7 @@ export class ApproximationCounter implements TokenCounter {
         // 口径与标签**不变**：仍报 estimated:true（对未知家族这依然是近似读数，
         // 压缩阈值 0.85 系数照吃），只是把「算」的动作挪进原生。取消异常原样穿透。
         const nativeCount = await CounterShared.nativeHeuristicCount(text, this.deps.model.sessionId);
-        const count = nativeCount ?? promptUsage.countChunksApproximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), CounterShared.newProbe());
+        const count = nativeCount ?? ChunkCount.approximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), CounterShared.newProbe());
         return { tokenCount: count, estimated: true };
     }
 }

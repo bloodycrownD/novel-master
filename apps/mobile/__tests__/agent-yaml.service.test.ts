@@ -67,6 +67,7 @@ jest.mock('@react-native-documents/picker', () => ({
 
 import {createAgentsService} from '@/lib/service/agents/impl/agents.service';
 import type {AgentsServiceDeps} from '@/lib/service/agents/port/agents.port';
+import {AgentYamlCodec} from '@novel-master/core/common';
 import {agentRulesService} from '@novel-master/core/service/agent';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import {ErrorMessage} from '@novel-master/core/common';
@@ -139,7 +140,7 @@ describe('agent-yaml.service', () => {
 
     it('rejects invalid yaml text', () => {
         // 编解码单源在 core：parseText 失败沿 Result.err 回传（AppError 通道，不再抛错）。
-        const decoded = agentRulesService.decodeYaml('name: [oops');
+        const decoded = AgentYamlCodec.decode('name: [oops');
         expect(decoded.ok).toBe(false);
         if (decoded.ok) return;
         expect(decoded.error.key).toBe('CONFIG_DECODE_INVALID_SCHEMA');
@@ -155,7 +156,7 @@ prompts:
       type: text
       role: system
 `;
-        const decoded = agentRulesService.decodeYaml(yaml);
+        const decoded = AgentYamlCodec.decode(yaml);
         expect(decoded.ok).toBe(false);
         if (decoded.ok) return;
         // schema 的 superRefine 把域 AppError 挂在 issue params 上原样带出，key 是 AGENT_INVALID_SCHEMA。
@@ -241,7 +242,7 @@ tools:
         });
         expect(yaml).toContain('mcp');
         // 编解码单源在 core：导出物必须能被真实 decode 还原 tools.allow（形态与顺序一起锁）。
-        const decoded = agentRulesService.decodeYaml(yaml);
+        const decoded = AgentYamlCodec.decode(yaml);
         expect(decoded.ok).toBe(true);
         if (!decoded.ok) return;
         expect(decoded.value.tools?.allow).toEqual(['search', 'mcp', 'curl']);

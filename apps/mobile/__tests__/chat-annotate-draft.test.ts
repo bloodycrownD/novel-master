@@ -2,7 +2,8 @@
  * Mobile annotate store 直连 core 烟测（主测在 core；T-X2-3）。
  */
 import {describe, expect, it, afterEach} from '@jest/globals';
-import { annotateDraftService, DefaultComposerSendIntentService } from '@novel-master/core/service/chat';
+import { annotateDraftService } from '@novel-master/core/service/chat';
+import { ComposerSendPolicy } from '@novel-master/core/common';
 
 afterEach(() => {
     annotateDraftService.resetForTests();
@@ -25,7 +26,7 @@ describe('chat-annotate-draft wiring', () => {
     });
 
     it('T-AN4: 仅 hasAnnotateDrafts → resolveComposerSendIntent 可发', () => {
-        const intent = DefaultComposerSendIntentService.evaluateSendIntent({
+        const intent = ComposerSendPolicy.evaluate({
             text: '',
             canResumeWithoutInput: false,
             hasAnnotateDrafts: true,

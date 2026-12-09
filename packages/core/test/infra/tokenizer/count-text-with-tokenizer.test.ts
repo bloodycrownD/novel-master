@@ -194,7 +194,7 @@ describe("countTextWithIncrementalTokenizer（整段文本真分词器计数）"
 
     it("整段一次计数 ≈ 同文本分块 push 的末值（同一套切分口径）", async () => {
         const { IncrementalTokenCounter } = await import(
-            "../../../src/internal/infra/tokenizer/logic/incremental-token-counter.js"
+            "../../../src/api/common/tokenizer/incremental-token-counter.js"
         );
         const text = ZH_PASSAGE;
         const oneShot = TokenizerTextCount.count(cl100kEncode, text);

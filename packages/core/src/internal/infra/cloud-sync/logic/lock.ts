@@ -4,7 +4,7 @@
  * @module infra/cloud-sync/logic/lock
  */
 
-import type { CloudSyncLock } from "../model/cloud-sync-status.js";
+import type { CloudSyncLock } from "@/api/common/cloud-sync/cloud-sync-status.js";
 
 /** 默认租约时长（秒） */
 export const DEFAULT_LEASE_SECONDS = 900;

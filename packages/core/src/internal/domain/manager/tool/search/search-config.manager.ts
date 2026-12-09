@@ -29,7 +29,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
 import type { KkvService } from "@/internal/domain/model/kkv/kkv.js";
-import { CurlImport } from "../../../component/tool/search/curl-import.js";
+import { CurlImport } from "@/api/common/search/curl-import.js";
 import { DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES } from "@/api/model/search/preset-templates.js";
 import { SearchEngine, type ResolvedEngineConfig } from "../../../component/tool/search/types.js";
 import type { CustomEngineDef, SearchEngineTemplate } from "@/api/model/search/search-engine-template.js";

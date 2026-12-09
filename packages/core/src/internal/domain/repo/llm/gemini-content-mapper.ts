@@ -5,7 +5,7 @@
  */
 
 import { Guards } from "@/api/common/guards.js";
-import { MessageBodyText } from "@/internal/domain/component/chat/content/message-body-text.js";
+import { MessageBodyText } from "@/api/common/chat/message-body-text.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { ContentBlock, ToolResultBlock, ToolUseBlock } from "@/api/model/chat/content-block.js";

@@ -8,8 +8,8 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  SmartSortHighlight  } from "../../src/internal/domain/component/smart-sort-rule/split-smart-sort-highlight-segments.js";
-import {  SmartSortPattern  } from "../../src/internal/domain/component/smart-sort-rule/match-smart-sort-pattern.js";
+import {  SmartSortHighlight  } from "@/api/common/smart-sort-rule/split-smart-sort-highlight-segments.js";
+import {  SmartSortPattern  } from "@/api/common/smart-sort-rule/match-smart-sort-pattern.js";
 
 function ok(
     result: ReturnType<typeof SmartSortPattern.match>

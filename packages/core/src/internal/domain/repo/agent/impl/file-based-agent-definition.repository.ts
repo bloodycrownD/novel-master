@@ -10,7 +10,7 @@
  * @module domain/repo/agent/file-based-agent-definition.repository
  */
 
-import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
+import { AgentYamlCodec } from "@/api/common/agent/agent-yaml-codec.js";
 import { SerializationParseText } from "@/api/common/serialization/parse-text.js";
 import { assert } from "@/api/common/assert.js";
 import { Path } from "@/api/common/path.js";

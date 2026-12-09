@@ -1,7 +1,7 @@
 import type { AgentDefinition } from "@novel-master/core/model/agent";
 import type { DynamicPromptBlock, PersistPromptBlock, PersistTextPromptBlock } from "@novel-master/core/model/prompt";
 import {AgentPromptLayout, DEFAULT_SKILLS_INDEX_PREFIX, DEFAULT_WORKPLACE_ASSISTANT_TEXT} from "@novel-master/core/model/prompt";
-import {PromptService} from "@novel-master/core/service/prompt";
+import {AgentPromptLayoutValidate} from "@novel-master/core/common";
 import { ErrorMessage } from "@novel-master/core/common";
 import { SavedModelIdFormat } from "@novel-master/core/model/provider";
 import { coreT } from "@/lib/utils/i18n/core";
@@ -300,7 +300,7 @@ export const AgentEditorState = {
             return { ok: false, message: coreT({ key: "ui.agent.prompt_block_min" }) };
         }
         const layout = AgentEditorState.layoutFromFormInput(input);
-        const validated = PromptService.validateLayout(layout);
+        const validated = AgentPromptLayoutValidate.validate(layout);
         if (!validated.ok) {
             // AppError 在 descriptor 模式下 message 是英文 desc；toast 给用户前在边界解析回中文。
             const layoutError = ErrorMessage.userOf(validated.error);

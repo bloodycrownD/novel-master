@@ -2,12 +2,14 @@
  * chat 域服务出口（`@novel-master/core/service/chat`）：chat 域全部端口与
  * 带规则零件的临时安置面（layer-exports-plan §3.2 chat 行 svc + H1 段）。
  *
- * 归位后撤出的临时面：PromptAssembler（§4-20，已撤）、
- * ComposerSendPolicy（§4-23）、composerAtPath / composerChips（§4-24）、
- * ChatLinkResolver（§4-25）、SkillToolRefResolver（§4-26）、ChatMessage 值判定
- * （§4-27）、MessageMetadata（§4-28）、VfsToolFilePath（§4-30）、
+ * 归位后撤出的临时面：PromptAssembler（§4-20，已撤）、ComposerSendIntent
+ * 服务（§4-23，纯零件改 @novel-master/core/common 直接导出：ComposerSendPolicy）、
+ * ChatParts 的纯零件成员（composerAtPath / composerChips §4-24、ChatLinkResolver
+ * §4-25、SkillToolRefResolver §4-26、MessageMetadata §4-28、VfsToolFilePath
+ * §4-30，同改 common 直接导出）、AttachmentScanner.mergeAttachments（§4-21，
+ * common 直接导出 mergeByPath）、
  * userVfsTurnStorage / USER_VFS_TURN_ACK_TEXT（§4-31，生产零消费已撤面）
- * ——apps 改调服务方法后逐个撤出。已归位：SessionRuntimeSlice /
+ * 。已归位：SessionRuntimeSlice /
  * MessageRuntimeSlice 别名（§4-33，runtime 字段改引 SessionService /
  * MessageService 端口类型）、AttachmentScanner → ChatAttachmentScanService、
  * AttachmentXmlCodec → AttachmentXmlCodec 单例（§4-29，encode 成员逐字转调；
@@ -42,12 +44,6 @@ export type {
     UserVfsTurnOp,
     UserVfsTurnExecuteResult,
 } from "./port/user-vfs-turn.port.js";
-export type {
-    ComposerSendIntentService,
-    ComposerSendIntentInput,
-    ComposerSendIntent,
-} from "./port/composer-send-intent.port.js";
-export { DefaultComposerSendIntentService } from "./impl/composer-send-intent.service.js";
 export { ChatAttachmentScanService } from "./impl/composer-scan.service.js";
 export { ChatPresentationService } from "./impl/presentation.service.js";
 export { annotateDraftService } from "./impl/annotate-draft.service.js";

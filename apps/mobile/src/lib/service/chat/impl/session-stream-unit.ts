@@ -47,10 +47,10 @@
 import type {ChatMessageData} from '@novel-master/core/model/chat';
 import {Result, type AppError, type Outcome} from '@novel-master/core/common';
 import type {AgentStepCommittedPhase} from '@novel-master/core/model/events';
-import {createPromptUsage} from '@novel-master/core/factory';
+import {IncrementalTokenCounter, SlidingTokenRate} from '@novel-master/core/common';
 import {StreamTokenAnchor} from '@novel-master/core/model/chat';
-import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
 import type {TokenRateSampler} from '@novel-master/core/model/chat';
+import type {IncrementalTokenCounter as IncrementalTokenCounterContract} from '@novel-master/core/model/tokenizer';
 import {CHARACTERS_PER_TOKEN_RATIO} from '@novel-master/core/driver/nmtp';
 import {LogFactory} from '@novel-master/core/common';
 import type {StreamWireChunk, StreamWireKind} from '../../../logic/chat/stream-wire-queue';
@@ -127,7 +127,7 @@ interface SessionStreamUnitOptions {
    */
     readonly tokenEstimatorFactory?: (
         sessionId: string,
-    ) => IncrementalTokenCounter | null;
+    ) => IncrementalTokenCounterContract | null;
     /** run 终态回调（由 manager 的事件收尾路径触发，吞错）。 */
     readonly onSettled?: (status: SessionStreamRunSettledStatus) => void;
     /** settled(finished|failed) 的宽限销毁时长；缺省用模块默认值。 */
@@ -193,24 +193,24 @@ export class SessionStreamUnit {
     private baseTokens = 0;
     /**
    * 实时 token 估算器（stream-metrics-native ②）：正文/思考各一条独立尾窗
-   * 计数器（`PromptUsageService.createIncrementalTokenCounter` 的宿主绑定由装配方经
+   * 计数器（`IncrementalTokenCounter.create` 的宿主绑定由装配方经
    * `tokenEstimatorFactory` 注入）。工厂不在构造函数里调、在 `begin()` 里
    * 调（首建编码表 180–420ms，水合 / 懒建路径不经 `begin()` 天然免付）；
    * 两条都建不起来（未注入/构造失败）时保持 null，走启发式兜底——投影形状
    * 与既有行为不变。
    */
     private readonly tokenEstimatorFactory:
-        | ((sessionId: string) => IncrementalTokenCounter | null)
+        | ((sessionId: string) => IncrementalTokenCounterContract | null)
         | undefined;
-    private textTokenEstimator: IncrementalTokenCounter | null = null;
-    private thinkingTokenEstimator: IncrementalTokenCounter | null = null;
+    private textTokenEstimator: IncrementalTokenCounterContract | null = null;
+    private thinkingTokenEstimator: IncrementalTokenCounterContract | null = null;
     /**
    * 实时速率采样器（stream-metrics-tokens）：token 每变一次记一样本，
    * 渲染侧只读（rateTokensPerSecond）；收尾时 freeze 出「上次生成」的
    * 末值速率（窗口以最后样本时刻收尾，不受收尾前停顿影响）。单元自持而
    * 非组件持有——冻结值要与实时值同源，且须跨单元存活/水合后的读取。
    */
-    private readonly rateSampler: TokenRateSampler = createPromptUsage().createRateSampler();
+    private readonly rateSampler: TokenRateSampler = SlidingTokenRate.createSampler();
     private startedAtMsValue = 0;
     private elapsedMsValue: number | null = null;
     /**

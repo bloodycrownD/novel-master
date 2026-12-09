@@ -42,7 +42,7 @@
  * @module infra/tokenizer/logic/count-text-with-tokenizer
  */
 
-import { IncrementalTokenCounter } from "./incremental-token-counter.js";
+import { IncrementalTokenCounter } from "@/api/common/tokenizer/incremental-token-counter.js";
 // 读口契约类型住 api/model/tokenizer；工厂（值）留本目录 incremental-token-counter。
 import type { IncrementalTokenCounter as IncrementalTokenCounterContract } from "@/api/model/tokenizer/incremental-token-counter.js";
 

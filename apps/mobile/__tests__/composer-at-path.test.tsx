@@ -21,11 +21,12 @@
  * 候选过滤 / 活动查询（函数本体没删——web 侧 typeahead 与 RN 侧 Picker 仍在用）。
  */
 import {describe, expect, it} from '@jest/globals';
-import { ChatAttachmentScanService, ChatParts } from '@novel-master/core/service/chat';
+import { ChatAttachmentScanService } from '@novel-master/core/service/chat';
+import { composerAtPath, composerChips } from '@novel-master/core/common';
 
 describe('composer-at-path 纯函数域 (T-ATD* / T-AT*)', () => {
     it('T-ATD2: Picker token 为 @path；目录尾 /；扫描落库带前导 /', () => {
-        const tokensResult = ChatParts.atPathTokensFromPickerSelection(['/notes'], ['/a.md']);
+        const tokensResult = composerAtPath.tokensFromPickerSelection(['/notes'], ['/a.md']);
         if (!tokensResult.ok) throw tokensResult.error;
         const tokens = tokensResult.value;
         expect(tokens).toEqual(['@/notes/', '@/a.md']);
@@ -38,20 +39,20 @@ describe('composer-at-path 纯函数域 (T-ATD* / T-AT*)', () => {
     });
 
     it('T-ATD3: 点选插入完整 @path', () => {
-        const active = ChatParts.detectAtPathQuery('见 @ab', 5);
+        const active = composerAtPath.detectQuery('见 @ab', 5);
         expect(active).not.toBeNull();
         expect(active!.query).toBe('ab');
-        const tokenResult = ChatParts.formatAtPathToken('/ab.md', false);
+        const tokenResult = composerAtPath.formatToken('/ab.md', false);
         if (!tokenResult.ok) throw tokenResult.error;
-        const next = ChatParts.replaceAtPathToken('见 @ab', 5, active!.start, tokenResult.value);
+        const next = composerAtPath.replaceToken('见 @ab', 5, active!.start, tokenResult.value);
         expect(next.text).toBe('见 @/ab.md ');
     });
 
     it('findActiveAtQuery: @/a.md 无尾空格为活跃；带尾空格则关闭', () => {
         const bare = '@/a.md';
-        expect(ChatParts.detectAtPathQuery(bare, bare.length)).not.toBeNull();
-        expect(ChatParts.detectAtPathQuery(bare, bare.length)!.query).toBe('/a.md');
-        expect(ChatParts.detectAtPathQuery(`${bare} `, `${bare} `.length)).toBeNull();
+        expect(composerAtPath.detectQuery(bare, bare.length)).not.toBeNull();
+        expect(composerAtPath.detectQuery(bare, bare.length)!.query).toBe('/a.md');
+        expect(composerAtPath.detectQuery(`${bare} `, `${bare} `.length)).toBeNull();
     });
 
     it('T-ATD4: 删除正文 @path 后扫描为空', () => {
@@ -63,7 +64,7 @@ describe('composer-at-path 纯函数域 (T-ATD* / T-AT*)', () => {
         const scanned = ChatAttachmentScanService.scanAttachments('请看 @/a.md');
         expect(scanned.length).toBeGreaterThan(0);
         expect(scanned.every(a => a.source === 'attach')).toBe(true);
-        const {status, attach} = ChatParts.partitionComposerChips(scanned);
+        const {status, attach} = composerChips.partition(scanned);
         expect(status).toHaveLength(0);
         expect(attach).toHaveLength(scanned.length);
     });

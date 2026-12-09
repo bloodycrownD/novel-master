@@ -17,7 +17,7 @@ import type {AgentEditorFormInput} from '@/lib/model/agents/agent-editor-form';
 import {AgentToolCatalog} from '@/lib/logic/agents/agent-tool-catalog';
 import type {StoredConfigInvalidCode} from '@novel-master/core/service/agent';
 import {SavedModelDisplayName} from '@novel-master/core/model/provider';
-import {type AppError, Result} from '@novel-master/core/common';
+import {type AppError, Result, AgentDefinitionWire, BuiltinToolProbe} from '@novel-master/core/common';
 
 import type {AgentsService} from '@/lib/service/service-set.port';
 import {coreT} from '@/lib/utils/i18n/core';
@@ -178,7 +178,7 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
             return Result.err(new Error(built.message));
         }
         try {
-            await agents.registry.upsert(agentId, built.definition, {registeredToolNames: agents.builtinToolNames()});
+            await agents.registry.upsert(agentId, built.definition, {registeredToolNames: BuiltinToolProbe.registry().list()});
         } catch (error) {
             return Result.err(error instanceof Error ? error : new Error(String(error)));
         }
@@ -336,8 +336,8 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
                 setLoadError(coreT({key: "ui.agent.not_found", params: {agent_id: agentId}}));
                 return;
             }
-            // wire 健康判定走注入口 agents（端口同名转调面），hook 不直引核心服务单例。
-            const health = agents.storedConfigHealth(raw);
+            // wire 健康判定走 core 纯零件直接导出（AgentDefinitionWire.assess，无状态）。
+            const health = AgentDefinitionWire.assess(raw);
             if (health.status === 'invalid') {
                 setDisplayName(AgentEditorFormState.agentDisplayNameFromWire(raw, agentId));
                 setInvalidConfig({code: health.code, message: health.message});

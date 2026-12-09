@@ -177,6 +177,7 @@ import {ChatConversationPanel} from '@/components/chat/ChatConversationPanel';
 import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {ChatComposerDraft} from '../src/lib/logic/chat/composer-draft';
 import {ComposerDraftSchema} from '@novel-master/core/model/chat';
+import {AttachmentChip} from '@novel-master/core/model/chat/presentation/attachment-chip';
 import {ChatPresentationService} from '@novel-master/core/service/chat';
 import {coreT} from '@/lib/utils/i18n/core';
 
@@ -913,7 +914,7 @@ describe('ChatConversationPanel · 原生 dock 接线（Step 5）', () => {
         });
 
         expect(lastComposerProps().chipLabels).toEqual([
-            chipText(ChatPresentationService.attachmentChip(attachment)),
+            chipText(AttachmentChip.fromAttachment(attachment)),
         ]);
     });
 

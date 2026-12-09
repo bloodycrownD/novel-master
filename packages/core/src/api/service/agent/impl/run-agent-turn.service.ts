@@ -56,7 +56,7 @@ import type {SendAnnotateDraft} from "@/api/model/chat/annotate-draft.schema.js"
 import type {ComposerDraftTokenRange} from "@/api/model/chat/composer-draft.schema.js";
 import type {MessageAttachment} from "@/api/model/chat/message-attachment.schema.js";
 import {AttachmentXmlCodec} from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
-import {AttachmentScanner} from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
+import {AttachmentScanner} from "@/api/common/chat/attachment-scanner.js";
 import type {CompactionConditionEvaluator} from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import {CoordinatedWrite} from "@/internal/domain/component/common/coordinated-write.js";
 import type {DefaultMessageCheckpointService} from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";

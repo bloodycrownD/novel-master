@@ -18,7 +18,7 @@
  *   一致；usage 到达后按 ①「基线 + 增量」口径。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createPromptUsage, StreamTokenAnchor, formatStreamMetricsLineText, type IncrementalTokenCounter, type StreamTokenSource, type TokenRateSampler } from "@shared/logic/format";
+import { SlidingTokenRate, StreamTokenAnchor, formatStreamMetricsLineText, type IncrementalTokenCounterInstance, type StreamTokenSource, type TokenRateSampler } from "@shared/logic/format";
 import { CHARACTERS_PER_TOKEN_RATIO } from "@shared/logic/provider";
 
 /**
@@ -29,7 +29,7 @@ import { CHARACTERS_PER_TOKEN_RATIO } from "@shared/logic/provider";
 type AgentStreamTokenSource = StreamTokenSource;
 
 /** 实时 token 估算器工厂（不注入 = 启发式；返回 null = 回退启发式）。 */
-type AgentStreamEstimatorFactory = () => IncrementalTokenCounter | null;
+type AgentStreamEstimatorFactory = () => IncrementalTokenCounterInstance | null;
 
 type AgentStreamMetricsSnapshot = {
     readonly elapsedMs: number;
@@ -150,8 +150,8 @@ export function useAgentStreamMetrics(running: boolean, runKey?: string | null, 
     const estimatorFactoryRef = useRef(tokenEstimatorFactory);
     estimatorFactoryRef.current = tokenEstimatorFactory;
     /** 实时 token 估算器（正文/思考各一条；未注入/构造失败为 null）。 */
-    const textEstimatorRef = useRef<IncrementalTokenCounter | null>(null);
-    const thinkingEstimatorRef = useRef<IncrementalTokenCounter | null>(null);
+    const textEstimatorRef = useRef<IncrementalTokenCounterInstance | null>(null);
+    const thinkingEstimatorRef = useRef<IncrementalTokenCounterInstance | null>(null);
     /**
    * 速率采样序列（core 共用采样器，经 tokenizer 计量服务构造）：token 变化
    * 才记样本，校正点重 seed（source 翻转与窗口折叠两种情形；翻转/折叠前
@@ -159,13 +159,13 @@ export function useAgentStreamMetrics(running: boolean, runKey?: string | null, 
    * 冻结值 = 收尾时的末值快照（窗口以最后样本时刻收尾，停顿不拉低；
    * 无样本则省略速率段）。
    *
-   * 惰性初始化：`useRef(createPromptUsage().createRateSampler())` 每次渲染
+   * 惰性初始化：`useRef(SlidingTokenRate.createSampler())` 每次渲染
    * 都会白建一个采样器再丢弃，改在首次渲染时按需建（ref 稳定，全生命周期
    * 复用）。
    */
     const rateSamplerRef = useRef<TokenRateSampler | null>(null);
     if (rateSamplerRef.current === null) {
-        rateSamplerRef.current = createPromptUsage().createRateSampler();
+        rateSamplerRef.current = SlidingTokenRate.createSampler();
     }
     const rateSampler: TokenRateSampler = rateSamplerRef.current;
     const [lastRun, setLastRun] = useState<LastRunSnapshot | null>(null);
@@ -194,8 +194,8 @@ export function useAgentStreamMetrics(running: boolean, runKey?: string | null, 
             accRef.current = { ...emptyAcc(), startedAtMs: Date.now() };
             // 新 run：估算器与采样序列一起重 seed（防跨 run 差分污染首个窗口）。
             const factory = estimatorFactoryRef.current;
-            let text: IncrementalTokenCounter | null = null;
-            let thinking: IncrementalTokenCounter | null = null;
+            let text: IncrementalTokenCounterInstance | null = null;
+            let thinking: IncrementalTokenCounterInstance | null = null;
             if (factory != null) {
                 try {
                     const created = factory();

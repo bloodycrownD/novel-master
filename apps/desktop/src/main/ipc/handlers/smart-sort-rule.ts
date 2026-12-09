@@ -25,7 +25,7 @@ import type {
 import { BrowserWindow } from "electron";
 import { SerializationParseText, SerializationStringifyText } from "@novel-master/core/common";
 import { Errors } from "@novel-master/core/common";
-import { SmartSortParts } from "@novel-master/core/service/smart-sort-rule";
+import { SmartSortPattern } from "@novel-master/core/common";
 import { type AppError, Result } from "@novel-master/core/common";
 import { coreT } from "../../../../shared/logic/core-i18n.js";
 import { FormatIpcError } from "../format-ipc-error.js";
@@ -160,7 +160,7 @@ export const SmartSortRule = {
    */
     async match(req: SmartSortRuleMatchRequest): Promise<IpcResult<SmartSortRuleMatchResultDto>> {
         return IpcResults.from(async (): Promise<Result<SmartSortRuleMatchResultDto, AppError>> => {
-            const result = SmartSortParts.matchPattern(req.pattern, req.flags, req.text, req.captureKind ?? "smart");
+            const result = SmartSortPattern.match(req.pattern, req.flags, req.text, req.captureKind ?? "smart");
             if (!result.ok) return Result.ok({ ok: false as const, error: result.error });
             return Result.ok({
                 ok: true as const,

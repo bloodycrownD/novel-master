@@ -8,7 +8,7 @@
 import {TdbcError} from '@novel-master/core/driver/tdbc';
 import {AppErrorOps, ErrorGuards} from '@novel-master/core/common';
 import {Errors} from '@novel-master/core/common';
-import {VfsParts} from '@novel-master/core/service/vfs';
+import {VfsErrorForUser} from '@novel-master/core/common';
 import {coreT} from '@/lib/utils/i18n/core';
 
 function read(error: Error): unknown {
@@ -16,9 +16,9 @@ function read(error: Error): unknown {
 }
 
 export const FormatError = {
-    /** core VfsParts.errorForUser（descriptor）→ 中文 string。 */
+    /** core VfsErrorForUser.format（descriptor）→ 中文 string。 */
     formatVfsForUser(error: unknown): string {
-        return coreT(VfsParts.errorForUser(error));
+        return coreT(VfsErrorForUser.format(error));
     },
 
     /** Formats an error for on-screen display; unwraps known Core error types. */

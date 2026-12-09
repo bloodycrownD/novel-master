@@ -12,7 +12,7 @@ import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { CloudSyncLease, DEFAULT_LEASE_SECONDS } from "../logic/lock.js";
 import { PushAgentMutex, type PushAgentLockHandle } from "../logic/push-agent-mutex.js";
 import { CloudSyncPaths } from "../logic/paths.js";
-import { CloudSyncStatusParser, EMPTY_CLOUD_SYNC_STATUS, type CloudSyncStatus } from "../model/cloud-sync-status.js";
+import { CloudSyncStatusParser, EMPTY_CLOUD_SYNC_STATUS, type CloudSyncStatus } from "@/api/common/cloud-sync/cloud-sync-status.js";
 import type { DbSyncPort } from "../ports/db-sync.port.js";
 import type { ObjectStoragePort } from "../ports/object-storage.port.js";
 

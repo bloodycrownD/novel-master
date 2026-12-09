@@ -59,7 +59,7 @@ import {
 } from "../ipc/client";
 
 import { resolveChatLinkAction } from "../features/chat/chat-link-route";
-import { ChatParts } from "@shared/logic/chat";
+import { ChatLinkResolver } from "@shared/logic/chat";
 import { coreT } from "@shared/logic/core-i18n";
 import { showToast } from "@/components/ui/show-toast";
 
@@ -380,7 +380,7 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
                 }
                 if (action.kind === "not-found") {
                     // 路径型链接全部候选根未命中：用户拍板弹提示，不再静默无动作
-                    showToast(coreT(ChatParts.chatLinkNotFoundMessage(action.path)));
+                    showToast(coreT(ChatLinkResolver.notFoundMessage(action.path)));
                 }
             });
         },

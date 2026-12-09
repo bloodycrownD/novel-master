@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AttachmentScanner  } from "../../src/internal/domain/component/chat/attachment/attachment-scanner.js";
+import {  AttachmentScanner  } from "@/api/common/chat/attachment-scanner.js";
 import {  MessageAttachmentSchema, messageAttachmentsSchema, type MessageAttachment  } from "@/api/model/chat/message-attachment.schema.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 

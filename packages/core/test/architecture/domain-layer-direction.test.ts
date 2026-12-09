@@ -288,13 +288,11 @@ function collectViolations(rootDir: string): { violations: Violation[]; dangling
 const MIGRATION_DEBT = new Map<string, string>([
     // —— 接口归位节点（2026-12-06）：搬移落位产生的结构债（清一项删一项）——
     // 键内路径随 api/internal 重组第一步的前缀表改写（domain/ → internal/domain/、@/domain/ → @/internal/domain/），账目规模与语义不变。
-    ["internal/domain/component/chat/content/message-body-text.ts -> @/internal/domain/manager/tool/format-tool-output.manager.js", "R2/向上：Step 4 拆分遗留（format-tool-output 认识 tool 输出形状），接口归位改名后键随路径更新；解决需拆工具输出格式化段进 component，暂记"],
     ["internal/domain/repo/persistent-state/impl/persistent-state.repository.ts -> @/internal/domain/repo/tokenizer/session-api-prompt-token-store.js", "R2 跨功能：persistent-state 落 repo 后复用 tokenizer 的 session-api token 读口（双删挂点）；解决需抽共用读口或注入，暂记"],
     // count-prompt-llm-input.port → provider/port/saved-model 条已清偿（2026-12-09 复核）：
     // port 不再引 saved-model（驱动计数契约的 savedModels 切片已从 port 撤下），键随之删。
     // —— move-map gaps G-3：组件主题值级跨引，按拍板 3 调整主题前暂记（R2）——
     ["internal/domain/component/smart-sort-rule/compile-smart-sort-rule.ts -> @/internal/domain/component/workplace/smart-sort.js", "G-3：拍板3 按实际合并调整主题（SmartSort 收共用主题或 match/compile 随 SmartSort 同主题），调整前暂记"],
-    ["internal/domain/component/smart-sort-rule/match-smart-sort-pattern.ts -> @/internal/domain/component/workplace/smart-sort.js", "G-3：同上"],
     // G-4（workplace-tree -> parent-dir）已随 vfs-path-interface 节点清偿：ParentDir 删除，
     // 父目录公式收进 common 的 Path.dirname，跨功能引用随之消失。
     // —— vfs-path-interface §5.2（2026-12-06）：技能根并入 VfsRoots，SKILLS_ROOT 单源
@@ -310,11 +308,9 @@ const MIGRATION_DEBT = new Map<string, string>([
     // VfsErrorForLlm），落 component/tool 会与 component/vfs 形成 R2 跨主题（vfs 非公共
     // 主题）、落 component/chat 则反向依赖 tool 输出知识——两向都造新违规，维持
     // manager/tool 现位，留拍板 3 主题合并调整时一并处理。
-    ["internal/domain/component/chat/content/message-body-text.ts -> @/internal/domain/manager/tool/format-tool-output.manager.js", "向上引用 component:chat → manager：Step 4 复核两向落位均造新 R2 跨主题，留拍板 3 主题调整处理（接口归位改名后键随路径更新）"],
     // —— tokenizer 纯件落 component 与 spec 拍板的 port 落点（repo/tokenizer/port）的
     //    结构张力（风格审查 r2 暴露；port 上移 model 归接口归位后续节点）——
     ["internal/domain/component/tokenizer/heuristic-token-counter.ts -> @/internal/domain/repo/tokenizer/port/token-counter.port.js", "向上引用 component:tokenizer → repo：CR r2 finding 2 拍板无状态纯计算件落 component（implements TokenCounter），而 port 本体住 repo/tokenizer/port 是 spec 文件清单拍板（跨包契约、双驱动实现）；按 §6.1「被低层注入消费的能力契约留 model」上移 port 牵动双驱动包与 public 面，归接口归位后续节点，暂记"],
-    ["internal/domain/component/tokenizer/chunk-count.ts -> @/internal/domain/repo/tokenizer/port/token-chunk-cache.port.js", "向上引用 component:tokenizer → repo：style1 拍板 L2 块计数主体落 component（类型位消费 TokenChunkCachePort），上轮定向测试未含本守卫漏登记；同 heuristic 条，port 落点调整归接口归位后续节点，暂记（键随文件改名 count-chunks-with-cache → chunk-count 更新，违规本体不变）"],
     // —— 服务降级阶段一（2026-12-08，demotion-stage1 §3.1 裁定三）：SessionKkvService 服务
     //    形态接口归位 repo/session-kkv/port 后，读侧消费方的类型 import 随落点改指 repo
     //    port，跨功能/向上引用为归位显形债（同族先例：上面「接口归位节点」各条）；

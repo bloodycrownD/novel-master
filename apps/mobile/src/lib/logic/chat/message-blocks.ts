@@ -3,7 +3,8 @@
  */
 import {type ChatMessageData, type ContentBlock, type MessageAttachment, type ToolResultBlock, type ToolUseBlock} from '@novel-master/core/model/chat';
 
-import {ChatParts, ChatPresentationService} from '@novel-master/core/service/chat';
+import {ChatPresentationService} from '@novel-master/core/service/chat';
+import {SkillToolRefResolver, VfsToolFilePath} from '@novel-master/core/common';
 import type {SkillToolRef} from '@novel-master/core/model/chat';
 import {Text} from '@novel-master/core/common';
 import {coreT} from '@/lib/utils/i18n/core';
@@ -180,7 +181,7 @@ export const MessageBlocks = {
     },
 
     /** 工具卡片可打开的逻辑文件路径；不可打开时返回 undefined。 */
-    vfsToolFilePath: (tool: ToolCallView): string | undefined => ChatParts.resolveVfsToolFilePath(tool.name, tool.input),
+    vfsToolFilePath: (tool: ToolCallView): string | undefined => VfsToolFilePath.resolve(tool.name, tool.input),
 
     /**
    * 解析 skill 卡片的跳转三元组：优先 tool_result meta 透传的 skillRef
@@ -190,7 +191,7 @@ export const MessageBlocks = {
     // prettier-ignore
     skillToolRef: (tool: ToolCallView, projectId?: string): SkillToolRef | undefined => {
         if (tool.skillRef != null) return tool.skillRef;
-        return ChatParts.parseSkillToolRef(tool.name, tool.input, projectId);
+        return SkillToolRefResolver.fromInput(tool.name, tool.input, projectId);
     },
 
     /** Flattens session messages into chat bubbles (tool_use embedded on assistant rows). */

@@ -28,7 +28,7 @@ import { Guards } from "@/api/common/guards.js";
 import { Number } from "@/api/common/number.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { CurlImport } from "./curl-import.js";
+import { CurlImport } from "@/api/common/search/curl-import.js";
 import type { SearchEngineTemplate } from "@/api/model/search/search-engine-template.js";
 
 /** 单条搜索结果（DuckDuckGo 适配器形态；模板引擎不产生该结构）。 */

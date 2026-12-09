@@ -14,17 +14,8 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/model/agent';
-import {agentStoredConfigService} from '@novel-master/core/service/agent';
+import {StoredConfigLabels, STORED_CONFIG_LABELS, AGENT_LIST_LABELS, DefaultAgentDefinition} from '@novel-master/core/common';
 
-const AGENT_LIST_LABELS = agentStoredConfigService.agentListLabels;
-// agents 服务的存储配置五件照真实实现形态补：核心包 agentStoredConfigService 的同名转调。
-const mockStoredConfigParts = {
-    storedConfigHealth: agentStoredConfigService.storedConfigHealth.bind(agentStoredConfigService),
-    storedConfigInvalidReason: agentStoredConfigService.storedConfigInvalidReason.bind(agentStoredConfigService),
-    buildDefaultAgentDefinition: agentStoredConfigService.buildDefaultAgentDefinition.bind(agentStoredConfigService),
-    storedConfigLabels: agentStoredConfigService.storedConfigLabels,
-    agentListLabels: agentStoredConfigService.agentListLabels,
-};
 import {coreT} from '@/lib/utils/i18n/core';
 import {UiHost} from './helpers/ui-test-utils';
 
@@ -57,7 +48,7 @@ jest.mock('@/components/context/HeaderContext', () => ({
 jest.mock('@/ui/dialog/TextPromptModal', () => ({TextPromptModal: () => null}));
 
 jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({agents: {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}, ...mockStoredConfigParts}, providers: {modelLabelText: jest.fn().mockResolvedValue('gpt-4')}})},
+    Services: {get: () => ({agents: {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}}, providers: {modelLabelText: jest.fn().mockResolvedValue('gpt-4')}})},
 }));
 
 import {AgentList} from '@/components/agents/AgentList';

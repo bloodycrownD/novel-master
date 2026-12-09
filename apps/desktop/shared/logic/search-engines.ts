@@ -12,3 +12,4 @@ export type { CustomEngineDef, SearchEngineTemplate } from "@novel-master/core/m
 
 export { PRESET_ENGINE_TEMPLATES } from "@novel-master/core/model/search";
 export { SearchParts } from "@novel-master/core/service/search";
+export { CurlImport } from "@novel-master/core/common";

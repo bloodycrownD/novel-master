@@ -17,7 +17,8 @@ import { coreT } from "./core-i18n.js";
 
 export { StreamMetricsLine, type TokenRateSampler, type StreamMetricsLineInput, type StreamMetricsLineParts, StreamTokenAnchor } from "@novel-master/core/model/chat";
 export { createPromptUsage } from "@novel-master/core/factory";
-export type { IncrementalTokenCounter } from "@novel-master/core/model/tokenizer";
+export { IncrementalTokenCounter, SlidingTokenRate } from "@novel-master/core/common";
+export type { IncrementalTokenCounter as IncrementalTokenCounterInstance } from "@novel-master/core/model/tokenizer";
 export { type StreamTokenSource } from "@novel-master/core/model/session-run-state";
 
 /** metrics 条整行：`{prefix} · {elapsed} · {body}`（descriptor 经 coreT 翻译）。 */

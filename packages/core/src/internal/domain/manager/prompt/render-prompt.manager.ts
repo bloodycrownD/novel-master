@@ -12,7 +12,7 @@ import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { MessageLike } from "../../../../api/common/i18n.js";
 import { Text } from "../../../../api/common/text.js";
 import { TextBlocks } from "@/api/model/chat/text-blocks.js";
-import { MessageBodyText, flushTextCard } from "../../component/chat/content/message-body-text.js";
+import { MessageBodyText, flushTextCard } from "@/api/common/chat/message-body-text.js";
 import type { ContentBlock, ToolResultBlock as ChatToolResultBlock } from "@/api/model/chat/content-block.js";
 import { AgentPromptLayout, DEFAULT_SKILLS_INDEX_PREFIX } from "@/api/model/prompt/agent-prompt-layout.js";
 import { DynamicMacrosExpansion } from "./expand-dynamic-macros.manager.js";

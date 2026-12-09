@@ -38,7 +38,8 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useAnimatedReaction, runOnJS} from 'react-native-reanimated';
 import {useReanimatedKeyboardAnimation} from 'react-native-keyboard-controller';
 import {coreT} from '@/lib/utils/i18n/core';
-import {DefaultComposerSendIntentService, ChatAttachmentScanService} from '@novel-master/core/service/chat';
+import {ChatAttachmentScanService} from '@novel-master/core/service/chat';
+import {ComposerSendPolicy, composerAtPath} from '@novel-master/core/common';
 import {type MessageAttachment} from '@novel-master/core/model/chat';
 import {assert} from '@novel-master/core/common';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
@@ -606,7 +607,7 @@ export function useChatComposerController({
 
     const sendIntent = useMemo(
         () =>
-            DefaultComposerSendIntentService.evaluateSendIntent({
+            ComposerSendPolicy.evaluate({
                 text,
                 canResumeWithoutInput,
                 hasAnnotateDrafts,
@@ -713,7 +714,7 @@ export function useChatComposerController({
             // 不能自带终止符）：尾 `@` 统一在这里补，与 `insertSkillToken` 的 `$…$` 对称。
             const tokens = pathTokens.map(token => `${token}@`);
             const current = textRef.current;
-            const activeAt = ChatParts.detectAtPathQuery(current, cursor);
+            const activeAt = composerAtPath.detectQuery(current, cursor);
             const replaceStart = activeAt != null && !ComposerTokenInsert.queryWithinConfirmedRange(tokenRangesRef.current, activeAt.start, cursor) ? activeAt.start : cursor;
             const next = ComposerTokenInsert.buildTokenInsertion(current, cursor, replaceStart, tokens);
             commitComposerText(next.text, next.cursor, next.tokenRanges);
@@ -726,7 +727,7 @@ export function useChatComposerController({
             const current = textRef.current;
             // 明文带终止符：`$技能名$`，与 composer 高亮/发送扫描的 bounded 口径一致
             const token = `$${skillName}$`;
-            const activeSkill = ChatParts.detectAtPathQuery(current, cursor, '$');
+            const activeSkill = composerAtPath.detectQuery(current, cursor, '$');
             const replaceStart = activeSkill != null && !ComposerTokenInsert.queryWithinConfirmedRange(tokenRangesRef.current, activeSkill.start, cursor) ? activeSkill.start : cursor;
             const next = ComposerTokenInsert.buildTokenInsertion(current, cursor, replaceStart, token);
             commitComposerText(next.text, next.cursor, next.tokenRanges);

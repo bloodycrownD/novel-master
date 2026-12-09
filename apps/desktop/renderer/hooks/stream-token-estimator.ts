@@ -17,7 +17,7 @@
  *
  * @module renderer/hooks/stream-token-estimator
  */
-import { createPromptUsage, type IncrementalTokenCounter } from "@shared/logic/format";
+import { IncrementalTokenCounter, type IncrementalTokenCounterInstance } from "@shared/logic/format";
 import { EncodingRegistry, type EncodingHandle } from "@shared/logic/encoding";
 import { Tiktoken } from "js-tiktoken/lite";
 import cl100kRanks from "js-tiktoken/ranks/cl100k_base";
@@ -35,12 +35,12 @@ function getCl100kEncoding(): EncodingHandle | null {
  * 建一条实时 token 估算器（尾窗增量计数）；编码表不可用时返回 null，
  * 调用方（`useAgentStreamMetrics`）回退启发式。
  */
-export function createDesktopStreamTokenEstimator(): IncrementalTokenCounter | null {
+export function createDesktopStreamTokenEstimator(): IncrementalTokenCounterInstance | null {
     const encoding = getCl100kEncoding();
     if (encoding == null) {
         return null;
     }
-    return createPromptUsage().createIncrementalTokenCounter({
+    return IncrementalTokenCounter.create({
         encode: text => encoding.encode(text).length,
     });
 }

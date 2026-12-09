@@ -3,6 +3,7 @@
 > 迭代：core-api-internal ｜ 分支：refactor/2.0-layout ｜ 工作目录：D:/worktree/layout
 > 性质：**出口面重组 + 业务零件归位**。布局阶段只搬位置、改引用路径，不改任何函数体、签名、返回值、错误码；归位阶段只做 §4 列出的归位，逐条保证行为逐位不变（事务边界、错误码与文案、副作用顺序都不变）。守卫与快照随新结构改写但强度不降。
 > 本方案的全部数字来自 2026-12-08 对本工作区的实测（方法与命令见 §2.4）。
+> **后续修订（2026-12-09 纯函数收敛）**：负责人裁定 §4 各 H1 端口成员集中的无状态纯函数转手放错了位置——45 条纯函数成员（YamlCodec / 内置工具名单探针 / stored-config 四件 / chat 零件 / 展示三件 / curl 导入 / skill doc / smart-sort 四零件 / prompt 三件 / 块与 OpenAI 计数 / 增量计数器 / 速率滑窗 / vfs 四零件等）已删除端口与实现成员，零件本体改 `@novel-master/core/common` 直接导出；带依赖成员（runtime / 仓储 / 连接 / 模块级缓存单例）与豁免账保留。明细见 demotion-style-allowlist.txt 头注。
 > **修订版 2**（2026-12-08 第二轮）：按审查意见修订——B1 八符号补家（§3.2）、B2 T 通道改判（§3.2 agent 行、§4-17、§4-T）、B3 收敛 9 键（§0.4/§1/§5-3）、B4 Serialization 补转出（§3.1/§6）；全部盘点数字与消费明细按 §2.4 口径重测落表；ToolRegistry/TokenRateSampler/TextBlocks/rollback-confirm/兄弟包/SkillZipPreview 各项同步修正。修订中的核实与实测记录见各节内注。
 
 ## §0 背景与判据

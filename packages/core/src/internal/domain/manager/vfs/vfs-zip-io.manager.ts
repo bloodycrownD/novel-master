@@ -13,7 +13,7 @@ import { Result } from "@/api/common/errors/either.js";
 import { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import { VfsZipBuild } from "@/internal/domain/component/zip/vfs-zip-build.js";
 import { VfsZipParse } from "@/internal/domain/component/zip/vfs-zip-parse.js";
-import { VfsZipPath } from "@/internal/domain/component/zip/vfs-zip-path.js";
+import { VfsZipPath } from "@/api/common/vfs/vfs-zip-path.js";
 import { VfsZipValidate } from "@/internal/domain/component/zip/vfs-zip-validate.js";
 import { LiveHeadRevisionSeeder } from "@/internal/domain/manager/vfs/seed-live-head-revisions.manager.js";
 import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";

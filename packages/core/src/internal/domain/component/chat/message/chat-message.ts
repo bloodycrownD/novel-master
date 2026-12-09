@@ -12,7 +12,7 @@ import type {ChatMessageData} from "@/api/model/chat/message.js";
 import type {MessageAttachment} from "@/api/model/chat/message-attachment.schema.js";
 import type {MessageContent} from "@/api/model/chat/content-block.js";
 import type {MessageUsage} from "../../../model/chat/message-usage.js";
-import {MessageMetadata} from "../../../model/chat/message-metadata.js";
+import {MessageMetadata} from "@/api/common/chat/message-metadata.js";
 
 /** 单条消息的领域对象。 */
 export class ChatMessage {

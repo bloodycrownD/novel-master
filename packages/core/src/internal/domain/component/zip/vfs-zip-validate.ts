@@ -6,7 +6,7 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { VfsZipPath } from "./vfs-zip-path.js";
+import { VfsZipPath } from "@/api/common/vfs/vfs-zip-path.js";
 
 // 闸门常量搬到 vfs-zip-limits.ts（解析器也要用同一组值，独立成模块才能避免
 // 解析器 ←→ 校验器的循环依赖）。这里 import + 再导出，保持既有 import 面不变。

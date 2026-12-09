@@ -10,7 +10,7 @@ import {cloudSyncService, type CloudSyncCoordinatorDeps} from '@novel-master/cor
 import {type CloudSyncConfigInput} from '@novel-master/core/driver/cloud-sync';
 import {type TdbcConnection} from '@novel-master/core/driver/tdbc';
 import type {AbortRegistry} from '@novel-master/core/model/abort';
-import {Concurrency, Path} from '@novel-master/core/common';
+import {Concurrency, Path, CloudSyncStatusParser} from '@novel-master/core/common';
 import {RequestAbort} from '@novel-master/core/common';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {AbortError} from '@novel-master/core/common';
@@ -94,7 +94,7 @@ export function createCloudSyncFlow(deps: CloudSyncServiceDeps) {
                     text += String.fromCharCode(body[i]!);
                 }
             }
-            const parsedStatus = cloudSyncService.status(JSON.parse(text));
+            const parsedStatus = CloudSyncStatusParser.parse(JSON.parse(text));
             if (!parsedStatus.ok) return Result.err(parsedStatus.error);
             return Result.ok(parsedStatus.value.rev);
         } catch (error) {

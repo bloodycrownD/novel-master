@@ -5,9 +5,9 @@
  * OpenAiStyleMessageCount / serializePromptLlmInput）不再从出口转出，apps 与
  * 两个驱动经 `PromptUsageService`（`@novel-master/core/factory` 的
  * createPromptUsage 装配）逐字转调；增量计数器构造走本读口的
- * createIncrementalTokenCounter 方法（H3 §4-91 归位），其类型随数据契约走
- * `@novel-master/core/model/tokenizer`；流式速率滑窗采样器构造走
- * createRateSampler 方法（原 factory 的 createSlidingTokenRate 归位）。
+ * 增量计数器与速率滑窗采样器已改 `@novel-master/core/common` 直接导出
+ * （IncrementalTokenCounter / SlidingTokenRate），其契约类型随数据契约走
+ * `@novel-master/core/model/tokenizer` / `@novel-master/core/model/chat`。
  * 计数契约与驱动注册走 `@novel-master/core/driver/nmtp`。
  *
  * @module api/service/tokenizer

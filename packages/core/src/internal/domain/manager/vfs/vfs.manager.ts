@@ -11,7 +11,7 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
-import { EntryNameValidator } from "@/internal/domain/component/vfs/validate-entry-name.js";
+import { EntryNameValidator } from "@/api/common/vfs/validate-entry-name.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import type { VfsContentSize } from "@/internal/domain/model/vfs/vfs-content-size.js";
 import { ReplaceResult } from "@/internal/domain/component/vfs/compute-replace-result.js";

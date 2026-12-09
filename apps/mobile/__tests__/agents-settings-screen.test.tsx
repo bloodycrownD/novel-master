@@ -14,9 +14,8 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {Text} from 'react-native';
 import {Badge} from '@/ui/badge/Badge';
 import {DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/model/agent';
-import {agentStoredConfigService} from '@novel-master/core/service/agent';
+import {StoredConfigLabels, STORED_CONFIG_LABELS, AGENT_LIST_LABELS, DefaultAgentDefinition} from '@novel-master/core/common';
 
-const AGENT_LIST_LABELS = agentStoredConfigService.agentListLabels;
 import {coreT} from '@/lib/utils/i18n/core';
 import {lightTheme} from '../src/ui/theme/tokens';
 import {UiHost, openPopoverMenu, popoverItemLabels} from './helpers/ui-test-utils';
@@ -36,7 +35,6 @@ const mockShowToast = jest.fn();
 const mockAppConfirm = jest.fn();
 jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
 
-// core 主入口不再有探针直引（收进 agents 服务的 builtinToolNames），无需替身；
 // 真实的 toast 文案格式化替换身保留（断言只比标题里的文案键）。
 jest.mock('@/lib/errors/toast-message', () => ({ToastMessage: {toast: (title: string, error: unknown) => `${title}：${String(error)}`}}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
@@ -62,16 +60,8 @@ jest.mock('@/ui/dialog/AppModal', () => {
     return {AppModal: ({children, visible}: {children?: React.ReactNode; visible?: boolean}) => (visible ? mockReact.createElement('View', null, children) : null)};
 });
 
-// agents 服务的存储配置五件照真实实现形态补：核心包 agentStoredConfigService 的同名转调。
-const mockStoredConfigParts = {
-    storedConfigHealth: agentStoredConfigService.storedConfigHealth.bind(agentStoredConfigService),
-    storedConfigInvalidReason: agentStoredConfigService.storedConfigInvalidReason.bind(agentStoredConfigService),
-    buildDefaultAgentDefinition: agentStoredConfigService.buildDefaultAgentDefinition.bind(agentStoredConfigService),
-    storedConfigLabels: agentStoredConfigService.storedConfigLabels,
-    agentListLabels: agentStoredConfigService.agentListLabels,
-};
 // 服务对象保持稳定引用（编辑器的 hook 以 agents 对象为依赖）。
-const mockAgents = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire, delete: mockDelete}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}, createBlank: (...args: unknown[]) => mockCreateBlank(...args), ...mockStoredConfigParts};
+const mockAgents = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire, delete: mockDelete}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}, createBlank: (...args: unknown[]) => mockCreateBlank(...args)};
 const mockProviders = {list: jest.fn().mockResolvedValue({ok: true, value: []}), modelLabelText: jest.fn().mockResolvedValue('gpt-4')};
 const mockProviderModels = {savedList: jest.fn().mockResolvedValue([])};
 jest.mock('@/lib/service/services', () => ({Services: {get: () => ({agents: mockAgents, providers: mockProviders, providerModels: mockProviderModels})}}));

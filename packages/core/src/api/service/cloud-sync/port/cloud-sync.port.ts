@@ -1,7 +1,8 @@
 /**
- * 云同步服务端口（`@novel-master/core/service/cloud-sync`）：同步执行、
- * 远端 status 解析与远端对象键派生（layer-exports-plan §3.1 根出口表
- * CloudSyncCoordinator / CloudSyncStatusParser / CloudSyncPaths 行 H1 §4-06）。
+ * 云同步服务端口（`@novel-master/core/service/cloud-sync`）：同步执行与
+ * 远端对象键派生（layer-exports-plan §3.1 根出口表
+ * CloudSyncCoordinator / CloudSyncPaths 行 H1 §4-06）。status 纯解析已改
+ * `@novel-master/core/common` 直接导出（CloudSyncStatusParser）。
  *
  * @module api/service/cloud-sync/port/cloud-sync.port
  */
@@ -9,7 +10,6 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { CloudSyncCoordinatorDeps, PullOptions, PullResult, PushOptions, PushResult } from "@/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js";
-import type { CloudSyncStatus } from "@/internal/infra/cloud-sync/model/cloud-sync-status.js";
 import type { CloudSyncPaths } from "@/internal/infra/cloud-sync/logic/paths.js";
 
 /**
@@ -32,8 +32,6 @@ export interface CloudSyncService {
     syncNow(request: CloudSyncPullRequest): Promise<Result<PullResult, AppError>>;
     /** 推送一轮：现造协调器执行 push，业务失败沿 `Result.err` 透传。 */
     syncNow(request: CloudSyncPushRequest): Promise<Result<PushResult, AppError>>;
-    /** 解析远端 status 文档（schemaVersion 1 校验；失败收 `CLOUD_SYNC_INVALID_STATUS`）。 */
-    status(raw: unknown): Result<CloudSyncStatus, AppError>;
     /** 远端对象键派生（status.json 键与快照键，与协调器同源）。 */
     readonly remotePaths: typeof CloudSyncPaths;
 }

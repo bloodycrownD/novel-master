@@ -28,7 +28,7 @@ export { WorkplaceServiceFactory } from "./workplace/create-workplace-service.js
 
 // —— 域段转出件（layer-exports-plan §3：abort/tool/search/mcp/vfs/tokenizer/format/sksp）——
 // AbortScopeFactory 已归位 `@novel-master/core/common`（apps 业务 service / ipc 消费）。
-// tool 段撤出：ToolRegistryFactory 归位 agent 域服务（agentRulesService.builtinToolNames /
+// tool 段撤出：ToolRegistryFactory 归位 core/common 直接导出件（BuiltinToolProbe，
 // resolveToolRegistry 内部装配内置表），tool.ts 出口文件已空删除。
 // format 段撤出：速率滑窗采样器工厂 createSlidingTokenRate 归位 tokenizer 域服务
 // （PromptUsageService.createRateSampler，apps 改调服务方法），format.ts 出口文件已空删除。

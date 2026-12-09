@@ -25,7 +25,7 @@ import { VfsUnifiedPathMigrationSql } from "@/internal/generated/migration/vfs_u
 import { Path } from "@/api/common/path.js";
 import { Random } from "@/api/common/random.js";
 import { SkillFrontMatter } from "@/internal/domain/component/skills/parse-skill-front-matter.js";
-import { SkillFrontMatterValues } from "@/internal/domain/component/skills/with-skill-front-matter-values.js";
+import { SkillFrontMatterValues } from "@/api/common/skills/with-skill-front-matter-values.js";
 import { SKILL_ID_PATTERN } from "@/api/model/skills/skill-name.js";
 import { LegacyPackCodec } from "./legacy-pack-codec.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";

@@ -18,6 +18,7 @@
  *
  * @module tokenizer-driver-rn/impl/tiktoken-family-counter
  */
+import { ChunkCount, OpenAiStyleMessageCount } from "@novel-master/core/common";
 import { TokenizerFamilyResolver } from "@novel-master/core/driver/nmtp";
 import { createPromptUsage } from "@novel-master/core/factory";
 
@@ -33,7 +34,7 @@ import { CounterShared } from "./counter-shared.js";
 
 /** per-message overhead：core 公式对**空 content** 的包装串计数（空串在增量计数器里短路不调 encode，恰剩 perMessage + w(role) + tail）。 */
 function messageOverhead(encoding: RnTokenEncoding, tiktokenModel: string): number {
-    return promptUsage.countOpenAiStyle(encoding, [promptUsage.wrapSerializedPromptAsSystemMessage("")], tiktokenModel);
+    return OpenAiStyleMessageCount.count(encoding, [promptUsage.wrapSerializedPromptAsSystemMessage("")], tiktokenModel);
 }
 
 export class TiktokenFamilyCounter implements TokenCounter {
@@ -97,12 +98,12 @@ export class TiktokenFamilyCounter implements TokenCounter {
         if (encoding == null) {
             // ③ 出界（p50k/r50k 等两表域外编码）或表建不起来 → 走 cl100k 兜底并如实
             // 报近似：cl100k 对这些模型只是近似，冒充精确会让压缩阈值跳过 0.85 安全系数。
-            reading = { tokenCount: promptUsage.countChunksApproximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), CounterShared.newProbe()), estimated: true };
+            reading = { tokenCount: ChunkCount.approximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), CounterShared.newProbe()), estimated: true };
         } else {
             try {
-                reading = { tokenCount: messageOverhead(encoding, TokenizerFamilyResolver.toTiktokenModel(vendorModelId)) + promptUsage.countChunksWithCache(text, this.deps.chunks, (t) => encoding.encode(t).length, CounterShared.newProbe()), estimated: forced };
+                reading = { tokenCount: messageOverhead(encoding, TokenizerFamilyResolver.toTiktokenModel(vendorModelId)) + ChunkCount.withCache(text, this.deps.chunks, (t) => encoding.encode(t).length, CounterShared.newProbe()), estimated: forced };
             } catch {
-                reading = { tokenCount: promptUsage.countChunksApproximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), CounterShared.newProbe()), estimated: true };
+                reading = { tokenCount: ChunkCount.approximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), CounterShared.newProbe()), estimated: true };
             }
         }
         return reading;

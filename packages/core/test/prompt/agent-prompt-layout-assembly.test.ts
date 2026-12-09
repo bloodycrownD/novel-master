@@ -6,7 +6,7 @@ import { TextBlocks, type ChatMessageData } from "@novel-master/core/model/chat"
 
 import { type AgentPromptLayout } from "@novel-master/core/model/prompt"
 import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
-import { MessageBodyText } from "@/internal/domain/component/chat/content/message-body-text.js";
+import { MessageBodyText } from "@/api/common/chat/message-body-text.js";
 
 import type { WorkplaceService } from "@novel-master/core/service/workplace";
 

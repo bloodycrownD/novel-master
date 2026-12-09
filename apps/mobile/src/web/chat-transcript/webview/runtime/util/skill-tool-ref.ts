@@ -1,5 +1,5 @@
 /**
- * skill 卡片跳转三元组解析（**权威实现**：core `domain/chat/logic/skill-tool-ref.ts`
+ * skill 卡片跳转三元组解析（**权威实现**：core `@novel-master/core/common` 出口的
  * 的 `SkillToolRefResolver`；本文件是 WebView bundle 的镜像）。
  *
  * 镜像原因：core 该模块既未在 `packages/core/package.json` 的 exports 里暴露叶子

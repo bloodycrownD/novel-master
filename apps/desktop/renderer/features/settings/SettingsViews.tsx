@@ -69,7 +69,7 @@ import {
     ipcSmartSortRuleYamlExport,
     ipcSmartSortRuleYamlImport,
 } from "@/ipc/client";
-import { SmartSortParts } from "@shared/logic/smart-sort";
+import { PatternInput, SmartSortHighlight } from "@shared/logic/smart-sort";
 import { agentModeMatchesTab } from "@shared/config-forms/agent";
 import type { AgentSettingsTab } from "@shared/config-forms/agent";
 import { GENERAL_AGENT_ID } from "@shared/logic/agent";
@@ -2252,14 +2252,14 @@ export function SmartSortRulesView({ nav }: { nav: Nav }) {
     );
 }
 
-/** 正则输入支持 /pattern/flags 字面量风格（core SmartSortParts.parsePatternInput 单源，
+/** 正则输入支持 /pattern/flags 字面量风格（core PatternInput.parse 单源，
  * 与 mobile 同源）：输入框绑定原始文本 patternInput，解析结果同步进
  * draft.pattern/flags，测试/保存均消费解析值；无独立 flags UI。 */
 type SmartSortRuleDraft = {
     name: string;
     /** 正则输入框原始文本（可能是 /pattern/flags 字面量风格）。 */
     patternInput: string;
-    /** SmartSortParts.parsePatternInput(patternInput) 的解析结果（测试/保存消费）。 */
+    /** PatternInput.parse(patternInput) 的解析结果（测试/保存消费）。 */
     pattern: string;
     flags: string;
     /** 捕获数字档位（D13）：smart 捕获组提取 / fixed_min 哨兵最前 / fixed_max 沉底。 */
@@ -2315,7 +2315,7 @@ export function SmartSortRuleEditorView({ nav }: { nav: Nav }) {
                         name: rule.name,
                         // 回显：pattern+flags 拼回 /pattern/flags 字面量风格（flags 空则
                         // /pattern/），再解析回同一 pattern/flags（core 单测保障 round-trip）。
-                        patternInput: SmartSortParts.formatPatternInput(rule.pattern, rule.flags),
+                        patternInput: PatternInput.format(rule.pattern, rule.flags),
                         pattern: rule.pattern,
                         flags: rule.flags,
                         captureKind: rule.captureKind,
@@ -2370,7 +2370,7 @@ export function SmartSortRuleEditorView({ nav }: { nav: Nav }) {
         }
         // 与保存同口径：trim 后重新解析，避免尾随空白拆坏字面量；档位随当前
         // 捕获数字选择传入（fixed 档 tuple 显哨兵文案，D13）。
-        const parsed = SmartSortParts.parsePatternInput(draft.patternInput.trim());
+        const parsed = PatternInput.parse(draft.patternInput.trim());
         const payload = {
             pattern: parsed.pattern,
             flags: parsed.flags,
@@ -2400,7 +2400,7 @@ export function SmartSortRuleEditorView({ nav }: { nav: Nav }) {
         }
         const description = draft.description.trim() || null;
         // 保存前以 trim 后的输入重新解析（避免尾随空白把字面量拆成裸 pattern）。
-        const parsed = SmartSortParts.parsePatternInput(draft.patternInput.trim());
+        const parsed = PatternInput.parse(draft.patternInput.trim());
         const payload = {
             name,
             pattern: parsed.pattern,
@@ -2432,7 +2432,7 @@ export function SmartSortRuleEditorView({ nav }: { nav: Nav }) {
    *  （匹配段 --primary 变色）+ 底部匹配计数；错误/非法正则照旧文案。 */
     const matchCount = matchResult?.ok ? matchResult.matches.length : 0;
     const matches = matchResult?.ok ? matchResult.matches : null;
-    const segments = matches && SmartSortParts.highlightSegments(testText, matches);
+    const segments = matches && SmartSortHighlight.splitSegments(testText, matches);
 
     const ruleDesc = draft.name.trim() || (ruleId ? coreT({key: "ui.smart_sort.unnamed_rule"}) : coreT({key: "ui.smart_sort.new_rule_title"}));
 
@@ -2521,7 +2521,7 @@ export function SmartSortRuleEditorView({ nav }: { nav: Nav }) {
                                 setDraft({
                                     ...draft,
                                     patternInput: e.target.value,
-                                    ...SmartSortParts.parsePatternInput(e.target.value),
+                                    ...PatternInput.parse(e.target.value),
                                 });
                                 invalidateMatchResult();
                             }}

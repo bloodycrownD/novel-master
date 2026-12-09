@@ -15,8 +15,7 @@
  * @module lib/chat-link-nav
  */
 
-import {Path} from '@novel-master/core/common';
-import {ChatParts} from '@novel-master/core/service/chat';
+import {Path, ChatLinkResolver} from '@novel-master/core/common';
 import type {ChatLinkProbeVfs} from '@/lib/model/chat/chat-link-nav';
 
 export type {ChatLinkProbeVfs} from '@/lib/model/chat/chat-link-nav';
@@ -35,11 +34,11 @@ export const ChatLinkNav = {
    */
     resolveChatLinkIntent: async (href: string, deps: {vfs: ChatLinkProbeVfs | null; sessionRoot: string | null; projectRoot: string | null}): Promise<ChatLinkOpenIntent> => {
         const trimmed = href.trim();
-        if (ChatParts.isHttpChatLink(trimmed)) {
+        if (ChatLinkResolver.isHttp(trimmed)) {
             return {kind: 'external', url: trimmed};
         }
         // mailto 及其它 scheme、非法序列、纯锚点等均为 null → 维持现状无动作
-        const target = ChatParts.resolveChatLink(trimmed);
+        const target = ChatLinkResolver.resolve(trimmed);
         if (target == null) {
             return {kind: 'none'};
         }

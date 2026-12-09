@@ -14,7 +14,7 @@
  * @module renderer/features/chat/chat-link-route
  */
 
-import { ChatParts } from "@shared/logic/chat";
+import { ChatLinkResolver } from "@shared/logic/chat";
 import type {
     IpcResult,
     VfsResolveChatLinkRequest,
@@ -50,10 +50,10 @@ type ChatLinkDeps = {
  */
 export async function resolveChatLinkAction(href: string, deps: ChatLinkDeps): Promise<ChatLinkAction> {
     const trimmed = href.trim();
-    if (ChatParts.isHttpChatLink(trimmed)) {
+    if (ChatLinkResolver.isHttp(trimmed)) {
         return { kind: "external", url: trimmed };
     }
-    const target = ChatParts.resolveChatLink(trimmed);
+    const target = ChatLinkResolver.resolve(trimmed);
     if (target == null) {
         return { kind: "none" };
     }
