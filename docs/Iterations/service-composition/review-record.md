@@ -450,3 +450,213 @@
 - 未实跑：typecheck/test/build（只读修订）。
 
 
+
+---
+
+# 第六轮（裁决复审）意见的处理记录（spec v7 → v8）
+
+- 负责人裁决复审共 34 条意见（无阻断/其余分层，按严重度混排：high 2、medium 14、low 18）。处理原则不变：成立的改方案、不成立的写明理由、逐条记录。
+- 证据口径：阻断与关键意见逐点复核（ui-pref.port cat -n 定分晓、run-agent-turn 三重交叉逐行、desktop C-4 五处 grep、域 impl mock/holder grep），下文标注「实读/实测」。
+
+## 一、high（2 条，全部成立并整改）
+
+### H1 §4.2 manager 注入清单漏 sessionKkv——末值速率静默失效
+- **原文**：注入清单无 sessionKkv；port:205-210 注释「缺省即速率不落库」为测试/极简面，现状生产实参全量 runtime 恒有值（app-entry.ts:74-82），照清单注入则冻结末值速率不再落 session KKV、跨重启读不回——静默行为变化。
+- **处理**：成立，采纳。§4.2 步骤 4 补 `sessionKkv: rt.sessionKkv`；§5.2 params 清单的 sessionKkv 标注「生产必传，? 保留给测试面」；§15 第 6 条验收边界补「sessionKkv 末值速率读写」。
+- **改在**：§4.2 步骤 4、§5.2 manager 行、§15 第 6 条。
+
+### H2 B12（search-config deps 统一）整改项在 v7 整体消失
+- **原文**：v7 §8.2 只点名 B1-10、B11（设计豁免）、B13（账外并入），B12 search-config.manager.ts:285/349 vs :176 既无整改指令也无豁免理由——是重写时遗漏，非工作量保留项。
+- **处理**：成立，采纳。B 表恢复第 11 行（重编号后）「search-config.manager.ts:285/349 vs :176——依赖通道统一为 deps 对象（manager 层内部）」，标注「v7 漏列本轮恢复，W7 整改项无豁免」；B 组测试适配面同步补 search-config 2 件。
+- **改在**：§8.2 B 表第 11 行、B 组测试适配段、§12 W7。
+
+## 二、medium 与 low（32 条；成立改方案 31 条，1 条重复合并）
+
+| # | 原文（摘） | 处理 | 改在 |
+|---|---|---|---|
+| M1 | §7.3 漏三处 setRuntime 链（:58/:71/:186）+ 九处守卫行改法 + :312-314 注释 | 成立，采纳。实读确认。§7.3 表补第 1-3 处（setRuntime 链）与第 13 处（注释）；九处的守卫列统一补「守卫行改 `if (generation === 0) return`」（首帧 generation=0 不取，防 getEntry AssertionError 渲染崩溃） | §7.3 全表 |
+| M2 | 界面壳改写无工单认领，C3 typecheck 硬前提无人负责 | 成立，采纳。§12 W3 单点认领「novel-master-context 九处 + 三处 setRuntime 链 + AppHandle.runtime 字段删除 + RebootWaiter/Rebootstrap 类型改写」；§13 C3 验收加两条（AppHandle 无 runtime 字段 + novel-master-context 零 runtime 引用） | §12 W3、§13 C3 |
+| M3 | §4.3 db-backup 调用方引用错误（实为 StorageConfigScreen.tsx:202 传 retry 无需改）+ CloudSyncProgressScreen:133-136 注释过时 | 成立，采纳。实读确认（grep importViaPicker 唯一生产调用 StorageConfigScreen:202）。§4.3 订正调用方；§14.7 补注释更新 | §4.3、§14.7 |
+| M4 | 行号三处（ui-pref create/helpers、agent-run :15/:16 与 :26、primeModelHint :282、listByProject :233） | 成立，采纳。**ui-pref 行号冲突定分晓：cat -n 实读 :17 interface、:18 create、:19-22 helpers——第 5 轮我方 grep 输出（:18 create/:19-22）系 sed 相对行号误读，第 6 轮审查员（:17/:18-21）正确，v5 的「v4 误写」声称撤回**；agent-run impl run :16（:15 是 export 行）、port :26；novel-master-context :233（listByProject）与 :282（primeModelHint）按本轮实读订正 | §6.1、§3.2/§5.2 agentRun 行、§7.2 |
+| M5 | registry-rows grep 缺 setInterval；环检测无落点（stub accessor 走不到真 getEntry） | 成立，采纳。grep 符号补 setInterval；环检测落点写明：registry-rows 测试 (b) 档用真 accessor + stub 条目表，经真 getEntry 链路走构造期绑定行的 get/spread，creating 防重入抛 AssertionError 即环红 | §3.4 第 1 条 (b)、第 2 条 |
+| M6 | §4.2 `createSessionRunStateService(rt.conn)` 与单 conn 族 {conn} 目标签名矛盾 | 成立，采纳。步骤 4 改 `createSessionRunStateService({conn: rt.conn})`（C7 随单 conn 族目标签名） | §4.2 步骤 4 |
+| M7 | 「同 v6」引用未声明 v6 获取方式与提交顺序；v6 行体与 v7 行表有出入 | 成立，采纳。文档头加「v8 先行提交后开工；v6 = git show HEAD:…（1050fbea6）；v6 只取骨架代码，行体以本版 §3.2 行表为准」 | 文档头、§3.3 |
+| M8 | RebootOutcome.resolve 字段名 runtime: T 在 T=number 后语义错位 | 成立，采纳。§7.3 第 6 处补「字段名 runtime → generation 随 W3 改名并同步 reboot-waiter.test 三处断言」；§17.12 同步 | §7.3 第 6 处、§17.12 |
+| M9 | Rebootstrap 改 () => Promise<void> 与 retryAndWait 的 Promise<number> 是 TS2345（tsc 实测） | 成立，采纳。**Rebootstrap 改 `() => Promise<unknown>`**（Promise<number> 对 unknown 协变 ✓），§4.3/§7.3 第 3 处与 cloud-sync-transfer.ts:27 落点同步；本会话未独立复现 tsc（沿用审查员实测，如实标注 §17.6） | §4.3、§7.3 第 3 处 |
+| M10 | §16 重构后 11 处旧编号引用漂移（§16.25/§16B-12/§16B-13/§16B-14/§16B 前言/§10.3/§10.4/§14.9/§14.11/「以下 12 条」） | 成立，采纳。**§16 引用体系统一**：全文 §16B-x 改 §16.2-N（按 16.2 实际条目 1-19 对齐：§16B-1→16.2-1、§16B-2→16.2-2、§16B-5→16.2-5、§16B-7→16.2-7、§16B-12→16.2-15、§16B-13→16.2-14、§16B-19→16.2-19、§16B-14 已裁决口径措辞改写）；「以下 12 条」→「以下 19 条」；§14.9→§14.8、§14.11→§14.10；:455 点名清单落 §12 W0 正文（不再引 §16B 前言） | 全文（§1.3/§1.4/§2.2/§2.3/§2.6/§3.3/§3.4/§8.3/§8.4/§12/§16.2） |
+| M11 | §10 底数：runtime-holder「9」实为 set 17 处/17 文件（mock 9 另算）；repository「12」实为 8±；「C4 vfs/files 13 处」口径错（实为生产 get 19 处/5 文件） | 成立，采纳。§10 现状行与批次表按实测订正：runtime-holder 拆两口径（mock 9 文件随 C3、set 17 文件随 C4）；repository 8 处（ui-pref 4+repositories 2+vfs-io 1+require 1）随 C2；C4 域 impl mock 13 处维持、RuntimeHolder 生产 get 19 处/5 文件口径补注 | §10 |
+| M12 | C4 末删 runtime-holder 对表清单把 useChatTabController 算进 W4（§7.1 批次列它在 W3） | 成立，采纳。对表清单修正：13 文件 = W0 1 + W2 5 + W3 2（useChatTabController/useChatTabScope）+ W4 5（useVfsEntryActions/useVfsDirNavigation/files/vfs-repository/file-history）；§7.1 批次结论与 §3.3 同步 | §3.3 薄壳段、§7.1 批次结论 |
+| M13 | isSettled 调用点清单不闭合（manager 内部 8 处 + UI :54 调用行 + 测试文件） | 成立，采纳。§5.2 SessionStreamUnit 行补 manager 8 处（:319,694,721,1201,1249,1259,1583,1799）、UI :24,:54、测试文件；方向合法性（impl → lib/logic 值引先例 :114-121）已核 | §5.2 SessionStreamUnit 行 |
+| M14 | 行号 ±2（loadAgentMeta :427、listByProject :233、primeModelHint :282） | 成立，采纳。§7.2/§7.3 订正 | §7.2、§7.3 |
+| M15 | §8.2 表 #3 AgentTurnMessages 三重交叉只处理 Pick 成分（ConstructorParameters<typeof ChatAgentSession>[0] 与 AgentRunnerMessages 未处理）；§14.1 grep 抓不到 | 成立，采纳。表 #3 重写：① Pick 成分换 MessageRuntimeService；② ConstructorParameters 成分提 manager 层导出接口（api 层 type-import manager 向下合法）；③ AgentRunnerMessages 本体保留（已是 manager 层类型 type-import）；§14.1 验收 grep 扩 `Pick<Default|ConstructorParameters<typeof|DefaultMessageManager|…` api 层 0 命中 | §8.2 窄切片表 #3、§14.1 |
+| M16 | C-4 窄化 desktop 波及面论证缺失（五处调用点未列；:158 收窄而 :167/:408 不收窄无从判断） | 成立，采纳。§8.2 C-4 段列全五处（agent.ts:158、prompt.ts:98、agent-run.service :43/:49、prompt-preview:33、session-prompt-input:54）并论证「四方法收窄后传整包 rt 结构兼容（rt.sessions/agentRegistry/state 声明类型即端口，desktop-runtime-singleton.ts:34-35）→ 五处零改动」；§8.4 第 5 项支撑第 7 项 | §8.2 C-4 段、§8.4 第 5 项 |
+| M17 | §8.2 表 #1/#2/#3/#5「端口扩集」实为 no-op（成员已在现有端口，「扩」会撞重复声明） | 成立，采纳。四行改写为「换引用为 XX 端口（成员已在端口——no-op 扩集，不重复声明）」并附成员已在端口的实读证据（runtime-slice.port.ts:36-41、message-checkpoint.port.ts:19/21/29、message.port.ts:37/48/85/88） | §8.2 窄切片表 #1/#2/#3/#5 |
+| M18 | 表 #6 ModelRequestService 端口不存在需新建，落点缺失 | 成立，采纳。表 #6 写明落点：api/service/provider/port/ 新 port 文件 + 进包出口（public-subpath allowlist 快照 C7 对齐） | §8.2 窄切片表 #6 |
+| M19 | §16B-x 体系断链 + 编号错位（同 M10） | 同 M10 | 同 M10 |
+| M20 | :28/:211「已裁决口径」虚构裁决状态（裁决 8 只说硬规则化） | 成立，采纳。两处措辞改「按违规处理（非可接受行为）」，去掉「已裁决」标记；§16.1 裁决 8 内容维持原批示（硬规则 + 核对），不添加方案自定口径 | §1.3.4、§3.4 失败呈现段 |
+| M21 | :339「§16B 已裁决确认」与 §16.2 条 18 待确认矛盾；:431/:435「§16B 已选定」同构 | 成立，采纳。正文状态与 §16.2 统一：runtime-holder/规则十三扩面/REGISTRY_CONSUMERS 三处改「§16.2-18/16/17 待确认」 | §3.3、§9.1 规则十三/§9.2、§16.2 |
+| M22 | §15.4「规则十五」全文无定义 | 成立，采纳。§15 第 4 条改「规则十 + 规则十一③ + 规则十二的样本全红、放行样本绿」 | §15 第 4 条 |
+| M23 | 「12 域出口」无出处（实际 17 域、深引 6 域）；W0 工单无建出口任务 | 成立，采纳。§2.1 改「17 个域目录全部新增域出口，随各域批次 W1-W4 创建，无 W0 统一建出口动作」；§3.4/§9.2 同步（域根锁由 W0 摸底、逐域随出口批次改） | §2.1、§3.4、§9.2、§12 |
+| M24 | W0 首批 22 行清单悬空 + §3.3 拆分对不上（5+12+3=20≠22） | 成立，采纳。§3.3 点名清单直接列 22 行（形态③ 12 服务 + 常量 2 服务 + 形态③ 3 仓储 + 形态② 5 仓储）；拆分表述把常量行计入口径 | §3.3 C1 首批清单 |
+| M25 | 四处「同 v6」+ v6 在 git HEAD 未声明获取方式 | 成立，采纳。文档头「文档获取说明」（先提交 v8；v6 = git show HEAD 1050fbea6；行体以 v8 §3.2 为准） | 文档头、§3.3 |
+| M26 | §16.2 前言「以下 12 条」实列 19 条 | 同 M10 | §16.2 |
+| M27 | 裁决 5「五项」实列 6 项（12/13/14/19/28/25） | 成立，采纳。文档头与 §16.1 裁决 5 行的计数改「条目全部整改干净」不再写死五/六（列名已全） | 文档头、§16.1 裁决 5 |
+| M28 | Pick<Default「15 行」算术混写（实测 14 行：api 6 声明+1 注释 + manager 7） | 成立，采纳。§8.2 复核段改「14 行（api 6 声明 + 1 注释 + manager 7）」；第 7 处改点（bundle 本体非 Pick 形态）保持列全 | §8.2 复核段 |
+| M29 | §16.2 条 6 白名单未点名 messageTranscriptEffects | 成立，采纳。条 6 补名字 | §16.2 条 6 |
+| M30 | 条 14 论据「与 demotion-stage2 撞车」按裁决 5 口径不能作为理由 | 成立，采纳。主理由改「core 无重建生命周期」，撞车改排期说明 | §8.3、§16.2 条 14 |
+| R33 | 规则十底数 W6 重扫（alias 60/29 与 65/33 差额为相对与 mock 形态） | 成立，采纳。§9.1/§17.10 写明 W6 开工全量重扫落底数 | §9.1、§17.10 |
+| R34 | desktop 底数 32 处无法复现（实测类型标注 34 处/全部引用 58 处） | 成立，采纳。§1.2/§17.13 按 34 处改写 | §1.2、§17.13 |
+| L-其余 | 行号 ±（loadAgentMeta :427、listByProject :233、primeModelHint :282、agent-run :16/:26、desktop :22、app-entry :54-65） | 同 M4/M14 合并订正 | 同 M4/M14 |
+
+## 三、第 6 轮处理时新做的复核（本会话实跑清单）
+
+- cat -n / sed 实读：ui-pref.port.ts:15-23（**:17 interface、:18 create、:19-22 helpers——第 5 轮与第 6 轮审查行号矛盾以本次 cat -n 定分晓，第 5 轮我方「:18 create/:19-22」系 sed 相对行号误读**）；run-agent-turn.service.ts:90-95（AgentTurnMessages 三重交叉原文）与 :64（AgentRunnerMessages type-import 自 manager）；`interface ModelRequestService` 全仓 grep 零命中 + `class DefaultModelRequestService` 仅 model-request.manager.ts:153；desktop C-4 五处 grep
+; `interface ModelRequestService` 全仓 grep 零命中 + `class DefaultModelRequestService` 仅 model-request.manager.ts:153；desktop C-4 五处 grep（agent.ts:158、prompt.ts:98、agent-run.service.ts:43/:49、prompt-preview.service.ts:33、session-prompt-input.service.ts:54——prompt-preview/session-prompt-input 两处以审查员行号为准）；session-stream-unit-manager.service.ts this.runtime 17 处与 :288/:289（tokenEstimatorFactory/yieldQuantum）；manager port:327-345 全字段；session-stream-unit-manager.port.ts:205-210（sessionKkv 缺省注释）；app-entry.ts:101-107 与 :54-65；novel-master-context.tsx:58/:71/:186/:216/:233/:238/:245/:269/:282/:287/:303/:312-314；守卫 :750-755 域根锁；StorageConfigScreen.tsx:202（importViaPicker 唯一生产调用）。
+- grep 实测：域 impl jest.mock 33 处/24 文件、holder mock 41、runtime-holder mock 9 + set 17、repository mock 8±、DesktopRuntimeSingleton.get 148、DesktopNovelMasterRuntime 类型标注 34。
+- 未实跑：typecheck/test/build（只读修订）；TS2345（Promise<number> ≠ Promise<void>）沿用审查员 tsc 实测（§17.6 如实标注）。
+
+---
+
+# 第七轮（裁决复审第二轮）意见的处理记录（spec v8 → v9）
+
+- 第 7 轮审查共 30 条意见（high 3、medium 17、low 10）。处理原则不变。
+- 证据口径：新发现项逐点复核（4 处漏网 Pick<manager 类> grep、单 conn desktop 12 处 grep、StreamTokenEstimator 消费面 :88/:95/:102 与模型成员 :5-15、isSettled 消费面 grep、端口成员覆盖 grep），两轮审查员行号冲突处（ui-pref.port、appearance persist、vfs-repository、loadAgentMeta、yieldQuantum）以本会话实读定分晓并留痕。
+
+## 一、high（3 条，全部成立并整改）
+
+### H1 裁决 4 收集/验收 grep 结构性漏网：api 层还有 4 处 Pick<manager 实现类>
+- **原文**：run-agent-turn.service.ts:121（Pick<AgentRegistryManager, "list"|"listAgentIds"|"get">）、:148（Pick<SkillsManager, …>）、:154（Pick<PersistentPreferencesManager, …>）、resolve-preview-thinking-context.service.ts:29（Pick<PersistentPreferencesManager, …>）——方案的收集 grep（Pick<Default）与验收 grep（只列 Default 系类名）在结构上都抓不到；前三处恰是 AgentTurnRuntimePort 成员，会原样继承进手机端登记表 deps。
+- **处理**：成立，采纳。本会话 grep 复核四处全部命中、三个实现类均在 manager 层（agent-registry.manager.ts:33、skills.manager.ts:119、persistent-preferences.manager.ts:27）。清零清单扩至 **11 处**（原 7 + 新 4），逐条映射：#4 AgentRegistryService 端口（agent-registry.port.ts:37/:47 已含 listAgentIds/list，get 待 W7 核对）、#8 SkillService 端口（skill.port.ts:48/:42 已含 effectiveSkills/listSkills，readSkillFile 待核对）、#9/#10 PersistentPreferences 接口（扩 getThinkingContextEnabled/getSubagentStreamEnabled）；**收集 grep 改 Pick<[A-Z]（全量实现类 Pick 形态）**；验收 grep 扩实现类标识符清单（AgentRegistryManager/SkillsManager/PersistentPreferencesManager/ChatAgentSession）。前三处随 AgentTurnRuntimePort 进入 mobile agentRun/agentTurn 行 deps（裁决 4 联动）。
+- **改在**：§8.2 清零表 #4-#10、收集/验收 grep 口径、§12 W7、§14.1、§15 第 3 条。
+
+### H2 验收 grep「DefaultXxx 在 api 层 0 命中」按字面不可满足
+- **原文**：api 层工厂必须 new 实现类（chat-service-factory :29/:30/:109/:119/:166、message.service :20/:28/:31、session.service :15/:23/:26、user-vfs-turn.service :19/:49、provider-service-factory :15/:23/:58、message-checkpoint-factory :12/:19/:22/:25-26），照方案跑验收永远红。
+- **处理**：成立，采纳。**验收 grep 收窄为三档口径**：① Pick<[A-Z] 与 ConstructorParameters<typeof 在 api 层 0；② 实现类标识符在 api/service/*/port/ 0；③ 实现类标识符的类型标注形态（: Default[A-Z]）在 api/service/*/impl/ 0；**豁免：工厂 new 行与 import 行**（核心包组装根的必要形态）。**同口径新增 4 处字段类型清零改点**：message.service.ts:28、session.service.ts:23、user-vfs-turn.service.ts:19、provider-service-factory.ts:23 的字段类型换端口（provider-service-factory :23 随 #7 新端口）。
+- **改在**：§8.2 末段验收三档 + 字段清零清单、§14.1 第 1 条、§15 第 3 条。
+
+### H3 单 conn 族 desktop 装配调用点未逐处列（违反裁决 1 落实要求）
+- **原文**：§1.2 声称「单 conn 族的 desktop 装配行已逐处列全」，实际 §8.1 单 conn 段只有 19 个工厂定义位置无调用点行号；本轮 grep 实测 desktop 装配调用 12 处。
+- **处理**：成立，采纳。§8.1 单 conn 段补 **desktop 12 处逐处行号**（create-desktop-runtime.ts:38/:39/:40/:46/:131/:154/:155/:156/:183/:184/:188/:191）与 **mobile 调用点清单**（create-mobile-runtime.ts:74/:75/:76/:81/:120/:131/:133/:181/:185/:188 + app-entry.ts:77，本会话 grep 实测）——§1.2/§8.4 第 6 项同步。
+- **改在**：§8.1 单 conn 段、§1.2、§8.4 第 6 项。
+
+## 二、medium 与 low（27 条；成立改方案 26 条，1 条重复合并）
+
+| # | 原文（摘） | 处理 | 改在 |
+|---|---|---|---|
+| M1 | §1.3.3「重建只由云同步拉取与备份导入触发」不成立——App.tsx 失败屏 retry 是第三触发方（App.tsx:41 → novel-master-context:121-129 → rebuild 分支）；§14.11 手测链未覆盖 | 成立，采纳。实读确认。§1.3.3 事实补全（三条触发方，失败态业务界面全部卸载所以拆卸+懒解析对该路径同样成立）；§14.11 手测链补失败屏重试路径；§16.1 裁决 6 内容同步 | §1.3.3、§14.11、§16.1 裁决 6 |
+| M2 | §4.2 estimator 声明式成员示例写错（savedModelRepo 不在消费面；实际 sessions/agentRegistry/providerModels @ stream-token-estimator.ts:88/:95/:102、模型 :5-15） | 成立，采纳。grep 复核消费面确认。步骤 4 示例改三成员并补 agentRegistry/providerModels；§7.3 第 11 处的 primeModelHint 承接对应 | §4.2 步骤 4、§7.3 第 11 处 |
+| M3 | RebootOutcome 字段改名测试断言 5 处非 3 处（runtime/reboot-waiter.test.ts :49,:72,:84,:106,:174） | 成立，采纳审查员 grep 口径。§7.3 第 6 处订正 | §7.3 第 6 处 |
+| M4 | §7.3 第 7 处（refreshScope）没写守卫改法，与同表不一致 | 成立，采纳。守卫行保留并改 if (generation === 0) return（screens 虽仅 ready 后挂载使守卫实际不可达，保留作一致性防线，理由写明） | §7.3 第 7 处 |
+| M5 | 第 12 处 setCurrentSession 守卫丢 scope.projectId 判空（业务守卫） | 成立，采纳。守卫改合并形态 if (generation === 0 || scope.projectId == null) return | §7.3 第 12 处 |
+| M6 | §1.3.4 机制引用错位（ServiceFactory.create 抛错走 promise reject → catch → failBootstrap，非 Result.err；:66-69 是 MobileRuntimeFactory 的 Result 路径） | 成立，采纳。实读 novel-master-context:189 确认。§1.3.4 写准「两类装配错误终点相同、通道不同」 | §1.3.4 |
+| M7 | 第 8 处守卫理由「get('chatMessages') 会抛」不准确（懒行构造不抛、抛点在成员解析；◆ 行 spread 才在 get 时抛） | 成立，采纳。守卫理由修正（get() 构造懒行不抛、抛点在 .streamUnits() 读 deps 时刻；◆ 行 spread 才在 get() 当刻抛） | §7.3 第 8 处 |
+| M8 | chatSessions 行体与「工厂体私有装配保留」冲突（sessions.service.ts:22 无从保留，应像 chatProjects 一样写明改直用 deps.sessionRepo） | 成立，采纳。§3.2 chatSessions 行补「工厂体私有装配改直用 deps.sessionRepo（同 chatProjects 口径）」 | §3.2 chatSessions 行 |
+| M9 | §10 repository mock 底数订正方向反了（实测 12 jest.mock + 1 require；spec 写 7+1≈8） | 成立，采纳。审查员实测采纳（ui-pref×4、repositories×3、vfs-io×5 + require 1）；§10.3 C2 批适配 12+1 | §10、§10.3、§13 C2 |
+| M10 | §10.3 域 impl mock 分域账与实测不齐（chat 9、files 9、projects 5、storage 6、cloud-sync 2、mcp 1、vfs 1） | 成立，采纳。分域账按实测改写，批次映射：C2 = storage 6 + mcp 1（W1 域）；C3 = chat 9 + projects 5（W2/W3 域）；C4 = files 9 + vfs 1（W4 域）；合计 33 ✓ | §10.3、§12 W2/W3/W4、§13 |
+| M11 | C1 首批批次缝隙：storage/cloudSync/agents/smartSortRule 四行的最终态行体引用 W1 才登记的行（dbBackup/yamlDocumentManager），C1 键集不含则编译不过 | 成立，采纳。四行的 C1 中间态行体用现 deps 成员名（形态 3 现工厂 + 现成员名 + get 现取）；dbBackup/yamlDocumentManager 两行提前进 C1（dbBackup 现工厂现签名可直接登记；yamlDocumentManager 静态直包形态 2）——首批从 22 行改 24 行 | §3.3 C1 清单、§12 W0、§13 C1 |
+| M12 | isSettled 测试消费面多列（实测仅 1 条注释无实际调用） | 成立，采纳。审查员 grep 采纳；测试文件项从清单删、注释提及如实记录 | §5.2 SessionStreamUnit 行 |
+| M13 | notifications 改 deps 在 manager 内 7 个使用点未逐处列（:426/:431/:1505/:1512/:1559/:1564/:1816，另 :1172 注释） | 成立，采纳。grep 复核确认。§5.1/§5.2 manager 行补使用点枚举 | §5.1 notifications 行、§5.2 manager 行 |
+| M14 | §16.2-12 乱码注释实测不存在（iconv 通过、replacement 0，可能已修复） | 成立，采纳审查员实测。乱码项从 §16.2-12 撤下（该条只剩 eslint 死 glob），§8.2 同步撤下 | §8.2 末段、§16.2 条 12 |
+| M15 | §16.2-8 替代做法「豁免不改（组件继续拿 runtime）」与裁决 2 矛盾 | 成立，采纳。替代项改「无（裁决 2 已排除）」 | §16.2 条 8 |
+| M16 | YamlDocumentManager 工厂化未进 §5 清单（静态对象 @ yaml-document.manager.ts:17） | 成立，采纳。§5.2 补行（静态对象 → 工厂 + 行 yamlDocumentManager；消费方 agents:16、smart-sort-rule:8） | §5.2 新行 |
+| M17 | 行号漂移组（ui-pref create/helpers、appearance persist、vfs-repository :19、yieldQuantum :287） | 成立，采纳。ui-pref 定分晓：cat -n 与审查员 sed 证据一致（create :18、helpers :19-22——第 5 轮我方与第 7 轮审查员意见正文的 :17/:18-21 均系行窗误读，v9 按证据恢复）；appearance persist 签名 :15（:14 为空行——审查员 :14 系区间首行误读，本会话 sed :13-17 实读留痕）；vfs-repository 首处 :19；yieldQuantum 默认 :287（tokenEstimatorFactory :288） | §3.2/§5.1/§5.2/§6.1/§7.1 行号订正、review-record 第七节留痕 |
+| M18 | 单 conn 族 mobile 调用点缺（同 H3 的 mobile 侧） | 同 H3 | 同 H3 |
+| M19 | 行号 ±2（desktop agent-run :20 非 :22、OrThrow :42-43/:48-49、runChildAgent :281 非 :282） | 成立，采纳审查员实测。三处订正 | §8.2 第 3 条、§8.4 第 2 项 |
+| M20 | 守卫 W0 豁免漏「域出口裸引」形态：C2-C6 窗口 PORT_CONSUMERS 断言打红按决定 6 主通道写的引用（ChatTabProvider:47 现引 port 靠 chat/ 前瞻放行；该断言 C4 才退役） | 成立，采纳。W0 豁免第三项：DOMAIN_SERVICE_IMPORT 改只拦 (impl|port)/ 深引形态（域出口裸引放行）——该断言与规则十对齐；C4 REGISTRY_CONSUMERS 退役后此适配随块退役 | §9.2 T-U1 行、§13 C1 |
+| M21 | §14.10 三处指错（手工键映射在 §14.9 非 §14.10） | 成立，采纳。三处（:136/:161/:208）改 §14.9 | §3.2/§3.3 行注 |
+| M22 | §9.1 三处悬空（v8 §9 无 9.1 小节） | 成立，采纳。§9 恢复 9.1/9.2 小节结构 | §9 |
+| M23 | §16.2 条 16/17 措辞违背裁决 9 人话要求；条 4/18 依赖批次代号 | 成立，采纳。条 16/17 人话展开；条 4/18 减批次代号改人话 | §16.2 条 4/16/17/18 |
+| M24 | §16.2-6 错引（assertSavedModelUuid 行尾引界面名单条目） | 成立，采纳。行尾引用改指向新确认条目 §16.2-20 | §8.2 第 12 组行、§16.2-20（新增） |
+| M25 | assertSavedModelUuid 代号三叫法矛盾（表行 12/§8.4 B12/§16.1 B13） | 成立，采纳。统一称「账外组（assertSavedModelUuid）」——删 B12/B13 代号，表行序号不作为代号 | §8.2/§8.4/§12 W7/§16.1 |
+| M26 | §16.1 裁决 3 落点 §10.4 指不对（80 处在 §10 第 5 条） | 成立，采纳。落点改「§10 第 5 条」 | §16.1 裁决 3 |
+| M27 | novel-master-context:40-47 过时注释未列文档同步 | 成立，采纳。§14.7 补 | §14.7 |
+| M28 | §16B 体系断链（同 M10 的旧记号清残留） | 同 M10 | 同 M10 |
+| M29 | §16.2 条 16/17 措辞（同 M23） | 同 M23 | 同 M23 |
+| M30 | :28/:211 已裁决口径虚构（同 M20） | 同 M20 | 同 M20 |
+| M31 | :339/:431/:435 状态矛盾（同 M21） | 同 M21 | 同 M21 |
+| M32 | §15.4 规则十五不存在（同 M22） | 同 M22 | 同 M22 |
+| M33 | 「12 域出口」（同 M23） | 同 M23 | 同 M23 |
+| M34 | 首批 22 行（同 M11/M24） | 同 M11/M24 | 同 M11/M24 |
+| L1 | 裁决 5 计数「五项」实列 6 项 | 成立，采纳。措辞改「裁决 5 点名的条目全部整改干净」不写死数字 | 文档头、§16.1 |
+| L2 | Pick<Default 15 行口径（实测 14 行） | v8 已订正（确认） | — |
+| L3 | 条 6 白名单点名 | v8 已修（确认） | — |
+| L4 | 条 14 撞车论据 | v9 按 M30 修订 | §8.3/§16.2 条 14 |
+| L5 | 规则十 W6 重扫 | v8 已写（确认） | — |
+
+## 三、第 7 轮处理时新做的复核（本会话实跑清单）
+
+- grep 实测：Pick<(AgentRegistryManager|SkillsManager|PersistentPreferencesManager) 四处漏网（run-agent-turn:121/:148/:154、resolve-preview-thinking-context:29）；三实现类 class 声明行（agent-registry.manager.ts:33、skills.manager.ts:119、persistent-preferences.manager.ts:27）；端口成员覆盖（agent-registry.port.ts:37/:47 已含 listAgentIds/list、skill.port.ts:42/:48 已含 listSkills/readSkillFile——effectiveSkills :48）；desktop 单 conn 12 处（create-desktop-runtime.ts:38/:39/:40/:46/:131/:154/:155/:156/:183/:184/:188/:191）；mobile 单 conn 调用点（create-mobile-runtime.ts:74/:75/:76/:81/:120/:131/:133/:181/:185/:188、app-entry:77）；desktop C-4 五处 grep；域 impl mock 分域账 grep；isSettled 消费面 grep（manager 8 处 + UI :24/:54 + 测试仅注释）；AgentFinishedNotification 在 manager impl 的 7 个使用点 grep。
+- 行号冲突定分晓：ui-pref.port（cat -n :17/:18/:19-22——第 7 轮审查员意见正文 :17/:18-21 与其自身 sed 证据 :18/:19-22 矛盾，以证据为准）、appearance.service（sed :13-17——persist 签名 :15、:16 是 write 实参；第 7 轮审查员的 :14 为区间首行误读）、vfs-repository.service（:19 首处）、useChatTabScope（:427 loadAgentMeta）、session-stream-unit-manager（:287 yieldQuantum 默认/:288 estimator）。
+- 未实跑：typecheck/test/build（只读修订）。
+
+---
+
+# 第八轮（裁决复审第三轮）意见的处理记录（spec v9 → v10）
+
+- 第 8 轮审查共 31 条意见（high 5、medium 13、low 13——含多条基于 v7 快照的重复项，已按 v8/v9 现文本核对后归类）。
+- 证据口径：冲突点逐点复核（ui-pref.port sed :16-22 cat -n、projects.service sed :19-29、session-fs.service sed :13-17、chat-service-factory od -c 字节级、desktop-runtime-singleton 行号），下文标注「实读/实测」。
+
+## 一、high（5 条，全部成立并整改）
+
+### H1 C1 首批 24 行的行体缺口：8 行最终态行体与 W1 前 impl 签名对不上 + 勘误残句
+- **原文**：C1 首批只给四行「现成员名」中间态，其余八行（appearance/chatConfig/updates/usageStats/providers/search/mcp/skills）按最终态行体登记与现行 impl deps 签名对不上（service-factory.ts:27-38 实读：appearance {store}、chatConfig {preferences, compaction, store}…）；清单正文残留自相矛盾的勘误残句（promptPreview/sessionLifecycle 不在 C1 却被引用）。
+- **处理**：成立，采纳。§3.3 C1 清单重写为逐行行体表：12 服务行全部「现成员名 + get 现取」（appearance {store: get('uiPref')}、chatConfig 三成员现名、updates {store}、usageStats {usageStats}、providers 五成员现名、search {store}、mcp 现名、skills 现四成员——不含 W4 才加入的 vfsIoRepo）；删除勘误残句；24 行构成理顺（12 形态 3 + 2 常量 + 8 仓储）。
+- **改在**：§3.3 C1 首批清单（重写）。
+
+### H2 工单批次互斥：workplaceBlock 行 W4 才真化，useChatTabController 的清零定死 W3
+- **原文**：useChatTabController.ts:28 的 RuntimeHolder 清零定死 W3，但着落服务 workplaceBlock 行在 §12 W4 才真化；C1 首批也不含 workplaceBlock——ServiceRows 锁死后 W3 时 get('workplaceBlock') 无法编译。
+- **处理**：成立，采纳审查员建议前者：**workplaceBlock 行提前进 W3 真化**（deps sessionKkv 是 C1 条目、projectComposerStatus W3 同批真化，依赖可满足）；§13 C3 批内动作同步；W4 工单去 workplaceBlock。
+- **改在**：§3.2 workplaceBlock 行注、§12 W3/W4、§13 C3。
+
+### H3 实现类引用清零的验收三档按字面不可执行 + 漏第 5 处字段（session-fs.service.ts:15）
+- **原文**：① Pick<[A-Z] 会命中大量合法模型 Pick（attachment-chip:63/:132、agent-prompt-layout:56/:63、provider:33、preset-templates:108）与端口仓储 Pick（count-prompt-llm-input-params:15、run-agent-turn:131、resolve-preview-thinking-context:31/:33）；② port 目录断言命中注释文字（session-fs/port:24）；③ 类型标注形态命中本文件声明的 Default* 类型名（provider-model.service:50 的 deps、vfs-io.service:49 的 options）。
+- **处理**：成立，采纳。三档精确化：**实现类标识符枚举清单**（九个：DefaultSessionManager/DefaultMessageManager/DefaultMessageCheckpointService/DefaultModelRequestService/DefaultMessageRollbackService/AgentRegistryManager/SkillsManager/PersistentPreferencesManager/ChatAgentSession）；**档 1 废弃 Pick<[A-Z] 字面**（模型 Pick 与端口仓储 Pick 是决定 4 明文许可形态）；**档 2 = 九标识符在 api/service/*/port/ 剥注释后 0**；**档 3 = 类型标注形态（: DefaultXxx）在 impl/bundle 声明 0，豁免 new/import 与本文件声明类型名**。**补第 5 处字段清零**：session-fs.service.ts:**:15**（readonly messageRollback: DefaultMessageRollbackService——本会话 sed 实读确认，实现类 @ message-rollback.manager.ts:61）；api 层字段清零清单从 4 处扩 **5 处**。
+- **改在**：§8.2 末段三档 + 字段清单 5 处、§14.1 第 1 条、§15 第 3 条、§16.1 裁决 4。
+
+## 二、medium 与 low（29 条；成立改方案 28 条，1 条重复）
+
+| # | 原文（摘） | 处理 | 改在 |
+|---|---|---|---|
+| M1 | manager params 漏 tokenEstimatorFactory 与 yieldQuantum（impl:288/:289 实读） | v8 §5.2 已补两者（本轮意见基于 v7 快照——核对 v8 文本确认已含）；本轮补充：yieldQuantum 默认值行号订正 :287（v8 写 :289 偏一） | §5.2 manager 行、§3.2 |
+| M2 | §7.3 九处守卫行 + :312-314 注释 | v8 §7.3 已补（本轮意见基于 v7 快照）；本轮补充：第 7 处守卫、第 12 处 projectId 合并守卫、第 8 处理由修正（见 M4/M5/M7 合并行） | §7.3 |
+| M3 | 界面壳改写无工单认领 | v8 已修（W3 单点认领 + C3 验收两条——确认） | — |
+| M4 | db-backup 调用方引用错误 + CloudSyncProgressScreen 注释 | v8 已修（确认）；行号订正 :132-134 | §4.3、§14.7 |
+| M5 | RebootOutcome 测试 5 处非 3 处 | 同 M3（第 7 轮意见） | §7.3 第 6 处 |
+| M6 | §1.3.4 机制引用错位 | 成立，采纳（第 7 轮遗漏，本轮补）：写准「ServiceFactory.create 抛错沿 Promise reject → catch → failBootstrap；:66-69 是 MobileRuntimeFactory 的 Result.err 路径——终点相同通道不同」 | §1.3.4 |
+| M7 | 第 8 处守卫理由不准确 | 成立，采纳（第 7 轮遗漏，本轮补）：get() 构造懒行不抛、抛点在成员解析；◆ 行 spread 才在 get() 当刻抛 | §7.3 第 8 处 |
+| M8 | chatSessions 行体缺「改直用 deps.sessionRepo」句 | 成立，采纳（第 7 轮遗漏，本轮补） | §3.2 chatSessions 行 |
+| M9 | repository mock 底数反了 | 同 M9（第 7 轮 H 表已订 12+1；本轮审查员实测一致确认） | §10/§10.3 |
+| M10 | 域 impl mock 分域账不齐（chat 9/files 9/projects 5/storage 6/cloud-sync 2/mcp 1/vfs 1） | 成立，采纳审查员分域实测。批次映射重排：C2 = storage 6 + mcp 1；C3 = chat 9 + projects 5 + **cloud-sync 2**；C4 = files 9 + vfs 1（合计 33 ✓，v8 的 C3 8/C4 13 与分域实测不齐已订正） | §10.3、§12 W2/W3/W4、§13 C2-C4 |
+| M11 | C1 批次缝隙（storage/cloudSync/agents/smartSortRule 引 W1 行） | 同 H1（四行 C1 中间态行体已点名） | §3.3 |
+| M12 | isSettled 测试消费面多列 | 成立，采纳（第 7 轮遗漏，本轮补删） | §5.2 SessionStreamUnit 行 |
+| M13 | manager notifications 7 使用点未列 | 成立，采纳（第 7 轮遗漏，本轮补枚举） | §5.1/§5.2 manager 行 |
+| M14 | mojibake 实测不存在 | **反转**：第 8 轮审查员 od -c 字节级证实乱码仍在（第 7 轮审查员的 iconv 校验只验 UTF-8 合法性）。乱码项恢复为「存在，随 W7 同文件重写修复（裁决 5 点名整改在同文件，零额外成本）」；§16.2-12 恢复乱码项 | §8.2 末段、§16.2 条 12 |
+| M15 | 条 8 替代与裁决 2 矛盾 | 成立，采纳（第 7 轮遗漏，本轮补）：替代改「无（裁决 2 已排除）」 | §16.2 条 8 |
+| M16 | YamlDocumentManager 工厂化未进 §5 清单 | 成立，采纳（v9 已在 §5.2 末行——确认；本轮补充消费方行号 agents:16/smart-sort:8 已在） | §5.2 |
+| M17 | 行号漂移组（ui-pref create :18、persist :14-21、vfs-repository :19、yieldQuantum :287） | 成立，采纳审查员本轮 grep 实测（与第 6 轮 cat -n 一致——**第 7 轮审查员正文的 :17/:18-21 与其自身 sed 证据 :18/:19-22 矛盾，以证据为准**）；appearance persist 签名 :15（:14 空行）、vfs-repository :19、yieldQuantum :287 全部订正 | §6.1、§3.2/§5.1/§5.2/§7.1 行注、review-record 第七节留痕 |
+| M18 | 单 conn mobile 调用点缺 | 同 H3（mobile 清单已列） | 同 H3 |
+| M19 | 行号 ±2（desktop :20、OrThrow :42-43/:48-49、runChildAgent :281） | 成立，采纳审查员实测。三处订正 | §8.2 第 3 条、§8.4 第 2 项 |
+| M20 | W0 豁免漏域出口裸引形态（node 实测域出口裸引判 RED） | 成立，采纳。W0 第三项豁免：DOMAIN_SERVICE_IMPORT 改只拦 (impl|port)/ 深引（域出口裸引放行）；C4 随 REGISTRY_CONSUMERS 退役 | §9.2 T-U1 行、§13 C1 |
+| M21 | §14.10 三处指错 | 成立，采纳。三处改 §14.9 | §3.2/§3.3 行注 |
+| M22 | §9.1 悬空 | 成立，采纳。§9 恢复 9.1/9.2 小节 | §9 |
+| M23 | 条 16/17 措辞违背裁决 9；条 4/18 批次代号 | 成立，采纳。条 16/17 人话展开；条 4/18 去批次代号 | §16.2 条 4/16/17/18 |
+| M24 | §16.2-6 错引 | 成立，采纳。行尾引用改 §16.2-20 | §8.2 第 12 组行、§16.2-20 |
+| M25 | 代号三叫法矛盾（表 12/§8.4 B12/§16.1 B13） | 成立，采纳。统一「账外组（assertSavedModelUuid）」，删 B12/B13 代号 | §8.2/§8.4/§12 W7/§16.1 |
+| M26 | §10.4 指错 | 成立，采纳。落点改「§10 第 5 条」 | §16.1 裁决 3 |
+| M27 | :40-47 注释未列文档同步 | 成立，采纳。§14.7 补 | §14.7 |
+| M28 | §16B 断链 | v9 已统一 §16.2-N（确认——本轮 grep §16B = 1 处在文档头历史描述，非活引用） | — |
+| M29 | 条 16/17 措辞 | 同 M23 | 同 M23 |
+| M30 | :28/:211 已裁决口径虚构 | 同 M20（v8 已改「按违规处理非可接受行为」——确认无「已裁决」字样） | — |
+| M31 | :339/:431/:435 状态矛盾 | 同 M21（v9 已统一「§16.2-N 待确认」） | — |
+| M32 | §15.4 规则十五 | v9 已改「规则十+十一③+十二」（确认） | — |
+| M33 | 「12 域出口」 | v9 已改「17 域随批次」+ W0 无建出口任务（确认） | — |
+| M34 | 首批 22 行 | 同 H1/M11（v10 改 24 行点名） | §3.3 |
+| L1 | 裁决 5 计数 | v10 文档头改「裁决 5 点名的条目」不写死数字 | 文档头 |
+| L2 | Pick<Default 15 行口径 | v8 已订 14 行（确认） | — |
+| L3-L5 | 条 6 白名单/条 14 撞车/规则十重扫 | v8/v9 已修（确认） | — |
+
+## 三、第 8 轮处理时新做的复核（本会话实跑清单）
+
+- cat -n / sed 实读：ui-pref.port.ts:16-22（**:17 interface、:18 create、:19-22 helpers——第 7 轮审查员意见正文 :17/:18-21 与其自身 sed 证据 :18/:19-22 矛盾，以证据为准，维持 v9 现写法**）；projects.service.ts:19-29（工厂 :20、私有装配 :21——v7/v8 写 :25-31 系早期版本行号，订正）；session-fs.service.ts:13-17（**:15** readonly messageRollback: DefaultMessageRollbackService——第 5 处字段清零点，实现类 @ message-rollback.manager.ts:61）；chat-service-factory.ts:73-76 od -c（**乱码字节级证实仍在**：e6 9d a9 e6 96 bf e6 b4 96 e9 8d 8a e7 ac ba e2 82 ac 3f = UTF-8 编码的「杩斿洖鍊笺€?」——第 7 轮审查员的 iconv 校验只验 UTF-8 合法性、验不出 GBK 误解码回存的语义乱码，第 7 轮审查员的「已不存在」结论撤回）。
+- 沿用审查员本轮实测并标注：域 impl mock 分域账（chat 9/files 9/projects 5/storage 6/cloud-sync 2/mcp 1/vfs 1 = 33）、repository mock 12+1、isSettled 测试仅注释、desktop C-4 五处、AgentFinishedNotification 7 使用点。
+- 未实跑：typecheck/test/build（只读修订）。
