@@ -17,11 +17,8 @@ import type {ToastOptions} from '@/ui/toast/toast-context';
 import {MessageEdit} from '@/lib/logic/chat/message-edit';
 import {AnnotateDraftService} from '@/lib/service/chat/impl/annotate-draft.service';
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
-import {RuntimeHolder} from '@/lib/service/runtime-holder';
-import {ProjectComposerStatusService} from '@/lib/service/projects/impl/project-composer-status.service';
+import {Services} from '@/lib/service/registry';
 import type {RollbackOptions} from '@novel-master/core/service/message-checkpoint';
-import {MessageRollbackService} from '@/lib/service/chat/impl/message-rollback.service';
-import {MessagesService} from '@/lib/service/chat/impl/messages.service';
 import type {ManualCompactionHooks} from '@/lib/service/chat/port/manual-compaction.port';
 import {resetRollbackTiming, rollbackTimingLog} from '@/lib/utils/run-timing';
 import {AppConfirm} from '@/lib/app-confirm';
@@ -78,9 +75,6 @@ export function useChatTabMessageActions({
     setConversationPanel,
     setMessageEditPrompt,
 }: UseChatTabMessageActionsParams) {
-    // runtime 经 holder 取（片5：ctx.runtime 字段退役）；消息/压缩口经 messages
-    // 服务成员，回滚与置位等带 runtime 首参的 lib 服务就地补 holder，行为不变。
-    const runtime = RuntimeHolder.get();
     // 手动压缩在途标记（signal-abort-scope Step 14）：在途时再点「压缩上下文」
     // 只把取消入口重新挂出来，不重复发起——同一 key 重复 register 会覆盖旧
     // scope，旧 scope 的取消就失效了。
@@ -101,7 +95,7 @@ export function useChatTabMessageActions({
             showToast(coreT({key: "ui.chat.compacting_toast"}), {
                 actionLabel: coreT({key: "ui.session.cancel_compact"}),
                 onAction: () => {
-                    MessagesService.abortCompaction(sessionId);
+                    Services.get('chatMessages').abortCompaction(sessionId);
                 },
             });
         };
@@ -134,7 +128,7 @@ export function useChatTabMessageActions({
                 onSucceeded: async () => {
                     await reloadMessages(true);
                     void refreshChatTokenLabel();
-                    await ProjectComposerStatusService.refreshAfterFloorOrCompaction({
+                    await Services.get('projectComposerStatus').refreshAfterFloorOrCompaction({
                         projectId,
                         sessionId,
                     });
@@ -145,7 +139,7 @@ export function useChatTabMessageActions({
             // （不是错误 toast）。编排内部已自吞业务失败与尾巴抛错，这里的 catch
             // 只防御未来改动引入的意外异常，绝不重新抛出——调用方是 void，重抛
             // 就是 unhandled rejection。
-            void MessagesService.runManualCompaction({projectId, sessionId}, compactionHooks)
+            void Services.get('chatMessages').runManualCompaction({projectId, sessionId}, compactionHooks)
                 .then(outcome => {
                     if (outcome.kind === 'cancelled' || outcome.kind === 'replaced') showToast(coreT({key: "ui.chat.compact_cancelled"}));
                 })
@@ -168,7 +162,7 @@ export function useChatTabMessageActions({
                 return;
             }
             try {
-                const forked = await MessagesService.fork(sessionId, messageId);
+                const forked = await Services.get('chatMessages').fork(sessionId, messageId);
                 // 中断沿返回值上行（Outcome 通道）：取消/替换静默（控制流不是失败，与桌面 IPC_ABORTED 同口径）。
                 if (forked.kind === 'cancelled' || forked.kind === 'replaced') return;
                 if (forked.kind === 'failed') {
@@ -232,7 +226,7 @@ export function useChatTabMessageActions({
                     // 非 `[]`），允许下一次水化兜底扫描一次。恢复的通常是完整历史明文，
                     // 扫描升格面与旧行为相同，记入已知限制。
                     const restoreDraft = {text: restoreText, attachments: []};
-                    ChatComposerDraft.writeState(sessionId, restoreDraft, runtime.sessions);
+                    Services.get('chatSessionsApi').writeComposerState(sessionId, restoreDraft);
                 }
                 // 顺序：正文 → parseAnnotate → project + ∪ annotate（不映回 user_ops）
                 if (attachmentsSnapshot != null) {
@@ -241,7 +235,7 @@ export function useChatTabMessageActions({
                         AnnotateDraftService.add(sessionId, draft);
                     }
                 }
-                const status = await ProjectComposerStatusService.forSession(sessionId);
+                const status = await Services.get('projectComposerStatus').forSession(sessionId);
                 ChatComposerDraft.applyComposerStatusAttachmentsReplace({
                     sessionId,
                     attachments: status,
@@ -254,8 +248,8 @@ export function useChatTabMessageActions({
                 // 到达，走同一套 backfill / 降级 / toast 分流；后段未知异常仍由下方
                 // catch 进同一入口，两条通道终端一致。
                 const onRollbackFailure = (error: unknown): void => {
-                    if (!options?.skipVfsReconcile && !options?.revisionHeadBackfill && runtime.messageCheckpoint.isRevisionBackfillRequired(error)) {
-                        const missingPaths = runtime.messageCheckpoint.readRevisionBackfillMissingPaths(error);
+                    if (!options?.skipVfsReconcile && !options?.revisionHeadBackfill && Services.get('messageRollback').isRevisionBackfillRequired(error)) {
+                        const missingPaths = Services.get('messageRollback').readRevisionBackfillMissingPaths(error);
                         void AppConfirm.confirm({title: coreT({key: "ui.chat.snapshot_missing"}), message: chatTranslator(RollbackConfirmView.descriptor(mode, 'backfill', {missingPaths})), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.chat.rollback_continue"}), danger: true}}).then(picked => {
                             if (picked !== 'confirm') {
                                 return;
@@ -268,7 +262,7 @@ export function useChatTabMessageActions({
                         });
                         return;
                     }
-                    if (!options?.skipVfsReconcile && runtime.messageCheckpoint.isVfsDegradable(error)) {
+                    if (!options?.skipVfsReconcile && Services.get('messageRollback').isVfsDegradable(error)) {
                         const errorMessage = FormatError.format(error);
                         const confirmMessage = chatTranslator(RollbackConfirmView.descriptor(mode, 'degraded'));
                         void AppConfirm.confirm({title: coreT({key: "ui.chat.workspace_restore_fail_title"}), message: `${errorMessage}\n\n${confirmMessage}`, cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.chat.rollback_degraded_title"}), danger: true}}).then(picked => {
@@ -291,7 +285,7 @@ export function useChatTabMessageActions({
                     // 生产 no-op）。core 事务内部子步由 runtime 注入的 probe 同轴输出。
                     resetRollbackTiming();
                     rollbackTimingLog('core rollback begin');
-                    const rollbackResult = await MessageRollbackService.rollback(runtime, {projectId, sessionId}, targetMessageId, options);
+                    const rollbackResult = await Services.get('messageRollback').rollback({projectId, sessionId}, targetMessageId, options);
                     // 已知失败沿 Result 分流（错误通道迁移四期）：不再还原异常通道。
                     if (!rollbackResult.ok) {
                         onRollbackFailure(rollbackResult.error);
@@ -310,7 +304,7 @@ export function useChatTabMessageActions({
                     // reload、composer 恢复、toast）不允许被 composer 状态刷新
                     // 失败阻断——失败只记日志，列表照常刷新。
                     try {
-                        await ProjectComposerStatusService.refreshAfterSessionKkvCleared({
+                        await Services.get('projectComposerStatus').refreshAfterSessionKkvCleared({
                             projectId,
                             sessionId,
                         });
@@ -351,7 +345,7 @@ export function useChatTabMessageActions({
                 });
             });
         },
-        [sessionId, projectId, agentRunning, chatMessages, runtime, reloadMessages, resetStreamingDisplay, showToast, setDraftRestoreToken, snapshotCompleteSignal],
+        [sessionId, projectId, agentRunning, chatMessages, reloadMessages, resetStreamingDisplay, showToast, setDraftRestoreToken, snapshotCompleteSignal],
     );
 
     const handleSetFloorFromMessage = useCallback(
@@ -367,7 +361,7 @@ export function useChatTabMessageActions({
             const runSetFloor = async () => {
                 try {
                     // clear rule_snapshot + file_cache 由 Core setMessageFloorAtMessage 完成
-                    const result = await RuntimeHolder.get().messageTranscriptEffects.setMessageFloorAtMessage(projectId, sessionId, messageId);
+                    const result = await Services.get('messageTranscriptEffects').setMessageFloorAtMessage(projectId, sessionId, messageId);
                     if (!result.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.set_floor_failed"}), result.error), {kind: 'error'});
                         return;
@@ -375,7 +369,7 @@ export function useChatTabMessageActions({
                     await reloadMessages(true);
                     bumpWorktreeUiToken();
                     void refreshChatTokenLabel();
-                    await ProjectComposerStatusService.refreshAfterFloorOrCompaction({
+                    await Services.get('projectComposerStatus').refreshAfterFloorOrCompaction({
                         projectId,
                         sessionId,
                     });
@@ -425,7 +419,7 @@ export function useChatTabMessageActions({
                 handleRollbackFromMessage(target.id);
             }
         },
-        [handleForkFromMessage, handleSetFloorFromMessage, handleRollbackFromMessage, sessionId, projectId, agentRunning, runtime, reloadMessages, refreshChatTokenLabel, setMessageEditPrompt, showToast],
+        [handleForkFromMessage, handleSetFloorFromMessage, handleRollbackFromMessage, sessionId, projectId, agentRunning, reloadMessages, refreshChatTokenLabel, setMessageEditPrompt, showToast],
     );
 
     const handleSaveMessageEdit = useCallback(
@@ -441,7 +435,7 @@ export function useChatTabMessageActions({
                 return;
             }
             try {
-                await MessagesService.updateContent(messageId, MessageEdit.applyTextEditToMessage(original, trimmed));
+                await Services.get('chatMessages').updateContent(messageId, MessageEdit.applyTextEditToMessage(original, trimmed));
                 await reloadMessages(true);
             } catch (error) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), error), {kind: 'error'});

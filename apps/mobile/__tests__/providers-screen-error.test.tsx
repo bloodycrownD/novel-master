@@ -57,7 +57,14 @@ jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({providers: mockRuntime})},
 }));
 
+// 屏幕已切 registry 取件（Services.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛；旧 services mock 并存（双 jest.mock）。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+fakeServices('providers', mockRuntime);
+
 import {ProvidersScreen} from '@/screens/providers/ProvidersScreen';
+import {fakeServices} from '../test-utils/fake-services';
 import {coreT} from '@/lib/utils/i18n/core';
 import {treeText, UiHost} from './helpers/ui-test-utils';
 

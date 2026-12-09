@@ -48,18 +48,25 @@ const mockNavigate = jest.fn();
  */
 const mockNavigation = {navigate: mockNavigate, setOptions: jest.fn()};
 
-// 片5：屏幕改经 MessagesService.streamUnits() 取 manager（useRuntime 已退役），
-// 替身随之换到包内服务文件，manager 仍按用例经 mockManager 注入。
+// isSettled 已搬 lib/logic/chat/stream-unit-status（spec §5.2，ChatStreamMetricsBarLive
+// 改引纯函数）；它的 MessagesService.streamUnits 取件（chatMessages 行）随该行 owner
+// 切 registry，替身暂留 impl mock 形态；屏幕本体已切 registry 取件（chatMessages 槽），
+// manager 仍按用例经 mockManager 注入。
 jest.mock('../src/lib/service/chat/impl/messages.service', () => ({
     MessagesService: {streamUnits: () => mockManager},
 }));
 
-/** MetricDetailSheet 经 Services.get().usageStats.service 自取（弹窗用例注入 stub）。
- *  片5：屏幕的富文本偏好改走 chatConfig.richText.read——旧链 appUi==null 时
- *  跳过读取，这里替身同语义返回 false（richText 关）。 */
-jest.mock('../src/lib/service/services', () => ({
-    Services: {get: () => ({usageStats: {service: {getSessionUsageDetail: mockGetSessionUsageDetail}}, chatConfig: {richText: {read: async () => false}}})},
+/** 屏幕与 MetricDetailSheet 已切 registry 取件（spec §10.4）：Services.get 接
+ *  fake-services 槽。富文本偏好替身同语义返回 false（richText 关，旧 holder mock
+ *  口径不变）；usageStats 槽承接 metric-detail-sheet 用例的自取 stub。 */
+jest.mock('../src/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
+
+import {fakeServices} from '../test-utils/fake-services';
+fakeServices('chatMessages', {streamUnits: () => mockManager, listBySession: jest.fn(async () => ({kind: 'completed' as const, value: []}))});
+fakeServices('chatConfig', {richText: {read: async () => false}});
+fakeServices('usageStats', {service: {getSessionUsageDetail: mockGetSessionUsageDetail}});
 
 jest.mock('@react-navigation/native', () => ({
     useNavigation: () => mockNavigation,

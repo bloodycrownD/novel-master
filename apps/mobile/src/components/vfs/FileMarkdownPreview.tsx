@@ -10,8 +10,6 @@ import {FrontMatter, Text as CommonText} from '@novel-master/core/common';
 import type {AnnotateDraft} from '@novel-master/core/model/chat';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 import {fileMarkdownPreviewStyles} from '@/styles/components/vfs/file-markdown-preview.styles';
-import {useNovelMaster} from '@/components/app/novel-master-context';
-import {VfsMarkdownPreviewEngine} from '@/lib/service/files/impl/vfs-markdown-preview-engine.service';
 import {AnnotateDraftService} from '@/lib/service/chat/impl/annotate-draft.service';
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {RichContentBody} from '@/ui/rich-content/RichContentBody';
@@ -19,6 +17,7 @@ import {TranscriptRichHtml} from '@/lib/logic/rich-content/prepare-transcript-ri
 import {RichContentLimits} from '@/lib/logic/rich-content/rich-content-limits';
 import {MessageEditModal} from '@/components/chat/MessageEditModal';
 import {FrontMatterDocumentHtml} from '../../lib/logic/vfs/build-front-matter-document-html';
+import {Services} from '@/lib/service/registry';
 import type {RichDocumentAnnotationMark, RichDocumentRecogitoCreatePayload} from '@/ui/webview-host/rich-document/RichDocumentBridge';
 import {AnnotatePickModal} from '@/ui/vfs-file-manager/AnnotatePickModal';
 import {RichDocumentWebView} from '@/ui/webview-host/rich-document/RichDocumentWebView';
@@ -80,8 +79,7 @@ function PreviewScrollWrap({previewFill, children}: {previewFill: boolean; child
 }
 
 export function FileMarkdownPreview({path, content, tokens, previewFill = false, renderKind = 'markdown', annotateEnabled = false, sessionId}: FileMarkdownPreviewProps) {
-    const {appUi} = useNovelMaster();
-    const [previewEngine, setPreviewEngine] = useState<VfsMarkdownPreviewEngine>(VfsMarkdownPreviewEngine.default());
+    const [previewEngine, setPreviewEngine] = useState(Services.get('vfsMarkdownPreview').default());
     /** store 变更时递增，驱动 pathDrafts 同步重算（禁止仅靠滞后 useEffect 派生）。 */
     const [draftTick, setDraftTick] = useState(0);
     const [clearAnnotateSelectionSignal, setClearAnnotateSelectionSignal] = useState(0);
@@ -95,8 +93,8 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
     const [pickDrafts, setPickDrafts] = useState<AnnotateDraft[] | null>(null);
 
     const refreshPreviewEngine = useCallback(async () => {
-        setPreviewEngine(await VfsMarkdownPreviewEngine.read(appUi));
-    }, [appUi]);
+        setPreviewEngine(await Services.get('vfsMarkdownPreview').read());
+    }, []);
 
     useEffect(() => {
         refreshPreviewEngine().catch(() => undefined);

@@ -38,11 +38,47 @@ jest.mock('../src/lib/logic/chat/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta}};
 });
 
-jest.mock('../src/lib/service/chat/impl/chat-prompt-tokens.service', () => ({
-    ChatPromptTokenLabel: {loadResilient: jest.fn(async () => '')},
-    PreciseUpgrade: {cancelDelay: jest.fn(), cancel: jest.fn()},
+// hook 已切登记表取件（spec §10.4）：Services.get 接 fake-services 槽，
+// chatPromptTokens / promptUpgrade 两槽承接树内取用（卸载 cleanup 会取 promptUpgrade）。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
+import {fakeServices} from '../test-utils/fake-services';
+import {createProjectsService} from '../src/lib/service/projects/impl/projects.service';
+fakeServices('chatPromptTokens', {loadResilient: jest.fn(async () => ''), isAgentRunInFlight: jest.fn(() => false)});
+fakeServices('promptUpgrade', {cancelDelay: jest.fn(), cancel: jest.fn()});
+// chatProjects 槽：真工厂 + mockRuntime.projects 的同一批 jest 桩桥接成 repo 形态
+// （chatProjects 行改造后 list/create/rename/copy/deleteMany 走 projectRepo，
+//  get 走 core projects）——断言面保持打在原 jest.fn 上，语义不变。
+fakeServices('chatProjects', createProjectsService({
+    // 转发箭头延迟解引用 mockRuntime（本槽装配在模块顶层，早于 mockRuntime 声明）。
+    projectRepo: {
+        list: (...args: Parameters<typeof mockRuntime.projects.list>) => mockRuntime.projects.list(...args),
+        get: (...args: Parameters<typeof mockRuntime.projects.get>) => mockRuntime.projects.get(...args),
+        create: (...args: Parameters<typeof mockRuntime.projects.create>) => mockRuntime.projects.create(...args),
+        rename: (...args: Parameters<typeof mockRuntime.projects.rename>) => mockRuntime.projects.rename(...args),
+        markDeleted: (...args: Parameters<typeof mockRuntime.projects.delete>) => mockRuntime.projects.delete(...args),
+        copy: (...args: Parameters<typeof mockRuntime.projects.copy>) => mockRuntime.projects.copy(...args),
+        // 遗忘展开（evictProjectCaches 顶层+子会话）桥到 sessions 桩的同一数据源。
+        listSessions: (...args: Parameters<typeof mockRuntime.sessions.listByProject>) => mockRuntime.sessions.listByProject(...args),
+        listChildSessions: (...args: Parameters<typeof mockRuntime.sessions.listByParentSession>) => mockRuntime.sessions.listByParentSession(...args),
+    },
+    projects: {get: (...args: Parameters<typeof mockRuntime.projects.get>) => mockRuntime.projects.get(...args)},
+    // 遗忘口转发到 manager 桩：删除成功用例断言 forgetSession 的调用面不变。
+    forgetSession: (sessionId: string) => mockRuntime.sessionStreamUnitManager.forgetSession(sessionId),
+}));
+fakeServices('chatSessions', {
+    list: jest.fn(async () => ({ok: true as const, value: []})),
+    activity: jest.fn(() => ({activeIds: new Set<string>(), interruptedIds: new Set<string>(), subscribe: () => () => undefined})),
+    create: jest.fn(async () => ({ok: true as const, value: {id: 's-new', title: 'T'}})),
+    rename: jest.fn(async () => ({ok: true as const, value: undefined})),
+    copy: jest.fn(async () => ({ok: true as const, value: {id: 's-copy', title: 'T'}})),
+    stop: jest.fn(() => true),
+    remove: jest.fn(async () => ({ok: true as const, value: undefined})),
+});
+// files 槽（files 行）：挂载期只建句柄不调方法（list/read 在使用时才走），给空壳工厂桩。
+fakeServices('files', {sessionVfs: jest.fn(() => ({})), openWorkplace: jest.fn(() => ({}))});
 let projectRows: {
     id: string;
     name: string;

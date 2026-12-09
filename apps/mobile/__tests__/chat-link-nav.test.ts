@@ -181,12 +181,12 @@ describe('openChatLink 接线源码契约 (T-L5)', () => {
         expect(src).toMatch(/Linking\.openURL\(intent\.url\)\.catch\(\(\) => undefined\)/);
         expect(src).toContain('openChatLink');
         // 统一路径模型 + vfs-path-interface：候选根按编号向核心层要——
-        // 片5 起服务绑定经 files 服务 openWorkplace（根仍按纪律取自核心层
+        // 服务绑定经登记表 files 行的 openWorkplace（根仍按纪律取自核心层
         // VfsRoots，等价于原 forSession 便捷方法 workplace(VfsRoots.sessionWorkplace(…))），
         // 链接探测的 sessionRoot / projectRoot 走 VfsRoots.sessionWorkplace /
         // projectWorkplace（不许自拼模板）。
         expect(src).toMatch(
-            /FilesService\.openWorkplace\(VfsRoots\.sessionWorkplace\(projectId, sessionId\)\)/,
+            /Services\.get\('files'\)\.openWorkplace\(VfsRoots\.sessionWorkplace\(projectId, sessionId\)\)/,
         );
         expect(src).toMatch(/VfsRoots\.sessionWorkplace\(projectId, sessionId\)/);
         expect(src).toMatch(/VfsRoots\.projectWorkplace\(projectId\)/);

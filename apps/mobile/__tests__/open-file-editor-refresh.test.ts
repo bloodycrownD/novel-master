@@ -37,13 +37,34 @@ jest.mock('@/lib/logic/chat/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta}};
 });
 
-jest.mock('@/lib/service/chat/impl/chat-prompt-tokens.service', () => ({
-    ChatPromptTokenLabel: {loadResilient: jest.fn(async () => '')},
-    // 防御性补键（tokenizer-native-cancel）：hook 的换 key 分支 / 卸载 cleanup
-    // 也会调 PreciseUpgrade.cancel，缺键即 undefined 抛。
-    PreciseUpgrade: {cancel: jest.fn(), cancelDelay: jest.fn()},
+// hook 已切登记表取件（spec §10.4）：Services.get 接 fake-services 槽，
+// chatPromptTokens / promptUpgrade 两槽承接树内取用（卸载 cleanup 会取 promptUpgrade）。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
+import {fakeServices} from '../test-utils/fake-services';
+fakeServices('chatPromptTokens', {loadResilient: jest.fn(async () => ''), isAgentRunInFlight: jest.fn(() => false)});
+fakeServices('promptUpgrade', {cancelDelay: jest.fn(), cancel: jest.fn()});
+fakeServices('chatProjects', {
+    list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),
+    get: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'P1'}})),
+    create: jest.fn(async () => ({ok: true as const, value: {id: 'p-new', name: 'N'}})),
+    rename: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'N'}})),
+    copy: jest.fn(async () => ({ok: true as const, value: {id: 'p-copy', name: 'N'}})),
+    deleteMany: jest.fn(async () => ({kind: 'deleted'} as const)),
+});
+fakeServices('chatSessions', {
+    list: jest.fn(async () => ({ok: true as const, value: []})),
+    activity: jest.fn(() => ({activeIds: new Set<string>(), interruptedIds: new Set<string>(), subscribe: () => () => undefined})),
+    create: jest.fn(async () => ({ok: true as const, value: {id: 's-new', title: 'T'}})),
+    rename: jest.fn(async () => ({ok: true as const, value: undefined})),
+    copy: jest.fn(async () => ({ok: true as const, value: {id: 's-copy', title: 'T'}})),
+    stop: jest.fn(() => true),
+    remove: jest.fn(async () => ({ok: true as const, value: undefined})),
+});
+// files 槽（files 行）：挂载期只建句柄不调方法（list/read 在使用时才走），给空壳工厂桩。
+fakeServices('files', {sessionVfs: jest.fn(() => ({})), openWorkplace: jest.fn(() => ({}))});
 const mockRuntime: any = {
     projects: {
         list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),

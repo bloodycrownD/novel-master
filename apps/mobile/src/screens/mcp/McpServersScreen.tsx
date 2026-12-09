@@ -34,7 +34,7 @@ import {BatchMode, useBatchModeBottomInset} from '@/components/batch/BatchMode';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useFocusListReload} from '@/lib/hooks/common/useFocusListReload';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
@@ -58,7 +58,7 @@ const log = AppLog.create('mcp.servers');
 async function removeMcpServersConfirmed(ids: readonly string[], batch: {exit: () => void}, ui: {setPendingDeleteIds: (ids: readonly string[]) => void; setDeleting: (deleting: boolean) => void}, reload: (options?: {silent?: boolean}) => Promise<unknown>, showToast: ToastContextValue['showToast']): Promise<void> {
     try {
         for (const id of ids) {
-            await Services.get().mcp.mcp.remove(id);
+            await Services.get('mcp').mcp.remove(id);
         }
         showToast(settingsTranslator({key: 'settings.mcp.toast.deleted'}), {kind: 'success'});
         batch.exit();
@@ -74,7 +74,7 @@ async function removeMcpServersConfirmed(ids: readonly string[], batch: {exit: (
 export function McpServersScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const mcp = Services.get().mcp.mcp;
+    const mcp = Services.get('mcp').mcp;
     const navigation = useNavigation<Nav>();
     /** 行开关写库进行中的 server id（互斥连点；在途时禁用全部行开关，与 deleting 同口径）。 */
     const [toggling, setToggling] = useState<string | undefined>();

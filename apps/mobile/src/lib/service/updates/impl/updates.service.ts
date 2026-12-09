@@ -7,8 +7,7 @@
 import type {UpdateCheckData} from '@novel-master/core/common';
 import {type AppError, Result} from '@novel-master/core/common';
 import {coreT} from '@/lib/utils/i18n/core';
-import {APP_UI_KEY_UPDATES_AUTO_CHECK, APP_UI_KEY_UPDATES_DISMISSED_VERSION, APP_UI_KEY_UPDATES_LAST_CHECK_AT, APP_UI_KEY_UPDATES_LAST_CHECK_REMOTE_VERSION, APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, APP_UI_KEY_UPDATES_SNOOZE_UNTIL} from '@/lib/repository/app-ui-keys';
-import {Repositories} from '@/lib/repository/repositories';
+import {APP_UI_KEY_UPDATES_AUTO_CHECK, APP_UI_KEY_UPDATES_DISMISSED_VERSION, APP_UI_KEY_UPDATES_LAST_CHECK_AT, APP_UI_KEY_UPDATES_LAST_CHECK_REMOTE_VERSION, APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, APP_UI_KEY_UPDATES_SNOOZE_UNTIL} from '@/lib/repository/ui-pref/app-ui-keys';
 import {AppMeta} from '@/lib/model/updates/app-meta';
 import {CheckForUpdates} from '@/lib/logic/updates/check-for-updates';
 import type {UpdateCheckSideEffects, UpdatesAboutState, UpdatesService, UpdatesServiceDeps} from '../port/updates.port';
@@ -19,23 +18,20 @@ const UPDATE_SNOOZE_MS = 24 * 60 * 60 * 1000;
 // nm-style: keep-public — spec：service 是页面的唯一出口（接口+工厂形态）；ServiceFactory 是唯一调用方，内联会把域装配搬进工厂
 // nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
 export function createUpdatesService(deps: UpdatesServiceDeps): UpdatesService {
-    const {store} = deps;
-    const uiPref = Repositories.get().uiPref;
-
     /** 「今日不再提醒」：写入 24h 静音截止（ISO-8601），弹窗关闭交给调用方。 */
-    const snoozeToday = (): Promise<void> => store.set(APP_UI_KEY_UPDATES_SNOOZE_UNTIL, new Date(Date.now() + UPDATE_SNOOZE_MS).toISOString());
+    const snoozeToday = (): Promise<void> => deps.uiPref.set(APP_UI_KEY_UPDATES_SNOOZE_UNTIL, new Date(Date.now() + UPDATE_SNOOZE_MS).toISOString());
 
     /** 已忽略版本写盘：用户点「稍后」后不再自动提醒该版本。 */
-    const dismiss = (version: string): Promise<void> => store.set(APP_UI_KEY_UPDATES_DISMISSED_VERSION, version);
+    const dismiss = (version: string): Promise<void> => deps.uiPref.set(APP_UI_KEY_UPDATES_DISMISSED_VERSION, version);
 
     /** 失败收口落盘（lastCheckAt 不动，「关于」页按 error 呈现）。 */
-    const persistFailed = (): Promise<void> => store.set(APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, 'error');
+    const persistFailed = (): Promise<void> => deps.uiPref.set(APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, 'error');
 
     /** 成功检查的元数据落盘（lastCheckAt 供「关于」页展示）。 */
     const persistResult = async (data: UpdateCheckData): Promise<void> => {
-        await store.set(APP_UI_KEY_UPDATES_LAST_CHECK_AT, new Date().toISOString());
-        await store.set(APP_UI_KEY_UPDATES_LAST_CHECK_REMOTE_VERSION, data.remoteVersion);
-        await store.set(APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, data.status === 'update-available' ? 'available' : 'up-to-date');
+        await deps.uiPref.set(APP_UI_KEY_UPDATES_LAST_CHECK_AT, new Date().toISOString());
+        await deps.uiPref.set(APP_UI_KEY_UPDATES_LAST_CHECK_REMOTE_VERSION, data.remoteVersion);
+        await deps.uiPref.set(APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, data.status === 'update-available' ? 'available' : 'up-to-date');
     };
 
     /**
@@ -56,10 +52,12 @@ export function createUpdatesService(deps: UpdatesServiceDeps): UpdatesService {
         // 保证用户能看到失败反馈而不是静默吞错。
         let snoozed = false;
         // 读偏好的两步各兑住 infra rejection：已知失败沿 Result.err（下方判 ok），
-        // 未预期异常（store.get reject）与 Result 失败同终端——failUpdateCheck 收口，不冒泡。
+        // 未预期异常（store.get reject）与 Result 失败同终端——failUpdateCheck 收口，不冒泡
+        // （deps.uiPref 现取的 get / readBoolPref）。
         let autoCheck: boolean;
         try {
-            autoCheck = await uiPref.readBoolPref(store, APP_UI_KEY_UPDATES_AUTO_CHECK, true);
+            // deps.uiPref 方法体现取：runtime 重建后读到的是新代 store，不在构造期攥连接类条目。
+            autoCheck = await deps.uiPref.readBoolPref(APP_UI_KEY_UPDATES_AUTO_CHECK, true);
         } catch {
             await failUpdateCheck(fx, snoozed);
             return;
@@ -68,7 +66,7 @@ export function createUpdatesService(deps: UpdatesServiceDeps): UpdatesService {
 
         let snoozeResult: Result<string | undefined, AppError>;
         try {
-            snoozeResult = await store.get(APP_UI_KEY_UPDATES_SNOOZE_UNTIL);
+            snoozeResult = await deps.uiPref.get(APP_UI_KEY_UPDATES_SNOOZE_UNTIL);
         } catch {
             await failUpdateCheck(fx, snoozed);
             return;
@@ -101,7 +99,7 @@ export function createUpdatesService(deps: UpdatesServiceDeps): UpdatesService {
 
             if (data.status !== 'update-available') return;
 
-            const dismissed = await store.get(APP_UI_KEY_UPDATES_DISMISSED_VERSION);
+            const dismissed = await deps.uiPref.get(APP_UI_KEY_UPDATES_DISMISSED_VERSION);
             if (!dismissed.ok) {
                 await failUpdateCheck(fx, snoozed);
                 return;
@@ -123,7 +121,7 @@ export function createUpdatesService(deps: UpdatesServiceDeps): UpdatesService {
 
     /** 「关于」页的三路并行读；读偏好失败按「无记录」呈现。 */
     async function readAboutState(): Promise<UpdatesAboutState> {
-        const [auto, status, remote] = await Promise.all([uiPref.readBoolPref(store, APP_UI_KEY_UPDATES_AUTO_CHECK, true), store.get(APP_UI_KEY_UPDATES_LAST_CHECK_STATUS), store.get(APP_UI_KEY_UPDATES_LAST_CHECK_REMOTE_VERSION)]);
+        const [auto, status, remote] = await Promise.all([deps.uiPref.readBoolPref(APP_UI_KEY_UPDATES_AUTO_CHECK, true), deps.uiPref.get(APP_UI_KEY_UPDATES_LAST_CHECK_STATUS), deps.uiPref.get(APP_UI_KEY_UPDATES_LAST_CHECK_REMOTE_VERSION)]);
         return {autoCheck: auto, lastStatus: status.ok ? status.value : undefined, lastRemote: remote.ok ? remote.value : undefined};
     }
 
@@ -135,7 +133,7 @@ export function createUpdatesService(deps: UpdatesServiceDeps): UpdatesService {
         run,
         snoozeToday,
         readAboutState,
-        setAutoCheck: (next: boolean): Promise<Result<void, Error>> => uiPref.writeBoolPref(store, APP_UI_KEY_UPDATES_AUTO_CHECK, next),
+        setAutoCheck: (next: boolean): Promise<Result<void, Error>> => deps.uiPref.writeBoolPref(APP_UI_KEY_UPDATES_AUTO_CHECK, next),
         dismiss,
         persistFailed,
         persistResult,

@@ -120,7 +120,13 @@ jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({providers: mockFake.runtime})},
 }));
 
+// 屏幕已切 registry 取件（Services.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛；旧 services mock 并存（双 jest.mock）。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+
 import {ProvidersScreen} from '@/screens/providers/ProvidersScreen';
+import {fakeServices} from '../test-utils/fake-services';
 import {UiHost, openPopoverMenu, pressPopoverItem} from './helpers/ui-test-utils';
 
 /** 冲干净 deleteProviderOne 里那一串 await（确认回填后的删除链不会被 act 等到）。 */
@@ -147,6 +153,7 @@ async function openDeleteConfirm() {
 describe('ProvidersScreen 删除服务商清理 currentModelId（CR-F04）', () => {
     beforeEach(() => {
         mockFake = makeFakeRuntime();
+        fakeServices('providers', mockFake.runtime);
         mockAppConfirm.mockReset().mockResolvedValue('confirm');
     });
 

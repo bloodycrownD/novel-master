@@ -5,7 +5,7 @@ import {
     APP_UI_KEY_CHAT_TRANSCRIPT_ENGINE,
     APP_UI_KEY_THEME,
     APP_UI_KEY_VFS_MARKDOWN_PREVIEW_ENGINE,
-} from '../src/lib/repository/app-ui-keys';
+} from '../src/lib/repository/ui-pref/app-ui-keys';
 
 describe('app-ui-keys', () => {
     it('uses nm-mobile-ui module', () => {

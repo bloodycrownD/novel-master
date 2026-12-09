@@ -12,7 +12,8 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/lib/utils/i18n/core';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
-import {FilesService} from '@/lib/service/files/impl/files.service';
+import {Services} from '@/lib/service/registry';
+import type {VfsServiceHandle} from '@/lib/service/files';
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
 import {FileMarkdownPreview, MarkdownPreview} from '@/components/vfs/FileMarkdownPreview';
 import {FileAnnotateGate} from '@/lib/logic/vfs/file-annotate-gate';
@@ -34,7 +35,7 @@ function formatFileMtime(ms: number): string {
 }
 
 /** 读文件进编辑器：失败 toast（已取消则静默），读成落内容与 mtime。 */
-async function readFileIntoEditor(vfs: ReturnType<typeof FilesService.sessionVfs>, path: string, isCancelled: () => boolean, ui: {setLoading: (loading: boolean) => void; setContent: (content: string) => void; setSavedContent: (content: string) => void; setMtimeMs: (mtimeMs: number | undefined) => void}, showToast: ToastContextValue['showToast']): Promise<void> {
+async function readFileIntoEditor(vfs: VfsServiceHandle, path: string, isCancelled: () => boolean, ui: {setLoading: (loading: boolean) => void; setContent: (content: string) => void; setSavedContent: (content: string) => void; setMtimeMs: (mtimeMs: number | undefined) => void}, showToast: ToastContextValue['showToast']): Promise<void> {
     ui.setLoading(true);
     try {
         const result = await vfs.read(path);
@@ -105,11 +106,11 @@ export function FileEditorScreen() {
         return () => clearTimeout(timer);
     }, [heavyPreviewReady]);
 
-    // vfs 手机端句柄经 files 服务出口取（runtime 由 holder 持有，界面不可见）：
+    // vfs 手机端句柄经 files 行取（登记表，服务实例渲染期现取、不进模块变量）：
     // 服务出口每次调用返回新实例，memo 一次避免 read/save effect 的 vfs 依赖随
     // 渲染轮换引用而无限重跑；rebuild 时 boot 会先置 loading 卸载整棵导航树，
-    // memo 随卸载作废，不会握住旧 runtime 的服务（浏览器宿主走 ref 模式无此问题）。
-    const vfs = useMemo(() => FilesService.sessionVfs(), []);
+    // memo 随卸载作废，不会握住旧代的句柄（浏览器宿主走 ref 模式无此问题）。
+    const vfs = useMemo(() => Services.get('files').sessionVfs(), []);
 
     useEffect(() => {
         let cancelled = false;
@@ -133,8 +134,8 @@ export function FileEditorScreen() {
         codeEditorRef.current?.blur();
         setSaving(true);
         try {
-            if (sessionId != null && FilesService.unifiedToolTurnEnabled()) {
-                const saved = await FilesService.sessionSaveFile({sessionId, path, content, lastKnownContent: savedContent});
+            if (sessionId != null && Services.get('files').unifiedToolTurnEnabled()) {
+                const saved = await Services.get('files').sessionSaveFile({sessionId, path, content, lastKnownContent: savedContent});
                 if (!saved.ok) {
                     showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), saved.error), {kind: 'error'});
                     return;

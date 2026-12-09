@@ -6,7 +6,7 @@
 import {useCallback, useState} from 'react';
 import {SkillZip} from '@novel-master/core/common';
 import {coreT} from '@/lib/utils/i18n/core';
-import {FilesService} from '@/lib/service/files/impl/files.service';
+import {Services} from '@/lib/service/registry';
 import type {SkillImportPayload, SkillZipPick} from '@/lib/model/skills/skill-import';
 
 export function useSkillZipPick() {
@@ -14,7 +14,7 @@ export function useSkillZipPick() {
     const pick = useCallback(async (): Promise<SkillZipPick> => {
         setPicking(true);
         try {
-            const picked = await FilesService.pickBytes();
+            const picked = await Services.get('files').pickBytes();
             if (!picked.ok) {
                 return {kind: 'failed', message: picked.error.message};
             }

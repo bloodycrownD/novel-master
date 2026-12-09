@@ -17,6 +17,7 @@ import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {RealPromptScreen} from '@/screens/chat/RealPromptScreen';
+import {fakeServices} from '../test-utils/fake-services';
 
 const mockBuildSegments = jest.fn(async () => ({
     ok: true as const,
@@ -51,13 +52,10 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-jest.mock('@/lib/service/chat/impl/prompt-preview.service', () => {
-    const legacy = {
-    buildRealPromptPreviewTurnsAdapter: (...args: unknown[]) =>
-        mockBuildSegments(...(args as [])),
-};
-    return {...legacy, PromptPreviewService: {buildRealTurns: legacy.buildRealPromptPreviewTurnsAdapter}};
-});
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+fakeServices('promptPreview', {buildRealTurns: (...args: unknown[]) => mockBuildSegments(...(args as []))});
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({

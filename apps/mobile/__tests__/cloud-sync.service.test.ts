@@ -3,8 +3,9 @@ import {RequestAbort} from '@novel-master/core/common';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {AbortError} from '@novel-master/core/common';
 import {AbortRegistryFactory} from '@novel-master/core/factory';
-import {createCloudSyncFlow, type CloudSyncServiceDeps} from '@/lib/service/cloud-sync/impl/cloud-sync-coordinator';
+import {createCloudSyncFlow} from '@/lib/service/cloud-sync/impl/cloud-sync-coordinator';
 import {createCloudSyncService} from '@/lib/service/cloud-sync/impl/cloud-sync.service';
+import type {CloudSyncServiceDeps} from '@/lib/service/cloud-sync/port/cloud-sync.port';
 import {maintenanceBusy} from '@/lib/logic/storage/db-maintenance-busy';
 
 const mockGetConfig = jest.fn();
@@ -27,8 +28,8 @@ const mockReadFile = jest.fn();
 const mockStat = jest.fn();
 
 // 流程工厂创建时调 createCloudSyncConfigStore(deps) 捕获依赖；把 storeDeps
-// 原样作为首参回传给各 mock（patchLocalStatus 回传其绑定的 kkv），保住
-// 「记账必须落在换代后的 kkv 上」的实参身份断言。
+// 原样作为首参回传给各 mock（patchLocalStatus 在调用时刻读 storeDeps.kkv，即
+// 当时的条目值），保住「记账必须落在换代后的 kkv 上」的实参身份断言。
 jest.mock('@/lib/service/cloud-sync/impl/cloud-sync-config.service', () => ({
     createCloudSyncConfigStore: (storeDeps: unknown) => ({
         get: () => mockGetConfig(storeDeps),
@@ -73,15 +74,6 @@ jest.mock('@aws-sdk/client-s3', () => ({
     ListObjectsV2Command: class ListObjectsV2Command {},
 }));
 
-jest.mock('@/lib/service/storage/impl/db-backup.service', () => ({
-    createDbBackupService: () => ({
-        exportToPath: (...args: unknown[]) => mockExportToPath(...args),
-        importFromBytes: (...args: unknown[]) => mockImportFromBytes(...args),
-        importFromPath: (...args: unknown[]) => mockImportFromPath(...args),
-        importInvalidatedRuntime: (error: unknown) => mockImportInvalidatedRuntime(error),
-    }),
-}));
-
 jest.mock('@/lib/manager/agent-activity', () => ({
     agentActivity: {isActive: () => mockAgentActive()},
 }));
@@ -98,8 +90,15 @@ jest.mock('react-native-blob-util', () => ({
     },
 }));
 
+// kkv 用可换代的 getter 槽：模拟登记表条目的懒解析——onRebootstrap 表达「重建完成」
+// 后把槽换成新代（生产里由 Services.install 重灌条目达成），此后 deps.kkv 读到的
+// 一律是新代；探针钉住旧代对象本身，换代与否互不误伤。
+const initialKkv = {};
+let currentKkv: unknown = initialKkv;
 const deps = {
-    kkv: {},
+    get kkv() {
+        return currentKkv;
+    },
     secretStore: {
         get: jest.fn(),
         set: jest.fn(),
@@ -109,6 +108,14 @@ const deps = {
     conn: {},
     // 泛化取消注册表（signal-abort-scope Step 11）：云同步任务级 scope 登记处。
     abortRegistry: AbortRegistryFactory.create(),
+    // db-backup 已改成登记行实例经 deps 注入（cloudSync 行 pick('dbBackup')）：
+    // 直传字面量假件，不再 mock storage 域 impl 模块。
+    dbBackup: {
+        exportToPath: (...args: unknown[]) => mockExportToPath(...args),
+        importFromBytes: (...args: unknown[]) => mockImportFromBytes(...args),
+        importFromPath: (...args: unknown[]) => mockImportFromPath(...args),
+        importInvalidatedRuntime: (error: unknown) => mockImportInvalidatedRuntime(error),
+    },
 } as unknown as CloudSyncServiceDeps;
 
 // 流程工厂无自有实例状态（互斥旗标是模块级 syncBusy），整文件共用一个实例。
@@ -122,6 +129,8 @@ const storage = {
 
 beforeEach(() => {
     jest.clearAllMocks();
+    // 换代槽复位：上一用例的换代不能漏进下一用例（与 clearAllMocks 同级防线）。
+    currentKkv = initialKkv;
     mockAgentActive.mockReturnValue(false);
     mockGetConfig.mockResolvedValue({
         ok: true,
@@ -156,7 +165,7 @@ beforeEach(() => {
         },
     });
     mockCreateS3Storage.mockReturnValue(storage);
-    // clearAllMocks 只清调用记录、**不清实现**；pullCloudSync 里那条「拿旧 runtime
+    // clearAllMocks 只清调用记录、**不清实现**；pullCloudSync 里那条「拿旧代 kkv
     // 记账就抛 CONNECTION_CLOSED」的探针必须在这里复位，否则会漏给后续用例。
     mockPatchLocalStatus.mockResolvedValue(undefined);
     mockUnlink.mockResolvedValue(undefined);
@@ -203,9 +212,9 @@ describe('testCloudSyncConnection', () => {
 });
 
 describe('pullCloudSync', () => {
-    // 「换成重建出来的新 runtime」的可观测替身：pull 换库后必须调它，
-    // 且记账必须落在它返回的那个 runtime 上。
-    const freshRuntime = {kkv: {id: 'fresh'}} as never;
+    // 「换代后的新代 kkv」的可观测替身：pull 换库后必须先等重建完成，
+    // 且记账必须落在重建完成后的新代 kkv 上（deps 懒解析此刻读到的就是它）。
+    const freshKkv = {id: 'fresh'} as never;
 
     afterEach(() => {
         // 兜底清位：maintenanceBusyCount 是进程级模块变量，任何用例泄漏都会
@@ -215,18 +224,18 @@ describe('pullCloudSync', () => {
         }
     });
 
-    it('拉取换代成功时先 onRebootstrap 再用新 runtime 记账', async () => {
+    it('拉取换代成功时先 onRebootstrap 再用新代 kkv 记账', async () => {
         mockCoordinatorPull.mockResolvedValue(Result.ok({rev: 3, databaseReplaced: true}));
         const order: string[] = [];
         const rebootstrap = jest.fn(async () => {
             order.push('rebootstrap');
-            return freshRuntime;
+            currentKkv = freshKkv;
         });
-        // 「旧 runtime 背后的连接已被换库关掉」的探针：拿它记账必抛
+        // 「旧代连接已被换库关掉」的探针：拿它记账必抛
         // CONNECTION_CLOSED（这正是 S-CS-01 的 P0 正身）。写成实现而不是
-        // 只比对实参身份，回退到旧 runtime 会直接让本条 reject，而不是假绿。
+        // 只比对实参身份，回退到旧代 kkv 会直接让本条 reject，而不是假绿。
         mockPatchLocalStatus.mockImplementation((rt: unknown) => {
-            if (rt === deps.kkv) {
+            if (rt === initialKkv) {
                 return Promise.reject(new Error('CONNECTION_CLOSED'));
             }
             order.push('patch');
@@ -248,25 +257,27 @@ describe('pullCloudSync', () => {
         );
         expect(rebootstrap).toHaveBeenCalledTimes(1);
         expect(order).toEqual(['rebootstrap', 'patch']);
-        // 记账必须落在新 runtime 上。
+        // 记账必须落在新代 kkv 上（懒解析已换代）。
         expect(mockPatchLocalStatus).toHaveBeenCalledWith(
-            freshRuntime.kkv,
+            freshKkv,
             expect.objectContaining({
                 lastSyncedRev: 3,
                 lastPullResult: 'success',
             }),
         );
         expect(mockPatchLocalStatus).not.toHaveBeenCalledWith(
-            deps.kkv,
+            initialKkv,
             expect.anything(),
         );
         expect(mockImportFromBytes).not.toHaveBeenCalled();
     });
 
-    it('databaseReplaced=false 时不调用 onRebootstrap 且记账走旧 runtime', async () => {
-        // S-CS-16：这条分支不换代（库没换、连接没关），所以记账可以用旧 runtime。
+    it('databaseReplaced=false 时不调用 onRebootstrap 且记账走当前持有的 kkv', async () => {
+        // S-CS-16：这条分支不换代（库没换、连接没关），记账直接走当前持有的 kkv。
         mockCoordinatorPull.mockResolvedValue(Result.ok({rev: 3, databaseReplaced: false}));
-        const rebootstrap = jest.fn(async () => freshRuntime);
+        const rebootstrap = jest.fn(async () => {
+            currentKkv = freshKkv;
+        });
 
         const result = await flow.pull(rebootstrap);
 
@@ -278,12 +289,14 @@ describe('pullCloudSync', () => {
         );
     });
 
-    it('ALREADY_UP_TO_DATE 时不调用 onRebootstrap 且记账走旧 runtime', async () => {
+    it('ALREADY_UP_TO_DATE 时不调用 onRebootstrap 且记账走当前持有的 kkv', async () => {
         // coordinator 的业务失败沿 Result 回传（错误通道迁移四期）：不 reject。
         mockCoordinatorPull.mockResolvedValue(
             Result.err(new AppError('CLOUD_SYNC_ALREADY_UP_TO_DATE', {detail: '本地已是最新，无需拉取'})),
         );
-        const rebootstrap = jest.fn(async () => freshRuntime);
+        const rebootstrap = jest.fn(async () => {
+            currentKkv = freshKkv;
+        });
 
         const result = await flow.pull(rebootstrap);
 
@@ -295,7 +308,7 @@ describe('pullCloudSync', () => {
         );
     });
 
-    it('catch 分支在 pull 已换代时先重建再用新 runtime 记账', async () => {
+    it('catch 分支在 pull 已换代时先重建再用新代 kkv 记账', async () => {
         // error-matrix-final R2：换代失败沿 DB_BACKUP_REPLACE_INCOMPLETE key 识别（异常哨兵退役）。
         mockCoordinatorPull.mockRejectedValue(
             new AppError('DB_BACKUP_REPLACE_INCOMPLETE', {
@@ -303,16 +316,18 @@ describe('pullCloudSync', () => {
                 providerTablesRestored: false,
             }),
         );
-        const rebootstrap = jest.fn(async () => freshRuntime);
+        const rebootstrap = jest.fn(async () => {
+            currentKkv = freshKkv;
+        });
 
         const failed = await flow.pull(rebootstrap);
         expect(failed.ok).toBe(false);
 
         // mobile 的 runtime 是 React state、没有懒建自愈 ⇒ 不补这条，一次失败 pull
-        // 之后整个 App 会带着已关 runtime 跑到用户手动重启。
+        // 之后整个 App 会带着已关连接跑到用户手动重启。
         expect(rebootstrap).toHaveBeenCalledTimes(1);
         expect(mockPatchLocalStatus).toHaveBeenCalledWith(
-            freshRuntime.kkv,
+            freshKkv,
             expect.objectContaining({lastPullResult: 'error'}),
         );
     });
@@ -327,7 +342,7 @@ describe('pullCloudSync', () => {
             },
         });
 
-        const denied = await flow.pull(jest.fn(async () => freshRuntime));
+        const denied = await flow.pull(jest.fn(async () => undefined));
         expect(denied.ok).toBe(false);
         if (!denied.ok) {
             expect(denied.error).toMatchObject({key: 'CLOUD_SYNC_NOT_CONFIGURED'});
@@ -347,7 +362,7 @@ describe('pullCloudSync', () => {
             error: new Error('请先完成云存储配置'),
         });
 
-        const deniedCoordinator = await flow.pull(jest.fn(async () => freshRuntime));
+        const deniedCoordinator = await flow.pull(jest.fn(async () => undefined));
         expect(deniedCoordinator.ok).toBe(false);
 
         expect(maintenanceBusy.isBusy()).toBe(false);
@@ -357,7 +372,7 @@ describe('pullCloudSync', () => {
         expect(mockUnlink).not.toHaveBeenCalledWith(undefined);
         // 弱断言：错因是配置没填全，与网络毫无关系；兜底分支会把它误报成
         // 「请检查网络」这种误导引导。
-        const deniedAgain = await flow.pull(jest.fn(async () => freshRuntime));
+        const deniedAgain = await flow.pull(jest.fn(async () => undefined));
         if (!deniedAgain.ok) {
             expect(String(deniedAgain.error)).not.toMatch(/网络/);
         }
@@ -365,7 +380,9 @@ describe('pullCloudSync', () => {
 
     it('coordinator.pull 失败时两个临时文件都被清理且参数为完整路径', async () => {
         mockCoordinatorPull.mockResolvedValue(Result.err(new Error('快照校验失败')));
-        const rebootstrap = jest.fn(async () => freshRuntime);
+        const rebootstrap = jest.fn(async () => {
+            currentKkv = freshKkv;
+        });
 
         const failed = await flow.pull(rebootstrap);
         expect(failed.ok).toBe(false);
@@ -565,7 +582,7 @@ describe('createCloudSyncService', () => {
         await service.testConnection(input);
         expect(mockBuildS3Config).toHaveBeenCalledWith(deps, input);
 
-        const rebootstrap = jest.fn(async () => ({kkv: deps.kkv}) as never);
+        const rebootstrap = jest.fn(async () => undefined);
         mockCoordinatorPull.mockResolvedValue(Result.ok({rev: 3, databaseReplaced: false}));
         await expect(service.pull(rebootstrap)).resolves.toEqual({ok: true, value: {rev: 3, alreadyUpToDate: false}});
         expect(rebootstrap).not.toHaveBeenCalled();

@@ -1,19 +1,12 @@
 /**
  * workplace-block.service：手动重置 → clearSession + 清 Composer 上条。
+ * 服务 impl 单测直调工厂传字面量假 deps（spec §10.2），不再 mock 跨域 impl。
  */
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 
 const mockRefresh = jest.fn(async () => undefined);
 
-jest.mock('@/lib/service/projects/impl/project-composer-status.service', () => {
-    const legacy = {
-    refreshComposerStatusAfterSessionKkvCleared: (...args: unknown[]) =>
-        mockRefresh(...args),
-};
-    return {...legacy, ProjectComposerStatusService: {refreshAfterSessionKkvCleared: legacy.refreshComposerStatusAfterSessionKkvCleared}};
-});
-
-import {WorkplaceBlockService} from '@/lib/service/vfs/impl/workplace-block.service'
+import {createWorkplaceBlock} from '@/lib/service/vfs/impl/workplace-block.service'
 
 describe('workplace-block.service', () => {
     beforeEach(() => {
@@ -22,9 +15,10 @@ describe('workplace-block.service', () => {
 
     it('clearSessionWorkplaceKkv 清空 session kkv 并刷新状态条', async () => {
         const clearSession = jest.fn(async () => undefined);
-        const runtime = {sessionKkv: {clearSession}} as any;
+        const deps = {sessionKkv: {clearSession}, projectComposerStatus: {refreshAfterSessionKkvCleared: mockRefresh}} as never;
+        const service = createWorkplaceBlock(deps);
 
-        const block = await WorkplaceBlockService.clearSessionKkv(runtime, {
+        const block = await service.clearSessionKkv({
             projectId: 'p',
             sessionId: 's',
         });

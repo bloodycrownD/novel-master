@@ -158,7 +158,7 @@ export function createCloudSyncConfigStore(deps: CloudSyncConfigDeps): CloudSync
         return Result.ok(undefined);
     };
 
-    /** 更新本机 Pull/Push 结果与时间戳；绑定创建时的 kkv。pull 换代后记账用「新 runtime 的 kkv 重绑出来」的那份（见 createCloudSyncFlow）。 */
+    /** 更新本机 Pull/Push 结果与时间戳。kkv 经 deps 懒解析：pull 换代重建后这里读到的自动是新代（见 impl/cloud-sync-coordinator）。 */
     const patchLocalStatus = async (patch: CloudSyncLocalStatusPatch): Promise<void> => {
         const tasks: Promise<void>[] = [];
         if (patch.lastSyncedRev != null) {

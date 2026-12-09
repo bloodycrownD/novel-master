@@ -32,9 +32,15 @@ jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverl
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
 jest.mock('@/components/context/HeaderContext', () => ({useStackOverrideSetter: () => () => undefined}));
 jest.mock('@/ui/dialog/TextPromptModal', () => ({TextPromptModal: () => null}));
-jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({agents: {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}}, providers: {modelLabelText: jest.fn().mockResolvedValue('gpt-4')}})},
+// 树内组件已切 registry 取件（spec §10.4）：Services.get 接 fake-services 槽，beforeEach 里 fakeServices 逐槽填替身。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
+
+const mockAgentsService = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}};
+const mockProvidersService = {modelLabelText: jest.fn().mockResolvedValue('gpt-4')};
+
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
 import {AgentList} from '@/components/agents/AgentList';
 
@@ -71,6 +77,9 @@ async function openRowMenu(wire: unknown) {
 describe('AgentList delete confirm (T-AC3-1, T-AC3-3)', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        resetFakeServices();
+        fakeServices('agents', mockAgentsService);
+        fakeServices('providers', mockProvidersService);
         mockAppConfirm.mockResolvedValue(null);
     });
 

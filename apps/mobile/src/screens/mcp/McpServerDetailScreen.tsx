@@ -8,7 +8,7 @@
  *   报 unsupported）/ 地址 / 超时时间（秒；提交时 ×1000 归一，下限 1000ms）；
  * - 认证：方式（选择行：无 / API Key / OAuth）。bearer 的密钥只经 SKSP
  *   写入（ref `mcp/{id}/bearer`），不回显明文；OAuth 显示授权状态与「重新授权」
- *   （`Services.get().mcp.oauth.start` → 系统浏览器，回调由 deep link service 接住）；
+ *   （`Services.get('mcp').oauth.start` → 系统浏览器，回调由 deep link service 接住）；
  * - 工具：测试连接（显式连接：作废缓存与在途尝试后连接并等结果）+ server 状态行
  *   （不可用时直显 `failure.detail` 原文，可选中复制）+ 每个工具的启停开关（KKV
  *   `nm-mcp/disabledTools`，过滤发生在 connectionManager 缓存出口——开关
@@ -45,7 +45,7 @@ import {PreferenceSegmentRow} from '@/ui/preference-row/PreferenceSegmentRow';
 import {PreferenceStepperRow} from '@/ui/preference-row/PreferenceStepperRow';
 import {PreferenceSwitchRow} from '@/ui/preference-row/PreferenceSwitchRow';
 import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import {useStackOverrideSetter} from '@/components/context/HeaderContext';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
@@ -123,7 +123,7 @@ function statusLineFor(status: McpServerStatus | null, toolsCount: number): {tex
 
 /** 发起 OAuth 重授权：失败 toast 原因，成功 toast 已发起。 */
 async function startOauthAuthorize(serverId: string, showToast: ToastContextValue['showToast']): Promise<void> {
-    const started = await Services.get().mcp.oauth.start(serverId);
+    const started = await Services.get('mcp').oauth.start(serverId);
     if (!started.ok) {
         showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.oauth_start_failed.mobile'}), started.error), {kind: 'error'});
         return;
@@ -134,7 +134,7 @@ async function startOauthAuthorize(serverId: string, showToast: ToastContextValu
 /** 确认后删除 MCP 服务器：成功 toast 并回列表，失败 toast 原因，finally 复位 deleting。 */
 async function removeMcpServerConfirmed(serverId: string, navigation: Nav, ui: {setDeleteConfirmOpen: (open: boolean) => void; setDeleting: (deleting: boolean) => void}, showToast: ToastContextValue['showToast']): Promise<void> {
     try {
-        await Services.get().mcp.mcp.remove(serverId);
+        await Services.get('mcp').mcp.remove(serverId);
         showToast(settingsTranslator({key: 'settings.mcp.toast.deleted'}), {kind: 'success'});
         ui.setDeleteConfirmOpen(false);
         navigation.goBack();
@@ -148,7 +148,7 @@ async function removeMcpServerConfirmed(serverId: string, navigation: Nav, ui: {
 export function McpServerDetailScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const mcp = Services.get().mcp.mcp;
+    const mcp = Services.get('mcp').mcp;
     const navigation = useNavigation<Nav>();
     const route = useRoute<DetailRoute>();
     const setStackOverride = useStackOverrideSetter();
@@ -244,7 +244,7 @@ export function McpServerDetailScreen() {
                 return;
             }
             try {
-                const [bearerKey, authorized] = await Promise.all([Services.get().mcp.secretStore.has(Services.get().mcp.config.buildSecretRef('bearer', serverId)), Services.get().mcp.oauth.authorized(serverId)]);
+                const [bearerKey, authorized] = await Promise.all([Services.get('mcp').secretStore.has(Services.get('mcp').config.buildSecretRef('bearer', serverId)), Services.get('mcp').oauth.authorized(serverId)]);
                 setHasBearerKey(bearerKey);
                 setOauthAuthorized(authorized);
             } catch {
@@ -296,7 +296,7 @@ export function McpServerDetailScreen() {
         if (id === '') {
             return {ok: false, message: settingsTranslator({key: 'settings.mcp.validation.id_required'})};
         }
-        if (!Services.get().mcp.config.isValidId(id)) {
+        if (!Services.get('mcp').config.isValidId(id)) {
             return {ok: false, message: settingsTranslator({key: 'settings.mcp.validation.id_invalid'})};
         }
         // 换 ID / 新建撞已有 ID 拦在 UI（镜像同步读）；镜像层的 create / rename 再兜底
@@ -309,7 +309,7 @@ export function McpServerDetailScreen() {
         const timeoutSeconds = Number.parseInt(source.timeoutSeconds.trim(), 10);
         // 超时秒 → 毫秒归一交给 core（钳制与缺省在 normalizeServerConfig，超时常量同源）。
         const timeoutMs = Number.isFinite(timeoutSeconds) && timeoutSeconds > 0 ? timeoutSeconds * 1000 : undefined;
-        const config = Services.get().mcp.config.normalizeServerConfig({id, description, enabled: savedConfig.current?.enabled ?? true, transportType: source.transport, url, authType: source.authType, timeoutMs});
+        const config = Services.get('mcp').config.normalizeServerConfig({id, description, enabled: savedConfig.current?.enabled ?? true, transportType: source.transport, url, authType: source.authType, timeoutMs});
         return {ok: true, config};
     };
 
@@ -366,7 +366,7 @@ export function McpServerDetailScreen() {
             return Result.ok(undefined);
         }
         try {
-            await Services.get().mcp.secretStore.set(Services.get().mcp.config.buildSecretRef('bearer', serverId), keyDraft);
+            await Services.get('mcp').secretStore.set(Services.get('mcp').config.buildSecretRef('bearer', serverId), keyDraft);
         } catch (cause) {
             return Result.err(cause instanceof Error ? cause : new Error(String(cause)));
         }
@@ -388,7 +388,7 @@ export function McpServerDetailScreen() {
             // 新建先 create 后写密钥：撞名被拒时不留孤儿密钥、不覆盖已有同名服务器的密钥。
             await mcp.create(built.config);
             if (built.config.auth.type === 'bearer' && keyDraft.length > 0) {
-                await Services.get().mcp.secretStore.set(Services.get().mcp.config.buildSecretRef('bearer', built.config.id), keyDraft);
+                await Services.get('mcp').secretStore.set(Services.get('mcp').config.buildSecretRef('bearer', built.config.id), keyDraft);
             }
             showToast(settingsTranslator({key: 'settings.mcp.toast.saved'}), {kind: 'success'});
             navigation.goBack();
@@ -464,7 +464,7 @@ export function McpServerDetailScreen() {
                                         if (serverId == null) {
                                             return;
                                         }
-                                        await Services.get().mcp.secretStore.delete(Services.get().mcp.config.buildSecretRef('bearer', serverId));
+                                        await Services.get('mcp').secretStore.delete(Services.get('mcp').config.buildSecretRef('bearer', serverId));
                                         setHasBearerKey(false);
                                         showToast(settingsTranslator({key: 'settings.mcp.toast.key_cleared'}), {kind: 'success'});
                                     });

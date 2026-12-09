@@ -1,17 +1,20 @@
 /**
  * 文件列表的装配流程实现：有 workplace 的工作区子树一次 `workplace.listDir` 拿齐
  * 排序、纳入元数据与文件数；无 workplace 的宿主（全部文件页、技能详情页
- * meta 子树）保持 `vfs.list` 权威源 + 客户端 orphan 排序。core 服务对象一律由
- * 调用方（hook / service）以参数注入，本模块不持 runtime。端口面见
- * `../port/vfs-list.port.ts`。
+ * meta 子树）保持 `vfs.list` 权威源 + 客户端 orphan 排序。core 服务对象经 deps
+ * 懒解析（登记行 vfsList 注入），workplace 按 workplaceRootPath 现建，本模块
+ * 不持 runtime。端口面见 `../port/vfs-list.port.ts`。
  */
 import {Result} from '@novel-master/core/common';
 import {VfsRowMapper} from '@/lib/logic/vfs/vfs-row-mapper';
 import type {MappedVfsRow} from '@/lib/model/vfs/vfs-row';
 import {VfsDirectChildrenOrder} from '../../../logic/vfs/vfs-direct-children-order';
-import type {ReloadRowsParams, VfsListService} from '../port/vfs-list.port';
+import type {ReloadRowsParams, VfsListService, VfsListServiceDeps} from '../port/vfs-list.port';
 
-export const VfsListManager: VfsListService = {
+// nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
+/** vfsList 行的工厂：deps 由登记行注入（懒解析），service 不自己取 runtime。 */
+export function createVfsListManager(deps: VfsListServiceDeps): VfsListService {
+    return {
     /**
    * reload 数据流：有 workplace 走一次 listDir（顺序即 core 排序结果，徽标/副
    * 标题/纳入元数据随行携带）；无 workplace 走 vfs.list（权威源）+ orphan 排序，
@@ -20,10 +23,11 @@ export const VfsListManager: VfsListService = {
    */
     // nm-style: keep-public — reload 数据流（listDir / vfs.list + 行映射）的唯一编排点，单点是消费 hook 的正常形态
     async reloadRows(p: ReloadRowsParams): Promise<Result<MappedVfsRow[], unknown>> {
-        const {vfs, workplace, path, labelByPath} = p;
+        const {workplaceRootPath, path, labelByPath} = p;
+        const workplace = workplaceRootPath != null ? deps.workplace(workplaceRootPath) : null;
         try {
             if (workplace == null) {
-                const listed = await vfs.list(path);
+                const listed = await deps.vfs().list(path);
                 if (!listed.ok) {
                     return Result.err(listed.error);
                 }
@@ -46,4 +50,5 @@ export const VfsListManager: VfsListService = {
             return Result.err(error);
         }
     },
-};
+    };
+}

@@ -116,15 +116,20 @@ const mockCloudSync = {
         }),
 };
 
-jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({cloudSync: mockCloudSync})},
+// 屏幕已切 registry 具名取件：jest.mock registry + fake-services 槽（spec §10.1/§10.4）。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
+
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
 // SettingsPage 读安全区给底部留白；测试没有 SafeAreaProvider，给零边距。
 jest.mock('react-native-safe-area-context', () => ({useSafeAreaInsets: () => ({top: 0, right: 0, bottom: 0, left: 0})}));
 
 beforeEach(() => {
     jest.clearAllMocks();
+    resetFakeServices();
+    fakeServices('cloudSync', mockCloudSync);
     mockOp = 'pull';
     mockRejectRun = undefined;
 });

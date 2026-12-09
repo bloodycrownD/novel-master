@@ -41,7 +41,7 @@ import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
 import {FloatingTabRow} from '@/ui/tabs/FloatingTabRow';
 import {useSkillZipPick} from '@/lib/hooks/skills/use-skill-zip-pick';
 import {skillImportSlot} from '@/lib/hooks/skills/skill-import-callback';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import {useBatchDeleteConfirm} from '@/lib/hooks/common/useBatchDeleteConfirm';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {useFocusListReload} from '@/lib/hooks/common/useFocusListReload';
@@ -109,13 +109,13 @@ export function SkillsSettingsScreen() {
         setRows,
     } = useFocusListReload<SkillsPayload>({
         fetcher: useCallback(async () => {
-            const [projectList, globalList] = await Promise.all([Services.get().skills.projects.list(), Services.get().skills.service().listSkills('global')]);
+            const [projectList, globalList] = await Promise.all([Services.get('skills').projects.list(), Services.get('skills').service().listSkills('global')]);
             // nm-throw: keep — 本项目约定：fetcher 槽位以 throw 报失败；依赖方 = useFocusListReload 的 catch（收进 error 态，配重试）
             if (globalList.kind === 'failed') throw globalList.error;
             // 未注入 hooks：中断分支不可达；真出现时按空清单收尾，业务失败仍走 throw 通道。
             if (globalList.kind !== 'completed') return EMPTY_PAYLOAD;
             const projectSkillRows = projectList.map(async p => {
-                const list = await Services.get().skills.service().listSkills({projectId: p.id});
+                const list = await Services.get('skills').service().listSkills({projectId: p.id});
                 // nm-throw: keep — fetcher 槽位契约：同上，业务失败抛错收进 hook error 态
                 if (list.kind === 'failed') throw list.error;
                 // 同一口径：单项目清单被中断时跳过该项目，不返回半份行。
@@ -184,7 +184,7 @@ export function SkillsSettingsScreen() {
         togglingRef.current = true;
         try {
             const scope = row.domain === 'global' ? ('global' as const) : ({projectId: row.projectId!} as const);
-            const r = await Services.get().skills.service().setDisabled(scope, row.name, !nextEnabled);
+            const r = await Services.get('skills').service().setDisabled(scope, row.name, !nextEnabled);
             if (!r.ok) throw r.error; // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交调用点 catch toast（React 回调，调用方改不动）
             setRows(prev => (row.domain === 'global'
                 ? {...prev, globalSkills: prev.globalSkills.map(s => (s.name === row.name ? {...s, enabled: nextEnabled} : s))}
@@ -214,7 +214,7 @@ export function SkillsSettingsScreen() {
         },
         deleteOne: useCallback(
             async (t: SkillRow) => {
-                return Services.get().skills.service().deleteSkill({
+                return Services.get('skills').service().deleteSkill({
                     domain: t.domain,
                     name: t.name,
                     ...(t.domain === 'project' && t.projectId != null ? {projectId: t.projectId} : {}),
@@ -312,7 +312,7 @@ export function SkillsSettingsScreen() {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), skillDir.error), {kind: 'error'});
                 return;
             }
-            const exported = await Services.get().skills.exportZip(skillDir.value, {fileName: `${skill.name}.zip`});
+            const exported = await Services.get('skills').exportZip(skillDir.value, {fileName: `${skill.name}.zip`});
             if (!exported.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), exported.error), {kind: 'error'});
                 return;

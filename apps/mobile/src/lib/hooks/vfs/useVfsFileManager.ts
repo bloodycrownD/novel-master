@@ -14,7 +14,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/lib/utils/i18n/core';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useToast} from '@/ui/toast/toast-context';
-import {FilesService} from '@/lib/service/files/impl/files.service';
+import {Services} from '@/lib/service/registry';
 import {useVfsBatch} from '@/lib/hooks/vfs/use-vfs-batch';
 import {useVfsDirNavigation} from '@/lib/hooks/vfs/useVfsDirNavigation';
 import {useVfsEntryActions} from '@/lib/hooks/vfs/useVfsEntryActions';
@@ -30,7 +30,7 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
     const {rootPath, vfs, workplace, sessionId, onOpenFile, pullFromParent, pushToParent, onOpenFileHistory, readOnly, onDirectoryChange, isProtectedPath, pathLabel, moveTargetLabel} = params;
     const {showToast} = useToast();
     const root = rootPath;
-    const useUserVfsTurn = sessionId != null && FilesService.unifiedToolTurnEnabled();
+    const useUserVfsTurn = sessionId != null && Services.get('files').unifiedToolTurnEnabled();
     // 确认请求（五处删除/覆盖类确认共用一张 ConfirmDialog）：子 hook 经 askConfirm 入队，
     // 接受/取消都先把请求清空再执行回调（回调里读到的互斥/刷新闭包与弹窗打开时一致）。
     const [confirm, setConfirm] = useState<VfsConfirmRequest | null>(null);

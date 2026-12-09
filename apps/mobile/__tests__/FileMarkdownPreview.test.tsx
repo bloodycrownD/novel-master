@@ -1,6 +1,7 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
+import {fakeServices} from '../test-utils/fake-services';
 
 const mockReadEngine = jest.fn(async () => 'webview' as const);
 
@@ -8,13 +9,10 @@ jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({appUi: {get: jest.fn()}}),
 }));
 
-jest.mock('@/lib/service/files/impl/vfs-markdown-preview-engine.service', () => {
-    const legacy = {
-    defaultVfsMarkdownPreviewEngine: () => 'webview',
-    readVfsMarkdownPreviewEngine: (...args: unknown[]) => mockReadEngine(...args),
-};
-    return {...legacy, VfsMarkdownPreviewEngine: {read: legacy.readVfsMarkdownPreviewEngine, default: legacy.defaultVfsMarkdownPreviewEngine}};
-});
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+fakeServices('vfsMarkdownPreview', {default: () => 'webview' as const, read: (...args: unknown[]) => mockReadEngine(...(args as []))});
 
 jest.mock('@react-navigation/native', () => ({
     useFocusEffect: (cb: () => void) => cb(),

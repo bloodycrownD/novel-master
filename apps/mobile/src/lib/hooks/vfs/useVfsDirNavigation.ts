@@ -8,11 +8,9 @@ import {Path} from '@novel-master/core/common';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {coreT} from '@/lib/utils/i18n/core';
-import {VfsRepositoryApi} from '@/lib/service/vfs/impl/vfs-repository.service';
-import {RuntimeHolder} from '@/lib/service/runtime-holder';
-import {VfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
+import {Services} from '@/lib/service/registry';
 import {type MappedVfsRow} from '@/lib/model/vfs/vfs-row';
-import {type VfsServiceHandle, type WorkplaceHandle} from '@/lib/service/files/port/files.port';
+import {type VfsServiceHandle, type WorkplaceHandle} from '@/lib/service/files';
 
 /** {@link useVfsDirNavigation} 的参数：单树服务句柄与浏览边界根由壳传入。 */
 export type UseVfsDirNavigationParams = {
@@ -56,11 +54,10 @@ export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigat
     // 会话名），逐段累积，供顶栏路径展示替换 UUID；只影响展示，不参与导航。
     // 有 workplace 的工作区子树走 listDir 不带 label，路径展示用路径末段。
     const labelByPathRef = useRef(new Map<string, string>());
-    // core 服务对象由 holder 现取（工厂每次返回同配置新实例，身份无语义）；
-    // workplace 的在场判定与根路径仍来自句柄 prop。
+    // 服务经登记表现取（render body / 事件回调内不缓存，换代后自然读新代）；
+    // workplace 的在场判定与根路径仍来自句柄 prop（无工作区宿主不传 workplaceRootPath）。
     const reloadRows = useCallback(async () => {
-        const rt = RuntimeHolder.get();
-        return VfsListManager.reloadRows({vfs: rt.vfs(), workplace: workplaceRef.current != null ? rt.workplace(workplaceRef.current.rootPath) : null, path: currentPath, labelByPath: labelByPathRef.current});
+        return Services.get('vfsList').reloadRows({workplaceRootPath: workplaceRef.current != null ? workplaceRef.current.rootPath : undefined, path: currentPath, labelByPath: labelByPathRef.current});
     }, [currentPath]);
 
     useEffect(() => {
@@ -139,7 +136,7 @@ export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigat
             return;
         }
         try {
-            await VfsRepositoryApi.refreshRuleSnapshot({sessionId, rootPath: current.rootPath});
+            await Services.get('vfsApi').refreshRuleSnapshot({sessionId, rootPath: current.rootPath});
         } catch {
             // ignore
         }

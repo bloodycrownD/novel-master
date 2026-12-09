@@ -29,6 +29,7 @@ import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 import {PreferenceLongTextBoxRow} from '@/ui/preference-row/PreferenceLongTextBoxRow';
 import {PreferencePickerRow} from '@/ui/preference-row/PreferencePickerRow';
 import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
+import {fakeServices} from '../test-utils/fake-services';
 
 const mockListSkills = jest.fn();
 const mockListProjects = jest.fn();
@@ -38,6 +39,8 @@ const mockAssertReserved = jest.fn();
 const mockVfsImport = jest.fn();
 const mockDeleteSkill = jest.fn();
 const mockMoveSkill = jest.fn();
+const mockPickBytes = jest.fn();
+const mockSessionSaveFile = jest.fn();
 
 /** listSkills 返回的是 Outcome（不是 Result）：成功分支带 kind: 'completed'。 */
 const completed = <T,>(value: T) => ({kind: 'completed' as const, value});
@@ -57,7 +60,11 @@ jest.mock('@/lib/service/services', () => ({
     }})},
 }));
 
-jest.mock('@/lib/service/files/impl/files.service', () => ({FilesService: {pickBytes: jest.fn(), sessionSaveFile: jest.fn()}}));
+// 树内 zip 拾取/会话保存已切登记表 files 行（fake-services 槽）；skills 消费的适配归 skills 域同批。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+fakeServices('files', {pickBytes: mockPickBytes, sessionSaveFile: mockSessionSaveFile});
 
 // 确认弹窗桥替身：编辑页顶栏删除走 AppConfirm（回填取消 / 确认两侧）。
 const mockAppConfirm = jest.fn();

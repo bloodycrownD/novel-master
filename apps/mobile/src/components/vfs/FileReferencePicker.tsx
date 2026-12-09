@@ -14,7 +14,7 @@ import {AppModal} from '@/ui/dialog/AppModal';
 import {coreT} from '@/lib/utils/i18n/core';
 import {fileReferencePickerStyles} from '@/styles/components/vfs/file-reference-picker.styles';
 import {FormatError} from '@/lib/errors/format-error';
-import {FilesService} from '@/lib/service/files/impl/files.service';
+import {Services} from '@/lib/service/registry';
 import {VfsRowMapper, parentLogicalPath} from '@/lib/logic/vfs/vfs-row-mapper';
 
 type Props = {
@@ -64,7 +64,7 @@ export function FileReferencePicker(props: Props) {
         setLoading(true);
         setError(undefined);
         try {
-            const wt = FilesService.openWorkplace(workplaceRoot);
+            const wt = Services.get('files').openWorkplace(workplaceRoot);
             const built = await wt.buildListRows();
             // 已知失败走 Result 收口（错误通道迁移四期）；未知异常仍走异常通道。
             if (built.ok) {

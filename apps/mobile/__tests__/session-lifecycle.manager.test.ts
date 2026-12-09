@@ -1,9 +1,12 @@
 /**
  * T-M1（Step 9）：SessionLifecycleManager.deleteFlow 的忙碌拦截与后台链、
  * evict 的集中清内存（流单元遗忘口、会话视图缓存、输入草稿、保活服务）。
+ * 替身写法（spec service-composition §10.2）：直调 createSessionLifecycle 工厂 +
+ * 字面量假 deps，不经 runtime / holder。
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import {AppError, ErrorCodes} from '@novel-master/core/common';
+import type {SessionLifecycleManagerDeps} from '@/lib/service/chat/port/session-lifecycle.port';
 
 jest.mock('@/lib/manager/agent-finished-notification.manager', () => ({
     AgentFinishedNotification: {
@@ -11,7 +14,7 @@ jest.mock('@/lib/manager/agent-finished-notification.manager', () => ({
     },
 }));
 
-const {SessionLifecycleManager} = require('@/lib/service/chat/impl/session-lifecycle.service');
+const {createSessionLifecycle} = require('@/lib/service/chat/impl/session-lifecycle.service');
 const {SessionViewCache} = require('@/lib/logic/chat/chat-session-view-cache');
 const {ChatComposerDraft} = require('@/lib/logic/chat/composer-draft');
 const {AgentFinishedNotification} = require('@/lib/manager/agent-finished-notification.manager');
@@ -26,6 +29,18 @@ function makeRepo(): Repo {
     };
 }
 
+function makeDeps(repo: Repo, forgetSession: (sessionId: string) => void): SessionLifecycleManagerDeps {
+    return {
+        sessionRepo: repo as unknown as SessionLifecycleManagerDeps['sessionRepo'],
+        sessions: {
+            getComposerDraftJson: jest.fn(async () => ({ok: true as const, value: null})),
+            setComposerDraftJson: jest.fn(async () => ({ok: true as const, value: true})),
+        } as unknown as SessionLifecycleManagerDeps['sessions'],
+        notifications: AgentFinishedNotification as unknown as SessionLifecycleManagerDeps['notifications'],
+        forgetSession,
+    };
+}
+
 const ids = ['s1', 's2'];
 
 beforeEach(() => {
@@ -37,7 +52,7 @@ describe('SessionLifecycleManager.deleteFlow（T-M1）', () => {
     it('activeIds 命中时返回 SESSION_BUSY，不调 markDeleted、不清内存', async () => {
         const repo = makeRepo();
         const evict = jest.fn();
-        const result = await SessionLifecycleManager.deleteFlow(repo, evict, ids, new Set(['s2']));
+        const result = await createSessionLifecycle(makeDeps(repo, evict)).deleteFlow(ids, new Set(['s2']));
 
         expect(result.ok).toBe(false);
         const error = (result as {error: AppError}).error;
@@ -52,7 +67,7 @@ describe('SessionLifecycleManager.deleteFlow（T-M1）', () => {
         const repo = makeRepo();
         repo.markDeleted.mockImplementation(async () => ({ok: false, error: new AppError('SESSION_BUSY')}));
         const evict = jest.fn();
-        const result = await SessionLifecycleManager.deleteFlow(repo, evict, ids, new Set<string>());
+        const result = await createSessionLifecycle(makeDeps(repo, evict)).deleteFlow(ids, new Set<string>());
 
         expect(result.ok).toBe(false);
         expect((result as {error: AppError}).error.key).toBe('SESSION_BUSY');
@@ -64,7 +79,7 @@ describe('SessionLifecycleManager.deleteFlow（T-M1）', () => {
     it('成功时 markDeleted 之后同步阶段即结束：evict 每个 id 被调', async () => {
         const repo = makeRepo();
         const evict = jest.fn();
-        const result = await SessionLifecycleManager.deleteFlow(repo, evict, ids, new Set<string>());
+        const result = await createSessionLifecycle(makeDeps(repo, evict)).deleteFlow(ids, new Set<string>());
 
         expect(result).toEqual({ok: true, value: undefined});
         expect(repo.markDeleted).toHaveBeenCalledTimes(1);
@@ -79,7 +94,7 @@ describe('SessionLifecycleManager.deleteFlow（T-M1）', () => {
         const evict = jest.fn(() => {
             throw new Error('boom');
         });
-        const result = await SessionLifecycleManager.deleteFlow(repo, evict, ids, new Set<string>());
+        const result = await createSessionLifecycle(makeDeps(repo, evict)).deleteFlow(ids, new Set<string>());
         expect(result.ok).toBe(true);
         await new Promise(resolve => setTimeout(resolve, 0));
     });
@@ -97,7 +112,12 @@ describe('SessionLifecycleManager.evict（T-M1）', () => {
         SessionViewCache.set(SessionViewCache.key(projectId, sessionId), {messages: [], hasMoreMessages: false});
         ChatComposerDraft.writeState(sessionId, ChatComposerDraft.buildDraft('草稿', [], undefined));
 
-        SessionLifecycleManager.evict(sessionId, {projectId, forgetSession, sessions});
+        createSessionLifecycle({
+            sessionRepo: makeRepo() as unknown as SessionLifecycleManagerDeps['sessionRepo'],
+            sessions: sessions as unknown as SessionLifecycleManagerDeps['sessions'],
+            notifications: AgentFinishedNotification as unknown as SessionLifecycleManagerDeps['notifications'],
+            forgetSession,
+        }).evict(sessionId, projectId);
 
         expect(forgetSession).toHaveBeenCalledTimes(1);
         expect(forgetSession).toHaveBeenCalledWith(sessionId);
@@ -112,10 +132,15 @@ describe('SessionLifecycleManager.evict（T-M1）', () => {
         SessionViewCache.set(SessionViewCache.key(projectId, 's1'), {messages: [], hasMoreMessages: false});
         SessionViewCache.set(SessionViewCache.key(projectId, 's2'), {messages: [], hasMoreMessages: false});
 
-        SessionLifecycleManager.evict('s1', {projectId, forgetSession: jest.fn(), sessions: {
-            getComposerDraftJson: jest.fn(async () => ({ok: true as const, value: null})),
-            setComposerDraftJson: jest.fn(async () => ({ok: true as const, value: true})),
-        }});
+        createSessionLifecycle({
+            sessionRepo: makeRepo() as unknown as SessionLifecycleManagerDeps['sessionRepo'],
+            sessions: {
+                getComposerDraftJson: jest.fn(async () => ({ok: true as const, value: null})),
+                setComposerDraftJson: jest.fn(async () => ({ok: true as const, value: true})),
+            } as unknown as SessionLifecycleManagerDeps['sessions'],
+            notifications: AgentFinishedNotification as unknown as SessionLifecycleManagerDeps['notifications'],
+            forgetSession: jest.fn(),
+        }).evict('s1', projectId);
 
         expect(SessionViewCache.get(SessionViewCache.key(projectId, 's1'))).toBeUndefined();
         expect(SessionViewCache.get(SessionViewCache.key(projectId, 's2'))).toBeDefined();

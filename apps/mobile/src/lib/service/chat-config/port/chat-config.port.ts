@@ -12,8 +12,8 @@ import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
 
 export interface ChatConfigServiceDeps {
     readonly preferences: PersistentPreferences;
-    readonly compaction: CompactionConditionsStore;
-    readonly store: UiPrefStore;
+    readonly compactionConditions: CompactionConditionsStore;
+    readonly uiPref: UiPrefStore;
 }
 
 /**

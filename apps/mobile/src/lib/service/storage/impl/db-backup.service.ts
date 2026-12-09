@@ -21,7 +21,6 @@ import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {AbortError} from '@novel-master/core/common';
 import {AbortScopeFactory} from '@novel-master/core/common';
 import {Result, type Interrupt} from '@novel-master/core/common';
-import {Repositories} from '@/lib/repository/repositories';
 import {MobileDb} from '@/lib/infra/db/connection';
 import {MobileDatabaseFilePath} from '@/lib/infra/db/db-file-path';
 import {agentActivity} from '@/lib/manager/agent-activity';
@@ -53,7 +52,7 @@ export function createDbBackupService(deps: DbBackupServiceDeps): DbBackupServic
         maintenanceBusy.acquire();
         try {
             // return await（非裸 return）：async try-finally 里裸 return promise 的 finally 先于 settle 执行，release 会提前放行 busy。
-            return await MaintenanceService.exportBackup(deps.conn, destPath, {checkpointDatabase: MobileDb.checkpointMobileDatabase, resolveDbPath: MobileDatabaseFilePath.resolve, copyFile: async (from, to) => { await Repositories.get().fileIo.blobFs().cp(from, to); }}, checkpoint);
+            return await MaintenanceService.exportBackup(deps.conn, destPath, {checkpointDatabase: MobileDb.checkpointMobileDatabase, resolveDbPath: MobileDatabaseFilePath.resolve, copyFile: async (from: string, to: string) => { await deps.fileIoRepo.blobFs().cp(from, to); }}, checkpoint);
         } finally {
             maintenanceBusy.release();
         }
@@ -85,7 +84,7 @@ export function createDbBackupService(deps: DbBackupServiceDeps): DbBackupServic
         try {
             // 仅校验路径存在且体积足够；魔数交给替换后 open（失败则 bak 回滚）。
             // 注意：`fs.readFile(path, enc, 16)` 的第三参会被忽略，会整包读入，大备份必 OOM。
-            const backupFs = Repositories.get().fileIo.blobFs();
+            const backupFs = deps.fileIoRepo.blobFs();
             const srcExists = await backupFs.exists(srcPath);
             if (!srcExists) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {descriptor: {key: 'error.db_backup.file_not_found', params: {path: srcPath}}, detail: coreT({key: 'error.db_backup.file_not_found', params: {path: srcPath}})}));
             const srcInfo = await backupFs.stat(srcPath);
@@ -97,7 +96,7 @@ export function createDbBackupService(deps: DbBackupServiceDeps): DbBackupServic
             const liveConn = await MobileDb.getMobileConnection();
             const providerSnapshot = await MaintenanceService.readProviderSnapshot(liveConn);
 
-            const fs = Repositories.get().fileIo.blobFs();
+            const fs = deps.fileIoRepo.blobFs();
             const dbExists = await fs.exists(dbPath);
             let bakCreated = false;
             let databaseReplaced = false;
@@ -184,7 +183,7 @@ export function createDbBackupService(deps: DbBackupServiceDeps): DbBackupServic
         const checked = SqliteBackupHeader.assert(bytes);
         if (!checked.ok) return Result.err(checked.error);
 
-        const fs = Repositories.get().fileIo.blobFs();
+        const fs = deps.fileIoRepo.blobFs();
         const tmpPath = `${fs.dirs.CacheDir}/import-bytes-${Date.now()}${BACKUP_EXT}`;
         try {
             // 分块 ascii 写入，避免整包 `String.fromCharCode` / `btoa`。
@@ -193,7 +192,7 @@ export function createDbBackupService(deps: DbBackupServiceDeps): DbBackupServic
                 for (let offset = 0; offset < bytes.length; offset += WRITE_CHUNK_BYTES) {
                     const end = Math.min(offset + WRITE_CHUNK_BYTES, bytes.length);
                     const slice = bytes.subarray(offset, end);
-                    await stream.write(Repositories.get().fileIo.bytesToAsciiString(slice));
+                    await stream.write(deps.fileIoRepo.bytesToAsciiString(slice));
                 }
             } finally {
                 await stream.close();
@@ -239,7 +238,7 @@ export function createDbBackupService(deps: DbBackupServiceDeps): DbBackupServic
                         if (outcome.kind !== 'completed') throw AbortError.create();
                     }),
                 };
-                const saved = await Repositories.get().documentIo.exportBytes(exportOptions);
+                const saved = await deps.documentIoRepo.exportBytes(exportOptions);
                 return Result.ok(saved);
             } finally {
                 maintenanceBusy.release();
@@ -275,7 +274,7 @@ export function createDbBackupService(deps: DbBackupServiceDeps): DbBackupServic
             // 一步执行，故清位必然发生在 rebootstrap 完成之后。
             maintenanceBusy.acquire();
             try {
-                const picked = await Repositories.get().documentIo.pickToLocalPath({mimeTypes: [types.allFiles], localFileName: 'import.nmbackup'});
+                const picked = await deps.documentIoRepo.pickToLocalPath({mimeTypes: [types.allFiles], localFileName: 'import.nmbackup'});
                 if (picked == null) {
                     // 用户在选择器里取消：库没换、runtime 没重建，与「确认后取消」同语义。
                     return Result.ok('cancelled');

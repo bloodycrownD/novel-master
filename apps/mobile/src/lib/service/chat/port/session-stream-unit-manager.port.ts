@@ -14,13 +14,15 @@
  */
 import type {ChatMessageData} from '@novel-master/core/model/chat';
 import type {ComposerDraftTokenRange, MessageAttachment, SendAnnotateDraft} from '@novel-master/core/model/chat';
-import {Result, type AppError} from '@novel-master/core/common';
+import {Result, type AppError, type SimpleEventBus} from '@novel-master/core/common';
+import type {AbortRegistry} from '@novel-master/core/model/abort';
+import type {MessageRuntimeService, ProjectService, SessionRuntimeService} from '@novel-master/core/service/chat';
 import type {SessionKkvService} from '@novel-master/core/service/session-kkv';
 import type {SessionRunState, SessionRunStatus, StreamTokenSource} from '@novel-master/core/model/session-run-state';
 import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
 import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
 import type {StreamWireChunk} from '@/lib/logic/chat/stream-wire-queue';
-import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
+import type {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
 
 // ─────────────────────────── 单元投影契约（随迁自 session-stream-unit.ts） ───────────────────────────
 
@@ -201,18 +203,8 @@ export interface SessionStreamUnitView {
 
 // ─────────────────────────── manager 对外契约（随迁自 session-stream-unit-manager.service.ts） ───────────────────────────
 
-/** Manager 实际依赖的 runtime 子集（测试可传 mock）。messages 为 Step 4 消息管线所需。 */
-export type SessionStreamManagerRuntime = Pick<MobileNovelMasterRuntime, 'eventBus' | 'abortRegistry' | 'sessions' | 'projects' | 'messages'> & {
-    /**
-   * session KKV 面（冻结末值速率的落库/读回）。缺省即速率不落库——
-   * 冻结值仍走内存 settled 投影，只是不跨重启（测试/极简 runtime 用）。
-   */
-    readonly sessionKkv?: SessionKkvService;
-};
-
 /** fire-and-forget 的 runAgentTurn 形状（测试可注入 mock）。 */
 export type RunAgentTurnFn = (
-    runtime: SessionStreamManagerRuntime,
     scope: {projectId: string; sessionId: string},
     content: string,
     options?: SessionStreamStartOptions,
@@ -324,34 +316,38 @@ export interface IdleMessageView extends IdleMessageViewEntry {
     readonly loadingMoreMessages: boolean;
 }
 
-/** manager 构造参数。 */
+/** manager 构造参数（声明式依赖：逐成员端口/核心包接口，无 runtime 载体；spec service-composition §5.2 裁决 3）。 */
 export interface SessionStreamUnitManagerParams {
-    readonly runtime: SessionStreamManagerRuntime;
-    /** 测试注入用；默认走 lib/service/agents/port/agent-run.port 的包装。 */
-    readonly runAgentTurn?: RunAgentTurnFn;
-    /** settled(finished/failed) 的宽限销毁时长；缺省用单元模块默认值（测试可覆盖）。 */
-    readonly settledGraceMs?: number;
-    /** settled 单元 LRU 上限；缺省用单元模块常量（测试可覆盖）。 */
-    readonly maxSettledUnits?: number;
+    /** run 生命周期与流式事件的订阅源（core 事件总线）。 */
+    readonly eventBus: SimpleEventBus;
+    /** 泛化中止登记表（stop 与校准探针的判据，与 core run 在途注册共用）。 */
+    readonly abortRegistry: AbortRegistry;
+    /** 会话读口（保活标签的会话名）。 */
+    readonly sessions: SessionRuntimeService;
+    /** 项目读口（保活标签的项目名）。 */
+    readonly projects: ProjectService;
+    /** 消息读口（Step 4 消息管线：单元消息面与 idle 路径回源）。 */
+    readonly messages: MessageRuntimeService;
     /**
-   * run 状态持久层服务（可注入；真装配 Step 6 由 runtime 侧传
+   * session KKV 面（冻结末值速率的落库/读回）。缺省即速率不落库——
+   * 冻结值仍走内存 settled 投影，只是不跨重启（测试/极简装配用；
+   * 生产必传）。
+   */
+    readonly sessionKkv?: SessionKkvService;
+    /**
+   * 发起一轮对话的入口（fire-and-forget；生产装配传 agent-run 行的 run，
+   * 测试注入 mock）。
+   */
+    readonly runAgentTurn: RunAgentTurnFn;
+    /**
+   * run 状态持久层服务（可注入；真装配由组装根传
    * `createSessionRunStateService(conn)`）。注入后 manager 构造即异步
    * kick 水合（starting/running 行 → interrupted 单元、settled 行 →
    * settled 投影回填，完成后 markHydrated）。
    */
     readonly runStateService?: SessionStreamRunStateStore;
-    /** 写通节流参数透传（测试可覆盖；缺省用模块默认 250ms/1s/1MB）。 */
-    readonly writethrough?: {
-        readonly intervalMs?: number;
-        readonly slowIntervalMs?: number;
-        readonly largePayloadChars?: number;
-    };
-    /**
-   * 量子化让步函数（init-busy-yield Step 2）：水合逐行循环的让步点用。
-   * 缺省 YieldQuantum.create()（16ms 时间量子 + setTimeout(0)）；测试经此
-   * 注入同步 resolve 的 mock（fake timers 下无需真实定时器）。
-   */
-    readonly yieldQuantum?: () => Promise<void>;
+    /** 通知与保活模块（裁决 5：声明式依赖替代模块单例直引）。 */
+    readonly notifications: typeof AgentFinishedNotification;
     /**
    * 实时 token 估算器工厂（stream-metrics-native ②）：透传给每个单元的
    * `tokenEstimatorFactory`（正文/思考各建一条）。不注入 = 旧启发式行为
@@ -359,6 +355,22 @@ export interface SessionStreamUnitManagerParams {
    * 按 ①「基线 + 增量」口径。
    */
     readonly tokenEstimatorFactory?: (sessionId: string) => IncrementalTokenCounter | null;
+    /**
+   * 量子化让步函数（init-busy-yield Step 2）：水合逐行循环的让步点用。
+   * 缺省 YieldQuantum.create()（16ms 时间量子 + setTimeout(0)）；测试经此
+   * 注入同步 resolve 的 mock（fake timers 下无需真实定时器）。
+   */
+    readonly yieldQuantum?: () => Promise<void>;
+    /** 写通节流参数透传（测试可覆盖；缺省用模块默认 250ms/1s/1MB）。 */
+    readonly writethrough?: {
+        readonly intervalMs?: number;
+        readonly slowIntervalMs?: number;
+        readonly largePayloadChars?: number;
+    };
+    /** settled(finished/failed) 的宽限销毁时长；缺省用单元模块默认值（测试可覆盖）。 */
+    readonly settledGraceMs?: number;
+    /** settled 单元 LRU 上限；缺省用单元模块常量（测试可覆盖）。 */
+    readonly maxSettledUnits?: number;
 }
 
 /**

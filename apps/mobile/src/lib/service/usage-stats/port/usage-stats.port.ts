@@ -30,8 +30,9 @@ export interface UsageStatsServiceHandle {
     getSessionUsageDetail(sessionId: string): Promise<Result<SessionUsageDetail, AppError>>;
 }
 
+/** 工厂依赖：成员名 = 登记表条目名（spec §2.2）——核心条目撞服务行名 usageStats，加 core 前缀（§3.2）。 */
 export interface UsageStatsServiceDeps {
-    readonly usageStats: UsageStatsService;
+    readonly coreUsageStats: UsageStatsService;
 }
 
 export interface UsageStatsDomainService {

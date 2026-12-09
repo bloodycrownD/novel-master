@@ -12,12 +12,22 @@ export interface UiPrefStore {
     get(key: string): Promise<Result<string | undefined, AppError>>;
     set(key: string, value: string): Promise<void>;
     listKeys(): Promise<string[]>;
+    /** Reads an enum pref; missing/invalid values and KKV errors fall back. */
+    readEnumPref<T extends string>(key: string, allowed: readonly T[], fallback: T): Promise<T>;
+    /** Reads a `'true' | 'false'` pref; missing/invalid values and KKV errors fall back. */
+    readBoolPref(key: string, fallback: boolean): Promise<boolean>;
+    /** Persists a bool pref as `'true' | 'false'`；写失败沿 Result 回传（调用方按 !ok 做失败提示或回滚，吞掉会让持久化失败静默）。 */
+    writeBoolPref(key: string, value: boolean): Promise<Result<void, Error>>;
+    /**
+     * Compares `currentVersion` to stored last-run version; on change increments epoch.
+     * Call once after UI prefs are available at bootstrap.
+     *
+     * 失败通道（错误通道迁移四期）：读失败沿 `Result.err` 接力给 bootstrap——
+     * 与旧异常通道同终端（bootstrap catch → 错误屏），不在仓储层吞成 0。
+     */
+    syncAppVersionForRichRender(currentVersion: string): Promise<Result<number, AppError>>;
 }
 
 export interface UiPrefPort {
     create: (kkv: KkvService) => UiPrefStore;
-    readEnumPref: <T extends string>(store: UiPrefStore | null | undefined, key: string, allowed: readonly T[], fallback: T) => Promise<T>;
-    readBoolPref: (store: UiPrefStore | null | undefined, key: string, fallback: boolean) => Promise<boolean>;
-    writeBoolPref: (store: UiPrefStore, key: string, value: boolean) => Promise<Result<void, Error>>;
-    syncAppVersionForRichRender: (store: UiPrefStore, currentVersion: string) => Promise<Result<number, AppError>>;
 }

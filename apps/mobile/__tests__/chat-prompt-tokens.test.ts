@@ -1,14 +1,9 @@
 import {TokenFormat} from '@novel-master/core/common';
-import {
-    ChatPromptTokenLabel,
-    PreciseUpgrade,
-    PRECISE_UPGRADE_START_DELAY_MS,
-    type TokenLabelOptions,
-} from '@/lib/service/chat/impl/chat-prompt-tokens.service';
+import {createChatPromptTokens, createPreciseUpgrade, PRECISE_UPGRADE_START_DELAY_MS} from '@/lib/service/chat/impl/chat-prompt-tokens.service';
+import type {ChatPromptTokenLabel, ChatPromptTokensDeps, PreciseUpgrade, TokenLabelOptions} from '@/lib/service/chat/port/chat-prompt-tokens.port';
 // 取消哨兵类型已归属 core（tokenizer-convergence）：服务与测试用同一份类，
 // instanceof 判定才成立（本套件不再 mock 该类型所在的模块，真身直取）。
 import {TokenCountCancelledError} from '@novel-master/core/driver/nmtp';
-import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 const mockResolvePromptTokensWithBackfill = jest.fn();
 const mockResolveTokenCounterModeForModel = jest.fn();
@@ -21,7 +16,7 @@ const mockSerializePromptLlmInput = jest.fn(
 );
 // 取消指令下发桩（tokenizer-convergence）：服务经注册中心能力槽
 // `runtime.tokenCounters.cancelSessionCounts` 下发，不再直引驱动桥子路径——
-// 桩挂进 stubRuntime 的 tokenCounters（见下方 stubRuntime）。
+// 桩挂进 stubDeps 的 tokenCounters（见下方 stubDeps）。
 const mockCancelSessionNativeCounts = jest.fn();
 // 兜底计数的**驱动版桩**（tokenizer-convergence）：countFallback 走
 // `forFamily("heuristic")`（驱动 approximation counter，cl100k 优先），桩给真
@@ -42,7 +37,7 @@ const mockFamilyCountText = jest.fn(async (text: string) => ({
 // CurrentPromptTokens.resolve / serializePromptLlmInput 迁到 tokenizer 直映出口。
 // 分支起服务改直调 runtime.providerModels.resolveTokenCounterMode（core 内部
 // 委托 TokenCounterMode.resolveForModel），provider 模块 mock 断链退役——
-// 替身随归属移到 stubRuntime 的 providerModels 上（见下）。
+// 替身随归属移到 stubDeps 的 providerModels 上（见下）。
 jest.mock('@novel-master/core/factory', () => ({
     ...jest.requireActual('@novel-master/core/factory'),
     // §4-90：app 业务 service 调用点按 createPromptUsage() 机械替换——被测服务
@@ -67,20 +62,12 @@ jest.mock('@novel-master/core/factory', () => ({
         }),
     }),
 }));
-// prompt 六零件归位（§4-70~75）：被测服务的正文提取改走 MessageBodyText.fromBlocks
-// 转调（fallback 计数吃真实提取的文本），原 MessageBodyText.fromBlocks 桩随直连
-// 退役一并撤除——出口 mock 块已无桩可立，整体删除保持真实实现。
-jest.mock('@/lib/service/chat/impl/session-prompt-input.service', () => {
-    const legacy = {
-    buildSessionPromptInputAdapter: (...args: unknown[]) =>
-        mockBuildSessionPromptInput(...args),
-};
-    return {...legacy, SessionPromptInputService: {build: legacy.buildSessionPromptInputAdapter}};
-});
+// session-prompt-input 的替身不再走 jest.mock（服务工厂化后 build 经 deps 假件
+// 注入，见 stubDeps 的 sessionPromptInput 槽）——mock 模块整体删除。
 
 /** 错误通道迁移四期：label 读口已知失败沿 Result 上行；测试断言面保持裸值，err 直接炸出。 */
-async function loadLabelOrThrow(...args: Parameters<typeof ChatPromptTokenLabel.load>) {
-    const r = await ChatPromptTokenLabel.load(...args);
+async function loadLabelOrThrow(label: ChatPromptTokenLabel, ...args: Parameters<ChatPromptTokenLabel['load']>) {
+    const r = await label.load(...args);
     if (!r.ok) throw r.error;
     return r.value;
 }
@@ -88,12 +75,12 @@ async function loadLabelOrThrow(...args: Parameters<typeof ChatPromptTokenLabel.
 // 服务公开签名收成单 options 对象（nm style 收口后的形态）；套件里「升级回调 +
 // 追加弃权判据」沿用分参写法，这里做一次形态映射，被测行为一字不动。
 async function loadResilientOrThrow(
-    runtime: Parameters<typeof ChatPromptTokenLabel.loadResilient>[0],
-    scope: Parameters<typeof ChatPromptTokenLabel.loadResilient>[1],
+    label: ChatPromptTokenLabel,
+    scope: Parameters<ChatPromptTokenLabel['loadResilient']>[0],
     onPreciseUpgrade?: (label: string) => void,
     options?: Omit<TokenLabelOptions, 'onPreciseUpgrade'>,
 ) {
-    const r = await ChatPromptTokenLabel.loadResilient(runtime, scope, {
+    const r = await label.loadResilient(scope, {
         ...options,
         onPreciseUpgrade,
     });
@@ -101,12 +88,12 @@ async function loadResilientOrThrow(
     return r.value;
 }
 
-function stubRuntime(overrides?: {
+function stubDeps(overrides?: {
     tokenCounterMode?: string;
     contextWindow?: number | null;
     /** abortRegistry.has 的返回值（run 在途抑制测试用）。 */
     runInFlight?: boolean;
-}): MobileNovelMasterRuntime {
+}): ChatPromptTokensDeps {
     return {
         state: {
             getCurrentModelId: jest.fn().mockResolvedValue({
@@ -176,8 +163,21 @@ function stubRuntime(overrides?: {
             has: jest.fn().mockReturnValue(overrides?.runInFlight ?? false),
             abort: jest.fn(),
         },
-    } as unknown as MobileNovelMasterRuntime;
+        // build 替身随工厂化改走 deps 假件（jest.mock session-prompt-input 已删）。
+        sessionPromptInput: {build: mockBuildSessionPromptInput},
+        // primeModelHint 薄委托的回退读口（本套件无预热用例，给空壳即可）。
+        agentRegistry: {},
+    } as unknown as ChatPromptTokensDeps;
 }
+
+/** 用例装配：一对工厂产物 + deps（断言要摸桩时经 deps 取，同一份假件）。 */
+function stubServices(overrides?: Parameters<typeof stubDeps>[0]): {label: ChatPromptTokenLabel; upgrade: PreciseUpgrade; deps: ChatPromptTokensDeps} {
+    const deps = stubDeps(overrides);
+    return {label: createChatPromptTokens(deps), upgrade: createPreciseUpgrade(deps), deps};
+}
+
+// 延迟槽与轮次号是模块级单例（spec §4.3）：生命周期钩子经套件级实例读写同一份槽。
+const suiteUpgrade = createPreciseUpgrade(stubDeps());
 
 describe('chat-prompt-tokens.service', () => {
     beforeEach(() => {
@@ -188,14 +188,14 @@ describe('chat-prompt-tokens.service', () => {
         mockCancelSessionNativeCounts.mockReset();
         // 存量两阶段用例在微任务节奏下断言升级轮：置 0 = 立即启动（旧行为）。
         // 「延迟启动/视图弃权」的专项用例在自己体内还原默认值再调回。
-        PreciseUpgrade.setDelayForTests(0);
+        suiteUpgrade.setDelayForTests(0);
     });
 
     afterEach(() => {
         // 兜底还原：新用例若因超时被 jest 强杀，try/finally 不保证执行，
         // 假计时器残留会让后续所有用例的 setImmediate 等待挂死（连环超时）。
         jest.useRealTimers();
-        PreciseUpgrade.setDelayForTests(PRECISE_UPGRADE_START_DELAY_MS);
+        suiteUpgrade.setDelayForTests(PRECISE_UPGRADE_START_DELAY_MS);
     });
 
     it('T-TL4 对拍：service 输出与 core 单源（badge + label）重算一致（家族精确档）', () => {
@@ -232,8 +232,8 @@ describe('chat-prompt-tokens.service', () => {
             source: 'local',
         });
 
-        const runtime = stubRuntime();
-        const label = await loadLabelOrThrow(runtime, {
+        const {label: svc, deps} = stubServices();
+        const label = await loadLabelOrThrow(svc, {
             sessionId: 's1',
             projectId: 'p1',
         });
@@ -245,7 +245,7 @@ describe('chat-prompt-tokens.service', () => {
             // 第 3 参透传 sessionKkv：读口据此取跨重启的 API 值；
             // 错误通道迁移二期后 options 恒带 shouldBail（无判据时包装为恒 null）。
             {
-                sessionKkv: runtime.sessionKkv,
+                sessionKkv: deps.sessionKkv,
                 shouldBail: expect.any(Function),
             },
         );
@@ -265,7 +265,7 @@ describe('chat-prompt-tokens.service', () => {
             source: 'api',
         });
 
-        const label = await loadLabelOrThrow(stubRuntime(), {
+        const label = await loadLabelOrThrow(stubServices().label, {
             sessionId: 's1',
             projectId: 'p1',
         });
@@ -287,7 +287,7 @@ describe('chat-prompt-tokens.service', () => {
             source: 'api',
         });
 
-        await loadLabelOrThrow(stubRuntime(), {
+        await loadLabelOrThrow(stubServices().label, {
             sessionId: 's1',
             projectId: 'p1',
         });
@@ -317,15 +317,15 @@ describe('chat-prompt-tokens.service', () => {
         const zh = '夜色如水，林间小径上落满了枯叶，风一吹便沙沙作响。'.repeat(12);
         mockSerializePromptLlmInput.mockReturnValueOnce(zh);
 
-        const runtime = stubRuntime();
-        const label = await loadLabelOrThrow(runtime, {
+        const {label: svc, deps} = stubServices();
+        const label = await loadLabelOrThrow(svc, {
             sessionId: 's1',
             projectId: 'p1',
         });
 
         // 兜底首选 forFamily("heuristic")（驱动 approximation counter，desktop 同款；
         // T-T10 两端 fallback 同值），真 cl100k 读数直进标签。
-        expect(runtime.tokenCounters.forFamily).toHaveBeenCalledWith('heuristic', expect.anything());
+        expect(deps.tokenCounters.forFamily).toHaveBeenCalledWith('heuristic', expect.anything());
         expect(mockFamilyCountText).toHaveBeenCalledWith(zh);
         // 无窗口 + heuristic 兜底 → gpt ≈ N tokens（无 ~ 前缀、无 (est.) 后缀）。
         expect(label).toBe(`gpt ≈ ${cl100kCount(zh)} tokens`);
@@ -337,12 +337,12 @@ describe('chat-prompt-tokens.service', () => {
         mockBuildSessionPromptInput.mockRejectedValue(
             new Error('prompt build failed'),
         );
-        const runtime = stubRuntime({contextWindow: null});
-        (runtime.state.getCurrentModelId as jest.Mock).mockResolvedValue({
+        const {label: svc, deps} = stubServices({contextWindow: null});
+        (deps.state.getCurrentModelId as jest.Mock).mockResolvedValue({
             ok: true,
             value: '',
         });
-        (runtime.messages.listBySession as jest.Mock).mockResolvedValue({
+        (deps.messages.listBySession as jest.Mock).mockResolvedValue({
             kind: 'completed',
             value: [
                 {
@@ -353,12 +353,12 @@ describe('chat-prompt-tokens.service', () => {
             ],
         });
 
-        const label = await loadResilientOrThrow(runtime, {
+        const label = await loadResilientOrThrow(svc, {
             sessionId: 's1',
             projectId: 'p1',
         });
 
-        expect(runtime.tokenCounters.forFamily).toHaveBeenCalledWith('heuristic', expect.anything());
+        expect(deps.tokenCounters.forFamily).toHaveBeenCalledWith('heuristic', expect.anything());
         expect(mockFamilyCountText).toHaveBeenCalledWith('user: hello');
         // 与折算地板区分的牙齿在「无模型早退」用例（中文长文）；此处锁链路结构。
         expect(label).toMatch(/^gpt ≈ \S+ tokens$/);
@@ -371,14 +371,14 @@ describe('chat-prompt-tokens.service', () => {
             ctx: {workplaceDisplay: '', messages: []},
         }});
 
-        const runtime = stubRuntime();
-        ((runtime.tokenCounters.forFamily as jest.Mock)).mockReturnValueOnce(null);
-        const label = await loadLabelOrThrow(runtime, {
+        const {label: svc, deps} = stubServices();
+        ((deps.tokenCounters.forFamily as jest.Mock)).mockReturnValueOnce(null);
+        const label = await loadLabelOrThrow(svc, {
             sessionId: 's1',
             projectId: 'p1',
         });
 
-        expect(runtime.tokenCounters.approximation.countText).toHaveBeenCalledWith(
+        expect(deps.tokenCounters.approximation.countText).toHaveBeenCalledWith(
             'serialized',
         );
         expect(label).toBe('gpt ≈ 1k tokens');
@@ -426,10 +426,10 @@ describe('chat-prompt-tokens.service', () => {
             },
         );
 
-        const runtime = stubRuntime({contextWindow: 128_000});
+        const {label: svc} = stubServices({contextWindow: 128_000});
         const upgrades: string[] = [];
         const first = await loadResilientOrThrow(
-            runtime,
+            svc,
             {projectId: 'p', sessionId: 's-two-phase'},
             label => {
                 upgrades.push(label);
@@ -454,7 +454,7 @@ describe('chat-prompt-tokens.service', () => {
     });
 
     it('升级延迟启动（2026-10-01 侧滑被堵病灶）：首帧后不立刻跑精确计数，越窗才启动', async () => {
-        PreciseUpgrade.setDelayForTests(PRECISE_UPGRADE_START_DELAY_MS);
+        suiteUpgrade.setDelayForTests(PRECISE_UPGRADE_START_DELAY_MS);
         jest.useFakeTimers();
         try {
             mockBuildSessionPromptInput.mockResolvedValue({ok: true, value: {
@@ -484,10 +484,10 @@ describe('chat-prompt-tokens.service', () => {
                     });
                 },
             );
-            const runtime = stubRuntime({contextWindow: 128_000});
+            const {label: svc} = stubServices({contextWindow: 128_000});
             const upgrades: string[] = [];
             const first = await loadResilientOrThrow(
-                runtime,
+                svc,
                 {projectId: 'p', sessionId: 's-delay'},
                 label => {
                     upgrades.push(label);
@@ -506,12 +506,12 @@ describe('chat-prompt-tokens.service', () => {
             expect(mockResolvePromptTokensWithBackfill).toHaveBeenCalledTimes(2);
         } finally {
             jest.useRealTimers();
-            PreciseUpgrade.setDelayForTests(0);
+            suiteUpgrade.setDelayForTests(0);
         }
     });
 
     it('延迟到期时视图已切走：shouldBailPrecise 命中，升级重活一行不跑', async () => {
-        PreciseUpgrade.setDelayForTests(PRECISE_UPGRADE_START_DELAY_MS);
+        suiteUpgrade.setDelayForTests(PRECISE_UPGRADE_START_DELAY_MS);
         jest.useFakeTimers();
         try {
             mockBuildSessionPromptInput.mockResolvedValue({ok: true, value: {
@@ -542,11 +542,11 @@ describe('chat-prompt-tokens.service', () => {
                 },
             );
             // 首帧跑的时候用户还在会话里；升级启动时（越窗后）早已退出——侧滑场景
-            const runtime = stubRuntime({contextWindow: 128_000});
+            const {label: svc} = stubServices({contextWindow: 128_000});
             const upgrades: string[] = [];
             let viewOnConversation = true;
             const first = await loadResilientOrThrow(
-                runtime,
+                svc,
                 {projectId: 'p', sessionId: 's-bail'},
                 label => {
                     upgrades.push(label);
@@ -561,7 +561,7 @@ describe('chat-prompt-tokens.service', () => {
             expect(upgrades).toEqual([]);
         } finally {
             jest.useRealTimers();
-            PreciseUpgrade.setDelayForTests(0);
+            suiteUpgrade.setDelayForTests(0);
         }
     });
 
@@ -569,7 +569,7 @@ describe('chat-prompt-tokens.service', () => {
         // 与上一条「视图已切走」互为对照：这里**视图仍在 conversation**，唯一变的是
         // 会话身份（hook 侧 tokenLabelSessionRef 已指到别的会话）。hook 判据升级成
         // 双条件就是为了覆盖这条——只看视图的话旧会话的 2.2s 计数照跑。
-        PreciseUpgrade.setDelayForTests(PRECISE_UPGRADE_START_DELAY_MS);
+        suiteUpgrade.setDelayForTests(PRECISE_UPGRADE_START_DELAY_MS);
         jest.useFakeTimers();
         try {
             mockBuildSessionPromptInput.mockResolvedValue({ok: true, value: {
@@ -599,12 +599,12 @@ describe('chat-prompt-tokens.service', () => {
                     });
                 },
             );
-            const runtime = stubRuntime({contextWindow: 128_000});
+            const {label: svc} = stubServices({contextWindow: 128_000});
             const upgrades: string[] = [];
             const inConversation = true;
             let shownSessionId = 's-identity';
             const first = await loadResilientOrThrow(
-                runtime,
+                svc,
                 {projectId: 'p', sessionId: 's-identity'},
                 label => {
                     upgrades.push(label);
@@ -624,7 +624,7 @@ describe('chat-prompt-tokens.service', () => {
             expect(upgrades).toEqual([]);
         } finally {
             jest.useRealTimers();
-            PreciseUpgrade.setDelayForTests(0);
+            suiteUpgrade.setDelayForTests(0);
         }
     });
 
@@ -633,7 +633,7 @@ describe('chat-prompt-tokens.service', () => {
         // 的精确升级**永久楔死在估算档**——timer 被清 ⇒ PreciseUpgrade.run 永不
         // 执行 ⇒ finally（inflight/queued 的唯一清理点）永不跑 ⇒ 后续升级请求
         // 全被挡进补跑槽、无人排空。本用例的末条断言在那种实现下必红。
-        PreciseUpgrade.setDelayForTests(PRECISE_UPGRADE_START_DELAY_MS);
+        suiteUpgrade.setDelayForTests(PRECISE_UPGRADE_START_DELAY_MS);
         jest.useFakeTimers();
         try {
             mockTwoPhaseResolve(() =>
@@ -644,10 +644,10 @@ describe('chat-prompt-tokens.service', () => {
                     source: 'local',
                 }),
             );
-            const runtime = stubRuntime({contextWindow: 128_000});
+            const {label: svc, upgrade} = stubServices({contextWindow: 128_000});
             const upgrades: string[] = [];
             const first = await loadResilientOrThrow(
-                runtime,
+                svc,
                 {projectId: 'p', sessionId: 's-cancel'},
                 l => upgrades.push(l),
             );
@@ -660,12 +660,12 @@ describe('chat-prompt-tokens.service', () => {
             expect(mockResolvePromptTokensWithBackfill).toHaveBeenCalledTimes(1);
 
             // 收口（换会话 / 卸载时 service 的正式出口）。
-            PreciseUpgrade.cancelDelay('s-cancel');
+            upgrade.cancelDelay('s-cancel');
 
             // 同会话再次刷新并越窗：第二轮升级确实发生——计数从 2 次（两次首帧）
             // 走到 3 次（+ 一轮精确），回调拿到精确标签。
             const second = await loadResilientOrThrow(
-                runtime,
+                svc,
                 {projectId: 'p', sessionId: 's-cancel'},
                 l => upgrades.push(l),
             );
@@ -676,7 +676,7 @@ describe('chat-prompt-tokens.service', () => {
             expect(mockResolvePromptTokensWithBackfill).toHaveBeenCalledTimes(3);
         } finally {
             jest.useRealTimers();
-            PreciseUpgrade.setDelayForTests(0);
+            suiteUpgrade.setDelayForTests(0);
         }
     });
 
@@ -686,7 +686,7 @@ describe('chat-prompt-tokens.service', () => {
         // 收口的另一半铁律：PreciseUpgrade.cancel 只发指令、**不碰生命周期**——
         // 那轮自己的 finally 仍是 inflight/补跑槽的唯一清理点。若外部代摘 inflight，
         // 本条末段的新一轮升级永远进不了 PreciseUpgrade.run（必红）。
-        PreciseUpgrade.setDelayForTests(0);
+        suiteUpgrade.setDelayForTests(0);
         mockBuildSessionPromptInput.mockResolvedValue({ok: true, value: {
             definition: {model: 'zai/glm-4.6'},
             layout: {persist: [], dynamic: []},
@@ -725,12 +725,12 @@ describe('chat-prompt-tokens.service', () => {
             },
         );
 
-        const runtime = stubRuntime({contextWindow: 128_000});
+        const {label: svc, upgrade} = stubServices({contextWindow: 128_000});
         const upgrades: string[] = [];
         const scope = {projectId: 'p', sessionId: 's-cancel-inflight'};
         const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
         try {
-            const first = await loadResilientOrThrow(runtime, scope, l =>
+            const first = await loadResilientOrThrow(svc, scope, l =>
                 upgrades.push(l),
             );
             expect(first).toBe('gpt ≈ 30k / 128k (23%)');
@@ -739,7 +739,7 @@ describe('chat-prompt-tokens.service', () => {
             expect(mockResolvePromptTokensWithBackfill).toHaveBeenCalledTimes(2);
 
             // hook 侧正式出口（换会话 / 卸载）：向注册中心能力槽下发取消。
-            PreciseUpgrade.cancel(runtime, scope.sessionId);
+            upgrade.cancel(scope.sessionId);
             expect(mockCancelSessionNativeCounts).toHaveBeenCalledWith(
                 's-cancel-inflight',
             );
@@ -755,7 +755,7 @@ describe('chat-prompt-tokens.service', () => {
             // 关键：会话没被楔死。取消后再刷新一轮，精确升级照常跑起来并回调。
             cancelled = true;
             const second = await loadResilientOrThrow(
-                runtime,
+                svc,
                 scope,
                 l => upgrades.push(l),
             );
@@ -776,7 +776,7 @@ describe('chat-prompt-tokens.service', () => {
         }});
         mockResolveTokenCounterModeForModel.mockResolvedValue('glm');
 
-        const runtime = stubRuntime({contextWindow: 128_000});
+        const {label: svc, deps} = stubServices({contextWindow: 128_000});
         const upgrades: string[] = [];
         const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
         try {
@@ -784,13 +784,13 @@ describe('chat-prompt-tokens.service', () => {
             mockResolvePromptTokensWithBackfill.mockRejectedValue(
                 new TokenCountCancelledError(),
             );
-            const label = await loadLabelOrThrow(runtime, {
+            const label = await loadLabelOrThrow(svc, {
                 projectId: 'p',
                 sessionId: 's-cancel-label',
             });
             expect(label).toBe('');
             // 没有回落重算（重算一遍恰是取消白做的原因）。
-            expect(runtime.tokenCounters.forFamily).not.toHaveBeenCalled();
+            expect(deps.tokenCounters.forFamily).not.toHaveBeenCalled();
 
             // 两阶段轮：升级轮的取消同样被 resolve 段 catch 收口 —— 不回调，且
             // PreciseUpgrade.run 的 catch（:386）一行都没碰，故无失败 warn。
@@ -798,7 +798,7 @@ describe('chat-prompt-tokens.service', () => {
                 Promise.reject(new TokenCountCancelledError()),
             );
             const first = await loadResilientOrThrow(
-                runtime,
+                svc,
                 {projectId: 'p', sessionId: 's-cancel-upgrade'},
                 l => upgrades.push(l),
             );
@@ -843,14 +843,14 @@ describe('chat-prompt-tokens.service', () => {
 
         // run 在途（abortRegistry.has === true）：发送链正在前奏里跑
         let runInFlight = true;
-        const runtime = stubRuntime({contextWindow: 128_000});
-        (runtime.abortRegistry.has as jest.Mock).mockImplementation(
+        const {label: svc, deps} = stubServices({contextWindow: 128_000});
+        (deps.abortRegistry.has as jest.Mock).mockImplementation(
             () => runInFlight,
         );
 
         const upgrades: string[] = [];
         const first = await loadResilientOrThrow(
-            runtime,
+            svc,
             {projectId: 'p', sessionId: 's-inflight'},
             label => {
                 upgrades.push(label);
@@ -869,7 +869,7 @@ describe('chat-prompt-tokens.service', () => {
         // 升级照常补上
         runInFlight = false;
         const second = await loadResilientOrThrow(
-            runtime,
+            svc,
             {projectId: 'p', sessionId: 's-inflight'},
             label => {
                 upgrades.push(label);
@@ -888,10 +888,10 @@ describe('chat-prompt-tokens.service', () => {
         mockBuildSessionPromptInput.mockResolvedValueOnce({ok: true, value: null});
         mockResolveTokenCounterModeForModel.mockResolvedValue('glm');
 
-        const runtime = stubRuntime({contextWindow: 128_000});
+        const {label: svc, deps} = stubServices({contextWindow: 128_000});
         const upgrades: string[] = [];
         const label = await loadResilientOrThrow(
-            runtime,
+            svc,
             {projectId: 'p', sessionId: 's-bail'},
             l => {
                 upgrades.push(l);
@@ -902,7 +902,7 @@ describe('chat-prompt-tokens.service', () => {
         expect(label).toBe('');
         // 弃权即止：resolve 与 fallback 计数都不发生，升级回调不触发。
         expect(mockResolvePromptTokensWithBackfill).not.toHaveBeenCalled();
-        expect(runtime.tokenCounters.forFamily).not.toHaveBeenCalled();
+        expect(deps.tokenCounters.forFamily).not.toHaveBeenCalled();
         await new Promise(resolve => setImmediate(resolve));
         await new Promise(resolve => setImmediate(resolve));
         expect(upgrades).toEqual([]);
@@ -919,10 +919,10 @@ describe('chat-prompt-tokens.service', () => {
         }});
 
         let bailed = false;
-        const runtime = stubRuntime({contextWindow: 128_000});
+        const {label: svc, deps} = stubServices({contextWindow: 128_000});
         const upgrades: string[] = [];
         const label = await loadResilientOrThrow(
-            runtime,
+            svc,
             {projectId: 'p', sessionId: 's-boundary-bail'},
             l => {
                 upgrades.push(l);
@@ -938,10 +938,10 @@ describe('chat-prompt-tokens.service', () => {
 
         expect(bailed).toBe(true);
         expect(label).toBe('');
-        expect(runtime.sessions.getSessionAgentConfig).not.toHaveBeenCalled();
+        expect(deps.sessions.getSessionAgentConfig).not.toHaveBeenCalled();
         // 弃权即止：resolve 与 fallback 计数都不发生，后台升级轮不排。
         expect(mockResolvePromptTokensWithBackfill).not.toHaveBeenCalled();
-        expect(runtime.tokenCounters.forFamily).not.toHaveBeenCalled();
+        expect(deps.tokenCounters.forFamily).not.toHaveBeenCalled();
         await new Promise(resolve => setImmediate(resolve));
         await new Promise(resolve => setImmediate(resolve));
         expect(upgrades).toEqual([]);
@@ -961,8 +961,8 @@ describe('chat-prompt-tokens.service', () => {
         // 返回；service 收成空串哨兵的语义不变。
         mockResolvePromptTokensWithBackfill.mockResolvedValue({kind: 'replaced'});
 
-        const runtime = stubRuntime({contextWindow: 128_000});
-        (runtime.messages.listBySession as jest.Mock).mockResolvedValue({
+        const {label: svc, deps} = stubServices({contextWindow: 128_000});
+        (deps.messages.listBySession as jest.Mock).mockResolvedValue({
             kind: 'completed',
             value: [
                 {
@@ -975,7 +975,7 @@ describe('chat-prompt-tokens.service', () => {
 
         const upgrades: string[] = [];
         const label = await loadResilientOrThrow(
-            runtime,
+            svc,
             {projectId: 'p', sessionId: 's-resolve-bail'},
             l => {
                 upgrades.push(l);
@@ -984,8 +984,8 @@ describe('chat-prompt-tokens.service', () => {
 
         expect(label).toBe('');
         // fallback 的标志动作一个都没发生（listBySession 拉全量 + 折算计数）。
-        expect(runtime.messages.listBySession).not.toHaveBeenCalled();
-        expect(runtime.tokenCounters.forFamily).not.toHaveBeenCalled();
+        expect(deps.messages.listBySession).not.toHaveBeenCalled();
+        expect(deps.tokenCounters.forFamily).not.toHaveBeenCalled();
         await new Promise(resolve => setImmediate(resolve));
         await new Promise(resolve => setImmediate(resolve));
         expect(upgrades).toEqual([]);
@@ -1008,7 +1008,7 @@ describe('chat-prompt-tokens.service', () => {
         // ① 传了 shouldBail → 透传到第 3 参 options（core 读口的弃权观察点由此生效）。
         const shouldBail = () => false;
         await loadResilientOrThrow(
-            stubRuntime({contextWindow: 128_000}),
+            stubServices({contextWindow: 128_000}).label,
             {projectId: 'p', sessionId: 's-bail-passthrough'},
             undefined,
             {shouldBail},
@@ -1025,7 +1025,7 @@ describe('chat-prompt-tokens.service', () => {
         // ② 不传 → options 仍带 shouldBail 键（包装判据恒 null，与不传同义）；
         // core 缺省「恒不弃权」，既有调用面零影响。
         mockResolvePromptTokensWithBackfill.mockClear();
-        await loadLabelOrThrow(stubRuntime(), {
+        await loadLabelOrThrow(stubServices().label, {
             projectId: 'p',
             sessionId: 's-bail-absent',
         });
@@ -1050,10 +1050,10 @@ describe('chat-prompt-tokens.service', () => {
             source: 'api',
         });
 
-        const runtime = stubRuntime({contextWindow: 128_000});
+        const {label: svc} = stubServices({contextWindow: 128_000});
         const upgrades: string[] = [];
         const label = await loadResilientOrThrow(
-            runtime,
+            svc,
             {projectId: 'p', sessionId: 's-two-phase-api'},
             l => {
                 upgrades.push(l);
@@ -1114,17 +1114,17 @@ describe('chat-prompt-tokens.service', () => {
                 }),
         );
 
-        const runtime = stubRuntime({contextWindow: 128_000});
+        const {label: svc} = stubServices({contextWindow: 128_000});
         const upgrades: string[] = [];
         await loadResilientOrThrow(
-            runtime,
+            svc,
             {projectId: 'p', sessionId: 's-inflight'},
             l => upgrades.push(l),
         );
         // 升级在途（第一轮尚未放行）时再次刷新：首帧照出估算，后台轮被 inflight
         // 去重——此时 3 次 resolve（两首帧 + 一轮升级），不堆叠并发计数。
         const second = await loadResilientOrThrow(
-            runtime,
+            svc,
             {projectId: 'p', sessionId: 's-inflight'},
             l => upgrades.push(l),
         );
@@ -1162,11 +1162,11 @@ describe('chat-prompt-tokens.service', () => {
                 }),
         );
 
-        const runtime = stubRuntime({contextWindow: 128_000});
+        const {label: svc} = stubServices({contextWindow: 128_000});
         const upgrades: string[] = [];
         for (let i = 0; i < 3; i++) {
             await loadResilientOrThrow(
-                runtime,
+                svc,
                 {projectId: 'p', sessionId: 's-coalesce'},
                 l => upgrades.push(l),
             );
@@ -1200,11 +1200,11 @@ describe('chat-prompt-tokens.service', () => {
             });
         });
 
-        const runtime = stubRuntime({contextWindow: 128_000});
+        const {label: svc} = stubServices({contextWindow: 128_000});
         const upgrades: string[] = [];
         // 第一次升级 reject：保持首帧估算标签、无回调。
         await loadResilientOrThrow(
-            runtime,
+            svc,
             {projectId: 'p', sessionId: 's-retry'},
             l => upgrades.push(l),
         );
@@ -1214,7 +1214,7 @@ describe('chat-prompt-tokens.service', () => {
 
         // inflight 已释放：下一次刷新重新启动升级（第二次不 reject）→ 回调到位。
         await loadResilientOrThrow(
-            runtime,
+            svc,
             {projectId: 'p', sessionId: 's-retry'},
             l => upgrades.push(l),
         );
@@ -1276,11 +1276,11 @@ describe('chat-prompt-tokens.service', () => {
             },
         );
 
-        const runtime = stubRuntime({contextWindow: 128_000});
+        const {label: svc} = stubServices({contextWindow: 128_000});
         const upgrades: string[] = [];
         // ① model A 首帧 + 升级在途。
         await loadResilientOrThrow(
-            runtime,
+            svc,
             {projectId: 'p', sessionId: 's-switch-model'},
             l => upgrades.push(l),
         );
@@ -1288,7 +1288,7 @@ describe('chat-prompt-tokens.service', () => {
         //    被主动取消（tokenizer-switch-stall），B 的升级轮立刻起跑。
         family = 'tiktoken';
         const afterSwitch = await loadResilientOrThrow(
-            runtime,
+            svc,
             {projectId: 'p', sessionId: 's-switch-model'},
             l => upgrades.push(l),
         );

@@ -21,7 +21,7 @@ export interface CloudSyncConfigService {
     getLocalStatus(): Promise<Result<CloudSyncLocalStatus, AppError>>;
     /** 保存配置：校验非空、生成 deviceId（若缺）、SK 写 SKSP。校验失败与已知失败统一沿 `Result.err` 上行；成功返回 void（与 desktop `setConfig` 返回通道一致）。 */
     set(input: CloudSyncConfigInput): Promise<Result<void, AppError>>;
-    /** 更新本机 Pull/Push 结果与时间戳；绑定创建时的 kkv。pull 换代后记账用「新 runtime 的 kkv 重绑出来」的那份（见 impl/cloud-sync-coordinator）。 */
+    /** 更新本机 Pull/Push 结果与时间戳。kkv 经 deps 懒解析：pull 换代重建后这里读到的自动是新代（见 impl/cloud-sync-coordinator）。 */
     patchLocalStatus(patch: CloudSyncLocalStatusPatch): Promise<void>;
     /** 读取 SK 明文（组装 S3 配置与「保留已存密钥」复用）。 */
     readSecretKey(): Promise<string | null>;

@@ -3,7 +3,6 @@
  * 流程实现住 `lib/service/cloud-sync/impl/cloud-sync-coordinator`。
  */
 import type {CloudSyncProgressListener} from './cloud-sync-progress-view';
-import type {KkvService} from '@novel-master/core/service/kkv';
 
 /** push 的调用方选项。 */
 export type CloudSyncPushOptions = {
@@ -23,5 +22,5 @@ export type CloudSyncPullOutcome = {
     alreadyUpToDate: boolean;
 };
 
-/** pull 换代后的重建回调：记账只需要新 runtime 的 KKV，依赖收窄成这个形状。 */
-export type Rebootstrap = () => Promise<{kkv: KkvService}>;
+/** pull 换代后的重建回调：只表达「重建完成」；服务的 kkv 等依赖经 deps 懒解析，重建完成后自动为新代（unknown 协变兼容各调用方的 resolve 载荷）。 */
+export type Rebootstrap = () => Promise<unknown>;

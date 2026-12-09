@@ -6,7 +6,7 @@ import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React, {useReducer} from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {ThemeProvider} from '@/shell/providers/ThemeProvider';
-import {APP_UI_KEY_THEME, APP_UI_KEY_THEME_FOLLOW_SYSTEM, APP_UI_KEY_THEME_SEED_COLOR} from '@/lib/repository/app-ui-keys';
+import {APP_UI_KEY_THEME, APP_UI_KEY_THEME_FOLLOW_SYSTEM, APP_UI_KEY_THEME_SEED_COLOR} from '@/lib/repository/ui-pref/app-ui-keys';
 import {Scheme} from '@/ui/theme/scheme';
 import {useTheme, type ThemeContextValue} from '@/ui/theme/ThemeContext';
 
@@ -16,6 +16,7 @@ const mockAppUi = {
     set: jest.fn(async (key: string, value: string) => {
         store.set(key, value);
     }),
+    listKeys: jest.fn(async () => [] as string[]),
 };
 let ctx: ThemeContextValue | undefined;
 let mockRuntimeStatus = 'ready';
@@ -26,9 +27,15 @@ jest.mock('@/components/app/novel-master-context', () => ({
 
 import {LogFactory} from '@novel-master/core/common';
 import {createAppearanceService} from '@/lib/service/appearance/impl/appearance.service';
+import {createAppearancePrefRepository} from '@/lib/repository/impl/appearance-pref.repository';
 import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
-import {Services} from '@/lib/service/services';
-import type {ServiceSet} from '@/lib/service/service-set.port';
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
+
+// ThemeProvider 已切 registry 取件（Services.get('appearance')）：测试按槽给替身
+// （spec §10.1），读未填槽即抛，装配顺序错了当场红。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
 
 type SystemScheme = 'light' | 'dark' | null;
 // RN 的 Jest 预设把 useColorScheme 整个模块换成了恒返回 light 的 jest.fn；这里拿到那个 fn 改返回值，
@@ -75,7 +82,8 @@ async function mountLoaded() {
 }
 
 beforeEach(() => {
-    Services.provide({appearance: createAppearanceService({store: mockAppUi as unknown as UiPrefStore})} as unknown as ServiceSet);
+    resetFakeServices();
+    fakeServices('appearance', createAppearanceService({appearancePref: createAppearancePrefRepository({uiPref: mockAppUi as unknown as UiPrefStore})}));
     jest.clearAllMocks();
     store.clear();
     mockAppUi.set.mockImplementation(async (key: string, value: string) => {
@@ -85,8 +93,8 @@ beforeEach(() => {
 });
 
 describe('ThemeProvider 装配前的渲染', () => {
-    it('服务注册表尚未注入（加载 / 失败屏阶段）时渲染不抛错，明暗取手选值', async () => {
-        Services.provide(null);
+    it('登记表尚未装配（加载 / 失败屏阶段）时渲染不抛错，明暗取手选值', async () => {
+        resetFakeServices();
         mockRuntimeStatus = 'loading';
         let renderer!: TestRenderer.ReactTestRenderer;
         try {
@@ -101,8 +109,8 @@ describe('ThemeProvider 装配前的渲染', () => {
         await act(async () => renderer.unmount());
     });
 
-    it('未 provide 服务时持久化回调静默返回 ok、不写盘（界面状态照常乐观更新）', async () => {
-        Services.provide(null);
+    it('登记表未装配时持久化回调静默返回 ok、不写盘（界面状态照常乐观更新）', async () => {
+        resetFakeServices();
         mockRuntimeStatus = 'loading';
         let renderer!: TestRenderer.ReactTestRenderer;
         try {

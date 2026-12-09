@@ -1,22 +1,22 @@
 import {AppErrorOps, AppError, Result} from '@novel-master/core/common';
 import type {KkvService} from '@novel-master/core/service/kkv';
-import {APP_UI_DEFAULTS, APP_UI_KKV_MODULE, APP_UI_KEY_LAST_RUN_VERSION, APP_UI_KEY_RICH_RENDER_EPOCH, APP_UI_KEY_THEME} from '../src/lib/repository/app-ui-keys';
-import type {UiPrefStore} from '../src/lib/repository/port/ui-pref.port';
+import {APP_UI_DEFAULTS, APP_UI_KKV_MODULE, APP_UI_KEY_LAST_RUN_VERSION, APP_UI_KEY_RICH_RENDER_EPOCH, APP_UI_KEY_THEME} from '../src/lib/repository/ui-pref/app-ui-keys';
 import {UiPrefRepository} from '../src/lib/repository/impl/ui-pref.repository';
 import {createMemoryKkv} from './helpers/memory-kkv';
 
 type GetResult = {ok: true; value: string | undefined} | {ok: false; error: unknown};
 
-function storeWithGet(get: jest.Mock<Promise<GetResult>, [string]>): UiPrefStore {
+/** 注入点在 KKV：create(kkv) 返回的 store 上挂 readEnumPref 等方法（fold 后无 store 形参），假 kkv 转发 get 给断言用 mock。 */
+function kkvWithGet(get: jest.Mock<Promise<GetResult>, [string]>): KkvService {
     return {
-        get,
+        get: (_module: string, key: string) => get(key),
         set: jest.fn(async () => undefined),
         listKeys: jest.fn(async () => []),
-    } as unknown as UiPrefStore;
+    } as unknown as KkvService;
 }
 
-function failingStore(): UiPrefStore {
-    return {get: jest.fn(async () => Result.err(new AppError('KKV_CONFLICT', {detail: 'io'})))} as unknown as UiPrefStore;
+function failingKkv(): KkvService {
+    return {get: jest.fn(async () => Result.err(new AppError('KKV_CONFLICT', {detail: 'io'})))} as unknown as KkvService;
 }
 
 describe('UiPrefRepository.create', () => {
@@ -49,175 +49,128 @@ describe('UiPrefRepository.create', () => {
     });
 
     it('KKV 读失败（非 NOT_FOUND）沿 Result.err 接力，不回退默认值', async () => {
-        const prefs = UiPrefRepository.create(failingStore() as unknown as KkvService);
+        const prefs = UiPrefRepository.create(failingKkv());
         const read = await prefs.get(APP_UI_KEY_THEME);
         expect(read.ok).toBe(false);
     });
 });
 
-describe('UiPrefRepository readEnumPref', () => {
+describe('UiPrefStore readEnumPref', () => {
     const ALLOWED = ['legacy-rn', 'webview'] as const;
 
     it('returns the stored value when it is in the allowed list', async () => {
-        const get = jest.fn(async () => ({ok: true, value: 'legacy-rn'}));
-        await expect(
-            UiPrefRepository.readEnumPref(
-                storeWithGet(get),
-                'chatTranscriptEngine',
-                ALLOWED,
-                'webview',
-            ),
-        ).resolves.toBe('legacy-rn');
+        const get = jest.fn(async (_key: string): Promise<GetResult> => ({ok: true, value: 'legacy-rn'}));
+        const prefs = UiPrefRepository.create(kkvWithGet(get));
+        await expect(prefs.readEnumPref('chatTranscriptEngine', ALLOWED, 'webview')).resolves.toBe('legacy-rn');
         expect(get).toHaveBeenCalledWith('chatTranscriptEngine');
     });
 
     it('falls back to default on invalid stored value', async () => {
-        const get = jest.fn(async () => ({ok: true, value: 'nope'}));
-        await expect(
-            UiPrefRepository.readEnumPref(
-                storeWithGet(get),
-                'chatTranscriptEngine',
-                ALLOWED,
-                'webview',
-            ),
-        ).resolves.toBe('webview');
+        const get = jest.fn(async (_key: string): Promise<GetResult> => ({ok: true, value: 'nope'}));
+        const prefs = UiPrefRepository.create(kkvWithGet(get));
+        await expect(prefs.readEnumPref('chatTranscriptEngine', ALLOWED, 'webview')).resolves.toBe('webview');
     });
 
-    it('falls back to default when store.get fails', async () => {
-        const get = jest.fn(async () => ({
+    it('falls back to default when KKV get fails', async () => {
+        const get = jest.fn(async (_key: string): Promise<GetResult> => ({
             ok: false,
             error: new Error('kkv boom'),
         }));
-        await expect(
-            UiPrefRepository.readEnumPref(
-                storeWithGet(get),
-                'chatTranscriptEngine',
-                ALLOWED,
-                'webview',
-            ),
-        ).resolves.toBe('webview');
-    });
-
-    it('falls back to default without touching KKV when store is null', async () => {
-        const get = jest.fn(async () => ({ok: true, value: 'legacy-rn'}));
-        await expect(
-            UiPrefRepository.readEnumPref(null, 'chatTranscriptEngine', ALLOWED, 'webview'),
-        ).resolves.toBe('webview');
-        expect(get).not.toHaveBeenCalled();
+        const prefs = UiPrefRepository.create(kkvWithGet(get));
+        await expect(prefs.readEnumPref('chatTranscriptEngine', ALLOWED, 'webview')).resolves.toBe('webview');
     });
 });
 
-describe('UiPrefRepository readBoolPref', () => {
+describe('UiPrefStore readBoolPref', () => {
     it.each([
         ['true', true],
         ['false', false],
     ])('parses stored %s', async (raw, expected) => {
-        const get = jest.fn(async () => ({ok: true, value: raw as string}));
-        await expect(
-            UiPrefRepository.readBoolPref(storeWithGet(get), 'chatRichText', false),
-        ).resolves.toBe(expected);
+        const get = jest.fn(async (_key: string): Promise<GetResult> => ({ok: true, value: raw as string}));
+        const prefs = UiPrefRepository.create(kkvWithGet(get));
+        await expect(prefs.readBoolPref('chatRichText', false)).resolves.toBe(expected);
     });
 
     it('falls back to default on invalid stored value', async () => {
-        const get = jest.fn(async () => ({ok: true, value: 'yes'}));
-        await expect(
-            UiPrefRepository.readBoolPref(storeWithGet(get), 'chatRichText', false),
-        ).resolves.toBe(false);
+        const get = jest.fn(async (_key: string): Promise<GetResult> => ({ok: true, value: 'yes'}));
+        const prefs = UiPrefRepository.create(kkvWithGet(get));
+        await expect(prefs.readBoolPref('chatRichText', false)).resolves.toBe(false);
     });
 
-    it('falls back to default when store.get fails', async () => {
-        const get = jest.fn(async () => ({
+    it('falls back to default when KKV get fails', async () => {
+        const get = jest.fn(async (_key: string): Promise<GetResult> => ({
             ok: false,
             error: new Error('kkv boom'),
         }));
-        await expect(
-            UiPrefRepository.readBoolPref(storeWithGet(get), 'chatStreamBatchEnabled', true),
-        ).resolves.toBe(true);
-    });
-
-    it('falls back to default without touching KKV when store is undefined', async () => {
-        await expect(
-            UiPrefRepository.readBoolPref(undefined, 'chatStreamBatchEnabled', true),
-        ).resolves.toBe(true);
+        const prefs = UiPrefRepository.create(kkvWithGet(get));
+        await expect(prefs.readBoolPref('chatStreamBatchEnabled', true)).resolves.toBe(true);
     });
 });
 
-describe('UiPrefRepository writeBoolPref', () => {
+describe('UiPrefStore writeBoolPref', () => {
     it('persists true/false as strings', async () => {
-        const set = jest.fn(async () => undefined);
-        const store = {
-            get: jest.fn(async () => undefined),
-            set,
-            listKeys: jest.fn(async () => []),
-        } as unknown as UiPrefStore;
+        const kkvSet = jest.fn(async () => undefined);
+        const prefs = UiPrefRepository.create({set: kkvSet} as unknown as KkvService);
 
-        await UiPrefRepository.writeBoolPref(store, 'chatRichText', true);
-        await UiPrefRepository.writeBoolPref(store, 'chatRichText', false);
-        expect(set).toHaveBeenNthCalledWith(1, 'chatRichText', 'true');
-        expect(set).toHaveBeenNthCalledWith(2, 'chatRichText', 'false');
+        await prefs.writeBoolPref('chatRichText', true);
+        await prefs.writeBoolPref('chatRichText', false);
+        expect(kkvSet).toHaveBeenNthCalledWith(1, APP_UI_KKV_MODULE, 'chatRichText', 'true');
+        expect(kkvSet).toHaveBeenNthCalledWith(2, APP_UI_KKV_MODULE, 'chatRichText', 'false');
     });
 
-    it('returns Err (and warns) when store.set fails', async () => {
+    it('returns Err (and warns) when KKV set fails', async () => {
         const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
-        const set = jest.fn(async () => {
+        const kkvSet = jest.fn(async () => {
             throw new Error('disk full');
         });
-        const store = {
-            get: jest.fn(async () => undefined),
-            set,
-            listKeys: jest.fn(async () => []),
-        } as unknown as UiPrefStore;
+        const prefs = UiPrefRepository.create({set: kkvSet} as unknown as KkvService);
 
-        const saved = await UiPrefRepository.writeBoolPref(store, 'chatRichText', true);
-        expect(saved.ok).toBe(false);
+        const saved = await prefs.writeBoolPref('chatRichText', true);
+        if (saved.ok) throw new Error('expected writeBoolPref to fail');
         expect(String(saved.error.message)).toMatch(/disk full/);
         expect(warnSpy).toHaveBeenCalled();
         warnSpy.mockRestore();
     });
 });
 
-describe('UiPrefRepository syncAppVersionForRichRender', () => {
-    function mockStore(initial: Record<string, string> = {}): UiPrefStore {
-        const store = {...initial};
+describe('UiPrefStore syncAppVersionForRichRender', () => {
+    /** 永远 ok（未写值回 undefined）的内存 KKV：epoch 逻辑只关心键值，不触 NOT_FOUND 分支；data 由用例持有以便直接断言落盘值。 */
+    function okKkv(data: Record<string, string>): KkvService {
         return {
-            // 错误通道迁移四期：get 走 Result（未写值归一 undefined）。
-            async get(key: string) {
-                return {ok: true as const, value: store[key]};
+            async get(_module: string, key: string) {
+                return Result.ok(data[key]);
             },
-            async set(key: string, value: string) {
-                store[key] = value;
+            async set(_module: string, key: string, value: string) {
+                data[key] = value;
             },
             async listKeys() {
-                return Object.keys(store);
+                return Object.keys(data);
             },
-        };
+        } as unknown as KkvService;
     }
 
     it('keeps epoch when version unchanged', async () => {
-        const store = mockStore({
-            [APP_UI_KEY_LAST_RUN_VERSION]: '1.0.0',
-            [APP_UI_KEY_RICH_RENDER_EPOCH]: '3',
-        });
-        const syncResult = await UiPrefRepository.syncAppVersionForRichRender(store, '1.0.0');
+        const data: Record<string, string> = {[APP_UI_KEY_LAST_RUN_VERSION]: '1.0.0', [APP_UI_KEY_RICH_RENDER_EPOCH]: '3'};
+        const prefs = UiPrefRepository.create(okKkv(data));
+        const syncResult = await prefs.syncAppVersionForRichRender('1.0.0');
         if (!syncResult.ok) throw syncResult.error;
         expect(syncResult.value).toBe(3);
-        expect((await store.get(APP_UI_KEY_RICH_RENDER_EPOCH)).value).toBe('3');
+        expect(data[APP_UI_KEY_RICH_RENDER_EPOCH]).toBe('3');
     });
 
     it('increments epoch when version changes', async () => {
-        const store = mockStore({
-            [APP_UI_KEY_LAST_RUN_VERSION]: '1.0.0',
-            [APP_UI_KEY_RICH_RENDER_EPOCH]: '2',
-        });
-        const syncResult = await UiPrefRepository.syncAppVersionForRichRender(store, '1.0.1');
+        const data: Record<string, string> = {[APP_UI_KEY_LAST_RUN_VERSION]: '1.0.0', [APP_UI_KEY_RICH_RENDER_EPOCH]: '2'};
+        const prefs = UiPrefRepository.create(okKkv(data));
+        const syncResult = await prefs.syncAppVersionForRichRender('1.0.1');
         if (!syncResult.ok) throw syncResult.error;
         expect(syncResult.value).toBe(3);
-        expect((await store.get(APP_UI_KEY_LAST_RUN_VERSION)).value).toBe('1.0.1');
-        expect((await store.get(APP_UI_KEY_RICH_RENDER_EPOCH)).value).toBe('3');
+        expect(data[APP_UI_KEY_LAST_RUN_VERSION]).toBe('1.0.1');
+        expect(data[APP_UI_KEY_RICH_RENDER_EPOCH]).toBe('3');
     });
 
     it('读失败沿 Result.err 接力，不在仓储层吞成 0', async () => {
-        const syncResult = await UiPrefRepository.syncAppVersionForRichRender(failingStore(), '1.0.1');
+        const prefs = UiPrefRepository.create(failingKkv());
+        const syncResult = await prefs.syncAppVersionForRichRender('1.0.1');
         expect(syncResult.ok).toBe(false);
         expect(AppErrorOps.is((syncResult as {error: AppError}).error, 'KKV_CONFLICT')).toBe(true);
     });

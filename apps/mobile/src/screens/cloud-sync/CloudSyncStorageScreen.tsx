@@ -11,7 +11,7 @@ import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceLinkRow} from '@/ui/preference-row/PreferenceLinkRow';
 import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
 import {coreT} from '@/lib/utils/i18n/core';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import {AppConfirm} from '@/lib/app-confirm';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 
@@ -33,7 +33,7 @@ export function CloudSyncStorageScreen() {
     const refreshCloudSyncStatus = useCallback(async () => {
         setStatusLoading(true);
         try {
-            const status = await Services.get().cloudSync.getStatusView();
+            const status = await Services.get('cloudSync').getStatusView();
             const view = status.ok ? status.value : {configured: false, deviceId: '', lastSyncedRev: 0, remoteRev: 0, suggestPull: false};
             setCloudConfigured(view.configured);
             setCloudRemoteRev(view.remoteRev);
@@ -161,8 +161,8 @@ export function CloudSyncStorageScreen() {
     }, [syncControlsDisabled, navigation]);
 
     useEffect(() => {
-        setAgentActive(Services.get().agentActivity.isActive());
-        return Services.get().agentActivity.subscribe(setAgentActive);
+        setAgentActive(Services.get('agentActivity').isActive());
+        return Services.get('agentActivity').subscribe(setAgentActive);
     }, []);
 
     const onScreenFocus = useCallback(() => {

@@ -15,7 +15,7 @@ import {VfsParts, type VfsExportRequest, type VfsImportFormat, type VfsImportOut
 import {CHARACTER_CARD_MAX_INPUT_BYTES} from '@novel-master/core/model/vfs';
 import {DocumentIo} from '@/lib/repository/impl/document-io.repository';
 import type {PickAndReadOptions} from '../port/document-io.port';
-import type {ExportBytesParams, ImportBytesParams, PickedImportBytes, VfsIoPort} from '../port/vfs-io.port';
+import type {ExportBytesParams, ImportBytesParams, PickedImportBytes, VfsIoPort, VfsIoRepositoryDeps} from '../port/vfs-io.port';
 import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository';
 import {coreT} from '@/lib/utils/i18n/core';
 
@@ -94,104 +94,113 @@ export function assertCharacterCardFileName(name: string | null | undefined): Re
     return Result.ok(undefined);
 }
 
-export const VfsIoRepository: VfsIoPort = {
-    /**
-   * 选导入文件 + 拷缓存 + 读字节 + 按格式预检：zip 归档完整性、角色卡文件名与
-   * 48MB 体积、单文件 32MB 体积。用户取消返回 `Result.ok(null)`（静默，不提示）。
-   */
-    async pickImportBytes(format: VfsImportFormat): Promise<Result<PickedImportBytes | null, AppError>> {
-        let pickOptions: PickAndReadOptions;
-        if (format === 'zip') {
-            pickOptions = {
-                mimeTypes: [types.zip],
-                localFileName: 'import.zip',
-                buildCopyError: copyError => new AppError('VFS_ZIP_INVALID_ARCHIVE', {detail: copyError ?? 'failed to copy picked ZIP into app cache'}),
-                buildMissingError: fsPath => new AppError('VFS_ZIP_INVALID_ARCHIVE', {detail: `ZIP file not found at ${fsPath}`}),
-            };
-        } else if (format === 'character-card') {
-            pickOptions = {
-                mimeTypes: CharacterCardDocumentPick.importPickTypes(),
-                fallbackLocalFileName: 'character-card.json',
-                // assertFileName 槽位只认 throw：校验失败从 Result 原样解包成 throw 中止导入。
-                assertFileName: name => {
-                    const check = assertCharacterCardFileName(name);
-                    if (!check.ok) {
-                        // nm-throw: keep — 本项目约定（document-io.port 槽位契约）：assertFileName 校验槽位只认 throw（与 zod preprocess 同款例外），Result 失败位在这里原样解包中止导入；依赖方是 document-io 的 pickToLocalPath（同步调用槽位）
-                        throw check.error;
-                    }
-                },
-                // 读取前 stat 预检：巨型卡片不进整读/解析链，避免原生 OOM；与 core 的 bytes.length 闸门同阈值双保险。
-                maxBytes: CHARACTER_CARD_MAX_INPUT_BYTES,
-                buildTooLargeError: sizeBytes =>
-                    new AppError('VFS_CHARACTER_CARD_TOO_LARGE', {descriptor: {key: 'error.vfs.character_card_too_large.input' as const, params: {size_bytes: sizeBytes, limit_bytes: CHARACTER_CARD_MAX_INPUT_BYTES}}}),
-                buildCopyError: copyError => new AppError('VFS_CHARACTER_CARD_UNRECOGNIZED', {detail: copyError ?? coreT({key: 'ui.vfs.character_card_read_failed'})}),
-                // nm-style: keep-public — document-io 端口槽位成员，消费方是端口实现
-                buildMissingError: fsPath => new AppError('VFS_CHARACTER_CARD_UNRECOGNIZED', {detail: coreT({key: 'ui.vfs.character_card_missing', params: {fs_path: fsPath}})}),
-            };
-        } else {
-            pickOptions = {
-                mimeTypes: VfsSingleFileDocumentPick.pickTypes(),
-                // 缓存目录里的固定临时名：原件名走 pickAndReadFileWithMeta 的 fileName 返回。
-                localFileName: 'import.bin',
-                maxBytes: VFS_SINGLE_FILE_MAX_INPUT_BYTES,
-                buildTooLargeError: sizeBytes => new AppError('VFS_SINGLE_FILE_TOO_LARGE', {sizeBytes, maxBytes: VFS_SINGLE_FILE_MAX_INPUT_BYTES}),
-                buildCopyError: copyError => new AppError('VFS_SINGLE_FILE_READ_FAILED', {reason: copyError ?? ''}),
-                buildMissingError: fsPath => new AppError('VFS_SINGLE_FILE_NOT_FOUND', {path: fsPath}),
-            };
-        }
-        try {
-            const picked = await DocumentIo.pickAndReadFileWithMeta(pickOptions);
-            if (picked == null) {
-                return Result.ok(null);
-            }
-            // 读字节后的按格式预检：zip 归档完整性（EOCD）；角色卡 / 单文件的体积闸已由 maxBytes 承接。
+// nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
+/** vfsIoRepo 行的工厂：deps 由登记行注入（懒解析），仓储不自己取 runtime。 */
+export function createVfsIoRepository(deps: VfsIoRepositoryDeps): VfsIoPort {
+    return {
+        /**
+       * 选导入文件 + 拷缓存 + 读字节 + 按格式预检：zip 归档完整性、角色卡文件名与
+       * 48MB 体积、单文件 32MB 体积。用户取消返回 `Result.ok(null)`（静默，不提示）。
+       */
+        // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
+        async pickImportBytes(format: VfsImportFormat): Promise<Result<PickedImportBytes | null, AppError>> {
+            let pickOptions: PickAndReadOptions;
             if (format === 'zip') {
-                const archiveCheck = VfsZipArchive.assert(picked.bytes, 'complete');
+                pickOptions = {
+                    mimeTypes: [types.zip],
+                    localFileName: 'import.zip',
+                    buildCopyError: copyError => new AppError('VFS_ZIP_INVALID_ARCHIVE', {detail: copyError ?? 'failed to copy picked ZIP into app cache'}),
+                    buildMissingError: fsPath => new AppError('VFS_ZIP_INVALID_ARCHIVE', {detail: `ZIP file not found at ${fsPath}`}),
+                };
+            } else if (format === 'character-card') {
+                pickOptions = {
+                    mimeTypes: CharacterCardDocumentPick.importPickTypes(),
+                    fallbackLocalFileName: 'character-card.json',
+                    // assertFileName 槽位只认 throw：校验失败从 Result 原样解包成 throw 中止导入。
+                    assertFileName: name => {
+                        const check = assertCharacterCardFileName(name);
+                        if (!check.ok) {
+                            // nm-throw: keep — 本项目约定（document-io.port 槽位契约）：assertFileName 校验槽位只认 throw（与 zod preprocess 同款例外），Result 失败位在这里原样解包中止导入；依赖方是 document-io 的 pickToLocalPath（同步调用槽位）
+                            throw check.error;
+                        }
+                    },
+                    // 读取前 stat 预检：巨型卡片不进整读/解析链，避免原生 OOM；与 core 的 bytes.length 闸门同阈值双保险。
+                    maxBytes: CHARACTER_CARD_MAX_INPUT_BYTES,
+                    buildTooLargeError: sizeBytes =>
+                        new AppError('VFS_CHARACTER_CARD_TOO_LARGE', {descriptor: {key: 'error.vfs.character_card_too_large.input' as const, params: {size_bytes: sizeBytes, limit_bytes: CHARACTER_CARD_MAX_INPUT_BYTES}}}),
+                    buildCopyError: copyError => new AppError('VFS_CHARACTER_CARD_UNRECOGNIZED', {detail: copyError ?? coreT({key: 'ui.vfs.character_card_read_failed'})}),
+                    // nm-style: keep-public — document-io 端口槽位成员，消费方是端口实现
+                    buildMissingError: fsPath => new AppError('VFS_CHARACTER_CARD_UNRECOGNIZED', {detail: coreT({key: 'ui.vfs.character_card_missing', params: {fs_path: fsPath}})}),
+                };
+            } else {
+                pickOptions = {
+                    mimeTypes: VfsSingleFileDocumentPick.pickTypes(),
+                    // 缓存目录里的固定临时名：原件名走 pickAndReadFileWithMeta 的 fileName 返回。
+                    localFileName: 'import.bin',
+                    maxBytes: VFS_SINGLE_FILE_MAX_INPUT_BYTES,
+                    buildTooLargeError: sizeBytes => new AppError('VFS_SINGLE_FILE_TOO_LARGE', {sizeBytes, maxBytes: VFS_SINGLE_FILE_MAX_INPUT_BYTES}),
+                    buildCopyError: copyError => new AppError('VFS_SINGLE_FILE_READ_FAILED', {reason: copyError ?? ''}),
+                    buildMissingError: fsPath => new AppError('VFS_SINGLE_FILE_NOT_FOUND', {path: fsPath}),
+                };
+            }
+            try {
+                const picked = await DocumentIo.pickAndReadFileWithMeta(pickOptions);
+                if (picked == null) {
+                    return Result.ok(null);
+                }
+                // 读字节后的按格式预检：zip 归档完整性（EOCD）；角色卡 / 单文件的体积闸已由 maxBytes 承接。
+                if (format === 'zip') {
+                    const archiveCheck = VfsZipArchive.assert(picked.bytes, 'complete');
+                    if (!archiveCheck.ok) return Result.err(archiveCheck.error);
+                }
+                return Result.ok(picked);
+            } catch (err) {
+                // DocumentIo 槽位抛出的已知错误是 AppError，原样收进 Result；其余异常（如误传兜底）包成导入失败码。
+                if (err instanceof AppError) {
+                    return Result.err(err);
+                }
+                return Result.err(new AppError('VFS_IMPORT_FAILED', {detail: err instanceof Error ? err.message : String(err)}));
+            }
+        },
+
+        /**
+       * 统一导入入口：把已选字节打包成 core 请求（io 经 deps 现取）。两段式编排（首调
+       * 探测 → 弹确认 → 同一份字节确认写入）由调用方（useVfsTransfer）持有，确认协议在 core。
+       */
+        // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
+        async importBytes(p: ImportBytesParams): Promise<Result<VfsImportOutcome, AppError>> {
+            return deps.vfsIo().import({format: p.format, targetDir: p.targetDir, bytes: p.bytes, fileName: p.fileName, overwriteConfirmed: p.confirmed});
+        },
+
+        /** 统一导出入口：core 取字节 → zip 另存（归档检查 + 名字回退）或单文件另存（MIME 推导）；io 经 deps 现取。 */
+        // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
+        async exportBytes(p: ExportBytesParams): Promise<Result<'saved' | 'cancelled', AppError>> {
+            // zip 的目录路径在此归一：空白→根、去尾斜杠、非法路径拦下（单文件路径由 core 的批量导出校验）。
+            const dirPath: Result<string, AppError> = p.format === 'zip' ? VfsZipPath.resolveDirectoryPath(p.path) : Result.ok(p.path);
+            if (!dirPath.ok) return Result.err(dirPath.error);
+            // 多选导出（MEXP）：paths 非空时走 core 的多路径入口，包内相对路径按当前目录去前缀。
+            const io = deps.vfsIo();
+            const batchPaths = p.paths != null && p.paths.length > 0 ? p.paths : null;
+            const exported = batchPaths != null ? await io.exportZipOfPaths({baseDirectory: dirPath.value, paths: batchPaths}) : await io.export({format: p.format, path: dirPath.value} satisfies VfsExportRequest);
+            if (!exported.ok) return Result.err(exported.error);
+            const bytes = exported.value;
+            if (p.format === 'zip') {
+                const archiveCheck = VfsZipArchive.assert(bytes, 'complete');
                 if (!archiveCheck.ok) return Result.err(archiveCheck.error);
+                // zip 名两级回退：覆盖名 > 子目录末段 > 备用名（统一路径模型下导出
+                // 目标是子树根，末段即自然名；`/` 全树导出无项目归属 → 备用名）。
+                const base = VfsZipPath.baseNameFromPath(dirPath.value);
+                const zipName = p.fileName ?? (base != null ? `${base}.zip` : WORKSPACE_FALLBACK_ZIP_NAME);
+                return Result.ok(await DocumentIo.exportBytes({fileName: zipName, mimeType: 'application/zip', write: tmpPath => RnFileIo.blobFs().writeFile(tmpPath, Encoding.bytesToBase64(bytes), 'base64')}));
             }
-            return Result.ok(picked);
-        } catch (err) {
-            // DocumentIo 槽位抛出的已知错误是 AppError，原样收进 Result；其余异常（如误传兜底）包成导入失败码。
-            if (err instanceof AppError) {
-                return Result.err(err);
-            }
-            return Result.err(new AppError('VFS_IMPORT_FAILED', {detail: err instanceof Error ? err.message : String(err)}));
+            // 单文件另存：名字取路径末段（核心层 Path.basename，忽略尾斜杠）；MIME 按扩展名
+            // 查系统已知表，无扩展名或未知的兜底 text/plain（saveDocuments 必填）。
+            const name = Path.basename(p.path);
+            const dotIndex = name.lastIndexOf('.');
+            const extension = dotIndex > 0 ? name.slice(dotIndex + 1) : '';
+            const mimeType = DocumentIo.knownTypesForExtension(extension)[0] ?? FALLBACK_EXPORT_MIME_TYPE;
+            return Result.ok(await DocumentIo.exportBytes({fileName: name, mimeType, write: tmpPath => RnFileIo.blobFs().writeFile(tmpPath, Encoding.bytesToBase64(bytes), 'base64')}));
         }
-    },
-
-    /**
-   * 统一导入入口：把已选字节打包成 core 请求。两段式编排（首调探测 → 弹确认 →
-   * 同一份字节确认写入）由调用方（useVfsTransfer）持有，确认协议在 core。
-   */
-    async importBytes(p: ImportBytesParams): Promise<Result<VfsImportOutcome, AppError>> {
-        return p.io.import({format: p.format, targetDir: p.targetDir, bytes: p.bytes, fileName: p.fileName, overwriteConfirmed: p.confirmed});
-    },
-
-    /** 统一导出入口：core 取字节 → zip 另存（归档检查 + 名字回退）或单文件另存（MIME 推导）。 */
-    async exportBytes(p: ExportBytesParams): Promise<Result<'saved' | 'cancelled', AppError>> {
-        // zip 的目录路径在此归一：空白→根、去尾斜杠、非法路径拦下（单文件路径由 core 的批量导出校验）。
-        const dirPath: Result<string, AppError> = p.format === 'zip' ? VfsZipPath.resolveDirectoryPath(p.path) : Result.ok(p.path);
-        if (!dirPath.ok) return Result.err(dirPath.error);
-        // 多选导出（MEXP）：paths 非空时走 core 的多路径入口，包内相对路径按当前目录去前缀。
-        const batchPaths = p.paths != null && p.paths.length > 0 ? p.paths : null;
-        const exported = batchPaths != null ? await p.io.exportZipOfPaths({baseDirectory: dirPath.value, paths: batchPaths}) : await p.io.export({format: p.format, path: dirPath.value} satisfies VfsExportRequest);
-        if (!exported.ok) return Result.err(exported.error);
-        const bytes = exported.value;
-        if (p.format === 'zip') {
-            const archiveCheck = VfsZipArchive.assert(bytes, 'complete');
-            if (!archiveCheck.ok) return Result.err(archiveCheck.error);
-            // zip 名两级回退：覆盖名 > 子目录末段 > 备用名（统一路径模型下导出
-            // 目标是子树根，末段即自然名；`/` 全树导出无项目归属 → 备用名）。
-            const base = VfsZipPath.baseNameFromPath(dirPath.value);
-            const zipName = p.fileName ?? (base != null ? `${base}.zip` : WORKSPACE_FALLBACK_ZIP_NAME);
-            return Result.ok(await DocumentIo.exportBytes({fileName: zipName, mimeType: 'application/zip', write: tmpPath => RnFileIo.blobFs().writeFile(tmpPath, Encoding.bytesToBase64(bytes), 'base64')}));
-        }
-        // 单文件另存：名字取路径末段（核心层 Path.basename，忽略尾斜杠）；MIME 按扩展名
-        // 查系统已知表，无扩展名或未知的兜底 text/plain（saveDocuments 必填）。
-        const name = Path.basename(p.path);
-        const dotIndex = name.lastIndexOf('.');
-        const extension = dotIndex > 0 ? name.slice(dotIndex + 1) : '';
-        const mimeType = DocumentIo.knownTypesForExtension(extension)[0] ?? FALLBACK_EXPORT_MIME_TYPE;
-        return Result.ok(await DocumentIo.exportBytes({fileName: name, mimeType, write: tmpPath => RnFileIo.blobFs().writeFile(tmpPath, Encoding.bytesToBase64(bytes), 'base64')}));
-    }
+    };
 }
+

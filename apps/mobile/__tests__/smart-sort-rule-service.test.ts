@@ -13,8 +13,12 @@ const mockRuleExportRules = jest.fn();
 
 const mockRule = {importRules: mockRuleImportRules, exportRules: mockRuleExportRules, listRules: jest.fn()};
 
-// 工厂在被 mock 模块首次加载时就会执行，早于桩常量的初始化，所以成员写成调用时再转手的箭头。
-jest.mock('@/lib/manager/yaml-document.manager', () => ({YamlDocumentManager: {importWithDialog: (...args: unknown[]) => mockImportWithDialog(...args), exportWithDialog: (...args: unknown[]) => mockExportWithDialog(...args)}}));
+// YAML 编排的假依赖按字面量传进工厂（spec §10.2），成员写成调用时再转手的箭头——
+// 工厂体在 import 阶段执行，早于桩常量的初始化。
+const fakeYamlDocumentManager = {
+    importWithDialog: (...args: unknown[]) => mockImportWithDialog(...args),
+    exportWithDialog: (...args: unknown[]) => mockExportWithDialog(...args),
+};
 // Result / Errors 用真模块（common 已映射到 dist 产物），只桩本套件断言依赖的两个序列化成员。
 jest.mock('@novel-master/core/common', () => ({
     ...jest.requireActual('@novel-master/core/common'),
@@ -30,13 +34,13 @@ describe('smart-sort-rule service', () => {
     });
 
     it('rule 成员委托传入的 core 规则服务（手机端窄句柄）', async () => {
-        await createSmartSortRuleService({rule: mockRule as never}).rule.listRules();
+        await createSmartSortRuleService({coreSmartSortRule: mockRule as never, yamlDocumentManager: fakeYamlDocumentManager}).rule.listRules();
         expect(mockRule.listRules).toHaveBeenCalledTimes(1);
     });
 
     it('导入：文档选择器取消返回 ok(null)，不落库', async () => {
         mockImportWithDialog.mockResolvedValue(Result.ok(undefined));
-        expect(await createSmartSortRuleService({rule: mockRule as never}).importRules()).toEqual(Result.ok(null));
+        expect(await createSmartSortRuleService({coreSmartSortRule: mockRule as never, yamlDocumentManager: fakeYamlDocumentManager}).importRules()).toEqual(Result.ok(null));
         expect(mockRuleImportRules).not.toHaveBeenCalled();
     });
 
@@ -44,27 +48,27 @@ describe('smart-sort-rule service', () => {
         const rules = [{ruleId: 'a'}, {ruleId: 'b'}];
         mockRuleImportRules.mockResolvedValue(Result.ok(rules));
         mockImportWithDialog.mockImplementation(async (consume: (yaml: string) => Promise<unknown>) => consume('yaml text'));
-        expect(await createSmartSortRuleService({rule: mockRule as never}).importRules()).toEqual(Result.ok(2));
+        expect(await createSmartSortRuleService({coreSmartSortRule: mockRule as never, yamlDocumentManager: fakeYamlDocumentManager}).importRules()).toEqual(Result.ok(2));
         expect(mockRuleImportRules).toHaveBeenCalledWith({parsed: 'yaml text'});
     });
 
     it('导入：core 拒绝沿失败位接力', async () => {
         mockRuleImportRules.mockResolvedValue(Result.err(new Error('bad')));
         mockImportWithDialog.mockImplementation(async (consume: (yaml: string) => Promise<unknown>) => consume('x'));
-        const imported = await createSmartSortRuleService({rule: mockRule as never}).importRules();
+        const imported = await createSmartSortRuleService({coreSmartSortRule: mockRule as never, yamlDocumentManager: fakeYamlDocumentManager}).importRules();
         expect(imported.ok).toBe(false);
     });
 
     it('导入：选择器自身的失败原样接力', async () => {
         mockImportWithDialog.mockResolvedValue(Result.err(new Error('pick failed')));
-        const imported = await createSmartSortRuleService({rule: mockRule as never}).importRules();
+        const imported = await createSmartSortRuleService({coreSmartSortRule: mockRule as never, yamlDocumentManager: fakeYamlDocumentManager}).importRules();
         expect(imported).toEqual(Result.err(new Error('pick failed')));
     });
 
     it('导出：core 文档序列化后交给文档选择器，文件名固定', async () => {
         mockRuleExportRules.mockResolvedValue({});
         mockExportWithDialog.mockResolvedValue('saved');
-        expect(await createSmartSortRuleService({rule: mockRule as never}).exportRules()).toBe('saved');
+        expect(await createSmartSortRuleService({coreSmartSortRule: mockRule as never, yamlDocumentManager: fakeYamlDocumentManager}).exportRules()).toBe('saved');
         expect(mockExportWithDialog).toHaveBeenCalledWith('{}\n', 'smart-sort-rules.yaml');
     });
 });

@@ -35,7 +35,7 @@ import {Tabs, type TabOption} from '@/ui/tabs/Tabs';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/lib/utils/i18n/core';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import type {PageTab, ProviderModelFilterValue, ProviderModelOption, RangeKind} from '@/lib/model/usage-stats/usage-stats-view';
 import {REQUESTS_PAGE_SIZE} from '@/lib/model/usage-stats/usage-stats-view';
@@ -117,7 +117,7 @@ export function TokenUsageStatsScreen() {
         const seq = ++reloadSeqRef.current;
         setLoading(true);
         try {
-            const usage = Services.get().usageStats.service;
+            const usage = Services.get('usageStats').service;
             const [nextSummary, nextBuckets, nextRows] = await Promise.all([usage.getSummary(filter), usage.getDailyBuckets(filter), usage.getModelBreakdown(filter)]);
             // 已知失败走 Result 收口（错误通道迁移四期），与 catch 同终端。
             const failLoad = (err: unknown): void => {
@@ -185,7 +185,7 @@ export function TokenUsageStatsScreen() {
             try {
                 // 流水跟随时间（需求①勘误后）：查询用含 range 的完整 filter——
                 // 与汇总/图表同窗口，模型/服务商筛选叠加。
-                const result = await Services.get().usageStats.service.listRequestUsage(filter, {offset: page * REQUESTS_PAGE_SIZE, limit: REQUESTS_PAGE_SIZE});
+                const result = await Services.get('usageStats').service.listRequestUsage(filter, {offset: page * REQUESTS_PAGE_SIZE, limit: REQUESTS_PAGE_SIZE});
                 if (!result.ok) {
                     if (seq === reqSeqRef.current) {
                         // 失败也要清脏标记：否则 reqLoading 复位会再次触发 effect，
@@ -238,7 +238,7 @@ export function TokenUsageStatsScreen() {
     // 归并选项由 UI 侧补上（语义见 ProviderModelFilterValue，覆盖存量行）。
     const reloadModels = useCallback(async () => {
         try {
-            const providerListResult = await Services.get().providers.providers.list();
+            const providerListResult = await Services.get('providers').providers.list();
             // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch 回退空选项（React 回调，调用方改不动）
             if (!providerListResult.ok) throw providerListResult.error;
             const providerList = providerListResult.value;
@@ -248,7 +248,7 @@ export function TokenUsageStatsScreen() {
             for (const p of providerList) {
                 labels[p.id] = p.displayName;
                 providerEntries.push({id: p.id, label: p.displayName});
-                const saved = await Services.get().providers.savedModelRepo.listByProvider(p.id);
+                const saved = await Services.get('providers').savedModelRepo.listByProvider(p.id);
                 if (!saved.ok) {
                     // 读取失败回退空选项（错误通道迁移四期：与旧 catch 同款兜底）。
                     setCombos([]);
@@ -287,7 +287,7 @@ export function TokenUsageStatsScreen() {
             return;
         }
         let cancelled = false;
-        const hourlyPromise = Services.get().usageStats.service.getHourlyBuckets(selectedDay, filter);
+        const hourlyPromise = Services.get('usageStats').service.getHourlyBuckets(selectedDay, filter);
         hourlyPromise
             .then(buckets => {
                 if (!cancelled) {

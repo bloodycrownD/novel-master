@@ -4,22 +4,21 @@
  * 搜索是唯一在 service-factory 里换构造调用的域（`runtime.searchConfig` 直通 → 本工厂）。
  * 方法面见 `../port/search.port.ts`。
  */
-import type {SearchConfigStore} from '@novel-master/core/model/search';
-import type {SearchService} from '../port/search.port';
+import type {SearchService, SearchServiceDeps} from '../port/search.port';
 
 // nm-style: keep-public — spec：service 是页面的唯一出口（接口+工厂形态）；ServiceFactory 是唯一调用方，内联会把域装配搬进工厂
 // nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
-export function createSearchService(deps: {readonly store: SearchConfigStore}): SearchService {
+export function createSearchService(deps: SearchServiceDeps): SearchService {
     return {
-        readConfig: () => deps.store.readConfig(),
-        setEnabled: (engineId, on) => deps.store.setEnabled(engineId, on),
-        saveEngineKey: (engineId, apiKey) => deps.store.saveEngineKey(engineId, apiKey),
-        clearEngineKey: engineId => deps.store.clearEngineKey(engineId),
-        setEngineBaseUrl: (engineId, baseUrl) => deps.store.setEngineBaseUrl(engineId, baseUrl),
-        createCustomEngine: input => deps.store.createCustomEngine(input),
-        updateCustomEngine: (engineId, input) => deps.store.updateCustomEngine(engineId, input),
-        updatePresetOverride: (engineId, patch) => deps.store.updatePresetOverride(engineId, patch),
-        resetPresetOverride: engineId => deps.store.resetPresetOverride(engineId),
-        deleteCustomEngine: engineId => deps.store.deleteCustomEngine(engineId),
+        readConfig: () => deps.searchConfig.readConfig(),
+        setEnabled: (engineId, on) => deps.searchConfig.setEnabled(engineId, on),
+        saveEngineKey: (engineId, apiKey) => deps.searchConfig.saveEngineKey(engineId, apiKey),
+        clearEngineKey: engineId => deps.searchConfig.clearEngineKey(engineId),
+        setEngineBaseUrl: (engineId, baseUrl) => deps.searchConfig.setEngineBaseUrl(engineId, baseUrl),
+        createCustomEngine: input => deps.searchConfig.createCustomEngine(input),
+        updateCustomEngine: (engineId, input) => deps.searchConfig.updateCustomEngine(engineId, input),
+        updatePresetOverride: (engineId, patch) => deps.searchConfig.updatePresetOverride(engineId, patch),
+        resetPresetOverride: engineId => deps.searchConfig.resetPresetOverride(engineId),
+        deleteCustomEngine: engineId => deps.searchConfig.deleteCustomEngine(engineId),
     };
 }

@@ -20,7 +20,7 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {SKILL_ENTRY_FILE} from '@novel-master/core/model/skills';
 import {type SkillListItem} from '@novel-master/core/service/skills';
 import {VfsRoots} from '@novel-master/core/model/vfs';
-import type {VfsServiceHandle} from '@/lib/service/files/port/files.port';
+import type {VfsServiceHandle} from '@/lib/service/files';
 import {Path} from '@novel-master/core/common';
 import {IconButton} from '@/ui/button/IconButton';
 import {ListStateView} from '@/ui/list-card/ListStateView';
@@ -29,7 +29,7 @@ import {VfsPathCard} from '@/ui/vfs-file-manager/VfsPathCard';
 import {BatchMode, useBatchModeBottomInset} from '@/components/batch/BatchMode';
 import {VfsBatchBridge, VfsFileManager} from '@/components/vfs/VfsFileManager';
 import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import {useVfsBackNavigation} from '@/lib/hooks/vfs/useVfsBackNavigation';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
@@ -107,13 +107,13 @@ export function SkillDetailScreen() {
     const kickedRef = useRef(false);
     // 顶栏「新建」浮窗菜单的显隐（锚定动作位按钮，两项派发给浏览器的 more 通道）。
     const [createMenuOpen, setCreateMenuOpen] = useState(false);
-    // 单树 VFS 经服务注册表出口（设置页守卫：本屏不直接碰 runtime）。
-    const vfs = useMemo(() => Services.get().skills.vfs(), []);
+    // 单树 VFS 经登记表出口渲染现取（vfs() 每次新建核心服务实例再包句柄，与核心 skills 工厂同形态；不缓存进 useMemo——换代后自然读新代，spec §3.3 hook 纪律）。
+    const vfs = Services.get('skills').vfs();
 
     const reload = useCallback(async () => {
         setLoading(true);
         try {
-            const list = await Services.get().skills.service().listSkills(domain === 'global' ? 'global' : {projectId: projectId!});
+            const list = await Services.get('skills').service().listSkills(domain === 'global' ? 'global' : {projectId: projectId!});
             // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch toast（React 回调，调用方改不动）
             if (list.kind === 'failed') throw list.error;
             // 未注入 hooks：中断分支不可达；真出现时按「清单不可用」收尾，不伪造空清单。

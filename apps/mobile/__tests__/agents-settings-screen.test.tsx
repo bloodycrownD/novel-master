@@ -60,11 +60,13 @@ jest.mock('@/ui/dialog/AppModal', () => {
     return {AppModal: ({children, visible}: {children?: React.ReactNode; visible?: boolean}) => (visible ? mockReact.createElement('View', null, children) : null)};
 });
 
-// 服务对象保持稳定引用（编辑器的 hook 以 agents 对象为依赖）。
+// 服务对象保持稳定引用（编辑器的 hook 以 agents 对象为依赖）；组件已切 registry 取件（spec §10.4），Services.get 接 fake-services 槽。
 const mockAgents = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire, delete: mockDelete}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}, createBlank: (...args: unknown[]) => mockCreateBlank(...args)};
 const mockProviders = {list: jest.fn().mockResolvedValue({ok: true, value: []}), modelLabelText: jest.fn().mockResolvedValue('gpt-4')};
 const mockProviderModels = {savedList: jest.fn().mockResolvedValue([])};
-jest.mock('@/lib/service/services', () => ({Services: {get: () => ({agents: mockAgents, providers: mockProviders, providerModels: mockProviderModels})}}));
+jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
+
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
 import {AgentsSettingsScreen} from '@/screens/agents/AgentsSettingsScreen';
 import {AgentEditorForm} from '@/components/agents/AgentEditorForm';
@@ -134,6 +136,10 @@ async function renderScreen() {
 describe('AgentsSettingsScreen', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        resetFakeServices();
+        fakeServices('agents', mockAgents);
+        fakeServices('providers', mockProviders);
+        fakeServices('providerModels', mockProviderModels);
         headerOverrides.length = 0;
         // 确认弹窗自动按「确认」：被测的是批量删除后的 registry.delete 链。
         mockAppConfirm.mockResolvedValue('confirm');

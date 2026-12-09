@@ -22,6 +22,7 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
+import {fakeServices} from '../test-utils/fake-services';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {AbortRegistryFactory} from '@novel-master/core/factory';
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
@@ -44,13 +45,14 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
     default: {setString: jest.fn()},
 }));
 
-jest.mock('@/lib/service/projects/impl/project-composer-status.service', () => {
-    const legacy = {
-    refreshComposerStatusAfterFloorOrCompaction: jest.fn(async () => undefined),
-    refreshComposerStatusAfterSessionKkvCleared: jest.fn(async () => undefined),
-};
-    return {...legacy, ProjectComposerStatusService: {refreshAfterFloorOrCompaction: legacy.refreshComposerStatusAfterFloorOrCompaction, refreshAfterSessionKkvCleared: legacy.refreshComposerStatusAfterSessionKkvCleared}};
-});
+// useChatTabMessageActions 已切 registry 取件（Services.get('projectComposerStatus')）：
+// 测试按槽供替身（spec §10.1）。
+const mockRefreshAfterFloorOrCompaction = jest.fn(async () => undefined);
+const mockRefreshAfterSessionKkvCleared = jest.fn(async () => undefined);
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+fakeServices('projectComposerStatus', {refreshAfterFloorOrCompaction: mockRefreshAfterFloorOrCompaction, refreshAfterSessionKkvCleared: mockRefreshAfterSessionKkvCleared});
 
 jest.mock('@/lib/service/chat/impl/message-rollback.service', () => {
     const legacy = {

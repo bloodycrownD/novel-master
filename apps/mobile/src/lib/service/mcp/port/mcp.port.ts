@@ -31,8 +31,9 @@ export interface BearerSecretHandle {
     delete(ref: string): Promise<boolean>;
 }
 
+/** deps 成员名 = 登记表条目名（spec §2.2）：coreMcp 条目经 pick('coreMcp') 懒解析（撞名 5 条目加 core 前缀，spec §3.2）。 */
 export interface McpServiceDeps {
-    readonly mcp: McpRuntimeSlice;
+    readonly coreMcp: McpRuntimeSlice;
     readonly secretStore: SecretStore;
 }
 

@@ -6,9 +6,9 @@
  */
 import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {createCloudSyncConfigStore} from './cloud-sync-config.service';
-import {createCloudSyncFlow, type CloudSyncServiceDeps} from './cloud-sync-coordinator';
+import {createCloudSyncFlow} from './cloud-sync-coordinator';
 import {CloudSyncProgressUi} from '@/lib/logic/cloud-sync/cloud-sync-progress-ui';
-import type {CloudSyncService} from '../port/cloud-sync.port';
+import type {CloudSyncService, CloudSyncServiceDeps} from '../port/cloud-sync.port';
 
 // nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
 export function createCloudSyncService(deps: CloudSyncServiceDeps): CloudSyncService {

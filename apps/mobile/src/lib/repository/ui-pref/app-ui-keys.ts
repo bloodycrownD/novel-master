@@ -1,7 +1,7 @@
 /**
  * KKV keys for mobile UI preferences (module `nm-mobile-ui`).
  *
- * @module repository/app-ui-keys
+ * @module repository/ui-pref/app-ui-keys
  */
 
 /** KKV module name for app-only UI settings (never Core workspace modules). */

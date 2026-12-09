@@ -18,7 +18,8 @@ import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {AbortError} from '@novel-master/core/common';
 import {AbortRegistryFactory} from '@novel-master/core/factory';
 import {createStorageService} from '@/lib/service/storage/impl/storage.service';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {StorageConfigScreen} from '@/screens/storage/StorageConfigScreen';
 
@@ -45,7 +46,6 @@ const mockRetry = jest.fn();
 const mockExportDatabaseBackup = jest.fn();
 const mockImportDatabaseBackup = jest.fn();
 const mockRunDatabaseMaintenance = jest.fn();
-const mockGetCloudSyncLocalStatus = jest.fn<() => Promise<unknown>>();
 const mockExportMobileLogs = jest.fn();
 
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
@@ -55,22 +55,22 @@ jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
+// 屏幕已切登记表具名取件：registry mock 接 fake-services 槽（spec §10.1），用例内逐槽填替身。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+
 jest.mock('@/lib/service/storage/impl/db-backup.service', () => ({
     createDbBackupService: () => ({exportViaPicker: () => mockExportDatabaseBackup(), importViaPicker: () => mockImportDatabaseBackup()}),
 }));
 
-// 维护成员的实现就在存储服务里：桩打在它的下游（core 维护链、库文件体积采样、仓储）上。
+// 维护成员的实现就在存储服务里：桩打在它的下游（core 维护链、库文件体积采样）上。
 jest.mock('@novel-master/core/service/maintenance', () => ({
     MaintenanceService: {storageStats: async () => ({reclaimableBytes: 1024}), runMaintenance: (...args: unknown[]) => mockRunDatabaseMaintenance(...args)},
 }));
 jest.mock('@/lib/infra/db/db-file-path', () => ({MobileDatabaseFilePath: {resolve: async () => '/db/novel_master'}}));
-jest.mock('@/lib/repository/repositories', () => ({Repositories: {get: () => ({fileIo: {blobFs: () => ({stat: async () => ({size: '2048'})})}})}}));
 
-jest.mock('@/lib/service/storage/impl/log-export', () => ({LogExport: {export: () => mockExportMobileLogs()}}));
-
-jest.mock('@/lib/service/cloud-sync/impl/cloud-sync-config.service', () => ({
-    createCloudSyncConfigStore: () => ({getLocalStatus: () => mockGetCloudSyncLocalStatus()}),
-}));
+jest.mock('@/lib/service/storage/impl/log-export', () => ({createLogExport: () => ({export: () => mockExportMobileLogs()})}));
 
 jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({retry: mockRetry}),
@@ -98,21 +98,16 @@ beforeEach(() => {
     // afterEach 的 restoreAllMocks 会还原 spy，逐用例重新挂。
     spyAbort = jest.spyOn(abortRegistry, 'abort');
     mockAppConfirm.mockResolvedValue(null);
-    Services.provide({
-        storage: createStorageService({conn: {}, abortRegistry, kkv: {}, secretStore: {}} as never),
-        cloudSync: {config: {getLocalStatus: () => mockGetCloudSyncLocalStatus()}},
-        // agentActivity 窄口（service-set.port 的 isActive/subscribe）：agent 不活跃替身，
-        // 与片6 收编前 @/lib/manager/agent-activity 的直引 mock 同形状。
-        agentActivity: {isActive: () => false, subscribe: () => () => undefined},
-    } as never);
-    mockGetCloudSyncLocalStatus.mockResolvedValue({
-        ok: true,
-        value: {configured: false},
-    });
+    // 屏幕消费的两个槽按名填替身：storage 装真实存储服务（取消走真实 AbortRegistry），
+    // 库文件体积采样经字面量假 fileIoRepo（服务实现已改 deps 现取，不再过 Repositories）。
+    fakeServices('storage', createStorageService({conn: {}, abortRegistry, fileIoRepo: {blobFs: () => ({stat: async () => ({size: '2048'})})}} as never));
+    // agentActivity 窄口（service-set.port 的 isActive/subscribe）：agent 不活跃替身，
+    // 与片6 收编前 @/lib/manager/agent-activity 的直引 mock 同形状。
+    fakeServices('agentActivity', {isActive: () => false, subscribe: () => () => undefined});
 });
 
 afterEach(() => {
-    Services.provide(null);
+    resetFakeServices();
     jest.restoreAllMocks();
 });
 
@@ -146,7 +141,7 @@ describe('StorageConfigScreen 长任务取消入口 — Step 14', () => {
                     rejectExport = reject;
                 }),
         );
-        const spyCancelBackup = jest.spyOn(Services.get().storage, 'cancelBackup');
+        const spyCancelBackup = jest.spyOn(Services.get('storage'), 'cancelBackup');
 
         const renderer = renderScreen();
         // 备份未在途：没有取消行。

@@ -84,12 +84,12 @@ const mockRuntime: Record<string, any> = {};
 // 片5：面板链不再走 useRuntime（已退役），runtime 改经 RuntimeHolder 注入
 // （installMockRuntime 里 set，holder 持同一 mockRuntime 对象）。
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
-jest.mock('../src/lib/service/projects/impl/project-composer-status.service', () => {
-    const legacy = {
-    projectComposerStatusForSession: jest.fn(async () => []),
-};
-    return {...legacy, ProjectComposerStatusService: {forSession: legacy.projectComposerStatusForSession}};
-});
+// 树内 composer 控制器已切 registry 取件（Services.get('projectComposerStatus')）：
+// Services.get 接 fake-services 槽，投影给静默桩（spec §10.4）。
+jest.mock('../src/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+require('../test-utils/fake-services').fakeServices('projectComposerStatus', {forSession: jest.fn(async () => [])});
 jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
 }));

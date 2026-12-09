@@ -27,6 +27,7 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
+import {fakeServices} from '../test-utils/fake-services';
 
 const mockGetSummary = jest.fn();
 const mockGetDailyBuckets = jest.fn();
@@ -90,6 +91,16 @@ jest.mock('@/lib/service/services', () => ({
         },
     },
 }));
+
+// 统计屏已切 registry 取件（Services.get('usageStats')/get('providers')）：测试按槽给替身
+// （spec §10.1）；旧 services mock 保留给未切换的入口页 ProfileTabScreen（双 mock 并存，spec §10.4）。
+// 槽值是固定引用（模块级初始化一次），与上方 mockEntryServices 的稳定引用要求一致。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+
+fakeServices('usageStats', {service: mockRuntime.usageStats});
+fakeServices('providers', {...mockRuntime, modelLabel: mockEntryExtras.modelLabel});
 
 jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),

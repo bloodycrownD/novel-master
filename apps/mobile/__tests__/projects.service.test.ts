@@ -21,39 +21,48 @@ function deferred<T>() {
 const {
     createProjectsService,
 } = require('@/lib/service/projects/impl/projects.service');
+const {
+    createProjectRepository,
+} = require('@/lib/repository/impl/project.repository');
 
 function makeDeps(): Deps {
+    const projects = {
+        list: jest.fn(async () => []),
+        get: jest.fn(),
+        create: jest.fn(),
+        rename: jest.fn(),
+        delete: jest.fn(async () => ({ok: true, value: undefined})),
+        copy: jest.fn(async () => ({
+            ok: true,
+            value: {id: 'copy', name: 'P (copy)'},
+        })),
+    };
+    const sessions = {
+        // 复刻 core：listByProject 只返回顶层会话，子会话要经 listByParentSession 展开。
+        listByProject: jest.fn(async (projectId: string) => ({
+            ok: true,
+            value:
+                projectId === 'p1'
+                    ? [{id: 'p1s1'}, {id: 'p1s2'}]
+                    : [{id: 'p2s1'}],
+        })),
+        listByParentSession: jest.fn(async (parentSessionId: string) => ({
+            ok: true,
+            value: parentSessionId === 'p1s1' ? [{id: 'p1s1c1'}] : [],
+        })),
+    };
     return {
-        projects: {
-            list: jest.fn(async () => []),
-            get: jest.fn(),
-            create: jest.fn(),
-            rename: jest.fn(),
-            delete: jest.fn(async () => ({ok: true, value: undefined})),
-            copy: jest.fn(async () => ({
-                ok: true,
-                value: {id: 'copy', name: 'P (copy)'},
-            })),
-        },
-        sessions: {
-            // 复刻 core：listByProject 只返回顶层会话，子会话要经 listByParentSession 展开。
-            listByProject: jest.fn(async (projectId: string) => ({
-                ok: true,
-                value:
-                    projectId === 'p1'
-                        ? [{id: 'p1s1'}, {id: 'p1s2'}]
-                        : [{id: 'p2s1'}],
-            })),
-            listByParentSession: jest.fn(async (parentSessionId: string) => ({
-                ok: true,
-                value: parentSessionId === 'p1s1' ? [{id: 'p1s1c1'}] : [],
-            })),
-        },
+        // 真仓储工厂包 core 假件：delete→markDeleted / listSessions→listByProject 的
+        // 适配形态与服务内实际消费面一致（core 假件上的断言原样保留）。
+        projectRepo: createProjectRepository(projects as never, sessions as never),
+        projects,
+        sessions,
         forgetSession: jest.fn(),
     } as unknown as Deps;
 }
 
 type Deps = {
+    projectRepo: unknown;
     projects: Record<
         | 'list'
         | 'get'
@@ -63,6 +72,7 @@ type Deps = {
         | 'copy',
         jest.Mock
     >;
+    /** core 会话假件（经真仓储工厂包进 projectRepo；子会话展开用例直接操纵它）。 */
     sessions: Record<'listByProject' | 'listByParentSession', jest.Mock>;
     forgetSession: jest.Mock;
 };

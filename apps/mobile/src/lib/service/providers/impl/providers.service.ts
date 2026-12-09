@@ -11,11 +11,11 @@ import type {ProvidersService, ProvidersServiceDeps} from '../port/providers.por
 export function createProvidersService(deps: ProvidersServiceDeps): ProvidersService {
     return {
         providers: {
-            list: () => deps.providers.list(),
-            get: id => deps.providers.get(id),
-            create: input => deps.providers.create(input),
-            edit: (id, patch) => deps.providers.edit(id, patch),
-            delete: id => deps.providers.delete(id),
+            list: () => deps.coreProviders.list(),
+            get: id => deps.coreProviders.get(id),
+            create: input => deps.coreProviders.create(input),
+            edit: (id, patch) => deps.coreProviders.edit(id, patch),
+            delete: id => deps.coreProviders.delete(id),
         },
         providerModels: {
             fetch: (providerId, scope) => deps.providerModels.fetch(providerId, scope),
@@ -44,6 +44,7 @@ export function createProvidersService(deps: ProvidersServiceDeps): ProvidersSer
             getSessionAgentConfig: id => deps.sessions.getSessionAgentConfig(id),
             updateSessionAgentConfig: (id, patch) => deps.sessions.updateSessionAgentConfig(id, patch),
         },
-        modelLabelText: async (savedModelId: string) => (await ModelDisplayLabel.resolve(deps, savedModelId)).label,
+        // 撞名键转接（spec §3.2 chatSessionsApi 先例）：ModelDisplayLabel 参数保持 {providers, providerModels} 成员名（useChatTabScope / chat-agent-meta 同款调用面），实现侧由 coreProviders 映射
+        modelLabelText: async (savedModelId: string) => (await ModelDisplayLabel.resolve({providers: deps.coreProviders, providerModels: deps.providerModels}, savedModelId)).label,
     };
 }

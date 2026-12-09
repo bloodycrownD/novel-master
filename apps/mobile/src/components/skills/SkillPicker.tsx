@@ -17,7 +17,7 @@ import {
     PickerListModal,
     type PickerListLoadResult,
 } from '@/ui/dialog/PickerListModal';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import {coreT} from '@/lib/utils/i18n/core';
 
 type SkillPickerProps = {
@@ -40,7 +40,7 @@ export function SkillPicker({
     const load = useCallback(async (): Promise<
         Result<PickerListLoadResult<EffectiveSkill>, AppError>
     > => {
-        const list = await Services.get().skills.service().effectiveSkills(projectId);
+        const list = await Services.get('skills').service().effectiveSkills(projectId);
         if (!list.ok) return Result.err(list.error);
         return Result.ok({rows: list.value.filter(s => s.valid)});
     }, [projectId]);

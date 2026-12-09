@@ -8,9 +8,14 @@ import type {VfsImportFormat, VfsImportOutcome, VfsIoService} from '@novel-maste
 /** `pickImportBytes` 的产物：字节 + 原件名（单文件格式落库为 relativePath）。 */
 export type PickedImportBytes = {readonly bytes: Uint8Array; readonly fileName: string};
 
-/** `importBytes` 的参数：依赖（io）与语义参数收口成对象。 */
+/** vfsIoRepo 行的懒解析依赖（成员名 = 登记表条目名，spec §3.2 vfsIoRepo 行）：方法体 deps.X 现取，换代由 install 清行缓存兜底。 */
+export interface VfsIoRepositoryDeps {
+    /** core VFS IO 工厂：importBytes / exportBytes 每次调用现建实例（镜像 runtime.vfsIo()）。 */
+    readonly vfsIo: () => VfsIoService;
+}
+
+/** `importBytes` 的参数：语义参数收口成对象（io 经 deps 现取，不再随参携带）。 */
 export type ImportBytesParams = {
-    readonly io: VfsIoService;
     readonly format: VfsImportFormat;
     /** 目标目录（树内绝对路径）；空串按根目录 `/` 处理。 */
     readonly targetDir: string;
@@ -20,9 +25,8 @@ export type ImportBytesParams = {
     readonly confirmed: boolean;
 };
 
-/** `exportBytes` 的参数。 */
+/** `exportBytes` 的参数（io 经 deps 现取，不再随参携带）。 */
 export type ExportBytesParams = {
-    readonly io: VfsIoService;
     readonly format: 'zip' | 'file';
     /** zip = 目录绝对路径，file = 文件绝对路径；paths 非空时是包内相对路径的基准目录（当前目录）。 */
     readonly path: string;

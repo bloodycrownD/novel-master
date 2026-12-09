@@ -70,11 +70,11 @@ let mockRouteParams: {projectId: string; sessionId: string} = {
     sessionId: 's1',
 };
 
-// 片5：屏幕不再走 useRuntime（已退役），runtime 改经 RuntimeHolder 注入——
-// SessionsApi / MessagesService 的薄委托从 holder 取到同一 mockRuntime，
-// 上面的 sessions/state 断言面不变。
-import {RuntimeHolder} from '@/lib/service/runtime-holder';
-RuntimeHolder.set(mockRuntime as Parameters<typeof RuntimeHolder.set>[0]);
+// 树内组件已切 registry 取件（spec §10.4）：Services.get 接 fake-services 槽；
+// 屏幕读的 chatSessionsApi 槽在 mockLoadChatAgentMeta 声明后填替身。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
@@ -118,6 +118,16 @@ jest.mock('@/lib/errors/toast-message', () => {
 });
 
 const mockLoadChatAgentMeta = jest.fn();
+// chatSessionsApi 槽替身：get/rename/loadAgentMeta 与旧 RuntimeHolder 注入的
+// 同一组 jest.fn，断言面不变（spec §10.4）。
+const mockChatSessionsApi = {
+    get: mockSessionsGet,
+    rename: mockSessionsRename,
+    loadAgentMeta: mockLoadChatAgentMeta,
+};
+
+import {fakeServices} from '../test-utils/fake-services';
+fakeServices('chatSessionsApi', mockChatSessionsApi);
 // isAgentLocked / isModelLocked / isAgentDeleted 的 mock 跟真实逻辑保持一致：
 // agent 卡仅 meta 未加载时锁（none 态放开为待重选）；model 卡 none 态仍锁。
 jest.mock('@/lib/logic/chat/chat-agent-meta', () => {

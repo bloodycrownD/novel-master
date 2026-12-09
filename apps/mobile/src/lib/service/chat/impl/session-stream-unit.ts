@@ -58,7 +58,7 @@ import {StreamWireQueue} from '../../../logic/chat/stream-wire-queue';
 import {StreamApplyBuffer} from '../../../logic/chat/stream-apply-buffer';
 import {SessionViewCache} from '../../../logic/chat/chat-session-view-cache';
 import {MessagePaging} from '../../../logic/chat/message-paging';
-import type {SessionStreamMessageProjection, SessionStreamMessageStatus, SessionStreamRunSettledStatus, SessionStreamToolView, SessionStreamUnitControlMessage, SessionStreamUnitMetrics, SessionStreamUnitSettledStatus, SessionStreamUnitStatus, SessionStreamUnitStreamPayload, SessionStreamUnitTokenSource, SessionStreamUnitView, SessionStreamWebviewHandle} from '../port/session-stream-unit-manager.port';
+import type {SessionStreamMessageProjection, SessionStreamMessageStatus, SessionStreamRunSettledStatus, SessionStreamToolView, SessionStreamUnitControlMessage, SessionStreamUnitMetrics, SessionStreamUnitStatus, SessionStreamUnitStreamPayload, SessionStreamUnitTokenSource, SessionStreamUnitView, SessionStreamWebviewHandle} from '../port/session-stream-unit-manager.port';
 
 /** 单元侧日志 scope（detail 只放 id/status/err，正文永不进日志）。 */
 const log = LogFactory.create('chat.stream-unit');
@@ -1489,19 +1489,9 @@ export class SessionStreamUnit {
     }
 }
 
-// nm-style: keep-namespace — 与上方 class SessionStreamUnit 同名合并：isSettled
-// 作为类的静态方法经合并生效（调用方 `SessionStreamUnit.isSettled(...)`），
-// type-guard 依赖本文件 import 的 SessionStreamUnitSettledStatus（随迁在
-// port），合并形态保留。
-export namespace SessionStreamUnit {
-    /** 状态是否为终态（settled 单元不阻塞同会话新 run，仅占 LRU 槽位）。 */
-    // prettier-ignore
-    export function isSettled(status: SessionStreamUnitStatus): status is SessionStreamUnitSettledStatus {
-        return (
-            status === 'interrupted' || status === 'finished' || status === 'failed'
-        );
-    }
-}
+// isSettled 已搬 lib/logic/chat/stream-unit-status（spec service-composition §5.2
+// / 裁决 7：域出口不转出实现值，纯判定归纯函数区）——调用方
+// `StreamUnitStatus.isSettled(...)`（@/lib/logic/chat/stream-unit-status）。
 
 /** 记录 text/thinking/tools 是否全空（空记录不进入流式行投影）。 */
 function isStreamRecordEmpty(record: StreamStepRecord): boolean {

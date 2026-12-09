@@ -12,13 +12,16 @@ import type {ProviderListItem, ProviderModelService, ProviderService} from '@nov
 import type {SavedModel} from '@novel-master/core/model/provider';
 import type {SessionService} from '@novel-master/core/service/chat';
 import type {AgentMode} from '@/lib/model/agents/agent-editor-form';
+import type {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
 
+/** 工厂依赖：成员名 = 登记表条目名（spec service-composition §2.2 / §3.2 agents 行），YAML 导入导出经共享 manager 注入。 */
 export interface AgentsServiceDeps {
-    readonly registry: AgentRegistryService;
+    readonly agentRegistry: AgentRegistryService;
     readonly state: PersistentState;
     readonly sessions: SessionService;
-    readonly providers: ProviderService;
+    readonly coreProviders: ProviderService;
     readonly providerModels: ProviderModelService;
+    readonly yamlDocumentManager: YamlDocumentManager;
 }
 
 // 窄句柄类型只在本文件与 impl 体内标注引用（消费方一律经 AgentsService / ServiceSet 取形状），不进页面 import 面。

@@ -20,7 +20,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/lib/utils/i18n/core';
 import {settingsTranslator} from '@/lib/utils/i18n/settings';
 import {useNovelMaster} from '@/components/app/novel-master-context';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import {AppConfirm} from '@/lib/app-confirm';
 
 type BackupTask = 'export' | 'import';
@@ -43,7 +43,7 @@ export function StorageConfigScreen() {
     const [dbReclaimBytes, setDbReclaimBytes] = useState<number | null>(null);
 
     const refreshMaintenanceStats = useCallback(async () => {
-        const stats = await Services.get().storage.maintenance.getStats();
+        const stats = await Services.get('storage').maintenance.getStats();
         // 统计仅用于展示（Agent 运行中会被守卫拒绝），失败静默占位；
         // 平台异常仍走 reject，由外层调用方的 .catch 收口。
         setDbFileBytes(stats.ok ? stats.value.fileBytes : null);
@@ -57,7 +57,7 @@ export function StorageConfigScreen() {
             return;
         }
         setBackupCancelling(true);
-        Services.get().storage.cancelBackup();
+        Services.get('storage').cancelBackup();
     }, [backupBusy, backupCancelling]);
 
     // `null → "—"` 是 UI 空值文案，留在调用侧；`Math.max(0, …)` 是历史口径
@@ -65,8 +65,8 @@ export function StorageConfigScreen() {
     const formatStorageBytes = (bytes: number | null): string => (bytes == null ? '—' : Number.formatBytes(Math.max(0, bytes), STORAGE_BYTES));
 
     useEffect(() => {
-        setAgentActive(Services.get().agentActivity.isActive());
-        return Services.get().agentActivity.subscribe(setAgentActive);
+        setAgentActive(Services.get('agentActivity').isActive());
+        return Services.get('agentActivity').subscribe(setAgentActive);
     }, []);
 
     // 刷新单通道：只挂 useFocusEffect（依赖 refreshMaintenanceStats）。
@@ -112,7 +112,7 @@ export function StorageConfigScreen() {
                                 return;
                             }
                             setDbBusy(true);
-                            Services.get().storage.maintenance.run()
+                            Services.get('storage').maintenance.run()
                                 .then(result => {
                                     if (!result.ok) {
                                         showToast(ToastMessage.toast(coreT({key: "ui.common.cleanup_failed"}), result.error), {kind: 'error'});
@@ -141,7 +141,7 @@ export function StorageConfigScreen() {
                         setDbBusy(true);
                         setBackupBusy('export');
                         setBackupCancelling(false);
-                        Services.get().storage.backup.exportViaPicker()
+                        Services.get('storage').backup.exportViaPicker()
                             .then(result => {
                                 if (result.ok && result.value === 'saved') {
                                     showToast(coreT({key: "ui.storage.export_db_done"}), {kind: 'success'});
@@ -172,7 +172,7 @@ export function StorageConfigScreen() {
                             return;
                         }
                         setDbBusy(true);
-                        Services.get().storage.logExport.export()
+                        Services.get('storage').logExport.export()
                             .then(result => {
                                 if (result === 'saved') {
                                     showToast(coreT({key: "ui.storage.logs_exported"}), {kind: 'success'});
@@ -199,7 +199,7 @@ export function StorageConfigScreen() {
                             setDbBusy(true);
                             setBackupBusy('import');
                             setBackupCancelling(false);
-                            Services.get().storage.backup.importViaPicker(retry)
+                            Services.get('storage').backup.importViaPicker(retry)
                                 .then(result => {
                                     if (!result.ok) {
                                         showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), result.error), {kind: 'error'});

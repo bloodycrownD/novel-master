@@ -38,13 +38,11 @@ import type {ChatConversationWebViewHandle} from '@/components/chat/ChatConversa
 import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
 import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {FilesService} from '@/lib/service/files/impl/files.service';
-import {MessagesService} from '@/lib/service/chat/impl/messages.service';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import {ChatLinkNav} from '@/lib/logic/chat/chat-link-nav';
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
-import type {SessionStreamUnitView} from '@/lib/service/chat/port/session-stream-unit-manager.port';
+import type {SessionStreamUnitManager, SessionStreamUnitView} from '@/lib/service/chat';
 import {SessionStreamWebviewAdapter} from '@/lib/logic/chat/session-stream-webview-adapter';
 import {EMPTY_STREAM_ROW_IDS, TranscriptStreamProjection} from '@/lib/logic/chat/transcript-stream-projection';
 import {coreT} from '@/lib/utils/i18n/core';
@@ -56,7 +54,7 @@ type ScreenRoute = RouteProp<RootStackParamList, 'SubagentSessionView'>;
 const SUBAGENT_HANDLE_ID = 'subagent-transcript';
 
 /** 子会话首屏消息装载：有单元走单元管线回源（force 防首轮缓存复用旧内容），无单元走本地 listBySession 兜底；失败 toast 空面。 */
-async function loadSubagentMessages(sessionId: string | undefined, manager: ReturnType<typeof MessagesService.streamUnits>, showToast: ToastContextValue['showToast']): Promise<readonly ChatMessageData[]> {
+async function loadSubagentMessages(sessionId: string | undefined, manager: SessionStreamUnitManager, showToast: ToastContextValue['showToast']): Promise<readonly ChatMessageData[]> {
     if (sessionId == null) {
         return [];
     }
@@ -76,7 +74,7 @@ async function loadSubagentMessages(sessionId: string | undefined, manager: Retu
         }
     }
     try {
-        const read = await MessagesService.listBySession(sessionId);
+        const read = await Services.get('chatMessages').listBySession(sessionId);
         // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch toast 空面收口（React 回调，调用方改不动）
         if (read.kind === 'failed') throw read.error;
         // 未注入 hooks：中断分支不可达；真出现时按「本次不采纳」保留空面。
@@ -93,7 +91,7 @@ export function SubagentSessionScreen() {
     const navigation = useNavigation();
     const route = useRoute<ScreenRoute>();
     const {sessionId, projectId, parentSessionId} = route.params;
-    const manager = MessagesService.streamUnits();
+    const manager = Services.get('chatMessages').streamUnits();
 
     const [messages, setMessages] = useState<readonly ChatMessageData[]>([]);
     const [initialLoading, setInitialLoading] = useState(true);
@@ -135,7 +133,7 @@ export function SubagentSessionScreen() {
 
     // 继承主会话的富文本偏好（chatConfig 服务：同键同默认，Repositories 盲口随片5 清零）
     useEffect(() => {
-        Services.get().chatConfig.richText.read().then(setRichTextEnabled).catch(() => undefined);
+        Services.get('chatConfig').richText.read().then(setRichTextEnabled).catch(() => undefined);
     }, []);
 
     // ===== webview 句柄 attach（ready 后挂进单元——注入/流式推送的落点） =====
@@ -195,7 +193,7 @@ export function SubagentSessionScreen() {
     const onLinkClick = useCallback(
         (href: string) => {
             void ChatLinkNav.resolveChatLinkIntent(href, {
-                vfs: FilesService.sessionVfs(),
+                vfs: Services.get('files').sessionVfs(),
                 sessionRoot: VfsRoots.sessionWorkplace(projectId, parentSessionId),
                 projectRoot: VfsRoots.projectWorkplace(projectId),
             }).then(

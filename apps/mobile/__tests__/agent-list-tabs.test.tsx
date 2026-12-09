@@ -47,9 +47,15 @@ jest.mock('@/components/context/HeaderContext', () => ({
 }));
 jest.mock('@/ui/dialog/TextPromptModal', () => ({TextPromptModal: () => null}));
 
-jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({agents: {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}}, providers: {modelLabelText: jest.fn().mockResolvedValue('gpt-4')}})},
+// 树内组件已切 registry 取件（spec §10.4）：Services.get 接 fake-services 槽，beforeEach 里 fakeServices 逐槽填替身。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
+
+const mockAgentsService = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}};
+const mockProvidersService = {modelLabelText: jest.fn().mockResolvedValue('gpt-4')};
+
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
 import {AgentList} from '@/components/agents/AgentList';
 import {createAgentsService} from '@/lib/service/agents/impl/agents.service';
@@ -118,6 +124,9 @@ async function renderAgentList(onCreate?: (tab: 'primary' | 'subagent') => void)
 describe('AgentList tabs (T-M1/T-M2/T-M3)', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        resetFakeServices();
+        fakeServices('agents', mockAgentsService);
+        fakeServices('providers', mockProvidersService);
         headerOverrides.length = 0;
     });
 
@@ -244,7 +253,7 @@ describe('AgentList tabs (T-M1/T-M2/T-M3)', () => {
 describe('createBlankAgent mode 落库（T-M2）', () => {
     it('mode 传入时写进 upsert 定义；不传维持现行为（无 mode 字段）', async () => {
         const upsert = jest.fn(async () => ({ok: true, value: undefined}));
-        const runtime = {registry: {listAgentIds: jest.fn().mockResolvedValue([]), get: jest.fn(), upsert}} as never;
+        const runtime = {agentRegistry: {listAgentIds: jest.fn().mockResolvedValue([]), get: jest.fn(), upsert}, yamlDocumentManager: {exportWithDialog: jest.fn(), importWithDialog: jest.fn()}} as never;
 
         const agents = createAgentsService(runtime);
         await agents.createBlank('subagent', 'agent-x');

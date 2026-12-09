@@ -10,22 +10,41 @@
 import {AssertionError} from '@novel-master/core/common';
 import {agentActivity} from '@/lib/manager/agent-activity';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
-import {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
+import {createYamlDocumentManager} from '@/lib/manager/yaml-document.manager';
 import type {MobileRuntimeCore} from '@/lib/manager/runtime.port';
-import {AppearancePrefRepository} from '@/lib/repository/impl/appearance-pref.repository';
+import {createAppearancePrefRepository} from '@/lib/repository/impl/appearance-pref.repository';
 import {DocumentIo} from '@/lib/repository/impl/document-io.repository';
 import {createProjectRepository} from '@/lib/repository/impl/project.repository';
 import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository';
 import {createSessionRepository} from '@/lib/repository/impl/session.repository';
 import {UiPrefRepository} from '@/lib/repository/impl/ui-pref.repository';
-import {VfsIoRepository} from '@/lib/repository/impl/vfs-io.repository';
-import {VfsRepository} from '@/lib/repository/impl/vfs.repository';
+import {createVfsIoRepository} from '@/lib/repository/impl/vfs-io.repository';
+import {createVfsRepository} from '@/lib/repository/impl/vfs.repository';
+import {createAgentRunService} from './agents/impl/agent-run.service';
 import {createAgentsService} from './agents/impl/agents.service';
+import type {AgentRunServiceDeps} from './agents/port/agent-run.port';
 import {createAppearanceService} from './appearance/impl/appearance.service';
+import {AnnotateDraftService} from './chat/impl/annotate-draft.service';
+import {createChatPromptTokens, createPreciseUpgrade} from './chat/impl/chat-prompt-tokens.service';
+import {createChatTranscriptEngine} from './chat/impl/chat-transcript-engine.service';
+import {createManualCompaction} from './chat/impl/manual-compaction.service';
+import {createMessageRollback} from './chat/impl/message-rollback.service';
+import {createMessagesService} from './chat/impl/messages.service';
+import {createPromptPreview} from './chat/impl/prompt-preview.service';
+import {createSessionLifecycle} from './chat/impl/session-lifecycle.service';
+import {createSessionPromptInput} from './chat/impl/session-prompt-input.service';
+import {createSessionsApi} from './chat/impl/sessions-api.service';
+import {createSessionsService} from './chat/impl/sessions.service';
 import {createChatConfigService} from './chat-config/impl/chat-config.service';
 import {createCloudSyncService} from './cloud-sync/impl/cloud-sync.service';
+import {createFileHistoryService} from './files/impl/file-history.service';
+import {createFilesService} from './files/impl/files.service';
+import {createVfsMarkdownPreview} from './files/impl/vfs-markdown-preview-engine.service';
 import {createMcpService} from './mcp/impl/mcp.service';
+import {ProjectComposerStatusService} from './projects/impl/project-composer-status.service';
+import {createProjectsService} from './projects/impl/projects.service';
 import {createProvidersService} from './providers/impl/providers.service';
+import {createScopeService} from './scope/impl/scope.service';
 import {createSearchService} from './search/impl/search.service';
 import type {ServiceRows, ServiceSet} from './service-set.port';
 import {createSkillsService} from './skills/impl/skills.service';
@@ -34,6 +53,11 @@ import {createDbBackupService} from './storage/impl/db-backup.service';
 import {createStorageService} from './storage/impl/storage.service';
 import {createUpdatesService} from './updates/impl/updates.service';
 import {createUsageStatsService} from './usage-stats/impl/usage-stats.service';
+import {createUserVfsTurnManager} from './vfs/impl/user-vfs-turn.service';
+import {createVfsEntryManager} from './vfs/impl/vfs-entry.service';
+import {createVfsListManager} from './vfs/impl/vfs-list.service';
+import {createVfsRepositoryApi} from './vfs/impl/vfs-repository.service';
+import {createWorkplaceBlock} from './vfs/impl/workplace-block.service';
 
 /** 底层条目：install 整体重灌，读法先于行缓存（条目优先）。 */
 const entries = new Map<string, unknown>();
@@ -85,35 +109,104 @@ const accessor: ServiceAccessor = Object.assign(
     },
 );
 
-/** 行表：行体一律以 spec §3.2 行表为准；当前 = C1 首批 24 行（§3.3 点名清单，全部「现成员名 + get 现取」的中间态，W1-W4 换最终态 pick）。 */
+/** agentRun 行的 deps 懒载体映射（spec §3.2 agentRun 行）：键名照核心包 AgentTurnDeps
+ *  （§16.2-7 不改 core 键名），撞名键显式映射 skills←coreSkills、mcp←coreMcp；全成员
+ *  列进字面量、satisfies 防漏键（§14.9 人工键映射核销四处之一）。 */
+const AGENT_RUN_SLICE_ENTRIES = {
+    state: 'state',
+    agentAbortRegistry: 'agentAbortRegistry',
+    streamRegistry: 'streamRegistry',
+    agentRegistry: 'agentRegistry',
+    sessions: 'sessions',
+    messages: 'messages',
+    messageCheckpoint: 'messageCheckpoint',
+    modelRequests: 'modelRequests',
+    savedModelRepo: 'savedModelRepo',
+    providerRepo: 'providerRepo',
+    eventBus: 'eventBus',
+    compactionConditionEvaluator: 'compactionConditionEvaluator',
+    sessionKkv: 'sessionKkv',
+    vfs: 'vfs',
+    workplace: 'workplace',
+    skills: 'coreSkills',
+    preferences: 'preferences',
+    searchConfig: 'searchConfig',
+    mcp: 'coreMcp',
+} as const satisfies Record<keyof AgentRunServiceDeps, keyof ServiceSet>;
+
+// nm-style hygiene 对本 helper 报 INLINE_CANDIDATE（1 call / <20 行，keep-local 指令不生效）：
+// 不内联是 spec §3.2 的点名形态（agentRun 行体 `createAgentRunService(lazySlice(get))`），
+// agentTurn 行 C7 真化时复用同一载体，行工厂单行装配纪律也不允许把 defineProperty 循环拆进行体。
+/** 行体懒载体：deps 全成员 defineProperty getter 整体懒解析（行不攥本代快照，不标 ◆ 构造期绑定）。 */
+const lazySlice = (get: ServiceAccessor): AgentRunServiceDeps => {
+    const out = {} as AgentRunServiceDeps;
+    for (const [key, entry] of Object.entries(AGENT_RUN_SLICE_ENTRIES)) Object.defineProperty(out, key, {enumerable: true, get: () => get(entry as keyof ServiceSet)});
+    return out;
+};
+
+/** 行表：行体一律以 spec §3.2 行表为准；当前 = C1 首批 24 行（§3.3 点名清单；appearance/appearancePref/storage/dbBackup/chatConfig/updates/usageStats/smartSortRule 已换最终态 pick，其余仍为「现成员名 + get 现取」中间态，W1-W4 换）。 */
 const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} = {
     // —— C1 首批服务行 ——
-    appearance: get => createAppearanceService({store: get('uiPref')}),
-    chatConfig: get => createChatConfigService({preferences: get('preferences'), compaction: get('compactionConditions'), store: get('uiPref')}),
-    updates: get => createUpdatesService({store: get('uiPref')}),
-    storage: get => createStorageService({conn: get('conn'), abortRegistry: get('abortRegistry'), kkv: get('kkv'), secretStore: get('secretStore')}),
-    agents: get => createAgentsService({registry: get('agentRegistry'), state: get('state'), sessions: get('sessions'), providers: get('coreProviders'), providerModels: get('providerModels')}),
-    cloudSync: get => createCloudSyncService({conn: get('conn'), abortRegistry: get('abortRegistry'), kkv: get('kkv'), secretStore: get('secretStore')}),
-    usageStats: get => createUsageStatsService({usageStats: get('coreUsageStats')}),
-    smartSortRule: get => createSmartSortRuleService({rule: get('coreSmartSortRule')}),
-    providers: get => createProvidersService({providers: get('coreProviders'), providerModels: get('providerModels'), state: get('state'), savedModelRepo: get('savedModelRepo'), sessions: get('sessions')}),
-    search: get => createSearchService({store: get('searchConfig')}),
-    mcp: get => createMcpService({mcp: get('coreMcp'), secretStore: get('secretStore')}),
-    // 撞名键映射：skills←coreSkills；vfsIo 现求值一实例（对齐 service-factory 现状，core import 通道保留）
-    skills: get => createSkillsService({skills: get('coreSkills'), vfs: get('vfs'), vfsIo: get('vfsIo')(), projects: get('projects')}),
+    appearance: get => createAppearanceService(get.pick('appearancePref')),
+    chatConfig: get => createChatConfigService(get.pick('preferences', 'compactionConditions', 'uiPref')),
+    updates: get => createUpdatesService(get.pick('uiPref')),
+    storage: get => createStorageService(get.pick('conn', 'abortRegistry', 'dbBackup', 'fileIoRepo', 'documentIoRepo')),
+    agents: get => createAgentsService(get.pick('agentRegistry', 'state', 'sessions', 'coreProviders', 'providerModels', 'yamlDocumentManager')),
+    cloudSync: get => createCloudSyncService(get.pick('conn', 'abortRegistry', 'kkv', 'secretStore', 'dbBackup')),
+    usageStats: get => createUsageStatsService(get.pick('coreUsageStats')),
+    smartSortRule: get => createSmartSortRuleService(get.pick('coreSmartSortRule', 'yamlDocumentManager')),
+    providers: get => createProvidersService(get.pick('coreProviders', 'providerModels', 'state', 'savedModelRepo', 'sessions')),
+    search: get => createSearchService(get.pick('searchConfig')),
+    mcp: get => createMcpService(get.pick('coreMcp', 'secretStore')),
+    // 撞名键映射：skills←coreSkills；vfsIo 现求值一实例（对齐 service-factory 现状，core import 通道保留）；vfsIoRepo 供 exportZip（io 形参 W4 随仓储行真化收拢，spec §6.2）
+    skills: get => createSkillsService({skills: get('coreSkills'), vfs: get('vfs'), vfsIo: get('vfsIo')(), vfsIoRepo: get('vfsIoRepo'), projects: get('projects')}),
     notifications: () => AgentFinishedNotification,
     agentActivity: () => agentActivity,
-    dbBackup: get => createDbBackupService({conn: get('conn'), abortRegistry: get('abortRegistry')}),
-    yamlDocumentManager: () => YamlDocumentManager,
+    dbBackup: get => createDbBackupService(get.pick('conn', 'abortRegistry', 'fileIoRepo', 'documentIoRepo')),
+    yamlDocumentManager: get => createYamlDocumentManager(get.pick('documentIoRepo', 'fileIoRepo')),
+    // —— chat 域行（W2 批，spec §3.2/§5.2 最终态）——
+    chatMessages: get => createMessagesService(get.pick('messages', 'abortRegistry', 'manualCompaction', 'coreMcp', 'sessionStreamUnitManager')),
+    chatSessionsApi: get => createSessionsApi(get.pick('sessions', 'state', 'agentRegistry', 'coreProviders', 'providerModels')),
+    annotateDraft: () => AnnotateDraftService,
+    // 两行同文件同族（chat-prompt-tokens.service 一次装配闭包互引）；pick 第 9 个
+    // agentRegistry 供 primeModelHint 薄委托的 agent pin 回退（§3.2 行表 v10 漏盘，裁决补入）。
+    chatPromptTokens: get => createChatPromptTokens(get.pick('tokenCounters', 'sessions', 'providerModels', 'sessionKkv', 'abortRegistry', 'messages', 'state', 'sessionPromptInput', 'agentRegistry')),
+    promptUpgrade: get => createPreciseUpgrade(get.pick('tokenCounters', 'sessions', 'providerModels', 'sessionKkv', 'abortRegistry', 'messages', 'state', 'sessionPromptInput', 'agentRegistry')),
+    chatTranscriptEngine: get => createChatTranscriptEngine(get.pick('uiPref')),
+    manualCompaction: get => createManualCompaction(get.pick('abortRegistry', 'compactionConditionEvaluator', 'sessionKkv', 'messages')),
+    messageRollback: get => createMessageRollback(get.pick('sessionFs', 'messageCheckpoint')),
+    promptPreview: get => createPromptPreview(get.pick('coreSkills', 'sessions', 'preferences', 'savedModelRepo', 'providerRepo', 'state', 'agentRegistry', 'sessionPromptInput')),
+    sessionPromptInput: get => createSessionPromptInput(get.pick('messages', 'workplace', 'vfs', 'sessionKkv', 'coreSkills', 'state', 'agentRegistry', 'sessions')),
+    // 构造期绑定行（spec §3.2 ◆ 清单）：spread pick 现值 + forgetSession 闭包现取——换代靠 install 清行缓存
+    sessionLifecycle: get => createSessionLifecycle({...get.pick('sessionRepo', 'sessions', 'notifications'), forgetSession: id => get('sessionStreamUnitManager').forgetSession(id)}),
+    // —— chat/projects/scope/vfs 域行（W3 批，spec §3.2/§5.2 最终态）——
+    // 构造期绑定行（spec §3.2 ◆ 清单）：spread pick 现值 + manager/lifecycle 五闭包调用时现取
+    chatSessions: get => createSessionsService({...get.pick('sessionRepo'), activeSessionIds: () => get('sessionStreamUnitManager').activeSessionIds(), interruptedSessionIds: () => get('sessionStreamUnitManager').interruptedSessionIds(), subscribe: listener => get('sessionStreamUnitManager').subscribe(listener), stop: key => get('sessionStreamUnitManager').stop(key), evict: (targetSessionId, targetProjectId) => get('sessionLifecycle').evict(targetSessionId, targetProjectId)}),
+    chatProjects: get => createProjectsService({...get.pick('projectRepo', 'projects'), forgetSession: id => get('sessionStreamUnitManager').forgetSession(id)}),
+    projectComposerStatus: () => ProjectComposerStatusService,
+    scope: get => createScopeService(get.pick('state', 'projects', 'sessions')),
+    workplaceBlock: get => createWorkplaceBlock(get.pick('sessionKkv', 'projectComposerStatus')),
+    // agentRun 行（C3 真化，spec §3.2）：deps 经 lazySlice 懒载体整体懒解析（撞名键映射见 AGENT_RUN_SLICE_ENTRIES），不标 ◆
+    agentRun: get => createAgentRunService(lazySlice(get)),
+    // —— files 域行（W4 批，spec §3.2/§5.2 最终态）——
+    files: get => createFilesService(get.pick('vfs', 'workplace', 'sessions', 'userVfsTurnManager', 'vfsIoRepo')),
+    fileHistory: get => createFileHistoryService(get.pick('conn')),
+    vfsMarkdownPreview: get => createVfsMarkdownPreview(get.pick('uiPref')),
+    // —— vfs 域行（W4 批，spec §3.2/§5.2 最终态）——
+    vfsApi: get => createVfsRepositoryApi(get.pick('vfsRepo', 'vfsIoRepo')),
+    vfsEntries: get => createVfsEntryManager(get.pick('vfs', 'workplace', 'vfsRepo', 'userVfsTurnManager', 'userVfsTurn')),
+    vfsList: get => createVfsListManager(get.pick('vfs', 'workplace')),
+    userVfsTurnManager: get => createUserVfsTurnManager(get.pick('userVfsTurn', 'projectComposerStatus', 'vfs')),
     // —— C1 首批仓储行 ——
     uiPref: get => UiPrefRepository.create(get('kkv')),
     projectRepo: get => createProjectRepository(get('projects'), get('sessions')),
     sessionRepo: get => createSessionRepository(get('sessions')),
-    vfsRepo: () => VfsRepository,
-    vfsIoRepo: () => VfsIoRepository,
+    // vfs / vfsIo 两行随 W4 收拢换工厂行：vfs、io 形参收进懒 deps（spec §6.2 第 2 处）
+    vfsRepo: get => createVfsRepository(get.pick('vfs', 'sessionKkv', 'workplace')),
+    vfsIoRepo: get => createVfsIoRepository(get.pick('vfsIo')),
     documentIoRepo: () => DocumentIo,
     fileIoRepo: () => RnFileIo,
-    appearancePref: () => AppearancePrefRepository,
+    appearancePref: get => createAppearancePrefRepository(get.pick('uiPref')),
 };
 
 const rowMap = new Map<string, RowFactory>();

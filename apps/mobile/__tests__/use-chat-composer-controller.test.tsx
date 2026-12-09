@@ -17,6 +17,7 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {__setKeyboardHeightForTests} from '../test-utils/react-native-keyboard-controller-mock';
+import {fakeServices} from '../test-utils/fake-services';
 
 jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({top: 0, bottom: 24, left: 0, right: 0}),
@@ -32,13 +33,12 @@ jest.mock('../src/lib/utils/run-timing', () => ({
 }));
 
 const mockProjectComposerStatus = jest.fn(async () => [] as unknown[]);
-jest.mock('../src/lib/service/projects/impl/project-composer-status.service', () => {
-    const legacy = {
-    projectComposerStatusForSession: (...args: unknown[]) =>
-        mockProjectComposerStatus(...(args as [])),
-};
-    return {...legacy, ProjectComposerStatusService: {forSession: legacy.projectComposerStatusForSession}};
-});
+// useChatComposerController 已切 registry 取件（Services.get('projectComposerStatus')）：
+// 测试按槽供替身（spec §10.1）。
+jest.mock('../src/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+fakeServices('projectComposerStatus', {forSession: mockProjectComposerStatus});
 
 // token-ranges 探针：D1 水化优先的验收点是「持久化 ranges 生效时**不**扫描」，
 // 行为断言之外再用调用探针钉一次（spec T-CA2）。

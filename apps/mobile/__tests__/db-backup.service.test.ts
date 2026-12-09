@@ -1,6 +1,8 @@
 import {createDbBackupService} from '@/lib/service/storage/impl/db-backup.service';
 import {AbortRegistryFactory} from '@novel-master/core/factory';
 import {maintenanceBusy} from '@/lib/logic/storage/db-maintenance-busy';
+import {DocumentIo} from '@/lib/repository/impl/document-io.repository';
+import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository';
 
 const mockCheckpoint = jest.fn();
 const mockPauseReopen = jest.fn();
@@ -130,8 +132,9 @@ const emptySnapshot = {
 
 describe('db-backup.service', () => {
     // signal-abort-scope Step 11：export/import 会建 scope 并登记 backup("local")，
-    // 测试桩必须提供泛化 registry。
-    const deps = {conn: liveConn, abortRegistry: AbortRegistryFactory.create()} as never;
+    // 测试桩必须提供泛化 registry。fileIoRepo/documentIoRepo 直传真仓储件（无状态
+    // 函数包），平台库由本文件的 react-native-blob-util 与 documents/picker mock 兜住。
+    const deps = {conn: liveConn, abortRegistry: AbortRegistryFactory.create(), fileIoRepo: RnFileIo, documentIoRepo: DocumentIo} as never;
     const backup = createDbBackupService(deps);
     const onRebootstrap = jest.fn();
 

@@ -6,7 +6,6 @@ import {Result} from '@novel-master/core/common';
 import {SessionViewCache} from '@/lib/logic/chat/chat-session-view-cache';
 import {ChatTranscriptScrollCache} from '@/lib/logic/chat/chat-transcript-scroll-cache';
 import {ProjectLifecycleManager} from '@/lib/manager/project-lifecycle.manager';
-import {RepositoryFactory} from '@/lib/repository/repository-factory';
 import type {ProjectEvictContext} from '@/lib/model/projects/project-ops';
 import type {ProjectsServiceDeps, ProjectsService as ProjectsPort} from '../port/projects.port';
 
@@ -18,7 +17,6 @@ const copyLocks = {copyingIds: new Set<string>()};
 // nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
 /** 侧边栏的唯一出口：页面与 hooks 只调这里。 */
 export function createProjectsService(deps: ProjectsServiceDeps): ProjectsPort {
-    const repo = RepositoryFactory.project(deps.projects, deps.sessions);
     const evictCtx: ProjectEvictContext = {
         forgetSession: deps.forgetSession,
         clearViewCacheByProject: projectId =>
@@ -27,20 +25,21 @@ export function createProjectsService(deps: ProjectsServiceDeps): ProjectsPort {
             ChatTranscriptScrollCache.clearByProject(projectId),
     };
     return {
-        list: () => repo.list(),
-        create: name => repo.create(name),
-        rename: (id, name) => repo.rename(id, name),
-        // nm-style: keep-public — repo 与 evictCtx 是本工厂的私有装配：内联进宿主回调等于
+        list: () => deps.projectRepo.list(),
+        get: id => deps.projects.get(id),
+        create: name => deps.projectRepo.create(name),
+        rename: (id, name) => deps.projectRepo.rename(id, name),
+        // nm-style: keep-public — evictCtx 是本工厂的私有装配：内联进宿主回调等于
         // 让 hook 直接触发 manager 并自建清缓存上下文，绕过 service 分层。
         deleteMany: ids =>
-            ProjectLifecycleManager.deleteFlow(repo, evictCtx, ids),
+            ProjectLifecycleManager.deleteFlow(deps.projectRepo, evictCtx, ids),
         async copy(id) {
             if (copyLocks.copyingIds.has(id)) {
                 return Result.ok('ignored');
             }
             copyLocks.copyingIds.add(id);
             try {
-                const copied = await repo.copy(id);
+                const copied = await deps.projectRepo.copy(id);
                 if (!copied.ok) {
                     return Result.err(copied.error);
                 }

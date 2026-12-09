@@ -28,7 +28,7 @@ export interface UpdatesAboutState {
 }
 
 export interface UpdatesServiceDeps {
-    readonly store: UiPrefStore;
+    readonly uiPref: UiPrefStore;
 }
 
 export interface UpdatesService {

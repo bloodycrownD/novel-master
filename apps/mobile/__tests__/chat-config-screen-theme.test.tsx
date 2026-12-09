@@ -95,23 +95,19 @@ const mockRuntime = {
 
 const mockReadBoolPref = jest.fn();
 const mockWriteBoolPref = jest.fn();
-const mockAppUi = {get: jest.fn(), set: jest.fn()};
+// 富文本 / 消息通知的读写走 chatConfig 的 uiPref 依赖（方法体现取）：mock 打在 store 自己的
+// readBoolPref / writeBoolPref 实例方法上（ui-pref fold 后 UiPrefStore 自带四 helper）。
+const mockAppUi = {get: jest.fn(), set: jest.fn(), readBoolPref: (...args: unknown[]) => mockReadBoolPref(...args), writeBoolPref: (...args: unknown[]) => mockWriteBoolPref(...args)};
 
-jest.mock('@/lib/repository/impl/ui-pref.repository', () => ({
-    UiPrefRepository: {
-        readBoolPref: (...args: unknown[]) => mockReadBoolPref(...args),
-        writeBoolPref: (...args: unknown[]) => mockWriteBoolPref(...args),
-    },
-}));
-
-// 聊天配置经注册表取：core 偏好 / 压缩条件用 mock，富文本 / 消息通知走真实服务 + 上面被 mock 的仓储。
+// 聊天配置经旧 holder 取（ProfileTabScreen 尚未切 registry）：core 偏好 / 压缩条件用 mock，
+// 富文本 / 消息通知走真实服务 + 上面 mockAppUi 上的偏好读写。
 jest.mock('@/lib/service/services', () => ({
     Services: {
         // 取用 时才建服务：jest.mock 工厂在 import 阶段执行，早于上面几个 mock 常量的初始化。
         get: () => ({
             providers: {state: {getCurrentModelId: mockGetCurrentModelId}, modelLabelText: mockModelLabel},
             agents: {currentDisplayLabel: mockCurrentDisplayLabel},
-            chatConfig: jest.requireActual('@/lib/service/chat-config/impl/chat-config.service').createChatConfigService({preferences: mockRuntime.preferences, compaction: mockRuntime.compactionConditions, store: mockAppUi}),
+            chatConfig: jest.requireActual('@/lib/service/chat-config/impl/chat-config.service').createChatConfigService({preferences: mockRuntime.preferences, compactionConditions: mockRuntime.compactionConditions, uiPref: mockAppUi}),
             notifications: {setResidentEnabled: jest.fn().mockResolvedValue(undefined), ensurePermission: jest.fn().mockResolvedValue(true), getPermissionStatus: jest.fn().mockResolvedValue('authorized'), requestPermissionManually: jest.fn().mockResolvedValue('authorized')},
         }),
     },

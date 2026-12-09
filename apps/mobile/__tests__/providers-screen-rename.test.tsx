@@ -37,8 +37,12 @@ const mockEdit = jest.fn();
 const mockList = jest.fn(async () => Result.ok([{id: 'P1', displayName: '网关甲', protocol: 'openai', apiKeyStatus: 'set'}]));
 const mockSavedList = jest.fn(async () => Result.ok([]));
 jest.mock('@/lib/service/services', () => ({Services: {get: () => ({providers: {providers: {list: mockList, edit: mockEdit}, providerModels: {savedList: mockSavedList}}})}}));
+// 屏幕已切 registry 取件（Services.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛；旧 services mock 并存（双 jest.mock）。
+jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
+fakeServices('providers', {providers: {list: mockList, edit: mockEdit}, providerModels: {savedList: mockSavedList}});
 
 import {ProvidersScreen} from '@/screens/providers/ProvidersScreen';
+import {fakeServices} from '../test-utils/fake-services';
 import {coreT} from '@/lib/utils/i18n/core';
 import {treeText, UiHost, openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
 

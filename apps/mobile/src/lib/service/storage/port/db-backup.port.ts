@@ -1,16 +1,20 @@
 /**
  * 数据库备份服务端口：全量 SQLite 数据库导出 / 导入（文件级拷贝 + 服务商表隔离）
- * 的方法面。页面经 `Services.get().storage.backup` 取用；云同步协调器直调底层
- * 路径级导出 / 导入。实现住 `impl/db-backup.service.ts`。
+ * 的方法面。页面经 `Services.get('storage').backup` 取用；云同步经 deps 的
+ * `dbBackup` 成员取用（登记行实例注入，不再跨域引 impl）。实现住 `impl/db-backup.service.ts`。
  */
 import type {AppError, Interrupt, Outcome, Result} from '@novel-master/core/common';
 import type {TdbcConnection} from '@novel-master/core/driver/tdbc';
 import type {AbortRegistry} from '@novel-master/core/model/abort';
+import type {DocumentIoPort} from '@/lib/repository/port/document-io.port';
+import type {FileIoPort} from '@/lib/repository/port/file-io.port';
 
-/** 备份链路依赖的 core 服务：只收它真正用到的两个，不持整个 runtime。 */
+/** 备份链路依赖：连接 + 任务级取消注册表，文件/文档两仓储供 blobFs 与 exportBytes/pickToLocalPath。 */
 export interface DbBackupServiceDeps {
     readonly conn: TdbcConnection;
     readonly abortRegistry: AbortRegistry;
+    readonly fileIoRepo: FileIoPort;
+    readonly documentIoRepo: DocumentIoPort;
 }
 
 /**

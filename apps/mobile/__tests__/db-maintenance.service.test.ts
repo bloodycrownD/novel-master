@@ -16,7 +16,7 @@ import {AbortRegistryFactory} from '@novel-master/core/factory';
 import {createStorageService} from '@/lib/service/storage/impl/storage.service';
 
 // 经存储服务取维护成员（维护实现住在存储服务里，这是它唯一的装配入口）。
-const createDbMaintenanceService = (deps: {conn: unknown; abortRegistry: unknown}) => createStorageService(deps as never).maintenance;
+const createDbMaintenanceService = (deps: {conn: unknown; abortRegistry: unknown; fileIoRepo: unknown}) => createStorageService(deps as never).maintenance;
 
 const mockGetPath = jest.fn();
 const mockStat = jest.fn();
@@ -43,16 +43,6 @@ jest.mock('@/lib/manager/agent-activity', () => ({
     agentActivity: {isActive: () => mockAgentActive()},
 }));
 
-jest.mock('react-native-blob-util', () => ({
-    __esModule: true,
-    default: {
-        fs: {
-            dirs: {CacheDir: '/cache', DatabasesDir: '/db'},
-            stat: (...args: unknown[]) => mockStat(...args),
-        },
-    },
-}));
-
 const STORAGE_STATS = {
     pageSize: 4096,
     pageCount: 100,
@@ -74,7 +64,8 @@ const MAINTENANCE_RESULT = {
 describe('db-maintenance.service', () => {
     // signal-abort-scope Step 11：runDatabaseMaintenance 会建 scope 并登记
     // dbMaintenance("local")，测试桩必须提供泛化 registry。
-    const deps = {conn: liveConn, abortRegistry: AbortRegistryFactory.create()} as never;
+    // 库文件体积采样走字面量假 fileIoRepo（存储服务经 deps 现取，不再过 Repositories）。
+    const deps = {conn: liveConn, abortRegistry: AbortRegistryFactory.create(), fileIoRepo: {blobFs: () => ({stat: (...args: unknown[]) => mockStat(...args)})}} as never;
     const maintenance = createDbMaintenanceService(deps);
 
     beforeEach(() => {

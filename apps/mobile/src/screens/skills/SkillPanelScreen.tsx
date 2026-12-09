@@ -25,7 +25,7 @@ import {PreferenceSwitch} from '@/ui/preference-row/PreferenceSwitch';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {useFocusListReload} from '@/lib/hooks/common/useFocusListReload';
 import {useStackOverrideSetter} from '@/components/context/HeaderContext';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
@@ -52,7 +52,7 @@ export function SkillPanelScreen() {
         setRows: setSkills,
     } = useFocusListReload<EffectiveSkill[]>({
         fetcher: useCallback(async () => {
-            const list = await Services.get().skills.service().effectiveSkills(projectId);
+            const list = await Services.get('skills').service().effectiveSkills(projectId);
             if (!list.ok) {
                 // 与服务层向 NOT_FOUND 语义对齐：技能根目录不存在 = 空列表
                 if (AppErrorOps.is(list.error, 'VFS_NOT_FOUND')) {
@@ -107,7 +107,7 @@ export function SkillPanelScreen() {
             try {
                 // 乐观翻转先行；写库失败回滚——业务失败（Result.err resolve）与 reject 都
                 // 进 catch（核心层失败分支不 throw，不解包就会乐观态滞留）。
-                const r = await Services.get().skills.service().setDisabled({projectId}, skill.name, !nextEnabled);
+                const r = await Services.get('skills').service().setDisabled({projectId}, skill.name, !nextEnabled);
                 if (!r.ok) throw r.error; // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交 catch 回滚 + toast（乐观翻转靠 catch 复位；React 回调，调用方改不动）
             } catch (error) {
                 flip(!nextEnabled);

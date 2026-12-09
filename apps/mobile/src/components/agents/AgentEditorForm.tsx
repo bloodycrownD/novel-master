@@ -19,7 +19,7 @@ import {AgentEditorState, PROMPT_REGION_LABELS} from '@/lib/logic/agents/agent-e
 import {Result, StoredConfigLabels, STORED_CONFIG_LABELS, DefaultAgentDefinition, BuiltinToolProbe} from '@novel-master/core/common';
 
 import {promptEditorOnSavedSlot} from '@/lib/hooks/prompt/prompt-editor-callback';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {AgentDefinition} from '@novel-master/core/model/agent';
@@ -60,7 +60,7 @@ type Props = {
 /** 确认后删除智能体：仅存的一个不可删；删成即退出编辑页，失败 toast。 */
 async function deleteAgentConfirmed(agentId: string, navigation: StackNav, showToast: ToastContextValue['showToast']): Promise<void> {
     try {
-        const {registry} = Services.get().agents;
+        const {registry} = Services.get('agents');
         const ids = await registry.listAgentIds();
         if (ids.length <= 1) {
             showToast(coreT({key: "ui.agent.min_one_agent"}));
@@ -77,7 +77,7 @@ async function deleteAgentConfirmed(agentId: string, navigation: StackNav, showT
 async function overwriteAgentWithDefault(agentId: string, deps: {loadAgent: () => Promise<void>; onSaved?: () => void | Promise<void>; setRecovering: (recovering: boolean) => void; showToast: ToastContextValue['showToast']}): Promise<void> {
     deps.setRecovering(true);
     try {
-        const {registry} = Services.get().agents;
+        const {registry} = Services.get('agents');
         const raw = await registry.getRawWire(agentId);
         const displayName = AgentEditorFormState.agentDisplayNameFromWire(raw, agentId);
         const baseName = displayName.trim() || agentId;
@@ -96,7 +96,7 @@ async function overwriteAgentWithDefault(agentId: string, deps: {loadAgent: () =
 /** 确认后导入 YAML 覆盖当前智能体：成功后重拉表单并 toast，失败 toast 原因。 */
 async function importAgentYamlConfirmed(agentId: string, loadAgent: () => Promise<void>, showToast: ToastContextValue['showToast']): Promise<void> {
     try {
-        const imported = await Services.get().agents.importYaml(agentId);
+        const imported = await Services.get('agents').importYaml(agentId);
         if (!imported.ok) {
             showToast(ToastMessage.toast(coreT({key: "ui.agent.import_yaml_failed"}), imported.error), {kind: 'error'});
             return;
@@ -138,7 +138,7 @@ export function AgentEditorForm(props: Props) {
         displayName,
         recovering,
         setRecovering,
-    } = useAgentEditorFormState(agentId, Services.get().agents, initialDefinition);
+    } = useAgentEditorFormState(agentId, Services.get('agents'), initialDefinition);
 
     useEffect(() => onDirtyChange?.(isDirty), [isDirty, onDirtyChange]);
 
@@ -232,7 +232,7 @@ export function AgentEditorForm(props: Props) {
 
     // nm-style: keep-local — YAML 导入/导出是编辑器的既有附属能力，多行回调 + deps 无法单行
     const handleExportYaml = useCallback(async () => {
-        const exported = await Services.get().agents.exportYaml(agentId);
+        const exported = await Services.get('agents').exportYaml(agentId);
         if (!exported.ok) {
             showToast(ToastMessage.toast(coreT({key: "ui.agent.export_yaml_failed"}), exported.error), {kind: 'error'});
             return;

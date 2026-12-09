@@ -7,9 +7,14 @@ import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
 
 export type VfsMarkdownPreviewEngine = 'rn' | 'webview';
 
+/** vfsMarkdownPreview 行的懒解析依赖（成员名 = 登记表条目名，spec §3.2 vfsMarkdownPreview 行）：read 方法体 deps.uiPref 现取。 */
+export interface VfsMarkdownPreviewEngineServiceDeps {
+    readonly uiPref: UiPrefStore;
+}
+
 export interface VfsMarkdownPreviewEngineService {
     /** 默认引擎（无配置回退）。 */
     default(): VfsMarkdownPreviewEngine;
     /** 读当前引擎偏好（未配置 / 非法值回退默认）。 */
-    read(appUi: UiPrefStore | null | undefined): Promise<VfsMarkdownPreviewEngine>;
+    read(): Promise<VfsMarkdownPreviewEngine>;
 }

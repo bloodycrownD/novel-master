@@ -22,8 +22,7 @@ import {promptEditorOnSavedSlot} from '@/lib/hooks/prompt/prompt-editor-callback
 import {TokenRanges} from '@/lib/logic/chat/token-ranges';
 import {ComposerHighlight} from '@/lib/logic/chat/composer-highlight';
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
-import {MessagesService} from '@/lib/service/chat/impl/messages.service';
-import {SessionsApi} from '@/lib/service/chat/impl/sessions-api.service';
+import {Services} from '@/lib/service/registry';
 import {ChatConversationPanel} from '@/components/chat/ChatConversationPanel';
 import {ChatSubrow} from '@/components/chat/ChatSubrow';
 import {ChatTabNavigationProvider, useChatTabWorkspaceBackState} from '@/components/chat/ChatTabNavigationProvider';
@@ -45,7 +44,7 @@ async function openSessionConversation(session: ChatSession, projectId: string, 
     await setCurrentSession(session.id);
     // 会话切换防闪：view cache 命中即同步采纳进 manager 的 idle 消息面
     // （Step 7 收口：原 hook 的 hydrateFromSessionCache 等价迁移）。
-    MessagesService.streamUnits().hydrateSessionMessages(session.id, projectId);
+    Services.get('chatMessages').streamUnits().hydrateSessionMessages(session.id, projectId);
     ctx.setChatSubview('conversation');
     ctx.setConversationPanel('chat');
 }
@@ -297,7 +296,7 @@ function ChatTabScreenContent() {
             // 预处理），允许下一次水化兜底扫描一次（与旧版本草稿同语义）。
             promptEditorOnSavedSlot.set(text => {
                 const previous = ChatComposerDraft.readState(targetSessionId);
-                SessionsApi.writeComposerDraft(targetSessionId, text, previous.tokenRanges !== undefined ? TokenRanges.remapTokenRanges({prev: previous.text, next: text, ranges: previous.tokenRanges}) : undefined);
+                Services.get('chatSessionsApi').writeComposerDraft(targetSessionId, text, previous.tokenRanges !== undefined ? TokenRanges.remapTokenRanges({prev: previous.text, next: text, ranges: previous.tokenRanges}) : undefined);
                 setDraftRestoreToken(token => token + 1);
             });
             // D10 全屏守卫：进入全屏时的确认胶囊区间随路由带入（与 initialText 同一

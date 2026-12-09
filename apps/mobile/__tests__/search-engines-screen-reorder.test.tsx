@@ -131,7 +131,14 @@ jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({search: mockSearchStore})},
 }));
 
+// 屏幕已切 registry 取件（Services.get('search')）：测试按槽给替身（spec §10.1），读未填槽即抛；旧 services mock 并存（双 jest.mock）。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+fakeServices('search', mockSearchStore);
+
 import {SearchEnginesScreen} from '@/screens/search/SearchEnginesScreen';
+import {fakeServices} from '../test-utils/fake-services';
 
 const CUSTOM_ID = 'custom:abc12345';
 

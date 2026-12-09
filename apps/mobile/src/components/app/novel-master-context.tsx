@@ -8,7 +8,9 @@
  */
 
 import React, {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
-import {MobileScope} from '@/lib/service/scope/impl/scope.service';
+// 新登记表取件（scope 行）：别名引——旧 services holder 的空参 Services.get() 还有
+// 别的域消费，界面壳批次统一转具名时并回同名（service-composition §3.3）。
+import {Services as RegistryServices} from '@/lib/service/registry';
 import {RebootWaiter, type RebootWaiterSlot} from '@/lib/logic/app/reboot-waiter';
 import {SessionsApi} from '@/lib/service/chat/impl/sessions-api.service';
 import {Services} from '@/lib/service/services';
@@ -197,7 +199,7 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
         if (!runtime) {
             return;
         }
-        const loaded = await MobileScope.load(runtime);
+        const loaded = await RegistryServices.get('scope').load();
         // 失败保持现有 scope（错误通道迁移四期：旧通道为无 catch 的 rejection，
         // 同为静默不更新）。
         if (!loaded.ok) {
@@ -235,14 +237,14 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
                     await refreshScope();
                     return;
                 }
-                const target = MobileScope.resolveTapTarget(sessionId, new Set(alive.value.map(session => session.id)));
+                const target = RegistryServices.get('scope').resolveTapTarget(sessionId, new Set(alive.value.map(session => session.id)));
                 if (target == null) {
                     await refreshScope();
                     return;
                 }
                 // 目标有效：持久化 + 直接 setScope 更新 React state
-                // （不在 React 外裸调模块级 MobileScope.setMobileSession——它只写持久层不更新 React scope）。
-                const next = await MobileScope.setMobileSession(rt, projectId, target);
+                // （不在 React 外裸调模块级 scope 服务——它只写持久层不更新 React scope）。
+                const next = await RegistryServices.get('scope').setMobileSession(projectId, target);
                 setScope(next);
             },
         });
@@ -287,7 +289,7 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
             if (!runtime) {
                 return;
             }
-            const next = await MobileScope.setMobileProject(runtime, projectId);
+            const next = await RegistryServices.get('scope').setMobileProject(projectId);
             // 失败保持现有 scope（错误通道迁移四期：旧通道为无 catch 的 rejection，
             // 同为静默不更新）。
             if (!next.ok) {
@@ -303,7 +305,7 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
             if (!runtime || scope.projectId == null) {
                 return;
             }
-            const next = await MobileScope.setMobileSession(runtime, scope.projectId, sessionId);
+            const next = await RegistryServices.get('scope').setMobileSession(scope.projectId, sessionId);
             setScope(next);
         },
         [runtime, scope.projectId],

@@ -59,15 +59,18 @@ const mockRuntime = {
 
 const mockAppUi = {get: jest.fn(), set: jest.fn()};
 
-// 聊天配置经注册表取：core 偏好 / 压缩条件用 mock，走真实服务。
-jest.mock('@/lib/service/services', () => ({
-    Services: {
-        // 取用时才建服务：jest.mock 工厂在 import 阶段执行，早于上面几个 mock 常量的初始化。
-        get: () => ({
-            chatConfig: jest.requireActual('@/lib/service/chat-config/impl/chat-config.service').createChatConfigService({preferences: mockRuntime.preferences, compaction: mockRuntime.compactionConditions, store: mockAppUi}),
-        }),
-    },
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
+
+// ChatConfigScreen 已切 registry 取件（Services.get('chatConfig')）：测试按槽给替身
+// （spec §10.1），读未填槽即抛；槽里装真实服务，core 偏好 / 压缩条件用上面的 mock。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
+
+/** 用当前 mock 装配真实 chatConfig 服务（每次 beforeEach 重装槽，吃到最新 mock 值）。 */
+function buildChatConfig() {
+    return jest.requireActual('@/lib/service/chat-config/impl/chat-config.service').createChatConfigService({preferences: mockRuntime.preferences, compactionConditions: mockRuntime.compactionConditions, uiPref: mockAppUi});
+}
 
 import {ChatConfigScreen} from '@/screens/chat/ChatConfigScreen';
 import {coreT} from '@/lib/utils/i18n/core';
@@ -192,6 +195,8 @@ function resetMocks() {
     mockSetThinkingContextEnabled.mockReset().mockResolvedValue(undefined);
     mockGetConditions.mockReset().mockResolvedValue({ok: true, value: SAVED_CONDITIONS});
     mockSetConditions.mockReset().mockResolvedValue(undefined);
+    resetFakeServices();
+    fakeServices('chatConfig', buildChatConfig());
 }
 
 describe('ChatConfigScreen 开关持久化失败回滚', () => {

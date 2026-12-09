@@ -34,19 +34,36 @@ jest.mock('../src/lib/logic/chat/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta}};
 });
 
-jest.mock('../src/lib/service/chat/impl/chat-prompt-tokens.service', () => ({
-    // 返回真标签而非 ''：空串是「中途弃权（保留旧标签）」哨兵（2026-09-30
-    // 回滚竞态修复），写不进 meta——本套件要观测的是防抖后写入落位。
-    ChatPromptTokenLabel: {
-        loadResilient: jest.fn(async () => ({
-            ok: true as const,
-            value: '1K tokens · 预估',
-        })),
-    },
-    // cr2-E-2 新导出：useChatTabScope 换会话/卸载时会调；手写 mock 缺它会让
-    // 整条 meta 加载链炸在 "is not a function"（2026-10-02 全量门实锤）。
-    PreciseUpgrade: {cancelDelay: jest.fn(), cancel: jest.fn()},
+// hook 已切登记表取件（spec §10.4）：Services.get 接 fake-services 槽。
+// loadResilient 桩返回真标签而非 ''：空串是「中途弃权（保留旧标签）」哨兵
+// （2026-09-30 回滚竞态修复），写不进 meta——本套件要观测的是防抖后写入落位。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
+
+import {fakeServices} from '../test-utils/fake-services';
+import {createSessionsService} from '../src/lib/service/chat/impl/sessions.service';
+import {createProjectsService} from '../src/lib/service/projects/impl/projects.service';
+fakeServices('chatPromptTokens', {
+    loadResilient: jest.fn(async () => ({
+        ok: true as const,
+        value: '1K tokens · 预估',
+    })),
+    isAgentRunInFlight: jest.fn(() => false),
+});
+fakeServices('promptUpgrade', {cancelDelay: jest.fn(), cancel: jest.fn()});
+fakeServices('chatProjects', {
+    list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),
+    get: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'P1'}})),
+    create: jest.fn(async () => ({ok: true as const, value: {id: 'p-new', name: 'N'}})),
+    rename: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'N'}})),
+    copy: jest.fn(async () => ({ok: true as const, value: {id: 'p-copy', name: 'N'}})),
+    deleteMany: jest.fn(async () => ({kind: 'deleted'} as const)),
+});
+// chatSessions 槽在 buildRuntime 之后按当轮 runtime 桥接（本套件的 runtime 是
+// 每用例独立建造的，见 mountScopeHarness 内的 fakeServices('chatSessions', …)）。
+// files 槽（files 行）：挂载期只建句柄不调方法（list/read 在使用时才走），给空壳工厂桩。
+fakeServices('files', {sessionVfs: jest.fn(() => ({})), openWorkplace: jest.fn(() => ({}))});
 
 const loadChatAgentMetaMock = ChatAgentMeta.load as jest.Mock;
 
@@ -134,6 +151,39 @@ async function mountScopeHarness(
     initial: {projectId?: string; sessionId?: string},
 ) {
     // 片5：hook 的 runtime/sessions 形参退役，改经 RuntimeHolder 注入。
+    // chatProjects 槽：真工厂 + 本轮 runtime.projects 桥接（reloadLists 的 list/get
+    // 断言面保持打在原 jest.fn 上；deleteMany 不在本套件观测面）。
+    fakeServices('chatProjects', createProjectsService({
+        projectRepo: {
+            list: (...args: any[]) => runtime.projects.list(...args),
+            get: (...args: any[]) => runtime.projects.get(...args),
+            create: async () => ({ok: true as const, value: {id: 'p-new', name: 'N'}}),
+            rename: async () => ({ok: true as const, value: undefined}),
+            markDeleted: async () => ({ok: true as const, value: undefined}),
+            copy: async () => ({ok: true as const, value: undefined}),
+            listSessions: async () => ({ok: true as const, value: []}),
+            listChildSessions: async () => ({ok: true as const, value: []}),
+        },
+        projects: {get: (...args: any[]) => runtime.projects.get(...args)},
+        forgetSession: (sessionId: string) => runtime.sessionStreamUnitManager.forgetSession(sessionId),
+    }));
+    // chatSessions 槽：真工厂 + 本轮 runtime 的 jest 桩桥接成 repo 形态（断言面
+    // 保持打在 runtime.sessions / sessionStreamUnitManager 的 jest.fn 上）。
+    fakeServices('chatSessions', createSessionsService({
+        sessionRepo: {
+            listByProject: (...args: any[]) => runtime.sessions.listByProject(...args),
+            create: async () => ({ok: true as const, value: {id: 's-new', title: 'T'}}),
+            rename: async () => ({ok: true as const, value: undefined}),
+            copy: async () => ({ok: true as const, value: undefined}),
+            markDeleted: (...args: any[]) => runtime.sessions.delete(...args),
+            resumeCopies: () => runtime.sessions.resumeCopies(),
+        },
+        activeSessionIds: () => runtime.sessionStreamUnitManager.activeSessionIds(),
+        interruptedSessionIds: () => runtime.sessionStreamUnitManager.interruptedSessionIds(),
+        subscribe: (listener: () => void) => runtime.sessionStreamUnitManager.subscribe(listener),
+        stop: (key: string) => runtime.sessionStreamUnitManager.stop(key),
+        evict: (sessionId: string, _projectId: string) => runtime.sessionStreamUnitManager.forgetSession(sessionId),
+    }));
     RuntimeHolder.set(runtime);
     let api: ReturnType<typeof useChatTabScope> | undefined;
     const Harness = ({

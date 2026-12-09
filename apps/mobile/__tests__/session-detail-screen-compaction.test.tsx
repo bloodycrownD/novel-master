@@ -67,11 +67,9 @@ const mockRuntime = {
     skills: () => ({effectiveSkills: mockEffectiveSkills}),
 };
 
-// 片5：屏幕不再走 useRuntime（已退役），runtime 改经 RuntimeHolder 注入——
-// MessagesService 的取消/压缩薄委托从 holder 取到同一 mockRuntime（真实
-// abortRegistry），spy 与注册断言面不变。
-import {RuntimeHolder} from '@/lib/service/runtime-holder';
-RuntimeHolder.set(mockRuntime as Parameters<typeof RuntimeHolder.set>[0]);
+// 树内组件已切 registry 取件（spec §10.4）：屏幕经 fake-services 槽取件——
+// chatMessages 槽走真工厂 + 真手动压缩编排（字面量假 deps，见下方填槽处），
+// 取消/压缩断言面仍打在真实 abortRegistry 注册链上。
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
@@ -129,18 +127,31 @@ jest.mock('@/lib/logic/chat/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta, isLocked: legacy.isAgentLocked, isModelLocked: legacy.isModelLocked, isDeleted: legacy.isAgentDeleted}};
 });
 
-// 片6：屏幕的 agentActivity 改经 ServiceSet 窄成员 Services.get().agentActivity 消费
-// ——替身从 manager 模块改替身服务注册表，isActive 同语义返回 false。
-jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({agentActivity: {isActive: () => false}})},
+// 树内组件已切 registry 取件（spec §10.4）：Services.get 接 fake-services 槽。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
-jest.mock('@/lib/service/projects/impl/project-composer-status.service', () => {
-    const legacy = {
-    refreshComposerStatusAfterFloorOrCompaction: jest.fn(async () => undefined),
-};
-    return {...legacy, ProjectComposerStatusService: {refreshAfterFloorOrCompaction: legacy.refreshComposerStatusAfterFloorOrCompaction}};
-});
+import {fakeServices} from '../test-utils/fake-services';
+import {createMessagesService} from '@/lib/service/chat/impl/messages.service';
+import {createManualCompaction} from '@/lib/service/chat/impl/manual-compaction.service';
+
+// agentActivity 槽同语义返回 false（旧 services holder mock 的 isActive 替身）。
+fakeServices('agentActivity', {isActive: () => false, subscribe: () => () => undefined});
+// chatSessionsApi 槽：load() 首屏读 get / loadAgentMeta（同一组 jest.fn）。
+fakeServices('chatSessionsApi', {get: mockSessionsGet, rename: mockSessionsRename, loadAgentMeta: mockLoadChatAgentMeta});
+// chatMessages 槽：真 createMessagesService + 真 createManualCompaction 编排
+// （字面量假 deps，abortRegistry 是真实注册表）——压缩注册/取消链的断言面不变。
+fakeServices('chatMessages', createMessagesService({
+    messages: mockRuntime.messages,
+    abortRegistry: mockRuntime.abortRegistry,
+    manualCompaction: createManualCompaction({abortRegistry: mockRuntime.abortRegistry, compactionConditionEvaluator: mockRuntime.compactionConditionEvaluator, sessionKkv: mockRuntime.sessionKkv, messages: mockRuntime.messages} as never),
+    coreMcp: {connectionManager: {connectUnconnected: async () => undefined}},
+    sessionStreamUnitManager: {},
+} as never));
+
+// 树内已切 registry 取件（Services.get('projectComposerStatus')）：按槽供静默桩（spec §10.4）。
+fakeServices('projectComposerStatus', {refreshAfterFloorOrCompaction: jest.fn(async () => undefined)});
 
 jest.mock('@/components/agents/AgentPickerModal', () => {
     const ReactModule = require('react');

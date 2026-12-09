@@ -16,6 +16,7 @@ import type {PromptPreviewTurn} from '@novel-master/core/model/prompt';
 import {RealPromptScreen} from '@/screens/chat/RealPromptScreen';
 import {PromptTurnCard} from '@/components/prompt/PromptTurnCard';
 import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
+import {fakeServices} from '../test-utils/fake-services';
 
 const mockNavigate = jest.fn();
 const mockBuildTurns = jest.fn(async () => [] as unknown[]);
@@ -46,13 +47,10 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-jest.mock('@/lib/service/chat/impl/prompt-preview.service', () => {
-    const legacy = {
-    buildRealPromptPreviewTurnsAdapter: (...args: unknown[]) =>
-        mockBuildTurns(...(args as [])),
-};
-    return {...legacy, PromptPreviewService: {buildRealTurns: legacy.buildRealPromptPreviewTurnsAdapter}};
-});
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+fakeServices('promptPreview', {buildRealTurns: (...args: unknown[]) => mockBuildTurns(...(args as []))});
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({

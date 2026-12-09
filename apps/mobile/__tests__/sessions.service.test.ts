@@ -6,7 +6,8 @@
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import type {ChatSession} from '@novel-master/core/model/chat';
-import type {SessionsServiceDeps} from '@/lib/service/chat/impl/sessions.service';
+import type {SessionsServiceDeps} from '@/lib/service/chat/port/sessions.port';
+import {createSessionRepository} from '@/lib/repository/impl/session.repository';
 
 const {createSessionsService} = require('@/lib/service/chat/impl/sessions.service');
 
@@ -26,8 +27,6 @@ function makeSession(overrides: Partial<ChatSession> = {}): ChatSession {
     };
 }
 
-type CoreSessions = SessionsServiceDeps['sessions'];
-
 function makeDeps() {
     const sessions = {
         listByProject: jest.fn(async () => ({ok: true as const, value: [] as ChatSession[]})),
@@ -38,7 +37,8 @@ function makeDeps() {
         resumeCopies: jest.fn(async () => ({ok: true as const, value: undefined})),
     };
     const deps: SessionsServiceDeps = {
-        sessions: sessions as unknown as CoreSessions,
+        // 真仓储工厂包 core 假件：delete→markDeleted 的适配形态与服务内实际消费面一致。
+        sessionRepo: createSessionRepository(sessions as unknown as Parameters<typeof createSessionRepository>[0]),
         activeSessionIds: jest.fn((): readonly string[] => []),
         interruptedSessionIds: jest.fn((): ReadonlySet<string> => new Set()),
         subscribe: jest.fn(() => () => undefined),

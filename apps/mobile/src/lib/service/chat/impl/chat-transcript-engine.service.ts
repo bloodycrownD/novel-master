@@ -23,28 +23,29 @@
  * 消费方仅剩 `ChatTabProvider`（读一次、值丢弃）。
  * 端口与随迁类型见 `../port/chat-transcript-engine.port.ts`。
  */
-import {APP_UI_KEY_CHAT_TRANSCRIPT_ENGINE} from '@/lib/repository/app-ui-keys';
-import {Repositories} from '@/lib/repository/repositories';
-import type {ChatTranscriptEngine as ChatTranscriptEnginePort, ChatTranscriptEngineValue} from '../port/chat-transcript-engine.port';
-import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
+import {APP_UI_KEY_CHAT_TRANSCRIPT_ENGINE} from '@/lib/repository/ui-pref/app-ui-keys';
+import type {ChatTranscriptEngineDeps, ChatTranscriptEngine as ChatTranscriptEnginePort, ChatTranscriptEngineValue} from '../port/chat-transcript-engine.port';
 
 const DEFAULT_ENGINE: ChatTranscriptEngineValue = 'webview';
 const ALLOWED_ENGINES: readonly ChatTranscriptEngineValue[] = ['legacy-rn', 'webview'];
 
-export const ChatTranscriptEngine = {
-    /** 恒为 `webview`（引擎开关已退役，见文件头）。 */
-    default: (): ChatTranscriptEngineValue => {
-        return DEFAULT_ENGINE;
-    },
+// nm-style: keep-public — 登记行 chatTranscriptEngine 的工厂（registry.ts 唯一消费，spec §3.2）
+export function createChatTranscriptEngine(deps: ChatTranscriptEngineDeps): ChatTranscriptEnginePort {
+    return {
+        /** 恒为 `webview`（引擎开关已退役，见文件头）。 */
+        default: (): ChatTranscriptEngineValue => {
+            return DEFAULT_ENGINE;
+        },
 
-    /**
-   * 读一次引擎键、**丢弃读到的值**，恒返回 `webview`。
-   *
-   * 保留读动作是为了让这个键有个显式消费点（理由见文件头），返回值不带任何
-   * 分支语义——调用方拿到的永远是 `DEFAULT_ENGINE`。
-   */
-    read: async (appUi: UiPrefStore | null | undefined): Promise<ChatTranscriptEngineValue> => {
-        await Repositories.get().uiPref.readEnumPref(appUi, APP_UI_KEY_CHAT_TRANSCRIPT_ENGINE, ALLOWED_ENGINES, DEFAULT_ENGINE);
-        return DEFAULT_ENGINE;
-    },
-} as const satisfies ChatTranscriptEnginePort;
+        /**
+     * 读一次引擎键、**丢弃读到的值**，恒返回 `webview`。
+     *
+     * 保留读动作是为了让这个键有个显式消费点（理由见文件头），返回值不带任何
+     * 分支语义——调用方拿到的永远是 `DEFAULT_ENGINE`。
+     */
+        read: async (): Promise<ChatTranscriptEngineValue> => {
+            await deps.uiPref.readEnumPref(APP_UI_KEY_CHAT_TRANSCRIPT_ENGINE, ALLOWED_ENGINES, DEFAULT_ENGINE);
+            return DEFAULT_ENGINE;
+        },
+    };
+}

@@ -43,13 +43,11 @@ import {ComposerSendPolicy, composerAtPath} from '@novel-master/core/common';
 import {type MessageAttachment} from '@novel-master/core/model/chat';
 import {assert} from '@novel-master/core/common';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
-import type {AgentRunScope} from '@/lib/service/agents/port/agent-run.port';
+import type {AgentRunScope} from '@/lib/service/agents';
 import {AnnotateDraftService} from '@/lib/service/chat/impl/annotate-draft.service';
-import {MessagesService} from '@/lib/service/chat/impl/messages.service';
-import {RuntimeHolder} from '@/lib/service/runtime-holder';
+import {Services} from '@/lib/service/registry';
 import {FormatError} from '@/lib/errors/format-error';
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
-import {ProjectComposerStatusService} from '@/lib/service/projects/impl/project-composer-status.service';
 import {ChatParts} from '../../logic/chat/composer-at-path';
 import {ComposerTokenInsert} from '../../logic/chat/composer-token-insert';
 import {ComposerSendScan} from '../../logic/chat/composer-send-scan';
@@ -57,7 +55,6 @@ import {ComposerHighlight} from '../../logic/chat/composer-highlight';
 import {TokenRanges, type TokenRange} from '../../logic/chat/token-ranges';
 import type {ComposerInputSelection} from './ComposerInputBridge';
 import type {ConversationDockAction} from './ChatConversationBridge';
-import type {MobileNovelMasterRuntime} from '@/lib/service/runtime-holder';
 import {AppLog} from '@/lib/utils/app-log';
 
 const composerLog = AppLog.create('chat.composer');
@@ -74,10 +71,12 @@ function filterValidTokenRanges(plain: string, ranges: readonly TokenRange[]): r
 /**
  * 草稿水化链（挂载 / 换会话一轮）：DB 草稿水化 → 投影状态附件替换 → 回灌编辑器。
  * isCancelled 由 effect 清理翻转，翻转后任何一步都不再写状态。
+ * 水化经 chatSessionsApi 的 hydrateComposerDraftFromDb 薄委托（spec §7.2），
+ * sessions 持久化句柄由服务内部注入。
  */
-async function hydrateComposerDraft(sessionId: string, rt: MobileNovelMasterRuntime, syncFromDraft: () => void, isCancelled: () => boolean): Promise<void> {
+async function hydrateComposerDraft(sessionId: string, syncFromDraft: () => void, isCancelled: () => boolean): Promise<void> {
     // 草稿水化失败：沿用内存缓存里的初值，不阻断 dock 渲染
-    const hydrated = await ChatComposerDraft.hydrateFromDb(sessionId, rt.sessions);
+    const hydrated = await Services.get('chatSessionsApi').hydrateComposerDraftFromDb(sessionId);
     if (!hydrated.ok) {
         return;
     }
@@ -85,7 +84,7 @@ async function hydrateComposerDraft(sessionId: string, rt: MobileNovelMasterRunt
         return;
     }
     try {
-        const status = await ProjectComposerStatusService.forSession(sessionId);
+        const status = await Services.get('projectComposerStatus').forSession(sessionId);
         if (isCancelled()) {
             return;
         }
@@ -229,9 +228,6 @@ export function useChatComposerController({
     setComposerText,
 }: UseChatComposerControllerOptions): ChatComposerController {
     const insets = useSafeAreaInsets();
-    // runtime 经 holder 取（片5：useRuntime 退役）；重建后 holder 换新实例，
-    // runtimeRef 随渲染镜像最新值，与原 context 注入语义一致。
-    const runtime = RuntimeHolder.get();
     const {sessionId} = scope;
 
     const initial = ChatComposerDraft.readState(sessionId);
@@ -259,9 +255,6 @@ export function useChatComposerController({
 
     const streamHandlersRef = useRef({onMessagesChanged});
     streamHandlersRef.current = {onMessagesChanged};
-
-    const runtimeRef = useRef(runtime);
-    runtimeRef.current = runtime;
 
     /** text 的镜像 ref：命令式写入的回声去重（纪律 A，见 `onChangeText`）。 */
     const textRef = useRef(text);
@@ -323,10 +316,11 @@ export function useChatComposerController({
    * ------------------------------------------------------------------ */
 
     const persistDraft = useCallback(
-        (nextText: string, nextAttachments: readonly MessageAttachment[]) => {
-            // D1 落库咽喉点：带上当前确认区间（含 `[]` = 确认无胶囊）。
-            const draft = {text: nextText, attachments: nextAttachments, tokenRanges: tokenRangesRef.current};
-            ChatComposerDraft.writeState(sessionId, draft, runtimeRef.current.sessions);
+        (nextText: string) => {
+            // D1 落库咽喉点：带上当前确认区间（含 `[]` = 确认无胶囊）。状态条不在此
+            // 落库——attach 恒空，缓存侧 chips 由 writeComposerDraft（服务内注入
+            // sessions 句柄）保留现状，与 state 经 syncFromDraft 同步的不变量一致。
+            Services.get('chatSessionsApi').writeComposerDraft(sessionId, nextText, tokenRangesRef.current);
         },
         [sessionId],
     );
@@ -399,7 +393,7 @@ export function useChatComposerController({
             // 兜底扫描结果 / 自愈过滤结果写回固化（仅此一次）：text 与 ranges 均空（空会话）跳过，
             // 避免每次水化写一次 null 的无害写放大。persistDraft 读的是刚推进过的
             // tokenRangesRef，落库即固化本次扫描值。
-            persistDraft(draft.text, draft.attachments);
+            persistDraft(draft.text);
         }
     }, [sessionId, persistDraft]);
 
@@ -423,15 +417,15 @@ export function useChatComposerController({
                 // 「编辑前光标」就是这里落下的位置，不能沿用上一次打字的旧选区。
                 prevCursorRef.current = nextCursor;
             }
-            persistDraft(next, ComposerTokenInsert.statusOnlyComposerAttachments(attachments));
+            persistDraft(next);
             setComposerTextRef.current?.(next, nextCursor);
         },
-        [attachments, persistDraft, advanceTokenRanges],
+        [persistDraft, advanceTokenRanges],
     );
 
     useEffect(() => {
         let cancelled = false;
-        void hydrateComposerDraft(sessionId, runtimeRef.current, syncFromDraft, () => cancelled);
+        void hydrateComposerDraft(sessionId, syncFromDraft, () => cancelled);
         return () => {
             cancelled = true;
         };
@@ -477,9 +471,9 @@ export function useChatComposerController({
             advanceTokenRanges(textRef.current, next, undefined, undefined, prevCursorRef.current ?? undefined);
             textRef.current = next;
             setText(next);
-            persistDraft(next, ComposerTokenInsert.statusOnlyComposerAttachments(attachments));
+            persistDraft(next);
         },
-        [attachments, persistDraft, advanceTokenRanges],
+        [persistDraft, advanceTokenRanges],
     );
 
     const onSelectionChange = useCallback((selection: ComposerInputSelection) => {
@@ -520,7 +514,7 @@ export function useChatComposerController({
                     return;
                 }
                 composerCleared = true;
-                ChatComposerDraft.clear(sessionId, runtime.sessions);
+                Services.get('chatSessionsApi').clearComposerDraft(sessionId);
                 setText('');
                 textRef.current = '';
                 tokenRangesRef.current = [];
@@ -532,7 +526,7 @@ export function useChatComposerController({
             };
 
             try {
-                const streamPref = await runtime.preferences.getLlmStreamEnabled();
+                const streamPref = await Services.get('chatConfig').preferences.getLlmStreamEnabled();
                 if (!streamPref.ok) {
                     // 偏好读取失败（错误通道迁移四期）：run 未受理，与本地异常同终端——
                     // 反馈错误、不影响单元投影。
@@ -544,7 +538,7 @@ export function useChatComposerController({
                 const annotateDrafts = AnnotateDraftService.list(sessionId);
                 // 门禁由 manager 的 per-session 单元拒绝（返回明确错误），run 本体
                 // fire-and-forget；refcount 与收尾归 manager。
-                const manager = MessagesService.streamUnits();
+                const manager = Services.get('chatMessages').streamUnits();
                 // invariant：Provider 仅在 manager 装配完成后才置 status='ready'（类型亦非可空），此分支不可达
                 assert(manager != null, '运行时尚未就绪，请稍后重试');
                 const started = manager.startRun(sessionId, scope.projectId, content, {
@@ -569,7 +563,7 @@ export function useChatComposerController({
                             clearComposerNow();
                         }
                         // 以投影为准刷新 chip（仅 annotate）
-                        void ProjectComposerStatusService.forSession(sessionId)
+                        void Services.get('projectComposerStatus').forSession(sessionId)
                             .then(status => {
                                 ChatComposerDraft.applyComposerStatusAttachmentsReplace({
                                     sessionId,
@@ -602,7 +596,7 @@ export function useChatComposerController({
                 setError(FormatError.format(err));
             }
         },
-        [runtime, scope, sessionId, hasAnnotateDrafts],
+        [scope, sessionId, hasAnnotateDrafts],
     );
 
     const sendIntent = useMemo(
@@ -619,7 +613,7 @@ export function useChatComposerController({
 
     const terminate = useCallback(() => {
         // 经 manager 的 abort 语义（retain/freeze 时序由 core 负责；收尾照常走事件路径）。
-        MessagesService.streamUnits().stop(ABORT_KEY.agent(sessionId));
+        Services.get('chatMessages').streamUnits().stop(ABORT_KEY.agent(sessionId));
     }, [sessionId]);
 
     /** 发送三分支（现网 `ChatComposer.tsx:500-538` 逐字保留）。 */
@@ -652,7 +646,7 @@ export function useChatComposerController({
         await executeRun(content, allowResumeWithoutInput);
         // 依赖刻意只留真正在体内读的：`canResumeWithoutInput` 已经由 `sendIntent`
         // 带进来了（再列一遍等于把「可空发续跑」这条派生值拆成两个真源），
-        // `runtime` / `sessionId` 只经 `executeRun` / `terminate` 间接用到。
+        // `sessionId` 只经 `executeRun` / `terminate` 间接用到。
     }, [hasModel, running, text, lastMessageIsPlainUserText, onNeedModel, executeRun, sendIntent, terminate]);
 
     const needModel = useCallback(() => {

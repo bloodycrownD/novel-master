@@ -19,6 +19,7 @@ const mockAppUi = {
     set: jest.fn(async (key: string, value: string) => {
         store.set(key, value);
     }),
+    listKeys: jest.fn(async () => [] as string[]),
 };
 let ctx: ThemeContextValue | undefined;
 
@@ -27,9 +28,15 @@ jest.mock('@/components/app/novel-master-context', () => ({
 }));
 
 import {createAppearanceService} from '@/lib/service/appearance/impl/appearance.service';
+import {createAppearancePrefRepository} from '@/lib/repository/impl/appearance-pref.repository';
 import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
-import {Services} from '@/lib/service/services';
-import type {ServiceSet} from '@/lib/service/service-set.port';
+import {fakeServices} from '../test-utils/fake-services';
+
+// ThemeProvider 已切 registry 取件（Services.get('appearance')）：测试按槽给替身
+// （spec §10.1），读未填槽即抛，装配顺序错了当场红。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
 
 function Harness() {
     ctx = useTheme();
@@ -52,7 +59,7 @@ function fedTokens(call: [string, (current: unknown) => unknown], mode: 'light' 
 }
 
 beforeEach(() => {
-    Services.provide({appearance: createAppearanceService({store: mockAppUi as unknown as UiPrefStore})} as unknown as ServiceSet);
+    fakeServices('appearance', createAppearanceService({appearancePref: createAppearancePrefRepository({uiPref: mockAppUi as unknown as UiPrefStore})}));
     store.clear();
 });
 

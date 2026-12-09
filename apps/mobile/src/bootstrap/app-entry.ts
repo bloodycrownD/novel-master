@@ -20,7 +20,6 @@
  */
 import {Result} from '@novel-master/core/common';
 import {createSessionRunStateService} from '@novel-master/core/factory';
-import {MobileScope} from '@/lib/service/scope/impl/scope.service';
 import type {MobileScopeSnapshot} from '@/lib/model/scope/mobile-scope-snapshot';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
@@ -124,7 +123,8 @@ export async function startMobileApp(p: StartMobileAppParams): Promise<Result<Ap
     // manager 条目补登（§4.2 步骤 5）：install 只灌底层条目，manager 由组装根 register。
     Services.register('sessionStreamUnitManager', runtime.sessionStreamUnitManager);
     runtimeSlot.current = runtime;
-    const loaded = await MobileScope.load(runtime);
+    // scope 取件走登记表（§4.2 步骤 6：install/register 已完成，行 deps 懒解析当前代条目）。
+    const loaded = await Services.get('scope').load();
     if (!loaded.ok) {
         return Result.err(loaded.error);
     }

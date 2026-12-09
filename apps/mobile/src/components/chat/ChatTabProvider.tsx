@@ -47,7 +47,7 @@ import type {ChatTranscriptScrollSnapshot} from '@/lib/model/chat/ChatTranscript
 import type {TranscriptStreamingMessage} from '@/lib/model/chat/ChatTranscriptBridge';
 import {EMPTY_STREAM_ROW_IDS, TranscriptStreamProjection} from '@/lib/logic/chat/transcript-stream-projection';
 import type {ChatAgentMeta} from '@/lib/logic/chat/chat-agent-meta';
-import type {SessionStreamUnitView} from '@/lib/service/chat/port/session-stream-unit-manager.port';
+import type {SessionStreamUnitManager, SessionStreamUnitView} from '@/lib/service/chat';
 import {SessionStreamWebviewAdapter} from '@/lib/logic/chat/session-stream-webview-adapter';
 import {ComposerSendState} from '@/lib/logic/chat/composer-send-state';
 import {useToast, type ToastOptions} from '@/ui/toast/toast-context';
@@ -56,8 +56,7 @@ import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnB
 import {useNovelMaster} from '@/components/app/novel-master-context';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {ChatTranscriptEngine} from '@/lib/service/chat/impl/chat-transcript-engine.service';
-import {MessagesService} from '@/lib/service/chat/impl/messages.service';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import {useChatTabMessages} from '@/lib/hooks/chat/useChatTabMessages';
 import {
     useChatTabScope,
@@ -182,7 +181,7 @@ export function useChatTabContext(): ChatTabContextValue {
 }
 
 /** 消息面变更后的回源刷新：强制拉会话尾部（DB 失败不阻塞），再刷 token 标签。 */
-async function reloadSessionTailAndTokenLabel(manager: ReturnType<typeof MessagesService.streamUnits>, sessionId: string | undefined, projectId: string | undefined, refreshChatTokenLabel: () => Promise<void>): Promise<void> {
+async function reloadSessionTailAndTokenLabel(manager: SessionStreamUnitManager, sessionId: string | undefined, projectId: string | undefined, refreshChatTokenLabel: () => Promise<void>): Promise<void> {
     if (sessionId != null) {
         try {
             await manager.loadSessionTailMessages(sessionId, {force: true, projectId});
@@ -228,7 +227,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
         }
     }, [scope.chatSubview, sessionId, refreshChatMeta]);
 
-    const manager = MessagesService.streamUnits();
+    const manager = Services.get('chatMessages').streamUnits();
 
     const [modelPickerOpen, setModelPickerOpen] = useState(false);
     const [agentPickerOpen, setAgentPickerOpen] = useState(false);
@@ -371,8 +370,8 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
         [manager, sessionId, projectId, refreshChatTokenLabel],
     );
 
-    const [agentActive, setAgentActive] = useState(() => Services.get().agentActivity.isActive());
-    useEffect(() => Services.get().agentActivity.subscribe(setAgentActive), []);
+    const [agentActive, setAgentActive] = useState(() => Services.get('agentActivity').isActive());
+    useEffect(() => Services.get('agentActivity').subscribe(setAgentActive), []);
 
     const {setProjectDrawerOpen, setSessionDrawerOpen, sessionActions} = scope;
 
@@ -402,7 +401,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
 
     const refreshChatRichTextPref = useCallback(async () => {
         // 富文本偏好走 chatConfig 服务（同键同默认， Repositories 盲口随片5 清零）。
-        setChatRichTextEnabled(await Services.get().chatConfig.richText.read());
+        setChatRichTextEnabled(await Services.get('chatConfig').richText.read());
     }, []);
 
     /**
@@ -420,7 +419,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
         refreshChatMeta().catch(() => undefined);
         // 进聊天页触发（spec MCP 连接模型）：pending / disconnected 的 MCP 服务器
         // 后台补一轮连接，其余状态不动；不等结果、不引入 state（永不 reject）。
-        void MessagesService.backgroundConnectMcp();
+        void Services.get('chatMessages').backgroundConnectMcp();
     }, [refreshChatRichTextPref, refreshChatTranscriptEngine, refreshChatMeta]);
 
     useFocusEffect(refreshOnFocus);

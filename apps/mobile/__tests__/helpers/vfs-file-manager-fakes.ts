@@ -8,6 +8,7 @@ import {Path} from '@novel-master/core/common';
 import {AppError} from '@novel-master/core/common';
 import type {VfsListEntry} from '@novel-master/core/model/vfs';
 import type {VfsService} from '@novel-master/core/service/vfs';
+import type {WorkplaceService} from '@novel-master/core/service/workplace';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 export type FakeEntry = {path: string; kind: 'file' | 'directory'; relativePath: string};
@@ -144,44 +145,48 @@ export class FakeVfs {
     }
 }
 
-export function makeRuntime(options?: {deleteRulesFails?: boolean}) {
+export function makeUserVfsTurnPort() {
     /** userVfsTurn 端口调用记录（五方法合一后按方法名 + 参数透传锁）。 */
     const portCalls: {sessionId: string; method: string; args: unknown[]}[] = [];
-    const deleteRulesCalls: {rootPath: string; path: string}[] = [];
-    const runtime = {
-        userVfsTurn: {
-            createFile: async (sessionId: string, path: string, content?: string) => {
-                portCalls.push({sessionId, method: 'createFile', args: [path, content]});
-                return {ok: true as const};
-            },
-            mkdir: async (sessionId: string, path: string) => {
-                portCalls.push({sessionId, method: 'mkdir', args: [path]});
-                return {ok: true as const};
-            },
-            rename: async (sessionId: string, from: string, to: string) => {
-                portCalls.push({sessionId, method: 'rename', args: [from, to]});
-                return {ok: true as const};
-            },
-            save: async (sessionId: string, p: unknown) => {
-                portCalls.push({sessionId, method: 'save', args: [p]});
-                return {ok: true as const};
-            },
-            delete: async (sessionId: string, path: string, recursive?: boolean) => {
-                portCalls.push({sessionId, method: 'delete', args: [path, recursive]});
-                return {ok: true as const};
-            },
+    const userVfsTurn = {
+        createFile: async (sessionId: string, path: string, content?: string) => {
+            portCalls.push({sessionId, method: 'createFile', args: [path, content]});
+            return {ok: true as const};
         },
-        workplace: (rootPath: string) => ({
-            deleteRules: async (path: string) => {
-                deleteRulesCalls.push({rootPath, path});
-                if (options?.deleteRulesFails) {
-                    return {ok: false as const, error: new AppError('WORKPLACE_INVALID_RULE_ROW', {detail: '规则清理失败'})};
-                }
-                return {ok: true as const, value: undefined};
-            },
-        }),
-    } as unknown as MobileNovelMasterRuntime;
-    return {runtime, portCalls, deleteRulesCalls};
+        mkdir: async (sessionId: string, path: string) => {
+            portCalls.push({sessionId, method: 'mkdir', args: [path]});
+            return {ok: true as const};
+        },
+        rename: async (sessionId: string, from: string, to: string) => {
+            portCalls.push({sessionId, method: 'rename', args: [from, to]});
+            return {ok: true as const};
+        },
+        save: async (sessionId: string, p: unknown) => {
+            portCalls.push({sessionId, method: 'save', args: [p]});
+            return {ok: true as const};
+        },
+        delete: async (sessionId: string, path: string, recursive?: boolean) => {
+            portCalls.push({sessionId, method: 'delete', args: [path, recursive]});
+            return {ok: true as const};
+        },
+    } as unknown as MobileNovelMasterRuntime['userVfsTurn'];
+    return {userVfsTurn, portCalls};
+}
+
+/** workplace 工厂假件（镜像 runtime.workplace 形态）：按根路径现建实例，deleteRules 调用按根路径记录。 */
+export function makeWorkplace(options?: {deleteRulesFails?: boolean}) {
+    const deleteRulesCalls: {rootPath: string; path: string}[] = [];
+    const workplace = (rootPath: string) => ({
+        rootPath,
+        deleteRules: async (path: string) => {
+            deleteRulesCalls.push({rootPath, path});
+            if (options?.deleteRulesFails) {
+                return {ok: false as const, error: new AppError('WORKPLACE_INVALID_RULE_ROW', {detail: '规则清理失败'})};
+            }
+            return {ok: true as const, value: undefined};
+        },
+    }) as unknown as WorkplaceService;
+    return {workplace, deleteRulesCalls};
 }
 
 export function seededVfs(): FakeVfs {

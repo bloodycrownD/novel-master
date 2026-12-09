@@ -64,33 +64,33 @@ export function createMcpService(deps: McpServiceDeps): McpService {
                 // 编码异常的键值跳过（回调形态不受控）
             }
         }
-        const result = await deps.mcp.oauth.handleCallback(serverId, {code: table.code, state: table.state, error: table.error});
+        const result = await deps.coreMcp.oauth.handleCallback(serverId, {code: table.code, state: table.state, error: table.error});
         if (!result.ok) {
             AppToast.show(settingsTranslator({key: 'settings.mcp.toast.oauth_callback_failed.mobile', params: {reason: result.error.message}}), 'error');
             return;
         }
         // 授权成功后旧连接可能还挂着过期令牌：显式动作作废缓存并立即重连（不等连接
         // 结果，连接失败经配置页状态呈现），与桌面端同口径。
-        deps.mcp.connectionManager.invalidate(serverId);
-        void deps.mcp.connectionManager.connect(serverId).catch(() => undefined);
+        deps.coreMcp.connectionManager.invalidate(serverId);
+        void deps.coreMcp.connectionManager.connect(serverId).catch(() => undefined);
         AppToast.show(settingsTranslator({key: 'settings.mcp.toast.oauth_callback_ok'}), 'success');
     };
 
     const mcp: McpRuntimeHandle = {
-        reload: () => deps.mcp.reload(),
-        servers: () => deps.mcp.servers(),
-        save: config => deps.mcp.save(config),
-        create: config => deps.mcp.create(config),
-        rename: (serverId, config, afterRename) => deps.mcp.rename(serverId, config, afterRename),
-        setEnabled: (serverId, enabled) => deps.mcp.setEnabled(serverId, enabled),
-        connect: serverId => deps.mcp.connect(serverId),
-        remove: serverId => deps.mcp.remove(serverId),
-        disabledTools: serverId => deps.mcp.disabledTools(serverId),
-        setToolDisabled: (serverId, toolName, disabled) => deps.mcp.setToolDisabled(serverId, toolName, disabled),
+        reload: () => deps.coreMcp.reload(),
+        servers: () => deps.coreMcp.servers(),
+        save: config => deps.coreMcp.save(config),
+        create: config => deps.coreMcp.create(config),
+        rename: (serverId, config, afterRename) => deps.coreMcp.rename(serverId, config, afterRename),
+        setEnabled: (serverId, enabled) => deps.coreMcp.setEnabled(serverId, enabled),
+        connect: serverId => deps.coreMcp.connect(serverId),
+        remove: serverId => deps.coreMcp.remove(serverId),
+        disabledTools: serverId => deps.coreMcp.disabledTools(serverId),
+        setToolDisabled: (serverId, toolName, disabled) => deps.coreMcp.setToolDisabled(serverId, toolName, disabled),
         connectionManager: {
-            serverTools: serverId => deps.mcp.connectionManager.serverTools(serverId),
-            serverStatuses: () => deps.mcp.connectionManager.serverStatuses(),
-            connectUnconnected: () => deps.mcp.connectionManager.connectUnconnected(),
+            serverTools: serverId => deps.coreMcp.connectionManager.serverTools(serverId),
+            serverStatuses: () => deps.coreMcp.connectionManager.serverStatuses(),
+            connectUnconnected: () => deps.coreMcp.connectionManager.connectUnconnected(),
         },
     };
     const secretStore: BearerSecretHandle = {
@@ -113,7 +113,7 @@ export function createMcpService(deps: McpServiceDeps): McpService {
      * 回收 pending 登记并以 Result.err 上行，UI 边界收口 toast。
      */
         start: async (serverId: string): Promise<Result<void, AppError>> => {
-            const started = await deps.mcp.oauth.start(serverId, MCP_OAUTH_REDIRECT_URL);
+            const started = await deps.coreMcp.oauth.start(serverId, MCP_OAUTH_REDIRECT_URL);
             if (!started.ok) {
                 return Result.err(started.error);
             }

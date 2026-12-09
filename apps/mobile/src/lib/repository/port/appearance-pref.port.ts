@@ -13,12 +13,16 @@ export interface AppearancePref {
     seedColor: string | undefined;
 }
 
+export interface AppearancePrefDeps {
+    readonly uiPref: UiPrefStore;
+}
+
 export interface AppearancePrefPort {
     /** 读失败或非法值一律回退默认（浅色、不跟随、默认种子色），不 reject。 */
-    read: (store: UiPrefStore | null | undefined) => Promise<AppearancePref>;
-    writeMode: (store: UiPrefStore, mode: ThemeMode) => Promise<Result<void, Error>>;
-    writeFollowSystem: (store: UiPrefStore, next: boolean) => Promise<Result<void, Error>>;
-    writeSeedColor: (store: UiPrefStore, seedColor: string) => Promise<Result<void, Error>>;
+    read: () => Promise<AppearancePref>;
+    writeMode: (mode: ThemeMode) => Promise<Result<void, Error>>;
+    writeFollowSystem: (next: boolean) => Promise<Result<void, Error>>;
+    writeSeedColor: (seedColor: string) => Promise<Result<void, Error>>;
     /** KKV 口没有 delete：空串即「未设置」，读取时按非法值回退默认。 */
-    clearSeedColor: (store: UiPrefStore) => Promise<Result<void, Error>>;
+    clearSeedColor: () => Promise<Result<void, Error>>;
 }

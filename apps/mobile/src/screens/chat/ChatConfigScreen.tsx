@@ -8,7 +8,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {DEFAULT_HIDE_START_DEPTH, type CompactionConditions} from '@novel-master/core/model/compaction-conditions';
 import {Result} from '@novel-master/core/common';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import {coreT} from '@/lib/utils/i18n/core';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
@@ -43,9 +43,9 @@ function validateNumber(value: string, messageKey: 'ui.chat_config.token_ratio_n
 }
 
 export function ChatConfigScreen() {
-    const llmStream = usePreferenceSource(useCallback(() => Services.get().chatConfig.preferences.getLlmStreamEnabled(), []), useCallback((next: boolean) => settle(() => Services.get().chatConfig.preferences.setLlmStreamEnabled(next)), []));
-    const subagentStream = usePreferenceSource(useCallback(() => Services.get().chatConfig.preferences.getSubagentStreamEnabled(), []), useCallback((next: boolean) => settle(() => Services.get().chatConfig.preferences.setSubagentStreamEnabled(next)), []));
-    const thinkingContext = usePreferenceSource(useCallback(() => Services.get().chatConfig.preferences.getThinkingContextEnabled(), []), useCallback((next: boolean) => settle(() => Services.get().chatConfig.preferences.setThinkingContextEnabled(next)), []));
+    const llmStream = usePreferenceSource(useCallback(() => Services.get('chatConfig').preferences.getLlmStreamEnabled(), []), useCallback((next: boolean) => settle(() => Services.get('chatConfig').preferences.setLlmStreamEnabled(next)), []));
+    const subagentStream = usePreferenceSource(useCallback(() => Services.get('chatConfig').preferences.getSubagentStreamEnabled(), []), useCallback((next: boolean) => settle(() => Services.get('chatConfig').preferences.setSubagentStreamEnabled(next)), []));
+    const thinkingContext = usePreferenceSource(useCallback(() => Services.get('chatConfig').preferences.getThinkingContextEnabled(), []), useCallback((next: boolean) => settle(() => Services.get('chatConfig').preferences.setThinkingContextEnabled(next)), []));
 
     // 压缩三行共用一份已保存的 conditions；ref 与 state 同步写。另有「目标值」ref 与写入链：
     // 某行写入未返回时另一行提交，以目标值为底合并，并排在前一次写入之后，不会用旧值把前一次改动覆盖掉。
@@ -55,7 +55,7 @@ export function ChatConfigScreen() {
     const writeChainRef = useRef<Promise<unknown>>(Promise.resolve());
     useEffect(() => {
         // 读取失败静默保持（错误通道迁移四期：旧 rejection 被焦点 .catch 吞掉，同款）。
-        void Services.get().chatConfig.compaction.getConditions().then(stored => {
+        void Services.get('chatConfig').compaction.getConditions().then(stored => {
             if (stored.ok) {
                 conditionsRef.current = stored.value ?? DEFAULT_CONDITIONS;
                 targetRef.current = conditionsRef.current;
@@ -80,7 +80,7 @@ export function ChatConfigScreen() {
                 ...(hideStartDepth != null ? {hideStartDepth} : {}),
             };
             targetRef.current = next;
-            const saved = await settle(() => Services.get().chatConfig.compaction.setConditions(next));
+            const saved = await settle(() => Services.get('chatConfig').compaction.setConditions(next));
             if (saved.ok) {
                 conditionsRef.current = next;
                 setConditions(next);

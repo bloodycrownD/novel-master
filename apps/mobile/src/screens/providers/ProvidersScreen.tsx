@@ -7,7 +7,7 @@ import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {type ProviderListItem} from '@novel-master/core/service/provider';
 import {Result, AppError} from '@novel-master/core/common';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import {ApiKeyStatusTag} from '@/components/provider/ApiKeyStatusTag';
 import {useBatchDeleteConfirm} from '@/lib/hooks/common/useBatchDeleteConfirm';
 import {useFocusListReload} from '@/lib/hooks/common/useFocusListReload';
@@ -66,12 +66,12 @@ export function ProvidersScreen() {
     // rows/loading/reload + 聚焦重载走共用 hook；fetcher 抛错进 error 态（配重试）。
     const {rows, loading, error, reload} = useFocusListReload({
         fetcher: useCallback(async () => {
-            const listed = await Services.get().providers.providers.list();
+            const listed = await Services.get('providers').providers.list();
             // nm-throw: keep — 本项目约定：fetcher 槽位以 throw 报失败；依赖方 = useFocusListReload 的 catch（收进 error 态，配重试）
             if (!listed.ok) throw listed.error;
             const enriched: ProviderRow[] = [];
             for (const provider of listed.value) {
-                const saved = await Services.get().providers.providerModels.savedList(provider.id);
+                const saved = await Services.get('providers').providerModels.savedList(provider.id);
                 // nm-throw: keep — fetcher 槽位契约：同上，收进 hook error 态
                 if (!saved.ok) throw saved.error;
                 enriched.push({...provider, savedCount: saved.value.length});
@@ -90,24 +90,24 @@ export function ProvidersScreen() {
     // cli / desktop / mobile 三调用方必须一致，改任一方须同步复核另外两方。
     const deleteProviderOne = useCallback(
         async (providerId: string): Promise<Result<void, AppError>> => {
-            const currentModel = await Services.get().providers.state.getCurrentModelId();
+            const currentModel = await Services.get('providers').state.getCurrentModelId();
             if (!currentModel.ok) return Result.err(currentModel.error);
             const currentModelId = currentModel.value;
             let clearCurrentModel = false;
             if (currentModelId) {
-                const saved = await Services.get().providers.providerModels.getSavedById(currentModelId);
+                const saved = await Services.get('providers').providerModels.getSavedById(currentModelId);
                 if (!saved.ok) return Result.err(saved.error);
                 clearCurrentModel = saved.value?.providerId === providerId;
             }
-            const deleted = await Services.get().providers.providers.delete(providerId);
+            const deleted = await Services.get('providers').providers.delete(providerId);
             if (!deleted.ok) return deleted;
-            const currentProvider = await Services.get().providers.state.getCurrentProviderId();
+            const currentProvider = await Services.get('providers').state.getCurrentProviderId();
             if (!currentProvider.ok) return Result.err(currentProvider.error);
             if (currentProvider.value === providerId) {
-                await Services.get().providers.state.resetCurrentProviderId();
+                await Services.get('providers').state.resetCurrentProviderId();
             }
             if (clearCurrentModel) {
-                await Services.get().providers.state.resetCurrentModelId();
+                await Services.get('providers').state.resetCurrentModelId();
             }
             return Result.ok(undefined);
         },
@@ -220,7 +220,7 @@ export function ProvidersScreen() {
                     return;
                 }
                 // 保存成功弹「已保存」并重载列表；失败转 toast，弹窗已收起不再阻断。
-                void Services.get().providers.providers.edit(target.id, {displayName: name.trim()}).then(async renamed => {
+                void Services.get('providers').providers.edit(target.id, {displayName: name.trim()}).then(async renamed => {
                     if (!renamed.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.rename_failed"}), renamed.error), {kind: 'error'});
                         return;

@@ -66,7 +66,7 @@ function makeHarness(): OauthHarness {
     });
     const mcp = {oauth: {start: oauthStart, handleCallback}, connectionManager: {invalidate, connect}, disabledTools};
     const secretStore = {get: secretGet, has: secretHas, set: secretSet, delete: secretDelete};
-    return {deps: {mcp, secretStore}, oauthStart, handleCallback, invalidate, connect, disabledTools, secretGet, secretHas, secretSet, secretDelete, toasts};
+    return {deps: {coreMcp: mcp, secretStore}, oauthStart, handleCallback, invalidate, connect, disabledTools, secretGet, secretHas, secretSet, secretDelete, toasts};
 }
 
 /** 发起授权（工厂每次构造无状态闭包，pending 登记在模块级共享）。 */
@@ -276,7 +276,7 @@ describe('mcp-oauth-service（CR-10）', () => {
     it('createMcpService：mcp / secretStore 换手机端窄口（不再是裸 deps 对象、闭包薄委托），授权状态经注入的 secretStore 读取', async () => {
         const h = makeHarness();
         const service = createMcpService(h.deps);
-        expect(service.mcp).not.toBe(h.deps.mcp);
+        expect(service.mcp).not.toBe(h.deps.coreMcp);
         expect(service.secretStore).not.toBe(h.deps.secretStore);
         // 窄口委托透传：切片成员与 bearer 密钥口都转发到注入对象。
         expect(service.mcp.disabledTools('a')).toEqual(['t1']);

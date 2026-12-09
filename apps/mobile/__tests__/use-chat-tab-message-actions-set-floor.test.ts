@@ -21,12 +21,14 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
     default: {setString: jest.fn()},
 }));
 
-jest.mock('@/lib/service/projects/impl/project-composer-status.service', () => {
-    const legacy = {
-    refreshComposerStatusAfterFloorOrCompaction: jest.fn(async () => undefined),
-    refreshComposerStatusAfterSessionKkvCleared: jest.fn(async () => undefined),
-};
-    return {...legacy, ProjectComposerStatusService: {refreshAfterFloorOrCompaction: legacy.refreshComposerStatusAfterFloorOrCompaction, refreshAfterSessionKkvCleared: legacy.refreshComposerStatusAfterSessionKkvCleared}};
+// useChatTabMessageActions 已切 registry 取件（Services.get('projectComposerStatus')）：
+// 测试按槽供替身（spec §10.1）；本套件只钉置位编排链，投影刷新给静默桩即可。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+require('../test-utils/fake-services').fakeServices('projectComposerStatus', {
+    refreshAfterFloorOrCompaction: jest.fn(async () => undefined),
+    refreshAfterSessionKkvCleared: jest.fn(async () => undefined),
 });
 
 jest.mock('@/lib/service/chat/impl/message-rollback.service', () => {

@@ -6,9 +6,12 @@
 import type {CreateSmartSortRuleInput, SmartSortRule, UpdateSmartSortRuleInput} from '@novel-master/core/model/smart-sort-rule';
 import type {SmartSortRuleMoveTarget, SmartSortRuleService} from '@novel-master/core/service/smart-sort-rule';
 import type {AppError, Result} from '@novel-master/core/common';
+import type {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
 
+/** 工厂依赖：成员名 = 登记表条目名（spec §2.2）——核心条目撞服务行名 smartSortRule，加 core 前缀；YAML 编排取登记行 yamlDocumentManager。 */
 export interface SmartSortRuleServiceDeps {
-    readonly rule: SmartSortRuleService;
+    readonly coreSmartSortRule: SmartSortRuleService;
+    readonly yamlDocumentManager: YamlDocumentManager;
 }
 
 /**

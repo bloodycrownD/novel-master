@@ -1,7 +1,7 @@
 /**
  * 文件历史屏（变更点 38 / Step 15）：按绝对路径列版本序列与单文件还原。
  *
- * - 数据源 FileHistoryService.list（core FileHistory：version 升序即时间序，
+ * - 数据源 Services.get('fileHistory').list（core FileHistory：version 升序即时间序，
  *   相邻同 content_hash 已合并、墓碑参与序列）；还原走 restoreToVersion
  *   （restore 写入追加一条历史，消息与检查点不受影响）。
  * - 入口：文件浏览器条目菜单「历史」（宿主注入 onOpenFileHistory 后导航至此）。
@@ -14,7 +14,7 @@ import type {FileHistoryEntry} from '@novel-master/core/model/vfs';
 import {VfsRoots} from '@novel-master/core/model/vfs';
 import {Path} from '@novel-master/core/common';
 import {ListStateView} from '@/ui/list-card/ListStateView';
-import {FileHistoryService} from '@/lib/service/files/impl/file-history.service';
+import {Services} from '@/lib/service/registry';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {FormatError} from '@/lib/errors/format-error';
 import {coreT} from '@/lib/utils/i18n/core';
@@ -41,7 +41,7 @@ const SOURCE_LABEL_KEYS = {
 async function restoreHistoryVersion(path: string, version: number, setRestoring: (restoring: boolean) => void, reload: () => Promise<void>, showToast: ToastContextValue['showToast']): Promise<void> {
     setRestoring(true);
     try {
-        const restored = await FileHistoryService.restoreToVersion({path, version});
+        const restored = await Services.get('fileHistory').restoreToVersion({path, version});
         if (!restored.ok) {
             showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), restored.error));
             return;
@@ -69,7 +69,7 @@ export function FileHistoryScreen() {
         setLoading(true);
         setLoadError(null);
         try {
-            const listed = await FileHistoryService.list({path});
+            const listed = await Services.get('fileHistory').list({path});
             if (!listed.ok) {
                 setLoadError(FormatError.format(listed.error));
                 setEntries(null);

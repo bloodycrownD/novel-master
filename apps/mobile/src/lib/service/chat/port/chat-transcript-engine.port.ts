@@ -5,6 +5,11 @@
  */
 import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
 
+/** createChatTranscriptEngine 的声明式依赖（成员名 = 登记表条目名，spec §2.2）。 */
+export interface ChatTranscriptEngineDeps {
+    readonly uiPref: UiPrefStore;
+}
+
 /**
  * 引擎取值。`'legacy-rn'` 只为**兼容既有 KKV 存量**而保留在联合类型里——
  * 它已不再是可选分支，代码里不应再出现按它分支的判断。
@@ -19,5 +24,5 @@ export interface ChatTranscriptEngine {
    * 读一次引擎键、**丢弃读到的值**，恒返回 `webview`。
    * 保留读动作是刻意的：让这个键有个显式消费点；返回值不带任何分支语义。
    */
-    read(appUi: UiPrefStore | null | undefined): Promise<ChatTranscriptEngineValue>;
+    read(): Promise<ChatTranscriptEngineValue>;
 }
