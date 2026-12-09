@@ -389,11 +389,11 @@ fakeServices('chatProjects', {
 // 断言面保持打在原 mockRuntime.sessions jest 桩上，语义不变；转发箭头延迟解引用。
 fakeServices('chatSessions', createSessionsService({
     sessionRepo: {
-        listByProject: (...args: any[]) => mockRuntime.sessions.listByProject(...args),
-        create: (...args: any[]) => mockRuntime.sessions.create(...args),
-        rename: (...args: any[]) => mockRuntime.sessions.rename(...args),
-        copy: (...args: any[]) => mockRuntime.sessions.copy(...args),
-        markDeleted: (...args: any[]) => mockRuntime.sessions.delete(...args),
+        listByProject: (projectId: string) => mockRuntime.sessions.listByProject(projectId),
+        create: (projectId: string, title?: string | null) => mockRuntime.sessions.create(projectId, title),
+        rename: (id: string, title: string) => mockRuntime.sessions.rename(id, title),
+        copy: (id: string) => mockRuntime.sessions.copy(id),
+        markDeleted: (ids: readonly string[]) => mockRuntime.sessions.delete(ids),
         resumeCopies: () => mockRuntime.sessions.resumeCopies(),
     },
     activeSessionIds: () => mockRuntime.sessionStreamUnitManager.activeSessionIds(),

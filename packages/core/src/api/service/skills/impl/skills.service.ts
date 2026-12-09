@@ -16,11 +16,12 @@ import type { SkillFileContent, SkillInfoChanges, SkillListScope, SkillListItem,
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
-import { SkillsManager } from "@/internal/domain/manager/skills/skills.manager.js";
 import type { SkillService } from "../port/skill.port.js";
 
 export class SkillsService implements SkillService {
-    constructor(private readonly manager: SkillsManager) {}
+    // 字段类型收端口（裁决 4 三档：api/service/*/impl 字段声明不标注实现类 SkillsManager；
+    // manager 实例经结构化兼容满足 SkillService，构造见 create-skills-service.ts）。
+    constructor(private readonly manager: SkillService) {}
 
     async listSkills(scope: SkillListScope, hooks?: LongTaskHooks): Promise<Outcome<SkillListItem[]>> {
         return this.manager.listSkills(scope, hooks);

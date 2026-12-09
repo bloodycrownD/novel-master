@@ -37,7 +37,7 @@ describe("TruncateTail.truncate", () => {
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("3")));
 
         await ctx.conn.transaction(async (tx) => {
-            await TruncateTail.truncate(MessageCheckpointFactory.createTruncateTailDeps(tx), {
+            await TruncateTail.truncate(MessageCheckpointFactory.createTruncateTailDeps({ tx }), {
                 sessionId: session.id,
                 afterSeq: m1.seq,
             });
@@ -90,7 +90,7 @@ describe("TruncateTail.truncate", () => {
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("2")));
 
         await ctx.conn.transaction(async (tx) => {
-            await TruncateTail.truncate(MessageCheckpointFactory.createTruncateTailDeps(tx), {
+            await TruncateTail.truncate(MessageCheckpointFactory.createTruncateTailDeps({ tx }), {
                 sessionId: session.id,
                 afterSeq: m1.seq,
             });
@@ -141,7 +141,7 @@ describe("TruncateTail.truncate", () => {
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("only")));
 
         await ctx.conn.transaction(async (tx) => {
-            await TruncateTail.truncate(MessageCheckpointFactory.createTruncateTailDeps(tx), {
+            await TruncateTail.truncate(MessageCheckpointFactory.createTruncateTailDeps({ tx }), {
                 sessionId: session.id,
                 afterSeq: m1.seq,
             });

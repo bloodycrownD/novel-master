@@ -66,11 +66,11 @@ fakeServices('chatProjects', {
 // 断言面保持打在原 jest.fn 上，语义不变。转发箭头延迟解引用（本装配早于 mockRuntime 声明）。
 fakeServices('chatSessions', createSessionsService({
     sessionRepo: {
-        listByProject: (...args: any[]) => mockRuntime.sessions.listByProject(...args),
+        listByProject: (projectId: string) => mockRuntime.sessions.listByProject(projectId),
         create: async () => ({ok: true as const, value: {id: 's-new', title: 'T'}}),
         rename: async () => ({ok: true as const, value: undefined}),
         copy: async () => ({ok: true as const, value: undefined}),
-        markDeleted: (...args: any[]) => mockRuntime.sessions.delete(...args),
+        markDeleted: (ids: readonly string[]) => mockRuntime.sessions.delete(ids),
         resumeCopies: () => mockRuntime.sessions.resumeCopies(),
     },
     activeSessionIds: () => mockRuntime.sessionStreamUnitManager.activeSessionIds(),

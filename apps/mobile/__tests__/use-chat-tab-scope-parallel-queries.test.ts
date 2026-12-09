@@ -146,8 +146,8 @@ async function mountScopeHarness(
     // deleteMany 不在本套件观测面。
     fakeServices('chatProjects', createProjectsService({
         projectRepo: {
-            list: (...args: any[]) => runtime.projects.list(...args),
-            get: (...args: any[]) => runtime.projects.get(...args),
+            list: () => runtime.projects.list(),
+            get: (id: string) => runtime.projects.get(id),
             create: async () => ({ok: true as const, value: {id: 'p-new', name: 'N'}}),
             rename: async () => ({ok: true as const, value: undefined}),
             markDeleted: async () => ({ok: true as const, value: undefined}),
@@ -155,18 +155,18 @@ async function mountScopeHarness(
             listSessions: async () => ({ok: true as const, value: []}),
             listChildSessions: async () => ({ok: true as const, value: []}),
         },
-        projects: {get: (...args: any[]) => runtime.projects.get(...args)},
+        projects: {get: (id: string) => runtime.projects.get(id)},
         forgetSession: (sessionId: string) => runtime.sessionStreamUnitManager.forgetSession(sessionId),
     }));
     // chatSessions：真工厂 + 本轮 runtime 的 jest 桩桥接成 repo 形态（断言面
     // 保持打在 runtime.sessions / sessionStreamUnitManager 的 jest.fn 上）。
     fakeServices('chatSessions', createSessionsService({
         sessionRepo: {
-            listByProject: (...args: any[]) => runtime.sessions.listByProject(...args),
+            listByProject: (projectId: string) => runtime.sessions.listByProject(projectId),
             create: async () => ({ok: true as const, value: {id: 's-new', title: 'T'}}),
             rename: async () => ({ok: true as const, value: undefined}),
             copy: async () => ({ok: true as const, value: undefined}),
-            markDeleted: (...args: any[]) => runtime.sessions.delete(...args),
+            markDeleted: (ids: readonly string[]) => runtime.sessions.delete(ids),
             resumeCopies: () => runtime.sessions.resumeCopies(),
         },
         activeSessionIds: () => runtime.sessionStreamUnitManager.activeSessionIds(),

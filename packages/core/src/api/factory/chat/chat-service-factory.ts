@@ -153,7 +153,7 @@ export const ChatServiceFactory = {
    * 本体落 session-repo-deps.manager（manager 不能引 api/factory），session.manager
    * 事务块直调落点。
    */
-    createRepoDeps(conn: TdbcConnection) {
+    createRepoDeps({ conn }: { readonly conn: TdbcConnection }) {
         return createSessionRepoDeps(conn);
     },
 

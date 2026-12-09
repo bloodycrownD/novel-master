@@ -31,7 +31,7 @@ export const MessageCheckpointFactory = {
         return new DefaultMessageRollbackService({
             conn,
             messageRepo: new SqliteMessageRepository(conn, options?.yieldFn),
-            ...MessageCheckpointFactory.createRepoDeps(conn),
+            ...MessageCheckpointFactory.createRepoDeps({ conn }),
             probe: options?.probe,
             // 事务内 VFS 装配（缺口 D）：rollback 降 manager 后不再引 api/service，
             // revision-aware 包装（source='rollback'）改由 bootstrap 注入——bootstrap
@@ -41,7 +41,7 @@ export const MessageCheckpointFactory = {
     },
 
     /** 构造 checkpoint / VFS 修复族共享的三个仓储依赖；本体落 checkpoint-repo-deps.manager（manager 不能引 api/factory）。 */
-    createRepoDeps(conn: TdbcConnection): CheckpointRepoDeps {
+    createRepoDeps({ conn }: { readonly conn: TdbcConnection }): CheckpointRepoDeps {
         return createCheckpointRepoDeps(conn);
     },
 
@@ -51,7 +51,7 @@ export const MessageCheckpointFactory = {
    * 截断只删消息与检查点锚点，依赖只带 message / checkpoint / kkv
    * 三项；checkpoint 复用 {@link MessageCheckpointFactory.createRepoDeps}。
    */
-    createTruncateTailDeps(tx: TdbcConnection): TruncateTailDeps {
+    createTruncateTailDeps({ tx }: { readonly tx: TdbcConnection }): TruncateTailDeps {
         return createTruncateTailDeps(tx);
     },
 } as const;

@@ -53,7 +53,7 @@ export type {SessionStreamUnitManager, SessionStreamUnitView} from './port/sessi
 
 ### 2.2 依赖类型（XxxDeps）
 
-端口文件里声明 `XxxDeps`，成员**一律是端口、核心包接口或工厂签名**（决定 4 + §1.4 延伸①；实现类引用已被裁决 4 清零），且**成员名 = 登记表条目名**（§3.3 的 `pick` 按名解析要求成员名与条目名一致，否则编译不过）。撞名条目（5 个 core 前缀成员）经行体 lazySlice 载体手工键映射解决（§3.2 agentTurn/agentRun 先例），**不改 core 端口的成员名**（§16.2-7）。跨域成员的类型经根枢纽取（§2.1）。
+端口文件里声明 `XxxDeps`，成员**一律是端口、核心包接口或工厂签名**（决定 4 + §1.4 延伸①；实现类引用已被裁决 4 清零），且**成员名 = 登记表条目名**（§3.3 的 `pick` 按名解析要求成员名与条目名一致，否则编译不过）。撞名条目（5 个 core 前缀成员）经行体 lazySlice 载体手工键映射解决（§3.2 agentTurn 先例；agentRun C7 起薄包装收 `pick('agentTurn')`，不再用载体，§5.2），**不改 core 端口的成员名**（§16.2-7）。跨域成员的类型经根枢纽取（§2.1）。
 
 ```ts
 // lib/service/chat-config/port/chat-config.port.ts（成员改名：compaction→compactionConditions、store→uiPref）
@@ -114,7 +114,7 @@ conn、state、preferences、kkv、sessionKkv、projects、sessions、messages�
 
 > 改名理由：手机端服务行沿用现 ServiceSet 成员名（usageStats/smartSortRule/skills/mcp/providers）+ UI 调用点零改动；撞名的核心条目加 `core` 前缀，install 里显式改名（§3.4）。这 5 个核心条目的消费方只有服务 impl 的 deps 与行体（本会话 grep 实测：`runtime.skills()` 在 lib/service 与 bootstrap 之外零命中；`.mcp/.providers` 的界面命中全是 `Services.get()` 的**服务行**）。
 
-**服务行（41，最终态；标 ◆ 的是构造期绑定行——判定标准与 §3.3 清单一致：行体内出现 spread `get.pick(...)` 或 `get(...)` 直接赋值即构造期读死，懒载体（lazySlice/getter 对象整传）不算；agentTurn/agentRun 用 lazySlice 载体故不标 ◆）：**
+**服务行（41，最终态；标 ◆ 的是构造期绑定行——判定标准与 §3.3 清单一致：行体内出现 spread `get.pick(...)` 或 `get(...)` 直接赋值即构造期读死，懒载体（lazySlice/getter 对象整传）不算；agentTurn 用 lazySlice 载体、agentRun 用 `pick('agentTurn')` 懒载体整传（impl 方法体才解引用，构造期不攥实例）故不标 ◆）：**
 
 | 行名 | 行体（rows 表中的一行） | 声明的依赖 |
 |---|---|---|
@@ -158,7 +158,7 @@ conn、state、preferences、kkv、sessionKkv、projects、sessions、messages�
 | fileHistory | `get => createFileHistoryService(get.pick('conn'))` | conn（file-history.service.ts:19,:29） |
 | vfsMarkdownPreview | `get => createVfsMarkdownPreview(get.pick('uiPref'))` | uiPref（read() 去掉 appUi 形参） |
 | agentTurn | **C1-C6 不进 ServiceRows**（行表只声明工厂就绪的行，core 工厂化在 C7）；**C7 真化行体**：`get => createTurnServiceLazy(get)`——registry 私有 helper，Object.defineProperty 造 getter 对象，键名照 core 的 AgentTurnRuntimePort（撞名键显式映射 skills←coreSkills、mcp←coreMcp），整体懒解析；必需成员经 satisfies 字面量防漏键。**工厂名统一为 `AgentServiceFactory.createTurnService`**（agent-service-factory.ts:36）。不能直接 pick('coreSkills','coreMcp')：core 端口成员名是 `skills?/mcp?`（run-agent-turn.service.ts:148,:173，缺省 = 无技能工具/无 MCP，:339/:422 空安全分支），键名错配编译器查不到、运行时静默降级 |
-| agentRun | **C3 真化**：`get => createAgentRunService(lazySlice(get))`——registry 私有 helper，键名照 core 的 AgentTurnRuntimePort（撞名键显式映射 skills←coreSkills、mcp←coreMcp），整体懒解析；必需成员 satisfies 防漏键（§14.9）。**C3 批随 manager 三件套一并落真行**：agent-run.port.ts:**:26** 与 agent-run.service.ts:**:16** 的 `run(runtime, scope, userContent, options)` 签名同步瘦身为 `run(scope, userContent, options)`，impl 改 `createAgentRunService(deps: AgentRunServiceDeps)`（deps = AgentTurnRuntimePort 形状——**裁决 4 清零实现类引用后该端口成员为端口/接口类型**）。**生产消费方唯一**：chat/impl/session-stream-unit-manager.service.ts:110（import）与 :280（`const defaultTurn = AgentRunService.run as RunAgentTurnFn`）；hooks/screens 零引用（本会话 grep 实测） |
+| agentRun | **C7 最终行体**：`get => createAgentRunService(get.pick('agentTurn'))`——薄包装只收 agentTurn 行实例（deps = `{readonly agentTurn: AgentTurnService}` @ agent-run.port.ts:19；onRunFailed 日志增强在 mobile impl，**impl 在 run 方法体读 `deps.agentTurn`，构造期不攥实例**）。C3 中间态 `get => createAgentRunService(lazySlice(get))`（deps = AgentTurnRuntimePort 全套形状、撞名键映射 skills←coreSkills/mcp←coreMcp、satisfies 防漏键）随 W7「agentRun 行简化」退役（§5.2 AgentRunService 行「C7 起 deps 简化为 pick('agentTurn')」），lazySlice 载体归 agentTurn 行专用；`run(runtime, scope, userContent, options)` 签名同步瘦身为 `run(scope, userContent, options)`，impl `createAgentRunService(deps: AgentRunServiceDeps)`（**裁决 4 清零实现类引用后该端口成员为端口/接口类型**）。**生产消费方唯一**：chat/impl/session-stream-unit-manager.service.ts:110（import）与 :280（`const defaultTurn = AgentRunService.run as RunAgentTurnFn`）；hooks/screens 零引用（本会话 grep 实测） |
 
 **仓储行（8，最终态）：**
 
@@ -222,7 +222,7 @@ conn、state、preferences、kkv、sessionKkv、projects、sessions、messages�
 
 **hook 换代纪律（使用侧配套，§16.2-19 待确认）**：hook/界面层的 `Services.get(...)` 结果**不得缓存进 useMemo/useRef/模块变量——render body 或事件回调内现取**。落在 §7.2 着落原则与规则十一③说明；review 把关。
 
-**类型安全的保证（两形态差异写明）**：① 名字拼错编译不过（K 约束）；② 行返回类型由映射类型锁定；③ `pick` 赋给 `createXxx(deps: XxxDeps)`——**少列成员或成员类型不匹配是编译错误；多列成员不报错**（excess property check 只对字面量生效，pick 返回的是变量）——多列靠行表纪律④ grep 兜底。④ **编译器查不到、必须人工核对四处（§14.9 核销清单）**：agentTurn/agentRun 两行的 lazySlice 载体（必需成员 satisfies 防呆）+ skills 行撞名键映射 + chatSessionsApi 服务体 providers 改名转接。
+**类型安全的保证（两形态差异写明）**：① 名字拼错编译不过（K 约束）；② 行返回类型由映射类型锁定；③ `pick` 赋给 `createXxx(deps: XxxDeps)`——**少列成员或成员类型不匹配是编译错误；多列成员不报错**（excess property check 只对字面量生效，pick 返回的是变量）——多列靠行表纪律④ grep 兜底。④ **编译器查不到、必须人工核对三处（§14.9 核销清单）**：agentTurn 行的 lazySlice 载体（必需成员 satisfies 防呆）+ skills 行撞名键映射 + chatSessionsApi 服务体 providers 改名转接（agentRun 行 C7 起薄包装收 `pick('agentTurn')`，无载体形态）。
 
 **懒解析的引擎可行性证据（决定 4）**：机制只有 ES5 的 `Object.defineProperty` getter 与对象字面量 getter——本仓 Hermes 已启用（`apps/mobile/android/app/build.gradle:212-213`），对象字面量 getter 已有上机先例（`scope-key-cache.ts:47,91`、`repositories.ts:15,19`），TS 目标 ESNext（`apps/mobile/tsconfig.json:7`）；没用 Proxy、没用装饰器/反射（决定 1）。core 侧：tsconfig.base.json:3 `target ES2022`——字段初始化器引用参数属性会 TS2729，B 组 ops 写法必须「字段只声明类型 + 构造体内赋值」（§8.2）。
 
@@ -633,7 +633,7 @@ core 测试适配面：五工厂直调 40+ 文件 + 装置 helpers/novel-master.
 6. **守卫**：chat-sessions-static-guard + placement-rules + core architecture 四件 + package-exports 五件全绿。
 7. **文档同步**：lib/service/README.md、nm-rn-style SKILL.md §6（:99-102）、runtime.port.ts:117-120 注释、CloudSyncProgressScreen.tsx:**:132-134** 与 **novel-master-context.tsx:40-47** 的过时注释、**cloud-sync-config.port.ts:25-26 的 patchLocalStatus 过时注释**。
 8. **域出口白名单 grep**：各域 index.ts 零 impl re-export（裁决 7 无例外）。
-9. **手工键映射核销清单（四处）**：agentTurn/agentRun 的 lazySlice 载体（satisfies 防呆）+ skills 行撞名键映射 + chatSessionsApi 服务体 providers 转接。
+9. **手工键映射核销清单（三处）**：agentTurn 的 lazySlice 载体（satisfies 防呆）+ skills 行撞名键映射 + chatSessionsApi 服务体 providers 转接（agentRun C7 起薄包装收 `pick('agentTurn')`，无载体）。
 10. **行工厂硬规则核对**：registry-rows 测试（stub 档 + 真 accessor 档）全绿 + 构造体 grep 清零（含 setTimeout/setInterval，**抽取口径 = 构造体直接语句**）。
 11. **手测链**（Metro dev server，AGENTS.md 硬规则）：启动 → 设置页 → 聊天全链 → 文件 → 云同步 pull 重建 → 重建后可用 → **失败屏手动重试路径**（启动失败 → error 屏 retry → 重建成功）。
 

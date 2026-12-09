@@ -112,7 +112,7 @@ const accessor: ServiceAccessor = Object.assign(
 
 /** agentTurn 行的 deps 懒载体映射（spec §3.2 agentTurn 行）：键名照核心包 AgentTurnDeps
  *  （§16.2-7 不改 core 键名），撞名键显式映射 skills←coreSkills、mcp←coreMcp；全成员
- *  列进字面量、satisfies 防漏键（§14.9 人工键映射核销四处之一）。 */
+ *  列进字面量、satisfies 防漏键（§14.9 人工键映射核销三处之一）。 */
 const AGENT_TURN_SLICE_ENTRIES = {
     state: 'state',
     agentAbortRegistry: 'agentAbortRegistry',

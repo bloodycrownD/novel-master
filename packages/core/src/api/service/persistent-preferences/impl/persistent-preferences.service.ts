@@ -9,11 +9,12 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { PersistentPreferencesManager } from "@/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";
 import type { PersistentPreferences } from "../port/persistent-preferences.port.js";
 
 export class DefaultPersistentPreferences implements PersistentPreferences {
-    constructor(private readonly manager: PersistentPreferencesManager) {}
+    // 字段类型收端口（裁决 4 三档：api/service/*/impl 字段声明不标注实现类 PersistentPreferencesManager；
+    // manager 实例经结构化兼容满足 PersistentPreferences，构造见 create-persistent-preferences.ts）。
+    constructor(private readonly manager: PersistentPreferences) {}
 
     async getLlmStreamEnabled(): Promise<Result<boolean, AppError>> {
         return this.manager.getLlmStreamEnabled();
