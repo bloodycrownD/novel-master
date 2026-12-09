@@ -8,6 +8,9 @@
  *
  * 组装行为本身（检查点位置/粒度）由 core 的
  * assemble-abort-fingerprint.test.ts 锁定，这里只钉「接线与转换」。
+ *
+ * 替身写法（spec service-composition §10.2）：直调 createSessionPromptInput 工厂 +
+ * 字面量假 deps，不经 runtime / holder。
  */
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import {TextBlocks} from '@novel-master/core/model/chat';
@@ -27,10 +30,10 @@ jest.mock('@novel-master/core/service/workplace', () => {
     };
 });
 
-import {SessionPromptInputService} from '@/lib/service/chat/impl/session-prompt-input.service'
-import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
+import {createSessionPromptInput} from '@/lib/service/chat/impl/session-prompt-input.service'
+import type {SessionPromptInputServiceDeps} from '@/lib/service/chat/port/session-prompt-input.port';
 
-function makeStubRuntime(): MobileNovelMasterRuntime {
+function makeStubDeps(): SessionPromptInputServiceDeps {
     return {
         messages: {
             listBySession: jest.fn(async () => ({
@@ -46,20 +49,23 @@ function makeStubRuntime(): MobileNovelMasterRuntime {
                     },
                 ],
             })),
-        },
-        state: {},
+        } as unknown as SessionPromptInputServiceDeps['messages'],
+        state: {} as unknown as SessionPromptInputServiceDeps['state'],
         // vfs-path-interface §5.2：service 经 forSession 便捷方法绑定 workplace。
-        workplace: Object.assign(jest.fn(() => ({})), {forProject: () => ({}), forSession: () => ({})}),
-        vfs: jest.fn(() => ({})),
-        skills: jest.fn(() => ({})),
+        workplace: Object.assign(jest.fn(() => ({})), {forProject: () => ({}), forSession: () => ({})}) as unknown as SessionPromptInputServiceDeps['workplace'],
+        vfs: jest.fn(() => ({})) as unknown as SessionPromptInputServiceDeps['vfs'],
+        coreSkills: (() => ({})) as unknown as SessionPromptInputServiceDeps['coreSkills'],
         sessionKkv: {
             get: jest.fn(async () => null),
             set: jest.fn(async () => undefined),
             delete: jest.fn(async () => undefined),
             clearSession: jest.fn(async () => undefined),
             listKeys: jest.fn(async () => []),
-        },
-    } as unknown as MobileNovelMasterRuntime;
+        } as unknown as SessionPromptInputServiceDeps['sessionKkv'],
+        // resolve 段仅在不传 definition 时走（本文件全部预传 definition），空壳即可。
+        agentRegistry: {} as unknown as SessionPromptInputServiceDeps['agentRegistry'],
+        sessions: {} as unknown as SessionPromptInputServiceDeps['sessions'],
+    };
 }
 
 function workplaceDefinition() {
@@ -82,8 +88,7 @@ describe('workplace 段内中止的接线与转换（2026-09-30 治本）', () =
         // 错误通道迁移二期起 core assemble 沿 Outcome.cancelled/replaced 返回中止；
         // error-matrix-final R3：build 收成 null 哨兵（弃权走返回值不走异常）。
         mockAssemble.mockResolvedValue({kind: 'replaced'});
-        const r = await SessionPromptInputService.build(
-            makeStubRuntime(),
+        const r = await createSessionPromptInput(makeStubDeps()).build(
             {projectId: 'p', sessionId: 's'},
             workplaceDefinition(),
             {shouldBail: () => false},
@@ -102,8 +107,7 @@ describe('workplace 段内中止的接线与转换（2026-09-30 治本）', () =
             },
         });
         let stopRequested = false;
-        await SessionPromptInputService.build(
-            makeStubRuntime(),
+        await createSessionPromptInput(makeStubDeps()).build(
             {projectId: 'p', sessionId: 's'},
             workplaceDefinition(),
             {shouldBail: () => stopRequested},
@@ -131,8 +135,7 @@ describe('workplace 段内中止的接线与转换（2026-09-30 治本）', () =
                 fingerprint: 'fp-abc',
             },
         });
-        const bundleResult = await SessionPromptInputService.build(
-            makeStubRuntime(),
+        const bundleResult = await createSessionPromptInput(makeStubDeps()).build(
             {projectId: 'p', sessionId: 's'},
             workplaceDefinition(),
         )

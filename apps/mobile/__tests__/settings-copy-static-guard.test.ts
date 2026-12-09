@@ -24,8 +24,10 @@ type Hit = {line: number; text: string};
 
 /** 豁免：文件 → 命中的叶子节点全文含即豁免的片段。每条写明为什么这里的中文字符串不进用户界面。 */
 const EXEMPTIONS = new Map<string, string[]>([
-    // AssertionError 不变量文案：应用启动装配错误的编程期诊断。
-    ['src/lib/service/services.ts', ['Services 未注入：']],
+    // AssertionError 不变量文案：登记表取件的装配诊断（未登记就取件 / 行工厂构造期互读成环）。
+    // （2026-12 服务组装收口：services / runtime-holder / repositories / repository-factory
+    // 四个旧 holder / 仓储枢纽文件已随 C4/C5 退役，过期豁免登记随删；registry.ts 是唯一继任者。）
+    ['src/lib/service/registry.ts', ['Services 登记行构造期互读/自读：', 'Services 未登记：']],
     // assert 不变量文案。
     ['src/lib/service/storage/impl/storage.service.ts', ['run 未接入取消来源']],
     // 平台边界 / 编程期诊断（db 三件随二次归位进 lib/infra/db 后进入扫描面；
@@ -37,7 +39,6 @@ const EXEMPTIONS = new Map<string, string[]>([
     ['src/screens/mcp/McpServersScreen.tsx', ['意外中止']],
     // assert 不变量文案。
     ['src/components/chat/ChatTabProvider.tsx', ['useChatTabContext 须在 ChatTabProvider 内使用']],
-    ['src/lib/repository/repositories.ts', ['Repositories 未注入']],
     // hook 契约护栏（渲染期抛给错误边界的编程错误诊断），同 ChatTabProvider 口径。
     ['src/components/context/ChatTabNavContext.tsx', ['useChatTabNavigation 须在 ChatTabNavigationProvider 内使用']],
     // 平台边界 throw（react-native-blob-util / 仅 android·ios 有 WebView 资产布局）：
@@ -54,9 +55,6 @@ const EXEMPTIONS = new Map<string, string[]>([
     // mobile-boundary 片1：取消 reject 文案随装配整段迁入 bootstrap/app-entry，登记随迁。
     ['src/components/app/novel-master-context.tsx', ['重建 runtime 超时，请重试']],
     ['src/bootstrap/app-entry.ts', ['重建 runtime 已取消，请重试']],
-    // assert 不变量文案（RuntimeHolder 的装配诊断，与 services / repositories 同口径；
-    // mobile-boundary 片6：holder 随 lib 取 runtime 的基础设施定性搬 lib/service，登记随迁）。
-    ['src/lib/service/runtime-holder.ts', ['RuntimeHolder 未注入：']],
     // 会话默认名「新会话N」的取值本体（命名前缀常量与解析正则），非界面文案。
     ['src/lib/logic/chat/session-default-title.ts', ['新会话']],
     // runtime 未就绪的 toast 存量文案（组件分拣把文件搬进 lib 后进入扫描面；

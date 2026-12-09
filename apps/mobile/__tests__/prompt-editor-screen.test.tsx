@@ -46,9 +46,8 @@ const mockEditorProps: {
 // 编辑器 handle 桩：token 插入链（commitDraft → setText）的断言面。
 const mockEditorSetText = jest.fn();
 const mockEditorBlur = jest.fn();
-// composer 变体的选择器 mock 底座：runtime 非空即满足「Picker 可用」判据
-// （按钮 disabled / 挂载判据），capsule/B-2 用例置 null 模拟未就绪。
-const mockRuntime = {};
+// composer 变体的选择器 mock 底座：boot ready 即满足「Picker 可用」判据
+// （按钮 disabled / 挂载判据），capsule/B-2 用例置 false 模拟未就绪。
 const mockFilePickerProps: {
     visible: boolean;
     projectId: string;
@@ -78,10 +77,8 @@ const mockSkillPickerComponent = jest.fn((props: {
     mockSkillPickerProps[0] = props;
     return null;
 });
-/** runtime 可变持有（capsule/B-2 用例置 null 模拟未就绪；beforeEach 复位）。 */
-const mockRuntimeHolder: {runtime: typeof mockRuntime | null} = {
-    runtime: null,
-};
+/** boot ready 开关（capsule/B-2 用例置 false 模拟未就绪；beforeEach 复位）。 */
+let mockReady = false;
 // 捕获 FileMarkdownPreview stub 的 props，断言预览吃到内存草稿。
 const mockPreviewProps: {
     path: string;
@@ -139,11 +136,10 @@ jest.mock('@/ui/webview-host/code-editor/CodeEditorWebView', () => {
     };
 });
 
+// 界面壳按 status 渲染（runtime 已不进 context value，novel-master-context §7.3 改造后
+// 对界面只给代次与订阅）：mock 只给被测组件消费的 status，不再喂 runtime 对象。
 jest.mock('@/components/app/novel-master-context', () => ({
-    useNovelMaster: () => ({
-        status: mockRuntimeHolder.runtime == null ? 'loading' : 'ready',
-        runtime: mockRuntimeHolder.runtime,
-    }),
+    useNovelMaster: () => ({status: mockReady ? 'ready' : 'loading'}),
 }));
 
 // 工厂在 import 期执行，jest.fn 常量那时还未初始化（TDZ）——包一层函数把
@@ -191,20 +187,6 @@ jest.mock('@/components/context/HeaderContext', () => ({
 jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
-
-jest.mock('@/ui/theme/ThemeContext', () => ({
-    useTheme: () => ({
-        tokens: {
-            text: '#111',
-            textSecondary: '#666',
-            surface: '#fff',
-            bgSecondary: '#f5f5f5',
-            borderLight: '#ddd',
-            primary: '#007aff',
-            danger: '#ff3b30',
-        },
-    }),
-}))
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
@@ -278,7 +260,7 @@ describe('PromptEditorScreen (T-PE3 + R5 + R6)', () => {
         mockSkillPickerProps.length = 0;
         mockEditorSetText.mockClear();
         mockEditorBlur.mockClear();
-        mockRuntimeHolder.runtime = mockRuntime;
+        mockReady = true;
         // 清空模块级回调残留，各用例自行决定是否 set。
         promptEditorOnSavedSlot.take();
     });
@@ -443,7 +425,7 @@ describe('PromptEditorScreen composer 变体（chat 输入框全屏）', () => {
         mockBeforeRemoveHandlers.length = 0;
         mockFilePickerProps.length = 0;
         mockSkillPickerProps.length = 0;
-        mockRuntimeHolder.runtime = mockRuntime;
+        mockReady = true;
         promptEditorOnSavedSlot.take();
     });
 
@@ -604,8 +586,8 @@ describe('PromptEditorScreen composer 变体（chat 输入框全屏）', () => {
         expect(mockSkillPickerComponent).not.toHaveBeenCalled();
     });
 
-    it('composer 变体：runtime 未就绪同样降级——按钮禁用、选择器不挂载', () => {
-        mockRuntimeHolder.runtime = null;
+    it('composer 变体：装配未就绪（boot 未 ready）同样降级——按钮禁用、选择器不挂载', () => {
+        mockReady = false;
         mockRoute.params = {
             initialText: '',
             variant: 'composer',
@@ -613,7 +595,8 @@ describe('PromptEditorScreen composer 变体（chat 输入框全屏）', () => {
             sessionId: 's1',
         };
         const tree = renderScreen();
-        // capsule/B-2：选择器内部走 useRuntime 会抛，canOpenPicker 必须看 runtime。
+        // capsule/B-2：选择器内部经 registry 取件（Services.get），未登记即抛，
+        // canOpenPicker 必须看 status 挡在挂载之前。
         expect(
             tree.root.findByProps({testID: 'composer-editor-at-btn'}).props.disabled,
         ).toBe(true);

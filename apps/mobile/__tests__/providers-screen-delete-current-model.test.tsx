@@ -116,11 +116,14 @@ function makeFakeRuntime() {
 
 let mockFake = makeFakeRuntime();
 
-jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({providers: mockFake.runtime})},
+// 屏幕已切 registry 取件（Services.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛；
+// 旧 services holder mock 已随迁移删除（ProvidersScreen 全树只经登记表取件，不再读旧持有者）。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 import {ProvidersScreen} from '@/screens/providers/ProvidersScreen';
+import {fakeServices} from '../test-utils/fake-services';
 import {UiHost, openPopoverMenu, pressPopoverItem} from './helpers/ui-test-utils';
 
 /** 冲干净 deleteProviderOne 里那一串 await（确认回填后的删除链不会被 act 等到）。 */
@@ -147,6 +150,7 @@ async function openDeleteConfirm() {
 describe('ProvidersScreen 删除服务商清理 currentModelId（CR-F04）', () => {
     beforeEach(() => {
         mockFake = makeFakeRuntime();
+        fakeServices('providers', mockFake.runtime);
         mockAppConfirm.mockReset().mockResolvedValue('confirm');
     });
 
@@ -182,6 +186,8 @@ describe('ProvidersScreen 删除服务商清理 currentModelId（CR-F04）', () 
     it('CR-F04: currentModelId 指向别家模型时不动它', async () => {
         // 反向对照：归属判定跑到了，但归属不匹配 ⇒ 不许误清别人的当前模型
         mockFake = makeFakeRuntime();
+        // 换了新假件实例要重新指槽：屏幕经 fakeGet 读的是槽里那一份，不指槽就还落在 beforeEach 的旧实例上。
+        fakeServices('providers', mockFake.runtime);
         mockFake.state.currentModelId = 'M1';
         mockFake.runtime.providerModels.getSavedById = jest.fn(async () => ({
             id: 'M1',

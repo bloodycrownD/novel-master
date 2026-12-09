@@ -47,7 +47,7 @@ describe("ModelRequestService saved model sampling", () => {
         const ctx = getNovelMasterTestContext();
         try {
             const secrets = memorySecretStore();
-            const bundle = ProviderServiceFactory.create(ctx.conn, secrets);
+            const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: secrets});
             await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`, "sk-test");
             const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "profile-merge"));
             await bundle.providerModels.updateSettings(saved.id, {
@@ -83,7 +83,7 @@ describe("ModelRequestService saved model sampling", () => {
         const ctx = getNovelMasterTestContext();
         try {
             const secrets = memorySecretStore();
-            const bundle = ProviderServiceFactory.create(ctx.conn, secrets);
+            const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: secrets});
             await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`, "sk-test");
             const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "no-profile"));
             await bundle.modelRequests.request(saved.id, "hi", {
@@ -118,10 +118,10 @@ describe("ModelRequestService saved model sampling", () => {
         const ctx = getNovelMasterTestContext();
         try {
             const secrets = memorySecretStore();
-            const bundle = ProviderServiceFactory.create(ctx.conn, secrets);
+            const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: secrets});
             // setPolicy 已随死方法移除：setup 直写 KKV（模块 nm-model-retry、键 policy，
             // 与 DefaultModelRetryPolicyService 的存储键一致）。
-            const kkv = createKkvService(ctx.conn);
+            const kkv = createKkvService({ conn: ctx.conn });
             await kkv.set("nm-model-retry", "policy", JSON.stringify({
                 maxRetries: 1,
                 baseDelayMs: 0,

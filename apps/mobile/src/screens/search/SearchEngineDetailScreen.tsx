@@ -49,7 +49,7 @@ import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/lib/utils/i18n/core';
 import {settingsTranslator} from '@/lib/utils/i18n/settings';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import {searchEngineDetailStyles as styles} from '@/styles/screens/search/SearchEngineDetailScreen.styles';
 import {PRESET_TEMPLATES, SearchEngineMeta} from '@/lib/logic/search/search-engine-meta';
 
@@ -158,7 +158,7 @@ export function SearchEngineDetailScreen() {
                 setLoading(true);
             }
             try {
-                const nextConfig = await Services.get().search.readConfig();
+                const nextConfig = await Services.get('search').readConfig();
                 // nm-throw: keep — 本项目约定：UI 回调解包边界，读失败进紧邻 catch 的 toast 通道（四期门⑦沿 Result 到这里转码）
                 if (!nextConfig.ok) throw nextConfig.error;
                 setConfig(nextConfig.value);
@@ -277,14 +277,14 @@ export function SearchEngineDetailScreen() {
         try {
             if (entry.isCustom === true) {
                 // 只更新模板：key / baseUrl 各自独立提交（core 对省略字段保留原值）。
-                await Services.get().search.updateCustomEngine(engineId, {template: built.template});
+                await Services.get('search').updateCustomEngine(engineId, {template: built.template});
             } else {
                 if (merged.authStyle !== 'none' && entry.hasKey !== true) {
                     return Result.err(new Error(settingsTranslator({key: 'settings.search.validation.api_key_required'})));
                 }
                 // 认证两字段共同落到重建后的 headers；其余字段直接落自身。
                 const templateField = key === 'authStyle' || key === 'authHeaderName' ? 'headers' : key;
-                await Services.get().search.updatePresetOverride(engineId, {[templateField]: built.template[templateField]});
+                await Services.get('search').updatePresetOverride(engineId, {[templateField]: built.template[templateField]});
             }
         } catch (cause) {
             return Result.err(cause instanceof Error ? cause : new Error(String(cause)));
@@ -301,7 +301,7 @@ export function SearchEngineDetailScreen() {
             return Result.ok(undefined);
         }
         try {
-            await Services.get().search.saveEngineKey(engineId, keyDraft);
+            await Services.get('search').saveEngineKey(engineId, keyDraft);
         } catch (cause) {
             return Result.err(cause instanceof Error ? cause : new Error(String(cause)));
         }
@@ -316,7 +316,7 @@ export function SearchEngineDetailScreen() {
             return Result.err(new Error('create mode submits via the create button'));
         }
         try {
-            await Services.get().search.setEngineBaseUrl(engineId, next.trim());
+            await Services.get('search').setEngineBaseUrl(engineId, next.trim());
         } catch (cause) {
             return Result.err(cause instanceof Error ? cause : new Error(String(cause)));
         }
@@ -344,7 +344,7 @@ export function SearchEngineDetailScreen() {
             // 本地实例 id：8 位 base36 随机串（core 校验 `custom:{8}` 形态并拒绝重复）。
             const rand = Math.random().toString(36).slice(2, 10).padEnd(8, '0');
             const id = `custom:${rand}`;
-            await Services.get().search.createCustomEngine({
+            await Services.get('search').createCustomEngine({
                 def: {
                     id,
                     name: template.name,
@@ -403,7 +403,7 @@ export function SearchEngineDetailScreen() {
         }
         setWriteOp('delete');
         try {
-            await Services.get().search.deleteCustomEngine(engineId);
+            await Services.get('search').deleteCustomEngine(engineId);
             showToast(settingsTranslator({key: 'settings.search.toast.custom_engine_deleted.mobile'}), {kind: 'success'});
             navigation.goBack();
         } catch (cause) {
@@ -474,7 +474,7 @@ export function SearchEngineDetailScreen() {
                         disabled={writeOp != null}
                         onPress={() => {
                             void runWrite('clear', async id => {
-                                await Services.get().search.clearEngineKey(id);
+                                await Services.get('search').clearEngineKey(id);
                                 showToast(t('settings.search.toast.key_cleared.mobile', {name: title}), {kind: 'success'});
                                 await load({silent: true});
                             });
@@ -499,7 +499,7 @@ export function SearchEngineDetailScreen() {
                         disabled={writeOp != null}
                         onPress={() => {
                             void runWrite('reset', async id => {
-                                await Services.get().search.resetPresetOverride(id);
+                                await Services.get('search').resetPresetOverride(id);
                                 showToast(t('settings.search.toast.reset_done.mobile'), {kind: 'success'});
                                 await load({silent: true});
                             });

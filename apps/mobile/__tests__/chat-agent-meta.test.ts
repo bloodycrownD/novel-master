@@ -8,17 +8,13 @@ const globalDefinition = DefaultAgentDefinition.build('全局助手');
 // core 移除 workspace 回退层后，SessionAgentConfig = { agentId, modelId? }。
 const DEFAULT_SESSION_CONFIG = {agentId: 'default'};
 
-function mockRuntime(overrides: {
-    agentConfig?: {
-        mode: 'follow' | 'custom';
-    };
+function mockDeps(overrides: {
     currentAgentId?: string;
     currentModelId?: string;
     sessionAgentConfig?: {agentId: string; modelId?: string};
     sessionAgentDefinition?: typeof globalDefinition;
 }) {
     const {
-        agentConfig = {mode: 'follow'},
         currentAgentId = 'default',
         currentModelId = 'openai:gpt-4',
         sessionAgentConfig = DEFAULT_SESSION_CONFIG,
@@ -39,20 +35,17 @@ function mockRuntime(overrides: {
                 value: id === 'session-agent-x' ? sessionAgentDefinition : globalDefinition,
             })),
         },
-        projects: {
-            getAgentConfig: jest.fn(async () => agentConfig),
-        },
         sessions: {
             // 错误通道迁移后 getSessionAgentConfig 走 Result 通道（core/生产侧 `!ok` 即 throw）。
             getSessionAgentConfig: jest.fn(async () => ({
                 ok: true as const,
                 value: sessionAgentConfig,
             })),
-            updateSessionAgentConfig: jest.fn(async () => sessionAgentConfig),
         },
-        providerModels: {
-            resolveDisplayLabel: jest.fn(async () => 'GPT-4'),
-        },
+        // providers/providerModels 只进 ModelDisplayLabel.resolve（本文件已 mock 该模块，
+        // 不会解引用），按 ChatAgentMetaDeps 形状给空壳字面量。
+        providers: {},
+        providerModels: {},
     };
 }
 
@@ -66,8 +59,7 @@ jest.mock('@/lib/logic/providers/model-display-label', () => {
 describe('loadChatAgentMeta', () => {
     it('project follow + session.agentId → session，展示会话引用 Agent 名称', async () => {
         const loaded = await ChatAgentMeta.load(
-            mockRuntime({
-                agentConfig: {mode: 'follow'},
+            mockDeps({
                 sessionAgentConfig: {agentId: 'default'},
             }) as never,
             'proj-1',
@@ -86,8 +78,7 @@ describe('loadChatAgentMeta', () => {
         const pinned = DefaultAgentDefinition.build('带 pin 助手');
         pinned.model = 'openai:pinned-model';
         const loaded = await ChatAgentMeta.load(
-            mockRuntime({
-                agentConfig: {mode: 'follow'},
+            mockDeps({
                 currentAgentId: 'pinned-agent',
                 sessionAgentDefinition: pinned,
                 // 即便 session 带 modelId，agent pin 仍优先
@@ -120,16 +111,16 @@ describe('loadChatAgentMeta', () => {
         }>(resolve => {
             resolveConfig = resolve;
         });
-        const runtime: any = mockRuntime({
+        const deps: any = mockDeps({
             sessionAgentConfig: {agentId: 'default', modelId: 'openai:gpt-4'},
         });
-        runtime.sessions.getSessionAgentConfig = jest.fn(() => configPromise);
+        deps.sessions.getSessionAgentConfig = jest.fn(() => configPromise);
 
-        const metaPromise = ChatAgentMeta.load(runtime, 'proj-1', 'sess-1');
+        const metaPromise = ChatAgentMeta.load(deps, 'proj-1', 'sess-1');
         // flush microtask：让两路查询都推进到挂起的 await。
         await Promise.resolve();
         await Promise.resolve();
-        expect(runtime.sessions.getSessionAgentConfig).toHaveBeenCalledTimes(2);
+        expect(deps.sessions.getSessionAgentConfig).toHaveBeenCalledTimes(2);
 
         // 放行后输出与串行版一致：session 来源、agent 名称、savedModelId
         // （session.modelId 兜底）→ 模型标签、modelSource 跟随会话。
@@ -157,14 +148,14 @@ describe('loadChatAgentMeta', () => {
 // 错误成因绝不冒充「已被删除」（与 desktop prompt handler 的内层 catch 口径一致）。
 describe('loadChatAgentMeta 错误归一口径（au/C-orch-2）', () => {
     it('agent 解析失败（AGENT_REFERENCED_NOT_FOUND）归一 source=none 待重选 meta（既有口径不回归）', async () => {
-        const runtime: any = mockRuntime({});
+        const deps: any = mockDeps({});
         // registry.get 的已知失败会被 resolveAgentForProject 归一为
         // AGENT_REFERENCED_NOT_FOUND（错误通道迁移后走 Result.err）。
-        runtime.agentRegistry.get = jest.fn(async () => ({
+        deps.agentRegistry.get = jest.fn(async () => ({
             ok: false as const,
             error: new Error('AGENT_NOT_FOUND'),
         }));
-        const loaded = await ChatAgentMeta.load(runtime, 'proj-1', 'sess-1');
+        const loaded = await ChatAgentMeta.load(deps, 'proj-1', 'sess-1');
         if (!loaded.ok) throw loaded.error;
         const meta = loaded.value;
         expect(meta.source).toBe('none');
@@ -176,11 +167,11 @@ describe('loadChatAgentMeta 错误归一口径（au/C-orch-2）', () => {
     });
 
     it('CHAT_INVALID_ARGUMENT（如配置缺失/迁移未跑）沿 Result.err 原样透传——调用方 meta 停 undefined，锁定且不可弹重选', async () => {
-        const runtime: any = mockRuntime({});
-        runtime.sessions.getSessionAgentConfig = jest.fn(async () => {
+        const deps: any = mockDeps({});
+        deps.sessions.getSessionAgentConfig = jest.fn(async () => {
             throw new AppError('CHAT_INVALID_ARGUMENT', {detail: 'session 配置缺失'});
         });
-        const loaded = await ChatAgentMeta.load(runtime, 'proj-1', 'sess-1');
+        const loaded = await ChatAgentMeta.load(deps, 'proj-1', 'sess-1');
         expect(loaded.ok).toBe(false);
         if (!loaded.ok) {
             expect(loaded.error).toBeInstanceOf(AppError);

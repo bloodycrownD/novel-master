@@ -3,6 +3,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {Linking} from 'react-native';
 import {describe, expect, it, jest} from '@jest/globals';
 import {AboutScreen} from '@/screens/about/AboutScreen';
+import {fakeServices} from '../test-utils/fake-services';
 
 const mockUpdates = {
     app: {version: '0.0.0-test', links: {repo: 'https://repo', releases: 'https://releases', license: 'https://license'}},
@@ -14,9 +15,11 @@ const mockUpdates = {
     dismiss: jest.fn(async () => undefined),
 };
 
-jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({updates: mockUpdates})},
+// AboutScreen 已切 registry 取件（Services.get('updates')）：测试按槽给替身（spec §10.1）。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
+fakeServices('updates', mockUpdates);
 
 jest.mock('@/ui/theme/ThemeContext', () => {
     const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');

@@ -33,6 +33,7 @@ import { DefaultMessageTranscriptEffectsService } from "@/api/service/chat/impl/
 import { DefaultUserVfsTurnService } from "@/api/service/chat/impl/user-vfs-turn.service.js";
 import type { MessageService } from "@/api/service/chat/port/message.port.js";
 import type { ProjectService } from "@/api/service/chat/port/project.port.js";
+import type { MessageRuntimeService, SessionRuntimeService } from "@/api/service/chat/port/runtime-slice.port.js";
 import type { UsageStatsService } from "@/api/service/chat/port/usage-stats.port.js";
 import type { MessageTranscriptEffectsService } from "@/api/service/chat/port/message-transcript-effects.port.js";
 import type { UserVfsTurnService } from "@/api/service/chat/port/user-vfs-turn.port.js";
@@ -40,10 +41,10 @@ import type { UserVfsTurnService } from "@/api/service/chat/port/user-vfs-turn.p
 /** Shared chat services wired from one connection. */
 interface ChatServiceBundle {
     readonly projects: ProjectService;
-    /** 会话管理器（实现宿主）：agent 链建子会话（createSubSession）走管理器独有方法。 */
-    readonly sessions: DefaultSessionManager;
-    /** 消息管理器（实现宿主）：agent-runner / run-compaction 走管理器独有方法（listMessageHeadersBySession 等）。 */
-    readonly messages: DefaultMessageManager;
+    /** run 时段会话读口：SessionService 端口面 ∪ agent 链建子会话（createSubSession）。 */
+    readonly sessions: SessionRuntimeService;
+    /** run 时段消息读口：MessageService 端口面 ∪ 压缩/task 工具的管理器独有读法（listMessageHeadersBySession 等）。 */
+    readonly messages: MessageRuntimeService;
     readonly usageStats: UsageStatsService;
 }
 
@@ -62,17 +63,20 @@ export interface ChatServicesSessionDeps {
 }
 
 /**
- * {@link ChatServiceFactory.createBundle} 可选装配项（消息列表解析的片间让步）。
+ * {@link ChatServiceFactory.createBundle} 依赖对象：连接 + 会话指针依赖 +
+ * 可选装配项（消息列表解析的片间让步）。
  *
  * @remarks yieldFn 注入 messageRepo 列表行解析的片间让步（runtime.messages
  * 链——token 标签、prompt input 等全量 listBySession 的消费方自动受益）；
  * 缺省不传 → repository 直通同步 map，与现状逐字节等价（desktop/cli 零影响）。
  */
-interface ChatServicesOptions {
+interface ChatServicesDeps {
+    readonly conn: TdbcConnection;
+    readonly sessionDeps: ChatServicesSessionDeps;
     readonly yieldFn?: () => Promise<void>;
 }
 
-/** `ChatServiceFactory.createUserVfsTurnBundle` 杩斿洖鍊笺€?*/
+/** `ChatServiceFactory.createUserVfsTurnBundle` 返回值。 */
 interface UserVfsTurnServiceBundle {
     readonly userVfsTurn: UserVfsTurnService;
 }
@@ -81,20 +85,20 @@ export const ChatServiceFactory = {
     /**
    * Creates project, session, and message services sharing repositories.
    *
-   * sessions / messages 产出管理器实例（实现宿主）：agent 链（run-agent-turn 的
-   * runtime 端口声明 `Pick<DefaultSessionManager, …>` 与 `DefaultMessageManager`）
-   * 建子会话与压缩执行走管理器独有方法，结构化赋值兼容 `SessionService` /
-   * `MessageService` 端口，消费方零改动；project / usageStats 仍是保留服务。
+   * sessions / messages 产出 run 时段读口（SessionRuntimeService /
+   * MessageRuntimeService）：agent 链建子会话与压缩执行走端口切片上的独有
+   * 方法，实现由管理器实例承担（进程内单例语义不变），消费方零改动；
+   * project / usageStats 仍是保留服务。
    *
-   * @param conn - Open connection after {@link NovelMasterBootstrap.init}
-   * @param sessionDeps - Session service 创建会话时读 workspace 当前指针所需；
-   *   projects/messages 不消费此参数。
-   * @param options - 可选装配项（yieldFn 列表解析让步）；缺省 = 现状行为。
+   * @param deps.conn - Open connection after {@link NovelMasterBootstrap.init}
+   * @param deps.sessionDeps - Session service 创建会话时读 workspace 当前指针所需；
+   *   projects/messages 不消费此成员。
+   * @param deps.yieldFn - 可选片间让步；缺省 = 现状行为。
    */
-    createBundle(conn: TdbcConnection, sessionDeps: ChatServicesSessionDeps, options?: ChatServicesOptions): ChatServiceBundle {
+    createBundle({ conn, sessionDeps, yieldFn }: ChatServicesDeps): ChatServiceBundle {
         const projectRepo = new SqliteProjectRepository(conn);
         const sessionRepo = new SqliteSessionRepository(conn);
-        const messageRepo = new SqliteMessageRepository(conn, options?.yieldFn);
+        const messageRepo = new SqliteMessageRepository(conn, yieldFn);
         const vfsRepo = new SqliteVfsEntryRepository(conn);
         const checkpointRepo = new SqliteMessageCheckpointRepository(conn);
 
@@ -135,7 +139,7 @@ export const ChatServiceFactory = {
    * yieldFn 只由 desktop/mobile 主 runtime 经 ChatServiceFactory.createBundle
    * bundle 注入；若未来需经本工厂注入再加可选参。
    */
-    createMessage(conn: TdbcConnection): MessageService {
+    createMessage({ conn }: { readonly conn: TdbcConnection }): MessageService {
         const sessionRepo = new SqliteSessionRepository(conn);
         const messageRepo = new SqliteMessageRepository(conn);
         const vfsRepo = new SqliteVfsEntryRepository(conn);
@@ -149,7 +153,7 @@ export const ChatServiceFactory = {
    * 本体落 session-repo-deps.manager（manager 不能引 api/factory），session.manager
    * 事务块直调落点。
    */
-    createRepoDeps(conn: TdbcConnection) {
+    createRepoDeps({ conn }: { readonly conn: TdbcConnection }) {
         return createSessionRepoDeps(conn);
     },
 
@@ -158,7 +162,7 @@ export const ChatServiceFactory = {
    *
    * @param conn - 已 bootstrap 的数据库连接
    */
-    createMessageTranscriptEffects(conn: TdbcConnection): MessageTranscriptEffectsService {
+    createMessageTranscriptEffects({ conn }: { readonly conn: TdbcConnection }): MessageTranscriptEffectsService {
         return new DefaultMessageTranscriptEffectsService({
             conn,
             // 裁定五：置位补偿消费的是消息管理器读口（get/hideRange/showRange/listBySessionTail），
@@ -170,14 +174,14 @@ export const ChatServiceFactory = {
                 vfs: new SqliteVfsEntryRepository(conn),
                 checkpoints: new SqliteMessageCheckpointRepository(conn),
             }),
-            sessionKkv: SessionKkvServiceFactory.create(conn),
+            sessionKkv: SessionKkvServiceFactory.create({ conn }),
         });
     },
 
     /**
-   * 鍒涘缓鐢ㄦ埛 VFS turn 鏈嶅姟涓庢鎺?append 闂寘锛堝叡浜繛鎺ヤ笌 repo锛夈€?
+   * 创建用户 VFS turn 服务与工具执行闭包（共享连接与 repo）。
    */
-    createUserVfsTurnBundle(conn: TdbcConnection): UserVfsTurnServiceBundle {
+    createUserVfsTurnBundle({ conn }: { readonly conn: TdbcConnection }): UserVfsTurnServiceBundle {
         const sessionRepo = new SqliteSessionRepository(conn);
         const messageRepo = new SqliteMessageRepository(conn);
         const vfsRepo = new SqliteVfsEntryRepository(conn);
@@ -195,7 +199,7 @@ export const ChatServiceFactory = {
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
         const toolRunner = new ToolRunner(registry);
-        const sessionKkv = SessionKkvServiceFactory.create(conn);
+        const sessionKkv = SessionKkvServiceFactory.create({ conn });
 
         const userVfsTurn = new DefaultUserVfsTurnService({
             conn,
@@ -215,13 +219,13 @@ export const ChatServiceFactory = {
                 sessionKkv,
                 // 目录规则默认启用：与 agent 链路（runAgentTurn）同款注入本会话 workplace
                 // 服务，保证 write / mkdir 的补规则行为在两条链路一致。
-                workplace: WorkplaceServiceFactory.create(conn, VfsRoots.sessionWorkplace(projectId, sessionId)),
+                workplace: WorkplaceServiceFactory.create({ conn, rootPath: VfsRoots.sessionWorkplace(projectId, sessionId) }),
                 // A-14 path policy：用户 VFS turn 是用户界面编辑走工具链的通道，**有意不接**
                 // FilteringVfsService / allowedPaths（allowedPaths 保持 undefined、
                 // ctx.vfs 注入 raw 单树服务）——访问规则只约束智能体链路（runAgentTurn）。
                 allowedPaths: undefined,
             }),
-            messageCheckpoint: MessageCheckpointFactory.create(conn),
+            messageCheckpoint: MessageCheckpointFactory.create({ conn }),
         });
 
         return {

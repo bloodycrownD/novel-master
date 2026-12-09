@@ -8,12 +8,12 @@ import type {CompactionConditions} from '@novel-master/core/model/compaction-con
 import type {CompactionConditionsStore} from '@novel-master/core/service/compaction-conditions';
 import type {PersistentPreferences} from '@novel-master/core/service/persistent-preferences';
 import type {AppError, Result} from '@novel-master/core/common';
-import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
+import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 
 export interface ChatConfigServiceDeps {
     readonly preferences: PersistentPreferences;
-    readonly compaction: CompactionConditionsStore;
-    readonly store: UiPrefStore;
+    readonly compactionConditions: CompactionConditionsStore;
+    readonly uiPref: UiPrefStore;
 }
 
 /**

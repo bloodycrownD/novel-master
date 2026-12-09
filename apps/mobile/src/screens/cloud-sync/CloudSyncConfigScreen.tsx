@@ -6,7 +6,7 @@
  * 提交被「密钥必填」拦下（跨字段约束，见各 onCommit）。「测试连接」吃当前草稿、不落盘。
  */
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import type {CloudSyncConfigInput} from '@/lib/service/service-set.port';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
@@ -41,7 +41,7 @@ export function CloudSyncConfigScreen() {
         endpoint: '',
         bucket: '',
         region: '',
-        pathPrefix: Services.get().cloudSync.config.defaultPathPrefix,
+        pathPrefix: Services.get('cloudSync').config.defaultPathPrefix,
         accessKeyId: '',
         secretAccessKey: '',
         forcePathStyle: false,
@@ -55,7 +55,7 @@ export function CloudSyncConfigScreen() {
 
     const load = useCallback(async () => {
         setLoading(true);
-        const config = await Services.get().cloudSync.config.get();
+        const config = await Services.get('cloudSync').config.get();
         if (config.ok) {
             setSecretKeySet(config.value.secretKeySet);
             setForm({
@@ -99,12 +99,12 @@ export function CloudSyncConfigScreen() {
             const input = toInput(formRef.current);
             // 密钥行落库后明文即清空（留空 = 沿用已存密钥）：测试连接吃同一兜底。
             if (!input.secretAccessKey?.trim() && secretKeySetRef.current) {
-                const existing = await Services.get().cloudSync.config.readSecretKey();
+                const existing = await Services.get('cloudSync').config.readSecretKey();
                 if (existing) {
                     input.secretAccessKey = existing;
                 }
             }
-            const tested = await Services.get().cloudSync.testConnection(input);
+            const tested = await Services.get('cloudSync').testConnection(input);
             if (!tested.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.connect_failed"}), tested.error), {kind: 'error'});
                 return;
@@ -131,13 +131,13 @@ export function CloudSyncConfigScreen() {
         }
         try {
             if (!input.secretAccessKey?.trim()) {
-                const existing = await Services.get().cloudSync.config.readSecretKey();
+                const existing = await Services.get('cloudSync').config.readSecretKey();
                 if (!existing) {
                     return Result.err(new Error(coreT({key: "ui.cloud_sync.secret_required"})));
                 }
                 input.secretAccessKey = existing;
             }
-            const saved = await Services.get().cloudSync.config.set(input);
+            const saved = await Services.get('cloudSync').config.set(input);
             if (!saved.ok) {
                 return Result.err(saved.error);
             }

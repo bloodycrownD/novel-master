@@ -215,7 +215,7 @@ describe("prompt 占用失效挂点", () => {
         unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("reply")));
         await seedRow(ctx.sessionKkv, session.id);
 
-        const effects = ChatServiceFactory.createMessageTranscriptEffects(ctx.conn);
+        const effects = ChatServiceFactory.createMessageTranscriptEffects({ conn: ctx.conn });
         unwrap(await effects.setMessageFloorAtMessage(project.id, session.id, anchor.id));
         await assertRowGone(ctx.sessionKkv, session.id);
     });

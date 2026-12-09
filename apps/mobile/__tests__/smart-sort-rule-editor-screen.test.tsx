@@ -15,6 +15,7 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {SmartSortRule} from '@novel-master/core/model/smart-sort-rule';
 import {lightTheme} from '@/ui/theme/tokens';
+import {fakeServices} from '../test-utils/fake-services';
 
 const mockListRules = jest.fn();
 const mockCreateRule = jest.fn();
@@ -31,7 +32,6 @@ const mockRouteParams: {ruleId?: string} = {};
 
 const TOKENS = {text: '#111', textSecondary: '#666', textTertiary: '#999', bgSecondary: '#f5f5f5', border: '#ddd', borderLight: '#eee', primary: '#007aff', danger: '#ff3b30', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12};
 
-jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}))
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 
 const mockShowToast = jest.fn();
@@ -49,9 +49,12 @@ jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockS
 // SettingsPage 读底部安全区给滚动留白；测试里没有 SafeAreaProvider，给固定 insets。
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
-jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({smartSortRule: {rule: mockRuleService}})},
+// 屏幕已切 registry 取件（Services.get('smartSortRule')）：测试按槽给替身（spec §10.1）。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
+
+fakeServices('smartSortRule', {rule: mockRuleService});
 
 // navigation 身份须稳定（生产中为同一 navigation prop）：load 以它为依赖，
 // 若每次渲染新建对象会让加载 effect 无限重跑。

@@ -1,6 +1,7 @@
 /**
  * 技能域服务端口：供技能页面 / 组件做技能读写与技能包（ZIP）导入导出的方法面。
- * 页面只经 `Services.get().skills` 取用，不直接碰 runtime，也拿不到核心包的
+ * 页面只经 `Services.get('skills')` 取用（@/lib/service/registry），不直接碰 runtime，
+ * 也拿不到核心包的
  * 服务对象——四个成员全是手机端窄句柄，方法面 = 界面实际调用过的核心方法并集；
  * `service()/vfs()` 保持惰性工厂形状（每次调用新建一个核心服务实例再包成句柄，
  * 与 `runtime.skills()` 一致）。实现住 `impl/skills.service.ts`。
@@ -15,7 +16,8 @@ import type {AppError, Outcome, Result} from '@novel-master/core/common';
 import type {SkillService, SkillListScope, SkillListItem, SkillLocation, SkillMoveTarget} from '@novel-master/core/service/skills';
 import type {EffectiveSkill, SkillDomain} from '@novel-master/core/model/skills';
 import type {VfsImportOutcome, VfsImportRequest, VfsIoService, VfsService} from '@novel-master/core/service/vfs';
-import type {VfsServiceHandle} from '@/lib/service/files/port/files.port';
+import type {VfsServiceHandle} from '@/lib/service/service-set.port';
+import type {VfsIoPort} from '@/lib/repository/vfs-io/port/vfs-io.port';
 
 /** writeSkillFile 参数（核心包桶文件未导出该类型，按原字段形状内联）。 */
 export interface SkillWriteParams {
@@ -64,6 +66,8 @@ export interface SkillsServiceDeps {
     /** 单树 VFS（统一路径模型唯一服务）：技能详情页的文件浏览器数据源。 */
     readonly vfs: () => VfsService;
     readonly vfsIo: VfsIoService;
+    /** VFS 导入导出仓储：exportZip 走 exportBytes 落盘（io 形参过渡保留，W4 随仓储行真化收拢，spec §6.2）。 */
+    readonly vfsIoRepo: VfsIoPort;
     /** 项目清单（新建技能弹窗的项目下拉）。 */
     readonly projects: ProjectService;
 }

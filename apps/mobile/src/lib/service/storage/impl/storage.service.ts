@@ -1,6 +1,6 @@
 /**
  * 存储维护服务实现：数据库备份导出 / 导入、数据清理统计与执行、诊断日志导出、
- * 备份任务取消。页面只经 `Services.get().storage` 调用。方法面与随迁类型见
+ * 备份任务取消。页面只经 `Services.get('storage')` 调用。方法面与随迁类型见
  * `../port/storage.port.ts`。
  *
  * 数据清理（maintenance）的 mobile 侧实现住在本服务：清理执行链在 core
@@ -17,10 +17,9 @@ import {assert} from '@novel-master/core/common';
 import {Result} from '@novel-master/core/common';
 import {MobileDatabaseFilePath} from '@/lib/infra/db/db-file-path';
 import {agentActivity} from '@/lib/manager/agent-activity';
-import {Repositories} from '@/lib/repository/repositories';
 import {createDbBackupService} from './db-backup.service';
+import {createLogExport} from './log-export';
 import {maintenanceBusy} from '@/lib/logic/storage/db-maintenance-busy';
-import {LogExport} from '@/lib/service/storage/impl/log-export';
 import {coreT} from '@/lib/utils/i18n/core';
 import type {StorageService, StorageServiceDeps} from '../port/storage.port';
 
@@ -30,7 +29,7 @@ export function createStorageService(deps: StorageServiceDeps): StorageService {
     /** 数据库文件体积采样（blob-util stat 的 size 为字符串，统一转 number）。 */
     async function statDatabaseFileBytes(): Promise<number> {
         const dbPath = await MobileDatabaseFilePath.resolve();
-        const info = await Repositories.get().fileIo.blobFs().stat(dbPath);
+        const info = await deps.fileIoRepo.blobFs().stat(dbPath);
         return Number(info.size);
     }
 
@@ -91,7 +90,7 @@ export function createStorageService(deps: StorageServiceDeps): StorageService {
         maintenance: {getStats, run},
 
         /** 日志导出域：合并 logs 目录为单个 .txt 交给系统「另存为」，`export()` 返回 'saved' / 'cancelled'。 */
-        logExport: LogExport,
+        logExport: createLogExport(deps),
 
         /** 取消在途的备份导出 / 导入；取消沿返回值或 AbortError 上行。 */
         // nm-style: keep-public — 不变量：必须命中 backup 服务在导出/导入中登记的同一把键 backup("local")，键名配对关系住在本服务

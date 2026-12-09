@@ -62,9 +62,12 @@ after(async () => {
  * instanceof 敏感，src 直构的 service 只在测试里踩（chat.services.test.ts 同款 helper）。
  */
 function distSessions(conn: TdbcConnection): SessionService {
-    return ChatServiceFactory.createBundle(conn, {
-        state: { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) },
-        agentRegistry: { listAgentIds: async () => [] },
+    return ChatServiceFactory.createBundle({
+        conn,
+        sessionDeps: {
+            state: { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) },
+            agentRegistry: { listAgentIds: async () => [] },
+        },
     }).sessions;
 }
 

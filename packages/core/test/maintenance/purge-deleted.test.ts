@@ -92,7 +92,7 @@ describe("purge-deleted 任务", () => {
         const a = await seedSessionWithData("pg");
         const { createPersistentPreferences } = await import("../../src/api/factory/persistent-preferences/create-persistent-preferences.js");
         const { PREF_KEY_VFS_VERSION_RETENTION_LIMIT } = await import("@/api/model/persistent-preferences/preference-keys.js");
-        const prefs = createPersistentPreferences(db.conn);
+        const prefs = createPersistentPreferences({ conn: db.conn });
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "1");
         try {
             for (let i = 0; i < 5; i++) await db.writeWorkplaceFile(a.projectId, a.sessionId, "bp.md", `v${i}`);

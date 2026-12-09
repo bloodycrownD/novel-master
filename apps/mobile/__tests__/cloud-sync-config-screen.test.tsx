@@ -30,7 +30,7 @@ const mockReadSecretKey = jest.fn();
 const mockConfigSet = jest.fn();
 const mockTestConnection = jest.fn();
 
-// 页面以 Services.get().cloudSync.config 为稳定依赖；mock 必须回同一个对象，否则每次渲染都重新加载。
+// 页面以 Services.get('cloudSync') 的具名取用为稳定依赖；mock 必须回同一个对象，否则每次渲染都重新加载。
 const mockCloudSync = {
     config: {
         defaultPathPrefix: 'novel-master',
@@ -41,10 +41,12 @@ const mockCloudSync = {
     testConnection: (...args: unknown[]) => mockTestConnection(...args),
 };
 
-jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({cloudSync: mockCloudSync})},
+// 屏幕已切 registry 具名取件：jest.mock registry + fake-services 槽（spec §10.1/§10.4）。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 import {CloudSyncConfigScreen} from '@/screens/cloud-sync/CloudSyncConfigScreen';
 
 const SAVED_CONFIG = {endpoint: 'https://s3.example.com', bucket: 'nm', region: 'us-east-1', pathPrefix: 'novel-master', accessKeyId: 'ak', secretKeySet: false, forcePathStyle: false, deviceLabel: 'phone'};
@@ -107,6 +109,8 @@ async function typeRow(root: TestRenderer.ReactTestRenderer, testID: string, val
 
 beforeEach(() => {
     jest.clearAllMocks();
+    resetFakeServices();
+    fakeServices('cloudSync', mockCloudSync);
     mockConfigSet.mockResolvedValue(Result.ok(undefined));
     mockTestConnection.mockResolvedValue(Result.ok(true));
     mockReadSecretKey.mockResolvedValue('sk-existing');

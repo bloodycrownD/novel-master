@@ -35,15 +35,15 @@ export const DesktopRuntimeFactory = {
         const conn = await DesktopDb.get();
         const dbPath = DesktopDbPath.resolve();
 
-        const state = PersistentStateFactory.create(conn);
-        const kkv = createKkvService(conn);
-        const preferences = createPersistentPreferences(conn);
+        const state = PersistentStateFactory.create({ conn });
+        const kkv = createKkvService({ conn });
+        const preferences = createPersistentPreferences({ conn });
         const unifiedTurnPref = await preferences.getUserVfsUnifiedToolTurn();
         // 已知失败沿 Result 上行（错误通道迁移七期）：singleton 链按 Result 接力，
         // 由各 IPC 消费方经 toIpcResult / formatIpcError 收口，不再走 throw。
         if (!unifiedTurnPref.ok) return Result.err(unifiedTurnPref.error);
         userVfsUnifiedToolTurnFlag.refresh(unifiedTurnPref.value);
-        const smartSortRule = SmartSortRuleServiceFactory.create(conn);
+        const smartSortRule = SmartSortRuleServiceFactory.create({ conn });
 
         const skspName = SkspFactory.resolvePlatformDriverName(process.platform);
         if (!skspName.ok) return Result.err(skspName.error);
@@ -121,15 +121,15 @@ export const DesktopRuntimeFactory = {
         const mcpConnections = McpConnectionManagerFactory.create({ listServers: () => mcpServersCache.current, requestFn: mcpRequestFn, bearerToken: secretStore.get.bind(secretStore), disabledTools: (serverId) => mcpDisabledCache.current[serverId] ?? [] });
         const mcpOAuth = McpOAuthFactory.create({ listServers: () => mcpServersCache.current, secretStore });
 
-        const providerBundle = ProviderServiceFactory.create(conn, secretStore);
+        const providerBundle = ProviderServiceFactory.create({ conn, secretStore });
         // 家族计数器注册中心（core 单例）：DesktopDb.get() 已先触发
         // TokenizerNodeRegister.register（connection.ts），node 驱动的家族工厂与
         // driverName 在装配前就挂好了；cl100k 启动预热也在 register 内自暖。
         const tokenCounters = TokenizerFamilyRegistry;
 
         const eventBus = new SimpleEventBus();
-        const compactionConditions = CompactionFactory.createConditionsStore(conn);
-        const agentRegistry = AgentServiceFactory.createRegistry(conn, state);
+        const compactionConditions = CompactionFactory.createConditionsStore({ conn });
+        const agentRegistry = AgentServiceFactory.createRegistry({ conn, state });
         // 泛化 registry + Agent 门面（spec §二「实例拓扑」）：门面把 core 的
         // `(sessionId, AbortController)` 契约适配到 `agent:` 命名空间，scope 经
         // `AbortScopeFactory.fromController` 取——与 run 根 scope 共用同一 WeakMap memoize 实例，
@@ -149,17 +149,26 @@ export const DesktopRuntimeFactory = {
         // 下搜索/列表的全量行解压 + JSON.parse 按片让步，main 事件循环不再被单次
         // 同步 map 冻结（ic-08）。desktop 侧无 mobile 的 16ms 量子让步模块，用
         // setTimeout(0) 宏任务让步等价达成「片间交还事件循环」。
-        const chat = ChatServiceFactory.createBundle(conn, { state, agentRegistry }, { yieldFn: () => new Promise((resolve) => setTimeout(resolve, 0)) });
+        const chat = ChatServiceFactory.createBundle({ conn, sessionDeps: { state, agentRegistry }, yieldFn: () => new Promise((resolve) => setTimeout(resolve, 0)) });
         const { projects, sessions, messages, usageStats } = chat;
-        const messageTranscriptEffects = ChatServiceFactory.createMessageTranscriptEffects(conn);
-        const sessionKkv = SessionKkvServiceFactory.create(conn);
-        const { userVfsTurn } = ChatServiceFactory.createUserVfsTurnBundle(conn);
+        const messageTranscriptEffects = ChatServiceFactory.createMessageTranscriptEffects({ conn });
+        const sessionKkv = SessionKkvServiceFactory.create({ conn });
+        const { userVfsTurn } = ChatServiceFactory.createUserVfsTurnBundle({ conn });
 
         const compactionConditionEvaluator = CompactionFactory.createEvaluator({
             conditionsStore: compactionConditions,
             tokenCounters,
             providerModels: providerBundle.providerModels,
         });
+
+        // agentTurn deps 与 runtime 字段必须同引用（§8.4 第 1 项：deps 复用装配局部
+        // 变量）——messageCheckpoint / vfs 在此提取为局部常量，返回对象与 deps 共用
+        // 同一实例 / 同一闭包；workplace 同引用（每次调用新建服务的语义不变）。
+        const messageCheckpoint = MessageCheckpointFactory.create({ conn });
+        // 统一路径模型唯一树服务：RevisionAware 包 Default（生产同款装配，
+        // 镜像 mobile 的单 vfs() 形态）；进程内单例，conn 关闭前全程复用。
+        const sessionVfs = (() => VfsRuntimeFactory.createTreeService({ conn })) as () => VfsService;
+        const workplaceAt = (rootPath: string) => WorkplaceServiceFactory.create({ conn, rootPath });
 
         return Result.ok({
             conn,
@@ -180,15 +189,34 @@ export const DesktopRuntimeFactory = {
             messages,
             usageStats,
             messageTranscriptEffects,
-            sessionFs: SessionFsServiceFactory.create(conn),
-            messageCheckpoint: MessageCheckpointFactory.create(conn),
+            sessionFs: SessionFsServiceFactory.create({ conn }),
+            messageCheckpoint,
             sessionKkv,
-            // 统一路径模型唯一树服务：RevisionAware 包 Default（生产同款装配，
-            // 镜像 mobile 的单 vfs() 形态）；进程内单例，conn 关闭前全程复用。
-            vfs: (() => VfsRuntimeFactory.createTreeService(conn)) as () => VfsService,
-            vfsIo: () => VfsRuntimeFactory.createIoService(conn),
-            workplace: (rootPath: string) => WorkplaceServiceFactory.create(conn, rootPath),
-            skills: () => SkillsServiceFactory.create(conn),
+            vfs: sessionVfs,
+            vfsIo: () => VfsRuntimeFactory.createIoService({ conn }),
+            workplace: workplaceAt,
+            agentTurn: AgentServiceFactory.createTurnService({
+                state,
+                agentRegistry,
+                agentAbortRegistry,
+                streamRegistry,
+                sessions,
+                messages,
+                messageCheckpoint,
+                modelRequests: providerBundle.modelRequests,
+                savedModelRepo: providerBundle.savedModelRepo,
+                providerRepo: providerBundle.providerRepo,
+                eventBus,
+                compactionConditionEvaluator,
+                sessionKkv,
+                vfs: sessionVfs,
+                workplace: workplaceAt,
+                skills: () => SkillsServiceFactory.create({ conn }),
+                preferences,
+                searchConfig,
+                mcp: { connectionManager: mcpConnections },
+            }),
+            skills: () => SkillsServiceFactory.create({ conn }),
             secretStore,
             providers: providerBundle.providers,
             providerModels: providerBundle.providerModels,

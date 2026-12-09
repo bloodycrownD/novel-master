@@ -18,12 +18,12 @@ describe("RuleSnapshot.refresh(T-CR2)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
         const vfs = ctx.sessionVfs(project.id, session.id);
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const notePath = `${root}/note.md`;
         await vfs.write(notePath, "hello");
-        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+        const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
         await wt.setFileRule({ path: notePath, inclusionMode: "show" });
 
         // 预填 file_cache，确认 refresh 会清空

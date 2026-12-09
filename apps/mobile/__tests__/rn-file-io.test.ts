@@ -2,7 +2,7 @@
  * rn-file-io：URI/字节转换工具与 blobFs 双形态适配的单测。
  */
 import {Encoding} from '@novel-master/core/common';
-import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository'
+import {RnFileIo} from '@/lib/repository/file-io/impl/rn-file-io.repository'
 
 /** 通过 getter 延迟取值，绕开 jest.mock 提升与 const 初始化的时序问题。 */
 const mockBlobUtilShape: {shape: unknown} = {shape: null};

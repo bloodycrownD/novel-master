@@ -8,7 +8,7 @@ import {AgentList} from '@/components/agents/AgentList';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import {coreT} from '@/lib/utils/i18n/core';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -22,7 +22,7 @@ export function AgentsSettingsScreen() {
         <AgentList
             onCreate={tab => {
                 const mode = tab === 'primary' ? 'primary' : 'subagent';
-                void Services.get().agents.createBlank(mode).then(created => {
+                void Services.get('agents').createBlank(mode).then(created => {
                     if (!created.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.create_failed"}), created.error), {kind: 'error'});
                         return;

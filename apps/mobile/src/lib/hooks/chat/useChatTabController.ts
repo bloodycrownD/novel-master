@@ -13,9 +13,7 @@
  * `MessageActionMenu.tsx` 一并删除；RN 侧不再有任何消息菜单浮层。
  */
 import {useCallback, useRef} from 'react';
-import {WorkplaceBlockService} from '@/lib/service/vfs/impl/workplace-block.service';
-import {MessagesService} from '@/lib/service/chat/impl/messages.service';
-import {RuntimeHolder} from '@/lib/service/runtime-holder';
+import {Services} from '@/lib/service/registry';
 import {SnapshotCompleteSignal} from '@/lib/logic/chat/snapshot-complete-signal';
 import {coreT} from '@/lib/utils/i18n/core';
 import {useChatTabContext} from '@/components/chat/ChatTabProvider';
@@ -25,7 +23,8 @@ import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageAction
 /** 重置工作区缓存：清掉该会话的 KKV 工作区块，成功/失败各弹对应 toast。 */
 async function resetWorkplaceCache(projectId: string, sessionId: string, showToast: (message: string, options?: ToastOptions) => void): Promise<void> {
     try {
-        await WorkplaceBlockService.clearSessionKkv(RuntimeHolder.get(), {projectId, sessionId});
+        // 事件回调内现取（hook 换代纪律：不缓存服务实例）。
+        await Services.get('workplaceBlock').clearSessionKkv({projectId, sessionId});
         showToast(coreT({key: "ui.chat.reset_workplace_cache_done"}), {kind: 'success'});
     } catch {
         showToast(coreT({key: "ui.chat.reset_workplace_cache_failed"}), {kind: 'error'});
@@ -51,14 +50,15 @@ export function useChatTabController() {
     // partial 随投影清空——rollback/fork 后消息面以落库行为准）。
     const resetStreamingDisplay = useCallback(() => {
         if (ctx.sessionId != null) {
-            MessagesService.streamUnits().requestStreamReset(ctx.sessionId);
+            // 事件回调内现取（hook 换代纪律：不缓存服务实例）。
+            Services.get('chatMessages').streamUnits().requestStreamReset(ctx.sessionId);
         }
     }, [ctx.sessionId]);
 
     // 消息操作后的 force 回源刷新（Step 7 收口：直连 manager，消息面单一
     // 来源；force 语义与原 hook 的 reloadMessages(true) 等价）。
     const reloadMessages = useCallback(
-        (force = true) => (ctx.sessionId == null ? Promise.resolve(null) : MessagesService.streamUnits().loadSessionTailMessages(ctx.sessionId, {force, projectId: ctx.projectId})),
+        (force = true) => (ctx.sessionId == null ? Promise.resolve(null) : Services.get('chatMessages').streamUnits().loadSessionTailMessages(ctx.sessionId, {force, projectId: ctx.projectId})),
         [ctx.sessionId, ctx.projectId],
     );
 

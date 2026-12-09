@@ -33,7 +33,7 @@ function dec(bytes: Uint8Array): string {
 /** 建一个带辅助文件的技能（SKILL.md + references/x.md），返回目录绝对路径与技能名。 */
 async function seedSkillWithAuxFile(): Promise<{dir: string; name: string}> {
     const ctx = getNovelMasterTestContext();
-    const skills = SkillsServiceFactory.create(ctx.conn);
+    const skills = SkillsServiceFactory.create({ conn: ctx.conn });
     const name = `zip-flat-${testIsolationSuffix()}`;
     const entry = `---\nname: ${name}\ndescription: 平铺导出回归\n---\n\n# 正文\n`;
     unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry }));

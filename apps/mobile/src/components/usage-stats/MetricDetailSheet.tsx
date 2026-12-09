@@ -1,7 +1,7 @@
 /**
  * 指标条用量详情底部 sheet（metric-detail-sheet Step 4，T-MD5）。
  *
- * 打开时经 Services.get().usageStats.service.getSessionUsageDetail(sessionId) 自取会话
+ * 打开时经 Services.get('usageStats').service.getSessionUsageDetail(sessionId) 自取会话
  * 维度详情（弹窗状态自持于 Live 层独立 state，不进 250ms tick 的 metrics
  * 快照）；「上下文占用」行不做新取数——直接渲染调用方传入的
  * contextTokenLabel（主屏 agentMeta.tokenLabel 现有字符串，与 chip 同源）。
@@ -15,7 +15,7 @@ import {ModalShell} from '@/ui/dialog/ModalShell';
 import {coreT} from '@/lib/utils/i18n/core';
 import {metricDetailSheetStyles} from '@/styles/components/usage-stats/metric-detail-sheet.styles';
 import {UsageStats} from '../../lib/logic/usage-stats/format';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 
 type Props = {
     visible: boolean;
@@ -42,7 +42,7 @@ export function MetricDetailSheet({visible, sessionId, contextTokenLabel, onClos
         let cancelled = false;
         setLoading(true);
         setError(null);
-        const detailPromise = Services.get().usageStats.service.getSessionUsageDetail(sessionId);
+        const detailPromise = Services.get('usageStats').service.getSessionUsageDetail(sessionId);
         detailPromise
             .then(result => {
                 if (!cancelled) {

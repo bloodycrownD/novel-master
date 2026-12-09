@@ -23,14 +23,17 @@
  * - **S0 双读形态**（`workplaceStatuses` 混合 full/header + 带附件的历史
  *   消息；S0 双读用例）：组装照上条真跑并分出 `prefixPaths`（仅 full 档）与
  *   `visiblePaths`（全量档），prepare 段照常 hydrate 附件。
+ *
+ * 替身写法（spec service-composition §10.2）：直调 createSessionPromptInput 工厂 +
+ * 字面量假 deps，不经 runtime / holder。
  */
 import {describe, expect, it, jest} from '@jest/globals';
 import {TextBlocks} from '@novel-master/core/model/chat';
 import {ATTACH_PROMPT_CHAR_BUDGET} from '../test-utils/core-shim';
 import {DefaultAgentDefinition} from '@novel-master/core/common';
 
-import {SessionPromptInputService} from '@/lib/service/chat/impl/session-prompt-input.service'
-import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
+import {createSessionPromptInput} from '@/lib/service/chat/impl/session-prompt-input.service'
+import type {SessionPromptInputServiceDeps} from '@/lib/service/chat/port/session-prompt-input.port';
 
 /** 从消息 content（{ blocks: [...] }）里拼出纯文本，供断言关键字。 */
 function bodyText(content: unknown): string {
@@ -58,8 +61,11 @@ const WORKPLACE_FILES = ['/规则/玩法.md', '/规则/文风.md'] as const;
 /** 规则文件的展示档位（S0 双读用例要 full 档 + header 档各一）。 */
 type WorkplaceStatus = 'full' | 'header' | 'filename';
 
+/** deps 附带的 prepare 段入口观察器（prepare 段构造 prepareRuntime 时才读 coreSkills）。 */
+type StubDeps = SessionPromptInputServiceDeps & {readonly prepareEntries: () => number};
+
 /**
- * runtime stub（只搭最底层 IO，段内逻辑全真跑）。
+ * deps stub（只搭最底层 IO，段内逻辑全真跑）。
  *
  * @param options.workplaceFiles 非空时开 workplace 块并让组装段真跑
  *   （r4-app-3）：`workplace.evaluateRuleView` 给出这批 file 行、
@@ -72,12 +78,12 @@ type WorkplaceStatus = 'full' | 'header' | 'filename';
  * @param options.vfsBodies `vfs().read` 的正文表（缺省按 path 现编）。
  *   prepare 侧 attach 附件 hydrate 走「file_cache miss → 读 vfs」这条路。
  */
-function makeStubRuntime(options?: {
+function makeStubDeps(options?: {
     readonly workplaceFiles?: readonly string[];
     readonly workplaceStatuses?: Readonly<Record<string, WorkplaceStatus>>;
     readonly messages?: readonly unknown[];
     readonly vfsBodies?: Readonly<Record<string, string>>;
-}): MobileNovelMasterRuntime {
+}): StubDeps {
     const workplaceFiles = options?.workplaceFiles ?? [];
     const statusOf = (path: string): WorkplaceStatus =>
         options?.workplaceStatuses?.[path] ?? 'full';
@@ -110,7 +116,9 @@ function makeStubRuntime(options?: {
             hidden: false,
         },
     ];
-    return {
+    /** prepare 段入口计数：prepareRuntime 字面量构造时读一次 deps.coreSkills（组装段不读）。 */
+    let coreSkillsReads = 0;
+    const deps = {
         messages: {
             listBySession: jest.fn(async () => ({kind: 'completed' as const, value: options?.messages ?? defaultMessages})),
         },
@@ -138,8 +146,12 @@ function makeStubRuntime(options?: {
             findContentSize: jest.fn(async () => ({ok: true as const, value: null})),
         })),
         // skillAttach hydrate 用的技能服务工厂；本用例消息无 skillAttach 附件，
-        // prepare 惰性预算不会真正调用，给个空壳即可。
-        skills: jest.fn(() => ({})),
+        // prepare 惰性预算不会真正调用，给个空壳工厂即可。经 getter 计数读取次数——
+        // prepare 段构造 prepareRuntime 时读一次，组装/消息段不读（段界观察点）。
+        get coreSkills() {
+            coreSkillsReads += 1;
+            return () => ({});
+        },
         sessionKkv: {
             get: jest.fn(async () => null),
             getMany: jest.fn(async () => prefetched),
@@ -148,12 +160,13 @@ function makeStubRuntime(options?: {
             clearSession: jest.fn(async () => undefined),
             listKeys: jest.fn(async () => []),
         },
-    } as unknown as MobileNovelMasterRuntime;
+    } as unknown as SessionPromptInputServiceDeps;
+    return Object.assign(deps, {prepareEntries: () => coreSkillsReads});
 }
 
 describe('buildSessionPromptInputAdapter (T-CA5 mobile)', () => {
     it('definition.prompts.customAttach 非空时预览路径 messages 含 <extra-info> 块', async () => {
-        const runtime = makeStubRuntime();
+        const deps = makeStubDeps();
         const definition =
             DefaultAgentDefinition.build('extra-info-agent');
         // 与 domain prompts.customAttach 对齐；wrap 阶段在 </user-ops> 后注入 <extra-info>。
@@ -162,8 +175,7 @@ describe('buildSessionPromptInputAdapter (T-CA5 mobile)', () => {
             customAttach: '这是常驻附加信息：优先级最高',
         };
 
-        const bundleResult = await SessionPromptInputService.build(
-            runtime,
+        const bundleResult = await createSessionPromptInput(deps).build(
             {projectId: 'p1', sessionId: 's1'},
             definition,
         )
@@ -196,9 +208,9 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
     /** 恒假弃权开关下一轮问过的检查点总数 = build 段界 4 道 + 组装内。 */
     const TOTAL_CHECKPOINTS = 4 + ASSEMBLY_CHECKPOINTS;
 
-    /** 组装参与形态的 runtime（开 workplace 块；见文件头 fixture 形态说明）。 */
-    const makeBailRuntime = (): MobileNovelMasterRuntime =>
-        makeStubRuntime({workplaceFiles: WORKPLACE_FILES});
+    /** 组装参与形态的 deps（开 workplace 块；见文件头 fixture 形态说明）。 */
+    const makeBailDeps = (): StubDeps =>
+        makeStubDeps({workplaceFiles: WORKPLACE_FILES});
 
     const makeBailDefinition = () => {
         const definition = DefaultAgentDefinition.build('bail-agent');
@@ -209,25 +221,25 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
     };
 
     const buildWithBailAt = async (bailAtCall: number) => {
-        const runtime = makeBailRuntime();
+        const deps = makeBailDeps();
         const definition = makeBailDefinition();
         let calls = 0;
         const observed = {
-            listBySession: () => (runtime.messages.listBySession as jest.Mock).mock.calls.length,
+            listBySession: () => (deps.messages.listBySession as jest.Mock).mock.calls.length,
             // vfs-path-interface §5.2：绑定走 forSession 便捷方法（workplace 本体不再被直调）。
-            workplace: () => ((runtime.workplace as unknown as {forSession: jest.Mock}).forSession).mock.calls.length,
-            vfs: () => (runtime.vfs as jest.Mock).mock.calls.length,
-            skills: () => (runtime.skills as jest.Mock).mock.calls.length,
+            workplace: () => ((deps.workplace as unknown as {forSession: jest.Mock}).forSession).mock.calls.length,
+            vfs: () => (deps.vfs as jest.Mock).mock.calls.length,
+            // prepare 段入口：prepareRuntime 字面量构造时读一次 deps.coreSkills。
+            prepare: () => deps.prepareEntries(),
             // 组装段的 file_cache 批量预取次数（> 0 即证明组装真跑进了文件循环）。
             prefetch: () =>
-                (runtime.sessionKkv.getMany as jest.Mock).mock.calls.length,
+                (deps.sessionKkv.getMany as jest.Mock).mock.calls.length,
         };
         const shouldBail = () => {
             calls += 1;
             return calls === bailAtCall;
         };
-        const promise = SessionPromptInputService.build(
-            runtime,
+        const promise = createSessionPromptInput(deps).build(
             {projectId: 'p1', sessionId: 's1'},
             definition,
             {shouldBail},
@@ -236,11 +248,10 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
     };
 
     it('弃权开关恒假：build 走完全程，全部检查点各问一次', async () => {
-        const runtime = makeBailRuntime();
+        const deps = makeBailDeps();
         const definition = makeBailDefinition();
         const shouldBail = jest.fn(() => false);
-        const bundleResult = await SessionPromptInputService.build(
-            runtime,
+        const bundleResult = await createSessionPromptInput(deps).build(
             {projectId: 'p1', sessionId: 's1'},
             definition,
             {shouldBail},
@@ -254,8 +265,8 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
         expect(shouldBail).toHaveBeenCalledTimes(TOTAL_CHECKPOINTS);
         // 前提：组装段真的跑了（否则总数退化成 4，断言就不表达「组装参与」了）。
         // vfs-path-interface §5.2：绑定走 forSession 便捷方法，计数落在它上。
-        expect((runtime.workplace as unknown as {forSession: jest.Mock}).forSession).toHaveBeenCalledTimes(1);
-        expect(runtime.sessionKkv.getMany as jest.Mock).toHaveBeenCalledTimes(1);
+        expect((deps.workplace as unknown as {forSession: jest.Mock}).forSession).toHaveBeenCalledTimes(1);
+        expect(deps.sessionKkv.getMany as jest.Mock).toHaveBeenCalledTimes(1);
     });
 
     it('第 1 段翻真（agent 解析后）：返回 null 哨兵，消息段未执行', async () => {
@@ -272,7 +283,7 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
         expect(r.ok && r.value === null).toBe(true);
         expect(observed.listBySession()).toBe(1);
         expect(observed.workplace()).toBe(0);
-        expect(observed.skills()).toBe(0);
+        expect(observed.prepare()).toBe(0);
         expect(observed.prefetch()).toBe(0);
     });
 
@@ -285,8 +296,8 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
         expect(observed.vfs()).toBe(1);
         // 前提：组装真跑进了文件循环（否则这道「组装后」的段界是空的）。
         expect(observed.prefetch()).toBe(1);
-        // prepare 的入参（含 skills()）整段未求值
-        expect(observed.skills()).toBe(0);
+        // prepare 的入参（含 coreSkills 引用）整段未求值
+        expect(observed.prepare()).toBe(0);
     });
 
     it('第 4 段翻真（prepare 后）：弃权，layout 组装段未执行', async () => {
@@ -294,7 +305,7 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
         const {promise, observed, bailCalls} = await buildWithBailAt(5 + N);
         const r = await promise;
         expect(r.ok && r.value === null).toBe(true);
-        expect(observed.skills()).toBe(1);
+        expect(observed.prepare()).toBe(1);
         expect(observed.prefetch()).toBe(1);
         // 只问了 5+N 次（= 4 道段界 + 组装内 1+N）：第 4 道段界之后没有 layout
         // 段的检查点，也没有落库式副作用。
@@ -302,10 +313,9 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
     });
 
     it('不传 shouldBail：行为不变（预览等非 chip 消费方不受弃权影响）', async () => {
-        const runtime = makeStubRuntime();
+        const deps = makeStubDeps();
         const definition = DefaultAgentDefinition.build('plain-agent');
-        const bundleResult = await SessionPromptInputService.build(
-            runtime,
+        const bundleResult = await createSessionPromptInput(deps).build(
             {projectId: 'p1', sessionId: 's1'},
             definition,
         )
@@ -326,7 +336,7 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
  * 删掉任一字段全部照绿，workplaceSeen 静默回落 seenPaths（只含 full 档），
  * G6 修的洞以静默倒退回归。
  *
- * 本用例不整体 mock buildSessionPromptInputAdapter：stub runtime 的
+ * 本用例不整体 mock buildSessionPromptInputAdapter：stub deps 的
  * `evaluateRuleView` 产出 full 档 + header 档各一，让组装真分家，再由
  * `listBySession` 返回带附件的历史消息，看 prepare 后的附件正文。
  * 删掉任一接线字段，断言①/② 之一必红。
@@ -353,7 +363,7 @@ describe('buildSessionPromptInputAdapter 附件预算降级 parity（T-A8）', (
     const OVER_BUDGET_BODY = 'H'.repeat(ATTACH_PROMPT_CHAR_BUDGET + 1);
 
     it('超预算文本附件在预览路径降级为 filename 档引导文案（与实发链同口径）', async () => {
-        const runtime = makeStubRuntime({
+        const deps = makeStubDeps({
             messages: [
                 {
                     id: 'm1',
@@ -377,8 +387,7 @@ describe('buildSessionPromptInputAdapter 附件预算降级 parity（T-A8）', (
         });
         const definition = DefaultAgentDefinition.build('budget-agent');
 
-        const bundleResult = await SessionPromptInputService.build(
-            runtime,
+        const bundleResult = await createSessionPromptInput(deps).build(
             {projectId: 'p1', sessionId: 's1'},
             definition,
         )
@@ -405,7 +414,7 @@ describe('buildSessionPromptInputAdapter S0 双读接线（d-s0/G-1）', () => {
     const HEADER_PATH = WORKPLACE_FILES[1];
 
     it('workplace 附件被省略（visiblePaths 已接线）、attach 附件拿到全文（prefixPaths 只吃 full 档）', async () => {
-        const runtime = makeStubRuntime({
+        const deps = makeStubDeps({
             workplaceFiles: WORKPLACE_FILES,
             workplaceStatuses: {[FULL_PATH]: 'full', [HEADER_PATH]: 'header'},
             messages: [
@@ -448,8 +457,7 @@ describe('buildSessionPromptInputAdapter S0 双读接线（d-s0/G-1）', () => {
         // 显式开 workplace 块：不开则组装短路，两集合恒为 []，本用例没有牙齿。
         definition.prompts = {...definition.prompts, workplace: '【工作区】'};
 
-        const bundleResult = await SessionPromptInputService.build(
-            runtime,
+        const bundleResult = await createSessionPromptInput(deps).build(
             {projectId: 'p1', sessionId: 's1'},
             definition,
         )

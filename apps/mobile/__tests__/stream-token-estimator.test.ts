@@ -19,7 +19,7 @@ import {describe, expect, it, jest, afterEach} from '@jest/globals';
 import {Tiktoken} from 'js-tiktoken/lite';
 import * as cl100kRanksModule from 'js-tiktoken/ranks/cl100k_base';
 import * as o200kRanksModule from 'js-tiktoken/ranks/o200k_base';
-import {type StreamTokenModelHintRuntime, StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
+import {type StreamTokenEstimatorDeps, StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 // 编码名解析单源（tokenizer-convergence）：estimator 删自抄查表后，解析断言
 // 直对驱动 encoding 子路径的导出（与生产 import 同源）。
 import {Encoding} from '@novel-master/tokenizer-driver-rn/encoding';
@@ -204,7 +204,7 @@ describe('实时 token 估算器（js-tiktoken 尾窗增量）', () => {
     });
 
     it('会话估算器：仓储解析出的 vendorModelId 决定编码（o200k 家族走 o200k 表）', async () => {
-        const runtime: StreamTokenModelHintRuntime = {
+        const deps: StreamTokenEstimatorDeps = {
             sessions: {
                 // 错误通道迁移二期后走 Result 线上结构（生产侧 `!ok` 即 throw → 兜底 cl100k）。
                 getSessionAgentConfig: async () => ({
@@ -224,11 +224,11 @@ describe('实时 token 估算器（js-tiktoken 尾窗增量）', () => {
                 }),
             },
         };
-        StreamTokenEstimator.primeModelHint(runtime, 'session-o200k');
+        StreamTokenEstimator.primeModelHint(deps, 'session-o200k');
         // 让三层异步仓储解析落地（microtask 链）。
         await new Promise(resolve => setTimeout(resolve, 0));
 
-        const counter = StreamTokenEstimator.createForSession(runtime, 'session-o200k');
+        const counter = StreamTokenEstimator.createForSession(deps, 'session-o200k');
         expect(counter).not.toBeNull();
         const text = '中文测试内容';
         counter!.push(text);
@@ -237,21 +237,24 @@ describe('实时 token 估算器（js-tiktoken 尾窗增量）', () => {
     });
 
     it('会话估算器：解析失败/缺配置时按 cl100k 兜底，不抛错', async () => {
-        const runtime: StreamTokenModelHintRuntime = {
+        const deps: StreamTokenEstimatorDeps = {
             sessions: {
                 getSessionAgentConfig: async () => {
                     throw new Error('session missing');
                 },
             },
             agentRegistry: {
-                get: async () => ({}),
+                // 五期门⑦：registry 读口已知失败走 Result 线上结构（sessionConfig 先抛，
+                // 本 mock 不会被消费，形状只求类型成立）。
+                get: async () => ({ok: false as const, error: new Error('registry read failed')}),
             },
             providerModels: {
-                getSavedById: async () => null,
+                // 五期门⑦：getSavedById 已知失败走 Result 线上结构（同上不被消费）。
+                getSavedById: async () => ({ok: false as const, error: new Error('saved model read failed')}),
             },
         };
         const counter = StreamTokenEstimator.createForSession(
-            runtime,
+            deps,
             'session-broken',
         );
         expect(counter).not.toBeNull();
@@ -266,16 +269,16 @@ describe('实时 token 估算器（js-tiktoken 尾窗增量）', () => {
  *
  * `vendorModelHintBySession` 是模块私有 Map、没有 `__test__` 导出，因此这两条
  * 走**可观测代理**：观察「读口 `createSessionStreamTokenEstimator` 建出来的是
- * 哪张编码表」与「`runtime.sessions.getSessionAgentConfig` 的调用计数」。
+ * 哪张编码表」与「`deps.sessions.getSessionAgentConfig` 的调用计数」。
  */
 describe('会话级 vendorModelId 提示缓存的 TTL（metrics/C-2）', () => {
     afterEach(() => {
         jest.restoreAllMocks();
     });
 
-    /** 造一个仓储口径 runtime；`setVendorModelId` 用于模拟「用户在会话内换模型」。 */
+    /** 造一个仓储口径的声明式依赖对象；`setVendorModelId` 用于模拟「用户在会话内换模型」。 */
     function createRuntime(initialVendorModelId: string): {
-        readonly runtime: StreamTokenModelHintRuntime;
+        readonly deps: StreamTokenEstimatorDeps;
         readonly getSessionAgentConfig: jest.Mock<
             () => Promise<{ok: true; value: {agentId: string}}>
         >;
@@ -286,7 +289,7 @@ describe('会话级 vendorModelId 提示缓存的 TTL（metrics/C-2）', () => {
             ok: true as const,
             value: {agentId: 'a1'},
         }));
-        const runtime: StreamTokenModelHintRuntime = {
+        const deps: StreamTokenEstimatorDeps = {
             sessions: {getSessionAgentConfig},
             agentRegistry: {get: async () => ({ok: true as const, value: {model: 'saved-1'}})},
             providerModels: {
@@ -294,7 +297,7 @@ describe('会话级 vendorModelId 提示缓存的 TTL（metrics/C-2）', () => {
             },
         };
         return {
-            runtime,
+            deps,
             getSessionAgentConfig,
             setVendorModelId: id => {
                 vendorModelId = id;
@@ -303,12 +306,12 @@ describe('会话级 vendorModelId 提示缓存的 TTL（metrics/C-2）', () => {
     }
 
     it('过期条目不被采信：读口走 cl100k 兜底，重新 prime 后取到新值', async () => {
-        const {runtime, setVendorModelId} = createRuntime('gpt-5');
-        StreamTokenEstimator.primeModelHint(runtime, 'session-ttl');
+        const {deps, setVendorModelId} = createRuntime('gpt-5');
+        StreamTokenEstimator.primeModelHint(deps, 'session-ttl');
         await new Promise(resolve => setTimeout(resolve, 0));
 
         // TTL 内：提示被采信，走 o200k 编码表。
-        const before = StreamTokenEstimator.createForSession(runtime, 'session-ttl')!;
+        const before = StreamTokenEstimator.createForSession(deps, 'session-ttl')!;
         before.push('中文测试内容');
         expect(before.tokens).toBe(
             encodeFull(ranksOf(o200kRanksModule), '中文测试内容'),
@@ -323,7 +326,7 @@ describe('会话级 vendorModelId 提示缓存的 TTL（metrics/C-2）', () => {
             .mockReturnValue(realNowMs + 11 * 60_000);
         try {
             // 读口判定过期 → 不采信旧提示 → 按 cl100k 起算，并顺手踢一次 prime。
-            const stale = StreamTokenEstimator.createForSession(runtime, 'session-ttl')!;
+            const stale = StreamTokenEstimator.createForSession(deps, 'session-ttl')!;
             stale.push('中文测试内容');
             expect(stale.tokens).toBe(
                 encodeFull(ranksOf(cl100kRanksModule), '中文测试内容'),
@@ -332,7 +335,7 @@ describe('会话级 vendorModelId 提示缓存的 TTL（metrics/C-2）', () => {
             // 重新 prime 落地后（条目已被淘汰，prime 的 has 守卫放行）取到新值
             // ——与过期前那条 o200k 计数器逐 token 相同 ⟺ 换模真的被看见了。
             await new Promise(resolve => setTimeout(resolve, 0));
-            const fresh = StreamTokenEstimator.createForSession(runtime, 'session-ttl')!;
+            const fresh = StreamTokenEstimator.createForSession(deps, 'session-ttl')!;
             fresh.push('中文测试内容');
             expect(fresh.tokens).toBe(stale.tokens);
             expect(fresh.tokens).toBe(
@@ -344,8 +347,8 @@ describe('会话级 vendorModelId 提示缓存的 TTL（metrics/C-2）', () => {
     });
 
     it('过期条目已从 Map 淘汰：读口之后 getSessionAgentConfig 计数 +1（代理断言）', async () => {
-        const {runtime, getSessionAgentConfig} = createRuntime('gpt-5');
-        StreamTokenEstimator.primeModelHint(runtime, 'session-ttl-delete');
+        const {deps, getSessionAgentConfig} = createRuntime('gpt-5');
+        StreamTokenEstimator.primeModelHint(deps, 'session-ttl-delete');
         await new Promise(resolve => setTimeout(resolve, 0));
         // 预热已解析过一轮，计数为 1；此后不再有仓储调用。
         expect(getSessionAgentConfig).toHaveBeenCalledTimes(1);
@@ -356,7 +359,7 @@ describe('会话级 vendorModelId 提示缓存的 TTL（metrics/C-2）', () => {
             .mockReturnValue(realNowMs + 11 * 60_000);
         try {
             // 读口命中但过期 → 判定为未命中并踢一次 prime。
-            StreamTokenEstimator.createForSession(runtime, 'session-ttl-delete');
+            StreamTokenEstimator.createForSession(deps, 'session-ttl-delete');
             await new Promise(resolve => setTimeout(resolve, 0));
 
             // `getSessionAgentConfig` 只在 `resolveStreamTokenVendorModelId` 里被调，

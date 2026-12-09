@@ -2,7 +2,7 @@
  * C1-6 / C1-7：smart-sort 多语句写入口的事务化 + `renumber` 批量下沉。
  *
  * 注入缝：直接 `new DefaultSmartSortRuleService({ conn, createRules, builtinSeed })`
- * ——工厂 `SmartSortRuleServiceFactory.create(conn)` 内部自造 deps，无法注入。`createRules`
+ * ——工厂 `SmartSortRuleServiceFactory.create({ conn })` 内部自造 deps，无法注入。`createRules`
  * 返回一个装饰仓储：记录「自己是用哪个 conn 造的」（事务内必须是 tx 句柄）、
  * 可按调用序号注入故障。
  *

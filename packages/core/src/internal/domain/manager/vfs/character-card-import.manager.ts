@@ -31,11 +31,12 @@ import {ImportTargetChecks} from "@/internal/domain/manager/vfs/import-target-ch
 import {VfsRoots} from "@/api/model/vfs/vfs-roots.js";
 import {VFS_ZIP_MAX_ENTRY_PATH_LEN} from "@/internal/domain/component/zip/vfs-zip-validate.js";
 import {VfsZipPath} from "@/api/common/vfs/vfs-zip-path.js";
-import {BackfillBaselineCheckpoints} from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
+import {createBackfillBaselineOps} from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import {SqliteMessageRepository} from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {
     SqliteMessageCheckpointRepository
 } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import {SqliteSessionKkvRepository} from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
 import type {SessionKkvService} from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import {SessionPromptCaches} from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 import {VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK} from "@/internal/domain/component/vfs/vfs-import-chunk.js";
@@ -297,13 +298,16 @@ export class CharacterCardImportManager {
         if (this.backfillBaseline && session != null) {
             try {
                 await this.conn.transaction(async (tx) => {
-                    await BackfillBaselineCheckpoints.backfill({
+                    // ops 在段 C 这条事务内现构：backfill 用绑定 repo（全部 tx 构造）；
+                    // sessionKkv 在 backfill 路径不被读取，构造即可、零行为差异。
+                    await createBackfillBaselineOps({
                         entryRepo: new SqliteVfsEntryRepository(tx),
                         messageRepo: new SqliteMessageRepository(tx),
                         checkpointRepo: new SqliteMessageCheckpointRepository(tx),
+                        sessionKkv: new SqliteSessionKkvRepository(tx),
                         projectId: session.projectId,
                         sessionId: session.sessionId,
-                    });
+                    }).backfill();
                 });
             } catch (error) {
                 // best-effort：与紧邻的 clearSessionPromptCaches 同一口径，不包进 IMPORT_FAILED。

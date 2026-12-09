@@ -10,7 +10,7 @@
  * - 协议经 LlmProtocol.fromSavedModelId 推断；savedModelId 缺失时兜底 anthropic。
  * - 预览不展示协议最低保留（`retainProtocolMinimum` 由调用方置 false，不向用户暴露）。
  *
- * 入参全部为 repo 端口 Pick 窄切片，不依赖双端 runtime 类型。
+ * 入参为偏好端口与 repo 端口 Pick 窄切片，不依赖双端 runtime 类型。
  *
  * @module service/prompt/resolve-preview-thinking-context
  */
@@ -21,12 +21,20 @@ import type { ProviderRepository } from "@/internal/domain/repo/provider/port/pr
 import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { PersistentPreferencesManager } from "@/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";
+
+/**
+ * 偏好端口窄切片（签名照抄 persistent-preferences 域 PersistentPreferences.getThinkingContextEnabled，
+ * 只收本编排用的一成员）：为的是不跨域直引别域 port（架构守卫规则①），同
+ * agent-turn.port.ts 的 AgentTurnPreferences 先例。
+ */
+type PreviewThinkingPreferences = {
+    getThinkingContextEnabled(): Promise<Result<boolean, AppError>>;
+};
 
 /** 预览思考上下文解析入参（端口窄切片 + 已解析的模型 id）。 */
 export interface ResolvePreviewThinkingContextInput {
-    /** 偏好窄切片：读「思考内容进入上下文」开关。 */
-    readonly preferences: Pick<PersistentPreferencesManager, "getThinkingContextEnabled">;
+    /** 偏好端口：读「思考内容进入上下文」开关。 */
+    readonly preferences: PreviewThinkingPreferences;
     /** 已保存模型仓库窄切片：读思考档位、参与协议推断。 */
     readonly savedModels: Pick<SavedModelRepository, "findById">;
     /** 服务商仓库窄切片：参与协议推断。 */

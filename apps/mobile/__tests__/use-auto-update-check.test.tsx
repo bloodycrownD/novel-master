@@ -1,16 +1,22 @@
 import React from 'react';
-import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
-import {APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, APP_UI_KEY_UPDATES_SNOOZE_UNTIL} from '@/lib/repository/app-ui-keys';
+import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
+import {UiPrefRepository} from '@/lib/repository/ui-pref/impl/ui-pref.repository';
+import {APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, APP_UI_KEY_UPDATES_SNOOZE_UNTIL} from '@/lib/repository/ui-pref/app-ui-keys';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/common';
 import {UpdateCheckHost} from '@/components/updates/UpdateCheckHost';
+import {createUpdatesService} from '@/lib/service/updates/impl/updates.service';
+import {fakeServices} from '../test-utils/fake-services';
+import {createMemoryKkv} from './helpers/memory-kkv';
 
 /** 未写值的 store：auto-check 回退默认开。更新专用偏好直接落在服务里，mock 打在 store 上。 */
 type MockGetResult = {ok: true; value: string | undefined} | {ok: false; error: Error};
 const mockGet = jest.fn<Promise<MockGetResult>, [string]>(async () => ({ok: true, value: undefined}));
 const mockSet = jest.fn<Promise<void>, []>(async () => undefined);
-const mockStore = {get: mockGet, set: mockSet, listKeys: jest.fn(async () => [])} as unknown as UiPrefStore;
+// 真仓储实例叠 mock 的 get / set：服务方法体调的 readBoolPref / writeBoolPref 是仓储的真方法
+// （ui-pref fold 后折进 UiPrefStore），mock 只截数据原语，'true'/'false' 解析口径保持真实。
+const mockStore = Object.assign(UiPrefRepository.create(createMemoryKkv()), {get: mockGet, set: mockSet}) as unknown as UiPrefStore;
 
 const mockCheckForUpdates = jest.fn();
 const mockShowToast = jest.fn();
@@ -32,10 +38,12 @@ jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-// 更新检查经注册表取：服务是真实实现，偏好 store 与网络检查是上面的 mock。
-jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({updates: jest.requireActual('@/lib/service/updates/impl/updates.service').createUpdatesService({store: mockStore})})},
+// 更新检查已切 registry 取件（Services.get('updates')）：测试按槽给替身（spec §10.1），
+// 槽里装真实服务，偏好 store 与网络检查是上面的 mock。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
+fakeServices('updates', createUpdatesService({uiPref: mockStore}));
 
 // 网络检查已搬进 lib/logic（impl 经此模块取 CheckForUpdates），mock 打在新路径上。
 jest.mock('@/lib/logic/updates/check-for-updates', () => ({

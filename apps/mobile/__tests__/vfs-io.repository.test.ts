@@ -11,7 +11,7 @@
 import {AppError, AppErrorOps} from '@novel-master/core/common';
 import {Encoding} from '@novel-master/core/common';
 import type {VfsIoService} from '@novel-master/core/service/vfs';
-import {VfsIoRepository} from '@/lib/repository/impl/vfs-io.repository';
+import {createVfsIoRepository} from '@/lib/repository/vfs-io/impl/vfs-io.repository';
 import {FormatError} from '@/lib/errors/format-error';
 import {coreT} from '@/lib/utils/i18n/core';
 
@@ -25,6 +25,11 @@ const mockStat = jest.fn();
 const mockUnlink = jest.fn();
 const mockIoImport = jest.fn();
 const mockIoExport = jest.fn();
+
+/** core io 替身（模块级：工厂闭包在它之上建一次被测仓储，jest.fn 在 beforeEach 重置）。 */
+const io = {import: mockIoImport, export: mockIoExport} as never as VfsIoService;
+/** 被测仓储：工厂直调（字面量假 deps，spec §10.2），不再经模块静态对象。 */
+const repo = createVfsIoRepository({vfsIo: () => io});
 
 jest.mock('@react-native-documents/picker', () => ({
     pick: (...args: unknown[]) => mockPick(...args),
@@ -75,7 +80,6 @@ const FILE_BYTES_BASE64 = globalThis.btoa('hi');
 const FILE_BYTES = new Uint8Array([0x68, 0x69]);
 
 describe('VfsIoRepository', () => {
-    const io = {import: mockIoImport, export: mockIoExport} as never as VfsIoService;
 
     /** keepLocalCopy 成功 + 读出指定 base64 的默认桩。 */
     function stubPickedRead(base64: string, localUri = 'file:///cache/import.bin'): void {
@@ -108,7 +112,7 @@ describe('VfsIoRepository', () => {
     describe('pickImportBytes', () => {
         it('zip：经 keepLocalCopy 与 blob 读出字节，返回字节 + 原件名', async () => {
             mockPick.mockResolvedValue([{uri: 'content://downloads/x.zip', name: 'x.zip'}]);
-            const picked = await VfsIoRepository.pickImportBytes('zip');
+            const picked = await repo.pickImportBytes('zip');
             if (!picked.ok) throw picked.error;
             expect(mockKeepLocalCopy).toHaveBeenCalledWith(expect.objectContaining({
                 files: [{uri: 'content://downloads/x.zip', fileName: 'import.zip'}],
@@ -121,7 +125,7 @@ describe('VfsIoRepository', () => {
 
         it('zip：截断缺 EOCD 的字节回 Result.err（VFS_ZIP_INVALID_ARCHIVE），预检拦在 core 之前', async () => {
             stubPickedRead(TRUNCATED_ZIP_BASE64);
-            const picked = await VfsIoRepository.pickImportBytes('zip');
+            const picked = await repo.pickImportBytes('zip');
             expect(picked.ok).toBe(false);
             const failure = picked.ok ? undefined : picked.error;
             expect(AppErrorOps.is(failure, 'VFS_ZIP_INVALID_ARCHIVE')).toBe(true);
@@ -130,7 +134,7 @@ describe('VfsIoRepository', () => {
 
         it('zip：picker 取消静默返回 null，不拷缓存不读字节', async () => {
             mockPick.mockResolvedValue([]);
-            const picked = await VfsIoRepository.pickImportBytes('zip');
+            const picked = await repo.pickImportBytes('zip');
             expect(picked).toEqual({ok: true, value: null});
             expect(mockKeepLocalCopy).not.toHaveBeenCalled();
         });
@@ -138,7 +142,7 @@ describe('VfsIoRepository', () => {
         it('角色卡：经 keepLocalCopy 与 blob 读出字节（原件名透传）', async () => {
             mockPick.mockResolvedValue([{uri: 'content://downloads/card.json', name: 'card.json'}]);
             stubPickedRead(CARD_BASE64, 'file:///cache/card.json');
-            const picked = await VfsIoRepository.pickImportBytes('character-card');
+            const picked = await repo.pickImportBytes('character-card');
             if (!picked.ok) throw picked.error;
             expect(mockReadFile).toHaveBeenCalledWith('/cache/card.json', 'base64');
             expect(picked.value).toEqual({bytes: new TextEncoder().encode(CARD_JSON), fileName: 'card.json'});
@@ -146,7 +150,7 @@ describe('VfsIoRepository', () => {
 
         it('角色卡：非 png/json 文件名回 Result.err，不触达 core', async () => {
             mockPick.mockResolvedValue([{uri: 'content://downloads/x.zip', name: 'x.zip'}]);
-            const picked = await VfsIoRepository.pickImportBytes('character-card');
+            const picked = await repo.pickImportBytes('character-card');
             expect(picked.ok).toBe(false);
             const failure = picked.ok ? undefined : picked.error;
             // 文案走 catalog：与 coreT 的返回值比对，core 重建前后都成立。
@@ -160,7 +164,7 @@ describe('VfsIoRepository', () => {
             mockStat.mockResolvedValue({path: '/cache/card.json', size: oversize});
             stubPickedRead(CARD_BASE64);
 
-            const picked = await VfsIoRepository.pickImportBytes('character-card');
+            const picked = await repo.pickImportBytes('character-card');
             expect(picked.ok).toBe(false);
             const failure = picked.ok ? undefined : picked.error;
             expect(AppErrorOps.is(failure, 'VFS_CHARACTER_CARD_TOO_LARGE')).toBe(true);
@@ -169,7 +173,7 @@ describe('VfsIoRepository', () => {
 
         it('角色卡：picker 取消静默返回 null', async () => {
             mockPick.mockResolvedValue([]);
-            const picked = await VfsIoRepository.pickImportBytes('character-card');
+            const picked = await repo.pickImportBytes('character-card');
             expect(picked).toEqual({ok: true, value: null});
         });
 
@@ -179,7 +183,7 @@ describe('VfsIoRepository', () => {
             mockStat.mockResolvedValue({path: '/cache/import.bin', size: oversize});
             stubPickedRead(FILE_BYTES_BASE64);
 
-            const picked = await VfsIoRepository.pickImportBytes('file');
+            const picked = await repo.pickImportBytes('file');
             expect(picked.ok).toBe(false);
             const failure = picked.ok ? undefined : picked.error;
             expect(AppErrorOps.is(failure, 'VFS_SINGLE_FILE_TOO_LARGE')).toBe(true);
@@ -190,7 +194,7 @@ describe('VfsIoRepository', () => {
         it('单文件：正常读出字节 + 原件名（原件名即落库 relativePath）', async () => {
             mockPick.mockResolvedValue([{uri: 'content://downloads/资料.md', name: '资料.md'}]);
             stubPickedRead(FILE_BYTES_BASE64);
-            const picked = await VfsIoRepository.pickImportBytes('file');
+            const picked = await repo.pickImportBytes('file');
             if (!picked.ok) throw picked.error;
             expect(picked.value).toEqual({bytes: FILE_BYTES, fileName: '资料.md'});
         });
@@ -199,18 +203,18 @@ describe('VfsIoRepository', () => {
     describe('importBytes', () => {
         it('打包成 core 请求：format / targetDir / bytes / fileName / overwriteConfirmed 逐项透传（两段式的字节同源基础）', async () => {
             const bytes = VALID_ZIP_BYTES;
-            const firstCall = await VfsIoRepository.importBytes({io, format: 'zip', targetDir: '/角色', bytes, fileName: 'x.zip', confirmed: false});
+            const firstCall = await repo.importBytes({format: 'zip', targetDir: '/角色', bytes, fileName: 'x.zip', confirmed: false});
             expect(firstCall).toEqual({ok: true, value: {kind: 'done', written: 1, skipped: 0}});
             expect(mockIoImport).toHaveBeenCalledWith({format: 'zip', targetDir: '/角色', bytes, fileName: 'x.zip', overwriteConfirmed: false});
             // 用户确认后的二次调用：同一份字节引用 + overwriteConfirmed: true。
-            await VfsIoRepository.importBytes({io, format: 'zip', targetDir: '/角色', bytes, fileName: 'x.zip', confirmed: true});
+            await repo.importBytes({format: 'zip', targetDir: '/角色', bytes, fileName: 'x.zip', confirmed: true});
             expect(mockIoImport).toHaveBeenLastCalledWith({format: 'zip', targetDir: '/角色', bytes, fileName: 'x.zip', overwriteConfirmed: true});
         });
 
         it('core err 原样透传、不 throw', async () => {
             const cardErr = new AppError('VFS_CHARACTER_CARD_UNRECOGNIZED', {detail: '无法识别为角色卡'});
             mockIoImport.mockResolvedValue({ok: false as const, error: cardErr});
-            const imported = await VfsIoRepository.importBytes({io, format: 'character-card', targetDir: '/', bytes: new Uint8Array(1), fileName: 'card.json', confirmed: true});
+            const imported = await repo.importBytes({format: 'character-card', targetDir: '/', bytes: new Uint8Array(1), fileName: 'card.json', confirmed: true});
             expect(imported.ok).toBe(false);
             if (!imported.ok) {
                 expect(imported.error).toBe(cardErr);
@@ -220,7 +224,7 @@ describe('VfsIoRepository', () => {
 
     describe('exportBytes（zip）', () => {
         it('io.export 取字节 → 写缓存 base64 → saveDocuments（默认名 = 子目录末段.zip）→ unlink 临时文件', async () => {
-            const exported = await VfsIoRepository.exportBytes({io, format: 'zip', path: '/projects/p/workplace'});
+            const exported = await repo.exportBytes({format: 'zip', path: '/projects/p/workplace'});
             expect(mockIoExport).toHaveBeenCalledWith({format: 'zip', path: '/projects/p/workplace'});
             expect(exported).toEqual({ok: true, value: 'saved'});
             expect(mockWriteFile).toHaveBeenCalledWith('/cache/workplace.zip', expect.any(String), 'base64');
@@ -234,43 +238,43 @@ describe('VfsIoRepository', () => {
         });
 
         it('默认名取子目录末段（与 Desktop 同规则）', async () => {
-            await VfsIoRepository.exportBytes({io, format: 'zip', path: '/a/b'});
+            await repo.exportBytes({format: 'zip', path: '/a/b'});
             expect(mockWriteFile).toHaveBeenCalledWith('/cache/b.zip', expect.any(String), 'base64');
         });
 
         it('fileName 覆盖优先于路径推导', async () => {
-            await VfsIoRepository.exportBytes({io, format: 'zip', path: '/a/b', fileName: '技能包.zip'});
+            await repo.exportBytes({format: 'zip', path: '/a/b', fileName: '技能包.zip'});
             expect(mockSaveDocuments).toHaveBeenCalledWith(expect.objectContaining({fileName: '技能包.zip'}));
             expect(mockWriteFile).toHaveBeenCalledWith('/cache/技能包.zip', expect.any(String), 'base64');
         });
 
         it('根目录（全树）导出回退 workspace.zip（统一路径模型：`/` 无项目归属可解析）', async () => {
-            await VfsIoRepository.exportBytes({io, format: 'zip', path: '/'});
+            await repo.exportBytes({format: 'zip', path: '/'});
             expect(mockSaveDocuments).toHaveBeenCalledWith(expect.objectContaining({fileName: 'workspace.zip'}));
         });
 
         it('用户取消保存返回 cancelled', async () => {
             mockSaveDocuments.mockRejectedValue({code: 'OPERATION_CANCELED'});
-            const exported = await VfsIoRepository.exportBytes({io, format: 'zip', path: '/'});
+            const exported = await repo.exportBytes({format: 'zip', path: '/'});
             expect(exported).toEqual({ok: true, value: 'cancelled'});
         });
 
         it('zip 目录路径先归一再交给 core：空白→根、尾斜杠去掉', async () => {
-            await VfsIoRepository.exportBytes({io, format: 'zip', path: '  '});
-            await VfsIoRepository.exportBytes({io, format: 'zip', path: '/a/b/'});
+            await repo.exportBytes({format: 'zip', path: '  '});
+            await repo.exportBytes({format: 'zip', path: '/a/b/'});
             expect(mockIoExport.mock.calls[0]![0]).toEqual({format: 'zip', path: '/'});
             expect(mockIoExport.mock.calls[1]![0]).toEqual({format: 'zip', path: '/a/b'});
         });
 
         it('zip 目录路径非法（越过根）：回 VFS_INVALID_PATH，不触达 core', async () => {
-            const exported = await VfsIoRepository.exportBytes({io, format: 'zip', path: '/..'});
+            const exported = await repo.exportBytes({format: 'zip', path: '/..'});
             expect(exported.ok).toBe(false);
             expect(mockIoExport).not.toHaveBeenCalled();
         });
 
         it('io.export err 透传、不写盘', async () => {
             mockIoExport.mockResolvedValue({ok: false as const, error: new AppError('VFS_NOT_FOUND', {path: '/missing'})});
-            const exported = await VfsIoRepository.exportBytes({io, format: 'zip', path: '/missing'});
+            const exported = await repo.exportBytes({format: 'zip', path: '/missing'});
             expect(exported.ok).toBe(false);
             expect(mockWriteFile).not.toHaveBeenCalled();
             expect(mockSaveDocuments).not.toHaveBeenCalled();
@@ -278,7 +282,7 @@ describe('VfsIoRepository', () => {
 
         it('io.export reject（非 Result 失败）原样上抛不被吞', async () => {
             mockIoExport.mockRejectedValue(Object.assign(new Error('external storage not supported'), {name: 'VfsZipError', code: 'EXTERNAL_NOT_SUPPORTED'}));
-            await expect(VfsIoRepository.exportBytes({io, format: 'zip', path: '/'})).rejects.toThrow('external storage not supported');
+            await expect(repo.exportBytes({format: 'zip', path: '/'})).rejects.toThrow('external storage not supported');
         });
     });
 
@@ -292,7 +296,7 @@ describe('VfsIoRepository', () => {
 
         it('字节直写缓存（base64）→ saveDocuments：fileName=basename、MIME 兜底 text/plain', async () => {
             stubFileExport();
-            const exported = await VfsIoRepository.exportBytes({io, format: 'file', path: '/角色/资料.md'});
+            const exported = await repo.exportBytes({format: 'file', path: '/角色/资料.md'});
             expect(mockIoExport).toHaveBeenCalledWith({format: 'file', path: '/角色/资料.md'});
             expect(exported).toEqual({ok: true, value: 'saved'});
             expect(mockWriteFile).toHaveBeenCalledWith('/cache/资料.md', Encoding.bytesToBase64(fileBytes), 'base64');
@@ -305,7 +309,7 @@ describe('VfsIoRepository', () => {
 
         it('io.export err（误传目录 → core 的 TARGET_INVALID）透传、不写盘', async () => {
             mockIoExport.mockResolvedValue({ok: false as const, error: new AppError('VFS_SINGLE_FILE_EXPORT_TARGET_INVALID', {logicalPath: '/角色'})});
-            const exported = await VfsIoRepository.exportBytes({io, format: 'file', path: '/角色'});
+            const exported = await repo.exportBytes({format: 'file', path: '/角色'});
             expect(exported.ok).toBe(false);
             const failure = exported.ok ? undefined : exported.error;
             expect(AppErrorOps.is(failure, 'VFS_SINGLE_FILE_EXPORT_TARGET_INVALID')).toBe(true);
@@ -316,7 +320,7 @@ describe('VfsIoRepository', () => {
         it('用户取消保存返回 cancelled', async () => {
             stubFileExport();
             mockSaveDocuments.mockRejectedValue({code: 'OPERATION_CANCELED'});
-            const exported = await VfsIoRepository.exportBytes({io, format: 'file', path: '/角色/资料.md'});
+            const exported = await repo.exportBytes({format: 'file', path: '/角色/资料.md'});
             expect(exported).toEqual({ok: true, value: 'cancelled'});
         });
     });

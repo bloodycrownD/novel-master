@@ -4,7 +4,7 @@ import {  describe, it  } from "node:test";
 import {  AppError, AppErrorOps  } from "@/api/common/errors/app-error.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
-import {  AgentRunShared, type AgentRunRuntimePort  } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
+import {  AgentRunShared, type AgentRunDeps  } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import {  tCore  } from "../../helpers/core-i18n.js";
 import {  rejectsErr, unwrap  } from "../../helpers/result-unwrap.js";
 
@@ -20,7 +20,7 @@ function makeRuntime(overrides: {
     readonly agentIds?: string[];
     readonly getAgent?: (id: string) => Promise<AgentDefinition>;
     readonly sessionConfig?: SessionAgentConfig;
-}): AgentRunRuntimePort {
+}): AgentRunDeps {
     return {
         state: {
             getCurrentAgentId: async () => Result.ok(overrides.currentAgentId ?? undefined),

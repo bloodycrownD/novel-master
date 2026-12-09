@@ -1,22 +1,18 @@
 /**
  * Chat tab local UI scope: projects/sessions lists, subviews, drawers, VFS handles.
  */
-import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {Linking} from 'react-native';
 import {AppToast} from '@/lib/app-toast';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {ChatProject} from '@novel-master/core/model/chat';
 import type {SkillToolRef} from '@novel-master/core/model/chat';
-import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
-import {ChatAgentMeta as ChatAgentMetaService} from '@/lib/logic/chat/chat-agent-meta';
 import type {ChatAgentMeta} from '@/lib/logic/chat/chat-agent-meta';
-import {ModelDisplayLabel} from '@/lib/logic/providers/model-display-label';
-import * as promptTokens from '@/lib/service/chat/impl/chat-prompt-tokens.service';
-import {FilesService} from '@/lib/service/files/impl/files.service';
-import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files/port/files.port';
-import {RuntimeHolder} from '@/lib/service/runtime-holder';
+import {Services} from '@/lib/service/registry';
+import type {TokenLabelOptions} from '@/lib/service/chat';
+import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 // nm-style: keep-local — 三具名 + service 路径单行化超 80 列
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
@@ -24,17 +20,13 @@ import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
 import {ChatLinkNav} from '@/lib/logic/chat/chat-link-nav';
 import {ChatLinkResolver} from '@novel-master/core/common';
 import {VfsRoots} from '@novel-master/core/model/vfs';
-import {SessionLifecycleManager} from '@/lib/service/chat/impl/session-lifecycle.service';
 import {Result, AppError} from '@novel-master/core/common';
 import {coreT} from '@/lib/utils/i18n/core';
-import {createProjectsService} from '@/lib/service/projects/impl/projects.service';
-import {createSessionsService} from '@/lib/service/chat/impl/sessions.service';
 import {useSessionList} from '@/lib/hooks/chat/useSessionList';
 import {useSessionActions} from '@/lib/hooks/chat/useSessionActions';
 import type {UiPrefStore} from '@/lib/service/service-set.port';
 
-// nm-style: keep-local — 本文件的 React hooks（useEffect/useLayoutEffect/useCallback/
-// useMemo）、setTimeout 与两处带泛型的 useState 解构，在 prettier@80 下都会折行；
+// nm-style: keep-local — 本文件的 React hooks（useEffect/useLayoutEffect/useCallback）、setTimeout 与两处带泛型的 useState 解构，在 prettier@80 下都会折行；
 // 外提回调会改变闭包/deps 语义，故按「规则无法两全选可读性」保留拆行。
 export type SessionListPanel = 'sessions' | 'projects';
 export type ChatSubview = 'sessions' | 'conversation';
@@ -76,10 +68,6 @@ type UseChatTabScopeParams = {
 
 // nm-style: keep-public — React hook 不能内联进组件（rules of hooks）；唯一调用方是 ChatTabProvider。
 export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject, setCurrentSession, refreshScope, showToast, navigation}: UseChatTabScopeParams) {
-    // runtime 经 holder 取（片5：runtime 上游总切断）；重建（retry）后 holder 换新
-    // 实例，下面以 runtime 为依赖的 useMemo/useCallback 随之重建，与原 Provider
-    // 注入同一实例的语义一致。
-    const runtime = RuntimeHolder.get();
     const [projects, setProjects] = useState<ChatProject[]>([]);
     const [currentProject, setCurrentProjectMeta] = useState<ChatProject | undefined>();
     const [panel, setPanel] = useState<SessionListPanel>('sessions');
@@ -104,25 +92,12 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
     const [agentMeta, setAgentMeta] = useState<ChatAgentMeta>();
     const [hasWorkspaceModel, setHasWorkspaceModel] = useState(false);
 
-    // ===== 会话侧（spec Step 12 迁出直管段）：页面 → service → manager → repository =====
-    // core 会话口只在这里进 service 的装配；本文件此后不再直接调 runtime 会话方法。
-    const sessionsService = useMemo(
-        () =>
-            createSessionsService({
-                sessions: runtime.sessions,
-                activeSessionIds: () => runtime.sessionStreamUnitManager.activeSessionIds(),
-                interruptedSessionIds: () => runtime.sessionStreamUnitManager.interruptedSessionIds(),
-                subscribe: listener => runtime.sessionStreamUnitManager.subscribe(listener),
-                stop: key => runtime.sessionStreamUnitManager.stop(key),
-                evict: (targetSessionId, targetProjectId) =>
-                    SessionLifecycleManager.evict(targetSessionId, {
-                        projectId: targetProjectId,
-                        forgetSession: id => runtime.sessionStreamUnitManager.forgetSession(id),
-                        sessions: runtime.sessions,
-                    }),
-            }),
-        [runtime],
-    );
+    // ===== 会话/项目侧（spec Step 12 迁出直管段）：页面 → service → manager → repository =====
+    // 服务实例经登记表取（render body 现取，不缓存进 useMemo/useRef——hook 换代纪律）；
+    // 重建（retry）后 install 清行缓存，下次渲染拿到新一代实例，与原 useMemo([runtime])
+    // 的随代重建语义一致。
+    const sessionsService = Services.get('chatSessions');
+    const projectsService = Services.get('chatProjects');
     const sessionList = useSessionList({service: sessionsService, projectId});
     const sessionActions = useSessionActions({
         service: sessionsService,
@@ -205,7 +180,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
         // finally 已反注册 abortRegistry，补刷照常落地。只在该会话已显示过
         // 标签时冻结——切进运行中会话的首帧不冻，否则 chip 会空白到 run 结束。
         const slot = chatTokenLabelDebounceRef.current;
-        if (slot.key === `${projectId}#${sessionId}` && slot.hasLabel && runtime.abortRegistry.has(ABORT_KEY.agent(sessionId))) {
+        if (slot.key === `${projectId}#${sessionId}` && slot.hasLabel && Services.get('chatPromptTokens').isAgentRunInFlight(sessionId)) {
             return;
         }
         // 已有标签时保留旧值而非 '…'：压缩/发送后的重算在大上下文上可达数秒
@@ -213,7 +188,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
         // loadChatAgentMeta 重建 meta（tokenLabel 归 ''）先清场，不会串显。
         setAgentMeta(prev => (prev == null ? prev : {...prev, tokenLabel: prev.tokenLabel || '…'}));
         try {
-            const tokenLabelOptions: promptTokens.TokenLabelOptions = {
+            const tokenLabelOptions: TokenLabelOptions = {
                 // 两阶段升级回调（统计优先口径）：首帧若是估算档（如切模型后无 api
                 // 基线），后台跑完家族真分词器精确计数后回填——`glm =` 稍后到位，
                 // 首帧 `gpt ≈` 先顶着，不再干等原生整串计数 ~5.8s。写回前过会话
@@ -232,7 +207,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
                     // 视图已切走（2026-10-01 切会话后卡顿）：这轮刷新没有观众——
                     // 弃权空串保旧标签，重进会话时触发链会重新算。不受 hasLabel
                     // 限制：新会话首刷撞上退出同样该弃（chip 空白到下次进入，可接受）。
-                    chatSubviewRef.current !== 'conversation' || (chatTokenLabelDebounceRef.current.hasLabel && runtime.abortRegistry.has(ABORT_KEY.agent(sessionId))),
+                    chatSubviewRef.current !== 'conversation' || (chatTokenLabelDebounceRef.current.hasLabel && Services.get('chatPromptTokens').isAgentRunInFlight(sessionId)),
                 // 精确升级轮的追加弃权（2026-10-01 侧滑退出被堵 2.2s 实锤）：升级是
                 // 秒级后台重活，视图已切走（退出/切会话）就别再跑了——它占着 JS
                 // 线程与原生模块队列，正是堵返回键的那只手。
@@ -244,7 +219,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
                 // 与 tokenLabelSessionRef（当前展示身份）不等即说明已经切走。
                 shouldBailPrecise: () => chatSubviewRef.current !== 'conversation' || tokenLabelSessionRef.current !== sessionId,
             };
-            const tokenLabelPromise = promptTokens.ChatPromptTokenLabel.loadResilient(runtime, {projectId, sessionId}, tokenLabelOptions);
+            const tokenLabelPromise = Services.get('chatPromptTokens').loadResilient({projectId, sessionId}, tokenLabelOptions);
             const labelResult = await tokenLabelPromise;
             // 真失败（错误通道迁移四期：build/resolve/fallback 的已知失败走
             // Result.err）：清标签同样过闸——旧会话的失败不得抹掉新会话的显示。
@@ -267,7 +242,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
             // 新增的一条消息，run 结束后的刷新（onSettled → transcript 变化）会算出
             // 新的精确值；首刷（hasLabel=false）不冻，否则切进运行中会话时 chip 会
             // 空白到 run 结束。
-            const frozen = slot.hasLabel && runtime.abortRegistry.has(ABORT_KEY.agent(sessionId));
+            const frozen = slot.hasLabel && Services.get('chatPromptTokens').isAgentRunInFlight(sessionId);
             if (tokenLabel && tokenLabelSessionRef.current === sessionId && !frozen) {
                 setAgentMeta(prev => (prev == null ? prev : {...prev, tokenLabel}));
                 // 冻结判据维护：刷出非空标签后，本会话才有「可冻结的旧值」可保。
@@ -286,7 +261,8 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
             }
         }
     };
-    const runRefreshDeps = [runtime, projectId, sessionId];
+    // 计数链路已全经 Services 现取（runtime 换代不再影响本回调身份），deps 只留会话身份。
+    const runRefreshDeps = [projectId, sessionId];
     const runRefresh = useCallback(runRefreshImpl, runRefreshDeps);
 
     // nm-style: keep-local — 回调承载防抖槽与会话身份闸状态机，内联回 useCallback 会让调用参数跨行
@@ -301,11 +277,11 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
             // 「发起那一轮」的会话身份，所以在 slot.key 赋值之前读 slot.sessionId
             // ——写在赋值之后读到的是新会话，cancel 会打偏。
             const stale = slot.sessionId;
-            promptTokens.PreciseUpgrade.cancelDelay(stale);
+            Services.get('promptUpgrade').cancelDelay(stale);
             // 在途原生计数一并撤掉（tokenizer-native-cancel）：延迟收口只管得到
             // 「还没过桥」的那些，已起跑的那轮是秒级重活，正是堵返回键的元凶。
             // 同用 stale——身份必须取自 slot.key 赋值之前。
-            promptTokens.PreciseUpgrade.cancel(runtime, stale);
+            Services.get('promptUpgrade').cancel(stale);
             if (slot.timer != null) {
                 clearTimeout(slot.timer);
                 slot.timer = null;
@@ -383,10 +359,10 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
                 clearTimeout(slot.timer);
                 slot.timer = null;
             }
-            promptTokens.PreciseUpgrade.cancelDelay(slot.sessionId);
+            Services.get('promptUpgrade').cancelDelay(slot.sessionId);
             // 在途原生计数一并撤掉（tokenizer-native-cancel）：组件已死，没人消费
             // 升级标签，已过桥的那轮秒级重活纯浪费。
-            promptTokens.PreciseUpgrade.cancel(runtime, slot.sessionId);
+            Services.get('promptUpgrade').cancel(slot.sessionId);
         },
         [],
     );
@@ -424,12 +400,12 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
             // （先 hasWorkspaceModel 后 agentMeta），失败语义不变。
             let metaPromise;
             if (projectId != null && sessionId != null) {
-                metaPromise = ChatAgentMetaService.load(runtime, projectId, sessionId);
+                metaPromise = Services.get('chatSessionsApi').loadAgentMeta(projectId, sessionId);
             }
             // 兜底挂接：getCurrentModelId 先失败提前退出时，在途 meta 查询的
             // 拒绝不会变成 unhandled rejection（其结果本就不会再被消费）。
             metaPromise?.catch(() => undefined);
-            const currentModel = await runtime.state.getCurrentModelId();
+            const currentModel = await Services.get('chatSessionsApi').getCurrentModelId();
             // 读取失败（错误通道迁移四期）：旧通道为 IIFE rejection 被上层
             // `.catch(() => undefined)` 静默吞掉——同为静默不更新状态。
             if (!currentModel.ok) {
@@ -442,7 +418,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
             let workspaceModelUsable = modelId != null && modelId !== '';
             if (workspaceModelUsable && modelId) {
                 try {
-                    const resolved = await ModelDisplayLabel.resolve({providers: runtime.providers, providerModels: runtime.providerModels}, modelId);
+                    const resolved = await Services.get('chatSessionsApi').resolveModelDisplayLabel(modelId);
                     workspaceModelUsable = resolved.exists;
                 } catch {
                     // 保持指针存在语义。
@@ -503,14 +479,14 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
         promise.then(settleInflight, settleInflight);
         return promise;
     };
-    const metaRefreshDeps = [runtime, projectId, sessionId, refreshChatTokenLabel];
+    const metaRefreshDeps = [projectId, sessionId, refreshChatTokenLabel];
     const refreshChatMeta = useCallback(metaRefreshImpl, metaRefreshDeps);
 
     // nm-style: keep-local — 回调承载项目列表装载状态链（会话列表经 useSessionList），内联回 useCallback 会让调用参数跨行
     const reloadSessionList = sessionList.reload;
     const reloadLists = useCallback(
         async (): Promise<Result<void, AppError>> => {
-            const plist = await runtime.projects.list();
+            const plist = await projectsService.list();
             setProjects(plist);
             const pid = projectId ?? plist[0]?.id;
             // projects.get 与会话列表拉取只依赖 pid、互不依赖，并行发起
@@ -522,7 +498,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
             nextSessionsPromise.catch(() => undefined);
             if (pid) {
                 let projectMeta: ChatProject | undefined;
-                const projectResult = await runtime.projects.get(pid);
+                const projectResult = await projectsService.get(pid);
                 if (projectResult.ok) {
                     projectMeta = projectResult.value;
                 }
@@ -532,7 +508,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
             }
             return nextSessionsPromise;
         },
-        [runtime, projectId, reloadSessionList],
+        [projectsService, projectId, reloadSessionList],
     );
 
     useEffect(() => {
@@ -546,11 +522,6 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
     const currentSession = sessionList.sessions.find(s => s.id === sessionId);
 
     const backFromConversation = useCallback(() => setSubview('sessions'), []);
-
-    const projectsService = useMemo(
-        () => createProjectsService({projects: runtime.projects, sessions: runtime.sessions, forgetSession: id => runtime.sessionStreamUnitManager.forgetSession(id)}),
-        [runtime],
-    );
 
     const handleCreateProject = useCallback(
         async (name: string): Promise<boolean> => {
@@ -716,24 +687,15 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
 
     // 单树服务（统一路径模型）：会话/项目两域共用同一棵树，链接探测按会话/项目
     // 两个 workplace 候选根依次进行（chat-link-nav 定序不变）。props 链上只流
-    // 手机端句柄（片5 上游改道：VfsServiceHandle / WorkplaceHandle，files 服务
-    // 同参薄委托，行为不变）。runtime 仅作重建代际依赖（void 引用先例同
-    // useChatComposerController 的 annotateEpoch）：句柄工厂经 holder 自取同一
-    // 实例，但句柄捕获**创建时**的 core 服务实例，跨重建代际复用会绑到已关闭
-    // 的连接上，必须随 runtime 换新。
-    const sharedVfs = useMemo(() => {
-        void runtime;
-        return FilesService.sessionVfs();
-    }, [runtime]);
-    const sessionWorktree = useMemo(
-        () => {
-            void runtime;
-            return projectId != null && sessionId != null
-                ? FilesService.openWorkplace(VfsRoots.sessionWorkplace(projectId, sessionId))
-                : null;
-        },
-        [runtime, projectId, sessionId],
-    );
+    // 手机端句柄（VfsServiceHandle / WorkplaceHandle，files 行同参薄委托，行为
+    // 不变）。句柄捕获创建时的 core 服务实例（sessionVfs/openWorkplace 每次调用
+    // 现建），按 hook 换代纪律渲染体现取、不缓存进 useMemo/useRef（§16.2-19）：
+    // 重建（retry）后下一渲染自然拿到新一代句柄，不会绑到已关闭的连接上。
+    const sharedVfs = Services.get('files').sessionVfs();
+    const sessionWorktree =
+        projectId != null && sessionId != null
+            ? Services.get('files').openWorkplace(VfsRoots.sessionWorkplace(projectId, sessionId))
+            : null;
     const projectVfs = sharedVfs;
 
     // 聊天 markdown 链接点击（webview 上抛 linkClick）：只做意图执行。
@@ -763,13 +725,10 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
         },
         [sharedVfs, projectId, sessionId, openFileEditor],
     );
-    const projectWorktree = useMemo(
-        () => {
-            void runtime;
-            return projectId != null ? FilesService.openWorkplace(VfsRoots.projectWorkplace(projectId)) : null;
-        },
-        [runtime, projectId],
-    );
+    const projectWorktree =
+        projectId != null
+            ? Services.get('files').openWorkplace(VfsRoots.projectWorkplace(projectId))
+            : null;
 
     return {
         agentMeta,

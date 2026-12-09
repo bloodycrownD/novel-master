@@ -109,19 +109,18 @@ function buildHarness(options?: {
         async (_runtime: unknown, _scope: unknown, _content: string) => undefined,
     );
     const manager = new SessionStreamUnitManager({
-        runtime: {
-            eventBus,
-            abortRegistry: {has: () => false, abort: jest.fn()},
-            sessions: {get: async (sessionId: string) => ({id: sessionId, title: '会话'})},
-            projects: {get: async (projectId: string) => ({id: projectId, name: '项目'})},
-            messages: {
-                listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})),
-                listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
-            },
-            ...(options?.sessionKkv == null
-                ? {}
-                : {sessionKkv: options.sessionKkv}),
-        } as never,
+                eventBus,
+        abortRegistry: {has: () => false, abort: jest.fn()},
+        sessions: {get: async (sessionId: string) => ({id: sessionId, title: '会话'})},
+        projects: {get: async (projectId: string) => ({id: projectId, name: '项目'})},
+        messages: {
+        listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})),
+        listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
+        },
+        ...(options?.sessionKkv == null
+        ? {}
+        : {sessionKkv: options.sessionKkv}),
+        notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
         runAgentTurn: runAgentTurn as never,
         settledGraceMs: TEST_SETTLED_GRACE_MS,
         runStateService: options?.runStateStore,

@@ -247,16 +247,16 @@ export class SqliteMessageRepository extends BaseSqliteChatRepository<ChatMessag
         return rows.map(rowToHeader);
     }
 
-    /** nm-style: keep-public — message.port.ts 声明的端口读口；BackfillBaselineCheckpoints 单点经端口消费。 */
+    /** nm-style: keep-public — message.port.ts 声明的端口读口；backfill 族 ops（createBackfillBaselineOps）单点经端口消费。 */
     async countBySession(sessionId: string): Promise<number> {
         const rows = await TdbcTemplate.query<{ n: number }>(this.conn, this.parser, ChatMessageSql.countBySession, { sessionId });
         // COUNT(*) 恒返回一行；SQLite 下 COUNT 结果是 INTEGER，Number() 安全。
         return Number(rows[0]!.n);
     }
 
-    /** nm-style: keep-public — MessageRepository 端口读口；BackfillBaselineCheckpoints.decideShortCircuit 单点消费。 */
+    /** nm-style: keep-public — MessageRepository 端口读口；backfill 族 ops.decideShortCircuit 单点消费。 */
     async listBySessionOffset(sessionId: string, offset: number): Promise<ChatMessageHeader[]> {
-        // 头投影：唯一调用方 BackfillBaselineCheckpoints.decideShortCircuit（backfill 增量段判定）只消费 `id`，
+        // 头投影：唯一调用方 backfill 族 ops.decideShortCircuit（backfill 增量段判定）只消费 `id`，
         // 不取正文字节——会话导入 / 复制 /
         // 首次回填时 offset 可能是 0 或很旧，全量取正文一次调用就把全会话拉回来了。
         const clampedOffset = Math.max(0, Math.floor(offset));

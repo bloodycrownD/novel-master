@@ -45,7 +45,7 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
             blocks: [{ type: "text", text: "总结" }],
         }));
 
-        const rollback = MessageCheckpointFactory.createRollback(ctx.conn);
+        const rollback = MessageCheckpointFactory.createRollback({ conn: ctx.conn });
         await rollback.rollbackToMessage(session.id, project.id, assistant1.id, {
             skipVfsReconcile: true,
         });
@@ -78,7 +78,7 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
             blocks: [{ type: "text", text: "被截" }],
         }));
 
-        const rollback = MessageCheckpointFactory.createRollback(ctx.conn);
+        const rollback = MessageCheckpointFactory.createRollback({ conn: ctx.conn });
         await rollback.rollbackToMessage(session.id, project.id, user1.id, {
             skipVfsReconcile: true,
         });
@@ -104,7 +104,7 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
         }));
 
         ctx.counter.clear();
-        const rollback = MessageCheckpointFactory.createRollback(ctx.conn);
+        const rollback = MessageCheckpointFactory.createRollback({ conn: ctx.conn });
         await rollback.rollbackToMessage(session.id, project.id, assistant0.id, {
             skipVfsReconcile: true,
         });

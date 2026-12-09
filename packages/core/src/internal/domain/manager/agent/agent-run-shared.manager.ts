@@ -10,13 +10,13 @@ import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 
 /**
- * Agent run 共享的最小 runtime 表面。
+ * Agent run resolve 语义的声明式依赖（`sessions` / `agentRegistry` / `state`）。
  *
  * `sessions` 用来读会话级智能体配置（`SessionAgentConfig`），service 层保证
  * 列 NULL 已被 migration 回填，调用方拿到的永远是规范化后的对象（会话不存在
  * 走 `Result.err`，NULL 不变量破坏仍 throw）。
  */
-export interface AgentRunRuntimePort {
+export interface AgentRunDeps {
     readonly state: {
         getCurrentAgentId(): Promise<Result<string | undefined, AppError>>;
         getCurrentModelId(): Promise<Result<string | undefined, AppError>>;
@@ -34,27 +34,27 @@ export interface AgentRunRuntimePort {
 /** Agent run 共享的 resolve 语义集合（mobile / desktop runtime 共用）。 */
 export const AgentRunShared = {
     /** Resolves current agent id from state or registry fallback；state 读取失败沿 `Result.err` 回传。projectId 缺省时回落链只看全局层（无项目上下文的视图）。 */
-    async resolveCurrentId(runtime: AgentRunRuntimePort, projectId?: string): Promise<Result<string | undefined, AppError>> {
-        const fromState = await runtime.state.getCurrentAgentId();
+    async resolveCurrentId(deps: AgentRunDeps, projectId?: string): Promise<Result<string | undefined, AppError>> {
+        const fromState = await deps.state.getCurrentAgentId();
         if (!fromState.ok) return Result.err(fromState.error);
         if (fromState.value != null && fromState.value !== "") {
             return Result.ok(fromState.value);
         }
-        const ids = await runtime.agentRegistry.listAgentIds(projectId);
+        const ids = await deps.agentRegistry.listAgentIds(projectId);
         // 首项固定 general（valid 文件）；general 缺失/损坏时回落退到下一个真实 agent。
         return Result.ok(ids[0]);
     },
 
     /** Loads agent definition for the current agent pointer；未配置/找不到 agent 沿 `Result.err` 回传（repository 未知异常仍走 throw 通道）。projectId 缺省时解析只看全局层。 */
     // nm-style: keep-public — resolve 语义族成员（resolveCurrentId / resolveCurrentDefinition / resolveApplicationModelIdForRun 同族）：api 门面（agent-parts.service）与 desktop 的 OrThrow 壳双端消费，是多消费方的跨层单一入口。
-    async resolveCurrentDefinition(runtime: AgentRunRuntimePort, projectId?: string): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>> {
-        const resolvedId = await AgentRunShared.resolveCurrentId(runtime, projectId);
+    async resolveCurrentDefinition(deps: AgentRunDeps, projectId?: string): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>> {
+        const resolvedId = await AgentRunShared.resolveCurrentId(deps, projectId);
         if (!resolvedId.ok) return Result.err(resolvedId.error);
         const agentId = resolvedId.value;
         if (agentId == null || agentId === "") {
             return Result.err(new AppError("AGENT_NOT_CONFIGURED"));
         }
-        const definition = await runtime.agentRegistry.get(projectId, agentId);
+        const definition = await deps.agentRegistry.get(projectId, agentId);
         if (!definition.ok) {
             if (AppErrorOps.is(definition.error, "AGENT_NOT_FOUND")) {
                 return Result.err(new AppError("AGENT_NOT_FOUND", { agentId }));
@@ -73,13 +73,13 @@ export const AgentRunShared = {
    * 五期门⑦：state / sessions 的 `Result` 失败与「模型未设置」沿 `Result.err` 回传，
    * 由 turn loop（mapResolveError）/ 调用端点收口。
    */
-    async resolveApplicationModelIdForRun(runtime: AgentRunRuntimePort, definition: AgentDefinition, sessionId?: string): Promise<Result<ResolvedRunModelIds, AppError>> {
-        const currentModel = await runtime.state.getCurrentModelId();
+    async resolveApplicationModelIdForRun(deps: AgentRunDeps, definition: AgentDefinition, sessionId?: string): Promise<Result<ResolvedRunModelIds, AppError>> {
+        const currentModel = await deps.state.getCurrentModelId();
         if (!currentModel.ok) return Result.err(currentModel.error);
         const workspaceModelId = currentModel.value ?? "";
         let sessionModelId: string | undefined;
         if (sessionId != null && sessionId !== "") {
-            const sessionConfig = await runtime.sessions.getSessionAgentConfig(sessionId);
+            const sessionConfig = await deps.sessions.getSessionAgentConfig(sessionId);
             if (!sessionConfig.ok) return Result.err(sessionConfig.error);
             // modelId 可选；空串归一化为 undefined（与 workspaceModelId 同约束）
             sessionModelId = sessionConfig.value.modelId || undefined;

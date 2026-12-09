@@ -17,5 +17,5 @@ import { PersistentPreferencesManager } from "@/internal/domain/manager/persiste
  */
 // nm-style: keep-bare — bootstrap 装配线共用的偏好管理器工厂（单文件单函数）。
 export function createPersistentPreferencesManager(conn: TdbcConnection): PersistentPreferencesManager {
-    return new PersistentPreferencesManager(createKkvService(conn));
+    return new PersistentPreferencesManager(createKkvService({ conn }));
 }

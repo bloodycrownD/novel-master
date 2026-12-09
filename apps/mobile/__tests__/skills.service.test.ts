@@ -1,6 +1,7 @@
 /**
- * 技能域服务单测：exportZip 按树内绝对路径经注册表 vfsIo.exportBytes 发出，
+ * 技能域服务单测：exportZip 按树内绝对路径经 deps.vfsIoRepo.exportBytes 发出，
  * deps 里的 io / projects 经窄句柄薄委托透传（统一路径模型：域归属由路径编码）。
+ * deps 直接传字面量假依赖（spec §10.2：impl 单测不 mock 模块）。
  */
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import {Result} from '@novel-master/core/common';
@@ -8,9 +9,6 @@ import type {SkillsServiceDeps} from '@/lib/service/skills/port/skills.port';
 import {createSkillsService} from '@/lib/service/skills/impl/skills.service';
 
 const mockExportBytes = jest.fn();
-jest.mock('@/lib/repository/repositories', () => ({
-    Repositories: {get: () => ({vfsIo: {exportBytes: mockExportBytes}})},
-}));
 
 beforeEach(() => {
     jest.clearAllMocks();
@@ -22,7 +20,7 @@ describe('skills.service', () => {
         const list = jest.fn().mockResolvedValue(rows);
         const outcome = {kind: 'done' as const, written: 1, skipped: 0};
         const importZip = jest.fn().mockResolvedValue(outcome);
-        const deps = {skills: jest.fn(), vfs: jest.fn(), vfsIo: {import: importZip}, projects: {list}} as unknown as SkillsServiceDeps;
+        const deps = {skills: jest.fn(), vfs: jest.fn(), vfsIo: {import: importZip}, vfsIoRepo: {exportBytes: mockExportBytes}, projects: {list}} as unknown as SkillsServiceDeps;
 
         const service = createSkillsService(deps);
 
@@ -42,19 +40,21 @@ describe('skills.service', () => {
     it('exportZip：按传入绝对路径发出，saved / cancelled 原样返回', async () => {
         const io = {};
         mockExportBytes.mockResolvedValueOnce(Result.ok('saved')).mockResolvedValueOnce(Result.ok('cancelled'));
-        const service = createSkillsService({skills: jest.fn(), vfsIo: io} as unknown as SkillsServiceDeps);
+        const service = createSkillsService({skills: jest.fn(), vfsIo: io, vfsIoRepo: {exportBytes: mockExportBytes}} as unknown as SkillsServiceDeps);
 
         expect((await service.exportZip('/meta/skills/a')).value).toBe('saved');
-        expect(mockExportBytes).toHaveBeenCalledWith({io, format: 'zip', path: '/meta/skills/a'});
+        // W4 vfsIoRepo 真化收拢：exportBytes 的 io 形参退役（core import 通道由 deps.vfsIo 自持），
+        // 断言同步去掉 io 字段（断言语义「按传入绝对路径发出」不变）。
+        expect(mockExportBytes).toHaveBeenCalledWith({format: 'zip', path: '/meta/skills/a'});
         expect((await service.exportZip('/projects/p1/meta/skills/b', {fileName: 'b.zip'})).value).toBe('cancelled');
-        expect(mockExportBytes).toHaveBeenLastCalledWith({io, format: 'zip', path: '/projects/p1/meta/skills/b', fileName: 'b.zip'});
+        expect(mockExportBytes).toHaveBeenLastCalledWith({format: 'zip', path: '/projects/p1/meta/skills/b', fileName: 'b.zip'});
     });
 
     it('exportZip：走单目录平铺分支（不带 paths，包根即技能目录本身）', async () => {
         // 2026-12-06 拍板「导出 ZIP 不套一层目录」的锁：技能导出绝不带 paths（多选导出
         // 才带），exportBytes 据此走 io.export 单目录入口，zip 条目相对技能目录（平铺）。
         mockExportBytes.mockResolvedValue(Result.ok('saved'));
-        const service = createSkillsService({skills: jest.fn(), vfsIo: {}} as unknown as SkillsServiceDeps);
+        const service = createSkillsService({skills: jest.fn(), vfsIo: {}, vfsIoRepo: {exportBytes: mockExportBytes}} as unknown as SkillsServiceDeps);
 
         await service.exportZip('/meta/skills/a', {fileName: 'a.zip'});
 
@@ -65,7 +65,7 @@ describe('skills.service', () => {
     it('exportZip：失败沿 Result.err 原样返回', async () => {
         const failure = new Error('boom');
         mockExportBytes.mockResolvedValue(Result.err(failure));
-        const service = createSkillsService({skills: jest.fn(), vfsIo: {}} as unknown as SkillsServiceDeps);
+        const service = createSkillsService({skills: jest.fn(), vfsIo: {}, vfsIoRepo: {exportBytes: mockExportBytes}} as unknown as SkillsServiceDeps);
 
         const exported = await service.exportZip('/meta/skills/a');
 

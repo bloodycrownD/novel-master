@@ -176,7 +176,7 @@ export const BuiltinSkills = {
         const parser = new SqlTemplateParser();
         const ledgerRows = await TdbcTemplate.query<{ value: string }>(conn, parser, KkvSql.getValueByKey, { module: SEEDS_MODULE, key: AGENT_CONFIG_LEDGER_KEY });
         const appliedVersion = ledgerRows.length === 0 ? null : Number.parseInt(String(ledgerRows[0]!.value), 10);
-        const manager = SkillsServiceFactory.createManager(conn);
+        const manager = SkillsServiceFactory.createManager({ conn });
         // 错误通道迁移二期：readSkillFile 已改 Result 通道——Err 不再抛出，
         // 存在性判定改为按 `!ok` 收窄（非 NOT_FOUND 的失败按 Result 原样返回）。
         const existing = await manager.readSkillFile("global", "agent-config");

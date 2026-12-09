@@ -8,8 +8,10 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {McpServerConfig, McpToolSnapshot} from '@novel-master/core/model/mcp';
+import {DefaultMcpConfigService} from '@novel-master/core/service/mcp';
 import {settingsTranslator} from '@/lib/utils/i18n/settings';
 import {UiHost} from './helpers/ui-test-utils';
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', danger: '#f00', success: '#0a0', alwaysWhite: '#fff', radiusFull: 999};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
@@ -50,7 +52,7 @@ const mockOauthAuthorized = jest.fn();
 const mockOauthStart = jest.fn();
 const mockRemove = jest.fn();
 
-// 页面把 Services.get().mcp.mcp 当稳定依赖（生产里服务对象只建一次）；mock 必须回同一个对象，否则每次渲染都重新加载。
+// 页面把 Services.get('mcp').mcp 当稳定依赖（生产里服务对象只建一次）；槽值必须回同一个对象，否则每次渲染都重新加载。
 const mockMcp = {
     servers: () => (mockConfig == null ? [] : [mockConfig]),
     connectionManager: {serverTools: () => TOOLS, serverStatuses: () => []},
@@ -63,18 +65,9 @@ const mockMcp = {
     remove: (...args: unknown[]) => mockRemove(...args),
 };
 
-jest.mock('@/lib/service/services', () => ({
-    Services: {
-        get: () => ({
-            mcp: {
-                mcp: mockMcp,
-                // 配置操作窄口用 core 真服务（归一/校验/ref 构造与生产同源，timeoutMs 断言才有意义）。
-                config: jest.requireActual('@novel-master/core/service/mcp').DefaultMcpConfigService,
-                secretStore: {has: (...args: unknown[]) => mockHasSecret(...args), delete: (...args: unknown[]) => mockDeleteSecret(...args)},
-                oauth: {authorized: (...args: unknown[]) => mockOauthAuthorized(...args), start: (...args: unknown[]) => mockOauthStart(...args)},
-            },
-        }),
-    },
+// 屏幕已切 registry 取件（Services.get('mcp')）：测试按槽给替身（spec §10.1），读未填槽即抛。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 import {McpServerDetailScreen} from '@/screens/mcp/McpServerDetailScreen';
@@ -127,6 +120,15 @@ async function press(root: TestRenderer.ReactTestInstance, testID: string) {
 
 beforeEach(() => {
     jest.clearAllMocks();
+    // 屏幕读槽发生在渲染期：清场后按槽重填（spec §10.1，用例之间不串槽）。
+    resetFakeServices();
+    fakeServices('mcp', {
+        mcp: mockMcp,
+        // 配置操作窄口用 core 真服务（归一/校验/ref 构造与生产同源，timeoutMs 断言才有意义；生产 impl 同为 DefaultMcpConfigService 逐字转调，见 mcp.service.ts:105-108）。
+        config: DefaultMcpConfigService,
+        secretStore: {has: (...args: unknown[]) => mockHasSecret(...args), delete: (...args: unknown[]) => mockDeleteSecret(...args)},
+        oauth: {authorized: (...args: unknown[]) => mockOauthAuthorized(...args), start: (...args: unknown[]) => mockOauthStart(...args)},
+    });
     mockHeaderOverrides.length = 0;
     mockServerId = 'demo';
     mockConfig = HTTP_CONFIG;

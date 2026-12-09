@@ -51,7 +51,10 @@ jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockS
 // 固定引用：hook 的 useCallback 以 agents 对象为依赖，get() 每次返回新对象会无限重跑加载。
 const mockAgents = {registry: mockRuntime.agentRegistry, state: mockRuntime.state, providers: mockRuntime.providers, providerModels: mockRuntime.providerModels, exportYaml: jest.fn(), importYaml: jest.fn()};
 
-jest.mock('@/lib/service/services', () => ({Services: {get: () => ({agents: mockAgents})}}));
+// 树内组件已切 registry 取件（spec §10.4）：Services.get 接 fake-services 槽，beforeEach 里 fakeServices('agents', …) 填替身。
+jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
+
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
 const mockRouteParams: {agentId?: string; title?: string; initialText?: string} = {agentId: 'agent-a'};
 
@@ -122,6 +125,8 @@ async function renderEditorWithModel(model: string | undefined, saved: {id: stri
 describe('智能体编辑页：pin 的模型已关闭 / 已不存在（模型启用开关）', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        resetFakeServices();
+        fakeServices('agents', mockAgents);
         mockRouteParams.agentId = 'agent-a';
         mockRuntime.providerModels.selectableList.mockResolvedValue(Result.ok([]));
     });

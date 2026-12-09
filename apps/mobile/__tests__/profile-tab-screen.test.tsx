@@ -100,18 +100,15 @@ const mockEnsurePermission = jest.fn();
 const mockGetPermissionStatus = jest.fn();
 const mockRequestPermissionManually = jest.fn();
 
-jest.mock('@/lib/service/services', () => ({
-    Services: {
-        get: () => ({
-            providers: {state: {getCurrentModelId: mockGetCurrentModelId}, modelLabelText: mockModelLabel},
-            agents: {currentDisplayLabel: mockCurrentDisplayLabel},
-            chatConfig: {richText: {read: mockRichTextRead, write: mockRichTextWrite}, notifications: {read: mockNotificationsRead, write: mockNotificationsWrite}, versionRetentionLimit: {read: mockRetentionRead, write: mockRetentionWrite}},
-            notifications: {setResidentEnabled: mockSetResidentEnabled, ensurePermission: mockEnsurePermission, getPermissionStatus: mockGetPermissionStatus, requestPermissionManually: mockRequestPermissionManually},
-        }),
-    },
-}));
+// 页面已切 registry 取件（Services.get('chatConfig')/get('notifications')/…）：测试按槽给替身（spec §10.1），读未填槽即抛。
+jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
+fakeServices('providers', {state: {getCurrentModelId: mockGetCurrentModelId}, modelLabelText: mockModelLabel});
+fakeServices('agents', {currentDisplayLabel: mockCurrentDisplayLabel});
+fakeServices('chatConfig', {richText: {read: mockRichTextRead, write: mockRichTextWrite}, notifications: {read: mockNotificationsRead, write: mockNotificationsWrite}, versionRetentionLimit: {read: mockRetentionRead, write: mockRetentionWrite}});
+fakeServices('notifications', {setResidentEnabled: mockSetResidentEnabled, ensurePermission: mockEnsurePermission, getPermissionStatus: mockGetPermissionStatus, requestPermissionManually: mockRequestPermissionManually});
 
 import {ProfileTabScreen} from '@/screens/profile/ProfileTabScreen';
+import {fakeServices} from '../test-utils/fake-services';
 import {UiHost, treeText} from './helpers/ui-test-utils';
 import {coreT} from '@/lib/utils/i18n/core';
 

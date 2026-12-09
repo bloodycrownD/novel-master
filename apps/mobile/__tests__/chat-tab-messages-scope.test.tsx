@@ -48,7 +48,10 @@ function createHarness(tailImpl: (sid: string) => Promise<ChatMessageData[]>) {
         },
     } as unknown as MobileNovelMasterRuntime;
     const manager = new SessionStreamUnitManager({
-        runtime,
+        ...runtime,
+        // 裁决 3：runAgentTurn 改必填（原默认 AgentRunService.run 包装已删）；本套件不驱动 run，给静默桩。
+        runAgentTurn: jest.fn(async () => undefined) as never,
+        notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
     } as never);
     manager.markHydrated();
     return {manager, runtime};
@@ -116,9 +119,9 @@ describe('T-X: manager idle 消息路径的会话作用域守卫（串会话竞�
         // listBySessionPage 受控（分页在途）
         (
             manager as unknown as {
-                runtime: {messages: {listBySessionPage: jest.Mock}};
+                messages: {listBySessionPage: jest.Mock};
             }
-        ).runtime.messages.listBySessionPage.mockImplementation(
+        ).messages.listBySessionPage.mockImplementation(
             () =>
                 new Promise(resolve => {
                     releaseOlder = (list: ChatMessageData[]) =>

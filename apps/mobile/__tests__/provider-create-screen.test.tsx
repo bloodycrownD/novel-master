@@ -11,6 +11,7 @@ import {Button as PaperButton} from 'react-native-paper';
 // 输入弹窗（ui/dialog）里的输入框是 RN TextInput，不再是 paper 的。
 import {TextInput as DialogInput} from 'react-native';
 import {Result} from '@novel-master/core/common';
+import {fakeServices} from '../test-utils/fake-services';
 
 jest.mock('@/ui/theme/ThemeContext', () => {
     const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
@@ -37,9 +38,12 @@ jest.mock('@react-navigation/native', () => ({
     useNavigation: () => mockNavigation,
 }));
 
-jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({providers: {providers: {create: mockCreate}}})},
+// 屏幕已切 registry 取件（Services.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛；
+// 树内已无旧 services 薄壳消费方，旧 mock 不再需要。槽在模块加载期填一次（静态假件，引用恒定）。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
+fakeServices('providers', {providers: {create: mockCreate}});
 
 import {ProviderCreateScreen} from '@/screens/providers/ProviderCreateScreen';
 import {treeText, UiHost} from './helpers/ui-test-utils';

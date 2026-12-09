@@ -59,7 +59,10 @@ const mockMcp = {
     remove: (...args: unknown[]) => mockRemove(...args),
 };
 
-jest.mock('@/lib/service/services', () => ({Services: {get: () => ({mcp: {mcp: mockMcp}})}}));
+// 屏幕已切登记表取件（spec §10.4）：Services.get 接 fake-services 槽，mcp 槽承接树内取用。
+jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
+import {fakeServices} from '../test-utils/fake-services';
+fakeServices('mcp', {mcp: mockMcp});
 
 import {McpServersScreen} from '@/screens/mcp/McpServersScreen';
 

@@ -11,7 +11,7 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import { type AgentRunRuntimePort } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
+import { type AgentRunDeps } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 
 /**
  * 项目域 Agent 解析结果；runner 仅消费 definition。
@@ -35,12 +35,12 @@ export const AgentProjectResolver = {
    * @breaking `sessionId` 必填，
    * 所有调用点（core 内 `run-agent-turn.ts` + apps 多处）需同步透传。
    */
-    async resolve(runtime: AgentRunRuntimePort, projectId: string, sessionId: string): Promise<Result<ResolvedAgentForProject, AppError>> {
+    async resolve(deps: AgentRunDeps, projectId: string, sessionId: string): Promise<Result<ResolvedAgentForProject, AppError>> {
         // 会话独立持有 agentId，去 registry 取 definition（两层解析）。
-        const sessionConfig = await runtime.sessions.getSessionAgentConfig(sessionId);
+        const sessionConfig = await deps.sessions.getSessionAgentConfig(sessionId);
         if (!sessionConfig.ok) return Result.err(sessionConfig.error);
         const agentId = sessionConfig.value.agentId;
-        const definition = await runtime.agentRegistry.get(projectId, agentId);
+        const definition = await deps.agentRegistry.get(projectId, agentId);
         if (!definition.ok) {
             // registry.get 失败归一化为 AGENT_REFERENCED_NOT_FOUND（模板 error.agent.referenced_not_found），
             // 保留原始错误消息便于诊断。

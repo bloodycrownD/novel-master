@@ -1,15 +1,27 @@
 /**
- * 消息/运行侧服务的手机端端口（files 服务同款出口）：界面与 hooks 只调这里的
- * 方法，不直接持有 runtime（mobile-boundary 片5：runtime 上游总切断）。
- * 成员 = 界面与 hooks 实际调用过的 runtime.messages / runtime.abortRegistry
- * （压缩取消）/ sessionStreamUnitManager / MCP 后台补连并集，逐调用点镜像。
- * 实现住 `../impl/messages.service.ts`。不进 ServiceSet（评审新2：合入点守卫的
- * Services.get() 消费方双向 toEqual 不动）。
+ * 消息/运行侧服务的手机端端口：界面与 hooks 只调这里的方法，不直接持有
+ * runtime（mobile-boundary 片5：runtime 上游总切断）。成员 = 界面与 hooks
+ * 实际调用过的 runtime.messages / runtime.abortRegistry（压缩取消）/
+ * sessionStreamUnitManager / MCP 后台补连并集，逐调用点镜像。
+ * 实现住 `../impl/messages.service.ts`（createMessagesService 工厂，登记行
+ * chatMessages，spec §3.2）。
  */
 import type {ChatMessageData, ChatSession, MessageContent} from '@novel-master/core/model/chat';
 import type {Outcome, Result, AppError} from '@novel-master/core/common';
+import type {MessageRuntimeService} from '@novel-master/core/service/chat';
+import type {AbortRegistry} from '@novel-master/core/model/abort';
+import type {McpRuntimeSlice} from '@/lib/service/service-set.port';
 import type {SessionStreamUnitManager} from './session-stream-unit-manager.port';
-import type {ManualCompactionHooks} from './manual-compaction.port';
+import type {ManualCompactionHooks, ManualCompactionService} from './manual-compaction.port';
+
+/** createMessagesService 的声明式依赖（成员名 = 登记表条目名，spec §2.2）；MCP 切片类型经根枢纽取（§2.1）。 */
+export interface MessagesServiceDeps {
+    readonly messages: MessageRuntimeService;
+    readonly abortRegistry: AbortRegistry;
+    readonly manualCompaction: ManualCompactionService;
+    readonly coreMcp: McpRuntimeSlice;
+    readonly sessionStreamUnitManager: SessionStreamUnitManager;
+}
 
 export interface MessagesService {
     /** 会话全量可见消息（大结果集 Outcome 读口）：子会话屏无单元时的本地回源。 */

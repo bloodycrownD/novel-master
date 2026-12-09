@@ -7,7 +7,7 @@ function mockRuntime(sessionAgentConfig: {agentId: string; modelId?: string}) {
         state: {
             getCurrentAgentId: jest.fn(async () => 'workspace-agent'),
         },
-        registry: {
+        agentRegistry: {
             listAgentIds: jest.fn(async () => ['agent-a', 'workspace-agent']),
             // 错误通道迁移后 registry.get 走 Result 通道（生产侧 `def.ok` 判定）；
             // vfs 统一路径重构后签名是 get(projectId, agentId)，picker 传 undefined 只查全局层。
@@ -24,6 +24,7 @@ function mockRuntime(sessionAgentConfig: {agentId: string; modelId?: string}) {
             })),
             updateSessionAgentConfig: jest.fn(async () => sessionAgentConfig),
         },
+        yamlDocumentManager: {exportWithDialog: jest.fn(), importWithDialog: jest.fn()},
     };
 }
 

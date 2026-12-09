@@ -15,7 +15,7 @@
 import {LogFilePolicy, LogFactory} from '@novel-master/core/common';
 import type {LogLevel} from '@novel-master/core/common';
 import {Encoding} from '@novel-master/core/common';
-import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository';
+import {RnFileIo} from '@/lib/repository/file-io/impl/rn-file-io.repository';
 
 const LEVEL_RANK: Record<LogLevel, number> = {debug: 0, info: 1, warn: 2, error: 3};
 

@@ -5,11 +5,11 @@ import {  describe, it  } from "node:test";
 import {  SerializationDecode  } from "../../../src/api/common/serialization/decode.js";
 import type { ZodType } from "zod";
 import { type AgentDefinition } from "@novel-master/core/model/agent"
-import { AgentTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
+import { createTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
 import {  AgentServiceFactory  } from "@novel-master/core/factory";
 import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
-import {  type AgentTurnRuntimePort  } from "../../../src/api/service/agent/impl/run-agent-turn.service.js";
+import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 /** decode 已改返回 Result（四期签名）：测试内统一解包——Ok 取 value，Err 抛 error。 */
@@ -41,8 +41,8 @@ const customDefinition: AgentDefinition = {
 function makeRuntime(
     ctx: ReturnType<typeof getNovelMasterTestContext>,
     registry: ReturnType<typeof AgentServiceFactory.createRegistry>,
-    overrides?: { readonly sessions?: AgentTurnRuntimePort["sessions"] },
-): AgentTurnRuntimePort {
+    overrides?: { readonly sessions?: AgentTurnDeps["sessions"] },
+): AgentTurnDeps {
     return {
         state: {
             getCurrentAgentId: () => ctx.state.getCurrentAgentId(),
@@ -53,19 +53,18 @@ function makeRuntime(
             listBySession: async () => [],
             append: async () => ({ id: "m1", role: "user", content: { blocks: [] } }),
             delete: async () => undefined,
-        } as AgentTurnRuntimePort["messages"],
+        } as unknown as AgentTurnDeps["messages"],
         messageCheckpoint: {
             capture: async () => undefined,
             release: async () => undefined,
             backfillMissingBaselines: async () => undefined,
-        } as AgentTurnRuntimePort["messageCheckpoint"],
-        modelRequests: {} as AgentTurnRuntimePort["modelRequests"],
-        eventBus: {} as AgentTurnRuntimePort["eventBus"],
+        } as unknown as AgentTurnDeps["messageCheckpoint"],
+        savedModelRepo: undefined as unknown as AgentTurnDeps["savedModelRepo"],
+        vfs: () => ctx.sessionVfs("", ""),
+        modelRequests: {} as unknown as AgentTurnDeps["modelRequests"],
+        eventBus: {} as unknown as AgentTurnDeps["eventBus"],
         compactionConditionEvaluator:
-            undefined as unknown as AgentTurnRuntimePort["compactionConditionEvaluator"],
-        eventOrchestrator: {} as AgentTurnRuntimePort["eventOrchestrator"],
-        sessionVfs: () =>
-            ({} as ReturnType<AgentTurnRuntimePort["sessionVfs"]>),
+            undefined as unknown as AgentTurnDeps["compactionConditionEvaluator"],
         workplace: () =>
             ({
                 renderDisplay: async () => Result.ok(""),
@@ -76,7 +75,7 @@ function makeRuntime(
                         rows: [],
                         displayByPath: new Map(),
                     }),
-            }) as ReturnType<AgentTurnRuntimePort["workplace"]>,
+            }) as unknown as ReturnType<AgentTurnDeps["workplace"]>,
         sessionKkv: {
             get: async () => null,
             set: async () => undefined,
@@ -84,15 +83,16 @@ function makeRuntime(
             clearDomain: async () => undefined,
             clearSession: async () => undefined,
             listKeys: async () => [],
+            getMany: async () => new Map<string, string>(),
         },
-        sessions: overrides?.sessions ?? (ctx.sessions as AgentTurnRuntimePort["sessions"]),
+        sessions: overrides?.sessions ?? (ctx.sessions as unknown as AgentTurnDeps["sessions"]),
     };
 }
 
 describe("runAgentTurn project agent config", () => {
     it("项目智能体已下线：custom 配置被忽略，走 session 级 agent", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry(ctx.conn, ctx.state);
+        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
         await registry.upsert(
             "global-agent",
             decode(
@@ -126,8 +126,7 @@ describe("runAgentTurn project agent config", () => {
         let capturedDefinition: AgentDefinition | undefined;
 
         try {
-            unwrap(await AgentTurnService.run(
-                runtime,
+            unwrap(await createTurnService(runtime).run(
                 { projectId: project.id, sessionId: session.id },
                 "hello",
                 {
@@ -151,7 +150,7 @@ describe("runAgentTurn project agent config", () => {
 
     it("T-R4：scope.sessionId 透传到 resolver；session-bind 覆盖 workspace 全局", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry(ctx.conn, ctx.state);
+        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
         // workspace 全局 agent
         await registry.upsert(
             "global-agent",
@@ -202,8 +201,7 @@ describe("runAgentTurn project agent config", () => {
         let capturedDefinition: AgentDefinition | undefined;
         let capturedModel: string | undefined;
         try {
-            unwrap(await AgentTurnService.run(
-                runtime,
+            unwrap(await createTurnService(runtime).run(
                 { projectId: project.id, sessionId: session.id },
                 "hello",
                 {

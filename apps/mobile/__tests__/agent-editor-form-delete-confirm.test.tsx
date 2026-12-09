@@ -25,7 +25,10 @@ jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockS
 
 // 固定引用：hook 的 useCallback 以 agents 对象为依赖，get() 每次返回新对象会无限重跑加载。
 const mockAgents = {registry: {getRawWire: mockGetRawWire, listAgentIds: mockListAgentIds, delete: jest.fn()}, state: {getCurrentModelId: jest.fn().mockResolvedValue(null)}, providers: {list: jest.fn().mockResolvedValue(Result.ok([]))}, providerModels: {savedList: jest.fn().mockResolvedValue([]), getSavedById: jest.fn().mockResolvedValue(null)}, exportYaml: jest.fn(), importYaml: jest.fn()};
-jest.mock('@/lib/service/services', () => ({Services: {get: () => ({agents: mockAgents})}}));
+// 树内组件已切 registry 取件（spec §10.4）：Services.get 接 fake-services 槽，beforeEach 里 fakeServices('agents', …) 填替身。
+jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
+
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
 jest.mock('@react-navigation/native', () => ({useNavigation: () => ({goBack: mockGoBack, push: jest.fn()})}));
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
@@ -69,6 +72,8 @@ function pressDeleteButton(root: TestRenderer.ReactTestInstance) {
 describe('AgentEditorForm delete confirm (T-AC3-2, T-AC3-3)', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        resetFakeServices();
+        fakeServices('agents', mockAgents);
         mockAppConfirm.mockResolvedValue(null);
     });
 

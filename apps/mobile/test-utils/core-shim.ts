@@ -38,7 +38,9 @@ export {AgentTools} from '../../../packages/core/dist/internal/domain/manager/ag
 export {AgentDefinitionValidator} from '../../../packages/core/dist/internal/domain/component/agent/validate-agent-definition.js';
 export {AgentServiceFactory} from '../../../packages/core/dist/api/factory/agent/agent-service-factory.js';
 export {ChatAgentSession} from '../../../packages/core/dist/internal/domain/manager/agent/chat-agent-session.manager.js';
-export {AGENT_RUN_RESOLVE_KEYS, AgentRunShared} from '../../../packages/core/dist/internal/domain/manager/agent/agent-run-shared.manager.js';
+// AGENT_RUN_RESOLVE_KEYS 已随 core 出口迁移住 api/service/agent/port/agent-parts.port
+// （消费方 chat-agent-meta 走 @novel-master/core/service/agent 直取），本 shim 不再转出。
+export {AgentRunShared} from '../../../packages/core/dist/internal/domain/manager/agent/agent-run-shared.manager.js';
 export type {AgentDefinition} from '../../../packages/core/dist/api/model/agent/agent-definition.js';
 export type {AgentRunResult} from '../../../packages/core/dist/api/model/agent/agent-run-result.js';
 // 搜索归位（layer-exports §4-08）：预置模板走 model/search、校验/解析走

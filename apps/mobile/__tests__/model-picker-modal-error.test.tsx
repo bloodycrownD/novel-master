@@ -88,12 +88,13 @@ const mockRuntime = {
     providerModels: {selectableList: mockSelectableList, getSavedById: mockGetSavedById},
 };
 
-jest.mock('@/lib/service/services', () => ({
-    // 返回固定引用，避免 reload 的 useCallback 重建导致 effect 无限重跑。
-    Services: {get: () => ({providers: mockRuntime})},
-}));
+// 弹层已切 registry 取件（Services.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛。
+// 槽值固定引用（模块级一次），避免 reload 的 useCallback 重建导致 effect 无限重跑。
+jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
+fakeServices('providers', mockRuntime);
 
 import {ModelPickerModal} from '@/components/provider/ModelPickerModal';
+import {fakeServices} from '../test-utils/fake-services';
 
 /** 递归收集渲染树里全部展示文本（避开 toJSON 的循环引用）。 */
 function treeText(

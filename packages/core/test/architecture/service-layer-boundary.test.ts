@@ -105,7 +105,6 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/factory/tokenizer/create-prompt-usage-service.ts -> @/api/service/tokenizer/impl/default-prompt-usage.service.js",
     "api/factory/tokenizer/create-prompt-usage-service.ts -> @/api/service/tokenizer/port/prompt-usage.port.js",
     "api/factory/agent/agent-service-factory.ts -> @/api/service/tokenizer/impl/last-prompt-usage.service.js",
-    "api/factory/agent/agent-service-factory.ts -> @/api/service/compaction-conditions/impl/run-compaction.service.js",
     // chat 工厂：装配保留服务（project/usage-stats/transcript-effects/user-vfs-turn）与
     // message 门面（transcript/user-vfs-turn 链），chat port 类型；sessions/messages 直接
     // 产出管理器实例（不走 api/service）。
@@ -148,6 +147,12 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     // vfs 域段转出件（layer-exports）：统一 IO 实例本体住 service/vfs/impl，
     // factory/vfs 转出它是装配出口（归位 §4-92 VfsRuntimeFactory 落位后同边）。
     "api/factory/vfs/vfs-runtime-factory.ts -> @/api/service/vfs/impl/vfs-io.service.js",
+    // 服务组装（service-composition C7）：chat 工厂对会话/消息运行时切片的端口类型引用
+    // （bundle 的 sessions 读口收窄为 SessionRuntimeService）；provider 工厂对模型请求
+    // 端口类型引用（实现类引用清零裁决 4：字段类型标注由 DefaultModelRequestService 换
+    // ModelRequestService）。两条都是装配面 → api 声明面的端口类型边，按本账本口径逐条登记。
+    "api/factory/chat/chat-service-factory.ts -> @/api/service/chat/port/runtime-slice.port.js",
+    "api/factory/provider/provider-service-factory.ts -> @/api/service/provider/port/model-request.port.js",
     // —— internal/bootstrap → api/factory（启动/装配线保留的边）——
     // 偏好管理器装配件（原 api/factory/persistent-preferences 同文件入口，归位
     // internal/bootstrap）：构造 PersistentPreferencesManager 仍取 kkv 工厂；
@@ -239,7 +244,14 @@ const REPO_DOWNWARD_DEBT = new Map<string, string>([
 function isServiceFormDecl(targetRel: string, decl: ts.Declaration): boolean {
     const m = targetRel.match(/^api\/service\/([^/]+)\/(.*)$/);
     if (m == null) return false;
-    if (m[2].startsWith("port/") && m[2].endsWith(".port.ts")) return ts.isInterfaceDeclaration(decl);
+    if (m[2].startsWith("port/") && m[2].endsWith(".port.ts")) {
+        if (!ts.isInterfaceDeclaration(decl)) return false;
+        // port 文件里的依赖/选项载体（spec §2.2 的 XxxDeps 与 XxxOptions）不是服务面：
+        // 成员是工厂签名与回调、没有实例语义，调用 `deps.vfs()` / `options.onRunFailed()`
+        // 不构成「服务调服务」。服务端口面 = 名字不带这两后缀的 port 接口。
+        const name = decl.name?.text ?? "";
+        return !/(?:Deps|Options)$/.test(name);
+    }
     if (m[2].startsWith("impl/") && targetRel.endsWith(".service.ts")) return ts.isClassDeclaration(decl);
     return false;
 }
@@ -254,6 +266,23 @@ function collectServiceToServiceCalls(rootDir: string, options: ts.CompilerOptio
     for (const sf of program.getSourceFiles()) {
         const rel = relPosix(rootDir, sf.fileName);
         if (!rel.startsWith("api/service/") || !rel.endsWith(".service.ts") || !rel.includes("/impl/")) continue;
+        // 本文件类 implements 的端口接口名：门面对自身沉没实现（裁定五）的转调经端口类型
+        // 字段（裁决 4 实现类引用清零后字段只能标端口），`this.manager.listBySession()` 的
+        // 接收者类型 = 自身端口——调的是自己服务的实现，不是「另一服务」，放行。
+        const selfPortNames = new Set<string>();
+        const collectSelfPorts = (node: ts.Node): void => {
+            if (ts.isClassDeclaration(node)) {
+                for (const heritage of node.heritageClauses ?? []) {
+                    if (heritage.token !== ts.SyntaxKind.ImplementsKeyword) continue;
+                    for (const typeExpr of heritage.types) {
+                        const name = checker.getTypeAtLocation(typeExpr).symbol?.getName() ?? typeExpr.expression.getText(sf);
+                        selfPortNames.add(name);
+                    }
+                }
+            }
+            ts.forEachChild(node, collectSelfPorts);
+        };
+        collectSelfPorts(sf);
         const visit = (node: ts.Node): void => {
             if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
                 const receiver = node.expression.expression;
@@ -265,6 +294,7 @@ function collectServiceToServiceCalls(rootDir: string, options: ts.CompilerOptio
                         if (decls.length === 0) continue;
                         const declRels = decls.map((d) => relPosix(rootDir, d.getSourceFile().fileName));
                         if (declRels.every((f) => f === rel)) continue; // 文件内自用（自类/本地类型）
+                        if (selfPortNames.has(sym.getName())) continue; // 自身端口字段（门面 → 自家沉没实现）
                         if (!decls.some((d, i) => isServiceFormDecl(declRels[i], d))) continue; // 非服务形态（仓储/管理器/窄结构）
                         const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
                         const key = `${rel} -> ${sym.getName()}.${node.expression.name.getText(sf)}`;
@@ -303,7 +333,15 @@ const SERVICE_CALL_DEBT = new Map<string, string>([
     // provider-model→ProviderService.get、vfs-io→角色卡/批量/zip 三子服务共 11 键
     // 随裁定五下沉清偿——AgentRegistry/Provider 实现整体沉管理器（门面按
     // SearchConfigStore 先例消失，结构满足端口）、三子服务搬 manager/vfs（*Manager），
-    // 服务方法体现在只剩管理器调用，账清空后本表保空：新增服务调服务仍账外即红。
+    // 服务方法体现在只剩管理器调用。
+    // 服务组装（service-composition C7）登记的存量转调（键带 ×次数，多调少调都红）：
+    // - run-agent-turn 经 AgentTurnDeps.agentRegistry 拉全量 agent 定义（阶段二清偿条目的
+    //   新形态：注册表实现已沉管理器、字段类型按裁决 4 标端口面，方法体读 deps 那一刻
+    //   拿当前代管理器）；
+    // - session-fs 是 MessageRollbackService 的跨应用回滚 API 稳定门面（唯一方法整段
+    //   转调注入的回滚服务，分层门面不是可内联的薄包装）。
+    ["api/service/agent/impl/run-agent-turn.service.ts -> AgentRegistryService.list ×2", "经 AgentTurnDeps.agentRegistry 拉全量 agent 定义（注册表实现已沉管理器，字段类型按裁决 4 标端口面，读 deps 那一刻拿当前代管理器）"],
+    ["api/service/session-fs/impl/session-fs.service.ts -> MessageRollbackService.rollbackToMessage ×1", "跨应用回滚 API 稳定门面：唯一方法整段转调注入的回滚服务，分层门面不是可内联的薄包装"],
 ]);
 
 // —— 夹具 ——
@@ -394,7 +432,7 @@ describe("服务层边界守卫（服务降级阶段二目标态）", () => {
         assert.equal(
             unexpected.length,
             0,
-            `服务实现出现账外服务调服务（${actualKeys.length} 个键）：\n${unexpectedReport}\n——「另一服务」= port/*.port.ts 接口 / impl 类（this 自调用与文件内本地窄结构不算，SessionKkvService 归位 repo port 后按仓储读口放行）；确属存量的，在 SERVICE_CALL_DEBT 登记键并带理由`,
+            `服务实现出现账外服务调服务（${actualKeys.length} 个键）：\n${unexpectedReport}\n——「另一服务」= port/*.port.ts 接口（XxxDeps/XxxOptions 载体除外，spec §2.2）/ impl 类（this 自调用、文件内本地窄结构与自身端口字段转调不算，SessionKkvService 归位 repo port 后按仓储读口放行）；确属存量的，在 SERVICE_CALL_DEBT 登记键并带理由`,
         );
         assert.equal(
             stale.length,
@@ -483,26 +521,33 @@ describe("守卫有牙（夹具）", () => {
         ]);
     });
 
-    it("④：服务实现调另一服务（port 接口 / impl 类，跨域与同域都算）被报出；仓储读口、this 自调用、文件内窄结构放行", () => {
+    it("④：服务实现调另一服务（port 接口 / impl 类，跨域与同域都算）被报出；仓储读口、this 自调用、文件内窄结构、自身端口转调（门面→自家沉没实现）与 Deps/Options 载体放行", () => {
         const root = fixtureRoot({
             "api/service/beta/port/beta.port.ts": "export interface BService { hello(): string }",
-            "api/service/alpha/port/alpha.port.ts": "export interface AlphaHelper { ping(): string }",
+            "api/service/alpha/port/alpha.port.ts": `export interface AlphaHelper { ping(): string }
+export interface AlphaDeps { ping(): string }
+export interface AlphaOptions { onPing(): void }
+export interface AlphaSelf { ping(): string }`,
             "internal/domain/repo/r/port/r.port.ts": "export interface RRepo { get(): number }",
             "api/service/alpha/impl/a.service.ts": `import type { BService } from "../../beta/port/beta.port.js";
-import type { AlphaHelper } from "../port/alpha.port.js";
+import type { AlphaHelper, AlphaDeps, AlphaOptions, AlphaSelf } from "../port/alpha.port.js";
 import type { RRepo } from "../../../internal/domain/repo/r/port/r.port.js";
 
 interface NarrowDeps { hello(): string }
 
-export class AService {
-    constructor(private readonly cross: BService, private readonly same: AlphaHelper, private readonly repo: RRepo, private readonly narrow: NarrowDeps) {}
+export class AService implements AlphaSelf {
+    constructor(private readonly cross: BService, private readonly same: AlphaHelper, private readonly repo: RRepo, private readonly narrow: NarrowDeps, private readonly selfManager: AlphaSelf, private readonly deps: AlphaDeps, private readonly options: AlphaOptions) {}
     go(): void {
         this.cross.hello();
         this.same.ping();
         this.repo.get();
         this.narrow.hello();
         this.self();
+        this.selfManager.ping();
+        this.deps.ping();
+        this.options.onPing();
     }
+    ping(): void {}
     self(): void {}
 }`,
         });

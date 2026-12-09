@@ -9,7 +9,7 @@
  * - visible=false 不触取数。
  *
  * mock 范式照 directory-rule-sheet.test.tsx（AppModal 换透传 View）；
- * 服务注册表定向 stub usageStats.service。
+ * 组件已切 registry 取件（Services.get('usageStats')），测试按槽给替身（spec §10.1）。
  *
  * @module test/metric-detail-sheet
  */
@@ -18,29 +18,15 @@ import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Text} from 'react-native';
 import type {SessionUsageDetail} from '@novel-master/core/service/chat';
+import {fakeServices} from '../test-utils/fake-services';
 
 const mockGetSessionUsageDetail = jest.fn();
 
-jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({usageStats: {service: {getSessionUsageDetail: mockGetSessionUsageDetail}}})},
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
-jest.mock('@/ui/theme/ThemeContext', () => ({
-    useTheme: () => ({
-        tokens: {
-            background: '#fff',
-            bgSecondary: '#eee',
-            surface: '#f8f8f8',
-            surfaceElevated: '#f0f0f0',
-            text: '#111',
-            textSecondary: '#666',
-            textTertiary: '#999',
-            border: '#ccc',
-            primary: '#007aff',
-            danger: '#f00',
-        },
-    }),
-}))
+fakeServices('usageStats', {service: {getSessionUsageDetail: mockGetSessionUsageDetail}});
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({

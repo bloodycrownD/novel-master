@@ -16,3 +16,4 @@ export type {
     CreateProviderInput,
 } from "./port/provider.port.js";
 export type { ProviderModelService } from "./port/provider-model.port.js";
+export type { ModelRequestOptions, ModelRequestService } from "./port/model-request.port.js";

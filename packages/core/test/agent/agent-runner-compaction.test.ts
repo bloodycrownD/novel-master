@@ -1,9 +1,12 @@
 /**
  * T-AR1：条件压缩段触发时调 runCompaction（不再调 eventOrchestrator.emit）。
  *
- * 独立成文件的原因：要用 `mock.module` 把 `runCompaction` 替换成 spy，
+ * 独立成文件的原因：要用 `mock.module` 把压缩执行 ops 的 `run` 替换成 spy，
  * 必须在 import agent-runner 之前执行 mock 注册，参照
  * `user-ops-operation-log-no-diff-hotpath.test.ts` 的范式。
+ *
+ * §8.2 B1-2 后 runner 构造体绑定 createCompactionOps 产出的 ops（deps 元组
+ * 构造期绑死），mock 目标随实现本体同迁 manager 层 run-compaction.manager。
  *
  * 断言口径（对齐 SPEC L272 / Step 4）：
  * 1. `runCompaction` 被调用一次；
@@ -23,9 +26,8 @@ import type { DefaultModelRequestService } from "@/internal/domain/manager/provi
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
 import type { VfsService } from "@novel-master/core/service/vfs";
 
-/** 捕获 runCompaction 调用参数，供断言。 */
+/** 捕获压缩 ops.run 调用参数，供断言。 */
 const runCompactionCalls: Array<{
-    deps: unknown;
     params: {
         sessionId: unknown;
         hideStartDepth?: unknown;
@@ -35,24 +37,22 @@ const runCompactionCalls: Array<{
 
 const runCompactionMock = mock.fn(
     async (
-        _deps: unknown,
         params: {
             sessionId: unknown;
             hideStartDepth?: unknown;
             trigger?: unknown;
         },
     ) => {
-        runCompactionCalls.push({ deps: _deps, params });
+        runCompactionCalls.push({ params });
         return { ok: true };
     },
 );
 
 // 必须在 import 任何会间接触发 run-compaction 模块加载的代码之前注册 mock。
-mock.module("../../src/api/service/compaction-conditions/impl/run-compaction.service.js", {
+// agent-runner 构造体绑 ops（§8.2 B1-2），mock 的是 manager 层 ops 工厂。
+mock.module("../../src/internal/domain/manager/compaction-conditions/run-compaction.manager.js", {
     namedExports: {
-        Compaction: {
-            run: runCompactionMock,
-        },
+        createCompactionOps: () => ({ run: runCompactionMock }),
     },
 });
 

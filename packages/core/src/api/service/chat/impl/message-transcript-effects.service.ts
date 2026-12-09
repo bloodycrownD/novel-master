@@ -11,15 +11,16 @@ import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/ses
 import { TruncateTail } from "@/internal/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.js";
 import { createTruncateTailDeps } from "@/internal/domain/manager/message-checkpoint/checkpoint-repo-deps.manager.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
-import { MessageFloorCompensation, type SetMessageFloorResult } from "@/internal/domain/manager/chat/message-floor-compensation.manager.js";
+import { createMessageFloorOps, type MessageFloorOps, type SetMessageFloorResult } from "@/internal/domain/manager/chat/message-floor-compensation.manager.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
-import type { DefaultMessageManager } from "@/internal/domain/manager/chat/message.manager.js";
+import type { MessageRuntimeService } from "../port/runtime-slice.port.js";
 import type { MessageTranscriptEffectsService } from "../port/message-transcript-effects.port.js";
 
 /** {@link DefaultMessageTranscriptEffectsService} 依赖。 */
 interface MessageTranscriptEffectsServiceDeps {
     readonly conn: TdbcConnection;
-    readonly messages: Pick<DefaultMessageManager, "get" | "hideRange" | "showRange" | "listBySessionTail">;
+    /** run 时段消息读口（get/hideRange/showRange/listBySessionTail 承自父接口 MessageService；§8.2 清零 #2）。 */
+    readonly messages: MessageRuntimeService;
     readonly sessionKkv: SessionKkvService;
 }
 
@@ -27,7 +28,11 @@ interface MessageTranscriptEffectsServiceDeps {
  * 消息 hide / show / tail 截断的统一副作用实现。
  */
 export class DefaultMessageTranscriptEffectsService implements MessageTranscriptEffectsService {
-    constructor(private readonly deps: MessageTranscriptEffectsServiceDeps) {}
+    private readonly floorOps: MessageFloorOps;
+
+    constructor(private readonly deps: MessageTranscriptEffectsServiceDeps) {
+        this.floorOps = createMessageFloorOps(deps);
+    }
 
     /** nm-style: keep-public — MessageTranscriptEffectsService 端口方法，desktop IPC handler 经 runtime 调用；内联会拆掉端口契约。 */
     async truncateMessagesAfter(sessionId: string, afterSeq: number): Promise<void> {
@@ -42,8 +47,8 @@ export class DefaultMessageTranscriptEffectsService implements MessageTranscript
         await SessionApiPromptTokenEntry.invalidate(this.deps.sessionKkv, sessionId);
     }
 
-    /** nm-style: keep-public — MessageTranscriptEffectsService 端口方法；hide/show 补偿编排权威在 MessageFloorCompensation。 */
+    /** nm-style: keep-public — MessageTranscriptEffectsService 端口方法；hide/show 补偿编排权威在 MessageFloorOps（manager 层 ops）。 */
     async setMessageFloorAtMessage(_projectId: string, sessionId: string, messageId: string): Promise<Result<SetMessageFloorResult, AppError>> {
-        return MessageFloorCompensation.apply({ messages: this.deps.messages, sessionKkv: this.deps.sessionKkv }, { sessionId, messageId });
+        return this.floorOps.apply({ sessionId, messageId });
     }
 }

@@ -98,8 +98,8 @@ async function assertPromptTokenRowGone(sessionId: string): Promise<void> {
 describe("runCompaction", () => {
     it("T-CC1: v3 文档读取时自动迁移到 v4，hideStartDepth 填 6 并写回 KKV", async () => {
         const ctx = getNovelMasterTestContext();
-        const kkv = createKkvService(ctx.conn);
-        const store = CompactionFactory.createConditionsStore(ctx.conn);
+        const kkv = createKkvService({ conn: ctx.conn });
+        const store = CompactionFactory.createConditionsStore({ conn: ctx.conn });
 
         await kkv.set(
             "nm-compaction-conditions",

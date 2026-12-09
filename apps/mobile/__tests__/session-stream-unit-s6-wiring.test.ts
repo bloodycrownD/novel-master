@@ -39,16 +39,15 @@ function buildHarness(options?: {
         has: jest.fn(options?.abortHas ?? (() => false)),
         abort: jest.fn(),
     };  const manager = new SessionStreamUnitManager({
-        runtime: {
-            eventBus,
-            abortRegistry,
-            sessions: {get: async () => ({id: 's', title: '会话'})},
-            projects: {get: async () => ({id: 'p', name: '项目'})},
-            messages: {
-                listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})),
-                listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
-            },
-        } as never,
+                eventBus,
+        abortRegistry,
+        sessions: {get: async () => ({id: 's', title: '会话'})},
+        projects: {get: async () => ({id: 'p', name: '项目'})},
+        messages: {
+        listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})),
+        listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
+        },
+        notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
         runAgentTurn: mockRunAgentTurn as never,
         // Step 2 水合分片的让步点注入同步 mock（fake timers 下无需真实定时器）
         yieldQuantum: async () => undefined,

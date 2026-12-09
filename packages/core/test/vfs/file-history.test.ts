@@ -27,7 +27,7 @@ import { outcomeValue } from "../helpers/outcome-value.js";
 
 /** 与 service/maintenance 装配点同款的保留上限读取口（读偏好 + parse 统一口径）。 */
 const VersionCleanupTask = createVersionCleanupTask(async (conn) => {
-    const rawLimit = await createPersistentPreferences(conn).getPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
+    const rawLimit = await createPersistentPreferences({ conn }).getPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
     return VfsVersionRetention.parse(rawLimit.ok ? rawLimit.value : undefined);
 });
 
@@ -261,7 +261,7 @@ describe("T-FH3 超保留上限清理后的文件历史", () => {
     it("清理后当前内容与最近若干版保留、更早无引用版本被清且条目仍可还原", async () => {
         const path = wp("fh-cleanup.md");
         const versions = await writeVersions(path, ["c1", "c2", "c3", "c4"]);
-        const prefs = createPersistentPreferences(db.conn);
+        const prefs = createPersistentPreferences({ conn: db.conn });
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "2");
         try {
             const cleaned = await VersionCleanupTask.run({ conn: db.conn, batchBudget: 100 });
@@ -291,7 +291,7 @@ describe("T-FH3 超保留上限清理后的文件历史", () => {
         const versions = await writeVersions(path, ["A"]);
         await FileHistory.restoreToVersion(db.conn, path, versions[0]!);
         await writeVersions(path, ["B"]);
-        const prefs = createPersistentPreferences(db.conn);
+        const prefs = createPersistentPreferences({ conn: db.conn });
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "1");
         try {
             await VersionCleanupTask.run({ conn: db.conn, batchBudget: 100 });

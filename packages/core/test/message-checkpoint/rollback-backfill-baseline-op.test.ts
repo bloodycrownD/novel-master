@@ -1,5 +1,5 @@
 /**
- * rollback-backfill-baseline-op: `BackfillBaselineCheckpoints.createOperation` 的
+ * rollback-backfill-baseline-op: `createBackfillBaselineOps(...).createOperation()` 的
  * per-session 操作形态（变更点 22：任务化后形态保留，detect/repair 语义不变）。
  *
  * @module test/message-checkpoint/rollback-backfill-baseline-op
@@ -8,7 +8,7 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
-import {  BackfillBaselineCheckpoints  } from "../../src/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
+import {  createBackfillBaselineOps  } from "../../src/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  SqliteSessionKkvRepository  } from "../../src/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
 import {  BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR  } from "@/api/model/session-kkv/session-kkv-domains.js";
@@ -24,21 +24,21 @@ after(async () => {
     await db.conn.close();
 });
 
-describe("rollback-backfill-baseline-op: BackfillBaselineCheckpoints.createOperation", () => {
+describe("rollback-backfill-baseline-op: createBackfillBaselineOps(...).createOperation", () => {
     it("空会话（无消息）detect 返回 needsRepair=false", async () => {
         const pid = checkpointTestId("op-empty-p");
         const sid = checkpointTestId("op-empty-s");
         await db.createProject(pid);
         await db.createSession(pid, sid);
 
-        const op = BackfillBaselineCheckpoints.createOperation({
+        const op = createBackfillBaselineOps({
             entryRepo: db.entryRepo,
             messageRepo: new SqliteMessageRepository(db.conn),
             checkpointRepo: db.checkpointRepo,
             sessionKkv: new SqliteSessionKkvRepository(db.conn),
             projectId: pid,
             sessionId: sid,
-        });
+        }).createOperation();
 
         const detection = unwrap(await op.detect());
         assert.equal(detection.needsRepair, false);
@@ -55,14 +55,14 @@ describe("rollback-backfill-baseline-op: BackfillBaselineCheckpoints.createOpera
         await db.appendMessage(sid, "user", "anchor");
         await db.appendMessage(sid, "assistant", "hi");
 
-        const op = BackfillBaselineCheckpoints.createOperation({
+        const op = createBackfillBaselineOps({
             entryRepo: db.entryRepo,
             messageRepo: new SqliteMessageRepository(db.conn),
             checkpointRepo: db.checkpointRepo,
             sessionKkv: new SqliteSessionKkvRepository(db.conn),
             projectId: pid,
             sessionId: sid,
-        });
+        }).createOperation();
 
         const before = unwrap(await op.detect());
         assert.equal(before.needsRepair, true, "有空窗消息时应标记需修复");
@@ -92,14 +92,14 @@ describe("rollback-backfill-baseline-op: BackfillBaselineCheckpoints.createOpera
             "前置：游标已落库",
         );
 
-        const op = BackfillBaselineCheckpoints.createOperation({
+        const op = createBackfillBaselineOps({
             entryRepo: db.entryRepo,
             messageRepo: new SqliteMessageRepository(db.conn),
             checkpointRepo: db.checkpointRepo,
             sessionKkv: kkv,
             projectId: pid,
             sessionId: sid,
-        });
+        }).createOperation();
         const detection = unwrap(await op.detect());
         assert.equal(detection.needsRepair, false, "两段式短路时 detect 无需修复");
     });

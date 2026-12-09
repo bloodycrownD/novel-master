@@ -739,7 +739,7 @@ describe("VfsZipIoService", () => {
             { confirmed: true, directoryPath: `${root}/角色` }
         ));
 
-        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+        const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
         for (const dir of [`${root}/角色`, `${root}/角色/设定集`, `${root}/角色/世界书`, `${root}/角色/世界书/章节`, `${root}/角色/世界书/章节/深层`]) {
             const rule = unwrap(await wt.getDirRule(dir));
             assert.ok(rule, `${dir} 应有默认规则行`);
@@ -763,7 +763,7 @@ describe("VfsZipIoService", () => {
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
         // 预置：目标目录自定义 headCount:7；子目录 rule_off
-        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+        const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
         unwrap(await wt.setDirRule({
             dirPath: `${root}/角色`,
             sortField: "name",
@@ -805,7 +805,7 @@ describe("VfsZipIoService", () => {
             { confirmed: true, directoryPath: root }
         ));
 
-        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+        const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
         for (const dir of [root, `${root}/设定集`, `${root}/世界书`, `${root}/世界书/章节`, `${root}/世界书/章节/深层`]) {
             const rule = unwrap(await wt.getDirRule(dir));
             assert.ok(rule, `${dir} 应有默认规则行`);
@@ -858,7 +858,7 @@ describe("VfsZipIoService", () => {
         assert.equal((unwrap(await vfs.read(`${root}/角色/世界书/章节/深层/设定.md`))).content, "深层设定");
 
         // 失败之前的 /角色 与之后的章节链都有默认启用行，失败目录自身无行
-        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+        const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
         for (const dir of [`${root}/角色`, `${root}/角色/世界书/章节`, `${root}/角色/世界书/章节/深层`]) {
             const rule = unwrap(await wt.getDirRule(dir));
             assert.ok(rule, `${dir} 应有默认规则行`);

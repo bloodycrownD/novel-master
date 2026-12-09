@@ -55,7 +55,7 @@ const R3_CROSS_MANAGER_ALLOWED = new Set([
     "manager:maintenance -> manager:message-checkpoint",
     "manager:mcp -> manager:tool",
     // Step 7（变更点 4 vfs/template 组）：导入链搬 manager/vfs 后，段 C 基线补点
-    // 复用 message-checkpoint 的 BackfillBaselineCheckpoints；template 组搬
+    // 复用 message-checkpoint 的回填族 ops（createBackfillBaselineOps）；template 组搬
     // manager/template 后，整树替换复用 vfs 的 VfsTreeCopy / ParentDirs。
     "manager:vfs -> manager:message-checkpoint",
     "manager:template -> manager:vfs",
@@ -110,6 +110,11 @@ const R3_CROSS_MANAGER_ALLOWED = new Set([
     // agent-runner-deps）消费该契约。同 tool↔agent 的编排对偶先例。
     "manager:compaction-conditions -> manager:agent",
     "manager:agent -> manager:compaction-conditions",
+    // 服务组装（service-composition §8.2 B1）：压缩执行本体落 manager/compaction-conditions
+    // 后，隐藏区间解析直引 manager/depth 的 HideMessageRange.resolve（hide range 解析的唯一
+    // 实现，component 落点撞 R2 跨主题）——压缩与深度解析是同层跨主题的编排对偶，先例同
+    // manager:compaction-conditions ↔ manager:agent 成对边。
+    "manager:compaction-conditions -> manager:depth",
 ]);
 
 /** R2 配套细则：component 层的公共主题（共用纯件清单 + common），可被同层任意主题引用。 */

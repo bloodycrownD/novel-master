@@ -15,7 +15,7 @@ import {PreferenceSwitchRow} from '@/ui/preference-row/PreferenceSwitchRow';
 import {usePreferenceSource} from '@/lib/hooks/preference/usePreferenceSource';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/lib/utils/i18n/core';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import {AppConfirm} from '@/lib/app-confirm';
 import type {UpdateCheckData} from '@novel-master/core/common';
 import {useTheme} from '@/ui/theme/ThemeContext';
@@ -44,20 +44,20 @@ function showUpdateAlert(data: UpdateCheckData, onLater: () => void): void {
 export function AboutScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const app = Services.get().updates.app;
+    const app = Services.get('updates').app;
     const [lastStatus, setLastStatus] = useState<string | undefined>();
     const [lastRemote, setLastRemote] = useState<string | undefined>();
     const [checking, setChecking] = useState(false);
 
     // read / write 用 useCallback 稳住引用：usePreferenceSource 以它们为依赖，每次渲染换函数会反复重读。
-    const readAutoCheck = useCallback(async () => Result.ok((await Services.get().updates.readAboutState()).autoCheck), []);
-    const writeAutoCheck = useCallback((next: boolean) => Services.get().updates.setAutoCheck(next), []);
+    const readAutoCheck = useCallback(async () => Result.ok((await Services.get('updates').readAboutState()).autoCheck), []);
+    const writeAutoCheck = useCallback((next: boolean) => Services.get('updates').setAutoCheck(next), []);
     const autoCheck = usePreferenceSource(readAutoCheck, writeAutoCheck).preference;
 
     const refresh = useCallback(async () => {
         // 读偏好失败按「无记录」呈现（错误通道迁移四期：reader 走 Result），
         // 与旧异常通道 `void refresh()` 丢弃 rejection 的可见结果一致。
-        const {lastStatus: status, lastRemote: remote} = await Services.get().updates.readAboutState();
+        const {lastStatus: status, lastRemote: remote} = await Services.get('updates').readAboutState();
         setLastStatus(status);
         setLastRemote(remote);
     }, []);
@@ -69,17 +69,17 @@ export function AboutScreen() {
     const runManualCheck = useCallback(async () => {
         setChecking(true);
         try {
-            const checked = await Services.get().updates.check.check();
+            const checked = await Services.get('updates').check.check();
             // 已知失败（版本比较非法）沿 Result.err 收口，口径对齐下方 catch
             // （错误通道迁移六期）；网络等未知异常仍走 reject。
             if (!checked.ok) {
-                await Services.get().updates.persistFailed();
+                await Services.get('updates').persistFailed();
                 setLastStatus('error');
                 showToast(ToastMessage.toast(coreT({key: "ui.common.check_failed"}), checked.error), {kind: 'error'});
                 return;
             }
             const data = checked.value;
-            await Services.get().updates.persistResult(data);
+            await Services.get('updates').persistResult(data);
             setLastStatus(data.status === 'update-available' ? 'available' : 'up-to-date');
             setLastRemote(data.remoteVersion);
             if (data.status === 'up-to-date') {
@@ -87,10 +87,10 @@ export function AboutScreen() {
                 return;
             }
             showUpdateAlert(data, () => {
-                void Services.get().updates.dismiss(data.remoteVersion);
+                void Services.get('updates').dismiss(data.remoteVersion);
             });
         } catch (err) {
-            await Services.get().updates.persistFailed();
+            await Services.get('updates').persistFailed();
             setLastStatus('error');
             showToast(ToastMessage.toast(coreT({key: "ui.common.check_failed"}), err), {kind: 'error'});
         } finally {

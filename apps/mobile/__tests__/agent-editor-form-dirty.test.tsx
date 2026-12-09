@@ -59,7 +59,10 @@ jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockS
 // 固定引用：hook 的 useCallback 以 agents 对象为依赖，get() 每次返回新对象会无限重跑加载。
 const mockAgents = {registry: mockRuntime.agentRegistry, state: mockRuntime.state, providers: mockRuntime.providers, providerModels: mockRuntime.providerModels, exportYaml: jest.fn(), importYaml: jest.fn()};
 
-jest.mock('@/lib/service/services', () => ({Services: {get: () => ({agents: mockAgents})}}));
+// 树内组件已切 registry 取件（spec §10.4）：Services.get 接 fake-services 槽，各 describe 的 beforeEach 里 fakeServices('agents', …) 填替身。
+jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
+
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
 const mockRouteParams: {agentId?: string; title?: string; initialText?: string} = {agentId: 'agent-a'};
 
@@ -150,6 +153,8 @@ async function renderAgentEditor() {
 describe('AgentEditor dirty 链路（T-AD1）', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        resetFakeServices();
+        fakeServices('agents', mockAgents);
         mockEditorProps.length = 0;
         mockRouteParams.agentId = 'agent-a';
         mockRouteParams.title = undefined;
@@ -257,6 +262,8 @@ describe('AgentEditor dirty 链路（T-AD1）', () => {
 describe('AgentEditor general 真实文件（哨兵分支退役，变更点 38）', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        resetFakeServices();
+        fakeServices('agents', mockAgents);
         mockRouteParams.agentId = 'general';
         // 清空模块级回调残留（回调不走路由参数，改由 openPromptEditor 写入）。
         promptEditorOnSavedSlot.take();

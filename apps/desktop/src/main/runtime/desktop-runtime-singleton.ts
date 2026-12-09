@@ -30,7 +30,7 @@ import { ChatServiceFactory, type ChatServicesSessionDeps } from "@novel-master/
 import type { AgentServiceFactory, MessageCheckpointFactory, ProviderServiceBundle, ProviderServiceFactory } from "@novel-master/core/factory";
 import type { AbortRegistry, AgentAbortRegistry } from "@novel-master/core/model/abort";
 import type { SearchConfigStore } from "@novel-master/core/model/search";
-import type { AgentRegistryService } from "@novel-master/core/service/agent";
+import type { AgentRegistryService, AgentTurnService } from "@novel-master/core/service/agent";
 import type { MessageRuntimeService, MessageTranscriptEffectsService, ProjectService, SessionRuntimeService, UsageStatsService, UserVfsTurnService } from "@novel-master/core/service/chat";
 import type { CompactionConditionEvaluator, CompactionConditionsStore } from "@novel-master/core/service/compaction-conditions";
 import type { KkvService } from "@novel-master/core/service/kkv";
@@ -90,6 +90,8 @@ export interface DesktopNovelMasterRuntime {
     readonly modelRequests: ReturnType<typeof ProviderServiceFactory.create>["modelRequests"];
     /** 智能排序规则管理（列表/增删改/启停/调序/导入导出/预览，设置页数据源）。 */
     readonly smartSortRule: SmartSortRuleService;
+    /** 一轮对话发送编排（闭包工厂产物；deps 由 create-desktop-runtime 装配点一次性注入）。 */
+    readonly agentTurn: AgentTurnService;
     readonly agentRegistry: AgentRegistryService;
     /** 进程内泛化取消注册表：按 `ABORT_KEY` 命名空间索引，长任务 handler 共用。 */
     readonly abortRegistry: AbortRegistry;
@@ -114,7 +116,7 @@ export interface DesktopNovelMasterRuntime {
     readonly mcpConfig: McpConfigStore;
     /**
    * MCP 连接管理器。字段名 `mcp` 与切片形状（`{ connectionManager }`）对齐
-   * core `AgentTurnRuntimePort.mcp`——run-agent-turn 装配期经它注册 `mcp__` 工具。
+   * core `AgentTurnDeps.mcp`——run-agent-turn 装配期经它注册 `mcp__` 工具。
    */
     readonly mcp: { readonly connectionManager: McpConnectionManager };
     /** MCP OAuth 双端回调接缝（spec §八）：desktop loopback handler 只调 start / handleCallback。 */
@@ -190,7 +192,7 @@ export const DesktopDb = {
                 await NovelMasterBootstrap.init(c);
                 connectionSlot.current = c;
                 // 不等待：续做复制按任务拆小事务，不能拖慢首屏。
-                const startupBundle = ChatServiceFactory.createBundle(c, startupOnlySessionDeps);
+                const startupBundle = ChatServiceFactory.createBundle({ conn: c, sessionDeps: startupOnlySessionDeps });
                 void startupBundle.sessions.resumeCopies().then(
                     (resumed) => {
                         if (!resumed.ok) log.error("启动时续做异步复制失败", { error: resumed.error });

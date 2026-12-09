@@ -15,13 +15,28 @@ import type { ToolRunner } from "@/internal/domain/manager/tool/tool-runner.mana
 import { MutatingPaths } from "@/internal/domain/manager/tool/extract-mutating-paths.manager.js";
 import { MutatingPathHeads, MutatingPathRestoreCompositeError } from "@/internal/domain/manager/vfs/restore-mutating-path-heads.manager.js";
 import { AppError } from "@/api/common/errors/app-error.js";
+import type { AbortScope } from "@/api/model/abort/abort-scope.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import type { DefaultMessageCheckpointService } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { MessageService } from "../port/message.port.js";
 import type { UserVfsTurnExecuteResult, UserVfsTurnOp, UserVfsTurnService } from "../port/user-vfs-turn.port.js";
 import { UserVfsTurnOps } from "@/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js";
 import type { UserVfsSaveOpParams } from "@/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js";
+
+/**
+ * checkpoint 服务窄切片（签名照抄 message-checkpoint 域 MessageCheckpointService 全部
+ * 六成员）：为的是不跨域直引别域 port（架构守卫规则①），同 agent-turn.port.ts 的
+ * AgentTurnCheckpointOps 先例。本字段是历史依赖（checkpoint 已改挂带 user_ops 的
+ * user append），成员零消费、保留以便工厂签名稳定。
+ */
+type UserVfsTurnCheckpointOps = {
+    capture(sessionId: string, projectId: string, messageId: string): Promise<void>;
+    backfillMissingBaselines(sessionId: string, projectId: string, scope?: AbortScope): Promise<void>;
+    isRevisionBackfillRequired(error: unknown): boolean;
+    readRevisionBackfillMissingPaths(error: unknown): readonly string[];
+    isVfsDegradable(error: unknown): boolean;
+    release(sessionId: string, messageId: string): Promise<void>;
+};
 
 /** {@link DefaultUserVfsTurnService} 依赖。 */
 export interface UserVfsTurnServiceDeps {
@@ -46,7 +61,7 @@ export interface UserVfsTurnServiceDeps {
     /**
    * 历史依赖：checkpoint 已改挂带 user_ops 的 user append；保留以便工厂签名稳定。
    */
-    readonly messageCheckpoint: DefaultMessageCheckpointService;
+    readonly messageCheckpoint: UserVfsTurnCheckpointOps;
 }
 
 /**

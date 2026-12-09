@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import {  openCheckpointDb, checkpointTestId, type CheckpointDb  } from "../helpers/checkpoint-db.js";
-import {  BackfillBaselineCheckpoints  } from "../../src/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
+import {  createBackfillBaselineOps  } from "../../src/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  SqliteSessionKkvRepository  } from "../../src/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
 import {  BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR  } from "@/api/model/session-kkv/session-kkv-domains.js";
@@ -25,14 +25,15 @@ after(async () => {
     await db.conn.close();
 });
 
-function backfillDeps(pid: string, sid: string) {
-    return {
+function backfillOps(pid: string, sid: string) {
+    return createBackfillBaselineOps({
         entryRepo: db.entryRepo,
         messageRepo: new SqliteMessageRepository(db.conn),
         checkpointRepo: db.checkpointRepo,
+        sessionKkv: new SqliteSessionKkvRepository(db.conn),
         projectId: pid,
         sessionId: sid,
-    };
+    });
 }
 
 describe("backfill 紧凑记录形态（T-MT4 Step 5）", () => {
@@ -47,7 +48,7 @@ describe("backfill 紧凑记录形态（T-MT4 Step 5）", () => {
         const m2 = await db.appendMessage(sid, "assistant", "two");
         const m3 = await db.appendMessage(sid, "assistant", "three");
 
-        const result = await BackfillBaselineCheckpoints.backfill(backfillDeps(pid, sid));
+        const result = await backfillOps(pid, sid).backfill();
         assert.equal(result.confirmedNoGap, true);
 
         for (const m of [m1, m2, m3]) {
@@ -68,14 +69,13 @@ describe("backfill 紧凑记录形态（T-MT4 Step 5）", () => {
         await db.writeWorkplaceFile(pid, sid, "a.md", "alpha");
         await db.appendMessage(sid, "assistant", "one");
         await db.appendMessage(sid, "assistant", "two");
-        await BackfillBaselineCheckpoints.backfill(backfillDeps(pid, sid));
+        await backfillOps(pid, sid).backfill();
 
         // 补点后判定：游标缺失 → full-scan（首次判定保守回退），不再补出重复锚点
-        const kkv = new SqliteSessionKkvRepository(db.conn);
-        const decision = await BackfillBaselineCheckpoints.decideShortCircuit({ sessionKkv: kkv, messageRepo: new SqliteMessageRepository(db.conn), checkpointRepo: db.checkpointRepo, sessionId: sid });
+        const decision = await backfillOps(pid, sid).decideShortCircuit();
         assert.equal(decision.kind, "full-scan", "游标缺失时保守回退全量（口径不变）");
 
-        const scan = await BackfillBaselineCheckpoints.scanGap(backfillDeps(pid, sid));
+        const scan = await backfillOps(pid, sid).scanGap();
         assert.equal(scan.confirmedNoGap, true, "补点后无空窗");
         assert.equal(scan.gapMessageIds.length, 0);
         assert.ok(scan.record != null, "有文件的会话 scanGap 应产出 record");
@@ -88,7 +88,7 @@ describe("backfill 紧凑记录形态（T-MT4 Step 5）", () => {
         await db.createSession(pid, sid);
         await db.writeWorkplaceFile(pid, sid, "a.md", "alpha");
         await db.appendMessage(sid, "assistant", "one");
-        await BackfillBaselineCheckpoints.backfill(backfillDeps(pid, sid));
+        await backfillOps(pid, sid).backfill();
 
         const kkv = new SqliteSessionKkvRepository(db.conn);
         const messageRepo = new SqliteMessageRepository(db.conn);
@@ -96,7 +96,7 @@ describe("backfill 紧凑记录形态（T-MT4 Step 5）", () => {
         // 手写游标（等价 writeGap 确认后由调用方写入的形态）
         await kkv.set(sid, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, String(count));
 
-        const decision = await BackfillBaselineCheckpoints.decideShortCircuit({ sessionKkv: kkv, messageRepo, checkpointRepo: db.checkpointRepo, sessionId: sid });
+        const decision = await backfillOps(pid, sid).decideShortCircuit();
         assert.equal(decision.kind, "short-circuit", "count == 游标应短路");
         if (decision.kind === "short-circuit") {
             assert.equal(decision.newCursor, count);
@@ -111,7 +111,7 @@ describe("backfill 紧凑记录形态（T-MT4 Step 5）", () => {
         await db.createSession(pid, sid);
         await db.appendMessage(sid, "assistant", "no-file");
 
-        const result = await BackfillBaselineCheckpoints.backfill(backfillDeps(pid, sid));
+        const result = await backfillOps(pid, sid).backfill();
         assert.equal(result.confirmedNoGap, false, "无 live 文件不算确认");
         assert.equal(await db.checkpointRepo.hasAnyCheckpointForSession(sid), false);
     });

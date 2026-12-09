@@ -5,7 +5,6 @@
 import {Errors} from '@novel-master/core/common';
 import {Result} from '@novel-master/core/common';
 import {SerializationParseText, SerializationStringifyText} from '@novel-master/core/common';
-import {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
 import type {SmartSortRuleDomainService, SmartSortRuleHandle, SmartSortRuleServiceDeps} from '../port/smart-sort-rule.port';
 
 const EXPORT_FILE_NAME = 'smart-sort-rules.yaml';
@@ -14,23 +13,23 @@ const EXPORT_FILE_NAME = 'smart-sort-rules.yaml';
 // nm-style: keep-bare: 工厂
 export function createSmartSortRuleService(deps: SmartSortRuleServiceDeps): SmartSortRuleDomainService {
     const rule: SmartSortRuleHandle = {
-        listRules: () => deps.rule.listRules(),
-        createRule: input => deps.rule.createRule(input),
-        updateRule: (ruleId, patch) => deps.rule.updateRule(ruleId, patch),
-        deleteRule: ruleId => deps.rule.deleteRule(ruleId),
-        setEnabled: (ruleId, enabled) => deps.rule.setEnabled(ruleId, enabled),
-        setEnabledBatch: (ruleIds, enabled) => deps.rule.setEnabledBatch(ruleIds, enabled),
-        moveRule: (ruleId, to) => deps.rule.moveRule(ruleId, to),
-        resetDefaults: () => deps.rule.resetDefaults(),
+        listRules: () => deps.coreSmartSortRule.listRules(),
+        createRule: input => deps.coreSmartSortRule.createRule(input),
+        updateRule: (ruleId, patch) => deps.coreSmartSortRule.updateRule(ruleId, patch),
+        deleteRule: ruleId => deps.coreSmartSortRule.deleteRule(ruleId),
+        setEnabled: (ruleId, enabled) => deps.coreSmartSortRule.setEnabled(ruleId, enabled),
+        setEnabledBatch: (ruleIds, enabled) => deps.coreSmartSortRule.setEnabledBatch(ruleIds, enabled),
+        moveRule: (ruleId, to) => deps.coreSmartSortRule.moveRule(ruleId, to),
+        resetDefaults: () => deps.coreSmartSortRule.resetDefaults(),
     };
 
     /** 用户在文档选择器取消时成功位的值为 null，否则是导入条数。 */
     async function importRules(): Promise<Result<number | null, Error>> {
         let importedCount: number | null = null;
-        const imported = await YamlDocumentManager.importWithDialog(async yaml => {
+        const imported = await deps.yamlDocumentManager.importWithDialog(async yaml => {
             try {
                 const raw = SerializationParseText.parse(yaml, 'yaml');
-                const rules = await deps.rule.importRules(raw);
+                const rules = await deps.coreSmartSortRule.importRules(raw);
                 if (!rules.ok) return Result.err(Errors.normalizeSmartSortImport(rules.error));
                 importedCount = rules.value.length;
                 return Result.ok(undefined);
@@ -44,7 +43,7 @@ export function createSmartSortRuleService(deps: SmartSortRuleServiceDeps): Smar
     }
 
     function exportRules(): Promise<'saved' | 'cancelled'> {
-        return deps.rule.exportRules().then(doc => YamlDocumentManager.exportWithDialog(SerializationStringifyText.stringify(doc, 'yaml'), EXPORT_FILE_NAME));
+        return deps.coreSmartSortRule.exportRules().then(doc => deps.yamlDocumentManager.exportWithDialog(SerializationStringifyText.stringify(doc, 'yaml'), EXPORT_FILE_NAME));
     }
 
     return {rule, importRules, exportRules};

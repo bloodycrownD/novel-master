@@ -6,6 +6,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import type { LlmProvider } from "@/api/model/provider/provider.js";
 import type { ThinkingLevel } from "@/api/model/provider/saved-model-settings.js";
+import type { PersistentPreferences } from "@/api/service/persistent-preferences/port/persistent-preferences.port.js";
 
 function makeSaved(id: string, thinkingLevel: ThinkingLevel): SavedModel {
     return {
@@ -33,10 +34,26 @@ function makeProvider(protocol: LlmProvider["protocol"]): LlmProvider {
     } as unknown as LlmProvider;
 }
 
+/** 偏好端口 stub：本服务只读 getThinkingContextEnabled，其余成员给缺省假实现。 */
+function makePreferences(thinkingContext: boolean): PersistentPreferences {
+    return {
+        getLlmStreamEnabled: async () => Result.ok(true),
+        setLlmStreamEnabled: async () => {},
+        getSubagentStreamEnabled: async () => Result.ok(true),
+        setSubagentStreamEnabled: async () => {},
+        getThinkingContextEnabled: async () => Result.ok(thinkingContext),
+        setThinkingContextEnabled: async () => {},
+        getUserVfsUnifiedToolTurn: async () => Result.ok(true),
+        setUserVfsUnifiedToolTurn: async () => {},
+        getPreference: async () => Result.ok(undefined),
+        setPreference: async () => {},
+    };
+}
+
 describe("resolvePreviewThinkingContext", () => {
     it("取不到模型时兜底：requestThinkingEnabled true + protocol anthropic", async () => {
         const result = unwrap(await PreviewThinkingContext.resolve({
-            preferences: { getThinkingContextEnabled: async () => Result.ok(true) },
+            preferences: makePreferences(true),
             savedModels: { findById: async () => Result.ok(null) },
             providers: { findById: async () => Result.ok(null) },
             agentModelId: undefined,
@@ -52,7 +69,7 @@ describe("resolvePreviewThinkingContext", () => {
     it("agent pin 优先于会话覆盖：档位按 pin 模型读取", async () => {
         const readIds: string[] = [];
         const result = unwrap(await PreviewThinkingContext.resolve({
-            preferences: { getThinkingContextEnabled: async () => Result.ok(false) },
+            preferences: makePreferences(false),
             savedModels: {
                 findById: async (id: string) => {
                     readIds.push(id);
@@ -73,7 +90,7 @@ describe("resolvePreviewThinkingContext", () => {
 
     it("档位 off → requestThinkingEnabled false（协议照常推断）", async () => {
         const result = unwrap(await PreviewThinkingContext.resolve({
-            preferences: { getThinkingContextEnabled: async () => Result.ok(true) },
+            preferences: makePreferences(true),
             savedModels: {
                 findById: async () => Result.ok(makeSaved("m-off", "off")),
             },

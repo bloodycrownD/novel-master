@@ -4,8 +4,8 @@
  * 工厂，deps 由装配方注入）。
  */
 import type {ChatSession} from '@novel-master/core/model/chat';
-import type {SessionService} from '@novel-master/core/service/chat';
 import type {AppError, Result} from '@novel-master/core/common';
+import type {SessionPort} from '@/lib/repository/session/port/session.port';
 
 /** activity() 的一次快照：活跃（生成中）与中断集合，外加变更订阅口。 */
 export type SessionsActivity = {
@@ -15,7 +15,8 @@ export type SessionsActivity = {
 };
 
 export type SessionsServiceDeps = {
-    sessions: SessionService;
+    /** 会话仓储（登记行 sessionRepo）；工厂直用，不再经 RepositoryFactory 私有装配。 */
+    sessionRepo: SessionPort;
     /** 活跃 run 会话 id（manager.activeSessionIds）；删除守卫与「生成中」徽标的判活源。 */
     activeSessionIds: () => readonly string[];
     /** 中断态会话 id（manager.interruptedSessionIds）；「已中断」徽标的唯一判据。 */

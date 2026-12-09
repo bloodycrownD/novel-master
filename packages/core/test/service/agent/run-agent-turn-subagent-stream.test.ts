@@ -19,9 +19,12 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import { type AgentDefinition } from "@novel-master/core/model/agent"
-import { AgentTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
+import { createTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
 import {  AgentServiceFactory  } from "@novel-master/core/factory";
-import {  type AgentTurnRuntimePort  } from "../../../src/api/service/agent/impl/run-agent-turn.service.js";
+import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
+
+/** fixture 的可变形态：makeRuntime 构造占位、用例内对 eventBus 等字段二次赋值替换的既有写法（AgentTurnDeps 成员全 readonly）。 */
+type MutableAgentTurnDeps = { -readonly [K in keyof AgentTurnDeps]: AgentTurnDeps[K] };
 import {  type LlmChatResult  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  createKkvService  } from "@/api/factory/kkv/create-kkv-service.js";
@@ -126,20 +129,18 @@ function makeRuntime(
     args: {
         readonly modelRequests: Pick<DefaultModelRequestService, "request">;
         /** 不传（undefined）即模拟旧测试 mock 未注入 preferences 字段的口径。 */
-        readonly preferences?: AgentTurnRuntimePort["preferences"];
+        readonly preferences?: AgentTurnDeps["preferences"];
     },
-): AgentTurnRuntimePort {
-    const registry = AgentServiceFactory.createRegistry(ctx.conn, ctx.state);
+): MutableAgentTurnDeps {
+    const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
     return {
         state: {
             getCurrentAgentId: () => ctx.state.getCurrentAgentId(),
             getCurrentModelId: async () => Result.ok(TEST_SAVED_MODEL_ID),
-            getSubagentNames: async () => [],
         },
         agentRegistry: registry,
-        abortRegistry: AgentServiceFactory.createAbortRegistry(),
         ...(args.preferences != null ? { preferences: args.preferences } : {}),
-        messages: ctx.messages as AgentTurnRuntimePort["messages"],
+        messages: ctx.messages as unknown as AgentTurnDeps["messages"],
         messageCheckpoint: ctx.messageCheckpoint,
         modelRequests: args.modelRequests,
         savedModelRepo: {
@@ -159,7 +160,7 @@ function makeRuntime(
                     generation: { sampling: { enabled: false }, thinkingLevel: "off" },
                 },
             }),
-        } as AgentTurnRuntimePort["savedModelRepo"],
+        } as unknown as AgentTurnDeps["savedModelRepo"],
         providerRepo: {
             findById: async () => ({
                 id: "test-provider",
@@ -169,12 +170,10 @@ function makeRuntime(
                 authToken: "",
                 createdAt: 0,
             }),
-        },
+        } as unknown as AgentTurnDeps["providerRepo"],
         eventBus: ctx.sessionKkv as unknown as never, // 占位，下方真 eventBus 用
         compactionConditionEvaluator:
-            undefined as unknown as AgentTurnRuntimePort["compactionConditionEvaluator"],
-        eventOrchestrator:
-            undefined as unknown as AgentTurnRuntimePort["eventOrchestrator"],
+            undefined as unknown as AgentTurnDeps["compactionConditionEvaluator"],
         sessionKkv: ctx.sessionKkv,
         // 统一路径模型（变更点 12）：runtime 端口收敛为单一 vfs() 工厂（单树服务）。
         vfs: () => ctx.sessionVfs("", ""),
@@ -188,13 +187,13 @@ function makeRuntime(
                         rows: [],
                         displayByPath: new Map(),
                     }),
-            }) as ReturnType<AgentTurnRuntimePort["workplace"]>,
+            }) as unknown as ReturnType<AgentTurnDeps["workplace"]>,
         sessions: sessionManagerFor(ctx),
     };
 }
 
 /** 装配一个 real eventBus（runChildAgent publishRunLifecycle=true 会发事件）。 */
-function realEventBus(): AgentTurnRuntimePort["eventBus"] {
+function realEventBus(): AgentTurnDeps["eventBus"] {
     const handlers = new Map<string, Set<(payload: unknown) => void>>();
     return {
         publish: (type: string, payload: unknown) => {
@@ -213,7 +212,7 @@ function realEventBus(): AgentTurnRuntimePort["eventBus"] {
         unsubscribe: (type: string, handler: (payload: unknown) => void) => {
             handlers.get(type)?.delete(handler);
         },
-    } as AgentTurnRuntimePort["eventBus"];
+    } as unknown as AgentTurnDeps["eventBus"];
 }
 
 /**
@@ -223,7 +222,7 @@ function realEventBus(): AgentTurnRuntimePort["eventBus"] {
 async function ensureDefaultAgentModel(
     ctx: ReturnType<typeof getNovelMasterTestContext>,
 ): Promise<void> {
-    const registry = AgentServiceFactory.createRegistry(ctx.conn, ctx.state);
+    const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
     await registry.upsert("test-default-agent", {
         name: "测试默认 Agent",
         prompts: { persist: [], dynamic: [] },
@@ -235,7 +234,7 @@ async function ensureDefaultAgentModel(
 async function seedChildAgent(
     ctx: ReturnType<typeof getNovelMasterTestContext>,
 ): Promise<void> {
-    const registry = AgentServiceFactory.createRegistry(ctx.conn, ctx.state);
+    const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
     await registry.upsert("child-worker", childAgentDef);
 }
 
@@ -246,7 +245,7 @@ async function seedChildAgent(
  * index=2 主 run（收到 tool_result 后收尾）。返回记录到的各次 stream。
  */
 async function runTaskTurn(
-    preferences: AgentTurnRuntimePort["preferences"],
+    preferences: AgentTurnDeps["preferences"],
 ): Promise<readonly boolean[]> {
     const ctx = getNovelMasterTestContext();
     await seedChildAgent(ctx);
@@ -267,8 +266,7 @@ async function runTaskTurn(
     await ctx.state.setCurrentAgentId("test-default-agent");
     await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-    const result = unwrap(await AgentTurnService.run(
-        runtime,
+    const result = unwrap(await createTurnService(runtime).run(
         { projectId: project.id, sessionId: session.id },
         "请派生子代理完成任务",
         // 主会话开关走 options.stream 链路（本测试不动它）：固定 false，
@@ -319,7 +317,7 @@ describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
 
     it("T-S4：偏好键直写脏值 → 回退 true 且 run 不抛，并记一次标签回退日志", async () => {
         const ctx = getNovelMasterTestContext();
-        const kkv = createKkvService(ctx.conn);
+        const kkv = createKkvService({ conn: ctx.conn });
         await kkv.set("nm-preferences", "chat.subagentStream", "not-a-bool");
         // 照 MF-3（test/agent/agent-runner.test.ts）先例：捕获 sink 收集日志，
         // finally 恢复默认 console sink，防止污染其它用例的输出。
@@ -411,15 +409,14 @@ describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
                 getThinkingContextEnabled: async () => Result.ok(false),
                 // 注入「读失败」的偏好窄切片（Result 通道：非 PREFERENCES_INVALID_VALUE 的 Err 重抛）
                 getSubagentStreamEnabled: async () => Result.err(new Error("boom")),
-            },
+            } as unknown as AgentTurnDeps["preferences"],
         });
         runtime.eventBus = realEventBus();
 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const result = unwrap(await AgentTurnService.run(
-            runtime,
+        const result = unwrap(await createTurnService(runtime).run(
             { projectId: project.id, sessionId: session.id },
             "请派生子代理完成任务",
             { stream: false, onStream: () => {} },
@@ -495,14 +492,14 @@ describe("子代理模型运行时检查（模型启用开关）", () => {
         const runtime = makeRuntime(ctx, { modelRequests });
         // 分流：主 run 的模型启用；子代理 def.model（PROJECT_MODEL_ID）已关闭。
         runtime.savedModelRepo = {
-            findById: async (id) => Result.ok(id === PROJECT_MODEL_ID ? { ...savedStub, id: PROJECT_MODEL_ID, enabled: false } : savedStub),
-        } as AgentTurnRuntimePort["savedModelRepo"];
+            findById: async (id: string) => Result.ok(id === PROJECT_MODEL_ID ? { ...savedStub, id: PROJECT_MODEL_ID, enabled: false } : savedStub),
+        } as unknown as AgentTurnDeps["savedModelRepo"];
         runtime.eventBus = realEventBus();
 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const result = unwrap(await AgentTurnService.run(runtime, { projectId: project.id, sessionId: session.id }, "请派生子代理完成任务", { stream: false, onStream: () => {} }));
+        const result = unwrap(await createTurnService(runtime).run( { projectId: project.id, sessionId: session.id }, "请派生子代理完成任务", { stream: false, onStream: () => {} }));
 
         // 主 run 收到子 run 失败的 tool_result 后照常收尾。
         assert.equal(result.stopReason, "completed");

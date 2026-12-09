@@ -46,7 +46,7 @@ function makeRow(
 describe("SessionRunStateService", () => {
     it("UPSERT 原子覆盖：同 sessionId 二次写全列覆盖", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = createSessionRunStateService(ctx.conn);
+        const svc = createSessionRunStateService({ conn: ctx.conn });
         // get 已随服务端口死方法退役：断言改打同一仓储（工厂本就是 repo.get 的原样转发）。
         const repo = new SqliteSessionRunStateRepository(ctx.conn);
         const sid = `upsert-${testIsolationSuffix()}`;
@@ -90,7 +90,7 @@ describe("SessionRunStateService", () => {
 
     it("按 status 扫描：starting/running 一批、settled 一批各自过滤正确", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = createSessionRunStateService(ctx.conn);
+        const svc = createSessionRunStateService({ conn: ctx.conn });
         const pid = `proj-${testIsolationSuffix()}`;
         const sStarting = `scan-starting-${testIsolationSuffix()}`;
         const sRunning = `scan-running-${testIsolationSuffix()}`;
@@ -122,7 +122,7 @@ describe("SessionRunStateService", () => {
 
     it("settled 行字段语义：settle 后 partial 清空、metrics 保留", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = createSessionRunStateService(ctx.conn);
+        const svc = createSessionRunStateService({ conn: ctx.conn });
         const repo = new SqliteSessionRunStateRepository(ctx.conn);
         const sid = `settle-${testIsolationSuffix()}`;
         const pid = `proj-${testIsolationSuffix()}`;
@@ -183,7 +183,7 @@ describe("SessionRunStateService", () => {
 
     it("删行与按 session 删除：deleteBySession 生效且幂等", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = createSessionRunStateService(ctx.conn);
+        const svc = createSessionRunStateService({ conn: ctx.conn });
         // deleteBySession/get 已随服务端口死方法退役：改打同一仓储（工厂原样转发，语义不变）。
         const repo = new SqliteSessionRunStateRepository(ctx.conn);
         const sid = `del-${testIsolationSuffix()}`;
@@ -196,7 +196,7 @@ describe("SessionRunStateService", () => {
 
     it("会话删除级联：含子会话的 run_state 行一并清理", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = createSessionRunStateService(ctx.conn);
+        const svc = createSessionRunStateService({ conn: ctx.conn });
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const parent = unwrap(await ctx.sessions.create(project.id));
         const child = unwrap(await ctx.sessions.createSubSession(parent.id, project.id));
@@ -218,7 +218,7 @@ describe("SessionRunStateService", () => {
 
     it("项目删除级联：多会话项目的 run_state 行全清（有进行中的行时拒绝删除）", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = createSessionRunStateService(ctx.conn);
+        const svc = createSessionRunStateService({ conn: ctx.conn });
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const s1 = unwrap(await ctx.sessions.create(project.id));
         const s2 = unwrap(await ctx.sessions.create(project.id));

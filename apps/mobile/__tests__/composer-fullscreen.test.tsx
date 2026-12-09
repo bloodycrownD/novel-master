@@ -34,9 +34,16 @@ import React from 'react';
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {SimpleEventBus} from '@novel-master/core/common';
+import {AbortRegistryFactory} from '@novel-master/core/factory';
 import {SessionStreamUnitManager} from '../src/lib/service/chat/impl/session-stream-unit-manager.service';
+import {AgentFinishedNotification} from '../src/lib/manager/agent-finished-notification.manager';
+import {createSessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
+import {createMessagesService} from '../src/lib/service/chat/impl/messages.service';
+import {createManualCompaction} from '../src/lib/service/chat/impl/manual-compaction.service';
+import {createChatConfigService} from '../src/lib/service/chat-config/impl/chat-config.service';
 import {NativeChatComposer} from '@/components/chat/NativeChatComposer';
 import {mockCalls, resetMockCalls} from '../test-utils/enriched-markdown-mock';
+import {fakeServices} from '../test-utils/fake-services';
 
 // —— mock 前缀变量（jest.mock 工厂只能引用 mock* 前缀标识符）——
 
@@ -73,68 +80,48 @@ const mockRunAgentTurn = jest.fn(
     () => new Promise(() => undefined) as Promise<unknown>,
 );
 
-// 错误通道迁移二期后 projects.get / sessions.* 走 Result（hook 侧 `!ok` 即 throw）。
-const mockRuntime: Record<string, any> = {
-    projects: {
-        list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),
-        get: jest.fn(async () => ({ok: true, value: {id: 'p1', name: 'P1'}})),
-    },
-    sessions: {
-        listByProject: jest.fn(async () => ({
-            ok: true,
-            value: [{id: 's1', title: 'S1', updatedAtMs: 1}],
-        })),
-        get: jest.fn(async () => ({
-            ok: true,
-            value: {id: 's1', projectId: 'p1'},
-        })),
-        getComposerDraftJson: jest.fn(async (id: string) => ({
-            ok: true as const,
-            value: mockDraftJsonBySession.has(id)
-                ? mockDraftJsonBySession.get(id)!
-                : null,
-        })),
-        setComposerDraftJson: jest.fn(async (id: string, json: string | null) => {
-            mockDraftJsonBySession.set(id, json);
-            return {ok: true as const, value: true};
-        }),
-    },
-    messages: {
-        listBySession: jest.fn(async () => ({kind: 'completed' as const, value: []})),
-        listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})),
-        listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
-    },
-    state: {
-        getCurrentModelId: jest.fn(async () => 'openai/gpt-4o-mini'),
-    },
-    preferences: {
-        getLlmStreamEnabled: jest.fn(async () => true),
-    },
-    eventBus: new SimpleEventBus(),
-    abortRegistry: {
-        register: jest.fn(),
-        abort: jest.fn(),
-        unregister: jest.fn(),
-        has: jest.fn(() => false),
-    },
-    streamRegistry: {
-        register: jest.fn(),
-        reset: jest.fn(),
-        append: jest.fn(),
-        get: jest.fn(() => undefined),
-        has: jest.fn(() => false),
-        unregister: jest.fn(),
-    },
-    workplace: Object.assign(jest.fn(() => ({})), {forProject: () => ({}), forSession: () => ({})}),
-    vfs: jest.fn(() => ({})),
+// —— 登记表槽的字面量假 deps（spec §10.2）——
+
+// chatSessionsApi 薄委托的 sessions 假件：草稿读写口带内存 Map（回填链路要重读），
+// setComposerDraftJson 的调用记录是「退出回填写盘 payload」的断言面。
+const mockSessionsDeps = {
+    listByProject: jest.fn(async () => ({ok: true as const, value: [{id: 's1', title: 'S1', updatedAtMs: 1}]})),
+    get: jest.fn(async () => ({ok: true as const, value: {id: 's1', projectId: 'p1'}})),
+    rename: jest.fn(async () => ({ok: true as const, value: undefined})),
+    getComposerDraftJson: jest.fn(async (id: string) => ({
+        ok: true as const,
+        value: mockDraftJsonBySession.has(id)
+            ? mockDraftJsonBySession.get(id)!
+            : null,
+    })),
+    setComposerDraftJson: jest.fn(async (id: string, json: string | null) => {
+        mockDraftJsonBySession.set(id, json);
+        return {ok: true as const, value: true};
+    }),
 };
+// chatMessages/manager 共用的消息读口假件（挂载链 tail 水合会取用）。
+const mockMessagesDeps = {
+    listBySession: jest.fn(async () => ({kind: 'completed' as const, value: []})),
+    listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})),
+    listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
+};
+// manager 与 chatMessages 行共用的中止登记表（真实注册表：断言面打在注册链上）。
+const mockAbortRegistry = AbortRegistryFactory.create();
+// harness manager 的 eventBus（beforeEach 换新：RUN_* 事件订阅随 manager 重建）。
+let mockEventBus = new SimpleEventBus();
 
 let mockHarnessManager: SessionStreamUnitManager | undefined;
 
+/** 声明式 params 构造 harness manager（裁决 3：manager 依赖逐成员注入，不再收 runtime）。 */
 function buildHarnessManager(): SessionStreamUnitManager {
     const manager = new SessionStreamUnitManager({
-        runtime: mockRuntime as never,
+        eventBus: mockEventBus,
+        abortRegistry: mockAbortRegistry,
+        sessions: {get: mockSessionsDeps.get} as never,
+        projects: {get: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'P1'}}))} as never,
+        messages: mockMessagesDeps as never,
         runAgentTurn: mockRunAgentTurn as never,
+        notifications: AgentFinishedNotification,
     });
     // harness 无持久层：显式放行水合（snapshot 可读）。
     manager.markHydrated();
@@ -190,10 +177,10 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }));
 
-// 片5：Provider 链不再走 useRuntime（已退役），runtime 改经 RuntimeHolder 注入
-// （beforeEach 里 set，holder 持同一 mockRuntime 对象，用例内的属性改挂照常被读到）。
-import {RuntimeHolder} from '@/lib/service/runtime-holder';
-
+// 片6：provider 链（ChatTabProvider）的 agentActivity 与富文本偏好已切 registry
+// 取件——按槽供替身：agentActivity isActive 恒 false、subscribe 返回退订函数；
+// chatConfig 槽走真工厂（richText.read 经 uiPref 假件读 false，同旧 services
+// mock 的富文本关语义；preferences.getLlmStreamEnabled 供发送决策链）。
 jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
 }));
@@ -225,13 +212,6 @@ jest.mock('@/components/app/novel-master-context', () => ({
     }),
 }));
 
-// 片6：provider 的 agentActivity 与富文本偏好改经 Services 消费——替身服务注册表
-// 同语义：isActive 恒 false、subscribe 返回退订函数；richText.read 返回 false
-// （同上方 appUi 'false' 的旧链语义，富文本关）。
-jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({agentActivity: {isActive: () => false, subscribe: () => () => undefined}, chatConfig: {richText: {read: async () => false}}})},
-}));
-
 jest.mock('@/lib/logic/chat/chat-agent-meta', () => {
     const actual = jest.requireActual('@/lib/logic/chat/chat-agent-meta') as Record<
         string,
@@ -251,15 +231,62 @@ jest.mock('@/lib/logic/chat/chat-agent-meta', () => {
     };
 });
 
-jest.mock('@/lib/service/chat/impl/chat-prompt-tokens.service', () => ({
-    ChatPromptTokenLabel: {loadResilient: jest.fn(async () => '')},
-    // cr2-E-2 新导出（手写 mock 需随导出面同步，缺它会炸 meta 加载链）。
-    PreciseUpgrade: {cancelDelay: jest.fn(), cancel: jest.fn()},
+// hook 已切登记表取件（spec §10.4）：Services.get 接 fake-services 槽，
+// chatPromptTokens / promptUpgrade 两槽承接树内取用（卸载 cleanup 会取 promptUpgrade）。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
-jest.mock('@/lib/repository/impl/ui-pref.repository', () => ({
+// ChatStreamMetricsBarLive 还直引旧模块单例 `MessagesService`（impl 已改工厂、
+// 单例导出已撤，树内该引用尚未切 Services.get('chatMessages')——树内改法见
+// 交付说明的「需要别人改」）。partial mock 把旧取件口接到同一 chatMessages 槽：
+// streamUnits() 与 registry 消费方拿到同一替身 manager，行为不变；树内切线后撤桥。
+jest.mock('@/lib/service/chat/impl/messages.service', () => {
+    const actual = jest.requireActual('@/lib/service/chat/impl/messages.service') as Record<string, unknown>;
+    return {
+        ...actual,
+        MessagesService: {streamUnits: () => (require('../test-utils/fake-services').fakeGet('chatMessages') as {streamUnits: () => unknown}).streamUnits()},
+    };
+});
+
+fakeServices('chatPromptTokens', {loadResilient: jest.fn(async () => ''), isAgentRunInFlight: jest.fn(() => false)});
+fakeServices('promptUpgrade', {cancelDelay: jest.fn(), cancel: jest.fn()});
+fakeServices('chatProjects', {
+    list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),
+    get: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'P1'}})),
+    create: jest.fn(async () => ({ok: true as const, value: {id: 'p-new', name: 'N'}})),
+    rename: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'N'}})),
+    copy: jest.fn(async () => ({ok: true as const, value: {id: 'p-copy', name: 'N'}})),
+    deleteMany: jest.fn(async () => ({kind: 'deleted'} as const)),
+});
+fakeServices('chatSessions', {
+    // 会话列表（useSessionList 经 chatSessions.list 拉取）：进会话子视图要点行 S1。
+    list: jest.fn(async () => ({ok: true as const, value: [{id: 's1', title: 'S1', updatedAtMs: 1}]})),
+    activity: jest.fn(() => ({activeIds: new Set<string>(), interruptedIds: new Set<string>(), subscribe: () => () => undefined})),
+    create: jest.fn(async () => ({ok: true as const, value: {id: 's-new', title: 'T'}})),
+    rename: jest.fn(async () => ({ok: true as const, value: undefined})),
+    copy: jest.fn(async () => ({ok: true as const, value: {id: 's-copy', title: 'T'}})),
+    stop: jest.fn(() => true),
+    remove: jest.fn(async () => ({ok: true as const, value: undefined})),
+});
+// files 槽（files 行）：挂载期只建句柄不调方法（list/read 在使用时才走），给空壳工厂桩。
+fakeServices('files', {sessionVfs: jest.fn(() => ({})), openWorkplace: jest.fn(() => ({}))});
+// agentActivity 槽（ChatTabProvider 取件）：isActive 恒 false、subscribe 返回退订函数。
+fakeServices('agentActivity', {isActive: () => false, subscribe: () => () => undefined});
+// chatSessionsApi 槽：薄委托面走真工厂（草稿读写经 mockSessionsDeps，写盘调用
+// 记录是回填断言面）；getCurrentModelId / resolveModelDisplayLabel 是树内 hook
+// 已调用、impl 尚未真化的两个方法，先按调用面供桩（Result 形态，恒放行）。
+fakeServices('chatSessionsApi', {
+    ...createSessionsApi({sessions: mockSessionsDeps} as never),
+    getCurrentModelId: jest.fn(async () => ({ok: true as const, value: 'openai/gpt-4o-mini'})),
+    resolveModelDisplayLabel: jest.fn(async () => ({exists: true})),
+});
+// chatConfig 槽：真工厂 + 字面量假 deps——richText.read 走 uiPref 假件读 false
+// （富文本关，同旧 services mock 语义）；preferences.getLlmStreamEnabled 恒 true。
+fakeServices('chatConfig', createChatConfigService({preferences: {getLlmStreamEnabled: async () => ({ok: true as const, value: true})}, compactionConditions: {}, uiPref: {readBoolPref: jest.fn(async () => false), writeBoolPref: jest.fn(async () => ({ok: true as const, value: undefined}))}} as never));
+jest.mock('@/lib/repository/ui-pref/impl/ui-pref.repository', () => ({
     UiPrefRepository: {
-        ...jest.requireActual('@/lib/repository/impl/ui-pref.repository'),
+        ...jest.requireActual('@/lib/repository/ui-pref/impl/ui-pref.repository'),
         readBoolPref: jest.fn(async () => false),
     },
 }));
@@ -273,12 +300,12 @@ jest.mock('@/lib/service/chat/impl/chat-transcript-engine.service', () => ({
     },
 }));
 
-jest.mock('@/lib/service/projects/impl/project-composer-status.service', () => {
-    const legacy = {
-    projectComposerStatusForSession: jest.fn(async () => []),
-};
-    return {...legacy, ProjectComposerStatusService: {forSession: legacy.projectComposerStatusForSession}};
-});
+// 树内已切 registry 取件（Services.get('projectComposerStatus')）：按槽供替身（spec §10.4）。
+fakeServices('projectComposerStatus', {forSession: jest.fn(async () => [])});
+
+// 树内批注草稿改经登记表取件（Services.get('annotateDraft')，行体即同一静态单例）：
+// 槽给真单例，行为与旧 impl 直引零差分（spec §10.1 槽版替身）。
+fakeServices('annotateDraft', require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService);
 
 jest.mock('@/lib/errors/format-error', () => {
     const legacy = {
@@ -464,7 +491,6 @@ describe('T-FS2/T-FS3 全屏编辑链（ChatTabScreen → 面板 → NativeChatC
 
     beforeEach(() => {
         mockFocusInvoked = false;
-        RuntimeHolder.set(mockRuntime as Parameters<typeof RuntimeHolder.set>[0]);
         mockNavigate.mockClear();
         mockGoBack.mockClear();
         mockBeforeRemoveHandlers.length = 0;
@@ -474,9 +500,11 @@ describe('T-FS2/T-FS3 全屏编辑链（ChatTabScreen → 面板 → NativeChatC
         // 模块级回调不留残留（各用例自行 set）。
         promptEditorOnSavedSlot.take();
         mockHarnessManager?.dispose();
-        mockRuntime.eventBus = new SimpleEventBus();
+        mockEventBus = new SimpleEventBus();
         mockHarnessManager = buildHarnessManager();
-        mockRuntime.sessionStreamUnitManager = mockHarnessManager;
+        // chatMessages 槽重填（依赖本用例的 harness manager）：真工厂薄委托面 +
+        // 字面量假 deps，streamUnits() 投影 harness manager（spec §10.2）。
+        fakeServices('chatMessages', createMessagesService({messages: mockMessagesDeps, abortRegistry: mockAbortRegistry, manualCompaction: createManualCompaction({abortRegistry: mockAbortRegistry, compactionConditionEvaluator: {}, sessionKkv: {}, messages: mockMessagesDeps} as never), coreMcp: {connectionManager: {connectUnconnected: async () => undefined}}, sessionStreamUnitManager: mockHarnessManager as never} as never));
     });
 
     afterEach(async () => {
@@ -593,7 +621,7 @@ describe('T-FS2/T-FS3 全屏编辑链（ChatTabScreen → 面板 → NativeChatC
         tokenRanges?: unknown;
     }[] {
         return (
-            mockRuntime.sessions.setComposerDraftJson.mock.calls as unknown as [
+            mockSessionsDeps.setComposerDraftJson.mock.calls as unknown as [
                 string,
                 string | null,
             ][]

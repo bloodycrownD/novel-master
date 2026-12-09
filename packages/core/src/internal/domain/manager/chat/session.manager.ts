@@ -4,7 +4,7 @@
  * 自 api/service/chat/impl/session.service 整体下沉（core-api-internal 阶段二裁定五）：
  * 方法体原样搬家只换宿主；应用侧经 api 门面 DefaultSessionService 转调本类，
  * 内部消费方（run-agent-turn 的建子会话等）直接注入本管理器。
- * 同域 SessionCopyMachine 随迁同函数域，引用不变。
+ * 同域会话复制状态机随迁同函数域（构造体绑 ops），引用不变。
  *
  * @module domain/manager/chat/session.manager
  */
@@ -19,7 +19,7 @@ import type { ProjectRepository } from "@/internal/domain/repo/chat/port/project
 import type { SessionRepository } from "@/internal/domain/repo/chat/port/session.port.js";
 import type { MessageRepository } from "@/internal/domain/repo/chat/port/message.port.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
-import { SessionCopyMachine } from "@/internal/domain/manager/chat/session-copy-machine.manager.js";
+import { createSessionCopyOps, type SessionCopyOps } from "@/internal/domain/manager/chat/session-copy-machine.manager.js";
 import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
@@ -74,7 +74,11 @@ export interface SessionManagerDeps {
  * Session manager; `create` copies project template into session VFS.
  */
 export class DefaultSessionManager {
-    constructor(private readonly deps: SessionManagerDeps) {}
+    private readonly sessionCopyOps: SessionCopyOps;
+
+    constructor(private readonly deps: SessionManagerDeps) {
+        this.sessionCopyOps = createSessionCopyOps({ conn: deps.conn, sessions: deps.sessions });
+    }
 
     async listByProject(projectId: string): Promise<Result<ChatSession[], AppError>> {
         const project = await this.deps.projects.findById(projectId);
@@ -374,8 +378,8 @@ export class DefaultSessionManager {
         return Result.ok(await copyTransaction);
     }
 
-    /** nm-style: keep-public — SessionService 端口方法（runtime.sessions 跨端契约）；异步复制状态机权威在 SessionCopyMachine。 */
+    /** nm-style: keep-public — SessionService 端口方法（runtime.sessions 跨端契约）；异步复制状态机权威在 session-copy-machine 的 ops。 */
     resumeCopies(): Promise<Result<void, AppError>> {
-        return SessionCopyMachine.resume({ conn: this.deps.conn, sessions: this.deps.sessions });
+        return this.sessionCopyOps.resume();
     }
 }

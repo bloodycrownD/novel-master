@@ -16,8 +16,8 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {coreT} from '@/lib/utils/i18n/core';
 import {VfsImportCopy} from '@/lib/logic/vfs/vfs-import-copy';
-import {VfsRepositoryApi} from '@/lib/service/vfs/impl/vfs-repository.service';
-import type {ExportBytesParams} from '@/lib/service/vfs/port/vfs-repository.port';
+import {Services} from '@/lib/service/registry';
+import type {ExportBytesParams} from '@/lib/service/vfs';
 import {type VfsConfirmRequest, type VfsTransferTask} from '@/lib/model/vfs/vfs-file-manager';
 
 /** {@link useVfsTransfer} 的参数。 */
@@ -106,7 +106,7 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
     /** 确认后的写入主体：同一份字节 confirmed:true 写入 → 刷新 + toast；失败 toast、end() 收尾。 */
     const applyConfirmedImport = useCallback(async (format: VfsImportFormat, targetPath: string, bytes: Uint8Array, fileName: string) => {
         try {
-            const applied = await VfsRepositoryApi.importBytes({format, targetDir: targetPath, bytes, fileName, confirmed: true});
+            const applied = await Services.get('vfsApi').importBytes({format, targetDir: targetPath, bytes, fileName, confirmed: true});
             if (!applied.ok) {
                 showImportFailed(applied.error);
                 return;
@@ -142,7 +142,7 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
     /** 两段式导入主体：首调探测冲突（zip / 角色卡恒 needs-confirm 且不解析字节）→ 分派确认或收尾。 */
     const runImport = useCallback(async (format: VfsImportFormat, targetPath: string) => {
         try {
-            const picked = await VfsRepositoryApi.pickImportBytes(format);
+            const picked = await Services.get('vfsApi').pickImportBytes(format);
             if (!picked.ok) {
                 showImportFailed(picked.error);
                 end();
@@ -154,7 +154,7 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
                 return;
             }
             const {bytes, fileName} = picked.value;
-            const first = await VfsRepositoryApi.importBytes({format, targetDir: targetPath, bytes, fileName, confirmed: false});
+            const first = await Services.get('vfsApi').importBytes({format, targetDir: targetPath, bytes, fileName, confirmed: false});
             if (!first.ok) {
                 showImportFailed(first.error);
                 end();
@@ -186,15 +186,15 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
     }, [importSheetTarget, begin, runImport]);
 
     /**
-   * 导出的统一编排：begin 守卫 → 经 VfsRepositoryApi.exportBytes 落盘 → toast → 收尾。
+   * 导出的统一编排：begin 守卫 → 经 vfsApi 行的 exportBytes 落盘 → toast → 收尾。
    * ZIP 与单文件两条分支共用同一把守卫与横幅；batchPaths 非空时按选中项集合打 zip（MEXP）。
    */
     const runExport = useCallback((kind: 'zip' | 'file', targetPath: string, batchPaths?: readonly string[]) => {
         if (!begin({kind: 'export'})) {
             return;
         }
-        const params: Omit<ExportBytesParams, 'io'> = batchPaths != null && batchPaths.length > 0 ? {format: kind, path: targetPath, paths: batchPaths} : {format: kind, path: targetPath};
-        VfsRepositoryApi.exportBytes(params)
+        const params: ExportBytesParams = batchPaths != null && batchPaths.length > 0 ? {format: kind, path: targetPath, paths: batchPaths} : {format: kind, path: targetPath};
+        Services.get('vfsApi').exportBytes(params)
             .then(result => {
                 if (!result.ok) {
                     showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), result.error), {kind: 'error'});

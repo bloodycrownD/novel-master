@@ -76,12 +76,12 @@ describe("history workplaceChange compat (T-CR8)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
         const vfs = ctx.sessionVfs(project.id, session.id);
         // 统一路径模型：workplace 服务绑定工作区根绝对路径，规则行与 file_cache 键同坐标系
         const rootPath = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await vfs.write(`${rootPath}/rule.md`, "body");
-        const wt = WorkplaceServiceFactory.create(ctx.conn, rootPath);
+        const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: rootPath});
         await wt.setFileRule({ path: `${rootPath}/rule.md`, inclusionMode: "show" });
         await sk.set(
             session.id,
@@ -116,7 +116,7 @@ describe("history workplaceChange compat (T-CR8)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write("/hist.md", "hist-body");
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
 
         const prepared = unwrap(await PromptAssembler.prepare(
             [

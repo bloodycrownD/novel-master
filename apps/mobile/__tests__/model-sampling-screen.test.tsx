@@ -39,11 +39,14 @@ const mockReset = jest.fn();
 const mockDeleteSaved = jest.fn();
 const mockRuntime = {providers: {get: mockProviderGet}, providerModels: {getSavedById: mockGetSavedById, editSaved: mockEditSaved, updateSettings: mockUpdateSettings, resetContextWindowToDefault: mockReset, deleteSaved: mockDeleteSaved}};
 
-jest.mock('@/lib/service/services', () => ({Services: {get: () => ({providers: mockRuntime})}}));
+// 页面已切 registry 取件（Services.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛。
+jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
+fakeServices('providers', mockRuntime);
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 const mockShowToast = jest.fn();
 
 import {ModelSamplingScreen} from '@/screens/models/ModelSamplingScreen';
+import {fakeServices} from '../test-utils/fake-services';
 import {treeText, UiHost} from './helpers/ui-test-utils';
 
 async function press(renderer: TestRenderer.ReactTestRenderer, testID: string) {

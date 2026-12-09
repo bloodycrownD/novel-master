@@ -8,6 +8,7 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {FileHistoryEntry} from '@novel-master/core/model/vfs';
+import {fakeServices} from '../test-utils/fake-services';
 
 const mockDismiss = jest.fn();
 
@@ -21,12 +22,13 @@ jest.mock('@react-navigation/native', () => ({
     useRoute: () => ({params: mockRouteParams}),
 }));
 
-jest.mock('@/lib/service/files/impl/file-history.service', () => ({
-    FileHistoryService: {
-        list: (...args: unknown[]) => mockList(...args),
-        restoreToVersion: (...args: unknown[]) => mockRestore(...args),
-    },
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
+fakeServices('fileHistory', {
+    list: (...args: unknown[]) => mockList(...args),
+    restoreToVersion: (...args: unknown[]) => mockRestore(...args),
+});
 
 // 还原确认桥替身：记录 confirm 的文案参数，回填「取消」不真还原。
 const mockConfirm = jest.fn();

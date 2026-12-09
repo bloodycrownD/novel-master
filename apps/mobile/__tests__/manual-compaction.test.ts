@@ -3,13 +3,15 @@
  *
  * 2026-10-07 起编排不再做 token 预热（与置位同路径，详见被测模块头注释），
  * 本套件只钉编排契约：trigger 透传、三出口分发、尾巴自身抛错的兜底收口。
+ * 替身写法（spec service-composition §10.2）：直调 createManualCompaction 工厂 +
+ * 字面量假 deps，不经 runtime / holder。
  */
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 
 import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {AbortRegistryFactory} from '@novel-master/core/factory';
-import {ManualCompactionService} from '@/lib/service/chat/impl/manual-compaction.service'
-import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
+import {createManualCompaction} from '@/lib/service/chat/impl/manual-compaction.service'
+import type {ManualCompactionServiceDeps} from '@/lib/service/chat/port/manual-compaction.port';
 
 const mockRunCompaction = jest.fn();
 const mockGetHideStartDepth = jest.fn();
@@ -18,18 +20,17 @@ jest.mock('@novel-master/core/service/compaction-conditions', () => ({
     DefaultCompactionRunService: {runCompaction: (...args: unknown[]) => mockRunCompaction(...args)},
 }));
 
-function stubRuntime(): MobileNovelMasterRuntime {
+function stubDeps(): ManualCompactionServiceDeps {
     return {
         // 泛化取消注册表（signal-abort-scope Step 11）：手动压缩任务级 scope 登记处。
         abortRegistry: AbortRegistryFactory.create(),
         compactionConditionEvaluator: {
             getHideStartDepth: (...args: unknown[]) =>
                 mockGetHideStartDepth(...args),
-        },
-        sessionKkv: {get: jest.fn(), set: jest.fn(), delete: jest.fn()},
-        messages: {listBySession: jest.fn()},
-        messageTranscriptEffects: {},
-    } as unknown as MobileNovelMasterRuntime;
+        } as unknown as ManualCompactionServiceDeps['compactionConditionEvaluator'],
+        sessionKkv: {get: jest.fn(), set: jest.fn(), delete: jest.fn()} as unknown as ManualCompactionServiceDeps['sessionKkv'],
+        messages: {listBySession: jest.fn()} as unknown as ManualCompactionServiceDeps['messages'],
+    };
 }
 
 describe('runManualCompaction（r3-orc-1）', () => {
@@ -41,7 +42,7 @@ describe('runManualCompaction（r3-orc-1）', () => {
 
     it('成功：onSucceeded 先于 onFinally，outcome 如实透传', async () => {
         const order: string[] = [];
-        await ManualCompactionService.run(stubRuntime(), {projectId: 'p', sessionId: 's-ok'}, {
+        await createManualCompaction(stubDeps()).run({projectId: 'p', sessionId: 's-ok'}, {
             onSucceeded: () => {
                 order.push('succeeded');
             },
@@ -61,7 +62,7 @@ describe('runManualCompaction（r3-orc-1）', () => {
         // （beforeEach 固定回 3），少传/误清该键时 core 会静默走默认深度。
         // `projectId` 不在 core 契约里：hide 已直连 `messages.hideRange`，
         // 压缩参数只剩 sessionId / 深度 / trigger 三项（多传会成为无效字段）。
-        await ManualCompactionService.run(stubRuntime(), {projectId: 'p', sessionId: 's-manual'}, {});
+        await createManualCompaction(stubDeps()).run({projectId: 'p', sessionId: 's-manual'}, {});
         expect(mockRunCompaction).toHaveBeenCalledWith(expect.anything(), {
             sessionId: 's-manual',
             hideStartDepth: 3,
@@ -74,7 +75,7 @@ describe('runManualCompaction（r3-orc-1）', () => {
         const onSucceeded = jest.fn();
         const onFailed = jest.fn();
         const onFinally = jest.fn();
-        await ManualCompactionService.run(stubRuntime(), {projectId: 'p', sessionId: 's-fail'}, {
+        await createManualCompaction(stubDeps()).run({projectId: 'p', sessionId: 's-fail'}, {
             onSucceeded,
             onFailed,
             onFinally,
@@ -90,7 +91,7 @@ describe('runManualCompaction（r3-orc-1）', () => {
         mockRunCompaction.mockRejectedValue(boom);
         const onFailed = jest.fn();
         const onFinally = jest.fn();
-        await ManualCompactionService.run(stubRuntime(), {projectId: 'p', sessionId: 's-throw'}, {
+        await createManualCompaction(stubDeps()).run({projectId: 'p', sessionId: 's-throw'}, {
             onFailed,
             onFinally,
         });
@@ -102,7 +103,7 @@ describe('runManualCompaction（r3-orc-1）', () => {
         const boom = new Error('evaluator boom');
         mockGetHideStartDepth.mockRejectedValue(boom);
         const onFailed = jest.fn();
-        await ManualCompactionService.run(stubRuntime(), {projectId: 'p', sessionId: 's-depth'}, {
+        await createManualCompaction(stubDeps()).run({projectId: 'p', sessionId: 's-depth'}, {
             onFailed,
         });
         expect(mockRunCompaction).not.toHaveBeenCalled();
@@ -113,7 +114,7 @@ describe('runManualCompaction（r3-orc-1）', () => {
         const boom = new Error('tail boom');
         const onFailed = jest.fn();
         const onFinally = jest.fn();
-        await ManualCompactionService.run(stubRuntime(), {projectId: 'p', sessionId: 's-tail'}, {
+        await createManualCompaction(stubDeps()).run({projectId: 'p', sessionId: 's-tail'}, {
             onSucceeded: () => {
                 throw boom;
             },
@@ -131,7 +132,7 @@ describe('runManualCompaction（r3-orc-1）', () => {
             throw new Error('toast boom');
         });
         const onFinally = jest.fn();
-        await ManualCompactionService.run(stubRuntime(), {projectId: 'p', sessionId: 's-tailfail'}, {
+        await createManualCompaction(stubDeps()).run({projectId: 'p', sessionId: 's-tailfail'}, {
             onFailed,
             onFinally,
         });
@@ -146,7 +147,7 @@ describe('runManualCompaction（r3-orc-1）', () => {
             throw new Error('toast boom');
         });
         const onFinally = jest.fn();
-        await ManualCompactionService.run(stubRuntime(), {projectId: 'p', sessionId: 's-tailboom'}, {
+        await createManualCompaction(stubDeps()).run({projectId: 'p', sessionId: 's-tailboom'}, {
             onSucceeded: () => {
                 throw tailBoom;
             },
@@ -158,18 +159,18 @@ describe('runManualCompaction（r3-orc-1）', () => {
     });
 
     it('T-S16：hide 前取消 → 返回 cancelled Outcome、不跑 runCompaction、只跑 onFinally', async () => {
-        const runtime = stubRuntime();
+        const deps = stubDeps();
         const sessionId = 's-cancel';
         mockGetHideStartDepth.mockImplementation(async () => {
             // 模拟用户在「入口通过后、hide 开始前」点取消（UI 经 registry 派发）。
-            runtime.abortRegistry.abort(ABORT_KEY.compaction(sessionId));
+            deps.abortRegistry.abort(ABORT_KEY.compaction(sessionId));
             return {ok: true, value: 3};
         });
         const onSucceeded = jest.fn();
         const onFailed = jest.fn();
         const onFinally = jest.fn();
 
-        const outcome = await ManualCompactionService.run(runtime, {projectId: 'p', sessionId}, {onSucceeded, onFailed, onFinally});
+        const outcome = await createManualCompaction(deps).run({projectId: 'p', sessionId}, {onSucceeded, onFailed, onFinally});
 
         expect(outcome).toEqual({kind: 'cancelled', reason: 'user-stop'});
         expect(mockRunCompaction).not.toHaveBeenCalled();
@@ -178,19 +179,19 @@ describe('runManualCompaction（r3-orc-1）', () => {
         expect(onFailed).not.toHaveBeenCalled();
         expect(onFinally).toHaveBeenCalledWith(expect.objectContaining({ok: false}));
         // finally 反注册：key 不残留（否则后续同会话压缩会被旧 scope 污染）。
-        expect(runtime.abortRegistry.has(ABORT_KEY.compaction(sessionId))).toBe(false);
+        expect(deps.abortRegistry.has(ABORT_KEY.compaction(sessionId))).toBe(false);
     });
 
     it('T-S16：取消后再派发 abort 是 no-op（scope 已 dispose）', async () => {
-        const runtime = stubRuntime();
+        const deps = stubDeps();
         const sessionId = 's-cancel-late';
         mockGetHideStartDepth.mockImplementation(async () => {
-            runtime.abortRegistry.abort(ABORT_KEY.compaction(sessionId));
+            deps.abortRegistry.abort(ABORT_KEY.compaction(sessionId));
             return {ok: true, value: 3};
         });
-        const outcome = await ManualCompactionService.run(runtime, {projectId: 'p', sessionId});
+        const outcome = await createManualCompaction(deps).run({projectId: 'p', sessionId});
         expect(outcome.kind).toBe('cancelled');
-        expect(() => runtime.abortRegistry.abort(ABORT_KEY.compaction(sessionId))).not.toThrow();
+        expect(() => deps.abortRegistry.abort(ABORT_KEY.compaction(sessionId))).not.toThrow();
     });
 
     it('getHideStartDepth 返回已知失败：onFailed 收到 err、不抛（业务失败不走取消通道）', async () => {
@@ -198,7 +199,7 @@ describe('runManualCompaction（r3-orc-1）', () => {
         mockGetHideStartDepth.mockResolvedValue({ok: false, error: depthError});
         const onFailed = jest.fn();
         const onFinally = jest.fn();
-        await ManualCompactionService.run(stubRuntime(), {projectId: 'p', sessionId: 's-depth-result'}, {onFailed, onFinally});
+        await createManualCompaction(stubDeps()).run({projectId: 'p', sessionId: 's-depth-result'}, {onFailed, onFinally});
         expect(onFailed).toHaveBeenCalledWith(depthError);
         expect(onFinally).toHaveBeenCalledWith({ok: false, error: depthError});
         expect(mockRunCompaction).not.toHaveBeenCalled();

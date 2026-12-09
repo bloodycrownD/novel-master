@@ -93,7 +93,7 @@ describe("checkpoint capture transactional（V8 / T-LS2）", () => {
         await db.writeWorkplaceFile(pid, sid, "y.md", "yankee");
 
         const msg = await db.appendMessage(sid, "assistant", "capture-test");
-        await MessageCheckpointFactory.create(db.conn).capture(sid, pid, msg.id);
+        await MessageCheckpointFactory.create({ conn: db.conn }).capture(sid, pid, msg.id);
 
         const tree = await db.checkpointRepo.loadRecordTree(sid, msg.id);
         assert.ok(tree != null);
@@ -116,7 +116,7 @@ describe("checkpoint capture transactional（V8 / T-LS2）", () => {
 
         const msgA = await db.appendMessage(sid, "assistant", "msgA");
         const msgB = await db.appendMessage(sid, "assistant", "msgB");
-        const capture = MessageCheckpointFactory.create(db.conn);
+        const capture = MessageCheckpointFactory.create({ conn: db.conn });
         await Promise.all([capture.capture(sid, pid, msgA.id), capture.capture(sid, pid, msgB.id)]);
 
         const treeA = await db.checkpointRepo.loadRecordTree(sid, msgA.id);
@@ -141,7 +141,7 @@ describe("checkpoint capture transactional（V8 / T-LS2）", () => {
             }
             const msg = await db.appendMessage(sid, "assistant", "ls2");
             const probe = sqlProbe(db.conn);
-            const captureOnProbe = MessageCheckpointFactory.create(probe.conn);
+            const captureOnProbe = MessageCheckpointFactory.create({ conn: probe.conn });
             await captureOnProbe.capture(sid, pid, msg.id);
             counts.push({ files: fileCount, selects: vfsEntrySelectCount(probe.sqls) });
             assert.equal((await db.checkpointRepo.loadRecordTree(sid, msg.id))!.size, fileCount);
@@ -159,7 +159,7 @@ describe("checkpoint capture transactional（V8 / T-LS2）", () => {
             await db.writeWorkplaceFile(pid, sid, `file-${i}.txt`, `body-${i}`);
         }
         const msg = await db.appendMessage(sid, "assistant", "perf-capture");
-        const capture = MessageCheckpointFactory.create(db.conn);
+        const capture = MessageCheckpointFactory.create({ conn: db.conn });
 
         const SAMPLE_RUNS = 3;
         const durations: number[] = [];

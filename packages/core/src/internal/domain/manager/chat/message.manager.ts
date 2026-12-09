@@ -40,7 +40,7 @@ import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/messag
 import { LogFactory } from "@/api/common/log/logger.js";
 import { UsageRecord } from "@/internal/domain/component/usage/build-usage-record.js";
 import { MessageDeletionChain } from "@/internal/domain/manager/chat/message-deletion-chain.manager.js";
-import { MessageFork } from "@/internal/domain/manager/chat/message-fork.manager.js";
+import { createMessageForkOps, type MessageForkOps } from "@/internal/domain/manager/chat/message-fork.manager.js";
 
 const log = LogFactory.create("chat.message");
 
@@ -71,7 +71,11 @@ export type MessageAppendOptions = {
  * Message manager with monotonic `seq` and fork support.
  */
 export class DefaultMessageManager {
-    constructor(private readonly deps: MessageManagerDeps) {}
+    private readonly messageForkOps: MessageForkOps;
+
+    constructor(private readonly deps: MessageManagerDeps) {
+        this.messageForkOps = createMessageForkOps(deps);
+    }
 
     /**
    * 失效该会话的 API prompt 占用（进程内热层 + session KKV 行双删）。
@@ -254,9 +258,9 @@ export class DefaultMessageManager {
         return Result.ok(message.value);
     }
 
-    /** nm-style: keep-public — 门面转调方法（runtime.messages 跨端契约）；fork 状态机权威在 MessageFork。 */
+    /** nm-style: keep-public — 门面转调方法（runtime.messages 跨端契约）；fork 状态机权威在 message-fork.manager。 */
     fork(sessionId: string, upToMessageId: string, hooks?: LongTaskHooks): Promise<Outcome<ChatSession>> {
-        return MessageFork.fork({ conn: this.deps.conn, sessions: this.deps.sessions, messages: this.deps.messages }, { sessionId, upToMessageId, hooks });
+        return this.messageForkOps.fork({ sessionId, upToMessageId, hooks });
     }
 
     async hideRange(sessionId: string, fromSeq: number, toSeq: number): Promise<Result<number, AppError>> {

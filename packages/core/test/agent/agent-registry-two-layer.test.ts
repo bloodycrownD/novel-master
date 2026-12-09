@@ -31,7 +31,7 @@ async function writeProjectAgent(ctx: ReturnType<typeof getNovelMasterTestContex
 describe("agent 定义两层清单合并（T-AG1）", () => {
     it("项目层条目进合并清单并标注所在层", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry(ctx.conn);
+        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
         const name = `项目专属-${testIsolationSuffix()}`;
         await writeProjectAgent(ctx, `agent-proj-only-${testIsolationSuffix()}`, unwrap(AgentYamlCodec.encode({ name, description: "只在项目层", mode: "subagent", prompts: { persist: [], dynamic: [] } } as never)));
         const entries = await registry.list(PID);
@@ -43,7 +43,7 @@ describe("agent 定义两层清单合并（T-AG1）", () => {
 
     it("项目层按展示名覆盖同名全局条目：被覆盖全局条目不进清单", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry(ctx.conn);
+        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
         const name = `覆盖-${testIsolationSuffix()}`;
         const globalId = `agent-global-dup-${testIsolationSuffix()}`;
         unwrap(await registry.upsert(globalId, { name, description: "全局原版", mode: "subagent", prompts: { persist: [], dynamic: [] } } as never));
@@ -65,7 +65,7 @@ describe("agent 定义两层清单合并（T-AG1）", () => {
 
     it("修改项目层定义后 registry.list 立即反映（下一轮对话生效的清单前提）", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry(ctx.conn);
+        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
         const name = `改稿-${testIsolationSuffix()}`;
         const fileName = `agent-edit-${testIsolationSuffix()}`;
         await writeProjectAgent(ctx, fileName, unwrap(AgentYamlCodec.encode({ name, description: "第一版", mode: "subagent", prompts: { persist: [], dynamic: [] } } as never)));
@@ -77,7 +77,7 @@ describe("agent 定义两层清单合并（T-AG1）", () => {
 
     it("同层内重复展示名产生两个条目（task 歧义兜底的清单前提）", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry(ctx.conn);
+        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
         const name = `重复-${testIsolationSuffix()}`;
         const first = `agent-dup-a-${testIsolationSuffix()}`;
         const second = `agent-dup-b-${testIsolationSuffix()}`;
@@ -90,7 +90,7 @@ describe("agent 定义两层清单合并（T-AG1）", () => {
 
     it("registry 写入通道仍只落全局层（项目层文件只能经文件工具直写）", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry(ctx.conn);
+        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
         const id = `agent-upsert-layer-${testIsolationSuffix()}`;
         unwrap(await registry.upsert(id, { name: `落层-${testIsolationSuffix()}`, mode: "subagent", prompts: { persist: [], dynamic: [] } } as never));
         const entries = await registry.list(PID);

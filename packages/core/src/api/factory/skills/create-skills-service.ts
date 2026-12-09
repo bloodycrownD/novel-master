@@ -23,7 +23,7 @@ export const SkillsServiceFactory = {
    *
    * @param conn - Open connection after {@link NovelMasterBootstrap.init}
    */
-    createManager(conn: TdbcConnection): SkillsManager {
+    createManager({ conn }: { readonly conn: TdbcConnection }): SkillsManager {
         return new SkillsManager({
             conn,
             vfs: new RevisionAwareVfsService(conn, new VfsManager(new SqliteVfsEntryRepository(conn))),
@@ -35,7 +35,7 @@ export const SkillsServiceFactory = {
    *
    * @param conn - Open connection after {@link NovelMasterBootstrap.init}
    */
-    create(conn: TdbcConnection): SkillService {
-        return new SkillsService(SkillsServiceFactory.createManager(conn));
+    create({ conn }: { readonly conn: TdbcConnection }): SkillService {
+        return new SkillsService(SkillsServiceFactory.createManager({ conn }));
     },
 } as const;

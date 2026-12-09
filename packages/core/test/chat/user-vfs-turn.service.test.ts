@@ -32,7 +32,7 @@ novelMasterTestFixture();
 
 /** 断言已停写 user_vfs_pending kkv（user ops 拆除后无操作日志半边）。 */
 async function loadPendingQueueJson(conn: TdbcConnection, sessionId: string): Promise<string | null> {
-    return SessionKkvServiceFactory.create(conn).get(sessionId, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY);
+    return SessionKkvServiceFactory.create({ conn }).get(sessionId, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY);
 }
 
 /** 统一路径模型：单树服务即全部坐标（helpers/novel-master.ts 同款装配）。 */
@@ -46,7 +46,7 @@ function makeToolCtx(conn: TdbcConnection, projectId: string, sessionId: string)
         vfs: singleTree(conn),
         projectId,
         sessionId,
-        sessionKkv: SessionKkvServiceFactory.create(conn),
+        sessionKkv: SessionKkvServiceFactory.create({ conn }),
     };
 }
 
@@ -72,7 +72,7 @@ function makeUserVfsTurnDeps(conn: TdbcConnection, overrides: Partial<UserVfsTur
     return {
         conn,
         sessions: sessionRepo,
-        sessionKkv: SessionKkvServiceFactory.create(conn),
+        sessionKkv: SessionKkvServiceFactory.create({ conn }),
         messages,
         chatMessages: messageRepo,
         checkpoints: checkpointRepo,
@@ -80,7 +80,7 @@ function makeUserVfsTurnDeps(conn: TdbcConnection, overrides: Partial<UserVfsTur
         revisions: revisionRepo,
         toolRunner,
         resolveToolCtx: (sid, pid) => makeToolCtx(conn, pid, sid),
-        messageCheckpoint: MessageCheckpointFactory.create(conn),
+        messageCheckpoint: MessageCheckpointFactory.create({ conn }),
         ...overrides,
     };
 }
@@ -101,7 +101,7 @@ function writeOp(path: string, content: string, toolId = "tu_write") {
 describe("UserVfsTurnService", () => {
     it("execute 失败不写盘；成功仅写盘并停写 pending kkv（无操作日志半边）", async () => {
         const ctx = getNovelMasterTestContext();
-        const { userVfsTurn } = ChatServiceFactory.createUserVfsTurnBundle(ctx.conn);
+        const { userVfsTurn } = ChatServiceFactory.createUserVfsTurnBundle({ conn: ctx.conn });
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
@@ -126,7 +126,7 @@ describe("UserVfsTurnService", () => {
 
     it("user_ops write 新建文件补父链目录规则（与 agent 链路一致，C-orch-1）", async () => {
         const ctx = getNovelMasterTestContext();
-        const { userVfsTurn } = ChatServiceFactory.createUserVfsTurnBundle(ctx.conn);
+        const { userVfsTurn } = ChatServiceFactory.createUserVfsTurnBundle({ conn: ctx.conn });
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
@@ -135,7 +135,7 @@ describe("UserVfsTurnService", () => {
 
         // resolveToolCtx 注入了单树 workplace：
         // 新建文件的父链各层应补上默认 rule_on，与 agent 链路同款
-        const workplace = WorkplaceServiceFactory.create(ctx.conn, "/");
+        const workplace = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: "/"});
         assert.equal(unwrap(await workplace.getDirRule("/u"))?.ruleEnabled, true);
         assert.equal(unwrap(await workplace.getDirRule("/u/v"))?.ruleEnabled, true);
         assert.equal(unwrap(await workplace.getDirRule("/u/v/w"))?.ruleEnabled, true);
@@ -275,7 +275,7 @@ describe("UserVfsTurnService", () => {
                     vfs: failingVfs,
                     projectId: project.id,
                     sessionId: session.id,
-                    sessionKkv: SessionKkvServiceFactory.create(ctx.conn),
+                    sessionKkv: SessionKkvServiceFactory.create({ conn: ctx.conn }),
                 }),
             })
         );
@@ -337,7 +337,7 @@ describe("UserVfsTurnService", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
-        const { userVfsTurn } = ChatServiceFactory.createUserVfsTurnBundle(ctx.conn);
+        const { userVfsTurn } = ChatServiceFactory.createUserVfsTurnBundle({ conn: ctx.conn });
 
         unwrap(await svfs.mkdir("/55"));
         await svfs.write("/55/诗歌.txt", "poem", { versionCheck: false });
@@ -351,8 +351,8 @@ describe("UserVfsTurnService", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const { userVfsTurn } = ChatServiceFactory.createUserVfsTurnBundle(ctx.conn);
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const { userVfsTurn } = ChatServiceFactory.createUserVfsTurnBundle({ conn: ctx.conn });
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
 
         const result = await userVfsTurn.executeOp(session.id, writeOp("/asm-fc.md", "from-bundle"));
         assert.equal(result.ok, true);

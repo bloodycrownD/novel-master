@@ -1,18 +1,29 @@
 /**
  * 存储维护服务端口：数据库备份导出 / 导入、数据清理统计与执行、诊断日志导出、
- * 备份任务取消的方法面。页面只经 `Services.get().storage` 调用。实现住
+ * 备份任务取消的方法面。页面只经 `Services.get('storage')` 调用。实现住
  * `impl/storage.service.ts`（数据清理的 mobile 侧实现：Agent 运行守卫 + 数据库
- * 文件体积采样；备份域子件 `impl/db-backup.service.ts`，端口见 `db-backup.port.ts`）。
+ * 文件体积采样；备份域子件 `impl/db-backup.service.ts`，端口见 `db-backup.port.ts`；
+ * 日志导出子件 `impl/log-export.ts`）。
  */
 import type {AppError, Result} from '@novel-master/core/common';
-import type {KkvService} from '@novel-master/core/service/kkv';
-import type {SecretStore} from '@novel-master/core/driver/sksp';
+import type {DocumentIoPort} from '@/lib/repository/document-io/port/document-io.port';
+import type {FileIoPort} from '@/lib/repository/file-io/port/file-io.port';
 import type {DbBackupService, DbBackupServiceDeps} from './db-backup.port';
-import type {LogExport} from '@/lib/service/storage/impl/log-export';
 
 export interface StorageServiceDeps extends DbBackupServiceDeps {
-    readonly kkv: KkvService;
-    readonly secretStore: SecretStore;
+    readonly dbBackup: DbBackupService;
+}
+
+/** 日志导出域依赖：文件仓储读日志目录，文档仓储走系统「另存为」。 */
+export interface LogExportDeps {
+    readonly fileIoRepo: FileIoPort;
+    readonly documentIoRepo: DocumentIoPort;
+}
+
+/** 日志导出域端口：合并 logs 目录为单个 .txt 交给系统「另存为」。 */
+export interface LogExport {
+    /** 导出全部日志文件；返回 'saved' / 'cancelled'（用户取消保存框）。 */
+    export(): Promise<'saved' | 'cancelled'>;
 }
 
 export interface StorageService {
@@ -25,7 +36,7 @@ export interface StorageService {
     };
 
     /** 日志导出域：合并 logs 目录为单个 .txt 交给系统「另存为」，`export()` 返回 'saved' / 'cancelled'。 */
-    readonly logExport: typeof LogExport;
+    readonly logExport: LogExport;
 
     /** 取消在途的备份导出 / 导入；取消沿返回值或 AbortError 上行。 */
     cancelBackup(): void;

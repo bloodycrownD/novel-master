@@ -4,41 +4,33 @@
  * 契约两条：**键照读**（`chatTranscriptEngine` 这个 KKV 键仍被读一次，
  * 让它有个显式消费点，别被后人当成漏改）、**值一律忽略**（历史版本写入的
  * `legacy-rn` 也照样按 `webview` 走）。
+ *
+ * 替身写法（spec service-composition §10.2）：直调 createChatTranscriptEngine 工厂 +
+ * 字面量假 deps，不经 runtime / holder。
  */
-import {ChatTranscriptEngine} from '@/lib/service/chat/impl/chat-transcript-engine.service';
+import {createChatTranscriptEngine} from '@/lib/service/chat/impl/chat-transcript-engine.service';
+import type {ChatTranscriptEngineDeps} from '@/lib/service/chat/port/chat-transcript-engine.port';
 
 describe('chat-transcript-engine（legacy-rn 已退役）', () => {
     it('默认恒为 webview', () => {
-        expect(ChatTranscriptEngine.default()).toBe('webview');
+        expect(createChatTranscriptEngine({uiPref: {readEnumPref: jest.fn()}} as unknown as ChatTranscriptEngineDeps).default()).toBe('webview');
     });
 
-    it('KKV 留着 legacy-rn 也按 webview 走（值忽略）', async () => {
-        const appUi = {
-            get: jest.fn(async () => ({ok: true, value: 'legacy-rn'})),
+    it('KKV 留着 legacy-rn 也按 webview 走（值忽略），且引擎键被读一次', async () => {
+        const uiPref = {
+            readEnumPref: jest.fn(async () => 'legacy-rn' as const),
         };
-        expect(await ChatTranscriptEngine.read(appUi as never)).toBe('webview');
-        // 键仍被读：读动作保留是为了留消费点，不是死代码
-        expect(appUi.get).toHaveBeenCalledWith('chatTranscriptEngine');
+        expect(await createChatTranscriptEngine({uiPref} as unknown as ChatTranscriptEngineDeps).read()).toBe('webview');
+        // 键仍被读：读动作保留是为了留消费点，不是死代码（fold 后键名走 readEnumPref 实参）。
+        expect(uiPref.readEnumPref).toHaveBeenCalledWith('chatTranscriptEngine', expect.anything(), 'webview');
     });
 
-    it('KKV 未设 / 读失败都回落 webview', async () => {
+    it('readEnumPref 回落什么值都丢弃，恒返回 webview', async () => {
         expect(
-            await ChatTranscriptEngine.read({
-                get: jest.fn(async () => ({ok: true, value: undefined})),
-            } as never),
+            await createChatTranscriptEngine({uiPref: {readEnumPref: jest.fn(async () => 'legacy-rn' as const)}} as unknown as ChatTranscriptEngineDeps).read(),
         ).toBe('webview');
         expect(
-            await ChatTranscriptEngine.read({
-                get: jest.fn(async () => ({
-                    ok: false,
-                    error: new Error('KKV 炸了'),
-                })),
-            } as never),
+            await createChatTranscriptEngine({uiPref: {readEnumPref: jest.fn(async () => 'webview' as const)}} as unknown as ChatTranscriptEngineDeps).read(),
         ).toBe('webview');
-    });
-
-    it('appUi 缺失时也返回 webview（不抛）', async () => {
-        expect(await ChatTranscriptEngine.read(null)).toBe('webview');
-        expect(await ChatTranscriptEngine.read(undefined)).toBe('webview');
     });
 });

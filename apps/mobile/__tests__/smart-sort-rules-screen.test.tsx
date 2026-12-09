@@ -15,6 +15,7 @@ import type {SmartSortRule} from '@novel-master/core/model/smart-sort-rule';
 import {coreT} from '@/lib/utils/i18n/core';
 import {lightTheme} from '../src/ui/theme/tokens';
 import {openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
 const mockListRules = jest.fn();
 const mockSetEnabled = jest.fn();
@@ -24,8 +25,10 @@ const mockSetEnabledBatch = jest.fn();
 const mockAppConfirm = jest.fn();
 jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
 
-jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({smartSortRule: {rule: {listRules: (...args: unknown[]) => mockListRules(...args), setEnabled: (...args: unknown[]) => mockSetEnabled(...args), setEnabledBatch: (...args: unknown[]) => mockSetEnabledBatch(...args)}}})},
+// 屏幕已切 registry 取件（Services.get('smartSortRule')）：测试按槽给替身（spec §10.1），
+// 槽在 beforeEach 里 resetFakeServices 清场后重填，用例之间不串槽。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ddd', borderLight: '#eee', primary: '#007aff', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12, tabBarBackground: '#fff'};
@@ -113,6 +116,8 @@ async function press(root: TestRenderer.ReactTestInstance, testID: string) {
 
 beforeEach(() => {
     jest.clearAllMocks();
+    resetFakeServices();
+    fakeServices('smartSortRule', {rule: {listRules: (...args: unknown[]) => mockListRules(...args), setEnabled: (...args: unknown[]) => mockSetEnabled(...args), setEnabledBatch: (...args: unknown[]) => mockSetEnabledBatch(...args)}});
     headerOverrides.length = 0;
     mockAppConfirm.mockResolvedValue(null);
     mockSetEnabled.mockResolvedValue(undefined);

@@ -61,7 +61,7 @@ export const MobileRuntimeFactory = {
    *
    * 返回 MobileRuntimeCore（不含 sessionStreamUnitManager）——该字段由
    * NovelMasterProvider bootstrap 装配（见 runtime/types.ts 字段注释），
-   * 构造时经 core 的 createSessionRunStateService(conn) 注入 run 状态
+   * 构造时经 core 的 createSessionRunStateService({conn}) 注入 run 状态
    * 持久层（自动 kick 重启水合）。
    *
    * 失败通道（错误通道迁移四期）：装配期的已知失败（偏好读取）沿 `Result.err`
@@ -71,15 +71,15 @@ export const MobileRuntimeFactory = {
     create: async (): Promise<Result<MobileRuntimeCore, AppError>> => {
         const conn = await MobileDb.getMobileConnection();
 
-        const state = PersistentStateFactory.create(conn);
-        const kkv = createKkvService(conn);
-        const preferences = createPersistentPreferences(conn);
+        const state = PersistentStateFactory.create({conn});
+        const kkv = createKkvService({conn});
+        const preferences = createPersistentPreferences({conn});
         const unifiedTurnPref = await preferences.getUserVfsUnifiedToolTurn();
         if (!unifiedTurnPref.ok) return Result.err(unifiedTurnPref.error);
         userVfsUnifiedToolTurnFlag.refresh(unifiedTurnPref.value);
 
-        const smartSortRule = SmartSortRuleServiceFactory.create(conn);
-        const agentRegistry = AgentServiceFactory.createRegistry(conn, state);
+        const smartSortRule = SmartSortRuleServiceFactory.create({conn});
+        const agentRegistry = AgentServiceFactory.createRegistry({conn, state});
         const abortRegistry = AbortRegistryFactory.create();
         // Agent 门面：把 core 的 `(sessionId, AbortController)` 契约适配到泛化 registry
         // 的 `agent:` 命名空间。scope 经 `AbortScopeFactory.fromController` 取——与 run 根 scope 共用
@@ -96,7 +96,7 @@ export const MobileRuntimeFactory = {
         const secretStore = SkspFactory.createCompositeSecretStore({
             db: SkspRegistry.resolve(MobileSksp.driverName()).createStore(conn),
         });
-        const providerBundle = ProviderServiceFactory.create(conn, secretStore);
+        const providerBundle = ProviderServiceFactory.create({conn, secretStore});
         // 家族注册中心单例：rn 驱动已在连接装配时（MobileDb.getMobileConnection →
         // TokenizerRnRegister.register）mount 七家族工厂 + driverName + 取消能力槽，
         // runtime 直接暴露该单例（tokenizer-convergence：估算默认注册中心退役）。
@@ -117,20 +117,18 @@ export const MobileRuntimeFactory = {
         });
 
         const eventBus = new SimpleEventBus();
-        const compactionConditions = CompactionFactory.createConditionsStore(conn);
+        const compactionConditions = CompactionFactory.createConditionsStore({conn});
 
         // 列表行解析让步（rollback-large-jank Step 2）：mobile 两处装配缝（runtime
         // .messages 链 + 回滚 plan 拉取链）共用 16ms 量子让步——大结果集的
         // content_json JSON.parse 按片执行，JS 线程不再被单次全量解析独占。
         const messageParseYield = YieldQuantum.create(16);
-        const chatDeps = {state, agentRegistry};
-        const chatOptions = {yieldFn: messageParseYield};
-        const chat = ChatServiceFactory.createBundle(conn, chatDeps, chatOptions);
+        const chat = ChatServiceFactory.createBundle({conn, sessionDeps: {state, agentRegistry}, yieldFn: messageParseYield});
         const {projects, sessions, messages, usageStats} = chat;
 
-        const messageTranscriptEffects = ChatServiceFactory.createMessageTranscriptEffects(conn);
-        const sessionKkv = SessionKkvServiceFactory.create(conn);
-        const {userVfsTurn} = ChatServiceFactory.createUserVfsTurnBundle(conn);
+        const messageTranscriptEffects = ChatServiceFactory.createMessageTranscriptEffects({conn});
+        const sessionKkv = SessionKkvServiceFactory.create({conn});
+        const {userVfsTurn} = ChatServiceFactory.createUserVfsTurnBundle({conn});
 
         const evaluatorSlot: LazyEvaluatorSlot = {};
         const lazyCompactionConditionEvaluator: CompactionConditionEvaluator = {
@@ -148,10 +146,10 @@ export const MobileRuntimeFactory = {
 
         // 工作区服务绑定：底层入口收任意根（rootPath 合法来源见 runtime.port 纪律注释）；
         // forProject / forSession 按业务编号经核心层 VfsRoots 取根（「编号 ↔ 路径」单源）。
-        const workplace = Object.assign((rootPath: string) => WorkplaceServiceFactory.create(conn, rootPath), {
+        const workplace = Object.assign((rootPath: string) => WorkplaceServiceFactory.create({conn, rootPath}), {
             /** nm-style: keep-public — 与 forSession 成对的端口契约（项目级调用方接入 own use 时即消费）。 */
-            forProject: (projectId: string) => WorkplaceServiceFactory.create(conn, VfsRoots.projectWorkplace(projectId)),
-            forSession: (projectId: string, sessionId: string) => WorkplaceServiceFactory.create(conn, VfsRoots.sessionWorkplace(projectId, sessionId)),
+            forProject: (projectId: string) => WorkplaceServiceFactory.create({conn, rootPath: VfsRoots.projectWorkplace(projectId)}),
+            forSession: (projectId: string, sessionId: string) => WorkplaceServiceFactory.create({conn, rootPath: VfsRoots.sessionWorkplace(projectId, sessionId)}),
         });
 
         return Result.ok({
@@ -174,18 +172,18 @@ export const MobileRuntimeFactory = {
             messages,
             usageStats,
             messageTranscriptEffects,
-            sessionFs: SessionFsServiceFactory.create(conn, {
+            sessionFs: SessionFsServiceFactory.create({conn}, {
                 yieldFn: messageParseYield,
                 ...(typeof __DEV__ !== 'undefined' && __DEV__ ? {probe: MobileRuntimeFactory.mobileRollbackProbe} : {}),
             }),
-            messageCheckpoint: MessageCheckpointFactory.create(conn),
+            messageCheckpoint: MessageCheckpointFactory.create({conn}),
             sessionKkv,
             // 单树服务（统一路径模型）：revision 装饰层带版本链（写路径发号、删除
             // 发墓碑），与 desktop runtime 同款装配。
-            vfs: () => VfsRuntimeFactory.createTreeService(conn),
-            vfsIo: () => VfsRuntimeFactory.createIoService(conn, sessionKkv),
+            vfs: () => VfsRuntimeFactory.createTreeService({conn}),
+            vfsIo: () => VfsRuntimeFactory.createIoService({conn, sessionKkv}),
             workplace,
-            skills: () => SkillsServiceFactory.create(conn),
+            skills: () => SkillsServiceFactory.create({conn}),
             secretStore,
             providers: providerBundle.providers,
             providerModels: providerBundle.providerModels,

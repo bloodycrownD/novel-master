@@ -43,8 +43,8 @@ async function assembleWorkplace(
         await WorkplaceDisplayAssembler.assemble(
             sessionId,
             {
-                sessionKkv: SessionKkvServiceFactory.create(ctx.conn),
-                workplace: WorkplaceServiceFactory.create(ctx.conn, root),
+                sessionKkv: SessionKkvServiceFactory.create({ conn: ctx.conn }),
+                workplace: WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root}),
                 vfs: ctx.sessionVfs(projectId, sessionId),
                 layout: { workplace: "<workplace>" },
             }
@@ -60,7 +60,7 @@ async function pinFullRule(
 ): Promise<void> {
     const ctx = getNovelMasterTestContext();
     const root = sessionWorkplaceRoot(projectId, sessionId);
-    const swt = WorkplaceServiceFactory.create(ctx.conn, root);
+    const swt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
     await swt.setDirRule({ dirPath: root, headCount: 2 });
     await swt.setFileRule({ path, inclusionMode: "show" });
 }
@@ -71,7 +71,7 @@ describe("template pull", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const proot = projectWorkplaceRoot(project.id);
         await ctx.projectVfs(project.id).write(`${proot}/a.md`, "A");
-        const pwt = WorkplaceServiceFactory.create(ctx.conn, proot);
+        const pwt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: proot});
         await pwt.setDirRule({
             dirPath: proot,
             headCount: 2,
@@ -83,7 +83,7 @@ describe("template pull", () => {
 
         const session = unwrap(await ctx.sessions.create(project.id));
         const sroot = sessionWorkplaceRoot(project.id, session.id);
-        const swt = WorkplaceServiceFactory.create(ctx.conn, sroot);
+        const swt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: sroot});
         const rows = unwrap(await swt.buildListRows());
         const fileRow = rows.find((r) => r.kind === "file" && r.path === `${sroot}/a.md`);
         assert.ok(fileRow);
@@ -186,7 +186,7 @@ describe("template pull", () => {
         const before = await assembleWorkplace(project.id, session.id);
         assert.ok(before.includes("A-"), "前置条件：组装应命中 /a.md 的正文");
         await FileCache.settlePendingBackfills();
-        const kkv = SessionKkvServiceFactory.create(ctx.conn);
+        const kkv = SessionKkvServiceFactory.create({ conn: ctx.conn });
         assert.ok(
             (await kkv.listKeys(session.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT)).length > 0,
             "前置条件：rule_snapshot 域应有行",
@@ -217,7 +217,7 @@ describe("template pull", () => {
         const proot = projectWorkplaceRoot(project.id);
         await ctx.projectVfs(project.id).write(`${proot}/a.md`, `A-${suffix}`);
         const session = unwrap(await ctx.sessions.create(project.id));
-        const kkv = SessionKkvServiceFactory.create(ctx.conn);
+        const kkv = SessionKkvServiceFactory.create({ conn: ctx.conn });
         await kkv.set(
             session.id,
             SESSION_KKV_DOMAIN_USAGE_STATS,
@@ -259,7 +259,7 @@ describe("template pull", () => {
         await FileCache.settlePendingBackfills();
         assert.ok(
             (
-                await SessionKkvServiceFactory.create(ctx.conn).listKeys(
+                await SessionKkvServiceFactory.create({ conn: ctx.conn }).listKeys(
                     session.id,
                     SESSION_KKV_DOMAIN_FILE_CACHE,
                 )

@@ -22,26 +22,31 @@ import { AbortRegistryFactory } from "@/internal/domain/component/abort/abort-re
 import type { AgentAbortRegistry } from "@/api/model/abort/agent-abort-registry.js";
 import { PromptTokenUsage } from "@/api/service/tokenizer/impl/prompt-usage.service.js";
 import { LastPromptUsage } from "@/api/service/tokenizer/impl/last-prompt-usage.service.js";
-import { Compaction } from "@/api/service/compaction-conditions/impl/run-compaction.service.js";
-import { AgentTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
-import type { AgentTurnService as AgentTurnServicePort } from "@/api/service/agent/port/agent-turn.port.js";
+import { createTurnService, mapResolveError } from "@/api/service/agent/impl/run-agent-turn.service.js";
+import type { AgentTurnDeps, AgentTurnService as AgentTurnServicePort } from "@/api/service/agent/port/agent-turn.port.js";
 
 export const AgentServiceFactory = {
     /** Creates an agent runner with injected dependencies.（原 createAgentRunner） */
     createRunner(deps: CreateAgentRunnerDeps): DefaultAgentRunner {
-        return new DefaultAgentRunner({ ...deps, promptTokenUsage: deps.promptTokenUsage ?? PromptTokenUsage, lastPromptUsage: deps.lastPromptUsage ?? LastPromptUsage, compaction: deps.compaction ?? Compaction });
+        return new DefaultAgentRunner({ ...deps, promptTokenUsage: deps.promptTokenUsage ?? PromptTokenUsage, lastPromptUsage: deps.lastPromptUsage ?? LastPromptUsage });
     },
 
-    /** Agent turn 服务装配入口（§4-10 bundle 实例）：无状态单例，即 run-agent-turn 本体。 */
-    createTurnService(): AgentTurnServicePort {
-        return AgentTurnService;
+    /** Agent turn 服务装配入口（§8.2 C 组工厂化）：依赖一次性注入 `AgentTurnDeps`，`run` 不再收运行时。 */
+    createTurnService(deps: AgentTurnDeps): AgentTurnServicePort {
+        return createTurnService(deps);
     },
+
+    /**
+   * resolve 链失败转码静态转出（impl 独立导出函数的成员转接面）：desktop 的
+   * `OrThrow` 包装经本成员消费 throw 契约，应用侧不直接 import impl 文件。
+   */
+    mapResolveError: mapResolveError,
 
     /**
    * 组装文件后端的 Agent 定义仓储（变更点 3：VFS 能力改构造注入后，RevisionAware
    * 包装的装配编排从 repository 上移到本装配点；写侧 source='user' 口径不变）。
    */
-    createFileAgentDefinitionRepository(conn: TdbcConnection): FileAgentDefinitionRepository {
+    createFileAgentDefinitionRepository({ conn }: { readonly conn: TdbcConnection }): FileAgentDefinitionRepository {
         return new FileAgentDefinitionRepository(new RevisionAwareVfsService(conn, new VfsManager(new SqliteVfsEntryRepository(conn)), { source: "user" }));
     },
 
@@ -49,11 +54,11 @@ export const AgentServiceFactory = {
    * 创建文件后端的 Agent 注册表管理器（裁定五下沉：实现宿主；结构满足
    * {@link AgentRegistryService} 端口，应用侧 runtime 字段类型不变）。
    *
-   * @param conn - NovelMasterBootstrap.init 之后已打开的连接
-   * @param state - 可选；注入时 {@link AgentRegistryManager.delete} 会重置当前指针
+   * @param deps.conn - NovelMasterBootstrap.init 之后已打开的连接
+   * @param deps.state - 可选；注入时 {@link AgentRegistryManager.delete} 会重置当前指针
    */
-    createRegistry(conn: TdbcConnection, state?: PersistentState): AgentRegistryService {
-        return new AgentRegistryManager({ repository: AgentServiceFactory.createFileAgentDefinitionRepository(conn), state });
+    createRegistry({ conn, state }: { readonly conn: TdbcConnection; readonly state?: PersistentState }): AgentRegistryService {
+        return new AgentRegistryManager({ repository: AgentServiceFactory.createFileAgentDefinitionRepository({ conn }), state });
     },
 
     /**

@@ -39,7 +39,7 @@ import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 import {SettingsCard} from '@/ui/preference-row/SettingsCard';
 import {SettingsFooter} from '@/ui/preference-row/SettingsFooter';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import {useStackOverrideSetter} from '@/components/context/HeaderContext';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
@@ -143,7 +143,7 @@ export function SmartSortRuleEditorScreen() {
         setLoading(true);
         try {
             // service 只提供 listRules；单条按 id 查找（列表量级小）。
-            const rules = await Services.get().smartSortRule.rule.listRules();
+            const rules = await Services.get('smartSortRule').rule.listRules();
             const rule = rules.find(r => r.ruleId === ruleId);
             if (!rule) {
                 showToast(coreT({key: "ui.smart_sort.missing_toast"}));
@@ -208,7 +208,7 @@ export function SmartSortRuleEditorScreen() {
             return Result.err(new Error(invalid));
         }
         try {
-            await Services.get().smartSortRule.rule.updateRule(ruleId, rulePayload(normalized.fields));
+            await Services.get('smartSortRule').rule.updateRule(ruleId, rulePayload(normalized.fields));
         } catch (error) {
             return Result.err(error instanceof Error ? error : new Error(String(error)));
         }
@@ -256,7 +256,7 @@ export function SmartSortRuleEditorScreen() {
         }
         setSaving(true);
         try {
-            await Services.get().smartSortRule.rule.createRule(rulePayload(normalized.fields));
+            await Services.get('smartSortRule').rule.createRule(rulePayload(normalized.fields));
             showToast(coreT({key: "ui.smart_sort.saved_done"}), {kind: 'success'});
             navigation.goBack();
         } catch (error) {

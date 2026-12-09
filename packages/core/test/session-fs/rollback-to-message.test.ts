@@ -167,7 +167,7 @@ describe("rollbackToMessage", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const rollback = MessageCheckpointFactory.createRollback(ctx.conn);
+        const rollback = MessageCheckpointFactory.createRollback({ conn: ctx.conn });
 
         const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("hi")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
@@ -184,7 +184,7 @@ describe("rollbackToMessage", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const rollback = MessageCheckpointFactory.createRollback(ctx.conn);
+        const rollback = MessageCheckpointFactory.createRollback({ conn: ctx.conn });
 
         const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("hi")));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("tail")));

@@ -11,8 +11,8 @@ import {  createKkvService  } from "../../src/api/factory/kkv/create-kkv-service
 describe("compaction conditions v3 migration", () => {
     it("v2 KKV read-once migrates to v4 and writes back", async () => {
         const ctx = await openNovelMasterTestConnection();
-        const kkv = createKkvService(ctx.conn);
-        const store = CompactionFactory.createConditionsStore(ctx.conn);
+        const kkv = createKkvService({ conn: ctx.conn });
+        const store = CompactionFactory.createConditionsStore({ conn: ctx.conn });
 
         await kkv.set(
             "nm-compaction-conditions",
@@ -43,8 +43,8 @@ describe("compaction conditions v3 migration", () => {
 
     it("v3 KKV read-once migrates to v4 and writes back", async () => {
         const ctx = await openNovelMasterTestConnection();
-        const kkv = createKkvService(ctx.conn);
-        const store = CompactionFactory.createConditionsStore(ctx.conn);
+        const kkv = createKkvService({ conn: ctx.conn });
+        const store = CompactionFactory.createConditionsStore({ conn: ctx.conn });
 
         await kkv.set(
             "nm-compaction-conditions",

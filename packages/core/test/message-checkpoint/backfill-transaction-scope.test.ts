@@ -119,7 +119,8 @@ describe("CS-05b backfill 事务边界", () => {
             "backfill 段必须真的在补 checkpoint 行"
         );
         // ⚠️ 断言口径是「零 vfs_entry **写**」：导入侧段 C 按 spec 的形态就是
-        // `conn.transaction(BackfillBaselineCheckpoints.backfill)`——判定/扫描读（列表 vfs_entry
+        // `conn.transaction((tx) => createBackfillBaselineOps({ …tx 三个 repo… }).backfill())`
+        // ——判定/扫描读（列表 vfs_entry
         // + 头投影 + JOIN 定位）仍在**这条**短事务内。要治的是「它们与 3 万条导入语句
         // 同一条事务」，不是「这段读必须零事务」。
         const entryWrites = inBackfill.filter((s) =>
@@ -269,7 +270,7 @@ describe("CS-05b backfill 事务边界", () => {
 
     it("B3: 无空窗短路路径 —— 段 0/段 1 事务外 ⇒ 事务调用数为 0", async () => {
         const seeded = await seedSession(ctx, conn, "b3short", 2);
-        const checkpoint = MessageCheckpointFactory.create(conn);
+        const checkpoint = MessageCheckpointFactory.create({ conn });
 
         // 第一轮：建游标（游标缺失 ⇒ 判定回退全量，会开一条写事务写游标）。
         unwrap(await checkpoint.backfillMissingBaselines(seeded.sessionId, seeded.projectId));
@@ -289,7 +290,7 @@ describe("CS-05b backfill 事务边界", () => {
     });
 
     it("B3: 有空窗补写路径 —— 只有段 2 一条事务，事务内语句数与消息总数 M 无关", async () => {
-        const checkpoint = MessageCheckpointFactory.create(conn);
+        const checkpoint = MessageCheckpointFactory.create({ conn });
 
         // 两条会话：gap 都是最后 3 条，但消息总数分别是 4 与 200。
         const small = await seedSession(ctx, conn, "b3m4", 4);
@@ -328,7 +329,7 @@ describe("CS-05b backfill 事务边界", () => {
 
     it("B5: 连跑两轮 backfill —— 第二轮不新增 checkpoint 行（幂等）", async () => {
         const seeded = await seedSession(ctx, conn, "b5", 5);
-        const checkpoint = MessageCheckpointFactory.create(conn);
+        const checkpoint = MessageCheckpointFactory.create({ conn });
 
         const countRows = async (): Promise<number> => {
             const rows = await ctx.conn.query<{ n: number }>(

@@ -5,16 +5,12 @@
  */
 import {Result} from '@novel-master/core/common';
 import {PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention} from '@novel-master/core/model/persistent-preferences';
-import {APP_UI_KEY_CHAT_RICH_TEXT, APP_UI_KEY_MESSAGE_NOTIFICATION} from '@/lib/repository/app-ui-keys';
-import {Repositories} from '@/lib/repository/repositories';
+import {APP_UI_KEY_CHAT_RICH_TEXT, APP_UI_KEY_MESSAGE_NOTIFICATION} from '@/lib/repository/ui-pref/app-ui-keys';
 import type {ChatConfigService, ChatConfigServiceDeps, ChatPreferencesHandle, CompactionConditionsHandle} from '../port/chat-config.port';
 
 // nm-style: keep-public — spec：service 是页面的唯一出口（接口+工厂形态）；ServiceFactory 是唯一调用方，内联会把域装配搬进工厂
 // nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
 export function createChatConfigService(deps: ChatConfigServiceDeps): ChatConfigService {
-    const {store} = deps;
-    const readBool = (key: string): Promise<boolean> => Repositories.get().uiPref.readBoolPref(store, key, false);
-    const writeBool = (key: string, next: boolean): Promise<Result<void, Error>> => Repositories.get().uiPref.writeBoolPref(store, key, next);
     const preferences: ChatPreferencesHandle = {
         getLlmStreamEnabled: () => deps.preferences.getLlmStreamEnabled(),
         setLlmStreamEnabled: enabled => deps.preferences.setLlmStreamEnabled(enabled),
@@ -24,14 +20,15 @@ export function createChatConfigService(deps: ChatConfigServiceDeps): ChatConfig
         setThinkingContextEnabled: enabled => deps.preferences.setThinkingContextEnabled(enabled),
     };
     const compaction: CompactionConditionsHandle = {
-        getConditions: () => deps.compaction.getConditions(),
-        setConditions: conditions => deps.compaction.setConditions(conditions),
+        getConditions: () => deps.compactionConditions.getConditions(),
+        setConditions: conditions => deps.compactionConditions.setConditions(conditions),
     };
     return {
         preferences,
         compaction,
-        richText: {read: (): Promise<boolean> => readBool(APP_UI_KEY_CHAT_RICH_TEXT), write: (next: boolean): Promise<Result<void, Error>> => writeBool(APP_UI_KEY_CHAT_RICH_TEXT, next)},
-        notifications: {read: (): Promise<boolean> => readBool(APP_UI_KEY_MESSAGE_NOTIFICATION), write: (next: boolean): Promise<Result<void, Error>> => writeBool(APP_UI_KEY_MESSAGE_NOTIFICATION, next)},
+        // 方法体现取 deps.uiPref：runtime 重建后读到的是新代 store，不在构造期攥连接类条目。
+        richText: {read: (): Promise<boolean> => deps.uiPref.readBoolPref(APP_UI_KEY_CHAT_RICH_TEXT, false), write: (next: boolean): Promise<Result<void, Error>> => deps.uiPref.writeBoolPref(APP_UI_KEY_CHAT_RICH_TEXT, next)},
+        notifications: {read: (): Promise<boolean> => deps.uiPref.readBoolPref(APP_UI_KEY_MESSAGE_NOTIFICATION, false), write: (next: boolean): Promise<Result<void, Error>> => deps.uiPref.writeBoolPref(APP_UI_KEY_MESSAGE_NOTIFICATION, next)},
         // vfs.versionRetentionLimit（变更点 41 / Step 17）：读侧 parse 缺省/非法回落 20，与 version-cleanup 同口径。
         versionRetentionLimit: {
             read: async (): Promise<number> => {

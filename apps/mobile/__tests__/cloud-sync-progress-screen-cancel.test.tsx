@@ -49,23 +49,6 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
             danger: '#f00',
         },
     }),
-}))
-
-jest.mock('@/ui/theme/ThemeContext', () => ({
-    useTheme: () => ({
-        tokens: {
-            background: '#fff',
-            surface: '#f5f5f5',
-            text: '#111',
-            textSecondary: '#666',
-            textTertiary: '#999',
-            border: '#ddd',
-            borderLight: '#eee',
-            bgSecondary: '#eee',
-            primary: '#007aff',
-            danger: '#f00',
-        },
-    }),
 }));
 
 jest.mock('@/ui/toast/toast-context', () => ({
@@ -116,15 +99,20 @@ const mockCloudSync = {
         }),
 };
 
-jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({cloudSync: mockCloudSync})},
+// 屏幕已切 registry 具名取件：jest.mock registry + fake-services 槽（spec §10.1/§10.4）。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
+
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
 // SettingsPage 读安全区给底部留白；测试没有 SafeAreaProvider，给零边距。
 jest.mock('react-native-safe-area-context', () => ({useSafeAreaInsets: () => ({top: 0, right: 0, bottom: 0, left: 0})}));
 
 beforeEach(() => {
     jest.clearAllMocks();
+    resetFakeServices();
+    fakeServices('cloudSync', mockCloudSync);
     mockOp = 'pull';
     mockRejectRun = undefined;
 });
@@ -138,13 +126,13 @@ function renderScreen(): TestRenderer.ReactTestRenderer {
 }
 
 /** 最外层带该 testID 且挂了 onPress 的节点。 */
-function tappable(root: TestRenderer.ReactTestRenderer, testID: string): TestRenderer.ReactTestInstance {
+function tappable(root: TestRenderer.ReactTestInstance, testID: string): TestRenderer.ReactTestInstance {
     const nodes = root.findAll(node => node.props && node.props.testID === testID && typeof node.props.onPress === 'function');
     expect(nodes.length).toBeGreaterThanOrEqual(1);
     return nodes[0];
 }
 
-const has = (root: TestRenderer.ReactTestRenderer, testID: string) => root.findAll(node => node.props && node.props.testID === testID).length > 0;
+const has = (root: TestRenderer.ReactTestInstance, testID: string) => root.findAll(node => node.props && node.props.testID === testID).length > 0;
 
 describe('CloudSyncProgressScreen 取消入口 — Step 14', () => {
     it('进度中显示取消行，点击经 Services.get().cloudSync.cancel() 派发', () => {

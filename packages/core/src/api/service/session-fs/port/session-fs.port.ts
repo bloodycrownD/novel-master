@@ -21,7 +21,16 @@ export interface SessionFsService {
    * Anchor without its own checkpoint uses the nearest prior checkpoint tree (or empty baseline).
    *
    * 名字点明「files」：本门面只负责工作区/VFS 面（分层的稳定 API），消息截断与
-   * 回滚计划装配的唯一实现在 `DefaultMessageRollbackService.rollbackToMessage`。
+   * 回滚计划装配的唯一实现住 manager 层（message-rollback.manager），本文件
+   * 只给它一个窄切片 {@link MessageRollbackService}。
    */
     rollbackFilesToMessage(sessionId: string, projectId: string, messageId: string, options?: RollbackOptions): Promise<Result<void, AppError>>;
+}
+
+/**
+ * Message rollback 契约：session-fs 门面依赖的回滚窄切片（唯一实现住
+ * manager 层 message-rollback.manager，结构满足本接口即可注入）。
+ */
+export interface MessageRollbackService {
+    rollbackToMessage(sessionId: string, projectId: string, messageId: string, options?: RollbackOptions): Promise<Result<void, AppError>>;
 }

@@ -7,14 +7,14 @@
  * - 并发 5 触发在途合并为一次 service 调用；
  * - trailing 语义：窗口内不执行、窗口过后必有最终一次计算、不吞任何一击；
  * - 计算在途时新触发复用在途（不并发第二轮），随后追赶轮保证新数据最终被算。
- * - 前置冻结闸：run 在途（abortRegistry.has，有标签可保才冻）。
+ * - 前置冻结闸：run 在途（chatPromptTokens.isAgentRunInFlight，有标签可保才冻）。
  * - 精确升级的延迟收口（cr2-E-2）：切会话按「发起那一轮」的会话身份 cancel
  *   升级延迟计时；卸载 cleanup 经 ref 收口；shouldBailPrecise 双条件认会话身份
  *   （视图仍在 conversation 时也能拦下旧会话的挂起升级）。
  *
- * 只 mock runtime 与 meta/token 服务；被测 hook 用真实实现。meta 查询全程
- * 挂起（refreshChatMeta 停在 getCurrentModelId），排除挂载链对 token 标签
- * 触发次数的干扰，断言面只剩手动触发的 refreshChatTokenLabel。
+ * 只 mock meta/token 服务（登记表槽替身，spec §10.4）；被测 hook 用真实实现。
+ * meta 查询全程挂起（refreshChatMeta 停在 getCurrentModelId），排除挂载链对
+ * token 标签触发次数的干扰，断言面只剩手动触发的 refreshChatTokenLabel。
  *
  * 例外两组（r4 增补）：refreshChatMeta 会话身份闸（r4-app-1）与切会话清场
  * 机制锁（r4-app-2）要观测 meta 落地面 / 源码机制，各自放行 getCurrentModelId
@@ -26,12 +26,9 @@ import {beforeEach, afterEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
-import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {ChatAgentMeta} from '../src/lib/logic/chat/chat-agent-meta';
-import {
-    ChatPromptTokenLabel,
-    PreciseUpgrade,
-} from '../src/lib/service/chat/impl/chat-prompt-tokens.service';
+import {createSessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
 const HOOK_PATH = join(
     __dirname,
@@ -52,22 +49,23 @@ jest.mock('../src/lib/logic/chat/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta}};
 });
 
-jest.mock('../src/lib/service/chat/impl/chat-prompt-tokens.service', () => ({
-    // 错误通道迁移四期：读口走 Result（hook 按 `!ok` 清标签），桩按线上结构配置。
-    ChatPromptTokenLabel: {
-        loadResilient: jest.fn(async () => ({
-            ok: true as const,
-            value: '1K tokens · 预估',
-        })),
-    },
-    // hook 侧换会话/卸载时的精确升级延迟计时收口出口（cr2-E-2）
-    PreciseUpgrade: {cancelDelay: jest.fn(), cancel: jest.fn()},
+// hook 已切登记表取件（spec §10.4）：Services.get 接 fake-services 槽，
+// chatPromptTokens / promptUpgrade 两槽在 mountScopeHarness 里填桩。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 const loadChatAgentMetaMock = ChatAgentMeta.load as jest.Mock;
-const loadLabelMock = ChatPromptTokenLabel.loadResilient as jest.Mock;
-const cancelDelayMock = PreciseUpgrade.cancelDelay as jest.Mock;
-const cancelMock = PreciseUpgrade.cancel as jest.Mock;
+// 错误通道迁移四期：读口走 Result（hook 按 `!ok` 清标签），桩按线上结构配置。
+const loadLabelMock = jest.fn(async () => ({
+    ok: true as const,
+    value: '1K tokens · 预估',
+}));
+// hook 侧换会话/卸载时的精确升级延迟计时收口出口（cr2-E-2）
+const cancelDelayMock = jest.fn();
+const cancelMock = jest.fn();
+// run 在途冻结闸的控制面（hook 经 chatPromptTokens.isAgentRunInFlight 取用）。
+const isAgentRunInFlightMock = jest.fn(() => false);
 
 function createDeferred<T>() {
     let resolve!: (value: T) => void;
@@ -105,41 +103,53 @@ async function flushMicrotasks(rounds = 10) {
  * 挂起（refreshChatMeta 永远停在半路），token 标签只能由测试手动触发。
  * `modelId` 传入时放行 getCurrentModelId（meta 可完整落地，供断言
  * tokenLabel 写入面——B-1 场景①回归用）。sessionId 走可变持有者：
- * 场景①回归要在挂载后切会话重渲染。`abortHas` 传入时接到 runtime 的
- * abortRegistry.has（run 在途冻结用例的控制面）。
+ * 场景①回归要在挂载后切会话重渲染。`abortHas` 传入时接到 chatPromptTokens
+ * 槽的 isAgentRunInFlight 桩（run 在途冻结用例的控制面）。
  */
 async function mountScopeHarness(options?: {
     modelId?: string;
     abortHas?: () => boolean;
 }) {
-    const runtime: any = {
-        projects: {
-            list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),
-            get: jest.fn(async () => ({id: 'p1', name: 'P1'})),
-        },
-        sessions: {listByProject: jest.fn(async () => ({ok: true, value: []}))},
-        state: {
-            getCurrentModelId:
-                options?.modelId != null
-                    ? jest.fn(async () => ({ok: true as const, value: options.modelId}))
-                    : jest.fn(() => createDeferred<never>().promise),
-        },
-        abortRegistry: {
-            has: jest.fn(options?.abortHas ?? (() => false)),
-        },
-        sessionStreamUnitManager: {
-            activeSessionIds: jest.fn((): string[] => []),
-            interruptedSessionIds: jest.fn(() => new Set<string>()),
-            subscribe: jest.fn(() => () => undefined),
-            stop: jest.fn(() => true),
-            forgetSession: jest.fn(),
-        },
-        vfs: jest.fn(() => ({})),
-        workplace: Object.assign(jest.fn(() => ({})), {forProject: () => ({}), forSession: () => ({})}),
-    };
+    // 树内 hook 已切 registry 取件：按槽填桩（spec §10.1），每次挂载重置防串槽。
+    resetFakeServices();
+    fakeServices('chatPromptTokens', {loadResilient: loadLabelMock, isAgentRunInFlight: isAgentRunInFlightMock});
+    fakeServices('promptUpgrade', {cancelDelay: cancelDelayMock, cancel: cancelMock});
+    // 会话/项目两槽是 hook 挂载链的取用面（chatSessions/chatProjects 行）：按 hook
+    // 消费面给最小假件——projects.list 裸数组（reloadLists 直接 setState），其余 Result 形态。
+    fakeServices('chatProjects', {
+        list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),
+        get: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'P1'}})),
+        create: jest.fn(async () => ({ok: true as const, value: {id: 'p-new', name: 'N'}})),
+        rename: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'N'}})),
+        copy: jest.fn(async () => ({ok: true as const, value: {id: 'p-copy', name: 'N'}})),
+        deleteMany: jest.fn(async () => ({kind: 'deleted'} as const)),
+    });
+    fakeServices('chatSessions', {
+        list: jest.fn(async () => ({ok: true as const, value: []})),
+        activity: jest.fn(() => ({activeIds: new Set<string>(), interruptedIds: new Set<string>(), subscribe: () => () => undefined})),
+        create: jest.fn(async () => ({ok: true as const, value: {id: 's-new', title: 'T'}})),
+        rename: jest.fn(async () => ({ok: true as const, value: undefined})),
+        copy: jest.fn(async () => ({ok: true as const, value: {id: 's-copy', title: 'T'}})),
+        stop: jest.fn(() => true),
+        remove: jest.fn(async () => ({ok: true as const, value: undefined})),
+    });
+    // files 槽（files 行）：挂载期只建句柄不调方法（list/read 在使用时才走），
+    // 给空壳工厂桩即可。
+    fakeServices('files', {sessionVfs: jest.fn(() => ({})), openWorkplace: jest.fn(() => ({}))});
+    // chatSessionsApi 槽：薄委托面走真工厂（loadAgentMeta 转调被 mock 的
+    // ChatAgentMeta.load），getCurrentModelId 按 options 放行或挂起（挂起时
+    // refreshChatMeta 停在半路——meta 落地的默认约定），resolveModelDisplayLabel
+    // 恒放行（指针存在语义）。后两个方法树内已调用、impl 尚未真化，先按调用面供桩。
+    fakeServices('chatSessionsApi', {
+        ...createSessionsApi({sessions: {}, agentRegistry: {}, state: {}, coreProviders: {}, providerModels: {}} as never),
+        getCurrentModelId:
+            options?.modelId != null
+                ? jest.fn(async () => ({ok: true as const, value: options.modelId}))
+                : jest.fn(() => createDeferred<never>().promise),
+        resolveModelDisplayLabel: jest.fn(async () => ({exists: true})),
+    });
+    isAgentRunInFlightMock.mockImplementation(options?.abortHas ?? (() => false));
     const sessionHolder = {sessionId: 's1'};
-    // 片5：hook 的 runtime/sessions 形参退役，改经 RuntimeHolder 注入。
-    RuntimeHolder.set(runtime);
     // 稳定引用：消费方 context 每次渲染给新函数会连锁重建 hook 的 dep（hook 内
     // 已用 ref 取最新引用），这里稳定下来，测试侧才好断言「闸拦下的失败不弹提示」。
     const showToastMock = jest.fn();
@@ -195,7 +205,6 @@ describe('useChatTabScope refreshChatTokenLabel 防抖（T-TC6）', () => {
         harness?.unmount();
         harness = undefined;
         jest.useRealTimers();
-        RuntimeHolder.clear();
     });
 
     it('rapid 双触发（间隔 100ms）合并为一次 service 调用；窗口内不执行', async () => {
@@ -305,12 +314,9 @@ describe('useChatTabScope refreshChatTokenLabel 防抖（T-TC6）', () => {
         // 按会话记录 service 传入的升级回调（挂载链可能自带一次自动刷新，
         // 用「最近一次」取用，不依赖调用次数/顺序）。
         const callbacksBySession = new Map<string, (label: string) => void>();
+        // nm-style: keep-local — 两参签名（scope + options 长类型）单行化超 80 列
         loadLabelMock.mockImplementation(
-            async (
-                _runtime: unknown,
-                scope: {sessionId: string},
-                options?: {onPreciseUpgrade?: (label: string) => void},
-            ) => {
+            async (scope: {sessionId: string}, options?: {onPreciseUpgrade?: (label: string) => void}) => {
                 const onUpgrade = options?.onPreciseUpgrade;
                 if (typeof onUpgrade === 'function') {
                     callbacksBySession.set(scope.sessionId, onUpgrade);
@@ -430,7 +436,6 @@ describe('useChatTabScope 精确升级的会话身份弃权与延迟收口（cr2
         harness?.unmount();
         harness = undefined;
         jest.useRealTimers();
-        RuntimeHolder.clear();
     });
 
     it('s1 首帧挂起 → 切 s2：按发起轮身份收口升级延迟，越窗后 s1 的升级不发生', async () => {
@@ -443,12 +448,9 @@ describe('useChatTabScope 精确升级的会话身份弃权与延迟收口（cr2
         });
 
         const bailBySession = new Map<string, () => boolean>();
+        // nm-style: keep-local — 两参签名（scope + options 长类型）单行化超 80 列
         loadLabelMock.mockImplementation(
-            async (
-                _runtime: unknown,
-                scope: {sessionId: string},
-                options?: {shouldBailPrecise?: () => boolean},
-            ) => {
+            async (scope: {sessionId: string}, options?: {shouldBailPrecise?: () => boolean}) => {
                 if (options?.shouldBailPrecise != null) {
                     bailBySession.set(scope.sessionId, options.shouldBailPrecise);
                 }
@@ -474,9 +476,9 @@ describe('useChatTabScope 精确升级的会话身份弃权与延迟收口（cr2
         });
         expect(cancelDelayMock).toHaveBeenCalledWith('s1');
         // T-TC6：在途原生计数的取消与延迟收口**同点并调、同参**（都是发起那一轮
-        // 的会话身份，不是当前会话）。tokenizer-convergence 起 cancel 首参收 runtime
-        // （取消指令经 runtime.tokenCounters.cancelSessionCounts 能力槽下发）。
-        expect(cancelMock).toHaveBeenCalledWith(expect.anything(), 's1');
+        // 的会话身份，不是当前会话）。取消指令经 tokenCounters.cancelSessionCounts
+        // 能力槽下发（deps 懒解析，服务内部现取）。
+        expect(cancelMock).toHaveBeenCalledWith('s1');
 
         // s1 那轮若仍被启动（越窗时刻）：判据已改判 true → 升级重活一行不跑。
         expect(bailBySession.get('s1')?.()).toBe(true);
@@ -498,8 +500,8 @@ describe('useChatTabScope 精确升级的会话身份弃权与延迟收口（cr2
         harness!.unmount();
         harness = undefined;
         expect(cancelDelayMock).toHaveBeenCalledWith('s1');
-        // T-TC6：卸载同样下发在途取消（同点并调、同参；首参 runtime 见上条注）。
-        expect(cancelMock).toHaveBeenCalledWith(expect.anything(), 's1');
+        // T-TC6：卸载同样下发在途取消（同点并调、同参）。
+        expect(cancelMock).toHaveBeenCalledWith('s1');
     });
 });
 
@@ -515,7 +517,6 @@ describe('useChatTabScope refreshChatMeta 会话身份闸（r4-app-1）', () => 
         harness?.unmount();
         harness = undefined;
         jest.useRealTimers();
-        RuntimeHolder.clear();
     });
 
     /**
@@ -526,7 +527,8 @@ describe('useChatTabScope refreshChatMeta 会话身份闸（r4-app-1）', () => 
     function hangMetaBySession() {
         const metaBySession = new Map<string, Deferred<ChatAgentMeta>>();
         loadChatAgentMetaMock.mockImplementation(
-            (_runtime: unknown, _projectId: string, sid: string) => {
+            // ChatAgentMeta.load 新签名（声明式 deps，spec chatSessionsApi 行）：首参已不是 runtime。
+            (_deps: unknown, _projectId: string, sid: string) => {
                 const deferred = createDeferred<ChatAgentMeta>();
                 metaBySession.set(sid, deferred);
                 return deferred.promise;
@@ -632,7 +634,6 @@ describe('useChatTabScope refreshChatTokenLabel run 在途冻结（2026-09-30）
         harness?.unmount();
         harness = undefined;
         jest.useRealTimers();
-        RuntimeHolder.clear();
     });
 
     it('run 在途时，已显示过标签的刷新触发被冻结；run 结束后的触发照常计算', async () => {

@@ -13,13 +13,11 @@ import {Result, type AppError} from '@novel-master/core/common';
 import {AgentEditorState} from '@/lib/logic/agents/agent-editor-state';
 import type {AgentMode} from '@/lib/model/agents/agent-editor-form';
 import {AllocateAgentDisplayName} from '@/lib/logic/agents/allocate-agent-display-name';
-import {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
 import type {AgentPickerRow, AgentPickerRows, AgentProviderModelsHandle, AgentProvidersHandle, AgentRegistryHandle, AgentStateHandle, AgentsService, AgentsServiceDeps} from '../port/agents.port';
 
 // nm-style: keep-public — spec：service 是页面的唯一出口（接口+工厂形态）；ServiceFactory 是唯一调用方，内联会把域装配搬进工厂
 // nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
 export function createAgentsService(deps: AgentsServiceDeps): AgentsService {
-    const {registry, state, sessions, providers, providerModels} = deps;
 
     /**
      * Creates blank agent in registry; returns new agentId（已知失败沿
@@ -30,25 +28,25 @@ export function createAgentsService(deps: AgentsServiceDeps): AgentsService {
      */
     // nm-style: keep-local — 2 参 + 模板默认值的签名单行化超 80 列
     async function createBlank(mode?: AgentMode, id = `agent-${Date.now()}`): Promise<Result<string, AppError>> {
-        const ids = await registry.listAgentIds();
+        const ids = await deps.agentRegistry.listAgentIds();
         const slots = [];
         for (const id of ids) {
-            const def = await registry.get(undefined, id);
+            const def = await deps.agentRegistry.get(undefined, id);
             slots.push(def.ok ? {id, name: def.value.name} : {id, name: id});
         }
         const name = AllocateAgentDisplayName.allocate(slots);
         const definition = {name, ...(mode != null ? {mode} : {}), runtime: {maxSteps: 20}, prompts: AgentEditorState.layoutFromFormInput(AgentEditorState.createDefaultAgentEditorPrompts())};
-        const saved = await registry.upsert(id, definition);
+        const saved = await deps.agentRegistry.upsert(id, definition);
         if (!saved.ok) return Result.err(saved.error);
         return Result.ok(id);
     }
 
     async function loadAgentRows(): Promise<AgentPickerRow[]> {
-        const ids = await registry.listAgentIds();
+        const ids = await deps.agentRegistry.listAgentIds();
         const rows: AgentPickerRow[] = [];
         for (const agentId of ids) {
             let label = agentId;
-            const def = await registry.get(undefined, agentId);
+            const def = await deps.agentRegistry.get(undefined, agentId);
             if (def.ok) {
                 if (def.value.mode === 'subagent') {
                     continue;
@@ -62,7 +60,7 @@ export function createAgentsService(deps: AgentsServiceDeps): AgentsService {
 
     /** 失败沿 `Result.err` 接力（错误通道迁移四期），调用方弹窗 formatError 收口。 */
     async function loadRows(): Promise<Result<AgentPickerRows, AppError>> {
-        const explicitId = await state.getCurrentAgentId();
+        const explicitId = await deps.state.getCurrentAgentId();
         if (!explicitId.ok) return Result.err(explicitId.error);
         const currentId = explicitId.value ?? undefined;
         const rows = await loadAgentRows();
@@ -75,7 +73,7 @@ export function createAgentsService(deps: AgentsServiceDeps): AgentsService {
 
     /** Persists workspace current agent pointer. */
     async function selectWorkspace(agentId: string): Promise<void> {
-        await state.setCurrentAgentId(agentId);
+        await deps.state.setCurrentAgentId(agentId);
     }
 
     /**
@@ -86,7 +84,7 @@ export function createAgentsService(deps: AgentsServiceDeps): AgentsService {
      * 失败沿 `Result.err` 接力（错误通道迁移四期），调用方弹窗 formatError 收口。
      */
     async function loadSessionRows(sessionId: string): Promise<Result<AgentPickerRows, AppError>> {
-        const sessionConfig = await sessions.getSessionAgentConfig(sessionId);
+        const sessionConfig = await deps.sessions.getSessionAgentConfig(sessionId);
         if (!sessionConfig.ok) return Result.err(sessionConfig.error);
         const currentId = sessionConfig.value.agentId;
         const rows = await loadAgentRows();
@@ -100,7 +98,7 @@ export function createAgentsService(deps: AgentsServiceDeps): AgentsService {
      * 不动 workspace 全局指针。
      */
     async function selectSession(sessionId: string, agentId: string): Promise<void> {
-        await sessions.updateSessionAgentConfig(sessionId, {
+        await deps.sessions.updateSessionAgentConfig(sessionId, {
             agentId,
         });
     }
@@ -111,7 +109,7 @@ export function createAgentsService(deps: AgentsServiceDeps): AgentsService {
      * 未知异常仍由调用方 refreshAgentLabel 的 catch 收口）。
      */
     async function currentDisplayLabel(): Promise<string> {
-        const resolved = await agentRulesService.resolveCurrentId({state, agentRegistry: registry, sessions});
+        const resolved = await agentRulesService.resolveCurrentId({state: deps.state, agentRegistry: deps.agentRegistry, sessions: deps.sessions});
         if (!resolved.ok) {
             return '—';
         }
@@ -119,7 +117,7 @@ export function createAgentsService(deps: AgentsServiceDeps): AgentsService {
         if (agentId == null || agentId === '') {
             return '—';
         }
-        const def = await registry.get(undefined, agentId);
+        const def = await deps.agentRegistry.get(undefined, agentId);
         if (!def.ok) {
             return agentId;
         }
@@ -130,7 +128,7 @@ export function createAgentsService(deps: AgentsServiceDeps): AgentsService {
     /** 失败沿 Result 接力（与 importYaml 同口径）：registry 已知失败与选择器 / 写文件的平台异常都归一成带「YAML」前缀的错误。 */
     async function exportYaml(agentId: string): Promise<Result<'saved' | 'cancelled', Error>> {
         try {
-            const def = await registry.get(undefined, agentId);
+            const def = await deps.agentRegistry.get(undefined, agentId);
             if (!def.ok) {
                 return Result.err(Errors.normalizeYaml(def.error, {key: 'error.agent.yaml_export_failed'}));
             }
@@ -138,7 +136,7 @@ export function createAgentsService(deps: AgentsServiceDeps): AgentsService {
             if (!encoded.ok) {
                 return Result.err(Errors.normalizeYaml(encoded.error, {key: 'error.agent.yaml_export_failed'}));
             }
-            return Result.ok(await YamlDocumentManager.exportWithDialog(encoded.value, `${agentId}.agent.yaml`));
+            return Result.ok(await deps.yamlDocumentManager.exportWithDialog(encoded.value, `${agentId}.agent.yaml`));
         } catch (error) {
             return Result.err(Errors.normalizeYaml(error, {key: 'error.agent.yaml_export_failed'}));
         }
@@ -146,7 +144,7 @@ export function createAgentsService(deps: AgentsServiceDeps): AgentsService {
 
     /** 校验失败套「YAML 无效」前缀沿 Result 接力；decode/upsert 的平台异常归一后同走 Result.err。 */
     async function importYaml(agentId: string): Promise<Result<void, Error>> {
-        return YamlDocumentManager.importWithDialog(async yaml => {
+        return deps.yamlDocumentManager.importWithDialog(async yaml => {
             try {
                 const decoded = AgentYamlCodec.decode(yaml);
                 if (!decoded.ok) {
@@ -158,7 +156,7 @@ export function createAgentsService(deps: AgentsServiceDeps): AgentsService {
                 if (!validation.ok) {
                     return Result.err(Errors.normalizeYaml(validation.error, {key: 'error.agent.yaml_invalid'}));
                 }
-                const saved = await registry.upsert(agentId, def, {registeredToolNames: toolNames});
+                const saved = await deps.agentRegistry.upsert(agentId, def, {registeredToolNames: toolNames});
                 if (!saved.ok) {
                     return Result.err(Errors.normalizeYaml(saved.error, {key: 'error.agent.yaml_invalid'}));
                 }
@@ -170,15 +168,15 @@ export function createAgentsService(deps: AgentsServiceDeps): AgentsService {
     }
 
     const registryHandle: AgentRegistryHandle = {
-        listAgentIds: projectId => registry.listAgentIds(projectId),
-        get: (projectId, agentId) => registry.get(projectId, agentId),
-        getRawWire: agentId => registry.getRawWire(agentId),
-        upsert: (agentId, def, options) => registry.upsert(agentId, def, options),
-        delete: (agentId, projectId) => registry.delete(agentId, projectId),
+        listAgentIds: projectId => deps.agentRegistry.listAgentIds(projectId),
+        get: (projectId, agentId) => deps.agentRegistry.get(projectId, agentId),
+        getRawWire: agentId => deps.agentRegistry.getRawWire(agentId),
+        upsert: (agentId, def, options) => deps.agentRegistry.upsert(agentId, def, options),
+        delete: (agentId, projectId) => deps.agentRegistry.delete(agentId, projectId),
     };
-    const stateHandle: AgentStateHandle = {getCurrentModelId: () => state.getCurrentModelId()};
-    const providersHandle: AgentProvidersHandle = {list: () => providers.list()};
-    const providerModelsHandle: AgentProviderModelsHandle = {selectableList: providerId => providerModels.selectableList(providerId)};
+    const stateHandle: AgentStateHandle = {getCurrentModelId: () => deps.state.getCurrentModelId()};
+    const providersHandle: AgentProvidersHandle = {list: () => deps.coreProviders.list()};
+    const providerModelsHandle: AgentProviderModelsHandle = {selectableList: providerId => deps.providerModels.selectableList(providerId)};
 
     return {
         registry: registryHandle,

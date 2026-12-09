@@ -26,7 +26,9 @@ const skillUiSrc = readFileSync(join(__dirname, '..', 'src', 'lib', 'logic', 'sk
 describe('SkillFormScreen ZIP 导入源码契约（CR D-1）', () => {
     it('D-1：vfsIo.import 之前过保留名新建门，拒绝时不落盘', () => {
         const assertIdx = src.indexOf('assertSkillNameNotReservedForCreate(');
-        const importIdx = src.indexOf('skills.vfsIo.import(');
+        // 登记表时代：屏幕经 Services.get('skills') 具名取件，vfsIo.import 调用面变为
+        // `Services.get('skills').vfsIo.import(`——字面量同步（断言语义「先保留名门后落盘」不变）。
+        const importIdx = src.indexOf("Services.get('skills').vfsIo.import(");
         expect(assertIdx).toBeGreaterThanOrEqual(0);
         expect(importIdx).toBeGreaterThanOrEqual(0);
         // 校验必须发生在 zip 落盘之前（同名 await 调用，抛错即中止后续落盘）
@@ -78,7 +80,8 @@ describe('SkillFormScreen 消费 core 单源与名称生成', () => {
 
     it('edit 改名就地提交：updateSkillInfo 的 newName（核心层目录迁移单源），提交前解包 Result', () => {
         expect(src).toMatch(/\{newName: next\}/);
-        const commitIdx = src.indexOf('const r = await Services.get().skills.service().updateSkillInfo(');
+        // 登记表时代：空参 get 改具名取件（守卫规则十一②），字面量同步。
+        const commitIdx = src.indexOf("const r = await Services.get('skills').service().updateSkillInfo(");
         const okIdx = src.indexOf('if (!r.ok)');
         expect(commitIdx).toBeGreaterThanOrEqual(0);
         expect(okIdx).toBeGreaterThan(commitIdx);

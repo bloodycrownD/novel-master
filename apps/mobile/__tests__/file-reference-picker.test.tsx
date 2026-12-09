@@ -4,6 +4,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import type {WorkplaceListRow} from '@novel-master/core/model/workplace';
 import {FileReferencePicker, PickerRows} from '@/components/vfs/FileReferencePicker';
 import {composerAtPath} from '@novel-master/core/common';
+import {fakeServices} from '../test-utils/fake-services';
 
 const mockBuildListRows = jest.fn(async () => ({
     ok: true as const,
@@ -63,14 +64,15 @@ jest.mock('@/ui/dialog/AppModal', () => {
     };
 });
 
-// 选择器改经 files 服务的 openWorkplace 出口（runtime 由 holder 持有，界面不可见）。
-jest.mock('@/lib/service/files/impl/files.service', () => ({
-    FilesService: {
-        openWorkplace: () => ({
-            buildListRows: (...args: unknown[]) => mockBuildListRows(...args),
-        }),
-    },
+// 选择器改经登记表 files 行（Services.get('files').openWorkplace，事件回调内现取）。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
+fakeServices('files', {
+    openWorkplace: () => ({
+        buildListRows: (...args: unknown[]) => mockBuildListRows(...args),
+    }),
+});
 
 // at-ref 的工作区根是会话子树绝对路径（统一路径模型），fixture 行路径同口径。
 const ROOT = '/projects/p1/sessions/s1/workplace';

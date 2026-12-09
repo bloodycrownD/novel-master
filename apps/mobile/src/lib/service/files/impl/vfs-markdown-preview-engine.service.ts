@@ -3,23 +3,21 @@
  * Default: `webview`。经 KKV `vfsMarkdownPreviewEngine`（`rn` | `webview`）覆写，
  * 不重装即可回退。端口面见 `../port/vfs-markdown-preview-engine.port.ts`。
  */
-import {APP_UI_KEY_VFS_MARKDOWN_PREVIEW_ENGINE} from '@/lib/repository/app-ui-keys';
-import {Repositories} from '@/lib/repository/repositories';
-import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
-import type {VfsMarkdownPreviewEngine as VfsMarkdownPreviewEngineContract, VfsMarkdownPreviewEngineService} from '../port/vfs-markdown-preview-engine.port';
-
-/** 值与类型同名单出口（原文件形态）：类型真源在 port，这里转出口给值消费者。 */
-export type VfsMarkdownPreviewEngine = VfsMarkdownPreviewEngineContract;
+import {APP_UI_KEY_VFS_MARKDOWN_PREVIEW_ENGINE} from '@/lib/repository/ui-pref/app-ui-keys';
+import type {VfsMarkdownPreviewEngine as VfsMarkdownPreviewEngineContract, VfsMarkdownPreviewEngineService, VfsMarkdownPreviewEngineServiceDeps} from '../port/vfs-markdown-preview-engine.port';
 
 const DEFAULT_ENGINE: VfsMarkdownPreviewEngineContract = 'webview';
 const ALLOWED_ENGINES: readonly VfsMarkdownPreviewEngineContract[] = ['rn', 'webview'];
 
-export const VfsMarkdownPreviewEngine: VfsMarkdownPreviewEngineService = {
-    default: (): VfsMarkdownPreviewEngineContract => {
-        return DEFAULT_ENGINE;
-    },
+// nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
+export function createVfsMarkdownPreview(deps: VfsMarkdownPreviewEngineServiceDeps): VfsMarkdownPreviewEngineService {
+    return {
+        default: (): VfsMarkdownPreviewEngineContract => {
+            return DEFAULT_ENGINE;
+        },
 
-    read: async (appUi: UiPrefStore | null | undefined): Promise<VfsMarkdownPreviewEngineContract> => {
-        return Repositories.get().uiPref.readEnumPref(appUi, APP_UI_KEY_VFS_MARKDOWN_PREVIEW_ENGINE, ALLOWED_ENGINES, DEFAULT_ENGINE);
-    },
-};
+        read: async (): Promise<VfsMarkdownPreviewEngineContract> => {
+            return deps.uiPref.readEnumPref(APP_UI_KEY_VFS_MARKDOWN_PREVIEW_ENGINE, ALLOWED_ENGINES, DEFAULT_ENGINE);
+        },
+    };
+}

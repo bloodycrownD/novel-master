@@ -9,9 +9,12 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
+import {fakeServices} from '../test-utils/fake-services';
 
 const mockShowToast = jest.fn();
 const mockPushTemplate = jest.fn();
+const mockPullTemplate = jest.fn(async () => ({ok: true as const, value: undefined}));
+const mockUnifiedToolTurn = jest.fn((): boolean => false);
 
 jest.mock('@react-navigation/native', () => ({
     useFocusEffect: () => undefined,
@@ -20,26 +23,28 @@ jest.mock('@react-navigation/native', () => ({
     createNavigationContainerRef: () => ({current: null}),
 }));
 
-// 推送入口已收进 files 服务（hooks 经 holder 取 core 值）：推送断言落在
+// 推送入口已收进 files 服务（hooks 经登记表现取）：推送断言落在
 // mockPushTemplate 上（断言意图与原 sessions.pushSessionTemplate 一致）。
-jest.mock('@/lib/service/files/impl/files.service', () => ({
-    FilesService: {
-        sessionTemplatePull: jest.fn(async () => ({ok: true as const, value: undefined})),
-        sessionTemplatePush: (...args: unknown[]) => mockPushTemplate(...args),
-        unifiedToolTurnEnabled: jest.fn(() => false),
-    },
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
+fakeServices('files', {
+    sessionTemplatePull: (...args: unknown[]) => mockPullTemplate(...args),
+    sessionTemplatePush: (...args: unknown[]) => mockPushTemplate(...args),
+    unifiedToolTurnEnabled: mockUnifiedToolTurn,
+});
 
-// hook 的 core 服务对象经 RuntimeHolder 现取：vfs 返回与宿主同一形状的 fake。
-const mockRuntime = {
-    vfs: () => ({list, relativePath: (path: string, base: string) => Path.relative(base, path)}),
-    workplace: jest.fn(),
-    sessionKkv: {clearSession: jest.fn(async () => undefined), listKeys: jest.fn(async () => [])},
-};
-
-jest.mock('@/lib/service/runtime-holder', () => ({
-    RuntimeHolder: {get: () => mockRuntime},
+// vfs 三个子 hook 已切登记行：vfsList / vfsEntries 槽用真工厂 + 字面量假 deps
+// （vfs 返回与宿主同一形状的 fake；模板同步断言仍落 files 槽的 mockPushTemplate）。
+fakeServices('vfsList', createVfsListManager({vfs: () => ({list, relativePath: (path: string, base: string) => Path.relative(base, path)}) as never, workplace: () => ({}) as never}));
+fakeServices('vfsEntries', createVfsEntryManager({
+    vfs: () => ({list, relativePath: (path: string, base: string) => Path.relative(base, path)}) as never,
+    workplace: () => ({}) as never,
+    vfsRepo: createVfsRepository({vfs: () => ({list, relativePath: (path: string, base: string) => Path.relative(base, path)}) as never, sessionKkv: {} as never, workplace: () => ({}) as never}),
+    userVfsTurnManager: createUserVfsTurnManager({userVfsTurn: {} as never, projectComposerStatus: {forSession: async () => []} as never, vfs: () => ({list, relativePath: (path: string, base: string) => Path.relative(base, path)}) as never}),
+    userVfsTurn: {} as never,
 }));
+fakeServices('vfsApi', {pickImportBytes: jest.fn(), importBytes: jest.fn(), exportBytes: jest.fn()});
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
@@ -111,13 +116,13 @@ jest.mock('@/ui/dialog/ChoiceDialog', () => ({
     ChoiceDialog: () => null,
 }));
 
-jest.mock('@/lib/repository/impl/vfs-io.repository', () => ({
-    VfsIoRepository: {pickImportBytes: jest.fn(), importBytes: jest.fn(), exportBytes: jest.fn()},
-}));
-
 import {VfsFileManager} from '@/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 import {Path} from '@novel-master/core/common';
+import {createVfsRepository} from '@/lib/repository/vfs/impl/vfs.repository';
+import {createVfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
+import {createVfsEntryManager} from '@/lib/service/vfs/impl/vfs-entry.service';
+import {createUserVfsTurnManager} from '@/lib/service/vfs/impl/user-vfs-turn.service';
 
 const list = jest.fn(async () => ({ok: true as const, value: []}));
 

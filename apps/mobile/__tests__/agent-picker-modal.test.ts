@@ -20,10 +20,11 @@ function mockRuntime() {
             getCurrentAgentId: mockGetCurrentAgentId,
             setCurrentAgentId: mockSetCurrentAgentId,
         },
-        registry: {
+        agentRegistry: {
             listAgentIds: mockListAgentIds,
             get: mockGet,
         },
+        yamlDocumentManager: {exportWithDialog: jest.fn(), importWithDialog: jest.fn()},
     };
 }
 

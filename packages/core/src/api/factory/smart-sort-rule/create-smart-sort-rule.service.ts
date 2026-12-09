@@ -17,7 +17,7 @@ export const SmartSortRuleServiceFactory = {
    *
    * @param conn - Open connection after {@link NovelMasterBootstrap.init}
    */
-    create(conn: TdbcConnection): SmartSortRuleService {
+    create({ conn }: { readonly conn: TdbcConnection }): SmartSortRuleService {
         return new DefaultSmartSortRuleService({
             conn,
             // 事务回调内会用 tx 句柄再调一次本工厂造仓储（多语句写入口包事务），

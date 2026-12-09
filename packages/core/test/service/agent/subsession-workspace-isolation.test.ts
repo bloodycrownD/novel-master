@@ -34,9 +34,9 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import { type AgentDefinition } from "@novel-master/core/model/agent"
-import { AgentTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
+import { createTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
 import {  AgentServiceFactory  } from "@novel-master/core/factory";
-import {  type AgentTurnRuntimePort  } from "../../../src/api/service/agent/impl/run-agent-turn.service.js";
+import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import {  type LlmChatResult  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
 import {  ChatAgentSession  } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { AgentAbortRegistry } from "@/api/model/abort/agent-abort-registry.js";
@@ -163,7 +163,7 @@ function scriptedModel(opts: ScriptedModelOptions): Pick<DefaultModelRequestServ
 }
 
 /** 拦截 vfs 工厂调用，记录每次返回的实例（统一路径模型下无 per-session 装配，观测树共享）。 */
-function makeObservingVfs(real: () => VfsService, log: VfsService[]): AgentTurnRuntimePort["vfs"] {
+function makeObservingVfs(real: () => VfsService, log: VfsService[]): AgentTurnDeps["vfs"] {
     let shared: VfsService | null = null;
     return () => {
         shared ??= real();
@@ -172,7 +172,7 @@ function makeObservingVfs(real: () => VfsService, log: VfsService[]): AgentTurnR
     };
 }
 
-function realEventBus(): AgentTurnRuntimePort["eventBus"] {
+function realEventBus(): AgentTurnDeps["eventBus"] {
     const handlers = new Map<string, Set<(payload: unknown) => void>>();
     return {
         publish: (type: string, payload: unknown) => {
@@ -191,7 +191,7 @@ function realEventBus(): AgentTurnRuntimePort["eventBus"] {
         unsubscribe: (type: string, handler: (payload: unknown) => void) => {
             handlers.get(type)?.delete(handler);
         },
-    } as AgentTurnRuntimePort["eventBus"];
+    } as unknown as AgentTurnDeps["eventBus"];
 }
 
 function makeRuntime(
@@ -199,11 +199,11 @@ function makeRuntime(
     args: {
         readonly modelRequests: Pick<DefaultModelRequestService, "request">;
         readonly abortRegistry: AgentAbortRegistry;
-        readonly vfsOverride?: AgentTurnRuntimePort["vfs"];
-        readonly workplaceOverride?: AgentTurnRuntimePort["workplace"];
+        readonly vfsOverride?: AgentTurnDeps["vfs"];
+        readonly workplaceOverride?: AgentTurnDeps["workplace"];
     }
-): AgentTurnRuntimePort {
-    const registry = AgentServiceFactory.createRegistry(ctx.conn, ctx.state);
+): AgentTurnDeps {
+    const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
     // 统一路径模型（变更点 12）：runtime 端口收敛为单一 vfs() 工厂；主/子装配共享
     // 同一棵树（无 per-session 分派），缓存单实例供「树共享」观测。
     const sharedVfs = ctx.sessionVfs("", "");
@@ -215,7 +215,7 @@ function makeRuntime(
         },
         agentRegistry: registry,
         abortRegistry: args.abortRegistry,
-        messages: ctx.messages as AgentTurnRuntimePort["messages"],
+        messages: ctx.messages as unknown as AgentTurnDeps["messages"],
         messageCheckpoint: ctx.messageCheckpoint,
         modelRequests: args.modelRequests,
         savedModelRepo: {
@@ -235,7 +235,7 @@ function makeRuntime(
                     generation: { sampling: { enabled: false }, thinkingLevel: "off" },
                 },
             }),
-        } as AgentTurnRuntimePort["savedModelRepo"],
+        } as unknown as AgentTurnDeps["savedModelRepo"],
         providerRepo: {
             findById: async () => ({
                 id: "test-provider",
@@ -247,8 +247,8 @@ function makeRuntime(
             }),
         },
         eventBus: ctx.sessionKkv as unknown as never,
-        compactionConditionEvaluator: undefined as unknown as AgentTurnRuntimePort["compactionConditionEvaluator"],
-        eventOrchestrator: undefined as unknown as AgentTurnRuntimePort["eventOrchestrator"],
+        compactionConditionEvaluator: undefined as unknown as AgentTurnDeps["compactionConditionEvaluator"],
+        eventOrchestrator: undefined as unknown as AgentTurnDeps["eventOrchestrator"],
         sessionKkv: ctx.sessionKkv,
         vfs: args.vfsOverride ?? (() => sharedVfs),
         workplace:
@@ -263,13 +263,13 @@ function makeRuntime(
                             rows: [],
                             displayByPath: new Map(),
                         }),
-                } as ReturnType<AgentTurnRuntimePort["workplace"]>)),
+                } as unknown as ReturnType<AgentTurnDeps["workplace"]>)),
         sessions: sessionManagerFor(ctx),
     };
 }
 
 async function ensureDefaultAgentModel(ctx: ReturnType<typeof getNovelMasterTestContext>): Promise<void> {
-    const registry = AgentServiceFactory.createRegistry(ctx.conn, ctx.state);
+    const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
     await registry.upsert("test-default-agent", {
         name: "测试默认 Agent",
         prompts: { persist: [], dynamic: [] },
@@ -278,12 +278,12 @@ async function ensureDefaultAgentModel(ctx: ReturnType<typeof getNovelMasterTest
 }
 
 async function seedChildAgent(ctx: ReturnType<typeof getNovelMasterTestContext>, def: AgentDefinition = childAgentDef): Promise<void> {
-    const registry = AgentServiceFactory.createRegistry(ctx.conn, ctx.state);
+    const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
     await registry.upsert(def.name, def);
 }
 
 /** 包一层 sessions.createSubSession 捕获每个 childSessionId。 */
-function captureChildSessions(runtime: AgentTurnRuntimePort, sink: string[]): void {
+function captureChildSessions(runtime: AgentTurnDeps, sink: string[]): void {
     const ctx = getNovelMasterTestContext();
     const sessionsManager = sessionManagerFor(ctx);
     const originalCreateSubSession = sessionsManager.createSubSession.bind(sessionsManager);
@@ -300,7 +300,7 @@ function captureChildSessions(runtime: AgentTurnRuntimePort, sink: string[]): vo
             }
             return Reflect.get(target, prop, receiver);
         },
-    }) as AgentTurnRuntimePort["sessions"];
+    }) as unknown as AgentTurnDeps["sessions"];
 }
 
 /** 从 session 消息里提取全部 tool_result 文本，供共享工作区读回断言。 */
@@ -389,7 +389,7 @@ describe("T-SS-1：createSubSession 不初始化任何工作区", () => {
 
 describe("T-SS-2：ChatAgentSession 工作区 / KKV 归属语义", () => {
     it("主 session：workplaceScopeSessionId 与 kkvScopeSessionId 都等于 sessionId（默认值）", () => {
-        const messages = {} as AgentTurnRuntimePort["messages"];
+        const messages = {} as unknown as AgentTurnDeps["messages"];
         const session = new ChatAgentSession(messages, "sess-main");
         assert.equal(session.sessionId, "sess-main");
         assert.equal(session.workplaceScopeSessionId, "sess-main");
@@ -397,7 +397,7 @@ describe("T-SS-2：ChatAgentSession 工作区 / KKV 归属语义", () => {
     });
 
     it("子 session：workplaceScopeSessionId 指向父，kkvScopeSessionId 恒等自身", () => {
-        const messages = {} as AgentTurnRuntimePort["messages"];
+        const messages = {} as unknown as AgentTurnDeps["messages"];
         // runChildAgent 装配形态：new ChatAgentSession(messages, childSessionId, parentSessionId)
         // 第三位 = 工作区归属（父）；第四位 kkvScopeSessionId 走默认值 = 自身。
         const session = new ChatAgentSession(messages, "child-sess", "parent-sess");
@@ -443,7 +443,7 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配共享单树 + 共享读写", () 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        unwrap(await AgentTurnService.run(runtime, { projectId: project.id, sessionId: parent.id }, "派生子代理", { stream: false, onStream: () => {} }));
+        unwrap(await createTurnService(runtime).run( { projectId: project.id, sessionId: parent.id }, "派生子代理", { stream: false, onStream: () => {} }));
 
         assert.ok(childIds.length === 1, "应只创建 1 个子 session");
         // 统一路径模型（变更点 12）：vfs 工厂无 per-session 入参，主装配 + 子装配
@@ -487,7 +487,7 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配共享单树 + 共享读写", () 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        unwrap(await AgentTurnService.run(runtime, { projectId: project.id, sessionId: parent.id }, "派生子代理写文件", { stream: false, onStream: () => {} }));
+        unwrap(await createTurnService(runtime).run( { projectId: project.id, sessionId: parent.id }, "派生子代理写文件", { stream: false, onStream: () => {} }));
 
         assert.ok(childIds.length === 1, "应创建 1 个子 session");
         const childId = childIds[0]!;
@@ -531,7 +531,7 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配共享单树 + 共享读写", () 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        unwrap(await AgentTurnService.run(runtime, { projectId: project.id, sessionId: parent.id }, "派生子代理写后读", { stream: false, onStream: () => {} }));
+        unwrap(await createTurnService(runtime).run( { projectId: project.id, sessionId: parent.id }, "派生子代理写后读", { stream: false, onStream: () => {} }));
 
         // 子 agent read/write 走同一父工作区视图：read 的 tool_result 应含刚写的内容。
         const childId = childIds[0]!;
@@ -595,7 +595,7 @@ describe("T-SS-6：子 agent VFS 变更通知（vfsMutated 标志）", () => {
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        unwrap(await AgentTurnService.run(runtime, { projectId: project.id, sessionId: parent.id }, "派生子代理", { stream: false, onStream: () => {} }));
+        unwrap(await createTurnService(runtime).run( { projectId: project.id, sessionId: parent.id }, "派生子代理", { stream: false, onStream: () => {} }));
 
         const childId = childIds[0]!;
 
@@ -663,7 +663,7 @@ describe("T-SS-7：子会话首次装配 workplace 的 KKV 快照隔离", () => 
                             ],
                             displayByPath: new Map([[`${parentRoot}/outline.md`, "full"]]),
                         }),
-                } as ReturnType<AgentTurnRuntimePort["workplace"]>),
+                } as unknown as ReturnType<AgentTurnDeps["workplace"]>),
         });
         captureChildSessions(runtime, childIds);
         runtime.eventBus = realEventBus();
@@ -671,7 +671,7 @@ describe("T-SS-7：子会话首次装配 workplace 的 KKV 快照隔离", () => 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        unwrap(await AgentTurnService.run(runtime, { projectId: project.id, sessionId: parent.id }, "派生子代理装配工作区", { stream: false, onStream: () => {} }));
+        unwrap(await createTurnService(runtime).run( { projectId: project.id, sessionId: parent.id }, "派生子代理装配工作区", { stream: false, onStream: () => {} }));
 
         assert.ok(childIds.length === 1, "应创建 1 个子 session");
         const childId = childIds[0]!;
@@ -705,7 +705,7 @@ describe("T-SS-7：子会话首次装配 workplace 的 KKV 快照隔离", () => 
 
 describe("T-SS-8：嵌套 / 多子 session 共享父工作区", () => {
     it("装配层：父子孙三层 workplaceScopeSessionId 都指向根父；kkvScopeSessionId 各自等于自身", () => {
-        const messages = {} as AgentTurnRuntimePort["messages"];
+        const messages = {} as unknown as AgentTurnDeps["messages"];
         // runChildAgent 装配：主 session 归属自身；子 session 传 parentSessionId（根父）；
         // 递归装配孙 session 时透传同一 parentSessionId（根父），不指向中间子会话。
         const parentSession = new ChatAgentSession(messages, "root", "root");
@@ -756,7 +756,7 @@ describe("T-SS-8：嵌套 / 多子 session 共享父工作区", () => {
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        unwrap(await AgentTurnService.run(runtime, { projectId: project.id, sessionId: parent.id }, "连派两个子代理", { stream: false, onStream: () => {} }));
+        unwrap(await createTurnService(runtime).run( { projectId: project.id, sessionId: parent.id }, "连派两个子代理", { stream: false, onStream: () => {} }));
 
         assert.equal(childIds.length, 2, "应创建 2 个兄弟子 session");
         const [childA, childB] = childIds;

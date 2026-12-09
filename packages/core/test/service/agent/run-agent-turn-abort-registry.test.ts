@@ -17,9 +17,13 @@ import {  describe, it  } from "node:test";
 
 import { TextBlocks } from "@novel-master/core/model/chat";
 import { type AgentDefinition } from "@novel-master/core/model/agent"
-import { AgentTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
+import { createTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
+import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import {  AgentServiceFactory  } from "@novel-master/core/factory";
-import {  type AgentTurnRuntimePort  } from "../../../src/api/service/agent/impl/run-agent-turn.service.js";
+import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
+
+/** fixture 的可变形态：makeRuntime 构造占位、用例内对 sessions/eventBus 等字段二次赋值替换的既有写法（AgentTurnDeps 成员全 readonly）。 */
+type MutableAgentTurnDeps = { -readonly [K in keyof AgentTurnDeps]: AgentTurnDeps[K] };
 import {  type LlmChatResult, type LlmStreamEvent  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
@@ -104,7 +108,7 @@ function countingStreamRegistry(): {
  * 真正读 KKV / 解析技能目录的 IO 点，「停在这里 ⇒ effectiveSkills 调 0 次」
  * 才是有牙齿的断言。
  */
-function gatedSkills(opts: { readonly onEnter: () => void; readonly gate: Promise<void> }): { readonly factory: AgentTurnRuntimePort["skills"]; readonly calls: () => number } {
+function gatedSkills(opts: { readonly onEnter: () => void; readonly gate: Promise<void> }): { readonly factory: AgentTurnDeps["skills"]; readonly calls: () => number } {
     let calls = 0;
     return {
         factory: () =>
@@ -116,7 +120,7 @@ function gatedSkills(opts: { readonly onEnter: () => void; readonly gate: Promis
                     await opts.gate;
                     return Result.ok([]) as never;
                 },
-            } as unknown as ReturnType<NonNullable<AgentTurnRuntimePort["skills"]>>),
+            } as unknown as ReturnType<NonNullable<AgentTurnDeps["skills"]>>),
         calls: () => calls,
     };
 }
@@ -190,17 +194,16 @@ function makeRuntime(
         readonly modelRequests: Pick<DefaultModelRequestService, "request">;
         readonly abortRegistry: AgentAbortRegistry;
     }
-): AgentTurnRuntimePort {
-    const registry = AgentServiceFactory.createRegistry(ctx.conn, ctx.state);
+): MutableAgentTurnDeps {
+    const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
     return {
         state: {
             getCurrentAgentId: () => ctx.state.getCurrentAgentId(),
             getCurrentModelId: async () => Result.ok(TEST_SAVED_MODEL_ID),
-            getSubagentNames: async () => [],
         },
         agentRegistry: registry,
         agentAbortRegistry: args.abortRegistry,
-        messages: ctx.messages as AgentTurnRuntimePort["messages"],
+        messages: ctx.messages as unknown as AgentTurnDeps["messages"],
         messageCheckpoint: ctx.messageCheckpoint,
         modelRequests: args.modelRequests,
         savedModelRepo: {
@@ -220,7 +223,7 @@ function makeRuntime(
                         generation: { sampling: { enabled: false }, thinkingLevel: "off" },
                     },
                 }),
-        } as AgentTurnRuntimePort["savedModelRepo"],
+        } as unknown as AgentTurnDeps["savedModelRepo"],
         providerRepo: {
             findById: async () => ({
                 id: "test-provider",
@@ -230,10 +233,9 @@ function makeRuntime(
                 authToken: "",
                 createdAt: 0,
             }),
-        },
+        } as unknown as AgentTurnDeps["providerRepo"],
         eventBus: ctx.sessionKkv as unknown as never, // 占位，下方真 eventOrchestrator 用
-        compactionConditionEvaluator: undefined as unknown as AgentTurnRuntimePort["compactionConditionEvaluator"],
-        eventOrchestrator: undefined as unknown as AgentTurnRuntimePort["eventOrchestrator"],
+        compactionConditionEvaluator: undefined as unknown as AgentTurnDeps["compactionConditionEvaluator"],
         sessionKkv: ctx.sessionKkv,
         // 统一路径模型（变更点 12）：runtime 端口收敛为单一 vfs() 工厂（单树服务）。
         vfs: () => ctx.sessionVfs("", ""),
@@ -246,13 +248,13 @@ function makeRuntime(
                     rows: [],
                     displayByPath: new Map(),
                 }),
-            } as ReturnType<AgentTurnRuntimePort["workplace"]>),
+            } as unknown as ReturnType<AgentTurnDeps["workplace"]>),
         sessions: sessionManagerFor(ctx),
     };
 }
 
 /** 装配一个 real eventBus（runChildAgent publishRunLifecycle=true 会发事件）。 */
-function realEventBus(): AgentTurnRuntimePort["eventBus"] {
+function realEventBus(): AgentTurnDeps["eventBus"] {
     // 借用 core 的 SimpleEventBus；这里通过动态 require 避免顶部 import 类型循环。
     // 直接 new 一个最小 event bus 实现。
     const handlers = new Map<string, Set<(payload: unknown) => void>>();
@@ -278,7 +280,7 @@ function realEventBus(): AgentTurnRuntimePort["eventBus"] {
         unsubscribe: (type: string, handler: (payload: unknown) => void) => {
             handlers.get(type)?.delete(handler);
         },
-    } as AgentTurnRuntimePort["eventBus"];
+    } as unknown as AgentTurnDeps["eventBus"];
 }
 
 /**
@@ -286,7 +288,7 @@ function realEventBus(): AgentTurnRuntimePort["eventBus"] {
  * getCurrentModelId 回退 savedModelId，必须 agent def 或 session config 带 model）。
  */
 async function ensureDefaultAgentModel(ctx: ReturnType<typeof getNovelMasterTestContext>): Promise<void> {
-    const registry = AgentServiceFactory.createRegistry(ctx.conn, ctx.state);
+    const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
     await registry.upsert("test-default-agent", {
         name: "测试默认 Agent",
         prompts: { persist: [], dynamic: [] },
@@ -296,7 +298,7 @@ async function ensureDefaultAgentModel(ctx: ReturnType<typeof getNovelMasterTest
 
 /** 注册子代理 def 到 registry（mode=subagent，确保可被 task 工具调用）。 */
 async function seedChildAgent(ctx: ReturnType<typeof getNovelMasterTestContext>): Promise<void> {
-    const registry = AgentServiceFactory.createRegistry(ctx.conn, ctx.state);
+    const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
     await registry.upsert("child-worker", childAgentDef);
 }
 
@@ -307,7 +309,7 @@ type RunEvent = {
 };
 
 type RunEvents = {
-    readonly bus: AgentTurnRuntimePort["eventBus"];
+    readonly bus: AgentTurnDeps["eventBus"];
     readonly all: RunEvent[];
     started(): RunEvent[];
     finished(): RunEvent[];
@@ -385,13 +387,13 @@ describe("runChildAgent abort registry 注册 / 父级联（T-R2 / T-A4）", () 
                 }
                 return Reflect.get(target, prop, receiver);
             },
-        }) as AgentTurnRuntimePort["sessions"];
+        }) as unknown as AgentTurnDeps["sessions"];
         runtime.eventBus = realEventBus();
 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        unwrap(await AgentTurnService.run(runtime, { projectId: project.id, sessionId: session.id }, "请派生子代理完成任务", { stream: false, onStream: () => {} }));
+        unwrap(await createTurnService(runtime).run( { projectId: project.id, sessionId: session.id }, "请派生子代理完成任务", { stream: false, onStream: () => {} }));
 
         // run 结束后所有 controller 反注册。
         assert.ok(capturedChildSessionId != null, "应捕获到 childSessionId");
@@ -463,14 +465,14 @@ describe("runChildAgent abort registry 注册 / 父级联（T-R2 / T-A4）", () 
                 }
                 return Reflect.get(target, prop, receiver);
             },
-        }) as AgentTurnRuntimePort["sessions"];
+        }) as unknown as AgentTurnDeps["sessions"];
         runtime.eventBus = realEventBus();
 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
         const onStreamEvents: LlmStreamEvent[] = [];
-        const result = unwrap(await AgentTurnService.run(runtime, { projectId: project.id, sessionId: session.id }, "请派生子代理完成任务", { stream: false, onStream: (e) => onStreamEvents.push(e) }));
+        const result = unwrap(await createTurnService(runtime).run( { projectId: project.id, sessionId: session.id }, "请派生子代理完成任务", { stream: false, onStream: (e) => onStreamEvents.push(e) }));
 
         // 父级 abort 直接中断了主 run（registry.abort(parentSessionId) → internalController.abort
         // → 主 runner 检测 signal.aborted → stopReason=cancelled）。这证明 registry 到主 run 的
@@ -552,12 +554,12 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
                 }
                 return Reflect.get(target, prop, receiver);
             },
-        }) as AgentTurnRuntimePort["messageCheckpoint"];
+        }) as unknown as AgentTurnDeps["messageCheckpoint"];
 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const runPromise = AgentTurnService.run(runtime, { projectId: project.id, sessionId: session.id }, "前奏期间按停止", { stream: false, onStream: () => {} });
+        const runPromise = createTurnService(runtime).run( { projectId: project.id, sessionId: session.id }, "前奏期间按停止", { stream: false, onStream: () => {} });
 
         await entered;
         // 关键不变量（注册前移）：run 被受理即算在途——前奏期间 stopRun 必须能找到
@@ -589,7 +591,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         const ctx = getNovelMasterTestContext();
         // workplace 开启的默认 agent（ensureDefaultAgentModel 的定义不带 workplace
         // 块，assemble 会短路——这里就地 upsert 一份带块的）。
-        const registry = AgentServiceFactory.createRegistry(ctx.conn, ctx.state);
+        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
         await registry.upsert("test-default-agent", {
             name: "测试默认 Agent",
             prompts: { persist: [], dynamic: [], workplace: "【工作区】" },
@@ -656,7 +658,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const runPromise = AgentTurnService.run(runtime, { projectId: project.id, sessionId: session.id }, "组装期间按停止", { stream: false, onStream: () => {} });
+        const runPromise = createTurnService(runtime).run( { projectId: project.id, sessionId: session.id }, "组装期间按停止", { stream: false, onStream: () => {} });
 
         await entered;
         assert.equal(abortRegistry.has(session.id), true, "runner 期（组装中）必须判活为真");
@@ -710,13 +712,13 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
                 }
                 return Reflect.get(target, prop, receiver);
             },
-        }) as AgentTurnRuntimePort["messageCheckpoint"];
+        }) as unknown as AgentTurnDeps["messageCheckpoint"];
 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
         // 入口就带一个已 aborted 的 caller signal（等价于「受理瞬间用户已按停止」）。
-        const result = unwrap(await AgentTurnService.run(runtime, { projectId: project.id, sessionId: session.id }, "入口就按了停止", { stream: false, scope: AbortScopeFactory.create({ signal: AbortSignal.abort() }) }));
+        const result = unwrap(await createTurnService(runtime).run( { projectId: project.id, sessionId: session.id }, "入口就按了停止", { stream: false, scope: AbortScopeFactory.create({ signal: AbortSignal.abort() }) }));
 
         assert.equal(result.stopReason, "cancelled", "入口已 aborted 必须由检查点⓪兑现为 cancelled");
         assert.equal(backfillCalls, 0, "⓪ 必须在 backfill 之前兑现（backfill 是前奏第一站、大会话秒级）");
@@ -784,7 +786,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
                 }
                 return Reflect.get(target, prop, receiver);
             },
-        }) as AgentTurnRuntimePort["agentRegistry"];
+        }) as unknown as AgentTurnDeps["agentRegistry"];
 
         // skills 观测：③命中时 effectiveSkills 必须**一次都没被调**。门用
         // 「永不 resolve」的 promise：万一真被调到了，runPromise 永不 settle、
@@ -798,7 +800,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const runPromise = AgentTurnService.run(runtime, { projectId: project.id, sessionId: session.id }, "前奏尾段按停止", { stream: false, onStream: () => {} });
+        const runPromise = createTurnService(runtime).run( { projectId: project.id, sessionId: session.id }, "前奏尾段按停止", { stream: false, onStream: () => {} });
 
         await entered;
         // 前奏尾段仍在途时送达停止（真机 2026-09-30 场景：15 次点按全落在这窗口）。
@@ -869,7 +871,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const runPromise = AgentTurnService.run(runtime, { projectId: project.id, sessionId: session.id }, "技能预算期间按停止", { stream: false, onStream: () => {} });
+        const runPromise = createTurnService(runtime).run( { projectId: project.id, sessionId: session.id }, "技能预算期间按停止", { stream: false, onStream: () => {} });
 
         await entered;
         abortRegistry.abort(session.id);
@@ -948,9 +950,9 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
             return out;
         };
 
-        let result: Awaited<ReturnType<typeof AgentTurnService.run>>;
+        let result: AgentRunResult;
         try {
-            result = unwrap(await AgentTurnService.run(runtime, { projectId: project.id, sessionId: session.id }, "backfill 中途按停止", { stream: false }));
+            result = unwrap(await createTurnService(runtime).run( { projectId: project.id, sessionId: session.id }, "backfill 中途按停止", { stream: false }));
         } finally {
             holder.findLastCheckpointedMessageId = originalLookup;
         }
@@ -1010,7 +1012,7 @@ describe("流式超时收敛后的 registry 自愈（T-T6 / llm-stream-timeout�
 
         // 错误通道迁移四期：run 内已知失败沿 Result.err 回传（不再 reject）
         await rejectsErr(
-            () => AgentTurnService.run(runtime, { projectId: project.id, sessionId: session.id }, "第一次会超时", { stream: false, onStream: () => {} }),
+            () => createTurnService(runtime).run( { projectId: project.id, sessionId: session.id }, "第一次会超时", { stream: false, onStream: () => {} }),
             (e) => {
                 assert.ok(AppErrorOps.is(e, "PROVIDER_STREAM_TIMEOUT") && (e as { details?: { phase?: string } }).details?.phase === "idle");
             }
@@ -1022,7 +1024,7 @@ describe("流式超时收敛后的 registry 自愈（T-T6 / llm-stream-timeout�
         assert.equal(abortRegistry.has(session.id), false, "超时收敛后 sessionId 应从 registry 反注册");
 
         // 同会话立即再发：正常完成（startRun 门禁放行）
-        const result = unwrap(await AgentTurnService.run(runtime, { projectId: project.id, sessionId: session.id }, "同会话再发", { stream: false, onStream: () => {} }));
+        const result = unwrap(await createTurnService(runtime).run( { projectId: project.id, sessionId: session.id }, "同会话再发", { stream: false, onStream: () => {} }));
         assert.equal(result.stopReason, "completed");
         assert.equal(calls, 2);
         assert.equal(abortRegistry.has(session.id), false, "第二次 run 结束后 sessionId 应再次反注册");
@@ -1079,12 +1081,12 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
                 }
                 return Reflect.get(target, prop, receiver);
             },
-        }) as AgentTurnRuntimePort["agentRegistry"];
+        }) as unknown as AgentTurnDeps["agentRegistry"];
 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const runPromise = AgentTurnService.run(runtime, { projectId: project.id, sessionId: session.id }, "前奏尾段按停止", { stream: false });
+        const runPromise = createTurnService(runtime).run( { projectId: project.id, sessionId: session.id }, "前奏尾段按停止", { stream: false });
         await entered;
         abortRegistry.abort(session.id);
         releaseList();
@@ -1143,12 +1145,12 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
                 }
                 return Reflect.get(target, prop, receiver);
             },
-        }) as AgentTurnRuntimePort["messageCheckpoint"];
+        }) as unknown as AgentTurnDeps["messageCheckpoint"];
 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const runPromise = AgentTurnService.run(runtime, { projectId: project.id, sessionId: session.id }, "前奏中段按停止", { stream: false });
+        const runPromise = createTurnService(runtime).run( { projectId: project.id, sessionId: session.id }, "前奏中段按停止", { stream: false });
         await entered;
         abortRegistry.abort(session.id);
         releaseCapture();
@@ -1191,14 +1193,14 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
                 }
                 return Reflect.get(target, prop, receiver);
             },
-        }) as AgentTurnRuntimePort["messageCheckpoint"];
+        }) as unknown as AgentTurnDeps["messageCheckpoint"];
 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
         let onRunFailedCalls = 0;
         await assert.rejects(
-            AgentTurnService.run(runtime, { projectId: project.id, sessionId: session.id }, "前奏炸", {
+            createTurnService(runtime).run( { projectId: project.id, sessionId: session.id }, "前奏炸", {
                 stream: false,
                 onRunFailed: () => {
                     onRunFailedCalls += 1;
@@ -1243,7 +1245,7 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
 
         let onRunFailedCalls = 0;
         await assert.rejects(
-            AgentTurnService.run(runtime, { projectId: project.id, sessionId: session.id }, "跑起来再炸", {
+            createTurnService(runtime).run( { projectId: project.id, sessionId: session.id }, "跑起来再炸", {
                 stream: false,
                 onRunFailed: () => {
                     onRunFailedCalls += 1;
@@ -1286,12 +1288,12 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
             findById: async () => {
                 throw new Error("savedModel 不存在");
             },
-        } as unknown as AgentTurnRuntimePort["savedModelRepo"];
+        } as unknown as AgentTurnDeps["savedModelRepo"];
 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        await assert.rejects(AgentTurnService.run(runtime, { projectId: project.id, sessionId: session.id }, "模型查不到", { stream: false }), /savedModel 不存在/);
+        await assert.rejects(createTurnService(runtime).run( { projectId: project.id, sessionId: session.id }, "模型查不到", { stream: false }), /savedModel 不存在/);
 
         assert.equal(events.started().length, 0, "STARTED 已下移到主 try 紧前：这条窗口抛错不得再发 STARTED");
         assert.equal(events.failed().length, 1, "由入口壳补恰好一条 FAILED('')，终态不缺位");
@@ -1325,7 +1327,7 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
    * 为什么不能直接卡第 N 次调用：主 run 与子 run 共用同一个 registry 实例，
    * 调用序号会随 resolve 路径漂移。这里用「子会话已创建」这个确定的事实做闸。
    */
-    function gateChildList(runtime: AgentTurnRuntimePort, childSeen: () => boolean) {
+    function gateChildList(runtime: MutableAgentTurnDeps, childSeen: () => boolean) {
         let release!: () => void;
         const gate = new Promise<void>((resolve) => {
             release = resolve;
@@ -1348,7 +1350,7 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
                 }
                 return Reflect.get(target, prop, receiver);
             },
-        }) as AgentTurnRuntimePort["agentRegistry"];
+        }) as unknown as AgentTurnDeps["agentRegistry"];
         return { entered, release };
     }
 
@@ -1400,14 +1402,14 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
                 }
                 return Reflect.get(target, prop, receiver);
             },
-        }) as AgentTurnRuntimePort["sessions"];
+        }) as unknown as AgentTurnDeps["sessions"];
 
         const gate = gateChildList(runtime, () => childSessionCreated);
 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const runPromise = AgentTurnService.run(runtime, { projectId: project.id, sessionId: session.id }, "派生子代理并在中途停止", { stream: false });
+        const runPromise = createTurnService(runtime).run( { projectId: project.id, sessionId: session.id }, "派生子代理并在中途停止", { stream: false });
 
         // 等到子 run 卡在自己的 list 上。
         await gate.entered;
@@ -1509,12 +1511,12 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
                 }
                 return Reflect.get(target, prop, receiver);
             },
-        }) as AgentTurnRuntimePort["sessions"];
+        }) as unknown as AgentTurnDeps["sessions"];
 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const result = unwrap(await AgentTurnService.run(runtime, { projectId: project.id, sessionId: session.id }, "派生子代理并立即停止", { stream: false }));
+        const result = unwrap(await createTurnService(runtime).run( { projectId: project.id, sessionId: session.id }, "派生子代理并立即停止", { stream: false }));
 
         assert.equal(result.stopReason, "cancelled", "停的是父会话，父 run 收敛为 cancelled");
         assert.equal(modelCalls, 1, "父 run 被取消后不再发第二次模型请求");

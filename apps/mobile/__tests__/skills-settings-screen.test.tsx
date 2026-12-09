@@ -32,17 +32,18 @@ jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]
 /** listSkills 返回的是 Outcome（不是 Result）：成功分支带 kind: 'completed'。 */
 const completed = <T,>(value: T) => ({kind: 'completed' as const, value});
 
-jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({skills: {
-        projects: {list: (...args: unknown[]) => mockListProjects(...args)},
-        service: () => ({
-            listSkills: (...args: unknown[]) => mockListSkills(...args),
-            deleteSkill: (...args: unknown[]) => mockDeleteSkill(...args),
-            setDisabled: (...args: unknown[]) => mockSetDisabled(...args),
-        }),
-        exportZip: (...args: unknown[]) => mockExportZip(...args),
-    }})},
-}));
+// 屏幕已切登记表取件（spec §10.4）：Services.get 接 fake-services 槽，skills 槽承接树内取用。
+jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
+import {fakeServices} from '../test-utils/fake-services';
+fakeServices('skills', {
+    projects: {list: (...args: unknown[]) => mockListProjects(...args)},
+    service: () => ({
+        listSkills: (...args: unknown[]) => mockListSkills(...args),
+        deleteSkill: (...args: unknown[]) => mockDeleteSkill(...args),
+        setDisabled: (...args: unknown[]) => mockSetDisabled(...args),
+    }),
+    exportZip: (...args: unknown[]) => mockExportZip(...args),
+});
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ddd', borderLight: '#eee', primary: '#007aff', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12, tabBarBackground: '#fff', surfaceVariant: '#eee', primaryContainer: '#dde8ff', onPrimaryContainer: '#123', errorContainer: '#fdd', onErrorContainer: '#900', onSurfaceVariant: '#345'};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));

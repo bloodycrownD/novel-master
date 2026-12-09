@@ -8,6 +8,7 @@
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
+import {fakeServices} from '../test-utils/fake-services';
 import TestRenderer, {act} from 'react-test-renderer';
 
 const mockShowToast = jest.fn();
@@ -20,25 +21,30 @@ jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-// hook 的 core 服务对象（vfs / workplace / vfsIo）经 RuntimeHolder 现取：
-// vfs/workplace 返回同一批 fake（listDir / 断言不变），vfsIo 走仓库替身。
-const mockRuntime = {
-    vfs: () => fakeVfs,
-    vfsIo: () => ({}) as Record<string, never>,
-    workplace: () => fakeWorkplace,
-};
-
-jest.mock('@/lib/service/runtime-holder', () => ({
-    RuntimeHolder: {get: () => mockRuntime},
+// vfs 三个子 hook 已切登记行：vfsApi 槽的 exportBytes 是断言替身；vfsList /
+// vfsEntries 槽用真工厂 + 字面量假 deps（vfs/workplace 返回同一批 fake，
+// listDir 断言不变）。
+const mockExportBytes = jest.fn();
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+fakeServices('files', {unifiedToolTurnEnabled: () => false});
+fakeServices('vfsApi', {pickImportBytes: jest.fn(), importBytes: jest.fn(), exportBytes: mockExportBytes});
+fakeServices('vfsList', createVfsListManager({vfs: () => fakeVfs as never, workplace: () => fakeWorkplace as never}));
+fakeServices('vfsEntries', createVfsEntryManager({
+    vfs: () => fakeVfs as never,
+    workplace: () => fakeWorkplace as never,
+    vfsRepo: createVfsRepository({vfs: () => fakeVfs as never, sessionKkv: {} as never, workplace: () => fakeWorkplace as never}),
+    userVfsTurnManager: createUserVfsTurnManager({userVfsTurn: {} as never, projectComposerStatus: {forSession: async () => []} as never, vfs: () => fakeVfs as never}),
+    userVfsTurn: {} as never,
 }));
 
-jest.mock('@/lib/repository/impl/vfs-io.repository', () => ({
-    VfsIoRepository: {pickImportBytes: jest.fn(), importBytes: jest.fn(), exportBytes: jest.fn()},
-}));
-
-import {VfsIoRepository} from '@/lib/repository/impl/vfs-io.repository';
 import {Result} from '@novel-master/core/common';
 import {Path} from '@novel-master/core/common';
+import {createVfsRepository} from '@/lib/repository/vfs/impl/vfs.repository';
+import {createVfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
+import {createVfsEntryManager} from '@/lib/service/vfs/impl/vfs-entry.service';
+import {createUserVfsTurnManager} from '@/lib/service/vfs/impl/user-vfs-turn.service';
 import {useVfsFileManager, type VfsFileManagerController} from '@/lib/hooks/vfs/useVfsFileManager';
 
 /** 带 workplace 的 reload 行（WorkplaceDirEntry 形状：目录行 + 文件行）。 */
@@ -50,14 +56,14 @@ const listDirRows: {kind: 'dir' | 'file'; path: string; mtimeMs: number; rule?: 
 
 const fakeVfs = {list: jest.fn(async () => ({ok: true as const, value: []})), relativePath: (path: string, base: string) => Path.relative(base, path)};
 // relativePath 参照点 = 服务 rootPath；本套件 rootPath 固定 '/'。
-const fakeWorkplace = {listDir: jest.fn(async () => ({ok: true as const, value: listDirRows})), relativePath: (path: string) => Path.relative('/', path)};
+const fakeWorkplace = {rootPath: '/', listDir: jest.fn(async () => ({ok: true as const, value: listDirRows})), relativePath: (path: string) => Path.relative('/', path)};
 
 function flushPromises(): Promise<void> {
     return new Promise(resolve => setImmediate(resolve));
 }
 
-/** exportBytes 的 jest 替身引用（jest.mock 工厂里是 jest.fn()，类型上仍是 port 函数）。 */
-const exportBytesMock = VfsIoRepository.exportBytes as jest.MockedFunction<typeof VfsIoRepository.exportBytes>;
+/** exportBytes 的 jest 替身引用（vfsApi 槽的 jest.fn）。 */
+const exportBytesMock = mockExportBytes as jest.MockedFunction<typeof mockExportBytes>;
 
 describe('MEXP：多选态「更多 → 导出」分流', () => {
     let tree: TestRenderer.ReactTestRenderer | undefined;

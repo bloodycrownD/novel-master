@@ -77,8 +77,9 @@ export interface ProvidersService {
     readonly modelLabelText: (savedModelId: string) => Promise<string>;
 }
 
+/** 登记行 providers 的依赖：成员名 = 登记表条目名（spec §2.2，撞名的 core 条目加 core 前缀），方法体经 deps.X 懒解析现取。 */
 export interface ProvidersServiceDeps {
-    readonly providers: ProviderService;
+    readonly coreProviders: ProviderService;
     readonly providerModels: ProviderModelService;
     readonly state: PersistentState;
     readonly savedModelRepo: ProviderServiceBundle['savedModelRepo'];

@@ -13,7 +13,7 @@ jest.mock('@react-native-documents/picker', () => ({
 }));
 
 import {pick} from '@react-native-documents/picker';
-import {DocumentPick} from '@/lib/repository/impl/document-io.repository';
+import {DocumentPick} from '@/lib/repository/document-io/impl/document-io.repository';
 import {AppToast} from '@/lib/app-toast'
 
 const pickMock = pick as unknown as jest.Mock;

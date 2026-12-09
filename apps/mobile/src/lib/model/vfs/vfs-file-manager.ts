@@ -5,7 +5,7 @@
 import {type SetDirRuleInput} from '@novel-master/core/model/workplace';
 import {type MappedVfsRow} from '@/lib/model/vfs/vfs-row';
 import {type VfsBatchState} from '@/lib/model/vfs/vfs-batch';
-import {type VfsServiceHandle, type WorkplaceHandle} from '@/lib/service/files/port/files.port';
+import {type VfsServiceHandle, type WorkplaceHandle} from '@/lib/service/files';
 
 /** 命名弹窗（新建文件 / 新建目录 / 重命名）的状态：由 ui/dialog/TextInputDialog 渲染（VfsFileManager 装配）。 */
 export type VfsPromptState = {

@@ -6,13 +6,13 @@
  * 面包屑与任何文字只显示相对当前根的路径，绝不出现内部完整路径。
  * 确认回调经 vfsMoveTargetSlot 传（push 前由入口写入、挂载读走；函数不进路由参数）。
  */
-import React, {useCallback, useEffect, useImperativeHandle, useMemo, useRef} from 'react';
+import React, {useCallback, useEffect, useImperativeHandle, useRef} from 'react';
 import {View} from 'react-native';
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Path} from '@novel-master/core/common';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import {vfsMoveTargetSlot} from '@/lib/hooks/vfs/vfs-move-target-callback';
 import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {useVfsBackNavigation} from '@/lib/hooks/vfs/useVfsBackNavigation';
@@ -35,8 +35,8 @@ export function VfsMoveTargetScreen() {
     // 确认回调由「移动」入口 push 前写槽，本页挂载读走；槽空（进程被回收后的路由恢复）退回。
     const onConfirmRef = useRef(vfsMoveTargetSlot.take());
     const fileRef = useRef<VfsFileManagerHandle>(null);
-    // 单树 VFS 经服务注册表出口（统一路径模型全库只有一棵树，与技能详情页同一出口，不经 runtime）。
-    const vfs = useMemo(() => Services.get().skills.vfs(), []);
+    // 单树 VFS 经登记表出口渲染现取（统一路径模型全库只有一棵树，与技能详情页同一出口，不经 runtime；不缓存进 useMemo——换代后自然读新代，spec §3.3 hook 纪律）。
+    const vfs = Services.get('skills').vfs();
     const fm = useVfsFileManager({
         vfs,
         rootPath,

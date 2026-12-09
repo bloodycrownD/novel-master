@@ -1,16 +1,38 @@
 /**
  * tests/G-5：vfs-list.manager / vfs-entry.manager / vfs.repository 真实单测（自
  * vfs-file.manager 拆分）。纯 VFS 的 move/rename/create 断言走 core 服务与
- * VfsRepository，删除编排断言走 VfsEntryManager.deleteEntry；会话域的
- * userVfsTurn 编排在 user-vfs-turn.manager.test.ts。
+ * vfsRepo 仓储工厂，删除编排断言走 vfsEntries 工厂的 deleteEntry；会话域的
+ * userVfsTurn 编排在 user-vfs-turn.manager.test.ts。三个 manager 均经工厂直调
+ * （字面量假 deps，spec §10.2），不再经模块静态对象。
  */
 import {AppError} from '@novel-master/core/common';
 import {VfsParts} from '@novel-master/core/service/vfs';
 import {type WorkplaceDirEntry} from '@novel-master/core/model/workplace';
-import {VfsRepository} from '@/lib/repository/impl/vfs.repository';
-import {VfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
-import {VfsEntryManager} from '@/lib/service/vfs/impl/vfs-entry.service';
-import {asVfs, FakeVfs, makeRuntime, seededVfs} from './helpers/vfs-file-manager-fakes';
+import {type WorkplaceService} from '@novel-master/core/service/workplace';
+import {createVfsRepository} from '@/lib/repository/vfs/impl/vfs.repository';
+import {createVfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
+import {createVfsEntryManager} from '@/lib/service/vfs/impl/vfs-entry.service';
+import {createUserVfsTurnManager} from '@/lib/service/vfs/impl/user-vfs-turn.service';
+import type {ProjectComposerStatusService} from '@/lib/service/projects/port/project-composer-status.port';
+import {asVfs, FakeVfs, makeUserVfsTurnPort, makeWorkplace, seededVfs} from './helpers/vfs-file-manager-fakes';
+
+/** 组装被测 entry manager：字面量假 deps（FakeVfs 工厂 + workplace 工厂假件 + 真 vfsRepo 收口 + userVfsTurn 端口记录器，spec §10.2）。 */
+function makeEntryManager(vfs: FakeVfs, workplace: (rootPath: string) => WorkplaceService) {
+    const {userVfsTurn, portCalls} = makeUserVfsTurnPort();
+    const manager = createVfsEntryManager({
+        vfs: () => asVfs(vfs),
+        workplace,
+        vfsRepo: createVfsRepository({vfs: () => asVfs(vfs), sessionKkv: {} as never, workplace}),
+        userVfsTurnManager: createUserVfsTurnManager({userVfsTurn, projectComposerStatus: {forSession: async () => []} as unknown as ProjectComposerStatusService, vfs: () => asVfs(vfs)}),
+        userVfsTurn,
+    });
+    return {manager, portCalls};
+}
+
+/** 组装被测 list manager：字面量假 deps（vfs / workplace 工厂假件，spec §10.2）。 */
+function makeListManager(vfs: unknown, workplace: (rootPath: string) => WorkplaceService) {
+    return createVfsListManager({vfs: () => vfs as never, workplace});
+}
 
 describe('vfs 改名/移动冲突（core VfsParts.moveEntry 直呼）', () => {
     // core moveVfsPath 迁 Result 后，失败在 CLI/UI 边界抛 AppError（key=VFS_*），
@@ -72,7 +94,7 @@ describe('vfs 改名成功路径与路径边界', () => {
 
     it('createDirectory 去掉尾斜杠后再 mkdir', async () => {
         const vfs = new FakeVfs();
-        await VfsRepository.createDirectory(asVfs(vfs), 'dir/');
+        await createVfsRepository({vfs: () => asVfs(vfs), sessionKkv: {} as never, workplace: makeWorkplace().workplace}).createDirectory('dir/');
         expect(vfs.mkdirCalls).toEqual(['dir']);
     });
 });
@@ -83,7 +105,7 @@ describe('vfs-entry.manager 批量删除部分失败（cleanupRules 同事务清
         vfs.files.set('/x.md', 'x');
         vfs.files.set('/y.md', 'y');
         vfs.failDelete.add('/y.md');
-        const {runtime} = makeRuntime();
+        const {manager} = makeEntryManager(vfs, makeWorkplace().workplace);
 
         const batch = ['/x.md', '/y.md', '/a.md'];
         let failure: {ok: false; error: unknown} | undefined;
@@ -91,7 +113,7 @@ describe('vfs-entry.manager 批量删除部分失败（cleanupRules 同事务清
             // 模拟文件管理器批量删除循环（fail-fast，失败中断批次；错误通道迁移
             // 四期后失败沿 Result 接力，不再 throw）。
             // eslint-disable-next-line no-await-in-loop
-            const outcome = await VfsEntryManager.deleteEntry({runtime, vfs: asVfs(vfs), path, useUserVfsTurn: false});
+            const outcome = await manager.deleteEntry({path, useUserVfsTurn: false});
             if (!outcome.ok) {
                 failure = outcome;
                 break;
@@ -116,9 +138,9 @@ describe('vfs-entry.manager 批量删除部分失败（cleanupRules 同事务清
     it('VFS 删除失败沿 Result 上行，不产生第二次删除调用', async () => {
         const vfs = seededVfs();
         vfs.failDelete.add('/a.md');
-        const {runtime} = makeRuntime();
+        const {manager} = makeEntryManager(vfs, makeWorkplace().workplace);
 
-        const denied = await VfsEntryManager.deleteEntry({runtime, vfs: asVfs(vfs), path: '/a.md', useUserVfsTurn: false});
+        const denied = await manager.deleteEntry({path: '/a.md', useUserVfsTurn: false});
         // 错误通道迁移后失败载荷沿 Result 接力（AppError：name=key、code=段号数字）。
         expect(denied.ok).toBe(false);
         if (!denied.ok) {
@@ -127,15 +149,16 @@ describe('vfs-entry.manager 批量删除部分失败（cleanupRules 同事务清
         // 失败路径同样携带 cleanupRules（core 事务内规则清理随删除一起回滚）。
         expect(vfs.deleteCalls).toEqual([{path: '/a.md', options: {recursive: true, cleanupRules: true}}]);
 
-        await VfsEntryManager.deleteEntry({runtime, vfs: asVfs(vfs), path: '/b.md', useUserVfsTurn: false});
+        await manager.deleteEntry({path: '/b.md', useUserVfsTurn: false});
         expect(vfs.deleteCalls[1]).toEqual({path: '/b.md', options: {recursive: true, cleanupRules: true}});
     });
 
     it('useUserVfsTurn 时经端口 delete 发删除（recursive 透传），成功后仍清 worktree 规则', async () => {
         const vfs = seededVfs();
-        const {runtime, portCalls, deleteRulesCalls} = makeRuntime();
+        const {workplace, deleteRulesCalls} = makeWorkplace();
+        const {manager, portCalls} = makeEntryManager(vfs, workplace);
 
-        await VfsEntryManager.deleteEntry({runtime, vfs: asVfs(vfs), path: '/old', useUserVfsTurn: true, sessionId: 's1', rootPath: '/projects/p1/sessions/s1/workplace', recursive: false});
+        await manager.deleteEntry({path: '/old', useUserVfsTurn: true, sessionId: 's1', workplaceRootPath: '/projects/p1/sessions/s1/workplace', recursive: false});
 
         // rm 工具形状（fs/action=rm/path/recursive）由 core 的 build-user-vfs-turn-op 测试锁。
         expect(portCalls).toEqual([{sessionId: 's1', method: 'delete', args: ['/old', false]}]);
@@ -144,27 +167,27 @@ describe('vfs-entry.manager 批量删除部分失败（cleanupRules 同事务清
 });
 
 describe('vfs-list.manager reload 数据流（listDir 一次拿齐 / vfs.list orphan 排序）', () => {
-    /** 有 workplace 的 fake：listDir 返回排序后的直接子项；旧口子留着断言零调用。 */
-    function makeWorkplace(entries: WorkplaceDirEntry[]) {
+    /** 有 workplace 的 fake：listDir 返回排序后的直接子项；旧口子留着断言零调用（包成工厂形态喂 deps.workplace）。 */
+    function makeListWorkplace(entries: WorkplaceDirEntry[]) {
         const listDir = jest.fn(async () => ({ok: true as const, value: entries}));
         const buildListRows = jest.fn(async () => ({ok: true as const, value: []}));
         const getDirRule = jest.fn(async () => ({ok: true as const, value: null}));
-        const workplace = {
+        const workplaceInstance = {
             rootPath: '/projects/p1/sessions/s1/workplace',
             listDir,
             buildListRows,
             getDirRule,
         };
-        return {workplace: workplace as never, listDir, buildListRows, getDirRule};
+        return {workplace: (() => workplaceInstance) as unknown as (rootPath: string) => WorkplaceService, listDir, buildListRows, getDirRule};
     }
 
     it('T-M2：有 workplace 时 reloadRows 只调一次 listDir，不调 vfs.list / buildListRows', async () => {
-        const {workplace, listDir, buildListRows, getDirRule} = makeWorkplace([
+        const {workplace, listDir, buildListRows, getDirRule} = makeListWorkplace([
             {kind: 'file', path: '/b.md', relativePath: 'b.md', mtimeMs: 0, inclusionMode: 'auto', displayState: 'full'},
             {kind: 'dir', path: '/a', relativePath: 'a', mtimeMs: 0, rule: undefined, fileCount: 2},
         ]);
         const vfs = {list: jest.fn()} as never;
-        const loaded = await VfsListManager.reloadRows({vfs, workplace, path: '/', labelByPath: new Map()});
+        const loaded = await makeListManager(vfs, workplace).reloadRows({workplaceRootPath: '/projects/p1/sessions/s1/workplace', path: '/', labelByPath: new Map()});
         expect(loaded.ok).toBe(true);
         expect(listDir).toHaveBeenCalledTimes(1);
         expect(listDir).toHaveBeenCalledWith('/');
@@ -174,11 +197,11 @@ describe('vfs-list.manager reload 数据流（listDir 一次拿齐 / vfs.list or
     });
 
     it('行映射：listDir 顺序即行序，dir 行带文件数副标题与规则徽标，file 行带纳入 subtitle', async () => {
-        const {workplace} = makeWorkplace([
+        const {workplace} = makeListWorkplace([
             {kind: 'dir', path: '/a', relativePath: 'a', mtimeMs: 0, rule: {dirPath: '/a', ruleEnabled: true, sortField: 'name', sortOrder: 'asc', headCount: 0, tailCount: 1000, fillPolicy: 'header'}, fileCount: 5},
             {kind: 'file', path: '/b.md', relativePath: 'b.md', mtimeMs: 0, inclusionMode: 'hide', displayState: 'filename'},
         ]);
-        const loaded = await VfsListManager.reloadRows({vfs: {} as never, workplace, path: '/', labelByPath: new Map()});
+        const loaded = await makeListManager({} as never, workplace).reloadRows({workplaceRootPath: '/projects/p1/sessions/s1/workplace', path: '/', labelByPath: new Map()});
         expect(loaded.ok).toBe(true);
         if (!loaded.ok) {
             return;
@@ -193,11 +216,11 @@ describe('vfs-list.manager reload 数据流（listDir 一次拿齐 / vfs.list or
     });
 
     it('listDir 失败沿 Result 上行，不产出行', async () => {
-        const workplace = {
+        const workplace = (() => ({
             rootPath: '/projects/p1/sessions/s1/workplace',
             listDir: async () => ({ok: false as const, error: new AppError('VFS_NOT_FOUND', {path: '/missing'})}),
-        } as never;
-        const loaded = await VfsListManager.reloadRows({vfs: {} as never, workplace, path: '/missing', labelByPath: new Map()});
+        })) as unknown as (rootPath: string) => WorkplaceService;
+        const loaded = await makeListManager({} as never, workplace).reloadRows({workplaceRootPath: '/projects/p1/sessions/s1/workplace', path: '/missing', labelByPath: new Map()});
         expect(loaded.ok).toBe(false);
     });
 
@@ -209,7 +232,7 @@ describe('vfs-list.manager reload 数据流（listDir 一次拿齐 / vfs.list or
         ];
         const vfs = {list: jest.fn(async () => ({ok: true as const, value: listEntries}))} as never;
         const labelByPath = new Map<string, string>();
-        const loaded = await VfsListManager.reloadRows({vfs, workplace: null, path: '/', labelByPath});
+        const loaded = await makeListManager(vfs, makeWorkplace().workplace).reloadRows({path: '/', labelByPath});
         expect(loaded.ok).toBe(true);
         if (!loaded.ok) {
             return;
@@ -229,17 +252,17 @@ describe('vfs-list.manager reload 数据流（listDir 一次拿齐 / vfs.list or
         const vfs = {
             list: async () => ({ok: false as const, error: new AppError('VFS_NOT_FOUND', {path: '/'})}),
         } as never;
-        const loaded = await VfsListManager.reloadRows({vfs, workplace: null, path: '/', labelByPath: new Map()});
+        const loaded = await makeListManager(vfs, makeWorkplace().workplace).reloadRows({path: '/', labelByPath: new Map()});
         expect(loaded.ok).toBe(false);
     });
 });
 
 describe('vfs-entry.manager 规则守卫与迁移（T-M10：迁移失败提示）', () => {
-    /** Fake workplace：rootPath / setDirRule / renameRules；renameRules 可注入失败。 */
-    function makeWorkplace(options?: {renameRulesFails?: boolean}) {
+    /** Fake workplace：rootPath / setDirRule / renameRules；renameRules 可注入失败（包成工厂形态喂 deps.workplace）。 */
+    function makeRuleWorkplace(options?: {renameRulesFails?: boolean}) {
         const setDirRuleCalls: unknown[] = [];
         const renameCalls: {oldDir: string; newDir: string}[] = [];
-        const workplace = {
+        const workplaceInstance = {
             rootPath: '/',
             setDirRule: async (input: unknown) => {
                 setDirRuleCalls.push(input);
@@ -253,38 +276,39 @@ describe('vfs-entry.manager 规则守卫与迁移（T-M10：迁移失败提示�
                 return {ok: true as const, value: undefined};
             },
         };
-        return {workplace: workplace as never, setDirRuleCalls, renameCalls};
+        return {workplace: (() => workplaceInstance) as unknown as (rootPath: string) => WorkplaceService, setDirRuleCalls, renameCalls};
     }
 
     it('toggleDirRuleEnabled：根目录不可关闭，返回 WORKPLACE_ROOT_RULE_LOCKED', async () => {
-        const {workplace, setDirRuleCalls} = makeWorkplace();
-        const denied = await VfsEntryManager.toggleDirRuleEnabled(workplace, '/', true);
+        const {workplace, setDirRuleCalls} = makeRuleWorkplace();
+        const {manager} = makeEntryManager(seededVfs(), workplace);
+        const denied = await manager.toggleDirRuleEnabled('/', '/', true);
         expect(denied.ok).toBe(false);
         if (!denied.ok) {
             expect(denied.error).toMatchObject({name: 'WORKPLACE_ROOT_RULE_LOCKED'});
         }
         expect(setDirRuleCalls).toEqual([]);
 
-        const toggled = await VfsEntryManager.toggleDirRuleEnabled(workplace, '/docs', false);
+        const toggled = await manager.toggleDirRuleEnabled('/', '/docs', false);
         expect(toggled.ok).toBe(true);
         expect(toggled.ok && toggled.value).toBe(true);
         expect(setDirRuleCalls).toEqual([{dirPath: '/docs', ruleEnabled: true}]);
     });
 
     it('renameEntry 目录改名迁移规则前缀（单条 UPDATE 口径）', async () => {
-        const {workplace, renameCalls} = makeWorkplace();
-        const {runtime} = makeRuntime();
+        const {workplace, renameCalls} = makeRuleWorkplace();
+        const {manager} = makeEntryManager(seededVfs(), workplace);
         // migrateDirRename 已内联进 renameEntry：规则迁移的口径改由 renameEntry 的 isDir 分支驱动。
-        const renamed = await VfsEntryManager.renameEntry({runtime, vfs: asVfs(seededVfs()), workplace, useUserVfsTurn: false, oldPath: '/old', newPath: '/new', isDir: true});
+        const renamed = await manager.renameEntry({workplaceRootPath: '/', useUserVfsTurn: false, oldPath: '/old', newPath: '/new', isDir: true});
         expect(renamed.ok).toBe(true);
         expect(renameCalls).toEqual([{oldDir: '/old', newDir: '/new'}]);
     });
 
     it('T-M10：目录改名后规则迁移失败时提示（notify）且改名不被推翻', async () => {
-        const {workplace, renameCalls} = makeWorkplace({renameRulesFails: true});
-        const {runtime} = makeRuntime();
+        const {workplace, renameCalls} = makeRuleWorkplace({renameRulesFails: true});
+        const {manager} = makeEntryManager(seededVfs(), workplace);
         const notified: string[] = [];
-        const renamed = await VfsEntryManager.renameEntry({runtime, vfs: asVfs(seededVfs()), workplace, useUserVfsTurn: false, oldPath: '/old', newPath: '/new', isDir: true, notify: message => notified.push(message)});
+        const renamed = await manager.renameEntry({workplaceRootPath: '/', useUserVfsTurn: false, oldPath: '/old', newPath: '/new', isDir: true, notify: message => notified.push(message)});
         // 改名本体已成功（vfs 已生效），规则迁移失败只提示、不报错。
         expect(renamed.ok).toBe(true);
         expect(renameCalls).toEqual([{oldDir: '/old', newDir: '/new'}]);
@@ -293,19 +317,20 @@ describe('vfs-entry.manager 规则守卫与迁移（T-M10：迁移失败提示�
     });
 
     it('T-M10：规则迁移成功时不出提示', async () => {
-        const {workplace} = makeWorkplace();
-        const {runtime} = makeRuntime();
+        const {workplace} = makeRuleWorkplace();
+        const {manager} = makeEntryManager(seededVfs(), workplace);
         const notified: string[] = [];
-        const renamed = await VfsEntryManager.renameEntry({runtime, vfs: asVfs(seededVfs()), workplace, useUserVfsTurn: false, oldPath: '/old', newPath: '/new', isDir: true, notify: message => notified.push(message)});
+        const renamed = await manager.renameEntry({workplaceRootPath: '/', useUserVfsTurn: false, oldPath: '/old', newPath: '/new', isDir: true, notify: message => notified.push(message)});
         expect(renamed.ok).toBe(true);
         expect(notified).toEqual([]);
     });
 
     it('T-M10：userVfsTurn 删除后规则清理失败时提示、删除仍成功', async () => {
         const vfs = seededVfs();
-        const {runtime} = makeRuntime({deleteRulesFails: true});
+        const {workplace} = makeWorkplace({deleteRulesFails: true});
+        const {manager} = makeEntryManager(vfs, workplace);
         const notified: string[] = [];
-        const deleted = await VfsEntryManager.deleteEntry({runtime, vfs: asVfs(vfs), path: '/old', useUserVfsTurn: true, sessionId: 's1', rootPath: '/projects/p1/sessions/s1/workplace', notify: message => notified.push(message)});
+        const deleted = await manager.deleteEntry({path: '/old', useUserVfsTurn: true, sessionId: 's1', workplaceRootPath: '/projects/p1/sessions/s1/workplace', notify: message => notified.push(message)});
         // userVfsTurn 写入通道不经 VfsService.delete 事务：删除已生效，规则清理
         // 失败降级为提示（不报删除失败）。
         expect(deleted.ok).toBe(true);
@@ -320,13 +345,11 @@ describe('vfs-entry.manager 规则守卫与迁移（T-M10：迁移失败提示�
  * 自交与祖先拦截 = Path.hasPrefix（目标落在任一源之下或与源相等）。
  */
 describe('vfs-entry.manager 批量移动（moveBatch 语义锁）', () => {
-    /** moveBatch 的最小参数：notify 收进数组供断言。 */
-    function moveParams(vfs: FakeVfs, paths: readonly string[], targetDir: string) {
-        const {runtime} = makeRuntime();
+    /** moveBatch 的最小参数：notify 收进数组供断言（工厂直调形态）。 */
+    function moveBatchOf(vfs: FakeVfs, paths: readonly string[], targetDir: string) {
+        const {manager} = makeEntryManager(vfs, makeWorkplace().workplace);
         const notified: string[] = [];
         const params = {
-            runtime,
-            vfs: asVfs(vfs),
             paths,
             targetDir,
             kindByPath: new Map(paths.map(p => [p, vfs.dirs.has(p) ? 'dir' as const : 'file' as const])),
@@ -334,15 +357,15 @@ describe('vfs-entry.manager 批量移动（moveBatch 语义锁）', () => {
             currentPath: '/',
             notify: (message: string) => notified.push(message),
         };
-        return {params, notified};
+        return {manager, params, notified};
     }
 
     it('文件移入目录保留 basename：/chap/a.md → /out/a.md', async () => {
         const vfs = seededVfs();
         vfs.files.set('/chap/a.md', 'a');
         vfs.dirs.add('/out');
-        const {params} = moveParams(vfs, ['/chap/a.md'], '/out');
-        const result = await VfsEntryManager.moveBatch(params);
+        const {manager, params} = moveBatchOf(vfs, ['/chap/a.md'], '/out');
+        const result = await manager.moveBatch(params);
         expect(result).toEqual({moved: 1, skipped: 0});
         expect(vfs.files.has('/chap/a.md')).toBe(false);
         expect(vfs.files.get('/out/a.md')).toBe('a');
@@ -351,8 +374,8 @@ describe('vfs-entry.manager 批量移动（moveBatch 语义锁）', () => {
     it('目录整树移入另一目录：/old → /other/old（子树随迁）', async () => {
         const vfs = seededVfs();
         vfs.dirs.add('/other');
-        const {params} = moveParams(vfs, ['/old'], '/other');
-        const result = await VfsEntryManager.moveBatch(params);
+        const {manager, params} = moveBatchOf(vfs, ['/old'], '/other');
+        const result = await manager.moveBatch(params);
         expect(result).toEqual({moved: 1, skipped: 0});
         expect(vfs.files.has('/old/sub/note.md')).toBe(false);
         expect(vfs.files.get('/other/old/sub/note.md')).toBe('note');
@@ -361,16 +384,16 @@ describe('vfs-entry.manager 批量移动（moveBatch 语义锁）', () => {
     it('移入根：保留 basename 落在根（/chap/x.md → /x.md），不被祖先拦截', async () => {
         const vfs = seededVfs();
         vfs.files.set('/chap/x.md', 'x');
-        const {params} = moveParams(vfs, ['/chap/x.md'], '/');
-        const result = await VfsEntryManager.moveBatch(params);
+        const {manager, params} = moveBatchOf(vfs, ['/chap/x.md'], '/');
+        const result = await manager.moveBatch(params);
         expect(result).toEqual({moved: 1, skipped: 0});
         expect(vfs.files.get('/x.md')).toBe('x');
     });
 
     it('目标落在源子树被拦：计 skipped 并提示，不产生移动', async () => {
         const vfs = seededVfs();
-        const {params, notified} = moveParams(vfs, ['/old'], '/old/sub');
-        const result = await VfsEntryManager.moveBatch(params);
+        const {manager, params, notified} = moveBatchOf(vfs, ['/old'], '/old/sub');
+        const result = await manager.moveBatch(params);
         expect(result).toEqual({moved: 0, skipped: 1});
         expect(notified).toHaveLength(1);
         expect(vfs.files.get('/old/sub/note.md')).toBe('note');
@@ -378,8 +401,8 @@ describe('vfs-entry.manager 批量移动（moveBatch 语义锁）', () => {
 
     it('目标等于源自身同样被拦（hasPrefix 等值分支）', async () => {
         const vfs = seededVfs();
-        const {params, notified} = moveParams(vfs, ['/old'], '/old');
-        const result = await VfsEntryManager.moveBatch(params);
+        const {manager, params, notified} = moveBatchOf(vfs, ['/old'], '/old');
+        const result = await manager.moveBatch(params);
         expect(result).toEqual({moved: 0, skipped: 1});
         expect(notified).toHaveLength(1);
         expect(vfs.files.get('/old/sub/note.md')).toBe('note');

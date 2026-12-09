@@ -1,21 +1,25 @@
 import type {CompactionConditionsStore} from '@novel-master/core/service/compaction-conditions';
 import type {PersistentPreferences} from '@novel-master/core/service/persistent-preferences';
+import type {KkvService} from '@novel-master/core/service/kkv';
 import {PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT} from '@novel-master/core/model/persistent-preferences';
-import {UiPrefRepository} from '@/lib/repository/impl/ui-pref.repository';
-import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
+import {UiPrefRepository} from '@/lib/repository/ui-pref/impl/ui-pref.repository';
+import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
+import {APP_UI_KKV_MODULE} from '@/lib/repository/ui-pref/app-ui-keys';
 import {createChatConfigService} from '@/lib/service/chat-config/impl/chat-config.service';
 import {createMemoryKkv} from './helpers/memory-kkv';
 
-function storeWith(raw: Record<string, string | undefined>): UiPrefStore {
-    return {
-        // 错误通道迁移四期：appUi.get 走 Result（未写值归一 undefined，读失败归 err）。
-        get: jest.fn(async (key: string) => ({
+/** 注入点在 KKV（ui-pref fold 后 readBoolPref / writeBoolPref 闭包捕获 kkv 读写，同 ui-pref.repository.test 口径）：get 脚本 raw 值，set 传 spy 供持久化断言。 */
+function storeWith(raw: Record<string, string | undefined>, set = jest.fn(async () => undefined)): UiPrefStore {
+    const kkv = {
+        get: async (_module: string, key: string) => ({
+            // 错误通道迁移四期：appUi.get 走 Result（未写值归一 undefined，读失败归 err）。
             ok: true as const,
             value: raw[key],
-        })),
-        set: jest.fn(async () => undefined),
+        }),
+        set,
         listKeys: jest.fn(async () => []),
-    };
+    } as unknown as KkvService;
+    return UiPrefRepository.create(kkv);
 }
 
 /** core raw 偏好口的内存替身：versionRetentionLimit 的读写只经过 getPreference / setPreference。 */
@@ -30,12 +34,12 @@ function prefsWith(raw: Record<string, string | undefined>): PersistentPreferenc
 
 /** 只造聊天配置服务要的两个 core 服务口；本文件只测富文本 / 消息通知两组读写。 */
 function serviceWith(store: UiPrefStore) {
-    return createChatConfigService({preferences: {} as PersistentPreferences, compaction: {} as CompactionConditionsStore, store});
+    return createChatConfigService({preferences: {} as PersistentPreferences, compactionConditions: {} as CompactionConditionsStore, uiPref: store});
 }
 
 /** 版本保留上限用例专用：preferences 是真实数据源，store 恒空。 */
 function serviceWithPrefs(preferences: PersistentPreferences) {
-    return createChatConfigService({preferences, compaction: {} as CompactionConditionsStore, store: storeWith({})});
+    return createChatConfigService({preferences, compactionConditions: {} as CompactionConditionsStore, uiPref: storeWith({})});
 }
 
 describe('chat-rich-text-pref', () => {
@@ -67,11 +71,12 @@ describe('message-notification-pref', () => {
     });
 
     it('写入按 true/false 字符串持久化', async () => {
-        const store = storeWith({});
+        const set = jest.fn(async () => undefined);
+        const store = storeWith({}, set);
         await serviceWith(store).notifications.write(false);
-        expect(store.set).toHaveBeenCalledWith('messageNotification', 'false');
+        expect(set).toHaveBeenCalledWith(APP_UI_KKV_MODULE, 'messageNotification', 'false');
         await serviceWith(store).notifications.write(true);
-        expect(store.set).toHaveBeenCalledWith('messageNotification', 'true');
+        expect(set).toHaveBeenCalledWith(APP_UI_KKV_MODULE, 'messageNotification', 'true');
     });
 
     it('非法值回退默认（关）', async () => {
@@ -79,14 +84,14 @@ describe('message-notification-pref', () => {
     });
 
     it('读失败（KKV 异常）回退默认（关）', async () => {
-        const store = {
+        const store = UiPrefRepository.create({
             get: jest.fn(async () => ({
                 ok: false as const,
                 error: new Error('kkv down'),
             })),
             set: jest.fn(async () => undefined),
             listKeys: jest.fn(async () => []),
-        } as unknown as UiPrefStore;
+        } as unknown as KkvService);
         await expect(serviceWith(store).notifications.read()).resolves.toBe(false);
     });
 
@@ -99,8 +104,9 @@ describe('message-notification-pref', () => {
 
     it('写失败沿 Result.err 回传', async () => {
         jest.spyOn(console, 'warn').mockImplementation(() => {});
-        const store = storeWith({});
-        (store.set as jest.Mock).mockRejectedValue(new Error('disk full'));
+        const set = jest.fn(async () => undefined);
+        const store = storeWith({}, set);
+        (set as jest.Mock).mockRejectedValue(new Error('disk full'));
         const saved = await serviceWith(store).notifications.write(true);
         expect(saved.ok).toBe(false);
         jest.restoreAllMocks();

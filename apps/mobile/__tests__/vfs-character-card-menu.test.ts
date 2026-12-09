@@ -112,13 +112,13 @@ describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5�
         expect(transfer).toContain(`coreT({key: "ui.vfs.zip_import_done"})`);
         expect(transfer).toContain(`coreT({key: "ui.vfs.card_import_done"})`);
         // 首调未确认探测冲突，确认后同一份字节二次调用（confirmed: true）；写口经
-        // VfsRepositoryApi（hooks→service 分层收口：io 由 service 层注入，hook 不再触
-        // repository 与 RuntimeHolder）。
+        // registry 的 vfsApi 行（hooks→service 分层收口：hook 经 Services.get('vfsApi')
+        // 取件，不再触 repository 与 RuntimeHolder）。
         expect(flatTransfer).toContain(
-            'const first = await VfsRepositoryApi.importBytes({format, targetDir: targetPath, bytes, fileName, confirmed: false});',
+            'const first = await Services.get(\'vfsApi\').importBytes({format, targetDir: targetPath, bytes, fileName, confirmed: false});',
         );
         expect(flatTransfer).toContain(
-            'const applied = await VfsRepositoryApi.importBytes({format, targetDir: targetPath, bytes, fileName, confirmed: true});',
+            'const applied = await Services.get(\'vfsApi\').importBytes({format, targetDir: targetPath, bytes, fileName, confirmed: true});',
         );
     });
 
@@ -141,10 +141,10 @@ describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5�
         expect(transfer).not.toContain('exportingZip');
         expect(transfer).not.toContain('const [exporting');
         expect(flatTransfer.match(/if \(!begin\(\{kind: 'export'\}\)\) \{ return; \}/g)?.length).toBe(1);
-        // 服务调用与成功文案：经 VfsRepositoryApi.exportBytes（统一路径模型：无 scope / projects
+        // 服务调用与成功文案：经 registry 的 vfsApi 行 exportBytes（统一路径模型：无 scope / projects
         // 形参；hooks→service 分层收口后 hook 只见 service 出口）；batchPaths 非空带 paths 走
         // 多选 zip（MEXP），收参分流由 vfs-more-export-batch 运行时断言覆盖。
-        expect(flatTransfer).toContain('VfsRepositoryApi.exportBytes(params)');
+        expect(flatTransfer).toContain('Services.get(\'vfsApi\').exportBytes(params)');
         expect(transfer).not.toContain('VfsSingleFileService.exportFile(runtime, scope, logicalPath)');
         expect(transfer).toContain(`coreT({key: "ui.vfs.file_saved_location"})`);
         expect(transfer).toContain(`coreT({key: "ui.common.zip_saved"})`);

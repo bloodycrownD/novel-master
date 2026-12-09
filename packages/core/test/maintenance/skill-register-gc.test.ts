@@ -31,7 +31,7 @@ async function allRows(ctx: ReturnType<typeof getNovelMasterTestContext>): Promi
 describe("skill-register-gc（孤儿行清理）", () => {
     it("目录里消失的技能的行被删；在用技能的行（含 enabled=0 / enabled=1）保留", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create(ctx.conn);
+        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
         const suffix = testIsolationSuffix();
         const gone = `gc-gone-${suffix}`;
         const keptOn = `gc-kept-on-${suffix}`;
@@ -57,7 +57,7 @@ describe("skill-register-gc（孤儿行清理）", () => {
 
     it("范围已不存在的行被删（项目软删后）；global 范围行不受影响；scope 形态未知的行按孤儿收走", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create(ctx.conn);
+        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
         const suffix = testIsolationSuffix();
         const project = unwrap(await ctx.projects.create(`P-gc-${suffix}`));
         const name = `gc-proj-${suffix}`;
@@ -82,7 +82,7 @@ describe("skill-register-gc（孤儿行清理）", () => {
 
     it("无孤儿时不写库", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create(ctx.conn);
+        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
         const suffix = testIsolationSuffix();
         const name = `gc-clean-${suffix}`;
         unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry(name, "在用技能") }));
@@ -96,7 +96,7 @@ describe("skill-register-gc（孤儿行清理）", () => {
 
     it("手动「数据清理」链（runDatabaseMaintenance）执行本清理步", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create(ctx.conn);
+        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
         const suffix = testIsolationSuffix();
         const name = `gc-chain-${suffix}`;
         unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry(name, "链路用例") }));

@@ -21,7 +21,7 @@ jest.mock('@/ui/theme/ThemeContext', () => {
 });
 
 // SettingsPage 读底部安全区给滚动留白；测试里没有 SafeAreaProvider，给固定 insets。
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context') as typeof import('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 // 行组件（ui/preference-row）的提示通道与页面用的是同一个 mock。
 jest.mock('@/ui/toast/toast-context', () => ({
@@ -39,8 +39,8 @@ const mockSetThinkingContextEnabled = jest.fn();
 const mockGetConditions = jest.fn();
 const mockSetConditions = jest.fn();
 
-// mockRuntime 是喂给 createChatConfigService 的偏好/压缩条件替身（下方 Services mock
-// 用它装配真实服务）；ChatConfigScreen 自 mobile-boundary 片6 起不再经 useRuntime
+// mockRuntime 是喂给 createChatConfigService 的偏好/压缩条件替身（registry mock 的
+// chatConfig 槽用它装配真实服务）；ChatConfigScreen 自 mobile-boundary 片6 起不再经 useRuntime
 // 取 runtime（就绪判定走 status），原 useRuntime 的 jest.mock 死替身已随 hook 退役删除。
 const mockRuntime = {
     preferences: {
@@ -59,15 +59,18 @@ const mockRuntime = {
 
 const mockAppUi = {get: jest.fn(), set: jest.fn()};
 
-// 聊天配置经注册表取：core 偏好 / 压缩条件用 mock，走真实服务。
-jest.mock('@/lib/service/services', () => ({
-    Services: {
-        // 取用时才建服务：jest.mock 工厂在 import 阶段执行，早于上面几个 mock 常量的初始化。
-        get: () => ({
-            chatConfig: jest.requireActual('@/lib/service/chat-config/impl/chat-config.service').createChatConfigService({preferences: mockRuntime.preferences, compaction: mockRuntime.compactionConditions, store: mockAppUi}),
-        }),
-    },
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
+
+// ChatConfigScreen 已切 registry 取件（Services.get('chatConfig')）：测试按槽给替身
+// （spec §10.1），读未填槽即抛；槽里装真实服务，core 偏好 / 压缩条件用上面的 mock。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
+
+/** 用当前 mock 装配真实 chatConfig 服务（每次 beforeEach 重装槽，吃到最新 mock 值）。 */
+function buildChatConfig() {
+    return jest.requireActual('@/lib/service/chat-config/impl/chat-config.service').createChatConfigService({preferences: mockRuntime.preferences, compactionConditions: mockRuntime.compactionConditions, uiPref: mockAppUi});
+}
 
 import {ChatConfigScreen} from '@/screens/chat/ChatConfigScreen';
 import {coreT} from '@/lib/utils/i18n/core';
@@ -192,6 +195,8 @@ function resetMocks() {
     mockSetThinkingContextEnabled.mockReset().mockResolvedValue(undefined);
     mockGetConditions.mockReset().mockResolvedValue({ok: true, value: SAVED_CONDITIONS});
     mockSetConditions.mockReset().mockResolvedValue(undefined);
+    resetFakeServices();
+    fakeServices('chatConfig', buildChatConfig());
 }
 
 describe('ChatConfigScreen 开关持久化失败回滚', () => {

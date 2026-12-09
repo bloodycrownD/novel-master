@@ -46,7 +46,7 @@ describe('reboot-waiter 代际归属规则', () => {
         expect(RebootWaiter.arm(slot, 1, waiter)).toBe('armed');
 
         const rt = {id: 'rt-1'};
-        expect(RebootWaiter.settle(slot, 1, {kind: 'resolve', runtime: rt})).toBe(
+        expect(RebootWaiter.settle(slot, 1, {kind: 'resolve', generation: rt})).toBe(
             true,
         );
         expect(waiter.resolved).toEqual([rt]);
@@ -69,7 +69,7 @@ describe('reboot-waiter 代际归属规则', () => {
 
         // 新代随后 resolve 仍正常兑现（修复前这里已是 no-op）
         const rt = {id: 'rt-2'};
-        expect(RebootWaiter.settle(slot, 2, {kind: 'resolve', runtime: rt})).toBe(
+        expect(RebootWaiter.settle(slot, 2, {kind: 'resolve', generation: rt})).toBe(
             true,
         );
         expect(newGen.resolved).toEqual([rt]);
@@ -81,7 +81,7 @@ describe('reboot-waiter 代际归属规则', () => {
         RebootWaiter.arm(slot, 5, newGen);
 
         const rt = {id: 'rt-stale'};
-        expect(RebootWaiter.settle(slot, 4, {kind: 'resolve', runtime: rt})).toBe(
+        expect(RebootWaiter.settle(slot, 4, {kind: 'resolve', generation: rt})).toBe(
             false,
         );
         expect(newGen.resolved).toEqual([]);
@@ -103,7 +103,7 @@ describe('reboot-waiter 代际归属规则', () => {
 
         // 复用后由在途那一代兑现，两个调用方都拿到同一个 runtime，谁都不失主
         const rt = {id: 'rt-shared'};
-        expect(RebootWaiter.settle(slot, 1, {kind: 'resolve', runtime: rt})).toBe(
+        expect(RebootWaiter.settle(slot, 1, {kind: 'resolve', generation: rt})).toBe(
             true,
         );
         expect(first.resolved).toEqual([rt]);
@@ -129,7 +129,7 @@ describe('reboot-waiter 代际归属规则', () => {
         const waiter = makeSettler();
         expect(RebootWaiter.settle(slot, 0, {
             kind: 'resolve',
-            runtime: {id: 'rt-x'},
+            generation: {id: 'rt-x'},
         })).toBe(false);
         expect(RebootWaiter.claim(slot, 0)).toBeNull();
         expect(waiter.resolved).toEqual([]);
@@ -140,7 +140,7 @@ describe('reboot-waiter 代际归属规则', () => {
         RebootWaiter.arm(slot, 3, waiter);
         expect(RebootWaiter.settle(slot, 3, {
             kind: 'resolve',
-            runtime: {id: 'rt-first'},
+            generation: {id: 'rt-first'},
         })).toBe(true);
         expect(RebootWaiter.settle(slot, 3, {
             kind: 'reject',
@@ -171,7 +171,7 @@ describe('reboot-waiter 代际归属规则', () => {
 
             // 新代号正常兑现
             const rt = {id: 'rt-rebound'};
-            expect(RebootWaiter.settle(slot, 2, {kind: 'resolve', runtime: rt})).toBe(
+            expect(RebootWaiter.settle(slot, 2, {kind: 'resolve', generation: rt})).toBe(
                 true,
             );
             expect(waiter.resolved).toEqual([rt]);

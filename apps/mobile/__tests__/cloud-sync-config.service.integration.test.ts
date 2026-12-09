@@ -8,7 +8,7 @@ import {AppError, Result} from '@novel-master/core/common';
 import {CLOUD_SYNC_SECRET_REF, createCloudSyncConfigStore} from '@/lib/service/cloud-sync/impl/cloud-sync-config.service';
 import {createCloudSyncService} from '@/lib/service/cloud-sync/impl/cloud-sync.service';
 import {AbortRegistryFactory} from '@novel-master/core/factory';
-import type {CloudSyncServiceDeps} from '@/lib/service/cloud-sync/impl/cloud-sync-coordinator';
+import type {CloudSyncServiceDeps} from '@/lib/service/cloud-sync/port/cloud-sync.port';
 
 // 外部 IO 边界：S3 请求立即拒绝，保证「不触网」且不遗留挂起句柄
 // （store 与 service 本体均不 mock）。
@@ -61,7 +61,7 @@ class InMemorySecretStore {
 function makeDeps() {
     const kkv = new InMemoryKkv();
     const secretStore = new InMemorySecretStore();
-    const deps = {kkv, secretStore, conn: {}, abortRegistry: AbortRegistryFactory.create()} as unknown as CloudSyncServiceDeps;
+    const deps = {kkv, secretStore, conn: {}, abortRegistry: AbortRegistryFactory.create(), dbBackup: {exportToPath: jest.fn(), importFromBytes: jest.fn(), importFromPath: jest.fn(), importInvalidatedRuntime: jest.fn()}} as unknown as CloudSyncServiceDeps;
     return {deps, secretStore};
 }
 

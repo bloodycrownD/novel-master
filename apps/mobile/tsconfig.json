@@ -25,7 +25,10 @@
       "@web/*": ["src/web/*"]
     }
   },
-  "include": ["src/**/*", "index.js", "__tests__/**/*"],
+  // test-utils 是测试公共替身区（fake-services / 各 mock，W0 服务组装引入）：纳入工程
+  // 文件清单，否则 IDE/全量 tsc 对每个 import 它的测试报 TS6307「not listed within the
+  // file list of project」（typecheck 用的 tsconfig.build.json 仍排除 __tests__，不受影响）。
+  "include": ["src/**/*", "index.js", "__tests__/**/*", "test-utils/**/*"],
   "exclude": [
     "**/node_modules",
     "**/Pods",

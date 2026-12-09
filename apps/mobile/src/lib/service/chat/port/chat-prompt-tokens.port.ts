@@ -6,8 +6,31 @@
  * `../impl/chat-prompt-tokens.service.ts`。
  */
 import type {Result, AppError} from '@novel-master/core/common';
-import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
-import type {SessionPromptScope} from './session-prompt-input.port';
+import type {AbortRegistry} from '@novel-master/core/model/abort';
+import type {TokenizerFamilyRegistry} from '@novel-master/core/driver/nmtp';
+import type {AgentRegistryService} from '@novel-master/core/service/agent';
+import type {MessageRuntimeService, SessionRuntimeService} from '@novel-master/core/service/chat';
+import type {PersistentState} from '@novel-master/core/service/persistent-state';
+import type {ProviderModelService} from '@novel-master/core/service/provider';
+import type {SessionKkvService} from '@novel-master/core/service/session-kkv';
+import type {SessionPromptInputService, SessionPromptScope} from './session-prompt-input.port';
+
+/** createChatPromptTokens / createPreciseUpgrade 的声明式依赖：成员名 = 登记表条目名（§2.2）。 */
+export interface ChatPromptTokensDeps {
+    readonly tokenCounters: typeof TokenizerFamilyRegistry;
+    readonly sessions: SessionRuntimeService;
+    readonly providerModels: ProviderModelService;
+    readonly sessionKkv: SessionKkvService;
+    readonly abortRegistry: AbortRegistry;
+    readonly messages: MessageRuntimeService;
+    readonly state: PersistentState;
+    readonly sessionPromptInput: SessionPromptInputService;
+    /** primeModelHint 薄委托经 StreamTokenEstimator 的 agent pin 模型回退用（§3.2 行表 v10 漏盘，裁决补入第 9 成员）。 */
+    readonly agentRegistry: AgentRegistryService;
+}
+
+/** promptUpgrade 行的依赖声明：与 chatPromptTokens 行同名单（§3.2 行体「同 pick」）。 */
+export type PromptUpgradeDeps = ChatPromptTokensDeps;
 
 /** 弃权判据：真值即本轮刷新让路。 */
 export type BailCheck = () => boolean;
@@ -34,7 +57,6 @@ export type TokenLabelFrame = {
 
 /** 一次后台精确升级请求：轮次起步时所需的全部上下文。 */
 export type UpgradeRequest = {
-    readonly runtime: MobileNovelMasterRuntime;
     readonly scope: SessionPromptScope;
     /** 发起它的首帧标签：精确标签与之一致时不必回调（读数没变）。 */
     readonly baselineLabel: string;
@@ -63,15 +85,11 @@ export type TokenLabelOptions = {
 
 /**
  * 会话首帧/两阶段的 token 占用标签读口（load 家族：单发 / resilient / fallback）。
+ * countFallback / loadWithFlag / loadFallback 是 impl 工厂闭包内的私有装配（无
+ * hook / 测试的外部消费），不在端口窄口上——窄口成员 = hook 与测试实际调用过的
+ * 方法并集。
  */
 export interface ChatPromptTokenLabel {
-    /**
-   * 兜底口径的 token 数：`forFamily("heuristic")`（驱动注册的 approximation
-   * counter：rn 驱动注册后为原生 cl100k 优先 → JS cl100k → 字符折算）优先，
-   * 无驱动注册（测试/未装配）回落 `registry.approximation`（core 字符折算地板）。
-   */
-    countFallback(rt: MobileNovelMasterRuntime, text: string): Promise<number>;
-
     /**
    * 占用标签（源记号 + =/≈ 连接符 + pct + 占比）由 core 的
    * `TokenFormat.sourceBadge` + `TokenFormat.contextUsageLabel` 统一给出。
@@ -82,17 +100,15 @@ export interface ChatPromptTokenLabel {
    * 单发标签（完整口径：api 优先、miss 走家族计数器）。两阶段 UI 刷新用
    * {@link ChatPromptTokenLabel.loadResilient}；本函数留给单测与一次性取数场景。
    */
-    load(runtime: MobileNovelMasterRuntime, scope: SessionPromptScope): Promise<Result<string, AppError>>;
+    load(scope: SessionPromptScope): Promise<Result<string, AppError>>;
 
-    /**
-   * chip 中途弃权的哨兵错误判定实现载体（见 impl module 注释）。
-   */
-    loadWithFlag(runtime: MobileNovelMasterRuntime, scope: SessionPromptScope, preferEstimate: boolean, shouldBail?: BailCheck): Promise<Result<TokenLabelFrame, AppError>>;
+    loadResilient(scope: SessionPromptScope, options?: TokenLabelOptions): Promise<Result<string, AppError>>;
 
-    loadResilient(runtime: MobileNovelMasterRuntime, scope: SessionPromptScope, options?: TokenLabelOptions): Promise<Result<string, AppError>>;
+    /** run 在途判定的薄委托（§7.2）：hook 的防抖冻结/弃权判据经这里读 abortRegistry，不再自持 runtime。 */
+    isAgentRunInFlight(sessionId: string): boolean;
 
-    /** Message-only heuristic when full prompt build fails (still useful in meta bar). */
-    loadFallback(runtime: MobileNovelMasterRuntime, scope: SessionPromptScope): Promise<Result<string, AppError>>;
+    /** 实时 token 估算的编码提示预热薄委托（§7.3）：界面壳会话切换时调用，转发 StreamTokenEstimator.primeModelHint。 */
+    primeModelHint(sessionId: string): void;
 }
 
 /**
@@ -118,7 +134,7 @@ export interface PreciseUpgrade {
    * 收口某会话**在途**的原生精确计数（换会话 / hook 卸载时与 cancelDelay 并调，
    * tokenizer-native-cancel）。⚠ 只发指令、不碰生命周期（cr2-E-2 同族硬约束）。
    */
-    cancel(runtime: MobileNovelMasterRuntime, sessionId: string | null | undefined): void;
+    cancel(sessionId: string | null | undefined): void;
 
     /**
    * 跑一轮后台精确升级；落定后若补跑槽里有排队的请求，按最新一次接着跑。

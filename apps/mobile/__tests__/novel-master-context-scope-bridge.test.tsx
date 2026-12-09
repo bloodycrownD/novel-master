@@ -47,17 +47,23 @@ jest.mock('@/lib/app-toast', () => ({
 jest.mock('@/lib/service/mcp/impl/mcp.service', () => ({
     createMcpService: jest.fn(() => ({oauth: {listen: jest.fn(() => () => undefined)}})),
 }));
-jest.mock('@/lib/repository/impl/ui-pref.repository', () => ({
+jest.mock('@/lib/repository/ui-pref/impl/ui-pref.repository', () => ({
     UiPrefRepository: {
-        create: jest.fn(() => ({
-            get: jest.fn(async () => ({ok: true as const, value: undefined})),
-            set: jest.fn(async () => undefined),
-            listKeys: jest.fn(async () => []),
-        })),
-        readBoolPref: jest.fn(async (_store: unknown, _key: string, fallback: boolean) => fallback),
-        syncAppVersionForRichRender: jest.fn(async () => ({ok: true as const, value: 1})),
+        // uiPref 行 = UiPrefRepository.create(kkv) 的 store（登记行 uiPref，spec §3.2 ◆）：
+        // app-entry 的 syncAppVersionForRichRender 与通知偏好桥的 readBoolPref 都在 store 级
+        // 单参形态（fold 后 UiPrefRepository 的 repository 级双参形态退役）。store 提为模块级
+        // 替身，T-K8/T-K9 的 mockResolvedValue 改打在 store 实例上。
+        create: jest.fn(() => mockUiPrefStore),
     },
 }));
+/** uiPref 行返回的 store 替身（factory 引用 mock 前缀变量，jest hoist 允许）。 */
+const mockUiPrefStore = {
+    get: jest.fn(async () => ({ok: true as const, value: undefined})),
+    set: jest.fn(async () => undefined),
+    listKeys: jest.fn(async () => []),
+    readBoolPref: jest.fn(async (_key: string, fallback: boolean) => fallback),
+    syncAppVersionForRichRender: jest.fn(async () => ({ok: true as const, value: 1})),
+};
 jest.mock('../src/bootstrap/create-mobile-runtime', () => ({
     MobileRuntimeFactory: {create: jest.fn(async () => ({ok: true as const, value: mockRuntime}))},
 }));
@@ -114,6 +120,12 @@ const mockRuntime = {
     // 缺成员会在 bootstrap 里抛 TypeError → status 永远到不了 ready；本测试不读其行为，给最小 stub。
     vfs: () => ({}),
     vfsIo: () => ({}),
+    // token 预热改走 Services.get('chatPromptTokens').primeModelHint（界面壳 W3，不再直引
+    // StreamTokenEstimator）：行 deps 懒读 agentRegistry / providerModels 两个条目——
+    // 条目缺位会在预热 effect 读 deps 那一刻抛「未登记」，这里给最小 stub（转发到
+    // stream-token-estimator mock，行为不读）。
+    agentRegistry: {},
+    providerModels: {},
 } as unknown as MobileNovelMasterRuntime;
 
 type Ctx = {status: string; scope: {sessionId: string | undefined}};
@@ -210,7 +222,7 @@ describe('scopeBridge.setCurrentSession 接线（T-M4）', () => {
 });
 
 describe('通知偏好桥与常驻保活启动挂点（T-K8/T-K9）', () => {
-    const {UiPrefRepository} = require('@/lib/repository/impl/ui-pref.repository');
+    const {UiPrefRepository} = require('@/lib/repository/ui-pref/impl/ui-pref.repository');
     const originalOS = Platform.OS;
 
     afterEach(() => {
@@ -221,14 +233,14 @@ describe('通知偏好桥与常驻保活启动挂点（T-K8/T-K9）', () => {
     it('T-K9 prefBridge 按消息通知存储真值读：默认关，开则 true', async () => {
         const {prefBridge} = await renderReadyProvider();
         await expect(prefBridge.isNotificationEnabled()).resolves.toBe(false);
-        UiPrefRepository.readBoolPref.mockResolvedValue(true);
+        mockUiPrefStore.readBoolPref.mockResolvedValue(true);
         await expect(prefBridge.isNotificationEnabled()).resolves.toBe(true);
     });
 
     it('T-K8 开关开：桥装配后拉起常驻空闲通知', async () => {
         // 常驻链路带 Android 平台门禁，须显式切到 Android。
         (Platform as {OS: string}).OS = 'android';
-        UiPrefRepository.readBoolPref.mockResolvedValue(true);
+        mockUiPrefStore.readBoolPref.mockResolvedValue(true);
         await renderReadyProvider();
         await waitFor(() => notifee.displayNotification.mock.calls.length > 0);
         expect(notifee.displayNotification).toHaveBeenCalledWith(
@@ -241,7 +253,7 @@ describe('通知偏好桥与常驻保活启动挂点（T-K8/T-K9）', () => {
 
     it('T-K8 开关关：零拉起', async () => {
         (Platform as {OS: string}).OS = 'android';
-        UiPrefRepository.readBoolPref.mockResolvedValue(false);
+        mockUiPrefStore.readBoolPref.mockResolvedValue(false);
         await renderReadyProvider();
         await act(async () => {
             await new Promise(resolve => setTimeout(resolve, 0));

@@ -23,9 +23,9 @@ import { describe, it } from "node:test";
 
 import { type AgentDefinition } from "@novel-master/core/model/agent"
 import { AgentYamlCodec } from "@/api/common/agent/agent-yaml-codec.js";
-import { AgentTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
+import { createTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
 import {  AgentServiceFactory  } from "@novel-master/core/factory";
-import type { AgentTurnRuntimePort } from "../../src/api/service/agent/impl/run-agent-turn.service.js";
+import type { AgentTurnDeps } from "../../src/api/service/agent/impl/run-agent-turn.service.js";
 import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import { DefaultVfsService } from "../../src/api/service/vfs/impl/vfs.service.js";
 import { AppErrorOps, type AppError } from "../../src/api/common/errors/app-error.js";
@@ -121,14 +121,14 @@ function mockUserVfsTurn(): UserVfsTurnService {
     return { executeOp: async () => ({ ok: true }) };
 }
 
-function makeRuntime(ctx: ReturnType<typeof getNovelMasterTestContext>, modelRequests: DefaultModelRequestService): AgentTurnRuntimePort {
+function makeRuntime(ctx: ReturnType<typeof getNovelMasterTestContext>, modelRequests: DefaultModelRequestService): AgentTurnDeps {
     return {
         state: {
             getCurrentAgentId: () => ctx.state.getCurrentAgentId(),
             getCurrentModelId: async () => Result.ok(TEST_SAVED_MODEL_ID),
             getSubagentNames: async () => [],
         },
-        agentRegistry: AgentServiceFactory.createRegistry(ctx.conn, ctx.state),
+        agentRegistry: AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state}),
         abortRegistry: AgentServiceFactory.createAbortRegistry(),
         preferences: ctx.preferences,
         projects: ctx.projects,
@@ -151,13 +151,13 @@ function makeRuntime(ctx: ReturnType<typeof getNovelMasterTestContext>, modelReq
                     generation: { sampling: { enabled: false }, thinkingLevel: "off" },
                 },
             }),
-        } as AgentTurnRuntimePort["savedModelRepo"],
+        } as unknown as AgentTurnDeps["savedModelRepo"],
         providerRepo: {
             findById: async () => ({ id: "test-provider", name: "test", protocolName: "anthropic", baseUrl: "https://example.invalid", authToken: "", createdAt: 0 }),
         },
-        eventBus: undefined as unknown as AgentTurnRuntimePort["eventBus"],
-        compactionConditionEvaluator: undefined as unknown as AgentTurnRuntimePort["compactionConditionEvaluator"],
-        eventOrchestrator: undefined as unknown as AgentTurnRuntimePort["eventOrchestrator"],
+        eventBus: undefined as unknown as AgentTurnDeps["eventBus"],
+        compactionConditionEvaluator: undefined as unknown as AgentTurnDeps["compactionConditionEvaluator"],
+        eventOrchestrator: undefined as unknown as AgentTurnDeps["eventOrchestrator"],
         sessionKkv: ctx.sessionKkv,
         vfs: () => ctx.sessionVfs("", ""),
         workplace: () => ({
@@ -165,13 +165,13 @@ function makeRuntime(ctx: ReturnType<typeof getNovelMasterTestContext>, modelReq
             buildListRows: async () => Result.ok([]),
             materializePersistBlock: async () => Result.ok({ workplaceDisplay: "" }),
             evaluateRuleView: async () => Result.ok({ rows: [], displayByPath: new Map() }),
-        }) as ReturnType<AgentTurnRuntimePort["workplace"]>,
+        }) as unknown as ReturnType<AgentTurnDeps["workplace"]>,
         userVfsTurn: mockUserVfsTurn(),
         sessions: ctx.sessions,
     };
 }
 
-function realEventBus(): AgentTurnRuntimePort["eventBus"] {
+function realEventBus(): AgentTurnDeps["eventBus"] {
     const handlers = new Map<string, Set<(payload: unknown) => void>>();
     return {
         publish: (type: string, payload: unknown) => {
@@ -190,12 +190,12 @@ function realEventBus(): AgentTurnRuntimePort["eventBus"] {
         unsubscribe: (type: string, handler: (payload: unknown) => void) => {
             handlers.get(type)?.delete(handler);
         },
-    } as AgentTurnRuntimePort["eventBus"];
+    } as unknown as AgentTurnDeps["eventBus"];
 }
 
 /** 给 test-default-agent 补 model 字段（解析链要求 agent def 或 session config 带 model）。 */
 async function ensureDefaultAgentModel(ctx: ReturnType<typeof getNovelMasterTestContext>): Promise<void> {
-    unwrap(await AgentServiceFactory.createRegistry(ctx.conn, ctx.state).upsert("test-default-agent", { name: "测试默认 Agent", prompts: { persist: [], dynamic: [] }, model: TEST_SAVED_MODEL_ID }));
+    unwrap(await AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state}).upsert("test-default-agent", { name: "测试默认 Agent", prompts: { persist: [], dynamic: [] }, model: TEST_SAVED_MODEL_ID }));
 }
 
 /** 断言某次调用的 tools 里 task 文案含 valid 展示名、不含 invalid 展示名与其文件名。 */
@@ -210,7 +210,7 @@ function assertTaskDescription(tools: readonly LlmToolDefinition[] | undefined, 
 describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", () => {
     it("同层内两个 valid 条目同展示名 → task 报歧义并列候选文件（不静默取第一个）", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry(ctx.conn);
+        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
         const pid = `proj-task-cand-${testIsolationSuffix()}`;
         const name = `重复-${testIsolationSuffix()}`;
         const fileA = `agent-dup-a-${testIsolationSuffix()}`;
@@ -233,7 +233,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
 
     it("跨层同名被覆盖规则收敛 → task 不报歧义且派发项目层覆盖版", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry(ctx.conn);
+        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
         const pid = `proj-task-cand-${testIsolationSuffix()}`;
         const name = `覆盖-${testIsolationSuffix()}`;
         unwrap(await registry.upsert(`agent-g-${testIsolationSuffix()}`, subagentDef(name, { description: "全局原版" })));
@@ -247,7 +247,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
 
     it("invalid 文件不进 task 候选（run 期查找排除）", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry(ctx.conn);
+        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
         const pid = `proj-task-cand-${testIsolationSuffix()}`;
         const ghostName = `幽灵-${testIsolationSuffix()}`;
         const ghostFile = `agent-broken-${testIsolationSuffix()}`;
@@ -274,7 +274,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
         const ghostFile = `agent-broken-${testIsolationSuffix()}`;
         const goodName = `好件-${testIsolationSuffix()}`;
         await writeAgentFile(ctx, `/meta/agents/${ghostFile}.yaml`, brokenYaml(ghostName));
-        unwrap(await AgentServiceFactory.createRegistry(ctx.conn).upsert(`agent-good-${testIsolationSuffix()}`, subagentDef(goodName)));
+        unwrap(await AgentServiceFactory.createRegistry({conn: ctx.conn}).upsert(`agent-good-${testIsolationSuffix()}`, subagentDef(goodName)));
         await ensureDefaultAgentModel(ctx);
 
         const modelRequests = scriptedToolsModel([textDone("好的")]);
@@ -285,7 +285,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        unwrap(await AgentTurnService.run(runtime, { projectId: project.id, sessionId: session.id }, "你好", { stream: false, onStream: () => {} }));
+        unwrap(await createTurnService(runtime).run( { projectId: project.id, sessionId: session.id }, "你好", { stream: false, onStream: () => {} }));
         assert.equal(modelRequests.toolsByCall.length, 1);
         assertTaskDescription(modelRequests.toolsByCall[0], goodName, ghostName, ghostFile, "主 run");
     });
@@ -296,7 +296,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
         const ghostFile = `agent-broken-${testIsolationSuffix()}`;
         const goodName = `好件-${testIsolationSuffix()}`;
         await writeAgentFile(ctx, `/meta/agents/${ghostFile}.yaml`, brokenYaml(ghostName));
-        const registry = AgentServiceFactory.createRegistry(ctx.conn);
+        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
         unwrap(await registry.upsert(`agent-good-${testIsolationSuffix()}`, subagentDef(goodName)));
         unwrap(await registry.upsert("child-worker", subagentDef("child-worker", { model: PROJECT_MODEL_ID })));
         await ensureDefaultAgentModel(ctx);
@@ -314,7 +314,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const result = unwrap(await AgentTurnService.run(runtime, { projectId: project.id, sessionId: session.id }, "请派生子代理", { stream: false, onStream: () => {} }));
+        const result = unwrap(await createTurnService(runtime).run( { projectId: project.id, sessionId: session.id }, "请派生子代理", { stream: false, onStream: () => {} }));
         assert.equal(result.stopReason, "completed");
         assert.equal(modelRequests.toolsByCall.length, 3, `应恰好 3 次 model 调用（主/子/主），实际=${modelRequests.toolsByCall.length}`);
         // 子装配点 ：1326 同型 filter 的行为面：清单含 invalid 条目时子 run 仍正常装配

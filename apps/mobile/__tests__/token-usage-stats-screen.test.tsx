@@ -27,6 +27,7 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
+import {fakeServices} from '../test-utils/fake-services';
 
 const mockGetSummary = jest.fn();
 const mockGetDailyBuckets = jest.fn();
@@ -69,27 +70,22 @@ const mockRuntime = {
     },
 };
 
-// 固定引用：Services.get() 每次返回新对象的话 reload 的 useCallback 会重建，
-// effect 就会无限重跑（session-detail-screen 范式）。
-// 入口页用例要渲染 ProfileTabScreen：它的「当前模型」行与富文本 / 通知两个偏好开关
-// 读 providers.modelLabel、chatConfig 与 notifications，这里给稳定的最小桩。
-const entryPreference = {read: async () => ({ok: true, value: false}), write: async () => ({ok: true, value: undefined})};
-const mockEntryExtras = {
-    agents: {currentDisplayLabel: jest.fn(async () => 'Agent')},
-    chatConfig: {richText: entryPreference, notifications: entryPreference},
-    notifications: {setResidentEnabled: jest.fn(async () => ({ok: true, value: undefined})), ensurePermission: jest.fn(async () => ({ok: true, value: true}))},
-    modelLabel: jest.fn(async () => 'Model'),
-};
-// 统计页与入口页都要稳定引用：合并一次后缓存，Services.get() 每次回同一个对象。
-let mockEntryServices: object | undefined;
-jest.mock('@/lib/service/services', () => ({
-    Services: {
-        get: () => {
-            mockEntryServices ??= {...mockEntryExtras, usageStats: {service: mockRuntime.usageStats}, providers: {...mockRuntime, modelLabel: mockEntryExtras.modelLabel}};
-            return mockEntryServices;
-        },
-    },
+// 固定引用：Services.get 同名行每次回同一对象，reload 的 useCallback 才不会重建、
+// effect 无限重跑（session-detail-screen 范式）——槽值全部模块级初始化一次。
+// 入口页用例要渲染 ProfileTabScreen（T-S7）：它读 chatConfig（富文本 / 通知两个开关读
+// boolean，版本保留上限读 number）与 notifications / agents / providers 行，这里给稳定的最小桩。
+
+// 统计屏与入口页都已切 registry 取件（Services.get('usageStats')/get('providers')/…）：测试按槽给替身
+// （spec §10.1），读未填槽即抛。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
+
+fakeServices('usageStats', {service: mockRuntime.usageStats});
+fakeServices('providers', {...mockRuntime, modelLabelText: async () => 'Model'});
+fakeServices('agents', {currentDisplayLabel: async () => 'Agent'});
+fakeServices('chatConfig', {richText: {read: async () => false, write: async () => ({ok: true, value: undefined})}, notifications: {read: async () => false, write: async () => ({ok: true, value: undefined})}, versionRetentionLimit: {read: async () => 20, write: async () => ({ok: true, value: undefined})}});
+fakeServices('notifications', {setResidentEnabled: async () => ({ok: true, value: undefined}), ensurePermission: async () => ({ok: true, value: true}), getPermissionStatus: async () => 'authorized', requestPermissionManually: async () => 'authorized'});
 
 jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),

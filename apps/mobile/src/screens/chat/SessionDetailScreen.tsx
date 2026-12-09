@@ -21,9 +21,8 @@ import Animated, {useAnimatedStyle} from 'react-native-reanimated';
 import {useReanimatedKeyboardAnimation} from 'react-native-keyboard-controller';
 import {KeyboardAvoidingView} from 'react-native-keyboard-controller';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {type ManualCompactionHooks} from '@/lib/service/chat/port/manual-compaction.port';
-import {MessagesService} from '@/lib/service/chat/impl/messages.service';
-import {SessionsApi} from '@/lib/service/chat/impl/sessions-api.service';
+import {type ManualCompactionHooks} from '@/lib/service/chat';
+import {Services} from '@/lib/service/registry';
 import {AgentPickerModal} from '@/components/agents/AgentPickerModal';
 import {ModelPickerModal} from '@/components/provider/ModelPickerModal';
 import {AGENT_LOCK_TOAST_STATEMENT, AGENT_RESELECT_HINT, ChatAgentMeta, MODEL_LOCK_TOAST} from '@/lib/logic/chat/chat-agent-meta';
@@ -31,9 +30,7 @@ import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/lib/utils/i18n/core';
-import {Services} from '@/lib/service/services';
 import {AppConfirm} from '@/lib/app-confirm';
-import {ProjectComposerStatusService} from '@/lib/service/projects/impl/project-composer-status.service';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {sessionDetailStyles as styles} from '@/styles/screens/chat/SessionDetailScreen.styles';
 
@@ -61,13 +58,13 @@ export function SessionDetailScreen() {
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const session = await SessionsApi.get(sessionId);
+            const session = await Services.get('chatSessionsApi').get(sessionId);
             if (!session.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.session.detail_load_failed"}), session.error), {kind: 'error'});
                 return;
             }
             setSessionTitle(session.value.title ?? '');
-            const agentMeta = await SessionsApi.loadAgentMeta(projectId, sessionId);
+            const agentMeta = await Services.get('chatSessionsApi').loadAgentMeta(projectId, sessionId);
             // 非 agent 解析类失败（Result.err，错误通道迁移四期）与未知异常同终端。
             if (!agentMeta.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.session.detail_load_failed"}), agentMeta.error), {kind: 'error'});
@@ -100,7 +97,7 @@ export function SessionDetailScreen() {
                 return;
             }
             try {
-                await SessionsApi.rename(sessionId, next);
+                await Services.get('chatSessionsApi').rename(sessionId, next);
                 setSessionTitle(next);
                 // 改名成功后广播，聊天页订阅 session-renamed 后刷新顶栏标题与列表。
                 DeviceEventEmitter.emit('session-renamed', {sessionId, title: next});
@@ -146,7 +143,7 @@ export function SessionDetailScreen() {
             // 在途时压缩卡片已就地变成取消入口（handleCancelCompaction），走不到这里。
             return;
         }
-        if (Services.get().agentActivity.isActive()) {
+        if (Services.get('agentActivity').isActive()) {
             showToast(ToastMessage.toast(coreT({key: "ui.common.please_wait"}), coreT({key: "ui.chat.agent_running_compact_blocked"})));
             return;
         }
@@ -164,7 +161,7 @@ export function SessionDetailScreen() {
                     showToast(error === undefined ? ToastMessage.toast(coreT({key: "ui.common.compact_failed"})) : ToastMessage.toast(coreT({key: "ui.common.compact_failed"}), error), {kind: 'error'});
                 },
                 onSucceeded: async () => {
-                    await ProjectComposerStatusService.refreshAfterFloorOrCompaction({
+                    await Services.get('projectComposerStatus').refreshAfterFloorOrCompaction({
                         projectId,
                         sessionId,
                     });
@@ -183,7 +180,7 @@ export function SessionDetailScreen() {
             // （不是错误 toast）。编排内部已自吞业务失败与尾巴抛错，这里的 catch
             // 只防御未来改动引入的意外异常，绝不重新抛出——调用方是 void，重抛
             // 就是 unhandled rejection。
-            void MessagesService.runManualCompaction({projectId, sessionId}, compactionHooks)
+            void Services.get('chatMessages').runManualCompaction({projectId, sessionId}, compactionHooks)
                 .then(outcome => {
                     if (outcome.kind === 'cancelled' || outcome.kind === 'replaced') showToast(coreT({key: "ui.chat.compact_cancelled"}));
                 })
@@ -199,7 +196,7 @@ export function SessionDetailScreen() {
     // 压缩在途的取消入口（signal-abort-scope Step 14）：key 由 runManualCompaction
     // 注册；可中断窗口是「入口 + hide 开始前」，hide 之后取消无效、压缩照常跑完。
     const handleCancelCompaction = useCallback(() => {
-        MessagesService.abortCompaction(sessionId);
+        Services.get('chatMessages').abortCompaction(sessionId);
     }, [sessionId]);
 
     // Android 裁切窗口：与 ScreenFormLayout 同款——用 marginBottom 收缩键盘高度，

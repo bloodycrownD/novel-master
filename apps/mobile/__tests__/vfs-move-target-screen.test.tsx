@@ -16,8 +16,11 @@ import {coreT} from '@/lib/utils/i18n/core';
 import {treeText} from './helpers/ui-test-utils';
 import {vfsMoveTargetSlot} from '@/lib/hooks/vfs/vfs-move-target-callback';
 
-jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({skills: {vfs: () => mockFakeVfs}})},
+// 屏幕与浏览器 hook 已切登记表取件（spec §10.1/§10.4）：mock registry + fake-services
+// 槽（屏幕取 skills 行、useVfsDirNavigation 取 vfsList 行），读未填槽即抛；旧
+// services / runtime-holder mock 随 C4 退役。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 const mockShowToast = jest.fn();
@@ -52,15 +55,6 @@ jest.mock('@/components/context/HeaderContext', () => ({
     useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
 }));
 
-// 浏览器 hook 的 core 服务对象经 RuntimeHolder 现取：vfs 返回与 Services 出口同一个 fake
-// （面包屑与行渲染断言不变），workplace 保留删除清理口形状。
-const mockRuntime = {
-    vfs: () => mockFakeVfs,
-    workplace: jest.fn(() => ({deleteRules: async () => ({ok: true as const, value: undefined})})),
-    sessionKkv: {clearSession: jest.fn(async () => undefined), listKeys: jest.fn(async () => [])},
-};
-jest.mock('@/lib/service/runtime-holder', () => ({RuntimeHolder: {get: () => mockRuntime}}));
-
 /** fake Vfs：技能子树两目录一文件；read 按「真实存在性」返回（runBatchMove 不在本页跑，仅浏览）。 */
 const ROOT = '/meta/skills/outline';
 const listByPath: Record<string, {path: string; kind: 'file' | 'directory'; relativePath?: string}[]> = {
@@ -82,6 +76,15 @@ const mockFakeVfs = {
 };
 
 import {VfsMoveTargetScreen} from '@/screens/files/VfsMoveTargetScreen';
+import {fakeServices} from '../test-utils/fake-services';
+import {createVfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
+
+// skills 行：屏幕经 Services.get('skills').vfs() 现取单树 VFS（与技能详情页同一出口），
+// 断言仍落 mockFakeVfs 的调用记录（面包屑与行渲染不变）。
+fakeServices('skills', {vfs: () => mockFakeVfs});
+// vfsList 行：真工厂 + 字面量假 deps（spec §10.2）——本页无 workplace，reloadRows 走
+// vfs.list 权威源分支，行映射与 orphan 排序走真实现；workplace 分支本页不可达，给空壳。
+fakeServices('vfsList', createVfsListManager({vfs: () => mockFakeVfs as never, workplace: (() => ({})) as never}));
 
 function has(root: TestRenderer.ReactTestInstance, testID: string) {
     return root.findAll(n => n.props && n.props.testID === testID).length > 0;

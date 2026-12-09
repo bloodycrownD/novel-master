@@ -53,11 +53,14 @@ const mockRuntime = {
     state: {},
 };
 
-jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({providers: mockRuntime})},
+// 屏幕已切 registry 取件（Services.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
+fakeServices('providers', mockRuntime);
 
 import {ProvidersScreen} from '@/screens/providers/ProvidersScreen';
+import {fakeServices} from '../test-utils/fake-services';
 import {coreT} from '@/lib/utils/i18n/core';
 import {treeText, UiHost} from './helpers/ui-test-utils';
 
@@ -149,7 +152,7 @@ describe('ProvidersScreen 列表加载错误态', () => {
     });
 
     it('普通态点行进详情；多选态点行只切换勾选，不进详情；没选中时胶囊置灰', async () => {
-        const nav = jest.requireMock('@react-navigation/native').useNavigation();
+        const nav = mockNav;
         const {renderer} = await renderScreen();
         await act(async () => {
             renderer.root.findByProps({testID: 'provider-row-p1'}).props.onPress();

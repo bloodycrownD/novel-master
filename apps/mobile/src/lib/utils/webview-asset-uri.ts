@@ -38,7 +38,7 @@ export const WebviewAssetUri = {
             return `file:///android_asset/webview/${pkg}/index.html`;
         }
         if (Platform.OS === 'ios') {
-            // 镜像 RnFileIo.toFileUri（lib/repository/impl/rn-file-io.repository.ts:21）——
+            // 镜像 RnFileIo.toFileUri（lib/repository/file-io/impl/rn-file-io.repository.ts:21）——
             // platform 禁引 repository，改一处同步另一处。
             const path = `${WebviewAssetUri.iosMainBundleDir()}/WebViewDist/${pkg}/index.html`;
             return path.startsWith('file://') ? path : `file://${path}`;
@@ -55,7 +55,7 @@ export const WebviewAssetUri = {
             return `file:///android_asset/webview/${pkg}/`;
         }
         if (Platform.OS === 'ios') {
-            // 镜像 RnFileIo.toFileUri（lib/repository/impl/rn-file-io.repository.ts:21）——
+            // 镜像 RnFileIo.toFileUri（lib/repository/file-io/impl/rn-file-io.repository.ts:21）——
             // platform 禁引 repository，改一处同步另一处。
             const path = `${WebviewAssetUri.iosMainBundleDir()}/WebViewDist/${pkg}/`;
             return path.startsWith('file://') ? path : `file://${path}`;

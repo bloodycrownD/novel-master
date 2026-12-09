@@ -53,7 +53,7 @@ describe("ModelRequestService tool_use session round-trip", () => {
 
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
-        const bundle = ProviderServiceFactory.create(ctx.conn, secrets);
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: secrets});
         await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_ANTHROPIC}/apiKey`, "sk-ant-test");
         const model = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_ANTHROPIC, "claude-3-5-sonnet"));
 

@@ -10,7 +10,10 @@
 import {AppErrorOps} from '@novel-master/core/common';
 import {AGENT_RUN_RESOLVE_KEYS, agentRulesService} from '@novel-master/core/service/agent';
 import {Result, AppError} from '@novel-master/core/common';
-import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
+import type {SessionRuntimeService} from '@novel-master/core/service/chat';
+import type {AgentRegistryService} from '@novel-master/core/service/agent';
+import type {PersistentState} from '@novel-master/core/service/persistent-state';
+import type {ProviderModelService, ProviderService} from '@novel-master/core/service/provider';
 import {ModelDisplayLabel} from '@/lib/logic/providers/model-display-label';
 import {coreT} from '@/lib/utils/i18n/core';
 import type {ChatAgentMeta as ChatAgentMetaContract} from '@/lib/model/chat/chat-agent-meta';
@@ -20,6 +23,15 @@ export type {ChatAgentModelSource};
 
 /** meta 契约真源在 @/lib/model/chat/chat-agent-meta（类型归家）；同名类型别名与下方 const 值/类型空间分离共存。 */
 export type ChatAgentMeta = ChatAgentMetaContract;
+
+/** ChatAgentMeta.load 的声明式依赖（spec chatSessionsApi 行：runtime 形参窄化为五依赖；providers/providerModels 为本侧名字，登记条目叫 coreProviders，服务体转接）。 */
+export interface ChatAgentMetaDeps {
+    readonly sessions: SessionRuntimeService;
+    readonly agentRegistry: AgentRegistryService;
+    readonly state: PersistentState;
+    readonly providers: ProviderService;
+    readonly providerModels: ProviderModelService;
+}
 
 /**
  * 锁定 / 待重选提示文案统一收口（screens/C-11）。
@@ -53,17 +65,17 @@ export const ChatAgentMeta = {
    * meta（Ok）；其余失败同走 Err（已知 AppError 原样透传，未知异常转
    * INFRA_UNEXPECTED_ERROR），调用方「锁定 + 错误文案」报错态。
    */
-    load: async (runtime: MobileNovelMasterRuntime, projectId: string, sessionId: string): Promise<Result<ChatAgentMeta, AppError>> => {
+    load: async (deps: ChatAgentMetaDeps, projectId: string, sessionId: string): Promise<Result<ChatAgentMeta, AppError>> => {
         try {
             // resolveAgentForProject 与 getSessionAgentConfig 互不依赖（后者只需
             // sessionId，且为无副作用的读取），并行发起；resolveModelDisplayLabel
             // 依赖两者结果合成的 savedModelId，必须等两边都回来，保持串行。
-            const sessionConfigPromise = runtime.sessions.getSessionAgentConfig(sessionId);
+            const sessionConfigPromise = deps.sessions.getSessionAgentConfig(sessionId);
             // 兜底挂接：resolveAgentForProject 先失败提前退出（归一 none meta /
             // 转 Err）时，本路在途的拒绝不会变成 unhandled rejection；
             // 真正的错误仍在下方 await 按原语义抛出。
             sessionConfigPromise.catch(() => undefined);
-            const resolved = await agentRulesService.resolveForProject(runtime, projectId, sessionId);
+            const resolved = await agentRulesService.resolveForProject(deps, projectId, sessionId);
             if (!resolved.ok) {
                 // 归一口径与下方 catch 同款（错误通道迁移四期：不再借 throw 进 catch）：
                 // RESOLVE_KEYS 内的 agent 解析失败收成待重选 none meta，其余已知失败
@@ -90,7 +102,7 @@ export const ChatAgentMeta = {
             if (savedModelId) {
                 // 展示层解析不报错：已关闭 / 已删除统一显示占位「模型不存在」，
                 // 不回退裸 UUID；模型悬空不再让 meta 加载失败。
-                modelLabel = (await ModelDisplayLabel.resolve({providers: runtime.providers, providerModels: runtime.providerModels}, savedModelId)).label;
+                modelLabel = (await ModelDisplayLabel.resolve({providers: deps.providers, providerModels: deps.providerModels}, savedModelId)).label;
             }
             // modelSource 优先级链：agent pin 压制 → 否则跟随会话。
             const modelSource: ChatAgentModelSource = hasDedicatedModel ? 'agent-pin' : 'session';

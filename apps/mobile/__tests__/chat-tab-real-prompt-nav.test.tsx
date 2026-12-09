@@ -55,12 +55,11 @@ jest.mock('@/lib/hooks/chat/useChatTabMessageActions', () => ({
     }),
 }));
 
-jest.mock('@/lib/service/vfs/impl/workplace-block.service', () => {
-    const legacy = {
-    clearSessionWorkplaceKkv: jest.fn(),
-};
-    return {...legacy, WorkplaceBlockService: {clearSessionKkv: legacy.clearSessionWorkplaceKkv}};
-});
+// useChatTabController 已切 registry 取件（Services.get('workplaceBlock')）：测试按槽
+// 供替身（spec §10.1）；本组用例只走 RealPrompt 入口，不触工作区重置，留空槽即可。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
 
 describe('T-AM3-4 useChatTabController RealPrompt 入口', () => {
     beforeEach(() => {

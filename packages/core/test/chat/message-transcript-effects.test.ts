@@ -57,7 +57,7 @@ describe('MessageTranscriptEffectsService', () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
-        const effects = ChatServiceFactory.createMessageTranscriptEffects(ctx.conn);
+        const effects = ChatServiceFactory.createMessageTranscriptEffects({ conn: ctx.conn });
 
         await svfs.write('/keep.md', 'stable', { versionCheck: false });
         const m1 = unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('1')));
@@ -81,8 +81,8 @@ describe('MessageTranscriptEffectsService', () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const effects = ChatServiceFactory.createMessageTranscriptEffects(ctx.conn);
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const effects = ChatServiceFactory.createMessageTranscriptEffects({ conn: ctx.conn });
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
         await sk.set(
             session.id,
             SESSION_KKV_DOMAIN_FILE_CACHE,
@@ -129,7 +129,7 @@ describe('MessageTranscriptEffectsService', () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const effects = ChatServiceFactory.createMessageTranscriptEffects(ctx.conn);
+        const effects = ChatServiceFactory.createMessageTranscriptEffects({ conn: ctx.conn });
 
         const m1 = unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('u1')));
         unwrap(await ctx.messages.append(session.id, 'assistant', {
@@ -164,7 +164,7 @@ describe('MessageTranscriptEffectsService', () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const effects = ChatServiceFactory.createMessageTranscriptEffects(ctx.conn);
+        const effects = ChatServiceFactory.createMessageTranscriptEffects({ conn: ctx.conn });
 
         const anchor = unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('u')));
         unwrap(await ctx.messages.append(session.id, 'assistant', {
@@ -179,7 +179,7 @@ describe('MessageTranscriptEffectsService', () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
-        const effects = ChatServiceFactory.createMessageTranscriptEffects(ctx.conn);
+        const effects = ChatServiceFactory.createMessageTranscriptEffects({ conn: ctx.conn });
 
         await svfs.write('/keep.md', 'stable', { versionCheck: false });
         unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('1')));
@@ -201,7 +201,7 @@ describe('MessageTranscriptEffectsService', () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const effects = ChatServiceFactory.createMessageTranscriptEffects(ctx.conn);
+        const effects = ChatServiceFactory.createMessageTranscriptEffects({ conn: ctx.conn });
 
         unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('u1')));
         unwrap(await ctx.messages.append(session.id, 'assistant', {
@@ -247,7 +247,7 @@ describe('MessageTranscriptEffectsService', () => {
         const beforeVisibility = before.map(m => ({ id: m.id, hidden: m.hidden }));
 
         // 包一层 sessionKkv：clearDomain(RULE_SNAPSHOT) 抛错，模拟第 3 步失败
-        const inner = SessionKkvServiceFactory.create(ctx.conn);
+        const inner = SessionKkvServiceFactory.create({ conn: ctx.conn });
         const failingKkv: SessionKkvService = {
             get: (s, d, k) => inner.get(s, d, k),
             set: (s, d, k, v) => inner.set(s, d, k, v),
@@ -288,7 +288,7 @@ describe('MessageTranscriptEffectsService', () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const effects = ChatServiceFactory.createMessageTranscriptEffects(ctx.conn);
+        const effects = ChatServiceFactory.createMessageTranscriptEffects({ conn: ctx.conn });
 
         const system = unwrap(await ctx.messages.append(
             session.id,
@@ -310,7 +310,7 @@ describe('MessageTranscriptEffectsService', () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const effects = ChatServiceFactory.createMessageTranscriptEffects(ctx.conn);
+        const effects = ChatServiceFactory.createMessageTranscriptEffects({ conn: ctx.conn });
 
         unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('u')));
         const assistant = unwrap(await ctx.messages.append(session.id, 'assistant', {
@@ -348,8 +348,8 @@ describe('MessageTranscriptEffectsService', () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const sessionA = unwrap(await ctx.sessions.create(project.id));
         const sessionB = unwrap(await ctx.sessions.create(project.id));
-        const effects = ChatServiceFactory.createMessageTranscriptEffects(ctx.conn);
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const effects = ChatServiceFactory.createMessageTranscriptEffects({ conn: ctx.conn });
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
 
         // 会话 A：user + assistant 两条（若副作用发生，前缀会被错误 hide）。
         unwrap(await ctx.messages.append(sessionA.id, 'user', TextBlocks.of('a1')));

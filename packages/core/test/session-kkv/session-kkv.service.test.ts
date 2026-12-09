@@ -11,7 +11,7 @@ novelMasterTestFixture();
 describe("SessionKkvService", () => {
     it("get/set/listKeys/delete 按 session+domain 隔离", async () => {
         const ctx = getNovelMasterTestContext();
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
         const s1 = `s1-${testIsolationSuffix()}`;
         const s2 = `s2-${testIsolationSuffix()}`;
 
@@ -44,7 +44,7 @@ describe("SessionKkvService", () => {
 
     it("clearDomain 仅删该 domain", async () => {
         const ctx = getNovelMasterTestContext();
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
         const sid = `dom-${testIsolationSuffix()}`;
         await sk.set(sid, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY, "[]");
         await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/z.md", '{"body":"z","mtimeMs":1}');
@@ -61,7 +61,7 @@ describe("SessionKkvService", () => {
 
     it("clearSession 删除该会话全部 domain", async () => {
         const ctx = getNovelMasterTestContext();
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
         const sid = `clr-${testIsolationSuffix()}`;
         await sk.set(sid, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY, "[]");
         await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/z.md", '{"body":"z","mtimeMs":1}');
@@ -80,7 +80,7 @@ describe("SessionKkvService", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
         await sk.set(
             session.id,
             SESSION_KKV_DOMAIN_FILE_CACHE,

@@ -23,7 +23,7 @@ import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/
 import type { AgentStreamRegistry } from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
-import type { AgentRunnerMessages, AgentRunnerPreferences, AgentRunnerSkills, AgentRunnerPromptTokenUsage, AgentRunnerLastPromptUsage, AgentRunnerCompaction } from "@/internal/domain/manager/agent/agent-runner.manager.js";
+import type { AgentRunnerMessages, AgentRunnerPreferences, AgentRunnerSkills, AgentRunnerPromptTokenUsage, AgentRunnerLastPromptUsage } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 
 /** AgentServiceFactory.createRunner 依赖装配集合。 */
 export interface CreateAgentRunnerDeps {
@@ -54,8 +54,6 @@ export interface CreateAgentRunnerDeps {
     readonly promptTokenUsage?: AgentRunnerPromptTokenUsage;
     /** 每 run 终值用量回锚读口；缺省由 createRunner 以 LastPromptUsage 单例默认填充。 */
     readonly lastPromptUsage?: AgentRunnerLastPromptUsage;
-    /** 压缩执行器；缺省由 createRunner 以 Compaction 单例默认填充。 */
-    readonly compaction?: AgentRunnerCompaction;
     /**
    * 每步模型请求的 tool_use 查找源（Gemini `functionResponse.name` 解析 +
    * hidden tool_use 的合成 model turn）。**可见-only**：出站历史先经

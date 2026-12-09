@@ -57,7 +57,7 @@ import {skillImportSlot} from '@/lib/hooks/skills/skill-import-callback';
 import type {SkillImportPayload} from '@/lib/model/skills/skill-import';
 import {useSkillZipPick} from '@/lib/hooks/skills/use-skill-zip-pick';
 import {FormatError} from '@/lib/errors/format-error';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
@@ -77,7 +77,7 @@ const SCOPE_OPTIONS: ReadonlyArray<{value: 'global' | 'project'; label: string}>
 /** 装载项目清单（create/import 选所属项目；预选失效时默认第一个项目），已取消则不落 state。 */
 async function loadProjectOptions(isCancelled: () => boolean, mode: 'create' | 'import' | 'edit', setProjects: React.Dispatch<React.SetStateAction<ChatProject[]>>, setProjectId: (update: (prev: string) => string) => void): Promise<void> {
     try {
-        const list = await Services.get().skills.projects.list();
+        const list = await Services.get('skills').projects.list();
         if (isCancelled()) {
             return;
         }
@@ -96,7 +96,7 @@ async function loadProjectOptions(isCancelled: () => boolean, mode: 'create' | '
 async function loadEditingSkillItem(editName: string, editDomain: 'global' | 'project' | undefined, editProjectId: string | undefined, isCancelled: () => boolean, ui: {setLoading: (loading: boolean) => void; setItem: (item: SkillListItem | null) => void; setDisplayName: (name: string) => void; setDescription: (description: string) => void}, showToast: ToastContextValue['showToast'], navigation: Nav): Promise<void> {
     ui.setLoading(true);
     try {
-        const list = await Services.get().skills.service().listSkills(editDomain === 'global' ? 'global' : {projectId: editProjectId!});
+        const list = await Services.get('skills').service().listSkills(editDomain === 'global' ? 'global' : {projectId: editProjectId!});
         // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch toast（React 回调，调用方改不动）
         if (list.kind === 'failed') throw list.error;
         if (isCancelled() || list.kind !== 'completed') {
@@ -229,7 +229,7 @@ export function SkillFormScreen() {
     // writeSkillFile 的失败沿 Result.err resolve（核心层不 throw），必须解包：失败 toast
     // 核心层错误并中止（不 toast created、不返回上一页），否则失败会静默假成功。
     const writeSkillDoc = useCallback(async (p: {domain: SkillDomain; name: string; projectId?: string; content: string}): Promise<boolean> => {
-        const w = await Services.get().skills.service().writeSkillFile(p);
+        const w = await Services.get('skills').service().writeSkillFile(p);
         if (!w.ok) {
             showToast(ToastMessage.toast(FormatError.format(w.error)), {kind: 'error'}); // 核心层错误原文进提示
             return false;
@@ -244,7 +244,7 @@ export function SkillFormScreen() {
             const domainArg: SkillDomain = scope;
             const projectArg = scope === 'project' ? projectId : undefined;
             // 域内查重：同名技能已存在时拒绝（整包覆盖语义只在复制链路，新建不覆盖）
-            const existing = await Services.get().skills.service().listSkills(scope === 'global' ? 'global' : {projectId});
+            const existing = await Services.get('skills').service().listSkills(scope === 'global' ? 'global' : {projectId});
             if (existing.kind === 'failed') {
                 showToast(ToastMessage.toast(FormatError.format(existing.error)), {kind: 'error'});
                 return;
@@ -261,7 +261,7 @@ export function SkillFormScreen() {
                 // ZIP 是第二条新建通道（不经 writeSkillFile 的 D2② 门）：落盘前先过
                 // 保留名校验，拒绝时不落盘。目录的树内绝对路径按业务编号经核心层
                 // VfsRoots 取技能根再 join 名字（单源，不自拼）。
-                const reserved = await Services.get().skills.service().assertSkillNameNotReservedForCreate(domainArg, skillName, projectArg);
+                const reserved = await Services.get('skills').service().assertSkillNameNotReservedForCreate(domainArg, skillName, projectArg);
                 if (!reserved.ok) {
                     showToast(ToastMessage.toast(FormatError.format(reserved.error)), {kind: 'error'});
                     return;
@@ -271,7 +271,7 @@ export function SkillFormScreen() {
                     showToast(ToastMessage.toast(FormatError.format(skillDir.error)), {kind: 'error'});
                     return;
                 }
-                const zipImport = await Services.get().skills.vfsIo.import({format: 'zip', targetDir: skillDir.value, bytes: imported.bytes, fileName: '', overwriteConfirmed: true});
+                const zipImport = await Services.get('skills').vfsIo.import({format: 'zip', targetDir: skillDir.value, bytes: imported.bytes, fileName: '', overwriteConfirmed: true});
                 if (!zipImport.ok) {
                     showToast(ToastMessage.toast(FormatError.format(zipImport.error)), {kind: 'error'});
                     return;
@@ -319,21 +319,21 @@ export function SkillFormScreen() {
     // （usePreferenceCommit 靠父级 value 追上清乐观值）；失败返回 err 由行内建「设置失败」
     // toast 承担（含核心层原因），无行下红字。
     const commitSkillName = useCallback(async (next: string): Promise<Result<void, Error>> => {
-        const r = await Services.get().skills.service().updateSkillInfo(editTarget, {newName: next});
+        const r = await Services.get('skills').service().updateSkillInfo(editTarget, {newName: next});
         if (!r.ok) return Result.err(r.error);
         setSkillName(next); // 当前名跟进：跳文件页 / 顶栏标题都以它为准
         return Result.ok(undefined);
     }, [editTarget]);
 
     const commitDisplayName = useCallback(async (next: string): Promise<Result<void, Error>> => {
-        const r = await Services.get().skills.service().updateSkillInfo(editTarget, {displayName: next});
+        const r = await Services.get('skills').service().updateSkillInfo(editTarget, {displayName: next});
         if (!r.ok) return Result.err(r.error);
         setDisplayName(next);
         return Result.ok(undefined);
     }, [editTarget]);
 
     const commitDescription = useCallback(async (next: string): Promise<Result<void, Error>> => {
-        const r = await Services.get().skills.service().updateSkillInfo(editTarget, {description: next});
+        const r = await Services.get('skills').service().updateSkillInfo(editTarget, {description: next});
         if (!r.ok) return Result.err(r.error);
         setDescription(next);
         return Result.ok(undefined);
@@ -351,7 +351,7 @@ export function SkillFormScreen() {
         setMoving(true);
         try {
             const from = {domain: editScope.domain, name: skillName, ...(editScope.domain === 'project' && editScope.projectId != null ? {projectId: editScope.projectId} : {})};
-            const r = await Services.get().skills.service().moveSkill(from, to);
+            const r = await Services.get('skills').service().moveSkill(from, to);
             if (!r.ok) {
                 showToast(ToastMessage.toast(FormatError.format(r.error)), {kind: 'error'}); // 核心层错误原文进提示
                 return;
@@ -374,7 +374,7 @@ export function SkillFormScreen() {
         if (picked !== 'confirm') {
             return;
         }
-        const r = await Services.get().skills.service().deleteSkill(editTarget);
+        const r = await Services.get('skills').service().deleteSkill(editTarget);
         if (!r.ok) {
             showToast(ToastMessage.toast(coreT({key: 'ui.common.delete_failed'}), r.error), {kind: 'error'});
             return;

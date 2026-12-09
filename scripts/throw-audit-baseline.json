@@ -1,7 +1,7 @@
 {
   "note": "throw-audit 基线（p26 R3）。站点键 = 文件 + 站点原文空白归一（语句六形态取 throw 语句、T8 取调用原文、T7 转抛 helper 定义站点取合成文本 `never-throw helper: <名>`）；disposition：ALLOWED（白名单三类）/ BOUNDARY（合法边界转码，理由必填）/ KEEP（nm-throw: keep 存量）/ UNTRIAGED（定性不了的欠账——gate 不拦但报告显数）。gate 拦矩阵判 VIOLATION/VIOLATION-B/BOUNDARY 且未登记的站点；重建：nm-style throw-audit --write-baseline。",
   "toolVersion": "0.1.0",
-  "generatedAt": "2026-12-06T05:45:34.184Z",
+  "generatedAt": "2026-12-09T20:33:11.989Z",
   "includeTests": false,
   "sites": {
     "apps/desktop/renderer/components/MermaidMarkdown.tsx#throw err;": {
@@ -208,19 +208,19 @@
       "disposition": "KEEP",
       "reason": "UI 回调解包边界：失败位转 throw 交上层 catch（React 回调，调用方改不动）"
     },
-    "apps/mobile/src/lib/components/app/mcp-slice.ts#throw written.error;": {
+    "apps/mobile/src/lib/service/mcp/impl/mcp-runtime.service.ts#throw written.error;": {
       "form": "T1",
       "line": 81,
       "disposition": "KEEP",
       "reason": "写路径口径（见文件头）：core 的业务失败转 throw，由 UI 边界收口"
     },
-    "apps/mobile/src/lib/components/app/mcp-slice.ts#throw refreshed.error;": {
+    "apps/mobile/src/lib/service/mcp/impl/mcp-runtime.service.ts#throw refreshed.error;": {
       "form": "T1",
       "line": 107,
       "disposition": "KEEP",
       "reason": "同上"
     },
-    "apps/mobile/src/lib/components/app/mcp-slice.ts#throw renamed.error;": {
+    "apps/mobile/src/lib/service/mcp/impl/mcp-runtime.service.ts#throw renamed.error;": {
       "form": "T1",
       "line": 104,
       "disposition": "KEEP",
@@ -237,12 +237,6 @@
       "line": 395,
       "disposition": "KEEP",
       "reason": "UI 错误边界语义：hook 契约护栏，渲染期抛给错误边界"
-    },
-    "apps/mobile/src/lib/components/app/useRuntime.ts#throw new Error('Runtime is not ready');": {
-      "form": "T4",
-      "line": 12,
-      "disposition": "KEEP",
-      "reason": "invariant：hook 契约要求只在 status==='ready' 的 Provider 树内调用"
     },
     "apps/mobile/src/components/chat/ChatTabProvider.tsx#throw new Error('useChatTabContext 须在 ChatTabProvider 内使用');": {
       "form": "T4",
@@ -274,53 +268,47 @@
       "disposition": "KEEP",
       "reason": "校验槽位契约只认 throw（zod preprocess 同款例外）：失败位原样解包中止导入"
     },
-    "apps/mobile/src/lib/repository/impl/document-io.repository.ts#throw error;": {
+    "apps/mobile/src/lib/repository/document-io/impl/document-io.repository.ts#throw error;": {
       "form": "T6",
       "line": 99,
       "disposition": "KEEP",
       "reason": "编排层契约：非取消错误原样上抛，由业务域 catch 映射（本文件头约定的 throw 通道）"
     },
-    "apps/mobile/src/lib/repository/impl/document-io.repository.ts#throw new Error(result.error);": {
+    "apps/mobile/src/lib/repository/document-io/impl/document-io.repository.ts#throw new Error(result.error);": {
       "form": "T4",
       "line": 91,
       "disposition": "KEEP",
       "reason": "第三方 SDK（react-native-documents/picker）返回的错误，原样上抛由业务域映射"
     },
-    "apps/mobile/src/lib/repository/impl/document-io.repository.ts#throw options.buildCopyError?.(copyResult.copyError) ?? new Error(copyResult.copyError ?? coreT({key: 'ui.vfs.document_read_failed'}));": {
+    "apps/mobile/src/lib/repository/document-io/impl/document-io.repository.ts#throw options.buildCopyError?.(copyResult.copyError) ?? new Error(copyResult.copyError ?? coreT({key: 'ui.vfs.document_read_failed'}));": {
       "form": "T6",
       "line": 117,
       "disposition": "KEEP",
       "reason": "编排层契约：失败以注入的 buildCopyError 抛给业务域 catch（本文件头约定的 throw 通道）"
     },
-    "apps/mobile/src/lib/repository/impl/document-io.repository.ts#throw options.buildTooLargeError(size);": {
+    "apps/mobile/src/lib/repository/document-io/impl/document-io.repository.ts#throw options.buildTooLargeError(size);": {
       "form": "T6",
       "line": 147,
       "disposition": "KEEP",
       "reason": "编排层契约：超限以注入的 buildTooLargeError 抛给业务域 catch（本文件头约定的 throw 通道）"
     },
-    "apps/mobile/src/lib/repository/impl/document-io.repository.ts#throw options.buildMissingError?.(picked.fsPath) ?? new Error(coreT({key: 'ui.vfs.document_missing', params: {fs_path: picked.fsPath}}));": {
+    "apps/mobile/src/lib/repository/document-io/impl/document-io.repository.ts#throw options.buildMissingError?.(picked.fsPath) ?? new Error(coreT({key: 'ui.vfs.document_missing', params: {fs_path: picked.fsPath}}));": {
       "form": "T6",
       "line": 152,
       "disposition": "KEEP",
       "reason": "编排层契约：文件缺失以注入的 buildMissingError 抛给业务域 catch（本文件头约定的 throw 通道）"
     },
-    "apps/mobile/src/lib/repository/impl/rn-file-io.repository.ts#throw new AppError('INFRA_UNSUPPORTED_PLATFORM', {detail: 'react-native-blob-util.fs unavailable'});": {
+    "apps/mobile/src/lib/repository/file-io/impl/rn-file-io.repository.ts#throw new AppError('INFRA_UNSUPPORTED_PLATFORM', {detail: 'react-native-blob-util.fs unavailable'});": {
       "form": "T3",
       "line": 48,
       "disposition": "KEEP",
       "reason": "平台边界：native 模块未注入（平台能力缺失，非不变量破坏），同步访问器无失败位；调用方 17 处 >10，不改签名"
     },
-    "apps/mobile/src/lib/repository/impl/vfs-io.repository.ts#throw check.error;": {
+    "apps/mobile/src/lib/repository/vfs-io/impl/vfs-io.repository.ts#throw check.error;": {
       "form": "T1",
       "line": 126,
       "disposition": "KEEP",
       "reason": "校验槽位契约只认 throw（zod preprocess 同款例外）：Result 失败位原样解包中止导入"
-    },
-    "apps/mobile/src/lib/repository/repositories.ts#throw new AssertionError(NOT_PROVIDED);": {
-      "form": "T5",
-      "line": 21,
-      "disposition": "KEEP",
-      "reason": "同 project：装配顺序错了才可达。"
     },
     "apps/mobile/src/screens/chat/SubagentSessionScreen.tsx#throw read.error;": {
       "form": "T1",
@@ -574,12 +562,6 @@
       "disposition": "KEEP",
       "reason": "平台强制（fetch AbortError 同族）：network/timeout 映射 transport 错误 reject"
     },
-    "apps/mobile/src/lib/service/services.ts#throw new AssertionError(NOT_PROVIDED);": {
-      "form": "T5",
-      "line": 24,
-      "disposition": "KEEP",
-      "reason": "不变量破坏（装配顺序错了才可达），按总纲走 AssertionError，不占产品码。"
-    },
     "apps/mobile/src/lib/service/storage/impl/db-backup.service.ts#throw outcome.error;": {
       "form": "T1",
       "line": 250,
@@ -652,7 +634,7 @@
       "disposition": "KEEP",
       "reason": "S3 第三方 SDK 边界：GetObject 响应缺 Body 属服务端异常，由上层基础设施错误收口。"
     },
-    "packages/core/src/internal/bootstrap/agent/assemble-agent-runner-deps.ts#throw read.error;": {
+    "packages/core/src/internal/domain/manager/agent/agent-runner-deps.manager.ts#throw read.error;": {
       "form": "T1",
       "line": 70,
       "disposition": "KEEP",
@@ -880,19 +862,19 @@
       "disposition": "KEEP",
       "reason": "非取消错误原样上抛交 resumeCopies 收口（占位标 failed），吞掉会丢失败原因"
     },
-    "packages/core/src/internal/domain/manager/chat/session-tree-deletion.manager.ts#throw new AppError(\"CHAT_NOT_FOUND\", { detail: `session not found or already deleted: ${unique.join(\",\")}`, kind: \"session\", id: unique.join(\",\") });": {
+    "packages/core/src/internal/domain/manager/chat/session.manager.ts#throw new AppError(\"CHAT_NOT_FOUND\", { detail: `session not found or already deleted: ${unique.join(\",\")}`, kind: \"session\", id: unique.join(\",\") });": {
       "form": "T3",
       "line": 42,
       "disposition": "KEEP",
       "reason": "deleteTrees 的契约是「已在事务内」，会话不存在/已标记即抛错整体回滚；事务回调通道没有 Result 形态可改"
     },
-    "packages/core/src/internal/domain/manager/chat/session-tree-deletion.manager.ts#throw new AppError(\"INFRA_UNEXPECTED_ERROR\", { detail: \"countActiveBySessionIds > 0 but no starting/running session found\" });": {
+    "packages/core/src/internal/domain/manager/chat/session.manager.ts#throw new AppError(\"INFRA_UNEXPECTED_ERROR\", { detail: \"countActiveBySessionIds > 0 but no starting/running session found\" });": {
       "form": "T3",
       "line": 61,
       "disposition": "KEEP",
       "reason": "事务内失败必须抛错驱动回滚：计数>0 却定位不到生成中的会话，是读与计数之间行被并发改写的不变量破坏；静默放行会误删生成中的会话"
     },
-    "packages/core/src/internal/domain/manager/chat/session-tree-deletion.manager.ts#throw new AppError(\"SESSION_BUSY\", { detail: `session still generating: ${busyId}`, id: busyId });": {
+    "packages/core/src/internal/domain/manager/chat/session.manager.ts#throw new AppError(\"SESSION_BUSY\", { detail: `session still generating: ${busyId}`, id: busyId });": {
       "form": "T3",
       "line": 64,
       "disposition": "KEEP",
@@ -1246,19 +1228,19 @@
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（transaction）"
     },
-    "packages/core/src/api/service/agent/impl/agent-runner.service.ts#throw appended.error;": {
+    "packages/core/src/internal/domain/manager/agent/agent-runner.manager.ts#throw appended.error;": {
       "form": "T1",
       "line": 269,
       "disposition": "KEEP",
       "reason": "占位落库失败不把成功 run 翻成 FAILED：喂同函数本地"
     },
-    "packages/core/src/api/service/agent/impl/agent-runner.service.ts#throw e;": {
+    "packages/core/src/internal/domain/manager/agent/agent-runner.manager.ts#throw e;": {
       "form": "T6",
       "line": 298,
       "disposition": "KEEP",
       "reason": "主收尾出口的未知异常按转码矩阵保持 reject（Result 的 E 只装业务失败，不谎报），由 IPC 入口壳收口。"
     },
-    "packages/core/src/api/service/agent/impl/chat-agent-session.service.ts#throw read.error;": {
+    "packages/core/src/internal/domain/manager/agent/chat-agent-session.manager.ts#throw read.error;": {
       "form": "T1",
       "line": 49,
       "disposition": "KEEP",
@@ -1294,7 +1276,7 @@
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（transaction）"
     },
-    "packages/core/src/api/service/provider/impl/model-request.service.ts#throw error;": {
+    "packages/core/src/internal/domain/manager/provider/model-request.manager.ts#throw error;": {
       "form": "T6",
       "line": 231,
       "disposition": "KEEP",
@@ -1318,73 +1300,73 @@
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（transaction）"
     },
-    "packages/core/src/api/service/vfs/impl/character-card-import.service.ts#throw new AppError(\"VFS_CHARACTER_CARD_INVALID_PATH\", {detail: `character card target path is a file, not a directory: ${directoryPath}`});": {
+    "packages/core/src/internal/domain/manager/vfs/character-card-import.manager.ts#throw new AppError(\"VFS_CHARACTER_CARD_INVALID_PATH\", {detail: `character card target path is a file, not a directory: ${directoryPath}`});": {
       "form": "T3",
       "line": 192,
       "disposition": "KEEP",
       "reason": "平台强制 P2：事务回调内抛错驱动整体回滚；外层 catch 把 AppError 原形收进 Result.err。"
     },
-    "packages/core/src/api/service/vfs/impl/character-card-import.service.ts#throw error;": {
+    "packages/core/src/internal/domain/manager/vfs/character-card-import.manager.ts#throw error;": {
       "form": "T6",
       "line": 201,
       "disposition": "KEEP",
       "reason": "测试故障注入点：调用方按 \"test import failure\" 原文案直供抛回（用例断言该 message），非业务错误。"
     },
-    "packages/core/src/api/service/vfs/impl/character-card-import.service.ts#throw new Error(\"test import failure\");": {
+    "packages/core/src/internal/domain/manager/vfs/character-card-import.manager.ts#throw new Error(\"test import failure\");": {
       "form": "T4",
       "line": 254,
       "disposition": "KEEP",
       "reason": "测试故障注入点：调用方按 \"test import failure\" 原文案直供抛回（用例断言该 message），非业务错误。"
     },
-    "packages/core/src/api/service/vfs/impl/revision-aware-vfs.service.ts#throw new AppError(\"VFS_NOT_FOUND\", { path: normalized, detail: `Path not found: ${normalized}` });": {
+    "packages/core/src/internal/domain/manager/vfs/revision-aware.manager.ts#throw new AppError(\"VFS_NOT_FOUND\", { path: normalized, detail: `Path not found: ${normalized}` });": {
       "form": "T3",
       "line": 163,
       "disposition": "KEEP",
       "reason": "平台强制 P2：事务回调内失败靠抛错回滚，域失败由方法边界 catch 收进 Result.err。"
     },
-    "packages/core/src/api/service/vfs/impl/revision-aware-vfs.service.ts#throw new AppError(\"VFS_NOT_FOUND\", { path: normalized, detail: `cannot resetHeadToVersion: entry missing for ${normalized}` });": {
+    "packages/core/src/internal/domain/manager/vfs/revision-aware.manager.ts#throw new AppError(\"VFS_NOT_FOUND\", { path: normalized, detail: `cannot resetHeadToVersion: entry missing for ${normalized}` });": {
       "form": "T3",
       "line": 215,
       "disposition": "KEEP",
       "reason": "平台强制 P2：事务回调内抛错驱动回滚，域失败由方法边界 catch 收进 Result.err。"
     },
-    "packages/core/src/api/service/vfs/impl/revision-aware-vfs.service.ts#throw new AppError(\"VFS_NOT_FOUND\", { path: normalized, detail: `cannot resetHeadToVersion: revision missing or deleted for ${normalized}@${version}` });": {
+    "packages/core/src/internal/domain/manager/vfs/revision-aware.manager.ts#throw new AppError(\"VFS_NOT_FOUND\", { path: normalized, detail: `cannot resetHeadToVersion: revision missing or deleted for ${normalized}@${version}` });": {
       "form": "T3",
       "line": 221,
       "disposition": "KEEP",
       "reason": "平台强制 P2：事务回调内抛错驱动回滚，域失败由方法边界 catch 收进 Result.err。"
     },
-    "packages/core/src/api/service/vfs/impl/revision-aware-vfs.service.ts#throw new AppError(\"VFS_NOT_FOUND\", { path: normalizedFrom, detail: `Path not found: ${normalizedFrom}` });": {
+    "packages/core/src/internal/domain/manager/vfs/revision-aware.manager.ts#throw new AppError(\"VFS_NOT_FOUND\", { path: normalizedFrom, detail: `Path not found: ${normalizedFrom}` });": {
       "form": "T3",
       "line": 302,
       "disposition": "KEEP",
       "reason": "平台强制 P2：事务回调内抛错驱动回滚，域失败由方法边界 catch 收进 Result.err。"
     },
-    "packages/core/src/api/service/vfs/impl/vfs-batch-io.service.ts#throw new AppError(\"VFS_NOT_A_DIRECTORY\", { detail: `path is a file, not a directory: ${dirLogical}`, path: dirLogical });": {
+    "packages/core/src/internal/domain/manager/vfs/vfs-batch-io.manager.ts#throw new AppError(\"VFS_NOT_A_DIRECTORY\", { detail: `path is a file, not a directory: ${dirLogical}`, path: dirLogical });": {
       "form": "T3",
       "line": 216,
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（transaction）"
     },
-    "packages/core/src/api/service/vfs/impl/vfs-batch-io.service.ts#throw new Error(\"test batch ingest failure\");": {
+    "packages/core/src/internal/domain/manager/vfs/vfs-batch-io.manager.ts#throw new Error(\"test batch ingest failure\");": {
       "form": "T4",
       "line": 247,
       "disposition": "KEEP",
       "reason": "测试故障注入点：故意裸抛模拟事务内未知失败（失败 message 进批次报告），非业务错误。"
     },
-    "packages/core/src/api/service/vfs/impl/vfs-zip-io.service.ts#throw new AppError(\"VFS_NOT_A_DIRECTORY\", { path: logical, detail: `Not a directory: ${logical}` });": {
+    "packages/core/src/internal/domain/manager/vfs/vfs-zip-io.manager.ts#throw new AppError(\"VFS_NOT_A_DIRECTORY\", { path: logical, detail: `Not a directory: ${logical}` });": {
       "form": "T3",
       "line": 62,
       "disposition": "KEEP",
       "reason": "平台强制 P2：本函数只在 import 段 B0 的 conn.transaction 回调内调用（见上方 JSDoc），"
     },
-    "packages/core/src/api/service/vfs/impl/vfs-zip-io.service.ts#throw error;": {
+    "packages/core/src/internal/domain/manager/vfs/vfs-zip-io.manager.ts#throw error;": {
       "form": "T6",
       "line": 226,
       "disposition": "KEEP",
       "reason": "测试故障注入点：调用方按 \"test import failure\" 原文案直供抛回（用例断言该 message），非业务错误。"
     },
-    "packages/core/src/api/service/vfs/impl/vfs-zip-io.service.ts#throw new Error(\"test import failure\");": {
+    "packages/core/src/internal/domain/manager/vfs/vfs-zip-io.manager.ts#throw new Error(\"test import failure\");": {
       "form": "T4",
       "line": 278,
       "disposition": "KEEP",
@@ -1552,19 +1534,13 @@
       "disposition": "KEEP",
       "reason": "第三方驱动加载边界：op-sqlite 未安装/加载失败，交装配层处理。"
     },
-    "packages/tokenizer-driver-node/src/impl/tiktoken-token-counter.ts#throw new Error(`tiktoken encoding unavailable: ${tiktokenModel}`);": {
-      "form": "T4",
-      "line": 24,
-      "disposition": "KEEP",
-      "reason": "tiktoken 第三方编码表加载边界：拿不到表按契约抛给驱动层降级。"
-    },
     "packages/tokenizer-driver-rn/src/android-native-bridge.ts#throw new PromptCountCancelledError();": {
       "form": "T5",
       "line": 165,
       "disposition": "KEEP",
       "reason": "同上：RN 原生桥 reject 通道的取消哨兵，转 PromptCountCancelledError 上抛（取消不得落兜底），由 count-prompt-llm-input 的 catch 链放行、驱动入口 count() 的调用方接住"
     },
-    "packages/tokenizer-driver-rn/src/count-prompt-llm-input.ts#throw error;": {
+    "packages/core/src/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.ts#throw error;": {
       "form": "T6",
       "line": 571,
       "disposition": "KEEP",

@@ -21,7 +21,6 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AppError} from '@novel-master/core/common';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
-import {RuntimeHolder} from '@/lib/service/runtime-holder';
 
 /** 本文件挂过的 renderer；统一在 afterEach 里于 act 内卸载。 */
 const mounted: TestRenderer.ReactTestRenderer[] = [];
@@ -52,13 +51,44 @@ jest.mock('../src/lib/logic/chat/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta}};
 });
 
-jest.mock('../src/lib/service/chat/impl/chat-prompt-tokens.service', () => ({
-    ChatPromptTokenLabel: {loadResilient: jest.fn(async () => '')},
-    // 防御性补键（tokenizer-native-cancel）：hook 的换 key 分支 / 卸载 cleanup
-    // 也会调 PreciseUpgrade.cancel，缺键即 undefined 抛。
-    PreciseUpgrade: {cancel: jest.fn(), cancelDelay: jest.fn()},
+// hook 已切登记表取件（spec §10.4）：Services.get 接 fake-services 槽，
+// chatPromptTokens / promptUpgrade 两槽承接树内取用（卸载 cleanup 会取 promptUpgrade）。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
+import {fakeServices} from '../test-utils/fake-services';
+import {createSessionsService} from '../src/lib/service/chat/impl/sessions.service';
+fakeServices('chatPromptTokens', {loadResilient: jest.fn(async () => ''), isAgentRunInFlight: jest.fn(() => false)});
+fakeServices('promptUpgrade', {cancelDelay: jest.fn(), cancel: jest.fn()});
+fakeServices('chatProjects', {
+    list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),
+    get: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'P1'}})),
+    create: jest.fn(async () => ({ok: true as const, value: {id: 'p-new', name: 'N'}})),
+    rename: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'N'}})),
+    copy: jest.fn(async () => ({ok: true as const, value: {id: 'p-copy', name: 'N'}})),
+    deleteMany: jest.fn(async () => ({kind: 'deleted'} as const)),
+});
+// chatSessions 槽：真工厂 + mockRuntime.sessions 同一批 jest 桩桥接成 repo 形态
+// （chatSessions 行改造后 list/remove 走 sessionRepo，删除守卫走 manager 判活口）——
+// 断言面保持打在原 jest.fn 上，语义不变。转发箭头延迟解引用（本装配早于 mockRuntime 声明）。
+fakeServices('chatSessions', createSessionsService({
+    sessionRepo: {
+        listByProject: (...args: any[]) => mockRuntime.sessions.listByProject(...args),
+        create: async () => ({ok: true as const, value: {id: 's-new', title: 'T'}}),
+        rename: async () => ({ok: true as const, value: undefined}),
+        copy: async () => ({ok: true as const, value: undefined}),
+        markDeleted: (...args: any[]) => mockRuntime.sessions.delete(...args),
+        resumeCopies: () => mockRuntime.sessions.resumeCopies(),
+    },
+    activeSessionIds: () => mockRuntime.sessionStreamUnitManager.activeSessionIds(),
+    interruptedSessionIds: () => mockRuntime.sessionStreamUnitManager.interruptedSessionIds(),
+    subscribe: (listener: () => void) => mockRuntime.sessionStreamUnitManager.subscribe(listener),
+    stop: (key: string) => mockRuntime.sessionStreamUnitManager.stop(key),
+    evict: (sessionId: string, _projectId: string) => mockRuntime.sessionStreamUnitManager.forgetSession(sessionId),
+}));
+// files 槽（files 行）：挂载期只建句柄不调方法（list/read 在使用时才走），给空壳工厂桩。
+fakeServices('files', {sessionVfs: jest.fn(() => ({})), openWorkplace: jest.fn(() => ({}))});
 const sessionRows = () => [
     {id: 'p1s1', title: 'S1', updatedAtMs: 1},
     {id: 'p1s2', title: 'S2', updatedAtMs: 2},
@@ -108,8 +138,8 @@ const mockRefreshScope = jest.fn(async () => undefined);
  * ⚠️ 渲染器另存在 `mounted` 里，由 afterEach 统一于 act 内卸载（原来从不卸载）。
  */
 async function mountScope(): Promise<() => ReturnType<typeof useChatTabScope>> {
-    // 片5：hook 的 runtime/sessions 形参退役，改经 RuntimeHolder 注入。
-    RuntimeHolder.set(mockRuntime);
+    // hook 的 runtime/sessions 形参已退役，取件全走登记表（上方 registry mock + fake-services 槽），
+    // 测试不再注入运行时。
     let api: ReturnType<typeof useChatTabScope> | undefined;
     function Harness() {
         api = useChatTabScope({
@@ -155,7 +185,6 @@ afterEach(async () => {
             renderer.unmount();
         }
     });
-    RuntimeHolder.clear();
 });
 
 function forgottenIds(): string[] {
@@ -165,12 +194,12 @@ function forgottenIds(): string[] {
 }
 
 /** 走完整确认链：requestDelete 置确认框 → confirmDelete 提交。 */
-async function requestAndConfirmDelete(api: ReturnType<typeof useChatTabScope>, ids: string[]) {
+async function requestAndConfirmDelete(getApi: () => ReturnType<typeof useChatTabScope>, ids: string[]) {
     await act(async () => {
-        api().sessionActions.requestDelete(ids);
+        getApi().sessionActions.requestDelete(ids);
     });
     await act(async () => {
-        await api().sessionActions.confirmDelete();
+        await getApi().sessionActions.confirmDelete();
     });
 }
 

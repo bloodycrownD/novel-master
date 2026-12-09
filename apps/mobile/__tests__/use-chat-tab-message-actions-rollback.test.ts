@@ -7,9 +7,12 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {AttachmentXmlCodec, annotateDraftService} from '@novel-master/core/service/chat';
 import {type ChatMessageData, type MessageAttachment} from '@novel-master/core/model/chat';
 import {MessageAttachmentSchema} from '../test-utils/core-shim';
+import {Result} from '@novel-master/core/common';
 import {ChatComposerDraft} from '../src/lib/logic/chat/composer-draft';
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
-import {RuntimeHolder} from '@/lib/service/runtime-holder';
+import {fakeServices} from '../test-utils/fake-services';
+import {createSessionsApi} from '@/lib/service/chat/impl/sessions-api.service';
+import {ProjectComposerStatusService} from '@/lib/service/projects/impl/project-composer-status.service';
 
 const mockRollbackToMessage = jest.fn();
 const mockReloadMessages = jest.fn();
@@ -22,20 +25,34 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
     default: {setString: jest.fn()},
 }));
 
-jest.mock('../src/lib/service/chat/impl/message-rollback.service', () => {
-    const legacy = {
-    rollbackToMessage: (...args: unknown[]) => mockRollbackToMessage(...args),
+// 回滚链已切登记表取件（spec §10.1）：Services.get 接 fake-services 槽，读未填槽即抛。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+
+// 草稿落库句柄（旧 runtime.sessions 同缝搬进槽 deps，Result 端口形状）：落库
+// payload 断言落 mockSessions.setComposerDraftJson。
+const mockSessions = {
+    getComposerDraftJson: jest.fn(async () => Result.ok(null)),
+    setComposerDraftJson: jest.fn(async () => Result.ok(true)),
 };
-    return {...legacy, MessageRollbackService: {rollback: legacy.rollbackToMessage}};
-});
+
+// messageRollback 槽给字面量替身（rollback 断言落它，失败分流三查询本组用例不触）；
+// chatSessionsApi 槽用真工厂 + 字面量假 deps（writeComposerState 走真 ChatComposerDraft
+// 链，缓存与落库断言不弱化）；projectComposerStatus 槽放真服务（零依赖纯函数：状态条
+// replace 与 forSession 的 chip 投影直接吃 annotate store，弱化成 no-op 假件会丢
+// rewind 清 chip 行为）。
+// 批注草稿经登记表取件（Services.get('annotateDraft')，行体即同一静态单例）：槽给真单例（spec §10.1）。
+fakeServices('annotateDraft', require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService);
+fakeServices('messageRollback', {rollback: mockRollbackToMessage, isRevisionBackfillRequired: () => false, readRevisionBackfillMissingPaths: () => [], isVfsDegradable: () => false});
+fakeServices('chatSessionsApi', createSessionsApi({sessions: mockSessions as never, state: {} as never, agentRegistry: {} as never, coreProviders: {} as never, providerModels: {} as never}));
+fakeServices('projectComposerStatus', ProjectComposerStatusService);
 
 // 确认弹窗桥替身：自动按「回滚」（确认位）收场，对齐旧 Alert mock 自动点按钮的打法。
 const mockAppConfirm = jest.fn();
 jest.mock('@/lib/app-confirm', () => ({
     AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)},
 }));
-
-const mockRuntime = {};
 
 function plainUserMessage(
     text: string,
@@ -70,9 +87,6 @@ function assistantMessage(): ChatMessageData {
 }
 
 function mountActions(chatMessages: ChatMessageData[]) {
-    // 片5：hook 的 runtime 形参退役，改经 RuntimeHolder 注入（holder 持同一
-    // mockRuntime 对象，测试内对 .sessions 的改挂照常被读到）。
-    RuntimeHolder.set(mockRuntime as Parameters<typeof RuntimeHolder.set>[0]);
     let api: ReturnType<typeof useChatTabMessageActions> | undefined;
     function Harness() {
         api = useChatTabMessageActions({
@@ -181,41 +195,30 @@ describe('useChatTabMessageActions rollback', () => {
             attachments: [],
             tokenRanges: [{start: 0, end: 3}],
         });
-        const sessions = {
-            getComposerDraftJson: jest.fn(async () => null),
-            setComposerDraftJson: jest.fn(
-                async (_id: string, _json: string | null) => true,
-            ),
-        };
-        (mockRuntime as Record<string, unknown>).sessions = sessions;
-        try {
-            const anchor = plainUserMessage('继续写 $技能');
-            const api = mountActions([anchor]);
+        const anchor = plainUserMessage('继续写 $技能');
+        const api = mountActions([anchor]);
 
-            await act(async () => {
-                api.handleMessageMenuAction(anchor, 'rollback');
-                await Promise.resolve();
-                await Promise.resolve();
-            });
+        await act(async () => {
+            api.handleMessageMenuAction(anchor, 'rollback');
+            await Promise.resolve();
+            await Promise.resolve();
+        });
 
-            const draft = ChatComposerDraft.readState('s1');
-            expect(draft.text).toBe('继续写 $技能');
-            // 缓存对象无自有键（不是 tokenRanges: undefined / []）。
-            expect(Object.prototype.hasOwnProperty.call(draft, 'tokenRanges')).toBe(
-                false,
-            );
+        const draft = ChatComposerDraft.readState('s1');
+        expect(draft.text).toBe('继续写 $技能');
+        // 缓存对象无自有键（不是 tokenRanges: undefined / []）。
+        expect(Object.prototype.hasOwnProperty.call(draft, 'tokenRanges')).toBe(
+            false,
+        );
 
-            // 落库 payload 同样无字段（undefined 原样透传，不臆造 []）。
-            const written = sessions.setComposerDraftJson.mock.calls
-                .map(([, json]) => json)
-                .filter((json): json is string => json != null)
-                .map(json => JSON.parse(json) as Record<string, unknown>)
-                .filter(payload => payload.text === '继续写 $技能');
-            expect(written.length).toBeGreaterThan(0);
-            expect('tokenRanges' in written[0]!).toBe(false);
-        } finally {
-            delete (mockRuntime as Record<string, unknown>).sessions;
-        }
+        // 落库 payload 同样无字段（undefined 原样透传，不臆造 []）。
+        const written = mockSessions.setComposerDraftJson.mock.calls
+            .map(([, json]) => json)
+            .filter((json): json is string => json != null)
+            .map(json => JSON.parse(json) as Record<string, unknown>)
+            .filter(payload => payload.text === '继续写 $技能');
+        expect(written.length).toBeGreaterThan(0);
+        expect('tokenRanges' in written[0]!).toBe(false);
     });
 
     it('T-S5: undo_send 成功后 refreshChatTokenLabel 被调用', async () => {

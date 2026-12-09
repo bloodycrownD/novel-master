@@ -5,7 +5,7 @@
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {APP_UI_KEY_THEME_SEED_COLOR} from '@/lib/repository/app-ui-keys';
+import {APP_UI_KEY_THEME_SEED_COLOR} from '@/lib/repository/ui-pref/app-ui-keys';
 import {Scheme} from '@/ui/theme/scheme';
 import {useTheme, type ThemeContextValue} from '@/ui/theme/ThemeContext';
 import {ThemeProvider} from '@/shell/providers/ThemeProvider';
@@ -17,6 +17,7 @@ const mockAppUi = {
     set: jest.fn(async (key: string, value: string) => {
         store.set(key, value);
     }),
+    listKeys: jest.fn(async () => [] as string[]),
 };
 const mockShowToast = jest.fn();
 let ctx: ThemeContextValue | undefined;
@@ -26,9 +27,15 @@ jest.mock('@/components/app/novel-master-context', () => ({
 }));
 
 import {createAppearanceService} from '@/lib/service/appearance/impl/appearance.service';
-import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
-import {Services} from '@/lib/service/services';
-import type {ServiceSet} from '@/lib/service/service-set.port';
+import {createAppearancePrefRepository} from '@/lib/repository/appearance-pref/impl/appearance-pref.repository';
+import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
+import {fakeServices} from '../test-utils/fake-services';
+
+// ThemeProvider 已切 registry 取件（Services.get('appearance')）：测试按槽给替身
+// （spec §10.1），读未填槽即抛，装配顺序错了当场红。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
 
 jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
@@ -76,7 +83,7 @@ async function mount() {
 }
 
 beforeEach(() => {
-    Services.provide({appearance: createAppearanceService({store: mockAppUi as unknown as UiPrefStore})} as unknown as ServiceSet);
+    fakeServices('appearance', createAppearanceService({appearancePref: createAppearancePrefRepository({uiPref: mockAppUi as unknown as UiPrefStore})}));
     jest.clearAllMocks();
     store.clear();
 });

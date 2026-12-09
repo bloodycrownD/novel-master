@@ -183,7 +183,8 @@ function createHarness(options?: {
         async (_runtime: unknown, _scope: unknown, _content: string) => undefined,
     );
     const manager = new SessionStreamUnitManager({
-        runtime: {eventBus, abortRegistry, sessions, projects} as never,
+                eventBus, abortRegistry, sessions, projects,
+        notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
         runAgentTurn: runAgentTurn as never,
         settledGraceMs: TEST_SETTLED_GRACE_MS,
         runStateService: options?.runStateStore,

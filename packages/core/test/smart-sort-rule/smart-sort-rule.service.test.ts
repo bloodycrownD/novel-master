@@ -15,7 +15,7 @@ const BUILTIN_IDS = ["builtin-zh-prologue", "builtin-zh-finale", "builtin-zh-ext
 /** 共享库用例隔离：删全部用户规则 + 重灌内置（恢复默认顺序与启用态）。 */
 beforeEach(async () => {
     const ctx = getNovelMasterTestContext();
-    const svc = SmartSortRuleServiceFactory.create(ctx.conn);
+    const svc = SmartSortRuleServiceFactory.create({ conn: ctx.conn });
     for (const rule of await svc.listRules()) {
         if (!SmartSortRule.isBuiltinId(rule.ruleId)) {
             unwrap(await svc.deleteRule(rule.ruleId));
@@ -31,7 +31,7 @@ function sortOrdersAreConsecutiveFromOne(rules: readonly { sortOrder: number }[]
 describe("T-SR1: SmartSortRuleService CRUD/move/reorder", () => {
     it("create appends at next sort order; listRules returns builtin seed first", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = SmartSortRuleServiceFactory.create(ctx.conn);
+        const svc = SmartSortRuleServiceFactory.create({ conn: ctx.conn });
         const created = unwrap(await svc.createRule({
             name: "我的规则",
             pattern: "第([0-9]+)话",
@@ -49,7 +49,7 @@ describe("T-SR1: SmartSortRuleService CRUD/move/reorder", () => {
 
     it("updateRule merges patch and validates the merged draft", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = SmartSortRuleServiceFactory.create(ctx.conn);
+        const svc = SmartSortRuleServiceFactory.create({ conn: ctx.conn });
         const created = unwrap(await svc.createRule({
             name: "a",
             pattern: "第([0-9]+)话",
@@ -69,7 +69,7 @@ describe("T-SR1: SmartSortRuleService CRUD/move/reorder", () => {
 
     it("moveRule top/up/down/bottom + reorderRules keep sort_order consecutive 1..N", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = SmartSortRuleServiceFactory.create(ctx.conn);
+        const svc = SmartSortRuleServiceFactory.create({ conn: ctx.conn });
         const a = unwrap(await svc.createRule({ name: "a", pattern: "(\\d+)" }));
         const b = unwrap(await svc.createRule({ name: "b", pattern: "(\\d+)" }));
         const c = unwrap(await svc.createRule({ name: "c", pattern: "(\\d+)" }));
@@ -99,7 +99,7 @@ describe("T-SR1: SmartSortRuleService CRUD/move/reorder", () => {
 
     it("reorderRules rejects partial / duplicated id lists", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = SmartSortRuleServiceFactory.create(ctx.conn);
+        const svc = SmartSortRuleServiceFactory.create({ conn: ctx.conn });
         const ids = (await svc.listRules()).map((r) => r.ruleId);
         await rejectsErr(
             () => svc.reorderRules(ids.slice(1)),
@@ -113,7 +113,7 @@ describe("T-SR1: SmartSortRuleService CRUD/move/reorder", () => {
 
     it("delete/deleteBatch reject builtin- prefixed rules (D3)", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = SmartSortRuleServiceFactory.create(ctx.conn);
+        const svc = SmartSortRuleServiceFactory.create({ conn: ctx.conn });
         await rejectsErr(
             () => svc.deleteRule("builtin-zh-chapter"),
             (e: unknown) => AppErrorOps.is(e, "SMART_SORT_RULE_BUILTIN_PROTECTED")
@@ -131,7 +131,7 @@ describe("T-SR1: SmartSortRuleService CRUD/move/reorder", () => {
 
     it("setEnabled(Batch) toggles without touching order", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = SmartSortRuleServiceFactory.create(ctx.conn);
+        const svc = SmartSortRuleServiceFactory.create({ conn: ctx.conn });
         const a = unwrap(await svc.createRule({ name: "a", pattern: "(\\d+)" }));
         const b = unwrap(await svc.createRule({ name: "b", pattern: "(\\d+)" }));
         await svc.setEnabledBatch([a.ruleId, b.ruleId], false);
@@ -148,7 +148,7 @@ describe("T-SR1: SmartSortRuleService CRUD/move/reorder", () => {
 
     it("D13：create/update 携带 captureKind 且 round-trip 无损（缺省 smart）", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = SmartSortRuleServiceFactory.create(ctx.conn);
+        const svc = SmartSortRuleServiceFactory.create({ conn: ctx.conn });
         const fixed = unwrap(await svc.createRule({
             name: "序章类",
             pattern: "^(序章?|楔子)",
@@ -177,7 +177,7 @@ describe("T-SR1: SmartSortRuleService CRUD/move/reorder", () => {
 describe("T-SR2: resetDefaults 与 seed 幂等", () => {
     it("resetDefaults 只删 builtin-% 重灌，用户规则不动且顺序保持", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = SmartSortRuleServiceFactory.create(ctx.conn);
+        const svc = SmartSortRuleServiceFactory.create({ conn: ctx.conn });
         const mine = unwrap(await svc.createRule({ name: "mine", pattern: "(\\d+)" }));
         // 禁用内置 + 给用户规则改名，验证 resetDefaults 不影响用户规则
         unwrap(await svc.setEnabled("builtin-zh-chapter", false));
@@ -197,7 +197,7 @@ describe("T-SR2: resetDefaults 与 seed 幂等", () => {
 
     it("resetDefaults 后用户置顶规则回落到 builtin 默认序之后（B-2，不按 rule_id 决胜交错）", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = SmartSortRuleServiceFactory.create(ctx.conn);
+        const svc = SmartSortRuleServiceFactory.create({ conn: ctx.conn });
         const mine = unwrap(await svc.createRule({ name: "mine", pattern: "(\\d+)" }));
         // 用户规则置顶：sort_order=1，与重灌 builtin 的种子 sortOrder 1..7 撞号
         unwrap(await svc.moveRule(mine.ruleId, "top"));
@@ -215,7 +215,7 @@ describe("T-SR2: resetDefaults 与 seed 幂等", () => {
 
     it("seed 幂等不覆盖存量行（禁用内置后重跑 seed 保持禁用，D3）", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = SmartSortRuleServiceFactory.create(ctx.conn);
+        const svc = SmartSortRuleServiceFactory.create({ conn: ctx.conn });
         unwrap(await svc.setEnabled("builtin-en-chapter", false));
         await BuiltinSmartSortRules.seed(ctx.conn);
         const rules = await svc.listRules();
@@ -229,7 +229,7 @@ describe("T-SR2: resetDefaults 与 seed 幂等", () => {
 describe("T-SR3: export→import round-trip 无损（替换式）", () => {
     it("round-trip 保留 ruleId/enabled/description 与顺序（sort_order 重编号后顺序一致）", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = SmartSortRuleServiceFactory.create(ctx.conn);
+        const svc = SmartSortRuleServiceFactory.create({ conn: ctx.conn });
         const a = unwrap(await svc.createRule({
             name: "a",
             pattern: "(\\d+)",
@@ -281,7 +281,7 @@ describe("T-SR3: export→import round-trip 无损（替换式）", () => {
 
     it("importRules 兼容 v1 旧文档（example 字段自动映射为 description）", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = SmartSortRuleServiceFactory.create(ctx.conn);
+        const svc = SmartSortRuleServiceFactory.create({ conn: ctx.conn });
         const imported = unwrap(await svc.importRules({
             schemaVersion: 1,
             rules: [
@@ -302,7 +302,7 @@ describe("T-SR3: export→import round-trip 无损（替换式）", () => {
 
     it("importRules 拒绝重复 ruleId 与非法规则（先校验后替换，不半删）", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = SmartSortRuleServiceFactory.create(ctx.conn);
+        const svc = SmartSortRuleServiceFactory.create({ conn: ctx.conn });
         const before = await svc.listRules();
         const doc = await svc.exportRules();
         const duplicate = structuredClone(doc);
@@ -335,7 +335,7 @@ describe("T-SR3: export→import round-trip 无损（替换式）", () => {
 describe("T-SR4: 非法正则/零捕获组/非法 flags 被拒", () => {
     it("create rejects uncompilable pattern with INVALID_PATTERN", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = SmartSortRuleServiceFactory.create(ctx.conn);
+        const svc = SmartSortRuleServiceFactory.create({ conn: ctx.conn });
         await rejectsErr(
             () => svc.createRule({ name: "bad", pattern: "第([0-9]+章" }),
             (e: unknown) => AppErrorOps.is(e, "SMART_SORT_RULE_INVALID_PATTERN")
@@ -344,7 +344,7 @@ describe("T-SR4: 非法正则/零捕获组/非法 flags 被拒", () => {
 
     it("create rejects zero-capture-group pattern with INVALID_ARGUMENT", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = SmartSortRuleServiceFactory.create(ctx.conn);
+        const svc = SmartSortRuleServiceFactory.create({ conn: ctx.conn });
         await rejectsErr(
             () => svc.createRule({ name: "bad", pattern: "第[0-9]+章" }),
             (e: unknown) => AppErrorOps.is(e, "SMART_SORT_RULE_INVALID_ARGUMENT")
@@ -353,7 +353,7 @@ describe("T-SR4: 非法正则/零捕获组/非法 flags 被拒", () => {
 
     it("D13：fixed 档不强制捕获组；切回 smart 时零捕获组才被拒", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = SmartSortRuleServiceFactory.create(ctx.conn);
+        const svc = SmartSortRuleServiceFactory.create({ conn: ctx.conn });
         // fixed 档 + 无捕获组：合法（命中即哨兵，捕获组被忽略）。
         const fixed = unwrap(await svc.createRule({
             name: "序章类",
@@ -376,7 +376,7 @@ describe("T-SR4: 非法正则/零捕获组/非法 flags 被拒", () => {
 
     it("create/update reject invalid flags (非 gimsuy 字符 / 重复)", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = SmartSortRuleServiceFactory.create(ctx.conn);
+        const svc = SmartSortRuleServiceFactory.create({ conn: ctx.conn });
         await rejectsErr(
             () => svc.createRule({ name: "bad", pattern: "(\\d+)", flags: "gx" }),
             (e: unknown) => AppErrorOps.is(e, "SMART_SORT_RULE_INVALID_ARGUMENT")

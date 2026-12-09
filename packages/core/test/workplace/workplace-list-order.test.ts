@@ -16,7 +16,7 @@ describe("worktree list order", () => {
         await gvfs.write(`${root}/parent/a.md`, "A");
         await gvfs.write(`${root}/parent/sub/b.md`, "B");
 
-        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+        const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
         await wt.setFileRule({
             path: `${root}/parent/a.md`,
             inclusionMode: "show",
@@ -60,7 +60,7 @@ describe("worktree list order", () => {
         await gvfs.write(`${root}/novel/第四章.md`, "FOUR");
         await gvfs.write(`${root}/novel/第一章.md`, "ONE");
 
-        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+        const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
         await wt.setDirRule({
             dirPath: `${root}/novel`,
             ruleEnabled: true,
@@ -92,7 +92,7 @@ describe("worktree list order", () => {
         await gvfs.write(`${root}/vols/第四卷/a.md`, "A");
         await gvfs.write(`${root}/vols/第一卷/a.md`, "A");
 
-        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+        const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
         await wt.setDirRule({
             dirPath: `${root}/vols`,
             ruleEnabled: true,

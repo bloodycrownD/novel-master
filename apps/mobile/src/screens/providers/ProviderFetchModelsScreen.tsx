@@ -12,7 +12,7 @@ import {useNavigation, useRoute} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {RouteProp} from '@react-navigation/native';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import {FormatError} from '@/lib/errors/format-error';
 import {BatchMode, useBatchModeBottomInset, type BatchSelectionView} from '@/components/batch/BatchMode';
 import {ListCard} from '@/ui/list-card/ListCard';
@@ -40,7 +40,7 @@ async function saveSelectedFetchModels(providerId: string, rows: readonly Sugges
     const targets = rows.filter(item => selected.has(item.vendorModelId) && !addedSet.has(item.vendorModelId));
     const savedNow: string[] = [];
     for (const item of targets) {
-        const savedModel = await Services.get().providers.providerModels.save(providerId, item.vendorModelId, item.displayName ?? undefined);
+        const savedModel = await Services.get('providers').providerModels.save(providerId, item.vendorModelId, item.displayName ?? undefined);
         if (!savedModel.ok) {
             ui.setSaveError(FormatError.format(savedModel.error));
             break;
@@ -108,14 +108,14 @@ export function ProviderFetchModelsScreen() {
         setLoading(true);
         setError(undefined);
         try {
-            const fetched = await Services.get().providers.providerModels.fetch(providerId);
+            const fetched = await Services.get('providers').providerModels.fetch(providerId);
             // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch 设错误态（三步取数共用一个失败出口；React 回调，调用方改不动）
             if (!fetched.ok) throw fetched.error;
-            const suggestions = await Services.get().providers.providerModels.suggestList(providerId);
+            const suggestions = await Services.get('providers').providerModels.suggestList(providerId);
             // nm-throw: keep — UI 回调解包边界：同上，交本地 catch 设错误态
             if (!suggestions.ok) throw suggestions.error;
             setRows(suggestions.value.filter(s => !s.stale));
-            const saved = await Services.get().providers.providerModels.savedList(providerId);
+            const saved = await Services.get('providers').providerModels.savedList(providerId);
             // nm-throw: keep — UI 回调解包边界：同上，交本地 catch 设错误态
             if (!saved.ok) throw saved.error;
             setAddedIds(new Set(saved.value.map(model => model.vendorModelId)));

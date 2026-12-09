@@ -28,12 +28,11 @@ import ReactNativeBlobUtil from 'react-native-blob-util';
 import {Buffer} from 'buffer';
 import type {S3StorageConfig} from '@novel-master/cloud-sync-driver-s3';
 import {agentActivity} from '@/lib/manager/agent-activity';
-import {createDbBackupService} from '../../storage/impl/db-backup.service';
 import {maintenanceBusy} from '@/lib/logic/storage/db-maintenance-busy';
 import {sha256} from '@noble/hashes/sha2.js';
 import {bytesToHex} from '@noble/hashes/utils.js';
 import {createCloudSyncConfigStore} from './cloud-sync-config.service';
-import type {CloudSyncConfigDeps} from '../port/cloud-sync-config.port';
+import type {CloudSyncServiceDeps} from '../port/cloud-sync.port';
 import {coreT} from '@/lib/utils/i18n/core';
 
 type Utf8Decoder = {decode: (input: Uint8Array) => string};
@@ -51,13 +50,9 @@ const syncBusy = Concurrency.createBusyFlag();
 /** 快照文件分块读取的块大小：避免整包读入 JS 内存。 */
 const SNAPSHOT_CHUNK_BYTES = 512 * 1024;
 
-/** 云同步流程依赖：配置存储的 KKV / SKSP，加快照导出用的连接与任务级取消注册表。 */
-export type CloudSyncServiceDeps = CloudSyncConfigDeps & {conn: TdbcConnection; abortRegistry: AbortRegistry};
-
 // nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
 export function createCloudSyncFlow(deps: CloudSyncServiceDeps) {
     const config = createCloudSyncConfigStore(deps);
-    const backup = createDbBackupService(deps);
 
     async function readFileBytes(path: string): Promise<Uint8Array> {
         const base64 = await ReactNativeBlobUtil.fs.readFile(path, 'base64');
@@ -177,7 +172,7 @@ export function createCloudSyncFlow(deps: CloudSyncServiceDeps) {
                 exportSnapshotToPath: async dest => {
                     progress?.step('db_export_start', {});
                     const exportStart = Date.now();
-                    const exported = await backup.exportToPath(dest);
+                    const exported = await deps.dbBackup.exportToPath(dest);
                     // nm-throw: keep — 本项目约定——core DbSyncPort（@novel-master/core/service/cloud-sync 的 db-sync.port）的 exportSnapshotToPath 返回 void、无失败通道，已知失败只能 throw；依赖方是 core 的云同步协调器（导出后 stat 快照文件），不抛会对不存在的文件 stat、报成 ENOENT。
                     if (exported.kind === 'failed') throw exported.error;
                     // nm-throw: keep — 本项目约定——同上 DbSyncPort 无取消控制流通道，取消（不是错误）以 AbortError 原样上抛；依赖方是 mobile pull 的 catch（RequestAbort.isAbortLikeError 分流为取消终态，不进错误映射）。
@@ -194,7 +189,7 @@ export function createCloudSyncFlow(deps: CloudSyncServiceDeps) {
                     // 必须 return：不 return 完全合法、零类型错误，但运行时
                     // databaseReplaced === undefined ⇒ pull 永不重建 runtime ⇒
                     // 后续所有记账/读写绑在已关连接上。
-                    const imported = await backup.importFromBytes(bytes);
+                    const imported = await deps.dbBackup.importFromBytes(bytes);
                     // 已知失败沿 Result 回传（DbSyncPort 已转 Result 通道）：coordinator
                     // 据此短路 pull；DB_BACKUP_REPLACE_INCOMPLETE（Err 通道）自然向上传播。
                     if (!imported.ok) return imported;
@@ -204,7 +199,7 @@ export function createCloudSyncFlow(deps: CloudSyncServiceDeps) {
                 importSnapshotFromPath: async path => {
                     progress?.step('db_import_start', {fromPath: true});
                     const importStart = Date.now();
-                    const imported = await backup.importFromPath(path);
+                    const imported = await deps.dbBackup.importFromPath(path);
                     // 同 importSnapshot：Result 回传失败位。
                     if (!imported.ok) return imported;
                     progress?.step('db_import_done', {ms: Date.now() - importStart});
@@ -285,10 +280,12 @@ export function createCloudSyncFlow(deps: CloudSyncServiceDeps) {
     /**
    * 从云端拉取快照并导入。
    *
-   * 契约顺序：**换库 → 重建 runtime → 用新 runtime 记账 → 再放互斥令牌**。
-   * 换库由 `coordinator.pull()` 内的导入函数完成，它会关掉 `runtime` 背后的连接
-   * ⇒ 换代成功时**绝不能用旧 runtime 记账**（会抛 `CONNECTION_CLOSED`，
-   * 且抛错发生在记录成功之前，把已完成的拉取记成失败，rev 永不推进）。
+   * 契约顺序：**换库 → 等重建完成 → 记账 → 再放互斥令牌**。
+   * 换库由 `coordinator.pull()` 内的导入函数完成，它会关掉旧连接；`onRebootstrap`
+   * 只表达「重建完成」、不回传对象——kkv 等依赖经 deps 懒解析，重建完成后读到
+   * 的一律是新代。若换代后仍用旧代连接记账（重建失败或未重建）会抛
+   * `CONNECTION_CLOSED`，且抛错发生在记录成功之前，把已完成的拉取记成失败，
+   * rev 永不推进。
    *
    * 令牌纪律：**令牌在 acquire 之后的第一个 `await` 之前，必须已被 `try` 覆盖**
    * ——acquire 与 try 之间不允许出现任何可抛表达式。对照 desktop
@@ -335,10 +332,6 @@ export function createCloudSyncFlow(deps: CloudSyncServiceDeps) {
         let importTempPath: string | undefined;
         // catch 分支要用它记账，必须声明在 try 之外。
         const now = new Date().toISOString();
-        // 记账用的配置存储：pull 未换代时就是服务持有的这份（绑定 deps.kkv），
-        // 换代成功后换成「用重建出来的新 runtime 的 kkv 重绑出来」的那份。
-        // catch 分支同样只能用它，绝不写回已作废的那一代。
-        let accounting = config;
 
         try {
             progress = CloudSyncProgressLog.create('pull', {
@@ -370,19 +363,17 @@ export function createCloudSyncFlow(deps: CloudSyncServiceDeps) {
                     return Result.ok({rev: local.value.lastSyncedRev, alreadyUpToDate: true});
                 }
                 // 业务失败（快照缺失 / 校验和不符 / agent 在跑等）都发生在换库之前，
-                // 用 accounting（此刻仍等于服务持有的配置存储）记账即可。但「关连接」
-                // 之后失败的导入（回退副本拷贝 / 覆盖 / 回滚失败）同样沿 Result 到达，
-                // 此时传入 runtime 的连接已作废——与下方 catch 的 REPLACE_INCOMPLETE
-                // 分支同口径，重建优先于报错，否则整个 App 带着已关连接跑到用户手动重启。
-                if (backup.importInvalidatedRuntime(pulled.error)) {
-                    try {
-                        accounting = createCloudSyncConfigStore({...deps, kkv: (await onRebootstrap()).kkv});
-                    } catch {
-                        // 重建失败不掩盖原始错误：下面的记账仍会用（可能已关的）旧 runtime，
-                        // 但它挂了 .catch，不会二次抛出。
-                    }
+                // 直接用服务持有的配置存储记账即可。但「关连接」之后失败的导入
+                // （回退副本拷贝 / 覆盖 / 回滚失败）同样沿 Result 到达，此时旧连接已作废
+                // ——与下方 catch 的 REPLACE_INCOMPLETE 分支同口径，重建优先于报错，
+                // 否则整个 App 带着已关连接跑到用户手动重启。
+                if (deps.dbBackup.importInvalidatedRuntime(pulled.error)) {
+                    // 重建完成后 deps 懒解析自动拿到新代 kkv，记账不再需要重绑；
+                    // 重建失败不掩盖原始错误：下面的记账仍会用旧代连接，
+                    // 但它挂了 .catch，不会二次抛出。
+                    await onRebootstrap().catch(() => undefined);
                 }
-                await accounting.patchLocalStatus({
+                await config.patchLocalStatus({
                     lastPullAt: now,
                     lastPullResult: 'error',
                 }).catch(() => undefined);
@@ -391,15 +382,15 @@ export function createCloudSyncFlow(deps: CloudSyncServiceDeps) {
             }
             const result = pulled.value;
             if (result.databaseReplaced) {
-                // 先重建，再用新 runtime 记账。
-                accounting = createCloudSyncConfigStore({...deps, kkv: (await onRebootstrap()).kkv});
-                await accounting.patchLocalStatus({
+                // 先等重建完成，再记账：deps 懒解析，此刻读到的 kkv 已是新代。
+                await onRebootstrap();
+                await config.patchLocalStatus({
                     lastSyncedRev: result.rev,
                     lastPullAt: now,
                     lastPullResult: 'success',
                 });
             } else {
-                // 这条分支不换代（库没换、连接没关），所以记账可以用旧 runtime。
+                // 这条分支不换代（库没换、连接没关），记账直接走服务持有的存储。
                 await config.patchLocalStatus({
                     lastPullAt: now,
                     lastPullResult: 'already_up_to_date',
@@ -413,7 +404,7 @@ export function createCloudSyncFlow(deps: CloudSyncServiceDeps) {
             if (RequestAbort.isAbortLikeError(error)) {
                 // 取消不是错误：账本记 cancelled（不记 error）、进度走取消终态，
                 // AbortError 原样上抛——绝不能进 mapCloudSyncSdkError 被包成 NETWORK。
-                await accounting.patchLocalStatus({
+                await config.patchLocalStatus({
                     lastPullAt: now,
                     lastPullResult: 'cancelled',
                 }).catch(() => undefined);
@@ -421,17 +412,18 @@ export function createCloudSyncFlow(deps: CloudSyncServiceDeps) {
                 throw error;
             }
             if (error instanceof AppError && error.key === 'DB_BACKUP_REPLACE_INCOMPLETE') {
-                // 库已换代但收尾失败（error-matrix-final R2，key 判定）：runtime 换代优先于报错。
+                // 库已换代但收尾失败（error-matrix-final R2，key 判定）：重建优先于报错。
                 // mobile 的 runtime 是 React state、没有 desktop `getDesktopRuntime()` 的懒建自愈
-                // ⇒ 不补这条，一次失败 pull 之后整个 App 带着已关 runtime 跑到用户手动重启。
+                // ⇒ 不补这条，一次失败 pull 之后整个 App 带着已关连接跑到用户手动重启。
                 try {
-                    accounting = createCloudSyncConfigStore({...deps, kkv: (await onRebootstrap()).kkv});
+                    // 重建完成后 deps 懒解析自动拿到新代 kkv；失败不掩盖原始错误。
+                    await onRebootstrap();
                 } catch {
-                    // 重建失败不掩盖原始错误：下面的记账仍会用（可能已关的）旧 runtime，
+                    // 重建失败不掩盖原始错误：下面的记账仍会用旧代连接，
                     // 但它挂了 .catch，不会二次抛出。
                 }
             }
-            await accounting.patchLocalStatus({
+            await config.patchLocalStatus({
                 lastPullAt: now,
                 lastPullResult: 'error',
             }).catch(() => undefined);

@@ -1,8 +1,14 @@
 import {saveDocuments} from '@react-native-documents/picker';
-import {LogExport} from '@/lib/service/storage/impl/log-export'
+import {createLogExport} from '@/lib/service/storage/impl/log-export';
+import {DocumentIo} from '@/lib/repository/document-io/impl/document-io.repository';
+import {RnFileIo} from '@/lib/repository/file-io/impl/rn-file-io.repository';
 import {fs as mockFs, MOCK_DIRS} from '../test-utils/react-native-blob-util-mock';
 
 const LOG_DIR = `${MOCK_DIRS.DocumentDir}/logs`;
+
+// 字面量 deps 直调工厂：fileIoRepo/documentIoRepo 用真仓储件（两者都是无状态
+// 函数包），平台库由 react-native-blob-util-mock 与本文件的 saveDocuments mock 兜住。
+const logExport = createLogExport({fileIoRepo: RnFileIo, documentIoRepo: DocumentIo});
 
 interface FakeFile {
     readonly name: string;
@@ -39,7 +45,7 @@ describe('exportMobileLogs', () => {
             {name: 'nm-20261107.log', text: 'day-7\n', bytes: 6, mtimeMs: 7},
         ]);
 
-        await expect(LogExport.export()).resolves.toBe('saved');
+        await expect(logExport.export()).resolves.toBe('saved');
 
         const [tmpPath, body] = (mockFs.writeFile as jest.Mock).mock.calls[0];
         expect(tmpPath).toMatch(/^\/cache\/nm-logs-\d{8}-\d{6}\.txt$/);
@@ -56,7 +62,7 @@ describe('exportMobileLogs', () => {
             {name: 'nm-20261106.log', text: 'new-small', bytes: 9, mtimeMs: 6},
         ]);
 
-        await expect(LogExport.export()).resolves.toBe('saved');
+        await expect(logExport.export()).resolves.toBe('saved');
 
         const text = String((mockFs.writeFile as jest.Mock).mock.calls[0][1]);
         expect(text.startsWith('[truncated: dropped 1 file(s)]\n')).toBe(true);
@@ -67,7 +73,7 @@ describe('exportMobileLogs', () => {
     it('没有日志文件时导出一个空内容（仍走保存框）', async () => {
         stubLogFiles([]);
 
-        await expect(LogExport.export()).resolves.toBe('saved');
+        await expect(logExport.export()).resolves.toBe('saved');
 
         expect((mockFs.writeFile as jest.Mock).mock.calls[0][1]).toBe('');
     });

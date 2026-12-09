@@ -8,6 +8,7 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {AnnotateRecogitoMap} from '@/web/rich-document/webview/runtime/annotate-recogito-map';
 import { annotateDraftService } from '@novel-master/core/service/chat';
+import {fakeServices} from '../test-utils/fake-services';
 
 const mockReadEngine = jest.fn(async () => 'webview' as const);
 
@@ -15,13 +16,12 @@ jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({appUi: {get: jest.fn()}}),
 }));
 
-jest.mock('@/lib/service/files/impl/vfs-markdown-preview-engine.service', () => {
-    const legacy = {
-    defaultVfsMarkdownPreviewEngine: () => 'webview',
-    readVfsMarkdownPreviewEngine: (...args: unknown[]) => mockReadEngine(...args),
-};
-    return {...legacy, VfsMarkdownPreviewEngine: {read: legacy.readVfsMarkdownPreviewEngine, default: legacy.defaultVfsMarkdownPreviewEngine}};
-});
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+// 树内批注草稿改经登记表取件（Services.get('annotateDraft')，行体即同一静态单例）：槽给真单例（spec §10.1）。
+fakeServices('annotateDraft', require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService);
+fakeServices('vfsMarkdownPreview', {default: () => 'webview' as const, read: (...args: unknown[]) => mockReadEngine(...(args as []))});
 
 jest.mock('@react-navigation/native', () => ({
     useFocusEffect: (cb: () => void) => cb(),

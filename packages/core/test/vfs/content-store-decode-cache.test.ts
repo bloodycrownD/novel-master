@@ -113,7 +113,7 @@ describe("vfs content-store × 进程内解压产物层", () => {
         decodedContentCache.clear();
         const { conn } = getNovelMasterTestContext();
         const store = new SqliteVfsContentStore(conn);
-        const sessionKkv = SessionKkvServiceFactory.create(conn);
+        const sessionKkv = SessionKkvServiceFactory.create({ conn });
         const body = `共享正文-${testIsolationSuffix()}：${"章节正文\n".repeat(60)}`;
 
         // 两条存储各有自己的 hash 算法，但都是 ContentHash.hash(明文)——前提本身有牙

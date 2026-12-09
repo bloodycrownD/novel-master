@@ -37,7 +37,7 @@ import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {settingsTranslator} from '@/lib/utils/i18n/settings';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import {SearchEngineMeta} from '@/lib/logic/search/search-engine-meta';
 import {searchEnginesStyles as styles} from '@/styles/screens/search/SearchEnginesScreen.styles';
 
@@ -66,7 +66,7 @@ export function SearchEnginesScreen() {
 
     const {rows, loading, error, reload, setRows} = useFocusListReload({
         fetcher: useCallback(async () => {
-            const config = await Services.get().search.readConfig();
+            const config = await Services.get('search').readConfig();
             // nm-throw: keep — 本项目约定：fetcher 槽位以 throw 报失败；依赖方 = useFocusListReload 的 catch（收进 error 态，配重试；四期门⑦沿 Result 到这里转码）
             if (!config.ok) throw config.error;
             return config.value.engines;
@@ -97,7 +97,7 @@ export function SearchEnginesScreen() {
         try {
             for (const row of selectedRows) {
                 // core 同步 prune orderV2 / enabledEngines / baseUrl / SKSP ref。
-                await Services.get().search.deleteCustomEngine(row.id);
+                await Services.get('search').deleteCustomEngine(row.id);
             }
             showToast(settingsTranslator({key: 'settings.search.toast.custom_engine_deleted.mobile'}), {kind: 'success'});
             batch.exit();
@@ -192,7 +192,7 @@ export function SearchEnginesScreen() {
                                             togglingRef.current = item.id;
                                             setRows(current => current.map(row => (row.id === item.id ? {...row, enabled: next} : row)));
                                             try {
-                                                await Services.get().search.setEnabled(item.id, next);
+                                                await Services.get('search').setEnabled(item.id, next);
                                             } catch (cause) {
                                                 setRows(current => current.map(row => (row.id === item.id ? {...row, enabled: !next} : row)));
                                                 showToast(ToastMessage.toast(settingsTranslator({key: 'settings.search.toast.toggle_failed.mobile'}), cause), {kind: 'error'});

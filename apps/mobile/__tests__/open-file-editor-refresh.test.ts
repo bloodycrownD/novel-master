@@ -12,7 +12,6 @@ import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
-import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
 
 // useSessionList 的聚焦重拉走 @react-navigation 的 useFocusEffect：容器外的
@@ -37,41 +36,38 @@ jest.mock('@/lib/logic/chat/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta}};
 });
 
-jest.mock('@/lib/service/chat/impl/chat-prompt-tokens.service', () => ({
-    ChatPromptTokenLabel: {loadResilient: jest.fn(async () => '')},
-    // 防御性补键（tokenizer-native-cancel）：hook 的换 key 分支 / 卸载 cleanup
-    // 也会调 PreciseUpgrade.cancel，缺键即 undefined 抛。
-    PreciseUpgrade: {cancel: jest.fn(), cancelDelay: jest.fn()},
+// hook 已切登记表取件（spec §10.4）：Services.get 接 fake-services 槽，
+// chatPromptTokens / promptUpgrade / chatProjects / chatSessions / files 五槽承接树内取用（卸载 cleanup 会取 promptUpgrade）。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
-const mockRuntime: any = {
-    projects: {
-        list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),
-        get: jest.fn(async () => ({id: 'p1', name: 'P1'})),
-        delete: jest.fn(),
-    },
-    // Result 形状（与 scope 消费契约对齐）：useSessionList.reload 读 listed.ok。
-    sessions: {
-        listByProject: jest.fn(async () => ({ok: true, value: []})),
-        delete: jest.fn(),
-    },
-    state: {getCurrentModelId: jest.fn(async () => 'openai/gpt-4o-mini')},
-    vfs: jest.fn(() => ({})),
-    workplace: Object.assign(jest.fn(() => ({})), {forProject: () => ({}), forSession: () => ({})}),
-    sessionStreamUnitManager: {
-        activeSessionIds: jest.fn((): string[] => []),
-        interruptedSessionIds: jest.fn(() => new Set<string>()),
-        subscribe: jest.fn(() => () => undefined),
-        stop: jest.fn(() => true),
-        forgetSession: jest.fn(),
-    },
-};
+import {fakeServices} from '../test-utils/fake-services';
+fakeServices('chatPromptTokens', {loadResilient: jest.fn(async () => ''), isAgentRunInFlight: jest.fn(() => false)});
+fakeServices('promptUpgrade', {cancelDelay: jest.fn(), cancel: jest.fn()});
+fakeServices('chatProjects', {
+    list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),
+    get: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'P1'}})),
+    create: jest.fn(async () => ({ok: true as const, value: {id: 'p-new', name: 'N'}})),
+    rename: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'N'}})),
+    copy: jest.fn(async () => ({ok: true as const, value: {id: 'p-copy', name: 'N'}})),
+    deleteMany: jest.fn(async () => ({kind: 'deleted'} as const)),
+});
+fakeServices('chatSessions', {
+    list: jest.fn(async () => ({ok: true as const, value: []})),
+    activity: jest.fn(() => ({activeIds: new Set<string>(), interruptedIds: new Set<string>(), subscribe: () => () => undefined})),
+    create: jest.fn(async () => ({ok: true as const, value: {id: 's-new', title: 'T'}})),
+    rename: jest.fn(async () => ({ok: true as const, value: undefined})),
+    copy: jest.fn(async () => ({ok: true as const, value: {id: 's-copy', title: 'T'}})),
+    stop: jest.fn(() => true),
+    remove: jest.fn(async () => ({ok: true as const, value: undefined})),
+});
+// files 槽（files 行）：挂载期只建句柄不调方法（list/read 在使用时才走），给空壳工厂桩。
+fakeServices('files', {sessionVfs: jest.fn(() => ({})), openWorkplace: jest.fn(() => ({}))});
 
 describe('openFileEditor 保存回调接线（N-P1-03）', () => {
     beforeEach(() => {
         jest.clearAllMocks();
-        // 片5：hook 的 runtime/sessions 形参退役，改经 RuntimeHolder 注入。
-        RuntimeHolder.set(mockRuntime as Parameters<typeof RuntimeHolder.set>[0]);
         fileEditorOnSessionVfsSavedSlot.take();
     });
 

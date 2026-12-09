@@ -69,9 +69,12 @@ const mockPicker = {
     isRowSelected: (agentId: string, _index: number, currentId: string | undefined) => agentId === currentId,
 };
 
-jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({agents: {picker: mockPicker}})},
+// 树内组件已切 registry 取件（spec §10.4）：Services.get 接 fake-services 槽，用例里 fakeServices('agents', …) 填替身。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
+
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
 const mockShowToast = jest.fn();
 
@@ -171,6 +174,8 @@ async function renderPicker(
 
 describe('AgentPickerModal 错误处理', () => {
     beforeEach(() => {
+        resetFakeServices();
+        fakeServices('agents', {picker: mockPicker});
         mockLoad.mockReset().mockResolvedValue({ok: true, value: {currentId: undefined, rows: []}});
         mockSelect.mockReset().mockResolvedValue(undefined);
         mockShowToast.mockReset();
