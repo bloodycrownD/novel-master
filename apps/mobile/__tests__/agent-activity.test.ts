@@ -130,7 +130,8 @@ describe('agent-activity', () => {
                 async () => new Promise<void>(() => undefined), // 挂起，终态由测试驱动事件模拟
             );
             const manager = new SessionStreamUnitManager({
-                runtime: {eventBus, abortRegistry, sessions, projects} as never,
+                                eventBus, abortRegistry, sessions, projects,
+                notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
                 runAgentTurn: runAgentTurn as never,
             });
             manager.markHydrated();

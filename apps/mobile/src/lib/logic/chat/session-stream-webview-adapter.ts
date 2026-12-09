@@ -14,10 +14,7 @@
 import type {ChatTranscriptWebViewHandle} from '@/lib/model/chat/ChatTranscriptWebViewHandle';
 import {Guards} from '@novel-master/core/common';
 import type {StreamWireChunk} from './stream-wire-queue';
-import type {
-    SessionStreamUnitStreamPayload,
-    SessionStreamWebviewHandle,
-} from '../../service/chat/port/session-stream-unit-manager.port';
+import type {SessionStreamUnitStreamPayload, SessionStreamWebviewHandle} from '@/lib/service/chat';
 
 /** 载荷里的工具卡元素类型（经 SessionStreamUnitStreamPayload 派生，避免再导出内部类型）。 */
 type ToolView = NonNullable<SessionStreamUnitStreamPayload['tools']>[number];

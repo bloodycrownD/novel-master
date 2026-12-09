@@ -10,7 +10,7 @@ import {FrontMatter, Text as CommonText} from '@novel-master/core/common';
 import type {AnnotateDraft} from '@novel-master/core/model/chat';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 import {fileMarkdownPreviewStyles} from '@/styles/components/vfs/file-markdown-preview.styles';
-import {AnnotateDraftService} from '@/lib/service/chat/impl/annotate-draft.service';
+
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {RichContentBody} from '@/ui/rich-content/RichContentBody';
 import {TranscriptRichHtml} from '@/lib/logic/rich-content/prepare-transcript-rich-html';
@@ -113,7 +113,7 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
         if (!annotateEnabled || sessionId == null || sessionId === '') {
             return [];
         }
-        return AnnotateDraftService.list(sessionId).filter(d => d.path === path);
+        return Services.get('annotateDraft').list(sessionId).filter(d => d.path === path);
     }, [annotateEnabled, sessionId, path, draftTick]);
 
     // 仅成对 renderStart/renderEnd 的草稿可投影（R8）。
@@ -137,7 +137,7 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
         if (!annotateEnabled || sessionId == null || sessionId === '') {
             return;
         }
-        return AnnotateDraftService.subscribe(changed => {
+        return Services.get('annotateDraft').subscribe(changed => {
             if (changed === sessionId) {
                 setDraftTick(t => t + 1);
             }
@@ -164,7 +164,7 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
                 return;
             }
             const range = pendingRenderRange;
-            AnnotateDraftService.add(sessionId, {
+            Services.get('annotateDraft').add(sessionId, {
                 id: newAnnotateId(),
                 path,
                 originalText: pendingOriginalText,
@@ -202,7 +202,7 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
         if (!sessionId || !detailDraft) {
             return;
         }
-        AnnotateDraftService.remove(sessionId, detailDraft.id);
+        Services.get('annotateDraft').remove(sessionId, detailDraft.id);
         ChatComposerDraft.refreshComposerAnnotateChips(sessionId);
         setDetailVisible(false);
         setDetailDraft(null);
@@ -222,7 +222,7 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
             if (!sessionId || !editingDraft) {
                 return;
             }
-            AnnotateDraftService.update(sessionId, editingDraft.id, {userAnnotation});
+            Services.get('annotateDraft').update(sessionId, editingDraft.id, {userAnnotation});
             ChatComposerDraft.refreshComposerAnnotateChips(sessionId);
             setEditingDraft(null);
         },

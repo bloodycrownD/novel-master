@@ -43,7 +43,8 @@ describe('StorageConfigScreen 分区结构 — T-UIM1', () => {
     });
 
     it('PreferenceMetricCard 展示库体积与可回收量（进入页面拉取统计）', () => {
-        expect(source).toMatch(/Services\.get\(\)\.storage\.maintenance\.getStats\(\)/);
+        // 登记表时代：空参 get 改具名取件（守卫规则十一②），断言正则同步（意图不变：仍钉服务层通道）。
+        expect(source).toMatch(/Services\.get\('storage'\)\.maintenance\.getStats\(\)/);
         expect(source).toMatch(/label: coreT\(\{key: "ui\.storage\.db_size"\}\)/);
         expect(source).toMatch(/label: coreT\(\{key: "ui\.storage\.reclaimable"\}\)/);
         expect(source).toMatch(/useFocusEffect\(refreshStorageOnFocus\)/);
@@ -69,9 +70,9 @@ describe('StorageConfigScreen 只经服务层出去 — T-UIM1', () => {
     it('页面不出现 runtime 变量、useRuntime 与旧 services 路径', () => {
         expect(source).not.toMatch(/\bruntime\.|const runtime\b|useRuntime/);
         expect(source).not.toMatch(/services\//);
-        expect(source).toMatch(/Services\.get\(\)\.storage\.backup\.(exportViaPicker\(\)|importViaPicker\(retry\))/);
-        expect(source).toMatch(/Services\.get\(\)\.storage\.logExport\.export\(\)/);
-        expect(source).toMatch(/Services\.get\(\)\.storage\.cancelBackup\(\)/);
+        expect(source).toMatch(/Services\.get\('storage'\)\.backup\.(exportViaPicker\(\)|importViaPicker\(retry\))/);
+        expect(source).toMatch(/Services\.get\('storage'\)\.logExport\.export\(\)/);
+        expect(source).toMatch(/Services\.get\('storage'\)\.cancelBackup\(\)/);
     });
 
     it('dbBusy 守卫：数据清理 onPress 内 dbBusy 时直接返回', () => {
@@ -91,7 +92,7 @@ describe('StorageConfigScreen 只经服务层出去 — T-UIM1', () => {
     });
 
     it('确认后经存储服务执行数据清理，成功 toast 含前后体积对比', () => {
-        expect(source).toMatch(/Services\.get\(\)\.storage\.maintenance\.run\(\)/);
+        expect(source).toMatch(/Services\.get\('storage'\)\.maintenance\.run\(\)/);
         expect(source).toMatch(/coreT\(\{key: "ui\.storage\.cleanup_done", params: \{before, after\}\}\)/);
     });
 

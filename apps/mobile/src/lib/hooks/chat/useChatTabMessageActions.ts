@@ -15,11 +15,11 @@ import {coreT} from '@/lib/utils/i18n/core';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {MessageEdit} from '@/lib/logic/chat/message-edit';
-import {AnnotateDraftService} from '@/lib/service/chat/impl/annotate-draft.service';
+
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {Services} from '@/lib/service/registry';
 import type {RollbackOptions} from '@novel-master/core/service/message-checkpoint';
-import type {ManualCompactionHooks} from '@/lib/service/chat/port/manual-compaction.port';
+import type {ManualCompactionHooks} from '@/lib/service/chat';
 import {resetRollbackTiming, rollbackTimingLog} from '@/lib/utils/run-timing';
 import {AppConfirm} from '@/lib/app-confirm';
 import type {SnapshotCompleteSignal} from '@/lib/logic/chat/snapshot-complete-signal';
@@ -232,7 +232,7 @@ export function useChatTabMessageActions({
                 if (attachmentsSnapshot != null) {
                     const restoredAnnotate = ChatParts.decodeAnnotateDrafts(attachmentsSnapshot);
                     for (const draft of restoredAnnotate) {
-                        AnnotateDraftService.add(sessionId, draft);
+                        Services.get('annotateDraft').add(sessionId, draft);
                     }
                 }
                 const status = await Services.get('projectComposerStatus').forSession(sessionId);
@@ -298,7 +298,7 @@ export function useChatTabMessageActions({
                     // 不清空 store，只把 parseAnnotateDraftsFromAttachments 的结果 add 进去，
                     // 未发送草稿原样保留。
                     if (mode === 'rewind') {
-                        AnnotateDraftService.clear(sessionId);
+                        Services.get('annotateDraft').clear(sessionId);
                     }
                     // DB 截断事务已提交成功，后续刷新链（流式显示重置、tail
                     // reload、composer 恢复、toast）不允许被 composer 状态刷新

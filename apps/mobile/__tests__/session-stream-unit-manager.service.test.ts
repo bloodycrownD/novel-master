@@ -65,7 +65,8 @@ function createHarness(options?: {readonly skipHydrate?: boolean}) {
         async (_runtime: unknown, _scope: unknown, _content: string) => undefined,
     );
     const manager = new SessionStreamUnitManager({
-        runtime: {eventBus, abortRegistry, sessions, projects} as never,
+                eventBus, abortRegistry, sessions, projects,
+        notifications: AgentFinishedNotification,
         runAgentTurn: runAgentTurn as never,
         // Step 2 水合分片的让步点注入同步 mock（fake timers 下无需真实定时器）
         yieldQuantum: async () => undefined,
@@ -155,7 +156,6 @@ describe('SessionStreamUnitManager', () => {
             }).ok,
         ).toBe(true);
         expect(h.runAgentTurn).toHaveBeenCalledWith(
-            expect.anything(),
             {projectId: 'p', sessionId: 'a'},
             '$agent-config$节拍成章',
             expect.objectContaining({excludedScanRanges, attachments}),
@@ -280,23 +280,22 @@ describe('SessionStreamUnitManager', () => {
             listByStatuses: jest.fn(async () => []),
         };
         const manager = new SessionStreamUnitManager({
-            runtime: {
-                eventBus,
-                abortRegistry,
-                sessions: {
-                    // 错误通道迁移二期后走 Result（服务侧 `!ok` 即 throw）。
-                    get: jest.fn(async (id: string) => ({
-                        ok: true as const,
-                        value: {id, title: `会话-${id}`},
-                    })),
-                },
-                projects: {
-                    get: jest.fn(async (id: string) => ({
-                        ok: true as const,
-                        value: {id, name: `项目-${id}`},
-                    })),
-                },
-            } as never,
+                        eventBus,
+            abortRegistry,
+            sessions: {
+            // 错误通道迁移二期后走 Result（服务侧 `!ok` 即 throw）。
+            get: jest.fn(async (id: string) => ({
+            ok: true as const,
+            value: {id, title: `会话-${id}`},
+            })),
+            },
+            projects: {
+            get: jest.fn(async (id: string) => ({
+            ok: true as const,
+            value: {id, name: `项目-${id}`},
+            })),
+            },
+            notifications: AgentFinishedNotification,
             runAgentTurn: runAgentTurn as never,
             runStateService: store,
             yieldQuantum: async () => undefined,

@@ -227,29 +227,13 @@ export default [
     rules: sharedTsRules,
   },
 
-  // oq21/typed-eslint：只对 services/runtime/storage 三个逻辑目录开类型感知
-  // lint。RN flat 基线已经注册了 @typescript-eslint 插件和 parser，这里补
-  // projectService 让规则拿到类型信息即可。fire-and-forget 的 promise 在 RN
-  // 侧非常多（infra/B-2、b2/B-5 就是这个缺口），所以先 warn 锁存量、不阻塞，
-  // package.json lint 的 --max-warnings 基线随新增 warn 同步抬高；
-  // components/screens 的存量更重，暂缓不开。
-  {
-    files: [
-      'src/services/**/*.{ts,tsx}',
-      'src/runtime/**/*.{ts,tsx}',
-      'src/storage/**/*.{ts,tsx}',
-    ],
-    languageOptions: {
-      parserOptions: {
-        projectService: true,
-        tsconfigRootDir: import.meta.dirname,
-      },
-    },
-    rules: {
-      '@typescript-eslint/no-floating-promises': 'warn',
-      '@typescript-eslint/no-misused-promises': 'warn',
-    },
-  },
+  // oq21/typed-eslint：曾只对 services/runtime/storage 三个逻辑目录开类型感知 lint。
+  // 2026-12 服务组装收口（裁决 5）：三个目录已整体退役（services → lib/service、
+  // runtime → bootstrap/lib/manager、storage → lib/service/storage），files 三 glob
+  // 匹配不到任何文件、整块死配置随删——逻辑目录的重开属新决策，不在本门范围内。
+  // RN flat 基线已经注册了 @typescript-eslint 插件和 parser，重开时补 projectService
+  // 让规则拿到类型信息即可；fire-and-forget 的 promise 在 RN 侧非常多（infra/B-2、
+  // b2/B-5 就是这个缺口），先 warn 锁存量、不阻塞。
 
   // X3 门 A：WebView 老浏览器构造守卫（详见文件上方 noEs2020BuiltinRule 的注释）。
   //
@@ -266,10 +250,12 @@ export default [
   // Object.hasOwn 四个；门 A 的净增量 = structuredClone（声明在 lib.dom.d.ts，lib:ES2018 拦不住）
   // + 非类型检查路径（.js/.mjs、任何不参与 tsc 的代码）+ 覆盖 node_modules 之外的
   // packages/core 之外的**我方**全部源码。core dist 与第三方库由门 B / 门 C 对住。
+  // （2026-12 服务组装收口：原第三行 src/webview-host/** 死 glob 已随目录退役删除——
+  // webview-host 整目录归位 ui/webview-host，ui/ 的旧浏览器构造由 src/web/tsconfig 的
+  // lib: ES2018 与门 C 产物棘轮兜住，本门对 src/web 与 src/components 的我方源码生效。）
   {
     files: [
       'src/web/**/*.{ts,tsx}',
-      'src/webview-host/**/*.{ts,tsx}',
       'src/components/**/*.{ts,tsx}',
     ],
     plugins: {

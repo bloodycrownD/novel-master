@@ -9,7 +9,7 @@ import {MainTabBarMetrics} from '@/lib/logic/main-tab-bar/main-tab-bar-metrics';
 import {VfsRoots} from '@novel-master/core/model/vfs';
 import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {type VfsModelStateSnapshot} from '@/lib/model/vfs/vfs-file-manager';
-import {type VfsServiceHandle, type WorkplaceHandle} from '@/lib/service/files/port/files.port';
+import {type VfsServiceHandle, type WorkplaceHandle} from '@/lib/service/files';
 import {coreT} from '@/lib/utils/i18n/core';
 import {VfsFileManager} from '@/components/vfs/VfsFileManager';
 

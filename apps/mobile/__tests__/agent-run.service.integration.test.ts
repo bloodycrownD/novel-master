@@ -4,7 +4,8 @@ import {ErrorMessage} from '@novel-master/core/common';
 
 import {coreT} from '@/lib/utils/i18n/core';
 import {createAgentRunService} from '@/lib/service/agents/impl/agent-run.service'
-import type {AgentRunServiceDeps} from '@/lib/service/agents/port/agent-run.port';
+import {AgentServiceFactory} from '@novel-master/core/factory';
+
 
 function baseRuntime(overrides: Partial<any> = {}) {
     return {
@@ -86,7 +87,8 @@ describe('runAgentTurnAdapter integration', () => {
                 append: jest.fn(async () => undefined),
             },
         });
-        const service = createAgentRunService(runtime as unknown as AgentRunServiceDeps);
+        const turnService = AgentServiceFactory.createTurnService(runtime as never);
+        const service = createAgentRunService({agentTurn: turnService});
         try {
             await service.run({projectId: 'p', sessionId: 's'}, '', {
                 allowResumeWithoutInput: true,
@@ -108,7 +110,8 @@ describe('runAgentTurnAdapter integration', () => {
                 append: jest.fn(async () => undefined),
             },
         });
-        const service = createAgentRunService(runtime as unknown as AgentRunServiceDeps);
+        const turnService = AgentServiceFactory.createTurnService(runtime as never);
+        const service = createAgentRunService({agentTurn: turnService});
         // 前奏期空输入拦截是业务失败：沿 Result.err（AppError AGENT_MESSAGE_EMPTY，
         // 自带 code + messageKey）交回，经 core translator 解析后再断言用户可见中文。
         const result = await service.run({projectId: 'p', sessionId: 's'}, '', {allowResumeWithoutInput: true});

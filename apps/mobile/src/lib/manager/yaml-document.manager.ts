@@ -75,7 +75,7 @@ export function createYamlDocumentManager(deps: YamlDocumentManagerDeps): YamlDo
                         return;
                     }
                     // nm-throw: keep — 本项目内部约定，非平台强制：document-io 端口 PickLocalFileOptions 的
-                    // assertFileName 校验槽位（类型 `=> void`，见 lib/repository/port/document-io.port.ts）只认
+                    // assertFileName 校验槽位（类型 `=> void`，见 lib/repository/document-io/port/document-io.port.ts）只认
                     // throw 表达校验失败；消费方 document-io.repository 裸调本槽位不 catch，异常沿
                     // pickAndReadText 的 reject 传给上层调用方（agents / smart-sort-rule 服务及其界面侧）catch 收口。
                     throw new AppError('INFRA_VALIDATION_FAILED', {detail: coreT({key: 'ui.vfs.select_yaml'})});

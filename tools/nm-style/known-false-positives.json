@@ -380,7 +380,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "apps/mobile/src/lib/repository/impl/project.repository.ts",
+      "file": "apps/mobile/src/lib/repository/project/impl/project.repository.ts",
       "symbol": "createProjectRepository.listSessions",
       "category": "port-adapter",
       "reason": "ProjectPort 端口适配器成员：createProjectRepository 把 core SessionService 组装成 mobile 端口形态，成员「同签名转发」正是端口适配的本质（适配器不做包装策略、只对齐签名与文档）；isPassThroughShape 判 pass-through 且该分支先于 keep 指令。删除适配器等于消费方直依赖 core 服务，端口抽象失效。",
@@ -388,7 +388,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "apps/mobile/src/lib/repository/impl/project.repository.ts",
+      "file": "apps/mobile/src/lib/repository/project/impl/project.repository.ts",
       "symbol": "createProjectRepository.listChildSessions",
       "category": "port-adapter",
       "reason": "同 createProjectRepository.listSessions：端口适配器成员的签名对齐转发（sessions.listByParentSession → port 成员），pass-through 形态判定不读指令。",

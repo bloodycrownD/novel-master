@@ -210,6 +210,8 @@ function installFakeServices(): void {
     fakeServices('chatMessages', createMessagesService({messages: {}, abortRegistry: AbortRegistryFactory.create(), manualCompaction: createManualCompaction({abortRegistry: AbortRegistryFactory.create(), compactionConditionEvaluator: {}, sessionKkv: {}, messages: {}} as never), coreMcp: {connectionManager: {connectUnconnected: async () => undefined}}, sessionStreamUnitManager: mockStreamUnitManager as never} as never));
     fakeServices('chatConfig', createChatConfigService({preferences: {getLlmStreamEnabled: async () => ({ok: true as const, value: true})}, compactionConditions: {}, uiPref: {}} as never));
     fakeServices('projectComposerStatus', {forSession: jest.fn(async () => [])});
+    // 树内批注草稿改经登记表取件（Services.get('annotateDraft')，行体即同一静态单例）：槽给真单例。
+    fakeServices('annotateDraft', require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService);
 }
 
 const tokens = {

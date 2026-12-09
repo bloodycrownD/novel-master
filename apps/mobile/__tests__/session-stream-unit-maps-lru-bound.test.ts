@@ -70,7 +70,8 @@ function createManager(opts: {
         // sessionKkv 缺省 ⇒ readFinalRateRaw 直接回 null，不额外读库。
     } as never;
     const manager = new SessionStreamUnitManager({
-        runtime,
+        ...runtime,
+        notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
         runAgentTurn: jest.fn(async () => undefined) as never,
         runStateService: {
             listByStatuses: jest.fn(async (statuses: readonly string[]) =>

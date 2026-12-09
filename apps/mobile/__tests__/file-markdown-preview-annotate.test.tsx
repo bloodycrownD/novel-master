@@ -17,6 +17,8 @@ jest.mock('@/components/app/novel-master-context', () => ({
 jest.mock('@/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
+// 树内批注草稿改经登记表取件（Services.get('annotateDraft')，行体即同一静态单例）：槽给真单例（spec §10.1）。
+fakeServices('annotateDraft', require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService);
 fakeServices('vfsMarkdownPreview', {default: () => 'webview' as const, read: (...args: unknown[]) => mockReadEngine(...(args as []))});
 
 jest.mock('@react-navigation/native', () => ({

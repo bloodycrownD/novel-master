@@ -8,7 +8,7 @@ export type {MessagesService} from './port/messages.port';
 export type {SessionsApi} from './port/sessions-api.port';
 export type {SessionsService} from './port/sessions.port';
 export type {ManualCompactionHooks, ManualCompactionService} from './port/manual-compaction.port';
-export type {SessionStreamUnitManager, SessionStreamUnitView, SessionStreamUnitStatus, SessionStreamUnitSettledStatus} from './port/session-stream-unit-manager.port';
+export type {SessionStreamUnitManager, SessionStreamUnitView, SessionStreamUnitStatus, SessionStreamUnitSettledStatus, SessionStreamMessageProjection, SessionStreamUnitStreamPayload, SessionStreamWebviewHandle} from './port/session-stream-unit-manager.port';
 export type {ChatPromptTokenLabel, PreciseUpgrade, TokenLabelOptions} from './port/chat-prompt-tokens.port';
 export type {ChatTranscriptEngine} from './port/chat-transcript-engine.port';
 export type {MessageRollbackService} from './port/message-rollback.port';

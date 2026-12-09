@@ -43,9 +43,11 @@ describe('skills.service', () => {
         const service = createSkillsService({skills: jest.fn(), vfsIo: io, vfsIoRepo: {exportBytes: mockExportBytes}} as unknown as SkillsServiceDeps);
 
         expect((await service.exportZip('/meta/skills/a')).value).toBe('saved');
-        expect(mockExportBytes).toHaveBeenCalledWith({io, format: 'zip', path: '/meta/skills/a'});
+        // W4 vfsIoRepo 真化收拢：exportBytes 的 io 形参退役（core import 通道由 deps.vfsIo 自持），
+        // 断言同步去掉 io 字段（断言语义「按传入绝对路径发出」不变）。
+        expect(mockExportBytes).toHaveBeenCalledWith({format: 'zip', path: '/meta/skills/a'});
         expect((await service.exportZip('/projects/p1/meta/skills/b', {fileName: 'b.zip'})).value).toBe('cancelled');
-        expect(mockExportBytes).toHaveBeenLastCalledWith({io, format: 'zip', path: '/projects/p1/meta/skills/b', fileName: 'b.zip'});
+        expect(mockExportBytes).toHaveBeenLastCalledWith({format: 'zip', path: '/projects/p1/meta/skills/b', fileName: 'b.zip'});
     });
 
     it('exportZip：走单目录平铺分支（不带 paths，包根即技能目录本身）', async () => {

@@ -42,6 +42,8 @@ const mockSessions = {
 // 链，缓存与落库断言不弱化）；projectComposerStatus 槽放真服务（零依赖纯函数：状态条
 // replace 与 forSession 的 chip 投影直接吃 annotate store，弱化成 no-op 假件会丢
 // rewind 清 chip 行为）。
+// 批注草稿经登记表取件（Services.get('annotateDraft')，行体即同一静态单例）：槽给真单例（spec §10.1）。
+fakeServices('annotateDraft', require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService);
 fakeServices('messageRollback', {rollback: mockRollbackToMessage, isRevisionBackfillRequired: () => false, readRevisionBackfillMissingPaths: () => [], isVfsDegradable: () => false});
 fakeServices('chatSessionsApi', createSessionsApi({sessions: mockSessions as never, state: {} as never, agentRegistry: {} as never, coreProviders: {} as never, providerModels: {} as never}));
 fakeServices('projectComposerStatus', ProjectComposerStatusService);

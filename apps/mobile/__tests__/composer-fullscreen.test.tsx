@@ -303,6 +303,10 @@ jest.mock('@/lib/service/chat/impl/chat-transcript-engine.service', () => ({
 // 树内已切 registry 取件（Services.get('projectComposerStatus')）：按槽供替身（spec §10.4）。
 fakeServices('projectComposerStatus', {forSession: jest.fn(async () => [])});
 
+// 树内批注草稿改经登记表取件（Services.get('annotateDraft')，行体即同一静态单例）：
+// 槽给真单例，行为与旧 impl 直引零差分（spec §10.1 槽版替身）。
+fakeServices('annotateDraft', require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService);
+
 jest.mock('@/lib/errors/format-error', () => {
     const legacy = {
     formatError: (err: unknown) => String(err),

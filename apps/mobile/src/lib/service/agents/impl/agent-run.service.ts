@@ -1,17 +1,16 @@
 /**
- * 智能体域 run 服务实现：core `AgentTurnService.run` 的薄包装。经
- * `AgentServiceFactory.createTurnService(deps)` 一次性装配（工厂体私有装配，deps 是
- * 行体 lazySlice 懒载体——core 方法体读 deps.X 那一刻才查登记表拿当前代条目，不攥
- * 本代快照）。端口面见 `../port/agent-run.port.ts`。
+ * 智能体域 run 服务实现：core `AgentTurnService.run` 的薄包装。turn 实例由 agentTurn
+ * 登记行装配（lazySlice 懒载体——core 方法体读 deps.X 那一刻才查登记表拿当前代条目，
+ * 不攥本代快照），本 impl 只收该行实例做 onRunFailed 日志增强，不再重复装配 turn 工厂。
+ * 端口面见 `../port/agent-run.port.ts`。
  */
-import {AgentServiceFactory} from '@novel-master/core/factory';
 import {AppLog} from '@/lib/utils/app-log';
 import type {AgentRunService as AgentRunServicePort, AgentRunServiceDeps} from '../port/agent-run.port';
 
 const log = AppLog.create('agents.run');
 
 export function createAgentRunService(deps: AgentRunServiceDeps): AgentRunServicePort {
-    const turnService = AgentServiceFactory.createTurnService(deps);
+    const turnService = deps.agentTurn;
     return {
         /** Appends a user message and runs the agent loop (streaming via event bus). */
         async run(scope, userContent, options) {

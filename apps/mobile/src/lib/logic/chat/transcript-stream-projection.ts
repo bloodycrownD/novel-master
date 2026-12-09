@@ -11,8 +11,7 @@
  * `streamRows` 本身 copy-on-write（只在内容变化时换引用），metric/usage tick
  * 不会打穿宿主 memo。
  */
-import type {SessionStreamMessageProjection} from '@/lib/service/chat/port/session-stream-unit-manager.port';
-import type {SessionStreamUnitView} from '@/lib/service/chat/port/session-stream-unit-manager.port';
+import type {SessionStreamMessageProjection, SessionStreamUnitView} from '@/lib/service/chat';
 import type {TranscriptRow} from '@/lib/model/chat/ChatTranscriptBridge';
 import type {TranscriptStreamingMessage} from '@/lib/model/chat/ChatTranscriptBridge';
 import type {TranscriptToolView} from '@/lib/model/chat/ChatTranscriptBridge';

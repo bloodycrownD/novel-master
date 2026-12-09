@@ -44,7 +44,7 @@ import {type MessageAttachment} from '@novel-master/core/model/chat';
 import {assert} from '@novel-master/core/common';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
 import type {AgentRunScope} from '@/lib/service/agents';
-import {AnnotateDraftService} from '@/lib/service/chat/impl/annotate-draft.service';
+
 import {Services} from '@/lib/service/registry';
 import {FormatError} from '@/lib/errors/format-error';
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
@@ -291,7 +291,7 @@ export function useChatComposerController({
     const setComposerTextRef = useRef(setComposerText);
     setComposerTextRef.current = setComposerText;
 
-    const hasAnnotateDrafts = AnnotateDraftService.has(sessionId);
+    const hasAnnotateDrafts = Services.get('annotateDraft').has(sessionId);
     void annotateEpoch;
 
     /* ------------------------------------------------------------------ *
@@ -441,7 +441,7 @@ export function useChatComposerController({
     }, [sessionId, syncFromDraft]);
 
     useEffect(() => {
-        return AnnotateDraftService.subscribe(changedSessionId => {
+        return Services.get('annotateDraft').subscribe(changedSessionId => {
             if (changedSessionId !== sessionId) {
                 return;
             }
@@ -535,7 +535,7 @@ export function useChatComposerController({
                 }
                 const stream = streamPref.value;
                 timingLog('pref-read done');
-                const annotateDrafts = AnnotateDraftService.list(sessionId);
+                const annotateDrafts = Services.get('annotateDraft').list(sessionId);
                 // 门禁由 manager 的 per-session 单元拒绝（返回明确错误），run 本体
                 // fire-and-forget；refcount 与收尾归 manager。
                 const manager = Services.get('chatMessages').streamUnits();
@@ -553,7 +553,7 @@ export function useChatComposerController({
                     annotateDrafts: annotateDrafts.length > 0 ? annotateDrafts : undefined,
                     onUserMessageAppended: () => {
                         // append 成功后再清输入 + 批注，避免失败时丢草稿
-                        AnnotateDraftService.clear(sessionId);
+                        Services.get('annotateDraft').clear(sessionId);
                         clearComposerNow();
                         void Promise.resolve(streamHandlersRef.current.onMessagesChanged()).catch(() => undefined);
                     },

@@ -6,7 +6,8 @@
 import {type UserVfsTurnExecuteResult, type UserVfsTurnService as CoreUserVfsTurnService} from '@novel-master/core/service/chat';
 import {type VfsService} from '@novel-master/core/service/vfs';
 import {type Result} from '@novel-master/core/common';
-import type {ProjectComposerStatusService} from '@/lib/service/projects/port/project-composer-status.port';
+// 跨域依赖类型经根枢纽取（spec §2.1）：域间不许直引别域 port（守卫规则十二①）。
+import type {ProjectComposerStatusService} from '../../service-set.port';
 
 /** userVfsTurnManager 行的懒解析依赖（成员名 = 登记表条目名，spec §3.2 userVfsTurnManager 行）：方法体 deps.X 现取，换代由 install 清行缓存兜底。 */
 export interface UserVfsTurnManagerDeps {

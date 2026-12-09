@@ -59,7 +59,9 @@ describe('CloudSyncStorageScreen 云端存储设置页', () => {
     });
 
     it('Agent 运行中守卫：同步操作在 agentActive 时禁用', () => {
-        expect(source).toMatch(/agentActivity\.isActive/);
+        // milestone 25bdcc3ab 取件具名化：空参 get+点成员改 Services.get('agentActivity').isActive()，
+        // 断言正则同步（意图不变：仍钉 agentActive 守卫接线自 agentActivity.isActive）。
+        expect(source).toMatch(/Services\.get\('agentActivity'\)\.isActive/);
         expect(source).toMatch(/syncControlsDisabled = agentActive/);
         expect(source).toMatch(/ui\.cloud_sync\.agent_active_note/);
     });

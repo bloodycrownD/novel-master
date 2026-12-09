@@ -42,6 +42,9 @@ jest.mock('../src/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 fakeServices('usageStats', {service: {getSessionUsageDetail: mockGetSessionUsageDetail}});
+// 组件取 manager 改经登记表（Services.get('chatMessages').streamUnits()）：chatMessages 槽
+// 延迟解引用用例经 mockManager 注入的 harness manager（旧 messages.service mock 随组件切换退役）。
+fakeServices('chatMessages', {streamUnits: () => mockManager});
 
 jest.mock('../src/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
@@ -84,16 +87,15 @@ function buildHarness(): {
 } {
     const eventBus = new SimpleEventBus();
     const manager = new SessionStreamUnitManager({
-        runtime: {
-            eventBus,
-            abortRegistry: {has: () => false, abort: jest.fn()},
-            sessions: {get: async () => ({id: 's1', title: '会话'})},
-            projects: {get: async () => ({id: 'p1', name: '项目'})},
-            messages: {
-                listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})),
-                listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
-            },
-        } as never,
+                eventBus,
+        abortRegistry: {has: () => false, abort: jest.fn()},
+        sessions: {get: async () => ({id: 's1', title: '会话'})},
+        projects: {get: async () => ({id: 'p1', name: '项目'})},
+        messages: {
+        listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})),
+        listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
+        },
+        notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
         runAgentTurn: mockRunAgentTurn as never,
     });
     manager.markHydrated();

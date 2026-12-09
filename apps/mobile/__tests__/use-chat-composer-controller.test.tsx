@@ -98,6 +98,8 @@ import {ABORT_KEY} from '@novel-master/core/model/abort';
 
 // 四槽替身登记（spec §10.1）：槽是模块级静态假件（对象引用恒定），beforeEach 只重置
 // jest.fn 的实现与计数，槽不用重填。
+// 批注草稿经登记表取件（Services.get('annotateDraft')，行体即同一静态单例）：槽给真单例（spec §10.1）。
+fakeServices('annotateDraft', require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService);
 fakeServices('chatMessages', mockChatMessages);
 fakeServices('chatSessionsApi', mockChatSessionsApi);
 fakeServices('chatConfig', mockChatConfig);

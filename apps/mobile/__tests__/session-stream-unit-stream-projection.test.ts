@@ -73,18 +73,17 @@ function createHarness(options?: {readonly settledGraceMs?: number}) {
     const db = new Map<string, ChatMessageData[]>();
     const messages = makeMessageStore(db);
     const manager = new SessionStreamUnitManager({
-        runtime: {
-            eventBus,
-            abortRegistry: {
-                has: () => false,
-                abort: jest.fn(),
-                register: jest.fn(),
-                unregister: jest.fn(),
-            },
-            sessions: {get: async (sessionId: string) => ({id: sessionId})},
-            projects: {get: async (projectId: string) => ({id: projectId})},
-            messages,
-        } as never,
+                eventBus,
+        abortRegistry: {
+        has: () => false,
+        abort: jest.fn(),
+        register: jest.fn(),
+        unregister: jest.fn(),
+        },
+        sessions: {get: async (sessionId: string) => ({id: sessionId})},
+        projects: {get: async (projectId: string) => ({id: projectId})},
+        messages,
+        notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
         runAgentTurn: (() => new Promise(() => undefined)) as never,
         settledGraceMs: options?.settledGraceMs,
         yieldQuantum: async () => undefined,
