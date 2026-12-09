@@ -53,46 +53,43 @@ jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-// hook 的 core 服务对象经 RuntimeHolder 现取：vfs/workplace 返回同一批 fake（listDir 断言不变），
-// workplace 再补会话删除清理用的 deleteRules 口。
-const mockRuntime = {
-    vfs: () => fakeVfs,
-    vfsIo: {} as Record<string, never>,
-    workplace: jest.fn(() => ({...fakeWorkplace, deleteRules: async () => ({ok: true as const, value: undefined})})),
-    sessionKkv: {clearSession: jest.fn(async () => undefined), listKeys: jest.fn(async () => [])},
-};
-
-jest.mock('@/lib/service/runtime-holder', () => ({
-    RuntimeHolder: {get: () => mockRuntime},
+// hook 链已切登记表取件（spec §10.4）：jest.mock registry + fake-services 槽。
+// vfs/workplace 句柄仍按组件 props 传入（WorkspaceVfsBrowser 签名如此），挂载期只读
+// 句柄上的 relativePath（面包屑）；列表走 vfsList 槽，增删改走 vfsEntries / vfsApi 槽
+// （本文件不触发，fakeGet 读未填槽即红，缺哪个名字看消息）。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
-jest.mock('@/lib/repository/impl/vfs-io.repository', () => ({
-    VfsIoRepository: {pickImportBytes: jest.fn(), importBytes: jest.fn(), exportBytes: jest.fn()},
-}));
-
+import {fakeServices} from '../test-utils/fake-services';
 import {WorkspaceVfsBrowser} from '@/components/chat/WorkspaceVfsBrowser';
 import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import type {VfsModelStateSnapshot} from '@/lib/model/vfs/vfs-file-manager';
 import {Path} from '@novel-master/core/common';
 
+// vfs/workplace 句柄仍按组件 props 传入；挂载期只读 relativePath（面包屑），其余
+// 操作已走 vfsList / vfsEntries 槽。
 const fakeVfs = {
-    list: jest.fn(async (path: string) => ({ok: true as const, value: []})),
-    delete: jest.fn(async () => ({ok: true as const, value: undefined})),
-    renamePath: jest.fn(async () => ({ok: true as const, value: undefined})),
+    relativePath: (path: string, root: string) => Path.relative(root, path),
 };
 
-// 引用必须稳定（reload 依赖它，换引用会无限重刷）；返回两行让 reload 真的换 rows 引用。
+// 引用必须稳定（reload 依赖它，换引用会无限重刷）。
 // relativePath 参照点 = 项目工作区根（WorkspaceVfsBrowser 按 projectId=p1 经 VfsRoots 取根）。
 const fakeWorkplace = {
     relativePath: (path: string) => Path.relative('/projects/p1/workplace', path),
-    listDir: jest.fn(async () => ({
+};
+
+// vfsList 槽（vfs-list 行）：挂载 reloadRows 的行集合数据源（原 RuntimeHolder.vfs 的
+// listDir 同一批两行，reload 真的换 rows 引用，rowIds 断言不变）。
+fakeServices('vfsList', {
+    reloadRows: jest.fn(async () => ({
         ok: true as const,
         value: [
-            {kind: 'dir', path: '/sub', mtimeMs: 0, rule: undefined, fileCount: 1},
-            {kind: 'file', path: '/note.md', mtimeMs: 0, inclusionMode: 'auto', displayState: 'full'},
+            {path: '/sub', name: 'sub', kind: 'dir' as const, subtitle: '', badge: null, ruleEnabled: false},
+            {path: '/note.md', name: 'note.md', kind: 'file' as const, subtitle: '', badge: null, ruleEnabled: false, inclusionMode: 'auto' as const},
         ],
     })),
-};
+});
 
 function flushPromises(): Promise<void> {
     return new Promise(resolve => setImmediate(resolve));
@@ -117,6 +114,7 @@ function ProbeHost({onSnapshot, handleRef}: {onSnapshot: (snapshot: VfsModelStat
                 vfs={fakeVfs as never}
                 workplace={fakeWorkplace as never}
                 onOpenFile={() => undefined}
+                onOpenFileHistory={() => undefined}
                 handleRef={handleRef}
                 onModelState={next => {
                     onSnapshot(next);
@@ -131,7 +129,7 @@ function ProbeHost({onSnapshot, handleRef}: {onSnapshot: (snapshot: VfsModelStat
 describe('WorkspaceVfsBrowser 快照通道（挂载收敛 / 卸载清镜像）', () => {
     let tree: TestRenderer.ReactTestRenderer | undefined;
     const handleRef: React.RefObject<VfsFileManagerHandle | null> = React.createRef();
-    let onSnapshot: jest.Mock<void, [VfsModelStateSnapshot | null]>;
+    let onSnapshot: jest.Mock<(snapshot: VfsModelStateSnapshot | null) => void>;
 
     beforeEach(() => {
         onSnapshot = jest.fn();

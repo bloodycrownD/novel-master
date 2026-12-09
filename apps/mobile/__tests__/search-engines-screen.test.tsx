@@ -18,7 +18,7 @@ import {UiHost, treeText} from './helpers/ui-test-utils';
 const TOKENS = {background: '#fff', bgSecondary: '#eee', surface: '#f8f8f8', surfaceElevated: '#fff', surfaceVariant: '#eee', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', primaryContainer: '#dcecff', danger: '#f00', success: '#0a0', alwaysWhite: '#fff', radiusFull: 999};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...(jest.requireActual('react-native-safe-area-context') as Record<string, unknown>), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
@@ -41,8 +41,8 @@ jest.mock('@react-navigation/native', () => {
 
 // 行菜单已统一到 PopoverMenu（真实组件渲染）：入口 `search-engine-menu-<id>`，卡片 `search-engine-menu-content-<id>`。
 
-const mockReadConfig = jest.fn();
-const mockSetEnabled = jest.fn();
+const mockReadConfig = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockSetEnabled = jest.fn<(...args: unknown[]) => Promise<void>>();
 const mockSearchStore = {
     readConfig: (...args: unknown[]) => mockReadConfig(...args),
     setEnabled: (...args: unknown[]) => mockSetEnabled(...args),
@@ -50,13 +50,11 @@ const mockSearchStore = {
     deleteCustomEngine: jest.fn(),
 };
 
-jest.mock('@/lib/service/services', () => ({Services: {get: () => ({search: mockSearchStore})}}));
-// 屏幕已切 registry 取件（Services.get('search')）：测试按槽给替身（spec §10.1），读未填槽即抛；旧 services mock 并存（双 jest.mock）。
+// 屏幕已切 registry 取件（Services.get('search')）：jest.mock registry + fake-services 槽（spec §10.1），读未填槽即抛。
 jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
-fakeServices('search', mockSearchStore);
 
 import {SearchEnginesScreen} from '@/screens/search/SearchEnginesScreen';
-import {fakeServices} from '../test-utils/fake-services';
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
 const CUSTOM_ID = 'custom:abc12345';
 
@@ -80,7 +78,7 @@ function tappable(root: TestRenderer.ReactTestInstance, testID: string): TestRen
 }
 
 const has = (root: TestRenderer.ReactTestInstance, testID: string) => root.findAll(n => n.props && n.props.testID === testID).length > 0;
-const t = (key: Parameters<typeof settingsTranslator>[0]['key']) => settingsTranslator({key});
+const t = (key: Extract<Parameters<typeof settingsTranslator>[0], {readonly key: string}>['key']) => settingsTranslator({key});
 
 async function render() {
     let renderer!: TestRenderer.ReactTestRenderer;
@@ -120,6 +118,8 @@ function switchOf(root: TestRenderer.ReactTestInstance, engineId: string): TestR
 beforeEach(() => {
     jest.clearAllMocks();
     headerOverrides.length = 0;
+    resetFakeServices();
+    fakeServices('search', mockSearchStore);
     mockReadConfig.mockImplementation(async () => ({ok: true, value: makeConfig()}));
     mockSetEnabled.mockResolvedValue(undefined);
 });
@@ -201,6 +201,6 @@ describe('SearchEnginesScreen 列表屏', () => {
         expect(row.props.line).toBe('globe');
         expect(row.props.tintByName).toBe('我的搜索');
         expect(row.props.trailing).toBeDefined();
-        expect(renderer.root.findAll(n => n.type === 'Text' && n.children[0] === 'globe').length).toBe(0);
+        expect(renderer.root.findAll(n => (n.type as string) === 'Text' && n.children[0] === 'globe').length).toBe(0);
     });
 });

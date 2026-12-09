@@ -16,7 +16,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {type ChatMessageData} from '@novel-master/core/model/chat';
 import {SnapshotCompleteSignal} from '../src/lib/logic/chat/snapshot-complete-signal'
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
-import {RuntimeHolder} from '@/lib/service/runtime-holder';
+import {fakeServices} from '../test-utils/fake-services';
 
 const mockRollbackToMessage = jest.fn();
 const mockReloadMessages = jest.fn();
@@ -29,20 +29,31 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
     default: {setString: jest.fn()},
 }));
 
-jest.mock('../src/lib/service/chat/impl/message-rollback.service', () => {
-    const legacy = {
-    rollbackToMessage: (...args: unknown[]) => mockRollbackToMessage(...args),
-};
-    return {...legacy, MessageRollbackService: {rollback: legacy.rollbackToMessage}};
+// 回滚链经登记表现取（Services.get('messageRollback'/'projectComposerStatus'/'chatSessionsApi')）：
+// 测试 mock 登记表按槽给替身（spec §10.1），读未填槽即抛；rollback 槽直连上面的
+// mockRollbackToMessage，断言不变；失败分流三查询给「非 backfill / 非降级」假件，
+// 失败沿 toast 出口（与既有用例场景一致）。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+
+fakeServices('messageRollback', {
+    rollback: mockRollbackToMessage,
+    isRevisionBackfillRequired: () => false,
+    readRevisionBackfillMissingPaths: () => [],
+    isVfsDegradable: () => false,
 });
+fakeServices('projectComposerStatus', {
+    forSession: async () => [],
+    refreshAfterSessionKkvCleared: async () => undefined,
+});
+fakeServices('chatSessionsApi', {writeComposerState: () => undefined});
 
 // 确认弹窗桥替身：自动按「回滚」（确认位）收场。
 const mockAppConfirm = jest.fn();
 jest.mock('@/lib/app-confirm', () => ({
     AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)},
 }));
-
-const mockRuntime = {};
 
 function plainUserMessage(text: string): ChatMessageData {
     return {
@@ -59,12 +70,10 @@ function plainUserMessage(text: string): ChatMessageData {
 }
 
 type MountOptions = {
-    snapshotCompleteSignal?: ReturnType<typeof createSnapshotCompleteSignal>;
+    snapshotCompleteSignal?: ReturnType<typeof SnapshotCompleteSignal.create>;
 };
 
 function mountActions(chatMessages: ChatMessageData[], options?: MountOptions) {
-    // 片5：hook 的 runtime 形参退役，改经 RuntimeHolder 注入。
-    RuntimeHolder.set(mockRuntime as Parameters<typeof RuntimeHolder.set>[0]);
     let api: ReturnType<typeof useChatTabMessageActions> | undefined;
     function Harness() {
         api = useChatTabMessageActions({

@@ -21,7 +21,6 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AppError} from '@novel-master/core/common';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
-import {RuntimeHolder} from '@/lib/service/runtime-holder';
 
 /** 本文件挂过的 renderer；统一在 afterEach 里于 act 内卸载。 */
 const mounted: TestRenderer.ReactTestRenderer[] = [];
@@ -139,8 +138,8 @@ const mockRefreshScope = jest.fn(async () => undefined);
  * ⚠️ 渲染器另存在 `mounted` 里，由 afterEach 统一于 act 内卸载（原来从不卸载）。
  */
 async function mountScope(): Promise<() => ReturnType<typeof useChatTabScope>> {
-    // 片5：hook 的 runtime/sessions 形参退役，改经 RuntimeHolder 注入。
-    RuntimeHolder.set(mockRuntime);
+    // hook 的 runtime/sessions 形参已退役，取件全走登记表（上方 registry mock + fake-services 槽），
+    // 测试不再注入运行时。
     let api: ReturnType<typeof useChatTabScope> | undefined;
     function Harness() {
         api = useChatTabScope({
@@ -186,7 +185,6 @@ afterEach(async () => {
             renderer.unmount();
         }
     });
-    RuntimeHolder.clear();
 });
 
 function forgottenIds(): string[] {
@@ -196,12 +194,12 @@ function forgottenIds(): string[] {
 }
 
 /** 走完整确认链：requestDelete 置确认框 → confirmDelete 提交。 */
-async function requestAndConfirmDelete(api: ReturnType<typeof useChatTabScope>, ids: string[]) {
+async function requestAndConfirmDelete(getApi: () => ReturnType<typeof useChatTabScope>, ids: string[]) {
     await act(async () => {
-        api().sessionActions.requestDelete(ids);
+        getApi().sessionActions.requestDelete(ids);
     });
     await act(async () => {
-        await api().sessionActions.confirmDelete();
+        await getApi().sessionActions.confirmDelete();
     });
 }
 

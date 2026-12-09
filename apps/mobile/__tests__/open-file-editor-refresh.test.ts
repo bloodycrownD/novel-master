@@ -12,7 +12,6 @@ import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
-import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
 
 // useSessionList 的聚焦重拉走 @react-navigation 的 useFocusEffect：容器外的
@@ -38,7 +37,7 @@ jest.mock('@/lib/logic/chat/chat-agent-meta', () => {
 });
 
 // hook 已切登记表取件（spec §10.4）：Services.get 接 fake-services 槽，
-// chatPromptTokens / promptUpgrade 两槽承接树内取用（卸载 cleanup 会取 promptUpgrade）。
+// chatPromptTokens / promptUpgrade / chatProjects / chatSessions / files 五槽承接树内取用（卸载 cleanup 会取 promptUpgrade）。
 jest.mock('@/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
@@ -65,34 +64,10 @@ fakeServices('chatSessions', {
 });
 // files 槽（files 行）：挂载期只建句柄不调方法（list/read 在使用时才走），给空壳工厂桩。
 fakeServices('files', {sessionVfs: jest.fn(() => ({})), openWorkplace: jest.fn(() => ({}))});
-const mockRuntime: any = {
-    projects: {
-        list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),
-        get: jest.fn(async () => ({id: 'p1', name: 'P1'})),
-        delete: jest.fn(),
-    },
-    // Result 形状（与 scope 消费契约对齐）：useSessionList.reload 读 listed.ok。
-    sessions: {
-        listByProject: jest.fn(async () => ({ok: true, value: []})),
-        delete: jest.fn(),
-    },
-    state: {getCurrentModelId: jest.fn(async () => 'openai/gpt-4o-mini')},
-    vfs: jest.fn(() => ({})),
-    workplace: Object.assign(jest.fn(() => ({})), {forProject: () => ({}), forSession: () => ({})}),
-    sessionStreamUnitManager: {
-        activeSessionIds: jest.fn((): string[] => []),
-        interruptedSessionIds: jest.fn(() => new Set<string>()),
-        subscribe: jest.fn(() => () => undefined),
-        stop: jest.fn(() => true),
-        forgetSession: jest.fn(),
-    },
-};
 
 describe('openFileEditor 保存回调接线（N-P1-03）', () => {
     beforeEach(() => {
         jest.clearAllMocks();
-        // 片5：hook 的 runtime/sessions 形参退役，改经 RuntimeHolder 注入。
-        RuntimeHolder.set(mockRuntime as Parameters<typeof RuntimeHolder.set>[0]);
         fileEditorOnSessionVfsSavedSlot.take();
     });
 

@@ -17,6 +17,8 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {__setKeyboardHeightForTests} from '../test-utils/react-native-keyboard-controller-mock';
+import {Result} from '@novel-master/core/common';
+import {type ComposerDraftTokenRange} from '@novel-master/core/model/chat';
 import {fakeServices} from '../test-utils/fake-services';
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -33,12 +35,13 @@ jest.mock('../src/lib/utils/run-timing', () => ({
 }));
 
 const mockProjectComposerStatus = jest.fn(async () => [] as unknown[]);
-// useChatComposerController 已切 registry 取件（Services.get('projectComposerStatus')）：
-// 测试按槽供替身（spec §10.1）。
-jest.mock('../src/lib/service/registry', () => ({
+// useChatComposerController 已切 registry 取件（Services.get('chatSessionsApi' / 'chatConfig' /
+// 'chatMessages' / 'projectComposerStatus')）：测试按槽供替身（spec §10.1）——
+// chatSessionsApi 槽走真实草稿链（ChatComposerDraft.hydrateFromDb / write / clear 是真实现），
+// 持久化窄口打在 mockDraftPersistence；chatMessages / chatConfig / projectComposerStatus 三槽给薄假件。
+jest.mock('@/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
-fakeServices('projectComposerStatus', {forSession: mockProjectComposerStatus});
 
 // token-ranges 探针：D1 水化优先的验收点是「持久化 ranges 生效时**不**扫描」，
 // 行为断言之外再用调用探针钉一次（spec T-CA2）。
@@ -61,10 +64,28 @@ const mockStartRun = jest.fn(
 );
 const mockStopRun = jest.fn();
 
-const mockRuntime: Record<string, any> = {};
+/** 草稿 DB 侧窄口替身：ChatComposerDraft 的持久化数据原语（writeState/write 的第三参），打在 mockDraftDb 上。
+ *  返回值走 Result.ok 构造（Result 的 Ok 分支带方法，裸对象不满足 ComposerDraftPersistence）。 */
+const mockDraftPersistence = {
+    getComposerDraftJson: jest.fn(async (id: string) => Result.ok<string | null>(mockDraftDb.get(id) ?? null)),
+    setComposerDraftJson: jest.fn(async (id: string, json: string | null) => {
+        mockDraftDb.set(id, json);
+        return Result.ok(true);
+    }),
+};
+/** streamUnits 假件：hook 只调 startRun（同步受理结果）与 stop(agent key)。 */
+const mockStreamUnitManager = {startRun: mockStartRun, stop: mockStopRun};
+const mockGetLlmStreamEnabled = jest.fn(async () => ({ok: true as const, value: true}));
+/** 草稿三薄委托假件：签名照 chatSessionsApi 端口，转调 ChatComposerDraft 真实现，窄口注入替身。 */
+const mockChatSessionsApi = {
+    hydrateComposerDraftFromDb: (sessionId: string) => ChatComposerDraft.hydrateFromDb(sessionId, mockDraftPersistence),
+    writeComposerDraft: (sessionId: string | undefined, text: string, tokenRanges?: readonly ComposerDraftTokenRange[]): void => ChatComposerDraft.write(sessionId, text, mockDraftPersistence, tokenRanges),
+    clearComposerDraft: (sessionId: string | undefined): void => ChatComposerDraft.clear(sessionId, mockDraftPersistence),
+};
+const mockChatConfig = {preferences: {getLlmStreamEnabled: mockGetLlmStreamEnabled}};
+const mockChatMessages = {streamUnits: () => mockStreamUnitManager};
 
 import {useChatComposerController} from '../src/lib/hooks/chat/useChatComposerController';
-import {RuntimeHolder} from '../src/lib/service/runtime-holder';
 
 type ChatComposerController = ReturnType<typeof useChatComposerController>;
 type UseChatComposerControllerOptions = Parameters<
@@ -74,6 +95,13 @@ import {ChatComposerDraft} from '../src/lib/logic/chat/composer-draft';
 import {TokenRanges} from '../src/lib/logic/chat/token-ranges';
 import {annotateDraftService} from '@novel-master/core/service/chat';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
+
+// 四槽替身登记（spec §10.1）：槽是模块级静态假件（对象引用恒定），beforeEach 只重置
+// jest.fn 的实现与计数，槽不用重填。
+fakeServices('chatMessages', mockChatMessages);
+fakeServices('chatSessionsApi', mockChatSessionsApi);
+fakeServices('chatConfig', mockChatConfig);
+fakeServices('projectComposerStatus', {forSession: mockProjectComposerStatus});
 
 /** 探针（模块被 jest.mock 包了一层计数，实现仍是 actual）。 */
 const mockScanTokensToRanges = jest.mocked(TokenRanges.scanTokensToRanges);
@@ -148,33 +176,13 @@ beforeEach(() => {
     ChatComposerDraft.clear('s1');
     annotateDraftService.resetForTests();
     __setKeyboardHeightForTests(0);
-    Object.assign(mockRuntime, {
-        preferences: {
-            getLlmStreamEnabled: jest.fn(async () => ({ok: true as const, value: true})),
-        },
-        sessions: {
-            get: jest.fn(async () => ({
-                ok: true,
-                value: {id: 's1', projectId: 'p1'},
-            })),
-            // 错误通道迁移二期后草稿读写走 Result wire（`!ok` 即 throw）。
-            getComposerDraftJson: jest.fn(async (id: string) => ({
-                ok: true as const,
-                value: mockDraftDb.get(id) ?? null,
-            })),
-            setComposerDraftJson: jest.fn(async (id: string, json: string | null) => {
-                mockDraftDb.set(id, json);
-                return {ok: true as const, value: true};
-            }),
-        },
-        sessionStreamUnitManager: {
-            startRun: mockStartRun,
-            stop: mockStopRun,
-        },
+    // 错误通道迁移二期后草稿读写走 Result wire（`!ok` 即 throw）；流偏好读默认 ok:true。
+    mockGetLlmStreamEnabled.mockReset().mockResolvedValue({ok: true as const, value: true});
+    mockDraftPersistence.getComposerDraftJson.mockReset().mockImplementation(async (id: string) => Result.ok<string | null>(mockDraftDb.get(id) ?? null));
+    mockDraftPersistence.setComposerDraftJson.mockReset().mockImplementation(async (id: string, json: string | null) => {
+        mockDraftDb.set(id, json);
+        return Result.ok(true);
     });
-    // 片5：hook 不再走 useRuntime（已退役），runtime 改经 RuntimeHolder 注入
-    // （holder 持同一 mockRuntime 对象，beforeEach 的属性改挂照常被读到）。
-    RuntimeHolder.set(mockRuntime as Parameters<typeof RuntimeHolder.set>[0]);
 });
 
 afterEach(async () => {
@@ -184,7 +192,6 @@ afterEach(async () => {
         });
     }
     __setKeyboardHeightForTests(0);
-    RuntimeHolder.clear();
 });
 
 describe('useChatComposerController · send 三分支路由', () => {
@@ -249,7 +256,7 @@ describe('useChatComposerController · send 三分支路由', () => {
                     {start: 14, end: 20},
                 ],
             },
-            mockRuntime.sessions,
+            mockDraftPersistence,
         );
         await mount();
         expect(current().tokenRanges).toEqual([
@@ -293,7 +300,7 @@ describe('useChatComposerController · send 三分支路由', () => {
                     {start: 11, end: 15},
                 ],
             },
-            mockRuntime.sessions,
+            mockDraftPersistence,
         );
         await mount();
 
@@ -368,7 +375,7 @@ describe('useChatComposerController · send 三分支路由', () => {
                     {start: 3, end: 6},
                 ],
             },
-            mockRuntime.sessions,
+            mockDraftPersistence,
         );
         await mount();
 
@@ -423,7 +430,7 @@ describe('useChatComposerController · send 三分支路由', () => {
                     {start: 16, end: 22},
                 ],
             },
-            mockRuntime.sessions,
+            mockDraftPersistence,
         );
         await mount();
         expect(current().text).toBe('  $agent-config$$节拍成章$ ');
@@ -571,7 +578,7 @@ describe('useChatComposerController · change 落库（纪律 A）', () => {
         await act(async () => {
             current().onChangeText('abc');
         });
-        const persisted = mockRuntime.sessions.setComposerDraftJson;
+        const persisted = mockDraftPersistence.setComposerDraftJson;
         persisted.mockClear();
 
         // 宿主 M7 通道写完会回调 onComposerChangeText(text) —— 同值，必须早退。
@@ -590,7 +597,7 @@ describe('useChatComposerController · change 落库（纪律 A）', () => {
         // 别用「指望 writeChatComposerDraft 广播」写，那条路根本不存在。
         const tree = await mount();
         await act(async () => {
-            ChatComposerDraft.write('s1', '回填后的文本', mockRuntime.sessions);
+            ChatComposerDraft.write('s1', '回填后的文本', mockDraftPersistence);
         });
         await act(async () => {
             tree.update(<Harness draftRestoreToken={1} />);
@@ -794,7 +801,7 @@ describe('useChatComposerController · composerState 组装', () => {
 describe('useChatComposerController · tokenRanges 四咽喉点', () => {
     /** 预置带 token 的初始草稿（controller 初值对它做一次正则全扫引导）。 */
     function seedDraft(sessionId: string, text: string) {
-        ChatComposerDraft.write(sessionId, text, mockRuntime.sessions);
+        ChatComposerDraft.write(sessionId, text, mockDraftPersistence);
     }
 
     it('打字咽喉点：差分重映射（头部插入右移 / 中段改动摘除）', async () => {
@@ -826,7 +833,7 @@ describe('useChatComposerController · tokenRanges 四咽喉点', () => {
                     {start: 3, end: 6},
                 ],
             },
-            mockRuntime.sessions,
+            mockDraftPersistence,
         );
         await mount();
         expect(current().tokenRanges).toEqual([
@@ -975,7 +982,7 @@ describe('useChatComposerController · D1 tokenRanges 持久化优先', () => {
                 attachments: [],
                 tokenRanges: [{start: 0, end: 3}],
             },
-            mockRuntime.sessions,
+            mockDraftPersistence,
         );
         mockScanTokensToRanges.mockClear();
 
@@ -1054,7 +1061,7 @@ describe('useChatComposerController · D1 tokenRanges 持久化优先', () => {
         await mount();
         await flush();
 
-        expect(mockRuntime.sessions.setComposerDraftJson).not.toHaveBeenCalled();
+        expect(mockDraftPersistence.setComposerDraftJson).not.toHaveBeenCalled();
     });
 
     it('T-CA3: 同文本不同 ranges 切会话 → 各自归位（不按 textChanged 短路）', async () => {
@@ -1065,12 +1072,12 @@ describe('useChatComposerController · D1 tokenRanges 持久化优先', () => {
                 attachments: [],
                 tokenRanges: [{start: 0, end: 4}],
             },
-            mockRuntime.sessions,
+            mockDraftPersistence,
         );
         ChatComposerDraft.writeState(
             's2',
             {text: '$技能$尾追', attachments: [], tokenRanges: []},
-            mockRuntime.sessions,
+            mockDraftPersistence,
         );
 
         const tree = await mount();
@@ -1090,7 +1097,7 @@ describe('useChatComposerController · D1 tokenRanges 持久化优先', () => {
         ChatComposerDraft.writeState(
             's1',
             {text: '$技能$', attachments: [], tokenRanges: [{start: 0, end: 4}]},
-            mockRuntime.sessions,
+            mockDraftPersistence,
         );
         await mount();
 
@@ -1113,7 +1120,7 @@ describe('useChatComposerController · D1 tokenRanges 持久化优先', () => {
                 attachments: [],
                 tokenRanges: [{start: 0, end: 4}],
             },
-            mockRuntime.sessions,
+            mockDraftPersistence,
         );
         await mount();
 
@@ -1152,7 +1159,7 @@ describe('useChatComposerController · D1 tokenRanges 持久化优先', () => {
         ChatComposerDraft.writeState(
             's1',
             {text: '$技能$', attachments: [], tokenRanges: [{start: 0, end: 4}]},
-            mockRuntime.sessions,
+            mockDraftPersistence,
         );
         await mount({setComposerText: jest.fn()});
         mockStartRun.mockImplementation((...args: unknown[]) => {

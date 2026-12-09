@@ -148,7 +148,7 @@ export const RebootWaiter = {
         }
         for (const settler of waiter.settlers) {
             if (outcome.kind === 'resolve') {
-                settler.resolve(outcome.runtime);
+                settler.resolve(outcome.generation);
             } else {
                 settler.reject(outcome.error);
             }
@@ -157,5 +157,9 @@ export const RebootWaiter = {
     },
 } as const;
 
-/** `RebootWaiter.settle` 的兑现内容。 */
-type RebootOutcome<T> = {kind: 'resolve'; runtime: T} | {kind: 'reject'; error: unknown};
+/**
+ * `RebootWaiter.settle` 的兑现内容：resolve 出重建完成后的**新代次**（T=number，
+ * service-composition §7.3 第 6 行——兑现不回传运行时，界面壳不持有 runtime，
+ * 裁决 2）；reject 带失败原因。
+ */
+type RebootOutcome<T> = {kind: 'resolve'; generation: T} | {kind: 'reject'; error: unknown};

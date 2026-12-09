@@ -164,8 +164,8 @@ const mockNavigate = jest.fn();
 
 // 模板同步两口已收进 files 服务（编排骨架经登记表现取，fake-services 槽）：
 // 拉取/推送断言落在这两个替身上（断言意图与原 sessions.pull/pushSessionTemplate 一致）。
-// runtime-holder 与 vfs-io 仓储 mock 保留：树内未切的 vfs 子 hook（目录导航/条目动作/
-// 传输）仍经旧 holder 取 core 值（双 mock 并存，C4 全迁完删旧）。
+// 旧 runtime-holder 与 vfs-io 仓储 mock 已随 C4 删除：vfs 三个子 hook（目录导航/条目
+// 动作/传输）同批切登记行，槽填充见下方 vfsApi / vfsList / vfsEntries。
 const mockPullTemplate = jest.fn(async () => ({ok: true as const, value: undefined}));
 const mockPushTemplate = jest.fn(async () => ({ok: true as const, value: undefined}));
 const mockUnifiedToolTurn = jest.fn((): boolean => false);

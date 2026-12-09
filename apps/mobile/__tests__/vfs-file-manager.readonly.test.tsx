@@ -90,22 +90,17 @@ jest.mock('../src/components/vfs/DirectoryRuleSheet', () => ({
     DirectoryRuleSheet: () => null,
 }));
 
-// hook 的 core 服务对象经 RuntimeHolder 现取：vfs 返回同一 list fake（断言不变）。
-const mockRuntime = {
-    vfs: () => ({list, relativePath: (path: string, base: string) => Path.relative(base, path)}),
-    workplace: jest.fn(),
-    sessionKkv: {
-        clearSession: jest.fn(async () => undefined),
-        listKeys: jest.fn(async () => []),
-    },
-};
-
-jest.mock('@/lib/service/runtime-holder', () => ({
-    RuntimeHolder: {get: () => mockRuntime},
+// hook 子树的列表加载经登记表现取（Services.get('vfsList')）：测试 mock 登记表按槽
+// 给替身（spec §10.1），读未填槽即抛；vfsList 槽装真实列表装配服务（下方填槽），
+// deps 指向同一 list fake，断言面不变。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 import {VfsFileManager} from '../src/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
+import {createVfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
+import {fakeServices} from '../test-utils/fake-services';
 import {Path} from '@novel-master/core/common';
 
 // 物理树根目录形态：虚拟目录 + 全局文件（list 为唯一数据源，workplace 不传）。
@@ -121,14 +116,28 @@ const list = jest.fn(async () => ({
 
 const onOpenFile = jest.fn();
 
+// 单树 VFS 假件：vfsList 槽的 deps 与 Host 的 vfs 形参共用同一实例（list 是唯一数据源）。
+const vfsFake = {
+    list,
+    relativePath: (path: string, base: string) => Path.relative(base, path),
+};
+
+// vfsList 槽装真实装配服务（reloadRows 内部走上面的 list fake）；无 workplace 宿主
+// 不传 workplaceRootPath，工厂不会被调——被调即红（测试漏配依赖）。
+fakeServices('vfsList', createVfsListManager({
+    vfs: () => vfsFake as never,
+    workplace: () => {
+        throw new Error('vfs-file-manager.readonly 测试是无 workplace 宿主，workplace 工厂不应被调');
+    },
+}));
+
 function flushPromises(): Promise<void> {
     return new Promise(resolve => setImmediate(resolve));
 }
 
 function Host({readOnly}: {readOnly: boolean}) {
     const fm = useVfsFileManager({
-        scope: {kind: 'global'},
-        vfs: {list, relativePath: (path: string, base: string) => Path.relative(base, path)} as never,
+        vfs: vfsFake as never,
         rootPath: '/',
         readOnly,
         onOpenFile,

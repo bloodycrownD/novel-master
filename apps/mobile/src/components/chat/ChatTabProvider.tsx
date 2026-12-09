@@ -31,7 +31,7 @@ import React, {
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {type ChatMessageData} from '@novel-master/core/model/chat';
-import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files/port/files.port';
+import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files';
 /**
  * 主会话 webview 句柄类型（chat-webview-unify Step 7 起为**统一宿主**的句柄：
  * 转录七方法一字未改，外加一个 M7 命令式 `setComposerText`）。
@@ -55,7 +55,6 @@ import {useMobileScope} from '@/lib/hooks/common/useMobileScope';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useNovelMaster} from '@/components/app/novel-master-context';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
-import {ChatTranscriptEngine} from '@/lib/service/chat/impl/chat-transcript-engine.service';
 import {Services} from '@/lib/service/registry';
 import {useChatTabMessages} from '@/lib/hooks/chat/useChatTabMessages';
 import {
@@ -410,8 +409,8 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
    * 消费点（口径见 `storage/chat-transcript-engine.ts` 文件头）。
    */
     const refreshChatTranscriptEngine = useCallback(async () => {
-        await ChatTranscriptEngine.read(appUi);
-    }, [appUi]);
+        await Services.get('chatTranscriptEngine').read();
+    }, []);
 
     const refreshOnFocus = useCallback(() => {
         refreshChatRichTextPref().catch(() => undefined);

@@ -26,7 +26,11 @@ import {fakeServices} from '../test-utils/fake-services';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {AbortRegistryFactory} from '@novel-master/core/factory';
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
-import {RuntimeHolder} from '@/lib/service/runtime-holder';
+import {createMessagesService} from '@/lib/service/chat/impl/messages.service';
+import {createManualCompaction} from '@/lib/service/chat/impl/manual-compaction.service';
+import type {AbortRegistry} from '@novel-master/core/model/abort';
+import type {ManualCompactionServiceDeps} from '@/lib/service/chat/port/manual-compaction.port';
+import type {MessagesService, MessagesServiceDeps} from '@/lib/service/chat/port/messages.port';
 
 const mockRunCompaction = jest.fn();
 const mockGetHideStartDepth = jest.fn();
@@ -45,21 +49,14 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
     default: {setString: jest.fn()},
 }));
 
-// useChatTabMessageActions 已切 registry 取件（Services.get('projectComposerStatus')）：
-// 测试按槽供替身（spec §10.1）。
+// useChatTabMessageActions 已切 registry 取件（Services.get('chatMessages') 取压缩/分叉/回滚出口，
+// Services.get('projectComposerStatus') 取刷新尾巴）：测试按槽供替身（spec §10.1）。
 const mockRefreshAfterFloorOrCompaction = jest.fn(async () => undefined);
 const mockRefreshAfterSessionKkvCleared = jest.fn(async () => undefined);
 jest.mock('@/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 fakeServices('projectComposerStatus', {refreshAfterFloorOrCompaction: mockRefreshAfterFloorOrCompaction, refreshAfterSessionKkvCleared: mockRefreshAfterSessionKkvCleared});
-
-jest.mock('@/lib/service/chat/impl/message-rollback.service', () => {
-    const legacy = {
-    rollbackToMessage: jest.fn(),
-};
-    return {...legacy, MessageRollbackService: {rollback: legacy.rollbackToMessage}};
-});
 
 // 确认弹窗桥替身：自动按「压缩」（确认位）收场——被测的是压缩在途的取消入口，不是确认框本身。
 const mockAppConfirm = jest.fn();
@@ -86,21 +83,19 @@ function flushPromises(): Promise<void> {
     return new Promise(resolve => setImmediate(resolve));
 }
 
-function makeRuntime() {
-    return {
-        // 真实注册表：断言取消确实派发到 runManualCompaction 注册的 scope。
-        abortRegistry: AbortRegistryFactory.create(),
-        compactionConditionEvaluator: {getHideStartDepth: (...args: unknown[]) => mockGetHideStartDepth(...args)},
-        sessionKkv: {get: jest.fn(), set: jest.fn(), delete: jest.fn()},
-        messages: {listBySession: jest.fn()},
-        messageTranscriptEffects: {},
-    };
+/** chatMessages 替身（spec §10.1 槽填充 + §10.2 字面量假 deps）：压缩编排走真工厂接线，
+ * 取消派发落在真实 AbortRegistry 实例上；压缩本体（DefaultCompactionRunService.runCompaction）
+ * 已被本文件 mock，深度读数接 mockGetHideStartDepth。 */
+function makeChatMessages(): {abortRegistry: AbortRegistry; chatMessages: MessagesService} {
+    const abortRegistry = AbortRegistryFactory.create();
+    const manualCompaction = createManualCompaction({abortRegistry, compactionConditionEvaluator: {getHideStartDepth: (...args: unknown[]) => mockGetHideStartDepth(...args)}, sessionKkv: {get: jest.fn(), set: jest.fn(), delete: jest.fn()}, messages: {listBySession: jest.fn()}} as unknown as ManualCompactionServiceDeps);
+    const chatMessages = createMessagesService({abortRegistry, manualCompaction, messages: {listBySession: jest.fn()}, coreMcp: {}, sessionStreamUnitManager: {}} as unknown as MessagesServiceDeps);
+    return {abortRegistry, chatMessages};
 }
 
-function mountActions(runtime: unknown) {
-    // 片5：hook 的 runtime 形参退役，改经 RuntimeHolder 注入（取消派发仍达
-    // makeRuntime 的真实 abortRegistry，断言意图不变）。
-    RuntimeHolder.set(runtime as Parameters<typeof RuntimeHolder.set>[0]);
+function mountActions(chatMessages: MessagesService) {
+    // hook 已切 registry 取件：chatMessages 槽逐用例填真工厂替身（spec §10.1）。
+    fakeServices('chatMessages', chatMessages);
     let api!: ReturnType<typeof useChatTabMessageActions>;
     function Harness() {
         api = useChatTabMessageActions({
@@ -139,14 +134,14 @@ describe('useChatTabMessageActions 手动压缩取消入口（T-S14）', () => {
     });
 
     it('T-S14-1：在途 action toast 挂出取消入口，点击派发 ABORT_KEY.compaction；取消出口无 unhandled rejection 且状态复位', async () => {
-        const runtime = makeRuntime();
+        const {abortRegistry, chatMessages} = makeChatMessages();
         const depth = deferred<{ok: true; value: number}>();
         mockGetHideStartDepth.mockReturnValue(depth.promise);
-        const abortSpy = jest.spyOn(runtime.abortRegistry, 'abort');
+        const abortSpy = jest.spyOn(abortRegistry, 'abort');
         // scope 实例经 register spy 捕获：registry 无公开 get 读口（测试不算消费者，
         // 不为断言在生产类上加假公开），捕获参数与 get(key) 观察到的是同一实例。
-        const registerSpy = jest.spyOn(runtime.abortRegistry, 'register');
-        const api = mountActions(runtime);
+        const registerSpy = jest.spyOn(abortRegistry, 'register');
+        const api = mountActions(chatMessages);
 
         await act(async () => {
             api.handleCompactSession();
@@ -179,7 +174,7 @@ describe('useChatTabMessageActions 手动压缩取消入口（T-S14）', () => {
         // 取消不是失败：不弹「压缩失败」错误 toast。
         expect(toastCalls().some(([message]) => String(message).includes('压缩失败'))).toBe(false);
         // finally 反注册：key 不残留（否则后续同会话压缩会被旧 scope 污染）。
-        expect(runtime.abortRegistry.has(ABORT_KEY.compaction('s1'))).toBe(false);
+        expect(abortRegistry.has(ABORT_KEY.compaction('s1'))).toBe(false);
         // 「已取消压缩」只可能由 .catch 的 AbortError 分支吐出——这条断言即证明
         // 取消 rejection 被同步接住（漏 catch 时 Jest 会直接判本用例失败）。
         await flushPromises();
@@ -206,10 +201,10 @@ describe('useChatTabMessageActions 手动压缩取消入口（T-S14）', () => {
     });
 
     it('T-S14-2：在途再点「压缩上下文」不重复发起，只把取消入口重新挂出来', async () => {
-        const runtime = makeRuntime();
+        const {chatMessages} = makeChatMessages();
         const depth = deferred<{ok: true; value: number}>();
         mockGetHideStartDepth.mockReturnValue(depth.promise);
-        const api = mountActions(runtime);
+        const api = mountActions(chatMessages);
 
         await act(async () => {
             api.handleCompactSession();
@@ -240,8 +235,8 @@ describe('useChatTabMessageActions 手动压缩取消入口（T-S14）', () => {
     });
 
     it('T-S14-3：压缩成功仍走原成功语义（「已压缩」，无取消误报）', async () => {
-        const runtime = makeRuntime();
-        const api = mountActions(runtime);
+        const {chatMessages} = makeChatMessages();
+        const api = mountActions(chatMessages);
 
         await act(async () => {
             api.handleCompactSession();

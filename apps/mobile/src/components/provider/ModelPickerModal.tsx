@@ -10,7 +10,7 @@ import React, {useCallback} from 'react';
 import {Text, View} from 'react-native';
 import {SavedModelDisplayName} from '@novel-master/core/model/provider';
 import {Result, AppError} from '@novel-master/core/common';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {useToast} from '@/ui/toast/toast-context';
 import {modelPickerModalStyles} from '@/styles/components/provider/model-picker-modal.styles';
@@ -44,16 +44,16 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
         if (sessionId != null) {
             // 会话级：只用 session 自己绑定的 modelId 高亮。即便为空，
             // 也不再回退 workspace 当前模型——否则用户会以为会话已经绑定了模型。
-            const sessionConfig = await Services.get().providers.sessions.getSessionAgentConfig(sessionId);
+            const sessionConfig = await Services.get('providers').sessions.getSessionAgentConfig(sessionId);
             if (!sessionConfig.ok) return Result.err(sessionConfig.error);
             selectedId = sessionConfig.value.modelId && sessionConfig.value.modelId.length > 0 ? sessionConfig.value.modelId : undefined;
         } else {
             // workspace 全局：用 workspace 当前模型高亮。
-            const workspaceModel = await Services.get().providers.state.getCurrentModelId();
+            const workspaceModel = await Services.get('providers').state.getCurrentModelId();
             if (!workspaceModel.ok) return Result.err(workspaceModel.error);
             selectedId = workspaceModel.value ?? undefined;
         }
-        const loadedProviders = await Services.get().providers.providers.list();
+        const loadedProviders = await Services.get('providers').providers.list();
         if (!loadedProviders.ok) return Result.err(loadedProviders.error);
         const providers = loadedProviders.value;
         const nameById = new Map(providers.map(provider => [provider.id, provider.displayName]));
@@ -65,7 +65,7 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
         }> = [];
         for (const provider of providers) {
             // 可选列表只含启用模型（服务口单点过滤，workspace / session 两 scope 共用本弹层）。
-            const saved = await Services.get().providers.providerModels.selectableList(provider.id);
+            const saved = await Services.get('providers').providerModels.selectableList(provider.id);
             if (!saved.ok) return Result.err(saved.error);
             for (const model of saved.value) {
                 allModels.push({
@@ -95,7 +95,7 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
         // 已关闭 → 带状态副标题的行插回，使其仍显示选中态；不存在 → 不插，
         // 维持「selectedId 不在 rows 里就不高亮」的口径。
         if (selectedId != null && !collected.some(row => row.savedModelId === selectedId)) {
-            const saved = await Services.get().providers.providerModels.getSavedById(selectedId);
+            const saved = await Services.get('providers').providerModels.getSavedById(selectedId);
             if (saved.ok && saved.value != null) {
                 const providerDisplayName = nameById.get(saved.value.providerId) ?? coreT({key: "ui.provider.unknown_provider"});
                 collected.push({
@@ -114,18 +114,18 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
             // 写入成功才回调并关闭；失败留在弹窗里 toast 提示，方便重试。
             try {
                 if (sessionId != null) {
-                    const current = await Services.get().providers.sessions.getSessionAgentConfig(sessionId);
+                    const current = await Services.get('providers').sessions.getSessionAgentConfig(sessionId);
                     if (!current.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), current.error), {kind: 'error'});
                         return;
                     }
-                    const updated = await Services.get().providers.sessions.updateSessionAgentConfig(sessionId, {agentId: current.value.agentId, modelId: savedModelId});
+                    const updated = await Services.get('providers').sessions.updateSessionAgentConfig(sessionId, {agentId: current.value.agentId, modelId: savedModelId});
                     if (!updated.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), updated.error), {kind: 'error'});
                         return;
                     }
                 } else {
-                    const updated = await Services.get().providers.state.setCurrentModelId(savedModelId);
+                    const updated = await Services.get('providers').state.setCurrentModelId(savedModelId);
                     if (!updated.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), updated.error), {kind: 'error'});
                         return;

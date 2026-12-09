@@ -12,7 +12,7 @@ import {type LlmProtocolKind} from '@novel-master/core/driver/llm-protocol';
 import {type TokenizerOverride} from '@novel-master/core/model/tokenizer';
 import {Result} from '@novel-master/core/common';
 import {SamplingForm} from '@/components/provider/SamplingForm';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import {AppConfirm} from '@/lib/app-confirm';
 import {useStackOverrideSetter} from '@/components/context/HeaderContext';
 import {IconButton} from '@/ui/button/IconButton';
@@ -62,14 +62,14 @@ export function ModelSamplingScreen() {
         }
         setLoading(true);
         try {
-            const got = await Services.get().providers.providerModels.getSavedById(savedModelId);
+            const got = await Services.get('providers').providerModels.getSavedById(savedModelId);
             // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch toast（多步回源共用一个失败出口；React 回调，调用方改不动）
             if (!got.ok) throw got.error;
             if (got.value == null) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), coreT({key: "ui.sampling.model_missing"})), {kind: 'error'});
                 return;
             }
-            const gotProvider = await Services.get().providers.providers.get(got.value.providerId);
+            const gotProvider = await Services.get('providers').providers.get(got.value.providerId);
             // nm-throw: keep — UI 回调解包边界：同上，交本地 catch toast
             if (!gotProvider.ok) throw gotProvider.error;
             setProtocol(gotProvider.value.protocol);
@@ -104,7 +104,7 @@ export function ModelSamplingScreen() {
                 if (!savedModelId) {
                     return Result.err(new Error(coreT({key: "ui.sampling.saved_model_id_missing"})));
                 }
-                const stored = await Services.get().providers.providerModels.updateSettings(savedModelId, patch);
+                const stored = await Services.get('providers').providerModels.updateSettings(savedModelId, patch);
                 if (!stored.ok) {
                     samplingRef.current = savedRef.current ? SavedModelSettings.sampling(savedRef.current.settings) : {enabled: false};
                     return Result.err(stored.error);
@@ -138,10 +138,10 @@ export function ModelSamplingScreen() {
         }
         setResetting(true);
         try {
-            const updated = await Services.get().providers.providerModels.resetContextWindowToDefault(savedModelId);
+            const updated = await Services.get('providers').providerModels.resetContextWindowToDefault(savedModelId);
             // nm-throw: keep — 本项目约定：UI 回调解包边界，失败位转 throw 交紧邻 catch toast（多步回源共用一个失败出口；React 回调，调用方改不动）
             if (!updated.ok) throw updated.error;
-            const cleared = await Services.get().providers.providerModels.updateSettings(savedModelId, {sampling: {enabled: false}});
+            const cleared = await Services.get('providers').providerModels.updateSettings(savedModelId, {sampling: {enabled: false}});
             // nm-throw: keep — UI 回调解包边界：同上，交本地 catch toast
             if (!cleared.ok) throw cleared.error;
             savedRef.current = cleared.value;
@@ -161,7 +161,7 @@ export function ModelSamplingScreen() {
             if (!savedModelId) {
                 return Result.err(new Error(coreT({key: "ui.sampling.saved_model_id_missing"})));
             }
-            const updated = await Services.get().providers.providerModels.editSaved(savedModelId, next.trim());
+            const updated = await Services.get('providers').providerModels.editSaved(savedModelId, next.trim());
             if (!updated.ok) {
                 return Result.err(updated.error);
             }
@@ -182,7 +182,7 @@ export function ModelSamplingScreen() {
         if (picked !== 'confirm') {
             return;
         }
-        const deleted = await Services.get().providers.providerModels.deleteSaved(savedModelId);
+        const deleted = await Services.get('providers').providerModels.deleteSaved(savedModelId);
         if (!deleted.ok) {
             showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error), {kind: 'error'});
             return;

@@ -59,6 +59,7 @@ import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
 import {AgentList} from '@/components/agents/AgentList';
 import {createAgentsService} from '@/lib/service/agents/impl/agents.service';
+import type {AgentsServiceDeps} from '@/lib/service/agents/port/agents.port';
 
 // mode 三档 + 缺省 + invalid 各一条：invalid 行无 def → 双边显示。
 // general 是真实文件条目（出厂定义 mode=subagent），listAgentIds 固定首位。
@@ -253,9 +254,8 @@ describe('AgentList tabs (T-M1/T-M2/T-M3)', () => {
 describe('createBlankAgent mode 落库（T-M2）', () => {
     it('mode 传入时写进 upsert 定义；不传维持现行为（无 mode 字段）', async () => {
         const upsert = jest.fn(async () => ({ok: true, value: undefined}));
-        const runtime = {agentRegistry: {listAgentIds: jest.fn().mockResolvedValue([]), get: jest.fn(), upsert}, yamlDocumentManager: {exportWithDialog: jest.fn(), importWithDialog: jest.fn()}} as never;
-
-        const agents = createAgentsService(runtime);
+        // 服务 impl 单测直引工厂 + 字面量假 deps（spec §10.2）：createBlank 只读 agentRegistry。
+        const agents = createAgentsService({agentRegistry: {listAgentIds: jest.fn().mockResolvedValue([]), get: jest.fn(), upsert}} as unknown as AgentsServiceDeps);
         await agents.createBlank('subagent', 'agent-x');
         expect(upsert).toHaveBeenCalledWith('agent-x', expect.objectContaining({mode: 'subagent'}));
 

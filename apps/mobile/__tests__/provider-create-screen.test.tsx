@@ -38,11 +38,8 @@ jest.mock('@react-navigation/native', () => ({
     useNavigation: () => mockNavigation,
 }));
 
-jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({providers: {providers: {create: mockCreate}}})},
-}));
-
-// 屏幕已切 registry 取件（Services.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛；旧 services mock 并存（双 jest.mock）。
+// 屏幕已切 registry 取件（Services.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛；
+// 树内已无旧 services 薄壳消费方，旧 mock 不再需要。槽在模块加载期填一次（静态假件，引用恒定）。
 jest.mock('@/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));

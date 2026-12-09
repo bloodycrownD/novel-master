@@ -2,6 +2,14 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Path} from '@novel-master/core/common';
+import type {WorkplaceService} from '@novel-master/core/service/workplace';
+import {fakeServices} from '../test-utils/fake-services';
+import {createVfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
+
+// 树内 hook 已切 registry 取件（spec §10.1）：Services.get 接 fake-services 槽，读未填槽即抛。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
 
 const mockShowToast = jest.fn();
 
@@ -66,20 +74,6 @@ jest.mock('@/components/vfs/FileReferencePicker', () => ({
     FileReferencePicker: () => null,
 }));
 
-// hook 的 core 服务对象经 RuntimeHolder 现取：vfs 返回同一 list fake（断言不变）。
-const mockRuntime = {
-    vfs: () => ({list, relativePath: (path: string, base: string) => Path.relative(base, path)}),
-    workplace: jest.fn(),
-    sessionKkv: {
-        clearSession: jest.fn(async () => undefined),
-        listKeys: jest.fn(async () => []),
-    },
-};
-
-jest.mock('@/lib/service/runtime-holder', () => ({
-    RuntimeHolder: {get: () => mockRuntime},
-}));
-
 import {VfsFileManager} from '@/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 
@@ -101,6 +95,15 @@ const list = jest.fn(async (path: string) => ({
     ok: true as const,
     value: listByPath[path] ?? [],
 }));
+const fakeVfs = {
+    list,
+    relativePath: (path: string, base: string) => Path.relative(base, path),
+};
+
+// vfsList 槽用真工厂 + 字面量假 deps（spec §10.1）：label 累积与行映射走真
+// vfsList 服务，断言仍落 fakeVfs.list 的调用记录上（Host 的 vfs prop 与槽 deps
+// 引用同一 fake）。workplace 工厂本用例不触（Host 不传 workplace）。
+fakeServices('vfsList', createVfsListManager({vfs: () => fakeVfs as never, workplace: jest.fn() as unknown as (rootPath: string) => WorkplaceService}));
 
 function flushPromises(): Promise<void> {
     return new Promise(resolve => setImmediate(resolve));
@@ -114,8 +117,7 @@ function currentPathText(tree: TestRenderer.ReactTestRenderer): string {
 
 function Host() {
     const fm = useVfsFileManager({
-        scope: {kind: 'global'},
-        vfs: {list, relativePath: (path: string, base: string) => Path.relative(base, path)} as any,
+        vfs: fakeVfs as never,
         onOpenFile: jest.fn(),
         rootPath: '/',
         readOnly: true,

@@ -22,14 +22,15 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {SkillListItem} from '@novel-master/core/service/skills';
 import {AppError} from '@novel-master/core/common';
-import {skillImportSlot, type SkillImportPayload} from '@/lib/hooks/skills/skill-import-callback';
+import {skillImportSlot} from '@/lib/hooks/skills/skill-import-callback';
+import type {SkillImportPayload} from '@/lib/model/skills/skill-import';
 import {coreT} from '@/lib/utils/i18n/core';
 import {PreferenceSegmentRow} from '@/ui/preference-row/PreferenceSegmentRow';
 import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 import {PreferenceLongTextBoxRow} from '@/ui/preference-row/PreferenceLongTextBoxRow';
 import {PreferencePickerRow} from '@/ui/preference-row/PreferencePickerRow';
 import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
-import {fakeServices} from '../test-utils/fake-services';
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
 const mockListSkills = jest.fn();
 const mockListProjects = jest.fn();
@@ -45,26 +46,10 @@ const mockSessionSaveFile = jest.fn();
 /** listSkills 返回的是 Outcome（不是 Result）：成功分支带 kind: 'completed'。 */
 const completed = <T,>(value: T) => ({kind: 'completed' as const, value});
 
-jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({skills: {
-        projects: {list: (...args: unknown[]) => mockListProjects(...args)},
-        service: () => ({
-            listSkills: (...args: unknown[]) => mockListSkills(...args),
-            writeSkillFile: (...args: unknown[]) => mockWriteSkillFile(...args),
-            updateSkillInfo: (...args: unknown[]) => mockUpdateSkillInfo(...args),
-            assertSkillNameNotReservedForCreate: (...args: unknown[]) => mockAssertReserved(...args),
-            deleteSkill: (...args: unknown[]) => mockDeleteSkill(...args),
-            moveSkill: (...args: unknown[]) => mockMoveSkill(...args),
-        }),
-        vfsIo: {import: (...args: unknown[]) => mockVfsImport(...args)},
-    }})},
-}));
-
-// 树内 zip 拾取/会话保存已切登记表 files 行（fake-services 槽）；skills 消费的适配归 skills 域同批。
+// 屏幕与 zip 拾取都已切 registry 取件（Services.get('skills') / get('files')）：测试按槽给替身（spec §10.1），读未填槽即抛。
 jest.mock('@/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
-fakeServices('files', {pickBytes: mockPickBytes, sessionSaveFile: mockSessionSaveFile});
 
 // 确认弹窗桥替身：编辑页顶栏删除走 AppConfirm（回填取消 / 确认两侧）。
 const mockAppConfirm = jest.fn();
@@ -217,6 +202,21 @@ const skillItem = (patch: Partial<SkillListItem> = {}) => ({name: 'outline', des
 beforeEach(() => {
     jest.clearAllMocks();
     headerOverrides.length = 0;
+    // 屏幕读槽发生在渲染期：清场后按槽重填（spec §10.1，用例之间不串槽）。
+    resetFakeServices();
+    fakeServices('skills', {
+        projects: {list: (...args: unknown[]) => mockListProjects(...args)},
+        service: () => ({
+            listSkills: (...args: unknown[]) => mockListSkills(...args),
+            writeSkillFile: (...args: unknown[]) => mockWriteSkillFile(...args),
+            updateSkillInfo: (...args: unknown[]) => mockUpdateSkillInfo(...args),
+            assertSkillNameNotReservedForCreate: (...args: unknown[]) => mockAssertReserved(...args),
+            deleteSkill: (...args: unknown[]) => mockDeleteSkill(...args),
+            moveSkill: (...args: unknown[]) => mockMoveSkill(...args),
+        }),
+        vfsIo: {import: (...args: unknown[]) => mockVfsImport(...args)},
+    });
+    fakeServices('files', {pickBytes: mockPickBytes, sessionSaveFile: mockSessionSaveFile});
     mockRouteParams = {mode: 'create', fromTab: 'global'};
     mockAppConfirm.mockResolvedValue(null);
     mockDeleteSkill.mockResolvedValue({ok: true, value: undefined});

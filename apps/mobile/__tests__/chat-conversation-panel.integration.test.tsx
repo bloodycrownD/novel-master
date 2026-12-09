@@ -80,16 +80,19 @@ jest.mock('../src/components/chat/ChatConversationWebView', () => {
 // composer controller 的运行时依赖（webview 分支会真挂 controller）。
 // 面板测试关心的是布局/接线/中断现场，controller 内部行为由
 // use-chat-composer-controller.test.tsx 单独覆盖，这里只把外部依赖喂到不抛。
-const mockRuntime: Record<string, any> = {};
-// 片5：面板链不再走 useRuntime（已退役），runtime 改经 RuntimeHolder 注入
-// （installMockRuntime 里 set，holder 持同一 mockRuntime 对象）。
-import {RuntimeHolder} from '@/lib/service/runtime-holder';
+// 树内 controller 已切 registry 取件（spec §10.4）：按槽供替身——薄委托面走
+// 真工厂（chatSessionsApi/chatMessages/chatConfig），字面量假 deps 见 installFakeServices。
 // 树内 composer 控制器已切 registry 取件（Services.get('projectComposerStatus')）：
 // Services.get 接 fake-services 槽，投影给静默桩（spec §10.4）。
 jest.mock('../src/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
-require('../test-utils/fake-services').fakeServices('projectComposerStatus', {forSession: jest.fn(async () => [])});
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
+import {createSessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
+import {createMessagesService} from '../src/lib/service/chat/impl/messages.service';
+import {createManualCompaction} from '../src/lib/service/chat/impl/manual-compaction.service';
+import {createChatConfigService} from '../src/lib/service/chat-config/impl/chat-config.service';
+import {AbortRegistryFactory} from '@novel-master/core/factory';
 jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
 }));
@@ -184,31 +187,29 @@ import {coreT} from '@/lib/utils/i18n/core';
 // descriptor 化兼容 shim：断言与组件实现同口径（attachmentChip → coreT 渲染）。
 const chipText = (d: ReturnType<typeof ChatPresentationService.attachmentChip>): string => (d == null ? '' : coreT(d as never));
 
+/** chatSessionsApi 薄委托的 sessions 假件（草稿读写口，水化/自愈用例按需替换成员）。 */
+const mockSessionsDeps: Record<string, jest.Mock> = {};
+/** chatMessages 投影出的流式单元编排器假件（发送分支 startRun / 中断 stop）。 */
+const mockStreamUnitManager: Record<string, jest.Mock> = {};
+
 /**
- * 灌一个够 controller 跑起来的 mock runtime（草稿水化 + 发送决策）。
- * 本文件不覆盖 controller 语义（那是 use-chat-composer-controller.test.tsx 的职责），
- * 只保证它挂上去不抛、且草稿 store 不跨用例残留。
+ * 按槽装够 controller 跑起来的替身服务（薄委托面走真工厂 + 字面量假 deps，
+ * spec §10.2/§10.4）。本文件不覆盖 controller 语义（那是
+ * use-chat-composer-controller.test.tsx 的职责），只保证它挂上去不抛、且草稿
+ * store 不跨用例残留。beforeEach 重装：被用例替换过的假件成员（startRun /
+ * getComposerDraftJson 等）随新 jest.fn 复位。
  */
-function installMockRuntime(): void {
-    RuntimeHolder.set(mockRuntime as Parameters<typeof RuntimeHolder.set>[0]);
-    Object.assign(mockRuntime, {
-        preferences: {
-            getLlmStreamEnabled: jest.fn(async () => ({ok: true as const, value: true})),
-        },
-        sessions: {
-            get: jest.fn(async () => ({
-                ok: true,
-                value: {id: 's1', projectId: 'p1'},
-            })),
-            // 错误通道迁移二期后草稿读写走 Result wire（`!ok` 即 throw）。
-            getComposerDraftJson: jest.fn(async () => ({ok: true, value: null})),
-            setComposerDraftJson: jest.fn(async () => ({ok: true, value: true})),
-        },
-        sessionStreamUnitManager: {
-            startRun: jest.fn(async () => ({ok: true})),
-            stop: jest.fn(),
-        },
-    });
+function installFakeServices(): void {
+    resetFakeServices();
+    mockSessionsDeps.get = jest.fn(async () => ({ok: true as const, value: {id: 's1', projectId: 'p1'}}));
+    mockSessionsDeps.getComposerDraftJson = jest.fn(async () => ({ok: true as const, value: null}));
+    mockSessionsDeps.setComposerDraftJson = jest.fn(async () => ({ok: true as const, value: true}));
+    mockStreamUnitManager.startRun = jest.fn(async () => ({ok: true}));
+    mockStreamUnitManager.stop = jest.fn();
+    fakeServices('chatSessionsApi', createSessionsApi({sessions: mockSessionsDeps as never, state: {}, agentRegistry: {}, coreProviders: {}, providerModels: {}} as never));
+    fakeServices('chatMessages', createMessagesService({messages: {}, abortRegistry: AbortRegistryFactory.create(), manualCompaction: createManualCompaction({abortRegistry: AbortRegistryFactory.create(), compactionConditionEvaluator: {}, sessionKkv: {}, messages: {}} as never), coreMcp: {connectionManager: {connectUnconnected: async () => undefined}}, sessionStreamUnitManager: mockStreamUnitManager as never} as never));
+    fakeServices('chatConfig', createChatConfigService({preferences: {getLlmStreamEnabled: async () => ({ok: true as const, value: true})}, compactionConditions: {}, uiPref: {}} as never));
+    fakeServices('projectComposerStatus', {forSession: jest.fn(async () => [])});
 }
 
 const tokens = {
@@ -376,7 +377,7 @@ function flushPromises(): Promise<void> {
 }
 
 beforeEach(() => {
-    installMockRuntime();
+    installFakeServices();
     ChatComposerDraft.clear('s1');
     mockVfsLifecycle.length = 0;
     mockSessionId = 's1';
@@ -867,7 +868,7 @@ describe('ChatConversationPanel · 原生 dock 接线（Step 5）', () => {
             ).onUserMessageAppended?.();
             return {ok: true};
         });
-        mockRuntime.sessionStreamUnitManager.startRun = startRun;
+        mockStreamUnitManager.startRun = startRun;
 
         await act(async () => {
             tree = TestRenderer.create(<TestHost />);
@@ -922,7 +923,7 @@ describe('ChatConversationPanel · 原生 dock 接线（Step 5）', () => {
         // DB 侧预置草稿：水化链读到后经 syncFromDraft → 命令式通道进框。
         // 本文件的 ChatConversationWebView mock 从不触发 onReady（webview 链永未
         // ready），composer 链照常完成水化——两链并行、无握手依赖的直接证据。
-        mockRuntime.sessions.getComposerDraftJson = jest.fn(async () => ({
+        mockSessionsDeps.getComposerDraftJson = jest.fn(async () => ({
             ok: true as const,
             value: ComposerDraftSchema.serializeJson({text: '草稿正文', attachments: []}),
         }));
@@ -944,7 +945,7 @@ describe('ChatConversationPanel · 原生 dock 接线（Step 5）', () => {
         // 真实下发路径断言（R2 P0-2）：面板 → controller.syncFromDraft → 面板
         // setComposerText → composerRef.setText。controller spy 注入自己的 spy 会
         // 绕过面板箭头、抓不到丢参缺陷，所以必须在这里断言。
-        mockRuntime.sessions.getComposerDraftJson = jest.fn(async () => ({
+        mockSessionsDeps.getComposerDraftJson = jest.fn(async () => ({
             ok: true as const,
             value: ComposerDraftSchema.serializeJson({
                 text: '$技能$尾追',
@@ -969,8 +970,8 @@ describe('ChatConversationPanel · 原生 dock 接线（Step 5）', () => {
 
     it('F-A5 自愈：持久化旧格式区间（`$技能尾追` + [{0,3}]）→ 丢弃并写回 []', async () => {
         const draftWrite = jest.fn(async () => undefined);
-        mockRuntime.sessions.setComposerDraftJson = draftWrite;
-        mockRuntime.sessions.getComposerDraftJson = jest.fn(async () => ({
+        mockSessionsDeps.setComposerDraftJson = draftWrite;
+        mockSessionsDeps.getComposerDraftJson = jest.fn(async () => ({
             ok: true as const,
             value: ComposerDraftSchema.serializeJson({
                 text: '$技能尾追',

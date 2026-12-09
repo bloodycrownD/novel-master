@@ -6,8 +6,8 @@
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React, {useState} from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {AppError} from '@novel-master/core/common';
-import {RuntimeHolder} from '@/lib/service/runtime-holder';
+import {AppError, Result} from '@novel-master/core/common';
+import type {ChatProject, ChatSession} from '@novel-master/core/model/chat';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
 import {SessionViewCache} from '../src/lib/logic/chat/chat-session-view-cache';
 import {ChatTranscriptScrollCache} from '../src/lib/logic/chat/chat-transcript-scroll-cache';
@@ -64,7 +64,15 @@ fakeServices('chatProjects', createProjectsService({
         listSessions: (...args: Parameters<typeof mockRuntime.sessions.listByProject>) => mockRuntime.sessions.listByProject(...args),
         listChildSessions: (...args: Parameters<typeof mockRuntime.sessions.listByParentSession>) => mockRuntime.sessions.listByParentSession(...args),
     },
-    projects: {get: (...args: Parameters<typeof mockRuntime.projects.get>) => mockRuntime.projects.get(...args)},
+    // core ProjectService 的 get 薄委托（hook 只调 get，其余桥同一批桩保替身完备）。
+    projects: {
+        get: (...args: Parameters<typeof mockRuntime.projects.get>) => mockRuntime.projects.get(...args),
+        list: () => mockRuntime.projects.list(),
+        create: (...args: Parameters<typeof mockRuntime.projects.create>) => mockRuntime.projects.create(...args),
+        rename: (...args: Parameters<typeof mockRuntime.projects.rename>) => mockRuntime.projects.rename(...args),
+        delete: (...args: Parameters<typeof mockRuntime.projects.delete>) => mockRuntime.projects.delete(...args),
+        copy: (...args: Parameters<typeof mockRuntime.projects.copy>) => mockRuntime.projects.copy(...args),
+    },
     // 遗忘口转发到 manager 桩：删除成功用例断言 forgetSession 的调用面不变。
     forgetSession: (sessionId: string) => mockRuntime.sessionStreamUnitManager.forgetSession(sessionId),
 }));
@@ -92,6 +100,11 @@ const p1Sessions = [
     {id: 'p1s2', title: 'S2', updatedAtMs: 2},
 ];
 
+/** 桩会话补全成 ChatSession 全字段：桩只关心 id/title/updatedAtMs，其余按「在用态」补零值（断言面不读）。 */
+function fakeSession(partial: {id: string; title: string; updatedAtMs: number}): ChatSession {
+    return {...partial, projectId: 'p1', parentSessionId: null, createdAtMs: 0, deletedAtMs: null, copyStatus: null, copySourceSessionId: null, copySourceSeq: null};
+}
+
 const busyError = new AppError('PROJECT_BUSY');
 
 /** 等后台的清内存跑完；超时抛错而不是让断言读到半截状态。 */
@@ -114,42 +127,19 @@ function mock(fn: (...args: never[]) => unknown): jest.Mock {
 const mockRuntime = {
     projects: {
         list: jest.fn(async () => projectRows),
-        get: jest.fn(async (id: string) => ({
-            ok: true,
-            value: projectRows.find(project => project.id === id),
-        })),
-        create: jest.fn(async (name: string) => ({
-            ok: true,
-            value: {id: 'p-new', name},
-        })),
-        rename: jest.fn(async (id: string, name: string) => ({
-            ok: true,
-            value: {id, name},
-        })),
-        delete: jest.fn(async () => ({ok: true, value: undefined})),
+        // 桩返回 Result 工厂实例（贴 ProjectPort 真类型，桥接类型闭合）；get 的 find
+        // 假设调用方传存在的 id（找不到时运行时仍 undefined，类型上显式声明）。
+        get: jest.fn(async (id: string): Promise<Result<ChatProject, AppError>> => Result.ok(projectRows.find(project => project.id === id) as ChatProject)),
+        create: jest.fn(async (name: string): Promise<Result<ChatProject, AppError>> => Result.ok({id: 'p-new', name, createdAtMs: 0, updatedAtMs: 0})),
+        rename: jest.fn(async (id: string, name: string): Promise<Result<ChatProject, AppError>> => Result.ok({id, name, createdAtMs: 0, updatedAtMs: 0})),
+        delete: jest.fn(async (): Promise<Result<void, AppError>> => Result.ok(undefined)),
         purgeDeleted: jest.fn(async () => ({ok: true, value: 0})),
-        copy: jest.fn(async () => ({
-            ok: true,
-            value: {id: 'p-copy', name: 'P (copy)'},
-        })),
+        copy: jest.fn(async (): Promise<Result<ChatProject, AppError>> => Result.ok({id: 'p-copy', name: 'P (copy)', createdAtMs: 3, updatedAtMs: 3})),
     },
     sessions: {
         // 复刻 core：listByProject 只返回顶层会话，子会话经 listByParentSession 展开。
-        listByProject: jest.fn(async (projectId: string) => ({
-            ok: true,
-            value: (projectId === 'p1' ? p1Sessions : []).map(session => ({
-                id: session.id,
-                title: session.title,
-                updatedAtMs: session.updatedAtMs,
-            })),
-        })),
-        listByParentSession: jest.fn(async (parentSessionId: string) => ({
-            ok: true,
-            value:
-                parentSessionId === 'p1s1'
-                    ? [{id: 'p1s1c1', title: 'S1 子', updatedAtMs: 3}]
-                    : [],
-        })),
+        listByProject: jest.fn(async (projectId: string): Promise<Result<ChatSession[], AppError>> => Result.ok((projectId === 'p1' ? p1Sessions : []).map(session => fakeSession({id: session.id, title: session.title, updatedAtMs: session.updatedAtMs})))),
+        listByParentSession: jest.fn(async (parentSessionId: string): Promise<Result<ChatSession[], AppError>> => Result.ok(parentSessionId === 'p1s1' ? [fakeSession({id: 'p1s1c1', title: 'S1 子', updatedAtMs: 3})] : [])),
         delete: jest.fn(async () => ({ok: true, value: undefined})),
         purgeDeleted: jest.fn(async () => ({ok: true, value: 0})),
         resumeCopies: jest.fn(async () => ({ok: true, value: 0})),
@@ -186,7 +176,6 @@ afterEach(async () => {
             renderer.unmount();
         }
     });
-    RuntimeHolder.clear();
 });
 
 /**
@@ -194,8 +183,6 @@ afterEach(async () => {
  * 当前项目不在列表里时，指针落到列表第一个。
  */
 async function mountScope(initialProjectId = 'p1') {
-    // 片5：hook 的 runtime/sessions 形参退役，改经 RuntimeHolder 注入。
-    RuntimeHolder.set(mockRuntime as unknown as Parameters<typeof RuntimeHolder.set>[0]);
     let api: ReturnType<typeof useChatTabScope> | undefined;
     function Harness() {
         const [projectId, setProjectId] = useState<string | undefined>(

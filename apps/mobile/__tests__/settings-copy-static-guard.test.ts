@@ -26,6 +26,9 @@ type Hit = {line: number; text: string};
 const EXEMPTIONS = new Map<string, string[]>([
     // AssertionError 不变量文案：应用启动装配错误的编程期诊断。
     ['src/lib/service/services.ts', ['Services 未注入：']],
+    // AssertionError 不变量文案：登记表取件的装配诊断（未登记就取件 / 行工厂构造期互读成环），
+    // 与 services.ts 同口径，DI 登记表上线随取件点迁移进入扫描面。
+    ['src/lib/service/registry.ts', ['Services 登记行构造期互读/自读：', 'Services 未登记：']],
     // assert 不变量文案。
     ['src/lib/service/storage/impl/storage.service.ts', ['run 未接入取消来源']],
     // 平台边界 / 编程期诊断（db 三件随二次归位进 lib/infra/db 后进入扫描面；
@@ -38,6 +41,9 @@ const EXEMPTIONS = new Map<string, string[]>([
     // assert 不变量文案。
     ['src/components/chat/ChatTabProvider.tsx', ['useChatTabContext 须在 ChatTabProvider 内使用']],
     ['src/lib/repository/repositories.ts', ['Repositories 未注入']],
+    // AssertionError 不变量文案：仓储工厂无 runtime 回退的取件诊断（NOT_PROVIDED 同串复用于
+    // vfs / vfsIo / appearancePref 三个回退 getter），与 repositories.ts 同口径随 DI 整改进扫描面。
+    ['src/lib/repository/repository-factory.ts', ['Repositories 未注入：']],
     // hook 契约护栏（渲染期抛给错误边界的编程错误诊断），同 ChatTabProvider 口径。
     ['src/components/context/ChatTabNavContext.tsx', ['useChatTabNavigation 须在 ChatTabNavigationProvider 内使用']],
     // 平台边界 throw（react-native-blob-util / 仅 android·ios 有 WebView 资产布局）：

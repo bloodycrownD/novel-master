@@ -8,7 +8,6 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {type ChatMessageData} from '@novel-master/core/model/chat';
 
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
-import {RuntimeHolder} from '@/lib/service/runtime-holder';
 
 const mockSetMessageFloorAtMessage = jest.fn();
 const mockReloadMessages = jest.fn();
@@ -21,21 +20,17 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
     default: {setString: jest.fn()},
 }));
 
-// useChatTabMessageActions 已切 registry 取件（Services.get('projectComposerStatus')）：
-// 测试按槽供替身（spec §10.1）；本套件只钉置位编排链，投影刷新给静默桩即可。
+// useChatTabMessageActions 已切 registry 取件（Services.get('messageTranscriptEffects') 与
+// Services.get('projectComposerStatus')）：测试按槽供替身（spec §10.1）；本套件只钉置位编排链，
+// 投影刷新给静默桩即可。旧 RuntimeHolder.set 注入与 message-rollback impl mock 已随迁移删除
+// （hook 全树不再经 runtime-holder 取件，message-rollback 只经登记表行互引）。
 jest.mock('@/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
+require('../test-utils/fake-services').fakeServices('messageTranscriptEffects', {setMessageFloorAtMessage: mockSetMessageFloorAtMessage});
 require('../test-utils/fake-services').fakeServices('projectComposerStatus', {
     refreshAfterFloorOrCompaction: jest.fn(async () => undefined),
     refreshAfterSessionKkvCleared: jest.fn(async () => undefined),
-});
-
-jest.mock('@/lib/service/chat/impl/message-rollback.service', () => {
-    const legacy = {
-    rollbackToMessage: jest.fn(),
-};
-    return {...legacy, MessageRollbackService: {rollback: legacy.rollbackToMessage}};
 });
 
 // 确认弹窗桥替身：自动按「置位」（确认位）收场，对齐旧 Alert mock 自动点按钮的打法。
@@ -44,15 +39,7 @@ jest.mock('@/lib/app-confirm', () => ({
     AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)},
 }));
 
-const mockRuntime = {
-    messageTranscriptEffects: {
-        setMessageFloorAtMessage: mockSetMessageFloorAtMessage,
-    },
-};
-
 function mountActions() {
-    // 片5：hook 的 runtime 形参退役，改经 RuntimeHolder 注入。
-    RuntimeHolder.set(mockRuntime as Parameters<typeof RuntimeHolder.set>[0]);
     let api: ReturnType<typeof useChatTabMessageActions> | undefined;
     function Harness() {
         api = useChatTabMessageActions({

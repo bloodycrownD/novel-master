@@ -1,8 +1,12 @@
 /** core Result 的线上结构（`Result` 本体尚未进 public 面，三期收口时换真类型）。 */
 type ResultWire<T> = {readonly ok: true; readonly value: T} | {readonly ok: false; readonly error: unknown};
 
-/** 会话/模型仓储窄口（估算器只消费这一小撮读取方法）。 */
-export interface StreamTokenModelHintRuntime {
+/**
+ * 估算器的声明式依赖（成员 = 估算器消费的三个读取口，service-composition §7.3
+ * 保留触点④整改：签名收声明式依赖对象，组装根/薄委托闭包按成员拼对象传入，
+ * 不再收整个 runtime）。
+ */
+export interface StreamTokenEstimatorDeps {
     readonly sessions: {
         // ResultWire：core 的 Result 线上结构（`Result` 本体尚未进 public 面，三期收口）。
         getSessionAgentConfig(id: string): Promise<ResultWire<{agentId: string; modelId?: string | undefined}>>;

@@ -5,15 +5,14 @@
  * - SESSION_BUSY：提示带会话名，列表不变、批选不退出（可重试）。
  * - 删除成功但重拉失败：只发一条失败提示（不与成功文案连发、不说「删除失败」），
  *   批选退出。
- * 只 mock runtime 与 meta/token 服务；被测 hook、toast-message、
- * session view cache 均用真实实现。
+ * 服务替身经登记表槽（spec §10.1）：chatSessions 用真工厂桥接 mock 桩，其余槽给
+ * 字面量替身；被测 hook、toast-message、session view cache 均用真实实现。
  */
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AppError} from '@novel-master/core/common';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
-import {RuntimeHolder} from '@/lib/service/runtime-holder';
 
 /** 本文件挂过的 renderer；统一在 afterEach 里于 act 内卸载。 */
 const mounted: TestRenderer.ReactTestRenderer[] = [];
@@ -82,6 +81,14 @@ fakeServices('chatSessions', createSessionsService({
 }));
 // files 槽（files 行）：挂载期只建句柄不调方法（list/read 在使用时才走），给空壳工厂桩。
 fakeServices('files', {sessionVfs: jest.fn(() => ({})), openWorkplace: jest.fn(() => ({}))});
+// chatSessionsApi 槽：挂载即拉 meta（loadAgentMeta）与当前模型可用性
+// （getCurrentModelId + resolveModelDisplayLabel），成功路径让 meta 链真实走通；
+// meta 形状同上方 chat-agent-meta mock 的返回，模型可用性对齐删除前的 state 桩。
+fakeServices('chatSessionsApi', {
+    loadAgentMeta: jest.fn(async () => ({ok: true as const, value: {source: 'session', agentId: 'a1', agentName: 'Agent', modelLabel: 'Model', tokenLabel: '', hasDedicatedModel: false, modelSource: 'session'}})),
+    getCurrentModelId: jest.fn(async () => ({ok: true as const, value: 'openai/gpt-4o-mini'})),
+    resolveModelDisplayLabel: jest.fn(async () => ({exists: true, label: 'gpt-4o-mini'})),
+});
 const deletedBatches: string[][] = [];
 
 const sessionRows = () => [
@@ -91,25 +98,16 @@ const sessionRows = () => [
 ];
 
 // 错误通道迁移二期后 core 会话口走 Result；delete 是批量签名（整批 id 一次传入）。
+// registry 迁移后 hook 只经登记行取件：这里只剩 chatSessions 槽转发用的两组 jest 桩
+// （sessions repo 三口 + sessionStreamUnitManager 判活/订阅面），不再是完整 runtime。
 const mockRuntime: any = {
-    projects: {
-        list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),
-        get: jest.fn(async () => ({ok: true, value: {id: 'p1', name: 'P1'}})),
-    },
     sessions: {
         listByProject: jest.fn(async () => ({ok: true, value: sessionRows()})),
         delete: jest.fn(async (ids: string[]) => {
             deletedBatches.push(ids);
             return {ok: true, value: undefined};
         }),
-        purgeDeleted: jest.fn(async () => ({ok: true, value: 0})),
         resumeCopies: jest.fn(async () => ({ok: true, value: 0})),
-        get: jest.fn(async (id: string) => ({ok: true, value: {id, projectId: 'p1'}})),
-        getComposerDraftJson: jest.fn(async () => ({ok: true, value: null})),
-        setComposerDraftJson: jest.fn(async () => ({ok: true, value: true})),
-    },
-    state: {
-        getCurrentModelId: jest.fn(async () => ({ok: true, value: 'openai/gpt-4o-mini'})),
     },
     sessionStreamUnitManager: {
         activeSessionIds: jest.fn((): string[] => []),
@@ -118,16 +116,12 @@ const mockRuntime: any = {
         stop: jest.fn(() => true),
         forgetSession: jest.fn(),
     },
-    vfs: jest.fn(() => ({})),
-    workplace: Object.assign(jest.fn(() => ({})), {forProject: () => ({}), forSession: () => ({})}),
 };
 
 const mockShowToast = jest.fn();
 const mockRefreshScope = jest.fn(async () => undefined);
 
 async function mountScope(): Promise<() => ReturnType<typeof useChatTabScope>> {
-    // 片5：hook 的 runtime/sessions 形参退役，改经 RuntimeHolder 注入。
-    RuntimeHolder.set(mockRuntime);
     let api: ReturnType<typeof useChatTabScope> | undefined;
     function Harness() {
         api = useChatTabScope({
@@ -180,7 +174,6 @@ afterEach(async () => {
             renderer.unmount();
         }
     });
-    RuntimeHolder.clear();
 });
 
 describe('useChatTabScope 批量删除（T-M10）', () => {

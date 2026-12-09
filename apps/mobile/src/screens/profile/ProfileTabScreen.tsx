@@ -11,7 +11,7 @@ import {AgentPickerModal} from '@/components/agents/AgentPickerModal';
 import {ModelPickerModal} from '@/components/provider/ModelPickerModal';
 import {AppHeader} from '@/components/chrome/AppHeader';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
-import {Services} from '@/lib/service/services';
+import {Services} from '@/lib/service/registry';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {MainTabBarMetrics} from '@/lib/logic/main-tab-bar/main-tab-bar-metrics';
 import {Result} from '@novel-master/core/common';
@@ -55,27 +55,27 @@ export function ProfileTabScreen() {
     const [notificationPermission, setNotificationPermission] = useState<'authorized' | 'denied' | 'checking'>('checking');
 
     const {reload: reloadRichText, preference: richTextPreference} = usePreferenceSource(
-        useCallback(async () => Result.ok(await Services.get().chatConfig.richText.read()), []),
+        useCallback(async () => Result.ok(await Services.get('chatConfig').richText.read()), []),
         useCallback(async next => {
-            const saved = await Services.get().chatConfig.richText.write(next);
+            const saved = await Services.get('chatConfig').richText.write(next);
             return saved.ok ? Result.ok(undefined) : Result.err(saved.error instanceof Error ? saved.error : new Error(String(saved.error)));
         }, []),
     );
     const {reload: reloadNotifications, preference: notificationPreference} = usePreferenceSource(
-        useCallback(async () => Result.ok(await Services.get().chatConfig.notifications.read()), []),
+        useCallback(async () => Result.ok(await Services.get('chatConfig').notifications.read()), []),
         useCallback(async next => {
-            const saved = await Services.get().chatConfig.notifications.write(next);
+            const saved = await Services.get('chatConfig').notifications.write(next);
             if (!saved.ok) {
                 return Result.err(saved.error instanceof Error ? saved.error : new Error(String(saved.error)));
             }
             // 存储已持久化，通知模块的进程级副作用失败只 toast 不回滚
             //（不易回滚，下次启动按存储态收敛）。
-            Services.get().notifications.setResidentEnabled(next).catch(cause => {
+            Services.get('notifications').setResidentEnabled(next).catch(cause => {
                 showToast(ToastMessage.toast(coreT({key: "ui.chat_config.keepalive_toggle_failed"}), cause), {kind: 'error'});
             });
             if (next) {
                 // 关→开：权限申请前移到开关切换（拒绝过一次后不再自动弹）。
-                Services.get().notifications.ensurePermission().catch(cause => {
+                Services.get('notifications').ensurePermission().catch(cause => {
                     showToast(ToastMessage.toast(coreT({key: "ui.chat_config.permission_request_failed"}), cause), {kind: 'error'});
                 });
             }
@@ -83,9 +83,9 @@ export function ProfileTabScreen() {
         }, [showToast]),
     );
     const {reload: reloadRetentionLimit, preference: retentionPreference} = usePreferenceSource(
-        useCallback(async () => Result.ok(await Services.get().chatConfig.versionRetentionLimit.read()), []),
+        useCallback(async () => Result.ok(await Services.get('chatConfig').versionRetentionLimit.read()), []),
         useCallback(async next => {
-            const saved = await Services.get().chatConfig.versionRetentionLimit.write(next);
+            const saved = await Services.get('chatConfig').versionRetentionLimit.write(next);
             return saved.ok ? Result.ok(undefined) : Result.err(saved.error instanceof Error ? saved.error : new Error(String(saved.error)));
         }, []),
     );
@@ -99,14 +99,14 @@ export function ProfileTabScreen() {
 
     const refreshAgentLabel = useCallback(async () => {
         try {
-            setAgentLabel(await Services.get().agents.currentDisplayLabel());
+            setAgentLabel(await Services.get('agents').currentDisplayLabel());
         } catch {
             setAgentLabel('—');
         }
     }, []);
 
     const refreshModelLabel = useCallback(async () => {
-        const currentModel = await Services.get().providers.state.getCurrentModelId();
+        const currentModel = await Services.get('providers').state.getCurrentModelId();
         // 读取失败回退占位（错误通道迁移四期：与焦点 .catch 同款收场）。
         if (!currentModel.ok) {
             setModelLabel('—');
@@ -119,7 +119,7 @@ export function ProfileTabScreen() {
         }
         // 展示层解析不报错（结构化三态经服务口转文本）：关闭态带「已关闭」、
         // 缺失态用占位，不再回退裸 UUID。
-        setModelLabel(await Services.get().providers.modelLabelText(currentId));
+        setModelLabel(await Services.get('providers').modelLabelText(currentId));
     }, []);
 
     const refreshNotificationPermission = useCallback(async () => {
@@ -128,7 +128,7 @@ export function ProfileTabScreen() {
             return;
         }
         try {
-            setNotificationPermission(await Services.get().notifications.getPermissionStatus());
+            setNotificationPermission(await Services.get('notifications').getPermissionStatus());
         } catch {
             // 查询失败按未授权展示：权限行的点击出口始终可用（手动申请路径）。
             setNotificationPermission('denied');
@@ -159,7 +159,7 @@ export function ProfileTabScreen() {
         }
         setNotificationPermission('checking');
         // 权限弹窗关闭不触发 navigation focus，回执是状态更新的可靠源。
-        const permissionRequest = Services.get().notifications.requestPermissionManually();
+        const permissionRequest = Services.get('notifications').requestPermissionManually();
         permissionRequest.then(setNotificationPermission).catch(() => setNotificationPermission('denied'));
     }, [notificationPermission]);
 

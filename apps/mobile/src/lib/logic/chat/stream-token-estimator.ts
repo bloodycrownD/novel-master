@@ -35,9 +35,9 @@
 
 import {IncrementalTokenCounter} from '@novel-master/core/common';
 import type {IncrementalTokenCounter as IncrementalTokenCounterContract} from '@novel-master/core/model/tokenizer';
-import type {StreamTokenModelHintRuntime} from '@/lib/model/chat/stream-token-estimator';
+import type {StreamTokenEstimatorDeps} from '@/lib/model/chat/stream-token-estimator';
 
-export type {StreamTokenModelHintRuntime} from '@/lib/model/chat/stream-token-estimator';
+export type {StreamTokenEstimatorDeps} from '@/lib/model/chat/stream-token-estimator';
 
 // 编码表的**单例缓存下沉到驱动**（stream-metrics-native ④）：本文件原来自己维护
 // 一份 `encodingByCacheKey`，而驱动侧的兜底计数也要用 cl100k——同进程两份表就是
@@ -83,23 +83,23 @@ export const StreamTokenEstimator = {
 
     /** 解析会话的 vendor model id（失败/缺配置 → null，不抛）。 */
     // nm-style: keep-public — stream-token-estimator.test.ts 直接 import 断言，测试锁名
-    resolveVendorModelId: async (runtime: StreamTokenModelHintRuntime, sessionId: string): Promise<string | null> => {
+    resolveVendorModelId: async (deps: StreamTokenEstimatorDeps, sessionId: string): Promise<string | null> => {
         try {
-            const sessionConfig = await runtime.sessions.getSessionAgentConfig(sessionId);
+            const sessionConfig = await deps.sessions.getSessionAgentConfig(sessionId);
             // 失败 → null（错误通道迁移四期：与旧 catch 同款兜底，不抛）。
             if (!sessionConfig.ok) {
                 return null;
             }
             let savedModelId = sessionConfig.value.modelId;
             if (savedModelId == null || savedModelId.length === 0) {
-                const definition = await runtime.agentRegistry.get(undefined, sessionConfig.value.agentId);
+                const definition = await deps.agentRegistry.get(undefined, sessionConfig.value.agentId);
                 // registry 读失败（已知失败）与旧 catch 同款兜底：回落 modelId 缺省路径。
                 savedModelId = definition.ok ? definition.value.model : undefined;
             }
             if (savedModelId == null || savedModelId.length === 0) {
                 return null;
             }
-            const saved = await runtime.providerModels.getSavedById(savedModelId);
+            const saved = await deps.providerModels.getSavedById(savedModelId);
             // 读失败（已知失败）与旧 catch 同款兜底：null 缺省路径（错误通道迁移四期，
             // 同上方 sessionConfig / definition 两处口径，不解包上抛）。
             if (!saved.ok) return null;
@@ -115,12 +115,12 @@ export const StreamTokenEstimator = {
    * 结果落会话级缓存，供该会话的 run 创建估算器时同步取用；解析落地后顺带
    * 空闲预热两张编码表（见 `.then` 回调内注释）。
    */
-    primeModelHint: (runtime: StreamTokenModelHintRuntime, sessionId: string): void => {
+    primeModelHint: (deps: StreamTokenEstimatorDeps, sessionId: string): void => {
         if (vendorModelHintBySession.has(sessionId) || vendorModelHintInFlight.has(sessionId)) {
             return;
         }
         vendorModelHintInFlight.add(sessionId);
-        void StreamTokenEstimator.resolveVendorModelId(runtime, sessionId)
+        void StreamTokenEstimator.resolveVendorModelId(deps, sessionId)
             .then(vendorModelId => {
                 if (vendorModelHintBySession.size >= VENDOR_MODEL_HINT_CACHE_MAX) {
                     // 简单 FIFO 淘汰：提示只是「首轮少猜一次编码」，丢旧无害。
@@ -158,7 +158,7 @@ export const StreamTokenEstimator = {
    * 跳变、污染速率窗口）；要换编码只能等下一个 run。
    */
     // nm-style: keep-public — stream-token-estimator.test.ts 直接 import 断言 hint 缓存/TTL 语义，测试锁名
-    createForSession: (runtime: StreamTokenModelHintRuntime, sessionId: string): IncrementalTokenCounterContract | null => {
+    createForSession: (deps: StreamTokenEstimatorDeps, sessionId: string): IncrementalTokenCounterContract | null => {
         // 读会话级 vendor model id（命中即返；未解析或已过期返回 undefined）。
         // **过期即淘汰**：判定过期时直接 `delete`，让 prime 的 `has` 早退守卫放行、
         // 重新解析一次；条目留在 map 里会让 prime 被 `has()` 挡死、该会话此后永久
@@ -174,7 +174,7 @@ export const StreamTokenEstimator = {
         }
         if (hint === undefined) {
             // 首轮没赶上预热：按 cl100k 起算，同时踢一次解析（下一轮 run 用得上）。
-            StreamTokenEstimator.primeModelHint(runtime, sessionId);
+            StreamTokenEstimator.primeModelHint(deps, sessionId);
         }
         return StreamTokenEstimator.create({vendorModelId: hint ?? null});
     },

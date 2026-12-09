@@ -1,6 +1,6 @@
 /**
  * 云同步配置服务端口：KKV `nm-cloud-sync` 存非密钥字段、SKSP 存 Secret Access Key
- * 的读写方法面。页面经 `Services.get().cloudSync.config` 取用；数据契约（对外配置、
+ * 的读写方法面。页面经 `Services.get('cloudSync').config` 取用；数据契约（对外配置、
  * 本机状态、状态补丁）住 `lib/model/cloud-sync/cloud-sync-status-view`。实现住
  * `impl/cloud-sync-config.service.ts`。
  */

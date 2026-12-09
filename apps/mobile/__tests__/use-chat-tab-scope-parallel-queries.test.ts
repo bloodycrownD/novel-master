@@ -10,14 +10,14 @@
  *   useFocusEffect）经 refreshChatMeta 内 inflight 复用合并：在途时同参
  *   重入共享一轮查询，落定后新调用新起一轮，参数变化不复用旧 inflight。
  *
- * 只 mock runtime 与 meta/token 服务；被测 hook 用真实实现。
+ * 只 mock meta/token 服务槽与每轮 runtime 的受控桩（经登记表 fake-services 槽注入，
+ * spec §10.4）；被测 hook 用真实实现。
  * 受控 deferred：挂起中「另一路已发起」即并行证明（串行版必须等前路完成）。
  */
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
-import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {ChatAgentMeta} from '../src/lib/logic/chat/chat-agent-meta'
 
 // useSessionList 的聚焦重拉走 @react-navigation 的 useFocusEffect：容器外的
@@ -43,6 +43,7 @@ jest.mock('@/lib/service/registry', () => ({
 
 import {fakeServices} from '../test-utils/fake-services';
 import {createSessionsService} from '../src/lib/service/chat/impl/sessions.service';
+import {createSessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
 import {createProjectsService} from '../src/lib/service/projects/impl/projects.service';
 fakeServices('chatPromptTokens', {
     loadResilient: jest.fn(async () => ({
@@ -52,16 +53,8 @@ fakeServices('chatPromptTokens', {
     isAgentRunInFlight: jest.fn(() => false),
 });
 fakeServices('promptUpgrade', {cancelDelay: jest.fn(), cancel: jest.fn()});
-fakeServices('chatProjects', {
-    list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),
-    get: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'P1'}})),
-    create: jest.fn(async () => ({ok: true as const, value: {id: 'p-new', name: 'N'}})),
-    rename: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'N'}})),
-    copy: jest.fn(async () => ({ok: true as const, value: {id: 'p-copy', name: 'N'}})),
-    deleteMany: jest.fn(async () => ({kind: 'deleted'} as const)),
-});
-// chatSessions 槽在 buildRuntime 之后按当轮 runtime 桥接（本套件的 runtime 是
-// 每用例独立建造的，见 mountScopeHarness 内的 fakeServices('chatSessions', …)）。
+// chatProjects / chatSessions / chatSessionsApi 槽在 mountScopeHarness 内按当轮
+// runtime 桥接（本套件的 runtime 是每用例独立建造的）。
 // files 槽（files 行）：挂载期只建句柄不调方法（list/read 在使用时才走），给空壳工厂桩。
 fakeServices('files', {sessionVfs: jest.fn(() => ({})), openWorkplace: jest.fn(() => ({}))});
 
@@ -130,8 +123,6 @@ function buildRuntime() {
             stop: jest.fn(() => true),
             forgetSession: jest.fn(),
         },
-        vfs: jest.fn(() => ({})),
-        workplace: Object.assign(jest.fn(() => ({})), {forProject: () => ({}), forSession: () => ({})}),
     };
     return {runtime, pendingProjectGet, pendingSessionsList, pendingModelId};
 }
@@ -150,9 +141,9 @@ async function mountScopeHarness(
     runtime: any,
     initial: {projectId?: string; sessionId?: string},
 ) {
-    // 片5：hook 的 runtime/sessions 形参退役，改经 RuntimeHolder 注入。
-    // chatProjects 槽：真工厂 + 本轮 runtime.projects 桥接（reloadLists 的 list/get
-    // 断言面保持打在原 jest.fn 上；deleteMany 不在本套件观测面）。
+    // hook 取件全走登记表槽（spec §10.4）；三个 chat 槽：真工厂 + 本轮 runtime 桥接
+    // （断言面保持打在原 jest.fn 上）。chatProjects：reloadLists 的 list/get；
+    // deleteMany 不在本套件观测面。
     fakeServices('chatProjects', createProjectsService({
         projectRepo: {
             list: (...args: any[]) => runtime.projects.list(...args),
@@ -167,7 +158,7 @@ async function mountScopeHarness(
         projects: {get: (...args: any[]) => runtime.projects.get(...args)},
         forgetSession: (sessionId: string) => runtime.sessionStreamUnitManager.forgetSession(sessionId),
     }));
-    // chatSessions 槽：真工厂 + 本轮 runtime 的 jest 桩桥接成 repo 形态（断言面
+    // chatSessions：真工厂 + 本轮 runtime 的 jest 桩桥接成 repo 形态（断言面
     // 保持打在 runtime.sessions / sessionStreamUnitManager 的 jest.fn 上）。
     fakeServices('chatSessions', createSessionsService({
         sessionRepo: {
@@ -184,7 +175,16 @@ async function mountScopeHarness(
         stop: (key: string) => runtime.sessionStreamUnitManager.stop(key),
         evict: (sessionId: string, _projectId: string) => runtime.sessionStreamUnitManager.forgetSession(sessionId),
     }));
-    RuntimeHolder.set(runtime);
+    // chatSessionsApi：真工厂 + 字面量假 deps 桥接本轮 runtime。loadAgentMeta 经真
+    // 实现转 ChatAgentMeta.load（已 mock 成受控 deferred，calls[2] 的 sessionId 断言
+    // 面不变）；getCurrentModelId 桥到本轮 runtime.state（断言面不变）；
+    // resolveModelDisplayLabel 服务 impl 还没落（hook 超前于服务，tsc TS2339 待补），
+    // 替身先补恒可解析，对齐旧 runtime 通道的「指针存在」语义。
+    fakeServices('chatSessionsApi', {
+        ...createSessionsApi({sessions: runtime.sessions, state: runtime.state, agentRegistry: {} as never, coreProviders: {} as never, providerModels: {} as never}),
+        getCurrentModelId: () => runtime.state.getCurrentModelId(),
+        resolveModelDisplayLabel: () => ({exists: true}),
+    });
     let api: ReturnType<typeof useChatTabScope> | undefined;
     const Harness = ({
         projectId = initial.projectId,
@@ -242,7 +242,6 @@ describe('useChatTabScope 查询并行化（T-C1）', () => {
             await new Promise(resolve => setTimeout(resolve, 1300));
             await flushMicrotasks();
         });
-        RuntimeHolder.clear();
     });
 
     describe('reloadLists', () => {

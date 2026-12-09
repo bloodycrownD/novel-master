@@ -1,6 +1,6 @@
 /**
  * 应用装配的唯一入口：startMobileApp 把「建 runtime → 登记表 install → 装会话流单元
- * 管理器并 register → 自管上一份 runtime → 装载 scope → 建 UI 偏好 → 旧三件 holder →
+ * 管理器并 register → 自管上一份 runtime → 装载 scope → 取 UI 偏好行 → 旧三件 holder →
  * 启动清理 → 递增代次」整段装配收进 bootstrap。界面装配壳（novel-master-context）只
  * import 这一个 bootstrap 文件，自己只留 React 状态机（状态 set、重建等待者、失败终屏）。
  *
@@ -39,13 +39,11 @@ import {MobileRuntimeFactory} from './create-mobile-runtime';
 
 /** startMobileApp 装配完成后的应用句柄：手机端类型，界面壳据此点亮 React 状态。 */
 export interface AppHandle {
-    /** 过渡期字段（§4.2 步骤 10）：界面壳的 runtime 使用点 W3 迁完后删除（裁决 2）。 */
-    readonly runtime: MobileNovelMasterRuntime;
     readonly appUi: UiPrefStore;
     /** 富文本重挂代际：应用包版本变化时递增。 */
     readonly richRenderEpoch: number;
     readonly scope: MobileScopeSnapshot;
-    /** 启动代次：每次装配成功递增（1 起）。界面壳按它重挂，不持有 runtime（§7.3）。 */
+    /** 启动代次：每次装配成功递增（1 起）。界面壳按它重挂，不持有 runtime（§7.3，裁决 2）。 */
     readonly generation: number;
 }
 
@@ -53,8 +51,6 @@ export interface AppHandle {
 export interface StartMobileAppParams {
     /** 重建流程（界面壳的 boot 代号 > 0）：装配前先收上一代 runtime 的资源（来源是 runtimeSlot）。 */
     readonly rebuild: boolean;
-    /** 过渡期形参（§4.2 步骤 1）：上一代 runtime 已由 bootstrap 模块级自管，本字段被忽略；W3 随界面壳迁移删除。 */
-    readonly previous: MobileNovelMasterRuntime | undefined;
     /** 装配间隙的取消轮询（React effect 的 cancelled 标志）。 */
     readonly isCancelled: () => boolean;
 }
@@ -64,7 +60,7 @@ type GenerationListener = (generation: number) => void;
 
 // 上一份 runtime 由 bootstrap 模块级自管（service-composition 裁决 2）：界面壳不持有，
 // 重建拆卸从这里取来源。只在装配成功推进到会话装载前才更新——启动半途失败时保持
-// 上一代引用，与过渡期界面壳 previous 镜像（只在成功返回后更新）的时机一致。
+// 上一代引用，重启水合的拆卸语义不受半途失败影响。
 const runtimeSlot: {current: MobileNovelMasterRuntime | undefined} = {current: undefined};
 // 启动代次：每次装配成功递增；界面本期重挂走 AppHandle.generation 通道。
 const generationSlot: {value: number} = {value: 0};
@@ -90,8 +86,8 @@ export async function startMobileApp(p: StartMobileAppParams): Promise<Result<Ap
         // 对齐 desktop main 的先 detach 模式：重建前先销毁上一代 Manager（退订事件总线 +
         // 按记录清零模块级 refcount + 停前台服务 + 在途写通尽力落盘），再销毁旧连接。
         // 模块级 agent-activity 不随 runtime 重建归零，必须 dispose 显式清零。
-        // 拆卸来源是模块级自管的 runtimeSlot（裁决 2）；界面壳过渡期仍传的 previous 被忽略
-        // （§4.2 步骤 1，W3 随界面壳迁移删形参）。
+        // 拆卸来源是模块级自管的 runtimeSlot（裁决 2：上一份 runtime 由 bootstrap 自管，
+        // 界面壳不持有，§4.2 步骤 0-1）。
         runtimeSlot.current?.sessionStreamUnitManager.dispose();
         // MCP 常驻连接随旧 runtime 一起收：显式关闭并向服务器发会话结束请求。
         // 移动端没有「应用退出」钩子，进程被系统回收时连接随进程结束。
@@ -106,18 +102,29 @@ export async function startMobileApp(p: StartMobileAppParams): Promise<Result<Ap
     // 登记表条目装配（§4.2 步骤 3）：在会话装载之前——此后任何 Services.get(...) / 行体
     // 的 deps.X 读到的都是本代条目；install 同时清行缓存，上一代构造期绑定的行实例不再复用。
     Services.install(rt);
-    // 装配契约：runtime 创建完成后实例化 Manager 并挂到 runtime 上（Manager 生命周期
-    // 跟随 runtime；UI 桥由界面装配壳在 ready 后注入）。构造注入 core 的 session_run_state
-    // 服务——持久化开跑（写通/水合/settled 投影），注入即自动 kick 重启水合。
-    // （C1 构造形态不动，C3 换声明式依赖接芯；runStateService 已切 conn 族具名入参目标签名。）
+    // 装配契约（§4.2 步骤 4，裁决 3/5）：runtime 创建完成后以声明式依赖实例化 Manager
+    // 并挂到 runtime 上（Manager 生命周期跟随 runtime；UI 桥由界面装配壳在 ready 后注入）。
+    // 接芯：发起对话走登记表 agentRun 行的 run（行 deps 懒解析当前代条目）；通知经
+    // notifications 行注入（裁决 5，模块单例不再被组装根之外直引）；构造注入 core 的
+    // session_run_state 服务——持久化开跑（写通/水合/settled 投影），注入即自动 kick
+    // 重启水合。
     const runtime: MobileNovelMasterRuntime = Object.assign(rt, {
         sessionStreamUnitManager: new SessionStreamUnitManager({
-            runtime: rt,
+            eventBus: rt.eventBus,
+            abortRegistry: rt.abortRegistry,
+            sessions: rt.sessions,
+            projects: rt.projects,
+            messages: rt.messages,
+            // 生产必传：冻结末值速率的落库/读回（port 注释「缺省即速率不落库」留给测试面）。
+            sessionKkv: rt.sessionKkv,
+            runAgentTurn: Services.get('agentRun').run,
             runStateService: createSessionRunStateService({conn: rt.conn}),
-            // 实时 token 估算（stream-metrics-native ②）：这里只**装配工厂**；编码表
-            // 在会话切换时空闲预热，估算器本体在单元 `begin()`（run 起手）同步兜底建
-            // （正文/思考各一条，编码名按会话模型解析，未就绪按 cl100k 兜底）。
-            tokenEstimatorFactory: sessionId => StreamTokenEstimator.createForSession(rt, sessionId),
+            notifications: Services.get('notifications'),
+            // 实时 token 估算（stream-metrics-native ②）：这里只**装配工厂**，依赖对象按
+            // 三个消费成员现拼（裁决 5：估算器签名收声明式依赖对象）；编码表在会话切换时
+            // 空闲预热，估算器本体在单元 `begin()`（run 起手）同步兜底建（正文/思考各一条，
+            // 编码名按会话模型解析，未就绪按 cl100k 兜底）。
+            tokenEstimatorFactory: sessionId => StreamTokenEstimator.createForSession({sessions: rt.sessions, agentRegistry: rt.agentRegistry, providerModels: rt.providerModels}, sessionId),
         }),
     });
     // manager 条目补登（§4.2 步骤 5）：install 只灌底层条目，manager 由组装根 register。
@@ -128,8 +135,10 @@ export async function startMobileApp(p: StartMobileAppParams): Promise<Result<Ap
     if (!loaded.ok) {
         return Result.err(loaded.error);
     }
-    const ui = Repositories.get().uiPref.create(runtime.kkv);
-    const epoch = await Repositories.get().uiPref.syncAppVersionForRichRender(ui, mobilePackage.version);
+    // UI 偏好走登记表行（§4.2 步骤 7）：每代新 store（行缓存被 install 清空，kkv 为
+    // 本代连接）；版本纪元比对在 store 方法上单参完成（uiPref fold 后的目标形态）。
+    const ui = Services.get('uiPref');
+    const epoch = await ui.syncAppVersionForRichRender(mobilePackage.version);
     if (!epoch.ok) {
         return Result.err(epoch.error);
     }
@@ -143,12 +152,14 @@ export async function startMobileApp(p: StartMobileAppParams): Promise<Result<Ap
     }
     const repositories = RepositoryFactory.create(runtime);
     Repositories.provide(repositories);
-    LegacyServices.provide(ServiceFactory.create(runtime, ui));
+    LegacyServices.provide(ServiceFactory.create());
     RuntimeHolder.set(runtime);
     // 启动清理链两件改从登记表取（§4.2 步骤 9，C1 新取件只切这两件；其余取件随各自域批次切换）。
     StartupCleanupManager.run(Services.get('sessionRepo'), ui, Services.get('fileIoRepo')).catch(() => undefined);
-    // 代次推进（§4.2 步骤 10）：装配成功才算新一代；订阅表逐个通知（界面本期不订阅）。
+    // 代次推进（§4.2 步骤 10）：装配成功才算新一代；订阅表逐个通知（界面本期不订阅，
+    // 界面壳重挂走 AppHandle.generation state 通道）。运行时不进句柄（裁决 2）——
+    // 上一份 runtime 由本模块 runtimeSlot 自管，界面壳只拿代次与订阅。
     generationSlot.value += 1;
     for (const notify of generationListeners) notify(generationSlot.value);
-    return Result.ok({runtime, appUi: ui, richRenderEpoch: epoch.value, scope: loaded.value, generation: generationSlot.value});
+    return Result.ok({appUi: ui, richRenderEpoch: epoch.value, scope: loaded.value, generation: generationSlot.value});
 }

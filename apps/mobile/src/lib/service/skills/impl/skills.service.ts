@@ -39,7 +39,6 @@ export function createSkillsService(deps: SkillsServiceDeps): SkillsService {
         vfsIo: {import: req => deps.vfsIo.import(req)},
         projects: {list: () => deps.projects.list()},
         // nm-style: keep-public — 服务契约成员：页面经 Services.get('skills') 调用，导出参数的默认值（目录名）与组装住在服务里不进页面，内联即破层
-        // io 形参过渡保留（W1）：exportBytes 的 io 收进仓储行懒 deps 随 W4 vfsIoRepo 真化收拢（spec §6.2），届时改 deps.vfsIoRepo.exportBytes({format, path, …})。
-        exportZip: (directoryPath, options = {}) => deps.vfsIoRepo.exportBytes({io: deps.vfsIo, format: 'zip', path: directoryPath, ...(options.fileName != null ? {fileName: options.fileName} : {})}),
+        exportZip: (directoryPath, options = {}) => deps.vfsIoRepo.exportBytes({format: 'zip', path: directoryPath, ...(options.fileName != null ? {fileName: options.fileName} : {})}),
     };
 }

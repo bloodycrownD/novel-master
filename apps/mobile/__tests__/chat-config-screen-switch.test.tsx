@@ -21,7 +21,7 @@ jest.mock('@/ui/theme/ThemeContext', () => {
 });
 
 // SettingsPage 读底部安全区给滚动留白；测试里没有 SafeAreaProvider，给固定 insets。
-jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context') as typeof import('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 // 行组件（ui/preference-row）的提示通道与页面用的是同一个 mock。
 jest.mock('@/ui/toast/toast-context', () => ({
@@ -39,8 +39,8 @@ const mockSetThinkingContextEnabled = jest.fn();
 const mockGetConditions = jest.fn();
 const mockSetConditions = jest.fn();
 
-// mockRuntime 是喂给 createChatConfigService 的偏好/压缩条件替身（下方 Services mock
-// 用它装配真实服务）；ChatConfigScreen 自 mobile-boundary 片6 起不再经 useRuntime
+// mockRuntime 是喂给 createChatConfigService 的偏好/压缩条件替身（registry mock 的
+// chatConfig 槽用它装配真实服务）；ChatConfigScreen 自 mobile-boundary 片6 起不再经 useRuntime
 // 取 runtime（就绪判定走 status），原 useRuntime 的 jest.mock 死替身已随 hook 退役删除。
 const mockRuntime = {
     preferences: {

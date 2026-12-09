@@ -7,13 +7,15 @@
  * - 再次进入（focus）与下拉刷新都按重新进入处理，会再发起一轮
  *
  * mock 面：useFocusEffect 按槽位登记回调、由测试手动触发（无 navigation
- * container）；服务注册表只给屏幕消费的 mcp 切片窄面；RN 组件走 jest preset。
+ * container）；登记表槽 'mcp' 经 fake-services 填替身（只给屏幕消费的 mcp 切片
+ * 窄面，spec §10.1）；RN 组件走 jest preset。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/common';
 import type {McpServerConfig, McpServerStatus} from '@novel-master/core/model/mcp';
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
 /** 每个 useFocusEffect 调用点占一槽（React hooks 调用序稳定），存最新回调，由测试手动触发。 */
 const mockFocusEffectSlots: Array<(() => void) | undefined> = [];
@@ -83,8 +85,8 @@ const mockMcp = {
     setToolDisabled: jest.fn(async () => undefined),
     disabledTools: jest.fn(() => []),
 };
-jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({mcp: {mcp: mockMcp}})},
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
 import {McpServersScreen} from '@/screens/mcp/McpServersScreen';
@@ -125,6 +127,8 @@ describe('McpServersScreen 进页连接轮（T-MO6）', () => {
         mockFocusEffectSlots.length = 0;
         mockServers.length = 0;
         mockStatuses.length = 0;
+        resetFakeServices();
+        fakeServices('mcp', {mcp: mockMcp});
     });
 
     it('进入一次只发起一轮 connectUnconnected；重读后（已断开服务器仍已断开）不再次发起', async () => {

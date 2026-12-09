@@ -15,18 +15,18 @@ import type {EffectiveSkill} from '@novel-master/core/model/skills';
 import {AppError, Result} from '@novel-master/core/common';
 import {treeText} from './helpers/ui-test-utils';
 import {coreT} from '@/lib/utils/i18n/core';
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
 const mockEffectiveSkills = jest.fn();
 const mockSetDisabled = jest.fn();
 
-jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({skills: {
-        service: () => ({
-            effectiveSkills: (...args: unknown[]) => mockEffectiveSkills(...args),
-            setDisabled: (...args: unknown[]) => mockSetDisabled(...args),
-        }),
-    }})},
-}));
+/** skills 行替身：service 走 effectiveSkills / setDisabled 两个 mock（对齐组件的 service() 消费面，spec §10.1）。 */
+const mockSkillsRow = {service: () => ({
+    effectiveSkills: (...args: unknown[]) => mockEffectiveSkills(...args),
+    setDisabled: (...args: unknown[]) => mockSetDisabled(...args),
+})};
+
+jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ddd', borderLight: '#eee', primary: '#007aff', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12, tabBarBackground: '#fff'};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
@@ -101,6 +101,8 @@ const skill = (name: string, patch: Partial<EffectiveSkill> = {}) => ({name, dom
 beforeEach(() => {
     jest.clearAllMocks();
     headerOverrides.length = 0;
+    resetFakeServices();
+    fakeServices('skills', mockSkillsRow);
     // 开关写库走 Result 通道（实现解包 r.ok）：成功回 ok、失败回 err（业务失败）/ reject（infra 失败）。
     mockSetDisabled.mockResolvedValue(Result.ok(undefined));
 });
