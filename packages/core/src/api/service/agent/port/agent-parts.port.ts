@@ -12,7 +12,7 @@ import type { ToolRegistry } from "@/internal/domain/component/tool/tool-registr
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { ValidateAgentDefinitionOptions, AgentValidationError } from "@/internal/domain/component/agent/validate-agent-definition.js";
 import type { ResolvedAgentForProject } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
-import type { AgentRunRuntimePort } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
+import type { AgentRunDeps } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { ErrorKey } from "@/api/common/errors/error-codes.js";
@@ -30,13 +30,13 @@ export interface AgentRulesService {
     /** 按 agent 工具策略过滤内置工具 registry（内部默认装配内置表；名单与顺序不变）。 */
     resolveToolRegistry(definition: AgentDefinition, options?: { readonly depth?: number }): ToolRegistry<BuiltinToolContext>;
     /** 从 state 或 registry 回落解析当前 agentId（projectId 缺省只看全局层）。 */
-    resolveCurrentId(runtime: AgentRunRuntimePort, projectId?: string): Promise<Result<string | undefined, AppError>>;
+    resolveCurrentId(deps: AgentRunDeps, projectId?: string): Promise<Result<string | undefined, AppError>>;
     /** 解析当前 agent 定义；未配置 / 找不到沿 `Result.err` 回传。 */
-    resolveCurrentDefinition(runtime: AgentRunRuntimePort, projectId?: string): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>>;
+    resolveCurrentDefinition(deps: AgentRunDeps, projectId?: string): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>>;
     /** 解析对话 Agent 的 savedModelId（agent pin → session 覆盖）。 */
-    resolveApplicationModelIdForRun(runtime: AgentRunRuntimePort, definition: AgentDefinition, sessionId?: string): Promise<Result<{ savedModelId: string; workspaceModelId: string }, AppError>>;
+    resolveApplicationModelIdForRun(deps: AgentRunDeps, definition: AgentDefinition, sessionId?: string): Promise<Result<{ savedModelId: string; workspaceModelId: string }, AppError>>;
     /** 会话级 agentId → registry 取 definition（两层解析；失败收 AGENT_REFERENCED_NOT_FOUND）。 */
-    resolveForProject(runtime: AgentRunRuntimePort, projectId: string, sessionId: string): Promise<Result<ResolvedAgentForProject, AppError>>;
+    resolveForProject(deps: AgentRunDeps, projectId: string, sessionId: string): Promise<Result<ResolvedAgentForProject, AppError>>;
 }
 
 /**

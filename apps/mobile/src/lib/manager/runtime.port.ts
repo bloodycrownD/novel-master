@@ -114,15 +114,21 @@ export interface MobileNovelMasterRuntime {
    * per-session 单元注册表与投影订阅）。Step 6 起替换旧 agentRunManager
    * （不留双轨，调用方同批改完）。
    *
-   * 工厂阶段不实例化（避免纯工厂带副作用）；由 NovelMasterProvider 的
-   * bootstrap effect 在 runtime 创建完成后装配（构造注入 core 的
-   * session_run_state 服务，自动 kick 重启水合），生命周期跟随 runtime，
-   * retry 重建时由 Provider 先 dispose 再 closeMobileConnection。
+   * 工厂阶段不实例化（避免纯工厂带副作用）；由 src/bootstrap/app-entry 的
+   * startMobileApp 在 runtime 创建完成后装配（构造注入 core 的
+   * session_run_state 服务，自动 kick 重启水合）并经 Services.register 补登进
+   * 登记表，生命周期跟随 runtime；上一份 runtime 由 bootstrap 模块级自管
+   * （裁决 2，界面壳不持有），retry 重建时由 bootstrap 先 dispose 再
+   * closeMobileConnection。
    */
     sessionStreamUnitManager: SessionStreamUnitManager;
 }
 
-/** 工厂产出的 runtime 核心（缺 sessionStreamUnitManager，由 Provider 装配后补齐）。 */
+/**
+ * 工厂产出的 runtime 核心（缺 sessionStreamUnitManager，由 bootstrap/app-entry
+ * 装配后补齐；也是登记表 Services.install 的入参形状）。runtime 只进组装根：
+ * lib 层服务取用走登记表 Services，不再经 runtime。
+ */
 export type MobileRuntimeCore = Omit<
     MobileNovelMasterRuntime,
     'sessionStreamUnitManager'

@@ -7,16 +7,15 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { RollbackOptions } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
-import type { DefaultMessageRollbackService } from "@/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
-import type { SessionFsService } from "../port/session-fs.port.js";
+import type { MessageRollbackService, SessionFsService } from "../port/session-fs.port.js";
 
 /** Dependencies for {@link DefaultSessionFsService}. */
 interface SessionFsServiceDeps {
-    readonly messageRollback: DefaultMessageRollbackService;
+    readonly messageRollback: MessageRollbackService;
 }
 
 /**
- * Thin facade over {@link DefaultMessageRollbackService} for cross-app rollback API stability.
+ * Thin facade over {@link MessageRollbackService} for cross-app rollback API stability.
  */
 export class DefaultSessionFsService implements SessionFsService {
     constructor(private readonly deps: SessionFsServiceDeps) {}

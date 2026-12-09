@@ -21,7 +21,7 @@ import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js"
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { ResolvedAgentForProject } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
-import type { AgentRunRuntimePort } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
+import type { AgentRunDeps } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { AgentActivityService, AgentRulesService } from "../port/agent-parts.port.js";
@@ -35,17 +35,17 @@ export class DefaultAgentRulesService implements AgentRulesService {
     resolveToolRegistry(definition: AgentDefinition, options?: { readonly depth?: number }): ToolRegistry<BuiltinToolContext> {
         return AgentTools.resolveRegistry(BuiltinToolProbe.registry(), definition, options);
     }
-    resolveCurrentId(runtime: AgentRunRuntimePort, projectId?: string): Promise<Result<string | undefined, AppError>> {
-        return AgentRunShared.resolveCurrentId(runtime, projectId);
+    resolveCurrentId(deps: AgentRunDeps, projectId?: string): Promise<Result<string | undefined, AppError>> {
+        return AgentRunShared.resolveCurrentId(deps, projectId);
     }
-    resolveCurrentDefinition(runtime: AgentRunRuntimePort, projectId?: string): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>> {
-        return AgentRunShared.resolveCurrentDefinition(runtime, projectId);
+    resolveCurrentDefinition(deps: AgentRunDeps, projectId?: string): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>> {
+        return AgentRunShared.resolveCurrentDefinition(deps, projectId);
     }
-    resolveApplicationModelIdForRun(runtime: AgentRunRuntimePort, definition: AgentDefinition, sessionId?: string): Promise<Result<{ savedModelId: string; workspaceModelId: string }, AppError>> {
-        return AgentRunShared.resolveApplicationModelIdForRun(runtime, definition, sessionId);
+    resolveApplicationModelIdForRun(deps: AgentRunDeps, definition: AgentDefinition, sessionId?: string): Promise<Result<{ savedModelId: string; workspaceModelId: string }, AppError>> {
+        return AgentRunShared.resolveApplicationModelIdForRun(deps, definition, sessionId);
     }
-    resolveForProject(runtime: AgentRunRuntimePort, projectId: string, sessionId: string): Promise<Result<ResolvedAgentForProject, AppError>> {
-        return AgentProjectResolver.resolve(runtime, projectId, sessionId);
+    resolveForProject(deps: AgentRunDeps, projectId: string, sessionId: string): Promise<Result<ResolvedAgentForProject, AppError>> {
+        return AgentProjectResolver.resolve(deps, projectId, sessionId);
     }
 }
 

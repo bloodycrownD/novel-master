@@ -82,7 +82,7 @@ describe("blob 回收契约（T-GC4）", () => {
     });
 
     it("技能整目录删除链提交后自动安排 blob-gc 与 version-cleanup（prd.md:249）", async () => {
-        const skills = SkillsServiceFactory.create(db.conn);
+        const skills = SkillsServiceFactory.create({ conn: db.conn });
         const name = `gc-probe-${Date.now()}`;
         const written = await skills.writeSkillFile({ domain: "global", name, content: "---\nname: " + name + "\ndescription: probe\n---\n\n# probe\n" });
         assert.ok(written.ok, `writeSkillFile failed: ${written.ok ? "" : (written.error as { detail?: string }).detail}`);

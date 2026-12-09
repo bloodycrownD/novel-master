@@ -30,7 +30,7 @@ describe("VfsService.delete 带 cleanupRules 的同事务规则清理", () => {
         const root = `/projects/${projectId}/sessions/${sessionId}/workplace`;
         await db.writeWorkplaceFile(projectId, sessionId, "dirs/子/a.md", "a");
 
-        const wt = WorkplaceServiceFactory.create(db.conn, root);
+        const wt = WorkplaceServiceFactory.create({conn: db.conn, rootPath: root});
         unwrap(await wt.setDirRule({ dirPath: `${root}/dirs/子`, ruleEnabled: true }));
         unwrap(await wt.setFileRule({ path: `${root}/dirs/子/a.md`, inclusionMode: "hide" }));
         // 别的子树规则：清理不得越界
@@ -57,7 +57,7 @@ describe("VfsService.delete 带 cleanupRules 的同事务规则清理", () => {
         const root = `/projects/${projectId}/sessions/${sessionId}/workplace`;
         await db.writeWorkplaceFile(projectId, sessionId, "dirs/子/a.md", "a");
 
-        const wt = WorkplaceServiceFactory.create(db.conn, root);
+        const wt = WorkplaceServiceFactory.create({conn: db.conn, rootPath: root});
         unwrap(await wt.setFileRule({ path: `${root}/dirs/子/a.md`, inclusionMode: "hide" }));
 
         // delete 链测试钩子（照 zip 链 createWorkplaceRepo 先例）：规则清理必失败
@@ -87,7 +87,7 @@ describe("VfsService.delete 带 cleanupRules 的同事务规则清理", () => {
         await db.createProject(projectId);
         await db.createSession(projectId, sessionId);
         const root = `/projects/${projectId}/sessions/${sessionId}/workplace`;
-        const wt = WorkplaceServiceFactory.create(db.conn, root);
+        const wt = WorkplaceServiceFactory.create({conn: db.conn, rootPath: root});
         // 幽灵规则：VFS 条目早已不存在，只剩规则行
         unwrap(await wt.setDirRule({ dirPath: `${root}/幽灵`, ruleEnabled: true }));
         unwrap(await wt.setFileRule({ path: `${root}/幽灵/a.md`, inclusionMode: "show" }));
@@ -108,7 +108,7 @@ describe("VfsService.delete 带 cleanupRules 的同事务规则清理", () => {
         await db.createProject(projectId);
         await db.createSession(projectId, sessionId);
         const root = `/projects/${projectId}/sessions/${sessionId}/workplace`;
-        const wt = WorkplaceServiceFactory.create(db.conn, root);
+        const wt = WorkplaceServiceFactory.create({conn: db.conn, rootPath: root});
         unwrap(await wt.setFileRule({ path: `${root}/x/a.md`, inclusionMode: "hide" }));
 
         // 生产 delete 链的形态：外层事务内以 tx 构造 repo 调 deleteRulesUnderPrefix。

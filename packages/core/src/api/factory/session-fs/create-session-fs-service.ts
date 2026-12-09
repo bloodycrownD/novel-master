@@ -27,9 +27,9 @@ interface SessionFsServiceOptions {
 /** Session FS 服务工厂。 */
 export const SessionFsServiceFactory = {
     /** 为给定连接创建 {@link SessionFsService}（options 透传给回滚服务装配）。 */
-    create(conn: TdbcConnection, options?: SessionFsServiceOptions): SessionFsService {
+    create({ conn }: { readonly conn: TdbcConnection }, options?: SessionFsServiceOptions): SessionFsService {
         return new DefaultSessionFsService({
-            messageRollback: MessageCheckpointFactory.createRollback(conn, {
+            messageRollback: MessageCheckpointFactory.createRollback({ conn }, {
                 probe: options?.probe,
                 yieldFn: options?.yieldFn,
             }),

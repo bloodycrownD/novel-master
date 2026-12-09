@@ -269,7 +269,7 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
         assert.equal(a.calls.listFileMetaUnderPrefix, 1);
 
         // 实例 B：走生产工厂（runtime.workplace 每次调用 new 新实例的路径）
-        const b = WorkplaceServiceFactory.create(ctx.conn, root);
+        const b = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
         const rowsB = unwrap(await b.buildListRows());
         assert.equal(
             a.calls.listFileMetaUnderPrefix,
@@ -285,7 +285,7 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
         const root = "/workplace";
         await ctx.globalVfs().write(`${root}/shared-marker.md`, "M");
 
-        const a = WorkplaceServiceFactory.create(ctx.conn, root);
+        const a = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
         const rowsA = unwrap(await a.buildListRows());
         assert.ok(
             rowsA.some((r) => r.path === `${root}/shared-marker.md`),
@@ -295,7 +295,7 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
         // conn B：独立内存库（core 测试多库同进程场景）
         const secondCtx = await openNovelMasterTestConnection();
         try {
-            const b = WorkplaceServiceFactory.create(secondCtx.conn, root);
+            const b = WorkplaceServiceFactory.create({conn: secondCtx.conn, rootPath: root});
             const rowsB = unwrap(await b.buildListRows());
             assert.ok(
                 !rowsB.some((r) => r.path === `${root}/shared-marker.md`),

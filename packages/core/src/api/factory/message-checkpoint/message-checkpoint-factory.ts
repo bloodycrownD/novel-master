@@ -22,12 +22,12 @@ export const MessageCheckpointFactory = {
    * 不导出实现类 `DefaultMessageCheckpointService`；删掉这个方法会把实现类暴露到 public 面。
    * 与 `createRollback` 不同，它没有装配逻辑（无 repo 构造、无 deps 展开）。
    */
-    create(conn: TdbcConnection): DefaultMessageCheckpointService {
+    create({ conn }: { readonly conn: TdbcConnection }): DefaultMessageCheckpointService {
         return new DefaultMessageCheckpointService({ conn });
     },
 
     /** Creates a {@link DefaultMessageRollbackService} for the given connection. */
-    createRollback(conn: TdbcConnection, options?: MessageRollbackServiceOptions): DefaultMessageRollbackService {
+    createRollback({ conn }: { readonly conn: TdbcConnection }, options?: MessageRollbackServiceOptions): DefaultMessageRollbackService {
         return new DefaultMessageRollbackService({
             conn,
             messageRepo: new SqliteMessageRepository(conn, options?.yieldFn),

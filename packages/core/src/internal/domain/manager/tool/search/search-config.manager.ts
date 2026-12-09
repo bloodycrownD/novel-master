@@ -172,8 +172,9 @@ export const SearchConfig = {
         return parsed.ok ? parsed.value : undefined;
     },
 
-    /** 读取并归一全部存储状态（5 次 KKV 并行读；容错归一集中于此，读模型与链解析共用）。失败沿 `Result.err` 接力（四期门⑦）。 */
-    async readEngineState(kkv: KkvService): Promise<Result<SearchEngineState, AppError>> {
+    /** 读取并归一全部存储状态（5 次 KKV 并行读；容错归一集中于此，读模型与链解析共用）。失败沿 `Result.err` 接力（四期门⑦）。依赖通道统一收 deps 对象（§8.2 B12）。 */
+    async readEngineState(deps: SearchConfigDeps): Promise<Result<SearchEngineState, AppError>> {
+        const { kkv } = deps;
         const [orderRaw, enabledRaw] = await Promise.all([Kkv.getOptional(kkv, SEARCH_KKV_MODULE, KEY_ENGINE_ORDER_V2), Kkv.getOptional(kkv, SEARCH_KKV_MODULE, KEY_ENABLED_ENGINES)]);
         const [customRaw, overridesRaw, baseUrlsRaw] = await Promise.all([Kkv.getOptional(kkv, SEARCH_KKV_MODULE, KEY_CUSTOM_ENGINES), Kkv.getOptional(kkv, SEARCH_KKV_MODULE, KEY_PRESET_OVERRIDES), Kkv.getOptional(kkv, SEARCH_KKV_MODULE, KEY_ENGINE_BASE_URLS)]);
         for (const raw of [orderRaw, enabledRaw, customRaw, overridesRaw, baseUrlsRaw]) {
@@ -283,7 +284,7 @@ export const SearchConfig = {
    * nm-style: keep-public — spec §5 新读模型 + §7 装配期快照的唯一读取入口（index 再导出）。
    */
     async read(deps: SearchConfigDeps): Promise<Result<SearchConfigPublic, AppError>> {
-        const state = await SearchConfig.readEngineState(deps.kkv);
+        const state = await SearchConfig.readEngineState(deps);
         if (!state.ok) return Result.err(state.error);
         // 需 apiKey 的引擎：占位符判据与下面的 needsKey 同源（key 存在性一次并行探完）。
         const keyEngineIds = state.value.order.filter((engineId) => {
@@ -347,7 +348,7 @@ export const SearchConfig = {
    * nm-style: keep-public — spec §5 链解析单一入口（store 方法 + §7 快照同源 + 测试直连）。
    */
     async resolveEngineChain(deps: SearchConfigDeps, inputEngine?: string): Promise<Result<ResolvedEngineConfig[], AppError>> {
-        const state = await SearchConfig.readEngineState(deps.kkv);
+        const state = await SearchConfig.readEngineState(deps);
         if (!state.ok) return Result.err(state.error);
         const view = state.value;
 
@@ -413,7 +414,7 @@ export const SearchConfig = {
                 return SearchConfig.resolveEngineChain(deps, inputEngine);
             },
             async saveEngineKey(engineId, apiKey) {
-                const state = await SearchConfig.readEngineState(kkv);
+                const state = await SearchConfig.readEngineState(deps);
                 if (!state.ok) return Result.err(state.error);
                 if (!state.value.order.includes(engineId)) return Result.err(SearchConfig.engineNotFound(engineId));
                 const trimmed = apiKey.trim();
@@ -423,7 +424,7 @@ export const SearchConfig = {
                 return Result.ok(undefined);
             },
             async clearEngineKey(engineId) {
-                const state = await SearchConfig.readEngineState(kkv);
+                const state = await SearchConfig.readEngineState(deps);
                 if (!state.ok) return Result.err(state.error);
                 if (!state.value.order.includes(engineId)) return Result.err(SearchConfig.engineNotFound(engineId));
                 await secretStore.delete(SearchConfig.apiKeyRef(engineId));
@@ -436,7 +437,7 @@ export const SearchConfig = {
              * 与顺序校验搬进 handler 破坏 store 封装，search-config.test 5 处锁定校验语义。
              */
             async setEngineOrder(order) {
-                const state = await SearchConfig.readEngineState(kkv);
+                const state = await SearchConfig.readEngineState(deps);
                 if (!state.ok) return Result.err(state.error);
                 const knownIds = new Set(state.value.order);
                 const seen = new Set<string>();
@@ -449,7 +450,7 @@ export const SearchConfig = {
                 return Result.ok(undefined);
             },
             async setEnabled(engineId, on) {
-                const state = await SearchConfig.readEngineState(kkv);
+                const state = await SearchConfig.readEngineState(deps);
                 if (!state.ok) return Result.err(state.error);
                 if (!state.value.order.includes(engineId)) return Result.err(SearchConfig.engineNotFound(engineId));
                 const enabled = on ? [...new Set([...state.value.enabled, engineId])] : state.value.enabled.filter((id) => id !== engineId);
@@ -457,7 +458,7 @@ export const SearchConfig = {
                 return Result.ok(undefined);
             },
             async setEngineBaseUrl(engineId, baseUrl) {
-                const state = await SearchConfig.readEngineState(kkv);
+                const state = await SearchConfig.readEngineState(deps);
                 if (!state.ok) return Result.err(state.error);
                 if (!state.value.order.includes(engineId)) return Result.err(SearchConfig.engineNotFound(engineId));
                 const normalized = SearchConfig.normalizeBaseUrlForSave(baseUrl);
@@ -480,7 +481,7 @@ export const SearchConfig = {
                 if (!template.ok) return Result.err(template.error);
                 const baseUrl = SearchConfig.normalizeBaseUrlForSave(input.baseUrl);
                 if (!baseUrl.ok) return Result.err(baseUrl.error);
-                const state = await SearchConfig.readEngineState(kkv);
+                const state = await SearchConfig.readEngineState(deps);
                 if (!state.ok) return Result.err(state.error);
                 if (state.value.customEngines.some((existing) => existing.id === def.id))
                     return Result.err(new AppError("TOOL_SEARCH_TEMPLATE_INVALID", { descriptor: {key: "error.tool.search_template_invalid", params: {reason: `duplicate custom engine id: ${def.id}`}} }));
@@ -501,7 +502,7 @@ export const SearchConfig = {
                 return Result.ok(undefined);
             },
             async updateCustomEngine(engineId, input) {
-                const state = await SearchConfig.readEngineState(kkv);
+                const state = await SearchConfig.readEngineState(deps);
                 if (!state.ok) return Result.err(state.error);
                 const existing = state.value.customEngines.find((def) => def.id === engineId);
                 if (existing == null) return Result.err(SearchConfig.engineNotFound(engineId));
@@ -539,7 +540,7 @@ export const SearchConfig = {
                 return Result.ok(undefined);
             },
             async deleteCustomEngine(engineId) {
-                const state = await SearchConfig.readEngineState(kkv);
+                const state = await SearchConfig.readEngineState(deps);
                 if (!state.ok) return Result.err(state.error);
                 if (!state.value.customEngines.some((def) => def.id === engineId)) return Result.err(SearchConfig.engineNotFound(engineId));
                 const remainingEngines = state.value.customEngines.filter((def) => def.id !== engineId);
@@ -557,7 +558,7 @@ export const SearchConfig = {
             },
             async updatePresetOverride(engineId, patch) {
                 if (!PRESET_ENGINE_IDS.includes(engineId)) return Result.err(SearchConfig.engineNotFound(engineId));
-                const state = await SearchConfig.readEngineState(kkv);
+                const state = await SearchConfig.readEngineState(deps);
                 if (!state.ok) return Result.err(state.error);
                 const template = SearchConfig.validateTemplateForSave({
                     ...PRESET_TEMPLATES[engineId],
@@ -573,7 +574,7 @@ export const SearchConfig = {
             },
             async resetPresetOverride(engineId) {
                 if (!PRESET_ENGINE_IDS.includes(engineId)) return Result.err(SearchConfig.engineNotFound(engineId));
-                const state = await SearchConfig.readEngineState(kkv);
+                const state = await SearchConfig.readEngineState(deps);
                 if (!state.ok) return Result.err(state.error);
                 const overrides = { ...state.value.presetOverrides };
                 delete overrides[engineId];

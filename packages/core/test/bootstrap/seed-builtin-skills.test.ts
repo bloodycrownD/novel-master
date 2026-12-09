@@ -45,7 +45,7 @@ describe("内置 agent-config 技能 seed（T-AS1）", () => {
         const conn = await openMemory();
         await NovelMasterBootstrap.init(conn);
 
-        const skills = SkillsServiceFactory.create(conn);
+        const skills = SkillsServiceFactory.create({ conn });
         const list = outcomeValue(await skills.listSkills("global"));
         const item = list.find((s) => s.name === "agent-config");
         assert.ok(item != null, "bootstrap 后 global 清单应含 agent-config");
@@ -61,7 +61,7 @@ describe("内置 agent-config 技能 seed（T-AS1）", () => {
         const conn = await openMemory();
         await NovelMasterBootstrap.init(conn);
 
-        const skills = SkillsServiceFactory.create(conn);
+        const skills = SkillsServiceFactory.create({ conn });
         // 用户在种入版之上编辑（目录已存在，编辑路径放行；整文件覆盖走 writeSkillFile——
         // edit 通道已随 skill 工具 edit 动作退役）。
         unwrap(await skills.writeSkillFile({ domain: "global", name: "agent-config", content: USER_EDITED_MD }));
@@ -102,7 +102,7 @@ describe("内置 agent-config 技能 seed 版本化升级（T-AS4）", () => {
     it("台账落后的库：无条件重种——任意旧内容（含用户改过）都升级到当前版", async () => {
         const conn = await openMemory();
         await NovelMasterBootstrap.init(conn);
-        const skills = SkillsServiceFactory.create(conn);
+        const skills = SkillsServiceFactory.create({ conn });
 
         // 模拟版本落后的存量库：内容回写成任意旧态（v1 文案 / 用户改过版均同语义）
         unwrap(await skills.writeSkillFile({ domain: "global", name: "agent-config", content: USER_EDITED_MD }));
@@ -118,7 +118,7 @@ describe("内置 agent-config 技能 seed 版本化升级（T-AS4）", () => {
     it("稳态台账（已应用当前版）：技能在即早退，内容原样不被碰", async () => {
         const conn = await openMemory();
         await NovelMasterBootstrap.init(conn);
-        const skills = SkillsServiceFactory.create(conn);
+        const skills = SkillsServiceFactory.create({ conn });
 
         // 台账已=当前版（bootstrap 首种即写入）：篡改内容后 seed 不得回写。
         unwrap(await skills.writeSkillFile({ domain: "global", name: "agent-config", content: "稳态脏文本" }));
@@ -131,7 +131,7 @@ describe("内置 agent-config 技能 seed 版本化升级（T-AS4）", () => {
     it("T-AG2: 删除 agent-config 后 seed 补种（快路径目录缺失自愈，global 不可删门拆除的兜底）", async () => {
         const conn = await openMemory();
         await NovelMasterBootstrap.init(conn);
-        const skills = SkillsServiceFactory.create(conn);
+        const skills = SkillsServiceFactory.create({ conn });
 
         // 用户/智能体经文件工具删除 agent-config 整目录（删除不再拦，M1-37）。
         unwrap(await skills.deleteSkill({ domain: "global", name: "agent-config" }));

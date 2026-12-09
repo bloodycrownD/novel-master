@@ -23,7 +23,7 @@ describe("PersistentState", () => {
         const ctx = getNovelMasterTestContext();
         await ctx.state.setCurrentProjectId("p1");
         await ctx.state.setCurrentSessionId("s1");
-        await createKkvService(ctx.conn).set(WORKSPACE_STATE_MODULE, KEY_CURRENT_PROVIDER_ID, "prov1");
+        await createKkvService({ conn: ctx.conn }).set(WORKSPACE_STATE_MODULE, KEY_CURRENT_PROVIDER_ID, "prov1");
         const setModel = await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
         assert.ok(setModel.ok, "setCurrentModelId 应成功");
         const setAgent = await ctx.state.setCurrentAgentId("agent-1");

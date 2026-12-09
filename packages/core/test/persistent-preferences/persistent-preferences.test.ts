@@ -12,7 +12,7 @@ novelMasterTestFixture();
 describe("PersistentPreferences", () => {
     it("throws PreferencesError on invalid stored boolean", async () => {
         const ctx = getNovelMasterTestContext();
-        const kkv = createKkvService(ctx.conn);
+        const kkv = createKkvService({ conn: ctx.conn });
         await kkv.set("nm-preferences", "chat.llmStream", "not-a-bool");
         const r = await ctx.preferences.getLlmStreamEnabled();
         assert.ok(!r.ok, "无效存储布尔值应走 Err 通道");
@@ -63,7 +63,7 @@ describe("PersistentPreferences", () => {
 
         it("throws PreferencesError on invalid stored boolean", async () => {
             const ctx = getNovelMasterTestContext();
-            const kkv = createKkvService(ctx.conn);
+            const kkv = createKkvService({ conn: ctx.conn });
             await kkv.set("nm-preferences", "vfs.userVfsUnifiedToolTurn", "not-a-bool");
             const r = await ctx.preferences.getUserVfsUnifiedToolTurn();
             assert.ok(!r.ok, "无效存储布尔值应走 Err 通道");
@@ -99,7 +99,7 @@ describe("PersistentPreferences", () => {
 
         it("T-P4: throws PreferencesError on invalid stored boolean", async () => {
             const ctx = getNovelMasterTestContext();
-            const kkv = createKkvService(ctx.conn);
+            const kkv = createKkvService({ conn: ctx.conn });
             await kkv.set("nm-preferences", "chat.subagentStream", "not-a-bool");
             const r = await ctx.preferences.getSubagentStreamEnabled();
             assert.ok(!r.ok, "无效存储布尔值应走 Err 通道");
@@ -128,7 +128,7 @@ describe("PersistentPreferences", () => {
 
         it("throws PreferencesError on invalid stored boolean", async () => {
             const ctx = getNovelMasterTestContext();
-            const kkv = createKkvService(ctx.conn);
+            const kkv = createKkvService({ conn: ctx.conn });
             await kkv.set("nm-preferences", "chat.thinkingContext", "not-a-bool");
             const r = await ctx.preferences.getThinkingContextEnabled();
             assert.ok(!r.ok, "无效存储布尔值应走 Err 通道");

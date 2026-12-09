@@ -14,10 +14,11 @@ function decode<T>(raw: unknown, schema: ZodType<T>): T {
     return unwrap(SerializationDecode.decode(raw, schema));
 }
 import { type AgentDefinition } from "@novel-master/core/model/agent"
-import { AgentTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
+import { createTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
+import type { AgentTurnService } from "@/api/service/agent/port/agent-turn.port.js";
 import {  AgentServiceFactory  } from "@novel-master/core/factory";
 import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
-import {  type AgentTurnRuntimePort  } from "../../../src/api/service/agent/impl/run-agent-turn.service.js";
+import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import { TextBlocks } from "@novel-master/core/model/chat"
 import { MessageMetadata } from "@/api/common/chat/message-metadata.js";
 import {  ChatServiceFactory  } from "@novel-master/core/factory";
@@ -83,26 +84,24 @@ function writeOp(path: string, content: string, toolId = "tu_write") {
 function makeRuntime(
     ctx: ReturnType<typeof getNovelMasterTestContext>,
     registry: ReturnType<typeof AgentServiceFactory.createRegistry>,
-): AgentTurnRuntimePort {
+): AgentTurnDeps {
     return {
         state: {
             getCurrentAgentId: () => ctx.state.getCurrentAgentId(),
             getCurrentModelId: async () => Result.ok(TEST_SAVED_MODEL_ID),
         },
         agentRegistry: registry,
-        messages: ctx.messages as AgentTurnRuntimePort["messages"],
+        messages: ctx.messages as unknown as AgentTurnDeps["messages"],
         savedModelRepo: {
             // 错误通道迁移四期：findById 走 Result 通道（查不到 → Ok(null)，调用方降级）
             findById: async () => Result.ok(null),
-        } as AgentTurnRuntimePort["savedModelRepo"],
+        } as unknown as AgentTurnDeps["savedModelRepo"],
         messageCheckpoint: ctx.messageCheckpoint,
-        modelRequests: {} as AgentTurnRuntimePort["modelRequests"],
-        eventBus: {} as AgentTurnRuntimePort["eventBus"],
+        modelRequests: {} as unknown as AgentTurnDeps["modelRequests"],
+        eventBus: {} as unknown as AgentTurnDeps["eventBus"],
         compactionConditionEvaluator:
-            undefined as unknown as AgentTurnRuntimePort["compactionConditionEvaluator"],
-        eventOrchestrator: {} as AgentTurnRuntimePort["eventOrchestrator"],
-        sessionKkv: SessionKkvServiceFactory.create(ctx.conn),
-        sessionVfs: (projectId, sessionId) => ctx.sessionVfs(projectId, sessionId),
+            undefined as unknown as AgentTurnDeps["compactionConditionEvaluator"],
+                sessionKkv: SessionKkvServiceFactory.create({ conn: ctx.conn }),
         workplace: (_scope) =>
             ({
                 renderDisplay: async () => "",
@@ -112,20 +111,21 @@ function makeRuntime(
                     rows: [],
                     displayByPath: new Map(),
                 }),
-            }) as ReturnType<AgentTurnRuntimePort["workplace"]>,
+            }) as unknown as ReturnType<AgentTurnDeps["workplace"]>,
+        vfs: () => ctx.sessionVfs("", ""),
         sessions: sessionManagerFor(ctx),
     };
 }
 
 async function runUntilRunner(
-    runtime: AgentTurnRuntimePort,
+    runtime: AgentTurnDeps,
     scope: { projectId: string; sessionId: string },
     content: string,
-    options?: Parameters<typeof AgentTurnService.run>[3],
+    options?: Parameters<AgentTurnService["run"]>[2],
 ): Promise<AgentDefinition | undefined> {
     let capturedDefinition: AgentDefinition | undefined;
     try {
-        unwrap(await AgentTurnService.run(runtime, scope, content, {
+        unwrap(await createTurnService(runtime).run( scope, content, {
             ...options,
             onAfterResolveModel: async (resolveCtx) => {
                 capturedDefinition = resolveCtx.definition;
@@ -141,7 +141,7 @@ async function runUntilRunner(
 describe("cli-run-agent-turn parity", () => {
     it("T-R2：项目智能体已下线，agent 解析走 resolveAgentForProject（session 级）", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry(ctx.conn, ctx.state);
+        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
         await registry.upsert(
             "global-agent",
             decode(
@@ -189,13 +189,13 @@ describe("cli-run-agent-turn parity", () => {
         userVfsUnifiedToolTurnFlag.refresh(true);
 
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry(ctx.conn, ctx.state);
+        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const runtime = makeRuntime(ctx, registry);
         // userVfsTurn 已不在 runtime deps 面（VFS 写链路直用），用例内自取服务执行写操作。
-        const { userVfsTurn } = ChatServiceFactory.createUserVfsTurnBundle(ctx.conn);
+        const { userVfsTurn } = ChatServiceFactory.createUserVfsTurnBundle({ conn: ctx.conn });
 
         unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("模型回复")));
         const originalUser = unwrap(await ctx.messages.append(
@@ -237,7 +237,7 @@ describe("cli-run-agent-turn parity", () => {
 
     it("T-R2-cont：visible 末条 user 空续跑不 append 新 user", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry(ctx.conn, ctx.state);
+        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));

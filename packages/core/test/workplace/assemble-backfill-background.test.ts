@@ -111,12 +111,12 @@ describe("workplace 冷 miss 回填后台化", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const inner = SessionKkvServiceFactory.create(ctx.conn);
+        const inner = SessionKkvServiceFactory.create({ conn: ctx.conn });
         const gated = gatedKkv(inner);
         const vfs = ctx.sessionVfs(project.id, session.id);
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await vfs.write(`${root}/cold.md`, "冷态正文ABC");
-        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+        const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
         await wt.setFileRule({ path: `${root}/cold.md`, inclusionMode: "show" });
 
         try {
@@ -146,11 +146,11 @@ describe("workplace 冷 miss 回填后台化", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
         const vfs = ctx.sessionVfs(project.id, session.id);
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await vfs.write(`${root}/fill.md`, "后台回填正文XYZ");
-        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+        const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
         await wt.setFileRule({ path: `${root}/fill.md`, inclusionMode: "show" });
 
         const out = await assembleDisplay(session.id, { sessionKkv: sk, workplace: wt, vfs, layout: LAYOUT });
@@ -170,12 +170,12 @@ describe("workplace 冷 miss 回填后台化", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
         const vfs = ctx.sessionVfs(project.id, session.id);
         const body = `同内容不回填-${testIsolationSuffix()}`;
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await vfs.write(`${root}/same.md`, body);
-        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+        const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
         await wt.setFileRule({ path: `${root}/same.md`, inclusionMode: "show" });
         const scope = session.id;
         const deps = { sessionKkv: sk, workplace: wt, vfs, layout: LAYOUT };

@@ -2,7 +2,7 @@
  * backfill 弃权信号（r3-run-4 步骤 2：[改 core 签名]）。
  *
  * 覆盖三件事：
- * 1. **纯逻辑单测（mock 仓储）**：`BackfillBaselineCheckpoints` 的两个扫描
+ * 1. **纯逻辑单测（mock 仓储）**：`createBackfillBaselineOps` 的两个扫描
  *    循环（倒扫 hasCheckpoint / 正插 insertCheckpoint）在 signal 翻真后
  *    **有限步退出**，且退出时 `confirmedNoGap` 恒为 false——中断态绝不能被
  *    当成「确认无空窗」，否则调用方把游标写到 count，下一轮短路成「已确认」，
@@ -18,10 +18,11 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  BackfillBaselineCheckpoints  } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
+import {  createBackfillBaselineOps  } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
 import type { MessageRepository } from "@/internal/domain/repo/chat/port/message.port.js";
 import type { MessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/port/message-checkpoint.port.js";
+import type { SessionKkvRepository } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import type { ChatMessageHeader } from "@/api/model/chat/message.js";
 import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
@@ -106,18 +107,11 @@ function makeScanHarness(args: {
         hasCalls: () => hasCalls,
         insertCalls: () => insertCalls,
         run: () =>
-            BackfillBaselineCheckpoints.backfill({
-                entryRepo,
-                messageRepo,
-                checkpointRepo,
-                projectId: "p1",
-                sessionId: "s1",
-                signal: controller.signal,
-            }),
+            createBackfillBaselineOps({ entryRepo, messageRepo, checkpointRepo, sessionKkv: {} as SessionKkvRepository, projectId: "p1", sessionId: "s1" }).backfill({ signal: controller.signal }),
     };
 }
 
-describe("BackfillBaselineCheckpoints.backfill 弃权信号（r3-run-4 步骤 2）", () => {
+describe("createBackfillBaselineOps.backfill 弃权信号（r3-run-4 步骤 2）", () => {
     it("入场即 aborted：定位空窗与插入都不跑（0 次定位查询 / 0 次 insert）", async () => {
         // 模拟「进 backfill 前用户已经按了停止」：signal 一进场就是 aborted。
         const findLastCheckpointedMessageId = mock.fn(
@@ -125,7 +119,7 @@ describe("BackfillBaselineCheckpoints.backfill 弃权信号（r3-run-4 步骤 2�
         );
         const hasCheckpoint = mock.fn(async (): Promise<boolean> => false);
         const insertCheckpoint = mock.fn(async (): Promise<void> => undefined);
-        const result = await BackfillBaselineCheckpoints.backfill({
+        const result = await createBackfillBaselineOps({
             entryRepo: {
                 listFileHeadsUnderPrefix: async () => [
                     { entryId: "e1", path: "/a.md", headVersion: 1 },
@@ -139,10 +133,10 @@ describe("BackfillBaselineCheckpoints.backfill 弃权信号（r3-run-4 步骤 2�
                 hasCheckpoint,
                 insertCheckpoint,
             } as unknown as MessageCheckpointRepository,
+            sessionKkv: {} as SessionKkvRepository,
             projectId: "p1",
             sessionId: "s1",
-            signal: AbortSignal.abort(),
-        });
+        }).backfill({ signal: AbortSignal.abort() });
         assert.equal(
             (findLastCheckpointedMessageId as ReturnType<typeof mock.fn>).mock.callCount(),
             0,
@@ -190,7 +184,7 @@ describe("BackfillBaselineCheckpoints.backfill 弃权信号（r3-run-4 步骤 2�
         );
         const hasCheckpoint = mock.fn(async (): Promise<boolean> => false);
         const insertCheckpoint = mock.fn(async (): Promise<void> => undefined);
-        const result = await BackfillBaselineCheckpoints.backfill({
+        const result = await createBackfillBaselineOps({
             entryRepo: {
                 listFileHeadsUnderPrefix: async () => [
                     { entryId: "e1", path: "/a.md", headVersion: 1 },
@@ -204,9 +198,10 @@ describe("BackfillBaselineCheckpoints.backfill 弃权信号（r3-run-4 步骤 2�
                 hasCheckpoint,
                 insertCheckpoint,
             } as unknown as MessageCheckpointRepository,
+            sessionKkv: {} as SessionKkvRepository,
             projectId: "p1",
             sessionId: "s1",
-        });
+        }).backfill();
         assert.equal(result.confirmedNoGap, true, "不传 signal 必须照旧全量完成");
         assert.equal(
             (findLastCheckpointedMessageId as ReturnType<typeof mock.fn>).mock.callCount(),
@@ -248,7 +243,7 @@ describe("BackfillBaselineCheckpoints.backfill 弃权信号（r3-run-4 步骤 2�
         // 起点若靠「最后一个 checkpointed id」单点收敛会把 m1..m9 永久跳过。
         let insertCalls = 0;
         const inserted: string[] = [];
-        const result = await BackfillBaselineCheckpoints.backfill({
+        const result = await createBackfillBaselineOps({
             entryRepo: {
                 listFileHeadsUnderPrefix: async () => [
                     { entryId: "e1", path: "/a.md", headVersion: 1 },
@@ -267,9 +262,10 @@ describe("BackfillBaselineCheckpoints.backfill 弃权信号（r3-run-4 步骤 2�
                     inserted.push(input.messageId);
                 },
             } as unknown as MessageCheckpointRepository,
+            sessionKkv: {} as SessionKkvRepository,
             projectId: "p1",
             sessionId: "s1",
-        });
+        }).backfill();
         assert.equal(result.confirmedNoGap, true);
         assert.equal(insertCalls, 8, "m1 被并发建点后跳过、m2..m9 共 8 条照写");
         assert.deepEqual(inserted, ["m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9"]);

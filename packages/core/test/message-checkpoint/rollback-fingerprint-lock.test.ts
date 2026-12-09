@@ -140,7 +140,7 @@ describe("T-RB2 R3: 间隙子树内写文件 ⇒ ROLLBACK_CONFLICT 且不静默"
         const { conn, attempts } = gapInjectingConn(db.conn, async (attempt) => {
             await db.writeWorkplaceFile(fx.projectId, fx.sessionId, `gap-${attempt}.md`, `gap-${attempt}`);
         });
-        const rollback = MessageCheckpointFactory.createRollback(conn);
+        const rollback = MessageCheckpointFactory.createRollback({ conn });
 
         await rejectsErr(
             () => rollback.rollbackToMessage(fx.sessionId, fx.projectId, fx.anchorId),
@@ -186,7 +186,7 @@ describe("T-RB2 R4: 间隙新增文件 ⇒ 删集合按事务内 live 树重算"
                 await db.writeWorkplaceFile(fx.projectId, fx.sessionId, "gap-once.md", "gap");
             }
         });
-        const rollback = MessageCheckpointFactory.createRollback(conn);
+        const rollback = MessageCheckpointFactory.createRollback({ conn });
 
         await rollback.rollbackToMessage(fx.sessionId, fx.projectId, fx.anchorId);
 
@@ -242,7 +242,7 @@ describe("T-RB2 R5: 行数不变、id 漂移 ⇒ ROLLBACK_TAIL_DRIFT 且新消�
             const fresh = await db.appendMessage(fx.sessionId, "user", "gap-injected");
             injectedId = fresh.id;
         });
-        const rollback = MessageCheckpointFactory.createRollback(conn);
+        const rollback = MessageCheckpointFactory.createRollback({ conn });
 
         await rejectsErr(
             () => rollback.rollbackToMessage(fx.sessionId, fx.projectId, fx.anchorId),
@@ -279,7 +279,7 @@ describe("T-RB2: 间隙同文写（无新版本行）不误报冲突", () => {
         const { conn, attempts } = gapInjectingConn(db.conn, async () => {
             await db.writeWorkplaceFile(fx.projectId, fx.sessionId, "base.md", "tail-body");
         });
-        const rollback = MessageCheckpointFactory.createRollback(conn);
+        const rollback = MessageCheckpointFactory.createRollback({ conn });
 
         await rollback.rollbackToMessage(fx.sessionId, fx.projectId, fx.anchorId);
 
@@ -313,7 +313,7 @@ describe("T-RB2: 其他会话持续写入时本会话回滚仍成功", () => {
         const { conn, attempts } = gapInjectingConn(db.conn, async (attempt) => {
             await db.writeWorkplaceFile(fx.projectId, otherSessionId, `noise-${attempt}.md`, `noise-${attempt}`);
         });
-        const rollback = MessageCheckpointFactory.createRollback(conn);
+        const rollback = MessageCheckpointFactory.createRollback({ conn });
 
         await rollback.rollbackToMessage(fx.sessionId, fx.projectId, fx.anchorId);
 
@@ -354,7 +354,7 @@ describe("T-RB2: 子树内 rename / 删除推高子树 MAX ⇒ 冲突", () => {
             );
             if (!renamed.ok) throw renamed.error;
         });
-        const rollback = MessageCheckpointFactory.createRollback(conn);
+        const rollback = MessageCheckpointFactory.createRollback({ conn });
 
         await rejectsErr(
             () => rollback.rollbackToMessage(fx.sessionId, fx.projectId, fx.anchorId),
@@ -380,7 +380,7 @@ describe("T-RB2: 子树内 rename / 删除推高子树 MAX ⇒ 冲突", () => {
             const removed = await db.vfs.delete(SessionFiles.workplacePath(fx.projectId, fx.sessionId, rel));
             if (!removed.ok) throw removed.error;
         });
-        const rollback = MessageCheckpointFactory.createRollback(conn);
+        const rollback = MessageCheckpointFactory.createRollback({ conn });
 
         await rejectsErr(
             () => rollback.rollbackToMessage(fx.sessionId, fx.projectId, fx.anchorId),

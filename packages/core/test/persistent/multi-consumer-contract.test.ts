@@ -12,16 +12,16 @@ novelMasterTestFixture();
 describe("PersistentState / PersistentPreferences multi-consumer", () => {
     it("two state instances on same connection see the same project id", async () => {
         const ctx = getNovelMasterTestContext();
-        const a = PersistentStateFactory.create(ctx.conn);
-        const b = PersistentStateFactory.create(ctx.conn);
+        const a = PersistentStateFactory.create({ conn: ctx.conn });
+        const b = PersistentStateFactory.create({ conn: ctx.conn });
         await a.setCurrentProjectId("shared-project");
         assert.equal(unwrap(await b.getCurrentProjectId()), "shared-project");
     });
 
     it("two preferences instances on same connection see llmStream", async () => {
         const ctx = getNovelMasterTestContext();
-        const a = createPersistentPreferences(ctx.conn);
-        const b = createPersistentPreferences(ctx.conn);
+        const a = createPersistentPreferences({ conn: ctx.conn });
+        const b = createPersistentPreferences({ conn: ctx.conn });
         await a.setLlmStreamEnabled(false);
         assert.equal(unwrap(await b.getLlmStreamEnabled()), false);
     });
@@ -29,7 +29,7 @@ describe("PersistentState / PersistentPreferences multi-consumer", () => {
     it("does not read legacy global-config module", async () => {
         const ctx = getNovelMasterTestContext();
         await ctx.state.resetCurrentProjectId();
-        const kkv = createKkvService(ctx.conn);
+        const kkv = createKkvService({ conn: ctx.conn });
         await kkv.set("global-config", "currentProjectId", "legacy-id");
         assert.equal(unwrap(await ctx.state.getCurrentProjectId()), undefined);
         await ctx.state.setCurrentProjectId("new-id");

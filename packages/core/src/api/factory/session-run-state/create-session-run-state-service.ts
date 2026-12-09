@@ -18,7 +18,7 @@ import type { SessionRunStateService } from "@/api/service/session-run-state/por
  *
  * nm-style: keep-bare — session/project 两服务事务内按需构造的端口适配器工厂（单文件单函数），p23 重复组与 p24 主体桶均不在收口范围。
  */
-export function createSessionRunStateService(conn: TdbcConnection): SessionRunStateService {
+export function createSessionRunStateService({ conn }: { readonly conn: TdbcConnection }): SessionRunStateService {
     const repo = new SqliteSessionRunStateRepository(conn);
     return {
         upsert: repo.upsert.bind(repo),

@@ -1473,7 +1473,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         const { ChatServiceFactory } = await import(
             "../../src/api/factory/chat/chat-service-factory.js"
         );
-        const messages = ChatServiceFactory.createMessage(ctx.conn);
+        const messages = ChatServiceFactory.createMessage({ conn: ctx.conn });
         unwrap(await messages.append(session.id, "assistant", {
             blocks: [
                 { type: "text", text: "more" },
@@ -1560,7 +1560,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         const { ChatServiceFactory } = await import(
             "../../src/api/factory/chat/chat-service-factory.js"
         );
-        const messages = ChatServiceFactory.createMessage(ctx.conn);
+        const messages = ChatServiceFactory.createMessage({ conn: ctx.conn });
         const svc = new DefaultUsageStatsService(ctx.conn);
         const now = Date.now();
 
@@ -1827,7 +1827,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         const { ChatServiceFactory } = await import(
             "../../src/api/factory/chat/chat-service-factory.js"
         );
-        const messages = ChatServiceFactory.createMessage(ctx.conn);
+        const messages = ChatServiceFactory.createMessage({ conn: ctx.conn });
         // 删单条消息：内容消失，账本行保留。
         unwrap(await messages.delete(msg2));
         assert.deepEqual(unwrap(await svc.getSummary(filter)), before, "删单条消息后统计不变");
@@ -1841,7 +1841,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         const { ChatServiceFactory } = await import(
             "../../src/api/factory/chat/chat-service-factory.js"
         );
-        const messages = ChatServiceFactory.createMessage(ctx.conn);
+        const messages = ChatServiceFactory.createMessage({ conn: ctx.conn });
         const appended = unwrap(await messages.append(
             session.id,
             "assistant",

@@ -4,9 +4,11 @@ import {  Result  } from "../../../src/api/common/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
+import type { AgentRegistryService } from "@/api/service/agent/port/agent-registry.port.js";
 import {  userVfsUnifiedToolTurnFlag  } from "@/internal/infra/config/user-vfs-unified-tool-turn.js";
 import {  AppErrorOps  } from "@/api/common/errors/app-error.js";
-import {  AgentTurnService, type AgentTurnRuntimePort  } from "@/api/service/agent/impl/run-agent-turn.service.js";
+import { createTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
+import {  type AgentTurnDeps  } from "@/api/service/agent/port/agent-turn.port.js";
 import {  AttachmentScanner  } from "@/api/common/chat/attachment-scanner.js";
 import type { ComposerDraftTokenRange } from "@/api/model/chat/composer-draft.schema.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
@@ -94,20 +96,20 @@ function makeRuntime(overrides: {
     ) => Promise<void>;
     /** 覆盖 agentRegistry.get 返回的 definition（默认 sampleDefinition）。 */
     readonly definition?: AgentDefinition;
-}): AgentTurnRuntimePort {
+}): AgentTurnDeps {
     const definition = overrides.definition ?? sampleDefinition;
     return {
         state: {
             getCurrentAgentId: async () => Result.ok("a1"),
             getCurrentModelId: async () => Result.ok("openai/gpt"),
         },
-        agentRegistry: {
+        agentRegistry: ({
             listAgentIds: async () => ["a1"],
             // 变更点 31：list 返回两层合并条目（fake 单条 valid 条目）。
             list: async () => [{ kind: "valid" as const, fileName: "a1", filePath: "/meta/agents/a1.yaml", layer: "global" as const, def: definition }],
             // 错误通道迁移四期：agentRegistry.get 走 Result 通道（签名两层化：projectId + agentId）。
             get: async () => Result.ok(definition) as never,
-        },
+        }) as unknown as AgentRegistryService,
         messages: {
             // 错误通道迁移八期：读口走 Outcome——override 仍写裸数组，这里统一包 completed。
             listBySession: async () => ({ kind: "completed" as const, value: await (overrides.listBySession ?? (async () => []))() }),
@@ -118,32 +120,31 @@ function makeRuntime(overrides: {
             // 错误通道迁移二期：append/delete 走 Result 通道——override 仍写裸值，这里统一包 Ok。
             append:
                 overrides.append != null
-                    ? (async (...args: Parameters<NonNullable<typeof overrides.append>>) => Result.ok(await overrides.append!(...args))) as AgentTurnRuntimePort["messages"]["append"]
-                    : (async () => Result.ok({ id: "m1", role: "user", content: { blocks: [] } })) as AgentTurnRuntimePort["messages"]["append"],
+                    ? (async (...args: Parameters<NonNullable<typeof overrides.append>>) => Result.ok(await overrides.append!(...args))) as unknown as AgentTurnDeps["messages"]["append"]
+                    : (async () => Result.ok({ id: "m1", role: "user", content: { blocks: [] } })) as unknown as AgentTurnDeps["messages"]["append"],
             delete: (async (...args: Parameters<NonNullable<typeof overrides.delete>>) => {
                 await overrides.delete!(...args);
                 return Result.ok(undefined);
-            }) as AgentTurnRuntimePort["messages"]["delete"],
-        } as AgentTurnRuntimePort["messages"],
+            }) as unknown as AgentTurnDeps["messages"]["delete"],
+        } as unknown as AgentTurnDeps["messages"],
+        savedModelRepo: undefined as unknown as AgentTurnDeps["savedModelRepo"],
         messageCheckpoint: {
             capture:
                 overrides.capture ?? (async () => undefined),
             release: overrides.release ?? (async () => undefined),
             backfillMissingBaselines:
                 overrides.backfillMissingBaselines ?? (async () => undefined),
-        } as AgentTurnRuntimePort["messageCheckpoint"],
-        modelRequests: {} as AgentTurnRuntimePort["modelRequests"],
-        eventBus: {} as AgentTurnRuntimePort["eventBus"],
+        } as unknown as AgentTurnDeps["messageCheckpoint"],
+        modelRequests: {} as unknown as AgentTurnDeps["modelRequests"],
+        eventBus: {} as unknown as AgentTurnDeps["eventBus"],
         compactionConditionEvaluator:
-            undefined as unknown as AgentTurnRuntimePort["compactionConditionEvaluator"],
-        eventOrchestrator:
-            {} as AgentTurnRuntimePort["eventOrchestrator"],
+            undefined as unknown as AgentTurnDeps["compactionConditionEvaluator"],
         // 统一路径模型（变更点 12）：runtime 端口收敛为单一 vfs() 工厂；
         // stub 给「读不到」的 Err 通道，过滤装配（FilteringVfsService）只包不调。
         vfs: () =>
             ({
                 read: async () => Result.err(new Error("no vfs in stub")),
-            }) as unknown as ReturnType<AgentTurnRuntimePort["vfs"]>,
+            }) as unknown as ReturnType<AgentTurnDeps["vfs"]>,
         workplace: () =>
             ({
                 renderDisplay: async () => Result.ok(""),
@@ -151,7 +152,7 @@ function makeRuntime(overrides: {
                 materializePersistBlock: async () => Result.ok({ workplaceDisplay: "" }),
                 evaluateRuleView:
                     overrides.evaluateRuleView ?? (async () => Result.ok(emptyRuleView())),
-            }) as ReturnType<AgentTurnRuntimePort["workplace"]>,
+            }) as unknown as ReturnType<AgentTurnDeps["workplace"]>,
         sessionKkv: {
             get: async () => null,
             set: async () => undefined,
@@ -159,10 +160,12 @@ function makeRuntime(overrides: {
             clearDomain: async () => undefined,
             clearSession: async () => undefined,
             listKeys: overrides.listKeys ?? (async () => []),
+        
+            getMany: async () => new Map<string, string>(),
         },
         sessions: {
             getSessionAgentConfig: async () => Result.ok({ mode: "follow" }),
-        } as AgentTurnRuntimePort["sessions"],
+        } as unknown as AgentTurnDeps["sessions"],
     };
 }
 
@@ -170,8 +173,7 @@ describe("runAgentTurn", () => {
     it("returns AGENT_MESSAGE_EMPTY when input is empty and resume is not allowed", async () => {
         await rejectsErr(
             () =>
-                AgentTurnService.run(
-                    makeRuntime({}),
+                createTurnService(makeRuntime({})).run(
                     { projectId: "p", sessionId: "s" },
                     "",
                 ),
@@ -197,8 +199,7 @@ describe("runAgentTurn", () => {
             },
         });
         try {
-            unwrap(await AgentTurnService.run(
-                runtime,
+            unwrap(await createTurnService(runtime).run(
                 { projectId: "p", sessionId: "s" },
                 "",
                 { allowResumeWithoutInput: true },
@@ -220,12 +221,11 @@ describe("runAgentTurn", () => {
     it("returns AGENT_MESSAGE_EMPTY on empty resume when last message is not user", async () => {
         await rejectsErr(
             () =>
-                AgentTurnService.run(
-                    makeRuntime({
+                createTurnService(makeRuntime({
                         listBySessionTail: async () => [
                             { role: "assistant", content: { blocks: [] } },
                         ],
-                    }),
+                    })).run(
                     { projectId: "p", sessionId: "s" },
                     "",
                     { allowResumeWithoutInput: true },
@@ -250,8 +250,7 @@ describe("runAgentTurn", () => {
             },
         });
         try {
-            unwrap(await AgentTurnService.run(
-                runtime,
+            unwrap(await createTurnService(runtime).run(
                 { projectId: "p", sessionId: "s" },
                 "请看 @notes/a.md",
             ));
@@ -278,8 +277,7 @@ describe("runAgentTurn", () => {
             },
         });
         try {
-            unwrap(await AgentTurnService.run(
-                runtime,
+            unwrap(await createTurnService(runtime).run(
                 { projectId: "p", sessionId: "s" },
                 "再提 @notes/a.md",
                 {
@@ -327,7 +325,7 @@ describe("runAgentTurn", () => {
             { start: 13, end: 18 },
         ];
         try {
-            unwrap(await AgentTurnService.run(runtime, { projectId: "p", sessionId: "s" }, text, {
+            unwrap(await createTurnService(runtime).run( { projectId: "p", sessionId: "s" }, text, {
                 attachments: scanComposerRanges(text, ranges),
                 excludedScanRanges: ranges,
             }));
@@ -371,7 +369,7 @@ describe("runAgentTurn", () => {
             { start: 10, end: 13 },
         ];
         try {
-            unwrap(await AgentTurnService.run(runtime, { projectId: "p", sessionId: "s" }, text, {
+            unwrap(await createTurnService(runtime).run( { projectId: "p", sessionId: "s" }, text, {
                 attachments: scanComposerRanges(text, ranges),
                 excludedScanRanges: ranges,
             }));
@@ -404,7 +402,7 @@ describe("runAgentTurn", () => {
             },
         });
         try {
-            unwrap(await AgentTurnService.run(runtime, { projectId: "p", sessionId: "s" }, "", {
+            unwrap(await createTurnService(runtime).run( { projectId: "p", sessionId: "s" }, "", {
                 attachments: [
                     {
                         name: "a.md",
@@ -445,7 +443,7 @@ describe("runAgentTurn", () => {
             },
         });
         try {
-            unwrap(await AgentTurnService.run(runtime, { projectId: "p", sessionId: "s" }, "", {
+            unwrap(await createTurnService(runtime).run( { projectId: "p", sessionId: "s" }, "", {
                 attachments: [
                     {
                         name: "preview-wp",
@@ -511,7 +509,7 @@ describe("runAgentTurn", () => {
         });
         await rejectsErr(
             () =>
-                AgentTurnService.run(runtime, { projectId: "p", sessionId: "s" }, ""),
+                createTurnService(runtime).run( { projectId: "p", sessionId: "s" }, ""),
             (err: unknown) => {
                 assert.ok(AppErrorOps.is(err, "AGENT_MESSAGE_EMPTY"));
                 assert.equal(renderError(err), "消息不能为空");
@@ -548,7 +546,7 @@ describe("runAgentTurn", () => {
             },
         });
         await rejectsErr(
-            () => AgentTurnService.run(runtime, { projectId: "p", sessionId: "s" }, ""),
+            () => createTurnService(runtime).run( { projectId: "p", sessionId: "s" }, ""),
             (err: unknown) => {
                 assert.ok(AppErrorOps.is(err, "AGENT_MESSAGE_EMPTY"));
                 assert.equal(renderError(err), "消息不能为空");
@@ -581,7 +579,7 @@ describe("runAgentTurn", () => {
         });
         await rejectsErr(
             () =>
-                AgentTurnService.run(runtime, { projectId: "p", sessionId: "s" }, ""),
+                createTurnService(runtime).run( { projectId: "p", sessionId: "s" }, ""),
             (err: unknown) => {
                 assert.ok(AppErrorOps.is(err, "AGENT_MESSAGE_EMPTY"));
                 assert.equal(renderError(err), "消息不能为空");
@@ -609,8 +607,7 @@ describe("runAgentTurn", () => {
             },
         });
         try {
-            unwrap(await AgentTurnService.run(
-                runtime,
+            unwrap(await createTurnService(runtime).run(
                 { projectId: "p", sessionId: "s" },
                 "只是一条纯文本消息",
             ));
@@ -642,8 +639,7 @@ describe("runAgentTurn", () => {
         // 落 INFRA_ROLLBACK_DEGRADED（rootCause 挂 cause、回滚清单进 details）——
         // 恰好顺带钉住「回滚损坏优先上报」的分级语义。
         const rD = unwrapErr(
-            await AgentTurnService.run(
-                runtime,
+            await createTurnService(runtime).run(
                 { projectId: "p", sessionId: "s" },
                 "纯文本消息",
             ),
@@ -679,8 +675,7 @@ describe("runAgentTurn", () => {
         });
         // error-matrix-final R1：未知异常转 INFRA_UNEXPECTED_ERROR（cause 透传），不再 reject。
         const rC = unwrapErr(
-            await AgentTurnService.run(
-                runtime,
+            await createTurnService(runtime).run(
                 { projectId: "p", sessionId: "s" },
                 "会触发 capture 失败的消息",
             ),
@@ -710,8 +705,7 @@ describe("runAgentTurn", () => {
             },
         });
         try {
-            unwrap(await AgentTurnService.run(
-                runtime,
+            unwrap(await createTurnService(runtime).run(
                 { projectId: "p", sessionId: "s" },
                 "继续聊天",
             ));
@@ -737,8 +731,7 @@ describe("runAgentTurn", () => {
         });
         for (let round = 0; round < 2; round++) {
             try {
-                unwrap(await AgentTurnService.run(
-                    runtime,
+                unwrap(await createTurnService(runtime).run(
                     { projectId: "p", sessionId: "s" },
                     `第 ${round + 1} 轮消息`,
                 ));

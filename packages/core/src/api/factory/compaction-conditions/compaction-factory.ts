@@ -27,8 +27,8 @@ interface CreateCompactionConditionEvaluatorDeps {
 
 export const CompactionFactory = {
     /** Creates {@link DefaultCompactionConditionsStore} on KKV module `nm-compaction-conditions`. */
-    createConditionsStore(conn: TdbcConnection): CompactionConditionsStore {
-        return new DefaultCompactionConditionsStore(createKkvService(conn));
+    createConditionsStore({ conn }: { readonly conn: TdbcConnection }): CompactionConditionsStore {
+        return new DefaultCompactionConditionsStore(createKkvService({ conn }));
     },
 
     /** Factory for compaction condition evaluation (OR triggers). */

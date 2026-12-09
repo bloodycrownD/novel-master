@@ -56,7 +56,7 @@ describe("rollback chain probe (T-R0)", () => {
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("tail")));
 
         const collector = collectProbe();
-        const rollback = MessageCheckpointFactory.createRollback(ctx.conn, collector.options);
+        const rollback = MessageCheckpointFactory.createRollback({ conn: ctx.conn }, collector.options);
         await rollback.rollbackToMessage(session.id, project.id, assistant1.id);
 
         const labels = collector.labels();
@@ -110,7 +110,7 @@ describe("rollback chain probe (T-R0)", () => {
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("c")));
 
         // 不传 options（desktop/cli 形态）——不应抛错、行为与既有一致。
-        const rollback = MessageCheckpointFactory.createRollback(ctx.conn);
+        const rollback = MessageCheckpointFactory.createRollback({ conn: ctx.conn });
         await rollback.rollbackToMessage(session.id, project.id, assistant1.id, {
             skipVfsReconcile: true,
         });

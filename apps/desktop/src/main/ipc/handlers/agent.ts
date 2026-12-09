@@ -253,7 +253,7 @@ export const Agent = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const saved = await rt.providerModels.assertSavedModelUuid(req.savedModelId, rt.savedModelRepo);
+            const saved = await rt.providerModels.assertSavedModelUuid(req.savedModelId);
             if (!saved.ok) return Result.err(saved.error);
             // 接口层兜底（模型开关 spec §5.3）：已关闭的模型不允许被设为默认——正常 UI 到不了这里。
             if (!saved.value.enabled) {

@@ -11,9 +11,10 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  BackfillBaselineCheckpoints, type BackfillShortCircuitDecision  } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
+import {  createBackfillBaselineOps, type BackfillShortCircuitDecision  } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import type { MessageRepository } from "@/internal/domain/repo/chat/port/message.port.js";
 import type { MessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/port/message-checkpoint.port.js";
+import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import type { SessionKkvRepository } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { SessionKkvEntry } from "@/internal/domain/model/session-kkv/session-kkv-entry.js";
 import {  BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR  } from "@/api/model/session-kkv/session-kkv-domains.js";
@@ -92,15 +93,11 @@ function makeDecideHarness(options: {
 }
 
 async function decide(h: DecideHarness): Promise<BackfillShortCircuitDecision> {
-    return BackfillBaselineCheckpoints.decideShortCircuit({
-        sessionKkv: h.sessionKkv,
-        messageRepo: h.messageRepo,
-        checkpointRepo: h.checkpointRepo,
-        sessionId: "s-decide",
-    });
+    // decide 不消费 entryRepo，给个空壳满足 deps 形状即可。
+    return createBackfillBaselineOps({ entryRepo: {} as VfsEntryRepository, messageRepo: h.messageRepo, checkpointRepo: h.checkpointRepo, sessionKkv: h.sessionKkv, projectId: "p-decide", sessionId: "s-decide" }).decideShortCircuit();
 }
 
-describe("BackfillBaselineCheckpoints.decideShortCircuit（决策矩阵）", () => {
+describe("createBackfillBaselineOps.decideShortCircuit（决策矩阵）", () => {
     it("游标缺失（未扫过/矛盾态）→ 回退全量", async () => {
         const h = makeDecideHarness({ cursorValue: null, count: 3 });
         const d = await decide(h);

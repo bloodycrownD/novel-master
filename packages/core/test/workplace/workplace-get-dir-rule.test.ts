@@ -11,7 +11,7 @@ describe("worktree getDirRule", () => {
     it("returns undefined when no rule exists and persisted fields when set", async () => {
         const ctx = getNovelMasterTestContext();
         const root = `/projects/gdr-${testIsolationSuffix()}/workplace`;
-        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+        const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
         const dirPath = `${root}/my-dir`;
 
         assert.equal(unwrap(await wt.getDirRule(dirPath)), undefined);

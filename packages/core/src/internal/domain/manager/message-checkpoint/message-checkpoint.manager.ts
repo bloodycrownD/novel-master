@@ -5,7 +5,7 @@
  */
 
 import { CheckpointCapture } from "@/internal/domain/manager/message-checkpoint/checkpoint-capture.manager.js";
-import { BackfillRunner } from "@/internal/domain/manager/message-checkpoint/backfill-runner.manager.js";
+import { createBackfillRunnerOps, type BackfillRunnerOps } from "@/internal/domain/manager/message-checkpoint/backfill-runner.manager.js";
 import { createCheckpointRepoDeps } from "@/internal/domain/manager/message-checkpoint/checkpoint-repo-deps.manager.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import type { AbortScope } from "@/api/model/abort/abort-scope.js";
@@ -20,7 +20,11 @@ interface MessageCheckpointServiceDeps {
  * Scans session files and writes a checkpoint tree (files only, no empty dirs).
  */
 export class DefaultMessageCheckpointService {
-    constructor(private readonly deps: MessageCheckpointServiceDeps) {}
+    private readonly backfillOps: BackfillRunnerOps;
+
+    constructor(private readonly deps: MessageCheckpointServiceDeps) {
+        this.backfillOps = createBackfillRunnerOps(deps);
+    }
 
     /**
    * capture 事务（扫描持锁 + 建点）在 {@link CheckpointCapture.captureInTransaction}。
@@ -35,12 +39,12 @@ export class DefaultMessageCheckpointService {
 
     /**
    * backfill 三段式（段 0 短路判定 + 段 1 定位空窗 + 段 2 短事务补写）在
-   * {@link BackfillRunner.run}。
+   * {@link BackfillRunnerOps.run}。
    *
    * nm-style: keep-public — MessageCheckpointService 端口方法；run-agent-turn 发送编排单点消费。
    */
     async backfillMissingBaselines(sessionId: string, projectId: string, scope?: AbortScope): Promise<void> {
-        await BackfillRunner.run({ conn: this.deps.conn }, { sessionId, projectId, scope });
+        await this.backfillOps.run({ sessionId, projectId, scope });
     }
 
     /**

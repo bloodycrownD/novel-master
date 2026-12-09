@@ -86,14 +86,14 @@ describe("push-session-workspace（session → project 整树推送）", () => {
         const sessionRoot = `/projects/${project.id}/sessions/${session.id}/workplace`;
         // create 之后才在 project 侧设独有规则（create 时会把 project 规则镜像进
         // session，放在 create 前就不再是「project 独有」了）。
-        const pwt = WorkplaceServiceFactory.create(ctx.conn, projectRoot);
+        const pwt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: projectRoot});
         unwrap(await pwt.setDirRule({ dirPath: projectRoot, ruleEnabled: true, headCount: 3 }));
         unwrap(await pwt.setFileRule({ path: `${projectRoot}/b.md`, inclusionMode: "hide" }));
 
         // session 侧规则：根 headCount=5 + /c.md show
         const svfs = ctx.sessionVfs(project.id, session.id);
         unwrap(await svfs.write(`${sessionRoot}/c.md`, `C-${suffix}`));
-        const swt = WorkplaceServiceFactory.create(ctx.conn, sessionRoot);
+        const swt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: sessionRoot});
         unwrap(await swt.setDirRule({ dirPath: sessionRoot, ruleEnabled: true, headCount: 5 }));
         unwrap(await swt.setFileRule({ path: `${sessionRoot}/c.md`, inclusionMode: "show" }));
 

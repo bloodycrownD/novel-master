@@ -45,10 +45,13 @@ function fakeModel(id: string, enabled: boolean) {
     };
 }
 
+/** 替身 rt 的最小形状标注：providerModels 替身按真实形态转调 rt.savedModelRepo（overrides 可整体换掉它）。 */
+type RuntimeStub = { savedModelRepo: { findById: (id: string) => Promise<Result<SavedModel | null, AppError>> } } & Record<string, unknown>;
+
 /** 主进程 handler 直调的最小 runtime 替身（只实现在本测试会被触到的方法）。 */
 function installRuntime(overrides: Record<string, unknown> = {}) {
     const calls = { setCurrentModelId: [] as string[], setEnabled: [] as Array<{ savedModelId: string; enabled: boolean }>, selectableList: 0, savedList: 0 };
-    const rt = {
+    const rt: RuntimeStub = {
         state: {
             getCurrentModelId: async () => Result.ok<string | null>(null),
             setCurrentModelId: async (id: string) => {
@@ -74,12 +77,9 @@ function installRuntime(overrides: Record<string, unknown> = {}) {
                 calls.setEnabled.push({ savedModelId, enabled });
                 return Result.ok(fakeModel(savedModelId, enabled));
             },
-            // 端口方法转调（provider-model.port）：handler 经 rt.providerModels.assertSavedModelUuid
-            // 做 UUID/存在性校验，替身按真实形态转调它传入的 repo 的 findById。
-            assertSavedModelUuid: async (
-                savedModelId: string,
-                savedModels: { findById: (id: string) => Promise<Result<SavedModel | null, AppError>> },
-            ) => savedModels.findById(savedModelId),
+            // 端口方法（provider-model.port）：真实实现 SavedModelUuid.assert 用自持仓储校验 UUID 与
+            // DB 行存在；替身按真实形态转调 rt.savedModelRepo.findById，overrides 换 repo 即换校验结果。
+            assertSavedModelUuid: async (savedModelId: string) => rt.savedModelRepo.findById(savedModelId),
         },
         savedModelRepo: {
             findById: async () => Result.ok(null),

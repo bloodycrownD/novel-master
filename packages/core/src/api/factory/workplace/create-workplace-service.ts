@@ -23,14 +23,14 @@ export const WorkplaceServiceFactory = {
    * workplace.service.ts 门面头注释）；`WorkplaceManager` 可结构化赋给
    * `WorkplaceService`，三端 runtime 零改动。
    *
-   * @param conn - Open connection after {@link NovelMasterBootstrap.init}
-   * @param rootPath - 工作区根绝对路径（如 `/workplace`、`/projects/{pid}/workplace`、
+   * @param deps.conn - Open connection after {@link NovelMasterBootstrap.init}
+   * @param deps.rootPath - 工作区根绝对路径（如 `/workplace`、`/projects/{pid}/workplace`、
    *   `/projects/{pid}/sessions/{sid}/workplace`）
    */
-    create(conn: TdbcConnection, rootPath: string): WorkplaceManager {
+    create({ conn, rootPath }: { readonly conn: TdbcConnection; readonly rootPath: string }): WorkplaceManager {
         // smart 规则装配统一走 SmartSortRuleService.listCompiledRules（core/C-2），
         // 与管理页/CLI 同源，消除工厂内联「listOrdered→filter→compile」平行实现。
-        const smartSortRuleService = SmartSortRuleServiceFactory.create(conn);
+        const smartSortRuleService = SmartSortRuleServiceFactory.create({ conn });
         return new WorkplaceManager({
             conn,
             rootPath,

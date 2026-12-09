@@ -60,7 +60,7 @@ describe("TruncateTail.truncate", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sessionKkv = SessionKkvServiceFactory.create(ctx.conn);
+        const sessionKkv = SessionKkvServiceFactory.create({ conn: ctx.conn });
         await sessionKkv.set(
             session.id,
             SESSION_KKV_DOMAIN_USER_VFS_PENDING,
@@ -123,7 +123,7 @@ describe("TruncateTail.truncate", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sessionKkv = SessionKkvServiceFactory.create(ctx.conn);
+        const sessionKkv = SessionKkvServiceFactory.create({ conn: ctx.conn });
         const pendingJson = "[]";
         await sessionKkv.set(
             session.id,

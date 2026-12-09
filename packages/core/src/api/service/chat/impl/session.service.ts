@@ -20,7 +20,7 @@ import type { SessionService } from "../port/session.port.js";
  * Session service facade; `create` copies project template into session VFS.
  */
 export class DefaultSessionService implements SessionService {
-    private readonly manager: DefaultSessionManager;
+    private readonly manager: SessionService;
 
     constructor(deps: SessionManagerDeps) {
         this.manager = new DefaultSessionManager(deps);

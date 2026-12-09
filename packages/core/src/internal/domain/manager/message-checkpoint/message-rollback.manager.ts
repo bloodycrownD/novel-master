@@ -2,19 +2,15 @@
  * Default {@link MessageRollbackService} implementation.
  *
  * 回滚状态机本体（plan 解析、乐观锁重试循环、事务内 VFS reconcile + tail 截断）
- * 在 {@link RollbackFlow.toMessage}；本类只注入事务内 VFS 装配（revision-aware
+ * 在 {@link RollbackFlowOps.toMessage}；本类只注入事务内 VFS 装配（revision-aware
  * 包装，service 层的写路径权威）并收口提交后的失效挂点与清理安排。
  *
  * @module domain/manager/message-checkpoint/message-rollback
  */
 
-import { RollbackFlow, type RollbackOptions, type RollbackProbe } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
-import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
-import type { CheckpointRepoDeps } from "@/internal/domain/manager/message-checkpoint/checkpoint-repo-deps.manager.js";
-import type { MessageRepository } from "@/internal/domain/repo/chat/port/message.port.js";
+import { createRollbackFlowOps, type RollbackFlowDeps, type RollbackFlowOps, type RollbackOptions, type RollbackProbe } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { createSessionKkvService } from "@/internal/domain/repo/session-kkv/create-session-kkv-service.js";
@@ -37,38 +33,26 @@ export interface MessageRollbackServiceOptions {
     readonly yieldFn?: () => Promise<void>;
 }
 
-/** Dependencies for {@link DefaultMessageRollbackService}（共享仓储底座 + 消息仓储 + 连接）。 */
-interface MessageRollbackServiceDeps extends CheckpointRepoDeps {
-    readonly conn: TdbcConnection;
-    readonly messageRepo: MessageRepository;
-    /**
-   * 回滚链分段打点探针：未注入（默认）时
-   * 所有探针点零开销；注入方负责 __DEV__ 门控（见 RollbackProbe 注释）。
-   */
-    readonly probe?: RollbackProbe;
-    /**
-     * 事务内 VFS 服务的装配接缝：reconcile 的删除/恢复要发 `source='rollback'`
-     * 的墓碑版本行，写路径权威在 service 层的 revision-aware 包装（它实现
-     * {@link VfsService} 端口）。manager 不装配 service 实现，由调用方注入
-     * `(tx) => RevisionAwareVfsService` 形状的工厂。
-     */
-    readonly createVfs: (tx: TdbcConnection) => VfsService;
-}
-
 /**
  * Forward-restores the workspace to an anchor checkpoint tree and truncates tail state.
  */
 export class DefaultMessageRollbackService {
-    constructor(private readonly deps: MessageRollbackServiceDeps) {}
+    private readonly rollbackOps: RollbackFlowOps;
+
+    /** deps 形状即 {@link RollbackFlowDeps}——与回滚 ops 工厂共用一份依赖契约（规格 §8.2 B10）。 */
+    constructor(private readonly deps: RollbackFlowDeps) {
+        this.rollbackOps = createRollbackFlowOps(deps);
+    }
 
     async rollbackToMessage(sessionId: string, projectId: string, anchorMessageId: string, options?: RollbackOptions): Promise<Result<void, AppError>> {
         // 回滚选项互斥（跳过 VFS reconcile 与缺失回补同开没有合法语义）：入参校验失败走返回值（错误通道迁移五期）。
         if (options?.skipVfsReconcile && options?.revisionHeadBackfill) {
             return Result.err(new AppError("SESSION_FS_INVALID_ROLLBACK_OPTIONS", { descriptor: { key: "error.session_fs.invalid_rollback_options" } }));
         }
-        // 重试循环 + 事务体在 RollbackFlow；事务内 VFS 用 revision-aware 包装装配
-        //（source='rollback'：墓碑删除的版本行来源标记），工厂在事务回调内以 tx 现造。
-        const rolled = await RollbackFlow.toMessage(this.deps, { sessionId, projectId, anchorMessageId, options });
+        // 重试循环 + 事务体在 RollbackFlowOps（构造体绑定的 ops）；事务内 VFS 用
+        // revision-aware 包装装配（source='rollback'：墓碑删除的版本行来源标记），
+        // 工厂在事务回调内以 tx 现造。
+        const rolled = await this.rollbackOps.toMessage({ sessionId, projectId, anchorMessageId, options });
         if (!rolled.ok) return Result.err(rolled.error);
 
         // 回滚成功后可见 prompt 变了：API 占用双删（进程内热层 + session KKV

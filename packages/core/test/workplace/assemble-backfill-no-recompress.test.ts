@@ -73,7 +73,7 @@ describe("file_cache 免重压缩（后台化后仍生效）", () => {
     it("T-BF3b blob 已在库：set 侧 hash 比对命中，不再调用压缩", async () => {
         const ctx = await openNovelMasterTestConnection();
         try {
-            const sk = SessionKkvServiceFactory.create(ctx.conn);
+            const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
             const sid = `bf3b-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
             const value = RuleSnapshotCodec.serializeFileCachePayload({ body: `bf3b-body-${sid}`, mtimeMs: 1 });
 
@@ -106,12 +106,12 @@ describe("file_cache 免重压缩（后台化后仍生效）", () => {
         try {
             const project = unwrap(await ctx.projects.create(`P-bf3c-${Date.now()}`));
             const session = unwrap(await ctx.sessions.create(project.id));
-            const sk = SessionKkvServiceFactory.create(ctx.conn);
+            const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
             const vfs = ctx.sessionVfs(project.id, session.id);
             const body = `bf3c-unique-${Math.random().toString(36).slice(2, 10)}`;
             const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
             await vfs.write(`${root}/bf3c.md`, body);
-            const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+            const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
             await wt.setFileRule({ path: `${root}/bf3c.md`, inclusionMode: "show" });
             const scope = session.id;
             const deps = { sessionKkv: sk, workplace: wt, vfs, layout: { workplace: "【done】" } };

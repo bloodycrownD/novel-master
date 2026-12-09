@@ -5,6 +5,10 @@
  * 「entry 尚在」的 checkpoint 时按路径原位重建 entry 行，使历史版本重新可挂 live
  * head——统一路径模型下恢复一律按路径进行，恢复链按路径定位目标。
  *
+ * revive 的 deps+params 元组收成 {@link createReviveDeletedEntryOps} 的 deps 绑死
+ * 对象，调用点只传 params（§8.2 B8-9 B 组总纲 ③）；deps 类型真源在 manager 层
+ * （restore-path-model），生产消费方 createRestorePathOps 的 entry 缺失分支现建。
+ *
  * 领域失败（revision / 正文 / blob 缺失）一律返回 `Result`，不在函数体内
  * throw；`VfsRestorePort` 的异常按 phase 1 端口约定原样透传。
  *
@@ -19,16 +23,17 @@ import { Result } from "@/api/common/errors/either.js";
 import { DirectoryChain } from "./ensure-directory-chain.manager.js";
 import type { RestorePathDeps, RestorePathError, RestorePathOutcome, RestorePathParams } from "./restore-path-model.manager.js";
 
-/** `DeletedEntry.revive` 依赖：restore 底座里 revive 必需的三项 + 必填 entryRepo。 */
-export type ReviveDeletedEntryDeps = Pick<RestorePathDeps, "vfs" | "revisionRepo" | "contentStore"> & {
+/** {@link createReviveDeletedEntryOps} 依赖：restore 底座里 revive 必需的三项 + 必填 entryRepo。 */
+type ReviveDeletedEntryDeps = Pick<RestorePathDeps, "vfs" | "revisionRepo" | "contentStore"> & {
     readonly entryRepo: VfsEntryRepository;
 };
 
-/** `DeletedEntry.revive` 定位参数：恢复一律按路径（统一路径 + 全局发号，checkpoint
+/** revive 定位参数：恢复一律按路径（统一路径 + 全局发号，checkpoint
  * 记录不再带 entryId）。 */
-export type ReviveDeletedEntryParams = Pick<RestorePathParams, "logicalPath" | "version">;
+type ReviveDeletedEntryParams = Pick<RestorePathParams, "logicalPath" | "version">;
 
-export const DeletedEntry = {
+/** deps 绑死后的复活 ops（规格 §8.2 B8-9：元组收闭包、调用点只传 params）。 */
+export interface ReviveDeletedEntryOps {
     /**
    * 按路径复活已删 entry 并把 live head 拨回目标 version。
    *
@@ -43,62 +48,71 @@ export const DeletedEntry = {
    * @remarks 占用探测直查 DB（不信 prefetch）：复活场景的路径本就不在 live heads
    *          快照内；直查还能兜住快照过时的边界。
    */
-    async revive(deps: ReviveDeletedEntryDeps, params: ReviveDeletedEntryParams): Promise<Result<RestorePathOutcome, RestorePathError>> {
-        const { vfs, entryRepo, revisionRepo, contentStore } = deps;
-        const { logicalPath, version } = params;
+    revive(params: ReviveDeletedEntryParams): Promise<Result<RestorePathOutcome, RestorePathError>>;
+}
 
-        const meta = await revisionRepo.findMetaByPathAndVersion(logicalPath, version);
-        if (meta == null) {
-            // revision 真缺（非 entry 缺）：维持降级语义。
-            return Result.err(new AppError("SESSION_FS_RESTORE_REVISION_MISSING", { descriptor: { key: "error.session_fs.restore_revision_missing", params: { logical_path: logicalPath, revision_version: version } }, logicalPath, revisionVersion: version }));
-        }
-        if (meta.status === "deleted") {
-            // 防御：checkpoint 只 capture live head，正常不指向 deleted 态；
-            // revisionHeadBackfill 对 entry 已删场景回补的 deleted 墓碑会落到这里——
-            // 目标即删除态，路径上不留文件。
-            const removed = await vfs.delete(logicalPath);
-            if (!removed.ok && !AppErrorOps.is(removed.error, "VFS_NOT_FOUND")) {
-                return Result.err(removed.error);
+// nm-style: keep-public — 回滚族 ops 工厂（元组收闭包），实现体不能内联进调用方。
+// nm-style: keep-bare — 规格 §8.2 B8-9 指名的回滚族 ops 工厂，与 createBackfillRunnerOps / createMessageForkOps 同款裸函数形态；生产消费方 createRestorePathOps 的 entry 缺失分支现建。
+/** 构造复活 ops：restore 底座元组闭包绑死，调用点只传 params。 */
+export function createReviveDeletedEntryOps(deps: ReviveDeletedEntryDeps): ReviveDeletedEntryOps {
+    const { vfs, entryRepo, revisionRepo, contentStore } = deps;
+    return {
+        async revive(params) {
+            const { logicalPath, version } = params;
+
+            const meta = await revisionRepo.findMetaByPathAndVersion(logicalPath, version);
+            if (meta == null) {
+                // revision 真缺（非 entry 缺）：维持降级语义。
+                return Result.err(new AppError("SESSION_FS_RESTORE_REVISION_MISSING", { descriptor: { key: "error.session_fs.restore_revision_missing", params: { logical_path: logicalPath, revision_version: version } }, logicalPath, revisionVersion: version }));
             }
-            return Result.ok("deleted");
-        }
-
-        const rev = await revisionRepo.findByPathAndVersion(logicalPath, version);
-        if (!rev.ok) return Result.err(rev.error);
-        if (rev.value == null || rev.value.content == null) {
-            // 与 RestorePath.restoreToRevision 正常分支同口径：active 行无正文无法恢复。
-            return Result.err(new AppError("SESSION_FS_RESTORE_REVISION_MISSING", { descriptor: { key: "error.session_fs.restore_revision_missing", params: { logical_path: logicalPath, revision_version: version } }, logicalPath, revisionVersion: version }));
-        }
-
-        // 路径被新 entry 占用（删除后同路径重建）：先墓碑删掉新 entry。
-        // 语义口径「回滚后工作区正文 = 目标检查点完成态」——旧内容回来、tail 期
-        // 新建的同路径文件被回退；新 entry 的 revision 历史保留在其 entryId 下。
-        const occupied = await entryRepo.findByPath(logicalPath);
-        if (!occupied.ok) return Result.err(occupied.error);
-        if (occupied.value != null) {
-            const removed = await vfs.delete(logicalPath);
-            if (!removed.ok && !AppErrorOps.is(removed.error, "VFS_NOT_FOUND")) {
-                return Result.err(removed.error);
+            if (meta.status === "deleted") {
+                // 防御：checkpoint 只 capture live head，正常不指向 deleted 态；
+                // revisionHeadBackfill 对 entry 已删场景回补的 deleted 墓碑会落到这里——
+                // 目标即删除态，路径上不留文件。
+                const removed = await vfs.delete(logicalPath);
+                if (!removed.ok && !AppErrorOps.is(removed.error, "VFS_NOT_FOUND")) {
+                    return Result.err(removed.error);
+                }
+                return Result.ok("deleted");
             }
-        }
 
-        // put 幂等：blob 正常由 revision 触发器维护在位，这里确保复活 entry 的
-        // content_hash 有 blob 可解，并回取权威 hash（对齐 resetHeadToVersion）。
-        const contentHash = contentStore ? await contentStore.put(rev.value.content) : meta.contentHash;
-        if (contentHash == null || contentHash.length === 0) {
-            return Result.err(new AppError("SESSION_FS_RESTORE_REVISION_MISSING", { descriptor: { key: "error.session_fs.restore_revision_missing", params: { logical_path: logicalPath, revision_version: version } }, logicalPath, revisionVersion: version }));
-        }
+            const rev = await revisionRepo.findByPathAndVersion(logicalPath, version);
+            if (!rev.ok) return Result.err(rev.error);
+            if (rev.value == null || rev.value.content == null) {
+                // 与 restoreToRevision 正常分支同口径：active 行无正文无法恢复。
+                return Result.err(new AppError("SESSION_FS_RESTORE_REVISION_MISSING", { descriptor: { key: "error.session_fs.restore_revision_missing", params: { logical_path: logicalPath, revision_version: version } }, logicalPath, revisionVersion: version }));
+            }
 
-        const ensured = await DirectoryChain.ensure(vfs, logicalPath);
-        if (!ensured.ok) {
-            return Result.err(ensured.error);
-        }
-        await entryRepo.reviveEntryAtVersion({
-            path: logicalPath,
-            contentHash,
-            headVersion: version,
-            mtimeMs: rev.value.mtimeMs,
-        });
-        return Result.ok("restored");
-    },
-} as const;
+            // 路径被新 entry 占用（删除后同路径重建）：先墓碑删掉新 entry。
+            // 语义口径「回滚后工作区正文 = 目标检查点完成态」——旧内容回来、tail 期
+            // 新建的同路径文件被回退；新 entry 的 revision 历史保留在其 entryId 下。
+            const occupied = await entryRepo.findByPath(logicalPath);
+            if (!occupied.ok) return Result.err(occupied.error);
+            if (occupied.value != null) {
+                const removed = await vfs.delete(logicalPath);
+                if (!removed.ok && !AppErrorOps.is(removed.error, "VFS_NOT_FOUND")) {
+                    return Result.err(removed.error);
+                }
+            }
+
+            // put 幂等：blob 正常由 revision 触发器维护在位，这里确保复活 entry 的
+            // content_hash 有 blob 可解，并回取权威 hash（对齐 resetHeadToVersion）。
+            const contentHash = contentStore ? await contentStore.put(rev.value.content) : meta.contentHash;
+            if (contentHash == null || contentHash.length === 0) {
+                return Result.err(new AppError("SESSION_FS_RESTORE_REVISION_MISSING", { descriptor: { key: "error.session_fs.restore_revision_missing", params: { logical_path: logicalPath, revision_version: version } }, logicalPath, revisionVersion: version }));
+            }
+
+            const ensured = await DirectoryChain.ensure(vfs, logicalPath);
+            if (!ensured.ok) {
+                return Result.err(ensured.error);
+            }
+            await entryRepo.reviveEntryAtVersion({
+                path: logicalPath,
+                contentHash,
+                headVersion: version,
+                mtimeMs: rev.value.mtimeMs,
+            });
+            return Result.ok("restored");
+        },
+    };
+}

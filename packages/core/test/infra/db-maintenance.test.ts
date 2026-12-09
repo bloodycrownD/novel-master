@@ -79,7 +79,7 @@ function pseudoRandomBody(seed: number, chars: number): string {
 
 describe("数据库维护（infra/db-maintenance）", () => {
     it("T-DM1 文件库：写入→删除产生 freelist→maintenance 回收（freelist 归零、体积下降、缓存 GC 生效）", async () => {
-        const sk = SessionKkvServiceFactory.create(conn);
+        const sk = SessionKkvServiceFactory.create({ conn });
         const bulkSession = "dm1-bulk";
         const keepSession = "dm1-keep";
 
@@ -211,7 +211,7 @@ describe("数据库维护（infra/db-maintenance）", () => {
 
         // 制造 freelist：24 份互不相同、且不可压缩的 8KB body（约占 48 页），
         // 写完连 entry 引用行与 blob 行一起删掉。
-        const sk = SessionKkvServiceFactory.create(conn);
+        const sk = SessionKkvServiceFactory.create({ conn });
         const session = "dm4-temp";
         for (let i = 0; i < 24; i++) {
             await sk.set(

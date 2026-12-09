@@ -20,9 +20,9 @@ export const PersistentStateFactory = {
    *
    * @param conn - Open connection after {@link NovelMasterBootstrap.init}
    */
-    create(conn: TdbcConnection): PersistentState {
-        const kkv = createKkvService(conn);
-        const sessionKkv = SessionKkvServiceFactory.create(conn);
+    create({ conn }: { readonly conn: TdbcConnection }): PersistentState {
+        const kkv = createKkvService({ conn });
+        const sessionKkv = SessionKkvServiceFactory.create({ conn });
         return new DefaultPersistentState(kkv, sessionKkv);
     },
 } as const;

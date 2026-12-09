@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import {  AppErrorOps  } from "@/api/common/errors/app-error.js";
-import {  AgentTurnService, type AgentTurnRuntimePort  } from "@/api/service/agent/impl/run-agent-turn.service.js";
+import { createTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
+import {  type AgentTurnDeps  } from "@/api/service/agent/port/agent-turn.port.js";
 import {  userVfsUnifiedToolTurnFlag  } from "@/internal/infra/config/user-vfs-unified-tool-turn.js";
 import {  UserMessageFormatter  } from "@/internal/domain/component/chat/prompt/user-message-formatter.js";
 import {  AttachmentXmlCodec  } from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
@@ -41,7 +42,7 @@ function makeRuntime(overrides: {
     readonly sessionVfs?: () => {
         read: (path: string) => Promise<unknown>;
     };
-}): AgentTurnRuntimePort {
+}): AgentTurnDeps {
     return {
         state: {
             getCurrentAgentId: async () => Result.ok("a1"),
@@ -58,24 +59,22 @@ function makeRuntime(overrides: {
             // 错误通道迁移二期：append/delete 走 Result 通道——override 仍写裸值，这里统一包 Ok。
             append:
                 overrides.append != null
-                    ? (async (...args: Parameters<NonNullable<typeof overrides.append>>) => Result.ok(await overrides.append!(...args))) as AgentTurnRuntimePort["messages"]["append"]
-                    : (async () => Result.ok({ id: "m1", role: "user", content: { blocks: [] } })) as AgentTurnRuntimePort["messages"]["append"],
+                    ? (async (...args: Parameters<NonNullable<typeof overrides.append>>) => Result.ok(await overrides.append!(...args))) as unknown as AgentTurnDeps["messages"]["append"]
+                    : (async () => Result.ok({ id: "m1", role: "user", content: { blocks: [] } })) as unknown as AgentTurnDeps["messages"]["append"],
             delete: (async (...args: Parameters<NonNullable<typeof overrides.delete>>) => {
                 await overrides.delete!(...args);
                 return Result.ok(undefined);
-            }) as AgentTurnRuntimePort["messages"]["delete"],
-        } as AgentTurnRuntimePort["messages"],
+            }) as unknown as AgentTurnDeps["messages"]["delete"],
+        } as unknown as AgentTurnDeps["messages"],
         messageCheckpoint: {
             capture: async () => undefined,
             release: async () => undefined,
             backfillMissingBaselines: async () => undefined,
-        } as AgentTurnRuntimePort["messageCheckpoint"],
-        modelRequests: {} as AgentTurnRuntimePort["modelRequests"],
-        eventBus: {} as AgentTurnRuntimePort["eventBus"],
+        } as unknown as AgentTurnDeps["messageCheckpoint"],
+        modelRequests: {} as unknown as AgentTurnDeps["modelRequests"],
+        eventBus: {} as unknown as AgentTurnDeps["eventBus"],
         compactionConditionEvaluator:
-            undefined as unknown as AgentTurnRuntimePort["compactionConditionEvaluator"],
-        eventOrchestrator:
-            {} as AgentTurnRuntimePort["eventOrchestrator"],
+            undefined as unknown as AgentTurnDeps["compactionConditionEvaluator"],
         // 统一路径模型（变更点 12）：runtime 端口收敛为单一 vfs() 工厂，annotate
         // 行号补算经它 read 草稿 path。默认给「读不到」的 Err 通道
         // （静默跳过行号补算，不阻断 append 编排）。
@@ -88,19 +87,19 @@ function makeRuntime(overrides: {
                 buildListRows: async () => Result.ok([]),
                 materializePersistBlock: async () => Result.ok({ workplaceDisplay: "" }),
                 evaluateRuleView: async () => Result.ok(emptyRuleView()),
-            }) as ReturnType<AgentTurnRuntimePort["workplace"]>,
+            }) as unknown as ReturnType<AgentTurnDeps["workplace"]>,
         sessionKkv: {
             get: async () => null,
             set: async () => undefined,
             listKeys: async () => [],
-        } as AgentTurnRuntimePort["sessionKkv"],
+        } as unknown as AgentTurnDeps["sessionKkv"],
         savedModelRepo: {
             getById: async () => null,
-        } as AgentTurnRuntimePort["savedModelRepo"],
+        } as unknown as AgentTurnDeps["savedModelRepo"],
         sessions: {
             getSessionAgentConfig: async () => Result.ok({ mode: "follow" }),
         },
-    } as AgentTurnRuntimePort;
+    } as unknown as AgentTurnDeps;
 }
 
 describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
@@ -130,8 +129,7 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
         // 改为：mock 到 append 后抛错——实际上 runAgentTurn 会继续 runner。
         // 最小：断言空 content + annotate 不抛「消息不能为空」，且 delete 未调用。
         try {
-            unwrap(await AgentTurnService.run(
-                runtime,
+            unwrap(await createTurnService(runtime).run(
                 { projectId: "p1", sessionId: "s1" },
                 "",
                 {
@@ -173,8 +171,7 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
         });
 
         try {
-            unwrap(await AgentTurnService.run(
-                runtime,
+            unwrap(await createTurnService(runtime).run(
                 { projectId: "p1", sessionId: "s1" },
                 "hello",
                 {
@@ -251,8 +248,7 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
             },
         });
         try {
-            unwrap(await AgentTurnService.run(
-                runtime,
+            unwrap(await createTurnService(runtime).run(
                 { projectId: "p1", sessionId: "s1" },
                 "hello",
                 {
@@ -294,8 +290,7 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
         // 发送门是业务失败：沿 Result.err 交回（AGENT_MESSAGE_EMPTY 自带 code + messageKey）。
         await rejectsErr(
             () =>
-                AgentTurnService.run(
-                    runtime,
+                createTurnService(runtime).run(
                     { projectId: "p1", sessionId: "s1" },
                     "  ",
                     { stream: false },
@@ -362,8 +357,7 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
         });
 
         try {
-            unwrap(await AgentTurnService.run(
-                runtime,
+            unwrap(await createTurnService(runtime).run(
                 { projectId: "p1", sessionId: "s1" },
                 "hi",
                 {
@@ -407,8 +401,7 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
         });
 
         try {
-            unwrap(await AgentTurnService.run(
-                runtime,
+            unwrap(await createTurnService(runtime).run(
                 { projectId: "p1", sessionId: "s1" },
                 "hi",
                 {
@@ -452,8 +445,7 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
         });
 
         try {
-            unwrap(await AgentTurnService.run(
-                runtime,
+            unwrap(await createTurnService(runtime).run(
                 { projectId: "p1", sessionId: "s1" },
                 "hi",
                 {
@@ -494,8 +486,7 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
         });
 
         try {
-            unwrap(await AgentTurnService.run(
-                runtime,
+            unwrap(await createTurnService(runtime).run(
                 { projectId: "p1", sessionId: "s1" },
                 "hi",
                 {

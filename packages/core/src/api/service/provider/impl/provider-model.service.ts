@@ -232,7 +232,7 @@ export class DefaultProviderModelService implements ProviderModelService {
         return TokenCounterMode.resolveForModel(this, savedModelId);
     }
 
-    async assertSavedModelUuid(savedModelId: string, savedModels: SavedModelRepository): Promise<Result<SavedModel, AppError>> {
-        return SavedModelUuid.assert(savedModelId, savedModels);
+    async assertSavedModelUuid(savedModelId: string): Promise<Result<SavedModel, AppError>> {
+        return SavedModelUuid.assert(savedModelId, this.deps.savedModels);
     }
 }

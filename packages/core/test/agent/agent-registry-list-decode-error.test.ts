@@ -15,7 +15,7 @@ novelMasterTestFixture();
 describe("AgentRegistry list 的坏文件降级（原 decode-error 契约翻转）", () => {
     it("坏文件跳过并标 invalid，其余智能体正常", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry(ctx.conn);
+        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
         const vfs = new RevisionAwareVfsService(ctx.conn, new DefaultVfsService(new SqliteVfsEntryRepository(ctx.conn)));
         const goodId = `agent-good-${testIsolationSuffix()}`;
         const brokenId = `agent-broken-${testIsolationSuffix()}`;

@@ -1,17 +1,42 @@
 /**
- * Agent turn 服务端口（layer-exports-plan §4-10 H1）：签名与现
- * AgentTurnService（原 AgentTurnRunner）静态成员逐字一致——apps（mobile
- * agent-run port、desktop agent-run service）经 AgentServiceFactory 取实例
- * 调用；方法体与 runtime 端口字段、事件副作用顺序不动。AgentTurnScope 随
- * 本端口转出（§3.2 agent 行）。
+ * Agent turn 服务端口（layer-exports-plan §4-10 H1；§8.2 C 组改造后形态）：
+ * 服务实例经 `AgentServiceFactory.createTurnService(deps)` 装配（实现为
+ * run-agent-turn.service 的闭包工厂），`run` 不再收运行时——依赖一次性注入，
+ * `AgentTurnDeps` 成员一律端口、核心包接口或 manager 层导出类型（实现类引用
+ * 清零，裁决 4）。apps（mobile agent-run port、desktop agent-run service）经
+ * AgentServiceFactory 取实例调用；AgentTurnScope 与入参选项随本端口转出。
  *
  * @module api/service/agent/port/agent-turn
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
+import type { SimpleEventBus } from "@/api/common/events.js";
+import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
-import type { AgentTurnRuntimePort, RunAgentTurnOptions } from "../impl/run-agent-turn.service.js";
+import type { AbortScope } from "@/api/model/abort/abort-scope.js";
+import type { AgentAbortRegistry } from "@/api/model/abort/agent-abort-registry.js";
+import type { SearchConfigStore } from "@/api/model/search/search-config-store.js";
+import type { ChatSession } from "@/api/model/chat/session.js";
+import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
+import type { ComposerDraftTokenRange } from "@/api/model/chat/composer-draft.schema.js";
+import type { SendAnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
+import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
+import type { AgentRegistryService } from "./agent-registry.port.js";
+import type { AgentRunDeps } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
+import type { AgentRunnerMessages, AgentRunnerSkills } from "@/internal/domain/manager/agent/agent-runner.manager.js";
+import type { ChatAgentSessionMessages } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
+import type { AgentStreamRegistry } from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
+import type { LlmStreamEvent } from "@/internal/domain/model/llm/llm-protocol-types.js";
+import type { ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
+import type { LlmChatResult } from "@/internal/domain/model/llm/llm-protocol-types.js";
+import type { McpConnectionManager } from "@/internal/domain/repo/mcp/port/mcp-connection.port.js";
+import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
+import type { ProviderRepository } from "@/internal/domain/repo/provider/port/provider.port.js";
+import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
+import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
+import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
+import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
 
 /** 一次 agent 对话回合的定位（项目 + 会话）。 */
 export interface AgentTurnScope {
@@ -19,17 +44,208 @@ export interface AgentTurnScope {
     readonly sessionId: string;
 }
 
-/** Agent turn 服务（App 发送编排入口；实现即 run-agent-turn.service 本体）。 */
+/** {@link RunAgentTurnOptions.onAfterResolveModel} 的解析上下文快照。 */
+export interface RunAgentTurnAfterResolveContext {
+    readonly scope: AgentTurnScope;
+    readonly definition: AgentDefinition;
+    readonly savedModelId: string;
+    readonly workspaceModelId: string;
+    readonly stream: boolean;
+}
+
+export interface RunAgentTurnOptions {
+    readonly stream?: boolean;
+    /**
+     * 空 content 续跑且末条为 user（含 App Composer 空发）。
+     * 跳过「content 非空」校验；不 append user。
+     * workplace 已不再走附件通道，故无 workplace 差集概念；该能力仅为三端共用的空续跑兼容。
+     *
+     * 三端共用（mobile/desktop/CLI）的空续跑能力，保留不动。
+     */
+    readonly allowResumeWithoutInput?: boolean;
+    /**
+     * 调用方的取消作用域：作为本 run 根 scope 的 parent 级联。
+     *
+     * 取消不是错误（`checkpoint()` 返回 `Interrupt | null`）；不传视为不可取消。
+     */
+    readonly scope?: AbortScope;
+    /** CLI stdout 流式回调；App 经 eventBus，通常不传。 */
+    readonly onStream?: (event: LlmStreamEvent) => void;
+    /**
+     * Composer 显式附件；**仅** `source===attach` 生效。
+     * 误传的 `user_ops` 预览一律丢弃（filter 保留拦截）；`@` 扫描由 Core 合并。
+     * workplace 为历史只读兼容，新数据不再产生。
+     *
+     * **D9**：发送侧按确认胶囊区间预扫出的附件也经这里进入——合并时位于
+     * existing 位（`mergeAttachmentsWithScannedAtPaths` 已有优先），优先于
+     * {@link RunAgentTurnOptions.excludedScanRanges} 掩码后的全量扫描结果。
+     */
+    readonly attachments?: readonly MessageAttachment[];
+    /**
+     * Composer 确认胶囊区间（`[start, end)`，相对正文；D9 发送链区间感知）。
+     *
+     * chip 模型（D8）插入不产生分隔空格，贴邻 token（`$A$B` / `@path$技能`）
+     * 全量扫描认不出：发送侧已按区间逐段扫描并把结果放进 {@link RunAgentTurnOptions.attachments}
+     * （`source === 'attach'`），本字段只供**全量扫描掩码**——扫描前把区间替换成
+     * 等长空白，避免 `$技能` 被并进 `@path`、避免区间内 token 重复扫描。
+     * 缺失或空数组 → 全量扫描不掩码，与历史行为逐字节一致。
+     * 越界/重叠区间由本段掩码逻辑夹取与过滤。
+     */
+    readonly excludedScanRanges?: readonly ComposerDraftTokenRange[];
+    /**
+     * App 本轮未发送批注草稿（文件形 | 消息形联合）；Core 物化为 `action:annotate` 并 **concat** 进落库。
+     * 非空时计入 hasInput / shouldAppendNewUser，且禁止空续跑 re-append。
+     * Desktop 可继续只传文件形 `AnnotateDraft[]`（联合向后兼容）。
+     */
+    readonly annotateDrafts?: readonly SendAnnotateDraft[];
+    readonly onUserMessageAppended?: () => void | Promise<void>;
+    readonly onAfterResolveModel?: (ctx: RunAgentTurnAfterResolveContext) => void | Promise<void>;
+    readonly onRunFailed?: (ctx: {
+        readonly stage: string;
+        readonly error: unknown;
+        readonly scope: AgentTurnScope;
+        readonly savedModelId?: string;
+        readonly stream: boolean
+    }) => void;
+}
+
+/**
+ * run 时段消息读口：agent 链内部消费方（会话适配器、runner、本轮直接读法）所需成员的交集。
+ *
+ * 清零表 #3 的 chat 域 MessageRuntimeService 成分由 manager 层 {@link AgentRunnerMessages}
+ * 承接（结构等价：MessageService 全量读口的签名照抄切片），为的是不跨域直引 chat 域 port
+ * （架构守卫规则①：api/service 跨域互引为零）。
+ */
+type AgentTurnMessages = ChatAgentSessionMessages & AgentRunnerMessages;
+
+/**
+ * run 时段会话读口（签名照抄 chat 域 SessionRuntimeService，只收 agent 链用到的三成员）：
+ * 为的是不跨域直引 chat 域 port（架构守卫规则①），先例同 manager 层 AgentRunnerSkills。
+ */
+type AgentTurnSessions = {
+    get(id: string): Promise<Result<ChatSession, AppError>>;
+    getSessionAgentConfig(id: string): Promise<Result<SessionAgentConfig, AppError>>;
+    createSubSession(parentSessionId: string, projectId: string, title?: string | null): Promise<Result<ChatSession, AppError>>;
+};
+
+/**
+ * 偏好读口（签名照抄 persistent-preferences 域 PersistentPreferences，只收 agent 链用到的两成员）：
+ * 为的是不跨域直引别域 port（架构守卫规则①），先例同 manager 层 AgentRunnerPreferences。
+ */
+type AgentTurnPreferences = {
+    getSubagentStreamEnabled(): Promise<Result<boolean, AppError>>;
+    getThinkingContextEnabled(): Promise<Result<boolean, AppError>>;
+};
+
+/**
+ * 检查点写口（签名照抄 message-checkpoint 域 MessageCheckpointService，只收 agent 链用到的三成员）：
+ * 为的是不跨域直引别域 port（架构守卫规则①）。
+ */
+type AgentTurnCheckpointOps = {
+    capture(sessionId: string, projectId: string, messageId: string): Promise<void>;
+    backfillMissingBaselines(sessionId: string, projectId: string, scope?: AbortScope): Promise<void>;
+    release(sessionId: string, messageId: string): Promise<void>;
+};
+
+/**
+ * 模型请求读口（签名照抄 provider 域 ModelRequestService，单成员）：
+ * 为的是不跨域直引 provider 域 port（架构守规规则①）；provider 域端口本体保留
+ * （model-request.port.ts，`@novel-master/core/service/provider` 转出），应用侧类型标注消费。
+ */
+type AgentTurnModelRequests = {
+    request(savedModelId: string, userContent: string, options?: ModelRequestOptions): Promise<Result<LlmChatResult, AppError>>;
+};
+
+/**
+ * Agent turn 服务的依赖切片（原 `AgentTurnRuntimePort` 的工厂化收口形态）：
+ * 经 `AgentServiceFactory.createTurnService(deps)` 一次性注入，方法体不再收
+ * 运行时形参。成员一律端口、核心包接口或 manager 层导出类型（实现类引用
+ * 清零，裁决 4）。
+ */
+export interface AgentTurnDeps extends AgentRunDeps {
+    /**
+     * Agent abort registry：按 sessionId 索引 in-flight run 的 controller，
+     * 给 mobile / desktop 停止按钮一个统一中断入口。
+     *
+     * 字段名固定为 `agentAbortRegistry`（不能与 runtime 上的泛化 `abortRegistry`
+     * 同名）：泛化 registry 的 key 是 `ABORT_KEY.agent(sessionId)`，用裸 sessionId
+     * 注册会让停止按钮按 `agent:<sessionId>` 派发永远 miss。
+     *
+     * CLI 不注入也能跑（`agentAbortRegistry?.register(...)` 空安全）。
+     */
+    readonly agentAbortRegistry?: AgentAbortRegistry;
+    /**
+     * Agent stream registry：按 sessionId 索引 in-flight run 的流式累积文本，
+     * 供子会话页首次进入时查询已生成的 partial（eventBus 无 replay）。
+     *
+     * CLI 不注入也能跑（`streamRegistry?.register(...)` 空安全）。
+     */
+    readonly streamRegistry?: AgentStreamRegistry;
+    /**
+     * 工作区 agent 注册表服务（实现宿主在 manager 层，结构满足本端口）。
+     * `runChildAgent` 装配子 agent 时需要 `list()` 拿可选 name、需要
+     * `createSubSession` 建子 session。
+     */
+    readonly agentRegistry: AgentRegistryService;
+    /**
+     * 会话服务（run 时段读口：SessionService 端口面 ∪ agent 链建子会话的
+     * `createSubSession`）。
+     */
+    readonly sessions: AgentTurnSessions;
+    readonly messages: AgentTurnMessages;
+    readonly messageCheckpoint: AgentTurnCheckpointOps;
+    readonly modelRequests: AgentTurnModelRequests;
+    readonly savedModelRepo: SavedModelRepository;
+    readonly providerRepo?: Pick<ProviderRepository, "findById">;
+    readonly eventBus: SimpleEventBus;
+    readonly compactionConditionEvaluator: CompactionConditionEvaluator;
+    /** write 成功后 upsert `file_cache`；须由 runtime 注入。 */
+    readonly sessionKkv: SessionKkvService;
+
+    /** 单树 VFS（统一路径模型唯一服务）：会话/项目/meta 全部走同一棵树。 */
+    vfs(): VfsService;
+
+    workplace(rootPath: string): WorkplaceService;
+
+    /**
+     * 技能服务惰性工厂（skill 工具用）。三端 runtime 均已暴露；
+     * 声明为可选是为了不强制旧测试 mock 补字段——未注入时 skill
+     * 的 run 抛 ToolError，且 description 预算跳过（不产生 IO）。
+     */
+    readonly skills?: () => AgentRunnerSkills;
+    /**
+     * 偏好窄切片。三端 runtime 对象均已携带完整偏好字段，结构化兼容无需 app 端改动；
+     * 声明为可选是为了不强制旧测试 mock 补字段——thinkingContext 未注入
+     * 时等同默认关，subagentStream 未注入时等同默认开。
+     */
+    readonly preferences?: AgentTurnPreferences;
+    /**
+     * 搜索配置存储（search 工具用）：desktop / mobile runtime 用 core 导出
+     * 的 `SearchConfig.createStore(kkv + secretStore)` 工厂装配。
+     *
+     * 可选声明照 preferences 先例——不强制旧测试 mock 补字段；未注入
+     * 时（CLI 无 kkv）search 工具 run 返回可读错误，恒不可用（known
+     * limitation，后续迭代 CLI 接入 kkv 后补一行装配即可启用）。
+     */
+    readonly searchConfig?: SearchConfigStore;
+    /**
+     * MCP 运行时切片（spec §D / Step 10）：装配期经 `connectionManager.
+     * cachedTools()` 读工具缓存（同步、不联网），在名单筛选后把 `mcp` 占位
+     * 替换成实际注册的 `mcp__` 复合名工具（子 run 复用同一份缓存，天然不重复
+     * tools/list），工具 run 经 `callTool` 调用。可选照 searchConfig /
+     * preferences 先例——不强制旧测试 mock 补字段；未注入 = 无 MCP 能力，
+     * 筛选后只注销占位（回滚口径：移除装配即回到「无 MCP」状态，core 其余
+     * 功能零影响）。
+     */
+    readonly mcp?: { readonly connectionManager: McpConnectionManager };
+}
+
+/** Agent turn 服务（App 发送编排入口；实现为 run-agent-turn.service 的闭包工厂）。 */
 export interface AgentTurnService {
     /**
      * Append 一条 user 消息（可选）并跑 agent loop（经 eventBus 流式）。
      * 失败沿 `Result.err` 交回；事件副作用顺序（含前奏期 FAILED('') 补发）
      * 与实现本体逐位一致。
      */
-    run(runtime: AgentTurnRuntimePort, scope: AgentTurnScope, userContent: string, options?: RunAgentTurnOptions): Promise<Result<AgentRunResult, AppError>>;
-    /**
-     * resolve 链失败转码（Result → throw 边界 adapter）：desktop 的 `OrThrow`
-     * 包装消费方保持 throw 契约。
-     */
-    mapResolveError<T>(fn: () => Promise<Result<T, AppError>>): Promise<T>;
+    run(scope: AgentTurnScope, userContent: string, options?: RunAgentTurnOptions): Promise<Result<AgentRunResult, AppError>>;
 }

@@ -20,6 +20,6 @@ export type {
 export type { AgentRulesService, AgentActivityService } from "./port/agent-parts.port.js";
 export { AGENT_RUN_RESOLVE_KEYS } from "./port/agent-parts.port.js";
 export type { StoredConfigInvalidCode, StoredConfigHealth } from "@/internal/domain/component/agent/stored-config-validity/types.js";
-export type { AgentTurnScope } from "./port/agent-turn.port.js";
+export type { AgentTurnScope, AgentTurnDeps, AgentTurnService, RunAgentTurnOptions } from "./port/agent-turn.port.js";
 export { DefaultAgentRunLifecycleService } from "./impl/agent-run-lifecycle.service.js";
 export { agentRulesService, agentActivityService } from "./impl/agent-parts.service.js";

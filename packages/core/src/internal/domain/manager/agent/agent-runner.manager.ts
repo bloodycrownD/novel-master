@@ -47,6 +47,7 @@ import type { CompactionEvaluationContext } from "@/internal/domain/model/compac
 import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
 
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
+import { createCompactionOps, type CompactionOps } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 import type { ChatSession } from "@/api/model/chat/session.js";
@@ -139,11 +140,6 @@ export interface AgentRunnerLastPromptUsage {
     pick(rounds: readonly ModelRoundSummary[]): number | undefined;
 }
 
-/** 压缩执行器窄切片（Compaction.run，签名照抄 service/compaction-conditions/impl/run-compaction.service）。 */
-export interface AgentRunnerCompaction {
-    run(deps: { sessionKkv: SessionKkvService; messages: AgentRunnerMessages }, params: { sessionId: string; hideStartDepth?: number }): Promise<{ ok: boolean; cancelled?: true }>;
-}
-
 interface DefaultAgentRunnerDeps {
     readonly session: AgentSession;
     readonly modelRequests: Pick<DefaultModelRequestService, "request">;
@@ -174,8 +170,6 @@ interface DefaultAgentRunnerDeps {
     readonly promptTokenUsage: AgentRunnerPromptTokenUsage;
     /** 每 run 终值用量回锚读口；bootstrap 以 LastPromptUsage 单例默认填充。 */
     readonly lastPromptUsage: AgentRunnerLastPromptUsage;
-    /** 压缩执行器（run 内条件压缩直调）；bootstrap 以 Compaction 单例默认填充。 */
-    readonly compaction: AgentRunnerCompaction;
     /** 按 sessionId 累积 in-flight 流式 partial，供子会话首次进入查询。 */
     readonly streamRegistry?: AgentStreamRegistry;
     /** 每步 tool_use 查找源（可见-only；见 {@link CreateAgentRunnerDeps} 同名字段）。 */
@@ -189,9 +183,12 @@ interface DefaultAgentRunnerDeps {
  */
 export class DefaultAgentRunner {
     private readonly toolRunner: ToolRunner<BuiltinToolContext>;
+    /** 压缩执行 ops（sessionKkv + messages 元组构造期绑死，规格 §8.2 B1-2）；messages 未注入时为 null——压缩路径由 assert 拦截（子代理不注入）。 */
+    private readonly compaction: CompactionOps | null;
 
     constructor(private readonly deps: DefaultAgentRunnerDeps) {
         this.toolRunner = new ToolRunner(deps.registry);
+        this.compaction = deps.messages == null ? null : createCompactionOps({ sessionKkv: deps.sessionKkv, messages: deps.messages });
     }
 
     async run(options: AgentRunOptions): Promise<Result<AgentRunResult, AppError>> {
@@ -554,15 +551,15 @@ export class DefaultAgentRunner {
                         break;
                     }
                     if (shouldCompact && !stepCompactionEmitted) {
-                        // 条件压缩直调化：不再经 eventOrchestrator.emit，改调 runCompaction。
-                        // messages 由 assembleAgentRunnerDeps 在 includeCompactionOrchestrator:true
-                        // 时与 compactionConditions 同注入。
-                        const messages = this.deps.messages;
-                        assert(messages != null, "compaction requires messages");
+                        // 条件压缩直调化：不再经 eventOrchestrator.emit，改调构造体绑定的压缩 ops。
+                        // ops 由构造体在 deps.messages 注入时绑定；messages 由 assembleAgentRunnerDeps
+                        // 在 includeCompactionOrchestrator:true 时与 compactionConditions 同注入。
+                        const compaction = this.compaction;
+                        assert(compaction != null, "compaction requires messages");
                         const hiddenDepth = await this.deps.compactionConditions!.getHideStartDepth();
                         if (!hiddenDepth.ok) return finishRunFailure(hiddenDepth.error);
                         const hideStartDepth = hiddenDepth.value;
-                        await this.deps.compaction.run({ sessionKkv: this.deps.sessionKkv, messages }, { sessionId, hideStartDepth });
+                        await compaction.run({ sessionId, hideStartDepth });
                         stepCompactionEmitted = true;
                     }
                 }

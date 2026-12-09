@@ -11,7 +11,7 @@ novelMasterTestFixture();
 describe("skill 空态", () => {
     it("全新库零技能时 effectiveSkills 返回空数组而非抛错", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create(ctx.conn);
+        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
         const project = unwrap(await ctx.projects.create(`P-empty-${testIsolationSuffix()}`));
 
         // bootstrap 会幂等种入内置 agent-config（seed-builtin-skills），

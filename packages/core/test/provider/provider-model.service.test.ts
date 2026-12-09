@@ -59,7 +59,7 @@ describe("ProviderModelService fetch", () => {
 
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
-        const bundle = ProviderServiceFactory.create(ctx.conn, secrets);
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: secrets});
         await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`, "sk-test");
 
         unwrap(await bundle.providerModels.fetch(BUILTIN_PROVIDER_UUID_OPENAI));
@@ -87,7 +87,7 @@ describe("ProviderModelService fetch", () => {
 
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
-        const bundle = ProviderServiceFactory.create(ctx.conn, secrets);
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: secrets});
         const zhipu = unwrap(await bundle.providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
@@ -115,7 +115,7 @@ describe("ProviderModelService fetch", () => {
 describe("ProviderModelService settings", () => {
     it("save claude-3-5 gets contextWindowTokens 200_000", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
         const saved = unwrap(await bundle.providerModels.save(
             BUILTIN_PROVIDER_UUID_OPENAI,
             "claude-3-5-sonnet",
@@ -125,14 +125,14 @@ describe("ProviderModelService settings", () => {
 
     it("save unknown model gets contextWindowTokens 256_000", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
         const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "unknown-model"));
         assert.equal(SavedModelSettings.contextWindowTokens(saved.settings), 256_000);
     });
 
     it("updateSettings rejects non-positive contextWindowTokens", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
         const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "manual-model"));
         await rejectsErr(
             () =>
@@ -145,21 +145,21 @@ describe("ProviderModelService settings", () => {
 
     it("new saved model defaults tokenCounterMode to auto", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
         const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         assert.equal(SavedModelSettings.tokenCounterMode(saved.settings), "auto");
     });
 
     it("new saved model defaults thinkingLevel to high", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
         const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         assert.equal(SavedModelSettings.thinkingLevel(saved.settings), "high");
     });
 
     it("updateSettings persists tokenCounterMode round-trip", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
         const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         const updated = unwrap(await bundle.providerModels.updateSettings(saved.id, {
             tokenCounterMode: "gemma",
@@ -173,7 +173,7 @@ describe("ProviderModelService settings", () => {
 
     it("getTokenCounterMode returns auto for unknown saved model id", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
         assert.equal(
             unwrap(await bundle.providerModels.getTokenCounterMode(
                 "00000000-0000-4000-8000-000000000000",
@@ -184,7 +184,7 @@ describe("ProviderModelService settings", () => {
 
     it("updateSettings rejects invalid tokenCounterMode", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
         const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         await rejectsErr(
             () =>
@@ -197,7 +197,7 @@ describe("ProviderModelService settings", () => {
 
     it("updateSettings 持久化 thinkingLevel 为 v2 JSON", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
         const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         const updated = unwrap(await bundle.providerModels.updateSettings(saved.id, {
             thinkingLevel: "high",
@@ -214,7 +214,7 @@ describe("ProviderModelService settings", () => {
 describe("ProviderModelService multi-preset（T-SM5/T-SM6）", () => {
     it("同 provider+vendor 可 insert 两行且 settings 独立", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
         const a = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o", "preset-a"));
         const b = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o", "preset-b"));
         assert.notEqual(a.id, b.id);
@@ -229,7 +229,7 @@ describe("ProviderModelService multi-preset（T-SM5/T-SM6）", () => {
 
     it("save 第二次同 vendor 新增行（非 upsert）", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
         const vendor = `gpt-4o-dup-${Date.now()}`;
         const before = (unwrap(await bundle.providerModels.savedList(BUILTIN_PROVIDER_UUID_OPENAI))).length;
         const first = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, vendor));
@@ -244,7 +244,7 @@ describe("ProviderModelService multi-preset（T-SM5/T-SM6）", () => {
 describe("ProviderModelService editSaved（T-SM14/T-SM15）", () => {
     it("默认 modelName=vendor 时 displayName 等于 legacy path", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
         const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         assert.equal(saved.modelName, "gpt-4o");
         assert.equal(
@@ -255,7 +255,7 @@ describe("ProviderModelService editSaved（T-SM14/T-SM15）", () => {
 
     it("省略 modelName 时不改名；空字符串拒绝", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
         const created = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "manual-model"));
         unwrap(await bundle.providerModels.editSaved(created.id, "Label A"));
         const after = unwrap(await bundle.providerModels.editSaved(created.id));
@@ -275,9 +275,9 @@ describe("ProviderModelService deleteSaved（T-SM8，静态引用扫描门禁已
     // 新行为改写为「删除成功」。
     it("currentModelId 引用时直接删除成功（软指针悬空不复位）", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
         const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
-        const state = PersistentStateFactory.create(ctx.conn);
+        const state = PersistentStateFactory.create({ conn: ctx.conn });
         await state.setCurrentModelId(saved.id);
         unwrap(await bundle.providerModels.deleteSaved(saved.id));
         assert.equal(unwrap(await bundle.providerModels.getSavedById(saved.id)), null);
@@ -288,9 +288,9 @@ describe("ProviderModelService deleteSaved（T-SM8，静态引用扫描门禁已
 
     it("agent_definition.model pin 引用时直接删除成功", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
         const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
-        const registry = AgentServiceFactory.createRegistry(ctx.conn);
+        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
         await registry.upsert(
             `agent-pin-${randomUUID()}`,
             decode(
@@ -309,7 +309,7 @@ describe("ProviderModelService deleteSaved（T-SM8，静态引用扫描门禁已
 
     it("chat_project.agent_config_json.model pin 引用时直接删除成功", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
         const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         const project = unwrap(await ctx.projects.create(`proj-pin-${Date.now()}`));
         // ProjectService.updateAgentConfig 服务形态已随死方法移除：setup 直写仓储 JSON
@@ -336,7 +336,7 @@ describe("ProviderModelService deleteSaved（T-SM8，静态引用扫描门禁已
         // 会话级覆盖**只**存在 chat_session（该表没有 model_id 列），形态是
         // 顶层 `{agentId, modelId}`；pin 后删除照常成功，运行时检查接管。
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
         const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         const project = unwrap(await ctx.projects.create(`proj-sess-${Date.now()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -352,7 +352,7 @@ describe("ProviderModelService deleteSaved（T-SM8，静态引用扫描门禁已
         // 原本锁「脏行不炸引用扫描守卫」；门禁拆除后本条退化为普通删除路径
         // 的回归（脏配置行不影响删除）。
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
         const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         const project = unwrap(await ctx.projects.create(`proj-dirty-${Date.now()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -369,14 +369,14 @@ describe("ProviderModelService deleteSaved（T-SM8，静态引用扫描门禁已
 describe("ProviderModelService enable toggle（模型启用开关）", () => {
     it("save() 新建模型 enabled === true（新建即启用）", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
         const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         assert.equal(saved.enabled, true);
     });
 
     it("setEnabled 开→关→开往返，读回一致", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
         const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         const off = unwrap(await bundle.providerModels.setEnabled(saved.id, false));
         assert.equal(off.enabled, false);
@@ -388,7 +388,7 @@ describe("ProviderModelService enable toggle（模型启用开关）", () => {
 
     it("selectableList 只含启用模型，savedList 含全部（含关闭）", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
         const a = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "toggle-a", "A"));
         const b = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "toggle-b", "B"));
         unwrap(await bundle.providerModels.setEnabled(b.id, false));
@@ -403,7 +403,7 @@ describe("ProviderModelService enable toggle（模型启用开关）", () => {
 
     it("关闭后管理路径不被误伤：editSaved / updateSettings / setEnabled 仍可用", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
         const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         unwrap(await bundle.providerModels.setEnabled(saved.id, false));
         const renamed = unwrap(await bundle.providerModels.editSaved(saved.id, "关闭后改名"));
@@ -420,7 +420,7 @@ describe("ProviderModelService enable toggle（模型启用开关）", () => {
         Registry.clearProtocolAdapters();
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
-        const bundle = ProviderServiceFactory.create(ctx.conn, secrets);
+        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: secrets});
         await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`, "sk-test");
         const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "closed-model"));
         unwrap(await bundle.providerModels.setEnabled(saved.id, false));

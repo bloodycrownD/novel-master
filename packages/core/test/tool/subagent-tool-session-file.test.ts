@@ -667,7 +667,7 @@ describe("task fileAttachment 物化与预算（T-TA*）", () => {
             [childMsg],
             {
                 sessionId: session.id,
-                sessionKkv: SessionKkvServiceFactory.create(ctx.conn),
+                sessionKkv: SessionKkvServiceFactory.create({ conn: ctx.conn }),
                 vfs,
             },
         ));

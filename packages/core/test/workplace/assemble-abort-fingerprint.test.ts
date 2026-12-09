@@ -51,12 +51,12 @@ async function seedTwoFiles() {
     const ctx = getNovelMasterTestContext();
     const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
     const session = unwrap(await ctx.sessions.create(project.id));
-    const sk = SessionKkvServiceFactory.create(ctx.conn);
+    const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
     const realVfs = ctx.sessionVfs(project.id, session.id);
     const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
     await realVfs.write(`${root}/a.md`, "正文甲".repeat(50));
     await realVfs.write(`${root}/b.md`, "正文乙".repeat(50));
-    const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+    const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
     await wt.setFileRule({ path: `${root}/a.md`, inclusionMode: "show" });
     await wt.setFileRule({ path: `${root}/b.md`, inclusionMode: "show" });
     // 预热快照 + file_cache：让后续 assemble 走「缓存命中」路径（中止用例要

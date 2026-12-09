@@ -16,7 +16,7 @@ export const SessionKkvServiceFactory = {
    * 本体（端口适配器）落 repo/session-kkv/create-session-kkv-service（manager
    * 不能引 api/factory），manager 层消费方直调落点，本工厂保留单行转发。
    */
-    create(conn: TdbcConnection): SessionKkvService {
+    create({ conn }: { readonly conn: TdbcConnection }): SessionKkvService {
         return createSessionKkvService(conn);
     },
 } as const;

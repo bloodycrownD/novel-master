@@ -31,22 +31,22 @@ type VfsFileHistoryBound = {
  * VFS runtime 装配工厂：单树服务 / 统一 IO / 文件历史。
  *
  * 方法体与两端现装配表达式逐字一致；desktop 不传 sessionKkv 时内联
- * `SessionKkvServiceFactory.create(conn)`（与现装配同一表达式），mobile 传
+ * `SessionKkvServiceFactory.create({ conn })`（与现装配同一表达式），mobile 传
  * runtime 已构好的实例——两条路径的进程内实例语义均不变。
  */
 export const VfsRuntimeFactory = {
     /** 统一路径模型唯一树服务：RevisionAware 包 VfsManager（进程内单例，conn 关闭前全程复用）。 */
-    createTreeService(conn: TdbcConnection): RevisionAwareVfsService {
+    createTreeService({ conn }: { readonly conn: TdbcConnection }): RevisionAwareVfsService {
         return new RevisionAwareVfsService(conn, new VfsManager(new SqliteVfsEntryRepository(conn)));
     },
 
     /** 统一 IO 实例（每次调用现造，与两端 `vfsIo: () => new ...` 形态一致）。 */
-    createIoService(conn: TdbcConnection, sessionKkv?: SessionKkvService): DefaultVfsIoService {
-        return new DefaultVfsIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: sessionKkv ?? SessionKkvServiceFactory.create(conn) });
+    createIoService({ conn, sessionKkv }: { readonly conn: TdbcConnection; readonly sessionKkv?: SessionKkvService }): DefaultVfsIoService {
+        return new DefaultVfsIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: sessionKkv ?? SessionKkvServiceFactory.create({ conn }) });
     },
 
     /** 文件历史查询 / 还原（同一 FileHistory 函数转调，首参 conn 绑定）。 */
-    createFileHistory(conn: TdbcConnection): VfsFileHistoryBound {
+    createFileHistory({ conn }: { readonly conn: TdbcConnection }): VfsFileHistoryBound {
         return {
             listHistory: (path) => FileHistory.listHistory(conn, path),
             restoreToVersion: (path, version) => FileHistory.restoreToVersion(conn, path, version),

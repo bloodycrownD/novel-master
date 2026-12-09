@@ -134,7 +134,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
         const skills = fakeSkillService({ names: ["demo"] });
 
         const prepared = unwrap(await PromptAssembler.prepare(
@@ -161,7 +161,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
         const skills = fakeSkillService({ names: ["demo"] });
 
         const prepared = unwrap(await PromptAssembler.prepare(
@@ -188,7 +188,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
         const skills = fakeSkillService({ names: ["other"] });
 
         const prepared = unwrap(await PromptAssembler.prepare(
@@ -217,7 +217,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
         // 迁移后形态：name=skill-abc123（随机身份名）、displayName=翻译（原中文名）。
         // 回写被拆则 agent-runner 的 referencedNames 回填（吃 attachment.skillName）
         // 存展示名，与 load 侧 seen（存 name）不同键——同一技能会被双注入。
@@ -255,7 +255,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
         const skills = fakeSkillService({
             names: [{ name: "skill-a", displayName: "翻译" }, { name: "skill-b", displayName: "翻译" }],
         });
@@ -282,7 +282,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
         const skills = fakeSkillService({ names: [] });
 
         const runtimeBase = {
@@ -313,7 +313,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
         const entries: EffectiveSkill[] = [
             {
                 name: "broken",
@@ -375,7 +375,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
         const skills = fakeSkillService({ names: ["demo"], readError: true });
 
         const prepared = unwrap(await PromptAssembler.prepare(
@@ -401,7 +401,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
         const skills = fakeSkillService({ names: ["demo"] });
         const runtimeBase = {
             sessionId: session.id,
@@ -434,7 +434,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
         const skills = fakeSkillService({ names: ["demo"] });
 
         const prepared = unwrap(await PromptAssembler.prepare(
@@ -458,7 +458,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
         const skills = fakeSkillService({ names: ["demo"] });
 
         const prepared = unwrap(await PromptAssembler.prepare(
@@ -488,7 +488,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
         const skills = fakeSkillService({ names: ["demo"] });
 
         const prepared = unwrap(await PromptAssembler.prepare(
@@ -517,7 +517,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
 
         const att = skillAttach("demo");
         const prepared = unwrap(await PromptAssembler.prepare(
@@ -537,7 +537,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
         const runtimeBase = {
             sessionId: session.id,
             sessionKkv: sk,
@@ -591,7 +591,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
         const skills = fakeSkillService({
             names: ["demo"],
             content: "x".repeat(ATTACH_PROMPT_CHAR_BUDGET + 1),
