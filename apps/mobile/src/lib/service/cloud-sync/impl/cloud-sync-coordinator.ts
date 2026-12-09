@@ -34,7 +34,7 @@ import {sha256} from '@noble/hashes/sha2.js';
 import {bytesToHex} from '@noble/hashes/utils.js';
 import {createCloudSyncConfigStore} from './cloud-sync-config.service';
 import type {CloudSyncConfigDeps} from '../port/cloud-sync-config.port';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 
 type Utf8Decoder = {decode: (input: Uint8Array) => string};
 type Utf8DecoderCtor = new () => Utf8Decoder;

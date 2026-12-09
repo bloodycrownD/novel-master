@@ -5,7 +5,7 @@
  *
  * 照 fetch-models-sheet.test.tsx 的 TestRenderer 直测风格。
  */
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';

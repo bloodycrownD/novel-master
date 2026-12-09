@@ -19,7 +19,7 @@ jest.mock('@/ui/theme/ThemeContext', () => {
     const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
     return {useTheme: () => ({tokens: Tokens.forMode('light')})};
 });
-jest.mock('@/lib/infra/i18n/core', () => ({coreT: ({key, params}: {key: string; params?: Record<string, string>}) => (params ? `${key}|${params.name ?? ''}` : key)}));
+jest.mock('@/lib/utils/i18n/core', () => ({coreT: ({key, params}: {key: string; params?: Record<string, string>}) => (params ? `${key}|${params.name ?? ''}` : key)}));
 const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));

@@ -6,7 +6,7 @@
  */
 import type {UpdateCheckData} from '@novel-master/core/common';
 import {type AppError, Result} from '@novel-master/core/common';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {APP_UI_KEY_UPDATES_AUTO_CHECK, APP_UI_KEY_UPDATES_DISMISSED_VERSION, APP_UI_KEY_UPDATES_LAST_CHECK_AT, APP_UI_KEY_UPDATES_LAST_CHECK_REMOTE_VERSION, APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, APP_UI_KEY_UPDATES_SNOOZE_UNTIL} from '@/lib/repository/app-ui-keys';
 import {Repositories} from '@/lib/repository/repositories';
 import {AppMeta} from '@/lib/model/updates/app-meta';

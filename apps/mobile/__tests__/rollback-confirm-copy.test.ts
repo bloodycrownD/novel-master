@@ -1,6 +1,6 @@
 import {describe, expect, it} from '@jest/globals';
 import {ChatPresentationService} from '@novel-master/core/service/chat';
-import {chatTranslator} from '@/lib/infra/i18n/chat';
+import {chatTranslator} from '@/lib/utils/i18n/chat';
 
 describe('rollback-confirm-copy (mobile)', () => {
     it('T-M1: undo_send primary 含「及之后」', () => {

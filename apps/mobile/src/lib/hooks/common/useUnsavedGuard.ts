@@ -3,7 +3,7 @@
  */
 import {useCallback, useEffect, useRef} from 'react';
 import {useNavigation} from '@react-navigation/native';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {AppConfirm} from '@/lib/app-confirm';
 
 /** Confirm before leaving a screen with dirty editor state. */

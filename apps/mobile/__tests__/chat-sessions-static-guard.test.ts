@@ -742,9 +742,9 @@ describe('T-U0: 目录迁移静态守卫', () => {
         // 「目录不存在」覆盖）。
         expect(existsSync(join(SRC, 'lib/common'))).toBe(false);
         // 2026-12 图标归位：lib/icons 整目录退役（entity-icon 死码防复辟由目录不存在
-        // 覆盖），图标清单住 lib/infra/icons。
+        // 覆盖），图标清单住 lib/utils/icons。
         expect(existsSync(join(SRC, 'lib/icons'))).toBe(false);
-        expect(readdirSync(join(SRC, 'lib/infra/icons')).sort()).toEqual(['app-image-paths.ts', 'material-icons.ts']);
+        expect(readdirSync(join(SRC, 'lib/utils/icons')).sort()).toEqual(['app-image-paths.ts', 'material-icons.ts']);
         // mobile-boundary 片6：manager 的会话删除 / composer 草稿 / VFS 列表与条目 /
         // 用户 VFS 回合编排整文件搬 service（纯搬迁不改逻辑），另新建 vfs-repository
         // 服务口（hooks 不再直捅仓储盲口），service/vfs 清单更新为新真值。
@@ -1127,7 +1127,7 @@ const LIB_DIR_FROM = /from\s*['"](?:@\/lib\/([a-z-]+)((?:\/[^'"]*)?)|(?:\.\.\/)+
 /**
  * 规则九的 lib 子目录白名单：界面层 = 负责人四目录（service / hooks / logic / utils）
  * + 四个清单外既有层（errors / app-confirm / app-toast / icons——错误格式化、确认弹窗桥、
- * 零 React toast 桥、图标清单；icons 本体已随 2026-12 图标归位迁 lib/infra/icons，目录
+ * 零 React toast 桥、图标清单；icons 本体已随 2026-12 图标归位迁 lib/utils/icons，目录
  * 名按历史层放行）+ model（2026-12 类型归家：lib/model/<功能> 是纯类型契约层，界面与
  * hooks 引它是既定落位）；lib/hooks = 同清单减 icons。清单只减不增（infra 不整层放行，
  * 仅 i18n / icons 两个子目录经 offLibDir 特例放行）。
@@ -1304,7 +1304,7 @@ describe('界面层 core 边界守卫（mobile-boundary §8）', () => {
 
     it('规则八：src/lib/common 解散不复辟，搬家件新址在位（utils 六件 / logic 五件 / hooks common 登记）', () => {
         expect(commonDirViolations(srcRel => existsSync(join(SRC, srcRel)))).toEqual([]);
-        expect(readdirSync(join(SRC, 'lib/utils')).sort()).toEqual(['app-log.ts', 'callback-slot.ts', 'llm-native-fetch-shim.ts', 'mobile-sksp.ts', 'navigation-container-ref.ts', 'run-timing.ts', 'setup-llm-fetch.ts', 'webview-asset-uri.ts', 'yield-quantum.ts']);
+        expect(readdirSync(join(SRC, 'lib/utils')).sort()).toEqual(['app-log.ts', 'callback-slot.ts', 'i18n', 'icons', 'llm-native-fetch-shim.ts', 'mobile-sksp.ts', 'navigation-container-ref.ts', 'run-timing.ts', 'setup-llm-fetch.ts', 'webview-asset-uri.ts', 'yield-quantum.ts']);
         // logic 五件：html 与 atomic-range-delete 同进 composer-input，model-key 进
         // providers，reboot-waiter 进 app，vfs-row-mapper 进 vfs（vfs 目录另有存量
         // 纯函数，用 toContain 防丢失）。

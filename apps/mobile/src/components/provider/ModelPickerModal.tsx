@@ -17,7 +17,7 @@ import {modelPickerModalStyles} from '@/styles/components/provider/model-picker-
 import {PickerListModal, type PickerListLoadResult} from '@/ui/dialog/PickerListModal';
 import {IconTile} from '@/ui/icon-tile/IconTile';
 import {ModelKey} from '@/lib/logic/providers/model-key';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 
 interface SavedModelRow {
     readonly savedModelId: string;

@@ -32,7 +32,7 @@ import {ProjectDrawer} from '@/components/projects/ProjectDrawer';
 import {SessionListPanel} from '@/components/chat/SessionListPanel';
 import {WorkspacePanel} from '@/components/chat/WorkspacePanel';
 import {useChatTabNavigation} from '@/components/context/ChatTabNavContext';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {type LineIconName} from '@/ui/icons/line-icons';
 import {type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {type VfsModelStateSnapshot} from '@/lib/model/vfs/vfs-file-manager';

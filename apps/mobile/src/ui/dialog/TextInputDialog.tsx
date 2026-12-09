@@ -10,7 +10,7 @@ import React, {useState} from 'react';
 import {Pressable, Text, TextInput, View, type KeyboardTypeOptions, type StyleProp, type ViewStyle} from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
 import {useUnistyles} from 'react-native-unistyles';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {LineIcon} from '@/ui/icons/line-icons';
 import {Button as AppButton} from '@/ui/button/Button';
 import {AppDialog} from './AppDialog';

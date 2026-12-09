@@ -8,7 +8,7 @@
 import React from 'react';
 import {Text, View} from 'react-native';
 import {builtinTagStyles} from '@/styles/components/provider/builtin-tag.styles';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 
 export function BuiltinTag() {
     // 主题经 unistyles 样式表直取（theme 变化由样式表原生跟随，组件不再接 tokens prop）。

@@ -39,7 +39,7 @@ const mockSavedList = jest.fn(async () => Result.ok([]));
 jest.mock('@/lib/service/services', () => ({Services: {get: () => ({providers: {providers: {list: mockList, edit: mockEdit}, providerModels: {savedList: mockSavedList}}})}}));
 
 import {ProvidersScreen} from '@/screens/providers/ProvidersScreen';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {treeText, UiHost, openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
 
 /** 冲干净 reload / edit 的 await 链。 */

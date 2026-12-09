@@ -9,7 +9,7 @@ import {ANTHROPIC_SAMPLING_DEFAULTS, GEMINI_SAMPLING_DEFAULTS, OPENAI_SAMPLING_D
 import type {Result} from '@novel-master/core/common';
 import {PreferenceStepperRow} from '@/ui/preference-row/PreferenceStepperRow';
 import {PreferenceSwitchRow} from '@/ui/preference-row/PreferenceSwitchRow';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 
 const TEMPERATURE = {min: 0, max: 2, step: 0.1, decimals: 1};
 const TOP_P = {min: 0, max: 1, step: 0.05, decimals: 2};

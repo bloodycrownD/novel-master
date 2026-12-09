@@ -2,7 +2,7 @@ import {useCallback, useEffect, useMemo, useState} from 'react';
 import type {ChatProject} from '@novel-master/core/model/chat';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {useToast} from '@/ui/toast/toast-context';
 import type {ProjectsService} from '@/lib/service/projects/port/projects.port';
 

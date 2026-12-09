@@ -16,7 +16,7 @@ import {DocumentIo} from '@/lib/repository/impl/document-io.repository';
 import type {PickAndReadOptions} from '../port/document-io.port';
 import type {ExportBytesParams, ImportBytesParams, PickedImportBytes, VfsIoPort} from '../port/vfs-io.port';
 import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 
 /** 根目录导出的备用名（`/` 导出全树，无项目归属可解析）。 */
 const WORKSPACE_FALLBACK_ZIP_NAME = 'workspace.zip';

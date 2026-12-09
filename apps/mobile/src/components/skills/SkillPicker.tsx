@@ -18,7 +18,7 @@ import {
     type PickerListLoadResult,
 } from '@/ui/dialog/PickerListModal';
 import {Services} from '@/lib/service/services';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 
 type SkillPickerProps = {
     visible: boolean;

@@ -18,7 +18,7 @@ import type {CommitPreference} from '@/lib/logic/preference/preference-value';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {Result} from '@novel-master/core/common';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 
 type FormState = {
     endpoint: string;

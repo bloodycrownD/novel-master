@@ -31,7 +31,7 @@ import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {AgentEditorFormState} from '@/lib/hooks/agents/useAgentEditorFormState';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {AppConfirm} from '@/lib/app-confirm';
 import {agentListStyles} from '@/styles/components/agents/agent-list.styles';
 

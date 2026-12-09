@@ -4,7 +4,7 @@
 import {SavedModelDisplayName} from '@novel-master/core/model/provider';
 import type {ProvidersServiceDeps} from '../../service/providers/port/providers.port';
 import type {ModelDisplayLabelResult} from '@/lib/model/providers/model-display-label';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 
 export const ModelDisplayLabel = {
     /**

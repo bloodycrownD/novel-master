@@ -2,7 +2,7 @@
  * 三种导入（ZIP / 角色卡 / 单文件）的确认与成功文案：三种格式语义各异，文案
  * 独立不共用。core 服务对象不进来，纯文案映射（spec D9）。
  */
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 
 /** 导入目标目录在确认文案里的写法：根路径说人话，其余带引号原样。 */
 function importTargetLabel(path: string): string {

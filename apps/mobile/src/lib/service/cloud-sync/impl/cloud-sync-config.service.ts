@@ -9,7 +9,7 @@ import type {CloudSyncConfigInput} from '@novel-master/core/driver/cloud-sync';
 import {Coerce, Kkv, Path} from '@novel-master/core/common';
 import {Result, AppError} from '@novel-master/core/common';
 import type {S3StorageConfig} from '@novel-master/cloud-sync-driver-s3';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import type {CloudSyncConfigPublic, CloudSyncLocalStatus, CloudSyncLocalStatusPatch} from '@/lib/model/cloud-sync/cloud-sync-status-view';
 import type {CloudSyncConfigDeps, CloudSyncConfigService} from '../port/cloud-sync-config.port';
 

@@ -11,7 +11,7 @@ import React from 'react';
 import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {BUILTIN_TOOL_CATALOG} from '@/lib/logic/agents/agent-tool-catalog';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {UiHost, treeText} from './helpers/ui-test-utils';
 
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));

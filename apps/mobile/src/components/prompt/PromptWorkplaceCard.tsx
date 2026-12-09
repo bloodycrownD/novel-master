@@ -15,7 +15,7 @@ import {Pressable, Text, View} from 'react-native';
 import type {PromptWorkplaceCardData} from '@novel-master/core/model/prompt';
 import {useOpenPromptDetail} from './PromptTurnCard';
 import {promptWorkplaceCardStyles} from '@/styles/components/prompt/prompt-workplace-card.styles';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 
 /** 展示档文案：与 VFS/工作区侧 `displayStateLabel` 同源（全内容/文件头/文件名）。 */
 const DISPLAY_LABEL: Record<PromptWorkplaceCardData['files'][number]['display'], string> = {

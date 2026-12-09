@@ -34,7 +34,7 @@ import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {Tabs, type TabOption} from '@/ui/tabs/Tabs';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {Services} from '@/lib/service/services';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import type {PageTab, ProviderModelFilterValue, ProviderModelOption, RangeKind} from '@/lib/model/usage-stats/usage-stats-view';

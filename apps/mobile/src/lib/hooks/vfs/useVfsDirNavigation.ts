@@ -7,7 +7,7 @@ import {useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAc
 import {Path} from '@novel-master/core/common';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {VfsRepositoryApi} from '@/lib/service/vfs/impl/vfs-repository.service';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {VfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';

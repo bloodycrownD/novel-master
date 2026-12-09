@@ -16,7 +16,7 @@ import notifee, {AndroidImportance, AuthorizationStatus, EventType} from '@notif
 import {AppState, Platform} from 'react-native';
 import type {navigationContainerRef as NavigationContainerRef} from '@/lib/utils/navigation-container-ref';
 import {timingLog} from '@/lib/utils/run-timing';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 
 /** 完成通知 channel（IMPORTANCE_DEFAULT：有横幅、不响铃）。 */
 const CHANNEL_AGENT_FINISHED = 'agent-finished';

@@ -26,7 +26,7 @@ import {ChatParts} from '@novel-master/core/service/chat';
 import {VfsRoots} from '@novel-master/core/model/vfs';
 import {SessionLifecycleManager} from '@/lib/service/chat/impl/session-lifecycle.service';
 import {Result, AppError} from '@novel-master/core/common';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {createProjectsService} from '@/lib/service/projects/impl/projects.service';
 import {createSessionsService} from '@/lib/service/chat/impl/sessions.service';
 import {useSessionList} from '@/lib/hooks/chat/useSessionList';

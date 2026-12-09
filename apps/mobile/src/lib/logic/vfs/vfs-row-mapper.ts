@@ -6,7 +6,7 @@ import {type VfsListEntry} from '@novel-master/core/model/vfs';
 import {Path} from '@novel-master/core/common';
 import {WorkplaceOpsService} from '@novel-master/core/service/workplace';
 import {type WorkplaceDirEntry} from '@novel-master/core/model/workplace';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {type MappedVfsRow, type VfsRowBadge} from '@/lib/model/vfs/vfs-row';
 
 /**

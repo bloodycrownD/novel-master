@@ -12,7 +12,7 @@ import {AGENT_RUN_RESOLVE_KEYS, agentRulesService} from '@novel-master/core/serv
 import {Result, AppError} from '@novel-master/core/common';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import {ModelDisplayLabel} from '@/lib/logic/providers/model-display-label';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import type {ChatAgentMeta as ChatAgentMetaContract} from '@/lib/model/chat/chat-agent-meta';
 import type {ChatAgentModelSource} from '@/lib/model/chat/chat-agent-meta';
 

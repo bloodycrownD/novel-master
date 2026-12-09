@@ -47,7 +47,7 @@ import type {RootStackParamList} from '@/lib/hooks/common/types';
 import type {SessionStreamUnitView} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 import {SessionStreamWebviewAdapter} from '@/lib/logic/chat/session-stream-webview-adapter';
 import {EMPTY_STREAM_ROW_IDS, TranscriptStreamProjection} from '@/lib/logic/chat/transcript-stream-projection';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {subagentSessionStyles as styles} from '@/styles/screens/chat/SubagentSessionScreen.styles';
 
 type ScreenRoute = RouteProp<RootStackParamList, 'SubagentSessionView'>;

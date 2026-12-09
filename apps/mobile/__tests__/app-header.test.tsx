@@ -2,7 +2,7 @@ import React, {useEffect} from 'react';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {StyleSheet, Text, View} from 'react-native';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AppHeader} from '@/components/chrome/AppHeader';

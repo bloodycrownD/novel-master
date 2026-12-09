@@ -26,7 +26,7 @@ jest.mock('@/ui/theme/ThemeContext', () => {
 });
 const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
-jest.mock('@/lib/infra/i18n/core', () => ({coreT: ({key}: {key: string}) => key}));
+jest.mock('@/lib/utils/i18n/core', () => ({coreT: ({key}: {key: string}) => key}));
 // PickerListModal 经 AppModal 走 useIsFocused（没有导航容器会直接报错）。
 jest.mock('@react-navigation/native', () => ({useIsFocused: () => true}));
 // 只换 insets：paper 的 Provider 还要用这个包的 SafeAreaContext，整个替掉会缺 Consumer。

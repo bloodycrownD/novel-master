@@ -8,7 +8,7 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {ProviderConfigForm, EMPTY_PROVIDER_DRAFT, type ProviderCreateDraft} from '@/components/provider/ProviderConfigForm';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {Services} from '@/lib/service/services';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {SettingsFooter} from '@/ui/preference-row/SettingsFooter';

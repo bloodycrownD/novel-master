@@ -10,7 +10,7 @@ import {VfsRoots} from '@novel-master/core/model/vfs';
 import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {type VfsModelStateSnapshot} from '@/lib/model/vfs/vfs-file-manager';
 import {type VfsServiceHandle, type WorkplaceHandle} from '@/lib/service/files/port/files.port';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {VfsFileManager} from '@/components/vfs/VfsFileManager';
 
 type Props = {

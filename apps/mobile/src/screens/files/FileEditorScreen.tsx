@@ -9,7 +9,7 @@ import {Path, Number} from '@novel-master/core/common';
 import {VfsRoots} from '@novel-master/core/model/vfs';
 import {useUnsavedGuard} from '@/lib/hooks/common/useUnsavedGuard';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast, type ToastContextValue} from '@/ui/toast/toast-context';
 import {FilesService} from '@/lib/service/files/impl/files.service';

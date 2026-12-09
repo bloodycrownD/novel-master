@@ -17,7 +17,7 @@ import {vfsFileManagerStyles} from '@/styles/components/vfs/vfs-file-manager.sty
 import {BatchBar} from '@/ui/batch/BatchBar';
 import {type BatchSelectionView} from '@/components/batch/BatchMode';
 import {type BatchCapsuleAction} from '@/ui/batch/BatchActionCapsule';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {VfsParts} from '@novel-master/core/service/vfs';
 import {WorkplaceOpsService} from '@novel-master/core/service/workplace';
 import {VfsInclusionCycle} from '@/lib/logic/vfs/vfs-inclusion-cycle';

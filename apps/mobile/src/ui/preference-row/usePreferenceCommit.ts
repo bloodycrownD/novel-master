@@ -9,7 +9,7 @@
  */
 import {useEffect, useRef, useState} from 'react';
 import {Result} from '@novel-master/core/common';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {useToast} from '@/ui/toast/toast-context';
 import type {Preference} from '@/lib/logic/preference/preference-value';

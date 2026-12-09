@@ -21,7 +21,7 @@ import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {IconButton} from '@/ui/button/IconButton';
 import {BatchMode, useBatchModeBottomInset} from '@/components/batch/BatchMode';
 import {ListCard} from '@/ui/list-card/ListCard';

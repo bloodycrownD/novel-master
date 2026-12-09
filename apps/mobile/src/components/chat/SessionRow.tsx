@@ -6,7 +6,7 @@
 import React from 'react';
 import {IconButton} from 'react-native-paper';
 import type {ChatSession} from '@novel-master/core/model/chat';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {Badge} from '@/ui/badge/Badge';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {ListCard} from '@/ui/list-card/ListCard';

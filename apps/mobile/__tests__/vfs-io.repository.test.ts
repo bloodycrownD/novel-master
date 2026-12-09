@@ -13,7 +13,7 @@ import {Encoding} from '@novel-master/core/common';
 import type {VfsIoService} from '@novel-master/core/service/vfs';
 import {VfsIoRepository} from '@/lib/repository/impl/vfs-io.repository';
 import {FormatError} from '@/lib/errors/format-error';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 
 const mockPick = jest.fn();
 const mockKeepLocalCopy = jest.fn();

@@ -14,7 +14,7 @@ import {useCallback, useRef, useState} from 'react';
 import {type VfsImportFormat} from '@novel-master/core/service/vfs';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {VfsImportCopy} from '@/lib/logic/vfs/vfs-import-copy';
 import {VfsRepositoryApi} from '@/lib/service/vfs/impl/vfs-repository.service';
 import type {ExportBytesParams} from '@/lib/service/vfs/port/vfs-repository.port';

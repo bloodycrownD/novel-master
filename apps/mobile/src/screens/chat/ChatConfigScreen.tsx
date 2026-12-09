@@ -9,7 +9,7 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {DEFAULT_HIDE_START_DEPTH, type CompactionConditions} from '@novel-master/core/model/compaction-conditions';
 import {Result} from '@novel-master/core/common';
 import {Services} from '@/lib/service/services';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceSwitchRow} from '@/ui/preference-row/PreferenceSwitchRow';

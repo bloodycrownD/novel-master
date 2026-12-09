@@ -6,7 +6,7 @@ import {type ChatMessageData, type ContentBlock, type MessageAttachment, type To
 import {ChatParts, ChatPresentationService} from '@novel-master/core/service/chat';
 import type {SkillToolRef} from '@novel-master/core/model/chat';
 import {Text} from '@novel-master/core/common';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import type {TranscriptRow} from '@/lib/model/chat/ChatTranscriptBridge';
 import type {ToolCallView} from '@/lib/model/chat/message-blocks';
 import type {ChatListItem} from '@/lib/model/chat/message-blocks';

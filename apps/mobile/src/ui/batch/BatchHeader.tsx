@@ -5,7 +5,7 @@
  */
 import React, {type ReactNode} from 'react';
 import {Text, View} from 'react-native';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {IconButton} from '@/ui/button/IconButton';
 import {batchHeaderStyles as styles} from '@/styles/ui/batch/BatchHeader.styles';
 

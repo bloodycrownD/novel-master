@@ -23,8 +23,8 @@ import {Linking} from 'react-native';
 import {AppError, Result} from '@novel-master/core/common';
 import {DefaultMcpConfigService} from '@novel-master/core/service/mcp';
 import {AppToast} from '@/lib/app-toast';
-import {settingsTranslator} from '@/lib/infra/i18n/settings';
-import {coreT} from '@/lib/infra/i18n/core';
+import {settingsTranslator} from '@/lib/utils/i18n/settings';
+import {coreT} from '@/lib/utils/i18n/core';
 import type {BearerSecretHandle, McpRuntimeHandle, McpService, McpServiceDeps} from '../port/mcp.port';
 
 /** 移动端固定 redirectUrl（spec §八；AndroidManifest intent-filter 与 core DCR 的 redirect_uris 同值）。 */

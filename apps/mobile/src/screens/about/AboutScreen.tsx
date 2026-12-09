@@ -14,7 +14,7 @@ import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
 import {PreferenceSwitchRow} from '@/ui/preference-row/PreferenceSwitchRow';
 import {usePreferenceSource} from '@/lib/hooks/preference/usePreferenceSource';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {Services} from '@/lib/service/services';
 import {AppConfirm} from '@/lib/app-confirm';
 import type {UpdateCheckData} from '@novel-master/core/common';

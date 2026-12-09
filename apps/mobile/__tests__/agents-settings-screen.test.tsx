@@ -17,7 +17,7 @@ import {DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/model/agent';
 import {agentStoredConfigService} from '@novel-master/core/service/agent';
 
 const AGENT_LIST_LABELS = agentStoredConfigService.agentListLabels;
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {lightTheme} from '../src/ui/theme/tokens';
 import {UiHost, openPopoverMenu, popoverItemLabels} from './helpers/ui-test-utils';
 

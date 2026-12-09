@@ -6,7 +6,7 @@
  * 是 props（非样式），经 useUnistyles 取主题值。
  */
 import React, {useEffect, useState} from 'react';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {Pressable, Text, TextInput, View, type TextInputProps} from 'react-native';
 import {useUnistyles} from 'react-native-unistyles';
 import {textPromptModalStyles as styles} from '@/styles/ui/dialog/TextPromptModal.styles';

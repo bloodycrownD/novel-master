@@ -9,7 +9,7 @@ import {TdbcError} from '@novel-master/core/driver/tdbc';
 import {AppErrorOps, ErrorGuards} from '@novel-master/core/common';
 import {Errors} from '@novel-master/core/common';
 import {VfsParts} from '@novel-master/core/service/vfs';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 
 function read(error: Error): unknown {
     return (error as Error & {cause?: unknown}).cause;

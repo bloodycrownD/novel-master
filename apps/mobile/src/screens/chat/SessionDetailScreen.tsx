@@ -30,7 +30,7 @@ import {AGENT_LOCK_TOAST_STATEMENT, AGENT_RESELECT_HINT, ChatAgentMeta, MODEL_LO
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {Services} from '@/lib/service/services';
 import {AppConfirm} from '@/lib/app-confirm';
 import {ProjectComposerStatusService} from '@/lib/service/projects/impl/project-composer-status.service';

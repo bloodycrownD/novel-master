@@ -23,7 +23,7 @@ import type {PromptToolGroupCardData} from '@novel-master/core/model/prompt';
 import {PromptService} from '@novel-master/core/service/prompt';
 import {useOpenPromptDetail} from './PromptTurnCard';
 import {promptToolGroupCardStyles} from '@/styles/components/prompt/prompt-tool-group-card.styles';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 
 /** 悬挂 use 的占位文案（result 为 null，槽位保留不隐藏）。 */
 const LOST_RESULT_TEXT = coreT({key: "ui.prompt.lost_result"});

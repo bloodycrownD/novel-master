@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import {View} from 'react-native';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {IconButton} from '@/ui/button/IconButton';
 import {promptBlockActionsStyles} from '@/styles/components/agents/agent-editor/prompt-block-actions.styles';
 

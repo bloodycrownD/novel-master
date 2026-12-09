@@ -5,7 +5,7 @@
  * @module lib/logic/cloud-sync/cloud-sync-progress-ui
  */
 import type {CloudSyncProgressOp, CloudSyncProgressUiState} from '@/lib/model/cloud-sync/cloud-sync-progress-view';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 
 type StepRule = {
     label: string;

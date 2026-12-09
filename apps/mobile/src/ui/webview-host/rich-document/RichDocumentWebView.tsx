@@ -14,7 +14,7 @@ import type {ThemeTokens} from '@/ui/theme/tokens';
 import {richDocumentWebViewStyles as styles} from '@/styles/ui/webview-host/rich-document/RichDocumentWebView.styles';
 import {richDocumentBridge, type HostToRichDocumentMessage, type RichDocumentAnnotationMark, type RichDocumentRecogitoCreatePayload, type RichDocumentTheme} from './RichDocumentBridge';
 import {RichDocumentLabelsFactory} from '@/lib/logic/webview-host/rich-document/rich-document-labels';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {RICH_DOCUMENT_WEBVIEW_PACKAGE_ID} from '@/lib/logic/webview-host/rich-document/uri';
 import {HostThemeMapping} from '@/lib/logic/webview-host/host-theme-from-tokens';
 import {WebviewAssetUri} from '@/lib/utils/webview-asset-uri';

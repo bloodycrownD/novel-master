@@ -116,7 +116,7 @@ jest.mock('@/lib/hooks/vfs/useVfsFileManager', () => ({
 
 import {SkillDetailScreen} from '@/screens/skills/SkillDetailScreen';
 import {VfsPathCard} from '@/ui/vfs-file-manager/VfsPathCard';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 
 const SKILL_ROOT = '/meta/skills/skill-8f3a2c';
 

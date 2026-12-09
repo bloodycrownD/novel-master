@@ -21,7 +21,7 @@ jest.mock('react-native', () => ({
     Linking: {openURL: jest.fn(), getInitialURL: jest.fn(), addEventListener: jest.fn()},
 }));
 
-jest.mock('@/lib/infra/i18n/settings', () => ({
+jest.mock('@/lib/utils/i18n/settings', () => ({
     // 目录模板在 mock 里不可得：回显 key + params 键值对，断言按「key 与参数都在回显里」进行。
     settingsTranslator: jest.fn((input: {key: string; params?: Record<string, unknown>}) => {
         const rendered = Object.entries(input.params ?? {}).map(([name, value]) => `${name}=${String(value)}`).join(',');

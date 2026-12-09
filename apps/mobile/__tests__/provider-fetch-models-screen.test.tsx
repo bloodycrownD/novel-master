@@ -46,7 +46,7 @@ const mockRuntime = {providers: {providerModels: {fetch: mockFetch, suggestList:
 jest.mock('@/lib/service/services', () => ({Services: {get: () => mockRuntime}}));
 
 import {ProviderFetchModelsScreen} from '@/screens/providers/ProviderFetchModelsScreen';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {UiHost, treeText} from './helpers/ui-test-utils';
 
 async function renderScreen() {

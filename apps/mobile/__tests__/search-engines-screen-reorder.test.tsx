@@ -19,7 +19,7 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {SearchConfigPublic} from '@novel-master/core/model/search';
-import {settingsTranslator} from '@/lib/infra/i18n/settings';
+import {settingsTranslator} from '@/lib/utils/i18n/settings';
 import './helpers/ui-test-utils';
 
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));

@@ -10,7 +10,7 @@ import {type SetDirRuleInput} from '@novel-master/core/model/workplace';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {FormatError} from '@/lib/errors/format-error';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {VfsEntryManager} from '@/lib/service/vfs/impl/vfs-entry.service';
 import type {MoveBatchParams} from '@/lib/service/vfs/port/vfs-entry.port';

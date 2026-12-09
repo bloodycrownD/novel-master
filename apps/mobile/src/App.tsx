@@ -10,7 +10,7 @@ import '@/ui/theme/unistyles';
 import {ActivityIndicator, Button, StatusBar, StyleSheet, Text, View} from 'react-native';
 import {KeyboardProvider} from 'react-native-keyboard-controller';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {NovelMasterProvider, useNovelMaster} from '@/components/app/novel-master-context';
 import {ThemeProvider} from './shell/providers/ThemeProvider';
 import {PaperThemeBridge} from './shell/providers/PaperThemeBridge';

@@ -1,6 +1,6 @@
 import React, {useState} from 'react';
 import type {KeyboardTypeOptions} from 'react-native';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {TextInputDialog, type TextInputDialogOptions} from '@/ui/dialog/TextInputDialog';
 import type {PreferenceRowProps} from '@/ui/preference-row/PreferenceRow';
 import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';

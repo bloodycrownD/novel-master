@@ -5,7 +5,7 @@
 import React from 'react';
 import {View} from 'react-native';
 import {Text} from 'react-native-paper';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {Button} from '@/ui/button/Button';
 import {IconButton} from '@/ui/button/IconButton';
 import {batchBarStyles as styles} from '@/styles/ui/batch/BatchBar.styles';

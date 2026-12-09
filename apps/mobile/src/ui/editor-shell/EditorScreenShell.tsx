@@ -25,7 +25,7 @@ import type {ThemeTokens} from '@/ui/theme/tokens';
 import {SegmentedControl, type SegmentOption} from '@/ui/segmented-control/SegmentedControl';
 import {editorScreenShellStyles as styles} from '@/styles/ui/editor-shell/EditorScreenShell.styles';
 import {AndroidKeyboardClipBody} from './AndroidKeyboardClipBody';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 
 type EditorScreenShellProps<T extends string> = {
     /** @deprecated 样式迁移后颜色走 unistyles 主题，此参数不再消费；调用方清理完前保留。 */

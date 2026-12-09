@@ -17,7 +17,7 @@ import {WorkplaceBlockService} from '@/lib/service/vfs/impl/workplace-block.serv
 import {MessagesService} from '@/lib/service/chat/impl/messages.service';
 import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {SnapshotCompleteSignal} from '@/lib/logic/chat/snapshot-complete-signal';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {useChatTabContext} from '@/components/chat/ChatTabProvider';
 import {type ToastOptions} from '@/ui/toast/toast-context';
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';

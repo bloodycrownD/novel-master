@@ -2,7 +2,7 @@ import React from 'react';
 import {IconButton as PaperIconButton} from 'react-native-paper';
 import type {IconSource} from 'react-native-paper/lib/typescript/components/Icon';
 import {useUnistyles} from 'react-native-unistyles';
-import {MaterialIcons} from '@/lib/infra/icons/material-icons';
+import {MaterialIcons} from '@/lib/utils/icons/material-icons';
 import {LineIcon, type LineIconName} from '@/ui/icons/line-icons';
 
 type Props = {

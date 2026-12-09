@@ -12,7 +12,7 @@ import {useHeaderContext} from '@/components/context/HeaderContext';
 import {useChatTabNavigationOptional} from '@/components/context/ChatTabNavContext';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {appHeaderStyles} from '@/styles/components/chrome/app-header.styles';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 
 /** 顶栏内容区高度：48 minHeight + 10 paddingBottom */
 export const APP_HEADER_CONTENT_HEIGHT = 58;

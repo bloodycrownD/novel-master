@@ -8,7 +8,7 @@ import React from 'react';
 import {StyleSheet, View, type ViewStyle} from 'react-native';
 import {useUnistyles} from 'react-native-unistyles';
 import type {BottomTabBarProps} from '@react-navigation/bottom-tabs';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {useBottomCapsuleOccupied} from '@/lib/hooks/common/use-bottom-capsule-occupancy';
 import {ChatTabIcon, ProfileTabIcon} from '@/ui/icons/TabIcons';
 import {Tabs, type TabOption} from '@/ui/tabs/Tabs';

@@ -16,7 +16,7 @@ import {
 } from '@/lib/model/usage-stats/usage-stats-view';
 import {UsageStats} from '@/lib/logic/usage-stats/format';
 import {ModelKey} from '@/lib/logic/providers/model-key';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {styles} from '@/styles/components/usage-stats/usage-stats.styles';
 import {statsFilterBarStyles} from '@/styles/screens/usage-stats/StatsFilterBar.styles';
 

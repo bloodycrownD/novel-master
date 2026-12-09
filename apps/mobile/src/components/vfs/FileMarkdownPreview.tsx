@@ -22,7 +22,7 @@ import {FrontMatterDocumentHtml} from '../../lib/logic/vfs/build-front-matter-do
 import type {RichDocumentAnnotationMark, RichDocumentRecogitoCreatePayload} from '@/ui/webview-host/rich-document/RichDocumentBridge';
 import {AnnotatePickModal} from '@/ui/vfs-file-manager/AnnotatePickModal';
 import {RichDocumentWebView} from '@/ui/webview-host/rich-document/RichDocumentWebView';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 
 const MARKDOWN_PATH = /\.(md|markdown)$/i;
 

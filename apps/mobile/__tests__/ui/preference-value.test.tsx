@@ -19,7 +19,7 @@ jest.mock('@/ui/theme/ThemeContext', () => {
 
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
-jest.mock('@/lib/infra/i18n/core', () => ({coreT: ({key}: {key: string}) => key}));
+jest.mock('@/lib/utils/i18n/core', () => ({coreT: ({key}: {key: string}) => key}));
 
 type CommitResult = {value: unknown; apply: (next: never) => void};
 type SourceResult = {value: unknown; loading: boolean; error: AppError | undefined; reload: () => void; preference: {mode: string; onCommit: (next: never) => Promise<Result<void, AppError>>} | undefined};

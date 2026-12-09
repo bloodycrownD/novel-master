@@ -8,7 +8,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import {Button as PaperButton} from 'react-native-paper';
 import {UpdateCheckResultModal} from '@/components/updates/UpdateCheckResultModal';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {Tokens} from '@/ui/theme/tokens';
 import {UiHost, treeText} from './helpers/ui-test-utils';
 

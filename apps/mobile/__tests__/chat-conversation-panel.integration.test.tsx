@@ -178,7 +178,7 @@ import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {ChatComposerDraft} from '../src/lib/logic/chat/composer-draft';
 import {ComposerDraftSchema} from '@novel-master/core/model/chat';
 import {ChatPresentationService} from '@novel-master/core/service/chat';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 
 // descriptor 化兼容 shim：断言与组件实现同口径（attachmentChip → coreT 渲染）。
 const chipText = (d: ReturnType<typeof ChatPresentationService.attachmentChip>): string => (d == null ? '' : coreT(d as never));

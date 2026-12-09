@@ -10,8 +10,8 @@ import {type ChatMessageData} from '@novel-master/core/model/chat';
 import {ChatParts} from '@novel-master/core/service/chat';
 
 import {FormatError} from '@/lib/errors/format-error';
-import {chatTranslator} from '@/lib/infra/i18n/chat';
-import {coreT} from '@/lib/infra/i18n/core';
+import {chatTranslator} from '@/lib/utils/i18n/chat';
+import {coreT} from '@/lib/utils/i18n/core';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {MessageEdit} from '@/lib/logic/chat/message-edit';

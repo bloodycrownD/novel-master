@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import {Pressable, Text, View} from 'react-native';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {MessageBlocks, ChatPresentationService, type ToolCallView} from '../../lib/logic/chat/message-blocks';
 import type {SkillToolRef} from '@novel-master/core/model/chat';
 import {toolCallCardStyles} from '@/styles/components/chat/tool-call-card.styles';

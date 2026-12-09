@@ -119,7 +119,7 @@ import {ScopeKeyCache, type LruMap} from '../../../logic/chat/scope-key-cache';
 import {MessagePaging} from '../../../logic/chat/message-paging';
 import {YieldQuantum} from '@/lib/utils/yield-quantum';
 import {LogFactory} from '@novel-master/core/common';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {AppState} from 'react-native';
 import type {IdleMessageView, IdleMessageViewEntry, RunAgentTurnFn, SessionStreamManagerRuntime, SessionStreamPrefBridge, SessionStreamRunSettledStatus, SessionStreamRunStateStore, SessionStreamScopeBridge, SessionStreamSettledProjection, SessionStreamStartOptions, SessionStreamStartResult, SessionStreamUiBridge, SessionStreamUnitManagerParams, SessionStreamUnitView, SessionStreamWebviewHandle} from '../port/session-stream-unit-manager.port';
 import type {SessionStreamUnitManager as SessionStreamUnitManagerPort} from '../port/session-stream-unit-manager.port';

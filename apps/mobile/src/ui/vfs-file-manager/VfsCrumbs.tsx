@@ -8,7 +8,7 @@ import React from 'react';
 import {Dimensions, Text, View} from 'react-native';
 import {IconButton as PaperIconButton} from 'react-native-paper';
 import {useUnistyles} from 'react-native-unistyles';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {vfsCrumbsStyles as styles} from '@/styles/ui/vfs-file-manager/VfsCrumbs.styles';
 import {type VfsCrumb} from '@/lib/model/vfs/vfs-file-manager';
 

@@ -5,7 +5,7 @@
 import React from 'react';
 import {TOOL_MODE_OPTIONS} from '@/lib/logic/agents/agent-editor-state';
 import type {ToolsMode} from '@/lib/model/agents/agent-editor-form';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import type {Preference} from '@/lib/logic/preference/preference-value';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferencePickerRow} from '@/ui/preference-row/PreferencePickerRow';

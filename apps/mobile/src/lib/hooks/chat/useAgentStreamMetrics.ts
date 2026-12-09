@@ -9,7 +9,7 @@
  */
 import {type StreamTokenSource} from '@novel-master/core/model/session-run-state';
 import {StreamMetricsLine} from '@novel-master/core/model/chat';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 
 /**
  * token 计数来源：usage=基线来自事件真值（run 级累计），读值=基线+增量；

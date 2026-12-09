@@ -6,7 +6,7 @@
  * items 请用模块常量或 useMemo 稳住引用：PickerListModal 在 load 引用变化时会重新拉取。
  */
 import React, {useState} from 'react';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import type {LineIconName} from '@/ui/icons/line-icons';
 import {OptionPickerDialog} from '@/ui/dialog/OptionPickerDialog';
 import {PreferenceRow, type PreferenceIcon} from './PreferenceRow';

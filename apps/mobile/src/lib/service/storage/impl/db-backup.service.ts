@@ -28,7 +28,7 @@ import {agentActivity} from '@/lib/manager/agent-activity';
 import {MOBILE_TDBC_URL} from '@/lib/infra/db/constants';
 import {maintenanceBusy} from '@/lib/logic/storage/db-maintenance-busy';
 import type {ExportViaPickerOptions} from '@/lib/repository/port/document-io.port';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import type {DbBackupService, DbBackupServiceDeps, DbImportOutcome} from '../port/db-backup.port';
 
 const BACKUP_EXT = '.nmbackup';

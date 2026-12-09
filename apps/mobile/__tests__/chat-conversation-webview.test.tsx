@@ -32,7 +32,7 @@ import {
 import {CHAT_TRANSCRIPT_SELECTION_MENU_ITEMS} from '@/lib/logic/chat/chat-transcript-selection-menu';
 import {TranscriptLabelsFactory} from '@/lib/logic/chat/transcript-labels'
 import {CORE_CATALOGS} from '@novel-master/core/common';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {
     TRANSCRIPT_CAPABILITIES,
     TRANSCRIPT_READY_VERSION,

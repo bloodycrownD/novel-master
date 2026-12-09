@@ -1,5 +1,5 @@
 import type {AgentDefinition, AgentToolPolicy} from '@novel-master/core/model/agent';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import type {AgentToolCatalogEntry, AgentToolCatalogGroup} from '@/lib/model/agents/agent-tool-catalog';
 import type {ToolsMode} from '@/lib/model/agents/agent-editor-form';
 

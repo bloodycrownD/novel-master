@@ -5,7 +5,7 @@ import {DateTime, TokenFormat} from '@novel-master/core/common';
 import {StackedBars} from '@/ui/charts/StackedBars';
 import {SettingsCard} from '@/ui/preference-row/SettingsCard';
 import type {ThemeTokens} from '@/ui/theme/tokens';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {UsageStats} from '@/lib/logic/usage-stats/format';
 import {styles} from '@/styles/components/usage-stats/usage-stats.styles';
 import {detailTabStyles} from '@/styles/screens/usage-stats/DetailTab.styles';

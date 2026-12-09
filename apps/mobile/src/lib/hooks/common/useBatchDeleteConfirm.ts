@@ -9,7 +9,7 @@
 import {useCallback} from 'react';
 import type {Result} from '@novel-master/core/common';
 import {AppError} from '@novel-master/core/common';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {AppConfirm} from '@/lib/app-confirm';
 import {AppToast} from '@/lib/app-toast';
 import {ToastMessage} from '@/lib/errors/toast-message';

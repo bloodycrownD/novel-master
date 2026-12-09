@@ -1,7 +1,7 @@
 /**
  * Static titles and chrome flags per route (ported from prototype pageConfig).
  */
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 
 export type HeaderPageKey = keyof RootStackParamList | 'chat' | 'profile';

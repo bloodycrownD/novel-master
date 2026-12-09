@@ -97,7 +97,7 @@ import {
     TranscriptCapabilities,
 } from '@/web/chat-transcript/transcript-capabilities';
 import {AppLog} from '@/lib/utils/app-log';
-import {coreT} from '@/lib/infra/i18n/core';
+import {coreT} from '@/lib/utils/i18n/core';
 import {TranscriptLabelsFactory} from '../../lib/logic/chat/transcript-labels';
 import {StreamWireQueue, type StreamWireChunk} from '@/lib/logic/chat/stream-wire-queue';
 import {CHAT_TRANSCRIPT_SELECTION_MENU_ITEMS} from '../../lib/logic/chat/chat-transcript-selection-menu';
