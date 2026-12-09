@@ -11,7 +11,7 @@
 import {AppError, AppErrorOps} from '@novel-master/core/common';
 import {Encoding} from '@novel-master/core/common';
 import type {VfsIoService} from '@novel-master/core/service/vfs';
-import {createVfsIoRepository} from '@/lib/repository/impl/vfs-io.repository';
+import {createVfsIoRepository} from '@/lib/repository/vfs-io/impl/vfs-io.repository';
 import {FormatError} from '@/lib/errors/format-error';
 import {coreT} from '@/lib/utils/i18n/core';
 

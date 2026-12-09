@@ -2,8 +2,8 @@ import type {CompactionConditionsStore} from '@novel-master/core/service/compact
 import type {PersistentPreferences} from '@novel-master/core/service/persistent-preferences';
 import type {KkvService} from '@novel-master/core/service/kkv';
 import {PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT} from '@novel-master/core/model/persistent-preferences';
-import {UiPrefRepository} from '@/lib/repository/impl/ui-pref.repository';
-import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
+import {UiPrefRepository} from '@/lib/repository/ui-pref/impl/ui-pref.repository';
+import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 import {APP_UI_KKV_MODULE} from '@/lib/repository/ui-pref/app-ui-keys';
 import {createChatConfigService} from '@/lib/service/chat-config/impl/chat-config.service';
 import {createMemoryKkv} from './helpers/memory-kkv';

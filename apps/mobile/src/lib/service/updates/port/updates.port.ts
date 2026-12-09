@@ -8,7 +8,7 @@ import type {AppError, Result} from '@novel-master/core/common';
 import type {AppMeta} from '@/lib/model/updates/app-meta';
 import type {CheckForUpdates} from '@/lib/logic/updates/check-for-updates';
 import type {ToastOptions} from '@/ui/toast/toast-context';
-import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
+import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 
 export type UpdateCheckResultKind = 'up-to-date' | 'error';
 

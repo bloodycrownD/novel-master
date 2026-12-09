@@ -6,8 +6,8 @@
 import type {AppError, Interrupt, Outcome, Result} from '@novel-master/core/common';
 import type {TdbcConnection} from '@novel-master/core/driver/tdbc';
 import type {AbortRegistry} from '@novel-master/core/model/abort';
-import type {DocumentIoPort} from '@/lib/repository/port/document-io.port';
-import type {FileIoPort} from '@/lib/repository/port/file-io.port';
+import type {DocumentIoPort} from '@/lib/repository/document-io/port/document-io.port';
+import type {FileIoPort} from '@/lib/repository/file-io/port/file-io.port';
 
 /** 备份链路依赖：连接 + 任务级取消注册表，文件/文档两仓储供 blobFs 与 exportBytes/pickToLocalPath。 */
 export interface DbBackupServiceDeps {

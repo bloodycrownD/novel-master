@@ -8,7 +8,7 @@ import type {ChatSession} from '@novel-master/core/model/chat';
 import type {SessionService} from '@novel-master/core/service/chat';
 import type {AppError, Result} from '@novel-master/core/common';
 import type {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
-import type {SessionPort} from '@/lib/repository/port/session.port';
+import type {SessionPort} from '@/lib/repository/session/port/session.port';
 
 /**
  * createSessionLifecycle 的声明式依赖（成员名 = 登记表条目名，spec §2.2）；

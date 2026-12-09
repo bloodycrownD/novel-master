@@ -4,13 +4,20 @@
  * 仓储的登记行（名字集合锁死在这里，决定 3），ServiceSet = 条目 ∪ 行。使用方只认
  * 这里，不 import 任何单个域服务；跨域依赖类型也经本文件取（§2.1 根枢纽）。
  */
+import type {AgentTurnService} from '@novel-master/core/service/agent';
 import type {agentActivity} from '@/lib/manager/agent-activity';
 import type {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
 import type {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import type {CloudSyncProgressUiState} from '@/lib/model/cloud-sync/cloud-sync-progress-view';
-import type {RepositorySet} from '@/lib/repository/port/repositories.port';
-import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
+import type {AppearancePrefPort} from '@/lib/repository/appearance-pref/port/appearance-pref.port';
+import type {DocumentIoPort} from '@/lib/repository/document-io/port/document-io.port';
+import type {FileIoPort} from '@/lib/repository/file-io/port/file-io.port';
+import type {ProjectPort} from '@/lib/repository/project/port/project.port';
+import type {SessionPort} from '@/lib/repository/session/port/session.port';
+import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
+import type {VfsIoPort} from '@/lib/repository/vfs-io/port/vfs-io.port';
+import type {VfsPort} from '@/lib/repository/vfs/port/vfs.port';
 import type {AgentRunService} from './agents/port/agent-run.port';
 import type {AgentsService} from './agents/port/agents.port';
 import type {AppearanceService} from './appearance/port/appearance.port';
@@ -59,7 +66,7 @@ export type RuntimeEntries = Omit<MobileNovelMasterRuntime, 'skills' | 'mcp' | '
     readonly sessionStreamUnitManager: SessionStreamUnitManager;
 };
 
-/** 手机端服务与仓储的登记行：只声明当前批次工厂已就绪的行，按 §3.2 最终态（49 行）逐批扩充（当前 = C1 首批 24 行，点名清单见 §3.3）。 */
+/** 手机端服务与仓储的登记行：§3.2 最终态全表——41 服务行 + 8 仓储行 = 49 行（与 35 条目合计 84 名字两两不同），行体逐行对照 §3.2 行表。 */
 export interface ServiceRows {
     // C1 首批服务行：14 旧成员 + dbBackup（现签名提前登记）+ yamlDocumentManager（工厂行，spec §3.2 最终态）
     readonly appearance: AppearanceService;
@@ -115,7 +122,9 @@ export interface ServiceRows {
     readonly scope: ScopeService;
     /** 常驻工作区手动重置：clear session kkv + 清 Composer 上条。 */
     readonly workplaceBlock: WorkplaceBlockService;
-    /** 跑一轮对话唯一通道：core AgentTurnService.run 的手机端薄包装（manager 接芯 runAgentTurn 消费，§4.2）；deps 经 lazySlice 懒载体整体懒解析（§3.2，不标 ◆）。 */
+    /** 聊天发送编排（core AgentTurnService 接口面）：核心包工厂 AgentServiceFactory.createTurnService(deps) 一次性装配；deps 经 registry 的 lazySlice 懒载体整体懒解析（撞名键映射 skills←coreSkills、mcp←coreMcp，§3.2，不标 ◆）。 */
+    readonly agentTurn: AgentTurnService;
+    /** 跑一轮对话唯一通道：agentTurn 行实例的手机端薄包装（onRunFailed 日志增强；manager 接芯 runAgentTurn 消费，§4.2）；deps 只收 agentTurn 行——行体 pick('agentTurn')（§3.2，不标 ◆）。 */
     readonly agentRun: AgentRunService;
     // files 域行（W4 批，spec §3.2/§5.2 最终态）：工厂行 + read() 去形参（engine）
     /** 程序化文件操作唯一出口：会话保存 / zip 字节拾取 / VFS 与工作区手机端句柄 / 模板同步两口。 */
@@ -134,16 +143,18 @@ export interface ServiceRows {
     /** 会话 scope 用户 VFS 操作编排：经 core userVfsTurn 执行的新建/改名/保存（写盘即时）。 */
     readonly userVfsTurnManager: UserVfsTurnService;
     // C1 首批仓储行：uiPref / appearancePref / projectRepo / sessionRepo 为工厂行，其余三个是静态对象直包（无状态函数包）
-    /** 每代新 store（UiPrefRepository.create(kkv)，今天 app-entry 的 uiPref 构造入表）。 */
+    /** 每代新 store（UiPrefRepository.create(kkv)，今天 app-entry 的 uiPref 构造入表）；构造期绑定行（get 现取，§3.2 ◆）。 */
     readonly uiPref: UiPrefStore;
-    readonly projectRepo: RepositorySet['project'];
-    readonly sessionRepo: RepositorySet['session'];
+    /** 项目端口适配器（core ProjectService/SessionService → ProjectPort）；§3.2 ◆ 登记，W5 起行体为 pick 懒载体（getter 对象整传，非构造期读死）。 */
+    readonly projectRepo: ProjectPort;
+    /** 会话端口适配器（core SessionService → SessionPort）；§3.2 ◆ 登记，W5 起行体为 pick 懒载体（非构造期读死）。 */
+    readonly sessionRepo: SessionPort;
     /** vfs / vfsIo 两行随 W4 收拢换工厂行：vfs、io 形参收进懒 deps（spec §6.2 第 2 处）。 */
-    readonly vfsRepo: RepositorySet['vfs'];
-    readonly vfsIoRepo: RepositorySet['vfsIo'];
-    readonly documentIoRepo: RepositorySet['documentIo'];
-    readonly fileIoRepo: RepositorySet['fileIo'];
-    readonly appearancePref: RepositorySet['appearancePref'];
+    readonly vfsRepo: VfsPort;
+    readonly vfsIoRepo: VfsIoPort;
+    readonly documentIoRepo: DocumentIoPort;
+    readonly fileIoRepo: FileIoPort;
+    readonly appearancePref: AppearancePrefPort;
 }
 
 /** 全表：底层条目 ∪ 登记行。 */
@@ -158,4 +169,4 @@ export type {ProjectComposerStatusService};
 export type {VfsServiceHandle} from './files';
 export type {McpRuntimeSlice} from './mcp/port/mcp-runtime.port';
 export type {CloudSyncConfigInput} from '@novel-master/core/driver/cloud-sync';
-export type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
+export type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';

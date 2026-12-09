@@ -1,6 +1,6 @@
 import React from 'react';
-import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
-import {UiPrefRepository} from '@/lib/repository/impl/ui-pref.repository';
+import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
+import {UiPrefRepository} from '@/lib/repository/ui-pref/impl/ui-pref.repository';
 import {APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, APP_UI_KEY_UPDATES_SNOOZE_UNTIL} from '@/lib/repository/ui-pref/app-ui-keys';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';

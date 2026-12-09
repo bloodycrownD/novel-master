@@ -12,8 +12,8 @@
 import {types} from '@react-native-documents/picker';
 import {Result, AppError} from '@novel-master/core/common';
 import {coreT} from '@/lib/utils/i18n/core';
-import type {DocumentIoPort, PickLocalFileOptions} from '@/lib/repository/port/document-io.port';
-import type {FileIoPort} from '@/lib/repository/port/file-io.port';
+import type {DocumentIoPort, PickLocalFileOptions} from '@/lib/repository/document-io/port/document-io.port';
+import type {FileIoPort} from '@/lib/repository/file-io/port/file-io.port';
 
 const YAML_NAME_RE = /\.ya?ml$/i;
 

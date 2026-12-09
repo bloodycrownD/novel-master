@@ -3,7 +3,7 @@
  * ThemeProvider，实现住 `impl/appearance.service.ts`（归一化种子色 + 调仓储写 +
  * 失败只 warn 不冒泡）。
  */
-import type {AppearancePrefPort, AppearancePref} from '@/lib/repository/port/appearance-pref.port';
+import type {AppearancePrefPort, AppearancePref} from '@/lib/repository/appearance-pref/port/appearance-pref.port';
 import type {Result} from '@novel-master/core/common';
 import type {ThemeMode} from '@/ui/theme/tokens';
 

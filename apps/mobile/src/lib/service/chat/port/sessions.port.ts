@@ -5,7 +5,7 @@
  */
 import type {ChatSession} from '@novel-master/core/model/chat';
 import type {AppError, Result} from '@novel-master/core/common';
-import type {SessionPort} from '@/lib/repository/port/session.port';
+import type {SessionPort} from '@/lib/repository/session/port/session.port';
 
 /** activity() 的一次快照：活跃（生成中）与中断集合，外加变更订阅口。 */
 export type SessionsActivity = {

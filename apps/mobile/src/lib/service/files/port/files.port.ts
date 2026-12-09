@@ -11,7 +11,7 @@ import type {SessionRuntimeService} from '@novel-master/core/service/chat';
 import type {VfsReadResult, VfsService} from '@novel-master/core/service/vfs';
 import type {WorkplaceService} from '@novel-master/core/service/workplace';
 import type {SetDirRuleInput, SetFileRuleInput, WorkplaceDirEntry, WorkplaceDirRule, WorkplaceListRow, WorkplaceRuleView} from '@novel-master/core/model/workplace';
-import type {PickedImportBytes, VfsIoPort} from '@/lib/repository/port/vfs-io.port';
+import type {PickedImportBytes, VfsIoPort} from '@/lib/repository/vfs-io/port/vfs-io.port';
 import type {ServiceSet} from '@/lib/service/service-set.port';
 
 /** files 行的懒解析依赖（成员名 = 登记表条目名，spec §3.2 files 行）：方法体 deps.X 现取，换代由 install 清行缓存兜底。 */

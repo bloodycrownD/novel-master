@@ -1,7 +1,7 @@
 /**
  * 应用装配的唯一入口：startMobileApp 把「建 runtime → 登记表 install → 装会话流单元
- * 管理器并 register → 自管上一份 runtime → 装载 scope → 取 UI 偏好行 → 旧三件 holder →
- * 启动清理 → 递增代次」整段装配收进 bootstrap。界面装配壳（novel-master-context）只
+ * 管理器并 register → 自管上一份 runtime → 装载 scope → 取 UI 偏好行 → 启动清理 →
+ * 递增代次」整段装配收进 bootstrap。界面装配壳（novel-master-context）只
  * import 这一个 bootstrap 文件，自己只留 React 状态机（状态 set、重建等待者、失败终屏）。
  *
  * 运行时保管与代次（service-composition §4.2，裁决 2）：上一份 runtime 由 bootstrap
@@ -11,9 +11,7 @@
  *
  * 行为契约：
  * - 重建前先按「先 detach」收旧资源（dispose 管理器 → 关 MCP 常驻连接 → 关数据库连接）；
- * - 登记表 install/register 在会话装载之前发生（§4.2 步骤 3/5）；旧三件 holder
- *   （Repositories / 旧 Services / RuntimeHolder，C1 双轨保留、C4 退役）只在全部装配步
- *   成功后发生；
+ * - 登记表 install/register 在会话装载之前发生（§4.2 步骤 3/5）；
  * - 各装配步失败沿 Result.err 上行，调用方走失败终屏并 reject 重建等待者；
  * - 取消轮询（isCancelled）命中时收尾并返回取消错误，调用方 reject 等待者、不动 UI 状态；
  * - 函数体内不抛业务异常，平台级 reject 仍沿 Promise 通道由调用方 catch。
@@ -22,18 +20,12 @@ import {Result} from '@novel-master/core/common';
 import {createSessionRunStateService} from '@novel-master/core/factory';
 import type {MobileScopeSnapshot} from '@/lib/model/scope/mobile-scope-snapshot';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
-import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {StartupCleanupManager} from '@/lib/manager/startup-cleanup.manager';
 import {MobileDb} from '@/lib/infra/db/connection';
-import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
-import {RepositoryFactory} from '@/lib/repository/repository-factory';
-import {Repositories} from '@/lib/repository/repositories';
+import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
-import {ServiceFactory} from '@/lib/service/service-factory';
 import {Services} from '@/lib/service/registry';
-// C1 双轨（service-composition §3.3）：旧 Services holder 与新登记表并行供血，C4 随 services.ts 一起删。
-import {Services as LegacyServices} from '@/lib/service/services';
 import mobilePackage from '../../package.json';
 import {MobileRuntimeFactory} from './create-mobile-runtime';
 
@@ -150,10 +142,6 @@ export async function startMobileApp(p: StartMobileAppParams): Promise<Result<Ap
         await MobileDb.closeMobileConnection();
         return Result.err(new Error('重建 runtime 已取消，请重试'));
     }
-    const repositories = RepositoryFactory.create(runtime);
-    Repositories.provide(repositories);
-    LegacyServices.provide(ServiceFactory.create());
-    RuntimeHolder.set(runtime);
     // 启动清理链两件改从登记表取（§4.2 步骤 9，C1 新取件只切这两件；其余取件随各自域批次切换）。
     StartupCleanupManager.run(Services.get('sessionRepo'), ui, Services.get('fileIoRepo')).catch(() => undefined);
     // 代次推进（§4.2 步骤 10）：装配成功才算新一代；订阅表逐个通知（界面本期不订阅，

@@ -1,10 +1,10 @@
 /**
- * lib/repository/session.repository：导出面收敛。get 已删（生产零消费——取单条
+ * lib/repository/session/impl/session.repository：导出面收敛。get 已删（生产零消费——取单条
  * 会话的调用方都直呼 core sessions.get），其余成员仍逐个转发 core 会话服务。
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import type {ChatSession} from '@novel-master/core/model/chat';
-import {createSessionRepository} from '@/lib/repository/impl/session.repository';
+import {createSessionRepository} from '@/lib/repository/session/impl/session.repository';
 
 function makeSession(overrides: Partial<ChatSession> = {}): ChatSession {
     return {
@@ -34,7 +34,7 @@ function makeSessions() {
     };
 }
 
-type CoreSessions = Parameters<typeof createSessionRepository>[0];
+type CoreSessions = Parameters<typeof createSessionRepository>[0]['sessions'];
 
 beforeEach(() => {
     jest.clearAllMocks();
@@ -43,7 +43,7 @@ beforeEach(() => {
 describe('session.repository', () => {
     it('get 不在导出面上（零消费已删）；其余成员仍转发 core 会话服务', async () => {
         const sessions = makeSessions();
-        const repo = createSessionRepository(sessions as unknown as CoreSessions);
+        const repo = createSessionRepository({sessions: sessions as unknown as CoreSessions});
 
         expect('get' in repo).toBe(false);
         const listed = await repo.listByProject('p1');

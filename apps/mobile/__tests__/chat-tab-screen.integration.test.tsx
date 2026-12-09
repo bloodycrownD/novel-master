@@ -443,9 +443,9 @@ fakeServices('projectComposerStatus', {
     refreshAfterSessionKkvCleared: jest.fn(async () => undefined),
 });
 fakeServices('workplaceBlock', {clearSessionKkv: jest.fn(async () => undefined)});
-jest.mock('@/lib/repository/impl/ui-pref.repository', () => ({
+jest.mock('@/lib/repository/ui-pref/impl/ui-pref.repository', () => ({
     UiPrefRepository: {
-        ...jest.requireActual('@/lib/repository/impl/ui-pref.repository'),
+        ...jest.requireActual('@/lib/repository/ui-pref/impl/ui-pref.repository'),
         readBoolPref: jest.fn(async () => false),
     },
 }));

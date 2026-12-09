@@ -8,21 +8,22 @@
  * 绑定清单）。不用 Proxy（Hermes 顾虑）。
  */
 import {AssertionError} from '@novel-master/core/common';
+import {AgentServiceFactory} from '@novel-master/core/factory';
+import type {AgentTurnDeps} from '@novel-master/core/service/agent';
 import {agentActivity} from '@/lib/manager/agent-activity';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
 import {createYamlDocumentManager} from '@/lib/manager/yaml-document.manager';
 import type {MobileRuntimeCore} from '@/lib/manager/runtime.port';
-import {createAppearancePrefRepository} from '@/lib/repository/impl/appearance-pref.repository';
-import {DocumentIo} from '@/lib/repository/impl/document-io.repository';
-import {createProjectRepository} from '@/lib/repository/impl/project.repository';
-import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository';
-import {createSessionRepository} from '@/lib/repository/impl/session.repository';
-import {UiPrefRepository} from '@/lib/repository/impl/ui-pref.repository';
-import {createVfsIoRepository} from '@/lib/repository/impl/vfs-io.repository';
-import {createVfsRepository} from '@/lib/repository/impl/vfs.repository';
+import {createAppearancePrefRepository} from '@/lib/repository/appearance-pref/impl/appearance-pref.repository';
+import {DocumentIo} from '@/lib/repository/document-io/impl/document-io.repository';
+import {createProjectRepository} from '@/lib/repository/project/impl/project.repository';
+import {RnFileIo} from '@/lib/repository/file-io/impl/rn-file-io.repository';
+import {createSessionRepository} from '@/lib/repository/session/impl/session.repository';
+import {UiPrefRepository} from '@/lib/repository/ui-pref/impl/ui-pref.repository';
+import {createVfsIoRepository} from '@/lib/repository/vfs-io/impl/vfs-io.repository';
+import {createVfsRepository} from '@/lib/repository/vfs/impl/vfs.repository';
 import {createAgentRunService} from './agents/impl/agent-run.service';
 import {createAgentsService} from './agents/impl/agents.service';
-import type {AgentRunServiceDeps} from './agents/port/agent-run.port';
 import {createAppearanceService} from './appearance/impl/appearance.service';
 import {AnnotateDraftService} from './chat/impl/annotate-draft.service';
 import {createChatPromptTokens, createPreciseUpgrade} from './chat/impl/chat-prompt-tokens.service';
@@ -109,10 +110,10 @@ const accessor: ServiceAccessor = Object.assign(
     },
 );
 
-/** agentRun 行的 deps 懒载体映射（spec §3.2 agentRun 行）：键名照核心包 AgentTurnDeps
+/** agentTurn 行的 deps 懒载体映射（spec §3.2 agentTurn 行）：键名照核心包 AgentTurnDeps
  *  （§16.2-7 不改 core 键名），撞名键显式映射 skills←coreSkills、mcp←coreMcp；全成员
  *  列进字面量、satisfies 防漏键（§14.9 人工键映射核销四处之一）。 */
-const AGENT_RUN_SLICE_ENTRIES = {
+const AGENT_TURN_SLICE_ENTRIES = {
     state: 'state',
     agentAbortRegistry: 'agentAbortRegistry',
     streamRegistry: 'streamRegistry',
@@ -132,19 +133,23 @@ const AGENT_RUN_SLICE_ENTRIES = {
     preferences: 'preferences',
     searchConfig: 'searchConfig',
     mcp: 'coreMcp',
-} as const satisfies Record<keyof AgentRunServiceDeps, keyof ServiceSet>;
+} as const satisfies Record<keyof AgentTurnDeps, keyof ServiceSet>;
 
 // nm-style hygiene 对本 helper 报 INLINE_CANDIDATE（1 call / <20 行，keep-local 指令不生效）：
-// 不内联是 spec §3.2 的点名形态（agentRun 行体 `createAgentRunService(lazySlice(get))`），
-// agentTurn 行 C7 真化时复用同一载体，行工厂单行装配纪律也不允许把 defineProperty 循环拆进行体。
+// 不内联是 spec §3.2 的点名形态（agentTurn 行体的懒载体，Object.defineProperty 循环不许拆进
+// 单行装配的行体）；agentRun 行简化为 pick('agentTurn') 后已不复用本载体。
 /** 行体懒载体：deps 全成员 defineProperty getter 整体懒解析（行不攥本代快照，不标 ◆ 构造期绑定）。 */
-const lazySlice = (get: ServiceAccessor): AgentRunServiceDeps => {
-    const out = {} as AgentRunServiceDeps;
-    for (const [key, entry] of Object.entries(AGENT_RUN_SLICE_ENTRIES)) Object.defineProperty(out, key, {enumerable: true, get: () => get(entry as keyof ServiceSet)});
+const lazySlice = (get: ServiceAccessor): AgentTurnDeps => {
+    const out = {} as AgentTurnDeps;
+    for (const [key, entry] of Object.entries(AGENT_TURN_SLICE_ENTRIES)) Object.defineProperty(out, key, {enumerable: true, get: () => get(entry as keyof ServiceSet)});
     return out;
 };
 
-/** 行表：行体一律以 spec §3.2 行表为准；当前 = C1 首批 24 行（§3.3 点名清单；appearance/appearancePref/storage/dbBackup/chatConfig/updates/usageStats/smartSortRule 已换最终态 pick，其余仍为「现成员名 + get 现取」中间态，W1-W4 换）。 */
+/** 行表：行体一律以 spec §3.2 行表为准；当前 = §3.2 最终态全表（41 服务 + 8 仓储 = 49 行，与 35 条目合计 84 名字两两不同）。
+ *  构造期绑定行按 §3.2 ◆/§3.3 清单登记七个：skills、uiPref、projectRepo、sessionRepo、chatSessions、
+ *  chatProjects、sessionLifecycle——其中 projectRepo/sessionRepo 随 W5 换 pick 懒载体（getter 对象整传，
+ *  按判定标准已非构造期读死），真正攥本代快照的是 skills/uiPref/chatSessions/chatProjects/sessionLifecycle
+ *  五行；换代通道 = install 清行缓存（spec §4.1）。 */
 const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} = {
     // —— C1 首批服务行 ——
     appearance: get => createAppearanceService(get.pick('appearancePref')),
@@ -158,7 +163,7 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     providers: get => createProvidersService(get.pick('coreProviders', 'providerModels', 'state', 'savedModelRepo', 'sessions')),
     search: get => createSearchService(get.pick('searchConfig')),
     mcp: get => createMcpService(get.pick('coreMcp', 'secretStore')),
-    // 撞名键映射：skills←coreSkills；vfsIo 现求值一实例（对齐 service-factory 现状，core import 通道保留）；vfsIoRepo 供 exportZip（io 形参 W4 随仓储行真化收拢，spec §6.2）
+    // ◆ 构造期绑定行（§3.2/§3.3 七行清单之一）：行体内 get 现取条目。撞名键映射：skills←coreSkills；vfsIo 现求值一实例（对齐 service-factory 现状，core import 通道保留）；vfsIoRepo 供 exportZip（io 形参 W4 随仓储行真化收拢，spec §6.2）
     skills: get => createSkillsService({skills: get('coreSkills'), vfs: get('vfs'), vfsIo: get('vfsIo')(), vfsIoRepo: get('vfsIoRepo'), projects: get('projects')}),
     notifications: () => AgentFinishedNotification,
     agentActivity: () => agentActivity,
@@ -186,8 +191,12 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     projectComposerStatus: () => ProjectComposerStatusService,
     scope: get => createScopeService(get.pick('state', 'projects', 'sessions')),
     workplaceBlock: get => createWorkplaceBlock(get.pick('sessionKkv', 'projectComposerStatus')),
-    // agentRun 行（C3 真化，spec §3.2）：deps 经 lazySlice 懒载体整体懒解析（撞名键映射见 AGENT_RUN_SLICE_ENTRIES），不标 ◆
-    agentRun: get => createAgentRunService(lazySlice(get)),
+    // —— agents 域行（C7 真化，spec §3.2 行表）——
+    // agentTurn 行真化：核心包工厂 AgentServiceFactory.createTurnService(deps) 一次性装配；deps 经
+    // lazySlice 懒载体整体懒解析（键名照 core AgentTurnDeps，撞名键映射见 AGENT_TURN_SLICE_ENTRIES），不标 ◆
+    agentTurn: get => AgentServiceFactory.createTurnService(lazySlice(get)),
+    // agentRun 行简化：薄包装只收 agentTurn 行实例（onRunFailed 日志增强在 mobile impl），不标 ◆
+    agentRun: get => createAgentRunService(get.pick('agentTurn')),
     // —— files 域行（W4 批，spec §3.2/§5.2 最终态）——
     files: get => createFilesService(get.pick('vfs', 'workplace', 'sessions', 'userVfsTurnManager', 'vfsIoRepo')),
     fileHistory: get => createFileHistoryService(get.pick('conn')),
@@ -198,9 +207,11 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     vfsList: get => createVfsListManager(get.pick('vfs', 'workplace')),
     userVfsTurnManager: get => createUserVfsTurnManager(get.pick('userVfsTurn', 'projectComposerStatus', 'vfs')),
     // —— C1 首批仓储行 ——
+    // ◆ 构造期绑定行（§3.2/§3.3 七行清单之一）：get('kkv') 现取——每代新 store，换代靠 install 清行缓存
     uiPref: get => UiPrefRepository.create(get('kkv')),
-    projectRepo: get => createProjectRepository(get('projects'), get('sessions')),
-    sessionRepo: get => createSessionRepository(get('sessions')),
+    // ◆（§3.2/§3.3 七行清单登记；W5 起行体换 pick 懒载体——getter 对象整传，按判定标准已非构造期读死）
+    projectRepo: get => createProjectRepository(get.pick('projects', 'sessions')),
+    sessionRepo: get => createSessionRepository(get.pick('sessions')),
     // vfs / vfsIo 两行随 W4 收拢换工厂行：vfs、io 形参收进懒 deps（spec §6.2 第 2 处）
     vfsRepo: get => createVfsRepository(get.pick('vfs', 'sessionKkv', 'workplace')),
     vfsIoRepo: get => createVfsIoRepository(get.pick('vfsIo')),

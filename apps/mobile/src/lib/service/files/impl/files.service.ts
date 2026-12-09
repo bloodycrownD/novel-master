@@ -5,7 +5,7 @@
  * 这一个服务互引，不直引仓储实现。端口面见 `../port/files.port.ts`。
  */
 import {type AppError, type Result, userVfsUnifiedToolTurnFlag} from '@novel-master/core/common';
-import type {PickedImportBytes} from '@/lib/repository/port/vfs-io.port';
+import type {PickedImportBytes} from '@/lib/repository/vfs-io/port/vfs-io.port';
 import type {FilesService as FilesPort, FilesServiceDeps, VfsServiceHandle, WorkplaceHandle} from '../port/files.port';
 
 // nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)

@@ -3,7 +3,7 @@
  * `webview`（引擎开关已于 2026-10-01 退役，历史口径与「为什么保留读动作」
  * 见 impl 文件头）。实现住 `../impl/chat-transcript-engine.service.ts`。
  */
-import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
+import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 
 /** createChatTranscriptEngine 的声明式依赖（成员名 = 登记表条目名，spec §2.2）。 */
 export interface ChatTranscriptEngineDeps {

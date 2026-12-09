@@ -10,7 +10,7 @@ import {type InclusionMode, type SetDirRuleInput} from '@novel-master/core/model
 import {type UserVfsTurnService as CoreUserVfsTurnService} from '@novel-master/core/service/chat';
 import {type VfsService} from '@novel-master/core/service/vfs';
 import {type WorkplaceService} from '@novel-master/core/service/workplace';
-import type {VfsPort} from '@/lib/repository/port/vfs.port';
+import type {VfsPort} from '@/lib/repository/vfs/port/vfs.port';
 import type {ExecuteSessionUserVfsOpOptions, UserVfsTurnService} from './user-vfs-turn.port';
 
 /** vfsEntries 行的懒解析依赖（成员名 = 登记表条目名，spec §3.2 vfsEntries 行）：方法体 deps.X 现取，换代由 install 清行缓存兜底。 */

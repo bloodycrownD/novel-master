@@ -284,9 +284,9 @@ fakeServices('chatSessionsApi', {
 // chatConfig 槽：真工厂 + 字面量假 deps——richText.read 走 uiPref 假件读 false
 // （富文本关，同旧 services mock 语义）；preferences.getLlmStreamEnabled 恒 true。
 fakeServices('chatConfig', createChatConfigService({preferences: {getLlmStreamEnabled: async () => ({ok: true as const, value: true})}, compactionConditions: {}, uiPref: {readBoolPref: jest.fn(async () => false), writeBoolPref: jest.fn(async () => ({ok: true as const, value: undefined}))}} as never));
-jest.mock('@/lib/repository/impl/ui-pref.repository', () => ({
+jest.mock('@/lib/repository/ui-pref/impl/ui-pref.repository', () => ({
     UiPrefRepository: {
-        ...jest.requireActual('@/lib/repository/impl/ui-pref.repository'),
+        ...jest.requireActual('@/lib/repository/ui-pref/impl/ui-pref.repository'),
         readBoolPref: jest.fn(async () => false),
     },
 }));

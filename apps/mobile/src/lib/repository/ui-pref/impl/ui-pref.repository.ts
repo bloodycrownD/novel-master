@@ -7,8 +7,8 @@
 import {AppErrorOps, AppError, Result} from '@novel-master/core/common';
 import type {KkvService} from '@novel-master/core/service/kkv';
 import type {UiPrefPort, UiPrefStore} from '../port/ui-pref.port';
-import {APP_UI_DEFAULTS, APP_UI_KKV_MODULE, APP_UI_KEY_LAST_RUN_VERSION, APP_UI_KEY_RICH_RENDER_EPOCH} from '../ui-pref/app-ui-keys';
-import {AppLog} from '../../utils/app-log';
+import {APP_UI_DEFAULTS, APP_UI_KKV_MODULE, APP_UI_KEY_LAST_RUN_VERSION, APP_UI_KEY_RICH_RENDER_EPOCH} from '../app-ui-keys';
+import {AppLog} from '../../../utils/app-log';
 
 const log = AppLog.create('ui-pref');
 

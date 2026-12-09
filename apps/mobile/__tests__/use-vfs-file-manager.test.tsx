@@ -207,7 +207,7 @@ import {coreT} from '@/lib/utils/i18n/core';
 import {AppError, Result} from '@novel-master/core/common';
 import {Path} from '@novel-master/core/common';
 import type {WorkplaceService} from '@novel-master/core/service/workplace';
-import {createVfsRepository} from '@/lib/repository/impl/vfs.repository';
+import {createVfsRepository} from '@/lib/repository/vfs/impl/vfs.repository';
 import {createVfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
 import {createVfsEntryManager} from '@/lib/service/vfs/impl/vfs-entry.service';
 import {createUserVfsTurnManager} from '@/lib/service/vfs/impl/user-vfs-turn.service';

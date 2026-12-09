@@ -21,13 +21,14 @@ import {
 } from '@novel-master/core/model/events';
 import {agentActivity} from '@/lib/manager/agent-activity';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
+import {fakeServices} from '../test-utils/fake-services';
 
 const mockRunAgentTurn = jest.fn(
     () => new Promise(() => undefined) as Promise<unknown>,
 );
 
 let mockManager: SessionStreamUnitManager | undefined;
-/** MetricDetailSheet 经 Services.get().usageStats.service 自取（弹窗用例注入 stub）。 */
+/** MetricDetailSheet 经 Services.get('usageStats').service 自取（弹窗用例注入 stub）。 */
 const mockGetSessionUsageDetail = jest.fn();
 
 // 片5：组件改经 MessagesService.streamUnits() 取 manager（useRuntime 已退役），
@@ -36,9 +37,11 @@ jest.mock('../src/lib/service/chat/impl/messages.service', () => ({
     MessagesService: {streamUnits: () => mockManager},
 }));
 
-jest.mock('../src/lib/service/services', () => ({
-    Services: {get: () => ({usageStats: {service: {getSessionUsageDetail: mockGetSessionUsageDetail}}})},
+// 组件树已切 registry 取件（Services.get('usageStats')）：测试按槽给替身（spec §10.1），读未填槽即抛。
+jest.mock('../src/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
+fakeServices('usageStats', {service: {getSessionUsageDetail: mockGetSessionUsageDetail}});
 
 jest.mock('../src/ui/theme/ThemeContext', () => ({
     useTheme: () => ({

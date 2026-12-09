@@ -119,7 +119,7 @@ jest.mock('@/ui/dialog/ChoiceDialog', () => ({
 import {VfsFileManager} from '@/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 import {Path} from '@novel-master/core/common';
-import {createVfsRepository} from '@/lib/repository/impl/vfs.repository';
+import {createVfsRepository} from '@/lib/repository/vfs/impl/vfs.repository';
 import {createVfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
 import {createVfsEntryManager} from '@/lib/service/vfs/impl/vfs-entry.service';
 import {createUserVfsTurnManager} from '@/lib/service/vfs/impl/user-vfs-turn.service';

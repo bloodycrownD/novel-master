@@ -1,7 +1,7 @@
 import {AppErrorOps, AppError, Result} from '@novel-master/core/common';
 import type {KkvService} from '@novel-master/core/service/kkv';
 import {APP_UI_DEFAULTS, APP_UI_KKV_MODULE, APP_UI_KEY_LAST_RUN_VERSION, APP_UI_KEY_RICH_RENDER_EPOCH, APP_UI_KEY_THEME} from '../src/lib/repository/ui-pref/app-ui-keys';
-import {UiPrefRepository} from '../src/lib/repository/impl/ui-pref.repository';
+import {UiPrefRepository} from '../src/lib/repository/ui-pref/impl/ui-pref.repository';
 import {createMemoryKkv} from './helpers/memory-kkv';
 
 type GetResult = {ok: true; value: string | undefined} | {ok: false; error: unknown};

@@ -26,7 +26,7 @@ import {MobileDatabaseFilePath} from '@/lib/infra/db/db-file-path';
 import {agentActivity} from '@/lib/manager/agent-activity';
 import {MOBILE_TDBC_URL} from '@/lib/infra/db/constants';
 import {maintenanceBusy} from '@/lib/logic/storage/db-maintenance-busy';
-import type {ExportViaPickerOptions} from '@/lib/repository/port/document-io.port';
+import type {ExportViaPickerOptions} from '@/lib/repository/document-io/port/document-io.port';
 import {coreT} from '@/lib/utils/i18n/core';
 import type {DbBackupService, DbBackupServiceDeps, DbImportOutcome} from '../port/db-backup.port';
 
@@ -232,7 +232,7 @@ export function createDbBackupService(deps: DbBackupServiceDeps): DbBackupServic
                     mimeType: 'application/octet-stream',
                     copy: Platform.OS === 'ios',
                     write: destPath => exportToPath(destPath, () => abortScope.checkpoint()).then(outcome => {
-                        // nm-throw: keep — 本项目约定——mobile DocumentIo 契约（@/lib/repository/port/document-io.port）的 write 回调是 `(tmpPath) => Promise<void>`，无 Result/控制流形参，失败只能以 reject 上报；exportToPath 的已知失败在此转 throw，document-io 实现原样透传给 exportBytes 的调用方 catch
+                        // nm-throw: keep — 本项目约定——mobile DocumentIo 契约（@/lib/repository/document-io/port/document-io.port）的 write 回调是 `(tmpPath) => Promise<void>`，无 Result/控制流形参，失败只能以 reject 上报；exportToPath 的已知失败在此转 throw，document-io 实现原样透传给 exportBytes 的调用方 catch
                         if (outcome.kind === 'failed') throw outcome.error;
                         // nm-throw: keep — 本项目约定——同上 DocumentIo.write 无控制流通道，取消（不是错误）只能以 AbortError reject 传递；document-io 实现按 isAbortLikeError 收编为「用户取消」返回 'cancelled'
                         if (outcome.kind !== 'completed') throw AbortError.create();

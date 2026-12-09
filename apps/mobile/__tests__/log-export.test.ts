@@ -1,7 +1,7 @@
 import {saveDocuments} from '@react-native-documents/picker';
 import {createLogExport} from '@/lib/service/storage/impl/log-export';
-import {DocumentIo} from '@/lib/repository/impl/document-io.repository';
-import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository';
+import {DocumentIo} from '@/lib/repository/document-io/impl/document-io.repository';
+import {RnFileIo} from '@/lib/repository/file-io/impl/rn-file-io.repository';
 import {fs as mockFs, MOCK_DIRS} from '../test-utils/react-native-blob-util-mock';
 
 const LOG_DIR = `${MOCK_DIRS.DocumentDir}/logs`;

@@ -23,7 +23,7 @@ const {
 } = require('@/lib/service/projects/impl/projects.service');
 const {
     createProjectRepository,
-} = require('@/lib/repository/impl/project.repository');
+} = require('@/lib/repository/project/impl/project.repository');
 
 function makeDeps(): Deps {
     const projects = {
@@ -54,7 +54,7 @@ function makeDeps(): Deps {
     return {
         // 真仓储工厂包 core 假件：delete→markDeleted / listSessions→listByProject 的
         // 适配形态与服务内实际消费面一致（core 假件上的断言原样保留）。
-        projectRepo: createProjectRepository(projects as never, sessions as never),
+        projectRepo: createProjectRepository({projects: projects as never, sessions: sessions as never}),
         projects,
         sessions,
         forgetSession: jest.fn(),

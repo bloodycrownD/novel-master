@@ -38,12 +38,15 @@ const mockGet = jest.fn();
 const mockEdit = jest.fn();
 /** 当前服务商记录：edit 按整表替换语义合并，get 返回最新（与 core 行为一致）。 */
 let current = provider;
-jest.mock('@/lib/service/services', () => ({Services: {get: () => ({providers: {providers: {get: mockGet, edit: mockEdit}}})}}));
+// 页面已切 registry 取件（Services.get('providers')）：测试按槽给替身（spec §10.1），读未填槽即抛。
+jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
+fakeServices('providers', {providers: {get: mockGet, edit: mockEdit}});
 
 const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 import {BODY_PARAMS_CODEC, HEADERS_TEXT_CODEC, KeyValueListScreen, type KeyValueListScreenProps} from '@/components/provider/KeyValueListScreen';
+import {fakeServices} from '../test-utils/fake-services';
 import {UI_TOKENS, treeText, UiHost} from './helpers/ui-test-utils';
 
 const HEADERS_PROPS: KeyValueListScreenProps = {providerId: 'p1', title: '请求头', readEntries: p => p.headers, toPatch: next => ({headers: next as Record<string, string>}), codec: HEADERS_TEXT_CODEC, testIDPrefix: 'provider-headers'};

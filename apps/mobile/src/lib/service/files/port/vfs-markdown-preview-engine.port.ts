@@ -3,7 +3,7 @@
  * Default: `webview`。经 KKV `vfsMarkdownPreviewEngine`（`rn` | `webview`）覆写，
  * 不重装即可回退。实现住 `impl/vfs-markdown-preview-engine.service.ts`。
  */
-import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
+import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 
 export type VfsMarkdownPreviewEngine = 'rn' | 'webview';
 

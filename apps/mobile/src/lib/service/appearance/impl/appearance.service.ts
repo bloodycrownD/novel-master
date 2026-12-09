@@ -3,7 +3,7 @@
  * 这里只做「归一化种子色 + 调仓储写 + 失败只 warn 不冒泡」。方法面见 `../port/appearance.port.ts`。
  */
 import {Result} from '@novel-master/core/common';
-import type {AppearancePrefPort, AppearancePref} from '@/lib/repository/port/appearance-pref.port';
+import type {AppearancePrefPort, AppearancePref} from '@/lib/repository/appearance-pref/port/appearance-pref.port';
 import {AppLog} from '@/lib/utils/app-log';
 import {Scheme} from '@/ui/theme/scheme';
 import type {ThemeMode} from '@/ui/theme/tokens';

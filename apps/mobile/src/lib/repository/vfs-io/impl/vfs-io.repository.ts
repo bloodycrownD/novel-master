@@ -13,10 +13,10 @@ import {Encoding, Path} from '@novel-master/core/common';
 import {VfsZipArchive, VfsZipPath} from '@novel-master/core/common';
 import {VfsParts, type VfsExportRequest, type VfsImportFormat, type VfsImportOutcome, type VfsIoService} from '@novel-master/core/service/vfs';
 import {CHARACTER_CARD_MAX_INPUT_BYTES} from '@novel-master/core/model/vfs';
-import {DocumentIo} from '@/lib/repository/impl/document-io.repository';
-import type {PickAndReadOptions} from '../port/document-io.port';
+import {DocumentIo} from '@/lib/repository/document-io/impl/document-io.repository';
+import type {PickAndReadOptions} from '../../document-io/port/document-io.port';
 import type {ExportBytesParams, ImportBytesParams, PickedImportBytes, VfsIoPort, VfsIoRepositoryDeps} from '../port/vfs-io.port';
-import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository';
+import {RnFileIo} from '@/lib/repository/file-io/impl/rn-file-io.repository';
 import {coreT} from '@/lib/utils/i18n/core';
 
 /** 根目录导出的备用名（`/` 导出全树，无项目归属可解析）。 */

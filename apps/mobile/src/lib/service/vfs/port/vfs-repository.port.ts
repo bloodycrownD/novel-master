@@ -6,9 +6,9 @@
  */
 import type {AppError, Result} from '@novel-master/core/common';
 import type {VfsImportFormat, VfsImportOutcome} from '@novel-master/core/service/vfs';
-import type {ExportBytesParams, PickedImportBytes} from '@/lib/repository/port/vfs-io.port';
-import type {VfsPort} from '@/lib/repository/port/vfs.port';
-import type {VfsIoPort} from '@/lib/repository/port/vfs-io.port';
+import type {ExportBytesParams, PickedImportBytes} from '@/lib/repository/vfs-io/port/vfs-io.port';
+import type {VfsPort} from '@/lib/repository/vfs/port/vfs.port';
+import type {VfsIoPort} from '@/lib/repository/vfs-io/port/vfs-io.port';
 
 export type {ExportBytesParams};
 

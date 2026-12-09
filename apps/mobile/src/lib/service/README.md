@@ -9,9 +9,6 @@ lib/service/
 ├── registry.ts           登记表：条目表 entries + 行缓存 cache + 行表 rows + Services（install / register / get / pick）+ 测试专用行清单（__rowEntries / __callRow）
 ├── service-set.port.ts   契约（纯类型，零运行时导出）：RuntimeEntries（底层条目）+ ServiceRows（登记行）→ ServiceSet 并集；跨域类型根枢纽的 re-export 段也在这里
 ├── <feature>/            一个域一个目录：port/<主体>.port.ts 显式接口 + impl/<主体>.service.ts 的 createXxxService(deps) + 该域私有的纯逻辑文件（留域根）
-├── runtime-holder.ts     〔过渡〕持 runtime 的 holder（界面层禁引，有守卫）——C1 双轨保留，C4 删
-├── services.ts           〔过渡〕旧 ServiceSet 注册表（空参 get()）——C1 双轨保留，C2 起转发到行实例，C4 删
-└── service-factory.ts    〔过渡〕旧 ServiceFactory——C2 改为从 registry 行取值组装（单一实例源），C4 删
 ```
 
 ## 登记表范式（service-composition §2/§3）
@@ -40,10 +37,6 @@ lib/service/
 - **域之间可以横向引用**（`storage` 用 cloud-sync 的本地状态、`cloudSync` 用 storage 的备份导出），但页面不 import 别的域的服务文件，跨域的数据经各自成员取（如统计页的筛选项经 `providers`）。
 - 服务是「对 core 的出口」，不是杂物袋：页面里不出现 `runtime` 这个变量；上一份 runtime 由 bootstrap 模块级自管（裁决 2），对界面只暴露 `AppHandle.generation` 与 `onGenerationChange`。
 
-## C1 过渡态（双轨，随批退役）
-
-登记表与本目录旧三件 holder 并行供血：`src/bootstrap/app-entry.ts` 同时调 `Services.install(rt)` + `Services.register(manager)` + 旧三件（`Repositories.provide` / 旧 `Services.provide(ServiceFactory.create(...))` / `RuntimeHolder.set`）。C1 的新取件只切启动清理链两件（`sessionRepo` / `fileIoRepo`）；其余消费方按批次切换——C2 起 `service-factory.ts` 改为从行取值组装（旧 `Services.get()` 返回的成员 = 行实例，单一实例源），C3 切 scope 行，C4 删 `runtime-holder.ts` / `services.ts` / `service-factory.ts`。过渡期界面仍走旧 `Services.get().<域>`，域清单见 git 历史（本文件按最终态重写，过渡期成员表不再维护）。
-
 ## 守卫
 
-`__tests__/chat-sessions-static-guard.test.ts` 的「设置页不直接碰 runtime / 旧服务目录」读源码断言：清单里的设置页与业务组件不出现 `runtime.` 成员访问（core 字段 `def.runtime?.x` 不算）、不 import `hooks/useRuntime` 与旧 `services/` `storage/` `update-check/`，也不直接 import 单域服务文件（只放行 `services.ts` 与 `service-set.port.ts`；聊天树的 `files` / `chat` / `projects` 老式服务暂不拦），例外为零。清单本身有反向断言：`lib/service` 与 `runtime/` 之外凡是调用 `Services.get(` 的文件必须登记，新增设置页漏登记会红。登记表批次相关的守卫断言（registry 豁免、REGISTRY_CONSUMERS 退役）随 C1/C4 批次适配。
+`__tests__/chat-sessions-static-guard.test.ts` 的「设置页不直接碰 runtime / 旧服务目录」读源码断言：清单里的设置页与业务组件不出现 `runtime.` 成员访问（core 字段 `def.runtime?.x` 不算）、不 import `hooks/useRuntime` 与旧 `services/` `storage/` `update-check/`，也不直接 import 单域服务文件（只放行 `service-set.port.ts`；聊天树的 `files` / `chat` / `projects` 老式服务暂不拦），例外为零。清单本身有反向断言：`lib/service` 与 `runtime/` 之外凡是调用 `Services.get(` 的文件必须登记，新增设置页漏登记会红。登记表批次相关的守卫断言（registry 豁免、REGISTRY_CONSUMERS 退役）随 C1/C4 批次适配。

@@ -5,7 +5,7 @@
 import type {ChatProject} from '@novel-master/core/model/chat';
 import type {ProjectService} from '@novel-master/core/service/chat';
 import type {Result, AppError} from '@novel-master/core/common';
-import type {ProjectPort} from '@/lib/repository/port/project.port';
+import type {ProjectPort} from '@/lib/repository/project/port/project.port';
 import type {ProjectCopyOutcome, ProjectDeleteVerdict, ProjectEvictContext} from '@/lib/model/projects/project-ops';
 
 export type ProjectsServiceDeps = {

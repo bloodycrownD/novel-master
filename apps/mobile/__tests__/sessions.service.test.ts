@@ -7,7 +7,7 @@
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import type {ChatSession} from '@novel-master/core/model/chat';
 import type {SessionsServiceDeps} from '@/lib/service/chat/port/sessions.port';
-import {createSessionRepository} from '@/lib/repository/impl/session.repository';
+import {createSessionRepository} from '@/lib/repository/session/impl/session.repository';
 
 const {createSessionsService} = require('@/lib/service/chat/impl/sessions.service');
 
@@ -38,7 +38,7 @@ function makeDeps() {
     };
     const deps: SessionsServiceDeps = {
         // 真仓储工厂包 core 假件：delete→markDeleted 的适配形态与服务内实际消费面一致。
-        sessionRepo: createSessionRepository(sessions as unknown as Parameters<typeof createSessionRepository>[0]),
+        sessionRepo: createSessionRepository({sessions: sessions as unknown as Parameters<typeof createSessionRepository>[0]['sessions']}),
         activeSessionIds: jest.fn((): readonly string[] => []),
         interruptedSessionIds: jest.fn((): ReadonlySet<string> => new Set()),
         subscribe: jest.fn(() => () => undefined),

@@ -17,7 +17,7 @@ import type {SkillService, SkillListScope, SkillListItem, SkillLocation, SkillMo
 import type {EffectiveSkill, SkillDomain} from '@novel-master/core/model/skills';
 import type {VfsImportOutcome, VfsImportRequest, VfsIoService, VfsService} from '@novel-master/core/service/vfs';
 import type {VfsServiceHandle} from '@/lib/service/service-set.port';
-import type {VfsIoPort} from '@/lib/repository/port/vfs-io.port';
+import type {VfsIoPort} from '@/lib/repository/vfs-io/port/vfs-io.port';
 
 /** writeSkillFile 参数（核心包桶文件未导出该类型，按原字段形状内联）。 */
 export interface SkillWriteParams {

@@ -8,9 +8,9 @@
 import {Result} from '@novel-master/core/common';
 import {LogFactory} from '@novel-master/core/common';
 import {AppImagePaths} from '@/lib/utils/icons/app-image-paths';
-import type {FileIoPort} from '@/lib/repository/port/file-io.port';
-import type {SessionPort} from '@/lib/repository/port/session.port';
-import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
+import type {FileIoPort} from '@/lib/repository/file-io/port/file-io.port';
+import type {SessionPort} from '@/lib/repository/session/port/session.port';
+import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 
 const log = LogFactory.create('projects.startup-cleanup');
 

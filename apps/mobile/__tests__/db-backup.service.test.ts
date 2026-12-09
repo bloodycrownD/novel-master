@@ -1,8 +1,8 @@
 import {createDbBackupService} from '@/lib/service/storage/impl/db-backup.service';
 import {AbortRegistryFactory} from '@novel-master/core/factory';
 import {maintenanceBusy} from '@/lib/logic/storage/db-maintenance-busy';
-import {DocumentIo} from '@/lib/repository/impl/document-io.repository';
-import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository';
+import {DocumentIo} from '@/lib/repository/document-io/impl/document-io.repository';
+import {RnFileIo} from '@/lib/repository/file-io/impl/rn-file-io.repository';
 
 const mockCheckpoint = jest.fn();
 const mockPauseReopen = jest.fn();

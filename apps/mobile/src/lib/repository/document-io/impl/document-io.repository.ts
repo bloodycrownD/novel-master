@@ -16,7 +16,7 @@ import {LogFactory} from '@novel-master/core/common';
 import type {DocumentIoPort, DocumentPickPort, ExportViaPickerOptions, PickedFileWithMeta, PickedLocalFile, PickAndReadOptions, PickLocalFileOptions} from '../port/document-io.port';
 import {AppToast} from '@/lib/app-toast';
 import {coreT} from '@/lib/utils/i18n/core';
-import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository';
+import {RnFileIo} from '@/lib/repository/file-io/impl/rn-file-io.repository';
 
 /** 读字节段耗时打点（spec Step 0 三段之一）：与 core 解析/分片共用同一 scope。 */
 const log = LogFactory.create('vfs.import');

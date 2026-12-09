@@ -74,10 +74,13 @@ const mockGetThinkingContextEnabled = jest.fn();
 const mockSetThinkingContextEnabled = jest.fn();
 const mockGetConditions = jest.fn();
 const mockSetConditions = jest.fn();
+const mockGetPreference = jest.fn();
+const mockSetPreference = jest.fn();
 
-// mockRuntime 是喂给 createChatConfigService 的偏好/压缩条件替身（下方 Services mock
+// mockRuntime 是喂给 createChatConfigService 的偏好/压缩条件替身（下方 chatConfig 槽
 // 用它装配真实服务）；ChatConfigScreen 自 mobile-boundary 片6 起不再经 useRuntime
 // 取 runtime（就绪判定走 status），原 useRuntime 的 jest.mock 死替身已随 hook 退役删除。
+// preferences 给全 PersistentPreferences 的九个成员：类型满足 + versionRetentionLimit 走 getPreference。
 const mockRuntime = {
     preferences: {
         getLlmStreamEnabled: mockGetLlmStreamEnabled,
@@ -86,6 +89,10 @@ const mockRuntime = {
         setSubagentStreamEnabled: mockSetSubagentStreamEnabled,
         getThinkingContextEnabled: mockGetThinkingContextEnabled,
         setThinkingContextEnabled: mockSetThinkingContextEnabled,
+        getUserVfsUnifiedToolTurn: jest.fn(),
+        setUserVfsUnifiedToolTurn: jest.fn(),
+        getPreference: mockGetPreference,
+        setPreference: mockSetPreference,
     },
     compactionConditions: {
         getConditions: mockGetConditions,
@@ -99,36 +106,32 @@ const mockWriteBoolPref = jest.fn();
 // readBoolPref / writeBoolPref 实例方法上（ui-pref fold 后 UiPrefStore 自带四 helper）。
 const mockAppUi = {get: jest.fn(), set: jest.fn(), readBoolPref: (...args: unknown[]) => mockReadBoolPref(...args), writeBoolPref: (...args: unknown[]) => mockWriteBoolPref(...args)};
 
-// 聊天配置经旧 holder 取（ProfileTabScreen 尚未切 registry）：core 偏好 / 压缩条件用 mock，
-// 富文本 / 消息通知走真实服务 + 上面 mockAppUi 上的偏好读写。
-jest.mock('@/lib/service/services', () => ({
-    Services: {
-        // 取用 时才建服务：jest.mock 工厂在 import 阶段执行，早于上面几个 mock 常量的初始化。
-        get: () => ({
-            providers: {state: {getCurrentModelId: mockGetCurrentModelId}, modelLabelText: mockModelLabel},
-            agents: {currentDisplayLabel: mockCurrentDisplayLabel},
-            chatConfig: jest.requireActual('@/lib/service/chat-config/impl/chat-config.service').createChatConfigService({preferences: mockRuntime.preferences, compactionConditions: mockRuntime.compactionConditions, uiPref: mockAppUi}),
-            notifications: {setResidentEnabled: jest.fn().mockResolvedValue(undefined), ensurePermission: jest.fn().mockResolvedValue(true), getPermissionStatus: jest.fn().mockResolvedValue('authorized'), requestPermissionManually: jest.fn().mockResolvedValue('authorized')},
-        }),
-    },
-}));
+// 入口页在焦点上读当前模型 / 智能体名称。
+const mockGetCurrentModelId = jest.fn();
+const mockModelLabel = jest.fn();
+const mockCurrentDisplayLabel = jest.fn();
+
+// 页面已切 registry 取件（Services.get('chatConfig')/get('notifications')/…）：测试按槽给替身
+// （spec §10.1），读未填槽即抛。chatConfig 行用上面同一套 mock 装配真实服务：core 偏好 /
+// 压缩条件用 mock，富文本 / 消息通知走真实服务 + mockAppUi 上的偏好读写。
+jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
+fakeServices('providers', {state: {getCurrentModelId: mockGetCurrentModelId}, modelLabelText: mockModelLabel});
+fakeServices('agents', {currentDisplayLabel: mockCurrentDisplayLabel});
+fakeServices('chatConfig', jest.requireActual('@/lib/service/chat-config/impl/chat-config.service').createChatConfigService({preferences: mockRuntime.preferences, compactionConditions: mockRuntime.compactionConditions, uiPref: mockAppUi}));
+fakeServices('notifications', {setResidentEnabled: jest.fn().mockResolvedValue(undefined), ensurePermission: jest.fn().mockResolvedValue(true), getPermissionStatus: jest.fn().mockResolvedValue('authorized'), requestPermissionManually: jest.fn().mockResolvedValue('authorized')});
 
 jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({appUi: mockAppUi, status: 'ready'}),
 }));
 
 import {ProfileTabScreen} from '@/screens/profile/ProfileTabScreen';
+import {fakeServices} from '../test-utils/fake-services';
 
 // 入口页的顶栏与两个弹层不需要渲染。
 jest.mock('@/components/chrome/AppHeader', () => ({AppHeader: () => null}));
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: () => undefined}));
 jest.mock('@/components/provider/ModelPickerModal', () => ({ModelPickerModal: () => null}));
 jest.mock('@/components/agents/AgentPickerModal', () => ({AgentPickerModal: () => null}));
-
-// 入口页在焦点上读当前模型 / 智能体名称。
-const mockGetCurrentModelId = jest.fn();
-const mockModelLabel = jest.fn();
-const mockCurrentDisplayLabel = jest.fn();
 
 import {UiHost} from './helpers/ui-test-utils';
 
@@ -195,6 +198,8 @@ beforeEach(() => {
     mockSetThinkingContextEnabled.mockReset().mockResolvedValue(undefined);
     mockGetConditions.mockReset().mockResolvedValue({ok: true, value: {schemaVersion: 4, enabled: false, tokenRatio: 0.8, hideStartDepth: 6}});
     mockSetConditions.mockReset().mockResolvedValue(undefined);
+    mockGetPreference.mockReset().mockResolvedValue({ok: true, value: undefined});
+    mockSetPreference.mockReset().mockResolvedValue(undefined);
     mockReadBoolPref.mockReset().mockResolvedValue(false);
     mockWriteBoolPref.mockReset().mockResolvedValue({ok: true, value: undefined});
     mockSetMode.mockReset().mockResolvedValue({ok: true, value: undefined});

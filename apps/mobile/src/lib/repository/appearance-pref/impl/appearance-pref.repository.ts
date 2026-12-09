@@ -7,7 +7,7 @@ import {Result} from '@novel-master/core/common';
 import type {AppearancePrefDeps, AppearancePrefPort, AppearancePref} from '../port/appearance-pref.port';
 import type {ThemeMode} from '@/ui/theme/tokens';
 import {Scheme} from '@/ui/theme/scheme';
-import {APP_UI_KEY_THEME, APP_UI_KEY_THEME_FOLLOW_SYSTEM, APP_UI_KEY_THEME_SEED_COLOR} from '../ui-pref/app-ui-keys';
+import {APP_UI_KEY_THEME, APP_UI_KEY_THEME_FOLLOW_SYSTEM, APP_UI_KEY_THEME_SEED_COLOR} from '../../ui-pref/app-ui-keys';
 
 export type {AppearancePref};
 

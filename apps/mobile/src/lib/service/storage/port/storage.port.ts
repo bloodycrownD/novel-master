@@ -6,8 +6,8 @@
  * 日志导出子件 `impl/log-export.ts`）。
  */
 import type {AppError, Result} from '@novel-master/core/common';
-import type {DocumentIoPort} from '@/lib/repository/port/document-io.port';
-import type {FileIoPort} from '@/lib/repository/port/file-io.port';
+import type {DocumentIoPort} from '@/lib/repository/document-io/port/document-io.port';
+import type {FileIoPort} from '@/lib/repository/file-io/port/file-io.port';
 import type {DbBackupService, DbBackupServiceDeps} from './db-backup.port';
 
 export interface StorageServiceDeps extends DbBackupServiceDeps {

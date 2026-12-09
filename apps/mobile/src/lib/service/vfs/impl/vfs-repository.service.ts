@@ -8,7 +8,7 @@
  */
 import type {AppError, Result} from '@novel-master/core/common';
 import type {VfsImportFormat, VfsImportOutcome} from '@novel-master/core/service/vfs';
-import type {ExportBytesParams, PickedImportBytes} from '@/lib/repository/port/vfs-io.port';
+import type {ExportBytesParams, PickedImportBytes} from '@/lib/repository/vfs-io/port/vfs-io.port';
 import type {VfsRepositoryService, VfsRepositoryServiceDeps} from '../port/vfs-repository.port';
 
 // nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)

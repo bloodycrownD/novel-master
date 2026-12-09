@@ -4,7 +4,7 @@
  */
 import type {Result} from '@novel-master/core/common';
 import type {ThemeMode} from '@/ui/theme/tokens';
-import type {UiPrefStore} from './ui-pref.port';
+import type {UiPrefStore} from '../../ui-pref/port/ui-pref.port';
 
 export interface AppearancePref {
     mode: ThemeMode;

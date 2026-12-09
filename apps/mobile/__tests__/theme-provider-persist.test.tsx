@@ -27,8 +27,8 @@ jest.mock('@/components/app/novel-master-context', () => ({
 
 import {LogFactory} from '@novel-master/core/common';
 import {createAppearanceService} from '@/lib/service/appearance/impl/appearance.service';
-import {createAppearancePrefRepository} from '@/lib/repository/impl/appearance-pref.repository';
-import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
+import {createAppearancePrefRepository} from '@/lib/repository/appearance-pref/impl/appearance-pref.repository';
+import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
 // ThemeProvider 已切 registry 取件（Services.get('appearance')）：测试按槽给替身

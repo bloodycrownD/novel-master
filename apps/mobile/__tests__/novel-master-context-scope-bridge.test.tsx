@@ -47,7 +47,7 @@ jest.mock('@/lib/app-toast', () => ({
 jest.mock('@/lib/service/mcp/impl/mcp.service', () => ({
     createMcpService: jest.fn(() => ({oauth: {listen: jest.fn(() => () => undefined)}})),
 }));
-jest.mock('@/lib/repository/impl/ui-pref.repository', () => ({
+jest.mock('@/lib/repository/ui-pref/impl/ui-pref.repository', () => ({
     UiPrefRepository: {
         create: jest.fn(() => ({
             get: jest.fn(async () => ({ok: true as const, value: undefined})),
@@ -210,7 +210,7 @@ describe('scopeBridge.setCurrentSession 接线（T-M4）', () => {
 });
 
 describe('通知偏好桥与常驻保活启动挂点（T-K8/T-K9）', () => {
-    const {UiPrefRepository} = require('@/lib/repository/impl/ui-pref.repository');
+    const {UiPrefRepository} = require('@/lib/repository/ui-pref/impl/ui-pref.repository');
     const originalOS = Platform.OS;
 
     afterEach(() => {

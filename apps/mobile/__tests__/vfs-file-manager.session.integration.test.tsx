@@ -2,7 +2,7 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {fakeServices} from '../test-utils/fake-services';
-import {createVfsRepository} from '@/lib/repository/impl/vfs.repository';
+import {createVfsRepository} from '@/lib/repository/vfs/impl/vfs.repository';
 import {createVfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
 import {createVfsEntryManager} from '@/lib/service/vfs/impl/vfs-entry.service';
 import {createUserVfsTurnManager} from '@/lib/service/vfs/impl/user-vfs-turn.service';

@@ -73,8 +73,8 @@ import {agentRulesService} from '@novel-master/core/service/agent';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import {ErrorMessage} from '@novel-master/core/common';
 import {FormatError} from '@/lib/errors/format-error';
-import {DocumentIo} from '@/lib/repository/impl/document-io.repository';
-import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository';
+import {DocumentIo} from '@/lib/repository/document-io/impl/document-io.repository';
+import {RnFileIo} from '@/lib/repository/file-io/impl/rn-file-io.repository';
 
 /** 测试桩按旧 runtime 形状写（agentRegistry 键），这里适配成服务的 deps；YAML 链路走真 manager（平台件已被本文件 mock）。 */
 function yamlService(runtime: {agentRegistry: MobileNovelMasterRuntime['agentRegistry']}) {
