@@ -308,6 +308,7 @@ export function createBackfillBaselineOps(deps: BackfillBaselineDeps): BackfillB
      * repair 直接调用 {@link backfill}，幂等安全（已有 checkpoint
      * 不会被覆盖）；repair 不写游标——残留旧游标只导致下次判定保守回退，无正确性影响。
      */
+    // nm-style: keep-public — 变更点 22 任务化后有意保留的 IntegrityRepairOperation 适配器（测试支持 API）：生产注册链（integrity-repair registry）主线起未接线，detect/repair 形态语义由 rollback-backfill-baseline-op.test.ts 守护，删适配器即丢该组断言。
     const createOperation: BackfillBaselineOps["createOperation"] = () => {
         return {
             name: `baseline-checkpoint-backfill:session=${sessionId}`,
@@ -344,5 +345,6 @@ export function createBackfillBaselineOps(deps: BackfillBaselineDeps): BackfillB
         };
     };
 
+    // nm-style: keep-public — createOperation 成员是变更点 22 任务化后有意保留的 IntegrityRepairOperation 适配器（测试支持 API）：生产注册链（integrity-repair registry）主线起未接线，detect/repair 形态语义由 rollback-backfill-baseline-op.test.ts 守护，删适配器即丢该组断言。
     return { decideShortCircuit, scanGap, writeGap, backfill, createOperation };
 }

@@ -6,11 +6,11 @@
  * 回滚不增长。entry 行已被物理删除的路径按路径原位复活（rollback-restore-deleted-
  * entry，记录不再带 entryId）。
  *
- * 回滚族签名（restoreToRevision / restoreToRevisionWithBackfill）的 deps+params
- * 元组收成 {@link createRestorePathOps} / {@link createRestorePathWithBackfillOps}
+ * 回滚族签名（restoreToRevision）的 deps+params 元组收成 {@link createRestorePathOps}
  * 的 deps 绑死对象，调用点只传 params（§8.2 B8-9 B 组总纲 ③）；deps 类型真源在
  * manager 层（restore-path-model），唯一生产消费方 rollback-flow 在事务回调内按
- * tx 现建（§8.2 B10 同批适配）。
+ * tx 现建（§8.2 B10 同批适配）。head 回补段（backfillIfNeeded）已内联回 rollback-flow
+ * 的恢复循环，不再有独立的 WithBackfill 工厂。
  *
  * 领域失败（revision / 正文缺失）一律返回 `Result`，不在函数体内 throw；
  * `VfsRestorePort` 的异常按 phase 1 端口约定原样透传。
@@ -20,32 +20,11 @@
 
 // legacy-port: VfsRestorePort — phase 2
 
-import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
-import { BackfillMissingRevision } from "./backfill-missing-revision.manager.js";
 import { createReviveDeletedEntryOps } from "./revive-deleted-entry.manager.js";
 import { DirectoryChain } from "./ensure-directory-chain.manager.js";
 import type { RestorePathDeps, RestorePathError, RestorePathOutcome, RestorePathParams } from "./restore-path-model.manager.js";
-
-/** {@link createRestorePathWithBackfillOps} 依赖：restore 底座 + 必填 entryRepo + 事务连接。 */
-type RestorePathWithBackfillDeps = Pick<RestorePathDeps, "vfs" | "revisionRepo"> & {
-    readonly entryRepo: VfsEntryRepository;
-    /** 事务连接：回补段用它现造 content store（调用方必须已在 conn.transaction 内）。 */
-    readonly tx: TdbcConnection;
-};
-
-/** deps 绑死后的回补 restore ops（规格 §8.2 B8-9：元组收闭包、调用点只传 params）。 */
-export interface RestorePathWithBackfillOps {
-    /**
-   * 缺失 revision 时先回补 placeholder，再执行严格 restore。
-   *
-   * @returns 是否对该 path 执行了 head 回补，以及 restore 结局
-   */
-    restoreToRevisionWithBackfill(params: RestorePathParams): Promise<Result<{ backfilled: boolean; outcome: RestorePathOutcome }, RestorePathError>>;
-}
 
 function revisionMissing(logicalPath: string, version: number): AppError {
     return new AppError("SESSION_FS_RESTORE_REVISION_MISSING", { descriptor: { key: "error.session_fs.restore_revision_missing", params: { logical_path: logicalPath, revision_version: version } }, logicalPath, revisionVersion: version });
@@ -140,32 +119,6 @@ export function createRestorePathOps(deps: RestorePathDeps): RestorePathOps {
             const reset = await vfs.resetHeadToVersion(logicalPath, version);
             if (!reset.ok) return Result.err(reset.error);
             return Result.ok("restored");
-        },
-    };
-}
-
-// nm-style: keep-public — 回滚族 ops 工厂（元组收闭包、事务作用域内现建一次可复用），实现体不能内联进调用方。
-// nm-style: keep-bare — 规格 §8.2 B8-9 指名的回滚族 ops 工厂，与 createBackfillRunnerOps / createMessageForkOps 同款裸函数形态；唯一生产消费方 rollback-flow 事务内按 tx 现建。
-/** 构造回补 restore ops：restore 底座 + tx 元组闭包绑死，调用点只传 params。 */
-export function createRestorePathWithBackfillOps(deps: RestorePathWithBackfillDeps): RestorePathWithBackfillOps {
-    const { vfs, revisionRepo, entryRepo, tx } = deps;
-    return {
-        async restoreToRevisionWithBackfill(params) {
-            const { logicalPath, version, liveHeadByPath, prefetch } = params;
-            if (liveHeadByPath?.get(logicalPath) === version) {
-                return Result.ok({ backfilled: false, outcome: "skipped_same_version" });
-            }
-
-            const contentStore = new SqliteVfsContentStore(tx);
-            // 回补占位行：(path, version) 行缺才补；entry 存在性由 backfillIfNeeded 内部
-            // 探测（file 行 → active 补 live hash，否则补 deleted 墓碑），不再有 entryId 门。
-            const backfilled = await BackfillMissingRevision.backfillIfNeeded({ revisionRepo, entryRepo, contentStore, logicalPath, targetVersion: version });
-            if (!backfilled.ok) return Result.err(backfilled.error);
-            const outcome = await createRestorePathOps({ vfs, revisionRepo, entryRepo, contentStore }).restoreToRevision({ logicalPath, version, liveHeadByPath, prefetch });
-            if (!outcome.ok) {
-                return Result.err(outcome.error);
-            }
-            return Result.ok({ backfilled: backfilled.value, outcome: outcome.value });
         },
     };
 }

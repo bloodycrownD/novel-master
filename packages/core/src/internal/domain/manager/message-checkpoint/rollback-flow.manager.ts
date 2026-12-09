@@ -21,7 +21,8 @@ import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-
 import { MissingRevisions } from "@/internal/domain/manager/message-checkpoint/detect-missing-revisions.manager.js";
 import { RollbackAnchor } from "@/internal/domain/component/message-checkpoint/resolve-rollback-anchor.js";
 import { RollbackTargetTree } from "@/internal/domain/manager/message-checkpoint/resolve-target-tree.manager.js";
-import { createRestorePathOps, createRestorePathWithBackfillOps } from "@/internal/domain/manager/message-checkpoint/restore-path.manager.js";
+import { createRestorePathOps } from "@/internal/domain/manager/message-checkpoint/restore-path.manager.js";
+import { BackfillMissingRevision } from "./backfill-missing-revision.manager.js";
 import type { RestorePathError, RestorePathOutcome, RestorePathPrefetch } from "@/internal/domain/manager/message-checkpoint/restore-path-model.manager.js";
 import { assert } from "@/api/common/assert.js";
 import { Path } from "@/api/common/path.js";
@@ -332,9 +333,8 @@ export function createRollbackFlowOps(deps: RollbackFlowDeps): RollbackFlowOps {
         // 复活已删 entry 分支需要 contentStore：put 幂等确保目标 blob 在位并回取
         // 权威 content_hash（对齐 resetHeadToVersion 的做法）。
         const contentStore = new SqliteVfsContentStore(tx);
-        // restore / backfill 双 ops 事务作用域内现建一次（deps 绑死，循环内复用）。
+        // restore ops 事务作用域内现建一次（deps 绑死，循环内复用）。
         const restoreOps = createRestorePathOps({ vfs, revisionRepo, entryRepo, contentStore });
-        const backfillOps = createRestorePathWithBackfillOps({ vfs, revisionRepo, entryRepo, tx });
 
         let skippedSameVersion = 0;
         let skippedSameContentHash = 0;
@@ -371,8 +371,19 @@ export function createRollbackFlowOps(deps: RollbackFlowDeps): RollbackFlowOps {
             }
             let restoreResult: Result<RestorePathOutcome, RestorePathError>;
             if (useRevisionHeadBackfill) {
-                const backfilled = await backfillOps.restoreToRevisionWithBackfill({ logicalPath, version, liveHeadByPath, prefetch: prefetchForRestore });
-                restoreResult = backfilled.map((r) => r.outcome);
+                // live head 已与 checkpoint 目标 version 对齐时，正文无需再 restore（回补也免）。
+                if (liveHeadByPath.get(logicalPath) === version) {
+                    restoreResult = Result.ok("skipped_same_version");
+                } else {
+                    // 回补占位行：(path, version) 行缺才补；entry 存在性由 backfillIfNeeded 内部
+                    // 探测（file 行 → active 补 live hash，否则补 deleted 墓碑），不再有 entryId 门。
+                    const backfilled = await BackfillMissingRevision.backfillIfNeeded({ revisionRepo, entryRepo, contentStore, logicalPath, targetVersion: version });
+                    if (backfilled.ok) {
+                        restoreResult = await restoreOps.restoreToRevision({ logicalPath, version, liveHeadByPath, prefetch: prefetchForRestore });
+                    } else {
+                        restoreResult = Result.err(backfilled.error);
+                    }
+                }
             } else {
                 restoreResult = await restoreOps.restoreToRevision({ logicalPath, version, liveHeadByPath, prefetch: prefetchForRestore });
             }
@@ -515,14 +526,7 @@ export function createRollbackFlowOps(deps: RollbackFlowDeps): RollbackFlowOps {
                         // 截断只删消息与检查点锚点；版本行的回收交提交后安排的清理任务
                         // （service 提交后的 Maintenance.schedule 承载）。
                         // 事务回调内必须用回调传入的 tx 现造仓储（外层 conn 重入 mutex 死锁）。
-                        await TruncateTail.truncate({
-                            messageRepo: new SqliteMessageRepository(tx),
-                            checkpointRepo: new SqliteMessageCheckpointRepository(tx),
-                            sessionKkv: new SqliteSessionKkvRepository(tx),
-                        }, {
-                            sessionId: plan.sessionId,
-                            afterSeq: plan.truncateAfterSeq,
-                        });
+                        await TruncateTail.truncate({messageRepo: new SqliteMessageRepository(tx), checkpointRepo: new SqliteMessageCheckpointRepository(tx), sessionKkv: new SqliteSessionKkvRepository(tx)}, {sessionId: plan.sessionId, afterSeq: plan.truncateAfterSeq});
                         probeIfEnabled("rollback.tx.truncate-done", {
                             afterSeq: plan.truncateAfterSeq,
                             tailMessages: plan.tailMessageIds.length,

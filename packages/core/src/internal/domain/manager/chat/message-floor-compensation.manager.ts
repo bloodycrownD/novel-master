@@ -47,6 +47,7 @@ export interface MessageFloorOps {
     apply(params: { readonly sessionId: string; readonly messageId: string }): Promise<Result<SetMessageFloorResult, AppError>>;
 }
 
+// nm-style: keep-public — 唯一生产消费方 DefaultMessageTranscriptEffectsService 构造期绑定（message-transcript-effects.service.ts:34，规格 §8.2 B3；nm-style prod 口径不计 api/ 内部互调，调用实存），工厂闭包绑死消息端口与 kkv 通道，实现体不能内联进调用方。
 // nm-style: keep-bare — 规格 §8.2 B3 指名的 ops 工厂，与 createCheckpointRepoDeps / createTruncateTailDeps 同款裸函数形态。
 export function createMessageFloorOps(deps: MessageFloorDeps): MessageFloorOps {
     const { messages, sessionKkv } = deps;

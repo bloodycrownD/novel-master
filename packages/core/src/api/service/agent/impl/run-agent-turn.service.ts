@@ -87,7 +87,7 @@ const preludeAbortResult = (scope: AbortScope): AgentRunResult | undefined => (s
 
 /** 0-based 字符偏移 → 1-based 行列；用于批注行号补算。 */
 // nm-style: keep-bare: §8.2 C 组负责人裁决的模块级导出形态（纯 helper / impl 工厂），core api 层先例同款（create-kkv-service.ts 的 export function createKkvService）。
-export function offsetToSourceLineCol(sourceText: string, offset: number): { readonly line: number; readonly col: number } {
+function offsetToSourceLineCol(sourceText: string, offset: number): { readonly line: number; readonly col: number } {
     let line = 1;
     let col = 1;
     for (let i = 0; i < offset; i++) {
@@ -195,7 +195,7 @@ export async function mapResolveError<T>(fn: () => Promise<Result<T, AppError>>)
  * 闭包调用点按边界转 `throw`（`task` 工具的 run 是抛错边界）。
  */
 // nm-style: keep-bare: §8.2 C 组负责人裁决的模块级导出形态（纯 helper / impl 工厂），core api 层先例同款（create-kkv-service.ts 的 export function createKkvService）。
-export function resolveChildModel(def: AgentDefinition, fallbackSavedModelId: string, workspaceModelId: string, missingKey: CoreMessageKey): Result<ChildModelIds, AppError<"AGENT_MODEL_NOT_SET">> {
+function resolveChildModel(def: AgentDefinition, fallbackSavedModelId: string, workspaceModelId: string, missingKey: CoreMessageKey): Result<ChildModelIds, AppError<"AGENT_MODEL_NOT_SET">> {
     const savedModelId = def.model ?? fallbackSavedModelId;
     if (savedModelId == null || savedModelId === "") {
         // missingKey（subagent/grandchild_model_missing）走 descriptor 通道接管 messageKey，码表文案模板保持既有。
@@ -212,7 +212,7 @@ export function resolveChildModel(def: AgentDefinition, fallbackSavedModelId: st
  * 好处却多一处可变状态。
  */
 // nm-style: keep-bare: §8.2 C 组负责人裁决的模块级导出形态（纯 helper / impl 工厂），core api 层先例同款（create-kkv-service.ts 的 export function createKkvService）。
-export function syntheticCancelledResult(): AgentRunResult {
+function syntheticCancelledResult(): AgentRunResult {
     return {
         stepsExecuted: 0,
         finished: false,
@@ -260,8 +260,8 @@ export async function assembleSkillsToolContext(deps: Pick<AgentTurnDeps, "skill
  * 因为没有东西可替换就留在注册表里。筛选结果不含占位（deny 含 mcp 或
  * allow 未列）时什么都不做。
  */
-// nm-style: keep-bare: §8.2 C 组负责人裁决的模块级导出形态（纯 helper / impl 工厂），core api 层先例同款（create-kkv-service.ts 的 export function createKkvService）。
-export function assembleMcpTools(deps: Pick<AgentTurnDeps, "mcp">, registry: AgentToolRegistry): void {
+// assembleMcpTools 为文件内私有 helper：零跨文件生产/测试消费（工具 prod 2c 为同文件内部调用），§8.2 C 组裁决的模块级形态仅适用于有跨模块消费的导出。
+function assembleMcpTools(deps: Pick<AgentTurnDeps, "mcp">, registry: AgentToolRegistry): void {
     if (registry.get("mcp") == null) return;
     if (deps.mcp == null) {
         registry.unregister("mcp");
@@ -270,6 +270,7 @@ export function assembleMcpTools(deps: Pick<AgentTurnDeps, "mcp">, registry: Age
     BuiltinTools.registerMcpTools(registry, deps.mcp.connectionManager.cachedTools(), deps.mcp.connectionManager);
 }
 
+// nm-style: keep-public — spec §8.2 工厂化的唯一实现体：生产装配统一经 AgentServiceFactory.createTurnService（api/factory，nm-style prod 口径不计 api/ 内部互调，唯一调用点 agent-service-factory.ts:36 实存）；core 测试经本工厂直构服务（58 处直引），测试接缝与装配实现同点，不可内联。
 // nm-style: keep-bare: §8.2 C 组负责人裁决的模块级导出形态（纯 helper / impl 工厂），core api 层先例同款（create-kkv-service.ts 的 export function createKkvService）。
 export function createTurnService(deps: AgentTurnDeps): AgentTurnService {
 
