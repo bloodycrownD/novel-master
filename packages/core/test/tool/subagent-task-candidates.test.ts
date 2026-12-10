@@ -22,10 +22,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { type AgentDefinition } from "@novel-master/core/model/agent"
-import { AgentYamlCodec } from "@/api/common/agent/agent-yaml-codec.js";
+import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
 import { createTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
 import {  AgentServiceFactory  } from "@novel-master/core/factory";
-import type { AgentTurnDeps } from "../../src/api/service/agent/impl/run-agent-turn.service.js";
+import type { AgentTurnDeps } from "../../src/api/service/agent/port/agent-turn.port.js";
 import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import { DefaultVfsService } from "../../src/api/service/vfs/impl/vfs.service.js";
 import { AppErrorOps, type AppError } from "../../src/api/common/errors/app-error.js";
@@ -41,7 +41,15 @@ import type { AgentRegistryService } from "../../src/api/service/agent/port/agen
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
 import type { SessionService } from "../../src/api/service/chat/port/session.port.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "../../src/internal/domain/manager/provider/model-request.manager.js";
-import type { UserVfsTurnService } from "../../src/api/service/chat/port/user-vfs-turn.port.js";
+// 构造改道（service-rules §4.2）：登记表与 savedModelRepo / workplace 等收进服务构造期
+// 自建——夹具改真库种子；createSubSession 仅管理器有（门面已删），sessions 走直构。
+import { SqliteSavedModelRepository } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import { BUILTIN_PROVIDER_UUID_ANTHROPIC } from "../../src/internal/domain/model/provider/builtin-providers.js";
+import type { SavedModel } from "../../src/api/model/provider/saved-model.js";
+import { DefaultSessionManager } from "../../src/internal/domain/manager/chat/session.manager.js";
+import { SqliteProjectRepository } from "../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import { SqliteSessionRepository } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import { SqliteMessageRepository } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix } from "../helpers/novel-master-fixture.js";
 import { unwrap, rejectsErr } from "../helpers/result-unwrap.js";
 
@@ -117,57 +125,65 @@ function scriptedToolsModel(responses: readonly LlmChatResult[]): ScriptedModelR
     } as unknown as ScriptedModelRequestService;
 }
 
-function mockUserVfsTurn(): UserVfsTurnService {
-    return { executeOp: async () => ({ ok: true }) };
+/** createSubSession 仅管理器有（门面已删）：直构 manager/chat 会话管理器（与 test/service/agent 同款）。 */
+function sessionManagerFor(ctx: ReturnType<typeof getNovelMasterTestContext>): DefaultSessionManager {
+    return new DefaultSessionManager({
+        conn: ctx.conn,
+        projects: new SqliteProjectRepository(ctx.conn),
+        sessions: new SqliteSessionRepository(ctx.conn),
+        messages: new SqliteMessageRepository(ctx.conn),
+        vfs: new SqliteVfsEntryRepository(ctx.conn),
+        state: ctx.state,
+        agentRegistry: ctx.agentRegistry,
+    });
 }
 
-function makeRuntime(ctx: ReturnType<typeof getNovelMasterTestContext>, modelRequests: DefaultModelRequestService): AgentTurnDeps {
-    return {
-        state: {
-            getCurrentAgentId: () => ctx.state.getCurrentAgentId(),
-            getCurrentModelId: async () => Result.ok(TEST_SAVED_MODEL_ID),
-            getSubagentNames: async () => [],
+/** 真库种子（§4.2 存储收回核心后取代旧 savedModelRepo 内存 mock）：按原 mock 行形状幂等插入（provider 走 bootstrap 种好的内置 anthropic 行）。 */
+async function seedSavedModelRow(ctx: ReturnType<typeof getNovelMasterTestContext>): Promise<void> {
+    const savedModels = new SqliteSavedModelRepository(ctx.conn);
+    const base: Omit<SavedModel, "id" | "enabled"> = {
+        providerId: BUILTIN_PROVIDER_UUID_ANTHROPIC,
+        vendorModelId: "claude-test",
+        modelName: "test-model",
+        createdAtMs: 0,
+        updatedAtMs: 0,
+        settings: {
+            schemaVersion: 2,
+            internal: { contextWindowTokens: 100000, tokenCounterMode: "auto" },
+            generation: { sampling: { enabled: false }, thinkingLevel: "off" },
         },
-        agentRegistry: AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state}),
-        abortRegistry: AgentServiceFactory.createAbortRegistry(),
-        preferences: ctx.preferences,
-        projects: ctx.projects,
-        messages: ctx.messages,
+    };
+    // 主 run 与子 run（child-worker def.model=PROJECT_MODEL_ID）各一行；旧行为是
+    // findById(any) 恒回 enabled 行，真库等价形态 = 两行都种。
+    const rows = [
+        { ...base, id: TEST_SAVED_MODEL_ID, enabled: true },
+        { ...base, id: PROJECT_MODEL_ID, enabled: true },
+    ];
+    for (const row of rows) {
+        const found = await savedModels.findById(row.id);
+        if (found.ok && found.value != null) continue;
+        await savedModels.insert(row);
+    }
+}
+
+/** fixture 的可变形态：用例内对 eventBus 等字段二次赋值替换（AgentTurnDeps 成员全 readonly）。 */
+type MutableAgentTurnDeps = { -readonly [K in keyof AgentTurnDeps]: AgentTurnDeps[K] };
+
+async function makeRuntime(ctx: ReturnType<typeof getNovelMasterTestContext>, modelRequests: DefaultModelRequestService): Promise<MutableAgentTurnDeps> {
+    await seedSavedModelRow(ctx);
+    return {
+        // §4.2 AgentTurnDeps 重塑：conn 进装配参数，登记表 / 仓储 / workplace 服务
+        // 构造期自建，夹具不再喂；eventBus 用真实现（子会话创建链路会 publish）。
+        conn: ctx.conn,
+        state: ctx.state,
+        sessions: sessionManagerFor(ctx),
+        messages: ctx.messages as unknown as AgentTurnDeps["messages"],
         messageCheckpoint: ctx.messageCheckpoint,
         modelRequests,
-        savedModelRepo: {
-            findById: async () => Result.ok({
-                id: TEST_SAVED_MODEL_ID,
-                providerId: "test-provider",
-                alias: "test-model",
-                protocolName: "anthropic",
-                protocolModelId: "claude-test",
-                thinkingEnabled: false,
-                enabled: true,
-                createdAt: 0,
-                settings: {
-                    schemaVersion: 2,
-                    internal: { contextWindowTokens: 100000, tokenCounterMode: "auto" },
-                    generation: { sampling: { enabled: false }, thinkingLevel: "off" },
-                },
-            }),
-        } as unknown as AgentTurnDeps["savedModelRepo"],
-        providerRepo: {
-            findById: async () => ({ id: "test-provider", name: "test", protocolName: "anthropic", baseUrl: "https://example.invalid", authToken: "", createdAt: 0 }),
-        },
-        eventBus: undefined as unknown as AgentTurnDeps["eventBus"],
+        eventBus: realEventBus(),
         compactionConditionEvaluator: undefined as unknown as AgentTurnDeps["compactionConditionEvaluator"],
-        eventOrchestrator: undefined as unknown as AgentTurnDeps["eventOrchestrator"],
-        sessionKkv: ctx.sessionKkv,
+        preferences: ctx.preferences,
         vfs: () => ctx.sessionVfs("", ""),
-        workplace: () => ({
-            renderDisplay: async () => Result.ok(""),
-            buildListRows: async () => Result.ok([]),
-            materializePersistBlock: async () => Result.ok({ workplaceDisplay: "" }),
-            evaluateRuleView: async () => Result.ok({ rows: [], displayByPath: new Map() }),
-        }) as unknown as ReturnType<AgentTurnDeps["workplace"]>,
-        userVfsTurn: mockUserVfsTurn(),
-        sessions: ctx.sessions,
     };
 }
 
@@ -280,7 +296,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
         const modelRequests = scriptedToolsModel([textDone("好的")]);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, "S-BUDGET-MAIN"));
-        const runtime = makeRuntime(ctx, modelRequests);
+        const runtime = await makeRuntime(ctx, modelRequests);
         runtime.eventBus = realEventBus();
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
@@ -309,7 +325,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
         ]);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, "S-BUDGET-CHILD"));
-        const runtime = makeRuntime(ctx, modelRequests);
+        const runtime = await makeRuntime(ctx, modelRequests);
         runtime.eventBus = realEventBus();
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);

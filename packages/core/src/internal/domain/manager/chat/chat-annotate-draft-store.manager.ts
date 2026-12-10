@@ -19,7 +19,7 @@ function notifyListeners(listeners: ReadonlySet<AnnotateListener>, sessionId: st
     }
 }
 
-class ChatAnnotateDraftStore {
+export class ChatAnnotateDraftStore {
     private readonly bySession = new Map<string, AnnotateDraft[]>();
     private readonly listeners = new Set<AnnotateListener>();
 

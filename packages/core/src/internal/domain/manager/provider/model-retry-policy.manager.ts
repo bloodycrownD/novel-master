@@ -8,7 +8,7 @@
 
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { KkvService } from "@/internal/domain/model/kkv/kkv.js";
+import type { KkvService } from "@/api/model/kkv/kkv.js";
 import type { ModelRetryPolicy } from "@/internal/domain/model/provider/model-retry-policy.js";
 
 /** KKV module for global model retry policy (provider transient failures). */

@@ -6,22 +6,12 @@
 
 import type {
     SessionRunState,
+    SessionRunStateSettleInput,
     SessionRunStatus,
-    SessionRunStateTokenSource,
 } from "@/api/model/session-run-state/session-run-state.js";
 
-/** {@link SessionRunStateService.settle} 的 metrics 输入（不含 partial 字段）。 */
-export interface SessionRunStateSettleInput {
-    readonly sessionId: string;
-    readonly projectId: string;
-    readonly runId: string;
-    readonly startedAtMs: number;
-    readonly textChars: number;
-    readonly thinkingChars: number;
-    readonly completionTokens: number;
-    readonly tokenSource: SessionRunStateTokenSource;
-    readonly updatedAtMs: number;
-}
+/** {@link SessionRunStateService.settle} 的 metrics 输入（不含 partial 字段）；数据类型真源在 `api/model/session-run-state`，本端口同名转出。 */
+export type { SessionRunStateSettleInput };
 
 /**
  * 会话 run 状态的持久层服务（`session_run_state` 表，每会话单行）。

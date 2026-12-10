@@ -12,8 +12,8 @@
 import { DefaultPromptUsageService } from "@/api/service/tokenizer/impl/default-prompt-usage.service.js";
 import type { PromptUsageService } from "@/api/service/tokenizer/port/prompt-usage.port.js";
 
-/** token 用量读口装配入口（§4-90 H1）：无状态服务单例，apps 与两个驱动共用。 */
+/** token 用量读口装配入口（§4-90 H1）：无状态服务实例，apps 与两个驱动共用。 */
 // nm-style: keep-bare: §4-90 指定的 createPromptUsage() 装配入口（apps 业务 service 调用点按 createPromptUsage() 机械替换）。
 export function createPromptUsage(): PromptUsageService {
-    return DefaultPromptUsageService;
+    return new DefaultPromptUsageService();
 }

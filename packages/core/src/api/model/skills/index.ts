@@ -15,3 +15,5 @@ export { SKILL_NAME_PATTERN } from "./skill-name.js";
 // export type 会让消费方 TS1362（值用法撞 type-only 导出）。
 export { SkillName } from "./skill-name.js";
 export type { EffectiveSkill } from "./effective-skill.js";
+export type { SkillZipPreview } from "./skill-zip-preview.js";
+export type { SkillImportOutcome, SkillDocBodyVariant } from "./skill-import-outcome.js";

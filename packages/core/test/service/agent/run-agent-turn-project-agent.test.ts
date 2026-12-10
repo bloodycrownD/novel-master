@@ -1,4 +1,3 @@
-import {  Result  } from "../../../src/api/common/errors/either.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
@@ -38,17 +37,15 @@ const customDefinition: AgentDefinition = {
     model: PROJECT_MODEL_ID,
 };
 
-function makeRuntime(
+async function makeRuntime(
     ctx: ReturnType<typeof getNovelMasterTestContext>,
-    registry: ReturnType<typeof AgentServiceFactory.createRegistry>,
-    overrides?: { readonly sessions?: AgentTurnDeps["sessions"] },
-): AgentTurnDeps {
+): Promise<AgentTurnDeps> {
     return {
-        state: {
-            getCurrentAgentId: () => ctx.state.getCurrentAgentId(),
-            getCurrentModelId: async () => Result.ok(TEST_SAVED_MODEL_ID),
-        },
-        agentRegistry: registry,
+        // §4.2 AgentTurnDeps 重塑：conn/state 进装配参数；agentRegistry / sessionKkv /
+        // workplace / savedModelRepo 由服务构造期自建——定义种子经测试里的真 registry
+        // upsert（与服务内部管理器同一套文件仓储），runner 期失败照旧被 catch 吞掉。
+        conn: ctx.conn,
+        state: ctx.state,
         messages: {
             listBySession: async () => [],
             append: async () => ({ id: "m1", role: "user", content: { blocks: [] } }),
@@ -59,33 +56,12 @@ function makeRuntime(
             release: async () => undefined,
             backfillMissingBaselines: async () => undefined,
         } as unknown as AgentTurnDeps["messageCheckpoint"],
-        savedModelRepo: undefined as unknown as AgentTurnDeps["savedModelRepo"],
         vfs: () => ctx.sessionVfs("", ""),
         modelRequests: {} as unknown as AgentTurnDeps["modelRequests"],
         eventBus: {} as unknown as AgentTurnDeps["eventBus"],
         compactionConditionEvaluator:
             undefined as unknown as AgentTurnDeps["compactionConditionEvaluator"],
-        workplace: () =>
-            ({
-                renderDisplay: async () => Result.ok(""),
-                buildListRows: async () => Result.ok([]),
-                materializePersistBlock: async () => Result.ok({ workplaceDisplay: "" }),
-                evaluateRuleView: async () =>
-                    Result.ok({
-                        rows: [],
-                        displayByPath: new Map(),
-                    }),
-            }) as unknown as ReturnType<AgentTurnDeps["workplace"]>,
-        sessionKkv: {
-            get: async () => null,
-            set: async () => undefined,
-            delete: async () => undefined,
-            clearDomain: async () => undefined,
-            clearSession: async () => undefined,
-            listKeys: async () => [],
-            getMany: async () => new Map<string, string>(),
-        },
-        sessions: overrides?.sessions ?? (ctx.sessions as unknown as AgentTurnDeps["sessions"]),
+        sessions: ctx.sessions as unknown as AgentTurnDeps["sessions"],
     };
 }
 
@@ -122,7 +98,7 @@ describe("runAgentTurn project agent config", () => {
             agentId: "global-agent",
         }));
 
-        const runtime = makeRuntime(ctx, registry);
+        const runtime = await makeRuntime(ctx);
         let capturedDefinition: AgentDefinition | undefined;
 
         try {
@@ -197,7 +173,7 @@ describe("runAgentTurn project agent config", () => {
             agentId: "session-bind-agent",
         }));
 
-        const runtime = makeRuntime(ctx, registry);
+        const runtime = await makeRuntime(ctx);
         let capturedDefinition: AgentDefinition | undefined;
         let capturedModel: string | undefined;
         try {

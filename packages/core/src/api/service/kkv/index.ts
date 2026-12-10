@@ -8,4 +8,4 @@
  * @module api/service/kkv
  */
 
-export type { KkvService } from "@/internal/domain/model/kkv/kkv.js";
+export type { KkvService } from "@/api/model/kkv/kkv.js";

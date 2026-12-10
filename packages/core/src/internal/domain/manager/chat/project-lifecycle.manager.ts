@@ -12,7 +12,12 @@
 import { Random } from "@/api/common/random.js";
 import type { ChatProject } from "@/api/model/chat/project.js";
 import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
+import { ErrorGuards } from "@/api/common/errors/guards.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
+import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
+import type { ProjectRepository } from "@/internal/domain/repo/chat/port/project.port.js";
 import { SqliteProjectRepository } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
@@ -35,6 +40,57 @@ async function ensureProjectDirs(vfs: VfsEntryRepository, projectId: string): Pr
 }
 
 export const ProjectLifecycle = {
+    /** §5.3 编排收口：建项目编排（校验 + 构造行 + 事务 + 错误收口），服务一行转调。 */
+    async create(params: { readonly conn: TdbcConnection }, name: string): Promise<Result<ChatProject, AppError>> {
+        const trimmed = name.trim();
+        if (trimmed.length === 0) {
+            return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: "project name must not be empty" }));
+        }
+        const now = Date.now();
+        const project: ChatProject = {
+            id: Random.uuid(),
+            name: trimmed,
+            createdAtMs: now,
+            updatedAtMs: now,
+        };
+        try {
+            await params.conn.transaction(async (tx) => {
+                await ProjectLifecycle.createInTransaction(tx, project);
+            });
+        } catch (cause) {
+            const domain = ErrorGuards.unwrapTxDomainError(cause);
+            if (domain != null) return Result.err(domain);
+            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: cause instanceof Error ? cause.message : String(cause) }, { cause }));
+        }
+        return Result.ok(project);
+    },
+
+    /** §5.3 编排收口：批量软删编排（去重 + 事务 + purge 安排），服务一行转调。 */
+    async remove(params: { readonly conn: TdbcConnection }, ids: readonly string[]): Promise<Result<void, AppError>> {
+        const unique = [...new Set(ids)];
+        if (unique.length === 0) return Result.ok(undefined);
+        // 事务回调内的域失败走「抛错回滚」；到 helper 边界收进 Err（过驱动事务边界后 AppError 被包进 TdbcError.cause）。
+        const marked = await TdbcTransaction.runForResult(params.conn, (tx) => ProjectLifecycle.deleteInTransaction(tx, unique));
+        // 数据清理由 maintenance 的 purge-deleted 任务后台完成：事务提交成功后安排，
+        // 调度器 setImmediate 脱离调用栈（同一任务、同一 after-commit 时机）；必须传
+        // 根连接——事务连接在提交后失效，任务拿它跑会在驱动层报错。
+        if (marked.ok) Maintenance.schedule(params.conn, "purge-deleted");
+        return marked;
+    },
+
+    /** §5.3 编排收口：项目复制编排（存在性校验 + agent config 读取 + 事务复制链），服务一行转调。 */
+    async copy(params: { readonly conn: TdbcConnection; readonly projects: ProjectRepository }, id: string): Promise<Result<ChatProject, AppError>> {
+        const project = await params.projects.findById(id);
+        if (project == null || await params.projects.isDeleted(id)) {
+            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `project not found: ${id}`, kind: "project", id }));
+        }
+        const sourceAgentConfigJson = await params.projects.getAgentConfig(id);
+        // 项目复制链（事务体）在 ProjectLifecycle；事务回调内必须用 tx 现造仓储
+        //（外层根连接在事务持有连接互斥锁期间不可用，那是死锁不是报错）。
+        const copy = await params.conn.transaction(async (tx) => ProjectLifecycle.copyInTransaction(tx, { source: project, sourceAgentConfigJson }));
+        return Result.ok(copy);
+    },
+
     /** 项目行与 VFS 三级同构目录行同一事务：目录行此前要等首个会话的
      * SessionWorkspaceInit（含父链）或首次写文件才建出，只建项目不建会话时
      * 文件浏览器列 /projects 看不到它。失败抛错整体回滚（同 delete 边界形态）。 */

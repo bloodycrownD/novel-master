@@ -1,10 +1,17 @@
 /**
- * Agent turn 服务端口（layer-exports-plan §4-10 H1；§8.2 C 组改造后形态）：
- * 服务实例经 `AgentServiceFactory.createTurnService(deps)` 装配（实现为
- * run-agent-turn.service 的闭包工厂），`run` 不再收运行时——依赖一次性注入，
- * `AgentTurnDeps` 成员一律端口、核心包接口或 manager 层导出类型（实现类引用
- * 清零，裁决 4）。apps（mobile agent-run port、desktop agent-run service）经
- * AgentServiceFactory 取实例调用；AgentTurnScope 与入参选项随本端口转出。
+ * Agent turn 服务端口（layer-exports-plan §4-10 H1；§8.2 C 组改造后形态；
+ * service-rules §4.2 AgentTurnDeps 重塑后形态）：服务实例经
+ * `AgentServiceFactory.createTurnService(deps)` 装配（实现为
+ * run-agent-turn.service 的 `AgentTurnServiceImpl` 类），`run` 不再收运行时
+ * ——依赖一次性注入。
+ *
+ * 存储与登记表随裁决②收回核心：savedModelRepo / providerRepo / sessionKkv /
+ * searchConfig / agentAbortRegistry / agentRegistry / workplace 七项从应用装配
+ * 参数撤除，core 工厂内部自建仓储、登记表与管理器（从 conn 组装）；应用只传
+ * 平台端口（连接、secretStore、mcp seams、事件总线）。R14 扩员：run 生命周期
+ * 与 run 态持久化（受理门禁/状态机/写通/水合）经本服务成员出（编排住
+ * internal/domain/manager/session-run-state/ 的 run 单元管理器），两端留投影/
+ * 缓冲/通知/保活。
  *
  * @module api/service/agent/port/agent-turn
  */
@@ -15,28 +22,25 @@ import type { SimpleEventBus } from "@/api/common/events.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import type { AbortScope } from "@/api/model/abort/abort-scope.js";
-import type { AgentAbortRegistry } from "@/api/model/abort/agent-abort-registry.js";
-import type { SearchConfigStore } from "@/api/model/search/search-config-store.js";
+import type { SessionRunState, SessionRunStateSettleInput } from "@/api/model/session-run-state/session-run-state.js";
 import type { ChatSession } from "@/api/model/chat/session.js";
 import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
 import type { ComposerDraftTokenRange } from "@/api/model/chat/composer-draft.schema.js";
 import type { SendAnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
-import type { AgentRegistryService } from "./agent-registry.port.js";
-import type { AgentRunDeps } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import type { AgentRunnerMessages, AgentRunnerSkills } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ChatAgentSessionMessages } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
-import type { AgentStreamRegistry } from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
+import type { AgentStreamRegistryPort } from "./agent-stream-registry.port.js";
 import type { LlmStreamEvent } from "@/internal/domain/model/llm/llm-protocol-types.js";
 import type { ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import type { LlmChatResult } from "@/internal/domain/model/llm/llm-protocol-types.js";
 import type { McpConnectionManager } from "@/internal/domain/repo/mcp/port/mcp-connection.port.js";
-import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
-import type { ProviderRepository } from "@/internal/domain/repo/provider/port/provider.port.js";
-import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
+import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
+import type { PersistentState } from "@/internal/domain/repo/persistent-state/port/persistent-state.port.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
-import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
+import type { SessionRunAcceptInput, SessionRunHydration } from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
 
 /** 一次 agent 对话回合的定位（项目 + 会话）。 */
 export interface AgentTurnScope {
@@ -86,7 +90,7 @@ export interface RunAgentTurnOptions {
      *
      * chip 模型（D8）插入不产生分隔空格，贴邻 token（`$A$B` / `@path$技能`）
      * 全量扫描认不出：发送侧已按区间逐段扫描并把结果放进 {@link RunAgentTurnOptions.attachments}
-     * （`source === 'attach'`），本字段只供**全量扫描掩码**——扫描前把区间替换成
+     * （source === 'attach'），本字段只供**全量扫描掩码**——扫描前把区间替换成
      * 等长空白，避免 `$技能` 被并进 `@path`、避免区间内 token 重复扫描。
      * 缺失或空数组 → 全量扫描不掩码，与历史行为逐字节一致。
      * 越界/重叠区间由本段掩码逻辑夹取与过滤。
@@ -157,36 +161,28 @@ type AgentTurnModelRequests = {
 };
 
 /**
- * Agent turn 服务的依赖切片（原 `AgentTurnRuntimePort` 的工厂化收口形态）：
- * 经 `AgentServiceFactory.createTurnService(deps)` 一次性注入，方法体不再收
- * 运行时形参。成员一律端口、核心包接口或 manager 层导出类型（实现类引用
- * 清零，裁决 4）。
+ * Agent turn 服务的依赖切片（原 `AgentTurnRuntimePort` 的工厂化收口形态；
+ * service-rules §4.2 重塑后）：经 `AgentServiceFactory.createTurnService(deps)`
+ * 一次性注入，方法体不再收运行时形参。成员一律端口、核心包接口或 manager 层
+ * 导出类型（实现类引用清零，裁决 4）。
+ *
+ * 存储与登记表不再进装配参数（裁决②）：savedModelRepo / providerRepo /
+ * sessionKkv / searchConfig / agentAbortRegistry / agentRegistry / workplace 由
+ * core 工厂内部从 `conn` 组装（仓储、共享 abort registry + `ABORT_KEY.agent`
+ * 命名空间、workplace 管理器、search 配置——secretStore 为平台端口经工厂实参
+ * 传入），应用不再持有。
  */
-export interface AgentTurnDeps extends AgentRunDeps {
+export interface AgentTurnDeps {
+    /** 已打开的数据库连接（core 工厂内部自建仓储与登记表的组装原料）。 */
+    readonly conn: TdbcConnection;
     /**
-     * Agent abort registry：按 sessionId 索引 in-flight run 的 controller，
-     * 给 mobile / desktop 停止按钮一个统一中断入口。
-     *
-     * 字段名固定为 `agentAbortRegistry`（不能与 runtime 上的泛化 `abortRegistry`
-     * 同名）：泛化 registry 的 key 是 `ABORT_KEY.agent(sessionId)`，用裸 sessionId
-     * 注册会让停止按钮按 `agent:<sessionId>` 派发永远 miss。
-     *
-     * CLI 不注入也能跑（`agentAbortRegistry?.register(...)` 空安全）。
+     * 平台密钥库端口（search 配置内部自建读 API key 用）：装配期把平台端口作为
+     * 工厂实参传入（裁决②），不再以契约字段形态存放。
+     * 可选照 preferences 先例——未注入时（CLI 无密钥库）search 工具 run 返回可读错误，恒不可用。
      */
-    readonly agentAbortRegistry?: AgentAbortRegistry;
-    /**
-     * Agent stream registry：按 sessionId 索引 in-flight run 的流式累积文本，
-     * 供子会话页首次进入时查询已生成的 partial（eventBus 无 replay）。
-     *
-     * CLI 不注入也能跑（`streamRegistry?.register(...)` 空安全）。
-     */
-    readonly streamRegistry?: AgentStreamRegistry;
-    /**
-     * 工作区 agent 注册表服务（实现宿主在 manager 层，结构满足本端口）。
-     * `runChildAgent` 装配子 agent 时需要 `list()` 拿可选 name、需要
-     * `createSubSession` 建子 session。
-     */
-    readonly agentRegistry: AgentRegistryService;
+    readonly secretStore?: SecretStore;
+    /** 持久状态（resolve 链读当前 agent/model 指针；core 工厂内部建 agent 注册表管理器时注入——删除当前 Agent 清空指针）。 */
+    readonly state: PersistentState;
     /**
      * 会话服务（run 时段读口：SessionService 端口面 ∪ agent 链建子会话的
      * `createSubSession`）。
@@ -195,17 +191,23 @@ export interface AgentTurnDeps extends AgentRunDeps {
     readonly messages: AgentTurnMessages;
     readonly messageCheckpoint: AgentTurnCheckpointOps;
     readonly modelRequests: AgentTurnModelRequests;
-    readonly savedModelRepo: SavedModelRepository;
-    readonly providerRepo?: Pick<ProviderRepository, "findById">;
     readonly eventBus: SimpleEventBus;
+    /**
+     * Agent stream registry：按 sessionId 索引 in-flight run 的流式累积文本，
+     * 供子会话页首次进入时查询已生成的 partial（eventBus 无 replay）。
+     * 类型为 stream registry 端口（§4.1 端口化；应用侧装配仍自建实例传入）。
+     *
+     * CLI 不注入也能跑（`streamRegistry?.register(...)` 空安全）。
+     */
+    readonly streamRegistry?: AgentStreamRegistryPort;
+    /**
+     * 压缩条件评估器（对话轨压缩编排用）：评估器构造收在
+     * CompactionConditionsService 内部（裁决 F），装配点经其读口喂入。
+     */
     readonly compactionConditionEvaluator: CompactionConditionEvaluator;
-    /** write 成功后 upsert `file_cache`；须由 runtime 注入。 */
-    readonly sessionKkv: SessionKkvService;
 
     /** 单树 VFS（统一路径模型唯一服务）：会话/项目/meta 全部走同一棵树。 */
     vfs(): VfsService;
-
-    workplace(rootPath: string): WorkplaceService;
 
     /**
      * 技能服务惰性工厂（skill 工具用）。三端 runtime 均已暴露；
@@ -220,27 +222,25 @@ export interface AgentTurnDeps extends AgentRunDeps {
      */
     readonly preferences?: AgentTurnPreferences;
     /**
-     * 搜索配置存储（search 工具用）：desktop / mobile runtime 用 core 导出
-     * 的 `SearchConfig.createStore(kkv + secretStore)` 工厂装配。
-     *
-     * 可选声明照 preferences 先例——不强制旧测试 mock 补字段；未注入
-     * 时（CLI 无 kkv）search 工具 run 返回可读错误，恒不可用（known
-     * limitation，后续迭代 CLI 接入 kkv 后补一行装配即可启用）。
-     */
-    readonly searchConfig?: SearchConfigStore;
-    /**
      * MCP 运行时切片（spec §D / Step 10）：装配期经 `connectionManager.
      * cachedTools()` 读工具缓存（同步、不联网），在名单筛选后把 `mcp` 占位
      * 替换成实际注册的 `mcp__` 复合名工具（子 run 复用同一份缓存，天然不重复
-     * tools/list），工具 run 经 `callTool` 调用。可选照 searchConfig /
-     * preferences 先例——不强制旧测试 mock 补字段；未注入 = 无 MCP 能力，
+     * tools/list），工具 run 经 `callTool` 调用。可选照 preferences 先例——不强制旧测试 mock 补字段；未注入 = 无 MCP 能力，
      * 筛选后只注销占位（回滚口径：移除装配即回到「无 MCP」状态，core 其余
      * 功能零影响）。
      */
     readonly mcp?: { readonly connectionManager: McpConnectionManager };
 }
 
-/** Agent turn 服务（App 发送编排入口；实现为 run-agent-turn.service 的闭包工厂）。 */
+/**
+ * Agent turn 服务（App 发送编排入口；实现为 run-agent-turn.service 的
+ * {@link AgentTurnServiceImpl} 类）。
+ *
+ * R14 扩员：run 生命周期与 run 态持久化——`isRunActive`/`abortRun` 吃掉
+ * desktop agent.ts 对 agentAbortRegistry 的直打；受理门禁/状态机/写通/水合/
+ * 收尾编排住 run 单元管理器（核心收受理/状态机/写通/水合，两端留投影/缓冲/
+ * 通知/保活），本服务逐方法转调。
+ */
 export interface AgentTurnService {
     /**
      * Append 一条 user 消息（可选）并跑 agent loop（经 eventBus 流式）。
@@ -248,4 +248,43 @@ export interface AgentTurnService {
      * 与实现本体逐位一致。
      */
     run(scope: AgentTurnScope, userContent: string, options?: RunAgentTurnOptions): Promise<Result<AgentRunResult, AppError>>;
+
+    /** 该 sessionId 当前是否注册了 in-flight run controller（`ABORT_KEY.agent(sessionId)` 键空间，R14）。 */
+    isRunActive(sessionId: string): boolean;
+
+    /** 中断指定 sessionId 的当前 run（scope.abort 记 `"user-stop"`；未注册静默 no-op，R14）。 */
+    abortRun(sessionId: string): Promise<Result<void, AppError>>;
+
+    /** 受理门禁（R14 双判据）：状态机 starting|running 在途或 registry 已注册即拒绝。 */
+    canAcceptRun(sessionId: string): boolean;
+
+    /** 受理：状态机登记 starting 并写 starting 行（runId 空串占位，R14）。 */
+    acceptRun(input: SessionRunAcceptInput): void;
+
+    /** 状态机登记是否 starting|running（端上单元活跃判据的核心对应）。 */
+    isRunStateActive(sessionId: string): boolean;
+
+    /** RUN_STARTED 到达：状态机迁 running、按需挂写通 coalescer。 */
+    markRunStarted(sessionId: string): void;
+
+    /** 按需挂写通 coalescer（幂等）。 */
+    beginRunWriteThrough(sessionId: string): void;
+
+    /** 一次性覆盖写 `session_run_state` 行（fire-and-forget，失败吞错留日志）。 */
+    recordRunState(state: SessionRunState): void;
+
+    /** 把当前行快照 append 进该会话的写通 coalescer（250ms 合并；无 coalescer no-op）。 */
+    writeThroughRunState(state: SessionRunState): void;
+
+    /** step 边界立即刷写通（落盘行反映 step 边界状态）。 */
+    flushRunState(sessionId: string): void;
+
+    /** 收尾写 settled 行：丢弃在途 pending（不 flush）+ settle 落库 + 状态机登记 settled。 */
+    settleRunState(input: SessionRunStateSettleInput): void;
+
+    /** 遗忘会话：在途写通 coalescer 尽力 flush + dispose、状态机出表（会话删除链路）。 */
+    forgetRunState(sessionId: string): void;
+
+    /** 重启水合：扫 starting/running 行（中断现场）与 settled 行（「上次生成」+ KKV 冻结末值速率）。 */
+    hydrateRunStates(): Promise<SessionRunHydration>;
 }

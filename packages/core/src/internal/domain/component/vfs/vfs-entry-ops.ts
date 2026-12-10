@@ -9,6 +9,9 @@
  * @module domain/component/vfs/vfs-entry-ops
  */
 
+import { Path } from "@/api/common/path.js";
+import { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 import type { VfsService } from "../../model/vfs/vfs-service.js";
 
 export const VfsEntryOps = {
@@ -40,5 +43,22 @@ export const VfsEntryOps = {
     // nm-style: keep-public — 同上：desktop handler 与 mobile 工作区删除共用同一基础动作。
     async deleteEntry(vfs: VfsService, path: string, options?: { recursive?: boolean; cleanupRules?: boolean }): Promise<void> {
         await vfs.delete(path, { recursive: options?.recursive ?? true, cleanupRules: options?.cleanupRules });
+    },
+
+    /**
+   * rename 前探测旧路径条目类型（desktop vfs.ts 同名函数收进核心，R4）：目录改名
+   * 后要迁移 workplace 规则，而迁移与否取决于旧路径是目录还是文件，必须在 rename
+   * 真正执行前判定——执行后旧路径条目已消失，parent list 里查不到。
+   * 旧路径查不到时返回 `undefined`（调用方按「非目录」处理，不迁移规则）。
+   *
+   * nm-style: keep-public — §一表 26 点名的核心收编件（desktop vfs.ts:107 原名迁移），
+   * 独立承载「kind 必须在 rename 前探测」的时序契约；内联会把契约埋进编排体。
+   */
+    async findKindBeforeRename(vfs: VfsService, oldPath: string): Promise<Result<"directory" | "file" | undefined, AppError>> {
+        const parentDir = Path.dirname(oldPath);
+        if (!parentDir.ok) return Result.err(parentDir.error);
+        const siblings = await vfs.list(parentDir.value);
+        if (!siblings.ok) return Result.err(siblings.error);
+        return Result.ok(siblings.value.find((e) => e.path === oldPath)?.kind);
     },
 } as const;

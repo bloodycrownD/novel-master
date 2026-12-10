@@ -1,0 +1,139 @@
+/**
+ * 维护域长任务编排（R11 + §二取消定案，双端单源）：备份导出 / 备份导入 /
+ * 数据清理三个入口的 Agent 运行守卫与任务级取消 scope，以及两个取消成员。
+ *
+ * AGENT_BUSY 守卫（守卫搬家不换语义，红线 R4）：经构造注入的
+ * {@link AgentActivityTracker}（manager 层类，装配点传核心
+ * `agentActivityService` 同一实例）判 `isActive()`，错误键与触发条件不变，
+ * 文案走核心 i18n descriptor（`error.db_backup.*_busy`，与两端原硬编码逐字同文）。
+ *
+ * 取消 scope（键空间不变，红线 R6）：`ABORT_KEY.backup(runId)` /
+ * `ABORT_KEY.dbMaintenance(runId)` 的 scope 由本类在成员内部创建与反注册；
+ * 桌面 handler 差异语义（deadline、独占 claim、冲突错误）经
+ * {@link LongTaskCancelParams} 数据参数承载，缺省 = 覆盖式登记、无 deadline
+ * （手机端现行为）。`cancelBackup(runId)` 覆盖备份导出与导入，
+ * `cancelDbMaintenance(runId)` 对应数据清理。
+ *
+ * @module domain/manager/maintenance/maintenance-long-tasks
+ */
+
+import { AppError } from "@/api/common/errors/app-error.js";
+import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
+import { createTranslator, type MessageLike } from "@/api/common/i18n.js";
+import { CORE_CATALOGS } from "@/api/common/i18n/generated-catalog.js";
+import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
+import { AgentActivityTracker } from "@/internal/domain/manager/agent/agent-activity-tracker.manager.js";
+import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
+import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
+import type { DatabaseMaintenanceResult } from "@/internal/infra/db-maintenance/db-maintenance.port.js";
+import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
+import { ImportDatabaseBackup } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
+import type { DbImportOutcome, ImportDatabaseBackupDeps, ImportSourceValidation } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
+import { DatabaseBackupExport } from "@/internal/domain/manager/provider/export-database-backup.manager.js";
+import type { ExportDatabaseBackupDeps } from "@/internal/domain/manager/provider/export-database-backup.manager.js";
+
+/** core 文案 translator：与两端 coreT 同参（CORE_CATALOGS + 固定 zh-CN，provider-model.manager 同款先例）。 */
+const coreT = createTranslator(CORE_CATALOGS, "zh-CN") as (message: MessageLike) => string;
+
+/** 桌面 handler 差异语义的数据参数（§二取消定案；缺省 = 覆盖式登记、无 deadline）。 */
+export type LongTaskCancelParams = {
+    /** 任务级 deadline；缺省不设（只提供手动取消）。 */
+    timeoutMs?: number;
+    /** true 走 `tryRegister` 独占 claim，缺省 `register` 覆盖语义。 */
+    exclusive?: boolean;
+    /** `exclusive` claim 失败时返回的业务错误；缺省 `PROVIDER_MODELS_IN_FLIGHT`。 */
+    conflictError?: AppError;
+};
+
+/** 长任务入口的登记参数：runId 只在会展示取消按钮的调用方生成（缺省不登记）。 */
+export type LongTaskRunParams = {
+    runId?: string;
+    cancel?: LongTaskCancelParams;
+};
+
+/** 备份导出 / 导入的取消成员（kind `backup`）与数据清理取消成员（kind `dbmaint`）的键域。 */
+type LongTaskDomain = "backup" | "dbmaint";
+
+const AGENT_BUSY_MESSAGE_KEYS = {
+    export: "error.db_backup.export_busy",
+    import: "error.db_backup.import_busy",
+    maintenance: "error.db_backup.maintenance_busy",
+} as const;
+
+/**
+ * 维护域长任务编排：守卫 + 取消 scope + 委托各管理器本体。
+ */
+export class MaintenanceLongTasks {
+    /** nm-style: keep-local — tracker/registry 是三个入口共享的进程级单例状态（守卫读同一份引用计数、取消成员中断同一份登记表），参数化会拆散配对不变量。 */
+    constructor(private readonly tracker: AgentActivityTracker, private readonly registry: AbortRegistry) {}
+
+    /** 取消在途的备份导出 / 导入（kind `backup`）：对未登记 runId 静默 no-op。 */
+    cancelBackup(runId: string): void {
+        this.registry.abort(ABORT_KEY.backup(runId));
+    }
+
+    /** 取消在途的数据清理（kind `dbmaint`）：对未登记 runId 静默 no-op。 */
+    cancelDbMaintenance(runId: string): void {
+        this.registry.abort(ABORT_KEY.dbMaintenance(runId));
+    }
+
+    /** 备份导出（checkpoint → 拷贝 → 清三表）：Agent 运行中拒绝；取消沿 Outcome 上行。 */
+    async exportBackup(conn: TdbcConnection, destPath: string, deps: ExportDatabaseBackupDeps, opts?: LongTaskRunParams): Promise<Outcome<void>> {
+        const busy = this.agentBusyError(AGENT_BUSY_MESSAGE_KEYS.export);
+        if (busy != null) return {kind: "failed", error: busy};
+        return this.inTaskScope("backup", opts, (checkpoint) => DatabaseBackupExport.toPath(conn, destPath, deps, checkpoint));
+    }
+
+    /** 备份导入整段事务（R10）：Agent 运行中拒绝；取消只落在入口检查点，替换段不可中断。 */
+    async importBackupToPath(params: { srcPath: string; deps: ImportDatabaseBackupDeps; validate?: ImportSourceValidation } & LongTaskRunParams): Promise<Outcome<DbImportOutcome>> {
+        const busy = this.agentBusyError(AGENT_BUSY_MESSAGE_KEYS.import);
+        if (busy != null) return {kind: "failed", error: busy};
+        const {srcPath, deps, validate, runId, cancel} = params;
+        return this.inTaskScope("backup", {runId, cancel}, (checkpoint) => ImportDatabaseBackup.importToPath({srcPath, deps, validate, checkpoint}));
+    }
+
+    /** 数据清理链（GC → checkpoint → VACUUM）：Agent 运行中拒绝；VACUUM 同步段不可中断，取消只落在入口检查点。 */
+    async runMaintenance(conn: TdbcConnection, opts?: LongTaskRunParams): Promise<Outcome<DatabaseMaintenanceResult>> {
+        const busy = this.agentBusyError(AGENT_BUSY_MESSAGE_KEYS.maintenance);
+        if (busy != null) return {kind: "failed", error: busy};
+        return this.inTaskScope("dbmaint", opts, async () => ({kind: "completed", value: await DbMaintenance.create(conn).runDatabaseMaintenance()}));
+    }
+
+    /** Agent 运行守卫：isActive 即 AGENT_BUSY（键与触发条件不变，红线 R4；文案经核心 i18n descriptor）。 */
+    private agentBusyError(messageKey: (typeof AGENT_BUSY_MESSAGE_KEYS)[keyof typeof AGENT_BUSY_MESSAGE_KEYS]): AppError | null {
+        if (!this.tracker.isActive()) return null;
+        return new AppError("AGENT_BUSY", {descriptor: {key: messageKey}, detail: coreT({key: messageKey})});
+    }
+
+    /**
+     * 建 scope →（runId 给定时）登记 → 入口检查点 → doWork → finally 反注册 + dispose。
+     *
+     * 与桌面 RunScope.abortable 同机制：`exclusive` 的 claim 失败返回
+     * `conflictError`（缺省 `PROVIDER_MODELS_IN_FLIGHT`）且不改动既有登记；
+     * runId 缺省只建 scope + deadline、不注册（renderer 只在会展示取消按钮的
+     * 任务上生成）。
+     */
+    private async inTaskScope<T>(domain: LongTaskDomain, opts: LongTaskRunParams | undefined, doWork: (checkpoint: () => Interrupt | null) => Promise<Outcome<T>>): Promise<Outcome<T>> {
+        const cancel = opts?.cancel;
+        const scope = AbortScopeFactory.create(cancel?.timeoutMs !== undefined ? {timeoutMs: cancel.timeoutMs} : {});
+        const runId = opts?.runId;
+        const key = runId == null || runId === "" ? null : domain === "backup" ? ABORT_KEY.backup(runId) : ABORT_KEY.dbMaintenance(runId);
+        if (key != null && cancel?.exclusive === true) {
+            if (!this.registry.tryRegister(key, scope)) {
+                scope.dispose();
+                return {kind: "failed", error: cancel.conflictError ?? new AppError("PROVIDER_MODELS_IN_FLIGHT", {detail: key})};
+            }
+        } else if (key != null) {
+            this.registry.register(key, scope);
+        }
+        try {
+            const stopped = scope.checkpoint();
+            if (stopped != null) return stopped;
+            return await doWork(() => scope.checkpoint());
+        } finally {
+            if (key != null) this.registry.unregister(key, scope);
+            scope.dispose();
+        }
+    }
+}

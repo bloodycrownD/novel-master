@@ -19,7 +19,7 @@ import { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SkillsServiceFactory } from "@/api/factory/skills/create-skills-service.js";
 import { VfsZipBuild } from "@/internal/domain/component/zip/vfs-zip-build.js";
-import { SkillZip } from "@/api/common/skills/preview-skill-zip.js";
+import { SkillZip } from "@/internal/domain/component/skills/preview-skill-zip.js";
 
 import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix } from "../helpers/novel-master-fixture.js";
 import { unwrap } from "../helpers/result-unwrap.js";

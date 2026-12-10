@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import {  VfsZipBuild  } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
-import {  SkillZip  } from "@/api/common/skills/preview-skill-zip.js";
+import {  SkillZip  } from "@/internal/domain/component/skills/preview-skill-zip.js";
 
 function zipOf(files: Record<string, string>, dirs: string[] = []): Uint8Array {
     return VfsZipBuild.build(new Map(Object.entries(files)), dirs);

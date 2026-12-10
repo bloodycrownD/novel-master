@@ -15,7 +15,7 @@ import type { SkillService } from "@/api/service/skills/port/skill.port.js";
 /** Skills service 工厂集合。 */
 export const SkillsServiceFactory = {
     /**
-   * 构造技能管理器（实现宿主；装配链与 bootstrap 直调共用本入口）。
+   * Creates a {@link SkillService} over both skill domains.
    *
    * 统一路径模型：技能读写经单树 VfsManager 落绝对前缀
    * `/meta/skills/`（global）与 `/projects/{pid}/meta/skills/`（project），
@@ -23,19 +23,10 @@ export const SkillsServiceFactory = {
    *
    * @param conn - Open connection after {@link NovelMasterBootstrap.init}
    */
-    createManager({ conn }: { readonly conn: TdbcConnection }): SkillsManager {
-        return new SkillsManager({
+    create({ conn }: { readonly conn: TdbcConnection }): SkillService {
+        return new SkillsService(new SkillsManager({
             conn,
             vfs: new RevisionAwareVfsService(conn, new VfsManager(new SqliteVfsEntryRepository(conn))),
-        });
-    },
-
-    /**
-   * Creates a {@link SkillService} over both skill domains.
-   *
-   * @param conn - Open connection after {@link NovelMasterBootstrap.init}
-   */
-    create({ conn }: { readonly conn: TdbcConnection }): SkillService {
-        return new SkillsService(SkillsServiceFactory.createManager({ conn }));
+        }));
     },
 } as const;

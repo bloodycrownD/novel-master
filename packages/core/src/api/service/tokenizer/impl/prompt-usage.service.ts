@@ -20,13 +20,19 @@
  *   本地计数只剩「无统计可用」的低频场景（首开/回滚/置位后），L1 整串
  *   缓存挡重复。
  *
+ * R15 扩员（service-rules §二）：`estimateSession` / `estimateText` /
+ * `cancelSessionCounts`——两端 chat-prompt-tokens 计算段的合并单源；会话级
+ * 编排依赖由装配面经 {@link DefaultPromptTokenUsageService.mountSessionDeps}
+ * 挂载（模块级单例的依赖只能装配期注入，同 FamilyRegistryContainer 惯例）。
+ *
  * @module service/tokenizer/prompt-usage.service
  */
 
 import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { ResolvedPromptTokens } from "@/internal/domain/model/tokenizer/resolved-prompt-tokens.js";
-import { MessageBodyText } from "@/api/common/chat/message-body-text.js";
+import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text.js";
 import { PromptLlmInputCount } from "@/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
 import type { CountPromptLlmInputParams } from "@/api/model/tokenizer/count-prompt-llm-input-params.js";
 import { CjkAwareEstimate } from "@/internal/domain/component/tokenizer/estimate-tokens-cjk-aware.js";
@@ -40,6 +46,16 @@ import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
 import { serializePromptLlmInput } from "@/internal/domain/manager/prompt/serialize-prompt-llm-input.manager.js";
 import { TokenCountTools } from "@/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
 import { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
+import { PromptUsageApprox } from "@/internal/domain/manager/tokenizer/prompt-usage-approx.manager.js";
+import { TokenCounterMode } from "@/internal/domain/component/provider/token-counter-mode.js";
+import { SessionPromptInputManager } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
+import { TokenizerFamilyRegistry } from "@/internal/domain/manager/tokenizer/family-registry.manager.js";
+import { AssertionError } from "@/api/common/assert.js";
+import type { SessionTokenStats } from "@/api/model/tokenizer/session-token-stats.js";
+import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
+import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import { Result } from "@/api/common/errors/either.js";
 
 export type { ResolvedPromptTokens };
 
@@ -83,23 +99,67 @@ export interface ResolveCurrentPromptTokensOptions {
 }
 
 /**
- * 两分支共用的记忆键构造。键含
- * `模型|指纹|消息尾戳|tools|layout 摘要`——
- * agent 定义被编辑后键跟着变，不再命中旧读数。
- *
- * **只在调用处求值**：函数体里的消息尾戳会对 `messages` 做一次
- * JSON.stringify，两个调用点必须留在弃权检查点之后。
+ * R15 会话读口的装配期依赖（{@link DefaultPromptTokenUsageService.estimateSession}
+ * 用；组合工厂构造后经 mountSessionDeps 挂载，窄切片不引服务端口）。
  */
-const buildMemoKey = (params: CountPromptLlmInputParams): string | null =>
-    ChatTokenEstimateMemo.buildKey({
-        savedModelId: params.savedModelId,
-        workplaceFingerprint: params.ctx?.workplaceFingerprint,
-        messages: params.ctx?.messages,
-        tools: params.tools,
-        layout: params.layout,
-    });
+export interface PromptTokenUsageSessionDeps {
+    /** 会话提示词输入组装管理器（R7；build 分段弃权判据透传）。 */
+    readonly sessionPromptInput: SessionPromptInputManager;
+    /** 会话读口窄切片：读会话级 agent 配置（模型解析链 session.modelId 段）。 */
+    readonly sessions: { getSessionAgentConfig(id: string): Promise<Result<SessionAgentConfig, AppError>> };
+    /** 服务商模型读口窄切片：token counter override 解析与上下文窗口查询。 */
+    readonly providerModels: {
+        getTokenCounterMode(savedModelId: string): Promise<Result<TokenizerOverride, AppError>>;
+        getContextWindow(savedModelId: string): Promise<Result<number | null, AppError>>;
+    };
+    /** 已保存模型仓库窄切片（resolve params 的 savedModels 段）。 */
+    readonly savedModels: Pick<SavedModelRepository, "findById">;
+    /** 会话 KKV（API 占用跨重启恢复；缺省 null = 纯进程内读）。 */
+    readonly sessionKkv: SessionKkvService | null;
+}
 
-export const PromptTokenUsage = {
+/** {@link DefaultPromptTokenUsageService.estimateSession} 的入参（R15）。 */
+export interface EstimateSessionParams {
+    /** 项目 id。 */
+    readonly projectId: string;
+    /** 会话 id。 */
+    readonly sessionId: string;
+    /**
+   * 估算优先（负责人裁决 A 升级裁决：计算本身的入参，必填不给默认）——
+   * 首帧 true（API miss 廉价估算即回，后台再暖精确）、升级轮/补读 false
+   * （完整口径真计数）。两端调用点原样传现值，不许归一。
+   */
+    readonly preferEstimate: boolean;
+    /** 「run 在途」判据（可选）：透传 build 分段检查点与 resolve 弃权检查点，位置不变；命中沿 null 返回。 */
+    readonly shouldBail?: () => boolean;
+}
+
+export class DefaultPromptTokenUsageService {
+    private sessionDeps: PromptTokenUsageSessionDeps | undefined;
+
+    /** 装配期挂载 R15 会话读口依赖（estimateSession 调用前必须完成；重复挂载覆盖）。 */
+    mountSessionDeps(deps: PromptTokenUsageSessionDeps): void {
+        this.sessionDeps = deps;
+    }
+
+    /**
+   * 两分支共用的记忆键构造。键含
+   * `模型|指纹|消息尾戳|tools|layout 摘要`——
+   * agent 定义被编辑后键跟着变，不再命中旧读数。
+   *
+   * **只在调用处求值**：函数体里的消息尾戳会对 `messages` 做一次
+   * JSON.stringify，两个调用点必须留在弃权检查点之后。
+   */
+    private buildMemoKey(params: CountPromptLlmInputParams): string | null {
+        return ChatTokenEstimateMemo.buildKey({
+            savedModelId: params.savedModelId,
+            workplaceFingerprint: params.ctx?.workplaceFingerprint,
+            messages: params.ctx?.messages,
+            tools: params.tools,
+            layout: params.layout,
+        });
+    }
+
     /**
    * API 命中时的增量估算：锚点之后追加的可见消息折算 token。
    *
@@ -118,7 +178,7 @@ export const PromptTokenUsage = {
    *   会失效该条目，此为双保险）。
    */
     // nm-style: keep-local — 增量口径（锚点过滤 + CJK 下限）是 API 命中分支的独立估算阶段，内联进返回对象会拆散口径。
-    async estimateAnchoredDelta(anchorSeq: number | undefined, params: CountPromptLlmInputParams): Promise<number> {
+    private async estimateAnchoredDelta(anchorSeq: number | undefined, params: CountPromptLlmInputParams): Promise<number> {
         if (anchorSeq == null) {
             return 0;
         }
@@ -138,7 +198,7 @@ export const PromptTokenUsage = {
         }
         const heuristic = await params.registry.approximation.countText(text);
         return Math.max(heuristic.tokenCount, CjkAwareEstimate.estimate(text));
-    },
+    }
 
     /**
    * preferEstimate 分支的 L1 整串缓存预查：键构造与计数编排完全同款
@@ -148,7 +208,7 @@ export const PromptTokenUsage = {
    * 失败/无行由 seedFromKkv 自身静默，这里按 miss 走估算。
    */
     // nm-style: keep-local — L1 预查是独立 IO 管线（注册中心取身份段 + KKV 种子 + 双层缓存查），内联会把整段 try/catch 塞进估算分支。
-    async lookupWholeCacheEntry(sessionId: string, params: CountPromptLlmInputParams, serialized: string, sessionKkv: SessionKkvService | null): Promise<PromptWholeCacheEntry | null> {
+    private async lookupWholeCacheEntry(sessionId: string, params: CountPromptLlmInputParams, serialized: string, sessionKkv: SessionKkvService | null): Promise<PromptWholeCacheEntry | null> {
         // 预查是纯优化：任何一步失败（registry 异常 / KKV 种子失败）都静默按
         // miss 走估算——估算路径是首帧与压缩评估的关键路径，不能被 L1 预查带崩。
         try {
@@ -174,7 +234,7 @@ export const PromptTokenUsage = {
         } catch {
             return null;
         }
-    },
+    }
 
     /**
    * 展示与压缩共用的唯一读口。签名必带 `sessionId`。
@@ -191,7 +251,7 @@ export const PromptTokenUsage = {
         // 检查点：只一次 KKV 读 + 小增量估算，无整串级重活，不值得为它加判据。
         const entry = await SessionApiPromptTokenEntry.read(options?.sessionKkv, sessionId);
         if (entry != null && (entry.savedModelId == null || entry.savedModelId === params.savedModelId)) {
-            const delta = await PromptTokenUsage.estimateAnchoredDelta(entry.anchorSeq, params);
+            const delta = await this.estimateAnchoredDelta(entry.anchorSeq, params);
             return {
                 kind: "completed",
                 value: {
@@ -240,7 +300,7 @@ export const PromptTokenUsage = {
             // 尾戳 + tools + 模型 + layout」⇒ 序列化产物同值，serialize/hash/count
             // 三趟整串线性扫全免。条目也可能来自精确分支的回写（升级语义：
             // 命中即精确档，与下方 L1 预查同精神，不给「锁死估算档」留口）。
-            const memoKey = buildMemoKey(params);
+            const memoKey = this.buildMemoKey(params);
             if (memoKey != null) {
                 const memoHit = ChatTokenEstimateMemo.lookup(sessionId, memoKey);
                 if (memoHit != null) {
@@ -300,7 +360,7 @@ export const PromptTokenUsage = {
             const serializedResolved = await serializePromptLlmInput(params.layout, params.ctx);
             if (!serializedResolved.ok) return { kind: "failed", error: serializedResolved.error };
             const serialized = serializedResolved.value + TokenCountTools.serialize(params.tools);
-            const cached = await PromptTokenUsage.lookupWholeCacheEntry(sessionId, params, serialized, sessionKkv);
+            const cached = await this.lookupWholeCacheEntry(sessionId, params, serialized, sessionKkv);
             if (cached != null) {
                 // 命中即原样返回（与计数编排的 L1 命中同语义；条目可能是精确档或
                 // heuristic 档——后者与下方估算等价，返回谁都不是降级）。
@@ -355,7 +415,7 @@ export const PromptTokenUsage = {
         // 跑**，即便 L1 已有整串条目也要付 serialize+hash。同键记忆
         // 里已有精确读数（上一轮升级/完整口径回写）时直接复用，重复进入的成本归
         // 零。命中但只有估读时照旧走真计数——升级本来就是来补精确值的。
-        const preciseMemoKey = buildMemoKey(params);
+        const preciseMemoKey = this.buildMemoKey(params);
         if (preciseMemoKey != null) {
             const preciseMemoHit = ChatTokenEstimateMemo.lookup(sessionId, preciseMemoKey);
             if (preciseMemoHit != null && preciseMemoHit.estimated === false) {
@@ -405,7 +465,7 @@ export const PromptTokenUsage = {
                 counterKind: local.value.counterKind,
             },
         };
-    },
+    }
 
     /**
    * run 每 step 回锚写口（包 SessionApiPromptTokenEntry.write）：agent-runner
@@ -415,10 +475,114 @@ export const PromptTokenUsage = {
    */
     recordUsage(sessionId: string, usage: { promptTokens: number; atMs: number; savedModelId?: string; anchorSeq?: number }, sessionKkv?: SessionKkvService | null): void {
         SessionApiPromptTokenEntry.write(sessionKkv, sessionId, usage);
-    },
+    }
 
     /** 失效（置位/压缩/回滚路径沿用现 invalidate 双删语义：进程内热层 + session KKV）。 */
     invalidate(sessionId: string, sessionKkv?: SessionKkvService | null): Promise<void> {
         return SessionApiPromptTokenEntry.invalidate(sessionKkv, sessionId);
-    },
-} as const;
+    }
+
+    /**
+   * 会话 token 读口（R15）：desktop `computeStats` 与 mobile `loadWithFlag`
+   * 两份计算段合并后的单源。链路：build（分段弃权透传）→ build/resolve 边界
+   * 弃权检查点 → 会话 agent 配置 → 模型解析链（agent pin → session.modelId）→
+   * 无模型 heuristic 兜底 / 有模型 override 解析 + resolve → contextWindow。
+   * 弃权沿 `null`（裁决 A：弃权是数据不是错误）；preferEstimate / shouldBail
+   * 按调用方现值透传，检查点位置不变。
+   */
+    async estimateSession(params: EstimateSessionParams): Promise<Result<SessionTokenStats | null, AppError>> {
+        const deps = this.sessionDeps;
+        // nm-throw: keep — 装配不变量破坏（本成员被调用前装配面必须 mountSessionDeps；装配缺失是装配代码写错，静默只会掩盖根因），按总纲走 AssertionError，不占产品码，依赖方兜底转码收口
+        if (deps == null) throw new AssertionError("PromptTokenUsage.estimateSession：会话读口依赖未挂载（装配缺失）");
+        const { projectId, sessionId, preferEstimate, shouldBail } = params;
+
+        // ① 会话提示词输入组装（R7 管理器；分段弃权判据透传，desktop buildAdapter 同款 options）。
+        const built = await deps.sessionPromptInput.build({ projectId, sessionId }, undefined, shouldBail != null ? { shouldBail } : undefined);
+        if (!built.ok) return Result.err(built.error);
+        // build 分段弃权（run 在途）：沿 null 通道收口（error-matrix-final R3）。
+        if (built.value == null) return Result.ok(null);
+        const { definition, layout, ctx } = built.value;
+
+        // ② build/resolve 关键边界的弃权检查点（desktop computeStats 同款逐字）：
+        // build 的分段 bail 只管得到 build 段内部，最后一段 bail 到 resolve 派发之间
+        // 还夹着 getSessionAgentConfig、模型解析、resolveTokenCounterMode 三次
+        // IO——run 起步的窗口正落在这里。命中即返回 null 哨兵（保留旧标签），
+        // 绝不放行到 resolve（error-matrix-final R3）。
+        if (shouldBail?.() === true) {
+            return Result.ok(null);
+        }
+
+        // ③ 会话级 agent 配置（模型解析链 agent pin → session.modelId）。
+        const sessionConfig = await deps.sessions.getSessionAgentConfig(sessionId);
+        if (!sessionConfig.ok) return Result.err(sessionConfig.error);
+        const savedModelId = definition.model ?? sessionConfig.value.modelId;
+
+        // ④ 无模型兜底（desktop computeStats:191-204 与 mobile :183-192 同款合并）：
+        // UI 读口拿不到定义，恒不拼 tools（口径差是已登记收窄，压缩评估路径由
+        // agent-runner 传 tools 那是真口径）。仍然走真分词器（cl100k）而不是字符
+        // 折算：取 `forFamily("heuristic")`（驱动注册的 approximation counter，
+        // cl100k 优先）而不是 `registry.approximation`（core 字符折算地板）——
+        // desktop 恒有 node 驱动注册、mobile 恒有 rn 驱动注册（T-T9c/T-T10）；
+        // 无驱动注册（测试/未装配）回落字符折算地板。contextWindow 无模型即 undefined。
+        if (!savedModelId) {
+            const serialized = await serializePromptLlmInput(layout, ctx);
+            if (!serialized.ok) return Result.err(serialized.error);
+            const count = await PromptUsageApprox.countFallback(serialized.value);
+            return Result.ok({ tokenCount: count, estimated: true, counterKind: "heuristic", contextWindow: undefined, source: "local" });
+        }
+
+        // ⑤ token counter override 解析（desktop/mobile 同款 TokenCounterMode 链：
+        // saved model settings 的 per-model override，未知模型 "auto"）。
+        const mode = await TokenCounterMode.resolveForModel(deps.providerModels, savedModelId);
+        if (!mode.ok) return Result.err(mode.error);
+
+        // ⑥ 完整读口（desktop countWithWarm / mobile resolve 段同参同 options）：
+        // 传 sessionKkv 命中上次 completed run 落库的 API 占用（含跨重启），与压缩
+        // 评估同一读口、同一口径；preferEstimate / shouldBail 按调用方现值透传
+        // （mobile :225-232 同款 boolean → Interrupt 映射，run 在途收 replaced）。
+        const outcome = await this.resolve(sessionId, { layout, ctx, savedModelId, registry: TokenizerFamilyRegistry, tokenizerOverride: mode.value, savedModels: deps.savedModels }, {
+            sessionKkv: deps.sessionKkv,
+            ...(preferEstimate ? { preferEstimate: true } : {}),
+            shouldBail: shouldBail != null ? (): Interrupt | null => (shouldBail() === true ? { kind: "replaced" } : null) : undefined,
+        });
+        if (outcome.kind === "failed") {
+            // core 读口的已知失败：沿 Result 上行（错误通道迁移四期），不吞成弃权。
+            return Result.err(outcome.error);
+        }
+        if (outcome.kind !== "completed") {
+            // 中途弃权（run 起步）：沿 null 通道收口（desktop countWithWarm 同款：
+            // computeStats 返回 null，绝不进 fallback）。
+            return Result.ok(null);
+        }
+        const result = outcome.value;
+
+        // ⑦ contextWindow 轻查询（desktop countWithWarm / mobile 同款；失败沿
+        // Result 上行，resilient 收口降级）。
+        const cw = await deps.providerModels.getContextWindow(savedModelId);
+        if (!cw.ok) return Result.err(cw.error);
+        return Result.ok({ tokenCount: result.tokenCount, estimated: result.estimated, counterKind: result.counterKind, contextWindow: cw.value ?? undefined, source: result.source });
+    }
+
+    /**
+   * 整段文本兜底计数（R15）：吃掉两端对 `TokenizerFamilyRegistry.forFamily("heuristic")`
+   * 的直摸（desktop computeStats / mobile countFallback），口径单源在
+   * {@link PromptUsageApprox.countFallback}——驱动注册的 approximation counter
+   * （cl100k 优先）优先，无驱动注册回落 core 字符折算地板。
+   * `savedModelId` 可选：驱动 heuristic 工厂的模型身份段（两端兜底恒传
+   * vendorModelId ""，缺省同值）。
+   */
+    async estimateText(text: string, savedModelId?: string): Promise<Result<number, AppError>> {
+        return Result.ok(await PromptUsageApprox.countFallback(text, savedModelId));
+    }
+
+    /**
+   * 取消某会话在途的精确计数（R15）：吃掉 mobile `cancel` 的注册中心直调——
+   * 经 `TokenizerFamilyRegistry.cancelSessionCounts` 能力槽下发（rn 驱动
+   * register 注入桥实现；desktop 缺省 undefined 时 no-op 不抛）。
+   */
+    cancelSessionCounts(sessionId: string): void {
+        TokenizerFamilyRegistry.cancelSessionCounts?.(sessionId);
+    }
+}
+
+export const PromptTokenUsage = new DefaultPromptTokenUsageService();

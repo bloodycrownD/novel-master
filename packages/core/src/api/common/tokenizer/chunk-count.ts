@@ -17,10 +17,10 @@
  * @module api/common/tokenizer/chunk-count
  */
 
-import { ChunkSplitter } from "@/internal/infra/tokenizer/logic/chunk-splitter.js";
-import { TokenizerTextCount } from "@/internal/infra/tokenizer/logic/count-text-with-tokenizer.js";
-import { HeuristicTokenCount } from "@/internal/domain/component/tokenizer/heuristic-token-counter.js";
-import type { TokenChunkCachePort } from "@/internal/domain/repo/tokenizer/port/token-chunk-cache.port.js";
+import { ChunkSplitter } from "./chunk-splitter.js";
+import { TokenizerTextCount } from "./count-text-with-tokenizer.js";
+import { HeuristicTokenCount } from "./heuristic-token-count.js";
+import type { TokenChunkCachePort } from "@/api/model/tokenizer/token-chunk-cache.js";
 
 /** 块计数统计槽（可选收集）：块总数与 miss 数——rn 探针的 L2 命中率取自这里。 */
 export interface ChunkCountStats {
@@ -53,7 +53,7 @@ export const ChunkCount = {
 
     /**
      * 近似档：编码表在场经 {@link ChunkCount.withCache} 真分词器计数，缺省退字符折算最后一级。
-     * nm-style: keep-public — 近似档兜底口径（编码表优先、字符折算仅作环境级故障最后一级，见模块头）是双驱动共用的判据；唯一生产调用方 api/service/tokenizer 的 default-prompt-usage.service 只消费读数、不拥有该口径。
+     * nm-style: keep-public — 近似档兜底口径（编码表优先、字符折算仅作环境级故障最后一级，见模块头）是双驱动共用的判据；生产调用方是两个 tokenizer 驱动包（node / rn 经公开面取用），core 服务只消费读数、不拥有该口径。
      */
     approximate(text: string, chunks: TokenChunkCachePort | undefined, encoding: ApproxEncoding | null, stats?: ChunkCountStats): number {
         if (encoding == null) {

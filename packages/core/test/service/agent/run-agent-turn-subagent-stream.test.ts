@@ -28,9 +28,14 @@ type MutableAgentTurnDeps = { -readonly [K in keyof AgentTurnDeps]: AgentTurnDep
 import {  type LlmChatResult  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  createKkvService  } from "@/api/factory/kkv/create-kkv-service.js";
+import {  createPersistentPreferences  } from "@/api/factory/persistent-preferences/create-persistent-preferences.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
-import { LogFactory } from "@novel-master/core/common";
-import type { LogRecord } from "@novel-master/core/common";
+import {  SqliteSavedModelRepository  } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "@/internal/domain/model/provider/builtin-providers.js";
+import type { SavedModel } from "@/api/model/provider/saved-model.js";
+// LogFactory 与被测服务同源（src）：dist 桶上的 setDefaultSink 动的是另一个实例，服务侧 sink 收不到。
+import { LogFactory } from "@/api/common/log/logger.js";
+import type { LogRecord } from "@/api/common/log/log-record.js";
 
 novelMasterTestFixture();
 
@@ -124,72 +129,64 @@ function scriptedModel(
     };
 }
 
-function makeRuntime(
+async function makeRuntime(
     ctx: ReturnType<typeof getNovelMasterTestContext>,
     args: {
         readonly modelRequests: Pick<DefaultModelRequestService, "request">;
         /** 不传（undefined）即模拟旧测试 mock 未注入 preferences 字段的口径。 */
         readonly preferences?: AgentTurnDeps["preferences"];
+        /** 子模型（PROJECT_MODEL_ID）行的启用态；false = 「子代理模型已关闭」用例。 */
+        readonly projectModelEnabled?: boolean;
     },
-): MutableAgentTurnDeps {
-    const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
+): Promise<MutableAgentTurnDeps> {
+    await seedSavedModelRow(ctx, args.projectModelEnabled ?? true);
     return {
-        state: {
-            getCurrentAgentId: () => ctx.state.getCurrentAgentId(),
-            getCurrentModelId: async () => Result.ok(TEST_SAVED_MODEL_ID),
-        },
-        agentRegistry: registry,
+        // §4.2 AgentTurnDeps 重塑：conn/state 进装配参数；agentRegistry / sessionKkv /
+        // workplace / savedModelRepo / providerRepo 由服务构造期自建（真库种子见 seedSavedModelRow）。
+        conn: ctx.conn,
+        state: ctx.state,
         ...(args.preferences != null ? { preferences: args.preferences } : {}),
         messages: ctx.messages as unknown as AgentTurnDeps["messages"],
         messageCheckpoint: ctx.messageCheckpoint,
         modelRequests: args.modelRequests,
-        savedModelRepo: {
-            findById: async () =>
-                Result.ok({
-                id: TEST_SAVED_MODEL_ID,
-                providerId: "test-provider",
-                alias: "test-model",
-                protocolName: "anthropic",
-                protocolModelId: "claude-test",
-                thinkingEnabled: false,
-                enabled: true,
-                createdAt: 0,
-                settings: {
-                    schemaVersion: 2,
-                    internal: { contextWindowTokens: 100000, tokenCounterMode: "auto" },
-                    generation: { sampling: { enabled: false }, thinkingLevel: "off" },
-                },
-            }),
-        } as unknown as AgentTurnDeps["savedModelRepo"],
-        providerRepo: {
-            findById: async () => ({
-                id: "test-provider",
-                name: "test",
-                protocolName: "anthropic",
-                baseUrl: "https://example.invalid",
-                authToken: "",
-                createdAt: 0,
-            }),
-        } as unknown as AgentTurnDeps["providerRepo"],
         eventBus: ctx.sessionKkv as unknown as never, // 占位，下方真 eventBus 用
         compactionConditionEvaluator:
             undefined as unknown as AgentTurnDeps["compactionConditionEvaluator"],
-        sessionKkv: ctx.sessionKkv,
         // 统一路径模型（变更点 12）：runtime 端口收敛为单一 vfs() 工厂（单树服务）。
         vfs: () => ctx.sessionVfs("", ""),
-        workplace: () =>
-            ({
-                renderDisplay: async () => Result.ok(""),
-                buildListRows: async () => Result.ok([]),
-                materializePersistBlock: async () => Result.ok({ workplaceDisplay: "" }),
-                evaluateRuleView: async () =>
-                    Result.ok({
-                        rows: [],
-                        displayByPath: new Map(),
-                    }),
-            }) as unknown as ReturnType<AgentTurnDeps["workplace"]>,
         sessions: sessionManagerFor(ctx),
     };
+}
+
+/** 真库种子（§4.2 存储收回核心后取代旧 savedModelRepo 内存 mock）：按原 mock 行形状幂等插入（provider 走 bootstrap 种好的内置 anthropic 行）。 */
+async function seedSavedModelRow(ctx: ReturnType<typeof getNovelMasterTestContext>, projectModelEnabled = true): Promise<void> {
+    const savedModels = new SqliteSavedModelRepository(ctx.conn);
+    const base: Omit<SavedModel, "id" | "enabled"> = {
+        providerId: BUILTIN_PROVIDER_UUID_ANTHROPIC,
+        vendorModelId: "claude-test",
+        modelName: "test-model",
+        createdAtMs: 0,
+        updatedAtMs: 0,
+        settings: {
+            schemaVersion: 2,
+            internal: { contextWindowTokens: 100000, tokenCounterMode: "auto" },
+            generation: { sampling: { enabled: false }, thinkingLevel: "off" },
+        },
+    };
+    // 主 run 与子 run（def.model=PROJECT_MODEL_ID）各一行；旧行为是 findById(any) 恒回
+    // enabled 行，真库等价形态 = 两行都种（projectModelEnabled 供「子模型已关闭」用例翻转）。
+    const rows = [
+        { ...base, id: TEST_SAVED_MODEL_ID, enabled: true },
+        { ...base, id: PROJECT_MODEL_ID, enabled: projectModelEnabled },
+    ];
+    for (const row of rows) {
+        const found = await savedModels.findById(row.id);
+        if (found.ok && found.value != null) {
+            if (found.value.enabled !== row.enabled) await savedModels.updateById({ ...found.value, enabled: row.enabled });
+            continue;
+        }
+        await savedModels.insert(row);
+    }
 }
 
 /** 装配一个 real eventBus（runChildAgent publishRunLifecycle=true 会发事件）。 */
@@ -260,7 +257,7 @@ async function runTaskTurn(
     const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
     const session = unwrap(await ctx.sessions.create(project.id, "S-STREAM"));
 
-    const runtime = makeRuntime(ctx, { modelRequests, preferences });
+    const runtime = await makeRuntime(ctx, { modelRequests, preferences });
     runtime.eventBus = realEventBus();
 
     await ctx.state.setCurrentAgentId("test-default-agent");
@@ -319,13 +316,15 @@ describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
         const ctx = getNovelMasterTestContext();
         const kkv = createKkvService({ conn: ctx.conn });
         await kkv.set("nm-preferences", "chat.subagentStream", "not-a-bool");
+        // 偏好实例必须与被测服务同源（src）：@novel-master/core/factory 桶经 dist 出，
+        // dist AppError 过不了 src 侧 instanceof 判据（AppErrorOps.is），回退分支会误判。
         // 照 MF-3（test/agent/agent-runner.test.ts）先例：捕获 sink 收集日志，
         // finally 恢复默认 console sink，防止污染其它用例的输出。
         const records: LogRecord[] = [];
         LogFactory.setDefaultSink({ write: (record) => records.push(record) });
         try {
             // runTaskTurn 内部已断言 stopReason === completed（run 不抛）
-            const streams = await runTaskTurn(ctx.preferences);
+            const streams = await runTaskTurn(createPersistentPreferences({ conn: ctx.conn }));
             assert.equal(
                 streams[1],
                 true,
@@ -403,7 +402,7 @@ describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
         const session = unwrap(await ctx.sessions.create(project.id, "S-S5"));
 
         // 注入抛普通 Error（非 PreferencesError）的偏好窄切片。
-        const runtime = makeRuntime(ctx, {
+        const runtime = await makeRuntime(ctx, {
             modelRequests,
             preferences: {
                 getThinkingContextEnabled: async () => Result.ok(false),
@@ -453,22 +452,6 @@ describe("子代理模型运行时检查（模型启用开关）", () => {
         await seedChildAgent(ctx);
         await ensureDefaultAgentModel(ctx);
 
-        const savedStub = {
-            id: TEST_SAVED_MODEL_ID,
-            providerId: "test-provider",
-            alias: "test-model",
-            protocolName: "anthropic",
-            protocolModelId: "claude-test",
-            thinkingEnabled: false,
-            enabled: true,
-            createdAt: 0,
-            settings: {
-                schemaVersion: 2,
-                internal: { contextWindowTokens: 100000, tokenCounterMode: "auto" },
-                generation: { sampling: { enabled: false }, thinkingLevel: "off" },
-            },
-        };
-
         const calls: string[] = [];
         const modelRequests: Pick<DefaultModelRequestService, "request"> = {
             request: async (_savedModelId: string, userContent: string): Promise<Result<LlmChatResult, AppError>> => {
@@ -489,11 +472,9 @@ describe("子代理模型运行时检查（模型启用开关）", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, "S-DISABLED"));
 
-        const runtime = makeRuntime(ctx, { modelRequests });
         // 分流：主 run 的模型启用；子代理 def.model（PROJECT_MODEL_ID）已关闭。
-        runtime.savedModelRepo = {
-            findById: async (id: string) => Result.ok(id === PROJECT_MODEL_ID ? { ...savedStub, id: PROJECT_MODEL_ID, enabled: false } : savedStub),
-        } as unknown as AgentTurnDeps["savedModelRepo"];
+        // savedModelRepo 收进服务内部（§4.2）后，关闭态经真库种子翻转（projectModelEnabled=false）。
+        const runtime = await makeRuntime(ctx, { modelRequests, projectModelEnabled: false });
         runtime.eventBus = realEventBus();
 
         await ctx.state.setCurrentAgentId("test-default-agent");

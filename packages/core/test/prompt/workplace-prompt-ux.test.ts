@@ -18,11 +18,11 @@ import { AppErrorOps } from "@novel-master/core/common";
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
 import { DEFAULT_WORKPLACE_ASSISTANT_TEXT } from "@novel-master/core/model/prompt"
 import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
-import { MessageBodyText } from "@/api/common/chat/message-body-text.js";
+import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text.js";
 import {  WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT  } from "@/api/model/prompt/agent-prompt-layout.js";
 import { WorkplaceDisplayAssembler } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import {  WorkplaceDisplay  } from "../../src/internal/domain/component/workplace/workplace-display.js";
-import {  AgentPromptLayoutValidate  } from "@/api/common/prompt/validate-agent-prompt-layout.js";
+import {  AgentPromptLayoutValidate  } from "@/internal/domain/component/agent/validate-agent-prompt-layout.js";
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import {  createMemorySessionKkv, mockWorkplaceService  } from "../helpers/prompt-layout-test-helpers.js";
 import {  tCore  } from "../helpers/core-i18n.js";

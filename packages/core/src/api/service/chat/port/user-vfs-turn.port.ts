@@ -9,6 +9,8 @@
  */
 import type { UserVfsTurnExecuteResult, UserVfsTurnOp } from "@/internal/domain/model/chat/user-vfs-turn-op.js";
 import type { UserVfsSaveOpParams } from "@/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
+import type { Result } from "@/api/common/errors/either.js";
 
 /**
  * 用户 VFS 用例端口：execute 即时执行合成 tool（磁盘写链路）。
@@ -54,4 +56,18 @@ export interface UserVfsTurnService {
 
     /** 删除（递归缺省 true）：参数同原 buildDelete + executeSessionOp 两步。 */
     delete(sessionId: string, path: string, recursive?: boolean): Promise<UserVfsTurnExecuteResult>;
+
+    /**
+   * R4 会话通道删除补偿编排（desktop vfs remove 与 mobile vfs-entry.deleteEntry
+   * 的合并单源）：合成 tool 删除后补 deleteRules；失败沿 `Result.err` 回传
+   * （删除已生效，报错 / 仅提示的映射留在两端；错误通道如实透传 executeOp 的
+   * unknown 形态）。
+   */
+    deleteEntryWithRulesCleanup(params: { sessionId: string; path: string; recursive?: boolean }): Promise<Result<void, unknown>>;
+
+    /**
+   * R4/§3.2 会话缓存清场：清会话规则快照 / 文件缓存域（sessionKkv 整会话清）；
+   * composer 状态条刷新等端上投影由调用方自理。
+   */
+    resetSessionCache(params: { sessionId: string }): Promise<Result<void, AppError>>;
 }

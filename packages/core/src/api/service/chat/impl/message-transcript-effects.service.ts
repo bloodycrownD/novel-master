@@ -1,54 +1,34 @@
 /**
- * {@link MessageTranscriptEffectsService} 默认实现。
+ * {@link DefaultMessageTranscriptEffectsService} 门面：编排体在
+ * `internal/domain/manager/chat/message-transcript-effects.manager`，逐方法转调。
  *
  * @module service/chat/impl/message-transcript-effects.service
  */
 
-import { Result } from "@/api/common/errors/either.js";
-import { AppError } from "@/api/common/errors/app-error.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
-import { TruncateTail } from "@/internal/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.js";
-import { createTruncateTailDeps } from "@/internal/domain/manager/message-checkpoint/checkpoint-repo-deps.manager.js";
-import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
-import { createMessageFloorOps, type MessageFloorOps, type SetMessageFloorResult } from "@/internal/domain/manager/chat/message-floor-compensation.manager.js";
-import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
-import type { MessageRuntimeService } from "../port/runtime-slice.port.js";
+import { MessageTranscriptEffectsManager } from "@/internal/domain/manager/chat/message-transcript-effects.manager.js";
+import type { MessageTranscriptEffectsManagerDeps } from "@/internal/domain/manager/chat/message-transcript-effects.manager.js";
+import type { SetMessageFloorResult } from "@/internal/domain/manager/chat/message-floor-compensation.manager.js";
+import type { Result } from "@/api/common/errors/either.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
 import type { MessageTranscriptEffectsService } from "../port/message-transcript-effects.port.js";
 
-/** {@link DefaultMessageTranscriptEffectsService} 依赖。 */
-interface MessageTranscriptEffectsServiceDeps {
-    readonly conn: TdbcConnection;
-    /** run 时段消息读口（get/hideRange/showRange/listBySessionTail 承自父接口 MessageService；§8.2 清零 #2）。 */
-    readonly messages: MessageRuntimeService;
-    readonly sessionKkv: SessionKkvService;
-}
-
 /**
- * 消息 hide / show / tail 截断的统一副作用实现。
+ * 消息 hide / show / tail 截断的统一副作用实现（门面）。
  */
 export class DefaultMessageTranscriptEffectsService implements MessageTranscriptEffectsService {
-    private readonly floorOps: MessageFloorOps;
+    private readonly manager: MessageTranscriptEffectsManager;
 
-    constructor(private readonly deps: MessageTranscriptEffectsServiceDeps) {
-        this.floorOps = createMessageFloorOps(deps);
+    constructor(deps: MessageTranscriptEffectsManagerDeps) {
+        this.manager = new MessageTranscriptEffectsManager(deps);
     }
 
     /** nm-style: keep-public — MessageTranscriptEffectsService 端口方法，desktop IPC handler 经 runtime 调用；内联会拆掉端口契约。 */
     async truncateMessagesAfter(sessionId: string, afterSeq: number): Promise<void> {
-        // 截断只删消息与检查点锚点，
-        // 版本行回收交删锚点链提交后的清理安排（安排点②）。
-        await this.deps.conn.transaction(async (tx) => {
-            await TruncateTail.truncate(createTruncateTailDeps(tx), { sessionId, afterSeq });
-        });
-        Maintenance.schedule(this.deps.conn, "version-cleanup", "checkpoint-record-gc");
-        // 与 MessageService.truncateAfter 同口径：tail 删除后可见 prompt 变了，API 占用
-        // 双删（进程内热层 + session KKV 行），否则陈旧占用会继续参与阈值判定。
-        await SessionApiPromptTokenEntry.invalidate(this.deps.sessionKkv, sessionId);
+        return this.manager.truncateMessagesAfter(sessionId, afterSeq);
     }
 
-    /** nm-style: keep-public — MessageTranscriptEffectsService 端口方法；hide/show 补偿编排权威在 MessageFloorOps（manager 层 ops）。 */
+    /** nm-style: keep-public — MessageTranscriptEffectsService 端口方法；hide/show 补偿编排权威在 MessageTranscriptEffectsManager。 */
     async setMessageFloorAtMessage(_projectId: string, sessionId: string, messageId: string): Promise<Result<SetMessageFloorResult, AppError>> {
-        return this.floorOps.apply({ sessionId, messageId });
+        return this.manager.setMessageFloorAtMessage(_projectId, sessionId, messageId);
     }
 }

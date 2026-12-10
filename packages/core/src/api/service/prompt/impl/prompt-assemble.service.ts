@@ -9,9 +9,11 @@
 import { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
 import type { PromptAssembleService } from "../port/prompt-assemble.port.js";
 
-/** 无状态组装单例（双端 prompt-input 服务与 agent 链共用同一 manager 本体）。 */
-export const PromptAssemble: PromptAssembleService = {
-    async assemble(messages, runtime) {
+export class DefaultPromptAssembleService implements PromptAssembleService {
+    async assemble(messages: Parameters<PromptAssembleService["assemble"]>[0], runtime: Parameters<PromptAssembleService["assemble"]>[1]) {
         return PromptAssembler.prepare(messages, runtime);
-    },
-};
+    }
+}
+
+/** 无状态组装单例（双端 prompt-input 服务与 agent 链共用同一 manager 本体）。 */
+export const PromptAssemble: PromptAssembleService = new DefaultPromptAssembleService();

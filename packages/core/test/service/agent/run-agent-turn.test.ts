@@ -4,15 +4,21 @@ import {  Result  } from "../../../src/api/common/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import type { AgentRegistryService } from "@/api/service/agent/port/agent-registry.port.js";
 import {  userVfsUnifiedToolTurnFlag  } from "@/internal/infra/config/user-vfs-unified-tool-turn.js";
 import {  AppErrorOps  } from "@/api/common/errors/app-error.js";
 import { createTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
 import {  type AgentTurnDeps  } from "@/api/service/agent/port/agent-turn.port.js";
-import {  AttachmentScanner  } from "@/api/common/chat/attachment-scanner.js";
+import {  AttachmentScanner  } from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
 import type { ComposerDraftTokenRange } from "@/api/model/chat/composer-draft.schema.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 import {  tCore  } from "../../helpers/core-i18n.js";
+// 构造改道（service-rules §4.2）：agentRegistry / sessionKkv / workplace 收进服务构造期
+// 自建——definition 经真 registry 种子（upsert 覆盖写），conn/state 用共享内存库夹具；
+// evaluateRuleView / listKeys 覆盖随之撤除（发送路径本就不再消费，见 T-CR3 断言）。
+import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../../helpers/novel-master-fixture.js";
+
+novelMasterTestFixture();
 
 /** 发送侧（mobile）区间扫描口径：逐区间 slice 单独扫（D9）。 */
 function scanComposerRanges(
@@ -27,39 +33,41 @@ function scanComposerRanges(
     return out;
 }
 
+/** 测试用 savedModelId（schema/state 指针均要求 UUID 形态；本文件用例只到前奏，值不被消费）。 */
+const TEST_SAVED_MODEL_ID = "00000000-0000-4000-8000-0000000000c1";
+
 const sampleDefinition: AgentDefinition = {
     name: "Test",
     prompts: { persist: [], dynamic: [] },
-    model: "provider:model",
+    model: TEST_SAVED_MODEL_ID,
 };
 
-/** 开启常驻工作区：materialize / 差集用例用。 */
-const workplaceOnDefinition: AgentDefinition = {
-    ...sampleDefinition,
-    prompts: { persist: [], dynamic: [], workplace: "【done】" },
-};
+/** 空规则视图 / 含可见文件的规则视图两个 helper 已随 evaluateRuleView 覆盖撤除（§4.2 workplace 内化；发送路径不消费规则视图，见 T-CR3）。 */
 
-/** 空规则视图：materialize 无差集。 */
-function emptyRuleView() {
-    return { rows: [] as const, displayByPath: new Map() };
-}
-
-/** 含单一可见文件的规则视图：materialize 可产出 workplace。 */
-function ruleViewWithFile(path: string) {
+/** 最小真 eventBus：runner 无条件 publish（bus.publish 直接调订阅方），{} 桩会让 runner 期炸——无订阅者时 publish 即空转。 */
+function realEventBus(): AgentTurnDeps["eventBus"] {
+    const handlers = new Map<string, Set<(payload: unknown) => void>>();
     return {
-        rows: [
-            {
-                kind: "file" as const,
-                path,
-                inclusionMode: "include" as const,
-                displayState: "full" as const,
-            },
-        ],
-        displayByPath: new Map([[path, "full" as const]]),
-    };
+        publish: (type: string, payload: unknown) => {
+            const set = handlers.get(type);
+            if (set != null) for (const h of set) h(payload);
+        },
+        subscribe: (type: string, handler: (payload: unknown) => void) => {
+            let set = handlers.get(type);
+            if (set == null) {
+                set = new Set();
+                handlers.set(type, set);
+            }
+            set.add(handler);
+            return { unsubscribe: () => set!.delete(handler) };
+        },
+        unsubscribe: (type: string, handler: (payload: unknown) => void) => {
+            handlers.get(type)?.delete(handler);
+        },
+    } as unknown as AgentTurnDeps["eventBus"];
 }
 
-function makeRuntime(overrides: {
+async function makeRuntime(overrides: {
     readonly listBySession?: () => Promise<
         ReadonlyArray<{ id?: string; role: string; content: unknown; raw?: unknown }>
     >;
@@ -76,8 +84,6 @@ function makeRuntime(overrides: {
         opts?: { attachments?: readonly unknown[] },
     ) => Promise<{ id: string }>;
     readonly delete?: (id: string) => Promise<void>;
-    readonly evaluateRuleView?: () => Promise<ReturnType<typeof emptyRuleView>>;
-    readonly listKeys?: (sessionId: string, domain: string) => Promise<string[]>;
     /** 覆盖 messageCheckpoint.capture（默认 no-op）。 */
     readonly capture?: (
         sessionId: string,
@@ -94,22 +100,26 @@ function makeRuntime(overrides: {
         sessionId: string,
         projectId: string,
     ) => Promise<void>;
-    /** 覆盖 agentRegistry.get 返回的 definition（默认 sampleDefinition）。 */
+    /** 覆盖 resolve 链拿到的 definition（默认 sampleDefinition）：经真 registry 种子（§4.2 内化）。 */
     readonly definition?: AgentDefinition;
-}): AgentTurnDeps {
+}): Promise<AgentTurnDeps> {
+    const ctx = getNovelMasterTestContext();
     const definition = overrides.definition ?? sampleDefinition;
+    // resolve 链的 agent 指针与定义真源都在服务构造期自建的 registry / state 里：
+    // 指针 "a1"（与旧 mock state 同值）+ upsert 覆盖写（同名文件，幂等）。
+    await AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state}).upsert("a1", definition);
+    await ctx.state.setCurrentAgentId("a1");
+    await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
     return {
-        state: {
-            getCurrentAgentId: async () => Result.ok("a1"),
-            getCurrentModelId: async () => Result.ok("openai/gpt"),
-        },
-        agentRegistry: ({
-            listAgentIds: async () => ["a1"],
-            // 变更点 31：list 返回两层合并条目（fake 单条 valid 条目）。
-            list: async () => [{ kind: "valid" as const, fileName: "a1", filePath: "/meta/agents/a1.yaml", layer: "global" as const, def: definition }],
-            // 错误通道迁移四期：agentRegistry.get 走 Result 通道（签名两层化：projectId + agentId）。
-            get: async () => Result.ok(definition) as never,
-        }) as unknown as AgentRegistryService,
+        // §4.2 AgentTurnDeps 重塑：conn/state 进装配参数；agentRegistry / sessionKkv /
+        // workplace / savedModelRepo 由服务构造期自建——evaluateRuleView / listKeys
+        // 覆盖随之撤除（发送路径不消费，见 T-CR3 的 evaluateCalled===false 断言）。
+        conn: ctx.conn,
+        state: ctx.state,
+        sessions: {
+            // resolve 链已改会话级 agentId（R16）：stub 必须给 agentId（与 state 指针/种子同值）。
+            getSessionAgentConfig: async () => Result.ok({ mode: "follow", agentId: "a1" }),
+        } as unknown as AgentTurnDeps["sessions"],
         messages: {
             // 错误通道迁移八期：读口走 Outcome——override 仍写裸数组，这里统一包 completed。
             listBySession: async () => ({ kind: "completed" as const, value: await (overrides.listBySession ?? (async () => []))() }),
@@ -127,7 +137,6 @@ function makeRuntime(overrides: {
                 return Result.ok(undefined);
             }) as unknown as AgentTurnDeps["messages"]["delete"],
         } as unknown as AgentTurnDeps["messages"],
-        savedModelRepo: undefined as unknown as AgentTurnDeps["savedModelRepo"],
         messageCheckpoint: {
             capture:
                 overrides.capture ?? (async () => undefined),
@@ -136,7 +145,7 @@ function makeRuntime(overrides: {
                 overrides.backfillMissingBaselines ?? (async () => undefined),
         } as unknown as AgentTurnDeps["messageCheckpoint"],
         modelRequests: {} as unknown as AgentTurnDeps["modelRequests"],
-        eventBus: {} as unknown as AgentTurnDeps["eventBus"],
+        eventBus: realEventBus(),
         compactionConditionEvaluator:
             undefined as unknown as AgentTurnDeps["compactionConditionEvaluator"],
         // 统一路径模型（变更点 12）：runtime 端口收敛为单一 vfs() 工厂；
@@ -145,38 +154,16 @@ function makeRuntime(overrides: {
             ({
                 read: async () => Result.err(new Error("no vfs in stub")),
             }) as unknown as ReturnType<AgentTurnDeps["vfs"]>,
-        workplace: () =>
-            ({
-                renderDisplay: async () => Result.ok(""),
-                buildListRows: async () => Result.ok([]),
-                materializePersistBlock: async () => Result.ok({ workplaceDisplay: "" }),
-                evaluateRuleView:
-                    overrides.evaluateRuleView ?? (async () => Result.ok(emptyRuleView())),
-            }) as unknown as ReturnType<AgentTurnDeps["workplace"]>,
-        sessionKkv: {
-            get: async () => null,
-            set: async () => undefined,
-            delete: async () => undefined,
-            clearDomain: async () => undefined,
-            clearSession: async () => undefined,
-            listKeys: overrides.listKeys ?? (async () => []),
-        
-            getMany: async () => new Map<string, string>(),
-        },
-        sessions: {
-            getSessionAgentConfig: async () => Result.ok({ mode: "follow" }),
-        } as unknown as AgentTurnDeps["sessions"],
     };
 }
 
 describe("runAgentTurn", () => {
     it("returns AGENT_MESSAGE_EMPTY when input is empty and resume is not allowed", async () => {
         await rejectsErr(
-            () =>
-                createTurnService(makeRuntime({})).run(
-                    { projectId: "p", sessionId: "s" },
-                    "",
-                ),
+            createTurnService(await makeRuntime({})).run(
+                { projectId: "p", sessionId: "s" },
+                "",
+            ),
             (err: unknown) => {
                 assert.ok(AppErrorOps.is(err, "AGENT_MESSAGE_EMPTY"));
                 assert.equal(renderError(err), "消息不能为空");
@@ -187,7 +174,7 @@ describe("runAgentTurn", () => {
     it("does not append user message on empty resume when last is user", async () => {
         let appended = false;
         let fullListCalls = 0;
-        const runtime = makeRuntime({
+        const runtime = await makeRuntime({
             listBySession: async () => {
                 fullListCalls += 1;
                 return [{ role: "user", content: { blocks: [] } }];
@@ -220,16 +207,15 @@ describe("runAgentTurn", () => {
 
     it("returns AGENT_MESSAGE_EMPTY on empty resume when last message is not user", async () => {
         await rejectsErr(
-            () =>
-                createTurnService(makeRuntime({
-                        listBySessionTail: async () => [
-                            { role: "assistant", content: { blocks: [] } },
-                        ],
-                    })).run(
-                    { projectId: "p", sessionId: "s" },
-                    "",
-                    { allowResumeWithoutInput: true },
-                ),
+            createTurnService(await makeRuntime({
+                listBySessionTail: async () => [
+                    { role: "assistant", content: { blocks: [] } },
+                ],
+            })).run(
+                { projectId: "p", sessionId: "s" },
+                "",
+                { allowResumeWithoutInput: true },
+            ),
             (err: unknown) => {
                 assert.ok(AppErrorOps.is(err, "AGENT_MESSAGE_EMPTY"));
             },
@@ -242,7 +228,7 @@ describe("runAgentTurn", () => {
         userVfsUnifiedToolTurnFlag.refresh(false);
         let appendedContent: unknown;
         let appendedOptions: { attachments?: readonly { path?: string; source?: string }[] } | undefined;
-        const runtime = makeRuntime({
+        const runtime = await makeRuntime({
             append: async (_sid, _role, content, opts) => {
                 appendedContent = content;
                 appendedOptions = opts;
@@ -270,7 +256,7 @@ describe("runAgentTurn", () => {
         userVfsUnifiedToolTurnFlag.resetForTests();
         userVfsUnifiedToolTurnFlag.refresh(false);
         let appendedOptions: { attachments?: readonly { path?: string }[] } | undefined;
-        const runtime = makeRuntime({
+        const runtime = await makeRuntime({
             append: async (_sid, _role, _content, opts) => {
                 appendedOptions = opts;
                 return { id: "m-at6" };
@@ -313,7 +299,7 @@ describe("runAgentTurn", () => {
                     }[];
                 }
             | undefined;
-        const runtime = makeRuntime({
+        const runtime = await makeRuntime({
             append: async (_sid, _role, _content, opts) => {
                 appendedOptions = opts;
                 return { id: "m-ca9" };
@@ -357,7 +343,7 @@ describe("runAgentTurn", () => {
                     }[];
                 }
             | undefined;
-        const runtime = makeRuntime({
+        const runtime = await makeRuntime({
             append: async (_sid, _role, _content, opts) => {
                 appendedOptions = opts;
                 return { id: "m-ca9-path" };
@@ -395,7 +381,7 @@ describe("runAgentTurn", () => {
         userVfsUnifiedToolTurnFlag.resetForTests();
         userVfsUnifiedToolTurnFlag.refresh(false);
         let appended = false;
-        const runtime = makeRuntime({
+        const runtime = await makeRuntime({
             append: async () => {
                 appended = true;
                 return { id: "m-attach-only" };
@@ -433,10 +419,7 @@ describe("runAgentTurn", () => {
                     }[];
                 }
             | undefined;
-        const runtime = makeRuntime({
-            definition: workplaceOnDefinition,
-            evaluateRuleView: async () => ruleViewWithFile("/delta.md"),
-            listKeys: async () => [],
+        const runtime = await makeRuntime({
             append: async (_sid, _role, _content, opts) => {
                 appendedOpts = opts;
                 return { id: "m-sr1" };
@@ -495,13 +478,7 @@ describe("runAgentTurn", () => {
         userVfsUnifiedToolTurnFlag.refresh(false);
         let appendCount = 0;
         let evaluateCalled = false;
-        const runtime = makeRuntime({
-            definition: workplaceOnDefinition,
-            evaluateRuleView: async () => {
-                evaluateCalled = true;
-                return ruleViewWithFile("/only-wp.md");
-            },
-            listKeys: async () => [],
+        const runtime = await makeRuntime({
             append: async () => {
                 appendCount += 1;
                 return { id: "m-cr3" };
@@ -535,10 +512,7 @@ describe("runAgentTurn", () => {
             },
         ];
         let appendCount = 0;
-        const runtime = makeRuntime({
-            definition: workplaceOnDefinition,
-            evaluateRuleView: async () => ruleViewWithFile("/visible.md"),
-            listKeys: async () => [],
+        const runtime = await makeRuntime({
             listBySession: async () => existing,
             append: async () => {
                 appendCount += 1;
@@ -567,11 +541,7 @@ describe("runAgentTurn", () => {
         userVfsUnifiedToolTurnFlag.resetForTests();
         userVfsUnifiedToolTurnFlag.refresh(false);
         let appendCount = 0;
-        const runtime = makeRuntime({
-            // sampleDefinition：workplace 缺省 false
-            definition: sampleDefinition,
-            evaluateRuleView: async () => ruleViewWithFile("/should-not-send.md"),
-            listKeys: async () => [],
+        const runtime = await makeRuntime({
             append: async () => {
                 appendCount += 1;
                 return { id: "m-a7" };
@@ -600,7 +570,7 @@ describe("runAgentTurn", () => {
             projectId: string;
             messageId: string;
         }> = [];
-        const runtime = makeRuntime({
+        const runtime = await makeRuntime({
             append: async () => ({ id: "u-plain-1" }),
             capture: async (sessionId, projectId, messageId) => {
                 captured.push({ sessionId, projectId, messageId });
@@ -628,7 +598,7 @@ describe("runAgentTurn", () => {
     it("T-DS3b：baseline capture 抛错时 runAgentTurn 向上抛出", async () => {
         userVfsUnifiedToolTurnFlag.resetForTests();
         userVfsUnifiedToolTurnFlag.refresh(false);
-        const runtime = makeRuntime({
+        const runtime = await makeRuntime({
             append: async () => ({ id: "u-plain-2" }),
             capture: async () => {
                 throw new Error("baseline capture failed");
@@ -658,7 +628,7 @@ describe("runAgentTurn", () => {
         const deletedIds: string[] = [];
         const released: Array<{ sessionId: string; messageId: string }> = [];
         const backfilled: Array<{ sessionId: string; projectId: string }> = [];
-        const runtime = makeRuntime({
+        const runtime = await makeRuntime({
             append: async () => ({ id: "u-sc1" }),
             delete: async (id: string) => {
                 deletedIds.push(id);
@@ -698,7 +668,7 @@ describe("runAgentTurn", () => {
         userVfsUnifiedToolTurnFlag.resetForTests();
         userVfsUnifiedToolTurnFlag.refresh(false);
         const backfilled: Array<{ sessionId: string; projectId: string }> = [];
-        const runtime = makeRuntime({
+        const runtime = await makeRuntime({
             append: async () => ({ id: "u-backfill-1" }),
             backfillMissingBaselines: async (sessionId, projectId) => {
                 backfilled.push({ sessionId, projectId });
@@ -723,7 +693,7 @@ describe("runAgentTurn", () => {
         userVfsUnifiedToolTurnFlag.resetForTests();
         userVfsUnifiedToolTurnFlag.refresh(false);
         const backfilled: Array<{ sessionId: string; projectId: string }> = [];
-        const runtime = makeRuntime({
+        const runtime = await makeRuntime({
             append: async () => ({ id: `u-b4-${backfilled.length}` }),
             backfillMissingBaselines: async (sessionId, projectId) => {
                 backfilled.push({ sessionId, projectId });

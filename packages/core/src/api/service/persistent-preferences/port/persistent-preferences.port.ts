@@ -1,11 +1,24 @@
 /**
- * Behavioral preferences port (KKV module `nm-preferences`).
+ * Behavioral preferences port (KKV module `nm-preferences`；另含 `nm-desktop-ui`
+ * 段的 {@link DesktopUiPreferences}——service-rules §4.1 裸 KKV 行：desktop
+ * storage/app-ui-prefs.ts 的键面逐字迁进本服务，两端不再持有 KKV 直连)。
  *
  * @module api/service/persistent-preferences/port/persistent-preferences.port
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
+
+/**
+ * Desktop UI 偏好段（KKV module `nm-desktop-ui`）。成员 `get(key)/set(key, value)`
+ * 签名与原 desktop AppUiPrefs 逐字一致；键面 theme / chatRichText /
+ * updates.autoCheck / updates.snoozeUntil 与前三键默认值（light / false / true）
+ * 住核心 manager，未设置时 get 回落默认值、无默认键回落 `undefined`。
+ */
+export interface DesktopUiPreferences {
+    get(key: string): Promise<Result<string | undefined, AppError>>;
+    set(key: string, value: string): Promise<void>;
+}
 
 /**
  * v1 frozen preferences; v2 extends via explicit typed methods (no raw UI writes).
@@ -37,4 +50,10 @@ export interface PersistentPreferences {
     /** Raw preference value (undefined when unset). */
     getPreference(key: string): Promise<Result<string | undefined, AppError>>;
     setPreference(key: string, value: string): Promise<void>;
+
+    /**
+   * Desktop UI 偏好段（KKV module `nm-desktop-ui`）：键面与默认值全部住核心，
+   * 应用不再直连 KKV（service-rules §4.1 裁决②）。
+   */
+    readonly desktopUi: DesktopUiPreferences;
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import { AgentYamlCodec } from "@/api/common/agent/agent-yaml-codec.js";
+import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
 import {  AgentServiceFactory  } from "@novel-master/core/factory";
 import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";

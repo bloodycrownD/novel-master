@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  CurlImport, type CurlCommandDraft, type  CurlParseError  } from "@/api/common/search/curl-import.js";
+import {  CurlImport, type CurlCommandDraft, type  CurlParseError  } from "@/internal/domain/component/tool/search/curl-import.js";
 import type { Result } from "../../src/api/common/errors/either.js";
 
 const SECRET = "sk-abcdefghijklmnopqrstuvwxyz012345";

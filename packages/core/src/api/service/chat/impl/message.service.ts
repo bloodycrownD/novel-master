@@ -25,7 +25,7 @@ import type { MessageService } from "../port/message.port.js";
  * Message service facade with monotonic `seq` and fork support.
  */
 export class DefaultMessageService implements MessageService {
-    private readonly manager: MessageService;
+    private readonly manager: DefaultMessageManager;
 
     constructor(deps: MessageManagerDeps) {
         this.manager = new DefaultMessageManager(deps);

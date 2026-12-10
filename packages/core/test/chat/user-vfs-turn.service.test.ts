@@ -25,7 +25,7 @@ import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs
 import { Hash } from "@/api/common/hash.js";
 import {  UserVfsTurnOps  } from "../../src/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js";
 import {  MessageCheckpointFactory  } from "../../src/api/factory/message-checkpoint/message-checkpoint-factory.js";
-import type { UserVfsTurnServiceDeps } from "../../src/api/service/chat/impl/user-vfs-turn.service.js";
+import type { UserVfsTurnManagerDeps } from "../../src/internal/domain/manager/chat/user-vfs-turn.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -50,7 +50,7 @@ function makeToolCtx(conn: TdbcConnection, projectId: string, sessionId: string)
     };
 }
 
-function makeUserVfsTurnDeps(conn: TdbcConnection, overrides: Partial<UserVfsTurnServiceDeps> = {}): UserVfsTurnServiceDeps {
+function makeUserVfsTurnDeps(conn: TdbcConnection, overrides: Partial<UserVfsTurnManagerDeps> = {}): UserVfsTurnManagerDeps {
     const sessionRepo = new SqliteSessionRepository(conn);
     const messageRepo = new SqliteMessageRepository(conn);
     const vfsRepo = new SqliteVfsEntryRepository(conn);
@@ -80,6 +80,7 @@ function makeUserVfsTurnDeps(conn: TdbcConnection, overrides: Partial<UserVfsTur
         revisions: revisionRepo,
         toolRunner,
         resolveToolCtx: (sid, pid) => makeToolCtx(conn, pid, sid),
+        workplaceAt: (rootPath: string) => WorkplaceServiceFactory.create({ conn, rootPath }),
         messageCheckpoint: MessageCheckpointFactory.create({ conn }),
         ...overrides,
     };

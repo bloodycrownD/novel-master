@@ -7,7 +7,7 @@
 import type { KkvRepository } from "@/internal/domain/repo/kkv/port/kkv.port.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { KkvService } from "@/internal/domain/model/kkv/kkv.js";
+import type { KkvService } from "@/api/model/kkv/kkv.js";
 
 /**
  * KKV service delegating to {@link KkvRepository}.

@@ -9,6 +9,8 @@ import { Result } from "@/api/common/errors/either.js";
 import { LocalizedMessage } from "@/api/common/i18n/localized-message.js";
 import { SerializationDecode } from "@/api/common/serialization/decode.js";
 import { AgentToolPolicyValidator } from "./validate-agent-tool-policy.js";
+import { BuiltinToolProbe } from "./builtin-tool-probe.js";
+import { AgentPromptLayoutValidate } from "./validate-agent-prompt-layout.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import { agentDefinitionSchema } from "../../model/agent/agent-definition.schema.js";
 
@@ -24,8 +26,6 @@ export interface ValidateAgentDefinitionOptions {
    * throw 通道保留向后兼容，宿主未迁移时行为不变。
    */
     readonly assertSavedModel?: (savedModelId: string) => void | Result<void, AppError> | Promise<void | Result<void, AppError>>;
-    /** Registered tool names for tools policy validation (host injects after registerVfsTools). */
-    readonly registeredToolNames?: readonly string[];
 }
 
 export const AgentDefinitionValidator = {
@@ -43,13 +43,14 @@ export const AgentDefinitionValidator = {
    * 形状错误的行还可能「写得进、读不出」——读侧 `rowToDefinition` 走 strict zod decode，
    * 一行毒数据会让整个注册表 list()/get() 全部失败。故在写入前完成与读侧同一 schema
    * 的往返校验。
+   *
+   * §一表 5 定案：`registeredToolNames` 参数内化删除——全部外部调用点传的都是同一份
+   * 内置探针名单，核心在这里自算（BuiltinToolProbe.registry().list()），不再由宿主注入。
    */
     async validate(def: AgentDefinition, options: ValidateAgentDefinitionOptions = {}): Promise<Result<void, AgentValidationError>> {
-        if (options.registeredToolNames != null) {
-            const policy = AgentToolPolicyValidator.validate(def.tools, new Set(options.registeredToolNames));
-            if (!policy.ok) {
-                return Result.err(policy.error);
-            }
+        const policy = AgentToolPolicyValidator.validate(def.tools, new Set(BuiltinToolProbe.registry().list()));
+        if (!policy.ok) {
+            return Result.err(policy.error);
         }
         // 入参按不可信处理：agent 工具会把 LLM 原始 JSON 直接塞进来，类型断言不保证运行时形状。
         const name: unknown = def.name;
@@ -66,6 +67,13 @@ export const AgentDefinitionValidator = {
         const prompts = def.prompts as { persist?: unknown; dynamic?: unknown } | null | undefined;
         if (prompts == null || !Array.isArray(prompts.persist) || !Array.isArray(prompts.dynamic)) {
             return Result.err(new AppError("AGENT_INVALID_SCHEMA", { descriptor: { key: "error.agent.invalid_schema.prompts_shape" } }));
+        }
+        // 布局校验上移（裁决 I）：旧 toWire 内联的布局门禁（含 RT-04 块名唯一性）改在这里
+        // 显式调用；错误经同一条 field_invalid 转译，key / detail 与旧通道逐字一致。
+        const layout = AgentPromptLayoutValidate.validate(def.prompts);
+        if (!layout.ok) {
+            const detail = layout.error.message;
+            return Result.err(new AppError("AGENT_INVALID_SCHEMA", { descriptor: { key: "error.agent.invalid_schema.field_invalid", params: { detail: LocalizedMessage.paramOf(detail) } } }));
         }
         // 终极防线：wire 往返（toWire → 与读侧同一 schema decode）。mode / model
         // uuid / runtime / 块形状 / 未知键等其余字段错误在此以 zod 消息拒绝，

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  MessageBodyText  } from "@/api/common/chat/message-body-text.js";
+import {  MessageBodyText  } from "@/internal/domain/component/chat/message-body-text.js";
 
 describe("MessageBodyText.fromBlocks", () => {
     it("text only → hello", () => {

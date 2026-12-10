@@ -27,7 +27,10 @@ import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { KkvSql } from "@/internal/generated/sql/kkv/kkv.mapper.generated.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import { SkillsServiceFactory } from "@/api/factory/skills/create-skills-service.js";
+import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
+import { SkillsManager } from "@/internal/domain/manager/skills/skills.manager.js";
 import { AppErrorOps, type AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 
@@ -176,7 +179,12 @@ export const BuiltinSkills = {
         const parser = new SqlTemplateParser();
         const ledgerRows = await TdbcTemplate.query<{ value: string }>(conn, parser, KkvSql.getValueByKey, { module: SEEDS_MODULE, key: AGENT_CONFIG_LEDGER_KEY });
         const appliedVersion = ledgerRows.length === 0 ? null : Number.parseInt(String(ledgerRows[0]!.value), 10);
-        const manager = SkillsServiceFactory.createManager({ conn });
+        // manager 内部直构（§5.4：SkillsServiceFactory.createManager 撤公开成员，
+        // core 内部装配不受公开面约束；装配式与工厂 create 同一表达式）。
+        const manager = new SkillsManager({
+            conn,
+            vfs: new RevisionAwareVfsService(conn, new VfsManager(new SqliteVfsEntryRepository(conn))),
+        });
         // 错误通道迁移二期：readSkillFile 已改 Result 通道——Err 不再抛出，
         // 存在性判定改为按 `!ok` 收窄（非 NOT_FOUND 的失败按 Result 原样返回）。
         const existing = await manager.readSkillFile("global", "agent-config");

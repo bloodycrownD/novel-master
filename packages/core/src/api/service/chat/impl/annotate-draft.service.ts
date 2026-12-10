@@ -9,8 +9,56 @@
  * @module api/service/chat/impl/annotate-draft.service
  */
 
-import { chatAnnotateDraftStore } from "@/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
+import { chatAnnotateDraftStore, type ChatAnnotateDraftStore } from "@/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
 import type { AnnotateDraftService } from "../port/annotate-draft.port.js";
 
+/**
+ * 批注草稿服务实现：进程级单例语义不变（红线 R7）——private 字段持有
+ * manager 层唯一 store 单例（构造注入），方法面逐字转调。
+ */
+export class AnnotateDraftServiceImpl implements AnnotateDraftService {
+    constructor(private readonly store: ChatAnnotateDraftStore) {}
+
+    subscribe(listener: Parameters<AnnotateDraftService["subscribe"]>[0]): () => void {
+        return this.store.subscribe(listener);
+    }
+
+    list(sessionId: string | undefined) {
+        return this.store.list(sessionId);
+    }
+
+    has(sessionId: string | undefined): boolean {
+        return this.store.has(sessionId);
+    }
+
+    chips(sessionId: string | undefined) {
+        return this.store.chips(sessionId);
+    }
+
+    union(projected: Parameters<AnnotateDraftService["union"]>[0], sessionId: string | undefined) {
+        return this.store.union(projected, sessionId);
+    }
+
+    add(sessionId: string, draft: Parameters<AnnotateDraftService["add"]>[1]): void {
+        this.store.add(sessionId, draft);
+    }
+
+    update(sessionId: string, id: string, patch: Parameters<AnnotateDraftService["update"]>[2]): void {
+        this.store.update(sessionId, id, patch);
+    }
+
+    remove(sessionId: string, id: string): void {
+        this.store.remove(sessionId, id);
+    }
+
+    clear(sessionId: string | undefined): void {
+        this.store.clear(sessionId);
+    }
+
+    resetForTests(): void {
+        this.store.resetForTests();
+    }
+}
+
 /** 批注草稿服务单例：与 store 单例同一实例（进程内状态与监听器集合不变）。 */
-export const annotateDraftService: AnnotateDraftService = chatAnnotateDraftStore;
+export const annotateDraftService = new AnnotateDraftServiceImpl(chatAnnotateDraftStore);

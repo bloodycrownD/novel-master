@@ -1,6 +1,8 @@
 /**
  * Provider CRUD 管理器（裁定五下沉：实现宿主；应用侧类型仍是 api/service/provider/port 的
- * {@link ProviderService}，本类结构满足该端口，装配链直接产出管理器实例）。
+ * {@link ProviderService}）。service-rules §5.2 裁决⑥：装配链改交付
+ * DefaultProviderService 门面实例（逐方法转调本管理器），本管理器继续供核心
+ * 内部链直用（provider-model 服务、工厂装配、run 链）。
  *
  * @module domain/manager/provider/provider.manager
  */

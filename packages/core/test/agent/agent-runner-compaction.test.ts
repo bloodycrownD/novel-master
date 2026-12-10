@@ -73,8 +73,9 @@ const { noopSavedModelRepository } = await import(
 );
 // RT-02 牙齿用例必须装**真实** VisibleFloorTrigger（纯 stub 的 evaluator 从不
 // list()，第二次读根本不存在 ⇒ listCalls 恒等于 stepCount，断言无牙）。
-const { CompactionFactory } = await import(
-    "../../src/api/factory/compaction-conditions/compaction-factory.js"
+// 裁决 F 后评估组合装配在服务类内（createEvaluator 撤公开工厂），直接构造服务类。
+const { DefaultCompactionConditionsService } = await import(
+    "../../src/api/service/compaction-conditions/impl/compaction-conditions.service.js"
 );
 
 const RUN_MODEL_ID = "anthropic/claude";
@@ -272,13 +273,13 @@ class CountingAgentSession extends InMemoryAgentSession {
 }
 
 /**
- * 装真实 VisibleFloorTrigger 的压缩评估器：只配 visibleFloor ⇒
+ * 装真实 VisibleFloorTrigger 的压缩条件服务：只配 visibleFloor ⇒
  * tokenCounters / providerModels 不会被触碰（triggersFromConditions 只在
  * tokenRatio != null 时才 new TokenRatioConditionTrigger）。
  */
 function realVisibleFloorEvaluator(visibleFloor: number) {
-    return CompactionFactory.createEvaluator({
-        conditionsStore: {
+    return new DefaultCompactionConditionsService(
+        {
             getConditions: async () =>
                 Result.ok({
                     schemaVersion: 4,
@@ -286,11 +287,12 @@ function realVisibleFloorEvaluator(visibleFloor: number) {
                     visibleFloor,
                     hideStartDepth: 6,
                 }),
+            setConditions: async () => undefined,
         },
         // 只配 visibleFloor 时这两个依赖永不被调用，给空壳即可。
-        tokenCounters: {} as never,
-        providerModels: {} as never,
-    });
+        {} as never,
+        {} as never,
+    );
 }
 
 /** 三步 run 的响应序列：step1/step2 各发一次 ls 工具，step3 收尾文本。 */

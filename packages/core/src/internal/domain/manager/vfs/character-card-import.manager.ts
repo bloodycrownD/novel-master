@@ -30,7 +30,7 @@ import {ImportTargetContext} from "@/internal/domain/component/vfs/import-target
 import {ImportTargetChecks} from "@/internal/domain/manager/vfs/import-target-checks.manager.js";
 import {VfsRoots} from "@/api/model/vfs/vfs-roots.js";
 import {VFS_ZIP_MAX_ENTRY_PATH_LEN} from "@/internal/domain/component/zip/vfs-zip-validate.js";
-import {VfsZipPath} from "@/api/common/vfs/vfs-zip-path.js";
+import {VfsZipPath} from "@/internal/domain/component/vfs/vfs-zip-path.js";
 import {createBackfillBaselineOps} from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import {SqliteMessageRepository} from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {

@@ -1,76 +1,67 @@
 /**
  * Compaction service factories.
  *
+ * `createConditionsStore` 交付 `CompactionConditionsService`（§5.4：工厂只返回
+ * 服务接口）；`createEvaluator` 撤公开成员（裁决 F：它返回的是管理器对象，
+ * 评估组合装配收进 `DefaultCompactionConditionsService` 类内，跨域读口的
+ * 具体接线（provider 上下文窗口 / token 用量）留在本工厂——api/service 跨域
+ * 互引为零，factory 的装配边按账本放行）；`createRunService` 按 conn 组装压缩
+ * 执行服务（R21：手动压缩编排的绑定依赖——registry / conditions 读口 /
+ * sessionKkv / messages——构造期绑死交付，sessionKkv 与 messages 按连接现造，
+ * 与 `ChatServiceFactory.createMessageTranscriptEffects` 同款先例；registry
+ * 域内自持，取消键空间 `ABORT_KEY.compaction` 不变，红线 R6）。
+ *
  * @module service/compaction-conditions/compaction-factory
  */
 
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import { CompositeConditionTrigger } from "@/internal/domain/component/compaction-conditions/composite-trigger.js";
-import { VisibleFloorTrigger } from "@/internal/domain/component/compaction-conditions/visible-floor.trigger.js";
-import { TokenRatioConditionTrigger } from "@/internal/domain/manager/compaction-conditions/token-ratio-trigger.manager.js";
-import type { CompactionConditionTrigger, CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
-import { DEFAULT_HIDE_START_DEPTH } from "@/api/model/compaction-conditions/compaction-conditions.js";
+import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 import type { TokenizerFamilyRegistry } from "@/internal/domain/repo/tokenizer/port/tokenizer-family-registry.port.js";
-import { Result } from "@/api/common/errors/either.js";
 import type { ProviderModelService } from "@/api/service/provider/port/provider-model.port.js";
-import { PromptTokenUsage } from "@/api/service/tokenizer/impl/prompt-usage.service.js";
-import { createKkvService } from "@/api/factory/kkv/create-kkv-service.js";
+import { DefaultCompactionConditionsService } from "@/api/service/compaction-conditions/impl/compaction-conditions.service.js";
+import type { CompactionConditionsService } from "@/api/service/compaction-conditions/port/conditions.service.port.js";
 import { DefaultCompactionConditionsStore } from "@/internal/domain/repo/compaction-conditions/impl/compaction-conditions-store.repository.js";
-import type { CompactionConditionsStore } from "@/internal/domain/repo/compaction-conditions/port/compaction-conditions-store.port.js";
-import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
+import { createKkvService } from "@/api/factory/kkv/create-kkv-service.js";
+import { PromptTokenUsage } from "@/api/service/tokenizer/impl/prompt-usage.service.js";
+import { SessionKkvServiceFactory } from "@/api/factory/session-kkv/create-session-kkv-service.js";
+import { DefaultMessageManager } from "@/internal/domain/manager/chat/message.manager.js";
+import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
+import { DefaultCompactionRunServiceImpl } from "@/api/service/compaction-conditions/impl/run-compaction.service.js";
+import { ManualCompactionManager } from "@/internal/domain/manager/compaction-conditions/manual-compaction.manager.js";
+import type { CompactionRunService } from "@/api/service/compaction-conditions/port/compaction-run.port.js";
 
-interface CreateCompactionConditionEvaluatorDeps {
-    readonly conditionsStore: CompactionConditionsStore;
+/** 压缩域工厂的装配输入（按 conn 组装；tokenCounters / providerModels 供条件评估读口接线）。 */
+interface CreateCompactionServiceDeps {
+    readonly conn: TdbcConnection;
     readonly tokenCounters: TokenizerFamilyRegistry;
     readonly providerModels: ProviderModelService;
 }
 
 export const CompactionFactory = {
-    /** Creates {@link DefaultCompactionConditionsStore} on KKV module `nm-compaction-conditions`. */
-    createConditionsStore({ conn }: { readonly conn: TdbcConnection }): CompactionConditionsStore {
-        return new DefaultCompactionConditionsStore(createKkvService({ conn }));
+    /** Creates a {@link DefaultCompactionConditionsService} on KKV module `nm-compaction-conditions`（evaluator 类内组装，裁决 F；接线闭包在本工厂）。 */
+    createConditionsStore({ conn, tokenCounters, providerModels }: CreateCompactionServiceDeps): CompactionConditionsService {
+        return new DefaultCompactionConditionsService(
+            new DefaultCompactionConditionsStore(createKkvService({ conn })),
+            (evaluation: CompactionEvaluationContext) => providerModels.getContextWindow(evaluation.modelContext.savedModelId),
+            async (evaluation: CompactionEvaluationContext) => {
+                const override = await providerModels.getTokenCounterMode(evaluation.modelContext.savedModelId);
+                if (!override.ok) return { kind: "failed", error: override.error } as const;
+                return PromptTokenUsage.resolve(evaluation.sessionId, { layout: evaluation.layout, ctx: evaluation.ctx, savedModelId: evaluation.modelContext.savedModelId, registry: tokenCounters, tokenizerOverride: override.value, ...(evaluation.tools != null ? { tools: evaluation.tools } : {}) }, { sessionKkv: evaluation.sessionKkv, preferEstimate: true });
+            },
+        );
     },
 
-    /** Factory for compaction condition evaluation (OR triggers). */
-    createEvaluator(deps: CreateCompactionConditionEvaluatorDeps): CompactionConditionEvaluator {
-        return {
-            async shouldRequestCompaction(session, evaluation) {
-                const conditions = await deps.conditionsStore.getConditions();
-                if (!conditions.ok) return Result.err(conditions.error);
-                if (conditions.value == null || !conditions.value.enabled) {
-                    return Result.ok(false);
-                }
-                const triggers: CompactionConditionTrigger[] = [];
-                if (conditions.value.tokenRatio != null) {
-                    const options = {
-                        tokenRatio: conditions.value.tokenRatio,
-                        resolveContextWindow: (evaluation: CompactionEvaluationContext) => deps.providerModels.getContextWindow(evaluation.modelContext.savedModelId),
-                        // nm-style: keep-public — TokenRatioTriggerOptions 的注入回调属性：压缩触发器
-                        // 不反向依赖 service（用量读口接线只能在 bootstrap 完成，domain-layer-direction
-                        // 守卫约束的注入形态），传值即目的，不是可内联的单点函数。
-                        // 用量读口接线（压缩评估必传 tools 的约定与 preferEstimate 语义见触发器）；
-                        // override 读失败收成 failed Outcome，触发器按「非 completed 不触发」收口。
-                        resolvePromptUsage: async (evaluation: CompactionEvaluationContext) => {
-                            const override = await deps.providerModels.getTokenCounterMode(evaluation.modelContext.savedModelId);
-                            if (!override.ok) return { kind: "failed", error: override.error } as const;
-                            return PromptTokenUsage.resolve(evaluation.sessionId, { layout: evaluation.layout, ctx: evaluation.ctx, savedModelId: evaluation.modelContext.savedModelId, registry: deps.tokenCounters, tokenizerOverride: override.value, ...(evaluation.tools != null ? { tools: evaluation.tools } : {}) }, { sessionKkv: evaluation.sessionKkv, preferEstimate: true });
-                        },
-                    };
-                    triggers.push(new TokenRatioConditionTrigger(options));
-                }
-                if (conditions.value.visibleFloor != null) {
-                    triggers.push(new VisibleFloorTrigger(conditions.value.visibleFloor));
-                }
-                if (triggers.length === 0) {
-                    return Result.ok(false);
-                }
-                return new CompositeConditionTrigger(triggers).shouldTrigger(session, evaluation);
-            },
-            async getHideStartDepth() {
-                const conditions = await deps.conditionsStore.getConditions();
-                if (!conditions.ok) return Result.err(conditions.error);
-                return Result.ok(conditions.value?.hideStartDepth ?? DEFAULT_HIDE_START_DEPTH);
-            },
-        };
+    /** Creates a {@link DefaultCompactionRunServiceImpl}（R21）：手动压缩编排依赖按 conn 绑死交付。 */
+    createRunService({ conn, tokenCounters, providerModels }: CreateCompactionServiceDeps): CompactionRunService {
+        return new DefaultCompactionRunServiceImpl(new ManualCompactionManager({
+            registry: new AbortRegistry(),
+            conditions: CompactionFactory.createConditionsStore({ conn, tokenCounters, providerModels }),
+            sessionKkv: SessionKkvServiceFactory.create({ conn }),
+            messages: new DefaultMessageManager({ conn, sessions: new SqliteSessionRepository(conn), messages: new SqliteMessageRepository(conn), vfs: new SqliteVfsEntryRepository(conn), checkpoints: new SqliteMessageCheckpointRepository(conn) }),
+        }));
     },
 } as const;

@@ -1,14 +1,15 @@
 /**
  * 存储配置有效性判定类型。
  *
+ * 失效原因分类的真源已上移公开类型层（api/model/agent，随 StoredConfigAssessment
+ * 服务契约对外），此处转出保持既有内部 import 路径不变。
+ *
  * @module domain/component/agent/stored-config-validity/types
  */
 
-/** 失效原因分类（用户可见文案由 labels 映射）。 */
-export type StoredConfigInvalidCode =
-    | "outdated_version"
-    | "broken_wire"
-    | "removed_feature";
+import type { StoredConfigInvalidCode } from "@/api/model/agent/stored-config-assessment.js";
+
+export type { StoredConfigInvalidCode };
 
 /** 存储 wire 有效性判定结果。 */
 export type StoredConfigHealth<T> =

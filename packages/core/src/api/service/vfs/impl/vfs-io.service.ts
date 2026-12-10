@@ -12,7 +12,9 @@ import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { CHARACTER_CARD_MAX_INPUT_BYTES } from "@/api/model/vfs/character-card-limits.js";
-import { VfsZipPath } from "@/api/common/vfs/vfs-zip-path.js";
+import type { ZipArchiveCheckDepth } from "@/api/model/vfs/zip-archive.js";
+import type { VfsZipImportOutcome } from "@/api/model/vfs/vfs-zip-import-outcome.js";
+import { VfsZipPath } from "@/internal/domain/component/vfs/vfs-zip-path.js";
 import type {
     BatchApplyOptions,
     BatchApplyReport,
@@ -25,7 +27,7 @@ import type {
     VfsImportOutcome,
     VfsImportRequest,
     VfsIoService,
-} from "@/internal/domain/repo/vfs/port/vfs-io.port.js";
+} from "@/api/service/vfs/port/vfs-io.port.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import { VfsZipIoManager } from "@/internal/domain/manager/vfs/vfs-zip-io.manager.js";
@@ -136,5 +138,13 @@ export class DefaultVfsIoService implements VfsIoService {
 
     async planBatchExport(logicalPaths: readonly string[]): Promise<Result<BatchExportPlan, AppError>> {
         return this.batch.planBatchExport(logicalPaths);
+    }
+
+    async exportZipArchive(p: {path: string; fallbackName?: string; assertDepth: ZipArchiveCheckDepth}): Promise<Result<{bytes: Uint8Array; fileName: string}, AppError>> {
+        return this.zip.exportZipArchive(p);
+    }
+
+    async importZipArchive(p: {bytes: Uint8Array; targetPath: string; assertDepth: ZipArchiveCheckDepth}): Promise<Result<VfsZipImportOutcome, AppError>> {
+        return this.zip.importZipArchive(p);
     }
 }

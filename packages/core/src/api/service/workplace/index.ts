@@ -8,4 +8,5 @@
  */
 
 export type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
+export type { DefaultWorkplaceService } from "./impl/workplace.service.js";
 export { WorkplaceOpsService } from "./impl/workplace-ops.service.js";

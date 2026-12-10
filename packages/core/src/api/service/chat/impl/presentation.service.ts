@@ -1,5 +1,5 @@
 /**
- * chat 展示服务实现（layer-exports-plan §4-32 H1）：方法体为零件本体成员的
+ * chat 展示服务实现（服务规则整改 §5.1 改类）：方法体为零件本体成员的
  * 逐字转调（参数原样、返回原对象）。`toolSummary` / `attachmentChip` /
  * `rollbackConfirm` 纯零件成员已改直接导出，不再占端口成员。
  *
@@ -12,12 +12,15 @@ import type { ToolResultBlock as ChatToolResultBlock } from "@/api/model/chat/co
 import { ToolResultBlock } from "@/internal/domain/manager/tool/build-tool-result-block.manager.js";
 import type { ChatPresentationService as ChatPresentationServicePort } from "../port/presentation.port.js";
 
-export const ChatPresentationService = {
+/** 无状态展示单例（工具入参摘要 / tool_result 成败判定）。 */
+export class DefaultChatPresentationService implements ChatPresentationServicePort {
     summarizeInput(name: string, input: ToolInput): string {
         return ToolSummary.summarizeInput(name, input);
-    },
+    }
 
     resolveOk(block: ChatToolResultBlock): boolean {
         return ToolResultBlock.resolveOk(block);
-    },
-} as const satisfies ChatPresentationServicePort;
+    }
+}
+
+export const ChatPresentationService = new DefaultChatPresentationService();

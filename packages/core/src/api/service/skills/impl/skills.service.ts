@@ -12,16 +12,17 @@
 import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
+import type { SkillZipPreview } from "@/api/model/skills/skill-zip-preview.js";
+import type { SkillImportOutcome, SkillDocBodyVariant } from "@/api/model/skills/skill-import-outcome.js";
 import type { SkillFileContent, SkillInfoChanges, SkillListScope, SkillListItem, SkillLocation, SkillMoveTarget, SkillWriteParams } from "@/internal/domain/model/skills/skill-service-types.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
+import type { SkillsManager } from "@/internal/domain/manager/skills/skills.manager.js";
 import type { SkillService } from "../port/skill.port.js";
 
 export class SkillsService implements SkillService {
-    // 字段类型收端口（裁决 4 三档：api/service/*/impl 字段声明不标注实现类 SkillsManager；
-    // manager 实例经结构化兼容满足 SkillService，构造见 create-skills-service.ts）。
-    constructor(private readonly manager: SkillService) {}
+    constructor(private readonly manager: SkillsManager) {}
 
     async listSkills(scope: SkillListScope, hooks?: LongTaskHooks): Promise<Outcome<SkillListItem[]>> {
         return this.manager.listSkills(scope, hooks);
@@ -57,5 +58,17 @@ export class SkillsService implements SkillService {
 
     async moveSkill(from: SkillLocation, to: SkillMoveTarget): Promise<Result<void, AppError>> {
         return this.manager.moveSkill(from, to);
+    }
+
+    async previewSkillZip(bytes: Uint8Array): Promise<Result<SkillZipPreview, AppError>> {
+        return this.manager.previewSkillZip(bytes);
+    }
+
+    async importSkillZip(p: { domain: SkillDomain; projectId?: string; bytes: Uint8Array; name: string; displayName?: string; description: string }): Promise<Result<SkillImportOutcome, AppError>> {
+        return this.manager.importSkillZip(p);
+    }
+
+    async createSkillDoc(p: { domain: SkillDomain; projectId?: string; name: string; displayName?: string; description: string; bodyVariant?: SkillDocBodyVariant }): Promise<Result<SkillImportOutcome, AppError>> {
+        return this.manager.createSkillDoc(p);
     }
 }

@@ -35,7 +35,12 @@ import { SkillPaths } from "@/internal/domain/component/skills/skill-paths.js";
 
 import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-entry-file.js";
 import { SKILLS_ROOT, VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import { SkillFrontMatterValues } from "@/api/common/skills/with-skill-front-matter-values.js";
+import { SkillFrontMatterValues } from "@/internal/domain/component/skills/with-skill-front-matter-values.js";
+import { SkillZip } from "@/internal/domain/component/skills/preview-skill-zip.js";
+import { NewSkillDoc } from "@/internal/domain/component/skills/build-new-skill-doc.js";
+import { VfsZipIoManager } from "@/internal/domain/manager/vfs/vfs-zip-io.manager.js";
+import type { SkillZipPreview } from "@/api/model/skills/skill-zip-preview.js";
+import type { SkillImportOutcome, SkillDocBodyVariant } from "@/api/model/skills/skill-import-outcome.js";
 import { EffectiveSkills } from "@/internal/domain/component/effective-skills/effective-skills.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
@@ -661,6 +666,81 @@ export class SkillsManager {
         return entries.some((entry) => entry.path === prefix || entry.path.startsWith(`${prefix}/`));
     }
 
+    /** 新建语义的域内查重（importSkillZip / createSkillDoc 共用；同名技能已存在时拒绝，错误沿 Result 接力）。 */
+    private async assertSkillNameFreeForCreate(domain: SkillDomain, name: string, projectId?: string): Promise<Result<void, AppError>> {
+        // project 域缺 projectId 先于查重拦截（与保留名门同款守卫，spec R2：缺省报 SKILL_MISSING_PROJECT_ID）。
+        let scope: SkillListScope | null = "global";
+        if (domain !== "global") {
+            scope = projectId != null && projectId.length > 0 ? {projectId} : null;
+        }
+        if (scope == null) {
+            return Result.err(new AppError("SKILL_MISSING_PROJECT_ID", { descriptor: { key: "error.skill.missing_project_id", params: { skill_name: name } }, skillName: name }));
+        }
+        const listed = await this.listSkills(scope);
+        if (listed.kind === "failed") return Result.err(listed.error);
+        assert(listed.kind === "completed", "[invariant] listSkills without hooks cannot cancel");
+        if (listed.value.some((entry) => entry.name === name)) {
+            return Result.err(new AppError("SKILL_ALREADY_EXISTS", { descriptor: { key: "error.skill.already_exists", params: { skill_name: name } }, skillName: name }));
+        }
+        return Result.ok(undefined);
+    }
+
+    /** 技能 zip 预检（R2，`SkillZip.preview` 转调；返回契约住 `@/api/model/skills`）。 */
+    async previewSkillZip(bytes: Uint8Array): Promise<Result<SkillZipPreview, AppError>> {
+        return SkillZip.preview(bytes);
+    }
+
+    /**
+   * 技能 zip 导入（R2 编排：域内查重 → 预检 → 保留名门 → 技能根 join → zip 落盘 →
+   * front matter 重写）。表单值与 zip 元数据不一致时重写刚落盘的 SKILL.md（保留正文；
+   * 展示名相对预填基线有变才写 displayName 字段）。两端差异由参数承载：desktop 不传
+   * displayName、project 域须带 projectId（缺省报 `SKILL_MISSING_PROJECT_ID`）。
+   */
+    async importSkillZip(p: { domain: SkillDomain; projectId?: string; bytes: Uint8Array; name: string; displayName?: string; description: string }): Promise<Result<SkillImportOutcome, AppError>> {
+        const dup = await this.assertSkillNameFreeForCreate(p.domain, p.name, p.projectId);
+        if (!dup.ok) return Result.err(dup.error);
+        const previewResult = SkillZip.preview(p.bytes);
+        if (!previewResult.ok) return Result.err(previewResult.error);
+        const preview = previewResult.value;
+        if (preview.skillMd == null) {
+            return Result.err(new AppError("VFS_ZIP_INVALID_ARCHIVE", { detail: "zip root has no SKILL.md" }));
+        }
+        // ZIP 是第二条新建通道（不经 writeSkillFile 的 D2② 门）：落盘前先过保留名校验，拒绝时不落盘（CR D-1）。
+        const reserved = await this.assertSkillNameNotReservedForCreate(p.domain, p.name, p.projectId);
+        if (!reserved.ok) return Result.err(reserved.error);
+        const root = this.skillRootOf(p.domain, p.projectId);
+        if (!root.ok) return Result.err(root.error);
+        const dirPath = Path.join(root.value, p.name);
+        if (!dirPath.ok) return Result.err(dirPath.error);
+        const imported = await new VfsZipIoManager(this.deps.conn, new SqliteVfsEntryRepository(this.deps.conn)).import(p.bytes, {confirmed: true, directoryPath: dirPath.value});
+        if (!imported.ok) return Result.err(imported.error);
+        const rewriteValues = {
+            ...(preview.name !== p.name ? {name: p.name} : {}),
+            ...(preview.description !== p.description ? {description: p.description} : {}),
+            ...(p.displayName != null && p.displayName !== (preview.name ?? "") ? {displayName: p.displayName} : {}),
+        };
+        if (Object.keys(rewriteValues).length > 0) {
+            const rewritten = await this.writeSkillFile({domain: p.domain, name: p.name, projectId: p.projectId, content: SkillFrontMatterValues.rewrite(preview.skillMd, rewriteValues)});
+            if (!rewritten.ok) return Result.err(rewritten.error);
+        }
+        return Result.ok({written: imported.value.written, skipped: imported.value.skipped});
+    }
+
+    /**
+   * 新建技能文档（R2 编排：域内查重 → SKILL.md 模板落盘；展示名与目录名不同才补
+   * displayName 字段）。`bodyVariant` 缺省取 desktop——两端差异由参数承载。
+   */
+    async createSkillDoc(p: { domain: SkillDomain; projectId?: string; name: string; displayName?: string; description: string; bodyVariant?: SkillDocBodyVariant }): Promise<Result<SkillImportOutcome, AppError>> {
+        const dup = await this.assertSkillNameFreeForCreate(p.domain, p.name, p.projectId);
+        if (!dup.ok) return Result.err(dup.error);
+        let doc = NewSkillDoc.build(p.name, p.description, p.bodyVariant ?? "desktop");
+        if (p.displayName != null && p.displayName !== p.name) {
+            doc = SkillFrontMatterValues.rewrite(doc, {displayName: p.displayName});
+        }
+        const written = await this.writeSkillFile({domain: p.domain, name: p.name, projectId: p.projectId, content: doc});
+        if (!written.ok) return Result.err(written.error);
+        return Result.ok({written: 1, skipped: 0});
+    }
     /** 技能目录不存在时返回 Err(SKILL_NOT_FOUND)（存在性判定与 writeSkillFile 新建拦截同源）。 */
     private async assertSkillDirExists(entryRepo: SqliteVfsEntryRepository, prefix: string, root: string): Promise<Result<void, AppError>> {
         if (!(await this.skillDirExists(entryRepo, prefix))) {

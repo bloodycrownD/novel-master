@@ -30,7 +30,7 @@ describe("RuleSnapshot.refresh(T-CR2)", () => {
         await sk.set(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey("full", notePath), JSON.stringify({ body: "stale", mtimeMs: 1 }));
 
         await RuleSnapshot.refresh(session.id, {
-            sessionKkv: sk,
+            conn: ctx.conn,
             workplace: wt,
         });
 

@@ -6,6 +6,7 @@ import type { ZodType } from "zod";
 import { AppErrorOps } from "@novel-master/core/common";
 
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
+import {  AgentYamlCodec  } from "../../src/internal/domain/component/agent/agent-yaml-codec.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 
 /** decode 已改返回 Result（四期签名）：测试内统一解包——Ok 取 value，Err 抛 error（assert.throws 的抛错契约保持不变）。 */
@@ -299,16 +300,18 @@ describe("agentDefinitionSchema", () => {
         };
     }
 
-    it("toWire 对重名 persist 块返 PROMPT_INVALID_LAYOUT（不静默塌缩）", () => {
+    it("AgentYamlCodec.encode 对重名 persist 块返 PROMPT_INVALID_LAYOUT（不静默塌缩）", () => {
+        // 裁决 I：布局门禁（RT-04 块名唯一性）从 toWire 上移到消费侧；注册表持久化 /
+        // 导出路径（encode）显式调用，断言语义逐字保留（断言对象搬家）。
         const def = defWithDuplicatePersist();
-        const wired = agentDefinitionSchema.toWire(def);
+        const wired = AgentYamlCodec.encode(def);
         assert.ok(!wired.ok, "重名 persist 块应走 Err 通道");
         if (!wired.ok) {
             assert.ok(AppErrorOps.is(wired.error, "PROMPT_INVALID_LAYOUT") && wired.error.messageKey === "error.prompt.invalid_layout.duplicate_block_name");
         }
     });
 
-    it("toWire 对重名 dynamic 块抛 PROMPT_INVALID_LAYOUT", () => {
+    it("AgentYamlCodec.encode 对重名 dynamic 块返 PROMPT_INVALID_LAYOUT", () => {
         const base = decode(
             {
                 schemaVersion: 1,
@@ -330,19 +333,19 @@ describe("agentDefinitionSchema", () => {
                 dynamic: [...base.prompts.dynamic, { ...base.prompts.dynamic[0]! }],
             },
         };
-        const wired = agentDefinitionSchema.toWire(dup);
+        const wired = AgentYamlCodec.encode(dup);
         assert.ok(!wired.ok, "重名 dynamic 块应走 Err 通道");
         if (!wired.ok) {
             assert.ok(AppErrorOps.is(wired.error, "PROMPT_INVALID_LAYOUT") && wired.error.messageKey === "error.prompt.invalid_layout.duplicate_block_name");
         }
     });
 
-    it("toWire 失败后不改写入方对象（无副作用污染）", () => {
+    it("encode 失败后不改写入方对象（无副作用污染）", () => {
         const def = defWithDuplicatePersist();
         const before = JSON.stringify(def);
-        const wired = agentDefinitionSchema.toWire(def);
+        const wired = AgentYamlCodec.encode(def);
         assert.ok(!wired.ok, "重名块应走 Err 通道");
-        assert.equal(JSON.stringify(def), before, "toWire 失败不得就地改写入方传入的对象");
+        assert.equal(JSON.stringify(def), before, "encode 失败不得就地改写入方传入的对象");
     });
 
     it("合法 definition（多块不重名）toWire 往返等值（既有行为不受影响）", () => {

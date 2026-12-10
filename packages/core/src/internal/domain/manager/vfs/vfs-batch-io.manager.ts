@@ -34,7 +34,7 @@ import type {
     BatchIngestPlanEntry,
     BatchIngestRawEntry,
     VfsIoService,
-} from "@/internal/domain/repo/vfs/port/vfs-io.port.js";
+} from "@/api/service/vfs/port/vfs-io.port.js";
 
 /** @internal 单测钩子：事务写入中途失败以验证整批回滚；字段与 {@link VfsIoTestHook} 同源，缺字段时编译期报错 */
 export type VfsBatchImportTestHook = Pick<VfsIoTestHook, "throwOnWriteLogical" | "fixedShardSize">;

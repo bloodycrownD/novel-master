@@ -6,7 +6,7 @@
  * @module domain/repo/llm/anthropic.adapter
  */
 
-import { MessageBodyText } from "@/api/common/chat/message-body-text.js";
+import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text.js";
 import { ANTHROPIC_SAMPLING_DEFAULTS } from "@/api/model/provider/protocol-sampling-defaults.js";
 import { TextBlocks } from "@/api/model/chat/text-blocks.js";
 import type { FetchFn } from "@/internal/infra/llm-protocol/logic/http-util.js";

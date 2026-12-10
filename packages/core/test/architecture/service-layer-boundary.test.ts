@@ -118,9 +118,15 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/factory/chat/chat-service-factory.ts -> @/api/service/chat/port/usage-stats.port.js",
     "api/factory/chat/chat-service-factory.ts -> @/api/service/chat/port/message-transcript-effects.port.js",
     "api/factory/chat/chat-service-factory.ts -> @/api/service/chat/port/user-vfs-turn.port.js",
-    // 压缩条件工厂：ProviderModelService 端口类型 + token 用量写口单例。
+    // 压缩条件工厂：ProviderModelService 端口类型 + token 用量写口单例；R21/裁决 F 后
+    // 另装配 compaction 两服务（DefaultCompactionConditionsService 内组 evaluator、
+    // DefaultCompactionRunServiceImpl 持 manual manager）与两端口的类型边。
     "api/factory/compaction-conditions/compaction-factory.ts -> @/api/service/provider/port/provider-model.port.js",
     "api/factory/compaction-conditions/compaction-factory.ts -> @/api/service/tokenizer/impl/prompt-usage.service.js",
+    "api/factory/compaction-conditions/compaction-factory.ts -> @/api/service/compaction-conditions/impl/compaction-conditions.service.js",
+    "api/factory/compaction-conditions/compaction-factory.ts -> @/api/service/compaction-conditions/impl/run-compaction.service.js",
+    "api/factory/compaction-conditions/compaction-factory.ts -> @/api/service/compaction-conditions/port/conditions.service.port.js",
+    "api/factory/compaction-conditions/compaction-factory.ts -> @/api/service/compaction-conditions/port/compaction-run.port.js",
     // kkv 工厂：装配保留服务 DefaultKkvService。
     "api/factory/kkv/create-kkv-service.ts -> @/api/service/kkv/impl/kkv.service.js",
     // 偏好工厂：门面（应用消费）+ 端口类型；管理器经 internal/bootstrap/create-persistent-preferences-manager 装配件产出。

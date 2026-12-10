@@ -39,6 +39,19 @@ export interface McpServerConfig {
     readonly auth: McpAuthConfig;
 }
 
+/** 双端表单的配置归一输入：transport/authType 按 string 判定（非三值的落位与两端现行为一致）。 */
+export type McpServerConfigInput = {
+    readonly id: string;
+    readonly description: string;
+    readonly enabled?: boolean;
+    readonly transportType: string;
+    /** http / sse 的端点 URL（stdio 不读）。 */
+    readonly url?: string;
+    readonly authType: string;
+    /** 缺省 / 非正数钳到 MIN/DEFAULT（与两端现行为逐位一致）。 */
+    readonly timeoutMs?: number;
+};
+
 /** `timeoutMs` 缺省值（部分 MCP 工具本身要跑几十秒，太短会误杀；spec §五）。 */
 export const MCP_DEFAULT_TIMEOUT_MS = 120_000;
 

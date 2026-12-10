@@ -13,7 +13,11 @@ import { Result } from "@/api/common/errors/either.js";
 import { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import { VfsZipBuild } from "@/internal/domain/component/zip/vfs-zip-build.js";
 import { VfsZipParse } from "@/internal/domain/component/zip/vfs-zip-parse.js";
-import { VfsZipPath } from "@/api/common/vfs/vfs-zip-path.js";
+import { VfsZipPath } from "@/internal/domain/component/vfs/vfs-zip-path.js";
+import { VfsZipArchive } from "@/internal/domain/component/vfs/vfs-zip-archive.js";
+import type { ZipArchiveCheckDepth } from "@/api/model/vfs/zip-archive.js";
+import type { VfsZipImportOutcome } from "@/api/model/vfs/vfs-zip-import-outcome.js";
+import { SqliteProjectRepository } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import { VfsZipValidate } from "@/internal/domain/component/zip/vfs-zip-validate.js";
 import { LiveHeadRevisionSeeder } from "@/internal/domain/manager/vfs/seed-live-head-revisions.manager.js";
 import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
@@ -38,7 +42,7 @@ import type { VfsIoTestHook } from "@/internal/domain/manager/vfs/vfs-io-test-ho
 import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import { ImportFailure } from "@/internal/domain/manager/vfs/import-failure.manager.js";
 import { LogFactory } from "@/api/common/log/logger.js";
-import type { VfsExportZipOfPathsRequest } from "@/internal/domain/repo/vfs/port/vfs-io.port.js";
+import type { VfsExportZipOfPathsRequest } from "@/api/service/vfs/port/vfs-io.port.js";
 
 const log = LogFactory.create("vfs.zip-io");
 /** @internal test hook for import transaction rollback verification；字段与 {@link VfsIoTestHook} 同源，缺字段时编译期报错 */
@@ -345,5 +349,54 @@ export class VfsZipIoManager {
             await SessionPromptCaches.clear(session.sessionId, this.sessionKkv);
         }
         return Result.ok({written: fileEntries.length, skipped: 0});
+    }
+
+    /**
+   * ZIP 子树归档导出（R3 编排，核心一份）：路径归一 → zip 导出 → 归档断言
+   * （`assertDepth` 承载两端既定差异：desktop `'magic'` / mobile `'complete'`，
+   * 红线 R3）→ 命名链。命名链与 desktop 现链逐字对齐：精确项目根取项目名
+   * （查不到项目回落 `fallbackName ?? 'workspace.zip'`，不落末段分支）→ 子树
+   * 末段 → `fallbackName ?? 'workspace.zip'`；覆盖名（desktop `req.fileName` /
+   * mobile 表单值）由调用方在拿到 `fileName` 后自行覆盖，不经本方法。
+   */
+    async exportZipArchive(p: {path: string; fallbackName?: string; assertDepth: ZipArchiveCheckDepth}): Promise<Result<{bytes: Uint8Array; fileName: string}, AppError>> {
+        const dirResult = VfsZipPath.resolveDirectoryPath(p.path);
+        if (!dirResult.ok) return Result.err(dirResult.error);
+        const directoryPath = dirResult.value;
+        const exported = await this.export({directoryPath});
+        if (!exported.ok) return Result.err(exported.error);
+        const archiveCheck = VfsZipArchive.assert(exported.value, p.assertDepth);
+        if (!archiveCheck.ok) return Result.err(archiveCheck.error);
+        const base = VfsZipPath.baseNameFromPath(directoryPath);
+        const projectId = VfsRoots.projectIdOfPath(directoryPath);
+        if (projectId != null && directoryPath === VfsRoots.projectRoot(projectId)) {
+            let projectName: string | null = null;
+            try {
+                projectName = (await new SqliteProjectRepository(this.conn).findById(projectId))?.name ?? null;
+            } catch {
+                projectName = null;
+            }
+            return Result.ok({bytes: exported.value, fileName: projectName != null ? `${projectName}.zip` : (p.fallbackName ?? "workspace.zip")});
+        }
+        if (base != null) {
+            return Result.ok({bytes: exported.value, fileName: `${base}.zip`});
+        }
+        return Result.ok({bytes: exported.value, fileName: p.fallbackName ?? "workspace.zip"});
+    }
+
+    /**
+   * ZIP 字节直写导入（R3 编排，核心一份）：归档断言（`assertDepth` 承载两端
+   * 既定差异，红线 R3）→ 已确认子树整替换导入。确认协议不经本方法——desktop
+   * handler 的「未确认映射回 `VFS_ZIP_NOT_CONFIRMED`」与 mobile hook 的确认
+   * 弹窗各留两端；核心收到字节时确认已成立，故返回只有 done 形态。
+   */
+    async importZipArchive(p: {bytes: Uint8Array; targetPath: string; assertDepth: ZipArchiveCheckDepth}): Promise<Result<VfsZipImportOutcome, AppError>> {
+        const archiveCheck = VfsZipArchive.assert(p.bytes, p.assertDepth);
+        if (!archiveCheck.ok) return Result.err(archiveCheck.error);
+        const dirResult = VfsZipPath.resolveDirectoryPath(p.targetPath);
+        if (!dirResult.ok) return Result.err(dirResult.error);
+        const imported = await this.import(p.bytes, {confirmed: true, directoryPath: dirResult.value});
+        if (!imported.ok) return Result.err(imported.error);
+        return Result.ok({kind: "done", written: imported.value.written, skipped: imported.value.skipped});
     }
 }

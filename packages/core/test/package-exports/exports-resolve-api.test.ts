@@ -177,10 +177,12 @@ describe("exports 全键的 dist/api 解析守卫（X4，layer-exports 9 键版�
             // vfs 内部件不转出，装配入口 VfsRuntimeFactory（§4-92）；计数器工厂已归位（构造走 service/tokenizer 的
             // @novel-master/core/common 的 IncrementalTokenCounter.create，类型走 model/tokenizer），不在本桶。
             // AbortScopeFactory 已归位 @novel-master/core/common（apps 业务 service/ipc 消费），不在本桶。
-            "AbortRegistryFactory",
+            // AbortRegistryFactory 随裁决②撤出公开面（registry 收进核心内部，登记表两端不再持有；
+            // service-rules §5.4，R14），不再从本桶出厂。
             // ToolResultBlock 已归位：apps 的 tool_result 成败判定改调 ChatPresentationService.resolveOk（service/chat），不在本桶。
             "SearchConfigFactory",
-            "McpConfigStoreFactory", "McpConnectionManagerFactory", "McpOAuthFactory",
+            // McpConfigStoreFactory / McpConnectionManagerFactory / McpOAuthFactory 三工厂随裁决②收进
+            // createMcpRuntime 组合工厂内部装配（service-rules §4.2 / §5.4，R13），不在本桶。
             "VfsRuntimeFactory",
             // 速率滑窗采样器工厂已改 @novel-master/core/common 直接导出（SlidingTokenRate.createSampler），不在本桶。
             "SkspFactory",

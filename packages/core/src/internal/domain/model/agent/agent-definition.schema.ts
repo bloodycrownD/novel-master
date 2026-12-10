@@ -8,10 +8,11 @@ import { z } from "zod";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { AgentPromptLayoutWire } from "@/internal/domain/model/prompt/agent-prompt-layout-wire.js";
-import { AgentPromptLayoutValidate } from "@/api/common/prompt/validate-agent-prompt-layout.js";
+import { WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT } from "@/api/model/prompt/agent-prompt-layout.js";
 import { AgentPromptLayoutNormalize } from "@/internal/domain/model/prompt/normalize-agent-prompt-layout.js";
 import { AgentDefinitionPreprocess } from "./agent-definition-preprocess.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
+import type { DynamicPromptBlock, PersistTextPromptBlock } from "@/api/model/prompt/agent-prompt-layout.js";
 
 /**
  * 文本块 wire 值 schema：剥 lifecycle 键后 strict 解析。
@@ -128,39 +129,38 @@ const agentDefinitionWireSchema = z.preprocess((raw, ctx) => {
 
 /** Domain parser: wire document → {@link AgentDefinition}（toWire 由下面的 {@link agentDefinitionSchema} 挂载）。 */
 const agentDefinitionBaseSchema = agentDefinitionWireSchema
-    .superRefine((doc, ctx) => {
-        const prompts = AgentPromptLayoutValidate.validateFromMaps(doc.prompts.persist, doc.prompts.dynamic, doc.prompts.system, {
-            persistEnabled: doc.prompts.persistEnabled,
-            dynamicEnabled: doc.prompts.dynamicEnabled,
-            workplace: doc.prompts.workplace,
-            customAttach: doc.prompts.customAttach,
-            skillsEnabled: doc.prompts.skillsEnabled,
-            skillsPrefix: doc.prompts.skillsPrefix,
-        });
-        if (!prompts.ok) {
-            // zod 回调签名由框架锁定，无法返 Result（五期门⑦）：布局校验的域 AppError
-            // 挂进 issue params 走**数据通道**出 zod 管道，decode() 失败分支原样提取进
-            // Err——key / detail / descriptor 零漂移，替代旧「transform 内 throw 解包」
-            // 的异常通道。superRefine 有 issue 时后续 transform 不执行。
-            ctx.addIssue({ code: "custom", message: prompts.error.message, params: { appError: prompts.error } });
-        }
-    })
     .transform((doc) => {
-        // superRefine 段已用同一入参跑过同一校验并拒绝非法布局（纯函数，两遍同结果），
-        // 此处恒 Ok；unwrapOr 的空布局仅为类型兜底，不会出现在输出里。
-        const prompts = AgentPromptLayoutValidate.validateFromMaps(doc.prompts.persist, doc.prompts.dynamic, doc.prompts.system, {
-            persistEnabled: doc.prompts.persistEnabled,
-            dynamicEnabled: doc.prompts.dynamicEnabled,
-            workplace: doc.prompts.workplace,
-            customAttach: doc.prompts.customAttach,
-            skillsEnabled: doc.prompts.skillsEnabled,
-            skillsPrefix: doc.prompts.skillsPrefix,
-        });
+        // 裁决 I：布局校验上移消费侧（AgentYamlCodec / AgentDefinitionWire /
+        // AgentDefinitionValidator / 迁移链 agent-materializer 在解析成功后显式调用
+        // AgentPromptLayoutValidate），schema 不得向上引用零件层——这里只做纯结构
+        // strip/parse 与 wire→域映射。映射规则与旧 validateFromMaps 的 Ok 分支逐字段
+        // 一致（开关 `=== true` 缺省关、workplace boolean 兼容、skillsPrefix 透传——
+        // trim 非空已由上方 strict schema 保证）；非法布局由消费侧显式校验拒绝，
+        // 不会从 decode 出口逃逸。system 原样透传（含空串，禁在这里静默洗白）。
+        const persist: PersistTextPromptBlock[] = [];
+        for (const [name, block] of Object.entries(doc.prompts.persist)) {
+            persist.push({ name, type: "text", role: block.role, content: block.content });
+        }
+        const dynamic: DynamicPromptBlock[] = [];
+        for (const [name, block] of Object.entries(doc.prompts.dynamic)) {
+            dynamic.push({ name, type: "text", role: block.role, content: block.content });
+        }
+        const workplaceWire = doc.prompts.workplace;
         return {
             name: doc.name,
             ...(doc.description != null && doc.description.length > 0 ? { description: doc.description } : {}),
             ...(doc.mode != null ? { mode: doc.mode } : {}),
-            prompts: prompts.unwrapOr({ persist: [], dynamic: [] }),
+            prompts: {
+                ...(doc.prompts.system != null ? { system: doc.prompts.system } : {}),
+                ...(doc.prompts.persistEnabled === true ? { persistEnabled: true } : {}),
+                ...(doc.prompts.dynamicEnabled === true ? { dynamicEnabled: true } : {}),
+                ...(workplaceWire === true ? { workplace: WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT } : workplaceWire != null && workplaceWire !== false ? { workplace: workplaceWire } : {}),
+                ...(doc.prompts.customAttach != null ? { customAttach: doc.prompts.customAttach } : {}),
+                ...(doc.prompts.skillsEnabled === false ? { skillsEnabled: false } : {}),
+                ...(doc.prompts.skillsPrefix != null ? { skillsPrefix: doc.prompts.skillsPrefix } : {}),
+                persist,
+                dynamic,
+            },
             model: doc.model,
             runtime: doc.runtime,
             ...(doc.tools != null ? { tools: doc.tools } : {}),
@@ -170,14 +170,11 @@ const agentDefinitionBaseSchema = agentDefinitionWireSchema
 /** Domain parser + serializer（decode / encode 共用）。 */
 export const agentDefinitionSchema = Object.assign(agentDefinitionBaseSchema, {
     toWire: (def: AgentDefinition): Result<AgentDefinitionDocument, AppError> => {
-        // 块名唯一性门禁（RT-04）：wire 形态是「块名 → 块」的对象映射，同名块在这里
-        // 会被后写静默覆盖（正文永久丢失、零报错）。读侧 AgentPromptLayoutValidate.validateFromMaps
-        // 天然唯一、写侧此前是裸的 ⇒ 只补写侧这一处。
-        // 落点选这里而不是 configToWire：toWire 的三个调用点（AgentDefinitionValidator.validate /
-        // ProjectAgentConfig.updateAgentConfig / 注册表持久化）唯一收敛在 toWire，
-        // 一处改动全覆盖，同一条规则插两遍将来必漏改一处。
-        const validated = AgentPromptLayoutValidate.validate(def.prompts);
-        if (!validated.ok) return Result.err(validated.error);
+        // 裁决 I：布局校验（含 RT-04 块名唯一性门禁——wire 形态是「块名 → 块」的对象映射，
+        // 同名块会被后写静默覆盖）不再内联在 schema，改由各调用点在 toWire 之前显式调用
+        // AgentPromptLayoutValidate.validate：AgentDefinitionValidator.validate（写入门禁）与
+        // AgentYamlCodec.encode（注册表持久化 / 导出）已各自补齐，错误 key / detail 不变。
+        // 剩余调用点 project-agent-config.schema.toWire 为已下线功能（生产零消费），不留门禁。
         const persist: AgentDefinitionDocument["prompts"]["persist"] = {};
         for (const block of def.prompts.persist) {
             persist[block.name] = AgentPromptLayoutWire.persistBlock(block);

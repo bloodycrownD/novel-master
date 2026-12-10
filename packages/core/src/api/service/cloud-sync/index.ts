@@ -1,15 +1,15 @@
 /**
- * 云同步服务出口（`@novel-master/core/service/cloud-sync`）：同步执行与
- * 远端路径派生的服务端口面（layer-exports-plan §3.1 根出口表
- * H1 §4-06）。协调器 / 路径零件已归位——经 syncNow()/remotePaths 端口转调，
- * 不再从本出口转出；status 纯解析已改 `@novel-master/core/common` 直接导出
- * （CloudSyncStatusParser）。
- * 对象存储驱动契约走 `@novel-master/core/driver/cloud-sync`。
+ * 云同步服务出口（`@novel-master/core/service/cloud-sync`）：同步执行（flow
+ * manager 编排）、配置读写面（config manager）、远端对象键派生与任务取消
+ * （service-rules R12；成员签名定死，跨线按 §9.7 执行）。status 解析零件已收
+ * `internal/domain/component/cloud-sync`（裁决 I），不经本出口转出；infra 桶
+ * （`internal/infra/cloud-sync`）保留协调器与端口的内部出口。对象存储驱动契约
+ * 走 `@novel-master/core/driver/cloud-sync`。
  *
  * @module api/service/cloud-sync
  */
 
-export { cloudSyncService } from "./impl/cloud-sync.service.js";
+export { CloudSyncServiceFactory } from "./impl/cloud-sync.service.js";
 export type { CloudSyncService } from "./port/cloud-sync.port.js";
-export type { CloudSyncPullRequest, CloudSyncPushRequest } from "./port/cloud-sync.port.js";
-export type { CloudSyncCoordinatorDeps } from "@/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js";
+export type { CloudSyncPullRequest, CloudSyncPushRequest, CloudSyncServiceDeps, CloudSyncStorageFactory } from "./port/cloud-sync.port.js";
+export type { CloudSyncCoordinatorDeps, CloudSyncEngineDeps } from "@/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js";
