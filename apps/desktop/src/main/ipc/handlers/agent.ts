@@ -185,21 +185,13 @@ export const Agent = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
+            // R1 选择器行编排收核心（pickerRows：subagent 不进选择器、坏文件 label
+            // 回退文件名）；currentId（workspace / session 指针）由宿主拼装。
             const currentAgent = await rt.state.getCurrentAgentId();
             if (!currentAgent.ok) return Result.err(currentAgent.error);
-            const currentId = currentAgent.value ?? undefined;
-            const ids = await rt.agentRegistry.listAgentIds();
-            const rows = [];
-            for (const agentId of ids) {
-                let label = agentId;
-                const def = await rt.agentRegistry.get(undefined, agentId);
-                if (def.ok) {
-                    if (def.value.mode === "subagent") continue;
-                    label = def.value.name?.trim() || agentId;
-                }
-                rows.push({ agentId, label });
-            }
-            return Result.ok({ rows, currentId });
+            const rows = await rt.agentRegistry.pickerRows();
+            if (!rows.ok) return Result.err(rows.error);
+            return Result.ok({ rows: rows.value, currentId: currentAgent.value ?? undefined });
         });
     },
 
@@ -312,10 +304,11 @@ export const Agent = {
     /**
    * 会话是否有在途 run（r3-dt-align 第 1 层的唯一判活源）。
    *
-   * 判据写死 `rt.agentAbortRegistry.has(sessionId)`，不用上面的 `activeRuns`：
+   * 判据写死 core 服务成员 `rt.agentTurn.isRunActive(sessionId)`（R14：registry
+   * 收回核心，desktop 三处直打改经服务成员），不用上面的 `activeRuns`：
    * - `activeRuns` 只在 desktop 自己的 `Agent.run` 入口登记，靠终态事件
    *   清理，是 **refcount 影子**，语义上「desktop 认为有 run 在跑」；
-   * - `agentAbortRegistry` 在 core `AgentTurnService.run` **函数入口**注册（受理即在途），
+   * - 核心侧判据在 `AgentTurnService.run` **函数入口**注册（受理即在途），
    *   由 core 自己的 finally 反注册，额外覆盖子 run，且不依赖终态事件到没到
    *   ——前奏期抛错/取消那些「refcount 已被回收、core 却还在跑」的窗口，它照样
    *   判真。`Agent.runIsActive` 早就是这条判据，本函数是它的同步版。
@@ -324,7 +317,7 @@ export const Agent = {
    * 同一个 runtime（单测还会传 Proxy 探针），走参数才不会被绕开。
    */
     isDesktopSessionRunInFlight(runtime: DesktopNovelMasterRuntime, sessionId: string): boolean {
-        return runtime.agentAbortRegistry.has(sessionId);
+        return runtime.agentTurn.isRunActive(sessionId);
     },
 
     /** 注册/注销 run 结束后的读口补跑（读口 service 在模块加载时注册自己）。 */
@@ -353,22 +346,27 @@ export const Agent = {
     },
 
     async abort(req: AgentAbortRequest): Promise<IpcResult<void>> {
-        // 原 abortAgentRun 内联（Phase 3 Step 24(a)）：改调 core registry
-        // （rt.agentAbortRegistry.abort），不再依赖 activeRuns 里的 controller。
-        // refcount 递减交给 RUN_FINISHED/FAILED 的 finishTrackedRun。
+        // 原 abortAgentRun 内联（Phase 3 Step 24(a)）：R14 后改调核心服务成员
+        // rt.agentTurn.abortRun（scope.abort 记 "user-stop"，未注册静默 no-op），
+        // 不再依赖 activeRuns 里的 controller。refcount 递减交给 RUN_FINISHED/FAILED
+        // 的 finishTrackedRun。
         const built = await DesktopRuntimeSingleton.get();
         // runtime 未就位时无在途 run 可中断（错误通道迁移七期：不抛，留痕后返回）。
         if (!built.ok) {
             log.warn("abort before runtime ready", { sessionId: req.sessionId, error: built.error });
             return { ok: true, data: undefined };
         }
-        built.value.agentAbortRegistry.abort(req.sessionId);
-        // activeRuns 的清理交给 finally / finishTrackedRun；这里只负责中断信号。
+        const aborted = await built.value.agentTurn.abortRun(req.sessionId);
+        // 中断信号只负责发出；失败留痕（旧行为本就不向 renderer 回错），activeRuns
+        // 的清理交给 finally / finishTrackedRun。
+        if (!aborted.ok) {
+            log.warn("agent abort failed", { sessionId: req.sessionId, error: aborted.error });
+        }
         return { ok: true, data: undefined };
     },
 
     /**
-   * 查询某 session 是否有 in-flight run——转调 rt.agentAbortRegistry.has(sessionId)。
+    * 查询某 session 是否有 in-flight run——转调 rt.agentTurn.isRunActive(sessionId)（R14）。
    * renderer 的 readOnly 子面板用它判断 stale，避免在 run 进行中渲染可交互 UI。
    */
     async runIsActive(req: AgentRunIsActiveRequest): Promise<IpcResult<boolean>> {
@@ -376,7 +374,7 @@ export const Agent = {
         // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
         if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
         const rt = built.value;
-        return { ok: true, data: rt.agentAbortRegistry.has(req.sessionId) };
+        return { ok: true, data: rt.agentTurn.isRunActive(req.sessionId) };
     },
 
     /**
@@ -408,8 +406,8 @@ export const Agent = {
             await AgentRunService.resolveSavedModelIdOrThrow(rt, (await AgentRunService.resolveCurrentDefinitionOrThrow(rt)).definition, req.sessionId);
             const { sessionId } = req;
             // Phase 3 Step 24：不再自建 AbortController / 不再传 signal。
-            // core AgentTurnService.run 内部自建 internalController 注册到 rt.agentAbortRegistry，
-            // 停止按钮经 ipcAgentAbort → rt.agentAbortRegistry.abort(sessionId) 中断。
+            // core AgentTurnService.run 内部自建 internalController 注册到核心中止登记表，
+            // 停止按钮经 ipcAgentAbort → rt.agentTurn.abortRun(sessionId) 中断（R14）。
             // activeRuns 退化为 refcount 影子——只跟 RUN_STARTED/FINISHED/FAILED 与
             // runId 比对 + finishTrackedRun 的 agentActivity.decrement()。
             activeRuns.set(sessionId, { runId: null, terminalSeen: false });

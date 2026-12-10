@@ -3,9 +3,11 @@
  * 文件引用不再使用 attach chip（认正文 `@路径`）；userAttach 不进状态条。
  * partition 单点：`@shared/logic/chat`（composerChips）；chip 文案单点：AttachmentChip。
  */
-import { composerChips, AttachmentChip } from '@shared/logic/chat';
+import { useEffect, useState } from 'react';
+import { AttachmentChip } from '@shared/logic/chat';
 import { coreT } from '@shared/logic/core-i18n';
 import type { MessageAttachmentDto } from '@shared/ipc-types';
+import { ipcMessagesPartitionChips } from '@/ipc/client';
 
 type AttachmentDraftChipsProps = {
     attachments: readonly MessageAttachmentDto[];
@@ -94,7 +96,16 @@ export function ComposerStatusChips({
     attachments: readonly MessageAttachmentDto[];
     disabled?: boolean;
 }) {
-    const { status } = composerChips.partition(attachments);
+    // partitionChips 端点（spec §2.3）：兼容过滤单源在核心 ChatParts.partition；
+    // IPC 异步回填，回包前先整组渲染（attachments 全量原样，下一帧收敛到 status）。
+    const [status, setStatus] = useState<readonly MessageAttachmentDto[]>(attachments);
+    useEffect(() => {
+        let live = true;
+        void ipcMessagesPartitionChips({ attachments: [...attachments] }).then((r) => {
+            if (live && r.ok && r.data != null) setStatus(r.data.status);
+        });
+        return () => { live = false; };
+    }, [attachments]);
     return (
         <AttachmentDraftChips
             attachments={status}

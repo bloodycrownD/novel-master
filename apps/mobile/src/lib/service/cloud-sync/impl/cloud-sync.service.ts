@@ -1,24 +1,86 @@
 /**
- * 云同步服务实现：绑定 KKV / SKSP / 连接 / 取消注册表的配置读写与 pull / push 编排。
- * 方法面见 `../port/cloud-sync.port.ts`。
+ * 云同步服务实现：配置读写与取消经 `cloudSyncRepo` 仓储行一行转调核心服务；
+ * pull / push 转调 {@link CloudSyncFlow}（平台 IO 端口组装 + 一行转调核心
+ * syncNow）。方法面见 `../port/cloud-sync.port.ts`。
  *
  * @module lib/service/cloud-sync/impl/cloud-sync.service
  */
-import {ABORT_KEY} from '@novel-master/core/model/abort';
-import {createCloudSyncConfigStore} from './cloud-sync-config.service';
-import {createCloudSyncFlow} from './cloud-sync-coordinator';
+import {AppError, Coerce, Result} from '@novel-master/core/common';
+import type {CloudSyncConfig, CloudSyncConfigInput, CloudSyncTestOutcome} from '@novel-master/core/model/cloud-sync';
+import {coreT} from '@/lib/utils/i18n/core';
 import {CloudSyncProgressUi} from '@/lib/logic/cloud-sync/cloud-sync-progress-ui';
-import type {CloudSyncService, CloudSyncServiceDeps} from '../port/cloud-sync.port';
+import {CloudSyncFlow} from './cloud-sync-coordinator';
+import type {CloudSyncServiceDeps} from '../port/cloud-sync.port';
+import type {CloudSyncPullOptions, CloudSyncPullOutcome, CloudSyncPushOptions, Rebootstrap} from '@/lib/model/cloud-sync/cloud-sync-transfer';
+import type {CloudSyncStatusView} from '@/lib/model/cloud-sync/cloud-sync-status-view';
 
-// nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
-export function createCloudSyncService(deps: CloudSyncServiceDeps): CloudSyncService {
-    return {
-        /** 配置读写（KKV / SKSP）：含默认路径前缀与组装 S3 配置。 */
-        config: createCloudSyncConfigStore(deps),
-        /** 进度事件 → UI 文案与阶段进度。 */
-        progressUi: CloudSyncProgressUi,
-        cancel: (): void => deps.abortRegistry.abort(ABORT_KEY.cloudSync('local')),
-        // getStatusView / testConnection / pull / push 是流程工厂的真实实现，直露为服务成员。
-        ...createCloudSyncFlow(deps),
-    };
+/** 云同步服务：核心服务的手机端包装面（配置/取消/连接测试一行转调；pull/push 经流程壳）。 */
+export class CloudSyncService {
+    /** 进度事件 → UI 文案与阶段进度。 */
+    readonly progressUi = CloudSyncProgressUi;
+    /** 默认路径前缀（「未配置时展示值」，与核心 DEFAULT_CLOUD_SYNC_PATH_PREFIX 同一字面量）。 */
+    readonly defaultPathPrefix = 'novel-master/sync/';
+
+    private readonly flow: CloudSyncFlow;
+
+    constructor(private readonly deps: CloudSyncServiceDeps) {
+        this.flow = new CloudSyncFlow(deps);
+    }
+
+    /** 配置全量读写面（核心 config manager）。 */
+    getConfig(): Promise<Result<CloudSyncConfig, AppError>> {
+        return this.deps.cloudSyncRepo.getConfig();
+    }
+
+    /** 保存配置：端上本地化非空预检（用户可见文案不变）后转调核心 saveConfig（UUID 设备号 / 前缀归一 / SKSP 落库；SK 留空且已存 = 沿用已存密钥）。 */
+    async saveConfig(input: CloudSyncConfigInput): Promise<Result<CloudSyncConfig, AppError>> {
+        if (!input.endpoint.trim()) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: coreT({key: 'ui.cloud_sync.endpoint_required'})}));
+        if (!input.bucket.trim()) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: coreT({key: 'ui.cloud_sync.bucket_required'})}));
+        if (!input.accessKeyId.trim()) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: coreT({key: 'ui.cloud_sync.access_key_required'})}));
+        return this.deps.cloudSyncRepo.saveConfig(input);
+    }
+
+    /** 测试 S3 连接（核心探针端口：HeadBucket 或 ListObjectsV2 兜底）。 */
+    testConnection(): Promise<Result<CloudSyncTestOutcome, AppError>> {
+        return this.deps.cloudSyncRepo.testConnection();
+    }
+
+    /** 读取本机状态与云端 rev，供 Profile 展示。已知失败沿 `Result.err` 上行；云端 rev 读不到按缺省 0 收（旧 catch 同路径）。 */
+    async getStatusView(): Promise<Result<CloudSyncStatusView, AppError>> {
+        const config = await this.deps.cloudSyncRepo.getConfig();
+        if (!config.ok) return Result.err(config.error);
+        const value = config.value;
+        const local = {
+            configured: Coerce.nonEmptyText(value.endpoint) != null && Coerce.nonEmptyText(value.bucket) != null && Coerce.nonEmptyText(value.accessKeyId) != null && value.hasSecretKey && Coerce.nonEmptyText(value.deviceId) != null,
+            deviceId: value.deviceId,
+            lastSyncedRev: value.lastSyncedRev,
+            lastPullAt: value.lastPullAt || undefined,
+            lastPushAt: value.lastPushAt || undefined,
+            lastPullResult: value.lastPullResult || undefined,
+            lastPushResult: value.lastPushResult || undefined,
+        };
+        if (!local.configured) {
+            return Result.ok({...local, remoteRev: 0, suggestPull: false});
+        }
+        try {
+            const remote = await this.deps.cloudSyncRepo.readRemoteRev();
+            const remoteRev = remote.ok ? remote.value : 0;
+            return Result.ok({...local, remoteRev, suggestPull: remoteRev > local.lastSyncedRev});
+        } catch {
+            return Result.ok({...local, remoteRev: 0, suggestPull: false});
+        }
+    }
+
+    /** 取消在途同步任务（核心 cancelSync 中止 `ABORT_KEY.cloudSync('local')` 登记的作用域，键空间不变）。 */
+    cancel(): void {
+        this.deps.cloudSyncRepo.cancelSync('local');
+    }
+
+    pull(onRebootstrap: Rebootstrap, options?: CloudSyncPullOptions): Promise<Result<CloudSyncPullOutcome, AppError>> {
+        return this.flow.pull(onRebootstrap, options);
+    }
+
+    push(options?: CloudSyncPushOptions): Promise<Result<{rev: number}, AppError>> {
+        return this.flow.push(options);
+    }
 }

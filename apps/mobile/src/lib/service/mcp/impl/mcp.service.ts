@@ -1,8 +1,10 @@
 /**
- * MCP 设置域服务实现：core 的 MCP 切片与 SKSP 经手机端窄口露出（成员名保留、类型换
- * McpRuntimeHandle / BearerSecretHandle，工厂体内闭包薄委托），OAuth（发起 / 授权
- * 状态 / deep link 监听）的依赖绑定住实现里不进页面。方法面与随迁类型见
- * `../port/mcp.port.ts`。
+ * MCP 设置域服务实现：core MCP 组合工厂接缝经手机端服务薄壳重组（R13 mobile
+ * 切片映射：CRUD 与镜像读口逐方法转调 mcpConfigRepo 的 core McpConfigService，
+ * connect / 连接窄口走 seams 的 connectionManager，写路径 Result 业务失败转
+ * throw 由设置页 try/catch 收口），bearer 密钥三成员经 mcpConfigRepo 落 core
+ * 密钥面。OAuth（发起 / 授权状态 / deep link 监听）的依赖绑定住实现里不进页面。
+ * 方法面与随迁类型见 `../port/mcp.port.ts`。
  *
  * MCP OAuth deep link 回调（spec mcp-support Step 13 / §八）。
  *
@@ -21,11 +23,10 @@
  */
 import {Linking} from 'react-native';
 import {AppError, Result} from '@novel-master/core/common';
-import {DefaultMcpConfigService} from '@novel-master/core/service/mcp';
 import {AppToast} from '@/lib/app-toast';
 import {settingsTranslator} from '@/lib/utils/i18n/settings';
 import {coreT} from '@/lib/utils/i18n/core';
-import type {BearerSecretHandle, McpRuntimeHandle, McpService, McpServiceDeps} from '../port/mcp.port';
+import type {McpService, McpServiceDeps, McpRuntimeHandle} from '../port/mcp.port';
 
 /** 移动端固定 redirectUrl（spec §八；AndroidManifest intent-filter 与 core DCR 的 redirect_uris 同值）。 */
 const MCP_OAUTH_REDIRECT_URL = 'nm://oauth/callback';
@@ -33,11 +34,124 @@ const MCP_OAUTH_REDIRECT_URL = 'nm://oauth/callback';
 /** 待回调的 serverId（进程内单例；undefined = 无进行中的授权）。 */
 const pendingAuthorization = {serverId: undefined as string | undefined};
 
-// nm-style: keep-public — 域私有 OAuth 编排的唯一出口（域服务构造成员消费，单生产调用点不是内联候选：内联会把整条 deep link 链路并进域装配文件）
-// nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
-export function createMcpService(deps: McpServiceDeps): McpService {
+export class McpServiceImpl implements McpService {
+    private readonly deps: McpServiceDeps;
+    readonly mcp: McpRuntimeHandle;
+    readonly config: McpService['config'];
+    readonly oauth: McpService['oauth'];
+
+    constructor(deps: McpServiceDeps) {
+        this.deps = deps;
+        this.mcp = {
+            reload: () => this.deps.mcpConfigRepo.reload(),
+            servers: () => this.deps.mcpConfigRepo.listServersSync(),
+            save: async config => {
+                const written = await this.deps.mcpConfigRepo.save(config);
+                // nm-throw: keep — 本项目约定（写路径口径，见文件头）：core 服务的 Result 业务失败转 throw，
+                // 依赖方是 src/screens/mcp 两个设置页写路径的 try/catch 收口（MCP SDK 不感知）
+                if (!written.ok) throw written.error;
+            },
+            create: async config => {
+                const written = await this.deps.mcpConfigRepo.create(config);
+                // nm-throw: keep — 同上
+                if (!written.ok) throw written.error;
+            },
+            rename: async (serverId, config, afterRename) => {
+                const renamed = await this.deps.mcpConfigRepo.renameServer(serverId, config, afterRename);
+                // nm-throw: keep — 同上
+                if (!renamed.ok) throw renamed.error;
+            },
+            setEnabled: async (serverId, enabled) => {
+                const config = this.deps.mcpConfigRepo.listServersSync().find(candidate => candidate.id === serverId);
+                if (config == null) {
+                    return;
+                }
+                const written = await this.deps.mcpConfigRepo.save({...config, enabled});
+                // nm-throw: keep — 同上
+                if (!written.ok) throw written.error;
+            },
+            connect: serverId => this.deps.mcpConfig.connectionManager.connect(serverId),
+            remove: async serverId => {
+                const removed = await this.deps.mcpConfigRepo.remove(serverId);
+                // nm-throw: keep — 同上
+                if (!removed.ok) throw removed.error;
+            },
+            disabledTools: serverId => this.deps.mcpConfigRepo.disabledToolsSync(serverId),
+            setToolDisabled: async (serverId, toolName, disabled) => {
+                const written = await this.deps.mcpConfigRepo.setToolDisabled(serverId, toolName, disabled);
+                // nm-throw: keep — 同上
+                if (!written.ok) throw written.error;
+            },
+            connectionManager: {
+                serverTools: serverId => this.deps.mcpConfig.connectionManager.serverTools(serverId),
+                serverStatuses: () => this.deps.mcpConfig.connectionManager.serverStatuses(),
+                connectUnconnected: () => this.deps.mcpConfig.connectionManager.connectUnconnected(),
+            },
+        };
+        this.config = {
+            isValidId: id => this.deps.mcpConfigRepo.isValidId(id),
+            normalizeServerConfig: input => this.deps.mcpConfigRepo.normalizeServerConfig(input),
+            buildSecretRef: (kind, serverId) => this.deps.mcpConfigRepo.buildSecretRef(kind, serverId),
+        };
+        this.oauth = {
+            /**
+         * 发起授权：core start → 系统浏览器；openURL 失败（无浏览器 / scheme 被拦）
+         * 回收 pending 登记并以 Result.err 上行，UI 边界收口 toast。
+         */
+            start: async (serverId: string): Promise<Result<void, AppError>> => {
+                const started = await this.deps.mcpConfig.oauth.start(serverId, MCP_OAUTH_REDIRECT_URL);
+                if (!started.ok) {
+                    return Result.err(started.error);
+                }
+                pendingAuthorization.serverId = serverId;
+                try {
+                    await Linking.openURL(started.value.authorizeUrl);
+                } catch (cause) {
+                    pendingAuthorization.serverId = undefined;
+                    const reason = cause instanceof Error ? cause.message : String(cause);
+                    return Result.err(new AppError('INFRA_UNEXPECTED_ERROR', {descriptor: {key: 'error.infra.open_browser_failed', params: {reason}}, detail: coreT({key: 'error.infra.open_browser_failed', params: {reason}})}));
+                }
+                return Result.ok(undefined);
+            },
+
+            /**
+         * 挂全局 deep link 监听（runtime 就绪后调用一次；返回解绑函数）。冷启动
+         * getInitialURL 兜进程被回收后的回跳；运行中回调走 addEventListener。
+         */
+            listen: (): (() => void) => {
+                void Linking.getInitialURL()
+                    .then(url => {
+                        if (url != null) {
+                            return this.handleCallbackUrl(url);
+                        }
+                        return undefined;
+                    })
+                    .catch(() => undefined);
+                const subscription = Linking.addEventListener('url', event => {
+                    void this.handleCallbackUrl(event.url);
+                });
+                return () => subscription.remove();
+            },
+
+            /** OAuth 授权状态：SKSP `mcp/{id}/oauth` 单键 JSON 的 `tokens` 键判定（持久化契约字段 T-M22），经 mcpConfigRepo 一行转调 core。 */
+            authorized: (serverId: string): Promise<boolean> => this.deps.mcpConfigRepo.authorized(serverId),
+        };
+    }
+
+    hasBearerKey(serverId: string): Promise<boolean> {
+        return this.deps.mcpConfigRepo.hasBearerKey(serverId);
+    }
+
+    setBearerKey(serverId: string, key: string): Promise<void> {
+        return this.deps.mcpConfigRepo.setBearerKey(serverId, key);
+    }
+
+    clearBearerKey(serverId: string): Promise<void> {
+        return this.deps.mcpConfigRepo.clearBearerKey(serverId);
+    }
+
     /** 处理一条回调 URL：解析 → 透传 handleCallback → toast + 失效连接缓存。 */
-    const handleCallbackUrl = async (url: string): Promise<void> => {
+    private async handleCallbackUrl(url: string): Promise<void> {
         // 精确 scheme + host + path（AndroidManifest 注册面同口径），其它 deep link 一律忽略。
         if (url !== MCP_OAUTH_REDIRECT_URL && !url.startsWith(`${MCP_OAUTH_REDIRECT_URL}?`)) {
             return;
@@ -64,110 +178,15 @@ export function createMcpService(deps: McpServiceDeps): McpService {
                 // 编码异常的键值跳过（回调形态不受控）
             }
         }
-        const result = await deps.coreMcp.oauth.handleCallback(serverId, {code: table.code, state: table.state, error: table.error});
+        const result = await this.deps.mcpConfig.oauth.handleCallback(serverId, {code: table.code, state: table.state, error: table.error});
         if (!result.ok) {
             AppToast.show(settingsTranslator({key: 'settings.mcp.toast.oauth_callback_failed.mobile', params: {reason: result.error.message}}), 'error');
             return;
         }
         // 授权成功后旧连接可能还挂着过期令牌：显式动作作废缓存并立即重连（不等连接
         // 结果，连接失败经配置页状态呈现），与桌面端同口径。
-        deps.coreMcp.connectionManager.invalidate(serverId);
-        void deps.coreMcp.connectionManager.connect(serverId).catch(() => undefined);
+        this.deps.mcpConfig.connectionManager.invalidate(serverId);
+        void this.deps.mcpConfig.connectionManager.connect(serverId).catch(() => undefined);
         AppToast.show(settingsTranslator({key: 'settings.mcp.toast.oauth_callback_ok'}), 'success');
-    };
-
-    const mcp: McpRuntimeHandle = {
-        reload: () => deps.coreMcp.reload(),
-        servers: () => deps.coreMcp.servers(),
-        save: config => deps.coreMcp.save(config),
-        create: config => deps.coreMcp.create(config),
-        rename: (serverId, config, afterRename) => deps.coreMcp.rename(serverId, config, afterRename),
-        setEnabled: (serverId, enabled) => deps.coreMcp.setEnabled(serverId, enabled),
-        connect: serverId => deps.coreMcp.connect(serverId),
-        remove: serverId => deps.coreMcp.remove(serverId),
-        disabledTools: serverId => deps.coreMcp.disabledTools(serverId),
-        setToolDisabled: (serverId, toolName, disabled) => deps.coreMcp.setToolDisabled(serverId, toolName, disabled),
-        connectionManager: {
-            serverTools: serverId => deps.coreMcp.connectionManager.serverTools(serverId),
-            serverStatuses: () => deps.coreMcp.connectionManager.serverStatuses(),
-            connectUnconnected: () => deps.coreMcp.connectionManager.connectUnconnected(),
-        },
-    };
-    const secretStore: BearerSecretHandle = {
-        has: ref => deps.secretStore.has(ref),
-        set: (ref, plain) => deps.secretStore.set(ref, plain),
-        delete: ref => deps.secretStore.delete(ref),
-    };
-
-    return {
-        mcp,
-        secretStore,
-        config: {
-            isValidId: id => DefaultMcpConfigService.isValidId(id),
-            normalizeServerConfig: input => DefaultMcpConfigService.normalizeServerConfig(input),
-            buildSecretRef: (kind, serverId) => DefaultMcpConfigService.buildSecretRef(kind, serverId),
-        },
-        oauth: {
-        /**
-     * 发起授权：core start → 系统浏览器；openURL 失败（无浏览器 / scheme 被拦）
-     * 回收 pending 登记并以 Result.err 上行，UI 边界收口 toast。
-     */
-        start: async (serverId: string): Promise<Result<void, AppError>> => {
-            const started = await deps.coreMcp.oauth.start(serverId, MCP_OAUTH_REDIRECT_URL);
-            if (!started.ok) {
-                return Result.err(started.error);
-            }
-            pendingAuthorization.serverId = serverId;
-            try {
-                await Linking.openURL(started.value.authorizeUrl);
-            } catch (cause) {
-                pendingAuthorization.serverId = undefined;
-                const reason = cause instanceof Error ? cause.message : String(cause);
-                return Result.err(new AppError('INFRA_UNEXPECTED_ERROR', {descriptor: {key: 'error.infra.open_browser_failed', params: {reason}}, detail: coreT({key: 'error.infra.open_browser_failed', params: {reason}})}));
-            }
-            return Result.ok(undefined);
-        },
-
-        /**
-     * 挂全局 deep link 监听（runtime 就绪后调用一次；返回解绑函数）。冷启动
-     * getInitialURL 兜进程被回收后的回跳；运行中回调走 addEventListener。
-     */
-        listen: (): (() => void) => {
-            void Linking.getInitialURL()
-                .then(url => {
-                    if (url != null) {
-                        return handleCallbackUrl(url);
-                    }
-                    return undefined;
-                })
-                .catch(() => undefined);
-            const subscription = Linking.addEventListener('url', event => {
-                void handleCallbackUrl(event.url);
-            });
-            return () => subscription.remove();
-        },
-
-        /**
-     * OAuth 授权状态：SKSP `mcp/{id}/oauth` 单键 JSON 里存在 `tokens` 键即视为
-     * 已授权（core McpOAuthProvider 的持久化契约字段，跨实例读回行为 T-M22 锁定）。
-     */
-        // nm-style: keep-public — 判定要解 SKSP 单键 JSON 的持久化形状，唯一调用方是详情页；内联等于让页面自己解存储格式
-        authorized: async (serverId: string): Promise<boolean> => {
-            const raw = await deps.secretStore.get(DefaultMcpConfigService.buildSecretRef('oauth', serverId));
-            if (raw == null) {
-                return false;
-            }
-            try {
-                const parsed: unknown = JSON.parse(raw);
-                if (parsed == null || typeof parsed !== 'object') {
-                    return false;
-                }
-                const record = parsed as Record<string, unknown>;
-                return record.tokens != null;
-            } catch {
-                return false;
-            }
-        },
-        },
-    };
+    }
 }

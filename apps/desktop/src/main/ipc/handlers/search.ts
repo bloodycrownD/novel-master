@@ -14,7 +14,9 @@ import type {
     SearchClearEngineKeyRequest,
     SearchConfigDto,
     SearchCreateCustomEngineRequest,
+    SearchCurlImportResultDto,
     SearchDeleteCustomEngineRequest,
+    SearchParseCurlImportRequest,
     SearchResetPresetOverrideRequest,
     SearchSaveEngineKeyRequest,
     SearchSetEnabledRequest,
@@ -23,6 +25,7 @@ import type {
     SearchUpdateCustomEngineRequest,
     SearchUpdatePresetOverrideRequest,
 } from "../../../../shared/ipc-types.js";
+import { SearchParts } from "@novel-master/core/service/search";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { FormatIpcError } from "../ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
@@ -158,6 +161,21 @@ export const Search = {
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
             return IpcResults.from(await rt.searchConfig.resetPresetOverride(req.engineId));
+        } catch (err) {
+            return { ok: false, error: FormatIpcError.format(err) };
+        }
+    },
+
+    /**
+   * curl 导入解析（service-rules §一表 19）：一行转调 core 无状态单例
+   * `SearchParts.parseCurlImport`（不走 runtime——纯解析，不写 KKV / SKSP）。
+   * 解析失败是合法结局：错误载荷内联 data（同 sort-rule match 先例），不升格 IPC 错误。
+   */
+    async parseCurlImport(req: SearchParseCurlImportRequest): Promise<IpcResult<SearchCurlImportResultDto>> {
+        try {
+            const parsed = SearchParts.parseCurlImport(req.text);
+            if (parsed.ok) return { ok: true, data: { ok: true, draft: parsed.value } };
+            return { ok: true, data: { ok: false, error: parsed.error } };
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }

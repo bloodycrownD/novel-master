@@ -1,9 +1,12 @@
 /**
  * 搜索配置域服务端口：core SearchConfigStore 的手机端窄口方法面——方法名与核心包 store
- * 完全同名（两屏 12 处调用点零改动）。实现住 `impl/search.service.ts`（搜索是唯一在
- * service-factory 里换构造调用的域：`runtime.searchConfig` 直通 → 本工厂）。
+ * 完全同名（两屏 12 处调用点零改动）。引擎模板域校验原是屏对 core SearchParts 零件
+ * 单例的直引（§3.3），现收进本行 `validateTemplate` 转调成员（成员名逐字保留）。
+ * 实现住 `impl/search.service.ts`（搜索是唯一在 service-factory 里换构造调用的域：
+ * `runtime.searchConfig` 直通 → 本工厂）。
  */
 import type {CustomEngineDef, SearchConfigPublic, SearchConfigStore, SearchEngineTemplate} from '@novel-master/core/model/search';
+import type {SearchPartsService} from '@novel-master/core/service/search';
 import type {AppError, Result} from '@novel-master/core/common';
 
 /** 新建自定义引擎入参：核心包 CreateCustomEngineInput 的字段镜像（主入口不占公开面、子路径不暴露，按原字段形状内联）。 */
@@ -22,11 +25,16 @@ export interface UpdateCustomEngineInput {
 }
 
 /** 保存路径域校验的失败载荷：核心包 SearchConfigSaveError 同形（TOOL_SEARCH 两 key 的并集）。 */
-type SearchConfigSaveError = AppError<'TOOL_SEARCH_INVALID_ARGUMENT'> | AppError<'TOOL_SEARCH_TEMPLATE_INVALID'>;
+export type SearchConfigSaveError = AppError<'TOOL_SEARCH_INVALID_ARGUMENT'> | AppError<'TOOL_SEARCH_TEMPLATE_INVALID'>;
+
+/** 模板域校验的失败载荷：核心包 SearchTemplateValidationError 同形（AppError<'TOOL_SEARCH_TEMPLATE_INVALID'>）。 */
+export type SearchTemplateValidationError = AppError<'TOOL_SEARCH_TEMPLATE_INVALID'>;
 
 /** 搜索配置的手机端窄口：核心包 store 同名方法并集（列表 / 详情两屏调用点镜像）。 */
 export interface SearchService {
     readConfig(): Promise<Result<SearchConfigPublic, AppError>>;
+    /** 引擎模板域校验（§3.3 界面直引改道）：核心零件一行转调，成员名逐字保留。 */
+    validateTemplate(raw: unknown): Result<SearchEngineTemplate, SearchTemplateValidationError>;
     setEnabled(engineId: string, on: boolean): Promise<Result<void, AppError>>;
     saveEngineKey(engineId: string, apiKey: string): Promise<Result<void, AppError>>;
     clearEngineKey(engineId: string): Promise<Result<void, AppError>>;
@@ -41,4 +49,6 @@ export interface SearchService {
 /** 登记行 search 的依赖：成员名 = 登记表条目名（spec §2.2），方法体经 deps.searchConfig 懒解析现取。 */
 export interface SearchServiceDeps {
     readonly searchConfig: SearchConfigStore;
+    /** 引擎编辑零件单例（registry 行体直供核心值，runtime 契约不扩字段——装配通道先例见 registry 构造期绑定行注释）。 */
+    readonly coreSearchParts: SearchPartsService;
 }

@@ -5,16 +5,13 @@ import type {Result} from '@novel-master/core/common';
 import {AppError} from '@novel-master/core/common';
 import {useCallback, useRef} from 'react';
 import Clipboard from '@react-native-clipboard/clipboard';
-import {RollbackConfirmView} from '@novel-master/core/common';
 import {type ChatMessageData} from '@novel-master/core/model/chat';
-import {ChatParts} from '@novel-master/core/service/chat';
 
 import {FormatError} from '@/lib/errors/format-error';
 import {chatTranslator} from '@/lib/utils/i18n/chat';
 import {coreT} from '@/lib/utils/i18n/core';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
-import {MessageEdit} from '@/lib/logic/chat/message-edit';
 
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {Services} from '@/lib/service/registry';
@@ -207,16 +204,15 @@ export function useChatTabMessageActions({
             }
 
             // mode 与锚点角色一一对应（与 desktop applyUndoAnnotateRestore 的 anchorRole 对齐）：
-            // - undo_send ↔ user 锚点：保留未发送草稿，在下方 applyComposerRestore 里从附件反投影
-            // - rewind ↔ assistant 锚点：tail 里没有 user 消息，清空全部批注草稿（含未发送）
-            const mode = ChatParts.isUndoSendEligible(target) ? 'undo_send' : 'rewind';
-            const restoreText = MessageEdit.editableTextFromMessage(target);
-            // 删消息前 snapshot：undo_send 成功后仅解析批注（rewind / undo_send 均清空 ops store）
-            const attachmentsSnapshot = mode === 'undo_send' ? target.attachments ?? [] : null;
+            // - undo_send ↔ user 锚点：保留未发送草稿，正文反投影在下方 applyComposerRestore；
+            //   锚点附件的批注恢复由核心 rollbackWithDraft 在事务链内完成（R20 两端一份）
+            // - rewind ↔ assistant 锚点：tail 里没有 user 消息，核心清空全部批注草稿（含未发送）
+            const mode = Services.get('chat').isUndoSendEligible(target) ? 'undo_send' : 'rewind';
+            const restoreText = Services.get('chat').editableText(target);
 
             const applyComposerRestore = async () => {
                 // Bug3：批注消息（restoreText 为 null）也要走反投影——拿掉 restoreText == null，
-                // 仅在正文非空时才写 draft，批注反投影独立执行。
+                // 仅在正文非空时才写 draft，批注反投影（核心 rollbackWithDraft）独立执行。
                 if (mode !== 'undo_send') {
                     return;
                 }
@@ -228,17 +224,11 @@ export function useChatTabMessageActions({
                     const restoreDraft = {text: restoreText, attachments: []};
                     Services.get('chatSessionsApi').writeComposerState(sessionId, restoreDraft);
                 }
-                // 顺序：正文 → parseAnnotate → project + ∪ annotate（不映回 user_ops）
-                if (attachmentsSnapshot != null) {
-                    const restoredAnnotate = ChatParts.decodeAnnotateDrafts(attachmentsSnapshot);
-                    for (const draft of restoredAnnotate) {
-                        Services.get('annotateDraft').add(sessionId, draft);
-                    }
-                }
                 const status = await Services.get('projectComposerStatus').forSession(sessionId);
                 ChatComposerDraft.applyComposerStatusAttachmentsReplace({
                     sessionId,
                     attachments: status,
+                    annotateDraft: Services.get('annotateDraft'),
                 });
                 setDraftRestoreToken(t => t + 1);
             };
@@ -250,7 +240,7 @@ export function useChatTabMessageActions({
                 const onRollbackFailure = (error: unknown): void => {
                     if (!options?.skipVfsReconcile && !options?.revisionHeadBackfill && Services.get('messageRollback').isRevisionBackfillRequired(error)) {
                         const missingPaths = Services.get('messageRollback').readRevisionBackfillMissingPaths(error);
-                        void AppConfirm.confirm({title: coreT({key: "ui.chat.snapshot_missing"}), message: chatTranslator(RollbackConfirmView.descriptor(mode, 'backfill', {missingPaths})), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.chat.rollback_continue"}), danger: true}}).then(picked => {
+                        void AppConfirm.confirm({title: coreT({key: "ui.chat.snapshot_missing"}), message: chatTranslator(Services.get('chat').descriptor(mode, 'backfill', {missingPaths})), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.chat.rollback_continue"}), danger: true}}).then(picked => {
                             if (picked !== 'confirm') {
                                 return;
                             }
@@ -264,7 +254,7 @@ export function useChatTabMessageActions({
                     }
                     if (!options?.skipVfsReconcile && Services.get('messageRollback').isVfsDegradable(error)) {
                         const errorMessage = FormatError.format(error);
-                        const confirmMessage = chatTranslator(RollbackConfirmView.descriptor(mode, 'degraded'));
+                        const confirmMessage = chatTranslator(Services.get('chat').descriptor(mode, 'degraded'));
                         void AppConfirm.confirm({title: coreT({key: "ui.chat.workspace_restore_fail_title"}), message: `${errorMessage}\n\n${confirmMessage}`, cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.chat.rollback_degraded_title"}), danger: true}}).then(picked => {
                             if (picked !== 'confirm') {
                                 return;
@@ -285,21 +275,16 @@ export function useChatTabMessageActions({
                     // 生产 no-op）。core 事务内部子步由 runtime 注入的 probe 同轴输出。
                     resetRollbackTiming();
                     rollbackTimingLog('core rollback begin');
-                    const rollbackResult = await Services.get('messageRollback').rollback({projectId, sessionId}, targetMessageId, options);
+                    // R20 两端一份：回滚事务 + 按锚点角色处理批注草稿（rewind 清空 /
+                    // undo_send 从锚点附件恢复）都在核心 rollbackWithDraft 内完成，失败时
+                    // 草稿一律不动；端上只留投影恢复（applyComposerRestore）与状态条刷新。
+                    const rollbackResult = await Services.get('sessions').rollbackWithDraft({projectId, sessionId, messageId: targetMessageId, mode: mode === 'undo_send' ? 'undo-send' : 'rewind', options});
                     // 已知失败沿 Result 分流（错误通道迁移四期）：不再还原异常通道。
                     if (!rollbackResult.ok) {
                         onRollbackFailure(rollbackResult.error);
                         return;
                     }
                     rollbackTimingLog('core rollback done');
-                    // assistant 锚点（rewind）：tail 里无 user 消息，没有 attach 可反投影，
-                    // 批注草稿应清空——与 user 锚点（undo_send）的反投影语义对称。
-                    // user 锚点（undo_send）的反投影在下方 applyComposerRestore 里处理：
-                    // 不清空 store，只把 parseAnnotateDraftsFromAttachments 的结果 add 进去，
-                    // 未发送草稿原样保留。
-                    if (mode === 'rewind') {
-                        Services.get('annotateDraft').clear(sessionId);
-                    }
                     // DB 截断事务已提交成功，后续刷新链（流式显示重置、tail
                     // reload、composer 恢复、toast）不允许被 composer 状态刷新
                     // 失败阻断——失败只记日志，列表照常刷新。
@@ -336,7 +321,7 @@ export function useChatTabMessageActions({
                 }
             };
 
-            void AppConfirm.confirm({title: coreT({key: "ui.chat.rollback_confirm_title"}), message: chatTranslator(RollbackConfirmView.descriptor(mode, 'primary')), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.transcript.menu.rollback"}), danger: true}}).then(picked => {
+            void AppConfirm.confirm({title: coreT({key: "ui.chat.rollback_confirm_title"}), message: chatTranslator(Services.get('chat').descriptor(mode, 'primary')), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.transcript.menu.rollback"}), danger: true}}).then(picked => {
                 if (picked !== 'confirm') {
                     return;
                 }
@@ -393,7 +378,7 @@ export function useChatTabMessageActions({
     const handleMessageMenuAction = useCallback(
         (target: ChatMessageData, action: string) => {
             if (action === 'edit') {
-                const initial = MessageEdit.editableTextFromMessage(target);
+                const initial = Services.get('chat').editableText(target);
                 if (initial == null) {
                     showToast(ToastMessage.toast(coreT({key: "ui.common.cannot_edit"}), coreT({key: "ui.chat.message_no_editable_text"})));
                     return;
@@ -404,7 +389,7 @@ export function useChatTabMessageActions({
                     initialText: initial,
                 });
             } else if (action === 'copy') {
-                const text = MessageEdit.editableTextFromMessage(target);
+                const text = Services.get('chat').editableText(target);
                 if (text == null) {
                     showToast(ToastMessage.toast(coreT({key: "ui.common.cannot_copy"}), coreT({key: "ui.chat.message_no_copyable_text"})));
                     return;
@@ -435,7 +420,14 @@ export function useChatTabMessageActions({
                 return;
             }
             try {
-                await Services.get('chatMessages').updateContent(messageId, MessageEdit.applyTextEditToMessage(original, trimmed));
+                // R18：合并规则（替换进首个 text 块、非文本块保序）收核心 ChatParts.applyTextEdit，
+                // Result 通道就地拆包（已知失败与旧 catch 终端一致：save_failed toast）。
+                const edited = Services.get('chat').applyTextEdit(original, trimmed);
+                if (!edited.ok) {
+                    showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), edited.error), {kind: 'error'});
+                    return;
+                }
+                await Services.get('chatMessages').updateContent(messageId, edited.value.content);
                 await reloadMessages(true);
             } catch (error) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), error), {kind: 'error'});

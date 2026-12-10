@@ -2,7 +2,7 @@
  * AgentEditorForm 的状态容器（comp-rest/C-3 拆分）：
  * - 原先 20 个表单字段 useState 收敛为单个 form state 对象，
  *   formSnapshotJson 直接收这个对象，不再逐字段拼入参；
- * - providers/savedModels 装载、保存基线（savedBaseline）、加载与损坏配置
+ * - providers 装载、模型选择行（核心 modelPickerRows）装载、保存基线（savedBaseline）、加载与损坏配置
  *   状态、persist/dynamic 块级编辑操作都在这里；
  * - 组件层只保留确认弹窗/导航/toast 编排与渲染。
  * 行为零变化：dirty 仍为渲染期同步派生（savedBaseline vs snapshot）。
@@ -16,14 +16,12 @@ import {AgentEditorState} from '@/lib/logic/agents/agent-editor-state';
 import type {AgentEditorFormInput} from '@/lib/model/agents/agent-editor-form';
 import {AgentToolCatalog} from '@/lib/logic/agents/agent-tool-catalog';
 import type {StoredConfigInvalidCode} from '@novel-master/core/service/agent';
-import {SavedModelDisplayName} from '@novel-master/core/model/provider';
+import type {ModelPickerRow} from '@novel-master/core/service/provider';
 import {type AppError, Result, AgentDefinitionWire, BuiltinToolProbe} from '@novel-master/core/common';
 
 import type {AgentsService} from '@/lib/service/agents';
+import {Services} from '@/lib/service/registry';
 import {coreT} from '@/lib/utils/i18n/core';
-
-/** savedList Ok 分支返回数组的元素类型（扁平化后「专属模型」下拉的数据源）。 */
-type SavedModelEntry = Extract<Awaited<ReturnType<AgentsService['providerModels']['selectableList']>>, {ok: true}>['value'][number];
 
 /**
  * 「原绑定模型当前不可用」置顶占位项的 option value（照桌面
@@ -104,7 +102,7 @@ export const AgentEditorFormState = {
             name: def.name,
             mode: def.mode ?? 'all',
             maxSteps: String(def.runtime?.maxSteps ?? 20),
-            // 模型三件套先按 wire 简单回填；loadAgent 路径在 savedModels 装载后
+            // 模型三件套先按 wire 简单回填；loadAgent 路径在模型行装载后
             // 会再精确覆盖（providerId 需查表），只读路径则不 pin（false/''）。
             modelEnabled: Boolean(def.model),
             providerId: '',
@@ -158,7 +156,8 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
         setForm(next);
     }, []);
     const [providers, setProviders] = useState<SavedProviderOption[]>([]);
-    const [savedModels, setSavedModels] = useState<SavedModelEntry[]>([]);
+    /** 「专属模型」下拉的行（核心 modelPickerRows 单点拼装：label/subtitle/排序，R19）。 */
+    const [pickerRows, setPickerRows] = useState<ModelPickerRow[]>([]);
     const [savedBaseline, setSavedBaseline] = useState<string | null>(null);
     /** def.model 有值但不在可选列表（已关闭 / 已不存在 / 列表加载失败）时的原绑定信息；null = 无 unresolved。 */
     const [unresolvedModel, setUnresolvedModel] = useState<{rawId: string; label: string; help: string} | null>(null);
@@ -245,45 +244,39 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
         return Result.ok(list);
     }, [agents]);
 
-    // 扁平化：聚合所有服务商下的可选模型（selectableList 仅启用），供「专属模型」
-    // 下拉直接选。替代旧的「服务商二级联动」UI——模型 label 已含服务商前缀，无需单独选服务商。
+    // 扁平化：行拼装（可选列表仅启用 + 同名查重 subtitle + label + 排序）经 providers 服务
+    // 走核心 modelPickerRows 单点（R19，替代旧的逐服务商 selectableList 聚合拼行），「专属模型」
+    // 下拉直接映射行；原绑定的 providerId 查表另经 getSavedById（fillForm / commitModelSelect）。
+    // 已知失败沿 Result 接力（错误通道迁移四期）：与旧解包抛错同口径（收口在 loadAgentImpl 的 !ok 分支）。
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
-    const loadAllSavedModels = useCallback(async (): Promise<Result<SavedModelEntry[], AppError>> => {
-        const loaded = await agents.providers.list();
-        if (!loaded.ok) return Result.err(loaded.error);
-        const list = loaded.value;
-        const lists = list.map(p => agents.providerModels.selectableList(p.id));
-        const all = await Promise.all(lists);
-        // 已知失败沿 Result 接力（错误通道迁移四期）：首个失败服务商即短路，
-        // 与旧解包抛错同口径（收口在 loadAgentImpl 的 !ok 分支）。
-        const flat: SavedModelEntry[] = [];
-        for (const r of all) {
-            if (!r.ok) return Result.err(r.error);
-            flat.push(...r.value);
-        }
-        setSavedModels(flat);
-        return Result.ok(flat);
-    }, [agents]);
+    const loadAllSavedModels = useCallback(async (): Promise<Result<ModelPickerRow[], AppError>> => {
+        const picker = await Services.get('providers').providerModels.modelPickerRows({});
+        if (!picker.ok) return Result.err(picker.error);
+        setPickerRows(picker.value.rows);
+        return Result.ok(picker.value.rows);
+    }, []);
 
     // nm-style: keep-local — 回调承载定义 → 表单/基线映射的状态链，内联回 useCallback 会让调用参数跨行
     const fillForm = async (def: AgentDefinition): Promise<Result<void, AppError>> => {
         // 字段映射与只读直填同源（formStateFromDefinition）；模型三件套
-        // 在下方 savedModels 装载后精确覆盖（providerId 依赖查表）。
+        // 在下方模型行装载后精确覆盖（providerId 依赖查表）。
         const promptForm = AgentEditorState.definitionToForm(def);
         const toolsWire = AgentToolCatalog.toolsSelectionFromDefinition(def);
         applyForm({...formRef.current, ...AgentEditorFormState.formStateFromDefinition(def)});
-        // 扁平化：一次性加载全服务商可选模型（仅启用），下拉直接选模型，不再二级联动。
+        // 扁平化：一次性加载全服务商可选模型行（仅启用），下拉直接选模型，不再二级联动。
         await loadProviders();
-        const allModels = await loadAllSavedModels();
+        const allRows = await loadAllSavedModels();
         const modelEnabledWire = Boolean(def.model);
         let baselineProviderId = '';
         let baselineSavedModelId = '';
         let unresolved: {rawId: string; label: string; help: string} | null = null;
         if (modelEnabledWire && def.model) {
-            const saved = allModels.ok ? allModels.value.find(m => m.id === def.model) : undefined;
-            if (saved) {
-                baselineProviderId = saved.providerId;
+            const bound = allRows.ok ? allRows.value.find(r => r.savedModelId === def.model) : undefined;
+            if (bound) {
                 baselineSavedModelId = def.model;
+                // 行不带 providerId，提交 wire 需要：单点查实体补齐（正常路径必然命中，与旧行为同值）。
+                const saved = await Services.get('providers').providerModels.getSavedById(def.model);
+                if (saved.ok && saved.value != null) baselineProviderId = saved.value.providerId;
             } else {
                 // 原绑定不在可选列表（已关闭 / 已不存在 / 列表加载失败）：基线与表单都
                 // 保留原 id，不当成「未绑定」清掉（对齐桌面 unresolved 机制）；展示层
@@ -319,7 +312,7 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
         });
         // 列表加载失败 ≠ 无绑定：基线仍按 def.model 落，错误沿返回值上报（裁定 C）。
         setSavedBaseline(baseline);
-        if (!allModels.ok) return Result.err(allModels.error);
+        if (!allRows.ok) return Result.err(allRows.error);
         return Result.ok(undefined);
     };
     const populateFormFromDefinition = useCallback(fillForm, [loadProviders, loadAllSavedModels]);
@@ -366,7 +359,7 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
     // 编辑态即选即存（commitOptimistic：乐观并入，失败回滚）；失败沿 Result 交行组件 toast。
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
     const commitModelSelect = useCallback(
-        (id: string): Promise<Result<void, Error>> => {
+        async (id: string): Promise<Result<void, Error>> => {
             setModelTouchedByUser(true);
             const previous = formRef.current;
             let nextForm: AgentEditorFormState;
@@ -378,49 +371,30 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
                 // savedModelId 保持原 id，提交原样落回（照桌面哨兵语义）。
                 nextForm = {...previous, modelEnabled: true};
             } else {
-                const selected = savedModels.find(m => m.id === id);
-                nextForm = {...previous, modelEnabled: true, savedModelId: id, providerId: selected?.providerId ?? ''};
+                // options 行来自核心 pickerRows（仅启用）；providerId 提交 wire 需要，查实体补齐，
+                // 查不到（列表过期等）与旧「列表里找不到」同口径落空串。
+                const saved = await Services.get('providers').providerModels.getSavedById(id);
+                const providerId = saved.ok && saved.value != null ? saved.value.providerId : '';
+                nextForm = {...previous, modelEnabled: true, savedModelId: id, providerId};
                 // 改绑成功即清 unresolved（对齐桌面：选真实模型 = 主动改绑）。
                 setUnresolvedModel(null);
             }
             return commitOptimistic(() => nextForm);
         },
-        [commitOptimistic, savedModels],
+        [commitOptimistic],
     );
 
-    // 重复计数与 ModelPickerModal 同口径：按 providerId+modelName 统计。
-    // 不能只按 modelName 全局计数——同一模型名挂在两个服务商下时各算一条，
-    // 否则会误判重复、每行都露出与模型名相同的 vendorModelId 副标题，
-    // 看起来像一行展示了两个模型 id。
-    // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
-    const modelNameCounts = useMemo(() => {
-        const counts = new Map<string, number>();
-        for (const model of savedModels) {
-            const key = `${model.providerId}\0${model.modelName}`;
-            counts.set(key, (counts.get(key) ?? 0) + 1);
-        }
-        return counts;
-    }, [savedModels]);
-    // 下拉选项：「默认(跟随)」恒在首位，后面是全服务商可选模型（label 含服务商前缀，
-    // 按字母排序与工作区模型下拉一致）；unresolved 未动过时置顶插占位项（已关闭 /
-    // 已不存在），选中 = 保留原绑定。
+    // 下拉选项：「默认(跟随)」恒在首位，后面是核心 modelPickerRows 拼好的行
+    // （label/subtitle/排序单点拼装，subtitle = 同名查重的 vendorModelId，按
+    // providerId+modelName 统计——同一模型名挂两个服务商下各算一条）；unresolved
+    // 未动过时置顶插占位项（已关闭 / 已不存在），选中 = 保留原绑定。
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
     const modelSelectOptions = useMemo(() => {
-        const modelOptions = savedModels
-            .map(m => {
-                const found = providers.find(p => p.id === m.providerId);
-                const providerLabel = found?.label ?? coreT({key: "ui.provider.unknown_provider"});
-                return {
-                    value: m.id,
-                    label: SavedModelDisplayName.format(providerLabel, m.modelName),
-                    help: (modelNameCounts.get(`${m.providerId}\0${m.modelName}`) ?? 0) > 1 ? m.vendorModelId : undefined,
-                };
-            })
-            .sort((a, b) => a.label.localeCompare(b.label));
+        const modelOptions = pickerRows.map(r => ({value: r.savedModelId, label: r.label, help: r.subtitle}));
         const follow = {value: '', label: coreT({key: "ui.agent.model_follow_option"})};
         const unresolvedOption = unresolvedModel != null && !modelTouchedByUser ? {value: UNRESOLVED_MODEL_OPTION_VALUE, label: unresolvedModel.label, help: unresolvedModel.help} : null;
         return unresolvedOption ? [follow, unresolvedOption, ...modelOptions] : [follow, ...modelOptions];
-    }, [savedModels, providers, modelNameCounts, unresolvedModel, modelTouchedByUser]);
+    }, [pickerRows, unresolvedModel, modelTouchedByUser]);
 
     // 下拉显示值：unresolved 态（未动过）停在哨兵占位项，否则停在表单值——
     // 表单 savedModelId 在 unresolved 下保留的是原 id，不在选项里，直接传会让
@@ -467,7 +441,6 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
         modelSelectOptions,
         modelSelectValue,
         modelTouchedByUser,
-        savedModels,
         providers,
         // dirty 链路
         snapshot,

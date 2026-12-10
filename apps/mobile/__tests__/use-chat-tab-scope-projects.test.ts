@@ -45,13 +45,13 @@ jest.mock('@/lib/service/registry', () => ({
 }));
 
 import {fakeServices} from '../test-utils/fake-services';
-import {createProjectsService} from '../src/lib/service/projects/impl/projects.service';
+import {ProjectsService} from '../src/lib/service/projects/impl/projects.service';
 fakeServices('chatPromptTokens', {loadResilient: jest.fn(async () => ''), isAgentRunInFlight: jest.fn(() => false)});
 fakeServices('promptUpgrade', {cancelDelay: jest.fn(), cancel: jest.fn()});
 // chatProjects 槽：真工厂 + mockRuntime.projects 的同一批 jest 桩桥接成 repo 形态
 // （chatProjects 行改造后 list/create/rename/copy/deleteMany 走 projectRepo，
 //  get 走 core projects）——断言面保持打在原 jest.fn 上，语义不变。
-fakeServices('chatProjects', createProjectsService({
+fakeServices('chatProjects', new ProjectsService({
     // 转发箭头延迟解引用 mockRuntime（本槽装配在模块顶层，早于 mockRuntime 声明）。
     projectRepo: {
         list: (...args: Parameters<typeof mockRuntime.projects.list>) => mockRuntime.projects.list(...args),

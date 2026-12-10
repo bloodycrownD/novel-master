@@ -8,8 +8,7 @@ import type {AbortScope} from '@novel-master/core/model/abort';
 import type {SessionAgentConfig, SessionAgentConfigPatch} from '@novel-master/core/model/chat';
 import type {SessionService} from '@novel-master/core/service/chat';
 import type {PersistentState} from '@novel-master/core/service/persistent-state';
-import type {ProviderModelService, ProviderService} from '@novel-master/core/service/provider';
-import type {ProviderServiceBundle} from '@novel-master/core/factory';
+import type {ModelPickerRows, ProviderModelService, ProviderService} from '@novel-master/core/service/provider';
 import type {CreateProviderInput, EditProviderPatch, ProviderListItem} from '@novel-master/core/service/provider';
 import type {LlmProvider, SavedModel, SavedModelSettingsPatch} from '@novel-master/core/model/provider';
 import type {AppError, Result} from '@novel-master/core/common';
@@ -32,7 +31,7 @@ export interface ProviderServiceHandle {
     delete(id: string): Promise<Result<void, AppError>>;
 }
 
-/** 已保存模型服务的手机端窄口：拉取 / 建议 / 保存 / 改名 / 删除 / 启停 / 设置与预算（模型管理、拉取页、采样页调用点镜像）。 */
+/** 已保存模型服务的手机端窄口：拉取 / 建议 / 保存 / 改名 / 删除 / 启停 / 设置与预算、选择器行拼装与设默认（模型管理、拉取页、采样页、模型选择弹层、智能体编辑调用点镜像）。 */
 export interface ProviderModelServiceHandle {
     fetch(providerId: string, scope?: AbortScope): Promise<Result<void, AppError>>;
     suggestList(providerId: string): Promise<Result<ModelSuggestion[], AppError>>;
@@ -45,6 +44,10 @@ export interface ProviderModelServiceHandle {
     updateSettings(savedModelId: string, patch: SavedModelSettingsPatch): Promise<Result<SavedModel, AppError>>;
     resetContextWindowToDefault(savedModelId: string): Promise<Result<SavedModel, AppError>>;
     getSavedById(savedModelId: string): Promise<Result<SavedModel | null, AppError>>;
+    /** 模型选择器行拼装（R19：可选列表 + 同名查重 + label + 排序 + 关闭态选中插回，单点在核心；mobile 读 selectedId）。 */
+    modelPickerRows(params: {currentId?: string; selectedId?: string}): Promise<Result<ModelPickerRows, AppError>>;
+    /** 设 workspace 默认模型（裁决⑦：enabled 校验在核心单点，两端生效，PROVIDER_MODEL_UNAVAILABLE 不变）。 */
+    setDefaultModel(params: {savedModelId: string}): Promise<Result<void, AppError>>;
 }
 
 /** workspace 指针的手机端窄口：当前服务商 / 模型的读、写、复位（删除级联与模型选择弹层调用点镜像）。 */
@@ -56,7 +59,7 @@ export interface PersistentStateHandle {
     resetCurrentModelId(): Promise<void>;
 }
 
-/** 已保存模型仓储的手机端窄口：按服务商列全量行（用量统计页调用点镜像）。 */
+/** 已保存模型仓储的手机端窄口：按服务商列全量行（用量统计页调用点镜像）；仓储已收回核心，实现体经 `providerModels.savedList`（spec §253）。 */
 export interface SavedModelRepoHandle {
     listByProvider(providerId: string): Promise<Result<SavedModel[], AppError>>;
 }
@@ -77,11 +80,10 @@ export interface ProvidersService {
     readonly modelLabelText: (savedModelId: string) => Promise<string>;
 }
 
-/** 登记行 providers 的依赖：成员名 = 登记表条目名（spec §2.2，撞名的 core 条目加 core 前缀），方法体经 deps.X 懒解析现取。 */
+/** 登记行 providers 的依赖：成员名 = 登记表条目名（spec §2.2，撞名的 core 条目加 core 前缀），方法体经 deps.X 懒解析现取；savedModelRepo 仓储已收回核心，不再出厂（spec §253）。 */
 export interface ProvidersServiceDeps {
     readonly coreProviders: ProviderService;
     readonly providerModels: ProviderModelService;
     readonly state: PersistentState;
-    readonly savedModelRepo: ProviderServiceBundle['savedModelRepo'];
     readonly sessions: SessionService;
 }

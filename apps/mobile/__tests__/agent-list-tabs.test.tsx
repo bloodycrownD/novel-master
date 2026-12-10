@@ -14,7 +14,6 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/model/agent';
-import {StoredConfigLabels, STORED_CONFIG_LABELS, AGENT_LIST_LABELS, DefaultAgentDefinition} from '@novel-master/core/common';
 
 import {coreT} from '@/lib/utils/i18n/core';
 import {UiHost} from './helpers/ui-test-utils';
@@ -52,13 +51,15 @@ jest.mock('@/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
-const mockAgentsService = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}};
+// 健康判定与文案 descriptor 真源在核心（§一表 2/4）：组件测试槽按公共替身件填充（键值回放，断言文本不变）。
+const mockAgentsService = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}, assessStoredConfig: fakeAssessStoredConfig, storedConfigLabels: fakeStoredConfigLabels};
 const mockProvidersService = {modelLabelText: jest.fn().mockResolvedValue('gpt-4')};
 
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
+import {fakeAssessStoredConfig, fakeStoredConfigLabels} from '../test-utils/agents-fakes';
 
 import {AgentList} from '@/components/agents/AgentList';
-import {createAgentsService} from '@/lib/service/agents/impl/agents.service';
+import {AgentsServiceImpl} from '@/lib/service/agents/impl/agents.service';
 import type {AgentsServiceDeps} from '@/lib/service/agents/port/agents.port';
 
 // mode 三档 + 缺省 + invalid 各一条：invalid 行无 def → 双边显示。
@@ -162,7 +163,7 @@ describe('AgentList tabs (T-M1/T-M2/T-M3)', () => {
         expect(rowText('agent-omit')).toContain(coreT({key: 'ui.common.all'}));
         expect(rowText('agent-primary')).not.toContain(coreT({key: 'ui.common.all'}));
         // 失效行只有一个徽标位：给「配置失效」，不再同时挂「全部」。
-        expect(rowText('agent-bad')).toContain(coreT(AGENT_LIST_LABELS.configInvalid));
+        expect(rowText('agent-bad')).toContain(coreT({key: 'label.agent.config_invalid'}));
         expect(rowText('agent-bad')).not.toContain(coreT({key: 'ui.common.all'}));
 
         await press(root, 'agents-tab-subagent');
@@ -252,15 +253,15 @@ describe('AgentList tabs (T-M1/T-M2/T-M3)', () => {
 });
 
 describe('createBlankAgent mode 落库（T-M2）', () => {
-    it('mode 传入时写进 upsert 定义；不传维持现行为（无 mode 字段）', async () => {
-        const upsert = jest.fn(async () => ({ok: true, value: undefined}));
-        // 服务 impl 单测直引工厂 + 字面量假 deps（spec §10.2）：createBlank 只读 agentRegistry。
-        const agents = createAgentsService({agentRegistry: {listAgentIds: jest.fn().mockResolvedValue([]), get: jest.fn(), upsert}} as unknown as AgentsServiceDeps);
-        await agents.createBlank('subagent', 'agent-x');
-        expect(upsert).toHaveBeenCalledWith('agent-x', expect.objectContaining({mode: 'subagent'}));
+    it('mode 传入经核心 createBlank 编排落库；不传维持现行为（缺省 all，双侧可见）', async () => {
+        // 身份/起名/模板编排已收核心（R1）：壳断言转调形状与 agentId 透传（spec §10.2 字面量假 deps 改类构造）。
+        const createBlank = jest.fn(async (params: {mode?: string}) => ({ok: true as const, value: {agentId: 'agent-core-id', definition: {name: 'agent1', prompts: {persist: [], dynamic: []}, ...(params.mode != null ? {mode: params.mode} : {})}}}));
+        const agents = new AgentsServiceImpl({agentsRepo: {createBlank}} as unknown as AgentsServiceDeps);
+        const created = await agents.createBlank('subagent');
+        expect(created).toEqual({ok: true, value: 'agent-core-id'});
+        expect(createBlank).toHaveBeenCalledWith({mode: 'subagent'});
 
-        await agents.createBlank(undefined, 'agent-y');
-        const defWithoutMode = upsert.mock.calls[1]![1] as {mode?: unknown};
-        expect(defWithoutMode.mode).toBeUndefined();
+        await agents.createBlank(undefined);
+        expect(createBlank).toHaveBeenLastCalledWith({mode: undefined});
     });
 });

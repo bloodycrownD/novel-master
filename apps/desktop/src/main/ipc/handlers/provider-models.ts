@@ -3,8 +3,7 @@
  */
 import { SavedModelDisplayName } from "@novel-master/core/model/provider";
 import type { SavedModel } from "@novel-master/core/model/provider";
-import { ABORT_KEY, type AbortScope } from "@novel-master/core/model/abort";
-import { type AppError, Result, type Outcome } from "@novel-master/core/common";
+import { type AppError, Result } from "@novel-master/core/common";
 import type {
     IpcResult,
     ProviderModelSavedDetailDto,
@@ -24,7 +23,6 @@ import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton
 import type { DesktopNovelMasterRuntime } from "../../runtime/desktop-runtime-singleton.js";
 import { FormatIpcError } from "../ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
-import { RunScope } from "../run-scope.js";
 
 function toSavedDetailDto(model: SavedModel, providerDisplayName: string): ProviderModelSavedDetailDto {
     return {
@@ -73,32 +71,28 @@ export const ProviderModels = {
     },
 
     /**
-   * 拉取并保存模型列表（signal-abort-scope §五）。
+   * 拉取并保存模型列表（service-rules §二取消定案）。
    *
-   * timeout 60s；key 用 providerId，`tryRegister` 拒绝同一 provider 的并发拉取
-   * （第二路回 `PROVIDER_MODELS_IN_FLIGHT`）。scope 透传到
-   * `provider-model.service.fetch` → `adapter.listModels` → `fetchJson` 的
-   * `signal`：单次网络请求由 signal 真断，请求内部不再插检查点。
+   * 编排（60s deadline、`ABORT_KEY.providerModels(providerId)` 独占登记 / finally
+   * 反注册、请求前后检查点）已下沉核心 `ProviderModelService.fetch`：handler 传
+   * cancel 参数现值 `{timeoutMs: 60_000, exclusive: true}`（独占 claim 冲突 →
+   * `PROVIDER_MODELS_IN_FLIGHT`，缺省错误逐字不变）。取消沿 AbortError 异常通道
+   * 上行，由下方 catch 经 FormatIpcError 映射 IPC_ABORTED——与旧 RunScope
+   * cancelled 分支同语义。
    */
     async fetch(req: ProviderModelsFetchRequest): Promise<IpcResult<void>> {
         const built = await DesktopRuntimeSingleton.get();
         if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
         const rt = built.value;
-        return RunScope.abortable(
-            { registry: rt.abortRegistry, key: ABORT_KEY.providerModels(req.providerId), timeoutMs: 60_000, exclusive: true },
-            (scope) => ProviderModels.doFetch(rt, req.providerId, scope)
-        );
-    },
-
-    /** 可中断的模型拉取段：请求前与请求后（写回建议表之前）各一个检查点。 */
-    // nm-style: keep-local — run-abort-handlers.test 动态 import 解构直引并调用（断言中止 scope 行为）；内联会破坏测试锁名。
-    async doFetch(rt: DesktopNovelMasterRuntime, providerId: string, scope: AbortScope): Promise<Outcome<void>> {
-        const stopped = RunScope.outcomeIfAborted(scope);
-        if (stopped != null) return stopped;
-        const fetched = await rt.providerModels.fetch(providerId, scope);
-        const interrupted = RunScope.outcomeIfAborted(scope);
-        if (interrupted != null) return interrupted;
-        return fetched.ok ? { kind: "completed", value: undefined } : { kind: "failed", error: fetched.error };
+        try {
+            const fetched = await rt.providerModels.fetch(req.providerId, undefined, { timeoutMs: 60_000, exclusive: true });
+            if (!fetched.ok) return IpcResults.err(FormatIpcError.format(fetched.error));
+            return { ok: true, data: undefined };
+        } catch (err) {
+            // 取消（AbortError）/业务失败/未知异常统一转码（error-matrix-final：
+            // formatIpcError 对 abort-like 映射 IPC_ABORTED）。
+            return IpcResults.err(FormatIpcError.format(err));
+        }
     },
 
     async suggestList(req: ProviderModelsSavedListRequest): Promise<IpcResult<ProviderModelSuggestionDto[]>> {

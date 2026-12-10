@@ -29,23 +29,23 @@ import type {ChatTranscriptEngineDeps, ChatTranscriptEngine as ChatTranscriptEng
 const DEFAULT_ENGINE: ChatTranscriptEngineValue = 'webview';
 const ALLOWED_ENGINES: readonly ChatTranscriptEngineValue[] = ['legacy-rn', 'webview'];
 
-// nm-style: keep-public — 登记行 chatTranscriptEngine 的工厂（registry.ts 唯一消费，spec §3.2）
-export function createChatTranscriptEngine(deps: ChatTranscriptEngineDeps): ChatTranscriptEnginePort {
-    return {
-        /** 恒为 `webview`（引擎开关已退役，见文件头）。 */
-        default: (): ChatTranscriptEngineValue => {
-            return DEFAULT_ENGINE;
-        },
+// nm-style: keep-public — 登记行 chatTranscriptEngine 的服务类（registry.ts 唯一消费，spec §3.2）
+export class ChatTranscriptEngine implements ChatTranscriptEnginePort {
+    constructor(private readonly deps: ChatTranscriptEngineDeps) {}
 
-        /**
+    /** 恒为 `webview`（引擎开关已退役，见文件头）。 */
+    readonly default: ChatTranscriptEnginePort['default'] = () => {
+        return DEFAULT_ENGINE;
+    };
+
+    /**
      * 读一次引擎键、**丢弃读到的值**，恒返回 `webview`。
      *
      * 保留读动作是为了让这个键有个显式消费点（理由见文件头），返回值不带任何
      * 分支语义——调用方拿到的永远是 `DEFAULT_ENGINE`。
      */
-        read: async (): Promise<ChatTranscriptEngineValue> => {
-            await deps.uiPref.readEnumPref(APP_UI_KEY_CHAT_TRANSCRIPT_ENGINE, ALLOWED_ENGINES, DEFAULT_ENGINE);
-            return DEFAULT_ENGINE;
-        },
+    readonly read: ChatTranscriptEnginePort['read'] = async (): Promise<ChatTranscriptEngineValue> => {
+        await this.deps.uiPref.readEnumPref(APP_UI_KEY_CHAT_TRANSCRIPT_ENGINE, ALLOWED_ENGINES, DEFAULT_ENGINE);
+        return DEFAULT_ENGINE;
     };
 }

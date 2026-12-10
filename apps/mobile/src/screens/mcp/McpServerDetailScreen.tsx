@@ -244,7 +244,7 @@ export function McpServerDetailScreen() {
                 return;
             }
             try {
-                const [bearerKey, authorized] = await Promise.all([Services.get('mcp').secretStore.has(Services.get('mcp').config.buildSecretRef('bearer', serverId)), Services.get('mcp').oauth.authorized(serverId)]);
+                const [bearerKey, authorized] = await Promise.all([Services.get('mcp').hasBearerKey(serverId), Services.get('mcp').oauth.authorized(serverId)]);
                 setHasBearerKey(bearerKey);
                 setOauthAuthorized(authorized);
             } catch {
@@ -366,7 +366,7 @@ export function McpServerDetailScreen() {
             return Result.ok(undefined);
         }
         try {
-            await Services.get('mcp').secretStore.set(Services.get('mcp').config.buildSecretRef('bearer', serverId), keyDraft);
+            await Services.get('mcp').setBearerKey(serverId, keyDraft);
         } catch (cause) {
             return Result.err(cause instanceof Error ? cause : new Error(String(cause)));
         }
@@ -388,7 +388,7 @@ export function McpServerDetailScreen() {
             // 新建先 create 后写密钥：撞名被拒时不留孤儿密钥、不覆盖已有同名服务器的密钥。
             await mcp.create(built.config);
             if (built.config.auth.type === 'bearer' && keyDraft.length > 0) {
-                await Services.get('mcp').secretStore.set(Services.get('mcp').config.buildSecretRef('bearer', built.config.id), keyDraft);
+                await Services.get('mcp').setBearerKey(built.config.id, keyDraft);
             }
             showToast(settingsTranslator({key: 'settings.mcp.toast.saved'}), {kind: 'success'});
             navigation.goBack();
@@ -464,7 +464,7 @@ export function McpServerDetailScreen() {
                                         if (serverId == null) {
                                             return;
                                         }
-                                        await Services.get('mcp').secretStore.delete(Services.get('mcp').config.buildSecretRef('bearer', serverId));
+                                        await Services.get('mcp').clearBearerKey(serverId);
                                         setHasBearerKey(false);
                                         showToast(settingsTranslator({key: 'settings.mcp.toast.key_cleared'}), {kind: 'success'});
                                     });

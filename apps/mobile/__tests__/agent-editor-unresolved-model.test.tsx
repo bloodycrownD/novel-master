@@ -11,7 +11,6 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/common';
-import {StoredConfigLabels, STORED_CONFIG_LABELS, AGENT_LIST_LABELS, DefaultAgentDefinition} from '@novel-master/core/common';
 import {treeText, UiHost} from './helpers/ui-test-utils';
 
 
@@ -35,7 +34,9 @@ const mockRuntime = {
     },
     providers: {list: jest.fn().mockResolvedValue(Result.ok([{id: 'p1', displayName: '网关', protocol: 'openai'}])), get: jest.fn().mockResolvedValue(Result.ok({id: 'p1', displayName: '网关', protocol: 'openai'}))},
     providerModels: {
-        selectableList: jest.fn().mockResolvedValue(Result.ok([])),
+        // 模型行拼装（仅启用 + 同名查重 + label + 排序）已进核心 modelPickerRows（R19）：
+        // 替身直接给拼好的行（rows=空即无可选模型），关闭 / 不存在的模型不在 rows 里。
+        modelPickerRows: jest.fn().mockResolvedValue(Result.ok({rows: []})),
         getSavedById: jest.fn(),
     },
     state: {getCurrentModelId: jest.fn().mockResolvedValue(null)},
@@ -128,7 +129,7 @@ describe('智能体编辑页：pin 的模型已关闭 / 已不存在（模型启
         resetFakeServices();
         fakeServices('agents', mockAgents);
         mockRouteParams.agentId = 'agent-a';
-        mockRuntime.providerModels.selectableList.mockResolvedValue(Result.ok([]));
+        mockRuntime.providerModels.modelPickerRows.mockResolvedValue(Result.ok({rows: []}));
     });
 
     it('pin 已关闭模型：与已删除不区分，占位项显示「模型不存在」，显示值停在占位项', async () => {
@@ -195,7 +196,7 @@ describe('智能体编辑页：pin 的模型已关闭 / 已不存在（模型启
     });
 
     it('列表加载失败不清基线：错误上报到 loadError，原绑定仍在表单值里（裁定 C）', async () => {
-        mockRuntime.providerModels.selectableList.mockResolvedValue(Result.err(new Error('服务商读取失败')));
+        mockRuntime.providerModels.modelPickerRows.mockResolvedValue(Result.err(new Error('服务商读取失败')));
         const tree = await renderEditorWithModel(CLOSED_MODEL_ID, {id: CLOSED_MODEL_ID, enabled: false});
         // 错误沿返回值上报（页面进报错态）。
         expect(treeText(tree.root)).toContain('服务商读取失败');

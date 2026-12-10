@@ -9,7 +9,7 @@ import type {SessionPort} from '../port/session.port';
 export function createSessionRepository(deps: {sessions: SessionService}): SessionPort {
     return {
         listByProject: (projectId: string): Promise<Result<ChatSession[], AppError>> => deps.sessions.listByProject(projectId),
-        create: (projectId: string, title?: string | null): Promise<Result<ChatSession, AppError>> => deps.sessions.create(projectId, title),
+        create: (projectId: string, options?: {title?: string | null; autoTitle?: boolean}): Promise<Result<ChatSession, AppError>> => deps.sessions.create(projectId, options),
         rename: (id: string, title: string): Promise<Result<ChatSession, AppError>> => deps.sessions.rename(id, title),
         /** 只落复制占位（`copy_status='copying'`），不搬数据；来源忙/复制中 → `SESSION_COPYING`。 */
         copy: (id: string): Promise<Result<ChatSession, AppError>> => deps.sessions.copy(id),

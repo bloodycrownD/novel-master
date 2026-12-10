@@ -155,6 +155,19 @@ export const HandlerRegistry = {
         HandlerRegistry.bindReq(IPC_CHANNELS.MESSAGES_FORK, Messages.fork);
         HandlerRegistry.bindReq(IPC_CHANNELS.MESSAGES_ROLLBACK, Messages.rollback);
         HandlerRegistry.bindReq(IPC_CHANNELS.MESSAGES_SET_FLOOR, Messages.setFloor);
+        // composer 零件端点（spec §2.3 chat 行）：main 侧一行转调核心 ChatParts / 扫描服务。
+        HandlerRegistry.bindReq(IPC_CHANNELS.MESSAGES_COMPOSER_QUERY, Messages.composerQuery);
+        HandlerRegistry.bindReq(IPC_CHANNELS.MESSAGES_COMPOSER_REPLACE, Messages.composerReplace);
+        HandlerRegistry.bindReq(IPC_CHANNELS.MESSAGES_TOKENS_FROM_PICKER, Messages.tokensFromPicker);
+        HandlerRegistry.bindReq(IPC_CHANNELS.MESSAGES_PARTITION_CHIPS, Messages.partitionChips);
+        HandlerRegistry.bindReq(IPC_CHANNELS.MESSAGES_SEND_INTENT, Messages.sendIntent);
+        HandlerRegistry.bindReq(IPC_CHANNELS.MESSAGES_SCAN_FOR_SEND, Messages.scanForSend);
+        HandlerRegistry.bindReq(IPC_CHANNELS.MESSAGES_LINK_ROUTE, Messages.linkRoute);
+        HandlerRegistry.bindReq(IPC_CHANNELS.MESSAGES_SKILL_TOOL_REFS, Messages.skillToolRefs);
+        HandlerRegistry.bindReq(IPC_CHANNELS.MESSAGES_TOOL_CARD_PATH, Messages.toolCardPath);
+        HandlerRegistry.bindReq(IPC_CHANNELS.MESSAGES_ROLLBACK_CONFIRM, Messages.rollbackConfirm);
+        HandlerRegistry.bindReq(IPC_CHANNELS.MESSAGES_BODY_TEXT, Messages.bodyText);
+        HandlerRegistry.bindReq(IPC_CHANNELS.MESSAGES_FORMAT_TOKEN, Messages.formatToken);
 
         HandlerRegistry.bindReq(IPC_CHANNELS.USAGE_STATS_QUERY, UsageStats.handleQuery);
 
@@ -217,6 +230,10 @@ export const HandlerRegistry = {
         HandlerRegistry.bindReq(IPC_CHANNELS.AGENT_REGISTRY_CREATE_BLANK, AgentRegistry.createBlank);
         HandlerRegistry.bindReq(IPC_CHANNELS.AGENT_YAML_EXPORT, AgentRegistry.exportYaml);
         HandlerRegistry.bindReq(IPC_CHANNELS.AGENT_YAML_IMPORT, AgentRegistry.importYaml);
+        HandlerRegistry.bindReq(IPC_CHANNELS.AGENT_REGISTRY_ASSESS_STORED_CONFIG, AgentRegistry.assessStoredConfig);
+        HandlerRegistry.bindNoArg(IPC_CHANNELS.AGENT_REGISTRY_STORED_CONFIG_LABELS, AgentRegistry.storedConfigLabels);
+        HandlerRegistry.bindReq(IPC_CHANNELS.AGENT_REGISTRY_DEFAULT_DEFINITION, AgentRegistry.defaultDefinition);
+        HandlerRegistry.bindReq(IPC_CHANNELS.AGENT_REGISTRY_VALIDATE_PROMPT_LAYOUT, AgentRegistry.validatePromptLayout);
 
         HandlerRegistry.bindNoArg(IPC_CHANNELS.SMART_SORT_RULE_LIST, SmartSortRule.list);
         HandlerRegistry.bindReq(IPC_CHANNELS.SMART_SORT_RULE_CREATE, SmartSortRule.create);
@@ -241,6 +258,9 @@ export const HandlerRegistry = {
         HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_ASSERT_CREATE_NAME, Skills.assertCreateName);
         HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_UPDATE_INFO, Skills.updateInfo);
         HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_MOVE, Skills.move);
+        HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_PREVIEW_ZIP, Skills.previewZip);
+        HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_IMPORT_ZIP, Skills.importZip);
+        HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_CREATE_DOC, Skills.createDoc);
 
         HandlerRegistry.bindNoArg(IPC_CHANNELS.COMPACTION_CONDITIONS_GET, CompactionConditions.get);
         HandlerRegistry.bindReq(IPC_CHANNELS.COMPACTION_CONDITIONS_SET, CompactionConditions.set);
@@ -272,6 +292,7 @@ export const HandlerRegistry = {
         HandlerRegistry.bindReq(IPC_CHANNELS.SEARCH_DELETE_CUSTOM_ENGINE, Search.deleteCustomEngine);
         HandlerRegistry.bindReq(IPC_CHANNELS.SEARCH_UPDATE_PRESET_OVERRIDE, Search.updatePresetOverride);
         HandlerRegistry.bindReq(IPC_CHANNELS.SEARCH_RESET_PRESET_OVERRIDE, Search.resetPresetOverride);
+        HandlerRegistry.bindReq(IPC_CHANNELS.SEARCH_PARSE_CURL_IMPORT, Search.parseCurlImport);
 
         // MCP 配置（mcp-connect-model）：CRUD / 测试连接与进页连接 / OAuth 发起与回调 / 状态读取
         HandlerRegistry.bindNoArg(IPC_CHANNELS.MCP_LIST_SERVERS, Mcp.listServers);

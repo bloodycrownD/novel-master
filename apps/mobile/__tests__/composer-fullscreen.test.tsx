@@ -39,8 +39,8 @@ import {SessionStreamUnitManager} from '../src/lib/service/chat/impl/session-str
 import {AgentFinishedNotification} from '../src/lib/manager/agent-finished-notification.manager';
 import {createSessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
 import {createMessagesService} from '../src/lib/service/chat/impl/messages.service';
-import {createManualCompaction} from '../src/lib/service/chat/impl/manual-compaction.service';
-import {createChatConfigService} from '../src/lib/service/chat-config/impl/chat-config.service';
+import {ManualCompactionService} from '../src/lib/service/chat/impl/manual-compaction.service';
+import {ChatConfigService} from '../src/lib/service/chat-config/impl/chat-config.service';
 import {NativeChatComposer} from '@/components/chat/NativeChatComposer';
 import {mockCalls, resetMockCalls} from '../test-utils/enriched-markdown-mock';
 import {fakeServices} from '../test-utils/fake-services';
@@ -283,7 +283,7 @@ fakeServices('chatSessionsApi', {
 });
 // chatConfig 槽：真工厂 + 字面量假 deps——richText.read 走 uiPref 假件读 false
 // （富文本关，同旧 services mock 语义）；preferences.getLlmStreamEnabled 恒 true。
-fakeServices('chatConfig', createChatConfigService({preferences: {getLlmStreamEnabled: async () => ({ok: true as const, value: true})}, compactionConditions: {}, uiPref: {readBoolPref: jest.fn(async () => false), writeBoolPref: jest.fn(async () => ({ok: true as const, value: undefined}))}} as never));
+fakeServices('chatConfig', new ChatConfigService({preferences: {getLlmStreamEnabled: async () => ({ok: true as const, value: true})}, compactionConditionsRepo: {}, uiPref: {readBoolPref: jest.fn(async () => false), writeBoolPref: jest.fn(async () => ({ok: true as const, value: undefined}))}} as never));
 jest.mock('@/lib/repository/ui-pref/impl/ui-pref.repository', () => ({
     UiPrefRepository: {
         ...jest.requireActual('@/lib/repository/ui-pref/impl/ui-pref.repository'),
@@ -504,7 +504,7 @@ describe('T-FS2/T-FS3 全屏编辑链（ChatTabScreen → 面板 → NativeChatC
         mockHarnessManager = buildHarnessManager();
         // chatMessages 槽重填（依赖本用例的 harness manager）：真工厂薄委托面 +
         // 字面量假 deps，streamUnits() 投影 harness manager（spec §10.2）。
-        fakeServices('chatMessages', createMessagesService({messages: mockMessagesDeps, abortRegistry: mockAbortRegistry, manualCompaction: createManualCompaction({abortRegistry: mockAbortRegistry, compactionConditionEvaluator: {}, sessionKkv: {}, messages: mockMessagesDeps} as never), coreMcp: {connectionManager: {connectUnconnected: async () => undefined}}, sessionStreamUnitManager: mockHarnessManager as never} as never));
+        fakeServices('chatMessages', createMessagesService({messages: mockMessagesDeps, abortRegistry: mockAbortRegistry, manualCompaction: new ManualCompactionService({compactionRepo: {runManualCompaction: async () => ({kind: 'completed', value: {ok: true}}), cancelManualCompaction: () => undefined}} as never), coreMcp: {connectionManager: {connectUnconnected: async () => undefined}}, sessionStreamUnitManager: mockHarnessManager as never} as never));
     });
 
     afterEach(async () => {

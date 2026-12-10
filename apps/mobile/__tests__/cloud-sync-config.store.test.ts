@@ -1,14 +1,25 @@
 /**
- * tests/G-2：cloud-sync-config.store 真实单测（不 mock 被测模块）。
+ * tests/G-2：云同步配置读写面真实单测（不 mock 被测模块）。
  *
- * 本实现 KKV 各字段以纯字符串存储（无 JSON 编码），「损坏 JSON 容错」体现为
- * 损坏的布尔/rev 字符串与缺失 key 的回退行为；与 cloud-sync.service 的非 mock
- * 集成用例见 cloud-sync-config.service.integration.test.ts。
+ * R12 合并后配置存取真源在核心 config manager（desktop/mobile 各写一份的历史
+ * 终结）；本文件经 CloudSyncServiceFactory 直构核心服务（KKV / SKSP 用内存桩），
+ * 锁三件事：①键面（KKV module / 13 个键 / SKSP ref / 默认前缀，红线 R1：与
+ * mobile cloud-sync-config.service:142-158 迁移前逐字同值，本地常量锚定）；
+ * ②核心语义（trim、前缀归一、UUIDv4 设备号、SK 只进 SKSP、校验失败不落盘、
+ * SK 留空沿用已存密钥）；③探针端口收到的存储配置形状（原 buildS3StorageConfig
+ * 的可观测等价物）。本机状态合成视图（getStatusView）见 cloud-sync.service.test.ts。
  */
 import {AppError, Result} from '@novel-master/core/common';
 import type {CloudSyncConfigInput} from '@novel-master/core/driver/cloud-sync';
+import type {CloudSyncConfig, CloudSyncStorageConfig, CloudSyncTestOutcome} from '@novel-master/core/model/cloud-sync';
 import type {KkvService} from '@novel-master/core/service/kkv';
-import {CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_SECRET_REF, DEFAULT_CLOUD_SYNC_PATH_PREFIX, createCloudSyncConfigStore, type CloudSyncConfigDeps} from '@/lib/service/cloud-sync/impl/cloud-sync-config.service';
+import {CloudSyncServiceFactory} from '@novel-master/core/service/cloud-sync';
+import type {CloudSyncService} from '@novel-master/core/service/cloud-sync';
+
+// 键面锚定（红线 R1）：与核心 cloud-sync-config.manager.ts:22-41 逐字同值。
+const CLOUD_SYNC_KKV_MODULE = 'nm-cloud-sync';
+const CLOUD_SYNC_SECRET_REF = 'cloud-sync/s3-secret-key';
+const DEFAULT_CLOUD_SYNC_PATH_PREFIX = 'novel-master/sync/';
 
 class InMemoryKkv implements KkvService {
     private map = new Map<string, string>();
@@ -26,11 +37,7 @@ class InMemoryKkv implements KkvService {
     async get(module: string, key: string) {
         const value = this.map.get(this.slot(module, key));
         if (value === undefined) {
-            return Result.err(
-                new AppError('KKV_NOT_FOUND', {
-                    detail: `KKV key not found: ${module}/${key}`,
-                }),
-            );
+            return Result.err(new AppError('KKV_NOT_FOUND', {module, key}));
         }
         return Result.ok(value);
     }
@@ -41,11 +48,7 @@ class InMemoryKkv implements KkvService {
 
     async delete(module: string, key: string) {
         if (!this.map.delete(this.slot(module, key))) {
-            return Result.err(
-                new AppError('KKV_NOT_FOUND', {
-                    detail: `KKV key not found: ${module}/${key}`,
-                }),
-            );
+            return Result.err(new AppError('KKV_NOT_FOUND', {module, key}));
         }
         return Result.ok(undefined);
     }
@@ -83,8 +86,20 @@ class InMemorySecretStore {
 function makeRuntime() {
     const kkv = new InMemoryKkv();
     const secretStore = new InMemorySecretStore();
-    const runtime = {kkv, secretStore} as unknown as CloudSyncConfigDeps;
-    return {runtime, kkv, secretStore};
+    const probeCalls: CloudSyncStorageConfig[] = [];
+    const service: CloudSyncService = CloudSyncServiceFactory.create({
+        kkv,
+        secretStore,
+        // 本文件不触同步链路：createStorage 不会被调到（探针端口走 probeStorage）。
+        createStorage: (() => {
+            throw new Error('unexpected createStorage call');
+        }) as never,
+        probeStorage: async (config: CloudSyncStorageConfig) => {
+            probeCalls.push(config);
+            return Result.ok({via: 'HeadBucket'} as CloudSyncTestOutcome);
+        },
+    });
+    return {service, kkv, secretStore, probeCalls};
 }
 
 function validInput(): CloudSyncConfigInput {
@@ -100,24 +115,17 @@ function validInput(): CloudSyncConfigInput {
     };
 }
 
-
 /** 错误通道迁移四期：读口已知失败沿 Result 上行；测试只走成功路径——err 直接炸出。 */
-async function getConfigOrThrow(rt: CloudSyncConfigDeps) {
-    const r = await createCloudSyncConfigStore(rt).get();
+async function getConfigOrThrow(service: CloudSyncService): Promise<CloudSyncConfig> {
+    const r = await service.getConfig();
     if (!r.ok) throw r.error;
     return r.value;
 }
 
-async function getLocalStatusOrThrow(rt: CloudSyncConfigDeps) {
-    const r = await createCloudSyncConfigStore(rt).getLocalStatus();
-    if (!r.ok) throw r.error;
-    return r.value;
-}
-
-describe('cloud-sync-config.store 默认配置装载', () => {
-    it('空 KKV 时 getCloudSyncConfig 返回默认值', async () => {
-        const {runtime} = makeRuntime();
-        const config = await getConfigOrThrow(runtime);
+describe('云同步配置（核心 config manager 经服务直构）默认装载', () => {
+    it('空 KKV 时 getConfig 返回默认值（前缀回默认、SK 未存、rev 归零）', async () => {
+        const {service} = makeRuntime();
+        const config = await getConfigOrThrow(service);
         expect(config).toEqual({
             endpoint: '',
             bucket: '',
@@ -126,224 +134,196 @@ describe('cloud-sync-config.store 默认配置装载', () => {
             accessKeyId: '',
             forcePathStyle: false,
             deviceId: '',
-            deviceLabel: undefined,
-            secretKeySet: false,
+            deviceLabel: '',
+            hasSecretKey: false,
+            enabled: false,
+            lastSyncedRev: 0,
+            lastPullAt: '',
+            lastPushAt: '',
+            lastPullResult: '',
+            lastPushResult: '',
         });
-    });
-
-    it('空 KKV 时 getCloudSyncLocalStatus 未配置且 rev 归零', async () => {
-        const {runtime} = makeRuntime();
-        const status = await getLocalStatusOrThrow(runtime);
-        expect(status.configured).toBe(false);
-        expect(status.deviceId).toBe('');
-        expect(status.lastSyncedRev).toBe(0);
-        expect(status.lastPullAt).toBeUndefined();
-        expect(status.lastPushAt).toBeUndefined();
     });
 });
 
-describe('cloud-sync-config.store KKV 持久化往返', () => {
-    it('setCloudSyncConfig 写入后读回：trim、前缀归一化、SK 只进 secretStore', async () => {
-        const {runtime, kkv, secretStore} = makeRuntime();
-        const setResult = await createCloudSyncConfigStore(runtime).set(validInput());
-        if (!setResult.ok) throw setResult.error;
-        // setConfig 返回通道与 desktop 对齐（void）；写后状态经 getCloudSyncConfig 读回。
-        const config = await getConfigOrThrow(runtime);
-
-        expect(config).toEqual({
-            endpoint: 'https://s3.example.com',
-            bucket: 'my-bucket',
-            region: 'us-east-1',
-            pathPrefix: 'backup/',
-            accessKeyId: 'AKID',
-            forcePathStyle: true,
-            deviceId: config.deviceId,
-            deviceLabel: 'Pixel',
-            secretKeySet: true,
-        });
-        expect(config.deviceId).not.toBe('');
+describe('云同步配置 KKV 持久化往返', () => {
+    it('saveConfig 写入后读回：trim、前缀归一化、SK 只进 secretStore、deviceId UUIDv4 且稳定', async () => {
+        const {service, kkv, secretStore} = makeRuntime();
+        const saved: CloudSyncConfig = await thenable(service.saveConfig(validInput()));
+        expect(saved.endpoint).toBe('https://s3.example.com');
+        expect(saved.bucket).toBe('my-bucket');
+        expect(saved.region).toBe('us-east-1');
+        expect(saved.pathPrefix).toBe('backup/');
+        expect(saved.accessKeyId).toBe('AKID');
+        expect(saved.forcePathStyle).toBe(true);
+        expect(saved.deviceLabel).toBe('Pixel');
+        expect(saved.hasSecretKey).toBe(true);
+        expect(saved.deviceId).not.toBe('');
+        expect(saved.deviceId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 
         // SK 明文不落 KKV，只写 SKSP
         expect(await secretStore.get(CLOUD_SYNC_SECRET_REF)).toBe('SK-plain');
         for (const key of await kkv.listKeys(CLOUD_SYNC_KKV_MODULE)) {
-            expect(await kkv.get(CLOUD_SYNC_KKV_MODULE, key)).not.toContain(
-                'SK-plain',
-            );
+            expect(await kkv.get(CLOUD_SYNC_KKV_MODULE, key)).not.toContain('SK-plain');
         }
 
         // 再次读回与首次返回一致，且 deviceId 稳定
-        const again = await getConfigOrThrow(runtime);
-        expect(again).toEqual(config);
+        const again = await getConfigOrThrow(service);
+        expect(again).toEqual(saved);
     });
 
     it('pathPrefix 为空回退默认前缀；已有 deviceId 复用不重新生成', async () => {
-        const {runtime, kkv} = makeRuntime();
+        const {service, kkv} = makeRuntime();
         kkv.inject(CLOUD_SYNC_KKV_MODULE, 'deviceId', 'dev-fixed');
 
-        const setResult = await createCloudSyncConfigStore(runtime).set({
-            ...validInput(),
-            pathPrefix: '   ',
-        });
-        if (!setResult.ok) throw setResult.error;
-        const config = await getConfigOrThrow(runtime);
+        await thenable(service.saveConfig({...validInput(), pathPrefix: '   '}));
+        const config = await getConfigOrThrow(service);
         expect(config.pathPrefix).toBe(DEFAULT_CLOUD_SYNC_PATH_PREFIX);
         expect(config.deviceId).toBe('dev-fixed');
     });
 
-    it('patchCloudSyncLocalStatus 写入后 getCloudSyncLocalStatus 读回', async () => {
-        const {runtime} = makeRuntime();
-        await createCloudSyncConfigStore(runtime).patchLocalStatus({
-            lastSyncedRev: 7,
-            lastPullAt: '2026-08-30T01:00:00Z',
-            lastPullResult: 'success',
-        });
-        const status = await getLocalStatusOrThrow(runtime);
-        expect(status.lastSyncedRev).toBe(7);
-        expect(status.lastPullAt).toBe('2026-08-30T01:00:00Z');
-        expect(status.lastPullResult).toBe('success');
-        expect(status.lastPushAt).toBeUndefined();
-    });
-
-    it('配置完整时 configured 为 true', async () => {
-        const {runtime} = makeRuntime();
-        await createCloudSyncConfigStore(runtime).set(validInput());
-        const status = await getLocalStatusOrThrow(runtime);
-        expect(status.configured).toBe(true);
-        expect(status.deviceId).not.toBe('');
+    it('键面逐字（红线 R1）：saveConfig 落盘的 KKV 键与 SKSP ref 与迁移前 mobile 字面量同值', async () => {
+        const {service, kkv} = makeRuntime();
+        await thenable(service.saveConfig(validInput()));
+        // 13 个非密钥键（mobile 原 KEY_* 常量逐字；enabled 为 desktop 链路专属键，mobile 不触达写入面但 saveConfig 固定写 "true"）。
+        expect(kkv.raw(CLOUD_SYNC_KKV_MODULE, 'endpoint')).toBe('https://s3.example.com');
+        expect(kkv.raw(CLOUD_SYNC_KKV_MODULE, 'bucket')).toBe('my-bucket');
+        expect(kkv.raw(CLOUD_SYNC_KKV_MODULE, 'region')).toBe('us-east-1');
+        expect(kkv.raw(CLOUD_SYNC_KKV_MODULE, 'pathPrefix')).toBe('backup/');
+        expect(kkv.raw(CLOUD_SYNC_KKV_MODULE, 'accessKeyId')).toBe('AKID');
+        expect(kkv.raw(CLOUD_SYNC_KKV_MODULE, 'forcePathStyle')).toBe('true');
+        expect(kkv.raw(CLOUD_SYNC_KKV_MODULE, 'deviceId')).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+        expect(kkv.raw(CLOUD_SYNC_KKV_MODULE, 'deviceLabel')).toBe('Pixel');
+        // 五个记账键留给核心 flow manager 写（pull/push 收口）；本文件只锚字面量载体存在性——
+        // 经损坏注入路径验证解析回落（见容错组）。
+        kkv.inject(CLOUD_SYNC_KKV_MODULE, 'lastSyncedRev', '42abc');
+        kkv.inject(CLOUD_SYNC_KKV_MODULE, 'lastPullAt', '2026-08-30T01:00:00Z');
+        kkv.inject(CLOUD_SYNC_KKV_MODULE, 'lastPushAt', '2026-08-31T01:00:00Z');
+        kkv.inject(CLOUD_SYNC_KKV_MODULE, 'lastPullResult', 'success');
+        kkv.inject(CLOUD_SYNC_KKV_MODULE, 'lastPushResult', 'success');
+        const config = await getConfigOrThrow(service);
+        expect(config.lastSyncedRev).toBe(42);
+        expect(config.lastPullAt).toBe('2026-08-30T01:00:00Z');
+        expect(config.lastPushAt).toBe('2026-08-31T01:00:00Z');
+        expect(config.lastPullResult).toBe('success');
+        expect(config.lastPushResult).toBe('success');
     });
 });
 
-describe('cloud-sync-config.store 容错', () => {
+describe('云同步配置容错', () => {
     it('损坏的 forcePathStyle / lastSyncedRev 字符串回退安全值', async () => {
-        const {runtime, kkv} = makeRuntime();
+        const {service, kkv} = makeRuntime();
         kkv.inject(CLOUD_SYNC_KKV_MODULE, 'forcePathStyle', 'garbage');
         kkv.inject(CLOUD_SYNC_KKV_MODULE, 'lastSyncedRev', 'not-a-number');
 
-        const config = await getConfigOrThrow(runtime);
+        const config = await getConfigOrThrow(service);
         expect(config.forcePathStyle).toBe(false);
-        const status = await getLocalStatusOrThrow(runtime);
-        expect(status.lastSyncedRev).toBe(0);
+        expect(config.lastSyncedRev).toBe(0);
     });
 
     it('forcePathStyle 接受 true/1；rev 解析取整数部分、负数归零', async () => {
-        const {runtime, kkv} = makeRuntime();
+        const {service, kkv} = makeRuntime();
         kkv.inject(CLOUD_SYNC_KKV_MODULE, 'forcePathStyle', '1');
         kkv.inject(CLOUD_SYNC_KKV_MODULE, 'lastSyncedRev', '42abc');
 
-        expect((await getConfigOrThrow(runtime)).forcePathStyle).toBe(true);
-        expect((await getLocalStatusOrThrow(runtime)).lastSyncedRev).toBe(42);
+        expect((await getConfigOrThrow(service)).forcePathStyle).toBe(true);
+        expect((await getConfigOrThrow(service)).lastSyncedRev).toBe(42);
 
         kkv.inject(CLOUD_SYNC_KKV_MODULE, 'lastSyncedRev', '-5');
-        expect((await getLocalStatusOrThrow(runtime)).lastSyncedRev).toBe(0);
+        expect((await getConfigOrThrow(service)).lastSyncedRev).toBe(0);
     });
 
-    it('字段部分缺失时逐字段回退，configured 仍为 false', async () => {
-        const {runtime, kkv} = makeRuntime();
+    it('字段部分缺失时逐字段回退', async () => {
+        const {service, kkv} = makeRuntime();
         // 只有 endpoint，缺 bucket / accessKeyId / SK / deviceId
         kkv.inject(CLOUD_SYNC_KKV_MODULE, 'endpoint', 'https://s3.example.com');
 
-        const config = await getConfigOrThrow(runtime);
+        const config = await getConfigOrThrow(service);
         expect(config.endpoint).toBe('https://s3.example.com');
         expect(config.bucket).toBe('');
         expect(config.pathPrefix).toBe(DEFAULT_CLOUD_SYNC_PATH_PREFIX);
-
-        const status = await getLocalStatusOrThrow(runtime);
-        expect(status.configured).toBe(false);
+        expect(config.hasSecretKey).toBe(false);
     });
 
-    it('KKV 非 NOT_FOUND 错误原样抛出', async () => {
+    it('KKV 非 NOT_FOUND 错误原样抛出（约定外失败透传，契约内失败走 Result.err）', async () => {
         const failing = {
             get: () => Promise.reject(new Error('disk on fire')),
         } as never;
-        const broken = {
+        const service: CloudSyncService = CloudSyncServiceFactory.create({
             kkv: failing,
             secretStore: new InMemorySecretStore(),
-        } as unknown as CloudSyncConfigDeps;
-        await expect(createCloudSyncConfigStore(broken).get()).rejects.toMatchObject({
+            createStorage: (() => {
+                throw new Error('unexpected createStorage call');
+            }) as never,
+            probeStorage: async () => Result.ok({via: 'HeadBucket'} as CloudSyncTestOutcome),
+        });
+        await expect(service.getConfig()).rejects.toMatchObject({
             name: 'Error',
             message: 'disk on fire',
         });
     });
 
-    it('校验失败时不落任何 KKV / SKSP 写入', async () => {
-        const {runtime, kkv, secretStore} = makeRuntime();
+    it('校验失败时不落任何 KKV / SKSP 写入（核心四项校验：endpoint/bucket/AK 非空 + SK 已存或新填）', async () => {
+        const {service, kkv, secretStore} = makeRuntime();
         for (const patch of [
             {endpoint: ' '},
             {bucket: ' '},
             {accessKeyId: ' '},
             {secretAccessKey: ' '},
         ]) {
-            // 九期把四处非空校验从 throw new Error 改成 Result.err（INFRA_VALIDATION_FAILED），
-            // 断言随之从 rejects.toThrow 改为判 Result.err 的 detail。
-            const r = await createCloudSyncConfigStore(runtime).set({...validInput(), ...patch});
+            const r = await service.saveConfig({...validInput(), ...patch});
             expect(r.ok).toBe(false);
-            if (!r.ok) expect((r.error.details as {detail?: string}).detail).toMatch(/请填写/);
+            if (!r.ok) {
+                expect(r.error).toMatchObject({key: 'CLI_INVALID_ARGUMENT'});
+                expect((r.error.details as {detail?: string}).detail).toMatch(/不能为空/);
+            }
         }
         expect(await kkv.listKeys(CLOUD_SYNC_KKV_MODULE)).toEqual([]);
         expect(await secretStore.has(CLOUD_SYNC_SECRET_REF)).toBe(false);
     });
 
-    it('deviceLabel 空白时不写 label key', async () => {
-        const {runtime, kkv} = makeRuntime();
-        await createCloudSyncConfigStore(runtime).set({...validInput(), deviceLabel: '   '});
-        expect(kkv.raw(CLOUD_SYNC_KKV_MODULE, 'deviceLabel')).toBeUndefined();
-    });
-});
+    it('SK 留空且已存密钥时沿用已存密钥（核心口径）；从未存过才拦', async () => {
+        const {service, secretStore} = makeRuntime();
+        await thenable(service.saveConfig(validInput()));
+        const kept = await service.saveConfig({...validInput(), secretAccessKey: undefined});
+        expect(kept.ok).toBe(true);
+        expect(await secretStore.get(CLOUD_SYNC_SECRET_REF)).toBe('SK-plain');
 
-describe('cloud-sync-config.store buildS3StorageConfig / readCloudSyncSecretKey', () => {
-    it('未配置完整时抛错', async () => {
-        const {runtime} = makeRuntime();
-        const denied = await createCloudSyncConfigStore(runtime).buildS3StorageConfig();
+        const fresh = makeRuntime();
+        const denied = await fresh.service.saveConfig({...validInput(), secretAccessKey: undefined});
         expect(denied.ok).toBe(false);
-        if (!denied.ok) {
-            expect(denied.error.message).toBe('cloud sync not configured');
-            expect(denied.error.messageKey).toBe('error.cloud_sync.not_configured');
-        }
     });
 
-    it('已存配置组装 S3StorageConfig，SK 从 SKSP 读取', async () => {
-        const {runtime} = makeRuntime();
-        await createCloudSyncConfigStore(runtime).set(validInput());
-        const s3Result = await createCloudSyncConfigStore(runtime).buildS3StorageConfig();
-        if (!s3Result.ok) throw s3Result.error;
-        const s3 = s3Result.value;
-        expect(s3).toEqual({
-            endpoint: 'https://s3.example.com',
-            bucket: 'my-bucket',
-            region: 'us-east-1',
-            accessKeyId: 'AKID',
-            secretAccessKey: 'SK-plain',
-            forcePathStyle: true,
-        });
-    });
-
-    it('overrides 优先于已存配置（可临时换 SK 测试连接）', async () => {
-        const {runtime} = makeRuntime();
-        await createCloudSyncConfigStore(runtime).set(validInput());
-        const s3Result = await createCloudSyncConfigStore(runtime).buildS3StorageConfig({
-            endpoint: 'https://other.example.com',
-            secretAccessKey: 'SK-tmp',
-            forcePathStyle: false,
-        });
-        if (!s3Result.ok) throw s3Result.error;
-        const s3 = s3Result.value;
-        expect(s3.endpoint).toBe('https://other.example.com');
-        expect(s3.secretAccessKey).toBe('SK-tmp');
-        expect(s3.forcePathStyle).toBe(false);
-        expect(s3.bucket).toBe('my-bucket');
-    });
-
-    it('readCloudSyncSecretKey 未设置时返回 null', async () => {
-        const {runtime} = makeRuntime();
-        expect(await createCloudSyncConfigStore(runtime).readSecretKey()).toBeNull();
-    });
-
-    it('首次保存配置时生成的 deviceId 是 UUID v4 形状', async () => {
-        const {runtime, kkv} = makeRuntime();
-        const saved = await createCloudSyncConfigStore(runtime).set(validInput());
-        if (!saved.ok) throw saved.error;
-        expect(kkv.raw(CLOUD_SYNC_KKV_MODULE, 'deviceId')).toMatch(
-            /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-        );
+    it('deviceLabel 空白时核心 saveConfig 归一为空串覆写（R12 合并语义，旧「不写键」行为随迁终结）', async () => {
+        const {service, kkv} = makeRuntime();
+        await thenable(service.saveConfig({...validInput(), deviceLabel: '   '}));
+        expect(kkv.raw(CLOUD_SYNC_KKV_MODULE, 'deviceLabel')).toBe('');
     });
 });
+
+describe('云同步探针端口的存储配置形状（原 buildS3StorageConfig 可观测等价物）', () => {
+    it('未配置完整时探针不被调用，沿 CLOUD_SYNC_NOT_CONFIGURED 收', async () => {
+        const {service, probeCalls} = makeRuntime();
+        const denied = await service.testConnection();
+        expect(denied.ok).toBe(false);
+        expect(probeCalls).toEqual([]);
+    });
+
+    it('已存配置组装存储配置，SK 从 SKSP 读取', async () => {
+        const {service, probeCalls} = makeRuntime();
+        await thenable(service.saveConfig(validInput()));
+
+        const tested = await service.testConnection();
+        expect(tested).toEqual({ok: true, value: {via: 'HeadBucket'}});
+        expect(probeCalls).toEqual([
+            {endpoint: 'https://s3.example.com', bucket: 'my-bucket', region: 'us-east-1', accessKeyId: 'AKID', secretAccessKey: 'SK-plain', forcePathStyle: true},
+        ]);
+    });
+});
+
+/** Result 直返的小 helper：断言面写成 `await thenable(promise)`，err 已在 thenable 内炸出。 */
+async function thenable<T, E>(promise: Promise<Result<T, E>>): Promise<T> {
+    const r = await promise;
+    if (!r.ok) throw r.error;
+    return r.value;
+}

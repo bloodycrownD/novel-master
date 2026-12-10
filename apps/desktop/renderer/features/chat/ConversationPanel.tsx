@@ -703,6 +703,9 @@ export function ConversationPanel({
                 projectId,
                 sessionId,
                 messageId,
+                // R20：mode 即锚点角色（wire 形 undo-send；renderer 内部 RollbackMode 用 undo_send 拼写），
+                // main 经核心 rollbackWithDraft 按角色清空/恢复批注草稿，反投影补偿仍走 applyUndoAnnotateRestore。
+                mode: rollbackMode === 'undo_send' ? 'undo-send' : 'rewind',
                 ...(options?.skipVfsReconcile ? { skipVfsReconcile: true } : {}),
                 ...(options?.revisionHeadBackfill
                     ? { revisionHeadBackfill: true }

@@ -1,14 +1,25 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { after, before, describe, it } from "node:test";
 import { SmartSortRule } from "../../src/main/ipc/handlers/smart-sort-rule.js";
+import { DesktopRuntimeSingleton } from "../../src/main/runtime/desktop-runtime-singleton.js";
 
 /**
  * nm:sort-rule/match handler 级测试（dtcli/G-1 桌面行为测试）：
- * handler 经 core 零件服务 SmartSortParts.matchPattern 转调，这里锁的是 DTO 透传契约——
- * match 的 index（原文偏移，供高亮切分消费）/tuple 展示字段原样到达 renderer，
- * 以及「非法正则是合法测试结局」：ok:false 内联在结果里，不作 IPC 错误。
+ * handler 经 `rt.smartSortRule.matchPattern` 一行转调 core 服务成员（service-rules
+ * §二 R5），这里锁的是 DTO 透传契约——match 的 index（原文偏移，供高亮切分消费）/
+ * tuple 展示字段原样到达 renderer，以及「非法正则是合法测试结局」：ok:false 内联
+ * 在结果里，不作 IPC 错误。
  */
 describe("nm:sort-rule/match handler", () => {
+    // handler 改走 runtime 后，用例前清句柄让 DesktopRuntimeSingleton.get() 在
+    // 测试进程内装配真 runtime（真服务 → 真管理器 → 真零件，透传链全真）。
+    before(async () => {
+        await DesktopRuntimeSingleton.resetForTest();
+    });
+    after(async () => {
+        await DesktopRuntimeSingleton.resetForTest();
+    });
+
     it("透传 match 的 index/text/groups/tuple（smart 档数字元组）", async () => {
         const text = "序言 第1章 中段 第2章 结尾";
         const res = await SmartSortRule.match({

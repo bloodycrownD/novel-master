@@ -1,7 +1,7 @@
 /**
  * db-maintenance.service（mobile）单测：T-DMM1 / T-DMM2。
  *
- * - T-DMM1：Agent 运行中两入口均 reject 中文错误且不触 stat/core；
+ * - T-DMM1：Agent 运行中 run reject 中文错误且不触 stat/core，getStats 照常返回（读统计不拦）；
  *   正常路径 getStats 返回文件体积 + 可回收量，
  *   run 按序 stat → core 维护 → stat 返回前后体积。
  * - T-DMM2：core runDatabaseMaintenance 抛错时以 reject 语义上抛
@@ -76,17 +76,12 @@ describe('db-maintenance.service', () => {
         mockRunMaintenance.mockReset().mockResolvedValue(MAINTENANCE_RESULT);
     });
 
-    it('T-DMM1: Agent 运行中 getStats reject 中文错误且不触 stat/core', async () => {
+    it('T-DMM1: Agent 运行中 getStats 照常返回（读统计不拦，与桌面端一致）', async () => {
         mockAgentActive.mockReturnValue(true);
 
-        // 四期签名：已知失败沿 Result.err 回传（中文文案在 detail），不再 reject。
         const stats = await maintenance.getStats();
-        expect(stats.ok).toBe(false);
-        if (!stats.ok) {
-            expect(stats.error.message).toMatch(/Agent 运行中/);
-        }
-        expect(mockStat).not.toHaveBeenCalled();
-        expect(mockGetStorageStats).not.toHaveBeenCalled();
+        expect(stats.ok).toBe(true);
+        expect(mockGetStorageStats).toHaveBeenCalledWith(liveConn);
     });
 
     it('T-DMM1: Agent 运行中 run reject 中文错误且不触 stat/core', async () => {

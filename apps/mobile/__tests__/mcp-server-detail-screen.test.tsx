@@ -46,8 +46,9 @@ const mockRename = jest.fn();
 const mockConnect = jest.fn();
 const mockSetToolDisabled = jest.fn();
 const mockDisabledTools = jest.fn();
-const mockHasSecret = jest.fn();
-const mockDeleteSecret = jest.fn();
+const mockHasBearerKey = jest.fn();
+const mockSetBearerKey = jest.fn();
+const mockClearBearerKey = jest.fn();
 const mockOauthAuthorized = jest.fn();
 const mockOauthStart = jest.fn();
 const mockRemove = jest.fn();
@@ -124,9 +125,11 @@ beforeEach(() => {
     resetFakeServices();
     fakeServices('mcp', {
         mcp: mockMcp,
-        // 配置操作窄口用 core 真服务（归一/校验/ref 构造与生产同源，timeoutMs 断言才有意义；生产 impl 同为 DefaultMcpConfigService 逐字转调，见 mcp.service.ts:105-108）。
-        config: DefaultMcpConfigService,
-        secretStore: {has: (...args: unknown[]) => mockHasSecret(...args), delete: (...args: unknown[]) => mockDeleteSecret(...args)},
+        // 配置操作窄口用 core 真服务实例（归一/校验与生产同源，timeoutMs 断言才有意义；三成员是不碰存储的纯函数，存储依赖给空壳；生产 impl 经 mcpConfigRepo 逐字转调）。
+        config: new DefaultMcpConfigService({configStore: {}, secretStore: {}, invalidate: () => undefined} as unknown as ConstructorParameters<typeof DefaultMcpConfigService>[0]),
+        hasBearerKey: (...args: unknown[]) => mockHasBearerKey(...args),
+        setBearerKey: (...args: unknown[]) => mockSetBearerKey(...args),
+        clearBearerKey: (...args: unknown[]) => mockClearBearerKey(...args),
         oauth: {authorized: (...args: unknown[]) => mockOauthAuthorized(...args), start: (...args: unknown[]) => mockOauthStart(...args)},
     });
     mockHeaderOverrides.length = 0;
@@ -141,8 +144,9 @@ beforeEach(() => {
     mockConnect.mockResolvedValue(undefined);
     mockSetToolDisabled.mockResolvedValue(undefined);
     mockDisabledTools.mockReturnValue([]);
-    mockHasSecret.mockResolvedValue(false);
-    mockDeleteSecret.mockResolvedValue(undefined);
+    mockHasBearerKey.mockResolvedValue(false);
+    mockSetBearerKey.mockResolvedValue(undefined);
+    mockClearBearerKey.mockResolvedValue(undefined);
     mockOauthAuthorized.mockResolvedValue(false);
     mockOauthStart.mockResolvedValue({ok: true, value: undefined});
 });
@@ -218,12 +222,12 @@ describe('McpServerDetailScreen · 新建模式', () => {
 describe('McpServerDetailScreen · 认证组', () => {
     it('bearer 且已存密钥：密钥行打码，清除密钥行走密钥库删除并提示', async () => {
         mockConfig = {...HTTP_CONFIG, auth: {type: 'bearer', secretRef: 'mcp/demo/bearer'}};
-        mockHasSecret.mockResolvedValue(true);
+        mockHasBearerKey.mockResolvedValue(true);
         const renderer = await render();
         const keyRow = rowOf(renderer.root, 'mcp-server-api-key');
         expect(keyRow.props.secure).toBe(true);
         await press(renderer.root, 'mcp-server-clear-key');
-        expect(mockDeleteSecret).toHaveBeenCalledWith('mcp/demo/bearer');
+        expect(mockClearBearerKey).toHaveBeenCalledWith('demo');
         expect(mockShowToast).toHaveBeenCalledWith(t('settings.mcp.toast.key_cleared'), {kind: 'success'});
         // 清除后密钥行保留（入库提示走占位符），清除行消失
         expect(has(renderer.root, 'mcp-server-api-key')).toBe(true);
@@ -250,7 +254,7 @@ describe('McpServerDetailScreen · 认证组', () => {
 describe('McpServerDetailScreen · 单线图标', () => {
     it('清除密钥 / 重新授权 / 测试连接 / 工具行用的是单线图标名，不再是 paper 图标名', async () => {
         mockConfig = {...HTTP_CONFIG, auth: {type: 'bearer', secretRef: 'mcp/demo/bearer'}};
-        mockHasSecret.mockResolvedValue(true);
+        mockHasBearerKey.mockResolvedValue(true);
         const renderer = await render();
         expect(rowOf(renderer.root, 'mcp-server-clear-key').props.icon).toBe('key-off');
         expect(rowOf(renderer.root, 'mcp-server-test-connection').props.icon).toBe('plug');

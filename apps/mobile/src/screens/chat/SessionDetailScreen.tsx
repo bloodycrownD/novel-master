@@ -134,8 +134,8 @@ export function SessionDetailScreen() {
     }, [modelLocked, showToast]);
 
     // 压缩上下文：与聊天页 useChatTabMessages.handleCompactSession 对齐。
-    // 1) Agent 运行中拒压缩（进程级标记 agentActivity.isActive，详情页没有聊天页的 uiRunning，
-    //    所以直接读进程级标记，StorageConfigScreen 也是这么判同步禁用的）；
+    // 1) 本会话有进行中的 run 才拒压缩（hasActiveRun(sessionId)，与聊天页同一口径；
+    //    压缩只动本会话的消息可见性，别的会话在跑不拦）；
     // 2) 确认文案保持一致；
     // 3) 成功后同样调 refreshComposerStatusAfterFloorOrCompaction 刷新 composer 状态。
     const handleCompact = useCallback(() => {
@@ -143,7 +143,7 @@ export function SessionDetailScreen() {
             // 在途时压缩卡片已就地变成取消入口（handleCancelCompaction），走不到这里。
             return;
         }
-        if (Services.get('agentActivity').isActive()) {
+        if (Services.get('sessionStreamUnitManager').hasActiveRun(sessionId)) {
             showToast(ToastMessage.toast(coreT({key: "ui.common.please_wait"}), coreT({key: "ui.chat.agent_running_compact_blocked"})));
             return;
         }

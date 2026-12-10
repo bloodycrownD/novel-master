@@ -5,7 +5,7 @@
  * 草稿三薄委托（spec §7.2：writeComposerState / clearComposerDraft /
  * hydrateComposerDraftFromDb，hook 不再经旧运行时 holder 拿 runtime.sessions）。
  * 行为与错误通道逐字不变。实现住 `../impl/sessions-api.service.ts`
- * （createSessionsApi 工厂，登记行 chatSessionsApi，spec §3.2）。
+ * （SessionsApi 类，登记行 chatSessionsApi，spec §3.2）。
  */
 import type {ChatSession, ComposerDraftTokenRange, MessageAttachment} from '@novel-master/core/model/chat';
 import type {Result, AppError} from '@novel-master/core/common';
@@ -16,7 +16,7 @@ import type {ProviderModelService, ProviderService} from '@novel-master/core/ser
 import type {ChatAgentMeta} from '@/lib/logic/chat/chat-agent-meta';
 import type {ModelDisplayLabelResult} from '@/lib/model/providers/model-display-label';
 
-/** createSessionsApi 的声明式依赖（成员名 = 登记表条目名，spec §2.2）。 */
+/** SessionsApi 的声明式依赖（成员名 = 登记表条目名，spec §2.2）。 */
 export interface SessionsApiDeps {
     readonly sessions: SessionRuntimeService;
     readonly state: PersistentState;

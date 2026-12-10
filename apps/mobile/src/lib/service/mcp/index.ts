@@ -4,4 +4,4 @@
  * `Services.get('mcp')`（@/lib/service/registry）。
  */
 export type {McpService, McpServiceDeps} from './port/mcp.port';
-export type {McpConnectionHandle, McpRuntimeHandle, BearerSecretHandle} from './port/mcp.port';
+export type {McpConnectionHandle, McpRuntimeHandle} from './port/mcp.port';

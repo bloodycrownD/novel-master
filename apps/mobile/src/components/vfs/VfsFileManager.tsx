@@ -18,9 +18,7 @@ import {BatchBar} from '@/ui/batch/BatchBar';
 import {type BatchSelectionView} from '@/components/batch/BatchMode';
 import {type BatchCapsuleAction} from '@/ui/batch/BatchActionCapsule';
 import {coreT} from '@/lib/utils/i18n/core';
-import {EntryNameValidator} from '@novel-master/core/common';
-import {WorkplaceOpsService} from '@novel-master/core/service/workplace';
-import {VfsInclusionCycle} from '@/lib/logic/vfs/vfs-inclusion-cycle';
+import {Services} from '@/lib/service/registry';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {type LineIconName} from '@/ui/icons/line-icons';
 import {type VfsFileManagerController} from '@/lib/hooks/vfs/useVfsFileManager';
@@ -141,7 +139,8 @@ export function VfsFileManager({fm, actionsInHost = false, hideMoreButton = fals
         },
     };
     // 状态切换项的文案写「点下去会变成什么」：目录 开启 ⇄ 关闭；文件 跟随 → 展示 → 隐藏 → 跟随。
-    const toggleInclusionLabel = fm.menuRow?.kind === 'dir' ? coreT({key: fm.menuRow.ruleEnabled ? 'ui.common.off' : 'ui.common.on'}) : coreT(WorkplaceOpsService.inclusionModeLabel(VfsInclusionCycle.cycledFrom(fm.menuRow?.inclusionMode ?? 'auto')));
+    const vfsApi = Services.get('vfsApi');
+    const toggleInclusionLabel = fm.menuRow?.kind === 'dir' ? coreT({key: fm.menuRow.ruleEnabled ? 'ui.common.off' : 'ui.common.on'}) : coreT(vfsApi.inclusionModeLabel(vfsApi.nextInclusionMode(fm.menuRow?.inclusionMode ?? 'auto')));
     let entityMenuItems: SheetMenuItem[];
     if (fm.readOnly || !fm.menuRow) {
         entityMenuItems = [];
@@ -275,7 +274,7 @@ export function VfsFileManager({fm, actionsInHost = false, hideMoreButton = fals
                 initialValue={fm.prompt?.defaultValue}
                 autoFocus
                 validate={value => {
-                    const check = EntryNameValidator.validate(value);
+                    const check = Services.get('vfsApi').validateEntryName(value);
                     return check.ok ? undefined : coreT(check.reason);
                 }}
                 onSubmit={fm.actions.onPromptSubmit}

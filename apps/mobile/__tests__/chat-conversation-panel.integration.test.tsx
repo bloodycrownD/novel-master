@@ -90,8 +90,8 @@ jest.mock('../src/lib/service/registry', () => ({
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 import {createSessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
 import {createMessagesService} from '../src/lib/service/chat/impl/messages.service';
-import {createManualCompaction} from '../src/lib/service/chat/impl/manual-compaction.service';
-import {createChatConfigService} from '../src/lib/service/chat-config/impl/chat-config.service';
+import {ManualCompactionService} from '../src/lib/service/chat/impl/manual-compaction.service';
+import {ChatConfigService} from '../src/lib/service/chat-config/impl/chat-config.service';
 import {AbortRegistryFactory} from '@novel-master/core/factory';
 jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
@@ -207,8 +207,8 @@ function installFakeServices(): void {
     mockStreamUnitManager.startRun = jest.fn(async () => ({ok: true}));
     mockStreamUnitManager.stop = jest.fn();
     fakeServices('chatSessionsApi', createSessionsApi({sessions: mockSessionsDeps as never, state: {}, agentRegistry: {}, coreProviders: {}, providerModels: {}} as never));
-    fakeServices('chatMessages', createMessagesService({messages: {}, abortRegistry: AbortRegistryFactory.create(), manualCompaction: createManualCompaction({abortRegistry: AbortRegistryFactory.create(), compactionConditionEvaluator: {}, sessionKkv: {}, messages: {}} as never), coreMcp: {connectionManager: {connectUnconnected: async () => undefined}}, sessionStreamUnitManager: mockStreamUnitManager as never} as never));
-    fakeServices('chatConfig', createChatConfigService({preferences: {getLlmStreamEnabled: async () => ({ok: true as const, value: true})}, compactionConditions: {}, uiPref: {}} as never));
+    fakeServices('chatMessages', createMessagesService({messages: {}, abortRegistry: AbortRegistryFactory.create(), manualCompaction: new ManualCompactionService({compactionRepo: {runManualCompaction: async () => ({kind: 'completed', value: {ok: true}}), cancelManualCompaction: () => undefined}} as never), coreMcp: {connectionManager: {connectUnconnected: async () => undefined}}, sessionStreamUnitManager: mockStreamUnitManager as never} as never));
+    fakeServices('chatConfig', new ChatConfigService({preferences: {getLlmStreamEnabled: async () => ({ok: true as const, value: true})}, compactionConditionsRepo: {}, uiPref: {}} as never));
     fakeServices('projectComposerStatus', {forSession: jest.fn(async () => [])});
     // 树内批注草稿改经登记表取件（Services.get('annotateDraft')，行体即同一静态单例）：槽给真单例。
     fakeServices('annotateDraft', require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService);
@@ -912,6 +912,7 @@ describe('ChatConversationPanel · 原生 dock 接线（Step 5）', () => {
             ChatComposerDraft.applyComposerStatusAttachmentsReplace({
                 sessionId: 's1',
                 attachments: [attachment],
+                annotateDraft: annotateDraftService,
             });
             await flushPromises();
         });

@@ -8,7 +8,7 @@ import type {RollbackOptions, MessageCheckpointService} from '@novel-master/core
 import type {SessionFsService} from '@novel-master/core/service/session-fs';
 import type {AppError, Result} from '@novel-master/core/common';
 
-/** createMessageRollback 的声明式依赖（成员名 = 登记表条目名，spec §2.2）。 */
+/** MessageRollbackService 的声明式依赖（成员名 = 登记表条目名，spec §2.2）。 */
 export interface MessageRollbackServiceDeps {
     readonly sessionFs: SessionFsService;
     readonly messageCheckpoint: MessageCheckpointService;

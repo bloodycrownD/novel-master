@@ -12,4 +12,5 @@ export type { CustomEngineDef, SearchEngineTemplate } from "@novel-master/core/m
 
 export { PRESET_ENGINE_TEMPLATES } from "@novel-master/core/model/search";
 export { SearchParts } from "@novel-master/core/service/search";
-export { CurlImport } from "@novel-master/core/common";
+// CurlImport 已收回核心内部（service-rules §一表 19）：curl 导入解析改经
+// SearchParts.parseCurlImport 服务成员（IPC 端点 nm:search/parseCurlImport）。

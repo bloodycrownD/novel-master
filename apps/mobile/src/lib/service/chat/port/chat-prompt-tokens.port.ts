@@ -2,30 +2,25 @@
  * 会话首帧/两阶段 token 占用标签读口与后台精确升级生命周期收口的手机端端口：
  * 成员 = useChatTabScope 与测试实际调用过的方法并集（窄口镜像）；升级轮的
  * start/run 与共享模块状态（在途登记 / 补跑槽 / 延迟计时）住同一 impl 文件——
- * 两个对象共享状态且互相调用，不能拆文件。实现住
- * `../impl/chat-prompt-tokens.service.ts`。
+ * 两类共享模块级槽族且互相驱动，不能拆文件（spec §5.5：ChatPromptTokensService
+ * + PreciseUpgrade 两类）。实现住 `../impl/chat-prompt-tokens.service.ts`。
  */
 import type {Result, AppError} from '@novel-master/core/common';
-import type {AbortRegistry} from '@novel-master/core/model/abort';
-import type {TokenizerFamilyRegistry} from '@novel-master/core/driver/nmtp';
-import type {AgentRegistryService} from '@novel-master/core/service/agent';
-import type {MessageRuntimeService, SessionRuntimeService} from '@novel-master/core/service/chat';
-import type {PersistentState} from '@novel-master/core/service/persistent-state';
+import type {AgentRegistryService, AgentTurnService} from '@novel-master/core/service/agent';
+import type {SessionRuntimeService} from '@novel-master/core/service/chat';
 import type {ProviderModelService} from '@novel-master/core/service/provider';
-import type {SessionKkvService} from '@novel-master/core/service/session-kkv';
-import type {SessionPromptInputService, SessionPromptScope} from './session-prompt-input.port';
+import type {PromptUsageService} from '@novel-master/core/service/tokenizer';
+import type {SessionPromptScope} from './session-prompt-input.port';
 
-/** createChatPromptTokens / createPreciseUpgrade 的声明式依赖：成员名 = 登记表条目名（§2.2）。 */
+/** ChatPromptTokensService / PreciseUpgrade 的声明式依赖：成员名 = 登记表条目名（§3.2 #5：promptUsageRepo + runRepo 双行，调度壳自持的 runtime 注入保留）。 */
 export interface ChatPromptTokensDeps {
-    readonly tokenCounters: typeof TokenizerFamilyRegistry;
+    /** token 读口仓储行（R15 合并单源：estimateSession / estimateSessionFallback / cancelSessionCounts）。 */
+    readonly promptUsageRepo: PromptUsageService;
+    /** core run 服务仓储行（R14 isRunActive：`ABORT_KEY.agent(sessionId)` 键空间在途判据）。 */
+    readonly runRepo: AgentTurnService;
+    /** primeModelHint 薄委托经 StreamTokenEstimator 的 agent pin 模型回退用（三件 runtime 注入，spec §3.2 通道定义）。 */
     readonly sessions: SessionRuntimeService;
     readonly providerModels: ProviderModelService;
-    readonly sessionKkv: SessionKkvService;
-    readonly abortRegistry: AbortRegistry;
-    readonly messages: MessageRuntimeService;
-    readonly state: PersistentState;
-    readonly sessionPromptInput: SessionPromptInputService;
-    /** primeModelHint 薄委托经 StreamTokenEstimator 的 agent pin 模型回退用（§3.2 行表 v10 漏盘，裁决补入第 9 成员）。 */
     readonly agentRegistry: AgentRegistryService;
 }
 
@@ -85,7 +80,7 @@ export type TokenLabelOptions = {
 
 /**
  * 会话首帧/两阶段的 token 占用标签读口（load 家族：单发 / resilient / fallback）。
- * countFallback / loadWithFlag / loadFallback 是 impl 工厂闭包内的私有装配（无
+ * loadWithFlag / loadFallback / format 是 impl 的模块级装配（deps 参数化，无
  * hook / 测试的外部消费），不在端口窄口上——窄口成员 = hook 与测试实际调用过的
  * 方法并集。
  */
@@ -104,7 +99,7 @@ export interface ChatPromptTokenLabel {
 
     loadResilient(scope: SessionPromptScope, options?: TokenLabelOptions): Promise<Result<string, AppError>>;
 
-    /** run 在途判定的薄委托（§7.2）：hook 的防抖冻结/弃权判据经这里读 abortRegistry，不再自持 runtime。 */
+    /** run 在途判定的薄委托（§7.2）：hook 的防抖冻结/弃权判据经这里读核心 run 服务（isRunActive），不再自持 runtime。 */
     isAgentRunInFlight(sessionId: string): boolean;
 
     /** 实时 token 估算的编码提示预热薄委托（§7.3）：界面壳会话切换时调用，转发 StreamTokenEstimator.primeModelHint。 */

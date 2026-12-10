@@ -47,7 +47,7 @@ describe("MCP saveServer 编排（T-MH1 / T-D2 / T-D6 / 换 ID 回滚）", () =>
         const res = await Mcp.saveServer({ id: "new", previousId: "old", description: "新描述", transportType: "http", url: "http://new.example.com/mcp", authType: "bearer", bearerToken: "user-token" });
         assert.equal(res.ok, true);
         if (res.ok) assert.equal(res.data.serverId, "new");
-        assert.deepEqual(runtime.mcpConfig.servers.map((server) => server.id), ["new"], "配置原位换名");
+        assert.deepEqual(runtime.configStore.servers.map((server) => server.id), ["new"], "配置原位换名");
         assert.equal(secretStore.peek("mcp/new/bearer"), "user-token", "旧密钥随迁后用户新填值覆盖（搬家旧值不盖新输入）");
         assert.equal(secretStore.peek("mcp/old/bearer"), undefined, "旧 ref 清除");
     });
@@ -57,7 +57,7 @@ describe("MCP saveServer 编排（T-MH1 / T-D2 / T-D6 / 换 ID 回滚）", () =>
         runtimeHolder.current = makeRuntime({ secretStore, servers: [bearerServer("old"), bearerServer("taken")] });
         const res = await Mcp.saveServer({ id: "taken", previousId: "old", description: "", transportType: "http", url: "http://taken.example.com/mcp", authType: "bearer", bearerToken: "user-token" });
         assert.equal(res.ok, false, "撞名 rename 应整体报错");
-        assert.deepEqual(runtimeHolder.current?.mcpConfig.servers.map((server) => server.id), ["old", "taken"], "配置未动");
+        assert.deepEqual(runtimeHolder.current?.configStore.servers.map((server) => server.id), ["old", "taken"], "配置未动");
         assert.equal(secretStore.calls.sets.length, 0, "失败路径不写任何密钥");
     });
 
@@ -66,8 +66,8 @@ describe("MCP saveServer 编排（T-MH1 / T-D2 / T-D6 / 换 ID 回滚）", () =>
         secretStore.armSetFailure(new Error("SKSP 写入失败"));
         const res = await Mcp.saveServer({ id: "new", previousId: "old", description: "", transportType: "http", url: "http://new.example.com/mcp", authType: "bearer", bearerToken: "user-token" });
         assert.equal(res.ok, false, "bearer 写入失败应整体报错");
-        assert.deepEqual(runtime.mcpConfig.servers.map((server) => server.id), ["old"], "配置迁回旧 ID");
-        assert.equal(runtime.mcpConfig.servers[0]?.id, "old", "旧配置内容未被覆盖");
+        assert.deepEqual(runtime.configStore.servers.map((server) => server.id), ["old"], "配置迁回旧 ID");
+        assert.equal(runtime.configStore.servers[0]?.id, "old", "旧配置内容未被覆盖");
         assert.equal(secretStore.peek("mcp/new/bearer"), undefined, "新 ref 不留半提交密钥");
     });
 
@@ -148,7 +148,7 @@ describe("MCP 进页连接 / 工具清单 / OAuth（T-D1 / T-D3 / T-D5）", () =
     it("T-D5：oauthStart 只做授权：成功后作废旧缓存即返回，不发起连接（连接由界面编排）", async () => {
         const manager = makeConnectionManager();
         // fake 授权双入口：start 在拿到 redirectUrl 后模拟浏览器跳回（loopback 收到 /callback 即收口），
-        // handleCallback 直接成功——oauthStart 的授权腿全程不碰真实网络。
+        // handleCallback 成功并作废旧缓存（核心目标态：授权成功的作废在回调成员内部）——授权腿全程不碰真实网络。
         const runtime = makeRuntime({
             servers: [bearerServer("a")],
             connectionManager: manager,
@@ -157,7 +157,10 @@ describe("MCP 进页连接 / 工具清单 / OAuth（T-D1 / T-D3 / T-D5）", () =
                     void fetch(`${redirectUrl}?code=auth-code&state=a`).catch(() => undefined);
                     return Result.ok({ authorizeUrl: redirectUrl });
                 },
-                handleCallback: async () => Result.ok(undefined),
+                handleCallback: async (serverId) => {
+                    manager.invalidate(serverId);
+                    return Result.ok(undefined);
+                },
             },
         });
         runtimeHolder.current = runtime;

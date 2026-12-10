@@ -5,12 +5,12 @@
  */
 import type {MessageRollbackServiceDeps, MessageRollbackService as MessageRollbackServicePort} from '../port/message-rollback.port';
 
-// nm-style: keep-public — 登记行 messageRollback 的工厂（registry.ts 唯一消费，spec §3.2）
-export function createMessageRollback(deps: MessageRollbackServiceDeps): MessageRollbackServicePort {
-    return {
-        rollback: (scope, messageId, options) => deps.sessionFs.rollbackFilesToMessage(scope.sessionId, scope.projectId, messageId, options),
-        isRevisionBackfillRequired: error => deps.messageCheckpoint.isRevisionBackfillRequired(error),
-        readRevisionBackfillMissingPaths: error => deps.messageCheckpoint.readRevisionBackfillMissingPaths(error),
-        isVfsDegradable: error => deps.messageCheckpoint.isVfsDegradable(error),
-    };
+// nm-style: keep-public — 登记行 messageRollback 的服务类（registry.ts 唯一消费，spec §3.2）
+export class MessageRollbackService implements MessageRollbackServicePort {
+    constructor(private readonly deps: MessageRollbackServiceDeps) {}
+
+    readonly rollback: MessageRollbackServicePort['rollback'] = (scope, messageId, options) => this.deps.sessionFs.rollbackFilesToMessage(scope.sessionId, scope.projectId, messageId, options);
+    readonly isRevisionBackfillRequired: MessageRollbackServicePort['isRevisionBackfillRequired'] = error => this.deps.messageCheckpoint.isRevisionBackfillRequired(error);
+    readonly readRevisionBackfillMissingPaths: MessageRollbackServicePort['readRevisionBackfillMissingPaths'] = error => this.deps.messageCheckpoint.readRevisionBackfillMissingPaths(error);
+    readonly isVfsDegradable: MessageRollbackServicePort['isVfsDegradable'] = error => this.deps.messageCheckpoint.isVfsDegradable(error);
 }

@@ -60,6 +60,7 @@ import {
 
 import { resolveChatLinkAction } from "../features/chat/chat-link-route";
 import { ChatLinkResolver } from "@shared/logic/chat";
+import { ipcMessagesLinkRoute } from '@/ipc/client';
 import { coreT } from "@shared/logic/core-i18n";
 import { showToast } from "@/components/ui/show-toast";
 
@@ -369,7 +370,7 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
     // 失败静默兜底。探测 miss 由 main 留日志（MF-5：生产可观测）。
     const openChatLink = useCallback(
         (href: string) => {
-            void resolveChatLinkAction(href, { resolve: ipcVfsResolveChatLink, projectId, sessionId }).then((action) => {
+            void resolveChatLinkAction(href, { route: ipcMessagesLinkRoute, projectId, sessionId }).then((action) => {
                 if (action.kind === "external") {
                     void ipcAppOpenExternal(action.url).catch(() => undefined);
                     return;
@@ -380,7 +381,8 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
                 }
                 if (action.kind === "not-found") {
                     // 路径型链接全部候选根未命中：用户拍板弹提示，不再静默无动作
-                    showToast(coreT(ChatLinkResolver.notFoundMessage(action.path)));
+                    // 未命中文案 descriptor 随 linkRoute 响应下发（R9：识别/探测单源在核心）。
+                    showToast(action.notFoundDescriptor == null ? coreT(ChatLinkResolver.notFoundMessage(action.path)) : coreT(action.notFoundDescriptor));
                 }
             });
         },

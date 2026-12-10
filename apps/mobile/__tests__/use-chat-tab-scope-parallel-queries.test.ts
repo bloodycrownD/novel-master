@@ -44,7 +44,7 @@ jest.mock('@/lib/service/registry', () => ({
 import {fakeServices} from '../test-utils/fake-services';
 import {createSessionsService} from '../src/lib/service/chat/impl/sessions.service';
 import {createSessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
-import {createProjectsService} from '../src/lib/service/projects/impl/projects.service';
+import {ProjectsService} from '../src/lib/service/projects/impl/projects.service';
 fakeServices('chatPromptTokens', {
     loadResilient: jest.fn(async () => ({
         ok: true as const,
@@ -144,7 +144,7 @@ async function mountScopeHarness(
     // hook 取件全走登记表槽（spec §10.4）；三个 chat 槽：真工厂 + 本轮 runtime 桥接
     // （断言面保持打在原 jest.fn 上）。chatProjects：reloadLists 的 list/get；
     // deleteMany 不在本套件观测面。
-    fakeServices('chatProjects', createProjectsService({
+    fakeServices('chatProjects', new ProjectsService({
         projectRepo: {
             list: () => runtime.projects.list(),
             get: (id: string) => runtime.projects.get(id),

@@ -289,7 +289,7 @@ hello world hello
             originalText: 'alpha',
             userAnnotation: 'ok',
         });
-        ChatComposerDraft.refreshComposerAnnotateChips(sessionId);
+        ChatComposerDraft.refreshComposerAnnotateChips(sessionId, annotateDraftService);
 
         expect(annotateDraftService.chips(sessionId)).toHaveLength(1);
         expect(

@@ -1,23 +1,26 @@
 /**
- * Agent registry CRUD IPC handlers.
+ * Agent registry CRUD IPC handlers（R1/§一表 1-5 改体：编排住核心
+ * AgentRegistryService，handler 只做一行转调 + 平台对话框编排）。
  */
-import { AgentYamlCodec, BuiltinToolProbe } from "@novel-master/core/common";
 import { Errors } from "@novel-master/core/common";
 import { Result } from "@novel-master/core/common";
-import * as configForms from "../../../../shared/config-forms/agent.js";
-import { agentRulesService } from "@novel-master/core/service/agent";
-import { AgentDefinitionWire } from "@novel-master/core/common";
 import type {
+    AgentRegistryAssessStoredConfigRequest,
     AgentRegistryCreateBlankRequest,
+    AgentRegistryDefaultDefinitionRequest,
     AgentRegistryDeleteRequest,
     AgentRegistryGetRequest,
     AgentRegistryGetResponse,
     AgentRegistryListItemDto,
     AgentRegistryUpdateRequest,
     AgentRegistryUpsertRequest,
+    AgentRegistryValidatePromptLayoutRequest,
     AgentYamlExportRequest,
     AgentYamlImportRequest,
+    AgentDefinitionPlain,
     IpcResult,
+    StoredConfigHealthDto,
+    StoredConfigLabelsDto,
 } from "../../../../shared/ipc-types.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { YamlShared } from "../../services/yaml-shared.js";
@@ -77,7 +80,8 @@ export const AgentRegistry = {
                     },
                 };
             }
-            const health = StoredConfigHealthMapper.toDto(AgentDefinitionWire.assess(raw));
+            // §一表 2：双形态甄别收核心（assessStoredConfig），handler 只转调。
+            const health = StoredConfigHealthMapper.toDto(rt.agentRegistry.assessStoredConfig(raw));
             return { ok: true, data: { ...health, wire: raw } };
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
@@ -90,9 +94,9 @@ export const AgentRegistry = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
+            // §一表 5：registeredToolNames 参数内化删除，探针名单 core 在方法体内部自算。
             const def = req.definition as Parameters<typeof rt.agentRegistry.upsert>[1];
-            const opts = { registeredToolNames: BuiltinToolProbe.registry().list() };
-            return IpcResults.from(await rt.agentRegistry.upsert(req.agentId, def, opts));
+            return IpcResults.from(await rt.agentRegistry.upsert(req.agentId, def));
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
@@ -105,8 +109,7 @@ export const AgentRegistry = {
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
             const patch = req.patch as Parameters<typeof rt.agentRegistry.update>[1];
-            const opts = { registeredToolNames: BuiltinToolProbe.registry().list() };
-            const updated = await rt.agentRegistry.update(req.agentId, patch, opts);
+            const updated = await rt.agentRegistry.update(req.agentId, patch);
             if (!updated.ok) return IpcResults.err(FormatIpcError.format(updated.error));
             return { ok: true, data: undefined };
         } catch (err) {
@@ -128,50 +131,29 @@ export const AgentRegistry = {
         }
     },
 
+    // R1 新建空白：起名去重 + 默认模板 + mode 透传全在核心编排成员里，handler 只转调。
     async createBlank(req?: AgentRegistryCreateBlankRequest): Promise<IpcResult<{ agentId: string }>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
-            const rt = built.value;
-            const agentId = `agent-${Date.now()}`;
-            const defaultPrompts = configForms.createDefaultAgentEditorPrompts();
-            // 起名查重吃文件化清单的展示名（valid 取 def.name；invalid 无可靠展示名
-            // 回退文件名——allocateAgentDisplayName 的注释契约）。listAgentIds 只有
-            // 身份 id，取不到展示名会让 agent1 撞现存重名被 AGENT_DUPLICATE_NAME 拒。
-            const slots = (await rt.agentRegistry.list(undefined)).map((entry) => ({
-                id: entry.fileName,
-                name: entry.kind === "valid" ? entry.def.name : entry.fileName,
-            }));
-            const name = configForms.allocateAgentDisplayName(slots);
-            const definition = {
-                name,
-                // 可选作用域随 tab 落库；请求体缺省 / undefined 时容忍（= 现行为不设 mode）。
-                ...(req?.mode != null ? { mode: req.mode } : {}),
-                runtime: { maxSteps: 20 },
-                prompts: configForms.layoutFromFormInput(defaultPrompts),
-            };
-            const opts = { registeredToolNames: BuiltinToolProbe.registry().list() };
-            const saved = await rt.agentRegistry.upsert(agentId, definition, opts);
+            const saved = await built.value.agentRegistry.createBlank(req?.mode != null ? { mode: req.mode } : {});
             if (!saved.ok) return { ok: false, error: FormatIpcError.format(saved.error) };
-            return { ok: true, data: { agentId } };
+            return { ok: true, data: { agentId: saved.value.agentId } };
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
     },
 
+    // R1 导出：取定义 + 编码 + 文件名在核心编排成员里，另存框留在宿主。
     async exportYaml(req: AgentYamlExportRequest): Promise<IpcResult<"saved" | "cancelled">> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
-            const rt = built.value;
-            const def = await rt.agentRegistry.get(undefined, req.agentId);
-            // registry 已知失败就地短路（与本 handler 上方 built 短路同款），未知异常仍由 catch 兜。
-            if (!def.ok) return { ok: false, error: FormatIpcError.format(def.error) };
-            const encoded = AgentYamlCodec.encode(def.value);
+            const encoded = await built.value.agentRegistry.exportYaml(req.agentId);
             if (!encoded.ok) return { ok: false, error: FormatIpcError.format(encoded.error) };
-            const result = await YamlShared.exportWithDialog(encoded.value, `${req.agentId}.agent.yaml`, BrowserWindow.getFocusedWindow());
+            const result = await YamlShared.exportWithDialog(encoded.value.yaml, encoded.value.fileName, BrowserWindow.getFocusedWindow());
             return { ok: true, data: result };
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
@@ -185,19 +167,13 @@ export const AgentRegistry = {
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
             // 原 importAgentYamlWithDialog 内联：consume 回调与 mobile 同通道（Result），
-            // 已知失败过 Errors.normalizeYaml 贴标签回传。
+            // 已知失败过 Errors.normalizeYaml 贴标签回传（红线 R8：文案映射留在宿主）。
             // nm-style: keep-local — 具名回调是 importYamlWithDialog 多行实参拆 VARDECL 的唯一出路；内联回调用点会让 consume 回调与窗口实参跨行（check-signatures ARGS），规则互斥（同 llm-sse-transport 先例）。
             // nm-style: keep-closure — 单调用点 + importWithDialog consume 契约要求 yaml 末参回调形态，提升后一行 wrapper 不可免，收益为负。
             const importAgentFromYaml = async (yaml: string) => {
                 try {
-                    const defR = AgentYamlCodec.decode(yaml);
-                    if (!defR.ok) return Result.err(Errors.normalizeYaml(defR.error, "Agent YAML 无效"));
-                    const def = defR.value;
-                    const toolNames = BuiltinToolProbe.registry().list();
-                    const validation = await agentRulesService.validateDefinition(def, { registeredToolNames: toolNames });
-                    if (!validation.ok) return Result.err(Errors.normalizeYaml(validation.error, "Agent YAML 无效"));
-                    const saved = await rt.agentRegistry.upsert(req.agentId, def, { registeredToolNames: toolNames });
-                    if (!saved.ok) return Result.err(Errors.normalizeYaml(saved.error, "Agent YAML 无效"));
+                    const imported = await rt.agentRegistry.importYaml({ agentId: req.agentId, yaml });
+                    if (!imported.ok) return Result.err(Errors.normalizeYaml(imported.error, "Agent YAML 无效"));
                     return Result.ok(undefined);
                 } catch (error) {
                     // registry/校验链的意外抛出同样贴标签后走 Result；已贴标签的产物不会二次进入本分支
@@ -210,6 +186,72 @@ export const AgentRegistry = {
             // import 通道与 mobile 一致走 Result：已知失败就地转码，未知异常仍由 catch 兜。
             if (!result.ok) return { ok: false, error: FormatIpcError.format(result.error) };
             return { ok: true, data: result.value };
+        } catch (err) {
+            return { ok: false, error: FormatIpcError.format(err) };
+        }
+    },
+
+    // §2.3 四新端点（全部一行转调核心成员）。
+    async assessStoredConfig(req: AgentRegistryAssessStoredConfigRequest): Promise<IpcResult<StoredConfigHealthDto<AgentDefinitionPlain>>> {
+        try {
+            const built = await DesktopRuntimeSingleton.get();
+            if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
+            const health = StoredConfigHealthMapper.toDto(built.value.agentRegistry.assessStoredConfig(req.definition));
+            return { ok: true, data: health };
+        } catch (err) {
+            return { ok: false, error: FormatIpcError.format(err) };
+        }
+    },
+
+    async storedConfigLabels(): Promise<IpcResult<StoredConfigLabelsDto>> {
+        try {
+            const built = await DesktopRuntimeSingleton.get();
+            if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
+            const labels = built.value.agentRegistry.storedConfigLabels();
+            // descriptor 原样包（两端自译）；函数成员 invalidReason 展平成三键映射过 IPC。
+            return {
+                ok: true,
+                data: {
+                    invalidReason: {
+                        outdated_version: labels.invalidReason("outdated_version"),
+                        removed_feature: labels.invalidReason("removed_feature"),
+                        broken_wire: labels.invalidReason("broken_wire"),
+                    },
+                    invalidTitle: labels.invalidTitle,
+                    reasonOutdatedVersion: labels.reasonOutdatedVersion,
+                    reasonRemovedFeature: labels.reasonRemovedFeature,
+                    reasonBrokenWire: labels.reasonBrokenWire,
+                    eventsRestoreAndSave: labels.eventsRestoreAndSave,
+                    eventsClearAndSave: labels.eventsClearAndSave,
+                    agentDelete: labels.agentDelete,
+                    agentOverwriteDefault: labels.agentOverwriteDefault,
+                    agentBack: labels.agentBack,
+                    needsRepair: labels.needsRepair,
+                    configInvalid: labels.configInvalid,
+                },
+            };
+        } catch (err) {
+            return { ok: false, error: FormatIpcError.format(err) };
+        }
+    },
+
+    async defaultDefinition(req?: AgentRegistryDefaultDefinitionRequest): Promise<IpcResult<AgentDefinitionPlain>> {
+        try {
+            const built = await DesktopRuntimeSingleton.get();
+            if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
+            const def = built.value.agentRegistry.defaultDefinition(req?.preservedName);
+            return { ok: true, data: def };
+        } catch (err) {
+            return { ok: false, error: FormatIpcError.format(err) };
+        }
+    },
+
+    async validatePromptLayout(req: AgentRegistryValidatePromptLayoutRequest): Promise<IpcResult<AgentRegistryValidatePromptLayoutRequest["layout"]>> {
+        try {
+            const built = await DesktopRuntimeSingleton.get();
+            if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
+            // 校验失败沿 Result 上行（错误由 FormatIpcError 就地译成用户文案）。
+            return IpcResults.from(built.value.agentRegistry.validatePromptLayout(req.layout));
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }

@@ -10,8 +10,7 @@
 import {types} from '@react-native-documents/picker';
 import {AppError, Result} from '@novel-master/core/common';
 import {Encoding, Path} from '@novel-master/core/common';
-import {VfsZipArchive, VfsZipPath} from '@novel-master/core/common';
-import {VfsParts, type VfsExportRequest, type VfsImportFormat, type VfsImportOutcome, type VfsIoService} from '@novel-master/core/service/vfs';
+import {type VfsImportFormat, type VfsImportOutcome, type VfsIoService} from '@novel-master/core/service/vfs';
 import {CHARACTER_CARD_MAX_INPUT_BYTES} from '@novel-master/core/model/vfs';
 import {DocumentIo} from '@/lib/repository/document-io/impl/document-io.repository';
 import type {PickAndReadOptions} from '../../document-io/port/document-io.port';
@@ -148,11 +147,9 @@ export function createVfsIoRepository(deps: VfsIoRepositoryDeps): VfsIoPort {
                 if (picked == null) {
                     return Result.ok(null);
                 }
-                // 读字节后的按格式预检：zip 归档完整性（EOCD）；角色卡 / 单文件的体积闸已由 maxBytes 承接。
-                if (format === 'zip') {
-                    const archiveCheck = VfsZipArchive.assert(picked.bytes, 'complete');
-                    if (!archiveCheck.ok) return Result.err(archiveCheck.error);
-                }
+                // zip 的归档完整性预检已随 R3 收进核心（importZipArchive / 统一 import 的
+                // 解析链承载，错误码同为 VFS_ZIP_INVALID_ARCHIVE）；角色卡 / 单文件的体积
+                // 闸已由 maxBytes 承接。
                 return Result.ok(picked);
             } catch (err) {
                 // DocumentIo 槽位抛出的已知错误是 AppError，原样收进 Result；其余异常（如误传兜底）包成导入失败码。
@@ -172,34 +169,38 @@ export function createVfsIoRepository(deps: VfsIoRepositoryDeps): VfsIoPort {
             return deps.vfsIo().import({format: p.format, targetDir: p.targetDir, bytes: p.bytes, fileName: p.fileName, overwriteConfirmed: p.confirmed});
         },
 
-        /** 统一导出入口：core 取字节 → zip 另存（归档检查 + 名字回退）或单文件另存（MIME 推导）；io 经 deps 现取。 */
+        /** 统一导出入口：zip 单目录走核心 exportZipArchive 一行转调（R3：归一路径→导出→归档断言→命名链，`assertDepth: 'complete'` 是 mobile 既定深度）、MEXP 多选走核心 exportZipOfPaths；字节落盘（系统另存框）留仓储。 */
         // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
         async exportBytes(p: ExportBytesParams): Promise<Result<'saved' | 'cancelled', AppError>> {
-            // zip 的目录路径在此归一：空白→根、去尾斜杠、非法路径拦下（单文件路径由 core 的批量导出校验）。
-            const dirPath: Result<string, AppError> = p.format === 'zip' ? VfsZipPath.resolveDirectoryPath(p.path) : Result.ok(p.path);
-            if (!dirPath.ok) return Result.err(dirPath.error);
-            // 多选导出（MEXP）：paths 非空时走 core 的多路径入口，包内相对路径按当前目录去前缀。
             const io = deps.vfsIo();
+            // 多选导出（MEXP）：paths 非空时走 core 的多路径入口（路径归一在核心内部），
+            // 包内相对路径按当前目录去前缀；名字链（覆盖名 > 子目录末段 > 备用名）留在端上。
             const batchPaths = p.paths != null && p.paths.length > 0 ? p.paths : null;
-            const exported = batchPaths != null ? await io.exportZipOfPaths({baseDirectory: dirPath.value, paths: batchPaths}) : await io.export({format: p.format, path: dirPath.value} satisfies VfsExportRequest);
-            if (!exported.ok) return Result.err(exported.error);
-            const bytes = exported.value;
+            if (p.format === 'zip' && batchPaths != null) {
+                const exported = await io.exportZipOfPaths({baseDirectory: p.path, paths: batchPaths});
+                if (!exported.ok) return Result.err(exported.error);
+                const base = Path.basename(p.path);
+                const zipName = p.fileName ?? (base !== '/' && base !== '' ? `${base}.zip` : WORKSPACE_FALLBACK_ZIP_NAME);
+                return Result.ok(await DocumentIo.exportBytes({fileName: zipName, mimeType: 'application/zip', write: tmpPath => RnFileIo.blobFs().writeFile(tmpPath, Encoding.bytesToBase64(exported.value), 'base64')}));
+            }
             if (p.format === 'zip') {
-                const archiveCheck = VfsZipArchive.assert(bytes, 'complete');
-                if (!archiveCheck.ok) return Result.err(archiveCheck.error);
-                // zip 名两级回退：覆盖名 > 子目录末段 > 备用名（统一路径模型下导出
-                // 目标是子树根，末段即自然名；`/` 全树导出无项目归属 → 备用名）。
-                const base = VfsZipPath.baseNameFromPath(dirPath.value);
-                const zipName = p.fileName ?? (base != null ? `${base}.zip` : WORKSPACE_FALLBACK_ZIP_NAME);
-                return Result.ok(await DocumentIo.exportBytes({fileName: zipName, mimeType: 'application/zip', write: tmpPath => RnFileIo.blobFs().writeFile(tmpPath, Encoding.bytesToBase64(bytes), 'base64')}));
+                // R3 编排核心一份：路径归一 → zip 导出 → 归档断言（complete）→ 命名链
+                // （精确项目根取项目名 → 子树末段 → fallback）；覆盖名（p.fileName）由
+                // 端上拿到结果后自行覆盖，不经核心成员。
+                const archive = await io.exportZipArchive({path: p.path, fallbackName: WORKSPACE_FALLBACK_ZIP_NAME, assertDepth: 'complete'});
+                if (!archive.ok) return Result.err(archive.error);
+                const zipName = p.fileName ?? archive.value.fileName;
+                return Result.ok(await DocumentIo.exportBytes({fileName: zipName, mimeType: 'application/zip', write: tmpPath => RnFileIo.blobFs().writeFile(tmpPath, Encoding.bytesToBase64(archive.value.bytes), 'base64')}));
             }
             // 单文件另存：名字取路径末段（核心层 Path.basename，忽略尾斜杠）；MIME 按扩展名
             // 查系统已知表，无扩展名或未知的兜底 text/plain（saveDocuments 必填）。
+            const exported = await io.export({format: p.format, path: p.path});
+            if (!exported.ok) return Result.err(exported.error);
             const name = Path.basename(p.path);
             const dotIndex = name.lastIndexOf('.');
             const extension = dotIndex > 0 ? name.slice(dotIndex + 1) : '';
             const mimeType = DocumentIo.knownTypesForExtension(extension)[0] ?? FALLBACK_EXPORT_MIME_TYPE;
-            return Result.ok(await DocumentIo.exportBytes({fileName: name, mimeType, write: tmpPath => RnFileIo.blobFs().writeFile(tmpPath, Encoding.bytesToBase64(bytes), 'base64')}));
+            return Result.ok(await DocumentIo.exportBytes({fileName: name, mimeType, write: tmpPath => RnFileIo.blobFs().writeFile(tmpPath, Encoding.bytesToBase64(exported.value), 'base64')}));
         }
     };
 }

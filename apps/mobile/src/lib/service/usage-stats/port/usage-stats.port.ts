@@ -1,10 +1,10 @@
 /**
  * 数据统计域服务端口：统计聚合没有手机侧逻辑，`service` 成员是核心 UsageStatsService
- * 的手机端窄接口 UsageStatsServiceHandle——界面实际调用过的六口方法并集（实现里闭包薄
+ * 的手机端窄接口 UsageStatsServiceHandle——界面实际调用过的六口方法并集（实现里逐方法薄
  * 委托，同参转发，返回值与错误通道不变）。界面经注册表拿不到核心服务对象，也调不到窄
  * 接口之外的核心方法（core 的 `listModels` 界面零调用，不进窄接口）。筛选选项要用的
  * providers / savedModelRepo 属于 providers 域，页面经 `Services.get('providers')` 取。
- * 实现住 `impl/usage-stats.service.ts`。
+ * 实现住 `impl/usage-stats.service.ts`（DefaultUsageStatsService）。
  */
 import type {AppError, Result} from '@novel-master/core/common';
 import type {SessionUsageDetail, UsageStatsBucket, UsageStatsFilter, UsageStatsModelRow, UsageStatsRequestPage, UsageStatsRequestPageQuery, UsageStatsSummary, UsageStatsService} from '@novel-master/core/service/chat';
@@ -30,7 +30,7 @@ export interface UsageStatsServiceHandle {
     getSessionUsageDetail(sessionId: string): Promise<Result<SessionUsageDetail, AppError>>;
 }
 
-/** 工厂依赖：成员名 = 登记表条目名（spec §2.2）——核心条目撞服务行名 usageStats，加 core 前缀（§3.2）。 */
+/** 类依赖：成员名 = 登记表条目名（spec §2.2）——核心条目撞服务行名 usageStats，加 core 前缀（§3.2）。 */
 export interface UsageStatsServiceDeps {
     readonly coreUsageStats: UsageStatsService;
 }

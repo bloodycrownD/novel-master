@@ -5,12 +5,14 @@
  *
  * 内存配置 store 的 rename 语义对齐 core 实现（新 id 撞名拒绝、SKSP 三 ref 先写新后清旧、
  * 返回 oauthMigrated=true），否则换 ID 编排（core `McpServerRename.withAfterStep`）的
- * 回滚链测不到真实顺序。
+ * 回滚链测不到真实顺序。runtime 的 `mcpConfig` 是核心真服务（`DefaultMcpConfigService`）
+ * 套内存存储——saveServer 编排 / 镜像语义（R13）在测试里保持真实顺序，内存 store 仅作后端。
  *
  * @module test/mcp-handlers-mock-runtime
  */
 import { AppError, Result } from "@novel-master/core/common";
 import type { McpServerConfig, McpServerStatus, McpToolSnapshot } from "@novel-master/core/model/mcp";
+import { type McpConfigService, DefaultMcpConfigService } from "@novel-master/core/service/mcp";
 
 /** 内存 SecretStore：记录 set / delete 调用；`failSet` 置错时下一次 set 抛出（bearer 写入失败回滚用例）。 */
 export function makeSecretStore(initial: Readonly<Record<string, string>> = {}): MockSecretStore {
@@ -32,9 +34,9 @@ export function makeSecretStore(initial: Readonly<Record<string, string>> = {}):
             }
             store.set(ref, value);
         },
-        delete: async (ref: string): Promise<void> => {
+        delete: async (ref: string): Promise<boolean> => {
             calls.deletes.push(ref);
-            store.delete(ref);
+            return store.delete(ref);
         },
         has: async (ref: string): Promise<boolean> => store.has(ref),
         peek: (ref: string): string | undefined => store.get(ref),
@@ -46,7 +48,7 @@ export interface MockSecretStore {
     armSetFailure(cause: Error): void;
     get(ref: string): Promise<string | null>;
     set(ref: string, value: string): Promise<void>;
-    delete(ref: string): Promise<void>;
+    delete(ref: string): Promise<boolean>;
     has(ref: string): Promise<boolean>;
     peek(ref: string): string | undefined;
 }
@@ -188,11 +190,14 @@ export interface MockConnectionManager {
     closeAll(): Promise<void>;
 }
 
-/** 内存 OAuth 双入口：start 回显 redirectUrl、handleCallback 直接成功（授权成功路径默认打通）。 */
-export function makeMcpOAuth(): MockMcpOAuth {
+/** 内存 OAuth 双入口：start 回显 redirectUrl、handleCallback 直接成功并作废旧缓存（对齐核心目标态：授权成功作废在回调成员内部）。 */
+export function makeMcpOAuth(options: { readonly invalidate?: (serverId: string) => void } = {}): MockMcpOAuth {
     return {
         start: async (_serverId, redirectUrl) => Result.ok({ authorizeUrl: redirectUrl }),
-        handleCallback: async () => Result.ok(undefined),
+        handleCallback: async (serverId) => {
+            options.invalidate?.(serverId);
+            return Result.ok(undefined);
+        },
     };
 }
 
@@ -201,10 +206,13 @@ export interface MockMcpOAuth {
     handleCallback(serverId: string, callback: { readonly code?: string; readonly state?: string; readonly error?: string }): Promise<Result<void, AppError>>;
 }
 
-/** fake runtime 形状（handler 只消费这四个成员 + mcpOAuth）。 */
+/** fake runtime 形状（handler 只消费这四个成员 + mcpOAuth；configStore 是 mcpConfig 的内存后端，供断言）。 */
 export interface MockRuntime {
     readonly secretStore: MockSecretStore;
-    readonly mcpConfig: MockConfigStore;
+    /** 核心配置服务真实例（套内存 configStore / secretStore，invalidate 接内存连接管理器）。 */
+    readonly mcpConfig: McpConfigService;
+    /** 内存配置存储（断言落库形态直接看这里，如 `servers`）。 */
+    readonly configStore: MockConfigStore;
     readonly agentRegistry: MockAgentRegistry;
     readonly mcp: { readonly connectionManager: MockConnectionManager };
     readonly mcpOAuth: MockMcpOAuth;
@@ -213,14 +221,27 @@ export interface MockRuntime {
 /** 装配 fake runtime（servers 直接铺进内存 store）。 */
 export function makeRuntime(options: { readonly secretStore?: MockSecretStore; readonly servers?: readonly McpServerConfig[]; readonly agentRegistry?: MockAgentRegistry; readonly connectionManager?: MockConnectionManager; readonly mcpOAuth?: MockMcpOAuth } = {}): MockRuntime {
     const secretStore = options.secretStore ?? makeSecretStore();
-    const mcpConfig = makeConfigStore(secretStore);
-    mcpConfig.servers.push(...(options.servers ?? []));
+    const configStore = makeConfigStore(secretStore);
+    configStore.servers.push(...(options.servers ?? []));
+    const connectionManager = options.connectionManager ?? makeConnectionManager();
+    // 核心真服务（R13）：bearer 写入时机、换 ID 回滚、写成功刷镜像在测试里走真实编排。
+    // 连接面成员（connect / connectUnconnected / serverStatuses / serverTools / closeAll）核心端口
+    // 尚未落（裁决：McpConfigService 逐方法转调内部连接管理器）——按同签名桥到内存连接管理器，
+    // 核心落成员后改由真服务直接持有（届时删本桥）。
+    const mcpConfig = Object.assign(new DefaultMcpConfigService({ configStore, secretStore, invalidate: (serverId) => connectionManager.invalidate(serverId) }), {
+        connect: (serverId: string) => connectionManager.connect(serverId),
+        connectUnconnected: () => connectionManager.connectUnconnected(),
+        serverStatuses: () => connectionManager.serverStatuses(),
+        serverTools: (serverId: string) => connectionManager.serverTools(serverId),
+        closeAll: () => connectionManager.closeAll(),
+    });
     return {
         secretStore,
         mcpConfig,
+        configStore,
         agentRegistry: options.agentRegistry ?? makeAgentRegistry(),
-        mcp: { connectionManager: options.connectionManager ?? makeConnectionManager() },
-        mcpOAuth: options.mcpOAuth ?? makeMcpOAuth(),
+        mcp: { connectionManager },
+        mcpOAuth: options.mcpOAuth ?? makeMcpOAuth({ invalidate: (serverId) => connectionManager.invalidate(serverId) }),
     };
 }
 

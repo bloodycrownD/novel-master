@@ -22,6 +22,20 @@ import {describe, expect, it} from '@jest/globals';
 import {type ChatMessageData} from '@novel-master/core/model/chat';
 import {ComposerSendState} from '@/lib/logic/chat/composer-send-state'
 
+// derive 经 chat 服务行取 isPlainUserText（spec §3.3 改道）：测试槽按真实形态给
+// 核心零件单例（成员逐字同参），jest.mock 把 Services.get 接到 fakeGet。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
+import {ChatParts} from '@novel-master/core/service/chat';
+import {beforeEach} from '@jest/globals';
+
+beforeEach(() => {
+    resetFakeServices();
+    fakeServices('chat', ChatParts);
+});
+
 function message(
     id: string,
     role: 'user' | 'assistant',

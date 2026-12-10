@@ -7,7 +7,6 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/common';
-import {StoredConfigLabels, STORED_CONFIG_LABELS, AGENT_LIST_LABELS, DefaultAgentDefinition} from '@novel-master/core/common';
 
 import {coreT} from '@/lib/utils/i18n/core';
 import {UiHost} from './helpers/ui-test-utils';
@@ -24,11 +23,12 @@ const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 // 固定引用：hook 的 useCallback 以 agents 对象为依赖，get() 每次返回新对象会无限重跑加载。
-const mockAgents = {registry: {getRawWire: mockGetRawWire, listAgentIds: mockListAgentIds, delete: jest.fn()}, state: {getCurrentModelId: jest.fn().mockResolvedValue(null)}, providers: {list: jest.fn().mockResolvedValue(Result.ok([]))}, providerModels: {savedList: jest.fn().mockResolvedValue([]), getSavedById: jest.fn().mockResolvedValue(null)}, exportYaml: jest.fn(), importYaml: jest.fn()};
+const mockAgents = {registry: {getRawWire: mockGetRawWire, listAgentIds: mockListAgentIds, delete: jest.fn()}, state: {getCurrentModelId: jest.fn().mockResolvedValue(null)}, providers: {list: jest.fn().mockResolvedValue(Result.ok([]))}, providerModels: {savedList: jest.fn().mockResolvedValue([]), getSavedById: jest.fn().mockResolvedValue(null)}, exportYaml: jest.fn(), importYaml: jest.fn(), storedConfigLabels: fakeStoredConfigLabels};
 // 树内组件已切 registry 取件（spec §10.4）：Services.get 接 fake-services 槽，beforeEach 里 fakeServices('agents', …) 填替身。
 jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
+import {fakeStoredConfigLabels} from '../test-utils/agents-fakes';
 
 jest.mock('@react-navigation/native', () => ({useNavigation: () => ({goBack: mockGoBack, push: jest.fn()})}));
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
@@ -61,7 +61,7 @@ async function renderInvalidEditor(wire: unknown) {
 
 function pressDeleteButton(root: TestRenderer.ReactTestInstance) {
     // 迁移后 labels 是 descriptor，渲染层用 coreT 转成中文；断言也要比解析后的文案。
-    const deleteLabel = coreT(STORED_CONFIG_LABELS.agentDelete);
+    const deleteLabel = coreT({key: 'label.agent.action_delete'});
     const deleteButton = root.findAll(node => node.props?.accessibilityLabel === deleteLabel && typeof node.props.onPress === 'function')[0];
     expect(deleteButton).toBeDefined();
     act(() => {
@@ -83,9 +83,9 @@ describe('AgentEditorForm delete confirm (T-AC3-2, T-AC3-3)', () => {
 
         expect(root.findAll(node => node.props?.testID === 'agent-editor').length).toBeGreaterThan(0);
         expect(root.findAll(node => node.props?.testID === 'agent-editor-invalid-card').length).toBeGreaterThan(0);
-        expect(root.findAll(node => node.props?.accessibilityLabel === coreT(STORED_CONFIG_LABELS.agentBack) && typeof node.props.onPress === 'function').length).toBeGreaterThan(0);
+        expect(root.findAll(node => node.props?.accessibilityLabel === coreT({key: 'label.agent.action_back'}) && typeof node.props.onPress === 'function').length).toBeGreaterThan(0);
         // prompts.blocks 形态是「损坏」：有覆盖默认入口。
-        expect(root.findAll(node => node.props?.accessibilityLabel === coreT(STORED_CONFIG_LABELS.agentOverwriteDefault) && typeof node.props.onPress === 'function').length).toBeGreaterThan(0);
+        expect(root.findAll(node => node.props?.accessibilityLabel === coreT({key: 'label.agent.action_overwrite_default'}) && typeof node.props.onPress === 'function').length).toBeGreaterThan(0);
     });
 
     it('失效配置删除确认展示 wire 解析的 name', async () => {
@@ -106,7 +106,7 @@ describe('AgentEditorForm delete confirm (T-AC3-2, T-AC3-3)', () => {
         const tree = await renderInvalidEditor(null);
         const root = tree.root;
 
-        expect(root.findAll(node => node.props?.accessibilityLabel === coreT(STORED_CONFIG_LABELS.agentOverwriteDefault)).length).toBe(0);
+        expect(root.findAll(node => node.props?.accessibilityLabel === coreT({key: 'label.agent.action_overwrite_default'})).length).toBe(0);
         pressDeleteButton(root);
         expect(mockAppConfirm).toHaveBeenCalledWith({title: '删除 Agent', message: `删除 Agent「${agentId}」？`, cancel: {label: '取消'}, confirm: {label: '删除', danger: true}});
     });

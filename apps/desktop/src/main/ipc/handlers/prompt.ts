@@ -1,9 +1,7 @@
 /**
  * Prompt IPC handlers — real prompt preview turns, chat token label, agent meta.
  */
-import { agentRulesService, AGENT_RUN_RESOLVE_KEYS } from "@novel-master/core/service/agent";
 import { type AppError } from "@novel-master/core/common";
-import { SavedModelDisplayName } from "@novel-master/core/model/provider";
 import { PromptService } from "@novel-master/core/service/prompt";
 import { Result } from "@novel-master/core/common";
 import type {
@@ -16,8 +14,8 @@ import type {
     PromptToolGroupDto,
     PromptTurnCardDto,
 } from "../../../../shared/ipc-types.js";
-import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { ChatPromptTokensService } from "../../services/chat-prompt-tokens.service.js";
+import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { PromptPreviewService } from "../../services/prompt-preview.service.js";
 import { coreT } from "../../../../shared/logic/core-i18n.js";
 import { IpcResults } from "../ipc-result.js";
@@ -25,10 +23,8 @@ import { IpcResults } from "../ipc-result.js";
 export const Prompt = {
     realPreview(req: PromptScopeRequest): Promise<IpcResult<PromptPreviewTurnDto[]>> {
         return IpcResults.from(async (): Promise<Result<PromptPreviewTurnDto[], AppError>> => {
-            const built = await DesktopRuntimeSingleton.get();
-            if (!built.ok) return Result.err(built.error);
-            const rt = built.value;
-            const preview = await PromptPreviewService.buildRealTurnsAdapter(rt, req);
+            // R6：预览九步链单源在核心（一行壳转调 PromptService.previewRealTurns）。
+            const preview = await PromptPreviewService.buildRealTurnsAdapter(req);
             if (!preview.ok) return Result.err(preview.error);
             return Result.ok(preview.value.map((turn) => ({
                 id: turn.id,
@@ -95,55 +91,18 @@ export const Prompt = {
             const built = await DesktopRuntimeSingleton.get();
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const resolved = await agentRulesService.resolveForProject(rt, req.projectId, req.sessionId);
-            // resolve 已知失败沿 Result 到达（错误通道迁移四期），就地归一（错误通道
-            // 迁移七期）：resolve keys → source:'none'（T-C2 口径不变），其余沿 Result
-            // 上行交 toIpcResult 转码。
-            if (!resolved.ok) {
-                if (AGENT_RUN_RESOLVE_KEYS.has(resolved.error.key)) {
-                    return Result.ok({
-                        source: "none",
-                        agentName: coreT({key: "ui.session.agent_unconfigured"}),
-                        modelLabel: "—",
-                        hasDedicatedModel: false,
-                    });
-                }
-                return Result.err(resolved.error);
-            }
-            const { definition, agentId } = resolved.value;
-            // workspace 层已移除：模型解析链收窄为 agent pin → session.modelId。
-            // 这里读 session 配置拿 modelId，同时用于 modelSource 判定。
-            const sessionConfig = await rt.sessions.getSessionAgentConfig(req.sessionId);
-            if (!sessionConfig.ok) return Result.err(sessionConfig.error);
-            const savedModelId = definition.model ?? sessionConfig.value.modelId;
-            // 展示层结构化（模型开关 spec §5.3）：label 一律 Result.ok 三态——
-            // 存在/已关闭（modelDisabled:true）/不存在（占位 label + modelDisabled:true）；报错只在执行落点。
-            let modelLabel = coreT({key: "ui.chat.no_model_selected"});
-            let modelDisabled: boolean | undefined;
-            if (savedModelId) {
-                const saved = await rt.providerModels.getSavedById(savedModelId);
-                if (!saved.ok) return Result.err(saved.error);
-                if (saved.value == null) {
-                    modelLabel = coreT({key: "ui.provider.model_missing"});
-                    modelDisabled = true;
-                } else {
-                    const provider = await rt.providers.get(saved.value.providerId);
-                    if (!provider.ok) return Result.err(provider.error);
-                    modelLabel = SavedModelDisplayName.format(provider.value.displayName, saved.value.modelName);
-                    modelDisabled = !saved.value.enabled;
-                }
-            }
-            const hasDedicatedModel = definition.model != null && definition.model !== "";
-            // modelSource 优先级链：agent pin 压制一切 → 否则取 session。
-            const modelSource: "agent-pin" | "session" = hasDedicatedModel ? "agent-pin" : "session";
-            // 项目智能体已下线：resolve 永远走 session 分支。
+            // R16：解析链（resolve + AGENT_RUN_RESOLVE_KEYS 归一 + 模型三态标签 +
+            // modelSource）单源在核心 resolveSessionAgentMeta，这里只做 DTO 映射。
+            const meta = await rt.agentRegistry.resolveSessionAgentMeta({ projectId: req.projectId, sessionId: req.sessionId });
+            if (!meta.ok) return Result.err(meta.error);
+            const { source, agentId, agentName, modelLabel, modelDisabled, hasDedicatedModel, modelSource } = meta.value;
             return Result.ok({
-                source: "session",
-                agentId,
-                agentName: definition.name,
+                source,
+                ...(agentId != null ? { agentId } : {}),
+                agentName,
                 modelLabel,
                 hasDedicatedModel,
-                modelSource,
+                ...(source === "session" ? { modelSource } : {}),
                 ...(modelDisabled !== undefined ? { modelDisabled } : {}),
             });
         });

@@ -1,8 +1,8 @@
 /**
  * Composer 三分支发送状态（基于 core ChatMessage）。
  */
-import {ChatParts} from '@novel-master/core/service/chat';
 import {type ChatMessageData} from '@novel-master/core/model/chat';
+import {Services} from '@/lib/service/registry';
 
 type ComposerSendState = {
     /** 末条为 user 时可空发续跑。 */
@@ -33,7 +33,7 @@ export const ComposerSendState = {
         }
         return {
             canResumeWithoutInput: lastMessage.role === 'user',
-            lastMessageIsPlainUserText: ChatParts.isPlainUserText(lastMessage),
+            lastMessageIsPlainUserText: Services.get('chat').isPlainUserText(lastMessage),
         };
     },
 } as const;

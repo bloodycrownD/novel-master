@@ -29,6 +29,8 @@ export function createProvidersService(deps: ProvidersServiceDeps): ProvidersSer
             updateSettings: (savedModelId, patch) => deps.providerModels.updateSettings(savedModelId, patch),
             resetContextWindowToDefault: savedModelId => deps.providerModels.resetContextWindowToDefault(savedModelId),
             getSavedById: savedModelId => deps.providerModels.getSavedById(savedModelId),
+            modelPickerRows: params => deps.providerModels.modelPickerRows(params),
+            setDefaultModel: params => deps.providerModels.setDefaultModel(params),
         },
         state: {
             getCurrentProviderId: () => deps.state.getCurrentProviderId(),
@@ -38,7 +40,8 @@ export function createProvidersService(deps: ProvidersServiceDeps): ProvidersSer
             resetCurrentModelId: () => deps.state.resetCurrentModelId(),
         },
         savedModelRepo: {
-            listByProvider: providerId => deps.savedModelRepo.listByProvider(providerId),
+            // 仓储已收回核心（spec §253）：按服务商列全量行改走 providerModels.savedList（底账 3.13 比对同语义）。
+            listByProvider: providerId => deps.providerModels.savedList(providerId),
         },
         sessions: {
             getSessionAgentConfig: id => deps.sessions.getSessionAgentConfig(id),

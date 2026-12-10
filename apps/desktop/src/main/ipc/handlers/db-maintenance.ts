@@ -1,11 +1,13 @@
 /**
  * Database maintenance IPC — 存储统计与数据清理（GC + checkpoint + VACUUM）。
  *
- * 取消（signal-abort-scope §五）：db-maintenance 不设 timeout，只提供手动取消；
- * `VACUUM / checkpoint` 是 better-sqlite3 同步段，标为**不可中断窗口**——中止
- * 只能落在入口检查点，窗口内点击取消按自然终态 settle（T-S15 例外条款）。
+ * 取消（service-rules §二取消定案）：scope 创建、`ABORT_KEY.dbMaintenance(runId)`
+ * 登记、AGENT_BUSY 守卫与入口检查点全部住核心 `MaintenanceService.runMaintenance`
+ * （R11，cancel `{}` 承载桌面现值：覆盖式登记、无 deadline）；`VACUUM / checkpoint`
+ * 是 better-sqlite3 同步段，标为**不可中断窗口**——中止只能落在入口检查点，窗口内
+ * 点击取消按自然终态 settle（T-S15 例外条款）。handler 边界只剩
+ * `RunScope.abortable` 三分派转码。
  */
-import { ABORT_KEY, type AbortScope } from "@novel-master/core/model/abort";
 import type { DbMaintenanceResult, DbStatsResult, IpcResult } from "../../../../shared/ipc-types.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { DbMaintenanceService } from "../../services/db-maintenance.service.js";
@@ -29,14 +31,13 @@ export const DbMaintenance = {
     },
 
     /**
-   * 维护段：入口检查点由 `DbMaintenanceService.run` 在**三重互斥守卫之后**执行
-   * （策略表），之后进入不可中断窗口（VACUUM / checkpoint 同步段无法中途让出）。
-   * 命中的中断由 service 直接返回 `Outcome`，本层原样交给 `runAbortable` 边界转码。
+   * 维护段：核心 runMaintenance 在**三重互斥守卫之后**执行入口检查点（策略表），
+   * 之后进入不可中断窗口（VACUUM / checkpoint 同步段无法中途让出）。命中的中断
+   * 由核心直接返回 `Outcome`，本层经 `RunScope.abortable` 统一转码。
    */
     async handle(req?: DbMaintenanceRunRequest): Promise<IpcResult<DbMaintenanceResult>> {
         const built = await DesktopRuntimeSingleton.get();
         if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
-        const rt = built.value;
-        return RunScope.abortable({ registry: rt.abortRegistry, key: RunScope.key(ABORT_KEY.dbMaintenance, req?.runId) }, (scope: AbortScope) => DbMaintenanceService.run({ checkpoint: () => scope.checkpoint() }));
+        return RunScope.abortable(() => DbMaintenanceService.run({ runId: req?.runId }));
     },
 } as const;

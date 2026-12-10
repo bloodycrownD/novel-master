@@ -1,81 +1,33 @@
 import {AppError, Result} from "@novel-master/core/common";
-import {RequestAbort} from '@novel-master/core/common';
-import {ABORT_KEY} from '@novel-master/core/model/abort';
-import {AbortError} from '@novel-master/core/common';
-import {AbortRegistryFactory} from '@novel-master/core/factory';
-import {createCloudSyncFlow} from '@/lib/service/cloud-sync/impl/cloud-sync-coordinator';
-import {createCloudSyncService} from '@/lib/service/cloud-sync/impl/cloud-sync.service';
+import {RequestAbort, AbortError} from '@novel-master/core/common';
+import {CloudSyncFlow} from '@/lib/service/cloud-sync/impl/cloud-sync-coordinator';
+import {CloudSyncService} from '@/lib/service/cloud-sync/impl/cloud-sync.service';
+import {getFileSize, probeCloudSyncStorage} from '@/lib/service/cloud-sync/impl/cloud-sync-platform-io';
 import type {CloudSyncServiceDeps} from '@/lib/service/cloud-sync/port/cloud-sync.port';
-import {maintenanceBusy} from '@/lib/logic/storage/db-maintenance-busy';
 
 const mockGetConfig = jest.fn();
-const mockGetLocalStatus = jest.fn();
-const mockPatchLocalStatus = jest.fn();
-const mockSetConfig = jest.fn();
-const mockBuildS3Config = jest.fn();
-const mockCreateS3Storage = jest.fn();
+const mockSaveConfig = jest.fn();
+const mockSyncNow = jest.fn();
+const mockTestConnection = jest.fn();
+const mockReadRemoteRev = jest.fn();
+const mockCancelSync = jest.fn();
+const mockCreateStorage = jest.fn();
 const mockExportToPath = jest.fn();
 const mockImportFromBytes = jest.fn();
 const mockImportFromPath = jest.fn();
-const mockImportInvalidatedRuntime = jest.fn();
 const mockAgentActive = jest.fn();
-const mockCoordinatorPull = jest.fn();
-const mockCoordinatorPush = jest.fn();
-const mockHeadBucket = jest.fn();
-const mockListObjects = jest.fn();
+const mockS3Send = jest.fn();
 const mockUnlink = jest.fn();
-const mockReadFile = jest.fn();
 const mockStat = jest.fn();
-
-// 流程工厂创建时调 createCloudSyncConfigStore(deps) 捕获依赖；把 storeDeps
-// 原样作为首参回传给各 mock（patchLocalStatus 在调用时刻读 storeDeps.kkv，即
-// 当时的条目值），保住「记账必须落在换代后的 kkv 上」的实参身份断言。
-jest.mock('@/lib/service/cloud-sync/impl/cloud-sync-config.service', () => ({
-    createCloudSyncConfigStore: (storeDeps: unknown) => ({
-        get: () => mockGetConfig(storeDeps),
-        getLocalStatus: () => mockGetLocalStatus(storeDeps),
-        patchLocalStatus: (patch: unknown) => mockPatchLocalStatus((storeDeps as {kkv: unknown}).kkv, patch),
-        buildS3StorageConfig: (overrides?: unknown) => mockBuildS3Config(storeDeps, overrides),
-        set: (input: unknown) => mockSetConfig(storeDeps, input),
-    }),
-}));
-
-jest.mock('@novel-master/cloud-sync-driver-s3', () => ({
-    S3ObjectStorage: {
-        create: (...args: unknown[]) => mockCreateS3Storage(...args),
-    },
-}));
-
-jest.mock('@novel-master/core/service/cloud-sync', () => {
-    const actual = jest.requireActual('@novel-master/core/service/cloud-sync');
-    return {
-        ...actual,
-        cloudSyncService: {
-            ...actual.cloudSyncService,
-            syncNow: (request: {kind: 'pull' | 'push'}) =>
-                request.kind === 'pull' ? mockCoordinatorPull(request) : mockCoordinatorPush(request),
-        },
-    };
-});
-
-jest.mock('@aws-sdk/client-s3', () => ({
-    S3Client: jest.fn().mockImplementation(() => ({
-        send: (command: {constructor: {name: string}}) => {
-            if (command.constructor.name === 'HeadBucketCommand') {
-                return mockHeadBucket();
-            }
-            if (command.constructor.name === 'ListObjectsV2Command') {
-                return mockListObjects();
-            }
-            return Promise.resolve({});
-        },
-    })),
-    HeadBucketCommand: class HeadBucketCommand {},
-    ListObjectsV2Command: class ListObjectsV2Command {},
-}));
 
 jest.mock('@/lib/manager/agent-activity', () => ({
     agentActivity: {isActive: () => mockAgentActive()},
+}));
+
+jest.mock('@/lib/infra/aws/aws-rn-s3-client', () => ({
+    AwsRnS3Client: {
+        create: () => ({send: (...args: unknown[]) => mockS3Send(...args)}),
+    },
 }));
 
 jest.mock('react-native-blob-util', () => ({
@@ -84,42 +36,21 @@ jest.mock('react-native-blob-util', () => ({
         fs: {
             dirs: {CacheDir: '/cache'},
             unlink: (...args: unknown[]) => mockUnlink(...args),
-            readFile: (...args: unknown[]) => mockReadFile(...args),
+            readFile: (...args: unknown[]) => Promise.resolve('AA=='),
             stat: (...args: unknown[]) => mockStat(...args),
         },
     },
 }));
 
-// kkv 用可换代的 getter 槽：模拟登记表条目的懒解析——onRebootstrap 表达「重建完成」
-// 后把槽换成新代（生产里由 Services.install 重灌条目达成），此后 deps.kkv 读到的
-// 一律是新代；探针钉住旧代对象本身，换代与否互不误伤。
-const initialKkv = {};
-let currentKkv: unknown = initialKkv;
-const deps = {
-    get kkv() {
-        return currentKkv;
-    },
-    secretStore: {
-        get: jest.fn(),
-        set: jest.fn(),
-        has: jest.fn(),
-        delete: jest.fn(),
-    },
-    conn: {},
-    // 泛化取消注册表（signal-abort-scope Step 11）：云同步任务级 scope 登记处。
-    abortRegistry: AbortRegistryFactory.create(),
-    // db-backup 已改成登记行实例经 deps 注入（cloudSync 行 pick('dbBackup')）：
-    // 直传字面量假件，不再 mock storage 域 impl 模块。
-    dbBackup: {
-        exportToPath: (...args: unknown[]) => mockExportToPath(...args),
-        importFromBytes: (...args: unknown[]) => mockImportFromBytes(...args),
-        importFromPath: (...args: unknown[]) => mockImportFromPath(...args),
-        importInvalidatedRuntime: (error: unknown) => mockImportInvalidatedRuntime(error),
-    },
-} as unknown as CloudSyncServiceDeps;
-
-// 流程工厂无自有实例状态（互斥旗标是模块级 syncBusy），整文件共用一个实例。
-const flow = createCloudSyncFlow(deps);
+/** 核心服务的测试替身：端上壳只验「端口组装 + 一行转调」，核心编排（互斥/登记/记账/换代时序）由 packages/core 测试覆盖。 */
+const repo = {
+    getConfig: (...args: unknown[]) => mockGetConfig(...args),
+    saveConfig: (...args: unknown[]) => mockSaveConfig(...args),
+    syncNow: (request: {kind: 'pull' | 'push'}) => mockSyncNow(request),
+    testConnection: (...args: unknown[]) => mockTestConnection(...args),
+    readRemoteRev: (...args: unknown[]) => mockReadRemoteRev(...args),
+    cancelSync: (...args: unknown[]) => mockCancelSync(...args),
+};
 
 const storage = {
     head: jest.fn(),
@@ -127,264 +58,127 @@ const storage = {
     put: jest.fn(),
 };
 
+const deps = {
+    cloudSyncRepo: repo,
+    createStorage: (...args: unknown[]) => mockCreateStorage(...args),
+    // db-backup 登记行实例经 deps 注入（cloudSync 行 pick('dbBackup')）：直传字面量假件。
+    dbBackup: {
+        exportToPath: (...args: unknown[]) => mockExportToPath(...args),
+        importFromBytes: (...args: unknown[]) => mockImportFromBytes(...args),
+        importFromPath: (...args: unknown[]) => mockImportFromPath(...args),
+    },
+} as unknown as CloudSyncServiceDeps;
+
+// 流程壳与服务壳无自有可变状态（互斥/记账在核心 flow manager），整文件共用实例。
+const flow = new CloudSyncFlow(deps);
+const service = new CloudSyncService(deps);
+
+const fullConfig = {
+    endpoint: 'https://s3.example.com',
+    bucket: 'test-bucket',
+    region: '',
+    pathPrefix: 'novel-master/sync/',
+    accessKeyId: 'ak',
+    forcePathStyle: true,
+    deviceId: 'device-1',
+    deviceLabel: '',
+    hasSecretKey: true,
+    enabled: false,
+    lastSyncedRev: 1,
+    lastPullAt: '',
+    lastPushAt: '',
+    lastPullResult: '',
+    lastPushResult: '',
+};
+
 beforeEach(() => {
     jest.clearAllMocks();
-    // 换代槽复位：上一用例的换代不能漏进下一用例（与 clearAllMocks 同级防线）。
-    currentKkv = initialKkv;
     mockAgentActive.mockReturnValue(false);
-    mockGetConfig.mockResolvedValue({
-        ok: true,
-        value: {
-            endpoint: 'https://s3.example.com',
-        bucket: 'test-bucket',
-        region: '',
-        pathPrefix: 'novel-master/sync/',
-        accessKeyId: 'ak',
-        forcePathStyle: true,
-        deviceId: 'device-1',
-        secretKeySet: true,
-        },
-    });
-    mockGetLocalStatus.mockResolvedValue({
-        ok: true,
-        value: {
-            configured: true,
-            deviceId: 'device-1',
-            lastSyncedRev: 1,
-        },
-    });
-    mockBuildS3Config.mockResolvedValue({
-        ok: true,
-        value: {
-            endpoint: 'https://s3.example.com',
-        bucket: 'test-bucket',
-        region: '',
-        accessKeyId: 'ak',
-        secretAccessKey: 'sk',
-        forcePathStyle: true,
-        },
-    });
-    mockCreateS3Storage.mockReturnValue(storage);
-    // clearAllMocks 只清调用记录、**不清实现**；pullCloudSync 里那条「拿旧代 kkv
-    // 记账就抛 CONNECTION_CLOSED」的探针必须在这里复位，否则会漏给后续用例。
-    mockPatchLocalStatus.mockResolvedValue(undefined);
+    mockGetConfig.mockResolvedValue({ok: true, value: {...fullConfig}});
+    mockSyncNow.mockResolvedValue(Result.ok({rev: 3, databaseReplaced: false}));
+    mockCreateStorage.mockResolvedValue(Result.ok(storage));
     mockUnlink.mockResolvedValue(undefined);
-    mockReadFile.mockResolvedValue('AA==');
     mockStat.mockResolvedValue({size: 2});
-    mockHeadBucket.mockResolvedValue({});
-    mockListObjects.mockResolvedValue({Contents: []});
-    storage.head.mockResolvedValue({exists: false});
 });
 
 describe('computeSha256Hex', () => {
     it('空输入返回已知哈希（经协调器依赖注入的 computeSha256Hex 调用）', async () => {
-        mockCoordinatorPush.mockResolvedValue(Result.ok({rev: 2}));
         await flow.push({});
-        const {deps} = mockCoordinatorPush.mock.calls[0]![0] as {deps: {computeSha256Hex: (bytes: Uint8Array) => string}};
-        const {computeSha256Hex} = deps;
-        expect(computeSha256Hex(new Uint8Array())).toBe(
+        const request = mockSyncNow.mock.calls[0]![0] as {kind: string; deps: {computeSha256Hex: (bytes: Uint8Array) => string}};
+        expect(request.kind).toBe('push');
+        expect(request.deps.computeSha256Hex(new Uint8Array())).toBe(
             'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
         );
     });
 });
 
-describe('testCloudSyncConnection', () => {
-    it('HeadBucket 成功时不抛错', async () => {
-        await expect(flow.testConnection()).resolves.toEqual({
-            ok: true,
-            value: undefined,
-        });
-        expect(mockHeadBucket).toHaveBeenCalled();
+describe('pullCloudSync（端上壳：端口组装 + 一行转调）', () => {
+    it('组装协调器依赖（存储/临时路径/哈希/dbSync/换代回调）后一行转调核心 syncNow', async () => {
+        const rebootstrap = jest.fn(async () => undefined);
+
+        const result = await flow.pull(rebootstrap);
+
+        expect(result).toEqual({ok: true, value: {rev: 3, alreadyUpToDate: false}});
+        expect(mockCreateStorage).toHaveBeenCalledWith({endpoint: 'https://s3.example.com', bucket: 'test-bucket', region: '', accessKeyId: 'ak', forcePathStyle: true});
+        expect(mockSyncNow).toHaveBeenCalledTimes(1);
+        const request = mockSyncNow.mock.calls[0]![0] as {kind: string; deps: Record<string, unknown>; options: Record<string, unknown>};
+        expect(request.kind).toBe('pull');
+        expect(request.options).toEqual({lastSyncedRev: 1});
+        // 平台 IO 端口逐字组装：换代回调即调用方传入的 onRebootstrap（时序在核心 flow manager）。
+        expect(request.deps.onDatabaseReplaced).toBe(rebootstrap);
+        expect(request.deps.pathPrefix).toBe('novel-master/sync/');
+        expect(request.deps.deviceId).toBe('device-1');
+        expect(String(request.deps.exportTempPath)).toContain('/cache/cloud-sync-export-');
+        expect(String(request.deps.importTempPath)).toContain('/cache/cloud-sync-import-');
+        expect(typeof request.deps.computeSha256Hex).toBe('function');
+        expect(typeof request.deps.hashSnapshotFile).toBe('function');
+        expect(typeof request.deps.readSnapshotBytes).toBe('function');
+        expect(request.deps.getSnapshotBytes).toBe(getFileSize);
+        // dbSync.isAgentActive 即 agent-activity 的 isActive 读口（mock 闭包返回 false）。
+        expect((request.deps.dbSync as {isAgentActive: () => boolean}).isAgentActive()).toBe(false);
     });
 
-    it('SDK 抛出 Deserialization error 时 reject 为用户向中文 message', async () => {
-        const sdkError = new Error(
-            'Deserialization error: Unable to parse response body',
-        );
-        mockHeadBucket.mockRejectedValue(sdkError);
-        mockListObjects.mockRejectedValue(sdkError);
+    it('syncNow 业务失败沿 Result.err 原样上行（记账/换代重建在核心收口）', async () => {
+        const error = new AppError('CLOUD_SYNC_NEED_PULL_FIRST', {detail: '云端有更新，请先拉取'});
+        mockSyncNow.mockResolvedValue(Result.err(error));
 
-        await expect(flow.testConnection()).rejects.toMatchObject({
-            key: 'CLOUD_SYNC_NETWORK',
-            message: '云存储连接失败，请检查网络与配置',
-        });
-    });
-});
+        const failed = await flow.pull(jest.fn());
 
-describe('pullCloudSync', () => {
-    // 「换代后的新代 kkv」的可观测替身：pull 换库后必须先等重建完成，
-    // 且记账必须落在重建完成后的新代 kkv 上（deps 懒解析此刻读到的就是它）。
-    const freshKkv = {id: 'fresh'} as never;
-
-    afterEach(() => {
-        // 兜底清位：maintenanceBusyCount 是进程级模块变量，任何用例泄漏都会
-        // 连带把同文件后续用例（乃至同进程其它套件）全判红。
-        while (maintenanceBusy.isBusy()) {
-            maintenanceBusy.release();
+        expect(failed.ok).toBe(false);
+        if (!failed.ok) {
+            expect(failed.error).toBe(error);
         }
     });
 
-    it('拉取换代成功时先 onRebootstrap 再用新代 kkv 记账', async () => {
-        mockCoordinatorPull.mockResolvedValue(Result.ok({rev: 3, databaseReplaced: true}));
-        const order: string[] = [];
-        const rebootstrap = jest.fn(async () => {
-            order.push('rebootstrap');
-            currentKkv = freshKkv;
-        });
-        // 「旧代连接已被换库关掉」的探针：拿它记账必抛
-        // CONNECTION_CLOSED（这正是 S-CS-01 的 P0 正身）。写成实现而不是
-        // 只比对实参身份，回退到旧代 kkv 会直接让本条 reject，而不是假绿。
-        mockPatchLocalStatus.mockImplementation((rt: unknown) => {
-            if (rt === initialKkv) {
-                return Promise.reject(new Error('CONNECTION_CLOSED'));
-            }
-            order.push('patch');
-            return Promise.resolve();
-        });
-
-        const result = await flow.pull(rebootstrap);
-
-        expect(result).toEqual({ok: true, value: {rev: 3, alreadyUpToDate: false}});
-        // checkpoint 由 service 注入，coordinator 在真实阶段边界调它（T-S16）。
-        expect(mockCoordinatorPull).toHaveBeenCalledWith(
-            expect.objectContaining({
-                kind: 'pull',
-                options: expect.objectContaining({
-                    lastSyncedRev: 1,
-                    checkpoint: expect.any(Function),
-                }),
-            }),
-        );
-        expect(rebootstrap).toHaveBeenCalledTimes(1);
-        expect(order).toEqual(['rebootstrap', 'patch']);
-        // 记账必须落在新代 kkv 上（懒解析已换代）。
-        expect(mockPatchLocalStatus).toHaveBeenCalledWith(
-            freshKkv,
-            expect.objectContaining({
-                lastSyncedRev: 3,
-                lastPullResult: 'success',
-            }),
-        );
-        expect(mockPatchLocalStatus).not.toHaveBeenCalledWith(
-            initialKkv,
-            expect.anything(),
-        );
-        expect(mockImportFromBytes).not.toHaveBeenCalled();
-    });
-
-    it('databaseReplaced=false 时不调用 onRebootstrap 且记账走当前持有的 kkv', async () => {
-        // S-CS-16：这条分支不换代（库没换、连接没关），记账直接走当前持有的 kkv。
-        mockCoordinatorPull.mockResolvedValue(Result.ok({rev: 3, databaseReplaced: false}));
-        const rebootstrap = jest.fn(async () => {
-            currentKkv = freshKkv;
-        });
-
-        const result = await flow.pull(rebootstrap);
-
-        expect(result).toEqual({ok: true, value: {rev: 3, alreadyUpToDate: false}});
-        expect(rebootstrap).not.toHaveBeenCalled();
-        expect(mockPatchLocalStatus).toHaveBeenCalledWith(
-            deps.kkv,
-            expect.objectContaining({lastPullResult: 'already_up_to_date'}),
-        );
-    });
-
-    it('ALREADY_UP_TO_DATE 时不调用 onRebootstrap 且记账走当前持有的 kkv', async () => {
-        // coordinator 的业务失败沿 Result 回传（错误通道迁移四期）：不 reject。
-        mockCoordinatorPull.mockResolvedValue(
-            Result.err(new AppError('CLOUD_SYNC_ALREADY_UP_TO_DATE', {detail: '本地已是最新，无需拉取'})),
-        );
-        const rebootstrap = jest.fn(async () => {
-            currentKkv = freshKkv;
-        });
+    it('alreadyUpToDate 结果映射为 {rev: 本机 rev, alreadyUpToDate: true}', async () => {
+        mockSyncNow.mockResolvedValue(Result.ok({rev: 1, databaseReplaced: false, alreadyUpToDate: true}));
+        const rebootstrap = jest.fn(async () => undefined);
 
         const result = await flow.pull(rebootstrap);
 
         expect(result).toEqual({ok: true, value: {rev: 1, alreadyUpToDate: true}});
+        // 换代回调随 deps 注入，但本分支核心不会调它（不换代）。
         expect(rebootstrap).not.toHaveBeenCalled();
-        expect(mockPatchLocalStatus).toHaveBeenCalledWith(
-            deps.kkv,
-            expect.objectContaining({lastPullResult: 'already_up_to_date'}),
-        );
     });
 
-    it('catch 分支在 pull 已换代时先重建再用新代 kkv 记账', async () => {
-        // error-matrix-final R2：换代失败沿 DB_BACKUP_REPLACE_INCOMPLETE key 识别（异常哨兵退役）。
-        mockCoordinatorPull.mockRejectedValue(
-            new AppError('DB_BACKUP_REPLACE_INCOMPLETE', {
-                reason: '服务商配置未能恢复',
-                providerTablesRestored: false,
-            }),
-        );
-        const rebootstrap = jest.fn(async () => {
-            currentKkv = freshKkv;
-        });
+    it('createStorage 失败时沿原错误上行且 unlink 绝不以 undefined 被调用', async () => {
+        // S-CS-04 断言形态保留：临时路径未赋值前失败，finally 的 `!= null` 守卫
+        // 必须兜住（同步抛 TypeError 会用一个新错盖掉原始错）。
+        const error = new AppError('CLOUD_SYNC_NOT_CONFIGURED');
+        mockCreateStorage.mockResolvedValue(Result.err(error));
 
-        const failed = await flow.pull(rebootstrap);
-        expect(failed.ok).toBe(false);
-
-        // mobile 的 runtime 是 React state、没有懒建自愈 ⇒ 不补这条，一次失败 pull
-        // 之后整个 App 会带着已关连接跑到用户手动重启。
-        expect(rebootstrap).toHaveBeenCalledTimes(1);
-        expect(mockPatchLocalStatus).toHaveBeenCalledWith(
-            freshKkv,
-            expect.objectContaining({lastPullResult: 'error'}),
-        );
-    });
-
-    it('未配置时抛 NOT_CONFIGURED', async () => {
-        mockGetLocalStatus.mockResolvedValue({
-            ok: true,
-            value: {
-                configured: false,
-                deviceId: '',
-                lastSyncedRev: 0,
-            },
-        });
-
-        const denied = await flow.pull(jest.fn(async () => undefined));
+        const denied = await flow.pull(jest.fn());
         expect(denied.ok).toBe(false);
         if (!denied.ok) {
-            expect(denied.error).toMatchObject({key: 'CLOUD_SYNC_NOT_CONFIGURED'});
+            expect(denied.error).toBe(error);
         }
-    });
-
-    it('createCoordinator 抛错时 reject 且 maintenanceBusy.isBusy() 回到 false', async () => {
-        // S-CS-04 主断言（必红→必绿）：acquire 令牌之后到 try 之间原本有一段
-        // 可抛代码（createCoordinator），它一抛 finally 就不执行 ⇒
-        // maintenanceBusyCount 永久 +1 ⇒ 消息解压 / blob 归一两个后台循环在本进程
-        // 剩余生命周期内全部停摆，而用户侧零报错。
-        // 反向断言：调用前先确认计数是干净的——否则本条的 `=== false` 会恒红，
-        // 而上一条若把它配平了，本条的「泄漏」就观测不到。
-        expect(maintenanceBusy.isBusy()).toBe(false);
-        mockBuildS3Config.mockResolvedValue({
-            ok: false,
-            error: new Error('请先完成云存储配置'),
-        });
-
-        const deniedCoordinator = await flow.pull(jest.fn(async () => undefined));
-        expect(deniedCoordinator.ok).toBe(false);
-
-        expect(maintenanceBusy.isBusy()).toBe(false);
-        // `!= null` 守卫的唯一钉点：createCoordinator 失败时两个临时路径都还是
-        // undefined，unlink 绝不能以 undefined 被调用（同步抛 TypeError 会用
-        // 一个新错盖掉原始错，把「配置不全」报成「临时文件清理失败」）。
         expect(mockUnlink).not.toHaveBeenCalledWith(undefined);
-        // 弱断言：错因是配置没填全，与网络毫无关系；兜底分支会把它误报成
-        // 「请检查网络」这种误导引导。
-        const deniedAgain = await flow.pull(jest.fn(async () => undefined));
-        if (!deniedAgain.ok) {
-            expect(String(deniedAgain.error)).not.toMatch(/网络/);
-        }
     });
 
-    it('coordinator.pull 失败时两个临时文件都被清理且参数为完整路径', async () => {
-        mockCoordinatorPull.mockResolvedValue(Result.err(new Error('快照校验失败')));
-        const rebootstrap = jest.fn(async () => {
-            currentKkv = freshKkv;
-        });
+    it('syncNow 失败时两个临时文件都被清理且参数为完整路径', async () => {
+        mockSyncNow.mockResolvedValue(Result.err(new Error('快照校验失败')));
 
-        const failed = await flow.pull(rebootstrap);
+        const failed = await flow.pull(jest.fn());
         expect(failed.ok).toBe(false);
 
         expect(mockUnlink).toHaveBeenCalledTimes(2);
@@ -396,60 +190,43 @@ describe('pullCloudSync', () => {
     });
 });
 
-describe('pushCloudSync', () => {
-    it('推送成功时更新 lastSyncedRev', async () => {
-        mockCoordinatorPush.mockResolvedValue(Result.ok({rev: 2}));
-
-        const result = await flow.push(undefined);
+describe('pushCloudSync（端上壳）', () => {
+    it('组装依赖（含 forceOverwriteRemote）后一行转调，成功沿 Result 上行', async () => {
+        mockSyncNow.mockResolvedValue(Result.ok({rev: 2}));
+        const result = await flow.push({forceOverwriteRemote: true});
 
         expect(result).toEqual({ok: true, value: {rev: 2}});
-        expect(mockCoordinatorPush).toHaveBeenCalledWith(
-            expect.objectContaining({
-                kind: 'push',
-                options: expect.objectContaining({
-                    lastSyncedRev: 1,
-                    forceOverwriteRemote: undefined,
-                    checkpoint: expect.any(Function),
-                }),
-            }),
-        );
-        expect(mockPatchLocalStatus).toHaveBeenCalledWith(
-            deps.kkv,
-            expect.objectContaining({
-                lastSyncedRev: 2,
-                lastPushResult: 'success',
-            }),
-        );
+        const request = mockSyncNow.mock.calls[0]![0] as {kind: string; options: Record<string, unknown>};
+        expect(request.kind).toBe('push');
+        expect(request.options).toEqual({lastSyncedRev: 1, forceOverwriteRemote: true});
     });
 
-    it('NEED_PULL_FIRST 时沿 Result.err 上行', async () => {
-        // coordinator 的业务失败沿 Result 回传（错误通道迁移四期）：不 reject。
-        mockCoordinatorPush.mockResolvedValue(
-            Result.err(new AppError('CLOUD_SYNC_NEED_PULL_FIRST', {detail: '云端有更新，请先拉取'})),
-        );
+    it('NEED_PULL_FIRST 时沿 Result.err 原样上行（屏幕按 NEED_PULL_FIRST 分流转）', async () => {
+        const error = new AppError('CLOUD_SYNC_NEED_PULL_FIRST', {detail: '云端有更新，请先拉取'});
+        mockSyncNow.mockResolvedValue(Result.err(error));
 
         const result = await flow.push(undefined);
         expect(result.ok).toBe(false);
         if (!result.ok) {
-            expect(result.error).toMatchObject({key: 'CLOUD_SYNC_NEED_PULL_FIRST'});
+            expect(result.error).toBe(error);
         }
-        expect(mockPatchLocalStatus).toHaveBeenCalledWith(
-            deps.kkv,
-            expect.objectContaining({lastPushResult: 'error'}),
-        );
+    });
+
+    it('createCoordinator 失败时推进度失败终态且临时导出文件不被误清理', async () => {
+        mockCreateStorage.mockResolvedValue(Result.err(new AppError('CLOUD_SYNC_NOT_CONFIGURED')));
+
+        const result = await flow.push(undefined);
+        expect(result.ok).toBe(false);
+        expect(mockUnlink).not.toHaveBeenCalledWith(undefined);
     });
 });
 
 /**
- * T-S16：移动云同步任务级取消。
- *
- * 取消经 `deps.abortRegistry.abort(ABORT_KEY.cloudSync('local'))` 派发；
- * 协调器在下一个真实阶段边界抛 AbortError，service 出口**原样上抛**——
- * 账本记 cancelled、进度走取消终态、临时文件仍由 finally 清理。
+ * 取消通道（T-S16 壳侧）：核心 flow manager 在取消时把 AbortError 原样 throw，
+ * 端上壳必须原样上抛（不进错误映射）、进度进取消终态、临时文件仍由 finally 清理；
+ * 账本记 cancelled 与 ABORT_KEY.cloudSync 登记在核心（packages/core 测试覆盖）。
  */
-describe('云同步任务级取消（T-S16）', () => {
-    const cancelKey = ABORT_KEY.cloudSync('local');
-
+describe('云同步任务级取消（T-S16 壳侧）', () => {
     async function captureRejection(promise: Promise<unknown>): Promise<unknown> {
         return promise.then(
             () => null,
@@ -457,75 +234,44 @@ describe('云同步任务级取消（T-S16）', () => {
         );
     }
 
-    it('pull：异步段 abort 后 promise 以 AbortError 原样 reject、账本记 cancelled、进度进终态', async () => {
+    it('pull：AbortError 原样 reject、进度进取消终态、临时文件清理', async () => {
         const onProgress = jest.fn();
-        mockCoordinatorPull.mockImplementation(async (request: {options: {checkpoint?: () => unknown}}) => {
-            // 协调器在真实阶段边界命中：先由用户取消，再问 checkpoint。
-            deps.abortRegistry.abort(cancelKey);
-            expect(request.options.checkpoint?.()).toEqual({kind: 'cancelled', reason: 'user-stop'});
-            throw AbortError.create();
-        });
+        mockSyncNow.mockRejectedValue(AbortError.create());
 
         const error = await captureRejection(flow.pull(jest.fn(), {onProgress}));
 
-        // 原样上抛：不得被 mapCloudSyncSdkError 包成 CLOUD_SYNC_NETWORK。
+        // 原样上抛：不得被错误映射包成 CLOUD_SYNC_NETWORK。
         expect(RequestAbort.isAbortLikeError(error)).toBe(true);
         expect(error).not.toMatchObject({key: 'CLOUD_SYNC_NETWORK'});
-        expect(mockPatchLocalStatus).toHaveBeenCalledWith(
-            deps.kkv,
-            expect.objectContaining({lastPullResult: 'cancelled'}),
-        );
-        expect(mockPatchLocalStatus).not.toHaveBeenCalledWith(
-            deps.kkv,
-            expect.objectContaining({lastPullResult: 'error'}),
-        );
         expect(onProgress).toHaveBeenCalledWith(
             expect.objectContaining({op: 'pull', event: 'pull_cancelled', progress: 1}),
         );
-        // finally 反注册：任务结束后 key 不残留。
-        expect(deps.abortRegistry.has(cancelKey)).toBe(false);
+        expect(mockUnlink).toHaveBeenCalledTimes(2);
     });
 
-    it('push：异步段 abort 后同上，且临时导出文件照常清理', async () => {
+    it('push：AbortError 原样 reject、进度进取消终态、临时导出文件照常清理', async () => {
         const onProgress = jest.fn();
-        mockCoordinatorPush.mockImplementation(async (request: {options: {checkpoint?: () => unknown}}) => {
-            deps.abortRegistry.abort(cancelKey, 'timeout');
-            expect(request.options.checkpoint?.()).toEqual({kind: 'cancelled', reason: 'timeout'});
-            throw AbortError.create();
-        });
+        mockSyncNow.mockRejectedValue(AbortError.create());
 
         const error = await captureRejection(flow.push({onProgress}));
 
         expect(RequestAbort.isAbortLikeError(error)).toBe(true);
         expect(error).not.toMatchObject({key: 'CLOUD_SYNC_NETWORK'});
-        expect(mockPatchLocalStatus).toHaveBeenCalledWith(
-            deps.kkv,
-            expect.objectContaining({lastPushResult: 'cancelled'}),
-        );
-        expect(mockPatchLocalStatus).not.toHaveBeenCalledWith(
-            deps.kkv,
-            expect.objectContaining({lastPushResult: 'error'}),
-        );
         expect(onProgress).toHaveBeenCalledWith(
             expect.objectContaining({op: 'push', event: 'push_cancelled', progress: 1}),
         );
         expect(mockUnlink.mock.calls.map(call => call[0])).toEqual([
             expect.stringContaining('/cache/cloud-sync-export-'),
         ]);
-        expect(deps.abortRegistry.has(cancelKey)).toBe(false);
     });
 
-    it('coordinator 的业务失败（Result.err）仍沿 Result 上行，不误判成取消', async () => {
+    it('syncNow 的业务失败（Result.err）仍沿 Result 上行，不误判成取消', async () => {
         const onProgress = jest.fn();
-        mockCoordinatorPush.mockResolvedValue(Result.err(new AppError('CLOUD_SYNC_LOCK_HELD_BY_OTHER', {detail: '锁被占用'})));
+        mockSyncNow.mockResolvedValue(Result.err(new AppError('CLOUD_SYNC_LOCK_HELD_BY_OTHER', {detail: '锁被占用'})));
 
         const result = await flow.push({onProgress});
 
         expect(result.ok).toBe(false);
-        expect(mockPatchLocalStatus).toHaveBeenCalledWith(
-            deps.kkv,
-            expect.objectContaining({lastPushResult: 'error'}),
-        );
         expect(onProgress).not.toHaveBeenCalledWith(expect.objectContaining({event: 'push_cancelled'}));
     });
 });
@@ -536,10 +282,8 @@ describe('云同步任务级取消（T-S16）', () => {
  */
 describe('push 快照导出的 Outcome（T-WAL-sync）', () => {
     async function capturedExportToPath(): Promise<(dest: string) => Promise<void>> {
-        mockCoordinatorPush.mockResolvedValue(Result.ok({rev: 2}));
-        const onProgress = jest.fn();
-        await flow.push({onProgress});
-        return ((mockCoordinatorPush.mock.calls[0]![0] as {deps: {dbSync: {exportSnapshotToPath: (dest: string) => Promise<void>}}}).deps.dbSync
+        await flow.push({});
+        return ((mockSyncNow.mock.calls[0]![0] as {deps: {dbSync: {exportSnapshotToPath: (dest: string) => Promise<void>}}}).deps.dbSync
             .exportSnapshotToPath);
     }
 
@@ -570,22 +314,116 @@ describe('push 快照导出的 Outcome（T-WAL-sync）', () => {
     });
 });
 
-describe('createCloudSyncService', () => {
-    it('成员绑定同一份 deps：取消派发 cloudSync("local")，testConnection / pull 把入参转给流程', async () => {
-        const service = createCloudSyncService(deps);
-        const abort = jest.spyOn(deps.abortRegistry, 'abort');
+describe('probeCloudSyncStorage（平台探针端口）', () => {
+    const storageConfig = {endpoint: 'https://s3.example.com', bucket: 'test-bucket', region: '', accessKeyId: 'ak', secretAccessKey: 'sk', forcePathStyle: true};
 
+    it('HeadBucket 成功时返回 via=HeadBucket', async () => {
+        mockS3Send.mockResolvedValue({});
+
+        const tested = await probeCloudSyncStorage(storageConfig);
+
+        expect(tested).toEqual({ok: true, value: {via: 'HeadBucket'}});
+    });
+
+    it('HeadBucket 失败回落 ListObjectsV2，仍失败时映射为用户向 CLOUD_SYNC_* 错误', async () => {
+        const sdkError = new Error('Deserialization error: Unable to parse response body');
+        mockS3Send.mockRejectedValue(sdkError);
+
+        const denied = await probeCloudSyncStorage(storageConfig);
+
+        expect(denied.ok).toBe(false);
+        if (!denied.ok) {
+            expect(denied.error).toMatchObject({key: 'CLOUD_SYNC_NETWORK', message: '云存储连接失败，请检查网络与配置'});
+        }
+    });
+
+    it('HeadBucket 失败但 ListObjectsV2 兜底成功时返回 via=ListObjectsV2', async () => {
+        mockS3Send.mockImplementationOnce(() => Promise.reject(new Error('Access Denied')));
+        mockS3Send.mockImplementationOnce(() => Promise.resolve({Contents: []}));
+
+        const tested = await probeCloudSyncStorage(storageConfig);
+
+        expect(tested).toEqual({ok: true, value: {via: 'ListObjectsV2'}});
+    });
+});
+
+describe('getStatusView（本机状态 × 云端 rev 合成）', () => {
+    it('已配置且云端较新时 suggestPull=true', async () => {
+        mockReadRemoteRev.mockResolvedValue(Result.ok(5));
+
+        const view = await service.getStatusView();
+
+        expect(view).toEqual({ok: true, value: expect.objectContaining({configured: true, deviceId: 'device-1', lastSyncedRev: 1, remoteRev: 5, suggestPull: true, lastPullAt: undefined})});
+    });
+
+    it('未配置时不读云端 rev，按 remoteRev=0 / suggestPull=false 收', async () => {
+        mockGetConfig.mockResolvedValue({ok: true, value: {...fullConfig, endpoint: '', hasSecretKey: false}});
+
+        const view = await service.getStatusView();
+
+        expect(view).toEqual({ok: true, value: expect.objectContaining({configured: false, remoteRev: 0, suggestPull: false})});
+        expect(mockReadRemoteRev).not.toHaveBeenCalled();
+    });
+
+    it('云端 rev 读取抛错（存储侧故障）时按缺省 0 收', async () => {
+        mockReadRemoteRev.mockRejectedValue(new Error('network down'));
+
+        const view = await service.getStatusView();
+
+        expect(view).toEqual({ok: true, value: expect.objectContaining({configured: true, remoteRev: 0, suggestPull: false})});
+    });
+
+    it('配置读取失败沿 Result.err 接力', async () => {
+        const error = new AppError('KKV_NOT_FOUND', {module: 'nm-cloud-sync', key: 'endpoint'});
+        mockGetConfig.mockResolvedValue(Result.err(error));
+
+        const view = await service.getStatusView();
+
+        expect(view.ok).toBe(false);
+        if (!view.ok) {
+            expect(view.error).toBe(error);
+        }
+    });
+});
+
+describe('CloudSyncService（服务面成员绑定同一份 deps）', () => {
+    it('cancel 转调核心 cancelSync("local")（键空间 ABORT_KEY.cloudSync 不变）', () => {
         service.cancel();
-        expect(abort).toHaveBeenCalledWith(ABORT_KEY.cloudSync('local'));
+        expect(mockCancelSync).toHaveBeenCalledWith('local');
+    });
 
-        const input = {endpoint: 'https://s3.example.com'} as never;
-        await service.testConnection(input);
-        expect(mockBuildS3Config).toHaveBeenCalledWith(deps, input);
+    it('testConnection 一行转调核心（探针端口测已落库配置）', async () => {
+        mockTestConnection.mockResolvedValue(Result.ok({via: 'HeadBucket'}));
+        await expect(service.testConnection()).resolves.toEqual({ok: true, value: {via: 'HeadBucket'}});
+        expect(mockTestConnection).toHaveBeenCalledWith();
+    });
 
+    it('saveConfig 空字段端上预检先拦、合法输入转调核心并原样回传', async () => {
+        const input = {endpoint: 'https://s3.example.com', bucket: 'b', region: '', pathPrefix: 'p/', accessKeyId: 'ak', forcePathStyle: false};
+        const saved = {ok: true as const, value: {...fullConfig, deviceId: 'uuid-1'}};
+        mockSaveConfig.mockResolvedValue(saved);
+
+        await expect(service.saveConfig(input)).resolves.toBe(saved);
+        expect(mockSaveConfig).toHaveBeenCalledWith(input);
+
+        const denied = await service.saveConfig({...input, endpoint: '  '});
+        expect(denied.ok).toBe(false);
+        if (!denied.ok) {
+            expect(denied.error).toMatchObject({key: 'INFRA_VALIDATION_FAILED'});
+        }
+        expect(mockSaveConfig).toHaveBeenCalledTimes(1);
+    });
+
+    it('pull 转调流程壳并回传 Outcome', async () => {
+        mockSyncNow.mockResolvedValue(Result.ok({rev: 3, databaseReplaced: false}));
         const rebootstrap = jest.fn(async () => undefined);
-        mockCoordinatorPull.mockResolvedValue(Result.ok({rev: 3, databaseReplaced: false}));
+
         await expect(service.pull(rebootstrap)).resolves.toEqual({ok: true, value: {rev: 3, alreadyUpToDate: false}});
         expect(rebootstrap).not.toHaveBeenCalled();
-        expect(mockPatchLocalStatus).toHaveBeenCalledWith(deps.kkv, expect.objectContaining({lastPullResult: 'already_up_to_date'}));
+    });
+
+    it('progressUi / defaultPathPrefix 为服务常量成员', () => {
+        expect(service.defaultPathPrefix).toBe('novel-master/sync/');
+        expect(typeof service.progressUi.initial).toBe('function');
     });
 });

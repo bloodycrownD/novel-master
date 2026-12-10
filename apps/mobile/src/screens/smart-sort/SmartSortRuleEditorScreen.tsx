@@ -1,16 +1,17 @@
 /**
  * Create/edit smart sort rule (spec smart-filename-sort Step 13,
  * fix-preview-redesign-redesign 重构；2026-12-04 去「保存」按钮改「改了就存」)。
- * 正则输入支持 /pattern/flags 字面量风格（core PatternInput.parse 单源）：
+ * 正则输入支持 /pattern/flags 字面量风格（PatternInput.parse 本地展示件，
+ * lib/logic/smart-sort，§一表 25）：
  * 正则行点开是单行输入框，输入文本解析进 pattern/flags，测试与逐字段提交同一口径
- * （core SmartSortParts.validateDraft；非法正则在弹窗 validate 里拦住不提交）。
+ * （经 smartSortRule 服务行 validateDraft；非法正则在弹窗 validate 里拦住不提交）。
  * 编辑态：每行 commit 模式——弹窗确认即 updateRule 落盘（合并当前草稿逐字段提交，
  * 失败 toast 原因、乐观值回滚）；新建态：保留底部「创建」一次性提交。
  * 描述全文展示在只读文本区，点行弹多行编辑弹窗。
  * 测试预览为正则匹配测试（fix ②：替代旧排序测试）：输入一段文本，
  * 点「测试」按钮手动触发（非实时联动），下方 monospace 区高亮渲染
- * 原文（匹配段 primary 变色，按 matches.index 切分——core 单源
- * SmartSortHighlight.splitSegments，fix-desc-and-highlight）
+ * 原文（匹配段 primary 变色，按 matches.index 切分——本地展示件
+ * SmartSortHighlight.splitSegments，lib/logic/smart-sort，fix-desc-and-highlight）
  * + 每处匹配的提取元组小字（D13：tuple 文案，null 显「无序号」）
  * + 底部匹配计数；测试文本/正则/捕获档位任一变化即清空结果
  * （结果只属于上次点击「测试」时的输入快照，dtcli/B-1）。
@@ -23,9 +24,10 @@ import {ScrollView, Text, TextInput, View} from 'react-native';
 import {useNavigation, useRoute} from '@react-navigation/native';
 import type {RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {SmartSortParts, type MatchSmartSortPatternResult} from '@novel-master/core/service/smart-sort-rule';
-import {SmartSortPattern, SmartSortHighlight, PatternInput} from '@novel-master/core/common';
 import {SmartSortRule, type SmartSortCaptureKind} from '@novel-master/core/model/smart-sort-rule';
+import type {MatchSmartSortPatternResult} from '@/lib/service/smart-sort-rule';
+import {PatternInput} from '@/lib/logic/smart-sort/parse-pattern-input';
+import {SmartSortHighlight} from '@/lib/logic/smart-sort/split-smart-sort-highlight-segments';
 import {Result} from '@novel-master/core/common';
 import {Button} from '@/ui/button/Button';
 import {HelpIcon} from '@/ui/icons/TabIcons';
@@ -177,7 +179,7 @@ export function SmartSortRuleEditorScreen() {
 
     /** 与测试同口径的编译校验（非法正则/flags/捕获组——smart 档才强制捕获组），返回文案或 undefined。 */
     const checkFields = (fields: DraftFields): string | undefined => {
-        const draftCheck = SmartSortParts.validateDraft({name: fields.name, pattern: fields.pattern, flags: fields.flags, captureKind: fields.captureKind});
+        const draftCheck = Services.get('smartSortRule').validateDraft({name: fields.name, pattern: fields.pattern, flags: fields.flags, captureKind: fields.captureKind});
         return draftCheck.ok ? undefined : coreT({key: "ui.smart_sort.regex_invalid", params: {detail: draftCheck.error.message}});
     };
 
@@ -237,7 +239,7 @@ export function SmartSortRuleEditorScreen() {
         const parsed = PatternInput.parse(draft.patternInput.trim());
         setTestOutcome({
             kind: 'ok',
-            result: SmartSortPattern.match(parsed.pattern, parsed.flags, testText, draft.captureKind),
+            result: Services.get('smartSortRule').matchPattern({pattern: parsed.pattern, flags: parsed.flags, text: testText, captureKind: draft.captureKind}),
         });
     }, [draft.patternInput, draft.captureKind, testText]);
 
@@ -283,10 +285,10 @@ export function SmartSortRuleEditorScreen() {
     } else if (testOutcome.result.ok) {
         resultNode = (
             <>
-                {/* 高亮渲染（fix-desc-and-highlight）：core 单源切分
-                    （SmartSortHighlight.splitSegments）按匹配偏移把原文切
-                    成普通段/匹配段，嵌套 Text 继承 monospace 样式；多行
-                    文本在 Text 内自然换行。 */}
+                {/* 高亮渲染（fix-desc-and-highlight）：本地展示件切分
+                    （SmartSortHighlight.splitSegments，lib/logic/smart-sort）
+                    按匹配偏移把原文切成普通段/匹配段，嵌套 Text 继承
+                    monospace 样式；多行文本在 Text 内自然换行。 */}
                 <Text style={styles.resultText}>
                     {SmartSortHighlight.splitSegments(testText, testOutcome.result.matches).map((seg, i) =>
                         seg.matched ? (
@@ -341,7 +343,7 @@ export function SmartSortRuleEditorScreen() {
                             }
                             // 与提交、测试同一口径（可编译、flags 合法、smart 档要有捕获组）；名称另有必填校验，这里给占位名。
                             const parsed = PatternInput.parse(text.trim());
-                            const check = SmartSortParts.validateDraft({name: 'rule', pattern: parsed.pattern, flags: parsed.flags, captureKind: draft.captureKind});
+                            const check = Services.get('smartSortRule').validateDraft({name: 'rule', pattern: parsed.pattern, flags: parsed.flags, captureKind: draft.captureKind});
                             return check.ok ? undefined : coreT({key: "ui.smart_sort.regex_invalid", params: {detail: check.error.message}});
                         }}
                         preference={ruleId != null ? {mode: 'commit', value: draft.patternInput, onCommit: next => commitField('patternInput', next)} : {mode: 'draft', value: draft.patternInput, onChange: text => {
@@ -390,7 +392,7 @@ function toDraft(rule: SmartSortRule): DraftFields {
     return {
         name: rule.name,
         // 回显：pattern+flags 拼回 /pattern/flags 字面量风格（flags 空则 /pattern/），
-        // 再解析回同一 pattern/flags（core 单测保障 round-trip）。
+        // 再解析回同一 pattern/flags（本地拷贝金样测试保障 round-trip）。
         patternInput: PatternInput.format(rule.pattern, rule.flags),
         pattern: rule.pattern,
         flags: rule.flags,

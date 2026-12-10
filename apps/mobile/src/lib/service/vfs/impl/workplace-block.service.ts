@@ -1,25 +1,23 @@
 /**
- * 常驻工作区服务实现（原 BlockStore capture 已退役）。端口面见
- * `../port/workplace-block.port.ts`。
+ * 常驻工作区服务实现（原 BlockStore capture 已退役）。会话缓存清场经
+ * userVfsTurnRepo 行的 core resetSessionCache（R4/§3.2 写点改道），composer 状态条
+ * 投影留手机端。端口面见 `../port/workplace-block.port.ts`。
  *
  * @module lib/service/vfs/impl/workplace-block.service
  */
-import type {WorkplaceBlockService as WorkplaceBlockPort, WorkplaceBlockServiceDeps} from '../port/workplace-block.port';
+import type {WorkplaceBlockService as WorkplaceBlockPort, WorkplaceBlockServiceDeps, SessionWorkplaceBlockScope} from '../port/workplace-block.port';
 
-// nm-style: keep-public — spec：service 是页面的唯一出口（接口+工厂形态）；内联会把
-// 清缓存编排搬进宿主 hook，破坏「页面 → service → repository」分层。
-// nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
-/** 常驻工作区服务；deps 由登记行注入（懒解析），service 不自己取 runtime。 */
-export function createWorkplaceBlock(deps: WorkplaceBlockServiceDeps): WorkplaceBlockPort {
-    return {
-        /**
-     * 手动重置常驻工作区缓存：clear session kkv，并清 Composer 上条。
-     * 不必清 annotate store。
-     */
-        async clearSessionKkv(scope) {
-            await deps.sessionKkv.clearSession(scope.sessionId);
-            await deps.projectComposerStatus.refreshAfterSessionKkvCleared(scope);
-            return {workplaceDisplay: '', capturedAtMs: Date.now()};
-        },
-    };
+// nm-style: keep-public — spec：service 是页面的唯一出口；内联会把清缓存编排搬进宿主 hook，破坏「页面 → service → repository」分层。
+export class WorkplaceBlockManager implements WorkplaceBlockPort {
+    constructor(private readonly deps: WorkplaceBlockServiceDeps) {}
+
+    /**
+   * 手动重置常驻工作区缓存：经核心 resetSessionCache 清会话规则快照 / 文件缓存域
+   * （sessionKkv 整会话清），并清 Composer 上条。不必清 annotate store。
+   */
+    async clearSessionKkv(scope: SessionWorkplaceBlockScope): Promise<{workplaceDisplay: string; capturedAtMs: number}> {
+        await this.deps.userVfsTurnRepo.resetSessionCache({sessionId: scope.sessionId});
+        await this.deps.projectComposerStatus.refreshAfterSessionKkvCleared(scope);
+        return {workplaceDisplay: '', capturedAtMs: Date.now()};
+    }
 }

@@ -6,7 +6,7 @@ import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/common';
 import {UpdateCheckHost} from '@/components/updates/UpdateCheckHost';
-import {createUpdatesService} from '@/lib/service/updates/impl/updates.service';
+import {UpdatesService} from '@/lib/service/updates/impl/updates.service';
 import {fakeServices} from '../test-utils/fake-services';
 import {createMemoryKkv} from './helpers/memory-kkv';
 
@@ -43,7 +43,7 @@ jest.mock('@/ui/toast/toast-context', () => ({
 jest.mock('@/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
-fakeServices('updates', createUpdatesService({uiPref: mockStore}));
+fakeServices('updates', new UpdatesService({uiPref: mockStore}));
 
 // 网络检查已搬进 lib/logic（impl 经此模块取 CheckForUpdates），mock 打在新路径上。
 jest.mock('@/lib/logic/updates/check-for-updates', () => ({

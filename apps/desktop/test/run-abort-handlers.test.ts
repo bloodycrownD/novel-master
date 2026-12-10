@@ -4,8 +4,9 @@
  * - `nm:run/abort`：未知 kind → `IPC_INVALID_ABORT_TARGET`；id 缺省/空串/不存在
  *   静默 ok；合法 `{kind,id}` 取消对应 key；`nm:agent/abort` 转发别名等价于
  *   `abort(ABORT_KEY.agent(sessionId))`（不带前缀的裸 key 不受影响）。
- * - `providerModels` 并发 claim → `PROVIDER_MODELS_IN_FLIGHT`；异步段 abort 后
- *   在 100ms 内以 `IPC_ABORTED` settle 且 `registry.has(key) === false`。
+ * - `providerModels`（R19 壳层）：fetch 传核心 cancel 参数现值
+ *   `{timeoutMs: 60_000, exclusive: true}` 且不触碰 runtime 登记表（登记随编排
+ *   下沉核心）；并发冲突错误键原样上行；核心检查点抛 AbortError → `IPC_ABORTED`。
  * - `usageStats` 异步段同样在 100ms 内 settle 并释放登记。
  * - `doWork` 层直传已 abort 的 scope：返回 `Outcome.cancelled`（避开「未注册
  *   key 静默 no-op」这条不产生信号的路径）。
@@ -22,7 +23,7 @@ import { afterEach, describe, it } from "node:test";
 import { ABORT_KEY, type AbortScope } from "@novel-master/core/model/abort";
 import { AbortRegistryFactory } from "@novel-master/core/factory";
 import { AbortScopeFactory } from "@novel-master/core/common";
-import { AppError, Result } from "@novel-master/core/common";
+import { AbortError, AppError, Result } from "@novel-master/core/common";
 import { IPC_CHANNELS, type IpcChannel } from "../shared/ipc-types.js";
 
 register(new URL("./run-abort-runtime-hook.mjs", import.meta.url));
@@ -200,33 +201,32 @@ describe("runAbortable 边界三分派（T-S15 骨架）", () => {
     });
 });
 
-describe("providerModels 取消与并发（T-S15 / T-S21）", () => {
-    it("同一 providerId 并发拉取 → PROVIDER_MODELS_IN_FLIGHT；abort 后 100ms 内 IPC_ABORTED 并释放登记", async () => {
-        const gate = deferred<ReturnType<typeof Result.ok<undefined>>>();
-        const rt = installRuntime({ providerModels: { fetch: () => gate.promise } });
-
-        const pending = ProviderModels.fetch({ providerId: "p1" });
-        await tick();
-        assert.equal(rt.abortRegistry.has(ABORT_KEY.providerModels("p1")), true);
+describe("providerModels 取消与并发（T-S15 / T-S21，R19 壳层）", () => {
+    it("fetch 传 cancel 参数现值（60s deadline / 独占 claim）；并发冲突错误键原样上行；handler 不触碰登记表", async () => {
+        const seen: Array<unknown[]> = [];
+        const rt = installRuntime({
+            providerModels: {
+                fetch: (...args: unknown[]) => {
+                    seen.push(args);
+                    return Result.err(new AppError("PROVIDER_MODELS_IN_FLIGHT", { detail: ABORT_KEY.providerModels("p1") }));
+                },
+            },
+        });
 
         const conflict = await ProviderModels.fetch({ providerId: "p1" });
         assert.equal(conflict.ok, false);
         assert.equal(errorCodeOf(conflict), "PROVIDER_MODELS_IN_FLIGHT");
-
-        await RunAbort.abort({ kind: "models", id: "p1" });
-        const abortAt = Date.now();
-        gate.resolve(Result.ok(undefined));
-        const settled = await pending;
-        assert.ok(Date.now() - abortAt < 100, "abort 后应在 100ms 内 settle");
-        assert.equal(settled.ok, false);
-        assert.equal(errorCodeOf(settled), "IPC_ABORTED");
+        // cancel 参数现值（service-rules §二取消定案）第三个入参逐字锁定。
+        assert.deepEqual(seen.map((args) => args[2]), [{ timeoutMs: 60_000, exclusive: true }]);
+        // handler 侧零登记（登记/独占 claim/释放随编排下沉核心 fetch）。
         assert.equal(rt.abortRegistry.has(ABORT_KEY.providerModels("p1")), false);
     });
 
-    it("doWork 直传已 abort 的 scope → Outcome.cancelled（入口检查点）", async () => {
-        const rt = installRuntime({ providerModels: { fetch: () => Promise.resolve(Result.ok(undefined)) } });
-        const outcome = await ProviderModels.doFetch(rt as never, "p1", abortedScope());
-        assert.deepEqual(outcome, { kind: "cancelled", reason: "user-stop" });
+    it("取消沿异常通道上行（核心检查点 / deadline 抛 AbortError）→ IPC_ABORTED", async () => {
+        installRuntime({ providerModels: { fetch: () => Promise.reject(AbortError.create()) } });
+        const res = await ProviderModels.fetch({ providerId: "p1" });
+        assert.equal(res.ok, false);
+        assert.equal(errorCodeOf(res), "IPC_ABORTED");
     });
 });
 

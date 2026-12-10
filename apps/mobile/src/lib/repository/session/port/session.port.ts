@@ -4,7 +4,8 @@ import type {AppError, Result} from '@novel-master/core/common';
 
 export interface SessionPort {
     listByProject: (projectId: string) => Promise<Result<ChatSession[], AppError>>;
-    create: (projectId: string, title?: string | null) => Promise<Result<ChatSession, AppError>>;
+    /** `autoTitle` 置 true 时由核心按项目内现有命名起名去重编号（spec §二 R17，裁决 I）。 */
+    create: (projectId: string, options?: {title?: string | null; autoTitle?: boolean}) => Promise<Result<ChatSession, AppError>>;
     rename: (id: string, title: string) => Promise<Result<ChatSession, AppError>>;
     /** 只落复制占位（`copy_status='copying'`），不搬数据；来源忙/复制中 → `SESSION_COPYING`。 */
     copy: (id: string) => Promise<Result<ChatSession, AppError>>;

@@ -93,17 +93,30 @@ type UseChatComposerControllerOptions = Parameters<
 >[0];
 import {ChatComposerDraft} from '../src/lib/logic/chat/composer-draft';
 import {TokenRanges} from '../src/lib/logic/chat/token-ranges';
-import {annotateDraftService} from '@novel-master/core/service/chat';
+import {annotateDraftService, ChatAttachmentScanService, ChatParts} from '@novel-master/core/service/chat';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
 
 // 四槽替身登记（spec §10.1）：槽是模块级静态假件（对象引用恒定），beforeEach 只重置
 // jest.fn 的实现与计数，槽不用重填。
-// 批注草稿经登记表取件（Services.get('annotateDraft')，行体即同一静态单例）：槽给真单例（spec §10.1）。
-fakeServices('annotateDraft', require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService);
+// 批注草稿经登记表取件（Services.get('annotateDraft')）：槽给手机端类实例（依赖
+// 注入 core 有状态单例作仓储）+ union 薄委托（composer-draft 参数化后经形参取
+// union；mobile 行补 union 成员前，替身按真实形态直转 core 同名成员，spec §10.1）。
+const mobileAnnotateDraft = new (require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService)({annotateDraftRepo: annotateDraftService});
+fakeServices('annotateDraft', {...mobileAnnotateDraft, union: (projected: Parameters<typeof annotateDraftService.union>[0], sessionId: Parameters<typeof annotateDraftService.union>[1]) => annotateDraftService.union(projected, sessionId)});
 fakeServices('chatMessages', mockChatMessages);
 fakeServices('chatSessionsApi', mockChatSessionsApi);
 fakeServices('chatConfig', mockChatConfig);
 fakeServices('projectComposerStatus', {forSession: mockProjectComposerStatus});
+// chat 服务行槽（spec §3.3 改道）：hook 经 Services.get('chat') 调发送链扫描/门闩与
+// `@`/`$` 检测。替身按真实形态直转两核心单例对应成员（成员逐字同参，行为与真链一致）。
+fakeServices('chat', {
+    scanAttachments: (text: string) => ChatAttachmentScanService.scanAttachments(text),
+    evaluateSendIntent: (input: Parameters<typeof ChatAttachmentScanService.evaluateSendIntent>[0]) => ChatAttachmentScanService.evaluateSendIntent(input),
+    scanForSend: (params: Parameters<typeof ChatAttachmentScanService.scanForSend>[0]) => ChatAttachmentScanService.scanForSend(params),
+    detectQuery: (text: string, cursor: number, trigger?: '@' | '$') => ChatParts.detectQuery(text, cursor, trigger),
+    isPlainUserText: (message: Parameters<typeof ChatParts.isPlainUserText>[0]) => ChatParts.isPlainUserText(message),
+    isUndoSendEligible: (message: Parameters<typeof ChatParts.isUndoSendEligible>[0]) => ChatParts.isUndoSendEligible(message),
+});
 
 /** 探针（模块被 jest.mock 包了一层计数，实现仍是 actual）。 */
 const mockScanTokensToRanges = jest.mocked(TokenRanges.scanTokensToRanges);
@@ -624,6 +637,7 @@ describe('useChatComposerController · change 落库（纪律 A）', () => {
                         label: '工作区文件',
                     } as never,
                 ],
+                annotateDraft: annotateDraftService,
             });
         });
         await flush();

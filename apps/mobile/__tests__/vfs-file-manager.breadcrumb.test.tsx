@@ -2,9 +2,11 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Path} from '@novel-master/core/common';
-import type {WorkplaceService} from '@novel-master/core/service/workplace';
+import {WorkplaceOpsService, type WorkplaceService} from '@novel-master/core/service/workplace';
 import {fakeServices} from '../test-utils/fake-services';
-import {createVfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
+import {VfsParts} from '@novel-master/core/service/vfs';
+import {VfsRepositoryApi} from '@/lib/service/vfs/impl/vfs-repository.service';
+import {VfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
 
 // 树内 hook 已切 registry 取件（spec §10.1）：Services.get 接 fake-services 槽，读未填槽即抛。
 jest.mock('@/lib/service/registry', () => ({
@@ -103,7 +105,8 @@ const fakeVfs = {
 // vfsList 槽用真工厂 + 字面量假 deps（spec §10.1）：label 累积与行映射走真
 // vfsList 服务，断言仍落 fakeVfs.list 的调用记录上（Host 的 vfs prop 与槽 deps
 // 引用同一 fake）。workplace 工厂本用例不触（Host 不传 workplace）。
-fakeServices('vfsList', createVfsListManager({vfs: () => fakeVfs as never, workplace: jest.fn() as unknown as (rootPath: string) => WorkplaceService}));
+fakeServices('vfsApi', new VfsRepositoryApi({vfsRepo: {refreshRuleSnapshot: async () => ({ok: true as const, value: undefined})} as never, vfsIoRepo: {} as never, workplaceOps: WorkplaceOpsService, vfsParts: VfsParts}));
+fakeServices('vfsList', new VfsListManager({vfs: () => fakeVfs as never, workplace: jest.fn() as unknown as (rootPath: string) => WorkplaceService, workplaceOps: WorkplaceOpsService}));
 
 function flushPromises(): Promise<void> {
     return new Promise(resolve => setImmediate(resolve));

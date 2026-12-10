@@ -9,7 +9,7 @@ import { ipcVfsPath, ipcVfsResolveRoot, ipcWorkplaceBuildListRows } from '@/ipc/
 import {
     isDirectChild,
 } from '@/features/workspace/vfs-tree-utils';
-import { composerAtPath } from '@shared/logic/chat';
+import { ipcMessagesTokensFromPicker } from '@/ipc/client';
 
 export { composerAtPath };
 
@@ -266,12 +266,13 @@ export function FileReferencePicker({
                         className="file-ref-picker__confirm"
                         disabled={!canConfirm}
                         onClick={() => {
-                            const tokens = composerAtPath.tokensFromPickerSelection(selectedDirs, selectedFiles);
-                            if (!tokens.ok) {
-                                return;
-                            }
-                            onConfirm(tokens.value);
-                            onClose();
+                            void ipcMessagesTokensFromPicker({ selectedDirs: [...selectedDirs], selectedFiles: [...selectedFiles] }).then((tokens) => {
+                                if (!tokens.ok || tokens.data == null) {
+                                    return;
+                                }
+                                onConfirm(tokens.data);
+                                onClose();
+                            });
                         }}
                     >
                         {coreT({key: "ui.common.confirm_alt"})}

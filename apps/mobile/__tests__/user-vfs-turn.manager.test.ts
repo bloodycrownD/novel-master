@@ -5,7 +5,8 @@
  * 形状由 core 的 build-user-vfs-turn-op 测试锁。服务经工厂直调（字面量假 deps，
  * spec §10.2），不再经模块静态对象。
  */
-import {createUserVfsTurnManager} from '@/lib/service/vfs/impl/user-vfs-turn.service';
+import {createUserVfsTurnRepository} from '@/lib/repository/vfs/impl/user-vfs-turn.repository';
+import {UserVfsTurnManager} from '@/lib/service/vfs/impl/user-vfs-turn.service';
 import type {ProjectComposerStatusService} from '@/lib/service/projects/port/project-composer-status.port';
 import {asVfs, FakeVfs, makeUserVfsTurnPort, seededVfs} from './helpers/vfs-file-manager-fakes';
 
@@ -13,7 +14,7 @@ import {asVfs, FakeVfs, makeUserVfsTurnPort, seededVfs} from './helpers/vfs-file
 function makeManager(vfs: FakeVfs) {
     const {userVfsTurn, portCalls} = makeUserVfsTurnPort();
     const projectComposerStatus = {forSession: async () => []} as unknown as ProjectComposerStatusService;
-    const manager = createUserVfsTurnManager({userVfsTurn, projectComposerStatus, vfs: () => asVfs(vfs)});
+    const manager = new UserVfsTurnManager({userVfsTurnRepo: createUserVfsTurnRepository({userVfsTurn, vfs: () => asVfs(vfs)}), projectComposerStatus});
     return {manager, portCalls};
 }
 

@@ -4,4 +4,3 @@ export {
     agentModeMatchesTab,
     type AgentSettingsTab,
 } from "./agent-mode-tab.js";
-export { allocateAgentDisplayName } from "./allocate-agent-display-name.js";

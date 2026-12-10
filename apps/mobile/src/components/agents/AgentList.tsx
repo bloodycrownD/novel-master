@@ -10,8 +10,8 @@ import React, {useCallback, useMemo, useState} from 'react';
 import {RefreshControl, View} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import type {AgentDefinition} from '@novel-master/core/model/agent';
-import {Result, AppError, AgentDefinitionWire, StoredConfigLabels, AGENT_LIST_LABELS} from '@novel-master/core/common';
+import type {AgentDefinition, StoredConfigLabelDescriptors} from '@novel-master/core/model/agent';
+import {Result, AppError} from '@novel-master/core/common';
 import {AgentModeTab} from '@/lib/logic/agents/agent-mode-tab';
 import type {AgentSettingsTab} from '@/lib/model/agents/agent-mode-tab';
 import {PopoverMenu, type PopoverMenuItem} from '@/ui/popover-menu/PopoverMenu';
@@ -58,10 +58,10 @@ const EMPTY_TEXTS: Record<AgentSettingsTab, string> = {
     subagent: coreT({key: "ui.agent.list_subagent_empty"}),
 };
 
-function agentMeta(d: AgentDefinition, label: string, ws: boolean): string {
+function agentMeta(d: AgentDefinition, label: string, ws: boolean, labels: StoredConfigLabelDescriptors): string {
     const steps = d.runtime?.maxSteps ?? 20;
     const modelPart = ws ? coreT({key: "ui.agent.list_workspace_suffix", params: {label}}) : label;
-    return `${modelPart} · ${coreT(AGENT_LIST_LABELS.maxSteps(steps))}`;
+    return `${modelPart} · ${coreT(labels.maxSteps(steps))}`;
 }
 
 /** 逐个删除勾选的智能体，删完退批选并刷新列表；失败 toast。 */
@@ -129,6 +129,8 @@ export function AgentList({onCreate}: Props) {
         setLoading(true);
         try {
             const {registry, state} = Services.get('agents');
+            // 健康判定与失效文案 descriptor 都经服务成员（§一表 2/4，红线 R8 descriptor 宿主自译）。
+            const labels = Services.get('agents').storedConfigLabels();
             const ids = await registry.listAgentIds();
             const workspaceModel = await state.getCurrentModelId();
             // 失败沿 Result 接力（错误通道迁移四期）：焦点回归时 toast，删除后
@@ -149,14 +151,14 @@ export function AgentList({onCreate}: Props) {
                 if (raw == null) {
                     continue;
                 }
-                const health = AgentDefinitionWire.assess(raw);
+                const health = Services.get('agents').assessStoredConfig(raw);
                 if (health.status === 'valid') {
                     const def = health.value;
                     let meta: string;
                     if (def.model) {
-                        meta = agentMeta(def, await Services.get('providers').modelLabelText(def.model), false);
+                        meta = agentMeta(def, await Services.get('providers').modelLabelText(def.model), false, labels);
                     } else {
-                        meta = agentMeta(def, wsLabel, true);
+                        meta = agentMeta(def, wsLabel, true, labels);
                     }
                     enriched.push({
                         id,
@@ -170,7 +172,7 @@ export function AgentList({onCreate}: Props) {
                         id,
                         name: AgentEditorFormState.agentDisplayNameFromWire(raw, id),
                         configInvalid: true,
-                        meta: coreT(StoredConfigLabels.invalidReason(health.code)),
+                        meta: coreT(labels.invalidReason(health.code)),
                     });
                 }
             }
@@ -255,6 +257,8 @@ export function AgentList({onCreate}: Props) {
     } else if (visibleRows.length === 0) {
         listState = <ListStateView kind="empty" message={EMPTY_TEXTS[tab]} testID="agents-state" />;
     }
+    // 失效徽标文案 descriptor 经服务成员原样包（红线 R8），渲染时宿主自译。
+    const labels = Services.get('agents').storedConfigLabels();
     return (
         <>
         <SettingsPage
@@ -275,7 +279,7 @@ export function AgentList({onCreate}: Props) {
                         let badge: string | undefined;
                         let badgeTone: BadgeTone = 'neutral';
                         if (item.configInvalid) {
-                            badge = coreT(AGENT_LIST_LABELS.configInvalid);
+                            badge = coreT(labels.configInvalid);
                             badgeTone = 'warning';
                         } else if (item.id === GENERAL_AGENT_ID) {
                             badge = coreT({key: "ui.common.builtin"});

@@ -47,6 +47,7 @@ describe('chat-composer-draft', () => {
                     path: '/u.md',
                 },
             ],
+            annotateDraft: annotateDraftService,
         });
         ChatComposerDraft.applyComposerStatusAttachmentsReplace({
             sessionId: 's-rd',
@@ -59,6 +60,7 @@ describe('chat-composer-draft', () => {
                     path: '/b.md',
                 },
             ],
+            annotateDraft: annotateDraftService,
         });
         const state = ChatComposerDraft.readState('s-rd');
         expect(state.text).toBe('keep');
@@ -99,6 +101,7 @@ describe('chat-composer-draft', () => {
                     action: 'workplaceChange',
                 },
             ],
+            annotateDraft: annotateDraftService,
         });
         const state = ChatComposerDraft.readState(sessionId);
         expect(
@@ -304,6 +307,7 @@ describe('chat-composer-draft · tokenRanges 持久化（D1）', () => {
                     path: '/w.md',
                 },
             ],
+            annotateDraft: annotateDraftService,
         });
 
         expect(ChatComposerDraft.readState('s-ca2-replace').tokenRanges).toEqual([]);
@@ -317,6 +321,7 @@ describe('chat-composer-draft · tokenRanges 持久化（D1）', () => {
         ChatComposerDraft.applyComposerStatusAttachmentsReplace({
             sessionId: 's-ca2-replace2',
             attachments: [],
+            annotateDraft: annotateDraftService,
         });
         expect(ChatComposerDraft.readState('s-ca2-replace2').tokenRanges).toEqual([
             {start: 0, end: 3},

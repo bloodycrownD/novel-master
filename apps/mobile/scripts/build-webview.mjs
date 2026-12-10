@@ -66,8 +66,9 @@ const updateCompat = process.argv.includes('--update-compat');
  * 2026-12-06 整表重建：core domain 四层重构（model/component/repo/manager）把
  * 旧表全部 core 路径挪位，按审查意见以新 dist 实测闭包重建。旧表 60 条里 54 条
  * 是 composer 合成包时代经 `public/chat.js` barrel 拉入的传递闭包——web 源码
- * 早已不再深引该 barrel（教训注释见 runtime/util/skill-tool-ref.ts 与
- * vfs-tool-path.ts），实测闭包从 60 条收敛到 6 条；死条目一并清掉（含统一路径
+ * 早已不再深引该 barrel（教训注释见 runtime/util/vfs-tool-path.ts；skill-tool-ref
+ * 镜像已于 2026-12 service-rules 删除，web 相对直指核心 dist 叶子，见族 0 末条），
+ * 实测闭包从 60 条收敛到 6 条；死条目一并清掉（含统一路径
  * 重做前就遗留的 agent-tool 与 bocha/brave/searxng/tavily 四搜索引擎——引擎
  * 已收编进 template-engine）。web 深引的 4 条展示件按新落位 component/chat
  * 登记（specifier 仍走 `./domain/chat/presentation/*` 通配键，值已改指新位置）。
@@ -83,6 +84,10 @@ const WEBVIEW_CORE_ALLOWLIST = {
     'api/model/chat/presentation/tool-summary.js',
     'api/model/chat/presentation/tool-summary-format.js',
     'internal/domain/component/chat/message/attachment-path.js',
+    // skill 卡片跳转三元组解析（裁决⑧ / spec §一表 11：webview 镜像已删，web 源
+    // 相对直指该 dist 叶子；core 无 exports 子路径，故必须在此登记）。删了会怎样：
+    // skill 卡片「跳详情」丢三元组解析，open-skill 跳转失效——重抄镜像即漂移起点。
+    'internal/domain/component/chat/skill-tool-ref.js',
 
     // ── 族 1 · 展示件传递依赖（core 内部随族 0 带进）─────────────────────
     // attachment-chip / tool-summary 内部引 Text.truncateText 截断，text.js
@@ -193,7 +198,16 @@ function readWeb(rel) {
  */
 /** WebView boot 路径别名：`@web/*` → `src/web/*`（勿与 RN Metro `@/` 混用） */
 /** `@/` → `src/`：webview bundle 可引用 RN 侧共享纯函数（src/webview-host，真源） */
-const webAlias = {'@web': webRoot, '@': join(mobileRoot, 'src')};
+// core dist 里 tsc-alias 偶发残留的 `@/api|internal/…`（jest.config.js 同款兜底）：
+// '@/api'/'@/internal' 按最长前缀先于 '@' 命中，兜回 core dist；web 源自己的 '@'
+// 仍指 mobile src。缺这两条，dist 一带残留 webview 构建就解析失败（2026-12-11
+// service-rules 实测：389/822 个 dist js 带残留，chat-transcript 包打不出）。
+const webAlias = {
+  '@web': webRoot,
+  '@/api': join(repoRoot, 'packages/core/dist/api'),
+  '@/internal': join(repoRoot, 'packages/core/dist/internal'),
+  '@': join(mobileRoot, 'src'),
+};
 
 async function loadWebModule(entryRel) {
   const result = await esbuild.build({

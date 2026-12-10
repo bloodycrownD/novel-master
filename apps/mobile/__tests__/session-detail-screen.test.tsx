@@ -255,7 +255,7 @@ jest.mock('react-native', () => {
 });
 
 import {SessionDetailScreen} from '@/screens/chat/SessionDetailScreen';
-import {createAgentsService} from '@/lib/service/agents/impl/agents.service'
+import {AgentsServiceImpl} from '@/lib/service/agents/impl/agents.service'
 import type {ChatAgentMeta} from '@/lib/logic/chat/chat-agent-meta';
 
 function flushPromises(): Promise<void> {
@@ -567,7 +567,7 @@ describe('T-M5 picker select 分流', () => {
     });
 
     it('会话内 agent 选择：selectSessionAgent 写 session agentId，不碰 workspace 全局', async () => {
-        await createAgentsService(mockRuntime as never).picker.selectSession('s1', 'agent-a');
+        await new AgentsServiceImpl(mockRuntime as never).picker.selectSession('s1', 'agent-a');
         expect(mockSessionsUpdateSessionAgentConfig).toHaveBeenCalledWith('s1', {
             agentId: 'agent-a',
         });
@@ -575,7 +575,7 @@ describe('T-M5 picker select 分流', () => {
     });
 
     it('全局 agent 选择：selectWorkspaceAgent 调 setCurrentAgentId，不写 session 绑定', async () => {
-        await createAgentsService(mockRuntime as never).picker.selectWorkspace('agent-a');
+        await new AgentsServiceImpl(mockRuntime as never).picker.selectWorkspace('agent-a');
         expect(mockStateSetCurrentAgentId).toHaveBeenCalledWith('agent-a');
         expect(mockSessionsUpdateSessionAgentConfig).not.toHaveBeenCalled();
     });

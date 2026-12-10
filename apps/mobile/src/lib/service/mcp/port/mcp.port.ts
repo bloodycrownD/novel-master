@@ -1,14 +1,15 @@
 /**
- * MCP 设置域服务端口：core 的 MCP 切片与 SKSP 经手机端窄口露出（成员名保留、类型换
- * McpRuntimeHandle / BearerSecretHandle），OAuth（发起 / 授权状态 / deep link 监听）
- * 的依赖绑定住在实现里不进页面。实现住 `impl/mcp.service.ts`。
+ * MCP 设置域服务端口：core MCP 组合工厂接缝（`McpRuntimeSeams`）与配置服务经
+ * 手机端服务薄壳重组（成员名保留、连接管理器收窄界面三口），OAuth（发起 / 授权
+ * 状态 / deep link 监听）的依赖绑定住在实现里不进页面。实现住 `impl/mcp.service.ts`
+ * （`McpServiceImpl` 类）。
  *
  * @module lib/service/mcp/port/mcp.port
  */
 import type {McpServerConfig, McpServerStatus, McpToolSnapshot} from '@novel-master/core/model/mcp';
 import type {AppError, Result} from '@novel-master/core/common';
-import type {SecretStore} from '@novel-master/core/driver/sksp';
-import type {McpSecretRefKind, McpServerConfigInput} from '@novel-master/core/service/mcp';
+import type {McpRuntimeSeams} from '@novel-master/core/factory';
+import type {McpConfigService, McpSecretRefKind, McpServerConfigInput} from '@novel-master/core/service/mcp';
 import type {McpRuntimeSlice} from './mcp-runtime.port';
 
 /** 连接管理器的手机端窄口：界面三口（工具缓存 / 状态面 / 自动补连）；invalidate / connect 等内部口不外漏。 */
@@ -24,23 +25,15 @@ export interface McpConnectionHandle {
 /** MCP 切片的手机端窄口：切片自有成员保留，connectionManager 收窄到界面三口；oauth 不经此成员外漏（走服务的 oauth 成员）。 */
 export type McpRuntimeHandle = Omit<McpRuntimeSlice, 'connectionManager' | 'oauth'> & {readonly connectionManager: McpConnectionHandle};
 
-/** SKSP bearer 密钥的手机端窄口：has / set / delete（ref 一律 McpSecretRefs.bearer(id)；get 不外漏，oauth 判定走服务的 oauth.authorized）。 */
-export interface BearerSecretHandle {
-    has(ref: string): Promise<boolean>;
-    set(ref: string, plain: string): Promise<void>;
-    delete(ref: string): Promise<boolean>;
-}
-
-/** deps 成员名 = 登记表条目名（spec §2.2）：coreMcp 条目经 pick('coreMcp') 懒解析（撞名 5 条目加 core 前缀，spec §3.2）。 */
+/** deps 成员名 = 登记表条目名（spec §2.2）：mcpConfigRepo 仓储行（core McpConfigService 直通）+ mcpConfig 运行时条目（组合工厂接缝，配连接管理器与 OAuth 平台口）。 */
 export interface McpServiceDeps {
-    readonly coreMcp: McpRuntimeSlice;
-    readonly secretStore: SecretStore;
+    readonly mcpConfigRepo: McpConfigService;
+    readonly mcpConfig: McpRuntimeSeams;
 }
 
 export interface McpService {
     readonly mcp: McpRuntimeHandle;
-    readonly secretStore: BearerSecretHandle;
-    /** 配置操作窄口：归一 / ID 校验 / SKSP ref 构造（core DefaultMcpConfigService 逐字转调，密文格式 `mcp/{id}/{kind}` 不变）。 */
+    /** 配置操作窄口：归一 / ID 校验 / SKSP ref 构造（经 mcpConfigRepo 逐字转调，密文格式 `mcp/{id}/{kind}` 不变）。 */
     readonly config: {
         /** ID 规则（`mcp__<ID>__<tool>` 的服务器段）。 */
         isValidId(id: string): boolean;
@@ -57,4 +50,10 @@ export interface McpService {
         /** OAuth 授权状态：SKSP `mcp/{id}/oauth` 单键 JSON 里存在 `tokens` 键即视为已授权（core McpOAuthProvider 的持久化契约字段，跨实例读回行为 T-M22 锁定）。 */
         authorized(serverId: string): Promise<boolean>;
     };
+    /** bearer 密钥是否已设置（SKSP `mcp/{id}/bearer` 存在性，详情页加载态读取）。 */
+    hasBearerKey(serverId: string): Promise<boolean>;
+    /** 写 bearer 明文（SKSP；infra 失败 throw 冒边界，设置页 try/catch 收口）。 */
+    setBearerKey(serverId: string, key: string): Promise<void>;
+    /** 删 bearer 明文（SKSP，详情页「清除密钥」写通道）。 */
+    clearBearerKey(serverId: string): Promise<void>;
 }

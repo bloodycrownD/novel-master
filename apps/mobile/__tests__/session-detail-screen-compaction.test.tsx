@@ -134,10 +134,13 @@ jest.mock('@/lib/service/registry', () => ({
 
 import {fakeServices} from '../test-utils/fake-services';
 import {createMessagesService} from '@/lib/service/chat/impl/messages.service';
-import {createManualCompaction} from '@/lib/service/chat/impl/manual-compaction.service';
+import {ManualCompactionService} from '@/lib/service/chat/impl/manual-compaction.service';
 
 // agentActivity 槽同语义返回 false（旧 services holder mock 的 isActive 替身）。
 fakeServices('agentActivity', {isActive: () => false, subscribe: () => () => undefined});
+// sessionStreamUnitManager 槽：详情页压缩入口按「本会话是否有进行中的 run」拦截（hasActiveRun）。
+const mockHasActiveRun = jest.fn((_sessionId: string) => false);
+fakeServices('sessionStreamUnitManager', {hasActiveRun: mockHasActiveRun});
 // chatSessionsApi 槽：load() 首屏读 get / loadAgentMeta（同一组 jest.fn）。
 fakeServices('chatSessionsApi', {get: mockSessionsGet, rename: mockSessionsRename, loadAgentMeta: mockLoadChatAgentMeta});
 // chatMessages 槽：真 createMessagesService + 真 createManualCompaction 编排
@@ -145,7 +148,7 @@ fakeServices('chatSessionsApi', {get: mockSessionsGet, rename: mockSessionsRenam
 fakeServices('chatMessages', createMessagesService({
     messages: mockRuntime.messages,
     abortRegistry: mockRuntime.abortRegistry,
-    manualCompaction: createManualCompaction({abortRegistry: mockRuntime.abortRegistry, compactionConditionEvaluator: mockRuntime.compactionConditionEvaluator, sessionKkv: mockRuntime.sessionKkv, messages: mockRuntime.messages} as never),
+    manualCompaction: new ManualCompactionService({compactionRepo: {runManualCompaction: async () => ({kind: 'completed', value: {ok: true}}), cancelManualCompaction: () => undefined}} as never),
     coreMcp: {connectionManager: {connectUnconnected: async () => undefined}},
     sessionStreamUnitManager: {},
 } as never));
@@ -234,6 +237,36 @@ describe('SessionDetailScreen 手动压缩取消入口（T-S14）', () => {
 
     afterEach(() => {
         jest.restoreAllMocks();
+        mockHasActiveRun.mockReset();
+        mockHasActiveRun.mockReturnValue(false);
+    });
+
+    it('T-S14-6：只有本会话有进行中的 run 才拒压缩，别的会话在跑不拦', async () => {
+        let tree!: TestRenderer.ReactTestRenderer;
+        await act(async () => {
+            tree = TestRenderer.create(<SessionDetailScreen />);
+            await flushPromises();
+        });
+
+        // 本会话在跑：拦截并提示，不弹确认框。
+        mockHasActiveRun.mockReturnValue(true);
+        await act(async () => {
+            tree.root.findByProps({testID: 'compact-row'}).props.onPress();
+            await flushPromises();
+        });
+        expect(mockHasActiveRun).toHaveBeenCalledWith('s1');
+        expect(mockShowToast).toHaveBeenCalledTimes(1);
+        expect(mockAppConfirm).not.toHaveBeenCalled();
+
+        // 只有别的会话在跑：不拦，照常弹确认框。
+        mockShowToast.mockClear();
+        mockHasActiveRun.mockImplementation(id => id !== 's1');
+        await act(async () => {
+            tree.root.findByProps({testID: 'compact-row'}).props.onPress();
+            await flushPromises();
+        });
+        expect(mockShowToast).not.toHaveBeenCalled();
+        expect(mockAppConfirm).toHaveBeenCalledTimes(1);
     });
 
     it('T-S14-4：压缩在途卡片就地换成取消入口，取消经 registry 派发、无 unhandled rejection 且状态复位', async () => {

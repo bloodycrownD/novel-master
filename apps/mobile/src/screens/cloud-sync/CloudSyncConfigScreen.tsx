@@ -1,9 +1,10 @@
 /**
  * 云存储配置表单：Endpoint、Bucket、AK/SK、路径前缀与测试连接。
  * 行组件 commit 模式（2026-12-04 去「保存」按钮改「改了就存」）：每行弹窗确认即
- * 整份 config.set 落盘（写入 API 收整份配置，单字段提交 = 合并当拍草稿后整体写），
- * 失败 toast 原因、乐观值回滚；密钥留空 = 沿用已存密钥，未存过密钥时其余字段的
- * 提交被「密钥必填」拦下（跨字段约束，见各 onCommit）。「测试连接」吃当前草稿、不落盘。
+ * 整份 saveConfig 落盘（写入 API 收整份配置，单字段提交 = 合并当拍草稿后整体写），
+ * 失败 toast 原因、乐观值回滚；密钥留空 = 沿用已存密钥（核心 saveConfig 口径），
+ * 未存过密钥时其余字段的提交被「密钥必填」拦下（跨字段约束，见 commitField）。
+ * 「测试连接」测已落库配置（行组件 commit 模式下表单 = 已落库值）、不落盘。
  */
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Services} from '@/lib/service/registry';
@@ -41,7 +42,7 @@ export function CloudSyncConfigScreen() {
         endpoint: '',
         bucket: '',
         region: '',
-        pathPrefix: Services.get('cloudSync').config.defaultPathPrefix,
+        pathPrefix: Services.get('cloudSync').defaultPathPrefix,
         accessKeyId: '',
         secretAccessKey: '',
         forcePathStyle: false,
@@ -55,9 +56,9 @@ export function CloudSyncConfigScreen() {
 
     const load = useCallback(async () => {
         setLoading(true);
-        const config = await Services.get('cloudSync').config.get();
+        const config = await Services.get('cloudSync').getConfig();
         if (config.ok) {
-            setSecretKeySet(config.value.secretKeySet);
+            setSecretKeySet(config.value.hasSecretKey);
             setForm({
                 endpoint: config.value.endpoint,
                 bucket: config.value.bucket,
@@ -96,15 +97,7 @@ export function CloudSyncConfigScreen() {
         }
         setTesting(true);
         try {
-            const input = toInput(formRef.current);
-            // 密钥行落库后明文即清空（留空 = 沿用已存密钥）：测试连接吃同一兜底。
-            if (!input.secretAccessKey?.trim() && secretKeySetRef.current) {
-                const existing = await Services.get('cloudSync').config.readSecretKey();
-                if (existing) {
-                    input.secretAccessKey = existing;
-                }
-            }
-            const tested = await Services.get('cloudSync').testConnection(input);
+            const tested = await Services.get('cloudSync').testConnection();
             if (!tested.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.connect_failed"}), tested.error), {kind: 'error'});
                 return;
@@ -118,10 +111,10 @@ export function CloudSyncConfigScreen() {
     };
 
     /**
-     * 字段级提交（行组件 commit 模式）：合并当拍草稿 → 整份 config.set。密钥行
-     * 落库后表单保留提交值（行内掩码显示、父级追上清乐观值）；其它字段提交时
-     * 表单密钥非空直接随整份写入，为空（未在本页提交过）才走 readSecretKey 兜底；
-     * 从未存过密钥时任何字段的提交都被「密钥必填」拦下（跨字段约束）。
+     * 字段级提交（行组件 commit 模式）：合并当拍草稿 → 整份 saveConfig。密钥行
+     * 落库后表单保留提交值（行内掩码显示、父级追上清乐观值）；密钥留空时核心
+     * saveConfig 沿用已存密钥；从未存过密钥时任何字段的提交都被「密钥必填」
+     * 拦下（跨字段约束）。
      */
     // nm-style: keep-local — 提交生命周期（密钥兜底分支 + Result 包装）独立成函数；内联进 commitPref 的 onCommit 会把字段接线与落库编排搅在一起
     const commitField = async <K extends keyof FormState>(key: K, next: FormState[K]): Promise<Result<void, Error>> => {
@@ -130,14 +123,7 @@ export function CloudSyncConfigScreen() {
             return Result.err(new Error(coreT({key: "ui.cloud_sync.secret_required"})));
         }
         try {
-            if (!input.secretAccessKey?.trim()) {
-                const existing = await Services.get('cloudSync').config.readSecretKey();
-                if (!existing) {
-                    return Result.err(new Error(coreT({key: "ui.cloud_sync.secret_required"})));
-                }
-                input.secretAccessKey = existing;
-            }
-            const saved = await Services.get('cloudSync').config.set(input);
+            const saved = await Services.get('cloudSync').saveConfig(input);
             if (!saved.ok) {
                 return Result.err(saved.error);
             }

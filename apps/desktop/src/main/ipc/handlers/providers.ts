@@ -3,6 +3,8 @@
  */
 import type {
     IpcResult,
+    ModelListPickerResponse,
+    ModelSetCurrentRequest,
     ProviderCreateRequest,
     ProviderDetailDto,
     ProviderEditRequest,
@@ -133,6 +135,47 @@ export const Providers = {
             if (clearCurrentModel) {
                 await rt.state.resetCurrentModelId();
             }
+            return { ok: true, data: undefined };
+        } catch (err) {
+            return { ok: false, error: FormatIpcError.format(err) };
+        }
+    },
+
+    /**
+   * 模型选择器行（R19 一行转调）：拼行编排（启用过滤 / duplicate 查重 / zh-CN
+   * 排序 / currentModel 开关无关解析与悬空指针省略）已下沉核心
+   * `ProviderModelService.modelPickerRows`；handler 读当前模型指针传参、
+   * 返回值 currentId/currentModel 同名承载进 `ModelListPickerResponse`。
+   */
+    async modelListPicker(): Promise<IpcResult<ModelListPickerResponse>> {
+        try {
+            const built = await DesktopRuntimeSingleton.get();
+            // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
+            if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
+            const rt = built.value;
+            const currentModelId = await rt.state.getCurrentModelId();
+            if (!currentModelId.ok) return IpcResults.err(FormatIpcError.format(currentModelId.error));
+            const rows = await rt.providerModels.modelPickerRows({ currentId: currentModelId.value ?? undefined });
+            if (!rows.ok) return IpcResults.err(FormatIpcError.format(rows.error));
+            return { ok: true, data: { rows: rows.value.rows, currentId: rows.value.currentId, ...(rows.value.currentModel != null ? { currentModel: rows.value.currentModel } : {}) } };
+        } catch (err) {
+            return { ok: false, error: FormatIpcError.format(err) };
+        }
+    },
+
+    /**
+   * 设默认模型（R19 一行转调）：UUID 校验 + 裁决⑦「已关闭的模型不允许设为默认」
+   * （错误键 `PROVIDER_MODEL_UNAVAILABLE` 不变）+ 当前模型指针写入，全部在核心
+   * `ProviderModelService.setDefaultModel`。
+   */
+    async modelSetCurrent(req: ModelSetCurrentRequest): Promise<IpcResult<void>> {
+        try {
+            const built = await DesktopRuntimeSingleton.get();
+            // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
+            if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
+            const rt = built.value;
+            const set = await rt.providerModels.setDefaultModel({ savedModelId: req.savedModelId });
+            if (!set.ok) return IpcResults.err(FormatIpcError.format(set.error));
             return { ok: true, data: undefined };
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };

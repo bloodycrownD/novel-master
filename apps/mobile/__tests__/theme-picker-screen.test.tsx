@@ -26,7 +26,7 @@ jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({status: 'ready'}),
 }));
 
-import {createAppearanceService} from '@/lib/service/appearance/impl/appearance.service';
+import {AppearanceService} from '@/lib/service/appearance/impl/appearance.service';
 import {createAppearancePrefRepository} from '@/lib/repository/appearance-pref/impl/appearance-pref.repository';
 import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 import {fakeServices} from '../test-utils/fake-services';
@@ -83,7 +83,7 @@ async function mount() {
 }
 
 beforeEach(() => {
-    fakeServices('appearance', createAppearanceService({appearancePref: createAppearancePrefRepository({uiPref: mockAppUi as unknown as UiPrefStore})}));
+    fakeServices('appearance', new AppearanceService({appearancePref: createAppearancePrefRepository({uiPref: mockAppUi as unknown as UiPrefStore})}));
     jest.clearAllMocks();
     store.clear();
 });
