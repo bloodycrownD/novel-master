@@ -9,14 +9,15 @@
  */
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
-import type { SessionUsageDetail, UsageStatsBucket, UsageStatsFilter, UsageStatsModelRow, UsageStatsRequestPage, UsageStatsRequestPageQuery, UsageStatsSummary } from "@/internal/domain/model/chat/usage-stats.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
+import type { SessionUsageDetail, UsageStatsBucket, UsageStatsFilter, UsageStatsModelRow, UsageStatsRequestPage, UsageStatsRequestPageQuery, UsageStatsQueryData, UsageStatsQueryParams, UsageStatsSummary } from "@/internal/domain/model/chat/usage-stats.js";
 
 /**
  * Usage stats 端口契约本体（对外服务接口；数据类型在 domain/model/chat/usage-stats）。
  */
 
 /** 数据类型统一自 model 转出（既有导入路径不变）。 */
-export type { SessionUsageDetail, SessionUsageLastRequest, UsageStatsBucket, UsageStatsFilter, UsageStatsModelRow, UsageStatsRange, UsageStatsRequestPage, UsageStatsRequestPageQuery, UsageStatsRequestRow, UsageStatsSummary } from "@/internal/domain/model/chat/usage-stats.js";
+export type { SessionUsageDetail, SessionUsageLastRequest, UsageStatsBucket, UsageStatsFilter, UsageStatsModelRow, UsageStatsRange, UsageStatsRequestPage, UsageStatsRequestPageQuery, UsageStatsRequestRow, UsageStatsSummary, UsageStatsQueryData, UsageStatsQueryKind, UsageStatsQueryParams } from "@/internal/domain/model/chat/usage-stats.js";
 
 /**
  * Token 用量统计聚合服务。
@@ -73,4 +74,16 @@ export interface UsageStatsService {
    * 独立读型（spec 拍板）。
    */
     getSessionUsageDetail(sessionId: string): Promise<Result<SessionUsageDetail, AppError>>;
+
+    /**
+   * 六 kind 统计查询编排（desktop usage-stats handler 下沉，§二取消定案）：
+   * scope 创建、`ABORT_KEY.usageStats(runId)` 登记（`runId` 缺省只建 scope +
+   * deadline、不登记）、range 区间校验（错误键与 detail 文案原样）与每 kind
+   * 分支/检查点编排（分支入口 + 单条 SQL 完成后一组检查点）。取消/替换沿
+   * `Outcome` 四态出，业务失败 `failed{error}`。
+   */
+    queryStats(params: UsageStatsQueryParams): Promise<Outcome<UsageStatsQueryData>>;
+
+    /** 取消在途统计查询（kind `stats`）：对未登记 runId 静默 no-op（registry.abort，默认 user-stop）。 */
+    cancelStats(runId: string): void;
 }

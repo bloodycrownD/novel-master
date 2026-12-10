@@ -8,7 +8,7 @@
  */
 import React, {useCallback} from 'react';
 import {Text, View} from 'react-native';
-import {SavedModelDisplayName} from '@novel-master/core/model/provider';
+import type {ModelPickerRow} from '@novel-master/core/service/provider';
 import {Result, AppError} from '@novel-master/core/common';
 import {Services} from '@/lib/service/registry';
 import {ToastMessage} from '@/lib/errors/toast-message';
@@ -16,14 +16,7 @@ import {useToast} from '@/ui/toast/toast-context';
 import {modelPickerModalStyles} from '@/styles/components/provider/model-picker-modal.styles';
 import {PickerListModal, type PickerListLoadResult} from '@/ui/dialog/PickerListModal';
 import {IconTile} from '@/ui/icon-tile/IconTile';
-import {ModelKey} from '@/lib/logic/providers/model-key';
 import {coreT} from '@/lib/utils/i18n/core';
-
-interface SavedModelRow {
-    readonly savedModelId: string;
-    readonly label: string;
-    readonly subtitle?: string;
-}
 
 type Props = {
     visible: boolean;
@@ -39,7 +32,7 @@ type Props = {
 export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Props) {
     const {showToast} = useToast();
 
-    const load = useCallback(async (): Promise<Result<PickerListLoadResult<SavedModelRow>, AppError>> => {
+    const load = useCallback(async (): Promise<Result<PickerListLoadResult<ModelPickerRow>, AppError>> => {
         let selectedId: string | undefined;
         if (sessionId != null) {
             // 会话级：只用 session 自己绑定的 modelId 高亮。即便为空，
@@ -53,59 +46,12 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
             if (!workspaceModel.ok) return Result.err(workspaceModel.error);
             selectedId = workspaceModel.value ?? undefined;
         }
-        const loadedProviders = await Services.get('providers').providers.list();
-        if (!loadedProviders.ok) return Result.err(loadedProviders.error);
-        const providers = loadedProviders.value;
-        const nameById = new Map(providers.map(provider => [provider.id, provider.displayName]));
-        const allModels: Array<{
-            id: string;
-            providerId: string;
-            modelName: string;
-            vendorModelId: string;
-        }> = [];
-        for (const provider of providers) {
-            // 可选列表只含启用模型（服务口单点过滤，workspace / session 两 scope 共用本弹层）。
-            const saved = await Services.get('providers').providerModels.selectableList(provider.id);
-            if (!saved.ok) return Result.err(saved.error);
-            for (const model of saved.value) {
-                allModels.push({
-                    id: model.id,
-                    providerId: model.providerId,
-                    modelName: model.modelName,
-                    vendorModelId: model.vendorModelId,
-                });
-            }
-        }
-        const nameCounts = new Map<string, number>();
-        for (const model of allModels) {
-            const key = ModelKey.name(model.providerId, model.modelName);
-            nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
-        }
-        const collected: SavedModelRow[] = allModels.map(model => {
-            const duplicate = (nameCounts.get(ModelKey.name(model.providerId, model.modelName)) ?? 0) > 1;
-            const providerDisplayName = nameById.get(model.providerId) ?? coreT({key: "ui.provider.unknown_provider"});
-            return {
-                savedModelId: model.id,
-                label: SavedModelDisplayName.format(providerDisplayName, model.modelName),
-                subtitle: duplicate ? model.vendorModelId : undefined,
-            };
-        });
-        collected.sort((a, b) => a.label.localeCompare(b.label));
-        // 关闭态选中显示机制（裁定 I）：当前选中不在可选列表（被过滤）时查一次实体——
-        // 已关闭 → 带状态副标题的行插回，使其仍显示选中态；不存在 → 不插，
-        // 维持「selectedId 不在 rows 里就不高亮」的口径。
-        if (selectedId != null && !collected.some(row => row.savedModelId === selectedId)) {
-            const saved = await Services.get('providers').providerModels.getSavedById(selectedId);
-            if (saved.ok && saved.value != null) {
-                const providerDisplayName = nameById.get(saved.value.providerId) ?? coreT({key: "ui.provider.unknown_provider"});
-                collected.push({
-                    savedModelId: saved.value.id,
-                    label: SavedModelDisplayName.format(providerDisplayName, saved.value.modelName),
-                    subtitle: coreT({key: "ui.provider.disabled_tag"}),
-                });
-            }
-        }
-        return Result.ok({rows: collected, selectedId});
+        // 行拼装（可选列表 + 同名查重 subtitle + label 格式化 + 排序 + 关闭态选中插回，裁定 I）
+        // 在核心 modelPickerRows 单点做（spec §二 R19，两端共用）；弹层只读 selectedId 高亮。
+        const picker = await Services.get('providers').providerModels.modelPickerRows({selectedId});
+        if (!picker.ok) return Result.err(picker.error);
+        // 核心 rows 是 readonly（ModelPickerRows），弹窗骨架 rows 是可变 T[]：展开拷贝（OptionPickerDialog 同款口径）。
+        return Result.ok({rows: [...picker.value.rows], selectedId});
     }, [sessionId]);
 
     const select = useCallback(
@@ -125,7 +71,9 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
                         return;
                     }
                 } else {
-                    const updated = await Services.get('providers').state.setCurrentModelId(savedModelId);
+                    // workspace 全局 = 设默认：经核心 setDefaultModel（裁决⑦统一），
+                    // 「已关闭的模型不允许设为默认」校验两端同款生效（PROVIDER_MODEL_UNAVAILABLE）。
+                    const updated = await Services.get('providers').providerModels.setDefaultModel({savedModelId});
                     if (!updated.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), updated.error), {kind: 'error'});
                         return;

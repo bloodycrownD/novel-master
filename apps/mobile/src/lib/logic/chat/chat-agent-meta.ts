@@ -5,16 +5,13 @@
  * modelSource 用于区分生效模型来源（agent pin / 会话）。
  *
  * 项目智能体已下线：会话始终独立持有 agentId（必填），
- * 可选 modelId 覆盖 agent pin。meta 这里只把 core 的解析结果翻译成 UI 标签。
+ * 可选 modelId 覆盖 agent pin。解析链（R16 两端同构合并）住核心
+ * AgentRegistryService.resolveSessionAgentMeta，meta 这里把核心结果
+ * 翻译成 UI 契约（tokenLabel 槽位本侧填）。
  */
 import {AppErrorOps} from '@novel-master/core/common';
-import {AGENT_RUN_RESOLVE_KEYS, agentRulesService} from '@novel-master/core/service/agent';
 import {Result, AppError} from '@novel-master/core/common';
-import type {SessionRuntimeService} from '@novel-master/core/service/chat';
 import type {AgentRegistryService} from '@novel-master/core/service/agent';
-import type {PersistentState} from '@novel-master/core/service/persistent-state';
-import type {ProviderModelService, ProviderService} from '@novel-master/core/service/provider';
-import {ModelDisplayLabel} from '@/lib/logic/providers/model-display-label';
 import {coreT} from '@/lib/utils/i18n/core';
 import type {ChatAgentMeta as ChatAgentMetaContract} from '@/lib/model/chat/chat-agent-meta';
 import type {ChatAgentModelSource} from '@/lib/model/chat/chat-agent-meta';
@@ -24,13 +21,9 @@ export type {ChatAgentModelSource};
 /** meta 契约真源在 @/lib/model/chat/chat-agent-meta（类型归家）；同名类型别名与下方 const 值/类型空间分离共存。 */
 export type ChatAgentMeta = ChatAgentMetaContract;
 
-/** ChatAgentMeta.load 的声明式依赖（spec chatSessionsApi 行：runtime 形参窄化为五依赖；providers/providerModels 为本侧名字，登记条目叫 coreProviders，服务体转接）。 */
+/** ChatAgentMeta.load 的声明式依赖（R16：解析链收进核心 resolveSessionAgentMeta，本侧只剩智能体注册表服务行）。 */
 export interface ChatAgentMetaDeps {
-    readonly sessions: SessionRuntimeService;
     readonly agentRegistry: AgentRegistryService;
-    readonly state: PersistentState;
-    readonly providers: ProviderService;
-    readonly providerModels: ProviderModelService;
 }
 
 /**
@@ -55,84 +48,35 @@ export const ChatAgentMeta = {
    * 按项目 + 会话解析 Agent 元信息。
    *
    * 项目智能体已下线：所有项目统一走 session 级——会话独立 agentId 解析得到
-   * registry definition。
+   * registry definition。解析链（resolveForProject + AGENT_RUN_RESOLVE_KEYS
+   * 归一 + 会话模型兜底 + 模型三态标签 + modelSource 优先级链）已随 R16 两端
+   * 同构合并收进核心 `resolveSessionAgentMeta`，本侧只做契约映射。
    *
-   * modelSource 两档：agent definition 自带 model 压制一切，
-   * 否则跟随会话（session.modelId 可选，作为 savedModelId 兜底）。
-   *
-   * 失败通道（错误通道迁移四期）：会话配置的已知失败沿 `Result.err` 接力；
-   * agent 解析失败（AGENT_RUN_RESOLVE_KEYS）归一为 source='none' 的待重选
-   * meta（Ok）；其余失败同走 Err（已知 AppError 原样透传，未知异常转
-   * INFRA_UNEXPECTED_ERROR），调用方「锁定 + 错误文案」报错态。
+   * 失败通道：核心成员的已知失败沿 `Result.err` 原样接力（RESOLVE_KEYS 已在
+   * 核心归一为 source='none' 的待重选 meta）；await 链路的未知异常仍转
+   * INFRA_UNEXPECTED_ERROR，调用方「锁定 + 错误文案」报错态。
    */
     load: async (deps: ChatAgentMetaDeps, projectId: string, sessionId: string): Promise<Result<ChatAgentMeta, AppError>> => {
         try {
-            // resolveAgentForProject 与 getSessionAgentConfig 互不依赖（后者只需
-            // sessionId，且为无副作用的读取），并行发起；resolveModelDisplayLabel
-            // 依赖两者结果合成的 savedModelId，必须等两边都回来，保持串行。
-            const sessionConfigPromise = deps.sessions.getSessionAgentConfig(sessionId);
-            // 兜底挂接：resolveAgentForProject 先失败提前退出（归一 none meta /
-            // 转 Err）时，本路在途的拒绝不会变成 unhandled rejection；
-            // 真正的错误仍在下方 await 按原语义抛出。
-            sessionConfigPromise.catch(() => undefined);
-            const resolved = await agentRulesService.resolveForProject(deps, projectId, sessionId);
-            if (!resolved.ok) {
-                // 归一口径与下方 catch 同款（错误通道迁移四期：不再借 throw 进 catch）：
-                // RESOLVE_KEYS 内的 agent 解析失败收成待重选 none meta，其余已知失败
-                // 沿 Result.err 接力给调用方（两个调用方对 !ok 与未知异常同终端）。
-                if (AppErrorOps.is(resolved.error) && AGENT_RUN_RESOLVE_KEYS.has(resolved.error.key)) {
-                    return Result.ok({
-                        source: 'none',
-                        agentId: undefined,
-                        agentName: coreT({key: "ui.session.agent_unconfigured"}),
-                        modelLabel: '—',
-                        tokenLabel: '',
-                        hasDedicatedModel: false,
-                        modelSource: 'session',
-                    });
-                }
-                return Result.err(resolved.error);
-            }
-            const sessionConfig = await sessionConfigPromise;
-            if (!sessionConfig.ok) return Result.err(sessionConfig.error);
-            const {definition, agentId} = resolved.value;
-            const hasDedicatedModel = definition.model != null && definition.model !== '';
-            const savedModelId = definition.model ?? sessionConfig.value.modelId;
-            let modelLabel = coreT({key: "ui.chat.no_model_selected"});
-            if (savedModelId) {
-                // 展示层解析不报错：已关闭 / 已删除统一显示占位「模型不存在」，
-                // 不回退裸 UUID；模型悬空不再让 meta 加载失败。
-                modelLabel = (await ModelDisplayLabel.resolve({providers: deps.providers, providerModels: deps.providerModels}, savedModelId)).label;
-            }
-            // modelSource 优先级链：agent pin 压制 → 否则跟随会话。
-            const modelSource: ChatAgentModelSource = hasDedicatedModel ? 'agent-pin' : 'session';
+            const resolved = await deps.agentRegistry.resolveSessionAgentMeta({projectId, sessionId});
+            if (!resolved.ok) return Result.err(resolved.error);
+            // mobile 契约比核心超集形状多 tokenLabel 槽位（全文 token 标签在
+            // 手机端另路拼装），本侧填空串；modelDisabled 三态旗标是 desktop
+            // 消费字段，mobile 契约不透传。
+            const meta = resolved.value;
             return Result.ok({
-                source: 'session',
-                agentId,
-                agentName: definition.name,
-                modelLabel,
+                source: meta.source,
+                agentId: meta.agentId,
+                agentName: meta.agentName,
+                modelLabel: meta.modelLabel,
                 tokenLabel: '',
-                hasDedicatedModel,
-                modelSource,
+                hasDedicatedModel: meta.hasDedicatedModel,
+                modelSource: meta.modelSource,
             });
         } catch (error) {
-            // 归一口径与 desktop prompt handler 对齐（au/C-orch-2，方向 b）：仅
-            // AGENT_RUN_RESOLVE_KEYS 内的 agent 解析失败（agentId 指向已删 agent 等）
-            // 归一为 source='none' 的待重选 meta；其它失败走 Err——已知 AppError
-            // 原样透传，未知异常转 INFRA_UNEXPECTED_ERROR（detail 带原文、cause 挂
-            // 原错误），由调用方走「锁定 + 错误文案」的报错态——错误成因绝不冒充
-            // 「已被删除」。
-            if (AppErrorOps.is(error) && AGENT_RUN_RESOLVE_KEYS.has(error.key)) {
-                return Result.ok({
-                    source: 'none',
-                    agentId: undefined,
-                    agentName: coreT({key: "ui.session.agent_unconfigured"}),
-                    modelLabel: '—',
-                    tokenLabel: '',
-                    hasDedicatedModel: false,
-                    modelSource: 'session',
-                });
-            }
+            // 已知 AppError 原样透传；未知异常转 INFRA_UNEXPECTED_ERROR（detail
+            // 带原文、cause 挂原错误），错误成因绝不冒充「已被删除」——
+            // RESOLVE_KEYS 归一判定已随成员进核心，此处不再重复。
             if (AppErrorOps.is(error)) {
                 return Result.err(error);
             }

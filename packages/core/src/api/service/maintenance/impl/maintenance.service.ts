@@ -1,40 +1,58 @@
 /**
- * 维护域备份服务实现（layer-exports-plan §4-05 H1）：方法体为
- * DatabaseBackupExport / ProviderTableSnapshotIo 本体成员的逐字转调（参数
- * 原样、事务边界、错误码与三表清除 / 保留口径不变）——端口协议边界，不是
- * 单行转手 wrapper。
+ * 维护域备份服务实现（layer-exports-plan §4-05 H1；R10/R11 后服务改类）：
+ * 长任务入口（备份导出 / R10 导入整段事务 / 数据清理）逐方法转调
+ * {@link MaintenanceLongTasks}（守卫与取消 scope 住管理器），快照读写与存储
+ * 统计逐字转调本体成员——端口协议边界，不是单行转手 wrapper。
  *
  * @module api/service/maintenance/impl/maintenance
  */
 
-import { DatabaseBackupExport } from "@/internal/domain/manager/provider/export-database-backup.manager.js";
-import type { ExportDatabaseBackupDeps } from "@/internal/domain/manager/provider/export-database-backup.manager.js";
-import { ProviderTableSnapshotIo } from "@/internal/domain/repo/provider/provider-table-snapshot.js";
-import type { ProviderTableSnapshot } from "@/api/model/backup/provider-tables.js";
 import type { DatabaseMaintenanceResult, StorageStats } from "@/internal/infra/db-maintenance/db-maintenance.port.js";
 import { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
-import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
+import { MaintenanceLongTasks } from "@/internal/domain/manager/maintenance/maintenance-long-tasks.manager.js";
+import { AgentActivityTracker, agentActivityTracker } from "@/internal/domain/manager/agent/agent-activity-tracker.manager.js";
+import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { ExportDatabaseBackupDeps } from "@/internal/domain/manager/provider/export-database-backup.manager.js";
+import type { DbImportOutcome, ImportDatabaseBackupDeps, ImportSourceValidation } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
+import type { LongTaskRunParams } from "@/internal/domain/manager/maintenance/maintenance-long-tasks.manager.js";
 import type { MaintenanceService as MaintenanceServicePort } from "../port/maintenance.port.js";
 
-export const MaintenanceService = {
-    exportBackup(conn: TdbcConnection, destPath: string, deps: ExportDatabaseBackupDeps, checkpoint?: () => Interrupt | null): Promise<Outcome<void>> {
-        return DatabaseBackupExport.toPath(conn, destPath, deps, checkpoint);
-    },
+/** 维护域服务（备份导出 / 导入事务 / 存储统计 / 数据清理 + 取消成员）。 */
+export class DefaultMaintenanceService implements MaintenanceServicePort {
+    /** nm-style: keep-local — tasks 持 tracker+registry 进程级单例状态（守卫与取消成员共享同一份引用计数与登记表），服务进程级单例语义（红线 R7）。 */
+    private readonly tasks: MaintenanceLongTasks;
 
-    readProviderSnapshot(conn: TdbcConnection): Promise<ProviderTableSnapshot> {
-        return ProviderTableSnapshotIo.dump(conn);
-    },
+    /** tracker 注入核心同 tracker 单例（R11：守卫经注入 tracker，服务不调服务——单例声明单源在 tracker 管理器文件，服务面不再跨域引 api/service/agent）；取消登记表核心内部自持（两端不再持有）。 */
+    constructor(tracker: AgentActivityTracker = agentActivityTracker, registry: AbortRegistry = new AbortRegistry()) {
+        this.tasks = new MaintenanceLongTasks(tracker, registry);
+    }
 
-    importBackup(conn: TdbcConnection, snapshot: ProviderTableSnapshot): Promise<void> {
-        return ProviderTableSnapshotIo.restore(conn, snapshot);
-    },
+    exportBackup(conn: TdbcConnection, destPath: string, deps: ExportDatabaseBackupDeps, opts?: LongTaskRunParams): Promise<Outcome<void>> {
+        return this.tasks.exportBackup(conn, destPath, deps, opts);
+    }
+
+    importBackupToPath(params: { srcPath: string; deps: ImportDatabaseBackupDeps; validate?: ImportSourceValidation } & LongTaskRunParams): Promise<Outcome<DbImportOutcome>> {
+        return this.tasks.importBackupToPath(params);
+    }
 
     storageStats(conn: TdbcConnection): Promise<StorageStats> {
         return DbMaintenance.create(conn).getStorageStats();
-    },
+    }
 
-    runMaintenance(conn: TdbcConnection): Promise<DatabaseMaintenanceResult> {
-        return DbMaintenance.create(conn).runDatabaseMaintenance();
-    },
-} as const satisfies MaintenanceServicePort;
+    runMaintenance(conn: TdbcConnection, opts?: LongTaskRunParams): Promise<Outcome<DatabaseMaintenanceResult>> {
+        return this.tasks.runMaintenance(conn, opts);
+    }
+
+    cancelBackup(runId: string): void {
+        this.tasks.cancelBackup(runId);
+    }
+
+    cancelDbMaintenance(runId: string): void {
+        this.tasks.cancelDbMaintenance(runId);
+    }
+}
+
+/** 维护域服务单例（进程级；导出名不变，两端调用形状零改动）。 */
+export const MaintenanceService: MaintenanceServicePort = new DefaultMaintenanceService();

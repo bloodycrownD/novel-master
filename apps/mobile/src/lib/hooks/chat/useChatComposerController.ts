@@ -38,19 +38,14 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useAnimatedReaction, runOnJS} from 'react-native-reanimated';
 import {useReanimatedKeyboardAnimation} from 'react-native-keyboard-controller';
 import {coreT} from '@/lib/utils/i18n/core';
-import {ChatAttachmentScanService} from '@novel-master/core/service/chat';
-import {ComposerSendPolicy, composerAtPath} from '@novel-master/core/common';
 import {type MessageAttachment} from '@novel-master/core/model/chat';
 import {assert} from '@novel-master/core/common';
-import {ABORT_KEY} from '@novel-master/core/model/abort';
 import type {AgentRunScope} from '@/lib/service/agents';
 
 import {Services} from '@/lib/service/registry';
 import {FormatError} from '@/lib/errors/format-error';
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
-import {ChatParts} from '../../logic/chat/composer-at-path';
 import {ComposerTokenInsert} from '../../logic/chat/composer-token-insert';
-import {ComposerSendScan} from '../../logic/chat/composer-send-scan';
 import {ComposerHighlight} from '../../logic/chat/composer-highlight';
 import {TokenRanges, type TokenRange} from '../../logic/chat/token-ranges';
 import type {ComposerInputSelection} from './ComposerInputBridge';
@@ -88,7 +83,7 @@ async function hydrateComposerDraft(sessionId: string, syncFromDraft: () => void
         if (isCancelled()) {
             return;
         }
-        ChatComposerDraft.applyComposerStatusAttachmentsReplace({sessionId, attachments: status});
+        ChatComposerDraft.applyComposerStatusAttachmentsReplace({sessionId, attachments: status, annotateDraft: Services.get('annotateDraft')});
     } catch {
         // 投影失败时仍用已水化的 attach+text
     }
@@ -445,7 +440,7 @@ export function useChatComposerController({
             if (changedSessionId !== sessionId) {
                 return;
             }
-            ChatComposerDraft.refreshComposerAnnotateChips(sessionId);
+            ChatComposerDraft.refreshComposerAnnotateChips(sessionId, Services.get('annotateDraft'));
             setAnnotateEpoch(n => n + 1);
         });
     }, [sessionId]);
@@ -492,18 +487,23 @@ export function useChatComposerController({
             timingLog('executeRun enter (tap→run dispatch gap)');
             setError(undefined);
 
-            // D9 掩码二段式（发送侧）：区间下标相对**未 trim** 的草稿原文（发送正文
-            // 沿用历史口径 `content = text.trim()`）。先按区间 slice 单独扫描得到
-            // rangeResults，再把同一批区间换算到正文坐标交给 core 掩码全量扫描；
-            // 区间为空（旧草稿 / 手输无胶囊）时走下方的全量扫描直出（不掩码）。
-            const sendScan = ComposerSendScan.scanComposerTokenRangesForSend(textRef.current, content, tokenRangesRef.current);
+            // D9 掩码二段式（发送侧，R8 经 chat 服务行 scanForSend）：区间下标相对
+            // **未 trim** 的草稿原文，区间扫描 ∪ 掩码全量 → mergeByPath 三段链在核心
+            // 编排内完成（发送正文沿用历史口径 `content = text.trim()`）；区间为空
+            // （旧草稿 / 手输无胶囊）时编排直返空结果，走下方的全量扫描直出（不掩码）。
+            const chatService = Services.get('chat');
+            const sendScan = await chatService.scanForSend({sessionId, text: textRef.current, confirmedRanges: tokenRangesRef.current});
+            if (!sendScan.ok) {
+                setError(FormatError.format(sendScan.error));
+                return;
+            }
             // D9 ③ 无区间草稿（T-CA9 ③ 端到端）：不走掩码二段式，直接全量扫描
             // trim 后正文（与 core 的 scanText 同一份）产出 attachments，随 run
             // 下传占 existing 位。core 随后仍会全量扫描一次，但去重键相同的条目
             // 保留 existing——最终结果与 core 自行扫描逐项一致（手输 `$技能` /
             // `@路径` 照常挂载、贴字 `$` 维持不识别），发送行为零变化，只是让
             // 「与现状一致」可以在本链路端到端断言。
-            const sendAttachments = tokenRangesRef.current.length > 0 ? sendScan.attachments : ChatAttachmentScanService.scanAttachments(content);
+            const sendAttachments = tokenRangesRef.current.length > 0 ? sendScan.value.attachments : chatService.scanAttachments(content);
 
             // 有正文 / 批注草稿 → 成功后清输入
             // annotate 仅在 onUserMessageAppended 清 store（与正文分轨可并存于回调）
@@ -549,7 +549,7 @@ export function useChatComposerController({
                     // 看不到胶囊内触发符（`@path@$技能$` 不再污染路径、`$A$$B$` 不重复挂载）。
                     // 空数组不传：undefined 与 `[]` 在 core 侧行为等价，不传更贴近旧调用形态。
                     attachments: sendAttachments.length > 0 ? sendAttachments : undefined,
-                    excludedScanRanges: sendScan.excludedScanRanges.length > 0 ? sendScan.excludedScanRanges : undefined,
+                    excludedScanRanges: sendScan.value.excludedScanRanges.length > 0 ? sendScan.value.excludedScanRanges : undefined,
                     annotateDrafts: annotateDrafts.length > 0 ? annotateDrafts : undefined,
                     onUserMessageAppended: () => {
                         // append 成功后再清输入 + 批注，避免失败时丢草稿
@@ -568,6 +568,7 @@ export function useChatComposerController({
                                 ChatComposerDraft.applyComposerStatusAttachmentsReplace({
                                     sessionId,
                                     attachments: status,
+                                    annotateDraft: Services.get('annotateDraft'),
                                 });
                             })
                             .catch(() => undefined);
@@ -601,7 +602,7 @@ export function useChatComposerController({
 
     const sendIntent = useMemo(
         () =>
-            ComposerSendPolicy.evaluate({
+            Services.get('chat').evaluateSendIntent({
                 text,
                 canResumeWithoutInput,
                 hasAnnotateDrafts,
@@ -612,8 +613,8 @@ export function useChatComposerController({
     );
 
     const terminate = useCallback(() => {
-        // 经 manager 的 abort 语义（retain/freeze 时序由 core 负责；收尾照常走事件路径）。
-        Services.get('chatMessages').streamUnits().stop(ABORT_KEY.agent(sessionId));
+        // 经 manager 的 abort 语义（R14 中止收口核心：retain/freeze 时序由 core 负责；收尾照常走事件路径）。
+        Services.get('chatMessages').streamUnits().stop(sessionId);
     }, [sessionId]);
 
     /** 发送三分支（现网 `ChatComposer.tsx:500-538` 逐字保留）。 */
@@ -708,7 +709,7 @@ export function useChatComposerController({
             // 不能自带终止符）：尾 `@` 统一在这里补，与 `insertSkillToken` 的 `$…$` 对称。
             const tokens = pathTokens.map(token => `${token}@`);
             const current = textRef.current;
-            const activeAt = composerAtPath.detectQuery(current, cursor);
+            const activeAt = Services.get('chat').detectQuery(current, cursor);
             const replaceStart = activeAt != null && !ComposerTokenInsert.queryWithinConfirmedRange(tokenRangesRef.current, activeAt.start, cursor) ? activeAt.start : cursor;
             const next = ComposerTokenInsert.buildTokenInsertion(current, cursor, replaceStart, tokens);
             commitComposerText(next.text, next.cursor, next.tokenRanges);
@@ -721,7 +722,7 @@ export function useChatComposerController({
             const current = textRef.current;
             // 明文带终止符：`$技能名$`，与 composer 高亮/发送扫描的 bounded 口径一致
             const token = `$${skillName}$`;
-            const activeSkill = composerAtPath.detectQuery(current, cursor, '$');
+            const activeSkill = Services.get('chat').detectQuery(current, cursor, '$');
             const replaceStart = activeSkill != null && !ComposerTokenInsert.queryWithinConfirmedRange(tokenRangesRef.current, activeSkill.start, cursor) ? activeSkill.start : cursor;
             const next = ComposerTokenInsert.buildTokenInsertion(current, cursor, replaceStart, token);
             commitComposerText(next.text, next.cursor, next.tokenRanges);

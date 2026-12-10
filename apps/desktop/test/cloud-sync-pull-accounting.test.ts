@@ -17,7 +17,6 @@ import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { cloudSyncService as CoreCloudSyncService } from "@novel-master/core/service/cloud-sync";
 import { type ObjectStoragePort } from "@novel-master/core/driver/cloud-sync";
 import { Path } from "@novel-master/core/common";
 import { Result } from "@novel-master/core/common";
@@ -33,15 +32,16 @@ import {
 const PREFIX = "novel-master/sync/";
 
 /** 内存版远端：只实现 coordinator.pull 走的那几个面。 */
-function createMemoryRemote(initial: {
-    rev: number;
-    snapshot: Uint8Array;
-    sha256: string;
-}): ObjectStoragePort {
+async function createMemoryRemote(initial: { rev: number; snapshot: Uint8Array; sha256: string }): Promise<ObjectStoragePort> {
+    // 远端键派生（status.json 键与快照键）随 service-rules R12 收进核心服务实例成员：
+    // 经 runtime 装配缝（cloudSyncSeams.service.remotePaths）取，与协调器同源。
+    const rtR = await DesktopRuntimeSingleton.get();
+    if (!rtR.ok) throw rtR.error;
+    const remotePaths = rtR.value.cloudSyncSeams.service.remotePaths;
     const status: Record<string, unknown> = {
         schemaVersion: 1,
         rev: initial.rev,
-        snapshotKey: CoreCloudSyncService.remotePaths.snapshotKey(PREFIX, initial.rev),
+        snapshotKey: remotePaths.snapshotKey(PREFIX, initial.rev),
         snapshotSha256: initial.sha256,
         snapshotBytes: initial.snapshot.length,
         lock: null,
@@ -49,15 +49,15 @@ function createMemoryRemote(initial: {
     let etag = "etag-1";
     const encode = (): Uint8Array =>
         new TextEncoder().encode(JSON.stringify(status));
-    return {
+    const remote: ObjectStoragePort = {
         async head(key: string) {
-            if (key === CoreCloudSyncService.remotePaths.statusKey(PREFIX)) {
+            if (key === remotePaths.statusKey(PREFIX)) {
                 return { exists: true, etag, bytes: encode().length };
             }
             return { exists: false };
         },
         async get(key: string) {
-            if (key === CoreCloudSyncService.remotePaths.statusKey(PREFIX)) {
+            if (key === remotePaths.statusKey(PREFIX)) {
                 return { body: encode(), etag };
             }
             return { body: initial.snapshot, etag: "snap-1" };
@@ -71,9 +71,10 @@ function createMemoryRemote(initial: {
         },
         async getToPath(key: string, destPath: string) {
             await writeFile(destPath, initial.snapshot);
-            return Result.ok({ etag: (await this.get(key)).etag });
+            return Result.ok({ etag: (await remote.get(key)).etag });
         },
     };
+    return remote;
 }
 
 describe("cloud-sync pull 记账与换代时序 (S-CS-01 / S-CS-16 / D5)", () => {
@@ -91,9 +92,7 @@ describe("cloud-sync pull 记账与换代时序 (S-CS-01 / S-CS-16 / D5)", () =>
         const sha256 = createHash("sha256").update(snapshot).digest("hex");
         revCounter += 1;
         CloudSyncService.resetForTest();
-        CloudSyncService.setStorageOverrideForTest(
-            createMemoryRemote({ rev: revCounter, snapshot, sha256 })
-        );
+        CloudSyncService.setStorageOverrideForTest(await createMemoryRemote({ rev: revCounter, snapshot, sha256 }));
     }
 
     before(async () => {
@@ -181,7 +180,7 @@ describe("cloud-sync pull 记账与换代时序 (S-CS-01 / S-CS-16 / D5)", () =>
         // 远端 rev 未前进 ⇒ 必走 ALREADY_UP_TO_DATE。
         CloudSyncService.resetForTest();
         CloudSyncService.setStorageOverrideForTest(
-            createMemoryRemote({ rev: revCounter, snapshot: new Uint8Array([0]), sha256: "x" })
+            await createMemoryRemote({ rev: revCounter, snapshot: new Uint8Array([0]), sha256: "x" })
         );
 
         const beforeR = await DesktopRuntimeSingleton.get();
@@ -212,6 +211,38 @@ describe("cloud-sync pull 记账与换代时序 (S-CS-01 / S-CS-16 / D5)", () =>
         assert.equal(status.ok, true);
         if (status.ok) {
             assert.equal(status.data.lastSyncedRev, expectedRev);
+        }
+    });
+
+    it("pull 失败记账带具体错误明细（面板原文案「失败：<明细>」）", async () => {
+        // 旧壳失败分支记 `失败：<error.message>`；核心统一记账后形态是
+        // 「error+明细」，面板转译必须拼回同一条原文案——明细不得退化成通用「失败」。
+        // 远端 head 直接抛未知异常：核心 flow catch 按「枚举+明细」落账（明细即
+        // 该异常的 message），面板经 CloudSyncRecordedResult.parse 还原。
+        const failingRemote: ObjectStoragePort = {
+            async head() {
+                throw new Error("mock storage head boom");
+            },
+            async get() {
+                throw new Error("mock storage head boom");
+            },
+            async put() {
+                return Result.ok({ etag: "unused" });
+            },
+        };
+        CloudSyncService.resetForTest();
+        CloudSyncService.setStorageOverrideForTest(failingRemote);
+
+        const result = await CloudSync.pull();
+        assert.equal(result.ok, false, "存储故障必须失败");
+        const status = await CloudSync.getLocalStatus();
+        assert.equal(status.ok, true);
+        if (status.ok) {
+            assert.equal(
+                status.data.lastPullResult,
+                "失败：mock storage head boom",
+                `失败文案必须带具体错误明细: ${status.data.lastPullResult}`,
+            );
         }
     });
 

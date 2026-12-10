@@ -30,8 +30,6 @@ import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-na
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {ChatProject} from '@novel-master/core/model/chat';
-import {Path} from '@novel-master/core/common';
-import {VfsRoots} from '@novel-master/core/model/vfs';
 import {Result} from '@novel-master/core/common';
 import {type SkillListItem} from '@novel-master/core/service/skills';
 import {SkillName, type SkillDomain} from '@novel-master/core/model/skills';
@@ -51,7 +49,6 @@ import {PreferenceSegmentRow} from '@/ui/preference-row/PreferenceSegmentRow';
 import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import type {Preference} from '@/lib/logic/preference/preference-value';
-import {SkillFrontMatterValues, NewSkillDoc} from '@/lib/logic/skills/skill-ui';
 import {suggestSkillName} from '@/lib/logic/skills/skill-name-suggest';
 import {skillImportSlot} from '@/lib/hooks/skills/skill-import-callback';
 import type {SkillImportPayload} from '@/lib/model/skills/skill-import';
@@ -226,78 +223,19 @@ export function SkillFormScreen() {
         setNameTouched(false);
     }, [pick, showToast]);
 
-    // writeSkillFile 的失败沿 Result.err resolve（核心层不 throw），必须解包：失败 toast
-    // 核心层错误并中止（不 toast created、不返回上一页），否则失败会静默假成功。
-    const writeSkillDoc = useCallback(async (p: {domain: SkillDomain; name: string; projectId?: string; content: string}): Promise<boolean> => {
-        const w = await Services.get('skills').service().writeSkillFile(p);
-        if (!w.ok) {
-            showToast(ToastMessage.toast(FormatError.format(w.error)), {kind: 'error'}); // 核心层错误原文进提示
-            return false;
-        }
-        return true;
-    }, [showToast]);
-
-    /** 新建 / 导入：查重 → 导入先过保留名门（CR D-1）→ 落盘 → 成功返回上一页。 */
+    /** 新建 / 导入：提交走 skills 服务行 R2 编排成员（域内查重、保留名门、技能根 join、zip 落盘、front matter 重写全在核心），失败 toast 核心层错误并停在表单，成功返回上一页。 */
     const submitCreate = useCallback(async () => {
         setCreating(true);
         try {
             const domainArg: SkillDomain = scope;
             const projectArg = scope === 'project' ? projectId : undefined;
-            // 域内查重：同名技能已存在时拒绝（整包覆盖语义只在复制链路，新建不覆盖）
-            const existing = await Services.get('skills').service().listSkills(scope === 'global' ? 'global' : {projectId});
-            if (existing.kind === 'failed') {
-                showToast(ToastMessage.toast(FormatError.format(existing.error)), {kind: 'error'});
+            // 导入（ZIP 是第二条新建通道）与手进创建各走一个核心编排成员；两端差异由参数承载：mobile 传展示名与 'mobile' 正文变体。
+            const submitted = imported != null
+                ? await Services.get('skills').service().importSkillZip({domain: domainArg, ...(projectArg != null ? {projectId: projectArg} : {}), bytes: imported.bytes, name: skillName, displayName, description})
+                : await Services.get('skills').service().createSkillDoc({domain: domainArg, ...(projectArg != null ? {projectId: projectArg} : {}), name: skillName, displayName, description, bodyVariant: 'mobile'});
+            if (!submitted.ok) {
+                showToast(ToastMessage.toast(FormatError.format(submitted.error)), {kind: 'error'}); // 核心层错误原文进提示
                 return;
-            }
-            // listSkills 未注入 hooks：中断分支不可达；真出现时按「本次不创建」收尾。
-            if (existing.kind !== 'completed') {
-                return;
-            }
-            if (existing.value.some(entry => entry.name === skillName)) {
-                showToast(coreT({key: 'ui.skills.domain_name_conflict', params: {name: skillName}}), {kind: 'error'});
-                return;
-            }
-            if (imported != null) {
-                // ZIP 是第二条新建通道（不经 writeSkillFile 的 D2② 门）：落盘前先过
-                // 保留名校验，拒绝时不落盘。目录的树内绝对路径按业务编号经核心层
-                // VfsRoots 取技能根再 join 名字（单源，不自拼）。
-                const reserved = await Services.get('skills').service().assertSkillNameNotReservedForCreate(domainArg, skillName, projectArg);
-                if (!reserved.ok) {
-                    showToast(ToastMessage.toast(FormatError.format(reserved.error)), {kind: 'error'});
-                    return;
-                }
-                const skillDir = Path.join(VfsRoots.skillRoot(domainArg, projectArg), skillName);
-                if (!skillDir.ok) {
-                    showToast(ToastMessage.toast(FormatError.format(skillDir.error)), {kind: 'error'});
-                    return;
-                }
-                const zipImport = await Services.get('skills').vfsIo.import({format: 'zip', targetDir: skillDir.value, bytes: imported.bytes, fileName: '', overwriteConfirmed: true});
-                if (!zipImport.ok) {
-                    showToast(ToastMessage.toast(FormatError.format(zipImport.error)), {kind: 'error'});
-                    return;
-                }
-                // 表单值与 zip 元数据不一致时重写 SKILL.md front matter（保留正文）；
-                // 展示名相对预填基线有变才写 displayName 字段。
-                const displayNameChanged = displayName !== (imported.preview.name ?? '');
-                if (imported.preview.name !== skillName || imported.preview.description !== description || displayNameChanged) {
-                    const doc = SkillFrontMatterValues.rewrite(imported.preview.skillMd!, {
-                        ...(imported.preview.name !== skillName ? {name: skillName} : {}),
-                        ...(imported.preview.description !== description ? {description} : {}),
-                        ...(displayNameChanged ? {displayName} : {}),
-                    });
-                    if (!(await writeSkillDoc({domain: domainArg, name: skillName, projectId: projectArg, content: doc}))) {
-                        return;
-                    }
-                }
-            } else {
-                // 手进创建：仅含 SKILL.md 的新目录；展示名与目录名不同才补 displayName 字段。
-                let doc = NewSkillDoc.build(skillName, description, 'mobile');
-                if (displayName !== skillName) {
-                    doc = SkillFrontMatterValues.rewrite(doc, {displayName});
-                }
-                if (!(await writeSkillDoc({domain: domainArg, name: skillName, projectId: projectArg, content: doc}))) {
-                    return;
-                }
             }
             showToast(coreT({key: 'ui.common.created'}), {kind: 'success'});
             // 新建/导入成功返回上一页：管理页入口回技能列表页（聚焦 reload 带出新行），
@@ -308,7 +246,7 @@ export function SkillFormScreen() {
         } finally {
             setCreating(false);
         }
-    }, [scope, projectId, skillName, imported, displayName, description, navigation, showToast, writeSkillDoc]);
+    }, [scope, projectId, skillName, imported, displayName, description, navigation, showToast]);
 
     // edit 三行的定位：location.name 取当前名 skillName（改名成功即跟进，不会拿过期旧名
     // 定位）；domain / projectId 取 editScope（搬移成功即跟进，不会写回旧位置）。

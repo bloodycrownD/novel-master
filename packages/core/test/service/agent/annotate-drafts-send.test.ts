@@ -13,22 +13,50 @@ import {  type AgentTurnDeps  } from "@/api/service/agent/port/agent-turn.port.j
 import {  userVfsUnifiedToolTurnFlag  } from "@/internal/infra/config/user-vfs-unified-tool-turn.js";
 import {  UserMessageFormatter  } from "@/internal/domain/component/chat/prompt/user-message-formatter.js";
 import {  AttachmentXmlCodec  } from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
-import {  AttachmentScanner  } from "@/api/common/chat/attachment-scanner.js";
+import {  AttachmentScanner  } from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
 import {  messageAttachmentSchema, type MessageAttachment  } from "@/api/model/chat/message-attachment.schema.js";
 import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import {  tCore  } from "../../helpers/core-i18n.js";
+// 构造改道（service-rules §4.2）：agentRegistry / sessionKkv / workplace 收进服务构造期
+// 自建——definition 经真 registry 种子（upsert 覆盖写），conn/state 用共享内存库夹具。
+import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../../helpers/novel-master-fixture.js";
+
+novelMasterTestFixture();
+
+/** 测试用 savedModelId（schema/state 指针均要求 UUID 形态；本文件用例只到前奏，值不被消费）。 */
+const TEST_SAVED_MODEL_ID = "00000000-0000-4000-8000-0000000000c2";
 
 const sampleDefinition: AgentDefinition = {
     name: "Test",
     prompts: { persist: [], dynamic: [] },
-    model: "provider:model",
+    model: TEST_SAVED_MODEL_ID,
 };
 
-function emptyRuleView() {
-    return { rows: [] as const, displayByPath: new Map() };
+/** 最小真 eventBus：runner 无条件 publish（bus.publish 直接调订阅方），{} 桩会让 runner 期炸——无订阅者时 publish 即空转。 */
+function realEventBus(): AgentTurnDeps["eventBus"] {
+    const handlers = new Map<string, Set<(payload: unknown) => void>>();
+    return {
+        publish: (type: string, payload: unknown) => {
+            const set = handlers.get(type);
+            if (set != null) for (const h of set) h(payload);
+        },
+        subscribe: (type: string, handler: (payload: unknown) => void) => {
+            let set = handlers.get(type);
+            if (set == null) {
+                set = new Set();
+                handlers.set(type, set);
+            }
+            set.add(handler);
+            return { unsubscribe: () => set!.delete(handler) };
+        },
+        unsubscribe: (type: string, handler: (payload: unknown) => void) => {
+            handlers.get(type)?.delete(handler);
+        },
+    } as unknown as AgentTurnDeps["eventBus"];
 }
 
-function makeRuntime(overrides: {
+async function makeRuntime(overrides: {
     readonly listBySession?: () => Promise<
         ReadonlyArray<{ id?: string; role: string; content: unknown; raw?: unknown }>
     >;
@@ -42,18 +70,16 @@ function makeRuntime(overrides: {
     readonly sessionVfs?: () => {
         read: (path: string) => Promise<unknown>;
     };
-}): AgentTurnDeps {
+}): Promise<AgentTurnDeps> {
+    const ctx = getNovelMasterTestContext();
+    // resolve 链的 agent 指针与定义真源在服务构造期自建的 registry / state 里：
+    // 指针 "a1"（与旧 mock state 同值）+ upsert 覆盖写（同名文件，幂等）。
+    await AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state}).upsert("a1", sampleDefinition);
+    await ctx.state.setCurrentAgentId("a1");
+    await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
     return {
-        state: {
-            getCurrentAgentId: async () => Result.ok("a1"),
-            getCurrentModelId: async () => Result.ok("openai/gpt"),
-        },
-        agentRegistry: {
-            listAgentIds: async () => ["a1"],
-            list: async () => [sampleDefinition],
-            // 错误通道迁移四期：agentRegistry.get 走 Result 通道。
-            get: async () => Result.ok(sampleDefinition) as never,
-        },
+        conn: ctx.conn,
+        state: ctx.state,
         messages: {
             listBySession: overrides.listBySession ?? (async () => []),
             // 错误通道迁移二期：append/delete 走 Result 通道——override 仍写裸值，这里统一包 Ok。
@@ -72,34 +98,19 @@ function makeRuntime(overrides: {
             backfillMissingBaselines: async () => undefined,
         } as unknown as AgentTurnDeps["messageCheckpoint"],
         modelRequests: {} as unknown as AgentTurnDeps["modelRequests"],
-        eventBus: {} as unknown as AgentTurnDeps["eventBus"],
+        eventBus: realEventBus(),
         compactionConditionEvaluator:
             undefined as unknown as AgentTurnDeps["compactionConditionEvaluator"],
         // 统一路径模型（变更点 12）：runtime 端口收敛为单一 vfs() 工厂，annotate
         // 行号补算经它 read 草稿 path。默认给「读不到」的 Err 通道
         // （静默跳过行号补算，不阻断 append 编排）。
-        vfs:
-            overrides.sessionVfs ??
-            (() => ({ read: async () => Result.err(new Error("no vfs in stub")) })),
-        workplace: () =>
-            ({
-                renderDisplay: async () => Result.ok(""),
-                buildListRows: async () => Result.ok([]),
-                materializePersistBlock: async () => Result.ok({ workplaceDisplay: "" }),
-                evaluateRuleView: async () => Result.ok(emptyRuleView()),
-            }) as unknown as ReturnType<AgentTurnDeps["workplace"]>,
-        sessionKkv: {
-            get: async () => null,
-            set: async () => undefined,
-            listKeys: async () => [],
-        } as unknown as AgentTurnDeps["sessionKkv"],
-        savedModelRepo: {
-            getById: async () => null,
-        } as unknown as AgentTurnDeps["savedModelRepo"],
+        vfs: (overrides.sessionVfs ??
+            (() => ({ read: async () => Result.err(new Error("no vfs in stub")) }))) as unknown as AgentTurnDeps["vfs"],
         sessions: {
-            getSessionAgentConfig: async () => Result.ok({ mode: "follow" }),
-        },
-    } as unknown as AgentTurnDeps;
+            // resolve 链已改会话级 agentId（R16）：stub 必须给 agentId（与 state 指针/种子同值）。
+            getSessionAgentConfig: async () => Result.ok({ mode: "follow", agentId: "a1" }),
+        } as unknown as AgentTurnDeps["sessions"],
+    };
 }
 
 describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
@@ -110,7 +121,7 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
             attachments?: readonly MessageAttachment[];
         }> = [];
         const trailingId = "u-trailing";
-        const runtime = makeRuntime({
+        const runtime = await makeRuntime({
             listBySession: async () => [
                 { id: trailingId, role: "user", content: { blocks: [] } },
             ],
@@ -163,7 +174,7 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
         userVfsUnifiedToolTurnFlag.refresh(true);
         let appendedAtts: readonly MessageAttachment[] | undefined;
         let callbackCount = 0;
-        const runtime = makeRuntime({
+        const runtime = await makeRuntime({
             append: async (_s, _r, _c, opts) => {
                 appendedAtts = opts?.attachments;
                 return { id: "u1" };
@@ -241,7 +252,7 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
 
         // 打穿 runAgentTurn append：同 path 两条不得被 path 去重丢掉
         let appendedAtts: readonly MessageAttachment[] | undefined;
-        const runtime = makeRuntime({
+        const runtime = await makeRuntime({
             append: async (_s, _r, _c, opts) => {
                 appendedAtts = opts?.attachments;
                 return { id: "u-an6" };
@@ -286,7 +297,7 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
 
     it("无输入且无 annotate → 仍返回消息不能为空", async () => {
         userVfsUnifiedToolTurnFlag.refresh(true);
-        const runtime = makeRuntime({});
+        const runtime = await makeRuntime({});
         // 发送门是业务失败：沿 Result.err 交回（AGENT_MESSAGE_EMPTY 自带 code + messageKey）。
         await rejectsErr(
             () =>
@@ -346,7 +357,7 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
         // 源文件第 3 行包含 "find-me"
         const source = "L1\nL2\nfind-me\nL4\nL5\n";
         let appendedAtts: readonly MessageAttachment[] | undefined;
-        const runtime = makeRuntime({
+        const runtime = await makeRuntime({
             append: async (_s, _r, _c, opts) => {
                 appendedAtts = opts?.attachments;
                 return { id: "u-lin1" };
@@ -389,7 +400,7 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
     it("草稿缺 startLine、VFS 拿不到源文本（read 招错） → 静默跳过，不写行号也不报错", async () => {
         userVfsUnifiedToolTurnFlag.refresh(true);
         let appendedAtts: readonly MessageAttachment[] | undefined;
-        const runtime = makeRuntime({
+        const runtime = await makeRuntime({
             append: async (_s, _r, _c, opts) => {
                 appendedAtts = opts?.attachments;
                 return { id: "u-lin2" };
@@ -434,7 +445,7 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
         userVfsUnifiedToolTurnFlag.refresh(true);
         const source = "aaa\nbbb\nccc\n";
         let appendedAtts: readonly MessageAttachment[] | undefined;
-        const runtime = makeRuntime({
+        const runtime = await makeRuntime({
             append: async (_s, _r, _c, opts) => {
                 appendedAtts = opts?.attachments;
                 return { id: "u-lin3" };
@@ -474,7 +485,7 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
     it("草稿已带 startLine/endLine → 不覆盖，原样物化", async () => {
         userVfsUnifiedToolTurnFlag.refresh(true);
         let appendedAtts: readonly MessageAttachment[] | undefined;
-        const runtime = makeRuntime({
+        const runtime = await makeRuntime({
             append: async (_s, _r, _c, opts) => {
                 appendedAtts = opts?.attachments;
                 return { id: "u-lin4" };

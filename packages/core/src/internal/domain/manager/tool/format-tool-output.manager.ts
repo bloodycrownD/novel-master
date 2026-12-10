@@ -14,7 +14,8 @@
 import { VfsErrorForLlm } from "@/internal/domain/component/vfs/format-vfs-error-for-llm.js";
 import { AppErrorOps } from "@/api/common/errors/app-error.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { ErrorGuards, isVfsError } from "@/api/common/errors/guards.js";
+import { ErrorGuards } from "@/api/common/errors/guards.js";
+import { isVfsError } from "@/internal/domain/component/common/error-domain-guards.js";
 import { TdbcError } from "@/internal/infra/tdbc/index.js";
 import type { ZodIssue } from "zod";
 

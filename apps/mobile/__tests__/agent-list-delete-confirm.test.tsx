@@ -7,7 +7,6 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {StoredConfigLabels, STORED_CONFIG_LABELS, AGENT_LIST_LABELS, DefaultAgentDefinition} from '@novel-master/core/common';
 import {UiHost, openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
 
 
@@ -37,10 +36,11 @@ jest.mock('@/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
-const mockAgentsService = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}};
+const mockAgentsService = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}, assessStoredConfig: fakeAssessStoredConfig, storedConfigLabels: fakeStoredConfigLabels};
 const mockProvidersService = {modelLabelText: jest.fn().mockResolvedValue('gpt-4')};
 
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
+import {fakeAssessStoredConfig, fakeStoredConfigLabels} from '../test-utils/agents-fakes';
 
 import {AgentList} from '@/components/agents/AgentList';
 

@@ -4,41 +4,50 @@
  * 方法面与随迁类型见
  * `../port/skills.port.ts`。
  */
-import type {SkillsService, SkillsServiceDeps} from '../port/skills.port';
+import type {VfsServiceHandle} from '@/lib/service/service-set.port';
+import type {SkillsServiceDeps, SkillsService as SkillsPort, SkillServiceHandle, ProjectServiceHandle} from '../port/skills.port';
 
-// nm-style: keep-public — spec：service 是页面的唯一出口（接口+工厂形态）；ServiceFactory 是唯一调用方，内联会把域装配搬进工厂
-// nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
-export function createSkillsService(deps: SkillsServiceDeps): SkillsService {
-    return {
-        service: () => {
-            const core = deps.skills();
-            return {
-                listSkills: (scope, hooks) => core.listSkills(scope, hooks),
-                effectiveSkills: projectId => core.effectiveSkills(projectId),
-                writeSkillFile: p => core.writeSkillFile(p),
-                assertSkillNameNotReservedForCreate: (domain, name, projectId) => core.assertSkillNameNotReservedForCreate(domain, name, projectId),
-                setDisabled: (scope, name, disabled) => core.setDisabled(scope, name, disabled),
-                deleteSkill: location => core.deleteSkill(location),
-                updateSkillInfo: (location, changes) => core.updateSkillInfo(location, changes),
-                moveSkill: (from, to) => core.moveSkill(from, to),
-            };
-        },
-        vfs: () => {
-            const vfs = deps.vfs();
-            return {
-                list: (dir, options) => vfs.list(dir, options),
-                relativePath: (path, base) => vfs.relativePath(path, base),
-                mkdir: path => vfs.mkdir(path),
-                read: path => vfs.read(path),
-                write: (path, content) => vfs.write(path, content),
-                delete: (path, options) => vfs.delete(path, options),
-                renamePath: (from, to, options) => vfs.renamePath(from, to, options),
-                renamePrefix: (oldDir, newDir) => vfs.renamePrefix(oldDir, newDir),
-            };
-        },
-        vfsIo: {import: req => deps.vfsIo.import(req)},
-        projects: {list: () => deps.projects.list()},
-        // nm-style: keep-public — 服务契约成员：页面经 Services.get('skills') 调用，导出参数的默认值（目录名）与组装住在服务里不进页面，内联即破层
-        exportZip: (directoryPath, options = {}) => deps.vfsIoRepo.exportBytes({format: 'zip', path: directoryPath, ...(options.fileName != null ? {fileName: options.fileName} : {})}),
-    };
+// nm-style: keep-public — spec：service 是页面的唯一出口；内联会把核心服务与
+// 仓储的装配搬进宿主 hook，破坏「页面 → service → repository → core」分层。
+/** 技能域服务：页面与 hooks 只调这里。 */
+export class SkillsService implements SkillsPort {
+    constructor(private readonly deps: SkillsServiceDeps) {}
+
+    service(): SkillServiceHandle {
+        const core = this.deps.skills();
+        return {
+            listSkills: (scope, hooks) => core.listSkills(scope, hooks),
+            effectiveSkills: projectId => core.effectiveSkills(projectId),
+            previewSkillZip: bytes => core.previewSkillZip(bytes),
+            importSkillZip: p => core.importSkillZip(p),
+            createSkillDoc: p => core.createSkillDoc(p),
+            setDisabled: (scope, name, disabled) => core.setDisabled(scope, name, disabled),
+            deleteSkill: location => core.deleteSkill(location),
+            updateSkillInfo: (location, changes) => core.updateSkillInfo(location, changes),
+            moveSkill: (from, to) => core.moveSkill(from, to),
+        };
+    }
+
+    vfs(): VfsServiceHandle {
+        const vfs = this.deps.vfs();
+        return {
+            list: (dir, options) => vfs.list(dir, options),
+            relativePath: (path, base) => vfs.relativePath(path, base),
+            mkdir: path => vfs.mkdir(path),
+            read: path => vfs.read(path),
+            write: (path, content) => vfs.write(path, content),
+            delete: (path, options) => vfs.delete(path, options),
+            renamePath: (from, to, options) => vfs.renamePath(from, to, options),
+            renamePrefix: (oldDir, newDir) => vfs.renamePrefix(oldDir, newDir),
+        };
+    }
+
+    get projects(): ProjectServiceHandle {
+        return {list: () => this.deps.projects.list()};
+    }
+
+    // nm-style: keep-public — 服务契约成员：页面经 Services.get('skills') 调用，导出参数的默认值（目录名）与组装住在服务里不进页面，内联即破层
+    exportZip(directoryPath: string, options: {fileName?: string} = {}) {
+        return this.deps.vfsIoRepo.exportBytes({format: 'zip', path: directoryPath, ...(options.fileName != null ? {fileName: options.fileName} : {})});
+    }
 }

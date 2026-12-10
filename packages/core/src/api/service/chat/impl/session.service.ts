@@ -20,7 +20,7 @@ import type { SessionService } from "../port/session.port.js";
  * Session service facade; `create` copies project template into session VFS.
  */
 export class DefaultSessionService implements SessionService {
-    private readonly manager: SessionService;
+    private readonly manager: DefaultSessionManager;
 
     constructor(deps: SessionManagerDeps) {
         this.manager = new DefaultSessionManager(deps);
@@ -38,8 +38,8 @@ export class DefaultSessionService implements SessionService {
         return this.manager.get(id);
     }
 
-    create(projectId: string, title?: string | null): Promise<Result<ChatSession, AppError>> {
-        return this.manager.create(projectId, title);
+    create(projectId: string, options?: {title?: string | null; autoTitle?: boolean}): Promise<Result<ChatSession, AppError>> {
+        return this.manager.create(projectId, options);
     }
 
     rename(id: string, title: string): Promise<Result<ChatSession, AppError>> {

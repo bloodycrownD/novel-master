@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  ChatTokenCount  } from "../../../src/internal/domain/component/tokenizer/count-tokens.js";
+import {  ChatTokenCount  } from "../../../src/api/common/tokenizer/count-tokens.js";
 
 /** 可预测的 mock 编码器：token 数 = 文本长度，便于断言包装开销。 */
 const lenEncode = (text: string): number => text.length;

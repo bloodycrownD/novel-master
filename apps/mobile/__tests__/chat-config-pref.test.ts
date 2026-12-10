@@ -1,11 +1,11 @@
-import type {CompactionConditionsStore} from '@novel-master/core/service/compaction-conditions';
+import type {CompactionConditionsService} from '@novel-master/core/service/compaction-conditions';
 import type {PersistentPreferences} from '@novel-master/core/service/persistent-preferences';
 import type {KkvService} from '@novel-master/core/service/kkv';
 import {PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT} from '@novel-master/core/model/persistent-preferences';
 import {UiPrefRepository} from '@/lib/repository/ui-pref/impl/ui-pref.repository';
 import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 import {APP_UI_KKV_MODULE} from '@/lib/repository/ui-pref/app-ui-keys';
-import {createChatConfigService} from '@/lib/service/chat-config/impl/chat-config.service';
+import {ChatConfigService} from '@/lib/service/chat-config/impl/chat-config.service';
 import {createMemoryKkv} from './helpers/memory-kkv';
 
 /** 注入点在 KKV（ui-pref fold 后 readBoolPref / writeBoolPref 闭包捕获 kkv 读写，同 ui-pref.repository.test 口径）：get 脚本 raw 值，set 传 spy 供持久化断言。 */
@@ -34,12 +34,12 @@ function prefsWith(raw: Record<string, string | undefined>): PersistentPreferenc
 
 /** 只造聊天配置服务要的两个 core 服务口；本文件只测富文本 / 消息通知两组读写。 */
 function serviceWith(store: UiPrefStore) {
-    return createChatConfigService({preferences: {} as PersistentPreferences, compactionConditions: {} as CompactionConditionsStore, uiPref: store});
+    return new ChatConfigService({preferences: {} as PersistentPreferences, compactionConditionsRepo: {} as CompactionConditionsService, uiPref: store});
 }
 
 /** 版本保留上限用例专用：preferences 是真实数据源，store 恒空。 */
 function serviceWithPrefs(preferences: PersistentPreferences) {
-    return createChatConfigService({preferences, compactionConditions: {} as CompactionConditionsStore, uiPref: storeWith({})});
+    return new ChatConfigService({preferences, compactionConditionsRepo: {} as CompactionConditionsService, uiPref: storeWith({})});
 }
 
 describe('chat-rich-text-pref', () => {

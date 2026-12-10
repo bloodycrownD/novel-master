@@ -8,7 +8,7 @@ import {  WorkplaceServiceFactory  } from "@novel-master/core/factory";
 import {  DefaultTemplatePullService  } from "@/internal/domain/manager/template/template-pull.manager.js";
 import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  WorkplaceDisplayAssembler  } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
-import {  SessionKkvServiceFactory  } from "@/api/factory/session-kkv/create-session-kkv-service.js";
+import { createSessionKkvService } from "@/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
 // CR-F03：本文件原先用「让出 5 次 setImmediate」等 assemble 的 fire-and-forget
 // file_cache 回填。回填写入经 load-or-fill-file-cache 的 scheduleBackfill 推迟到
 // `setTimeout(0)` **宏任务**，而 setImmediate 跑在 check 队列——同一轮里连让 5 次
@@ -43,7 +43,7 @@ async function assembleWorkplace(
         await WorkplaceDisplayAssembler.assemble(
             sessionId,
             {
-                sessionKkv: SessionKkvServiceFactory.create({ conn: ctx.conn }),
+                sessionKkv: createSessionKkvService(ctx.conn),
                 workplace: WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root}),
                 vfs: ctx.sessionVfs(projectId, sessionId),
                 layout: { workplace: "<workplace>" },
@@ -186,7 +186,7 @@ describe("template pull", () => {
         const before = await assembleWorkplace(project.id, session.id);
         assert.ok(before.includes("A-"), "前置条件：组装应命中 /a.md 的正文");
         await FileCache.settlePendingBackfills();
-        const kkv = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const kkv = createSessionKkvService(ctx.conn);
         assert.ok(
             (await kkv.listKeys(session.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT)).length > 0,
             "前置条件：rule_snapshot 域应有行",
@@ -217,7 +217,7 @@ describe("template pull", () => {
         const proot = projectWorkplaceRoot(project.id);
         await ctx.projectVfs(project.id).write(`${proot}/a.md`, `A-${suffix}`);
         const session = unwrap(await ctx.sessions.create(project.id));
-        const kkv = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const kkv = createSessionKkvService(ctx.conn);
         await kkv.set(
             session.id,
             SESSION_KKV_DOMAIN_USAGE_STATS,
@@ -259,7 +259,7 @@ describe("template pull", () => {
         await FileCache.settlePendingBackfills();
         assert.ok(
             (
-                await SessionKkvServiceFactory.create({ conn: ctx.conn }).listKeys(
+                await createSessionKkvService(ctx.conn).listKeys(
                     session.id,
                     SESSION_KKV_DOMAIN_FILE_CACHE,
                 )

@@ -18,7 +18,8 @@ import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { VfsUnifiedPathMigrationSql } from "@/internal/generated/migration/vfs_unified_path_migration.mapper.generated.js";
 import { SerializationDecode } from "@/api/common/serialization/decode.js";
-import { AgentYamlCodec } from "@/api/common/agent/agent-yaml-codec.js";
+import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
+import { AgentPromptLayoutValidate } from "@/internal/domain/component/agent/validate-agent-prompt-layout.js";
 import { agentDefinitionSchema } from "@/internal/domain/model/agent/agent-definition.schema.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
@@ -45,7 +46,10 @@ export const AgentMaterializer = {
         const rows = await TdbcTemplate.query<{ agentId: SqlValue; promptsJson: SqlValue }>(tx, parser, VfsUnifiedPathMigrationSql.listAgentRows, {});
         for (const row of rows) {
             const decoded = SerializationDecode.decode(JSON.parse(String(row.promptsJson)) as unknown, agentDefinitionSchema);
-            if (!decoded.ok) {
+            // 布局校验上移（裁决 I）：schema 只做结构 strip/parse，解析成功后在这里显式
+            // 校验布局；失败与 decode 失败同通道（毒行跳过并记数），错误 key / detail 不变。
+            const layout = decoded.ok ? AgentPromptLayoutValidate.validate(decoded.value.prompts) : null;
+            if (!decoded.ok || (layout != null && !layout.ok)) {
                 // 毒行跳过并记数（文件化后坏定义本就走 invalid 降级；迁移不为库外脏行整体失败）。
                 stats.agentRowsSkippedCorrupt += 1;
                 continue;

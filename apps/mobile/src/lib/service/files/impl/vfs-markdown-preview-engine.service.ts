@@ -9,15 +9,14 @@ import type {VfsMarkdownPreviewEngine as VfsMarkdownPreviewEngineContract, VfsMa
 const DEFAULT_ENGINE: VfsMarkdownPreviewEngineContract = 'webview';
 const ALLOWED_ENGINES: readonly VfsMarkdownPreviewEngineContract[] = ['rn', 'webview'];
 
-// nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
-export function createVfsMarkdownPreview(deps: VfsMarkdownPreviewEngineServiceDeps): VfsMarkdownPreviewEngineService {
-    return {
-        default: (): VfsMarkdownPreviewEngineContract => {
-            return DEFAULT_ENGINE;
-        },
+export class VfsMarkdownPreviewEngine implements VfsMarkdownPreviewEngineService {
+    constructor(private readonly deps: VfsMarkdownPreviewEngineServiceDeps) {}
 
-        read: async (): Promise<VfsMarkdownPreviewEngineContract> => {
-            return deps.uiPref.readEnumPref(APP_UI_KEY_VFS_MARKDOWN_PREVIEW_ENGINE, ALLOWED_ENGINES, DEFAULT_ENGINE);
-        },
-    };
+    default(): VfsMarkdownPreviewEngineContract {
+        return DEFAULT_ENGINE;
+    }
+
+    async read(): Promise<VfsMarkdownPreviewEngineContract> {
+        return this.deps.uiPref.readEnumPref(APP_UI_KEY_VFS_MARKDOWN_PREVIEW_ENGINE, ALLOWED_ENGINES, DEFAULT_ENGINE);
+    }
 }

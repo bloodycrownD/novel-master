@@ -1,9 +1,10 @@
 /**
  * Smart sort rule parts service port（编辑器预览零件的对外协议边界，
  * layer-exports-plan §4-85）：编译 / 草稿校验逐字转调
- * `domain/component/smart-sort-rule` 本体，编译产物逐位不变。匹配 / 高亮 /
- * 字面量解析四纯零件成员已改 `@novel-master/core/common` 直接导出
- * （SmartSortPattern / SmartSortHighlight / PatternInput），不再占端口成员。
+ * `domain/component/smart-sort-rule` 本体，编译产物逐位不变。匹配零件已收回
+ * internal（service-rules §一表 23，类型随迁转出）；`/pattern/flags` 字面量
+ * 解析与高亮切分两展示件撤出核心包（§一表 24/25，两端各持本地拷贝），
+ * `ParsedPatternInput` 随撤不再转出。
  *
  * @module api/service/smart-sort-rule/port/smart-sort-parts.port
  */
@@ -14,11 +15,8 @@ import type { SmartSortCaptureKind, SmartSortRule } from "@/api/model/smart-sort
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 
-/** 匹配测试结果（类型随零件同居转出，经本端口转出兼容既有消费）。 */
-export type { MatchSmartSortPatternResult, SmartSortPatternMatch } from "@/api/common/smart-sort-rule/match-smart-sort-pattern.js";
-
-/** `/pattern/flags` 字面量解析结果（类型随零件同居转出）。 */
-export type { ParsedPatternInput } from "@/api/common/smart-sort-rule/parse-pattern-input.js";
+/** 匹配测试结果（类型随零件同居 internal 转出，经本端口转出兼容既有消费）。 */
+export type { MatchSmartSortPatternResult, SmartSortPatternMatch } from "@/internal/domain/component/smart-sort-rule/match-smart-sort-pattern.js";
 
 /**
  * Smart sort rule 编辑器零件服务（无状态纯规则，单例经服务出口转出）。

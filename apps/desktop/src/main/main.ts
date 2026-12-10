@@ -4,8 +4,8 @@
 import { app, BrowserWindow, nativeImage, shell, type WebContents } from "electron";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ChatLinkResolver } from "@novel-master/core/common";
 import { LogFactory } from "@novel-master/core/common";
+import { ChatParts } from "@novel-master/core/service/chat";
 import { DesktopLogSink } from "./log/desktop-log-sink.js";
 import { DesktopDb } from "./runtime/desktop-runtime-singleton.js";
 import { AppIcon } from "./runtime/resolve-app-icon.js";
@@ -126,12 +126,12 @@ function createMainWindow(): BrowserWindow {
             return; // dev：vite full-reload 放行
         }
         event.preventDefault();
-        if (ChatLinkResolver.isHttp(url)) {
+        if (ChatParts.isHttpLink(url)) {
             void shell.openExternal(url).catch(() => undefined);
         }
     });
     window.webContents.setWindowOpenHandler(({ url }) => {
-        if (ChatLinkResolver.isHttp(url)) {
+        if (ChatParts.isHttpLink(url)) {
             void shell.openExternal(url).catch(() => undefined);
         }
         return { action: "deny" };
@@ -173,7 +173,8 @@ app.whenReady().then(async () => {
             forwarderSlots.agentActivity = AgentActivityForwarder.attach();
             // 启动后触发一轮 MCP 进页连接（桌面没有「进聊天页」钩子，用启动兜底）：
             // 对从未尝试 / 已断开的服务器后台连接，不等结果、不阻塞窗口就绪。
-            void runtime.mcp.connectionManager.connectUnconnected();
+            // 连接管理器是有状态运行时对象，不交应用（裁决③同款）——经核心服务方法使用。
+            void runtime.mcpConfig.connectUnconnected();
         }
     } catch (error) {
         log.error("bootstrap failed", { error });
@@ -210,6 +211,6 @@ app.on("before-quit", (event) => {
     event.preventDefault();
     mcpQuitState.connectionsClosed = true;
     const closeTimeout = new Promise<undefined>((resolve) => setTimeout(resolve, MCP_QUIT_CLOSE_TIMEOUT_MS));
-    void Promise.race([runtime.mcp.connectionManager.closeAll(), closeTimeout]).finally(() => app.quit());
+    void Promise.race([runtime.mcpConfig.closeAll(), closeTimeout]).finally(() => app.quit());
 });
 

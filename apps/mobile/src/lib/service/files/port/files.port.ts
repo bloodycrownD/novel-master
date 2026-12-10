@@ -9,9 +9,10 @@ import {type AppError, type Result} from '@novel-master/core/common';
 import type {VfsListEntry} from '@novel-master/core/model/vfs';
 import type {SessionRuntimeService} from '@novel-master/core/service/chat';
 import type {VfsReadResult, VfsService} from '@novel-master/core/service/vfs';
-import type {WorkplaceService} from '@novel-master/core/service/workplace';
+import type {DefaultWorkplaceService} from '@novel-master/core/service/workplace';
 import type {SetDirRuleInput, SetFileRuleInput, WorkplaceDirEntry, WorkplaceDirRule, WorkplaceListRow, WorkplaceRuleView} from '@novel-master/core/model/workplace';
 import type {PickedImportBytes, VfsIoPort} from '@/lib/repository/vfs-io/port/vfs-io.port';
+import type {UserVfsTurnRepo} from '@/lib/repository/vfs/port/user-vfs-turn.port';
 import type {ServiceSet} from '@/lib/service/service-set.port';
 
 /** files 行的懒解析依赖（成员名 = 登记表条目名，spec §3.2 files 行）：方法体 deps.X 现取，换代由 install 清行缓存兜底。 */
@@ -19,11 +20,13 @@ export interface FilesServiceDeps {
     /** 会话单树 VFS 工厂：sessionVfs 每次调用现建实例（镜像 runtime.vfs()）。 */
     readonly vfs: () => VfsService;
     /** 工作区服务工厂：openWorkplace(rootPath) 现建（镜像 runtime.workplace）。 */
-    readonly workplace: (rootPath: string) => WorkplaceService;
+    readonly workplace: (rootPath: string) => DefaultWorkplaceService;
     /** 会话运行时服务：模板同步两口同参委托。 */
     readonly sessions: SessionRuntimeService;
     /** 会话写入通道编排（vfs 域端口，跨域类型经根枢纽取）：sessionSaveFile 同参透传。 */
     readonly userVfsTurnManager: ServiceSet['userVfsTurnManager'];
+    /** userVfsTurn 仓储（登记行 userVfsTurnRepo，spec §3.2 #16）：unifiedToolTurnEnabled 经核心开关读口。 */
+    readonly userVfsTurnRepo: UserVfsTurnRepo;
     /** VFS IO 仓储：pickImportBytes 走仓储口（不再直引仓储实现）。 */
     readonly vfsIoRepo: VfsIoPort;
 }

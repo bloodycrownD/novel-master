@@ -24,16 +24,13 @@
  *   消息；S0 双读用例）：组装照上条真跑并分出 `prefixPaths`（仅 full 档）与
  *   `visiblePaths`（全量档），prepare 段照常 hydrate 附件。
  *
- * 替身写法（spec service-composition §10.2）：直调 createSessionPromptInput 工厂 +
- * 字面量假 deps，不经 runtime / holder。
+ * 替身写法（spec service-composition §10.2）：直调核心 SessionPromptInputManager
+ * （R7 编排单源，mobile 壳 buildAdapter 是一行转调）+ 字面量假 deps，不经 runtime / holder。
  */
 import {describe, expect, it, jest} from '@jest/globals';
 import {TextBlocks} from '@novel-master/core/model/chat';
-import {ATTACH_PROMPT_CHAR_BUDGET} from '../test-utils/core-shim';
-import {DefaultAgentDefinition} from '@novel-master/core/common';
-
-import {createSessionPromptInput} from '@/lib/service/chat/impl/session-prompt-input.service'
-import type {SessionPromptInputServiceDeps} from '@/lib/service/chat/port/session-prompt-input.port';
+// DefaultAgentDefinition 已随 service-rules R1 收进 internal（G-B 撤桶）：经 shim 直连 dist 深文件。
+import {ATTACH_PROMPT_CHAR_BUDGET, DefaultAgentDefinition, SessionPromptInputManager, type SessionPromptInputManagerDeps} from '../test-utils/core-shim';
 
 /** 从消息 content（{ blocks: [...] }）里拼出纯文本，供断言关键字。 */
 function bodyText(content: unknown): string {
@@ -61,8 +58,8 @@ const WORKPLACE_FILES = ['/规则/玩法.md', '/规则/文风.md'] as const;
 /** 规则文件的展示档位（S0 双读用例要 full 档 + header 档各一）。 */
 type WorkplaceStatus = 'full' | 'header' | 'filename';
 
-/** deps 附带的 prepare 段入口观察器（prepare 段构造 prepareRuntime 时才读 coreSkills）。 */
-type StubDeps = SessionPromptInputServiceDeps & {readonly prepareEntries: () => number};
+/** deps 附带的 prepare 段入口观察器（prepare 段构造 prepareRuntime 时才读 skills）。 */
+type StubDeps = SessionPromptInputManagerDeps & {readonly prepareEntries: () => number};
 
 /**
  * deps stub（只搭最底层 IO，段内逻辑全真跑）。
@@ -116,21 +113,18 @@ function makeStubDeps(options?: {
             hidden: false,
         },
     ];
-    /** prepare 段入口计数：prepareRuntime 字面量构造时读一次 deps.coreSkills（组装段不读）。 */
+    /** prepare 段入口计数：prepareRuntime 字面量构造时读一次 deps.skills（组装段不读）。 */
     let coreSkillsReads = 0;
     const deps = {
+        // resolve 段仅在不传 definition 时走（本文件全部预传 definition），空壳即可。
+        agentRun: {} as SessionPromptInputManagerDeps['agentRun'],
         messages: {
             listBySession: jest.fn(async () => ({kind: 'completed' as const, value: options?.messages ?? defaultMessages})),
         },
-        state: {},
-        workplace: Object.assign(jest.fn(() => ({
+        workplaceAt: jest.fn(() => ({
             // 错误通道迁移四期：workplace 读口走 Result。
             evaluateRuleView: jest.fn(async () => ({ok: true as const, value: ruleView})),
-        })), {
-            // vfs-path-interface §5.2：按业务编号取根的便捷方法（service 走 forSession）。
-            forProject: jest.fn(() => ({evaluateRuleView: jest.fn(async () => ({ok: true as const, value: ruleView}))})),
-            forSession: jest.fn(() => ({evaluateRuleView: jest.fn(async () => ({ok: true as const, value: ruleView}))})),
-        }),
+        })),
         // 只搭 read：prepare 侧 attach hydrate 需要它。刻意**不**给
         // findContentSize —— 真实 VFS 缺该方法时读侧降级回 vfs.read，
         // 这里保持同款降级路径。
@@ -148,7 +142,7 @@ function makeStubDeps(options?: {
         // skillAttach hydrate 用的技能服务工厂；本用例消息无 skillAttach 附件，
         // prepare 惰性预算不会真正调用，给个空壳工厂即可。经 getter 计数读取次数——
         // prepare 段构造 prepareRuntime 时读一次，组装/消息段不读（段界观察点）。
-        get coreSkills() {
+        get skills() {
             coreSkillsReads += 1;
             return () => ({});
         },
@@ -160,7 +154,7 @@ function makeStubDeps(options?: {
             clearSession: jest.fn(async () => undefined),
             listKeys: jest.fn(async () => []),
         },
-    } as unknown as SessionPromptInputServiceDeps;
+    } as unknown as SessionPromptInputManagerDeps;
     return Object.assign(deps, {prepareEntries: () => coreSkillsReads});
 }
 
@@ -175,7 +169,7 @@ describe('buildSessionPromptInputAdapter (T-CA5 mobile)', () => {
             customAttach: '这是常驻附加信息：优先级最高',
         };
 
-        const bundleResult = await createSessionPromptInput(deps).build(
+        const bundleResult = await new SessionPromptInputManager(deps).build(
             {projectId: 'p1', sessionId: 's1'},
             definition,
         )
@@ -226,10 +220,10 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
         let calls = 0;
         const observed = {
             listBySession: () => (deps.messages.listBySession as jest.Mock).mock.calls.length,
-            // vfs-path-interface §5.2：绑定走 forSession 便捷方法（workplace 本体不再被直调）。
-            workplace: () => ((deps.workplace as unknown as {forSession: jest.Mock}).forSession).mock.calls.length,
+            // 绑定走 workplaceAt（按根路径现建 workplace 服务，编排体内单次绑定）。
+            workplace: () => (deps.workplaceAt as jest.Mock).mock.calls.length,
             vfs: () => (deps.vfs as jest.Mock).mock.calls.length,
-            // prepare 段入口：prepareRuntime 字面量构造时读一次 deps.coreSkills。
+            // prepare 段入口：prepareRuntime 字面量构造时读一次 deps.skills。
             prepare: () => deps.prepareEntries(),
             // 组装段的 file_cache 批量预取次数（> 0 即证明组装真跑进了文件循环）。
             prefetch: () =>
@@ -239,7 +233,7 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
             calls += 1;
             return calls === bailAtCall;
         };
-        const promise = createSessionPromptInput(deps).build(
+        const promise = new SessionPromptInputManager(deps).build(
             {projectId: 'p1', sessionId: 's1'},
             definition,
             {shouldBail},
@@ -251,7 +245,7 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
         const deps = makeBailDeps();
         const definition = makeBailDefinition();
         const shouldBail = jest.fn(() => false);
-        const bundleResult = await createSessionPromptInput(deps).build(
+        const bundleResult = await new SessionPromptInputManager(deps).build(
             {projectId: 'p1', sessionId: 's1'},
             definition,
             {shouldBail},
@@ -264,8 +258,8 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
         // 本夹具 N=2，实测总数 = 4 + 3 = 7（开块前是 4）。
         expect(shouldBail).toHaveBeenCalledTimes(TOTAL_CHECKPOINTS);
         // 前提：组装段真的跑了（否则总数退化成 4，断言就不表达「组装参与」了）。
-        // vfs-path-interface §5.2：绑定走 forSession 便捷方法，计数落在它上。
-        expect((deps.workplace as unknown as {forSession: jest.Mock}).forSession).toHaveBeenCalledTimes(1);
+        // 绑定走 workplaceAt（按根路径现建），计数落在它上。
+        expect(deps.workplaceAt as jest.Mock).toHaveBeenCalledTimes(1);
         expect(deps.sessionKkv.getMany as jest.Mock).toHaveBeenCalledTimes(1);
     });
 
@@ -315,7 +309,7 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
     it('不传 shouldBail：行为不变（预览等非 chip 消费方不受弃权影响）', async () => {
         const deps = makeStubDeps();
         const definition = DefaultAgentDefinition.build('plain-agent');
-        const bundleResult = await createSessionPromptInput(deps).build(
+        const bundleResult = await new SessionPromptInputManager(deps).build(
             {projectId: 'p1', sessionId: 's1'},
             definition,
         )
@@ -387,7 +381,7 @@ describe('buildSessionPromptInputAdapter 附件预算降级 parity（T-A8）', (
         });
         const definition = DefaultAgentDefinition.build('budget-agent');
 
-        const bundleResult = await createSessionPromptInput(deps).build(
+        const bundleResult = await new SessionPromptInputManager(deps).build(
             {projectId: 'p1', sessionId: 's1'},
             definition,
         )
@@ -457,7 +451,7 @@ describe('buildSessionPromptInputAdapter S0 双读接线（d-s0/G-1）', () => {
         // 显式开 workplace 块：不开则组装短路，两集合恒为 []，本用例没有牙齿。
         definition.prompts = {...definition.prompts, workplace: '【工作区】'};
 
-        const bundleResult = await createSessionPromptInput(deps).build(
+        const bundleResult = await new SessionPromptInputManager(deps).build(
             {projectId: 'p1', sessionId: 's1'},
             definition,
         )

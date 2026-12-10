@@ -17,7 +17,7 @@ export function skillDomainLabel( domain: SkillDomainDto, overridden: boolean ):
 /** 新建技能的 SKILL.md 模板：front matter（name/description）+ 辅助文件引导。 */
 // 新建模板与 front matter 重写都已回收为 core 单源（见 core build-new-skill-doc 的模块注释：
 // 裸插值会让 description 里的半角 `": "` 把 YAML 解析成嵌套 map ⇒ 技能一建出来就是「无效技能」）；
-// 经 NewSkillDoc / SkillFrontMatterValues（@shared/logic/skills 再导出，core/common 直接导出件）消费，本文件不再持有私有实现。
+// 新建模板与 front matter 重写已随 R2 收进 core 管理器（importSkillZip / createSkillDoc 编排内部使用），界面经 skills 域 IPC 端点消费，本文件不再持有私有实现。
 
 /** 技能定位（跳详情用）：project 域带 projectId，global 域缺省。 */
 export function toSkillRef( domain: SkillDomainDto, name: string, projectId?: string ): SkillRefDto {

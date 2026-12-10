@@ -6,6 +6,7 @@ import {  ProviderServiceFactory  } from "../../src/api/factory/provider/provide
 import {  ProviderManager  } from "../../src/internal/domain/manager/provider/provider.manager.js";
 import {  createKkvService  } from "../../src/api/factory/kkv/create-kkv-service.js";
 import {  KkvModelSuggestionRepository  } from "../../src/internal/domain/repo/provider/impl/kkv-model-suggestion.repository.js";
+import {  SqliteProviderRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
 import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  BUILTIN_PROVIDER_UUID_OPENAI, BUILTIN_PROVIDER_UUID_OPENCODE  } from "../../src/internal/domain/model/provider/builtin-providers.js";
@@ -263,8 +264,8 @@ describe("ProviderService", () => {
             },
         };
         const kkv = createKkvService({ conn: ctx.conn });
-        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: secrets});
-        const realProvidersRepo = bundle.providerRepo;
+        // bundle 已不再出厂仓储（§4.1），故障注入用的仓储直接按工厂同款构造。
+        const realProvidersRepo = new SqliteProviderRepository(ctx.conn);
         // 包一层让 insert 抛错，模拟中间步骤失败
         const failingProvidersRepo = Object.create(realProvidersRepo) as typeof realProvidersRepo;
         failingProvidersRepo.insert = async () => {

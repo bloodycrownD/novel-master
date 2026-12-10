@@ -1,29 +1,8 @@
 /**
- * Detect user-initiated abort during LLM HTTP / stream requests.
+ * 定义体已平移进 api/common（service-rules spec §1.1，负责人裁决③）：
+ * 本壳仅供 internal 既有消费路径续用，各域线改引新路径后删除本壳。
  *
- * @module infra/llm-protocol/logic/request-abort
+ * @module request-abort
  */
 
-import { AppErrorOps } from "@/api/common/errors/app-error.js";
-
-export const RequestAbort = {
-    /** Abort-shaped failure without referencing global `DOMException` (missing on Hermes). */
-    isAbortLikeError(error: unknown): boolean {
-        return typeof error === "object" && error != null && "name" in error && (error as { name: string }).name === "AbortError";
-    },
-
-    /** True when `signal` was aborted or `error` is an abort-shaped failure. */
-    isAborted(error: unknown, signal?: AbortSignal): boolean {
-        if (signal?.aborted === true) {
-            return true;
-        }
-        if (RequestAbort.isAbortLikeError(error)) {
-            return true;
-        }
-        if (AppErrorOps.is(error, "PROVIDER_HTTP_ERROR") && error.message.toLowerCase().includes("abort")) {
-            return true;
-        }
-        return false;
-    },
-} as const;
-
+export { RequestAbort } from "@/api/common/cancel/request-abort.js";

@@ -1,24 +1,21 @@
 [
-  "AbortRegistryFactory",
   "AgentServiceFactory",
   "ChatServiceFactory",
   "CompactionFactory",
-  "McpConfigStoreFactory",
-  "McpConnectionManagerFactory",
-  "McpOAuthFactory",
   "MessageCheckpointFactory",
   "PersistentStateFactory",
   "ProviderServiceFactory",
   "SearchConfigFactory",
   "SessionFsServiceFactory",
-  "SessionKkvServiceFactory",
   "SkillsServiceFactory",
   "SkspFactory",
   "SmartSortRuleServiceFactory",
   "VfsRuntimeFactory",
   "WorkplaceServiceFactory",
   "createKkvService",
+  "createMcpRuntime",
   "createPersistentPreferences",
   "createPromptUsage",
-  "createSessionRunStateService"
+  "createSessionRunStateService",
+  "mountPromptOrchestration"
 ]

@@ -6,4 +6,4 @@
  * @module api/service/persistent-preferences
  */
 
-export type { PersistentPreferences } from "./port/persistent-preferences.port.js";
+export type { DesktopUiPreferences, PersistentPreferences } from "./port/persistent-preferences.port.js";

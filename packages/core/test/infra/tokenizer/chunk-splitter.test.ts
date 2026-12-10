@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  ChunkSplitter  } from "../../../src/internal/infra/tokenizer/logic/chunk-splitter.js";
+import {  ChunkSplitter  } from "../../../src/api/common/tokenizer/chunk-splitter.js";
 
 /** 规格常量（切分器不再导出，测试按规格值本地锁定）。 */
 const MAX_CHUNK_CHARS = 64;

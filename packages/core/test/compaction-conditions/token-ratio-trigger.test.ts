@@ -14,7 +14,7 @@ import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from
 import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
-import {  PromptTokenUsage  } from "../../src/api/service/tokenizer/impl/prompt-usage.service.js";
+import {  PromptTokenUsage  } from "../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import {  chunkCountingFakeFactory, mountTokenizerRegistryForTests  } from "../helpers/mount-tokenizer-registry-for-tests.js";
 import {  TokenizerFamilyRegistry  } from "../../src/internal/domain/manager/tokenizer/family-registry.manager.js";
 import {  Result  } from "../../src/api/common/errors/either.js";

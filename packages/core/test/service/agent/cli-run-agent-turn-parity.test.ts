@@ -2,7 +2,6 @@
  * CLI ↔ runAgentTurn 行为 parity（T-R2 / T-R2-CLI / T-R2-cont）。
  */
 import {  outcomeValue  } from "../../helpers/outcome-value.js";
-import {  Result  } from "../../../src/api/common/errors/either.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
@@ -20,10 +19,9 @@ import {  AgentServiceFactory  } from "@novel-master/core/factory";
 import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import { TextBlocks } from "@novel-master/core/model/chat"
-import { MessageMetadata } from "@/api/common/chat/message-metadata.js";
+import { MessageMetadata } from "@/internal/domain/component/chat/message-metadata.js";
 import {  ChatServiceFactory  } from "@novel-master/core/factory";
 import {  userVfsUnifiedToolTurnFlag  } from "@/internal/infra/config/user-vfs-unified-tool-turn.js";
-import {  SessionKkvServiceFactory  } from "../../../src/api/factory/session-kkv/create-session-kkv-service.js";
 import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
@@ -81,37 +79,21 @@ function writeOp(path: string, content: string, toolId = "tu_write") {
     };
 }
 
-function makeRuntime(
+async function makeRuntime(
     ctx: ReturnType<typeof getNovelMasterTestContext>,
-    registry: ReturnType<typeof AgentServiceFactory.createRegistry>,
-): AgentTurnDeps {
+): Promise<AgentTurnDeps> {
     return {
-        state: {
-            getCurrentAgentId: () => ctx.state.getCurrentAgentId(),
-            getCurrentModelId: async () => Result.ok(TEST_SAVED_MODEL_ID),
-        },
-        agentRegistry: registry,
+        // §4.2 AgentTurnDeps 重塑：conn/state 进装配参数；agentRegistry / sessionKkv /
+        // workplace / savedModelRepo 由服务构造期自建（真库读口——savedModelRepo 旧 mock
+        // 行为即「查不到 → Ok(null) 调用方降级」，与未种子化的真仓储同语义）。
+        conn: ctx.conn,
+        state: ctx.state,
         messages: ctx.messages as unknown as AgentTurnDeps["messages"],
-        savedModelRepo: {
-            // 错误通道迁移四期：findById 走 Result 通道（查不到 → Ok(null)，调用方降级）
-            findById: async () => Result.ok(null),
-        } as unknown as AgentTurnDeps["savedModelRepo"],
         messageCheckpoint: ctx.messageCheckpoint,
         modelRequests: {} as unknown as AgentTurnDeps["modelRequests"],
         eventBus: {} as unknown as AgentTurnDeps["eventBus"],
         compactionConditionEvaluator:
             undefined as unknown as AgentTurnDeps["compactionConditionEvaluator"],
-                sessionKkv: SessionKkvServiceFactory.create({ conn: ctx.conn }),
-        workplace: (_scope) =>
-            ({
-                renderDisplay: async () => "",
-                buildListRows: async () => [],
-                materializePersistBlock: async () => ({ workplaceDisplay: "" }),
-                evaluateRuleView: async () => ({
-                    rows: [],
-                    displayByPath: new Map(),
-                }),
-            }) as unknown as ReturnType<AgentTurnDeps["workplace"]>,
         vfs: () => ctx.sessionVfs("", ""),
         sessions: sessionManagerFor(ctx),
     };
@@ -170,7 +152,7 @@ describe("cli-run-agent-turn parity", () => {
         unwrap(await ctx.sessions.updateSessionAgentConfig(session.id, {
             agentId: "global-agent",
         }));
-        const runtime = makeRuntime(ctx, registry);
+        const runtime = await makeRuntime(ctx);
 
         const captured = await runUntilRunner(
             runtime,
@@ -189,11 +171,10 @@ describe("cli-run-agent-turn parity", () => {
         userVfsUnifiedToolTurnFlag.refresh(true);
 
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const runtime = makeRuntime(ctx, registry);
+        const runtime = await makeRuntime(ctx);
         // userVfsTurn 已不在 runtime deps 面（VFS 写链路直用），用例内自取服务执行写操作。
         const { userVfsTurn } = ChatServiceFactory.createUserVfsTurnBundle({ conn: ctx.conn });
 
@@ -237,7 +218,6 @@ describe("cli-run-agent-turn parity", () => {
 
     it("T-R2-cont：visible 末条 user 空续跑不 append 新 user", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -246,7 +226,7 @@ describe("cli-run-agent-turn parity", () => {
         const before = outcomeValue(await ctx.messages.listBySession(session.id));
         assert.equal(before.length, 1);
 
-        const runtime = makeRuntime(ctx, registry);
+        const runtime = await makeRuntime(ctx);
         await runUntilRunner(
             runtime,
             { projectId: project.id, sessionId: session.id },

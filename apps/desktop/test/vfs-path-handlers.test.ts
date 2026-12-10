@@ -243,15 +243,17 @@ describe("VfsRoots 反推下沉后的主进程口径（行为不变六处的锁�
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        // 判据：会话通道经 rt.userVfsTurn.executeOp（注入失败 → 写入报错）；
-        // 若反推坏了走直写通道，注入不会被调用、写入反而成功。
-        const original = rt.userVfsTurn.executeOp;
-        rt.userVfsTurn.executeOp = async () => ({ ok: false, error: new Error("注入 executeOp 失败") });
+        // 判据：写会话路径经 rt.userVfsTurn.save（会话写通道的 save 成员；编排体
+        // 收进核心管理器后 service 级 executeOp 不再是 handler 的触点，注入点随
+        // 之移到 handler 实际调用的成员）。注入失败 → 写入报错；若反推坏了走
+        // 直写通道，注入不会被调用、写入反而成功。
+        const original = rt.userVfsTurn.save;
+        rt.userVfsTurn.save = async () => ({ ok: false, error: new Error("注入 userVfsTurn.save 失败") });
         try {
             const result = await Vfs.write({ path: `/projects/${projectId}/sessions/${sessionId}/meta/notes/a.md`, content: "x" });
-            assert.equal(result.ok, false, "会话元数据文件应走会话通道（注入 executeOp 后必须失败）");
+            assert.equal(result.ok, false, "会话元数据文件应走会话通道（注入 save 后必须失败）");
         } finally {
-            rt.userVfsTurn.executeOp = original;
+            rt.userVfsTurn.save = original;
         }
         // 注入解除后同一路径可正常写（文件落在树内）。
         const write = await Vfs.write({ path: `/projects/${projectId}/sessions/${sessionId}/meta/notes/a.md`, content: "x" });
@@ -267,19 +269,24 @@ describe("VfsRoots 反推下沉后的主进程口径（行为不变六处的锁�
         const write = await Vfs.write({ path: file, content: "x" });
         assert.equal(write.ok, true);
 
-        // 会话分支删除后显式调 rt.workplace(会话工作区根).deleteRules：注入失败 → IPC 错误；
-        // 直写分支的规则清理并入 VfsService.delete 事务，注入不会被调用。
-        const restoreDelete = injectWorkplaceFailure(rt, "deleteRules", "注入会话域 deleteRules 失败");
+        // 会话分支删除走 rt.userVfsTurn.deleteEntryWithRulesCleanup（R4 补偿编排：
+        // 删除 + 删后补 deleteRules 一体，规则清理在核心管理器内同链执行）：
+        // 注入失败 → IPC 错误；直写分支的规则清理并入 VfsService.delete 事务，
+        // 注入不会被调用。
+        const originalCleanup = rt.userVfsTurn.deleteEntryWithRulesCleanup;
+        rt.userVfsTurn.deleteEntryWithRulesCleanup = async () => Result.err(new Error("注入会话通道 deleteEntryWithRulesCleanup 失败"));
         try {
             const removed = await Vfs.remove({ path: file, recursive: true });
-            assert.equal(removed.ok, false, "会话分支删除应显式调会话域规则服务（注入后必须失败）");
+            assert.equal(removed.ok, false, "会话分支删除应走会话通道补偿编排（注入后必须失败）");
         } finally {
-            restoreDelete();
+            rt.userVfsTurn.deleteEntryWithRulesCleanup = originalCleanup;
         }
         const cleanup = await Vfs.remove({ path: file, recursive: true });
         assert.equal(cleanup.ok, true);
 
-        // 改名同口径：注入 renameRules 失败 → 目录 rename 报错。
+        // 改名同口径：目录 rename 的规则迁移经 handler 传入的 rt.workplace 实例
+        // （WorkplaceOpsService.migrateRulesForRename 的 workplace.renameRules），
+        // 注入 renameRules 失败 → 目录 rename 报错。
         const mkdir = await Vfs.mkdir({ path: `${sessionWorkplaceRoot}/改名目录` });
         assert.equal(mkdir.ok, true);
         const restoreRename = injectWorkplaceFailure(rt, "renameRules", "注入会话域 renameRules 失败");
@@ -303,8 +310,10 @@ describe("VfsRoots 反推下沉后的主进程口径（行为不变六处的锁�
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const original = rt.userVfsTurn.executeOp;
-        rt.userVfsTurn.executeOp = async () => ({ ok: false, error: new Error("注入 executeOp 失败") });
+        // 批量导入的会话 writer 新建文件走 rt.userVfsTurn.createFile（baseline miss
+        // 分支；编排体收进核心管理器后注入点随 handler 触点移到该成员）。
+        const original = rt.userVfsTurn.createFile;
+        rt.userVfsTurn.createFile = async () => ({ ok: false, error: new Error("注入 userVfsTurn.createFile 失败") });
         try {
             const result = await Vfs.batchIngestFromPaths({
                 targetDir: sessionWorkplaceRoot,
@@ -316,11 +325,11 @@ describe("VfsRoots 反推下沉后的主进程口径（行为不变六处的锁�
             if (result.ok) {
                 assert.equal(result.data.status, "applied");
                 if (result.data.status === "applied") {
-                    assert.ok(result.data.report.failed.length > 0, "注入 executeOp 后 written 应落在 failed");
+                    assert.ok(result.data.report.failed.length > 0, "注入 createFile 后 written 应落在 failed");
                 }
             }
         } finally {
-            rt.userVfsTurn.executeOp = original;
+            rt.userVfsTurn.createFile = original;
         }
     });
 });

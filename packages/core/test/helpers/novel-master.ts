@@ -16,8 +16,8 @@ import {  type MessageCheckpointService  } from "@novel-master/core/service/mess
 import {  MessageCheckpointFactory  } from "@novel-master/core/factory";
 import { type SessionFsService } from "@novel-master/core/service/session-fs";
 import {  SessionFsServiceFactory  } from "@novel-master/core/factory";
-import { type SessionKkvService } from "@novel-master/core/service/session-kkv";
-import {  SessionKkvServiceFactory  } from "@novel-master/core/factory";
+import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
+import { createSessionKkvService } from "../../src/internal/domain/repo/session-kkv/create-session-kkv-service.js";
 import { VfsRuntimeFactory } from "@novel-master/core/factory"
 import { type VfsService } from "@novel-master/core/service/vfs";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
@@ -87,7 +87,7 @@ export async function openNovelMasterTestConnection(options?: { wrapConn?: (raw:
         messages,
         sessionFs: SessionFsServiceFactory.create({ conn }),
         messageCheckpoint: MessageCheckpointFactory.create({ conn }),
-        sessionKkv: SessionKkvServiceFactory.create({ conn }),
+        sessionKkv: createSessionKkvService(conn),
         // 统一路径模型过渡形态（变更点 12）：VfsServiceFactory 五域工厂退役，
         // 五个入口暂时都返回同一棵单树服务（生产同款装配）。域内相对路径坐标系
         // 已不存在，消费方测试随各语义 Step（5/6/12/14/15）翻修时逐步改绝对路径

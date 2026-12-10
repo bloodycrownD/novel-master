@@ -5,10 +5,11 @@
  * 注入），不再从出口转出——核心内部消费方一律走
  * `@/internal/domain/manager/maintenance` 桶。备份两件已归位（§4-05）：
  * DatabaseBackupExport / ProviderTableSnapshotIo → MaintenanceService（apps 经
- * 服务方法调用）；DbMaintenance 经 port + impl 转调后本出口随之收窄（§4-04）。
+ * 服务方法调用）；R10 起导入替换/回滚事务下沉 `importBackupToPath`，R11 起
+ * 长任务入口内建 AGENT_BUSY 守卫与 `cancelBackup`/`cancelDbMaintenance` 取消成员。
  *
  * @module api/service/maintenance
  */
 
-export type { StorageStats, DatabaseMaintenanceResult } from "./port/maintenance.port.js";
+export type { StorageStats, DatabaseMaintenanceResult, DbImportOutcome, ImportDatabaseBackupDeps, ImportSourceValidation, LongTaskRunParams } from "./port/maintenance.port.js";
 export { MaintenanceService } from "./impl/maintenance.service.js";

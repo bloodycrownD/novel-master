@@ -1,7 +1,7 @@
 /**
  * 智能体域 run 服务端口：单方法 `run` 的接口面与随迁数据类型。
  * Mobile agent run adapter — thin wrapper over core `AgentTurnService.run`。
- * 实现住 `impl/agent-run.service.ts`（createAgentRunService(deps)）。
+ * 实现住 `impl/agent-run.service.ts`（`AgentRunService` 类，spec §5.5 改类）。
  */
 import {type AgentTurnScope, type AgentTurnService} from '@novel-master/core/service/agent';
 import {type AgentRunResult} from '@novel-master/core/model/agent';

@@ -1,27 +1,9 @@
 /**
- * TDBC error model: typed codes for protocol and driver failures.
+ * 定义体已平移进 api/common（service-rules spec §1.1，负责人裁决③）：
+ * 本壳仅供 internal 既有消费路径续用，各域线改引新路径后删除本壳。
  *
- * @module infra/tdbc/errors
+ * @module errors
  */
 
-/** Discriminant codes for {@link TdbcError}. */
-// nm-style: keep-public — packages/core/src/index.ts 与 @novel-master/core/tdbc 再导出的公共类型契约（无生产直引）
-export type TdbcErrorCode = "UNKNOWN_DRIVER" | "INVALID_URL" | "CONNECTION_CLOSED" | "SQLITE_ERROR" | "BATCH_FAILED" | "NESTED_TRANSACTION";
-
-/**
- * Unified error for TDBC protocol, registry, and driver operations.
- */
-export class TdbcError extends Error {
-    readonly code: TdbcErrorCode;
-    readonly driver?: string;
-    readonly sqliteCode?: number;
-    declare readonly cause?: unknown;
-
-    constructor(code: TdbcErrorCode, message: string, options?: { driver?: string; sqliteCode?: number; cause?: unknown }) {
-        super(message, { cause: options?.cause });
-        this.name = "TdbcError";
-        this.code = code;
-        this.driver = options?.driver;
-        this.sqliteCode = options?.sqliteCode;
-    }
-}
+export { TdbcError } from "@/api/common/errors/tdbc-error.js";
+export type { TdbcErrorCode } from "@/api/common/errors/tdbc-error.js";

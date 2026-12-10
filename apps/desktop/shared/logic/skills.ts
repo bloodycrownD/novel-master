@@ -9,7 +9,6 @@
 import { SkillName } from "@novel-master/core/model/skills";
 import { coreT } from "./core-i18n.js";
 
-export { NewSkillDoc, SkillZip, SkillFrontMatterValues, type SkillZipPreview } from "@novel-master/core/common";
 export { SKILL_NAME_PATTERN } from "@novel-master/core/model/skills";
 export { BUILTIN_SKILL_NAMES } from "@novel-master/core/model/skills";
 

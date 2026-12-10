@@ -21,7 +21,7 @@ describe("SqliteSessionRepository", () => {
         const ctx = getNovelMasterTestContext();
         const repo = new SqliteSessionRepository(ctx.conn);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "session-crud"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "session-crud" }));
 
         const loaded = await repo.findById(session.id);
         assert.ok(loaded);
@@ -37,7 +37,7 @@ describe("SqliteSessionRepository", () => {
         const ctx = getNovelMasterTestContext();
         const repo = new SqliteSessionRepository(ctx.conn);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "before"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "before" }));
         const now = Date.now();
 
         assert.equal(await repo.updateTitle(session.id, "after", now), true);
@@ -51,7 +51,7 @@ describe("SqliteSessionRepository", () => {
         const ctx = getNovelMasterTestContext();
         const repo = new SqliteSessionRepository(ctx.conn);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "draft-lf1"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "draft-lf1" }));
 
         assert.equal(unwrap(await repo.getComposerDraftJson(session.id)), null);
 
@@ -85,7 +85,7 @@ describe("SqliteSessionRepository", () => {
         const ctx = getNovelMasterTestContext();
         const repo = new SqliteSessionRepository(ctx.conn);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "draft-lf1-clear"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "draft-lf1-clear" }));
 
         const draft = {
             text: "置位后正文仍在",
@@ -194,7 +194,7 @@ describe("SqliteSessionRepository legacy 库 bootstrap", () => {
         const ctx = getNovelMasterTestContext();
         const repo = new SqliteSessionRepository(ctx.conn);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "draft-cd4"));
+        const session = unwrap(await ctx.sessions.create(project.id, { title: "draft-cd4" }));
 
         // 直接写原始列（绕过严格写侧），模拟历史存量行里今天不合法的附件形态
         const poisoned = JSON.stringify({

@@ -22,6 +22,24 @@ import {describe, expect, it} from '@jest/globals';
 import {type ChatMessageData} from '@novel-master/core/model/chat';
 import {ComposerSendState} from '@/lib/logic/chat/composer-send-state'
 
+// derive 经 chat 服务行取 isPlainUserText（spec §3.3 改道）：测试槽按真实形态给
+// 核心零件单例（成员逐字同参），jest.mock 把 Services.get 接到 fakeGet。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
+import {ChatParts} from '@novel-master/core/service/chat';
+import {Services} from '@/lib/service/registry';
+import {beforeEach} from '@jest/globals';
+
+beforeEach(() => {
+    resetFakeServices();
+    fakeServices('chat', ChatParts);
+});
+
+/** 与生产 ChatTabProvider 同参形态：isPlainUserText 经 chat 服务行直传（T-U1 注入面）。 */
+const derive = (lastMessage: ChatMessageData | undefined) => ComposerSendState.derive(lastMessage, Services.get('chat').isPlainUserText);
+
 function message(
     id: string,
     role: 'user' | 'assistant',
@@ -46,7 +64,7 @@ function message(
 describe('composer-send-state 薄推导', () => {
     it('无消息：不可空续跑、末条非纯文本（发送键全灰）', () => {
         expect(ComposerSendState.findLastVisibleMessage([])).toBeUndefined();
-        expect(ComposerSendState.derive(undefined)).toEqual({
+        expect(derive(undefined)).toEqual({
             canResumeWithoutInput: false,
             lastMessageIsPlainUserText: false,
         });
@@ -60,7 +78,7 @@ describe('composer-send-state 薄推导', () => {
 
     it('末条为 user 纯文本：可空续跑 + 锁「带字发送」', () => {
         const last = message('m1', 'user', [{type: 'text', text: '看这里'}]);
-        expect(ComposerSendState.derive(last)).toEqual({
+        expect(derive(last)).toEqual({
             canResumeWithoutInput: true,
             lastMessageIsPlainUserText: true,
         });
@@ -72,7 +90,7 @@ describe('composer-send-state 薄推导', () => {
         const last = message('m1', 'user', [
             {type: 'tool_result', toolUseId: 't1', content: 'done', ok: true},
         ]);
-        expect(ComposerSendState.derive(last)).toEqual({
+        expect(derive(last)).toEqual({
             canResumeWithoutInput: true,
             lastMessageIsPlainUserText: false,
         });
@@ -80,7 +98,7 @@ describe('composer-send-state 薄推导', () => {
 
     it('末条为 assistant：不可空续跑（等回复中），末条非纯文本', () => {
         const last = message('m1', 'assistant');
-        expect(ComposerSendState.derive(last)).toEqual({
+        expect(derive(last)).toEqual({
             canResumeWithoutInput: false,
             lastMessageIsPlainUserText: false,
         });

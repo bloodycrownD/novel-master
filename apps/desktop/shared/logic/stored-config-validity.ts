@@ -1,40 +1,43 @@
 /**
- * Desktop renderer 对 core 存储配置有效性纯零件（@novel-master/core/common 的
- * StoredConfigLabels / STORED_CONFIG_LABELS / AGENT_LIST_LABELS）的具名薄再导出。
- * 禁止 `export *`。
+ * 存储 agent 配置失效文案的翻译壳（§一表 3/4）。
  *
- * **禁止**再导出 `assess*Wire` / `resolveAgentDefinitionFromStorage`
- *（Steps 11–12 改走 IPC assessed DTO）。
- *
- * core 侧 label 值已是 descriptor（G3.1）：本层经 `coreT` 翻译成 string 再导出，
- * renderer 消费点零改动（UI 拿 string，行为不变）。
+ * descriptor 数据源已收核心（`AgentRegistryService.storedConfigLabels`）：renderer
+ * 在装载智能体清单 / 编辑器时经 IPC 端点取回 descriptor 数据包，由本层 `coreT`
+ * 翻译进缓存（局部异步化定案）；同步渲染读缓存，行为面不变。
+ * `DefaultAgentDefinition` 转出已撤——默认模板改走 `defaultDefinition` IPC 端点。
  */
 
-import { StoredConfigLabels, STORED_CONFIG_LABELS as CORE_STORED_CONFIG_LABELS, AGENT_LIST_LABELS as CORE_AGENT_LIST_LABELS, DefaultAgentDefinition } from "@novel-master/core/common";
 import { coreT } from "./core-i18n.js";
+import type { StoredConfigLabelsDto } from "../ipc-types.js";
 
-export type { StoredConfigHealth } from "@novel-master/core/service/agent";
+const labelCache: { current: StoredConfigLabelsDto | null } = { current: null };
 
-export const STORED_CONFIG_LABELS = {
-    invalidTitle: coreT(CORE_STORED_CONFIG_LABELS.invalidTitle),
-    reasonOutdatedVersion: coreT(CORE_STORED_CONFIG_LABELS.reasonOutdatedVersion),
-    reasonRemovedFeature: coreT(CORE_STORED_CONFIG_LABELS.reasonRemovedFeature),
-    reasonBrokenWire: coreT(CORE_STORED_CONFIG_LABELS.reasonBrokenWire),
-    eventsRestoreAndSave: coreT(CORE_STORED_CONFIG_LABELS.eventsRestoreAndSave),
-    eventsClearAndSave: coreT(CORE_STORED_CONFIG_LABELS.eventsClearAndSave),
-    agentDelete: coreT(CORE_STORED_CONFIG_LABELS.agentDelete),
-    agentOverwriteDefault: coreT(CORE_STORED_CONFIG_LABELS.agentOverwriteDefault),
-    agentBack: coreT(CORE_STORED_CONFIG_LABELS.agentBack),
-} as const;
+/** 装载期一次：IPC 取回的 descriptor 数据包喂进缓存；同步翻译读这份缓存。 */
+export function primeStoredConfigLabels(dto: StoredConfigLabelsDto): void {
+    labelCache.current = dto;
+}
 
-export const AGENT_LIST_LABELS = {
-    needsRepair: coreT(CORE_AGENT_LIST_LABELS.needsRepair),
-    maxSteps: (n: number): string => coreT(CORE_AGENT_LIST_LABELS.maxSteps(n)),
-    configInvalid: coreT(CORE_AGENT_LIST_LABELS.configInvalid),
-} as const;
+function mustLabels(): StoredConfigLabelsDto {
+    if (labelCache.current == null) {
+        // nm-throw: keep — prime 前被读到属装配遗漏（翻译数据没装载就渲染），唯一出路是立刻抛错暴露时序缺陷；不设静默缺省兜底。
+        throw new Error("stored-config labels 未装载：先经 ipcAgentRegistryStoredConfigLabels 取 descriptor 并 primeStoredConfigLabels");
+    }
+    return labelCache.current;
+}
 
-export { DefaultAgentDefinition };
+/** 失效面板与操作按钮文案（AgentEditorView 失效面板消费的四键）。 */
+export function storedConfigLabelsI18n(): { invalidTitle: string; agentBack: string; agentOverwriteDefault: string; agentDelete: string; configInvalid: string } {
+    const labels = mustLabels();
+    return {
+        invalidTitle: coreT(labels.invalidTitle),
+        agentBack: coreT(labels.agentBack),
+        agentOverwriteDefault: coreT(labels.agentOverwriteDefault),
+        agentDelete: coreT(labels.agentDelete),
+        configInvalid: coreT(labels.configInvalid),
+    };
+}
 
-export function storedConfigInvalidReason(code: Parameters<typeof StoredConfigLabels.invalidReason>[0]): string {
-    return coreT(StoredConfigLabels.invalidReason(code));
+/** 失效原因 → 用户可读说明（AgentEditorView 失效面板与 SettingsViews 列表行共用）。 */
+export function storedConfigInvalidReason(code: keyof StoredConfigLabelsDto["invalidReason"]): string {
+    return coreT(mustLabels().invalidReason[code]);
 }

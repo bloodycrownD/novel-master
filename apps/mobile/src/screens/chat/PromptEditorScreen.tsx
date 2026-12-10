@@ -28,11 +28,10 @@ import {useRoute, type RouteProp} from '@react-navigation/native';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useStackOverrideSetter} from '@/components/context/HeaderContext';
 import {CodeEditorWebView, type CodeEditorWebViewHandle} from '@/ui/webview-host/code-editor/CodeEditorWebView';
-import {composerAtPath} from '@novel-master/core/common';
 import {FileMarkdownPreview, type PreviewRenderKind} from '@/components/vfs/FileMarkdownPreview';
 import {EditorScreenShell} from '@/ui/editor-shell/EditorScreenShell';
 import {promptEditorOnSavedSlot, type PromptEditorOnSaved} from '@/lib/hooks/prompt/prompt-editor-callback';
-import {ChatParts} from '@/lib/logic/chat/composer-at-path';
+import {Services} from '@/lib/service/registry';
 import {ComposerTokenInsert, type ComposerTokenInsertion} from '@/lib/logic/chat/composer-token-insert';
 import {TokenRanges} from '@/lib/logic/chat/token-ranges';
 import type {ComposerDraftTokenRange} from '@novel-master/core/model/chat';
@@ -108,8 +107,8 @@ export function PromptEditorScreen() {
    * 未就绪时静默降级，旧调用方缺参同理）。 */
     const canOpenPicker = isComposer && projectId != null && sessionId != null && status === 'ready';
     /** 活跃的 `@`/`$` 半截查询：Picker 确认时从查询起点替换到光标（不残留半截）。 */
-    const activeAt = canOpenPicker ? composerAtPath.detectQuery(draft, cursor) : null;
-    const activeSkill = canOpenPicker ? composerAtPath.detectQuery(draft, cursor, '$') : null;
+    const activeAt = canOpenPicker ? Services.get('chat').detectQuery(draft, cursor) : null;
+    const activeSkill = canOpenPicker ? Services.get('chat').detectQuery(draft, cursor, '$') : null;
 
     /**
    * 全屏侧的确认胶囊区间：进入全屏时路由带入的草稿 `tokenRanges`（ChatTabScreen

@@ -7,7 +7,7 @@
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { SqliteKkvRepository } from "@/internal/domain/repo/kkv/impl/sqlite-kkv.repository.js";
 import { DefaultKkvService } from "@/api/service/kkv/impl/kkv.service.js";
-import type { KkvService } from "@/internal/domain/model/kkv/kkv.js";
+import type { KkvService } from "@/api/model/kkv/kkv.js";
 
 /**
  * Creates a {@link KkvService} backed by SQLite `kkv_entry` storage.

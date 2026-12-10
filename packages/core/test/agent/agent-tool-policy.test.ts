@@ -130,8 +130,10 @@ describe("agent tool policy", () => {
         assert.ok(error.message.includes("edit"));
     });
 
-    it("AgentDefinitionValidator.validate runs tool policy when names provided", async () => {
-        const result = await AgentDefinitionValidator.validate({ ...BASE_DEF, tools: { allow: ["vfs.nope"] } }, { registeredToolNames: vfsRegistryNames() });
+    it("AgentDefinitionValidator.validate runs tool policy against the internal builtin probe list", async () => {
+        // §一表 5 定案：registeredToolNames 参数内化删除，校验器内部自算同一份内置探针名单；
+        // 断言不变（未知工具名仍被 AGENT_INVALID_TOOL_POLICY 拒绝）。
+        const result = await AgentDefinitionValidator.validate({ ...BASE_DEF, tools: { allow: ["vfs.nope"] } });
         expectPolicyError(result);
     });
 

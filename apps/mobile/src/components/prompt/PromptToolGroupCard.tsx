@@ -20,7 +20,7 @@
 import React, {useCallback, useMemo} from 'react';
 import {Pressable, Text, View} from 'react-native';
 import type {PromptToolGroupCardData} from '@novel-master/core/model/prompt';
-import {PromptService} from '@novel-master/core/service/prompt';
+import {Services} from '@/lib/service/registry';
 import {useOpenPromptDetail} from './PromptTurnCard';
 import {promptToolGroupCardStyles} from '@/styles/components/prompt/prompt-tool-group-card.styles';
 import {coreT} from '@/lib/utils/i18n/core';
@@ -49,7 +49,8 @@ type Props = {
 export function PromptToolGroupCard({card, turnId, expanded, onToggle}: Props) {
     const openDetail = useOpenPromptDetail();
     // 解析+收缩是纯函数重活（大 JSON 实测 ~90ms 量级），memo 住防展开态重渲染重跑。
-    const usePreviewJson = useMemo(() => PromptService.formatToolUsePreviewJson(card.inputJson), [card.inputJson]);
+    // 格子预览收进核心 PromptService，经 promptPreview 服务行触达（界面不直引 core 服务）。
+    const usePreviewJson = useMemo(() => Services.get('promptPreview').formatToolUsePreviewJson(card.inputJson), [card.inputJson]);
 
     const handleToggle = useCallback(() => {
         onToggle(card.id);

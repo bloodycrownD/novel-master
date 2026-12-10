@@ -72,6 +72,22 @@ function createHarness(options?: {readonly settledGraceMs?: number}) {
     const eventBus = new SimpleEventBus();
     const db = new Map<string, ChatMessageData[]>();
     const messages = makeMessageStore(db);
+    // runRepo（R14 core run 生命周期通道）：本套件无持久层与在途 run 断言，
+    // 给空转桩——受理门禁常开、run 态读写/水合/收尾 no-op。
+    const runRepo = {
+        canAcceptRun: () => true,
+        isRunActive: () => false,
+        markRunStarted: () => undefined,
+        recordRunState: () => undefined,
+        writeThroughRunState: () => undefined,
+        flushRunState: () => undefined,
+        forgetRunState: () => undefined,
+        acceptRun: () => undefined,
+        settleRunState: () => undefined,
+        abortRun: () => false,
+        hydrateRunStates: async () => ({interruptedRows: [], settledRows: []}),
+        writeSessionFinalRate: () => undefined,
+    };
     const manager = new SessionStreamUnitManager({
                 eventBus,
         abortRegistry: {
@@ -86,6 +102,7 @@ function createHarness(options?: {readonly settledGraceMs?: number}) {
         notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
         runAgentTurn: (() => new Promise(() => undefined)) as never,
         settledGraceMs: options?.settledGraceMs,
+        runRepo: runRepo as never,
         yieldQuantum: async () => undefined,
     });
     manager.markHydrated();

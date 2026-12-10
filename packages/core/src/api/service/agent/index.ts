@@ -4,10 +4,11 @@
  *
  * 已归位撤出：Validator / YamlCodec / AgentTools / AgentRunShared /
  * Resolver / Tracker（§4-11~16，经 agentRulesService / agentActivityService
- * 转调）；AGENT_RUN_RESOLVE_KEYS 随 §4-14 端口同居转出。存储配置有效性服务
- * （§4-33 H1）已整体撤出——纯零件改 `@novel-master/core/common` 直接导出
- * （AgentDefinitionWire / DefaultAgentDefinition / StoredConfigLabels /
- * STORED_CONFIG_LABELS / AGENT_LIST_LABELS），wire 健康类型随本出口转出。
+ * 转调）；AGENT_RUN_RESOLVE_KEYS 真源下沉 manager 层（R16），本出口同居转出。
+ * R1 编排成员（createBlank / exportYaml / importYaml / pickerRows）与
+ * assessStoredConfig / storedConfigLabels / defaultDefinition / validatePromptLayout /
+ * resolveSessionAgentMeta 落 AgentRegistryService 端口（实现宿主 AgentRegistryManager），
+ * 两端各写的编排与 `@novel-master/core/common` 五件直接导出随本轮收回核心。
  *
  * @module api/service/agent
  */
@@ -20,6 +21,10 @@ export type {
 export type { AgentRulesService, AgentActivityService } from "./port/agent-parts.port.js";
 export { AGENT_RUN_RESOLVE_KEYS } from "./port/agent-parts.port.js";
 export type { StoredConfigInvalidCode, StoredConfigHealth } from "@/internal/domain/component/agent/stored-config-validity/types.js";
+export type { AgentPickerRow } from "@/api/model/agent/picker-rows.js";
+export type { SessionAgentMeta } from "@/api/model/agent/session-agent-meta.js";
+export type { StoredConfigAssessment } from "@/api/model/agent/stored-config-assessment.js";
+export type { StoredConfigLabelDescriptors } from "@/api/model/agent/stored-config-labels.js";
 export type { AgentTurnScope, AgentTurnDeps, AgentTurnService, RunAgentTurnOptions } from "./port/agent-turn.port.js";
 export { DefaultAgentRunLifecycleService } from "./impl/agent-run-lifecycle.service.js";
 export { agentRulesService, agentActivityService } from "./impl/agent-parts.service.js";

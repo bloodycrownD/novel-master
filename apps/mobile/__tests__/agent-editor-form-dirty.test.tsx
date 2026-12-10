@@ -11,7 +11,6 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/common';
-import {StoredConfigLabels, STORED_CONFIG_LABELS, AGENT_LIST_LABELS, DefaultAgentDefinition} from '@novel-master/core/common';
 import {UiHost} from './helpers/ui-test-utils';
 
 
@@ -42,8 +41,10 @@ const mockRuntime = {
     },
     providers: {list: jest.fn().mockResolvedValue(Result.ok([]))},
     providerModels: {
-        savedList: jest.fn().mockResolvedValue([]),
-        getSavedById: jest.fn().mockResolvedValue(null),
+        // 模型行拼装（仅启用 + 同名查重 + label + 排序）已进核心 modelPickerRows（R19）：
+        // 替身直接给拼好的行（rows=空即无可选模型）。
+        modelPickerRows: jest.fn().mockResolvedValue(Result.ok({rows: []})),
+        getSavedById: jest.fn().mockResolvedValue(Result.ok(null)),
     },
     state: {getCurrentModelId: jest.fn().mockResolvedValue(null)},
 };
@@ -57,12 +58,26 @@ const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 // 固定引用：hook 的 useCallback 以 agents 对象为依赖，get() 每次返回新对象会无限重跑加载。
-const mockAgents = {registry: mockRuntime.agentRegistry, state: mockRuntime.state, providers: mockRuntime.providers, providerModels: mockRuntime.providerModels, exportYaml: jest.fn(), importYaml: jest.fn()};
+// assessStoredConfig 委托核心真源（AgentDefinitionWire，经 shim 直连）——表单链要拿
+// 解码后的完整定义（动态块内容进全屏编辑初始文本），共享同向甄别桩给的是空 prompts。
+const mockAgents = {
+    registry: mockRuntime.agentRegistry,
+    state: mockRuntime.state,
+    providers: mockRuntime.providers,
+    providerModels: mockRuntime.providerModels,
+    exportYaml: jest.fn(),
+    importYaml: jest.fn(),
+    assessStoredConfig: (raw: unknown) => AgentDefinitionWire.resolveFromStorage(raw),
+    storedConfigLabels: fakeStoredConfigLabels,
+    validatePromptLayout: (layout: Parameters<typeof AgentPromptLayoutValidate.validate>[0]) => AgentPromptLayoutValidate.validate(layout),
+};
 
 // 树内组件已切 registry 取件（spec §10.4）：Services.get 接 fake-services 槽，各 describe 的 beforeEach 里 fakeServices('agents', …) 填替身。
 jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
+import {fakeStoredConfigLabels} from '../test-utils/agents-fakes';
+import {AgentDefinitionWire, AgentPromptLayoutValidate} from '../test-utils/core-shim';
 
 const mockRouteParams: {agentId?: string; title?: string; initialText?: string} = {agentId: 'agent-a'};
 
@@ -155,6 +170,8 @@ describe('AgentEditor dirty 链路（T-AD1）', () => {
         jest.clearAllMocks();
         resetFakeServices();
         fakeServices('agents', mockAgents);
+        // 表单模型行经 Services.get('providers').providerModels 装载（loadAllSavedModels）。
+        fakeServices('providers', {providerModels: mockRuntime.providerModels});
         mockEditorProps.length = 0;
         mockRouteParams.agentId = 'agent-a';
         mockRouteParams.title = undefined;
@@ -264,6 +281,8 @@ describe('AgentEditor general 真实文件（哨兵分支退役，变更点 38�
         jest.clearAllMocks();
         resetFakeServices();
         fakeServices('agents', mockAgents);
+        // 表单模型行经 Services.get('providers').providerModels 装载（loadAllSavedModels）。
+        fakeServices('providers', {providerModels: mockRuntime.providerModels});
         mockRouteParams.agentId = 'general';
         // 清空模块级回调残留（回调不走路由参数，改由 openPromptEditor 写入）。
         promptEditorOnSavedSlot.take();

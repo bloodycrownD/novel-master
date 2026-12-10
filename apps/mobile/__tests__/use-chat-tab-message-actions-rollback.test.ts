@@ -11,10 +11,12 @@ import {Result} from '@novel-master/core/common';
 import {ChatComposerDraft} from '../src/lib/logic/chat/composer-draft';
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
 import {fakeServices} from '../test-utils/fake-services';
-import {createSessionsApi} from '@/lib/service/chat/impl/sessions-api.service';
+import {SessionsApi} from '@/lib/service/chat/impl/sessions-api.service';
 import {ProjectComposerStatusService} from '@/lib/service/projects/impl/project-composer-status.service';
+import {ChatRepository} from '@/lib/repository/chat/impl/chat.repository';
+import {DefaultChatService} from '@/lib/service/chat/impl/chat.service';
 
-const mockRollbackToMessage = jest.fn();
+const mockRollbackWithDraft = jest.fn();
 const mockReloadMessages = jest.fn();
 const mockSetDraftRestoreToken = jest.fn();
 const mockShowToast = jest.fn();
@@ -37,16 +39,22 @@ const mockSessions = {
     setComposerDraftJson: jest.fn(async () => Result.ok(true)),
 };
 
-// messageRollback 槽给字面量替身（rollback 断言落它，失败分流三查询本组用例不触）；
-// chatSessionsApi 槽用真工厂 + 字面量假 deps（writeComposerState 走真 ChatComposerDraft
+// messageRollback 槽给字面量替身（R20 后 hook 只在回滚失败分流时触三查询；rollback
+// 本体已迁核心 rollbackWithDraft，改经 sessionFs 槽断言调用契约——sessionFs 是
+// SessionFsServiceFactory 装配的会话文件域服务行）；
+// chat 槽用真装配（isUndoSendEligible/editableText/descriptor/applyTextEdit 逐字转调
+// 核心单例，判定与文案规则本体由核心测试锁）；
+// chatSessionsApi 槽用真类 + 字面量假 deps（writeComposerState 走真 ChatComposerDraft
 // 链，缓存与落库断言不弱化）；projectComposerStatus 槽放真服务（零依赖纯函数：状态条
-// replace 与 forSession 的 chip 投影直接吃 annotate store，弱化成 no-op 假件会丢
-// rewind 清 chip 行为）。
-// 批注草稿经登记表取件（Services.get('annotateDraft')，行体即同一静态单例）：槽给真单例（spec §10.1）。
-fakeServices('annotateDraft', require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService);
-fakeServices('messageRollback', {rollback: mockRollbackToMessage, isRevisionBackfillRequired: () => false, readRevisionBackfillMissingPaths: () => [], isVfsDegradable: () => false});
-fakeServices('chatSessionsApi', createSessionsApi({sessions: mockSessions as never, state: {} as never, agentRegistry: {} as never, coreProviders: {} as never, providerModels: {} as never}));
-fakeServices('projectComposerStatus', ProjectComposerStatusService);
+// replace 与 forSession 的 chip 投影直接吃 annotate store）。
+// 批注草稿经登记表取件（Services.get('annotateDraft')）：impl 改类（§五 5.5），槽给真类
+// 实例（annotateDraftRepo = 核心静态单例，registry 行同款装配）（spec §10.1）。
+fakeServices('annotateDraft', new (require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService)({annotateDraftRepo: annotateDraftService}));
+fakeServices('messageRollback', {isRevisionBackfillRequired: () => false, readRevisionBackfillMissingPaths: () => [], isVfsDegradable: () => false});
+fakeServices('sessionFs', {rollbackWithDraft: mockRollbackWithDraft});
+fakeServices('chat', new DefaultChatService({chatRepo: new ChatRepository({agentRegistry: {} as never})}));
+fakeServices('chatSessionsApi', new SessionsApi({sessions: mockSessions as never, state: {} as never, agentRegistry: {} as never, coreProviders: {} as never, providerModels: {} as never}));
+fakeServices('projectComposerStatus', new ProjectComposerStatusService({annotateDraftRepo: annotateDraftService}));
 
 // 确认弹窗桥替身：自动按「回滚」（确认位）收场，对齐旧 Alert mock 自动点按钮的打法。
 const mockAppConfirm = jest.fn();
@@ -119,7 +127,7 @@ describe('useChatTabMessageActions rollback', () => {
         jest.clearAllMocks();
         mockAppConfirm.mockResolvedValue('confirm');
         annotateDraftService.resetForTests();
-        mockRollbackToMessage.mockResolvedValue({ok: true, value: undefined});
+        mockRollbackWithDraft.mockResolvedValue({ok: true, value: undefined});
         mockReloadMessages.mockResolvedValue([]);
         mockSetDraftRestoreToken.mockImplementation(
             (updater: number | ((t: number) => number)) => {
@@ -179,7 +187,11 @@ describe('useChatTabMessageActions rollback', () => {
             await Promise.resolve();
         });
 
-        expect(mockRollbackToMessage).toHaveBeenCalled();
+        // R20：回滚与锚点角色草稿处理合并进核心 rollbackWithDraft；端上断言调用契约
+        // （mode 词汇换算：UI undo_send → 核心 undo-send）与投影恢复。
+        expect(mockRollbackWithDraft).toHaveBeenCalledWith(
+            expect.objectContaining({projectId: 'p1', sessionId: 's1', messageId: 'm-user', mode: 'undo-send'}),
+        );
         expect(ChatComposerDraft.readState('s1').text).toBe(anchorText);
         expect(ChatComposerDraft.readState('s1').text).toContain('@/a.md');
         const draftAttachments = ChatComposerDraft.readState('s1').attachments ?? [];
@@ -232,7 +244,7 @@ describe('useChatTabMessageActions rollback', () => {
             await Promise.resolve();
         });
 
-        expect(mockRollbackToMessage).toHaveBeenCalled();
+        expect(mockRollbackWithDraft).toHaveBeenCalled();
         expect(mockRefreshChatTokenLabel).toHaveBeenCalled();
     });
 
@@ -332,7 +344,10 @@ describe('useChatTabMessageActions rollback', () => {
             await Promise.resolve();
         });
 
-        expect(mockRollbackToMessage).toHaveBeenCalled();
+        // R20：assistant 锚点 → rewind 角色逐字进核心（草稿清空在核心内完成）。
+        expect(mockRollbackWithDraft).toHaveBeenCalledWith(
+            expect.objectContaining({projectId: 'p1', sessionId: 's1', messageId: 'm-asst', mode: 'rewind'}),
+        );
         expect(ChatComposerDraft.readState('s1').text).toBe('unchanged');
         expect(mockSetDraftRestoreToken).not.toHaveBeenCalled();
     });
@@ -359,34 +374,23 @@ describe('useChatTabMessageActions rollback', () => {
             await Promise.resolve();
         });
 
-        expect(mockRollbackToMessage).toHaveBeenCalled();
+        // R20 断言对象搬家：undo_send 的「锚点附件 decode → add 恢复草稿」收进核心
+        // rollbackWithDraft（undo-send 分支），恢复规则断言随迁核心测试；端上保留
+        // 调用契约（mode 换算）、hook 不动 store（未发送草稿保留）与正文投影断言。
+        expect(mockRollbackWithDraft).toHaveBeenCalledWith(
+            expect.objectContaining({projectId: 'p1', sessionId: 's1', messageId: 'm-user', mode: 'undo-send'}),
+        );
         expect(ChatComposerDraft.readState('s1').text).toBe('请看批注');
         const drafts = annotateDraftService.list('s1');
-        expect(drafts).toHaveLength(2);
         expect(
             drafts.some(d => d.id === 'unsent-keep' && d.path === '/keep.md'),
         ).toBe(true);
-        const restored = drafts.find(d => d.path === '/chapter/a.md');
-        expect(restored).toMatchObject({
-            path: '/chapter/a.md',
-            originalText: '选中原文',
-            userAnnotation: '请改短',
-        });
-        expect(restored?.id).not.toBe('sent-ann');
         const chips = annotateDraftService.chips('s1');
-        expect(
-            chips.some(c => c.path === '/chapter/a.md' && c.action === 'annotate'),
-        ).toBe(true);
         expect(
             chips.some(c => c.path === '/keep.md' && c.action === 'annotate'),
         ).toBe(true);
         const draftAttachments = ChatComposerDraft.readState('s1').attachments ?? [];
         expect(draftAttachments.some(a => a.source === 'attach')).toBe(false);
-        expect(
-            draftAttachments.some(
-                a => a.action === 'annotate' && a.path === '/chapter/a.md',
-            ),
-        ).toBe(true);
     });
 
     it('T-UD2: undo_send 无 annotate → store 不新增；正文恢复；attachments 仍 []', async () => {
@@ -408,6 +412,12 @@ describe('useChatTabMessageActions rollback', () => {
             await Promise.resolve();
         });
 
+        // R20 断言对象搬家：「无 annotate 附件 → store 不新增」的判定收进核心
+        // rollbackWithDraft（undo-send 分支只 add 合法解析项）；端上锁调用契约、
+        // 正文恢复与 hook 不写 store。
+        expect(mockRollbackWithDraft).toHaveBeenCalledWith(
+            expect.objectContaining({projectId: 'p1', sessionId: 's1', messageId: 'm-user', mode: 'undo-send'}),
+        );
         expect(ChatComposerDraft.readState('s1').text).toBe('仅正文 @/a.md');
         expect(annotateDraftService.list('s1')).toEqual([]);
         expect(annotateDraftService.chips('s1')).toEqual([]);
@@ -439,6 +449,11 @@ describe('useChatTabMessageActions rollback', () => {
             await Promise.resolve();
         });
 
+        // R20 断言对象搬家：伪 path 附件的防御过滤收进核心 rollbackWithDraft 的
+        // 附件恢复读取（annotate hydrator）；端上锁调用契约、正文恢复与 hook 不写 store。
+        expect(mockRollbackWithDraft).toHaveBeenCalledWith(
+            expect.objectContaining({projectId: 'p1', sessionId: 's1', messageId: 'm-user', mode: 'undo-send'}),
+        );
         expect(ChatComposerDraft.readState('s1').text).toBe('消息批注 Undo');
         expect(annotateDraftService.list('s1')).toEqual([]);
         expect(annotateDraftService.chips('s1')).toEqual([]);
@@ -465,7 +480,9 @@ describe('useChatTabMessageActions rollback', () => {
             await Promise.resolve();
         });
 
-        expect(mockRollbackToMessage).toHaveBeenCalled();
+        expect(mockRollbackWithDraft).toHaveBeenCalledWith(
+            expect.objectContaining({mode: 'undo-send'}),
+        );
         expect(ChatComposerDraft.readState('s1').text).toBe('请看手改');
         const draftAttachments = ChatComposerDraft.readState('s1').attachments ?? [];
         expect(draftAttachments.some(a => a.source === 'attach')).toBe(false);
@@ -499,7 +516,10 @@ describe('useChatTabMessageActions rollback', () => {
             await Promise.resolve();
         });
 
-        expect(mockRollbackToMessage).toHaveBeenCalled();
+        // R20：rewind 角色进核心（不映回消息手改附件的恢复语义随锚点角色由核心保证）。
+        expect(mockRollbackWithDraft).toHaveBeenCalledWith(
+            expect.objectContaining({messageId: 'm-asst', mode: 'rewind'}),
+        );
         expect(mockSetDraftRestoreToken).not.toHaveBeenCalled();
     });
 
@@ -526,13 +546,13 @@ describe('useChatTabMessageActions rollback', () => {
             await Promise.resolve();
         });
 
-        expect(mockRollbackToMessage).toHaveBeenCalled();
-        const draftAttachments = ChatComposerDraft.readState('s1').attachments ?? [];
-        expect(
-            draftAttachments.some(
-                a => a.source === 'user_ops' && a.action !== 'annotate',
-            ),
-        ).toBe(false);
+        // R20 断言对象搬家：rewind 的草稿清空（含预置 user_ops chip 的清除）收进核心
+        // rollbackWithDraft（rewind 分支），清除断言随迁核心测试；端上锁 rewind 角色
+        // 调用契约与「hook 不写投影」（正文 draft 原样）。
+        expect(mockRollbackWithDraft).toHaveBeenCalledWith(
+            expect.objectContaining({messageId: 'm-asst', mode: 'rewind'}),
+        );
+        expect(ChatComposerDraft.readState('s1').text).toBe('draft');
     });
 
     it('B1-8-MA5: undo_send 历史非法附件行 → 部分保留；批注仍可反投影', async () => {
@@ -575,22 +595,13 @@ describe('useChatTabMessageActions rollback', () => {
             await Promise.resolve();
         });
 
-        expect(mockRollbackToMessage).toHaveBeenCalled();
-        expect(ChatComposerDraft.readState('s1').text).toBe('请看历史批注');
-        // 批注草稿确实从存活的那条附件反投影回来了（旧口径下这里是 []）。
-        const restored = annotateDraftService.list('s1').find(
-            d => d.path === '/chapter/a.md',
+        expect(mockRollbackWithDraft).toHaveBeenCalledWith(
+            expect.objectContaining({projectId: 'p1', sessionId: 's1', messageId: 'm-user', mode: 'undo-send'}),
         );
-        expect(restored).toMatchObject({
-            path: '/chapter/a.md',
-            originalText: '选中原文',
-            userAnnotation: '请改短',
-        });
-        expect(
-            annotateDraftService.chips('s1').some(
-                c => c.path === '/chapter/a.md' && c.action === 'annotate',
-            ),
-        ).toBe(true);
+        expect(ChatComposerDraft.readState('s1').text).toBe('请看历史批注');
+        // R20 断言对象搬家：从存活附件反投影批注草稿收进核心 rollbackWithDraft
+        // （undo-send 分支），恢复断言随迁核心测试；端上保留锚点附件实参（核心在
+        // 事务前自取的同一份）经 hook 传入契约与正文投影。
         const draftAttachments = ChatComposerDraft.readState('s1').attachments ?? [];
         expect(
             draftAttachments.some(a => a.path === '/legacy.md'),

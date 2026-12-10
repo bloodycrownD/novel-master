@@ -257,7 +257,9 @@ export const Result = {
     /**
    * 把同步 throw 收编为 Result：任何抛出物（域错误、基础设施故障、字符串、
    * 裸对象）都包进 Err，本方法**从不重抛**。错误侧是 unknown，调用方在拿到
-   * Err 之后按需用域守卫收窄（`if (!r.ok && isVfsError(r.error))`）。
+   * Err 之后按需用域守卫收窄（域组合守卫如 isVfsError 住
+   * `internal/domain/component/common/error-domain-guards`，机制入口
+   * {@link ErrorGuards.inDomain} 在本目录）。
    */
     attempt<T>(fn: () => T): Result<T, unknown> {
         try {

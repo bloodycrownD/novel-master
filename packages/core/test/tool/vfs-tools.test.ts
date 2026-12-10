@@ -7,8 +7,11 @@ import {  FileTools  } from "../../src/internal/domain/manager/tool/vfs-tools.ma
 import {  MUTATING_FILE_TOOL_NAMES  } from "../../src/internal/domain/model/tool/file-tool-names.js";
 import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import {  WorkplaceServiceFactory  } from "../../src/api/factory/workplace/create-workplace-service.js";
-import {  SessionKkvServiceFactory  } from "../../src/api/factory/session-kkv/create-session-kkv-service.js";
+import {  WorkplaceManager  } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import { createSessionKkvService } from "../../src/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 
@@ -26,6 +29,20 @@ function toolCtx(
         projectId,
         sessionId,
     };
+}
+
+/**
+ * §5.4 拆两路后核心内部链不吃工厂产物：工厂门面没有 `listDirRules`，而
+ * write / mkdir 的补规则编排（overflow-sink）要它。按 chat-service-factory
+ * resolveToolCtx 的同一装配式直构管理器（smart provider 本组用例不触，缺省）。
+ */
+function createWorkplaceManager(conn: TdbcConnection, rootPath: string): WorkplaceManager {
+    return new WorkplaceManager({
+        conn,
+        rootPath,
+        vfs: new SqliteVfsEntryRepository(conn),
+        workplace: new SqliteWorkplaceRepository(conn),
+    });
 }
 
 describe("Builtin file tools V2 (unit)", () => {
@@ -796,8 +813,8 @@ describe("Builtin file tools V2 (integration)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const workplace = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
-        const sessionKkv = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const workplace = createWorkplaceManager(ctx.conn, root);
+        const sessionKkv = createSessionKkvService(ctx.conn);
 
         // 行长 1023B：页 1 的 50 行 + 分隔符恰好耗尽 50KB 预算
         //（50×1023+50=51200，末行 remaining=0 整行丢弃而非部分截断），
@@ -906,7 +923,7 @@ describe("Builtin file tools V2 (integration)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const workplace = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
+        const workplace = createWorkplaceManager(ctx.conn, root);
 
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
@@ -937,7 +954,7 @@ describe("Builtin file tools V2 (integration)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const workplace = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
+        const workplace = createWorkplaceManager(ctx.conn, root);
 
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
@@ -982,7 +999,7 @@ describe("Builtin file tools V2 (integration)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const realWorkplace = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
+        const realWorkplace = createWorkplaceManager(ctx.conn, root);
         // 规则存储整体抛错：write/mkdir 仍应成功且文件/目录落盘
         const brokenWorkplace: BuiltinToolContext["workplace"] = {
             getDirRule: async () => {

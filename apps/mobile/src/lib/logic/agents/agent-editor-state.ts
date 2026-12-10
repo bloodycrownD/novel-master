@@ -1,7 +1,7 @@
 import type { AgentDefinition } from "@novel-master/core/model/agent";
 import type { DynamicPromptBlock, PersistPromptBlock, PersistTextPromptBlock } from "@novel-master/core/model/prompt";
 import {AgentPromptLayout, DEFAULT_SKILLS_INDEX_PREFIX, DEFAULT_WORKPLACE_ASSISTANT_TEXT} from "@novel-master/core/model/prompt";
-import {AgentPromptLayoutValidate} from "@novel-master/core/common";
+import type {AgentRegistryService} from "@novel-master/core/service/agent";
 import { ErrorMessage } from "@novel-master/core/common";
 import { SavedModelIdFormat } from "@novel-master/core/model/provider";
 import { coreT } from "@/lib/utils/i18n/core";
@@ -285,7 +285,8 @@ export const AgentEditorState = {
     },
 
     // nm-style: keep-public — 表单→AgentDefinition 的整条校验状态机（W9 空文案门 / 布局校验 / UUID 格式 / 工具策略），单点调用但承载全部落库不变量。
-    buildAgentDefinitionFromForm: (input: AgentEditorFormInput): { ok: true; definition: AgentDefinition } | { ok: false; message: string } => {
+    // 布局校验器随 §一表 18 收核心（AgentRegistryService.validatePromptLayout），经首参注入（logic 层不调服务，调用方传 Services.get('agents').validatePromptLayout）。
+    buildAgentDefinitionFromForm: (validatePromptLayout: AgentRegistryService['validatePromptLayout'], input: AgentEditorFormInput): { ok: true; definition: AgentDefinition } | { ok: false; message: string } => {
         if (!input.name.trim()) {
             return { ok: false, message: coreT({ key: "ui.agent.name_required" }) };
         }
@@ -300,7 +301,7 @@ export const AgentEditorState = {
             return { ok: false, message: coreT({ key: "ui.agent.prompt_block_min" }) };
         }
         const layout = AgentEditorState.layoutFromFormInput(input);
-        const validated = AgentPromptLayoutValidate.validate(layout);
+        const validated = validatePromptLayout(layout);
         if (!validated.ok) {
             // AppError 在 descriptor 模式下 message 是英文 desc；toast 给用户前在边界解析回中文。
             const layoutError = ErrorMessage.userOf(validated.error);

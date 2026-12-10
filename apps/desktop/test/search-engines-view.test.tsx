@@ -26,6 +26,7 @@ import type { ReactElement } from "react";
 import { IPC_CHANNELS, type SearchConfigDto } from "@shared/ipc-types";
 import type { CustomEngineDef } from "@shared/logic/search-engines";
 import type { SettingsNavHandle, SettingsViewId } from "@/features/settings/settings-nav";
+import { SearchParts } from "@novel-master/core/service/search";
 
 register(new URL("./react-alias-hook.mjs", import.meta.url));
 register(new URL("./search-engines-ui-hook.mjs", import.meta.url));
@@ -118,6 +119,7 @@ const ALLOWED_CHANNELS = new Set<string>([
     IPC_CHANNELS.SEARCH_DELETE_CUSTOM_ENGINE,
     IPC_CHANNELS.SEARCH_UPDATE_PRESET_OVERRIDE,
     IPC_CHANNELS.SEARCH_RESET_PRESET_OVERRIDE,
+    IPC_CHANNELS.SEARCH_PARSE_CURL_IMPORT,
 ]);
 
 /** 按 channel 路由的 IPC 假实现。 */
@@ -129,6 +131,16 @@ function makeInvoke(config: SearchConfigDto, calls: InvokeCall[]): Invoke {
         }
         if (channel === IPC_CHANNELS.SEARCH_GET_CONFIG) {
             return Promise.resolve({ ok: true, data: config });
+        }
+        if (channel === IPC_CHANNELS.SEARCH_PARSE_CURL_IMPORT) {
+            // curl 导入解析已收 core 服务成员（§一表 19）：替身镜像 main handler
+            // 的 wire 形（一行转调 SearchParts.parseCurlImport，失败内联 data），
+            // 让 UI 测试吃到真解析结果（解析本体另有 core/tool/curl-import 锁）。
+            const parsed = SearchParts.parseCurlImport((payload as { text: string }).text);
+            if (parsed.ok) {
+                return Promise.resolve({ ok: true, data: { ok: true, draft: parsed.value } });
+            }
+            return Promise.resolve({ ok: true, data: { ok: false, error: parsed.error } });
         }
         return Promise.resolve({ ok: true, data: undefined });
     };

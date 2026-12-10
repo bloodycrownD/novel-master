@@ -14,7 +14,7 @@ import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/a
 import { AgentPromptLayout } from "@novel-master/core/model/prompt"
 import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
 import { WorkplaceDisplayAssembler } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
-import {  AgentDefinitionWire  } from "@/api/common/agent/assess-agent-definition-wire.js";
+import {  AgentDefinitionWire  } from "@/internal/domain/component/agent/stored-config-validity/assess-agent-definition-wire.js";
 import {  createMemorySessionKkv, mockWorkplaceService  } from "../helpers/prompt-layout-test-helpers.js";
 
 const fixedNow = new Date(2026, 4, 24, 9, 0, 0);

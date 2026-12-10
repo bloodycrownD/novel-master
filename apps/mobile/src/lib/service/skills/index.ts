@@ -4,4 +4,4 @@
  * `Services.get('skills')`（@/lib/service/registry）。
  */
 export type {SkillsService, SkillsServiceDeps} from './port/skills.port';
-export type {SkillWriteParams, SkillInfoChanges, SkillServiceHandle, VfsIoServiceHandle, ProjectServiceHandle} from './port/skills.port';
+export type {SkillInfoChanges, SkillServiceHandle, ProjectServiceHandle, SkillZipImportParams, SkillDocCreateParams} from './port/skills.port';

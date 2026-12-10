@@ -25,6 +25,14 @@ export interface SessionFsService {
    * 只给它一个窄切片 {@link MessageRollbackService}。
    */
     rollbackFilesToMessage(sessionId: string, projectId: string, messageId: string, options?: RollbackOptions): Promise<Result<void, AppError>>;
+
+    /**
+   * R20 回滚与批注草稿处理合并成员：核心在事务前自取锚点附件快照，回滚成功
+   * 后按 mode 处理草稿存储（rewind 清空该会话草稿；undo-send 不清空、把锚点
+   * 附件解析出的批注草稿加进去）；回滚失败时草稿一律不动。两端的界面投影
+   * 恢复（输入框正文、状态条刷新）留两端。
+   */
+    rollbackWithDraft(params: { sessionId: string; projectId: string; messageId: string; mode: "rewind" | "undo-send"; options?: RollbackOptions }): Promise<Result<void, AppError>>;
 }
 
 /**

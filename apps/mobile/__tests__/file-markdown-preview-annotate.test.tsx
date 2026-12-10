@@ -5,6 +5,7 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import { annotateDraftService } from '@novel-master/core/service/chat';
+import {AnnotateDraftService} from '@/lib/service/chat/impl/annotate-draft.service';
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {fakeServices} from '../test-utils/fake-services';
 
@@ -17,8 +18,10 @@ jest.mock('@/components/app/novel-master-context', () => ({
 jest.mock('@/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
-// 树内批注草稿改经登记表取件（Services.get('annotateDraft')，行体即同一静态单例）：槽给真单例（spec §10.1）。
-fakeServices('annotateDraft', require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService);
+// 树内批注草稿改经登记表取件（Services.get('annotateDraft')）：槽给真链路实例——
+// 壳已改 class（行体 new AnnotateDraftService({annotateDraftRepo})，repo 行 = core 静态单例），
+// 状态真源仍是 annotateDraftService（跨 runtime 换代保留，resetForTests 直达）。
+fakeServices('annotateDraft', new AnnotateDraftService({annotateDraftRepo: annotateDraftService}));
 fakeServices('vfsMarkdownPreview', {default: () => 'webview' as const, read: (...args: unknown[]) => mockReadEngine(...(args as []))});
 
 jest.mock('@react-navigation/native', () => ({
@@ -289,7 +292,7 @@ hello world hello
             originalText: 'alpha',
             userAnnotation: 'ok',
         });
-        ChatComposerDraft.refreshComposerAnnotateChips(sessionId);
+        ChatComposerDraft.refreshComposerAnnotateChips(sessionId, annotateDraftService);
 
         expect(annotateDraftService.chips(sessionId)).toHaveLength(1);
         expect(

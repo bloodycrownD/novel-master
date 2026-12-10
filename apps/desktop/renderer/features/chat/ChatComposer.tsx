@@ -10,6 +10,9 @@ import { handleMultilineSubmitKeyDown } from "@/utils/textarea-enter-shortcuts";
 import { Tooltip } from "@/components/ui/Tooltip";
 import {
     ipcAgentRun,
+    ipcMessagesComposerQuery,
+    ipcMessagesComposerReplace,
+    ipcMessagesSendIntent,
     ipcPreferencesGetLlmStream,
     ipcPromptAgentMeta,
     ipcSessionsProjectComposerStatus,
@@ -23,7 +26,7 @@ import { useShellNav } from "@/providers/ShellNavProvider";
 import { ComposerStatusChips } from "./AttachmentDraftChips";
 import { AtPathTypeahead } from "./AtPathTypeahead";
 import { ComposerAtPathInput } from "./ComposerAtPathInput";
-import { composerAtPath, type AtPathRef } from "./composer-at-path";
+import type { AtPathRef } from "./composer-at-path";
 import {
     annotateDraftService,
     unionComposerStatusWithAnnotate,
@@ -32,7 +35,7 @@ import {
     shouldClearComposerBodyAfterAgentStarted,
     shouldClearComposerBodyOnUserMessageAppended,
 } from "./composer-body-clear";
-import { ComposerSendPolicy, isNoModelLabel } from "./composer-send-intent";
+import { isNoModelLabel } from "./composer-send-intent";
 import { FileReferencePicker } from "./FileReferencePicker";
 import { SkillTypeahead } from "./SkillTypeahead";
 import { SkillPicker } from "@/features/skills/SkillPicker";
@@ -151,16 +154,33 @@ export function ChatComposer({
 
     useAutoResizeTextarea(textareaRef, value, 200);
 
-    const activeAt = useMemo(
-        () => composerAtPath.detectQuery(value, cursor),
-        [value, cursor],
-    );
-
+    // 光标处未完成的 `@…`/`$…` 查询：判定收进核心 ChatPartsService，经 composerQuery
+    // 端点异步取（IPC 失败按无查询处理，typeahead 不弹）。
+    const [activeAt, setActiveAt] = useState<{ readonly start: number; readonly query: string } | null>(null);
+    const [activeSkill, setActiveSkill] = useState<{ readonly start: number; readonly query: string } | null>(null);
+    useEffect(() => {
+        let cancelled = false;
+        void ipcMessagesComposerQuery({ text: value, cursor, trigger: "@" }).then((r) => {
+            if (!cancelled) {
+                setActiveAt(r.ok ? r.data : null);
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [value, cursor]);
     // `$技能名` 手输查询：与 `@` 共用参数化 trigger，空白边界天然互斥
-    const activeSkill = useMemo(
-        () => composerAtPath.detectQuery(value, cursor, "$"),
-        [value, cursor],
-    );
+    useEffect(() => {
+        let cancelled = false;
+        void ipcMessagesComposerQuery({ text: value, cursor, trigger: "$" }).then((r) => {
+            if (!cancelled) {
+                setActiveSkill(r.ok ? r.data : null);
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [value, cursor]);
 
     // `@` 引用列会话工作区（与提示词 workplace 区同一子树，决定 A 的面板口径）；
     // 根按业务编号经 IPC 取，不自拼 `/projects/{id}/…` 模板（vfs-path-interface §5.4）。
@@ -297,15 +317,20 @@ export function ChatComposer({
             if (activeAt == null) {
                 return;
             }
-            const next = composerAtPath.replaceToken(value, cursor, activeAt.start, token);
-            onChange(next.text);
-            requestAnimationFrame(() => {
-                const ta = textareaRef.current;
-                if (ta != null) {
-                    ta.focus();
-                    ta.setSelectionRange(next.cursor, next.cursor);
-                    setCursor(next.cursor);
+            // token 替换收进核心 ChatPartsService，经 composerReplace 端点异步取。
+            void ipcMessagesComposerReplace({ text: value, cursor, start: activeAt.start, token }).then((next) => {
+                if (!next.ok) {
+                    return;
                 }
+                onChange(next.data.text);
+                requestAnimationFrame(() => {
+                    const ta = textareaRef.current;
+                    if (ta != null) {
+                        ta.focus();
+                        ta.setSelectionRange(next.data.cursor, next.data.cursor);
+                        setCursor(next.data.cursor);
+                    }
+                });
             });
         },
         [activeAt, cursor, onChange, value],
@@ -317,15 +342,19 @@ export function ChatComposer({
             if (activeSkill == null) {
                 return;
             }
-            const next = composerAtPath.replaceToken(value, cursor, activeSkill.start, `$${name}`);
-            onChange(next.text);
-            requestAnimationFrame(() => {
-                const ta = textareaRef.current;
-                if (ta != null) {
-                    ta.focus();
-                    ta.setSelectionRange(next.cursor, next.cursor);
-                    setCursor(next.cursor);
+            void ipcMessagesComposerReplace({ text: value, cursor, start: activeSkill.start, token: `$${name}` }).then((next) => {
+                if (!next.ok) {
+                    return;
                 }
+                onChange(next.data.text);
+                requestAnimationFrame(() => {
+                    const ta = textareaRef.current;
+                    if (ta != null) {
+                        ta.focus();
+                        ta.setSelectionRange(next.data.cursor, next.data.cursor);
+                        setCursor(next.data.cursor);
+                    }
+                });
             });
         },
         [activeSkill, cursor, onChange, value],
@@ -407,15 +436,20 @@ export function ChatComposer({
             return;
         }
 
-        const intent = ComposerSendPolicy.evaluate({
+        // 发送门闩判定收进核心 ChatAttachmentScanService，经 sendIntent 端点取；
+        // 端点失败按不可发送处理（与门闩保守侧一致）。
+        const intentResult = await ipcMessagesSendIntent({
             text: value,
             canResumeWithoutInput,
             hasAnnotateDrafts: annotateDraftService.has(sessionId),
             hasModel,
             running,
         });
+        if (!intentResult.ok) {
+            return;
+        }
         const content = value.trim();
-        const { hasSendable, allowResumeWithoutInput } = intent;
+        const { hasSendable, allowResumeWithoutInput } = intentResult.data;
         if (!hasSendable && !allowResumeWithoutInput) {
             return;
         }
@@ -428,14 +462,26 @@ export function ChatComposer({
     };
 
     const inputDisabled = (!hasModel && !running) || lastMessageIsPlainUserText;
-    const sendIntent = ComposerSendPolicy.evaluate({
-        text: value,
-        canResumeWithoutInput,
-        hasAnnotateDrafts: annotateDraftService.has(sessionId),
-        hasModel,
-        running,
-    });
-    const sendDisabled = sendIntent.sendDisabled;
+    // 发送按钮禁用态：同上经 sendIntent 端点异步判定；首帧按可点渲染，
+    // 点击仍走 send() 的完整判定，不会漏拦。
+    const [sendDisabled, setSendDisabled] = useState(false);
+    useEffect(() => {
+        let cancelled = false;
+        void ipcMessagesSendIntent({
+            text: value,
+            canResumeWithoutInput,
+            hasAnnotateDrafts: annotateDraftService.has(sessionId),
+            hasModel,
+            running,
+        }).then((r) => {
+            if (!cancelled && r.ok) {
+                setSendDisabled(r.data.sendDisabled);
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [value, canResumeWithoutInput, hasModel, running, sessionId, attachments]);
 
     const inputPlaceholder = hasModel ? coreT({key: "ui.chat.placeholder_desktop"}) : coreT({key: "ui.chat.composer_disabled_hint"});
 

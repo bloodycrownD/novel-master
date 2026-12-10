@@ -21,7 +21,9 @@ describe('命名弹窗换 TextInputDialog（旧 VfsPromptModal 已退役）', ()
         expect(fmSrc).toContain('visible={fm.prompt != null}');
         expect(fmSrc).toContain('initialValue={fm.prompt?.defaultValue}');
         expect(fmSrc).toContain('validate={value =>');
-        expect(fmSrc).toContain('EntryNameValidator.validate(value)');
+        // 条目名校验改经 vfs 服务行单源（service-rules §一表 26：EntryNameValidator 收核心，
+        // 端上经 validateEntryName 窄口转调）——守卫仍钉「validate 内联走单源校验器」。
+        expect(fmSrc).toContain("Services.get('vfsApi').validateEntryName(value)");
         expect(fmSrc).toContain('testID="vfs-prompt"');
         // 旧组件零残留。
         expect(fmSrc).not.toContain('VfsPromptModal');

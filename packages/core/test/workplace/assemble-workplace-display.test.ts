@@ -2,7 +2,7 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  SessionKkvServiceFactory  } from "../../src/api/factory/session-kkv/create-session-kkv-service.js";
+import { createSessionKkvService } from "../../src/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
 import {  WorkplaceServiceFactory  } from "../../src/api/factory/workplace/create-workplace-service.js";
 import {  WorkplaceDisplayAssembler  } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
@@ -10,7 +10,7 @@ import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-sn
 import {  FileCache  } from "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 import {  FileTools  } from "../../src/internal/domain/manager/tool/vfs-tools.manager.js";
 import {  TextBlocks  } from "@/api/model/chat/text-blocks.js";
-import {  MessageBodyText  } from "@/api/common/chat/message-body-text.js";
+import {  MessageBodyText  } from "@/internal/domain/component/chat/message-body-text.js";
 import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -37,7 +37,7 @@ describe("assembleWorkplaceDisplay", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const sk = createSessionKkvService(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write(`${root}/a.md`, "hello");
         const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
@@ -61,7 +61,7 @@ describe("assembleWorkplaceDisplay", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const sk = createSessionKkvService(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write(`${root}/note.md`, "hello-world");
         await WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root}).setFileRule({ path: `${root}/note.md`, inclusionMode: "show" });
@@ -97,7 +97,7 @@ describe("assembleWorkplaceDisplay", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const sk = createSessionKkvService(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write(`${root}/note.md`, "revived");
         await WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root}).setFileRule({ path: `${root}/note.md`, inclusionMode: "show" });
@@ -122,7 +122,7 @@ describe("assembleWorkplaceDisplay", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const sk = createSessionKkvService(ctx.conn);
         const baseVfs = ctx.sessionVfs(project.id, session.id);
         await baseVfs.write(`${root}/once.md`, "body");
         await WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root}).setFileRule({ path: `${root}/once.md`, inclusionMode: "show" });
@@ -167,7 +167,7 @@ describe("assembleWorkplaceDisplay", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const sk = createSessionKkvService(ctx.conn);
         const baseVfs = ctx.sessionVfs(project.id, session.id);
         await baseVfs.write(`${root}/race.md`, "body");
         await WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root}).setFileRule({ path: `${root}/race.md`, inclusionMode: "show" });
@@ -198,7 +198,7 @@ describe("assembleWorkplaceDisplay", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const sk = createSessionKkvService(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
         const writeTool = FileTools.create().find((t) => t.name === "write");
         assert.ok(writeTool != null);
@@ -223,7 +223,7 @@ describe("assembleWorkplaceDisplay", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const sk = createSessionKkvService(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write(`${root}/e.md`, "alpha");
         await sk.set(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey("full", `${root}/e.md`), JSON.stringify({ body: "cached-before-edit", mtimeMs: 1 }));
@@ -248,7 +248,7 @@ describe("assembleWorkplaceDisplay", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const sk = createSessionKkvService(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write(`${root}/again.md`, "v1");
         await WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root}).setFileRule({ path: `${root}/again.md`, inclusionMode: "show" });
@@ -278,7 +278,7 @@ describe("assembleWorkplaceDisplay", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const sk = createSessionKkvService(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
         const cachedBody = JSON.stringify({ body: "keep-me", mtimeMs: 42 });
         const delKey = RuleSnapshotCodec.fileCacheKey("full", `${root}/del.md`);
@@ -312,7 +312,7 @@ describe("assembleWorkplaceDisplay", () => {
         const project = unwrap(await ctx.projects.create(`P-oversize-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const sk = createSessionKkvService(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write(`${root}/毒卡/巨型设定.md`, "poison-body");
         await vfs.write(`${root}/正常.md`, "hello-world");
@@ -364,7 +364,7 @@ describe("assembleWorkplaceDisplay", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const sk = createSessionKkvService(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write(`${root}/卷/第一章.md`, "正文一");
         await vfs.write(`${root}/卷/第二章.md`, "正文二");
@@ -405,7 +405,7 @@ describe("assembleWorkplaceDisplay S0 双读（prefixPaths / visiblePaths）", (
     const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
     const session = unwrap(await ctx.sessions.create(project.id));
     const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-    const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
+    const sk = createSessionKkvService(ctx.conn);
     const vfs = ctx.sessionVfs(project.id, session.id);
     await vfs.write(`${root}/a.md`, "hello");
     const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
@@ -425,7 +425,7 @@ describe("assembleWorkplaceDisplay S0 双读（prefixPaths / visiblePaths）", (
     const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
     const session = unwrap(await ctx.sessions.create(project.id));
     const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-    const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
+    const sk = createSessionKkvService(ctx.conn);
     const vfs = ctx.sessionVfs(project.id, session.id);
     await vfs.write(`${root}/full.md`, "full-body");
     await vfs.write(`${root}/hdr.md`, "header-body");
@@ -473,7 +473,7 @@ describe("assembleWorkplaceDisplay S0 双读（prefixPaths / visiblePaths）", (
     const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
     const session = unwrap(await ctx.sessions.create(project.id));
     const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-    const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
+    const sk = createSessionKkvService(ctx.conn);
     const vfs = ctx.sessionVfs(project.id, session.id);
     await vfs.write(`${root}/hdr.md`, "HEADER-BODY");
 

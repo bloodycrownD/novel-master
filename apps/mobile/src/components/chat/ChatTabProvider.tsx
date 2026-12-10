@@ -341,7 +341,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
     // 投影、无单元走 idle），推导随消息面即时更新。
     const composerSendState = useMemo(() => {
         const lastVisibleMessage = ComposerSendState.findLastVisibleMessage(chatMessages);
-        const derived = ComposerSendState.derive(lastVisibleMessage);
+        const derived = ComposerSendState.derive(lastVisibleMessage, Services.get('chat').isPlainUserText);
         // 中断现场解锁输入：被杀 run 的尾部 user 消息是「没回完」的历史现场，
         // 不是「等待回复中」。partial 非空的中断由流式行投影呈现（单元
         // `streamRows` → 宿主快照）；partial 为空的（首字前被杀）没有任何可呈现

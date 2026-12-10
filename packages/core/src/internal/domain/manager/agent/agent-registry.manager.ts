@@ -9,31 +9,72 @@
  * 启动重种兜回）。三处虚拟 general 分支（list 合并 / upsert 拒同名 /
  * delete raw wire 拒删）随文件化拆除——general 是真实文件，不再有虚拟形态。
  *
+ * R1 编排成员（createBlank / exportYaml / importYaml / pickerRows）与 R16
+ * resolveSessionAgentMeta、validatePromptLayout / assessStoredConfig /
+ * storedConfigLabels / defaultDefinition 随服务分层整改落进本管理器：
+ * 两端各写的编排合并为核心一份，YAML 编解码、布局校验、显示名分配全部
+ * 转 internal 零件（管理器→零件向下合法）。
+ *
  * @module domain/manager/agent/agent-registry
  */
 
-import { AppError } from "@/api/common/errors/app-error.js";
+import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { AgentYamlCodec } from "@/api/common/agent/agent-yaml-codec.js";
-import type { AgentDefinition, AgentDefinitionPatch } from "@/api/model/agent/agent-definition.js";
-import { Json } from "@/api/common/json.js";
-import type { AgentDefinitionEntry, AgentDefinitionLayer, AgentDefinitionRepository } from "@/internal/domain/repo/agent/port/agent-definition.port.js";
+import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
 import { AgentDefinitionValidator } from "@/internal/domain/component/agent/validate-agent-definition.js";
 import type { ValidateAgentDefinitionOptions } from "@/internal/domain/component/agent/validate-agent-definition.js";
+import { AgentPromptLayoutValidate } from "@/internal/domain/component/agent/validate-agent-prompt-layout.js";
+import type { PromptLayoutError } from "@/internal/domain/component/agent/validate-agent-prompt-layout.js";
+import { AgentDefinitionWire } from "@/internal/domain/component/agent/stored-config-validity/assess-agent-definition-wire.js";
+import { DefaultAgentDefinition } from "@/internal/domain/component/agent/stored-config-validity/build-default-agent-definition.js";
+import { AGENT_LIST_LABELS, STORED_CONFIG_LABELS, StoredConfigLabels } from "@/internal/domain/component/agent/stored-config-validity/labels.js";
+import { AgentProjectResolver } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
+import { AGENT_RUN_RESOLVE_KEYS } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
+import { createTranslator, type MessageLike } from "@/api/common/i18n.js";
+import { CORE_CATALOGS } from "@/api/common/i18n/generated-catalog.js";
+import { SavedModelDisplayName } from "@/api/model/provider/format-saved-model-display-name.js";
+import type { AgentDefinition, AgentDefinitionPatch, AgentMode } from "@/api/model/agent/agent-definition.js";
+import type { AgentPickerRow } from "@/api/model/agent/picker-rows.js";
+import type { SessionAgentMeta } from "@/api/model/agent/session-agent-meta.js";
+import type { StoredConfigAssessment } from "@/api/model/agent/stored-config-assessment.js";
+import type { StoredConfigLabelDescriptors } from "@/api/model/agent/stored-config-labels.js";
+import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
+import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
+import type { SavedModel } from "@/api/model/provider/saved-model.js";
+import type { LlmProvider } from "@/api/model/provider/provider.js";
+import { Json } from "@/api/common/json.js";
+import type { AgentDefinitionEntry, AgentDefinitionLayer, AgentDefinitionRepository } from "@/internal/domain/repo/agent/port/agent-definition.port.js";
 import type { PersistentState } from "@/internal/domain/repo/persistent-state/port/persistent-state.port.js";
 import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
-import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
+
+/** core 文案 translator：与两端 coreT 同参（CORE_CATALOGS + 固定 zh-CN，本轮两端一致）。 */
+const coreT = createTranslator(CORE_CATALOGS, "zh-CN") as (message: MessageLike) => string;
 
 interface AgentRegistryManagerDeps {
     readonly repository: AgentDefinitionRepository;
     /** 注入时，删除当前 Agent 会清空工作区指针。 */
     readonly state?: PersistentState;
+    /**
+   * R16 会话配置读取口（装配从 conn 组装 DefaultSessionManager 后喂窄切片；
+   * `resolveSessionAgentMeta` 与项目域 resolve 链共用同一语义源）。
+   */
+    readonly sessions: {
+        getSessionAgentConfig(id: string): Promise<Result<SessionAgentConfig, AppError>>;
+    };
+    /**
+   * R16 模型标签三态读口（装配从 conn 组装 saved-model / provider 仓储切片；
+   * getProvider 含悬空 providerId 的 PROVIDER_NOT_FOUND 归一，与 ProviderManager.get 同款）。
+   */
+    readonly modelInfo: {
+        getSavedById(savedModelId: string): Promise<Result<SavedModel | null, AppError>>;
+        getProvider(id: string): Promise<Result<LlmProvider, AppError>>;
+    };
 }
 
 export class AgentRegistryManager {
     constructor(private readonly deps: AgentRegistryManagerDeps) {}
 
-    async listAgentIds(projectId: string): Promise<readonly string[]> {
+    async listAgentIds(projectId?: string): Promise<readonly string[]> {
         const ids: string[] = [];
         let hasGeneral = false;
         for (const entry of await this.list(projectId)) {
@@ -46,7 +87,7 @@ export class AgentRegistryManager {
         return hasGeneral ? [GENERAL_AGENT_ID, ...ids.filter((id) => id !== GENERAL_AGENT_ID)] : ids;
     }
 
-    async list(projectId: string): Promise<readonly AgentDefinitionEntry[]> {
+    async list(projectId?: string): Promise<readonly AgentDefinitionEntry[]> {
         const [globalEntries, projectEntries] = await Promise.all([
             this.deps.repository.listEntries("global"),
             this.deps.repository.listEntries("project", projectId),
@@ -71,7 +112,7 @@ export class AgentRegistryManager {
         return this.deps.repository.getRawWireAt("global", undefined, agentId);
     }
 
-    async get(projectId: string, agentId: string): Promise<Result<AgentDefinition, AppError>> {
+    async get(projectId: string | undefined, agentId: string): Promise<Result<AgentDefinition, AppError>> {
         // 项目层优先，未命中或 invalid 回落全局层（两层解析恢复，resolve-agent-for-project 消费）。
         const def = (await this.deps.repository.getValid("project", projectId, agentId)) ?? (await this.deps.repository.getValid("global", undefined, agentId));
         if (def == null) {
@@ -149,5 +190,177 @@ export class AgentRegistryManager {
             }
         }
         return Result.ok(undefined);
+    }
+
+    /**
+   * R1 新建空白 Agent（desktop `agent-registry.createBlank` 与 mobile
+   * `agents.service.createBlank` 的合并编排）：`agent-${Date.now()}` 身份 +
+   * 起名去重（valid 取展示名、invalid 回退文件名）+ 默认模板（DefaultAgentDefinition，
+   * maxSteps 20 + 空 persist/dynamic，红线 R9）+ `mode` 传入时落库。
+   */
+    async createBlank(params: { mode?: AgentMode } = {}): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>> {
+        const agentId = `agent-${Date.now()}`;
+        // 起名查重吃文件化清单的展示名（valid 取 def.name；invalid 无可靠展示名
+        // 回退文件名）。listAgentIds 只有身份 id，取不到展示名会让 agent1 撞现存
+        // 重名被 AGENT_DUPLICATE_NAME 拒。取 `agentN` 首个未占用名：trim 后精确
+        // 匹配，空名不占号。
+        const slots = (await this.list(undefined)).map((entry) => ({
+            id: entry.fileName,
+            name: entry.kind === "valid" ? entry.def.name : entry.fileName,
+        }));
+        const used = new Set<string>();
+        for (const slot of slots) {
+            const trimmed = slot.name.trim();
+            if (trimmed.length > 0) {
+                used.add(trimmed);
+            }
+        }
+        let n = 1;
+        while (used.has(`agent${n}`)) {
+            n += 1;
+        }
+        const name = `agent${n}`;
+        const definition: AgentDefinition = {
+            ...DefaultAgentDefinition.build(name),
+            // 可选作用域随 tab 落库；请求体缺省 / undefined 时容忍（= 现行为不设 mode）。
+            ...(params.mode != null ? { mode: params.mode } : {}),
+        };
+        const saved = await this.upsert(agentId, definition);
+        if (!saved.ok) return Result.err(saved.error);
+        return Result.ok({ agentId, definition });
+    }
+
+    /**
+   * R1 YAML 导出编排：取全局层定义 → 编码 → 文件名 `${agentId}.agent.yaml`。
+   * 另存框等平台编排留在宿主 handler；错误文案映射两端各自保留（红线 R8）。
+   */
+    async exportYaml(agentId: string): Promise<Result<{ yaml: string; fileName: string }, AppError>> {
+        const def = await this.get(undefined, agentId);
+        if (!def.ok) return Result.err(def.error);
+        const encoded = AgentYamlCodec.encode(def.value);
+        if (!encoded.ok) return Result.err(encoded.error);
+        return Result.ok({ yaml: encoded.value, fileName: `${agentId}.agent.yaml` });
+    }
+
+    /**
+   * R1 YAML 导入编排：decode（布局校验随 codec）→ 写入门禁校验 → upsert 落盘。
+   * 「Agent YAML 无效」前缀 / descriptor 文案映射留在两端 handler（红线 R8）。
+   */
+    async importYaml(params: { agentId?: string; yaml: string }): Promise<Result<AgentDefinition, AppError>> {
+        const decoded = AgentYamlCodec.decode(params.yaml);
+        if (!decoded.ok) return Result.err(decoded.error);
+        const def = decoded.value;
+        const validation = await AgentDefinitionValidator.validate(def);
+        if (!validation.ok) return Result.err(validation.error);
+        const saved = await this.upsert(params.agentId ?? "", def);
+        if (!saved.ok) return Result.err(saved.error);
+        return Result.ok(def);
+    }
+
+    /**
+   * R1 选择器行编排（desktop `agent.ts listPicker` 行循环与 mobile
+   * `agents.service.loadAgentRows` 同构合并）：subagent 不进选择器，
+   * 坏文件 label 回退文件名。`currentId`（workspace / session 指针）由宿主拼装。
+   */
+    async pickerRows(): Promise<Result<readonly AgentPickerRow[], AppError>> {
+        const rows: AgentPickerRow[] = [];
+        for (const agentId of await this.listAgentIds(undefined)) {
+            let label = agentId;
+            const def = await this.get(undefined, agentId);
+            if (def.ok) {
+                if (def.value.mode === "subagent") continue;
+                label = def.value.name?.trim() || agentId;
+            }
+            rows.push({ agentId, label });
+        }
+        return Result.ok(rows);
+    }
+
+    /** §一表 2 存储配置有效性判定（双形态甄别：领域对象直收，wire 走 assess）。 */
+    // nm-style: keep-public — 跨层唯一入口：AgentDefinitionWire 住 core internal，生产调用方在 desktop IPC 与 mobile agents 仓储经 runtime 接缝消费，薄门面保留。
+    assessStoredConfig(definition: unknown): StoredConfigAssessment {
+        return AgentDefinitionWire.resolveFromStorage(definition);
+    }
+
+    /** §一表 4 失效面板与列表文案 descriptor 原样包（两端自译）。 */
+    storedConfigLabels(): StoredConfigLabelDescriptors {
+        return {
+            invalidReason: (code) => StoredConfigLabels.invalidReason(code),
+            ...STORED_CONFIG_LABELS,
+            ...AGENT_LIST_LABELS,
+        };
+    }
+
+    /** §一表 3 默认模板（不落盘；createBlank 内部同源）。 */
+    defaultDefinition(preservedName = ""): AgentDefinition {
+        return DefaultAgentDefinition.build(preservedName);
+    }
+
+    /** §一表 18 布局校验（表单保存路径与 decode 规则一致；两端经服务行消费）。 */
+    // nm-style: keep-public — 跨层唯一入口：AgentPromptLayoutValidate 住 core internal，生产调用方在 desktop IPC 与 mobile agents 仓储经 runtime 接缝消费，薄门面保留。
+    validatePromptLayout(layout: AgentPromptLayout): Result<AgentPromptLayout, PromptLayoutError> {
+        return AgentPromptLayoutValidate.validate(layout);
+    }
+
+    /**
+   * R16 会话 agent 元信息解析（desktop `prompt.ts agentMeta` 与 mobile
+   * `chat-agent-meta.load` 的同构链合并，desktop 链为底本、超集形状两头够用）：
+   * resolveForProject → `AGENT_RUN_RESOLVE_KEYS` 归一 `source: "none"`（错误归一
+   * 判定进核心，两端常量 import 删除）→ 会话配置模型兜底 → 模型标签三态
+   * （存在 / 已关闭 / 不存在 + `modelDisabled` 旗标）→ modelSource 优先级链。
+   */
+    async resolveSessionAgentMeta(params: { projectId: string; sessionId: string }): Promise<Result<SessionAgentMeta, AppError>> {
+        const resolved = await AgentProjectResolver.resolve({ agentRegistry: this, sessions: this.deps.sessions }, params.projectId, params.sessionId);
+        // resolve 已知失败沿 Result 到达，就地归一（错误通道迁移七期）：resolve keys →
+        // source:'none'（T-C2 口径不变），其余沿 Result 上行交宿主转码。
+        if (!resolved.ok) {
+            if (AppErrorOps.is(resolved.error) && AGENT_RUN_RESOLVE_KEYS.has(resolved.error.key)) {
+                return Result.ok({
+                    source: "none",
+                    agentId: undefined,
+                    agentName: coreT({key: "ui.session.agent_unconfigured"}),
+                    modelLabel: "—",
+                    hasDedicatedModel: false,
+                    modelSource: "session",
+                });
+            }
+            return Result.err(resolved.error);
+        }
+        const { definition, agentId } = resolved.value;
+        // workspace 层已移除：模型解析链收窄为 agent pin → session.modelId。
+        // 这里读 session 配置拿 modelId，同时用于 modelSource 判定。
+        const sessionConfig = await this.deps.sessions.getSessionAgentConfig(params.sessionId);
+        if (!sessionConfig.ok) return Result.err(sessionConfig.error);
+        const savedModelId = definition.model ?? sessionConfig.value.modelId;
+        // 展示层结构化（模型开关 spec §5.3）：label 一律 Result.ok 三态——
+        // 存在/已关闭（modelDisabled:true）/不存在（占位 label + modelDisabled:true）；报错只在执行落点。
+        let modelLabel = coreT({key: "ui.chat.no_model_selected"});
+        let modelDisabled: boolean | undefined;
+        if (savedModelId) {
+            const saved = await this.deps.modelInfo.getSavedById(savedModelId);
+            if (!saved.ok) return Result.err(saved.error);
+            if (saved.value == null) {
+                modelLabel = coreT({key: "ui.provider.model_missing"});
+                modelDisabled = true;
+            } else {
+                const provider = await this.deps.modelInfo.getProvider(saved.value.providerId);
+                if (!provider.ok) return Result.err(provider.error);
+                modelLabel = SavedModelDisplayName.format(provider.value.displayName, saved.value.modelName);
+                modelDisabled = !saved.value.enabled;
+            }
+        }
+        const hasDedicatedModel = definition.model != null && definition.model !== "";
+        // modelSource 优先级链：agent pin 压制一切 → 否则取 session。
+        const modelSource: "agent-pin" | "session" = hasDedicatedModel ? "agent-pin" : "session";
+        // 项目智能体已下线：resolve 永远走 session 分支。
+        return Result.ok({
+            source: "session",
+            agentId,
+            agentName: definition.name,
+            modelLabel,
+            hasDedicatedModel,
+            modelSource,
+            ...(modelDisabled !== undefined ? { modelDisabled } : {}),
+        });
     }
 }

@@ -39,9 +39,10 @@ const mockSetThinkingContextEnabled = jest.fn();
 const mockGetConditions = jest.fn();
 const mockSetConditions = jest.fn();
 
-// mockRuntime 是喂给 createChatConfigService 的偏好/压缩条件替身（registry mock 的
+// mockRuntime 是喂给 ChatConfigService 的偏好/压缩条件替身（registry mock 的
 // chatConfig 槽用它装配真实服务）；ChatConfigScreen 自 mobile-boundary 片6 起不再经 useRuntime
 // 取 runtime（就绪判定走 status），原 useRuntime 的 jest.mock 死替身已随 hook 退役删除。
+// 压缩条件给全 CompactionConditionsService 四成员：类型满足，用例只走 get/set 两口。
 const mockRuntime = {
     preferences: {
         getLlmStreamEnabled: mockGetLlmStreamEnabled,
@@ -51,9 +52,11 @@ const mockRuntime = {
         getThinkingContextEnabled: mockGetThinkingContextEnabled,
         setThinkingContextEnabled: mockSetThinkingContextEnabled,
     },
-    compactionConditions: {
+    compactionConditionsRepo: {
         getConditions: mockGetConditions,
         setConditions: mockSetConditions,
+        shouldRequestCompaction: jest.fn(),
+        getHideStartDepth: jest.fn(),
     },
 };
 
@@ -69,7 +72,7 @@ jest.mock('@/lib/service/registry', () => ({
 
 /** 用当前 mock 装配真实 chatConfig 服务（每次 beforeEach 重装槽，吃到最新 mock 值）。 */
 function buildChatConfig() {
-    return jest.requireActual('@/lib/service/chat-config/impl/chat-config.service').createChatConfigService({preferences: mockRuntime.preferences, compactionConditions: mockRuntime.compactionConditions, uiPref: mockAppUi});
+    return new (jest.requireActual<typeof import('@/lib/service/chat-config/impl/chat-config.service')>('@/lib/service/chat-config/impl/chat-config.service').ChatConfigService)({preferences: mockRuntime.preferences, compactionConditionsRepo: mockRuntime.compactionConditionsRepo, uiPref: mockAppUi});
 }
 
 import {ChatConfigScreen} from '@/screens/chat/ChatConfigScreen';

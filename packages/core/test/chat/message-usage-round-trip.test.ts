@@ -50,7 +50,7 @@ describe("message usage round-trip (T-S1)", () => {
     it("INSERT assistant message 带 usage → SELECT 读回三个字段", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "usage-round-trip"));
+        const session = unwrap(await ctx.sessions.create(project.id, {title: "usage-round-trip"}));
 
         const appended = unwrap(await ctx.messages.append(
             session.id,
@@ -92,7 +92,7 @@ describe("message usage round-trip (T-S1)", () => {
     it("INSERT message 不带 usage → SELECT usage 为 undefined", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "usage-undefined"));
+        const session = unwrap(await ctx.sessions.create(project.id, {title: "usage-undefined"}));
 
         const appended = unwrap(await ctx.messages.append(
             session.id,
@@ -110,7 +110,7 @@ describe("message usage round-trip (T-S1)", () => {
     it("repo 直接 insert 三列全 NULL 的老消息 → usage 为 undefined（不展开空对象）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "legacy-null-usage"));
+        const session = unwrap(await ctx.sessions.create(project.id, {title: "legacy-null-usage"}));
 
         const repo = new SqliteMessageRepository(ctx.conn);
         // 模拟老消息：构造一个不带 usage 的 ChatMessageData（三列会绑成 NULL）
@@ -137,7 +137,7 @@ describe("message usage round-trip (T-S1)", () => {
     it("usage 部分字段缺失时仍读回已有字段", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "usage-partial"));
+        const session = unwrap(await ctx.sessions.create(project.id, {title: "usage-partial"}));
 
         const appended = unwrap(await ctx.messages.append(
             session.id,
@@ -158,7 +158,7 @@ describe("message timing fields round-trip (T-MU1)", () => {
     it("新字段随 usage 往返保真（token + 耗时齐全）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "timing-round-trip"));
+        const session = unwrap(await ctx.sessions.create(project.id, {title: "timing-round-trip"}));
 
         const usage = {
             promptTokens: 100,
@@ -182,7 +182,7 @@ describe("message timing fields round-trip (T-MU1)", () => {
     it("仅 token 无耗时 → usage 不含 firstTokenMs/durationMs（老数据形态）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "token-only"));
+        const session = unwrap(await ctx.sessions.create(project.id, {title: "token-only"}));
 
         const appended = unwrap(await ctx.messages.append(
             session.id,
@@ -205,7 +205,7 @@ describe("message timing fields round-trip (T-MU1)", () => {
     it("仅耗时无 token → usage 只含耗时字段（token 统计不受影响）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "timing-only"));
+        const session = unwrap(await ctx.sessions.create(project.id, {title: "timing-only"}));
 
         const repo = new SqliteMessageRepository(ctx.conn);
         const message: ChatMessageData = {
@@ -243,7 +243,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
     it("assistant 带 provider + modelName + cache 字段 → 读回保持", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "cache-round-trip"));
+        const session = unwrap(await ctx.sessions.create(project.id, {title: "cache-round-trip"}));
 
         const usage = {
             promptTokens: 100,
@@ -282,7 +282,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
     it("不传 modelName → 落库 NULL，读回 null（老消息兼容）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "model-name-null"));
+        const session = unwrap(await ctx.sessions.create(project.id, {title: "model-name-null"}));
 
         const appended = unwrap(await ctx.messages.append(
             session.id,
@@ -298,7 +298,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
     it("cache 两列全 NULL → usage 不含 cache 字段（老消息兼容）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "cache-null"));
+        const session = unwrap(await ctx.sessions.create(project.id, {title: "cache-null"}));
 
         const appended = unwrap(await ctx.messages.append(
             session.id,
@@ -321,7 +321,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
     it("G-1 不变量（新消息来源）：带 cache 的消息落库后 provider 必非 NULL", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "invariant-new-msg"));
+        const session = unwrap(await ctx.sessions.create(project.id, {title: "invariant-new-msg"}));
 
         // append 带 provider + cache 的正常路径消息。
         unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("inv"), {
@@ -363,7 +363,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
     it("G-1 现状快照：append 带 usage（含 cache）不带 provider → provider 落 NULL、cache 照写", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "no-provider-snapshot"));
+        const session = unwrap(await ctx.sessions.create(project.id, {title: "no-provider-snapshot"}));
 
         const appended = unwrap(await ctx.messages.append(
             session.id,
@@ -398,7 +398,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
     it("仅 cache 有值（基础三列 NULL）→ usage 只含 cache 字段", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "cache-only"));
+        const session = unwrap(await ctx.sessions.create(project.id, {title: "cache-only"}));
 
         const repo = new SqliteMessageRepository(ctx.conn);
         const message: ChatMessageData = {
@@ -426,7 +426,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
     it("repo 直接 insert 五列全 NULL 的老消息 → usage 为 undefined（不展开空对象）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "legacy-null-cache"));
+        const session = unwrap(await ctx.sessions.create(project.id, {title: "legacy-null-cache"}));
 
         const repo = new SqliteMessageRepository(ctx.conn);
         const legacy: ChatMessageData = {

@@ -32,12 +32,14 @@ export const Workplace = {
     async refreshRuleSnapshotAfterRuleChange(rt: DesktopNovelMasterRuntime, rootPath: string): Promise<void> {
         // 反推下沉核心层（VfsRoots.sessionContextOfPath），并保持「精确等于会话
         // 工作区根」才刷新的口径：会话根之下的元数据文件等非 workplace 根路径不刷新。
+        // R4 定案⑦：刷新进核心后 deps 只收 conn + workplace（sessionKkv 由核心管理器
+        // 内部现构，端上不再为这一次调用持有实例）。
         const session = VfsRoots.sessionContextOfPath(rootPath);
         if (session == null || rootPath !== VfsRoots.sessionWorkplace(session.projectId, session.sessionId)) {
             return;
         }
         await WorkplaceOpsService.refreshRuleSnapshot(session.sessionId, {
-            sessionKkv: rt.sessionKkv,
+            conn: rt.conn,
             workplace: rt.workplace(rootPath),
         });
     },

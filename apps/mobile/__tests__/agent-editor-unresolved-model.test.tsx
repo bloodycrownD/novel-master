@@ -11,7 +11,6 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/common';
-import {StoredConfigLabels, STORED_CONFIG_LABELS, AGENT_LIST_LABELS, DefaultAgentDefinition} from '@novel-master/core/common';
 import {treeText, UiHost} from './helpers/ui-test-utils';
 
 
@@ -35,7 +34,9 @@ const mockRuntime = {
     },
     providers: {list: jest.fn().mockResolvedValue(Result.ok([{id: 'p1', displayName: '网关', protocol: 'openai'}])), get: jest.fn().mockResolvedValue(Result.ok({id: 'p1', displayName: '网关', protocol: 'openai'}))},
     providerModels: {
-        selectableList: jest.fn().mockResolvedValue(Result.ok([])),
+        // 模型行拼装（仅启用 + 同名查重 + label + 排序）已进核心 modelPickerRows（R19）：
+        // 替身直接给拼好的行（rows=空即无可选模型），关闭 / 不存在的模型不在 rows 里。
+        modelPickerRows: jest.fn().mockResolvedValue(Result.ok({rows: []})),
         getSavedById: jest.fn(),
     },
     state: {getCurrentModelId: jest.fn().mockResolvedValue(null)},
@@ -49,7 +50,19 @@ const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 // 固定引用：hook 的 useCallback 以 agents 对象为依赖，get() 每次返回新对象会无限重跑加载。
-const mockAgents = {registry: mockRuntime.agentRegistry, state: mockRuntime.state, providers: mockRuntime.providers, providerModels: mockRuntime.providerModels, exportYaml: jest.fn(), importYaml: jest.fn()};
+const mockAgents = {registry: mockRuntime.agentRegistry, state: mockRuntime.state, providers: mockRuntime.providers, providerModels: mockRuntime.providerModels, exportYaml: jest.fn(), importYaml: jest.fn(),
+    // wire 健康判定窄口（§一表 2 判定内化核心）：核心 assess 走 internal zod schema（不可直引），
+    // 桩按核心口径把 fixture wire 解析成领域形态（persist/dynamic 对象 → 数组；fixture 恒空块集）——
+    // 模型悬空不判失效（裁决：与已删除不区分，占位项承载）。失效面板文案 descriptor 原样包
+    // （红线 R8 宿主自译；本套用例不盯文案内容，键形态对齐 CoreMessageDescriptor）
+    assessStoredConfig: (raw: unknown) => {
+        const wire = raw as {readonly prompts: {readonly persist: unknown; readonly dynamic: unknown}};
+        const value = {...wire, prompts: {...wire.prompts, persist: [], dynamic: []}};
+        return {status: 'valid', value};
+    },
+    // 提交链布局校验（§一表 2 收口核心）：fixture 表单合法，恒等 ok 桩（layout 原样透传进 definition）
+    validatePromptLayout: (layout: unknown) => ({ok: true, value: layout}),
+    storedConfigLabels: () => ({invalidReason: (code: unknown) => ({key: `agent.invalid.reason.${String(code)}`}), invalidTitle: {key: 'agent.invalid.title'}, agentBack: {key: 'common.back'}, agentOverwriteDefault: {key: 'agent.overwrite-default'}, agentDelete: {key: 'agent.delete'}})};
 
 // 树内组件已切 registry 取件（spec §10.4）：Services.get 接 fake-services 槽，beforeEach 里 fakeServices('agents', …) 填替身。
 jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
@@ -127,8 +140,11 @@ describe('智能体编辑页：pin 的模型已关闭 / 已不存在（模型启
         jest.clearAllMocks();
         resetFakeServices();
         fakeServices('agents', mockAgents);
+        // providers 服务行替身：模型下拉的行拼装与原绑定查表都经 Services.get('providers').providerModels
+        // （R19 单点拼装 + §一表 2 收口），真 mock 函数仍住 mockRuntime.providerModels 供断言。
+        fakeServices('providers', {providerModels: mockRuntime.providerModels});
         mockRouteParams.agentId = 'agent-a';
-        mockRuntime.providerModels.selectableList.mockResolvedValue(Result.ok([]));
+        mockRuntime.providerModels.modelPickerRows.mockResolvedValue(Result.ok({rows: []}));
     });
 
     it('pin 已关闭模型：与已删除不区分，占位项显示「模型不存在」，显示值停在占位项', async () => {
@@ -195,7 +211,7 @@ describe('智能体编辑页：pin 的模型已关闭 / 已不存在（模型启
     });
 
     it('列表加载失败不清基线：错误上报到 loadError，原绑定仍在表单值里（裁定 C）', async () => {
-        mockRuntime.providerModels.selectableList.mockResolvedValue(Result.err(new Error('服务商读取失败')));
+        mockRuntime.providerModels.modelPickerRows.mockResolvedValue(Result.err(new Error('服务商读取失败')));
         const tree = await renderEditorWithModel(CLOSED_MODEL_ID, {id: CLOSED_MODEL_ID, enabled: false});
         // 错误沿返回值上报（页面进报错态）。
         expect(treeText(tree.root)).toContain('服务商读取失败');

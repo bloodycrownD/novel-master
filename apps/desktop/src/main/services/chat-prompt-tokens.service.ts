@@ -1,63 +1,36 @@
 /**
  * Chat meta bar token labels (aligns with CLI `prompt render --tokens`).
  *
- * stream-metrics-native ④：本文件「拿不到模型」的早退路径原本走
- * `registry.heuristic.countText`（`ceil(字符数 / 3.35)`）。该折算是**英文**口径，
- * 对中文正文系统性低估 82%~84%，而这恰恰是最需要保守估计的场景，故改走驱动注册的
- * approximation counter（cl100k 真分词器优先，经家族注册中心契约取用，app 不直引
- * 驱动包；`counterKind` 仍是 `heuristic`、`estimated: true`——**近似**这件事不变、
- * UI 文案不变，变的是读数本身）。主路径抛未知异常的兜底走 core 管线
- * `PromptUsageService.countApproximate`（approximation 兜底档）。
- *
- * r3-dt-align（对齐 mobile 四层防护）：本文件的整串级重活（build 装配、resolve
- * 计数）与发送链共享 main 进程的单事件循环与单 SQLite 连接，mobile 真机实锤过
- * 它把 POST 派发从 +1.2s 拖到 +19.6s。desktop 侧四层落点：
- * ① 判活源 {@link Agent.isDesktopSessionRunInFlight}（core abortRegistry，单向 import）；
- * ② run 在途抑制（读口入口 + 后台暖机排程两处判活）+ **null 哨兵**返回契约；
- * ③ build 分段弃权（SessionPromptInputService.buildAdapter 的 shouldBail）与 resolve 段
- *   弃权（core 读口沿 Outcome.cancelled/replaced 返回）——两类都沿 **null 哨兵返回值**
- *   收口（error-matrix-final R3：异常哨兵退役），**绝不进 fallback**；
- * ④ run 终态后补推一次读口（走防抖入口，与抽屉自发那次合并，见文件末尾注册处）。
- *
- * r3-cache-3：第二相投递改为「直接推暖机手里已有的精确档」，不再「补读一次现值」
- * ——补读走的是完整链，等于把 build 整个重跑一遍，正是
- * 本文件要消灭的重活。仅「暖机期间模型已变」才补读（见
- * {@link pushPreciseStatsIfReady}）。
+ * R15（service-rules §二）：计数计算段（build → 模型解析 → 无模型兜底 →
+ * resolve/contextWindow 组装）单源在核心 `PromptUsageService.estimateSession` /
+ * `estimateText`；本文件保留**调度壳**（端上交互节奏，边界内）：① 判活源
+ * {@link Agent.isDesktopSessionRunInFlight}（core abortRegistry，单向 import）；
+ * ② run 在途抑制（读口入口 + 后台暖机排程两处判活）+ **null 哨兵**返回契约
+ * （null 沿核心读口原样到达，弃权是数据不是错误——error-matrix-final R3）；
+ * ③ 300ms trailing 防抖 + 同参在途合并；④ 两阶段升级轮（首帧估算档后暖一轮
+ * 精确并推送，r3-cache-3 直接推暖机手里那份结果）；⑤ run 终态后补推一次读口。
  *
  * @module services/chat-prompt-tokens
  */
 import { app } from "electron";
 import { type AppError } from "@novel-master/core/common";
-import { Result, type Interrupt } from "@novel-master/core/common";
+import { Result } from "@novel-master/core/common";
 import { TokenFormat } from "@novel-master/core/common";
 
 import { type PromptUsageService } from "@novel-master/core/service/tokenizer";
 import { createPromptUsage } from "@novel-master/core/factory";
 import { LogFactory } from "@novel-master/core/common";
+import type { SessionTokenStats } from "@novel-master/core/model/tokenizer";
 import type { PromptChatTokenStatsResponse } from "../../../shared/ipc-types.js";
 import { PromptChatTokenUpdatedForwarder } from "../ipc/forward-prompt-chat-token-updated.js";
 import { Agent } from "../ipc/handlers/agent.js";
 import { DesktopRuntimeSingleton } from "../runtime/desktop-runtime-singleton.js";
 import type { DesktopNovelMasterRuntime } from "../runtime/desktop-runtime-singleton.js";
-import { SessionPromptInputService, type SessionPromptInputBundle, type SessionPromptScope } from "./session-prompt-input.service.js";
+import { SessionPromptInputService, type SessionPromptScope } from "./session-prompt-input.service.js";
 
 const log = LogFactory.create("desktop.chat-prompt-tokens");
 
 const promptUsage: PromptUsageService = createPromptUsage();
-
-// 传给计数分叉的参数：计数必需的三项。
-type CountArgs = Pick<SessionPromptInputBundle, "layout" | "ctx"> & {
-    savedModelId: string;
-};
-type CountResult = {
-    tokenCount: number;
-    estimated: boolean;
-    counterKind: string;
-    contextWindow: number | undefined;
-    source: "api" | "local";
-};
-type CountFn = (args: CountArgs) => Promise<Result<CountResult | null, AppError>>;
-type NullableStatsResult = Result<PromptChatTokenStatsResponse | null, AppError>;
 
 /**
  * 一次暖机跑完后、手里那份精确读数的**投递材料**（r3-cache-3）。
@@ -122,15 +95,6 @@ const chatPromptTokenDebounceExecCounts = new Map<string, number>();
  */
 const readWarmInflight = new Set<string>();
 
-/** buildTokenStats 的参数对象（>4 参签名收口）：计数字段同对象，字段名即文档。 */
-type BuildTokenStatsParams = {
-    readonly tokenCount: number;
-    readonly estimated: boolean;
-    readonly counterKind: string;
-    readonly contextWindow: number | undefined;
-    readonly source: "api" | "local";
-};
-
 export const ChatPromptTokensService = {
 
     /**
@@ -138,7 +102,7 @@ export const ChatPromptTokensService = {
    * {@link TokenFormat.sourceBadge} + {@link TokenFormat.contextUsageLabel} 单源），
    * renderer 纯渲染 `stats.label`，不再本地拼装（X1：renderer 不能 import core）。
    */
-    buildTokenStats(p: BuildTokenStatsParams): PromptChatTokenStatsResponse {
+    buildTokenStats(p: SessionTokenStats): PromptChatTokenStatsResponse {
         const { tokenCount, estimated, counterKind, contextWindow, source } = p;
         const pct = contextWindow != null && contextWindow > 0 ? Math.min(999, Math.round((tokenCount / contextWindow) * 100)) : undefined;
         const badge = TokenFormat.sourceBadge(source, counterKind, estimated);
@@ -154,68 +118,11 @@ export const ChatPromptTokensService = {
         };
     },
 
-    // 主路径与 fallback 的公共骨架：负责构造输入、读取 sessionConfig、解析 savedModelId，
-    // 以及 savedModelId 缺失时的 heuristic 早退。只有真正调用 token counter 的部分通过 countFn 分叉。
-    //
-    // `shouldBail`（r3-dt-align 第 2/3 层）：读口两条路径（首帧、后台暖机）传「run 在途」
-    // 判据进来，让 build 的分段检查点与 resolve 的整串级检查点都有观察点；fallback
-    // 不传（它只在真异常后跑，见 loadFallback 注释）。
-    //
-    // 错误通道迁移四期：已知失败沿 `Result` 上行（build 装配失败 / sessionConfig 读
-    // 失败 / countFn 已知失败），由 resilient 统一收口降级；弃权（run 在途）返回
-    // Result.ok(null)——弃权是数据不是错误（error-matrix-final R3）。
-    async computeStats(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope, countFn: CountFn, shouldBail?: () => boolean): Promise<NullableStatsResult> {
-        const built = await SessionPromptInputService.buildAdapter(runtime, scope, undefined, shouldBail != null ? { shouldBail } : undefined);
-        if (!built.ok) return Result.err(built.error);
-        if (built.value == null) return Result.ok(null);
-        const { definition, layout, ctx } = built.value;
-
-        // 弃权检查点（build/resolve 关键边界，r3-dt-align 第 2 层）：build 的分段 bail 只
-        // 管得到 build 段内部，最后一段 bail 到 resolve 派发之间还夹着
-        // getSessionAgentConfig、模型解析、resolveTokenCounterMode 三次
-        // IO——run 起步的窗口正落在这里。命中即返回 null 哨兵（保留旧标签），
-        // 绝不放行到 resolve（error-matrix-final R3）。
-        if (shouldBail?.() === true) {
-            return Result.ok(null);
-        }
-
-        // workspace 层已移除：模型解析链为 agent pin → session.modelId。
-        const sessionConfig = await runtime.sessions.getSessionAgentConfig(scope.sessionId);
-        // 已知失败沿 Result 上行，resilient 收口降级（错误通道迁移四期）。
-        if (!sessionConfig.ok) return Result.err(sessionConfig.error);
-        const savedModelId = definition.model ?? sessionConfig.value.modelId;
-
-        if (!savedModelId) {
-            // 此处恒不拼 tools（UI 读口拿不到定义，`session-prompt-input` 不产 tools）：
-            // 口径差是已登记收窄（见 ③ spec `:46`），不要以为拼了就是全量。
-            // 压缩评估路径由 agent-runner 传 tools，那是真口径（取舍说明见
-            // `serializeToolsForTokenCount` 头注释）。
-            const serialized = await promptUsage.serializeInput(layout, ctx);
-            if (!serialized.ok) return Result.err(serialized.error);
-            // 无模型可用 → 只能按默认编码估算。仍然走真分词器（cl100k）而不是字符折算：
-            // 「预估」标签与 counterKind 语义不变，变的是读数——折算对中文低估八成，而这
-            // 正是最需要保守估计的一条路径。取 `forFamily("heuristic")`（驱动注册的
-            // approximation counter，cl100k 优先）而不是 `registry.approximation`（core
-            // 字符折算地板）：desktop 恒有 node 驱动注册（connection.ts → TokenizerNodeRegister），
-            // 读数与原「复用驱动进程级单例编码表」逐值一致（T-T9c 锁定）；cl100k 表由
-            // 驱动 register 的 setTimeout(0) 空闲预热，首次兜底抢在预热前仍有一次同步建表。
-            const fallback = runtime.tokenCounters.forFamily("heuristic", { model: { vendorModelId: "", tokenizerOverride: "auto" } }) ?? runtime.tokenCounters.approximation;
-            const count = (await fallback.countText(serialized.value)).tokenCount;
-            return Result.ok(ChatPromptTokensService.buildTokenStats({ tokenCount: count, estimated: true, counterKind: "heuristic", contextWindow: undefined, source: "local" }));
-        }
-
-        const counted = await countFn({ layout, ctx, savedModelId });
-        if (!counted.ok) return Result.err(counted.error);
-        if (counted.value == null) return Result.ok(null);
-        const { tokenCount, estimated, counterKind, contextWindow, source } = counted.value;
-        return Result.ok(ChatPromptTokensService.buildTokenStats({ tokenCount, estimated, counterKind, contextWindow, source }));
-    },
-
     /**
    * 判断「暖机算完之后，会话模型还是不是暖机时那一个」。
    *
    * 判据（cr-fix-spec-r3 r3-cache-3）：比对暖机用的 savedModelId 与**当下**解析
-   * 出来的 savedModelId（解析链与 {@link computeStats} 同款：agent
+   * 出来的 savedModelId（解析链与核心 estimateSession ③ 同款：agent
    * pin → session.modelId）。取值只读两处——会话 agent 配置行 + registry 里的
    * 那一条 agent 定义，**不碰 build**（build 才是「秒级重活」本身：拉全部可见
    * 消息、assemble workplace、hydrate skill 全文、渲染整串提示词）。
@@ -246,7 +153,7 @@ export const ChatPromptTokensService = {
    * 花钱数出来的精确读数，转头又被一次同输入的 build 抵消掉。
    *
    * 现在：
-   * 1. **直接推** warm 手里那份结果（`SessionPromptInputService.buildAdapter` 调用 0 次）；
+   * 1. **直接推** warm 手里那份结果（build 调用 0 次）；
    * 2. 仅当「warm 期间模型已变」（{@link isPreciseWarmStillCurrent}）才补读一次
    *    现值——补读固定 `armPreciseWarm:false`（**绝不再排一轮暖机**，否则
    *    「每次读内容都在变」的会话会让推送与补读互相喂养、后台无休止计数）；
@@ -280,7 +187,7 @@ export const ChatPromptTokensService = {
             return;
         }
         // 模型没变 ⇒ 手里这份就是当下的精确读数，直接装配推送。
-        // contextWindow 是轻查询（模型元信息一行），与主路径里那次同款。
+        // contextWindow 是轻查询（模型元信息一行），与核心读口里那次同款。
         const cw = await runtime.providerModels.getContextWindow(warm.savedModelId);
         if (!cw.ok) {
             // 推送失败只丢「这次升级」（错误通道迁移七期：原沿 throw 进上层 .catch
@@ -293,101 +200,69 @@ export const ChatPromptTokensService = {
         const contextWindow = cw.value;
         PromptChatTokenUpdatedForwarder.notify({
             sessionId: scope.sessionId,
-            stats: ChatPromptTokensService.buildTokenStats({ tokenCount: warm.tokenCount, estimated: warm.estimated, counterKind: warm.counterKind, contextWindow: contextWindow ?? undefined, source: warm.source }),
+            stats: ChatPromptTokensService.buildTokenStats({ tokenCount: warm.tokenCount, estimated: warm.estimated, counterKind: warm.counterKind, contextWindow: contextWindow ?? undefined, source: warm.source, savedModelId: warm.savedModelId }),
         });
     },
 
-    /** resolve 读口的弃权判据（错误通道迁移二期）：run 在途即本轮读数被在途 run 取代，收成 replaced。 */
-    bailInterrupt(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope): Interrupt | null {
-        return Agent.isDesktopSessionRunInFlight(runtime, scope.sessionId) ? { kind: "replaced" } : null;
-    },
-
-    /** 「完整口径」resolve 一跳：首帧 resolve 与紧随其后的后台暖机复用同一份 params（口径漂移会让暖过的缓存没人命中）。 */
-    async countWithWarm(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope, armPreciseWarm: boolean, args: CountArgs): Promise<Result<CountResult | null, AppError>> {
-        const { layout, ctx, savedModelId } = args;
-        // 一次「完整口径」resolve 所需的 params 组装（tokenizerOverride / registry /
-        // savedModels 三件套）：首帧 resolve 与紧随其后的后台暖机**复用同一份 params**
-        // （暖机不重新组装）——口径漂移（比如漏传 `tokenizerOverride`）会让 L1 写入的
-        // scope 键对不上，暖过的缓存没人命中，升级推送「偶发失效」。
-        const mode = await runtime.providerModels.resolveTokenCounterMode(savedModelId);
-        // 已知失败沿 Result 上行（错误通道迁移七期），由 countFn 的 Result 通道收口。
-        if (!mode.ok) return Result.err(mode.error);
-        const params = { layout, ctx, savedModelId, registry: runtime.tokenCounters, tokenizerOverride: mode.value, savedModels: runtime.savedModelRepo };
-        // 直接 resolve（历史上的 cache miss 回填步骤已废弃：置位/压缩后旧值不准，
-        // 统一走本地 tokenizer 重算）。compaction trigger 不走这里，行为不变。
-        // 传 sessionKkv：命中上次 completed run 落库的 API 占用（含跨重启），
-        // 与压缩评估同一读口、同一口径。
-        const outcome = await promptUsage.resolve(scope.sessionId, params, { sessionKkv: runtime.sessionKkv, preferEstimate: true, shouldBail: () => ChatPromptTokensService.bailInterrupt(runtime, scope) });
-        if (outcome.kind === "failed") {
-            // core 读口的已知失败（现无产出路径）：沿 Result 上行（错误通道迁移
-            // 四期），不吞成弃权，由 resilient 收口降级。
-            return Result.err(outcome.error);
-        }
-        if (outcome.kind !== "completed") {
-            // 中途弃权（run 起步）：沿 countFn 的 null 通道收口（error-matrix-final R3），
-            // computeStats 返回 null，绝不进 fallback。
-            return Result.ok(null);
-        }
-        const result = outcome.value;
-        if (
-            armPreciseWarm &&
-            result.source === "local" &&
-            result.estimated &&
-            !readWarmInflight.has(scope.sessionId) &&
-            // run 在途不排暖机：后台暖机是整串级重活（家族真分词器 + L1 写入），
-            // 与发送链抢同一条 SQLite 连接。run 结束后那次补推（agent.ts 终态钩子）
-            // 会把这一轮补上，彼时无竞争。
-            !Agent.isDesktopSessionRunInFlight(runtime, scope.sessionId)
-        ) {
-            readWarmInflight.add(scope.sessionId);
-            void promptUsage.resolve(scope.sessionId, params, { sessionKkv: runtime.sessionKkv, shouldBail: () => ChatPromptTokensService.bailInterrupt(runtime, scope) })
-                .then(async (precise) => {
-                    if (precise.kind !== "completed") {
-                        // 中途弃权（run 起步，错误通道迁移二期沿返回值到达）：没有更
-                        // 准的读数可推，静默收场。
-                        return;
-                    }
-                    // 暖机没拿到比估算更好的档（该家族只有近似档 / 编码表建不起来）
-                    // → 没有更准的读数可推，chip 停在 `gpt ≈` 才是如实。
-                    if (precise.value.estimated) {
-                        return;
-                    }
-                    // r3-cache-3：直接推这份精确档（不补读、不重跑 build）；
-                    // 只有「暖机期间模型已变」才在 push 内部补读一次。
-                    await ChatPromptTokensService.pushPreciseStatsIfReady(runtime, scope, {
-                        savedModelId,
-                        tokenCount: precise.value.tokenCount,
-                        estimated: precise.value.estimated,
-                        counterKind: precise.value.counterKind,
-                        source: precise.value.source,
-                    });
-                })
-                .catch((error: unknown) => {
-                    // 暖机/推送失败只丢「这次升级」，不影响正确性；但完全静默会让
-                    // chip 永停估算档且无从排查（cr-fix-spec-r2 full/I-1）——开发期
-                    // 留痕与首帧失败同款。
-                    if (!app.isPackaged) {
-                        log.warn("prompt token precise warm-up failed", { error });
-                    }
-                })
-                .finally(() => readWarmInflight.delete(scope.sessionId));
-        }
-        const cw = await runtime.providerModels.getContextWindow(savedModelId);
-        // 已知失败沿 countFn 的 Result 通道上行（错误通道迁移七期）：resilient
-        // 收到 Err 仍走 fallback，与旧「throw → catch → fallback」同一终点。
-        if (!cw.ok) return Result.err(cw.error);
-        const contextWindow = cw.value;
-        return Result.ok({
-            tokenCount: result.tokenCount,
-            estimated: result.estimated,
-            counterKind: result.counterKind,
-            contextWindow: contextWindow ?? undefined,
-            source: result.source,
-        });
+    /** 「升级轮」暖机排程（原 countWithWarm 的 armPreciseWarm 分支，调度壳留端）。 */
+    async schedulePreciseWarm(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope, stats: SessionTokenStats): Promise<void> {
+        // 只有「有模型的本地估算档」才值得暖一轮精确：无模型兜底档（原 computeStats
+        // 无模型早退分支）不经 countWithWarm，从不排暖机——等价判据按首帧解析的
+        // savedModelId 判（stats.savedModelId 即首帧 ③ 解析段产物，不再重复解析：
+        // r3-cache-3 暖机契约「暖机不重新组装」的读次数口径与基线一致）。
+        if (!(stats.source === "local" && stats.estimated)) return;
+        if (stats.bundle == null) return;
+        const warmSavedModelId = stats.savedModelId;
+        if (warmSavedModelId == null) return;
+        if (readWarmInflight.has(scope.sessionId)) return;
+        // run 在途不排暖机：后台暖机是整串级重活（家族真分词器 + L1 写入），
+        // 与发送链抢同一条 SQLite 连接。run 结束后那次补推（agent.ts 终态钩子）
+        // 会把这一轮补上，彼时无竞争。
+        if (Agent.isDesktopSessionRunInFlight(runtime, scope.sessionId)) return;
+        readWarmInflight.add(scope.sessionId);
+        // 暖机轮 = 完整口径读口（preferEstimate false，裁决 A：升级轮不许归一成估算档）。
+        // replay 复用首帧产物：跳过 build 与模型解析段（零可见消息重读、零会话配置
+        // 重读——基线「首帧 resolve 与暖机复用同一份 params」契约），只重算计数段。
+        void promptUsage.estimateSession({ projectId: scope.projectId, sessionId: scope.sessionId, preferEstimate: false, shouldBail: () => Agent.isDesktopSessionRunInFlight(runtime, scope.sessionId), replay: { bundle: stats.bundle, savedModelId: warmSavedModelId } })
+            .then(async (precise) => {
+                if (!precise.ok) {
+                    // 核心读口已知失败（与原 Outcome.failed 同判）：静默收场
+                    // （catch 只兜未知异常，与首帧失败同款）。
+                    return;
+                }
+                if (precise.value == null) {
+                    // 中途弃权（run 起步，错误通道迁移二期沿 null 到达）：没有更
+                    // 准的读数可推，静默收场。
+                    return;
+                }
+                // 暖机没拿到比估算更好的档（该家族只有近似档 / 编码表建不起来）
+                // → 没有更准的读数可推，chip 停在 `gpt ≈` 才是如实。
+                if (precise.value.estimated) {
+                    return;
+                }
+                // r3-cache-3：直接推这份精确档（不补读、不重跑 build）；
+                // 只有「暖机期间模型已变」才在 push 内部补读一次。
+                await ChatPromptTokensService.pushPreciseStatsIfReady(runtime, scope, {
+                    savedModelId: warmSavedModelId,
+                    tokenCount: precise.value.tokenCount,
+                    estimated: precise.value.estimated,
+                    counterKind: precise.value.counterKind,
+                    source: precise.value.source,
+                });
+            })
+            .catch((error: unknown) => {
+                // 暖机/推送失败只丢「这次升级」，不影响正确性；但完全静默会让
+                // chip 永停估算档且无从排查（cr-fix-spec-r2 full/I-1）——开发期
+                // 留痕与首帧失败同款。
+                if (!app.isPackaged) {
+                    log.warn("prompt token precise warm-up failed", { error });
+                }
+            })
+            .finally(() => readWarmInflight.delete(scope.sessionId));
     },
 
     /**
-   * 真正执行底层计算的一跳（原 `loadChatPromptTokenStats` 函数体）。
+   * 真正执行底层计算的一跳（调度壳 + 核心读口一跳）。
    *
    * 对外入口 {@link load} 已套防抖；本函数只被防抖执行链
    * 与第二相投递（{@link pushPreciseStatsIfReady}）调用。
@@ -414,7 +289,16 @@ export const ChatPromptTokensService = {
             // POST 派发从 +1.2s 拖到 +19.6s），所以这里连输入装配都不起步。
             return Result.ok(null);
         }
-        return ChatPromptTokensService.computeStats(runtime, scope, (args) => ChatPromptTokensService.countWithWarm(runtime, scope, armPreciseWarm, args), () => Agent.isDesktopSessionRunInFlight(runtime, scope.sessionId));
+        // R15：计算段（build → 模型解析 → 无模型兜底 → resolve/contextWindow 组装）
+        // 单源在核心 estimateSession；preferEstimate 入参现值原样传（首帧 true、
+        // 升级轮/补读 false——裁决 A：不许归一），shouldBail 判活同款透传。
+        const stats = await promptUsage.estimateSession({ projectId: scope.projectId, sessionId: scope.sessionId, preferEstimate: armPreciseWarm, shouldBail: () => Agent.isDesktopSessionRunInFlight(runtime, scope.sessionId) });
+        if (!stats.ok) return Result.err(stats.error);
+        const value = stats.value;
+        // 弃权（run 在途抑制/中途弃权）沿核心 null 通道原样到达（保留旧标签）。
+        if (value == null) return Result.ok(null);
+        if (armPreciseWarm) await ChatPromptTokensService.schedulePreciseWarm(runtime, scope, value);
+        return Result.ok(ChatPromptTokensService.buildTokenStats(value));
     },
 
     scheduleTrailing(runtime: DesktopNovelMasterRuntime, key: string, slot: ChatPromptTokenDebounceSlot): void {
@@ -506,44 +390,47 @@ export const ChatPromptTokensService = {
     },
 
     /**
-   * 异常兜底：主路径（真 tokenizer / API 占用）抛未知异常时的降级读数。
+   * 异常兜底：主路径（真 tokenizer / API 占用）失败时的降级读数。
    *
-   * 走 core 的 `PromptUsageService.countApproximate`（serialize + approximation
-   * 的管线不重复造轮子；原 withRealFallbackCounter 适配壳随旧同步口退役）。
-   * 读数是注册中心的 approximation 兜底档（core 字符折算地板，counterKind
-   * heuristic、estimated true）——这是完整链路已炸过一次之后的最后一级降级，
-   * 主路径（含「无模型早退」）的 cl100k 口径不受影响。
+   * 计数段改调核心（R15）：build 经 R7 壳拿 bundle → serialize →
+   * `estimateText`（近似兜底档：家族 approximation counter，cl100k 优先，
+   * counterKind 恒 `heuristic`、estimated true——原 `countApproximate` 同口径）。
+   * 这是完整链路已失败一次之后的最后一级降级，主路径（含「无模型早退」）的
+   * cl100k 口径不受影响。
    */
     async loadFallback(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope): Promise<NullableStatsResult> {
         // fallback 自身的 build 失败沿 Result 上行：resilient 原样透传给 IPC handler
         // （与旧链路「fallback 再抛 → handler catch」同一终点、同一载荷）。
-        return ChatPromptTokensService.computeStats(runtime, scope, async (args) => {
-            const { layout, ctx, savedModelId } = args;
-            const result = await promptUsage.countApproximate({ layout, ctx, savedModelId, registry: runtime.tokenCounters, savedModels: runtime.savedModelRepo });
-            if (!result.ok) return Result.err(result.error);
-
+        const built = await SessionPromptInputService.buildAdapter(scope);
+        if (!built.ok) return Result.err(built.error);
+        const bundle = built.value;
+        if (bundle == null) return Result.ok(null);
+        const { definition, layout, ctx } = bundle;
+        const serialized = await promptUsage.serializeInput(layout, ctx);
+        if (!serialized.ok) return Result.err(serialized.error);
+        const sessionConfig = await runtime.sessions.getSessionAgentConfig(scope.sessionId);
+        if (!sessionConfig.ok) return Result.err(sessionConfig.error);
+        const savedModelId = definition.model ?? sessionConfig.value.modelId;
+        const count = await promptUsage.estimateText(serialized.value, savedModelId || undefined);
+        if (!count.ok) return Result.err(count.error);
+        // contextWindow 读失败（已知失败）按缺省收（错误通道迁移七期，与旧
+        // throw→catch 同口径：fallback 的读数主体不受模型元信息缺失影响）。
+        const contextWindow: number | undefined = savedModelId == null ? undefined : await (async () => {
             // contextWindow 读失败（已知失败）按缺省收（错误通道迁移七期，与旧
             // throw→catch 同口径：fallback 的读数主体不受模型元信息缺失影响）。
             const cw = await runtime.providerModels.getContextWindow(savedModelId);
-            const contextWindow: number | undefined = cw.ok ? cw.value ?? undefined : undefined;
-
-            return Result.ok({
-                tokenCount: result.value.tokenCount,
-                estimated: result.value.estimated,
-                counterKind: result.value.counterKind,
-                contextWindow,
-                source: "local",
-            });
-        });
+            return cw.ok ? cw.value ?? undefined : undefined;
+        })();
+        return Result.ok(ChatPromptTokensService.buildTokenStats({ tokenCount: count.value, estimated: true, counterKind: "heuristic", contextWindow, source: "local", savedModelId: savedModelId || undefined }));
     },
 
     /**
    * IPC 读口入口：主路径失败时的降级读数。
    *
-   * **两类中途弃权错误（build 段 / resolve 段）绝不进本函数**（r3-dt-align 第 2
+   * **两类中途弃权（build 段 / resolve 段）绝不进本函数**（r3-dt-align 第 2
    * 层）：兜底是「完整 build + 启发式计数」，恰恰是 run 在途时最不该跑的那趟重活
-   * ——弃权错误一旦漏到这里，不仅没省下任何算力，还白跑一次全量装配。所以先判哨兵
-   * 错误直接回 null（保留旧标签），只有真异常才降级。与 mobile 侧同款防陷阱注释。
+   * ——弃权一旦漏到这里，不仅没省下任何算力，还白跑一次全量装配。所以先判哨兵
+   * 直接回 null（保留旧标签），只有真失败才降级。与 mobile 侧同款防陷阱注释。
    */
     // nm-style: keep-local — chat-prompt-tokens-run-suppression.test 直引断言降级读数（3 个调用点）；内联会破坏测试锁名。
     async loadResilient(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope): Promise<Result<PromptChatTokenStatsResponse | null, AppError>> {
@@ -554,12 +441,14 @@ export const ChatPromptTokensService = {
             if (!r.ok) return ChatPromptTokensService.loadFallback(runtime, scope);
             return r;
         } catch (error) {
-            // 弃权不再走异常通道（error-matrix-final R3：computeStats 返回 null 哨兵），
+            // 弃权不再走异常通道（error-matrix-final R3：null 哨兵），
             // 本 catch 只兜未知异常 → fallback 降级。
             return ChatPromptTokensService.loadFallback(runtime, scope);
         }
     },
 } as const;
+
+type NullableStatsResult = Result<PromptChatTokenStatsResponse | null, AppError>;
 
 // 模块加载期注册（原 namespace 体尾语句，求值时机不变）：run 终态后的读口补跑
 // （r3-dt-align 第 4 层，注册进 agent.ts 的终态钩子）。
@@ -597,8 +486,3 @@ Agent.setRunFinishedTokenStatsRefresh((payload) => {
         }
     );
 });
-
-// 此前的 deprecated 链（loadChatPromptTokenLabelResilient + formatChatTokenStatsLabel）
-// 已随 token-source-label 收敛删除：label 现由 buildTokenStats 产出并随 stats 下发
-// （PromptChatTokenStatsResponse.label），零生产消费方，无需迁移。
-

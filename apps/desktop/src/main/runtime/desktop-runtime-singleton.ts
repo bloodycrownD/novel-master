@@ -24,29 +24,27 @@ import { deflateSync, inflateSync } from "node:zlib";
 import { NovelMasterBootstrap, ZlibAccelerator } from "@novel-master/core";
 import { AppError, LogFactory, Result, type SimpleEventBus } from "@novel-master/core/common";
 import { TdbcOpen, type TdbcConnection } from "@novel-master/core/driver/tdbc";
-import type { SecretStore } from "@novel-master/core/driver/sksp";
-import type { TokenizerFamilyRegistry } from "@novel-master/core/driver/nmtp";
 import { ChatServiceFactory, type ChatServicesSessionDeps } from "@novel-master/core/factory";
-import type { AgentServiceFactory, MessageCheckpointFactory, ProviderServiceBundle, ProviderServiceFactory } from "@novel-master/core/factory";
-import type { AbortRegistry, AgentAbortRegistry } from "@novel-master/core/model/abort";
-import type { SearchConfigStore } from "@novel-master/core/model/search";
+import type { ProviderServiceFactory } from "@novel-master/core/factory";
 import type { AgentRegistryService, AgentTurnService } from "@novel-master/core/service/agent";
+import type { CloudSyncService as CoreCloudSyncService } from "@novel-master/core/service/cloud-sync";
+import type { CompactionConditionsService, CompactionRunService } from "@novel-master/core/service/compaction-conditions";
 import type { MessageRuntimeService, MessageTranscriptEffectsService, ProjectService, SessionRuntimeService, UsageStatsService, UserVfsTurnService } from "@novel-master/core/service/chat";
-import type { CompactionConditionEvaluator, CompactionConditionsStore } from "@novel-master/core/service/compaction-conditions";
-import type { KkvService } from "@novel-master/core/service/kkv";
-import type { McpConfigStore, McpConnectionManager, McpOAuth } from "@novel-master/core/service/mcp";
+import type { McpConfigService, McpOAuth } from "@novel-master/core/service/mcp";
+import type { MessageCheckpointService } from "@novel-master/core/service/message-checkpoint";
 import type { PersistentPreferences } from "@novel-master/core/service/persistent-preferences";
-import type { PersistentState } from "@novel-master/core/service/persistent-state";
+import type { PersistentStateService } from "@novel-master/core/service/persistent-state";
 import type { ProviderModelService, ProviderService } from "@novel-master/core/service/provider";
+import type { SearchConfigService } from "@novel-master/core/service/search";
 import type { SessionFsService } from "@novel-master/core/service/session-fs";
-import type { SessionKkvService } from "@novel-master/core/service/session-kkv";
 import type { SkillService } from "@novel-master/core/service/skills";
 import type { SmartSortRuleService } from "@novel-master/core/service/smart-sort-rule";
+import type { DefaultWorkplaceService } from "@novel-master/core/service/workplace";
 import type { VfsIoService, VfsService } from "@novel-master/core/service/vfs";
-import type { WorkplaceService } from "@novel-master/core/service/workplace";
 import { BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { TokenizerNodeRegister } from "@novel-master/tokenizer-driver-node";
 import { DesktopRuntimeFactory } from "./create-desktop-runtime.js";
+import type { DesktopCloudSyncStorageCreate } from "../services/cloud-sync.service.js";
 import { DesktopSksp } from "./register-platform-drivers.js";
 import { TokenizerAssetsRoot } from "./resolve-tokenizer-assets-root.js";
 
@@ -56,12 +54,8 @@ const require = createRequire(import.meta.url);
 export interface DesktopNovelMasterRuntime {
     readonly conn: TdbcConnection;
     readonly dbPath: string;
-    readonly state: PersistentState;
+    readonly state: PersistentStateService;
     readonly preferences: PersistentPreferences;
-    /** Internal KKV handle for `AppUiPreferences` only — prefer `preferences` / `state`. */
-    readonly kkv: KkvService;
-    /** 会话级规则快照 / file_cache；Agent write upsert 与常驻工作区共用。 */
-    readonly sessionKkv: SessionKkvService;
     readonly projects: ProjectService;
     readonly sessions: SessionRuntimeService;
     readonly messages: MessageRuntimeService;
@@ -70,55 +64,35 @@ export interface DesktopNovelMasterRuntime {
     /** tail 截断 / 置位消息 transcript（不 capture worktree 块；hide/show 直连 messages）。 */
     readonly messageTranscriptEffects: MessageTranscriptEffectsService;
     readonly sessionFs: SessionFsService;
-    readonly messageCheckpoint: ReturnType<typeof MessageCheckpointFactory.create>;
+    readonly messageCheckpoint: MessageCheckpointService;
     readonly eventBus: SimpleEventBus;
-    readonly compactionConditions: CompactionConditionsStore;
-    readonly compactionConditionEvaluator: CompactionConditionEvaluator;
+    /** 压缩条件服务（条件读写 + OR 触发器评估读口，评估器类内组装）。 */
+    readonly compactionConditions: CompactionConditionsService;
     /** 统一路径模型的唯一树服务（全库一棵真实树，入参即绝对路径）。 */
     vfs(): VfsService;
     /** 统一导入导出服务（zip / 单文件 / 角色卡 + 批量协议），与 {@link vfs} 同 conn。 */
     vfsIo(): VfsIoService;
     /** 工作区规则服务，绑定一个子树根绝对路径（`/` 合法 = 全库浏览器）。 */
-    workplace(rootPath: string): WorkplaceService;
+    workplace(rootPath: string): DefaultWorkplaceService;
     /** 两域技能服务（清单 / 合并视图 / 读写 / 启停 / 复制删除）。 */
     skills(): SkillService;
-    readonly secretStore: SecretStore;
     readonly providers: ProviderService;
     readonly providerModels: ProviderModelService;
-    readonly savedModelRepo: ProviderServiceBundle["savedModelRepo"];
-    readonly providerRepo: ProviderServiceBundle["providerRepo"];
     readonly modelRequests: ReturnType<typeof ProviderServiceFactory.create>["modelRequests"];
     /** 智能排序规则管理（列表/增删改/启停/调序/导入导出/预览，设置页数据源）。 */
     readonly smartSortRule: SmartSortRuleService;
     /** 一轮对话发送编排（闭包工厂产物；deps 由 create-desktop-runtime 装配点一次性注入）。 */
     readonly agentTurn: AgentTurnService;
     readonly agentRegistry: AgentRegistryService;
-    /** 进程内泛化取消注册表：按 `ABORT_KEY` 命名空间索引，长任务 handler 共用。 */
-    readonly abortRegistry: AbortRegistry;
-    /**
-   * Agent 门面：按 sessionId 索引 in-flight run 的 controller，供停止按钮 /
-   * core run 端口消费。与 {@link abortRegistry} 是**同一个泛化实例**（内部走
-   * `ABORT_KEY.agent` + `AbortScopeFactory.fromController`），字段名刻意不同——core 若沿
-   * 同名 `abortRegistry` 取用会拿到泛化实例，裸 sessionId 派发永远 miss。
-   */
-    readonly agentAbortRegistry: AgentAbortRegistry;
-    /** 按 sessionId 索引 in-flight run 的流句柄，供 IPC 订阅 / 取消订阅。 */
-    readonly streamRegistry: ReturnType<typeof AgentServiceFactory.createStreamRegistry>;
-    /** 家族计数器注册中心（core 单例；驱动 register 时挂载家族工厂，app 只面对契约）。 */
-    readonly tokenCounters: typeof TokenizerFamilyRegistry;
     readonly userVfsTurn: UserVfsTurnService;
-    /**
-   * 搜索引擎配置（search 工具用）：core 工厂包 kkv + secretStore，
-   * run-agent-turn 经结构化兼容读取本字段装配 search 闭包。
-   */
-    readonly searchConfig: SearchConfigStore;
-    /** MCP 配置存储（KKV `nm-mcp` + SKSP）：desktop 配置页 CRUD 的唯一接缝，写后自带读缓存刷新。 */
-    readonly mcpConfig: McpConfigStore;
-    /**
-   * MCP 连接管理器。字段名 `mcp` 与切片形状（`{ connectionManager }`）对齐
-   * core `AgentTurnDeps.mcp`——run-agent-turn 装配期经它注册 `mcp__` 工具。
-   */
-    readonly mcp: { readonly connectionManager: McpConnectionManager };
+    /** 云同步装配缝（R12）：核心服务实例 + syncNow 用的 SK 闭包存储组装口（取消分派与云同步壳的触点）。 */
+    readonly cloudSyncSeams: { readonly service: CoreCloudSyncService; readonly createStorage: DesktopCloudSyncStorageCreate };
+    /** 压缩执行服务（R21）：手动压缩编排与取消分派（kind `compaction`）的触点。 */
+    readonly compactionRun: CompactionRunService;
+    /** 搜索引擎配置（search 工具用）：服务接口，core 工厂包 kkv + secretStore 组装。 */
+    readonly searchConfig: SearchConfigService;
+    /** MCP 配置服务（CRUD + 密钥/授权面 + 镜像读口）：desktop 配置页 CRUD 的唯一接缝。 */
+    readonly mcpConfig: McpConfigService;
     /** MCP OAuth 双端回调接缝（spec §八）：desktop loopback handler 只调 start / handleCallback。 */
     readonly mcpOAuth: McpOAuth;
 }

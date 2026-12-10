@@ -3,7 +3,6 @@ import { readFile, writeFile } from "node:fs/promises";
 import { after, before, describe, it } from "node:test";
 import { join } from "node:path";
 import { dialog } from "electron";
-import { AgentYamlCodec } from "@novel-master/core/common";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { DesktopRuntimeFactory } from "../src/main/runtime/create-desktop-runtime.js";
 import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
@@ -100,6 +99,67 @@ describe("agent-registry IPC handlers", () => {
         assert.equal(wire.name, "broken-get");
         if (got.data.status === "invalid") {
             assert.equal(got.data.code, "removed_feature");
+        }
+    });
+});
+
+describe("agent-registry createBlank 起名去重（allocate 契约随 R1 收核心）", () => {
+    let tempDir: string;
+
+    before(async () => {
+        ({ tempDir } = await setupDesktopDbTestEnv("nm-agent-registry-name-"));
+    });
+
+    after(async () => {
+        await teardownDesktopDbTestEnv(tempDir);
+    });
+
+    it("trim 后同名占用、纯空白名不占位、起名按序递增", async () => {
+        // 断言对象从已删除的 config-forms/allocate-agent-display-name.test.ts 搬家
+        // （§一表 3：allocateAgentDisplayName 收核心 internal，经 createBlank 编排消费）；
+        // 断言语义逐字保留。
+        const rtR = await DesktopRuntimeFactory.create();
+        if (!rtR.ok) throw rtR.error;
+        const rt = rtR.value;
+        const seedA = await rt.agentRegistry.upsert("seed-a", { name: "  agent1  ", prompts: { persist: [], dynamic: [] } });
+        if (!seedA.ok) throw seedA.error;
+        // 纯空白名会被写入门以 name_required 拒绝（写侧与读侧共同契约，迭代前后
+        // 一致）——「空白名不占位」要的存量走既有 invalid 用例同款直写 YAML 造出
+        // （读侧 schema 只约束 min(1)，空白字符串 decode 后仍 valid）。
+        const seedB = await rt.vfs().write("/meta/agents/seed-b.yaml", 'schemaVersion: 1\nname: "   "\nprompts:\n  blocks: {}\n');
+        if (!seedB.ok) throw seedB.error;
+        await DesktopRuntimeSingleton.resetForTest();
+
+        const first = await AgentRegistry.createBlank();
+        assert.equal(first.ok, true);
+        if (!first.ok) {
+            return;
+        }
+        await new Promise((r) => setTimeout(r, 5));
+        const second = await AgentRegistry.createBlank();
+        assert.equal(second.ok, true);
+        if (!second.ok) {
+            return;
+        }
+
+        const gotFirst = await AgentRegistry.get({ agentId: first.data.agentId });
+        assert.equal(gotFirst.ok, true);
+        if (!gotFirst.ok) {
+            return;
+        }
+        assert.equal(gotFirst.data.status, "valid");
+        if (gotFirst.data.status === "valid") {
+            assert.equal(gotFirst.data.value.name, "agent2");
+        }
+
+        const gotSecond = await AgentRegistry.get({ agentId: second.data.agentId });
+        assert.equal(gotSecond.ok, true);
+        if (!gotSecond.ok) {
+            return;
+        }
+        assert.equal(gotSecond.data.status, "valid");
+        if (gotSecond.data.status === "valid") {
+            assert.equal(gotSecond.data.value.name, "agent3");
         }
     });
 });
@@ -351,19 +411,25 @@ tools:
         await upsertWithTools("yaml-mcp-src", ["search", "mcp", "curl"]);
         const yaml = await exportYamlText("yaml-mcp-src");
         assert.match(yaml, /mcp/);
-        // 编解码单源在 core：导出物必须能被真实 decode 还原 tools.allow。
-        const decoded = AgentYamlCodec.decode(yaml);
-        if (!decoded.ok) {
-            assert.fail(`decode failed: ${decoded.error.message}`);
+        // 编解码单源在 core（§一表 1 收编）：导出物必须能被真实 decode 还原
+        // tools.allow——经 importYaml 端点（core decode 路径）回灌验证。
+        // 写入门的撞名校验（同层口径）随 R1 落地：导入为新 agentId 前先把展示名
+        // 改成新身份的名字（decode 还原能力不受影响——tools 段逐字保留）。
+        const renamedYaml = yaml.replace(/^name: yaml-mcp-src$/m, "name: yaml-mcp-roundtrip");
+        assert.notEqual(renamedYaml, yaml, "导出 YAML 应含 name 行（改名替换必须命中）");
+        await stageImportFile("yaml-mcp-src.export.yaml", renamedYaml);
+        const roundtripped = await AgentRegistry.importYaml({ agentId: "yaml-mcp-roundtrip" });
+        if (!roundtripped.ok) {
+            assert.fail(`importYaml failed: ${JSON.stringify(roundtripped.error)}`);
         }
-        assert.deepEqual(decoded.value.tools?.allow, [
+        assert.deepEqual(await readWireToolsAllow("yaml-mcp-roundtrip"), [
             "search",
             "mcp",
             "curl",
         ]);
     });
 
-    it("导入：mcp 与其余工具按原顺序落库（registeredToolNames 含 mcp 占位）", async () => {
+    it("导入：mcp 与其余工具按原顺序落库（探针名单核心内部自算，§一表 5）", async () => {
         // 导入侧先用手写 wire YAML 锁行为：导出侧 encode 目前带 Result 信封
         // （生产缺陷，见上方导出用例），修复后与导出用例合起来即完整往返。
         await stageImportFile("yaml-mcp.import.yaml", MCP_TOOLS_YAML);

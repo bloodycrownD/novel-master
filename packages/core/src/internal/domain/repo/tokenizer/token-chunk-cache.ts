@@ -290,7 +290,7 @@ export const tokenChunkCache = {
    * 无新记录的轮次跳过序列化与写入（整表内容与上次落盘逐条相同）；**代际
    * 轮换在任何分支都照旧执行**，内存语义与优化前完全一致。
    *
-   * nm-style: keep-public — 模块级 generationRing 三代环形共享状态的换代操作（当前→二→三轮转、脏标记消费、真实刷新时整表 fire-and-forget 持久化）由本方法承载；唯一生产调用方 prompt-usage.service 的每轮计数收尾单点消费，28 处测试经它钉轮换/持久化语义。
+   * nm-style: keep-public — 模块级 generationRing 三代环形共享状态的换代操作（当前→二→三轮转、脏标记消费、真实刷新时整表 fire-and-forget 持久化）由本方法承载；唯一生产调用方 prompt-usage.manager 的每轮计数收尾单点消费，28 处测试经它钉轮换/持久化语义。
    */
     advanceGeneration(sessionId: string, options?: AdvanceGenerationOptions): void {
         const sessionKkv = options?.persist?.sessionKkv;

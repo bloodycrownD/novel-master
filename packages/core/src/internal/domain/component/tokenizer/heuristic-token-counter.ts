@@ -6,19 +6,11 @@
  */
 
 import type { TokenCountReading, TokenCounter } from "@/internal/domain/repo/tokenizer/port/token-counter.port.js";
+import { CHARACTERS_PER_TOKEN_RATIO, HeuristicTokenCount } from "@/api/common/tokenizer/heuristic-token-count.js";
 
-/**
- * Matches SillyTavern `CHARACTERS_PER_TOKEN_RATIO`.
- * Kotlin mirror: `tokenizer-driver-rn/.../TokenizerConstants.kt` (update both when changed).
- */
-export const CHARACTERS_PER_TOKEN_RATIO = 3.35;
-
-/** 字符折算公式单源：`Math.ceil(charLength / 3.35)`（3.35 是英文口径，对中文正文系统性低估，仅作最后一级兜底）。 */
-export const HeuristicTokenCount = {
-    estimate(text: string): number {
-        return Math.ceil(text.length / CHARACTERS_PER_TOKEN_RATIO);
-    },
-} as const;
+// 驱动出口（api/driver/nmtp）按基线锁从本文件取 CHARACTERS_PER_TOKEN_RATIO：公式单源已平移
+// api/common/tokenizer/heuristic-token-count.ts，此处 re-export 保持既有引用面零改动。
+export { CHARACTERS_PER_TOKEN_RATIO, HeuristicTokenCount };
 
 /** 字符折算计数器（读数恒估算档：estimated:true——它不是任何模型自身的真分词器）。 */
 export class HeuristicTokenCounter implements TokenCounter {

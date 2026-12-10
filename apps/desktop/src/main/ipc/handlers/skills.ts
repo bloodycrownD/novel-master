@@ -7,13 +7,18 @@
 import type {
     EffectiveSkillDto,
     IpcResult,
+    SkillImportOutcomeDto,
     SkillListItemDto,
     SkillRefDto,
+    SkillZipPreviewDto,
     SkillsAssertCreateNameRequest,
+    SkillsCreateDocRequest,
     SkillsDeleteRequest,
     SkillsEffectiveRequest,
+    SkillsImportZipRequest,
     SkillsListRequest,
     SkillsMoveRequest,
+    SkillsPreviewZipRequest,
     SkillsReadRequest,
     SkillsReadResponse,
     SkillsToggleRequest,
@@ -180,6 +185,50 @@ export const Skills = {
             return rt.skills().moveSkill(toSkillLocation(req), {
                 domain: req.to.domain,
                 ...(req.to.projectId != null ? { projectId: req.to.projectId } : {}),
+            });
+        });
+    },
+
+    /** 技能 zip 预检（只读不落盘；`skillMd == null` 即 zip 根缺 SKILL.md）。 */
+    async previewZip(req: SkillsPreviewZipRequest): Promise<IpcResult<SkillZipPreviewDto>> {
+        return IpcResults.from(async () => {
+            const built = await DesktopRuntimeSingleton.get();
+            // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
+            if (!built.ok) return Result.err(built.error);
+            const rt = built.value;
+            return rt.skills().previewSkillZip(req.bytes);
+        });
+    },
+
+    /** 技能 zip 导入创建：查重/保留名门/技能根 join/落盘/front matter 重写全在 core importSkillZip 编排内。 */
+    async importZip(req: SkillsImportZipRequest): Promise<IpcResult<SkillImportOutcomeDto>> {
+        return IpcResults.from(async () => {
+            const built = await DesktopRuntimeSingleton.get();
+            // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
+            if (!built.ok) return Result.err(built.error);
+            const rt = built.value;
+            return rt.skills().importSkillZip({
+                domain: req.domain,
+                ...(req.projectId != null ? { projectId: req.projectId } : {}),
+                bytes: req.bytes,
+                name: req.name,
+                description: req.description,
+            });
+        });
+    },
+
+    /** 新建技能文档（SKILL.md 模板落盘）：查重与模板构建全在 core createSkillDoc 编排内，变体缺省 desktop。 */
+    async createDoc(req: SkillsCreateDocRequest): Promise<IpcResult<SkillImportOutcomeDto>> {
+        return IpcResults.from(async () => {
+            const built = await DesktopRuntimeSingleton.get();
+            // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
+            if (!built.ok) return Result.err(built.error);
+            const rt = built.value;
+            return rt.skills().createSkillDoc({
+                domain: req.domain,
+                ...(req.projectId != null ? { projectId: req.projectId } : {}),
+                name: req.name,
+                description: req.description,
             });
         });
     },

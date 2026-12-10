@@ -1,7 +1,7 @@
 /**
  * 会话级 KKV 域常量出口（`@novel-master/core/model/session-kkv`）：
- * stream metrics 域的域名与 final rate key。服务端口走
- * `@novel-master/core/service/session-kkv`。
+ * stream metrics 域的域名与 final rate key。服务端口不设公开子路径
+ * （存储出厂收回核心内部，装配直调 internal 落点——service-rules §六 G-E）。
  *
  * @module api/model/session-kkv
  */

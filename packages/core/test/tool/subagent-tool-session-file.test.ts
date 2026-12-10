@@ -35,10 +35,10 @@ import type { MessageService } from "@/api/service/chat/port/message.port.js";
 import type { SessionService } from "@/api/service/chat/port/session.port.js";
 import type { ChatSession } from "@/api/model/chat/session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  MessageBodyText  } from "@/api/common/chat/message-body-text.js";
+import {  MessageBodyText  } from "@/internal/domain/component/chat/message-body-text.js";
 import {  ATTACH_PROMPT_CHAR_BUDGET  } from "@/internal/domain/component/chat/attachment/attach-budget.js";
 import {  PromptAssembler  } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
-import {  SessionKkvServiceFactory  } from "@/api/factory/session-kkv/create-session-kkv-service.js";
+import { createSessionKkvService } from "@/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -667,7 +667,7 @@ describe("task fileAttachment 物化与预算（T-TA*）", () => {
             [childMsg],
             {
                 sessionId: session.id,
-                sessionKkv: SessionKkvServiceFactory.create({ conn: ctx.conn }),
+                sessionKkv: createSessionKkvService(ctx.conn),
                 vfs,
             },
         ));

@@ -129,10 +129,27 @@ describe('agent-activity', () => {
             const runAgentTurn = jest.fn(
                 async () => new Promise<void>(() => undefined), // 挂起，终态由测试驱动事件模拟
             );
+            // runRepo（R14 收口：受理门禁/在途判定/写通/水合的通道）替身：T-P7 只钉
+            // refcount 生命周期，受理门禁恒放行、持久层触达全数收桩。
+            const runRepo = {
+                canAcceptRun: jest.fn(() => true),
+                isRunActive: jest.fn(() => false),
+                acceptRun: jest.fn(),
+                markRunStarted: jest.fn(),
+                recordRunState: jest.fn(),
+                flushRunState: jest.fn(),
+                forgetRunState: jest.fn(),
+                hydrateRunStates: jest.fn(async () => []),
+                abortRun: jest.fn(),
+            };
             const manager = new SessionStreamUnitManager({
                                 eventBus, abortRegistry, sessions, projects,
                 notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
                 runAgentTurn: runAgentTurn as never,
+                runRepo: runRepo as never,
+                // 消息读口（settle 后 kickTailReloadQuietly 回源）：T-P7 只钉 refcount，
+                // 给空尾读口让回源空转。
+                messages: {listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []}))} as never,
             });
             manager.markHydrated();
             return {eventBus, runAgentTurn, manager};

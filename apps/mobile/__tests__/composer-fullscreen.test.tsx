@@ -34,13 +34,14 @@ import React from 'react';
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {SimpleEventBus} from '@novel-master/core/common';
-import {AbortRegistryFactory} from '@novel-master/core/factory';
 import {SessionStreamUnitManager} from '../src/lib/service/chat/impl/session-stream-unit-manager.service';
 import {AgentFinishedNotification} from '../src/lib/manager/agent-finished-notification.manager';
-import {createSessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
-import {createMessagesService} from '../src/lib/service/chat/impl/messages.service';
-import {createManualCompaction} from '../src/lib/service/chat/impl/manual-compaction.service';
-import {createChatConfigService} from '../src/lib/service/chat-config/impl/chat-config.service';
+import {SessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
+import {MessagesService} from '../src/lib/service/chat/impl/messages.service';
+import {DefaultChatService} from '../src/lib/service/chat/impl/chat.service';
+import {ChatRepository} from '../src/lib/repository/chat/impl/chat.repository';
+import {ManualCompactionService} from '../src/lib/service/chat/impl/manual-compaction.service';
+import {ChatConfigService} from '../src/lib/service/chat-config/impl/chat-config.service';
 import {NativeChatComposer} from '@/components/chat/NativeChatComposer';
 import {mockCalls, resetMockCalls} from '../test-utils/enriched-markdown-mock';
 import {fakeServices} from '../test-utils/fake-services';
@@ -105,8 +106,6 @@ const mockMessagesDeps = {
     listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})),
     listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
 };
-// manager 与 chatMessages 行共用的中止登记表（真实注册表：断言面打在注册链上）。
-const mockAbortRegistry = AbortRegistryFactory.create();
 // harness manager 的 eventBus（beforeEach 换新：RUN_* 事件订阅随 manager 重建）。
 let mockEventBus = new SimpleEventBus();
 
@@ -114,9 +113,26 @@ let mockHarnessManager: SessionStreamUnitManager | undefined;
 
 /** 声明式 params 构造 harness manager（裁决 3：manager 依赖逐成员注入，不再收 runtime）。 */
 function buildHarnessManager(): SessionStreamUnitManager {
+    // R14：在途判定/受理/中止/写通/收尾收口核心——mock core run 单元服务（runRepo，
+    // session-stream-unit-manager.service.test 的同名假件同形状）；中止登记表随
+    // AgentAbortRegistry 收核心，端上不再持 registry。
+    const runRepo = {
+        isRunActive: jest.fn((_sessionId: string) => false),
+        canAcceptRun: jest.fn((_sessionId: string) => true),
+        abortRun: jest.fn(async (_sessionId: string) => ({ok: true as const, value: undefined})),
+        acceptRun: jest.fn(),
+        markRunStarted: jest.fn(),
+        recordRunState: jest.fn(),
+        writeThroughRunState: jest.fn(),
+        flushRunState: jest.fn(),
+        settleRunState: jest.fn(),
+        forgetRunState: jest.fn(),
+        hydrateRunStates: jest.fn(async () => ({interruptedRows: [], settledRows: []})),
+        writeSessionFinalRate: jest.fn(),
+    };
     const manager = new SessionStreamUnitManager({
         eventBus: mockEventBus,
-        abortRegistry: mockAbortRegistry,
+        runRepo: runRepo as never,
         sessions: {get: mockSessionsDeps.get} as never,
         projects: {get: jest.fn(async () => ({ok: true as const, value: {id: 'p1', name: 'P1'}}))} as never,
         messages: mockMessagesDeps as never,
@@ -237,17 +253,9 @@ jest.mock('@/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
-// ChatStreamMetricsBarLive 还直引旧模块单例 `MessagesService`（impl 已改工厂、
-// 单例导出已撤，树内该引用尚未切 Services.get('chatMessages')——树内改法见
-// 交付说明的「需要别人改」）。partial mock 把旧取件口接到同一 chatMessages 槽：
-// streamUnits() 与 registry 消费方拿到同一替身 manager，行为不变；树内切线后撤桥。
-jest.mock('@/lib/service/chat/impl/messages.service', () => {
-    const actual = jest.requireActual('@/lib/service/chat/impl/messages.service') as Record<string, unknown>;
-    return {
-        ...actual,
-        MessagesService: {streamUnits: () => (require('../test-utils/fake-services').fakeGet('chatMessages') as {streamUnits: () => unknown}).streamUnits()},
-    };
-});
+// 旧「MessagesService 模块单例桥」已撤（树内 ChatStreamMetricsBarLive 等直引点在
+// service-rules 迭代全部切 Services.get('chatMessages')，生产零直引）；MessagesService
+// 是 registry 行构造的类，测试按真类 + 字面量假 deps 直构（见 beforeEach 槽重填）。
 
 fakeServices('chatPromptTokens', {loadResilient: jest.fn(async () => ''), isAgentRunInFlight: jest.fn(() => false)});
 fakeServices('promptUpgrade', {cancelDelay: jest.fn(), cancel: jest.fn()});
@@ -277,13 +285,17 @@ fakeServices('agentActivity', {isActive: () => false, subscribe: () => () => und
 // 记录是回填断言面）；getCurrentModelId / resolveModelDisplayLabel 是树内 hook
 // 已调用、impl 尚未真化的两个方法，先按调用面供桩（Result 形态，恒放行）。
 fakeServices('chatSessionsApi', {
-    ...createSessionsApi({sessions: mockSessionsDeps} as never),
+    ...new SessionsApi({sessions: mockSessionsDeps} as never),
     getCurrentModelId: jest.fn(async () => ({ok: true as const, value: 'openai/gpt-4o-mini'})),
     resolveModelDisplayLabel: jest.fn(async () => ({exists: true})),
 });
+// chat 槽（service-rules 新行）：真类 + 真 ChatRepository（核心 ChatParts/扫描单例是
+// 纯零件，jest 可加载）；resolveSessionAgentMeta 的 agentRegistry 依赖按调用面给最小
+// stub（本套件断言面只触 isPlainUserText 一类纯判定）。
+fakeServices('chat', new DefaultChatService({chatRepo: new ChatRepository({agentRegistry: {resolveSessionAgentMeta: async () => ({ok: true as const, value: {source: 'none' as const, agentName: '', modelLabel: '', hasDedicatedModel: false, modelSource: 'agent-pin' as const}})} as never})}));
 // chatConfig 槽：真工厂 + 字面量假 deps——richText.read 走 uiPref 假件读 false
 // （富文本关，同旧 services mock 语义）；preferences.getLlmStreamEnabled 恒 true。
-fakeServices('chatConfig', createChatConfigService({preferences: {getLlmStreamEnabled: async () => ({ok: true as const, value: true})}, compactionConditions: {}, uiPref: {readBoolPref: jest.fn(async () => false), writeBoolPref: jest.fn(async () => ({ok: true as const, value: undefined}))}} as never));
+fakeServices('chatConfig', new ChatConfigService({preferences: {getLlmStreamEnabled: async () => ({ok: true as const, value: true})}, compactionConditionsRepo: {}, uiPref: {readBoolPref: jest.fn(async () => false), writeBoolPref: jest.fn(async () => ({ok: true as const, value: undefined}))}} as never));
 jest.mock('@/lib/repository/ui-pref/impl/ui-pref.repository', () => ({
     UiPrefRepository: {
         ...jest.requireActual('@/lib/repository/ui-pref/impl/ui-pref.repository'),
@@ -303,9 +315,10 @@ jest.mock('@/lib/service/chat/impl/chat-transcript-engine.service', () => ({
 // 树内已切 registry 取件（Services.get('projectComposerStatus')）：按槽供替身（spec §10.4）。
 fakeServices('projectComposerStatus', {forSession: jest.fn(async () => [])});
 
-// 树内批注草稿改经登记表取件（Services.get('annotateDraft')，行体即同一静态单例）：
-// 槽给真单例，行为与旧 impl 直引零差分（spec §10.1 槽版替身）。
-fakeServices('annotateDraft', require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService);
+// 树内批注草稿改经登记表取件（Services.get('annotateDraft')）：impl 改类（§五 5.5），
+// 槽给真类实例（annotateDraftRepo = 核心静态单例，registry 行同款装配），行为与旧
+// impl 直引零差分（spec §10.1 槽版替身）。
+fakeServices('annotateDraft', new (require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService)({annotateDraftRepo: require('@novel-master/core/service/chat').annotateDraftService}));
 
 jest.mock('@/lib/errors/format-error', () => {
     const legacy = {
@@ -502,9 +515,11 @@ describe('T-FS2/T-FS3 全屏编辑链（ChatTabScreen → 面板 → NativeChatC
         mockHarnessManager?.dispose();
         mockEventBus = new SimpleEventBus();
         mockHarnessManager = buildHarnessManager();
-        // chatMessages 槽重填（依赖本用例的 harness manager）：真工厂薄委托面 +
+        // chatMessages 槽重填（依赖本用例的 harness manager）：真类薄委托面 +
         // 字面量假 deps，streamUnits() 投影 harness manager（spec §10.2）。
-        fakeServices('chatMessages', createMessagesService({messages: mockMessagesDeps, abortRegistry: mockAbortRegistry, manualCompaction: createManualCompaction({abortRegistry: mockAbortRegistry, compactionConditionEvaluator: {}, sessionKkv: {}, messages: mockMessagesDeps} as never), coreMcp: {connectionManager: {connectUnconnected: async () => undefined}}, sessionStreamUnitManager: mockHarnessManager as never} as never));
+        // R21/R13 后行 deps = messages/compactionRepo/manualCompaction/mcpConfigRepo/
+        // sessionStreamUnitManager——abortRegistry 随登记表收核心撤除。
+        fakeServices('chatMessages', new MessagesService({messages: mockMessagesDeps, compactionRepo: {cancelManualCompaction: () => undefined}, manualCompaction: new ManualCompactionService({compactionRepo: {runManualCompaction: async () => ({kind: 'completed', value: {ok: true}}), cancelManualCompaction: () => undefined}} as never), mcpConfigRepo: {connectUnconnected: async () => undefined}, sessionStreamUnitManager: mockHarnessManager as never} as never));
     });
 
     afterEach(async () => {

@@ -8,6 +8,17 @@ import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
+import type { ErrorKey } from "@/api/common/errors/error-codes.js";
+
+/**
+ * run 解析链的已知失败集合（AGENT_NOT_CONFIGURED / AGENT_NOT_FOUND /
+ * AGENT_MODEL_NOT_SET / AGENT_REFERENCED_NOT_FOUND）。
+ *
+ * R16 归一进核心：真源随本管理器下沉，`api/service/agent` 出口与
+ * `resolveSessionAgentMeta` 的 none-meta 归一判定都从这一份取（两端常量
+ * import 副本随 R16 改道删除）。
+ */
+export const AGENT_RUN_RESOLVE_KEYS: ReadonlySet<ErrorKey> = new Set<ErrorKey>(["AGENT_NOT_CONFIGURED", "AGENT_NOT_FOUND", "AGENT_MODEL_NOT_SET", "AGENT_REFERENCED_NOT_FOUND"]);
 
 /**
  * Agent run resolve 语义的声明式依赖（`sessions` / `agentRegistry` / `state`）。

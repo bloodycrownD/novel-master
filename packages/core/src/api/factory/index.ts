@@ -20,7 +20,9 @@ export { MessageCheckpointFactory } from "./message-checkpoint/message-checkpoin
 export { ProviderServiceFactory } from "./provider/provider-service-factory.js";
 export type { ProviderServiceBundle } from "./provider/provider-service-factory.js";
 export { SessionFsServiceFactory } from "./session-fs/create-session-fs-service.js";
-export { SessionKkvServiceFactory } from "./session-kkv/create-session-kkv-service.js";
+// SessionKkvServiceFactory 已随 G-E 撤出公开桶（service-rules §六裁决⑨无豁免；
+// 存储出厂收回核心内部，api/factory 既有消费方与测试直调
+// internal/domain/repo/session-kkv/create-session-kkv-service 落点），目录已删除。
 export { createSessionRunStateService } from "./session-run-state/create-session-run-state-service.js";
 export { SkillsServiceFactory } from "./skills/create-skills-service.js";
 export { SmartSortRuleServiceFactory } from "./smart-sort-rule/create-smart-sort-rule.service.js";
@@ -34,11 +36,18 @@ export { WorkplaceServiceFactory } from "./workplace/create-workplace-service.js
 // （PromptUsageService.createRateSampler，apps 改调服务方法），format.ts 出口文件已空删除。
 // vfs 段撤出：VfsFileHistoryBound 假公开（apps/core 零消费，仅 createFileHistory
 // 返回值模块内自用），不再从桶转出。
-export { AbortRegistryFactory } from "./abort/abort-registry-factory.js";
+// abort 段撤出：AbortRegistryFactory 与 AbortRegistry/AgentAbortRegistry 类型收进
+// 核心内部（internal/domain/component/abort/），registry 不再出厂、登记表两端不再
+// 持有（service-rules §4.1 裁决② / §5.4，R14）；`ABORT_KEY.*` 键常量保留在
+// `api/model/abort`（键空间不变，红线 R6）。
+// mcp 段重塑（service-rules §4.2 / §5.4，R13）：McpConfigStoreFactory /
+// McpConnectionManagerFactory / McpOAuthFactory 三工厂撤出公开桶、收进组合工厂
+// 内部装配，两端 runtime 改调 createMcpRuntime（接口面 McpRuntimeSeams 含
+// configService/connectionManager/oauth），装配后 await configService.prime()。
 export { SearchConfigFactory } from "./search/search-config-factory.js";
-export { McpConfigStoreFactory } from "./mcp-config-store/mcp-config-store-factory.js";
-export { McpConnectionManagerFactory } from "./mcp-connection-manager/mcp-connection-manager-factory.js";
-export { McpOAuthFactory } from "./mcp-oauth/mcp-oauth-factory.js";
+export { createMcpRuntime } from "./mcp/create-mcp-runtime.js";
+export type { McpRuntimeDeps, McpRuntimeSeams } from "./mcp/create-mcp-runtime.js";
 export { VfsRuntimeFactory } from "./vfs/vfs-runtime-factory.js";
 export { createPromptUsage } from "./tokenizer/create-prompt-usage-service.js";
+export { mountPromptOrchestration } from "./tokenizer/mount-prompt-orchestration.js";
 export { SkspFactory } from "./sksp/sksp-factory.js";

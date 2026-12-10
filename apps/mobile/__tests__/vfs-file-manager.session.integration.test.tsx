@@ -1,11 +1,14 @@
+import {VfsParts} from '@novel-master/core/service/vfs';
+import {WorkplaceOpsService} from '@novel-master/core/service/workplace';
 import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {fakeServices} from '../test-utils/fake-services';
 import {createVfsRepository} from '@/lib/repository/vfs/impl/vfs.repository';
-import {createVfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
-import {createVfsEntryManager} from '@/lib/service/vfs/impl/vfs-entry.service';
-import {createUserVfsTurnManager} from '@/lib/service/vfs/impl/user-vfs-turn.service';
+import {VfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
+import {createUserVfsTurnRepository} from '@/lib/repository/vfs/impl/user-vfs-turn.repository';
+import {VfsEntryManager} from '@/lib/service/vfs/impl/vfs-entry.service';
+import {UserVfsTurnManager} from '@/lib/service/vfs/impl/user-vfs-turn.service';
 
 const mockShowToast = jest.fn();
 
@@ -205,14 +208,13 @@ jest.mock('@/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 fakeServices('files', {unifiedToolTurnEnabled: () => false});
-fakeServices('vfsApi', {pickImportBytes: mockPickImportBytes, importBytes: mockImportBytes, exportBytes: mockExportBytes});
-fakeServices('vfsList', createVfsListManager({vfs: () => FAKE_VFS as never, workplace: () => FAKE_WORKPLACE as never}));
-fakeServices('vfsEntries', createVfsEntryManager({
-    vfs: () => FAKE_VFS as never,
+fakeServices('vfsApi', {refreshRuleSnapshot: async () => ({ok: true as const, value: undefined}), pickImportBytes: mockPickImportBytes, importBytes: mockImportBytes, exportBytes: mockExportBytes, inclusionModeLabel: mode => WorkplaceOpsService.inclusionModeLabel(mode), nextInclusionMode: mode => WorkplaceOpsService.nextInclusionMode(mode), validateEntryName: name => VfsParts.validateEntryName(name)});
+fakeServices('vfsList', new VfsListManager({vfs: () => FAKE_VFS as never, workplace: () => FAKE_WORKPLACE as never, workplaceOps: WorkplaceOpsService}));
+fakeServices('vfsEntries', new VfsEntryManager({
     workplace: () => FAKE_WORKPLACE as never,
-    vfsRepo: createVfsRepository({vfs: () => FAKE_VFS as never, sessionKkv: {} as never, workplace: () => FAKE_WORKPLACE as never}),
-    userVfsTurnManager: createUserVfsTurnManager({userVfsTurn: {} as never, projectComposerStatus: {forSession: async () => []} as never, vfs: () => FAKE_VFS as never}),
-    userVfsTurn: {} as never,
+    vfsRepo: createVfsRepository({vfs: () => FAKE_VFS as never, conn: {} as never, workplace: () => FAKE_WORKPLACE as never}),
+    userVfsTurnManager: new UserVfsTurnManager({userVfsTurnRepo: createUserVfsTurnRepository({userVfsTurn: {} as never, vfs: () => FAKE_VFS as never}), projectComposerStatus: {forSession: async () => []} as never}),
+    userVfsTurnRepo: createUserVfsTurnRepository({userVfsTurn: {} as never, vfs: () => FAKE_VFS as never}),
 }));
 import {VfsFileManager} from '../src/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';

@@ -1,5 +1,5 @@
 /**
- * prompt 占用读数纯类型——读口实现住 `api/service/tokenizer/impl/prompt-usage.service`，
+ * prompt 占用读数纯类型——读口实现住 `internal/domain/manager/tokenizer/prompt-usage.manager`，
  * 数据类型落 model：压缩触发器（manager 层）经注入消费该
  * 契约，类型必须住低层才不造 manager → service 反向引用。
  *

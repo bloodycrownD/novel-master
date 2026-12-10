@@ -10,11 +10,14 @@ import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port
 import { UsageStatsAggregator } from "@/internal/domain/manager/chat/usage-stats.manager.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
 import type {
     SessionUsageDetail,
     UsageStatsBucket,
     UsageStatsFilter,
     UsageStatsModelRow,
+    UsageStatsQueryData,
+    UsageStatsQueryParams,
     UsageStatsRequestPage,
     UsageStatsRequestPageQuery,
     UsageStatsService,
@@ -55,5 +58,15 @@ export class DefaultUsageStatsService implements UsageStatsService {
 
     getSessionUsageDetail(sessionId: string): Promise<Result<SessionUsageDetail, AppError>> {
         return this.aggregator.getSessionUsageDetail(sessionId);
+    }
+
+    /** 六 kind 统计查询编排（desktop usage-stats handler 下沉）：转调聚合器。 */
+    queryStats(params: UsageStatsQueryParams): Promise<Outcome<UsageStatsQueryData>> {
+        return this.aggregator.queryStats(params);
+    }
+
+    /** 取消在途统计查询（kind `stats`）：转调聚合器登记表。 */
+    cancelStats(runId: string): void {
+        this.aggregator.cancelStats(runId);
     }
 }

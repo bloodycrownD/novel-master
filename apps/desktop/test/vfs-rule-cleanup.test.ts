@@ -26,16 +26,34 @@ import {
     teardownDesktopDbTestEnv,
 } from "./desktop-db-test-env.js";
 
-/** 覆盖 rt.workplace 工厂返回实例上的单个方法（故障注入），返回还原函数。 */
+/**
+ * 故障注入（覆盖规则服务单个方法），返回还原函数。
+ *
+ * R4 下沉后规则清理有两条通道，注入必须双双覆盖：
+ * - 改名 / 项目分支仍消费 rt.workplace 工厂（WorkplaceOpsService.migrateRulesForRename
+ *   与 VfsParts.deleteEntry 的 cleanupRules 事务通道）；
+ * - 会话分支（userVfsTurn）的 deleteRules 走核心 manager 装配闭包
+ *   `manager.deps.workplaceAt`（createUserVfsTurnBundle 内部直构，不经 rt.workplace）
+ *   ——注入点跟到该 deps（desktop 测试基座的对象属性替换缝），仍检查原来那件事。
+ */
 function injectWorkplaceFailure(rt: DesktopNovelMasterRuntime, method: "deleteRules" | "renameRules", detail: string): () => void {
-    const original = rt.workplace;
+    const brokenMethod = async () => Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail }));
+    const originalFactory = rt.workplace;
     rt.workplace = (rootPath: string) => {
-        const wt = original.call(rt, rootPath);
-        Object.assign(wt, { [method]: async () => Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail })) } satisfies Partial<WorkplaceService>);
+        const wt = originalFactory.call(rt, rootPath);
+        Object.assign(wt, { [method]: brokenMethod } satisfies Partial<WorkplaceService>);
+        return wt;
+    };
+    const turnDeps = (rt.userVfsTurn as unknown as { manager: { deps: { workplaceAt: typeof rt.workplace } } }).manager.deps;
+    const originalWorkplaceAt = turnDeps.workplaceAt;
+    turnDeps.workplaceAt = (rootPath: string) => {
+        const wt = originalWorkplaceAt(rootPath);
+        Object.assign(wt, { [method]: brokenMethod } satisfies Partial<WorkplaceService>);
         return wt;
     };
     return () => {
-        rt.workplace = original;
+        rt.workplace = originalFactory;
+        turnDeps.workplaceAt = originalWorkplaceAt;
     };
 }
 

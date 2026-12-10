@@ -77,10 +77,11 @@ const mockSetConditions = jest.fn();
 const mockGetPreference = jest.fn();
 const mockSetPreference = jest.fn();
 
-// mockRuntime 是喂给 createChatConfigService 的偏好/压缩条件替身（下方 chatConfig 槽
+// mockRuntime 是喂给 ChatConfigService 的偏好/压缩条件替身（下方 chatConfig 槽
 // 用它装配真实服务）；ChatConfigScreen 自 mobile-boundary 片6 起不再经 useRuntime
 // 取 runtime（就绪判定走 status），原 useRuntime 的 jest.mock 死替身已随 hook 退役删除。
 // preferences 给全 PersistentPreferences 的九个成员：类型满足 + versionRetentionLimit 走 getPreference。
+// 压缩条件给全 CompactionConditionsService 四成员：类型满足，用例只走 get/set 两口。
 const mockRuntime = {
     preferences: {
         getLlmStreamEnabled: mockGetLlmStreamEnabled,
@@ -94,9 +95,11 @@ const mockRuntime = {
         getPreference: mockGetPreference,
         setPreference: mockSetPreference,
     },
-    compactionConditions: {
+    compactionConditionsRepo: {
         getConditions: mockGetConditions,
         setConditions: mockSetConditions,
+        shouldRequestCompaction: jest.fn(),
+        getHideStartDepth: jest.fn(),
     },
 };
 
@@ -117,7 +120,7 @@ const mockCurrentDisplayLabel = jest.fn();
 jest.mock('@/lib/service/registry', () => ({Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)}}));
 fakeServices('providers', {state: {getCurrentModelId: mockGetCurrentModelId}, modelLabelText: mockModelLabel});
 fakeServices('agents', {currentDisplayLabel: mockCurrentDisplayLabel});
-fakeServices('chatConfig', jest.requireActual('@/lib/service/chat-config/impl/chat-config.service').createChatConfigService({preferences: mockRuntime.preferences, compactionConditions: mockRuntime.compactionConditions, uiPref: mockAppUi}));
+fakeServices('chatConfig', new (jest.requireActual<typeof import('@/lib/service/chat-config/impl/chat-config.service')>('@/lib/service/chat-config/impl/chat-config.service').ChatConfigService)({preferences: mockRuntime.preferences, compactionConditionsRepo: mockRuntime.compactionConditionsRepo, uiPref: mockAppUi}));
 fakeServices('notifications', {setResidentEnabled: jest.fn().mockResolvedValue(undefined), ensurePermission: jest.fn().mockResolvedValue(true), getPermissionStatus: jest.fn().mockResolvedValue('authorized'), requestPermissionManually: jest.fn().mockResolvedValue('authorized')});
 
 jest.mock('@/components/app/novel-master-context', () => ({

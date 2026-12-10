@@ -1,37 +1,39 @@
 import {describe, expect, it, jest} from '@jest/globals';
-import {createAgentsService} from '@/lib/service/agents/impl/agents.service'
+import {AgentsServiceImpl} from '@/lib/service/agents/impl/agents.service'
+import type {AgentRegistryService} from '@novel-master/core/service/agent';
+import type {AgentsServiceDeps} from '@/lib/service/agents/port/agents.port';
+
+// 选择器行编排已收核心（R1 pickerRows）；壳用例按 T8 口径只验 currentId 拼装与转调。
+const mockPickerRows = jest.fn(async () => ({
+    ok: true as const,
+    value: [
+        {agentId: 'agent-a', label: '显示名-agent-a'},
+        {agentId: 'workspace-agent', label: '显示名-workspace-agent'},
+    ] as const,
+}));
 
 // core 移除 workspace 回退层后，SessionAgentConfig = { agentId, modelId? }。
-function mockRuntime(sessionAgentConfig: {agentId: string; modelId?: string}) {
-    return {
-        state: {
-            getCurrentAgentId: jest.fn(async () => 'workspace-agent'),
-        },
-        agentRegistry: {
-            listAgentIds: jest.fn(async () => ['agent-a', 'workspace-agent']),
-            // 错误通道迁移后 registry.get 走 Result 通道（生产侧 `def.ok` 判定）；
-            // vfs 统一路径重构后签名是 get(projectId, agentId)，picker 传 undefined 只查全局层。
-            get: jest.fn(async (_projectId: string | undefined, id: string) => ({
-                ok: true as const,
-                value: {name: `显示名-${id}`},
-            })),
-        },
-        sessions: {
-            // 错误通道迁移后 getSessionAgentConfig 走 Result 通道（生产侧 `!ok` 即 throw）。
-            getSessionAgentConfig: jest.fn(async () => ({
-                ok: true as const,
-                value: sessionAgentConfig,
-            })),
-            updateSessionAgentConfig: jest.fn(async () => sessionAgentConfig),
-        },
-        yamlDocumentManager: {exportWithDialog: jest.fn(), importWithDialog: jest.fn()},
+function service(sessionAgentConfig: {agentId: string; modelId?: string}) {
+    const sessions = {
+        getSessionAgentConfig: jest.fn(async () => ({ok: true as const, value: sessionAgentConfig})),
+        updateSessionAgentConfig: jest.fn(async () => sessionAgentConfig),
     };
+    const state = {getCurrentAgentId: jest.fn(async () => 'workspace-agent'), setCurrentAgentId: jest.fn(), getCurrentModelId: jest.fn()};
+    const svc = new AgentsServiceImpl({
+        agentsRepo: {pickerRows: mockPickerRows} as unknown as AgentRegistryService,
+        state,
+        sessions,
+        coreProviders: {list: jest.fn()},
+        providerModels: {selectableList: jest.fn()},
+        yamlDocumentManager: {exportWithDialog: jest.fn(), importWithDialog: jest.fn()},
+    } as unknown as AgentsServiceDeps);
+    return {svc, sessions, state};
 }
 
 describe('session 级 agent picker', () => {
     it('loadSessionAgentPickerRows：currentId 直接取会话 agentId', async () => {
-        const rt = mockRuntime({agentId: 'agent-a'});
-        const loaded = await createAgentsService(rt as never).picker.loadSessionRows('sess-1');
+        const {svc, sessions} = service({agentId: 'agent-a'});
+        const loaded = await svc.picker.loadSessionRows('sess-1');
         if (!loaded.ok) throw loaded.error;
         const result = loaded.value;
         expect(result.currentId).toBe('agent-a');
@@ -40,19 +42,20 @@ describe('session 级 agent picker', () => {
             agentId: 'agent-a',
             label: '显示名-agent-a',
         });
-        expect(rt.sessions.getSessionAgentConfig).toHaveBeenCalledWith('sess-1');
+        expect(sessions.getSessionAgentConfig).toHaveBeenCalledWith('sess-1');
     });
 
     it('selectSessionAgent：写会话 agentId，不动 workspace 全局指针', async () => {
-        const rt = mockRuntime({agentId: 'agent-b'});
-        await createAgentsService(rt as never).picker.selectSession('sess-1', 'agent-a');
-        expect(rt.sessions.updateSessionAgentConfig).toHaveBeenCalledWith(
+        const {svc, sessions, state} = service({agentId: 'agent-b'});
+        await svc.picker.selectSession('sess-1', 'agent-a');
+        expect(sessions.updateSessionAgentConfig).toHaveBeenCalledWith(
             'sess-1',
             {
                 agentId: 'agent-a',
             },
         );
-        // 不该碰 workspace 全局 state
-        expect(rt.state.getCurrentAgentId).not.toHaveBeenCalled();
+        // 不该碰 workspace 全局 state：picker.selectSession 闭包只触达 sessions。
+        expect(state.getCurrentAgentId).not.toHaveBeenCalled();
+        expect(state.setCurrentAgentId).not.toHaveBeenCalled();
     });
 });

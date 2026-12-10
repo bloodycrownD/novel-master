@@ -12,7 +12,7 @@ describe("compaction conditions v3 migration", () => {
     it("v2 KKV read-once migrates to v4 and writes back", async () => {
         const ctx = await openNovelMasterTestConnection();
         const kkv = createKkvService({ conn: ctx.conn });
-        const store = CompactionFactory.createConditionsStore({ conn: ctx.conn });
+        const store = CompactionFactory.createConditionsStore({ conn: ctx.conn, tokenCounters: {} as never, providerModels: {} as never });
 
         await kkv.set(
             "nm-compaction-conditions",
@@ -44,7 +44,7 @@ describe("compaction conditions v3 migration", () => {
     it("v3 KKV read-once migrates to v4 and writes back", async () => {
         const ctx = await openNovelMasterTestConnection();
         const kkv = createKkvService({ conn: ctx.conn });
-        const store = CompactionFactory.createConditionsStore({ conn: ctx.conn });
+        const store = CompactionFactory.createConditionsStore({ conn: ctx.conn, tokenCounters: {} as never, providerModels: {} as never });
 
         await kkv.set(
             "nm-compaction-conditions",

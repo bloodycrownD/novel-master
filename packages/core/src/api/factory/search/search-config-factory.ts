@@ -1,23 +1,23 @@
 /**
  * search 装配出口（`@novel-master/core/factory` 经 search 段）：SearchConfig
- * store 工厂（kkv + secretStore 装配到 AgentTurnRuntimePort.searchConfig，
- * layer-exports-plan §3.1 根出口表 H3 §4-08 段）。数据契约走
- * `@novel-master/core/model/search`；校验 / 导入走 `@novel-master/core/service/search`。
+ * 服务工厂（kkv + secretStore 装配，返回 `SearchConfigService` 服务接口——
+ * service-rules §5.4 / §4.1，store 不再出厂；两端 runtime 装配点各调一次）。
+ * 数据契约走 `@novel-master/core/model/search`；校验 / 导入走
+ * `@novel-master/core/service/search`。
  *
  * @module api/factory/search/search-config-factory
  */
 
-import { SearchConfig } from "@/internal/domain/manager/tool/search/search-config.manager.js";
+import { DefaultSearchConfigService } from "@/api/service/search/impl/search-config.service.js";
 import type { SearchConfigDeps } from "@/internal/domain/manager/tool/search/search-config.manager.js";
-
-import type { SearchConfigStore } from "@/api/model/search/search-config-store.js";
+import type { SearchConfigService } from "@/api/service/search/port/search-config.port.js";
 
 /**
- * SearchConfig store 装配工厂：工厂体逐字转调 `SearchConfig.createStore`，
- * 返回同一 store 形态（两端 runtime 装配点各调一次）。
+ * SearchConfig 服务装配工厂：返回 `SearchConfigService` 服务接口（服务类内持
+ * `SearchConfig.createStore` 产物，方法面与 store 同名同签名）。
  */
 export const SearchConfigFactory = {
-    createStore(deps: SearchConfigDeps): SearchConfigStore {
-        return SearchConfig.createStore(deps);
+    createStore(deps: SearchConfigDeps): SearchConfigService {
+        return new DefaultSearchConfigService(deps);
     },
 } as const;

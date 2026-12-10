@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "@/api/model/chat/text-blocks.js";
 import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
-import {  Compaction  } from "../../src/api/service/compaction-conditions/impl/run-compaction.service.js";
+import {  DefaultCompactionRunService  } from "../../src/api/service/compaction-conditions/impl/run-compaction.service.js";
 import {  CompactionFactory  } from "../../src/api/factory/compaction-conditions/compaction-factory.js";
 import {  createKkvService  } from "../../src/api/factory/kkv/create-kkv-service.js";
 import {  sessionApiPromptTokenCache  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
@@ -99,7 +99,7 @@ describe("runCompaction", () => {
     it("T-CC1: v3 文档读取时自动迁移到 v4，hideStartDepth 填 6 并写回 KKV", async () => {
         const ctx = getNovelMasterTestContext();
         const kkv = createKkvService({ conn: ctx.conn });
-        const store = CompactionFactory.createConditionsStore({ conn: ctx.conn });
+        const store = CompactionFactory.createConditionsStore({ conn: ctx.conn, tokenCounters: {} as never, providerModels: {} as never });
 
         await kkv.set(
             "nm-compaction-conditions",
@@ -160,7 +160,7 @@ describe("runCompaction", () => {
             await seedPromptTokenRow(sessionId);
             assert.ok(sessionApiPromptTokenCache.get(sessionId) != null);
 
-            const result = await Compaction.run(
+            const result = await DefaultCompactionRunService.runCompaction(
                 {
                     sessionKkv: ctx.sessionKkv,
                     messages: ctx.messages,
@@ -219,7 +219,7 @@ describe("runCompaction", () => {
         });
         await seedPromptTokenRow(sessionId);
 
-        const result = await Compaction.run(
+        const result = await DefaultCompactionRunService.runCompaction(
             {
                 sessionKkv: ctx.sessionKkv,
                 messages: ctx.messages,
@@ -261,7 +261,7 @@ describe("runCompaction", () => {
         await ctx.sessionKkv.set(sessionId, RULE_SNAPSHOT, "canon", "snap");
         await ctx.sessionKkv.set(sessionId, FILE_CACHE, "fc-key", "fc-val");
 
-        const result = await Compaction.run(
+        const result = await DefaultCompactionRunService.runCompaction(
             {
                 sessionKkv: ctx.sessionKkv,
                 messages: ctx.messages,
@@ -329,7 +329,7 @@ describe("runCompaction", () => {
         LogFactory.setDefaultSink({ write: (record) => records.push(record) });
         let result;
         try {
-            result = await Compaction.run(
+            result = await DefaultCompactionRunService.runCompaction(
                 {
                     sessionKkv: boomKkv,
                     messages: ctx.messages,
@@ -376,7 +376,7 @@ describe("runCompaction", () => {
         });
         await seedPromptTokenRow(sessionId);
 
-        const result = await Compaction.run(
+        const result = await DefaultCompactionRunService.runCompaction(
             {
                 sessionKkv: ctx.sessionKkv,
                 messages: ctx.messages,
@@ -428,7 +428,7 @@ describe("runCompaction", () => {
         });
         await seedPromptTokenRow(sessionId);
 
-        const result = await Compaction.run(
+        const result = await DefaultCompactionRunService.runCompaction(
             {
                 sessionKkv: ctx.sessionKkv,
                 messages: throwingMessages(ctx.messages),

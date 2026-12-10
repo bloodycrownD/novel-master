@@ -6,7 +6,9 @@ import type {TranscriptLabels} from '../labels';
 import {Labels} from '../labels';
 import {ToolLogic, ToolSummary} from '../../runtime/render/tool-logic';
 import {VfsToolPath} from '../../runtime/util/vfs-tool-path';
-import {SkillToolRef} from '../../runtime/util/skill-tool-ref';
+// skill 卡片跳转三元组解析的核心权威实现（core internal 零件，无 exports 子路径，
+// web 源相对直指 dist 叶子；build-webview.mjs 的 WEBVIEW_CORE_ALLOWLIST 已增登该路径）。
+import {SkillToolRefResolver} from '../../../../../../../../packages/core/dist/internal/domain/component/chat/skill-tool-ref.js';
 import {CollapsibleSection} from './CollapsibleSection';
 
 type ToolGroupProps = {
@@ -63,8 +65,11 @@ export function ToolGroup({
                 // 子会话优先；其次 skill 三元组；最后回退到文件路径打开。
                 const subagentSessionId = tool.subagentSessionId;
                 const hasSubagent = subagentSessionId != null;
-                // projectId 缺省时由宿主按会话上下文补齐（webview 无会话上下文）
-                const skillRef = SkillToolRef.resolve(tool);
+                // projectId 缺省时由宿主按会话上下文补齐（webview 无会话上下文）。
+                // 行数据 meta 透传优先（read 缺省域的命中结果），否则从 tool_use 输入解析
+                //（与原镜像 resolve 的两分支逐判据一致：SKILL_TOOL_NAME 门控 / REF_ACTIONS /
+                // load·read 缺省域返回 undefined 等 meta / write·edit 补默认 project）。
+                const skillRef = tool.skillRef ?? SkillToolRefResolver.fromInput(tool.name || '', tool.input);
                 const hasSkill = !hasSubagent && skillRef != null;
                 // 结果阅读兜底：无专属跳转（文件/子会话/技能）而有可读结果时点击进
                 // 阅读页——任何工具通用（fs/agent/search/…），点了至少有反应。

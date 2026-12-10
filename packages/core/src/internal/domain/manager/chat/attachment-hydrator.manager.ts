@@ -21,14 +21,14 @@ import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
 import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
 
 /** hydrate 链消费的技能读窄切片（SkillService 两读口；接口本体在 service/skills/port）。 */
-interface HydratorSkillServiceSlice {
+export interface HydratorSkillServiceSlice {
     effectiveSkills(projectId: string): Promise<Result<EffectiveSkill[], AppError>>;
     readSkillFile(domain: SkillDomain | undefined, name: string, path?: string, projectId?: string): Promise<Result<SkillFileContent, AppError>>;
     listSkills(scope: "global" | { readonly projectId: string }, hooks?: LongTaskHooks): Promise<Outcome<SkillListItem[]>>;
 }
 import { Guards } from "@/api/common/guards.js";
 
-import { MessageBodyText } from "@/api/common/chat/message-body-text.js";
+import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text.js";
 import { TextBlocks } from "@/api/model/chat/text-blocks.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
@@ -36,7 +36,7 @@ import { AttachBudget, BINARY_ATTACH_NOTE, OVERSIZED_ATTACH_NOTE } from "../../c
 import { AttachmentXmlCodec } from "../../component/chat/attachment/attachment-xml-codec.js";
 import { UserVfsActionXml } from "@/internal/domain/component/vfs/user-vfs-action-xml.js";
 import { promptPathSeen } from "../../component/chat/attachment/prompt-path-seen.js";
-import { AttachmentScanner } from "@/api/common/chat/attachment-scanner.js";
+import { AttachmentScanner } from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
 import { DirAttachTreeRenderer } from "../../component/chat/attachment/render-dir-attach-tree.js";
 import { UserMessageFormatter } from "../../component/chat/prompt/user-message-formatter.js";
 

@@ -37,7 +37,7 @@ import type { SessionKkvService } from "../../src/internal/domain/repo/session-k
 import {  EVENT_AGENT_STEP_COMMITTED, type AgentStepCommittedPayload  } from "@/api/model/events/event-types.js";
 import {  TokenRatioConditionTrigger  } from "../../src/internal/domain/manager/compaction-conditions/token-ratio-trigger.manager.js";
 import type { CompactionEvaluationContext } from "../../src/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
-import {  PromptTokenUsage  } from "../../src/api/service/tokenizer/impl/prompt-usage.service.js";
+import {  PromptTokenUsage  } from "../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 
 const RUN_MODEL_ID = "anthropic/claude";
 const PROJECT_ID = "p-token-cache";

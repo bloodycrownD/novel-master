@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { TdbcOpen, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { Hash } from "../../src/api/common/hash.js";
-import { AgentYamlCodec } from "@/api/common/agent/agent-yaml-codec.js";
+import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
 import { CheckpointPayload } from "../../src/internal/domain/component/message-checkpoint/checkpoint-payload.js";
 import { SkillFrontMatter } from "../../src/internal/domain/component/skills/parse-skill-front-matter.js";
 import { SKILL_NAME_PATTERN } from "@/api/model/skills/skill-name.js";

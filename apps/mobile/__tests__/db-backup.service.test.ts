@@ -1,5 +1,5 @@
-import {createDbBackupService} from '@/lib/service/storage/impl/db-backup.service';
-import {AbortRegistryFactory} from '@novel-master/core/factory';
+import {DefaultDbBackupService} from '@/lib/service/storage/impl/db-backup.service';
+import {MaintenanceRepository} from '@/lib/repository/maintenance/impl/maintenance.repository';
 import {maintenanceBusy} from '@/lib/logic/storage/db-maintenance-busy';
 import {DocumentIo} from '@/lib/repository/document-io/impl/document-io.repository';
 import {RnFileIo} from '@/lib/repository/file-io/impl/rn-file-io.repository';
@@ -19,6 +19,7 @@ const mockReadFile = jest.fn();
 const mockWriteStreamWrite = jest.fn();
 const mockWriteStreamClose = jest.fn();
 const mockWriteStream = jest.fn();
+const mockSlice = jest.fn();
 const mockSaveDocuments = jest.fn();
 const mockPick = jest.fn();
 const mockKeepLocalCopy = jest.fn();
@@ -46,16 +47,20 @@ jest.mock('@novel-master/core/common', () => {
 });
 
 jest.mock('@novel-master/core/service/maintenance', () => {
-    // 导出链路已下沉 core：走真实实现（平台注入点仍由本测试的 mock 接管）。
-    const actualBackupExport = jest.requireActual(
-        '../../../packages/core/dist/internal/domain/manager/provider/export-database-backup.manager.js',
-    ).DatabaseBackupExport;
+    // 导出/导入整段事务与 AGENT_BUSY 守卫都住核心长任务编排（R10/R11）：真实现 +
+    // 注入受控 tracker（守卫真源随构造参数接本测试的 mockAgentActive）。桶面单例
+    // 是缺省 tracker 的现成实例，受控实例取同类构造（impl 深文件）现造。
+    const actual = jest.requireActual('@novel-master/core/service/maintenance');
+    const {DefaultMaintenanceService} = jest.requireActual(
+        '../../../packages/core/dist/api/service/maintenance/impl/maintenance.service.js',
+    );
+    const {AbortRegistry} = jest.requireActual(
+        '../../../packages/core/dist/internal/domain/component/abort/abort-registry.js',
+    );
+    const service = new DefaultMaintenanceService({isActive: () => mockAgentActive()}, new AbortRegistry());
     return {
-        MaintenanceService: {
-            exportBackup: (...args: unknown[]) => actualBackupExport.toPath(...args),
-            readProviderSnapshot: (...args: unknown[]) => mockDumpSnapshot(...args),
-            importBackup: (...args: unknown[]) => mockRestoreSnapshot(...args),
-        },
+        ...actual,
+        MaintenanceService: service,
     };
 });
 
@@ -63,13 +68,15 @@ jest.mock('@novel-master/core/driver/tdbc', () => ({
     TdbcOpen: {open: (...args: unknown[]) => mockOpen(...args)},
 }));
 
-// core 导出实现按相对路径 import 本模块；mock 掉同一 dist 文件，让 scrub
-// 断言仍走本测试的 mock（与上面 barrel mock 指向同一个 jest.fn）。
+// core 导入事务按相对路径 import 本模块（dump/restore/scrub 全走这里）：mock 掉
+// 同一 dist 文件，三段断言仍走本测试的 mock。
 jest.mock(
     '../../../packages/core/dist/internal/domain/repo/provider/provider-table-snapshot.js',
     () => ({
         ProviderTableSnapshotIo: {
             scrubInDatabase: (...args: unknown[]) => mockScrubInDatabase(...args),
+            dump: (...args: unknown[]) => mockDumpSnapshot(...args),
+            restore: (...args: unknown[]) => mockRestoreSnapshot(...args),
         },
     }),
 );
@@ -111,6 +118,7 @@ jest.mock('react-native-blob-util', () => ({
             writeFile: (...args: unknown[]) => mockWriteFile(...args),
             readFile: (...args: unknown[]) => mockReadFile(...args),
             writeStream: (...args: unknown[]) => mockWriteStream(...args),
+            slice: (...args: unknown[]) => mockSlice(...args),
         },
     },
 }));
@@ -131,12 +139,17 @@ const emptySnapshot = {
 };
 
 describe('db-backup.service', () => {
-    // signal-abort-scope Step 11：export/import 会建 scope 并登记 backup("local")，
-    // 测试桩必须提供泛化 registry。fileIoRepo/documentIoRepo 直传真仓储件（无状态
-    // 函数包），平台库由本文件的 react-native-blob-util 与 documents/picker mock 兜住。
-    const deps = {conn: liveConn, abortRegistry: AbortRegistryFactory.create(), fileIoRepo: RnFileIo, documentIoRepo: DocumentIo} as never;
-    const backup = createDbBackupService(deps);
+    // R10/R11 缩壳后：事务、AGENT_BUSY 守卫与取消 scope 登记住核心 MaintenanceService
+    //（上方 mock 桶注入受控 tracker），本壳只留 busy 计数与选择器编排。
+    // maintenanceRepo 直传真仓储件（平台注入点：blobFs / MobileDb / 库路径），平台库
+    // 由本文件的 react-native-blob-util 与 documents/picker mock 兜住。
+    const deps = {conn: liveConn, maintenanceRepo: new MaintenanceRepository({fileIoRepo: RnFileIo}), fileIoRepo: RnFileIo, documentIoRepo: DocumentIo} as never;
+    const backup = new DefaultDbBackupService(deps);
     const onRebootstrap = jest.fn();
+    /** bytes 导入临时文件的内存镜像（writeStream 落盘的 ascii 串）。 */
+    let bytesTmpContent = '';
+    /** slice 切出的伴生头文件内容（readSourceHead 的「切头 16 字节再整读」约定）。 */
+    const slicedHeads = new Map<string, string>();
 
     beforeEach(() => {
         mockCheckpoint.mockReset().mockResolvedValue({ok: true, value: undefined});
@@ -157,6 +170,19 @@ describe('db-backup.service', () => {
             write: mockWriteStreamWrite,
             close: mockWriteStreamClose,
         });
+        // bytes 导入的内存文件镜像：write 落进 bytesTmpContent，slice 切头 16 字节到
+        // 伴生头文件，readFile 按路径对答（readSourceHead 约定见 maintenance.repository.ts）。
+        bytesTmpContent = '';
+        slicedHeads.clear();
+        mockSlice.mockReset().mockResolvedValue(undefined);
+        mockWriteStreamWrite.mockImplementation(async (chunk: string) => {
+            bytesTmpContent += chunk;
+        });
+        mockSlice.mockImplementation(async (_src: string, dest: string, start: number, end: number) => {
+            slicedHeads.set(dest, bytesTmpContent.slice(start, end));
+            return undefined;
+        });
+        mockReadFile.mockImplementation(async (path: string) => slicedHeads.get(path) ?? '');
         mockSaveDocuments.mockReset().mockResolvedValue([{}]);
         mockPick.mockReset();
         mockKeepLocalCopy.mockReset();
@@ -189,26 +215,42 @@ describe('db-backup.service', () => {
 
     it('rejects export when agent is running', async () => {
         mockAgentActive.mockReturnValue(true);
-        // 四期签名：已知失败沿 Result.err 回传（中文文案在 detail），不再 reject。
-        const exportResult = await backup.exportViaPicker();
-        expect(exportResult.ok).toBe(false);
-        if (!exportResult.ok) {
-            expect(exportResult.error.message).toMatch(/Agent/);
-        }
+        // R11 守卫进核心入口（选择器窗口先于守卫）：write 段沿核心守卫以 AGENT_BUSY
+        // reject（document-io 的失败通道是 throw，见 document-io.port 头注释），
+        // 错误键与文案口径不变（红线 R4 守卫搬家不换语义）。
+        const rejection: unknown = await backup.exportViaPicker().then(
+            () => {
+                throw new Error('expected AGENT_BUSY rejection');
+            },
+            (error: unknown) => error,
+        );
+        expect((rejection as {key?: string}).key).toBe('AGENT_BUSY');
+        expect((rejection as {message?: string}).message).toMatch(/Agent/);
+        // 守卫在动库之前拦截：checkpoint / 拷贝 / scrub 均未发生。
         expect(mockCheckpoint).not.toHaveBeenCalled();
+        expect(mockCp).not.toHaveBeenCalled();
+        expect(mockScrubInDatabase).not.toHaveBeenCalled();
     });
 
-    it('rejects import when agent is running (guard fires before picker)', async () => {
+    it('rejects import when agent is running (guard fires in the core import segment)', async () => {
         mockAgentActive.mockReturnValue(true);
-        // 四期签名：已知失败沿 Result.err 回传，不再 reject。
+        // R11 守卫进核心入口（选择器窗口先于守卫）：选完文件后，核心导入段守卫沿
+        // Result.err 拒绝（outcomeToImportResult 通道）；文案口径不变。
+        mockPick.mockResolvedValue([{uri: 'content://backup'}]);
+        mockKeepLocalCopy.mockResolvedValue([
+            {status: 'success', localUri: 'file:///cache/import.nmbackup'},
+        ]);
+        mockStat.mockResolvedValue({size: 1024});
         const importGuard = await backup.importViaPicker(onRebootstrap);
         expect(importGuard.ok).toBe(false);
         if (!importGuard.ok) {
+            expect(importGuard.error.key).toBe('AGENT_BUSY');
             expect(importGuard.error.message).toMatch(/Agent/);
         }
-        // 守卫在触发前拦截：文件选择器与后续导入链路均未启动
-        expect(mockPick).not.toHaveBeenCalled();
+        // 守卫在事务前拦截：快照 dump / 关连接 / 拷贝均未发生，runtime 不重建。
         expect(mockDumpSnapshot).not.toHaveBeenCalled();
+        expect(mockClose).not.toHaveBeenCalled();
+        expect(mockCp).not.toHaveBeenCalled();
         expect(onRebootstrap).not.toHaveBeenCalled();
     });
 
@@ -442,8 +484,10 @@ describe('db-backup.service', () => {
         if (!invalidResult.ok) {
             expect(invalidResult.error.message).toMatch(/不是有效的/);
         }
+        // R10 后魔数校验走「临时文件切头 16 字节再断言」（落盘先于校验）：
+        // 无效字节在事务前被拦下，库面零触达。
         expect(mockDumpSnapshot).not.toHaveBeenCalled();
-        expect(mockWriteStream).not.toHaveBeenCalled();
+        expect(mockClose).not.toHaveBeenCalled();
     });
 
     it('ic-20: exportDatabaseBackupToPath 期间 busy 为 true，结束后 false（底层覆盖云同步直调）', async () => {

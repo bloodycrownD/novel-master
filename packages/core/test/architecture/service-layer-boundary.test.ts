@@ -87,9 +87,9 @@ function isApiFaceTarget(targetRel: string): boolean {
  * - api/factory 树对 api/service 的装配边（原 internal/bootstrap 白名单随文件搬移平移，
  *   装配面对服务声明的引用逐条可追溯，账外即红、条目失效也红）；api/factory 内部互引是
  *   同一棵装配树的组织引用，不记账、直接放行；
- * - internal/bootstrap 只剩启动/装配加载，保留 2 条对 api/factory 装配符号的引用
- *   （偏好管理器装配件 create-persistent-preferences-manager 取 kkv 工厂、
- *   seed-builtin-skills 取技能工厂管理器）。
+ * - internal/bootstrap 只剩启动/装配加载，保留 1 条对 api/factory 装配符号的引用
+ *   （偏好管理器装配件 create-persistent-preferences-manager 取 kkv 工厂；
+ *   seed-builtin-skills 已改直构 SkillsManager，不再经技能工厂）。
  * manager/repo/component/model/infra 对 api/service、api/factory 的引用不在此列——
  * 没有例外（manager 引 api/factory 账外即红，夹具牙口不变）。
  */
@@ -100,7 +100,6 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/factory/agent/agent-service-factory.ts -> @/api/service/agent/port/agent-registry.port.js",
     "api/factory/agent/agent-service-factory.ts -> @/api/service/agent/impl/run-agent-turn.service.js",
     "api/factory/agent/agent-service-factory.ts -> @/api/service/agent/port/agent-turn.port.js",
-    "api/factory/agent/agent-service-factory.ts -> @/api/service/tokenizer/impl/prompt-usage.service.js",
     // tokenizer 工厂：增量计数器构造面（internal 构造体不记账）+ 用量读口服务单例（§4-90/91 装配边）。
     "api/factory/tokenizer/create-prompt-usage-service.ts -> @/api/service/tokenizer/impl/default-prompt-usage.service.js",
     "api/factory/tokenizer/create-prompt-usage-service.ts -> @/api/service/tokenizer/port/prompt-usage.port.js",
@@ -118,9 +117,14 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/factory/chat/chat-service-factory.ts -> @/api/service/chat/port/usage-stats.port.js",
     "api/factory/chat/chat-service-factory.ts -> @/api/service/chat/port/message-transcript-effects.port.js",
     "api/factory/chat/chat-service-factory.ts -> @/api/service/chat/port/user-vfs-turn.port.js",
-    // 压缩条件工厂：ProviderModelService 端口类型 + token 用量写口单例。
+    // 压缩条件工厂：ProviderModelService 端口类型 + token 用量写口单例；R21/裁决 F 后
+    // 另装配 compaction 两服务（DefaultCompactionConditionsService 内组 evaluator、
+    // DefaultCompactionRunServiceImpl 持 manual manager）与两端口的类型边。
     "api/factory/compaction-conditions/compaction-factory.ts -> @/api/service/provider/port/provider-model.port.js",
-    "api/factory/compaction-conditions/compaction-factory.ts -> @/api/service/tokenizer/impl/prompt-usage.service.js",
+    "api/factory/compaction-conditions/compaction-factory.ts -> @/api/service/compaction-conditions/impl/compaction-conditions.service.js",
+    "api/factory/compaction-conditions/compaction-factory.ts -> @/api/service/compaction-conditions/impl/run-compaction.service.js",
+    "api/factory/compaction-conditions/compaction-factory.ts -> @/api/service/compaction-conditions/port/conditions.service.port.js",
+    "api/factory/compaction-conditions/compaction-factory.ts -> @/api/service/compaction-conditions/port/compaction-run.port.js",
     // kkv 工厂：装配保留服务 DefaultKkvService。
     "api/factory/kkv/create-kkv-service.ts -> @/api/service/kkv/impl/kkv.service.js",
     // 偏好工厂：门面（应用消费）+ 端口类型；管理器经 internal/bootstrap/create-persistent-preferences-manager 装配件产出。
@@ -153,12 +157,49 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     // ModelRequestService）。两条都是装配面 → api 声明面的端口类型边，按本账本口径逐条登记。
     "api/factory/chat/chat-service-factory.ts -> @/api/service/chat/port/runtime-slice.port.js",
     "api/factory/provider/provider-service-factory.ts -> @/api/service/provider/port/model-request.port.js",
+    // —— service-rules（2026-12-10）§七：零件收回与工厂重塑改边集，新装配边逐条登记 ——
+    // agent 工厂：runner 与流登记表端口化（§四 4.1 / §5.4 工厂只返回端口面，
+    // 实现宿主 DefaultAgentRunner / createAgentStreamRegistry 是 manager/agent 管理器）。
+    "api/factory/agent/agent-service-factory.ts -> @/api/service/agent/port/agent-stream-registry.port.js",
+    "api/factory/agent/agent-service-factory.ts -> @/api/service/agent/port/agent-runner.port.js",
+    // chat 工厂：sessions/messages 运行时切片门面实例（§5.2，值换门面类、类型仍是
+    // SessionRuntimeService / MessageRuntimeService 接口）。
+    "api/factory/chat/chat-service-factory.ts -> @/api/service/chat/impl/session-runtime.service.js",
+    "api/factory/chat/chat-service-factory.ts -> @/api/service/chat/impl/message-runtime.service.js",
+    // mcp 组合工厂（§4.2 createMcpRuntime：三工厂收进组合工厂内部装配，返回接缝接口）。
+    "api/factory/mcp/create-mcp-runtime.ts -> @/api/service/mcp/impl/mcp-config.service.js",
+    "api/factory/mcp/create-mcp-runtime.ts -> @/api/service/mcp/port/mcp-config.port.js",
+    // message-checkpoint 工厂：message-checkpoint 端口类型 + 装配 session-fs 端口类型。
+    "api/factory/message-checkpoint/message-checkpoint-factory.ts -> @/api/service/message-checkpoint/port/message-checkpoint.port.js",
+    "api/factory/message-checkpoint/message-checkpoint-factory.ts -> @/api/service/session-fs/port/session-fs.port.js",
+    // persistent-state 工厂（§四 PersistentState：伪服务出口转真，工厂返回接口）。
+    "api/factory/persistent-state/create-persistent-state.ts -> @/api/service/persistent-state/impl/persistent-state.service.js",
+    "api/factory/persistent-state/create-persistent-state.ts -> @/api/service/persistent-state/port/persistent-state.port.js",
+    // provider 工厂：服务商装配门面（裁决⑥逐方法转调门面类）+ 重试策略端口类型。
+    "api/factory/provider/provider-service-factory.ts -> @/api/service/provider/impl/default-provider.service.js",
+    "api/factory/provider/provider-service-factory.ts -> @/api/service/provider/port/model-retry-policy.port.js",
+    // search 工厂（§四 SearchConfigStore 收回：新 SearchConfigService 类持 store）。
+    "api/factory/search/search-config-factory.ts -> @/api/service/search/impl/search-config.service.js",
+    "api/factory/search/search-config-factory.ts -> @/api/service/search/port/search-config.port.js",
+    // session-run-state 工厂：升真服务（§四，实现不再只是仓储形态）。
+    "api/factory/session-run-state/create-session-run-state-service.ts -> @/api/service/session-run-state/impl/session-run-state.service.js",
+    // vfs 工厂：装配出口对 vfs-io 端口类型的类型边（与既有 impl 边同源）。
+    "api/factory/vfs/vfs-runtime-factory.ts -> @/api/service/vfs/port/vfs-io.port.js",
+    // workplace 工厂：产出逐方法转调的服务实例（R4 扩成员后不再直出管理器）。
+    "api/factory/workplace/create-workplace-service.ts -> @/api/service/workplace/impl/workplace.service.js",
+    // prompt 编排装配出口（§二 R6/R7 下沉 + R15 读口的工厂侧挂载槽）：mount-prompt-orchestration
+    // 装配 PromptService 门面（mountOrchestration 编排挂载），宿主切片的 4 条都是端口类型边。
+    "api/factory/tokenizer/mount-prompt-orchestration.ts -> @/api/service/prompt/impl/prompt.service.js",
+    "api/factory/tokenizer/mount-prompt-orchestration.ts -> @/api/service/persistent-state/port/persistent-state.port.js",
+    "api/factory/tokenizer/mount-prompt-orchestration.ts -> @/api/service/agent/port/agent-registry.port.js",
+    "api/factory/tokenizer/mount-prompt-orchestration.ts -> @/api/service/chat/port/runtime-slice.port.js",
+    "api/factory/tokenizer/mount-prompt-orchestration.ts -> @/api/service/provider/port/provider-model.port.js",
     // —— internal/bootstrap → api/factory（启动/装配线保留的边）——
     // 偏好管理器装配件（原 api/factory/persistent-preferences 同文件入口，归位
     // internal/bootstrap）：构造 PersistentPreferencesManager 仍取 kkv 工厂；
     // novel-master-bootstrap 改经装配件取偏好，对偏好工厂的直接边随迁消失。
+    // seed-builtin-skills 的技能工厂边已消失（改直构 SkillsManager，service-rules §4.2）。
     "internal/bootstrap/create-persistent-preferences-manager.ts -> @/api/factory/kkv/create-kkv-service.js",
-    "internal/bootstrap/skills/seed-builtin-skills.ts -> @/api/factory/skills/create-skills-service.js",
 ]);
 
 /** ② 的边收集：internal 全树与 api/factory 装配树扫 api/service、api/factory 引用；
@@ -334,14 +375,22 @@ const SERVICE_CALL_DEBT = new Map<string, string>([
     // 随裁定五下沉清偿——AgentRegistry/Provider 实现整体沉管理器（门面按
     // SearchConfigStore 先例消失，结构满足端口）、三子服务搬 manager/vfs（*Manager），
     // 服务方法体现在只剩管理器调用。
-    // 服务组装（service-composition C7）登记的存量转调（键带 ×次数，多调少调都红）：
-    // - run-agent-turn 经 AgentTurnDeps.agentRegistry 拉全量 agent 定义（阶段二清偿条目的
-    //   新形态：注册表实现已沉管理器、字段类型按裁决 4 标端口面，方法体读 deps 那一刻
-    //   拿当前代管理器）；
-    // - session-fs 是 MessageRollbackService 的跨应用回滚 API 稳定门面（唯一方法整段
-    //   转调注入的回滚服务，分层门面不是可内联的薄包装）。
-    ["api/service/agent/impl/run-agent-turn.service.ts -> AgentRegistryService.list ×2", "经 AgentTurnDeps.agentRegistry 拉全量 agent 定义（注册表实现已沉管理器，字段类型按裁决 4 标端口面，读 deps 那一刻拿当前代管理器）"],
-    ["api/service/session-fs/impl/session-fs.service.ts -> MessageRollbackService.rollbackToMessage ×1", "跨应用回滚 API 稳定门面：唯一方法整段转调注入的回滚服务，分层门面不是可内联的薄包装"],
+    // service-rules（2026-12-10）§七：原 2 键清偿——run-agent-turn→
+    // AgentRegistryService.list ×2 随 AgentTurnDeps 重塑清偿（turn 构造器直构
+    // AgentRegistryManager，不再经端口字段拉定义）；session-fs→
+    // MessageRollbackService.rollbackToMessage ×1 随回滚编排进 manager 清偿。
+    // 工厂端口化与对象字面量改类（§5.1/§5.4）显形的新形态，逐条人工复核入账：
+    // - run-agent-turn 编排调 runner 与流登记表：实现宿主 DefaultAgentRunner /
+    //   createAgentStreamRegistry 都是 manager/agent 管理器，工厂按 §5.4 只返回端口面
+    //   （§四 4.1 端口化定案）——服务→管理器合法方向的端口形态，不是服务互调；
+    // - default-prompt-usage 的 4 键（resolve/estimateSession/estimateText/
+    //   cancelSessionCounts，复核轮确认是真实服务互调）随 PromptTokenUsage 本体
+    //   归位管理器清偿（prompt-usage.service.ts → internal/domain/manager/
+    //   tokenizer/prompt-usage.manager.ts，类改 PromptUsageManager）——服务→管理器
+    //   合法方向，键随 decl 不再是服务形态而消失。
+    ["api/service/agent/impl/run-agent-turn.service.ts -> AgentRunnerPort.run ×2", "turn 编排调 runner：实现宿主 DefaultAgentRunner 是 manager/agent 管理器，工厂按 §5.4 只返回端口面——服务→管理器合法方向的端口形态"],
+    ["api/service/agent/impl/run-agent-turn.service.ts -> AgentStreamRegistryPort.register ×2", "§四 4.1 端口化定案：流登记表类型面落 agent port（createStreamRegistry 返回端口），服务登记子会话流是操作登记表（裁决②核心内部持有），非服务互调"],
+    ["api/service/agent/impl/run-agent-turn.service.ts -> AgentStreamRegistryPort.unregister ×2", "同上：子会话流反注册"],
 ]);
 
 // —— 夹具 ——

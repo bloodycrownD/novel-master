@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { ContentBlock } from "@/api/model/chat/content-block.js";
-import {  ThinkingContext  } from "@/api/common/prompt/apply-thinking-context-for-llm.manager.js";
+import {  ThinkingContext  } from "@/internal/domain/component/prompt/apply-thinking-context-for-llm.js";
 
 function msg(
     role: string,

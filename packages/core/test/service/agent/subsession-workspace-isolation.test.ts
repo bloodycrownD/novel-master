@@ -39,7 +39,14 @@ import {  AgentServiceFactory  } from "@novel-master/core/factory";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import {  type LlmChatResult  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
 import {  ChatAgentSession  } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
-import type { AgentAbortRegistry } from "@/api/model/abort/agent-abort-registry.js";
+// 构造改道（service-rules §4.2）：abort 登记表与 savedModelRepo / workplace 等收进
+// AgentTurnServiceImpl 构造期自建——本文件本就不观测登记表（仅喂夹具），创建行
+// 直接撤除；夹具改真库种子（saved model 行 + 父工作区目录规则）。
+import {  SqliteSavedModelRepository  } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "@/internal/domain/model/provider/builtin-providers.js";
+import type { SavedModel } from "@/api/model/provider/saved-model.js";
+import {  WorkplaceManager  } from "@/internal/domain/manager/workplace/workplace.manager.js";
+import {  SqliteWorkplaceRepository  } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import type { VfsService } from "@novel-master/core/service/vfs";
 import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -194,78 +201,71 @@ function realEventBus(): AgentTurnDeps["eventBus"] {
     } as unknown as AgentTurnDeps["eventBus"];
 }
 
-function makeRuntime(
+/** fixture 的可变形态：用例内对 sessions/eventBus 等字段二次赋值替换的既有写法（AgentTurnDeps 成员全 readonly）。 */
+type MutableAgentTurnDeps = { -readonly [K in keyof AgentTurnDeps]: AgentTurnDeps[K] };
+
+async function makeRuntime(
     ctx: ReturnType<typeof getNovelMasterTestContext>,
     args: {
         readonly modelRequests: Pick<DefaultModelRequestService, "request">;
-        readonly abortRegistry: AgentAbortRegistry;
         readonly vfsOverride?: AgentTurnDeps["vfs"];
-        readonly workplaceOverride?: AgentTurnDeps["workplace"];
     }
-): AgentTurnDeps {
-    const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
+): Promise<MutableAgentTurnDeps> {
+    await seedSavedModelRow(ctx);
     // 统一路径模型（变更点 12）：runtime 端口收敛为单一 vfs() 工厂；主/子装配共享
     // 同一棵树（无 per-session 分派），缓存单实例供「树共享」观测。
     const sharedVfs = ctx.sessionVfs("", "");
     return {
-        state: {
-            getCurrentAgentId: () => ctx.state.getCurrentAgentId(),
-            getCurrentModelId: async () => Result.ok(TEST_SAVED_MODEL_ID),
-            getSubagentNames: async () => [],
-        },
-        agentRegistry: registry,
-        abortRegistry: args.abortRegistry,
+        // §4.2 AgentTurnDeps 重塑：conn 进装配参数，savedModelRepo / providerRepo /
+        // sessionKkv / searchConfig / abort 登记表 / agentRegistry / workplace 七项由
+        // 服务构造期自建，夹具不再喂——真库种子见 seedSavedModelRow；workplace 走
+        // 真实 WorkplaceManager（规则种子用 setDirRule 落真库，T-SS-7）。
+        conn: ctx.conn,
+        state: ctx.state,
         messages: ctx.messages as unknown as AgentTurnDeps["messages"],
         messageCheckpoint: ctx.messageCheckpoint,
         modelRequests: args.modelRequests,
-        savedModelRepo: {
-            findById: async () =>
-                Result.ok({
-                id: TEST_SAVED_MODEL_ID,
-                providerId: "test-provider",
-                alias: "test-model",
-                protocolName: "anthropic",
-                protocolModelId: "claude-test",
-                thinkingEnabled: false,
-                enabled: true,
-                createdAt: 0,
-                settings: {
-                    schemaVersion: 2,
-                    internal: { contextWindowTokens: 100000, tokenCounterMode: "auto" },
-                    generation: { sampling: { enabled: false }, thinkingLevel: "off" },
-                },
-            }),
-        } as unknown as AgentTurnDeps["savedModelRepo"],
-        providerRepo: {
-            findById: async () => ({
-                id: "test-provider",
-                name: "test",
-                protocolName: "anthropic",
-                baseUrl: "https://example.invalid",
-                authToken: "",
-                createdAt: 0,
-            }),
-        },
         eventBus: ctx.sessionKkv as unknown as never,
         compactionConditionEvaluator: undefined as unknown as AgentTurnDeps["compactionConditionEvaluator"],
-        eventOrchestrator: undefined as unknown as AgentTurnDeps["eventOrchestrator"],
-        sessionKkv: ctx.sessionKkv,
         vfs: args.vfsOverride ?? (() => sharedVfs),
-        workplace:
-            args.workplaceOverride ??
-            (() =>
-                ({
-                    renderDisplay: async () => Result.ok(""),
-                    buildListRows: async () => Result.ok([]),
-                    materializePersistBlock: async () => Result.ok({ workplaceDisplay: "" }),
-                    evaluateRuleView: async () =>
-                        Result.ok({
-                            rows: [],
-                            displayByPath: new Map(),
-                        }),
-                } as unknown as ReturnType<AgentTurnDeps["workplace"]>)),
         sessions: sessionManagerFor(ctx),
     };
+}
+
+/**
+ * 真库种子（§4.2 存储收回核心后取代旧 savedModelRepo 内存 mock）：按原 mock 行
+ * 形状幂等插入 TEST_SAVED_MODEL_ID 的 saved model 行（服务构造期自建的
+ * SqliteSavedModelRepository 与 runner 读的都是这一行；provider 走 bootstrap
+ * 种好的内置 anthropic 行，模型请求本就被 scriptedModel 拦截）。
+ */
+async function seedSavedModelRow(ctx: ReturnType<typeof getNovelMasterTestContext>, projectModelEnabled = true): Promise<void> {
+    const savedModels = new SqliteSavedModelRepository(ctx.conn);
+    const base: Omit<SavedModel, "id" | "enabled"> = {
+        providerId: BUILTIN_PROVIDER_UUID_ANTHROPIC,
+        vendorModelId: "claude-test",
+        modelName: "test-model",
+        createdAtMs: 0,
+        updatedAtMs: 0,
+        settings: {
+            schemaVersion: 2,
+            internal: { contextWindowTokens: 100000, tokenCounterMode: "auto" },
+            generation: { sampling: { enabled: false }, thinkingLevel: "off" },
+        },
+    };
+    // 主 run 与子 run（def.model=PROJECT_MODEL_ID）各一行；旧行为是 findById(any) 恒回
+    // enabled 行，真库等价形态 = 两行都种（projectModelEnabled 供「子模型已关闭」用例翻转）。
+    const rows = [
+        { ...base, id: TEST_SAVED_MODEL_ID, enabled: true },
+        { ...base, id: PROJECT_MODEL_ID, enabled: projectModelEnabled },
+    ];
+    for (const row of rows) {
+        const found = await savedModels.findById(row.id);
+        if (found.ok && found.value != null) {
+            if (found.value.enabled !== row.enabled) await savedModels.updateById({ ...found.value, enabled: row.enabled });
+            continue;
+        }
+        await savedModels.insert(row);
+    }
 }
 
 async function ensureDefaultAgentModel(ctx: ReturnType<typeof getNovelMasterTestContext>): Promise<void> {
@@ -283,7 +283,7 @@ async function seedChildAgent(ctx: ReturnType<typeof getNovelMasterTestContext>,
 }
 
 /** 包一层 sessions.createSubSession 捕获每个 childSessionId。 */
-function captureChildSessions(runtime: AgentTurnDeps, sink: string[]): void {
+function captureChildSessions(runtime: MutableAgentTurnDeps, sink: string[]): void {
     const ctx = getNovelMasterTestContext();
     const sessionsManager = sessionManagerFor(ctx);
     const originalCreateSubSession = sessionsManager.createSubSession.bind(sessionsManager);
@@ -423,7 +423,6 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配共享单树 + 共享读写", () 
         const parent = unwrap(await ctx.sessions.create(project.id, "父-T3"));
 
         const vfsCalls: VfsService[] = [];
-        const abortRegistry = AgentServiceFactory.createAbortRegistry();
         const childIds: string[] = [];
 
         const modelRequests = scriptedModel({
@@ -432,9 +431,8 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配共享单树 + 共享读写", () 
             responses: [taskToolUseResponse("tu-t3", "子任务"), textDoneResponse("子完成"), textDoneResponse("主完成")],
         });
 
-        const runtime = makeRuntime(ctx, {
+        const runtime = await makeRuntime(ctx, {
             modelRequests,
-            abortRegistry,
             vfsOverride: makeObservingVfs(() => ctx.sessionVfs("", ""), vfsCalls),
         });
         captureChildSessions(runtime, childIds);
@@ -469,7 +467,6 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配共享单树 + 共享读写", () 
         const parentVfs = ctx.sessionVfs(project.id, parent.id);
         const parentPathsBefore = unwrap(await parentVfs.list(parentRoot, { recursive: true })).map((e) => e.path).sort();
 
-        const abortRegistry = AgentServiceFactory.createAbortRegistry();
         const childIds: string[] = [];
 
         const modelRequests = scriptedModel({
@@ -480,7 +477,7 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配共享单树 + 共享读写", () 
             responses: [taskToolUseResponse("tu-t4", "写 outline"), writeToolUseResponse("tu-t4-write", `${parentRoot}/outline.md`, "# 子代理产出"), textDoneResponse("子完成"), textDoneResponse("主完成")],
         });
 
-        const runtime = makeRuntime(ctx, { modelRequests, abortRegistry });
+        const runtime = await makeRuntime(ctx, { modelRequests });
         captureChildSessions(runtime, childIds);
         runtime.eventBus = realEventBus();
 
@@ -512,7 +509,6 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配共享单树 + 共享读写", () 
         const parent = unwrap(await ctx.sessions.create(project.id, "父-T5"));
         const parentRoot = `/projects/${project.id}/sessions/${parent.id}/workplace`;
 
-        const abortRegistry = AgentServiceFactory.createAbortRegistry();
         const childIds: string[] = [];
 
         const modelRequests = scriptedModel({
@@ -524,7 +520,7 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配共享单树 + 共享读写", () 
             responses: [taskToolUseResponse("tu-t5", "写后读"), writeToolUseResponse("tu-t5-w", `${parentRoot}/note.md`, "子代理笔记"), readToolUseResponse("tu-t5-r", `${parentRoot}/note.md`), textDoneResponse("子完成"), textDoneResponse("主完成")],
         });
 
-        const runtime = makeRuntime(ctx, { modelRequests, abortRegistry });
+        const runtime = await makeRuntime(ctx, { modelRequests });
         captureChildSessions(runtime, childIds);
         runtime.eventBus = realEventBus();
 
@@ -566,7 +562,6 @@ describe("T-SS-6：子 agent VFS 变更通知（vfsMutated 标志）", () => {
         const parent = unwrap(await ctx.sessions.create(project.id, "父-T6"));
         const parentRoot = `/projects/${project.id}/sessions/${parent.id}/workplace`;
 
-        const abortRegistry = AgentServiceFactory.createAbortRegistry();
         const childIds: string[] = [];
         const stepCommittedPayloads: {
             sessionId: string;
@@ -581,7 +576,7 @@ describe("T-SS-6：子 agent VFS 变更通知（vfsMutated 标志）", () => {
             responses: [taskToolUseResponse("tu-t6", "写文件"), writeToolUseResponse("tu-t6-w", `${parentRoot}/out.md`, "产出"), textDoneResponse("子完成"), textDoneResponse("主完成")],
         });
 
-        const runtime = makeRuntime(ctx, { modelRequests, abortRegistry });
+        const runtime = await makeRuntime(ctx, { modelRequests });
         captureChildSessions(runtime, childIds);
         const bus = realEventBus();
         runtime.eventBus = bus;
@@ -629,7 +624,6 @@ describe("T-SS-7：子会话首次装配 workplace 的 KKV 快照隔离", () => 
         const parent = unwrap(await ctx.sessions.create(project.id, "父-T7"));
         const parentRoot = `/projects/${project.id}/sessions/${parent.id}/workplace`;
 
-        const abortRegistry = AgentServiceFactory.createAbortRegistry();
         const childIds: string[] = [];
 
         const modelRequests = scriptedModel({
@@ -641,30 +635,12 @@ describe("T-SS-7：子会话首次装配 workplace 的 KKV 快照隔离", () => 
             responses: [taskToolUseResponse("tu-t7", "写 outline"), writeToolUseResponse("tu-t7-write", `${parentRoot}/outline.md`, "# 子代理产出"), textDoneResponse("子完成"), textDoneResponse("主完成")],
         });
 
-        // workplace mock：evaluateRuleView 恒返回父工作区 /outline.md 的 full 行（规则视图）。
-        // 注意 mock 不区分 scope——真实实现按 wtScope（=父 scope）评估，与本测试意图一致。
-        const runtime = makeRuntime(ctx, {
-            modelRequests,
-            abortRegistry,
-            workplaceOverride: () =>
-                ({
-                    renderDisplay: async () => Result.ok(""),
-                    buildListRows: async () => Result.ok([]),
-                    materializePersistBlock: async () => Result.ok({ workplaceDisplay: "" }),
-                    evaluateRuleView: async () =>
-                        Result.ok({
-                            rows: [
-                                {
-                                    kind: "file",
-                                    path: `${parentRoot}/outline.md`,
-                                    inclusionMode: "show",
-                                    displayState: "full",
-                                },
-                            ],
-                            displayByPath: new Map([[`${parentRoot}/outline.md`, "full"]]),
-                        }),
-                } as unknown as ReturnType<AgentTurnDeps["workplace"]>),
-        });
+        // workplace 注入已随 §4.2 内化撤除，等价真库种子：父工作区根目录规则
+        // fillPolicy=full——子 agent 写入的 /outline.md 经真实 WorkplaceManager
+        // 评估出 full 行（与原 mock「恒返回 /outline.md 的 full 行」同语义；评估
+        // 按 wtScope=父工作区走，快照与缓存写子 KKV 的行为面正是本用例所锁）。
+        unwrap(await new WorkplaceManager({conn: ctx.conn, rootPath: parentRoot, vfs: new SqliteVfsEntryRepository(ctx.conn), workplace: new SqliteWorkplaceRepository(ctx.conn)}).setDirRule({dirPath: parentRoot, fillPolicy: "full"}));
+        const runtime = await makeRuntime(ctx, { modelRequests });
         captureChildSessions(runtime, childIds);
         runtime.eventBus = realEventBus();
 
@@ -734,7 +710,6 @@ describe("T-SS-8：嵌套 / 多子 session 共享父工作区", () => {
         const parent = unwrap(await ctx.sessions.create(project.id, "父-T8-multi"));
         const parentRoot = `/projects/${project.id}/sessions/${parent.id}/workplace`;
 
-        const abortRegistry = AgentServiceFactory.createAbortRegistry();
         const childIds: string[] = [];
 
         const modelRequests = scriptedModel({
@@ -749,7 +724,7 @@ describe("T-SS-8：嵌套 / 多子 session 共享父工作区", () => {
             responses: [taskToolUseResponse("tu-t8a", "子A写文件", "child-worker"), writeToolUseResponse("tu-t8a-w", `${parentRoot}/a.md`, "A 产出"), textDoneResponse("A完成"), taskToolUseResponse("tu-t8b", "子B读写文件", "child-worker"), readToolUseResponse("tu-t8b-r", `${parentRoot}/a.md`), writeToolUseResponse("tu-t8b-w", `${parentRoot}/b.md`, "B 产出"), textDoneResponse("B完成"), textDoneResponse("主完成")],
         });
 
-        const runtime = makeRuntime(ctx, { modelRequests, abortRegistry });
+        const runtime = await makeRuntime(ctx, { modelRequests });
         captureChildSessions(runtime, childIds);
         runtime.eventBus = realEventBus();
 

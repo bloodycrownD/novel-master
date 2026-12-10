@@ -6,6 +6,7 @@
  * - 取消不调用 pushSessionTemplate；
  * - 确认调用 sessions.pushSessionTemplate 且出「推送完成」 toast + onPushed。
  */
+import {WorkplaceOpsService} from '@novel-master/core/service/workplace';
 import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
@@ -36,15 +37,14 @@ fakeServices('files', {
 
 // vfs 三个子 hook 已切登记行：vfsList / vfsEntries 槽用真工厂 + 字面量假 deps
 // （vfs 返回与宿主同一形状的 fake；模板同步断言仍落 files 槽的 mockPushTemplate）。
-fakeServices('vfsList', createVfsListManager({vfs: () => ({list, relativePath: (path: string, base: string) => Path.relative(base, path)}) as never, workplace: () => ({}) as never}));
-fakeServices('vfsEntries', createVfsEntryManager({
-    vfs: () => ({list, relativePath: (path: string, base: string) => Path.relative(base, path)}) as never,
+fakeServices('vfsList', new VfsListManager({vfs: () => ({list, relativePath: (path: string, base: string) => Path.relative(base, path)}) as never, workplace: () => ({}) as never, workplaceOps: WorkplaceOpsService}));
+fakeServices('vfsEntries', new VfsEntryManager({
     workplace: () => ({}) as never,
-    vfsRepo: createVfsRepository({vfs: () => ({list, relativePath: (path: string, base: string) => Path.relative(base, path)}) as never, sessionKkv: {} as never, workplace: () => ({}) as never}),
-    userVfsTurnManager: createUserVfsTurnManager({userVfsTurn: {} as never, projectComposerStatus: {forSession: async () => []} as never, vfs: () => ({list, relativePath: (path: string, base: string) => Path.relative(base, path)}) as never}),
-    userVfsTurn: {} as never,
+    vfsRepo: createVfsRepository({vfs: () => ({list, relativePath: (path: string, base: string) => Path.relative(base, path)}) as never, conn: {} as never, workplace: () => ({}) as never}),
+    userVfsTurnManager: new UserVfsTurnManager({userVfsTurnRepo: createUserVfsTurnRepository({userVfsTurn: {} as never, vfs: () => ({list, relativePath: (path: string, base: string) => Path.relative(base, path)}), projectComposerStatus: {forSession: async () => []} as never}) as never}),
+    userVfsTurnRepo: createUserVfsTurnRepository({userVfsTurn: {} as never, vfs: () => ({list, relativePath: (path: string, base: string) => Path.relative(base, path)}) as never}),
 }));
-fakeServices('vfsApi', {pickImportBytes: jest.fn(), importBytes: jest.fn(), exportBytes: jest.fn()});
+fakeServices('vfsApi', {pickImportBytes: jest.fn(), importBytes: jest.fn(), exportBytes: jest.fn(), inclusionModeLabel: mode => WorkplaceOpsService.inclusionModeLabel(mode), nextInclusionMode: mode => WorkplaceOpsService.nextInclusionMode(mode), validateEntryName: name => VfsParts.validateEntryName(name)});
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
@@ -116,13 +116,16 @@ jest.mock('@/ui/dialog/ChoiceDialog', () => ({
     ChoiceDialog: () => null,
 }));
 
+import {VfsParts} from '@novel-master/core/service/vfs';
+import {VfsRepositoryApi} from '@/lib/service/vfs/impl/vfs-repository.service';
 import {VfsFileManager} from '@/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 import {Path} from '@novel-master/core/common';
 import {createVfsRepository} from '@/lib/repository/vfs/impl/vfs.repository';
-import {createVfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
-import {createVfsEntryManager} from '@/lib/service/vfs/impl/vfs-entry.service';
-import {createUserVfsTurnManager} from '@/lib/service/vfs/impl/user-vfs-turn.service';
+import {VfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
+import {createUserVfsTurnRepository} from '@/lib/repository/vfs/impl/user-vfs-turn.repository';
+import {VfsEntryManager} from '@/lib/service/vfs/impl/vfs-entry.service';
+import {UserVfsTurnManager} from '@/lib/service/vfs/impl/user-vfs-turn.service';
 
 const list = jest.fn(async () => ({ok: true as const, value: []}));
 

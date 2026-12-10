@@ -26,7 +26,7 @@ import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal
 import { ToolDefinitions } from "@/internal/domain/repo/llm/tool-definitions.js";
 import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
 import { OrphanToolResults } from "@/internal/domain/manager/prompt/normalize-orphan-tool-results-for-llm.manager.js";
-import { ThinkingContext } from "@/api/common/prompt/apply-thinking-context-for-llm.manager.js";
+import { ThinkingContext } from "@/internal/domain/component/prompt/apply-thinking-context-for-llm.js";
 import { LlmExport } from "@/internal/domain/manager/prompt/normalize-for-llm-export.manager.js";
 import { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
@@ -129,7 +129,7 @@ export interface AgentRunnerPreferences {
     getThinkingContextEnabled(): Promise<Result<boolean, AppError>>;
 }
 
-/** prompt token 用量写口窄切片（PromptTokenUsage 两写口，签名照抄 service/tokenizer/impl/prompt-usage.service）。 */
+/** prompt token 用量写口窄切片（PromptTokenUsage 两写口，签名照抄 domain/manager/tokenizer/prompt-usage.manager）。 */
 export interface AgentRunnerPromptTokenUsage {
     recordUsage(sessionId: string, usage: { promptTokens: number; atMs: number; savedModelId?: string; anchorSeq?: number }, sessionKkv?: SessionKkvService | null): void;
     invalidate(sessionId: string, sessionKkv?: SessionKkvService | null): Promise<void>;

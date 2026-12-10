@@ -2,19 +2,33 @@
  * {@link PersistentPreferences} facade.
  *
  * 实现已下沉 manager/persistent-preferences/persistent-preferences.manager.ts
- * （依赖 model 层 KkvService，零新边），本文件保留端口全部 10 个方法并转调管理器。
+ * （依赖 model 层 KkvService，零新边），本文件保留端口全部方法并转调管理器；
+ * 字段如实标注管理器类型（service-rules §5.2 边界④：只改标注，结构不动）。
+ * desktopUi 段（KKV module `nm-desktop-ui`）的键面与默认值住管理器，本文件
+ * 只组装段对象逐成员转调。
  *
  * @module service/persistent-preferences/impl/persistent-preferences.service
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { PersistentPreferences } from "../port/persistent-preferences.port.js";
+import type { PersistentPreferencesManager } from "@/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";
+import type { DesktopUiPreferences, PersistentPreferences } from "../port/persistent-preferences.port.js";
 
 export class DefaultPersistentPreferences implements PersistentPreferences {
-    // 字段类型收端口（裁决 4 三档：api/service/*/impl 字段声明不标注实现类 PersistentPreferencesManager；
-    // manager 实例经结构化兼容满足 PersistentPreferences，构造见 create-persistent-preferences.ts）。
-    constructor(private readonly manager: PersistentPreferences) {}
+    /** desktop UI 偏好段：键面/默认值住管理器，这里只组装稳定段对象逐成员一行转调（与原 AppUiPrefs.create 的单实例语义一致）。 */
+    private readonly desktopUiSection: DesktopUiPreferences;
+
+    constructor(private readonly manager: PersistentPreferencesManager) {
+        this.desktopUiSection = {
+            get: (key: string) => this.manager.getDesktopUiPreference(key),
+            set: (key: string, value: string) => this.manager.setDesktopUiPreference(key, value),
+        };
+    }
+
+    get desktopUi(): DesktopUiPreferences {
+        return this.desktopUiSection;
+    }
 
     async getLlmStreamEnabled(): Promise<Result<boolean, AppError>> {
         return this.manager.getLlmStreamEnabled();

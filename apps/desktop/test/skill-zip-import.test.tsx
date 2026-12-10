@@ -21,18 +21,18 @@ import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
 } from "./desktop-db-test-env.js";
-import { SkillFrontMatterValues } from "@shared/logic/skills";
 import { NewSkillModal } from "@/features/skills/NewSkillModal";
 import { SkillInfoEditModal } from "@/features/skills/SkillInfoEditModal";
 
 function skillZipBytes(
     name: string,
     description: string,
+    skillMdContent?: string,
 ): Uint8Array {
     const files = new Map<string, string>([
         [
             "SKILL.md",
-            `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n\n正文。\n`,
+            skillMdContent ?? `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n\n正文。\n`,
         ],
         ["references/notes.md", "附属文件内容。\n"],
     ]);
@@ -130,33 +130,78 @@ describe("VFS zipImportBytes handler（技能整包落盘）", () => {
     });
 });
 
-describe("SkillFrontMatterValues.rewrite（表单值重写 front matter，core 单源）", () => {
-    it("替换既有 name/description，保留其余键与正文", () => {
-        const source =
-            "---\nname: old-name\ndescription: 旧描述\nextra: 保留\n---\n\n正文。\n";
-        const out = SkillFrontMatterValues.rewrite(source, {
-            name: "new-name",
+describe("importZip 的 front matter 重写（表单值重写，core 单源；零件随 R2 收进 core 后经一次 IPC 全链断言）", () => {
+    let tempDir: string;
+    let projectId: string;
+
+    before(async () => {
+        ({ tempDir } = await setupDesktopDbTestEnv("nm-desktop-skill-fm-rewrite-"));
+        const project = await Projects.create({ name: "skill-fm-rewrite" });
+        assert.equal(project.ok, true);
+        if (!project.ok) {
+            return;
+        }
+        projectId = project.data.id;
+    });
+
+    after(async () => {
+        await teardownDesktopDbTestEnv(tempDir);
+    });
+
+    it("替换既有 name/description，保留其余键与正文", async () => {
+        const res = await Skills.importZip({
+            domain: "project",
+            projectId,
+            bytes: skillZipBytes(
+                "old-name",
+                "旧描述",
+                "---\nname: old-name\ndescription: 旧描述\nextra: 保留\n---\n\n正文。\n",
+            ),
+            name: "fm-rewrite-full",
             description: "含: 冒号的描述",
         });
-        assert.match(out, /^---\nname: "new-name"\ndescription: "含: 冒号的描述"\nextra: 保留\n---\n\n正文。\n$/);
+        assert.equal(res.ok, true);
+        if (res.ok) {
+            assert.equal(res.data.written, 2);
+        }
+        const out = await Skills.read({ domain: "project", projectId, name: "fm-rewrite-full" });
+        assert.equal(out.ok, true);
+        if (out.ok) {
+            assert.match(out.data.content, /^---\nname: "fm-rewrite-full"\ndescription: "含: 冒号的描述"\nextra: 保留\n---\n\n正文。\n$/);
+        }
     });
 
-    it("缺失 name/description 键时补全", () => {
-        const source = "---\nname: old\n---\n\n正文。\n";
-        const out = SkillFrontMatterValues.rewrite(source, {
-            name: "old",
+    it("缺失 name/description 键时补全", async () => {
+        const res = await Skills.importZip({
+            domain: "project",
+            projectId,
+            bytes: skillZipBytes("old", "旧描述", "---\nname: old\n---\n\n正文。\n"),
+            name: "fm-rewrite-partial",
             description: "新描述",
         });
-        assert.match(out, /description: "新描述"/);
-        assert.match(out, /name: "old"/);
+        assert.equal(res.ok, true);
+        const out = await Skills.read({ domain: "project", projectId, name: "fm-rewrite-partial" });
+        assert.equal(out.ok, true);
+        if (out.ok) {
+            assert.match(out.data.content, /description: "新描述"/);
+            assert.match(out.data.content, /name: "fm-rewrite-partial"/);
+        }
     });
 
-    it("无 front matter 块时前置补一个", () => {
-        const out = SkillFrontMatterValues.rewrite("只有正文。\n", {
-            name: "n",
+    it("无 front matter 块时前置补一个", async () => {
+        const res = await Skills.importZip({
+            domain: "project",
+            projectId,
+            bytes: skillZipBytes("n", "d", "只有正文。\n"),
+            name: "fm-rewrite-plain",
             description: "d",
         });
-        assert.match(out, /^---\nname: "n"\ndescription: "d"\n---\n\n只有正文。\n$/);
+        assert.equal(res.ok, true);
+        const out = await Skills.read({ domain: "project", projectId, name: "fm-rewrite-plain" });
+        assert.equal(out.ok, true);
+        if (out.ok) {
+            assert.match(out.data.content, /^---\nname: "fm-rewrite-plain"\ndescription: "d"\n---\n\n只有正文。\n$/);
+        }
     });
 });
 
@@ -225,21 +270,48 @@ describe("ZIP 导入保留名新建门（CR D-1）", () => {
         assert.equal(allowed.ok, true);
     });
 
-    it("源码契约：imported 分支在 ipcVfsZipImportBytes 之前过保留名校验", () => {
+    it("源码契约：imported 分支一次 importZip IPC 完成导入（保留名门与落盘在 core 编排内）", () => {
         const src = readFileSync(
             fileURLToPath(new URL("../renderer/features/skills/NewSkillModal.tsx", import.meta.url)),
             "utf8",
         );
-        const assertIdx = src.indexOf("ipcSkillsAssertCreateName({");
-        const importIdx = src.indexOf("ipcVfsZipImportBytes({");
-        assert.ok(assertIdx >= 0, "NewSkillModal 应调用 ipcSkillsAssertCreateName");
-        assert.ok(importIdx >= 0, "NewSkillModal 应调用 ipcVfsZipImportBytes");
+        const importIdx = src.indexOf("ipcSkillsImportZip({");
+        assert.ok(importIdx >= 0, "NewSkillModal 应调用 ipcSkillsImportZip");
         assert.ok(
-            assertIdx < importIdx,
-            "保留名校验必须发生在 zip 落盘之前",
+            !src.includes("ipcVfsZipImportBytes"),
+            "旧 zip 落盘直调应撤除（编排下沉 core importSkillZip）",
+        );
+        assert.ok(
+            !src.includes("ipcSkillsAssertCreateName"),
+            "显式保留名预检应撤除（保留名门在 core importZip 内、落盘前）",
         );
         // 被拒时中文提示且不落盘：错误分支 return
-        assert.match(src, /if \(!assertRes\.ok\) \{[\s\S]*?setError\(assertRes\.error\.message\);[\s\S]*?return;/);
+        assert.match(src, /if \(!importRes\.ok\) \{[\s\S]*?setError\(importRes\.error\.message\);[\s\S]*?return;/);
+    });
+
+    it("handler：importZip 保留名在落盘前拒绝（CR D-1，编排下沉 core 后的行为锁）", async () => {
+        const denied = await Skills.importZip({
+            domain: "project",
+            projectId,
+            bytes: skillZipBytes("agent-config", "保留名 zip 技能"),
+            name: "agent-config",
+            description: "保留名导入应被拒",
+        });
+        assert.equal(denied.ok, false);
+        if (!denied.ok) {
+            assert.equal(denied.error.code, "SKILL_BUILTIN_NAME_RESERVED");
+            // IPC 边界 formatIpcError 经 userMessageOf + coreT 解析回中文。
+            assert.equal(denied.error.message, "「agent-config」为内置技能保留名，不能用于新建；内置技能本身可在管理页编辑");
+        }
+        // 拒绝时不落盘：同名技能不出现在项目域清单。
+        const list = await Skills.list({ domain: "project", projectId });
+        assert.equal(list.ok, true);
+        if (list.ok) {
+            assert.ok(
+                !list.data.some((s) => s.name === "agent-config"),
+                "保留名导入被拒后不应落盘",
+            );
+        }
     });
 });
 

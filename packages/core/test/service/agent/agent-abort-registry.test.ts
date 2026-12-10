@@ -13,12 +13,18 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AgentServiceFactory  } from "@/api/factory/agent/agent-service-factory.js";
+// 构造改道（service-rules §5.4）：原 AgentServiceFactory.createAbortRegistry（裸键）
+// 撤出后，按「共享 registry + ABORT_KEY.agent 命名空间」新形态装配——键空间不变
+// （红线 R6），断言语义逐字保留（门面仍以裸 sessionId 为键）。
+import {  AbortRegistry  } from "@/internal/domain/component/abort/abort-registry.js";
+import {  createAgentAbortRegistry  } from "@/internal/domain/component/abort/agent-abort-registry.js";
+import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
+import {  ABORT_KEY  } from "@/api/model/abort/abort-key.js";
 
 describe("AgentAbortRegistry", () => {
     describe("T-R1 register/abort/unregister/has + 所有权校验", () => {
         it("register 后 has===true；abort 后 controller.signal.aborted===true；unregister 后 has===false", () => {
-            const registry = AgentServiceFactory.createAbortRegistry();
+            const registry = createAgentAbortRegistry({registry: new AbortRegistry(), key: ABORT_KEY.agent, fromController: (controller) => AbortScopeFactory.fromController(controller)});
             const controller = new AbortController();
 
             registry.register("sess-1", controller);
@@ -32,7 +38,7 @@ describe("AgentAbortRegistry", () => {
         });
 
         it("unregister 带所有权比对：不同 controller 实例不删", () => {
-            const registry = AgentServiceFactory.createAbortRegistry();
+            const registry = createAgentAbortRegistry({registry: new AbortRegistry(), key: ABORT_KEY.agent, fromController: (controller) => AbortScopeFactory.fromController(controller)});
             const first = new AbortController();
             const second = new AbortController();
 
@@ -51,7 +57,7 @@ describe("AgentAbortRegistry", () => {
         });
 
         it("abort / unregister 未注册的 sessionId 静默 no-op", () => {
-            const registry = AgentServiceFactory.createAbortRegistry();
+            const registry = createAgentAbortRegistry({registry: new AbortRegistry(), key: ABORT_KEY.agent, fromController: (controller) => AbortScopeFactory.fromController(controller)});
             const controller = new AbortController();
 
             // 不应抛错。
@@ -63,7 +69,7 @@ describe("AgentAbortRegistry", () => {
         });
 
         it("abort 后不删记录，has 仍为 true，直到 unregister 才清", () => {
-            const registry = AgentServiceFactory.createAbortRegistry();
+            const registry = createAgentAbortRegistry({registry: new AbortRegistry(), key: ABORT_KEY.agent, fromController: (controller) => AbortScopeFactory.fromController(controller)});
             const controller = new AbortController();
 
             registry.register("sess-1", controller);
@@ -78,7 +84,7 @@ describe("AgentAbortRegistry", () => {
 
     describe("T-R3 中断隔离性", () => {
         it("register 父 + 子两个 sessionId，abort 子不影响父 controller 与父注册状态", () => {
-            const registry = AgentServiceFactory.createAbortRegistry();
+            const registry = createAgentAbortRegistry({registry: new AbortRegistry(), key: ABORT_KEY.agent, fromController: (controller) => AbortScopeFactory.fromController(controller)});
             const parentController = new AbortController();
             const childController = new AbortController();
 
@@ -96,7 +102,7 @@ describe("AgentAbortRegistry", () => {
 
     describe("T-TS4 tryRegister claim（已注册不覆盖）", () => {
         it("首次 claim 返回 true；同 id 二次 claim 返回 false 且原 controller 仍在", () => {
-            const registry = AgentServiceFactory.createAbortRegistry();
+            const registry = createAgentAbortRegistry({registry: new AbortRegistry(), key: ABORT_KEY.agent, fromController: (controller) => AbortScopeFactory.fromController(controller)});
             const winner = new AbortController();
             const loser = new AbortController();
 
@@ -113,7 +119,7 @@ describe("AgentAbortRegistry", () => {
         });
 
         it("败方 finally 的 unregister 不误删赢家记录（所有权比对）", () => {
-            const registry = AgentServiceFactory.createAbortRegistry();
+            const registry = createAgentAbortRegistry({registry: new AbortRegistry(), key: ABORT_KEY.agent, fromController: (controller) => AbortScopeFactory.fromController(controller)});
             const winner = new AbortController();
             const loser = new AbortController();
 
@@ -132,7 +138,7 @@ describe("AgentAbortRegistry", () => {
         });
 
         it("tryRegister 不影响既有 register 覆盖语义（两套语义并行）", () => {
-            const registry = AgentServiceFactory.createAbortRegistry();
+            const registry = createAgentAbortRegistry({registry: new AbortRegistry(), key: ABORT_KEY.agent, fromController: (controller) => AbortScopeFactory.fromController(controller)});
             const first = new AbortController();
             const second = new AbortController();
 

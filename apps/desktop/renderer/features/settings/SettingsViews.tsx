@@ -29,6 +29,7 @@ import {
     ipcAgentRegistryDelete,
     ipcAgentRegistryGet,
     ipcAgentRegistryList,
+    ipcAgentRegistryStoredConfigLabels,
     ipcAgentRegistryUpdate,
     ipcAgentRegistryUpsert,
     ipcAgentResolveCurrent,
@@ -87,8 +88,9 @@ import {
     ApiKeyStatusTag,
     SettingsPanel,
 } from "./settings-ui";
-import { AGENT_LIST_LABELS } from "@shared/logic/stored-config-validity";
+import { primeStoredConfigLabels } from "@shared/logic/stored-config-validity";
 import { storedConfigInvalidReason as invalidReason } from "@shared/logic/stored-config-validity";
+import { storedConfigLabelsI18n } from "@shared/logic/stored-config-validity";
 import type {
     AgentRegistryListItemDto,
     DbStatsResult,
@@ -780,7 +782,12 @@ export function AgentsSettingsView({ nav }: { nav: Nav }) {
     const reload = useCallback(async () => {
         setLoading(true);
         try {
-            const res = await ipcAgentRegistryList();
+            // 失效文案 descriptor 同批装载（§一表 4 局部异步化）：prime 先于 setRows，
+            // 行渲染里 invalidReason/configInvalid 的同步翻译读缓存。
+            const [res, labelsRes] = await Promise.all([ipcAgentRegistryList(), ipcAgentRegistryStoredConfigLabels()]);
+            if (labelsRes.ok) {
+                primeStoredConfigLabels(labelsRes.data);
+            }
             if (res.ok) setRows([...res.data]);
         } finally {
             setLoading(false);
@@ -975,10 +982,12 @@ export function AgentsSettingsView({ nav }: { nav: Nav }) {
                             </span>
                         );
                     } else if (row.invalid != null) {
+                        // 失效行文案经 reload 已 prime 的 descriptor 缓存同步取。
+                        const labels = storedConfigLabelsI18n();
                         agentMeta = (
                             <span className="settings-list-item__meta-row">
                                 <span className="settings-tag settings-tag--warn">
-                                    {AGENT_LIST_LABELS.configInvalid}
+                                    {labels.configInvalid}
                                 </span>
                                 {row.mode == null || row.mode === "all" ? (
                                     <span className="settings-tag settings-tag--muted">

@@ -11,7 +11,7 @@
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { Kkv } from "@/api/common/kkv.js";
-import type { KkvService } from "@/internal/domain/model/kkv/kkv.js";
+import type { KkvService } from "@/api/model/kkv/kkv.js";
 import { PREF_KEY_CHAT_LLM_STREAM, PREF_KEY_CHAT_SUBAGENT_STREAM, PREF_KEY_CHAT_THINKING_CONTEXT, PREF_KEY_VFS_USER_VFS_UNIFIED_TOOL_TURN, PREFERENCES_MODULE } from "@/api/model/persistent-preferences/preference-keys.js";
 
 /** 布尔偏好配置：新增开关只加一行，公开三元组方法名保持不变（调用方零改动）。 */
@@ -23,6 +23,23 @@ const BOOLEAN_PREFS = {
 } as const;
 
 type BooleanPrefName = keyof typeof BOOLEAN_PREFS;
+
+/**
+ * Desktop UI 偏好键面（KKV module `nm-desktop-ui`）——自 desktop
+ * storage/app-ui-prefs.ts 逐字迁移（service-rules §4.1 裸 KKV 行），
+ * 键字面量与默认值不变（红线：迁移前后逐字）。
+ */
+const DESKTOP_UI_KKV_MODULE = "nm-desktop-ui";
+const DESKTOP_UI_KEY_THEME = "theme";
+const DESKTOP_UI_KEY_CHAT_RICH_TEXT = "chatRichText";
+const DESKTOP_UI_KEY_UPDATES_AUTO_CHECK = "updates.autoCheck";
+// 第四键 "updates.snoozeUntil"（ISO-8601，无默认值）是纯穿透键：调用方传字面量、
+// 本管理器不落默认值表，键名常量留消费端（desktop shared/desktop-ui-keys）。
+const DESKTOP_UI_DEFAULTS: Record<string, string> = {
+    [DESKTOP_UI_KEY_THEME]: "light",
+    [DESKTOP_UI_KEY_CHAT_RICH_TEXT]: "false",
+    [DESKTOP_UI_KEY_UPDATES_AUTO_CHECK]: "true",
+};
 
 export class PersistentPreferencesManager {
     constructor(private readonly kkv: KkvService) {}
@@ -78,6 +95,29 @@ export class PersistentPreferencesManager {
    */
     async setPreference(key: string, value: string): Promise<void> {
         await this.kkv.set(PREFERENCES_MODULE, key, value);
+    }
+
+    /**
+   * Desktop UI 偏好读口（KKV module `nm-desktop-ui`）：`KKV_NOT_FOUND` 回落
+   * {@link DESKTOP_UI_DEFAULTS}（无默认键回落 `undefined`），其余 KKV 失败原样接力
+   * ——逻辑自 desktop storage/app-ui-prefs.ts 逐字迁移。
+   */
+    // nm-style: keep-public — 唯一生产消费在 core api 服务（persistent-preferences.service 的 desktopUi 段装配），检测器生产口径不含 packages/core/src/api 层引用故计 0，不可删。
+    async getDesktopUiPreference(key: string): Promise<Result<string | undefined, AppError>> {
+        const raw = await this.kkv.get(DESKTOP_UI_KKV_MODULE, key);
+        if (!raw.ok) {
+            if (AppErrorOps.is(raw.error, "KKV_NOT_FOUND")) {
+                return Result.ok(key in DESKTOP_UI_DEFAULTS ? DESKTOP_UI_DEFAULTS[key] : undefined);
+            }
+            return raw;
+        }
+        return raw;
+    }
+
+    /** Desktop UI 偏好写口（KKV module `nm-desktop-ui`）。 */
+    // nm-style: keep-public — 唯一生产消费在 core api 服务（persistent-preferences.service 的 desktopUi 段装配），检测器生产口径不含 packages/core/src/api 层引用故计 0，不可删。
+    async setDesktopUiPreference(key: string, value: string): Promise<void> {
+        await this.kkv.set(DESKTOP_UI_KKV_MODULE, key, value);
     }
 
     private async getBooleanPref(name: BooleanPrefName): Promise<Result<boolean, AppError>> {

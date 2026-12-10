@@ -6,6 +6,7 @@
 
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { MessageCheckpointFactory } from "@/api/factory/message-checkpoint/message-checkpoint-factory.js";
+import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import type { RollbackProbe } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
 import { DefaultSessionFsService } from "@/api/service/session-fs/impl/session-fs.service.js";
 import type { SessionFsService } from "@/api/service/session-fs/port/session-fs.port.js";
@@ -33,6 +34,8 @@ export const SessionFsServiceFactory = {
                 probe: options?.probe,
                 yieldFn: options?.yieldFn,
             }),
+            // R20 锚点消息读口：rollbackWithDraft 事务前自取锚点附件快照用。
+            messages: new SqliteMessageRepository(conn),
         });
     },
 } as const;

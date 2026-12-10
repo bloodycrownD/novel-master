@@ -1,7 +1,7 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SessionKkvServiceFactory  } from "../../src/api/factory/session-kkv/create-session-kkv-service.js";
+import { createSessionKkvService } from "../../src/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  Maintenance  } from "../../src/internal/infra/task-scheduler/maintenance-registry.js";
@@ -40,7 +40,7 @@ describe("file_cache 缓存 blob 延期 GC", () => {
     it("T-G1 手工制造孤儿 blob：GC 回收无引用行，被引用 blob 保留", async () => {
         const ctx = getNovelMasterTestContext();
         const conn = ctx.conn;
-        const sk = SessionKkvServiceFactory.create({ conn });
+        const sk = createSessionKkvService(conn);
         const s1 = `g1a-${testIsolationSuffix()}`;
         const s2 = `g1b-${testIsolationSuffix()}`;
         const s3 = `g1c-${testIsolationSuffix()}`;
@@ -93,7 +93,7 @@ describe("file_cache 缓存 blob 延期 GC", () => {
     it("T-G2 sessions.delete + purge 真删链路调度 GC 且不影响仍引用同 blob 的其他会话", async () => {
         const ctx = getNovelMasterTestContext();
         const conn = ctx.conn;
-        const sk = SessionKkvServiceFactory.create({ conn });
+        const sk = createSessionKkvService(conn);
         const project = unwrap(await ctx.projects.create(`P-g2-${testIsolationSuffix()}`));
         const s1 = unwrap(await ctx.sessions.create(project.id));
         const s2 = unwrap(await ctx.sessions.create(project.id));

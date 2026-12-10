@@ -12,7 +12,7 @@ import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { CloudSyncLease, DEFAULT_LEASE_SECONDS } from "../logic/lock.js";
 import { PushAgentMutex, type PushAgentLockHandle } from "../logic/push-agent-mutex.js";
 import { CloudSyncPaths } from "../logic/paths.js";
-import { CloudSyncStatusParser, EMPTY_CLOUD_SYNC_STATUS, type CloudSyncStatus } from "@/api/common/cloud-sync/cloud-sync-status.js";
+import { EMPTY_CLOUD_SYNC_STATUS, type CloudSyncStatus } from "@/api/model/cloud-sync/cloud-sync-status.js";
 import type { DbSyncPort } from "../ports/db-sync.port.js";
 import type { ObjectStoragePort } from "../ports/object-storage.port.js";
 
@@ -48,6 +48,27 @@ export type CloudSyncCoordinatorDeps = {
     pushMutex?: PushAgentMutex;
     /** push 入口等待互斥锁的最长时间（毫秒）；超时降级拒绝。 */
     pushAcquireTimeoutMs?: number;
+    /** 换代重建回调：pull 换库（databaseReplaced）后由编排方（flow manager）await——两端各自重建 runtime（desktop singleton / mobile React state），核心不持有 runtime 概念。 */
+    onDatabaseReplaced?: () => Promise<void>;
+    /**
+     * 本机同步记账的活引用通道（可选）：flow manager 的 patchLocalStatus 记账
+     * 优先走它——调用方每次 syncNow 现组装 deps（当代服务槽），换代重建后
+     * 记账拿到的是当代 config manager，不再拿旧代连接（CONNECTION_CLOSED）。
+     * 缺省回落 flow 构造期绑定的 config manager（不传 = 旧行为，装配期实例
+     * 在换代后会拿旧连接记账，两端装配应传本通道）。
+     */
+    patchLocalStatus?: (patch: { lastSyncedRev?: number; lastPullAt?: string; lastPushAt?: string; lastPullResult?: string; lastPushResult?: string }) => Promise<void>;
+};
+
+/**
+ * 协调器引擎依赖：平台 IO 端口之上追加 status 文档解析函数。
+ *
+ * status 解析是零件层（`domain/component/cloud-sync`）的纯规则，infra 引擎
+ * 不向上引零件层（裁决 I）——解析函数由编排方（服务/flow manager，向下合法）
+ * 注入 `CloudSyncStatusParser.parse`；测试注入同款。
+ */
+export type CloudSyncEngineDeps = CloudSyncCoordinatorDeps & {
+    parseStatusJson: (raw: unknown) => Result<CloudSyncStatus, AppError>;
 };
 
 /** 模块级默认互斥锁槽（懒初始化单例，模块内 holder）；coordinator 与 apps runtime 共享同一把。 */
@@ -123,8 +144,9 @@ export class CloudSyncCoordinator {
     private readonly leaseSeconds: number;
     private readonly pushMutex: PushAgentMutex;
     private readonly pushAcquireTimeoutMs: number;
+    private readonly parseStatusJson: (raw: unknown) => Result<CloudSyncStatus, AppError>;
 
-    constructor(deps: CloudSyncCoordinatorDeps) {
+    constructor(deps: CloudSyncEngineDeps) {
         this.storage = deps.storage;
         this.dbSync = deps.dbSync;
         this.pathPrefix = deps.pathPrefix;
@@ -139,6 +161,7 @@ export class CloudSyncCoordinator {
         this.pushMutex = deps.pushMutex ?? DefaultPushAgentMutex.get();
         // 默认 30s：push 通常很快，agent 启动等 30s 还等不到就降级拒绝
         this.pushAcquireTimeoutMs = deps.pushAcquireTimeoutMs ?? 30_000;
+        this.parseStatusJson = deps.parseStatusJson;
     }
 
     /**
@@ -447,7 +470,7 @@ export class CloudSyncCoordinator {
             return Result.err(new AppError("CLOUD_SYNC_INVALID_STATUS", { descriptor: { key: "error.cloud_sync.invalid_status.unparseable" } }, { cause: error }));
         }
 
-        const validated = CloudSyncStatusParser.parse(parsed);
+        const validated = this.parseStatusJson(parsed);
         if (!validated.ok) return Result.err(validated.error);
         return Result.ok({ status: validated.value, etag });
     }

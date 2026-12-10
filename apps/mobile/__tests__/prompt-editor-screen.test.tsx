@@ -202,6 +202,12 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }));
 
+// composer 变体经真 registry 取 chat 行（detectQuery → chatRepo 行 → core ChatParts）：
+// chatRepo 行构造需要 agentRegistry 条目（resolveSessionAgentMeta 的包装对象）——本文件
+// 选择器用例不触达 agent meta，给空壳条目即可；chat 链路本身走真实现（检测逻辑不弱化）。
+import {Services} from '@/lib/service/registry';
+Services.install({agentRegistry: {}} as never);
+
 import {PromptEditorScreen} from '@/screens/chat/PromptEditorScreen';
 import {promptEditorOnSavedSlot} from '@/lib/hooks/prompt/prompt-editor-callback';
 

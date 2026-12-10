@@ -11,7 +11,8 @@
  */
 
 // per-domain 错误类已退役（统一 new AppError(key, params)），shim 只留双形态守卫。
-export {isVfsError} from '../../../packages/core/dist/api/common/errors/guards.js';
+// isVfsError 已按 service-rules §三 收回 internal（component/common/error-domain-guards）。
+export {isVfsError} from '../../../packages/core/dist/internal/domain/component/common/error-domain-guards.js';
 export {VfsZipBuild} from '../../../packages/core/dist/internal/domain/component/zip/vfs-zip-build.js';
 export {VfsZipParse} from '../../../packages/core/dist/internal/domain/component/zip/vfs-zip-parse.js';
 export {TdbcError} from '../../../packages/core/dist/internal/infra/tdbc/errors.js';
@@ -20,6 +21,13 @@ export {SqliteBackupHeader} from '../../../packages/core/dist/internal/infra/db-
 // 跨端控制流哨兵（十九期上收 core）：desktop / mobile / core 导入同一份类，
 // `instanceof` 才跨包成立。直连窄文件，不拉主 barrel（避开 yaml ESM 入口）。
 export {AppError} from '../../../packages/core/dist/api/common/errors/app-error.js';
+// AbortRegistryFactory 与 AbortRegistry 类型已随 service-rules §5.4（裁决②）收进核心
+// 内部（registry 不再出厂）：压缩取消链等替身测试经本 shim 直连 dist 深文件。
+export {AbortRegistry, AbortRegistryFactory} from '../../../packages/core/dist/internal/domain/component/abort/abort-registry.js';
+// 手动压缩编排（R21 下沉核心）：mobile manual-compaction.service 缩成 Outcome 映射壳后，
+// 取消链替身测试直测本管理器（registry 由替身注入，取消派发落在真实实例上）。
+export {ManualCompactionManager} from '../../../packages/core/dist/internal/domain/manager/compaction-conditions/manual-compaction.manager.js';
+export type {ManualCompactionManagerDeps} from '../../../packages/core/dist/internal/domain/manager/compaction-conditions/manual-compaction.manager.js';
 // Result 同时是值（ok/err 静态入口）与类型（Ok|Err 联合）：云同步测试按
 // coordinator 的 Result 通道造 mock 返回值（错误通道迁移四期适配）。
 export {Result} from '../../../packages/core/dist/api/common/errors/either.js';
@@ -55,7 +63,15 @@ export {Release} from '../../../packages/core/dist/api/common/release.js';
 export {promptWholeCache} from '../../../packages/core/dist/internal/domain/repo/tokenizer/prompt-whole-cache.js';
 export {sessionApiPromptTokenCache} from '../../../packages/core/dist/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js';
 export {tokenChunkCache, TokenChunkCache} from '../../../packages/core/dist/internal/domain/repo/tokenizer/token-chunk-cache.js';
-export {ChunkSplitter} from '../../../packages/core/dist/internal/infra/tokenizer/logic/chunk-splitter.js';
+// ChunkSplitter 已按 service-rules §1.4 平移 api/common/tokenizer（留任 tokenizer 四件的同批）。
+export {ChunkSplitter} from '../../../packages/core/dist/api/common/tokenizer/chunk-splitter.js';
+// DefaultAgentDefinition 已随 service-rules R1 收进 internal（默认模板统一核心一份，G-B 撤桶）：
+// 仅测试构造仍需，经本 shim 直连 dist 深文件（对齐 apps/desktop/test/core-shim.ts 同名条目）。
+// AgentDefinitionWire（存储 wire 有效性判定）同 barrel：表单替身的 assessStoredConfig
+// 委托真源（核心侧语义由 packages/core/test/agent/stored-config-validity.test.ts 锁定）。
+export {AgentDefinitionWire, DefaultAgentDefinition} from '../../../packages/core/dist/internal/domain/component/agent/stored-config-validity/index.js';
+// 布局校验（§一表 18，校验单源在核心）：表单替身的 validatePromptLayout 委托真源。
+export {AgentPromptLayoutValidate} from '../../../packages/core/dist/internal/domain/component/agent/validate-agent-prompt-layout.js';
 export {HeuristicTokenCounter} from '../../../packages/core/dist/internal/domain/component/tokenizer/heuristic-token-counter.js';
 export {ATTACH_PROMPT_CHAR_BUDGET} from '../../../packages/core/dist/internal/domain/component/chat/attachment/attach-budget.js';
 export {MessageAttachmentSchema} from '../../../packages/core/dist/api/model/chat/message-attachment.schema.js';
@@ -67,3 +83,8 @@ export {DebugFetch} from '../../../packages/core/dist/internal/infra/llm-protoco
 // LLM 协议栈宿主注册钩子（漏网归位后 Registry 自 driver 出口收回根面窄切片）：
 // 直连 dist 深文件，同上不拉主 barrel。
 export {LlmProtocolBootstrap} from '../../../packages/core/dist/internal/bootstrap/llm-protocol-bootstrap.js';
+// 会话提示词输入组装管理器（R7 编排单源）：mobile session-prompt-input.service
+// 缩成一行转调壳后，编排/分段弃权的替身测试改直测本管理器（形态对齐
+// apps/desktop/test/session-prompt-input.service.test.ts 的直测口径）。
+export {SessionPromptInputManager} from '../../../packages/core/dist/internal/domain/manager/chat/session-prompt-input.manager.js';
+export type {SessionPromptInputManagerDeps, SessionPromptBuildOptions} from '../../../packages/core/dist/internal/domain/manager/chat/session-prompt-input.manager.js';

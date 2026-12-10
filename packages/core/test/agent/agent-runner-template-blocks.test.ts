@@ -8,7 +8,7 @@ import {  type CreateAgentRunnerDeps  } from "../../src/internal/domain/manager/
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import { MessageBodyText } from "@/api/common/chat/message-body-text.js";
+import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text.js";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import type { ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
@@ -19,7 +19,7 @@ import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.
 import { type VfsService } from "@novel-master/core/service/vfs";
 import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
-import type { SessionKkvService } from "@novel-master/core/service/session-kkv";
+import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 
 const RUN_MODEL_ID = "anthropic/claude";
 const PROJECT_ID = "p1";

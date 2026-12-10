@@ -1,7 +1,7 @@
 /**
  * C1-6 / C1-7：smart-sort 多语句写入口的事务化 + `renumber` 批量下沉。
  *
- * 注入缝：直接 `new DefaultSmartSortRuleService({ conn, createRules, builtinSeed })`
+ * 注入缝：直接 `new DefaultSmartSortRuleService(new SmartSortRuleManager({ conn, createRules, builtinSeed }))`
  * ——工厂 `SmartSortRuleServiceFactory.create({ conn })` 内部自造 deps，无法注入。`createRules`
  * 返回一个装饰仓储：记录「自己是用哪个 conn 造的」（事务内必须是 tx 句柄）、
  * 可按调用序号注入故障。
@@ -21,6 +21,7 @@ import {  SmartSortRule  } from "@/api/model/smart-sort-rule/smart-sort-rule.js"
 import {  SqliteSmartSortRuleRepository  } from "@/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
 import type { SmartSortRuleRepository } from "@/internal/domain/repo/smart-sort-rule/port/smart-sort-rule.port.js";
 import {  DefaultSmartSortRuleService  } from "@/api/service/smart-sort-rule/impl/smart-sort-rule.service.js";
+import {  SmartSortRuleManager  } from "@/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 
@@ -90,11 +91,11 @@ function makeHarness(): Harness {
         };
     };
 
-    const service = new DefaultSmartSortRuleService({
+    const service = new DefaultSmartSortRuleService(new SmartSortRuleManager({
         conn: countingConn,
         createRules,
         builtinSeed: BUILTIN_SMART_SORT_RULE_ROWS,
-    });
+    }));
 
     return {
         service,
@@ -121,11 +122,11 @@ async function resetToClean(): Promise<Harness> {
 }
 
 function createRawService(conn: TdbcConnection): DefaultSmartSortRuleService {
-    return new DefaultSmartSortRuleService({
+    return new DefaultSmartSortRuleService(new SmartSortRuleManager({
         conn,
         createRules: (c) => new SqliteSmartSortRuleRepository(c),
         builtinSeed: BUILTIN_SMART_SORT_RULE_ROWS,
-    });
+    }));
 }
 
 describe("smart-sort 多语句写入口的事务化（C1-6 / C1-7）", () => {

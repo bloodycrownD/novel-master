@@ -10,7 +10,16 @@ import type { CustomEngineDef, SearchEngineTemplate } from "@novel-master/core/m
 import type { McpAuthType, McpTransportType } from "@novel-master/core/model/mcp";
 // MCP 响应 DTO 直接引用 core 形状（照 SearchConfigDto 引用 core 模板族的口径）；re-export 供 renderer 侧 import（不直连 core）。
 export type { McpAuthType, McpServerConfig, McpServerStatus, McpTransportType } from "@novel-master/core/model/mcp";
-import type { ErrorKey } from "@novel-master/core/common";
+import type { ErrorKey, MessageLike } from "@novel-master/core/common";
+import type { AgentPromptLayout } from "@novel-master/core/model/prompt";
+// AgentPromptLayout 直接引用 core 形状（照 McpServerConfig 引用口径）；re-export 供 renderer 侧 import（不直连 core）。
+export type { AgentPromptLayout };
+import type { ChatLinkRoute, ComposerDraftTokenRange, MessageAttachment, RollbackConfirmDescriptor, SkillToolRef } from "@novel-master/core/model/chat";
+// composer 零件端点（spec §2.3 chat 行）的扫描/链接/回滚响应直接引用 core 形状（照 McpServerConfig 引用口径）；re-export 供 renderer 侧 import（不直连 core）。
+export type { ChatLinkRoute, ComposerDraftTokenRange, RollbackConfirmDescriptor, SkillToolRef };
+
+/** core 文案 descriptor 的 wire 形（`MessageDescriptor` 去 string 分支；值经 coreT 翻译）。 */
+type CoreDescriptorDto = Exclude<MessageLike, string>;
 
 export const IPC_CHANNELS = {
     BOOTSTRAP_STATUS: "nm:bootstrap/status",
@@ -108,6 +117,20 @@ export const IPC_CHANNELS = {
     MESSAGES_FORK: "nm:messages/fork",
     MESSAGES_ROLLBACK: "nm:messages/rollback",
     MESSAGES_SET_FLOOR: "nm:messages/setFloor",
+    // composer 零件端点（spec §2.3 chat 行）：renderer 的 composer/链接/工具卡/
+    // 回滚确认/正文消费点全部改走这里，main 侧一行转调核心 ChatParts / 扫描服务。
+    MESSAGES_COMPOSER_QUERY: "nm:messages/composerQuery",
+    MESSAGES_COMPOSER_REPLACE: "nm:messages/composerReplace",
+    MESSAGES_TOKENS_FROM_PICKER: "nm:messages/tokensFromPicker",
+    MESSAGES_PARTITION_CHIPS: "nm:messages/partitionChips",
+    MESSAGES_SEND_INTENT: "nm:messages/sendIntent",
+    MESSAGES_SCAN_FOR_SEND: "nm:messages/scanForSend",
+    MESSAGES_LINK_ROUTE: "nm:messages/linkRoute",
+    MESSAGES_SKILL_TOOL_REFS: "nm:messages/skillToolRefs",
+    MESSAGES_TOOL_CARD_PATH: "nm:messages/toolCardPath",
+    MESSAGES_ROLLBACK_CONFIRM: "nm:messages/rollbackConfirm",
+    MESSAGES_BODY_TEXT: "nm:messages/bodyText",
+    MESSAGES_FORMAT_TOKEN: "nm:messages/formatToken",
 
     AGENT_RUN: "nm:agent/run",
     AGENT_ABORT: "nm:agent/abort",
@@ -166,6 +189,11 @@ export const IPC_CHANNELS = {
     AGENT_YAML_EXPORT: "nm:agentYaml/export",
     AGENT_YAML_IMPORT: "nm:agentYaml/import",
 
+    AGENT_REGISTRY_ASSESS_STORED_CONFIG: "nm:agentRegistry/assessStoredConfig",
+    AGENT_REGISTRY_STORED_CONFIG_LABELS: "nm:agentRegistry/storedConfigLabels",
+    AGENT_REGISTRY_DEFAULT_DEFINITION: "nm:agentRegistry/defaultDefinition",
+    AGENT_REGISTRY_VALIDATE_PROMPT_LAYOUT: "nm:agentRegistry/validatePromptLayout",
+
     SMART_SORT_RULE_LIST: "nm:sort-rule/list",
     SMART_SORT_RULE_CREATE: "nm:sort-rule/create",
     SMART_SORT_RULE_UPDATE: "nm:sort-rule/update",
@@ -190,6 +218,9 @@ export const IPC_CHANNELS = {
     SKILLS_ASSERT_CREATE_NAME: "nm:skills/assert-create-name",
     SKILLS_UPDATE_INFO: "nm:skills/update-info",
     SKILLS_MOVE: "nm:skills/move",
+    SKILLS_PREVIEW_ZIP: "nm:skills/preview-zip",
+    SKILLS_IMPORT_ZIP: "nm:skills/import-zip",
+    SKILLS_CREATE_DOC: "nm:skills/create-doc",
 
     COMPACTION_CONDITIONS_GET: "nm:compactionConditions/get",
     COMPACTION_CONDITIONS_SET: "nm:compactionConditions/set",
@@ -219,6 +250,7 @@ export const IPC_CHANNELS = {
     SEARCH_DELETE_CUSTOM_ENGINE: "nm:search/deleteCustomEngine",
     SEARCH_UPDATE_PRESET_OVERRIDE: "nm:search/updatePresetOverride",
     SEARCH_RESET_PRESET_OVERRIDE: "nm:search/resetPresetOverride",
+    SEARCH_PARSE_CURL_IMPORT: "nm:search/parseCurlImport",
 
     MCP_LIST_SERVERS: "nm:mcp/listServers",
     MCP_SAVE_SERVER: "nm:mcp/saveServer",
@@ -767,10 +799,18 @@ export type SessionFsRollbackRequest = {
     readonly projectId: string;
     readonly sessionId: string;
     readonly messageId: string;
+    /** R20 锚点角色（rollbackWithDraft）：rewind 清空该会话批注草稿、undo-send 从附件恢复。 */
+    readonly mode: "rewind" | "undo-send";
     /** 为 true 时仅截断消息，不恢复工作区文件。 */
     readonly skipVfsReconcile?: boolean;
     /** 为 true 时 revision 缺失 path 使用 head 回补，其余 path 正常回滚。 */
     readonly revisionHeadBackfill?: boolean;
+};
+
+/** formatToken：`@路径` token 的展示格式化（composer 输入回显，边界①展示格式化留前端通道）。 */
+export type MessagesFormatTokenRequest = {
+    readonly path: string;
+    readonly isDir: boolean;
 };
 
 export type SessionPullTemplateRequest = {
@@ -897,6 +937,97 @@ export type MessagesSetFloorResult = {
     readonly shownCount: number;
 };
 
+// —— composer 零件端点（spec §2.3 chat 行；main 侧一行转调核心 ChatParts / ChatAttachmentScanService）——
+
+/** composerQuery：光标处未完成的 `@…`/`$…` 查询；trigger 缺省由核心按前缀字符自识别。 */
+export type MessagesComposerQueryRequest = {
+    readonly text: string;
+    readonly cursor: number;
+    readonly trigger?: "@" | "$";
+};
+
+/** composerReplace：用完整 token 替换 `[start, cursor)`，末尾补空格（若尚无）。 */
+export type MessagesComposerReplaceRequest = {
+    readonly text: string;
+    readonly cursor: number;
+    readonly start: number;
+    readonly token: string;
+};
+
+/** tokensFromPicker：选择器多选 → 正文 token 列表（先 dir 后 file）。 */
+export type MessagesTokensFromPickerRequest = {
+    readonly selectedDirs: readonly string[];
+    readonly selectedFiles: readonly string[];
+};
+
+/** partitionChips：拆成状态 / attach（attach 仅兼容旧数据过滤，UI 不再渲染）。 */
+export type MessagesPartitionChipsRequest = {
+    readonly attachments: readonly MessageAttachmentDto[];
+};
+
+/** sendIntent：发送门闩判定入参（与 core `ComposerSendIntentInput` 同构的 wire 形）。 */
+export type MessagesSendIntentRequest = {
+    readonly text: string;
+    readonly canResumeWithoutInput: boolean;
+    readonly hasAnnotateDrafts?: boolean;
+    readonly hasModel?: boolean;
+    readonly running?: boolean;
+};
+
+/** sendIntent 判定结果（与 core `ComposerSendIntent` 同构）。 */
+export type MessagesSendIntentResult = {
+    readonly hasSendable: boolean;
+    readonly allowResumeWithoutInput: boolean;
+    readonly attachOnly: readonly [];
+    readonly sendDisabled: boolean;
+};
+
+/** scanForSend：发送链区间扫描编排（区间扫描 ∪ 掩码全量 → mergeByPath）。 */
+export type MessagesScanForSendRequest = {
+    readonly sessionId: string;
+    readonly text: string;
+    readonly confirmedRanges: readonly ComposerDraftTokenRange[];
+};
+
+/** scanForSend 结果：合并后的附件清单与排除区间（直接引用 core 形状）。 */
+export type MessagesScanForSendResult = {
+    readonly attachments: readonly MessageAttachment[];
+    readonly excludedScanRanges: readonly ComposerDraftTokenRange[];
+};
+
+/** linkRoute：R9 链接点击意图三步（http 判定 → 识别 → 候选根探测）；编号层级缺省时按现行为跳过对应根。 */
+export type MessagesLinkRouteRequest = {
+    readonly target: string;
+    readonly projectId?: string;
+    readonly sessionId?: string;
+};
+
+/** skillToolRefs：skill 工具跳转三元组批量解析（与入参 tools 对位，无 ref 槽位为 null）。 */
+export type MessagesSkillToolRefsRequest = {
+    readonly tools: readonly { readonly name: string; readonly input: Record<string, unknown> | null }[];
+    readonly projectId?: string;
+};
+
+/** toolCardPath：工具卡片 VFS 文件路径解析（read/write/edit 及 vfs.* 别名；无路径 data 为 null）。 */
+export type MessagesToolCardPathRequest = {
+    readonly toolName: string;
+    readonly input: Record<string, unknown> | null;
+};
+
+/** rollbackConfirm：回滚确认 Alert 的 descriptor（primary / degraded / backfill）。 */
+export type MessagesRollbackConfirmRequest = {
+    readonly mode: "undo_send" | "rewind";
+    readonly kind: "primary" | "degraded" | "backfill";
+    readonly missingPaths?: readonly string[];
+};
+
+/** bodyText：从 content blocks 提取可读正文（跳过 thinking 块）。 */
+export type MessagesBodyTextRequest = {
+    readonly blocks: readonly ContentBlockDto[];
+};
+
+// —— composer 零件端点结束 ——
+
 export type AgentRunRequest = {
     readonly projectId: string;
     readonly sessionId: string;
@@ -927,7 +1058,7 @@ export type RunAbortResponse = IpcResult<null>;
 
 /**
  * renderer 查询某 session 是否有 in-flight run 的请求体；
- * main 侧转调 rt.abortRegistry.has(sessionId)。
+ * main 侧转调 rt.agentTurn.isRunActive(sessionId)（R14：判活收核心 run 单元）。
  */
 export type AgentRunIsActiveRequest = {
     readonly sessionId: string;
@@ -1602,6 +1733,39 @@ export type AgentYamlImportRequest = {
     readonly agentId: string;
 };
 
+/** assessStoredConfig 请求体：原始 wire 或领域定义（core 服务成员双形态甄别）。 */
+export type AgentRegistryAssessStoredConfigRequest = {
+    readonly definition: unknown;
+};
+
+/** storedConfigLabels 端点的 descriptor 数据包（§一表 4：descriptor 原样出、两端自译）。
+ * 服务成员返回值里的两个函数成员在此以数据形态承载：`invalidReason` 展平为三键
+ * 映射（值取自同一组静态 descriptor）；`maxSteps(n)` 桌面零消费不外带。 */
+export type StoredConfigLabelsDto = {
+    readonly invalidReason: Readonly<Record<StoredConfigInvalidDto["code"], CoreDescriptorDto>>;
+    readonly invalidTitle: CoreDescriptorDto;
+    readonly reasonOutdatedVersion: CoreDescriptorDto;
+    readonly reasonRemovedFeature: CoreDescriptorDto;
+    readonly reasonBrokenWire: CoreDescriptorDto;
+    readonly eventsRestoreAndSave: CoreDescriptorDto;
+    readonly eventsClearAndSave: CoreDescriptorDto;
+    readonly agentDelete: CoreDescriptorDto;
+    readonly agentOverwriteDefault: CoreDescriptorDto;
+    readonly agentBack: CoreDescriptorDto;
+    readonly needsRepair: CoreDescriptorDto;
+    readonly configInvalid: CoreDescriptorDto;
+};
+
+/** defaultDefinition 可选请求体：保留显示名（与「覆盖为默认模板」流程对齐）。 */
+export type AgentRegistryDefaultDefinitionRequest = {
+    readonly preservedName?: string;
+};
+
+/** validatePromptLayout 请求体：layout 即 wire 形态（plain object）。 */
+export type AgentRegistryValidatePromptLayoutRequest = {
+    readonly layout: AgentPromptLayout;
+};
+
 /**
  * 智能排序规则（与 core `SmartSortRule` 同构的 IPC DTO；renderer 不直接依赖 core）。
  */
@@ -1830,6 +1994,60 @@ export type SkillsUpdateInfoRequest = SkillRefDto & {
     readonly description?: string;
 };
 
+/**
+ * 技能 zip 预检结果（desktop 本地声明，形状与 core api/model/skills 单源镜像；
+ * `skillMd == null` 表示 zip 根缺少 SKILL.md）。
+ */
+export type SkillZipPreviewDto = {
+    /** front matter 的 name（可空）。 */
+    readonly name: string | null;
+    /** front matter 的 description（可空）。 */
+    readonly description: string | null;
+    /** SKILL.md 全文（zip 根缺 SKILL.md 时为 null）。 */
+    readonly skillMd: string | null;
+    /** zip 内文件数（不含目录标记条目）。 */
+    readonly fileCount: number;
+    /** front matter 是否合法（供 UI 提示「将补全元数据」）。 */
+    readonly valid: boolean;
+};
+
+/** 技能 zip 导入 / 新建落盘结果（与 VFS zip 导入 done 形态同构：写入 / 跳过计数）。 */
+export type SkillImportOutcomeDto = {
+    readonly written: number;
+    readonly skipped: number;
+};
+
+/** 技能 zip 预检（只读，不落盘、不校验技能名合法性）。 */
+export type SkillsPreviewZipRequest = {
+    readonly bytes: Uint8Array;
+};
+
+/**
+ * 技能 zip 导入创建（一次 IPC：域内查重 → 预检 → 保留名门 → 技能根 join →
+ * zip 落盘 → front matter 重写，编排住 core importSkillZip）。desktop 不传
+ * displayName——两端差异由参数承载。
+ */
+export type SkillsImportZipRequest = {
+    readonly domain: SkillDomainDto;
+    /** domain === 'project' 时必带；缺省/空串由 core 拒绝（SKILL_MISSING_PROJECT_ID）。 */
+    readonly projectId?: string;
+    readonly bytes: Uint8Array;
+    readonly name: string;
+    readonly description: string;
+};
+
+/**
+ * 新建技能文档（一次 IPC：域内查重 → SKILL.md 模板落盘，编排住 core
+ * createSkillDoc；bodyVariant 缺省 desktop，desktop 不传）。
+ */
+export type SkillsCreateDocRequest = {
+    readonly domain: SkillDomainDto;
+    /** domain === 'project' 时必带；缺省/空串由 core 拒绝（SKILL_MISSING_PROJECT_ID）。 */
+    readonly projectId?: string;
+    readonly name: string;
+    readonly description: string;
+};
+
 export type CompactionConditionsDto = {
     readonly schemaVersion: number;
     readonly enabled: boolean;
@@ -2003,6 +2221,33 @@ export type SearchUpdatePresetOverrideRequest = {
 export type SearchResetPresetOverrideRequest = {
     readonly engineId: string;
 };
+
+/** curl 导入解析请求（service-rules §一表 19：解析收 core 服务成员，纯函数无 runtime）。 */
+export type SearchParseCurlImportRequest = {
+    readonly text: string;
+};
+
+/** curl 解析草稿 DTO（与 core CurlCommandDraft 同构；renderer 不直接依赖 core）。 */
+export type SearchCurlCommandDraftDto = {
+    readonly method: "GET" | "POST";
+    readonly url: string;
+    /** 请求头；疑似密钥值已替换为 `{{apiKey}}`。 */
+    readonly headers: Readonly<Record<string, string>>;
+    /** 请求体原文（`-d` / `--data-raw`；疑似密钥值已替换为 `{{apiKey}}`）。 */
+    readonly defaultBody?: string;
+    /** 识别出的明文密钥值（保存时落 SKSP）。 */
+    readonly apiKey?: string;
+};
+
+/** curl 解析失败载荷（key `error.tool.search_curl_parse_failed`，params 带英文 reason；与 core CurlParseError 同构）。 */
+export type SearchCurlParseErrorDto = {
+    readonly message: MessageLike;
+};
+
+/** 解析失败是合法测试结局（失败内联 data，同 SmartSortRuleMatchResultDto 先例，不升格 IPC 错误）。 */
+export type SearchCurlImportResultDto =
+    | { readonly ok: true; readonly draft: SearchCurlCommandDraftDto }
+    | { readonly ok: false; readonly error: SearchCurlParseErrorDto };
 
 // —— MCP 服务器配置（mcp-support Step 13/14；core 类型只做 type 引用，运行期纯 JSON 形状）——
 

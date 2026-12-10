@@ -1,8 +1,8 @@
 /**
- * Desktop 入口：发送门闩服务经 `@shared/logic/chat` 再导出（单源在 core）。
+ * 发送门闩判定的 renderer 侧本地件：`ComposerSendPolicy.evaluate` 已收进核心
+ * `ChatAttachmentScanService.evaluateSendIntent`，经 §2.3 sendIntent 端点
+ * （nm:messages/sendIntent）触达；此处保留无模型判定（展示态分支）。
  */
-export { ComposerSendPolicy } from "@shared/logic/chat";
-
 import { coreT } from "@shared/logic/core-i18n";
 
 /**

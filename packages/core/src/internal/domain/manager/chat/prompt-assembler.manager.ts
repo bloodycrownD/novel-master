@@ -21,7 +21,7 @@
 
 import type {WorkplaceService} from "@/internal/domain/model/workplace/workplace.js";
 import {DynamicMacrosExpansion} from "@/internal/domain/manager/prompt/expand-dynamic-macros.manager.js";
-import {AttachmentScanner} from "@/api/common/chat/attachment-scanner.js";
+import {AttachmentScanner} from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
 import {promptPathSeen} from "../../component/chat/attachment/prompt-path-seen.js";
 import {ChatMessage} from "../../component/chat/message/chat-message.js";
 import type {ChatMessageData} from "@/api/model/chat/message.js";

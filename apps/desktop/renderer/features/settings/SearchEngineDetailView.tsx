@@ -22,12 +22,13 @@
 import { useCallback, useEffect, useState } from "react";
 import type { IpcResult, SearchConfigDto } from "@shared/ipc-types";
 import { coreT } from "@shared/logic/core-i18n";
-import { PRESET_ENGINE_TEMPLATES, SearchParts, CurlImport, type CustomEngineDef, type SearchEngineTemplate } from "@shared/logic/search-engines";
+import { PRESET_ENGINE_TEMPLATES, SearchParts, type CustomEngineDef, type SearchEngineTemplate } from "@shared/logic/search-engines";
 import {
     ipcSearchClearEngineKey,
     ipcSearchCreateCustomEngine,
     ipcSearchDeleteCustomEngine,
     ipcSearchGetConfig,
+    ipcSearchParseCurlImport,
     ipcSearchResetPresetOverride,
     ipcSearchSaveEngineKey,
     ipcSearchSetEngineBaseUrl,
@@ -118,6 +119,27 @@ export function SearchEngineDetailView({ nav }: { nav: SettingsNavHandle }) {
     const [curlText, setCurlText] = useState("");
     const [importedKey, setImportedKey] = useState(false);
     const [deleteOpen, setDeleteOpen] = useState(false);
+
+    const importCurl = async (): Promise<void> => {
+        // curl 导入（service-rules §一表 19）：解析改经 IPC 端点进 core 服务成员；
+        // 解析失败整体拒绝；成功一次回填方法/端点/请求头（认证头反推三态）与密钥。
+        // v3 表单无请求体字段，-d 原文不再预填 defaultBody。
+        const res = await ipcSearchParseCurlImport({ text: curlText });
+        if (!res.ok) {
+            toastSettingsError(res.error.message);
+            return;
+        }
+        const parsed = res.data;
+        if (!parsed.ok) {
+            toastSettingsError(coreT(parsed.error.message));
+            return;
+        }
+        const draft = parsed.draft;
+        setForm(templateToForm({ name: form.name, method: draft.method, url: draft.url, headers: { ...draft.headers }, paramHint: form.paramHint }));
+        if (draft.apiKey != null) setApiKey(draft.apiKey);
+        setImportedKey(draft.apiKey != null);
+        toastSettingsSuccess(settingsTranslator({ key: "settings.search.toast.curl_imported.desktop" }));
+    };
 
     const reload = useCallback(async (): Promise<void> => {
         if (engineId == null || engineId === NEW_ENGINE_SENTINEL) return;
@@ -499,20 +521,7 @@ export function SearchEngineDetailView({ nav }: { nav: SettingsNavHandle }) {
                         </SettingsField>
                         <Button
                             variant="secondary"
-                            onClick={() => {
-                                // curl 导入：解析失败整体拒绝；成功一次回填方法/端点/请求头（认证头反推三态）
-                                // 与密钥。v3 表单无请求体字段，-d 原文不再预填 defaultBody。
-                                const parsed = CurlImport.parseCommand(curlText);
-                                if (!parsed.ok) {
-                                    toastSettingsError(coreT(parsed.error.message));
-                                    return;
-                                }
-                                const draft = parsed.value;
-                                setForm(templateToForm({ name: form.name, method: draft.method, url: draft.url, headers: { ...draft.headers }, paramHint: form.paramHint }));
-                                if (draft.apiKey != null) setApiKey(draft.apiKey);
-                                setImportedKey(draft.apiKey != null);
-                                toastSettingsSuccess(settingsTranslator({ key: "settings.search.toast.curl_imported.desktop" }));
-                            }}
+                            onClick={() => void importCurl()}
                         >
                             {settingsTranslator({ key: "settings.search.curl.parse_action.desktop" })}
                         </Button>

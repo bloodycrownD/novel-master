@@ -15,7 +15,7 @@ import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/r
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY, RULE_SNAPSHOT_CANON_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  TruncateTail  } from "../../src/internal/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.js";
 import {  MessageCheckpointFactory  } from "../../src/api/factory/message-checkpoint/message-checkpoint-factory.js";
-import {  SessionKkvServiceFactory  } from "../../src/api/factory/session-kkv/create-session-kkv-service.js";
+import { createSessionKkvService } from "../../src/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -60,7 +60,7 @@ describe("TruncateTail.truncate", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sessionKkv = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const sessionKkv = createSessionKkvService(ctx.conn);
         await sessionKkv.set(
             session.id,
             SESSION_KKV_DOMAIN_USER_VFS_PENDING,
@@ -123,7 +123,7 @@ describe("TruncateTail.truncate", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sessionKkv = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const sessionKkv = createSessionKkvService(ctx.conn);
         const pendingJson = "[]";
         await sessionKkv.set(
             session.id,

@@ -20,14 +20,21 @@ import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-
 import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import { MessageCheckpointFactory } from "@/api/factory/message-checkpoint/message-checkpoint-factory.js";
-import { SessionKkvServiceFactory } from "@/api/factory/session-kkv/create-session-kkv-service.js";
+import { createSessionKkvService } from "@/internal/domain/repo/session-kkv/create-session-kkv-service.js";
 import { WorkplaceServiceFactory } from "@/api/factory/workplace/create-workplace-service.js";
+import { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
+import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import { SqliteSmartSortRuleRepository } from "@/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
+import { SmartSortRuleServiceFactory } from "@/api/factory/smart-sort-rule/create-smart-sort-rule.service.js";
+import { createPersistentPreferences } from "@/api/factory/persistent-preferences/create-persistent-preferences.js";
 import { createSessionRepoDeps } from "@/internal/domain/manager/chat/session-repo-deps.manager.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { DefaultProjectService } from "@/api/service/chat/impl/project.service.js";
 import { DefaultMessageService } from "@/api/service/chat/impl/message.service.js";
 import { DefaultMessageManager } from "@/internal/domain/manager/chat/message.manager.js";
 import { DefaultSessionManager } from "@/internal/domain/manager/chat/session.manager.js";
+import { DefaultSessionRuntimeService } from "@/api/service/chat/impl/session-runtime.service.js";
+import { DefaultMessageRuntimeService } from "@/api/service/chat/impl/message-runtime.service.js";
 import { DefaultUsageStatsService } from "@/api/service/chat/impl/usage-stats.service.js";
 import { DefaultMessageTranscriptEffectsService } from "@/api/service/chat/impl/message-transcript-effects.service.js";
 import { DefaultUserVfsTurnService } from "@/api/service/chat/impl/user-vfs-turn.service.js";
@@ -85,10 +92,10 @@ export const ChatServiceFactory = {
     /**
    * Creates project, session, and message services sharing repositories.
    *
-   * sessions / messages 产出 run 时段读口（SessionRuntimeService /
-   * MessageRuntimeService）：agent 链建子会话与压缩执行走端口切片上的独有
-   * 方法，实现由管理器实例承担（进程内单例语义不变），消费方零改动；
-   * project / usageStats 仍是保留服务。
+   * sessions / messages 交付切片门面服务（DefaultSessionRuntimeService /
+   * DefaultMessageRuntimeService，各持对应管理器实例、逐成员一行转调）：
+   * agent 链建子会话与压缩执行走端口切片上的独有方法，经门面转调同一管理器
+   * 方法（行为不变）；project / usageStats 仍是保留服务。
    *
    * @param deps.conn - Open connection after {@link NovelMasterBootstrap.init}
    * @param deps.sessionDeps - Session service 创建会话时读 workspace 当前指针所需；
@@ -110,7 +117,7 @@ export const ChatServiceFactory = {
             vfs: vfsRepo,
         });
 
-        const sessions = new DefaultSessionManager({
+        const sessions = new DefaultSessionRuntimeService(new DefaultSessionManager({
             conn,
             projects: projectRepo,
             sessions: sessionRepo,
@@ -118,15 +125,15 @@ export const ChatServiceFactory = {
             vfs: vfsRepo,
             state: sessionDeps.state,
             agentRegistry: sessionDeps.agentRegistry,
-        });
+        }));
 
-        const messages = new DefaultMessageManager({
+        const messages = new DefaultMessageRuntimeService(new DefaultMessageManager({
             conn,
             sessions: sessionRepo,
             messages: messageRepo,
             vfs: vfsRepo,
             checkpoints: checkpointRepo,
-        });
+        }));
 
         const usageStats = new DefaultUsageStatsService(conn);
 
@@ -174,7 +181,7 @@ export const ChatServiceFactory = {
                 vfs: new SqliteVfsEntryRepository(conn),
                 checkpoints: new SqliteMessageCheckpointRepository(conn),
             }),
-            sessionKkv: SessionKkvServiceFactory.create({ conn }),
+            sessionKkv: createSessionKkvService(conn),
         });
     },
 
@@ -199,7 +206,10 @@ export const ChatServiceFactory = {
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
         const toolRunner = new ToolRunner(registry);
-        const sessionKkv = SessionKkvServiceFactory.create({ conn });
+        const sessionKkv = createSessionKkvService(conn);
+        // smart 规则装配与 WorkplaceServiceFactory.create 同一表达式（§5.4）：
+        // 本 bundle 直构的 workplace 管理器经此 provider 走 listCompiledRules（core/C-2）。
+        const smartSortRuleService = SmartSortRuleServiceFactory.create({ conn });
 
         const userVfsTurn = new DefaultUserVfsTurnService({
             conn,
@@ -218,14 +228,27 @@ export const ChatServiceFactory = {
                 sessionId,
                 sessionKkv,
                 // 目录规则默认启用：与 agent 链路（runAgentTurn）同款注入本会话 workplace
-                // 服务，保证 write / mkdir 的补规则行为在两条链路一致。
-                workplace: WorkplaceServiceFactory.create({ conn, rootPath: VfsRoots.sessionWorkplace(projectId, sessionId) }),
+                // 管理器实例（§5.4：核心内部链不吃工厂产物——按 create-workplace-service
+                // 的同一装配式内部直构管理器，门面没有 listDirRules），
+                // 保证 write / mkdir 的补规则行为在两条链路一致。
+                workplace: new WorkplaceManager({
+                    conn,
+                    rootPath: VfsRoots.sessionWorkplace(projectId, sessionId),
+                    vfs: new SqliteVfsEntryRepository(conn),
+                    workplace: new SqliteWorkplaceRepository(conn),
+                    smartRules: () => smartSortRuleService.listCompiledRules(),
+                    smartRuleRows: () => new SqliteSmartSortRuleRepository(conn).listOrdered(),
+                }),
                 // A-14 path policy：用户 VFS turn 是用户界面编辑走工具链的通道，**有意不接**
                 // FilteringVfsService / allowedPaths（allowedPaths 保持 undefined、
                 // ctx.vfs 注入 raw 单树服务）——访问规则只约束智能体链路（runAgentTurn）。
                 allowedPaths: undefined,
             }),
+            // R4 会话通道补偿编排的会话 workplace 通道（完整服务面含 deleteRules）。
+            workplaceAt: (rootPath: string) => WorkplaceServiceFactory.create({ conn, rootPath }),
             messageCheckpoint: MessageCheckpointFactory.create({ conn }),
+            // §一表 31 旗标快照的偏好读口（工厂按 conn 现建，与两端装配段同款入口）。
+            preferences: createPersistentPreferences({ conn }),
         });
 
         return {

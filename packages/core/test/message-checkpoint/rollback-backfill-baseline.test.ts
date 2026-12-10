@@ -10,7 +10,7 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
-import {  isSessionFsError  } from "../../src/api/common/errors/guards.js";
+import {  isSessionFsError  } from "../../src/internal/domain/component/common/error-domain-guards.js";
 import {  openCheckpointDb, checkpointTestId, type CheckpointDb  } from "../helpers/checkpoint-db.js";
 
 let db: CheckpointDb;

@@ -9,6 +9,8 @@
 
 export type { VfsListEntry } from "./vfs-list-entry.js";
 export type { FileHistoryEntry } from "./file-history-entry.js";
+export type { ZipArchiveCheckDepth } from "./zip-archive.js";
+export type { VfsZipImportOutcome } from "./vfs-zip-import-outcome.js";
 // 归属例外（check-public-ownership）：角色卡经 VFS 导入，上限常量随 VFS 门面。
 export { CHARACTER_CARD_MAX_INPUT_BYTES } from "./character-card-limits.js";
 // 路径族单源：业务根合成与归属反推收进 `VfsRoots`（编号 ↔ 路径的唯一来源）；

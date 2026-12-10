@@ -3,7 +3,7 @@
  * 同参薄委托接口。界面与 hooks 只调这里的方法，不直接 import 核心包的有状态
  * 单例（mobile-boundary §3.4 #2）。实现住 `../impl/annotate-draft.service.ts`。
  */
-import {type AnnotateDraft} from '@novel-master/core/model/chat';
+import {type AnnotateDraft, type MessageAttachment} from '@novel-master/core/model/chat';
 
 export interface AnnotateDraftService {
     /** 读本会话未发送批注草稿（快照）。 */
@@ -12,6 +12,8 @@ export interface AnnotateDraftService {
     subscribe(listener: (sessionId: string) => void): () => void;
     /** 本会话是否有未发送批注。 */
     has(sessionId: string | undefined): boolean;
+    /** 投影结果 ∪ annotate store chips（按 path 一只；composer-draft 状态条合并通道，spec §3.3 参数化）。 */
+    union(projected: readonly MessageAttachment[], sessionId: string | undefined): MessageAttachment[];
     /** 新增一条批注草稿。 */
     add(sessionId: string, draft: AnnotateDraft): void;
     /** 更新一条批注说明（按 id）。 */

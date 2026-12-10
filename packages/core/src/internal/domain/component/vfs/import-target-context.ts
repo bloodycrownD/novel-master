@@ -12,7 +12,7 @@
 import { Path } from "@/api/common/path.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { VfsZipPath } from "@/api/common/vfs/vfs-zip-path.js";
+import { VfsZipPath } from "@/internal/domain/component/vfs/vfs-zip-path.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 
 export const ImportTargetContext = {

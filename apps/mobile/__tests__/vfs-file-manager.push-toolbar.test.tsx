@@ -84,11 +84,13 @@ jest.mock('@/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
+import {VfsParts} from '@novel-master/core/service/vfs';
+import {VfsRepositoryApi} from '@/lib/service/vfs/impl/vfs-repository.service';
 import {VfsFileManager} from '@/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 import {fakeServices} from '../test-utils/fake-services';
-import {createVfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
-import type {WorkplaceService} from '@novel-master/core/service/workplace';
+import {VfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
+import {WorkplaceOpsService, type WorkplaceService} from '@novel-master/core/service/workplace';
 
 // 挂载即触两条 registry 读：useVfsFileManager 的 files.unifiedToolTurnEnabled()（会话子树开关，
 // 给真开关的镜像值）与 useVfsDirNavigation 挂载 effect 的 vfsList.reloadRows（真工厂 + 字面量假
@@ -96,7 +98,8 @@ import type {WorkplaceService} from '@novel-master/core/service/workplace';
 // 用例不触（Host 不传）；fakeVfs 与 Host 的 vfs prop 共用同一 fake（对齐 breadcrumb 套件打法）。
 const fakeVfs = {list: jest.fn(async () => ({ok: true as const, value: []})), relativePath: (path: string, base: string) => Path.relative(base, path)};
 fakeServices('files', {unifiedToolTurnEnabled: () => true});
-fakeServices('vfsList', createVfsListManager({vfs: () => fakeVfs as never, workplace: jest.fn() as unknown as (rootPath: string) => WorkplaceService}));
+fakeServices('vfsApi', new VfsRepositoryApi({vfsRepo: {refreshRuleSnapshot: async () => ({ok: true as const, value: undefined})} as never, vfsIoRepo: {} as never, workplaceOps: WorkplaceOpsService, vfsParts: VfsParts}));
+fakeServices('vfsList', new VfsListManager({vfs: () => fakeVfs as never, workplace: jest.fn() as unknown as (rootPath: string) => WorkplaceService, workplaceOps: WorkplaceOpsService}));
 
 function flushPromises(): Promise<void> {
     return new Promise(resolve => setImmediate(resolve));

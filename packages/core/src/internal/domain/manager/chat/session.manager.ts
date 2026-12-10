@@ -24,6 +24,7 @@ import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite
 import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { ChatEntity } from "@/internal/domain/component/chat/rename-chat-entity.js";
+import { SessionDefaultTitle } from "@/internal/domain/component/chat/session-default-title.js";
 import { DefaultTemplatePullService } from "@/internal/domain/manager/template/template-pull.manager.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
@@ -103,11 +104,16 @@ export class DefaultSessionManager {
         return Result.ok(session);
     }
 
-    async create(projectId: string, title?: string | null): Promise<Result<ChatSession, AppError>> {
+    async create(projectId: string, options?: {title?: string | null; autoTitle?: boolean}): Promise<Result<ChatSession, AppError>> {
         const project = await this.deps.projects.findById(projectId);
         if (project == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `project not found: ${projectId}`, kind: "project", id: projectId }));
         }
+        // R17 默认标题：autoTitle 置 true 时由核心起名去重编号（SessionDefaultTitle
+        // 零件按项目内现有命名取首个未占用号）；未置时按显式 title 原样落库（desktop
+        // 不传 autoTitle、行为不变）。
+        const projectTitles = (await this.deps.sessions.listByProject(projectId)).map((session) => session.title);
+        const title = options?.autoTitle === true ? SessionDefaultTitle.next(projectTitles) : options?.title ?? null;
         // 复制 workspace 当前 agentId + modelId 落到新会话：state 优先，缺失时回落
         // registry 首项（首项固定 general（valid 文件）；general 缺失/损坏时回落退到
         // 下一个真实 agent，由 registry 的合并清单保证）。
@@ -134,7 +140,7 @@ export class DefaultSessionManager {
             const session: ChatSession = {
                 id: Random.uuid(),
                 projectId,
-                title: title ?? null,
+                title,
                 parentSessionId: null,
                 createdAtMs: now,
                 updatedAtMs: now,

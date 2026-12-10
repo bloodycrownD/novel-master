@@ -1,26 +1,30 @@
 /**
  * db-maintenance.service（mobile）单测：T-DMM1 / T-DMM2。
  *
- * - T-DMM1：Agent 运行中两入口均 reject 中文错误且不触 stat/core；
+ * - T-DMM1：Agent 运行中沿核心入口守卫失败、错误键与中文文案经 Result.err 透传，
+ *   错误后不再采后置体积；getStats 照常返回（读统计不拦）；
  *   正常路径 getStats 返回文件体积 + 可回收量，
  *   run 按序 stat → core 维护 → stat 返回前后体积。
  * - T-DMM2：core runDatabaseMaintenance 抛错时以 reject 语义上抛
  *   （可被调用方捕获），不吞错、错误后不再采后置体积。
+ *
+ * 守卫矩阵归属（R11 守卫进核心入口）：tracker 判活与 AGENT_BUSY 键由
+ * core test/maintenance/maintenance-long-tasks.test.ts（T7）承接；mobile 侧
+ * 照全模块 mock 版式断言失败 Outcome 的透传与体积采样收尾。
  *
  * 存量 blob 归一与 VFS 历史版本打包状态透传的用例（T-BB-S / cr-04 /
  * T-VP22）已随第七轮退役删除（v1.5.41 同批，任务本体一并出列）。
  *
  * 真机 RN 环境难入 Jest，照 db-backup.service.test.ts 的全模块 mock 版式。
  */
-import {AbortRegistryFactory} from '@novel-master/core/factory';
-import {createStorageService} from '@/lib/service/storage/impl/storage.service';
+import {DefaultStorageService} from '@/lib/service/storage/impl/storage.service';
+import {MaintenanceRepository} from '@/lib/repository/maintenance/impl/maintenance.repository';
 
 // 经存储服务取维护成员（维护实现住在存储服务里，这是它唯一的装配入口）。
-const createDbMaintenanceService = (deps: {conn: unknown; abortRegistry: unknown; fileIoRepo: unknown}) => createStorageService(deps as never).maintenance;
+const createDbMaintenanceService = (deps: {conn: unknown; maintenanceRepo: unknown; fileIoRepo: unknown; dbBackup: unknown}) => new DefaultStorageService(deps as never).maintenance;
 
 const mockGetPath = jest.fn();
 const mockStat = jest.fn();
-const mockAgentActive = jest.fn();
 const mockGetStorageStats = jest.fn();
 const mockRunMaintenance = jest.fn();
 
@@ -33,14 +37,10 @@ jest.mock('@novel-master/core/service/maintenance', () => ({
     },
 }));
 
-jest.mock('@/lib/service/storage/impl/db-backup.service', () => ({createDbBackupService: () => ({})}));
+jest.mock('@/lib/service/storage/impl/db-backup.service', () => ({BACKUP_RUN_ID: 'local'}));
 
 jest.mock('@/lib/infra/db/db-file-path', () => ({
     MobileDatabaseFilePath: {resolve: (...args: unknown[]) => mockGetPath(...args)},
-}));
-
-jest.mock('@/lib/manager/agent-activity', () => ({
-    agentActivity: {isActive: () => mockAgentActive()},
 }));
 
 const STORAGE_STATS = {
@@ -61,36 +61,35 @@ const MAINTENANCE_RESULT = {
     reclaimedBytes: 40960,
 };
 
+// core runMaintenance 返回 Outcome（completed/failed 二选一，storage.run 有不变量断言）。
+const MAINTENANCE_OUTCOME = {kind: 'completed' as const, value: MAINTENANCE_RESULT};
+
 describe('db-maintenance.service', () => {
-    // signal-abort-scope Step 11：runDatabaseMaintenance 会建 scope 并登记
-    // dbMaintenance("local")，测试桩必须提供泛化 registry。
+    // 取消登记表已收进核心（R14：两端不再持有 registry）；维护仓储走真转调类
+    // （core MaintenanceService 已被本套件 mock，断言面不变）。
     // 库文件体积采样走字面量假 fileIoRepo（存储服务经 deps 现取，不再过 Repositories）。
-    const deps = {conn: liveConn, abortRegistry: AbortRegistryFactory.create(), fileIoRepo: {blobFs: () => ({stat: (...args: unknown[]) => mockStat(...args)})}} as never;
+    const fileIoRepo = {blobFs: () => ({stat: (...args: unknown[]) => mockStat(...args)})};
+    const deps = {conn: liveConn, maintenanceRepo: new MaintenanceRepository({fileIoRepo: fileIoRepo as never}), fileIoRepo: fileIoRepo, dbBackup: {}} as never;
     const maintenance = createDbMaintenanceService(deps);
 
     beforeEach(() => {
         mockGetPath.mockReset().mockResolvedValue('/db/novel_master_vfs');
         mockStat.mockReset().mockResolvedValue({size: 1024});
-        mockAgentActive.mockReset().mockReturnValue(false);
         mockGetStorageStats.mockReset().mockResolvedValue(STORAGE_STATS);
-        mockRunMaintenance.mockReset().mockResolvedValue(MAINTENANCE_RESULT);
+        mockRunMaintenance.mockReset().mockResolvedValue(MAINTENANCE_OUTCOME);
     });
 
-    it('T-DMM1: Agent 运行中 getStats reject 中文错误且不触 stat/core', async () => {
-        mockAgentActive.mockReturnValue(true);
-
-        // 四期签名：已知失败沿 Result.err 回传（中文文案在 detail），不再 reject。
+    it('T-DMM1: getStats 读统计不拦，与桌面端一致', async () => {
         const stats = await maintenance.getStats();
-        expect(stats.ok).toBe(false);
-        if (!stats.ok) {
-            expect(stats.error.message).toMatch(/Agent 运行中/);
-        }
-        expect(mockStat).not.toHaveBeenCalled();
-        expect(mockGetStorageStats).not.toHaveBeenCalled();
+        expect(stats.ok).toBe(true);
+        expect(mockGetStorageStats).toHaveBeenCalledWith(liveConn);
     });
 
-    it('T-DMM1: Agent 运行中 run reject 中文错误且不触 stat/core', async () => {
-        mockAgentActive.mockReturnValue(true);
+    it('T-DMM1: Agent 运行中 run 沿核心守卫失败透传中文错误，错误后不再采后置体积', async () => {
+        // R11 守卫进核心入口（tracker 判活 + AGENT_BUSY 键的矩阵在 core
+        // maintenance-long-tasks.test.ts T7）：mobile 侧前置 stat 后调 core，
+        // 断言 AGENT_BUSY 失败 Outcome 经 Result.err 透传且错误后不采后置体积。
+        mockRunMaintenance.mockResolvedValue({kind: 'failed' as const, error: {message: 'Agent 运行中，请稍后再操作'}});
 
         // 四期签名：已知失败沿 Result.err 回传（中文文案在 detail），不再 reject。
         const result = await maintenance.run();
@@ -98,8 +97,8 @@ describe('db-maintenance.service', () => {
         if (!result.ok) {
             expect(result.error.message).toMatch(/Agent 运行中/);
         }
-        expect(mockStat).not.toHaveBeenCalled();
-        expect(mockRunMaintenance).not.toHaveBeenCalled();
+        expect(mockRunMaintenance).toHaveBeenCalledTimes(1);
+        expect(mockStat).toHaveBeenCalledTimes(1);
     });
 
     it('T-DMM1: getStats 正常路径返回文件体积与可回收量', async () => {
@@ -128,7 +127,7 @@ describe('db-maintenance.service', () => {
         const result = await maintenance.run();
 
         expect(mockRunMaintenance).toHaveBeenCalledTimes(1);
-        expect(mockRunMaintenance).toHaveBeenCalledWith(liveConn);
+        expect(mockRunMaintenance).toHaveBeenCalledWith(liveConn, undefined);
         expect(mockStat).toHaveBeenCalledTimes(2);
         expect(result).toEqual({
             ok: true,

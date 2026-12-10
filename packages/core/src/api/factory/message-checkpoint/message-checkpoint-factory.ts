@@ -13,21 +13,23 @@ import { DefaultMessageCheckpointService } from "@/internal/domain/manager/messa
 import { DefaultMessageRollbackService, type MessageRollbackServiceOptions } from "@/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
 import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
+import type { MessageCheckpointService } from "@/api/service/message-checkpoint/port/message-checkpoint.port.js";
+import type { MessageRollbackService } from "@/api/service/session-fs/port/session-fs.port.js";
 
 export const MessageCheckpointFactory = {
     /**
-   * Creates a {@link DefaultMessageCheckpointService} for the given connection.
+   * Creates a {@link MessageCheckpointService} for the given connection.
    *
    * nm-style: keep-public — 边界隔离壳：`api/message-checkpoint.ts` 只导出本工厂，
    * 不导出实现类 `DefaultMessageCheckpointService`；删掉这个方法会把实现类暴露到 public 面。
    * 与 `createRollback` 不同，它没有装配逻辑（无 repo 构造、无 deps 展开）。
    */
-    create({ conn }: { readonly conn: TdbcConnection }): DefaultMessageCheckpointService {
+    create({ conn }: { readonly conn: TdbcConnection }): MessageCheckpointService {
         return new DefaultMessageCheckpointService({ conn });
     },
 
-    /** Creates a {@link DefaultMessageRollbackService} for the given connection. */
-    createRollback({ conn }: { readonly conn: TdbcConnection }, options?: MessageRollbackServiceOptions): DefaultMessageRollbackService {
+    /** Creates a {@link MessageRollbackService} for the given connection（返回标注用 session-fs 域既有端口，§5.4）。 */
+    createRollback({ conn }: { readonly conn: TdbcConnection }, options?: MessageRollbackServiceOptions): MessageRollbackService {
         return new DefaultMessageRollbackService({
             conn,
             messageRepo: new SqliteMessageRepository(conn, options?.yieldFn),

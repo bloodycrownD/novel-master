@@ -1,4 +1,4 @@
-import {type ChatMessageData} from '@novel-master/core/model/chat';
+import {type ChatMessageData, type ToolResultBlock} from '@novel-master/core/model/chat';
 import type {SkillToolRef} from '@novel-master/core/model/chat';
 
 export interface ToolCallView {
@@ -41,4 +41,9 @@ export interface BuildChatListItemsOptions {
    * 命中优先读 task 的 `input.sessionId`（复用场景下唯一可靠来源），title 仅作回退。
    */
     readonly pendingSubagentSessions?: ReadonlyMap<string, string>;
+    /**
+   * tool_result 成败判定注入（chat 服务行 resolveOk 成员的直传）：message-blocks
+   * 收敛纯展示（T-U1：logic 层不经 Services），备行方经 chat 服务行解析后传入。
+   */
+    readonly resolveOk?: (block: ToolResultBlock) => boolean;
 }

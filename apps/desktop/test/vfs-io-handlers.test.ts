@@ -24,10 +24,8 @@ import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { Vfs } from "../src/main/ipc/handlers/vfs.js";
-import { VfsZipService } from "../src/main/services/vfs-zip.service.js";
-import { VfsZipArchive } from "@novel-master/core/common";
-import { VfsZipBuild, VfsZipParse } from "./core-shim.js";
-import { userVfsUnifiedToolTurnFlag } from "@novel-master/core/common";
+// VfsZipArchive 已随 service-rules R3 收进 internal（G-B 撤桶）：经 shim 直连 dist 深文件。
+import { VfsZipArchive, VfsZipBuild, VfsZipParse, userVfsUnifiedToolTurnFlag } from "./core-shim.js";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
@@ -92,17 +90,17 @@ describe("T-D2/T-D3 VFS IO 链路经 vfsIo() 行为不变", () => {
         const rt = rtR.value;
         const zipBytes = VfsZipBuild.build(new Map([["包内文件.txt", "zip 内容"]]), ["包内目录/"]);
 
-        const imported = await VfsZipService.importBytes(rt, { bytes: zipBytes, confirmed: true, directoryPath: `${projectRoot}/zip目标` });
+        const imported = await Vfs.importZipBytes({ bytes: zipBytes, confirmed: true, directoryPath: `${projectRoot}/zip目标` });
         assert.equal(imported.ok, true);
         const read = await rt.vfs().read(`${projectRoot}/zip目标/包内文件.txt`);
         assert.ok(read.ok, "confirmed 导入后文件应落库");
         assert.equal(read.value.content, "zip 内容");
 
-        const refused = await VfsZipService.importBytes(rt, { bytes: zipBytes, confirmed: false, directoryPath: `${projectRoot}/zip拒绝目标` });
+        const refused = await Vfs.importZipBytes({ bytes: zipBytes, confirmed: false, directoryPath: `${projectRoot}/zip拒绝目标` });
         assert.equal(refused.ok, false, "未确认导入保持改前的 NOT_CONFIRMED 错误面");
         if (refused.ok) return;
-        // AppError.code 是数字（102023），字符串错误名在 key/name 上（同 db-backup-rollback-safety.test 口径）。
-        assert.equal(refused.error.key, "VFS_ZIP_NOT_CONFIRMED");
+        // 导入入口是 IPC 面（确认协议留 handler）：IpcErrorPayload.code 即 ErrorKey 字符串。
+        assert.equal(refused.error.code, "VFS_ZIP_NOT_CONFIRMED");
         const listed = await rt.vfs().list(projectRoot);
         if (!listed.ok) throw listed.error;
         assert.ok(!listed.value.some((e) => e.path === `${projectRoot}/zip拒绝目标`), "未确认导入零写库");

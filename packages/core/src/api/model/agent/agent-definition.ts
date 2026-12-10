@@ -12,6 +12,9 @@ export interface AgentToolPolicy {
     readonly deny?: readonly string[];
 }
 
+/** 暴露范围三态（{@link AgentDefinition.mode} 的具名别名；createBlank 等服务成员入参用）。 */
+export type AgentMode = NonNullable<AgentDefinition["mode"]>;
+
 /** Serializable agent configuration (Core truth source). */
 export interface AgentDefinition {
     readonly name: string;

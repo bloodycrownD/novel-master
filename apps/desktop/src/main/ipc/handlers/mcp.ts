@@ -1,22 +1,25 @@
 /**
  * MCP 配置 IPC 处理器：绑定 main runtime 的 mcpConfig / mcp.connections / mcpOAuth。
  *
- * 口径（mcp-connect-model）：配置 CRUD 是 core `McpConfigStore` 的薄转发（归一、
- * SKSP 密钥拆分、容错迁移全在 store），写成功后 invalidate 对应 server 的缓存与在途
- * 尝试（停用、换 ID 靠它清缓存）；create 是新建专用（ID 撞名拒绝），bearer 明文在
- * create 成功后才写（撞名不碰已有 server 的密钥）；换 ID（previousId ≠ id）走 core
- * 的 `McpServerRename.withAfterStep` 统一编排（rename → 写用户新填 bearer，任一步
- * 失败反向回滚）；
+ * 口径（mcp-connect-model，service-rules §二 R13）：配置面整体转调核心 `McpConfigService`
+ * ——saveServer 的校验 / create·原地·换 ID 三分支 / bearer 写入时机（新建在 create 后、
+ * 换 ID 在回滚链内、原地先写后存）/ 连接 invalidate 全住核心管理器，这里一行转调
+ * `upsertServer`；list / remove / setToolDisabled 沿用同名成员（写成功刷镜像、作废连接
+ * 都在服务内）；授权态经 `oauthStates` 读 SKSP 单键（缺失 / 损坏 JSON 按未授权的容错
+ * 解析在服务内），工具禁用位经 `disabledToolsSync` 镜像读口（装配期 `prime` + 写成功
+ * 必刷，行为红线 R2）。
+ * 连接面（connect / connectUnconnected / serverStatuses / serverTools）同样经 `mcpConfig`
+ * 的同名成员一行转调——连接管理器是有状态运行时对象，不再经运行时契约暴露给处理器。
  * 「测试连接」与启用保存的自动连接 = `connect(id)`（作废缓存后连接并等结果，状态与
  * 错误原文的唯一读取面，detail 原文透出）；进页面的一轮自动连接 = `connectUnconnected`；
  * `toolList` 只读连接管理器的工具缓存，不触发任何请求；OAuth 桌面侧只经 `McpOAuth.start` /
  * `handleCallback` 两个入口——本文件负责 loopback 回调 server（127.0.0.1 随机端口，先起
  * server 拿到 redirectUrl 再调 start）与打开系统浏览器（拿到 authorizeUrl 后
- * shell.openExternal），授权成功即作废旧缓存并返回成功，连接由界面拿到成功结果后
+ * shell.openExternal），授权成功的旧缓存作废在核心回调成员内部，连接由界面拿到成功结果后
  * 另调 connect 编排、失败经状态查询的 `failure.detail` 呈现，不自己拼 token 请求。
  *
- * store 方法 throw 的失败（SKSP / KKV infra）在编排边界经 FormatIpcError 收进
- * IpcResult；store 方法自身的已知失败沿 Result 上行、就地短路（与 search handler 同构）。
+ * 服务方法 throw 的失败（SKSP / KKV infra）在处理器边界经 FormatIpcError 收进
+ * IpcResult；服务方法自身的已知失败沿 Result 上行、就地短路（与 search handler 同构）。
  */
 import * as nodeHttp from "node:http";
 import type { AddressInfo } from "node:net";
@@ -33,7 +36,6 @@ import type {
     McpToolRowDto,
 } from "../../../../shared/ipc-types.js";
 import { type McpServerConfig, type McpServerStatus } from "@novel-master/core/model/mcp";
-import { DefaultMcpConfigService } from "@novel-master/core/service/mcp";
 import { AppError } from "@novel-master/core/common";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { FormatIpcError } from "../ipc-error.js";
@@ -106,52 +108,10 @@ export const Mcp = {
         try {
             const built = await DesktopRuntimeSingleton.get();
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
-            const rt = built.value;
-            const id = req.id.trim();
-            if (!DefaultMcpConfigService.isValidId(id)) return { ok: false, error: FormatIpcError.format(new AppError("INFRA_VALIDATION_FAILED", { detail: "ID 只能使用英文字母、数字和下划线" })) };
-            const url = req.url?.trim() ?? "";
-            if (req.transportType !== "stdio" && !/^https?:\/\//i.test(url)) return { ok: false, error: FormatIpcError.format(new AppError("INFRA_VALIDATION_FAILED", { detail: "URL 必须以 http:// 或 https:// 开头" })) };
-            const config: McpServerConfig = DefaultMcpConfigService.normalizeServerConfig({
-                id,
-                description: req.description.trim(),
-                enabled: req.enabled,
-                transportType: req.transportType,
-                url,
-                authType: req.authType,
-                timeoutMs: req.timeoutMs,
-            });
-            const previousId = req.previousId?.trim();
-            // bearer 明文：undefined=保留、空串=清除、非空=覆盖（SKSP 直写，SecretStore 无 Result 通道、失败以 throw 收进 catch）。
-            // 写入时机：新建在 create 成功之后（撞名被拒时不覆盖已有同名 server 的密钥）；
-            // 换 ID 在 withAfterStep 的 afterRename 里（落在回滚链内，密钥写入失败整体回滚）；
-            // 原地编辑保持先写后 save。
-            const writeBearer = async (): Promise<void> => {
-                if (req.authType !== "bearer" || req.bearerToken == null) return;
-                if (req.bearerToken === "") await rt.secretStore.delete(DefaultMcpConfigService.buildSecretRef("bearer", id));
-                else await rt.secretStore.set(DefaultMcpConfigService.buildSecretRef("bearer", id), req.bearerToken);
-            };
-            let oauthMigrated: boolean | undefined;
-            if (req.create === true) {
-                const created = await rt.mcpConfig.create(config);
-                if (!created.ok) return { ok: false, error: FormatIpcError.format(created.error) };
-                await writeBearer();
-            } else if (previousId != null && previousId !== "" && previousId !== id) {
-                // 换 ID：core 统一编排（rename（SKSP 密钥迁新 ref、配置原位替换、清旧 ref）
-                // → afterRename 写用户新填的 bearer），任一步失败按旧配置改回旧 ID，
-                // 不留「密钥改了一半」的状态。
-                const renamed = await DefaultMcpConfigService.renameServer({ configStore: rt.mcpConfig }, previousId, config, writeBearer);
-                if (!renamed.ok) return { ok: false, error: FormatIpcError.format(renamed.error) };
-                oauthMigrated = renamed.value.oauthMigrated;
-                rt.mcp.connectionManager.invalidate(previousId);
-            } else {
-                await writeBearer();
-                const saved = await rt.mcpConfig.save(config);
-                if (!saved.ok) return { ok: false, error: FormatIpcError.format(saved.error) };
-            }
-            // 配置变了，旧连接与缓存作废；作废是保存的一致性动作。连接是另一个原子操作（Mcp.connect），
-            // 存完要不要连由界面按场景决定——这里不连。
-            rt.mcp.connectionManager.invalidate(id);
-            return IpcResults.ok({ serverId: id, ...(oauthMigrated === undefined ? {} : { oauthMigrated }) });
+            // saveServer 全编排（校验 / create·原地·换 ID 三分支 / bearer 时机 / 连接作废）住核心
+            // 管理器（R13②），错误码 INFRA_VALIDATION_FAILED 与 detail 文案双端原样；已知失败沿
+            // Result 上行经 IpcResults.from 转码，SKSP / KKV infra throw 由下方 catch 收口。
+            return IpcResults.from(await built.value.mcpConfig.upsertServer(req));
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
@@ -161,10 +121,8 @@ export const Mcp = {
         try {
             const built = await DesktopRuntimeSingleton.get();
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
-            const rt = built.value;
-            const removed = await rt.mcpConfig.remove(req.serverId);
-            if (removed.ok) rt.mcp.connectionManager.invalidate(req.serverId);
-            return IpcResults.from(removed);
+            // 删除的连接作废在服务 remove 成员内部完成（写成功刷镜像 + 作废连接），处理器不再手工补一刀。
+            return IpcResults.from(await built.value.mcpConfig.remove(req.serverId));
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
@@ -175,7 +133,7 @@ export const Mcp = {
         try {
             const built = await DesktopRuntimeSingleton.get();
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
-            return IpcResults.ok(await built.value.mcp.connectionManager.connect(req.serverId));
+            return IpcResults.ok(await built.value.mcpConfig.connect(req.serverId));
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
@@ -186,7 +144,7 @@ export const Mcp = {
         try {
             const built = await DesktopRuntimeSingleton.get();
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
-            await built.value.mcp.connectionManager.connectUnconnected();
+            await built.value.mcpConfig.connectUnconnected();
             return IpcResults.ok(undefined);
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
@@ -197,7 +155,7 @@ export const Mcp = {
         try {
             const built = await DesktopRuntimeSingleton.get();
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
-            return IpcResults.ok(built.value.mcp.connectionManager.serverStatuses());
+            return IpcResults.ok(built.value.mcpConfig.serverStatuses());
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
@@ -206,17 +164,14 @@ export const Mcp = {
     /**
      * 详情页「工具」卡的行清单：经 serverTools 原样读该 server 的缓存 + 禁用位，只读缓存不触发请求。
      * 不能用装配面的 cachedTools——它的出口滤掉了被关掉的工具，拿它当行清单，关掉的工具会从卡上消失、没法再打开。
-     * 禁用位只读 `mcpConfig.listDisabledTools()`，与行清单的来源分开。
+     * 禁用位只读 `disabledToolsSync` 镜像（装配期 prime + 写成功必刷，R2），与行清单的来源分开。
      */
     async toolList(req: McpToolListRequest): Promise<IpcResult<readonly McpToolRowDto[]>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
-            const rt = built.value;
-            const cached = rt.mcp.connectionManager.serverTools(req.serverId);
-            const disabled = await rt.mcpConfig.listDisabledTools();
-            if (!disabled.ok) return { ok: false, error: FormatIpcError.format(disabled.error) };
-            const disabledNames = disabled.value[req.serverId] ?? [];
+            const cached = built.value.mcpConfig.serverTools(req.serverId);
+            const disabledNames = built.value.mcpConfig.disabledToolsSync(req.serverId);
             return IpcResults.ok(cached.map((entry) => ({ toolName: entry.toolName, toolDescription: entry.toolDescription, disabled: disabledNames.includes(entry.toolName) })));
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
@@ -262,9 +217,8 @@ export const Mcp = {
                 const callback = await Promise.race([loopback.waitCallback(), timeoutPromise]);
                 const handled = await rt.mcpOAuth.handleCallback(req.serverId, callback);
                 if (!handled.ok) return { ok: false, error: FormatIpcError.format(handled.error) };
-                // 授权成功即存好令牌：作废旧缓存是保存的一致性动作。连接是另一个原子操作
-                // （Mcp.connect），由界面拿到成功结果后自己编排——这里不连。
-                rt.mcp.connectionManager.invalidate(req.serverId);
+                // 授权成功即存好令牌；旧缓存的作废由核心授权回调成员内部完成（处理器不再手工补刀）。
+                // 连接是另一个原子操作（Mcp.connect），由界面拿到成功结果后自己编排——这里不连。
                 return IpcResults.ok({ authorizeUrl: started.value.authorizeUrl });
             } finally {
                 clearTimeout(waitTimer);
@@ -279,23 +233,11 @@ export const Mcp = {
         try {
             const built = await DesktopRuntimeSingleton.get();
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
-            const rt = built.value;
-            const configs = await rt.mcpConfig.list();
-            if (!configs.ok) return { ok: false, error: FormatIpcError.format(configs.error) };
-            // SKSP oauth 键的容错解析（缺失 / 损坏 JSON 按未授权）就地展开在 map 回调里。
-            const entries = await Promise.all(configs.value.filter((config) => config.auth.type === "oauth").map(async (config) => {
-                const raw = await rt.secretStore.get(DefaultMcpConfigService.buildSecretRef("oauth", config.id));
-                let authorized = false;
-                if (raw != null) {
-                    try {
-                        authorized = (JSON.parse(raw) as { tokens?: unknown }).tokens != null;
-                    } catch {
-                        authorized = false;
-                    }
-                }
-                return [config.id, authorized] as const;
-            }));
-            return IpcResults.ok(Object.fromEntries(entries));
+            // 授权态一行读口（R13③）：oauth 鉴权 server 过滤与 SKSP 单键 JSON 的容错解析
+            // （缺失 / 损坏按未授权）都住服务；这里只把行形状折回 IPC DTO（Record<string, boolean>）。
+            const states = await built.value.mcpConfig.oauthStates();
+            if (!states.ok) return { ok: false, error: FormatIpcError.format(states.error) };
+            return IpcResults.ok(Object.fromEntries(states.value.map((state) => [state.serverId, state.authorized] as const)));
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }

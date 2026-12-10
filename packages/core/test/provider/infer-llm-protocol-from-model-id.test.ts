@@ -4,6 +4,8 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  LlmProtocol  } from "../../src/internal/domain/manager/provider/infer-llm-protocol-from-model-id.manager.js";
 import {  BUILTIN_KEY_TO_UUID, BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/internal/domain/model/provider/builtin-providers.js";
 import {  ProviderServiceFactory  } from "../../src/api/factory/provider/provider-service-factory.js";
+import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import {  SqliteProviderRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 
@@ -50,8 +52,9 @@ describe("inferLlmProtocolFromSavedModelId", () => {
             const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
             const providerId = BUILTIN_KEY_TO_UUID[key]!;
             const saved = unwrap(await bundle.providerModels.save(providerId, vendorModelId));
+            // 仓储不再出厂（spec §4.1）：直连仓储喂给内部管理器的 Pick<…, "findById"> 形参。
             assert.equal(
-                await LlmProtocol.fromSavedModelId(saved.id, bundle.savedModelRepo),
+                await LlmProtocol.fromSavedModelId(saved.id, new SqliteSavedModelRepository(ctx.conn)),
                 expected,
             );
         });
@@ -65,7 +68,7 @@ describe("inferLlmProtocolFromSavedModelId", () => {
             "gpt-4o",
         ));
         assert.equal(
-            await LlmProtocol.fromSavedModelId(saved.id, bundle.savedModelRepo),
+            await LlmProtocol.fromSavedModelId(saved.id, new SqliteSavedModelRepository(ctx.conn)),
             "openai",
         );
     });
@@ -81,14 +84,14 @@ describe("inferLlmProtocolFromSavedModelId", () => {
         }));
         const saved = unwrap(await bundle.providerModels.save(created.id, "some-model"));
         assert.equal(
-            await LlmProtocol.fromSavedModelId(saved.id, bundle.savedModelRepo),
+            await LlmProtocol.fromSavedModelId(saved.id, new SqliteSavedModelRepository(ctx.conn)),
             "anthropic",
         );
         assert.equal(
             await LlmProtocol.fromSavedModelId(
                 saved.id,
-                bundle.savedModelRepo,
-                bundle.providerRepo,
+                new SqliteSavedModelRepository(ctx.conn),
+                new SqliteProviderRepository(ctx.conn),
             ),
             "openai",
         );
@@ -100,7 +103,7 @@ describe("inferLlmProtocolFromSavedModelId", () => {
         assert.equal(
             await LlmProtocol.fromSavedModelId(
                 "00000000-0000-4000-8000-000000000000",
-                bundle.savedModelRepo,
+                new SqliteSavedModelRepository(ctx.conn),
             ),
             "anthropic",
         );

@@ -34,10 +34,9 @@ import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
 const mockListSkills = jest.fn();
 const mockListProjects = jest.fn();
-const mockWriteSkillFile = jest.fn();
+const mockImportSkillZip = jest.fn();
+const mockCreateSkillDoc = jest.fn();
 const mockUpdateSkillInfo = jest.fn();
-const mockAssertReserved = jest.fn();
-const mockVfsImport = jest.fn();
 const mockDeleteSkill = jest.fn();
 const mockMoveSkill = jest.fn();
 const mockPickBytes = jest.fn();
@@ -208,13 +207,12 @@ beforeEach(() => {
         projects: {list: (...args: unknown[]) => mockListProjects(...args)},
         service: () => ({
             listSkills: (...args: unknown[]) => mockListSkills(...args),
-            writeSkillFile: (...args: unknown[]) => mockWriteSkillFile(...args),
+            importSkillZip: (...args: unknown[]) => mockImportSkillZip(...args),
+            createSkillDoc: (...args: unknown[]) => mockCreateSkillDoc(...args),
             updateSkillInfo: (...args: unknown[]) => mockUpdateSkillInfo(...args),
-            assertSkillNameNotReservedForCreate: (...args: unknown[]) => mockAssertReserved(...args),
             deleteSkill: (...args: unknown[]) => mockDeleteSkill(...args),
             moveSkill: (...args: unknown[]) => mockMoveSkill(...args),
         }),
-        vfsIo: {import: (...args: unknown[]) => mockVfsImport(...args)},
     });
     fakeServices('files', {pickBytes: mockPickBytes, sessionSaveFile: mockSessionSaveFile});
     mockRouteParams = {mode: 'create', fromTab: 'global'};
@@ -223,11 +221,10 @@ beforeEach(() => {
     mockMoveSkill.mockResolvedValue({ok: true, value: undefined});
     mockListProjects.mockResolvedValue([{id: 'p1', name: '长夜余火'}, {id: 'p2', name: '诡秘之主'}]);
     mockListSkills.mockResolvedValue(completed([]));
-    // writeSkillDoc 解包 w.ok：mock 回 Result 形态（成功带 value）。
-    mockWriteSkillFile.mockResolvedValue({ok: true, value: {version: 1}});
+    // R2 提交编排成员：mock 回 Result 形态（成功带 written / skipped 计数）。
+    mockImportSkillZip.mockResolvedValue({ok: true, value: {written: 1, skipped: 0}});
+    mockCreateSkillDoc.mockResolvedValue({ok: true, value: {written: 1, skipped: 0}});
     mockUpdateSkillInfo.mockResolvedValue({ok: true, value: undefined});
-    mockAssertReserved.mockResolvedValue({ok: true, value: undefined});
-    mockVfsImport.mockResolvedValue({ok: true, value: undefined});
 });
 
 describe('SkillFormScreen 范围行（基本信息卡第一行，风格稿 1A/1B）', () => {
@@ -351,15 +348,15 @@ describe('SkillFormScreen 名称生成与置灰（风格稿 1A）', () => {
         await flush();
         await press(renderer.root, 'skill-form-create');
 
-        const write = mockWriteSkillFile.mock.calls[0]![0] as {name: string; content: string};
-        expect(write.name).toBe('my-skill');
-        // 展示名与改名后的最终名称比较：不同才写 displayName 字段。
-        expect(write.content).toContain('displayName');
+        const submit = mockCreateSkillDoc.mock.calls[0]![0] as {name: string; displayName: string};
+        expect(submit.name).toBe('my-skill');
+        // 展示名随参数进核心：与改名后的最终名称比较、决定是否写 displayName 字段的是核心编排（断言对象搬家）。
+        expect(submit.displayName).toBe('Chapter Outline');
         expect(mockGoBack).toHaveBeenCalledTimes(1);
         expect(mockReplace).not.toHaveBeenCalled();
     });
 
-    it('展示名与描述都填好后按钮才可用；提交走查重 + 落盘 + goBack 返回上一页', async () => {
+    it('展示名与描述都填好后按钮才可用；提交经 createSkillDoc + goBack 返回上一页', async () => {
         const renderer = await render();
 
         const display = rowPropsOf(renderer.root, PreferenceTextRow, 'skill-form-display-name');
@@ -379,19 +376,20 @@ describe('SkillFormScreen 名称生成与置灰（风格稿 1A）', () => {
 
         await press(renderer.root, 'skill-form-create');
 
-        expect(mockListSkills).toHaveBeenCalledWith('global');
-        expect(mockWriteSkillFile).toHaveBeenCalledTimes(1);
-        const write = mockWriteSkillFile.mock.calls[0]![0] as {domain: string; name: string; content: string};
-        expect(write.domain).toBe('global');
-        expect(write.name).toBe('chapter-outline');
-        // 展示名与目录名不同：front matter 补 displayName 字段。
-        expect(write.content).toContain('displayName');
+        // 查重随 R2 编排进核心（断言对象搬家）：端上只验提交入口与转调参数。
+        expect(mockCreateSkillDoc).toHaveBeenCalledTimes(1);
+        const submit = mockCreateSkillDoc.mock.calls[0]![0] as {domain: string; name: string; displayName: string; description: string};
+        expect(submit.domain).toBe('global');
+        expect(submit.name).toBe('chapter-outline');
+        // 展示名随参数交给核心：front matter 补 displayName 字段的判定在核心编排内。
+        expect(submit.displayName).toBe('Chapter Outline');
+        expect(submit.description).toBe('生成章节大纲');
         expect(mockGoBack).toHaveBeenCalledTimes(1);
         expect(mockReplace).not.toHaveBeenCalled();
         expect(mockShowToast).toHaveBeenCalledWith(coreT({key: 'ui.common.created'}), {kind: 'success'});
     });
 
-    it('展示名与目录名相同时不写 displayName 字段', async () => {
+    it('展示名与目录名相同时传等值参数（写不写 displayName 字段由核心判定）', async () => {
         const renderer = await render();
         await act(async () => {
             rowPropsOf(renderer.root, PreferenceTextRow, 'skill-form-display-name').preference.onChange('outline');
@@ -400,18 +398,14 @@ describe('SkillFormScreen 名称生成与置灰（风格稿 1A）', () => {
         await flush();
         await press(renderer.root, 'skill-form-create');
 
-        const write = mockWriteSkillFile.mock.calls[0]![0] as {content: string};
-        expect(write.content).not.toContain('displayName');
+        const submit = mockCreateSkillDoc.mock.calls[0]![0] as {name: string; displayName: string};
+        expect(submit.displayName).toBe(submit.name);
     });
 
-    it('项目域提交查重按项目清单；目标域重名只 toast、不落盘、不返回（无行下红字）', async () => {
+    it('项目域提交带 projectId；目标域重名核心回 err：只 toast 核心层错误、不返回（无行下红字）', async () => {
         mockRouteParams = {mode: 'create', fromTab: 'project'};
-        mockListSkills.mockImplementation(async (scope: unknown) => {
-            if (scope === 'global') {
-                return completed([]);
-            }
-            return completed([skillItem({name: 'outline'})]);
-        });
+        // 查重随 R2 进核心编排（核心内部按 domain + projectId 查）；重名核心回 SKILL_ALREADY_EXISTS。
+        mockCreateSkillDoc.mockResolvedValue({ok: false, error: new AppError('SKILL_ALREADY_EXISTS', {descriptor: {key: 'error.skill.already_exists', params: {skill_name: 'outline'}}})});
         const renderer = await render();
         await act(async () => {
             rowPropsOf(renderer.root, PreferenceTextRow, 'skill-form-display-name').preference.onChange('Outline');
@@ -420,10 +414,12 @@ describe('SkillFormScreen 名称生成与置灰（风格稿 1A）', () => {
         await flush();
         await press(renderer.root, 'skill-form-create');
 
-        expect(mockListSkills).toHaveBeenCalledWith({projectId: 'p1'});
-        expect(mockWriteSkillFile).not.toHaveBeenCalled();
+        expect(mockCreateSkillDoc).toHaveBeenCalledTimes(1);
+        const submit = mockCreateSkillDoc.mock.calls[0]![0] as {domain: string; projectId?: string};
+        expect(submit.domain).toBe('project');
+        expect(submit.projectId).toBe('p1');
         expect(mockGoBack).not.toHaveBeenCalled();
-        expect(String(mockShowToast.mock.calls[0]![0])).toContain(coreT({key: 'ui.skills.domain_name_conflict', params: {name: 'outline'}}));
+        expect(String(mockShowToast.mock.calls[0]![0])).toContain(coreT({key: 'error.skill.already_exists', params: {skill_name: 'outline'}}));
         expect(has(renderer.root, 'skill-form-error')).toBe(false);
     });
 });
@@ -444,18 +440,20 @@ describe('SkillFormScreen 导入模式（风格稿 1D）', () => {
         expect(capsuleButton(renderer.root, 'skill-form-import').props.accessibilityLabel).toBe(coreT({key: 'ui.common.import'}));
         await press(renderer.root, 'skill-form-import');
 
-        expect(mockAssertReserved).toHaveBeenCalledWith('global', 'outline', undefined);
-        expect(mockVfsImport).toHaveBeenCalledTimes(1);
-        const importCall = mockVfsImport.mock.calls[0]![0] as {format: string; targetDir: string; bytes: Uint8Array};
-        expect(importCall.format).toBe('zip');
-        expect(importCall.targetDir).toBe('/meta/skills/outline');
-        // 表单值与包元数据一致：不重写 SKILL.md。
-        expect(mockWriteSkillFile).not.toHaveBeenCalled();
+        expect(mockImportSkillZip).toHaveBeenCalledTimes(1);
+        const importCall = mockImportSkillZip.mock.calls[0]![0] as {domain: string; bytes: Uint8Array; name: string; displayName: string; description: string};
+        expect(importCall.domain).toBe('global');
+        expect(importCall.name).toBe('outline');
+        expect(importCall.displayName).toBe('outline');
+        expect(importCall.description).toBe('从包里读出的描述');
+        expect(Array.from(importCall.bytes)).toEqual([1, 2]);
+        // 保留名门、技能根 join、zip 落盘与「表单值与包元数据一致就不重写 SKILL.md」的
+        // 判定随 R2 进核心编排（断言对象搬家），端上只验转调参数与成功返回。
         expect(mockGoBack).toHaveBeenCalledTimes(1);
         expect(mockReplace).not.toHaveBeenCalled();
     });
 
-    it('改了展示名（连带生成新目录名）时整包落新目录并重写 front matter', async () => {
+    it('改了展示名（连带生成新目录名）时按新目录名与新展示名转调（目录 join 与 front matter 重写在核心）', async () => {
         skillImportSlot.set(importPayload());
         mockRouteParams = {mode: 'import', fromTab: 'global'};
         const renderer = await render();
@@ -465,13 +463,12 @@ describe('SkillFormScreen 导入模式（风格稿 1D）', () => {
         await flush();
         await press(renderer.root, 'skill-form-import');
 
-        const importCall = mockVfsImport.mock.calls[0]![0] as {targetDir: string};
-        expect(importCall.targetDir).toBe('/meta/skills/outline-plus');
-        const write = mockWriteSkillFile.mock.calls[0]![0] as {name: string; content: string};
-        expect(write.name).toBe('outline-plus');
-        expect(write.content).toContain('outline-plus');
-        expect(write.content).toContain('displayName');
-        expect(write.content).not.toContain('从包里读出的描述不被写入');
+        const importCall = mockImportSkillZip.mock.calls[0]![0] as {name: string; displayName: string; description: string};
+        expect(importCall.name).toBe('outline-plus');
+        expect(importCall.displayName).toBe('Outline Plus');
+        // 描述保持表单值（与包一致）：重写与否的判定随 R2 进核心编排。
+        expect(importCall.description).toBe('从包里读出的描述');
+        expect(mockGoBack).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -798,9 +795,9 @@ describe('SkillFormScreen 编辑态范围搬移（moveSkill）', () => {
 });
 
 describe('SkillFormScreen 创建失败只 toast（不假成功）', () => {
-    it('writeSkillFile 失败（保留名 / 普通错误）：toast 核心层错误、不 toast created、不返回', async () => {
-        // 保留名分支（核心层 AppError 带 descriptor，错误原文进 toast）。
-        mockWriteSkillFile.mockResolvedValue({ok: false, error: new AppError('SKILL_BUILTIN_NAME_RESERVED', {descriptor: {key: 'error.skill.builtin_name_reserved', params: {skill_name: 'outline'}}})});
+    it('createSkillDoc 失败（保留名 / 普通错误）：toast 核心层错误、不 toast created、不返回', async () => {
+        // 保留名分支（保留名门随 R2 编排住核心，create 提交撞上时核心层 AppError 带 descriptor，错误原文进 toast）。
+        mockCreateSkillDoc.mockResolvedValue({ok: false, error: new AppError('SKILL_BUILTIN_NAME_RESERVED', {descriptor: {key: 'error.skill.builtin_name_reserved', params: {skill_name: 'outline'}}})});
         let renderer = await render();
         await act(async () => {
             rowPropsOf(renderer.root, PreferenceTextRow, 'skill-form-display-name').preference.onChange('outline');
@@ -809,7 +806,7 @@ describe('SkillFormScreen 创建失败只 toast（不假成功）', () => {
         await flush();
         await press(renderer.root, 'skill-form-create');
 
-        expect(mockWriteSkillFile).toHaveBeenCalledTimes(1);
+        expect(mockCreateSkillDoc).toHaveBeenCalledTimes(1);
         expect(String(mockShowToast.mock.calls[0]![0])).toContain(coreT({key: 'error.skill.builtin_name_reserved', params: {skill_name: 'outline'}}));
         expect(mockShowToast).not.toHaveBeenCalledWith(coreT({key: 'ui.common.created'}), {kind: 'success'});
         expect(mockGoBack).not.toHaveBeenCalled();
@@ -817,8 +814,7 @@ describe('SkillFormScreen 创建失败只 toast（不假成功）', () => {
         // 普通 Error 分支（FormatError 兜底取 message）。
         jest.clearAllMocks();
         mockListProjects.mockResolvedValue([{id: 'p1', name: '长夜余火'}]);
-        mockListSkills.mockResolvedValue(completed([]));
-        mockWriteSkillFile.mockResolvedValue({ok: false, error: new Error('disk full')});
+        mockCreateSkillDoc.mockResolvedValue({ok: false, error: new Error('disk full')});
         renderer = await render();
         await act(async () => {
             rowPropsOf(renderer.root, PreferenceTextRow, 'skill-form-display-name').preference.onChange('outline');
@@ -831,15 +827,14 @@ describe('SkillFormScreen 创建失败只 toast（不假成功）', () => {
         expect(mockGoBack).not.toHaveBeenCalled();
     });
 
-    it('vfsIo.import 失败：toast 核心层错误、不 toast created、不返回', async () => {
+    it('importSkillZip 失败：toast 核心层错误、不 toast created、不返回', async () => {
         skillImportSlot.set(importPayload());
         mockRouteParams = {mode: 'import', fromTab: 'global'};
-        mockVfsImport.mockResolvedValue({ok: false, error: new Error('zip 解包失败')});
+        mockImportSkillZip.mockResolvedValue({ok: false, error: new Error('zip 解包失败')});
         const renderer = await render();
         await press(renderer.root, 'skill-form-import');
 
         expect(String(mockShowToast.mock.calls[0]![0])).toContain('zip 解包失败');
-        expect(mockWriteSkillFile).not.toHaveBeenCalled();
         expect(mockShowToast).not.toHaveBeenCalledWith(coreT({key: 'ui.common.created'}), {kind: 'success'});
         expect(mockGoBack).not.toHaveBeenCalled();
     });

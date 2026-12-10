@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import {CloudSyncService, syncBusy} from "../src/main/services/cloud-sync.service.js";
-import type { CloudSyncConfigStore } from "../src/main/services/cloud-sync-config.store.js";
 import { CloudSync } from "../src/main/ipc/handlers/cloud-sync.js";
 import {
     setupDesktopDbTestEnv,
@@ -91,19 +90,20 @@ describe("cloud-sync ipc handlers", () => {
         assert.equal(s1, s2, "同一代 runtime 不得反复重建 service");
     });
 
-    it("pull 前置 getLocalMeta 抛错后 syncBusy 复位 false", async () => {
-        // MF-4（desktop/B-3）回归：getLocalMeta 移入 try 后，任何抛错路径都
+    it("pull 前置本机元数据读抛错后 syncBusy 复位 false", async () => {
+        // MF-4（desktop/B-3）回归：pull 的前置本机元数据读（lastSyncedRev，service-rules
+        // 后由核心服务 getConfig 读口承担）在 acquire 之后的 try 内，任何抛错路径都
         // 必须经 finally 复位 syncBusy——否则数据清理守卫会被永久锁死。
         const serviceR = await CloudSyncService.get();
         if (!serviceR.ok) throw serviceR.error;
         const service = serviceR.value;
-        const configStore = (
+        const coreSync = (
             service as unknown as {
-                configStore: CloudSyncConfigStore;
+                cloudSync: { getConfig: () => Promise<unknown> };
             }
-        ).configStore;
-        const originalGetLocalMeta = configStore.getLocalMeta.bind(configStore);
-        configStore.getLocalMeta = async () => {
+        ).cloudSync;
+        const originalGetConfig = coreSync.getConfig.bind(coreSync);
+        coreSync.getConfig = async () => {
             throw new Error("meta 读失败（注入）");
         };
         try {
@@ -112,7 +112,7 @@ describe("cloud-sync ipc handlers", () => {
             assert.equal(pulled.ok, false);
             assert.match(String(pulled.error.message), /meta 读失败（注入）/);
         } finally {
-            configStore.getLocalMeta = originalGetLocalMeta;
+            coreSync.getConfig = originalGetConfig;
         }
         assert.equal(syncBusy.isBusy(), false);
     });

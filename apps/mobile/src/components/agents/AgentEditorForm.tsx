@@ -16,7 +16,7 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 // nm-style: keep-local — 本文件的具名导入（core/config-forms 名称较长）单行化后均超 80 列，
 // prettier 必拆回；按可读性保留拆行。
 import {AgentEditorState, PROMPT_REGION_LABELS} from '@/lib/logic/agents/agent-editor-state';
-import {Result, StoredConfigLabels, STORED_CONFIG_LABELS, DefaultAgentDefinition, BuiltinToolProbe} from '@novel-master/core/common';
+import {Result} from '@novel-master/core/common';
 
 import {promptEditorOnSavedSlot} from '@/lib/hooks/prompt/prompt-editor-callback';
 import {Services} from '@/lib/service/registry';
@@ -73,16 +73,15 @@ async function deleteAgentConfirmed(agentId: string, navigation: StackNav, showT
     }
 }
 
-/** 确认后以出厂定义覆盖当前智能体：按原始 wire 的显示名重建默认定义回存，成功后重拉表单并回调 onSaved，期间置 recovering，失败 toast。 */
+/** 确认后以出厂定义覆盖当前智能体：按原始 wire 的显示名经服务 defaultDefinition 重建默认定义回存（默认模板真源在核心，§一表 3），成功后重拉表单并回调 onSaved，期间置 recovering，失败 toast。 */
 async function overwriteAgentWithDefault(agentId: string, deps: {loadAgent: () => Promise<void>; onSaved?: () => void | Promise<void>; setRecovering: (recovering: boolean) => void; showToast: ToastContextValue['showToast']}): Promise<void> {
     deps.setRecovering(true);
     try {
-        const {registry} = Services.get('agents');
-        const raw = await registry.getRawWire(agentId);
+        const agents = Services.get('agents');
+        const raw = await agents.registry.getRawWire(agentId);
         const displayName = AgentEditorFormState.agentDisplayNameFromWire(raw, agentId);
-        const baseName = displayName.trim() || agentId;
-        const def = DefaultAgentDefinition.build(baseName);
-        await registry.upsert(agentId, def, {registeredToolNames: BuiltinToolProbe.registry().list()});
+        const def = agents.defaultDefinition(displayName.trim() || agentId);
+        await agents.registry.upsert(agentId, def);
         await deps.loadAgent();
         await deps.onSaved?.();
         deps.showToast(coreT({key: "ui.agent.template_overwritten"}), {kind: 'success'});
@@ -272,15 +271,17 @@ export function AgentEditorForm(props: Props) {
     }
 
     if (loadError != null || invalidConfig != null) {
-        const title = invalidConfig != null ? coreT(STORED_CONFIG_LABELS.invalidTitle) : coreT({key: "ui.common.load_failed"});
+        // 失效面板文案 descriptor 经服务成员原样包（红线 R8），此处宿主自译。
+        const labels = Services.get('agents').storedConfigLabels();
+        const title = invalidConfig != null ? coreT(labels.invalidTitle) : coreT({key: "ui.common.load_failed"});
         let reason = loadError ?? '';
         if (invalidConfig != null) {
-            reason = coreT(StoredConfigLabels.invalidReason(invalidConfig.code));
+            reason = coreT(labels.invalidReason(invalidConfig.code));
         }
         const detail = invalidConfig?.message ?? '';
         return (
             <SettingsPage testID="agent-editor">
-                <AgentEditorInvalidCard title={title} reason={reason} detail={detail} recovering={recovering} backLabel={coreT(STORED_CONFIG_LABELS.agentBack)} overwriteLabel={coreT(STORED_CONFIG_LABELS.agentOverwriteDefault)} deleteLabel={coreT(STORED_CONFIG_LABELS.agentDelete)} onBack={() => navigation.goBack()} onOverwriteDefault={invalidConfig != null ? handleOverwriteDefault : undefined} onDelete={handleDeleteBrokenAgent} />
+                <AgentEditorInvalidCard title={title} reason={reason} detail={detail} recovering={recovering} backLabel={coreT(labels.agentBack)} overwriteLabel={coreT(labels.agentOverwriteDefault)} deleteLabel={coreT(labels.agentDelete)} onBack={() => navigation.goBack()} onOverwriteDefault={invalidConfig != null ? handleOverwriteDefault : undefined} onDelete={handleDeleteBrokenAgent} />
             </SettingsPage>
         );
     }

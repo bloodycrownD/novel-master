@@ -9,7 +9,7 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { SkillFrontMatterValues } from "@/api/common/skills/with-skill-front-matter-values.js";
+import { SkillFrontMatterValues } from "@/internal/domain/component/skills/with-skill-front-matter-values.js";
 
 describe("SkillFrontMatterValues.rewrite（T-S1）", () => {
     it("替换既有 name/description，保留其余键与正文（含冒号描述转义）", () => {

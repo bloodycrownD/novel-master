@@ -5,7 +5,7 @@
  */
 import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 
-/** createChatTranscriptEngine 的声明式依赖（成员名 = 登记表条目名，spec §2.2）。 */
+/** ChatTranscriptEngine 的声明式依赖（成员名 = 登记表条目名，spec §2.2）。 */
 export interface ChatTranscriptEngineDeps {
     readonly uiPref: UiPrefStore;
 }

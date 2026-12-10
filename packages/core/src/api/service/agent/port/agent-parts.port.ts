@@ -1,34 +1,27 @@
 /**
- * Agent 域规则零件服务端口：定义校验 / 工具策略过滤 / run 解析语义 /
+ * Agent 域规则零件服务端口：run 解析语义 /
  * 项目解析与进程内活动计数（layer-exports-plan §3.2 agent 行
  * H1 §4-11~16）。零件本体住 internal，经本端口同名方法转调，不再从出口转出
- * （YAML 编解码与内置工具名单探针已改 `@novel-master/core/common` 直接导出）。
+ * （YAML 编解码与内置工具名单探针已收回 internal/domain/component/agent 零件层）。
  *
  * @module api/service/agent/port/agent-parts.port
  */
 
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import type { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
-import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import type { ValidateAgentDefinitionOptions, AgentValidationError } from "@/internal/domain/component/agent/validate-agent-definition.js";
 import type { ResolvedAgentForProject } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
+import { AGENT_RUN_RESOLVE_KEYS } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import type { AgentRunDeps } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
-import type { ErrorKey } from "@/api/common/errors/error-codes.js";
 
-/** run 解析链的已知失败集合（AGENT_NOT_CONFIGURED / AGENT_NOT_FOUND / AGENT_MODEL_NOT_SET / AGENT_REFERENCED_NOT_FOUND）；随本端口同居转出。 */
-export const AGENT_RUN_RESOLVE_KEYS: ReadonlySet<ErrorKey> = new Set<ErrorKey>(["AGENT_NOT_CONFIGURED", "AGENT_NOT_FOUND", "AGENT_MODEL_NOT_SET", "AGENT_REFERENCED_NOT_FOUND"]);
+/** run 解析链的已知失败集合：真源已随 R16 下沉 manager 层（agent-run-shared），本端口同居转出。 */
+export { AGENT_RUN_RESOLVE_KEYS };
 
 /**
- * Agent 规则零件服务契约：对校验器 / 工具过滤 / run 与项目解析器的逐字转调；
+ * Agent 域规则零件服务契约：对 run 解析与项目解析器的逐字转调；
  * 错误码与 Result 通道与原零件一致。
  */
 export interface AgentRulesService {
-    /** 写入门禁校验（AGENT_INVALID_SCHEMA / AGENT_INVALID_TOOL_POLICY / AGENT_INVALID_MODEL）。 */
-    validateDefinition(def: AgentDefinition, options?: ValidateAgentDefinitionOptions): Promise<Result<void, AgentValidationError>>;
-    /** 按 agent 工具策略过滤内置工具 registry（内部默认装配内置表；名单与顺序不变）。 */
-    resolveToolRegistry(definition: AgentDefinition, options?: { readonly depth?: number }): ToolRegistry<BuiltinToolContext>;
     /** 从 state 或 registry 回落解析当前 agentId（projectId 缺省只看全局层）。 */
     resolveCurrentId(deps: AgentRunDeps, projectId?: string): Promise<Result<string | undefined, AppError>>;
     /** 解析当前 agent 定义；未配置 / 找不到沿 `Result.err` 回传。 */

@@ -14,7 +14,8 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import { ATTACH_PROMPT_CHAR_BUDGET } from "./core-shim.js";
-import { DefaultAgentDefinition } from "@novel-master/core/common";
+// DefaultAgentDefinition 已随 service-rules R1 收进 internal（G-B 撤桶）：经 shim 直连 dist 深文件。
+import { DefaultAgentDefinition } from "./core-shim.js";
 import { RuleSnapshotCodec } from "./core-shim.js";
 import { Projects } from "../src/main/ipc/handlers/projects.js";
 import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
@@ -22,7 +23,20 @@ import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import type { DesktopNovelMasterRuntime } from "../src/main/runtime/desktop-runtime-singleton.js";
-import { SessionPromptInputService } from "../src/main/services/session-prompt-input.service.js";
+// 组装链单源在核心 SessionPromptInputManager（R7）：desktop 壳 buildAdapter 是
+// 一行转调，definition 短路与分段弃权判据留在管理器注入面——本套件直测管理器
+// （deps 取 runtime 真栈切片，不经 holder，形态对齐 mobile 侧 spec §10.2 替身写法）。
+import { SessionPromptInputManager } from "../../../packages/core/dist/internal/domain/manager/chat/session-prompt-input.manager.js";
+// session kkv 读写口随 service-rules 裁决②撤出 runtime 契约：按「测试一律直调
+// 装配落点」的口径经 conn 现造（形态对齐 compaction-handler.test.ts）。
+import { createSessionKkvService } from "../../../packages/core/dist/internal/domain/repo/session-kkv/create-session-kkv-service.js";
+// R7 组装链的 workplace 段吃管理器完整端口面（listDirRules 等不在 runtime 门面
+// 上）：同口径直调装配落点，按 create-workplace-service 同一装配式现造。
+import { WorkplaceManager } from "../../../packages/core/dist/internal/domain/manager/workplace/workplace.manager.js";
+import { SqliteVfsEntryRepository } from "../../../packages/core/dist/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { SqliteWorkplaceRepository } from "../../../packages/core/dist/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import { SqliteSmartSortRuleRepository } from "../../../packages/core/dist/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
+import { SmartSortRuleServiceFactory } from "@novel-master/core/factory";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
@@ -46,6 +60,53 @@ function bodyText(content: unknown): string {
                 : "",
         )
         .join("\n");
+}
+
+/**
+ * 直构核心组装管理器（R7 后壳是一行转调，注入面在管理器）：deps 取 runtime
+ * 真栈切片——agentRun 三读口 / messages / vfs / workplace / skills 与装配点
+ * 同引用，sessionKkv 经 conn 现造；`counts` 数各段的调用足迹（语义与旧
+ * runtime 探针一致：listBySession → list，workplace()/vfs() → workplace，
+ * skills() → skills）。三个 describe（T-CA5 / T-A8 / 分段弃权）共用。
+ */
+function makeManager(
+    rt: DesktopNovelMasterRuntime,
+    counts?: { list: number; workplace: number; skills: number },
+    wrapVfs?: (base: ReturnType<DesktopNovelMasterRuntime["vfs"]>) => ReturnType<DesktopNovelMasterRuntime["vfs"]>,
+): SessionPromptInputManager {
+    return new SessionPromptInputManager({
+        agentRun: { state: rt.state, agentRegistry: rt.agentRegistry, sessions: rt.sessions },
+        messages: {
+            listBySession: (sessionId, options, hooks) => {
+                if (counts != null) counts.list += 1;
+                return rt.messages.listBySession(sessionId, options, hooks);
+            },
+        },
+        sessionKkv: createSessionKkvService(rt.conn),
+        vfs: () => {
+            if (counts != null) counts.workplace += 1;
+            const base = rt.vfs();
+            return wrapVfs == null ? base : wrapVfs(base);
+        },
+        workplaceAt: (root) => {
+            if (counts != null) counts.workplace += 1;
+            // 与 WorkplaceServiceFactory.create 同一装配式直构管理器（门面没有
+            // listDirRules，组装链 workplace 段依赖完整端口面）。
+            const smartSortRuleService = SmartSortRuleServiceFactory.create({ conn: rt.conn });
+            return new WorkplaceManager({
+                conn: rt.conn,
+                rootPath: root,
+                vfs: new SqliteVfsEntryRepository(rt.conn),
+                workplace: new SqliteWorkplaceRepository(rt.conn),
+                smartRules: () => smartSortRuleService.listCompiledRules(),
+                smartRuleRows: () => new SqliteSmartSortRuleRepository(rt.conn).listOrdered(),
+            });
+        },
+        skills: () => {
+            if (counts != null) counts.skills += 1;
+            return rt.skills();
+        },
+    });
 }
 
 describe("session-prompt-input.service (T-CA5 desktop)", () => {
@@ -97,12 +158,17 @@ describe("session-prompt-input.service (T-CA5 desktop)", () => {
             ...base,
             prompts: { ...base.prompts, customAttach: "这是常驻附加信息：优先级最高" },
         };
+        // R7 后 definition 走核心解析链（resolver 会话绑定：session.agentId → 登记表
+        // 两层解析）：定义写进登记表全局层、当前指针指向它，再把会话绑定同步到
+        // 当前指针（setAgentBinding(null) = 同步 workspace 当前默认），断言期望值逐字不变。
+        const upserted = await rt.agentRegistry.upsert("extra-info-agent", definition);
+        if (!upserted.ok) throw upserted.error;
+        const setAgent = await Agent.setCurrent({ agentId: "extra-info-agent" });
+        assert.equal(setAgent.ok, true);
+        const bound = await Sessions.setAgentBinding({ sessionId, agentId: null });
+        assert.equal(bound.ok, true);
 
-        const bundleResult = await SessionPromptInputService.buildAdapter(
-            rt,
-            { projectId, sessionId },
-            definition,
-        )
+        const bundleResult = await makeManager(rt).build({ projectId, sessionId });
         if (!bundleResult.ok) throw bundleResult.error;
         // null 是 shouldBail 的弃权哨兵：本用例输入合法，弃权即实现回归。
         assert.ok(bundleResult.value != null, "合法输入不得弃权");
@@ -198,7 +264,7 @@ describe("session-prompt-input.service 附件预算降级 parity（T-A8）", () 
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const bundleResult = await SessionPromptInputService.buildAdapter(rt, { projectId, sessionId })
+        const bundleResult = await makeManager(rt).build({ projectId, sessionId });
         if (!bundleResult.ok) throw bundleResult.error;
         const bundle = bundleResult.value;
         assert.ok(bundle != null, "不传 options 不得弃权（行为零变化）");
@@ -269,50 +335,6 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         await teardownDesktopDbTestEnv(tempDir);
     });
 
-    /** 数各段的调用足迹。 */
-    function probeRuntime(rt: DesktopNovelMasterRuntime): {
-        runtime: DesktopNovelMasterRuntime;
-        counts: { list: number; workplace: number; skills: number };
-    } {
-        const counts = { list: 0, workplace: 0, skills: 0 };
-        const messages = new Proxy(rt.messages, {
-            get(target, prop, receiver) {
-                if (prop === "listBySession") {
-                    return async (...args: unknown[]) => {
-                        counts.list += 1;
-                        return (
-                            target.listBySession as (...a: unknown[]) => Promise<unknown>
-                        )(...args);
-                    };
-                }
-                return Reflect.get(target, prop, receiver);
-            },
-        });
-        const runtime = new Proxy(rt, {
-            get(target, prop, receiver) {
-                if (prop === "messages") return messages;
-                if (prop === "workplace" || prop === "vfs" || prop === "vfsIo") {
-                    return (...args: unknown[]) => {
-                        counts.workplace += 1;
-                        return (Reflect.get(target, prop, receiver) as (
-                            ...a: unknown[]
-                        ) => unknown)(...args);
-                    };
-                }
-                if (prop === "skills") {
-                    return (...args: unknown[]) => {
-                        counts.skills += 1;
-                        return (Reflect.get(target, prop, receiver) as (
-                            ...a: unknown[]
-                        ) => unknown)(...args);
-                    };
-                }
-                return Reflect.get(target, prop, receiver);
-            },
-        }) as DesktopNovelMasterRuntime;
-        return { runtime, counts };
-    }
-
     /** 第 flipAt 个检查点（1 起）起恒真。 */
     function bailAt(flipAt: number): () => boolean {
         let calls = 0;
@@ -326,9 +348,8 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const { runtime, counts } = probeRuntime(rt);
-        const r1 = await SessionPromptInputService.buildAdapter(
-            runtime,
+        const counts = { list: 0, workplace: 0, skills: 0 };
+        const r1 = await makeManager(rt, counts).build(
             { projectId, sessionId },
             undefined,
             { shouldBail: bailAt(1) },
@@ -341,9 +362,8 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const { runtime, counts } = probeRuntime(rt);
-        const r2 = await SessionPromptInputService.buildAdapter(
-            runtime,
+        const counts = { list: 0, workplace: 0, skills: 0 };
+        const r2 = await makeManager(rt, counts).build(
             { projectId, sessionId },
             undefined,
             { shouldBail: bailAt(2) },
@@ -361,9 +381,8 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const { runtime, counts } = probeRuntime(rt);
-        const r3 = await SessionPromptInputService.buildAdapter(
-            runtime,
+        const counts = { list: 0, workplace: 0, skills: 0 };
+        const r3 = await makeManager(rt, counts).build(
             { projectId, sessionId },
             undefined,
             // 八期给 listBySession 加了 checkpoint（分片级），shouldBail 的调用次数
@@ -384,9 +403,8 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const { runtime, counts } = probeRuntime(rt);
-        const r4 = await SessionPromptInputService.buildAdapter(
-            runtime,
+        const counts = { list: 0, workplace: 0, skills: 0 };
+        const r4 = await makeManager(rt, counts).build(
             { projectId, sessionId },
             undefined,
             // 同上：四段足迹全部出现过（list/workplace/skills 各 ≥1）才翻真，
@@ -423,7 +441,7 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
 
         // 预置两条 full 文件的规则快照（域/键字面量与 core 常量一致），不写
         // VFS 正文 → file_cache miss → 逐文件回填（read 走 (missing) 兜底）。
-        await rt.sessionKkv.set(
+        await createSessionKkvService(rt.conn).set(
             sessionId,
             "rule_snapshot",
             "canon",
@@ -435,50 +453,40 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
 
         // 数 vfs.read：shouldBail 在第一个文件回填后翻真，第二个文件的检查点
         // 上 assemble 抛 WorkplaceAssemblyAbortedError → build 必须转抛统一哨兵。
+        // vfs 探针挂管理器 deps（不再改写 runtime 对象）。
         let readCalls = 0;
-        const realVfs = rt.vfs.bind(rt);
-        const wrapped: typeof realVfs = () => {
-            const vfs = realVfs();
-            return new Proxy(vfs, {
-                get(target, prop, receiver) {
-                    if (prop === "read") {
-                        return async (path: string) => {
-                            readCalls += 1;
-                            return target.read(path);
-                        };
-                    }
-                    return Reflect.get(target, prop, receiver);
-                },
-            });
+        const base = DefaultAgentDefinition.build("wp-bail");
+        const definition = {
+            ...base,
+            prompts: { ...base.prompts, persist: [], dynamic: [], workplace: "【工作区】" },
         };
-        rt.vfs = wrapped;
-        try {
-            const base = DefaultAgentDefinition.build("wp-bail");
-            const definition = {
-                ...base,
-                prompts: { ...base.prompts, persist: [], dynamic: [], workplace: "【工作区】" },
-            };
-            const rw = await SessionPromptInputService.buildAdapter(rt, { projectId, sessionId }, definition, {
-                shouldBail: () => readCalls >= 1,
-            });
-            assert.ok(rw.ok && rw.value === null, "assemble 的文件粒度中止必须收成 null 哨兵（error-matrix-final R3）");
-            assert.equal(readCalls, 1, "第二个文件的 read 不该发生（文件粒度检查点）");
-        } finally {
-            rt.vfs = realVfs;
-        }
+        const rw = await makeManager(rt, undefined, (vfs) => new Proxy(vfs, {
+            get(target, prop, receiver) {
+                if (prop === "read") {
+                    return async (path: string) => {
+                        readCalls += 1;
+                        return target.read(path);
+                    };
+                }
+                return Reflect.get(target, prop, receiver);
+            },
+        })).build({ projectId, sessionId }, definition, {
+            shouldBail: () => readCalls >= 1,
+        });
+        assert.ok(rw.ok && rw.value === null, "assemble 的文件粒度中止必须收成 null 哨兵（error-matrix-final R3）");
+        assert.equal(readCalls, 1, "第二个文件的 read 不该发生（文件粒度检查点）");
     });
 
     it("判据恒假 / 不传 options ⇒ 行为零变化（弃权检查点不许误伤）", async () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const { runtime, counts } = probeRuntime(rt);
-        const bundleResult = await SessionPromptInputService.buildAdapter(
-            runtime,
+        const counts = { list: 0, workplace: 0, skills: 0 };
+        const bundleResult = await makeManager(rt, counts).build(
             { projectId, sessionId },
             undefined,
             { shouldBail: () => false },
-        )
+        );
         if (!bundleResult.ok) throw bundleResult.error;
         const bundle = bundleResult.value;
         assert.ok(bundle != null, "判据恒假时不得弃权（行为零变化）");
@@ -487,11 +495,8 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         assert.equal(bundle.ctx.messages.length, 1);
         assert.ok(counts.list >= 1 && counts.workplace >= 1 && counts.skills >= 1);
 
-        // 预览消费方（不传 options）：原签名调用零变化。
-        const previewResult = await SessionPromptInputService.buildAdapter(
-            runtime,
-            { projectId, sessionId },
-        );
+        // 预览消费方（不传 options）：同一条组装链的零变化口径。
+        const previewResult = await makeManager(rt).build({ projectId, sessionId });
         if (!previewResult.ok) throw previewResult.error;
         const previewBundle = previewResult.value;
         assert.ok(previewBundle != null, "不传 options 不得弃权");

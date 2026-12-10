@@ -74,10 +74,25 @@ function createHarness(options?: {
     const runAgentTurn = jest.fn(
         async (_runtime: unknown, _scope: unknown, _content: string) => undefined,
     );
+    // runRepo（R14 收口）替身：受理门禁恒放行、在途判定恒 false、持久层触达收桩。
+    const runRepo = {
+        canAcceptRun: jest.fn(() => true),
+        isRunActive: jest.fn(() => false),
+        acceptRun: jest.fn(),
+        markRunStarted: jest.fn(),
+        recordRunState: jest.fn(),
+        flushRunState: jest.fn(),
+        forgetRunState: jest.fn(),
+        hydrateRunStates: jest.fn(async () => []),
+        abortRun: jest.fn(),
+    };
     const manager = new SessionStreamUnitManager({
                 eventBus, abortRegistry, sessions, projects,
         notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
         runAgentTurn: runAgentTurn as never,
+        runRepo: runRepo as never,
+        // 消息读口（settle 后 tail 回源）：空尾读口，管线断言不消费消息面。
+        messages: {listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []}))} as never,
         settledGraceMs: options?.settledGraceMs,
         tokenEstimatorFactory: options?.tokenEstimatorFactory,
         // Step 2 水合分片的让步点注入同步 mock（fake timers 下无需真实定时器）

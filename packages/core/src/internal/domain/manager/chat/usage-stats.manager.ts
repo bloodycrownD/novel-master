@@ -4,7 +4,8 @@
  * 区间换算、桶稠密化、模型归并、会话工具调用缓存的读/现算/回填都在这层；
  * SQL 封装在 repo/chat/usage-stats（usage_stats.mapper 唯一消费方）。
  * 会话 KKV 直造仓储（「工厂 bind 直通等价」先例）：
- * get 处解包 `?.value ?? null`、set 直通，与 SessionKkvServiceFactory.create 逐字节等价。
+ * get 处解包 `?.value ?? null`、set 直通，与 createSessionKkvService 逐字节等价
+ * （session-kkv 存储出厂已撤公开桶，装配直调 internal 落点）。
  *
  * @module domain/manager/chat/usage-stats
  */
@@ -26,14 +27,25 @@ import type {
     UsageStatsBucket,
     UsageStatsFilter,
     UsageStatsModelRow,
+    UsageStatsQueryData,
+    UsageStatsQueryParams,
     UsageStatsRange,
     UsageStatsRequestPage,
     UsageStatsRequestPageQuery,
     UsageStatsRequestRow,
     UsageStatsSummary,
 } from "@/internal/domain/model/chat/usage-stats.js";
+import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
+import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
+import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
+import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
 
 const log = LogFactory.create("chat.usage-stats");
+
+/** 中断 → Outcome 四分支的短路形态（completed / failed 不在这里产生；manual-compaction.manager 同款）。 */
+function statsInterrupted(hit: Interrupt): Outcome<never> {
+    return hit.kind === "cancelled" ? {kind: "cancelled", reason: hit.reason} : {kind: "replaced"};
+}
 
 /** 解析 `YYYY-MM-DD` 为本地日期分量（拒绝溢出日期如 02-30；`label` 用于报错指认字段）。 */
 function parseDayLocalDate(dayLocalDate: string, label = "dayLocalDate"): Result<{ year: number; month: number; day: number }, AppError> {
@@ -55,6 +67,8 @@ function parseDayLocalDate(dayLocalDate: string, label = "dayLocalDate"): Result
 export class UsageStatsAggregator {
     private readonly repo: SqliteUsageStatsRepository;
     private readonly sessionKkv: SqliteSessionKkvRepository;
+    /** 域内自持的取消登记表（`stats:` 键只由 queryStats 登记与 cancelStats 中断，不跨域共享）。 */
+    private readonly registry = new AbortRegistry();
 
     constructor(conn: TdbcConnection) {
         this.repo = new SqliteUsageStatsRepository(conn);
@@ -280,6 +294,97 @@ export class UsageStatsAggregator {
             log.warn(`工具调用缓存回填失败（不影响本次读数）：${error instanceof Error ? error.message : String(error)}`);
         }
         return Result.ok({ last, visibleMessageCount, toolUseCount });
+    }
+
+    /**
+   * 六 kind 统计查询编排（desktop usage-stats handler 下沉，§二取消定案）：
+   * scope 创建、`ABORT_KEY.usageStats(runId)` 登记（`runId` 缺省只建 scope +
+   * deadline、不登记——原 RunScope 边界语义逐字）、range 区间校验（错误键与
+   * detail 文案原样）与每 kind 分支/检查点编排（分支入口 + 单条 SQL 完成后
+   * 一组检查点，单条 SQL 本身是不可中断窗口）。取消/替换沿 `Outcome` 出，
+   * 各读口的业务失败沿 `failed{error}`。
+   */
+    async queryStats(params: UsageStatsQueryParams): Promise<Outcome<UsageStatsQueryData>> {
+        const range = params.filter.range;
+        if (range != null) {
+            // 区间校验：格式 / 日历日溢出（02-30 等）/ fromDay ≤ toDay；错误键与 detail 文案原样（desktop usage-stats.ts 原 IPC 边界逐字）。
+            const re = /^(\d{4})-(\d{2})-(\d{2})$/;
+            for (const [name, day] of [["fromDay", range.fromDay], ["toDay", range.toDay]] as const) {
+                const m = re.exec(day);
+                if (m == null) return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: `${name} 须为 YYYY-MM-DD 格式：${day}` }) };
+                const y = Number(m[1]);
+                const mo = Number(m[2]);
+                const d = Number(m[3]);
+                const parsed = new Date(y, mo - 1, d);
+                if (parsed.getFullYear() !== y || parsed.getMonth() !== mo - 1 || parsed.getDate() !== d) {
+                    return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: `${name} 不是合法日期：${day}` }) };
+                }
+            }
+            if (range.fromDay > range.toDay) {
+                return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: `fromDay 不能晚于 toDay：${range.fromDay} > ${range.toDay}` }) };
+            }
+        }
+        const key = params.runId != null && params.runId !== "" ? ABORT_KEY.usageStats(params.runId) : null;
+        const abortScope = AbortScopeFactory.create(params.timeoutMs !== undefined ? { timeoutMs: params.timeoutMs } : {});
+        if (key != null) this.registry.register(key, abortScope);
+        try {
+            const entry = abortScope.checkpoint();
+            if (entry != null) return statsInterrupted(entry);
+            switch (params.kind) {
+                case "summary": {
+                    const summary = await this.getSummary(params.filter);
+                    const hit = abortScope.checkpoint();
+                    if (hit != null) return statsInterrupted(hit);
+                    return summary.ok ? { kind: "completed", value: summary.value } : { kind: "failed", error: summary.error };
+                }
+                case "daily": {
+                    const buckets = await this.getDailyBuckets(params.filter);
+                    const hit = abortScope.checkpoint();
+                    if (hit != null) return statsInterrupted(hit);
+                    return buckets.ok ? { kind: "completed", value: buckets.value } : { kind: "failed", error: buckets.error };
+                }
+                case "hourly": {
+                    const buckets = await this.getHourlyBuckets(params.dayLocalDate ?? "", params.filter);
+                    const hit = abortScope.checkpoint();
+                    if (hit != null) return statsInterrupted(hit);
+                    return buckets.ok ? { kind: "completed", value: buckets.value } : { kind: "failed", error: buckets.error };
+                }
+                case "modelBreakdown": {
+                    const rows = await this.getModelBreakdown(params.filter);
+                    const hit = abortScope.checkpoint();
+                    if (hit != null) return statsInterrupted(hit);
+                    return rows.ok ? { kind: "completed", value: rows.value } : { kind: "failed", error: rows.error };
+                }
+                case "models": {
+                    const models = await this.listModels();
+                    const hit = abortScope.checkpoint();
+                    if (hit != null) return statsInterrupted(hit);
+                    return { kind: "completed", value: models };
+                }
+                case "requests": {
+                    const page = await this.listRequestUsage(params.filter, { offset: params.offset ?? 0, limit: params.limit ?? 50 });
+                    const hit = abortScope.checkpoint();
+                    if (hit != null) return statsInterrupted(hit);
+                    return page.ok ? { kind: "completed", value: page.value } : { kind: "failed", error: page.error };
+                }
+                case "sessionDetail": {
+                    const detail = await this.getSessionUsageDetail(params.sessionId ?? "");
+                    const hit = abortScope.checkpoint();
+                    if (hit != null) return statsInterrupted(hit);
+                    return detail.ok ? { kind: "completed", value: detail.value } : { kind: "failed", error: detail.error };
+                }
+            }
+            // 穷尽性兜底：kind 联合全覆盖，到达即联合扩员未同步（编程错误形态，不入业务失败语义）。
+            return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: `unknown stats kind: ${String(params.kind)}` }) };
+        } finally {
+            if (key != null) this.registry.unregister(key, abortScope);
+            abortScope.dispose();
+        }
+    }
+
+    /** 取消在途统计查询（kind `stats`）：对未登记 runId 静默 no-op。 */
+    cancelStats(runId: string): void {
+        this.registry.abort(ABORT_KEY.usageStats(runId));
     }
 
     /**

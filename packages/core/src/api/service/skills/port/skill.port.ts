@@ -9,6 +9,8 @@
 import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
+import type { SkillZipPreview } from "@/api/model/skills/skill-zip-preview.js";
+import type { SkillImportOutcome, SkillDocBodyVariant } from "@/api/model/skills/skill-import-outcome.js";
 import type { SkillFileContent, SkillInfoChanges, SkillListScope, SkillListItem, SkillLocation, SkillMoveTarget, SkillWriteParams } from "@/internal/domain/model/skills/skill-service-types.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
@@ -16,6 +18,8 @@ import type { Outcome } from "@/api/common/errors/outcome.js";
 
 /** 数据类型统一自 model 转出（既有导入路径不变）。 */
 export type { SkillFileContent, SkillInfoChanges, SkillListScope, SkillListItem, SkillLocation, SkillMoveTarget, SkillWriteParams } from "@/internal/domain/model/skills/skill-service-types.js";
+export type { SkillZipPreview } from "@/api/model/skills/skill-zip-preview.js";
+export type { SkillImportOutcome, SkillDocBodyVariant } from "@/api/model/skills/skill-import-outcome.js";
 
 /**
  * 技能应用服务。
@@ -134,4 +138,26 @@ export interface SkillService {
    * （`SKILL_INVALID_NAME`）。源与目标同范围时为 no-op 成功。
    */
     moveSkill(from: SkillLocation, to: SkillMoveTarget): Promise<Result<void, AppError>>;
+
+    /**
+   * 技能 zip 预检（R2）：从导入 zip 字节中提取 SKILL.md 元数据（新建弹窗预填用）。
+   * 仅只读预览——不落盘、不校验技能名合法性；`SkillZipPreview.skillMd == null`
+   * 表示 zip 根缺少 SKILL.md（调用方 UI 拦截）。
+   */
+    previewSkillZip(bytes: Uint8Array): Promise<Result<SkillZipPreview, AppError>>;
+
+    /**
+   * 技能 zip 导入（R2 编排，核心一份）：域内查重 → 预检 → 保留名门（CR D-1）→
+   * 技能根 join 技能名 → zip 整目录落盘 → 表单值与 zip 元数据不一致时重写
+   * SKILL.md front matter（保留正文）。两端差异由参数承载：desktop 不传
+   * displayName、mobile 传展示名；project 域须带 projectId。
+   */
+    importSkillZip(p: { domain: SkillDomain; projectId?: string; bytes: Uint8Array; name: string; displayName?: string; description: string }): Promise<Result<SkillImportOutcome, AppError>>;
+
+    /**
+   * 新建技能文档（R2 编排，核心一份）：域内查重 → SKILL.md 模板落盘（展示名与
+   * 目录名不同才补 displayName 字段）。`bodyVariant` 缺省 desktop，mobile 传
+   * `'mobile'`——两端正文文案差异由参数承载，行为不变。
+   */
+    createSkillDoc(p: { domain: SkillDomain; projectId?: string; name: string; displayName?: string; description: string; bodyVariant?: SkillDocBodyVariant }): Promise<Result<SkillImportOutcome, AppError>>;
 }

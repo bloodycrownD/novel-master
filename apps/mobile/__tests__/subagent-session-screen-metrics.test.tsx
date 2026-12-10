@@ -162,9 +162,26 @@ function buildHarness(): {
     eventBus: SimpleEventBus;
 } {
     const eventBus = new SimpleEventBus();
+    // runRepo 假件（R14 run 单元服务收核心）：写通/中止成员记录器——缺失会让
+    // child-created 处理器的 appendWritethroughSnapshot 抛错打断 notifyChanged，屏不刷新。
+    const runRepo = {
+        canAcceptRun: jest.fn(() => true),
+        acceptRun: jest.fn(),
+        isRunActive: jest.fn(() => false),
+        hydrateRunStates: jest.fn(async () => ({interruptedRows: [], settledRows: []})),
+        markRunStarted: jest.fn(),
+        recordRunState: jest.fn(),
+        writeThroughRunState: jest.fn(),
+        flushRunState: jest.fn(),
+        settleRunState: jest.fn(),
+        forgetRunState: jest.fn(),
+        abortRun: jest.fn(async () => undefined),
+        writeSessionFinalRate: jest.fn(),
+    };
     const manager = new SessionStreamUnitManager({
                 eventBus,
         abortRegistry: {has: () => false, abort: jest.fn()},
+        runRepo: runRepo as never,
         sessions: {get: async () => ({id: CHILD_SESSION_ID, title: '子会话'})},
         projects: {get: async () => ({id: 'p1', name: '项目'})},
         messages: {

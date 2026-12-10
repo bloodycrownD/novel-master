@@ -1,8 +1,6 @@
 import type { AgentDefinition } from "@novel-master/core/model/agent";
 import type { DynamicPromptBlock, PersistPromptBlock as EditorPersistPromptBlock, PersistTextPromptBlock } from "@novel-master/core/model/prompt";
 import { AgentPromptLayout, DEFAULT_SKILLS_INDEX_PREFIX, DEFAULT_WORKPLACE_ASSISTANT_TEXT } from "@novel-master/core/model/prompt";
-import { AgentPromptLayoutValidate } from "@novel-master/core/common";
-import { ErrorMessage } from "@novel-master/core/common";
 import { SavedModelIdFormat } from "@novel-master/core/model/provider";
 import { coreT } from "../logic/core-i18n.js";
 import { AgentToolCatalog } from "./agent-tool-catalog.js";
@@ -329,7 +327,12 @@ export function formSnapshotJson(input: AgentEditorFormInput): string {
     });
 }
 
-export function buildAgentDefinitionFromForm(input: AgentEditorFormInput): { ok: true; definition: AgentDefinition } | { ok: false; message: string } {
+/** 布局校验通道（§一表 18 收核心后经 IPC 端点）：通过带 validated layout，失败带已本地化的用户文案。 */
+export type PromptLayoutValidation = { ok: true; layout: AgentPromptLayout } | { ok: false; message: string };
+export type PromptLayoutValidator = (layout: AgentPromptLayout) => Promise<PromptLayoutValidation>;
+
+// 布局校验随 §一表 18 收核心（AgentRegistryService.validatePromptLayout），经首参注入（renderer 传 validatePromptLayoutViaIpc 包装，测试直构核心 registry 服务取真校验器），不许桩校验器削弱布局断言。
+export async function buildAgentDefinitionFromForm(validatePromptLayout: PromptLayoutValidator, input: AgentEditorFormInput): Promise<{ ok: true; definition: AgentDefinition } | { ok: false; message: string }> {
     if (!input.name.trim()) {
         return { ok: false, message: coreT({key: "ui.agent.name_required"}) };
     }
@@ -344,13 +347,12 @@ export function buildAgentDefinitionFromForm(input: AgentEditorFormInput): { ok:
         return { ok: false, message: coreT({key: "ui.agent.prompt_block_min"}) };
     }
     const layout = layoutFromFormInput(input);
-    const validated = AgentPromptLayoutValidate.validate(layout);
+    const validated = await validatePromptLayout(layout);
     if (!validated.ok) {
-        // AppError 在 descriptor 模式下 message 是英文 desc；toast 给用户前在边界解析回中文。
-        const layoutError = ErrorMessage.userOf(validated.error);
-        return { ok: false, message: layoutError != null ? coreT(layoutError) : validated.error.message };
+        // 失败文案已在校验通道边界解析成用户可读 string（IPC 侧由 FormatIpcError 就地译出）。
+        return { ok: false, message: validated.message };
     }
-    const validatedLayout = validated.value;
+    const validatedLayout = validated.layout;
     const steps = Number(input.maxSteps);
     const tools = AgentToolCatalog.buildToolsPolicyFromSelection(input.toolsMode, input.toolsSelected);
     let modelPin: string | undefined;

@@ -1,14 +1,14 @@
 import {saveDocuments} from '@react-native-documents/picker';
-import {createLogExport} from '@/lib/service/storage/impl/log-export';
+import {LogExport} from '@/lib/service/storage/impl/log-export';
 import {DocumentIo} from '@/lib/repository/document-io/impl/document-io.repository';
 import {RnFileIo} from '@/lib/repository/file-io/impl/rn-file-io.repository';
 import {fs as mockFs, MOCK_DIRS} from '../test-utils/react-native-blob-util-mock';
 
 const LOG_DIR = `${MOCK_DIRS.DocumentDir}/logs`;
 
-// 字面量 deps 直调工厂：fileIoRepo/documentIoRepo 用真仓储件（两者都是无状态
+// 字面量 deps 直构类（§5.5 改类，断言语义不变）：fileIoRepo/documentIoRepo 用真仓储件（两者都是无状态
 // 函数包），平台库由 react-native-blob-util-mock 与本文件的 saveDocuments mock 兜住。
-const logExport = createLogExport({fileIoRepo: RnFileIo, documentIoRepo: DocumentIo});
+const logExport = new LogExport({fileIoRepo: RnFileIo, documentIoRepo: DocumentIo});
 
 interface FakeFile {
     readonly name: string;

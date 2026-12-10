@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import {  sessionApiPromptTokenCache  } from "../../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
-import {  PromptTokenUsage  } from "../../../src/api/service/tokenizer/impl/prompt-usage.service.js";
+import {  PromptTokenUsage  } from "../../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import {  ChatTokenEstimateMemo  } from "../../../src/internal/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 import {  TokenizerFamilyRegistry  } from "../../../src/internal/domain/manager/tokenizer/family-registry.manager.js";

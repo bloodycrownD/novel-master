@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import {  IntegrityRepairRegistry, IntegrityRepair, type IntegrityRepairOperation  } from "@/api/service/message-checkpoint/impl/integrity-repair.service.js";
+import {  IntegrityRepairRegistry, IntegrityRepair, type IntegrityRepairOperation  } from "@/internal/domain/manager/message-checkpoint/integrity-repair.manager.js";
 
 /** 拼一个可控行为的假操作，方便断言 detect/repair 是否被调用。 */
 function fakeOp(

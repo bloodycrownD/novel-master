@@ -88,11 +88,10 @@ jest.mock('../src/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
-import {createSessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
-import {createMessagesService} from '../src/lib/service/chat/impl/messages.service';
-import {createManualCompaction} from '../src/lib/service/chat/impl/manual-compaction.service';
-import {createChatConfigService} from '../src/lib/service/chat-config/impl/chat-config.service';
-import {AbortRegistryFactory} from '@novel-master/core/factory';
+import {SessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
+import {MessagesService} from '../src/lib/service/chat/impl/messages.service';
+import {ManualCompactionService} from '../src/lib/service/chat/impl/manual-compaction.service';
+import {ChatConfigService} from '../src/lib/service/chat-config/impl/chat-config.service';
 jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
 }));
@@ -206,12 +205,18 @@ function installFakeServices(): void {
     mockSessionsDeps.setComposerDraftJson = jest.fn(async () => ({ok: true as const, value: true}));
     mockStreamUnitManager.startRun = jest.fn(async () => ({ok: true}));
     mockStreamUnitManager.stop = jest.fn();
-    fakeServices('chatSessionsApi', createSessionsApi({sessions: mockSessionsDeps as never, state: {}, agentRegistry: {}, coreProviders: {}, providerModels: {}} as never));
-    fakeServices('chatMessages', createMessagesService({messages: {}, abortRegistry: AbortRegistryFactory.create(), manualCompaction: createManualCompaction({abortRegistry: AbortRegistryFactory.create(), compactionConditionEvaluator: {}, sessionKkv: {}, messages: {}} as never), coreMcp: {connectionManager: {connectUnconnected: async () => undefined}}, sessionStreamUnitManager: mockStreamUnitManager as never} as never));
-    fakeServices('chatConfig', createChatConfigService({preferences: {getLlmStreamEnabled: async () => ({ok: true as const, value: true})}, compactionConditions: {}, uiPref: {}} as never));
+    fakeServices('chatSessionsApi', new SessionsApi({sessions: mockSessionsDeps as never, state: {}, agentRegistry: {}, coreProviders: {}, providerModels: {}} as never));
+    // R21/R13 后 chatMessages 行 deps = messages/compactionRepo/manualCompaction/mcpConfigRepo/
+    // sessionStreamUnitManager（abortRegistry 随登记表收核心撤除）；工厂改类（§五 5.5）。
+    fakeServices('chatMessages', new MessagesService({messages: {}, compactionRepo: {cancelManualCompaction: () => undefined}, manualCompaction: new ManualCompactionService({compactionRepo: {runManualCompaction: async () => ({kind: 'completed', value: {ok: true}}), cancelManualCompaction: () => undefined}} as never), mcpConfigRepo: {connectUnconnected: async () => undefined}, sessionStreamUnitManager: mockStreamUnitManager as never} as never));
+    fakeServices('chatConfig', new ChatConfigService({preferences: {getLlmStreamEnabled: async () => ({ok: true as const, value: true})}, compactionConditionsRepo: {}, uiPref: {}} as never));
     fakeServices('projectComposerStatus', {forSession: jest.fn(async () => [])});
-    // 树内批注草稿改经登记表取件（Services.get('annotateDraft')，行体即同一静态单例）：槽给真单例。
-    fakeServices('annotateDraft', require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService);
+    // chat 槽（service-rules 新行）：真类 + 真 ChatRepository（核心 ChatParts/扫描单例是
+    // 纯零件，jest 可加载）；resolveSessionAgentMeta 的 agentRegistry 依赖按调用面给最小 stub。
+    fakeServices('chat', new (require('../src/lib/service/chat/impl/chat.service').DefaultChatService)({chatRepo: new (require('../src/lib/repository/chat/impl/chat.repository').ChatRepository)({agentRegistry: {resolveSessionAgentMeta: async () => ({ok: true as const, value: {source: 'none' as const, agentName: '', modelLabel: '', hasDedicatedModel: false, modelSource: 'agent-pin' as const}})} as never})}));
+    // 树内批注草稿改经登记表取件（Services.get('annotateDraft')）：impl 改类（§五 5.5），
+    // 槽给真类实例（annotateDraftRepo = 核心静态单例，registry 行同款装配）。
+    fakeServices('annotateDraft', new (require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService)({annotateDraftRepo: require('@novel-master/core/service/chat').annotateDraftService}));
 }
 
 const tokens = {
@@ -912,6 +917,7 @@ describe('ChatConversationPanel · 原生 dock 接线（Step 5）', () => {
             ChatComposerDraft.applyComposerStatusAttachmentsReplace({
                 sessionId: 's1',
                 attachments: [attachment],
+                annotateDraft: require('@novel-master/core/service/chat').annotateDraftService,
             });
             await flushPromises();
         });

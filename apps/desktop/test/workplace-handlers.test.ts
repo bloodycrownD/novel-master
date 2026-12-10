@@ -11,6 +11,9 @@ import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { Workplace } from "../src/main/ipc/handlers/workplace.js";
 import { ComposerAttachmentsSuggestForwarder } from "../src/main/ipc/forward-composer-attachments-suggest.js";
 import { IPC_CHANNELS } from "../shared/ipc-types.js";
+// session kkv 读写口随 service-rules 裁决②撤出 runtime 契约：按「测试一律直调
+// 装配落点」的口径经 conn 现造（形态对齐 compaction-handler.test.ts）。
+import { createSessionKkvService } from "../../../packages/core/dist/internal/domain/repo/session-kkv/create-session-kkv-service.js";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
@@ -68,9 +71,10 @@ describe("workplace ipc handlers", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
+        const sessionKkv = createSessionKkvService(rt.conn);
         // file_cache 键形 = `full:{绝对路径}`（变更点 35）
         const workplaceRoot = `/projects/${projectId}/sessions/${sessionId}/workplace`;
-        await rt.sessionKkv.set(
+        await sessionKkv.set(
             sessionId,
             "file_cache",
             `full:${workplaceRoot}/stale.md`,
@@ -93,9 +97,9 @@ describe("workplace ipc handlers", () => {
         });
 
         assert.equal(result.ok, true);
-        const canon = await rt.sessionKkv.get(sessionId, "rule_snapshot", "canon");
+        const canon = await sessionKkv.get(sessionId, "rule_snapshot", "canon");
         assert.ok(canon != null && canon !== "");
-        assert.deepEqual(await rt.sessionKkv.listKeys(sessionId, "file_cache"), []);
+        assert.deepEqual(await sessionKkv.listKeys(sessionId, "file_cache"), []);
         assert.equal(
             sent.filter((s) => s.channel === IPC_CHANNELS.COMPOSER_ATTACHMENTS_SUGGEST)
                 .length,
@@ -109,8 +113,9 @@ describe("workplace ipc handlers", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
+        const sessionKkv = createSessionKkvService(rt.conn);
         const workplaceRoot = `/projects/${projectId}/sessions/${sessionId}/workplace`;
-        await rt.sessionKkv.set(
+        await sessionKkv.set(
             sessionId,
             "file_cache",
             `full:${workplaceRoot}/note.md`,
@@ -124,9 +129,9 @@ describe("workplace ipc handlers", () => {
         });
 
         assert.equal(result.ok, true);
-        const canon = await rt.sessionKkv.get(sessionId, "rule_snapshot", "canon");
+        const canon = await sessionKkv.get(sessionId, "rule_snapshot", "canon");
         assert.ok(canon != null && canon !== "");
-        assert.deepEqual(await rt.sessionKkv.listKeys(sessionId, "file_cache"), []);
+        assert.deepEqual(await sessionKkv.listKeys(sessionId, "file_cache"), []);
     });
 
     it("规则快照刷新只在精确等于会话工作区根时触发：会话根（非 workplace 根）不刷新", async () => {
@@ -136,15 +141,16 @@ describe("workplace ipc handlers", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
+        const sessionKkv = createSessionKkvService(rt.conn);
         const sessionRoot = `/projects/${projectId}/sessions/${sessionId}`;
-        const before = await rt.sessionKkv.get(sessionId, "rule_snapshot", "canon");
+        const before = await sessionKkv.get(sessionId, "rule_snapshot", "canon");
         const result = await Workplace.setDirRule({
             rootPath: sessionRoot,
             dirPath: `${sessionRoot}/workplace`,
             ruleEnabled: true,
         });
         assert.equal(result.ok, true);
-        const after = await rt.sessionKkv.get(sessionId, "rule_snapshot", "canon");
+        const after = await sessionKkv.get(sessionId, "rule_snapshot", "canon");
         assert.equal(after, before, "rootPath=会话根不得刷新规则快照");
     });
 
@@ -152,15 +158,16 @@ describe("workplace ipc handlers", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
+        const sessionKkv = createSessionKkvService(rt.conn);
         const sessionMetaRoot = `/projects/${projectId}/sessions/${sessionId}/meta`;
-        const before = await rt.sessionKkv.get(sessionId, "rule_snapshot", "canon");
+        const before = await sessionKkv.get(sessionId, "rule_snapshot", "canon");
         const result = await Workplace.setDirRule({
             rootPath: sessionMetaRoot,
             dirPath: `${sessionMetaRoot}`,
             ruleEnabled: true,
         });
         assert.equal(result.ok, true);
-        const after = await rt.sessionKkv.get(sessionId, "rule_snapshot", "canon");
+        const after = await sessionKkv.get(sessionId, "rule_snapshot", "canon");
         assert.equal(after, before, "rootPath=会话元数据根不得刷新规则快照");
     });
 

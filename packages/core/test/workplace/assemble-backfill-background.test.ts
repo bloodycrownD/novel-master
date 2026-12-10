@@ -26,7 +26,7 @@ import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-sn
 import { Hash } from "@/api/common/hash.js";
 import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
-import {  SessionKkvServiceFactory  } from "../../src/api/factory/session-kkv/create-session-kkv-service.js";
+import { createSessionKkvService } from "../../src/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
 import {  WorkplaceServiceFactory  } from "../../src/api/factory/workplace/create-workplace-service.js";
 import {  WorkplaceDisplayAssembler  } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -111,7 +111,7 @@ describe("workplace 冷 miss 回填后台化", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const inner = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const inner = createSessionKkvService(ctx.conn);
         const gated = gatedKkv(inner);
         const vfs = ctx.sessionVfs(project.id, session.id);
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
@@ -146,7 +146,7 @@ describe("workplace 冷 miss 回填后台化", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const sk = createSessionKkvService(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await vfs.write(`${root}/fill.md`, "后台回填正文XYZ");
@@ -170,7 +170,7 @@ describe("workplace 冷 miss 回填后台化", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const sk = createSessionKkvService(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
         const body = `同内容不回填-${testIsolationSuffix()}`;
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;

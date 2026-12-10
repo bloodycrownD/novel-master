@@ -15,6 +15,9 @@ jest.mock('@/lib/logic/chat/composer-draft', () => ({
 
 import {ProjectComposerStatusService} from '@/lib/service/projects/impl/project-composer-status.service'
 
+// 真服务实例包 core 单例（annotateDraftRepo 行的包装对象与生产装配同源）。
+const service = new ProjectComposerStatusService({annotateDraftRepo: annotateDraftService});
+
 describe('composer status after kkv clear (T-CR5)', () => {
     beforeEach(() => {
         mockReplace.mockClear();
@@ -22,13 +25,14 @@ describe('composer status after kkv clear (T-CR5)', () => {
     });
 
     it('Undo/手动：refreshComposerStatusAfterSessionKkvCleared 以空 attachments 替换', async () => {
-        await ProjectComposerStatusService.refreshAfterSessionKkvCleared({
+        await service.refreshAfterSessionKkvCleared({
             projectId: 'p',
             sessionId: 's1',
         });
         expect(mockReplace).toHaveBeenCalledWith({
             sessionId: 's1',
             attachments: [],
+            annotateDraft: annotateDraftService,
         });
     });
 
@@ -39,7 +43,7 @@ describe('composer status after kkv clear (T-CR5)', () => {
             originalText: 'k',
             userAnnotation: '批注',
         });
-        await ProjectComposerStatusService.refreshAfterFloorOrCompaction({
+        await service.refreshAfterFloorOrCompaction({
             projectId: 'p',
             sessionId: 's1',
         });
@@ -55,6 +59,7 @@ describe('composer status after kkv clear (T-CR5)', () => {
                     action: 'annotate',
                 },
             ],
+            annotateDraft: annotateDraftService,
         });
     });
 });

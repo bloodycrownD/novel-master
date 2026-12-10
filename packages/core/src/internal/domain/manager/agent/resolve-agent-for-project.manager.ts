@@ -35,7 +35,7 @@ export const AgentProjectResolver = {
    * @breaking `sessionId` 必填，
    * 所有调用点（core 内 `run-agent-turn.ts` + apps 多处）需同步透传。
    */
-    async resolve(deps: AgentRunDeps, projectId: string, sessionId: string): Promise<Result<ResolvedAgentForProject, AppError>> {
+    async resolve(deps: Pick<AgentRunDeps, "sessions" | "agentRegistry">, projectId: string, sessionId: string): Promise<Result<ResolvedAgentForProject, AppError>> {
         // 会话独立持有 agentId，去 registry 取 definition（两层解析）。
         const sessionConfig = await deps.sessions.getSessionAgentConfig(sessionId);
         if (!sessionConfig.ok) return Result.err(sessionConfig.error);

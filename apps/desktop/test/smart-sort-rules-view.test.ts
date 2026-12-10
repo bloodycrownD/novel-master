@@ -72,7 +72,9 @@ describe("SmartSortRuleEditorView 高亮切分单源（dtcli/G-1）", () => {
             source,
             /import \{ PatternInput, SmartSortHighlight \} from "@shared\/logic\/smart-sort";/,
         );
-        // shared 薄层确实再导出 core 零件单源（服务单例 SmartSortParts 仍在：compile/validateDraft）
+        // shared 薄层转出服务单例（SmartSortParts 仍在：compile/validateDraft）；
+        // 展示件已撤出核心包（service-rules §一表 24-25/边界①），转出本端本地拷贝
+        // （语义漂移由 smart-sort-pattern-input-golden / smart-sort-highlight-golden 金样锁定）。
         const shared = readFileSync(sharedLogicSmartSortPath, "utf8");
         assert.match(
             shared,
@@ -80,7 +82,11 @@ describe("SmartSortRuleEditorView 高亮切分单源（dtcli/G-1）", () => {
         );
         assert.match(
             shared,
-            /export \{ SmartSortPattern, SmartSortHighlight, PatternInput \} from "@novel-master\/core\/common";/,
+            /export \{ PatternInput \} from "\.\/smart-sort\/parse-pattern-input\.js";/,
+        );
+        assert.match(
+            shared,
+            /export \{ SmartSortHighlight \} from "\.\/smart-sort\/split-smart-sort-highlight-segments\.js";/,
         );
     });
 });

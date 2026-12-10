@@ -176,7 +176,7 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
                         }
                     : {}),
             });
-            ChatComposerDraft.refreshComposerAnnotateChips(sessionId);
+            ChatComposerDraft.refreshComposerAnnotateChips(sessionId, Services.get('annotateDraft'));
             setPendingRenderRange(null);
         },
         [annotateEnabled, sessionId, path, pendingOriginalText, pendingRenderRange],
@@ -203,7 +203,7 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
             return;
         }
         Services.get('annotateDraft').remove(sessionId, detailDraft.id);
-        ChatComposerDraft.refreshComposerAnnotateChips(sessionId);
+        ChatComposerDraft.refreshComposerAnnotateChips(sessionId, Services.get('annotateDraft'));
         setDetailVisible(false);
         setDetailDraft(null);
     }, [sessionId, detailDraft]);
@@ -223,7 +223,7 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
                 return;
             }
             Services.get('annotateDraft').update(sessionId, editingDraft.id, {userAnnotation});
-            ChatComposerDraft.refreshComposerAnnotateChips(sessionId);
+            ChatComposerDraft.refreshComposerAnnotateChips(sessionId, Services.get('annotateDraft'));
             setEditingDraft(null);
         },
         [sessionId, editingDraft],

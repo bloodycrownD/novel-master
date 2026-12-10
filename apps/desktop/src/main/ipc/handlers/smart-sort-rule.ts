@@ -23,9 +23,6 @@ import type {
     SmartSortRuleYamlImportResult,
 } from "../../../../shared/ipc-types.js";
 import { BrowserWindow } from "electron";
-import { SerializationParseText, SerializationStringifyText } from "@novel-master/core/common";
-import { Errors } from "@novel-master/core/common";
-import { SmartSortPattern } from "@novel-master/core/common";
 import { type AppError, Result } from "@novel-master/core/common";
 import { coreT } from "../../../../shared/logic/core-i18n.js";
 import { FormatIpcError } from "../format-ipc-error.js";
@@ -153,14 +150,18 @@ export const SmartSortRule = {
     },
 
     /**
-   * 正则匹配测试（fix ②：替代旧排序预览）：直调 core 纯函数，不走 runtime。
-   * tuple 在 core 侧是 MessageLike（fixed 档为 label descriptor）；DTO 契约是
-   * string，翻译发生在 IPC 边界（main 侧 coreT），renderer 直接渲染。非法正则
-   * 是合法测试结局：data 内联 ok:false + error，不升格为 IPC 错误。
+   * 正则匹配测试（fix ②：替代旧排序预览）：一行转调 `rt.smartSortRule.matchPattern`
+   * （core 服务成员，service-rules §二 R5）。tuple 在 core 侧是 MessageLike（fixed
+   * 档为 label descriptor）；DTO 契约是 string，翻译发生在 IPC 边界（main 侧
+   * coreT），renderer 直接渲染。非法正则是合法测试结局：data 内联 ok:false +
+   * error，不升格为 IPC 错误。
    */
     async match(req: SmartSortRuleMatchRequest): Promise<IpcResult<SmartSortRuleMatchResultDto>> {
         return IpcResults.from(async (): Promise<Result<SmartSortRuleMatchResultDto, AppError>> => {
-            const result = SmartSortPattern.match(req.pattern, req.flags, req.text, req.captureKind ?? "smart");
+            const built = await DesktopRuntimeSingleton.get();
+            // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
+            if (!built.ok) return Result.err(built.error);
+            const result = built.value.smartSortRule.matchPattern({ pattern: req.pattern, flags: req.flags, text: req.text, captureKind: req.captureKind ?? "smart" });
             if (!result.ok) return Result.ok({ ok: false as const, error: result.error });
             return Result.ok({
                 ok: true as const,
@@ -175,10 +176,10 @@ export const SmartSortRule = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            // 原 exportSmartSortRuleYamlWithDialog 内联：导出规则 → yaml → 保存框（导入为替换式，确认在 renderer 前置）。
-            const doc = await rt.smartSortRule.exportRules();
-            const yaml = SerializationStringifyText.stringify(doc, "yaml");
-            return Result.ok(await YamlShared.exportWithDialog(yaml, EXPORT_FILE_NAME, BrowserWindow.getFocusedWindow()));
+            // YAML 串接（bundle → yaml）已收进核心 exportYaml（§二 R5）；保存框是平台壳，留在 handler（导入为替换式，确认在 renderer 前置）。
+            const yamlResult = await rt.smartSortRule.exportYaml();
+            if (!yamlResult.ok) return Result.err(yamlResult.error);
+            return Result.ok(await YamlShared.exportWithDialog(yamlResult.value, EXPORT_FILE_NAME, BrowserWindow.getFocusedWindow()));
         });
     },
 
@@ -187,20 +188,15 @@ export const SmartSortRule = {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
-            // 原 importSmartSortRuleYamlWithDialog 内联：service.importRules 内部走
-            // core 单源 decode（含 zod 校验）。
+            // parse→importRules→错误归一已串进核心 importYaml（§二 R5；存储/事务类
+            // 故障原样透传、其余套「YAML 无效」前缀——判据在 core
+            // Errors.normalizeSmartSortImport，红线 R8 文案不变）。
             // nm-style: keep-local — 具名回调是 importYamlWithDialog 多行实参拆 VARDECL 的唯一出路；内联回调用点会让 consume 回调与窗口实参跨行（check-signatures ARGS），规则互斥（同 llm-sse-transport 先例）。
-            // nm-style: keep-closure — 体仅约 10 行、单调用点，同款 consume 契约要求 yaml 末参回调形态，提升后 wrapper 不可免，收益为负。
+            // nm-style: keep-closure — consume 契约要求 yaml 末参回调形态，服务转调经该回调适配，提升后 wrapper 不可免，收益为负。
             const importRulesFromYaml = async (yaml: string) => {
-                try {
-                    // ⚠️ 既有口径：返回值未检查（known-failure 也只当成功）——本轮只改通道形状，不动语义。
-                    await built.value.smartSortRule.importRules(SerializationParseText.parse(yaml, "yaml"));
-                    return Result.ok(undefined);
-                } catch (error) {
-                    // 存储/事务类故障原样上抛、其余套「YAML 无效」前缀——判据与前缀都在
-                    // core 的 Errors.normalizeSmartSortImport 里（mobile 侧调同一个函数）。
-                    return Result.err(Errors.normalizeSmartSortImport(error));
-                }
+                const outcome = await built.value.smartSortRule.importYaml(yaml);
+                if (!outcome.ok) return Result.err(outcome.error);
+                return Result.ok(undefined);
             };
             const win = BrowserWindow.getFocusedWindow();
             const imported = await YamlShared.importWithDialog(importRulesFromYaml, win);

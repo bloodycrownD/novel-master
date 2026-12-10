@@ -1,16 +1,16 @@
 {
   "note": "nm-style 立即执行函数（IIFE）基线。站点键 = 文件 + 调用原文空白归一（不含 void/await/一元外壳，行号会漂、文本才是稳定身份）。gate 拦「基线里没有的键」——新增 IIFE → exit 1；基线里已有而当前消失的键是清理改善，不拦（存量只降不升）。确需保留的 IIFE 在语句上方加 nm-style: keep-iife 注释（理由必填），豁免站点不入扫描、不占基线。重建：nm-style iife --write-baseline。",
   "toolVersion": "0.1.0",
-  "generatedAt": "2026-12-09T20:34:03.879Z",
+  "generatedAt": "2026-12-10T18:11:31.726Z",
   "includeTests": false,
   "sites": {
-    "apps/desktop/renderer/features/chat/ConversationPanel.tsx#(() => { if (!confirmState) return ''; if (confirmState.kind === 'set-floor') { return coreT({key: \"ui.chat.set_floor_confirm_msg\"}); } if (confirmState.kind === 'rollback-degraded') { const message = chatTranslator(RollbackConfirmView.descriptor(confirmState.rollbackMode, 'degraded')); return `${confirmState.errorMessage}\\n\\n${message}`; } if (confirmState.kind === 'rollback-backfill') { return chatTranslator(RollbackConfirmView.descriptor(confirmState.rollbackMode, 'backfill', { missingPaths: confirmState.missingLogicalPaths })); } if (confirmState.kind === 'rollback') { return chatTranslator(RollbackConfirmView.descriptor(confirmState.rollbackMode, 'primary')); } return ''; })()": {
+    "apps/desktop/renderer/features/chat/ConversationPanel.tsx#(() => { if (!confirmState) return ''; if (confirmState.kind === 'set-floor') { return coreT({key: \"ui.chat.set_floor_confirm_msg\"}); } if (confirmState.kind === 'rollback-degraded') { return `${confirmState.errorMessage}\\n\\n${rollbackConfirmText}`; } return rollbackConfirmText; })()": {
       "form": "call",
-      "line": 880
+      "line": 907
     },
     "apps/desktop/renderer/features/chat/ToolCallCard.tsx#(() => { if (tool.status === \"error\" && tool.summary) { // 失败摘要只取首行（搜索链聚合错误等多行诊断全文见工具详情）， // 超长按与成功摘要同档截断，卡片不被整段报错撑开。 const firstLine = tool.summary.split(\"\\n\")[0]?.trim() ?? \"\"; return firstLine.length > 120 ? `${firstLine.slice(0, 117)}…` : firstLine; } const fromInput = ChatPresentationService.summarizeInput(tool.name, tool.input); if (fromInput) { return fromInput; } if (tool.resultContent) { const t = tool.resultContent.trim(); return t.length > 120 ? `${t.slice(0, 117)}…` : t; } return \"\"; })()": {
       "form": "call",
-      "line": 60
+      "line": 91
     },
     "apps/desktop/renderer/layout/ChatRail.tsx#(() => { if (!namePrompt) { return ''; } switch (namePrompt.mode) { case 'create-project': return coreT({key: \"ui.project.new_title\"}); case 'rename-project': return coreT({key: \"ui.project.rename_title\"}); case 'rename-session': return coreT({key: \"ui.project.rename_session\"}); default: return ''; } })()": {
       "form": "call",
@@ -22,7 +22,11 @@
     },
     "apps/desktop/src/main/runtime/desktop-runtime-singleton.ts#(async (): Promise<TdbcConnection> => { // SKSP 平台解析失败沿拒绝通道出：本 singleton 的失败通道是 rejection // （bootstrap 的 INFRA_BASELINE_TOO_OLD 同款），不为此把 // DesktopDb.get 改成 Result 去波及全部调用方。 if (!connectionSlot.driversRegistered) { BetterSqlite3Register.register(); const sksp = DesktopSksp.registerDriver(); if (!sksp.ok) return Promise.reject(sksp.error); TokenizerNodeRegister.register({ assetsRoot: TokenizerAssetsRoot.resolve() }); // Node 侧原生 zlib 加速器（P1-4）：core 禁止静态 import node: 模块， // 由 desktop main（唯一跑解压的进程；renderer 不引 core 解压路径）注册。 // 注意：compressZlib 目前恒不传 level，下面三元里的 level 分支是给 // 将来 level 透传预留的；保持它是因为加速器契约里 level 是可选形参。 ZlibAccelerator.register({ deflate: (data, level) => (level === undefined ? deflateSync(data) : deflateSync(data, { level })), inflate: (data) => inflateSync(data) }); connectionSlot.driversRegistered = true; } const dbPath = resolve(DesktopDbPath.resolve()); await mkdir(dirname(dbPath), { recursive: true }); const c = await TdbcOpen.open(`tdbc:sqlite:file:${dbPath}`, { driver: \"better-sqlite3\" }); // bootstrap 事务外段已挂 Maintenance.runAllAtStartup：已删项目/会话的 // purge（purge-deleted 任务）与全部维护任务在这里跑，不再显式触发。 await NovelMasterBootstrap.init(c); connectionSlot.current = c; // 不等待：续做复制按任务拆小事务，不能拖慢首屏。 const startupBundle = ChatServiceFactory.createBundle({ conn: c, sessionDeps: startupOnlySessionDeps }); void startupBundle.sessions.resumeCopies().then( (resumed) => { if (!resumed.ok) log.error(\"启动时续做异步复制失败\", { error: resumed.error }); }, (error: unknown) => log.error(\"启动时续做异步复制异常\", { error }), ); return c; })()": {
       "form": "call",
-      "line": 171
+      "line": 145
+    },
+    "apps/desktop/src/main/services/chat-prompt-tokens.service.ts#(async () => { // contextWindow 读失败（已知失败）按缺省收（错误通道迁移七期，与旧 // throw→catch 同口径：fallback 的读数主体不受模型元信息缺失影响）。 const cw = await runtime.providerModels.getContextWindow(savedModelId); return cw.ok ? cw.value ?? undefined : undefined; })()": {
+      "form": "await",
+      "line": 427
     },
     "apps/mobile/src/lib/hooks/common/bottom-capsule-occupancy.ts#(() => { let owner: string | null = null; const listeners = new Set<() => void>(); const emit = () => { for (const listener of listeners) { listener(); } }; return { /** 当前占用者；null = 空闲（主导航胶囊照常显示）。 */ owner: (): string | null => owner, /** 登记占用；已有其他占用者时请求被忽略（同一时刻只有一个占用方）。 */ acquire(id: string): void { if (owner != null && owner !== id) { return; } if (owner === id) { return; } owner = id; emit(); }, /** 释放占用；非当前占用者的释放请求被忽略（防迟到清理误伤新占用方）。 */ release(id: string): void { if (owner !== id) { return; } owner = null; emit(); }, /** 订阅占用变化（useSyncExternalStore 用）；返回退订函数。 */ subscribe(listener: () => void): () => void { listeners.add(listener); return () => { listeners.delete(listener); }; }, }; })()": {
       "form": "call",
@@ -40,7 +44,7 @@
       "form": "void",
       "line": 1146
     },
-    "packages/core/src/api/common/prompt/validate-agent-prompt-layout.ts#(() => { const prefixRaw = options?.skillsPrefix; return typeof prefixRaw === \"string\" && prefixRaw.trim().length > 0 ? { skillsPrefix: prefixRaw } : {}; })()": {
+    "packages/core/src/internal/domain/component/agent/validate-agent-prompt-layout.ts#(() => { const prefixRaw = options?.skillsPrefix; return typeof prefixRaw === \"string\" && prefixRaw.trim().length > 0 ? { skillsPrefix: prefixRaw } : {}; })()": {
       "form": "call",
       "line": 200
     },

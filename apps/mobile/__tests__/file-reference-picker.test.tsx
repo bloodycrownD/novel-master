@@ -3,7 +3,11 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {WorkplaceListRow} from '@novel-master/core/model/workplace';
 import {FileReferencePicker, PickerRows} from '@/components/vfs/FileReferencePicker';
-import {composerAtPath} from '@novel-master/core/common';
+// composerAtPath 已随 service-rules §一表 6 收进 internal，tokensFromPickerSelection
+// 成员由 ChatParts 吸收（逐字转调）：改经核心 chat 服务单例直测（chat-link-nav.test 同款）。
+import {ChatParts} from '@novel-master/core/service/chat';
+import {DefaultChatService} from '@/lib/service/chat/impl/chat.service';
+import {ChatRepository} from '@/lib/repository/chat/impl/chat.repository';
 import {fakeServices} from '../test-utils/fake-services';
 
 const mockBuildListRows = jest.fn(async () => ({
@@ -73,6 +77,9 @@ fakeServices('files', {
         buildListRows: (...args: unknown[]) => mockBuildListRows(...args),
     }),
 });
+// chat 槽走真链路替身（chat 服务行 → chatRepo → core ChatParts 纯包装）：确认产出的
+// @token 断言走真组装逻辑（token 行为本身由上方 ChatParts 直测用例锁）。
+fakeServices('chat', new DefaultChatService({chatRepo: new ChatRepository({agentRegistry: {}})}));
 
 // at-ref 的工作区根是会话子树绝对路径（统一路径模型），fixture 行路径同口径。
 const ROOT = '/projects/p1/sessions/s1/workplace';
@@ -120,7 +127,7 @@ describe('listPickerChildRows / atPathTokensFromPickerSelection', () => {
     });
 
     it('目录多选 + 文件多选同确认产出 @path token', () => {
-        const tokens = composerAtPath.tokensFromPickerSelection(
+        const tokens = ChatParts.tokensFromPickerSelection(
             [`${ROOT}/notes`, ROOT],
             [`${ROOT}/a.md`, `${ROOT}/notes/b.md`],
         );

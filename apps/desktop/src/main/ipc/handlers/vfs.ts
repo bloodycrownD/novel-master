@@ -27,12 +27,10 @@ import type {
     VfsZipBytesImportRequest,
     VfsZipRequest,
 } from "../../../../shared/ipc-types.js";
-import { userVfsUnifiedToolTurnFlag } from "@novel-master/core/common";
 import { AppError, AppErrorOps, Result } from "@novel-master/core/common";
 import { Path, assert } from "@novel-master/core/common";
-
-import { VfsZipArchive, VfsZipPath } from "@novel-master/core/common";
-import { VfsParts, type BatchApplyReport, type BatchIngestRawEntry, type BatchIngestWriter, type VfsService } from "@novel-master/core/service/vfs";
+import { VfsParts, type BatchApplyReport, type BatchIngestRawEntry, type BatchIngestWriter } from "@novel-master/core/service/vfs";
+import { WorkplaceOpsService } from "@novel-master/core/service/workplace";
 import { VfsRoots } from "@novel-master/core/model/vfs";
 import { BrowserWindow, dialog } from "electron";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
@@ -42,7 +40,6 @@ import type { DesktopNovelMasterRuntime } from "../../runtime/desktop-runtime-si
 import { UserVfsTurnExecuteService } from "../../services/user-vfs-turn-execute.service.js";
 import { VfsBatchService } from "../../services/vfs-batch.service.js";
 import { VfsCharacterCardService } from "../../services/vfs-character-card.service.js";
-import { VfsZipService } from "../../services/vfs-zip.service.js";
 import { WorkspaceMutatedForwarder } from "../forward-workspace-mutated.js";
 import { FormatIpcError } from "../format-ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
@@ -94,26 +91,25 @@ function focusedWindow(): BrowserWindow | undefined {
     return BrowserWindow.getFocusedWindow() ?? undefined;
 }
 
+/**
+   * 弹框选 zip 并读字节（zip 导入首段 + 技能新建预检用）；用户取消返回 `Result.ok(null)`。
+   * R3 后 pick 不再做归档魔数预检：导入链的断言由核心 `importZipArchive`（按
+   * assertDepth）承载，技能预检由 skills 域解析链承载——与 mobile pick 同款定案。
+   */
+async function pickZipBytesWithDialog(parentWindow?: BrowserWindow | null): Promise<Result<Uint8Array | null, AppError>> {
+    const win = parentWindow ?? undefined;
+    const openDialogOptions: Electron.OpenDialogOptions = { filters: [{ name: "ZIP Archive", extensions: ["zip"] }], properties: ["openFile"] };
+    const result = win ? await dialog.showOpenDialog(win, openDialogOptions) : await dialog.showOpenDialog(openDialogOptions);
+    if (result.canceled || result.filePaths.length === 0) {
+        return Result.ok(null);
+    }
+    return Result.ok(new Uint8Array(await readFile(result.filePaths[0]!)));
+}
+
 /** VFS 变更成功后通知 renderer 刷新 Explorer（消费方 ①）：载荷为受影响目录集合。 */
 function pushWorkspaceMutated(changedDirs: readonly string[]): void {
     WorkspaceMutatedForwarder.notify({ changedDirs });
 }
-
-/**
-   * rename 前探测旧路径条目类型：目录重命名后要同步迁移 workplace 规则，
-   * 而规则迁移与否取决于旧路径是目录还是文件，必须在 rename 真正执行前判定
-   * （执行后旧路径条目已消失，parent list 里查不到）。
-   */
-async function findEntryKindBeforeRename(vfs: VfsService, oldPath: string): Promise<Result<"directory" | "file" | undefined, AppError>> {
-    const parentDir = Path.dirname(oldPath);
-    // 已知失败沿 Result 上行（错误通道迁移四期），调用方 Vfs.rename 转码。
-    if (!parentDir.ok) return Result.err(parentDir.error);
-    const siblings = await vfs.list(parentDir.value);
-    // 已知失败沿 Result 上行（错误通道迁移四期），调用方 Vfs.rename 转码。
-    if (!siblings.ok) return Result.err(siblings.error);
-    return Result.ok(siblings.value.find((e) => e.path === oldPath)?.kind);
-}
-
 
 type IngestOptions = {
     targetDir: string;
@@ -201,7 +197,8 @@ async function ingestBatch(rt: DesktopNovelMasterRuntime, options: IngestOptions
     let report: BatchApplyReport;
 
     const session = VfsRoots.sessionContextOfPath(targetDir);
-    if (session != null && userVfsUnifiedToolTurnFlag.isEnabled()) {
+    // 统一 tool turn 旗标经核心服务成员读（§一表 31：旗标单例只经该服务触达）。
+    if (session != null && rt.userVfsTurn.isUnifiedToolTurnEnabled()) {
         const vfs = rt.vfs();
         // BatchIngestWriter 适配器（core port，`domain/vfs/ports/vfs-io.port.ts`）：
         // writer 端口已知失败沿 `Result.err` 回传，由 `applyBatchIngestWithWriter` 逐项聚合进
@@ -267,7 +264,8 @@ export const Vfs = {
             const rt = built.value;
             const vfs = rt.vfs();
 
-            const session = userVfsUnifiedToolTurnFlag.isEnabled() ? VfsRoots.sessionContextOfPath(req.path) : null;
+            // 统一 tool turn 旗标经核心服务成员读（§一表 31：旗标单例只经该服务触达）。
+            const session = rt.userVfsTurn.isUnifiedToolTurnEnabled() ? VfsRoots.sessionContextOfPath(req.path) : null;
             if (session != null) {
                 const baselineRes = await VfsParts.readUserVfsSaveBaseline(vfs, req.path);
                 if (!baselineRes.ok) return IpcResults.err(FormatIpcError.format(baselineRes.error));
@@ -300,7 +298,8 @@ export const Vfs = {
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
 
-            const session = userVfsUnifiedToolTurnFlag.isEnabled() ? VfsRoots.sessionContextOfPath(req.path) : null;
+            // 统一 tool turn 旗标经核心服务成员读（§一表 31：旗标单例只经该服务触达）。
+            const session = rt.userVfsTurn.isUnifiedToolTurnEnabled() ? VfsRoots.sessionContextOfPath(req.path) : null;
             if (session != null) {
                 const exec = await UserVfsTurnExecuteService.executeSessionOp(session.sessionId, () => rt.userVfsTurn.mkdir(session.sessionId, req.path));
                 if (!exec.ok) return IpcResults.err(FormatIpcError.format(exec.error));
@@ -324,14 +323,14 @@ export const Vfs = {
             const rt = built.value;
             const recursive = req.recursive ?? true;
 
-            const session = userVfsUnifiedToolTurnFlag.isEnabled() ? VfsRoots.sessionContextOfPath(req.path) : null;
+            // 统一 tool turn 旗标经核心服务成员读（§一表 31：旗标单例只经该服务触达）。
+            const session = rt.userVfsTurn.isUnifiedToolTurnEnabled() ? VfsRoots.sessionContextOfPath(req.path) : null;
             if (session != null) {
-                const exec = await UserVfsTurnExecuteService.executeSessionOp(session.sessionId, () => rt.userVfsTurn.delete(session.sessionId, req.path, recursive));
+                // R4 会话通道删除补偿编排单行转调：合成 tool 删除 + 删后补 deleteRules
+                // 一体（与 mobile vfs-entry.deleteEntry 合并单源）；已知失败沿 Result
+                // 返回给渲染层，不再静默吞掉（错误侧 unknown 形态如实透传）。
+                const exec = await rt.userVfsTurn.deleteEntryWithRulesCleanup({ sessionId: session.sessionId, path: req.path, recursive });
                 if (!exec.ok) return IpcResults.err(FormatIpcError.format(exec.error));
-                // userVfsTurn 写入通道不经 VfsService.delete 的事务，规则清理仍在
-                // 删除后执行；已知失败沿 Result 返回给渲染层，不再静默吞掉。
-                const cleaned = await rt.workplace(VfsRoots.sessionWorkplace(session.projectId, session.sessionId)).deleteRules(req.path);
-                if (!cleaned.ok) return IpcResults.err(FormatIpcError.format(cleaned.error));
             } else {
                 // 规则清理并入删除事务（cleanupRules 语义见 VfsService.delete），不再
                 // 删除后单独调规则服务。
@@ -351,39 +350,21 @@ export const Vfs = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-
-            const session = userVfsUnifiedToolTurnFlag.isEnabled() ? VfsRoots.sessionContextOfPath(req.oldPath) : null;
-            if (session != null) {
-                // kind 必须在 execute 之前判定：execute 后旧路径已消失，parent list 查不到。
-                const kindRes = await findEntryKindBeforeRename(rt.vfs(), req.oldPath);
-                if (!kindRes.ok) return IpcResults.err(FormatIpcError.format(kindRes.error));
-                const exec = await UserVfsTurnExecuteService.executeSessionOp(session.sessionId, () => rt.userVfsTurn.rename(session.sessionId, req.oldPath, req.newPath));
-                if (!exec.ok) return IpcResults.err(FormatIpcError.format(exec.error));
-                // 目录 rename 后迁移 workplace 规则（对齐 mobile 的 migrateWorkplaceDirRename
-                // 口径）；文件不迁移规则，与 mobile 一致。
-                if (kindRes.value === "directory") {
-                    const renamed = await rt.workplace(VfsRoots.sessionWorkplace(session.projectId, session.sessionId)).renameRules(req.oldPath, req.newPath);
-                    if (!renamed.ok) return IpcResults.err(FormatIpcError.format(renamed.error));
-                }
-                pushWorkspaceMutated([dirnameOf(req.oldPath), dirnameOf(req.newPath)]);
-                return { ok: true, data: undefined };
-            }
-
-            const vfs = rt.vfs();
-            const kindRes = await findEntryKindBeforeRename(vfs, req.oldPath);
-            if (!kindRes.ok) return IpcResults.err(FormatIpcError.format(kindRes.error));
-            const moved = await VfsParts.moveEntry(vfs, req.oldPath, req.newPath);
+            // R4 改名编排一行转调（kind 探测 → 通道分派 → 目录迁移规则，全在核心
+            // WorkplaceRuleOps；统一 tool turn 旗标与会话子树判读也随编排进核心）：
+            // 会话通道经下方适配器（executeSessionOp 包 userVfsTurn.rename + composer
+            // 投影），普通通道核心走 VfsMove.move。workplace 绑根用六根反推——会话
+            // 工作区子树路径反推出 sessionWorkplace、与原会话分支绑根一致；规则行以
+            // 绝对路径为键，renameRules 是纯前缀操作，绑根不影响改写范围。迁移失败
+            // 沿 err 回传（改名本体已成功、不推翻），转码给渲染层。
+            const moved = await WorkplaceOpsService.migrateRulesForRename({
+                workplace: rt.workplace(VfsRoots.remapRuleRootAfterRename(req.oldPath)),
+                vfs: rt.vfs(),
+                oldPath: req.oldPath,
+                newPath: req.newPath,
+                session: async (p) => toWriterResult(await UserVfsTurnExecuteService.executeSessionOp(p.sessionId, () => rt.userVfsTurn.rename(p.sessionId, p.oldPath, p.newPath))),
+            });
             if (!moved.ok) return IpcResults.err(FormatIpcError.format(moved.error));
-            // 目录 rename 后迁移 workplace 规则：不迁移的话残留规则会把旧路径整链
-            // 渲染成幽灵目录，对它再操作报 NOT_FOUND。迁移失败以错误返回给渲染层。
-            // 规则行本身以绝对路径为键，deleteRules/renameRules 是纯前缀操作，绑哪个
-            // 根不影响改写范围——迁移根的六根推导（含段边界与兜底全树根）下沉核心层
-            // VfsRoots.remapRuleRootAfterRename（对齐 mobile 的 migrateWorkplaceDirRename
-            // 绑定语义）。
-            if (kindRes.value === "directory") {
-                const renamed = await rt.workplace(VfsRoots.remapRuleRootAfterRename(req.oldPath)).renameRules(req.oldPath, req.newPath);
-                if (!renamed.ok) return IpcResults.err(FormatIpcError.format(renamed.error));
-            }
             pushWorkspaceMutated([dirnameOf(req.oldPath), dirnameOf(req.newPath)]);
             return { ok: true, data: undefined };
         } catch (err) {
@@ -397,36 +378,13 @@ export const Vfs = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-            // 原 exportVfsZipWithDialog 内联：导出 VFS 子树为 ZIP，默认名 = 覆盖名（fileName）
-            // > 子目录末段 > 根目录项目名 > 备用名；仅作保存框默认值，用户可改。
-            const directoryPathResult = VfsZipPath.resolveDirectoryPath(req.directoryPath);
-            if (!directoryPathResult.ok)
-                return IpcResults.err(FormatIpcError.format(directoryPathResult.error));
-            const directoryPath = directoryPathResult.value;
-            const exported = await rt.vfsIo().export({ format: "zip", path: directoryPath });
+            // R3 一行转调：导出 VFS 子树为 ZIP（路径归一 → zip 导出 → 归档魔数断言
+            // → 命名链：精确项目根取项目名 > 子目录末段 > 备用名，全在核心）；桌面
+            // 断言深度恒 'magic'（红线 R3）。覆盖名（req.fileName）由调用方拿到
+            // fileName 后自行覆盖——仅作保存框默认值，用户可改。
+            const exported = await rt.vfsIo().exportZipArchive({ path: req.directoryPath, fallbackName: WORKSPACE_FALLBACK_ZIP_NAME, assertDepth: "magic" });
             if (!exported.ok) return IpcResults.err(FormatIpcError.format(exported.error));
-            const bytes = exported.value;
-            const archiveCheck = VfsZipArchive.assert(bytes, "magic");
-            if (!archiveCheck.ok) return IpcResults.err(FormatIpcError.format(archiveCheck.error));
-
-            const base = VfsZipPath.baseNameFromPath(directoryPath);
-            // 项目根（/projects/{pid} 精确两层）按项目名命名——末段是 pid 编号，
-            // 直接取末段会导出成一串 uuid；只有真有可读末段的子目录才取末段。
-            // 反推下沉核心层并保持「精确等于项目根」口径：项目根之下的子树不走项目名。
-            const projectId = VfsRoots.projectIdOfPath(directoryPath);
-            const atExactProjectRoot = projectId != null && directoryPath === VfsRoots.projectRoot(projectId);
-            let defaultPath: string;
-            if (req.fileName != null) {
-                defaultPath = req.fileName;
-            } else if (atExactProjectRoot && projectId != null) {
-                const project = await rt.projects.get(projectId);
-                defaultPath = project?.ok === true ? `${project.value.name}.zip` : WORKSPACE_FALLBACK_ZIP_NAME;
-            } else if (base != null) {
-                defaultPath = `${base}.zip`;
-            } else {
-                // 根目录导出回退备用名，不阻断导出。
-                defaultPath = WORKSPACE_FALLBACK_ZIP_NAME;
-            }
+            const defaultPath = req.fileName ?? exported.value.fileName;
 
             const win = focusedWindow();
             const saveDialogOptions: Electron.SaveDialogOptions = {
@@ -437,7 +395,7 @@ export const Vfs = {
             if (saved.canceled || saved.filePath == null) {
                 return IpcResults.ok("cancelled");
             }
-            await writeFile(saved.filePath, bytes);
+            await writeFile(saved.filePath, exported.value.bytes);
             return IpcResults.ok("saved");
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
@@ -450,13 +408,20 @@ export const Vfs = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-            // 原 importVfsZipWithDialog 内联：弹框选 zip → 字节直写导入（选文件与确认已在 Renderer 前置）。
-            const picked = await VfsZipService.pickBytesWithDialog(focusedWindow());
+            // 弹框选 zip → 字节直写导入（选文件与确认已在 Renderer 前置）。R3 一行
+            // 转调 importZipArchive（归档魔数断言 + 已确认子树整替换，断言深度恒
+            // 'magic'——红线 R3）；desktop 的确认协议留 handler：未确认在字节进核心
+            // 前映射回改前的 NOT_CONFIRMED 错误面（核心统一协议本就未确认不解析、
+            // 不写库，行为不变）。
+            const picked = await pickZipBytesWithDialog(focusedWindow());
             if (!picked.ok) return { ok: false, error: FormatIpcError.format(picked.error) };
             if (picked.value == null) {
                 return { ok: true, data: "cancelled" };
             }
-            const imported = await VfsZipService.importBytes(rt, { bytes: picked.value, confirmed: req.confirmed === true, directoryPath: req.directoryPath });
+            if (req.confirmed !== true) {
+                return { ok: false, error: FormatIpcError.format(new AppError("VFS_ZIP_NOT_CONFIRMED", { detail: "import requires explicit confirmation (confirm dialog)" })) };
+            }
+            const imported = await rt.vfsIo().importZipArchive({ bytes: picked.value, targetPath: req.directoryPath, assertDepth: "magic" });
             if (!imported.ok)
                 return { ok: false, error: FormatIpcError.format(imported.error) };
             return { ok: true, data: "imported" };
@@ -468,7 +433,7 @@ export const Vfs = {
     /** 弹框选 zip 读字节：技能新建弹窗预检用，预检（previewSkillZip）在 Renderer。 */
     async pickZip(): Promise<IpcResult<VfsZipPickResult>> {
         try {
-            const picked = await VfsZipService.pickBytesWithDialog(focusedWindow());
+            const picked = await pickZipBytesWithDialog(focusedWindow());
             if (!picked.ok) return { ok: false, error: FormatIpcError.format(picked.error) };
             return { ok: true, data: picked.value };
         } catch (err) {
@@ -483,7 +448,11 @@ export const Vfs = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
-            const imported = await VfsZipService.importBytes(rt, { bytes: req.bytes, confirmed: req.confirmed === true, directoryPath: req.directoryPath });
+            // R3 一行转调 importZipArchive；未确认映射同 importZip（确认协议留 handler）。
+            if (req.confirmed !== true) {
+                return { ok: false, error: FormatIpcError.format(new AppError("VFS_ZIP_NOT_CONFIRMED", { detail: "import requires explicit confirmation (confirm dialog)" })) };
+            }
+            const imported = await rt.vfsIo().importZipArchive({ bytes: req.bytes, targetPath: req.directoryPath, assertDepth: "magic" });
             if (!imported.ok)
                 return { ok: false, error: FormatIpcError.format(imported.error) };
             pushWorkspaceMutated([req.directoryPath]);

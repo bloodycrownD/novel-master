@@ -1,41 +1,9 @@
 {
   "note": "nm-style TS namespace 声明基线。站点键 = 文件 + 限定名（祖先 namespace 名点连；关键词形态 namespace/export namespace 才算，declare 环境声明与遗留 module 形态不算，行号会漂、名字才是稳定身份）。gate 拦「基线里没有的键」——新增 namespace → exit 1；基线里已有而当前消失的键是清理改善，不拦（存量只降不升）。确需保留的 namespace 在声明上方加 nm-style: keep-namespace 注释（理由必填），豁免站点不入扫描、不占基线。重建：nm-style namespace --write-baseline。",
   "toolVersion": "0.1.0",
-  "generatedAt": "2026-12-08T17:04:40.007Z",
+  "generatedAt": "2026-12-10T18:12:25.625Z",
   "includeTests": false,
   "sites": {
-    "apps/desktop/src/main/runtime/create-desktop-runtime.ts#DesktopRuntimeFactory": {
-      "form": "export",
-      "line": 28
-    },
-    "apps/desktop/src/main/runtime/desktop-runtime-singleton.ts#DesktopDbPath": {
-      "form": "export",
-      "line": 127
-    },
-    "apps/desktop/src/main/runtime/desktop-runtime-singleton.ts#DesktopDb": {
-      "form": "export",
-      "line": 160
-    },
-    "apps/desktop/src/main/runtime/desktop-runtime-singleton.ts#DesktopRuntimeSingleton": {
-      "form": "export",
-      "line": 229
-    },
-    "apps/desktop/src/main/runtime/register-platform-drivers.ts#DesktopSksp": {
-      "form": "export",
-      "line": 11
-    },
-    "apps/desktop/src/main/runtime/resolve-app-icon.ts#AppIcon": {
-      "form": "export",
-      "line": 13
-    },
-    "apps/desktop/src/main/runtime/resolve-tokenizer-assets-root.ts#TokenizerAssetsRoot": {
-      "form": "export",
-      "line": 12
-    },
-    "apps/desktop/src/main/runtime/setup-llm-fetch.ts#LlmFetchSetup": {
-      "form": "export",
-      "line": 21
-    },
     "apps/mobile/src/styles/components/chat/native-composer/dock.styles.ts#DockStyle": {
       "form": "export",
       "line": 101

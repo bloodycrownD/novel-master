@@ -5,15 +5,18 @@
  * 形状由 core 的 build-user-vfs-turn-op 测试锁。服务经工厂直调（字面量假 deps，
  * spec §10.2），不再经模块静态对象。
  */
-import {createUserVfsTurnManager} from '@/lib/service/vfs/impl/user-vfs-turn.service';
+import {createUserVfsTurnRepository} from '@/lib/repository/vfs/impl/user-vfs-turn.repository';
+import {UserVfsTurnManager} from '@/lib/service/vfs/impl/user-vfs-turn.service';
 import type {ProjectComposerStatusService} from '@/lib/service/projects/port/project-composer-status.port';
 import {asVfs, FakeVfs, makeUserVfsTurnPort, seededVfs} from './helpers/vfs-file-manager-fakes';
 
-/** 组装被测 manager：字面量假 deps（userVfsTurn 端口记录器 + 空 projectComposerStatus 假件 + 指定单树 VFS）。 */
+/** 组装被测 manager：字面量假 deps（userVfsTurn 端口记录器 + 空 projectComposerStatus 假件 + 恒等 annotate store 假件 + 指定单树 VFS）。 */
 function makeManager(vfs: FakeVfs) {
     const {userVfsTurn, portCalls} = makeUserVfsTurnPort();
     const projectComposerStatus = {forSession: async () => []} as unknown as ProjectComposerStatusService;
-    const manager = createUserVfsTurnManager({userVfsTurn, projectComposerStatus, vfs: () => asVfs(vfs)});
+    // annotateDraftRepo 假件：union 恒等回传投影（空投影 ∪ 空 store = 空，本套用例只盯端口透传）
+    const annotateDraftRepo = {union: (projected: readonly unknown[]) => [...projected]};
+    const manager = new UserVfsTurnManager({userVfsTurnRepo: createUserVfsTurnRepository({userVfsTurn, vfs: () => asVfs(vfs)}), projectComposerStatus, annotateDraftRepo});
     return {manager, portCalls};
 }
 

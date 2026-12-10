@@ -12,7 +12,7 @@
  * @module domain/manager/prompt/normalize-orphan-tool-results-for-llm
  */
 
-import { MessageBodyText } from "@/api/common/chat/message-body-text.js";
+import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text.js";
 import type { ContentBlock } from "@/api/model/chat/content-block.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 

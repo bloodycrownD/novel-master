@@ -3,10 +3,15 @@
  * 内存 Map 作 UI 缓存；`composer_draft_json`（text+tokenRanges，attach 恒空）为权威。
  */
 
-import {annotateDraftService} from '@novel-master/core/service/chat';
 import {ComposerDraftSchema, type ComposerDraftTokenRange, type MessageAttachment} from '@novel-master/core/model/chat';
 import {Result, AppError} from '@novel-master/core/common';
 import {AppLog} from '@/lib/utils/app-log';
+
+/** annotate store 合并通道（spec §3.3 参数化）：本文件不直引核心单例，形参来源 = `Services.get('annotateDraft')`。 */
+type AnnotateDraftChipStore = {
+    /** 投影结果 ∪ annotate store chips（按 path 一只；core annotateDraftService.union 同参同返回）。 */
+    union(projected: readonly MessageAttachment[], sessionId: string | undefined): MessageAttachment[];
+};
 
 type ChatComposerDraft = {
     readonly text: string;
@@ -208,14 +213,14 @@ export const ChatComposerDraft = {
    * hydrate → project → apply → syncFromDraft，这里丢字段会让 `[]`（确认无胶囊）
    * 退化为 undefined，手输 `$foo` 每次水化都被兜底扫描升格。
    */
-    applyComposerStatusAttachmentsReplace: (payload: {readonly sessionId: string; readonly attachments: readonly MessageAttachment[]}): void => {
-        const {sessionId, attachments: statusProjected} = payload;
+    applyComposerStatusAttachmentsReplace: (payload: {readonly sessionId: string; readonly attachments: readonly MessageAttachment[]; readonly annotateDraft: AnnotateDraftChipStore}): void => {
+        const {sessionId, attachments: statusProjected, annotateDraft} = payload;
         if (sessionId === '') {
             return;
         }
         const prev = bySession.get(sessionId) ?? EMPTY;
         const replaced = [...statusProjected];
-        const merged = annotateDraftService.union(replaced, sessionId);
+        const merged = annotateDraft.union(replaced, sessionId);
         if (!prev.text && merged.length === 0) {
             bySession.delete(sessionId);
             ChatComposerDraft.notifyDraftListeners(sessionId);
@@ -228,7 +233,7 @@ export const ChatComposerDraft = {
     /**
    * 仅按 annotate store 重合并状态条（CRUD 后调用；不改 projected 半边）。
    */
-    refreshComposerAnnotateChips: (sessionId: string): void => {
+    refreshComposerAnnotateChips: (sessionId: string, annotateDraft: AnnotateDraftChipStore): void => {
         if (sessionId === '') {
             return;
         }
@@ -236,6 +241,7 @@ export const ChatComposerDraft = {
         ChatComposerDraft.applyComposerStatusAttachmentsReplace({
             sessionId,
             attachments: prev.attachments.filter(a => a.action !== 'annotate'),
+            annotateDraft,
         });
     },
 } as const;

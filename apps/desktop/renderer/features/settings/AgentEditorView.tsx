@@ -38,6 +38,7 @@ import {
     withWorkplaceToggle,
     type AgentMode,
     type ToolsMode,
+    type PromptLayoutValidation,
 } from "@shared/config-forms/agent";
 import { AgentWorkplaceBlockCard } from "./AgentWorkplaceBlockCard";
 import { PromptCollapsibleField } from "./PromptCollapsibleField";
@@ -51,14 +52,18 @@ import {
     ipcAgentRegistryDelete,
     ipcAgentRegistryGet,
     ipcAgentRegistryUpdate,
+    ipcAgentRegistryDefaultDefinition,
+    ipcAgentRegistryStoredConfigLabels,
+    ipcAgentRegistryValidatePromptLayout,
     ipcAgentYamlExport,
     ipcAgentYamlImport,
     ipcProviderModelsSavedList,
     ipcProvidersList,
 } from "@/ipc/client";
-import { DefaultAgentDefinition } from "@shared/logic/stored-config-validity";
-import { STORED_CONFIG_LABELS } from "@shared/logic/stored-config-validity";
+import { primeStoredConfigLabels } from "@shared/logic/stored-config-validity";
 import { storedConfigInvalidReason } from "@shared/logic/stored-config-validity";
+import { storedConfigLabelsI18n } from "@shared/logic/stored-config-validity";
+import type { AgentPromptLayout } from "@shared/ipc-types";
 import type { AgentDefinitionPlain } from "@shared/ipc-types";
 import type { StoredConfigHealthDto } from "@shared/ipc-types";
 import type { SettingsNavHandle } from "./settings-nav";
@@ -340,14 +345,20 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
         try {
             // general 已落真实文件（registry 首位，变更点 37）：与本表单同一加载链，
             // 可编辑可保存（内容不设防是 core 侧声明，spec §3.4）。
+            // 失效文案 descriptor 同批装载（§一表 4 局部异步化）：prime 先于失效面板
+            // 渲染，面板的同步翻译读缓存。
             const reqs = [
                 ipcAgentRegistryGet({ agentId }),
                 ipcProvidersList(),
+                ipcAgentRegistryStoredConfigLabels(),
             ] as const;
-            const [agentRes, providerRes] = await Promise.all(reqs);
+            const [agentRes, providerRes, labelsRes] = await Promise.all(reqs);
             if (!agentRes.ok) {
                 setLoadError(agentRes.error.message);
                 return;
+            }
+            if (labelsRes.ok) {
+                primeStoredConfigLabels(labelsRes.data);
             }
             setStoredWire(agentRes.data.wire);
             if (agentRes.data.status === "invalid") {
@@ -445,7 +456,13 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
         const record = wire as { name?: unknown };
         const wiredName = typeof record.name === "string" ? record.name.trim() : "";
         const preservedName = wiredName || agentId;
-        const def = DefaultAgentDefinition.build(preservedName);
+        // §一表 3：默认模板收核心（defaultDefinition 端点），同步构造改异步取（行为面不变）。
+        const defRes = await ipcAgentRegistryDefaultDefinition({ preservedName });
+        if (!defRes.ok) {
+            toastSettingsError(defRes.error.message);
+            return;
+        }
+        const def = defRes.data as AgentDefinition;
         setSaving(true);
         try {
             const args = { agentId, patch: toAgentDefinitionPatch(def) };
@@ -462,11 +479,13 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
     };
 
     if (invalidHealth != null) {
+        // 失效文案经挂载期装载的 descriptor 缓存同步取（loadAgent 已 prime）。
+        const labels = storedConfigLabelsI18n();
         return (
             <SettingsPanel>
                 <div className="settings-error-panel">
                     <p className="settings-error-panel__title">
-                        {STORED_CONFIG_LABELS.invalidTitle}
+                        {labels.invalidTitle}
                     </p>
                     <p className="settings-error-panel__message">
                         {storedConfigInvalidReason(invalidHealth.code)}
@@ -476,20 +495,20 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                     </p>
                     <div className="settings-error-panel__actions">
                         <Button variant="secondary" onClick={() => nav.pop()}>
-                            {STORED_CONFIG_LABELS.agentBack}
+                            {labels.agentBack}
                         </Button>
                         <Button
                             variant="secondary"
                             disabled={saving}
                             onClick={() => void handleOverwriteWithDefault()}
                         >
-                            {STORED_CONFIG_LABELS.agentOverwriteDefault}
+                            {labels.agentOverwriteDefault}
                         </Button>
                         <Button
                             variant="danger"
                             onClick={() => void handleDeleteBrokenAgent()}
                         >
-                            {STORED_CONFIG_LABELS.agentDelete}
+                            {labels.agentDelete}
                         </Button>
                     </div>
                 </div>
@@ -520,7 +539,11 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
     }
 
     const save = async () => {
-        const built = buildAgentDefinitionFromForm({
+        // 布局校验经 IPC 端点（§一表 18 收核心）：IpcResult 转成 buildAgentDefinitionFromForm 的注入通道形态。
+        const built = await buildAgentDefinitionFromForm(async (layout: AgentPromptLayout): Promise<PromptLayoutValidation> => {
+            const res = await ipcAgentRegistryValidatePromptLayout({ layout });
+            return res.ok ? { ok: true, layout: res.data } : { ok: false, message: res.error.message };
+        }, {
             name,
             mode,
             maxSteps,

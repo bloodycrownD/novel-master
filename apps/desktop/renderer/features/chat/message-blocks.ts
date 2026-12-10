@@ -1,7 +1,6 @@
 /**
  * Message block parsing and tool_use / tool_result pairing for chat UI.
  */
-import { SkillToolRefResolver, VfsToolFilePath } from "@shared/logic/chat";
 import { ChatPresentationService } from "@shared/logic/chat";
 import type { ChatMessageDto, ContentBlockDto } from "@shared/ipc-types";
 
@@ -104,20 +103,13 @@ function isTurnToolExecutingWith(assistant: ChatMessageDto, context: ToolPairing
  * 现已全部改为引用 core；新增特判分支请改 core 的 `domain/chat/presentation/tool-summary.ts`。
  */
 
-/** 解析工具卡片对应的 VFS 文件路径；不可打开时返回 undefined。 */
-export function vfsToolFilePath(tool: ToolCallView): string | undefined {
-    return VfsToolFilePath.resolve(tool.name, tool.input);
-}
-
 /**
  * 解析 skill 卡片的跳转三元组：优先 tool_result meta 透传的 skillRef
  * （read 缺省域命中生效副本的解析结果），否则从 tool_use 输入解析
  * （write/edit 必含；read 缺省域在 pending 时解析不出，返回 undefined）。
+ * 输入侧解析（write/edit）收进核心 ChatPartsService，由 ToolCallCard 经
+ * skillToolRefs 端点异步补全；meta 透传槽位本文件原样直读。
  */
-export function skillToolRef(tool: ToolCallView, projectId?: string): ToolCallView["skillRef"] {
-    if (tool.skillRef != null) return tool.skillRef;
-    return SkillToolRefResolver.fromInput(tool.name, tool.input, projectId);
-}
 
 // nm-style: keep-public — 消息 → 列表项的视图组装入口；MessageList 只负责渲染，解析与工具配对语义不归调用方
 export function buildChatListItems(messages: readonly ChatMessageDto[], options: BuildChatListItemsOptions = {}): ChatListItem[] {

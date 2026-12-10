@@ -2,7 +2,10 @@
  * Composer 状态条投影服务端口：仅 annotate（user ops 拆除后收窄保留，D7）。
  * 实现住 `impl/project-composer-status.service.ts`。
  */
+import {type AnnotateDraftService} from '@novel-master/core/service/chat';
 import {type MessageAttachment} from '@novel-master/core/model/chat';
+
+export type ProjectComposerStatusServiceDeps = {readonly annotateDraftRepo: AnnotateDraftService};
 
 export interface ProjectComposerStatusService {
     /** session 真源 → 状态条 attachments（仅 annotate chip）。 */

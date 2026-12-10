@@ -1,5 +1,10 @@
 import {type ChatMessageData} from '@novel-master/core/model/chat';
-import {MessageEdit} from '@/lib/logic/chat/message-edit'
+import {ChatRepository} from '@/lib/repository/chat/impl/chat.repository';
+import {DefaultChatService} from '@/lib/service/chat/impl/chat.service'
+
+// R18：message-edit 删除（合并规则收核心 ChatParts.applyTextEdit），断言对象搬
+// chat 服务行合并后形态（真装配：行逐字转调核心单例，规则本体仍由核心测试锁）。
+const chat = new DefaultChatService({chatRepo: new ChatRepository({agentRegistry: {} as never})});
 
 function msg(
     role: string,
@@ -21,10 +26,10 @@ function msg(
 describe('message-edit', () => {
     it('allows editing plain text user and assistant messages', () => {
         expect(
-            MessageEdit.editableTextFromMessage(msg('user', [{type: 'text', text: 'hello'}])),
+            chat.editableText(msg('user', [{type: 'text', text: 'hello'}])),
         ).toBe('hello');
         expect(
-            MessageEdit.editableTextFromMessage(
+            chat.editableText(
                 msg('assistant', [{type: 'text', text: 'reply'}]),
             ),
         ).toBe('reply');
@@ -32,7 +37,7 @@ describe('message-edit', () => {
 
     it('allows editing text when tool_use blocks are present', () => {
         expect(
-            MessageEdit.editableTextFromMessage(
+            chat.editableText(
                 msg('assistant', [
                     {type: 'text', text: 'before tools'},
                     {type: 'tool_use', id: 't1', name: 'vfs.read', input: {}},
@@ -43,7 +48,7 @@ describe('message-edit', () => {
 
     it('returns null for pure tool_use assistant messages', () => {
         expect(
-            MessageEdit.editableTextFromMessage(
+            chat.editableText(
                 msg('assistant', [
                     {type: 'tool_use', id: 't1', name: 'vfs.read', input: {}},
                 ]),
@@ -51,18 +56,21 @@ describe('message-edit', () => {
         ).toBeNull();
     });
 
-    it('applyTextEditToMessage preserves tool_use and thinking block order', () => {
+    it('applyTextEdit preserves tool_use and thinking block order', () => {
         const original = msg('assistant', [
             {type: 'thinking', text: 'hmm'},
             {type: 'text', text: 'old'},
             {type: 'tool_use', id: 't1', name: 'vfs.read', input: {path: '/a'}},
             {type: 'text', text: 'tail'},
         ]);
-        const merged = MessageEdit.applyTextEditToMessage(original, 'new body');
-        expect(merged.blocks).toEqual([
-            {type: 'thinking', text: 'hmm'},
-            {type: 'text', text: 'new body'},
-            {type: 'tool_use', id: 't1', name: 'vfs.read', input: {path: '/a'}},
-        ]);
+        const merged = chat.applyTextEdit(original, 'new body');
+        expect(merged.ok).toBe(true);
+        if (merged.ok) {
+            expect(merged.value.content.blocks).toEqual([
+                {type: 'thinking', text: 'hmm'},
+                {type: 'text', text: 'new body'},
+                {type: 'tool_use', id: 't1', name: 'vfs.read', input: {path: '/a'}},
+            ]);
+        }
     });
 });

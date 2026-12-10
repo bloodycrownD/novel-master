@@ -1,7 +1,7 @@
 /**
  * 手机端 scope 服务端口：持久层项目/会话指针与内存 scope 的调和面。React 状态
- * 留在 novel-master-context，实现住 `impl/scope.service.ts`（createScopeService(deps)
- * 工厂，实例经登记表 `Services.get('scope')` 取用）。
+ * 留在 novel-master-context，实现住 `impl/scope.service.ts`（`ScopeService` 类，
+ * spec §5.5 改类；实例经登记表 `Services.get('scope')` 取用）。
  */
 import type {ProjectService, SessionService} from '@novel-master/core/service/chat';
 import type {PersistentState} from '@novel-master/core/service/persistent-state';

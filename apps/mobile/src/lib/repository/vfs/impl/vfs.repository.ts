@@ -1,14 +1,15 @@
 /**
- * VFS / workplace 的 core 访问收口，只留带加工的四个口：deleteEntry（透传
- * recursive 与 cleanupRules）、createFile / createDirectory（core 的 VfsParts
- * 失败靠 throw，这里是把它们收进 Result 的错误边界）、refreshRuleSnapshot（参数
- * 聚合）。1:1 的纯转发已删，调用方直接用 core 服务对象。core 服务对象经 deps
- * 懒解析（登记行 vfsRepo 注入），方法体 deps.X 现取，不持 runtime。
+ * VFS / workplace 的 core 访问收口：带加工的四个口（deleteEntry 透传 recursive
+ * 与 cleanupRules、createFile / createDirectory 收 throw 进 Result、refreshRuleSnapshot
+ * 参数聚合）+ R4 规则族与下一态查询的 core WorkplaceOpsService 包装（spec §3.2
+ * vfsRepo 行 / R4）。core 服务对象经 deps 懒解析（登记行 vfsRepo 注入），方法体
+ * deps.X 现取，不持 runtime。
  */
 import {VfsParts} from '@novel-master/core/service/vfs';
 import {WorkplaceOpsService} from '@novel-master/core/service/workplace';
 import {Result, type AppError} from '@novel-master/core/common';
-import type {VfsPort, VfsRepositoryDeps} from '../port/vfs.port';
+import type {InclusionMode, SetDirRuleInput} from '@novel-master/core/model/workplace';
+import type {MigrateRulesForRenameParams, MoveEntriesBatchParams, MoveEntriesBatchReport, VfsPort, VfsRepositoryDeps, WorkplaceRuleOpsSlice} from '../port/vfs.port';
 
 // nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
 /** vfsRepo 行的工厂：deps 由登记行注入（懒解析），仓储不自己取 runtime。 */
@@ -49,13 +50,37 @@ export function createVfsRepository(deps: VfsRepositoryDeps): VfsPort {
             }
         },
 
-        /** 规则保存后：refreshRuleSnapshot（RuleSnapshot.refresh 转调；evaluate→写 canon→clear file_cache）。sessionKkv 与 workplace(rootPath) 经 deps 现取。 */
+        /** 规则保存后：refreshRuleSnapshot（RuleSnapshot.refresh 转调；evaluate→写 canon→clear file_cache）。conn 与 workplace(rootPath) 经 deps 现取（R4 定案：端上不再持 sessionKkv）。 */
         // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
         refreshRuleSnapshot(p: {readonly sessionId: string; readonly rootPath: string}): Promise<Result<void, AppError>> {
             return WorkplaceOpsService.refreshRuleSnapshot(p.sessionId, {
-                sessionKkv: deps.sessionKkv,
+                conn: deps.conn,
                 workplace: deps.workplace(p.rootPath),
             });
-        }
+        },
+
+        nextInclusionMode(current: InclusionMode): InclusionMode {
+            return WorkplaceOpsService.nextInclusionMode(current);
+        },
+
+        cycleFileInclusion(p: {readonly workplace: WorkplaceRuleOpsSlice; readonly path: string; readonly currentMode: InclusionMode}): Promise<Result<InclusionMode, AppError>> {
+            return WorkplaceOpsService.cycleFileInclusion(p);
+        },
+
+        toggleDirRuleEnabled(p: {readonly workplace: WorkplaceRuleOpsSlice; readonly dirPath: string; readonly currentlyEnabled: boolean}): Promise<Result<boolean, AppError>> {
+            return WorkplaceOpsService.toggleDirRuleEnabled(p);
+        },
+
+        migrateRulesForRename(p: MigrateRulesForRenameParams): Promise<Result<void, AppError>> {
+            return WorkplaceOpsService.migrateRulesForRename({...p, vfs: deps.vfs()});
+        },
+
+        setDefaultDirRule(p: {readonly workplace: WorkplaceRuleOpsSlice; readonly dirRule: SetDirRuleInput}): Promise<Result<void, AppError>> {
+            return WorkplaceOpsService.setDefaultDirRule(p);
+        },
+
+        moveEntriesBatch(p: MoveEntriesBatchParams): Promise<MoveEntriesBatchReport> {
+            return WorkplaceOpsService.moveEntriesBatch({...p, vfs: deps.vfs()});
+        },
     };
 }

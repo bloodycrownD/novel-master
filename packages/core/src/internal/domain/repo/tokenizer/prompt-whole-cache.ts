@@ -259,7 +259,7 @@ export const promptWholeCache = {
    * 上限 16 条）并覆盖写 KKV。payload 无变化（本轮全是 L1 命中、无新条目）
    * 时不写库。fire-and-forget：写失败只 warn（缓存持久化不打断计数路径）。
    *
-   * nm-style: keep-public — 模块级 pendingWrites 队列与 persistedItems 持久化表的写侧收口（取走-合并-覆盖写三段时序 + fire-and-forget 失败只 warn 的容错口径）由本方法承载；唯一生产调用方 prompt-usage.service 的回合末尾单点消费，5 处测试经它钉合并/去重/上限。
+   * nm-style: keep-public — 模块级 pendingWrites 队列与 persistedItems 持久化表的写侧收口（取走-合并-覆盖写三段时序 + fire-and-forget 失败只 warn 的容错口径）由本方法承载；唯一生产调用方 prompt-usage.manager 的回合末尾单点消费，5 处测试经它钉合并/去重/上限。
    */
     persistPendingWrites(sessionKkv: SessionKkvService | null | undefined, sessionId: string): void {
         const batch = pendingWrites.splice(0, pendingWrites.length);

@@ -3,9 +3,6 @@
  */
 import {type ChatMessageData, type ContentBlock, type MessageAttachment, type ToolResultBlock, type ToolUseBlock} from '@novel-master/core/model/chat';
 
-import {ChatPresentationService} from '@novel-master/core/service/chat';
-import {SkillToolRefResolver, VfsToolFilePath} from '@novel-master/core/common';
-import type {SkillToolRef} from '@novel-master/core/model/chat';
 import {Text} from '@novel-master/core/common';
 import {coreT} from '@/lib/utils/i18n/core';
 import type {TranscriptRow} from '@/lib/model/chat/ChatTranscriptBridge';
@@ -14,9 +11,6 @@ import type {ChatListItem} from '@/lib/model/chat/message-blocks';
 import type {BuildChatListItemsOptions} from '@/lib/model/chat/message-blocks';
 
 export type {ToolCallView, ChatListItem, BuildChatListItemsOptions} from '@/lib/model/chat/message-blocks';
-
-// nm-style: keep-public — 工具卡片摘要单源在 core（ChatPresentationService，§4-32 H1 服务转调），本文件只保留入口名给 ToolCallCard。
-export {ChatPresentationService} from '@novel-master/core/service/chat';
 
 function blocksForMessage(message: ChatMessageData): readonly ContentBlock[] {
     return message.content.blocks ?? [];
@@ -170,7 +164,9 @@ export const MessageBlocks = {
             toolUseId: use.id,
             name: use.name,
             input: use.input,
-            status: ChatPresentationService.resolveOk(result) ? 'success' : 'error',
+            // 成败判定经注入的 chat 服务行 resolveOk（message-blocks 纯展示，T-U1）；
+            // 备行方未注入时按 error 收（调用方契约：备行必须传）。
+            status: options?.resolveOk?.(result) === true ? 'success' : 'error',
             resultContent: result.content,
             ...(result.summary != null ? {summary: result.summary} : {}),
             ...(typeof subagentSessionId === 'string' && subagentSessionId.length > 0
@@ -178,20 +174,6 @@ export const MessageBlocks = {
                 : {}),
             ...(skillRef != null ? {skillRef} : {}),
         };
-    },
-
-    /** 工具卡片可打开的逻辑文件路径；不可打开时返回 undefined。 */
-    vfsToolFilePath: (tool: ToolCallView): string | undefined => VfsToolFilePath.resolve(tool.name, tool.input),
-
-    /**
-   * 解析 skill 卡片的跳转三元组：优先 tool_result meta 透传的 skillRef
-   * （read 缺省域命中生效副本的解析结果），否则从 tool_use 输入解析
-   * （write/edit 必含；read 缺省域在 pending 时解析不出，返回 undefined）。
-   */
-    // prettier-ignore
-    skillToolRef: (tool: ToolCallView, projectId?: string): SkillToolRef | undefined => {
-        if (tool.skillRef != null) return tool.skillRef;
-        return SkillToolRefResolver.fromInput(tool.name, tool.input, projectId);
     },
 
     /** Flattens session messages into chat bubbles (tool_use embedded on assistant rows). */

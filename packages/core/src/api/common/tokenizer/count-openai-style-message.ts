@@ -11,8 +11,8 @@
  * @module api/common/tokenizer/count-openai-style-message
  */
 
-import { TokenizerTextCount } from "@/internal/infra/tokenizer/logic/count-text-with-tokenizer.js";
-import { ChatTokenCount } from "@/internal/domain/component/tokenizer/count-tokens.js";
+import { TokenizerTextCount } from "./count-text-with-tokenizer.js";
+import { ChatTokenCount } from "./count-tokens.js";
 import type { ChatTokenMessage } from "@/api/model/tokenizer/chat-token-message.js";
 
 /**

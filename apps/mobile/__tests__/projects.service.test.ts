@@ -19,10 +19,10 @@ function deferred<T>() {
 }
 
 const {
-    createProjectsService,
+    ProjectsService,
 } = require('@/lib/service/projects/impl/projects.service');
 const {
-    createProjectRepository,
+    ProjectRepository,
 } = require('@/lib/repository/project/impl/project.repository');
 
 function makeDeps(): Deps {
@@ -54,7 +54,7 @@ function makeDeps(): Deps {
     return {
         // 真仓储工厂包 core 假件：delete→markDeleted / listSessions→listByProject 的
         // 适配形态与服务内实际消费面一致（core 假件上的断言原样保留）。
-        projectRepo: createProjectRepository({projects: projects as never, sessions: sessions as never}),
+        projectRepo: new ProjectRepository({projects: projects as never, sessions: sessions as never}),
         projects,
         sessions,
         forgetSession: jest.fn(),
@@ -100,7 +100,7 @@ describe('ProjectsService copy（T-S2）', () => {
         const deps = makeDeps();
         const pending = deferred<{ok: boolean; value: {id: string}}>();
         deps.projects.copy.mockImplementation(() => pending.promise);
-        const service = createProjectsService(deps);
+        const service = new ProjectsService(deps);
 
         const first = service.copy('p1');
         expect(service.copyingProjectIds().has('p1')).toBe(true);
@@ -118,7 +118,7 @@ describe('ProjectsService copy（T-S2）', () => {
 
     it('复制成功返回 copied', async () => {
         const deps = makeDeps();
-        const service = createProjectsService(deps);
+        const service = new ProjectsService(deps);
         expect(await service.copy('p1')).toEqual({ok: true, value: 'copied'});
         expect(deps.projects.copy).toHaveBeenCalledTimes(1);
     });
@@ -129,7 +129,7 @@ describe('ProjectsService copy（T-S2）', () => {
             ok: false as const,
             error: new AppError('CHAT_NOT_FOUND'),
         }));
-        const service = createProjectsService(deps);
+        const service = new ProjectsService(deps);
         const copied = await service.copy('p1');
         expect(copied.ok).toBe(false);
         expect(service.copyingProjectIds().has('p1')).toBe(false);
@@ -157,7 +157,7 @@ describe('ProjectsService deleteMany（T-D1）', () => {
                 value: parentSessionId === 'p1s1' ? [{id: 'p1s1c1'}] : [],
             };
         });
-        const service = createProjectsService(deps);
+        const service = new ProjectsService(deps);
         SessionViewCache.set(SessionViewCache.key('p1', 'p1s1'), {
             messages: [],
             hasMoreMessages: false,
@@ -215,7 +215,7 @@ describe('ProjectsService deleteMany（T-D1）', () => {
             ok: false as const,
             error: busyError,
         }));
-        const service = createProjectsService(deps);
+        const service = new ProjectsService(deps);
         SessionViewCache.set(SessionViewCache.key('p1', 'p1s1'), {
             messages: [],
             hasMoreMessages: false,
@@ -246,7 +246,7 @@ describe('ProjectsService deleteMany（T-D1）', () => {
         const deps = makeDeps();
         const pending = deferred<{ok: boolean; value: undefined}>();
         deps.projects.delete.mockImplementation(() => pending.promise);
-        const service = createProjectsService(deps);
+        const service = new ProjectsService(deps);
 
         const first = service.deleteMany(['p1']);
         expect(await service.deleteMany(['p1'])).toEqual({kind: 'ignored'});
@@ -258,7 +258,7 @@ describe('ProjectsService deleteMany（T-D1）', () => {
 
     it('其他失败：原样带回 failed', async () => {
         const deps = makeDeps();
-        const service = createProjectsService(deps);
+        const service = new ProjectsService(deps);
         deps.projects.delete.mockImplementation(async () => ({
             ok: false as const,
             error: new AppError('CHAT_NOT_FOUND'),

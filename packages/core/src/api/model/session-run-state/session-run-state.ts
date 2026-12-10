@@ -52,3 +52,23 @@ export interface SessionRunState {
     readonly pendingChildrenJson: string | null;
     readonly updatedAtMs: number;
 }
+
+/**
+ * {@link SessionRunStateService.settle} 的 metrics 输入（不含 partial 字段）。
+ *
+ * 数据类型随 service-rules 收口上移公开类型层 `api/model/session-run-state`
+ * （服务端口面与 agent 域端口都要消费它，按公开数据类型跨域流通）；
+ * `api/service/session-run-state` 与 `@novel-master/core/service/session-run-state`
+ * 出口保留同名转出。
+ */
+export interface SessionRunStateSettleInput {
+    readonly sessionId: string;
+    readonly projectId: string;
+    readonly runId: string;
+    readonly startedAtMs: number;
+    readonly textChars: number;
+    readonly thinkingChars: number;
+    readonly completionTokens: number;
+    readonly tokenSource: SessionRunStateTokenSource;
+    readonly updatedAtMs: number;
+}

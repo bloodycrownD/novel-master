@@ -8,16 +8,17 @@
  * 服务 impl 单测走「直调工厂 + 字面量假 deps」（spec §10.2），不经登记表。
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
-import {createFilesService} from '@/lib/service/files/impl/files.service';
+import {FilesService} from '@/lib/service/files/impl/files.service';
 
 const mockPull = jest.fn();
 const mockPush = jest.fn();
 
-const files = createFilesService({
+const files = new FilesService({
     vfs: jest.fn(),
     workplace: jest.fn(),
     sessions: {pullSessionTemplate: mockPull, pushSessionTemplate: mockPush} as never,
     userVfsTurnManager: {} as never,
+    userVfsTurnRepo: {isUnifiedToolTurnEnabled: () => true} as never,
     vfsIoRepo: {} as never,
 } as never);
 

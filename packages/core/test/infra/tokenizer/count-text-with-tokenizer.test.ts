@@ -6,7 +6,7 @@ import {  describe, it  } from "node:test";
 // （tsconfig.json 只含 src/**）不受影响。
 import {  Tiktoken  } from "js-tiktoken/lite";
 import * as cl100kRanksModule from "js-tiktoken/ranks/cl100k_base";
-import {  TokenizerTextCount  } from "../../../src/internal/infra/tokenizer/logic/count-text-with-tokenizer.js";
+import {  TokenizerTextCount  } from "../../../src/api/common/tokenizer/count-text-with-tokenizer.js";
 
 /** ranks 命名空间取默认导出兼容形态（ESM default vs CJS 命名导出）。 */
 function unwrapRanks(mod: unknown): unknown {

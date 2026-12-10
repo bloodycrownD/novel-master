@@ -1,8 +1,9 @@
 /**
  * CloudSyncConfigScreen 行组件 commit 模式后的屏幕侧行为（2026-12-04 去「保存」按钮
- * 改「改了就存」）：每行弹窗确认即整份 config.set 落盘——密钥行提交成功后输入清空
- * （行回「未填」）、其它字段提交时密钥留空沿用已存密钥、未存过密钥时被「密钥必填」
- * 拦下（跨字段约束）；「测试连接」吃当前表单并对已存密钥做同一兜底。
+ * 改「改了就存」）：每行弹窗确认即整份 saveConfig 落盘——密钥行提交成功后输入清空
+ * （行回「未填」）、其它字段提交时密钥留空沿用已存密钥（核心 saveConfig 口径）、
+ * 未存过密钥时被「密钥必填」拦下（跨字段约束，屏上 hasSecretKey 预检）；
+ * 「测试连接」测已落库配置（行组件 commit 模式下表单 = 已落库值）。
  * 照 mcp-server-detail-screen.test.tsx 的 TestRenderer 直测风格：行组件不 mock，断言走行与行内控件。
  */
 import React from 'react';
@@ -25,19 +26,15 @@ jest.mock('@react-navigation/native', () => ({useFocusEffect: () => undefined, u
 // SettingsPage 读安全区给底部留白；测试没有 SafeAreaProvider，给零边距（保留其余导出：paper 的 Provider 要读 SafeAreaInsetsContext）。
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
-const mockConfigGet = jest.fn();
-const mockReadSecretKey = jest.fn();
-const mockConfigSet = jest.fn();
+const mockGetConfig = jest.fn();
+const mockSaveConfig = jest.fn();
 const mockTestConnection = jest.fn();
 
 // 页面以 Services.get('cloudSync') 的具名取用为稳定依赖；mock 必须回同一个对象，否则每次渲染都重新加载。
 const mockCloudSync = {
-    config: {
-        defaultPathPrefix: 'novel-master',
-        get: () => mockConfigGet(),
-        readSecretKey: () => mockReadSecretKey(),
-        set: (...args: unknown[]) => mockConfigSet(...args),
-    },
+    defaultPathPrefix: 'novel-master',
+    getConfig: () => mockGetConfig(),
+    saveConfig: (...args: unknown[]) => mockSaveConfig(...args),
     testConnection: (...args: unknown[]) => mockTestConnection(...args),
 };
 
@@ -49,7 +46,7 @@ jest.mock('@/lib/service/registry', () => ({
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 import {CloudSyncConfigScreen} from '@/screens/cloud-sync/CloudSyncConfigScreen';
 
-const SAVED_CONFIG = {endpoint: 'https://s3.example.com', bucket: 'nm', region: 'us-east-1', pathPrefix: 'novel-master', accessKeyId: 'ak', secretKeySet: false, forcePathStyle: false, deviceLabel: 'phone'};
+const SAVED_CONFIG = {endpoint: 'https://s3.example.com', bucket: 'nm', region: 'us-east-1', pathPrefix: 'novel-master', accessKeyId: 'ak', hasSecretKey: false, forcePathStyle: false, deviceLabel: 'phone'};
 
 /** 最外层带该 testID 且挂了按压回调（onPress）的节点。 */
 function tappable(root: TestRenderer.ReactTestRenderer, testID: string): TestRenderer.ReactTestInstance {
@@ -73,8 +70,8 @@ async function flush() {
     });
 }
 
-async function render(secretKeySet = false) {
-    mockConfigGet.mockResolvedValue(Result.ok({...SAVED_CONFIG, secretKeySet}));
+async function render(hasSecretKey = false) {
+    mockGetConfig.mockResolvedValue(Result.ok({...SAVED_CONFIG, hasSecretKey}));
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => {
         renderer = TestRenderer.create(
@@ -111,24 +108,22 @@ beforeEach(() => {
     jest.clearAllMocks();
     resetFakeServices();
     fakeServices('cloudSync', mockCloudSync);
-    mockConfigSet.mockResolvedValue(Result.ok(undefined));
-    mockTestConnection.mockResolvedValue(Result.ok(true));
-    mockReadSecretKey.mockResolvedValue('sk-existing');
+    mockSaveConfig.mockResolvedValue(Result.ok({...SAVED_CONFIG, hasSecretKey: true}));
+    mockTestConnection.mockResolvedValue(Result.ok({via: 'HeadBucket'}));
 });
 
 describe('CloudSyncConfigScreen · 提交校验（跨字段约束）', () => {
-    it('密钥未存过时其它字段提交被拦（密钥必填），不调 config.set / readSecretKey', async () => {
+    it('密钥未存过时其它字段提交被拦（密钥必填），不调 saveConfig', async () => {
         const renderer = await render(false);
         expect(rowOf(renderer.root, 'cloud-sync-config-secret-key').props.valueEmpty).toBe(true);
         await typeRow(renderer.root, 'cloud-sync-config-endpoint', 'https://changed.example.com');
-        expect(mockConfigSet).not.toHaveBeenCalled();
-        expect(mockReadSecretKey).not.toHaveBeenCalled();
+        expect(mockSaveConfig).not.toHaveBeenCalled();
         // 行组件的失败提示：设置失败：<原因（密钥必填）>。
         expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining(coreT({key: 'ui.cloud_sync.secret_required'})), {kind: 'error'});
     });
 
     it('页面根是 SettingsPage（testID cloud-sync-config），加载态不渲染表单行', async () => {
-        mockConfigGet.mockImplementation(() => new Promise(() => undefined));
+        mockGetConfig.mockImplementation(() => new Promise(() => undefined));
         let renderer!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             renderer = TestRenderer.create(
@@ -144,14 +139,13 @@ describe('CloudSyncConfigScreen · 提交校验（跨字段约束）', () => {
 });
 
 describe('CloudSyncConfigScreen · 测试连接', () => {
-    it('成功 toast ui.cloud_sync.connected_done，密钥已落库时吃提交值', async () => {
-        const renderer = await render();
+    it('成功 toast ui.cloud_sync.connected_done；测已落库配置（无入参）', async () => {
+        const renderer = await render(true);
         await typeRow(renderer.root, 'cloud-sync-config-secret-key', 'sk-new');
-        expect(mockConfigSet).toHaveBeenCalledTimes(1);
+        expect(mockSaveConfig).toHaveBeenCalledTimes(1);
         await press(renderer.root, 'cloud-sync-config-test');
         expect(mockTestConnection).toHaveBeenCalledTimes(1);
-        // 密钥行落库后表单保留提交值（行内掩码显示）：测试连接直接吃它，无需兜底。
-        expect(mockTestConnection).toHaveBeenCalledWith({endpoint: 'https://s3.example.com', bucket: 'nm', region: 'us-east-1', pathPrefix: 'novel-master', accessKeyId: 'ak', secretAccessKey: 'sk-new', forcePathStyle: false, deviceLabel: 'phone'});
+        expect(mockTestConnection).toHaveBeenCalledWith();
         expect(mockShowToast).toHaveBeenCalledWith(coreT({key: 'ui.cloud_sync.connected_done'}), {kind: 'success'});
     });
 
@@ -173,25 +167,24 @@ describe('CloudSyncConfigScreen · 测试连接', () => {
 });
 
 describe('CloudSyncConfigScreen · 逐字段提交', () => {
-    it('密钥行确认即落盘：config.set 收新密钥，行内掩码显示提交值（父级追上清乐观值）', async () => {
+    it('密钥行确认即落盘：saveConfig 收新密钥，行内掩码显示提交值（父级追上清乐观值）', async () => {
         const renderer = await render();
         expect(rowOf(renderer.root, 'cloud-sync-config-secret-key').props.valueEmpty).toBe(true);
         await typeRow(renderer.root, 'cloud-sync-config-secret-key', 'sk-new');
-        expect(mockConfigSet).toHaveBeenCalledTimes(1);
-        expect(mockConfigSet.mock.calls[0][0]).toMatchObject({secretAccessKey: 'sk-new', deviceLabel: 'phone'});
+        expect(mockSaveConfig).toHaveBeenCalledTimes(1);
+        expect(mockSaveConfig.mock.calls[0][0]).toMatchObject({secretAccessKey: 'sk-new', deviceLabel: 'phone'});
         // 落库成功后表单保留提交值：安全行以掩码显示（有值），不再回「未填」。
         expect(rowOf(renderer.root, 'cloud-sync-config-secret-key').props.valueEmpty).toBe(false);
     });
 
-    it('其它字段提交、密钥留空：沿用已存密钥提交（readSecretKey 兜底）', async () => {
+    it('其它字段提交、密钥留空：saveConfig 收空 SK（核心沿用已存密钥）', async () => {
         const renderer = await render(true);
         await typeRow(renderer.root, 'cloud-sync-config-endpoint', 'https://changed.example.com');
-        expect(mockReadSecretKey).toHaveBeenCalled();
-        expect(mockConfigSet.mock.calls[0][0]).toMatchObject({endpoint: 'https://changed.example.com', secretAccessKey: 'sk-existing'});
+        expect(mockSaveConfig.mock.calls[0][0]).toMatchObject({endpoint: 'https://changed.example.com', secretAccessKey: ''});
     });
 
     it('提交失败：行 toast 带 ui.common.set_failed 与原因（顶掉发起时的「已保存」）', async () => {
-        mockConfigSet.mockResolvedValue(Result.err(new Error('denied')));
+        mockSaveConfig.mockResolvedValue(Result.err(new Error('denied')));
         const renderer = await render(true);
         await typeRow(renderer.root, 'cloud-sync-config-endpoint', 'https://changed.example.com');
         // 发起时先弹「已保存」（行组件口径），失败 toast 随后把它顶掉。

@@ -10,9 +10,9 @@
 
 import type {ChatMessageData} from "@/api/model/chat/message.js";
 import type {MessageAttachment} from "@/api/model/chat/message-attachment.schema.js";
-import type {MessageContent} from "@/api/model/chat/content-block.js";
+import type {ContentBlock, MessageContent} from "@/api/model/chat/content-block.js";
 import type {MessageUsage} from "../../../model/chat/message-usage.js";
-import {MessageMetadata} from "@/api/common/chat/message-metadata.js";
+import {MessageMetadata} from "@/internal/domain/component/chat/message-metadata.js";
 
 /** 单条消息的领域对象。 */
 export class ChatMessage {
@@ -81,6 +81,23 @@ export class ChatMessage {
             if (text !== "") parts.push(text);
         }
         return parts.length > 0 ? parts.join("\n\n") : null;
+    }
+
+    /** R18 消息编辑合并：替换进首个 text 块、非文本块保序（mobile message-edit 同款规则）。 */
+    applyTextEdit(editedText: string): MessageContent {
+        const result: ContentBlock[] = [];
+        let textReplaced = false;
+        for (const block of this.content.blocks ?? []) {
+            if (block.type === "text") {
+                if (!textReplaced) {
+                    result.push({ type: "text", text: editedText });
+                    textReplaced = true;
+                }
+            } else {
+                result.push(block);
+            }
+        }
+        return { blocks: result };
     }
 
     /** 是否为 plain text user Undo Send 锚点。 */

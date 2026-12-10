@@ -15,7 +15,7 @@
 import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
 import {  SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
-import {  ChunkSplitter  } from "../../../src/internal/infra/tokenizer/logic/chunk-splitter.js";
+import {  ChunkSplitter  } from "../../../src/api/common/tokenizer/chunk-splitter.js";
 import {  TokenChunkCache, tokenChunkCache  } from "../../../src/internal/domain/repo/tokenizer/token-chunk-cache.js";
 import {  createMemorySessionKkv  } from "../../helpers/prompt-layout-test-helpers.js";
 

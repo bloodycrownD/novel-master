@@ -18,11 +18,11 @@ import { AppErrorOps } from "@novel-master/core/common";
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
 import { DEFAULT_WORKPLACE_ASSISTANT_TEXT } from "@novel-master/core/model/prompt"
 import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
-import { MessageBodyText } from "@/api/common/chat/message-body-text.js";
+import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text.js";
 import {  WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT  } from "@/api/model/prompt/agent-prompt-layout.js";
 import { WorkplaceDisplayAssembler } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import {  WorkplaceDisplay  } from "../../src/internal/domain/component/workplace/workplace-display.js";
-import {  AgentPromptLayoutValidate  } from "@/api/common/prompt/validate-agent-prompt-layout.js";
+import {  AgentPromptLayoutValidate  } from "@/internal/domain/component/agent/validate-agent-prompt-layout.js";
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import {  createMemorySessionKkv, mockWorkplaceService  } from "../helpers/prompt-layout-test-helpers.js";
 import {  tCore  } from "../helpers/core-i18n.js";
@@ -95,9 +95,12 @@ describe("workplace schema / wire（T-WP1–T-WP3）", () => {
                     },
                     agentDefinitionSchema
                 ),
-            // 空白 workplace 的拒绝统一收进布局校验（PROMPT_INVALID_LAYOUT），与后半段
-            // AgentPromptLayoutValidate.validateFromMaps 的断言同一条通道（五期 schema 收敛）。
-            (e: unknown) => AppErrorOps.is(e, "PROMPT_INVALID_LAYOUT")
+            // 裁决 I（spec §18）把布局校验上移消费侧后，decode 出口不再抛
+            // PROMPT_INVALID_LAYOUT；空白 workplace 由 schema 层 promptsWorkplaceSchema
+            // 的 trim 非空 refine 拦截（CONFIG_DECODE_INVALID_SCHEMA，文案与布局层同义）。
+            // 消费侧布局校验的拒绝仍由后半段 validateFromMaps 断言兜住。
+            (e: unknown) =>
+                AppErrorOps.is(e, "CONFIG_DECODE_INVALID_SCHEMA") && /workplace/.test(e.message)
         );
         const blank = AgentPromptLayoutValidate.validateFromMaps({}, {}, undefined, {
             workplace: "   ",

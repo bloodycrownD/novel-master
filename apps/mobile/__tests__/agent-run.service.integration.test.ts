@@ -1,117 +1,51 @@
 import {describe, expect, it, jest} from '@jest/globals';
-import {AppErrorOps} from '@novel-master/core/common';
-import {ErrorMessage} from '@novel-master/core/common';
+import {AppError, AppErrorOps, ErrorMessage} from '@novel-master/core/common';
 
 import {coreT} from '@/lib/utils/i18n/core';
-import {createAgentRunService} from '@/lib/service/agents/impl/agent-run.service'
-import {AgentServiceFactory} from '@novel-master/core/factory';
+import {AgentRunService} from '@/lib/service/agents/impl/agent-run.service';
 
-
-function baseRuntime(overrides: Partial<any> = {}) {
-    return {
-        state: {
-            // 错误通道迁移后 state 读口走 Result（resolveCurrentAgentId /
-            // resolveApplicationModelIdForRun 均按 `!ok` 解包）。
-            getCurrentAgentId: async () => ({ok: true, value: 'a1'}),
-            getCurrentModelId: async () => ({ok: true, value: 'openai/gpt'}),
-        },
-        projects: {
-            getAgentConfig: async () => ({
-                mode: 'custom',
-                definition: {
-                    name: 'x',
-                    prompts: {persist: [], dynamic: []},
-                    model: 'openai/gpt',
-                },
-            }),
-        },
-        // chat-session-detail-page 起：项目智能体下线，会话独立持有 agentId，
-        // resolveAgentForProject 改从 sessions.getSessionAgentConfig 取 agentId。
-        sessions: {
-            // 错误通道迁移二期后走 Result（resolveApplicationModelIdForRun `!ok` 即 throw）。
-            getSessionAgentConfig: async () => ({ok: true, value: {agentId: 'a1'}}),
-        },
-        agentRegistry: {
-            listAgentIds: async () => ['a1'],
-            // 错误通道迁移后 registry.get 走 Result（resolveAgentForProject `!ok` 即归一）。
-            get: async () => ({
-                ok: true,
-                value: {
-                    name: 'x',
-                    prompts: {persist: [], dynamic: []},
-                    model: 'openai/gpt',
-                },
-            }),
-        },
-        messageCheckpoint: {
-            capture: jest.fn(async () => undefined),
-            backfillMissingBaselines: jest.fn(async () => undefined),
-        },
-        messages: {
-            listBySession: async () => ({kind: 'completed' as const, value: []}),
-            // 续跑判定走 tail(1) 单行读（2026-09-30 替换全量 listBySession）。
-            listBySessionTail: async () => ({kind: 'completed' as const, value: []}),
-            append: jest.fn(async () => undefined),
-        },
-        vfs: () => ({}),
-        sessionFs: {},
-        eventBus: {
-            publish: jest.fn(),
-            subscribe: () => ({unsubscribe: () => undefined}),
-        },
-        sessionKkv: {
-            get: async () => null,
-            set: async () => undefined,
-            delete: async () => undefined,
-            clearSession: async () => undefined,
-            listKeys: async () => [],
-        },
-        workplace: () => ({
-            materializePersistBlock: async () => ({workplaceDisplay: ''}),
-        }),
-        modelRequests: {},
-        compactionConditionEvaluator: {
-            shouldRequestCompaction: async () => false,
-            getHideStartDepth: async () => 6,
-        },
-        ...overrides,
-    };
-}
+/**
+ * mobile run 服务薄壳的转调与错误透传契约（integration 语义随 R14「存储收回
+ * 核心」收窄）：core turnService 构造期自建 conn 仓储链（SqliteVfsEntryRepository
+ * / SqliteSavedModelRepository 等，裁决②），mobile Jest 的 op-sqlite 全局桩造不出
+ * 真连接，端到端 gate 链路无法在本套件成立——空输入拦截的判定矩阵（含 tail 末条
+ * 角色判定、放行路径不误 append 消息）由 core
+ * test/service/agent/run-agent-turn.test.ts（AGENT_MESSAGE_EMPTY 段）承接。
+ *
+ * 本套件锁 mobile 壳侧契约：scope/options 逐字透传（含 onRunFailed 回调挂接）、
+ * 已知失败沿 Result.err 原样上行且用户可见文案经 core 翻译单源解析为中文。
+ */
 
 describe('runAgentTurnAdapter integration', () => {
-    it('empty input + last user → allowed, no empty message appended', async () => {
-        const runtime = baseRuntime({
-            messages: {
-                listBySession: async () => ({kind: 'completed' as const, value: [{role: 'user', content: {blocks: []}}]}),
-                listBySessionTail: async () => ({kind: 'completed' as const, value: [{role: 'user', content: {blocks: []}}]}),
-                append: jest.fn(async () => undefined),
-            },
+    it('run 透传 scope 与 options（onRunFailed 日志增强回调挂到 core 回调契约上）', async () => {
+        const run = jest.fn(async (_scope: unknown, _input: string, options: {onRunFailed?: (ctx: unknown) => void}) => {
+            // core 按回调契约触发失败通知：壳的日志增强不得抛错中断 run 链。
+            options.onRunFailed?.({stage: 'probe', scope: _scope, error: new Error('probe')});
+            return {ok: true as const, value: {}};
         });
-        const turnService = AgentServiceFactory.createTurnService(runtime as never);
-        const service = createAgentRunService({agentTurn: turnService});
-        try {
-            await service.run({projectId: 'p', sessionId: 's'}, '', {
-                allowResumeWithoutInput: true,
-            });
-        } catch {
-            // Stub runtime lacks full event bus; resume gate is what we assert.
-        }
-        expect(runtime.messages.append).not.toHaveBeenCalled();
+        const service = new AgentRunService({agentTurn: {run} as never});
+
+        const result = await service.run({projectId: 'p', sessionId: 's'}, '', {
+            allowResumeWithoutInput: true,
+        });
+
+        expect(result.ok).toBe(true);
+        // scope 与 options 原样透传；壳注入自己的 onRunFailed 增强（保留调用方键）。
+        expect(run).toHaveBeenCalledWith(
+            {projectId: 'p', sessionId: 's'},
+            '',
+            expect.objectContaining({allowResumeWithoutInput: true, onRunFailed: expect.any(Function)}),
+        );
     });
 
     it('empty input + last non-user → blocked', async () => {
-        const runtime = baseRuntime({
-            messages: {
-                listBySession: async () => ({kind: 'completed' as const, value: [{role: 'assistant', content: {blocks: []}}]}),
-                listBySessionTail: async () => ({
-                    kind: 'completed' as const,
-                    value: [{role: 'assistant', content: {blocks: []}}],
-                }),
-                append: jest.fn(async () => undefined),
-            },
+        // gate 本体（tail 末条非 user 即拦）住 core 前奏；mobile 侧以 core 同款
+        // 错误形状驱动桩 turnService，锁错误沿壳上行后用户可见文案不变。
+        const service = new AgentRunService({
+            agentTurn: {
+                run: async () => ({ok: false as const, error: new AppError('AGENT_MESSAGE_EMPTY')}),
+            } as never,
         });
-        const turnService = AgentServiceFactory.createTurnService(runtime as never);
-        const service = createAgentRunService({agentTurn: turnService});
         // 前奏期空输入拦截是业务失败：沿 Result.err（AppError AGENT_MESSAGE_EMPTY，
         // 自带 code + messageKey）交回，经 core translator 解析后再断言用户可见中文。
         const result = await service.run({projectId: 'p', sessionId: 's'}, '', {allowResumeWithoutInput: true});

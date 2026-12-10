@@ -11,7 +11,13 @@
  * @module api/service/agent/port/agent-registry.port
  */
 
-import type { AgentDefinition, AgentDefinitionPatch } from "@/api/model/agent/agent-definition.js";
+import type { AgentDefinition, AgentDefinitionPatch, AgentMode } from "@/api/model/agent/agent-definition.js";
+import type { AgentPickerRow } from "@/api/model/agent/picker-rows.js";
+import type { SessionAgentMeta } from "@/api/model/agent/session-agent-meta.js";
+import type { StoredConfigAssessment } from "@/api/model/agent/stored-config-assessment.js";
+import type { StoredConfigLabelDescriptors } from "@/api/model/agent/stored-config-labels.js";
+import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
+import type { PromptLayoutError } from "@/internal/domain/component/agent/validate-agent-prompt-layout.js";
 import type { ValidateAgentDefinitionOptions } from "@/internal/domain/component/agent/validate-agent-definition.js";
 import type { AgentDefinitionEntry } from "@/internal/domain/repo/agent/port/agent-definition.port.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -67,14 +73,47 @@ export interface AgentRegistryService {
    */
     update(agentId: string, patch: AgentDefinitionPatch, options?: ValidateAgentDefinitionOptions): Promise<Result<AgentDefinition, AppError>>;
     /**
-   * 删除指定 agent 定义文件；`projectId` 给定删项目层文件，缺省删全局层。
-   *
-   * 不可删门精确口径（§3.4 拍板）：只拒绝删除**解析成功（valid）的
-   * general** 文件（防 registry / 管理页通道误删导致空值回落语义漂移）；
-   * 损坏（invalid）的 general 可删（管理页修复路径），由启动重种兜回；
-   * `fs rm` 直删不经过本门，缺失重种兜底。id 不存在收 `AGENT_NOT_FOUND`。
-   *
-   * @remarks 工厂注入 {@link import("@/internal/domain/repo/persistent-state/port/persistent-state.port.js").PersistentState} 且删除 id 为当前 Agent 时，会清空 `currentAgentId`。
-   */
+     * 删除指定 agent 定义文件；`projectId` 给定删项目层文件，缺省删全局层。
+     *
+     * 不可删门精确口径（§3.4 拍板）：只拒绝删除**解析成功（valid）的
+     * general** 文件（防 registry / 管理页通道误删导致空值回落语义漂移）；
+     * 损坏（invalid）的 general 可删（管理页修复路径），由启动重种兜回；
+     * `fs rm` 直删不经过本门，缺失重种兜底。id 不存在收 `AGENT_NOT_FOUND`。
+     *
+     * @remarks 工厂注入 {@link import("@/internal/domain/repo/persistent-state/port/persistent-state.port.js").PersistentState} 且删除 id 为当前 Agent 时，会清空 `currentAgentId`。
+     */
     delete(agentId: string, projectId?: string): Promise<Result<void, AppError>>;
+    /**
+     * R1 新建空白 Agent：`agent-${Date.now()}` 身份 + 起名去重（`agentN` 首个
+     * 未占用）+ 默认模板（`maxSteps: 20` + 空 persist/dynamic，红线 R9）。
+     * `mode` 传入时作为新定义的默认作用域直接落库（主 tab → "primary"、
+     * 子 tab → "subagent"）；不传则维持既有行为（缺省 all，双侧可见）。
+     */
+    createBlank(params: { mode?: AgentMode }): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>>;
+    /** R1 YAML 导出编排：取定义 → 编码 → `fileName` 由服务给出（`${agentId}.agent.yaml`）；另存框留在宿主。 */
+    exportYaml(agentId: string): Promise<Result<{ yaml: string; fileName: string }, AppError>>;
+    /**
+     * R1 YAML 导入编排：decode → 写入门禁校验 → upsert 落盘，返回导入后的定义。
+     * 「Agent YAML 无效」前缀 / descriptor 文案映射留在两端宿主（红线 R8）。
+     */
+    importYaml(params: { agentId?: string; yaml: string }): Promise<Result<AgentDefinition, AppError>>;
+    /**
+     * R1 选择器行编排：subagent 不进选择器，坏文件 label 回退文件名；
+     * `currentId`（workspace / session 指针）由宿主拼装。
+     */
+    pickerRows(): Promise<Result<readonly AgentPickerRow[], AppError>>;
+    /** §一表 2 存储配置有效性判定（双形态甄别；同步）。 */
+    assessStoredConfig(definition: unknown): StoredConfigAssessment;
+    /** §一表 4 失效面板与列表文案 descriptor 原样包（两端自译；同步）。 */
+    storedConfigLabels(): StoredConfigLabelDescriptors;
+    /** §一表 3 默认模板（同步返回，不落盘；createBlank 内部同源）。 */
+    defaultDefinition(preservedName?: string): AgentDefinition;
+    /** §一表 18 布局校验（签名以零件 `validate` 成员为准；表单保存路径与 decode 规则一致）。 */
+    validatePromptLayout(layout: AgentPromptLayout): Result<AgentPromptLayout, PromptLayoutError>;
+    /**
+     * R16 会话 agent 元信息解析（两端口形状的超集）：desktop 读 `modelDisabled`
+     * 三态旗标，mobile 读 `modelLabel` 自填 tokenLabel；`AGENT_RUN_RESOLVE_KEYS`
+     * 归一判定（resolve 已知失败 → `source: "none"`）进核心。
+     */
+    resolveSessionAgentMeta(params: { projectId: string; sessionId: string }): Promise<Result<SessionAgentMeta, AppError>>;
 }

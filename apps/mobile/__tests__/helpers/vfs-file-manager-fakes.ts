@@ -145,7 +145,7 @@ export class FakeVfs {
     }
 }
 
-export function makeUserVfsTurnPort() {
+export function makeUserVfsTurnPort(options?: {rulesCleanupFails?: boolean; onRulesCleanup?: (path: string) => void}) {
     /** userVfsTurn 端口调用记录（五方法合一后按方法名 + 参数透传锁）。 */
     const portCalls: {sessionId: string; method: string; args: unknown[]}[] = [];
     const userVfsTurn = {
@@ -168,6 +168,15 @@ export function makeUserVfsTurnPort() {
         delete: async (sessionId: string, path: string, recursive?: boolean) => {
             portCalls.push({sessionId, method: 'delete', args: [path, recursive]});
             return {ok: true as const};
+        },
+        /** R4 会话通道删除补偿编排 fake：与核心 deleteEntryWithRulesCleanup 同参同果（删后补 deleteRules，失败沿 err 回传）。 */
+        deleteEntryWithRulesCleanup: async (params: {sessionId: string; path: string; recursive?: boolean}) => {
+            portCalls.push({sessionId: params.sessionId, method: 'deleteEntryWithRulesCleanup', args: [params.path, params.recursive]});
+            options?.onRulesCleanup?.(params.path);
+            if (options?.rulesCleanupFails) {
+                return {ok: false as const, error: new AppError('WORKPLACE_INVALID_RULE_ROW', {detail: '规则清理失败'})};
+            }
+            return {ok: true as const, value: undefined};
         },
     } as unknown as MobileNovelMasterRuntime['userVfsTurn'];
     return {userVfsTurn, portCalls};

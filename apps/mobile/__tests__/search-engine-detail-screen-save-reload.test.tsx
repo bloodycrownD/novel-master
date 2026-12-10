@@ -87,6 +87,9 @@ const mockSearchStore = {
     setEnabled: jest.fn(),
     setEngineOrder: jest.fn(),
     setEngineBaseUrl: (...args: unknown[]) => mockSetEngineBaseUrl(...args),
+    // 模板校验走 core 真身（生产 SearchService.validateTemplate 转调 SearchParts；
+    // buildTemplate 的字段提交/保存链共用这一口，校验规则不桩化复刻）。
+    validateTemplate: (raw: unknown) => require('@novel-master/core/service/search').SearchParts.validateTemplate(raw),
     createCustomEngine: (...args: unknown[]) => mockCreateCustomEngine(...args),
     updateCustomEngine: (...args: unknown[]) => mockUpdateCustomEngine(...args),
     deleteCustomEngine: (...args: unknown[]) => mockDeleteCustomEngine(...args),
