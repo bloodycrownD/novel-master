@@ -4,16 +4,9 @@
  * @module bootstrap/create-mobile-runtime
  */
 
-import {ABORT_KEY, type AgentAbortRegistry} from '@novel-master/core/model/abort';
-import {AbortRegistryFactory} from '@novel-master/core/factory';
-import {AbortScopeFactory} from '@novel-master/core/common';
-import {type CompactionConditionEvaluator, type CompactionConditionsStore} from '@novel-master/core/service/compaction-conditions';
 import {SimpleEventBus} from '@novel-master/core/common';
-import {AgentServiceFactory, ChatServiceFactory, CompactionFactory, createKkvService, createPersistentPreferences, MessageCheckpointFactory, PersistentStateFactory, ProviderServiceFactory, SessionFsServiceFactory, SessionKkvServiceFactory, SkillsServiceFactory, SmartSortRuleServiceFactory, WorkplaceServiceFactory} from '@novel-master/core/factory';
+import {AgentServiceFactory, ChatServiceFactory, createKkvService, createMcpRuntime, createPersistentPreferences, MessageCheckpointFactory, PersistentStateFactory, ProviderServiceFactory, SessionFsServiceFactory, SkillsServiceFactory, SmartSortRuleServiceFactory, WorkplaceServiceFactory} from '@novel-master/core/factory';
 import {SearchConfigFactory} from '@novel-master/core/factory';
-import {userVfsUnifiedToolTurnFlag} from '@novel-master/core/common';
-import {TokenizerFamilyRegistry} from '@novel-master/core/driver/nmtp';
-import {type ProviderModelService} from '@novel-master/core/service/provider';
 import {VfsRuntimeFactory} from '@novel-master/core/factory';
 import {VfsRoots} from '@novel-master/core/model/vfs';
 import {SkspFactory} from '@novel-master/core/factory';
@@ -24,22 +17,10 @@ import {MobileDb} from '@/lib/infra/db/connection';
 import {Result, AppError} from '@novel-master/core/common';
 import {MobileSksp} from '@/lib/utils/mobile-sksp';
 import {LlmFetchSetup} from '@/lib/utils/setup-llm-fetch';
-import {McpRuntimeFactory} from '@/lib/service/mcp/impl/mcp-runtime.service';
 import {McpRequestAdapter} from '@/lib/logic/mcp/mcp-request-adapter';
 import {rollbackTimingLog} from '@/lib/utils/run-timing';
 import {YieldQuantum} from '@/lib/utils/yield-quantum';
 import type {MobileRuntimeCore} from '@/lib/manager/runtime.port';
-
-/** lazy evaluator 单槽：首调创建并写回，后续复用（惰性初始化 memo）。 */
-type LazyEvaluatorSlot = {evaluator?: CompactionConditionEvaluator};
-
-/** 惰性取 compaction 条件求值器：槽内未建时经 CompactionFactory 创建并回写。 */
-function getOrCreateEvaluator(slot: LazyEvaluatorSlot, conditionsStore: CompactionConditionsStore, tokenCounters: typeof TokenizerFamilyRegistry, providerModels: ProviderModelService): CompactionConditionEvaluator {
-    if (slot.evaluator == null) {
-        slot.evaluator = CompactionFactory.createEvaluator({conditionsStore, tokenCounters, providerModels});
-    }
-    return slot.evaluator;
-}
 
 export const MobileRuntimeFactory = {
     /**
@@ -60,64 +41,50 @@ export const MobileRuntimeFactory = {
    * Opens the app DB once and returns service handles aligned with CLI runtime.
    *
    * 返回 MobileRuntimeCore（不含 sessionStreamUnitManager）——该字段由
-   * NovelMasterProvider bootstrap 装配（见 runtime/types.ts 字段注释），
-   * 构造时经 core 的 createSessionRunStateService({conn}) 注入 run 状态
-   * 持久层（自动 kick 重启水合）。
+   * bootstrap/app-entry 装配（见 runtime.port 字段注释），构造时经 core 的
+   * createSessionRunStateService({conn}) 注入 run 状态持久层（自动 kick 重启水合）。
+   *
+   * 存储与登记表不再交应用持有（service-rules §4.2，裁决②）：abort/agent abort
+   * 登记表与泛化 stream registry 随编排下沉进核心、由核心组合工厂内部构造；
+   * 复合密钥库与 tokenizer 家族只作工厂实参（Sksp 接缝 + 连接装配期 mount），
+   * 不再以契约字段形态存放。
    *
    * 失败通道（错误通道迁移四期）：装配期的已知失败（偏好读取）沿 `Result.err`
    * 接力给 bootstrap；连接/驱动等平台异常仍走 reject（bootstrap catch 统一收口）。
    */
-    // nm-style: keep-public — 115 行 runtime 装配 IO 管线（DB 连接 + 20+ core 服务接线 + lazy evaluator + fetch 装配调度）；模块即装配层，内联会把管线塞进 React provider
+    // nm-style: keep-public — 100 行 runtime 装配 IO 管线（DB 连接 + 20+ core 服务接线 + MCP 组合工厂接入 + fetch 装配调度）；模块即装配层，内联会把管线塞进 React provider
     create: async (): Promise<Result<MobileRuntimeCore, AppError>> => {
         const conn = await MobileDb.getMobileConnection();
 
         const state = PersistentStateFactory.create({conn});
         const kkv = createKkvService({conn});
         const preferences = createPersistentPreferences({conn});
-        const unifiedTurnPref = await preferences.getUserVfsUnifiedToolTurn();
-        if (!unifiedTurnPref.ok) return Result.err(unifiedTurnPref.error);
-        userVfsUnifiedToolTurnFlag.refresh(unifiedTurnPref.value);
 
         const smartSortRule = SmartSortRuleServiceFactory.create({conn});
         const agentRegistry = AgentServiceFactory.createRegistry({conn, state});
-        const abortRegistry = AbortRegistryFactory.create();
-        // Agent 门面：把 core 的 `(sessionId, AbortController)` 契约适配到泛化 registry
-        // 的 `agent:` 命名空间。scope 经 `AbortScopeFactory.fromController` 取——与 run 根 scope 共用
-        // 同一 WeakMap memoize 实例，不另建缓存 Map（spec §二）。
-        const agentAbortRegistry: AgentAbortRegistry = {
-            register: (sessionId, controller) => abortRegistry.register(ABORT_KEY.agent(sessionId), AbortScopeFactory.fromController(controller)),
-            tryRegister: (sessionId, controller) => abortRegistry.tryRegister(ABORT_KEY.agent(sessionId), AbortScopeFactory.fromController(controller)),
-            abort: sessionId => abortRegistry.abort(ABORT_KEY.agent(sessionId)),
-            unregister: (sessionId, controller) => abortRegistry.unregister(ABORT_KEY.agent(sessionId), AbortScopeFactory.fromController(controller)),
-            has: sessionId => abortRegistry.has(ABORT_KEY.agent(sessionId)),
-        };
-        const streamRegistry = AgentServiceFactory.createStreamRegistry();
 
         const secretStore = SkspFactory.createCompositeSecretStore({
             db: SkspRegistry.resolve(MobileSksp.driverName()).createStore(conn),
         });
         const providerBundle = ProviderServiceFactory.create({conn, secretStore});
-        // 家族注册中心单例：rn 驱动已在连接装配时（MobileDb.getMobileConnection →
-        // TokenizerRnRegister.register）mount 七家族工厂 + driverName + 取消能力槽，
-        // runtime 直接暴露该单例（tokenizer-convergence：估算默认注册中心退役）。
-        const tokenCounters = TokenizerFamilyRegistry;
-        // search 配置依赖 kkv + secretStore，在两者之后装配。
+        // search 配置依赖 kkv + secretStore，在两者之后装配（工厂返回 SearchConfigService 服务接口）。
         const searchConfig = SearchConfigFactory.createStore({kkv, secretStore});
 
-        // MCP 接入切片（spec mcp-support Step 13/14）：请求适配 = 原生 request（整调用
-        // callTimeout 由工厂按各 server 的 timeoutMs 选建；iOS / Jest 原生未注册时
-        // adapter 内部回落 fetch），配置镜像 + 连接管理器 + OAuth 同厂装配。
+        // MCP 组合工厂接入（service-rules §4.2 / R13）：配置镜像与连接管理器、OAuth
+        // 在核心内部一次装配，镜像首读 prime（读失败空镜像降级继续，红线 R2）。
+        // 请求适配 = 原生 request（整调用 callTimeout 由工厂按各 server 的 timeoutMs
+        // 选建；iOS / Jest 原生未注册时 adapter 内部回落 fetch）。
         const nativeLlmModule = NativeModules.LlmSseNative as LlmSseNativeModule | undefined;
         const nativeRequest = nativeLlmModule != null && typeof nativeLlmModule.request === 'function' ? nativeLlmModule.request.bind(nativeLlmModule) : null;
         const nativeRequestAbort = nativeLlmModule != null && typeof nativeLlmModule.requestAbort === 'function' ? nativeLlmModule.requestAbort.bind(nativeLlmModule) : null;
-        const mcp = await McpRuntimeFactory.create({
+        const mcpConfig = createMcpRuntime({
             kkv,
             secretStore,
             requestFnFor: timeoutMs => McpRequestAdapter.create({request: nativeRequest, ...(nativeRequestAbort == null ? {} : {requestAbort: nativeRequestAbort}), timeoutMs}),
         });
+        await mcpConfig.configService.prime();
 
         const eventBus = new SimpleEventBus();
-        const compactionConditions = CompactionFactory.createConditionsStore({conn});
 
         // 列表行解析让步（rollback-large-jank Step 2）：mobile 两处装配缝（runtime
         // .messages 链 + 回滚 plan 拉取链）共用 16ms 量子让步——大结果集的
@@ -127,18 +94,7 @@ export const MobileRuntimeFactory = {
         const {projects, sessions, messages, usageStats} = chat;
 
         const messageTranscriptEffects = ChatServiceFactory.createMessageTranscriptEffects({conn});
-        const sessionKkv = SessionKkvServiceFactory.create({conn});
         const {userVfsTurn} = ChatServiceFactory.createUserVfsTurnBundle({conn});
-
-        const evaluatorSlot: LazyEvaluatorSlot = {};
-        const lazyCompactionConditionEvaluator: CompactionConditionEvaluator = {
-            shouldRequestCompaction(session, evaluation) {
-                return getOrCreateEvaluator(evaluatorSlot, compactionConditions, tokenCounters, providerBundle.providerModels).shouldRequestCompaction(session, evaluation);
-            },
-            getHideStartDepth() {
-                return getOrCreateEvaluator(evaluatorSlot, compactionConditions, tokenCounters, providerBundle.providerModels).getHideStartDepth();
-            },
-        };
 
         setTimeout(() => {
             LlmFetchSetup.ensureConfigured();
@@ -156,17 +112,10 @@ export const MobileRuntimeFactory = {
             conn,
             state,
             preferences,
-            kkv,
             eventBus,
-            compactionConditions,
-            compactionConditionEvaluator: lazyCompactionConditionEvaluator,
             agentRegistry,
-            abortRegistry,
-            agentAbortRegistry,
-            streamRegistry,
             searchConfig,
-            mcp,
-            tokenCounters,
+            mcpConfig,
             projects,
             sessions,
             messages,
@@ -177,18 +126,14 @@ export const MobileRuntimeFactory = {
                 ...(typeof __DEV__ !== 'undefined' && __DEV__ ? {probe: MobileRuntimeFactory.mobileRollbackProbe} : {}),
             }),
             messageCheckpoint: MessageCheckpointFactory.create({conn}),
-            sessionKkv,
             // 单树服务（统一路径模型）：revision 装饰层带版本链（写路径发号、删除
             // 发墓碑），与 desktop runtime 同款装配。
             vfs: () => VfsRuntimeFactory.createTreeService({conn}),
-            vfsIo: () => VfsRuntimeFactory.createIoService({conn, sessionKkv}),
+            vfsIo: () => VfsRuntimeFactory.createIoService({conn}),
             workplace,
             skills: () => SkillsServiceFactory.create({conn}),
-            secretStore,
             providers: providerBundle.providers,
             providerModels: providerBundle.providerModels,
-            savedModelRepo: providerBundle.savedModelRepo,
-            providerRepo: providerBundle.providerRepo,
             modelRequests: providerBundle.modelRequests,
             smartSortRule,
             userVfsTurn,
