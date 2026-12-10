@@ -2,11 +2,11 @@
  * 项目域服务实现：侧边栏的唯一出口——页面与 hooks 只调这里。端口面见
  * `../port/projects.port.ts`。
  */
-import {Result} from '@novel-master/core/common';
+import {Result, type AppError} from '@novel-master/core/common';
 import {SessionViewCache} from '@/lib/logic/chat/chat-session-view-cache';
 import {ChatTranscriptScrollCache} from '@/lib/logic/chat/chat-transcript-scroll-cache';
 import {ProjectLifecycleManager} from '@/lib/manager/project-lifecycle.manager';
-import type {ProjectEvictContext} from '@/lib/model/projects/project-ops';
+import type {ProjectCopyOutcome, ProjectEvictContext} from '@/lib/model/projects/project-ops';
 import type {ProjectsServiceDeps, ProjectsService as ProjectsPort} from '../port/projects.port';
 
 /** 正在复制中的项目 id（进程级单例槽，跨实例共享）；复制是同步事务，未完成前重复触发直接忽略。 */
@@ -39,7 +39,7 @@ export class ProjectsService implements ProjectsPort {
         return ProjectLifecycleManager.deleteFlow(this.deps.projectRepo, this.evictCtx, ids);
     }
 
-    async copy(id: string) {
+    async copy(id: string): Promise<Result<ProjectCopyOutcome, AppError>> {
         if (copyLocks.copyingIds.has(id)) {
             return Result.ok('ignored');
         }

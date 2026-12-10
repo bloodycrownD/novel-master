@@ -11,7 +11,7 @@ import {Result} from '@novel-master/core/common';
 import {ChatComposerDraft} from '../src/lib/logic/chat/composer-draft';
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
 import {fakeServices} from '../test-utils/fake-services';
-import {createSessionsApi} from '@/lib/service/chat/impl/sessions-api.service';
+import {SessionsApi} from '@/lib/service/chat/impl/sessions-api.service';
 import {ProjectComposerStatusService} from '@/lib/service/projects/impl/project-composer-status.service';
 import {ChatRepository} from '@/lib/repository/chat/impl/chat.repository';
 import {DefaultChatService} from '@/lib/service/chat/impl/chat.service';
@@ -40,18 +40,20 @@ const mockSessions = {
 };
 
 // messageRollback 槽给字面量替身（R20 后 hook 只在回滚失败分流时触三查询；rollback
-// 本体已迁核心 rollbackWithDraft，改经 sessions 槽断言调用契约）；
+// 本体已迁核心 rollbackWithDraft，改经 sessionFs 槽断言调用契约——sessionFs 是
+// SessionFsServiceFactory 装配的会话文件域服务行）；
 // chat 槽用真装配（isUndoSendEligible/editableText/descriptor/applyTextEdit 逐字转调
 // 核心单例，判定与文案规则本体由核心测试锁）；
-// chatSessionsApi 槽用真工厂 + 字面量假 deps（writeComposerState 走真 ChatComposerDraft
+// chatSessionsApi 槽用真类 + 字面量假 deps（writeComposerState 走真 ChatComposerDraft
 // 链，缓存与落库断言不弱化）；projectComposerStatus 槽放真服务（零依赖纯函数：状态条
 // replace 与 forSession 的 chip 投影直接吃 annotate store）。
-// 批注草稿经登记表取件（Services.get('annotateDraft')，行体即同一静态单例）：槽给真单例（spec §10.1）。
-fakeServices('annotateDraft', require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService);
+// 批注草稿经登记表取件（Services.get('annotateDraft')）：impl 改类（§五 5.5），槽给真类
+// 实例（annotateDraftRepo = 核心静态单例，registry 行同款装配）（spec §10.1）。
+fakeServices('annotateDraft', new (require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService)({annotateDraftRepo: annotateDraftService}));
 fakeServices('messageRollback', {isRevisionBackfillRequired: () => false, readRevisionBackfillMissingPaths: () => [], isVfsDegradable: () => false});
-fakeServices('sessions', {rollbackWithDraft: mockRollbackWithDraft});
+fakeServices('sessionFs', {rollbackWithDraft: mockRollbackWithDraft});
 fakeServices('chat', new DefaultChatService({chatRepo: new ChatRepository({agentRegistry: {} as never})}));
-fakeServices('chatSessionsApi', createSessionsApi({sessions: mockSessions as never, state: {} as never, agentRegistry: {} as never, coreProviders: {} as never, providerModels: {} as never}));
+fakeServices('chatSessionsApi', new SessionsApi({sessions: mockSessions as never, state: {} as never, agentRegistry: {} as never, coreProviders: {} as never, providerModels: {} as never}));
 fakeServices('projectComposerStatus', new ProjectComposerStatusService({annotateDraftRepo: annotateDraftService}));
 
 // 确认弹窗桥替身：自动按「回滚」（确认位）收场，对齐旧 Alert mock 自动点按钮的打法。

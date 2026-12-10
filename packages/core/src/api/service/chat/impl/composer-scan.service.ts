@@ -23,6 +23,7 @@ export class DefaultChatAttachmentScanService implements ChatAttachmentScanServi
         return [...AttachmentScanner.scanAtPaths(text), ...AttachmentScanner.scanSkills(text)];
     }
 
+    // nm-style: keep-public — R4 跨层唯一入口：ComposerSendPolicy 住 core internal，生产调用方在 desktop IPC 与 mobile repo 经端口消费，薄门面保留。
     evaluateSendIntent(input: ComposerSendIntentInput): ComposerSendIntent {
         return ComposerSendPolicy.evaluate(input);
     }

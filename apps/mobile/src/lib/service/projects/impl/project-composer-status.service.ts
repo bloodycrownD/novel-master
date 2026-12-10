@@ -28,6 +28,7 @@ export class ProjectComposerStatusService implements ProjectComposerStatusPort {
         ChatComposerDraft.applyComposerStatusAttachmentsReplace({
             sessionId: scope.sessionId,
             attachments: [],
+            annotateDraft: this.deps.annotateDraftRepo,
         });
     }
 
@@ -40,6 +41,7 @@ export class ProjectComposerStatusService implements ProjectComposerStatusPort {
         ChatComposerDraft.applyComposerStatusAttachmentsReplace({
             sessionId: scope.sessionId,
             attachments,
+            annotateDraft: this.deps.annotateDraftRepo,
         });
     }
 }

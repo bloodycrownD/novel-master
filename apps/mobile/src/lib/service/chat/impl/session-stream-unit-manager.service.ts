@@ -4,9 +4,9 @@
  * 以 agent-run-manager.service.ts 为模板原样吸收其契约（Step 2；旧文件的
  * 拆除与调用方接线分别在 Step 7 / Step 6 完成）：
  * - per-session 门禁：该会话存在 starting|running 状态的单元，或
- *   abortRegistry.has(ABORT_KEY.agent(sessionId)) 任一为真即拒绝（registry 是 run 在途的第二
- *   道判据，core 的 register 在 runAgentTurn 函数入口执行，受理即在途；
- *   starting 单元判据仍独立保留）；settled 单元（interrupted/finished/failed，
+ *   runRepo.canAcceptRun(sessionId) 为假（核心双判据：run 单元状态机在途
+ *   ∪ agent registry 已注册——core 的 register 在 runAgentTurn 函数入口执行，
+ *   受理即在途；starting 单元判据仍独立保留）；settled 单元（interrupted/finished/failed，
  *   含宽限中）不阻塞新 run——interrupted 单元在 startRun 时被替换/吸收（删旧
  *   建新：run_id 更新、状态机回 starting、partial/注入标记与 metrics 随新
  *   单元天然重置），不产生双单元并存；
@@ -100,18 +100,14 @@ import type {
 import type {ChatMessageData} from '@novel-master/core/model/chat';
 import {Result, type AppError, type SimpleEventBus} from '@novel-master/core/common';
 import type {EventSubscription} from '@novel-master/core/common';
-import {StreamFinalRate} from '@novel-master/core/model/chat';
-import {SESSION_KKV_DOMAIN_STREAM_METRICS as METRICS_DOMAIN, STREAM_METRICS_FINAL_RATE_KEY as FINAL_RATE_KEY} from '@novel-master/core/model/session-kkv';
+import type {AgentTurnService} from '@novel-master/core/service/agent';
 import type {SessionRunState} from '@novel-master/core/model/session-run-state';
 import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
 import type {MessageRuntimeService, ProjectService, SessionRuntimeService} from '@novel-master/core/service/chat';
-import type {SessionKkvService} from '@novel-master/core/service/session-kkv';
-import {ABORT_KEY, type AbortRegistry} from '@novel-master/core/model/abort';
 import {agentActivity} from '@/lib/manager/agent-activity';
 import {bootTimingLog, timingLog} from '@/lib/utils/run-timing';
 import type {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
 import {SessionStreamUnit, SESSION_STREAM_MESSAGES_PAGE_SIZE, STREAM_ROW_IDS_LIMIT} from './session-stream-unit';
-import {RunStateWritethrough} from '../../../logic/chat/run-state-writethrough';
 import {StreamUnitStatus} from '../../../logic/chat/stream-unit-status';
 import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
 import {RunFinishCalibrationProbe} from '../../../logic/chat/run-finish-calibration-probe';
@@ -179,12 +175,11 @@ interface IdleOlderLoadInFlight {
  */
 export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     private readonly eventBus: SimpleEventBus;
-    private readonly abortRegistry: AbortRegistry;
+    /** core run 单元服务（R14：在途判定/受理门禁/中止/写通/水合/收尾/末值速率的通道）。 */
+    private readonly runRepo: AgentTurnService;
     private readonly sessions: SessionRuntimeService;
     private readonly projects: ProjectService;
     private readonly messages: MessageRuntimeService;
-    /** session KKV 面（缺省 = 速率不落库不读回，语义见 params 的同名成员）。 */
-    private readonly sessionKkv: SessionKkvService | undefined;
     private readonly runAgentTurnFn: RunAgentTurnFn;
     /** 通知与保活模块（裁决 5：构造参数注入，不再直引模块单例）。 */
     private readonly notifications: typeof AgentFinishedNotification;
@@ -212,18 +207,9 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     private readonly settledGraceMs: number | undefined;
     private readonly maxSettledUnits: number;
 
-    /** run 状态持久层（未注入 = 纯内存模式，不写通不水合）。 */
+    /** run 状态持久层（未注入 = 纯内存模式，不写通不水合；注入时持久层触达一律经 runRepo）。 */
     private readonly runStateStore: SessionStreamRunStateStore | undefined;
-    /** 写通节流参数（透传 coalescer；测试覆盖用）。 */
-    private readonly writethroughOptions:
-        | {
-                readonly intervalMs?: number;
-                readonly slowIntervalMs?: number;
-                readonly largePayloadChars?: number;
-            }
-        | undefined;
-    /** per-session 写通 coalescer（RUN_STARTED 时建、收尾/出表时收口）。 */
-    private readonly writethroughs = new Map<string, RunStateWritethrough>();
+    /** per-session 写通 coalescer（RUN_STARTED 时建、收尾/出表时收口）——R14 写通归核心，本字段退役。 */
     /** 水合逐行循环的量子化让步（Step 2 分片；缺省 16ms 量子）。 */
     private readonly yieldQuantum: () => Promise<void>;
     /** settled 投影常驻 map（独立于单元生命周期，见接口注释）。挂 500 LRU 防无界增长。 */
@@ -285,18 +271,16 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
 
     constructor(params: SessionStreamUnitManagerParams) {
         this.eventBus = params.eventBus;
-        this.abortRegistry = params.abortRegistry;
+        this.runRepo = params.runRepo;
         this.sessions = params.sessions;
         this.projects = params.projects;
         this.messages = params.messages;
-        this.sessionKkv = params.sessionKkv;
         this.runAgentTurnFn = params.runAgentTurn;
         this.notifications = params.notifications;
         this.settledGraceMs = params.settledGraceMs;
         const settledCap = SESSION_STREAM_MAX_SETTLED_UNITS;
         this.maxSettledUnits = params.maxSettledUnits ?? settledCap;
         this.runStateStore = params.runStateService;
-        this.writethroughOptions = params.writethrough;
         this.yieldQuantum = params.yieldQuantum ?? YieldQuantum.create();
         this.tokenEstimatorFactory = params.tokenEstimatorFactory;
 
@@ -350,14 +334,13 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
                     });
                 }
                 if (!this.consumptiveSessions.has(sessionId)) {
-                    // Step 5：挂写通 coalescer（供后续 delta append）+ 直接写 running 行
-                    //（runId/startedAtMs 回填；一次性事件不走节流）。消费型单元跳过。
-                    const store = this.runStateStore;
-                    if (store != null && !this.writethroughs.has(sessionId)) {
-                        const writethrough = RunStateWritethrough.create(state => store.upsert(state), this.writethroughOptions);
-                        this.writethroughs.set(sessionId, writethrough);
+                    // Step 5：写通归核心 run 单元管理器（R14）——markRunStarted 挂
+                    // coalescer 并把状态机迁 running，running 行由单元快照组装后一次性
+                    // 覆盖写（runId/startedAtMs 回填；一次性事件不走节流）。消费型单元跳过。
+                    if (this.runStateStore != null) {
+                        this.runRepo.markRunStarted(sessionId);
+                        this.runRepo.recordRunState(this.runStateRowFromSnapshot(unit));
                     }
-                    this.upsertRunStateQuietly(this.runStateRowFromSnapshot(unit));
                 }
                 this.notifyChanged();
             }),
@@ -400,7 +383,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
                     return;
                 }
                 this.appendWritethroughSnapshot(unit);
-                this.writethroughs.get(payload.sessionId)?.flush();
+                this.runRepo.flushRunState(payload.sessionId);
                 this.notifyChanged();
             }),
             // usage 事件（stream-metrics-tokens）：run 级累计 completionTokens 直达
@@ -451,7 +434,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         // 与注册时机无关；该场景由 finally 兜底）。
         this.calibrationProbe = RunFinishCalibrationProbe.create({
             activeSessionIds: () => this.listCalibratableSessionIds(),
-            isRunRegistered: sessionId => this.abortRegistry.has(ABORT_KEY.agent(sessionId)),
+            isRunRegistered: sessionId => this.runRepo.isRunActive(sessionId),
             // 校准收尾（终态事件丢失的兜底）：走与 FAILED 事件等效的收尾路径——
             // runId 所有权匹配则 settle('failed')，refcount/持久层/通知/保活照常
             // 收口。经 startRun 发起的 run 的 runAgentTurn promise 挂死场景同样
@@ -570,12 +553,15 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     /** 水合主体：扫持久层行恢复内存现场（hydrate 的单飞体；dispose/量子让步语义见 hydrate 注释）。 */
     private async hydrateFromStore(): Promise<void> {
         bootTimingLog('hydrate begin');
-        const store = this.runStateStore;
-        if (store == null) {
+        if (this.runStateStore == null) {
             this.markHydrated();
             return;
         }
-        const activeRows = await store.listByStatuses(['starting', 'running']);
+        // R14 水合归核心：行扫描与冻结末值速率读回（含 runId 一致性缺值判定）
+        // 经 runRepo.hydrateRunStates 一次取回；本段只做端上投影/单元组装
+        //（逐行量子让步 + disposed 复查留端上）。
+        const hydration = await this.runRepo.hydrateRunStates();
+        const activeRows = hydration.interruptedRows;
         bootTimingLog(`hydrate active rows listed (n=${activeRows.length})`);
         if (this.disposed) {
             // dispose 已发生（慢扫描撞上 runtime 重建）：不再往死 manager 里
@@ -626,9 +612,9 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
                 pendingChildren,
             });
         }
-        const settledRows = await store.listByStatuses(['settled']);
+        const settledRows = hydration.settledRows;
         bootTimingLog(`hydrate settled rows listed (n=${settledRows.length})`);
-        for (const row of settledRows) {
+        for (const hydrated of settledRows) {
             // settled 回填同款分片让步 + disposed 复查：dispose 已清空的
             // settledProjections 不再被后续行回填（防死 manager 泄漏条目）。
             await this.yieldQuantum();
@@ -636,24 +622,10 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
                 this.markHydrated();
                 return;
             }
-            // 冻结末值速率从 session KKV 读回（run_state 不存速率，见域常量注释）；
-            // 行缺失/解析失败即省略速率段——不造数、不报错。
+            // 冻结末值速率已随水合产物带回（核心侧读回 session KKV 并做 runId
+            // 一致性缺值判定）；行缺失/解析失败即省略速率段——不造数、不报错。
+            const row = hydrated.row;
             const sid = row.sessionId;
-            const kkv = this.sessionKkv;
-            let rawRate: string | null = null;
-            if (kkv != null) {
-                rawRate = await kkv.get(sid, METRICS_DOMAIN, FINAL_RATE_KEY);
-            }
-            // 快照没带 runId（旧格式/身份未知）→ 兼容采用；带 runId 但与 settled
-            // 行不一致（settled 行被新 run 覆盖、KKV 还留着上一轮残留的竞态窗口）
-            // → 视为缺值，不把上一轮的速度拼到本轮「上次生成」上。
-            const rateSnapshot = StreamFinalRate.parseSnapshot(rawRate);
-            const snapshotRunId = rateSnapshot?.runId;
-            const mismatch = snapshotRunId != null && snapshotRunId !== row.runId;
-            let finalRate: number | null = null;
-            if (rateSnapshot != null && !mismatch) {
-                finalRate = rateSnapshot.rate;
-            }
             this.settledProjections.set(sid, {
                 sessionId: sid,
                 metrics: {
@@ -665,7 +637,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
                 startedAtMs: row.startedAtMs,
                 settledAtMs: row.updatedAtMs,
                 elapsedMs: Math.max(0, row.updatedAtMs - row.startedAtMs),
-                rateTokensPerSecond: finalRate,
+                rateTokensPerSecond: hydrated.finalRateTokensPerSecond,
             });
         }
         const activeCount = activeRows.length;
@@ -735,8 +707,10 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
                 agentActivity.decrement();
             }
             this.removeUnit(sessionId, unit);
-        } else {
-            this.flushAndDisposeWritethrough(sessionId);
+        } else if (this.runStateStore != null) {
+            // 无单元但有持久层现场（水合完成前的删除）：写通收口经核心 forgetRunState
+            //（flush + dispose + 状态机出表）。
+            this.runRepo.forgetRunState(sessionId);
         }
         this.settledProjections.delete(sessionId);
         this.idleMessageViews.delete(sessionId);
@@ -1124,7 +1098,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         const existing = this.units.get(sessionId);
         if (
             (existing != null && this.isActiveUnit(existing)) ||
-            this.abortRegistry.has(ABORT_KEY.agent(sessionId))
+            !this.runRepo.canAcceptRun(sessionId)
         ) {
             return {ok: false, error: coreT({key: "ui.chat.session_generating_busy"})};
         }
@@ -1159,24 +1133,12 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             unit.attachWebview(handle);
         }
         this.units.set(sessionId, unit);
-        // Step 5：受理即写 starting 行（一次性事件不走节流；runId 未回填用
-        // 空串占位，RUN_STARTED 到达后覆盖）。杀进程落在受理空窗内时，重启
-        // 水合会把该行识别为中断现场。
-        this.upsertRunStateQuietly({
-            sessionId,
-            projectId,
-            runId: '',
-            status: 'starting',
-            startedAtMs: 0,
-            textChars: 0,
-            thinkingChars: 0,
-            completionTokens: 0,
-            tokenSource: 'heuristic',
-            partialText: null,
-            partialThinking: null,
-            pendingChildrenJson: null,
-            updatedAtMs: Date.now(),
-        });
+        // Step 5：受理即写 starting 行（R14：受理经核心 acceptRun——状态机登记
+        // starting + starting 行落库，runId 未回填用空串占位，RUN_STARTED 到达后
+        // 覆盖）。杀进程落在受理空窗内时，重启水合会把该行识别为中断现场。
+        if (this.runStateStore != null) {
+            this.runRepo.acceptRun({sessionId, projectId});
+        }
         this.notifyChanged();
         timingLog('notifyChanged done (metrics bar scheduled)');
         agentActivity.increment();
@@ -1303,18 +1265,18 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     }
 
     /**
-   * 停止指定 registry key 的活跃任务（会话列表「停止生成」入口，Step 6 接线）。
+   * 停止该会话的当前 run（会话列表「停止生成」入口，Step 6 接线）。
    *
-   * 收完整的 `ABORT_KEY.x(id)` 产物（agent 调用点传 `ABORT_KEY.agent(sessionId)`）；
-   * 走泛化 abortRegistry 的 abort 语义（retain/freeze 时序由 core 负责）。
-   * 未注册（无在途任务）返回 false。后续 FINISHED 事件照常经事件路径收尾。
+   * R14：中止单源在核心——经 runRepo.isRunActive 判在途（未注册 false）、
+   * abortRun 派发（retain/freeze 时序与 `user-stop` 记账由 core 负责）。
+   * 后续 FINISHED 事件照常经事件路径收尾。
    */
-    stop(key: string): boolean {
-        if (!this.abortRegistry.has(key)) {
+    stop(sessionId: string): boolean {
+        if (!this.runRepo.isRunActive(sessionId)) {
             timingLog('stop: no controller (dropped)');
             return false;
         }
-        this.abortRegistry.abort(key);
+        void this.runRepo.abortRun(sessionId);
         timingLog('stop: abort dispatched');
         return true;
     }
@@ -1431,53 +1393,39 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             this.notifyChanged();
             return;
         }
-        // Step 5：先丢弃写通 coalescer 的在途 pending 再写 settled 行——
-        // 不 flush（pending 里的旧 partial 马上要被 settle 覆盖，flush 只是
-        // 多一次无效写；更重要的是杜绝在途定时器把 settled 行覆盖回 running）。
-        const inflight = this.writethroughs.get(sessionId);
-        if (inflight != null) {
-            this.writethroughs.delete(sessionId);
-            inflight.dispose();
-        }
         // 父收尾：settle 内已清空单元的 pendingChildren，这里同步清反查条目。
         this.clearPendingChildIndex(sessionId);
         // settled 行落库（partial 清空、metrics 保留——由 core settle 服务端
-        // 强制）+ manager 级 settled 投影更新（「上次生成」常驻，不随单元
-        // 宽限销毁/LRU 淘汰清除）。
+        // 强制；写通归核心，在途 pending 由 settleRunState 内部丢弃）+ manager
+        // 级 settled 投影更新（「上次生成」常驻，不随单元宽限销毁/LRU 淘汰清除）。
         const snap = unit.snapshot();
         this.upsertSettledRunStateQuietly(unit);
         // 末值速率（stream-metrics-tokens）：随 settled 投影冻结显示，并落
-        // session KKV 供跨重启水合读回。展示派生值——写失败只丢速率段。
+        // session KKV 供跨重启水合读回（R14：读写都收口核心 run 单元管理器，
+        // 经 runRepo.writeSessionFinalRate；序列化与残留清理在核心侧）。
+        // 展示派生值——写失败只丢速率段。
         const projection = this.buildSettledProjection(unit);
         this.settledProjections.set(sessionId, projection);
-        const kkv = this.sessionKkv;
-        const finalRate = projection.rateTokensPerSecond;
-        if (kkv != null && finalRate != null) {
-            // runId 为本次 run 身份（加固字段，cr-fix-spec mobile-metrics/B-1）：
-            // 水合读回时与 settled 行的 runId 比对，不一致即当缺值。空串（受理
-            // 空窗内死亡的 run）省略该字段，写出的就是旧格式值。
-            const payload = {
-                rate: finalRate,
-                tokens: snap.metrics.completionTokens,
-                atMs: Date.now(),
-                ...(snap.runId != null && snap.runId.length > 0
-                    ? {runId: snap.runId}
-                    : {}),
-            };
-            const serialized = StreamFinalRate.serializeSnapshot(payload);
-            // prettier-ignore
-            const write = kkv.set(sessionId, METRICS_DOMAIN, FINAL_RATE_KEY, serialized);
-            void write.catch(err =>
-                log.warn('final rate persist failed', {sessionId, err}),
-            );
-        } else if (kkv != null) {
-            // 本轮无速率（零输出/单样本不足）：必须清掉上一轮残留的 KKV 值——
-            // 水合只按 sessionId 读，残留旧值会被拼到本轮「上次生成」上，等于
-            // 凭空造数（cr-fix-spec mobile-metrics/B-1，缺值即省略速率段）。
-            const removal = kkv.delete(sessionId, METRICS_DOMAIN, FINAL_RATE_KEY);
-            void removal.catch(err =>
-                log.warn('final rate delete failed', {sessionId, err}),
-            );
+        if (this.runStateStore != null) {
+            const finalRate = projection.rateTokensPerSecond;
+            if (finalRate != null) {
+                // runId 为本次 run 身份（加固字段，cr-fix-spec mobile-metrics/B-1）：
+                // 水合读回时与 settled 行的 runId 比对，不一致即当缺值。空串（受理
+                // 空窗内死亡的 run）省略该字段，写出的就是旧格式值。
+                this.runRepo.writeSessionFinalRate(sessionId, {
+                    rate: finalRate,
+                    tokens: snap.metrics.completionTokens,
+                    atMs: Date.now(),
+                    ...(snap.runId != null && snap.runId.length > 0
+                        ? {runId: snap.runId}
+                        : {}),
+                });
+            } else {
+                // 本轮无速率（零输出/单样本不足）：必须清掉上一轮残留的 KKV 值——
+                // 水合只按 sessionId 读，残留旧值会被拼到本轮「上次生成」上，等于
+                // 凭空造数（cr-fix-spec mobile-metrics/B-1，缺值即省略速率段）。
+                this.runRepo.writeSessionFinalRate(sessionId, null);
+            }
         }
         this.evictSettledOverflow();
         this.notifyChanged();
@@ -1653,17 +1601,12 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         this.units.delete(sessionId);
         this.consumptiveSessions.delete(sessionId);
         this.clearPendingChildIndex(sessionId);
-        this.flushAndDisposeWritethrough(sessionId);
         unit.destroy();
     }
 
-    /** 把单元当前快照 append 进该会话的写通 coalescer（无 coalescer no-op）。 */
+    /** 把单元当前快照 append 进核心写通 coalescer（250ms 合并；无 coalescer no-op——纯内存模式核心侧无挂接）。 */
     private appendWritethroughSnapshot(unit: SessionStreamUnit): void {
-        const writethrough = this.writethroughs.get(unit.sessionId);
-        if (writethrough == null) {
-            return;
-        }
-        writethrough.append(this.runStateRowFromSnapshot(unit));
+        this.runRepo.writeThroughRunState(this.runStateRowFromSnapshot(unit));
     }
 
     /** 单元快照 → run_state 行（partial 全量覆盖写；空值存 null）。 */
@@ -1686,20 +1629,17 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         };
     }
 
-    /** upsert 覆盖写（fire-and-forget，失败吞错留日志；无持久层 no-op）。 */
+    /** upsert 覆盖写（fire-and-forget，失败吞错留日志；经核心管理器落库；无持久层 no-op）。 */
     private upsertRunStateQuietly(state: SessionRunState): void {
         if (this.runStateStore == null) {
             return;
         }
-        this.runStateStore.upsert(state).catch(err => {
-            log.error('run_state upsert failed', {sessionId: state.sessionId, err});
-        });
+        this.runRepo.recordRunState(state);
     }
 
-    /** settle 收尾写（fire-and-forget，失败吞错留日志；无持久层 no-op）。 */
+    /** settle 收尾写（fire-and-forget，失败吞错留日志；经核心管理器落库；无持久层 no-op）。 */
     private upsertSettledRunStateQuietly(unit: SessionStreamUnit): void {
-        const store = this.runStateStore;
-        if (store == null) {
+        if (this.runStateStore == null) {
             return;
         }
         const snap = unit.snapshot();
@@ -1715,9 +1655,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             tokenSource: snap.metrics.tokenSource,
             updatedAtMs: Date.now(),
         };
-        store.settle(state).catch(err => {
-            log.error('run_state settle failed', {sessionId, err});
-        });
+        this.runRepo.settleRunState(state);
     }
 
     /**
@@ -1739,17 +1677,6 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             elapsedMs: snap.elapsedMs ?? 0,
             rateTokensPerSecond: unit.getFinalRateTokensPerSecond(),
         };
-    }
-
-    /** 写通 coalescer 收口（尽力 flush + dispose + 出表；flush 内部吞错）。 */
-    private flushAndDisposeWritethrough(sessionId: string): void {
-        const writethrough = this.writethroughs.get(sessionId);
-        if (writethrough == null) {
-            return;
-        }
-        this.writethroughs.delete(sessionId);
-        writethrough.flush();
-        writethrough.dispose();
     }
 
     private isActiveUnit(unit: SessionStreamUnit): boolean {
@@ -1816,11 +1743,8 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         }
         this.pendingChildParentByChild.clear();
         this.consumptiveSessions.clear();
-        // 写通兜底：单元出表路径已逐一收口，理论上表空；防御性清一遍残留
-        //（同样尽力 flush——连接可能已关，失败由 coalescer 吞掉不阻塞）。
-        for (const sessionId of [...this.writethroughs.keys()]) {
-            this.flushAndDisposeWritethrough(sessionId);
-        }
+        // 写通兜底随 R14 归核心（settleRunState/forgetRunState 收口 coalescer），
+        // 端上不再持写通表。
         this.settledProjections.clear();
         this.idleMessageViews.clear();
         this.idleLoadingMore.clear();

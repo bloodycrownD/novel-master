@@ -200,26 +200,30 @@ export const ChatPromptTokensService = {
         const contextWindow = cw.value;
         PromptChatTokenUpdatedForwarder.notify({
             sessionId: scope.sessionId,
-            stats: ChatPromptTokensService.buildTokenStats({ tokenCount: warm.tokenCount, estimated: warm.estimated, counterKind: warm.counterKind, contextWindow: contextWindow ?? undefined, source: warm.source }),
+            stats: ChatPromptTokensService.buildTokenStats({ tokenCount: warm.tokenCount, estimated: warm.estimated, counterKind: warm.counterKind, contextWindow: contextWindow ?? undefined, source: warm.source, savedModelId: warm.savedModelId }),
         });
     },
 
     /** 「升级轮」暖机排程（原 countWithWarm 的 armPreciseWarm 分支，调度壳留端）。 */
     async schedulePreciseWarm(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope, stats: SessionTokenStats): Promise<void> {
         // 只有「有模型的本地估算档」才值得暖一轮精确：无模型兜底档（原 computeStats
-        // 无模型早退分支）不经 countWithWarm，从不排暖机——等价判据按 savedModelId
-        // 解析链复刻（与 isPreciseWarmStillCurrent 同款两读）。
+        // 无模型早退分支）不经 countWithWarm，从不排暖机——等价判据按首帧解析的
+        // savedModelId 判（stats.savedModelId 即首帧 ③ 解析段产物，不再重复解析：
+        // r3-cache-3 暖机契约「暖机不重新组装」的读次数口径与基线一致）。
         if (!(stats.source === "local" && stats.estimated)) return;
+        if (stats.bundle == null) return;
+        const warmSavedModelId = stats.savedModelId;
+        if (warmSavedModelId == null) return;
         if (readWarmInflight.has(scope.sessionId)) return;
         // run 在途不排暖机：后台暖机是整串级重活（家族真分词器 + L1 写入），
         // 与发送链抢同一条 SQLite 连接。run 结束后那次补推（agent.ts 终态钩子）
         // 会把这一轮补上，彼时无竞争。
         if (Agent.isDesktopSessionRunInFlight(runtime, scope.sessionId)) return;
-        const warmSavedModelId = await ChatPromptTokensService.resolveWarmSavedModelId(runtime, scope);
-        if (warmSavedModelId == null) return;
         readWarmInflight.add(scope.sessionId);
         // 暖机轮 = 完整口径读口（preferEstimate false，裁决 A：升级轮不许归一成估算档）。
-        void promptUsage.estimateSession({ projectId: scope.projectId, sessionId: scope.sessionId, preferEstimate: false, shouldBail: () => Agent.isDesktopSessionRunInFlight(runtime, scope.sessionId) })
+        // replay 复用首帧产物：跳过 build 与模型解析段（零可见消息重读、零会话配置
+        // 重读——基线「首帧 resolve 与暖机复用同一份 params」契约），只重算计数段。
+        void promptUsage.estimateSession({ projectId: scope.projectId, sessionId: scope.sessionId, preferEstimate: false, shouldBail: () => Agent.isDesktopSessionRunInFlight(runtime, scope.sessionId), replay: { bundle: stats.bundle, savedModelId: warmSavedModelId } })
             .then(async (precise) => {
                 if (!precise.ok) {
                     // 核心读口已知失败（与原 Outcome.failed 同判）：静默收场
@@ -255,19 +259,6 @@ export const ChatPromptTokensService = {
                 }
             })
             .finally(() => readWarmInflight.delete(scope.sessionId));
-    },
-
-    /** 暖机/投递材料用的 savedModelId 解析（agent pin → session.modelId，读失败 null = 不排）。 */
-    async resolveWarmSavedModelId(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope): Promise<string | undefined> {
-        try {
-            const sessionConfig = await runtime.sessions.getSessionAgentConfig(scope.sessionId);
-            if (!sessionConfig.ok) return undefined;
-            const definition = await runtime.agentRegistry.get(scope.projectId, sessionConfig.value.agentId);
-            if (!definition.ok) return undefined;
-            return definition.value.model ?? sessionConfig.value.modelId;
-        } catch {
-            return undefined;
-        }
     },
 
     /**
@@ -430,7 +421,7 @@ export const ChatPromptTokensService = {
             const cw = await runtime.providerModels.getContextWindow(savedModelId);
             return cw.ok ? cw.value ?? undefined : undefined;
         })();
-        return Result.ok(ChatPromptTokensService.buildTokenStats({ tokenCount: count.value, estimated: true, counterKind: "heuristic", contextWindow, source: "local" }));
+        return Result.ok(ChatPromptTokensService.buildTokenStats({ tokenCount: count.value, estimated: true, counterKind: "heuristic", contextWindow, source: "local", savedModelId: savedModelId || undefined }));
     },
 
     /**

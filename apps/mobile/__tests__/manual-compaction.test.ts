@@ -14,7 +14,6 @@
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 
 import {ABORT_KEY} from '@novel-master/core/model/abort';
-import {AbortRegistryFactory} from '@novel-master/core/factory';
 import {ManualCompactionService, type ManualCompactionServiceDeps} from '@/lib/service/chat/impl/manual-compaction.service';
 
 const mockRunManualCompaction = jest.fn();
@@ -32,6 +31,9 @@ function stubDeps(): ManualCompactionServiceDeps {
 // dist 直构核心编排体（R21 下沉后的真源；db-backup.service.test 的 dist 相对路径先例）。
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const {ManualCompactionManager} = require('../../../packages/core/dist/internal/domain/manager/compaction-conditions/manual-compaction.manager.js') as {ManualCompactionManager: new (deps: Record<string, unknown>) => {runManualCompaction(params: unknown): Promise<unknown>}};
+// AbortRegistryFactory 随裁决②撤出公开桶（service-rules §5.4，factory/index.ts abort 段
+// 注释），收进核心 internal——与上行同款 dist 直引，测试构造真实登记表。
+const {AbortRegistryFactory} = require('../../../packages/core/dist/internal/domain/component/abort/abort-registry.js') as {AbortRegistryFactory: {create: () => unknown}};
 
 const mockGetHideStartDepth = jest.fn();
 const mockClearDomain = jest.fn();
@@ -193,8 +195,9 @@ describe('runManualCompaction 核心编排（R21 下沉，ManualCompactionManage
         // 断言对象搬核心（T8）：编排内抛错由核心 catch 统一转码
         // AppError("INFRA_UNEXPECTED_ERROR")、原错误挂 cause，壳原样透传。
         expect(onFailed).toHaveBeenCalledTimes(1);
-        const forwarded = onFailed.mock.calls[0]?.[0] as {code?: string; cause?: unknown};
-        expect(forwarded?.code).toBe('INFRA_UNEXPECTED_ERROR');
+        // AppError 的错误键在 key（code 是数字码位），断言按 key 钉（character-card-document-pick 先例）。
+        const forwarded = onFailed.mock.calls[0]?.[0] as {key?: string; cause?: unknown};
+        expect(forwarded?.key).toBe('INFRA_UNEXPECTED_ERROR');
         expect(forwarded?.cause).toBe(boom);
     });
 

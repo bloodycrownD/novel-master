@@ -4,7 +4,6 @@
  * 透传，带会话 id），复制只落占位（copy 内部随后触发 resumeCopies），忙碌与
  * 复制中靠错误码区分。端口与随迁类型见 `../port/sessions.port.ts`。
  */
-import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {AppError, LogFactory, Result} from '@novel-master/core/common';
 import {SessionViewCache} from '@/lib/logic/chat/chat-session-view-cache';
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
@@ -77,9 +76,12 @@ export class SessionsService implements SessionsServicePort {
     };
 
     readonly stop: SessionsServicePort['stop'] = sessionId => {
-        this.deps.stop(ABORT_KEY.agent(sessionId));
+        // R14：中止收口核心——manager.stop 直接收 sessionId（key 拼装随泛化 registry 退役）。
+        this.deps.stop(sessionId);
         return Result.ok(undefined);
     };
+
+    readonly hasActiveRun: SessionsServicePort['hasActiveRun'] = sessionId => this.deps.hasActiveRun(sessionId);
 
     readonly activity: SessionsServicePort['activity'] = () => ({
         activeIds: new Set(this.deps.activeSessionIds()),

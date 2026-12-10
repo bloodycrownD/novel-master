@@ -13,6 +13,7 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {View} from 'react-native';
 import type {PromptPreviewTurn} from '@novel-master/core/model/prompt';
+import {PromptService} from '@novel-master/core/service/prompt';
 import {RealPromptScreen} from '@/screens/chat/RealPromptScreen';
 import {PromptTurnCard} from '@/components/prompt/PromptTurnCard';
 import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
@@ -50,7 +51,13 @@ jest.mock('@react-navigation/native', () => {
 jest.mock('@/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
-fakeServices('promptPreview', {buildRealTurns: (...args: unknown[]) => mockBuildTurns(...(args as []))});
+// promptPreview 槽按真实形态组装：buildRealTurns 接本文件 mock（被测数据面），
+// 格子预览（formatToolUsePreviewJson，轮卡展开区挂载即取）委托核心 PromptService
+// 单例——判定真源在核心零件，与生产 promptRepo 行同源成员直传。
+fakeServices('promptPreview', {
+    buildRealTurns: (...args: unknown[]) => mockBuildTurns(...(args as [])),
+    formatToolUsePreviewJson: (inputJson: string) => PromptService.formatToolUsePreviewJson(inputJson),
+});
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({

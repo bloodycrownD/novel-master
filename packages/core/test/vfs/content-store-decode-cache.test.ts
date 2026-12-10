@@ -13,7 +13,7 @@
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import {  SqliteVfsContentStore  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
-import {  SessionKkvServiceFactory  } from "@/api/factory/session-kkv/create-session-kkv-service.js";
+import { createSessionKkvService } from "@/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  decodedContentCache  } from "@/internal/infra/content-cache/logic/decoded-content-cache.js";
@@ -113,7 +113,7 @@ describe("vfs content-store × 进程内解压产物层", () => {
         decodedContentCache.clear();
         const { conn } = getNovelMasterTestContext();
         const store = new SqliteVfsContentStore(conn);
-        const sessionKkv = SessionKkvServiceFactory.create({ conn });
+        const sessionKkv = createSessionKkvService(conn);
         const body = `共享正文-${testIsolationSuffix()}：${"章节正文\n".repeat(60)}`;
 
         // 两条存储各有自己的 hash 算法，但都是 ContentHash.hash(明文)——前提本身有牙

@@ -7,7 +7,6 @@
 import { Result } from "@novel-master/core/common";
 import { AbortError } from "@novel-master/core/common";
 import { assert } from "@novel-master/core/common";
-import { VfsRoots } from "@novel-master/core/model/vfs";
 import { ChatAttachmentScanService, ChatParts } from '@novel-master/core/service/chat';
 import { TextBlocks, type ChatMessageData, type ContentBlock } from '@novel-master/core/model/chat';
 import type { SkillToolRef, ChatLinkRoute, RollbackConfirmDescriptor } from '@novel-master/core/model/chat';
@@ -30,6 +29,7 @@ import type {
     MessagesPartitionChipsRequest,
     MessagesRollbackConfirmRequest,
     MessagesScanForSendRequest,
+    MessagesScanForSendResult,
     MessagesSendIntentRequest,
     MessagesSetFloorPayload,
     MessagesSetFloorResult,
@@ -295,8 +295,8 @@ export const Messages = {
         return IpcResults.from(async () => Result.ok(ChatAttachmentScanService.evaluateSendIntent(req)));
     },
 
-    /** 发送链区间扫描编排（区间扫描 ∪ 掩码全量 → mergeByPath；产出类型随核心 port 推断）。 */
-    scanForSend(req: MessagesScanForSendRequest) {
+    /** 发送链区间扫描编排（区间扫描 ∪ 掩码全量 → mergeByPath；DTO 直接引用 core 形状）。 */
+    scanForSend(req: MessagesScanForSendRequest): Promise<IpcResult<MessagesScanForSendResult>> {
         return IpcResults.from(async () => ChatAttachmentScanService.scanForSend({ sessionId: req.sessionId, text: req.text, confirmedRanges: req.confirmedRanges }));
     },
 
@@ -306,19 +306,21 @@ export const Messages = {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
-            const rt = built.value;
-            // 候选根按现行为传（会话 → 项目 → 全局，缺编号层级跳过），两端差异由根列表承载。
-            const roots: string[] = [];
-            if (req.projectId != null && req.sessionId != null) roots.push(VfsRoots.sessionWorkplace(req.projectId, req.sessionId));
-            if (req.projectId != null) roots.push(VfsRoots.projectWorkplace(req.projectId));
-            roots.push(VfsRoots.globalWorkplace());
-            const routed = await ChatParts.chatLinkRoute({ target: req.target, roots, vfs: rt.vfs() });
+            // 根推导与探测都在核心管理器内部（spec R9 定案）；desktop 现行层级
+            // 序列 = 会话 → 项目 → 全局（缺编号层级由核心按前置条件跳过）。
+            const routed = await ChatParts.chatLinkRoute({
+                target: req.target,
+                projectId: req.projectId,
+                sessionId: req.sessionId,
+                levels: ["session", "project", "global"],
+            });
             if (!routed.ok) return routed;
             // not-found 时随路带未命中提示文案（descriptor，宿主 translator 渲染；
-            // renderer 不引 core——ChatLinkResolver.notFoundMessage 的 IPC 替身）。
+            // renderer 不引 core——ChatLinkResolver.notFoundMessage 的 IPC 替身；
+            // path 缺失时不带 descriptor，renderer 沿自有 trimmed 文案兜底）。
             const value = routed.value;
             if (value.kind !== "not-found") return Result.ok(value);
-            return Result.ok({ ...value, notFoundDescriptor: ChatParts.notFoundMessage(value.path) });
+            return Result.ok({ ...value, ...(value.path == null ? {} : { notFoundDescriptor: ChatParts.notFoundMessage(value.path) }) });
         });
     },
 

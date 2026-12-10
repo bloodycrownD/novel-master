@@ -12,8 +12,8 @@
  * @module api/service/tokenizer/impl/default-prompt-usage
  */
 
-import { PromptTokenUsage } from "./prompt-usage.service.js";
-import type { ResolvedPromptTokens, ResolveCurrentPromptTokensOptions, EstimateSessionParams } from "./prompt-usage.service.js";
+import { PromptTokenUsage } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
+import type { ResolvedPromptTokens, ResolveCurrentPromptTokensOptions, EstimateSessionParams } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import { PromptLlmInputCount } from "@/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
 import { TokenizerTextCount } from "@/api/common/tokenizer/count-text-with-tokenizer.js";
 import { OpenAiStyleMessageCount } from "@/api/common/tokenizer/count-openai-style-message.js";
@@ -60,6 +60,12 @@ export class DefaultPromptUsageService implements PromptUsageServicePort {
     /** 会话 token 读口（R15）：逐方法转调 PromptTokenUsage 单例。 */
     estimateSession(params: EstimateSessionParams): Promise<Result<SessionTokenStats | null, AppError>> {
         return PromptTokenUsage.estimateSession(params);
+    }
+
+    /** 会话兜底读口（R15）：逐方法转调 PromptTokenUsage 单例。 */
+    // nm-style: keep-public — PromptUsageService 端口契约成员（R15 合并单源三件之一），mobile chat-prompt-tokens 经 promptUsageRepo（createPromptUsage 工厂直通本单例）消费，检测器隔着仓储行包装计数不到。
+    estimateSessionFallback(params: { projectId: string; sessionId: string }): Promise<Result<SessionTokenStats | null, AppError>> {
+        return PromptTokenUsage.estimateSessionFallback(params);
     }
 
     /** 整段文本兜底计数（R15）：逐方法转调 PromptTokenUsage 单例。 */

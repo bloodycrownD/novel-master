@@ -70,4 +70,13 @@ export interface UserVfsTurnService {
    * composer 状态条刷新等端上投影由调用方自理。
    */
     resetSessionCache(params: { sessionId: string }): Promise<Result<void, AppError>>;
+
+    /**
+   * §一表 31：装配期读偏好写旗标快照（旗标单例只经本服务触达；两端 runtime
+   * 装配改调本成员）。已知失败沿 `Result.err` 回传，装配段照原样短路。
+   */
+    refreshUnifiedToolTurnFlag(): Promise<Result<void, AppError>>;
+
+    /** §一表 31：统一 tool turn 旗标读口（快照 / 环境变量 / 默认值优先级在旗标单例内）。 */
+    isUnifiedToolTurnEnabled(): boolean;
 }

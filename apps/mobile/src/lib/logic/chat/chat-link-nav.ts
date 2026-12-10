@@ -2,7 +2,9 @@
  * 聊天 markdown 链接的路由意图解析（mobile 主会话 / 子会话共用）。
  *
  * 职责拆分（chat-link-file-nav spec）：本文件只做「识别 → 探测 → 意图」，
- * 纯依赖注入、可导入直测；意图执行（openFileEditor / Linking 外跳）由
+ * 纯依赖注入、可导入直测（链接识别/isHttp 判定经 deps.parts 注入核心
+ * ChatParts 对应成员，零件本体已收回 core 内部不再直引——R9/G-B）；
+ * 意图执行（openFileEditor / Linking 外跳）由
  * useChatTabScope.openChatLink 与 SubagentSessionScreen 各自接线完成。
  *
  * 探测原语：VfsService 无 stat、read 拉全文代价大、glob 有转义问题，
@@ -15,10 +17,14 @@
  * @module lib/chat-link-nav
  */
 
-import {Path, ChatLinkResolver} from '@novel-master/core/common';
+import {Path} from '@novel-master/core/common';
+import type {ChatPartsService} from '@novel-master/core/service/chat';
 import type {ChatLinkProbeVfs} from '@/lib/model/chat/chat-link-nav';
 
 export type {ChatLinkProbeVfs} from '@/lib/model/chat/chat-link-nav';
+
+/** 链接识别两件（经核心端口成员索引取型防漂移；调用方注入 chat 服务行/直测注入 ChatParts）。 */
+type LinkParts = Pick<ChatPartsService, 'resolve' | 'isHttpLink'>;
 
 /** 链接点击的执行意图：应用内打开文件 / 外跳系统浏览器 / 路径未命中 / 无动作。 */
 type ChatLinkOpenIntent = {kind: 'file'; scope: 'session' | 'project'; path: string} | {kind: 'external'; url: string} | {kind: 'not-found'; path: string} | {kind: 'none'};
@@ -32,13 +38,13 @@ export const ChatLinkNav = {
    * 命中文件返回打开意图（path 已是树内绝对路径）；双未命中返回 not-found
    * （调用方弹「路径不存在」提示——用户拍板，不再静默无动作）。
    */
-    resolveChatLinkIntent: async (href: string, deps: {vfs: ChatLinkProbeVfs | null; sessionRoot: string | null; projectRoot: string | null}): Promise<ChatLinkOpenIntent> => {
+    resolveChatLinkIntent: async (href: string, deps: {parts: LinkParts; vfs: ChatLinkProbeVfs | null; sessionRoot: string | null; projectRoot: string | null}): Promise<ChatLinkOpenIntent> => {
         const trimmed = href.trim();
-        if (ChatLinkResolver.isHttp(trimmed)) {
+        if (deps.parts.isHttpLink(trimmed)) {
             return {kind: 'external', url: trimmed};
         }
         // mailto 及其它 scheme、非法序列、纯锚点等均为 null → 维持现状无动作
-        const target = ChatLinkResolver.resolve(trimmed);
+        const target = deps.parts.resolve(trimmed);
         if (target == null) {
             return {kind: 'none'};
         }

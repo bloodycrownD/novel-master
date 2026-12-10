@@ -6,12 +6,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { coreT } from '@shared/logic/core-i18n';
 import type { WorkplaceListRowDto } from '@shared/ipc-types';
 import { ipcVfsPath, ipcVfsResolveRoot, ipcWorkplaceBuildListRows } from '@/ipc/client';
-import {
-    isDirectChild,
-} from '@/features/workspace/vfs-tree-utils';
+import { isDirectChild } from '@/features/workspace/vfs-tree-utils';
 import { ipcMessagesTokensFromPicker } from '@/ipc/client';
-
-export { composerAtPath };
 
 type FileReferencePickerProps = {
     open: boolean;
@@ -133,20 +129,6 @@ export function FileReferencePicker({
     const canConfirm = selectedFiles.size > 0 || selectedDirs.size > 0;
     const currentDirSelected = currentPath != null && selectedDirs.has(currentPath);
 
-    const navigateInto = (dirPath: string) => {
-        setCurrentPath(dirPath);
-    };
-
-    const toggleDirSelect = (dirPath: string) => {
-        setSelectedDirs(prev => toggleInSet(prev, dirPath));
-    };
-
-    const selectCurrentDir = () => {
-        if (currentPath != null) {
-            setSelectedDirs(prev => toggleInSet(prev, currentPath));
-        }
-    };
-
     const toggleFile = (path: string) => {
         setSelectedFiles(prev => toggleInSet(prev, path));
     };
@@ -181,7 +163,11 @@ export function FileReferencePicker({
                         <button
                             type="button"
                             className="file-ref-picker__nav-btn"
-                            onClick={selectCurrentDir}
+                            onClick={() => {
+                                if (currentPath != null) {
+                                    setSelectedDirs(prev => toggleInSet(prev, currentPath));
+                                }
+                            }}
                         >
                             {currentDirSelected ? coreT({key: "ui.chat.deselect_current_folder"}) : coreT({key: "ui.chat.select_current_folder"})}
                         </button>
@@ -208,7 +194,7 @@ export function FileReferencePicker({
                                             className="file-ref-picker__check"
                                             aria-label={coreT({key: "ui.chat.pick_dir_aria", params: {label}})}
                                             aria-pressed={checked}
-                                            onClick={() => toggleDirSelect(row.path)}
+                                            onClick={() => setSelectedDirs(prev => toggleInSet(prev, row.path))}
                                         >
                                             <span aria-hidden>{checked ? '☑' : '☐'}</span>
                                         </button>
@@ -216,7 +202,7 @@ export function FileReferencePicker({
                                             type="button"
                                             className="file-ref-picker__enter"
                                             aria-label={coreT({key: "ui.chat.enter_dir_aria", params: {label}})}
-                                            onClick={() => navigateInto(row.path)}
+                                            onClick={() => setCurrentPath(row.path)}
                                         >
                                             <span aria-hidden>📁</span>
                                             <span className="file-ref-picker__label">{label}/</span>

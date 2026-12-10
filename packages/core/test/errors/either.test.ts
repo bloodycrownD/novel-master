@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  Result, type ResultWire  } from "../../src/api/common/errors/either.js";
-import {  isVfsError  } from "../../src/api/common/errors/guards.js";
+import {  isVfsError  } from "../../src/internal/domain/component/common/error-domain-guards.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
 
 // vfsNotFound 工厂已退役（统一 new AppError）；本文件只是把 VFS 错误当 Result

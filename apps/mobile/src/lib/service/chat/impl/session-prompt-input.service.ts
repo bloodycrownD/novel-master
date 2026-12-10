@@ -12,8 +12,8 @@ import type {SessionPromptInputBundle, SessionPromptInputService as SessionPromp
 
 /** SessionPromptInputService 的声明式依赖（成员名 = 登记表条目名 promptRepo，spec §3.2 #4）。 */
 export interface SessionPromptInputServiceDeps {
-    /** core 提示词服务的仓储行包装（R7 buildSessionPromptInput 编排单源）。 */
-    readonly promptRepo: PromptService;
+    /** core 提示词服务的仓储行包装（R7 buildSessionPromptInput 编排单源；core 出口是单例值，类型取 typeof）。 */
+    readonly promptRepo: typeof PromptService;
 }
 
 // nm-style: keep-public — 跨层唯一入口薄门面（§4.1）：登记行 sessionPromptInput

@@ -27,7 +27,7 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
 import {ChatAgentMeta} from '../src/lib/logic/chat/chat-agent-meta';
-import {createSessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
+import {SessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 
 const HOOK_PATH = join(
@@ -141,7 +141,7 @@ async function mountScopeHarness(options?: {
     // refreshChatMeta 停在半路——meta 落地的默认约定），resolveModelDisplayLabel
     // 恒放行（指针存在语义）。后两个方法树内已调用、impl 尚未真化，先按调用面供桩。
     fakeServices('chatSessionsApi', {
-        ...createSessionsApi({sessions: {}, agentRegistry: {}, state: {}, coreProviders: {}, providerModels: {}} as never),
+        ...new SessionsApi({sessions: {}, agentRegistry: {}, state: {}, coreProviders: {}, providerModels: {}} as never),
         getCurrentModelId:
             options?.modelId != null
                 ? jest.fn(async () => ({ok: true as const, value: options.modelId}))

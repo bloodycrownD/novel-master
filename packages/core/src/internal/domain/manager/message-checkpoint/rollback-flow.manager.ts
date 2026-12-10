@@ -37,7 +37,8 @@ import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { ErrorGuards, isSessionFsError, isVfsError } from "@/api/common/errors/guards.js";
+import { ErrorGuards } from "@/api/common/errors/guards.js";
+import { isSessionFsError, isVfsError } from "@/internal/domain/component/common/error-domain-guards.js";
 import { ErrorMessage } from "@/api/common/i18n/error-message.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";

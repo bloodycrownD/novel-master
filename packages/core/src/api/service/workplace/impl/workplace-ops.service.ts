@@ -1,8 +1,9 @@
 /**
- * workplace 规则操作服务实现（layer-exports-plan §4-100 H1 + §二 R4）：既有七成员
- * 为 WorkplaceEval / WorkplaceLabels / WorkplaceDisplayAssembler / RuleSnapshot
- * 四零件本体成员的逐字转调（参数原样、返回原对象、排序 / 填充 / 规则评估口径
- * 不变）；R4 六成员逐方法转调 WorkplaceRuleOps 管理器（编排住管理器）。
+ * workplace 规则操作服务实现（layer-exports-plan §4-100 H1 + §二 R4）：既有成员
+ * 为 WorkplaceEval / WorkplaceLabels / RuleSnapshot 零件本体成员的逐字转调
+ * （参数原样、返回原对象、排序 / 填充 / 规则评估口径不变）；R4 成员逐方法转调
+ * WorkplaceRuleOps 管理器（编排住管理器）。展示组装（WorkplaceDisplayAssembler）
+ * 由 prompt 编排链直调零件本体，不占端口成员。
  *
  * 无状态服务：导出单例名 `WorkplaceOpsService`（双端消费面零改动）。
  *
@@ -14,15 +15,12 @@ import type { SortDirPathsOptions, SortFilesForDirOptions, WorkplaceFileSortMeta
 import { WorkplaceLabels } from "@/internal/domain/component/workplace/workplace-labels.js";
 import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
 import type { DisplayState, InclusionMode, RuleState, SetDirRuleInput, WorkplaceDirRule } from "@/api/model/workplace/workplace-types.js";
-import { WorkplaceDisplayAssembler } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
-import type { AssembleWorkplaceDisplayDeps, AssembleWorkplaceDisplayOptions, AssembleWorkplaceDisplayResult } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import { RuleSnapshot } from "@/internal/domain/manager/workplace/refresh-rule-snapshot.manager.js";
 import type { RefreshRuleSnapshotDeps } from "@/internal/domain/manager/workplace/refresh-rule-snapshot.manager.js";
 import { WorkplaceRuleOps } from "@/internal/domain/manager/workplace/workplace-rule-ops.manager.js";
 import type { MigrateRulesForRenameParams, MoveEntriesBatchParams, MoveEntriesBatchReport, WorkplaceRuleOpsSlice } from "@/internal/domain/manager/workplace/workplace-rule-ops.manager.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
-import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { WorkplaceOpsService as WorkplaceOpsServicePort } from "../port/workplace-ops.port.js";
 
 export class DefaultWorkplaceOpsService implements WorkplaceOpsServicePort {
@@ -46,10 +44,7 @@ export class DefaultWorkplaceOpsService implements WorkplaceOpsServicePort {
         return WorkplaceLabels.displayStateLabel(state);
     }
 
-    assembleDisplay(sessionId: string, deps: AssembleWorkplaceDisplayDeps, options?: AssembleWorkplaceDisplayOptions): Promise<Outcome<AssembleWorkplaceDisplayResult>> {
-        return WorkplaceDisplayAssembler.assemble(sessionId, deps, options);
-    }
-
+    // nm-style: keep-public — R4 跨层唯一入口：RuleSnapshot 住 core internal，生产调用方在 desktop IPC 与 mobile vfs 仓储经出口单例消费，薄门面保留。
     refreshRuleSnapshot(sessionId: string, deps: RefreshRuleSnapshotDeps): Promise<Result<void, AppError>> {
         return RuleSnapshot.refresh(sessionId, deps);
     }

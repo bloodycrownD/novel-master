@@ -6,7 +6,7 @@ import {  z  } from "zod";
 import { type  TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import {  ChatServiceFactory  } from "@novel-master/core/factory";
-import {  SessionKkvServiceFactory  } from "../../src/api/factory/session-kkv/create-session-kkv-service.js";
+import { createSessionKkvService } from "../../src/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
 import {  WorkplaceServiceFactory  } from "../../src/api/factory/workplace/create-workplace-service.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
@@ -32,7 +32,7 @@ novelMasterTestFixture();
 
 /** 断言已停写 user_vfs_pending kkv（user ops 拆除后无操作日志半边）。 */
 async function loadPendingQueueJson(conn: TdbcConnection, sessionId: string): Promise<string | null> {
-    return SessionKkvServiceFactory.create({ conn }).get(sessionId, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY);
+    return createSessionKkvService(conn).get(sessionId, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY);
 }
 
 /** 统一路径模型：单树服务即全部坐标（helpers/novel-master.ts 同款装配）。 */
@@ -46,7 +46,7 @@ function makeToolCtx(conn: TdbcConnection, projectId: string, sessionId: string)
         vfs: singleTree(conn),
         projectId,
         sessionId,
-        sessionKkv: SessionKkvServiceFactory.create({ conn }),
+        sessionKkv: createSessionKkvService(conn),
     };
 }
 
@@ -72,7 +72,7 @@ function makeUserVfsTurnDeps(conn: TdbcConnection, overrides: Partial<UserVfsTur
     return {
         conn,
         sessions: sessionRepo,
-        sessionKkv: SessionKkvServiceFactory.create({ conn }),
+        sessionKkv: createSessionKkvService(conn),
         messages,
         chatMessages: messageRepo,
         checkpoints: checkpointRepo,
@@ -276,7 +276,7 @@ describe("UserVfsTurnService", () => {
                     vfs: failingVfs,
                     projectId: project.id,
                     sessionId: session.id,
-                    sessionKkv: SessionKkvServiceFactory.create({ conn: ctx.conn }),
+                    sessionKkv: createSessionKkvService(ctx.conn),
                 }),
             })
         );
@@ -353,7 +353,7 @@ describe("UserVfsTurnService", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const { userVfsTurn } = ChatServiceFactory.createUserVfsTurnBundle({ conn: ctx.conn });
-        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const sk = createSessionKkvService(ctx.conn);
 
         const result = await userVfsTurn.executeOp(session.id, writeOp("/asm-fc.md", "from-bundle"));
         assert.equal(result.ok, true);

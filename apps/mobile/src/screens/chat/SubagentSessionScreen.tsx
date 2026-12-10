@@ -192,6 +192,7 @@ export function SubagentSessionScreen() {
     const onLinkClick = useCallback(
         (href: string) => {
             void ChatLinkNav.resolveChatLinkIntent(href, {
+                parts: Services.get('chat'),
                 vfs: Services.get('files').sessionVfs(),
                 sessionRoot: VfsRoots.sessionWorkplace(projectId, parentSessionId),
                 projectRoot: VfsRoots.projectWorkplace(projectId),

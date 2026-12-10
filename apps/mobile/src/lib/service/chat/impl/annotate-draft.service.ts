@@ -6,8 +6,9 @@
  * hooks 只调这里的方法，不直接 import 核心包的有状态单例（mobile-boundary
  * §3.4 #2）；方法面 = 现有消费点的实际调用并集
  * （FileMarkdownPreview：list/subscribe/add/remove/update，
- * useChatComposerController：has/subscribe/list/clear，
- * useChatTabMessageActions：add/clear）。行为、返回值与通知时机逐字不变。
+ * useChatComposerController：has/subscribe/list/clear + union（经 composer-draft
+ * chip store 形参，spec §3.3），useChatTabMessageActions：add/clear/union（同前））。
+ * 行为、返回值与通知时机逐字不变。
  * 端口见 `../port/annotate-draft.port.ts`。
  */
 import type {AnnotateDraftService as CoreAnnotateDraftService} from '@novel-master/core/service/chat';
@@ -28,6 +29,7 @@ export class AnnotateDraftService implements AnnotateDraftServicePort {
     readonly list: AnnotateDraftServicePort['list'] = sessionId => this.deps.annotateDraftRepo.list(sessionId);
     readonly subscribe: AnnotateDraftServicePort['subscribe'] = listener => this.deps.annotateDraftRepo.subscribe(listener);
     readonly has: AnnotateDraftServicePort['has'] = sessionId => this.deps.annotateDraftRepo.has(sessionId);
+    readonly union: AnnotateDraftServicePort['union'] = (projected, sessionId) => this.deps.annotateDraftRepo.union(projected, sessionId);
     readonly add: AnnotateDraftServicePort['add'] = (sessionId, draft) => this.deps.annotateDraftRepo.add(sessionId, draft);
     readonly update: AnnotateDraftServicePort['update'] = (sessionId, id, patch) => this.deps.annotateDraftRepo.update(sessionId, id, patch);
     readonly remove: AnnotateDraftServicePort['remove'] = (sessionId, id) => this.deps.annotateDraftRepo.remove(sessionId, id);

@@ -41,7 +41,6 @@ interface OauthHarness {
     deps: McpServiceDeps;
     oauthStart: jest.Mock;
     handleCallback: jest.Mock;
-    invalidate: jest.Mock;
     connect: jest.Mock;
     authorized: jest.Mock;
     hasBearerKey: jest.Mock;
@@ -54,7 +53,6 @@ interface OauthHarness {
 function makeHarness(): OauthHarness {
     const oauthStart = jest.fn(async () => Result.ok({authorizeUrl: 'https://auth.example.com/authorize'}));
     const handleCallback = jest.fn(async () => Result.ok(undefined));
-    const invalidate = jest.fn();
     const connect = jest.fn(async (serverId: string) => ({serverId, state: 'ready' as const}));
     const disabledToolsSync = jest.fn(() => ['t1'] as readonly string[]);
     const authorized = jest.fn(async () => false);
@@ -65,9 +63,9 @@ function makeHarness(): OauthHarness {
     jest.spyOn(AppToast, 'show').mockImplementation(message => {
         toasts.push(message);
     });
-    const mcpConfigRepo = {authorized, hasBearerKey, setBearerKey, clearBearerKey, disabledToolsSync} as unknown as McpConfigService;
-    const mcpConfig = {oauth: {start: oauthStart, handleCallback}, connectionManager: {invalidate, connect}} as unknown as McpRuntimeSeams;
-    return {deps: {mcpConfigRepo, mcpConfig}, oauthStart, handleCallback, invalidate, connect, authorized, hasBearerKey, setBearerKey, clearBearerKey, disabledToolsSync, toasts};
+    const mcpConfigRepo = {authorized, hasBearerKey, setBearerKey, clearBearerKey, disabledToolsSync, connect} as unknown as McpConfigService;
+    const mcpConfig = {oauth: {start: oauthStart, handleCallback}} as unknown as McpRuntimeSeams;
+    return {deps: {mcpConfigRepo, mcpConfig}, oauthStart, handleCallback, connect, authorized, hasBearerKey, setBearerKey, clearBearerKey, disabledToolsSync, toasts};
 }
 
 /** 发起授权（服务无状态成员闭包，pending 登记在模块级共享）。 */
@@ -114,7 +112,7 @@ describe('mcp-oauth-service（CR-10）', () => {
         toastSpy.mockRestore();
     });
 
-    it('回调窄解析：+ 号还原空格、百分号解码、编码异常的键值跳过；code / state 原样透传并失效连接缓存', async () => {
+    it('回调窄解析：+ 号还原空格、百分号解码、编码异常的键值跳过；code / state 原样透传并触发重连（core connect 自带旧缓存作废）', async () => {
         const h = makeHarness();
         listen(h);
         const started = await start(h, 'a');
@@ -125,11 +123,11 @@ describe('mcp-oauth-service（CR-10）', () => {
 
         expect(h.handleCallback).toHaveBeenCalledTimes(1);
         expect(h.handleCallback).toHaveBeenCalledWith('a', {code: 'abc def', state: 'st/ate', error: undefined});
-        expect(h.invalidate).toHaveBeenCalledWith('a');
+        expect(h.connect).toHaveBeenCalledWith('a');
         expect(h.toasts).toContain('settings.mcp.toast.oauth_callback_ok');
     });
 
-    it('授权成功 → 先 invalidate 后 connect，不等连接结果（connect 挂起时成功 toast 已出，T-MO3）', async () => {
+    it('授权成功 → 触发重连（作废随 core connect 内部完成），不等连接结果（connect 挂起时成功 toast 已出，T-MO3）', async () => {
         const h = makeHarness();
         listen(h);
         let releaseConnect: (() => void) | undefined;
@@ -142,14 +140,7 @@ describe('mcp-oauth-service（CR-10）', () => {
 
         await lastUrlHandler()({url: `${REDIRECT_URL}?code=ok`});
 
-        expect(h.invalidate).toHaveBeenCalledWith('a');
         expect(h.connect).toHaveBeenCalledWith('a');
-        const [invalidateOrder] = h.invalidate.mock.invocationCallOrder;
-        const [connectOrder] = h.connect.mock.invocationCallOrder;
-        if (invalidateOrder == null || connectOrder == null) {
-            throw new Error('授权成功后未触发 invalidate / connect');
-        }
-        expect(invalidateOrder).toBeLessThan(connectOrder);
         // connect 仍挂起而成功 toast 已出：回调处理没有等连接结果。
         expect(releaseConnect).toBeDefined();
         expect(h.toasts).toContain('settings.mcp.toast.oauth_callback_ok');
@@ -166,7 +157,7 @@ describe('mcp-oauth-service（CR-10）', () => {
 
         expect(h.handleCallback).toHaveBeenCalledTimes(1);
         expect(h.handleCallback).toHaveBeenCalledWith('b', {code: undefined, state: 'x', error: 'access_denied'});
-        expect(h.invalidate).toHaveBeenCalledWith('b');
+        expect(h.connect).toHaveBeenCalledWith('b');
     });
 
     it('无 pending 登记时回调被拒收：不透传 handleCallback、提示待授权', async () => {
@@ -201,7 +192,7 @@ describe('mcp-oauth-service（CR-10）', () => {
         await flushInitialUrl();
 
         expect(h.handleCallback).toHaveBeenCalledWith('a', {code: 'cold', state: 's', error: undefined});
-        expect(h.invalidate).toHaveBeenCalledWith('a');
+        expect(h.connect).toHaveBeenCalledWith('a');
     });
 
     it('冷启动 getInitialURL 为 null 或失败：不透传、监听照常挂上且不冒异常', async () => {
@@ -260,7 +251,7 @@ describe('mcp-oauth-service（CR-10）', () => {
         expect(h.toasts).toContain('settings.mcp.toast.oauth_no_pending.mobile');
     });
 
-    it('handleCallback 失败：提示失败原因且不失效连接缓存', async () => {
+    it('handleCallback 失败：提示失败原因且不触发重连', async () => {
         const h = makeHarness();
         listen(h);
         h.handleCallback.mockResolvedValue(Result.err(new AppError('INFRA_UNEXPECTED_ERROR', {detail: 'state 不匹配'})));
@@ -268,7 +259,7 @@ describe('mcp-oauth-service（CR-10）', () => {
 
         await lastUrlHandler()({url: `${REDIRECT_URL}?code=x&state=bad`});
 
-        expect(h.invalidate).not.toHaveBeenCalled();
+        expect(h.connect).not.toHaveBeenCalled();
         const failureToast = h.toasts.find(message => message.includes('settings.mcp.toast.oauth_callback_failed.mobile'));
         expect(failureToast).toBeDefined();
         expect(failureToast).toContain('state 不匹配');

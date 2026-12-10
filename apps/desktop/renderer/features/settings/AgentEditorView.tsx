@@ -38,6 +38,7 @@ import {
     withWorkplaceToggle,
     type AgentMode,
     type ToolsMode,
+    type PromptLayoutValidation,
 } from "@shared/config-forms/agent";
 import { AgentWorkplaceBlockCard } from "./AgentWorkplaceBlockCard";
 import { PromptCollapsibleField } from "./PromptCollapsibleField";
@@ -119,12 +120,6 @@ function toAgentDefinitionPatch(def: AgentDefinition): AgentDefinitionPatch {
         description: def.description ?? null,
     };
 }
-
-/** 布局校验经 IPC 端点（§一表 18 收核心）：IpcResult 转成 buildAgentDefinitionFromForm 的注入通道形态。 */
-const validatePromptLayoutViaIpc = async (layout: AgentPromptLayout) => {
-    const res = await ipcAgentRegistryValidatePromptLayout({ layout });
-    return res.ok ? { ok: true, layout: res.data } : { ok: false, message: res.error.message };
-};
 
 export function AgentEditorView({ nav }: { nav: Nav }) {
     const agentId = nav.navState.editingAgentId;
@@ -544,7 +539,11 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
     }
 
     const save = async () => {
-        const built = await buildAgentDefinitionFromForm(validatePromptLayoutViaIpc, {
+        // 布局校验经 IPC 端点（§一表 18 收核心）：IpcResult 转成 buildAgentDefinitionFromForm 的注入通道形态。
+        const built = await buildAgentDefinitionFromForm(async (layout: AgentPromptLayout): Promise<PromptLayoutValidation> => {
+            const res = await ipcAgentRegistryValidatePromptLayout({ layout });
+            return res.ok ? { ok: true, layout: res.data } : { ok: false, message: res.error.message };
+        }, {
             name,
             mode,
             maxSteps,

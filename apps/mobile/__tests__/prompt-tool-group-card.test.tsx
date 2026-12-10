@@ -17,13 +17,17 @@ import {PromptToolGroupCard} from '@/components/prompt/PromptToolGroupCard';
 import {PromptTurnLeafCard} from '@/components/prompt/PromptTurnLeafCard';
 import {lightTheme} from '@/ui/theme/tokens';
 import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
+import {fakeServices} from '../test-utils/fake-services';
 
 const mockNavigate = jest.fn();
 const mockOnToggle = jest.fn();
 
-jest.mock('@novel-master/core/service/prompt', () => ({
-    PromptService: {formatToolUsePreviewJson: (s: string) => `shrink:${s}`},
+// 组件已切登记表取件（Services.get('promptPreview')，界面不直引 core 服务）：registry
+// 接 fake-services 槽，preview 收缩桩照旧给带标记的实现（契约断言不变）。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
+fakeServices('promptPreview', {formatToolUsePreviewJson: (s: string) => `shrink:${s}`});
 
 jest.mock('@react-navigation/native', () => ({
     useNavigation: () => ({navigate: mockNavigate}),

@@ -279,34 +279,29 @@ describe("chat-prompt-tokens.service", () => {
             return session.data.id;
         }
 
-        /** 数 build 次数的 runtime 探针（与 T-DA1/T-CW2 同款）。 */
+        /** 数 build 次数的探针（R15 前是 runtime Proxy 包装，现改属性替换缝）。 */
         function probeBuildCount(runtime: DesktopNovelMasterRuntime): {
-            rt: DesktopNovelMasterRuntime;
+            /** 还原被替换的 listBySession（用例结束前必须调用，见函数体注）。 */
+            restore(): void;
             readonly listCalls: () => number;
         } {
+            // R15 后 build 单源在核心 estimateSession，调用链走装配闭包捕获的
+            // messages 实例（不再经过 runtime 契约字段）⇒ 探针改为在该实例上
+            // 替换 listBySession 属性（desktop 测试基座的唯一既有缝），调用方
+            // 负责在用例结束前 restore，避免污染同文件其他用例。
             let listCalls = 0;
-            const countingMessages = new Proxy(runtime.messages, {
-                get(target, prop, receiver) {
-                    if (prop === "listBySession") {
-                        return async (...args: unknown[]) => {
-                            listCalls += 1;
-                            return (
-                                target.listBySession as (...a: unknown[]) => Promise<unknown>
-                            )(...args);
-                        };
-                    }
-                    return Reflect.get(target, prop, receiver);
+            const messagesHost = runtime.messages as { listBySession: typeof runtime.messages.listBySession };
+            const originalListBySession = messagesHost.listBySession.bind(messagesHost);
+            messagesHost.listBySession = async (...args: Parameters<typeof originalListBySession>) => {
+                listCalls += 1;
+                return originalListBySession(...args);
+            };
+            return {
+                restore: () => {
+                    messagesHost.listBySession = originalListBySession;
                 },
-            });
-            const probeRt = new Proxy(runtime, {
-                get(target, prop, receiver) {
-                    if (prop === "messages") {
-                        return countingMessages;
-                    }
-                    return Reflect.get(target, prop, receiver);
-                },
-            }) as DesktopNovelMasterRuntime;
-            return { rt: probeRt, listCalls: () => listCalls };
+                listCalls: () => listCalls,
+            };
         }
 
         beforeEach(() => {
@@ -325,31 +320,34 @@ describe("chat-prompt-tokens.service", () => {
             );
             const probe = probeBuildCount(rt);
             const scope = { projectId: projectId, sessionId: coldSessionId };
+            try {
+                // 冷会话 ⇒ 首帧走廉价估算档（gpt ≈），并顺带排一次后台暖机。
+                const first = await loadStatsOrThrow(rt, scope);
+                assert.equal(first.estimated, true, "冷会话首帧应仍是估算档（前提）");
+                assert.equal(probe.listCalls(), 1, "首帧恰好跑一次 build（前提）");
 
-            // 冷会话 ⇒ 首帧走廉价估算档（gpt ≈），并顺带排一次后台暖机。
-            const first = await loadStatsOrThrow(probe.rt, scope);
-            assert.equal(first.estimated, true, "冷会话首帧应仍是估算档（前提）");
-            assert.equal(probe.listCalls(), 1, "首帧恰好跑一次 build（前提）");
+                // 暖机跑完 → 第二相投递：直接推手里那份精确档，**不再 build**。
+                const pushedStats = await waitForPush(coldSessionId);
+                assert.ok(pushedStats != null, "暖机完成后应推送精确读数（第二相投递）");
+                assert.equal(pushedStats.stats.estimated, false);
+                assert.equal(pushedStats.stats.source, "local");
+                assert.equal(pushedStats.stats.counterKind, "tiktoken");
+                assert.match(pushedStats.stats.label, /^gpt = \S+ \/ 128k \(\d+%\)$/);
+                assert.equal(
+                    probe.listCalls(),
+                    1,
+                    "补推送路径重跑了 build（buildSessionPromptInput 应只在首帧跑 1 次）",
+                );
 
-            // 暖机跑完 → 第二相投递：直接推手里那份精确档，**不再 build**。
-            const pushedStats = await waitForPush(coldSessionId);
-            assert.ok(pushedStats != null, "暖机完成后应推送精确读数（第二相投递）");
-            assert.equal(pushedStats.stats.estimated, false);
-            assert.equal(pushedStats.stats.source, "local");
-            assert.equal(pushedStats.stats.counterKind, "tiktoken");
-            assert.match(pushedStats.stats.label, /^gpt = \S+ \/ 128k \(\d+%\)$/);
-            assert.equal(
-                probe.listCalls(),
-                1,
-                "补推送路径重跑了 build（buildSessionPromptInput 应只在首帧跑 1 次）",
-            );
-
-            // 反面对照：后续自己再问一口仍是精确档（说明「少跑的那趟」没把读数搞丢），
-            // 而这一次读口自己那一趟 build 照跑 —— 探针确实在数。
-            const second = await loadStatsOrThrow(probe.rt, scope);
-            assert.equal(second.estimated, false);
-            assert.equal(second.counterKind, "tiktoken");
-            assert.equal(probe.listCalls(), 2, "后续这次读口应恰好再跑一次 build");
+                // 反面对照：后续自己再问一口仍是精确档（说明「少跑的那趟」没把读数搞丢），
+                // 而这一次读口自己那一趟 build 照跑 —— 探针确实在数。
+                const second = await loadStatsOrThrow(rt, scope);
+                assert.equal(second.estimated, false);
+                assert.equal(second.counterKind, "tiktoken");
+                assert.equal(probe.listCalls(), 2, "后续这次读口应恰好再跑一次 build");
+            } finally {
+                probe.restore();
+            }
         });
 
         it("T-T9b3: 暖机期间换了模型 ⇒ 补读一次（不让旧模型的精确档闪进 UI）", async () => {
@@ -373,44 +371,36 @@ describe("chat-prompt-tokens.service", () => {
             // 等于没有牙齿，所以把它撑开：卡住判活 → 切模型 → 放行。
             let configReads = 0;
             let releaseJudge!: () => void;
-            const judgeGate = new Promise<void>((resolve) => {
-                releaseJudge = resolve;
-            });
-            const gatedSessions = new Proxy(rt.sessions, {
-                get(target, prop, receiver) {
-                    if (prop === "getSessionAgentConfig") {
-                        return async (...args: unknown[]) => {
-                            configReads += 1;
-                            if (configReads >= 3) {
-                                await judgeGate;
-                            }
-                            return (
-                                target.getSessionAgentConfig as (
-                                    ...a: unknown[]
-                                ) => Promise<unknown>
-                            )(...args);
-                        };
-                    }
-                    return Reflect.get(target, prop, receiver);
-                },
-            });
+            // 超时兜底与主流程放行 race：前提断言一旦提前失败，后台暖机链还卡在
+            // 门控上，没有这条 race 它的 pending promise 会拖死测试进程。
+            const judgeGate = Promise.race([
+                new Promise<void>((resolve) => {
+                    releaseJudge = resolve;
+                }),
+                new Promise<void>((resolve) => setTimeout(resolve, 8000)),
+            ]);
+            // R15 后判活读走核心 estimateSession 装配闭包捕获的 sessions 实例
+            // （不经 runtime 契约字段）⇒ 门控与 build 探针同款：在该实例上替换
+            // getSessionAgentConfig 属性，finally 恢复。
+            const sessionsHost = rt.sessions as { getSessionAgentConfig: typeof rt.sessions.getSessionAgentConfig };
+            const originalGetSessionAgentConfig = sessionsHost.getSessionAgentConfig.bind(sessionsHost);
+            sessionsHost.getSessionAgentConfig = async (...args: Parameters<typeof originalGetSessionAgentConfig>) => {
+                configReads += 1;
+                if (configReads >= 3) {
+                    await judgeGate;
+                }
+                return originalGetSessionAgentConfig(...args);
+            };
             const probe = probeBuildCount(rt);
-            const gatedRt = new Proxy(probe.rt, {
-                get(target, prop, receiver) {
-                    if (prop === "sessions") {
-                        return gatedSessions;
-                    }
-                    return Reflect.get(target, prop, receiver);
-                },
-            }) as typeof rt;
 
             const scope = { projectId: projectId, sessionId: coldSessionId };
-            const first = await loadStatsOrThrow(gatedRt, scope);
-            assert.equal(first.estimated, true, "冷会话首帧应仍是估算档（前提）");
-            assert.ok(
-                configReads >= 2,
-                "首帧读口应至少读过两次会话配置（前提）",
-            );
+            try {
+                const first = await loadStatsOrThrow(rt, scope);
+                assert.equal(first.estimated, true, "冷会话首帧应仍是估算档（前提）");
+                assert.ok(
+                    configReads >= 2,
+                    "首帧读口应至少读过两次会话配置（前提）",
+                );
 
             // 等判活那一次真的卡住（若投递路径改版导致判活不再读会话配置，
             // 这里会超时，随后「补读发生过」那条断言照样会红）。
@@ -447,6 +437,10 @@ describe("chat-prompt-tokens.service", () => {
                 0,
                 "补读只拿到估算档时不该推（否则会用 gpt ≈ 盖掉精确标签）",
             );
+            } finally {
+                sessionsHost.getSessionAgentConfig = originalGetSessionAgentConfig;
+                probe.restore();
+            }
         });
     });
 

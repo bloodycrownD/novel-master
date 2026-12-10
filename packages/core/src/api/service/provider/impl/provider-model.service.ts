@@ -16,7 +16,6 @@ import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abor
 import type { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { DefaultSavedModelSettings } from "@/internal/domain/manager/provider/default-saved-model-settings.manager.js";
 import { SavedModelSettings, type SavedModelSettingsPatch } from "@/api/model/provider/saved-model-settings.js";
-import { TokenCounterMode } from "@/internal/domain/component/provider/token-counter-mode.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import { ProviderApiKey } from "@/internal/domain/manager/provider/resolve-provider-api-key.manager.js";
 import { SavedModelUuid } from "@/internal/domain/manager/provider/assert-saved-model-uuid.manager.js";
@@ -234,15 +233,11 @@ export class DefaultProviderModelService implements ProviderModelService {
     }
 
     // nm-style: keep-public — ProviderModelService 端口方法（provider-model.port 声明）：
-    // TokenCounterMode.resolveForModel 经结构化窄切片转调，compaction 工厂与测试经端口消费。
+    // token counter 模式读口经 SavedModelSettings 解析，compaction 工厂与测试经端口消费。
     async getTokenCounterMode(savedModelId: string): Promise<Result<TokenizerOverride, AppError>> {
         const saved = await this.getSavedById(savedModelId);
         if (!saved.ok) return Result.err(saved.error);
         return Result.ok(saved.value != null ? SavedModelSettings.tokenCounterMode(saved.value.settings) : "auto");
-    }
-
-    async resolveTokenCounterMode(savedModelId: string | null | undefined): Promise<Result<TokenizerOverride, AppError>> {
-        return TokenCounterMode.resolveForModel(this, savedModelId);
     }
 
     async assertSavedModelUuid(savedModelId: string): Promise<Result<SavedModel, AppError>> {
@@ -261,6 +256,7 @@ export class DefaultProviderModelService implements ProviderModelService {
     }
 
     /** 取消在途模型拉取（spec §二取消成员，kind `models`）：无在途登记时注册表静默 no-op。 */
+    // nm-style: keep-public — 端口成员：唯一生产调用方在 desktop IPC（run-abort.ts 经 rt.providerModels 消费），abortRegistry 与 ABORT_KEY 是 core 内部依赖不出端口，跨层薄门面保留。
     cancelPull(providerId: string): void {
         this.deps.abortRegistry.abort(ABORT_KEY.providerModels(providerId));
     }

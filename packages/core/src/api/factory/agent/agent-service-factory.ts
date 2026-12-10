@@ -35,7 +35,7 @@ import { AgentRegistryManager } from "@/internal/domain/manager/agent/agent-regi
 import type { AgentRegistryService } from "@/api/service/agent/port/agent-registry.port.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { PromptTokenUsage } from "@/api/service/tokenizer/impl/prompt-usage.service.js";
+import { PromptTokenUsage } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import { LastPromptUsage } from "@/api/service/tokenizer/impl/last-prompt-usage.service.js";
 import { createTurnService, mapResolveError } from "@/api/service/agent/impl/run-agent-turn.service.js";
 import type { AgentTurnDeps, AgentTurnService as AgentTurnServicePort } from "@/api/service/agent/port/agent-turn.port.js";

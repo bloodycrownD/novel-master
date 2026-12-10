@@ -102,6 +102,7 @@ export class PersistentPreferencesManager {
    * {@link DESKTOP_UI_DEFAULTS}（无默认键回落 `undefined`），其余 KKV 失败原样接力
    * ——逻辑自 desktop storage/app-ui-prefs.ts 逐字迁移。
    */
+    // nm-style: keep-public — 唯一生产消费在 core api 服务（persistent-preferences.service 的 desktopUi 段装配），检测器生产口径不含 packages/core/src/api 层引用故计 0，不可删。
     async getDesktopUiPreference(key: string): Promise<Result<string | undefined, AppError>> {
         const raw = await this.kkv.get(DESKTOP_UI_KKV_MODULE, key);
         if (!raw.ok) {
@@ -114,6 +115,7 @@ export class PersistentPreferencesManager {
     }
 
     /** Desktop UI 偏好写口（KKV module `nm-desktop-ui`）。 */
+    // nm-style: keep-public — 唯一生产消费在 core api 服务（persistent-preferences.service 的 desktopUi 段装配），检测器生产口径不含 packages/core/src/api 层引用故计 0，不可删。
     async setDesktopUiPreference(key: string, value: string): Promise<void> {
         await this.kkv.set(DESKTOP_UI_KKV_MODULE, key, value);
     }

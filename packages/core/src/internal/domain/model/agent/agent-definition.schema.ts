@@ -146,6 +146,14 @@ const agentDefinitionBaseSchema = agentDefinitionWireSchema
             dynamic.push({ name, type: "text", role: block.role, content: block.content });
         }
         const workplaceWire = doc.prompts.workplace;
+        // workplace 布尔兼容：`true` → 预置 assistant 文案（wire 布尔形态），
+        // 字符串原样透传，`false`/缺省 → 不落字段。
+        let workplaceMapped: { workplace?: string } = {};
+        if (workplaceWire === true) {
+            workplaceMapped = { workplace: WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT };
+        } else if (workplaceWire != null && workplaceWire !== false) {
+            workplaceMapped = { workplace: workplaceWire };
+        }
         return {
             name: doc.name,
             ...(doc.description != null && doc.description.length > 0 ? { description: doc.description } : {}),
@@ -154,7 +162,7 @@ const agentDefinitionBaseSchema = agentDefinitionWireSchema
                 ...(doc.prompts.system != null ? { system: doc.prompts.system } : {}),
                 ...(doc.prompts.persistEnabled === true ? { persistEnabled: true } : {}),
                 ...(doc.prompts.dynamicEnabled === true ? { dynamicEnabled: true } : {}),
-                ...(workplaceWire === true ? { workplace: WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT } : workplaceWire != null && workplaceWire !== false ? { workplace: workplaceWire } : {}),
+                ...workplaceMapped,
                 ...(doc.prompts.customAttach != null ? { customAttach: doc.prompts.customAttach } : {}),
                 ...(doc.prompts.skillsEnabled === false ? { skillsEnabled: false } : {}),
                 ...(doc.prompts.skillsPrefix != null ? { skillsPrefix: doc.prompts.skillsPrefix } : {}),

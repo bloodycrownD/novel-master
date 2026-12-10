@@ -1,7 +1,6 @@
 import {
     ChatParts,
     ComposerDraftSchema,
-    RollbackConfirmView,
     type RollbackMode,
 } from '@shared/logic/chat';
 import { coreT } from '@shared/logic/core-i18n';
@@ -28,6 +27,7 @@ import {
     ipcMessagesFork,
     ipcMessagesList,
     ipcMessagesRollback,
+    ipcMessagesRollbackConfirm,
     ipcMessagesSetFloor,
     ipcPromptChatTokenLabel,
     ipcSessionsGetComposerDraft,
@@ -880,22 +880,42 @@ export function ConversationPanel({
         notifyWorkspaceMutated,
     ]);
 
+    // 回滚确认文案 descriptor：构造收进核心 ChatPartsService，经 rollbackConfirm
+    // 端点按 confirmState 异步取（端点失败按空文案渲染，原同步构造无失败通道）。
+    const [rollbackConfirmText, setRollbackConfirmText] = useState('');
+    useEffect(() => {
+        if (!confirmState || confirmState.kind === 'set-floor') {
+            setRollbackConfirmText('');
+            return;
+        }
+        let cancelled = false;
+        let req: { mode: typeof confirmState.rollbackMode; kind: 'degraded' | 'backfill' | 'primary'; missingPaths?: readonly string[] };
+        if (confirmState.kind === 'rollback-degraded') {
+            req = { mode: confirmState.rollbackMode, kind: 'degraded' as const };
+        } else if (confirmState.kind === 'rollback-backfill') {
+            req = { mode: confirmState.rollbackMode, kind: 'backfill' as const, missingPaths: confirmState.missingLogicalPaths };
+        } else {
+            req = { mode: confirmState.rollbackMode, kind: 'primary' as const };
+        }
+        void ipcMessagesRollbackConfirm(req).then((r) => {
+            if (!cancelled) {
+                setRollbackConfirmText(r.ok ? chatTranslator(r.data) : '');
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [confirmState]);
+
     const confirmMessage = (() => {
         if (!confirmState) return '';
         if (confirmState.kind === 'set-floor') {
             return coreT({key: "ui.chat.set_floor_confirm_msg"});
         }
         if (confirmState.kind === 'rollback-degraded') {
-            const message = chatTranslator(RollbackConfirmView.descriptor(confirmState.rollbackMode, 'degraded'));
-            return `${confirmState.errorMessage}\n\n${message}`;
+            return `${confirmState.errorMessage}\n\n${rollbackConfirmText}`;
         }
-        if (confirmState.kind === 'rollback-backfill') {
-            return chatTranslator(RollbackConfirmView.descriptor(confirmState.rollbackMode, 'backfill', { missingPaths: confirmState.missingLogicalPaths }));
-        }
-        if (confirmState.kind === 'rollback') {
-            return chatTranslator(RollbackConfirmView.descriptor(confirmState.rollbackMode, 'primary'));
-        }
-        return '';
+        return rollbackConfirmText;
     })();
 
     let confirmTitle: string;

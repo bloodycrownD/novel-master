@@ -17,7 +17,7 @@ import type {AgentEditorFormInput} from '@/lib/model/agents/agent-editor-form';
 import {AgentToolCatalog} from '@/lib/logic/agents/agent-tool-catalog';
 import type {StoredConfigInvalidCode} from '@novel-master/core/service/agent';
 import type {ModelPickerRow} from '@novel-master/core/service/provider';
-import {type AppError, Result, AgentDefinitionWire, BuiltinToolProbe} from '@novel-master/core/common';
+import {type AppError, Result} from '@novel-master/core/common';
 
 import type {AgentsService} from '@/lib/service/agents';
 import {Services} from '@/lib/service/registry';
@@ -172,12 +172,12 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
 
     /** 编辑态整份提交：构建定义并校验（名称/工作区文案/提示词源数/布局/模型 UUID）→ upsert → 并入表单 + 落基线。 */
     const commitForm = useCallback(async (nextForm: AgentEditorFormState): Promise<Result<void, Error>> => {
-        const built = AgentEditorState.buildAgentDefinitionFromForm(nextForm);
+        const built = AgentEditorState.buildAgentDefinitionFromForm(agents.validatePromptLayout, nextForm);
         if (!built.ok) {
             return Result.err(new Error(built.message));
         }
         try {
-            await agents.registry.upsert(agentId, built.definition, {registeredToolNames: BuiltinToolProbe.registry().list()});
+            await agents.registry.upsert(agentId, built.definition);
         } catch (error) {
             return Result.err(error instanceof Error ? error : new Error(String(error)));
         }
@@ -252,8 +252,10 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
     const loadAllSavedModels = useCallback(async (): Promise<Result<ModelPickerRow[], AppError>> => {
         const picker = await Services.get('providers').providerModels.modelPickerRows({});
         if (!picker.ok) return Result.err(picker.error);
-        setPickerRows(picker.value.rows);
-        return Result.ok(picker.value.rows);
+        // 核心行是 readonly 形状（modelPickerRows 出口），状态与返回值按可变数组拷贝收。
+        const rows = [...picker.value.rows];
+        setPickerRows(rows);
+        return Result.ok(rows);
     }, []);
 
     // nm-style: keep-local — 回调承载定义 → 表单/基线映射的状态链，内联回 useCallback 会让调用参数跨行
@@ -329,8 +331,8 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
                 setLoadError(coreT({key: "ui.agent.not_found", params: {agent_id: agentId}}));
                 return;
             }
-            // wire 健康判定走 core 纯零件直接导出（AgentDefinitionWire.assess，无状态）。
-            const health = AgentDefinitionWire.assess(raw);
+            // wire 健康判定经 agents 服务窄口 assessStoredConfig（§一表 2：判定内化核心，零件不再直调）。
+            const health = agents.assessStoredConfig(raw);
             if (health.status === 'invalid') {
                 setDisplayName(AgentEditorFormState.agentDisplayNameFromWire(raw, agentId));
                 setInvalidConfig({code: health.code, message: health.message});

@@ -13,6 +13,7 @@
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {type ChatLinkProbeVfs, ChatLinkNav} from '@/lib/logic/chat/chat-link-nav'
+import {ChatParts} from '@novel-master/core/service/chat'
 
 const rnSrc = (rel: string) =>
     readFileSync(join(__dirname, '../src', rel), 'utf8');
@@ -50,6 +51,7 @@ describe('resolveChatLinkIntent (T-L5 行为)', () => {
     it('会话工作区命中 → file/session 意图（绝对路径），且不再探 project 根', async () => {
         const vfs = makeVfs([{path: `${SESSION_ROOT}/续写/chapter.md`, kind: 'file'}]);
         const intent = await ChatLinkNav.resolveChatLinkIntent('%E7%BB%AD%E5%86%99/chapter.md', {
+            parts: ChatParts,
             vfs,
             sessionRoot: SESSION_ROOT,
             projectRoot: PROJECT_ROOT,
@@ -66,6 +68,7 @@ describe('resolveChatLinkIntent (T-L5 行为)', () => {
     it('仅项目工作区命中 → file/project 意图', async () => {
         const vfs = makeVfs([{path: `${PROJECT_ROOT}/notes/a.md`, kind: 'file'}]);
         const intent = await ChatLinkNav.resolveChatLinkIntent('notes/a.md', {
+            parts: ChatParts,
             vfs,
             sessionRoot: SESSION_ROOT,
             projectRoot: PROJECT_ROOT,
@@ -75,6 +78,7 @@ describe('resolveChatLinkIntent (T-L5 行为)', () => {
 
     it('双未命中 → not-found（调用方弹「路径不存在」提示）', async () => {
         const intent = await ChatLinkNav.resolveChatLinkIntent('missing.md', {
+            parts: ChatParts,
             vfs: makeVfs([]),
             sessionRoot: SESSION_ROOT,
             projectRoot: PROJECT_ROOT,
@@ -85,12 +89,14 @@ describe('resolveChatLinkIntent (T-L5 行为)', () => {
     it('http(s) → external，不触发任何 vfs 探测', async () => {
         const vfs = makeVfs([]);
         const http = await ChatLinkNav.resolveChatLinkIntent('http://example.com/x', {
+            parts: ChatParts,
             vfs,
             sessionRoot: SESSION_ROOT,
             projectRoot: PROJECT_ROOT,
         });
         expect(http).toEqual({kind: 'external', url: 'http://example.com/x'});
         const https = await ChatLinkNav.resolveChatLinkIntent('https://example.com/y', {
+            parts: ChatParts,
             vfs,
             sessionRoot: SESSION_ROOT,
             projectRoot: PROJECT_ROOT,
@@ -101,6 +107,7 @@ describe('resolveChatLinkIntent (T-L5 行为)', () => {
 
     it('HTTP:// 大写与带空白的外链均外跳', async () => {
         const intent = await ChatLinkNav.resolveChatLinkIntent('  HTTP://Example.com  ', {
+            parts: ChatParts,
             vfs: null,
             sessionRoot: null,
             projectRoot: null,
@@ -110,6 +117,7 @@ describe('resolveChatLinkIntent (T-L5 行为)', () => {
 
     it('mailto 及其它 scheme → none（维持现状）', async () => {
         const intent = await ChatLinkNav.resolveChatLinkIntent('mailto:a@b.com', {
+            parts: ChatParts,
             vfs: makeVfs([]),
             sessionRoot: SESSION_ROOT,
             projectRoot: PROJECT_ROOT,
@@ -119,6 +127,7 @@ describe('resolveChatLinkIntent (T-L5 行为)', () => {
 
     it('目标存在但是目录 → 不命中 → not-found', async () => {
         const intent = await ChatLinkNav.resolveChatLinkIntent('notes', {
+            parts: ChatParts,
             vfs: makeVfs([{path: `${SESSION_ROOT}/notes`, kind: 'directory'}]),
             sessionRoot: SESSION_ROOT,
             projectRoot: PROJECT_ROOT,
@@ -129,6 +138,7 @@ describe('resolveChatLinkIntent (T-L5 行为)', () => {
     it('会话根父目录 NOT_FOUND 按未命中，继续探项目根', async () => {
         const vfs = makeVfs([{path: `${PROJECT_ROOT}/notes/a.md`, kind: 'file'}], [`${SESSION_ROOT}/notes`]);
         const intent = await ChatLinkNav.resolveChatLinkIntent('/notes/a.md', {
+            parts: ChatParts,
             vfs,
             sessionRoot: SESSION_ROOT,
             projectRoot: PROJECT_ROOT,
@@ -138,6 +148,7 @@ describe('resolveChatLinkIntent (T-L5 行为)', () => {
 
     it('vfs 为 null（无会话上下文）不炸，直接落下一级', async () => {
         const intent = await ChatLinkNav.resolveChatLinkIntent('notes/a.md', {
+            parts: ChatParts,
             vfs: null,
             sessionRoot: SESSION_ROOT,
             projectRoot: PROJECT_ROOT,
@@ -148,6 +159,7 @@ describe('resolveChatLinkIntent (T-L5 行为)', () => {
     it('根下文件（无目录段）探测会话根自身目录', async () => {
         const vfs = makeVfs([{path: `${SESSION_ROOT}/a.md`, kind: 'file'}]);
         const intent = await ChatLinkNav.resolveChatLinkIntent('a.md', {
+            parts: ChatParts,
             vfs,
             sessionRoot: SESSION_ROOT,
             projectRoot: PROJECT_ROOT,
@@ -158,6 +170,7 @@ describe('resolveChatLinkIntent (T-L5 行为)', () => {
 
     it('锚点 + 路径混合 href：剥锚点后命中', async () => {
         const intent = await ChatLinkNav.resolveChatLinkIntent('notes/a.md#heading', {
+            parts: ChatParts,
             vfs: makeVfs([{path: `${SESSION_ROOT}/notes/a.md`, kind: 'file'}]),
             sessionRoot: SESSION_ROOT,
             projectRoot: PROJECT_ROOT,
@@ -173,9 +186,10 @@ describe('openChatLink 接线源码契约 (T-L5)', () => {
         expect(src).toMatch(/Linking\.openURL\(intent\.url\)/);
         expect(src).toMatch(/openFileEditor\(intent\.path, intent\.scope\)/);
         // 路径型链接双域未命中：弹提示（用户拍板，不再静默无动作）。
-        // 迁移后 notFoundMessage 返回 descriptor，经 coreT 解析成中文再弹（ChatLinkResolver 为 core/common 直接导出件）。
+        // notFoundMessage 返回 descriptor，经 coreT 解析成中文再弹；零件收回核心后
+        // 走 chat 服务行（Services.get('chat')，R9/G-B——不再直引 core/common 零件）。
         expect(src).toMatch(
-            /AppToast\.show\(coreT\(ChatLinkResolver\.notFoundMessage\(intent\.path\)\)\)/,
+            /AppToast\.show\(coreT\(Services\.get\('chat'\)\.notFoundMessage\(intent\.path\)\)\)/,
         );
         // 外跳失败静默兜底（与原导航守卫语义一致）
         expect(src).toMatch(/Linking\.openURL\(intent\.url\)\.catch\(\(\) => undefined\)/);
@@ -209,9 +223,9 @@ describe('openChatLink 接线源码契约 (T-L5)', () => {
         expect(src).toMatch(
             /VfsRoots\.sessionWorkplace\(projectId, parentSessionId\)/,
         );
-        // 未命中提示与主会话同源（AppToast + coreT 解析 descriptor）
+        // 未命中提示与主会话同源（AppToast + coreT 解析 descriptor；零件收回核心后走 chat 服务行，R9/G-B）
         expect(src).toMatch(
-            /AppToast\.show\(coreT\(ChatLinkResolver\.notFoundMessage\(intent\.path\)\)\)/,
+            /AppToast\.show\(coreT\(Services\.get\('chat'\)\.notFoundMessage\(intent\.path\)\)\)/,
         );
         // 打开口径：session 域 FileEditor 也用 parentSessionId（sessionId 路由参数）
         expect(src).toMatch(

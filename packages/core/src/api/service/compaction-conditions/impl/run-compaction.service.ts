@@ -34,6 +34,7 @@ export class DefaultCompactionRunServiceImpl implements CompactionRunService {
     }
 
     /** 执行一次压缩：hide-message → 失效 prompt token cache →（仅 manual）清两域；语义与原 Compaction.run 同。 */
+    // nm-style: keep-public — 端口成员经出口单例 DefaultCompactionRunService 消费（core 测试 run-compaction.test 6 处直调、desktop 两参兼容面），按名计数看不到经单例的成员调用，非死码。
     async runCompaction(deps: RunCompactionDeps, options: RunCompactionParams): Promise<RunCompactionResult> {
         return createCompactionOps(deps).run(options);
     }

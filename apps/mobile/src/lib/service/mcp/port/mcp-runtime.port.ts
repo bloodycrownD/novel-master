@@ -9,10 +9,12 @@
  * @module lib/service/mcp/port/mcp-runtime.port
  */
 import type {Result, AppError} from '@novel-master/core/common';
-import type {McpConnectionManager, McpOAuth} from '@novel-master/core/service/mcp';
+import type {McpOAuth} from '@novel-master/core/service/mcp';
 import type {McpServerConfig, McpServerStatus} from '@novel-master/core/model/mcp';
 
-/** 配置镜像（同步读）+ per-server 工具启停 + 连接管理器与 OAuth 的 runtime 切片。 */
+/** 配置镜像（同步读）+ per-server 工具启停 + OAuth 的 runtime 切片（连接面五成员
+ * 经核心 McpConfigService 的同名成员触达——有状态连接管理器不交应用，升级裁决
+ * 2026-12-11）。 */
 export interface McpRuntimeSlice {
     /** 经 core 配置服务手动重读两份镜像（servers + disabledTools）；装配期首读走 prime，UI 一般无需再调。 */
     readonly reload: () => Promise<Result<readonly McpServerConfig[], AppError>>;
@@ -34,8 +36,6 @@ export interface McpRuntimeSlice {
     readonly disabledTools: (serverId: string) => readonly string[];
     /** 启停某 server 的某工具：core 服务落库 + 镜像同步刷新（过滤在连接管理器出口即时生效，无需 invalidate）。 */
     readonly setToolDisabled: (serverId: string, toolName: string, disabled: boolean) => Promise<void>;
-    /** 连接管理器（core 实例：缓存出口已按工具禁用清单过滤；状态标签与「测试连接」读 serverStatuses）。 */
-    readonly connectionManager: McpConnectionManager;
     /** OAuth 双端回调接缝（deep link service 只调 start / handleCallback）。 */
     readonly oauth: McpOAuth;
 }

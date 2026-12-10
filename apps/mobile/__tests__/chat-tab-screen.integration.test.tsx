@@ -3,7 +3,6 @@ import {StyleSheet, View} from 'react-native';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {SimpleEventBus} from '@novel-master/core/common';
-import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {
     EVENT_AGENT_RUN_FINISHED,
     EVENT_AGENT_RUN_STARTED,
@@ -11,8 +10,12 @@ import {
 } from '@novel-master/core/model/events';
 import {SessionStreamUnitManager} from '../src/lib/service/chat/impl/session-stream-unit-manager.service';
 import {AgentFinishedNotification} from '../src/lib/manager/agent-finished-notification.manager';
-import {createSessionsService} from '../src/lib/service/chat/impl/sessions.service';
-import {createSessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
+import {SessionsService} from '../src/lib/service/chat/impl/sessions.service';
+import {SessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
+import {DefaultChatService} from '../src/lib/service/chat/impl/chat.service';
+import {ChatRepository} from '../src/lib/repository/chat/impl/chat.repository';
+import {AnnotateDraftService} from '../src/lib/service/chat/impl/annotate-draft.service';
+import {annotateDraftService} from '@novel-master/core/service/chat';
 import {SessionViewCache} from '../src/lib/logic/chat/chat-session-view-cache';
 import {ChatConversationBridge} from '../src/lib/hooks/chat/ChatConversationBridge'
 import {makeTranscriptReadyPayload} from '../test-utils/transcript-ready';
@@ -192,6 +195,21 @@ function buildHarnessManager(): SessionStreamUnitManager {
     const manager = new SessionStreamUnitManager({
         eventBus: mockRuntime.eventBus,
         abortRegistry: mockRuntime.abortRegistry,
+        // runRepo 假件（R14 run 单元服务收核心）：受理门禁放行、写通/中止成员记录器。
+        runRepo: {
+            canAcceptRun: jest.fn(() => true),
+            acceptRun: jest.fn(),
+            isRunActive: jest.fn(() => false),
+            hydrateRunStates: jest.fn(async () => ({interruptedRows: [], settledRows: []})),
+            markRunStarted: jest.fn(),
+            recordRunState: jest.fn(),
+            writeThroughRunState: jest.fn(),
+            flushRunState: jest.fn(),
+            settleRunState: jest.fn(),
+            forgetRunState: jest.fn(),
+            abortRun: jest.fn(async () => undefined),
+            writeSessionFinalRate: jest.fn(),
+        } as never,
         sessions: mockRuntime.sessions,
         projects: mockRuntime.projects,
         messages: mockRuntime.messages,
@@ -384,13 +402,14 @@ fakeServices('chatProjects', {
     copy: jest.fn(async () => ({ok: true as const, value: {id: 'p-copy', name: 'N'}})),
     deleteMany: jest.fn(async () => ({kind: 'deleted'} as const)),
 });
-// chatSessions 槽：真工厂 + mockRuntime.sessions 同一批 jest 桩桥接成 repo 形态
-//（chatSessions 行改造后 list/remove 走 sessionRepo，删除守卫走 manager 判活口）——
+// chatSessions 槽：真服务 class + mockRuntime.sessions 同一批 jest 桩桥接成 repo 形态
+//（chatSessions 行改造后 list/remove 走 sessionRepo，删除守卫走 manager 判活口，
+// 草稿清场走 sessions 窄口、保活清场走 notifications、遗忘口改 forgetSession 键）——
 // 断言面保持打在原 mockRuntime.sessions jest 桩上，语义不变；转发箭头延迟解引用。
-fakeServices('chatSessions', createSessionsService({
+fakeServices('chatSessions', new SessionsService({
     sessionRepo: {
         listByProject: (projectId: string) => mockRuntime.sessions.listByProject(projectId),
-        create: (projectId: string, title?: string | null) => mockRuntime.sessions.create(projectId, title),
+        create: (projectId: string, options?: {title?: string | null; autoTitle?: boolean}) => mockRuntime.sessions.create(projectId, options),
         rename: (id: string, title: string) => mockRuntime.sessions.rename(id, title),
         copy: (id: string) => mockRuntime.sessions.copy(id),
         markDeleted: (ids: readonly string[]) => mockRuntime.sessions.delete(ids),
@@ -398,10 +417,18 @@ fakeServices('chatSessions', createSessionsService({
     },
     activeSessionIds: () => mockRuntime.sessionStreamUnitManager.activeSessionIds(),
     interruptedSessionIds: () => mockRuntime.sessionStreamUnitManager.interruptedSessionIds(),
+    hasActiveRun: jest.fn(() => false),
     subscribe: (listener: () => void) => mockRuntime.sessionStreamUnitManager.subscribe(listener),
     stop: (key: string) => mockRuntime.sessionStreamUnitManager.stop(key),
-    evict: (sessionId: string, _projectId: string) => mockRuntime.sessionStreamUnitManager.forgetSession(sessionId),
+    sessions: mockRuntime.sessions,
+    notifications: {stopKeepAliveService: jest.fn(async () => undefined)} as never,
+    forgetSession: (sessionId: string) => mockRuntime.sessionStreamUnitManager.forgetSession(sessionId),
 }));
+// chat 槽：真链路替身（chat 服务行 → chatRepo → core ChatParts 纯包装）——partition /
+// isPlainUserText / toolCardPath / detectQuery 等纯逻辑成员按真实现走。
+fakeServices('chat', new DefaultChatService({chatRepo: new ChatRepository({agentRegistry: {}})}));
+// annotateDraft 槽：真链路实例（壳 class + core 静态单例 repo，状态真源 annotateDraftService）。
+fakeServices('annotateDraft', new AnnotateDraftService({annotateDraftRepo: annotateDraftService}));
 // chatMessages 槽：streamUnits 延迟解引用 harness manager（beforeEach 每用例重建），
 // Provider 挂载期的连接口与压缩/分叉三口给薄假件（本套件不驱动这些路径）。
 fakeServices('chatMessages', {
@@ -417,7 +444,7 @@ fakeServices('chatMessages', {
 // getCurrentModelId / resolveModelDisplayLabel 是 scope 侧在途改造的新成员
 //（端口尚未收录）：按 scope 消费语义给 Result / {exists} 替身，读 mockRuntime.state。
 fakeServices('chatSessionsApi', {
-    ...createSessionsApi({
+    ...new SessionsApi({
         sessions: mockRuntime.sessions,
         state: mockRuntime.state,
         agentRegistry: {} as never,
@@ -886,7 +913,7 @@ describe('ChatTabScreen integration', () => {
         });
     });
 
-    it('会话列表停止入口：run 活跃时菜单判据置位并调 manager.stop(agent key)', async () => {
+    it('会话列表停止入口：run 活跃时菜单判据置位并调 manager.stop(会话 id，R14 中止单源在核心)', async () => {
         let tree: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = mountScreen();
@@ -910,7 +937,7 @@ describe('ChatTabScreen integration', () => {
         await act(async () => {
             sessionRowMenu('s1').onSelect('stop');
         });
-        expect(stopSpy).toHaveBeenCalledWith(ABORT_KEY.agent('s1'));
+        expect(stopSpy).toHaveBeenCalledWith('s1'); // R14：stop 直收 sessionId，abort 键拼装在核心 abortRun 内
         stopSpy.mockRestore();
     });
 
@@ -930,9 +957,10 @@ describe('ChatTabScreen integration', () => {
         await act(async () => {
             mockChatSubrowProps.onCreateSession();
         });
+        // 起名去重编号收进核心（R17）：服务只转发 autoTitle 选项，标题不再端上拼。
         expect(mockRuntime.sessions.create).toHaveBeenCalledWith(
             'p1',
-            expect.any(String),
+            {autoTitle: true},
         );
 
         // rename：走既有 prompt（TextInputDialog mock 捕获 props 当观察面）

@@ -36,7 +36,7 @@ export class UserVfsTurnManager implements UserVfsTurnService {
     // nm-style: keep-public — 同批注草稿投影单点；内联会把 compose 状态条刷新散进各编排口
     async refreshComposerStatus(sessionId: string): Promise<void> {
         const attachments = await this.deps.projectComposerStatus.forSession(sessionId);
-        ChatComposerDraft.applyComposerStatusAttachmentsReplace({sessionId, attachments});
+        ChatComposerDraft.applyComposerStatusAttachmentsReplace({sessionId, attachments, annotateDraft: this.deps.annotateDraftRepo});
     }
 
     /** 会话 scope：新建文件经 userVfsTurnRepo（core 合一 createFile）。 */

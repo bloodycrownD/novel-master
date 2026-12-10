@@ -9,7 +9,7 @@
 import {AppError, Result} from '@novel-master/core/common';
 import {CloudSyncServiceFactory, type CloudSyncService as CloudSyncCoreService} from '@novel-master/core/service/cloud-sync';
 import {CloudSyncService} from '@/lib/service/cloud-sync/impl/cloud-sync.service';
-import {createCloudSyncStorageIo} from '@/lib/service/cloud-sync/impl/cloud-sync-platform-io';
+import {CloudSyncPlatformIo} from '@/lib/service/cloud-sync/impl/cloud-sync-platform-io';
 import type {CloudSyncServiceDeps} from '@/lib/service/cloud-sync/port/cloud-sync.port';
 
 // SKSP ref 键面锚定（红线 R1）：与核心 config manager / 平台 IO 闭包逐字同值。
@@ -69,7 +69,7 @@ function makeDeps() {
         cloudSyncRepo: coreService,
         // 平台 IO 走真实现（SK 经 secretStore 闭包解析）：pull 入口在触网前就被
         // 「SK 缺失 → CLOUD_SYNC_NOT_CONFIGURED」拦下。
-        createStorage: createCloudSyncStorageIo({secretStore: secretStore as never}).createStorage,
+        createStorage: CloudSyncPlatformIo.createCloudSyncStorageIo({secretStore: secretStore as never}).createStorage,
         dbBackup: {exportToPath: jest.fn(), importFromBytes: jest.fn(), importFromPath: jest.fn()},
     } as unknown as CloudSyncServiceDeps;
     const service = new CloudSyncService(deps);

@@ -20,7 +20,9 @@ export { MessageCheckpointFactory } from "./message-checkpoint/message-checkpoin
 export { ProviderServiceFactory } from "./provider/provider-service-factory.js";
 export type { ProviderServiceBundle } from "./provider/provider-service-factory.js";
 export { SessionFsServiceFactory } from "./session-fs/create-session-fs-service.js";
-export { SessionKkvServiceFactory } from "./session-kkv/create-session-kkv-service.js";
+// SessionKkvServiceFactory 已随 G-E 撤出公开桶（service-rules §六裁决⑨无豁免；
+// 存储出厂收回核心内部，api/factory 既有消费方与测试直调
+// internal/domain/repo/session-kkv/create-session-kkv-service 落点），目录已删除。
 export { createSessionRunStateService } from "./session-run-state/create-session-run-state-service.js";
 export { SkillsServiceFactory } from "./skills/create-skills-service.js";
 export { SmartSortRuleServiceFactory } from "./smart-sort-rule/create-smart-sort-rule.service.js";
@@ -47,4 +49,5 @@ export { createMcpRuntime } from "./mcp/create-mcp-runtime.js";
 export type { McpRuntimeDeps, McpRuntimeSeams } from "./mcp/create-mcp-runtime.js";
 export { VfsRuntimeFactory } from "./vfs/vfs-runtime-factory.js";
 export { createPromptUsage } from "./tokenizer/create-prompt-usage-service.js";
+export { mountPromptOrchestration } from "./tokenizer/mount-prompt-orchestration.js";
 export { SkspFactory } from "./sksp/sksp-factory.js";

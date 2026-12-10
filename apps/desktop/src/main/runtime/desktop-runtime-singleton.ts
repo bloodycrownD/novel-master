@@ -27,8 +27,9 @@ import { TdbcOpen, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { ChatServiceFactory, type ChatServicesSessionDeps } from "@novel-master/core/factory";
 import type { ProviderServiceFactory } from "@novel-master/core/factory";
 import type { AgentRegistryService, AgentTurnService } from "@novel-master/core/service/agent";
+import type { CloudSyncService as CoreCloudSyncService } from "@novel-master/core/service/cloud-sync";
+import type { CompactionConditionsService, CompactionRunService } from "@novel-master/core/service/compaction-conditions";
 import type { MessageRuntimeService, MessageTranscriptEffectsService, ProjectService, SessionRuntimeService, UsageStatsService, UserVfsTurnService } from "@novel-master/core/service/chat";
-import type { CompactionConditionsService } from "@novel-master/core/service/compaction-conditions";
 import type { McpConfigService, McpOAuth } from "@novel-master/core/service/mcp";
 import type { MessageCheckpointService } from "@novel-master/core/service/message-checkpoint";
 import type { PersistentPreferences } from "@novel-master/core/service/persistent-preferences";
@@ -43,6 +44,7 @@ import type { VfsIoService, VfsService } from "@novel-master/core/service/vfs";
 import { BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { TokenizerNodeRegister } from "@novel-master/tokenizer-driver-node";
 import { DesktopRuntimeFactory } from "./create-desktop-runtime.js";
+import type { DesktopCloudSyncStorageCreate } from "../services/cloud-sync.service.js";
 import { DesktopSksp } from "./register-platform-drivers.js";
 import { TokenizerAssetsRoot } from "./resolve-tokenizer-assets-root.js";
 
@@ -83,6 +85,10 @@ export interface DesktopNovelMasterRuntime {
     readonly agentTurn: AgentTurnService;
     readonly agentRegistry: AgentRegistryService;
     readonly userVfsTurn: UserVfsTurnService;
+    /** 云同步装配缝（R12）：核心服务实例 + syncNow 用的 SK 闭包存储组装口（取消分派与云同步壳的触点）。 */
+    readonly cloudSyncSeams: { readonly service: CoreCloudSyncService; readonly createStorage: DesktopCloudSyncStorageCreate };
+    /** 压缩执行服务（R21）：手动压缩编排与取消分派（kind `compaction`）的触点。 */
+    readonly compactionRun: CompactionRunService;
     /** 搜索引擎配置（search 工具用）：服务接口，core 工厂包 kkv + secretStore 组装。 */
     readonly searchConfig: SearchConfigService;
     /** MCP 配置服务（CRUD + 密钥/授权面 + 镜像读口）：desktop 配置页 CRUD 的唯一接缝。 */

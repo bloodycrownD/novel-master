@@ -23,10 +23,12 @@ export type SessionsServiceDeps = {
     activeSessionIds: () => readonly string[];
     /** 中断态会话 id（manager.interruptedSessionIds）；「已中断」徽标的唯一判据。 */
     interruptedSessionIds: () => ReadonlySet<string>;
+    /** 某会话是否有进行中的 run（manager.hasActiveRun）；详情页压缩前的本会话判活。 */
+    hasActiveRun: (sessionId: string) => boolean;
     /** manager 变更订阅：受理 / 收尾 / 替换均触发。 */
     subscribe: (listener: () => void) => () => void;
-    /** 停止生成（manager.stop）；abort key 由 service 按 ABORT_KEY.agent 组装。 */
-    stop: (key: string) => boolean;
+    /** 停止生成（manager.stop，R14 中止收口核心：直收 sessionId）。 */
+    stop: (sessionId: string) => boolean;
     /** 草稿持久层读写的 core 会话口（ChatComposerDraft.clear 的注入缝）。 */
     sessions: Pick<SessionService, 'getComposerDraftJson' | 'setComposerDraftJson'>;
     /** 完成通知模块单例（stopKeepAliveService 供删除后的保活清场）。 */
@@ -48,4 +50,6 @@ export interface SessionsService {
     stop(sessionId: string): Result<void, AppError>;
     /** 运行态快照：列表徽标与禁用态的判活源，变更经 subscribe 通知。 */
     activity(): SessionsActivity;
+    /** 某会话是否有进行中的 run（压缩入口只拦本会话，与聊天页同一口径）。 */
+    hasActiveRun(sessionId: string): boolean;
 }

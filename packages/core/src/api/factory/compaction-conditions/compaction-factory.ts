@@ -22,8 +22,8 @@ import { DefaultCompactionConditionsService } from "@/api/service/compaction-con
 import type { CompactionConditionsService } from "@/api/service/compaction-conditions/port/conditions.service.port.js";
 import { DefaultCompactionConditionsStore } from "@/internal/domain/repo/compaction-conditions/impl/compaction-conditions-store.repository.js";
 import { createKkvService } from "@/api/factory/kkv/create-kkv-service.js";
-import { PromptTokenUsage } from "@/api/service/tokenizer/impl/prompt-usage.service.js";
-import { SessionKkvServiceFactory } from "@/api/factory/session-kkv/create-session-kkv-service.js";
+import { PromptTokenUsage } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
+import { createSessionKkvService } from "@/internal/domain/repo/session-kkv/create-session-kkv-service.js";
 import { DefaultMessageManager } from "@/internal/domain/manager/chat/message.manager.js";
 import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
@@ -60,7 +60,7 @@ export const CompactionFactory = {
         return new DefaultCompactionRunServiceImpl(new ManualCompactionManager({
             registry: new AbortRegistry(),
             conditions: CompactionFactory.createConditionsStore({ conn, tokenCounters, providerModels }),
-            sessionKkv: SessionKkvServiceFactory.create({ conn }),
+            sessionKkv: createSessionKkvService(conn),
             messages: new DefaultMessageManager({ conn, sessions: new SqliteSessionRepository(conn), messages: new SqliteMessageRepository(conn), vfs: new SqliteVfsEntryRepository(conn), checkpoints: new SqliteMessageCheckpointRepository(conn) }),
         }));
     },

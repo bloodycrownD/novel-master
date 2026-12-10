@@ -3,7 +3,7 @@
  * 即时）的会话域编排面（新建/改名/保存，锚点 diff；失败沿 Result.err 接力）。
  * 纯 VFS 部分在 vfs.repository。实现住 `impl/user-vfs-turn.service.ts`。
  */
-import {type UserVfsTurnExecuteResult} from '@novel-master/core/service/chat';
+import {type UserVfsTurnExecuteResult, type AnnotateDraftService as CoreAnnotateDraftService} from '@novel-master/core/service/chat';
 import {type Result} from '@novel-master/core/common';
 // 跨域依赖类型经根枢纽取（spec §2.1）：域间不许直引别域 port（守卫规则十二①）。
 import type {ProjectComposerStatusService} from '../../service-set.port';
@@ -15,6 +15,8 @@ export interface UserVfsTurnManagerDeps {
     readonly userVfsTurnRepo: UserVfsTurnRepo;
     /** Composer 状态条投影：refreshComposerStatus 经它刷新上条（projects 域端口）。 */
     readonly projectComposerStatus: ProjectComposerStatusService;
+    /** annotate 仓储（登记行 annotateDraftRepo）：状态条合并通道的 chip store，同 ProjectComposerStatusService 口径（spec §3.3 参数化）。 */
+    readonly annotateDraftRepo: CoreAnnotateDraftService;
 }
 
 /** {@link UserVfsTurnService.executeSessionOp} 选项。 */

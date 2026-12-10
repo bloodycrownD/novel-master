@@ -43,13 +43,18 @@ fakeServices('messageRollback', {
     readRevisionBackfillMissingPaths: () => [],
     isVfsDegradable: () => false,
 });
-fakeServices('sessions', {rollbackWithDraft: mockRollbackWithDraft});
+// 回滚事务通道（R20 两端一份后收 sessionFs 行）：hook 经 Services.get('sessionFs')
+// .rollbackWithDraft 触达核心回滚——断言面保持打在 mockRollbackWithDraft 上。
+fakeServices('sessionFs', {rollbackWithDraft: mockRollbackWithDraft});
 fakeServices('chat', new (require('@/lib/service/chat/impl/chat.service').DefaultChatService)({chatRepo: new (require('@/lib/repository/chat/impl/chat.repository').ChatRepository)({agentRegistry: {} as never})}));
 fakeServices('projectComposerStatus', {
     forSession: async () => [],
     refreshAfterSessionKkvCleared: async () => undefined,
 });
 fakeServices('chatSessionsApi', {writeComposerState: () => undefined});
+// applyComposerRestore 的状态条合并（Bug3：批注消息也走反投影）经 annotateDraft 槽，
+// 给 core 有状态单例（生产 annotateDraftRepo 行同源，union 形状兼容 chip store 口径）。
+fakeServices('annotateDraft', require('@novel-master/core/service/chat').annotateDraftService);
 
 // 确认弹窗桥替身：自动按「回滚」（确认位）收场。
 const mockAppConfirm = jest.fn();

@@ -227,4 +227,29 @@ export class SessionRunUnitManager {
         }
         return {interruptedRows, settledRows};
     }
+
+    /**
+     * 冻结末值速率落库 / 清残留（stream-metrics-tokens，R14 收口端上收尾段的
+     * session KKV 直写）：payload 非空 = serialize 后写 KKV（runId 为本次 run
+     * 身份加固字段——水合读回时与 settled 行 runId 比对，空串省略该字段，写出
+     * 即旧格式值）；payload 空 = 删掉上一轮残留（本轮无速率时必须清，否则水合
+     * 按 sessionId 读回会把旧速率拼到本轮「上次生成」上）。展示派生值——写
+     * 失败只丢速率段，吞错留日志（端上同款）。KKV 未注入（内存模式）no-op。
+     */
+    // nm-style: keep-public — 生产活代码：run-agent-turn.service.ts:452 writeSessionFinalRate 经实例字段 runUnitManager（声明类型即本类）调用，检测器按名计数漏计该调用点。
+    writeFinalRate(sessionId: string, payload: {readonly rate: number; readonly tokens: number; readonly atMs: number; readonly runId?: string} | null): void {
+        if (this.sessionKkv == null) {
+            return;
+        }
+        if (payload == null) {
+            this.sessionKkv.delete(sessionId, METRICS_DOMAIN, FINAL_RATE_KEY).catch(err => {
+                log.warn("final rate delete failed", {sessionId, err});
+            });
+            return;
+        }
+        const serialized = StreamFinalRate.serializeSnapshot(payload);
+        this.sessionKkv.set(sessionId, METRICS_DOMAIN, FINAL_RATE_KEY, serialized).catch(err => {
+            log.warn("final rate persist failed", {sessionId, err});
+        });
+    }
 }

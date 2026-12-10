@@ -66,7 +66,8 @@ import type {
     AgentTurnDeps,
     AgentTurnService,
     AgentTurnScope,
-    RunAgentTurnOptions
+    RunAgentTurnOptions,
+    SessionFinalRateInput
 } from "../port/agent-turn.port.js";
 import {LogFactory} from "@/api/common/log/logger.js";
 import {AbortRegistry} from "@/internal/domain/component/abort/abort-registry.js";
@@ -89,7 +90,8 @@ import {WorkplaceManager} from "@/internal/domain/manager/workplace/workplace.ma
 import type {WorkplaceService} from "@/internal/domain/model/workplace/workplace.js";
 import {SqliteWorkplaceRepository} from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import {SqliteSmartSortRuleRepository} from "@/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
-import {SmartSortRuleServiceFactory} from "@/api/factory/smart-sort-rule/create-smart-sort-rule.service.js";
+import {SmartSortRuleManager} from "@/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.js";
+import {BUILTIN_SMART_SORT_RULE_ROWS} from "@/internal/domain/model/smart-sort-rule/builtin-smart-sort-rules.js";
 import {SearchConfigFactory} from "@/api/factory/search/search-config-factory.js";
 import {createKkvService} from "@/api/factory/kkv/create-kkv-service.js";
 import {SessionRunUnitManager} from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
@@ -350,14 +352,22 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         });
         this.searchConfig = deps.secretStore != null ? SearchConfigFactory.createStore({kkv: createKkvService({conn: deps.conn}), secretStore: deps.secretStore}) : undefined;
         // —— workplace 管理器内部自建（§5.4 拆两路：核心内部链直用管理器，不走应用侧门面）——
-        const smartSortRuleService = SmartSortRuleServiceFactory.create({conn: deps.conn});
+        // smart 规则读口直造 SmartSortRuleManager（服务→管理器合法方向；原经
+        // SmartSortRuleServiceFactory 造服务面是服务互调形态，边界守卫 ④ 红）。
+        const smartSortRuleManager = new SmartSortRuleManager({
+            conn: deps.conn,
+            // 事务回调内会用 tx 句柄再调一次本工厂造仓储（多语句写入口包事务），
+            // 所以这里传的是「按连接造仓储」的函数而不是一个已绑根连接的实例。
+            createRules: (c) => new SqliteSmartSortRuleRepository(c),
+            builtinSeed: BUILTIN_SMART_SORT_RULE_ROWS,
+        });
         this.workplaceAt = (rootPath: string) => new WorkplaceManager({
             conn: deps.conn,
             rootPath,
             vfs: new SqliteVfsEntryRepository(deps.conn),
             workplace: new SqliteWorkplaceRepository(deps.conn),
             // 懒加载 smart 规则 provider：仅当存在 sortField='smart' 的目录规则时才被调用。
-            smartRules: () => smartSortRuleService.listCompiledRules(),
+            smartRules: () => smartSortRuleManager.listCompiledRules(),
             // 原始行 provider（L1 签名采样，core/B-3）：仅查表不编译，同一 repo 类（每次新建实例、共享同一 conn）。
             smartRuleRows: () => new SqliteSmartSortRuleRepository(deps.conn).listOrdered(),
         });
@@ -385,6 +395,9 @@ export class AgentTurnServiceImpl implements AgentTurnService {
 
     // —— R14：run 生命周期与 run 态持久化（编排住 run 单元管理器，服务逐方法转调）——
 
+    // nm-style: keep-public — R14 端口成员：唯一生产调用方在 apps/desktop IPC（经
+    // AgentTurnService 端口消费），agentAbortRegistry 是 core 内部依赖不出端口，
+    // 转发即跨层协议转换（isRunActive → registry.has）。
     isRunActive(sessionId: string): boolean {
         return this.agentAbortRegistry.has(sessionId);
     }
@@ -436,6 +449,10 @@ export class AgentTurnServiceImpl implements AgentTurnService {
 
     async hydrateRunStates(): Promise<SessionRunHydration> {
         return this.runUnitManager.hydrateRunStates();
+    }
+
+    writeSessionFinalRate(sessionId: string, payload: SessionFinalRateInput | null): void {
+        this.runUnitManager.writeFinalRate(sessionId, payload);
     }
 
     private safePublish(type: string, payload: Record<string, unknown>): void {

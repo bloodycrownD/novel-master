@@ -278,7 +278,7 @@ export function useChatTabMessageActions({
                     // R20 两端一份：回滚事务 + 按锚点角色处理批注草稿（rewind 清空 /
                     // undo_send 从锚点附件恢复）都在核心 rollbackWithDraft 内完成，失败时
                     // 草稿一律不动；端上只留投影恢复（applyComposerRestore）与状态条刷新。
-                    const rollbackResult = await Services.get('sessions').rollbackWithDraft({projectId, sessionId, messageId: targetMessageId, mode: mode === 'undo_send' ? 'undo-send' : 'rewind', options});
+                    const rollbackResult = await Services.get('sessionFs').rollbackWithDraft({projectId, sessionId, messageId: targetMessageId, mode: mode === 'undo_send' ? 'undo-send' : 'rewind', options});
                     // 已知失败沿 Result 分流（错误通道迁移四期）：不再还原异常通道。
                     if (!rollbackResult.ok) {
                         onRollbackFailure(rollbackResult.error);

@@ -10,7 +10,7 @@ import { SqliteProviderRepository } from "@/internal/domain/repo/provider/impl/s
 import { KkvModelSuggestionRepository } from "@/internal/domain/repo/provider/impl/kkv-model-suggestion.repository.js";
 import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import { createKkvService } from "@/api/factory/kkv/create-kkv-service.js";
-import { SessionKkvServiceFactory } from "@/api/factory/session-kkv/create-session-kkv-service.js";
+import { createSessionKkvService } from "@/internal/domain/repo/session-kkv/create-session-kkv-service.js";
 import { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
 import { ProviderModelManager } from "@/internal/domain/manager/provider/provider-model.manager.js";
 import { AbortRegistryFactory } from "@/internal/domain/component/abort/abort-registry.js";
@@ -60,7 +60,7 @@ export const ProviderServiceFactory = {
         // R19/§5.3 编排管理器（provider-model.manager）：选择器行、设默认、设置更新三段。
         // state 须带 sessionKkv（setCurrentModelId 的 invalidatesPromptTokens 副作用依赖
         // 会话 KKV）——装配式与 PersistentStateFactory 同款，核心内部自建。
-        const state = new DefaultPersistentState(createKkvService({ conn }), SessionKkvServiceFactory.create({ conn }));
+        const state = new DefaultPersistentState(createKkvService({ conn }), createSessionKkvService(conn));
         const providerModelManager = new ProviderModelManager({
             providers: providerManager,
             savedModels: savedRepo,

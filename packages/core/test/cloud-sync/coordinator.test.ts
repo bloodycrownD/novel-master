@@ -5,12 +5,13 @@ import {  readFile, writeFile  } from "node:fs/promises";
 import {  tmpdir  } from "node:os";
 import {  join  } from "node:path";
 import {  CloudSyncCoordinator  } from "../../src/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js";
+import {  CloudSyncStatusParser  } from "../../src/internal/domain/component/cloud-sync/cloud-sync-status-parser.js";
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import {  CloudSyncPaths  } from "../../src/internal/infra/cloud-sync/logic/paths.js";
 import {  CloudSyncLease  } from "../../src/internal/infra/cloud-sync/logic/lock.js";
 import {  PushAgentMutex  } from "../../src/internal/infra/cloud-sync/logic/push-agent-mutex.js";
-import type { CloudSyncStatus } from "@/api/common/cloud-sync/cloud-sync-status.js";
+import type { CloudSyncStatus } from "@/api/model/cloud-sync/cloud-sync-status.js";
 import type { DbSyncPort } from "../../src/internal/infra/cloud-sync/ports/db-sync.port.js";
 import type { ObjectStoragePort } from "../../src/internal/infra/cloud-sync/ports/object-storage.port.js";
 
@@ -144,6 +145,7 @@ function createCoordinator(
         dbSync,
         pathPrefix: PREFIX,
         deviceId: DEVICE_ID,
+        parseStatusJson: CloudSyncStatusParser.parse,
         exportTempPath: EXPORT_PATH,
         computeSha256Hex: (bytes) => {
             if (bytes === snapshotData || bytes.length === snapshotData.length) {
@@ -180,6 +182,7 @@ describe("CloudSyncCoordinator.pull", () => {
             dbSync,
             pathPrefix: PREFIX,
             deviceId: DEVICE_ID,
+            parseStatusJson: CloudSyncStatusParser.parse,
             exportTempPath: EXPORT_PATH,
             computeSha256Hex: () => "deadbeef",
             readSnapshotBytes: async () => new Uint8Array(),
@@ -215,6 +218,7 @@ describe("CloudSyncCoordinator.pull", () => {
             dbSync,
             pathPrefix: PREFIX,
             deviceId: DEVICE_ID,
+            parseStatusJson: CloudSyncStatusParser.parse,
             exportTempPath: EXPORT_PATH,
             importTempPath: importPath,
             computeSha256Hex: () => "unused",
@@ -300,6 +304,7 @@ describe("CloudSyncCoordinator.pull 守卫 (S-CS-03)", () => {
             dbSync,
             pathPrefix: PREFIX,
             deviceId: DEVICE_ID,
+            parseStatusJson: CloudSyncStatusParser.parse,
             exportTempPath: EXPORT_PATH,
             importTempPath: importPath,
             computeSha256Hex: () => "unused",
@@ -353,6 +358,7 @@ describe("CloudSyncCoordinator.pull 守卫 (S-CS-03)", () => {
             dbSync,
             pathPrefix: PREFIX,
             deviceId: DEVICE_ID,
+            parseStatusJson: CloudSyncStatusParser.parse,
             exportTempPath: exportPath,
             importTempPath: importPath,
             computeSha256Hex: () => "unused",
@@ -487,6 +493,7 @@ describe("CloudSyncCoordinator.push", () => {
             dbSync,
             pathPrefix: PREFIX,
             deviceId: DEVICE_ID,
+            parseStatusJson: CloudSyncStatusParser.parse,
             exportTempPath: exportPath,
             computeSha256Hex: () => "unused",
             hashSnapshotFile: async () => "abc123",

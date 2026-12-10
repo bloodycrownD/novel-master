@@ -67,7 +67,7 @@ describe("T0 package exports (@novel-master/core entry)", () => {
         const featureBuckets = [
             "service/agent", "service/chat", "service/compaction-conditions", "service/kkv",
             "service/message-checkpoint", "service/provider", "service/session-fs",
-            "service/session-kkv", "service/session-run-state", "service/skills",
+            "service/session-run-state", "service/skills",
             "service/smart-sort-rule", "service/workplace", "service/tokenizer",
             "service/vfs", "service/prompt", "service/mcp", "service/maintenance",
             "service/cloud-sync", "service/search", "service/persistent-state",
@@ -84,8 +84,7 @@ describe("T0 package exports (@novel-master/core entry)", () => {
             "AgentServiceFactory", "ChatServiceFactory", "CompactionFactory",
             "createKkvService", "MessageCheckpointFactory", "PersistentStateFactory",
             "createPersistentPreferences", "ProviderServiceFactory",
-            "SessionFsServiceFactory", "SessionKkvServiceFactory",
-            "createSessionRunStateService", "SkillsServiceFactory",
+            "SessionFsServiceFactory", "createSessionRunStateService", "SkillsServiceFactory",
             "SmartSortRuleServiceFactory", "WorkplaceServiceFactory",
         ] as const;
         for (const bucket of featureBuckets) {

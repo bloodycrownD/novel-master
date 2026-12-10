@@ -25,7 +25,6 @@ import { AgentDefinitionValidator } from "@/internal/domain/component/agent/vali
 import type { ValidateAgentDefinitionOptions } from "@/internal/domain/component/agent/validate-agent-definition.js";
 import { AgentPromptLayoutValidate } from "@/internal/domain/component/agent/validate-agent-prompt-layout.js";
 import type { PromptLayoutError } from "@/internal/domain/component/agent/validate-agent-prompt-layout.js";
-import { AllocateAgentDisplayName } from "@/internal/domain/component/agent/allocate-agent-display-name.js";
 import { AgentDefinitionWire } from "@/internal/domain/component/agent/stored-config-validity/assess-agent-definition-wire.js";
 import { DefaultAgentDefinition } from "@/internal/domain/component/agent/stored-config-validity/build-default-agent-definition.js";
 import { AGENT_LIST_LABELS, STORED_CONFIG_LABELS, StoredConfigLabels } from "@/internal/domain/component/agent/stored-config-validity/labels.js";
@@ -202,13 +201,25 @@ export class AgentRegistryManager {
     async createBlank(params: { mode?: AgentMode } = {}): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>> {
         const agentId = `agent-${Date.now()}`;
         // 起名查重吃文件化清单的展示名（valid 取 def.name；invalid 无可靠展示名
-        // 回退文件名——allocateAgentDisplayName 的注释契约）。listAgentIds 只有
-        // 身份 id，取不到展示名会让 agent1 撞现存重名被 AGENT_DUPLICATE_NAME 拒。
+        // 回退文件名）。listAgentIds 只有身份 id，取不到展示名会让 agent1 撞现存
+        // 重名被 AGENT_DUPLICATE_NAME 拒。取 `agentN` 首个未占用名：trim 后精确
+        // 匹配，空名不占号。
         const slots = (await this.list(undefined)).map((entry) => ({
             id: entry.fileName,
             name: entry.kind === "valid" ? entry.def.name : entry.fileName,
         }));
-        const name = AllocateAgentDisplayName.allocate(slots);
+        const used = new Set<string>();
+        for (const slot of slots) {
+            const trimmed = slot.name.trim();
+            if (trimmed.length > 0) {
+                used.add(trimmed);
+            }
+        }
+        let n = 1;
+        while (used.has(`agent${n}`)) {
+            n += 1;
+        }
+        const name = `agent${n}`;
         const definition: AgentDefinition = {
             ...DefaultAgentDefinition.build(name),
             // 可选作用域随 tab 落库；请求体缺省 / undefined 时容忍（= 现行为不设 mode）。
@@ -266,6 +277,7 @@ export class AgentRegistryManager {
     }
 
     /** §一表 2 存储配置有效性判定（双形态甄别：领域对象直收，wire 走 assess）。 */
+    // nm-style: keep-public — 跨层唯一入口：AgentDefinitionWire 住 core internal，生产调用方在 desktop IPC 与 mobile agents 仓储经 runtime 接缝消费，薄门面保留。
     assessStoredConfig(definition: unknown): StoredConfigAssessment {
         return AgentDefinitionWire.resolveFromStorage(definition);
     }
@@ -285,6 +297,7 @@ export class AgentRegistryManager {
     }
 
     /** §一表 18 布局校验（表单保存路径与 decode 规则一致；两端经服务行消费）。 */
+    // nm-style: keep-public — 跨层唯一入口：AgentPromptLayoutValidate 住 core internal，生产调用方在 desktop IPC 与 mobile agents 仓储经 runtime 接缝消费，薄门面保留。
     validatePromptLayout(layout: AgentPromptLayout): Result<AgentPromptLayout, PromptLayoutError> {
         return AgentPromptLayoutValidate.validate(layout);
     }

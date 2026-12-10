@@ -7,5 +7,6 @@
  * increment/decrement。
  */
 import { agentActivityService } from "@novel-master/core/service/agent";
+import type {AgentActivityService} from "@novel-master/core/service/agent";
 
-export const agentActivity = agentActivityService;
+export const agentActivity: AgentActivityService = agentActivityService;

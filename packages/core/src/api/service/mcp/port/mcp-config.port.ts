@@ -14,6 +14,7 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { McpServerConfig, McpServerConfigInput } from "@/api/model/mcp/mcp-server-config.js";
 import type { McpSaveServerInput, McpUpsertOutcome } from "@/api/model/mcp/mcp-server-upsert.js";
 import type { McpDisabledTools, McpRenameOutcome } from "@/internal/domain/repo/mcp/port/mcp-config-store.port.js";
+import type { McpServerStatus, McpToolSnapshot } from "@/api/model/mcp/mcp-tool-snapshot.js";
 
 /** SKSP ref 段（`mcp/{serverId}/<kind>`）。 */
 export type McpSecretRefKind = "bearer" | "headers" | "oauth";
@@ -57,6 +58,8 @@ export type McpConfigService = {
     setBearerKey(serverId: string, key: string): Promise<void>;
     /** 删 bearer 明文（SKSP）。 */
     clearBearerKey(serverId: string): Promise<void>;
+    /** 单 server 是否已存 bearer 明文（SKSP bearer ref 有值即真；详情页密钥区展示用）。 */
+    hasBearerKey(serverId: string): Promise<boolean>;
     /** 全部 oauth 鉴权 server 的授权态（SKSP 单键 JSON 的 `tokens` 键判定）。 */
     oauthStates(): Promise<Result<readonly McpOAuthState[], AppError>>;
     /** 单 server 授权态判定（缺失 / 损坏 JSON 按未授权）。 */
@@ -70,4 +73,18 @@ export type McpConfigService = {
     listServersSync(): readonly McpServerConfig[];
     /** 同步读某 server 的禁用工具清单（镜像）。 */
     disabledToolsSync(serverId: string): readonly string[];
+
+    /** 连接面五成员（逐字转调服务内部持有的连接管理器，签名与
+     * `McpConnectionManager` 同名成员一致；有状态连接对象不交应用，
+     * 两端一律经本服务触达——升级裁决 2026-12-11，R13⑤ seam 映射字面过期记偏离）。 */
+    /** 显式连接一台服务器并等结果（作废旧缓存；停用的服务器不联网直接回当前状态）。 */
+    connect(serverId: string): Promise<McpServerStatus>;
+    /** 进页面触发：对从未尝试 / 已断开的服务器后台发起一轮连接，本轮结束后返回（永不 reject）。 */
+    connectUnconnected(): Promise<void>;
+    /** 全部服务器当前连接状态快照。 */
+    serverStatuses(): readonly McpServerStatus[];
+    /** 详情页工具卡行清单：原样读该 server 缓存全部工具（不过滤开关、不看状态）。 */
+    serverTools(serverId: string): readonly McpToolSnapshot[];
+    /** 退出清场：关闭全部活动连接。 */
+    closeAll(): Promise<void>;
 };

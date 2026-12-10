@@ -7,7 +7,7 @@
  */
 import {type AppError, type Result} from '@novel-master/core/common';
 import {type InclusionMode, type SetDirRuleInput} from '@novel-master/core/model/workplace';
-import {type WorkplaceService} from '@novel-master/core/service/workplace';
+import {type DefaultWorkplaceService} from '@novel-master/core/service/workplace';
 import type {VfsPort} from '@/lib/repository/vfs/port/vfs.port';
 import type {UserVfsTurnRepo} from '@/lib/repository/vfs/port/user-vfs-turn.port';
 import type {ExecuteSessionUserVfsOpOptions, UserVfsTurnService} from './user-vfs-turn.port';
@@ -15,7 +15,7 @@ import type {ExecuteSessionUserVfsOpOptions, UserVfsTurnService} from './user-vf
 /** vfsEntries 行的懒解析依赖（成员名 = 登记表条目名，spec §3.2 vfsEntries 行）：方法体 deps.X 现取，换代由 install 清行缓存兜底。 */
 export interface VfsEntryServiceDeps {
     /** 工作区服务工厂：R4 规则族的 workplace 切片按 workplaceRootPath 现建（镜像 runtime.workplace）。 */
-    readonly workplace: (rootPath: string) => WorkplaceService;
+    readonly workplace: (rootPath: string) => DefaultWorkplaceService;
     /** VFS 仓储（登记行 vfsRepo）：非会话通道的删除 / 新建与 R4 规则族编排收口。 */
     readonly vfsRepo: VfsPort;
     /** 会话写入通道编排（登记行 userVfsTurnManager）：会话域 userVfsTurn 分支与批次末投影经它。 */

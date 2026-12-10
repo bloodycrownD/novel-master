@@ -84,7 +84,7 @@ export const CharacterCardDocumentPick = {
 } as const;
 
 /** 校验角色卡文件名（.png / .json）；失败走 `Result.err`，由导入链解包成 throw。 */
-// nm-style: keep-public — 抽出来才能单测（pickImportBytes 里唯一一处校验，另有 3 个用例直接调）
+// nm-style: keep-public — 抽出来才能单测（pickImportBytes 里唯一一处校验；character-card-document-pick.test.ts 两用例直接调本体，pickImportBytes 路径经 vfs-io.repository.test.ts 间接覆盖）
 // nm-style: keep-bare — 同上：校验规则口可单测，不进 namespace（本文件其余是 VfsIoRepository 对象）
 export function assertCharacterCardFileName(name: string | null | undefined): Result<void, AppError> {
     if (name == null || !CHARACTER_CARD_NAME_RE.test(name)) {

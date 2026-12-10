@@ -59,3 +59,6 @@ export class AgentActivityTracker {
         }
     }
 }
+
+/** Agent 运行活动计数单例（core 模块级；进程内引用计数与订阅者集合唯一）。声明单源住本管理器文件——api/service/agent 的 `agentActivityService` 是它的服务面转出，maintenance 域守卫经注入消费同一实例（R11：服务不调服务）。 */
+export const agentActivityTracker = new AgentActivityTracker();

@@ -56,6 +56,15 @@ class DefaultCloudSyncService implements CloudSyncService {
     cancelSync(id: string): void {
         this.flow.cancelSync(id);
     }
+
+    setEnabled(enabled: boolean): Promise<void> {
+        return this.config.setEnabled(enabled);
+    }
+
+    /** 本机同步记账直通（R12 换代记账通道）：一行转调 config manager patchLocalStatus。 */
+    patchLocalStatus(patch: { lastSyncedRev?: number; lastPullAt?: string; lastPushAt?: string; lastPullResult?: string; lastPushResult?: string }): Promise<void> {
+        return this.config.patchLocalStatus(patch);
+    }
 }
 
 /**

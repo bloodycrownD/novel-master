@@ -7,7 +7,7 @@
  */
 import {type Result} from '@novel-master/core/common';
 import {type VfsService} from '@novel-master/core/service/vfs';
-import {type WorkplaceService} from '@novel-master/core/service/workplace';
+import {type DefaultWorkplaceService} from '@novel-master/core/service/workplace';
 import type {MappedVfsRow} from '@/lib/model/vfs/vfs-row';
 import type {VfsRowLabels} from '@/lib/logic/vfs/vfs-row-mapper';
 import type {VfsOrphanSortOrder} from '@/lib/logic/vfs/vfs-direct-children-order';
@@ -20,7 +20,7 @@ export interface VfsListServiceDeps {
     /** 单树 VFS 工厂：无 workplace 分支的权威源每次现建实例（镜像 runtime.vfs()）。 */
     readonly vfs: () => VfsService;
     /** 工作区服务工厂：有值分支按根路径现建（镜像 runtime.workplace）。 */
-    readonly workplace: (rootPath: string) => WorkplaceService;
+    readonly workplace: (rootPath: string) => DefaultWorkplaceService;
     /** workplace 规则操作查询（装配注入 core WorkplaceOpsService 单例）：orphan 排序与行标签的查询收口。 */
     readonly workplaceOps: VfsListWorkplaceOps;
 }

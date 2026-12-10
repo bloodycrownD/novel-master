@@ -19,7 +19,7 @@ import {sha256} from '@noble/hashes/sha2.js';
 import {bytesToHex} from '@noble/hashes/utils.js';
 import {agentActivity} from '@/lib/manager/agent-activity';
 import {CloudSyncProgressLog, type CloudSyncProgress} from './cloud-sync-progress-log';
-import {getFileSize, mapStorageThrow, readFileBytes} from './cloud-sync-platform-io';
+import {CloudSyncPlatformIo} from './cloud-sync-platform-io';
 import type {CloudSyncServiceDeps} from '../port/cloud-sync.port';
 import type {CloudSyncPullOptions, CloudSyncPullOutcome, CloudSyncPushOptions, Rebootstrap} from '@/lib/model/cloud-sync/cloud-sync-transfer';
 
@@ -61,7 +61,7 @@ export class CloudSyncFlow {
                 progress?.step('sha256_file_start', {});
                 const hashStart = Date.now();
                 const hasher = sha256.create();
-                const stream = await mapStorageThrow(() => ReactNativeBlobUtil.fs.readStream(path, 'base64', SNAPSHOT_CHUNK_BYTES));
+                const stream = await CloudSyncPlatformIo.mapStorageThrow(() => ReactNativeBlobUtil.fs.readStream(path, 'base64', SNAPSHOT_CHUNK_BYTES));
                 await new Promise<void>((resolve, reject) => {
                     stream.open();
                     stream.onData((chunk: string | number[]) => {
@@ -79,14 +79,14 @@ export class CloudSyncFlow {
             readSnapshotBytes: async (path: string) => {
                 progress?.step('read_snapshot_start', {});
                 const readStart = Date.now();
-                const bytes = await readFileBytes(path);
+                const bytes = await CloudSyncPlatformIo.readFileBytes(path);
                 progress?.step('read_snapshot_done', {
                     bytes: bytes.byteLength,
                     ms: Date.now() - readStart,
                 });
                 return bytes;
             },
-            getSnapshotBytes: getFileSize,
+            getSnapshotBytes: CloudSyncPlatformIo.getFileSize,
             // dbSync 三条快照路径直调 db-backup 底层函数（不经上层备份包装）：
             // busy 互斥由底层 exportToPath / importFromPath
             // 系列内部的 acquire/release 计数配对覆盖——快照导出与「关连接 +
@@ -101,7 +101,7 @@ export class CloudSyncFlow {
                     if (exported.kind === 'failed') throw exported.error;
                     // nm-throw: keep — 本项目约定——同上 DbSyncPort 无取消控制流通道，取消（不是错误）以 AbortError 原样上抛；依赖方是 flow manager 的 catch（RequestAbort.isAbortLikeError 分流为取消终态，不进错误映射）。
                     if (exported.kind !== 'completed') throw AbortError.create();
-                    const bytes = await getFileSize(dest);
+                    const bytes = await CloudSyncPlatformIo.getFileSize(dest);
                     progress?.step('db_export_done', {
                         bytes,
                         ms: Date.now() - exportStart,
@@ -132,8 +132,10 @@ export class CloudSyncFlow {
             },
             // 换代重建回调：pull 换库（databaseReplaced）后由核心 flow manager await
             // （契约顺序：换库 → 等重建完成 → 记账 → 再放互斥令牌）；deps 经
-            // registry pick 懒解析，重建完成后读到的一律是新代。
-            onDatabaseReplaced,
+            // registry pick 懒解析，重建完成后读到的一律是新代。core 端口签名是
+            // () => Promise<void>，端上 Rebootstrap 允许返回 unknown（重建 resolve
+            // 载荷各调用方不同），边界处包装丢弃载荷对齐端口。
+            onDatabaseReplaced: onDatabaseReplaced == null ? undefined : async () => { await onDatabaseReplaced(); },
         };
 
         return Result.ok({deps: coordinatorDeps, exportTempPath, importTempPath});
@@ -161,7 +163,11 @@ export class CloudSyncFlow {
                 progress.fail(pulled.error);
                 return Result.err(pulled.error);
             }
-            const result = pulled.value;
+            // flow manager pull 的 ok 形态带 alreadyUpToDate 旗标（ALREADY_UP_TO_DATE
+            // 由核心早返回收口为 ok；该形状未过 core 域出口，PullResult 留在 infra
+            // 内部，端上按 flow manager 的返回形状窄化标注——PullResult 可赋给带可选
+            // 旗标的交叉，结构兼容）。旗标缺省按 false 收，与核心正常完成分支同值。
+            const result: {rev: number; databaseReplaced: boolean; alreadyUpToDate?: boolean} = pulled.value;
             if (result.alreadyUpToDate) {
                 progress.done({rev: config.value.lastSyncedRev, alreadyUpToDate: true});
                 return Result.ok({rev: config.value.lastSyncedRev, alreadyUpToDate: true});

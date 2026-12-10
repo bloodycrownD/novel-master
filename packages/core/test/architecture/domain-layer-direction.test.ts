@@ -46,6 +46,10 @@ const R3_CROSS_MANAGER_ALLOWED = new Set([
     "manager:chat -> manager:message-checkpoint",
     "manager:chat -> manager:vfs",
     "manager:chat -> manager:prompt",
+    // service-rules R6：预览思考上下文编排（原 component/prompt/resolve-preview-
+    // thinking-context）迁 prompt-preview.manager 后，协议推断消费 provider 域的
+    // LlmProtocol（manager/chat -> manager/provider），按「按需引用，逐处登记」入账。
+    "manager:chat -> manager:provider",
     // Step 7（变更点 4 chat 组）：session 异步复制状态机搬 manager/chat 后，
     // 占位清理链复用 maintenance 的公共五步清（SessionDataPurge）。
     "manager:chat -> manager:maintenance",
@@ -115,6 +119,16 @@ const R3_CROSS_MANAGER_ALLOWED = new Set([
     // 实现，component 落点撞 R2 跨主题）——压缩与深度解析是同层跨主题的编排对偶，先例同
     // manager:compaction-conditions ↔ manager:agent 成对边。
     "manager:compaction-conditions -> manager:depth",
+    // —— service-rules（2026-12-10）：编排下沉冒出的新管理器编排对，按 R3「按需引用，
+    //     逐处登记」落账 ——
+    // R4：会话通道补偿/清理编排落 manager/chat/user-vfs-turn.manager 后，复用 tool 侧
+    // 管理器三件（builtin-tool-context / tool-runner / extract-mutating-paths）。
+    "manager:chat -> manager:tool",
+    // R10/R11：备份替换回滚事务与 AGENT_BUSY 守卫落 manager/maintenance/
+    // maintenance-long-tasks.manager 后——忙碌判据经注入的 AgentActivityTracker
+    // （manager/agent），备份编排复用 manager/provider 的 DatabaseBackupExport。
+    "manager:maintenance -> manager:agent",
+    "manager:maintenance -> manager:provider",
 ]);
 
 /** R2 配套细则：component 层的公共主题（共用纯件清单 + common），可被同层任意主题引用。 */
@@ -327,6 +341,15 @@ const MIGRATION_DEBT = new Map<string, string>([
     ["internal/domain/repo/tokenizer/session-api-prompt-token-store.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:tokenizer → repo:session-kkv：session-api token 读口随归位改指（与上面 persistent-state → tokenizer 条同族），暂记"],
     ["internal/domain/repo/tokenizer/token-chunk-cache.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "R2 跨功能 repo:tokenizer → repo:session-kkv：块缓存读 SessionKkvService 类型随归位改指，暂记"],
     ["internal/domain/model/compaction-conditions/compaction-condition-trigger.ts -> @/internal/domain/repo/session-kkv/port/session-kkv.port.js", "向上引用 model → repo：SessionKkvService 归位 repo port（裁定三）后压缩条件触发器的类型 import 随落点改指（S1 随手改），暂记"],
+    // —— service-rules（2026-12-10）：零件从 api/common 收回 internal 后，既有横边进入
+    //    分层扫描面显形（原位置 api/ 不判层；方案 §1.4「随迁/原样保留」的边逐条落账，
+    //    清偿挂拍板 3 主题合并或后续结构节点）——
+    ["internal/domain/component/agent/builtin-tool-probe.ts -> @/internal/domain/component/tool/tool-registry.js", "R2 跨主题：BuiltinToolProbe 随方案 §1.2 表 5 收 component/agent，探针名单读 tool-registry 的既有横边随迁显形（方案 §1.4「随迁」原样保留），暂记"],
+    ["internal/domain/component/agent/builtin-tool-probe.ts -> @/internal/domain/manager/tool/register-builtin-tools.manager.js", "向上引用 component:agent → manager：同上——方案 §1.4 明示「component→manager 的既有横边原样保留——本轮不重排 manager 内部结构，只消除公共层边」，暂记"],
+    ["internal/domain/component/agent/builtin-tool-probe.ts -> @/internal/domain/manager/tool/builtin-tool-context.manager.js", "向上引用 component:agent → manager：同上（type import），暂记"],
+    ["internal/domain/component/chat/message-body-text.ts -> @/internal/domain/manager/tool/format-tool-output.manager.js", "向上引用 component:chat → manager：MessageBodyText 随方案 §1.2 表 15 收 component/chat，ToolOutput 是该零件的输入形状（方案 §1.4「保留——本轮不迁 manager 结构」），暂记"],
+    ["internal/domain/component/smart-sort-rule/match-smart-sort-pattern.ts -> @/internal/domain/component/workplace/smart-sort.js", "G-3：与上方 compile-smart-sort-rule 同族同债——SmartSortPattern 随方案 §1.2 表 23 收 component/smart-sort-rule 后既有横边显形，拍板3 主题合并调整时一并清偿，暂记"],
+    ["internal/domain/component/zip/vfs-zip-validate.ts -> @/internal/domain/component/vfs/vfs-zip-path.js", "R2 跨主题：VfsZipPath 随方案 §1.2 表 28 收 component/vfs 后，zip 校验器的既有横边进入扫描面显形（zip 校验与 vfs 路径公式是既有同族边，同 attachment-xml-codec → user-vfs-action-xml 先例），主题合并调整时一并清偿，暂记"],
 ]);
 
 function fixtureRoot(files: Record<string, string>): string {

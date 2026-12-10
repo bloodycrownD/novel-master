@@ -11,23 +11,27 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { TdbcOpen } from "@novel-master/core/driver/tdbc";
-import { cloudSyncService as CoreCloudSyncService } from "@novel-master/core/service/cloud-sync";
 import { type ObjectStoragePort } from "@novel-master/core/driver/cloud-sync";
 import { Result } from "@novel-master/core/common";
 import { Path } from "@novel-master/core/common";
 import { CloudSyncService } from "../src/main/services/cloud-sync.service.js";
 import { CloudSync } from "../src/main/ipc/handlers/cloud-sync.js";
-import { DesktopDbPath } from "../src/main/runtime/desktop-runtime-singleton.js";
+import { DesktopDbPath, DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { setupDesktopDbTestEnv, teardownDesktopDbTestEnv } from "./desktop-db-test-env.js";
 
 const PREFIX = "novel-master/sync/";
 
 /** 内存版远端：只有状态对象（rev 0，与本地 lastSyncedRev=0 对齐；无锁），push 需要的上传面都返回成功。 */
-function createMemoryRemote(): ObjectStoragePort {
+async function createMemoryRemote(): Promise<ObjectStoragePort> {
+    // 远端键派生（status.json 键与快照键）随 service-rules R12 收进核心服务实例成员：
+    // 经 runtime 装配缝（cloudSyncSeams.service.remotePaths）取，与协调器同源。
+    const rtR = await DesktopRuntimeSingleton.get();
+    if (!rtR.ok) throw rtR.error;
+    const remotePaths = rtR.value.cloudSyncSeams.service.remotePaths;
     const status = {
         schemaVersion: 1,
         rev: 0,
-        snapshotKey: CoreCloudSyncService.remotePaths.snapshotKey(PREFIX, 1),
+        snapshotKey: remotePaths.snapshotKey(PREFIX, 1),
         snapshotSha256: "sha-of-remote",
         snapshotBytes: 2,
         lock: null,
@@ -36,7 +40,7 @@ function createMemoryRemote(): ObjectStoragePort {
     const etag = "etag-1";
     return {
         async head(key) {
-            return key === CoreCloudSyncService.remotePaths.statusKey(PREFIX) ? { exists: true, etag, bytes: encode().length } : { exists: false };
+            return key === remotePaths.statusKey(PREFIX) ? { exists: true, etag, bytes: encode().length } : { exists: false };
         },
         async get() {
             return { body: encode(), etag };
@@ -76,7 +80,7 @@ describe("cloud-sync push 的导出失败（T-WAL-sync）", () => {
     });
 
     it("checkpoint 被读快照挡住时 push 以「数据库导出失败」结束，而不是 ENOENT", async () => {
-        CloudSyncService.setStorageOverrideForTest(createMemoryRemote());
+        CloudSyncService.setStorageOverrideForTest(await createMemoryRemote());
         // 第二个连接开着读事务并读过库：主连接的 wal_checkpoint(TRUNCATE) 返回 busy。
         const reader = await TdbcOpen.open(`tdbc:sqlite:file:${DesktopDbPath.resolve()}`, { driver: "better-sqlite3" });
         try {

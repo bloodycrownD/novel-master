@@ -22,8 +22,10 @@ export interface McpConnectionHandle {
     connectUnconnected(): Promise<void>;
 }
 
-/** MCP 切片的手机端窄口：切片自有成员保留，connectionManager 收窄到界面三口；oauth 不经此成员外漏（走服务的 oauth 成员）。 */
-export type McpRuntimeHandle = Omit<McpRuntimeSlice, 'connectionManager' | 'oauth'> & {readonly connectionManager: McpConnectionHandle};
+/** MCP 切片的手机端窄口：切片自有成员保留（连接面经服务薄壳转调核心
+ * McpConfigService 同名成员），connectionManager 窄口是界面三口（数据源经
+ * mcpConfigRepo）；oauth 不经此成员外漏（走服务的 oauth 成员）。 */
+export type McpRuntimeHandle = Omit<McpRuntimeSlice, 'oauth'> & {readonly connectionManager: McpConnectionHandle};
 
 /** deps 成员名 = 登记表条目名（spec §2.2）：mcpConfigRepo 仓储行（core McpConfigService 直通）+ mcpConfig 运行时条目（组合工厂接缝，配连接管理器与 OAuth 平台口）。 */
 export interface McpServiceDeps {

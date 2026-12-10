@@ -143,7 +143,7 @@ export function SessionDetailScreen() {
             // 在途时压缩卡片已就地变成取消入口（handleCancelCompaction），走不到这里。
             return;
         }
-        if (Services.get('sessionStreamUnitManager').hasActiveRun(sessionId)) {
+        if (Services.get('chatSessions').hasActiveRun(sessionId)) {
             showToast(ToastMessage.toast(coreT({key: "ui.common.please_wait"}), coreT({key: "ui.chat.agent_running_compact_blocked"})));
             return;
         }

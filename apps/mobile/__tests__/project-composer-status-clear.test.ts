@@ -32,6 +32,7 @@ describe('composer status after kkv clear (T-CR5)', () => {
         expect(mockReplace).toHaveBeenCalledWith({
             sessionId: 's1',
             attachments: [],
+            annotateDraft: annotateDraftService,
         });
     });
 
@@ -58,6 +59,7 @@ describe('composer status after kkv clear (T-CR5)', () => {
                     action: 'annotate',
                 },
             ],
+            annotateDraft: annotateDraftService,
         });
     });
 });

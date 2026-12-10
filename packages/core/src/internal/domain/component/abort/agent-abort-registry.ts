@@ -105,6 +105,8 @@ export interface CreateAgentAbortRegistryDeps {
  * （spec §二：**不另建缓存 Map**）——因此 `abort(sessionId)` 命中的 scope 就是
  * run-agent-turn 里的根 scope，`reason` 会如实记为 `"user-stop"`（T-S24）。
  */
+// nm-style: keep-public — 唯一生产消费在 core api 装配面（run-agent-turn 构造器），检测器生产口径不含 packages/core/src/api 层（旧 find-fake-exports 口径）故计 0；core 测试锁 register/tryRegister/unregister 语义，不可删。
+// nm-style: keep-bare — 裸函数装配落点（core 工厂统一构建的 agent abort registry 出厂，唯一消费 run-agent-turn 构造器直调）。
 export function createAgentAbortRegistry(deps: CreateAgentAbortRegistryDeps): AgentAbortRegistry {
     const { registry, key, fromController } = deps;
     return {

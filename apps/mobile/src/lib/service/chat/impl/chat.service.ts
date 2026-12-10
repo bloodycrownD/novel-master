@@ -32,59 +32,41 @@ export class DefaultChatService implements ChatService {
         this.chatRepo = deps.chatRepo;
     }
 
-    scanAttachments(text: string): MessageAttachment[] {
-        return this.chatRepo.scanAttachments(text);
-    }
+    // 成员一律箭头属性（对齐 SessionsApi 同族薄门面的防 this 丢失口径）：消费点存在
+    // 方法引用传递（composer-send-state 的 isPlainUserText 实参），方法简写解引用即掉 this。
+    readonly scanAttachments: ChatService['scanAttachments'] = text => this.chatRepo.scanAttachments(text);
 
-    evaluateSendIntent(input: ComposerSendIntentInput): ComposerSendIntent {
-        return this.chatRepo.evaluateSendIntent(input);
-    }
+    readonly evaluateSendIntent: ChatService['evaluateSendIntent'] = input => this.chatRepo.evaluateSendIntent(input);
 
-    scanForSend(params: {sessionId: string; text: string; confirmedRanges: readonly ComposerDraftTokenRange[]}): Promise<Result<ComposerSendScanOutcome, AppError>> {
-        return this.chatRepo.scanForSend(params);
-    }
+    readonly scanForSend: ChatService['scanForSend'] = params => this.chatRepo.scanForSend(params);
 
-    detectQuery(text: string, cursor: number, trigger?: '@' | '$'): {readonly start: number; readonly query: string} | null {
-        return this.chatRepo.detectQuery(text, cursor, trigger);
-    }
+    readonly detectQuery: ChatService['detectQuery'] = (text, cursor, trigger) => this.chatRepo.detectQuery(text, cursor, trigger);
 
-    isPlainUserText(message: ChatMessageLike): boolean {
-        return this.chatRepo.isPlainUserText(message);
-    }
+    readonly isPlainUserText: ChatService['isPlainUserText'] = message => this.chatRepo.isPlainUserText(message);
 
-    isUndoSendEligible(message: ChatMessageLike): boolean {
-        return this.chatRepo.isUndoSendEligible(message);
-    }
+    readonly isUndoSendEligible: ChatService['isUndoSendEligible'] = message => this.chatRepo.isUndoSendEligible(message);
 
-    resolveSessionAgentMeta(params: {projectId: string; sessionId: string}): Promise<Result<SessionAgentMeta, AppError>> {
-        return this.chatRepo.resolveSessionAgentMeta(params);
-    }
+    readonly resolveSessionAgentMeta: ChatService['resolveSessionAgentMeta'] = params => this.chatRepo.resolveSessionAgentMeta(params);
 
-    editableText(message: ChatMessageLike): string | null {
-        return this.chatRepo.editableText(message);
-    }
+    readonly editableText: ChatService['editableText'] = message => this.chatRepo.editableText(message);
 
-    applyTextEdit(message: ChatMessageLike, editedText: string): Result<ChatMessageData, AppError> {
-        return this.chatRepo.applyTextEdit(message, editedText);
-    }
+    readonly applyTextEdit: ChatService['applyTextEdit'] = (message, editedText) => this.chatRepo.applyTextEdit(message, editedText);
 
-    descriptor(mode: RollbackMode, kind: 'primary' | 'degraded' | 'backfill', ctx?: {readonly missingPaths?: readonly string[]}): RollbackConfirmDescriptor {
-        return this.chatRepo.descriptor(mode, kind, ctx);
-    }
+    readonly descriptor: ChatService['descriptor'] = (mode, kind, ctx) => this.chatRepo.descriptor(mode, kind, ctx);
 
-    notFoundMessage(path: string): CoreMessageDescriptor {
-        return this.chatRepo.notFoundMessage(path);
-    }
+    readonly notFoundMessage: ChatService['notFoundMessage'] = path => this.chatRepo.notFoundMessage(path);
 
-    resolveOk(block: ToolResultBlock): boolean {
-        return this.chatRepo.resolveOk(block);
-    }
+    readonly resolve: ChatService['resolve'] = href => this.chatRepo.resolve(href);
 
-    fromInput(toolName: string, input: Record<string, unknown> | null | undefined, projectId?: string): SkillToolRef | undefined {
-        return this.chatRepo.fromInput(toolName, input, projectId);
-    }
+    readonly isHttpLink: ChatService['isHttpLink'] = url => this.chatRepo.isHttpLink(url);
 
-    toolCardPath(toolName: string, input: Record<string, unknown> | null | undefined): string | undefined {
-        return this.chatRepo.toolCardPath(toolName, input);
-    }
+    readonly resolveOk: ChatService['resolveOk'] = block => this.chatRepo.resolveOk(block);
+
+    readonly fromInput: ChatService['fromInput'] = (toolName, input, projectId) => this.chatRepo.fromInput(toolName, input, projectId);
+
+    readonly toolCardPath: ChatService['toolCardPath'] = (toolName, input) => this.chatRepo.toolCardPath(toolName, input);
+
+    readonly partition: ChatService['partition'] = attachments => this.chatRepo.partition(attachments);
+
+    readonly tokensFromPickerSelection: ChatService['tokensFromPickerSelection'] = (selectedDirs, selectedFiles) => this.chatRepo.tokensFromPickerSelection(selectedDirs, selectedFiles);
 }

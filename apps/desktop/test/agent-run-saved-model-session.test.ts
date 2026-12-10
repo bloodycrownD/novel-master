@@ -52,7 +52,7 @@ describe("resolveDesktopSavedModelIdOrThrow session passthrough", () => {
         const project = projectCreated.value;
         const sessionCreated = await rt.sessions.create(
             project.id,
-            "saved-model-s"
+            {title: "saved-model-s"}
         );
         if (!sessionCreated.ok) throw sessionCreated.error;
         const session = sessionCreated.value;

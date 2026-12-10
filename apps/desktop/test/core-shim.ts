@@ -20,3 +20,11 @@ export { VfsZipParse } from "../../../packages/core/dist/internal/domain/compone
 // userVfsTurnStorage 已随裁定五下沉撤销（layout 重构删符号）；仅测试构造仍需的
 // USER_VFS_TURN_ACK_TEXT 经本 shim 直连 dist 深文件（对齐 apps/mobile/test-utils/core-shim.ts 同名条目）。
 export { USER_VFS_TURN_ACK_TEXT } from "../../../packages/core/dist/internal/domain/component/chat/vfs-turn/user-vfs-turn-constants.js";
+// userVfsUnifiedToolTurnFlag 已随 service-rules §一表 31 撤桶（旗标单例只经
+// UserVfsTurnService 触达）；生产断言改调服务成员，测试直断旗标本体仍经本 shim 直连 dist 深文件。
+export { userVfsUnifiedToolTurnFlag } from "../../../packages/core/dist/internal/infra/config/user-vfs-unified-tool-turn.js";
+// DefaultAgentDefinition 已随 service-rules R1 收进 internal（默认模板统一核心一份）；
+// VfsZipArchive 已随 R3 收进 internal/component/vfs（编排内部不再暴露）。仅测试仍需，
+// 经本 shim 直连 dist 深文件（对齐 apps/mobile/test-utils/core-shim.ts 同名条目）。
+export { DefaultAgentDefinition } from "../../../packages/core/dist/internal/domain/component/agent/stored-config-validity/index.js";
+export { VfsZipArchive } from "../../../packages/core/dist/internal/domain/component/vfs/vfs-zip-archive.js";

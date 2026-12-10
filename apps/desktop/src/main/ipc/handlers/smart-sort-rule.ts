@@ -193,7 +193,11 @@ export const SmartSortRule = {
             // Errors.normalizeSmartSortImport，红线 R8 文案不变）。
             // nm-style: keep-local — 具名回调是 importYamlWithDialog 多行实参拆 VARDECL 的唯一出路；内联回调用点会让 consume 回调与窗口实参跨行（check-signatures ARGS），规则互斥（同 llm-sse-transport 先例）。
             // nm-style: keep-closure — consume 契约要求 yaml 末参回调形态，服务转调经该回调适配，提升后 wrapper 不可免，收益为负。
-            const importRulesFromYaml = (yaml: string) => built.value.smartSortRule.importYaml(yaml);
+            const importRulesFromYaml = async (yaml: string) => {
+                const outcome = await built.value.smartSortRule.importYaml(yaml);
+                if (!outcome.ok) return Result.err(outcome.error);
+                return Result.ok(undefined);
+            };
             const win = BrowserWindow.getFocusedWindow();
             const imported = await YamlShared.importWithDialog(importRulesFromYaml, win);
             // import 通道与 mobile 一致走 Result；载荷是 YAML 归一层的 Error，转码口径同旧 catch。

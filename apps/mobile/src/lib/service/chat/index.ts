@@ -13,5 +13,4 @@ export type {ChatPromptTokenLabel, PreciseUpgrade, TokenLabelOptions} from './po
 export type {ChatTranscriptEngine} from './port/chat-transcript-engine.port';
 export type {MessageRollbackService} from './port/message-rollback.port';
 export type {PromptPreviewService} from './port/prompt-preview.port';
-export type {SessionLifecycleManager} from './port/session-lifecycle.port';
 export type {SessionPromptInputService} from './port/session-prompt-input.port';

@@ -40,7 +40,6 @@ import {useReanimatedKeyboardAnimation} from 'react-native-keyboard-controller';
 import {coreT} from '@/lib/utils/i18n/core';
 import {type MessageAttachment} from '@novel-master/core/model/chat';
 import {assert} from '@novel-master/core/common';
-import {ABORT_KEY} from '@novel-master/core/model/abort';
 import type {AgentRunScope} from '@/lib/service/agents';
 
 import {Services} from '@/lib/service/registry';
@@ -614,8 +613,8 @@ export function useChatComposerController({
     );
 
     const terminate = useCallback(() => {
-        // 经 manager 的 abort 语义（retain/freeze 时序由 core 负责；收尾照常走事件路径）。
-        Services.get('chatMessages').streamUnits().stop(ABORT_KEY.agent(sessionId));
+        // 经 manager 的 abort 语义（R14 中止收口核心：retain/freeze 时序由 core 负责；收尾照常走事件路径）。
+        Services.get('chatMessages').streamUnits().stop(sessionId);
     }, [sessionId]);
 
     /** 发送三分支（现网 `ChatComposer.tsx:500-538` 逐字保留）。 */

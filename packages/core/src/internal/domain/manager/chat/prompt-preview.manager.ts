@@ -15,17 +15,14 @@
  * @module domain/manager/chat/prompt-preview
  */
 
-// 迁移衔接注记：PreviewThinkingContext 规则体按 §5.1 由 core-prompt-tokenizer
-// 迁 internal/domain/component/prompt/，ThinkingContext 本体按 §一表 17 迁
-// component/prompt——两者迁移落地后本文件的 import 行改指新路径（manager→component 合法）。
 import { AssertionError } from "@/api/common/assert.js";
-import { ThinkingContext } from "@/api/common/prompt/apply-thinking-context-for-llm.manager.js";
-import { PreviewThinkingContext } from "@/api/service/prompt/impl/resolve-preview-thinking-context.service.js";
+import { ThinkingContext } from "@/internal/domain/component/prompt/apply-thinking-context-for-llm.js";
+import { LlmProtocol } from "@/internal/domain/manager/provider/infer-llm-protocol-from-model-id.manager.js";
 import { BuiltinToolProbe } from "@/internal/domain/component/agent/builtin-tool-probe.js";
 import { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 import { AgentProjectResolver } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import type { AgentRunDeps } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
-import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
+import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
 import { SessionPromptInputManager, type SessionPromptInputBundle } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
 import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
 import { SkillsManager } from "@/internal/domain/manager/skills/skills.manager.js";
@@ -53,34 +50,73 @@ export interface PromptPreviewManagerDeps {
     readonly providers: Pick<ProviderRepository, "findById">;
 }
 
+/**
+ * 偏好端口窄切片（签名照抄 persistent-preferences 域 getThinkingContextEnabled，
+ * 只收本编排用的一成员）。
+ */
+type PreviewThinkingPreferences = {
+    getThinkingContextEnabled(): Promise<Result<boolean, AppError>>;
+};
+
+/** 预览思考上下文解析入参（偏好/repo 窄切片 + 已解析的模型 id）。 */
+export interface ResolvePreviewThinkingContextInput {
+    readonly preferences: PreviewThinkingPreferences;
+    readonly savedModels: Pick<SavedModelRepository, "findById">;
+    readonly providers: Pick<ProviderRepository, "findById">;
+    /** agent pin 模型（优先于会话覆盖）。 */
+    readonly agentModelId?: string;
+    /** 会话级模型覆盖（`SessionAgentConfig` 的 `modelId`）。 */
+    readonly sessionModelId?: string;
+}
+
+/** 预览思考上下文解析结果。 */
+export interface ResolvedPreviewThinkingContext {
+    readonly enabled: boolean;
+    readonly requestThinkingEnabled: boolean;
+    readonly protocol: LlmProtocolKind;
+}
+
+/**
+ * 预览思考上下文解析集合（原 component/prompt/resolve-preview-thinking-context
+ * 的编排体按方向守卫修整迁入本管理器——§5.1 规则体的 IO 编排（偏好读、档位查、
+ * 协议推断经 repo 切片）是 manager 职责，component 不向上引 manager/repo）：
+ * 与 wire 侧同源（边界判定在 apply-thinking-context-for-llm 纯函数，本集合只
+ * 负责喂给它之前的「偏好 + 档位 + 协议」快照）。
+ *
+ * - savedModelId 解析优先级与 wire 侧一致：agent pin 模型 → 会话 modelId 覆盖，
+ *   再 savedModels.findById 读档位（`thinkingLevel !== "off"`）；取不到模型时按
+ *   true 兜底（档位按开态参与判定）。
+ * - 协议经 LlmProtocol.fromSavedModelId 推断（manager/chat → manager/provider
+ *   跨功能编排，R3 登记表放行）；savedModelId 缺失时兜底 anthropic。
+ * - 预览不展示协议最低保留（`retainProtocolMinimum` 由调用方置 false，不向用户暴露）。
+ */
+export const PreviewThinkingContext = {
+    /** 解析预览用的思考上下文快照（双端 prompt-preview 各调一次）；偏好/读档失败沿 `Result.err` 回传。 */
+    async resolve(input: ResolvePreviewThinkingContextInput): Promise<Result<ResolvedPreviewThinkingContext, AppError>> {
+        const { preferences, savedModels, providers, agentModelId, sessionModelId } = input;
+        const enabledPref = await preferences.getThinkingContextEnabled();
+        if (!enabledPref.ok) return Result.err(enabledPref.error);
+        const enabled = enabledPref.value;
+        const savedModelId = agentModelId ?? sessionModelId;
+        let requestThinkingEnabled = true;
+        if (savedModelId != null && savedModelId !== "") {
+            const saved = await savedModels.findById(savedModelId);
+            if (!saved.ok) return Result.err(saved.error);
+            if (saved.value != null) {
+                requestThinkingEnabled = saved.value.settings.generation.thinkingLevel !== "off";
+            }
+        }
+        const protocol = savedModelId != null && savedModelId !== "" ? await LlmProtocol.fromSavedModelId(savedModelId, savedModels, providers) : "anthropic";
+        return Result.ok({ enabled, requestThinkingEnabled, protocol });
+    },
+} as const;
+
 /** 真实提示词预览编排管理器（预览固定不传 shouldBail，弃权分支不可达）。 */
 export class PromptPreviewManager {
     constructor(private readonly deps: PromptPreviewManagerDeps) {}
 
-    /** 预算技能索引（与 agent-runner 同源：effectiveSkills 生效清单）。 */
-    private async budgetSkillsIndex(projectId: string, definition: AgentDefinition): Promise<Result<readonly PromptSkillIndexEntry[] | undefined, AppError>> {
-        // D4 联动：resolve 后 registry 不含 skill（policy 禁用）时保持 undefined，
-        // 预览不出现技能索引段——工具与索引同进退。
-        const toolRegistry = AgentTools.resolveRegistry(BuiltinToolProbe.registry(), definition);
-        if (!toolRegistry.list().includes(SKILL_TOOL_NAME)) {
-            return Result.ok(undefined);
-        }
-        const effective = await this.deps.skills().effectiveSkills(projectId);
-        if (!effective.ok) {
-            // 装配失败沿 Result.err 接力：清单读取失败不静默降级成无索引。
-            return Result.err(effective.error);
-        }
-        return Result.ok(effective.value
-            .filter((s) => s.effective)
-            .map((s) => ({
-                name: s.name,
-                displayName: s.displayName ?? s.name,
-                description: s.description ?? "",
-                domain: s.domain,
-            })));
-    }
-
     /** 真实提示词预览：按轮聚合的 structured turns；失败沿 Result 通道。 */
+    // nm-style: keep-public — R6 预览九步链本体：唯一消费是 api 服务 previewRealTurns 成员（跨层唯一入口，服务只补装配不变量闸），检测器生产口径不含 packages/core/src/api 层引用，管理器承载 deps 组装不变量、物理上无法内联进 api 层。
     async buildRealTurns(scope: { projectId: string; sessionId: string }): Promise<Result<readonly PromptPreviewTurn[], AppError>> {
         // ① resolveForProject（Err 并进本编排通道）。
         const resolvedAgent = await AgentProjectResolver.resolve(this.deps.agentRun, scope.projectId, scope.sessionId);
@@ -97,10 +133,23 @@ export class PromptPreviewManager {
             throw new AssertionError("prompt preview 未传 shouldBail，弃权不应出现");
         }
         const { layout, ctx } = bundle;
-        // ③ 技能预算（与 agent-runner 同源：effectiveSkills 生效清单）。
-        const skillsIndexResult = await this.budgetSkillsIndex(scope.projectId, definition);
-        if (!skillsIndexResult.ok) return Result.err(skillsIndexResult.error);
-        const skillsIndex = skillsIndexResult.value;
+        // ③ 技能预算（与 agent-runner 同源：effectiveSkills 生效清单）。D4 联动：
+        // resolve 后 registry 不含 skill（policy 禁用）时保持 undefined，预览不出现
+        // 技能索引段——工具与索引同进退；清单读取失败沿 Result.err 接力不静默降级。
+        const previewToolRegistry = AgentTools.resolveRegistry(BuiltinToolProbe.registry(), definition);
+        let skillsIndex: readonly PromptSkillIndexEntry[] | undefined = undefined;
+        if (previewToolRegistry.list().includes(SKILL_TOOL_NAME)) {
+            const effective = await this.deps.skills().effectiveSkills(scope.projectId);
+            if (!effective.ok) return Result.err(effective.error);
+            skillsIndex = effective.value
+                .filter((s) => s.effective)
+                .map((s) => ({
+                    name: s.name,
+                    displayName: s.displayName ?? s.name,
+                    description: s.description ?? "",
+                    domain: s.domain,
+                }));
+        }
         // ④ 会话智能体配置（思考档位会话覆盖读数）。
         const sessionConfig = await this.deps.agentRun.sessions.getSessionAgentConfig(scope.sessionId);
         if (!sessionConfig.ok) return Result.err(sessionConfig.error);

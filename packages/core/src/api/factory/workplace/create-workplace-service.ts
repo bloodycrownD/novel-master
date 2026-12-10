@@ -3,10 +3,10 @@
  *
  * **应用侧**：{@link WorkplaceServiceFactory.create} 交付 `DefaultWorkplaceService`
  * 门面（IPC handler / mobile runtime 用，方法面 = `WorkplaceService` 端口不变）。
- * **核心内部链**：{@link WorkplaceServiceFactory.createManager} 交付管理器实例
- * （turn 工厂自建 workplace 管理器的内部入口——门面没有 `listDirRules` /
+ * **核心内部链**不再吃工厂产物：turn 工厂（chat-service-factory 的 resolveToolCtx）
+ * 按与本文件同一装配式内部直构 {@link WorkplaceManager}——门面没有 `listDirRules` /
  * `renderFileTree`，而 BuiltinToolContext / overflow-sink / agent-runner 的核心
- * 内部链正依赖它们；core 内部持管理器合法，apps 不经此成员）。
+ * 内部链正依赖它们；core 内部持管理器合法，管理器类不出现在工厂返回类型上。
  *
  * @module api/factory/workplace/create-workplace-service
  */
@@ -23,26 +23,17 @@ import { DefaultWorkplaceService } from "@/api/service/workplace/impl/workplace.
 export const WorkplaceServiceFactory = {
     /**
    * Creates a {@link DefaultWorkplaceService} bound to one workplace subtree root
-   * （应用侧门面；实现宿主见 {@link WorkplaceServiceFactory.createManager}）。
+   * （应用侧门面；管理器装配与核心内部链的直构同一表达式，§5.4）。
    *
    * @param deps.conn - Open connection after {@link NovelMasterBootstrap.init}
    * @param deps.rootPath - 工作区根绝对路径（如 `/workplace`、`/projects/{pid}/workplace`、
    *   `/projects/{pid}/sessions/{sid}/workplace`）
    */
     create({ conn, rootPath }: { readonly conn: TdbcConnection; readonly rootPath: string }): DefaultWorkplaceService {
-        return new DefaultWorkplaceService(WorkplaceServiceFactory.createManager({conn, rootPath}));
-    },
-
-    /**
-   * 核心内部链入口：交付 {@link WorkplaceManager} 实例（turn 工厂自建，§5.4
-   * workplace 行）。装配链与 smart 规则 provider 收在本方法内；apps 装配一律走
-   * {@link WorkplaceServiceFactory.create} 门面。
-   */
-    createManager({ conn, rootPath }: { readonly conn: TdbcConnection; readonly rootPath: string }): WorkplaceManager {
         // smart 规则装配统一走 SmartSortRuleService.listCompiledRules（core/C-2），
         // 与管理页/CLI 同源，消除工厂内联「listOrdered→filter→compile」平行实现。
         const smartSortRuleService = SmartSortRuleServiceFactory.create({ conn });
-        return new WorkplaceManager({
+        return new DefaultWorkplaceService(new WorkplaceManager({
             conn,
             rootPath,
             vfs: new SqliteVfsEntryRepository(conn),
@@ -54,6 +45,6 @@ export const WorkplaceServiceFactory = {
             // 原始行 provider（L1 签名采样，core/B-3）：仅查表不编译，同一 repo 类
             // （每次新建实例、共享同一 conn）。
             smartRuleRows: () => new SqliteSmartSortRuleRepository(conn).listOrdered(),
-        });
+        }));
     },
 } as const;

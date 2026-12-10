@@ -12,7 +12,6 @@
 
 import { UserVfsSaveBaseline } from "@/internal/domain/manager/vfs/read-user-vfs-save-baseline.manager.js";
 import { VfsEntryOps } from "@/internal/domain/component/vfs/vfs-entry-ops.js";
-import { VfsMove } from "@/internal/domain/component/vfs/vfs-move.js";
 import { EntryNameValidator } from "@/internal/domain/component/vfs/validate-entry-name.js";
 import type { VfsEntryNameValidation } from "@/internal/domain/component/vfs/validate-entry-name.js";
 import { VfsErrorForUser } from "@/internal/domain/component/vfs/format-vfs-error-for-user.js";
@@ -21,12 +20,9 @@ import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 import type { VfsPartsService } from "../port/vfs-parts.port.js";
 
 export class DefaultVfsPartsService implements VfsPartsService {
+    // nm-style: keep-public — R4 跨层唯一入口：UserVfsSaveBaseline 住 core internal，生产调用方在 desktop IPC 与 mobile user-vfs-turn 仓储经出口单例消费，薄门面保留。
     async readUserVfsSaveBaseline(vfs: VfsService, path: string) {
         return UserVfsSaveBaseline.read(vfs, path);
-    }
-
-    async moveEntry(vfs: VfsService, from: string, to: string) {
-        return VfsMove.move(vfs, from, to);
     }
 
     async createEntryFile(vfs: VfsService, path: string, content?: string): Promise<void> {
@@ -41,10 +37,12 @@ export class DefaultVfsPartsService implements VfsPartsService {
         return VfsEntryOps.deleteEntry(vfs, path, options);
     }
 
+    // nm-style: keep-public — R4 跨层唯一入口：EntryNameValidator 住 core internal，生产调用方在 desktop shared logic 与 mobile 仓储镜像经出口单例消费，薄门面保留。
     validateEntryName(name: string): VfsEntryNameValidation {
         return EntryNameValidator.validate(name);
     }
 
+    // nm-style: keep-public — R4 跨层唯一入口：VfsErrorForUser 住 core internal，生产调用方在 desktop shared logic 与 mobile format-error 经出口单例消费，薄门面保留。
     formatErrorForUser(error: unknown): CoreMessageDescriptor {
         return VfsErrorForUser.format(error);
     }

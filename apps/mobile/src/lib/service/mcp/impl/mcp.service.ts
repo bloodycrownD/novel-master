@@ -1,10 +1,11 @@
 /**
  * MCP 设置域服务实现：core MCP 组合工厂接缝经手机端服务薄壳重组（R13 mobile
- * 切片映射：CRUD 与镜像读口逐方法转调 mcpConfigRepo 的 core McpConfigService，
- * connect / 连接窄口走 seams 的 connectionManager，写路径 Result 业务失败转
- * throw 由设置页 try/catch 收口），bearer 密钥三成员经 mcpConfigRepo 落 core
- * 密钥面。OAuth（发起 / 授权状态 / deep link 监听）的依赖绑定住实现里不进页面。
- * 方法面与随迁类型见 `../port/mcp.port.ts`。
+ * 切片映射：CRUD、镜像读口与连接面五成员（connect / connectUnconnected /
+ * serverStatuses / serverTools / closeAll）逐方法转调 mcpConfigRepo 的 core
+ * McpConfigService——有状态连接管理器不交应用（升级裁决 2026-12-11）），写路径
+ * Result 业务失败转 throw 由设置页 try/catch 收口），bearer 密钥三成员经
+ * mcpConfigRepo 落 core 密钥面。OAuth（发起 / 授权状态 / deep link 监听）的依赖
+ * 绑定住实现里不进页面。方法面与随迁类型见 `../port/mcp.port.ts`。
  *
  * MCP OAuth deep link 回调（spec mcp-support Step 13 / §八）。
  *
@@ -70,7 +71,7 @@ export class McpServiceImpl implements McpService {
                 // nm-throw: keep — 同上
                 if (!written.ok) throw written.error;
             },
-            connect: serverId => this.deps.mcpConfig.connectionManager.connect(serverId),
+            connect: serverId => this.deps.mcpConfigRepo.connect(serverId),
             remove: async serverId => {
                 const removed = await this.deps.mcpConfigRepo.remove(serverId);
                 // nm-throw: keep — 同上
@@ -83,9 +84,9 @@ export class McpServiceImpl implements McpService {
                 if (!written.ok) throw written.error;
             },
             connectionManager: {
-                serverTools: serverId => this.deps.mcpConfig.connectionManager.serverTools(serverId),
-                serverStatuses: () => this.deps.mcpConfig.connectionManager.serverStatuses(),
-                connectUnconnected: () => this.deps.mcpConfig.connectionManager.connectUnconnected(),
+                serverTools: serverId => this.deps.mcpConfigRepo.serverTools(serverId),
+                serverStatuses: () => this.deps.mcpConfigRepo.serverStatuses(),
+                connectUnconnected: () => this.deps.mcpConfigRepo.connectUnconnected(),
             },
         };
         this.config = {
@@ -183,10 +184,10 @@ export class McpServiceImpl implements McpService {
             AppToast.show(settingsTranslator({key: 'settings.mcp.toast.oauth_callback_failed.mobile', params: {reason: result.error.message}}), 'error');
             return;
         }
-        // 授权成功后旧连接可能还挂着过期令牌：显式动作作废缓存并立即重连（不等连接
-        // 结果，连接失败经配置页状态呈现），与桌面端同口径。
-        this.deps.mcpConfig.connectionManager.invalidate(serverId);
-        void this.deps.mcpConfig.connectionManager.connect(serverId).catch(() => undefined);
+        // 授权成功后旧连接可能还挂着过期令牌：显式动作重连（不等连接结果，连接
+        // 失败经配置页状态呈现）——core connect 自带旧连接关闭与代际递增（在途
+        // 旧结果丢弃），净效果与原「显式 invalidate + connect」逐字一致。
+        void this.deps.mcpConfigRepo.connect(serverId).catch(() => undefined);
         AppToast.show(settingsTranslator({key: 'settings.mcp.toast.oauth_callback_ok'}), 'success');
     }
 }

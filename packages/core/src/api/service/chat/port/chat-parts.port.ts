@@ -15,8 +15,7 @@ import type { MessageMetadata } from "@/api/model/chat/message-metadata.js";
 import type { ContentBlock, SkillToolRef } from "@/api/model/chat/content-block.js";
 import type { RollbackConfirmDescriptor } from "@/api/model/chat/rollback-confirm.js";
 import type { RollbackMode } from "@/api/model/chat/rollback-mode.js";
-import type { ChatLinkRoute, ChatLinkTarget } from "@/api/model/chat/chat-link-route.js";
-import type { ChatLinkRouteVfsProbe } from "@/internal/domain/manager/chat/chat-link-route.manager.js";
+import type { ChatLinkRoute, ChatLinkRouteParams } from "@/api/model/chat/chat-link-route.js";
 import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
@@ -27,13 +26,8 @@ export type ChatMessageLike = ChatMessageData | ChatMessage;
 /** 元数据读取结果（类型住公开类型层 api/model/chat）。 */
 export type { MessageMetadata };
 
-/** R9 链接路由入参：目标原文 + 候选根序列（两端差异由根列表承载）+ 探测通道。 */
-export type ChatLinkRouteParams = {
-    readonly target: ChatLinkTarget;
-    /** 候选根序列（按探测顺序：desktop 会话→项目→全局三根；mobile 会话→项目两根）。 */
-    readonly roots: readonly string[];
-    readonly vfs: ChatLinkRouteVfsProbe;
-};
+/** R9 链接路由入参（形状真源住公开类型层 api/model/chat，此处随端口面转出）。 */
+export type { ChatLinkRouteParams };
 
 /**
  * Chat 零件服务（无状态纯规则 + R9 编排，单例经服务出口转出）。

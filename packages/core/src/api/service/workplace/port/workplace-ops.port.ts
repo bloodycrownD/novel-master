@@ -1,8 +1,8 @@
 /**
  * workplace 规则操作服务端口（layer-exports-plan §4-100 H1 + §二 R4）：
- * 既有七成员是 `WorkplaceEval` / `WorkplaceLabels` / `WorkplaceDisplayAssembler` /
- * `RuleSnapshot` 四零件消费成员的逐字转调协议（排序 / 填充 / 规则评估口径不动）；
- * R4 六成员（规则族五成员 + 下一态查询）的编排住
+ * 既有成员是 `WorkplaceEval` / `WorkplaceLabels` / `RuleSnapshot`
+ * 零件消费成员的逐字转调协议（排序 / 填充 / 规则评估口径不动）；
+ * R4 成员（规则族五成员 + 下一态查询）的编排住
  * `internal/domain/manager/workplace/workplace-rule-ops.manager.ts`，服务逐方法
  * 转调。数据契约走 `@novel-master/core/model/workplace`。
  *
@@ -11,15 +11,13 @@
 
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
-import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
 import type { DisplayState, InclusionMode, RuleState, SetDirRuleInput, WorkplaceDirRule } from "@/api/model/workplace/workplace-types.js";
 import type { SortDirPathsOptions, SortFilesForDirOptions, WorkplaceFileSortMeta } from "@/internal/domain/component/workplace/workplace-eval.js";
-import type { AssembleWorkplaceDisplayDeps, AssembleWorkplaceDisplayOptions, AssembleWorkplaceDisplayResult } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import type { RefreshRuleSnapshotDeps } from "@/internal/domain/manager/workplace/refresh-rule-snapshot.manager.js";
 import type { MigrateRulesForRenameParams, MoveEntriesBatchParams, MoveEntriesBatchReport, WorkplaceRuleOpsSlice } from "@/internal/domain/manager/workplace/workplace-rule-ops.manager.js";
 
-/** workplace 规则操作服务（排序评估 / 展示标签 / 常驻前缀组装 / 规则快照刷新 / R4 规则族编排）。 */
+/** workplace 规则操作服务（排序评估 / 展示标签 / 规则快照刷新 / R4 规则族编排）。 */
 export interface WorkplaceOpsService {
     /** 目录路径排序（`WorkplaceEval.sortDirPaths` 转调；smart 规则透传口径不变）。 */
     sortDirPaths(paths: readonly string[], parentDirRule: WorkplaceDirRule | null, opts?: SortDirPathsOptions): string[];
@@ -31,8 +29,6 @@ export interface WorkplaceOpsService {
     inclusionModeLabel(mode: InclusionMode): CoreMessageDescriptor;
     /** 展示状态标签 descriptor（`WorkplaceLabels.displayStateLabel` 转调）。 */
     displayStateLabel(state: DisplayState): CoreMessageDescriptor;
-    /** 常驻工作区前缀组装（`WorkplaceDisplayAssembler.assemble` 转调；Outcome 通道与填充口径不变）。 */
-    assembleDisplay(sessionId: string, deps: AssembleWorkplaceDisplayDeps, options?: AssembleWorkplaceDisplayOptions): Promise<Outcome<AssembleWorkplaceDisplayResult>>;
     /** 规则保存后刷新会话快照并清文件缓存（`RuleSnapshot.refresh` 转调；evaluate→写 canon→clear 顺序不变）。 */
     refreshRuleSnapshot(sessionId: string, deps: RefreshRuleSnapshotDeps): Promise<Result<void, AppError>>;
 

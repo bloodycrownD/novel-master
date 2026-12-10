@@ -28,6 +28,7 @@ import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { UserVfsTurnExecuteResult, UserVfsTurnOp } from "@/internal/domain/model/chat/user-vfs-turn-op.js";
 import { UserVfsTurnOps } from "@/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js";
 import type { UserVfsSaveOpParams } from "@/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js";
+import { userVfsUnifiedToolTurnFlag } from "@/internal/infra/config/user-vfs-unified-tool-turn.js";
 
 /**
  * checkpoint 服务窄切片（签名照抄 message-checkpoint 域 MessageCheckpointService 全部
@@ -73,6 +74,10 @@ export interface UserVfsTurnManagerDeps {
    * 历史依赖：checkpoint 已改挂带 user_ops 的 user append；保留以便工厂签名稳定。
    */
     readonly messageCheckpoint: UserVfsTurnCheckpointOps;
+    /** §一表 31 旗标快照的偏好读口（窄切片：编排只消费 getUserVfsUnifiedToolTurn；工厂按 conn 现建）。 */
+    readonly preferences: {
+        getUserVfsUnifiedToolTurn(): Promise<Result<boolean, AppError>>;
+    };
 }
 
 /** 用户 VFS turn 管理器（编排 execute（写盘 + 失败回滚 restore）+ 会话通道补偿）。 */
@@ -200,5 +205,23 @@ export class UserVfsTurnManager {
     async resetSessionCache(params: { sessionId: string }): Promise<Result<void, AppError>> {
         await this.deps.sessionKkv.clearSession(params.sessionId);
         return Result.ok(undefined);
+    }
+
+    /**
+   * §一表 31：装配期读偏好写旗标快照（旗标单例只经本服务触达，两端 runtime
+   * 装配改调本成员——原装配面直摸单例的形态随桶导出撤除消失）。读偏好失败
+   * 沿 `Result.err` 回传，装配段照原样短路（与旧 create-desktop-runtime 的
+   * 「known 失败沿 Result 上行」同通道）。
+   */
+    async refreshUnifiedToolTurnFlag(): Promise<Result<void, AppError>> {
+        const pref = await this.deps.preferences.getUserVfsUnifiedToolTurn();
+        if (!pref.ok) return Result.err(pref.error);
+        userVfsUnifiedToolTurnFlag.refresh(pref.value);
+        return Result.ok(undefined);
+    }
+
+    /** §一表 31：统一 tool turn 旗标读口（快照 / 环境变量 / 默认值优先级在旗标单例内）。 */
+    isUnifiedToolTurnEnabled(): boolean {
+        return userVfsUnifiedToolTurnFlag.isEnabled();
     }
 }

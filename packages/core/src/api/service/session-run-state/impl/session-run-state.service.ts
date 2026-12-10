@@ -36,6 +36,7 @@ export class SessionRunStateServiceImpl implements SessionRunStateService {
      * 清空，仅保留 metrics 字段（覆盖 starting/running 行，终态子类型由
      * runtime 内存状态机负责，持久层统一存 `settled`）。
      */
+    // nm-style: keep-public — 端口成员（R14 收尾契约）：生产 settle 路径走 run-unit 管理器的窄口 upsert 组行覆盖写（组行契约与本法同一份，见 session-run-unit.manager settleRunState），core 测试 svc.settle 锁持久层契约；检测器按名计数把 mobile unit.settle 误记为本法 prod 引用，不可删。
     async settle(input: SessionRunStateSettleInput): Promise<void> {
         await this.repo.upsert({...input, status: "settled", partialText: null, partialThinking: null, pendingChildrenJson: null});
     }

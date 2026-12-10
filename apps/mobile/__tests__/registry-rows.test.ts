@@ -42,8 +42,16 @@ jest.mock('@/lib/repository/ui-pref/impl/ui-pref.repository', () => {
     };
 });
 
-/** 惰性哨兵：自返回函数——可被调用（vfs/vfsIo 这类工厂条目会被行体当场调一层，skills 行 get('vfsIo')()），链式求值不脱锚；成员读得 undefined（构造期没有任何行读 deps 成员，读了即装配违规）。 */
-const lazySentinel = (): unknown => lazySentinel;
+/** 惰性哨兵：非空普通对象——行体拿到的一切依赖、转发行取件链的终值都是它；未登记成员读得
+ *  undefined（构造期没有任何行读 deps 成员，读了即装配违规）。曾为自返回函数（vfs/vfsIo
+ *  工厂条目会被行体当场调一层，skills 行 get('vfsIo')()），该调用形态随 vfsIoRepo 行化退役，
+ *  现行表已无 get('x')() 点；改对象形让 (a) 档「普通对象」断言对转发行取件链同样成立。
+ *  service / configService 自引用：成员面转发行（cloudSyncRepo 行 get('cloudSyncSeams').service、
+ *  mcpConfigRepo 行 get('mcpConfig').configService）取件链再走一层成员后终值仍是哨兵——
+ *  行表新增成员面转发时本处随补，(a) 档 typeof 红即提示。 */
+const lazySentinel: Record<string, unknown> = {lazySentinel: true, service: undefined, configService: undefined};
+lazySentinel.service = lazySentinel;
+lazySentinel.configService = lazySentinel;
 
 /** pick 的懒 getter 组装：与真取件器同款 defineProperty（enumerable，读时才求值），spread 也能取到。 */
 function lazyPick(names: readonly string[], read: (name: string) => unknown): Record<string, unknown> {
@@ -60,7 +68,7 @@ const stubAccessor = {
     get: () => lazySentinel,
 } as unknown as ServiceAccessor; // 哨兵取件器按定义不可能满足 ServiceSet 的成员类型，测试档整体豁免形状
 
-/** (b) 档条目表：spec §3.2 全部 35 个底层条目（core 前缀改名后的终名），一律惰性哨兵。条目表全量给足，行表随批次扩充读到新条目时不必改本表。 */
+/** (b) 档条目表：spec §3.2 全部 38 个底层条目（core 前缀改名后的终名），一律惰性哨兵。条目表全量给足，行表随批次扩充读到新条目时不必改本表。 */
 const STUB_ENTRY_NAMES = [
     'conn',
     'state',
@@ -77,6 +85,7 @@ const STUB_ENTRY_NAMES = [
     'eventBus',
     'compactionConditions',
     'compactionConditionEvaluator',
+    'compactionRun',
     'vfs',
     'vfsIo',
     'workplace',
@@ -94,12 +103,23 @@ const STUB_ENTRY_NAMES = [
     'streamRegistry',
     'searchConfig',
     'coreMcp',
+    'mcpConfig',
     'tokenCounters',
     'userVfsTurn',
     'sessionStreamUnitManager',
+    'cloudSyncSeams',
 ] as const;
 
 const stubEntries = Object.fromEntries(STUB_ENTRY_NAMES.map(name => [name, lazySentinel]));
+
+/** 产物成员面计数：自有可枚举成员 + 原型自有方法名（constructor 除外）。行产物从对象字面量
+ *  工厂改 class 后，方法在原型上、Object.keys 只数自有——「非空普通对象」的「非空」口径随之
+ *  扩到原型方法，仍钉「产物非空壳」这一件事（无自有成员且无方法的空 class 实例照旧红）。 */
+function productMemberCount(created: object): number {
+    const proto = Object.getPrototypeOf(created);
+    const protoMembers = proto == null || proto === Object.prototype ? [] : Object.getOwnPropertyNames(proto).filter(name => name !== 'constructor');
+    return Object.keys(created).length + protoMembers.length;
+}
 
 // —— (c) 构造体直接语句静态扫描（spec §3.4 第 2 条，行表每次变更随跑）——
 // 工厂定位不手抄：从 registry.ts 源码解析取值 import 与行体（行表随批次扩充自动跟上）。
@@ -107,7 +127,12 @@ const stubEntries = Object.fromEntries(STUB_ENTRY_NAMES.map(name => [name, lazyS
 // 产物，构造体扫描按核心包源码路径定位 createTurnService（core 职责方搬文件时此表随改）。
 const REGISTRY_SOURCE_PATH = join(__dirname, '../src/lib/service/registry.ts');
 const CORE_TURN_SERVICE_IMPL_PATH = join(__dirname, '../../../packages/core/src/api/service/agent/impl/run-agent-turn.service.ts');
-const CORE_FACTORY_SOURCES: Record<string, string> = {'AgentServiceFactory.createTurnService': CORE_TURN_SERVICE_IMPL_PATH};
+/** 工厂定位：核心包工厂查定位表，mobile 工厂按 registry.ts 的 import 说明符解析。 */
+const CORE_FACTORY_SOURCES: Record<string, string> = {
+    'AgentServiceFactory.createTurnService': CORE_TURN_SERVICE_IMPL_PATH,
+    createPromptUsage: join(__dirname, '../../../packages/core/src/api/factory/tokenizer/create-prompt-usage-service.ts'),
+    'VfsRuntimeFactory.createFileHistory': join(__dirname, '../../../packages/core/src/api/factory/vfs/vfs-runtime-factory.ts'),
+};
 /** 副作用符号表（spec §3.4）：throw 与订阅注册/事件监听/定时器双形态，构造体直接语句里一个都不许有。 */
 const FORBIDDEN_CONSTRUCTOR_TOKENS: Array<[RegExp, string]> = [
     [/\bthrow\b/, 'throw'],
@@ -117,6 +142,10 @@ const FORBIDDEN_CONSTRUCTOR_TOKENS: Array<[RegExp, string]> = [
     [/\bsetTimeout\s*\(/, 'setTimeout('],
     [/\bsetInterval\s*\(/, 'setInterval('],
 ];
+
+/** 纯转发行形态（get => get('x')[.成员]）：没有自己的工厂构造体，构造期唯一动作是 getEntry
+ *  取件——§3.4 扫描对象不存在，静态档放过；防重入（构造期成环）由 (b) 档阴性对照钉住。 */
+const FORWARD_ROW_PATTERN = /^get => get\('[A-Za-z][A-Za-z0-9]*'\)(?:\.[A-Za-z][A-Za-z0-9]*)?$/;
 
 /** 解析 registry.ts 源码：取值 import（标识符 → 模块说明符，type import 不收）与行表行体（四空格缩进的 `名: 表达式,` 单行箭头行）。 */
 function parseRegistrySource(source: string): {imports: Map<string, string>; rowBodies: Array<[string, string]>} {
@@ -188,9 +217,10 @@ function exprClose(text: string, open: number): number {
     return text.length;
 }
 
-/** 在 impl 源码里定位工厂函数体：nm-style 纪律保证签名一行（参数不拆行），体开括号 = 签名行最后一个 `{`。 */
+/** 在 impl 源码里定位工厂函数体：nm-style 纪律保证签名一行（参数不拆行），体开括号 = 签名行最后一个 `{`。
+ *  行工厂改 class 形态后按 `export class` 声明行定位（体 = 类体，directStatements 口径剥方法留 constructor 与字段初始化式）；末位方法简写兜底认对象字面量方法（如 VfsRuntimeFactory.createFileHistory）。 */
 function findFactoryBody(source: string, name: string): string | null {
-    const patterns = [new RegExp(`\\bexport (?:async )?function ${name}\\b`), new RegExp(`\\bexport const ${name}\\b`), new RegExp(`\\bstatic ${name}\\s*\\(`), new RegExp(`\\b${name}\\s*:[^=]*=>`)];
+    const patterns = [new RegExp(`\\bexport (?:async )?function ${name}\\b`), new RegExp(`\\bexport const ${name}\\b`), new RegExp(`\\bstatic ${name}\\s*\\(`), new RegExp(`\\b${name}\\s*:[^=]*=>`), new RegExp(`\\bexport class ${name}\\b`), new RegExp(`\\b${name}\\s*\\(`)];
     for (const pattern of patterns) {
         const line = source.split('\n').find(candidate => pattern.test(candidate));
         if (line == null) continue;
@@ -209,9 +239,28 @@ function findFactoryBody(source: string, name: string): string | null {
     return null;
 }
 
+/** back 是否方法 / 函数签名尾（name(...) 或 name(...): 类型注解——返回类型注解形态如
+ *  `): void`、`): string` 不以 ')' / '>' 结尾，须截到冒号前再判），是则回签名里的函数名
+ *  （控制流关键字或方法名 / 'constructor'），不是签名尾回 null。 */
+function signatureKeyword(back: string): string | null {
+    let tail = back;
+    const colon = tail.lastIndexOf(':');
+    if (colon >= 0) tail = tail.slice(0, colon);
+    tail = tail.trimEnd();
+    if (!tail.endsWith(')')) return null;
+    let depth = 0;
+    let parenOpen = -1;
+    for (let k = tail.length - 1; k >= 0 && parenOpen < 0; k--) {
+        if (tail[k] === ')') depth++;
+        else if (tail[k] === '(') { depth--; if (depth === 0) parenOpen = k; }
+    }
+    if (parenOpen < 0) return null;
+    return tail.slice(0, parenOpen).trimEnd().match(/([A-Za-z]+)$/)?.[1] ?? null;
+}
+
 /** §3.4 抽取口径的执行体：收集构造体直接语句文本。闭包体（箭头块体、function 声明体、方法
  *  简写体、带返回类型注解的签名体）与单表达式箭头的表达式整体剥除——它们只在方法调用期执行；
- *  控制流块（if/for/while/switch/catch/try/do/else）与对象字面量保留——成员初始化式在构造期
+ *  控制流块（if/for/while/switch/catch/else）与对象字面量保留——成员初始化式在构造期
  *  求值，属于直接语句。字符串内容与注释不参与判定。 */
 function directStatements(body: string): string {
     let out = '';
@@ -239,16 +288,10 @@ function directStatements(body: string): string {
         if (c !== '{') { out += c; continue; }
         const back = body.slice(0, i).replace(/\/\*[\s\S]*?\*\/\s*$/, '').trimEnd();
         if (/=>$/.test(back) || />$/.test(back)) { i = blockClose(body, i); out += ' '; continue; } // 箭头块体 / 返回类型注解后的签名体：闭包，剥除
-        if (back.endsWith(')')) {
-            let depth = 0;
-            let parenOpen = -1;
-            for (let k = i - 1; k >= 0 && parenOpen < 0; k--) {
-                if (body[k] === ')') depth++;
-                else if (body[k] === '(') { depth--; if (depth === 0) parenOpen = k; }
-            }
-            const keyword = body.slice(0, Math.max(parenOpen, 0)).trimEnd().match(/([A-Za-z]+)$/)?.[1] ?? '';
-            if (['if', 'for', 'while', 'switch', 'catch'].includes(keyword)) { out += '{'; continue; } // 控制流块：内部是直接语句，保留
-            i = blockClose(body, i); // function 声明体 / 方法简写体：闭包，剥除
+        const keyword = signatureKeyword(back);
+        if (keyword != null) {
+            if (['if', 'for', 'while', 'switch', 'catch', 'constructor'].includes(keyword)) { out += '{'; continue; } // 控制流块 / class 构造体：内部是直接语句，保留（class 工厂的构造期执行体 = constructor 体 + 字段初始化式，§3.4 第 2 条的扫描对象）
+            i = blockClose(body, i); // function 声明体 / 方法简写体（含带返回类型注解的签名）：闭包，剥除
             out += ' ';
             continue;
         }
@@ -266,7 +309,7 @@ describe('登记表逐行：行工厂硬规则（spec §3.4 / 裁决 8）', () =
             expect(typeof created).toBe('object');
             expect(created).not.toBeNull();
             expect(Array.isArray(created)).toBe(false);
-            expect(Object.keys(created as Record<string, unknown>).length).toBeGreaterThan(0);
+            expect(productMemberCount(created as Record<string, unknown>)).toBeGreaterThan(0); // class 实例方法在原型上，「非空」口径 = 自有 + 原型方法（见 productMemberCount）
         });
     });
 
@@ -297,6 +340,7 @@ describe('登记表逐行：行工厂硬规则（spec §3.4 / 裁决 8）', () =
         const {imports, rowBodies} = parseRegistrySource(readFileSync(REGISTRY_SOURCE_PATH, 'utf8'));
 
         it.each(rowBodies)('%s 行的工厂构造体', (name, expr) => {
+            if (FORWARD_ROW_PATTERN.test(expr)) return; // 纯转发行无构造体可扫（注释见 FORWARD_ROW_PATTERN），静态档直接放过
             const factory = factoryIdent(expr);
             if (factory == null) {
                 expect(expr).toMatch(/^\(\) => [A-Za-z]/); // 无工厂调用的只许是常量行（模块单例直露，无构造体可扫）

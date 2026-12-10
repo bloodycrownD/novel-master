@@ -9,7 +9,6 @@
  */
 import {beforeEach, afterEach, describe, expect, it, jest} from '@jest/globals';
 import {SimpleEventBus} from '@novel-master/core/common';
-import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {
     EVENT_AGENT_RUN_FINISHED,
     EVENT_AGENT_RUN_STARTED,
@@ -33,14 +32,41 @@ function buildHarness(options?: {
         has: jest.Mock;
         abort: jest.Mock;
     };
+    runRepo: {
+        canAcceptRun: jest.Mock;
+        acceptRun: jest.Mock;
+        isRunActive: jest.Mock;
+        abortRun: jest.Mock;
+    };
 } {
     const eventBus = new SimpleEventBus();
     const abortRegistry = {
         has: jest.fn(options?.abortHas ?? (() => false)),
         abort: jest.fn(),
-    };  const manager = new SessionStreamUnitManager({
+    };
+    // runRepo 假件（R14 run 单元服务收核心，manager 经它受理/写通/中止）：
+    // 受理门禁放行；受理登记/中止摘除用在途集模拟 core 的 unregister 时序。
+    const activeRuns = new Set<string>();
+    const runRepo = {
+        canAcceptRun: jest.fn(() => true),
+        acceptRun: jest.fn((p: {sessionId: string}) => activeRuns.add(p.sessionId)),
+        isRunActive: jest.fn((sessionId: string) => activeRuns.has(sessionId)),
+        hydrateRunStates: jest.fn(async () => ({interruptedRows: [], settledRows: []})),
+        markRunStarted: jest.fn(),
+        recordRunState: jest.fn(),
+        writeThroughRunState: jest.fn(),
+        flushRunState: jest.fn(),
+        settleRunState: jest.fn(),
+        forgetRunState: jest.fn(),
+        abortRun: jest.fn(async (sessionId: string) => {
+            activeRuns.delete(sessionId);
+        }),
+        writeSessionFinalRate: jest.fn(),
+    };
+    const manager = new SessionStreamUnitManager({
                 eventBus,
         abortRegistry,
+        runRepo: runRepo as never,
         sessions: {get: async () => ({id: 's', title: '会话'})},
         projects: {get: async () => ({id: 'p', name: '项目'})},
         messages: {
@@ -49,11 +75,14 @@ function buildHarness(options?: {
         },
         notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
         runAgentTurn: mockRunAgentTurn as never,
+        // 持久层开关哨兵（受理即写 starting 行的前置：runStateService 注入后 startRun 才
+        // 走 runRepo.acceptRun 登记，stop 的在途判定链路才成立）；触达一律经 runRepo 假件。
+        runStateService: {} as never,
         // Step 2 水合分片的让步点注入同步 mock（fake timers 下无需真实定时器）
         yieldQuantum: async () => undefined,
     });
     manager.markHydrated();
-    return {manager, eventBus, abortRegistry};
+    return {manager, eventBus, abortRegistry, runRepo};
 }
 
 /** 记录流式/控制消息的探针句柄。 */
@@ -210,17 +239,9 @@ describe('T-U9: 双屏 webview 句柄分发 + 停止入口（Step 6）', () => {
         expect(agentActivity.isActive()).toBe(true);
     });
 
-    it('多会话并行逐个停止互不影响；全部停止后无残留（stop→abortRegistry.abort）', () => {
-        // 两个发起型 run（s1/s3）并行 + abortRegistry 记录在途 controller
-        // （abort 即摘除，模拟 core 的 unregister 时序）。
-        const registryByKey = new Set([ABORT_KEY.agent('s1'), ABORT_KEY.agent('s3')]);
+    it('多会话并行逐个停止互不影响；全部停止后无残留（stop→runRepo.abortRun，R14 中止单源在核心）', () => {
         h.manager.dispose();
-        h = buildHarness({
-            abortHas: key => registryByKey.has(key),
-        });
-        h.abortRegistry.abort.mockImplementation((key: string) => {
-            registryByKey.delete(key);
-        });
+        h = buildHarness();
 
         h.manager.startRun('s1', 'p1', 'hi');
         h.eventBus.publish(EVENT_AGENT_RUN_STARTED, {
@@ -238,9 +259,9 @@ describe('T-U9: 双屏 webview 句柄分发 + 停止入口（Step 6）', () => {
         expect(h.manager.activeSessionIds()).toEqual(['s1', 's3']);
 
         // 停止 s1（会话列表「停止生成」入口）：abort 只命中 s1，s3 不受影响。
-        expect(h.manager.stop(ABORT_KEY.agent('s1'))).toBe(true);
-        expect(h.abortRegistry.abort).toHaveBeenCalledWith(ABORT_KEY.agent('s1'));
-        expect(h.abortRegistry.abort).toHaveBeenCalledTimes(1);
+        expect(h.manager.stop('s1')).toBe(true);
+        expect(h.runRepo.abortRun).toHaveBeenCalledWith('s1');
+        expect(h.runRepo.abortRun).toHaveBeenCalledTimes(1);
         // 停止后 core 发 FINISHED 收尾（事件路径）——s1 单元 settled、出活跃集。
         h.eventBus.publish(EVENT_AGENT_RUN_FINISHED, {
             sessionId: 's1',
@@ -252,7 +273,7 @@ describe('T-U9: 双屏 webview 句柄分发 + 停止入口（Step 6）', () => {
         expect(h.manager.hasActiveRun('s3')).toBe(true);
 
         // 全部停止后：无 active 单元、refcount 归零。
-        h.manager.stop(ABORT_KEY.agent('s3'));
+        h.manager.stop('s3');
         h.eventBus.publish(EVENT_AGENT_RUN_FINISHED, {
             sessionId: 's3',
             projectId: 'p1',
@@ -262,8 +283,8 @@ describe('T-U9: 双屏 webview 句柄分发 + 停止入口（Step 6）', () => {
         expect(h.manager.activeSessionIds()).toEqual([]);
         expect(agentActivity.isActive()).toBe(false);
 
-        // 无在途 controller 的会话 stop 返回 false（不误触）。
-        expect(h.manager.stop(ABORT_KEY.agent('s1'))).toBe(false);
+        // 无在途 run 的会话 stop 返回 false（不误触）。
+        expect(h.manager.stop('s1')).toBe(false);
     });
 });
 

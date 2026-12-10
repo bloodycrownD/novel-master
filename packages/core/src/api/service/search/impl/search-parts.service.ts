@@ -17,6 +17,7 @@ export class DefaultSearchPartsService implements SearchPartsService {
         return SearchEngine.validateTemplate(raw);
     }
 
+    // nm-style: keep-public — R4 跨层唯一入口：CurlImport 住 core internal，生产调用方在 desktop IPC（search.ts 经出口单例消费），薄门面保留。
     parseCurlImport(text: string) {
         return CurlImport.parseCommand(text);
     }

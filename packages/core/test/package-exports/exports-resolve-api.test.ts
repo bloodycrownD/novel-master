@@ -168,7 +168,9 @@ describe("exports 全键的 dist/api 解析守卫（X4，layer-exports 9 键版�
             "AgentServiceFactory", "ChatServiceFactory", "CompactionFactory",
             "createKkvService", "MessageCheckpointFactory", "PersistentStateFactory",
             "createPersistentPreferences", "ProviderServiceFactory",
-            "SessionFsServiceFactory", "SessionKkvServiceFactory",
+            "SessionFsServiceFactory",
+            // SessionKkvServiceFactory 已随 G-E 撤出公开桶（service-rules §六裁决⑨无豁免）：
+            // 存储出厂收回核心内部，本桶不再转出，消费方直调 internal 落点。
             "createSessionRunStateService", "SkillsServiceFactory",
             "SmartSortRuleServiceFactory", "WorkplaceServiceFactory",
             // —— layer-exports 新增域段转出件 ——

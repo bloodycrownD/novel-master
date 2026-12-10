@@ -55,6 +55,7 @@ function makeDeps() {
         sessionRepo: createSessionRepository({sessions: sessions as unknown as Parameters<typeof createSessionRepository>[0]['sessions']}),
         activeSessionIds: jest.fn((): readonly string[] => []),
         interruptedSessionIds: jest.fn((): ReadonlySet<string> => new Set()),
+        hasActiveRun: jest.fn(() => false),
         subscribe: jest.fn(() => () => undefined),
         stop: jest.fn(() => true),
         sessions: sessions as unknown as SessionsServiceDeps['sessions'],
@@ -203,13 +204,16 @@ describe('sessions.service 装配', () => {
         expect(SessionViewCache.get(SessionViewCache.key(projectId, 's2'))).toBeDefined();
     });
 
-    it('stop 按 ABORT_KEY.agent 组装 abort key 交给注入口', () => {
+    it('stop 直收 sessionId 交给注入口（R14 键拼装收核心）', () => {
         const {deps} = makeDeps();
         const service = new SessionsService(deps);
 
         const stopped = service.stop('s1');
         expect(stopped.ok).toBe(true);
-        expect(deps.stop).toHaveBeenCalledWith('agent:s1');
+        // 原断言（键拼装 `agent:<id>`）随 R14 移入核心 agent-abort-registry（键空间不变，
+        // packages/core internal/domain/component/abort/agent-abort-registry.ts:86）；
+        // 端上守卫改钉「sessionId 原样透传注入口」，不在此重复拼装。
+        expect(deps.stop).toHaveBeenCalledWith('s1');
     });
 
     it('activity 返回注入源当刻的快照', () => {

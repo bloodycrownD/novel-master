@@ -17,7 +17,7 @@ import type { Result } from "@/api/common/errors/either.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
-import type { ResolvedPromptTokens, ResolveCurrentPromptTokensOptions, EstimateSessionParams } from "../impl/prompt-usage.service.js";
+import type { ResolvedPromptTokens, ResolveCurrentPromptTokensOptions, EstimateSessionParams } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import type { SessionTokenStats } from "@/api/model/tokenizer/session-token-stats.js";
 import type { PromptTokenCountResult } from "@/internal/domain/repo/tokenizer/port/count-prompt-llm-input.port.js";
 
@@ -41,6 +41,8 @@ export interface PromptUsageService {
     serializeInput(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<string, AppError>>;
     /** 会话 token 读口（R15；`PromptTokenUsage.estimateSession` 转调；弃权沿 null——裁决 A）。 */
     estimateSession(params: EstimateSessionParams): Promise<Result<SessionTokenStats | null, AppError>>;
+    /** 会话兜底读口（R15；estimateSession 已知失败时 resilient 的回落通道：消息级近似序列化 + heuristic + 模型探测；弃权沿 null）。 */
+    estimateSessionFallback(params: { projectId: string; sessionId: string }): Promise<Result<SessionTokenStats | null, AppError>>;
     /** 整段文本兜底计数（R15；吃掉两端对 `forFamily("heuristic")` 的直摸）。 */
     estimateText(text: string, savedModelId?: string): Promise<Result<number, AppError>>;
     /** 取消某会话在途的精确计数（R15；注册中心能力槽下发，desktop 缺省 no-op）。 */

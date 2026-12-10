@@ -7,7 +7,6 @@
   "ProviderServiceFactory",
   "SearchConfigFactory",
   "SessionFsServiceFactory",
-  "SessionKkvServiceFactory",
   "SkillsServiceFactory",
   "SkspFactory",
   "SmartSortRuleServiceFactory",
@@ -17,5 +16,6 @@
   "createMcpRuntime",
   "createPersistentPreferences",
   "createPromptUsage",
-  "createSessionRunStateService"
+  "createSessionRunStateService",
+  "mountPromptOrchestration"
 ]

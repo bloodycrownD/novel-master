@@ -20,8 +20,13 @@ import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-
 import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import { MessageCheckpointFactory } from "@/api/factory/message-checkpoint/message-checkpoint-factory.js";
-import { SessionKkvServiceFactory } from "@/api/factory/session-kkv/create-session-kkv-service.js";
+import { createSessionKkvService } from "@/internal/domain/repo/session-kkv/create-session-kkv-service.js";
 import { WorkplaceServiceFactory } from "@/api/factory/workplace/create-workplace-service.js";
+import { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
+import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import { SqliteSmartSortRuleRepository } from "@/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
+import { SmartSortRuleServiceFactory } from "@/api/factory/smart-sort-rule/create-smart-sort-rule.service.js";
+import { createPersistentPreferences } from "@/api/factory/persistent-preferences/create-persistent-preferences.js";
 import { createSessionRepoDeps } from "@/internal/domain/manager/chat/session-repo-deps.manager.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { DefaultProjectService } from "@/api/service/chat/impl/project.service.js";
@@ -176,7 +181,7 @@ export const ChatServiceFactory = {
                 vfs: new SqliteVfsEntryRepository(conn),
                 checkpoints: new SqliteMessageCheckpointRepository(conn),
             }),
-            sessionKkv: SessionKkvServiceFactory.create({ conn }),
+            sessionKkv: createSessionKkvService(conn),
         });
     },
 
@@ -201,7 +206,10 @@ export const ChatServiceFactory = {
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
         const toolRunner = new ToolRunner(registry);
-        const sessionKkv = SessionKkvServiceFactory.create({ conn });
+        const sessionKkv = createSessionKkvService(conn);
+        // smart 规则装配与 WorkplaceServiceFactory.create 同一表达式（§5.4）：
+        // 本 bundle 直构的 workplace 管理器经此 provider 走 listCompiledRules（core/C-2）。
+        const smartSortRuleService = SmartSortRuleServiceFactory.create({ conn });
 
         const userVfsTurn = new DefaultUserVfsTurnService({
             conn,
@@ -220,9 +228,17 @@ export const ChatServiceFactory = {
                 sessionId,
                 sessionKkv,
                 // 目录规则默认启用：与 agent 链路（runAgentTurn）同款注入本会话 workplace
-                // 管理器实例（§5.4：核心内部链吃管理器，门面没有 listDirRules），
+                // 管理器实例（§5.4：核心内部链不吃工厂产物——按 create-workplace-service
+                // 的同一装配式内部直构管理器，门面没有 listDirRules），
                 // 保证 write / mkdir 的补规则行为在两条链路一致。
-                workplace: WorkplaceServiceFactory.createManager({ conn, rootPath: VfsRoots.sessionWorkplace(projectId, sessionId) }),
+                workplace: new WorkplaceManager({
+                    conn,
+                    rootPath: VfsRoots.sessionWorkplace(projectId, sessionId),
+                    vfs: new SqliteVfsEntryRepository(conn),
+                    workplace: new SqliteWorkplaceRepository(conn),
+                    smartRules: () => smartSortRuleService.listCompiledRules(),
+                    smartRuleRows: () => new SqliteSmartSortRuleRepository(conn).listOrdered(),
+                }),
                 // A-14 path policy：用户 VFS turn 是用户界面编辑走工具链的通道，**有意不接**
                 // FilteringVfsService / allowedPaths（allowedPaths 保持 undefined、
                 // ctx.vfs 注入 raw 单树服务）——访问规则只约束智能体链路（runAgentTurn）。
@@ -231,6 +247,8 @@ export const ChatServiceFactory = {
             // R4 会话通道补偿编排的会话 workplace 通道（完整服务面含 deleteRules）。
             workplaceAt: (rootPath: string) => WorkplaceServiceFactory.create({ conn, rootPath }),
             messageCheckpoint: MessageCheckpointFactory.create({ conn }),
+            // §一表 31 旗标快照的偏好读口（工厂按 conn 现建，与两端装配段同款入口）。
+            preferences: createPersistentPreferences({ conn }),
         });
 
         return {

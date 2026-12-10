@@ -9,8 +9,8 @@
  */
 
 import { TokenizerFamilyRegistry } from "../../src/internal/domain/manager/tokenizer/family-registry.manager.js";
-import { ChunkSplitter } from "../../src/internal/infra/tokenizer/logic/chunk-splitter.js";
-import { TokenizerTextCount } from "../../src/internal/infra/tokenizer/logic/count-text-with-tokenizer.js";
+import { ChunkSplitter } from "../../src/api/common/tokenizer/chunk-splitter.js";
+import { TokenizerTextCount } from "../../src/api/common/tokenizer/count-text-with-tokenizer.js";
 import type { TokenCountReading } from "../../src/internal/domain/repo/tokenizer/port/token-counter.port.js";
 import type { TokenChunkCachePort } from "../../src/internal/domain/repo/tokenizer/port/token-chunk-cache.port.js";
 import type { TokenCounterFactory, TokenCounterFactoryDeps } from "../../src/internal/domain/repo/tokenizer/port/tokenizer-family-registry.port.js";

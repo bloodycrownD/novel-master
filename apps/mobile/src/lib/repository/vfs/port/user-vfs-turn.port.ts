@@ -8,8 +8,8 @@ import type {AppError, Result} from '@novel-master/core/common';
 
 /** userVfsTurnRepo 行的懒解析依赖（成员名 = 登记表条目名）：方法体 deps.X 现取，换代由 install 清行缓存兜底。 */
 export interface UserVfsTurnRepositoryDeps {
-    /** core userVfsTurn 会话操作端口实例（登记行 userVfsTurn）；isUnifiedToolTurnEnabled 随方案 #16 进核心服务面（核心线交付中，先以本地交叉形状声明）。 */
-    readonly userVfsTurn: CoreUserVfsTurnService & {readonly isUnifiedToolTurnEnabled: () => boolean};
+    /** core userVfsTurn 会话操作端口实例（登记行 userVfsTurn；isUnifiedToolTurnEnabled 已随 §一表 31 进核心服务面，直接用 core 端口类型）。 */
+    readonly userVfsTurn: CoreUserVfsTurnService;
     /** 单树 VFS 工厂：readUserVfsSaveBaseline 的基线读取每次现建实例（镜像 runtime.vfs()）。 */
     readonly vfs: () => VfsService;
 }

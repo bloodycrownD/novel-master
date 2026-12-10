@@ -14,7 +14,7 @@
 import {  VfsZipIoManager  } from "../../src/internal/domain/manager/vfs/vfs-zip-io.manager.js";
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
-import {  isVfsError  } from "../../src/api/common/errors/guards.js";
+import {  isVfsError  } from "../../src/internal/domain/component/common/error-domain-guards.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";

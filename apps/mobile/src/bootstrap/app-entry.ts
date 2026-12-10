@@ -81,9 +81,10 @@ export async function startMobileApp(p: StartMobileAppParams): Promise<Result<Ap
         // 拆卸来源是模块级自管的 runtimeSlot（裁决 2：上一份 runtime 由 bootstrap 自管，
         // 界面壳不持有，§4.2 步骤 0-1）。
         runtimeSlot.current?.sessionStreamUnitManager.dispose();
-        // MCP 常驻连接随旧 runtime 一起收：显式关闭并向服务器发会话结束请求。
+        // MCP 常驻连接随旧 runtime 一起收：显式关闭并向服务器发会话结束请求
+        // （经核心 McpConfigService.closeAll——有状态连接管理器不交应用）。
         // 移动端没有「应用退出」钩子，进程被系统回收时连接随进程结束。
-        await runtimeSlot.current?.mcpConfig.connectionManager.closeAll();
+        await runtimeSlot.current?.mcpConfig.configService.closeAll();
         await MobileDb.closeMobileConnection();
     }
     const rtResult = await MobileRuntimeFactory.create();
@@ -103,13 +104,15 @@ export async function startMobileApp(p: StartMobileAppParams): Promise<Result<Ap
     const runtime: MobileNovelMasterRuntime = Object.assign(rt, {
         sessionStreamUnitManager: new SessionStreamUnitManager({
             eventBus: rt.eventBus,
+            // R14（service-rules）：abortRegistry/sessionKkv 两个 deps 随契约字段退役
+            // 撤除——在途判定/受理门禁/中止/写通/水合/收尾/末值速率落库全部经
+            // runRepo 行（core run 单元服务 isRunActive/abortRun/canAcceptRun/
+            // acceptRun/markRunStarted/writeThroughRunState/settleRunState/
+            // hydrateRunStates/writeSessionFinalRate）。
+            runRepo: Services.get('runRepo'),
             sessions: rt.sessions,
             projects: rt.projects,
             messages: rt.messages,
-            // R14（service-rules）：abortRegistry/sessionKkv 两个 deps 随契约字段退役
-            // 撤除——在途判定/中止与末值速率落库改经 runRepo 行（core run 单元服务
-            // isRunActive/abortRun + session_run_state），待 chat 线新构造签名落定后
-            // 在此补 runRepo 取件。
             runAgentTurn: Services.get('agentRun').run,
             runStateService: createSessionRunStateService({conn: rt.conn}),
             notifications: Services.get('notifications'),

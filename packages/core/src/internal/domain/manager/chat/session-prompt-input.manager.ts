@@ -22,8 +22,7 @@ import { WorkplaceDisplayAssembler } from "@/internal/domain/manager/workplace/a
 import { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
 import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
-import type { PromptLlmInput, PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
+import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
@@ -34,14 +33,10 @@ import type { HydratorSkillServiceSlice } from "@/internal/domain/manager/chat/a
 import type { Interrupt } from "@/api/common/errors/outcome.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
+import type { SessionPromptInputBundle } from "@/api/model/chat/session-prompt-input-bundle.js";
 
-/** 会话提示词输入组装的产物（real prompt / token count 共用）。 */
-export interface SessionPromptInputBundle {
-    readonly definition: AgentDefinition;
-    readonly layout: AgentPromptLayout;
-    readonly ctx: PromptRenderContext;
-    readonly input: PromptLlmInput;
-}
+/** 会话提示词输入组装的产物（形状类型真源在 api/model/chat，此处按原路径再导出保既有 import 方）。 */
+export type { SessionPromptInputBundle };
 
 /** 组装管理器依赖（装配面注入：工厂从 conn/repo 组装，窄切片不引服务端口）。 */
 export interface SessionPromptInputManagerDeps {

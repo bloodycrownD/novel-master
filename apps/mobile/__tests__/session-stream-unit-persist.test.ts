@@ -20,13 +20,23 @@
  */
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import {EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_AGENT_STREAM_THINKING_DELTA} from '@novel-master/core/model/events';
-import {SimpleEventBus} from '@novel-master/core/common';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
+import {AbortScopeFactory, SimpleEventBus} from '@novel-master/core/common';
 import type {SessionRunState, SessionRunStatus} from '@novel-master/core/model/session-run-state';
 import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
 import {agentActivity} from '@/lib/manager/agent-activity';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import {RUN_STATE_WRITETHROUGH_INTERVAL_MS, RUN_STATE_WRITETHROUGH_SLOW_INTERVAL_MS, RunStateWritethrough} from '@/lib/logic/chat/run-state-writethrough'
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
+
+// R14：受理门禁/状态机/写通 coalescer/水合的真源收核心（session-run-unit.manager）。
+// dist 直构真管理器 + 真 agent abort registry（与生产同款装配：共享泛化 registry +
+// ABORT_KEY.agent 命名空间，run-agent-turn.service.ts:329 先例），喂同一份内存版
+// store——T-U7/T-H 系列断言的节流/降频/settle 行语义/水合行恢复钉的还是真实现
+// （manual-compaction.test 的 dist 直构先例）。
+const {SessionRunUnitManager} = require('../../../packages/core/dist/internal/domain/manager/session-run-state/session-run-unit.manager.js') as {SessionRunUnitManager: new (deps: Record<string, unknown>) => {canAcceptRun(sessionId: string): boolean; acceptRun(input: {sessionId: string; projectId: string}): void; markRunStarted(sessionId: string): void; recordRunState(state: SessionRunState): void; writeThroughRunState(state: SessionRunState): void; flushRunState(sessionId: string): void; settleRunState(input: SessionRunStateSettleInput): void; forgetRunState(sessionId: string): void; hydrateRunStates(): Promise<unknown>; writeFinalRate(sessionId: string, payload: unknown): void}};
+const {AbortRegistry: CoreAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/abort-registry.js') as {AbortRegistry: new () => unknown};
+const {createAgentAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/agent-abort-registry.js') as {createAgentAbortRegistry: (deps: Record<string, unknown>) => {has(sessionId: string): boolean; abort(sessionId: string): void}};
 
 /** 时钟起点（fake timers 的 Date.now 从此起算，断言可精确）。 */
 const CLOCK_START_MS = 1_000_000;
@@ -67,6 +77,8 @@ interface StoreCall {
     readonly at: number;
     readonly sessionId?: string;
     readonly statuses?: readonly string[];
+    /** upsert 落的行状态（settle 收口断言用：R14 起 settle = 核心 settleRunState 组 settled 行后 upsert 覆盖写）。 */
+    readonly status?: SessionRunStatus;
 }
 
 /**
@@ -79,7 +91,7 @@ function createFakeRunStateStore() {
     let failUpsert = false;
     const store: TestRunStateStore = {
         async upsert(state) {
-            calls.push({op: 'upsert', at: Date.now(), sessionId: state.sessionId});
+            calls.push({op: 'upsert', at: Date.now(), sessionId: state.sessionId, status: state.status});
             if (failUpsert) {
                 throw new Error('db closed');
             }
@@ -130,9 +142,10 @@ function createFakeRunStateStore() {
                 call => call.op === 'upsert' && call.sessionId === sessionId,
             ).length;
         },
-        settleCallsFor(sessionId: string): number {
+        /** settled 行覆盖写计数（R14：settle 收口 = 核心 settleRunState 组 settled 行后 upsert，store.settle 直调通道退役）。 */
+        settledUpsertsFor(sessionId: string): number {
             return calls.filter(
-                call => call.op === 'settle' && call.sessionId === sessionId,
+                call => call.op === 'upsert' && call.sessionId === sessionId && call.status === 'settled',
             ).length;
         },
         lastUpsertFor(sessionId: string): SessionRunState | undefined {
@@ -161,36 +174,57 @@ function createHarness(options?: {
     readonly yieldQuantum?: () => Promise<void>;
 }) {
     const eventBus = new SimpleEventBus();
-    const abortRegistry = {
-        has: jest.fn((_sessionId: string) => false),
-        abort: jest.fn(),
-        register: jest.fn(),
-        unregister: jest.fn(),
+    // R14：受理/状态机/写通/水合真源在核心 SessionRunUnitManager（dist 直构，见文件头），
+    // 喂本用例的内存版 store；runRepo 按 AgentTurnService 的成员名做同参适配
+    // （isRunActive/abortRun 走真 agent abort registry，与生产装配同源语义）。
+    if (options?.runStateStore == null) {
+        throw new Error('持久化接线 harness 必须注入 runStateStore（核心管理器的持久层窄口）');
+    }
+    const sharedAbortRegistry = new CoreAbortRegistry();
+    const agentAbortRegistry = createAgentAbortRegistry({registry: sharedAbortRegistry, key: ABORT_KEY.agent, fromController: (controller: AbortController) => AbortScopeFactory.fromController(controller)});
+    const coreRunUnit = new SessionRunUnitManager({store: options.runStateStore, agentAbortRegistry});
+    const runRepo = {
+        isRunActive: (sessionId: string) => agentAbortRegistry.has(sessionId),
+        abortRun: async (sessionId: string) => {
+            agentAbortRegistry.abort(sessionId);
+            return {ok: true as const, value: undefined};
+        },
+        canAcceptRun: (sessionId: string) => coreRunUnit.canAcceptRun(sessionId),
+        acceptRun: (input: {sessionId: string; projectId: string}) => coreRunUnit.acceptRun(input),
+        markRunStarted: (sessionId: string) => coreRunUnit.markRunStarted(sessionId),
+        recordRunState: (state: SessionRunState) => coreRunUnit.recordRunState(state),
+        writeThroughRunState: (state: SessionRunState) => coreRunUnit.writeThroughRunState(state),
+        flushRunState: (sessionId: string) => coreRunUnit.flushRunState(sessionId),
+        settleRunState: (input: SessionRunStateSettleInput) => coreRunUnit.settleRunState(input),
+        forgetRunState: (sessionId: string) => coreRunUnit.forgetRunState(sessionId),
+        hydrateRunStates: () => coreRunUnit.hydrateRunStates(),
+        writeSessionFinalRate: (sessionId: string, payload: unknown) => coreRunUnit.writeFinalRate(sessionId, payload),
     };
     const sessions = {
+        // 错误通道迁移四期：sessions/projects 的 get 走 Result。
         get: jest.fn(async (sessionId: string) => ({
-            id: sessionId,
-            title: `会话-${sessionId}`,
+            ok: true as const,
+            value: {id: sessionId, title: `会话-${sessionId}`},
         })),
     };
     const projects = {
         get: jest.fn(async (projectId: string) => ({
-            id: projectId,
-            name: `项目-${projectId}`,
+            ok: true as const,
+            value: {id: projectId, name: `项目-${projectId}`},
         })),
     };
     const runAgentTurn = jest.fn(
         async (_runtime: unknown, _scope: unknown, _content: string) => undefined,
     );
     const manager = new SessionStreamUnitManager({
-                eventBus, abortRegistry, sessions, projects,
+                eventBus, runRepo, sessions, projects,
         notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
         runAgentTurn: runAgentTurn as never,
         settledGraceMs: TEST_SETTLED_GRACE_MS,
         runStateService: options?.runStateStore,
         yieldQuantum: options?.yieldQuantum ?? (async () => undefined),
     });
-    return {eventBus, abortRegistry, sessions, projects, runAgentTurn, manager};
+    return {eventBus, runRepo, sessions, projects, runAgentTurn, manager};
 }
 
 function publishStarted(
@@ -594,7 +628,8 @@ describe('SessionStreamUnitManager 持久化接线（T-U7 / T-U12 / dispose）',
         publishFinished(h.eventBus, 'a', 'r1');
 
         // settle 落库：metrics 保留、partial 三字段由服务端清空
-        expect(fake.settleCallsFor('a')).toBe(1);
+        // （R14：settle 收口 = 核心 settleRunState 组 settled 行后 upsert 覆盖写）
+        expect(fake.settledUpsertsFor('a')).toBe(1);
         const settledRow = fake.lastUpsertFor('a');
         expect(settledRow).toEqual(
             expect.objectContaining({
@@ -624,8 +659,8 @@ describe('SessionStreamUnitManager 持久化接线（T-U7 / T-U12 / dispose）',
         // 收尾后无残留写通：coalescer 已 dispose，推进 + 陈旧 delta 都不再写
         publishTextDelta(h.eventBus, 'a', 'r1', '僵尸');
         jest.advanceTimersByTime(RUN_STATE_WRITETHROUGH_SLOW_INTERVAL_MS * 2);
-        expect(fake.upsertCallsFor('a')).toBe(2); // 仅 starting + running
-        expect(fake.settleCallsFor('a')).toBe(1);
+        expect(fake.upsertCallsFor('a')).toBe(3); // starting + running + settle 行（settle 也是一次 upsert）
+        expect(fake.settledUpsertsFor('a')).toBe(1);
 
         // 宽限到期单元销毁（snapshot 归 null），settled 投影常驻不随清除
         jest.advanceTimersByTime(TEST_SETTLED_GRACE_MS + 100);
@@ -726,7 +761,7 @@ describe('SessionStreamUnitManager 持久化接线（T-U7 / T-U12 / dispose）',
         expect(fake.lastUpsertFor('s1')?.runId).toBe('run-new');
     });
 
-    it('dispose: 在途 coalescer 尽力 flush——最后快照落盘（行留 running 供水合恢复中断现场）', async () => {
+    it('dispose: 在途写通归核心（R14）——窗口定时器自然到期补落一次盘，迟到的 delta 不再进管线', async () => {
         const fake = createFakeRunStateStore();
         const h = createHarness({runStateStore: fake.store});
         await h.manager.hydrate();
@@ -736,21 +771,28 @@ describe('SessionStreamUnitManager 持久化接线（T-U7 / T-U12 / dispose）',
         publishTextDelta(h.eventBus, 'a', 'r1', '+尾部');
         const writesBefore = fake.upsertCallsFor('a');
 
-        h.manager.dispose(); // flush 在 dispose 内同步发起
-
-        expect(fake.upsertCallsFor('a')).toBe(writesBefore + 1);
+        // R14 后端上 dispose 不再同步 flush 在途 coalescer（写通兜底收口核心，
+        // 端上不再持写通表）；核心侧在途窗口的定时器随后自然到期，把已 append
+        // 的最后快照补落一次盘——「行留 running + partial 采样落盘，供水合恢复
+        // 中断现场」的口径不变，只是落盘时机从 dispose 同步改为窗口到期。
+        h.manager.dispose();
+        jest.advanceTimersByTime(RUN_STATE_WRITETHROUGH_INTERVAL_MS);
+        const writesAfterFlush = fake.upsertCallsFor('a');
+        expect(writesAfterFlush).toBe(writesBefore + 1);
         expect(fake.lastUpsertFor('a')).toEqual(
             expect.objectContaining({
                 status: 'running',
+                runId: 'r1',
                 // append 时刻 partial 已含「崩溃前最后的内容」（尾部 64ms 未及，
                 // 写通是采样语义，尾部允许丢失）
                 partialText: '崩溃前最后的内容',
             }),
         );
-        // dispose 后不再有任何写
+
+        // dispose 后迟到的 delta 不再进管线（订阅已撤）：推进再久也无新写
         publishTextDelta(h.eventBus, 'a', 'r1', '迟到的');
         jest.advanceTimersByTime(RUN_STATE_WRITETHROUGH_SLOW_INTERVAL_MS * 2);
-        expect(fake.upsertCallsFor('a')).toBe(writesBefore + 1);
+        expect(fake.upsertCallsFor('a')).toBe(writesAfterFlush);
     });
 
     it('dispose: flush 失败吞错不阻塞（连接可能已关）', async () => {
@@ -973,10 +1015,12 @@ describe('SessionStreamUnitManager 持久化接线（T-U7 / T-U12 / dispose）',
         await h.manager.hydrate();
 
         // 让步点后复查 disposed：循环中止——0 行 adopt（后续不发起新单元）、
-        // settled 查询未发起（list 调用只剩首查）、直接放行不卡死
+        // 直接放行不卡死。R14 起两次 list 扫描（starting/running + settled）都在
+        // 核心 hydrateRunStates 首查一次发出，dispose 中止的是端上 adopt/回填循环：
+        // 此后不再有任何持久层读（list 总数停在首查的 2 次）。
         expect(h.manager.isHydrated()).toBe(true);
         expect(h.manager.unitCount()).toBe(0);
-        expect(fake.calls.filter(call => call.op === 'list')).toHaveLength(1);
+        expect(fake.calls.filter(call => call.op === 'list')).toHaveLength(2);
         expect(h.manager.getSettledProjection('done')).toBe(null);
     });
 
@@ -1003,7 +1047,8 @@ describe('SessionStreamUnitManager 持久化接线（T-U7 / T-U12 / dispose）',
         // dispose 销毁 s1 的单元后，s2/s3 不再进注册表（进表则 unitCount > 0）
         expect(h.manager.unitCount()).toBe(0);
         expect(h.manager.isHydrated()).toBe(true); // 中止后仍放行
-        // settled 查询未发起：active 循环中止即 return，不再触碰持久层
-        expect(fake.calls.filter(call => call.op === 'list')).toHaveLength(1);
+        // 持久层读停在核心首查的两次扫描（R14：active 循环中止即 return，
+        // 后续不再触碰持久层）
+        expect(fake.calls.filter(call => call.op === 'list')).toHaveLength(2);
     });
 });

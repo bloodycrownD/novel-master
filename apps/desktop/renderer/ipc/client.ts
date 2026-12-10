@@ -196,6 +196,7 @@ export const {
     ipcSearchDeleteCustomEngine,
     ipcSearchUpdatePresetOverride,
     ipcSearchResetPresetOverride,
+    ipcSearchParseCurlImport,
     ipcMcpListServers,
     ipcMcpSaveServer,
     ipcMcpDeleteServer,

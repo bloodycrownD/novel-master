@@ -45,7 +45,11 @@ jest.mock('@/lib/app-toast', () => ({
     AppToast: {show: jest.fn()},
 }));
 jest.mock('@/lib/service/mcp/impl/mcp.service', () => ({
-    createMcpService: jest.fn(() => ({oauth: {listen: jest.fn(() => () => undefined)}})),
+    // 工厂改类（service-rules §五）：registry 行 `new McpServiceImpl(...)`，替身按类给，
+    // oauth.listen 行为不读（deep link 平台段），返回退订函数即可。
+    McpServiceImpl: class {
+        oauth = {listen: jest.fn(() => () => undefined)};
+    },
 }));
 jest.mock('@/lib/repository/ui-pref/impl/ui-pref.repository', () => ({
     UiPrefRepository: {
@@ -106,6 +110,18 @@ const mockRuntime = {
     conn: {},
     kkv: {},
     state,
+    // chatMessages 行（桥注入 effect 经 Services.get('chatMessages').streamUnits()）构造期
+    // pick 的 runtime 条目（R14/R21 后行 deps 清单）：compactionRepo→compactionRun、
+    // mcpConfigRepo→mcpConfig——本测试不读其行为，全给最小 stub。
+    messages: {},
+    compactionRun: {},
+    // chatConfig 行（桥注入的 isNotificationEnabled）pick preferences / compactionConditionsRepo
+    // （→ compactionConditions 条目）：行为不读，最小 stub。
+    preferences: {},
+    compactionConditions: {},
+    // R13 装配缝（registry mcpConfigRepo 行读 configService；app-entry 清理链读
+    // configService.closeAll）：最小 stub，行为不读。
+    mcpConfig: {configService: {closeAll: jest.fn(async () => undefined)}, connectionManager: {closeAll: jest.fn(async () => undefined)}},
     projects: {
         list: jest.fn(async () => [{id: 'p1', name: 'P1', createdAtMs: 1, updatedAtMs: 1}]),
     },

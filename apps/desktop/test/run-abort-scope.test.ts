@@ -1,11 +1,16 @@
 /**
- * 取消链路 doWork 层测试（signal-abort-scope T-S15 的「入口前已 abort」形态）：
- * 直传已 abort 的 scope，六类 handler 的 doWork 必须返回 `Outcome.cancelled`，
- * **不去碰**服务层副作用（对话框 / 备份 / VACUUM / 云同步 / 压缩）。
+ * 取消链路入口检查点测试（T-S15 的「入口前已 abort」形态，编排下沉核心后的锁点）：
+ * 六类长任务编排（备份导出 / 导入、数据清理、cloud-sync pull/push、手动压缩）的
+ * scope 创建、`ABORT_KEY.*` 登记与入口检查点在 R10/R12/R21 后全部住核心服务成员
+ * （`cancel` 数据参数承载差异），desktop 测试改锁「核心编排的入口检查点仍然生效」：
+ * - maintenance / compaction：`cancel.signal` 注入已 abort 的裸 signal——core
+ *   buildScope 的 reconcile 通道立即 user-stop 中断，入口检查点（登记之后、
+ *   副作用之前）当轮命中返回 `cancelled{reason:"user-stop"}`；
+ * - cloud-sync：caller checkpoint（desktop 壳 pull/push 的 options.checkpoint）
+ *   在核心 flow 的入口检查点（登记之后、进入协调器之前）被合并消费。
  *
- * 这组用例避开「registry 未注册 key → abort 静默 no-op」这条不产生信号的路径：
- * `nm:run/abort` 在任务登记前到达时本就无事可做，T-S15 要求的「入口前已 abort」
- * 必须在 doWork 层构造。
+ * 断言目标与迁移前逐字同义：已 abort ⇒ 不进入副作用（不拷贝 / 不 VACUUM / 不
+ * 进同步与换库窗口 / 不 hide），取消终态如实返回。
  *
  * 不可中断窗口的例外（backup import / db-maintenance / cloud-sync 尾段）不在这里
  * 断言 IPC_ABORTED——它们按自然终态 settle，见 spec T-S15 例外条款。
@@ -13,26 +18,24 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { ABORT_KEY, type AbortScope } from "@novel-master/core/model/abort";
-import { AbortScopeFactory } from "@novel-master/core/common";
-import { Backup } from "../src/main/ipc/handlers/backup.js";
-import { CloudSync } from "../src/main/ipc/handlers/cloud-sync.js";
-import { CompactionIpc } from "../src/main/ipc/handlers/compaction.js";
-import { DbMaintenance } from "../src/main/ipc/handlers/db-maintenance.js";
-import { DbMaintenanceService } from "../src/main/services/db-maintenance.service.js";
+import { AppError, type Interrupt } from "@novel-master/core/common";
+import { MaintenanceService } from "@novel-master/core/service/maintenance";
+import { CloudSyncService } from "../src/main/services/cloud-sync.service.js";
+import { DbBackupService } from "../src/main/services/db-backup.service.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import type { DesktopNovelMasterRuntime } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { setupDesktopDbTestEnv, teardownDesktopDbTestEnv } from "./desktop-db-test-env.js";
 
-function abortedScope(): AbortScope {
-    const scope = AbortScopeFactory.create();
-    scope.abort("user-stop");
-    return scope;
-}
-
 const CANCELLED = { kind: "cancelled", reason: "user-stop" } as const;
 
-describe("六类长任务 doWork 的入口检查点（T-S15）", () => {
+/** 入口前已 abort 的裸信号：core buildScope reconcile 立即 user-stop（入口检查点当轮命中）。 */
+function preAbortedSignal(): AbortSignal {
+    const controller = new AbortController();
+    controller.abort();
+    return controller.signal;
+}
+
+describe("六类长任务的入口检查点（T-S15）", () => {
     let tempDir: string;
     let rt: DesktopNovelMasterRuntime;
 
@@ -41,38 +44,70 @@ describe("六类长任务 doWork 的入口检查点（T-S15）", () => {
         const built = await DesktopRuntimeSingleton.get();
         if (!built.ok) throw built.error;
         rt = built.value;
+        // cloud-sync 入口检查点在「已配置」预检之后（flow.pull 先读 config）：
+        // 与 cloud-sync-pull-accounting 同款注入配置，让 pull/push 能走到入口检查点。
+        const saved = await CloudSyncService.get();
+        if (!saved.ok) throw saved.error;
+        const configured = await saved.value.setConfig({
+            endpoint: "https://s3.example.com",
+            bucket: "test-bucket",
+            region: "",
+            pathPrefix: "novel-master/sync/",
+            accessKeyId: "test-ak",
+            secretAccessKey: "test-sk",
+            forcePathStyle: true,
+            deviceLabel: "测试设备",
+        });
+        assert.equal(configured.ok, true);
     });
 
     after(async () => {
         await teardownDesktopDbTestEnv(tempDir);
     });
 
-    it("backup export / import：已 abort 时不进入拷贝", async () => {
-        // export 的 scope 在保存对话框 resolve 后才创建；doWork 层因此只覆盖
-        // 「对话框已选路径、copy 前已 abort」这一段，目标路径不会被写入。
-        assert.deepEqual(await Backup.export(rt, join(tempDir, "abort-export.db"), abortedScope()), CANCELLED);
-        assert.deepEqual(await Backup.import(abortedScope()), CANCELLED);
+    it("backup export：已 abort 时不进入拷贝", async () => {
+        // export 的 scope 住核心编排（cancel 数据参数承载）；入口检查点在 copyFile
+        // 之前，目标路径不会被写入。
+        assert.deepEqual(await DbBackupService.exportToPath(rt, join(tempDir, "abort-export.db"), { cancel: { signal: preAbortedSignal() } }), CANCELLED);
+    });
+
+    it("backup import：已 abort 时不进入替换事务", async () => {
+        // 导入壳是 Result 通道（取消不是错误，只能以 AbortError 上行——db-backup
+        // outcomeToImportResult 的取消映射）；入口检查点先于 close/替换/restore，
+        // 库文件不被触碰。
+        await assert.rejects(
+            () => DbBackupService.importFromPath(join(tempDir, "abort-import.db"), { cancel: { signal: preAbortedSignal() } }),
+            (error: unknown) => error instanceof Error && error.name === "AbortError",
+        );
     });
 
     it("db-maintenance：已 abort 时不进入 VACUUM 链路", async () => {
-        assert.deepEqual(await DbMaintenanceService.run({ checkpoint: () => abortedScope().checkpoint() }), CANCELLED);
+        assert.deepEqual(await MaintenanceService.runMaintenance(rt.conn, { cancel: { signal: preAbortedSignal() } }), CANCELLED);
     });
 
     it("db-maintenance：正常路径结束后释放 registry 登记", async () => {
-        const key = ABORT_KEY.dbMaintenance("m1");
-        const result = await DbMaintenance.handle({ runId: "m1" });
-        assert.equal(result.ok, true, result.ok ? "" : result.error.message);
-        assert.equal(rt.abortRegistry.has(key), false);
+        // 登记表核心自持（R11 后 desktop 不再持有 abortRegistry），释放语义改经
+        // 独占 claim 观测：首跑（覆盖式登记）正常完成 ⇒ finally 反注册 ⇒ 同 key
+        // 的 exclusive claim 第二跑能拿到（若未释放，tryRegister 撞键返回 conflict）。
+        const first = await MaintenanceService.runMaintenance(rt.conn, { runId: "m1", cancel: {} });
+        assert.equal(first.kind, "completed");
+        const second = await MaintenanceService.runMaintenance(rt.conn, { runId: "m1", cancel: { exclusive: true, conflictError: new AppError("CLI_INVALID_ARGUMENT", { detail: "上轮登记未释放" }) } });
+        assert.equal(second.kind, "completed", "首跑完成后独占 claim 不得撞键（登记必须已反注册）");
     });
 
     it("cloud-sync pull / push：已 abort 时不进入同步与换库窗口", async () => {
-        assert.deepEqual(await CloudSync.doPull(abortedScope()), CANCELLED);
-        assert.deepEqual(await CloudSync.doPush(undefined, abortedScope()), CANCELLED);
+        const serviceR = await CloudSyncService.get();
+        if (!serviceR.ok) throw serviceR.error;
+        // caller checkpoint（壳 options.checkpoint）在核心 flow 的入口检查点被合并
+        // 消费：命中即 AbortError 沿异常通道原样上抛（handler 边界映射 IPC_ABORTED）。
+        const stopped: Interrupt = { kind: "cancelled", reason: "user-stop" };
+        const isAbortLike = (error: unknown): boolean => error instanceof Error && error.name === "AbortError";
+        await assert.rejects(() => serviceR.value.pull({ checkpoint: () => stopped }), isAbortLike);
+        await assert.rejects(() => serviceR.value.push({ checkpoint: () => stopped }), isAbortLike);
     });
 
     it("compaction：已 abort 时不进入 hide / KKV 清理", async () => {
-        const outcome = await CompactionIpc.manual(rt, { projectId: "project-1", sessionId: "session-1" }, abortedScope());
+        const outcome = await rt.compactionRun.runManualCompaction({ projectId: "project-1", sessionId: "session-1", cancel: { signal: preAbortedSignal() } });
         assert.deepEqual(outcome, CANCELLED);
     });
 });
-

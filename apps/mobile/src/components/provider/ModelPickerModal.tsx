@@ -50,7 +50,8 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
         // 在核心 modelPickerRows 单点做（spec §二 R19，两端共用）；弹层只读 selectedId 高亮。
         const picker = await Services.get('providers').providerModels.modelPickerRows({selectedId});
         if (!picker.ok) return Result.err(picker.error);
-        return Result.ok({rows: picker.value.rows, selectedId});
+        // 核心 rows 是 readonly（ModelPickerRows），弹窗骨架 rows 是可变 T[]：展开拷贝（OptionPickerDialog 同款口径）。
+        return Result.ok({rows: [...picker.value.rows], selectedId});
     }, [sessionId]);
 
     const select = useCallback(

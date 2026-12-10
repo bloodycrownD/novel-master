@@ -45,9 +45,17 @@ export interface McpRuntimeSeams {
 
 export const createMcpRuntime = (deps: McpRuntimeDeps): McpRuntimeSeams => {
     const configStore = McpConfigStoreFactory.create({ kkv: deps.kkv, secretStore: deps.secretStore });
-    // 连接管理器在服务之后装配，作废回调经间接层回填（配置保存链里先有服务）。
+    // 连接管理器在服务之后装配（依赖服务的镜像读口），作废回调与连接通道都经
+    // 间接层回填（配置保存链里先有服务）。
     let invalidate: (serverId: string) => void = () => undefined;
-    const configService = new DefaultMcpConfigService({ configStore, secretStore: deps.secretStore, invalidate: (serverId) => invalidate(serverId) });
+    let connectionManager: McpConnectionManager;
+    const configService = new DefaultMcpConfigService({
+        configStore,
+        secretStore: deps.secretStore,
+        invalidate: (serverId) => invalidate(serverId),
+        // nm-style: keep-public — 惰性连接通道：连接管理器在服务之后装配（依赖服务的镜像读口），真实消费是服务内连接面五成员的 this.deps.connection()，按名计数看不到类内引用。
+        connection: () => connectionManager,
+    });
 
     // nm-style: keep-local — 按各 server 的 timeoutMs 选建请求函数并 memo 复用（超时归一后缓存键有限）；mobile 切片管线原样并入。
     const requestFnCache = new Map<number, McpRequestFn>();
@@ -58,12 +66,12 @@ export const createMcpRuntime = (deps: McpRuntimeDeps): McpRuntimeSeams => {
         return cached(req);
     };
 
-    const connectionManager = McpConnectionManagerFactory.create({
+    connectionManager = McpConnectionManagerFactory.create({
         listServers: () => configService.listServersSync(),
         requestFn,
         // SKSP get 的失败（infra 异常）由连接管理器按「无 token」兜底（服务器 401 会归 auth）。
         bearerToken: deps.secretStore.get.bind(deps.secretStore),
-        disabledTools: (serverId) => configService.disabledToolsSync(serverId),
+        disabledTools: configService.disabledToolsSync.bind(configService),
     });
     invalidate = (serverId) => connectionManager.invalidate(serverId);
     const oauth = McpOAuthFactory.create({ listServers: () => configService.listServersSync(), secretStore: deps.secretStore });

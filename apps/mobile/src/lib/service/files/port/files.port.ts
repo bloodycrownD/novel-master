@@ -9,7 +9,7 @@ import {type AppError, type Result} from '@novel-master/core/common';
 import type {VfsListEntry} from '@novel-master/core/model/vfs';
 import type {SessionRuntimeService} from '@novel-master/core/service/chat';
 import type {VfsReadResult, VfsService} from '@novel-master/core/service/vfs';
-import type {WorkplaceService} from '@novel-master/core/service/workplace';
+import type {DefaultWorkplaceService} from '@novel-master/core/service/workplace';
 import type {SetDirRuleInput, SetFileRuleInput, WorkplaceDirEntry, WorkplaceDirRule, WorkplaceListRow, WorkplaceRuleView} from '@novel-master/core/model/workplace';
 import type {PickedImportBytes, VfsIoPort} from '@/lib/repository/vfs-io/port/vfs-io.port';
 import type {UserVfsTurnRepo} from '@/lib/repository/vfs/port/user-vfs-turn.port';
@@ -20,7 +20,7 @@ export interface FilesServiceDeps {
     /** 会话单树 VFS 工厂：sessionVfs 每次调用现建实例（镜像 runtime.vfs()）。 */
     readonly vfs: () => VfsService;
     /** 工作区服务工厂：openWorkplace(rootPath) 现建（镜像 runtime.workplace）。 */
-    readonly workplace: (rootPath: string) => WorkplaceService;
+    readonly workplace: (rootPath: string) => DefaultWorkplaceService;
     /** 会话运行时服务：模板同步两口同参委托。 */
     readonly sessions: SessionRuntimeService;
     /** 会话写入通道编排（vfs 域端口，跨域类型经根枢纽取）：sessionSaveFile 同参透传。 */

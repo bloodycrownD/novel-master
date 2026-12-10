@@ -123,7 +123,10 @@ describe("agent-registry createBlank 起名去重（allocate 契约随 R1 收核
         const rt = rtR.value;
         const seedA = await rt.agentRegistry.upsert("seed-a", { name: "  agent1  ", prompts: { persist: [], dynamic: [] } });
         if (!seedA.ok) throw seedA.error;
-        const seedB = await rt.agentRegistry.upsert("seed-b", { name: "   ", prompts: { persist: [], dynamic: [] } });
+        // 纯空白名会被写入门以 name_required 拒绝（写侧与读侧共同契约，迭代前后
+        // 一致）——「空白名不占位」要的存量走既有 invalid 用例同款直写 YAML 造出
+        // （读侧 schema 只约束 min(1)，空白字符串 decode 后仍 valid）。
+        const seedB = await rt.vfs().write("/meta/agents/seed-b.yaml", 'schemaVersion: 1\nname: "   "\nprompts:\n  blocks: {}\n');
         if (!seedB.ok) throw seedB.error;
         await DesktopRuntimeSingleton.resetForTest();
 
@@ -144,14 +147,20 @@ describe("agent-registry createBlank 起名去重（allocate 契约随 R1 收核
         if (!gotFirst.ok) {
             return;
         }
-        assert.equal(gotFirst.data.value.name, "agent2");
+        assert.equal(gotFirst.data.status, "valid");
+        if (gotFirst.data.status === "valid") {
+            assert.equal(gotFirst.data.value.name, "agent2");
+        }
 
         const gotSecond = await AgentRegistry.get({ agentId: second.data.agentId });
         assert.equal(gotSecond.ok, true);
         if (!gotSecond.ok) {
             return;
         }
-        assert.equal(gotSecond.data.value.name, "agent3");
+        assert.equal(gotSecond.data.status, "valid");
+        if (gotSecond.data.status === "valid") {
+            assert.equal(gotSecond.data.value.name, "agent3");
+        }
     });
 });
 
@@ -404,7 +413,11 @@ tools:
         assert.match(yaml, /mcp/);
         // 编解码单源在 core（§一表 1 收编）：导出物必须能被真实 decode 还原
         // tools.allow——经 importYaml 端点（core decode 路径）回灌验证。
-        await stageImportFile("yaml-mcp-src.export.yaml", yaml);
+        // 写入门的撞名校验（同层口径）随 R1 落地：导入为新 agentId 前先把展示名
+        // 改成新身份的名字（decode 还原能力不受影响——tools 段逐字保留）。
+        const renamedYaml = yaml.replace(/^name: yaml-mcp-src$/m, "name: yaml-mcp-roundtrip");
+        assert.notEqual(renamedYaml, yaml, "导出 YAML 应含 name 行（改名替换必须命中）");
+        await stageImportFile("yaml-mcp-src.export.yaml", renamedYaml);
         const roundtripped = await AgentRegistry.importYaml({ agentId: "yaml-mcp-roundtrip" });
         if (!roundtripped.ok) {
             assert.fail(`importYaml failed: ${JSON.stringify(roundtripped.error)}`);

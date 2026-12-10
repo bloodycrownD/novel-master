@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  Result  } from "../../src/api/common/errors/either.js";
-import {  PreviewThinkingContext  } from "../../src/api/service/prompt/impl/resolve-preview-thinking-context.service.js";
+// 编排体已随方向守卫修整迁 manager/chat/prompt-preview.manager（component 不向上引
+// manager/repo）；被测集合同名迁址，用例与断言零改动。
+import {  PreviewThinkingContext  } from "../../src/internal/domain/manager/chat/prompt-preview.manager.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import type { LlmProvider } from "@/api/model/provider/provider.js";

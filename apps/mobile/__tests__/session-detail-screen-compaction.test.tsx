@@ -3,24 +3,22 @@
  *
  * 详情页压缩入口此前只有「确认开始压缩」，压缩跑起来后没有取消入口；八期在
  * runManualCompaction 接了 scope / ABORT_KEY.compaction 后，本套件钉住：
- * - 压缩在途时压缩卡片就地换成「取消压缩」入口，点击经 abortRegistry 派发到
- *   已注册的 scope；
- * - AbortError 被调用方收掉（不产生 unhandled rejection），只留「已取消压缩」
- *   提示、不弹错误 toast，在途状态复位（卡片回到常态）；
+ * - 压缩在途时压缩卡片就地换成「取消压缩」入口，点击经核心取消成员
+ *   cancelManualCompaction 派发（R21/R14：ABORT_KEY.compaction 登记与 abort
+ *   派发随编排收进核心，登记表两端不再持有——scope 配对由核心内部保证）；
+ * - 取消 Outcome（cancelled）被调用方收掉（不产生 unhandled rejection），只留
+ *   「已取消压缩」提示、不弹错误 toast，在途状态复位（卡片回到常态）；
  * - 成功语义不变（「已压缩」+ session-transcript-changed 广播）。
  *
  * unhandled rejection 的检测口径：本仓 Jest 环境下 vm 内 promise 不触发
  * process 级 `unhandledRejection` 监听（已用探针验证），但 Jest 自己会把
- * 未处理的 rejection 直接判该用例失败。因此断言方式为「取消出口的 catch
- * 分支确实执行」（只有 rejection 被同步接住才会走到「已取消压缩」提示），
- * 变异验证：把调用侧的 .catch 去掉后本条用例立即变红。
+ * 未处理的 rejection 直接判该用例失败。因此断言方式为「取消出口的收场分支
+ * 确实执行」（只有 cancelled Outcome 被同步接住才会走到「已取消压缩」提示），
+ * 变异验证：把调用侧的收场分支去掉后本条用例立即变红。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-
-import {ABORT_KEY} from '@novel-master/core/model/abort';
-import {AbortRegistryFactory} from '@novel-master/core/factory';
 
 const mockSessionsGet = jest.fn(async () => ({
     ok: true as const,
@@ -36,22 +34,15 @@ const mockStateSetCurrentAgentId = jest.fn(async () => undefined);
 const mockEffectiveSkills = jest.fn(async () => []);
 const mockLoadChatAgentMeta = jest.fn();
 const mockShowToast = jest.fn();
-const mockGetHideStartDepth = jest.fn();
-const mockRunCompaction = jest.fn();
-
-// 压缩本体导出面重组：core 的 Compaction.run 改名 DefaultCompactionRunService.runCompaction
-// （api/service/compaction-conditions），替身随新形态，spy 面不变。
-jest.mock('@novel-master/core/service/compaction-conditions', () => ({
-    DefaultCompactionRunService: {runCompaction: (...args: unknown[]) => mockRunCompaction(...args)},
-}));
+// core 压缩执行服务的桩（R21：runManualCompaction/cancelManualCompaction 成员；
+// 深度读取与 runCompaction 编排收进核心，壳侧经这一组桩驱动在途/取消/成功三态）。
+const mockRunManualCompaction = jest.fn();
+const mockCancelManualCompaction = jest.fn();
+// beforeEach 默认挂起的在途压缩收口（用例按需放行 Outcome；null = 尚无在途轮）。
+let releaseRun: ((outcome: {kind: 'completed'; value: {ok: boolean}} | {kind: 'cancelled'}) => void) | null = null;
 
 const mockRuntime = {
-    // 真实注册表：断言取消确实派发到 runManualCompaction 注册的 scope。
-    abortRegistry: AbortRegistryFactory.create(),
-    compactionConditionEvaluator: {getHideStartDepth: (...args: unknown[]) => mockGetHideStartDepth(...args)},
-    sessionKkv: {get: jest.fn(), set: jest.fn(), delete: jest.fn()},
     messages: {listBySession: jest.fn()},
-    messageTranscriptEffects: {},
     sessions: {
         get: mockSessionsGet,
         rename: mockSessionsRename,
@@ -133,23 +124,24 @@ jest.mock('@/lib/service/registry', () => ({
 }));
 
 import {fakeServices} from '../test-utils/fake-services';
-import {createMessagesService} from '@/lib/service/chat/impl/messages.service';
+import {MessagesService} from '@/lib/service/chat/impl/messages.service';
 import {ManualCompactionService} from '@/lib/service/chat/impl/manual-compaction.service';
 
 // agentActivity 槽同语义返回 false（旧 services holder mock 的 isActive 替身）。
 fakeServices('agentActivity', {isActive: () => false, subscribe: () => () => undefined});
-// sessionStreamUnitManager 槽：详情页压缩入口按「本会话是否有进行中的 run」拦截（hasActiveRun）。
+// chatSessions 槽：详情页压缩入口按「本会话是否有进行中的 run」拦截（hasActiveRun）。
 const mockHasActiveRun = jest.fn((_sessionId: string) => false);
-fakeServices('sessionStreamUnitManager', {hasActiveRun: mockHasActiveRun});
+fakeServices('chatSessions', {hasActiveRun: mockHasActiveRun});
 // chatSessionsApi 槽：load() 首屏读 get / loadAgentMeta（同一组 jest.fn）。
 fakeServices('chatSessionsApi', {get: mockSessionsGet, rename: mockSessionsRename, loadAgentMeta: mockLoadChatAgentMeta});
-// chatMessages 槽：真 createMessagesService + 真 createManualCompaction 编排
-// （字面量假 deps，abortRegistry 是真实注册表）——压缩注册/取消链的断言面不变。
-fakeServices('chatMessages', createMessagesService({
+// chatMessages 槽：真 MessagesService + 真 ManualCompactionService 壳，core 压缩
+// 执行服务收一组模块级桩（R21 编排单源后壳侧唯一驱动缝）——取消/成功断言面
+// 打在 cancelManualCompaction 派发与 cancelled Outcome 收场上。
+fakeServices('chatMessages', new MessagesService({
     messages: mockRuntime.messages,
-    abortRegistry: mockRuntime.abortRegistry,
-    manualCompaction: new ManualCompactionService({compactionRepo: {runManualCompaction: async () => ({kind: 'completed', value: {ok: true}}), cancelManualCompaction: () => undefined}} as never),
-    coreMcp: {connectionManager: {connectUnconnected: async () => undefined}},
+    compactionRepo: {runManualCompaction: mockRunManualCompaction, cancelManualCompaction: mockCancelManualCompaction},
+    manualCompaction: new ManualCompactionService({compactionRepo: {runManualCompaction: mockRunManualCompaction, cancelManualCompaction: mockCancelManualCompaction}} as never),
+    mcpConfigRepo: {connectionManager: {connectUnconnected: async () => undefined}},
     sessionStreamUnitManager: {},
 } as never));
 
@@ -231,8 +223,11 @@ describe('SessionDetailScreen 手动压缩取消入口（T-S14）', () => {
         mockAppConfirm.mockResolvedValue('confirm');
         mockSessionsGet.mockResolvedValue({ok: true, value: {id: 's1', title: '我的会话'}});
         mockLoadChatAgentMeta.mockResolvedValue({ok: true, value: meta()});
-        mockGetHideStartDepth.mockResolvedValue({ok: true, value: 3});
-        mockRunCompaction.mockResolvedValue({ok: true});
+        // 默认挂起：压缩在真实链路是长任务（确认后进入在途），用例各自放行收场节奏。
+        releaseRun = null;
+        mockRunManualCompaction.mockImplementation(() => new Promise(resolve => {
+            releaseRun = resolve as never;
+        }));
     });
 
     afterEach(() => {
@@ -269,13 +264,18 @@ describe('SessionDetailScreen 手动压缩取消入口（T-S14）', () => {
         expect(mockAppConfirm).toHaveBeenCalledTimes(1);
     });
 
-    it('T-S14-4：压缩在途卡片就地换成取消入口，取消经 registry 派发、无 unhandled rejection 且状态复位', async () => {
-        const depth = deferred<{ok: true; value: number}>();
-        mockGetHideStartDepth.mockReturnValue(depth.promise);
-        const abortSpy = jest.spyOn(mockRuntime.abortRegistry, 'abort');
-        // scope 实例经 register spy 捕获：registry 无公开 get 读口（测试不算消费者，
-        // 不为断言在生产类上加假公开），捕获参数与 get(key) 观察到的是同一实例。
-        const registerSpy = jest.spyOn(mockRuntime.abortRegistry, 'register');
+    it('T-S14-4：压缩在途卡片就地换成取消入口，取消经核心取消成员派发、无 unhandled rejection 且状态复位', async () => {
+        // R21/R14 取消编排进核心：ABORT_KEY.compaction 登记与 abort 派发的 scope
+        // 配对由 core runManualCompaction ↔ cancelManualCompaction 内部保证。
+        // 壳侧牙齿：取消入口点击 → cancelManualCompaction(sessionId) 派发 →
+        // 编排以 cancelled Outcome 收场 → 取消尾巴只吐「已取消压缩」并复位。
+        const inFlight = deferred<{kind: 'cancelled'}>();
+        mockRunManualCompaction.mockReturnValue(inFlight.promise);
+        mockCancelManualCompaction.mockImplementation(() => {
+            // 核心取消成员命中登记 scope → 编排以 cancelled Outcome 收场
+            // （复刻真链路：abort 派发 → 检查点 AbortError → 编排翻 cancelled）。
+            inFlight.resolve({kind: 'cancelled'});
+        });
 
         let tree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
@@ -288,6 +288,7 @@ describe('SessionDetailScreen 手动压缩取消入口（T-S14）', () => {
             tree.root.findByProps({testID: 'compact-row'}).props.onPress();
             await flushPromises();
         });
+        expect(mockRunManualCompaction).toHaveBeenCalledWith({projectId: 'p1', sessionId: 's1'});
 
         // 在途：常态卡片收起，同一位置换成取消入口。
         // （RN mock 里 Pressable 与它渲染出的宿主 View 都带 testID，命中数 > 0 即可。）
@@ -298,36 +299,30 @@ describe('SessionDetailScreen 手动压缩取消入口（T-S14）', () => {
         const jsonInFlight = JSON.stringify(tree.toJSON());
         expect(jsonInFlight).toContain('正在压缩…');
         expect(jsonInFlight).toContain('取消');
-        const scope = registerSpy.mock.calls.find(([key]) => key === ABORT_KEY.compaction('s1'))?.[1];
-        expect(scope).toBeDefined();
-        expect(mockRunCompaction).not.toHaveBeenCalled();
 
-        // 点取消入口 → 经注册表派发到 runManualCompaction 注册的 scope。
+        // 点取消入口 → 经核心取消成员派发到本会话的登记 scope。
         await act(async () => {
             cancelRow.props.onPress();
             await flushPromises();
         });
-        expect(abortSpy).toHaveBeenCalledWith(ABORT_KEY.compaction('s1'));
+        expect(mockCancelManualCompaction).toHaveBeenCalledWith('s1');
 
-        // 深度读回 → beforeHide 检查点命中取消 → 边界 throw AbortError.create()。
+        // 取消 Outcome 到达 → 取消尾巴（onFinally 收场、边界不外抛）。
         await act(async () => {
-            depth.resolve({ok: true, value: 3});
             await flushPromises();
             await flushPromises();
             await flushPromises();
         });
 
-        expect(mockRunCompaction).not.toHaveBeenCalled();
         expect(mockShowToast).toHaveBeenCalledWith('已取消压缩');
         // 取消不是失败：不弹错误 toast。
         expect(mockShowToast.mock.calls.some(([message]) => String(message).includes('压缩失败'))).toBe(false);
-        // 「已取消压缩」只可能由 .catch 的 AbortError 分支吐出——这条断言即证明
-        // 取消 rejection 被同步接住（漏 catch 时 Jest 会直接判本用例失败）。
+        // 「已取消压缩」只可能由 cancelled Outcome 的收场分支吐出——这条断言即证明
+        // 取消 Outcome 被同步接住（漏收场时 Jest 会直接判本用例失败）。
         await flushPromises();
-        // 状态复位：取消入口收起，压缩卡片回到常态；scope 已反注册。
+        // 状态复位：取消入口收起，压缩卡片回到常态。
         expect(tree.root.findAllByProps({testID: 'compact-cancel-row'})).toHaveLength(0);
         expect(tree.root.findAllByProps({testID: 'compact-row'}).length).toBeGreaterThan(0);
-        expect(mockRuntime.abortRegistry.has(ABORT_KEY.compaction('s1'))).toBe(false);
     });
 
     it('T-S14-5：压缩成功仍走原成功语义（「已压缩」+ session-transcript-changed 广播）', async () => {
@@ -340,11 +335,17 @@ describe('SessionDetailScreen 手动压缩取消入口（T-S14）', () => {
         await act(async () => {
             tree.root.findByProps({testID: 'compact-row'}).props.onPress();
             await flushPromises();
+        });
+        expect(mockRunManualCompaction).toHaveBeenCalledTimes(1);
+
+        // 压缩本体（挂起桩）以成功 Outcome 收场 → 成功尾巴跑完。
+        await act(async () => {
+            releaseRun!({kind: 'completed', value: {ok: true}});
+            await flushPromises();
             await flushPromises();
             await flushPromises();
         });
 
-        expect(mockRunCompaction).toHaveBeenCalledTimes(1);
         expect(mockShowToast).toHaveBeenCalledWith('已压缩', {kind: 'success'});
         expect(mockShowToast.mock.calls.some(([message]) => message === '已取消压缩')).toBe(false);
         const {DeviceEventEmitter} = require('react-native') as {DeviceEventEmitter: {emit: jest.Mock}};

@@ -6,7 +6,6 @@
  * （字面量假 deps，spec §10.2），不再经模块静态对象。
  */
 import {AppError} from '@novel-master/core/common';
-import {VfsParts} from '@novel-master/core/service/vfs';
 import {type WorkplaceDirEntry} from '@novel-master/core/model/workplace';
 import {WorkplaceOpsService, type WorkplaceService} from '@novel-master/core/service/workplace';
 import {createVfsRepository} from '@/lib/repository/vfs/impl/vfs.repository';
@@ -15,6 +14,7 @@ import {createUserVfsTurnRepository} from '@/lib/repository/vfs/impl/user-vfs-tu
 import {VfsEntryManager} from '@/lib/service/vfs/impl/vfs-entry.service';
 import {UserVfsTurnManager} from '@/lib/service/vfs/impl/user-vfs-turn.service';
 import type {ProjectComposerStatusService} from '@/lib/service/projects/port/project-composer-status.port';
+import {annotateDraftService} from '@novel-master/core/service/chat';
 import {asVfs, FakeVfs, makeUserVfsTurnPort, makeWorkplace, seededVfs} from './helpers/vfs-file-manager-fakes';
 
 /** 组装被测 entry manager：字面量假 deps（FakeVfs 工厂 + workplace 工厂假件 + 真 vfsRepo 收口 + userVfsTurn 端口记录器，spec §10.2）。 */
@@ -23,7 +23,7 @@ function makeEntryManager(vfs: FakeVfs, workplace: (rootPath: string) => Workpla
     const manager = new VfsEntryManager({
         workplace,
         vfsRepo: createVfsRepository({vfs: () => asVfs(vfs), conn: {} as never, workplace}),
-        userVfsTurnManager: new UserVfsTurnManager({userVfsTurnRepo: createUserVfsTurnRepository({userVfsTurn, vfs: () => asVfs(vfs)}), projectComposerStatus: {forSession: async () => []} as unknown as ProjectComposerStatusService}),
+        userVfsTurnManager: new UserVfsTurnManager({userVfsTurnRepo: createUserVfsTurnRepository({userVfsTurn, vfs: () => asVfs(vfs)}), projectComposerStatus: {forSession: async () => []} as unknown as ProjectComposerStatusService, annotateDraftRepo: annotateDraftService}),
         userVfsTurnRepo: createUserVfsTurnRepository({userVfsTurn, vfs: () => asVfs(vfs)}),
     });
     return {manager, portCalls};
@@ -34,12 +34,12 @@ function makeListManager(vfs: unknown, workplace: (rootPath: string) => Workplac
     return new VfsListManager({vfs: () => vfs as never, workplace, workplaceOps: WorkplaceOpsService});
 }
 
-describe('vfs 改名/移动冲突（core VfsParts.moveEntry 直呼）', () => {
+describe('vfs 改名/移动冲突（core WorkplaceOpsService.migrateRulesForRename 直呼）', () => {
     // core moveVfsPath 迁 Result 后，失败在 CLI/UI 边界抛 AppError（key=VFS_*），
     // 不再是旧 VfsError short code。
     it('文件改名目标已存在 → VFS_ALREADY_EXISTS 且双端内容不变', async () => {
         const vfs = seededVfs();
-        const denied = await VfsParts.moveEntry(asVfs(vfs), '/a.md', '/b.md');
+        const denied = await WorkplaceOpsService.migrateRulesForRename({vfs: asVfs(vfs), oldPath: '/a.md', newPath: '/b.md'});
         expect(denied.ok).toBe(false);
         if (!denied.ok) {
             expect(denied.error).toMatchObject({name: 'VFS_ALREADY_EXISTS'});
@@ -50,7 +50,7 @@ describe('vfs 改名/移动冲突（core VfsParts.moveEntry 直呼）', () => {
 
     it('目录改名目标已存在（非空）→ VFS_ALREADY_EXISTS 且子树未动', async () => {
         const vfs = seededVfs();
-        const deniedDir = await VfsParts.moveEntry(asVfs(vfs), '/old', '/target');
+        const deniedDir = await WorkplaceOpsService.migrateRulesForRename({vfs: asVfs(vfs), oldPath: '/old', newPath: '/target'});
         expect(deniedDir.ok).toBe(false);
         if (!deniedDir.ok) {
             expect(deniedDir.error).toMatchObject({name: 'VFS_ALREADY_EXISTS'});
@@ -62,7 +62,7 @@ describe('vfs 改名/移动冲突（core VfsParts.moveEntry 直呼）', () => {
 
     it('rename 源不存在 → VFS_NOT_FOUND', async () => {
         const vfs = seededVfs();
-        const missing = await VfsParts.moveEntry(asVfs(vfs), '/missing.md', '/c.md');
+        const missing = await WorkplaceOpsService.migrateRulesForRename({vfs: asVfs(vfs), oldPath: '/missing.md', newPath: '/c.md'});
         expect(missing.ok).toBe(false);
         if (!missing.ok) {
             expect(missing.error).toMatchObject({name: 'VFS_NOT_FOUND'});
@@ -73,14 +73,14 @@ describe('vfs 改名/移动冲突（core VfsParts.moveEntry 直呼）', () => {
 describe('vfs 改名成功路径与路径边界', () => {
     it('文件改名：旧路径 NOT_FOUND、新路径内容保留', async () => {
         const vfs = seededVfs();
-        await VfsParts.moveEntry(asVfs(vfs), '/a.md', '/renamed.md');
+        expect((await WorkplaceOpsService.migrateRulesForRename({vfs: asVfs(vfs), oldPath: '/a.md', newPath: '/renamed.md'})).ok).toBe(true);
         expect(vfs.files.has('/a.md')).toBe(false);
         expect(vfs.files.get('/renamed.md')).toBe('content-a');
     });
 
     it('目录改名：子树路径整体 remap', async () => {
         const vfs = seededVfs();
-        await VfsParts.moveEntry(asVfs(vfs), '/old', '/fresh');
+        expect((await WorkplaceOpsService.migrateRulesForRename({vfs: asVfs(vfs), oldPath: '/old', newPath: '/fresh'})).ok).toBe(true);
         expect(vfs.files.has('/old/sub/note.md')).toBe(false);
         expect(vfs.files.get('/fresh/sub/note.md')).toBe('note');
         expect(vfs.dirs.has('/fresh/sub')).toBe(true);
@@ -88,7 +88,7 @@ describe('vfs 改名成功路径与路径边界', () => {
 
     it('目标路径带尾斜杠可归一化成功', async () => {
         const vfs = seededVfs();
-        await VfsParts.moveEntry(asVfs(vfs), '/a.md', '/moved.md/');
+        expect((await WorkplaceOpsService.migrateRulesForRename({vfs: asVfs(vfs), oldPath: '/a.md', newPath: '/moved.md/'})).ok).toBe(true);
         expect(vfs.files.get('/moved.md')).toBe('content-a');
     });
 

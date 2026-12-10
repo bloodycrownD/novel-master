@@ -12,7 +12,6 @@ import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port
 import type { ExportDatabaseBackupDeps } from "@/internal/domain/manager/provider/export-database-backup.manager.js";
 import type { DbImportOutcome, ImportDatabaseBackupDeps, ImportSourceValidation } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
 import type { LongTaskRunParams } from "@/internal/domain/manager/maintenance/maintenance-long-tasks.manager.js";
-import type { ProviderTableSnapshot } from "@/api/model/backup/provider-tables.js";
 import type { DatabaseMaintenanceResult, StorageStats } from "@/internal/infra/db-maintenance/db-maintenance.port.js";
 
 /** 数据类型随端口同居转出（§4-04 storageStats / runMaintenance 的出入参 + R10 导入结果）。 */
@@ -22,10 +21,6 @@ export type { DatabaseMaintenanceResult, StorageStats, DbImportOutcome, ImportDa
 export interface MaintenanceService {
     /** 导出到指定路径（`DatabaseBackupExport.toPath` 委托；checkpoint→拷贝→清三表顺序与 Outcome 通道不变；Agent 运行中沿 failed 返回 `AGENT_BUSY`）。 */
     exportBackup(conn: TdbcConnection, destPath: string, deps: ExportDatabaseBackupDeps, opts?: LongTaskRunParams): Promise<Outcome<void>>;
-    /** 导入前读主库三表快照（`ProviderTableSnapshotIo.dump` 转调）。 */
-    readProviderSnapshot(conn: TdbcConnection): Promise<ProviderTableSnapshot>;
-    /** 将快照恢复进主库（`ProviderTableSnapshotIo.restore` 转调；事务边界不变，非法行沿 AppError(`DB_BACKUP_*`) 抛出，与本体一致）。 */
-    importBackup(conn: TdbcConnection, snapshot: ProviderTableSnapshot): Promise<void>;
     /**
      * 从本地快照文件导入数据库（R10 整段事务：校验 → 读快照 → 关连接 → bak 副本 →
      * 替换 → 清 `-wal`/`-shm` → 短连接恢复三表 → 失败分流；平台差异经

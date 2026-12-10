@@ -10,19 +10,19 @@
 import { coreT } from "./core-i18n.js";
 import type { StoredConfigLabelsDto } from "../ipc-types.js";
 
-let cachedLabels: StoredConfigLabelsDto | null = null;
+const labelCache: { current: StoredConfigLabelsDto | null } = { current: null };
 
 /** 装载期一次：IPC 取回的 descriptor 数据包喂进缓存；同步翻译读这份缓存。 */
 export function primeStoredConfigLabels(dto: StoredConfigLabelsDto): void {
-    cachedLabels = dto;
+    labelCache.current = dto;
 }
 
-// nm-throw: keep — prime 前被读到属装配遗漏（翻译数据没装载就渲染），唯一出路是立刻抛错暴露时序缺陷；不设静默缺省兜底。
 function mustLabels(): StoredConfigLabelsDto {
-    if (cachedLabels == null) {
+    if (labelCache.current == null) {
+        // nm-throw: keep — prime 前被读到属装配遗漏（翻译数据没装载就渲染），唯一出路是立刻抛错暴露时序缺陷；不设静默缺省兜底。
         throw new Error("stored-config labels 未装载：先经 ipcAgentRegistryStoredConfigLabels 取 descriptor 并 primeStoredConfigLabels");
     }
-    return cachedLabels;
+    return labelCache.current;
 }
 
 /** 失效面板与操作按钮文案（AgentEditorView 失效面板消费的四键）。 */

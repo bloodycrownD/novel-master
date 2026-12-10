@@ -55,6 +55,7 @@ export class SmartSortRuleService implements SmartSortRulePort {
     /** YAML 文本由核心 exportYaml 串好（R5），本行只剩系统保存对话框编排；err 分支保持旧的拒绝行为。 */
     async exportRules(): Promise<'saved' | 'cancelled'> {
         const doc = await this.deps.coreSmartSortRule.exportYaml();
+        // nm-throw: keep — 旧拒绝行为逐字保留（红线 R8：错误文案两端映射不变）：err 沿异常上抛给调用屏的错误边界，由 toast 文案映射收口，改 Result 会波及界面调用面契约。
         if (!doc.ok) throw doc.error;
         return this.deps.yamlDocumentManager.exportWithDialog(doc.value, EXPORT_FILE_NAME);
     }

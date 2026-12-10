@@ -10,9 +10,11 @@
  *
  * @module test/mcp-handlers-mock-runtime
  */
-import { AppError, Result } from "@novel-master/core/common";
+import { type Interrupt, AppError, Result } from "@novel-master/core/common";
 import type { McpServerConfig, McpServerStatus, McpToolSnapshot } from "@novel-master/core/model/mcp";
 import { type McpConfigService, DefaultMcpConfigService } from "@novel-master/core/service/mcp";
+// McpFailure 住核心 internal 模型层（未出厂）：替身按 dist 深文件直连类型（形态对齐 core-shim）。
+import type { McpFailure } from "../../../packages/core/dist/internal/domain/model/mcp/mcp-failure.js";
 
 /** 内存 SecretStore：记录 set / delete 调用；`failSet` 置错时下一次 set 抛出（bearer 写入失败回滚用例）。 */
 export function makeSecretStore(initial: Readonly<Record<string, string>> = {}): MockSecretStore {
@@ -170,7 +172,7 @@ export function makeConnectionManager(cached: readonly McpToolSnapshot[] = []): 
             return { serverId, state: "ready" };
         },
         serverStatuses: () => [],
-        callTool: async () => Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "mock 未实现 callTool" })),
+        callTool: async () => Result.err({ kind: "unknown", action: "report", detail: "mock 未实现 callTool" }),
         invalidate: (serverId) => {
             calls.invalidated.push(serverId);
         },
@@ -185,7 +187,7 @@ export interface MockConnectionManager {
     connectUnconnected(): Promise<void>;
     connect(serverId: string): Promise<McpServerStatus>;
     serverStatuses(): readonly McpServerStatus[];
-    callTool(serverId: string, toolName: string, args: unknown, signal: AbortSignal): Promise<Result<unknown, AppError>>;
+    callTool(serverId: string, toolName: string, args: unknown, signal: AbortSignal): Promise<Result<unknown, McpFailure> | Interrupt>;
     invalidate(serverId: string): void;
     closeAll(): Promise<void>;
 }
@@ -225,15 +227,13 @@ export function makeRuntime(options: { readonly secretStore?: MockSecretStore; r
     configStore.servers.push(...(options.servers ?? []));
     const connectionManager = options.connectionManager ?? makeConnectionManager();
     // 核心真服务（R13）：bearer 写入时机、换 ID 回滚、写成功刷镜像在测试里走真实编排。
-    // 连接面成员（connect / connectUnconnected / serverStatuses / serverTools / closeAll）核心端口
-    // 尚未落（裁决：McpConfigService 逐方法转调内部连接管理器）——按同签名桥到内存连接管理器，
-    // 核心落成员后改由真服务直接持有（届时删本桥）。
-    const mcpConfig = Object.assign(new DefaultMcpConfigService({ configStore, secretStore, invalidate: (serverId) => connectionManager.invalidate(serverId) }), {
-        connect: (serverId: string) => connectionManager.connect(serverId),
-        connectUnconnected: () => connectionManager.connectUnconnected(),
-        serverStatuses: () => connectionManager.serverStatuses(),
-        serverTools: (serverId: string) => connectionManager.serverTools(serverId),
-        closeAll: () => connectionManager.closeAll(),
+    // 连接面五成员已随核心端口落成（逐字转调 deps.connection 惰性通道）——本桥按
+    // 既定约定撤除，连接管理器经 deps 回填内存替身。
+    const mcpConfig = new DefaultMcpConfigService({
+        configStore,
+        secretStore,
+        invalidate: (serverId) => connectionManager.invalidate(serverId),
+        connection: () => connectionManager,
     });
     return {
         secretStore,

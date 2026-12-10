@@ -42,7 +42,7 @@ import type { VfsIoTestHook } from "@/internal/domain/manager/vfs/vfs-io-test-ho
 import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import { ImportFailure } from "@/internal/domain/manager/vfs/import-failure.manager.js";
 import { LogFactory } from "@/api/common/log/logger.js";
-import type { VfsExportZipOfPathsRequest } from "@/api/service/vfs/port/vfs-io.port.js";
+import type { VfsExportZipOfPathsRequest } from "@/internal/domain/model/vfs/vfs-io-service.js";
 
 const log = LogFactory.create("vfs.zip-io");
 /** @internal test hook for import transaction rollback verification；字段与 {@link VfsIoTestHook} 同源，缺字段时编译期报错 */

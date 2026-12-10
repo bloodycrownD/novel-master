@@ -1,6 +1,6 @@
 /**
  * VFS 零件服务 port（layer-exports-plan §3.2 vfs 行 H1 §4-94~99 + §一表 26/27）：
- * 保存基线、entry 操作与移动的对外协议边界，方法体逐字转调 `domain` 零件本体——
+ * 保存基线与 entry 操作的对外协议边界，方法体逐字转调 `domain` 零件本体——
  * 错误码不变。条目名校验 / 错误文案纯零件收回 internal/domain/component/vfs 后
  * 经本端口扩员暴露（`validateEntryName` / `formatErrorForUser`，§一表 26/27）；
  * zip 路径 / zip 归档纯零件为 R3 编排内部使用、不占端口成员。
@@ -21,9 +21,6 @@ import type { CoreMessageDescriptor } from "@/api/common/i18n/keys.js";
 export interface VfsPartsService {
     /** 读用户 VFS 保存基线（`write` 保存前的 external-drift 判定输入）。 */
     readUserVfsSaveBaseline(vfs: VfsService, path: string): Promise<Result<string | null, AppError>>;
-
-    /** 条目移动（file/dir 判定、占位冲突规则全在零件本体）。 */
-    moveEntry(vfs: VfsService, from: string, to: string): Promise<Result<void, AppError>>;
 
     /** 新建文件（零件内 throw 的业务错原样上抛，边界收口在调用方）。 */
     createEntryFile(vfs: VfsService, path: string, content?: string): Promise<void>;

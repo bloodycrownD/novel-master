@@ -1,12 +1,12 @@
 /** VFS 仓储的契约：带加工口 + core 规则快照刷新（conn 形态）+ R4 规则族包装，实现见 ../impl/vfs.repository.ts。 */
 import type {VfsService} from '@novel-master/core/service/vfs';
-import type {WorkplaceService} from '@novel-master/core/service/workplace';
+import type {DefaultWorkplaceService} from '@novel-master/core/service/workplace';
 import type {AppError, Result} from '@novel-master/core/common';
 import type {TdbcConnection} from '@novel-master/core/driver/tdbc';
 import type {InclusionMode, SetDirRuleInput} from '@novel-master/core/model/workplace';
 
-/** workplace 规则族成员消费的切片（core WorkplaceRuleOpsSlice 的本地形状；runtime.workplace 现建实例满足）。 */
-export type WorkplaceRuleOpsSlice = Pick<WorkplaceService, 'rootPath' | 'setDirRule' | 'setFileRule' | 'renameRules'>;
+/** workplace 规则族成员消费的切片（core WorkplaceRuleOpsSlice 的本地形状；runtime.workplace 现建实例满足，切片成员全在 core 门面 DefaultWorkplaceService 上）。 */
+export type WorkplaceRuleOpsSlice = Pick<DefaultWorkplaceService, 'rootPath' | 'setDirRule' | 'setFileRule' | 'renameRules'>;
 
 /** 会话通道 rename 适配器（core SessionRenameChannel 的本地形状）。 */
 export type SessionRenameChannel = (p: {readonly sessionId: string; readonly oldPath: string; readonly newPath: string; readonly skipComposerStatusRefresh?: boolean}) => Promise<Result<void, AppError>>;
@@ -54,7 +54,7 @@ export interface VfsRepositoryDeps {
     /** 数据库连接：refreshRuleSnapshot 的 core 形态（R4 定案——端上不再为这次调用持 sessionKkv）。 */
     readonly conn: TdbcConnection;
     /** 工作区服务工厂：refreshRuleSnapshot 与 R4 规则族按根路径现建（镜像 runtime.workplace）。 */
-    readonly workplace: (rootPath: string) => WorkplaceService;
+    readonly workplace: (rootPath: string) => DefaultWorkplaceService;
 }
 
 export interface VfsPort {

@@ -34,7 +34,7 @@ import {AppLog} from '@/lib/utils/app-log';
 import {StreamTokenEstimator} from '../../../logic/chat/stream-token-estimator';
 import type {SessionPromptScope} from '../port/session-prompt-input.port';
 import type {AgentTurnService} from '@novel-master/core/service/agent';
-import type {BailCheck, ChatPromptTokenLabel, ChatPromptTokensDeps, PreciseUpgrade, TokenLabelFrame, TokenLabelOptions, TokenLabelResult, UpgradeRequest} from '../port/chat-prompt-tokens.port';
+import type {BailCheck, ChatPromptTokenLabel, ChatPromptTokensDeps, TokenLabelFrame, TokenLabelOptions, TokenLabelResult, UpgradeRequest} from '../port/chat-prompt-tokens.port';
 
 /** 会话身份（可空）：延迟计时/在途取消的统一入参形态。 */
 type SessionId = string | null | undefined;
@@ -119,7 +119,7 @@ function format(r: TokenLabelResult): string {
  * core 同型），端上 catch 收空串哨兵的口径逐字保留。
  */
 const loadWithFlag = async (deps: ChatPromptTokensDeps, scope: SessionPromptScope, preferEstimate: boolean, shouldBail?: BailCheck): Promise<Result<TokenLabelFrame, AppError>> => {
-    let stats: SessionTokenStats;
+    let stats: SessionTokenStats | null;
     try {
         const opt = shouldBail != null ? {shouldBail} : undefined;
         const read = await deps.promptUsageRepo.estimateSession({projectId: scope.projectId, sessionId: scope.sessionId, preferEstimate, ...(opt ?? {})});

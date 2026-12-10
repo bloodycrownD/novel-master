@@ -13,12 +13,14 @@ import { LogFactory } from "@/api/common/log/logger.js";
 import { McpServerConfigOps } from "@/api/model/mcp/mcp-server-config.js";
 import type { McpServerConfig, McpServerConfigInput } from "@/api/model/mcp/mcp-server-config.js";
 import type { McpSaveServerInput, McpUpsertOutcome } from "@/api/model/mcp/mcp-server-upsert.js";
+import type { McpServerStatus, McpToolSnapshot } from "@/api/model/mcp/mcp-tool-snapshot.js";
 import { McpServerWriter } from "@/internal/domain/manager/mcp/save-mcp-server.manager.js";
 import { McpServerRename } from "@/internal/domain/manager/mcp/rename-mcp-server.manager.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { McpSecretRefs } from "@/internal/domain/repo/mcp/port/mcp-config-store.port.js";
 import type { McpConfigStore, McpDisabledTools, McpRenameOutcome } from "@/internal/domain/repo/mcp/port/mcp-config-store.port.js";
+import type { McpConnectionManager } from "@/internal/domain/repo/mcp/port/mcp-connection.port.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
 import type { McpOAuthState, McpSecretRefKind } from "../port/mcp-config.port.js";
 
@@ -37,11 +39,14 @@ const readAuthorized = async (secretStore: SecretStore, serverId: string): Promi
     }
 };
 
-/** 服务构造依赖：存储两件 + 连接作废回调（组合工厂接线连接管理器 invalidate）。 */
+/** 服务构造依赖：存储两件 + 连接作废回调与连接管理器惰性通道（组合工厂接线：
+ * 连接管理器在服务之后装配、依赖服务的镜像读口，两件都经间接层回填）。 */
 export interface DefaultMcpConfigServiceDeps {
     readonly configStore: McpConfigStore;
     readonly secretStore: SecretStore;
     readonly invalidate: (serverId: string) => void;
+    /** 连接管理器惰性通道（装配后回填；连接面五成员逐字转调它）。 */
+    readonly connection: () => McpConnectionManager;
 }
 
 export class DefaultMcpConfigService {
@@ -112,6 +117,7 @@ export class DefaultMcpConfigService {
         return this.flushAfterWrite(() => this.deps.configStore.setToolDisabled(serverId, toolName, disabled), []);
     }
 
+    // nm-style: keep-public — 唯一生产调用方在 desktop IPC（handlers/mcp.ts 经服务消费），三分支编排与镜像刷新都在 core 服务内，物理上无法内联。
     upsertServer(input: McpSaveServerInput): Promise<Result<McpUpsertOutcome, AppError>> {
         // 三分支编排（含 bearer 时机与连接作废）在管理器内完成；这里只补镜像刷新。
         return this.flushAfterWrite(() => McpServerWriter.upsert({ configStore: this.deps.configStore, secretStore: this.deps.secretStore, invalidate: this.deps.invalidate }, input), []);
@@ -129,6 +135,34 @@ export class DefaultMcpConfigService {
         return this.deps.secretStore.delete(McpSecretRefs.bearer(serverId)).then(() => undefined);
     }
 
+    async hasBearerKey(serverId: string): Promise<boolean> {
+        return (await this.deps.secretStore.get(McpSecretRefs.bearer(serverId))) != null;
+    }
+
+    // —— 连接面五成员（逐字转调内部连接管理器；签名与 McpConnectionManager 同名成员一致）——
+
+    connect(serverId: string): Promise<McpServerStatus> {
+        return this.deps.connection().connect(serverId);
+    }
+
+    connectUnconnected(): Promise<void> {
+        return this.deps.connection().connectUnconnected();
+    }
+
+    serverStatuses(): readonly McpServerStatus[] {
+        return this.deps.connection().serverStatuses();
+    }
+
+    serverTools(serverId: string): readonly McpToolSnapshot[] {
+        return this.deps.connection().serverTools(serverId);
+    }
+
+    // nm-style: keep-public — 服务对连接管理器的跨层薄门面（升级裁决 2026-12-11：有状态连接对象不交应用，两端一律经本服务触达）；desktop main 退出清场与 mobile app-entry 经 configService.closeAll 消费，检测器隔着两端 wrapper 计数不到。
+    closeAll(): Promise<void> {
+        return this.deps.connection().closeAll();
+    }
+
+    // nm-style: keep-public — 唯一生产调用方在 desktop IPC（handlers/mcp.ts 经服务消费），SKSP 容错解析与镜像读口都在 core 服务内，物理上无法内联。
     async oauthStates(): Promise<Result<readonly McpOAuthState[], AppError>> {
         const configs = await this.deps.configStore.list();
         if (!configs.ok) return Result.err(configs.error);
@@ -146,6 +180,7 @@ export class DefaultMcpConfigService {
         if (!read.ok) log.warn(`MCP 配置读取失败，按空镜像降级: ${read.error.message}`);
     }
 
+    // nm-style: keep-public — 手动重读镜像的端口成员：生产调用方在 mobile（mcpConfigRepo 经服务消费），refreshMirror 共享本类两份镜像状态（同名计数看不到 this 引用），跨层薄门面保留。
     reload(): Promise<Result<readonly McpServerConfig[], AppError>> {
         return this.refreshMirror();
     }

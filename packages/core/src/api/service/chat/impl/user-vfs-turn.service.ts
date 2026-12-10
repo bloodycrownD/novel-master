@@ -58,4 +58,14 @@ export class DefaultUserVfsTurnService implements UserVfsTurnService {
     async resetSessionCache(params: { sessionId: string }): Promise<Result<void, AppError>> {
         return this.manager.resetSessionCache(params);
     }
+
+    /** §一表 31：装配期读偏好写旗标快照（旗标单例只经本服务触达）。 */
+    async refreshUnifiedToolTurnFlag(): Promise<Result<void, AppError>> {
+        return this.manager.refreshUnifiedToolTurnFlag();
+    }
+
+    /** §一表 31：统一 tool turn 旗标读口。 */
+    isUnifiedToolTurnEnabled(): boolean {
+        return this.manager.isUnifiedToolTurnEnabled();
+    }
 }

@@ -14,6 +14,7 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { Coerce, Kkv, Path } from "@/api/common/index.js";
+import { Random } from "@/api/common/random.js";
 import type { SecretStore } from "@/api/driver/sksp.js";
 import type { KkvService } from "@/api/model/kkv/kkv.js";
 import type { CloudSyncConfig, CloudSyncConfigInput, CloudSyncStorageConfig, CloudSyncTestOutcome } from "@/api/model/cloud-sync/cloud-sync-config.js";
@@ -39,11 +40,6 @@ const CLOUD_SYNC_KEY_LAST_PULL_AT = "lastPullAt";
 const CLOUD_SYNC_KEY_LAST_PUSH_AT = "lastPushAt";
 const CLOUD_SYNC_KEY_LAST_PULL_RESULT = "lastPullResult";
 const CLOUD_SYNC_KEY_LAST_PUSH_RESULT = "lastPushResult";
-
-type RandomCrypto = {
-    randomUUID?: () => string;
-    getRandomValues?: (array: Uint8Array) => Uint8Array;
-};
 
 /** 连接测试探针端口（平台驱动面，两端装配注入：desktop aws-sdk / mobile AwsRnS3Client 各自 HeadBucket→ListObjectsV2 与错误映射保留）。 */
 export type CloudSyncStorageProbe = (config: CloudSyncStorageConfig) => Promise<Result<CloudSyncTestOutcome, AppError>>;
@@ -105,34 +101,27 @@ export class CloudSyncConfigManager {
         return Result.ok({ endpoint, bucket, region, pathPrefix, accessKeyId, forcePathStyle, deviceId, deviceLabel, enabledRaw, lastSyncedRev, lastPullAt, lastPushAt, lastPullResult, lastPushResult });
     }
 
-    /** lastSyncedRev 解析（desktop/mobile 同款：空串/缺省=0，非负整数外回落 0）。 */
-    private static parseRev(raw: string | undefined): number {
-        const parsed = raw == null || raw.trim() === "" ? 0 : Number.parseInt(raw, 10);
-        return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
-    }
-
-    /** forcePathStyle 解析（desktop 口径：仅 "true" 为真）与 mobile 口径（"true"/"1" 为真）并集——desktop 现网只写 "true"/"false"，mobile 兼容历史 "1"。 */
-    private static parseForcePathStyle(raw: string | undefined): boolean {
-        return raw === "true" || raw === "1";
-    }
-
     /** 配置全量读写面：KKV 非密钥字段 + 密钥在位标记 + 本机同步记账 + enabled 现值。 */
     async getConfig(): Promise<Result<CloudSyncConfig, AppError>> {
         const raw = await this.readRaw();
         if (!raw.ok) return Result.err(raw.error);
         const hasSecretKey = await this.deps.secretStore.has(CLOUD_SYNC_SECRET_REF);
+        // lastSyncedRev 解析（desktop/mobile 同款：空串/缺省=0，非负整数外回落 0）。
+        const revParsed = raw.value.lastSyncedRev == null || raw.value.lastSyncedRev.trim() === "" ? 0 : Number.parseInt(raw.value.lastSyncedRev, 10);
         return Result.ok({
             endpoint: raw.value.endpoint ?? "",
             bucket: raw.value.bucket ?? "",
             region: raw.value.region ?? "",
             pathPrefix: raw.value.pathPrefix ?? DEFAULT_CLOUD_SYNC_PATH_PREFIX,
             accessKeyId: raw.value.accessKeyId ?? "",
-            forcePathStyle: CloudSyncConfigManager.parseForcePathStyle(raw.value.forcePathStyle),
+            // forcePathStyle 解析（desktop 口径：仅 "true" 为真）与 mobile 口径
+            // （"true"/"1" 为真）并集——desktop 现网只写 "true"/"false"，mobile 兼容历史 "1"。
+            forcePathStyle: raw.value.forcePathStyle === "true" || raw.value.forcePathStyle === "1",
             deviceId: raw.value.deviceId ?? "",
             deviceLabel: raw.value.deviceLabel ?? "",
             hasSecretKey,
             enabled: raw.value.enabledRaw === "true",
-            lastSyncedRev: CloudSyncConfigManager.parseRev(raw.value.lastSyncedRev),
+            lastSyncedRev: Number.isFinite(revParsed) && revParsed >= 0 ? revParsed : 0,
             lastPullAt: raw.value.lastPullAt ?? "",
             lastPushAt: raw.value.lastPushAt ?? "",
             lastPullResult: raw.value.lastPullResult ?? "",
@@ -157,7 +146,7 @@ export class CloudSyncConfigManager {
         const secret = input.secretAccessKey?.trim() ?? "";
         if (!hasSecret && secret.length === 0) return Result.err(new AppError("CLI_INVALID_ARGUMENT", { detail: "Secret Key 不能为空" }));
 
-        const deviceId = Coerce.nonEmptyText(existing.value.deviceId) ?? CloudSyncConfigManager.generateUuidV4();
+        const deviceId = Coerce.nonEmptyText(existing.value.deviceId) ?? Random.uuid();
         const normalizedPrefix = Path.ensureTrailingSlash(input.pathPrefix.trim() || DEFAULT_CLOUD_SYNC_PATH_PREFIX);
 
         await Promise.all([
@@ -182,11 +171,6 @@ export class CloudSyncConfigManager {
         await this.deps.kkv.set(CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_KEY_ENABLED, enabled ? "true" : "false");
     }
 
-    /** 读取 SK 明文（组装存储配置与「保留已存密钥」复用）。 */
-    async getSecretAccessKey(): Promise<string | null> {
-        return this.deps.secretStore.get(CLOUD_SYNC_SECRET_REF);
-    }
-
     /** 更新本机 Pull/Push 结果与时间戳（mobile B4 记账契约：flow manager 收口写入，值为展示枚举）。 */
     async patchLocalStatus(patch: { lastSyncedRev?: number; lastPullAt?: string; lastPushAt?: string; lastPullResult?: string; lastPushResult?: string }): Promise<void> {
         const tasks: Promise<void>[] = [];
@@ -202,7 +186,7 @@ export class CloudSyncConfigManager {
     async buildStorageConfig(overrides?: Partial<CloudSyncConfigInput>): Promise<Result<CloudSyncStorageConfig, AppError>> {
         const cfg = await this.getConfig();
         if (!cfg.ok) return Result.err(cfg.error);
-        const secretKey = overrides?.secretAccessKey?.trim() || (await this.getSecretAccessKey());
+        const secretKey = overrides?.secretAccessKey?.trim() || (await this.deps.secretStore.get(CLOUD_SYNC_SECRET_REF));
         if (!cfg.value.endpoint.trim() || !cfg.value.bucket.trim() || !cfg.value.accessKeyId.trim() || !secretKey) {
             return Result.err(new AppError("CLOUD_SYNC_NOT_CONFIGURED", { detail: "请先配置云存储" }));
         }
@@ -226,21 +210,5 @@ export class CloudSyncConfigManager {
     /** 参数校验：空值属用户可纠正的已知失败，返回错误对象由调用方沿 `Result.err` 收口（desktop nonEmptyError 同款）。 */
     private static nonEmptyError(label: string, value: string): AppError | null {
         return value.trim().length === 0 ? new AppError("CLI_INVALID_ARGUMENT", { detail: `${label}不能为空` }) : null;
-    }
-
-    /** UUID v4 形状设备号（mobile set 同款生成链：randomUUID 优先，缺 crypto 时随机字节 + 版本位）。 */
-    private static generateUuidV4(): string {
-        const cryptoApi = (globalThis as { crypto?: RandomCrypto }).crypto;
-        if (cryptoApi != null && typeof cryptoApi.randomUUID === "function") return cryptoApi.randomUUID();
-        const bytes = new Uint8Array(16);
-        if (cryptoApi?.getRandomValues != null) {
-            cryptoApi.getRandomValues(bytes);
-        } else {
-            for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
-        }
-        bytes[6] = (bytes[6]! & 0x0f) | 0x40;
-        bytes[8] = (bytes[8]! & 0x3f) | 0x80;
-        const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-        return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
     }
 }

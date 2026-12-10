@@ -49,12 +49,13 @@ describe("projectAgentConfigSchema", () => {
         assert.throws(() => decode({ mode: "registry" }, projectAgentModeSchema), (e: unknown) => AppErrorOps.is(e, "CONFIG_DECODE_INVALID_SCHEMA"));
     });
 
-    it("configToWire 对重名块 definition 返回 Err（第二份同款循环已被收敛点覆盖）", () => {
-        // configToWire 转调 agentDefinitionSchema.toWire，两条塌缩循环的收敛点
-        // 就是 definitionToDocument；这条钉住「即便绕过 AgentDefinitionValidator.validate
-        // 直接走 projectAgentConfigSchema.toWire，收敛点仍能兜住」。
-        // toWire 已改返回 Result（五期门⑦）：块名唯一性门禁失败沿 Result.err
-        // 回传，不再抛——错误本体（key / messageKey）与旧 throw 契约一致。
+    it("configToWire 不再做块名唯一性门禁（裁决 I：门禁上移消费侧，本面已下线生产零消费）", () => {
+        // 裁决 I 把 RT-04 块名唯一性门禁从 schema 的 toWire 上移到消费侧：本 schema
+        // 是已下线面（生产零消费），不再向上引零件层校验（agent-definition.schema.ts
+        // 「不留门禁」同款）。门禁的唯一活消费点在 AgentYamlCodec.encode（component
+        // 内路径），由 agent-definition.test.ts「encode 对重名 persist 块返
+        // PROMPT_INVALID_LAYOUT」锁定；本点改锁 retirement 后的真实行为——重名块
+        // 在本面原样透传（wire 收敛点 definitionToDocument 仍跑，但不再拒绝）。
         const base = decode(minimalDefinitionWire(), agentDefinitionSchema);
         const dup = {
             ...base,
@@ -80,8 +81,7 @@ describe("projectAgentConfigSchema", () => {
             mode: "custom",
             definition: dup,
         });
-        assert.ok(!wire.ok, "重名块 toWire 必须失败（块名唯一性门禁 RT-04）");
-        assert.ok(AppErrorOps.is(wire.error, "PROMPT_INVALID_LAYOUT") && wire.error.messageKey === "error.prompt.invalid_layout.duplicate_block_name");
+        assert.ok(wire.ok, "重名块在已下线面不再门禁（RT-04 门禁已上移 AgentYamlCodec.encode 消费点）");
     });
 });
 

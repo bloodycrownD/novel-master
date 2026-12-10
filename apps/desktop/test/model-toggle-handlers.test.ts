@@ -10,8 +10,7 @@
  *   键透传、成功放行与 savedModelId 入参透传，handler 自身不写指针。
  * - `ProviderModels.savedList`：`enabledOnly` 路由 selectableList / savedList；
  *   DTO 行带 `enabled`；`setEnabled` 透传。
- * - `Prompt.agentMeta`：结构化三态——存在（modelDisabled=false）/ 已关闭
- *   （modelDisabled=true）/ 不存在（占位 label + modelDisabled=true）。
+ * Prompt.agentMeta 的三态用例已随 R16 单源迁真 runtime 端到端（test/prompt-agent-meta.test.ts）。
  *
  * runtime 走 module hook（与 run-abort-handlers.test.ts 同范式）：先把
  * desktop-runtime-singleton 重定向到 model-toggle-runtime-stub.mjs，再动态导入 handler。
@@ -22,10 +21,7 @@ import { afterEach, describe, it } from "node:test";
 
 import { AppError, Result } from "@novel-master/core/common";
 import type { SavedModel } from "@novel-master/core/model/provider";
-import { coreT } from "../shared/logic/core-i18n.js";
-
 register(new URL("./model-toggle-runtime-hook.mjs", import.meta.url));
-const { Prompt } = await import("../src/main/ipc/handlers/prompt.js");
 const { Providers } = await import("../src/main/ipc/handlers/providers.js");
 const { ProviderModels } = await import("../src/main/ipc/handlers/provider-models.js");
 
@@ -209,54 +205,3 @@ describe("ProviderModels.savedList / setEnabled（模型开关）", () => {
     });
 });
 
-describe("Prompt.agentMeta（展示层结构化三态）", () => {
-    function installMetaRuntime(saved: ReturnType<typeof fakeModel> | null, modelId: string | undefined) {
-        return installRuntime({
-            sessions: { getSessionAgentConfig: async () => Result.ok({ agentId: "agent-1", modelId }) },
-            agentRegistry: { get: async () => Result.ok({ name: "助手", model: undefined }) },
-            providerModels: {
-                savedList: async () => Result.ok([]),
-                selectableList: async () => Result.ok([]),
-                getSavedById: async () => Result.ok(saved),
-                setEnabled: async () => Result.err(new Error("not used") as never),
-            },
-            projects: {},
-        });
-    }
-
-    it("启用模型 → label 正常、modelDisabled=false", async () => {
-        installMetaRuntime(fakeModel(ENABLED_ID, true), ENABLED_ID);
-        const res = await Prompt.agentMeta({ projectId: "prj", sessionId: "sess" });
-        assert.equal(res.ok, true);
-        if (!res.ok) return;
-        assert.equal(res.data.modelLabel, "服务商A/模型-0001");
-        assert.equal(res.data.modelDisabled, false);
-    });
-
-    it("已关闭模型 → label 正常、modelDisabled=true", async () => {
-        installMetaRuntime(fakeModel(DISABLED_ID, false), DISABLED_ID);
-        const res = await Prompt.agentMeta({ projectId: "prj", sessionId: "sess" });
-        assert.equal(res.ok, true);
-        if (!res.ok) return;
-        assert.equal(res.data.modelLabel, "服务商A/模型-0002");
-        assert.equal(res.data.modelDisabled, true);
-    });
-
-    it("模型不存在（悬空引用）→ 占位 label、modelDisabled=true，不报错", async () => {
-        installMetaRuntime(null, MISSING_ID);
-        const res = await Prompt.agentMeta({ projectId: "prj", sessionId: "sess" });
-        assert.equal(res.ok, true);
-        if (!res.ok) return;
-        assert.equal(res.data.modelLabel, coreT({key: "ui.provider.model_missing"}));
-        assert.equal(res.data.modelDisabled, true);
-    });
-
-    it("未绑模型 → 未选择 label、不带 modelDisabled", async () => {
-        installMetaRuntime(null, undefined);
-        const res = await Prompt.agentMeta({ projectId: "prj", sessionId: "sess" });
-        assert.equal(res.ok, true);
-        if (!res.ok) return;
-        assert.equal(res.data.modelLabel, coreT({key: "ui.chat.no_model_selected"}));
-        assert.equal(res.data.modelDisabled, undefined);
-    });
-});

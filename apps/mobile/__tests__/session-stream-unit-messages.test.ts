@@ -30,7 +30,8 @@
  */
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import {EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_SUBAGENT_CHILD_SESSION_CREATED} from '@novel-master/core/model/events';
-import {SimpleEventBus} from '@novel-master/core/common';
+import {ABORT_KEY} from '@novel-master/core/model/abort';
+import {AbortScopeFactory, SimpleEventBus} from '@novel-master/core/common';
 import {agentActivity} from '@/lib/manager/agent-activity';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import {SESSION_STREAM_MESSAGES_PAGE_SIZE} from '@/lib/service/chat/impl/session-stream-unit';
@@ -44,6 +45,13 @@ import * as finishedNotification from '@/lib/manager/agent-finished-notification
 import type {ChatMessageData} from '@novel-master/core/model/chat';
 import type {SessionRunState, SessionRunStatus} from '@novel-master/core/model/session-run-state';
 import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
+
+// R14：受理门禁/状态机/写通/水合真源收核心（session-run-unit.manager）——dist 直构
+// 真管理器 + 真 agent abort registry（与生产装配同源，session-stream-unit-persist.test
+// 同款 harness），runRepo 按 AgentTurnService 成员名做同参适配。
+const {SessionRunUnitManager} = require('../../../packages/core/dist/internal/domain/manager/session-run-state/session-run-unit.manager.js') as {SessionRunUnitManager: new (deps: Record<string, unknown>) => {canAcceptRun(sessionId: string): boolean; acceptRun(input: {sessionId: string; projectId: string}): void; markRunStarted(sessionId: string): void; recordRunState(state: SessionRunState): void; writeThroughRunState(state: SessionRunState): void; flushRunState(sessionId: string): void; settleRunState(input: SessionRunStateSettleInput): void; forgetRunState(sessionId: string): void; hydrateRunStates(): Promise<unknown>; writeFinalRate(sessionId: string, payload: unknown): void}};
+const {AbortRegistry: CoreAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/abort-registry.js') as {AbortRegistry: new () => unknown};
+const {createAgentAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/agent-abort-registry.js') as {createAgentAbortRegistry: (deps: Record<string, unknown>) => {has(sessionId: string): boolean; abort(sessionId: string): void}};
 
 /** 与单元实现同值的 ingress 合并窗口（32ms）。 */
 const SESSION_STREAM_INGRESS_COALESCE_MS = 32;
@@ -129,22 +137,51 @@ function createHarness(options?: {
     readonly runStateService?: TestRunStateStore;
 }) {
     const eventBus = new SimpleEventBus();
-    const abortRegistry = {
-        has: jest.fn((_sessionId: string) => false),
-        abort: jest.fn(),
-        register: jest.fn(),
-        unregister: jest.fn(),
+    // R14：受理门禁/状态机真源在核心 SessionRunUnitManager（dist 直构，见文件头）；
+    // 未注入持久层的用例给内存空 store（纯内存模式：核心无挂接即无写通行为）。
+    const memoryStore: TestRunStateStore = {
+        async upsert() {
+            return;
+        },
+        async settle() {
+            return;
+        },
+        async listByStatuses() {
+            return [];
+        },
+    };
+    const storeForCore = options?.runStateService ?? memoryStore;
+    const sharedAbortRegistry = new CoreAbortRegistry();
+    const agentAbortRegistry = createAgentAbortRegistry({registry: sharedAbortRegistry, key: ABORT_KEY.agent, fromController: (controller: AbortController) => AbortScopeFactory.fromController(controller)});
+    const coreRunUnit = new SessionRunUnitManager({store: storeForCore, agentAbortRegistry});
+    const runRepo = {
+        isRunActive: (sessionId: string) => agentAbortRegistry.has(sessionId),
+        abortRun: async (sessionId: string) => {
+            agentAbortRegistry.abort(sessionId);
+            return {ok: true as const, value: undefined};
+        },
+        canAcceptRun: (sessionId: string) => coreRunUnit.canAcceptRun(sessionId),
+        acceptRun: (input: {sessionId: string; projectId: string}) => coreRunUnit.acceptRun(input),
+        markRunStarted: (sessionId: string) => coreRunUnit.markRunStarted(sessionId),
+        recordRunState: (state: SessionRunState) => coreRunUnit.recordRunState(state),
+        writeThroughRunState: (state: SessionRunState) => coreRunUnit.writeThroughRunState(state),
+        flushRunState: (sessionId: string) => coreRunUnit.flushRunState(sessionId),
+        settleRunState: (input: SessionRunStateSettleInput) => coreRunUnit.settleRunState(input),
+        forgetRunState: (sessionId: string) => coreRunUnit.forgetRunState(sessionId),
+        hydrateRunStates: () => coreRunUnit.hydrateRunStates(),
+        writeSessionFinalRate: (sessionId: string, payload: unknown) => coreRunUnit.writeFinalRate(sessionId, payload),
     };
     const sessions = {
+        // 错误通道迁移四期：sessions/projects 的 get 走 Result。
         get: jest.fn(async (sessionId: string) => ({
-            id: sessionId,
-            title: `会话-${sessionId}`,
+            ok: true as const,
+            value: {id: sessionId, title: `会话-${sessionId}`},
         })),
     };
     const projects = {
         get: jest.fn(async (projectId: string) => ({
-            id: projectId,
-            name: `项目-${projectId}`,
+            ok: true as const,
+            value: {id: projectId, name: `项目-${projectId}`},
         })),
     };
     const db = new Map<string, ChatMessageData[]>();
@@ -153,7 +190,7 @@ function createHarness(options?: {
         async (_runtime: unknown, _scope: unknown, _content: string) => undefined,
     );
     const manager = new SessionStreamUnitManager({
-                eventBus, abortRegistry, sessions, projects, messages,
+                eventBus, runRepo, sessions, projects, messages,
         notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
         runAgentTurn: runAgentTurn as never,
         settledGraceMs: options?.settledGraceMs,
@@ -162,7 +199,7 @@ function createHarness(options?: {
         yieldQuantum: async () => undefined,
     });
     manager.markHydrated();
-    return {eventBus, abortRegistry, manager, db, messages, runAgentTurn};
+    return {eventBus, manager, db, messages, runAgentTurn};
 }
 
 function publishStarted(

@@ -69,6 +69,7 @@ export const McpServerWriter = {
         if (input.transportType !== "stdio" && !/^https?:\/\//i.test(url)) return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: "URL 必须以 http:// 或 https:// 开头" }));
         const config = McpServerWriter.normalize({ id, description: input.description.trim(), enabled: input.enabled, transportType: input.transportType, url, authType: input.authType, timeoutMs: input.timeoutMs });
         const previousId = input.previousId?.trim();
+        // nm-style: keep-public — upsert 内三分支复用的局部闭包（create 成功后写 / rename afterStep 落回滚链 / 原地编辑先写后存）；检测器把嵌套局部函数按容器成员归名计 0 引用（假阳性），三分支时机是裁决 B 的 bearer 明文写入语义。
         const writeBearer = async (): Promise<void> => {
             if (input.authType !== "bearer" || input.bearerToken == null) return;
             if (input.bearerToken === "") await deps.secretStore.delete(McpSecretRefs.bearer(id));

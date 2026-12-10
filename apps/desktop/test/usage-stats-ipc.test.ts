@@ -1,12 +1,16 @@
 /**
- * Usage stats IPC handler（spec T-S6 的 handler 部分）：
- * - 五种 kind 各自转发到 rt.usageStats 对应方法（filter / dayLocalDate 参数透传）；
+ * Usage stats IPC handler（spec T-S6 + service-rules 取消编排下沉后的 handler 部分）：
+ * - 六种 kind 经 handler 组装 filter 后单点转发 `rt.usageStats.queryStats`
+ *   （kind / filter / dayLocalDate / offset / limit / sessionId / runId / timeoutMs
+ *   120s 现值透传；缺省字段 undefined 原样交核心，回落语义随编排住核心）；
  * - core 返回体 → shared DTO 显式映射（新指标 null 保真透传、modelName null 透传）；
  * - modelBreakdown 的 provider×model 复合行原样透传（不按 modelName 归并——饼图以
  *   复合维度展示，同名模型多服务商保持多行）；
- * - range 区间校验（格式 / 02-30 溢出 / fromDay ≤ toDay）在 IPC 边界先行拒绝；
+ * - range 区间校验（格式 / 02-30 溢出 / fromDay ≤ toDay）随编排住核心 queryStats：
+ *   本文件用真核心聚合器（dist 深引 + 哑 conn——校验段不触仓储）过 handler 全链，
+ *   钉住「非法区间沿 IpcResult error 收口、文案逐字」；
  * - filter 无 range 时透传为无 range 的 core filter（summary/requests 等全历史语义）；
- * - service 抛错时经 formatIpcError 包成 IpcResult error 形态。
+ * - core 编排 failed Outcome 时经 formatIpcError 包成 IpcResult error 形态。
  *
  * runtime mock 走 module hook：先把 desktop-runtime-singleton 重定向到
  * usage-stats-runtime-stub.mjs（从 globalThis 取 stub runtime），再动态导入 handler，
@@ -18,7 +22,7 @@ import { describe, it } from "node:test";
 
 import type { UsageStatsFilterDto } from "../shared/ipc-types.js";
 import { AppError } from "@novel-master/core/common";
-import { Result } from "@novel-master/core/common";
+import { UsageStatsAggregator } from "../../../packages/core/dist/internal/domain/manager/chat/usage-stats.manager.js";
 
 register(new URL("./usage-stats-runtime-hook.mjs", import.meta.url));
 const { UsageStats } = await import(
@@ -138,48 +142,51 @@ interface RecordedCall {
     args: unknown[];
 }
 
-/** 记录调用并返回样例数据的 stub service；getSummary 抛错可注入，modelBreakdown 返回体可注入。 */
+/** queryStats 收到的编排参数（handler → core 单点转发的全部字段；断言逐字段对照）。 */
+interface RecordedQueryStatsParams {
+    kind: string;
+    filter: unknown;
+    dayLocalDate?: string;
+    offset?: number;
+    limit?: number;
+    sessionId?: string;
+    runId?: string;
+    timeoutMs?: number;
+}
+
+/**
+ * 记录 queryStats 转发参数并按 kind 回样例数据的 stub service（编排下沉后
+ * handler 对服务的唯一触点就是 queryStats）：summaryError 注入 failed Outcome
+ * （handler 的 failed → IpcResult error 转码用），modelRows / sessionDetail
+ * 返回体可注入。
+ */
 function makeStubUsageStats(
     calls: RecordedCall[],
     summaryError?: Error,
-    modelRows?: unknown[]
+    modelRows?: unknown[],
+    sessionDetail: unknown = SESSION_DETAIL
 ): {
     usageStats: unknown;
 } {
-    // 错误通道迁移四期后 handler 走 Result 组合子（.map 链），stub 必须返回
-    // 真 Result 实例（裸 {ok, value} 字面量没有原型方法，会伪装成未知异常）；
-    // listModels 仍返回裸数组（签名未迁移）。
+    // 编排下沉（service-rules §二取消定案）后 service 返回 Outcome；known 失败
+    // 沿 failed 分支交给 handler 的 RunScope.abortable 三分派转码。
+    const cannedByKind: Record<string, () => unknown> = {
+        summary: () => (summaryError ? { kind: "failed", error: summaryError } : { kind: "completed", value: SUMMARY }),
+        daily: () => ({ kind: "completed", value: BUCKETS }),
+        hourly: () => ({ kind: "completed", value: BUCKETS }),
+        modelBreakdown: () => ({ kind: "completed", value: modelRows ?? MODEL_ROWS }),
+        models: () => ({ kind: "completed", value: ["gpt-4o", "claude-3-5-sonnet"] }),
+        requests: () => ({ kind: "completed", value: REQUEST_PAGE }),
+        sessionDetail: () => ({ kind: "completed", value: sessionDetail }),
+    };
     const usageStats = {
-        getSummary: async (filter: unknown) => {
-            calls.push({ method: "getSummary", args: [filter] });
-            if (summaryError) {
-                throw summaryError;
+        queryStats: async (params: RecordedQueryStatsParams) => {
+            calls.push({ method: "queryStats", args: [params] });
+            const canned = cannedByKind[params.kind];
+            if (canned == null) {
+                return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: `unknown stats kind: ${String(params.kind)}` }) };
             }
-            return Result.ok(SUMMARY);
-        },
-        getDailyBuckets: async (filter: unknown) => {
-            calls.push({ method: "getDailyBuckets", args: [filter] });
-            return Result.ok(BUCKETS);
-        },
-        getHourlyBuckets: async (dayLocalDate: string, filter: unknown) => {
-            calls.push({ method: "getHourlyBuckets", args: [dayLocalDate, filter] });
-            return Result.ok(BUCKETS);
-        },
-        getModelBreakdown: async (filter: unknown) => {
-            calls.push({ method: "getModelBreakdown", args: [filter] });
-            return Result.ok(modelRows ?? MODEL_ROWS);
-        },
-        listModels: async () => {
-            calls.push({ method: "listModels", args: [] });
-            return ["gpt-4o", "claude-3-5-sonnet"];
-        },
-        listRequestUsage: async (filter: unknown, page: unknown) => {
-            calls.push({ method: "listRequestUsage", args: [filter, page] });
-            return Result.ok(REQUEST_PAGE);
-        },
-        getSessionUsageDetail: async (sessionId: string) => {
-            calls.push({ method: "getSessionUsageDetail", args: [sessionId] });
-            return Result.ok(SESSION_DETAIL);
+            return canned();
         },
     };
     return { usageStats };
@@ -188,7 +195,8 @@ function makeStubUsageStats(
 /** 挂 stub runtime 到 globalThis（hook 替身从这里取），返回记录数组。 */
 function installStubRuntime(
     summaryError?: Error,
-    modelRows?: unknown[]
+    modelRows?: unknown[],
+    sessionDetail?: unknown
 ): RecordedCall[] {
     const calls: RecordedCall[] = [];
     const g = globalThis as unknown as {
@@ -197,7 +205,8 @@ function installStubRuntime(
     g.__usageStatsTestRuntime = makeStubUsageStats(
         calls,
         summaryError,
-        modelRows
+        modelRows,
+        sessionDetail
     );
     return calls;
 }
@@ -206,8 +215,27 @@ const RANGE_FILTER: UsageStatsFilterDto = {
     range: { fromDay: "2026-08-24", toDay: "2026-08-30" },
 };
 
+/**
+ * handler → queryStats 的预期转发参数（缺省字段 undefined 原样透传——0/50 分页
+ * 回落与 hourly/sessionId 的空串回落都随编排住核心，IPC 层不再代填）。
+ */
+function expectParams(kind: string, filter: unknown, extra: Partial<RecordedQueryStatsParams> = {}): RecordedQueryStatsParams {
+    return { kind, filter, dayLocalDate: undefined, offset: undefined, limit: undefined, sessionId: undefined, runId: undefined, timeoutMs: 120_000, ...extra };
+}
+
+/**
+ * 真 core 编排的 stub runtime（区间校验 / 缺 sessionId 拒绝这类「编排在核心」的
+ * 行为用真聚合器过 handler 全链；校验段不触仓储，哑 conn 即可——先回到校验失败
+ * 或服务层早退，不会走到 SQL）。
+ */
+function installRealQueryStatsRuntime(): void {
+    const aggregator = new UsageStatsAggregator(null as unknown as ConstructorParameters<typeof UsageStatsAggregator>[0]);
+    const g = globalThis as unknown as { __usageStatsTestRuntime?: unknown };
+    g.__usageStatsTestRuntime = { usageStats: { queryStats: aggregator.queryStats.bind(aggregator) } };
+}
+
 describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
-    it("kind=summary 转发 getSummary，区间 DTO 逐字段映射（summary 无 today 子对象）", async () => {
+    it("kind=summary 转发 queryStats，区间 DTO 逐字段映射（summary 无 today 子对象）", async () => {
         const calls = installStubRuntime();
         const res = await UsageStats.handleQuery({
             kind: "summary",
@@ -230,8 +258,8 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
         });
         assert.deepEqual(calls, [
             {
-                method: "getSummary",
-                args: [{ range: { fromDay: "2026-08-24", toDay: "2026-08-30" } }],
+                method: "queryStats",
+                args: [expectParams("summary", { range: { fromDay: "2026-08-24", toDay: "2026-08-30" } })],
             },
         ]);
     });
@@ -249,8 +277,8 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
         assert.deepEqual(res.data, REQUEST_PAGE);
         assert.deepEqual(calls, [
             {
-                method: "listRequestUsage",
-                args: [{ model: null }, { offset: 0, limit: 50 }],
+                method: "queryStats",
+                args: [expectParams("requests", { model: null })],
             },
         ]);
     });
@@ -271,18 +299,16 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
         assert.deepEqual(res.data, BUCKETS);
         assert.deepEqual(calls, [
             {
-                method: "getDailyBuckets",
-                args: [
-                    {
-                        range: { fromDay: "2026-08-01", toDay: "2026-08-30" },
-                        model: null,
-                    },
-                ],
+                method: "queryStats",
+                args: [expectParams("daily", {
+                    range: { fromDay: "2026-08-01", toDay: "2026-08-30" },
+                    model: null,
+                })],
             },
         ]);
     });
 
-    it("kind=hourly 转发 getHourlyBuckets，dayLocalDate 作为首参透传", async () => {
+    it("kind=hourly 转发 queryStats，dayLocalDate 透传", async () => {
         const calls = installStubRuntime();
         const res = await UsageStats.handleQuery({
             kind: "hourly",
@@ -292,16 +318,13 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
         assert.equal(res.ok, true);
         assert.deepEqual(calls, [
             {
-                method: "getHourlyBuckets",
-                args: [
-                    "2026-08-23",
-                    { range: { fromDay: "2026-08-24", toDay: "2026-08-30" } },
-                ],
+                method: "queryStats",
+                args: [expectParams("hourly", { range: { fromDay: "2026-08-24", toDay: "2026-08-30" } }, { dayLocalDate: "2026-08-23" })],
             },
         ]);
     });
 
-    it("kind=hourly 缺 dayLocalDate 时传空串（由服务层日期校验拒绝）", async () => {
+    it("kind=hourly 缺 dayLocalDate 时 undefined 原样透传（空串回落随编排进核心）", async () => {
         const calls = installStubRuntime();
         const res = await UsageStats.handleQuery({
             kind: "hourly",
@@ -310,8 +333,8 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
         assert.equal(res.ok, true);
         assert.deepEqual(calls, [
             {
-                method: "getHourlyBuckets",
-                args: ["", { range: { fromDay: "2026-08-24", toDay: "2026-08-30" } }],
+                method: "queryStats",
+                args: [expectParams("hourly", { range: { fromDay: "2026-08-24", toDay: "2026-08-30" } })],
             },
         ]);
     });
@@ -332,13 +355,11 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
         assert.deepEqual(res.data, MODEL_ROWS);
         assert.deepEqual(calls, [
             {
-                method: "getModelBreakdown",
-                args: [
-                    {
-                        range: { fromDay: "2026-08-24", toDay: "2026-08-25" },
-                        model: "gpt-4o",
-                    },
-                ],
+                method: "queryStats",
+                args: [expectParams("modelBreakdown", {
+                    range: { fromDay: "2026-08-24", toDay: "2026-08-25" },
+                    model: "gpt-4o",
+                })],
             },
         ]);
     });
@@ -380,13 +401,13 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
         assert.deepEqual(res.data, rows);
         assert.deepEqual(calls, [
             {
-                method: "getModelBreakdown",
-                args: [{ range: { fromDay: "2026-08-24", toDay: "2026-08-30" } }],
+                method: "queryStats",
+                args: [expectParams("modelBreakdown", { range: { fromDay: "2026-08-24", toDay: "2026-08-30" } })],
             },
         ]);
     });
 
-    it("kind=models 转发 listModels，字符串数组原样返回", async () => {
+    it("kind=models 转发 queryStats，字符串数组原样返回", async () => {
         const calls = installStubRuntime();
         const res = await UsageStats.handleQuery({
             kind: "models",
@@ -394,7 +415,7 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
         });
         assert.equal(res.ok, true);
         assert.deepEqual(res.data, ["gpt-4o", "claude-3-5-sonnet"]);
-        assert.deepEqual(calls, [{ method: "listModels", args: [] }]);
+        assert.deepEqual(calls, [{ method: "queryStats", args: [expectParams("models", { range: { fromDay: "2026-08-24", toDay: "2026-08-30" } })] }]);
     });
 
     it("kind=requests 转发 listRequestUsage，offset/limit 透传且分页/NULL 字段保真", async () => {
@@ -415,19 +436,16 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
         assert.deepEqual(res.data, REQUEST_PAGE);
         assert.deepEqual(calls, [
             {
-                method: "listRequestUsage",
-                args: [
-                    {
-                        range: { fromDay: "2026-08-24", toDay: "2026-08-30" },
-                        model: "gpt-4o",
-                    },
-                    { offset: 50, limit: 100 },
-                ],
+                method: "queryStats",
+                args: [expectParams("requests", {
+                    range: { fromDay: "2026-08-24", toDay: "2026-08-30" },
+                    model: "gpt-4o",
+                }, { offset: 50, limit: 100 })],
             },
         ]);
     });
 
-    it("kind=requests 缺省 offset/limit 时回落 0/50", async () => {
+    it("kind=requests 缺省 offset/limit 时 undefined 原样透传（0/50 回落随编排进核心）", async () => {
         const calls = installStubRuntime();
         const res = await UsageStats.handleQuery({
             kind: "requests",
@@ -436,11 +454,8 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
         assert.equal(res.ok, true);
         assert.deepEqual(calls, [
             {
-                method: "listRequestUsage",
-                args: [
-                    { range: { fromDay: "2026-08-24", toDay: "2026-08-30" } },
-                    { offset: 0, limit: 50 },
-                ],
+                method: "queryStats",
+                args: [expectParams("requests", { range: { fromDay: "2026-08-24", toDay: "2026-08-30" } })],
             },
         ]);
     });
@@ -514,8 +529,10 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
         assert.equal(calls.length, 2);
     });
 
-    it("区间校验：fromDay > toDay 在 IPC 边界拒绝，不触达 service", async () => {
-        const calls = installStubRuntime();
+    it("区间校验：fromDay > toDay 沿编排进核心 queryStats，IPC 收 IpcResult error（文案逐字）", async () => {
+        // 编排下沉后校验段住核心 queryStats（错误键与 detail 文案原样随迁）：
+        // 本用例改用真聚合器过 handler 全链，钉住非法区间沿 IpcResult error 收口。
+        installRealQueryStatsRuntime();
         const res = await UsageStats.handleQuery({
             kind: "summary",
             filter: { range: { fromDay: "2026-08-31", toDay: "2026-08-24" } },
@@ -526,11 +543,10 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
         }
         assert.equal(res.error.code, "INFRA_UNEXPECTED_ERROR");
         assert.ok(res.error.message.includes("fromDay 不能晚于 toDay"));
-        assert.equal(calls.length, 0, "校验失败不应转发 service");
     });
 
-    it("区间校验：非法格式与溢出日历日（02-30）在 IPC 边界拒绝", async () => {
-        const calls = installStubRuntime();
+    it("区间校验：非法格式与溢出日历日（02-30 / 13 月）沿编排进核心 queryStats，IPC 收 IpcResult error", async () => {
+        installRealQueryStatsRuntime();
         const badCases: Array<{
             range: { fromDay: string; toDay: string };
             hint: string;
@@ -555,10 +571,9 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
                 assert.ok(res.error.message.includes(hint));
             }
         }
-        assert.equal(calls.length, 0, "校验失败不应转发 service");
     });
 
-    it("kind=sessionDetail 转发 getSessionUsageDetail：filter:{} 占位不触达、DTO 逐字段映射（T-MD3）", async () => {
+    it("kind=sessionDetail 转发 queryStats：filter:{} 占位、sessionId 透传、DTO 逐字段映射（T-MD3）", async () => {
         const calls = installStubRuntime();
         const res = await UsageStats.handleQuery({
             kind: "sessionDetail",
@@ -574,21 +589,12 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
         // （renderer 拿到的对象与 core 返回体结构一致，cache null 透传）。
         assert.deepEqual(res.data, SESSION_DETAIL);
         assert.deepEqual(calls, [
-            { method: "getSessionUsageDetail", args: ["sess-1"] },
+            { method: "queryStats", args: [expectParams("sessionDetail", {}, { sessionId: "sess-1" })] },
         ]);
     });
 
     it("kind=sessionDetail 空态 last null 透传（cache 列缺失协议出「—」的原料）", async () => {
-        const calls = installStubRuntime();
-        const g = globalThis as unknown as {
-            __usageStatsTestRuntime?: { usageStats: Record<string, unknown> };
-        };
-        g.__usageStatsTestRuntime!.usageStats.getSessionUsageDetail = async (
-            sessionId: string
-        ) => {
-            calls.push({ method: "getSessionUsageDetail", args: [sessionId] });
-            return Result.ok({ last: null, visibleMessageCount: 0, toolUseCount: 0 });
-        };
+        const calls = installStubRuntime(undefined, undefined, { last: null, visibleMessageCount: 0, toolUseCount: 0 });
         const res = await UsageStats.handleQuery({
             kind: "sessionDetail",
             filter: {},
@@ -604,23 +610,14 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
             toolUseCount: 0,
         });
         assert.deepEqual(calls, [
-            { method: "getSessionUsageDetail", args: ["empty"] },
+            { method: "queryStats", args: [expectParams("sessionDetail", {}, { sessionId: "empty" })] },
         ]);
     });
 
-    it("kind=sessionDetail 缺 sessionId 时传空串，由服务层校验拒绝落入 IpcResult error", async () => {
-        const calls = installStubRuntime();
-        const g = globalThis as unknown as {
-            __usageStatsTestRuntime?: { usageStats: Record<string, unknown> };
-        };
-        g.__usageStatsTestRuntime!.usageStats.getSessionUsageDetail = async (
-            sessionId: string
-        ) => {
-            calls.push({ method: "getSessionUsageDetail", args: [sessionId] });
-            throw new AppError("CHAT_INVALID_ARGUMENT", {
-                detail: "sessionId 须提供",
-            });
-        };
+    it("kind=sessionDetail 缺 sessionId 时 undefined 透传（空串回落进核心），服务层校验拒绝落入 IpcResult error", async () => {
+        // 缺 sessionId 的空串回落随编排进核心（params.sessionId ?? ""），拒绝行为
+        // 用真聚合器过 handler 全链锁住（校验早退不触仓储，哑 conn 即可）。
+        installRealQueryStatsRuntime();
         const res = await UsageStats.handleQuery({
             kind: "sessionDetail",
             filter: {},
@@ -630,10 +627,9 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
             return;
         }
         assert.equal(res.error.code, "CHAT_INVALID_ARGUMENT");
-        assert.deepEqual(calls, [{ method: "getSessionUsageDetail", args: [""] }]);
     });
 
-    it("service 抛 CHAT_INVALID_ARGUMENT 时返回 IpcResult error 形态（key/message 透传）", async () => {
+    it("core 编排 failed Outcome 时返回 IpcResult error 形态（key/message 透传）", async () => {
         // 构造带 domain key 的 AppError（formatIpcError 直接透出 AppError.key）；
         // 旧（key, message）签名已退役，文案走 params.detail。
         const chatError = new AppError("CHAT_INVALID_ARGUMENT", {

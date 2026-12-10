@@ -18,5 +18,6 @@ export class MessagesService implements MessagesServicePort {
     readonly abortCompaction: MessagesServicePort['abortCompaction'] = sessionId => this.deps.compactionRepo.cancelManualCompaction(sessionId);
     readonly runManualCompaction: MessagesServicePort['runManualCompaction'] = (scope, hooks: ManualCompactionHooks = {}) => this.deps.manualCompaction.run(scope, hooks);
     readonly streamUnits: MessagesServicePort['streamUnits'] = () => this.deps.sessionStreamUnitManager;
-    readonly backgroundConnectMcp: MessagesServicePort['backgroundConnectMcp'] = () => this.deps.coreMcp.connectionManager.connectUnconnected();
+    /** MCP 后台补连：改经 mcpConfigRepo 仓储行走核心 connectUnconnected（有状态连接管理器不交应用，升级裁决 2026-12-11）。 */
+    readonly backgroundConnectMcp: MessagesServicePort['backgroundConnectMcp'] = () => this.deps.mcpConfigRepo.connectUnconnected();
 }

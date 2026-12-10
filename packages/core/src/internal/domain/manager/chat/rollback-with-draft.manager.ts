@@ -18,7 +18,6 @@
 
 import { chatAnnotateDraftStore } from "@/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
 import { AttachmentXmlCodec } from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
-import type { DefaultMessageRollbackService } from "@/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
 import type { RollbackOptions } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -26,8 +25,10 @@ import { Result } from "@/api/common/errors/either.js";
 
 /** {@link RollbackWithDraftManager} 依赖（装配面注入）。 */
 export interface RollbackWithDraftManagerDeps {
-    /** 回滚事务通道（manager 层 DefaultMessageRollbackService，构造注入）。 */
-    readonly rollback: DefaultMessageRollbackService;
+    /** 回滚事务通道（rollbackToMessage 就地窄切片，结构满足 session-fs 域 MessageRollbackService 即可注入）。 */
+    readonly rollback: {
+        rollbackToMessage(sessionId: string, projectId: string, messageId: string, options?: RollbackOptions): Promise<Result<void, AppError>>;
+    };
     /** 锚点消息读口（事务前快照用；按 id 单行读）。 */
     readonly messages: {
         findById(id: string): Promise<ChatMessageData | null>;

@@ -12,7 +12,7 @@ import {  afterEach, beforeEach, describe, it  } from "node:test";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { ModelRoundSummary } from "@/api/model/agent/agent-run-result.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, PROMPT_WHOLE_CACHE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
-import {  PromptTokenUsage  } from "../../../src/api/service/tokenizer/impl/prompt-usage.service.js";
+import {  PromptTokenUsage  } from "../../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import {  LastPromptUsage  } from "../../../src/api/service/tokenizer/impl/last-prompt-usage.service.js";
 import {  promptWholeCache  } from "../../../src/internal/domain/repo/tokenizer/prompt-whole-cache.js";
 import {  sessionApiPromptTokenCache  } from "../../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";

@@ -46,3 +46,26 @@ hygiene|WorkplaceOpsService.assembleDisplay :: workplace 规则操作门面（po
 hygiene|WorkplaceOpsService.refreshRuleSnapshot :: 同族端口成员（§4-100 H1）：逐字转调 RuleSnapshot 本体；双端 4 个生产文件在调。
 hygiene|SkspFactory.resolvePlatformDriverName :: sksp 装配面（方法位已有 nm-style: keep-public 指令与理由：apps 唯一解析通道，内联会把 SkspPlatform 重曝给应用）；PASS_THROUGH 形态判定先于 keep 指令求值（hygiene.ts 形态桶不受指令豁免），desktop 启动装配 create-desktop-runtime.ts 1 处在调，故按比较器口径记账。
 
+
+# ── 2026-12-11 service-rules 收口修复轮追加：本轮新落地的 port/impl 转调门面（service-rules §二
+# 方案⑥「补逐方法转调的门面类」与 R14 run 生命周期端口扩员）──
+# 与上节同口径：这些成员是 apps 的公共协议边界（apps 禁引 internal/domain，守卫层级方向），
+# 方法体为零件/管理器本体的逐字转调，内联=让 apps 直依赖内部零件或把本体搬进 api 层；
+# PASS_THROUGH 形态判定先于 keep 指令求值（hygiene.ts 形态桶不受指令豁免），按比较器口径逐条记账。
+# 消费方为本轮 apps+core 生产代码读点核实（不含测试与门面/port 文件自身）。
+hygiene|AgentTurnServiceImpl.isRunActive :: R14 run 生命周期端口成员（port/agent-turn.port.ts:253，desktop 判活唯一源）：逐字转调 agentAbortRegistry.has；registry 收 core 后经服务成员触达是跨层唯一入口，desktop IPC agent.ts 两处判活在调（isDesktopSessionRunInFlight / runIsActive），core 测试 run-agent-turn-abort-registry.test 锁登记时机。
+hygiene|AnnotateDraftServiceImpl.chips :: 批注草稿服务端口成员（port/annotate-draft.port.ts:29）：逐字转调 store 单例 chips；desktop project-composer-status.service.ts 在调。
+hygiene|AnnotateDraftServiceImpl.union :: 同族端口成员（port/annotate-draft.port.ts:31）：逐字转调 store 单例 union；mobile registry annotateDraftRepo 直挂本单例，composer-draft 合并通道经 mobile 包装活引用触达。
+hygiene|DefaultChatPartsService.toolCardPath :: chat 零件服务端口成员（§一表 6-16）：逐字转调 VfsToolFilePath.resolve；desktop messages IPC 与 mobile chat 仓储在调。
+hygiene|DefaultChatPartsService.isHttpLink :: 同族端口成员：逐字转调 ChatLinkResolver.isHttp；desktop main.ts 链接判定与 mobile chat 仓储/chat-link-nav 在调。
+hygiene|DefaultChatAttachmentScanService.evaluateSendIntent :: composer 发送链扫描服务端口成员（§一表 8）：逐字转调 ComposerSendPolicy.evaluate；desktop messages IPC 与 mobile chat 仓储在调。
+hygiene|DefaultMcpConfigService.reload :: MCP 配置操作服务端口成员（§二 R13，镜像手动重读口）：逐字转调类内私有 refreshMirror（prime/写路径收尾共享同一镜像状态，非可删转手）；mobile mcp.service 经 mcpConfigRepo 消费。
+hygiene|DefaultSearchPartsService.parseCurlImport :: 搜索零件服务端口成员（§一表 19）：逐字转调 CurlImport.parseCommand；desktop search IPC 在调（不走 runtime 的纯解析口）。
+hygiene|DefaultVfsPartsService.readUserVfsSaveBaseline :: VFS 零件服务端口成员（§4-94~99，上轮同型条目 VfsParts.readUserVfsSaveBaseline 随改类换键重记）：逐字转调 UserVfsSaveBaseline.read；desktop vfs IPC 与 mobile user-vfs-turn 仓储在调。
+hygiene|DefaultVfsPartsService.createEntryFile :: 同族端口成员（§4-94~99）：逐字转调 VfsEntryOps.createFile；mobile vfs 仓储在调（desktop 走 userVfsTurn 写通道）。
+hygiene|DefaultVfsPartsService.createEntryDirectory :: 同族端口成员（§4-94~99）：逐字转调 VfsEntryOps.createDirectory；mobile vfs 仓储在调。
+hygiene|DefaultVfsPartsService.validateEntryName :: 同族端口成员（§一表 26）：逐字转调 EntryNameValidator.validate；desktop shared/logic/vfs.ts 在调，mobile 留结构化镜像。
+hygiene|DefaultVfsPartsService.formatErrorForUser :: 同族端口成员（§一表 27）：逐字转调 VfsErrorForUser.format；desktop shared/logic/vfs.ts 与 mobile format-error 在调（两端翻译壳保留）。
+hygiene|DefaultWorkplaceOpsService.refreshRuleSnapshot :: workplace 规则操作服务端口成员（§4-100 H1，上轮同型条目 WorkplaceOpsService.refreshRuleSnapshot 随改类换键重记）：逐字转调 RuleSnapshot.refresh；desktop workplace IPC 与 mobile vfs 仓储在调。
+hygiene|AgentRegistryManager.assessStoredConfig :: §一表 2 存储配置有效性判定（双形态甄别本体在 AgentDefinitionWire）：desktop agent-registry IPC 与 mobile agents 仓储/hook 经 runtime 接缝消费；方法体一行转调是端口实现形态。
+hygiene|AgentRegistryManager.validatePromptLayout :: §一表 18 布局校验（本体在 AgentPromptLayoutValidate）：desktop agent-registry IPC、mobile agents 仓储与 desktop editor-state 测试经 runtime 接缝消费；表单保存路径与 decode 规则同源是本成员存在的语义。

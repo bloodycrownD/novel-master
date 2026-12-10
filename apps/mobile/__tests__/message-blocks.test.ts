@@ -1,6 +1,19 @@
 import {USER_VFS_TURN_ACK_TEXT} from '@novel-master/core';
 import {type ChatMessageData} from '@novel-master/core/model/chat';
 import {type BuildChatListItemsOptions, type ChatListItem, MessageBlocks} from '@/lib/logic/chat/message-blocks';
+// message-blocks 收敛纯展示后（T-U1：logic 层不经 Services）：成败判定 / 工具卡
+// 路径 / 技能跳转三元组经 chat 服务行同源成员直传（核心 ChatParts 单例——与
+// 仓储包装逐字同一真源），注入点随 options 传入，断言与期望值零改动。
+import {ChatParts, ChatPresentationService} from '@novel-master/core/service/chat';
+
+const resolveOk = (block: Parameters<typeof ChatPresentationService.resolveOk>[0]): boolean => ChatPresentationService.resolveOk(block);
+const vfsToolFilePath = (tool: {name: string; input: Record<string, unknown> | null | undefined}): string | undefined => ChatParts.toolCardPath(tool.name, tool.input);
+const skillToolRef = (tool: {skillRef?: unknown; name: string; input: Record<string, unknown> | null | undefined}, projectId?: string): ReturnType<typeof ChatParts.fromInput> => (tool.skillRef as ReturnType<typeof ChatParts.fromInput>) ?? ChatParts.fromInput(tool.name, tool.input, projectId);
+
+// 备行 options 统一注入同源成败判定（resolveOk）——与生产 ChatConversationWebView
+// 的 transcriptListOptions 注入同款，用例的 options 变体与期望值零改动。
+const withResolveOk = (options?: BuildChatListItemsOptions): BuildChatListItemsOptions => ({...options, resolveOk});
+const buildChatListItems = (messages: readonly ChatMessageData[], options?: BuildChatListItemsOptions): ChatListItem[] => MessageBlocks.buildChatListItems(messages, withResolveOk(options));
 
 // 核心 api 出口已撤 userVfsTurnStorage（§4-31 生产零消费撤面，core-shim 随之断供）；
 // 历史 UA fixture 改为内联撤面前的落库包裹（与原 core 实现逐字一致），断言面不变。
@@ -63,7 +76,7 @@ describe('message-blocks', () => {
                 2,
             ),
         ];
-        const items = MessageBlocks.buildChatListItems(messages);
+        const items = buildChatListItems(messages);
         if (items[0]?.kind === 'message') {
             expect(items[0].tools[0]?.status).toBe('success');
         }
@@ -104,7 +117,7 @@ describe('message-blocks', () => {
                 2,
             ),
         ];
-        const items = MessageBlocks.buildChatListItems(messages);
+        const items = buildChatListItems(messages);
         if (items[0]?.kind === 'message') {
             expect(items[0].tools[0]?.status).toBe('success');
         }
@@ -132,7 +145,7 @@ describe('message-blocks', () => {
                 2,
             ),
         ];
-        const items = MessageBlocks.buildChatListItems(messages);
+        const items = buildChatListItems(messages);
         if (items[0]?.kind === 'message') {
             expect(items[0].tools[0]?.status).toBe('success');
         }
@@ -164,7 +177,7 @@ describe('message-blocks', () => {
                 4,
             ),
         ];
-        const errorItems = MessageBlocks.buildChatListItems(errorMessages);
+        const errorItems = buildChatListItems(errorMessages);
         if (errorItems[0]?.kind === 'message') {
             expect(errorItems[0].tools[0]?.status).toBe('error');
         }
@@ -198,7 +211,7 @@ describe('message-blocks', () => {
                 2,
             ),
         ];
-        const items = MessageBlocks.buildChatListItems(messages);
+        const items = buildChatListItems(messages);
         if (items[0]?.kind === 'message') {
             expect(items[0].tools[0]?.status).toBe('error');
         }
@@ -223,6 +236,7 @@ describe('message-blocks', () => {
         const view = MessageBlocks.toolCallViewFromUse(
             {type: 'tool_use', id: 'tu1', name: 'read', input: {path: '/a'}},
             map,
+            {resolveOk},
         );
         expect(view.status).toBe('success');
         expect(view.resultContent).toBe('ok');
@@ -237,7 +251,7 @@ describe('message-blocks', () => {
                 1,
             ),
         ];
-        const items = MessageBlocks.buildChatListItems(messages, {agentRunning: false});
+        const items = buildChatListItems(messages, {agentRunning: false});
         expect(items).toHaveLength(1);
         if (items[0]?.kind === 'message') {
             expect(items[0].tools).toHaveLength(1);
@@ -268,7 +282,7 @@ describe('message-blocks', () => {
                 2,
             ),
         ];
-        const items = MessageBlocks.buildChatListItems(messages, {runUiStopped: true});
+        const items = buildChatListItems(messages, {runUiStopped: true});
         if (items[0]?.kind === 'message') {
             expect(items[0].tools).toHaveLength(2);
             expect(items[0].tools[0]?.status).toBe('success');
@@ -285,7 +299,7 @@ describe('message-blocks', () => {
                 1,
             ),
         ];
-        const items = MessageBlocks.buildChatListItems(messages, {
+        const items = buildChatListItems(messages, {
             agentRunning: true,
             runUiStopped: true,
         });
@@ -303,7 +317,7 @@ describe('message-blocks', () => {
                 1,
             ),
         ];
-        const items = MessageBlocks.buildChatListItems(messages, {agentRunning: true});
+        const items = buildChatListItems(messages, {agentRunning: true});
         if (items[0]?.kind === 'message') {
             expect(items[0].tools).toHaveLength(1);
             expect(items[0].tools[0]?.status).toBe('pending');
@@ -325,7 +339,7 @@ describe('message-blocks', () => {
                 2,
             ),
         ];
-        const items = MessageBlocks.buildChatListItems(messages, {agentRunning: true});
+        const items = buildChatListItems(messages, {agentRunning: true});
         if (items[0]?.kind === 'message') {
             expect(items[0].tools).toHaveLength(1);
             expect(items[0].tools[0]?.status).toBe('success');
@@ -347,7 +361,7 @@ describe('message-blocks', () => {
                 2,
             ),
         ];
-        const items = MessageBlocks.buildChatListItems(messages, {agentRunning: true});
+        const items = buildChatListItems(messages, {agentRunning: true});
         const byId = new Map(
             items.filter(i => i.kind === 'message').map(i => [i.message.id, i]),
         );
@@ -364,7 +378,7 @@ describe('message-blocks', () => {
                 1,
             ),
         ];
-        const items = MessageBlocks.buildChatListItems(messages, {agentRunning: false});
+        const items = buildChatListItems(messages, {agentRunning: false});
         if (items[0]?.kind === 'message') {
             expect(items[0].tools[0]?.status).toBe('error');
             expect(items[0].tools[0]?.status).not.toBe('pending');
@@ -436,7 +450,7 @@ describe('message-blocks', () => {
                 2,
             ),
         ];
-        const items = MessageBlocks.buildChatListItems(messages);
+        const items = buildChatListItems(messages);
         expect(items).toHaveLength(1);
         if (items[0]?.kind === 'message') {
             expect(items[0].tools).toHaveLength(3);
@@ -462,7 +476,7 @@ describe('message-blocks', () => {
                 3,
             ),
         ];
-        const items = MessageBlocks.buildChatListItems(messages);
+        const items = buildChatListItems(messages);
         expect(items.map(i => i.kind)).toEqual(['message', 'message']);
         if (items[1]?.kind === 'message') {
             expect(items[1].tools).toHaveLength(1);
@@ -474,7 +488,7 @@ describe('message-blocks', () => {
             msg('u1', 'user', [{type: 'text', text: 'visible'}], 1),
             msg('u2', 'user', [{type: 'text', text: 'hidden row'}], 2, true),
         ];
-        const items = MessageBlocks.buildChatListItems(messages);
+        const items = buildChatListItems(messages);
         expect(items).toHaveLength(2);
         expect(items.every(i => i.kind === 'message')).toBe(true);
         if (items[1]?.kind === 'message') {
@@ -499,7 +513,7 @@ describe('message-blocks', () => {
             ),
         ];
         const map = MessageBlocks.buildToolResultByUseId(messages);
-        const items = MessageBlocks.buildChatListItems(messages);
+        const items = buildChatListItems(messages);
         expect(map.get('tu1')?.content).toBe('ok');
         if (items[0]?.kind === 'message') {
             expect(items[0].tools[0]?.status).toBe('success');
@@ -516,7 +530,7 @@ describe('message-blocks', () => {
                 true,
             ),
         ];
-        const items = MessageBlocks.buildChatListItems(messages);
+        const items = buildChatListItems(messages);
         expect(items).toHaveLength(1);
         if (items[0]?.kind === 'message') {
             expect(items[0].message.hidden).toBe(true);
@@ -544,7 +558,7 @@ describe('message-blocks', () => {
                 },
             ],
         };
-        const items = MessageBlocks.buildChatListItems([emptyBodyWithAttach]);
+        const items = buildChatListItems([emptyBodyWithAttach]);
         expect(items).toHaveLength(1);
         expect(items[0]?.kind).toBe('message');
         if (items[0]?.kind === 'message') {
@@ -565,7 +579,7 @@ describe('message-blocks', () => {
                 },
             ],
         };
-        expect(MessageBlocks.buildChatListItems([opsOnly])).toHaveLength(0);
+        expect(buildChatListItems([opsOnly])).toHaveLength(0);
     });
 
     it('omits tool_results-only user messages from list', () => {
@@ -583,7 +597,7 @@ describe('message-blocks', () => {
                 2,
             ),
         ];
-        const items = MessageBlocks.buildChatListItems(messages);
+        const items = buildChatListItems(messages);
         expect(items).toHaveLength(1);
         expect(items[0]?.message.id).toBe('a1');
     });
@@ -653,7 +667,7 @@ describe('message-blocks', () => {
                 2,
             ),
         ];
-        const item = MessageBlocks.buildChatListItems(messages)[0];
+        const item = buildChatListItems(messages)[0];
         expect(item?.kind).toBe('message');
         if (item?.kind === 'message') {
             expect(item.thinkingParts).toEqual(['hmm']);
@@ -664,7 +678,7 @@ describe('message-blocks', () => {
 
     it('vfsToolFilePath returns path for vfs read/write/edit only', () => {
         expect(
-            MessageBlocks.vfsToolFilePath({
+            vfsToolFilePath({
                 toolUseId: 't1',
                 name: 'edit',
                 input: {path: '/续写/a.md'},
@@ -672,7 +686,7 @@ describe('message-blocks', () => {
             }),
         ).toBe('/续写/a.md');
         expect(
-            MessageBlocks.vfsToolFilePath({
+            vfsToolFilePath({
                 toolUseId: 't2',
                 name: 'fs',
                 input: {action: 'ls', path: '/'},
@@ -683,7 +697,7 @@ describe('message-blocks', () => {
 
     it('vfsToolFilePath 相对路径不再宽容补 /（spec §3.6 文件工具只收绝对路径）', () => {
         expect(
-            MessageBlocks.vfsToolFilePath({
+            vfsToolFilePath({
                 toolUseId: 't3',
                 name: 'write',
                 input: {path: 'chapter.md'},
@@ -691,7 +705,7 @@ describe('message-blocks', () => {
             }),
         ).toBeUndefined();
         expect(
-            MessageBlocks.vfsToolFilePath({
+            vfsToolFilePath({
                 toolUseId: 't4',
                 name: 'read',
                 input: {path: 'notes/a.md'},
@@ -704,7 +718,7 @@ describe('message-blocks', () => {
         // 某些 LLM 会用 file_path 而非标准的 path，core VfsToolFilePath.resolve 已加兼容。
         // 相对值同样不宽容（VFS 工具口径只收绝对路径）。
         expect(
-            MessageBlocks.vfsToolFilePath({
+            vfsToolFilePath({
                 toolUseId: 't5',
                 name: 'write',
                 input: {file_path: 'chapter.md'},
@@ -712,7 +726,7 @@ describe('message-blocks', () => {
             }),
         ).toBeUndefined();
         expect(
-            MessageBlocks.vfsToolFilePath({
+            vfsToolFilePath({
                 toolUseId: 't6',
                 name: 'edit',
                 input: {file_path: '/续写/a.md'},
@@ -721,7 +735,7 @@ describe('message-blocks', () => {
         ).toBe('/续写/a.md');
         // path 优先于 file_path
         expect(
-            MessageBlocks.vfsToolFilePath({
+            vfsToolFilePath({
                 toolUseId: 't7',
                 name: 'write',
                 input: {path: '/a.md', file_path: '/b.md'},
@@ -768,15 +782,15 @@ describe('message-blocks', () => {
             name: string;
             input: Record<string, unknown>;
         };
-        const view = MessageBlocks.toolCallViewFromUse(use, results);
+        const view = MessageBlocks.toolCallViewFromUse(use, results, {resolveOk});
         expect(view.skillRef).toEqual({domain: 'global', name: 'demo'});
         // meta 透传优先；输入侧（read 缺省域）解析不出也不影响
-        expect(MessageBlocks.skillToolRef(view)).toEqual({domain: 'global', name: 'demo'});
+        expect(skillToolRef(view)).toEqual({domain: 'global', name: 'demo'});
     });
 
     it('T-SK8: skillToolRef 输入侧解析 write 缺省 project 域并携带 projectId', () => {
         expect(
-            MessageBlocks.skillToolRef(
+            skillToolRef(
                 {
                     toolUseId: 't-w',
                     name: 'skill',
@@ -788,7 +802,7 @@ describe('message-blocks', () => {
         ).toEqual({domain: 'project', projectId: 'proj-1', name: 'demo'});
         // read 缺省域 pending：解析不出（等 tool_result meta）
         expect(
-            MessageBlocks.skillToolRef({
+            skillToolRef({
                 toolUseId: 't-r',
                 name: 'skill',
                 input: {action: 'read', name: 'demo'},
@@ -823,7 +837,7 @@ describe('message-blocks', () => {
                 {metadata: {kind: 'user_vfs_ack', synthetic: true}},
             ),
         ];
-        const items = MessageBlocks.buildChatListItems(messages);
+        const items = buildChatListItems(messages);
         expect(items).toHaveLength(2);
         expect(items.every(i => i.kind === 'message')).toBe(true);
         expect(items[0]?.kind === 'message' && items[0].message.id).toBe('u1');
@@ -856,7 +870,7 @@ describe('message-blocks', () => {
                 {metadata: {kind: 'user_vfs_ack', synthetic: true}},
             ),
         ];
-        const items = MessageBlocks.buildChatListItems(messages);
+        const items = buildChatListItems(messages);
         expect(items).toHaveLength(2);
         expect(items.every(i => i.kind === 'message')).toBe(true);
         expect(items[0]?.kind === 'message' && items[0].message.hidden).toBe(true);
@@ -909,7 +923,7 @@ describe('message-blocks', () => {
                 metadata: {kind: 'tool_turn_bridge', synthetic: true},
             }),
         ];
-        const items = MessageBlocks.buildChatListItems(messages);
+        const items = buildChatListItems(messages);
         expect(items.every(i => i.kind === 'message')).toBe(true);
         expect(items.length).toBeGreaterThan(1);
     });
@@ -1024,7 +1038,7 @@ function legacyBuildChatListItems(
                 : 'error'
             : undefined;
         const tools = toolUses.map(use => {
-            const view = MessageBlocks.toolCallViewFromUse(use, results, options);
+            const view = MessageBlocks.toolCallViewFromUse(use, results, {...options, resolveOk});
             if (view.status === 'pending' && unpairedStatus != null) {
                 return {...view, status: unpairedStatus};
             }
@@ -1145,7 +1159,7 @@ describe('T-R1 长列表预扫等价（init-busy-yield Step 5）', () => {
                 dropLastResults: true,
             });
             expect(messages).toHaveLength(539);
-            expect(MessageBlocks.buildChatListItems(messages, options)).toEqual(
+            expect(buildChatListItems(messages, options)).toEqual(
                 legacyBuildChatListItems(messages, options),
             );
         },
@@ -1162,7 +1176,7 @@ describe('T-R1 长列表预扫等价（init-busy-yield Step 5）', () => {
                 partialRounds: new Set(Array.from({length: 20}, (_, i) => 4 + i * 9)),
             });
             expect(messages).toHaveLength(540);
-            expect(MessageBlocks.buildChatListItems(messages, options)).toEqual(
+            expect(buildChatListItems(messages, options)).toEqual(
                 legacyBuildChatListItems(messages, options),
             );
         },
@@ -1179,14 +1193,14 @@ describe('T-R1 长列表预扫等价（init-busy-yield Step 5）', () => {
             partialRounds,
             dropLastResults: true,
         });
-        const running = MessageBlocks.buildChatListItems(withDroppedLast, {agentRunning: true});
+        const running = buildChatListItems(withDroppedLast, {agentRunning: true});
         const lastAssistant = running.find(item => item.message.id === 'a-179');
         expect(lastAssistant?.tools.map(t => t.status)).toEqual([
             'pending',
             'pending',
         ]);
         // agentRunning=false 时同一轮直接 error。
-        const stopped = MessageBlocks.buildChatListItems(withDroppedLast, {agentRunning: false});
+        const stopped = buildChatListItems(withDroppedLast, {agentRunning: false});
         expect(
             stopped
                 .find(item => item.message.id === 'a-179')
@@ -1205,7 +1219,7 @@ describe('T-R1 长列表预扫等价（init-busy-yield Step 5）', () => {
             rounds: 180,
             partialRounds,
         });
-        const midRunning = MessageBlocks.buildChatListItems(midIncomplete, {agentRunning: true});
+        const midRunning = buildChatListItems(midIncomplete, {agentRunning: true});
         const lastPartial = midRunning.find(item => item.message.id === 'a-175');
         // 4 + i*9 的最后一个 ≤ 179 是 4 + 19*9 = 175。partial 轮 read 已配对
         //（success）、list 悬空且该轮正是 lastIncomplete + agentRunning → pending。

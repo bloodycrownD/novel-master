@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { SmartSortRule } from "../../src/main/ipc/handlers/smart-sort-rule.js";
-import { DesktopRuntimeSingleton } from "../../src/main/runtime/desktop-runtime-singleton.js";
+import {
+    setupDesktopDbTestEnv,
+    teardownDesktopDbTestEnv,
+} from "../desktop-db-test-env.js";
 
 /**
  * nm:sort-rule/match handler 级测试（dtcli/G-1 桌面行为测试）：
@@ -11,13 +14,17 @@ import { DesktopRuntimeSingleton } from "../../src/main/runtime/desktop-runtime-
  * 在结果里，不作 IPC 错误。
  */
 describe("nm:sort-rule/match handler", () => {
-    // handler 改走 runtime 后，用例前清句柄让 DesktopRuntimeSingleton.get() 在
-    // 测试进程内装配真 runtime（真服务 → 真管理器 → 真零件，透传链全真）。
+    let tempDir: string;
+    // 与其余 handler 直调测试同款基座：DesktopDbPath.resolve() 在无 NOVEL_MASTER_DB
+    // 时走 `require("electron").app.getPath`——system Node 测试进程里 require 到的是
+    // electron npm 包的 exe 路径字符串（无 app），必须经测试基座注入 DB 路径。
+    // 基座同时清句柄让 DesktopRuntimeSingleton.get() 在测试进程内装配真 runtime
+    // （真服务 → 真管理器 → 真零件，透传链全真）。
     before(async () => {
-        await DesktopRuntimeSingleton.resetForTest();
+        ({ tempDir } = await setupDesktopDbTestEnv("nm-desktop-sort-rule-match-"));
     });
     after(async () => {
-        await DesktopRuntimeSingleton.resetForTest();
+        await teardownDesktopDbTestEnv(tempDir);
     });
 
     it("透传 match 的 index/text/groups/tuple（smart 档数字元组）", async () => {

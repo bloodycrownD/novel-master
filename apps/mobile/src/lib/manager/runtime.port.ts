@@ -14,6 +14,8 @@ import type {PersistentPreferences} from '@novel-master/core/service/persistent-
 import type {PersistentStateService} from '@novel-master/core/service/persistent-state';
 import type {TdbcConnection} from '@novel-master/core/driver/tdbc';
 import type {AgentRegistryService} from '@novel-master/core/service/agent';
+import type {CloudSyncService as CoreCloudSyncService} from '@novel-master/core/service/cloud-sync';
+import type {CompactionConditionsService, CompactionRunService} from '@novel-master/core/service/compaction-conditions';
 import type {McpRuntimeSeams, ProviderServiceFactory} from '@novel-master/core/factory';
 import type {
     MessageRuntimeService,
@@ -29,9 +31,10 @@ import type {ProviderModelService, ProviderService} from '@novel-master/core/ser
 import type {SmartSortRuleService} from '@novel-master/core/service/smart-sort-rule';
 import type {SessionFsService} from '@novel-master/core/service/session-fs';
 import type {VfsIoService, VfsService} from '@novel-master/core/service/vfs';
-import type {WorkplaceService} from '@novel-master/core/service/workplace';
+import type {DefaultWorkplaceService} from '@novel-master/core/service/workplace';
 import type {SkillService} from '@novel-master/core/service/skills';
 import type {SearchConfigService} from '@novel-master/core/service/search';
+import type {CloudSyncStorageCreate} from '@/lib/service/cloud-sync/port/cloud-sync.port';
 import type {SessionStreamUnitManager} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 
 /** Open connection with domain services (no CLI scope resolver or mock LLM). */
@@ -61,11 +64,14 @@ export interface MobileNovelMasterRuntime {
    * 按业务编号取根用便捷方法 `forProject` / `forSession`（绑定任意根的场景，
    * 如选目录模式的注入根，才走底层入口）。
    */
-    workplace: ((rootPath: string) => WorkplaceService) & {
+    // core 门面瘦身（workplace.service）：listDirRules / renderFileTree 仅核心内部
+    // 管理器消费不进门面，应用面契约对齐门面类型 DefaultWorkplaceService（与 desktop
+    // runtime-singleton 的 workplace 契约同款）。
+    workplace: ((rootPath: string) => DefaultWorkplaceService) & {
         /** 项目工作区根：= workplace(VfsRoots.projectWorkplace(projectId))。 */
-        forProject(projectId: string): WorkplaceService;
+        forProject(projectId: string): DefaultWorkplaceService;
         /** 会话工作区根：= workplace(VfsRoots.sessionWorkplace(projectId, sessionId))。 */
-        forSession(projectId: string, sessionId: string): WorkplaceService;
+        forSession(projectId: string, sessionId: string): DefaultWorkplaceService;
     };
     /** 两域技能服务（清单 / 合并视图 / 读写 / 启停 / 复制删除）。 */
     skills(): SkillService;
@@ -85,6 +91,12 @@ export interface MobileNovelMasterRuntime {
    */
     readonly mcpConfig: McpRuntimeSeams;
     readonly userVfsTurn: UserVfsTurnService;
+    /** 云同步装配缝（R12）：核心服务实例（探针/存储工厂经平台 IO 注入）+ pull/push 用的 SK 闭包存储组装口。 */
+    readonly cloudSyncSeams: {readonly service: CoreCloudSyncService; readonly createStorage: CloudSyncStorageCreate};
+    /** 核心压缩执行服务（R21：runManualCompaction/cancelManualCompaction；registry compactionRepo 行通道）。 */
+    readonly compactionRun: CompactionRunService;
+    /** 核心压缩条件服务（getConditions/setConditions/shouldRequestCompaction/getHideStartDepth；registry compactionConditionsRepo 行通道）。 */
+    readonly compactionConditions: CompactionConditionsService;
     /**
    * 会话流式单元编排器（门禁、事件驱动 refcount、通知、前台保活、
    * per-session 单元注册表与投影订阅）。Step 6 起替换旧 agentRunManager

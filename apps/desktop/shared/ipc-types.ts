@@ -16,8 +16,6 @@ import type { AgentPromptLayout } from "@novel-master/core/model/prompt";
 export type { AgentPromptLayout };
 import type { ChatLinkRoute, ComposerDraftTokenRange, MessageAttachment, RollbackConfirmDescriptor, SkillToolRef } from "@novel-master/core/model/chat";
 // composer 零件端点（spec §2.3 chat 行）的扫描/链接/回滚响应直接引用 core 形状（照 McpServerConfig 引用口径）；re-export 供 renderer 侧 import（不直连 core）。
-// 注：core package.json exports 的 `./model/*` 通配只映射到各域桶 index——ChatLinkRoute/RollbackConfirmDescriptor
-// 的桶转出待 core 补两行（详见交卷申报），在此之前本文件与 messages.ts 对这两个类型的引用类型检查为红。
 export type { ChatLinkRoute, ComposerDraftTokenRange, RollbackConfirmDescriptor, SkillToolRef };
 
 /** core 文案 descriptor 的 wire 形（`MessageDescriptor` 去 string 分支；值经 coreT 翻译）。 */

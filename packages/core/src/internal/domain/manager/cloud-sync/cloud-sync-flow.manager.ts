@@ -5,8 +5,9 @@
  *
  * 契约顺序（B4 :283-292 原文）：**换库 → 等重建完成 → 记账 → 再放互斥令牌**。
  * 换库由协调器 pull 内的导入函数完成，它会关掉旧连接；`deps.onDatabaseReplaced`
- * 只表达「重建完成」、不回传对象——KKV 记账经注入的 config manager 每次现取
- * （两端 runtime 换代后 config manager 实例随服务槽重建，读到的一律是新代）。
+ * 只表达「重建完成」、不回传对象——记账经 {@link CloudSyncFlowManager.recordPatch}
+ * 优先走 syncNow deps 的 `patchLocalStatus` 活引用（调用方每次现组装，当代服务槽，
+ * 重建后读到的一律是新代 config manager）；缺省回落构造期绑定的 config manager。
  * 若换代后仍用旧代连接记账（重建失败或未重建）会抛 `CONNECTION_CLOSED`，
  * 且抛错发生在记录成功之前，把已完成的拉取记成失败，rev 永不推进。
  *
@@ -30,6 +31,7 @@ import { CloudSyncPaths } from "@/internal/infra/cloud-sync/logic/paths.js";
 import type { ObjectStoragePort } from "@/internal/infra/cloud-sync/ports/object-storage.port.js";
 import { CloudSyncConfigManager } from "./cloud-sync-config.manager.js";
 import type { CloudSyncStorageConfig } from "@/api/model/cloud-sync/cloud-sync-config.js";
+import { CloudSyncRecordedResult } from "@/api/model/cloud-sync/cloud-sync-record.js";
 import type { CloudSyncStatus } from "@/api/model/cloud-sync/cloud-sync-status.js";
 
 /** 存储驱动工厂端口（平台驱动面，两端装配注入：desktop S3ObjectStorage / mobile AwsRnS3Client）。 */
@@ -44,11 +46,6 @@ export type CloudSyncFlowManagerDeps = {
     createStorage: CloudSyncStorageFactory;
     parseStatusJson: CloudSyncStatusJsonParser;
 };
-
-/** 导入失败后旧代连接已作废、必须重建 runtime 的键判定（mobile importInvalidatedRuntime 同款）。 */
-function importInvalidatedRuntime(error: AppError): boolean {
-    return error.key === "DB_BACKUP_REPLACE_INCOMPLETE" || error.key === "DB_BACKUP_IMPORT_FAILED";
-}
 
 /**
  * 云同步流程管理器：syncBusy 全局互斥、`ABORT_KEY.cloudSync(id)` 登记、记账与换代时序的唯一实现。
@@ -71,6 +68,16 @@ export class CloudSyncFlowManager {
         return new CloudSyncCoordinator({ ...deps, parseStatusJson: this.deps.parseStatusJson });
     }
 
+    /**
+     * 本机同步记账（patchLocalStatus 的唯一出口）：优先走 syncNow deps 的活引用
+     * 通道——调用方每次现组装（当代服务槽），换代重建后记账拿到的是当代
+     * config manager；缺省回落构造期绑定的 config manager（装配期实例，换代后
+     * 会拿旧代连接记账——头注释「每次现取」契约的落地通道，两端装配应传活引用）。
+     */
+    private recordPatch(deps: CloudSyncCoordinatorDeps, patch: { lastSyncedRev?: number; lastPullAt?: string; lastPushAt?: string; lastPullResult?: string; lastPushResult?: string }): Promise<void> {
+        return deps.patchLocalStatus != null ? deps.patchLocalStatus(patch) : this.deps.config.patchLocalStatus(patch);
+    }
+
     /** 从云端拉取快照并导入（互斥 → 登记 → 协调器 pull → 换代时序 → 记账）。 */
     async pull(deps: CloudSyncCoordinatorDeps, options: PullOptions): Promise<Result<PullResult & { alreadyUpToDate?: boolean }, AppError>> {
         const local = await this.deps.config.getConfig();
@@ -88,43 +95,51 @@ export class CloudSyncFlowManager {
 
         try {
             // 入口检查点：登记之后、进入协调器之前（UI 取消与启动的竞态窗口）。
-            if (abortScope.checkpoint() != null) throw AbortError.create();
+            // 用合并 checkpoint（含调用方 checkpoint）——T-S15「入口前已 abort」的
+            // caller 通道（旧 desktop RunScope 直传 scope 语义），不能只看任务作用域。
+            if (checkpoint() != null) throw AbortError.create();
             const pulled = await this.buildCoordinator(deps).pull({ ...options, checkpoint });
             if (!pulled.ok) {
                 if (AppErrorOps.is(pulled.error, "CLOUD_SYNC_ALREADY_UP_TO_DATE")) {
                     // 记账是旁路，让它失败，不要拿它污染主语义（.catch 是有意补的对称，CR cloudsync P2-3）。
-                    await this.deps.config.patchLocalStatus({ lastPullAt: now, lastPullResult: "already_up_to_date" }).catch(() => undefined);
+                    await this.recordPatch(deps, { lastPullAt: now, lastPullResult: "already_up_to_date" }).catch(() => undefined);
                     return Result.ok({ rev: local.value.lastSyncedRev, databaseReplaced: false, alreadyUpToDate: true });
                 }
                 // 已换代但收尾失败（error-matrix-final R2）：重建优先于报错，不写注定失败的账。
-                if (importInvalidatedRuntime(pulled.error) && deps.onDatabaseReplaced != null) {
+                // 导入失败键（mobile importInvalidatedRuntime 同款）= 旧代连接已作废、必须重建 runtime。
+                if ((pulled.error.key === "DB_BACKUP_REPLACE_INCOMPLETE" || pulled.error.key === "DB_BACKUP_IMPORT_FAILED") && deps.onDatabaseReplaced != null) {
                     await deps.onDatabaseReplaced().catch(() => undefined);
                 }
-                await this.deps.config.patchLocalStatus({ lastPullAt: now, lastPullResult: "error" }).catch(() => undefined);
+                // 明细记 pulled.error.message（错误本身的数据，非展示文案）：desktop 面板
+                // 的「失败：<明细>」原文案由端上按枚举 + 明细拼装（CloudSyncRecordedResult）。
+                await this.recordPatch(deps, { lastPullAt: now, lastPullResult: CloudSyncRecordedResult.encode("error", pulled.error.message) }).catch(() => undefined);
                 return Result.err(pulled.error);
             }
             const result = pulled.value;
             if (result.databaseReplaced) {
                 // 先等重建完成，再记账：重建失败不掩盖原始错误（记账挂 .catch 的分支见下）。
+                // 记账走 deps 活引用（recordPatch）——重建后构造期 config 已拿旧代连接。
                 if (deps.onDatabaseReplaced != null) await deps.onDatabaseReplaced();
-                await this.deps.config.patchLocalStatus({ lastSyncedRev: result.rev, lastPullAt: now, lastPullResult: "success" });
+                await this.recordPatch(deps, { lastSyncedRev: result.rev, lastPullAt: now, lastPullResult: "success" });
             } else {
                 // 这条分支不换代（库没换、连接没关），记账直接走当前代。
-                await this.deps.config.patchLocalStatus({ lastPullAt: now, lastPullResult: "already_up_to_date" });
+                await this.recordPatch(deps, { lastPullAt: now, lastPullResult: "already_up_to_date" });
             }
             return Result.ok({ rev: result.rev, databaseReplaced: result.databaseReplaced, alreadyUpToDate: false });
         } catch (error) {
             if (RequestAbort.isAbortLikeError(error)) {
                 // 取消不是错误：账本记 cancelled（不记 error），AbortError 原样上抛（不进错误映射）。
-                await this.deps.config.patchLocalStatus({ lastPullAt: now, lastPullResult: "cancelled" }).catch(() => undefined);
+                // 明细记 abort 消息（旧桌面取消分支同款数据：`失败：Request aborted`）。
+                await this.recordPatch(deps, { lastPullAt: now, lastPullResult: CloudSyncRecordedResult.encode("cancelled", error instanceof Error ? error.message : String(error)) }).catch(() => undefined);
                 throw error;
             }
             if (error instanceof AppError && error.key === "DB_BACKUP_REPLACE_INCOMPLETE" && deps.onDatabaseReplaced != null) {
                 // 库已换代但收尾失败：重建优先于报错；重建失败不掩盖原始错误。
                 await deps.onDatabaseReplaced().catch(() => undefined);
             }
-            await this.deps.config.patchLocalStatus({ lastPullAt: now, lastPullResult: "error" }).catch(() => undefined);
-            return Result.err(error instanceof AppError ? error : new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error }));
+            const detail = error instanceof Error ? error.message : String(error);
+            await this.recordPatch(deps, { lastPullAt: now, lastPullResult: CloudSyncRecordedResult.encode("error", detail) }).catch(() => undefined);
+            return Result.err(error instanceof AppError ? error : new AppError("INFRA_UNEXPECTED_ERROR", { detail }, { cause: error }));
         } finally {
             this.syncBusy.release();
             this.abortRegistry.unregister(ABORT_KEY.cloudSync("local"), abortScope);
@@ -147,21 +162,25 @@ export class CloudSyncFlowManager {
 
         try {
             // 入口检查点：登记之后、进入协调器之前（UI 取消与启动的竞态窗口）。
-            if (abortScope.checkpoint() != null) throw AbortError.create();
+            // 用合并 checkpoint（含调用方 checkpoint）——T-S15「入口前已 abort」的
+            // caller 通道，与 pull 同口径。
+            if (checkpoint() != null) throw AbortError.create();
             const pushed = await this.buildCoordinator(deps).push({ ...options, checkpoint });
             if (!pushed.ok) {
-                await this.deps.config.patchLocalStatus({ lastPushAt: now, lastPushResult: "error" }).catch(() => undefined);
+                // 明细记 pushed.error.message（同 pull：desktop「失败：<明细>」原文案的数据来源）。
+                await this.recordPatch(deps, { lastPushAt: now, lastPushResult: CloudSyncRecordedResult.encode("error", pushed.error.message) }).catch(() => undefined);
                 return Result.err(pushed.error);
             }
-            await this.deps.config.patchLocalStatus({ lastSyncedRev: pushed.value.rev, lastPushAt: now, lastPushResult: "success" });
+            await this.recordPatch(deps, { lastSyncedRev: pushed.value.rev, lastPushAt: now, lastPushResult: "success" });
             return Result.ok({ rev: pushed.value.rev });
         } catch (error) {
             if (RequestAbort.isAbortLikeError(error)) {
-                await this.deps.config.patchLocalStatus({ lastPushAt: now, lastPushResult: "cancelled" }).catch(() => undefined);
+                await this.recordPatch(deps, { lastPushAt: now, lastPushResult: CloudSyncRecordedResult.encode("cancelled", error instanceof Error ? error.message : String(error)) }).catch(() => undefined);
                 throw error;
             }
-            await this.deps.config.patchLocalStatus({ lastPushAt: now, lastPushResult: "error" }).catch(() => undefined);
-            return Result.err(error instanceof AppError ? error : new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error }));
+            const detail = error instanceof Error ? error.message : String(error);
+            await this.recordPatch(deps, { lastPushAt: now, lastPushResult: CloudSyncRecordedResult.encode("error", detail) }).catch(() => undefined);
+            return Result.err(error instanceof AppError ? error : new AppError("INFRA_UNEXPECTED_ERROR", { detail }, { cause: error }));
         } finally {
             this.syncBusy.release();
             this.abortRegistry.unregister(ABORT_KEY.cloudSync("local"), abortScope);

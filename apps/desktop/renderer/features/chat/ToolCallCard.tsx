@@ -1,8 +1,9 @@
+import { useEffect, useState } from "react";
 import { ChatPresentationService } from "@shared/logic/chat";
 import { coreT } from "@shared/logic/core-i18n";
 import type { ToolCallView } from "./message-blocks";
-import { skillToolRef, vfsToolFilePath } from "./message-blocks";
 import { dispatchOpenSettingsView } from "@/features/skills/skill-ui";
+import { ipcMessagesSkillToolRefs, ipcMessagesToolCardPath } from "@/ipc/client";
 import {
     dispatchOpenToolResultView,
     toolResultViewFor,
@@ -45,9 +46,39 @@ export function ToolCallCard({
     onOpenSubagentSession,
     projectId,
 }: ToolCallCardProps) {
-    const filePath = vfsToolFilePath(tool);
+    // VFS 文件路径与 skill 跳转三元组解析收进核心 ChatPartsService，经端点异步取。
+    // 依赖只钉 toolUseId + projectId：消息不可变，同一 tool_use 块的 name/input
+    // 恒定，列表重渲染不重复请求。
+    const [filePath, setFilePath] = useState<string | null>(null);
+    const [fallbackSkillRef, setFallbackSkillRef] = useState<ToolCallView["skillRef"]>(undefined);
+    useEffect(() => {
+        let cancelled = false;
+        void ipcMessagesToolCardPath({ toolName: tool.name, input: tool.input }).then((r) => {
+            if (!cancelled) {
+                setFilePath(r.ok ? r.data : null);
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [tool.toolUseId, tool.name, tool.input]);
+    useEffect(() => {
+        if (tool.skillRef != null) {
+            setFallbackSkillRef(undefined);
+            return;
+        }
+        let cancelled = false;
+        void ipcMessagesSkillToolRefs({ tools: [{ name: tool.name, input: tool.input }], ...(projectId == null ? {} : { projectId }) }).then((r) => {
+            if (!cancelled && r.ok) {
+                setFallbackSkillRef(r.data[0] ?? undefined);
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [tool.toolUseId, tool.name, tool.input, tool.skillRef, projectId]);
+    const skillRef = tool.skillRef ?? fallbackSkillRef;
     const subagentSessionId = tool.subagentSessionId;
-    const skillRef = skillToolRef(tool, projectId);
     const canOpenFile = filePath != null && onOpenFile != null;
     const canOpenSubagent = subagentSessionId != null && onOpenSubagentSession != null;
     const canOpenSkill = skillRef != null;

@@ -44,6 +44,13 @@ export type LongTaskCancelParams = {
     exclusive?: boolean;
     /** `exclusive` claim 失败时返回的业务错误；缺省 `PROVIDER_MODELS_IN_FLIGHT`。 */
     conflictError?: AppError;
+    /**
+     * 外部取消信号（T-S15「入口前已 abort」的注入通道）：scope 创建时已 aborted
+     * 的裸 signal 经 buildScope 的 reconcile 通道立即 user-stop 中断——入口检查点
+     * （登记之后、副作用之前）当轮命中返回 `cancelled{reason:"user-stop"}`。
+     * 生产调用方不传（取消经 registry/cancel 成员事后中止），缺省 undefined。
+     */
+    signal?: AbortSignal;
 };
 
 /** 长任务入口的登记参数：runId 只在会展示取消按钮的调用方生成（缺省不登记）。 */
@@ -116,9 +123,15 @@ export class MaintenanceLongTasks {
      */
     private async inTaskScope<T>(domain: LongTaskDomain, opts: LongTaskRunParams | undefined, doWork: (checkpoint: () => Interrupt | null) => Promise<Outcome<T>>): Promise<Outcome<T>> {
         const cancel = opts?.cancel;
-        const scope = AbortScopeFactory.create(cancel?.timeoutMs !== undefined ? {timeoutMs: cancel.timeoutMs} : {});
+        const scope = AbortScopeFactory.create({
+            ...(cancel?.timeoutMs !== undefined ? {timeoutMs: cancel.timeoutMs} : {}),
+            ...(cancel?.signal !== undefined ? {signal: cancel.signal} : {}),
+        });
         const runId = opts?.runId;
-        const key = runId == null || runId === "" ? null : domain === "backup" ? ABORT_KEY.backup(runId) : ABORT_KEY.dbMaintenance(runId);
+        let key: string | null = null;
+        if (runId != null && runId !== "") {
+            key = domain === "backup" ? ABORT_KEY.backup(runId) : ABORT_KEY.dbMaintenance(runId);
+        }
         if (key != null && cancel?.exclusive === true) {
             if (!this.registry.tryRegister(key, scope)) {
                 scope.dispose();

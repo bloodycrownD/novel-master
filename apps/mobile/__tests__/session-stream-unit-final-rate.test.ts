@@ -24,6 +24,11 @@ import {
 } from '@novel-master/core/model/session-kkv';
 import type {SessionRunState, SessionRunStatus} from '@novel-master/core/model/session-run-state';
 import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
+// R14 run 生命周期通道的真身（readPath：hydrateRunStates 的 KKV 读回 / runId 判定 /
+// writeFinalRate 的序列化都在这层 core 管理器内）：测试经 core internal 直引桥出
+// AgentTurnService 的 run 态成员（与 core tdbc-conformance 套件「从 internal 直引」
+// 同一口径），KKV 矩阵不桩化复刻。
+import {SessionRunUnitManager} from '@/internal/domain/manager/session-run-state/session-run-unit.manager';
 import {agentActivity} from '@/lib/manager/agent-activity';
 import {AgentStreamMetrics} from '@/lib/hooks/chat/useAgentStreamMetrics'
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
@@ -108,6 +113,33 @@ function buildHarness(options?: {
     const runAgentTurn = jest.fn(
         async (_runtime: unknown, _scope: unknown, _content: string) => undefined,
     );
+    // runRepo：core SessionRunUnitManager 真桥（AgentTurnService 成员名适配）。
+    // KKV 序列化、水合读回、runId 一致性判定全走 core 真实现；store/kkv 缺省给
+    // 空转桩（无持久层路径）。
+    const runUnit = new SessionRunUnitManager({
+        store: options?.runStateStore ?? {
+            async upsert() {},
+            async listByStatuses() {
+                return [];
+            },
+        },
+        agentAbortRegistry: {has: () => false} as never,
+        sessionKkv: options?.sessionKkv ?? null,
+    });
+    const runRepo = {
+        canAcceptRun: (sessionId: string) => runUnit.canAcceptRun(sessionId),
+        isRunActive: (sessionId: string) => runUnit.isRunStateActive(sessionId),
+        markRunStarted: (sessionId: string) => runUnit.markRunStarted(sessionId),
+        recordRunState: (state: SessionRunState) => runUnit.recordRunState(state),
+        writeThroughRunState: (state: SessionRunState) => runUnit.writeThroughRunState(state),
+        flushRunState: (sessionId: string) => runUnit.flushRunState(sessionId),
+        forgetRunState: (sessionId: string) => runUnit.forgetRunState(sessionId),
+        acceptRun: (input: {sessionId: string; projectId: string}) => runUnit.acceptRun(input),
+        settleRunState: (input: SessionRunStateSettleInput) => runUnit.settleRunState(input),
+        abortRun: (_sessionId: string) => false,
+        hydrateRunStates: () => runUnit.hydrateRunStates(),
+        writeSessionFinalRate: (sessionId: string, payload: {readonly rate: number; readonly tokens: number; readonly atMs: number; readonly runId?: string} | null) => runUnit.writeFinalRate(sessionId, payload),
+    };
     const manager = new SessionStreamUnitManager({
                 eventBus,
         abortRegistry: {has: () => false, abort: jest.fn()},
@@ -124,6 +156,7 @@ function buildHarness(options?: {
         runAgentTurn: runAgentTurn as never,
         settledGraceMs: TEST_SETTLED_GRACE_MS,
         runStateService: options?.runStateStore,
+        runRepo: runRepo as never,
         yieldQuantum: async () => undefined,
     });
     // 无持久层：水合手动标记完成（settled 投影读口受 hydrated 门禁约束）；
@@ -314,9 +347,13 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
         h.manager.dispose();
     });
 
-    it('settle 把末值速率写入 session KKV（stream_metrics/finalRate，值可解析）', () => {
+    it('settle 把末值速率写入 session KKV（stream_metrics/finalRate，值可解析）', async () => {
         const kkv = createFakeSessionKkv();
-        const h = buildHarness({sessionKkv: kkv.service});
+        // R14 后 KKV 读写都收口核心 run 单元管理器（经 runRepo），写入门控是
+        // 「有持久层」——本用例同时给 store 与 kkv，与生产有持久层装配同形。
+        const h = buildHarness({runStateStore: createFakeRunStateStore(), sessionKkv: kkv.service});
+        // 有持久层时投影读口受水合门禁约束：先等首次水合完成再跑本轮 run。
+        await h.manager.hydrate();
         driveRun(h.eventBus, h.manager);
         finishRun(h.eventBus);
 

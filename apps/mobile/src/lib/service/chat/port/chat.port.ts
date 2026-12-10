@@ -39,10 +39,18 @@ export interface ChatService {
     descriptor(mode: RollbackMode, kind: 'primary' | 'degraded' | 'backfill', ctx?: {readonly missingPaths?: readonly string[]}): RollbackConfirmDescriptor;
     /** 聊天链接「路径不存在」文案 descriptor（子会话屏消费）。 */
     notFoundMessage(path: string): CoreMessageDescriptor;
+    /** 识别聊天链接 href 是否指向工作区文件（核心 ChatParts.resolve 逐字，chat-link-nav 链路消费）。 */
+    resolve(href: string): string | null;
+    /** http(s) 外跳判定（核心 ChatParts.isHttpLink 逐字，R9 纯展示判定，chat-link-nav 链路消费）。 */
+    isHttpLink(url: string): boolean;
     /** tool_result 块成败判定（工具卡状态映射，transcript 线 message-blocks 消费）。 */
     resolveOk(block: ToolResultBlock): boolean;
     /** skill 卡跳转三元组解析（tool_use 输入侧，transcript 线 message-blocks 消费）。 */
     fromInput(toolName: string, input: Record<string, unknown> | null | undefined, projectId?: string): SkillToolRef | undefined;
     /** 工具卡可打开的逻辑文件路径（transcript 线 message-blocks 消费）。 */
     toolCardPath(toolName: string, input: Record<string, unknown> | null | undefined): string | undefined;
+    /** 拆成状态 / attach（composer chips 状态条消费；attach 仅兼容旧数据过滤，UI 不再渲染）。 */
+    partition<T extends {readonly source: string; readonly action?: string}>(attachments: readonly T[]): {readonly status: T[]; readonly attach: T[]};
+    /** 选择器多选 → 正文 token 列表（先 dir 后 file；文件引用选择器消费）。 */
+    tokensFromPickerSelection(selectedDirs: Iterable<string>, selectedFiles: Iterable<string>): Result<string[], AppError>;
 }

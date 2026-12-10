@@ -4,17 +4,20 @@
  *
  * @module runtime/create-desktop-runtime
  */
-import { AgentServiceFactory, ChatServiceFactory, CompactionFactory, createKkvService, createMcpRuntime, createPersistentPreferences, MessageCheckpointFactory, PersistentStateFactory, ProviderServiceFactory, SessionFsServiceFactory, SkillsServiceFactory, SmartSortRuleServiceFactory, WorkplaceServiceFactory } from "@novel-master/core/factory";
+import { AgentServiceFactory, ChatServiceFactory, CompactionFactory, createKkvService, createMcpRuntime, createPersistentPreferences, MessageCheckpointFactory, mountPromptOrchestration, PersistentStateFactory, ProviderServiceFactory, SessionFsServiceFactory, SkillsServiceFactory, SmartSortRuleServiceFactory, WorkplaceServiceFactory } from "@novel-master/core/factory";
 import { TokenizerFamilyRegistry } from "@novel-master/core/driver/nmtp";
 import { SimpleEventBus } from "@novel-master/core/common";
 import { SearchConfigFactory } from "@novel-master/core/factory";
 import { type McpRequestFn } from "@novel-master/core/service/mcp";
-import { userVfsUnifiedToolTurnFlag } from "@novel-master/core/common";
+import { CloudSyncServiceFactory } from "@novel-master/core/service/cloud-sync";
+import { ChatParts } from "@novel-master/core/service/chat";
+import type { CompactionRunService } from "@novel-master/core/service/compaction-conditions";
 import { VfsRuntimeFactory } from "@novel-master/core/factory";
 import { type VfsService } from "@novel-master/core/service/vfs";
 import { SkspFactory } from "@novel-master/core/factory";
 import { SkspRegistry } from "@novel-master/core/driver/sksp";
 import { DesktopDb, DesktopDbPath, type DesktopNovelMasterRuntime } from "./desktop-runtime-singleton.js";
+import { DesktopCloudSyncIo, type DesktopCloudSyncSeams } from "../services/cloud-sync.service.js";
 import { LlmFetchSetup } from "./setup-llm-fetch.js";
 import type { AppError } from "@novel-master/core/common";
 import { Result } from "@novel-master/core/common";
@@ -31,13 +34,12 @@ export const DesktopRuntimeFactory = {
         const dbPath = DesktopDbPath.resolve();
 
         const state = PersistentStateFactory.create({ conn });
+        // 云同步 / 压缩域装配（service-rules R12/R21）：KKV 服务实例按 conn 现造
+        // （§4.1 裸 KKV：runtime 契约不再持有 kkv 字段，只作工厂实参传入）。
         const kkv = createKkvService({ conn });
         const preferences = createPersistentPreferences({ conn });
-        const unifiedTurnPref = await preferences.getUserVfsUnifiedToolTurn();
         // 已知失败沿 Result 上行（错误通道迁移七期）：singleton 链按 Result 接力，
         // 由各 IPC 消费方经 toIpcResult / formatIpcError 收口，不再走 throw。
-        if (!unifiedTurnPref.ok) return Result.err(unifiedTurnPref.error);
-        userVfsUnifiedToolTurnFlag.refresh(unifiedTurnPref.value);
         const smartSortRule = SmartSortRuleServiceFactory.create({ conn });
 
         const skspName = SkspFactory.resolvePlatformDriverName(process.platform);
@@ -94,6 +96,21 @@ export const DesktopRuntimeFactory = {
         const { projects, sessions, messages, usageStats } = chat;
         const messageTranscriptEffects = ChatServiceFactory.createMessageTranscriptEffects({ conn });
         const { userVfsTurn } = ChatServiceFactory.createUserVfsTurnBundle({ conn });
+        // §一表 31：统一 tool turn 旗标快照经服务成员写入（旗标单例只经该服务触达；
+        // 读偏好失败沿 Result 短路——与原装配面的已知失败通道一致）。
+        const flagRefreshed = await userVfsTurn.refreshUnifiedToolTurnFlag();
+        if (!flagRefreshed.ok) return Result.err(flagRefreshed.error);
+
+        // 云同步装配缝（R12）：核心服务（探针/存储工厂经平台 IO 端口注入）+ syncNow
+        // 用的 SK 闭包组装口，存 runtime 契约字段 cloudSyncSeams。
+        const cloudSyncIo = DesktopCloudSyncIo.createDesktopCloudSyncStorageIo({ secretStore });
+        const cloudSyncSeams: DesktopCloudSyncSeams = {
+            service: CloudSyncServiceFactory.create({ kkv, secretStore, createStorage: cloudSyncIo.createStorage, probeStorage: cloudSyncIo.probeStorage }),
+            createStorage: cloudSyncIo.createStorageWithLocalSecret,
+        };
+        // 压缩执行服务（R21）：手动压缩编排的绑定依赖按 conn 组装（registry 域内自持，
+        // 取消键空间 ABORT_KEY.compaction 不变——红线 R6）。
+        const compactionRun: CompactionRunService = CompactionFactory.createRunService({ conn, tokenCounters: TokenizerFamilyRegistry, providerModels: providerBundle.providerModels });
 
         // Agent stream registry：按 sessionId 索引 in-flight run 的流式累积文本
         // （子会话页首次进入查 partial 用）；应用侧自建实例经 turn 工厂实参传入
@@ -109,6 +126,12 @@ export const DesktopRuntimeFactory = {
         // 统一路径模型唯一树服务：RevisionAware 包 Default（生产同款装配，
         // 镜像 mobile 的单 vfs() 形态）；进程内单例，conn 关闭前全程复用。
         const sessionVfs = (() => VfsRuntimeFactory.createTreeService({ conn })) as () => VfsService;
+        // R9 链接路由管理器装配期挂载（模块级单例的依赖只能装配期注入——同
+        // PromptService.mountOrchestration 惯例）：探测通道绑定本进程会话树。
+        ChatParts.mountLinkRouting({ sessionVfs });
+        // R6/R7 prompt 编排与 R15 token 会话读口的模块级单例挂载（同
+        // mountLinkRouting 惯例）：manager/仓储组装收核心工厂，宿主只喂切片。
+        mountPromptOrchestration({ conn, state, agentRegistry, sessions, messages, preferences, providerModels: providerBundle.providerModels });
         const workplaceAt = (rootPath: string) => WorkplaceServiceFactory.create({ conn, rootPath });
 
         return Result.ok({
@@ -151,6 +174,10 @@ export const DesktopRuntimeFactory = {
             modelRequests: providerBundle.modelRequests,
             smartSortRule,
             userVfsTurn,
+            // 云同步装配缝（R12）与压缩执行服务（R21）：取消分派（run-abort）与
+            // 云同步壳、手动压缩 handler 的服务触点。
+            cloudSyncSeams,
+            compactionRun,
             searchConfig,
             mcpConfig: mcpSeams.configService,
             mcpOAuth: mcpSeams.oauth,

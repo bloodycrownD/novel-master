@@ -8,9 +8,23 @@ const wrapActions = (actionsXml: string): string => `<system-message>\n${actions
 import {
     buildChatListItems,
     isTurnToolExecuting,
-    skillToolRef,
-    vfsToolFilePath,
+    type ToolCallView,
 } from "@/features/chat/message-blocks";
+import { ChatParts } from "@novel-master/core/service/chat";
+
+/**
+ * 原 renderer 转手函数的行为锁辅助：生产侧 vfsToolFilePath/skillToolRef 已收进
+ * 核心 ChatPartsService（toolCardPath/fromInput，ToolCallCard 经端点异步消费），
+ * 测试断言原样保留，调用改指 core 单源（meta 透传优先的顺序规则同旧实现）。
+ */
+function vfsToolFilePath(tool: ToolCallView): string | undefined {
+    return ChatParts.toolCardPath(tool.name, tool.input);
+}
+
+function skillToolRef(tool: ToolCallView, projectId?: string): ToolCallView["skillRef"] {
+    if (tool.skillRef != null) return tool.skillRef;
+    return ChatParts.fromInput(tool.name, tool.input, projectId);
+}
 
 function assistantWithTool(id: string, seq: number): ChatMessageDto {
     return {

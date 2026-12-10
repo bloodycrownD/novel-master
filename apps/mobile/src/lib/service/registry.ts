@@ -9,6 +9,7 @@
  */
 import {AssertionError} from '@novel-master/core/common';
 import {AgentServiceFactory, VfsRuntimeFactory, createKkvService, createPromptUsage} from '@novel-master/core/factory';
+import {agentRulesService} from '@novel-master/core/service/agent';
 import type {AgentTurnDeps} from '@novel-master/core/service/agent';
 import {annotateDraftService} from '@novel-master/core/service/chat';
 import {PromptService} from '@novel-master/core/service/prompt';
@@ -31,7 +32,7 @@ import {UiPrefRepository} from '@/lib/repository/ui-pref/impl/ui-pref.repository
 import {createVfsIoRepository} from '@/lib/repository/vfs-io/impl/vfs-io.repository';
 import {createUserVfsTurnRepository} from '@/lib/repository/vfs/impl/user-vfs-turn.repository';
 import {createVfsRepository} from '@/lib/repository/vfs/impl/vfs.repository';
-import {createAgentRunService} from './agents/impl/agent-run.service';
+import {AgentRunService} from './agents/impl/agent-run.service';
 import {AgentsServiceImpl} from './agents/impl/agents.service';
 import {AppearanceService} from './appearance/impl/appearance.service';
 import {AnnotateDraftService} from './chat/impl/annotate-draft.service';
@@ -53,8 +54,8 @@ import {VfsMarkdownPreviewEngine} from './files/impl/vfs-markdown-preview-engine
 import {McpServiceImpl} from './mcp/impl/mcp.service';
 import {ProjectComposerStatusService} from './projects/impl/project-composer-status.service';
 import {ProjectsService} from './projects/impl/projects.service';
-import {createProvidersService} from './providers/impl/providers.service';
-import {createScopeService} from './scope/impl/scope.service';
+import {ProvidersService} from './providers/impl/providers.service';
+import {ScopeService} from './scope/impl/scope.service';
 import {SearchService} from './search/impl/search.service';
 import type {ServiceRows, ServiceSet} from './service-set.port';
 import {SkillsService} from './skills/impl/skills.service';
@@ -120,30 +121,29 @@ const accessor: ServiceAccessor = Object.assign(
 );
 
 /** agentTurn 行的 deps 懒载体映射（spec §3.2 agentTurn 行）：键名照核心包 AgentTurnDeps
- *  （§16.2-7 不改 core 键名），撞名键显式映射 skills←coreSkills、mcp←mcpConfig（R13 后
- *  turn 装配的 mcp 键取 seams 的 connectionManager 面）；全成员列进字面量、satisfies
- *  防漏键（§14.9 人工键映射核销三处之一）。 */
+ *  （§16.2-7 不改 core 键名）。AgentTurnDeps 经 §4.2 重塑（存储与登记表不再进装配参数：
+ *  savedModelRepo / providerRepo / sessionKkv / searchConfig / agentAbortRegistry /
+ *  agentRegistry / workplace 由 core 工厂内部从 conn 组装，应用不再持有），必填 conn
+ *  从装配处现取；评估器经 compactionConditionsRepo 行（CompactionConditionsService
+ *  结构满足 CompactionConditionEvaluator 面，裁决 F）；可选成员 secretStore /
+ *  streamRegistry 本端登记表无对应条目、不注入（core 口径：CLI 不注入也能跑）。
+ *  撞名键显式映射 skills←coreSkills、mcp←mcpConfig（R13 后 turn 装配的 mcp 键取
+ *  seams 的 connectionManager 面）；必填成员全列进字面量、satisfies 防漏键
+ *  （§14.9 人工键映射核销三处之一）。 */
 const AGENT_TURN_SLICE_ENTRIES = {
+    conn: 'conn',
     state: 'state',
-    agentAbortRegistry: 'agentAbortRegistry',
-    streamRegistry: 'streamRegistry',
-    agentRegistry: 'agentRegistry',
     sessions: 'sessions',
     messages: 'messages',
     messageCheckpoint: 'messageCheckpoint',
     modelRequests: 'modelRequests',
-    savedModelRepo: 'savedModelRepo',
-    providerRepo: 'providerRepo',
     eventBus: 'eventBus',
-    compactionConditionEvaluator: 'compactionConditionEvaluator',
-    sessionKkv: 'sessionKkv',
+    compactionConditionEvaluator: 'compactionConditionsRepo',
     vfs: 'vfs',
-    workplace: 'workplace',
     skills: 'coreSkills',
     preferences: 'preferences',
-    searchConfig: 'searchConfig',
     mcp: 'mcpConfig',
-} as const satisfies Record<keyof AgentTurnDeps, keyof ServiceSet>;
+} as const satisfies Record<Exclude<keyof AgentTurnDeps, 'secretStore' | 'streamRegistry'>, keyof ServiceSet>;
 
 // nm-style hygiene 对本 helper 报 INLINE_CANDIDATE（1 call / <20 行，keep-local 指令不生效）：
 // 不内联是 spec §3.2 的点名形态（agentTurn 行体的懒载体，Object.defineProperty 循环不许拆进
@@ -166,11 +166,17 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     chatConfig: get => new ChatConfigService(get.pick('preferences', 'compactionConditionsRepo', 'uiPref')),
     updates: get => new UpdatesService(get.pick('uiPref')),
     storage: get => new DefaultStorageService(get.pick('conn', 'dbBackup', 'maintenanceRepo', 'fileIoRepo', 'documentIoRepo')),
-    agents: get => new AgentsServiceImpl({agentsRepo: get('agentsRepo'), state: get('state'), sessions: get('sessions'), coreProviders: get('coreProviders'), providerModels: get('providerModels'), yamlDocumentManager: get('yamlDocumentManager')}),
+    // nm-style: keep-public — 行表按字符串键动态取用（Services.get('agents') 全 UI 消费：AgentEditorForm / AgentList 等），按名计数链不上字符串键。
+    agents: get => {
+        const state = get('state');
+        const agentsRepo = get('agentsRepo');
+        const sessions = get('sessions');
+        return new AgentsServiceImpl({agentsRepo, state, sessions, coreProviders: get('coreProviders'), providerModels: get('providerModels'), yamlDocumentManager: get('yamlDocumentManager'), resolveCurrentId: projectId => agentRulesService.resolveCurrentId({state, agentRegistry: agentsRepo, sessions}, projectId)});
+    },
     cloudSync: get => new CloudSyncService({cloudSyncRepo: get('cloudSyncRepo'), createStorage: get('cloudSyncSeams').createStorage, dbBackup: get('dbBackup')}),
     usageStats: get => new DefaultUsageStatsService(get.pick('coreUsageStats')),
     smartSortRule: get => new SmartSortRuleService({coreSmartSortRule: get('coreSmartSortRule'), coreSmartSortParts: SmartSortParts, yamlDocumentManager: get('yamlDocumentManager')}),
-    providers: get => createProvidersService(get.pick('coreProviders', 'providerModels', 'state', 'sessions')),
+    providers: get => new ProvidersService(get.pick('coreProviders', 'providerModels', 'state', 'sessions')),
     search: get => new SearchService({searchConfig: get('searchConfig'), coreSearchParts: SearchParts}),
     mcp: get => new McpServiceImpl({mcpConfigRepo: get('mcpConfigRepo'), mcpConfig: get('mcpConfig')}),
     // ◆ 构造期绑定行（§3.2/§3.3 七行清单之一）：行体内 get 现取条目。撞名键映射：skills←coreSkills；vfsIo 现求值一实例（对齐 service-factory 现状，core import 通道保留）；vfsIoRepo 供 exportZip（io 形参 W4 随仓储行真化收拢，spec §6.2）
@@ -186,7 +192,7 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     chat: get => new DefaultChatService({chatRepo: get('chatRepo')}),
     // chat 仓储行：核心 ChatAttachmentScanService/ChatParts 模块单例 impl 直引（合法包装通道），agentRegistry 经 runtime 条目注入（resolveSessionAgentMeta 的包装对象）。
     chatRepo: get => new ChatRepository({agentRegistry: get('agentRegistry')}),
-    chatMessages: get => new MessagesService({messages: get('messages'), compactionRepo: get('compactionRepo'), manualCompaction: get('manualCompaction'), coreMcp: get('mcpConfig'), sessionStreamUnitManager: get('sessionStreamUnitManager')}),
+    chatMessages: get => new MessagesService({messages: get('messages'), compactionRepo: get('compactionRepo'), manualCompaction: get('manualCompaction'), mcpConfigRepo: get('mcpConfigRepo'), sessionStreamUnitManager: get('sessionStreamUnitManager')}),
     chatSessionsApi: get => new SessionsApi(get.pick('sessions', 'state', 'agentRegistry', 'coreProviders', 'providerModels')),
     annotateDraft: get => new AnnotateDraftService({annotateDraftRepo: get('annotateDraftRepo')}),
     // 两行同文件同族（chat-prompt-tokens.service 一次装配闭包互引）；pick 第 9 个
@@ -200,17 +206,18 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     sessionPromptInput: get => new SessionPromptInputService({promptRepo: get('promptRepo')}),
     // —— chat/projects/scope/vfs 域行（W3 批，spec §3.2/§5.2 最终态）——
     // 构造期绑定行（spec §3.2 ◆ 清单）：spread pick 现值 + manager 五闭包调用时现取（sessionLifecycle 行随 B10 合并删除，evict 清场进 SessionsService.remove）
-    chatSessions: get => new SessionsService({...get.pick('sessionRepo'), activeSessionIds: () => get('sessionStreamUnitManager').activeSessionIds(), interruptedSessionIds: () => get('sessionStreamUnitManager').interruptedSessionIds(), subscribe: listener => get('sessionStreamUnitManager').subscribe(listener), stop: key => get('sessionStreamUnitManager').stop(key), sessions: get('sessions'), notifications: get('notifications'), forgetSession: id => get('sessionStreamUnitManager').forgetSession(id)}),
+    // nm-style: keep-public — 行表按字符串键动态取用（Services.get('chatSessions')：useChatTabScope / SessionDetailScreen 等），按名计数链不上字符串键。
+    chatSessions: get => new SessionsService({...get.pick('sessionRepo'), activeSessionIds: () => get('sessionStreamUnitManager').activeSessionIds(), interruptedSessionIds: () => get('sessionStreamUnitManager').interruptedSessionIds(), hasActiveRun: id => get('sessionStreamUnitManager').hasActiveRun(id), subscribe: listener => get('sessionStreamUnitManager').subscribe(listener), stop: key => get('sessionStreamUnitManager').stop(key), sessions: get('sessions'), notifications: get('notifications'), forgetSession: id => get('sessionStreamUnitManager').forgetSession(id)}),
     chatProjects: get => new ProjectsService({...get.pick('projectRepo', 'projects'), forgetSession: id => get('sessionStreamUnitManager').forgetSession(id)}),
     projectComposerStatus: get => new ProjectComposerStatusService({annotateDraftRepo: get('annotateDraftRepo')}),
-    scope: get => createScopeService(get.pick('state', 'projects', 'sessions')),
+    scope: get => new ScopeService(get.pick('state', 'projects', 'sessions')),
     workplaceBlock: get => new WorkplaceBlockManager({userVfsTurnRepo: get('userVfsTurnRepo'), projectComposerStatus: get('projectComposerStatus')}),
     // —— agents 域行（C7 真化，spec §3.2 行表）——
     // agentTurn 行真化：核心包工厂 AgentServiceFactory.createTurnService(deps) 一次性装配；deps 经
     // lazySlice 懒载体整体懒解析（键名照 core AgentTurnDeps，撞名键映射见 AGENT_TURN_SLICE_ENTRIES），不标 ◆
     agentTurn: get => AgentServiceFactory.createTurnService(lazySlice(get)),
     // agentRun 行简化：薄包装只收 agentTurn 行实例（onRunFailed 日志增强在 mobile impl），不标 ◆
-    agentRun: get => createAgentRunService(get.pick('agentTurn')),
+    agentRun: get => new AgentRunService(get.pick('agentTurn')),
     // —— files 域行（W4 批，spec §3.2/§5.2 最终态）——
     files: get => new FilesService({vfs: get('vfs'), workplace: get('workplace'), sessions: get('sessions'), userVfsTurnManager: get('userVfsTurnManager'), userVfsTurnRepo: get('userVfsTurnRepo'), vfsIoRepo: get('vfsIoRepo')}),
     fileHistory: get => new FileHistoryService({fileHistoryRepo: get('fileHistoryRepo')}),
@@ -219,7 +226,7 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     vfsApi: get => new VfsRepositoryApi({vfsRepo: get('vfsRepo'), vfsIoRepo: get('vfsIoRepo'), workplaceOps: WorkplaceOpsService, vfsParts: VfsParts}),
     vfsEntries: get => new VfsEntryManager({workplace: get('workplace'), vfsRepo: get('vfsRepo'), userVfsTurnManager: get('userVfsTurnManager'), userVfsTurnRepo: get('userVfsTurnRepo')}),
     vfsList: get => new VfsListManager({vfs: get('vfs'), workplace: get('workplace'), workplaceOps: WorkplaceOpsService}),
-    userVfsTurnManager: get => new UserVfsTurnManager({userVfsTurnRepo: get('userVfsTurnRepo'), projectComposerStatus: get('projectComposerStatus')}),
+    userVfsTurnManager: get => new UserVfsTurnManager({userVfsTurnRepo: get('userVfsTurnRepo'), projectComposerStatus: get('projectComposerStatus'), annotateDraftRepo: get('annotateDraftRepo')}),
     // —— C1 首批仓储行 ——
     // ◆ 构造期绑定行（§3.2/§3.3 七行清单之一）：core KkvService 按 conn 现建（runtime kkv 字段退役，spec §4.1 裸 KKV 行「经 bootstrap 装配传参」口径）——每代新 store，换代靠 install 清行缓存
     uiPref: get => UiPrefRepository.create(createKkvService({conn: get('conn')})),

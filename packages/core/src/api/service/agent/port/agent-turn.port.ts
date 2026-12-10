@@ -287,4 +287,21 @@ export interface AgentTurnService {
 
     /** 重启水合：扫 starting/running 行（中断现场）与 settled 行（「上次生成」+ KKV 冻结末值速率）。 */
     hydrateRunStates(): Promise<SessionRunHydration>;
+
+    /**
+     * 冻结末值速率落库 / 清残留（stream-metrics-tokens，R14 收口端上收尾段的
+     * session KKV 直写）：payload 非空 = serialize 后写 KKV（runId 为本次 run
+     * 身份加固字段，空串省略）；payload 空 = 删掉上一轮残留（本轮无速率时必须
+     * 清，防水合把旧速率拼到本轮）。展示派生值——写失败只丢速率段（吞错留日志）。
+     */
+    writeSessionFinalRate(sessionId: string, payload: SessionFinalRateInput | null): void;
 }
+
+/** {@link AgentTurnService.writeSessionFinalRate} 的载荷（速率快照结构化入参，序列化在核心管理器内完成）。 */
+export type SessionFinalRateInput = {
+    readonly rate: number;
+    readonly tokens: number;
+    readonly atMs: number;
+    /** 本次 run 身份（加固字段）；空串/缺省 = 旧格式值（水合兼容采用）。 */
+    readonly runId?: string;
+};

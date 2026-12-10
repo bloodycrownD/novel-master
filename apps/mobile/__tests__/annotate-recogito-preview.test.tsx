@@ -19,8 +19,10 @@ jest.mock('@/components/app/novel-master-context', () => ({
 jest.mock('@/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
-// 树内批注草稿改经登记表取件（Services.get('annotateDraft')，行体即同一静态单例）：槽给真单例（spec §10.1）。
-fakeServices('annotateDraft', require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService);
+// 树内批注草稿改经登记表取件（Services.get('annotateDraft')）：槽给真服务实例
+// （服务改类后注册 new 实例；仓储行走 core 有状态单例，与测试数据准备共享同一份
+// 状态真源，红线 R7 单例语义不变，spec §10.1）。
+fakeServices('annotateDraft', new (require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService)({annotateDraftRepo: annotateDraftService}));
 fakeServices('vfsMarkdownPreview', {default: () => 'webview' as const, read: (...args: unknown[]) => mockReadEngine(...(args as []))});
 
 jest.mock('@react-navigation/native', () => ({

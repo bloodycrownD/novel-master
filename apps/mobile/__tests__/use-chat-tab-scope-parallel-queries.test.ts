@@ -42,8 +42,8 @@ jest.mock('@/lib/service/registry', () => ({
 }));
 
 import {fakeServices} from '../test-utils/fake-services';
-import {createSessionsService} from '../src/lib/service/chat/impl/sessions.service';
-import {createSessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
+import {SessionsService} from '../src/lib/service/chat/impl/sessions.service';
+import {SessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
 import {ProjectsService} from '../src/lib/service/projects/impl/projects.service';
 fakeServices('chatPromptTokens', {
     loadResilient: jest.fn(async () => ({
@@ -119,6 +119,7 @@ function buildRuntime() {
         sessionStreamUnitManager: {
             activeSessionIds: jest.fn((): string[] => []),
             interruptedSessionIds: jest.fn(() => new Set<string>()),
+            hasActiveRun: jest.fn(() => false),
             subscribe: jest.fn(() => () => undefined),
             stop: jest.fn(() => true),
             forgetSession: jest.fn(),
@@ -158,9 +159,9 @@ async function mountScopeHarness(
         projects: {get: (id: string) => runtime.projects.get(id)},
         forgetSession: (sessionId: string) => runtime.sessionStreamUnitManager.forgetSession(sessionId),
     }));
-    // chatSessions：真工厂 + 本轮 runtime 的 jest 桩桥接成 repo 形态（断言面
+    // chatSessions：真服务类 + 本轮 runtime 的 jest 桩桥接成 repo 形态（断言面
     // 保持打在 runtime.sessions / sessionStreamUnitManager 的 jest.fn 上）。
-    fakeServices('chatSessions', createSessionsService({
+    fakeServices('chatSessions', new SessionsService({
         sessionRepo: {
             listByProject: (projectId: string) => runtime.sessions.listByProject(projectId),
             create: async () => ({ok: true as const, value: {id: 's-new', title: 'T'}}),
@@ -171,17 +172,20 @@ async function mountScopeHarness(
         },
         activeSessionIds: () => runtime.sessionStreamUnitManager.activeSessionIds(),
         interruptedSessionIds: () => runtime.sessionStreamUnitManager.interruptedSessionIds(),
+        hasActiveRun: jest.fn(() => false),
         subscribe: (listener: () => void) => runtime.sessionStreamUnitManager.subscribe(listener),
-        stop: (key: string) => runtime.sessionStreamUnitManager.stop(key),
-        evict: (sessionId: string, _projectId: string) => runtime.sessionStreamUnitManager.forgetSession(sessionId),
+        stop: (sessionId: string) => runtime.sessionStreamUnitManager.stop(sessionId),
+        forgetSession: (sessionId: string) => runtime.sessionStreamUnitManager.forgetSession(sessionId),
+        sessions: runtime.sessions,
+        notifications: {stopKeepAliveService: jest.fn()},
     }));
-    // chatSessionsApi：真工厂 + 字面量假 deps 桥接本轮 runtime。loadAgentMeta 经真
+    // chatSessionsApi：真服务类 + 字面量假 deps 桥接本轮 runtime。loadAgentMeta 经真
     // 实现转 ChatAgentMeta.load（已 mock 成受控 deferred，calls[2] 的 sessionId 断言
     // 面不变）；getCurrentModelId 桥到本轮 runtime.state（断言面不变）；
     // resolveModelDisplayLabel 服务 impl 还没落（hook 超前于服务，tsc TS2339 待补），
     // 替身先补恒可解析，对齐旧 runtime 通道的「指针存在」语义。
     fakeServices('chatSessionsApi', {
-        ...createSessionsApi({sessions: runtime.sessions, state: runtime.state, agentRegistry: {} as never, coreProviders: {} as never, providerModels: {} as never}),
+        ...new SessionsApi({sessions: runtime.sessions, state: runtime.state, agentRegistry: {} as never, coreProviders: {} as never, providerModels: {} as never}),
         getCurrentModelId: () => runtime.state.getCurrentModelId(),
         resolveModelDisplayLabel: () => ({exists: true}),
     });

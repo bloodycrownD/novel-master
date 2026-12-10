@@ -5,12 +5,15 @@
  */
 
 import {SimpleEventBus} from '@novel-master/core/common';
-import {AgentServiceFactory, ChatServiceFactory, createKkvService, createMcpRuntime, createPersistentPreferences, MessageCheckpointFactory, PersistentStateFactory, ProviderServiceFactory, SessionFsServiceFactory, SkillsServiceFactory, SmartSortRuleServiceFactory, WorkplaceServiceFactory} from '@novel-master/core/factory';
+import {AgentServiceFactory, ChatServiceFactory, CompactionFactory, createKkvService, createMcpRuntime, createPersistentPreferences, MessageCheckpointFactory, PersistentStateFactory, ProviderServiceFactory, SessionFsServiceFactory, SkillsServiceFactory, SmartSortRuleServiceFactory, WorkplaceServiceFactory} from '@novel-master/core/factory';
+import {TokenizerFamilyRegistry} from '@novel-master/core/driver/nmtp';
+import {CloudSyncServiceFactory} from '@novel-master/core/service/cloud-sync';
 import {SearchConfigFactory} from '@novel-master/core/factory';
 import {VfsRuntimeFactory} from '@novel-master/core/factory';
 import {VfsRoots} from '@novel-master/core/model/vfs';
 import {SkspFactory} from '@novel-master/core/factory';
 import {SkspRegistry} from '@novel-master/core/driver/sksp';
+import {CloudSyncPlatformIo} from '@/lib/service/cloud-sync/impl/cloud-sync-platform-io';
 import {NativeModules} from 'react-native';
 import type {LlmSseNativeModule} from '@novel-master/llm-sse-native/native';
 import {MobileDb} from '@/lib/infra/db/connection';
@@ -84,6 +87,17 @@ export const MobileRuntimeFactory = {
         });
         await mcpConfig.configService.prime();
 
+        // 云同步装配缝（R12）：核心服务（探针/存储工厂经平台 IO 端口注入）+ pull/push
+        // 用的 SK 闭包组装口，存 runtime 契约字段 cloudSyncSeams；压缩两服务（R21/裁决 F）
+        // 同批按 conn 组装（tokenCounters / providerModels 作工厂实参，裁决②）。
+        const cloudSyncIo = CloudSyncPlatformIo.createCloudSyncStorageIo({secretStore});
+        const cloudSyncSeams = {
+            service: CloudSyncServiceFactory.create({kkv, secretStore, createStorage: cloudSyncIo.createStorageFromConfig, probeStorage: CloudSyncPlatformIo.probeCloudSyncStorage}),
+            createStorage: cloudSyncIo.createStorage,
+        };
+        const compactionRun = CompactionFactory.createRunService({conn, tokenCounters: TokenizerFamilyRegistry, providerModels: providerBundle.providerModels});
+        const compactionConditions = CompactionFactory.createConditionsStore({conn, tokenCounters: TokenizerFamilyRegistry, providerModels: providerBundle.providerModels});
+
         const eventBus = new SimpleEventBus();
 
         // 列表行解析让步（rollback-large-jank Step 2）：mobile 两处装配缝（runtime
@@ -95,6 +109,10 @@ export const MobileRuntimeFactory = {
 
         const messageTranscriptEffects = ChatServiceFactory.createMessageTranscriptEffects({conn});
         const {userVfsTurn} = ChatServiceFactory.createUserVfsTurnBundle({conn});
+        // §一表 31：统一 tool turn 旗标快照经服务成员写入（旗标单例只经该服务触达）；
+        // 读偏好失败沿 Result 短路（与桌面装配的已知失败通道一致）。
+        const flagRefreshed = await userVfsTurn.refreshUnifiedToolTurnFlag();
+        if (!flagRefreshed.ok) return Result.err(flagRefreshed.error);
 
         setTimeout(() => {
             LlmFetchSetup.ensureConfigured();
@@ -137,6 +155,11 @@ export const MobileRuntimeFactory = {
             modelRequests: providerBundle.modelRequests,
             smartSortRule,
             userVfsTurn,
+            // 云同步装配缝（R12）与压缩两服务（R21/裁决 F）：registry 的 cloudSyncRepo/
+            // compactionRepo/compactionConditionsRepo 行触点。
+            cloudSyncSeams,
+            compactionRun,
+            compactionConditions,
         });
     },
 } as const;

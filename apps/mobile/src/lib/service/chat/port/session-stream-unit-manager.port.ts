@@ -15,9 +15,8 @@
 import type {ChatMessageData} from '@novel-master/core/model/chat';
 import type {ComposerDraftTokenRange, MessageAttachment, SendAnnotateDraft} from '@novel-master/core/model/chat';
 import {Result, type AppError, type SimpleEventBus} from '@novel-master/core/common';
-import type {AbortRegistry} from '@novel-master/core/model/abort';
+import type {AgentTurnService} from '@novel-master/core/service/agent';
 import type {MessageRuntimeService, ProjectService, SessionRuntimeService} from '@novel-master/core/service/chat';
-import type {SessionKkvService} from '@novel-master/core/service/session-kkv';
 import type {SessionRunState, SessionRunStatus, StreamTokenSource} from '@novel-master/core/model/session-run-state';
 import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
 import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
@@ -320,8 +319,8 @@ export interface IdleMessageView extends IdleMessageViewEntry {
 export interface SessionStreamUnitManagerParams {
     /** run 生命周期与流式事件的订阅源（core 事件总线）。 */
     readonly eventBus: SimpleEventBus;
-    /** 泛化中止登记表（stop 与校准探针的判据，与 core run 在途注册共用）。 */
-    readonly abortRegistry: AbortRegistry;
+    /** core run 单元服务（R14：在途判定/受理门禁/中止/写通/水合/收尾/末值速率的通道；行体 = runRepo）。 */
+    readonly runRepo: AgentTurnService;
     /** 会话读口（保活标签的会话名）。 */
     readonly sessions: SessionRuntimeService;
     /** 项目读口（保活标签的项目名）。 */
@@ -329,44 +328,33 @@ export interface SessionStreamUnitManagerParams {
     /** 消息读口（Step 4 消息管线：单元消息面与 idle 路径回源）。 */
     readonly messages: MessageRuntimeService;
     /**
-   * session KKV 面（冻结末值速率的落库/读回）。缺省即速率不落库——
-   * 冻结值仍走内存 settled 投影，只是不跨重启（测试/极简装配用；
-   * 生产必传）。
-   */
-    readonly sessionKkv?: SessionKkvService;
-    /**
-   * 发起一轮对话的入口（fire-and-forget；生产装配传 agent-run 行的 run，
-   * 测试注入 mock）。
-   */
+     * 发起一轮对话的入口（fire-and-forget；生产装配传 agent-run 行的 run，
+     * 测试注入 mock）。
+     */
     readonly runAgentTurn: RunAgentTurnFn;
     /**
-   * run 状态持久层服务（可注入；真装配由组装根传
-   * `createSessionRunStateService(conn)`）。注入后 manager 构造即异步
-   * kick 水合（starting/running 行 → interrupted 单元、settled 行 →
-   * settled 投影回填，完成后 markHydrated）。
-   */
+     * run 状态持久层服务（可注入；真装配由组装根传
+     * `createSessionRunStateService(conn)`）。注入后 manager 构造即异步
+     * kick 水合（starting/running 行 → interrupted 单元、settled 行 →
+     * settled 投影回填，完成后 markHydrated）；不注入时 manager 无持久化
+     * 行为（纯内存，Step 2-4 的既有语义）。
+     */
     readonly runStateService?: SessionStreamRunStateStore;
     /** 通知与保活模块（裁决 5：声明式依赖替代模块单例直引）。 */
     readonly notifications: typeof AgentFinishedNotification;
     /**
-   * 实时 token 估算器工厂（stream-metrics-native ②）：透传给每个单元的
-   * `tokenEstimatorFactory`（正文/思考各建一条）。不注入 = 旧启发式行为
-   * （`ceil(chars/3.35)`），**未收到 usage 前**与旧口径严格一致；usage 到达后
-   * 按 ①「基线 + 增量」口径。
-   */
+     * 实时 token 估算器工厂（stream-metrics-native ②）：透传给每个单元的
+     * `tokenEstimatorFactory`（正文/思考各建一条）。不注入 = 旧启发式行为
+     * （`ceil(chars/3.35)`），**未收到 usage 前**与旧口径严格一致；usage 到达后
+     * 按 ①「基线 + 增量」口径。
+     */
     readonly tokenEstimatorFactory?: (sessionId: string) => IncrementalTokenCounter | null;
     /**
-   * 量子化让步函数（init-busy-yield Step 2）：水合逐行循环的让步点用。
-   * 缺省 YieldQuantum.create()（16ms 时间量子 + setTimeout(0)）；测试经此
-   * 注入同步 resolve 的 mock（fake timers 下无需真实定时器）。
-   */
+     * 量子化让步函数（init-busy-yield Step 2）：水合逐行循环的让步点用。
+     * 缺省 YieldQuantum.create()（16ms 时间量子 + setTimeout(0)）；测试经此
+     * 注入同步 resolve 的 mock（fake timers 下无需真实定时器）。
+     */
     readonly yieldQuantum?: () => Promise<void>;
-    /** 写通节流参数透传（测试可覆盖；缺省用模块默认 250ms/1s/1MB）。 */
-    readonly writethrough?: {
-        readonly intervalMs?: number;
-        readonly slowIntervalMs?: number;
-        readonly largePayloadChars?: number;
-    };
     /** settled(finished/failed) 的宽限销毁时长；缺省用单元模块默认值（测试可覆盖）。 */
     readonly settledGraceMs?: number;
     /** settled 单元 LRU 上限；缺省用单元模块常量（测试可覆盖）。 */
@@ -434,8 +422,8 @@ export interface SessionStreamUnitManager {
     hydrateSessionMessages(sessionId: string, projectId: string): void;
     /** 发起 run：per-session 门禁 + fire-and-forget；同步返回受理/拒绝结果。 */
     startRun(sessionId: string, projectId: string, content: string, options?: SessionStreamStartOptions): SessionStreamStartResult;
-    /** 停止指定 registry key 的活跃任务（「停止生成」入口）；未注册返回 false。 */
-    stop(key: string): boolean;
+    /** 停止该会话的当前 run（「停止生成」入口；经 runRepo 中止，未注册返回 false）。 */
+    stop(sessionId: string): boolean;
     /** Provider retry 重建 runtime 前的销毁：退订事件、销毁单元、递减 refcount、停前台服务。 */
     dispose(): void;
 }

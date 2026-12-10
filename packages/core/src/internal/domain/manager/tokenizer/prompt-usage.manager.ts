@@ -170,6 +170,7 @@ export class PromptUsageManager {
     private sessionDeps: PromptTokenUsageSessionDeps | undefined;
 
     /** 装配期挂载 R15 会话读口依赖（estimateSession 调用前必须完成；重复挂载覆盖）。 */
+    // nm-style: keep-public — 装配接缝：唯一调用点在 api/factory/tokenizer 的 mountPromptOrchestration（装配期注入会话读口依赖），本方法独占私有字段 sessionDeps 的写入，承载 estimateSession/estimateSessionFallback 的装配不变量；检测器生产口径不含 api 层引用。
     mountSessionDeps(deps: PromptTokenUsageSessionDeps): void {
         this.sessionDeps = deps;
     }
@@ -631,7 +632,10 @@ export class PromptUsageManager {
         const all = await deps.messages.listBySession(params.sessionId);
         if (all.kind === "failed") return Result.err(all.error);
         if (all.kind !== "completed") return Result.ok(null);
-        const serialized = PromptUsageApprox.serializeVisibleMessages(all.value);
+        // 消息级近似序列化（mobile loadFallback 同款口径）：可见消息逐条
+        // `${role}: ${body}` 拼串、`\n\n` 连接——build 全链失败时的「仍可一用」
+        // 退化口径，只统计可见消息正文、不做整串装配。
+        const serialized = all.value.filter((m) => !m.hidden).map((m) => `${m.role}: ${MessageBodyText.fromBlocks(m.content.blocks)}`).join("\n\n");
         const count = await PromptUsageApprox.countFallback(serialized);
         // 模型身份探测（mobile 旧链逐字）：workspace 读失败整体 err（旧 loadFallback 同款），
         // build 失败/弃权容忍回 workspace 当前模型。

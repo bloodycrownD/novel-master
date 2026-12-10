@@ -21,7 +21,7 @@ import { join } from "node:path";
 import { AppError, AppErrorOps, Concurrency, ErrorGuards, RequestAbort, Result, type Interrupt } from "@novel-master/core/common";
 import { AbortError } from "@novel-master/core/common";
 import type { CloudSyncService as CoreCloudSyncService } from "@novel-master/core/service/cloud-sync";
-import type { CloudSyncConfigInput, CloudSyncStorageConfig, CloudSyncTestOutcome } from "@novel-master/core/model/cloud-sync";
+import { CloudSyncRecordedResult, type CloudSyncConfigInput, type CloudSyncStorageConfig, type CloudSyncTestOutcome } from "@novel-master/core/model/cloud-sync";
 import type { ObjectStoragePort } from "@novel-master/core/driver/cloud-sync";
 import type { SecretStore } from "@novel-master/core/driver/sksp";
 import { S3ObjectStorage } from "@novel-master/cloud-sync-driver-s3";
@@ -30,6 +30,7 @@ import { HeadBucketCommand, ListObjectsV2Command, S3Client, type S3ClientConfig 
 import type { DesktopNovelMasterRuntime } from "../runtime/desktop-runtime-singleton.js";
 import type { CloudSyncConfigDto } from "../../../shared/ipc-types.js";
 import { agentActivityService as agentActivity } from "@novel-master/core/service/agent";
+import { coreT } from "../../../shared/logic/core-i18n.js";
 import { maintenanceBusy } from "./db-maintenance-busy.js";
 
 export type CloudSyncLocalStatusDto = {
@@ -65,7 +66,7 @@ export type DesktopCloudSyncStorageCreate = (base: { endpoint: string; bucket: s
 /** 核心探针端口形状（CloudSyncServiceFactory 的 probeStorage 实参）。 */
 export type DesktopCloudSyncStorageProbe = (config: CloudSyncStorageConfig) => Promise<Result<CloudSyncTestOutcome, AppError>>;
 
-/** 云同步装配缝（create-desktop-runtime 经 {@link createDesktopCloudSyncStorageIo} 组装后存 runtime 契约字段）：核心服务实例 + pull/push 用的存储组装口。 */
+/** 云同步装配缝（create-desktop-runtime 经 {@link DesktopCloudSyncIo.createDesktopCloudSyncStorageIo} 组装后存 runtime 契约字段）：核心服务实例 + pull/push 用的存储组装口。 */
 export type DesktopCloudSyncSeams = {
     service: CoreCloudSyncService;
     createStorage: DesktopCloudSyncStorageCreate;
@@ -80,78 +81,105 @@ function buildNodeStorage(config: S3StorageConfig): ObjectStoragePort {
     return S3ObjectStorage.create(config, { fileSystem: nodeFileSystem });
 }
 
-/**
- * 组装桌面端云同步存储 IO 平台端口（装配段接缝）：
- *
- * - `createStorage`：核心 CloudSyncServiceFactory 的工厂端口形状——readRemoteRev
- *   编排用，config 已由核心 buildStorageConfig 组齐（含 SK 明文），直接组装；
- * - `createStorageWithLocalSecret`：syncNow 平台依赖组装口——SK 经装配期闭包
- *   （secretStore）解析，缺收 `CLOUD_SYNC_NOT_CONFIGURED`（与旧 buildCoordinator
- *   的「secret 空 → CLOUD_SYNC_NOT_CONFIGURED」同文案同通道）；
- * - `probeStorage`：连接测试探针（HeadBucket 直探 → ListObjectsV2 兜底），存储侧
- *   故障映射保留在两端实现（core 探针端口口径）。
- */
-export function createDesktopCloudSyncStorageIo(deps: { secretStore: SecretStore }): { createStorage: (config: CloudSyncStorageConfig) => ObjectStoragePort; createStorageWithLocalSecret: DesktopCloudSyncStorageCreate; probeStorage: DesktopCloudSyncStorageProbe } {
-    const createStorage = (config: CloudSyncStorageConfig): ObjectStoragePort => {
-        const storageConfig: S3StorageConfig = {
-            endpoint: config.endpoint,
-            region: config.region,
-            bucket: config.bucket,
-            accessKeyId: config.accessKeyId,
-            secretAccessKey: config.secretAccessKey,
-            forcePathStyle: config.forcePathStyle,
+// nm-style: keep-public — 桌面云同步存储 IO 装配缝的收口 namespace（裸函数 gate p24）。
+// nm-style: keep-namespace — 持模块私有常量（SKSP ref）与 TS namespace 的声明合并形态；object namespace 无私有成员面，转换会扩大公开面。
+export namespace DesktopCloudSyncIo {
+    /**
+     * 组装桌面端云同步存储 IO 平台端口（装配段接缝）：
+     *
+     * - `createStorage`：核心 CloudSyncServiceFactory 的工厂端口形状——readRemoteRev
+     *   编排用，config 已由核心 buildStorageConfig 组齐（含 SK 明文），直接组装；
+     * - `createStorageWithLocalSecret`：syncNow 平台依赖组装口——SK 经装配期闭包
+     *   （secretStore）解析，缺收 `CLOUD_SYNC_NOT_CONFIGURED`（与旧 buildCoordinator
+     *   的「secret 空 → CLOUD_SYNC_NOT_CONFIGURED」同文案同通道）；
+     * - `probeStorage`：连接测试探针（HeadBucket 直探 → ListObjectsV2 兜底），存储侧
+     *   故障映射保留在两端实现（core 探针端口口径）。
+     */
+    // nm-style: keep-public — 装配缝收口（p24 裸函数 gate 的 namespace 形态）：唯一调用点 create-desktop-runtime.ts:106 是装配面，函数体 60 行闭包（SKSP 解析 + 探针错误映射）内联会散进 runtime 装配段。
+    export function createDesktopCloudSyncStorageIo(deps: { secretStore: SecretStore }): { createStorage: (config: CloudSyncStorageConfig) => ObjectStoragePort; createStorageWithLocalSecret: DesktopCloudSyncStorageCreate; probeStorage: DesktopCloudSyncStorageProbe } {
+        const createStorage = (config: CloudSyncStorageConfig): ObjectStoragePort => {
+            const storageConfig: S3StorageConfig = {
+                endpoint: config.endpoint,
+                region: config.region,
+                bucket: config.bucket,
+                accessKeyId: config.accessKeyId,
+                secretAccessKey: config.secretAccessKey,
+                forcePathStyle: config.forcePathStyle,
+            };
+            return buildNodeStorage(storageConfig);
         };
-        return buildNodeStorage(storageConfig);
-    };
-    const createStorageWithLocalSecret: DesktopCloudSyncStorageCreate = async (base) => {
-        const secret = await deps.secretStore.get(CLOUD_SYNC_SECRET_REF);
-        if (secret == null || secret.length === 0) return Result.err(new AppError("CLOUD_SYNC_NOT_CONFIGURED", { detail: "请先配置云存储" }));
-        return Result.ok(buildNodeStorage({ endpoint: base.endpoint, bucket: base.bucket, region: base.region, accessKeyId: base.accessKeyId, secretAccessKey: secret, forcePathStyle: base.forcePathStyle }));
-    };
-    const probeStorage: DesktopCloudSyncStorageProbe = async (config) => {
-        const s3Config: S3StorageConfig = {
-            endpoint: config.endpoint,
-            region: config.region,
-            bucket: config.bucket,
-            accessKeyId: config.accessKeyId,
-            secretAccessKey: config.secretAccessKey,
-            forcePathStyle: config.forcePathStyle,
+        const createStorageWithLocalSecret: DesktopCloudSyncStorageCreate = async (base) => {
+            const secret = await deps.secretStore.get(CLOUD_SYNC_SECRET_REF);
+            if (secret == null || secret.length === 0) return Result.err(new AppError("CLOUD_SYNC_NOT_CONFIGURED", { detail: "请先配置云存储" }));
+            return Result.ok(buildNodeStorage({ endpoint: base.endpoint, bucket: base.bucket, region: base.region, accessKeyId: base.accessKeyId, secretAccessKey: secret, forcePathStyle: base.forcePathStyle }));
         };
-        const clientConfig: S3ClientConfig = {
-            region: s3Config.region || "us-east-1",
-            endpoint: s3Config.endpoint,
-            credentials: { accessKeyId: s3Config.accessKeyId, secretAccessKey: s3Config.secretAccessKey },
-            forcePathStyle: s3Config.forcePathStyle ?? false,
-        };
-        const client = new S3Client(clientConfig);
-        try {
-            await client.send(new HeadBucketCommand({ Bucket: s3Config.bucket }));
-            return Result.ok({ via: "HeadBucket" });
-        } catch (headError) {
+        const probeStorage: DesktopCloudSyncStorageProbe = async (config) => {
+            const s3Config: S3StorageConfig = {
+                endpoint: config.endpoint,
+                region: config.region,
+                bucket: config.bucket,
+                accessKeyId: config.accessKeyId,
+                secretAccessKey: config.secretAccessKey,
+                forcePathStyle: config.forcePathStyle,
+            };
+            const clientConfig: S3ClientConfig = {
+                region: s3Config.region || "us-east-1",
+                endpoint: s3Config.endpoint,
+                credentials: { accessKeyId: s3Config.accessKeyId, secretAccessKey: s3Config.secretAccessKey },
+                forcePathStyle: s3Config.forcePathStyle ?? false,
+            };
+            const client = new S3Client(clientConfig);
             try {
-                await client.send(new ListObjectsV2Command({ Bucket: s3Config.bucket, MaxKeys: 1 }));
-                return Result.ok({ via: "ListObjectsV2" });
-            } catch (listError) {
-                // 存储侧故障（未知通道，core CloudSyncError 体系）中的 CLOUD_SYNC 域
-                // AppError 原样沿 Result 上行（handler 按 `!r.ok` 转码）；错误映射内联自原 mapStorageError。
-                const error = listError ?? headError;
-                if (AppErrorOps.is(error) && ErrorGuards.domainOf(error.code) === "CLOUD_SYNC") return Result.err(error);
-                const message = error instanceof Error ? error.message : String(error);
-                const lower = message.toLowerCase();
-                if (lower.includes("access denied") || lower.includes("invalidaccesskeyid") || lower.includes("signaturedoesnotmatch") || lower.includes("403")) {
-                    return Result.err(new AppError("CLOUD_SYNC_AUTH", { detail: "云存储凭据无效或权限不足" }, { cause: error }));
+                await client.send(new HeadBucketCommand({ Bucket: s3Config.bucket }));
+                return Result.ok({ via: "HeadBucket" });
+            } catch (headError) {
+                try {
+                    await client.send(new ListObjectsV2Command({ Bucket: s3Config.bucket, MaxKeys: 1 }));
+                    return Result.ok({ via: "ListObjectsV2" });
+                } catch (listError) {
+                    // 存储侧故障（未知通道，core CloudSyncError 体系）中的 CLOUD_SYNC 域
+                    // AppError 原样沿 Result 上行（handler 按 `!r.ok` 转码）；错误映射内联自原 mapStorageError。
+                    const error = listError ?? headError;
+                    if (AppErrorOps.is(error) && ErrorGuards.domainOf(error.code) === "CLOUD_SYNC") return Result.err(error);
+                    const message = error instanceof Error ? error.message : String(error);
+                    const lower = message.toLowerCase();
+                    if (lower.includes("access denied") || lower.includes("invalidaccesskeyid") || lower.includes("signaturedoesnotmatch") || lower.includes("403")) {
+                        return Result.err(new AppError("CLOUD_SYNC_AUTH", { detail: "云存储凭据无效或权限不足" }, { cause: error }));
+                    }
+                    if (lower.includes("network") || lower.includes("timeout") || lower.includes("econnrefused") || lower.includes("enotfound")) {
+                        return Result.err(new AppError("CLOUD_SYNC_NETWORK", { detail: "无法连接云存储，请检查网络与 Endpoint" }, { cause: error }));
+                    }
+                    return Result.err(new AppError("CLOUD_SYNC_NETWORK", { detail: message }, { cause: error }));
                 }
-                if (lower.includes("network") || lower.includes("timeout") || lower.includes("econnrefused") || lower.includes("enotfound")) {
-                    return Result.err(new AppError("CLOUD_SYNC_NETWORK", { detail: "无法连接云存储，请检查网络与 Endpoint" }, { cause: error }));
-                }
-                return Result.err(new AppError("CLOUD_SYNC_NETWORK", { detail: message }, { cause: error }));
             }
-        }
-    };
-    return { createStorage, createStorageWithLocalSecret, probeStorage };
+        };
+        return { createStorage, createStorageWithLocalSecret, probeStorage };
+    }
 }
 
 class DesktopCloudSyncService {
+    /**
+   * 记账值 → 用户文案（核心 flow 记「结果枚举 + 可选明细」，结果位是 mobile B4
+   * 底账的 'success' / 'already_up_to_date' / 'error' / 'cancelled'；mobile 在
+   * UI 层按枚举转译 CloudSyncStorageScreen.formatSyncResultLabel，desktop 的
+   * last_pull_result 模板槽直接拼字符串，转译放本壳 getLocalStatus 收窄处，
+   * 两端口径一致）。读侧经 CloudSyncRecordedResult.parse 兼容三代旧值：裸枚举、
+   * `<枚举>:<明细>`（核心新形态，明细是记账时错误的 message 数据）、本壳旧版
+   * 落库的中文文案「成功：… / 失败：…」（遗留文案原样透传，逐字等于写入时）。
+   * 'success' 带 rev（拉/推成功的读数就是 lastSyncedRev）；'already_up_to_date'
+   * 沿测试契约「成功：已是最新」；'error' 与 'cancelled' 拼回旧版原文案
+   * 「失败：<明细>」（旧壳取消也走失败分支记账，明细为 AbortError message）；
+   * 明细缺省（旧库裸枚举）退 i18n 通用「失败」；undefined 原样（无记账）。
+   */
+    private static translateRecordedResult(result: string | undefined, syncedRev: number, verb: "pull" | "push"): string | undefined {
+        const parsed = CloudSyncRecordedResult.parse(result);
+        if (parsed == null) return undefined;
+        if (parsed.result === "success") return verb === "pull" ? `成功：已同步至 rev ${syncedRev}` : `成功：已推送至 rev ${syncedRev}`;
+        if (parsed.result === "already_up_to_date") return "成功：已是最新";
+        if (parsed.result === "error" || parsed.result === "cancelled") return parsed.detail != null ? `失败：${parsed.detail}` : coreT({ key: "ui.cloud_sync.result_fail" });
+        return parsed.result;
+    }
+
     /**
    * 构造时传入的 runtime 对象本身。
    *
@@ -192,6 +220,16 @@ class DesktopCloudSyncService {
             hasSecretKey: cfg.hasSecretKey,
             enabled: cfg.enabled,
         });
+    }
+
+    /**
+   * 本机同步记账直通（R12 换代记账通道）：一行转调当代核心服务 patchLocalStatus。
+   * flow manager 换代重建后的记账经 buildCoordinator deps 的活引用回调走到本成员
+   * ——调用期现取当代壳（单例按 runtime 身份换代），拿到的必是当代核心 config，
+   * 不再拿旧代连接（CONNECTION_CLOSED 把已完成的拉取记成失败、rev 永不推进）。
+   */
+    async patchLocalStatus(patch: { lastSyncedRev?: number; lastPullAt?: string; lastPushAt?: string; lastPullResult?: string; lastPushResult?: string }): Promise<void> {
+        await this.cloudSync.patchLocalStatus(patch);
     }
 
     /**
@@ -253,8 +291,8 @@ class DesktopCloudSyncService {
             remoteRev,
             lastPullAt: cfg.lastPullAt || undefined,
             lastPushAt: cfg.lastPushAt || undefined,
-            lastPullResult: cfg.lastPullResult || undefined,
-            lastPushResult: cfg.lastPushResult || undefined,
+            lastPullResult: DesktopCloudSyncService.translateRecordedResult(cfg.lastPullResult, lastSyncedRev, "pull"),
+            lastPushResult: DesktopCloudSyncService.translateRecordedResult(cfg.lastPushResult, lastSyncedRev, "push"),
             suggestsPull,
             syncBusy: syncBusy.isBusy(),
             agentActive,
@@ -433,7 +471,18 @@ class DesktopCloudSyncService {
                     // 由核心 flow manager 驱动）；重建失败沿异常上行，核心按换代失败口径收口。
                     const { DesktopRuntimeSingleton } = await import("../runtime/desktop-runtime-singleton.js");
                     const rebuilt = await DesktopRuntimeSingleton.rebootstrap();
+                    // nm-throw: keep — 本项目 core 端口契约：DbSyncPort.onDatabaseReplaced 无失败通道（只有异常一条通道），重建失败必须以异常上抛给核心 flow manager 的换代时序收口（与上方 exportSnapshotToPath 的 keep 同族）。
                     if (!rebuilt.ok) throw rebuilt.error;
+                },
+                patchLocalStatus: async (patch) => {
+                    // 记账活引用（R12 换代时序第三步）：重建后本调用栈持有的还是旧代
+                    // 实例，构造期 config manager 绑旧连接——经壳单例现取当代实例记账
+                    // （nm:core port 的 patchLocalStatus 直通成员），nm-throw keep 同族：
+                    // 该通道无失败通道，重建失败等异常沿异常通道交核心 flow 收口。
+                    const current = await CloudSyncService.get();
+                    // nm-throw: keep — 本项目 core 端口契约：DbSyncPort.patchLocalStatus 无失败通道（只有异常一条通道），装配缺失/服务换代失败必须以异常上抛给核心 flow manager 的记账收口。
+                    if (!current.ok) throw current.error;
+                    await current.value.patchLocalStatus(patch);
                 },
             },
             lastSyncedRev: publicConfig.value.lastSyncedRev,

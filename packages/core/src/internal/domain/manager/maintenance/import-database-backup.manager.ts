@@ -79,17 +79,6 @@ function errorDetail(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
 
-/** 来源校验（事务前，失败不动库）：`existence` 模式查存在性 + 体积，`header` 模式（缺省）经核心 `SqliteBackupHeader` 断言魔数——断言随 R10 迁入核心，位置与两端现状逐字对应。 */
-async function validateSource(srcPath: string, deps: ImportDatabaseBackupDeps, mode: ImportSourceValidation | undefined): Promise<Result<void, AppError>> {
-    if ((mode ?? "header") === "existence") {
-        const probe = await deps.probeSource(srcPath);
-        if (!probe.exists) return Result.err(new AppError("INFRA_VALIDATION_FAILED", {descriptor: {key: "error.db_backup.file_not_found", params: {path: srcPath}}, detail: coreT({key: "error.db_backup.file_not_found", params: {path: srcPath}})}));
-        if (probe.size < 16) return Result.err(new AppError("INFRA_VALIDATION_FAILED", {descriptor: {key: "error.db_backup.file_too_small"}, detail: coreT({key: "error.db_backup.file_too_small"})}));
-        return Result.ok(undefined);
-    }
-    return SqliteBackupHeader.assert(await deps.readSourceHead(srcPath));
-}
-
 /**
  * 数据库备份导入（校验 → 读快照 → 关连接 → 替换 → 恢复三表 → 失败分流）。
  */
@@ -109,9 +98,25 @@ export const ImportDatabaseBackup = {
      * - 回滚失败不得静默：与原错误合并成一条可读信息（cause 双错误），保留 bak。
      * - 取消走 Outcome cancelled（取消不是错误）；入口检查点由调用方 scope 注入。
      */
+    // nm-style: keep-public — R10 替换/回滚事务本体（唯一内部消费是 maintenance-long-tasks 的守卫+取消编排）：方法体是 databaseReplaced/rollbackFailed/keepBakForRecovery 三标志驱动的独立 IO 管线与失败分流状态机，内联进编排会把状态机拆散。
     async importToPath(params: { srcPath: string; deps: ImportDatabaseBackupDeps; validate?: ImportSourceValidation; checkpoint?: () => Interrupt | null }): Promise<Outcome<DbImportOutcome>> {
         const {srcPath, deps, checkpoint} = params;
-        const checked = await validateSource(srcPath, deps, params.validate);
+        // 来源校验（事务前，失败不动库）：`existence` 模式查存在性 + 体积，`header`
+        // 模式（缺省）经核心 `SqliteBackupHeader` 断言魔数——断言随 R10 迁入核心，
+        // 位置与两端现状逐字对应。
+        let checked: Result<void, AppError>;
+        if ((params.validate ?? "header") === "existence") {
+            const probe = await deps.probeSource(srcPath);
+            if (!probe.exists) {
+                checked = Result.err(new AppError("INFRA_VALIDATION_FAILED", {descriptor: {key: "error.db_backup.file_not_found", params: {path: srcPath}}, detail: coreT({key: "error.db_backup.file_not_found", params: {path: srcPath}})}));
+            } else if (probe.size < 16) {
+                checked = Result.err(new AppError("INFRA_VALIDATION_FAILED", {descriptor: {key: "error.db_backup.file_too_small"}, detail: coreT({key: "error.db_backup.file_too_small"})}));
+            } else {
+                checked = Result.ok(undefined);
+            }
+        } else {
+            checked = SqliteBackupHeader.assert(await deps.readSourceHead(srcPath));
+        }
         if (!checked.ok) return {kind: "failed", error: checked.error};
 
         const dbPath = await deps.resolveDbPath();

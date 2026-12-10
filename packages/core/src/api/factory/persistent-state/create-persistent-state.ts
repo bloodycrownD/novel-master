@@ -6,7 +6,7 @@
 
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { createKkvService } from "@/api/factory/kkv/create-kkv-service.js";
-import { SessionKkvServiceFactory } from "@/api/factory/session-kkv/create-session-kkv-service.js";
+import { createSessionKkvService } from "@/internal/domain/repo/session-kkv/create-session-kkv-service.js";
 import { DefaultPersistentState } from "@/internal/domain/repo/persistent-state/impl/persistent-state.repository.js";
 import { PersistentStateServiceImpl } from "@/api/service/persistent-state/impl/persistent-state.service.js";
 import type { PersistentStateService } from "@/api/service/persistent-state/port/persistent-state.port.js";
@@ -26,7 +26,7 @@ export const PersistentStateFactory = {
    */
     create({ conn }: { readonly conn: TdbcConnection }): PersistentStateService {
         const kkv = createKkvService({ conn });
-        const sessionKkv = SessionKkvServiceFactory.create({ conn });
+        const sessionKkv = createSessionKkvService(conn);
         return new PersistentStateServiceImpl(new DefaultPersistentState(kkv, sessionKkv));
     },
 } as const;

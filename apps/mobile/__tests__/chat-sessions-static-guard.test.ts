@@ -734,9 +734,15 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(readdirSync(join(SRC, 'bootstrap')).sort()).toEqual(['app-entry.ts', 'create-mobile-runtime.ts']);
         // 2026-12 ui/ 收口：lib/logic 新增 search / preference / icon-tile / main-tab-bar / rich-content / webview-host 六个功能目录；
         // mobile-boundary 片6 再增 app（reboot-waiter）与 providers（model-key）。
-        expect(readdirSync(join(SRC, 'lib/logic')).sort()).toEqual(['agents', 'app', 'chat', 'cloud-sync', 'icon-tile', 'main-tab-bar', 'mcp', 'preference', 'providers', 'rich-content', 'search', 'skills', 'storage', 'updates', 'usage-stats', 'vfs', 'webview-host']);
-        expect(readdirSync(join(SRC, 'lib/logic/agents')).sort()).toEqual(['agent-editor-state.ts', 'agent-mode-tab.ts', 'agent-tool-catalog.ts', 'allocate-agent-display-name.ts', 'prompt-macro-input.ts']);
-        expect(readdirSync(join(SRC, 'lib/logic/chat')).sort()).toEqual(['chat-agent-meta.ts', 'chat-conversation-update-plan.ts', 'chat-link-nav.ts', 'chat-session-view-cache.ts', 'chat-transcript-scroll-cache.ts', 'chat-transcript-selection-menu.ts', 'chat-transcript-telemetry.ts', 'composer-at-path.ts', 'composer-draft.ts', 'composer-highlight.ts', 'composer-send-scan.ts', 'composer-send-state.ts', 'composer-token-insert.ts', 'message-blocks.ts', 'message-edit.ts', 'message-paging.ts', 'prepare-stream-tail-html.ts', 'run-finish-calibration-probe.ts', 'run-state-writethrough.ts', 'scope-key-cache.ts', 'send-button.ts', 'session-default-title.ts', 'session-stream-webview-adapter.ts', 'snapshot-chunk-bounds.ts', 'snapshot-complete-signal.ts', 'stream-apply-buffer.ts', 'stream-token-estimator.ts', 'stream-unit-status.ts', 'stream-wire-queue.ts', 'token-ranges.ts', 'transcript-labels.ts', 'transcript-stream-projection.ts']);
+        // service-rules（本次）：新增 smart-sort（§1.1 边界①的 PatternInput / SmartSortHighlight 两端本地拷贝）；
+        // agents 的 allocate-agent-display-name（B5 上移核心）、chat 的 composer-at-path / composer-send-scan /
+        // message-edit / session-default-title（§3.3 B12/B18/R8/R17 下沉）与 vfs 的 vfs-inclusion-cycle
+        // （B-VFS 循环顺序进核心 WorkplaceOpsService）六件随下沉删除，清单同步收缩。
+        expect(readdirSync(join(SRC, 'lib/logic')).sort()).toEqual(['agents', 'app', 'chat', 'cloud-sync', 'icon-tile', 'main-tab-bar', 'mcp', 'preference', 'providers', 'rich-content', 'search', 'skills', 'smart-sort', 'storage', 'updates', 'usage-stats', 'vfs', 'webview-host']);
+        expect(readdirSync(join(SRC, 'lib/logic/agents')).sort()).toEqual(['agent-editor-state.ts', 'agent-mode-tab.ts', 'agent-tool-catalog.ts', 'prompt-macro-input.ts']);
+        expect(readdirSync(join(SRC, 'lib/logic/chat')).sort()).toEqual(['chat-agent-meta.ts', 'chat-conversation-update-plan.ts', 'chat-link-nav.ts', 'chat-session-view-cache.ts', 'chat-transcript-scroll-cache.ts', 'chat-transcript-selection-menu.ts', 'chat-transcript-telemetry.ts', 'composer-draft.ts', 'composer-highlight.ts', 'composer-send-state.ts', 'composer-token-insert.ts', 'message-blocks.ts', 'message-paging.ts', 'prepare-stream-tail-html.ts', 'run-finish-calibration-probe.ts', 'run-state-writethrough.ts', 'scope-key-cache.ts', 'send-button.ts', 'session-stream-webview-adapter.ts', 'snapshot-chunk-bounds.ts', 'snapshot-complete-signal.ts', 'stream-apply-buffer.ts', 'stream-token-estimator.ts', 'stream-unit-status.ts', 'stream-wire-queue.ts', 'token-ranges.ts', 'transcript-labels.ts', 'transcript-stream-projection.ts']);
+        // service-rules §1.1 边界①：纯展示件两端各持本地拷贝（金样测试防漂移见 §八 T9）。
+        expect(readdirSync(join(SRC, 'lib/logic/smart-sort')).sort()).toEqual(['parse-pattern-input.ts', 'split-smart-sort-highlight-segments.ts']);
         // 2026-12 类型归家：chat 域桥层与数据契约类型住 lib/model/chat（19 件，多件少件都红）。
         expect(readdirSync(join(SRC, 'lib/model/chat')).sort()).toEqual(['ChatTranscriptBridge.ts', 'ChatTranscriptWebViewHandle.ts', 'chat-agent-meta.ts', 'chat-link-nav.ts', 'chat-session-view-cache.ts', 'chat-transcript-scroll-cache.ts', 'chat-transcript-telemetry.ts', 'composer-highlight.ts', 'composer-token-insert.ts', 'message-blocks.ts', 'run-finish-calibration-probe.ts', 'run-state-writethrough.ts', 'scope-key-cache.ts', 'session-row.ts', 'snapshot-complete-signal.ts', 'stream-apply-buffer.ts', 'stream-token-estimator.ts', 'stream-wire-queue.ts', 'token-ranges.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/mcp')).sort()).toEqual(['mcp-request-adapter.ts', 'mcp-status-label.ts']);
@@ -744,7 +750,8 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(readdirSync(join(SRC, 'lib/model/providers')).sort()).toEqual(['model-display-label.ts', 'ui-labels.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/skills')).sort()).toEqual(['skill-name-suggest.ts', 'skill-ui.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/usage-stats')).sort()).toEqual(['format.ts']);
-        expect(readdirSync(join(SRC, 'lib/logic/vfs')).sort()).toEqual(['build-front-matter-document-html.ts', 'dir-rule-form.ts', 'file-annotate-gate.ts', 'vfs-direct-children-order.ts', 'vfs-import-copy.ts', 'vfs-inclusion-cycle.ts', 'vfs-row-mapper.ts']);
+        // service-rules B-VFS：vfs-inclusion-cycle 删除（循环顺序进核心 WorkplaceOpsService.nextInclusionMode/cycleFileInclusion）。
+        expect(readdirSync(join(SRC, 'lib/logic/vfs')).sort()).toEqual(['build-front-matter-document-html.ts', 'dir-rule-form.ts', 'file-annotate-gate.ts', 'vfs-direct-children-order.ts', 'vfs-import-copy.ts', 'vfs-row-mapper.ts']);
         expect(readdirSync(join(SRC, 'lib/infra/db')).sort()).toEqual(['connection.ts', 'constants.ts', 'db-file-path.ts']);
         expect(readdirSync(join(SRC, 'lib/infra/aws')).sort()).toEqual(['aws-rn-fetch-handler.ts', 'aws-rn-s3-client.ts', 'aws-rn-stream-collector.ts']);
         expect(readdirSync(join(REPO_ROOT, 'shims')).sort()).toEqual(['aws-xml-parser.js', 'node-fs.js']);
@@ -942,8 +949,10 @@ describe('T-U1: 层方向守卫（screens→components→hooks→service→manag
     // 只许 import type（依赖声明落在 port 上）。无状态函数包（VfsRepository）直接引值是迁移债。
     // （:913-921 C5：平铺 lib/repository/port 已随分包退役，纯度断言改遍历八个功能目录的
     // <功能>/port——§6/§9.2 T-U1 port 纯度行随搬家更新。）
-    it('lib/repository/<功能>/port 八目录只有类型导出，且不产生任何值 import', () => {
-        const REPO_PORTS = ['appearance-pref', 'document-io', 'file-io', 'project', 'session', 'ui-pref', 'vfs', 'vfs-io'];
+    it('lib/repository/<功能>/port 十目录只有类型导出，且不产生任何值 import', () => {
+        // service-rules（本次）：§3.2 新增 chat（chat 行/仓储行配套）与 maintenance（R10/R11 维护通道）
+        // 两个功能目录，按 T-U0 清单纪律增入扫描面。
+        const REPO_PORTS = ['appearance-pref', 'chat', 'document-io', 'file-io', 'maintenance', 'project', 'session', 'ui-pref', 'vfs', 'vfs-io'];
         for (const feature of REPO_PORTS) {
             const portFiles = collectFiles(join(SRC, 'lib/repository', feature, 'port'));
             // 守卫有牙：每个功能目录的 port 扫描面非空（目录被改名/清空时这里报警，不静默缩水）。
@@ -1068,12 +1077,21 @@ const RUNTIME_HOLDER_TOKEN = /RuntimeHolder/;
 const EMPTY_GET = /Services\s*\.\s*get\s*\(\s*\)/;
 /** 规则十一③：具名取件抽取（字符串字面量名，g 共享正则配 matchAll 用）。 */
 const NAMED_GET = /Services\s*\.\s*get\s*\(\s*['"]([a-zA-Z]+)['"]\s*\)/g;
-/** 规则十一③清单（真源 = service-set.port.ts 的 ServiceRows 41 个服务行键，W6 维护；仓储行 8 个不进界面取用面）。 */
-const SERVICE_ROW_NAMES = new Set(['appearance', 'chatConfig', 'updates', 'storage', 'agents', 'cloudSync', 'usageStats', 'smartSortRule', 'providers', 'search', 'mcp', 'skills', 'notifications', 'agentActivity', 'dbBackup', 'yamlDocumentManager', 'chatMessages', 'chatSessionsApi', 'annotateDraft', 'chatPromptTokens', 'promptUpgrade', 'chatTranscriptEngine', 'manualCompaction', 'messageRollback', 'promptPreview', 'sessionPromptInput', 'sessionLifecycle', 'chatSessions', 'chatProjects', 'projectComposerStatus', 'scope', 'workplaceBlock', 'agentTurn', 'agentRun', 'files', 'fileHistory', 'vfsMarkdownPreview', 'vfsApi', 'vfsEntries', 'vfsList', 'userVfsTurnManager']);
+/** 规则十一③清单（真源 = service-set.port.ts 的 ServiceRows 41 个服务行键；仓储行不进界面取用面）。
+ *  service-rules（本次）：sessionLifecycle 行随 B10 删除流合并进 SessionsService.remove 删除（41→40），
+ *  chat 服务行随 R8/R9「chat 行」裁决新增（40→41，spec §3.3 界面取用面同步）。 */
+const SERVICE_ROW_NAMES = new Set(['appearance', 'chatConfig', 'updates', 'storage', 'agents', 'cloudSync', 'usageStats', 'smartSortRule', 'providers', 'search', 'mcp', 'skills', 'notifications', 'agentActivity', 'dbBackup', 'yamlDocumentManager', 'chat', 'chatMessages', 'chatSessionsApi', 'annotateDraft', 'chatPromptTokens', 'promptUpgrade', 'chatTranscriptEngine', 'manualCompaction', 'messageRollback', 'promptPreview', 'sessionPromptInput', 'chatSessions', 'chatProjects', 'projectComposerStatus', 'scope', 'workplaceBlock', 'agentTurn', 'agentRun', 'files', 'fileHistory', 'vfsMarkdownPreview', 'vfsApi', 'vfsEntries', 'vfsList', 'userVfsTurnManager']);
 /** 规则十一③白名单条目（§16.2-6）：仅此文件、仅锁内成员合法。 */
 const GET_WHITELIST_NAME = 'messageTranscriptEffects';
 const GET_WHITELIST_FILE = 'src/lib/hooks/chat/useChatTabMessageActions.ts';
 const GET_WHITELIST_MEMBERS = new Set(['setMessageFloorAtMessage']);
+/** 规则十一③白名单第二条（service-rules「sessions 行」主代理裁决）：rollbackWithDraft 经 runtime
+ *  条目取用——core 把 rollbackWithDraft 挪进 sessionFs 服务（desktop 同款 rt.sessionFs.rollbackWithDraft）
+ *  后取用对象随结构改为 sessionFs 条目；取用面仍锁到唯一消费文件与唯一成员，
+ *  其余文件对该条目的任意取用仍然红（仓储行不进取用面的口径不变）。 */
+const GET_WHITELIST_SESSION_FILE = 'src/lib/hooks/chat/useChatTabMessageActions.ts';
+const GET_WHITELIST_SESSION_NAME = 'sessionFs';
+const GET_WHITELIST_SESSION_MEMBERS = new Set(['rollbackWithDraft']);
 /** 规则十二④/规则十三成员访问：语句级抽取（剥行/块注释）。 */
 function stripComments(source: string): string {
     return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
@@ -1111,6 +1129,10 @@ function namedGetViolations(files: UiSourceFile[]): string[] {
             const name = match[1];
             if (name === GET_WHITELIST_NAME) {
                 if (rel !== GET_WHITELIST_FILE) violations.push(`${rel} :: 白名单条目 ${name} 只许 ${GET_WHITELIST_FILE} 取用`);
+                continue;
+            }
+            if (name === GET_WHITELIST_SESSION_NAME) {
+                if (rel !== GET_WHITELIST_SESSION_FILE) violations.push(`${rel} :: 白名单条目 ${name} 只许 ${GET_WHITELIST_SESSION_FILE} 取用`);
                 continue;
             }
             if (!SERVICE_ROW_NAMES.has(name)) violations.push(`${rel} :: ${name} 清单外取用需登记`);
@@ -1210,7 +1232,7 @@ describe('服务组装守卫（规则十~十三，service-composition §9.1）',
         expect(uiHookSources().filter(source => EMPTY_GET.test(source.content)).map(source => source.rel)).toEqual([]);
     });
 
-    it('规则十一③：界面/hooks 具名取用 ⊆ 服务行清单 + 白名单一条（文件锁 + 成员锁）', () => {
+    it('规则十一③：界面/hooks 具名取用 ⊆ 服务行清单 + 白名单（文件锁 + 成员锁）', () => {
         expect(namedGetViolations(uiHookSources())).toEqual([]);
         // 白名单成员锁：白名单文件对条目的成员访问 ⊆ 锁内集合（取用方式变了先改锁，不静默扩权）。
         const whitelistContent = readFileSync(join(REPO_ROOT, GET_WHITELIST_FILE), 'utf8');
@@ -1218,6 +1240,13 @@ describe('服务组装守卫（规则十~十三，service-composition §9.1）',
         expect(members.length).toBeGreaterThan(0);
         for (const member of members) {
             expect(GET_WHITELIST_MEMBERS.has(member)).toBe(true);
+        }
+        // 「sessions 行」白名单同款成员锁（rollbackWithDraft 经 runtime 条目）。
+        const sessionWhitelistContent = readFileSync(join(REPO_ROOT, GET_WHITELIST_SESSION_FILE), 'utf8');
+        const sessionMembers = [...sessionWhitelistContent.matchAll(new RegExp(`Services\\s*\\.\\s*get\\s*\\(\\s*['"]${GET_WHITELIST_SESSION_NAME}['"]\\s*\\)\\s*\\.([a-zA-Z_$][\\w$]*)`, 'g'))].map(match => match[1]);
+        expect(sessionMembers.length).toBeGreaterThan(0);
+        for (const member of sessionMembers) {
+            expect(GET_WHITELIST_SESSION_MEMBERS.has(member)).toBe(true);
         }
     });
 
@@ -1256,10 +1285,15 @@ describe('服务组装守卫（规则十~十三，service-composition §9.1）',
     it('守卫有牙（反例）：规则十一的空参 get、清单外名字、白名单越界与 RuntimeHolder 字样全红，服务行名字绿', () => {
         expect(EMPTY_GET.test("const s = Services.get();\n")).toBe(true);
         expect(EMPTY_GET.test("const s = Services.get('updates');\n")).toBe(false);
-        // 服务行名字绿：清单含 updates、不含仓储行与条目（projectRepo / sessionStreamUnitManager 清单外即红）。
+        // 服务行名字绿：清单含 updates、chat（service-rules 新服务行），不含仓储行与条目
+        // （projectRepo / sessionStreamUnitManager 清单外即红）。
         expect(namedGetViolations([{rel: 'src/screens/chat/FakeChatScreen.tsx', content: "Services.get('updates');\n"}])).toEqual([]);
+        expect(namedGetViolations([{rel: 'src/screens/chat/FakeChatScreen.tsx', content: "Services.get('chat');\n"}])).toEqual([]);
         expect(namedGetViolations([{rel: 'src/screens/chat/FakeChatScreen.tsx', content: "Services.get('projectRepo');\n"}])).toEqual(['src/screens/chat/FakeChatScreen.tsx :: projectRepo 清单外取用需登记']);
         expect(namedGetViolations([{rel: 'src/screens/chat/FakeChatScreen.tsx', content: "Services.get('sessionStreamUnitManager');\n"}])).toEqual(['src/screens/chat/FakeChatScreen.tsx :: sessionStreamUnitManager 清单外取用需登记']);
+        // 「sessionFs 条目」白名单：白名单文件外的取用红（runtime 条目不进取用面），文件内
+        // 取锁内成员绿、取锁外成员红（成员锁在上方规则十一③真实扫描钉）。
+        expect(namedGetViolations([{rel: 'src/screens/chat/FakeChatScreen.tsx', content: "Services.get('sessionFs');\n"}])).toEqual(['src/screens/chat/FakeChatScreen.tsx :: 白名单条目 sessionFs 只许 src/lib/hooks/chat/useChatTabMessageActions.ts 取用']);
         // 白名单文件锁：条目在白名单文件外取用红、文件内绿。
         expect(namedGetViolations([{rel: 'src/screens/chat/FakeChatScreen.tsx', content: "Services.get('messageTranscriptEffects');\n"}])).toEqual(['src/screens/chat/FakeChatScreen.tsx :: 白名单条目 messageTranscriptEffects 只许 src/lib/hooks/chat/useChatTabMessageActions.ts 取用']);
         expect(namedGetViolations([{rel: GET_WHITELIST_FILE, content: "Services.get('messageTranscriptEffects').setMessageFloorAtMessage();\n"}])).toEqual([]);
@@ -1295,6 +1329,209 @@ describe('服务组装守卫（规则十~十三，service-composition §9.1）',
         expect(runtimeMemberViolations([{rel: 'src/lib/hooks/chat/FakeHook.ts', content: "const s = runtime?.sessions;\n"}])).toEqual(['src/lib/hooks/chat/FakeHook.ts']);
         expect(runtimeMemberViolations([{rel: 'src/lib/logic/chat/FakeLogic.ts', content: "def.runtime?.x;\nimport x from './mcp-runtime.port';\n"}])).toEqual([]);
         expect(runtimeMemberViolations([{rel: 'src/lib/hooks/chat/FakeHook.ts', content: "// runtime.sessions 旧口径注释\nconst a = 1;\n"}])).toEqual([]);
+    });
+});
+
+// G-B（service-rules spec §六）：手机端逻辑层的公共层取用封口——lib/{logic,hooks,service,
+// repository,manager} 与 bootstrap 对 `@novel-master/core/common` 的具名 import 限定在留任
+// 清单（§1.1：横向工具 ∪ TokenFormat ∪ UpdateCheck ∪ tokenizer 四件 ∪ 取消三件 ∪ 错误/
+// 日志/i18n 面），清单外符号即红。允许集从 core `api/common/index.ts` 的 export 行动态生成
+// （单一真源：桶瘦身撤符后本守卫自动收紧，保「被收回零件不许再回来」）。界面层不在本面
+// （screens/components/ui 由规则一 + CORE_UI_TOOLS 白名单收缩管辖，同一批 import 不受两份
+// 清单管辖——spec §六 G-B 第四轮审查收缩）。
+// 改道中间态的残留按迁移债先例显式登记（清掉一项删一行；实际违规集合与登记完全相等——
+// 多出直引、或清掉一处没同步删登记，都红），不是放行：债账外新增即红。
+/** G-B 扫描面：lib 五层 + bootstrap（相对 SRC）。 */
+const GB_SCAN_BASES = ['lib/logic', 'lib/hooks', 'lib/service', 'lib/repository', 'lib/manager'];
+/** G-B：一条 import 语句是否引自 @novel-master/core/common 顶层桶（锚定引号，子路径不命中）。 */
+const GB_COMMON_BARREL_FROM = /from\s*['"]@novel-master\/core\/common['"]/;
+/** G-B 桶面钉样（复核补强 2026-12-11）：桶的 export 行全集钉死——原先允许集从桶
+ *  export 行动态生成，「桶里加一行业务符号转出」会自动放行；钉样后桶面任何增删改
+ *  一行都先红，合法的公开面变更改一行钉样即显式留痕（与 G-A 文件钉样同纪律）。 */
+const PINNED_COMMON_BARREL_EXPORT_LINES: readonly string[] = [
+    "export type { EventSubscription } from \"./events.js\";",
+    "export type { Logger, LogFileEntry, LogLevel, LogRecord } from \"./log/index.js\";",
+    "export type { MessageCatalog } from \"./i18n.js\";",
+    "export { AbortError } from \"./errors/abort-error.js\";",
+    "export { AbortScopeFactory } from \"./cancel/create-abort-scope.js\";",
+    "export { AppError, AppErrorOps } from \"./errors/app-error.js\";",
+    "export { CORE_CATALOGS } from \"./i18n/index.js\";",
+    "export { ChunkCount } from \"./tokenizer/chunk-count.js\";",
+    "export { Coerce } from \"./coerce.js\";",
+    "export { Concurrency } from \"./concurrency.js\";",
+    "export { DateTime } from \"./datetime.js\";",
+    "export { Encoding } from \"./encoding.js\";",
+    "export { ErrorCodes, type ErrorKey } from \"./errors/error-codes.js\";",
+    "export { ErrorGuards } from \"./errors/guards.js\";",
+    "export { ErrorMessage } from \"./i18n/index.js\";",
+    "export { Errors } from \"./errors.js\";",
+    "export { FrontMatter } from \"./front-matter.js\";",
+    "export { Guards } from \"./guards.js\";",
+    "export { IncrementalTokenCounter } from \"./tokenizer/incremental-token-counter.js\";",
+    "export { Kkv } from \"./kkv.js\";",
+    "export { LogFactory, LogFilePolicy } from \"./log/index.js\";",
+    "export { Number, STORAGE_BYTES } from \"./number.js\";",
+    "export { OpenAiStyleMessageCount } from \"./tokenizer/count-openai-style-message.js\";",
+    "export { Outcome, type Interrupt } from \"./errors/outcome.js\";",
+    "export { Path } from \"./path.js\";",
+    "export { RequestAbort } from \"./cancel/request-abort.js\";",
+    "export { Result } from \"./errors/either.js\";",
+    "export { SerializationParseText } from \"./serialization/parse-text.js\";",
+    "export { SerializationStringifyText } from \"./serialization/stringify-text.js\";",
+    "export { SimpleEventBus } from \"./events.js\";",
+    "export { SlidingTokenRate } from \"./tokenizer/sliding-token-rate.js\";",
+    "export { Text } from \"./text.js\";",
+    "export { TokenFormat } from \"./token-format.js\";",
+    "export { UpdateCheck, type FetchFn, type UpdateCheckData } from \"./update-check.js\";",
+    "export { assert, AssertionError } from \"./assert.js\";",
+    "export { createTranslator, type MessageLike } from \"./i18n/index.js\";",
+];
+
+/** core api/common 桶真源（monorepo 根相对 apps/mobile）。 */
+const CORE_COMMON_BARREL_PATH = join(REPO_ROOT, '..', '..', 'packages', 'core', 'src', 'api', 'common', 'index.ts');
+/** G-B 允许集：解析桶的 export 行符号名（value 与 type 同口径——`export type {X}` 与
+ *  `export {X, type Y}` 的 Y 都收；`as` 别名取原名）。桶空/搬家时守卫有牙断言先红。 */
+function coreCommonAllowedNames(source: string): Set<string> {
+    const names = new Set<string>();
+    for (const line of source.split('\n')) {
+        const clause = line.match(/^export(?:\s+type)?\s*\{([^}]*)\}/);
+        if (clause == null) continue;
+        for (const spec of clause[1].split(',').map(item => item.trim()).filter(Boolean)) {
+            names.add(spec.replace(/^type\s+/, '').split(/\s+as\s+/)[0]);
+        }
+    }
+    return names;
+}
+
+/** G-B 判定（内容注入版，真实扫描与反例共用）：返回违规 `文件 :: 符号`（值与 type 具名都校验）。
+ *  语句抽取锚定行首（:982 先例）——注释里的「import …」词不能被拼进真语句。 */
+function commonImportViolations(files: UiSourceFile[], allowed: ReadonlySet<string>): Array<{file: string; symbol: string}> {
+    const violations: Array<{file: string; symbol: string}> = [];
+    for (const {rel, content} of files) {
+        const statements = content.match(/(^|\n)import\b[^'";]*from\s*['"][^'"]+['"]/g) ?? [];
+        for (const statement of statements) {
+            if (!GB_COMMON_BARREL_FROM.test(statement)) continue;
+            const specs = statement.match(/\{([^}]*)\}/)?.[1].split(',').map(spec => spec.trim()).filter(Boolean) ?? [];
+            for (const spec of specs) {
+                const name = spec.replace(/^type\s+/, '').split(/\s+as\s+/)[0];
+                if (!allowed.has(name)) violations.push({file: rel, symbol: name});
+            }
+        }
+    }
+    return violations;
+}
+
+// G-B 改道中间态的残留登记（service-rules 并行收口账，清掉一项删一行）。
+// 2026-12-11 清偿收口：4 处全部改道完毕——useAgentEditorFormState 两符号
+// （§一表 2/5：upsert 删第三参 + assessStoredConfig 窄口）、ChatLinkResolver
+// 两文件（R9：chat 服务行补 resolve/isHttpLink 成员后改注入，文案走服务行
+// notFoundMessage）——债账清空，守卫升格为「零残留」终态；空表保留作后续
+// 迁移中间态的登记位（再犯先登记于此，清掉一项删一行）。
+const GB_MIGRATION_DEBT: Record<string, string[]> = {};
+
+
+    it('桶面钉样：桶 export 行全集与钉样一致（桶加/删/改一行即红，先改钉样再改桶）', () => {
+        const lines = readFileSync(CORE_COMMON_BARREL_PATH, 'utf8').split('\n').map(l => l.trim()).filter(l => l.startsWith('export')).sort();
+        expect(lines).toEqual([...PINNED_COMMON_BARREL_EXPORT_LINES].sort());
+    });
+describe('G-B: 逻辑层 core/common 取用封口（service-rules §六）', () => {
+    it('守卫有牙：扫描面覆盖 lib 五层与 bootstrap，允许集非空', () => {
+        for (const base of GB_SCAN_BASES) {
+            expect(collectFiles(join(SRC, base)).length).toBeGreaterThan(0);
+        }
+        expect(coreCommonAllowedNames(readFileSync(CORE_COMMON_BARREL_PATH, 'utf8')).size).toBeGreaterThan(0);
+    });
+
+    it('真实树：core/common 具名 import 全部 ∈ 桶允许集（债账清偿后零残留）', () => {
+        const allowed = coreCommonAllowedNames(readFileSync(CORE_COMMON_BARREL_PATH, 'utf8'));
+        const files = [...GB_SCAN_BASES.map(dir => join(SRC, dir)), join(SRC, 'bootstrap')].flatMap(base => collectFiles(base).map(full => ({rel: toRepoRel(full), content: readFileSync(full, 'utf8')})));
+        const actual = commonImportViolations(files, allowed).map(({file, symbol}) => `${file} :: ${symbol}`).sort();
+        const debt = Object.entries(GB_MIGRATION_DEBT).flatMap(([file, symbols]) => symbols.map(symbol => `${file} :: ${symbol}`)).sort();
+        // 债账清偿终态：实际违规集合与债账（空表）完全相等且为零——新增任何清单外
+        // 取用即红；新的改道中间态必须先登记债账再接线（清掉一项删一行）。
+        expect(actual).toEqual(debt);
+        expect(actual.length).toBe(0);
+    });
+
+    it('守卫有牙（反例）：清单外符号红、留任符号绿、债账外新增红', () => {
+        const allowed = coreCommonAllowedNames(readFileSync(CORE_COMMON_BARREL_PATH, 'utf8'));
+        const probe = (content: string): UiSourceFile[] => [{rel: 'src/lib/logic/chat/FakeLogic.ts', content}];
+        // 反例：被收回零件（ComposerSendPolicy 已不在桶）值引红——本守卫保「不许再回来」。
+        expect(commonImportViolations(probe("import {ComposerSendPolicy} from '@novel-master/core/common';\n"), allowed)).toEqual([{file: 'src/lib/logic/chat/FakeLogic.ts', symbol: 'ComposerSendPolicy'}]);
+        // type 引同口径：清单外类型符号红。
+        expect(commonImportViolations(probe("import type {SkillZipPreview} from '@novel-master/core/common';\n"), allowed)).toEqual([{file: 'src/lib/logic/chat/FakeLogic.ts', symbol: 'SkillZipPreview'}]);
+        // 放行面：留任横向工具（Result）、inline type 混合语句、tokenizer 留任件绿。
+        expect(commonImportViolations(probe("import {Result, AppError} from '@novel-master/core/common';\n"), allowed)).toEqual([]);
+        expect(commonImportViolations(probe("import {Result, type MessageLike} from '@novel-master/core/common';\n"), allowed)).toEqual([]);
+        expect(commonImportViolations(probe("import {IncrementalTokenCounter} from '@novel-master/core/common';\n"), allowed)).toEqual([]);
+        // 子路径不命中（@novel-master/core/model 等域桶由各自出口管，不在 G-B 面）。
+        expect(commonImportViolations(probe("import {ChatLinkRoute} from '@novel-master/core/model/chat';\n"), allowed)).toEqual([]);
+        // 零残留断言有牙：新增真实违规（哪怕登记进空债账）→ 残留为零断言红（合成对照）。
+        const filesWithExtra = [{rel: 'src/lib/logic/chat/FakeLogic.ts', content: "import {ComposerSendPolicy} from '@novel-master/core/common';\n"}];
+        const actualExtra = commonImportViolations(filesWithExtra, allowed).map(({file, symbol}) => `${file} :: ${symbol}`).sort();
+        const debt = Object.entries(GB_MIGRATION_DEBT).flatMap(([file, symbols]) => symbols.map(symbol => `${file} :: ${symbol}`)).sort();
+        expect(actualExtra).not.toEqual(debt);
+        expect(actualExtra.length).toBeGreaterThan(0);
+    });
+});
+
+// G-C（service-rules spec §六）：两级扫描，与 §3.2 通道定义对齐——
+// ① `lib/service/**/impl/**` 禁 `@novel-master/core/service` 与 `core/factory` 的值 import
+//    （import type 豁免；port 文件不在扫描面自然豁免；core/common、core/model 不限）——服务
+//    impl 需要的核心能力一律经手机端仓储行；
+// ② `lib/repository/**/impl/**` 禁 `core/factory` 与 `core/internal` 的值 import，core/service
+//    值引**合法**（仓储就是核心包服务的包装层，rules §二；装配属 bootstrap，故 factory/internal
+//    仍禁）。红绿对照：同一说明符在 service impl 红、repository impl 绿（对照断言在同条守卫内）。
+/** G-C①：service impl 禁引的 core 说明符（域子路径一并命中）。 */
+const GC_SERVICE_BANNED_FROM = /from\s*['"]@novel-master\/core\/(?:service|factory)(?:\/[^'"]*)?['"]/;
+/** G-C②：repository impl 禁引的 core 说明符（core/service 值引合法，不在禁式内）。 */
+const GC_REPOSITORY_BANNED_FROM = /from\s*['"]@novel-master\/core\/(?:factory|internal)(?:\/[^'"]*)?['"]/;
+
+/** G-C 判定（内容注入版，真实扫描与反例共用）：`root`（'src/lib/service/' | 'src/lib/repository/'）
+ *  之下 impl 文件内命中禁式且非 type-only 的语句即违规（port 不在扫描面；语句抽取锚定行首，
+ *  :982 先例——注释里的「import …」词不能被拼进真语句）。 */
+function coreLayerImplViolations(files: UiSourceFile[], root: string, banned: RegExp): string[] {
+    return files
+        .filter(({rel}) => rel.startsWith(root) && /\/impl\/[^/]+\.ts$/.test(rel))
+        .filter(({content}) => {
+            const statements = content.match(/(^|\n)import\b[^'";]*from\s*['"][^'"]+['"]/g) ?? [];
+            return statements.some(statement => banned.test(statement) && !isTypeOnlyImport(statement));
+        })
+        .map(({rel}) => rel);
+}
+
+/** G-C 扫描面收集：lib/service 与 lib/repository 全树（扫描根与 impl 过滤在判定内）。 */
+function implSources(): UiSourceFile[] {
+    return [join(SRC, 'lib/service'), join(SRC, 'lib/repository')].flatMap(base => collectFiles(base).map(full => ({rel: toRepoRel(full), content: readFileSync(full, 'utf8')})));
+}
+
+describe('G-C: 服务/仓储 impl 的核心包说明符两级封口（service-rules §六）', () => {
+    it('守卫有牙：service 与 repository 的 impl 扫描面非空', () => {
+        expect(implSources().filter(({rel}) => rel.startsWith('src/lib/service/') && /\/impl\/[^/]+\.ts$/.test(rel)).length).toBeGreaterThan(0);
+        expect(implSources().filter(({rel}) => rel.startsWith('src/lib/repository/') && /\/impl\/[^/]+\.ts$/.test(rel)).length).toBeGreaterThan(0);
+    });
+
+    it('真实树：service impl 零 core/service|factory 值引，repository impl 零 core/factory|internal 值引', () => {
+        expect(coreLayerImplViolations(implSources(), 'src/lib/service/', GC_SERVICE_BANNED_FROM)).toEqual([]);
+        expect(coreLayerImplViolations(implSources(), 'src/lib/repository/', GC_REPOSITORY_BANNED_FROM)).toEqual([]);
+    });
+
+    it('守卫有牙（反例）：service impl 值引红（type 豁免），repository impl 同款 core/service 值引绿（红绿对照）', () => {
+        const serviceProbe = [{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "import {annotateDraftService} from '@novel-master/core/service/chat';\n"}];
+        // ① service impl：core/service 值引红、core/factory 值引红、import type 豁免绿、core/common|model 不限绿。
+        expect(coreLayerImplViolations(serviceProbe, 'src/lib/service/', GC_SERVICE_BANNED_FROM)).toEqual(['src/lib/service/chat/impl/fake.service.ts']);
+        expect(coreLayerImplViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "import {AgentServiceFactory} from '@novel-master/core/factory';\n"}], 'src/lib/service/', GC_SERVICE_BANNED_FROM)).toEqual(['src/lib/service/chat/impl/fake.service.ts']);
+        expect(coreLayerImplViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "import type {AgentTurnService} from '@novel-master/core/service/agent';\n"}], 'src/lib/service/', GC_SERVICE_BANNED_FROM)).toEqual([]);
+        expect(coreLayerImplViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "import {TokenFormat} from '@novel-master/core/common';\nimport type {ChatDefinition} from '@novel-master/core/model/chat';\n"}], 'src/lib/service/', GC_SERVICE_BANNED_FROM)).toEqual([]);
+        // port 文件不在扫描面（impl 过滤），同款语句绿；注释里的「import …」词不误伤。
+        expect(coreLayerImplViolations([{rel: 'src/lib/service/chat/port/fake.port.ts', content: "import {annotateDraftService} from '@novel-master/core/service/chat';\n"}], 'src/lib/service/', GC_SERVICE_BANNED_FROM)).toEqual([]);
+        expect(coreLayerImplViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "/** 不再直引 core 单例值：import 核心包的有状态单例是历史口径注释。\n */\nimport type {AnnotateDraftService} from '@novel-master/core/service/chat';\n"}], 'src/lib/service/', GC_SERVICE_BANNED_FROM)).toEqual([]);
+        // ② repository impl：core/service 值引绿（包装层合法通道的对照断言——同一说明符在
+        // service impl 是上面第一行红）、core/factory 与 core/internal 值引红。
+        expect(coreLayerImplViolations([{rel: 'src/lib/repository/chat/impl/fake.repository.ts', content: "import {annotateDraftService} from '@novel-master/core/service/chat';\n"}], 'src/lib/repository/', GC_REPOSITORY_BANNED_FROM)).toEqual([]);
+        expect(coreLayerImplViolations([{rel: 'src/lib/repository/chat/impl/fake.repository.ts', content: "import {AgentServiceFactory} from '@novel-master/core/factory';\n"}], 'src/lib/repository/', GC_REPOSITORY_BANNED_FROM)).toEqual(['src/lib/repository/chat/impl/fake.repository.ts']);
+        expect(coreLayerImplViolations([{rel: 'src/lib/repository/chat/impl/fake.repository.ts', content: "import {kkvStore} from '@novel-master/core/internal/infra/kkv';\n"}], 'src/lib/repository/', GC_REPOSITORY_BANNED_FROM)).toEqual(['src/lib/repository/chat/impl/fake.repository.ts']);
+        expect(coreLayerImplViolations([{rel: 'src/lib/repository/chat/impl/fake.repository.ts', content: "import type {AgentRegistryService} from '@novel-master/core/service/agent';\nimport {CloudSyncServiceFactory} from '@novel-master/core/factory';\n"}], 'src/lib/repository/', GC_REPOSITORY_BANNED_FROM)).toEqual(['src/lib/repository/chat/impl/fake.repository.ts']);
     });
 });
 
@@ -1351,8 +1588,21 @@ const UI_AREA_DIRS = ['screens', 'components', 'ui', 'shell'];
  * 零件逐字转调、无字段无状态，亲读定义确认。agentStoredConfigService 是类实例服务
  * 单例（DefaultAgentStoredConfigService），按头部红线（服务对象界面不能引）不入清单，
  * 其界面引用是真违规，修复方向（走 lib 层中转或拆用零件符号）待负责人裁定。
+ *
+ * service-rules 删条记录（§3.3「符号不再被界面值引后的删条按先例注释记录」，2026-12 实查
+ * 界面层 core 值引 0 命中后逐条删，18 条，56→39）：被收回零件符号 §一表 2/3/4/5/10/21/23/
+ * 24/25/26——AgentDefinitionWire、BuiltinToolProbe、DefaultAgentDefinition、
+ * STORED_CONFIG_LABELS、StoredConfigLabels、AGENT_LIST_LABELS、ChatLinkResolver、
+ * NewSkillDoc、SmartSortPattern、SmartSortHighlight、PatternInput、EntryNameValidator；
+ * 服务条目（§3.3 界面改道完成）——SmartSortParts、SearchParts、ChatParts、VfsParts、
+ * WorkplaceOpsService。ChatPresentationService 暂留：others② 的 ToolCallCard.tsx:7 假引用
+ * （引 lib/logic/chat/message-blocks 已删 re-export 名）清零后再删；PromptService 暂留：
+ * PromptToolGroupCard.tsx:52 尚在值引（chat 行 formatToolUsePreviewJson 成员未接线）。
  */
-const CORE_UI_TOOLS = new Set(['Result', 'AppError', 'AppErrorOps', 'Path', 'Number', 'DateTime', 'TokenFormat', 'Text', 'FrontMatter', 'VfsRoots', 'RequestAbort', 'ABORT_KEY', 'DEFAULT_HIDE_START_DEPTH', 'SKILL_ENTRY_FILE', 'DEFAULT_SKILLS_INDEX_PREFIX', 'MCP_DEFAULT_TIMEOUT_MS', 'MCP_MIN_TIMEOUT_MS', 'McpSecretRefs', 'McpServerConfigOps', 'THINKING_LEVEL_SELECT_OPTIONS', 'TOKEN_COUNTER_MODE_SELECT_OPTIONS', 'ANTHROPIC_SAMPLING_DEFAULTS', 'GEMINI_SAMPLING_DEFAULTS', 'OPENAI_SAMPLING_DEFAULTS', 'ProtocolSamplingDefaults', 'SavedModelSettings', 'SavedModelDisplayName', 'SkillName', 'NewSkillDoc', 'SmartSortRule', 'SmartSortParts', 'SearchParts', 'ChatParts', 'VfsParts', 'ChatPresentationService', 'PromptService', 'WorkplaceOpsService', 'WorkplaceLabels', 'DEFAULT_WORKPLACE_DIR_RULE', 'AttachmentChip', 'PromptPreviewTurns', 'DefaultAgentDefinition', 'STORED_CONFIG_LABELS', 'StoredConfigLabels', 'STORAGE_BYTES', 'AGENT_LIST_LABELS', 'AgentDefinitionWire', 'BuiltinToolProbe', 'ChatLinkResolver', 'EntryNameValidator', 'PatternInput', 'SmartSortHighlight', 'SmartSortPattern', 'ToolSummary', 'composerAtPath', 'composerChips']);
+const CORE_UI_TOOLS = new Set(['Result', 'AppError', 'AppErrorOps', 'Path', 'Number', 'DateTime', 'TokenFormat', 'Text', 'FrontMatter', 'VfsRoots', 'RequestAbort', 'ABORT_KEY', 'DEFAULT_HIDE_START_DEPTH', 'SKILL_ENTRY_FILE', 'DEFAULT_SKILLS_INDEX_PREFIX', 'MCP_DEFAULT_TIMEOUT_MS', 'MCP_MIN_TIMEOUT_MS', 'McpSecretRefs', 'McpServerConfigOps', 'THINKING_LEVEL_SELECT_OPTIONS', 'TOKEN_COUNTER_MODE_SELECT_OPTIONS', 'ANTHROPIC_SAMPLING_DEFAULTS', 'GEMINI_SAMPLING_DEFAULTS', 'OPENAI_SAMPLING_DEFAULTS', 'ProtocolSamplingDefaults', 'SavedModelSettings', 'SavedModelDisplayName', 'SkillName', 'SmartSortRule', 'ChatPresentationService', 'PromptService', 'WorkplaceLabels', 'DEFAULT_WORKPLACE_DIR_RULE', 'AttachmentChip', 'PromptPreviewTurns', 'STORAGE_BYTES', 'ToolSummary']);
+// 删条先例（§七「符号不再被界面值引后删条按先例注释记录」）：composerAtPath / composerChips
+// 两条目随 §一表 6/7 改道完成删除（2026-12-11，FileReferencePicker / AttachmentDraftChips
+// 改经 chat 服务行后 core/common 值引归零，A2 复核 0 命中），符号不可再回白名单。
 /** 语句是否 import 自 @novel-master/core 子路径（锚定引号，不误中 @/i18n/core 与其他包）。 */
 const CORE_MODULE_FROM = /from\s*['"]@novel-master\/core(?:\/[^'"]*)?['"]/;
 /** 语句是否 import 自 bootstrap/（别名与相对路径两种形态）。 */

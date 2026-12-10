@@ -94,7 +94,6 @@ type UseChatComposerControllerOptions = Parameters<
 import {ChatComposerDraft} from '../src/lib/logic/chat/composer-draft';
 import {TokenRanges} from '../src/lib/logic/chat/token-ranges';
 import {annotateDraftService, ChatAttachmentScanService, ChatParts} from '@novel-master/core/service/chat';
-import {ABORT_KEY} from '@novel-master/core/model/abort';
 
 // 四槽替身登记（spec §10.1）：槽是模块级静态假件（对象引用恒定），beforeEach 只重置
 // jest.fn 的实现与计数，槽不用重填。
@@ -502,7 +501,9 @@ describe('useChatComposerController · send 三分支路由', () => {
         });
 
         expect(mockStopRun).toHaveBeenCalledTimes(2);
-        expect(mockStopRun).toHaveBeenCalledWith(ABORT_KEY.agent('s1'));
+        // R14 中止收口核心：stop 直收 sessionId，ABORT_KEY.agent 键拼接随登记
+        // 面收进单元管理器（键空间不变，红线 R6）——壳侧观测面是会话 id。
+        expect(mockStopRun).toHaveBeenCalledWith('s1');
         expect(mockStartRun).not.toHaveBeenCalled();
     });
 

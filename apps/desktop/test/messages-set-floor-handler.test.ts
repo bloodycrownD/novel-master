@@ -10,6 +10,9 @@ import { Projects } from "../src/main/ipc/handlers/projects.js";
 import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
+// session kkv 读写口随 service-rules 裁决②撤出 runtime 契约：按「测试一律直调
+// 装配落点」的口径经 conn 现造（形态对齐 compaction-handler.test.ts）。
+import { createSessionKkvService } from "../../../packages/core/dist/internal/domain/repo/session-kkv/create-session-kkv-service.js";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
@@ -77,20 +80,21 @@ describe("handleMessagesSetFloor", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
+        const sessionKkv = createSessionKkvService(rt.conn);
         await appendMessage(sessionId, "user", "u1");
         await appendMessage(sessionId, "assistant", "a1");
         const anchorId = await appendMessage(sessionId, "user", "u2");
         await appendMessage(sessionId, "assistant", "a2");
         await rt.messages.hideRange(sessionId, 3, 4);
 
-        await rt.sessionKkv.set(
+        await sessionKkv.set(
             sessionId,
             "file_cache",
             "full:/a.md",
             JSON.stringify({ body: "x", mtimeMs: 1 })
         );
-        await rt.sessionKkv.set(sessionId, "rule_snapshot", "canon", "[]");
-        await rt.sessionKkv.set(
+        await sessionKkv.set(sessionId, "rule_snapshot", "canon", "[]");
+        await sessionKkv.set(
             sessionId,
             "user_vfs_pending",
             "queue",
@@ -116,15 +120,15 @@ describe("handleMessagesSetFloor", () => {
         }
 
         assert.equal(
-            await rt.sessionKkv.get(sessionId, "file_cache", "full:/a.md"),
+            await sessionKkv.get(sessionId, "file_cache", "full:/a.md"),
             null
         );
         assert.equal(
-            await rt.sessionKkv.get(sessionId, "rule_snapshot", "canon"),
+            await sessionKkv.get(sessionId, "rule_snapshot", "canon"),
             null
         );
         assert.equal(
-            await rt.sessionKkv.get(sessionId, "user_vfs_pending", "queue"),
+            await sessionKkv.get(sessionId, "user_vfs_pending", "queue"),
             JSON.stringify([
                 {
                     actionXml: '<action name="mkdir"><path>/keep</path></action>',

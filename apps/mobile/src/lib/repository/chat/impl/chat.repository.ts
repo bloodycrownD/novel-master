@@ -64,6 +64,14 @@ export class ChatRepository implements ChatRepo {
         return ChatParts.notFoundMessage(path);
     }
 
+    resolve(href: string): string | null {
+        return ChatParts.resolve(href);
+    }
+
+    isHttpLink(url: string): boolean {
+        return ChatParts.isHttpLink(url);
+    }
+
     resolveOk(block: ToolResultBlock): boolean {
         return ChatPresentationService.resolveOk(block);
     }
@@ -74,5 +82,13 @@ export class ChatRepository implements ChatRepo {
 
     toolCardPath(toolName: string, input: Record<string, unknown> | null | undefined): string | undefined {
         return ChatParts.toolCardPath(toolName, input);
+    }
+
+    partition<T extends {readonly source: string; readonly action?: string}>(attachments: readonly T[]): {readonly status: T[]; readonly attach: T[]} {
+        return ChatParts.partition(attachments);
+    }
+
+    tokensFromPickerSelection(selectedDirs: Iterable<string>, selectedFiles: Iterable<string>): Result<string[], AppError> {
+        return ChatParts.tokensFromPickerSelection(selectedDirs, selectedFiles);
     }
 }

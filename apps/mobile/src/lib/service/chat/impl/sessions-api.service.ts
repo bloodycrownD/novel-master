@@ -16,8 +16,8 @@ export class SessionsApi implements SessionsApiPort {
     readonly listByProject: SessionsApiPort['listByProject'] = projectId => this.deps.sessions.listByProject(projectId);
     readonly rename: SessionsApiPort['rename'] = (id, title) => this.deps.sessions.rename(id, title);
     // nm-style: keep-public — 界面/hook 的唯一出口（界面禁触运行时，守卫规则十三），不内联。
-    // 撞名键转接（spec §14.9 核销清单）：登记条目叫 coreProviders，ChatAgentMeta.load 收 providers。
-    readonly loadAgentMeta: SessionsApiPort['loadAgentMeta'] = (projectId, sessionId) => ChatAgentMeta.load({sessions: this.deps.sessions, agentRegistry: this.deps.agentRegistry, state: this.deps.state, providers: this.deps.coreProviders, providerModels: this.deps.providerModels}, projectId, sessionId);
+    // R16 解析链收核心 resolveSessionAgentMeta 后，ChatAgentMetaDeps 只剩 agentRegistry。
+    readonly loadAgentMeta: SessionsApiPort['loadAgentMeta'] = (projectId, sessionId) => ChatAgentMeta.load({agentRegistry: this.deps.agentRegistry}, projectId, sessionId);
     // nm-style: keep-public — 界面/hook 的唯一出口（界面禁触运行时，守卫规则十三），不内联。
     readonly writeComposerDraft: SessionsApiPort['writeComposerDraft'] = (sessionId, text, tokenRanges) => ChatComposerDraft.write(sessionId, text, this.deps.sessions, tokenRanges);
     // composer 草稿三薄委托（spec §7.2）：hook 不再经旧运行时 holder 拿 runtime.sessions，

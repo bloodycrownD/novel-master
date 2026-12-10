@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildAgentDefinitionFromForm, countEffectiveFormPromptSources, countFormPromptSources, createDefaultAgentEditorPrompts, definitionToForm, formSnapshotJson, layoutFromFormInput, movePersistTextBlock, PROMPT_REGION_LABELS, splitPersistBlocksForEditor, hasAnyPromptRegionEnabled, WORKPLACE_BLOCK_HINT, WORKPLACE_DISABLED_HINT, withWorkplaceToggle } from "../../shared/config-forms/agent-editor-state.js";
+import type { PromptLayoutValidation } from "../../shared/config-forms/agent-editor-state.js";
 import { AgentToolCatalog } from "../../shared/config-forms/agent-tool-catalog.js";
 import { Errors } from "@novel-master/core/common";
 import { AgentServiceFactory } from "@novel-master/core/factory";
@@ -14,7 +15,8 @@ import { coreT } from "../../shared/logic/core-i18n.js";
 // internal 零件、不触仓储，conn 桩安全），不许桩校验器削弱布局断言。
 const realRegistry: AgentRegistryService = AgentServiceFactory.createRegistry({conn: {} as unknown as TdbcConnection});
 // 校验通道与生产 IPC 形态对齐：失败文案经 Errors.visibleMessage 就地译成用户 string（= main 侧 FormatIpcError 对 AppError 的同款映射）。
-const validateLayout = async (layout: Parameters<AgentRegistryService["validatePromptLayout"]>[0]) => {
+// 返回类型显式标 PromptLayoutValidation：判别联合按 ok 字面量窄化，不能让 ok 被推宽成 boolean。
+const validateLayout = async (layout: Parameters<AgentRegistryService["validatePromptLayout"]>[0]): Promise<PromptLayoutValidation> => {
     const r = realRegistry.validatePromptLayout(layout);
     return r.ok ? { ok: true, layout: r.value } : { ok: false, message: Errors.visibleMessage(r.error, r.error.message, coreT) };
 };
@@ -476,7 +478,7 @@ test("T-CA2d: 只开 customAttachEnabled 不影响 hasAnyPromptRegionEnabled 门
 
 test("buildAgentDefinitionFromForm validates required fields", async () => {
     assert.equal(
-        await buildAgentDefinitionFromForm(validateLayout, {
+        (await buildAgentDefinitionFromForm(validateLayout, {
             name: "",
             mode: "all",
             maxSteps: "20",
@@ -486,11 +488,11 @@ test("buildAgentDefinitionFromForm validates required fields", async () => {
             toolsMode: "default",
             toolsSelected: [],
             ...createDefaultAgentEditorPrompts(),
-        }).ok,
+        })).ok,
         false
     );
     assert.equal(
-        await buildAgentDefinitionFromForm(validateLayout, {
+        (await buildAgentDefinitionFromForm(validateLayout, {
             name: "writer",
             mode: "all",
             maxSteps: "20",
@@ -500,7 +502,7 @@ test("buildAgentDefinitionFromForm validates required fields", async () => {
             toolsMode: "default",
             toolsSelected: [],
             ...createDefaultAgentEditorPrompts(),
-        }).ok,
+        })).ok,
         true
     );
 });

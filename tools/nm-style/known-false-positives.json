@@ -4,7 +4,7 @@
   "entries": [
     {
       "rule": "hygiene",
-      "file": "packages/core/src/domain/repo/chat/impl/sqlite-message.repository.ts",
+      "file": "packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts",
       "symbol": "deleteAfterSeq",
       "category": "port-impl",
       "reason": "SqliteMessageRepository 是 MessageRepository port 的实现，deleteAfterSeq 是对外接口方法而非单点私有函数；check-methods 只数实现内的直接调用点，数不到经 port 接口的消费者。十七期删掉 MessageTranscriptEffectsService 的纯委托包装后调用点从 2 变 1，触发 INLINE_METHOD 假阳性。",
@@ -12,7 +12,7 @@
     },
     {
       "rule": "signatures",
-      "file": "packages/core/src/domain/component/abort/create-abort-scope.ts",
+      "file": "packages/core/src/internal/domain/component/abort/create-abort-scope.ts",
       "symbol": "raceWithCancel",
       "category": "rule-conflict",
       "reason": "调用 4 个实参里夹着两个跨行箭头回调，普通实参 work / rejectWith 在结构上无法相邻；把回调提取成具名局部又会被 check-inline 判 INLINE_LOCAL（单点私有函数），两条规则互斥。【Step 7 burn-in 防御性保留：当前源面零触发（触发点经签名收敛消失）；若该文件重出多行回调实参拆行的假阳性即自动抑制】",
@@ -20,7 +20,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/infra/llm-protocol/logic/llm-sse-transport.ts",
+      "file": "packages/core/src/internal/infra/llm-protocol/logic/llm-sse-transport.ts",
       "symbol": "deliverNativeChunk",
       "category": "rule-conflict",
       "reason": "规则互斥：内联回 transport.post 第 3 个实参会让 url / init / postOptions 三个普通实参跨行，触发 check-signatures ARGS；keep-local 已写在 :330，但函数只有 4 行，check-inline 的 keep-local 豁免要求 >20 行，指令不生效。",
@@ -28,7 +28,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/domain/component/abort/create-abort-scope.ts",
+      "file": "packages/core/src/internal/domain/component/abort/create-abort-scope.ts",
       "symbol": "deadlineOf",
       "category": "structural-step",
       "reason": "读取 controls WeakMap 协议（:119-124）与 deadlineAt 回退的唯一读口（:343 调用）；内联会把协议细节复制进 deadline 合并表达式。",
@@ -36,7 +36,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/domain/component/abort/create-abort-scope.ts",
+      "file": "packages/core/src/internal/domain/component/abort/create-abort-scope.ts",
       "symbol": "isDevEnvironment",
       "category": "structural-step",
       "reason": "环境探针（__DEV__ / NODE_ENV）的单一出口，只被 warnInconsistentOptions 调用（:48）；内联会把探针埋进 warn 的守卫条件。",
@@ -44,7 +44,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/domain/component/abort/create-abort-scope.ts",
+      "file": "packages/core/src/internal/domain/component/abort/create-abort-scope.ts",
       "symbol": "warnInconsistentOptions",
       "category": "structural-step",
       "reason": "dev-only 警告的单一出口（:367 调用），与 isDevEnvironment 成对；函数 6 行，keep-local 的 >20 行门槛不适用。",
@@ -100,7 +100,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/domain/component/abort/create-abort-scope.ts",
+      "file": "packages/core/src/internal/domain/component/abort/create-abort-scope.ts",
       "symbol": "reconcileExistingScope",
       "category": "structural-step",
       "reason": "memoize 命中路径的补挂 + warn 步骤（:381 单一调用）；与 buildScope 的分离是 memoize 协议的阶段划分。",
@@ -132,7 +132,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/service/workplace/impl/workplace.service.ts",
+      "file": "packages/core/src/api/service/workplace/impl/workplace.service.ts",
       "symbol": "materialize",
       "category": "deprecated-port-api",
       "reason": "WorkplaceService 端口方法且已标 @deprecated（:130，端口同样标 :77），生产调用 0、只有测试消费；删除要同步改端口声明与测试，属 src 清理，不由本期工具门禁驱动。",
@@ -217,14 +217,6 @@
       "category": "test-seam",
       "reason": "测试 seam：读 staging TTL 计数供断言；ForTests 后缀声明仅测试消费。",
       "basis": "vfs-batch.service.ts:116；测试消费 1 处（test 1c/0r）。"
-    },
-    {
-      "rule": "hygiene",
-      "file": "apps/desktop/src/main/runtime/connection.ts",
-      "symbol": "get.deflate",
-      "category": "callback-prop",
-      "reason": "ZlibAccelerator.register({...}) 的 deflate 回调属性：内联箭头函数按契约传入加速器注册表，属性本身就是终值而非待内联的单点函数。INLINE_CANDIDATE 判据（成员单点调用）不适用于回调传值属性。",
-      "basis": "connection.ts:40 ZlibAccelerator.register({ deflate: (data, level) => ..., inflate: ... })。"
     },
     {
       "rule": "hygiene",
@@ -348,7 +340,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts",
+      "file": "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts",
       "symbol": "SqliteVfsEntryRepository.findContentHashesByPaths",
       "category": "port-impl",
       "reason": "VfsEntryRepository 端口方法实现（批量读 content_hash）：真实消费方经 port 接口（message-rollback.service 经 entryRepo.findContentHashesByPaths 调用），check-methods 只数实现内的直接调用点，数不到经接口的消费者；删除即 implements 不符编译失败。",
@@ -356,7 +348,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts",
+      "file": "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts",
       "symbol": "SqliteVfsEntryRepository.reviveEntryAtVersion",
       "category": "port-impl",
       "reason": "VfsEntryRepository 端口方法实现（按路径原位复活）：消费方经 port 接口（revive-deleted-entry 恢复链），按名计数看不到接口层消费；端口契约方法不能内联进调用方，否则 port 抽象失效。",
@@ -364,7 +356,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts",
+      "file": "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts",
       "symbol": "SqliteVfsRevisionRepository.deleteByVersions",
       "category": "port-impl",
       "reason": "VfsRevisionRepository 端口方法实现（version 单键引用现算删除口）：生产消费方 version-cleanup 经 repo 实例调用，10 处测试直引对拍 blob 触发器递减与风险 4 双保险拒删语义；端口契约方法不能内联。",
@@ -372,7 +364,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts",
+      "file": "packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts",
       "symbol": "SqliteVfsRevisionRepository.findByVersion",
       "category": "port-impl",
       "reason": "VfsRevisionRepository 端口方法实现（version 单键点查）：生产链当前按 path+version 双键（findByPathAndVersion）寻址、version 单键口暂未接线，但端口契约声明要求实现存在，删除即 implements 不符编译失败；单测钉死墓碑形状往返语义。",
@@ -396,7 +388,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/generated/sql/vfs/vfs_entry.mapper.generated.ts",
+      "file": "packages/core/src/internal/generated/sql/vfs/vfs_entry.mapper.generated.ts",
       "symbol": "VfsEntrySqlFragments",
       "category": "generated-fixture",
       "reason": "gen:sql-mapper 生成器的固定副产品段：xml 里被 renamePrefix 语句 <include> 引用的片段在生成期内联进语句后，生成器把片段原文一并导出（模板注释「供 base repository 的结构化拼装等非语句消费」）；当前无消费方是片段用例使然，手删 generated 文件会在下次 gen:sql-mapper 复原，从 xml 删片段会让 renamePrefix 失去 include 源。",
@@ -404,7 +396,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/generated/migration/vfs_unified_path_migration.mapper.generated.ts",
+      "file": "packages/core/src/internal/generated/migration/vfs_unified_path_migration.mapper.generated.ts",
       "symbol": "VfsUnifiedPathMigrationSqlParams",
       "category": "generated-fixture",
       "reason": "gen:sql-mapper 生成器对每个 mapper 固定导出的参数名清单段（「按出现序，供调用处对参与测试断言」）：同构段在其它 mapper 上有测试消费（unified-schema-mapper-smoke.test），本 mapper 的清单暂无断言用例是测试覆盖进度使然；手删会在下次生成复原。",
@@ -412,7 +404,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/generated/sql/skills/skill_register.mapper.generated.ts",
+      "file": "packages/core/src/internal/generated/sql/skills/skill_register.mapper.generated.ts",
       "symbol": "SkillRegisterSqlParams",
       "category": "generated-fixture",
       "reason": "gen:sql-mapper 生成器对每个 mapper 固定导出的参数名清单段（「按出现序，供调用处对参与测试断言」）：skill-register 迭代新增 mapper，清单暂无断言用例是测试覆盖进度使然（同构段在其它 mapper 上有 unified-schema-mapper-smoke.test 消费）；手删会在下次 gen:sql-mapper 复原。",
@@ -420,7 +412,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/generated/migration/skill_register_migration.mapper.generated.ts",
+      "file": "packages/core/src/internal/generated/migration/skill_register_migration.mapper.generated.ts",
       "symbol": "SkillRegisterMigrationSqlParams",
       "category": "generated-fixture",
       "reason": "gen:sql-mapper 生成器对每个 mapper 固定导出的参数名清单段（「按出现序，供调用处对参与测试断言」）：skill-register-v1 迁移新增 mapper，清单暂无断言用例是测试覆盖进度使然；手删会在下次 gen:sql-mapper 复原。",
@@ -428,7 +420,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/domain/repo/agent/impl/file-based-agent-definition.repository.ts",
+      "file": "packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts",
       "symbol": "FileAgentDefinitionRepository.existsAt",
       "category": "port-impl",
       "reason": "AgentDefinitionRepository 端口方法实现：真实消费方经 port 接口（registry/seed 链按 repo.existsAt 调用），check-methods 只数实现内的直接调用点，数不到经接口的消费者；删除即 implements 不符编译失败。",
@@ -436,7 +428,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/domain/repo/agent/impl/file-based-agent-definition.repository.ts",
+      "file": "packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts",
       "symbol": "FileAgentDefinitionRepository.getRawWireAt",
       "category": "port-impl",
       "reason": "AgentDefinitionRepository 端口方法实现（raw wire 读取口）：消费方经 port 接口（registry.getRawWire 转发链），按名计数看不到接口层消费；端口契约方法不能内联。",
@@ -444,7 +436,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/domain/repo/agent/impl/file-based-agent-definition.repository.ts",
+      "file": "packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts",
       "symbol": "FileAgentDefinitionRepository.writeGlobal",
       "category": "port-impl",
       "reason": "AgentDefinitionRepository 端口方法实现（全局层写入口）：消费方经 port 接口的 save/persist 链，删除即 implements 不符编译失败。",
@@ -452,7 +444,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/domain/repo/agent/impl/file-based-agent-definition.repository.ts",
+      "file": "packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts",
       "symbol": "FileAgentDefinitionRepository.deleteAt",
       "category": "port-impl",
       "reason": "AgentDefinitionRepository 端口方法实现（删除口）：消费方经 port 接口的 registry delete 链，删除即 implements 不符编译失败。",
@@ -460,7 +452,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/domain/repo/workplace/impl/sqlite-workplace.repository.ts",
+      "file": "packages/core/src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.ts",
       "symbol": "SqliteWorkplaceRepository.renameRulesUnderPrefix",
       "category": "port-impl",
       "reason": "WorkplaceRepository 端口方法实现（目录 rename 的规则前缀迁移口）：消费方经 port 接口（desktop vfs handler 与 mobile migrateWorkplaceDirRename 按规则迁移语义调用），端口契约方法不能内联进调用方。",
@@ -484,7 +476,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "packages/core/src/domain/component/abort/abort-registry.ts",
+      "file": "packages/core/src/internal/domain/component/abort/abort-registry.ts",
       "symbol": "has",
       "category": "counter-blindspot",
       "reason": "AbortRegistry 是包装私有 Map 的具体类，两端 runtime 把实例直接暴露为 runtime.abortRegistry（desktop runtime/types.ts:89、mobile runtime.port.ts:90），生产消费经实例变量形态调用（abortRegistry.has / runtime.abortRegistry.has），检测器按 AbortRegistry.has 名字计数数不到——0 call / 0 ref 是盲区；has(key) 转发 this.scopes.has(key) 是 class 封装的必然形态，调用点无法直呼私有 scopes，「调用点直呼 g」的 PASS_THROUGH 修法对私有字段读口不成立。与 port-impl 条目（deleteAfterSeq）同构：数不到经接口/实例的消费。",
@@ -500,7 +492,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "apps/mobile/src/bootstrap/reboot-waiter.ts",
+      "file": "apps/mobile/src/lib/logic/app/reboot-waiter.ts",
       "symbol": "RebootWaiter.rebindGeneration",
       "line": 100,
       "category": "relocate-scan-surface",
@@ -508,7 +500,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "apps/mobile/src/bootstrap/reboot-waiter.ts",
+      "file": "apps/mobile/src/lib/logic/app/reboot-waiter.ts",
       "symbol": "RebootWaiter.claim",
       "line": 115,
       "category": "relocate-scan-surface",
@@ -516,15 +508,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "apps/mobile/src/bootstrap/reboot-waiter.ts",
-      "symbol": "RebootWaiter.createSlot",
-      "line": 69,
-      "category": "relocate-scan-surface",
-      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
-    },
-    {
-      "rule": "hygiene",
-      "file": "apps/mobile/src/bootstrap/reboot-waiter.ts",
+      "file": "apps/mobile/src/lib/logic/app/reboot-waiter.ts",
       "symbol": "RebootWaiter.arm",
       "line": 79,
       "category": "relocate-scan-surface",
@@ -532,7 +516,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "apps/mobile/src/components/agents/agent-editor/useAgentEditorFormState.ts",
+      "file": "apps/mobile/src/lib/hooks/agents/useAgentEditorFormState.ts",
       "symbol": "useAgentEditorFormState.movePersist",
       "line": 421,
       "category": "relocate-scan-surface",
@@ -540,7 +524,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "apps/mobile/src/components/agents/agent-editor/useAgentEditorFormState.ts",
+      "file": "apps/mobile/src/lib/hooks/agents/useAgentEditorFormState.ts",
       "symbol": "useAgentEditorFormState.moveDynamic",
       "line": 422,
       "category": "relocate-scan-surface",
@@ -548,7 +532,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "apps/mobile/src/components/agents/agent-editor/useAgentEditorFormState.ts",
+      "file": "apps/mobile/src/lib/hooks/agents/useAgentEditorFormState.ts",
       "symbol": "useAgentEditorFormState.deletePersist",
       "line": 435,
       "category": "relocate-scan-surface",
@@ -556,7 +540,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "apps/mobile/src/components/agents/agent-editor/useAgentEditorFormState.ts",
+      "file": "apps/mobile/src/lib/hooks/agents/useAgentEditorFormState.ts",
       "symbol": "useAgentEditorFormState.deleteDynamic",
       "line": 448,
       "category": "relocate-scan-surface",
@@ -564,7 +548,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "apps/mobile/src/components/agents/agent-editor/useAgentEditorFormState.ts",
+      "file": "apps/mobile/src/lib/hooks/agents/useAgentEditorFormState.ts",
       "symbol": "useAgentEditorFormState.addPersistTextBlock",
       "line": 449,
       "category": "relocate-scan-surface",
@@ -572,7 +556,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "apps/mobile/src/components/agents/agent-editor/useAgentEditorFormState.ts",
+      "file": "apps/mobile/src/lib/hooks/agents/useAgentEditorFormState.ts",
       "symbol": "useAgentEditorFormState.addDynamicBlock",
       "line": 450,
       "category": "relocate-scan-surface",
@@ -596,7 +580,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "apps/mobile/src/components/chat/ChatConversationBridge.ts",
+      "file": "apps/mobile/src/lib/hooks/chat/ChatConversationBridge.ts",
       "symbol": "ChatConversationBridge.decodeConversationUpstream",
       "line": 223,
       "category": "relocate-scan-surface",
@@ -604,7 +588,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "apps/mobile/src/components/chat/ChatConversationBridge.ts",
+      "file": "apps/mobile/src/lib/hooks/chat/ChatConversationBridge.ts",
       "symbol": "ChatConversationBridge.readReadyCapabilities",
       "line": 254,
       "category": "relocate-scan-surface",
@@ -612,7 +596,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "apps/mobile/src/components/chat/ChatConversationBridge.ts",
+      "file": "apps/mobile/src/lib/hooks/chat/ChatConversationBridge.ts",
       "symbol": "ChatConversationBridge.parseConversationScrollSnapshot",
       "line": 261,
       "category": "relocate-scan-surface",
@@ -684,7 +668,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "apps/mobile/src/components/chat/enrich-transcript-rows.ts",
+      "file": "apps/mobile/src/lib/hooks/chat/enrich-transcript-rows.ts",
       "symbol": "EnrichTranscriptRows.clearRichHtmlCacheForTests",
       "line": 37,
       "category": "relocate-scan-surface",
@@ -695,14 +679,6 @@
       "file": "apps/mobile/src/components/chat/MessageEditModal.tsx",
       "symbol": "handleConfirm",
       "line": 61,
-      "category": "relocate-scan-surface",
-      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
-    },
-    {
-      "rule": "hygiene",
-      "file": "apps/mobile/src/components/chat/native-composer/dock-style.ts",
-      "symbol": "DockStyle.resolveDockBottomPadding",
-      "line": 97,
       "category": "relocate-scan-surface",
       "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
     },
@@ -751,22 +727,6 @@
       "file": "apps/mobile/src/components/context/ChatTabNavContext.tsx",
       "symbol": "useChatTabNavigationOptional",
       "line": 53,
-      "category": "relocate-scan-surface",
-      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
-    },
-    {
-      "rule": "hygiene",
-      "file": "apps/mobile/src/components/skills/NewSkillModal.tsx",
-      "symbol": "handleImport",
-      "line": 112,
-      "category": "relocate-scan-surface",
-      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
-    },
-    {
-      "rule": "hygiene",
-      "file": "apps/mobile/src/components/skills/NewSkillModal.tsx",
-      "symbol": "handleCreate",
-      "line": 148,
       "category": "relocate-scan-surface",
       "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
     },
@@ -1211,7 +1171,7 @@
       "basis": "prompt-usage.port.ts:50 声明；实现 default-prompt-usage.service.ts:74；生产调用 apps/desktop/renderer/hooks/useAgentStreamMetrics.ts:168、apps/mobile/src/lib/service/chat/session-stream-unit.ts:390。"
     },
     {
-      "file": "packages/core/src/api/common/chat/attachment-scanner.ts",
+      "file": "packages/core/src/internal/domain/component/chat/attachment/attachment-scanner.ts",
       "symbol": "AttachmentScanner.scanAtPaths",
       "rule": "hygiene",
       "verdict": "INLINE_CANDIDATE",
@@ -1219,7 +1179,7 @@
       "basis": "生产单点调用（api/service/chat 的 composer-scan.service.scanAttachments 拼 scanAtPaths + scanSkills），与 scanSkills 成对；内联会把扫描拼装顺序拆散到调用方。旧路径（internal/domain/component/chat/attachment/attachment-scanner.ts）同键同 verdict，实证：nm-style check 对 HEAD 版本文件在 in-scope 探针目录复跑得出同两条。"
     },
     {
-      "file": "packages/core/src/api/common/chat/attachment-scanner.ts",
+      "file": "packages/core/src/internal/domain/component/chat/attachment/attachment-scanner.ts",
       "symbol": "AttachmentScanner.scanSkills",
       "rule": "hygiene",
       "verdict": "INLINE_CANDIDATE",
@@ -1227,7 +1187,7 @@
       "basis": "同 scanAtPaths 成对条目（composer-scan.service.scanAttachments 的另一半）；旧路径同 verdict。"
     },
     {
-      "file": "packages/core/src/api/common/chat/message-body-text.ts",
+      "file": "packages/core/src/internal/domain/component/chat/message-body-text.ts",
       "symbol": "MessageBodyText.formatForCliPreview",
       "rule": "hygiene",
       "verdict": "INLINE_CANDIDATE",
@@ -1235,12 +1195,28 @@
       "basis": "生产单点调用（internal render-prompt.manager 的 cli 预览路径）；本体与消费者零改动，旧路径同 verdict。"
     },
     {
-      "file": "packages/core/src/api/common/chat/resolve-chat-link-target.ts",
+      "file": "packages/core/src/internal/domain/component/chat/resolve-chat-link-target.ts",
       "symbol": "ChatLinkResolver.isHttp",
       "rule": "hygiene",
       "verdict": "PASS_THROUGH",
       "reason": "纯收敛搬迁（2026-12-09 纯函数进 common）：零件文件从 internal 平移进 api/common 后，hygiene 键随路径新增；verdict（INLINE_CANDIDATE / PASS_THROUGH）在旧路径即存在——消费面零变化（同一批 apps/internal 调用方），非本次改动引入的新增阻断项。",
       "basis": "chat 域对外语义门（桌面 main.ts 的 will-navigate 拦截与双端链接路由都经它判 http 外跳）；底层 isHttpUrl 是 Path 工具，域包装承载「聊天链接语义」边界。旧路径同 verdict。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "packages/core/src/api/service/mcp/impl/mcp-config.service.ts",
+      "symbol": "DefaultMcpConfigService.closeAll",
+      "category": "port-impl",
+      "reason": "McpConfigService port 的连接面五成员之一（升级裁决 2026-12-11：有状态连接管理器不交应用，两端一律经本服务触达），逐字转调 this.deps.connection().closeAll() 是设计不是包装；生产消费确凿存在——desktop main.ts:214 经 runtime.mcpConfig（create-desktop-runtime.ts:179 直通本类实例）调用、mobile app-entry.ts:87 经 configService.closeAll() 调用，检测器对实例链/可选链接收者计数不到，报「0 call / 0 ref」为假阳性。",
+      "basis": "port 声明 api/service/mcp/port/mcp-config.port.ts:89（连接面五成员注释即升级裁决原文）；desktop 消费 apps/desktop/src/main/main.ts:214（装配直通见 create-desktop-runtime.ts:179 mcpConfig: mcpSeams.configService）；mobile 消费 apps/mobile/src/bootstrap/app-entry.ts:87。keep-public 指令救不了 PASS_THROUGH（judgeSymbol 形态判定先于指令裁决），故入 KFP。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "packages/core/src/api/service/tokenizer/impl/default-prompt-usage.service.ts",
+      "symbol": "DefaultPromptUsageService.estimateSessionFallback",
+      "category": "port-impl",
+      "reason": "PromptUsageService port 的 R15 合并单源三件之一，逐字转调 PromptTokenUsage.estimateSessionFallback 是端口协议边界；生产消费确凿存在——mobile chat-prompt-tokens.service.ts:170 经 promptUsageRepo（registry.ts:246 createPromptUsage() 工厂直通本类实例）调用，检测器隔着仓储行/工厂间接层计数不到，报「0 call / 0 ref」为假阳性。",
+      "basis": "port 声明 api/service/tokenizer/port/prompt-usage.port.ts:45；mobile 消费 apps/mobile/src/lib/service/chat/impl/chat-prompt-tokens.service.ts:170；实例源 apps/mobile/src/lib/service/registry.ts:246（promptUsageRepo: () => createPromptUsage()）。keep-public 指令救不了 PASS_THROUGH（judgeSymbol 形态判定先于指令裁决），故入 KFP。"
     }
   ],
   "suppressPrefixes": [],
@@ -1430,6 +1406,46 @@
       "reason": "TokenCounter port 的接口方法实现（legacy compaction 估算路径），implements 契约要求必须存在；生产消费走 counter.countSerializedPrompt（web-tokenizer-counter.ts:134），countMessages 是接口方法不是单点私有函数。",
       "basis": "packages/core/src/infra/tokenizer/ports/token-counter.port.ts:39 声明 countMessages；实现处 web-tokenizer-counter.ts:99（implements TokenCounter）。",
       "retiredReason": "同上（单文件 KEEP_PUBLIC）"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/desktop/src/main/runtime/connection.ts",
+      "symbol": "get.deflate",
+      "category": "callback-prop",
+      "reason": "ZlibAccelerator.register({...}) 的 deflate 回调属性：内联箭头函数按契约传入加速器注册表，属性本身就是终值而非待内联的单点函数。INLINE_CANDIDATE 判据（成员单点调用）不适用于回调传值属性。（retired 2026-12-10：文件已随桌面 runtime 重塑删除，条目不再触发）",
+      "basis": "connection.ts:40 ZlibAccelerator.register({ deflate: (data, level) => ..., inflate: ... })。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/bootstrap/reboot-waiter.ts",
+      "symbol": "RebootWaiter.createSlot",
+      "line": 69,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。（retired 2026-12-10：createSlot 已不在 reboot-waiter.ts（文件现住 lib/logic/app），条目不再触发）"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/chat/native-composer/dock-style.ts",
+      "symbol": "DockStyle.resolveDockBottomPadding",
+      "line": 97,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。（retired 2026-12-10：文件已删除，条目不再触发）"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/skills/NewSkillModal.tsx",
+      "symbol": "handleImport",
+      "line": 112,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。（retired 2026-12-10：文件已删除（技能导入链改体），条目不再触发）"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/skills/NewSkillModal.tsx",
+      "symbol": "handleCreate",
+      "line": 148,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。（retired 2026-12-10：文件已删除（技能导入链改体），条目不再触发）"
     }
   ]
 }

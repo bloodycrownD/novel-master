@@ -142,6 +142,73 @@ describe('VfsIoRepository', () => {
             // 字节原样返回（原件名 x），坏归档由 importBytes 的 core 链拦下。
             expect(picked.value.fileName).toBe('x');
         });
+
+        it('zip：picker 取消静默返回 null，不拷缓存不读字节', async () => {
+            mockPick.mockResolvedValue([]);
+            const picked = await repo.pickImportBytes('zip');
+            expect(picked).toEqual({ok: true, value: null});
+            expect(mockKeepLocalCopy).not.toHaveBeenCalled();
+        });
+
+        it('角色卡：经 keepLocalCopy 与 blob 读出字节（原件名透传）', async () => {
+            mockPick.mockResolvedValue([{uri: 'content://downloads/card.json', name: 'card.json'}]);
+            stubPickedRead(CARD_BASE64, 'file:///cache/card.json');
+            const picked = await repo.pickImportBytes('character-card');
+            if (!picked.ok) throw picked.error;
+            expect(mockReadFile).toHaveBeenCalledWith('/cache/card.json', 'base64');
+            expect(picked.value).toEqual({bytes: new TextEncoder().encode(CARD_JSON), fileName: 'card.json'});
+        });
+
+        it('角色卡：非 png/json 文件名回 Result.err，不触达 core', async () => {
+            mockPick.mockResolvedValue([{uri: 'content://downloads/x.zip', name: 'x.zip'}]);
+            const picked = await repo.pickImportBytes('character-card');
+            expect(picked.ok).toBe(false);
+            const failure = picked.ok ? undefined : picked.error;
+            // 文案走 catalog：与 coreT 的返回值比对，core 重建前后都成立。
+            expect(FormatError.format(failure)).toContain(coreT({key: 'ui.vfs.select_character_card'}));
+            expect(mockKeepLocalCopy).not.toHaveBeenCalled();
+        });
+
+        it('角色卡：48MB+ 文件在 stat 预检被拦（VFS_CHARACTER_CARD_TOO_LARGE），不读字节', async () => {
+            mockPick.mockResolvedValue([{uri: 'content://downloads/big.png', name: 'big.png'}]);
+            const oversize = 49 * 1024 * 1024;
+            mockStat.mockResolvedValue({path: '/cache/card.json', size: oversize});
+            stubPickedRead(CARD_BASE64);
+
+            const picked = await repo.pickImportBytes('character-card');
+            expect(picked.ok).toBe(false);
+            const failure = picked.ok ? undefined : picked.error;
+            expect(AppErrorOps.is(failure, 'VFS_CHARACTER_CARD_TOO_LARGE')).toBe(true);
+            expect(mockReadFile).not.toHaveBeenCalled();
+        });
+
+        it('角色卡：picker 取消静默返回 null', async () => {
+            mockPick.mockResolvedValue([]);
+            const picked = await repo.pickImportBytes('character-card');
+            expect(picked).toEqual({ok: true, value: null});
+        });
+
+        it('单文件：32MB+ 文件在 stat 预检被拦（VFS_SINGLE_FILE_TOO_LARGE），不读字节', async () => {
+            mockPick.mockResolvedValue([{uri: 'content://downloads/big.md', name: 'big.md'}]);
+            const oversize = 33 * 1024 * 1024;
+            mockStat.mockResolvedValue({path: '/cache/import.bin', size: oversize});
+            stubPickedRead(FILE_BYTES_BASE64);
+
+            const picked = await repo.pickImportBytes('file');
+            expect(picked.ok).toBe(false);
+            const failure = picked.ok ? undefined : picked.error;
+            expect(AppErrorOps.is(failure, 'VFS_SINGLE_FILE_TOO_LARGE')).toBe(true);
+            expect(FormatError.format(failure)).toContain(`${oversize} 字节`);
+            expect(mockReadFile).not.toHaveBeenCalled();
+        });
+
+        it('单文件：正常读出字节 + 原件名（原件名即落库 relativePath）', async () => {
+            mockPick.mockResolvedValue([{uri: 'content://downloads/资料.md', name: '资料.md'}]);
+            stubPickedRead(FILE_BYTES_BASE64);
+            const picked = await repo.pickImportBytes('file');
+            if (!picked.ok) throw picked.error;
+            expect(picked.value).toEqual({bytes: FILE_BYTES, fileName: '资料.md'});
+        });
     });
 
     describe('importBytes', () => {

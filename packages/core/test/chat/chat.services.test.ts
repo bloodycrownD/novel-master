@@ -328,7 +328,7 @@ describe("Chat services", () => {
     it("message fork titles session as sourceName_ckpt_n", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "新会话1"));
+        const session = unwrap(await ctx.sessions.create(project.id, {title: "新会话1"}));
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
 
         const first = unwrap(await ctx.messages.fork(session.id, m1.id));
@@ -523,7 +523,7 @@ describe("Chat services", () => {
     it("session rename updates title", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "旧名"));
+        const session = unwrap(await ctx.sessions.create(project.id, {title: "旧名"}));
         const renamed = unwrap(await ctx.sessions.rename(session.id, "新名"));
         assert.equal(renamed.title, "新名");
         const loaded = unwrap(await ctx.sessions.get(session.id));
@@ -829,9 +829,9 @@ describe("session soft delete / async copy", () => {
     it("T-S3: delete([a, busyB, c]) 整批失败，a/c 均未标记", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const a = unwrap(await ctx.sessions.create(project.id, "A"));
-        const b = unwrap(await ctx.sessions.create(project.id, "B"));
-        const c = unwrap(await ctx.sessions.create(project.id, "C"));
+        const a = unwrap(await ctx.sessions.create(project.id, {title: "A"}));
+        const b = unwrap(await ctx.sessions.create(project.id, {title: "B"}));
+        const c = unwrap(await ctx.sessions.create(project.id, {title: "C"}));
         await createSessionRunStateService({ conn: ctx.conn }).upsert(runState(b.id, project.id, "running"));
 
         assert.equal(unwrapErr(await ctx.sessions.delete([a.id, b.id, c.id])).key, "SESSION_BUSY");
@@ -844,7 +844,7 @@ describe("session soft delete / async copy", () => {
     it("T-S4: 删除带子会话的父会话，子孙行全部被标记；listByParentSession 不再返回", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const parent = unwrap(await ctx.sessions.create(project.id, "parent"));
+        const parent = unwrap(await ctx.sessions.create(project.id, {title: "parent"}));
         const child = unwrap(await sessionManagerFor(ctx).createSubSession(parent.id, project.id));
         const grandchild = unwrap(await sessionManagerFor(ctx).createSubSession(child.id, project.id));
 
@@ -900,9 +900,9 @@ describe("session soft delete / async copy", () => {
     it("T-A1: fork 标题编号不受「已标记未 purge」会话影响", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "编号源"));
+        const session = unwrap(await ctx.sessions.create(project.id, {title: "编号源"}));
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
-        const deleted = unwrap(await ctx.sessions.create(project.id, "编号源_ckpt_7"));
+        const deleted = unwrap(await ctx.sessions.create(project.id, {title: "编号源_ckpt_7"}));
         unwrap(await ctx.sessions.delete([deleted.id]));
 
         const forked = unwrap(await ctx.messages.fork(session.id, m1.id));
@@ -933,14 +933,14 @@ describe("session soft delete / async copy", () => {
         const suffix = testIsolationSuffix();
         // 来源 A：带 VFS 文件；来源 B：无文件。
         const withFile = unwrap(await ctx.projects.create(`P-CPF-${suffix}`));
-        const srcA = unwrap(await ctx.sessions.create(withFile.id, "srcA"));
+        const srcA = unwrap(await ctx.sessions.create(withFile.id, {title: "srcA"}));
         await ctx.sessionVfs(withFile.id, srcA.id).write(`${sessionWorkplaceRoot(withFile.id, srcA.id)}/cp.md`, "v1");
         await ctx.conn.execute("INSERT INTO workplace_file_rule (path) VALUES (?)", [`${sessionWorkplaceRoot(withFile.id, srcA.id)}/cp.md`]);
         for (const text of ["1", "2", "3"]) {
             unwrap(await ctx.messages.append(srcA.id, "user", TextBlocks.of(text)));
         }
         const noFile = unwrap(await ctx.projects.create(`P-CNF-${suffix}`));
-        const srcB = unwrap(await ctx.sessions.create(noFile.id, "srcB"));
+        const srcB = unwrap(await ctx.sessions.create(noFile.id, {title: "srcB"}));
         unwrap(await ctx.messages.append(srcB.id, "user", TextBlocks.of("only")));
 
         const copyA = unwrap(await ctx.sessions.copy(srcA.id));

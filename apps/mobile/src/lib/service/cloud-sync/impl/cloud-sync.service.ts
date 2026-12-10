@@ -7,6 +7,7 @@
  */
 import {AppError, Coerce, Result} from '@novel-master/core/common';
 import type {CloudSyncConfig, CloudSyncConfigInput, CloudSyncTestOutcome} from '@novel-master/core/model/cloud-sync';
+import {CloudSyncRecordedResult} from '@novel-master/core/model/cloud-sync';
 import {coreT} from '@/lib/utils/i18n/core';
 import {CloudSyncProgressUi} from '@/lib/logic/cloud-sync/cloud-sync-progress-ui';
 import {CloudSyncFlow} from './cloud-sync-coordinator';
@@ -56,8 +57,11 @@ export class CloudSyncService {
             lastSyncedRev: value.lastSyncedRev,
             lastPullAt: value.lastPullAt || undefined,
             lastPushAt: value.lastPushAt || undefined,
-            lastPullResult: value.lastPullResult || undefined,
-            lastPushResult: value.lastPushResult || undefined,
+            // 记账值按枚举读（核心 CloudSyncRecordedResult.parse 的按枚举口子）：核心新形态
+            // `<枚举>:<明细>` 只取枚举位（屏幕转译与旧裸枚举同款，明细不参与 mobile 展示），
+            // 遗留中文文案原样透传（兜底分支显示原文），空值收 undefined——四类输入展示行为均不变。
+            lastPullResult: CloudSyncRecordedResult.parse(value.lastPullResult)?.result,
+            lastPushResult: CloudSyncRecordedResult.parse(value.lastPushResult)?.result,
         };
         if (!local.configured) {
             return Result.ok({...local, remoteRev: 0, suggestPull: false});

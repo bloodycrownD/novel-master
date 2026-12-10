@@ -1,5 +1,7 @@
 /**
- * T-UO4：Desktop main handleMessagesRollback — undo_send / rewind 均清 main 侧 annotate store 并推空。
+ * T-UO4：Desktop main handleMessagesRollback — 草稿存储按锚点角色处理（R20：
+ * rewind 清空该会话草稿、undo-send 未发送草稿保留 + 锚点附件恢复并存），
+ * 两种模式均推 COMPOSER_ATTACHMENTS_SUGGEST 空。
  */
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
@@ -56,7 +58,7 @@ describe("handleMessagesRollback (T-UO4 / D8)", () => {
         return session.data.id;
     }
 
-    it("T-UO4 undo_send: rollback 后清 main 侧 annotate store 并 COMPOSER_ATTACHMENTS_SUGGEST 推空", async () => {
+    it("T-UO4 undo_send: rollback 后未发送草稿保留、锚点附件草稿恢复并存（R20），COMPOSER_ATTACHMENTS_SUGGEST 推空", async () => {
         const sessionId = await createSession("undo-send");
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
@@ -106,11 +108,21 @@ describe("handleMessagesRollback (T-UO4 / D8)", () => {
             projectId,
             sessionId,
             messageId: msg.id,
+            mode: "undo-send",
             skipVfsReconcile: true,
         });
         assert.equal(result.ok, true);
 
-        assert.equal(annotateDraftService.list(sessionId).length, 0);
+        // R20 合并成员后 undo-send 的草稿口径与 rewind 相反：不清空——未发送草稿
+        // 保留 + 锚点附件反投影恢复并存（与 core 侧 T-UD1 随迁断言同口径）。
+        const drafts = annotateDraftService.list(sessionId);
+        assert.equal(drafts.length, 2, "未发送草稿与恢复草稿并存");
+        assert.ok(drafts.some((d) => d.id === "a-unsent"), "未发送草稿保留");
+        const restored = drafts.find((d) => d.path === "/a.md");
+        assert.ok(restored != null, "锚点附件草稿恢复");
+        assert.equal(restored.originalText, "原文");
+        assert.equal(restored.userAnnotation, "批一下");
+        assert.notEqual(restored.id, "a-unsent", "恢复草稿新 mint id");
 
         assert.equal(sent.length, 1);
         assert.equal(sent[0]?.channel, IPC_CHANNELS.COMPOSER_ATTACHMENTS_SUGGEST);
@@ -162,6 +174,7 @@ describe("handleMessagesRollback (T-UO4 / D8)", () => {
             projectId,
             sessionId,
             messageId: assistant.id,
+            mode: "rewind",
             skipVfsReconcile: true,
         });
         assert.equal(result.ok, true);

@@ -183,8 +183,10 @@ export const HandlerRegistry = {
         HandlerRegistry.bindNoArg(IPC_CHANNELS.AGENT_RESOLVE_CURRENT, Agent.resolveCurrent);
         HandlerRegistry.bindNoArg(IPC_CHANNELS.AGENT_LIST_PICKER, Agent.listPicker);
         HandlerRegistry.bindReq(IPC_CHANNELS.AGENT_SET_CURRENT, Agent.setCurrent);
-        HandlerRegistry.bindNoArg(IPC_CHANNELS.MODEL_LIST_PICKER, Agent.modelListPicker);
-        HandlerRegistry.bindReq(IPC_CHANNELS.MODEL_SET_CURRENT, Agent.modelSetCurrent);
+        // R19 模型选择器两通道改绑 Providers（拼行/设默认编排已收核心
+        // ProviderModelService，handler 一行转调——agent.ts 的本地双循环编排撤除）。
+        HandlerRegistry.bindNoArg(IPC_CHANNELS.MODEL_LIST_PICKER, Providers.modelListPicker);
+        HandlerRegistry.bindReq(IPC_CHANNELS.MODEL_SET_CURRENT, Providers.modelSetCurrent);
 
         HandlerRegistry.bindReq(IPC_CHANNELS.PROMPT_REAL_PREVIEW, Prompt.realPreview);
         HandlerRegistry.bindReq(IPC_CHANNELS.PROMPT_CHAT_TOKEN_LABEL, Prompt.chatTokenLabel);

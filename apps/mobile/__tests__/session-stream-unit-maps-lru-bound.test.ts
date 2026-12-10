@@ -48,7 +48,7 @@ function settledRow(sessionId: string) {
 
 /**
  * 新建 manager。
- * - `runStateService.listByStatuses(['settled'])` 返回灌好的 settled 行，
+ * - `runRepo.hydrateRunStates()`（R14 水合归核心的回填源）返回灌好的 settled 行，
  *   走 hydrate 的回填分支写 settledProjections；
  * - `yieldQuantum` 注同步 mock：hydrate 是**逐行 await** 的，
  *   用真实量子会让 CAP+1 次让步把用例拖到超时。
@@ -73,13 +73,11 @@ function createManager(opts: {
         ...runtime,
         notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
         runAgentTurn: jest.fn(async () => undefined) as never,
-        runStateService: {
-            listByStatuses: jest.fn(async (statuses: readonly string[]) =>
-                statuses.includes('settled')
-                    ? opts.settledSessions.map(settledRow)
-                    : [],
-            ),
+        // runRepo 假件：hydrateRunStates 一次回灌 settled 行（settled 速率段缺省 = 省略，不造数）。
+        runRepo: {
+            hydrateRunStates: jest.fn(async () => ({interruptedRows: [], settledRows: opts.settledSessions.map(sid => ({row: settledRow(sid), finalRateTokensPerSecond: null}))})),
         } as never,
+        runStateService: {} as never, // 持久层开关哨兵（注入后 manager 才走水合；触达一律经 runRepo）
         yieldQuantum: async () => undefined,
     });
     liveManagers.push(manager);

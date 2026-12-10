@@ -16,8 +16,6 @@ import type {
     AgentRunRequest,
     AgentSetCurrentRequest,
     IpcResult,
-    ModelListPickerResponse,
-    ModelSetCurrentRequest,
 } from "../../../../shared/ipc-types.js";
 import { coreT } from "../../../../shared/logic/core-i18n.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
@@ -205,55 +203,9 @@ export const Agent = {
         });
     },
 
-    modelListPicker(): Promise<IpcResult<ModelListPickerResponse>> {
-        return IpcResults.from(async () => {
-            const built = await DesktopRuntimeSingleton.get();
-            // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
-            if (!built.ok) return Result.err(built.error);
-            const rt = built.value;
-            const currentModelId = await rt.state.getCurrentModelId();
-            if (!currentModelId.ok) return Result.err(currentModelId.error);
-            const currentId = currentModelId.value ?? undefined;
-            const listed = await rt.providers.list();
-            if (!listed.ok) return Result.err(listed.error);
-            // 可选列表：selectableList 只含启用模型（模型开关 spec §5.4 desktop 1）；管理全量走 savedList。
-            const rows = [];
-            for (const provider of listed.value) {
-                const selectable = await rt.providerModels.selectableList(provider.id);
-                if (!selectable.ok) return Result.err(selectable.error);
-                for (const model of selectable.value) {
-                    rows.push({ savedModelId: model.id, label: SavedModelDisplayName.format(provider.displayName, model.modelName) });
-                }
-            }
-            rows.sort((a, b) => a.label.localeCompare(b.label, "zh-CN"));
-            // currentModel 无论开关与否都解析 label 带回；currentId 查不到（悬空指针）→ 不带 currentModel。
-            let current: { savedModelId: string; label: string; enabled: boolean } | undefined;
-            if (currentId != null) {
-                const resolved = await resolveModelLabel(rt, currentId);
-                if (!resolved.ok) return Result.err(resolved.error);
-                if (resolved.value.exists) {
-                    current = { savedModelId: currentId, label: resolved.value.label, enabled: resolved.value.enabled };
-                }
-            }
-            return Result.ok({ rows, currentId, ...(current != null ? { currentModel: current } : {}) });
-        });
-    },
-
-    modelSetCurrent(req: ModelSetCurrentRequest): Promise<IpcResult<void>> {
-        return IpcResults.from(async () => {
-            const built = await DesktopRuntimeSingleton.get();
-            // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
-            if (!built.ok) return Result.err(built.error);
-            const rt = built.value;
-            const saved = await rt.providerModels.assertSavedModelUuid(req.savedModelId);
-            if (!saved.ok) return Result.err(saved.error);
-            // 接口层兜底（模型开关 spec §5.3）：已关闭的模型不允许被设为默认——正常 UI 到不了这里。
-            if (!saved.value.enabled) {
-                return Result.err(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: saved.value.id, model_label: saved.value.modelName }));
-            }
-            return rt.state.setCurrentModelId(saved.value.id);
-        });
-    },
+    // R19：modelListPicker / modelSetCurrent 两 handler 改绑 Providers（providers.ts
+    // 的 R19 一行转调版本，编排收核心 ProviderModelService.modelPickerRows /
+    // setDefaultModel）——本文件的双循环拼行与 enabled 兜底编排撤除，通道名不变。
 
     /**
    * RUN_STARTED 时登记 runId（main 进程 eventBus 订阅，非 renderer 侧）。

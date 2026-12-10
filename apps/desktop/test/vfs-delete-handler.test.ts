@@ -12,6 +12,9 @@ import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { Vfs } from "../src/main/ipc/handlers/vfs.js";
+// session kkv 读写口随 service-rules 裁决②撤出 runtime 契约：按「测试一律直调
+// 装配落点」的口径经 conn 现造（形态对齐 compaction-handler.test.ts）。
+import { createSessionKkvService } from "../../../packages/core/dist/internal/domain/repo/session-kkv/create-session-kkv-service.js";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
@@ -66,14 +69,15 @@ describe("handleVfsDelete", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const keysBefore = await rt.sessionKkv.listKeys(sessionId, "file_cache");
+        const sessionKkv = createSessionKkvService(rt.conn);
+        const keysBefore = await sessionKkv.listKeys(sessionId, "file_cache");
 
         const result = await Vfs.remove({
             path: gonePath,
         });
         assert.equal(result.ok, true);
 
-        const keysAfter = await rt.sessionKkv.listKeys(sessionId, "file_cache");
+        const keysAfter = await sessionKkv.listKeys(sessionId, "file_cache");
         assert.deepEqual(keysAfter, keysBefore);
 
         // 错误通道迁移四期：read 已知失败沿 Result.err（不再 reject）。

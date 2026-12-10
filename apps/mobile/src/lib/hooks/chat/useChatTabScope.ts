@@ -18,7 +18,6 @@ import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
 import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
 import {ChatLinkNav} from '@/lib/logic/chat/chat-link-nav';
-import {ChatLinkResolver} from '@novel-master/core/common';
 import {VfsRoots} from '@novel-master/core/model/vfs';
 import {Result, AppError} from '@novel-master/core/common';
 import {coreT} from '@/lib/utils/i18n/core';
@@ -705,6 +704,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
     const openChatLink = useCallback(
         (href: string) => {
             void ChatLinkNav.resolveChatLinkIntent(href, {
+                parts: Services.get('chat'),
                 vfs: sharedVfs,
                 sessionRoot: projectId != null && sessionId != null ? VfsRoots.sessionWorkplace(projectId, sessionId) : null,
                 projectRoot: projectId != null ? VfsRoots.projectWorkplace(projectId) : null,
@@ -719,7 +719,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
                 }
                 if (intent.kind === 'not-found') {
                     // 路径型链接双域探测未命中：用户拍板弹提示，不再静默无动作
-                    AppToast.show(coreT(ChatLinkResolver.notFoundMessage(intent.path)));
+                    AppToast.show(coreT(Services.get('chat').notFoundMessage(intent.path)));
                 }
             });
         },

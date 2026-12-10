@@ -28,8 +28,6 @@ const EXEMPTIONS = new Map<string, string[]>([
     // （2026-12 服务组装收口：services / runtime-holder / repositories / repository-factory
     // 四个旧 holder / 仓储枢纽文件已随 C4/C5 退役，过期豁免登记随删；registry.ts 是唯一继任者。）
     ['src/lib/service/registry.ts', ['Services 登记行构造期互读/自读：', 'Services 未登记：']],
-    // assert 不变量文案。
-    ['src/lib/service/storage/impl/storage.service.ts', ['run 未接入取消来源']],
     // 平台边界 / 编程期诊断（db 三件随二次归位进 lib/infra/db 后进入扫描面；
     // 纯搬迁不改文案，编程期诊断经错误边界展示，不进常规文案）。
     ['src/lib/infra/db/connection.ts', ['} 失败`', '数据库导出失败：有其他操作正在读取数据库，WAL 未截断，请稍后重试']],
@@ -44,8 +42,6 @@ const EXEMPTIONS = new Map<string, string[]>([
     // 平台边界 throw（react-native-blob-util / 仅 android·ios 有 WebView 资产布局）：
     // 装配期编程诊断，经错误边界展示，不进常规文案。
     ['src/lib/utils/webview-asset-uri.ts', ['react-native-blob-util.fs.dirs 不可用', '无法解析 iOS MainBundleDir，WebView 资产 URI 不可用（请确认 react-native-blob-util 已链接）', 'WebView 资产 URI 不支持平台: ${', 'WebView 资产目录 URI 不支持平台: ${']],
-    // 降级告警走 log.warn（logcat 诊断），不进 toast。
-    ['src/lib/service/mcp/impl/mcp-runtime.service.ts', ['MCP 配置读取失败，按空镜像降级: ${']],
     // 平台不支持加密存储驱动的编程期诊断。
     ['src/lib/utils/mobile-sksp.ts', ['当前平台（${', '）暂不支持加密存储驱动`']],
     // LLM 传输装配的开发日志（log.info / log.warn），logcat 诊断不进 toast。
@@ -55,14 +51,11 @@ const EXEMPTIONS = new Map<string, string[]>([
     // mobile-boundary 片1：取消 reject 文案随装配整段迁入 bootstrap/app-entry，登记随迁。
     ['src/components/app/novel-master-context.tsx', ['重建 runtime 超时，请重试']],
     ['src/bootstrap/app-entry.ts', ['重建 runtime 已取消，请重试']],
-    // 会话默认名「新会话N」的取值本体（命名前缀常量与解析正则），非界面文案。
-    ['src/lib/logic/chat/session-default-title.ts', ['新会话']],
     // runtime 未就绪的 toast 存量文案（组件分拣把文件搬进 lib 后进入扫描面；
     // 纯搬迁不改文案，i18n 化随聊天页收口另做）。
     ['src/lib/hooks/chat/useChatComposerController.ts', ['运行时尚未就绪，请稍后重试']],
     // assert 不变量 / 平台边界 throw（段三把 services/ 并进 lib/service 后进入扫描面；
     // 纯搬迁不改文案，编程期诊断经错误边界展示，不进常规文案）。
-    ['src/lib/service/chat/impl/prompt-preview.service.ts', ['prompt preview 未传 shouldBail，弃权不应出现']],
     ['src/lib/logic/mcp/mcp-request-adapter.ts', ['mcp-request 仅支持 GET/POST（收到 ${']],
     ['src/lib/utils/llm-native-fetch-shim.ts', ['llm-native-fetch 仅支持 GET/POST 非流式请求（收到 ${', 'llm-native-fetch 仅支持 string body（收到 ${']],
 ]);

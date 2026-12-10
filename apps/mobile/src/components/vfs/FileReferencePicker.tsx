@@ -8,7 +8,6 @@ import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 import type {WorkplaceListRow} from '@novel-master/core/model/workplace';
 import {VfsRoots} from '@novel-master/core/model/vfs';
-import {composerAtPath} from '@novel-master/core/common';
 import {useUnistyles} from 'react-native-unistyles';
 import {AppModal} from '@/ui/dialog/AppModal';
 import {coreT} from '@/lib/utils/i18n/core';
@@ -110,7 +109,8 @@ export function FileReferencePicker(props: Props) {
     };
 
     const handleConfirm = () => {
-        const tokens = composerAtPath.tokensFromPickerSelection(selectedDirs, selectedFiles);
+        // token 列表拼装收进核心 ChatParts，经 chat 服务行触达（界面不直引 core/common 零件）。
+        const tokens = Services.get('chat').tokensFromPickerSelection(selectedDirs, selectedFiles);
         if (!tokens.ok) {
             setError(FormatError.format(tokens.error));
             return;

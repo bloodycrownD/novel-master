@@ -80,6 +80,7 @@ export type MoveEntriesBatchReport = {
     readonly failures: readonly BatchMoveFailure[];
 };
 
+// nm-style: keep-public — 唯一生产消费在 core api 服务（workplace-ops.service 的 R4 规则族成员逐方法转调，编排住管理器），检测器生产口径不含 packages/core/src/api 层引用故计 0，不可删。
 export const WorkplaceRuleOps = {
     /** 下一纳入态（auto→show→hide 循环；菜单「下一步」文案与写规则同一来源）。 */
     nextInclusionMode(current: InclusionMode): InclusionMode {

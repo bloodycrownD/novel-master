@@ -24,12 +24,10 @@ import TestRenderer, {act} from 'react-test-renderer';
 
 import {fakeServices} from '../test-utils/fake-services';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
-import {AbortRegistryFactory} from '@novel-master/core/factory';
+import {AbortRegistryFactory, ManualCompactionManager, type AbortRegistry, type ManualCompactionManagerDeps} from '../test-utils/core-shim';
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
-import {createMessagesService} from '@/lib/service/chat/impl/messages.service';
-import {createManualCompaction} from '@/lib/service/chat/impl/manual-compaction.service';
-import type {AbortRegistry} from '@novel-master/core/model/abort';
-import type {ManualCompactionServiceDeps} from '@/lib/service/chat/port/manual-compaction.port';
+import {MessagesService as MessagesServiceImpl} from '@/lib/service/chat/impl/messages.service';
+import {ManualCompactionService} from '@/lib/service/chat/impl/manual-compaction.service';
 import type {MessagesService, MessagesServiceDeps} from '@/lib/service/chat/port/messages.port';
 
 const mockRunCompaction = jest.fn();
@@ -38,11 +36,18 @@ const mockReloadMessages = jest.fn();
 const mockRefreshChatTokenLabel = jest.fn();
 const mockShowToast = jest.fn();
 
-// 压缩本体导出面重组：core 的 Compaction.run 改名 DefaultCompactionRunService.runCompaction
-// （api/service/compaction-conditions），替身随新形态，spy 面不变。
-jest.mock('@novel-master/core/service/compaction-conditions', () => ({
-    DefaultCompactionRunService: {runCompaction: (...args: unknown[]) => mockRunCompaction(...args)},
-}));
+// 压缩本体单点在核心 run-compaction.manager 的 createCompactionOps（R21 编排随
+// ManualCompactionManager 直调，不再过 api 桶单例）：mock 该深文件，run 转接 spy 面不变。
+jest.mock('../../../packages/core/dist/internal/domain/manager/compaction-conditions/run-compaction.manager.js', () => {
+    const actual = jest.requireActual('../../../packages/core/dist/internal/domain/manager/compaction-conditions/run-compaction.manager.js');
+    return {
+        ...actual,
+        createCompactionOps: (...args: unknown[]) => {
+            void args;
+            return {run: (...runArgs: unknown[]) => mockRunCompaction(...runArgs)};
+        },
+    };
+});
 
 jest.mock('@react-native-clipboard/clipboard', () => ({
     __esModule: true,
@@ -83,13 +88,20 @@ function flushPromises(): Promise<void> {
     return new Promise(resolve => setImmediate(resolve));
 }
 
-/** chatMessages 替身（spec §10.1 槽填充 + §10.2 字面量假 deps）：压缩编排走真工厂接线，
- * 取消派发落在真实 AbortRegistry 实例上；压缩本体（DefaultCompactionRunService.runCompaction）
- * 已被本文件 mock，深度读数接 mockGetHideStartDepth。 */
+/** chatMessages 替身（spec §10.1 槽填充 + §10.2 字面量假 deps）：压缩编排走真链——
+ * 核心 ManualCompactionManager（R21 编排单源，registry 由替身注入，取消派发落在真实
+ * 实例上）+ 端上 Outcome 映射壳 MessagesService；压缩本体（run-compaction.manager 的
+ * createCompactionOps.run）已被本文件 mock，深度读数接 mockGetHideStartDepth。 */
 function makeChatMessages(): {abortRegistry: AbortRegistry; chatMessages: MessagesService} {
     const abortRegistry = AbortRegistryFactory.create();
-    const manualCompaction = createManualCompaction({abortRegistry, compactionConditionEvaluator: {getHideStartDepth: (...args: unknown[]) => mockGetHideStartDepth(...args)}, sessionKkv: {get: jest.fn(), set: jest.fn(), delete: jest.fn()}, messages: {listBySession: jest.fn()}} as unknown as ManualCompactionServiceDeps);
-    const chatMessages = createMessagesService({abortRegistry, manualCompaction, messages: {listBySession: jest.fn()}, coreMcp: {}, sessionStreamUnitManager: {}} as unknown as MessagesServiceDeps);
+    const manual = new ManualCompactionManager({
+        registry: abortRegistry,
+        conditions: {getHideStartDepth: (...args: unknown[]) => mockGetHideStartDepth(...args)},
+        sessionKkv: {get: jest.fn(), set: jest.fn(), delete: jest.fn()},
+        messages: {listBySession: jest.fn()},
+    } as unknown as ManualCompactionManagerDeps);
+    const manualCompaction = new ManualCompactionService({compactionRepo: manual as never});
+    const chatMessages = new MessagesServiceImpl({messages: {listBySession: jest.fn()}, compactionRepo: manual as never, manualCompaction, mcpConfigRepo: {}, sessionStreamUnitManager: {}} as unknown as MessagesServiceDeps);
     return {abortRegistry, chatMessages};
 }
 

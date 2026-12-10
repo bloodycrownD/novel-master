@@ -31,10 +31,14 @@ export class AnnotateDraftServiceImpl implements AnnotateDraftService {
         return this.store.has(sessionId);
     }
 
+    // nm-style: keep-public — R4 跨层唯一入口：store 单例住 core manager 层不出端口，
+    // 生产调用方在 apps/desktop（project-composer-status 经端口消费），薄门面保留。
     chips(sessionId: string | undefined) {
         return this.store.chips(sessionId);
     }
 
+    // nm-style: keep-public — R4 跨层唯一入口：store 单例住 core manager 层不出端口，
+    // 生产调用方经 ServiceSet 端口消费（mobile composer-draft 合并通道），薄门面保留。
     union(projected: Parameters<AnnotateDraftService["union"]>[0], sessionId: string | undefined) {
         return this.store.union(projected, sessionId);
     }

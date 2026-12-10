@@ -15,6 +15,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { after, before, beforeEach, describe, it } from "node:test";
 import type { WebContents } from "electron";
+import type { AgentTurnService } from "@novel-master/core/service/agent";
+import { mountPromptOrchestration } from "@novel-master/core/factory";
 import { sessionApiPromptTokenCache } from "./core-shim.js";
 import {
     IPC_CHANNELS,
@@ -29,6 +31,7 @@ import { Providers } from "../src/main/ipc/handlers/providers.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { PromptChatTokenUpdatedForwarder } from "../src/main/ipc/forward-prompt-chat-token-updated.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
+import type { DesktopNovelMasterRuntime } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { ChatPromptTokensService } from "../src/main/services/chat-prompt-tokens.service.js";
 import {
     setupDesktopDbTestEnv,
@@ -39,22 +42,55 @@ const sleep = (ms: number) =>
     new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
- * 把某 session 伪造成「run 在途」：直接向 core 的 agent 门面注册一个
- * controller（与 runAgentTurn 入口同款），返回释放函数。
- *
- * 为什么不用 activeRuns 伪造：判活源写死 `rt.agentAbortRegistry.has(sessionId)`，
- * 而门面记录是 core 受理 run 时自己登记的，desktop 侧没有可写的影子。
+ * 把「取可见消息」的探针注进核心读口的装配槽（R15 计算段单源在核心
+ * estimateSession 后，rt Proxy 拦不到核心管理器自持的 deps）：对
+ * `mountPromptOrchestration` 重复挂载（契约明确「重复挂载覆盖」），messages
+ * 切片换成 rt 真栈 + 探针包装，其余切片原样——主路径（estimateSession）与
+ * 兜底（fallback 经 PromptService.buildSessionPromptInput）打的是同一管理器，
+ * 两处足迹都落在探针上。
  */
-async function registerRunInFlight(
-    sessionId: string,
-): Promise<() => Promise<void>> {
+function remountWithProbedMessages(
+    rt: DesktopNovelMasterRuntime,
+    wrapListBySession: (base: DesktopNovelMasterRuntime["messages"]) => DesktopNovelMasterRuntime["messages"],
+): void {
+    mountPromptOrchestration({
+        conn: rt.conn,
+        state: rt.state,
+        agentRegistry: rt.agentRegistry,
+        sessions: rt.sessions,
+        messages: wrapListBySession(rt.messages),
+        preferences: rt.preferences,
+        providerModels: rt.providerModels,
+    });
+}
+
+/**
+ * 把某 session 伪造成「run 在途」，返回释放函数（还原真服务）。
+ *
+ * R14 后判活源写死 `rt.agentTurn.isRunActive(sessionId)`（abort registry 随
+ * 裁决②收回 core 服务内部，desktop 侧没有可写的影子），所以替身立在 runtime
+ * 边界：把 `agentTurn` 包一层 Proxy，本 sessionId 的 `isRunActive` 恒真、其余
+ * 成员原样转调真服务——这正是读口与 IPC handler 都要经过的那一面。
+ *
+ * 为什么不用 activeRuns 伪造：判活源不走 desktop 的 refcount 影子
+ * （见 `Agent.isDesktopSessionRunInFlight` 注释），登记了也不算在途。
+ */
+async function registerRunInFlight(sessionId: string): Promise<() => Promise<void>> {
     const rtR = await DesktopRuntimeSingleton.get();
     if (!rtR.ok) throw rtR.error;
     const rt = rtR.value;
-    const controller = new AbortController();
-    rt.agentAbortRegistry.register(sessionId, controller);
+    const realTurn = rt.agentTurn;
+    const fakeTurn = new Proxy(realTurn, {
+        get(target, prop, receiver) {
+            if (prop === "isRunActive") {
+                return (id: string): boolean => (id === sessionId ? true : target.isRunActive(id));
+            }
+            return Reflect.get(target, prop, receiver);
+        },
+    });
+    (rt as { agentTurn: AgentTurnService }).agentTurn = fakeTurn;
     return async () => {
-        rt.agentAbortRegistry.unregister(sessionId, controller);
+        (rt as { agentTurn: AgentTurnService }).agentTurn = realTurn;
     };
 }
 
@@ -302,13 +338,15 @@ describe("chat-prompt-tokens：run 在途四层防护（r3-dt-align）", () => {
 
         // 前提：把 build 卡在取消息那一步，等 build 跑起来之后才让 run 起步——
         // 这正是「进得去停不下」的窗口（真实时序下窗口极窄，撞不出来）。
+        // R15 后计算段在核心管理器（deps 装配期自持），探针经重复挂载注进
+        // messages 切片（mountPromptOrchestration 重复挂载覆盖）。
         let release!: () => void;
         const gate = new Promise<void>((resolve) => {
             release = resolve;
         });
         let listCalls = 0;
         let entered = false;
-        const gatedMessages = new Proxy(rt.messages, {
+        remountWithProbedMessages(rt, (base) => new Proxy(base, {
             get(target, prop, receiver) {
                 if (prop === "listBySession") {
                     return async (...args: unknown[]) => {
@@ -322,17 +360,9 @@ describe("chat-prompt-tokens：run 在途四层防护（r3-dt-align）", () => {
                 }
                 return Reflect.get(target, prop, receiver);
             },
-        });
-        const gatedRt = new Proxy(rt, {
-            get(target, prop, receiver) {
-                if (prop === "messages") {
-                    return gatedMessages;
-                }
-                return Reflect.get(target, prop, receiver);
-            },
-        }) as typeof rt;
+        }));
 
-        const pending = ChatPromptTokensService.loadResilient(gatedRt, scope);
+        const pending = ChatPromptTokensService.loadResilient(rt, scope);
         const waitDeadline = Date.now() + 4000;
         while (!entered && Date.now() < waitDeadline) {
             await sleep(5);
@@ -362,8 +392,9 @@ describe("chat-prompt-tokens：run 在途四层防护（r3-dt-align）", () => {
 
         // 只让**第一次**取消息抛普通异常：主路径挂掉 → 兜底必须重跑一遍 build 并
         // 给出读数。T-DA3 断言 listCalls===1 之所以有牙齿，靠的就是这条对照。
+        // 探针同样走重复挂载（主路径与 fallback 共用同一管理器，两次足迹都可数）。
         let listCalls = 0;
-        const flakyMessages = new Proxy(rt.messages, {
+        remountWithProbedMessages(rt, (base) => new Proxy(base, {
             get(target, prop, receiver) {
                 if (prop === "listBySession") {
                     return async (...args: unknown[]) => {
@@ -378,17 +409,9 @@ describe("chat-prompt-tokens：run 在途四层防护（r3-dt-align）", () => {
                 }
                 return Reflect.get(target, prop, receiver);
             },
-        });
-        const flakyRt = new Proxy(rt, {
-            get(target, prop, receiver) {
-                if (prop === "messages") {
-                    return flakyMessages;
-                }
-                return Reflect.get(target, prop, receiver);
-            },
-        }) as typeof rt;
+        }));
 
-        const outcome = await ChatPromptTokensService.loadResilient(flakyRt, scope);
+        const outcome = await ChatPromptTokensService.loadResilient(rt, scope);
         if (!outcome.ok) throw outcome.error;
         const stats = outcome.value;
         assert.equal(listCalls, 2, "普通异常必须落进 fallback（重跑一次 build）");

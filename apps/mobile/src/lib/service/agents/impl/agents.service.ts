@@ -8,7 +8,6 @@
  */
 import {Errors} from '@novel-master/core/common';
 import {Result, type AppError} from '@novel-master/core/common';
-import {agentRulesService} from '@novel-master/core/service/agent';
 import type {AgentRegistryService} from '@novel-master/core/service/agent';
 import type {AgentMode} from '@/lib/model/agents/agent-editor-form';
 import type {AgentPickerRows, AgentProviderModelsHandle, AgentProvidersHandle, AgentRegistryHandle, AgentStateHandle, AgentsService, AgentsServiceDeps} from '../port/agents.port';
@@ -91,7 +90,8 @@ export class AgentsServiceImpl implements AgentsService {
      * 未知异常仍由调用方 refreshAgentLabel 的 catch 收口）。
      */
     async currentDisplayLabel(): Promise<string> {
-        const resolved = await agentRulesService.resolveCurrentId({state: this.deps.state, agentRegistry: this.deps.agentsRepo, sessions: this.deps.sessions});
+        // 当前智能体 id 解析经登记行注入的 core resolveCurrentId 缝（G-C/A3：impl 不直引 core/service）。
+        const resolved = await this.deps.resolveCurrentId();
         if (!resolved.ok) {
             return '—';
         }

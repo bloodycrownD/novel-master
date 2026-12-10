@@ -35,6 +35,10 @@ import {
     promptWholeCache,
     sessionApiPromptTokenCache,
 } from "./core-shim.js";
+// session kkv 三域（file_cache / rule_snapshot / user_vfs_pending）的读写口随
+// service-rules 裁决②撤出 runtime 契约：测试按「测试一律直调装配落点」的口径
+// 经 conn 现造（形态对齐 core-shim 的 dist 深文件直连）。
+import { createSessionKkvService } from "../../../packages/core/dist/internal/domain/repo/session-kkv/create-session-kkv-service.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { CompactionIpc } from "../src/main/ipc/handlers/compaction.js";
 import { Messages } from "../src/main/ipc/handlers/messages.js";
@@ -100,6 +104,7 @@ describe("handleCompactionManual", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
+        const sessionKkv = createSessionKkvService(rt.conn);
         const pendingJson = JSON.stringify([
             {
                 actionXml: '<action name="mkdir"><path>/keep</path></action>',
@@ -107,14 +112,14 @@ describe("handleCompactionManual", () => {
                 createdAtMs: 1,
             },
         ]);
-        await rt.sessionKkv.set(
+        await sessionKkv.set(
             sessionId,
             "file_cache",
             "full:/a.md",
             JSON.stringify({ body: "x", mtimeMs: 1 }),
         );
-        await rt.sessionKkv.set(sessionId, "rule_snapshot", "canon", "[]");
-        await rt.sessionKkv.set(
+        await sessionKkv.set(sessionId, "rule_snapshot", "canon", "[]");
+        await sessionKkv.set(
             sessionId,
             "user_vfs_pending",
             "queue",
@@ -122,10 +127,10 @@ describe("handleCompactionManual", () => {
         );
 
         // 入口传了 trigger:"manual"，runCompaction 成功后清两域。
-        assert.deepEqual(await rt.sessionKkv.listKeys(sessionId, "file_cache"), [
+        assert.deepEqual(await sessionKkv.listKeys(sessionId, "file_cache"), [
             "full:/a.md",
         ]);
-        assert.deepEqual(await rt.sessionKkv.listKeys(sessionId, "rule_snapshot"), [
+        assert.deepEqual(await sessionKkv.listKeys(sessionId, "rule_snapshot"), [
             "canon",
         ]);
 
@@ -148,19 +153,19 @@ describe("handleCompactionManual", () => {
         // workplace 规则快照一并作废，下一次拼提示词（发送或预览）时 workplace
         // 块按当前工作区重评估（新文件进清单、正文重读）。
         assert.deepEqual(
-            await rt.sessionKkv.listKeys(sessionId, "file_cache"),
+            await sessionKkv.listKeys(sessionId, "file_cache"),
             [],
             "手动压缩应清空 file_cache（workplace 刷新前置）",
         );
         assert.deepEqual(
-            await rt.sessionKkv.listKeys(sessionId, "rule_snapshot"),
+            await sessionKkv.listKeys(sessionId, "rule_snapshot"),
             [],
             "手动压缩应清空 rule_snapshot（workplace 规则重评估前置）",
         );
         // user_vfs_pending 不在清理范围内：它是待执行的写盘动作队列，与
         // workplace 刷新正交。
         assert.equal(
-            await rt.sessionKkv.get(sessionId, "user_vfs_pending", "queue"),
+            await sessionKkv.get(sessionId, "user_vfs_pending", "queue"),
             pendingJson,
         );
 
@@ -187,10 +192,11 @@ describe("handleCompactionManual", () => {
    *
    * 为什么注入 agent 门面真态而不是 mock 掉 runCompaction：desktop 测试
    * 运行器没开 `--experimental-test-module-mocks`，`mock.module` 不可用；判活源
-   * 写死 `rt.agentAbortRegistry.has(sessionId)`，而门面记录是 core 受理 run 时
-   * 自己登记的，desktop 侧没有可写的影子——只能按 `runAgentTurn` 入口同款真
-   * 注册一个 controller（先例：chat-prompt-tokens-run-suppression.test.ts 的
-   * registerRunInFlight）。
+   * 写死 `rt.agentTurn.isRunActive(sessionId)`（R14 后 abort 登记表收进 core
+   * 服务内部，desktop 侧没有可写的影子）——只能发起一个**真实的** agent turn
+   * 让 core 自己登记：`run` 在入口同步段登记 controller，随后前奏要经
+   * backfill / resolve-agent 两道 await 才会以 AGENT_MESSAGE_EMPTY 失败，
+   * 而门禁检查的续体排在这两道 await 之间，检查时必为在途。
    *
    * 断言走**副作用代理**（拦下时 runCompaction 压根没被调用，spy 本体做不到）：
    * ①返回 error 形态（`IpcResult` 既有失败分支，无 data 层 reason 字段）；
@@ -201,6 +207,7 @@ describe("handleCompactionManual", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
+        const sessionKkv = createSessionKkvService(rt.conn);
 
         // 独立会话：不污染 T-CR5「无预置 kkv」的干净前提（同 T-IPC2 的做法）。
         const session = await Sessions.create({
@@ -214,13 +221,13 @@ describe("handleCompactionManual", () => {
         const cr6SessionId = session.data.id;
 
         // 预置：先让两域非空，拦截后必须原样保留。
-        await rt.sessionKkv.set(
+        await sessionKkv.set(
             cr6SessionId,
             "file_cache",
             "full:/cr6.md",
             JSON.stringify({ body: "y", mtimeMs: 2 }),
         );
-        await rt.sessionKkv.set(
+        await sessionKkv.set(
             cr6SessionId,
             "rule_snapshot",
             "canon-cr6",
@@ -236,9 +243,10 @@ describe("handleCompactionManual", () => {
             } as never;
         });
 
-        // 伪造成「run 在途」：向 core agent 门面注册一个 controller。
-        const controller = new AbortController();
-        rt.agentAbortRegistry.register(cr6SessionId, controller);
+        // 伪造成「run 在途」：发起一个真实的 agent turn（空输入 ⇒ 前奏在
+        // resolve-agent 之后以 AGENT_MESSAGE_EMPTY 收场，不写任何消息）。
+        // 登记（abort registry）发生在 run 入口同步段，门禁检查排在前奏收尾之前。
+        const fakeRun = rt.agentTurn.run({ projectId, sessionId: cr6SessionId }, "");
 
         try {
             const result = await CompactionIpc.handleManual({
@@ -265,17 +273,19 @@ describe("handleCompactionManual", () => {
             );
 
             assert.deepEqual(
-                await rt.sessionKkv.listKeys(cr6SessionId, "file_cache"),
+                await sessionKkv.listKeys(cr6SessionId, "file_cache"),
                 ["full:/cr6.md"],
                 "被拦下时不得清 file_cache",
             );
             assert.deepEqual(
-                await rt.sessionKkv.listKeys(cr6SessionId, "rule_snapshot"),
+                await sessionKkv.listKeys(cr6SessionId, "rule_snapshot"),
                 ["canon-cr6"],
                 "被拦下时不得清 rule_snapshot",
             );
         } finally {
-            rt.agentAbortRegistry.unregister(cr6SessionId, controller);
+            // 等 fake run 收尾（AGENT_MESSAGE_EMPTY 沿 Result.err 回传，异常通道只
+            // 在前奏未知抛错时出现——那时让测试红比吞掉诚实）。
+            await fakeRun;
             ComposerAttachmentsSuggestForwarder.setTarget(() => undefined);
         }
     });

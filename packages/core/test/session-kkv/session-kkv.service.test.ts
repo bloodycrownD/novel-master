@@ -1,7 +1,7 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SessionKkvServiceFactory  } from "../../src/api/factory/session-kkv/create-session-kkv-service.js";
+import { createSessionKkvService } from "../../src/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  Maintenance  } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -11,7 +11,7 @@ novelMasterTestFixture();
 describe("SessionKkvService", () => {
     it("get/set/listKeys/delete 按 session+domain 隔离", async () => {
         const ctx = getNovelMasterTestContext();
-        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const sk = createSessionKkvService(ctx.conn);
         const s1 = `s1-${testIsolationSuffix()}`;
         const s2 = `s2-${testIsolationSuffix()}`;
 
@@ -44,7 +44,7 @@ describe("SessionKkvService", () => {
 
     it("clearDomain 仅删该 domain", async () => {
         const ctx = getNovelMasterTestContext();
-        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const sk = createSessionKkvService(ctx.conn);
         const sid = `dom-${testIsolationSuffix()}`;
         await sk.set(sid, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY, "[]");
         await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/z.md", '{"body":"z","mtimeMs":1}');
@@ -61,7 +61,7 @@ describe("SessionKkvService", () => {
 
     it("clearSession 删除该会话全部 domain", async () => {
         const ctx = getNovelMasterTestContext();
-        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const sk = createSessionKkvService(ctx.conn);
         const sid = `clr-${testIsolationSuffix()}`;
         await sk.set(sid, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY, "[]");
         await sk.set(sid, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/z.md", '{"body":"z","mtimeMs":1}');
@@ -80,7 +80,7 @@ describe("SessionKkvService", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const sk = createSessionKkvService(ctx.conn);
         await sk.set(
             session.id,
             SESSION_KKV_DOMAIN_FILE_CACHE,

@@ -43,6 +43,13 @@ export type ManualCompactionCancelParams = {
     exclusive?: boolean;
     /** `exclusive` claim 失败时返回的业务错误；缺省 `PROVIDER_MODELS_IN_FLIGHT`。 */
     conflictError?: AppError;
+    /**
+     * 外部取消信号（T-S15「入口前已 abort」的注入通道）：scope 创建时已 aborted
+     * 的裸 signal 经 buildScope 的 reconcile 通道立即 user-stop 中断——入口检查点
+     * （压缩还没动任何状态）当轮命中返回 `cancelled{reason:"user-stop"}`。
+     * 生产调用方不传，缺省 undefined。
+     */
+    signal?: AbortSignal;
 };
 
 /** runManualCompaction 的调用参数（签名定死，裁决 G；projectId 供端侧编排取用，核心编排只用 sessionId）。 */
@@ -97,7 +104,10 @@ export class ManualCompactionManager {
         const cancel = params.cancel;
         const key = ABORT_KEY.compaction(sessionId);
         // scope 与业务参数 `scope` 撞名沿 mobile 侧注释约定命名为 abortScope。
-        const abortScope = AbortScopeFactory.create(cancel?.timeoutMs !== undefined ? {timeoutMs: cancel.timeoutMs} : {});
+        const abortScope = AbortScopeFactory.create({
+            ...(cancel?.timeoutMs !== undefined ? {timeoutMs: cancel.timeoutMs} : {}),
+            ...(cancel?.signal !== undefined ? {signal: cancel.signal} : {}),
+        });
         if (cancel?.exclusive === true) {
             if (!this.deps.registry.tryRegister(key, abortScope)) {
                 abortScope.dispose();

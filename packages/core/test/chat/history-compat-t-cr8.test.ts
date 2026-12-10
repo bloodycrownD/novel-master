@@ -8,7 +8,7 @@ import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  MessageBodyText  } from "@/internal/domain/component/chat/message-body-text.js";
 import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
-import {  SessionKkvServiceFactory  } from "../../src/api/factory/session-kkv/create-session-kkv-service.js";
+import { createSessionKkvService } from "../../src/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
 import {  AttachmentChip  } from "@/api/model/chat/presentation/attachment-chip.js";
 import {  CORE_CATALOGS  } from "../../src/api/common/i18n/index.js";
 import {  createTranslator  } from "../../src/api/common/i18n.js";
@@ -76,7 +76,7 @@ describe("history workplaceChange compat (T-CR8)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const sk = createSessionKkvService(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
         // 统一路径模型：workplace 服务绑定工作区根绝对路径，规则行与 file_cache 键同坐标系
         const rootPath = `/projects/${project.id}/sessions/${session.id}/workplace`;
@@ -116,7 +116,7 @@ describe("history workplaceChange compat (T-CR8)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write("/hist.md", "hist-body");
-        const sk = SessionKkvServiceFactory.create({ conn: ctx.conn });
+        const sk = createSessionKkvService(ctx.conn);
 
         const prepared = unwrap(await PromptAssembler.prepare(
             [

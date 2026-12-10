@@ -2,7 +2,7 @@ import {AppError, Result} from "@novel-master/core/common";
 import {RequestAbort, AbortError} from '@novel-master/core/common';
 import {CloudSyncFlow} from '@/lib/service/cloud-sync/impl/cloud-sync-coordinator';
 import {CloudSyncService} from '@/lib/service/cloud-sync/impl/cloud-sync.service';
-import {getFileSize, probeCloudSyncStorage} from '@/lib/service/cloud-sync/impl/cloud-sync-platform-io';
+import {CloudSyncPlatformIo} from '@/lib/service/cloud-sync/impl/cloud-sync-platform-io';
 import type {CloudSyncServiceDeps} from '@/lib/service/cloud-sync/port/cloud-sync.port';
 
 const mockGetConfig = jest.fn();
@@ -124,8 +124,9 @@ describe('pullCloudSync（端上壳：端口组装 + 一行转调）', () => {
         const request = mockSyncNow.mock.calls[0]![0] as {kind: string; deps: Record<string, unknown>; options: Record<string, unknown>};
         expect(request.kind).toBe('pull');
         expect(request.options).toEqual({lastSyncedRev: 1});
-        // 平台 IO 端口逐字组装：换代回调即调用方传入的 onRebootstrap（时序在核心 flow manager）。
-        expect(request.deps.onDatabaseReplaced).toBe(rebootstrap);
+        // 平台 IO 端口组装：换代回调链到调用方传入的 onRebootstrap（端上壳包一层 async 适配核心回调签名，时序在核心 flow manager）。
+        await (request.deps.onDatabaseReplaced as () => Promise<void>)();
+        expect(rebootstrap).toHaveBeenCalledTimes(1);
         expect(request.deps.pathPrefix).toBe('novel-master/sync/');
         expect(request.deps.deviceId).toBe('device-1');
         expect(String(request.deps.exportTempPath)).toContain('/cache/cloud-sync-export-');
@@ -133,7 +134,7 @@ describe('pullCloudSync（端上壳：端口组装 + 一行转调）', () => {
         expect(typeof request.deps.computeSha256Hex).toBe('function');
         expect(typeof request.deps.hashSnapshotFile).toBe('function');
         expect(typeof request.deps.readSnapshotBytes).toBe('function');
-        expect(request.deps.getSnapshotBytes).toBe(getFileSize);
+        expect(request.deps.getSnapshotBytes).toBe(CloudSyncPlatformIo.getFileSize);
         // dbSync.isAgentActive 即 agent-activity 的 isActive 读口（mock 闭包返回 false）。
         expect((request.deps.dbSync as {isAgentActive: () => boolean}).isAgentActive()).toBe(false);
     });
@@ -320,7 +321,7 @@ describe('probeCloudSyncStorage（平台探针端口）', () => {
     it('HeadBucket 成功时返回 via=HeadBucket', async () => {
         mockS3Send.mockResolvedValue({});
 
-        const tested = await probeCloudSyncStorage(storageConfig);
+        const tested = await CloudSyncPlatformIo.probeCloudSyncStorage(storageConfig);
 
         expect(tested).toEqual({ok: true, value: {via: 'HeadBucket'}});
     });
@@ -329,7 +330,7 @@ describe('probeCloudSyncStorage（平台探针端口）', () => {
         const sdkError = new Error('Deserialization error: Unable to parse response body');
         mockS3Send.mockRejectedValue(sdkError);
 
-        const denied = await probeCloudSyncStorage(storageConfig);
+        const denied = await CloudSyncPlatformIo.probeCloudSyncStorage(storageConfig);
 
         expect(denied.ok).toBe(false);
         if (!denied.ok) {
@@ -341,7 +342,7 @@ describe('probeCloudSyncStorage（平台探针端口）', () => {
         mockS3Send.mockImplementationOnce(() => Promise.reject(new Error('Access Denied')));
         mockS3Send.mockImplementationOnce(() => Promise.resolve({Contents: []}));
 
-        const tested = await probeCloudSyncStorage(storageConfig);
+        const tested = await CloudSyncPlatformIo.probeCloudSyncStorage(storageConfig);
 
         expect(tested).toEqual({ok: true, value: {via: 'ListObjectsV2'}});
     });

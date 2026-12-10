@@ -48,8 +48,6 @@ import {
 
     ipcVfsPath,
 
-    ipcVfsResolveChatLink,
-
     ipcVfsResolveRoot,
 
     onAgentStream,
@@ -59,7 +57,6 @@ import {
 } from "../ipc/client";
 
 import { resolveChatLinkAction } from "../features/chat/chat-link-route";
-import { ChatLinkResolver } from "@shared/logic/chat";
 import { ipcMessagesLinkRoute } from '@/ipc/client';
 import { coreT } from "@shared/logic/core-i18n";
 import { showToast } from "@/components/ui/show-toast";
@@ -364,8 +361,8 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
     );
 
     // 聊天链接路由：意图识别留在界面（resolveChatLinkAction：http 外跳、识别不出
-    // 静默、已解析 target 传给 main）；候选根探测整条搬主进程 ipcVfsResolveChatLink
-    // （vfs-path-interface §5.4）；执行 preview 时复用 openChatWorkspacePreview 的
+    // 静默、已解析 target 传给 main）；识别与候选根探测整条走 linkRoute 端点
+    // （nm:messages/linkRoute，R9 单源在核心）；执行 preview 时复用 openChatWorkspacePreview 的
     // 「选 tab + 确保可见」链路；外跳消费现成 ipcAppOpenExternal（nm:shell/openExternal），
     // 失败静默兜底。探测 miss 由 main 留日志（MF-5：生产可观测）。
     const openChatLink = useCallback(
@@ -381,8 +378,10 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
                 }
                 if (action.kind === "not-found") {
                     // 路径型链接全部候选根未命中：用户拍板弹提示，不再静默无动作
-                    // 未命中文案 descriptor 随 linkRoute 响应下发（R9：识别/探测单源在核心）。
-                    showToast(action.notFoundDescriptor == null ? coreT(ChatLinkResolver.notFoundMessage(action.path)) : coreT(action.notFoundDescriptor));
+                    // 未命中文案 descriptor 随 linkRoute 响应下发（R9：识别/探测单源在核心）；
+                    // descriptor 缺档只剩 IPC 通道失败一途，此时以原文路径走同一 key 兜底
+                    //（core 的超长路径省略美化不在 renderer 复刻）。
+                    showToast(action.notFoundDescriptor == null ? coreT({key: "label.chat.link_not_found", params: {path: action.path}}) : coreT(action.notFoundDescriptor));
                 }
             });
         },

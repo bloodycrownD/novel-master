@@ -132,10 +132,12 @@ export const RunStateWritethrough = {
                 slot.disposed = true;
             },
 
+            // nm-style: keep-public — 测试接缝探针：disposed 是僵尸写防御闸，mobile session-stream-unit-persist 测试经它锁「dispose 后 append/flush no-op」契约，生产消费走类型契约的 append/flush/dispose。
             isDisposed(): boolean {
                 return slot.disposed;
             },
 
+            // nm-style: keep-public — 测试接缝探针：pending 在途快照状态，mobile session-stream-unit-persist 测试经它锁「append 暂存 / flush 取走」的合并窗口契约，生产消费走类型契约的 append/flush/dispose。
             hasPending(): boolean {
                 return slot.pending != null;
             },
