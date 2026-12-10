@@ -491,3 +491,44 @@
 | 13 §10 第二组缺大批测试 | 采纳：审查实测计数全量入表（validate-agent-definition 5 等，本会话抽样复核 5/6/5/6 一致），run-compaction 6、token-counter 5（含守卫测试）单列 |
 | 14 desktop main 测试批漏列 | 采纳：§10-⑯ 五文件全列（本会话 ls 实证一致） |
 | 15 mobile 形态数字与两常量对象无处置 | 采纳：数字修正（44 = 37 文件 38 函数 + 2 class + 5 const）；CloudSyncProgressLog/LogSinkMobile 维持对象表（Q20 确认） |
+
+## 20. 主代理终审修订（第四轮未再审；本节优先于正文冲突处）
+
+三轮审查用尽时，剩余阻断项同出一个根因：**被删除面的消费者台账不全**。以下为按审查证据逐条核实后的强制修订，执行时以本节为准。
+
+### 20.1 session-fs 域退役（原 §5.2 session-fs 行、§10-⑤、Q14、Q23）
+
+- **方法名不改**：`rollbackFilesToMessage` 升为回滚服务的成员后保留原名，不做 `rollbackToMessage` 改名。理由：核心包测试里有 78 处调用、分布在 14 个测试文件（实跑 `grep -rho "rollbackFilesToMessage" packages/core/test --include=*.ts`），改名只产生与行为无关的改动面。正文「两端 2 处方法名改 rollbackToMessage」作废，调用点只换类型。
+- **必须列入改动的两个生产装配点**（原文遗漏，照原文执行会删掉 `runtime.sessionFs` 的唯一供给点）：
+  - `apps/desktop/src/main/runtime/create-desktop-runtime.ts:192`：`sessionFs: SessionFsServiceFactory.create({ conn })`
+  - `apps/mobile/src/bootstrap/create-mobile-runtime.ts:175-178`：`SessionFsServiceFactory.create({conn}, { yieldFn: messageParseYield, ...(__DEV__ ? { probe: MobileRuntimeFactory.mobileRollbackProbe } : {}) })`——第二参的 16ms 让步与开发期探针是「行为不变」的承载物，升服务后必须原样透传到新构造。
+- **核心包测试 14 个文件**的构造方式改道（两个 helper 里没有方法调用，只有构造）：`helpers/novel-master.ts:88`、`helpers/checkpoint-db.ts:95` 只换构造；直接调用 `rollbackFilesToMessage` 的 13 个测试文件（`session-fs/rollback-to-message.test.ts`、`rollback.test.ts`、`rollback-unified.test.ts`、`rollback-degraded.test.ts`、`rollback-restore-deleted-entry.test.ts`、`rollback-revision-backfill.test.ts`、`rollback-backfill-baseline.test.ts`、`rollback-empty-target-guard.test.ts`、`rollback-execution-redesign.test.ts`、`rollback-version-short-circuit.test.ts`、`backfill-cursor.test.ts`、`performance.test.ts`、`prompt-token-invalidation.test.ts`）只换构造与类型，断言逐字保留。以 grep 结果为准，不以本清单为上限。
+- `packages/core/test/session-fs/rollback-to-message.test.ts` 随域目录退役搬到回滚服务所在的测试目录，不删；`api/common/errors/guards.ts` 的 `isSessionFsError` 保留在原处（多文件断言在用），不随域删除。
+- Q14、Q23 按建议执行：回滚升为真服务（端口与实现进服务层），`SessionFsService` 端口、工厂、域目录删除；`runtime.sessionFs` 字段名保持、只换类型。
+- `AgentAbortRegistry` 真源平移后，补列 3 处按路径直引的改道：`packages/core/src/api/service/agent/port/agent-turn.port.ts:18`、`packages/core/test/service/agent/run-agent-turn-abort-registry.test.ts:34`、`packages/core/test/service/agent/subsession-workspace-isolation.test.ts:42`；`api/model/abort/index.ts:12-13` 两行转出一并处置。
+
+### 20.2 规则一改法的同名相撞（原 §3 改法第 1 条）
+
+核心包端口实名是 `AnnotateDraftService`（`api/service/chat/port/annotate-draft.port.ts:21`），`AnnotateDraftServicePort` 在核心包不存在。核心包侧新类用 `import type { AnnotateDraftService as AnnotateDraftServicePort }` 别名，不改端口名（`composer-draft` 的本地方案依赖端口实名）。
+
+### 20.3 手机端 annotate-draft 改类牵连的测试（原 §4.3-3、§10-⑦「零改动」作废）
+
+7 个组件树测试用 `fakeServices('annotateDraft', require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService)` 填槽，改类后拿到的是类不是实例，必须改成填实例：`annotate-recogito-preview.test.tsx:23`、`chat-conversation-panel.integration.test.tsx:214`、`chat-tab-screen.integration.test.tsx:376`、`composer-fullscreen.test.tsx:308`、`file-markdown-preview-annotate.test.tsx:21`、`use-chat-composer-controller.test.tsx:102`、`use-chat-tab-message-actions-rollback.test.ts:46`。`FileMarkdownPreview.test.tsx` 未填槽，按 §10-⑬ 补替身。端口扩为 10 成员按 Q16 执行，但 **`resetForTests` 不得进对外端口**（此前已认定测试方法混进端口是直接导出的恶果）。
+
+### 20.4 规则三的退役台账必须按路径点名（原 §9.1-G4）
+
+G4 是规则三唯一的机械判据，台账不得用「§5.2 列名的文件」这种口径。待亡文件逐个写绝对路径，至少包含：`internal/domain/manager/chat/{message,session}.manager.ts`、`usage-stats.manager.ts`、`skills/skills.manager.ts`、`workplace/workplace.manager.ts`、`chat/chat-annotate-draft-store.manager.ts`、`persistent-preferences` 的工厂文件、`vfs.manager.ts`、`run-compaction.manager.ts`、maintenance 三件、`compile-smart-sort-rule.ts`、`prompt-assembler.manager.ts`，以及被吸收的零件 `read-user-vfs-save-baseline.manager.ts`、`vfs-entry-ops.ts`、`rename-mcp-server.manager.ts`、`prompt-preview-turns.ts`。合并做一半、管理器留作死码，G4 必须红。
+
+### 20.5 改道清单更正
+
+- 手机端界面与逻辑层值引用改道是 **15 个文件**（原写 14，漏 `composer-at-path.ts:4`）；补 `apps/mobile/src/components/chat/ToolCallCard.tsx:7` 的死转出 `ChatPresentationService`（随服务删除一并去掉）。
+- 桌面端：`handlers/db-maintenance.ts` 不在改道清单（它引的是本地同名服务）；必改符号名的渲染层文件是 6 个（原写 8）；`handlers/compaction.ts:28/:100` 与手机端 `manual-compaction.service.ts:62` 是符号与成员名双改，不是「仅改说明符」。
+- `user-vfs-turn.service.test.ts:18/:59` 直接构造 `DefaultMessageService`，并入 §10-① 认领。
+- §10-④ 的「实测计数」多处虚高，执行以 grep 为准，不以表内数字为上限。
+- §12-R2 的「12 个符号」不可复现，判据改用 G3b 的 grep 本身；G3a/G3b 扫描排除注释行（`cloud-sync-coordinator.ts:176`、`chat-prompt-tokens.service.ts:36` 两处注释含路径字样）。§6 AbortRegistry 行里 2 个 impl 文件改经本域端口文件转出，不改引服务出口。
+- 新增的 `buildMcpSlice` 按 Q8 退役；若保留则必须带 keep-bare 注记并进基线。
+- §6 #13 转出行号是 `api/service/mcp/index.ts:11`；§6 #5 行内混入的「новый」删掉。
+
+### 20.6 裁决汇总（审查员提问，按已拍板规则可自答的部分）
+
+Q3 合法（依赖在端口声明，不算回填）；Q8 退役；Q9 守卫取严格；Q14/Q16/Q18/Q19/Q21/Q22/Q23 按各自建议执行（Q16 受 20.3 的 `resetForTests` 限制）；Q20 维持对象表。Q1、Q2、Q4、Q5、Q6、Q7、Q10、Q11、Q12、Q13、Q15、Q17 留待负责人过目，不阻塞开工。
