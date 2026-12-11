@@ -22,7 +22,7 @@ import {  TextBlocks  } from "@/api/model/chat/text-blocks.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  sessionApiPromptTokenCache  } from "../../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
 import {  SessionApiPromptTokenEntry  } from "../../../src/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
-import {  ChatServiceFactory  } from "../../../src/api/factory/chat/chat-service-factory.js";
+import {  freshCore  } from "../../helpers/fresh-core.js";
 import {  SessionPromptCaches  } from "../../../src/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 import {  Maintenance  } from "../../../src/internal/infra/task-scheduler/maintenance-registry.js";
 import type { SessionKkvService } from "../../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
@@ -215,7 +215,7 @@ describe("prompt 占用失效挂点", () => {
         unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("reply")));
         await seedRow(ctx.sessionKkv, session.id);
 
-        const effects = ChatServiceFactory.createMessageTranscriptEffects({ conn: ctx.conn });
+        const effects = freshCore(ctx.conn).get("messageTranscriptEffects");
         unwrap(await effects.setMessageFloorAtMessage(project.id, session.id, anchor.id));
         await assertRowGone(ctx.sessionKkv, session.id);
     });

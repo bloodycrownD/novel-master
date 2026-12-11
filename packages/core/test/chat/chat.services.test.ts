@@ -7,7 +7,7 @@ import { type Row, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { type MessageContent } from "@novel-master/core/model/chat";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import { type SessionService } from "@novel-master/core/service/chat";
-import {  ChatServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  SqliteSessionRepository  } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  DefaultMessageManager  } from "@/internal/domain/manager/chat/message.manager.js";
@@ -18,7 +18,9 @@ import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  SqliteSkillRegisterRepository  } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
-import {  createSessionRunStateService  } from "@/api/factory/session-run-state/create-session-run-state-service.js";
+import {  createCheckpointRepoDeps  } from "@/internal/domain/manager/message-checkpoint/checkpoint-repo-deps.manager.js";
+import {  type PersistentStateService  } from "@/api/service/persistent-state/port/persistent-state.port.js";
+import {  type AgentRegistryService  } from "@/api/service/agent/port/agent-registry.port.js";
 import {  SqliteSessionRunStateRepository  } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 import {  createFailureInjector  } from "../helpers/failure-injection.js";
 import {  ForkCopySeeder  } from "@/internal/domain/manager/chat/fork-copy-seeder.manager.js";
@@ -589,7 +591,7 @@ async function seedFullProject(ctx: ReturnType<typeof getNovelMasterTestContext>
     await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
     unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
     await ctx.sessionKkv.set(session.id, "test", "k", "v");
-    await createSessionRunStateService({ conn: ctx.conn }).upsert(runState(session.id, project.id, "settled"));
+    await freshCore(ctx.conn).get("sessionRunState").upsert(runState(session.id, project.id, "settled"));
     await new SqliteSkillRegisterRepository(ctx.conn).setEnabled(`project:${project.id}`, "some-skill", false);
     // 规则行以 dir_path / path（绝对路径）为主键——目录规则落在两级 workplace 根上。
     await ctx.conn.execute("INSERT INTO workplace_dir_rule (dir_path) VALUES (?), (?)", [projectWorkplaceRoot(project.id), sessionWorkplaceRoot(project.id, session.id)]);
@@ -657,7 +659,7 @@ describe("project soft delete", () => {
     it("T-C1: 有会话 starting/running 时返回 PROJECT_BUSY，项目与运行状态都不变", async () => {
         const ctx = getNovelMasterTestContext();
         const { project, session } = await seedFullProject(ctx, testIsolationSuffix());
-        const runStates = createSessionRunStateService({ conn: ctx.conn });
+        const runStates = freshCore(ctx.conn).get("sessionRunState");
         await runStates.upsert(runState(session.id, project.id, "running"));
 
         const busy = unwrapErr(await ctx.projects.delete([project.id]));
@@ -738,13 +740,11 @@ function interruptAtTransaction(conn: TdbcConnection, transactionNo: number): Td
  * 产物链，只有测试里经 src 直构的 service 会踩；resumeCopies 的批量插入必须同产物。
  */
 function distSessions(conn: TdbcConnection): SessionService {
-    return ChatServiceFactory.createBundle({
-        conn,
-        sessionDeps: {
-            state: { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) },
-            agentRegistry: { listAgentIds: async () => [] },
-        },
-    }).sessions;
+    const core = freshCore(conn);
+    // 原sessionDeps窄桩改条目补登（di 方案 Step 4）：桩 as unknown as 到完整端口类型。
+    core.register("state", { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) } as unknown as PersistentStateService);
+    core.register("agentRegistry", { listAgentIds: async () => [] } as unknown as AgentRegistryService);
+    return core.get("sessions");
 }
 
 describe("session soft delete / async copy", () => {
@@ -756,7 +756,7 @@ describe("session soft delete / async copy", () => {
         await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
         await ctx.sessionKkv.set(session.id, "test", "k", "v");
-        await createSessionRunStateService({ conn: ctx.conn }).upsert(runState(session.id, project.id, "settled"));
+        await freshCore(ctx.conn).get("sessionRunState").upsert(runState(session.id, project.id, "settled"));
         await ctx.conn.execute("INSERT INTO workplace_dir_rule (dir_path) VALUES (?)", [sessionWorkplaceRoot(project.id, session.id)]);
         await ctx.conn.execute("INSERT INTO workplace_file_rule (path) VALUES (?)", [`${sessionWorkplaceRoot(project.id, session.id)}/a.md`]);
         return { project, session };
@@ -800,7 +800,7 @@ describe("session soft delete / async copy", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const child = unwrap(await sessionManagerFor(ctx).createSubSession(session.id, project.id));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("keep")));
-        const runStates = createSessionRunStateService({ conn: ctx.conn });
+        const runStates = freshCore(ctx.conn).get("sessionRunState");
         await runStates.upsert(runState(session.id, project.id, "running"));
 
         const busy = unwrapErr(await ctx.sessions.delete([session.id]));
@@ -832,7 +832,7 @@ describe("session soft delete / async copy", () => {
         const a = unwrap(await ctx.sessions.create(project.id, {title: "A"}));
         const b = unwrap(await ctx.sessions.create(project.id, {title: "B"}));
         const c = unwrap(await ctx.sessions.create(project.id, {title: "C"}));
-        await createSessionRunStateService({ conn: ctx.conn }).upsert(runState(b.id, project.id, "running"));
+        await freshCore(ctx.conn).get("sessionRunState").upsert(runState(b.id, project.id, "running"));
 
         assert.equal(unwrapErr(await ctx.sessions.delete([a.id, b.id, c.id])).key, "SESSION_BUSY");
         for (const session of [a, b, c]) {
@@ -1022,13 +1022,11 @@ describe("session soft delete / async copy", () => {
         // resumeCopies 的事务序：清残留(1) → prepare(2) → 批1(3) → 批2(4)。批 2 注入失败。
         // service 用 dist 产物链装配（嵌套事务降级判定依赖同产物 TdbcError）。
         const wrapper = interruptAtTransaction(ctx.conn, 4);
-        const service = ChatServiceFactory.createBundle({
-            conn: wrapper,
-            sessionDeps: {
-                state: { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) },
-                agentRegistry: { listAgentIds: async () => [] },
-            },
-        }).sessions;
+        const core = freshCore(wrapper);
+        // 原sessionDeps窄桩改条目补登（di 方案 Step 4）：桩 as unknown as 到完整端口类型。
+        core.register("state", { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) } as unknown as PersistentStateService);
+        core.register("agentRegistry", { listAgentIds: async () => [] } as unknown as AgentRegistryService);
+        const service = core.get("sessions");
         assert.equal((await service.resumeCopies()).ok, false, "批 2 失败整体返回 err");
         assert.equal((unwrap(await ctx.sessions.get(copy.id))).copyStatus, "failed", "占位标 failed");
 
@@ -1072,7 +1070,7 @@ describe("session soft delete / async copy", () => {
         // 模拟「复制到一半进程被杀」。不向 resumeCopies 注异常（那会转 failed）。
         const all = outcomeValue(await ctx.messages.listBySession(session.id));
         await ctx.conn.transaction(async (tx) => {
-            const r = ChatServiceFactory.createRepoDeps({ conn: tx });
+            const r = createCheckpointRepoDeps(tx);
             const vfsCopied = await VfsTreeCopy.copyTree({ repo: r.vfs, from: { pathPrefix: sessionWorkplaceRoot(project.id, session.id) }, to: { pathPrefix: sessionWorkplaceRoot(project.id, copy.id) }, contentStore: new SqliteVfsContentStore(tx) });
             assert.equal(vfsCopied.kind, "completed");
             await TdbcTransaction.unwrapOrRollback(await ForkCopySeeder.prepareTarget(tx, { projectId: project.id, sourceSessionId: session.id, targetSessionId: copy.id }));

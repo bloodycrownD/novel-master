@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it, mock } from "node:test";
 import { Maintenance } from "../../src/internal/infra/task-scheduler/maintenance-registry.js";
 import { BlobGcTask } from "../../src/internal/domain/manager/maintenance/blob-gc.manager.js";
-import { SkillsServiceFactory } from "../../src/api/factory/skills/create-skills-service.js";
+import { freshCore } from "../helpers/fresh-core.js";
 import { VfsZipIoManager } from "../../src/internal/domain/manager/vfs/vfs-zip-io.manager.js";
 import { CharacterCardImportManager } from "../../src/internal/domain/manager/vfs/character-card-import.manager.js";
 import { VfsBatchIoManager } from "../../src/internal/domain/manager/vfs/vfs-batch-io.manager.js";
@@ -82,7 +82,7 @@ describe("blob 回收契约（T-GC4）", () => {
     });
 
     it("技能整目录删除链提交后自动安排 blob-gc 与 version-cleanup（prd.md:249）", async () => {
-        const skills = SkillsServiceFactory.create({ conn: db.conn });
+        const skills = freshCore(db.conn).get("skills");
         const name = `gc-probe-${Date.now()}`;
         const written = await skills.writeSkillFile({ domain: "global", name, content: "---\nname: " + name + "\ndescription: probe\n---\n\n# probe\n" });
         assert.ok(written.ok, `writeSkillFile failed: ${written.ok ? "" : (written.error as { detail?: string }).detail}`);

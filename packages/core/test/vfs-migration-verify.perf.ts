@@ -26,7 +26,7 @@ import { TdbcOpen } from "@/internal/infra/tdbc/index.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { NovelMasterBootstrap } from "@/internal/bootstrap/novel-master-bootstrap.js";
-import { MessageCheckpointFactory } from "@/api/factory/message-checkpoint/message-checkpoint-factory.js";
+import { freshCore } from "./helpers/fresh-core.js";
 import { CheckpointPayload } from "@/internal/domain/component/message-checkpoint/checkpoint-payload.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { SKILL_ID_PATTERN } from "@/api/model/skills/skill-name.js";
@@ -817,7 +817,9 @@ async function rollbackProbe(conn: TdbcConnection, b: Baseline, exp: Expectation
     // 注入生产打点探针：reconcile 的 restored/deleted/skipped 与 truncate afterSeq 是
     // 「文件面是否生效」的链内证据，失败时直接给出回滚链的实际行为。
     const probeLog: string[] = [];
-    const rollback = MessageCheckpointFactory.createRollback(conn, { probe: (label, detail) => probeLog.push(`${label} ${JSON.stringify(detail ?? {})}`) });
+    const core = freshCore(conn);
+    core.register("sessionFsOptions", { probe: (label, detail) => probeLog.push(`${label} ${JSON.stringify(detail ?? {})}`) });
+    const rollback = core.get("messageRollback");
     const entryById = new Map(b.entries.map((e) => [e.entryId, e] as const));
     const pointersByAnchor = new Map<string, BasePtr[]>();
     for (const p of b.pointers) {

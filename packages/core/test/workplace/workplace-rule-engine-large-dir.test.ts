@@ -1,7 +1,7 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  WorkplaceServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -30,7 +30,7 @@ describe("workplace rule engine 大目录性能与语义回归", () => {
             await pvfs.write(name, `内容 ${i}`);
         }
 
-        const wt = WorkplaceServiceFactory.create({conn: testCtx.conn, rootPath: root});
+        const wt = freshCore(testCtx.conn).get("workplaceAt")(root);
         await wt.setDirRule({
             dirPath: `${root}/世界书`,
             ruleEnabled: true,
@@ -79,7 +79,7 @@ describe("workplace rule engine 大目录性能与语义回归", () => {
         await pvfs.write(`${root}/d/a.md`, "a");
         await pvfs.write(`${root}/d/b.md`, "b");
 
-        const wt = WorkplaceServiceFactory.create({conn: testCtx.conn, rootPath: root});
+        const wt = freshCore(testCtx.conn).get("workplaceAt")(root);
         // b 显式 show（非 auto）：auto 名次表中无 b，旧实现 index 兜底 0
         await wt.setFileRule({path: `${root}/d/b.md`, inclusionMode: "show"});
 

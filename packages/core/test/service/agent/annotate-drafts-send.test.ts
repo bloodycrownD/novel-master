@@ -19,7 +19,7 @@ import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import {  tCore  } from "../../helpers/core-i18n.js";
 // 构造改道（service-rules §4.2）：agentRegistry / sessionKkv / workplace 收进服务构造期
 // 自建——definition 经真 registry 种子（upsert 覆盖写），conn/state 用共享内存库夹具。
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../../helpers/fresh-core.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -74,7 +74,9 @@ async function makeRuntime(overrides: {
     const ctx = getNovelMasterTestContext();
     // resolve 链的 agent 指针与定义真源在服务构造期自建的 registry / state 里：
     // 指针 "a1"（与旧 mock state 同值）+ upsert 覆盖写（同名文件，幂等）。
-    await AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state}).upsert("a1", sampleDefinition);
+    const core = freshCore(ctx.conn);
+    core.register("state", ctx.state);
+    await core.get("agentRegistry").upsert("a1", sampleDefinition);
     await ctx.state.setCurrentAgentId("a1");
     await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
     return {

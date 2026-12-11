@@ -3,7 +3,7 @@ import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  SessionFsServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -71,8 +71,8 @@ describe("MessageRollbackService A-22 optimistic lock (T-SC11)", () => {
         // 事务开始前持续注入子树写入——多于重试上限，最后一次重试仍冲突并向上抛。
         const messagesBefore = (outcomeValue(await ctx.messages.listBySession(session.id))).length;
         let raceRound = 0;
-        const sessionFs = SessionFsServiceFactory.create({
-            conn: wrapConnWithRaceWrite(
+        const sessionFs = freshCore(
+            wrapConnWithRaceWrite(
                 ctx.conn,
                 () => {
                     raceRound += 1;
@@ -81,7 +81,7 @@ describe("MessageRollbackService A-22 optimistic lock (T-SC11)", () => {
                 // 比重试上限多，确保最后一次重试仍然冲突 → 向上抛 ROLLBACK_CONFLICT。
                 10,
             ),
-        });
+        ).get("sessionFs");
 
         const rejected = unwrapErr(await sessionFs.rollbackFilesToMessage(session.id, project.id, user1.id));
         assert.equal(
@@ -123,8 +123,8 @@ describe("MessageRollbackService A-22 optimistic lock (T-SC11)", () => {
         // 只注入 1 次：第一次事务冲突 → 重试；第二次重试时子树 MAX(version) 快照
         // 与事务内重读一致 → 提交成功。
         let raceRound = 0;
-        const sessionFs = SessionFsServiceFactory.create({
-            conn: wrapConnWithRaceWrite(
+        const sessionFs = freshCore(
+            wrapConnWithRaceWrite(
                 ctx.conn,
                 () => {
                     raceRound += 1;
@@ -132,7 +132,7 @@ describe("MessageRollbackService A-22 optimistic lock (T-SC11)", () => {
                 },
                 1,
             ),
-        });
+        ).get("sessionFs");
 
         unwrap(await sessionFs.rollbackFilesToMessage(session.id, project.id, user1.id));
 

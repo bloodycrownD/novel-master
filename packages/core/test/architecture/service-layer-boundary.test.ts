@@ -4,10 +4,10 @@
  * 四条规则：
  * ① api/service 不同域互引禁止——**绝对规则**（阶段二的 10 条存量账已随 T1/T2/T3/T5 清偿，
  *    目标态「api/service 各域之间零互相引用」不再设账本，账外即红）；
- * ② internal 全树与 api/factory 装配树禁引 api/service、api/factory 声明面——装配边按
- *    ASSEMBLY_FACES_ALLOWED 逐条登记（api/factory→api/service 账本 + internal/bootstrap
- *    仅有的 2 条→api/factory 启动装配边；账外即红、账内条目失效也红）；api/factory
- *    组织内互引与 domain 四层、infra 无例外（绝对禁止）——阶段一的绝对规则（缺口 D 处置）保持不变；
+ * ② internal 全树与 api/registry 装配树禁引 api/service、api/factory、api/registry 声明面——装配边按
+ *    ASSEMBLY_FACES_ALLOWED 逐条登记（api/registry→api/service 账本；账外即红、账内条目失效也红）；
+ *    api/registry 组织内互引与 domain 四层、infra 无例外（绝对禁止）——阶段一的绝对规则（缺口 D 处置）保持不变
+ *    （di 方案：工厂层 api/factory 换登记表 api/registry，扫描树与账本同批换，api/factory 声明面在目录删除前保留）；
  * ③ 仓储（internal/domain/repo/**）禁引管理器/服务；
  * ④ 服务实现不得调用另一服务——「另一服务」按服务形态声明判定（api/service/<域>/port/ 下 *.port.ts 的
  *    接口、impl/*.service.ts 的类，与结构②③的布局同口径），检测走 TypeScript 编译器类型解析：
@@ -21,7 +21,7 @@
  *
  * 覆盖边界：接口本体住 model 是接口归位节点的设计内落位——model 落点服务形态接口，以及
  * manager→model / repo→model 的类型 import，方向合法、不归本守卫管（②只判字面引 api/service、
- * api/factory，③只判仓储引管理器/服务）；字面新增的违规不受此影响——②账外即红、③账外即红。
+ * api/factory、api/registry，③只判仓储引管理器/服务）；字面新增的违规不受此影响——②账外即红、③账外即红。
  *
  * 夹具用例往临时目录写源码跑同一套收集器，证明守卫有牙；④ 的夹具用迷你编译程序
  * （noLib：夹具只用本地声明的类型，不依赖 lib.d.ts）。
@@ -78,138 +78,85 @@ function relPosix(rootDir: string, file: string): string {
 const API_FACE_FORBIDDEN_SOURCES = ["internal/"];
 
 function isApiFaceTarget(targetRel: string): boolean {
-    return targetRel.startsWith("api/service/") || targetRel.startsWith("api/factory/");
+    return targetRel.startsWith("api/service/") || targetRel.startsWith("api/factory/") || targetRel.startsWith("api/registry/");
 }
 
 /**
  * ② 的白名单：装配面对 api 声明面的引用，逐条登记（键与违规键同构 `<文件> -> <说明符>`）。
- * bootstrap 整改（factory 搬 api/factory）后分两段记账：
- * - api/factory 树对 api/service 的装配边（原 internal/bootstrap 白名单随文件搬移平移，
- *   装配面对服务声明的引用逐条可追溯，账外即红、条目失效也红）；api/factory 内部互引是
- *   同一棵装配树的组织引用，不记账、直接放行；
- * - internal/bootstrap 只剩启动/装配加载，保留 1 条对 api/factory 装配符号的引用
- *   （偏好管理器装配件 create-persistent-preferences-manager 取 kkv 工厂；
- *   seed-builtin-skills 已改直构 SkillsManager，不再经技能工厂）。
- * manager/repo/component/model/infra 对 api/service、api/factory 的引用不在此列——
- * 没有例外（manager 引 api/factory 账外即红，夹具牙口不变）。
+ * di 方案（工厂层换登记表）后重登一段：
+ * - api/registry 树对 api/service 的装配边（行体逐条构造服务实现类；账外即红、账内条目失效也红）；
+ *   api/registry 组织内互引是同一棵装配树的组织引用，不记账、直接放行；
+ * - 原 internal/bootstrap → api/factory 启动装配边（偏好管理器装配件
+ *   create-persistent-preferences-manager 取 kkv 工厂）随装配件改直接构造消失
+ *   （di 方案拍板⑥：转发件删除，不登记新账）。
+ * manager/repo/component/model/infra 对 api/service、api/factory、api/registry 的引用不在此列——
+ * 没有例外（manager 引装配层账外即红，夹具牙口不变）。
  */
 const ASSEMBLY_FACES_ALLOWED = new Set([
-    // —— api/factory → api/service（装配边，随 bootstrap 搬移平移）——
-    // agent 工厂：装配 agent 注册表管理器（裁定五下沉：结构满足端口，应用侧类型不变，
-    // 白名单里的 impl 引用随门面消失删除）与 tokenizer/压缩的 retained 服务单例。
-    "api/factory/agent/agent-service-factory.ts -> @/api/service/agent/port/agent-registry.port.js",
-    "api/factory/agent/agent-service-factory.ts -> @/api/service/agent/impl/run-agent-turn.service.js",
-    "api/factory/agent/agent-service-factory.ts -> @/api/service/agent/port/agent-turn.port.js",
-    // tokenizer 工厂：增量计数器构造面（internal 构造体不记账）+ 用量读口服务单例（§4-90/91 装配边）。
-    "api/factory/tokenizer/create-prompt-usage-service.ts -> @/api/service/tokenizer/impl/default-prompt-usage.service.js",
-    "api/factory/tokenizer/create-prompt-usage-service.ts -> @/api/service/tokenizer/port/prompt-usage.port.js",
-    "api/factory/agent/agent-service-factory.ts -> @/api/service/tokenizer/impl/last-prompt-usage.service.js",
-    // chat 工厂：装配保留服务（project/usage-stats/transcript-effects/user-vfs-turn）与
-    // message 门面（transcript/user-vfs-turn 链），chat port 类型；sessions/messages 直接
-    // 产出管理器实例（不走 api/service）。
-    "api/factory/chat/chat-service-factory.ts -> @/api/service/chat/impl/project.service.js",
-    "api/factory/chat/chat-service-factory.ts -> @/api/service/chat/impl/message.service.js",
-    "api/factory/chat/chat-service-factory.ts -> @/api/service/chat/impl/usage-stats.service.js",
-    "api/factory/chat/chat-service-factory.ts -> @/api/service/chat/impl/message-transcript-effects.service.js",
-    "api/factory/chat/chat-service-factory.ts -> @/api/service/chat/impl/user-vfs-turn.service.js",
-    "api/factory/chat/chat-service-factory.ts -> @/api/service/chat/port/message.port.js",
-    "api/factory/chat/chat-service-factory.ts -> @/api/service/chat/port/project.port.js",
-    "api/factory/chat/chat-service-factory.ts -> @/api/service/chat/port/usage-stats.port.js",
-    "api/factory/chat/chat-service-factory.ts -> @/api/service/chat/port/message-transcript-effects.port.js",
-    "api/factory/chat/chat-service-factory.ts -> @/api/service/chat/port/user-vfs-turn.port.js",
-    // 压缩条件工厂：ProviderModelService 端口类型 + token 用量写口单例；R21/裁决 F 后
-    // 另装配 compaction 两服务（DefaultCompactionConditionsService 内组 evaluator、
-    // DefaultCompactionRunServiceImpl 持 manual manager）与两端口的类型边。
-    "api/factory/compaction-conditions/compaction-factory.ts -> @/api/service/provider/port/provider-model.port.js",
-    "api/factory/compaction-conditions/compaction-factory.ts -> @/api/service/compaction-conditions/impl/compaction-conditions.service.js",
-    "api/factory/compaction-conditions/compaction-factory.ts -> @/api/service/compaction-conditions/impl/run-compaction.service.js",
-    "api/factory/compaction-conditions/compaction-factory.ts -> @/api/service/compaction-conditions/port/conditions.service.port.js",
-    "api/factory/compaction-conditions/compaction-factory.ts -> @/api/service/compaction-conditions/port/compaction-run.port.js",
-    // kkv 工厂：装配保留服务 DefaultKkvService。
-    "api/factory/kkv/create-kkv-service.ts -> @/api/service/kkv/impl/kkv.service.js",
-    // 偏好工厂：门面（应用消费）+ 端口类型；管理器经 internal/bootstrap/create-persistent-preferences-manager 装配件产出。
-    "api/factory/persistent-preferences/create-persistent-preferences.ts -> @/api/service/persistent-preferences/impl/persistent-preferences.service.js",
-    "api/factory/persistent-preferences/create-persistent-preferences.ts -> @/api/service/persistent-preferences/port/persistent-preferences.port.js",
-    // provider 工厂：装配 provider 管理器（裁定五下沉：impl 引用随门面消失删除，
-    // 白名单余 provider-model 门面与端口类型）。
-    "api/factory/provider/provider-service-factory.ts -> @/api/service/provider/impl/provider-model.service.js",
-    "api/factory/provider/provider-service-factory.ts -> @/api/service/provider/port/provider.port.js",
-    "api/factory/provider/provider-service-factory.ts -> @/api/service/provider/port/provider-model.port.js",
-    // session-fs 工厂：装配保留服务（回滚已降管理器，工厂只传 deps）。
-    "api/factory/session-fs/create-session-fs-service.ts -> @/api/service/session-fs/impl/session-fs.service.js",
-    "api/factory/session-fs/create-session-fs-service.ts -> @/api/service/session-fs/port/session-fs.port.js",
-    // session-run-state 工厂：端口类型（实现是仓储形态，见裁定三）。
-    "api/factory/session-run-state/create-session-run-state-service.ts -> @/api/service/session-run-state/port/session-run-state.port.js",
-    // skills 工厂：门面（应用消费）+ 端口类型；管理器经同文件 createManager 产出（bootstrap 直调共用）。
-    "api/factory/skills/create-skills-service.ts -> @/api/service/skills/impl/skills.service.js",
-    "api/factory/skills/create-skills-service.ts -> @/api/service/skills/port/skill.port.js",
-    // smart-sort-rule 工厂：装配保留服务与端口类型。
-    "api/factory/smart-sort-rule/create-smart-sort-rule.service.ts -> @/api/service/smart-sort-rule/impl/smart-sort-rule.service.js",
-    "api/factory/smart-sort-rule/create-smart-sort-rule.service.ts -> @/api/service/smart-sort-rule/port/smart-sort-rule.port.js",
-    // workplace 工厂：直接产出管理器实例（消费面声明在 model 层全量接口上），无 api/service 引用——
-    // 本条占位注释说明其缺席是设计内；工厂若未来引 api/service 须在此登记。
-    // vfs 域段转出件（layer-exports）：统一 IO 实例本体住 service/vfs/impl，
-    // factory/vfs 转出它是装配出口（归位 §4-92 VfsRuntimeFactory 落位后同边）。
-    "api/factory/vfs/vfs-runtime-factory.ts -> @/api/service/vfs/impl/vfs-io.service.js",
-    // 服务组装（service-composition C7）：chat 工厂对会话/消息运行时切片的端口类型引用
-    // （bundle 的 sessions 读口收窄为 SessionRuntimeService）；provider 工厂对模型请求
-    // 端口类型引用（实现类引用清零裁决 4：字段类型标注由 DefaultModelRequestService 换
-    // ModelRequestService）。两条都是装配面 → api 声明面的端口类型边，按本账本口径逐条登记。
-    "api/factory/chat/chat-service-factory.ts -> @/api/service/chat/port/runtime-slice.port.js",
-    "api/factory/provider/provider-service-factory.ts -> @/api/service/provider/port/model-request.port.js",
-    // —— service-rules（2026-12-10）§七：零件收回与工厂重塑改边集，新装配边逐条登记 ——
-    // agent 工厂：runner 与流登记表端口化（§四 4.1 / §5.4 工厂只返回端口面，
-    // 实现宿主 DefaultAgentRunner / createAgentStreamRegistry 是 manager/agent 管理器）。
-    "api/factory/agent/agent-service-factory.ts -> @/api/service/agent/port/agent-stream-registry.port.js",
-    "api/factory/agent/agent-service-factory.ts -> @/api/service/agent/port/agent-runner.port.js",
-    // chat 工厂：sessions/messages 运行时切片门面实例（§5.2，值换门面类、类型仍是
-    // SessionRuntimeService / MessageRuntimeService 接口）。
-    "api/factory/chat/chat-service-factory.ts -> @/api/service/chat/impl/session-runtime.service.js",
-    "api/factory/chat/chat-service-factory.ts -> @/api/service/chat/impl/message-runtime.service.js",
-    // mcp 组合工厂（§4.2 createMcpRuntime：三工厂收进组合工厂内部装配，返回接缝接口）。
-    "api/factory/mcp/create-mcp-runtime.ts -> @/api/service/mcp/impl/mcp-config.service.js",
-    "api/factory/mcp/create-mcp-runtime.ts -> @/api/service/mcp/port/mcp-config.port.js",
-    // message-checkpoint 工厂：message-checkpoint 端口类型 + 装配 session-fs 端口类型。
-    "api/factory/message-checkpoint/message-checkpoint-factory.ts -> @/api/service/message-checkpoint/port/message-checkpoint.port.js",
-    "api/factory/message-checkpoint/message-checkpoint-factory.ts -> @/api/service/session-fs/port/session-fs.port.js",
-    // persistent-state 工厂（§四 PersistentState：伪服务出口转真，工厂返回接口）。
-    "api/factory/persistent-state/create-persistent-state.ts -> @/api/service/persistent-state/impl/persistent-state.service.js",
-    "api/factory/persistent-state/create-persistent-state.ts -> @/api/service/persistent-state/port/persistent-state.port.js",
-    // provider 工厂：服务商装配门面（裁决⑥逐方法转调门面类）+ 重试策略端口类型。
-    "api/factory/provider/provider-service-factory.ts -> @/api/service/provider/impl/default-provider.service.js",
-    "api/factory/provider/provider-service-factory.ts -> @/api/service/provider/port/model-retry-policy.port.js",
-    // search 工厂（§四 SearchConfigStore 收回：新 SearchConfigService 类持 store）。
-    "api/factory/search/search-config-factory.ts -> @/api/service/search/impl/search-config.service.js",
-    "api/factory/search/search-config-factory.ts -> @/api/service/search/port/search-config.port.js",
-    // session-run-state 工厂：升真服务（§四，实现不再只是仓储形态）。
-    "api/factory/session-run-state/create-session-run-state-service.ts -> @/api/service/session-run-state/impl/session-run-state.service.js",
-    // vfs 工厂：装配出口对 vfs-io 端口类型的类型边（与既有 impl 边同源）。
-    "api/factory/vfs/vfs-runtime-factory.ts -> @/api/service/vfs/port/vfs-io.port.js",
-    // workplace 工厂：产出逐方法转调的服务实例（R4 扩成员后不再直出管理器）。
-    "api/factory/workplace/create-workplace-service.ts -> @/api/service/workplace/impl/workplace.service.js",
-    // prompt 编排装配出口（§二 R6/R7 下沉 + R15 读口的工厂侧挂载槽）：mount-prompt-orchestration
-    // 装配 PromptService 门面（mountOrchestration 编排挂载），宿主切片的 4 条都是端口类型边。
-    "api/factory/tokenizer/mount-prompt-orchestration.ts -> @/api/service/prompt/impl/prompt.service.js",
-    "api/factory/tokenizer/mount-prompt-orchestration.ts -> @/api/service/persistent-state/port/persistent-state.port.js",
-    "api/factory/tokenizer/mount-prompt-orchestration.ts -> @/api/service/agent/port/agent-registry.port.js",
-    "api/factory/tokenizer/mount-prompt-orchestration.ts -> @/api/service/chat/port/runtime-slice.port.js",
-    "api/factory/tokenizer/mount-prompt-orchestration.ts -> @/api/service/provider/port/provider-model.port.js",
-    // —— internal/bootstrap → api/factory（启动/装配线保留的边）——
-    // 偏好管理器装配件（原 api/factory/persistent-preferences 同文件入口，归位
-    // internal/bootstrap）：构造 PersistentPreferencesManager 仍取 kkv 工厂；
-    // novel-master-bootstrap 改经装配件取偏好，对偏好工厂的直接边随迁消失。
-    // seed-builtin-skills 的技能工厂边已消失（改直构 SkillsManager，service-rules §4.2）。
-    "internal/bootstrap/create-persistent-preferences-manager.ts -> @/api/factory/kkv/create-kkv-service.js",
+    // —— api/registry → api/service（装配边，di 方案 core-rows 行表）——
+    // 每行一条 core-rows.ts 行体对服务实现类的真实 import。
+    "api/registry/core-rows.ts -> @/api/service/agent/impl/run-agent-turn.service.js",
+    "api/registry/core-rows.ts -> @/api/service/chat/impl/message-runtime.service.js",
+    "api/registry/core-rows.ts -> @/api/service/chat/impl/message-transcript-effects.service.js",
+    "api/registry/core-rows.ts -> @/api/service/chat/impl/message.service.js",
+    "api/registry/core-rows.ts -> @/api/service/chat/impl/project.service.js",
+    "api/registry/core-rows.ts -> @/api/service/chat/impl/session-runtime.service.js",
+    "api/registry/core-rows.ts -> @/api/service/chat/impl/usage-stats.service.js",
+    "api/registry/core-rows.ts -> @/api/service/chat/impl/user-vfs-turn.service.js",
+    "api/registry/core-rows.ts -> @/api/service/compaction-conditions/impl/compaction-conditions.service.js",
+    "api/registry/core-rows.ts -> @/api/service/compaction-conditions/impl/run-compaction.service.js",
+    "api/registry/core-rows.ts -> @/api/service/kkv/impl/kkv.service.js",
+    "api/registry/core-rows.ts -> @/api/service/mcp/impl/mcp-config.service.js",
+    "api/registry/core-rows.ts -> @/api/service/persistent-preferences/impl/persistent-preferences.service.js",
+    "api/registry/core-rows.ts -> @/api/service/persistent-state/impl/persistent-state.service.js",
+    "api/registry/core-rows.ts -> @/api/service/prompt/impl/prompt.service.js",
+    "api/registry/core-rows.ts -> @/api/service/provider/impl/default-provider.service.js",
+    "api/registry/core-rows.ts -> @/api/service/provider/impl/provider-model.service.js",
+    "api/registry/core-rows.ts -> @/api/service/search/impl/search-config.service.js",
+    "api/registry/core-rows.ts -> @/api/service/session-fs/impl/session-fs.service.js",
+    "api/registry/core-rows.ts -> @/api/service/session-run-state/impl/session-run-state.service.js",
+    "api/registry/core-rows.ts -> @/api/service/skills/impl/skills.service.js",
+    "api/registry/core-rows.ts -> @/api/service/smart-sort-rule/impl/smart-sort-rule.service.js",
+    "api/registry/core-rows.ts -> @/api/service/tokenizer/impl/default-prompt-usage.service.js",
+    "api/registry/core-rows.ts -> @/api/service/vfs/impl/vfs-io.service.js",
+    "api/registry/core-rows.ts -> @/api/service/workplace/impl/workplace.service.js",
+    // —— api/registry → api/service（CoreRows 行类型的端口/实现类型边，di 方案 core-set.port.ts）——
+    // 每行一条 core-set.port.ts 对服务端口（impl 仅 workplace 一条）的真实 import。
+    "api/registry/core-set.port.ts -> @/api/service/agent/port/agent-registry.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/agent/port/agent-stream-registry.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/agent/port/agent-turn.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/chat/port/message-transcript-effects.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/chat/port/project.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/chat/port/runtime-slice.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/chat/port/usage-stats.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/chat/port/user-vfs-turn.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/compaction-conditions/port/compaction-run.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/compaction-conditions/port/conditions.service.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/message-checkpoint/port/message-checkpoint.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/persistent-preferences/port/persistent-preferences.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/persistent-state/port/persistent-state.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/provider/port/model-request.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/provider/port/model-retry-policy.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/provider/port/provider-model.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/provider/port/provider.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/search/port/search-config.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/session-fs/port/session-fs.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/session-run-state/port/session-run-state.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/skills/port/skill.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/smart-sort-rule/port/smart-sort-rule.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/tokenizer/port/prompt-usage.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/vfs/port/vfs-io.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/workplace/impl/workplace.service.js",
 ]);
 
-/** ② 的边收集：internal 全树与 api/factory 装配树扫 api/service、api/factory 引用；
- * 装配账本（factory→service、bootstrap→factory）放行并单独回报（供失效核对），
- * api/factory 组织内互引不记账直接放行。 */
+/** ② 的边收集：internal 全树与 api/registry 装配树扫 api/service、api/factory、api/registry 引用；
+ * 装配账本（registry→service）放行并单独回报（供失效核对），
+ * api/registry 组织内互引不记账直接放行。 */
 function collectApiFaceEdges(rootDir: string, allowed: Set<string> = ASSEMBLY_FACES_ALLOWED): { violations: Violation[]; whitelisted: { key: string; line: number }[]; dangling: number } {
     const violations: Violation[] = [];
     const whitelisted: { key: string; line: number }[] = [];
     let dangling = 0;
-    const files = [...walkTsFiles(join(rootDir, "internal")), ...walkTsFiles(join(rootDir, "api/factory"))];
+    const files = [...walkTsFiles(join(rootDir, "internal")), ...walkTsFiles(join(rootDir, "api/registry"))];
     for (const file of files) {
         const rel = relPosix(rootDir, file);
         for (const { spec, line } of importSpecs(readFileSync(file, "utf8"))) {
@@ -222,8 +169,8 @@ function collectApiFaceEdges(rootDir: string, allowed: Set<string> = ASSEMBLY_FA
             const targetRel = relPosix(rootDir, target);
             if (!isApiFaceTarget(targetRel)) continue;
             const key = `${rel} -> ${spec}`;
-            if (rel.startsWith("api/factory/") && targetRel.startsWith("api/factory/")) continue;
-            if ((rel.startsWith("api/factory/") || rel.startsWith("internal/bootstrap/")) && allowed.has(key)) {
+            if (rel.startsWith("api/registry/") && targetRel.startsWith("api/registry/")) continue;
+            if ((rel.startsWith("api/registry/") || rel.startsWith("internal/bootstrap/")) && allowed.has(key)) {
                 whitelisted.push({ key, line });
             } else {
                 violations.push({ key, rule: `R1②: ${rel.split("/").slice(0, 2).join("/")} → api 声明面`, line });
@@ -431,17 +378,17 @@ describe("服务层边界守卫（服务降级阶段二目标态）", () => {
         assert.equal(
             violations.length,
             0,
-            `api/service 出现跨域互引（目标态零互引，悬空 import ${dangling} 条未判）：\n${report}\n——类型落 model / 经管理器编排；装配类引用归 api/factory（见②白名单）`,
+            `api/service 出现跨域互引（目标态零互引，悬空 import ${dangling} 条未判）：\n${report}\n——类型落 model / 经管理器编排；装配类引用归 api/registry（见②白名单）`,
         );
     });
 
-    it("②：internal 全树与 api/factory 对 api/service、api/factory 声明面的账外引用为零——装配边按账本逐条放行（账外即红、账内失效也红）", () => {
+    it("②：internal 全树与 api/registry 对 api/service、api/factory、api/registry 声明面的账外引用为零——装配边按账本逐条放行（账外即红、账内失效也红）", () => {
         const { violations, whitelisted, dangling } = collectApiFaceEdges(SRC_ROOT);
         const report = violations.map((v) => `${v.key}（line ${v.line}，${v.rule}）`).join("\n");
         assert.equal(
             violations.length,
             0,
-            `internal 与 api/factory 出现对 api/service、api/factory 的账外引用（悬空 import ${dangling} 条未判）：\n${report}\n——domain/infra 绝对禁止；装配引用在 ASSEMBLY_FACES_ALLOWED 逐条登记`,
+            `internal 与 api/registry 出现对 api/service、api/factory、api/registry 的账外引用（悬空 import ${dangling} 条未判）：\n${report}\n——domain/infra 绝对禁止；装配引用在 ASSEMBLY_FACES_ALLOWED 逐条登记`,
         );
         const actualWhitelisted = new Set(whitelisted.map((w) => w.key));
         const stale = [...ASSEMBLY_FACES_ALLOWED].filter((k) => !actualWhitelisted.has(k));
@@ -506,25 +453,25 @@ describe("守卫有牙（夹具）", () => {
         assert.deepEqual(keys, ["api/service/alpha/impl/alpha.service.ts -> @/api/service/beta/port.js"]);
     });
 
-    it("②：internal 全树引 api/service、api/factory 被报出；api/factory→api/service 账本边与 internal/bootstrap→api/factory 登记边放行、组织内互引放行，账本外引用与 manager 的 api/factory 引用都抓出", () => {
+    it("②：internal 全树引 api/service、api/registry 被报出；api/registry→api/service 账本边与 internal/bootstrap→api/registry 登记边放行、组织内互引放行，账本外引用与 manager 的 api/registry 引用都抓出", () => {
         const fixtureAllowed = new Set([
-            "api/factory/ta/a.factory.ts -> @/api/service/foo/allowed.js",
-            "internal/bootstrap/tg/boot.ts -> @/api/factory/ta/a.factory.js",
+            "api/registry/ta/a.registry.ts -> @/api/service/foo/allowed.js",
+            "internal/bootstrap/tg/boot.ts -> @/api/registry/ta/a.registry.js",
         ]);
         const { violations, whitelisted } = collectApiFaceEdges(
             fixtureRoot({
-                "api/factory/ta/a.factory.ts": `import { A } from "@/api/service/foo/allowed.js";\nimport { S } from "@/api/service/foo/s.js";\nimport { G } from "@/api/factory/tb/b.factory.js";\nimport { M } from "@/internal/domain/model/x/y.js";`,
-                "api/factory/tb/b.factory.ts": "export const G = 1;",
-                "internal/bootstrap/tg/boot.ts": `import { G } from "@/api/factory/ta/a.factory.js";\nimport { X } from "@/api/factory/tb/extra.factory.js";`,
-                "api/factory/tb/extra.factory.ts": "export const X = 1;",
-                "internal/domain/manager/tb/b.manager.ts": `import { S } from "@/api/service/foo/s.js";\nimport { F } from "@/api/factory/index.js";`,
+                "api/registry/ta/a.registry.ts": `import { A } from "@/api/service/foo/allowed.js";\nimport { S } from "@/api/service/foo/s.js";\nimport { G } from "@/api/registry/tb/b.registry.js";\nimport { M } from "@/internal/domain/model/x/y.js";`,
+                "api/registry/tb/b.registry.ts": "export const G = 1;",
+                "internal/bootstrap/tg/boot.ts": `import { G } from "@/api/registry/ta/a.registry.js";\nimport { X } from "@/api/registry/tb/extra.registry.js";`,
+                "api/registry/tb/extra.registry.ts": "export const X = 1;",
+                "internal/domain/manager/tb/b.manager.ts": `import { S } from "@/api/service/foo/s.js";\nimport { F } from "@/api/registry/index.js";`,
                 "internal/domain/repo/tc/c.repository.ts": `import { S } from "@/api/service/foo/s.js";`,
                 "internal/domain/component/td/d.ts": `import { S } from "@/api/service/foo/s.js";`,
                 "internal/domain/model/te/e.ts": `import { S } from "@/api/service/foo/s.js";`,
                 "internal/infra/tf/f.ts": `import { S } from "@/api/service/foo/s.js";`,
                 "api/service/foo/allowed.ts": "export const A = 1;",
                 "api/service/foo/s.ts": "export const S = 1;",
-                "api/factory/index.ts": "export const F = 1;",
+                "api/registry/index.ts": "export const F = 1;",
                 "internal/domain/model/x/y.ts": "export const M = 1;",
             }),
             fixtureAllowed,
@@ -532,24 +479,24 @@ describe("守卫有牙（夹具）", () => {
         assert.deepEqual(
             whitelisted.map((w) => w.key).sort(),
             [
-                "api/factory/ta/a.factory.ts -> @/api/service/foo/allowed.js",
-                "internal/bootstrap/tg/boot.ts -> @/api/factory/ta/a.factory.js",
+                "api/registry/ta/a.registry.ts -> @/api/service/foo/allowed.js",
+                "internal/bootstrap/tg/boot.ts -> @/api/registry/ta/a.registry.js",
             ],
             "白名单内的装配边放行并回报",
         );
         assert.deepEqual(
             violations.map((v) => v.key).sort(),
             [
-                "api/factory/ta/a.factory.ts -> @/api/service/foo/s.js",
-                "internal/bootstrap/tg/boot.ts -> @/api/factory/tb/extra.factory.js",
+                "api/registry/ta/a.registry.ts -> @/api/service/foo/s.js",
+                "internal/bootstrap/tg/boot.ts -> @/api/registry/tb/extra.registry.js",
                 "internal/domain/component/td/d.ts -> @/api/service/foo/s.js",
-                "internal/domain/manager/tb/b.manager.ts -> @/api/factory/index.js",
+                "internal/domain/manager/tb/b.manager.ts -> @/api/registry/index.js",
                 "internal/domain/manager/tb/b.manager.ts -> @/api/service/foo/s.js",
                 "internal/domain/model/te/e.ts -> @/api/service/foo/s.js",
                 "internal/domain/repo/tc/c.repository.ts -> @/api/service/foo/s.js",
                 "internal/infra/tf/f.ts -> @/api/service/foo/s.js",
             ],
-            "账本外的工厂引用与启动加载引用、domain 四层与 infra 的引用（含 api/factory）都要被抓出；api/factory 组织内互引放行",
+            "账本外的装配引用与启动加载引用、domain 四层与 infra 的引用（含 api/registry）都要被抓出；api/registry 组织内互引放行",
         );
     });
 

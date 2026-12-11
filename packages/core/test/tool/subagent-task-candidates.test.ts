@@ -24,7 +24,7 @@ import { describe, it } from "node:test";
 import { type AgentDefinition } from "@novel-master/core/model/agent"
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
 import { createTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import type { AgentTurnDeps } from "../../src/api/service/agent/port/agent-turn.port.js";
 import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import { DefaultVfsService } from "../../src/api/service/vfs/impl/vfs.service.js";
@@ -211,7 +211,9 @@ function realEventBus(): AgentTurnDeps["eventBus"] {
 
 /** 给 test-default-agent 补 model 字段（解析链要求 agent def 或 session config 带 model）。 */
 async function ensureDefaultAgentModel(ctx: ReturnType<typeof getNovelMasterTestContext>): Promise<void> {
-    unwrap(await AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state}).upsert("test-default-agent", { name: "测试默认 Agent", prompts: { persist: [], dynamic: [] }, model: TEST_SAVED_MODEL_ID }));
+    const core = freshCore(ctx.conn);
+    core.register("state", ctx.state);
+    unwrap(await core.get("agentRegistry").upsert("test-default-agent", { name: "测试默认 Agent", prompts: { persist: [], dynamic: [] }, model: TEST_SAVED_MODEL_ID }));
 }
 
 /** 断言某次调用的 tools 里 task 文案含 valid 展示名、不含 invalid 展示名与其文件名。 */
@@ -226,7 +228,7 @@ function assertTaskDescription(tools: readonly LlmToolDefinition[] | undefined, 
 describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", () => {
     it("同层内两个 valid 条目同展示名 → task 报歧义并列候选文件（不静默取第一个）", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         const pid = `proj-task-cand-${testIsolationSuffix()}`;
         const name = `重复-${testIsolationSuffix()}`;
         const fileA = `agent-dup-a-${testIsolationSuffix()}`;
@@ -249,7 +251,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
 
     it("跨层同名被覆盖规则收敛 → task 不报歧义且派发项目层覆盖版", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         const pid = `proj-task-cand-${testIsolationSuffix()}`;
         const name = `覆盖-${testIsolationSuffix()}`;
         unwrap(await registry.upsert(`agent-g-${testIsolationSuffix()}`, subagentDef(name, { description: "全局原版" })));
@@ -263,7 +265,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
 
     it("invalid 文件不进 task 候选（run 期查找排除）", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         const pid = `proj-task-cand-${testIsolationSuffix()}`;
         const ghostName = `幽灵-${testIsolationSuffix()}`;
         const ghostFile = `agent-broken-${testIsolationSuffix()}`;
@@ -290,7 +292,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
         const ghostFile = `agent-broken-${testIsolationSuffix()}`;
         const goodName = `好件-${testIsolationSuffix()}`;
         await writeAgentFile(ctx, `/meta/agents/${ghostFile}.yaml`, brokenYaml(ghostName));
-        unwrap(await AgentServiceFactory.createRegistry({conn: ctx.conn}).upsert(`agent-good-${testIsolationSuffix()}`, subagentDef(goodName)));
+        unwrap(await freshCore(ctx.conn).get("agentRegistry").upsert(`agent-good-${testIsolationSuffix()}`, subagentDef(goodName)));
         await ensureDefaultAgentModel(ctx);
 
         const modelRequests = scriptedToolsModel([textDone("好的")]);
@@ -312,7 +314,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
         const ghostFile = `agent-broken-${testIsolationSuffix()}`;
         const goodName = `好件-${testIsolationSuffix()}`;
         await writeAgentFile(ctx, `/meta/agents/${ghostFile}.yaml`, brokenYaml(ghostName));
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         unwrap(await registry.upsert(`agent-good-${testIsolationSuffix()}`, subagentDef(goodName)));
         unwrap(await registry.upsert("child-worker", subagentDef("child-worker", { model: PROJECT_MODEL_ID })));
         await ensureDefaultAgentModel(ctx);

@@ -13,7 +13,9 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  DefaultAgentRunner  } from "@/internal/domain/manager/agent/agent-runner.manager.js";
+import {  PromptTokenUsage  } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
+import {  LastPromptUsage  } from "@/api/service/tokenizer/impl/last-prompt-usage.service.js";
 import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {  type CreateAgentRunnerDeps  } from "../../src/internal/domain/manager/agent/agent-runner-deps.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
@@ -177,14 +179,16 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         const model = singleTextModel("x");
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
                 toolCtx: mockToolCtx(),
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const controller = new AbortController();
         controller.abort();
@@ -218,14 +222,16 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         const model = singleTextModel("x");
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session: wrappedSession,
                 modelRequests: model,
                 registry,
                 toolCtx: mockToolCtx(),
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const result = unwrap(await runner.run({
             maxSteps: 3,
@@ -248,8 +254,8 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         const model = singleTextModel("x");
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
@@ -262,7 +268,9 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
                     getHideStartDepth: async () => 6,
                 },
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const result = unwrap(await runner.run({
             maxSteps: 3,
@@ -295,14 +303,16 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         };
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
                 toolCtx: mockToolCtx(),
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const result = unwrap(await runner.run({
             maxSteps: 3,
@@ -342,14 +352,16 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         };
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
                 toolCtx: mockToolCtx(),
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const result = unwrap(await runner.run({
             maxSteps: 3,
@@ -380,14 +392,16 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
             },
             call: innerRunner.call.bind(innerRunner),
         } as ToolRunner<BuiltinToolContext>;
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
                 toolCtx: mockToolCtx(),
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
         (runner as { toolRunner: ToolRunner<BuiltinToolContext> }).toolRunner = abortBeforeToolRunner;
 
         const result = unwrap(await runner.run({
@@ -435,8 +449,8 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
             },
             call: innerRunner.call.bind(innerRunner),
         } as ToolRunner<BuiltinToolContext>;
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
@@ -447,7 +461,9 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
                     backfillMissingBaselines: async () => undefined,
                 },
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
         (runner as { toolRunner: ToolRunner<BuiltinToolContext> }).toolRunner = trackingRunner;
 
         const result = unwrap(await runner.run({
@@ -501,8 +517,8 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         // capture 在 abort 后抛 AbortError → 命中 outer catch
         const err = new Error("aborted");
         err.name = "AbortError";
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
@@ -515,7 +531,9 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
                     backfillMissingBaselines: async () => undefined,
                 },
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
         (runner as { toolRunner: ToolRunner<BuiltinToolContext> }).toolRunner = trackingRunner;
 
         const result = unwrap(await runner.run({
@@ -552,8 +570,8 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         };
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
@@ -566,7 +584,9 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
                     backfillMissingBaselines: async () => undefined,
                 },
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         await assert.rejects(
             () =>

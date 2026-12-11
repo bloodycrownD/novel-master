@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  WorkplaceServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  WorkplaceManager  } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -16,7 +16,7 @@ describe("worktree rule engine (integration)", () => {
         await pvfs.write(`${root}/parity/a.md`, "A");
         await pvfs.write(`${root}/parity/b.md`, "B");
 
-        const wt = WorkplaceServiceFactory.create({conn: testCtx.conn, rootPath: root});
+        const wt = freshCore(testCtx.conn).get("workplaceAt")(root);
         await wt.setFileRule({
             path: `${root}/parity/a.md`,
             inclusionMode: "show",

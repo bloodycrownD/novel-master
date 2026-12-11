@@ -23,7 +23,7 @@ import {  SqliteWorkplaceRepository  } from "@/internal/domain/repo/workplace/im
 import type { WorkplaceRepository } from "@/internal/domain/repo/workplace/port/workplace.port.js";
 import type { WorkplaceDirRule } from "@/api/model/workplace/workplace-types.js";
 import {  VfsZipBuild  } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
-import {  MessageCheckpointFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {  openNovelMasterTestConnection, type NovelMasterTestContext  } from "../helpers/novel-master.js";
@@ -270,7 +270,7 @@ describe("CS-05b backfill 事务边界", () => {
 
     it("B3: 无空窗短路路径 —— 段 0/段 1 事务外 ⇒ 事务调用数为 0", async () => {
         const seeded = await seedSession(ctx, conn, "b3short", 2);
-        const checkpoint = MessageCheckpointFactory.create({ conn });
+        const checkpoint = freshCore(conn).get("messageCheckpoint");
 
         // 第一轮：建游标（游标缺失 ⇒ 判定回退全量，会开一条写事务写游标）。
         unwrap(await checkpoint.backfillMissingBaselines(seeded.sessionId, seeded.projectId));
@@ -290,7 +290,7 @@ describe("CS-05b backfill 事务边界", () => {
     });
 
     it("B3: 有空窗补写路径 —— 只有段 2 一条事务，事务内语句数与消息总数 M 无关", async () => {
-        const checkpoint = MessageCheckpointFactory.create({ conn });
+        const checkpoint = freshCore(conn).get("messageCheckpoint");
 
         // 两条会话：gap 都是最后 3 条，但消息总数分别是 4 与 200。
         const small = await seedSession(ctx, conn, "b3m4", 4);
@@ -329,7 +329,7 @@ describe("CS-05b backfill 事务边界", () => {
 
     it("B5: 连跑两轮 backfill —— 第二轮不新增 checkpoint 行（幂等）", async () => {
         const seeded = await seedSession(ctx, conn, "b5", 5);
-        const checkpoint = MessageCheckpointFactory.create({ conn });
+        const checkpoint = freshCore(conn).get("messageCheckpoint");
 
         const countRows = async (): Promise<number> => {
             const rows = await ctx.conn.query<{ n: number }>(

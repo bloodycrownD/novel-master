@@ -4,7 +4,7 @@ import {  describe, it  } from "node:test";
 import {  SerializationDecode  } from "../../../src/api/common/serialization/decode.js";
 import type { ZodType } from "zod";
 import { AgentProjectResolver } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../../helpers/fresh-core.js";
 import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import { AppErrorOps } from "@novel-master/core/common";
@@ -33,7 +33,9 @@ function customDefinition(name: string): AgentDefinition {
 describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
     it("项目智能体已下线：即使 DB 存 custom 配置也忽略，走 session 分支", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
+        const core = freshCore(ctx.conn);
+        core.register("state", ctx.state);
+        const registry = core.get("agentRegistry");
         const globalDef = decode(
             {
                 schemaVersion: 1,
@@ -73,7 +75,9 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
 
     it("custom 缺 definition：项目智能体已下线，resolve 不再读 custom 配置，走 session 分支", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
+        const core = freshCore(ctx.conn);
+        core.register("state", ctx.state);
+        const registry = core.get("agentRegistry");
         await registry.upsert(
             "global-agent",
             decode(
@@ -110,7 +114,9 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
 
     it("T-R2：项目智能体已下线，DB 残留 custom 配置被忽略，session.agentId 正常生效", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
+        const core = freshCore(ctx.conn);
+        core.register("state", ctx.state);
+        const registry = core.get("agentRegistry");
         await registry.upsert(
             "global-agent",
             decode(
@@ -167,7 +173,9 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
 
     it("project follow → session.agentId 取 definition，source: session", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
+        const core = freshCore(ctx.conn);
+        core.register("state", ctx.state);
+        const registry = core.get("agentRegistry");
         await registry.upsert(
             "global-agent",
             decode(
@@ -218,7 +226,9 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
 
     it("session.agentId 在 registry 不存在时抛 AGENT_REFERENCED_NOT_FOUND", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
+        const core = freshCore(ctx.conn);
+        core.register("state", ctx.state);
+        const registry = core.get("agentRegistry");
         await registry.upsert(
             "global-agent",
             decode(
@@ -259,7 +269,9 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
 
     it("T-R3：session.agentId 在 registry 改 definition 后，下次 resolve 拿到新 definition（引用语义）", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
+        const core = freshCore(ctx.conn);
+        core.register("state", ctx.state);
+        const registry = core.get("agentRegistry");
         await registry.upsert(
             "session-agent",
             decode(

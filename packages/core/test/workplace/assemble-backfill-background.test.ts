@@ -27,7 +27,7 @@ import { Hash } from "@/api/common/hash.js";
 import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import { createSessionKkvService } from "../../src/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
-import {  WorkplaceServiceFactory  } from "../../src/api/factory/workplace/create-workplace-service.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  WorkplaceDisplayAssembler  } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -116,7 +116,7 @@ describe("workplace 冷 miss 回填后台化", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await vfs.write(`${root}/cold.md`, "冷态正文ABC");
-        const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
+        const wt = freshCore(ctx.conn).get("workplaceAt")(root);
         await wt.setFileRule({ path: `${root}/cold.md`, inclusionMode: "show" });
 
         try {
@@ -150,7 +150,7 @@ describe("workplace 冷 miss 回填后台化", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await vfs.write(`${root}/fill.md`, "后台回填正文XYZ");
-        const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
+        const wt = freshCore(ctx.conn).get("workplaceAt")(root);
         await wt.setFileRule({ path: `${root}/fill.md`, inclusionMode: "show" });
 
         const out = await assembleDisplay(session.id, { sessionKkv: sk, workplace: wt, vfs, layout: LAYOUT });
@@ -175,7 +175,7 @@ describe("workplace 冷 miss 回填后台化", () => {
         const body = `同内容不回填-${testIsolationSuffix()}`;
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await vfs.write(`${root}/same.md`, body);
-        const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
+        const wt = freshCore(ctx.conn).get("workplaceAt")(root);
         await wt.setFileRule({ path: `${root}/same.md`, inclusionMode: "show" });
         const scope = session.id;
         const deps = { sessionKkv: sk, workplace: wt, vfs, layout: LAYOUT };

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 
-import {  WorkplaceServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  DefaultTemplatePullService  } from "@/internal/domain/manager/template/template-pull.manager.js";
 import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  WorkplaceDisplayAssembler  } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
@@ -44,7 +44,7 @@ async function assembleWorkplace(
             sessionId,
             {
                 sessionKkv: createSessionKkvService(ctx.conn),
-                workplace: WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root}),
+                workplace: freshCore(ctx.conn).get("workplaceAt")(root),
                 vfs: ctx.sessionVfs(projectId, sessionId),
                 layout: { workplace: "<workplace>" },
             }
@@ -60,7 +60,7 @@ async function pinFullRule(
 ): Promise<void> {
     const ctx = getNovelMasterTestContext();
     const root = sessionWorkplaceRoot(projectId, sessionId);
-    const swt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
+    const swt = freshCore(ctx.conn).get("workplaceAt")(root);
     await swt.setDirRule({ dirPath: root, headCount: 2 });
     await swt.setFileRule({ path, inclusionMode: "show" });
 }
@@ -71,7 +71,7 @@ describe("template pull", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const proot = projectWorkplaceRoot(project.id);
         await ctx.projectVfs(project.id).write(`${proot}/a.md`, "A");
-        const pwt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: proot});
+        const pwt = freshCore(ctx.conn).get("workplaceAt")(proot);
         await pwt.setDirRule({
             dirPath: proot,
             headCount: 2,
@@ -83,7 +83,7 @@ describe("template pull", () => {
 
         const session = unwrap(await ctx.sessions.create(project.id));
         const sroot = sessionWorkplaceRoot(project.id, session.id);
-        const swt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: sroot});
+        const swt = freshCore(ctx.conn).get("workplaceAt")(sroot);
         const rows = unwrap(await swt.buildListRows());
         const fileRow = rows.find((r) => r.kind === "file" && r.path === `${sroot}/a.md`);
         assert.ok(fileRow);

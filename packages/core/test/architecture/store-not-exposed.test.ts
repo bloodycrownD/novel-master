@@ -33,7 +33,7 @@ import { describe, it } from "node:test";
 
 const REPO_ROOT = join(import.meta.dirname, "../../../..");
 const SERVICE_ROOT = join(REPO_ROOT, "packages/core/src/api/service");
-const FACTORY_ROOT = join(REPO_ROOT, "packages/core/src/api/factory");
+const REGISTRY_ROOT = join(REPO_ROOT, "packages/core/src/api/registry");
 const CONTRACTS = [join(REPO_ROOT, "apps/desktop/src/main/runtime/desktop-runtime-singleton.ts"), join(REPO_ROOT, "apps/mobile/src/lib/manager/runtime.port.ts")];
 const APP_FACE_ROOTS = [join(REPO_ROOT, "apps/desktop/src"), join(REPO_ROOT, "apps/desktop/shared"), join(REPO_ROOT, "apps/desktop/renderer"), join(REPO_ROOT, "apps/mobile/src")];
 
@@ -266,11 +266,11 @@ describe("存储暴露守卫（G-E：denylist 三扫描面零命中，无豁免�
     });
 
     it("面②：api/factory 不交付存储类型（返回类型 / 转出行 / 交付产物字段）", () => {
-        const offenders = walkTsFiles(FACTORY_ROOT).flatMap((f) => factoryHits(readFileSync(f, "utf8")).map((h) => ({ f, h })));
+        const offenders = walkTsFiles(REGISTRY_ROOT).flatMap((f) => factoryHits(readFileSync(f, "utf8")).map((h) => ({ f, h })));
         assert.deepEqual(
             offenders,
             [],
-            `工厂交付了存储类型（存储与登记表收回核心内部，裁决②；参数位置装配实参与核心内部值构造合法）：\n${offenders.map((o) => formatHits("面②", relPosix(FACTORY_ROOT, o.f), [o.h])).join("\n")}`,
+            `工厂交付了存储类型（存储与登记表收回核心内部，裁决②；参数位置装配实参与核心内部值构造合法）：\n${offenders.map((o) => formatHits("面②", relPosix(REGISTRY_ROOT, o.f), [o.h])).join("\n")}`,
         );
     });
 

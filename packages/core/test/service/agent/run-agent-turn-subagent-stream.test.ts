@@ -20,15 +20,15 @@ import {  describe, it  } from "node:test";
 
 import { type AgentDefinition } from "@novel-master/core/model/agent"
 import { createTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../../helpers/fresh-core.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 
 /** fixture 的可变形态：makeRuntime 构造占位、用例内对 eventBus 等字段二次赋值替换的既有写法（AgentTurnDeps 成员全 readonly）。 */
 type MutableAgentTurnDeps = { -readonly [K in keyof AgentTurnDeps]: AgentTurnDeps[K] };
 import {  type LlmChatResult  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
-import {  createKkvService  } from "@/api/factory/kkv/create-kkv-service.js";
-import {  createPersistentPreferences  } from "@/api/factory/persistent-preferences/create-persistent-preferences.js";
+import {  DefaultPersistentPreferences  } from "@/api/service/persistent-preferences/impl/persistent-preferences.service.js";
+import {  createPersistentPreferencesManager  } from "@/internal/bootstrap/create-persistent-preferences-manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 import {  SqliteSavedModelRepository  } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "@/internal/domain/model/provider/builtin-providers.js";
@@ -219,7 +219,9 @@ function realEventBus(): AgentTurnDeps["eventBus"] {
 async function ensureDefaultAgentModel(
     ctx: ReturnType<typeof getNovelMasterTestContext>,
 ): Promise<void> {
-    const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
+    const core = freshCore(ctx.conn);
+    core.register("state", ctx.state);
+    const registry = core.get("agentRegistry");
     await registry.upsert("test-default-agent", {
         name: "测试默认 Agent",
         prompts: { persist: [], dynamic: [] },
@@ -231,7 +233,9 @@ async function ensureDefaultAgentModel(
 async function seedChildAgent(
     ctx: ReturnType<typeof getNovelMasterTestContext>,
 ): Promise<void> {
-    const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
+    const core = freshCore(ctx.conn);
+    core.register("state", ctx.state);
+    const registry = core.get("agentRegistry");
     await registry.upsert("child-worker", childAgentDef);
 }
 
@@ -314,7 +318,7 @@ describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
 
     it("T-S4：偏好键直写脏值 → 回退 true 且 run 不抛，并记一次标签回退日志", async () => {
         const ctx = getNovelMasterTestContext();
-        const kkv = createKkvService({ conn: ctx.conn });
+        const kkv = freshCore(ctx.conn).get("kkv");
         await kkv.set("nm-preferences", "chat.subagentStream", "not-a-bool");
         // 偏好实例必须与被测服务同源（src）：@novel-master/core/factory 桶经 dist 出，
         // dist AppError 过不了 src 侧 instanceof 判据（AppErrorOps.is），回退分支会误判。
@@ -324,7 +328,7 @@ describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
         LogFactory.setDefaultSink({ write: (record) => records.push(record) });
         try {
             // runTaskTurn 内部已断言 stopReason === completed（run 不抛）
-            const streams = await runTaskTurn(createPersistentPreferences({ conn: ctx.conn }));
+            const streams = await runTaskTurn(new DefaultPersistentPreferences(createPersistentPreferencesManager(ctx.conn)));
             assert.equal(
                 streams[1],
                 true,

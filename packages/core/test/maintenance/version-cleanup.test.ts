@@ -19,12 +19,12 @@ import { createVersionCleanupTask } from "../../src/internal/domain/manager/main
 import { SessionFiles } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT, VfsVersionRetention } from "@/api/model/persistent-preferences/preference-keys.js";
-import { createPersistentPreferences } from "../../src/api/factory/persistent-preferences/create-persistent-preferences.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import { SqliteMessageCheckpointRepository } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 
 /** 与 service/maintenance 装配点同款的保留上限读取口（读偏好 + parse 统一口径）。 */
 const VersionCleanupTask = createVersionCleanupTask(async (conn) => {
-    const rawLimit = await createPersistentPreferences({ conn }).getPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
+    const rawLimit = await freshCore(conn).get("preferences").getPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
     return VfsVersionRetention.parse(rawLimit.ok ? rawLimit.value : undefined);
 });
 
@@ -73,7 +73,7 @@ describe("version-cleanup（T-GC2 保留上限）", () => {
     });
 
     it("改设置生效：上限改小后多收最旧的无引用版本", async () => {
-        const prefs = createPersistentPreferences({ conn: db.conn });
+        const prefs = freshCore(db.conn).get("preferences");
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "5");
         try {
             const rel = "limit-small.md";
@@ -90,7 +90,7 @@ describe("version-cleanup（T-GC2 保留上限）", () => {
     });
 
     it("非法值回落默认 20", async () => {
-        const prefs = createPersistentPreferences({ conn: db.conn });
+        const prefs = freshCore(db.conn).get("preferences");
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "abc");
         try {
             const rel = "limit-invalid.md";
@@ -146,7 +146,7 @@ describe("version-cleanup（T-GC1 引用口径）", () => {
         const moved = await db.vfs.renamePath(wp(rel), wp("renamed-2.md"));
         assert.ok(moved.ok, `renamePath failed: ${moved.ok ? "" : moved.error.detail}`);
         // 人为压低上限并塞满其他无引用版本，逼清理真删东西。
-        const prefs = createPersistentPreferences({ conn: db.conn });
+        const prefs = freshCore(db.conn).get("preferences");
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "1");
         try {
             await writeVersions("noise.md", 30);
@@ -175,7 +175,7 @@ describe("version-cleanup（T-GC1 引用口径）", () => {
         // 无引用版本，只剩被存活锚点引用的一份（回滚按路径恢复仍可达，验收
         // prd.md:227——无脑按路径删全版本会连带仍可回滚到的内容）。
         assert.deepEqual(await versionsOf(wp(rel)), [kept]);
-        const prefs = createPersistentPreferences({ conn: db.conn });
+        const prefs = freshCore(db.conn).get("preferences");
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "1");
         try {
             await writeVersions("noise2.md", 30);

@@ -3,7 +3,9 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  describe, it, mock  } from "node:test";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  DefaultAgentRunner  } from "@/internal/domain/manager/agent/agent-runner.manager.js";
+import {  PromptTokenUsage  } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
+import {  LastPromptUsage  } from "@/api/service/tokenizer/impl/last-prompt-usage.service.js";
 import {  type CreateAgentRunnerDeps  } from "../../src/internal/domain/manager/agent/agent-runner-deps.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
@@ -129,7 +131,7 @@ describe("AgentRunner macro turn snapshot", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner({
+        const runner = new DefaultAgentRunner({
             savedModels: noopSavedModelRepository(),
             sessionKkv: createMemorySessionKkv(),
             eventBus: new SimpleEventBus(),
@@ -138,6 +140,8 @@ describe("AgentRunner macro turn snapshot", () => {
             modelRequests: model,
             registry,
             toolCtx: mockToolCtx(mockVfs()),
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
         } as CreateAgentRunnerDeps);
 
         unwrap(await runner.run({
@@ -214,7 +218,7 @@ describe("AgentRunner macro turn snapshot", () => {
             }),
         };
 
-        const runner = AgentServiceFactory.createRunner({
+        const runner = new DefaultAgentRunner({
             savedModels: noopSavedModelRepository(),
             sessionKkv: createMemorySessionKkv(),
             eventBus: new SimpleEventBus(),
@@ -223,6 +227,8 @@ describe("AgentRunner macro turn snapshot", () => {
             modelRequests: model,
             registry: new ToolRegistry(),
             toolCtx: mockToolCtx(mockVfs()),
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
         } as CreateAgentRunnerDeps);
 
         unwrap(await runner.run({

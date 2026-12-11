@@ -39,6 +39,11 @@ export type { EventSubscription } from "./events.js";
 export { SerializationParseText } from "./serialization/parse-text.js";
 export { SerializationStringifyText } from "./serialization/stringify-text.js";
 
+// —— 登记表引擎段（spec di §总体方案「引擎」）：核心包 CoreServices 与手机端 Services
+// 共用的懒登记表引擎；行表两端各一张，不在此处（引擎不知道任何业务）。
+export { LazyRegistry } from "./registry/lazy-registry.js";
+export type { RegistryAccessor, RegistryRow } from "./registry/registry.port.js";
+
 // —— tokenizer 段（service-rules spec §1.1 裁决③留任：tokenizer 机制件，消费方
 // 为核心内部 + 两个 tokenizer 驱动包，驱动包必须能从公开面取用；定义体平移进
 // 本目录 tokenizer/，对 internal 的边清零）：

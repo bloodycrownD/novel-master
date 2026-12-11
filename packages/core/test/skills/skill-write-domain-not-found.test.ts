@@ -16,7 +16,7 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SkillsServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -28,7 +28,7 @@ function entry(name: string, description: string): string {
 describe("写操作双域语义（writeSkillFile）", () => {
     it("write 落 project 域、技能只在 global 域：在 project 域新建副本，不动 global", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get('skills');
         const suffix = testIsolationSuffix();
         const name = `global-only-w-${suffix}`;
         const project = unwrap(await ctx.projects.create(`P-${suffix}`));
@@ -52,7 +52,7 @@ describe("写操作双域语义（writeSkillFile）", () => {
 
     it("显式传对 domain 时 write 覆盖既有技能成功（防止改坏正向路径）", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get('skills');
         const name = `global-ok-${testIsolationSuffix()}`;
 
         unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry(name, "全局技能") }));

@@ -1,4 +1,5 @@
 import {  unwrap  } from "./helpers/result-unwrap.js";
+import {  freshCore  } from "./helpers/fresh-core.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import * as coreMain from "@novel-master/core";
@@ -99,7 +100,7 @@ describe("T0 package exports (@novel-master/core entry)", () => {
         assert.equal(typeof createKkvService, "function");
 
         const ctx = getNovelMasterTestContext();
-        const kkv = createKkvService({ conn: ctx.conn });
+        const kkv = freshCore(ctx.conn).get("kkv");
         await kkv.set("t0-smoke", "key", "value");
         assert.equal(unwrap(await kkv.get("t0-smoke", "key")), "value");
     });

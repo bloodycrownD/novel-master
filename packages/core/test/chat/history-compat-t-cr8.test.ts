@@ -23,7 +23,7 @@ import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
-import {  WorkplaceServiceFactory  } from "../../src/api/factory/workplace/create-workplace-service.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  RuleSnapshot  } from "../../src/internal/domain/manager/workplace/refresh-rule-snapshot.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -81,7 +81,7 @@ describe("history workplaceChange compat (T-CR8)", () => {
         // 统一路径模型：workplace 服务绑定工作区根绝对路径，规则行与 file_cache 键同坐标系
         const rootPath = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await vfs.write(`${rootPath}/rule.md`, "body");
-        const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: rootPath});
+        const wt = freshCore(ctx.conn).get("workplaceAt")(rootPath);
         await wt.setFileRule({ path: `${rootPath}/rule.md`, inclusionMode: "show" });
         await sk.set(
             session.id,

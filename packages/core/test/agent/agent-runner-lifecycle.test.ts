@@ -3,7 +3,9 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  describe, it  } from "node:test";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  DefaultAgentRunner  } from "@/internal/domain/manager/agent/agent-runner.manager.js";
+import {  PromptTokenUsage  } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
+import {  LastPromptUsage  } from "@/api/service/tokenizer/impl/last-prompt-usage.service.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import {  type CreateAgentRunnerDeps  } from "../../src/internal/domain/manager/agent/agent-runner-deps.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
@@ -68,6 +70,9 @@ function runnerDeps(
     return {
         savedModels: noopSavedModelRepository(),
         ...deps,
+        // createRunner 已删（拍板⑥）：原来缺省经工厂填充的两个用量依赖，此处显式传单例。
+        promptTokenUsage: PromptTokenUsage,
+        lastPromptUsage: LastPromptUsage,
         eventBus: new SimpleEventBus(),
         sessionKkv: createMemorySessionKkv(),
         workplace: () =>
@@ -125,7 +130,7 @@ describe("AgentRunner dynamic 区 once 语义", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
+        const runner = new DefaultAgentRunner(
             runnerDeps({
                 session,
                 modelRequests: model,
@@ -191,7 +196,7 @@ describe("AgentRunner dynamic 区 once 语义", () => {
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
         const makeRunner = (session: InMemoryAgentSession) =>
-            AgentServiceFactory.createRunner(
+            new DefaultAgentRunner(
                 runnerDeps({
                     session,
                     modelRequests: model,
@@ -264,7 +269,7 @@ describe("AgentRunner dynamic 区 once 语义", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
+        const runner = new DefaultAgentRunner(
             runnerDeps({
                 session,
                 modelRequests: model,

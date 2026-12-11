@@ -6,7 +6,9 @@ import {  Result  } from "../../../src/api/common/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  DefaultAgentRunner  } from "@/internal/domain/manager/agent/agent-runner.manager.js";
+import {  PromptTokenUsage  } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
+import {  LastPromptUsage  } from "@/api/service/tokenizer/impl/last-prompt-usage.service.js";
 import {  InMemoryAgentSession  } from "../../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import { SimpleEventBus } from "@novel-master/core/common";
@@ -131,7 +133,7 @@ describe("AgentRunner workplace assemble (retire capture)", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner({
+        const runner = new DefaultAgentRunner({
             session,
             modelRequests: model,
             registry,
@@ -150,6 +152,8 @@ describe("AgentRunner workplace assemble (retire capture)", () => {
                     buildListRows: async () => [],
                     materializePersistBlock,
                 }) as never,
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
         });
 
         unwrap(await runner.run({

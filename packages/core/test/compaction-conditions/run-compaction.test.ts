@@ -18,8 +18,7 @@ import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "@/api/model/chat/text-blocks.js";
 import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {  DefaultCompactionRunService  } from "../../src/api/service/compaction-conditions/impl/run-compaction.service.js";
-import {  CompactionFactory  } from "../../src/api/factory/compaction-conditions/compaction-factory.js";
-import {  createKkvService  } from "../../src/api/factory/kkv/create-kkv-service.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  sessionApiPromptTokenCache  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
 import {  SessionApiPromptTokenEntry  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "@/api/model/session-kkv/session-kkv-domains.js";
@@ -98,8 +97,8 @@ async function assertPromptTokenRowGone(sessionId: string): Promise<void> {
 describe("runCompaction", () => {
     it("T-CC1: v3 文档读取时自动迁移到 v4，hideStartDepth 填 6 并写回 KKV", async () => {
         const ctx = getNovelMasterTestContext();
-        const kkv = createKkvService({ conn: ctx.conn });
-        const store = CompactionFactory.createConditionsStore({ conn: ctx.conn, tokenCounters: {} as never, providerModels: {} as never });
+        const kkv = freshCore(ctx.conn).get("kkv");
+        const store = freshCore(ctx.conn).get("compactionConditions");
 
         await kkv.set(
             "nm-compaction-conditions",

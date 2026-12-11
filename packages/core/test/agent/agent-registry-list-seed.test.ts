@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -16,7 +16,7 @@ novelMasterTestFixture();
 describe("general 落文件后的 registry 语义（T-AG2）", () => {
     it("bootstrap 已种出 general.yaml，listAgentIds 首位固定 general", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         const ids = await registry.listAgentIds("proj-general-test");
         assert.ok(ids.length > 0 && ids[0] === GENERAL_AGENT_ID, `listAgentIds 首位应为 general，实际 ${ids[0]}`);
         const entries = await registry.list("proj-general-test");
@@ -27,7 +27,7 @@ describe("general 落文件后的 registry 语义（T-AG2）", () => {
 
     it("get(general) 命中真实文件（虚拟 seed 的「get 不合并」语义退役）", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         const got = await registry.get("proj-general-test", GENERAL_AGENT_ID);
         assert.ok(got.ok, "general 是真实文件，get 直接命中");
         assert.equal(got.ok ? got.value.name : undefined, "general");
@@ -36,7 +36,7 @@ describe("general 落文件后的 registry 语义（T-AG2）", () => {
     it("空 agentId 回落链：state 为空时 resolveCurrentId 回落到 general 首位", async () => {
         const { AgentRunShared } = await import("@/internal/domain/manager/agent/agent-run-shared.manager.js");
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         const resolved = unwrap(await AgentRunShared.resolveCurrentId(
             { state: { getCurrentAgentId: async () => ({ ok: true, value: undefined } as never), getCurrentModelId: async () => ({ ok: true, value: undefined } as never) }, agentRegistry: registry, sessions: { getSessionAgentConfig: async () => ({ ok: false, error: {} } as never) } },
             "proj-general-test",
@@ -46,7 +46,7 @@ describe("general 落文件后的 registry 语义（T-AG2）", () => {
 
     it("general 损坏标 invalid 时空值回落跳过它，退到下一个真实 agent", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         const vfs = new RevisionAwareVfsService(ctx.conn, new DefaultVfsService(new SqliteVfsEntryRepository(ctx.conn)));
         const otherId = `agent-fallback-${testIsolationSuffix()}`;
         unwrap(await registry.upsert(otherId, { name: `回落-${testIsolationSuffix()}`, prompts: { persist: [], dynamic: [] } } as never));

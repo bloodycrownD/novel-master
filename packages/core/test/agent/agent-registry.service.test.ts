@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  SerializationDecode  } from "../../src/api/common/serialization/decode.js";
 
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
 import { AppError, AppErrorOps } from "@novel-master/core/common";
 import type { AgentDefinition } from "@novel-master/core/model/agent";
@@ -17,7 +17,7 @@ const PID = "proj-registry-test";
 describe("AgentRegistryService", () => {
     it("upsert preserves display name separate from agentId", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         const def = unwrap(SerializationDecode.decode(
             {
                 schemaVersion: 1,
@@ -33,7 +33,7 @@ describe("AgentRegistryService", () => {
 
     it("update 按 patch 合并：未提供的键保留、null 清除、嵌套对象深合并", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         const id = `agent-patch-${testIsolationSuffix()}`;
         await registry.upsert(id, {
             name: "patch",
@@ -58,7 +58,7 @@ describe("AgentRegistryService", () => {
 
     it("update 对不存在的 agent 报 AGENT_NOT_FOUND 且不落盘", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         const id = `agent-missing-${testIsolationSuffix()}`;
         await rejectsErr(
             registry.update(id, { description: "x" }),
@@ -68,7 +68,7 @@ describe("AgentRegistryService", () => {
 
     it("写入门禁：upsert 拒绝缺 name 的 definition 且不落盘（毒行防护）", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         const bad = {
             description: "文笔顶尖的执笔者",
             mode: "subagent",
@@ -88,7 +88,7 @@ describe("AgentRegistryService", () => {
 
     it("prompts 缺省补空布局：仅 name 的最小 create 落盘成功且可读回", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         const id = `agent-min-${testIsolationSuffix()}`;
         await registry.upsert(id, { name: "minimal" } as unknown as AgentDefinition);
         const loaded = unwrap(await registry.get(PID, id));
@@ -98,7 +98,7 @@ describe("AgentRegistryService", () => {
 
     it("prompts 在但 persist / dynamic 数组缺省：各自补空数组，其余字段保留", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         const id = `agent-partial-${testIsolationSuffix()}`;
         await registry.upsert(id, {
             name: "partial",
@@ -114,7 +114,7 @@ describe("AgentRegistryService", () => {
     // 报 INVALID_SCHEMA，禁止静默洗白成畸形对象后落盘空布局。
     it("prompts 为字符串时 upsert 拒绝且不落盘（不兜底）", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         const id = `agent-bad-str-${testIsolationSuffix()}`;
         await rejectsErr(
             () =>
@@ -134,7 +134,7 @@ describe("AgentRegistryService", () => {
 
     it("prompts 为数组时 upsert 拒绝且不落盘（不兜底）", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         const id = `agent-bad-arr-${testIsolationSuffix()}`;
         await rejectsErr(
             () =>
@@ -154,7 +154,7 @@ describe("AgentRegistryService", () => {
 
     it("prompts 为数字时 upsert 拒绝且不落盘（不兜底）", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         const id = `agent-bad-num-${testIsolationSuffix()}`;
         await rejectsErr(
             () =>
@@ -174,7 +174,7 @@ describe("AgentRegistryService", () => {
 
     it("AG4: delete removes existing agent", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         await registry.upsert(
             "summarizer",
             unwrap(SerializationDecode.decode(
@@ -195,7 +195,7 @@ describe("AgentRegistryService", () => {
 
     it("upsert 拒绝与其他 Agent 重名的显示名", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         const displayName = `写作助手-${testIsolationSuffix()}`;
         const def = unwrap(SerializationDecode.decode(
             {
@@ -216,7 +216,7 @@ describe("AgentRegistryService", () => {
 
     it("upsert 允许同一 Agent 保存原显示名", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         const def = unwrap(SerializationDecode.decode(
             {
                 schemaVersion: 1,
@@ -234,7 +234,7 @@ describe("AgentRegistryService", () => {
 
     it("upsert 保存前 trim 显示名并参与重名校验", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         const displayName = `写作助手-${testIsolationSuffix()}`;
         await registry.upsert(
             "writer-a",
@@ -268,7 +268,9 @@ describe("AgentRegistryService", () => {
 
     it("AG5a: delete 当前 Agent 时重置指针（注入 state）", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
+        const core = freshCore(ctx.conn);
+        core.register("state", ctx.state);
+        const registry = core.get("agentRegistry");
         const def = unwrap(SerializationDecode.decode(
             {
                 schemaVersion: 1,
@@ -286,7 +288,9 @@ describe("AgentRegistryService", () => {
 
     it("AG5b: delete 非当前 Agent 时保留指针", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
+        const core = freshCore(ctx.conn);
+        core.register("state", ctx.state);
+        const registry = core.get("agentRegistry");
         const def = unwrap(SerializationDecode.decode(
             {
                 schemaVersion: 1,
@@ -304,7 +308,7 @@ describe("AgentRegistryService", () => {
 
     it("AG5c: 未注入 state 时 delete 不清指针", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         const def = unwrap(SerializationDecode.decode(
             {
                 schemaVersion: 1,

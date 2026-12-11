@@ -1,0 +1,186 @@
+/**
+ * 核心包行表测试（di 方案 T-R5 / T-R6 / T-R7）：
+ * - T-R5：rowNames() 与 CoreRows 的键集合完全一致，不多不少；
+ * - T-R6：逐行构造不抛（遍历 rowNames，在装好条目与种子的测试库上）；
+ *   桌面代与手机代各验一遍，两代都按两端组装根的生产形态把全部条目键装齐
+ *   （桌面代多装 agentTurnExtras，手机代多装 sessionFsOptions）；缺键即「未登记」红；
+ * - T-R7：同一代内两次 get 同一行返回同一对象；vfsIo、workplaceAt 两次调用
+ *   返回不同实例（保持现状语义）。
+ *
+ * 测试直构 `new LazyRegistry<CoreSet>(coreRows)`（与 core-services.ts 同一构造），
+ * 不经 CoreServices 单例——各测试文件各自装代，互不串缓存。
+ *
+ * @module test/registry/core-rows
+ */
+
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import { TdbcOpen } from "@novel-master/core/driver/tdbc";
+import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
+import { NovelMasterBootstrap } from "@/internal/bootstrap/novel-master-bootstrap.js";
+import { AssertionError } from "@/api/common/assert.js";
+import { SimpleEventBus } from "@/api/common/events.js";
+import { LazyRegistry } from "@/api/common/registry/lazy-registry.js";
+import { coreRows } from "@/api/registry/core-rows.js";
+import type { CoreEntries, CoreRows, CoreSet } from "@/api/registry/core-set.port.js";
+import { createAgentStreamRegistry } from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
+import type { EnvSecretStoreLike } from "@/internal/domain/manager/sksp/sksp-factory.manager.js";
+import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
+import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+
+/** 共享内存库：文件级一份，bootstrap 建全表（行的构造纯装配、不读写行）。 */
+let conn: TdbcConnection;
+
+before(async () => {
+    BetterSqlite3Register.register();
+    conn = await TdbcOpen.open("tdbc:sqlite:file::memory:", { driver: BETTER_SQLITE3_DRIVER_NAME, filename: ":memory:" });
+    await NovelMasterBootstrap.init(conn);
+});
+
+after(async () => {
+    await conn.close();
+});
+
+/** 最小可用密钥库（条目按两端装配现状给最小可用值）：进程内 Map 存储。 */
+const memSecretStore = (): SecretStore => {
+    const map = new Map<string, string>();
+    return {
+        get: async (ref) => map.get(ref) ?? null,
+        set: async (ref, plain) => {
+            map.set(ref, plain);
+        },
+        delete: async (ref) => map.delete(ref),
+        has: async (ref) => map.has(ref),
+    };
+};
+
+/** 环境密钥库假件（桌面生产形态：NM_SKSP_DISABLE_ENV 未开时装）。 */
+const envStoreStub: EnvSecretStoreLike = { get: async () => null, has: async () => false };
+
+/** 不做事的假件：行体构造只捕获不调用，误取即抛，不静默走空。 */
+const fakeRequestFnFor = (timeoutMs: number): never => {
+    throw new Error(`requestFnFor is not wired in registry tests (timeoutMs=${timeoutMs})`);
+};
+const fakeYieldFn = async (): Promise<void> => undefined;
+
+/** 桌面代：生产形态装齐八个条目键——agentTurnExtras 实装、sessionFsOptions 桌面不装（undefined）、skspEnv 默认未关 → 实装假件。 */
+const installDesktop = (registry: LazyRegistry<CoreSet>): void => {
+    registry.install({
+        conn,
+        eventBus: new SimpleEventBus(),
+        requestFnFor: fakeRequestFnFor,
+        yieldFn: fakeYieldFn,
+        skspDb: memSecretStore(),
+        skspEnv: envStoreStub,
+        sessionFsOptions: undefined,
+        agentTurnExtras: { secretStore: memSecretStore(), streamRegistry: createAgentStreamRegistry() },
+    } satisfies Partial<CoreEntries>);
+};
+
+/** 手机代：生产形态装齐八个条目键——sessionFsOptions 实装（生产装 {yieldFn}）、agentTurnExtras 手机不装、skspEnv 恒不装。 */
+const installMobile = (registry: LazyRegistry<CoreSet>): void => {
+    registry.install({
+        conn,
+        eventBus: new SimpleEventBus(),
+        requestFnFor: fakeRequestFnFor,
+        yieldFn: fakeYieldFn,
+        skspDb: memSecretStore(),
+        skspEnv: undefined,
+        sessionFsOptions: { yieldFn: fakeYieldFn },
+        agentTurnExtras: undefined,
+    } satisfies Partial<CoreEntries>);
+};
+
+describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
+    it("T-R5：rowNames() 与 CoreRows 的键集合完全一致，不多不少", () => {
+        const registry = new LazyRegistry<CoreSet>(coreRows);
+        // 类型侧证物：Record<keyof CoreRows, true> 漏登/多登都在 tsc 红。
+        const planRows: Record<keyof CoreRows, true> = {
+            kkv: true,
+            sessionKkv: true,
+            preferences: true,
+            state: true,
+            smartSortRule: true,
+            searchConfig: true,
+            providerBundle: true,
+            providers: true,
+            providerModels: true,
+            modelRequests: true,
+            mcp: true,
+            compactionConditions: true,
+            compactionRun: true,
+            agentRegistry: true,
+            agentStreamRegistry: true,
+            chatBundle: true,
+            agentTurn: true,
+            projects: true,
+            sessions: true,
+            messages: true,
+            usageStats: true,
+            messageTranscriptEffects: true,
+            userVfsTurn: true,
+            messageCheckpoint: true,
+            messageRollback: true,
+            sessionFs: true,
+            sessionRunState: true,
+            vfs: true,
+            vfsIo: true,
+            fileHistory: true,
+            skills: true,
+            workplaceAt: true,
+            promptUsage: true,
+            promptOrchestration: true,
+            secretStore: true,
+        };
+        const expected = Object.keys(planRows).sort();
+        assert.deepEqual([...registry.rowNames()].sort(), expected);
+        assert.deepEqual(Object.keys(coreRows).sort(), expected);
+    });
+
+    /** 逐行构造断言：任何一行抛错都带着行名进失败清单，一次看全。 */
+    const assertAllRowsConstruct = (registry: LazyRegistry<CoreSet>, label: string): void => {
+        const failures: string[] = [];
+        for (const name of registry.rowNames()) {
+            try {
+                registry.get(name as keyof CoreSet);
+            } catch (e) {
+                failures.push(`${label} 行 ${name} 构造抛错：${e instanceof Error ? e.message : String(e)}`);
+            }
+        }
+        assert.deepEqual(failures, [], `${label} 有行构造抛错`);
+    };
+
+    it("T-R6：逐行构造不抛——桌面代（agentTurnExtras 实装）", () => {
+        const registry = new LazyRegistry<CoreSet>(coreRows);
+        installDesktop(registry);
+        assertAllRowsConstruct(registry, "桌面代");
+    });
+
+    it("T-R6：逐行构造不抛——手机代（sessionFsOptions 实装、agentTurnExtras / skspEnv 不装）", () => {
+        const registry = new LazyRegistry<CoreSet>(coreRows);
+        installMobile(registry);
+        assertAllRowsConstruct(registry, "手机代");
+    });
+
+    it("T-R6：缺键即「未登记」红（必需条目漏装 → AssertionError）", () => {
+        const registry = new LazyRegistry<CoreSet>(coreRows);
+        registry.install({ eventBus: new SimpleEventBus(), requestFnFor: fakeRequestFnFor, skspDb: memSecretStore() } satisfies Partial<CoreEntries>);
+        assert.throws(() => registry.get("kkv"), (e: unknown) => e instanceof AssertionError && e.message.includes("未登记"));
+    });
+
+    it("T-R7：同一代内两次 get 同一行返回同一对象；vfsIo / workplaceAt 两次调用返回不同实例", () => {
+        const registry = new LazyRegistry<CoreSet>(coreRows);
+        installDesktop(registry);
+        for (const name of registry.rowNames()) {
+            const key = name as keyof CoreSet;
+            assert.equal(registry.get(key), registry.get(key), `行 ${name} 同代两次 get 应返回同一对象`);
+        }
+        // 函数行保持现状语义：行本身缓存（同一函数），调用产物每次现造。
+        const io1 = registry.get("vfsIo")();
+        const io2 = registry.get("vfsIo")();
+        assert.notEqual(io1, io2);
+        const wp1 = registry.get("workplaceAt")("/workplace");
+        const wp2 = registry.get("workplaceAt")("/workplace");
+        assert.notEqual(wp1, wp2);
+    });
+});

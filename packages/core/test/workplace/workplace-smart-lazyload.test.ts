@@ -1,7 +1,7 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  WorkplaceServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 
 // 独立文件（独享库）：本用例验证懒加载口径，必须保证评估时库里不存在其他
@@ -18,7 +18,7 @@ describe("smart 规则懒加载口径", () => {
         await gvfs.write(`${root}/novel/第四章.md`, "FOUR");
         await gvfs.write(`${root}/novel/第一章.md`, "ONE");
 
-        const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
+        const wt = freshCore(ctx.conn).get("workplaceAt")(root);
         const ruleBase = {
             dirPath: `${root}/novel`,
             sortField: "smart" as const,

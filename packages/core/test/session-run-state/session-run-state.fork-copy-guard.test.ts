@@ -14,9 +14,8 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  createSessionRunStateService  } from "../../src/api/factory/session-run-state/create-session-run-state-service.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  SqliteSessionRunStateRepository  } from "../../src/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
-import {  ChatServiceFactory  } from "../../src/api/factory/chat/chat-service-factory.js";
 import type { SessionRunState } from "@/api/model/session-run-state/session-run-state.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -49,7 +48,7 @@ function makeRunningRow(
 describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
     it("fork：新会话无 run_state 行，源会话行原样保留", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = createSessionRunStateService({ conn: ctx.conn });
+        const svc = freshCore(ctx.conn).get("sessionRunState");
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
@@ -76,7 +75,7 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
 
     it("copy：新会话无 run_state 行，源会话行原样保留", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = createSessionRunStateService({ conn: ctx.conn });
+        const svc = freshCore(ctx.conn).get("sessionRunState");
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("u")));
@@ -93,8 +92,8 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
 
     it("置位（setMessageFloorAtMessage）后既有 run_state 行不变", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = createSessionRunStateService({ conn: ctx.conn });
-        const effects = ChatServiceFactory.createMessageTranscriptEffects({ conn: ctx.conn });
+        const svc = freshCore(ctx.conn).get("sessionRunState");
+        const effects = freshCore(ctx.conn).get("messageTranscriptEffects");
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const anchor = unwrap(await ctx.messages.append(
@@ -114,8 +113,8 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
 
     it("压缩（truncateMessagesAfter）后既有 run_state 行不变", async () => {
         const ctx = getNovelMasterTestContext();
-        const svc = createSessionRunStateService({ conn: ctx.conn });
-        const effects = ChatServiceFactory.createMessageTranscriptEffects({ conn: ctx.conn });
+        const svc = freshCore(ctx.conn).get("sessionRunState");
+        const effects = freshCore(ctx.conn).get("messageTranscriptEffects");
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));

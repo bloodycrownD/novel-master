@@ -156,43 +156,25 @@ describe("exports 全键的 dist/api 解析守卫（X4，layer-exports 9 键版�
         );
     });
 
-    it("解析到的 dist /factory 可 import 且导出全部工厂与装配符号（正向，「公共桶真实可用」职责）", async () => {
-        const resolved = resolveViaNode("@novel-master/core/factory");
+    it("解析到的 dist /registry 可 import 且导出登记表与装配符号（正向，「公共桶真实可用」职责）", async () => {
+        const resolved = resolveViaNode("@novel-master/core/registry");
         const mod = (await import(pathToFileURL(resolved).href)) as Record<string, unknown>;
         const named = Object.keys(mod).filter(k => k !== "default");
         assert.ok(
             named.length > 0,
             `${resolved} 解析成功但没有任何 named export，公共桶可能是空壳。`
         );
-        const factorySymbols = [
-            "AgentServiceFactory", "ChatServiceFactory", "CompactionFactory",
-            "createKkvService", "MessageCheckpointFactory", "PersistentStateFactory",
-            "createPersistentPreferences", "ProviderServiceFactory",
-            "SessionFsServiceFactory",
-            // SessionKkvServiceFactory 已随 G-E 撤出公开桶（service-rules §六裁决⑨无豁免）：
-            // 存储出厂收回核心内部，本桶不再转出，消费方直调 internal 落点。
-            "createSessionRunStateService", "SkillsServiceFactory",
-            "SmartSortRuleServiceFactory", "WorkplaceServiceFactory",
-            // —— layer-exports 新增域段转出件 ——
-            // BuiltinTools 已收回核心不再转出（§4-07，名单探针装配走 @novel-master/core/common 的 BuiltinToolProbe /
-            // resolveToolRegistry 内部内置表装配）；ToolRegistryFactory / ToolRegistry 同批归位撤出本桶；
-            // vfs 内部件不转出，装配入口 VfsRuntimeFactory（§4-92）；计数器工厂已归位（构造走 service/tokenizer 的
-            // @novel-master/core/common 的 IncrementalTokenCounter.create，类型走 model/tokenizer），不在本桶。
-            // AbortScopeFactory 已归位 @novel-master/core/common（apps 业务 service/ipc 消费），不在本桶。
-            // AbortRegistryFactory 随裁决②撤出公开面（registry 收进核心内部，登记表两端不再持有；
-            // service-rules §5.4，R14），不再从本桶出厂。
-            // ToolResultBlock 已归位：apps 的 tool_result 成败判定改调 ChatPresentationService.resolveOk（service/chat），不在本桶。
-            "SearchConfigFactory",
-            // McpConfigStoreFactory / McpConnectionManagerFactory / McpOAuthFactory 三工厂随裁决②收进
-            // createMcpRuntime 组合工厂内部装配（service-rules §4.2 / §5.4，R13），不在本桶。
-            "VfsRuntimeFactory",
-            // 速率滑窗采样器工厂已改 @novel-master/core/common 直接导出（SlidingTokenRate.createSampler），不在本桶。
-            "SkspFactory",
+        const registrySymbols = [
+            // 登记表实例（di 方案：取代 /factory 工厂桶的公共出口）。
+            "CoreServices",
+            // SKSP 平台启动装配两函数（拍板⑥）：SkspFactory 剩下的 resolvePlatformDriverName /
+            // registerPlatformDriver 从 @novel-master/core/registry 转出。
+            "resolvePlatformDriverName", "registerPlatformDriver",
         ];
-        for (const sym of factorySymbols) {
+        for (const sym of registrySymbols) {
             assert.ok(
                 named.includes(sym),
-                `@novel-master/core/factory 应导出工厂/装配符号 ${sym}，实际导出：${named.join(", ")}`
+                `@novel-master/core/registry 应导出登记表/装配符号 ${sym}，实际导出：${named.join(", ")}`
             );
         }
     });
@@ -204,7 +186,7 @@ describe("exports 全键的 dist/api 解析守卫（X4，layer-exports 9 键版�
         // 通配出口按代表实例参与双向比对（多段与 presentation 文件粒度都在列）。
         const doubleSidedSpecs = [
             "@novel-master/core",
-            "@novel-master/core/factory",
+            "@novel-master/core/registry",
             "@novel-master/core/common",
             "@novel-master/core/common/i18n/catalog/chat",
             "@novel-master/core/common/i18n/catalog/settings",

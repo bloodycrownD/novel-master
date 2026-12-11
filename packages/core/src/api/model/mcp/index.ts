@@ -11,3 +11,5 @@ export type { McpToolSnapshot, McpServerStatus } from "./mcp-tool-snapshot.js";
 export type { McpServerConfig, McpTransportType, McpAuthType, McpAuthConfig, McpTransportConfig, McpServerConfigInput } from "./mcp-server-config.js";
 export { MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS } from "./mcp-server-config.js";
 export type { McpSaveServerInput, McpUpsertOutcome } from "./mcp-server-upsert.js";
+// 运行时装配契约（原 createMcpRuntime 的依赖与接缝面；登记表 mcp 行用此形）。
+export type { McpRuntimeDeps, McpRuntimeSeams } from "./mcp-runtime.js";

@@ -24,6 +24,7 @@ import { SqliteSessionRepository } from "../../src/internal/domain/repo/chat/imp
 import { SqliteWorkplaceRepository } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 import { createFailureInjector } from "../helpers/failure-injection.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 
 let db: CheckpointDb;
 
@@ -90,9 +91,8 @@ async function assertSessionGone(projectId: string, sessionId: string): Promise<
 describe("purge-deleted 任务", () => {
     it("清理体全貌：锚点 / 消息 / kkv / entry / revision / workplace 规则行前缀全清，整体删除不受保留上限约束", async () => {
         const a = await seedSessionWithData("pg");
-        const { createPersistentPreferences } = await import("../../src/api/factory/persistent-preferences/create-persistent-preferences.js");
         const { PREF_KEY_VFS_VERSION_RETENTION_LIMIT } = await import("@/api/model/persistent-preferences/preference-keys.js");
-        const prefs = createPersistentPreferences({ conn: db.conn });
+        const prefs = freshCore(db.conn).get("preferences");
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "1");
         try {
             for (let i = 0; i < 5; i++) await db.writeWorkplaceFile(a.projectId, a.sessionId, "bp.md", `v${i}`);

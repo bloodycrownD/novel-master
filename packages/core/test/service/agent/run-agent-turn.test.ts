@@ -15,7 +15,7 @@ import {  tCore  } from "../../helpers/core-i18n.js";
 // 构造改道（service-rules §4.2）：agentRegistry / sessionKkv / workplace 收进服务构造期
 // 自建——definition 经真 registry 种子（upsert 覆盖写），conn/state 用共享内存库夹具；
 // evaluateRuleView / listKeys 覆盖随之撤除（发送路径本就不再消费，见 T-CR3 断言）。
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../../helpers/fresh-core.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -107,7 +107,10 @@ async function makeRuntime(overrides: {
     const definition = overrides.definition ?? sampleDefinition;
     // resolve 链的 agent 指针与定义真源都在服务构造期自建的 registry / state 里：
     // 指针 "a1"（与旧 mock state 同值）+ upsert 覆盖写（同名文件，幂等）。
-    await AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state}).upsert("a1", definition);
+    const core = freshCore(ctx.conn);
+    // 原 createRegistry 的 state 形参改条目补登（di 方案 Step 4）：注册表与 ctx.state 同源。
+    core.register("state", ctx.state);
+    await core.get("agentRegistry").upsert("a1", definition);
     await ctx.state.setCurrentAgentId("a1");
     await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
     return {

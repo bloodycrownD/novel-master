@@ -40,13 +40,17 @@ mock.module("../../../src/api/service/chat/impl/session.service.js", {
     },
 });
 
-const { ChatServiceFactory } = await import("../../../src/api/factory/chat/chat-service-factory.js");
+const { SqliteSessionRepository } = await import("../../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js");
+const { SqliteMessageRepository } = await import("../../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js");
+const { SqliteVfsEntryRepository } = await import("../../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js");
+const { SqliteMessageCheckpointRepository } = await import("../../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js");
 // message.service 未被 mock，动态 import 拿到的是真实类，供 instanceof 正向锚定。
 const { DefaultMessageService } = await import("../../../src/api/service/chat/impl/message.service.js");
 
 describe("ChatServiceFactory.createMessage 直构（不经 bundle）", () => {
     it("返回 DefaultMessageService 实例，且全程不构造 Project/Session service", () => {
-        const svc = ChatServiceFactory.createMessage({} as TdbcConnection);
+        const conn = {} as TdbcConnection;
+        const svc = new DefaultMessageService({ conn, sessions: new SqliteSessionRepository(conn), messages: new SqliteMessageRepository(conn), vfs: new SqliteVfsEntryRepository(conn), checkpoints: new SqliteMessageCheckpointRepository(conn) });
         assert.ok(svc instanceof DefaultMessageService, "应直接构造 DefaultMessageService");
         assert.equal(projectCtorCalls, 0, "DefaultProjectService 构造计数应为 0");
         assert.equal(sessionCtorCalls, 0, "DefaultSessionService 构造计数应为 0");

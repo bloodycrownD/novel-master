@@ -15,12 +15,12 @@ import { Maintenance } from "../../src/internal/infra/task-scheduler/maintenance
 import { createVersionCleanupTask } from "../../src/internal/domain/manager/maintenance/version-cleanup.manager.js";
 import { SessionFiles } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
-import { createPersistentPreferences } from "../../src/api/factory/persistent-preferences/create-persistent-preferences.js";
+import { freshCore } from "../helpers/fresh-core.js";
 import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention } from "@/api/model/persistent-preferences/preference-keys.js";
 
 /** 与 service/maintenance 装配点同款的保留上限读取口（读偏好 + parse 统一口径）。 */
 const VersionCleanupTask = createVersionCleanupTask(async (conn) => {
-    const rawLimit = await createPersistentPreferences({ conn }).getPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
+    const rawLimit = await freshCore(conn).get("preferences").getPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
     return VfsVersionRetention.parse(rawLimit.ok ? rawLimit.value : undefined);
 });
 
@@ -46,7 +46,7 @@ describe("锚点删除链的清理安排（T-MT2）", () => {
         const message = await db.appendMessage(sessionId, "assistant", "single-del");
         for (let i = 0; i < 25; i++) await db.writeWorkplaceFile(projectId, sessionId, "single.md", `v${i}`);
         await db.messageCheckpoint.capture(sessionId, projectId, message.id);
-        const prefs = createPersistentPreferences({ conn: db.conn });
+        const prefs = freshCore(db.conn).get("preferences");
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "3");
         try {
             const scheduled: string[] = [];
@@ -75,7 +75,7 @@ describe("锚点删除链的清理安排（T-MT2）", () => {
         const m2 = await db.appendMessage(sessionId, "assistant", "t2");
         for (let i = 0; i < 25; i++) await db.writeWorkplaceFile(projectId, sessionId, "truncate.md", `v${i}`);
         await db.messageCheckpoint.capture(sessionId, projectId, m2.id);
-        const prefs = createPersistentPreferences({ conn: db.conn });
+        const prefs = freshCore(db.conn).get("preferences");
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "3");
         try {
             const scheduled: string[] = [];
@@ -106,7 +106,7 @@ describe("锚点删除链的清理安排（T-MT2）", () => {
         const m1 = await db.appendMessage(sessionId, "assistant", "wipe-1");
         for (let i = 0; i < 25; i++) await db.writeWorkplaceFile(projectId, sessionId, "wipe.md", `v${i}`);
         await db.messageCheckpoint.capture(sessionId, projectId, m1.id);
-        const prefs = createPersistentPreferences({ conn: db.conn });
+        const prefs = freshCore(db.conn).get("preferences");
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "3");
         try {
             const scheduled: string[] = [];
@@ -133,8 +133,7 @@ describe("锚点删除链的清理安排（T-MT2）", () => {
     it("truncateMessagesAfter（transcript-effects 通道）：同款安排点", async () => {
         const m1 = await db.appendMessage(sessionId, "assistant", "tm1");
         const m2 = await db.appendMessage(sessionId, "assistant", "tm2");
-        const { ChatServiceFactory } = await import("../../src/api/factory/chat/chat-service-factory.js");
-        const effectsService = ChatServiceFactory.createMessageTranscriptEffects({ conn: db.conn });
+        const effectsService = freshCore(db.conn).get("messageTranscriptEffects");
         const anchor = await db.messages.get(m1.id);
         assert.ok(anchor.ok);
         const scheduled: string[] = [];

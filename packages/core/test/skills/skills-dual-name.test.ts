@@ -22,7 +22,7 @@ import {  describe, it  } from "node:test";
 import {  openCheckpointDb  } from "../helpers/checkpoint-db.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
-import {  SkillsServiceFactory  } from "../../src/api/factory/skills/create-skills-service.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  EffectiveSkills  } from "../../src/internal/domain/component/effective-skills/effective-skills.js";
 import {  SKILLS_ROOT  } from "@/api/model/vfs/vfs-roots.js";
 
@@ -36,7 +36,7 @@ function skillMd(name: string, displayName?: string): string {
 describe("技能双名与 displayName 保存链（T-SK1/T-SK3/T-SK4）", () => {
     it("T-SK1：writeSkillFile 的 name 走窄正则——大写 / 中文 / 超长 / 下划线拒，合法名通过", async () => {
         const db = await openCheckpointDb();
-        const skills = SkillsServiceFactory.create({ conn: db.conn });
+        const skills = freshCore(db.conn).get("skills");
         for (const bad of ["My-Skill", "写作助手", "a".repeat(65), "my_skill"]) {
             await rejectsErr(
                 () => skills.writeSkillFile({ domain: "global", name: bad, content: skillMd(bad) }),
@@ -51,7 +51,7 @@ describe("技能双名与 displayName 保存链（T-SK1/T-SK3/T-SK4）", () => {
 
     it("T-SK1：displayName 进清单条目；未设置时为 null（展示侧回落 name）", async () => {
         const db = await openCheckpointDb();
-        const skills = SkillsServiceFactory.create({ conn: db.conn });
+        const skills = freshCore(db.conn).get("skills");
         unwrap(await skills.writeSkillFile({ domain: "global", name: "with-display", content: skillMd("with-display", "写作助手") }));
         unwrap(await skills.writeSkillFile({ domain: "global", name: "no-display", content: skillMd("no-display") }));
         const list = await skills.listSkills("global");
@@ -88,7 +88,7 @@ describe("技能双名与 displayName 保存链（T-SK1/T-SK3/T-SK4）", () => {
 
     it("T-SK1（A-1）：管理页编辑 displayName 保存后 frontmatter 更新，`$` 引用按新展示名命中", async () => {
         const db = await openCheckpointDb();
-        const skills = SkillsServiceFactory.create({ conn: db.conn });
+        const skills = freshCore(db.conn).get("skills");
         unwrap(await skills.writeSkillFile({ domain: "global", name: "rename-me", content: skillMd("rename-me") }));
         unwrap(await skills.updateSkillInfo({ domain: "global", name: "rename-me" }, { displayName: "新展示名" }));
         const read = unwrap(await skills.readSkillFile("global", "rename-me"));
@@ -104,7 +104,7 @@ describe("技能双名与 displayName 保存链（T-SK1/T-SK3/T-SK4）", () => {
 
     it("T-SK1（A-1）：displayName 两条保存校验——非法字符拒存；与现存展示名重复拒存", async () => {
         const db = await openCheckpointDb();
-        const skills = SkillsServiceFactory.create({ conn: db.conn });
+        const skills = freshCore(db.conn).get("skills");
         unwrap(await skills.writeSkillFile({ domain: "global", name: "holder", content: skillMd("holder", "占位展示名") }));
         unwrap(await skills.writeSkillFile({ domain: "global", name: "editor", content: skillMd("editor") }));
         // 校验①：含 `/`、空白、`.` 开头拒存（SKILL_INVALID_NAME）
@@ -126,7 +126,7 @@ describe("技能双名与 displayName 保存链（T-SK1/T-SK3/T-SK4）", () => {
 
     it("T-SK3：frontmatter name ≠ 目录名标 invalid（不阻断其他技能）；文件工具直写同样生效", async () => {
         const db = await openCheckpointDb();
-        const skills = SkillsServiceFactory.create({ conn: db.conn });
+        const skills = freshCore(db.conn).get("skills");
         // 智能体用通用文件工具直写：合规 name 目录 + frontmatter
         unwrap(await db.vfs.write(`${SKILLS_ROOT}/good-dir/SKILL.md`, skillMd("good-dir")));
         // 目录名与 frontmatter name 不一致（模拟 fs mv 改目录名后的形态）
@@ -148,7 +148,7 @@ describe("技能双名与 displayName 保存链（T-SK1/T-SK3/T-SK4）", () => {
 
     it("T-SK4：fs mv 改目录名后 frontmatter name 不随迁 → 标 invalid", async () => {
         const db = await openCheckpointDb();
-        const skills = SkillsServiceFactory.create({ conn: db.conn });
+        const skills = freshCore(db.conn).get("skills");
         unwrap(await db.vfs.write(`${SKILLS_ROOT}/old-dir/SKILL.md`, skillMd("old-dir")));
         // fs 工具对目录的 mv 走 renamePrefix（子树前缀改写）；frontmatter name 不随迁
         unwrap(await db.vfs.renamePrefix(`${SKILLS_ROOT}/old-dir`, `${SKILLS_ROOT}/new-dir`));
@@ -161,7 +161,7 @@ describe("技能双名与 displayName 保存链（T-SK1/T-SK3/T-SK4）", () => {
 
     it("T-SK3：管理页改 name = 目录改名 + frontmatter 同步 + `$` 引用与负清单跟随", async () => {
         const db = await openCheckpointDb();
-        const skills = SkillsServiceFactory.create({ conn: db.conn });
+        const skills = freshCore(db.conn).get("skills");
         unwrap(await skills.writeSkillFile({ domain: "global", name: "old-name", content: skillMd("old-name") }));
         await skills.setDisabled({ projectId: "proj-x" }, "old-name", true);
         unwrap(await skills.updateSkillInfo({ domain: "global", name: "old-name" }, { newName: "new-name" }));
@@ -179,7 +179,7 @@ describe("技能双名与 displayName 保存链（T-SK1/T-SK3/T-SK4）", () => {
 
     it("M1-38：合并视图透传 displayName，project 副本覆盖 global 时条目取生效副本的展示名", async () => {
         const db = await openCheckpointDb();
-        const skills = SkillsServiceFactory.create({ conn: db.conn });
+        const skills = freshCore(db.conn).get("skills");
         unwrap(await skills.writeSkillFile({ domain: "global", name: "shared-skill", content: skillMd("shared-skill", "全局展示名") }));
         unwrap(await skills.writeSkillFile({ domain: "project", name: "shared-skill", content: skillMd("shared-skill", "项目展示名"), projectId: "proj-x" }));
         const effective = unwrap(await skills.effectiveSkills("proj-x"));

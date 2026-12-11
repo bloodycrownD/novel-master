@@ -16,8 +16,7 @@ import {  NovelMasterBootstrap  } from "../../src/internal/bootstrap/novel-maste
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  DefaultMessageManager  } from "../../src/internal/domain/manager/chat/message.manager.js";
 import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
-import {  MessageCheckpointFactory  } from "../../src/api/factory/message-checkpoint/message-checkpoint-factory.js";
-import {  SessionFsServiceFactory  } from "../../src/api/factory/session-fs/create-session-fs-service.js";
+import { freshCore } from "./fresh-core.js";
 import type {  DefaultMessageCheckpointService  } from "../../src/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 import type {  DefaultMessageRollbackService  } from "../../src/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
 import type {  SessionFsService  } from "../../src/api/service/session-fs/port/session-fs.port.js";
@@ -90,9 +89,9 @@ export async function openCheckpointDb(options?: { wrapConn?: (raw: TdbcConnecti
         revisionRepo,
         vfs,
         messages,
-        messageCheckpoint: MessageCheckpointFactory.create({ conn }),
-        rollback: MessageCheckpointFactory.createRollback({ conn }),
-        sessionFs: SessionFsServiceFactory.create({ conn }),
+        messageCheckpoint: freshCore(conn).get("messageCheckpoint"),
+        rollback: freshCore(conn).get("messageRollback"),
+        sessionFs: freshCore(conn).get("sessionFs"),
         async createProject(projectId: string): Promise<ChatProject> {
             const project: ChatProject = { id: projectId, name: projectId, createdAtMs: now, updatedAtMs: now };
             await new SqliteProjectRepository(conn).insert(project);

@@ -11,7 +11,8 @@ import assert from "node:assert/strict";
 import {  afterEach, beforeEach, describe, it, mock  } from "node:test";
 import {  z  } from "zod";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  DefaultAgentRunner  } from "@/internal/domain/manager/agent/agent-runner.manager.js";
+import {  LastPromptUsage  } from "@/api/service/tokenizer/impl/last-prompt-usage.service.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import {  type CreateAgentRunnerDeps  } from "../../src/internal/domain/manager/agent/agent-runner-deps.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
@@ -213,14 +214,16 @@ describe("AgentRunner session API prompt token cache", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
                 toolCtx: mockToolCtx(mockVfs()),
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const result = unwrap(await runner.run({
             maxSteps: 3,
@@ -336,7 +339,7 @@ describe("AgentRunner session API prompt token cache", () => {
             run: async () => ({}) as never,
         });
 
-        const runner = AgentServiceFactory.createRunner({
+        const runner = new DefaultAgentRunner({
             ...runnerDeps({
                 session,
                 modelRequests: model,
@@ -344,6 +347,8 @@ describe("AgentRunner session API prompt token cache", () => {
                 toolCtx: mockToolCtx(mockVfs()),
             }),
             eventBus: bus,
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
         });
 
         const result = unwrap(await runner.run({
@@ -386,14 +391,16 @@ describe("AgentRunner session API prompt token cache", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
                 toolCtx: mockToolCtx(mockVfs()),
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const controller = new AbortController();
         controller.abort();
@@ -442,14 +449,16 @@ describe("AgentRunner session API prompt token cache", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
                 toolCtx: mockToolCtx(mockVfs()),
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const result = unwrap(await runner.run({
             maxSteps: 1,
@@ -485,14 +494,16 @@ describe("AgentRunner session API prompt token cache", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
                 toolCtx: mockToolCtx(mockVfs()),
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         await assert.rejects(
             () =>
@@ -572,8 +583,8 @@ describe("AgentRunner 每 step usage 回锚", () => {
             run: async () => ({}) as never,
         });
 
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry: registry as never,
@@ -607,7 +618,9 @@ describe("AgentRunner 每 step usage 回锚", () => {
                     listBySession: async () => [],
                 } as unknown as MessageService,
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const result = unwrap(await runner.run({
             maxSteps: 5,
@@ -691,14 +704,16 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
         ]);
         const firstRegistry = new ToolRegistry();
         BuiltinTools.register(firstRegistry);
-        const firstRunner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const firstRunner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session: firstSession,
                 modelRequests: firstModel,
                 registry: firstRegistry,
                 toolCtx: mockToolCtx(mockVfs()),
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
         const first = unwrap(await firstRunner.run({
             maxSteps: 3,
             definition: minimalDefinition(),
@@ -738,8 +753,8 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
 
         const secondRegistry = new ToolRegistry();
         BuiltinTools.register(secondRegistry);
-        const secondRunner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const secondRunner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session: secondSession,
                 modelRequests: secondModel,
                 registry: secondRegistry,
@@ -773,7 +788,9 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
                 },
                 messages: messagesStub,
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const second = unwrap(await secondRunner.run({
             maxSteps: 3,
@@ -824,8 +841,8 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
                 inputSchema: z.object({}),
                 run: async () => ({}) as never,
             });
-            const runner = AgentServiceFactory.createRunner(
-                runnerDeps({
+            const runner = new DefaultAgentRunner({
+                ...runnerDeps({
                     session,
                     modelRequests: model,
                     registry: registry as never,
@@ -859,7 +876,9 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
                         listBySession: async () => [],
                     } as unknown as MessageService,
                 }),
-            );
+                promptTokenUsage: PromptTokenUsage,
+                lastPromptUsage: LastPromptUsage,
+            });
             // 清掉上一轮可能落下的 api 值：两轮都强制走本地档，比的才是 tools 段。
             await SessionApiPromptTokenEntry.invalidate(sessionKkv, SESSION_ID);
             const result = unwrap(await runner.run({
@@ -939,8 +958,8 @@ describe("AgentRunner → 压缩评估 ctx 的组装指纹透传 (r4-core-2)", (
         const tokenRegistry = TokenizerFamilyRegistry;
         const evaluatedFingerprints: Array<string | undefined> = [];
 
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry: new ToolRegistry(),
@@ -973,7 +992,9 @@ describe("AgentRunner → 压缩评估 ctx 的组装指纹透传 (r4-core-2)", (
                     listBySession: async () => [],
                 } as unknown as MessageService,
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const result = unwrap(await runner.run({
             maxSteps: 1,

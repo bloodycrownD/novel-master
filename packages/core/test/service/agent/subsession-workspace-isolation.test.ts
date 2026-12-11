@@ -35,7 +35,7 @@ import {  describe, it  } from "node:test";
 
 import { type AgentDefinition } from "@novel-master/core/model/agent"
 import { createTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../../helpers/fresh-core.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import {  type LlmChatResult  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
 import {  ChatAgentSession  } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
@@ -269,7 +269,7 @@ async function seedSavedModelRow(ctx: ReturnType<typeof getNovelMasterTestContex
 }
 
 async function ensureDefaultAgentModel(ctx: ReturnType<typeof getNovelMasterTestContext>): Promise<void> {
-    const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
+    const registry = freshCore(ctx.conn).get("agentRegistry");
     await registry.upsert("test-default-agent", {
         name: "测试默认 Agent",
         prompts: { persist: [], dynamic: [] },
@@ -278,7 +278,7 @@ async function ensureDefaultAgentModel(ctx: ReturnType<typeof getNovelMasterTest
 }
 
 async function seedChildAgent(ctx: ReturnType<typeof getNovelMasterTestContext>, def: AgentDefinition = childAgentDef): Promise<void> {
-    const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
+    const registry = freshCore(ctx.conn).get("agentRegistry");
     await registry.upsert(def.name, def);
 }
 

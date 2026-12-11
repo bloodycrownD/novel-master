@@ -19,7 +19,8 @@ import { TextBlocks } from "@novel-master/core/model/chat";
 import { type AgentDefinition } from "@novel-master/core/model/agent"
 import { createTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../../helpers/fresh-core.js";
+import {  createAgentStreamRegistry  } from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 
 /** fixture 的可变形态：makeRuntime 构造占位、用例内对 sessions/eventBus 等字段二次赋值替换的既有写法（AgentTurnDeps 成员全 readonly）。 */
@@ -27,7 +28,6 @@ type MutableAgentTurnDeps = { -readonly [K in keyof AgentTurnDeps]: AgentTurnDep
 import {  type LlmChatResult, type LlmStreamEvent  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import {  MessageCheckpointFactory  } from "@/api/factory/message-checkpoint/message-checkpoint-factory.js";
 import {  BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
@@ -85,7 +85,7 @@ function countingStreamRegistry(): {
     readonly unregisterCalls: () => number;
     readonly has: (sessionId: string) => boolean;
 } {
-    const real = AgentServiceFactory.createStreamRegistry();
+    const real = createAgentStreamRegistry();
     const registered: string[] = [];
     let unregisters = 0;
     return {
@@ -339,7 +339,7 @@ function realEventBus(): AgentTurnDeps["eventBus"] {
  * getCurrentModelId 回退 savedModelId，必须 agent def 或 session config 带 model）。
  */
 async function ensureDefaultAgentModel(ctx: ReturnType<typeof getNovelMasterTestContext>): Promise<void> {
-    const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
+    const registry = freshCore(ctx.conn).get("agentRegistry");
     await registry.upsert("test-default-agent", {
         name: "测试默认 Agent",
         prompts: { persist: [], dynamic: [] },
@@ -349,7 +349,7 @@ async function ensureDefaultAgentModel(ctx: ReturnType<typeof getNovelMasterTest
 
 /** 注册子代理 def 到 registry（mode=subagent，确保可被 task 工具调用）。 */
 async function seedChildAgent(ctx: ReturnType<typeof getNovelMasterTestContext>): Promise<void> {
-    const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
+    const registry = freshCore(ctx.conn).get("agentRegistry");
     await registry.upsert("child-worker", childAgentDef);
 }
 
@@ -644,7 +644,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         const ctx = getNovelMasterTestContext();
         // workplace 开启的默认 agent（ensureDefaultAgentModel 的定义不带 workplace
         // 块，assemble 会短路——这里就地 upsert 一份带块的）。
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         await registry.upsert("test-default-agent", {
             name: "测试默认 Agent",
             prompts: { persist: [], dynamic: [], workplace: "【工作区】" },
@@ -970,7 +970,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         runtime.eventBus = events.bus;
         // 观测面同源：@novel-master/core/factory 桶经 dist 出（与 @/ 源码双实例），
         // run 的 checkpoint 服务改用 src 深路径构造，原型补丁才打在运行时实际类上。
-        runtime.messageCheckpoint = MessageCheckpointFactory.create({ conn: ctx.conn });
+        runtime.messageCheckpoint = freshCore(ctx.conn).get("messageCheckpoint");
 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);

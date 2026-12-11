@@ -19,7 +19,7 @@ import {  describe, it  } from "node:test";
 
 import { type AgentDefinition } from "@novel-master/core/model/agent"
 import { createTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../../helpers/fresh-core.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import {  type LlmChatResult  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
 import type { McpConnectionManager } from "@novel-master/core/service/mcp";
@@ -204,7 +204,9 @@ function realEventBus(): AgentTurnDeps["eventBus"] {
 
 /** 注册主 agent def（test-default-agent，model 必填；tools 策略按用例传）。 */
 async function seedDefaultAgent(ctx: ReturnType<typeof getNovelMasterTestContext>, def: Omit<AgentDefinition, "name" | "prompts" | "model">): Promise<void> {
-    const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
+    const core = freshCore(ctx.conn);
+    core.register("state", ctx.state);
+    const registry = core.get("agentRegistry");
     await registry.upsert("test-default-agent", {
         name: "测试默认 Agent",
         prompts: { persist: [], dynamic: [] },
@@ -215,7 +217,9 @@ async function seedDefaultAgent(ctx: ReturnType<typeof getNovelMasterTestContext
 
 /** 注册子代理 def 到 registry（mode=subagent，确保可被 task 工具调用）。 */
 async function seedChildAgent(ctx: ReturnType<typeof getNovelMasterTestContext>, def: Omit<AgentDefinition, "name" | "prompts" | "model" | "mode"> = {}): Promise<void> {
-    const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
+    const core = freshCore(ctx.conn);
+    core.register("state", ctx.state);
+    const registry = core.get("agentRegistry");
     await registry.upsert("child-worker", { ...childAgentDef, ...def });
 }
 

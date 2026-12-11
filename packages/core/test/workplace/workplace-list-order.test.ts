@@ -1,7 +1,7 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  WorkplaceServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  WorkplaceManager  } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -16,7 +16,7 @@ describe("worktree list order", () => {
         await gvfs.write(`${root}/parent/a.md`, "A");
         await gvfs.write(`${root}/parent/sub/b.md`, "B");
 
-        const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
+        const wt = freshCore(ctx.conn).get('workplaceAt')(root);
         await wt.setFileRule({
             path: `${root}/parent/a.md`,
             inclusionMode: "show",
@@ -60,7 +60,7 @@ describe("worktree list order", () => {
         await gvfs.write(`${root}/novel/第四章.md`, "FOUR");
         await gvfs.write(`${root}/novel/第一章.md`, "ONE");
 
-        const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
+        const wt = freshCore(ctx.conn).get('workplaceAt')(root);
         await wt.setDirRule({
             dirPath: `${root}/novel`,
             ruleEnabled: true,
@@ -92,7 +92,7 @@ describe("worktree list order", () => {
         await gvfs.write(`${root}/vols/第四卷/a.md`, "A");
         await gvfs.write(`${root}/vols/第一卷/a.md`, "A");
 
-        const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
+        const wt = freshCore(ctx.conn).get('workplaceAt')(root);
         await wt.setDirRule({
             dirPath: `${root}/vols`,
             ruleEnabled: true,

@@ -55,8 +55,8 @@ const { RuleSnapshotCodec } = await import(
 const {
     WorkplaceDisplayAssembler,
 } = await import("../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js");
-const { WorkplaceServiceFactory } = await import(
-    "../../src/api/factory/workplace/create-workplace-service.js"
+const { freshCore } = await import(
+    "../helpers/fresh-core.js"
 );
 const { FileCache } = await import(
     "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js"
@@ -111,7 +111,7 @@ describe("file_cache 免重压缩（后台化后仍生效）", () => {
             const body = `bf3c-unique-${Math.random().toString(36).slice(2, 10)}`;
             const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
             await vfs.write(`${root}/bf3c.md`, body);
-            const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
+            const wt = freshCore(ctx.conn).get("workplaceAt")(root);
             await wt.setFileRule({ path: `${root}/bf3c.md`, inclusionMode: "show" });
             const scope = session.id;
             const deps = { sessionKkv: sk, workplace: wt, vfs, layout: { workplace: "【done】" } };

@@ -1,6 +1,6 @@
 import {  describe, it  } from "node:test";
 import assert from "node:assert/strict";
-import {  SkspFactory  } from "../../../src/internal/domain/manager/sksp/sksp-factory.manager.js";
+import {  CompositeSecretStore, EnvSecretStore  } from "../../../src/internal/domain/manager/sksp/sksp-factory.manager.js";
 import type { SecretStore } from "../../../src/internal/domain/model/sksp/secret-store.js";
 
 function memoryStore(initial?: Record<string, string>): SecretStore {
@@ -36,7 +36,7 @@ describe("SkspFactory.createCompositeSecretStore", () => {
                 return v !== null && v !== "";
             },
         };
-        const composite = SkspFactory.createCompositeSecretStore({ db, env });
+        const composite = new CompositeSecretStore({ db, env });
         assert.equal(await composite.get("provider/openai/apiKey"), "env-key");
     });
 
@@ -50,7 +50,7 @@ describe("SkspFactory.createCompositeSecretStore", () => {
                 return false;
             },
         };
-        const composite = SkspFactory.createCompositeSecretStore({ db, env });
+        const composite = new CompositeSecretStore({ db, env });
         assert.equal(await composite.get("provider/openai/apiKey"), "db-key");
     });
 
@@ -60,10 +60,7 @@ describe("SkspFactory.createCompositeSecretStore", () => {
         process.env[key] = "";
         try {
             const db = memoryStore({ "provider/openai/apiKey": "db-key" });
-            const composite = SkspFactory.createCompositeSecretStore({
-                db,
-                env: SkspFactory.createEnvSecretStore(),
-            });
+            const composite = new CompositeSecretStore({ db, env: new EnvSecretStore() });
             assert.equal(await composite.get("provider/openai/apiKey"), "db-key");
             assert.equal(await composite.has("provider/openai/apiKey"), true);
         } finally {
@@ -81,7 +78,7 @@ describe("SkspFactory.createCompositeSecretStore", () => {
                 return true;
             },
         };
-        const composite = SkspFactory.createCompositeSecretStore({ db, env });
+        const composite = new CompositeSecretStore({ db, env });
         await composite.set("provider/x/apiKey", "stored");
         assert.equal(await db.get("provider/x/apiKey"), "stored");
         assert.equal(await composite.get("provider/x/apiKey"), "env-only");

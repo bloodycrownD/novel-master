@@ -18,8 +18,7 @@ import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  SkillsServiceFactory  } from "@novel-master/core/factory";
-import {  WorkplaceServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../../helpers/fresh-core.js";
 import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import type { VfsListEntry } from "@/internal/domain/model/vfs/vfs-service.js";
 import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -42,7 +41,7 @@ describe("session create / workspace initialize (core 层)", () => {
         // 非空 template：根目录文件 + 子目录文件（写进 project workplace 子树）
         unwrap(await pvfs.write(`${fromRoot}/a.md`, "A-content"));
         unwrap(await pvfs.write(`${fromRoot}/sub/b.md`, "B-content"));
-        const pwt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: fromRoot});
+        const pwt = freshCore(ctx.conn).get("workplaceAt")(fromRoot);
         unwrap(await pwt.setFileRule({ path: `${fromRoot}/a.md`, inclusionMode: "show" }));
         unwrap(await pwt.setDirRule({ dirPath: fromRoot, headCount: 3 }));
 
@@ -90,7 +89,7 @@ describe("session create / workspace initialize (core 层)", () => {
         }
 
         // --- (b) worktree 规则经 copyRules 前缀复制 ---
-        const swt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: toRoot});
+        const swt = freshCore(ctx.conn).get("workplaceAt")(toRoot);
         const sRows = unwrap(await swt.buildListRows());
         const fileRow = sRows.find((r) => r.kind === "file" && r.path === `${toRoot}/a.md`);
         assert.ok(fileRow);
@@ -177,7 +176,7 @@ describe("session create / workspace initialize (core 层)", () => {
         unwrap(await pvfs.write(`${fromRoot}/sub/deep/b.md`, "B-content"));
 
         // 技能经 SkillService 落项目 meta 域，project workplace 域不再有 /meta/skills 内容
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         unwrap(await skills.writeSkillFile({ domain: "project", name: "my-skill", content: `---\nname: my-skill\ndescription: 演示\n---\n\nskill-${suffix}`, projectId: project.id }));
         const entryRepo = new SqliteVfsEntryRepository(ctx.conn);
         const workplaceRows = await entryRepo.listEntriesUnderPrefix(fromRoot);

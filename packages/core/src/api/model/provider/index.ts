@@ -8,6 +8,8 @@
 
 export type { LlmProvider } from "./provider.js";
 export type { ModelSamplingParams } from "./model-sampling-params.js";
+// 装配包类型（原 ProviderServiceFactory.create 的返回包；登记表 providerBundle 行用此形）。
+export type { ProviderServiceBundle } from "./provider-service-bundle.js";
 export { ProtocolSamplingDefaults, OPENAI_SAMPLING_DEFAULTS, ANTHROPIC_SAMPLING_DEFAULTS, GEMINI_SAMPLING_DEFAULTS } from "./protocol-sampling-defaults.js";
 export { SavedModelIdFormat } from "./saved-model-id-format.js";
 export { SavedModel } from "./saved-model.js";

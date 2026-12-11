@@ -14,7 +14,7 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SkillsServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  SkillsManager  } from "../../src/internal/domain/manager/skills/skills.manager.js";
 import {  SqliteSkillRegisterRepository  } from "../../src/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
 import type {  SkillRegisterRepository  } from "../../src/internal/domain/repo/skills/port/skill-register.port.js";
@@ -41,7 +41,7 @@ function entry(name: string, description: string): string {
 describe("SkillService（T-SK5）", () => {
     it("write 新建技能（缺省 SKILL.md）后 listSkills 可见且有效", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         // 目录名与 frontmatter name 必须一致（§3.4，Step 9 起 name≠目录名判 invalid）。
         const name = `demo-skill-${testIsolationSuffix()}`;
 
@@ -57,7 +57,7 @@ describe("SkillService（T-SK5）", () => {
 
     it("write 对已存在文件：缺省 last-write-wins，版本比对已从底层移除", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const name = `ovw-${testIsolationSuffix()}`;
 
         unwrap(await skills.writeSkillFile({ domain: "global", name, content: VALID_SKILL_MD }));
@@ -77,7 +77,7 @@ describe("SkillService（T-SK5）", () => {
 
     it("T-S10 listSkills 中途 abort：返回 Outcome.cancelled 而非半份清单", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         for (const name of [`abort-a-${suffix}`, `abort-b-${suffix}`, `abort-c-${suffix}`]) {
             unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry(name, "中止用例") }));
@@ -92,7 +92,7 @@ describe("SkillService（T-SK5）", () => {
 
     it("listSkills：front matter 坏 / 缺 SKILL.md 的技能标无效", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
 
         unwrap(await skills.writeSkillFile({ domain: "global", name: `bad-fm-${suffix}`, content: "没有 front matter 的正文" }));
@@ -116,7 +116,7 @@ describe("SkillService（T-SK5）", () => {
 
     it("write 缺域报错（MISSING_DOMAIN）", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
 
         await rejectsErr(
             () =>
@@ -128,7 +128,7 @@ describe("SkillService（T-SK5）", () => {
 
     it("read/write 的 `..` 路径拒绝且不得逃逸技能目录", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const name = `path-guard-${testIsolationSuffix()}`;
         unwrap(await skills.writeSkillFile({ domain: "global", name, content: VALID_SKILL_MD }));
 
@@ -153,7 +153,7 @@ describe("SkillService（T-SK5）", () => {
 
     it("write 新建技能名须过 SKILL_NAME_PATTERN 校验", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
 
         for (const bad of [".hidden", "has space", "a/b", "SKILL.md"]) {
             await rejectsErr(
@@ -167,7 +167,7 @@ describe("SkillService（T-SK5）", () => {
 
     it("read 域缺省按生效副本解析：同名项目副本优先，显式域读原件", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const project = unwrap(await ctx.projects.create(`P-${suffix}`));
         const name = `dual-${suffix}`;
@@ -224,7 +224,7 @@ describe("SkillService（T-SK5）", () => {
 
     it("editSkillFile 局部修改（normalize-for-match 语义）", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const name = `demo-skill-${testIsolationSuffix()}`;
         unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry(name, "演示技能") }));
 
@@ -246,7 +246,7 @@ describe("SkillService（T-SK5）", () => {
 
     it("setDisabled + effectiveSkills：落行/删行与合并视图联动", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const project = unwrap(await ctx.projects.create(`P-${suffix}`));
 
@@ -276,7 +276,7 @@ describe("SkillService（T-SK5）", () => {
 
     it("deleteSkill project 域：清目录且只清本项目注册表行", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const p1 = unwrap(await ctx.projects.create(`P1-${suffix}`));
         const p2 = unwrap(await ctx.projects.create(`P2-${suffix}`));
@@ -322,7 +322,7 @@ describe("SkillService（T-SK5）", () => {
    */
     it("deleteSkill 后无 ref_count<=0 的 blob 残留行", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const p = unwrap(await ctx.projects.create(`P-delgc-${suffix}`));
         const name = `del-gc-skill`;
@@ -348,7 +348,7 @@ describe("SkillService（T-SK5）", () => {
 
     it("deleteSkill global 域：清所有项目的同名注册表行", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const p1 = unwrap(await ctx.projects.create(`PG1-${suffix}`));
         const p2 = unwrap(await ctx.projects.create(`PG2-${suffix}`));
@@ -371,7 +371,7 @@ describe("SkillService（T-SK5）", () => {
 
     it("project 域操作缺 projectId 报错", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
 
         await rejectsErr(
             () =>
@@ -383,7 +383,7 @@ describe("SkillService（T-SK5）", () => {
 
     it("deleteSkill global 域内置名不再拦（§3.4 拆门）：删除成功且清单消失（T-AS2）", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
 
         // 测试库经 bootstrap 种入，global 域 agent-config 目录存在。
         // 内置名不可删门已拆（§3.4 拍板 / 变更点 29）：任何通道删除都不拦，
@@ -403,7 +403,7 @@ describe("SkillService（T-SK5）", () => {
 
     it("deleteSkill project 域历史同名副本可正常删（T-AS2）", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const project = unwrap(await ctx.projects.create(`P-AC-${suffix}`));
 
@@ -429,7 +429,7 @@ describe("SkillService（T-SK5）", () => {
 
     it("writeSkillFile 内置保留名：目录已存在编辑放行，目录不存在新建拒绝（T-AS6）", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const project = unwrap(await ctx.projects.create(`P-ACR-${suffix}`));
 
@@ -475,7 +475,7 @@ describe("SkillService（T-SK5）", () => {
 
     it("assertSkillNameNotReservedForCreate：ZIP 新建通道的保留名门（D-1）", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const project = unwrap(await ctx.projects.create(`P-D1-${suffix}`));
 
@@ -521,7 +521,7 @@ describe("SkillService（T-SK5）", () => {
     describe("updateSkillInfo（T-S2 / T-S3）", () => {
         it("① 正常改名：目录迁移 + front matter name 同步 + $新名可解析（T-S3 revision 跟随）", async () => {
             const ctx = getNovelMasterTestContext();
-            const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+            const skills = freshCore(ctx.conn).get("skills");
             const suffix = testIsolationSuffix();
             const oldName = `ren-old-${suffix}`;
             const newName = `ren-new-${suffix}`;
@@ -568,7 +568,7 @@ describe("SkillService（T-SK5）", () => {
 
     it("② 启停状态保留：改名前关闭，注册表行跟随新名", async () => {
       const ctx = getNovelMasterTestContext();
-      const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+      const skills = freshCore(ctx.conn).get("skills");
       const suffix = testIsolationSuffix();
       const project = unwrap(await ctx.projects.create(`P-DIS-${suffix}`));
       const oldName = `dis-old-${suffix}`;
@@ -603,7 +603,7 @@ describe("SkillService（T-SK5）", () => {
 
     it("③ 域内查重撞名：SKILL_ALREADY_EXISTS（错误码还原不丢）", async () => {
       const ctx = getNovelMasterTestContext();
-      const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+      const skills = freshCore(ctx.conn).get("skills");
       const suffix = testIsolationSuffix();
       const victim = `dup-${suffix}`;
 
@@ -628,7 +628,7 @@ describe("SkillService（T-SK5）", () => {
 
     it("④ global 域内置技能改名拒：BUILTIN_SKILL_RENAME（中文文案）", async () => {
       const ctx = getNovelMasterTestContext();
-      const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+      const skills = freshCore(ctx.conn).get("skills");
 
       await rejectsErr(
         () =>
@@ -650,7 +650,7 @@ describe("SkillService（T-SK5）", () => {
 
     it("⑤ 目标名撞内置保留名拒：BUILTIN_SKILL_NAME_RESERVED", async () => {
       const ctx = getNovelMasterTestContext();
-      const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+      const skills = freshCore(ctx.conn).get("skills");
       const suffix = testIsolationSuffix();
       const src = `to-builtin-${suffix}`;
 
@@ -697,7 +697,7 @@ describe("SkillService（T-SK5）", () => {
 
     it("⑥ global 域改名：注册表行全 scope 迁移（镜像 deleteSkill 连带口径）", async () => {
       const ctx = getNovelMasterTestContext();
-      const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+      const skills = freshCore(ctx.conn).get("skills");
       const suffix = testIsolationSuffix();
       const p1 = unwrap(await ctx.projects.create(`PG1-${suffix}`));
       const p2 = unwrap(await ctx.projects.create(`PG2-${suffix}`));
@@ -728,7 +728,7 @@ describe("SkillService（T-SK5）", () => {
 
     it("⑦ invalid 技能改名：目录与注册表行迁移、front matter 不动（仍 invalid）", async () => {
       const ctx = getNovelMasterTestContext();
-      const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+      const skills = freshCore(ctx.conn).get("skills");
       const suffix = testIsolationSuffix();
       const project = unwrap(await ctx.projects.create(`P-INV-${suffix}`));
       const oldName = `inv-old-${suffix}`;
@@ -768,7 +768,7 @@ describe("SkillService（T-SK5）", () => {
 
     it("⑧ 仅改描述：无目录迁移、description 更新、revision 递增", async () => {
       const ctx = getNovelMasterTestContext();
-      const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+      const skills = freshCore(ctx.conn).get("skills");
       const suffix = testIsolationSuffix();
       const name = `desc-only-${suffix}`;
 
@@ -793,7 +793,7 @@ describe("SkillService（T-SK5）", () => {
 
     it("⑨ global 域 builtin 仅改描述：放行且只重写 front matter（防步骤②误拦回归）", async () => {
       const ctx = getNovelMasterTestContext();
-      const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+      const skills = freshCore(ctx.conn).get("skills");
 
       const before = unwrap(await skills.readSkillFile("global", "agent-config"));
       const newDescription = `内置技能描述更新-${testIsolationSuffix()}`;
@@ -822,7 +822,7 @@ describe("SkillService（T-SK5）", () => {
 describe("注册表行为（孤儿行 / 读失败降级 / R5 / T-R2-2）", () => {
     it("T-REG-3：目录消失后注册表行仍在（孤儿行不清理），同名技能再次出现仍是关闭状态", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const name = `orphan-${suffix}`;
         unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry(name, "将被直删") }));
@@ -845,7 +845,7 @@ describe("注册表行为（孤儿行 / 读失败降级 / R5 / T-R2-2）", () =>
         const ctx = getNovelMasterTestContext();
         const suffix = testIsolationSuffix();
         const name = `fail-read-${suffix}`;
-        const base = SkillsServiceFactory.create({ conn: ctx.conn });
+        const base = freshCore(ctx.conn).get("skills");
         unwrap(await base.writeSkillFile({ domain: "global", name, content: entry(name, "读失败用例") }));
         unwrap(await base.setDisabled("global", name, true));
 
@@ -874,13 +874,13 @@ describe("注册表行为（孤儿行 / 读失败降级 / R5 / T-R2-2）", () =>
         assert.equal(item.enabled, true, "读失败取空集，全部条目按 enabled=true 显示");
         assert.ok(outcome.value.every((s) => s.enabled), "空集口径：所有条目 enabled=true");
 
-        const truth = outcomeValue(await SkillsServiceFactory.create({ conn: ctx.conn }).listSkills("global"));
+        const truth = outcomeValue(await freshCore(ctx.conn).get("skills").listSkills("global"));
         assert.equal(truth.find((s) => s.name === name)?.enabled, false, "随后一次正常 listSkills 恢复 enabled 真值");
     });
 
     it("T-R2-2：global 与项目域同名技能各占一行，两 scope 的 enabled 各自独立", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const project = unwrap(await ctx.projects.create(`P-r22-${suffix}`));
         const name = `dual-scope-${suffix}`;
@@ -902,7 +902,7 @@ describe("注册表行为（孤儿行 / 读失败降级 / R5 / T-R2-2）", () =>
 
     it("T-R5-1：setDisabled('global', …) 后任意项目的合并视图都关闭，恢复后还原", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const p1 = unwrap(await ctx.projects.create(`P-r51a-${suffix}`));
         const p2 = unwrap(await ctx.projects.create(`P-r51b-${suffix}`));
@@ -926,7 +926,7 @@ describe("注册表行为（孤儿行 / 读失败降级 / R5 / T-R2-2）", () =>
 
     it("T-R5-2：setDisabled({projectId:p1}, …) 只影响 p1 的合并视图，p2 不受影响", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const p1 = unwrap(await ctx.projects.create(`P-r52a-${suffix}`));
         const p2 = unwrap(await ctx.projects.create(`P-r52b-${suffix}`));
@@ -940,7 +940,7 @@ describe("注册表行为（孤儿行 / 读失败降级 / R5 / T-R2-2）", () =>
 
     it("T-R5-3：关全局只关全局那份——同名项目副本不受影响（覆盖顺序回归锁）", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const p1 = unwrap(await ctx.projects.create(`P-r53a-${suffix}`));
         const p2 = unwrap(await ctx.projects.create(`P-r53b-${suffix}`));
@@ -968,7 +968,7 @@ describe("注册表行为（孤儿行 / 读失败降级 / R5 / T-R2-2）", () =>
 
     it("T-R5-5：project 域空 projectId 拒绝且无脏行；global 域不受该校验影响", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const name = `scope-guard-${suffix}`;
 
@@ -984,7 +984,7 @@ describe("注册表行为（孤儿行 / 读失败降级 / R5 / T-R2-2）", () =>
 
     it("T-R5-6：会话面板写法现状锁——对全局条目拨项目开关只关当前项目", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const p1 = unwrap(await ctx.projects.create(`P-r56a-${suffix}`));
         const p2 = unwrap(await ctx.projects.create(`P-r56b-${suffix}`));
@@ -1012,7 +1012,7 @@ describe("注册表行为（孤儿行 / 读失败降级 / R5 / T-R2-2）", () =>
 describe("moveSkill（跨范围移动）", () => {
     it("全局 → 项目：目录与文件完整迁移，清单两域各就各位", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const project = unwrap(await ctx.projects.create(`P-MV1-${suffix}`));
         const name = `mv-global-${suffix}`;
@@ -1049,7 +1049,7 @@ describe("moveSkill（跨范围移动）", () => {
 
     it("项目 → 全局：注册表关闭行随迁（源行删除、目标行写入同样 enabled）", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const project = unwrap(await ctx.projects.create(`P-MV2-${suffix}`));
         const name = `mv-p2g-${suffix}`;
@@ -1075,7 +1075,7 @@ describe("moveSkill（跨范围移动）", () => {
 
     it("项目 A → 项目 B：内容完整，A 清单消失 B 清单出现", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const pa = unwrap(await ctx.projects.create(`P-MV3A-${suffix}`));
         const pb = unwrap(await ctx.projects.create(`P-MV3B-${suffix}`));
@@ -1103,7 +1103,7 @@ describe("moveSkill（跨范围移动）", () => {
 
     it("目标同名目录已存在：拒绝（move_target_exists 文案）且源完整", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const project = unwrap(await ctx.projects.create(`P-MV4-${suffix}`));
         const name = `mv-clash-${suffix}`;
@@ -1130,7 +1130,7 @@ describe("moveSkill（跨范围移动）", () => {
 
     it("源不存在：SKILL_NOT_FOUND", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const project = unwrap(await ctx.projects.create(`P-MV5-${suffix}`));
 
@@ -1146,7 +1146,7 @@ describe("moveSkill（跨范围移动）", () => {
 
     it("目标 project 域缺 projectId：SKILL_MISSING_PROJECT_ID", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const name = `mv-nopid-${testIsolationSuffix()}`;
         unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry(name, "待搬") }));
 
@@ -1160,7 +1160,7 @@ describe("moveSkill（跨范围移动）", () => {
 
     it("目标范围已有注册表行：保留目标行及其 enabled，源行删除（renameByName 同名迁行口径）", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const project = unwrap(await ctx.projects.create(`P-MV6-${suffix}`));
         const name = `mv-keep-row-${suffix}`;
@@ -1182,7 +1182,7 @@ describe("moveSkill（跨范围移动）", () => {
 
     it("同范围（同域同项目）移动：no-op 成功且数据原样", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const project = unwrap(await ctx.projects.create(`P-MV7-${suffix}`));
         const name = `mv-self-${suffix}`;

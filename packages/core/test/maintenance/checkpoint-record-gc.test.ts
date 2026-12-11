@@ -17,12 +17,12 @@ import { PurgeDeletedTask } from "../../src/internal/domain/manager/maintenance/
 import { createVersionCleanupTask } from "../../src/internal/domain/manager/maintenance/version-cleanup.manager.js";
 import { SessionFiles } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
-import { createPersistentPreferences } from "../../src/api/factory/persistent-preferences/create-persistent-preferences.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention } from "@/api/model/persistent-preferences/preference-keys.js";
 
 /** 与 service/maintenance 装配点同款的保留上限读取口（读偏好 + parse 统一口径）。 */
 const VersionCleanupTask = createVersionCleanupTask(async (conn) => {
-    const rawLimit = await createPersistentPreferences({ conn }).getPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
+    const rawLimit = await freshCore(conn).get("preferences").getPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
     return VfsVersionRetention.parse(rawLimit.ok ? rawLimit.value : undefined);
 });
 
@@ -84,7 +84,7 @@ describe("checkpoint-record-gc（T-GC3）", () => {
         const message = await db.appendMessage(sessionId, "assistant", "released");
         await writeVersions("released.md", 25);
         await db.messageCheckpoint.capture(sessionId, projectId, message.id);
-        const prefs = createPersistentPreferences({ conn: db.conn });
+        const prefs = freshCore(db.conn).get("preferences");
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "3");
         try {
             // 模拟单条消息删除链的锚点删除 + 提交后安排的清理（同款组合）。

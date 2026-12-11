@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import { AppErrorOps } from "@novel-master/core/common";
 import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
@@ -21,7 +21,7 @@ function brokenVfs(ctx: ReturnType<typeof getNovelMasterTestContext>): RevisionA
 describe("AgentRegistry delete 的文件形态（原 delete 不解码契约的翻修）", () => {
     it("损坏（invalid）的 general 可经 registry.delete 删除", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         const vfs = brokenVfs(ctx);
         // 把 general.yaml 改写成 decode 必败内容（文件还在，registry.delete 判定的是 valid 性）。
         unwrap(await vfs.write(GENERAL_AGENT_FILE_PATH, "schemaVersion: 1\nprompts: 不是对象\n"));
@@ -36,7 +36,7 @@ describe("AgentRegistry delete 的文件形态（原 delete 不解码契约的�
 
     it("valid 的 general 被 registry.delete 拒绝（不可删门精确口径）", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         await rejectsErr(
             registry.delete(GENERAL_AGENT_ID),
             (e: unknown) => assert.ok(AppErrorOps.is(e, "AGENT_INVALID_SCHEMA")),
@@ -45,7 +45,7 @@ describe("AgentRegistry delete 的文件形态（原 delete 不解码契约的�
 
     it("损坏的普通 agent 文件可删除，get 仍因 decode 失败而视同不存在", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         const vfs = brokenVfs(ctx);
         const brokenId = `agent-del-broken-${testIsolationSuffix()}`;
         unwrap(await vfs.write(`/meta/agents/${brokenId}.yaml`, "schemaVersion: 1\nname: broken\nprompts: 不是对象\n"));
@@ -56,7 +56,7 @@ describe("AgentRegistry delete 的文件形态（原 delete 不解码契约的�
 
     it("不存在的 agent 删除报 AGENT_NOT_FOUND", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         await rejectsErr(
             registry.delete(`agent-missing-${testIsolationSuffix()}`),
             (err: unknown) => assert.ok(AppErrorOps.is(err, "AGENT_NOT_FOUND")),

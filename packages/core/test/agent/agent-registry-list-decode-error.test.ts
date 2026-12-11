@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -15,7 +15,7 @@ novelMasterTestFixture();
 describe("AgentRegistry list 的坏文件降级（原 decode-error 契约翻转）", () => {
     it("坏文件跳过并标 invalid，其余智能体正常", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         const vfs = new RevisionAwareVfsService(ctx.conn, new DefaultVfsService(new SqliteVfsEntryRepository(ctx.conn)));
         const goodId = `agent-good-${testIsolationSuffix()}`;
         const brokenId = `agent-broken-${testIsolationSuffix()}`;

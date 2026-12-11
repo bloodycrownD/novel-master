@@ -17,11 +17,11 @@ import { Path } from "@/api/common/path.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { SkillsServiceFactory } from "@/api/factory/skills/create-skills-service.js";
 import { VfsZipBuild } from "@/internal/domain/component/zip/vfs-zip-build.js";
 import { SkillZip } from "@/internal/domain/component/skills/preview-skill-zip.js";
 
 import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix } from "../helpers/novel-master-fixture.js";
+import { freshCore } from "../helpers/fresh-core.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 
 novelMasterTestFixture();
@@ -33,7 +33,7 @@ function dec(bytes: Uint8Array): string {
 /** 建一个带辅助文件的技能（SKILL.md + references/x.md），返回目录绝对路径与技能名。 */
 async function seedSkillWithAuxFile(): Promise<{dir: string; name: string}> {
     const ctx = getNovelMasterTestContext();
-    const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+    const skills = freshCore(ctx.conn).get("skills");
     const name = `zip-flat-${testIsolationSuffix()}`;
     const entry = `---\nname: ${name}\ndescription: 平铺导出回归\n---\n\n# 正文\n`;
     unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry }));

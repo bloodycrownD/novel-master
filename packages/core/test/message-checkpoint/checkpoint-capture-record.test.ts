@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.js";
-import {  MessageCheckpointFactory  } from "../../src/api/factory/message-checkpoint/message-checkpoint-factory.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  SessionFiles  } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 
 describe("capture 紧凑记录（T-RB4）", () => {
@@ -28,7 +28,7 @@ describe("capture 紧凑记录（T-RB4）", () => {
 
             const m1 = await db.appendMessage(sid, "assistant", "one");
             const m2 = await db.appendMessage(sid, "assistant", "two");
-            const capture = MessageCheckpointFactory.create({ conn: db.conn });
+            const capture = freshCore(db.conn).get("messageCheckpoint");
             await capture.capture(sid, pid, m1.id);
             await capture.capture(sid, pid, m2.id);
 
@@ -62,7 +62,7 @@ describe("capture 紧凑记录（T-RB4）", () => {
             if (!metaWrite.ok) throw metaWrite.error;
 
             const m = await db.appendMessage(sid, "assistant", "cap");
-            await MessageCheckpointFactory.create({ conn: db.conn }).capture(sid, pid, m.id);
+            await freshCore(db.conn).get("messageCheckpoint").capture(sid, pid, m.id);
 
             const tree = await db.checkpointRepo.loadRecordTree(sid, m.id);
             assert.ok(tree != null);
@@ -81,7 +81,7 @@ describe("capture 紧凑记录（T-RB4）", () => {
             await db.createSession(pid, sid);
             await db.writeWorkplaceFile(pid, sid, "a.md", "alpha");
 
-            const capture = MessageCheckpointFactory.create({ conn: db.conn });
+            const capture = freshCore(db.conn).get("messageCheckpoint");
             const m1 = await db.appendMessage(sid, "assistant", "before");
             await capture.capture(sid, pid, m1.id);
             assert.equal((await db.checkpointRepo.listAliveRecordHashes()).size, 1);
@@ -115,7 +115,7 @@ describe("capture 紧凑记录（T-RB4）", () => {
             if (!seeded.ok) throw seeded.error;
 
             const m = await db.appendMessage(sid, "assistant", "zero");
-            await MessageCheckpointFactory.create({ conn: db.conn }).capture(sid, pid, m.id);
+            await freshCore(db.conn).get("messageCheckpoint").capture(sid, pid, m.id);
 
             const tree = await db.checkpointRepo.loadRecordTree(sid, m.id);
             assert.ok(tree != null);
@@ -133,7 +133,7 @@ describe("capture 紧凑记录（T-RB4）", () => {
             await db.createProject(pid);
             await db.createSession(pid, sid);
             const m = await db.appendMessage(sid, "assistant", "nothing");
-            await MessageCheckpointFactory.create({ conn: db.conn }).capture(sid, pid, m.id);
+            await freshCore(db.conn).get("messageCheckpoint").capture(sid, pid, m.id);
             assert.equal(await db.checkpointRepo.hasCheckpoint(sid, m.id), false);
             assert.equal((await db.checkpointRepo.listAliveRecordHashes()).size, 0);
         } finally {
@@ -150,7 +150,7 @@ describe("capture 紧凑记录（T-RB4）", () => {
             await db.createSession(pid, sid);
             await db.writeWorkplaceFile(pid, sid, "evolve.md", "v1");
 
-            const capture = MessageCheckpointFactory.create({ conn: db.conn });
+            const capture = freshCore(db.conn).get("messageCheckpoint");
             const m1 = await db.appendMessage(sid, "assistant", "first");
             await capture.capture(sid, pid, m1.id);
             const tree1 = await db.checkpointRepo.loadRecordTree(sid, m1.id);

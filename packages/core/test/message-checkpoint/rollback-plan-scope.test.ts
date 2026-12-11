@@ -14,7 +14,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  MessageCheckpointFactory  } from "../../src/api/factory/message-checkpoint/message-checkpoint-factory.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  openSqlCountingNovelMasterTestConnection  } from "../helpers/sql-counting-connection.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -45,7 +45,7 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
             blocks: [{ type: "text", text: "总结" }],
         }));
 
-        const rollback = MessageCheckpointFactory.createRollback({ conn: ctx.conn });
+        const rollback = freshCore(ctx.conn).get("messageRollback");
         await rollback.rollbackToMessage(session.id, project.id, assistant1.id, {
             skipVfsReconcile: true,
         });
@@ -78,7 +78,7 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
             blocks: [{ type: "text", text: "被截" }],
         }));
 
-        const rollback = MessageCheckpointFactory.createRollback({ conn: ctx.conn });
+        const rollback = freshCore(ctx.conn).get("messageRollback");
         await rollback.rollbackToMessage(session.id, project.id, user1.id, {
             skipVfsReconcile: true,
         });
@@ -104,7 +104,7 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
         }));
 
         ctx.counter.clear();
-        const rollback = MessageCheckpointFactory.createRollback({ conn: ctx.conn });
+        const rollback = freshCore(ctx.conn).get("messageRollback");
         await rollback.rollbackToMessage(session.id, project.id, assistant0.id, {
             skipVfsReconcile: true,
         });

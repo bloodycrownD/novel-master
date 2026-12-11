@@ -14,7 +14,7 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
-import {  MessageCheckpointFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  createBackfillBaselineOps  } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import type { MessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/port/message-checkpoint.port.js";
@@ -108,7 +108,7 @@ describe("CS-09 空窗定位：单查询 JOIN 替代倒扫", () => {
         await ctx.sessionVfs(project.id, session.id).write(`/projects/${project.id}/sessions/${session.id}/workplace/a.md`, `a-${label}`, {
             versionCheck: false,
         });
-        const checkpoints = MessageCheckpointFactory.create({ conn });
+        const checkpoints = freshCore(conn).get("messageCheckpoint");
         for (const i of capturedIndexes) {
             unwrap(await checkpoints.capture(session.id, project.id, ids[i]!));
         }

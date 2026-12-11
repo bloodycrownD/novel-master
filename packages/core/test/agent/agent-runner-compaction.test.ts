@@ -25,6 +25,8 @@ import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/too
 import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
 import type { VfsService } from "@novel-master/core/service/vfs";
+import { PromptTokenUsage } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
+import { LastPromptUsage } from "@/api/service/tokenizer/impl/last-prompt-usage.service.js";
 
 /** 捕获压缩 ops.run 调用参数，供断言。 */
 const runCompactionCalls: Array<{
@@ -56,7 +58,7 @@ mock.module("../../src/internal/domain/manager/compaction-conditions/run-compact
     },
 });
 
-const { AgentServiceFactory } = await import("@novel-master/core/factory");
+const { DefaultAgentRunner } = await import("@/internal/domain/manager/agent/agent-runner.manager.js");
 // InMemoryAgentSession 只服务测试，已不在 core/agent 公开面；直接从源模块取（与其余 agent-runner 用例同款）。
 const { InMemoryAgentSession } = await import(
     "../../src/internal/domain/component/agent/in-memory-agent-session.js"
@@ -215,7 +217,7 @@ describe("AgentRunner compaction (T-AR1)", () => {
             compactionConditions,
             messages: messagesStub,
         };
-        const runner = AgentServiceFactory.createRunner(deps);
+        const runner = new DefaultAgentRunner({ ...deps, promptTokenUsage: PromptTokenUsage, lastPromptUsage: LastPromptUsage });
 
         const result = unwrap(await runner.run({
             maxSteps: 1,
@@ -341,7 +343,7 @@ describe("AgentRunner RT-02 visibleMessageCount 透传", () => {
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
 
-        const runner = AgentServiceFactory.createRunner({
+        const runner = new DefaultAgentRunner({
             session,
             modelRequests: createMockModel(threeStepResponses()),
             savedModels: noopSavedModelRepository(),
@@ -362,6 +364,8 @@ describe("AgentRunner RT-02 visibleMessageCount 透传", () => {
                 }) as never,
             compactionConditions,
             messages: messagesStub,
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
         });
 
         const result = unwrap(await runner.run({
@@ -397,7 +401,7 @@ describe("AgentRunner RT-02 visibleMessageCount 透传", () => {
 
         const callsBefore = runCompactionCalls.length;
 
-        const runner = AgentServiceFactory.createRunner({
+        const runner = new DefaultAgentRunner({
             session,
             modelRequests: createMockModel(threeStepResponses()),
             savedModels: noopSavedModelRepository(),
@@ -418,6 +422,8 @@ describe("AgentRunner RT-02 visibleMessageCount 透传", () => {
                 }) as never,
             compactionConditions,
             messages: messagesStub,
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
         });
 
         const result = unwrap(await runner.run({
@@ -490,7 +496,7 @@ describe("AgentRunner RT-02 visibleMessageCount 透传", () => {
             BuiltinTools.register(registry);
 
             const callsBefore = runCompactionCalls.length;
-            const runner = AgentServiceFactory.createRunner({
+            const runner = new DefaultAgentRunner({
                 session,
                 modelRequests: createMockModel(singleStepResponses),
                 savedModels: noopSavedModelRepository(),
@@ -511,6 +517,8 @@ describe("AgentRunner RT-02 visibleMessageCount 透传", () => {
                     }) as never,
                 compactionConditions: realVisibleFloorEvaluator(visibleFloor),
                 messages: messagesStub,
+                promptTokenUsage: PromptTokenUsage,
+                lastPromptUsage: LastPromptUsage,
             });
 
             const result = unwrap(await runner.run({

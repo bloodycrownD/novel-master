@@ -1,7 +1,7 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  createKkvService  } from "../../src/api/factory/kkv/create-kkv-service.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  KkvModelSuggestionRepository  } from "../../src/internal/domain/repo/provider/impl/kkv-model-suggestion.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -11,7 +11,7 @@ novelMasterTestFixture();
 describe("KkvModelSuggestionRepository", () => {
     it("fetch upserts to KKV and provider delete clears key", async () => {
         const ctx = getNovelMasterTestContext();
-        const kkv = createKkvService({ conn: ctx.conn });
+        const kkv = freshCore(ctx.conn).get("kkv");
         const repo = new KkvModelSuggestionRepository(kkv);
 
         await repo.upsert({

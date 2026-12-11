@@ -22,7 +22,9 @@ import {  after, before, describe, it  } from "node:test";
 
 import { TextBlocks } from "@novel-master/core/model/chat"
 import { type SessionService } from "@novel-master/core/service/chat";
-import {  ChatServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../helpers/fresh-core.js";
+import {  type PersistentStateService  } from "@/api/service/persistent-state/port/persistent-state.port.js";
+import {  type AgentRegistryService  } from "@/api/service/agent/port/agent-registry.port.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import {  openSqlCountingNovelMasterTestConnection  } from "../helpers/sql-counting-connection.js";
@@ -34,13 +36,11 @@ import {  testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
  * instanceof 敏感，src 直构的 service 只在测试里踩（chat.services.test.ts 同款 helper）。
  */
 function distSessions(conn: TdbcConnection): SessionService {
-    return ChatServiceFactory.createBundle({
-        conn,
-        sessionDeps: {
-            state: { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) },
-            agentRegistry: { listAgentIds: async () => [] },
-        },
-    }).sessions;
+    const core = freshCore(conn);
+    // 原 sessionDeps 窄桩改条目补登（di 方案 Step 4）：桩 as unknown as 到完整端口类型。
+    core.register("state", { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) } as unknown as PersistentStateService);
+    core.register("agentRegistry", { listAgentIds: async () => [] } as unknown as AgentRegistryService);
+    return core.get("sessions");
 }
 
 type CountingCtx = NovelMasterTestContext & {

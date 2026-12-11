@@ -1,7 +1,7 @@
 import {  describe, it, beforeEach, afterEach  } from "node:test";
 import assert from "node:assert/strict";
 import {  SkspRefToEnv  } from "../../../src/internal/domain/component/sksp/ref-to-env.js";
-import {  SkspFactory  } from "../../../src/internal/domain/manager/sksp/sksp-factory.manager.js";
+import {  EnvSecretStore  } from "../../../src/internal/domain/manager/sksp/sksp-factory.manager.js";
 
 describe("refToEnvVar", () => {
     it("maps provider apiKey refs", () => {
@@ -30,27 +30,27 @@ describe("EnvSecretStore", () => {
 
     it("returns env value when set", async () => {
         process.env[key] = "sk-test";
-        const store = SkspFactory.createEnvSecretStore();
+        const store = new EnvSecretStore();
         assert.equal(await store.get("provider/openai/apiKey"), "sk-test");
         assert.equal(await store.has("provider/openai/apiKey"), true);
     });
 
     it("returns null when unset", async () => {
-        const store = SkspFactory.createEnvSecretStore();
+        const store = new EnvSecretStore();
         assert.equal(await store.get("provider/openai/apiKey"), null);
         assert.equal(await store.has("provider/openai/apiKey"), false);
     });
 
     it("treats empty string as unset", async () => {
         process.env[key] = "";
-        const store = SkspFactory.createEnvSecretStore();
+        const store = new EnvSecretStore();
         assert.equal(await store.get("provider/openai/apiKey"), null);
         assert.equal(await store.has("provider/openai/apiKey"), false);
     });
 
     it("treats whitespace-only as unset", async () => {
         process.env[key] = "   ";
-        const store = SkspFactory.createEnvSecretStore();
+        const store = new EnvSecretStore();
         assert.equal(await store.get("provider/openai/apiKey"), null);
         assert.equal(await store.has("provider/openai/apiKey"), false);
     });

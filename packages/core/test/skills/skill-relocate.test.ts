@@ -16,7 +16,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  outcomeValue  } from "../helpers/outcome-value.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SkillsServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsContentStore  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -30,7 +30,7 @@ function entry(name: string, description: string): string {
 describe("技能存储重定位（T-SR1）", () => {
     it("global 技能落 /meta/skills，不落 workplace", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const name = `g-relocate-${suffix}`;
 
@@ -58,7 +58,7 @@ describe("技能存储重定位（T-SR1）", () => {
 
     it("project 技能落 /projects/{pid}/meta/skills，不落 workplace", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const project = unwrap(await ctx.projects.create(`P-sr1-${suffix}`));
         const name = `p-relocate-${suffix}`;
@@ -101,7 +101,7 @@ describe("技能存储重定位（T-SR1）", () => {
 
     it("deleteSkill 清 meta 域 VFS 且注册表行同删", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const project = unwrap(await ctx.projects.create(`P-del2-${suffix}`));
         const name = `del-meta-${suffix}`;
@@ -137,7 +137,7 @@ describe("技能存储重定位（T-SR1）", () => {
 describe("项目删除无孤儿（T-SR3）", () => {
     it("delete 后项目 workplace / 项目 meta / 会话 workplace 零 entry 残留", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const suffix = testIsolationSuffix();
         const project = unwrap(await ctx.projects.create(`P-sr3-${suffix}`));
         const workplaceRoot = `/projects/${project.id}/workplace`;

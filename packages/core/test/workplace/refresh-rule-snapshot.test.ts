@@ -5,7 +5,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { createSessionKkvService } from "../../src/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
-import {  WorkplaceServiceFactory  } from "../../src/api/factory/workplace/create-workplace-service.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  RuleSnapshot  } from "../../src/internal/domain/manager/workplace/refresh-rule-snapshot.manager.js";
 import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
@@ -23,7 +23,7 @@ describe("RuleSnapshot.refresh(T-CR2)", () => {
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const notePath = `${root}/note.md`;
         await vfs.write(notePath, "hello");
-        const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
+        const wt = freshCore(ctx.conn).get("workplaceAt")(root);
         await wt.setFileRule({ path: notePath, inclusionMode: "show" });
 
         // 预填 file_cache，确认 refresh 会清空

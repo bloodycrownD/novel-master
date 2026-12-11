@@ -2,7 +2,7 @@ import assert from "node:assert";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  describe, it  } from "node:test";
-import {  SkillsServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  BUILTIN_SKILL_NAMES  } from "@/api/model/skills/builtin-skill-names.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -11,7 +11,7 @@ novelMasterTestFixture();
 describe("skill 空态", () => {
     it("全新库零技能时 effectiveSkills 返回空数组而非抛错", async () => {
         const ctx = getNovelMasterTestContext();
-        const skills = SkillsServiceFactory.create({ conn: ctx.conn });
+        const skills = freshCore(ctx.conn).get("skills");
         const project = unwrap(await ctx.projects.create(`P-empty-${testIsolationSuffix()}`));
 
         // bootstrap 会幂等种入内置 agent-config（seed-builtin-skills），

@@ -2,9 +2,8 @@ import {  unwrap, unwrapErr, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  describe, it, mock  } from "node:test";
 import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
-import {  ProviderServiceFactory  } from "../../src/api/factory/provider/provider-service-factory.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  ProviderManager  } from "../../src/internal/domain/manager/provider/provider.manager.js";
-import {  createKkvService  } from "../../src/api/factory/kkv/create-kkv-service.js";
 import {  KkvModelSuggestionRepository  } from "../../src/internal/domain/repo/provider/impl/kkv-model-suggestion.repository.js";
 import {  SqliteProviderRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
 import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
@@ -38,7 +37,9 @@ novelMasterTestFixture();
 describe("ProviderService", () => {
     it("lists opencode with apiKey set via builtin default", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
+        const core = freshCore(ctx.conn);
+        core.register("secretStore", memorySecretStore());
+        const bundle = core.get("providerBundle");
         const list = unwrap(await bundle.providers.list());
         const opencode = list.find((p) => p.id === BUILTIN_PROVIDER_UUID_OPENCODE);
         assert.ok(opencode);
@@ -48,7 +49,9 @@ describe("ProviderService", () => {
 
     it("T-PI3：create 不传 id → UUID；缺/空白 displayName → 错误", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
+        const core = freshCore(ctx.conn);
+        core.register("secretStore", memorySecretStore());
+        const bundle = core.get("providerBundle");
         const created = unwrap(await bundle.providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
@@ -72,7 +75,9 @@ describe("ProviderService", () => {
 
     it("T-PI4：edit 清空 displayName → 错误；改名后模型主文案前缀更新", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
+        const core = freshCore(ctx.conn);
+        core.register("secretStore", memorySecretStore());
+        const bundle = core.get("providerBundle");
         const provider = unwrap(await bundle.providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
@@ -98,7 +103,9 @@ describe("ProviderService", () => {
 
     it("T-PI5：内置不可删、不可改 protocol", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
+        const core = freshCore(ctx.conn);
+        core.register("secretStore", memorySecretStore());
+        const bundle = core.get("providerBundle");
         await rejectsErr(
             () =>
                 bundle.providers.edit(BUILTIN_PROVIDER_UUID_OPENAI, {
@@ -114,7 +121,9 @@ describe("ProviderService", () => {
 
     it("model request fails when not saved", async () => {
         const ctx = getNovelMasterTestContext();
-        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: memorySecretStore()});
+        const core = freshCore(ctx.conn);
+        core.register("secretStore", memorySecretStore());
+        const bundle = core.get("providerBundle");
         await rejectsErr(
             () =>
                 bundle.modelRequests.request(
@@ -128,7 +137,9 @@ describe("ProviderService", () => {
     it("delete custom provider removes secret ref", async () => {
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
-        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: secrets});
+        const core = freshCore(ctx.conn);
+        core.register("secretStore", secrets);
+        const bundle = core.get("providerBundle");
         const created = unwrap(await bundle.providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
@@ -146,7 +157,9 @@ describe("ProviderService", () => {
         // 报 PROVIDER_MODEL_UNAVAILABLE。本条改写为「删除成功、级联清干净」。
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
-        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: secrets});
+        const core = freshCore(ctx.conn);
+        core.register("secretStore", secrets);
+        const bundle = core.get("providerBundle");
         const created = unwrap(await bundle.providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
@@ -179,7 +192,9 @@ describe("ProviderService", () => {
         // delete 成功**之后**才 resetCurrentModelId。服务层自己不清这条软指针。
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
-        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: secrets});
+        const core = freshCore(ctx.conn);
+        core.register("secretStore", secrets);
+        const bundle = core.get("providerBundle");
         const created = unwrap(await bundle.providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
@@ -213,7 +228,9 @@ describe("ProviderService", () => {
     it("delete removes secret at default ref when secretRef is null", async () => {
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
-        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: secrets});
+        const core = freshCore(ctx.conn);
+        core.register("secretStore", secrets);
+        const bundle = core.get("providerBundle");
         const displayName = "orphan" + testIsolationSuffix();
         const created = unwrap(await bundle.providers.create({
             protocol: "openai",
@@ -229,7 +246,9 @@ describe("ProviderService", () => {
     it("edit with empty apiKey clears stored secret", async () => {
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
-        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: secrets});
+        const core = freshCore(ctx.conn);
+        core.register("secretStore", secrets);
+        const bundle = core.get("providerBundle");
         const created = unwrap(await bundle.providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
@@ -263,7 +282,7 @@ describe("ProviderService", () => {
                 return secretMap.delete(ref);
             },
         };
-        const kkv = createKkvService({ conn: ctx.conn });
+        const kkv = freshCore(ctx.conn).get("kkv");
         // bundle 已不再出厂仓储（§4.1），故障注入用的仓储直接按工厂同款构造。
         const realProvidersRepo = new SqliteProviderRepository(ctx.conn);
         // 包一层让 insert 抛错，模拟中间步骤失败
@@ -321,8 +340,10 @@ describe("ProviderService", () => {
 
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
-        const kkv = createKkvService({ conn: ctx.conn });
-        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: secrets});
+        const kkv = freshCore(ctx.conn).get("kkv");
+        const core = freshCore(ctx.conn);
+        core.register("secretStore", secrets);
+        const bundle = core.get("providerBundle");
         const created = unwrap(await bundle.providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",

@@ -19,7 +19,9 @@ import {  Result  } from "../../src/api/common/errors/either.js";
 import {  describe, it  } from "node:test";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  DefaultAgentRunner  } from "@/internal/domain/manager/agent/agent-runner.manager.js";
+import {  PromptTokenUsage  } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
+import {  LastPromptUsage  } from "@/api/service/tokenizer/impl/last-prompt-usage.service.js";
 import {  type CreateAgentRunnerDeps  } from "../../src/internal/domain/manager/agent/agent-runner-deps.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
@@ -131,9 +133,11 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
         const bus = new SimpleEventBus();
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx(), eventBus: bus }),
-        );
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx(), eventBus: bus }),
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const failedPayloads: AgentRunFailedPayload[] = [];
         // FAILED 事件是同步分发的：handler 里立刻发起 session.list()，拿到的是
@@ -192,9 +196,11 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         };
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx() }),
-        );
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx() }),
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const result = unwrap(await runner.run({
             maxSteps: 3,
@@ -221,9 +227,11 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         };
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx() }),
-        );
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx() }),
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         await assert.rejects(
             () =>
@@ -257,9 +265,11 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
         const bus = new SimpleEventBus();
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx(), eventBus: bus }),
-        );
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx(), eventBus: bus }),
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const failedPayloads: AgentRunFailedPayload[] = [];
         bus.subscribe<AgentRunFailedPayload>(EVENT_AGENT_RUN_FAILED, (p) => {
@@ -323,9 +333,11 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         };
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx() }),
-        );
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx() }),
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         await assert.rejects(
             () =>
@@ -358,9 +370,11 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
         const bus = new SimpleEventBus();
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx(), eventBus: bus }),
-        );
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx(), eventBus: bus }),
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const finishedPayloads: AgentRunFinishedPayload[] = [];
         bus.subscribe<AgentRunFinishedPayload>(EVENT_AGENT_RUN_FINISHED, (p) => {
@@ -405,9 +419,11 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         };
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx() }),
-        );
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx() }),
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const result = unwrap(await runner.run({
             maxSteps: 3,
@@ -445,9 +461,11 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         };
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx() }),
-        );
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx() }),
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const result = unwrap(await runner.run({
             maxSteps: 3,
@@ -474,9 +492,11 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         };
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx() }),
-        );
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx() }),
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const result = unwrap(await runner.run({
             maxSteps: 3,
@@ -505,9 +525,11 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         };
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx() }),
-        );
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx() }),
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const result = unwrap(await runner.run({
             maxSteps: 3,
@@ -539,9 +561,11 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         };
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx() }),
-        );
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx() }),
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const result = unwrap(await runner.run({
             maxSteps: 3,

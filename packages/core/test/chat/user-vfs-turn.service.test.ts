@@ -5,9 +5,8 @@ import {  describe, it  } from "node:test";
 import {  z  } from "zod";
 import { type  TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import {  ChatServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import { createSessionKkvService } from "../../src/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
-import {  WorkplaceServiceFactory  } from "../../src/api/factory/workplace/create-workplace-service.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
@@ -24,7 +23,6 @@ import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.
 import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import { Hash } from "@/api/common/hash.js";
 import {  UserVfsTurnOps  } from "../../src/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js";
-import {  MessageCheckpointFactory  } from "../../src/api/factory/message-checkpoint/message-checkpoint-factory.js";
 import type { UserVfsTurnManagerDeps } from "../../src/internal/domain/manager/chat/user-vfs-turn.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -80,8 +78,8 @@ function makeUserVfsTurnDeps(conn: TdbcConnection, overrides: Partial<UserVfsTur
         revisions: revisionRepo,
         toolRunner,
         resolveToolCtx: (sid, pid) => makeToolCtx(conn, pid, sid),
-        workplaceAt: (rootPath: string) => WorkplaceServiceFactory.create({ conn, rootPath }),
-        messageCheckpoint: MessageCheckpointFactory.create({ conn }),
+        workplaceAt: (rootPath: string) => freshCore(conn).get("workplaceAt")(rootPath),
+        messageCheckpoint: freshCore(conn).get("messageCheckpoint"),
         ...overrides,
     };
 }
@@ -102,7 +100,7 @@ function writeOp(path: string, content: string, toolId = "tu_write") {
 describe("UserVfsTurnService", () => {
     it("execute 失败不写盘；成功仅写盘并停写 pending kkv（无操作日志半边）", async () => {
         const ctx = getNovelMasterTestContext();
-        const { userVfsTurn } = ChatServiceFactory.createUserVfsTurnBundle({ conn: ctx.conn });
+        const userVfsTurn = freshCore(ctx.conn).get("userVfsTurn");
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
@@ -127,7 +125,7 @@ describe("UserVfsTurnService", () => {
 
     it("user_ops write 新建文件补父链目录规则（与 agent 链路一致，C-orch-1）", async () => {
         const ctx = getNovelMasterTestContext();
-        const { userVfsTurn } = ChatServiceFactory.createUserVfsTurnBundle({ conn: ctx.conn });
+        const userVfsTurn = freshCore(ctx.conn).get("userVfsTurn");
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
@@ -136,7 +134,7 @@ describe("UserVfsTurnService", () => {
 
         // resolveToolCtx 注入了单树 workplace：
         // 新建文件的父链各层应补上默认 rule_on，与 agent 链路同款
-        const workplace = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: "/"});
+        const workplace = freshCore(ctx.conn).get("workplaceAt")("/");
         assert.equal(unwrap(await workplace.getDirRule("/u"))?.ruleEnabled, true);
         assert.equal(unwrap(await workplace.getDirRule("/u/v"))?.ruleEnabled, true);
         assert.equal(unwrap(await workplace.getDirRule("/u/v/w"))?.ruleEnabled, true);
@@ -338,7 +336,7 @@ describe("UserVfsTurnService", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
-        const { userVfsTurn } = ChatServiceFactory.createUserVfsTurnBundle({ conn: ctx.conn });
+        const userVfsTurn = freshCore(ctx.conn).get("userVfsTurn");
 
         unwrap(await svfs.mkdir("/55"));
         await svfs.write("/55/诗歌.txt", "poem", { versionCheck: false });
@@ -352,7 +350,7 @@ describe("UserVfsTurnService", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const { userVfsTurn } = ChatServiceFactory.createUserVfsTurnBundle({ conn: ctx.conn });
+        const userVfsTurn = freshCore(ctx.conn).get("userVfsTurn");
         const sk = createSessionKkvService(ctx.conn);
 
         const result = await userVfsTurn.executeOp(session.id, writeOp("/asm-fc.md", "from-bundle"));

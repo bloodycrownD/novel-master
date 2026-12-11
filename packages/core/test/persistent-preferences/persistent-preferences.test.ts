@@ -1,7 +1,7 @@
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  createKkvService  } from "../../src/api/factory/kkv/create-kkv-service.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT, VfsVersionRetention  } from "@/api/model/persistent-preferences/preference-keys.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -12,7 +12,7 @@ novelMasterTestFixture();
 describe("PersistentPreferences", () => {
     it("throws PreferencesError on invalid stored boolean", async () => {
         const ctx = getNovelMasterTestContext();
-        const kkv = createKkvService({ conn: ctx.conn });
+        const kkv = freshCore(ctx.conn).get("kkv");
         await kkv.set("nm-preferences", "chat.llmStream", "not-a-bool");
         const r = await ctx.preferences.getLlmStreamEnabled();
         assert.ok(!r.ok, "无效存储布尔值应走 Err 通道");
@@ -63,7 +63,7 @@ describe("PersistentPreferences", () => {
 
         it("throws PreferencesError on invalid stored boolean", async () => {
             const ctx = getNovelMasterTestContext();
-            const kkv = createKkvService({ conn: ctx.conn });
+            const kkv = freshCore(ctx.conn).get("kkv");
             await kkv.set("nm-preferences", "vfs.userVfsUnifiedToolTurn", "not-a-bool");
             const r = await ctx.preferences.getUserVfsUnifiedToolTurn();
             assert.ok(!r.ok, "无效存储布尔值应走 Err 通道");
@@ -99,7 +99,7 @@ describe("PersistentPreferences", () => {
 
         it("T-P4: throws PreferencesError on invalid stored boolean", async () => {
             const ctx = getNovelMasterTestContext();
-            const kkv = createKkvService({ conn: ctx.conn });
+            const kkv = freshCore(ctx.conn).get("kkv");
             await kkv.set("nm-preferences", "chat.subagentStream", "not-a-bool");
             const r = await ctx.preferences.getSubagentStreamEnabled();
             assert.ok(!r.ok, "无效存储布尔值应走 Err 通道");
@@ -128,7 +128,7 @@ describe("PersistentPreferences", () => {
 
         it("throws PreferencesError on invalid stored boolean", async () => {
             const ctx = getNovelMasterTestContext();
-            const kkv = createKkvService({ conn: ctx.conn });
+            const kkv = freshCore(ctx.conn).get("kkv");
             await kkv.set("nm-preferences", "chat.thinkingContext", "not-a-bool");
             const r = await ctx.preferences.getThinkingContextEnabled();
             assert.ok(!r.ok, "无效存储布尔值应走 Err 通道");

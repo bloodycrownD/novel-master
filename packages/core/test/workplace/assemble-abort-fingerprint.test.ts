@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import { createSessionKkvService } from "../../src/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
-import {  WorkplaceServiceFactory  } from "../../src/api/factory/workplace/create-workplace-service.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  WorkplaceDisplayAssembler  } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
@@ -56,7 +56,7 @@ async function seedTwoFiles() {
     const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
     await realVfs.write(`${root}/a.md`, "正文甲".repeat(50));
     await realVfs.write(`${root}/b.md`, "正文乙".repeat(50));
-    const wt = WorkplaceServiceFactory.create({conn: ctx.conn, rootPath: root});
+    const wt = freshCore(ctx.conn).get("workplaceAt")(root);
     await wt.setFileRule({ path: `${root}/a.md`, inclusionMode: "show" });
     await wt.setFileRule({ path: `${root}/b.md`, inclusionMode: "show" });
     // 预热快照 + file_cache：让后续 assemble 走「缓存命中」路径（中止用例要

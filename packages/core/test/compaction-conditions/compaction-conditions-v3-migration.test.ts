@@ -3,16 +3,37 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  SerializationDecode  } from "@/api/common/serialization/decode.js";
 
-import {  CompactionFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  compactionConditionsSchema  } from "../../src/internal/domain/model/compaction-conditions/compaction-conditions.schema.js";
 import {  openNovelMasterTestConnection  } from "../helpers/novel-master.js";
-import {  createKkvService  } from "../../src/api/factory/kkv/create-kkv-service.js";
+import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
+
+/** 行表 compactionConditions 构造期经 providerModels 行消费 secretStore：补登一个不触盘的假件（本文件用例不读密钥）。 */
+function memorySecretStore(): SecretStore {
+    const map = new Map<string, string>();
+    return {
+        async get(ref) {
+            return map.get(ref) ?? null;
+        },
+        async has(ref) {
+            return map.has(ref);
+        },
+        async set(ref, plain) {
+            map.set(ref, plain);
+        },
+        async delete(ref) {
+            return map.delete(ref);
+        },
+    };
+}
 
 describe("compaction conditions v3 migration", () => {
     it("v2 KKV read-once migrates to v4 and writes back", async () => {
         const ctx = await openNovelMasterTestConnection();
-        const kkv = createKkvService({ conn: ctx.conn });
-        const store = CompactionFactory.createConditionsStore({ conn: ctx.conn, tokenCounters: {} as never, providerModels: {} as never });
+        const core = freshCore(ctx.conn);
+        core.register("secretStore", memorySecretStore());
+        const kkv = core.get("kkv");
+        const store = core.get("compactionConditions");
 
         await kkv.set(
             "nm-compaction-conditions",
@@ -43,8 +64,10 @@ describe("compaction conditions v3 migration", () => {
 
     it("v3 KKV read-once migrates to v4 and writes back", async () => {
         const ctx = await openNovelMasterTestConnection();
-        const kkv = createKkvService({ conn: ctx.conn });
-        const store = CompactionFactory.createConditionsStore({ conn: ctx.conn, tokenCounters: {} as never, providerModels: {} as never });
+        const core = freshCore(ctx.conn);
+        core.register("secretStore", memorySecretStore());
+        const kkv = core.get("kkv");
+        const store = core.get("compactionConditions");
 
         await kkv.set(
             "nm-compaction-conditions",

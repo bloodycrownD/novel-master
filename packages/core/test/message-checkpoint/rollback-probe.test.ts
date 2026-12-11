@@ -12,7 +12,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  MessageCheckpointFactory  } from "../../src/api/factory/message-checkpoint/message-checkpoint-factory.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import type { MessageRollbackServiceOptions } from "../../src/internal/domain/manager/message-checkpoint/message-rollback.manager.js";
 import type { RollbackProbe } from "../../src/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -56,7 +56,9 @@ describe("rollback chain probe (T-R0)", () => {
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("tail")));
 
         const collector = collectProbe();
-        const rollback = MessageCheckpointFactory.createRollback({ conn: ctx.conn }, collector.options);
+        const core = freshCore(ctx.conn);
+        core.register("sessionFsOptions", collector.options);
+        const rollback = core.get("messageRollback");
         await rollback.rollbackToMessage(session.id, project.id, assistant1.id);
 
         const labels = collector.labels();
@@ -110,7 +112,7 @@ describe("rollback chain probe (T-R0)", () => {
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("c")));
 
         // 不传 options（desktop/cli 形态）——不应抛错、行为与既有一致。
-        const rollback = MessageCheckpointFactory.createRollback({ conn: ctx.conn });
+        const rollback = freshCore(ctx.conn).get("messageRollback");
         await rollback.rollbackToMessage(session.id, project.id, assistant1.id, {
             skipVfsReconcile: true,
         });

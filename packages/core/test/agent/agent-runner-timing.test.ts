@@ -13,7 +13,9 @@ import {  describe, it, mock  } from "node:test";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  DefaultAgentRunner  } from "@/internal/domain/manager/agent/agent-runner.manager.js";
+import {  PromptTokenUsage  } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
+import {  LastPromptUsage  } from "@/api/service/tokenizer/impl/last-prompt-usage.service.js";
 import {  type CreateAgentRunnerDeps  } from "../../src/internal/domain/manager/agent/agent-runner-deps.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
@@ -118,17 +120,20 @@ function installFakeClock(): { clock: { now: number }; restore: () => void } {
 function makeRunner(
     session: InMemoryAgentSession,
     model: Pick<DefaultModelRequestService, "request">,
-): ReturnType<typeof AgentServiceFactory.createRunner> {
+): DefaultAgentRunner {
     const registry = new ToolRegistry();
     BuiltinTools.register(registry);
-    return AgentServiceFactory.createRunner(
-        runnerDeps({
+    // createRunner 已删（拍板⑥）：原来缺省经工厂填充的两个用量依赖，此处显式传单例。
+    return new DefaultAgentRunner({
+        ...runnerDeps({
             session,
             modelRequests: model,
             registry,
             toolCtx: mockToolCtx(mockVfs()),
         }),
-    );
+        promptTokenUsage: PromptTokenUsage,
+        lastPromptUsage: LastPromptUsage,
+    });
 }
 
 describe("agent-runner 请求计时采集（T-AR）", () => {

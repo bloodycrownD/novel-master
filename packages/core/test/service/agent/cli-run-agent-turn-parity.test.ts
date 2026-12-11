@@ -15,15 +15,14 @@ function decode<T>(raw: unknown, schema: ZodType<T>): T {
 import { type AgentDefinition } from "@novel-master/core/model/agent"
 import { createTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
 import type { AgentTurnService } from "@/api/service/agent/port/agent-turn.port.js";
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
 import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import { TextBlocks } from "@novel-master/core/model/chat"
 import { MessageMetadata } from "@/internal/domain/component/chat/message-metadata.js";
-import {  ChatServiceFactory  } from "@novel-master/core/factory";
 import {  userVfsUnifiedToolTurnFlag  } from "@/internal/infra/config/user-vfs-unified-tool-turn.js";
 import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
+import {  freshCore  } from "../../helpers/fresh-core.js";
 
 novelMasterTestFixture();
 
@@ -123,7 +122,7 @@ async function runUntilRunner(
 describe("cli-run-agent-turn parity", () => {
     it("T-R2：项目智能体已下线，agent 解析走 resolveAgentForProject（session 级）", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
+        const registry = freshCore(ctx.conn).get("agentRegistry");
         await registry.upsert(
             "global-agent",
             decode(
@@ -176,7 +175,7 @@ describe("cli-run-agent-turn parity", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const runtime = await makeRuntime(ctx);
         // userVfsTurn 已不在 runtime deps 面（VFS 写链路直用），用例内自取服务执行写操作。
-        const { userVfsTurn } = ChatServiceFactory.createUserVfsTurnBundle({ conn: ctx.conn });
+        const userVfsTurn = freshCore(ctx.conn).get("userVfsTurn");
 
         unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("模型回复")));
         const originalUser = unwrap(await ctx.messages.append(

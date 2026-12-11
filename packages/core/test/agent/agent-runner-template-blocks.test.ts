@@ -3,7 +3,9 @@ import {  Result  } from "../../src/api/common/errors/either.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  describe, it, mock  } from "node:test";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  DefaultAgentRunner  } from "@/internal/domain/manager/agent/agent-runner.manager.js";
+import {  PromptTokenUsage  } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
+import {  LastPromptUsage  } from "@/api/service/tokenizer/impl/last-prompt-usage.service.js";
 import {  type CreateAgentRunnerDeps  } from "../../src/internal/domain/manager/agent/agent-runner-deps.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
@@ -144,15 +146,17 @@ describe("AgentRunner template blocks", () => {
             }),
         };
 
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry: new ToolRegistry(),
                 toolCtx: mockToolCtx(mockVfs()),
                 sessionKkv,
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         unwrap(await runner.run({
             maxSteps: 1,
@@ -218,15 +222,17 @@ describe("AgentRunner template blocks", () => {
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
         const vfs = mockVfs();
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
                 toolCtx: mockToolCtx(vfs),
                 sessionKkv,
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         unwrap(await runner.run({
             maxSteps: 3,

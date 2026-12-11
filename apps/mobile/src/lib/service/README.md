@@ -6,7 +6,7 @@
 
 ```text
 lib/service/
-├── registry.ts           登记表：条目表 entries + 行缓存 cache + 行表 rows + Services（install / register / get / pick）+ 测试专用行清单（__rowEntries / __callRow）
+├── registry.ts           登记表：行表 rows + Services（install / register / get）+ 测试专用行清单（__rowEntries / __callRow）；条目表/行缓存/防重入/取件器四段已上收核心包引擎 LazyRegistry（@novel-master/core/common）
 ├── service-set.port.ts   契约（纯类型，零运行时导出）：RuntimeEntries（底层条目）+ ServiceRows（登记行）→ ServiceSet 并集；跨域类型根枢纽的 re-export 段也在这里
 ├── <feature>/            一个域一个目录：port/<主体>.port.ts 显式接口 + impl/<主体>.service.ts 的 createXxxService(deps) + 该域私有的纯逻辑文件（留域根）
 ```
@@ -20,10 +20,10 @@ lib/service/
 
 取用两通道（`ServiceAccessor`）：
 
-- `Services.get('<行名>')`：按 entries → cache → 行工厂解析；构造期互读/自读当场 AssertionError（环在装配期暴露，不留到运行中途）。
+- `Services.get('<行名>')`：引擎 LazyRegistry 按条目 → 行缓存 → 行工厂解析；构造期互读/自读当场 AssertionError（环在装配期暴露，不留到运行中途）。
 - `pick(...names)`：返回 defineProperty getter 对象，是 **impl 方法体的懒依赖主通道**——方法体读 `deps.X` 的那一刻才查表，换代后自动拿到新条目。
 
-**行工厂硬规则（裁决 8）**：纯装配、零副作用、不抛。构造体直接语句只允许建闭包、建普通对象/Map/Set 字段、读取 deps 的一次性私有装配；不允许 throw、register/subscribe/addEventListener、setTimeout/setInterval、IO、对连接类条目（conn/kkv/sessionKkv）的长生命周期捕获。`__tests__/registry-rows.test.ts` 双档核对：stub accessor 档断言不抛且返回非空对象，真 accessor 档经 getEntry 链路让构造期环当场红。
+**行工厂硬规则（裁决 8）**：纯装配、零副作用、不抛。构造体直接语句只允许建闭包、建普通对象/Map/Set 字段、读取 deps 的一次性私有装配；不允许 throw、register/subscribe/addEventListener、setTimeout/setInterval、IO、对连接类条目（conn/kkv/sessionKkv）的长生命周期捕获。`__tests__/registry-rows.test.ts` 双档核对：stub accessor 档断言不抛且返回非空对象，真 accessor 档经 Services.get 链路（引擎防重入）让构造期环当场红。
 
 ## 怎么用
 

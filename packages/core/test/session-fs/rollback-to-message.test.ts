@@ -5,7 +5,7 @@ import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  isSessionFsError  } from "../../src/internal/domain/component/common/error-domain-guards.js";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import {  MessageCheckpointFactory  } from "../../src/api/factory/message-checkpoint/message-checkpoint-factory.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 
@@ -167,7 +167,7 @@ describe("rollbackToMessage", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const rollback = MessageCheckpointFactory.createRollback({ conn: ctx.conn });
+        const rollback = freshCore(ctx.conn).get("messageRollback");
 
         const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("hi")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
@@ -184,7 +184,7 @@ describe("rollbackToMessage", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const rollback = MessageCheckpointFactory.createRollback({ conn: ctx.conn });
+        const rollback = freshCore(ctx.conn).get("messageRollback");
 
         const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("hi")));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("tail")));

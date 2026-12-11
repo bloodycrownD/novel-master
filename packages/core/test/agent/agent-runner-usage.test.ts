@@ -11,7 +11,9 @@ import {  describe, it, mock  } from "node:test";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  DefaultAgentRunner  } from "@/internal/domain/manager/agent/agent-runner.manager.js";
+import {  PromptTokenUsage  } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
+import {  LastPromptUsage  } from "@/api/service/tokenizer/impl/last-prompt-usage.service.js";
 import {  type CreateAgentRunnerDeps  } from "../../src/internal/domain/manager/agent/agent-runner-deps.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
@@ -53,6 +55,8 @@ function runnerDeps(deps: RunnerDepsInput): CreateAgentRunnerDeps {
         savedModels: noopSavedModelRepository(),
         eventBus: new SimpleEventBus(),
         ...deps,
+        promptTokenUsage: deps.promptTokenUsage ?? PromptTokenUsage,
+        lastPromptUsage: deps.lastPromptUsage ?? LastPromptUsage,
         sessionKkv: createMemorySessionKkv(),
         workplace: () =>
             ({
@@ -166,7 +170,7 @@ describe("agent-runner usage passthrough (T-S2)", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
+        const runner = new DefaultAgentRunner(
             runnerDeps({
                 session,
                 modelRequests: model,
@@ -208,7 +212,7 @@ describe("agent-runner usage passthrough (T-S2)", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
+        const runner = new DefaultAgentRunner(
             runnerDeps({
                 session,
                 modelRequests: model,
@@ -257,7 +261,7 @@ describe("agent-runner usage passthrough (T-S2)", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
+        const runner = new DefaultAgentRunner(
             runnerDeps({
                 session,
                 modelRequests: model,
@@ -349,7 +353,7 @@ describe("agent-runner 流中 usage 事件（T-M4）", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
+        const runner = new DefaultAgentRunner(
             runnerDeps({
                 session,
                 modelRequests: model,
@@ -400,7 +404,7 @@ describe("agent-runner 流中 usage 事件（T-M4）", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
+        const runner = new DefaultAgentRunner(
             runnerDeps({
                 session,
                 modelRequests: model,
@@ -437,7 +441,7 @@ describe("agent-runner provider/modelName 落库（T-S3）", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
+        const runner = new DefaultAgentRunner(
             runnerDeps({
                 session,
                 modelRequests: model,
@@ -477,7 +481,7 @@ describe("agent-runner provider/modelName 落库（T-S3）", () => {
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
         // runnerDeps 默认的 noop repo 现返回启用实体；这里显式覆盖为「查不到」。
-        const runner = AgentServiceFactory.createRunner(runnerDeps({
+        const runner = new DefaultAgentRunner(runnerDeps({
             session,
             modelRequests: model,
             registry,
@@ -505,7 +509,7 @@ describe("agent-runner provider/modelName 落库（T-S3）", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(runnerDeps({
+        const runner = new DefaultAgentRunner(runnerDeps({
             session,
             modelRequests: model,
             registry,

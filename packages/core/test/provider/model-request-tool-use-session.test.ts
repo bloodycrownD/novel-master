@@ -4,7 +4,7 @@ import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../src/internal/domain/mod
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  ProviderServiceFactory  } from "../../src/api/factory/provider/provider-service-factory.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
 import {  Registry  } from "../../src/internal/domain/repo/llm/registry.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -53,7 +53,9 @@ describe("ModelRequestService tool_use session round-trip", () => {
 
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
-        const bundle = ProviderServiceFactory.create({conn: ctx.conn, secretStore: secrets});
+        const core = freshCore(ctx.conn);
+        core.register("secretStore", secrets);
+        const bundle = { providerModels: core.get("providerModels"), modelRequests: core.get("modelRequests") };
         await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_ANTHROPIC}/apiKey`, "sk-ant-test");
         const model = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_ANTHROPIC, "claude-3-5-sonnet"));
 

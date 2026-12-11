@@ -88,6 +88,9 @@ const INFRA_ENTRY_PRE_CONTRACT: Record<string, string[]> = {
  * 36 符号收回 internal（经服务成员暴露）+ SqlTemplateParser/SqliteBackupHeader/
  * userVfsUnifiedToolTurnFlag 三条桶转出撤除；留任面 = 根横向工具 + tokenizer 四件 +
  * update-check 全家 + 取消三件 + 错误/日志/i18n 面。diff 逐条过目：只撤零增。
+ *
+ * 51 符号（2026-12-11 随 di 登记表，守卫对照表「公共层导出快照加入引擎符号」）：
+ * 引擎三件 LazyRegistry / RegistryAccessor / RegistryRow 并入公共层导出（api/common/registry）。
  */
 const COMMON_FACE_CONTRACT: Record<string, string[]> = {
     "src/api/common/index.ts": [
@@ -110,6 +113,7 @@ const COMMON_FACE_CONTRACT: Record<string, string[]> = {
         "Guards",
         "IncrementalTokenCounter",
         "Interrupt",
+        "LazyRegistry",
         "Kkv",
         "LogFactory",
         "LogFileEntry",
@@ -123,6 +127,8 @@ const COMMON_FACE_CONTRACT: Record<string, string[]> = {
         "OpenAiStyleMessageCount",
         "Outcome",
         "Path",
+        "RegistryAccessor",
+        "RegistryRow",
         "Result",
         "STORAGE_BYTES",
         "SerializationParseText",

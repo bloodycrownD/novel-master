@@ -4,7 +4,9 @@ import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  DefaultAgentRunner  } from "@/internal/domain/manager/agent/agent-runner.manager.js";
+import {  PromptTokenUsage  } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
+import {  LastPromptUsage  } from "@/api/service/tokenizer/impl/last-prompt-usage.service.js";
 import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {  type CreateAgentRunnerDeps  } from "../../src/internal/domain/manager/agent/agent-runner-deps.manager.js";
 import { AppError } from "@novel-master/core/common";
@@ -193,8 +195,8 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
@@ -202,7 +204,9 @@ describe("AgentRunner", () => {
                 // fix-wiring：hydrate 用的技能服务工厂（与生产装配同形）。
                 skills: () => fakeSkillService(),
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const result = unwrap(await runner.run({
             maxSteps: 1,
@@ -233,14 +237,16 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
                 toolCtx: mockToolCtx(mockVfs()),
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const controller = new AbortController();
         controller.abort();
@@ -275,14 +281,16 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
                 toolCtx: mockToolCtx(mockVfs()),
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const result = unwrap(await runner.run({
             maxSteps: 1,
@@ -330,7 +338,7 @@ describe("AgentRunner", () => {
         bus.subscribe(EVENT_AGENT_STEP_COMMITTED, (p: AgentStepCommittedPayload) => {
             phases.push(p.phase);
         });
-        const runner = AgentServiceFactory.createRunner({
+        const runner = new DefaultAgentRunner({
             ...runnerDeps({
                 session,
                 modelRequests: model,
@@ -338,6 +346,8 @@ describe("AgentRunner", () => {
                 toolCtx: mockToolCtx(mockVfs()),
             }),
             eventBus: bus,
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
         });
 
         const result = unwrap(await runner.run({
@@ -395,14 +405,16 @@ describe("AgentRunner", () => {
             },
             call: innerRunner.call.bind(innerRunner),
         } as ToolRunner<BuiltinToolContext>;
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
                 toolCtx: mockToolCtx(mockVfs()),
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
         (runner as { toolRunner: ToolRunner<BuiltinToolContext> }).toolRunner = trackingRunner;
 
         const result = unwrap(await runner.run({
@@ -447,14 +459,16 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
                 toolCtx: mockToolCtx(mockVfs()),
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const result = unwrap(await runner.run({
             maxSteps: 6,
@@ -500,14 +514,16 @@ describe("AgentRunner", () => {
             },
             call: innerRunner.call.bind(innerRunner),
         } as ToolRunner<BuiltinToolContext>;
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
                 toolCtx: mockToolCtx(mockVfs()),
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
         (runner as { toolRunner: ToolRunner<BuiltinToolContext> }).toolRunner = abortAfterToolsRunner;
 
         const result = unwrap(await runner.run({
@@ -566,7 +582,7 @@ describe("AgentRunner", () => {
         };
 
         const registry = new ToolRegistry();
-        const runner = AgentServiceFactory.createRunner({
+        const runner = new DefaultAgentRunner({
             session,
             modelRequests: model,
             registry,
@@ -581,6 +597,8 @@ describe("AgentRunner", () => {
                     buildListRows: async () => [],
                     materializePersistBlock: async () => ({ workplaceDisplay: "WT" }),
                 }) as never,
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
         });
 
         unwrap(await runner.run({
@@ -619,14 +637,16 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
                 toolCtx: mockToolCtx(mockVfs()),
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const result = unwrap(await runner.run({
             maxSteps: 1,
@@ -686,14 +706,16 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
                 toolCtx: mockToolCtx(mockVfs()),
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const result = unwrap(await runner.run({
             maxSteps: 3,
@@ -718,7 +740,7 @@ describe("AgentRunner", () => {
             },
         ]);
         const registry = new ToolRegistry();
-        const runner = AgentServiceFactory.createRunner({
+        const runner = new DefaultAgentRunner({
             session,
             modelRequests: model,
             registry,
@@ -733,6 +755,8 @@ describe("AgentRunner", () => {
                     buildListRows: async () => [],
                     materializePersistBlock: async () => ({ workplaceDisplay: "WT" }),
                 }) as never,
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
         });
         // agent-runner 不再 publish session.message.received；
         // run 正常完成不报错即说明没有残留对该事件的依赖。
@@ -774,7 +798,7 @@ describe("AgentRunner", () => {
         ]);
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner({
+        const runner = new DefaultAgentRunner({
             session,
             modelRequests: model,
             registry,
@@ -789,6 +813,8 @@ describe("AgentRunner", () => {
                     buildListRows: async () => [],
                     materializePersistBlock: async () => ({ workplaceDisplay: "WT" }),
                 }) as never,
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
         });
         unwrap(await runner.run({
             maxSteps: 5,
@@ -847,7 +873,7 @@ describe("AgentRunner", () => {
         ]);
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner({
+        const runner = new DefaultAgentRunner({
             session,
             modelRequests: model,
             registry,
@@ -862,6 +888,8 @@ describe("AgentRunner", () => {
                     buildListRows: async () => [],
                     materializePersistBlock: async () => ({ workplaceDisplay: "WT" }),
                 }) as never,
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
         });
         unwrap(await runner.run({
             maxSteps: 5,
@@ -894,14 +922,16 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
                 toolCtx: mockToolCtx(mockVfs()),
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         await rejectsErr(
             runner.run({
@@ -959,8 +989,8 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session: chatSession,
                 modelRequests: model,
                 registry,
@@ -971,7 +1001,9 @@ describe("AgentRunner", () => {
                 },
                 messageCheckpoint: ctx.messageCheckpoint,
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         unwrap(await runner.run({
             maxSteps: 2,
@@ -1034,8 +1066,8 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session: chatSession,
                 modelRequests: model,
                 registry,
@@ -1046,7 +1078,9 @@ describe("AgentRunner", () => {
                 },
                 messageCheckpoint: ctx.messageCheckpoint,
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         unwrap(await runner.run({
             maxSteps: 2,
@@ -1099,8 +1133,8 @@ describe("AgentRunner", () => {
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session: chatSession,
                 modelRequests: model,
                 registry,
@@ -1110,7 +1144,9 @@ describe("AgentRunner", () => {
                     sessionId: session.id,
                 },
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         unwrap(await runner.run({
             maxSteps: 2,
@@ -1198,8 +1234,8 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session: chatSession,
                 modelRequests: model,
                 registry,
@@ -1209,7 +1245,9 @@ describe("AgentRunner", () => {
                     sessionId: session.id,
                 },
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         unwrap(await runner.run({
             maxSteps: 2,
@@ -1265,8 +1303,8 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session: chatSession,
                 modelRequests: model,
                 registry,
@@ -1276,7 +1314,9 @@ describe("AgentRunner", () => {
                     sessionId: session.id,
                 },
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         unwrap(await runner.run({
             maxSteps: 2,
@@ -1336,8 +1376,8 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session: chatSession,
                 modelRequests: model,
                 registry,
@@ -1347,7 +1387,9 @@ describe("AgentRunner", () => {
                     sessionId: session.id,
                 },
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         unwrap(await runner.run({
             maxSteps: 2,
@@ -1404,8 +1446,8 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session: chatSession,
                 modelRequests: model,
                 registry,
@@ -1415,7 +1457,9 @@ describe("AgentRunner", () => {
                     sessionId: session.id,
                 },
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         unwrap(await runner.run({
             maxSteps: 2,
@@ -1458,14 +1502,16 @@ describe("AgentRunner", () => {
         ]);
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
                 toolCtx: mockToolCtx(mockVfs()),
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
         await rejectsErr(
             runner.run({
                     maxSteps: 6,
@@ -1511,15 +1557,17 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
                 toolCtx: mockToolCtx(mockVfs()),
                 eventBus: bus,
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const result = unwrap(await runner.run({
             maxSteps: 3,
@@ -1575,14 +1623,16 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
                 toolCtx: mockToolCtx(vfs),
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const result = unwrap(await runner.run({
             maxSteps: 3,
@@ -1618,14 +1668,16 @@ describe("AgentRunner", () => {
         ]);
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
                 toolCtx: mockToolCtx(mockVfs()),
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         const definition = {
             name: "ca",
@@ -1673,14 +1725,16 @@ describe("AgentRunner", () => {
         ]);
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
+        const runner = new DefaultAgentRunner({
+            ...runnerDeps({
                 session,
                 modelRequests: model,
                 registry,
                 toolCtx: mockToolCtx(mockVfs()),
             }),
-        );
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage,
+        });
 
         unwrap(await runner.run({
             maxSteps: 1,
@@ -1725,8 +1779,8 @@ describe("AgentRunner", () => {
 
             const registry = new ToolRegistry();
             BuiltinTools.register(registry);
-            const runner = AgentServiceFactory.createRunner(
-                runnerDeps({
+            const runner = new DefaultAgentRunner({
+                ...runnerDeps({
                     session,
                     modelRequests: model,
                     registry,
@@ -1742,7 +1796,9 @@ describe("AgentRunner", () => {
                             ),
                     },
                 }),
-            );
+                promptTokenUsage: PromptTokenUsage,
+                lastPromptUsage: LastPromptUsage,
+            });
 
             const result = unwrap(await runner.run({
                 maxSteps: 1,

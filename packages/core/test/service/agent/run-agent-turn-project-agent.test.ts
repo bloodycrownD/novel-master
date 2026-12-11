@@ -5,7 +5,7 @@ import {  SerializationDecode  } from "../../../src/api/common/serialization/dec
 import type { ZodType } from "zod";
 import { type AgentDefinition } from "@novel-master/core/model/agent"
 import { createTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
+import {  freshCore  } from "../../helpers/fresh-core.js";
 import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
@@ -68,7 +68,9 @@ async function makeRuntime(
 describe("runAgentTurn project agent config", () => {
     it("项目智能体已下线：custom 配置被忽略，走 session 级 agent", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
+        const core = freshCore(ctx.conn);
+        core.register("state", ctx.state);
+        const registry = core.get("agentRegistry");
         await registry.upsert(
             "global-agent",
             decode(
@@ -126,7 +128,9 @@ describe("runAgentTurn project agent config", () => {
 
     it("T-R4：scope.sessionId 透传到 resolver；session-bind 覆盖 workspace 全局", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry({conn: ctx.conn, state: ctx.state});
+        const core = freshCore(ctx.conn);
+        core.register("state", ctx.state);
+        const registry = core.get("agentRegistry");
         // workspace 全局 agent
         await registry.upsert(
             "global-agent",

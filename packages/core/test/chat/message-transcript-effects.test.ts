@@ -8,7 +8,7 @@ import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from 'node:assert/strict';
 import {  describe, it  } from 'node:test';
 import { TextBlocks } from '@novel-master/core/model/chat';
-import {  ChatServiceFactory  } from '../../src/api/factory/chat/chat-service-factory.js';
+import {  freshCore  } from '../helpers/fresh-core.js';
 import {  DefaultMessageTranscriptEffectsService  } from '../../src/api/service/chat/impl/message-transcript-effects.service.js';
 import { createSessionKkvService } from '../../src/internal/domain/repo/session-kkv/create-session-kkv-service.js';
 import type { SessionKkvService } from '../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js';
@@ -57,7 +57,7 @@ describe('MessageTranscriptEffectsService', () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
-        const effects = ChatServiceFactory.createMessageTranscriptEffects({ conn: ctx.conn });
+        const effects = freshCore(ctx.conn).get('messageTranscriptEffects');
 
         await svfs.write('/keep.md', 'stable', { versionCheck: false });
         const m1 = unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('1')));
@@ -81,7 +81,7 @@ describe('MessageTranscriptEffectsService', () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const effects = ChatServiceFactory.createMessageTranscriptEffects({ conn: ctx.conn });
+        const effects = freshCore(ctx.conn).get('messageTranscriptEffects');
         const sk = createSessionKkvService(ctx.conn);
         await sk.set(
             session.id,
@@ -129,7 +129,7 @@ describe('MessageTranscriptEffectsService', () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const effects = ChatServiceFactory.createMessageTranscriptEffects({ conn: ctx.conn });
+        const effects = freshCore(ctx.conn).get('messageTranscriptEffects');
 
         const m1 = unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('u1')));
         unwrap(await ctx.messages.append(session.id, 'assistant', {
@@ -164,7 +164,7 @@ describe('MessageTranscriptEffectsService', () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const effects = ChatServiceFactory.createMessageTranscriptEffects({ conn: ctx.conn });
+        const effects = freshCore(ctx.conn).get('messageTranscriptEffects');
 
         const anchor = unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('u')));
         unwrap(await ctx.messages.append(session.id, 'assistant', {
@@ -179,7 +179,7 @@ describe('MessageTranscriptEffectsService', () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
-        const effects = ChatServiceFactory.createMessageTranscriptEffects({ conn: ctx.conn });
+        const effects = freshCore(ctx.conn).get('messageTranscriptEffects');
 
         await svfs.write('/keep.md', 'stable', { versionCheck: false });
         unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('1')));
@@ -201,7 +201,7 @@ describe('MessageTranscriptEffectsService', () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const effects = ChatServiceFactory.createMessageTranscriptEffects({ conn: ctx.conn });
+        const effects = freshCore(ctx.conn).get('messageTranscriptEffects');
 
         unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('u1')));
         unwrap(await ctx.messages.append(session.id, 'assistant', {
@@ -288,7 +288,7 @@ describe('MessageTranscriptEffectsService', () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const effects = ChatServiceFactory.createMessageTranscriptEffects({ conn: ctx.conn });
+        const effects = freshCore(ctx.conn).get('messageTranscriptEffects');
 
         const system = unwrap(await ctx.messages.append(
             session.id,
@@ -310,7 +310,7 @@ describe('MessageTranscriptEffectsService', () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const effects = ChatServiceFactory.createMessageTranscriptEffects({ conn: ctx.conn });
+        const effects = freshCore(ctx.conn).get('messageTranscriptEffects');
 
         unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('u')));
         const assistant = unwrap(await ctx.messages.append(session.id, 'assistant', {
@@ -348,7 +348,7 @@ describe('MessageTranscriptEffectsService', () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const sessionA = unwrap(await ctx.sessions.create(project.id));
         const sessionB = unwrap(await ctx.sessions.create(project.id));
-        const effects = ChatServiceFactory.createMessageTranscriptEffects({ conn: ctx.conn });
+        const effects = freshCore(ctx.conn).get('messageTranscriptEffects');
         const sk = createSessionKkvService(ctx.conn);
 
         // 会话 A：user + assistant 两条（若副作用发生，前缀会被错误 hide）。

@@ -21,7 +21,7 @@ import {  ImportDirRules  } from "../../../src/internal/domain/component/vfs/imp
 import {  ImportDirRuleEnsurer  } from "../../../src/internal/domain/manager/vfs/ensure-import-dir-rules.manager.js";
 import {  SqliteWorkplaceRepository  } from "../../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  WorkplaceServiceFactory  } from "../../../src/api/factory/workplace/create-workplace-service.js";
+import {  freshCore  } from "../../helpers/fresh-core.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import {  openCheckpointDb, checkpointTestId  } from "../../helpers/checkpoint-db.js";
 
@@ -159,7 +159,7 @@ describe("ImportDirRuleEnsurer.ensure（真实库半面，Step 12 落位）", ()
         assert.ok(listedPaths.includes(`${workplaceRoot}/角色/开场`), "嵌套子目录规则行应补出");
 
         // 等价性契约：helper 补入行与 setDirRule 无既有行时的产物逐字段等价
-        const service = WorkplaceServiceFactory.create({conn: db.conn, rootPath: workplaceRoot});
+        const service = freshCore(db.conn).get("workplaceAt")(workplaceRoot);
         const manualDir = `${workplaceRoot}/手工对照`;
         unwrap(await service.setDirRule({ dirPath: manualDir }));
         const manualRule = unwrap(await service.getDirRule(manualDir));
