@@ -24,7 +24,6 @@ import {agentActivity} from '@/lib/manager/agent-activity';
 import {HeuristicTokenCounter} from '../test-utils/core-shim';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import type {SessionStreamWebviewHandle} from '@/lib/service/chat/port/session-stream-unit-manager.port';
-import {createPromptUsage} from '@novel-master/core/factory';
 import type {IncrementalTokenCounter as IncrementalTokenCounterContract} from '@novel-master/core/model/tokenizer';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
 

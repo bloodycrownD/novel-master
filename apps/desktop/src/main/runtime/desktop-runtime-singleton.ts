@@ -8,8 +8,8 @@
  * setup-llm-fetch / resolve-tokenizer-assets-root）是装配件，只许被本目录内文件引用。
  * 镜像 mobile bootstrap/app-entry.ts 的唯一入口形态。
  *
- * 互引注：本文件与 create-desktop-runtime.ts 相互引用（factory 用本文件的 DesktopDb /
- * DesktopDbPath / 契约类型，本文件经 factory 装配 runtime）——双方都只在函数体内取用
+ * 互引注：本文件与 create-desktop-runtime.ts 相互引用（create-desktop-runtime 用本文件的
+ * DesktopDb / DesktopDbPath / 契约类型，本文件经它装配 runtime）——双方都只在函数体内取用
  * 对方符号，ESM 活绑定下模块初始化无先后依赖。
  *
  * Invariant: one open DB + service graph per app session; rebootstrap closes first.
@@ -24,8 +24,8 @@ import { deflateSync, inflateSync } from "node:zlib";
 import { NovelMasterBootstrap, ZlibAccelerator } from "@novel-master/core";
 import { AppError, LogFactory, Result, type SimpleEventBus } from "@novel-master/core/common";
 import { TdbcOpen, type TdbcConnection } from "@novel-master/core/driver/tdbc";
-import { ChatServiceFactory, type ChatServicesSessionDeps } from "@novel-master/core/factory";
-import type { ProviderServiceFactory } from "@novel-master/core/factory";
+import type { VfsFileHistoryBound } from "@novel-master/core/model/vfs";
+import { CoreServices } from "@novel-master/core/registry";
 import type { AgentRegistryService, AgentTurnService } from "@novel-master/core/service/agent";
 import type { CloudSyncService as CoreCloudSyncService } from "@novel-master/core/service/cloud-sync";
 import type { CompactionConditionsService, CompactionRunService } from "@novel-master/core/service/compaction-conditions";
@@ -34,11 +34,12 @@ import type { McpConfigService, McpOAuth } from "@novel-master/core/service/mcp"
 import type { MessageCheckpointService } from "@novel-master/core/service/message-checkpoint";
 import type { PersistentPreferences } from "@novel-master/core/service/persistent-preferences";
 import type { PersistentStateService } from "@novel-master/core/service/persistent-state";
-import type { ProviderModelService, ProviderService } from "@novel-master/core/service/provider";
+import type { ModelRequestService, ProviderModelService, ProviderService } from "@novel-master/core/service/provider";
 import type { SearchConfigService } from "@novel-master/core/service/search";
 import type { SessionFsService } from "@novel-master/core/service/session-fs";
 import type { SkillService } from "@novel-master/core/service/skills";
 import type { SmartSortRuleService } from "@novel-master/core/service/smart-sort-rule";
+import type { PromptUsageService } from "@novel-master/core/service/tokenizer";
 import type { DefaultWorkplaceService } from "@novel-master/core/service/workplace";
 import type { VfsIoService, VfsService } from "@novel-master/core/service/vfs";
 import { BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
@@ -61,6 +62,8 @@ export interface DesktopNovelMasterRuntime {
     readonly messages: MessageRuntimeService;
     /** Token 用量统计（summary / 桶 / 分模型，设置页数据源）。 */
     readonly usageStats: UsageStatsService;
+    /** 提示词 token 计量读口（chat meta bar / 暖机链）：装配期取当一代，换代随 runtime 重建。 */
+    readonly promptUsage: PromptUsageService;
     /** tail 截断 / 置位消息 transcript（不 capture worktree 块；hide/show 直连 messages）。 */
     readonly messageTranscriptEffects: MessageTranscriptEffectsService;
     readonly sessionFs: SessionFsService;
@@ -72,13 +75,15 @@ export interface DesktopNovelMasterRuntime {
     vfs(): VfsService;
     /** 统一导入导出服务（zip / 单文件 / 角色卡 + 批量协议），与 {@link vfs} 同 conn。 */
     vfsIo(): VfsIoService;
+    /** 文件历史（按树内绝对路径列版本 / 还原）：函数形态，每次调用取当一代实例。 */
+    fileHistory(): VfsFileHistoryBound;
     /** 工作区规则服务，绑定一个子树根绝对路径（`/` 合法 = 全库浏览器）。 */
     workplace(rootPath: string): DefaultWorkplaceService;
     /** 两域技能服务（清单 / 合并视图 / 读写 / 启停 / 复制删除）。 */
     skills(): SkillService;
     readonly providers: ProviderService;
     readonly providerModels: ProviderModelService;
-    readonly modelRequests: ReturnType<typeof ProviderServiceFactory.create>["modelRequests"];
+    readonly modelRequests: ModelRequestService;
     /** 智能排序规则管理（列表/增删改/启停/调序/导入导出/预览，设置页数据源）。 */
     readonly smartSortRule: SmartSortRuleService;
     /** 一轮对话发送编排（闭包工厂产物；deps 由 create-desktop-runtime 装配点一次性注入）。 */
@@ -128,12 +133,6 @@ const connectionSlot = {
 
 const log = LogFactory.create("desktop.connection");
 
-/** 启动触发只需要 sessions（resumeCopies）；createBundle 强制带 project 依赖，sessions 不读它们，占位永不被调用。 */
-const startupOnlySessionDeps: ChatServicesSessionDeps = {
-    state: { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) },
-    agentRegistry: { listAgentIds: async () => [] },
-};
-
 // nm-style 注记：命名镜像 mobile db/connection.ts 的 MobileDb 先例。
 export const DesktopDb = {
     /** Opens (once) the app DB with core bootstrap and platform drivers. */
@@ -165,9 +164,12 @@ export const DesktopDb = {
                 // purge（purge-deleted 任务）与全部维护任务在这里跑，不再显式触发。
                 await NovelMasterBootstrap.init(c);
                 connectionSlot.current = c;
-                // 不等待：续做复制按任务拆小事务，不能拖慢首屏。
-                const startupBundle = ChatServiceFactory.createBundle({ conn: c, sessionDeps: startupOnlySessionDeps });
-                void startupBundle.sessions.resumeCopies().then(
+                // 不等待：续做复制按任务拆小事务，不能拖慢首屏。启动触发走登记表：
+                // 先灌一代条目（本段只需要 conn）再取 sessions 行；随后的正式装配在
+                // DesktopRuntimeFactory.create 里再 install 一代（前后造两套，与原
+                // 「占位 sessionDeps 直调 createBundle + 正式装配」等价）。
+                CoreServices.install({ conn: c });
+                void CoreServices.get("sessions").resumeCopies().then(
                     (resumed) => {
                         if (!resumed.ok) log.error("启动时续做异步复制失败", { error: resumed.error });
                     },

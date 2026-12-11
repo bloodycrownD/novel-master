@@ -23,7 +23,7 @@
  *      明文放行的两个固定深键 `…/common/i18n/catalog/chat` 与 `…/catalog/settings`
  *      （i18n 两份生成文案目录不并进 barrel，spec G-B 真源口径对深键的既定契约）。
  *
- * 不设守卫的边（负责人裁决④）：main 对 `@novel-master/core/service|factory` 的直引是
+ * 不设守卫的边（负责人裁决④）：main 对 `@novel-master/core/service|registry` 的直引是
  * 「应用 → 核心包服务」的合规方向，本守卫不碰——夹具里有对照样本证明不越界。
  *
  * 与既有守卫的关系（spec §六 盘点确认无同功能增量在 src/main 与 shared）：shared-logic-x1
@@ -66,6 +66,7 @@ const PINNED_COMMON_BARREL_EXPORT_LINES: readonly string[] = [
     "export type { EventSubscription } from \"./events.js\";",
     "export type { Logger, LogFileEntry, LogLevel, LogRecord } from \"./log/index.js\";",
     "export type { MessageCatalog } from \"./i18n.js\";",
+    "export type { RegistryAccessor, RegistryRow } from \"./registry/registry.port.js\";",
     "export { AbortError } from \"./errors/abort-error.js\";",
     "export { AbortScopeFactory } from \"./cancel/create-abort-scope.js\";",
     "export { AppError, AppErrorOps } from \"./errors/app-error.js\";",
@@ -83,6 +84,7 @@ const PINNED_COMMON_BARREL_EXPORT_LINES: readonly string[] = [
     "export { Guards } from \"./guards.js\";",
     "export { IncrementalTokenCounter } from \"./tokenizer/incremental-token-counter.js\";",
     "export { Kkv } from \"./kkv.js\";",
+    "export { LazyRegistry } from \"./registry/lazy-registry.js\";",
     "export { LogFactory, LogFilePolicy } from \"./log/index.js\";",
     "export { Number, STORAGE_BYTES } from \"./number.js\";",
     "export { OpenAiStyleMessageCount } from \"./tokenizer/count-openai-style-message.js\";",
@@ -397,11 +399,11 @@ describe("G-B 桌面半件：core/common 具名取用限定留任清单", () => 
             [],
         );
 
-        // 绿（不越界对照）：core/service|factory 直引不受本守卫管（负责人裁决④，
+        // 绿（不越界对照）：core/service|registry 直引不受本守卫管（负责人裁决④，
         // 应用 → 核心包服务是合规方向）。
         assert.deepStrictEqual(
             findCommonBarrelViolations(
-                `import { AgentServiceFactory } from "@novel-master/core/factory";\nimport { ChatParts } from "@novel-master/core/service/chat";\n`,
+                `import { CoreServices } from "@novel-master/core/registry";\nimport { ChatParts } from "@novel-master/core/service/chat";\n`,
                 allowlist,
             ),
             [],

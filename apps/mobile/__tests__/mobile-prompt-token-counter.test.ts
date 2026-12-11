@@ -54,7 +54,7 @@ const cl100kRanksModule = require('js-tiktoken/ranks/cl100k_base');
 const realCl100k = new Tiktoken(cl100kRanksModule.default ?? cl100kRanksModule);
 const cl100kCount = (text: string): number => realCl100k.encode(text).length;
 
-import {createPromptUsage} from '@novel-master/core/factory';
+import {CoreServices} from '@novel-master/core/registry';
 import {TokenCountCancelledError, type TokenCounter} from '@novel-master/core/driver/nmtp';
 import {ChunkSplitter, promptWholeCache, tokenChunkCache, TokenChunkCache} from '../test-utils/core-shim';
 import type {TokenizerFamily} from '@novel-master/core/driver/nmtp';
@@ -62,8 +62,8 @@ import type {TokenizerOverride} from '@novel-master/core/model/tokenizer';
 import {TokenizerFamilyRegistry} from '@novel-master/core/driver/nmtp';
 import {AndroidNativeBridge, TokenizerRnRegister, Encoding, EncodingCache} from '@novel-master/tokenizer-driver-rn';
 
-/** token 用量读口服务单例（六读口零件不再从出口转出；countPromptLlmInput 逐字转调 PromptLlmInputCount.count）。 */
-const promptUsage = createPromptUsage();
+/** token 用量读口服务单例（六读口零件不再从出口转出；countPromptLlmInput 逐字转调 PromptLlmInputCount.count）。di 改道（原 createPromptUsage()）：行零依赖、行缓存即同代单份。 */
+const promptUsage = CoreServices.get('promptUsage');
 
 /** 块键求值（L2 局部性断言用）：ChunkSplitter 切块后逐块 chunkHash16。 */
 function chunkHashes(text: string): string[] {

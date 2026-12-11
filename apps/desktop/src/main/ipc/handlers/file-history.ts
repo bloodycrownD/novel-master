@@ -8,7 +8,6 @@
  * @module ipc/handlers/file-history
  */
 import type { IpcResult, VfsFileHistoryListRequest, VfsFileHistoryListResult, VfsFileHistoryRestoreRequest, VfsFileHistoryRestoreResult } from "../../../../shared/ipc-types.js";
-import { VfsRuntimeFactory } from "@novel-master/core/factory";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { FormatIpcError } from "../format-ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
@@ -20,7 +19,7 @@ export const FileHistoryIpc = {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
-            const listed = await VfsRuntimeFactory.createFileHistory({ conn: built.value.conn }).listHistory(req.path);
+            const listed = await built.value.fileHistory().listHistory(req.path);
             if (!listed.ok) return IpcResults.err(FormatIpcError.format(listed.error));
             return IpcResults.ok({ path: req.path, entries: listed.value });
         } catch (err) {
@@ -32,7 +31,7 @@ export const FileHistoryIpc = {
         try {
             const built = await DesktopRuntimeSingleton.get();
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
-            const restored = await VfsRuntimeFactory.createFileHistory({ conn: built.value.conn }).restoreToVersion(req.path, req.version);
+            const restored = await built.value.fileHistory().restoreToVersion(req.path, req.version);
             if (!restored.ok) return IpcResults.err(FormatIpcError.format(restored.error));
             return IpcResults.ok({ restoredVersion: restored.value.restoredVersion });
         } catch (err) {

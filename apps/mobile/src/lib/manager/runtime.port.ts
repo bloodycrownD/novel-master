@@ -4,8 +4,8 @@
  * 契约只留装配真正需要的字段（service-rules §4.2，裁决②）：存储与登记表
  * （kkv/sessionKkv/abortRegistry/agentAbortRegistry/streamRegistry/searchConfig
  * store/secretStore/tokenCounters/compaction 面与 mcp 切片）不再交应用持有，
- * 装配期经工厂实参传入核心组合工厂；`mcpConfig` 交 MCP 组合工厂接缝
- * （`createMcpRuntime` 的 `McpRuntimeSeams`：configService/connectionManager/oauth）。
+ * 装配期作为条目装入核心包登记表（CoreServices.install）；`mcpConfig` 交
+ * MCP 接缝（McpRuntimeSeams：configService/connectionManager/oauth）。
  *
  * @module lib/manager/runtime.port
  */
@@ -16,7 +16,7 @@ import type {TdbcConnection} from '@novel-master/core/driver/tdbc';
 import type {AgentRegistryService} from '@novel-master/core/service/agent';
 import type {CloudSyncService as CoreCloudSyncService} from '@novel-master/core/service/cloud-sync';
 import type {CompactionConditionsService, CompactionRunService} from '@novel-master/core/service/compaction-conditions';
-import type {McpRuntimeSeams, ProviderServiceFactory} from '@novel-master/core/factory';
+import type {McpRuntimeSeams} from '@novel-master/core/model/mcp';
 import type {
     MessageRuntimeService,
     MessageTranscriptEffectsService,
@@ -27,7 +27,7 @@ import type {
 } from '@novel-master/core/service/chat';
 import type {MessageCheckpointService} from '@novel-master/core/service/message-checkpoint';
 import type {SimpleEventBus} from '@novel-master/core/common';
-import type {ProviderModelService, ProviderService} from '@novel-master/core/service/provider';
+import type {ModelRequestService, ProviderModelService, ProviderService} from '@novel-master/core/service/provider';
 import type {SmartSortRuleService} from '@novel-master/core/service/smart-sort-rule';
 import type {SessionFsService} from '@novel-master/core/service/session-fs';
 import type {VfsIoService, VfsService} from '@novel-master/core/service/vfs';
@@ -77,7 +77,7 @@ export interface MobileNovelMasterRuntime {
     skills(): SkillService;
     readonly providers: ProviderService;
     readonly providerModels: ProviderModelService;
-    readonly modelRequests: ReturnType<typeof ProviderServiceFactory.create>['modelRequests'];
+    readonly modelRequests: ModelRequestService;
     /** 智能排序规则：CRUD/调序/批量/导入导出/预览（spec smart-filename-sort）。 */
     readonly smartSortRule: SmartSortRuleService;
     readonly agentRegistry: AgentRegistryService;

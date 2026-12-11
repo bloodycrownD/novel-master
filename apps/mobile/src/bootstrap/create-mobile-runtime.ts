@@ -4,20 +4,15 @@
  * @module bootstrap/create-mobile-runtime
  */
 
-import {SimpleEventBus} from '@novel-master/core/common';
-import {AgentServiceFactory, ChatServiceFactory, CompactionFactory, createKkvService, createMcpRuntime, createPersistentPreferences, MessageCheckpointFactory, PersistentStateFactory, ProviderServiceFactory, SessionFsServiceFactory, SkillsServiceFactory, SmartSortRuleServiceFactory, WorkplaceServiceFactory} from '@novel-master/core/factory';
-import {TokenizerFamilyRegistry} from '@novel-master/core/driver/nmtp';
+import {SimpleEventBus, Result, AppError} from '@novel-master/core/common';
+import {CoreServices} from '@novel-master/core/registry';
 import {CloudSyncServiceFactory} from '@novel-master/core/service/cloud-sync';
-import {SearchConfigFactory} from '@novel-master/core/factory';
-import {VfsRuntimeFactory} from '@novel-master/core/factory';
-import {VfsRoots} from '@novel-master/core/model/vfs';
-import {SkspFactory} from '@novel-master/core/factory';
 import {SkspRegistry} from '@novel-master/core/driver/sksp';
+import {VfsRoots} from '@novel-master/core/model/vfs';
 import {CloudSyncPlatformIo} from '@/lib/service/cloud-sync/impl/cloud-sync-platform-io';
 import {NativeModules} from 'react-native';
 import type {LlmSseNativeModule} from '@novel-master/llm-sse-native/native';
 import {MobileDb} from '@/lib/infra/db/connection';
-import {Result, AppError} from '@novel-master/core/common';
 import {MobileSksp} from '@/lib/utils/mobile-sksp';
 import {LlmFetchSetup} from '@/lib/utils/setup-llm-fetch';
 import {McpRequestAdapter} from '@/lib/logic/mcp/mcp-request-adapter';
@@ -44,13 +39,13 @@ export const MobileRuntimeFactory = {
    * Opens the app DB once and returns service handles aligned with CLI runtime.
    *
    * 返回 MobileRuntimeCore（不含 sessionStreamUnitManager）——该字段由
-   * bootstrap/app-entry 装配（见 runtime.port 字段注释），构造时经 core 的
-   * createSessionRunStateService({conn}) 注入 run 状态持久层（自动 kick 重启水合）。
+   * bootstrap/app-entry 装配（见 runtime.port 字段注释），构造时经核心包行表
+   * CoreServices.get('sessionRunState') 注入 run 状态持久层（自动 kick 重启水合）。
    *
    * 存储与登记表不再交应用持有（service-rules §4.2，裁决②）：abort/agent abort
-   * 登记表与泛化 stream registry 随编排下沉进核心、由核心组合工厂内部构造；
-   * 复合密钥库与 tokenizer 家族只作工厂实参（Sksp 接缝 + 连接装配期 mount），
-   * 不再以契约字段形态存放。
+   * 登记表与泛化 stream registry 随编排下沉进核心、由核心行表内部构造；
+   * 复合密钥库与 tokenizer 家族随条目装入核心包登记表（di 方案），不再以契约
+   * 字段形态存放。
    *
    * 失败通道（错误通道迁移四期）：装配期的已知失败（偏好读取）沿 `Result.err`
    * 接力给 bootstrap；连接/驱动等平台异常仍走 reject（bootstrap catch 统一收口）。
@@ -59,56 +54,52 @@ export const MobileRuntimeFactory = {
     create: async (): Promise<Result<MobileRuntimeCore, AppError>> => {
         const conn = await MobileDb.getMobileConnection();
 
-        const state = PersistentStateFactory.create({conn});
-        const kkv = createKkvService({conn});
-        const preferences = createPersistentPreferences({conn});
-
-        const smartSortRule = SmartSortRuleServiceFactory.create({conn});
-        const agentRegistry = AgentServiceFactory.createRegistry({conn, state});
-
-        const secretStore = SkspFactory.createCompositeSecretStore({
-            db: SkspRegistry.resolve(MobileSksp.driverName()).createStore(conn),
-        });
-        const providerBundle = ProviderServiceFactory.create({conn, secretStore});
-        // search 配置依赖 kkv + secretStore，在两者之后装配（工厂返回 SearchConfigService 服务接口）。
-        const searchConfig = SearchConfigFactory.createStore({kkv, secretStore});
-
-        // MCP 组合工厂接入（service-rules §4.2 / R13）：配置镜像与连接管理器、OAuth
-        // 在核心内部一次装配，镜像首读 prime（读失败空镜像降级继续，红线 R2）。
-        // 请求适配 = 原生 request（整调用 callTimeout 由工厂按各 server 的 timeoutMs
-        // 选建；iOS / Jest 原生未注册时 adapter 内部回落 fetch）。
-        const nativeLlmModule = NativeModules.LlmSseNative as LlmSseNativeModule | undefined;
-        const nativeRequest = nativeLlmModule != null && typeof nativeLlmModule.request === 'function' ? nativeLlmModule.request.bind(nativeLlmModule) : null;
-        const nativeRequestAbort = nativeLlmModule != null && typeof nativeLlmModule.requestAbort === 'function' ? nativeLlmModule.requestAbort.bind(nativeLlmModule) : null;
-        const mcpConfig = createMcpRuntime({
-            kkv,
-            secretStore,
-            requestFnFor: timeoutMs => McpRequestAdapter.create({request: nativeRequest, ...(nativeRequestAbort == null ? {} : {requestAbort: nativeRequestAbort}), timeoutMs}),
-        });
-        await mcpConfig.configService.prime();
-
-        // 云同步装配缝（R12）：核心服务（探针/存储工厂经平台 IO 端口注入）+ pull/push
-        // 用的 SK 闭包组装口，存 runtime 契约字段 cloudSyncSeams；压缩两服务（R21/裁决 F）
-        // 同批按 conn 组装（tokenCounters / providerModels 作工厂实参，裁决②）。
-        const cloudSyncIo = CloudSyncPlatformIo.createCloudSyncStorageIo({secretStore});
-        const cloudSyncSeams = {
-            service: CloudSyncServiceFactory.create({kkv, secretStore, createStorage: cloudSyncIo.createStorageFromConfig, probeStorage: CloudSyncPlatformIo.probeCloudSyncStorage}),
-            createStorage: cloudSyncIo.createStorage,
-        };
-        const compactionRun = CompactionFactory.createRunService({conn, tokenCounters: TokenizerFamilyRegistry, providerModels: providerBundle.providerModels});
-        const compactionConditions = CompactionFactory.createConditionsStore({conn, tokenCounters: TokenizerFamilyRegistry, providerModels: providerBundle.providerModels});
-
-        const eventBus = new SimpleEventBus();
-
         // 列表行解析让步（rollback-large-jank Step 2）：mobile 两处装配缝（runtime
         // .messages 链 + 回滚 plan 拉取链）共用 16ms 量子让步——大结果集的
         // content_json JSON.parse 按片执行，JS 线程不再被单次全量解析独占。
         const messageParseYield = YieldQuantum.create(16);
-        const chat = ChatServiceFactory.createBundle({conn, sessionDeps: {state, agentRegistry}, yieldFn: messageParseYield});
-        const {projects, sessions, messages, usageStats} = chat;
 
-        const messageTranscriptEffects = ChatServiceFactory.createMessageTranscriptEffects({conn});
-        const {userVfsTurn} = ChatServiceFactory.createUserVfsTurnBundle({conn});
+        const eventBus = new SimpleEventBus();
+
+        // 核心包登记表条目装配（di 方案）：本代全部核心产物改从 CoreServices.get(行名)
+        // 取，行在 get 时才造、造过缓存，install 整体替换条目并清行缓存（换代通道）。
+        // 手机不装 skspEnv / agentTurnExtras（密钥库无环境源、turn 不注入
+        // secretStore/streamRegistry）；sessionFsOptions 生产装 {yieldFn}，开发版
+        // 再加回滚探针（与原 SessionFsServiceFactory options 逐字等价）。
+        const nativeLlmModule = NativeModules.LlmSseNative as LlmSseNativeModule | undefined;
+        const nativeRequest = nativeLlmModule != null && typeof nativeLlmModule.request === 'function' ? nativeLlmModule.request.bind(nativeLlmModule) : null;
+        const nativeRequestAbort = nativeLlmModule != null && typeof nativeLlmModule.requestAbort === 'function' ? nativeLlmModule.requestAbort.bind(nativeLlmModule) : null;
+        CoreServices.install({
+            conn,
+            eventBus,
+            // MCP 单请求预算 → 请求函数（整调用 callTimeout 由核心 mcp 行按各 server
+            // 的 timeoutMs 选建；iOS / Jest 原生未注册时 adapter 内部回落 fetch）。
+            requestFnFor: timeoutMs => McpRequestAdapter.create({request: nativeRequest, ...(nativeRequestAbort == null ? {} : {requestAbort: nativeRequestAbort}), timeoutMs}),
+            yieldFn: messageParseYield,
+            skspDb: SkspRegistry.resolve(MobileSksp.driverName()).createStore(conn),
+            sessionFsOptions: {yieldFn: messageParseYield, ...(typeof __DEV__ !== 'undefined' && __DEV__ ? {probe: MobileRuntimeFactory.mobileRollbackProbe} : {})},
+        });
+
+        // MCP 接缝行（service-rules §4.2 / R13）：配置镜像与连接管理器、OAuth
+        // 在核心行表内部一次装配，镜像首读 prime（读失败空镜像降级继续，红线 R2）。
+        const mcpConfig = CoreServices.get('mcp');
+        await mcpConfig.configService.prime();
+
+        // 云同步装配缝（R12）：核心服务（探针/存储工厂经平台 IO 端口注入）+ pull/push
+        // 用的 SK 闭包组装口，存 runtime 契约字段 cloudSyncSeams；云同步工厂要手机
+        // 平台 IO（createStorage / probeStorage），核心行表不造、留在本组装根。
+        const secretStore = CoreServices.get('secretStore');
+        const cloudSyncIo = CloudSyncPlatformIo.createCloudSyncStorageIo({secretStore});
+        const cloudSyncSeams = {
+            service: CloudSyncServiceFactory.create({kkv: CoreServices.get('kkv'), secretStore, createStorage: cloudSyncIo.createStorageFromConfig, probeStorage: CloudSyncPlatformIo.probeCloudSyncStorage}),
+            createStorage: cloudSyncIo.createStorage,
+        };
+
+        const {projects, sessions, messages, usageStats} = CoreServices.get('chatBundle');
+
+        const messageTranscriptEffects = CoreServices.get('messageTranscriptEffects');
+        // 核心行表 userVfsTurn 行类型是服务本身（原 bundle 返回形的 {userVfsTurn} 包皮已拆）。
+        const userVfsTurn = CoreServices.get('userVfsTurn');
         // §一表 31：统一 tool turn 旗标快照经服务成员写入（旗标单例只经该服务触达）；
         // 读偏好失败沿 Result 短路（与桌面装配的已知失败通道一致）。
         const flagRefreshed = await userVfsTurn.refreshUnifiedToolTurnFlag();
@@ -118,48 +109,47 @@ export const MobileRuntimeFactory = {
             LlmFetchSetup.ensureConfigured();
         }, 0);
 
-        // 工作区服务绑定：底层入口收任意根（rootPath 合法来源见 runtime.port 纪律注释）；
-        // forProject / forSession 按业务编号经核心层 VfsRoots 取根（「编号 ↔ 路径」单源）。
-        const workplace = Object.assign((rootPath: string) => WorkplaceServiceFactory.create({conn, rootPath}), {
+        // 工作区服务绑定：核心 workplaceAt 行缓存的是「按根现造」的函数（行体来自
+        // WorkplaceServiceFactory.create，每次调用现造服务）；forProject / forSession
+        // 按业务编号经核心层 VfsRoots 取根（「编号 ↔ 路径」单源，rootPath 合法来源
+        // 见 runtime.port 纪律注释）。
+        const workplace = Object.assign(CoreServices.get('workplaceAt'), {
             /** nm-style: keep-public — 与 forSession 成对的端口契约（项目级调用方接入 own use 时即消费）。 */
-            forProject: (projectId: string) => WorkplaceServiceFactory.create({conn, rootPath: VfsRoots.projectWorkplace(projectId)}),
-            forSession: (projectId: string, sessionId: string) => WorkplaceServiceFactory.create({conn, rootPath: VfsRoots.sessionWorkplace(projectId, sessionId)}),
+            forProject: (projectId: string) => CoreServices.get('workplaceAt')(VfsRoots.projectWorkplace(projectId)),
+            forSession: (projectId: string, sessionId: string) => CoreServices.get('workplaceAt')(VfsRoots.sessionWorkplace(projectId, sessionId)),
         });
 
         return Result.ok({
             conn,
-            state,
-            preferences,
+            state: CoreServices.get('state'),
+            preferences: CoreServices.get('preferences'),
             eventBus,
-            agentRegistry,
-            searchConfig,
+            agentRegistry: CoreServices.get('agentRegistry'),
+            searchConfig: CoreServices.get('searchConfig'),
             mcpConfig,
             projects,
             sessions,
             messages,
             usageStats,
             messageTranscriptEffects,
-            sessionFs: SessionFsServiceFactory.create({conn}, {
-                yieldFn: messageParseYield,
-                ...(typeof __DEV__ !== 'undefined' && __DEV__ ? {probe: MobileRuntimeFactory.mobileRollbackProbe} : {}),
-            }),
-            messageCheckpoint: MessageCheckpointFactory.create({conn}),
+            sessionFs: CoreServices.get('sessionFs'),
+            messageCheckpoint: CoreServices.get('messageCheckpoint'),
             // 单树服务（统一路径模型）：revision 装饰层带版本链（写路径发号、删除
             // 发墓碑），与 desktop runtime 同款装配。
-            vfs: () => VfsRuntimeFactory.createTreeService({conn}),
-            vfsIo: () => VfsRuntimeFactory.createIoService({conn}),
+            vfs: () => CoreServices.get('vfs'),
+            vfsIo: CoreServices.get('vfsIo'),
             workplace,
-            skills: () => SkillsServiceFactory.create({conn}),
-            providers: providerBundle.providers,
-            providerModels: providerBundle.providerModels,
-            modelRequests: providerBundle.modelRequests,
-            smartSortRule,
+            skills: () => CoreServices.get('skills'),
+            providers: CoreServices.get('providers'),
+            providerModels: CoreServices.get('providerModels'),
+            modelRequests: CoreServices.get('modelRequests'),
+            smartSortRule: CoreServices.get('smartSortRule'),
             userVfsTurn,
             // 云同步装配缝（R12）与压缩两服务（R21/裁决 F）：registry 的 cloudSyncRepo/
             // compactionRepo/compactionConditionsRepo 行触点。
             cloudSyncSeams,
-            compactionRun,
-            compactionConditions,
+            compactionRun: CoreServices.get('compactionRun'),
+            compactionConditions: CoreServices.get('compactionConditions'),
         });
     },
 } as const;

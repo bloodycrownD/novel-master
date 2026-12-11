@@ -16,7 +16,7 @@ import { readFile } from "node:fs/promises";
 import { after, before, beforeEach, describe, it } from "node:test";
 import type { WebContents } from "electron";
 import type { AgentTurnService } from "@novel-master/core/service/agent";
-import { mountPromptOrchestration } from "@novel-master/core/factory";
+import { CoreServices } from "@novel-master/core/registry";
 import { sessionApiPromptTokenCache } from "./core-shim.js";
 import {
     IPC_CHANNELS,
@@ -43,25 +43,25 @@ const sleep = (ms: number) =>
 
 /**
  * 把「取可见消息」的探针注进核心读口的装配槽（R15 计算段单源在核心
- * estimateSession 后，rt Proxy 拦不到核心管理器自持的 deps）：对
- * `mountPromptOrchestration` 重复挂载（契约明确「重复挂载覆盖」），messages
- * 切片换成 rt 真栈 + 探针包装，其余切片原样——主路径（estimateSession）与
- * 兜底（fallback 经 PromptService.buildSessionPromptInput）打的是同一管理器，
- * 两处足迹都落在探针上。
+ * estimateSession 后，rt Proxy 拦不到核心管理器自持的 deps）：di 登记表后挂载
+ * 走 promptOrchestration 行——install 清行缓存后重取行触发重挂（行体经
+ * PromptService.mountOrchestration 覆盖，契约明确「重复挂载覆盖」）。messages
+ * 切片经条目补登成 rt 真栈 + 探针包装（条目优先于行，行体 get 即探针），其余
+ * 切片补登 rt 真栈实例保持原样——主路径（estimateSession）与兜底（fallback 经
+ * PromptService.buildSessionPromptInput）打的是同一管理器，两处足迹都落在探针上。
  */
 function remountWithProbedMessages(
     rt: DesktopNovelMasterRuntime,
     wrapListBySession: (base: DesktopNovelMasterRuntime["messages"]) => DesktopNovelMasterRuntime["messages"],
 ): void {
-    mountPromptOrchestration({
-        conn: rt.conn,
-        state: rt.state,
-        agentRegistry: rt.agentRegistry,
-        sessions: rt.sessions,
-        messages: wrapListBySession(rt.messages),
-        preferences: rt.preferences,
-        providerModels: rt.providerModels,
-    });
+    CoreServices.install({conn: rt.conn});
+    CoreServices.register("state", rt.state);
+    CoreServices.register("agentRegistry", rt.agentRegistry);
+    CoreServices.register("sessions", rt.sessions);
+    CoreServices.register("messages", wrapListBySession(rt.messages));
+    CoreServices.register("preferences", rt.preferences);
+    CoreServices.register("providerModels", rt.providerModels);
+    CoreServices.get("promptOrchestration");
 }
 
 /**
@@ -339,7 +339,7 @@ describe("chat-prompt-tokens：run 在途四层防护（r3-dt-align）", () => {
         // 前提：把 build 卡在取消息那一步，等 build 跑起来之后才让 run 起步——
         // 这正是「进得去停不下」的窗口（真实时序下窗口极窄，撞不出来）。
         // R15 后计算段在核心管理器（deps 装配期自持），探针经重复挂载注进
-        // messages 切片（mountPromptOrchestration 重复挂载覆盖）。
+        // messages 切片（promptOrchestration 行 install 后重取，重复挂载覆盖）。
         let release!: () => void;
         const gate = new Promise<void>((resolve) => {
             release = resolve;

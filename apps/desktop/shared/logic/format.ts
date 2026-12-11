@@ -1,7 +1,5 @@
 /**
- * Desktop renderer 对 `@novel-master/core/model/chat`（公式段）的具名薄再导出，
- * 另转出 `@novel-master/core/factory` 的 createPromptUsage（tokenizer 计量服务
- * 装配入口：速率滑窗采样器 / 增量计数器经其方法构造，renderer 零 core 直连）。
+ * Desktop renderer 对 `@novel-master/core/model/chat`（公式段）的具名薄再导出。
  * 禁止 `export *`。
  *
  * `StreamMetricsLine.formatElapsed`（秒数文案）取 core 唯一实现——desktop hook
@@ -16,7 +14,6 @@ import { StreamMetricsLine, type StreamMetricsLineInput, type StreamMetricsLineP
 import { coreT } from "./core-i18n.js";
 
 export { StreamMetricsLine, type TokenRateSampler, type StreamMetricsLineInput, type StreamMetricsLineParts, StreamTokenAnchor } from "@novel-master/core/model/chat";
-export { createPromptUsage } from "@novel-master/core/factory";
 export { IncrementalTokenCounter, SlidingTokenRate } from "@novel-master/core/common";
 export type { IncrementalTokenCounter as IncrementalTokenCounterInstance } from "@novel-master/core/model/tokenizer";
 export { type StreamTokenSource } from "@novel-master/core/model/session-run-state";

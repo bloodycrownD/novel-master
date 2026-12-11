@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { SkspFactory } from "@novel-master/core/factory";
+import { CoreServices, createEnvSecretStore, resolvePlatformDriverName } from "@novel-master/core/registry";
 import { SkspRegistry } from "@novel-master/core/driver/sksp";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { DesktopRuntimeFactory } from "../src/main/runtime/create-desktop-runtime.js";
@@ -52,16 +52,18 @@ describe("createDesktopNovelMasterRuntime", () => {
         const runtimeR = await DesktopRuntimeFactory.create();
         if (!runtimeR.ok) throw runtimeR.error;
         const runtime = runtimeR.value;
-        // secretStore 不再进 runtime 契约（裁决②：核心工厂内部组装）：直调生产
-        // 同款装配链——平台驱动注册 → db store 出 conn → 复合（env 段与 runtime 同款）。
+        // secretStore 不再进 runtime 契约（裁决②）：直调生产同款装配链——平台驱动
+        // 注册 → skspDb / skspEnv 条目装入登记表 → 取行（复合密钥库不再就地拼装，
+        // create-desktop-runtime 同款；env 段按 NM_SKSP_DISABLE_ENV 开关装）。
         const registered = DesktopSksp.registerDriver();
         assert.ok(registered.ok, "桌面三平台均受支持，不应失败");
-        const skspName = SkspFactory.resolvePlatformDriverName(process.platform);
+        const skspName = resolvePlatformDriverName(process.platform);
         if (!skspName.ok) throw skspName.error;
-        const secretStore = SkspFactory.createCompositeSecretStore({
-            db: SkspRegistry.resolve(skspName.value).createStore(runtime.conn),
-            env: process.env.NM_SKSP_DISABLE_ENV === "1" ? undefined : SkspFactory.createEnvSecretStore(),
+        CoreServices.install({
+            skspDb: SkspRegistry.resolve(skspName.value).createStore(runtime.conn),
+            skspEnv: process.env.NM_SKSP_DISABLE_ENV === "1" ? undefined : createEnvSecretStore(),
         });
+        const secretStore = CoreServices.get("secretStore");
         const ref = "provider/desktop-test/apiKey";
         const value = "sk-desktop-round-trip";
         await secretStore.set(ref, value);

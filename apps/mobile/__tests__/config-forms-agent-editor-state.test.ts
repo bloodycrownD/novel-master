@@ -2,15 +2,17 @@ import assert from "node:assert/strict";
 import { it } from "@jest/globals";
 import {PROMPT_REGION_LABELS, AgentEditorState} from '@/lib/logic/agents/agent-editor-state';
 import {AgentToolCatalog} from '@/lib/logic/agents/agent-tool-catalog';
-import {AgentServiceFactory} from "@novel-master/core/factory";
+import {CoreServices} from "@novel-master/core/registry";
 import type {TdbcConnection} from "@novel-master/core/driver/tdbc";
 import type {AgentRegistryService} from "@novel-master/core/service/agent";
 import {DEFAULT_WORKPLACE_ASSISTANT_TEXT} from "@novel-master/core/model/prompt";
 
 // 布局校验随 §一表 18 收进核心服务成员（AgentRegistryService.validatePromptLayout）；
-// 测试直构核心 registry 服务取真实校验器（T8：测试内可直构 core 服务——校验成员只转
+// 测试经核心登记表取真实校验器（T8：测试内可取 core 服务行——校验成员只转
 // internal 零件、不触仓储，conn 桩安全），不许桩校验器削弱布局断言。
-const realRegistry: AgentRegistryService = AgentServiceFactory.createRegistry({conn: {} as unknown as TdbcConnection});
+// di 改道（原 AgentServiceFactory.createRegistry({conn})）：装一代条目后取 agentRegistry 行。
+CoreServices.install({conn: {} as unknown as TdbcConnection});
+const realRegistry: AgentRegistryService = CoreServices.get("agentRegistry");
 const validateLayout = realRegistry.validatePromptLayout.bind(realRegistry);
 
 it("PROMPT_REGION_LABELS 三区主文案为中文且无 wire 英文主标签", () => {

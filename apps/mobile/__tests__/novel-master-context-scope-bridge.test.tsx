@@ -31,13 +31,6 @@ jest.mock('@/lib/service/chat/impl/session-stream-unit-manager.service', () => {
 jest.mock('@/lib/manager/startup-cleanup.manager', () => ({
     StartupCleanupManager: {run: jest.fn(async () => undefined)},
 }));
-// 只需钉住 createSessionRunStateService（真装配要 DB 依赖）；其余导出必须透传
-// ——tokenizer-driver-rn 的 encoding-cache 在模块顶层调 createPromptUsage()，
-// 整模块替换会让它变 undefined、套件加载即炸。
-jest.mock('@novel-master/core/factory', () => ({
-    ...jest.requireActual('@novel-master/core/factory'),
-    createSessionRunStateService: jest.fn(() => ({})),
-}));
 jest.mock('@/lib/logic/chat/stream-token-estimator', () => ({
     StreamTokenEstimator: {primeModelHint: jest.fn(), createForSession: jest.fn()},
 }));
@@ -68,8 +61,24 @@ const mockUiPrefStore = {
     readBoolPref: jest.fn(async (_key: string, fallback: boolean) => fallback),
     syncAppVersionForRichRender: jest.fn(async () => ({ok: true as const, value: 1})),
 };
+// 真装配在本模块 create() 内做 CoreServices.install(...)（di 方案：核心行表条目装配点，
+// 手机端 agentTurn / fileHistory 等行已改道核心行表）；替身按测试代装最小条目——缺条目
+// 即「未登记」红。skspEnv / agentTurnExtras 手机代不装、yieldFn / sessionFsOptions 留空，
+// 与生产手机代同形；requestFnFor 不做事，误取即抛（与核心行表测试同口径）。
 jest.mock('../src/bootstrap/create-mobile-runtime', () => ({
-    MobileRuntimeFactory: {create: jest.fn(async () => ({ok: true as const, value: mockRuntime}))},
+    MobileRuntimeFactory: {create: jest.fn(async () => {
+        const coreRegistry = jest.requireActual('@novel-master/core/registry') as typeof import('@novel-master/core/registry');
+        const coreCommon = jest.requireActual('@novel-master/core/common') as typeof import('@novel-master/core/common');
+        const {CoreServices} = coreRegistry;
+        const {SimpleEventBus} = coreCommon;
+        const skspDb = {map: new Map<string, string>(), get: async (ref: string) => skspDb.map.get(ref) ?? null, set: async (ref: string, plain: string) => {skspDb.map.set(ref, plain);}, delete: async (ref: string) => {skspDb.map.delete(ref);}, has: async (ref: string) => skspDb.map.has(ref)};
+        CoreServices.install({conn: mockRuntime.conn, eventBus: new SimpleEventBus(), requestFnFor: (timeoutMs: number): never => {throw new Error(`requestFnFor is not wired in this test (timeoutMs=${timeoutMs})`);}, skspDb});
+        // 补登 sessionRunState 行（真装配要 DB 依赖）：app-entry 装配链经
+        // CoreServices.get('sessionRunState') 取件（原 createSessionRunStateService({conn})），
+        // register 只进条目不动行缓存，取件时拿到这里的替身。
+        CoreServices.register('sessionRunState', {});
+        return {ok: true as const, value: mockRuntime};
+    })},
 }));
 
 const {NovelMasterProvider, useNovelMaster} = require('@/components/app/novel-master-context');

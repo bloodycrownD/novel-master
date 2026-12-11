@@ -36,7 +36,7 @@ import { WorkplaceManager } from "../../../packages/core/dist/internal/domain/ma
 import { SqliteVfsEntryRepository } from "../../../packages/core/dist/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteWorkplaceRepository } from "../../../packages/core/dist/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import { SqliteSmartSortRuleRepository } from "../../../packages/core/dist/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
-import { SmartSortRuleServiceFactory } from "@novel-master/core/factory";
+import { CoreServices } from "@novel-master/core/registry";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
@@ -91,8 +91,11 @@ function makeManager(
         workplaceAt: (root) => {
             if (counts != null) counts.workplace += 1;
             // 与 WorkplaceServiceFactory.create 同一装配式直构管理器（门面没有
-            // listDirRules，组装链 workplace 段依赖完整端口面）。
-            const smartSortRuleService = SmartSortRuleServiceFactory.create({ conn: rt.conn });
+            // listDirRules，组装链 workplace 段依赖完整端口面）。smart 规则服务装一代
+            // 条目后经登记表取行（di 方案步骤 4 替换表 SmartSortRuleServiceFactory.create
+            // → freshCore(conn).get('smartSortRule')；桌面无 freshCore 助手就地 install）。
+            CoreServices.install({conn: rt.conn});
+            const smartSortRuleService = CoreServices.get("smartSortRule");
             return new WorkplaceManager({
                 conn: rt.conn,
                 rootPath: root,

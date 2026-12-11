@@ -17,7 +17,7 @@
  * - 函数体内不抛业务异常，平台级 reject 仍沿 Promise 通道由调用方 catch。
  */
 import {Result} from '@novel-master/core/common';
-import {createSessionRunStateService} from '@novel-master/core/factory';
+import {CoreServices} from '@novel-master/core/registry';
 import type {MobileScopeSnapshot} from '@/lib/model/scope/mobile-scope-snapshot';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import {StartupCleanupManager} from '@/lib/manager/startup-cleanup.manager';
@@ -98,9 +98,9 @@ export async function startMobileApp(p: StartMobileAppParams): Promise<Result<Ap
     // 装配契约（§4.2 步骤 4，裁决 3/5）：runtime 创建完成后以声明式依赖实例化 Manager
     // 并挂到 runtime 上（Manager 生命周期跟随 runtime；UI 桥由界面装配壳在 ready 后注入）。
     // 接芯：发起对话走登记表 agentRun 行的 run（行 deps 懒解析当前代条目）；通知经
-    // notifications 行注入（裁决 5，模块单例不再被组装根之外直引）；构造注入 core 的
-    // session_run_state 服务——持久化开跑（写通/水合/settled 投影），注入即自动 kick
-    // 重启水合。
+    // notifications 行注入（裁决 5，模块单例不再被组装根之外直引）；构造注入核心包
+    // 行表的 sessionRunState 行（CoreServices.get('sessionRunState')，条目 conn 为本代
+    // 连接）——持久化开跑（写通/水合/settled 投影），注入即自动 kick 重启水合。
     const runtime: MobileNovelMasterRuntime = Object.assign(rt, {
         sessionStreamUnitManager: new SessionStreamUnitManager({
             eventBus: rt.eventBus,
@@ -114,7 +114,7 @@ export async function startMobileApp(p: StartMobileAppParams): Promise<Result<Ap
             projects: rt.projects,
             messages: rt.messages,
             runAgentTurn: Services.get('agentRun').run,
-            runStateService: createSessionRunStateService({conn: rt.conn}),
+            runStateService: CoreServices.get('sessionRunState'),
             notifications: Services.get('notifications'),
             // 实时 token 估算（stream-metrics-native ②）：这里只**装配工厂**，依赖对象按
             // 三个消费成员现拼（裁决 5：估算器签名收声明式依赖对象）；编码表在会话切换时

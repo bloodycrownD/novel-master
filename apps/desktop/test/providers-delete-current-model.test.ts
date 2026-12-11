@@ -12,7 +12,7 @@
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { createKkvService } from "@novel-master/core/factory";
+import { CoreServices } from "@novel-master/core/registry";
 import { Providers } from "../src/main/ipc/handlers/providers.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import {
@@ -50,8 +50,10 @@ describe("providers.delete 级联清理 currentModelId（CR-F04）", () => {
 
         // state.setCurrentProviderId 已删；currentProviderId 指针在持久层就是
         // `nm-workspace-state` 的裸 kkv.set（无 prompt token 失效副作用），直写严格等价。
-        // kkv 字段随裁决②撤出 runtime 契约：经 conn 装配落点现造（同 PersistentStateFactory 内部装配）。
-        await createKkvService({ conn: rt.conn }).set("nm-workspace-state", "currentProviderId", created.value.id);
+        // kkv 字段随裁决②撤出 runtime 契约：装一代条目后经登记表取行（di 方案步骤 4
+        // 替换表 createKkvService → freshCore(conn).get('kkv')；桌面无 freshCore 助手就地 install）。
+        CoreServices.install({conn: rt.conn});
+        await CoreServices.get("kkv").set("nm-workspace-state", "currentProviderId", created.value.id);
         await rt.state.setCurrentModelId(saved.id);
         const currentModel = await rt.state.getCurrentModelId();
         if (!currentModel.ok) throw currentModel.error;

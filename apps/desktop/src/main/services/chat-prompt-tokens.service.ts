@@ -17,8 +17,6 @@ import { type AppError } from "@novel-master/core/common";
 import { Result } from "@novel-master/core/common";
 import { TokenFormat } from "@novel-master/core/common";
 
-import { type PromptUsageService } from "@novel-master/core/service/tokenizer";
-import { createPromptUsage } from "@novel-master/core/factory";
 import { LogFactory } from "@novel-master/core/common";
 import type { SessionTokenStats } from "@novel-master/core/model/tokenizer";
 import type { PromptChatTokenStatsResponse } from "../../../shared/ipc-types.js";
@@ -29,8 +27,6 @@ import type { DesktopNovelMasterRuntime } from "../runtime/desktop-runtime-singl
 import { SessionPromptInputService, type SessionPromptScope } from "./session-prompt-input.service.js";
 
 const log = LogFactory.create("desktop.chat-prompt-tokens");
-
-const promptUsage: PromptUsageService = createPromptUsage();
 
 /**
  * 一次暖机跑完后、手里那份精确读数的**投递材料**（r3-cache-3）。
@@ -223,7 +219,7 @@ export const ChatPromptTokensService = {
         // 暖机轮 = 完整口径读口（preferEstimate false，裁决 A：升级轮不许归一成估算档）。
         // replay 复用首帧产物：跳过 build 与模型解析段（零可见消息重读、零会话配置
         // 重读——基线「首帧 resolve 与暖机复用同一份 params」契约），只重算计数段。
-        void promptUsage.estimateSession({ projectId: scope.projectId, sessionId: scope.sessionId, preferEstimate: false, shouldBail: () => Agent.isDesktopSessionRunInFlight(runtime, scope.sessionId), replay: { bundle: stats.bundle, savedModelId: warmSavedModelId } })
+        void runtime.promptUsage.estimateSession({ projectId: scope.projectId, sessionId: scope.sessionId, preferEstimate: false, shouldBail: () => Agent.isDesktopSessionRunInFlight(runtime, scope.sessionId), replay: { bundle: stats.bundle, savedModelId: warmSavedModelId } })
             .then(async (precise) => {
                 if (!precise.ok) {
                     // 核心读口已知失败（与原 Outcome.failed 同判）：静默收场
@@ -292,7 +288,7 @@ export const ChatPromptTokensService = {
         // R15：计算段（build → 模型解析 → 无模型兜底 → resolve/contextWindow 组装）
         // 单源在核心 estimateSession；preferEstimate 入参现值原样传（首帧 true、
         // 升级轮/补读 false——裁决 A：不许归一），shouldBail 判活同款透传。
-        const stats = await promptUsage.estimateSession({ projectId: scope.projectId, sessionId: scope.sessionId, preferEstimate: armPreciseWarm, shouldBail: () => Agent.isDesktopSessionRunInFlight(runtime, scope.sessionId) });
+        const stats = await runtime.promptUsage.estimateSession({ projectId: scope.projectId, sessionId: scope.sessionId, preferEstimate: armPreciseWarm, shouldBail: () => Agent.isDesktopSessionRunInFlight(runtime, scope.sessionId) });
         if (!stats.ok) return Result.err(stats.error);
         const value = stats.value;
         // 弃权（run 在途抑制/中途弃权）沿核心 null 通道原样到达（保留旧标签）。
@@ -406,12 +402,12 @@ export const ChatPromptTokensService = {
         const bundle = built.value;
         if (bundle == null) return Result.ok(null);
         const { definition, layout, ctx } = bundle;
-        const serialized = await promptUsage.serializeInput(layout, ctx);
+        const serialized = await runtime.promptUsage.serializeInput(layout, ctx);
         if (!serialized.ok) return Result.err(serialized.error);
         const sessionConfig = await runtime.sessions.getSessionAgentConfig(scope.sessionId);
         if (!sessionConfig.ok) return Result.err(sessionConfig.error);
         const savedModelId = definition.model ?? sessionConfig.value.modelId;
-        const count = await promptUsage.estimateText(serialized.value, savedModelId || undefined);
+        const count = await runtime.promptUsage.estimateText(serialized.value, savedModelId || undefined);
         if (!count.ok) return Result.err(count.error);
         // contextWindow 读失败（已知失败）按缺省收（错误通道迁移七期，与旧
         // throw→catch 同口径：fallback 的读数主体不受模型元信息缺失影响）。

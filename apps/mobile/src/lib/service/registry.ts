@@ -9,9 +9,8 @@
  * 与组装根（组装侧，逐行登记进 §3.2 构造期绑定清单）。不用 Proxy（Hermes 顾虑）。
  */
 import {LazyRegistry, type RegistryAccessor, type RegistryRow} from '@novel-master/core/common';
-import {AgentServiceFactory, VfsRuntimeFactory, createKkvService, createPromptUsage} from '@novel-master/core/factory';
+import {CoreServices} from '@novel-master/core/registry';
 import {agentRulesService} from '@novel-master/core/service/agent';
-import type {AgentTurnDeps} from '@novel-master/core/service/agent';
 import {annotateDraftService} from '@novel-master/core/service/chat';
 import {PromptService} from '@novel-master/core/service/prompt';
 import {SearchParts} from '@novel-master/core/service/search';
@@ -98,41 +97,6 @@ export const Services = {
 /** 行工厂签名（引擎形态 RegistryRow<ServiceSet, keyof ServiceSet> 的本端别名；测试访问函数用）。 */
 export type RowFactory = RegistryRow<ServiceSet, keyof ServiceSet>;
 
-/** agentTurn 行的 deps 懒载体映射（spec §3.2 agentTurn 行）：键名照核心包 AgentTurnDeps
- *  （§16.2-7 不改 core 键名）。AgentTurnDeps 经 §4.2 重塑（存储与登记表不再进装配参数：
- *  savedModelRepo / providerRepo / sessionKkv / searchConfig / agentAbortRegistry /
- *  agentRegistry / workplace 由 core 工厂内部从 conn 组装，应用不再持有），必填 conn
- *  从装配处现取；评估器经 compactionConditionsRepo 行（CompactionConditionsService
- *  结构满足 CompactionConditionEvaluator 面，裁决 F）；可选成员 secretStore /
- *  streamRegistry 本端登记表无对应条目、不注入（core 口径：CLI 不注入也能跑）。
- *  撞名键显式映射 skills←coreSkills、mcp←mcpConfig（R13 后 turn 装配的 mcp 键取
- *  seams 的 connectionManager 面）；必填成员全列进字面量、satisfies 防漏键
- *  （§14.9 人工键映射核销三处之一）。 */
-const AGENT_TURN_SLICE_ENTRIES = {
-    conn: 'conn',
-    state: 'state',
-    sessions: 'sessions',
-    messages: 'messages',
-    messageCheckpoint: 'messageCheckpoint',
-    modelRequests: 'modelRequests',
-    eventBus: 'eventBus',
-    compactionConditionEvaluator: 'compactionConditionsRepo',
-    vfs: 'vfs',
-    skills: 'coreSkills',
-    preferences: 'preferences',
-    mcp: 'mcpConfig',
-} as const satisfies Record<Exclude<keyof AgentTurnDeps, 'secretStore' | 'streamRegistry'>, keyof ServiceSet>;
-
-// nm-style hygiene 对本 helper 报 INLINE_CANDIDATE（1 call / <20 行，keep-local 指令不生效）：
-// 不内联是 spec §3.2 的点名形态（agentTurn 行体的懒载体，Object.defineProperty 循环不许拆进
-// 单行装配的行体）；agentRun 行简化为 pick('agentTurn') 后已不复用本载体。
-/** 行体懒载体：deps 全成员 defineProperty getter 整体懒解析（行不攥本代快照，不标 ◆ 构造期绑定）。 */
-const lazySlice = (get: ServiceAccessor): AgentTurnDeps => {
-    const out = {} as AgentTurnDeps;
-    for (const [key, entry] of Object.entries(AGENT_TURN_SLICE_ENTRIES)) Object.defineProperty(out, key, {enumerable: true, get: () => get(entry as keyof ServiceSet)});
-    return out;
-};
-
 /** 行表：行体一律以 spec §3.2 行表为准；当前 = §3.2 最终态全表（41 服务 + 21 仓储 = 62 行，与条目合计名字两两不同）。
  *  构造期绑定行按 §3.2 ◆/§3.3 清单登记六个：skills、uiPref、projectRepo、sessionRepo、chatSessions、
  *  chatProjects——其中 projectRepo/sessionRepo 随 W5 换 pick 懒载体（getter 对象整传，
@@ -191,9 +155,11 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     scope: get => new ScopeService(get.pick('state', 'projects', 'sessions')),
     workplaceBlock: get => new WorkplaceBlockManager({userVfsTurnRepo: get('userVfsTurnRepo'), projectComposerStatus: get('projectComposerStatus')}),
     // —— agents 域行（C7 真化，spec §3.2 行表）——
-    // agentTurn 行真化：核心包工厂 AgentServiceFactory.createTurnService(deps) 一次性装配；deps 经
-    // lazySlice 懒载体整体懒解析（键名照 core AgentTurnDeps，撞名键映射见 AGENT_TURN_SLICE_ENTRIES），不标 ◆
-    agentTurn: get => AgentServiceFactory.createTurnService(lazySlice(get)),
+    // agentTurn 行改道核心包行表（di 方案）：构造在核心行表内按 AgentTurnDeps 逐键组装
+    // （行间取 compactionConditions / mcp / skills 懒提供者等）；手机不装 agentTurnExtras
+    // 条目，secretStore / streamRegistry 两个可选成员不注入（与原 lazySlice 懒载体口径一致），
+    // 本行只转手取
+    agentTurn: get => CoreServices.get('agentTurn'),
     // agentRun 行简化：薄包装只收 agentTurn 行实例（onRunFailed 日志增强在 mobile impl），不标 ◆
     agentRun: get => new AgentRunService(get.pick('agentTurn')),
     // —— files 域行（W4 批，spec §3.2/§5.2 最终态）——
@@ -206,8 +172,9 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     vfsList: get => new VfsListManager({vfs: get('vfs'), workplace: get('workplace'), workplaceOps: WorkplaceOpsService}),
     userVfsTurnManager: get => new UserVfsTurnManager({userVfsTurnRepo: get('userVfsTurnRepo'), projectComposerStatus: get('projectComposerStatus'), annotateDraftRepo: get('annotateDraftRepo')}),
     // —— C1 首批仓储行 ——
-    // ◆ 构造期绑定行（§3.2/§3.3 七行清单之一）：core KkvService 按 conn 现建（runtime kkv 字段退役，spec §4.1 裸 KKV 行「经 bootstrap 装配传参」口径）——每代新 store，换代靠 install 清行缓存
-    uiPref: get => UiPrefRepository.create(createKkvService({conn: get('conn')})),
+    // ◆ 构造期绑定行（§3.2/§3.3 七行清单之一）：kkv 经核心包行表（CoreServices.get('kkv')，
+    // 条目 conn 为本代连接；runtime kkv 字段已退役）——每代新 store，换代靠两端 install 清行缓存
+    uiPref: get => UiPrefRepository.create(CoreServices.get('kkv')),
     // ◆（§3.2/§3.3 七行清单登记；W5 起行体换 pick 懒载体——getter 对象整传，按判定标准已非构造期读死）
     projectRepo: get => new ProjectRepository(get.pick('projects', 'sessions')),
     sessionRepo: get => createSessionRepository(get.pick('sessions')),
@@ -222,16 +189,17 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     annotateDraftRepo: () => annotateDraftService,
     // core PromptService 模块单例直挂（R6/R7 编排管理器由装配面 mountOrchestration 后可用）
     promptRepo: () => PromptService,
-    // token 用量计数实例：spec §3.2 #5「bootstrap 现建一次」的同代单份语义由行缓存承载（chatPromptTokens/promptUpgrade 两行共享同代实例）
-    promptUsageRepo: () => createPromptUsage(),
+    // token 用量计数实例：经核心包行表 promptUsage 行，同代单份语义由核心行缓存承载
+    // （chatPromptTokens/promptUpgrade 两行共享同代实例；两端 install 清缓存换代）
+    promptUsageRepo: () => CoreServices.get('promptUsage'),
     // core AgentRegistryService 直通（runtime agentRegistry 条目，行体 pick）
     agentsRepo: get => get('agentRegistry'),
     // core CloudSyncService（cloudSyncSeams 条目的 service 面，R12 下沉通道）
     cloudSyncRepo: get => get('cloudSyncSeams').service,
     // core McpConfigService（mcpConfig seams 的 configService 面，spec §3.2 #9）
     mcpConfigRepo: get => get('mcpConfig').configService,
-    // core file-history 绑定实例（conn 现取，spec §3.2 #15 行体直挂形态）
-    fileHistoryRepo: get => VfsRuntimeFactory.createFileHistory({conn: get('conn')}),
+    // core file-history 绑定实例（经核心包行表 fileHistory 行：conn 由行体绑定，spec §3.2 #15 行体直挂形态）
+    fileHistoryRepo: get => CoreServices.get('fileHistory'),
     // userVfsTurn 仓储（core 会话通道 + VfsParts 残余组合，port/impl 由 vfs 线建）
     userVfsTurnRepo: get => createUserVfsTurnRepository(get.pick('userVfsTurn', 'vfs')),
     // core run 单元服务（AgentTurnService 的 R14 成员面：受理/写通/水合/收尾 + isRunActive/abortRun；agentTurn 行实例，spec §3.2 #18）

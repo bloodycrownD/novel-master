@@ -1,10 +1,10 @@
 /**
  * MCP 薄壳重组单测（spec mcp-support Step 13/14 / MCP 连接模型第四阶段，service-rules §二 R13）：
  *
- * - 写路径全部委托 core（createMcpRuntime 组合工厂的 McpConfigService + renameServer
+ * - 写路径全部委托 core（core mcp 行装配的 McpConfigService + renameServer
  *   回滚链），连接管理器为真实例、其 invalidate / connect / connectUnconnected 上
  *   spy 以便观测调用；请求经 fakeRequestFn 拦网（不 发真网络）；KKV / SKSP 用内存
- *   实现跑真链路，装配路径与生产同款（createMcpRuntime + prime 首读）
+ *   实现跑真链路，装配路径与生产同款（core mcp 行 + prime 首读）
  * - rename 成功（密钥迁移 + afterRename 落点）与失败回滚（不留半截状态）
  * - create 撞名被拒转 throw 且不写任何密钥（CR-02 的 store 级断言）
  * - connect 直连 connectionManager.connect（作废由 core 负责）；停用与删除只
@@ -13,7 +13,7 @@
  */
 import {AppError, Result} from '@novel-master/core/common';
 import type {KkvService} from '@novel-master/core/service/kkv';
-import {createMcpRuntime} from '@novel-master/core/factory';
+import {CoreServices} from '@novel-master/core/registry';
 import {type McpConfigService, type McpRequestFn} from '@novel-master/core/service/mcp';
 import {type McpServerConfig} from '@novel-master/core/model/mcp';
 import type {SecretStore} from '@novel-master/core/driver/sksp';
@@ -77,8 +77,9 @@ function createSecretStore(initial: Record<string, string> = {}) {
 /** 请求经 fakeRequestFn 拦网（永不 发真网络）；组合工厂按各 server 的 timeoutMs 选建时拿到它。 */
 const fakeRequestFn: McpRequestFn = async () => ({status: 500, headers: {}, bodyText: ''});
 
-/** ref 构造的模块级真服务（buildSecretRef 是不碰存储的纯函数成员；值断言与生产同源）。 */
-const refConfigService: McpConfigService = createMcpRuntime({kkv: new InMemoryKkv(), secretStore: createSecretStore() as unknown as SecretStore, requestFnFor: () => fakeRequestFn}).configService;
+/** ref 构造的模块级真服务（buildSecretRef 是不碰存储的纯函数成员；值断言与生产同源）。di 改道（原 createMcpRuntime({kkv, secretStore, requestFnFor})）：三个依赖装成一代条目后取 mcp 行。 */
+CoreServices.install({kkv: new InMemoryKkv(), secretStore: createSecretStore() as unknown as SecretStore, requestFnFor: () => fakeRequestFn});
+const refConfigService: McpConfigService = CoreServices.get('mcp').configService;
 
 function serverConfig(id: string): McpServerConfig {
     return {id, description: '', enabled: true, transport: {type: 'http', url: `https://${id}.example.com/mcp`}, timeoutMs: 120000, auth: {type: 'bearer', secretRef: refConfigService.buildSecretRef('bearer', id)}};
@@ -109,7 +110,9 @@ async function makeHarness(seed: {servers?: McpServerConfig[]; disabledTools?: R
     if (seed.servers != null) kkv.inject(KKV_MODULE, KEY_SERVERS, JSON.stringify(seed.servers));
     if (seed.disabledTools != null) kkv.inject(KKV_MODULE, KEY_DISABLED_TOOLS, JSON.stringify(seed.disabledTools));
     const secretStore = createSecretStore(seed.secrets ?? {});
-    const seams = createMcpRuntime({kkv, secretStore: secretStore as unknown as SecretStore, requestFnFor: () => fakeRequestFn});
+    // di 改道（原 createMcpRuntime）：install 清行缓存即一代新实例，装配路径与生产同款。
+    CoreServices.install({kkv, secretStore: secretStore as unknown as SecretStore, requestFnFor: () => fakeRequestFn});
+    const seams = CoreServices.get('mcp');
     // 装配与运行同读一份（红线 R2③）：镜像首读走 prime，与生产装配路径同款。
     await seams.configService.prime();
     // 连接管理器为真实例（请求被 fakeRequestFn 拦网），观测面在三个连接入口方法上 spy。
