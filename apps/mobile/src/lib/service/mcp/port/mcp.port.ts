@@ -8,7 +8,7 @@
  */
 import type {McpServerConfig, McpServerStatus, McpToolSnapshot} from '@novel-master/core/model/mcp';
 import type {AppError, Result} from '@novel-master/core/common';
-import type {McpRuntimeSeams} from '@novel-master/core/factory';
+import type {McpRuntimeSeams} from '@novel-master/core/model/mcp';
 import type {McpConfigService, McpSecretRefKind, McpServerConfigInput} from '@novel-master/core/service/mcp';
 import type {McpRuntimeSlice} from './mcp-runtime.port';
 

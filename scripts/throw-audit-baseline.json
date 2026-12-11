@@ -382,18 +382,6 @@
       "disposition": "KEEP",
       "reason": "同上"
     },
-    "apps/mobile/src/lib/service/registry.ts#throw new AssertionError(`Services 登记行构造期互读/自读：${name}`);": {
-      "form": "T5",
-      "line": 310,
-      "disposition": "KEEP",
-      "reason": "不变量破坏（与 getEntry 同一防重入口径）：构造期互读/自读成环，装配错了才可达"
-    },
-    "apps/mobile/src/lib/service/registry.ts#throw new AssertionError(`Services 未登记：${name}`);": {
-      "form": "T5",
-      "line": 280,
-      "disposition": "KEEP",
-      "reason": "不变量破坏（未 install 就取件 / 名字不在全表），装配顺序错了才可达"
-    },
     "apps/mobile/src/lib/service/smart-sort-rule/impl/smart-sort-rule.service.ts#throw doc.error;": {
       "form": "T1",
       "line": 59,
@@ -777,6 +765,12 @@
       "line": 133,
       "disposition": "KEEP",
       "reason": "e2e 专用短路钩子，刻意走 reject 模拟「更新检查失败」错误态；update-check 属 infra 适配层。"
+    },
+    "packages/core/src/api/registry/core-rows.ts#throw e;": {
+      "form": "T6",
+      "line": 113,
+      "disposition": "BOUNDARY",
+      "reason": "optionalEntry 可选条目容缺读取的透传边界（di 登记表行表）：catch 里 AssertionError（条目未装）按「没装」落 undefined，其余异常原样转抛——只吞本函数定义的那一种不变量错误，任何其它错误不许吞、也不改道（行体纪律「不抛」指装配本身，依赖链抛出的真实错误必须继续向上）。"
     },
     "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#throw result.error;": {
       "form": "T1",

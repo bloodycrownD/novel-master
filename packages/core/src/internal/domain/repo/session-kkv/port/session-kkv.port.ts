@@ -88,3 +88,10 @@ export interface SessionKkvService {
 
     listKeys(sessionId: string, domain: string): Promise<string[]>;
 }
+
+/**
+ * 装配集合行类型面（CoreRows `sessionKkv` 行，行表「内部会话键值服务」）：同一能力契约的
+ * Port 后缀端口名。G-E 存储名单名 {@link SessionKkvService} 不上装配集合
+ * （factory-returns-interface 守卫），装配面以本名引用同一契约。
+ */
+export type SessionKkvPort = SessionKkvService;

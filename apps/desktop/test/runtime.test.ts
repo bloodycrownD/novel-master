@@ -61,7 +61,7 @@ describe("createDesktopNovelMasterRuntime", () => {
         if (!skspName.ok) throw skspName.error;
         CoreServices.install({
             skspDb: SkspRegistry.resolve(skspName.value).createStore(runtime.conn),
-            skspEnv: process.env.NM_SKSP_DISABLE_ENV === "1" ? undefined : createEnvSecretStore(),
+            skspEnv: createEnvSecretStore(process.env.NM_SKSP_DISABLE_ENV === "1"),
         });
         const secretStore = CoreServices.get("secretStore");
         const ref = "provider/desktop-test/apiKey";

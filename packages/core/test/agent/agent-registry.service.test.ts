@@ -8,6 +8,11 @@ import { AppError, AppErrorOps } from "@novel-master/core/common";
 import type { AgentDefinition } from "@novel-master/core/model/agent";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
+import { AgentRegistryManager } from "../../src/internal/domain/manager/agent/agent-registry.manager.js";
+import { FileAgentDefinitionRepository } from "../../src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.js";
+import { RevisionAwareVfsService } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
+import { VfsManager } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
+import { SqliteVfsEntryRepository } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 
 novelMasterTestFixture();
 
@@ -308,7 +313,19 @@ describe("AgentRegistryService", () => {
 
     it("AG5c: 未注入 state 时 delete 不清指针", async () => {
         const ctx = getNovelMasterTestContext();
-        const registry = freshCore(ctx.conn).get("agentRegistry");
+        // di 登记表形态下 state 行由行工厂兜底自造，「manager 未拿到 state」无法经
+        // 登记表表达——这里直构造装配（省略 deps.state）表达同一前提；检查的事不变：
+        // 可选开关的关侧，delete 只落盘、不动工作区指针。装配与生产行同款
+        // （core-rows agentRegistry 行），sessions / modelInfo 在 delete 路径不可达，
+        // 误取即抛，不静默走空。
+        const registry = new AgentRegistryManager({
+            repository: new FileAgentDefinitionRepository(new RevisionAwareVfsService(ctx.conn, new VfsManager(new SqliteVfsEntryRepository(ctx.conn)), { source: "user" })),
+            sessions: { getSessionAgentConfig: async () => { throw new Error("AG5c 直构造不接会话读口"); } },
+            modelInfo: {
+                getSavedById: async () => { throw new Error("AG5c 直构造不接模型读口"); },
+                getProvider: async () => { throw new Error("AG5c 直构造不接模型读口"); },
+            },
+        });
         const def = unwrap(SerializationDecode.decode(
             {
                 schemaVersion: 1,

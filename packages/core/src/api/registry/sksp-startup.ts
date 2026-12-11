@@ -5,7 +5,9 @@
  * 几样东西」；createEnvSecretStore 为桌面装 skspEnv 条目必须调的启动函数，
  * 与另外两个同落点——负责人拍板）。
  * 定义逐字搬自 SkspFactory 的同名方法
- * （internal/domain/manager/sksp/sksp-factory.manager.ts）；原装配出口
+ * （internal/domain/manager/sksp/sksp-factory.manager.ts）；resolvePlatformDriverName
+ * 收为依赖隔离别名（直引 SkspPlatform.resolveName），createEnvSecretStore 体承
+ * skspEnv 条目的装配开关（自 create-desktop-runtime 上移）；原装配出口
  * api/factory/sksp/sksp-factory.ts 随工厂目录退役。
  *
  * @module api/registry/sksp-startup
@@ -21,15 +23,12 @@ import { EnvSecretStore } from "@/internal/domain/manager/sksp/sksp-factory.mana
  * 解析平台字符串 → SKSP driver 名称（desktop 启动装配用）。platform 由调用方
  * 显式注入：RN 下 `process.platform` 没有 shim（见 apps/mobile/src/polyfills.ts），
  * core 端不做隐式读取。
+ *
+ * 依赖隔离别名（nm-code-style §4.1「隔离依赖方向」的合法引用别名形态）：SkspPlatform
+ * 是 internal 域组件，apps 不直接 import；本名字是「平台名解析」的装配面契约，
+ * 不是换名转发——apps 的唯一解析通道，别名即全部实现（resolveName 不依赖 this）。
  */
-// 逐字搬自 SkspFactory.resolvePlatformDriverName（sksp-factory.manager.ts:84-93）。
-// nm-style: keep-public — SkspPlatform 已收出 driver 出口（平台注册归位本装配面），
-// 本方法是 apps 的唯一解析通道；内联会把 SkspPlatform 重新暴露给应用。
-// nm-style: keep-bare — 登记表出口契约按函数名转出（spec 拍板两函数从
-// @novel-master/core/registry 转出），desktop register-platform-drivers 按名引用。
-export function resolvePlatformDriverName(platform: string): Result<PlatformSkspName, AppError> {
-    return SkspPlatform.resolveName(platform);
-}
+export const resolvePlatformDriverName = SkspPlatform.resolveName;
 
 /**
  * 解析平台名并按名注册对应 SKSP 驱动（desktop 启动装配入口）。平台注册动作
@@ -55,16 +54,14 @@ export function registerPlatformDriver(drivers: { macos: () => void; linux: () =
 }
 
 /**
- * 创建 env 只读 store 实例（desktop 启动装配的 skspEnv 条目用；env 只读、
- * get/has，读取优先级 env > DB 由复合密钥库行 `secretStore` 承担）。
+ * 创建 env 只读 store 实例（desktop 启动装配的 skspEnv 条目值用；env 只读、
+ * get/has，读取优先级 env > DB 由复合密钥库行 `secretStore` 承担）。装配开关
+ * 「NM_SKSP_DISABLE_ENV 停用 → undefined（引擎视同未装）」自 create-desktop-runtime
+ * 上移到本函数；体逐字搬自 SkspFactory.createEnvSecretStore。
  */
-// 逐字搬自 SkspFactory.createEnvSecretStore（internal/domain/manager/sksp/sksp-factory.manager.ts）。
-// nm-style: keep-bare — 登记表出口契约按函数名转出（负责人拍板：与另外两个启动
-// 函数同落点，桌面 create-desktop-runtime 按名引用）；EnvSecretStore 实现本体
-// 保持 internal，不进公开面。api/factory 的同名方法随第三波目录删除一并退役。
-// nm-style: keep-public — 隔离依赖方向：EnvSecretStore 是 internal 类（明确不进
-// 任何 package.json 出口），本函数是 apps 构造 skspEnv 条目值的唯一公开通道；
-// 调用点直 new 会把 internal 类暴露给应用。
-export function createEnvSecretStore(): EnvSecretStoreLike {
+// nm-style: keep-public — 隔离依赖方向：EnvSecretStore 是 internal 类（不进任何 package.json 出口），本函数是 apps 构造 skspEnv 条目值的唯一公开通道，调用点直 new 会把 internal 类暴露给应用。
+// nm-style: keep-bare — 登记表出口契约按函数名转出（负责人拍板：与另外两个启动函数同落点），desktop create-desktop-runtime 按名引用。
+export function createEnvSecretStore(envDisabled: boolean): EnvSecretStoreLike | undefined {
+    if (envDisabled) return undefined;
     return new EnvSecretStore();
 }

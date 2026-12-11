@@ -67,7 +67,7 @@ import { McpOAuthFactory } from "@/internal/domain/repo/mcp/mcp-oauth-provider.j
 import { createSessionKkvService } from "@/internal/domain/repo/session-kkv/create-session-kkv-service.js";
 import { BUILTIN_SMART_SORT_RULE_ROWS } from "@/internal/domain/model/smart-sort-rule/builtin-smart-sort-rules.js";
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
-import { createPersistentPreferencesManager } from "@/internal/bootstrap/create-persistent-preferences-manager.js";
+import { PersistentPreferencesManager } from "@/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";
 import { CompositeSecretStore } from "@/internal/domain/manager/sksp/sksp-factory.manager.js";
 import { MCP_DEFAULT_TIMEOUT_MS } from "@/api/model/mcp/mcp-server-config.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
@@ -114,6 +114,7 @@ const optionalEntry = <K extends OptionalEntryName>(get: RegistryAccessor<CoreSe
     }
 };
 
+// nm-style: keep-public — 行表的唯一生产消费位是 CoreServices 构造实参（core-services.ts「new LazyRegistry<CoreSet>(coreRows)」）与两端组装根/测试的字符串键 get('…')，按名计数一律不可见（工具 prod 0c/0r）；测试直构同款登记表（T-R5/T-R6）是设计内消费。
 export const coreRows: { readonly [K in keyof CoreRows]: RegistryRow<CoreSet, K> } = {
     // 来自 createKkvService（api/factory/kkv/create-kkv-service.ts）
     kkv: (get) => {
@@ -124,8 +125,10 @@ export const coreRows: { readonly [K in keyof CoreRows]: RegistryRow<CoreSet, K>
     // 来自 createSessionKkvService（internal/domain/repo/session-kkv/create-session-kkv-service.ts）——原内部函数，仅被行体消费
     sessionKkv: (get) => createSessionKkvService(get("conn")),
 
-    // 来自 createPersistentPreferences（api/factory/persistent-preferences/create-persistent-preferences.ts）
-    preferences: (get) => new DefaultPersistentPreferences(createPersistentPreferencesManager(get("conn"))),
+    // 来自 createPersistentPreferences（api/factory/persistent-preferences/create-persistent-preferences.ts）；
+    // 转发件 create-persistent-preferences-manager 随工厂层退役（di 方案拍板⑥），行体直构
+    // 管理器，kkv 服务复用 kkv 行——internal/bootstrap → api/service 的账外边由此消失。
+    preferences: (get) => new DefaultPersistentPreferences(new PersistentPreferencesManager(get("kkv"))),
 
     // 来自 PersistentStateFactory.create（api/factory/persistent-state/create-persistent-state.ts）；体内两处工厂互调改行间取（改写清单②）
     state: (get) => {
@@ -152,6 +155,7 @@ export const coreRows: { readonly [K in keyof CoreRows]: RegistryRow<CoreSet, K>
     // 来自 ProviderServiceFactory.create + createRetryPolicy（api/factory/provider/provider-service-factory.ts）：
     // 三服务共享同一组管理器，合为一行再拆（retryPolicy 字段为方案行表新增）；体内 3 处
     // createKkvService / 1 处 createSessionKkvService 改行间取、secretStore 形参改 get('secretStore')（改写清单①②）
+    // nm-style: keep-public — 行间取经字符串键：providers / providerModels / modelRequests 取值行体 get('providerBundle') 再拆（本文件），测试经 freshCore(conn).get('providerBundle')；按名计数链不上字符串键。
     providerBundle: (get) => {
         const conn = get("conn");
         const providerRepo = new SqliteProviderRepository(conn);
@@ -320,12 +324,14 @@ export const coreRows: { readonly [K in keyof CoreRows]: RegistryRow<CoreSet, K>
         return registry;
     },
 
-    // 来自 AgentServiceFactory.createStreamRegistry（api/factory/agent/agent-service-factory.ts）；管理器层函数原样直调
-    agentStreamRegistry: () => createAgentStreamRegistry(),
+    // 来自 AgentServiceFactory.createStreamRegistry（api/factory/agent/agent-service-factory.ts）；零参工厂行直引管理器层函数（引擎按 row(accessor) 调用，多传的 accessor 被 0 参签名忽略）
+    // nm-style: keep-public — 桌面 agentTurnExtras 装配经 get('agentStreamRegistry') 取行（create-desktop-runtime.ts）；行间取按字符串键，按名计数不可见。
+    agentStreamRegistry: createAgentStreamRegistry,
 
     // 来自 ChatServiceFactory.createBundle（api/factory/chat/chat-service-factory.ts）；
     // 没有 sessionDeps 条目：切片在行内用 get('state') / get('agentRegistry') 拼（拍板⑬），
     // conn / yieldFn 改 get（改写清单①）
+    // nm-style: keep-public — 两端组装根 get('chatBundle')（create-desktop-runtime.ts / create-mobile-runtime.ts）+ 取值行 projects/sessions/messages/usageStats 的 get('chatBundle').x；行间取按字符串键，按名计数不可见。
     chatBundle: (get) => {
         const conn = get("conn");
         const projectRepo = new SqliteProjectRepository(conn);
@@ -452,6 +458,7 @@ export const coreRows: { readonly [K in keyof CoreRows]: RegistryRow<CoreSet, K>
             entries: vfsRepo,
             revisions: revisionRepo,
             toolRunner,
+            // nm-style: keep-public — 真实消费是 user-vfs-turn.manager 的 this.deps.resolveToolCtx(...)（工具上下文装配点，类内引用按名计数不可见）——同 configService.connection 先例。
             resolveToolCtx: (sessionId: string, projectId: string): BuiltinToolContext => ({
                 // 统一路径模型：单树服务 + 全部绝对路径
                 vfs: new RevisionAwareVfsService(conn, new VfsManager(new SqliteVfsEntryRepository(conn))),
@@ -476,7 +483,7 @@ export const coreRows: { readonly [K in keyof CoreRows]: RegistryRow<CoreSet, K>
                 allowedPaths: undefined,
             }),
             // R4 会话通道补偿编排的会话 workplace 通道（完整服务面含 deleteRules）。
-            workplaceAt: (rootPath: string) => get("workplaceAt")(rootPath),
+            workplaceAt: get("workplaceAt"),
             messageCheckpoint: get("messageCheckpoint"),
             // §一表 31 旗标快照的偏好读口（工厂按 conn 现建，与两端装配段同款入口）。
             preferences: get("preferences"),
@@ -489,6 +496,7 @@ export const coreRows: { readonly [K in keyof CoreRows]: RegistryRow<CoreSet, K>
     // 来自 MessageCheckpointFactory.createRollback（api/factory/message-checkpoint/message-checkpoint-factory.ts）；
     // options 来自 sessionFsOptions 条目（生产里唯一调用方 session-fs 行透传的同源装配项）；
     // 转发件 createRepoDeps 改直引管理器层 createCheckpointRepoDeps（拍板⑥）
+    // nm-style: keep-public — 行间取经字符串键：sessionFs 行体 get('messageRollback') 注入 DefaultSessionFsService（本文件），测试经 freshCore 取行；按名计数链不上字符串键。
     messageRollback: (get) => {
         const conn = get("conn");
         const options = optionalEntry(get, "sessionFsOptions");
@@ -500,6 +508,7 @@ export const coreRows: { readonly [K in keyof CoreRows]: RegistryRow<CoreSet, K>
             // 事务内 VFS 装配（缺口 D）：rollback 降 manager 后不再引 api/service，
             // revision-aware 包装（source='rollback'）改由 bootstrap 注入——bootstrap
             // 引 manager 合法，RollbackFlow 契约与参数不变。
+            // nm-style: keep-public — 真实消费是 rollback-flow.manager 的 deps.createVfs(tx)（经 DefaultMessageRollbackService 注入 RollbackFlow，类内引用按名计数不可见、按属性名保守归因到行成员）——同 configService.connection 先例。
             createVfs: (tx) => new RevisionAwareVfsService(tx, new VfsManager(new SqliteVfsEntryRepository(tx)), { source: "rollback" }),
         });
     },
@@ -513,6 +522,7 @@ export const coreRows: { readonly [K in keyof CoreRows]: RegistryRow<CoreSet, K>
     }),
 
     // 来自 createSessionRunStateService（api/factory/session-run-state/create-session-run-state-service.ts）
+    // nm-style: keep-public — 手机组装根 get('sessionRunState') 注入 run 状态持久层（app-entry.ts），测试经 freshCore().get('sessionRunState')；行间取按字符串键，按名计数不可见。
     sessionRunState: (get) => new SessionRunStateServiceImpl(new SqliteSessionRunStateRepository(get("conn"))),
 
     // 来自 VfsRuntimeFactory.createTreeService（api/factory/vfs/vfs-runtime-factory.ts）
@@ -570,6 +580,7 @@ export const coreRows: { readonly [K in keyof CoreRows]: RegistryRow<CoreSet, K>
     },
 
     // 来自 createPromptUsage（api/factory/tokenizer/create-prompt-usage-service.ts）
+    // 本行零依赖，0 参函数可赋 RegistryRow 单行签名（引擎按 row(accessor) 调用）——同手机端 fileHistoryRepo 代理行先例。
     promptUsage: () => new DefaultPromptUsageService(),
 
     // 来自 mountPromptOrchestration（api/factory/tokenizer/mount-prompt-orchestration.ts）：
@@ -580,15 +591,18 @@ export const coreRows: { readonly [K in keyof CoreRows]: RegistryRow<CoreSet, K>
     // const { conn } = deps → get('conn')；agentRun / mountSessionDeps 里的包装闭包形态保持原样，
     // 只换真源；体内互调 SmartSortRuleServiceFactory.create / createSessionKkvService /
     // createTreeService 改行间取（改写清单②）。
+    // nm-style: keep-public — 桌面组装根唯一取行位 get('promptOrchestration')（create-desktop-runtime.ts；spec §两端组装根点名「这一行不填契约也没有行体消费它」，漏取要到运行期才红）；行体零消费 + 按名计数不可见。
     promptOrchestration: (get) => {
         const conn = get("conn");
         // smart 规则装配与 WorkplaceServiceFactory.create 同一表达式（§5.4）。
         const smartSortRuleService = get("smartSortRule");
         const sessionKkv = get("sessionKkv");
         const savedModels = new SqliteSavedModelRepository(conn);
+        // nm-style: keep-public — promptOrchestration 行体局部读口：skillsAt 与 SessionPromptInputManager 的 vfs 装配位消费（行体内两处），按名计数归因不到行体局部（工具 prod 0c/0r）。
         const treeVfsAt = () => get("vfs");
         // 技能读口（skillAttach hydrate / effectiveSkills 预算；SkillsServiceFactory
         // 同款内联构造，preview 需要 SkillsManager 本体而非门面）。
+        // nm-style: keep-public — promptOrchestration 行体局部读口：SessionPromptInputManager / PromptPreviewManager 的 skills 装配位消费（行体内两处），按名计数归因不到行体局部（工具 prod 0c/0r）。
         const skillsAt = () => new SkillsManager({ conn, vfs: treeVfsAt() });
         const agentRun = {
             state: get("state"),

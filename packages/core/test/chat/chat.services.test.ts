@@ -18,7 +18,7 @@ import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  SqliteSkillRegisterRepository  } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
-import {  createCheckpointRepoDeps  } from "@/internal/domain/manager/message-checkpoint/checkpoint-repo-deps.manager.js";
+import {  createSessionRepoDeps  } from "@/internal/domain/manager/chat/session-repo-deps.manager.js";
 import {  type PersistentStateService  } from "@/api/service/persistent-state/port/persistent-state.port.js";
 import {  type AgentRegistryService  } from "@/api/service/agent/port/agent-registry.port.js";
 import {  SqliteSessionRunStateRepository  } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
@@ -1070,7 +1070,7 @@ describe("session soft delete / async copy", () => {
         // 模拟「复制到一半进程被杀」。不向 resumeCopies 注异常（那会转 failed）。
         const all = outcomeValue(await ctx.messages.listBySession(session.id));
         await ctx.conn.transaction(async (tx) => {
-            const r = createCheckpointRepoDeps(tx);
+            const r = createSessionRepoDeps(tx);
             const vfsCopied = await VfsTreeCopy.copyTree({ repo: r.vfs, from: { pathPrefix: sessionWorkplaceRoot(project.id, session.id) }, to: { pathPrefix: sessionWorkplaceRoot(project.id, copy.id) }, contentStore: new SqliteVfsContentStore(tx) });
             assert.equal(vfsCopied.kind, "completed");
             await TdbcTransaction.unwrapOrRollback(await ForkCopySeeder.prepareTarget(tx, { projectId: project.id, sourceSessionId: session.id, targetSessionId: copy.id }));

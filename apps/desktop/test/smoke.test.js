@@ -56,9 +56,11 @@ test("desktop runtime factory is wired in main process", () => {
     "utf8",
   );
   assert.match(runtimeFactory, /export const DesktopRuntimeFactory =/);
-  // 平台 SKSP 装配（重构后形态）：驱动名解析收口到 core 的 SkspFactory，驱动实例
-  // 仍从 SkspRegistry 取（注册在 desktop-runtime-singleton 的 DesktopDb.get）。
-  assert.match(runtimeFactory, /SkspFactory\.resolvePlatformDriverName\(/);
+  // 平台 SKSP 装配（重构后形态）：驱动名解析收口到 core 登记表出口
+  // （@novel-master/core/registry 的 resolvePlatformDriverName，原 SkspFactory 外壳
+  // 已拆），驱动实例仍从 SkspRegistry 取（注册在 desktop-runtime-singleton 的
+  // DesktopDb.get）。
+  assert.match(runtimeFactory, /resolvePlatformDriverName\(/);
   assert.match(runtimeFactory, /SkspRegistry\.resolve\(/);
 });
 

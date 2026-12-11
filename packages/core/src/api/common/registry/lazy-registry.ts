@@ -17,16 +17,6 @@ import type { RegistryAccessor, RegistryRow } from "./registry.port.js";
 /** 取件器的两种运行时形态：生产 callable（call + pick）；测试档假件对象（{pick, get}，经 as unknown 强转入参）。 */
 type AccessorLike<TSet> = RegistryAccessor<TSet> | { pick: RegistryAccessor<TSet>["pick"]; get: (name: string) => unknown };
 
-// nm-style: keep-local — 单点但内联会破坏类型收窄：RegistryAccessor 带 call signature，typeof 判恒真；AccessorLike union 形参位是「callable vs 测试假件对象」收窄的必要边界，内联即 never
-/** 测试档 {pick, get} 形状的假件不是函数，行体的 get('name') 直调需要 callable 形态——经成员适配（生产取件器本身可调用，原样通过）。 */
-const toCallable = <TSet>(accessor: AccessorLike<TSet>): RegistryAccessor<TSet> => {
-    if (typeof accessor !== "function") {
-        const call = ((name: keyof TSet) => accessor.get(name as string)) as RegistryAccessor<TSet>;
-        return Object.assign(call, { pick: (...names: readonly (keyof TSet)[]) => accessor.pick(...names) });
-    }
-    return accessor;
-};
-
 /** 懒登记表：行表一行一个对象，条目整体替换与行缓存清空只发生在 install。 */
 export class LazyRegistry<TSet extends object> {
     /** 底层条目：install 整体重灌，读法先于行缓存（条目优先）。键位 PropertyKey：泛型 keyof TSet 含 symbol，两端实际全是 string 键。 */
@@ -79,14 +69,19 @@ export class LazyRegistry<TSet extends object> {
 
     // nm-style: keep-public — 方案点名的测试钩子（手机端 __callRow 的委托目标），生产零消费是设计目标
     /** 测试专用：以给定取件器构造该行（直调行工厂，不经条目与缓存），并置于 creating 防重入之下——构造期互读/自读的环在此红（生产零消费）。 */
-    callRow<K extends keyof TSet>(name: K, get: RegistryAccessor<TSet>): TSet[K] {
+    callRow<K extends keyof TSet>(name: K, get: AccessorLike<TSet>): TSet[K] {
         if (this.creating.has(name)) {
             // nm-throw: keep — 不变量破坏（与 getEntry 同一防重入口径）：构造期互读/自读成环，装配错了才可达
             throw new AssertionError(`LazyRegistry 登记行构造期互读/自读：${String(name)}`);
         }
         this.creating.add(name);
         try {
-            return this.rows[name]!(toCallable(get));
+            // 测试档 {pick, get} 形状的假件不是函数，行体的 get('name') 直调需要 callable 形态——经成员适配（生产取件器本身可调用，原样通过）。形参位必须是 AccessorLike union，typeof 才收得出「假件对象」分支；窄成 RegistryAccessor 会让该分支变 never。
+            if (typeof get !== "function") {
+                const call = ((row: keyof TSet) => get.get(row as string)) as RegistryAccessor<TSet>;
+                return this.rows[name]!(Object.assign(call, { pick: (...names: readonly (keyof TSet)[]) => get.pick(...names) }));
+            }
+            return this.rows[name]!(get);
         } finally {
             this.creating.delete(name);
         }

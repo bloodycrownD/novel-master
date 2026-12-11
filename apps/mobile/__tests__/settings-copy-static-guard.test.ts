@@ -24,10 +24,10 @@ type Hit = {line: number; text: string};
 
 /** 豁免：文件 → 命中的叶子节点全文含即豁免的片段。每条写明为什么这里的中文字符串不进用户界面。 */
 const EXEMPTIONS = new Map<string, string[]>([
-    // AssertionError 不变量文案：登记表取件的装配诊断（未登记就取件 / 行工厂构造期互读成环）。
-    // （2026-12 服务组装收口：services / runtime-holder / repositories / repository-factory
-    // 四个旧 holder / 仓储枢纽文件已随 C4/C5 退役，过期豁免登记随删；registry.ts 是唯一继任者。）
-    ['src/lib/service/registry.ts', ['Services 登记行构造期互读/自读：', 'Services 未登记：']],
+    // （di 登记表 2026-12-12 删过期豁免：引擎上收核心包后 registry.ts 已无任何 CJK 字符串
+    // 字面量——「Services 未登记 / 构造期互读」两条 AssertionError 文案随引擎搬进核心包
+    // packages/core/src/api/common/registry/lazy-registry.ts，不在本守卫扫描面内；过期登记
+    // 由反向断言拦下，统一收口按申报落删，主断言仍绿。）
     // 平台边界 / 编程期诊断（db 三件随二次归位进 lib/infra/db 后进入扫描面；
     // 纯搬迁不改文案，编程期诊断经错误边界展示，不进常规文案）。
     ['src/lib/infra/db/connection.ts', ['} 失败`', '数据库导出失败：有其他操作正在读取数据库，WAL 未截断，请稍后重试']],

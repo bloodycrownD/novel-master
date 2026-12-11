@@ -44,7 +44,8 @@ export {TextBlocks} from '../../../packages/core/dist/api/model/chat/text-blocks
 export const Maintenance = {schedule: (_conn: unknown, ..._ids: readonly string[]) => undefined} as const;
 export {AgentTools} from '../../../packages/core/dist/internal/domain/manager/agent/resolve-agent-tools.manager.js';
 export {AgentDefinitionValidator} from '../../../packages/core/dist/internal/domain/component/agent/validate-agent-definition.js';
-export {AgentServiceFactory} from '../../../packages/core/dist/api/factory/agent/agent-service-factory.js';
+// AgentServiceFactory 已随 di 登记表轮退役（api/factory 整目录删除）：mobile 侧无
+// 消费者（改道走 CoreServices 行），本 shim 不再转出。
 export {ChatAgentSession} from '../../../packages/core/dist/internal/domain/manager/agent/chat-agent-session.manager.js';
 // AGENT_RUN_RESOLVE_KEYS 已随 core 出口迁移住 api/service/agent/port/agent-parts.port
 // （消费方 chat-agent-meta 走 @novel-master/core/service/agent 直取），本 shim 不再转出。

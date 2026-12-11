@@ -38,7 +38,7 @@ import type { SmartSortRuleService } from "@/api/service/smart-sort-rule/port/sm
 import type { MessageCheckpointService } from "@/api/service/message-checkpoint/port/message-checkpoint.port.js";
 import type { PromptUsageService } from "@/api/service/tokenizer/port/prompt-usage.port.js";
 import type { VfsIoService } from "@/api/service/vfs/port/vfs-io.port.js";
-import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
+import type { SessionKkvPort } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 import type { EnvSecretStoreLike } from "@/internal/domain/manager/sksp/sksp-factory.manager.js";
@@ -67,7 +67,7 @@ export interface CoreEntries {
 export interface CoreRows {
     readonly kkv: KkvService;
     /** 内部会话键值服务（原内部函数 createSessionKkvService，仅被行体消费）。 */
-    readonly sessionKkv: SessionKkvService;
+    readonly sessionKkv: SessionKkvPort;
     readonly preferences: PersistentPreferences;
     readonly state: PersistentStateService;
     readonly smartSortRule: SmartSortRuleService;

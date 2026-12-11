@@ -35,7 +35,8 @@ export const DesktopRuntimeFactory = {
         const skspName = resolvePlatformDriverName(process.platform);
         if (!skspName.ok) return Result.err(skspName.error);
         const dbStore = SkspRegistry.resolve(skspName.value).createStore(conn);
-        const envStore = process.env.NM_SKSP_DISABLE_ENV === "1" ? undefined : createEnvSecretStore();
+        // env 段开关状态由启动函数承担（装 = 实例，停用 = undefined）。
+        const envStore = createEnvSecretStore(process.env.NM_SKSP_DISABLE_ENV === "1");
 
         // 桌面请求函数：Node 22 全局 fetch → McpRequestFn（响应头收全头小写表、
         // bodyText 完整读回——「原文透出」只在 transport 能看到 raw body 时成立）。

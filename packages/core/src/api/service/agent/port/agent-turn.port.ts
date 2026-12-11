@@ -28,7 +28,8 @@ import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.j
 import type { ComposerDraftTokenRange } from "@/api/model/chat/composer-draft.schema.js";
 import type { SendAnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
-import type { SearchConfigStore } from "@/api/model/search/search-config-store.js";
+import type { SearchConfigPublic } from "@/api/model/search/search-config-store.js";
+import type { ResolvedEngineConfig } from "@/internal/domain/component/tool/search/types.js";
 import type { AgentRunnerMessages, AgentRunnerSkills } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ChatAgentSessionMessages } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { AgentStreamRegistryPort } from "./agent-stream-registry.port.js";
@@ -143,6 +144,19 @@ type AgentTurnPreferences = {
 };
 
 /**
+ * 搜索配置读口（签名照抄 search 域服务接口，只收 search 工具装配消费的两成员）：
+ * 为的是不跨域直引别域 port（架构守卫规则①），且声明面不出现存储类型名
+ * （守卫 G-E 面① denylist，service-rules spec §六）——搜索配置存储本体留在
+ * 核心内部，登记表 agentTurn 行间取喂入（拍板③：实现类不自建也不引登记表）。
+ */
+export type AgentTurnSearchConfig = {
+    /** 读取对外配置（不含 key 明文）；KKV infra 失败沿 Err 接力（四期门⑦）。 */
+    readConfig(): Promise<Result<SearchConfigPublic, AppError>>;
+    /** 解析串行引擎链（语义同 core 管理器 SearchConfig.resolveEngineChain）。 */
+    resolveEngineChain(inputEngine?: string): Promise<Result<ResolvedEngineConfig[], AppError>>;
+};
+
+/**
  * 检查点写口（签名照抄 message-checkpoint 域 MessageCheckpointService，只收 agent 链用到的三成员）：
  * 为的是不跨域直引别域 port（架构守卫规则①）。
  */
@@ -193,7 +207,7 @@ export interface AgentTurnDeps {
      * 又会造成 core-services → core-rows → 本文件的模块环。
      * 可选照 preferences 先例——不强制旧测试 mock 补字段。
      */
-    readonly searchConfig?: SearchConfigStore;
+    readonly searchConfig?: AgentTurnSearchConfig;
     /** 持久状态（resolve 链读当前 agent/model 指针；core 工厂内部建 agent 注册表管理器时注入——删除当前 Agent 清空指针）。 */
     readonly state: PersistentState;
     /**

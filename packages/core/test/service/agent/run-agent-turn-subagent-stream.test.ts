@@ -28,7 +28,7 @@ type MutableAgentTurnDeps = { -readonly [K in keyof AgentTurnDeps]: AgentTurnDep
 import {  type LlmChatResult  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  DefaultPersistentPreferences  } from "@/api/service/persistent-preferences/impl/persistent-preferences.service.js";
-import {  createPersistentPreferencesManager  } from "@/internal/bootstrap/create-persistent-preferences-manager.js";
+import {  PersistentPreferencesManager  } from "@/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 import {  SqliteSavedModelRepository  } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "@/internal/domain/model/provider/builtin-providers.js";
@@ -327,8 +327,10 @@ describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
         const records: LogRecord[] = [];
         LogFactory.setDefaultSink({ write: (record) => records.push(record) });
         try {
-            // runTaskTurn 内部已断言 stopReason === completed（run 不抛）
-            const streams = await runTaskTurn(new DefaultPersistentPreferences(createPersistentPreferencesManager(ctx.conn)));
+            // runTaskTurn 内部已断言 stopReason === completed（run 不抛）；转发件
+            // create-persistent-preferences-manager 已随工厂层退役（di 拍板⑥），偏好
+            // 管理器直构、kkv 服务取登记表行（同源 src，见上注）。
+            const streams = await runTaskTurn(new DefaultPersistentPreferences(new PersistentPreferencesManager(freshCore(ctx.conn).get("kkv"))));
             assert.equal(
                 streams[1],
                 true,

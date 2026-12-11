@@ -7,7 +7,7 @@
     "paths": {
       "@/*": ["./src/*"],
       "@novel-master/core": ["./src/api/index.ts"],
-      "@novel-master/core/factory": ["./src/api/factory/index.ts"],
+      "@novel-master/core/registry": ["./src/api/registry/index.ts"],
       "@novel-master/core/common": ["./src/api/common/index.ts"],
       "@novel-master/core/common/i18n/catalog/chat": ["./src/api/common/i18n/catalog/chat.ts"],
       "@novel-master/core/common/i18n/catalog/settings": ["./src/api/common/i18n/catalog/settings.ts"],

@@ -3,7 +3,8 @@
  * check-public-ownership · 层出口归属守卫（public-surface-ownership spec 步骤 5 的 layer-exports 重写）
  *
  * 为什么要有这个文件：出口面按层重排后（layer-exports-plan，2026-12-08），`@novel-master/core`
- * 的对外子路径变成 service/<域> / model/<域> / factory / driver/<名> / common。守卫的职责
+ * 的对外子路径变成 service/<域> / model/<域> / registry / driver/<名> / common（di-registry
+ * 2026-12-11：装配登记表取代 factory）。守卫的职责
  * 与旧版（扫 src/api/<name>.ts 平铺桶）完全同构：**每个出口转出的符号，实现必须语义地属于
  * 该出口**——读 `import { X } from "@novel-master/core/service/vfs"` 的人要能在 vfs 域里找到
  * X 的实现；桶子再次按便利塞符号时本脚本要红。
@@ -11,9 +12,10 @@
  * 检查（判定 = §0.3 表的机器可判子集「层内只许本层物」）：
  *   扫描对象 = src/api 下四层目录的出口文件：
  *     service/<域>/index.ts、model/<域>/index.ts（含 agent/stored-config-validity 与
- *     chat/presentation 三桶）、factory/index.ts + factory/<名>.ts 域段转出件、
+ *     chat/presentation 三桶）、registry/ 根下 *.ts 五件（index.ts 出口 + 行表/端口/启动
+ *     函数，取代原 factory 扫描）、
  *     driver/<名>.ts、common/index.ts（含 i18n/catalog 两薄桶）；根桶 index.ts 不扫
- *     （全域转出、无单一域，与旧版口径一致）。factory/<域>/ 子目录是实现本体，不是转出桶，不扫。
+ *     （全域转出、无单一域，与旧版口径一致）。registry 面只许组织内转出，无域段转出件。
  *   对每个文件提取所有 `export { X } from "<相对路径>"`（含 `export type` 与内联 `type X`
  *   形态；`export * from` 整面转出不在具名扫描内，其面由 package-exports 快照锁），按路径判
  *   来源域（与旧版同一 sourceDomain 规则）：
@@ -25,8 +27,10 @@
  *     domain/<d> / service/<d> / infra/<d>       → 第二段 d
  *   来源域 ≠ 出口域且不命中 EXCEPTIONS ⇒ 报 MISPLACED。
  *
- * 「组件实例类型随其工厂」判据（§0.3）：带私有状态的组件类型不进 model、随 factory 域段
- * 转出件走——factory/<名>.ts 对 internal 的引用按下方 FACTORY_FACES 白名单逐文件登记。
+ * registry 面（di-registry 2026-12-11 取代 factory）：装配登记表只转出定义在 api/registry
+ * 内的行表/端口/启动函数，组织内互引放行、internal 来源一律红——原「组件实例类型随其工厂」
+ * 的域段转出件随目录删除（类型落 api/model 或 core-set.port.ts），行体对 internal 的 import
+ * 边由 service-layer-boundary 的 ASSEMBLY_FACES_ALLOWED 管，不归本守卫。
  *
  * 退出码：0 绿 / 1 红（有任何 MISPLACED）。`--print` 额外列出例外命中明细。
  *
@@ -158,19 +162,6 @@ const EXCEPTIONS = [
   },
 ];
 
-/** factory 域段转出件（factory/<名>.ts）允许引的 internal 来源域：装配层收工厂/装配件，
- * 域不限但逐文件登记（防 factory 变杂物抽屉）。factory/index.ts 组织内互引（./ 与子目录）
- * 直接放行，不在此表。 */
-const FACTORY_FACES = {
-  "factory/abort.ts": { domains: ["domain/component/abort"], why: "scope/注册表值构造工厂住 component/abort（H3 §4-07 前的转出件落位）" },
-  "factory/tool.ts": { domains: ["domain/component/tool", "domain/manager/tool"], why: "ToolRegistry 住 component/tool（带 Map 状态的组件实例类型随工厂，§0.3），执行结果与内置工具住 manager/tool" },
-  "factory/search.ts": { domains: ["domain/manager/tool"], why: "SearchConfig.store 工厂本体住 manager/tool/search" },
-  "factory/mcp.ts": { domains: ["domain/manager/mcp", "domain/repo/mcp"], why: "连接/OAuth 工厂住 manager/mcp 与 repo/mcp（oauth provider 与 config store 仓储同域）" },
-  "factory/vfs.ts": { domains: ["domain/manager/vfs", "domain/repo/vfs", "service/vfs"], why: "单树装配五件套：树服务/文件历史/管理器住 manager/vfs、entry 仓储住 repo/vfs、统一 IO 实例住 service/vfs/impl（factory→service 装配边，service-layer-boundary ASSEMBLY_FACES_ALLOWED 同步登记）" },
-  "factory/format.ts": { domains: ["domain/component/common"], why: "速率滑窗是通用纯件（变更点 5 拍板进 component/common），值构造随工厂" },
-  "factory/sksp.ts": { domains: ["domain/manager/sksp"], why: "SkspFactory 组合工厂住 manager/sksp（工厂编排层）" },
-};
-
 /** 收集出口文件清单：face 相对路径（posix，相对 src/api）列表。 */
 function collectFaces() {
   const faces = [];
@@ -198,9 +189,8 @@ function collectFaces() {
       }
     }
   }
-  faces.push("factory/index.ts");
-  for (const f of readdirSync(path.join(API_DIR, "factory"), { withFileTypes: true })) {
-    if (f.isFile() && f.name.endsWith(".ts")) faces.push(`factory/${f.name}`);
+  for (const f of readdirSync(path.join(API_DIR, "registry"), { withFileTypes: true })) {
+    if (f.isFile() && f.name.endsWith(".ts")) faces.push(`registry/${f.name}`);
   }
   for (const f of readdirSync(path.join(API_DIR, "driver"), { withFileTypes: true })) {
     if (f.isFile() && f.name.endsWith(".ts")) faces.push(`driver/${f.name}`);
@@ -233,12 +223,11 @@ for (const face of collectFaces()) {
   const file = path.join(API_DIR, face);
   const src = readFileSync(file, "utf8");
   const fdom = faceDomain(face);
-  // 逻辑 face 名（查 EXCEPTIONS 用）：model/vfs/index.ts → model/vfs；factory/<名>.ts 原样；common/index.ts → common
+  // 逻辑 face 名（查 EXCEPTIONS 用）：model/vfs/index.ts → model/vfs；registry/*.ts 原样；common/index.ts → common
   const logicalFace = face === "common/index.ts" || face.startsWith("common/i18n/catalog/")
     ? "common"
     : face.replace(/\/index\.ts$/, "");
-  const isFactoryIndex = face === "factory/index.ts";
-  const factoryFace = FACTORY_FACES[face];
+  const isRegistryFace = face.startsWith("registry/");
   const re = /export\s+(?:type\s+)?\{([^}]*)\}\s*from\s*"([^"]+)"/g;
   let m;
   while ((m = re.exec(src))) {
@@ -248,18 +237,13 @@ for (const face of collectFaces()) {
     totalSymbols += names.length;
     // 组织内互引（出口文件引同层目录内文件）放行
     if (kind === "sibling") continue;
-    // factory/index.ts 只许组织内（上面 sibling 已放行），internal 来源按 FACTORY_FACES 不适用于 index——直接红
-    if (isFactoryIndex) {
-      misplaced.push(`${face}:${line} MISPLACED ${names.join(",")} ← ${m[2]}（factory/index 只许组织内转出，internal 来源应落 factory/<名>.ts 域段件并登记 FACTORY_FACES）`);
+    // registry 面（装配登记表）：只许组织内（上面 sibling 已放行），internal 来源直接红
+    if (isRegistryFace) {
+      misplaced.push(`${face}:${line} MISPLACED ${names.join(",")} ← ${m[2]}（registry 面只许组织内转出，internal 符号不进登记表出口——导出集合由 package-exports/exports-resolve 快照锁）`);
       continue;
     }
     // 域同名放行（service/<域>、model/<域>、driver/<名>、common）
     if (domain === fdom) continue;
-    // factory 域段件：internal 来源按 FACTORY_FACES 白名单
-    if (factoryFace && factoryFace.domains.includes(full)) {
-      exceptionHits.push(`${face}:${line} ${names.join(",")} ← ${m[2]}（FACTORY_FACES：${factoryFace.why}）`);
-      continue;
-    }
     for (const name of names) {
       const hit = exceptionHit(logicalFace, full, name);
       if (hit) exceptionHits.push(`${face}:${line} ${name} ← ${m[2]}（例外：${hit.why}）`);
@@ -279,4 +263,4 @@ if (misplaced.length > 0) {
   console.error("处置：符号移到语义域出口（或给来源域加直映 exports），确属跨域语义的在 EXCEPTIONS 表登记并写理由。");
   process.exit(1);
 }
-console.log(`PASS 层出口归属检测：${totalSymbols} 个 re-export 符号，跨域 ${exceptionHits.length} 条全部命中例外表/FACTORY_FACES。`);
+console.log(`PASS 层出口归属检测：${totalSymbols} 个 re-export 符号，跨域 ${exceptionHits.length} 条全部命中例外表。`);

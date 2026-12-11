@@ -10,8 +10,22 @@
 import { SimpleEventBus } from "@novel-master/core/common";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { CoreServices } from "@novel-master/core/registry";
+import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
 
-/** 装一代测试默认条目（conn 真值，七个条目键全部显式写，di 方案 Step 4）并返回 CoreServices，调用方用 `.get(行名)` 取行。 */
+/** 最小可用密钥库（进程内 Map 存储，T-R6 行表测试同款）：secretStore 行消费 skspDb 条目，测试代也要给真值才能构造。 */
+const memSecretStore = (): SecretStore => {
+    const map = new Map<string, string>();
+    return {
+        get: async (ref) => map.get(ref) ?? null,
+        set: async (ref, plain) => {
+            map.set(ref, plain);
+        },
+        delete: async (ref) => map.delete(ref),
+        has: async (ref) => map.has(ref),
+    };
+};
+
+/** 装一代测试默认条目（conn 真值，八个条目键全部显式写，di 方案 Step 4）并返回 CoreServices，调用方用 `.get(行名)` 取行。 */
 export function freshCore(conn: TdbcConnection): typeof CoreServices {
     CoreServices.install({
         conn,
@@ -21,7 +35,10 @@ export function freshCore(conn: TdbcConnection): typeof CoreServices {
         requestFnFor: (timeoutMs: number) => { throw new Error(`requestFnFor is not wired in core tests (timeoutMs=${timeoutMs})`); },
         yieldFn: undefined,
         sessionFsOptions: undefined,
-        skspDb: undefined,
+        // 最小可用真值：providerBundle / compactionConditions / mcp / agentTurn 行都
+        // 经 get('secretStore') 消费本条目（Step 4「没有行消费」的原判不成立，T-R6
+        // 生产形态两代也装 memSecretStore()），undefined 视同未装会让行构造抛未登记。
+        skspDb: memSecretStore(),
         skspEnv: undefined,
         agentTurnExtras: undefined,
     });

@@ -54,8 +54,8 @@ import { CheckpointRecordGcTask } from "@/internal/domain/manager/maintenance/ch
 import { FileCacheGcTask } from "@/internal/domain/manager/maintenance/file-cache-gc.manager.js";
 import { PurgeDeletedTask } from "@/internal/domain/manager/maintenance/purge-deleted.manager.js";
 import { createVersionCleanupTask } from "@/internal/domain/manager/maintenance/version-cleanup.manager.js";
-import { createPersistentPreferencesManager } from "@/internal/bootstrap/create-persistent-preferences-manager.js";
-import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention } from "@/api/model/persistent-preferences/preference-keys.js";
+import { SqliteKkvRepository } from "@/internal/domain/repo/kkv/impl/sqlite-kkv.repository.js";
+import { PREFERENCES_MODULE, PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention } from "@/api/model/persistent-preferences/preference-keys.js";
 import { SchemaColumnAlign } from "./schema-align/align-schema-columns.js";
 import { SchemaMigrations, SchemaMigrationsTable } from "./schema-migrations/index.js";
 import type { SchemaMigrationHooks } from "./schema-migrations/schema-migration.types.js";
@@ -343,9 +343,13 @@ export const NovelMasterBootstrap = {
                 if (!registered.has(task.id)) Maintenance.register(task);
             }
             if (!registered.has("version-cleanup")) {
+                // 保留上限现读：偏好值落在 nm-preferences KKV 模块，直读仓储（未设置
+                // 即 null → undefined）——与偏好管理器 getPreference 同一存储同一口径，
+                // 不经 api/service 门面（转发件已随工厂层退役，internal → api/service
+                // 声明面零引用）。
                 Maintenance.register(createVersionCleanupTask(async (runConn) => {
-                    const rawLimit = await createPersistentPreferencesManager(runConn).getPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
-                    return VfsVersionRetention.parse(rawLimit.ok ? rawLimit.value : undefined);
+                    const entry = await new SqliteKkvRepository(runConn).get(PREFERENCES_MODULE, PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
+                    return VfsVersionRetention.parse(entry == null ? undefined : entry.value);
                 }));
             }
             await Maintenance.runAllAtStartup(conn);

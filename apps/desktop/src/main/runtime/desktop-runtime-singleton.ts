@@ -135,48 +135,59 @@ const log = LogFactory.create("desktop.connection");
 
 // nm-style 注记：命名镜像 mobile db/connection.ts 的 MobileDb 先例。
 export const DesktopDb = {
+    // nm-style: keep-local — 单引用但不可内联：get 靠把在途 Promise 存进 connectionSlot.pending
+    // （双检：并发首次调用只 open 一次），open 体必须独立成可调用值；内联回 get 会拆散这个
+    // 单飞不变量——并发双开，或退回 iife 门禁禁掉的立即函数。
+    /** 首次 open 的业务体：注册平台驱动 → 建库目录 → open → bootstrap → 装服务图；pending 槽位保证并发只跑一次。 */
+    openConnection: async (): Promise<TdbcConnection> => {
+        // SKSP 平台解析失败沿拒绝通道出：本 singleton 的失败通道是 rejection
+        // （bootstrap 的 INFRA_BASELINE_TOO_OLD 同款），不为此把
+        // DesktopDb.get 改成 Result 去波及全部调用方。
+        if (!connectionSlot.driversRegistered) {
+            BetterSqlite3Register.register();
+            const sksp = DesktopSksp.registerDriver();
+            if (!sksp.ok) return Promise.reject(sksp.error);
+            TokenizerNodeRegister.register({ assetsRoot: TokenizerAssetsRoot.resolve() });
+            // Node 侧原生 zlib 加速器（P1-4）：core 禁止静态 import node: 模块，
+            // 由 desktop main（唯一跑解压的进程；renderer 不引 core 解压路径）注册。
+            // 注意：compressZlib 目前恒不传 level，下面三元里的 level 分支是给
+            // 将来 level 透传预留的；保持它是因为加速器契约里 level 是可选形参。
+            ZlibAccelerator.register({
+                // nm-style: keep-local — 注册进 core 加速器契约的回调，消费方在 core（tryDeflate 的 accelerator.deflate），不可能内联进调用方。
+                deflate: (data, level) => (level === undefined ? deflateSync(data) : deflateSync(data, { level })),
+                // nm-style: keep-local — 同上，契约回调，消费方 core tryInflate。
+                inflate: (data) => inflateSync(data),
+            });
+            connectionSlot.driversRegistered = true;
+        }
+        const dbPath = resolve(DesktopDbPath.resolve());
+        await mkdir(dirname(dbPath), { recursive: true });
+        const c = await TdbcOpen.open(`tdbc:sqlite:file:${dbPath}`, { driver: "better-sqlite3" });
+        // bootstrap 事务外段已挂 Maintenance.runAllAtStartup：已删项目/会话的
+        // purge（purge-deleted 任务）与全部维护任务在这里跑，不再显式触发。
+        await NovelMasterBootstrap.init(c);
+        connectionSlot.current = c;
+        // 不等待：续做复制按任务拆小事务，不能拖慢首屏。启动触发走登记表：
+        // 先灌一代条目（本段只需要 conn）再取 sessions 行；随后的正式装配在
+        // DesktopRuntimeFactory.create 里再 install 一代（前后造两套，与原
+        // 「占位 sessionDeps 直调 createBundle + 正式装配」等价）。
+        CoreServices.install({ conn: c });
+        void CoreServices.get("sessions").resumeCopies().then(
+            (resumed) => {
+                if (!resumed.ok) log.error("启动时续做异步复制失败", { error: resumed.error });
+            },
+            (error: unknown) => log.error("启动时续做异步复制异常", { error }),
+        );
+        return c;
+    },
+
     /** Opens (once) the app DB with core bootstrap and platform drivers. */
     get: async (): Promise<TdbcConnection> => {
         if (connectionSlot.current) {
             return connectionSlot.current;
         }
         if (!connectionSlot.pending) {
-            connectionSlot.pending = (async (): Promise<TdbcConnection> => {
-                // SKSP 平台解析失败沿拒绝通道出：本 singleton 的失败通道是 rejection
-                // （bootstrap 的 INFRA_BASELINE_TOO_OLD 同款），不为此把
-                // DesktopDb.get 改成 Result 去波及全部调用方。
-                if (!connectionSlot.driversRegistered) {
-                    BetterSqlite3Register.register();
-                    const sksp = DesktopSksp.registerDriver();
-                    if (!sksp.ok) return Promise.reject(sksp.error);
-                    TokenizerNodeRegister.register({ assetsRoot: TokenizerAssetsRoot.resolve() });
-                    // Node 侧原生 zlib 加速器（P1-4）：core 禁止静态 import node: 模块，
-                    // 由 desktop main（唯一跑解压的进程；renderer 不引 core 解压路径）注册。
-                    // 注意：compressZlib 目前恒不传 level，下面三元里的 level 分支是给
-                    // 将来 level 透传预留的；保持它是因为加速器契约里 level 是可选形参。
-                    ZlibAccelerator.register({ deflate: (data, level) => (level === undefined ? deflateSync(data) : deflateSync(data, { level })), inflate: (data) => inflateSync(data) });
-                    connectionSlot.driversRegistered = true;
-                }
-                const dbPath = resolve(DesktopDbPath.resolve());
-                await mkdir(dirname(dbPath), { recursive: true });
-                const c = await TdbcOpen.open(`tdbc:sqlite:file:${dbPath}`, { driver: "better-sqlite3" });
-                // bootstrap 事务外段已挂 Maintenance.runAllAtStartup：已删项目/会话的
-                // purge（purge-deleted 任务）与全部维护任务在这里跑，不再显式触发。
-                await NovelMasterBootstrap.init(c);
-                connectionSlot.current = c;
-                // 不等待：续做复制按任务拆小事务，不能拖慢首屏。启动触发走登记表：
-                // 先灌一代条目（本段只需要 conn）再取 sessions 行；随后的正式装配在
-                // DesktopRuntimeFactory.create 里再 install 一代（前后造两套，与原
-                // 「占位 sessionDeps 直调 createBundle + 正式装配」等价）。
-                CoreServices.install({ conn: c });
-                void CoreServices.get("sessions").resumeCopies().then(
-                    (resumed) => {
-                        if (!resumed.ok) log.error("启动时续做异步复制失败", { error: resumed.error });
-                    },
-                    (error: unknown) => log.error("启动时续做异步复制异常", { error }),
-                );
-                return c;
-            })();
+            connectionSlot.pending = DesktopDb.openConnection();
         }
         return connectionSlot.pending;
     },

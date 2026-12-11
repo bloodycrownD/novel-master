@@ -12,7 +12,7 @@
  */
 import {AppError, Result} from '@novel-master/core/common';
 import type {McpConfigService} from '@novel-master/core/service/mcp';
-import type {McpRuntimeSeams} from '@novel-master/core/factory';
+import type {McpRuntimeSeams} from '@novel-master/core/model/mcp';
 import {Linking} from 'react-native';
 import {AppToast} from '@/lib/app-toast';
 import {McpServiceImpl} from '@/lib/service/mcp/impl/mcp.service';

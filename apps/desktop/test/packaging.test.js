@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
@@ -14,6 +14,12 @@ test("electron-builder --dir produces unpacked app", { timeout: 600_000 }, () =>
     existsSync(distMain),
     "dist/src/main/main.js missing — run npm run build -w @novel-master/desktop first",
   );
+
+  // 上一次打包留下的 release/ 会让 electron-builder 走增量替换路径，Windows 上
+  // 撞文件锁时表现为 rename electron.exe → Novel Master.exe 报 ENOENT（实测
+  // 全量连跑两轮必现一次）。打包前清掉产物目录，保证每轮都从零解包；
+  // release/ 是 .gitignore 收录的纯产物目录，删除无副作用。
+  rmSync(path.join(desktopRoot, "release"), { recursive: true, force: true });
 
   const result = spawnSync(
     "npx",

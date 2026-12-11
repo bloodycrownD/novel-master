@@ -2,8 +2,8 @@
   "note": "签名重复基线 v2。新增重复组会让 gate 打红；存量允许保留（刻意重复：双端镜像对、测试 helper、接口实现）。judged 段=人工裁决的有意保留组，键消失时由下次 write 警告丢弃。",
   "toolVersion": "0.1.0",
   "generatedAt": "2026-12-10T18:11:33.719Z",
-  "namedGroups": 59,
-  "shapedGroups": 217,
+  "namedGroups": 60,
+  "shapedGroups": 216,
   "named": {
     "toDto": [
       "apps/desktop/src/main/ipc/handlers/messages.ts:48",
@@ -202,8 +202,12 @@
       "packages/core/src/api/common/cancel/create-abort-scope.ts:440"
     ],
     "invalidate": [
-      "packages/core/src/api/factory/mcp/create-mcp-runtime.ts:49",
+      "packages/core/src/api/registry/core-rows.ts:225",
       "packages/core/src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.ts:392"
+    ],
+    "toCallable": [
+      "apps/mobile/src/lib/service/registry.ts:223",
+      "packages/core/src/api/common/registry/lazy-registry.ts:22"
     ],
     "DefaultCloudSyncService.syncNow": [
       "packages/core/src/api/service/cloud-sync/impl/cloud-sync.service.ts:29",
@@ -564,8 +568,7 @@
       "packages/core/src/api/common/errors/either.ts:54",
       "packages/core/src/api/common/events.ts:62",
       "packages/core/src/api/common/tokenizer/incremental-token-counter.ts:200",
-      "packages/core/src/api/factory/mcp/create-mcp-runtime.ts:49",
-      "packages/core/src/api/factory/tokenizer/create-prompt-usage-service.ts:17",
+      "packages/core/src/api/registry/core-rows.ts:225",
       "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts:244",
       "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts:379",
       "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts:447",
@@ -1872,11 +1875,6 @@
       "packages/core/src/api/common/errors/either.ts:104",
       "packages/core/src/api/common/errors/either.ts:179"
     ],
-    "({ conn }: { readonly : TdbcConnection })": [
-      "packages/core/src/api/factory/kkv/create-kkv-service.ts:19",
-      "packages/core/src/api/factory/persistent-preferences/create-persistent-preferences.ts:19",
-      "packages/core/src/api/factory/session-run-state/create-session-run-state-service.ts:23"
-    ],
     "(: AgentRunDeps, projectId?: string)": [
       "packages/core/src/api/service/agent/impl/agent-parts.service.ts:38",
       "packages/core/src/api/service/agent/impl/agent-parts.service.ts:41"
@@ -2434,6 +2432,7 @@
   "judged": {
     "named": {
       "get": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
+      "toCallable": "di 登记表（拍板⑪）：mobile registry.ts 的测试档取件器适配（__callRow 把 {pick,get} 假件适配成 callable，生产零消费）与引擎 LazyRegistry 内部同名 row-callable 适配各服务各层——手机端测试钩子留在手机端、引擎自持装配，合并会让手机测试直依赖擎内部形态。判定保留。",
       "run": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
       "create": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
       "write": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
@@ -2532,7 +2531,6 @@
       "(: string, options?: { includeHidden?: boolean }, hooks?: LongTaskHooks)": "裁定五阶段二：服务门面与管理器实现宿主同形转调（门面只保留应用在调的方法、方法体只剩管理器转调；管理器持有端口形状方法集），接口实现类刻意重复，判定保留。",
       "(: string, projectId?: string)": "裁定五阶段二：服务门面与管理器实现宿主同形转调（门面只保留应用在调的方法、方法体只剩管理器转调；管理器持有端口形状方法集），接口实现类刻意重复，判定保留。",
       "(pathPrefix?: string)": "裁定五阶段二：服务门面与管理器实现宿主同形转调（门面只保留应用在调的方法、方法体只剩管理器转调；管理器持有端口形状方法集），接口实现类刻意重复，判定保留。",
-      "({ conn }: { readonly : TdbcConnection })": "服务组装 §8.1 单 conn 族（裁决 5 全量整改）：kkv / persistent-preferences / session-run-state 三个工厂按统一形态收成 ({conn}) 对象签名——形参逐字相同是方案要求的统一范式，不是可收敛重复。判定保留。",
       "(: AgentRunDeps, projectId?: string)": "agent-parts.service.ts 同文件两个成员共享 (deps, projectId?) 签名（agent 零件服务的两个并列装配入口，deps 形状同源 AgentRunDeps）；成员语义不同、无可提取的公共体。判定保留。",
       "(: string, : Record<string, unknown>)": "跨域巧合同形：run-agent-turn.service 的日志/元数据辅助与 sql-template/index 的模板参数辅助都收 (string, Record<string, unknown>)——两处语义无关（对话编排 vs SQL 模板插值），合并只会制造假公共依赖；nm-code-style §9.4「参数逐字相同 ≠ 可合并」的同款误判。判定保留。",
       "({ signal })": "服务组装 B6：backfill-baseline-checkpoints.manager 的 scanGap 与 writeGap 是回填族 ops 的两个段（只读扫描段 vs 事务写段），参数天然都只收 signal、语义不同不可合并（§9.4 误判清单第 3 条「参数逐字相同 = 可合并」为错）。判定保留。"

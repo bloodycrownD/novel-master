@@ -32,7 +32,6 @@ import type {
     RunChildAgentOptions
 } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import {SKILL_TOOL_NAME} from "@/internal/domain/model/tool/tool.js";
-import type {SearchConfigStore} from "@/api/model/search/search-config-store.js";
 import type {AgentStreamRegistryHandle} from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import {SEARCH_TOOL_NAME} from "@/internal/domain/manager/tool/search/search-tool.manager.js";
 import {ToolRegistry} from "@/internal/domain/component/tool/tool-registry.js";
@@ -64,6 +63,7 @@ import {AgentRunShared} from "@/internal/domain/manager/agent/agent-run-shared.m
 import {AgentProjectResolver} from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import type {
     AgentTurnDeps,
+    AgentTurnSearchConfig,
     AgentTurnService,
     AgentTurnScope,
     RunAgentTurnOptions,
@@ -155,7 +155,7 @@ function offsetToSourceLineCol(sourceText: string, offset: number): { readonly l
  */
 // nm-style: keep-public — 19 处测试直接 import 锁装配期快照口径（本片禁改测试）；生产侧主 / 子两个装配点直接调用。
 // nm-style: keep-bare: §8.2 C 组负责人裁决的模块级导出形态（纯 helper / impl 工厂），core api 层先例同款（create-kkv-service.ts 的 export function createKkvService）。
-export async function assembleSearchToolContext(store: SearchConfigStore): Promise<BuiltinToolSearchContext> {
+export async function assembleSearchToolContext(store: AgentTurnSearchConfig): Promise<BuiltinToolSearchContext> {
     let engineSnapshot: BuiltinToolSearchContext["engineSnapshot"] = [];
     // 已知失败沿 Result 到达（四期门⑦）：读取失败降级空快照 + warn，search
     // 工具照旧装配（引擎链解析在 run 内自会报错），不让配置读取失败击穿 turn。
@@ -316,7 +316,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     private readonly agentAbortRegistry: AgentAbortRegistry;
     /** core 工厂内部自建（§4.2）：conn 组装的仓储、配置与管理器，应用不再喂。 */
     private readonly sessionKkv: SessionKkvService;
-    private readonly searchConfig: SearchConfigStore | undefined;
+    private readonly searchConfig: AgentTurnSearchConfig | undefined;
     private readonly savedModelRepo: SavedModelRepository;
     private readonly providerRepo: Pick<ProviderRepository, "findById">;
     private readonly agentRegistryManager: AgentRegistryManager;
