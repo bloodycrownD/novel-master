@@ -7,7 +7,8 @@
  */
 
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import { createKkvService } from "@/api/factory/kkv/create-kkv-service.js";
+import { SqliteKkvRepository } from "@/internal/domain/repo/kkv/impl/sqlite-kkv.repository.js";
+import { DefaultKkvService } from "@/api/service/kkv/impl/kkv.service.js";
 import { PersistentPreferencesManager } from "@/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";
 
 /**
@@ -17,5 +18,5 @@ import { PersistentPreferencesManager } from "@/internal/domain/manager/persiste
  */
 // nm-style: keep-bare — bootstrap 装配线共用的偏好管理器工厂（单文件单函数）。
 export function createPersistentPreferencesManager(conn: TdbcConnection): PersistentPreferencesManager {
-    return new PersistentPreferencesManager(createKkvService({ conn }));
+    return new PersistentPreferencesManager(new DefaultKkvService(new SqliteKkvRepository(conn)));
 }

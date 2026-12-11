@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  collectNamedExports  } from "./helpers/export-snapshot.js";
 
-// layer-exports（2026-12-08）：exports 收成 9 键（. / factory / common / 两 catalog 深键 /
+// layer-exports（2026-12-08）：exports 收成 9 键（. / common / 两 catalog 深键 /
 // service/* / model/* / model/chat/presentation/* / driver/*），按域桶撤销。本测试对每个
 // 具体子路径逐个快照锁面——键越拆越细、锁得越细，扩列是加强不是放松（plan §7）。
+// di 登记表（2026-12-12）：./registry 子路径随行表落位加入，取代 ./factory——原 factory
+// 条目（桶 19 符号快照）随 api/factory 目录删除一并退役，装配面快照由 public-registry-allowlist.json 承担。
 // 通配键按「每个能解析的具体子路径」展开；presentation 是文件粒度专用键（3 桶，rollback-confirm
 // 撤键）；多段 model 域由 ./model/* 跨段捕获（stored-config-validity 已随 §4-33 归位撤出出口）。
 const SUBPATHS = [
-    "factory",
+    "registry",
     "common",
     "common/i18n/catalog/chat",
     "common/i18n/catalog/settings",

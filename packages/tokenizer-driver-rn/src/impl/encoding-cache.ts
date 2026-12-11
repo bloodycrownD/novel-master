@@ -26,9 +26,9 @@
  * @module tokenizer-driver-rn/impl/encoding-cache
  */
 import { EncodingRegistry } from "@novel-master/core/driver/nmtp";
-import { createPromptUsage } from "@novel-master/core/factory";
+import { CoreServices } from "@novel-master/core/registry";
 
-const promptUsage = createPromptUsage();
+const promptUsage = CoreServices.get("promptUsage");
 
 import { Tiktoken } from "js-tiktoken/lite";
 import * as cl100kRanksModule from "js-tiktoken/ranks/cl100k_base";

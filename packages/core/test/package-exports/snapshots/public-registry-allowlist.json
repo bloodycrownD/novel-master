@@ -1,0 +1,6 @@
+[
+  "CoreServices",
+  "createEnvSecretStore",
+  "registerPlatformDriver",
+  "resolvePlatformDriverName"
+]

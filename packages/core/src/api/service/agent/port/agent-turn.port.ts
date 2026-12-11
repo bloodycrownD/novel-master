@@ -28,6 +28,7 @@ import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.j
 import type { ComposerDraftTokenRange } from "@/api/model/chat/composer-draft.schema.js";
 import type { SendAnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
+import type { SearchConfigStore } from "@/api/model/search/search-config-store.js";
 import type { AgentRunnerMessages, AgentRunnerSkills } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ChatAgentSessionMessages } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { AgentStreamRegistryPort } from "./agent-stream-registry.port.js";
@@ -162,18 +163,20 @@ type AgentTurnModelRequests = {
 
 /**
  * Agent turn 服务的依赖切片（原 `AgentTurnRuntimePort` 的工厂化收口形态；
- * service-rules §4.2 重塑后）：经 `AgentServiceFactory.createTurnService(deps)`
- * 一次性注入，方法体不再收运行时形参。成员一律端口、核心包接口或 manager 层
- * 导出类型（实现类引用清零，裁决 4）。
+ * service-rules §4.2 重塑后）：di 登记表落地后由登记表 agentTurn 行经
+ * `createTurnService(deps)` 一次性注入（原 `AgentServiceFactory.createTurnService`
+ * 随工厂目录退役），方法体不再收运行时形参。成员一律端口、核心包接口或
+ * manager 层导出类型（实现类引用清零，裁决 4）。
  *
- * 存储与登记表不再进装配参数（裁决②）：savedModelRepo / providerRepo /
- * sessionKkv / searchConfig / agentAbortRegistry / agentRegistry / workplace 由
- * core 工厂内部从 `conn` 组装（仓储、共享 abort registry + `ABORT_KEY.agent`
- * 命名空间、workplace 管理器、search 配置——secretStore 为平台端口经工厂实参
- * 传入），应用不再持有。
+ * 存储与登记表不进装配参数（裁决②）：savedModelRepo / providerRepo /
+ * sessionKkv / agentAbortRegistry / agentRegistry / workplace 由实现类构造期
+ * 从 `conn` 组装（仓储、共享 abort registry + `ABORT_KEY.agent` 命名空间、
+ * workplace 管理器）；searchConfig 例外——工厂目录退役后由登记表行间取注入
+ * （见下方成员注释，拍板③：实现类不自建也不引登记表）；secretStore 为平台
+ * 端口经装配传入，应用不再持有。
  */
 export interface AgentTurnDeps {
-    /** 已打开的数据库连接（core 工厂内部自建仓储与登记表的组装原料）。 */
+    /** 已打开的数据库连接（实现类构造期自建仓储与登记表的组装原料）。 */
     readonly conn: TdbcConnection;
     /**
      * 平台密钥库端口（search 配置内部自建读 API key 用）：装配期把平台端口作为
@@ -181,6 +184,16 @@ export interface AgentTurnDeps {
      * 可选照 preferences 先例——未注入时（CLI 无密钥库）search 工具 run 返回可读错误，恒不可用。
      */
     readonly secretStore?: SecretStore;
+    /**
+     * 搜索配置存储（search 工具的引擎/密钥读口）：工厂目录退役后本成员随
+     * secretStore 同口径可选注入——登记表 agentTurn 行在装了 agentTurnExtras
+     * 的代（桌面）从 `get("searchConfig")` 行间取喂入，手机代不装 extras 则不传
+     * （search 工具不可用，与现状一致）。实现类不知道登记表存在（拍板③）：
+     * 直接引 kkv / search 实现类自建会被边界守卫①跨域禁引拦下，引 CoreServices
+     * 又会造成 core-services → core-rows → 本文件的模块环。
+     * 可选照 preferences 先例——不强制旧测试 mock 补字段。
+     */
+    readonly searchConfig?: SearchConfigStore;
     /** 持久状态（resolve 链读当前 agent/model 指针；core 工厂内部建 agent 注册表管理器时注入——删除当前 Agent 清空指针）。 */
     readonly state: PersistentState;
     /**

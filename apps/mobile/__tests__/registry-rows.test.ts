@@ -18,7 +18,8 @@
  */
 import {readFileSync} from 'fs';
 import {join, relative} from 'path';
-import {AssertionError} from '@novel-master/core/common';
+import {AssertionError, SimpleEventBus} from '@novel-master/core/common';
+import {CoreServices} from '@novel-master/core/registry';
 import type {MobileRuntimeCore} from '@/lib/manager/runtime.port';
 import {__callRow, __rowEntries, Services} from '@/lib/service/registry';
 import type {ServiceAccessor} from '@/lib/service/registry';
@@ -112,6 +113,27 @@ const STUB_ENTRY_NAMES = [
 
 const stubEntries = Object.fromEntries(STUB_ENTRY_NAMES.map(name => [name, lazySentinel]));
 
+// —— 核心行表的一代哨兵条目（di 方案 Step 4 的 freshCore 口径，skspDb 按申报给假件；(a)(b) 两档都需要）——
+// 行表五行直取核心行表（agentTurn、uiPref←kkv、promptUsageRepo←promptUsage、
+// fileHistoryRepo←fileHistory、runRepo←agentTurn 转手），CoreServices 条目不装即「未登记」
+// AssertionError，(a)(b) 两档五行与阴性对照全红。conn / skspDb 给惰性哨兵假件（行体纯装配，
+// 构造期不读成员；agentTurn→mcp→secretStore 构造链要读 skspDb，不装即红——fresh-core 不装
+// 是因为核心测试没有行消费它，手机端行表消费）；eventBus 给真总线（防哨兵缺方法误伤构造链）；
+// requestFnFor 给误取即抛的假函数；可选四键显式 undefined（引擎视同未装——手机不装
+// agentTurnExtras / skspEnv，sessionFsOptions 未进本测试触达的构造链，均与「没装」同语义）。
+const CORE_SENTINEL_ENTRIES = {
+    conn: lazySentinel,
+    eventBus: new SimpleEventBus(),
+    requestFnFor: (timeoutMs: number): never => { throw new Error(`requestFnFor is not wired in registry-rows tests (timeoutMs=${timeoutMs})`); },
+    yieldFn: undefined,
+    sessionFsOptions: undefined,
+    skspDb: lazySentinel,
+    skspEnv: undefined,
+    agentTurnExtras: undefined,
+} as unknown as Parameters<typeof CoreServices.install>[0];
+// (a) 档经 __callRow 直调行体，行体内的 CoreServices.get 同样要有一代条目才不炸。
+CoreServices.install(CORE_SENTINEL_ENTRIES);
+
 /** 产物成员面计数：自有可枚举成员 + 原型自有方法名（constructor 除外）。行产物从对象字面量
  *  工厂改 class 后，方法在原型上、Object.keys 只数自有——「非空普通对象」的「非空」口径随之
  *  扩到原型方法，仍钉「产物非空壳」这一件事（无自有成员且无方法的空 class 实例照旧红）。 */
@@ -123,16 +145,10 @@ function productMemberCount(created: object): number {
 
 // —— (c) 构造体直接语句静态扫描（spec §3.4 第 2 条，行表每次变更随跑）——
 // 工厂定位不手抄：从 registry.ts 源码解析取值 import 与行体（行表随批次扩充自动跟上）。
-// 唯一例外是 agentTurn 行的核心包工厂——jest 把 '@novel-master/core/factory' 映射到 dist
-// 产物，构造体扫描按核心包源码路径定位 createTurnService（core 职责方搬文件时此表随改）。
+// 原来核心包工厂（createTurnService / createPromptUsage / VfsRuntimeFactory.createFileHistory）
+// 走手抄定位表；di 登记表后行体不再直调核心包工厂——直取核心行表的纯转发行由
+// FORWARD_ROW_PATTERN 放过，其余工厂源文件一律按 registry.ts 的 import 说明符解析。
 const REGISTRY_SOURCE_PATH = join(__dirname, '../src/lib/service/registry.ts');
-const CORE_TURN_SERVICE_IMPL_PATH = join(__dirname, '../../../packages/core/src/api/service/agent/impl/run-agent-turn.service.ts');
-/** 工厂定位：核心包工厂查定位表，mobile 工厂按 registry.ts 的 import 说明符解析。 */
-const CORE_FACTORY_SOURCES: Record<string, string> = {
-    'AgentServiceFactory.createTurnService': CORE_TURN_SERVICE_IMPL_PATH,
-    createPromptUsage: join(__dirname, '../../../packages/core/src/api/factory/tokenizer/create-prompt-usage-service.ts'),
-    'VfsRuntimeFactory.createFileHistory': join(__dirname, '../../../packages/core/src/api/factory/vfs/vfs-runtime-factory.ts'),
-};
 /** 副作用符号表（spec §3.4）：throw 与订阅注册/事件监听/定时器双形态，构造体直接语句里一个都不许有。 */
 const FORBIDDEN_CONSTRUCTOR_TOKENS: Array<[RegExp, string]> = [
     [/\bthrow\b/, 'throw'],
@@ -143,9 +159,13 @@ const FORBIDDEN_CONSTRUCTOR_TOKENS: Array<[RegExp, string]> = [
     [/\bsetInterval\s*\(/, 'setInterval('],
 ];
 
-/** 纯转发行形态（get => get('x')[.成员]）：没有自己的工厂构造体，构造期唯一动作是 getEntry
- *  取件——§3.4 扫描对象不存在，静态档放过；防重入（构造期成环）由 (b) 档阴性对照钉住。 */
-const FORWARD_ROW_PATTERN = /^get => get\('[A-Za-z][A-Za-z0-9]*'\)(?:\.[A-Za-z][A-Za-z0-9]*)?$/;
+/** 纯转发行形态（get => get('x')[.成员]，以及 di 登记表后直取核心行表的
+ *  get => CoreServices.get('x') / 零参 () => CoreServices.get('x')）：没有自己的工厂构造体，
+ *  构造期唯一动作是取件——§3.4 扫描对象不存在，静态档放过；防重入（构造期成环）由
+ *  (b) 档阴性对照钉住。原来只放行本端取件器 get('x')；现在并入 CoreServices.get('x')
+ *  纯转发（语义同一件事：构造期唯一动作是取件；uiPref 行体包了 UiPrefRepository.create
+ *  不属纯转发，照旧进扫描）。 */
+const FORWARD_ROW_PATTERN = /^(?:get|\(\))\s*=>\s*(?:get|CoreServices\.get)\('[A-Za-z][A-Za-z0-9]*'\)(?:\.[A-Za-z][A-Za-z0-9]*)?$/;
 
 /** 解析 registry.ts 源码：取值 import（标识符 → 模块说明符，type import 不收）与行表行体（四空格缩进的 `名: 表达式,` 单行箭头行）。 */
 function parseRegistrySource(source: string): {imports: Map<string, string>; rowBodies: Array<[string, string]>} {
@@ -168,10 +188,8 @@ function factoryIdent(expr: string): string | null {
     return expr.match(/([A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)?)\s*\(/)?.[1] ?? null;
 }
 
-/** 工厂标识 → 实现源文件路径：核心包工厂查定位表，mobile 工厂按 registry.ts 的 import 说明符解析。 */
+/** 工厂标识 → 实现源文件路径：按 registry.ts 的 import 说明符解析（核心行表纯转发行到不了这里，见 FORWARD_ROW_PATTERN）。 */
 function resolveFactoryFile(factory: string, imports: Map<string, string>): string | null {
-    const core = CORE_FACTORY_SOURCES[factory];
-    if (core != null) return core;
     const spec = imports.get(factory.split('.')[0]);
     if (spec == null) return null;
     if (spec.startsWith('./')) return join(__dirname, '../src/lib/service', spec) + '.ts';
@@ -314,9 +332,10 @@ describe('登记表逐行：行工厂硬规则（spec §3.4 / 裁决 8）', () =
     });
 
     describe('(b) 真取件器 + 替身条目表档：构造期绑定行真走 getEntry 链', () => {
-        beforeEach(() => {
-            Services.install(stubEntries as unknown as MobileRuntimeCore); // install 顺带清行缓存，用例之间不串代
-        });
+    beforeEach(() => {
+        Services.install(stubEntries as unknown as MobileRuntimeCore); // install 顺带清行缓存，用例之间不串代
+        CoreServices.install(CORE_SENTINEL_ENTRIES); // 核心行缓存同步清零——直取核心行表的行在 (b) 档每次真走一遍核心构造链
+    });
 
         afterEach(() => {
             mockRingState.armed = false; // 阴性对照的总闸逐用例归零，武装态不漏进相邻用例

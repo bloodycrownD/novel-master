@@ -12,19 +12,18 @@
 import type { SecretStore } from "../../model/sksp/secret-store.js";
 import { SkspRefToEnv } from "../../component/sksp/ref-to-env.js";
 import { SkspEnvOverride } from "../../component/sksp/env-override.js";
-import { SkspPlatform, type PlatformSkspName } from "../../component/sksp/platform.js";
-import type { AppError } from "../../../../api/common/errors/app-error.js";
-import type { Result } from "../../../../api/common/errors/either.js";
+// EnvSecretStoreLike 定义已搬 api/model/sksp（di 登记表：desktop 装 skspEnv 条目
+// 需要类型可达），internal 反向引用，仅类型不产生运行时依赖；本模块的旧转出面
+// （core-set.port.ts / core-rows.test.ts 经此处具名）由下方 re-export 维持。
+import type { EnvSecretStoreLike } from "../../../../api/model/sksp/env-secret-store-like.js";
 
-/** Env-backed store: get/has only (no set/delete). */
-// nm-style: keep-public — @novel-master/core/sksp 子入口再导出的公共类型契约（无生产直引）
-export interface EnvSecretStoreLike {
-    get(ref: string): Promise<string | null>;
-    has(ref: string): Promise<boolean>;
-}
+export type { EnvSecretStoreLike };
 
 /** 从 NOVEL_MASTER_PROVIDER_*_API_KEY 环境变量读取 provider API 密钥。 */
-class EnvSecretStore {
+// export — spec 步骤 4 替换表：测试对环境密钥库直构 `new EnvSecretStore()`
+// （composite.test.ts 同款），不再经 createEnvSecretStore 壳；仅内部模块面转出，
+// 不进任何 package.json 出口。
+export class EnvSecretStore {
     async get(ref: string): Promise<string | null> {
         const name = SkspRefToEnv.toEnvVar(ref);
         if (!name) {
@@ -39,76 +38,45 @@ class EnvSecretStore {
     }
 }
 
-export const SkspFactory = {
-    /**
-   * Combines env (read-only override) with a DB-backed store.
-   * Read order: env hit →?DB; writes go to DB only.
-   */
-    createCompositeSecretStore(options: { db: SecretStore; env?: EnvSecretStoreLike }): SecretStore {
-        const { db, env } = options;
+/**
+ * Combines env (read-only override) with a DB-backed store.
+ * Read order: env hit →?DB; writes go to DB only.
+ *
+ * di 登记表（spec 拍板⑥）：闭包对象补成类，登记为行 `secretStore`（两端只装
+ * skspDb / skspEnv 条目后 `get('secretStore')`）；方法体与原闭包逐字一致。
+ */
+export class CompositeSecretStore implements SecretStore {
+    private readonly db: SecretStore;
+    private readonly env?: EnvSecretStoreLike;
 
-        return {
-            async get(ref: string): Promise<string | null> {
-                if (env) {
-                    const fromEnv = await env.get(ref);
-                    // env 未命中：null（含空串/空白，见 EnvSecretStore）
-                    if (fromEnv !== null) {
-                        return fromEnv;
-                    }
-                }
-                return db.get(ref);
-            },
+    constructor(options: { db: SecretStore; env?: EnvSecretStoreLike }) {
+        this.db = options.db;
+        this.env = options.env;
+    }
 
-            async has(ref: string): Promise<boolean> {
-                if (env && (await env.has(ref))) {
-                    return true;
-                }
-                return db.has(ref);
-            },
-
-            async set(ref: string, plain: string): Promise<void> {
-                await db.set(ref, plain);
-            },
-
-            async delete(ref: string): Promise<boolean> {
-                return db.delete(ref);
-            },
-        };
-    },
-
-    /** 创建 env 只读 store 实例（CLI / Desktop 经 sksp barrel 消费）。 */
-    createEnvSecretStore(): EnvSecretStoreLike {
-        return new EnvSecretStore();
-    },
-
-    /**
-   * 解析平台字符串 → SKSP driver 名称（desktop 启动装配用）。platform 由调用方
-   * 显式注入：RN 下 `process.platform` 没有 shim（见 apps/mobile/src/polyfills.ts），
-   * core 端不做隐式读取。
-   */
-    // nm-style: keep-public — SkspPlatform 已收出 driver 出口（平台注册归位本装配面），
-    // 本方法是 apps 的唯一解析通道；内联会把 SkspPlatform 重新暴露给应用。
-    resolvePlatformDriverName(platform: string): Result<PlatformSkspName, AppError> {
-        return SkspPlatform.resolveName(platform);
-    },
-
-    /**
-   * 解析平台名并按名注册对应 SKSP 驱动（desktop 启动装配入口）。平台注册动作
-   * 由各端注入（native 驱动包是 app 依赖，core 不反向依赖）；解析失败沿
-   * Result.err 通道原样返回，不触任何注册回调。
-   */
-    // nm-style: keep-public — 唯一调用方（desktop 装配）不能 own 本逻辑：SkspPlatform
-    // 已收出 driver 出口，解析+注册的编排归 core 装配面（条目拍板），内联即归位回退。
-    registerPlatformDriver(drivers: { macos: () => void; linux: () => void; windows: () => void }, platform: string): Result<PlatformSkspName, AppError> {
-        const name = SkspPlatform.resolveName(platform);
-        if (!name.ok) return name;
-        if (name.value === "macos") {
-            drivers.macos();
-        } else if (name.value === "linux") {
-            drivers.linux();
-        } else {
-            drivers.windows();
+    async get(ref: string): Promise<string | null> {
+        if (this.env) {
+            const fromEnv = await this.env.get(ref);
+            // env 未命中：null（含空串/空白，见 EnvSecretStore）
+            if (fromEnv !== null) {
+                return fromEnv;
+            }
         }
-        return name;
-    },
-} as const;
+        return this.db.get(ref);
+    }
+
+    async has(ref: string): Promise<boolean> {
+        if (this.env && (await this.env.has(ref))) {
+            return true;
+        }
+        return this.db.has(ref);
+    }
+
+    async set(ref: string, plain: string): Promise<void> {
+        await this.db.set(ref, plain);
+    }
+
+    async delete(ref: string): Promise<boolean> {
+        return this.db.delete(ref);
+    }
+}

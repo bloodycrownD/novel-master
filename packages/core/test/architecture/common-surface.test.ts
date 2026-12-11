@@ -2,8 +2,11 @@
  * 公共层表面守卫（docs/Iterations/service-rules spec §六 G-A）。
  *
  * ① api/common 全量清单锁（递归）：根通用件（逐名枚举，§1.3 留任，含裁决③
- *    点名的 token-format.ts / update-check.ts）+ 六个允许目录 errors/ cancel/
- *    log/ i18n/ serialization/ tokenizer/（目录内**逐文件钉样**）——钉样外出现
+ *    点名的 token-format.ts / update-check.ts）+ 七个允许目录 errors/ cancel/
+ *    log/ i18n/ serialization/ tokenizer/ registry/（原来钉六目录；di 登记表引擎
+ *    LazyRegistry / RegistryAccessor / RegistryRow 落 api/common/registry 两件——
+ *    di 方案 §总体方案「引擎」，准入条件「不知道任何具体业务」由守卫②继续把关，
+ *    第七个允许目录随落位进钉样，2026-12-12）（目录内**逐文件钉样**）——钉样外出现
  *    任何文件/目录即红。复核漏洞补强：原先只 readdir 一级条目，「业务文件藏进
  *    errors/ 等允许目录内部」不红；递归逐文件钉样后同报。§1.2 收回 internal 的
  *    业务零件目录（agent/chat/tool/prompt/search/skills/smart-sort-rule/vfs/
@@ -35,8 +38,8 @@ const ROOT_FILES = new Set([
     "update-check.ts", "xml.ts",
 ]);
 
-/** §1.3 保留清单：允许目录（cancel/ 收平移的取消件定义体）。 */
-const ROOT_DIRS = new Set(["errors", "cancel", "log", "i18n", "serialization", "tokenizer"]);
+/** §1.3 保留清单：允许目录（cancel/ 收平移的取消件定义体；registry/ 是 di 登记表引擎目录，2026-12-12 并入）。 */
+const ROOT_DIRS = new Set(["errors", "cancel", "log", "i18n", "serialization", "tokenizer", "registry"]);
 
 /**
  * §1.3 保留清单：允许目录内的逐文件钉样（键 = 目录名，值 = 目录内相对 posix 路径
@@ -50,6 +53,8 @@ const PINNED_DIR_FILES: Readonly<Record<string, ReadonlySet<string>>> = {
     i18n: new Set(["catalog.ts", "catalog/chat.ts", "catalog/settings.ts", "error-message.ts", "generated-catalog.ts", "generated-chat-catalog.ts", "generated-settings-catalog.ts", "index.ts", "keys.ts", "localized-message.ts"]),
     serialization: new Set(["decode.ts", "encode.ts", "parse-text.ts", "stringify-text.ts", "zod-to-json-schema.ts"]),
     tokenizer: new Set(["chunk-count.ts", "chunk-splitter.ts", "count-openai-style-message.ts", "count-text-with-tokenizer.ts", "count-tokens.ts", "heuristic-token-count.ts", "incremental-token-counter.ts", "sliding-token-rate.ts"]),
+    // 原来无此目录（引擎未落位）；di 方案引擎两件落 api/common/registry 后钉样（新文件先改本清单）。
+    registry: new Set(["lazy-registry.ts", "registry.port.ts"]),
 };
 
 /** 相对 posix 路径递归枚举目录下的全部 .ts 文件。 */

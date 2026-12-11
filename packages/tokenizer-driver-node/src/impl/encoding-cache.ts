@@ -36,9 +36,9 @@
  */
 
 import { EncodingRegistry } from "@novel-master/core/driver/nmtp";
-import { createPromptUsage } from "@novel-master/core/factory";
+import { CoreServices } from "@novel-master/core/registry";
 
-const promptUsage = createPromptUsage();
+const promptUsage = CoreServices.get("promptUsage");
 
 import { get_encoding, get_encoding_name_for_model, type Tiktoken, type TiktokenEncoding, type TiktokenModel } from "tiktoken";
 

@@ -56,7 +56,7 @@ import type {ComposerDraftTokenRange} from "@/api/model/chat/composer-draft.sche
 import {AttachmentXmlCodec} from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {AttachmentScanner} from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
 import {CoordinatedWrite} from "@/internal/domain/component/common/coordinated-write.js";
-import {AgentServiceFactory} from "@/api/factory/agent/agent-service-factory.js";
+import {DefaultAgentRunner} from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import {ChatAgentSession} from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {DEFAULT_AGENT_MAX_STEPS} from "@/internal/domain/component/agent/agent-run-max-steps.js";
 import {AgentRunnerDepsAssembler} from "@/internal/domain/manager/agent/agent-runner-deps.manager.js";
@@ -92,8 +92,10 @@ import {SqliteWorkplaceRepository} from "@/internal/domain/repo/workplace/impl/s
 import {SqliteSmartSortRuleRepository} from "@/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
 import {SmartSortRuleManager} from "@/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.js";
 import {BUILTIN_SMART_SORT_RULE_ROWS} from "@/internal/domain/model/smart-sort-rule/builtin-smart-sort-rules.js";
-import {SearchConfigFactory} from "@/api/factory/search/search-config-factory.js";
-import {createKkvService} from "@/api/factory/kkv/create-kkv-service.js";
+import {PromptTokenUsage} from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
+// LastPromptUsage 引零件层单例：api/service/tokenizer/impl 的同名服务单例是它的逐字转调
+// （边界守卫①禁 agent 域引 tokenizer 域，行为不变）；两处 runner 构造点按拍板⑥显式传缺省依赖。
+import {LastPromptUsage} from "@/internal/domain/component/tokenizer/last-prompt-usage.js";
 import {SessionRunUnitManager} from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
 import type {SessionRunAcceptInput, SessionRunHydration} from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
 import {SqliteSessionRunStateRepository} from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
@@ -252,7 +254,7 @@ function syntheticCancelledResult(): AgentRunResult {
 
 /**
  * 聊天发送编排服务（编排 + runner 装配 + 子代理派生 + 前奏收口）：纯 helper 为
- * 模块级导出函数（mapResolveError 经 AgentServiceFactory 静态成员转出；
+ * 模块级导出函数（mapResolveError 经 `@novel-master/core/service/agent` 出口转出；
  * assembleSearchToolContext 为测试锁定装配期快照口径的入口），依赖 deps 的
  * 编排本体住 `AgentTurnServiceImpl` 类（§5.4 闭包体转类）——`run` 不再收
  * 运行时形参（§8.2 C 组工厂化）。
@@ -350,7 +352,12 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 },
             },
         });
-        this.searchConfig = deps.secretStore != null ? SearchConfigFactory.createStore({kkv: createKkvService({conn: deps.conn}), secretStore: deps.secretStore}) : undefined;
+        // 原 SearchConfigFactory.createStore + createKkvService 随工厂目录退役：search 配置
+        // 改装配期注入（AgentTurnDeps.searchConfig 可选成员，登记表 agentTurn 行在装了
+        // agentTurnExtras 的代从 get("searchConfig") 喂入）。本类不引登记表（拍板③；且
+        // core-services → core-rows → 本文件已是既有 import 边，再反向引 CoreServices 即成环），
+        // 直接引 kkv / search 实现类自建又被边界守卫①跨域禁引拦下。
+        this.searchConfig = deps.searchConfig;
         // —— workplace 管理器内部自建（§5.4 拆两路：核心内部链直用管理器，不走应用侧门面）——
         // smart 规则读口直造 SmartSortRuleManager（服务→管理器合法方向；原经
         // SmartSortRuleServiceFactory 造服务面是服务互调形态，边界守卫 ④ 红）。
@@ -743,13 +750,18 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             hasSearch: toolCtx.search != null,
             keys: Object.keys(toolCtx)
         });
-        const runner = AgentServiceFactory.createRunner(AgentRunnerDepsAssembler.assemble({
-            session,
-            runtime: this.runnerRuntime(),
-            registry,
-            toolCtx,
-            includeCompactionOrchestrator: false
-        }));
+        const runner = new DefaultAgentRunner({
+            ...AgentRunnerDepsAssembler.assemble({
+                session,
+                runtime: this.runnerRuntime(),
+                registry,
+                toolCtx,
+                includeCompactionOrchestrator: false
+            }),
+            // 原经 AgentServiceFactory.createRunner 缺省填充的两个用量单例，改调用方显式传（拍板⑥）
+            promptTokenUsage: PromptTokenUsage,
+            lastPromptUsage: LastPromptUsage
+        });
 
         // 子会话流式开关（每 run 快照，与 thinkingContext 口径一致）：run 进行中
         // 切开关不影响当次子 run；递归各层闭包捕获同一 runtime，读的是同一偏好。
@@ -1356,13 +1368,18 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 hasSearch: toolCtx.search != null,
                 keys: Object.keys(toolCtx)
             });
-            const runner = AgentServiceFactory.createRunner(AgentRunnerDepsAssembler.assemble({
-                session,
-                runtime: this.runnerRuntime(),
-                registry,
-                toolCtx,
-                includeCompactionOrchestrator: true
-            }));
+            const runner = new DefaultAgentRunner({
+                ...AgentRunnerDepsAssembler.assemble({
+                    session,
+                    runtime: this.runnerRuntime(),
+                    registry,
+                    toolCtx,
+                    includeCompactionOrchestrator: true
+                }),
+                // 原经 AgentServiceFactory.createRunner 缺省填充的两个用量单例，改调用方显式传（拍板⑥）
+                promptTokenUsage: PromptTokenUsage,
+                lastPromptUsage: LastPromptUsage
+            });
 
             // 检查点②：runner 起步前的最后一道——校验 / 名单 / 技能装配这段尾部也有
             // 秒级窗口（大会话），命中即在此收尾、不注册 streamRegistry（零清理负担）。
@@ -1441,7 +1458,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     }
 }
 
-// nm-style: keep-public — spec §8.2 工厂化的唯一实现体：生产装配统一经 AgentServiceFactory.createTurnService（api/factory，nm-style prod 口径不计 api/ 内部互调，唯一调用点 agent-service-factory.ts:36 实存）；core 测试经本工厂直构服务（58 处直引），测试接缝与装配实现同点，不可内联。
+// nm-style: keep-public — spec §8.2 工厂化的唯一实现体：生产装配统一经登记表 agentTurn 行（api/registry/core-rows.ts，api/factory 目录退役后的唯一生产调用点，nm-style prod 口径不计 api/ 内部互调）；core 测试经本函数直构服务（58 处直引），测试接缝与装配实现同点，不可内联。
 // nm-style: keep-bare: §8.2 C 组负责人裁决的模块级导出形态（纯 helper / impl 工厂），core api 层先例同款（create-kkv-service.ts 的 export function createKkvService）。
 export function createTurnService(deps: AgentTurnDeps): AgentTurnService {
     return new AgentTurnServiceImpl(deps);

@@ -10,9 +10,9 @@
       "types": "./dist/api/index.d.ts",
       "import": "./dist/api/index.js"
     },
-    "./factory": {
-      "types": "./dist/api/factory/index.d.ts",
-      "import": "./dist/api/factory/index.js"
+    "./registry": {
+      "types": "./dist/api/registry/index.d.ts",
+      "import": "./dist/api/registry/index.js"
     },
     "./service/*": {
       "types": "./dist/api/service/*/index.d.ts",

@@ -2,9 +2,12 @@
  * X4 守卫（api/internal 重组后泛化）：package.json exports 的**全部键**必须解析到
  * **公共出口 dist/api/**，而不是内部 barrel / src 源码。
  *
- * layer-exports（2026-12-08）：exports 收成 9 键（根 / factory / common / 两 catalog /
+ * layer-exports（2026-12-08）：exports 收成 9 键（根 / common / 两 catalog /
  * service/* / model/* / model/chat/presentation/* / driver/*），按域桶全部撤销。
  * 任何键解析漂回旧位置（dist/api/<平铺桶>、dist/public、dist/domain、src/**）都红。
+ * di 登记表（2026-12-12）：装配出口换键 ./factory → ./registry（di 方案变更点清单）——
+ * api/factory 目录随 Step 6 删除，./factory 键同步退役，键数回 9；登记表面由 ./registry
+ * 承担（下方 registry 正向用例、双向比对与 T-R8）。
  *
  * 前置条件（本测试依赖 `packages/core/dist` 产物，dist 是 gitignore 的）：
  *   先跑 `npm run build -w @novel-master/core`，再跑本测试。
@@ -36,7 +39,7 @@
  */
 import assert from "node:assert/strict";
 import {  execFileSync  } from "node:child_process";
-import {  existsSync  } from "node:fs";
+import {  existsSync, readdirSync  } from "node:fs";
 import {  fileURLToPath, pathToFileURL  } from "node:url";
 import {  describe, it  } from "node:test";
 
@@ -79,7 +82,7 @@ function resolveViaNode(spec: string): string {
     }
 }
 
-describe("exports 全键的 dist/api 解析守卫（X4，layer-exports 9 键版）", () => {
+describe("exports 全键的 dist/api 解析守卫（X4，layer-exports 9 键版；di Step 6 装配出口换 ./registry）", () => {
     it("dist/api 产物存在（否则后续断言都是假绿）", () => {
         assert.ok(
             existsSync(`${CORE_ROOT}dist/api`),
@@ -87,9 +90,12 @@ describe("exports 全键的 dist/api 解析守卫（X4，layer-exports 9 键版�
         );
     });
 
-    it("exports 恰为 9 键且全部解析到 dist/api 下、不进 src", () => {
+    // 原来查「恰为 layer-exports 9 键」；di 并存期一度 10 键（./factory 与 ./registry 短暂并存），
+    // api/factory 目录删除的 Step 6 撤 ./factory 键后回到目标形态——现在仍查「恰为 9 键」
+    // （装配键是 ./registry），键数漂移（多键/少键）照旧红。
+    it("exports 恰为 9 键（layer-exports 目标形态，装配键 ./registry）且全部解析到 dist/api 下、不进 src", () => {
         const keys = Object.keys(PKG.exports);
-        assert.equal(keys.length, 9, "exports 键数漂移——layer-exports 目标形态 9 键，新增/删除出口必须同步本守卫与快照守卫");
+        assert.equal(keys.length, 9, "exports 键数漂移——layer-exports 目标形态 9 键（di Step 6 后装配键 = ./registry），新增/删除出口必须同步本守卫与快照守卫");
         let checked = 0;
         for (const key of keys) {
             const specOf = (k: string) => (k === "." ? "@novel-master/core" : `@novel-master/core/${k.replace(/^\.\//, "")}`);
@@ -167,9 +173,9 @@ describe("exports 全键的 dist/api 解析守卫（X4，layer-exports 9 键版�
         const registrySymbols = [
             // 登记表实例（di 方案：取代 /factory 工厂桶的公共出口）。
             "CoreServices",
-            // SKSP 平台启动装配两函数（拍板⑥）：SkspFactory 剩下的 resolvePlatformDriverName /
-            // registerPlatformDriver 从 @novel-master/core/registry 转出。
-            "resolvePlatformDriverName", "registerPlatformDriver",
+            // SKSP 平台启动装配三函数（拍板⑥）：SkspFactory 剩下的 resolvePlatformDriverName /
+            // registerPlatformDriver 与 createEnvSecretStore 从 @novel-master/core/registry 转出。
+            "resolvePlatformDriverName", "registerPlatformDriver", "createEnvSecretStore",
         ];
         for (const sym of registrySymbols) {
             assert.ok(
@@ -211,5 +217,55 @@ describe("exports 全键的 dist/api 解析守卫（X4，layer-exports 9 键版�
             compared += 1;
         }
         assert.ok(compared >= 10, `实际双向比对的说明符数 ${compared} 少于预期（model 多段实例 stored-config-validity 已随 §4-33 归位撤出）`);
+    });
+
+    // di 方案测试用例 T-R8（导出面）：① @novel-master/core/registry 的导出集合与快照一致；
+    // ② @novel-master/core/factory 不再可解析（api/factory 目录删除的 Step 6 起生效——并存期
+    // ./factory 键还在、仍解析到 dist/api/factory，该分支钉住旧面不漂移）；③ @novel-master/core/service/*
+    // 不转出 CoreServices（登记表出口只有 ./registry 一个，服务域桶不许搭车转出装配面）。
+    // ① 的快照与 public-subpath-allowlist.test.ts 的 registry 条目共用同一份
+    // snapshots/public-registry-allowlist.json（单一真源，两边比对互为双保险）。
+    it("T-R8: registry 导出集合与快照一致；factory 目录删除后 ./factory 不可解析（并存期钉 dist 面）；service/* 不转出 CoreServices", async () => {
+        // ① registry 导出集合 == 快照（runtime 面，排序比对，多导出/漏导出都红）。
+        const registrySnapshot = (
+            await import(`./snapshots/public-registry-allowlist.json`, { with: { type: "json" } })
+        ).default as string[];
+        const registryMod = (await import(pathToFileURL(resolveViaNode("@novel-master/core/registry")).href)) as Record<string, unknown>;
+        assert.deepEqual(
+            Object.keys(registryMod).filter((k) => k !== "default").sort(),
+            [...registrySnapshot].sort(),
+            "@novel-master/core/registry 导出集合与快照不一致（+当前 -快照）——登记表出口面变更先改快照再改出口",
+        );
+        // ② factory 可解析性随 api/factory 目录存在性切换：目录在（并存期）→ ./factory 仍解析到
+        //    dist/api/factory；目录删（Step 6）→ ./factory 键必须同时撤、resolve 必须失败。
+        if (existsSync(`${CORE_ROOT}src/api/factory`)) {
+            const resolved = resolveViaNode("@novel-master/core/factory");
+            assert.ok(
+                resolved.includes("/dist/api/factory/"),
+                `并存期 @novel-master/core/factory 应解析到 dist/api/factory，实际：${resolved}`
+            );
+        } else {
+            let threw = false;
+            try {
+                resolveViaNode("@novel-master/core/factory");
+            } catch {
+                threw = true;
+            }
+            assert.ok(threw, "@novel-master/core/factory 已随 api/factory 目录删除，./factory 键必须同时撤——import/resolve 仍成功说明撤键不彻底");
+        }
+        // ③ service/* 各域桶零 CoreServices 转出（域清单从 service 快照文件派生，随域增删自动跟上）。
+        const serviceDomains = readdirSync(`${CORE_ROOT}test/package-exports/snapshots`)
+            .filter((f) => /^public-service-.+-allowlist\.json$/.test(f))
+            .map((f) => f.replace(/^public-service-/, "").replace(/-allowlist\.json$/, ""));
+        assert.ok(serviceDomains.length >= 20, `service 域快照清单只有 ${serviceDomains.length} 个——扫描面失真时红，不静默空扫`);
+        for (const domain of serviceDomains) {
+            const mod = (await import(pathToFileURL(resolveViaNode(`@novel-master/core/service/${domain}`)).href)) as Record<string, unknown>;
+            const named = Object.keys(mod).filter((k) => k !== "default");
+            assert.equal(
+                named.includes("CoreServices"),
+                false,
+                `@novel-master/core/service/${domain} 不应转出 CoreServices（登记表出口只有 ./registry），实际导出：${named.join(", ")}`
+            );
+        }
     });
 });

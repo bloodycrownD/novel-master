@@ -18,6 +18,7 @@
   "Guards",
   "IncrementalTokenCounter",
   "Kkv",
+  "LazyRegistry",
   "LogFactory",
   "LogFilePolicy",
   "Number",

@@ -20,9 +20,9 @@
  */
 import { ChunkCount, OpenAiStyleMessageCount } from "@novel-master/core/common";
 import { TokenizerFamilyResolver } from "@novel-master/core/driver/nmtp";
-import { createPromptUsage } from "@novel-master/core/factory";
+import { CoreServices } from "@novel-master/core/registry";
 
-const promptUsage = createPromptUsage();
+const promptUsage = CoreServices.get("promptUsage");
 
 import type { TokenCountReading, TokenCounter, TokenizerFamily } from "@novel-master/core/driver/nmtp";
 import type { TokenCounterFactoryDeps } from "@novel-master/core/driver/nmtp";

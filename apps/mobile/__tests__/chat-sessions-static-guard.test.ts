@@ -1379,6 +1379,10 @@ const PINNED_COMMON_BARREL_EXPORT_LINES: readonly string[] = [
     "export { SerializationParseText } from \"./serialization/parse-text.js\";",
     "export { SerializationStringifyText } from \"./serialization/stringify-text.js\";",
     "export { SimpleEventBus } from \"./events.js\";",
+    // di 登记表引擎两行（2026-12-12）：桶面钉样改一行显式留痕——公共层导出快照（core 侧
+    // COMMON_FACE_CONTRACT 51 符号）同步加入 LazyRegistry / RegistryAccessor / RegistryRow。
+    "export { LazyRegistry } from \"./registry/lazy-registry.js\";",
+    "export type { RegistryAccessor, RegistryRow } from \"./registry/registry.port.js\";",
     "export { SlidingTokenRate } from \"./tokenizer/sliding-token-rate.js\";",
     "export { Text } from \"./text.js\";",
     "export { TokenFormat } from \"./token-format.js\";",
@@ -1476,16 +1480,20 @@ describe('G-B: 逻辑层 core/common 取用封口（service-rules §六）', () 
 });
 
 // G-C（service-rules spec §六）：两级扫描，与 §3.2 通道定义对齐——
-// ① `lib/service/**/impl/**` 禁 `@novel-master/core/service` 与 `core/factory` 的值 import
+// ① `lib/service/**/impl/**` 禁 `@novel-master/core/service` 与装配面的值 import
 //    （import type 豁免；port 文件不在扫描面自然豁免；core/common、core/model 不限）——服务
 //    impl 需要的核心能力一律经手机端仓储行；
-// ② `lib/repository/**/impl/**` 禁 `core/factory` 与 `core/internal` 的值 import，core/service
-//    值引**合法**（仓储就是核心包服务的包装层，rules §二；装配属 bootstrap，故 factory/internal
+// ② `lib/repository/**/impl/**` 禁装配面与 `core/internal` 的值 import，core/service
+//    值引**合法**（仓储就是核心包服务的包装层，rules §二；装配属 bootstrap，故装配面/internal
 //    仍禁）。红绿对照：同一说明符在 service impl 红、repository impl 绿（对照断言在同条守卫内）。
+// 装配面说明符原来查 `core/factory` 单键；di 登记表后装配面收进 `core/registry`（行表，
+// spec §守卫对照表手机端行），禁引目标换成 registry——原来查的事「装配面不许从 impl 值引」
+// 原样保留，只是装配面换了出口（api/factory 目录与 './factory' 出口键已随 di Step 6 退役，
+// factory 一词随之从禁式中删除）。
 /** G-C①：service impl 禁引的 core 说明符（域子路径一并命中）。 */
-const GC_SERVICE_BANNED_FROM = /from\s*['"]@novel-master\/core\/(?:service|factory)(?:\/[^'"]*)?['"]/;
+const GC_SERVICE_BANNED_FROM = /from\s*['"]@novel-master\/core\/(?:service|registry)(?:\/[^'"]*)?['"]/;
 /** G-C②：repository impl 禁引的 core 说明符（core/service 值引合法，不在禁式内）。 */
-const GC_REPOSITORY_BANNED_FROM = /from\s*['"]@novel-master\/core\/(?:factory|internal)(?:\/[^'"]*)?['"]/;
+const GC_REPOSITORY_BANNED_FROM = /from\s*['"]@novel-master\/core\/(?:registry|internal)(?:\/[^'"]*)?['"]/;
 
 /** G-C 判定（内容注入版，真实扫描与反例共用）：`root`（'src/lib/service/' | 'src/lib/repository/'）
  *  之下 impl 文件内命中禁式且非 type-only 的语句即违规（port 不在扫描面；语句抽取锚定行首，
@@ -1518,20 +1526,72 @@ describe('G-C: 服务/仓储 impl 的核心包说明符两级封口（service-ru
 
     it('守卫有牙（反例）：service impl 值引红（type 豁免），repository impl 同款 core/service 值引绿（红绿对照）', () => {
         const serviceProbe = [{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "import {annotateDraftService} from '@novel-master/core/service/chat';\n"}];
-        // ① service impl：core/service 值引红、core/factory 值引红、import type 豁免绿、core/common|model 不限绿。
+        // ① service impl：core/service 值引红、装配面（di 后 = core/registry）值引红、import type 豁免绿、core/common|model 不限绿。
         expect(coreLayerImplViolations(serviceProbe, 'src/lib/service/', GC_SERVICE_BANNED_FROM)).toEqual(['src/lib/service/chat/impl/fake.service.ts']);
-        expect(coreLayerImplViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "import {AgentServiceFactory} from '@novel-master/core/factory';\n"}], 'src/lib/service/', GC_SERVICE_BANNED_FROM)).toEqual(['src/lib/service/chat/impl/fake.service.ts']);
+        // di 登记表：装配面收进 core/registry（原 core/factory 禁引目标的替换，对照表手机端行）。
+        expect(coreLayerImplViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "import {CoreServices} from '@novel-master/core/registry';\n"}], 'src/lib/service/', GC_SERVICE_BANNED_FROM)).toEqual(['src/lib/service/chat/impl/fake.service.ts']);
         expect(coreLayerImplViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "import type {AgentTurnService} from '@novel-master/core/service/agent';\n"}], 'src/lib/service/', GC_SERVICE_BANNED_FROM)).toEqual([]);
         expect(coreLayerImplViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "import {TokenFormat} from '@novel-master/core/common';\nimport type {ChatDefinition} from '@novel-master/core/model/chat';\n"}], 'src/lib/service/', GC_SERVICE_BANNED_FROM)).toEqual([]);
         // port 文件不在扫描面（impl 过滤），同款语句绿；注释里的「import …」词不误伤。
         expect(coreLayerImplViolations([{rel: 'src/lib/service/chat/port/fake.port.ts', content: "import {annotateDraftService} from '@novel-master/core/service/chat';\n"}], 'src/lib/service/', GC_SERVICE_BANNED_FROM)).toEqual([]);
         expect(coreLayerImplViolations([{rel: 'src/lib/service/chat/impl/fake.service.ts', content: "/** 不再直引 core 单例值：import 核心包的有状态单例是历史口径注释。\n */\nimport type {AnnotateDraftService} from '@novel-master/core/service/chat';\n"}], 'src/lib/service/', GC_SERVICE_BANNED_FROM)).toEqual([]);
         // ② repository impl：core/service 值引绿（包装层合法通道的对照断言——同一说明符在
-        // service impl 是上面第一行红）、core/factory 与 core/internal 值引红。
+        // service impl 是上面第一行红）、装配面（core/registry）与 core/internal 值引红。
         expect(coreLayerImplViolations([{rel: 'src/lib/repository/chat/impl/fake.repository.ts', content: "import {annotateDraftService} from '@novel-master/core/service/chat';\n"}], 'src/lib/repository/', GC_REPOSITORY_BANNED_FROM)).toEqual([]);
-        expect(coreLayerImplViolations([{rel: 'src/lib/repository/chat/impl/fake.repository.ts', content: "import {AgentServiceFactory} from '@novel-master/core/factory';\n"}], 'src/lib/repository/', GC_REPOSITORY_BANNED_FROM)).toEqual(['src/lib/repository/chat/impl/fake.repository.ts']);
+        // di 登记表：repository impl 引 core/registry 红（原 core/factory 禁引目标的替换）。
+        expect(coreLayerImplViolations([{rel: 'src/lib/repository/chat/impl/fake.repository.ts', content: "import {CoreServices} from '@novel-master/core/registry';\n"}], 'src/lib/repository/', GC_REPOSITORY_BANNED_FROM)).toEqual(['src/lib/repository/chat/impl/fake.repository.ts']);
         expect(coreLayerImplViolations([{rel: 'src/lib/repository/chat/impl/fake.repository.ts', content: "import {kkvStore} from '@novel-master/core/internal/infra/kkv';\n"}], 'src/lib/repository/', GC_REPOSITORY_BANNED_FROM)).toEqual(['src/lib/repository/chat/impl/fake.repository.ts']);
-        expect(coreLayerImplViolations([{rel: 'src/lib/repository/chat/impl/fake.repository.ts', content: "import type {AgentRegistryService} from '@novel-master/core/service/agent';\nimport {CloudSyncServiceFactory} from '@novel-master/core/factory';\n"}], 'src/lib/repository/', GC_REPOSITORY_BANNED_FROM)).toEqual(['src/lib/repository/chat/impl/fake.repository.ts']);
+        expect(coreLayerImplViolations([{rel: 'src/lib/repository/chat/impl/fake.repository.ts', content: "import type {AgentRegistryService} from '@novel-master/core/service/agent';\nimport {CoreServices} from '@novel-master/core/registry';\n"}], 'src/lib/repository/', GC_REPOSITORY_BANNED_FROM)).toEqual(['src/lib/repository/chat/impl/fake.repository.ts']);
+    });
+});
+
+// T-R9（di 方案测试用例）：不引 @novel-master/core/registry 的面是「装配目录之外」。
+// 原来查什么：原工厂规则（G-C 两级封口 + 界面层 CORE_UI_TOOLS 白名单）禁引目标是
+// @novel-master/core/factory；现在查什么：装配面收进行表后，@novel-master/core/registry
+// 在手机端的放行面只有三个装配文件——create-mobile-runtime.ts、app-entry.ts（bootstrap
+// 装配目录，不在本扫描面）与 src/lib/service/registry.ts（唯一在扫描面内的放行件）；
+// 手机端其余 lib（含 lib/service 下除 registry.ts 外的全部）与界面层（screens / components /
+// ui / shell + App.tsx）一律禁引 registry 的值 import（import type 豁免，与 G-C 同口径；
+// 界面层值符号另有 CORE_UI_TOOLS 白名单双层把守）。这是对原工厂规则的替换，不放松：
+// 原规则放行的文件就是这几个；并存期 core/factory 的禁引由 G-C 继续承担。
+/** T-R9 放行面：扫描面内唯一允许引 @novel-master/core/registry 的文件（另两个装配件住 bootstrap，不进扫描面）。 */
+const TR9_REGISTRY_ALLOWED = new Set(['src/lib/service/registry.ts']);
+/** T-R9：一条 import 语句是否引自 @novel-master/core/registry（锚定引号）。 */
+const TR9_REGISTRY_FROM = /from\s*['"]@novel-master\/core\/registry(?:\/[^'"]*)?['"]/;
+
+/** T-R9 判定（内容注入版，真实扫描与反例共用）：装配目录之外命中 registry 值 import 即违规。 */
+function registryOutsideAssemblyViolations(files: UiSourceFile[]): string[] {
+    return files
+        .filter(({rel}) => TR9_REGISTRY_ALLOWED.has(rel) === false)
+        .filter(({content}) => {
+            const statements = content.match(/(^|\n)import\b[^'";]*from\s*['"][^'"]+['"]/g) ?? [];
+            return statements.some(statement => TR9_REGISTRY_FROM.test(statement) && !isTypeOnlyImport(statement));
+        })
+        .map(({rel}) => rel);
+}
+
+describe('T-R9: @novel-master/core/registry 放行面只有装配文件（di 方案）', () => {
+    it('真实树：手机端其余 lib（含 lib/service 除 registry.ts）与界面层零 registry 值引', () => {
+        // 扫描面 = src/lib 全树（utils / model / infra / hooks / logic / service / manager /
+        // repository 都在内）+ 界面层四目录 + App.tsx；bootstrap 是装配目录不进面
+        // （create-mobile-runtime / app-entry 两个装配件在 T-R9 放行清单里）。
+        const libFiles = collectFiles(join(SRC, 'lib')).map(full => ({rel: toRepoRel(full), content: readFileSync(full, 'utf8')}));
+        const uiFiles = uiSources();
+        // 守卫有牙：扫描面非空（目录被改名/清空时这里报警，不静默空扫）。
+        expect(libFiles.length).toBeGreaterThan(0);
+        expect(uiFiles.length).toBeGreaterThan(0);
+        expect(libFiles.some(({rel}) => rel === 'src/lib/service/registry.ts')).toBe(true);
+        expect(registryOutsideAssemblyViolations([...libFiles, ...uiFiles])).toEqual([]);
+    });
+
+    it('守卫有牙（反例）：lib/service impl 与界面层引 registry 值红；registry.ts 与 type 引绿', () => {
+        const probe = (rel: string, content: string): string[] => registryOutsideAssemblyViolations([{rel, content}]);
+        expect(probe('src/lib/service/chat/impl/fake.service.ts', "import {CoreServices} from '@novel-master/core/registry';\n")).toEqual(['src/lib/service/chat/impl/fake.service.ts']);
+        expect(probe('src/screens/chat/FakeChatScreen.tsx', "import {CoreServices} from '@novel-master/core/registry';\n")).toEqual(['src/screens/chat/FakeChatScreen.tsx']);
+        expect(probe('src/lib/hooks/chat/FakeHook.ts', "import {CoreServices} from '@novel-master/core/registry';\n")).toEqual(['src/lib/hooks/chat/FakeHook.ts']);
+        // 放行面：registry.ts 本体（行表五行直取核心行表是设计事实）；type-only 引豁免。
+        expect(probe('src/lib/service/registry.ts', "import {CoreServices} from '@novel-master/core/registry';\n")).toEqual([]);
+        expect(probe('src/lib/manager/fake.manager.ts', "import type {CoreSet} from '@novel-master/core/registry';\n")).toEqual([]);
     });
 });
 

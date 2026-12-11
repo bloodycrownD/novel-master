@@ -130,11 +130,13 @@ module.exports = {
     ),
     // tsconfig paths 里 @web/* 指向 src/web/*（WebView 运行时源码），Jest 需同样映射。
     '^@web/(.*)$': '<rootDir>/src/web/$1',
-    // 装配工厂子路径（bootstrap 整改后工厂只从 /factory 出）：同其它 core
-    // 子路径直连 dist 真实文件。
-    '^@novel-master/core/factory$': path.join(
+    // 登记表子路径（di 方案，取代原装配工厂子路径 /factory 的映射——后者随 api/factory
+    // 目录与 './factory' 出口键退役一并删除）：registry.ts 直引 @novel-master/core/registry
+    // （换引擎后五行直取核心行表），Jest 的 require 解析不到 exports 的 import 条件，
+    // 漏写子路径在 jest-resolve 即抛。同其它 core 子路径直连 dist 真实文件。
+    '^@novel-master/core/registry$': path.join(
       repoRoot,
-      'packages/core/dist/api/factory/index.js',
+      'packages/core/dist/api/registry/index.js',
     ),
     // core dist 产物按 tsc 行为保留源码的 `@/` paths 别名（packages/core/tsconfig.json
     // '@/*' → './*'，tsc 编译不重写 paths；构建链的 tsc-alias 负责改写，产物若半新半旧

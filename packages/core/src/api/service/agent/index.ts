@@ -28,3 +28,6 @@ export type { StoredConfigLabelDescriptors } from "@/api/model/agent/stored-conf
 export type { AgentTurnScope, AgentTurnDeps, AgentTurnService, RunAgentTurnOptions } from "./port/agent-turn.port.js";
 export { DefaultAgentRunLifecycleService } from "./impl/agent-run-lifecycle.service.js";
 export { agentRulesService, agentActivityService } from "./impl/agent-parts.service.js";
+// mapResolveError：原 AgentServiceFactory.mapResolveError 静态成员随工厂目录退役，
+// 改本出口转出（desktop 的 OrThrow 包装按名消费，签名与契约不变）。
+export { mapResolveError } from "./impl/run-agent-turn.service.js";

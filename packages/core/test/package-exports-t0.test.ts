@@ -3,13 +3,14 @@ import {  freshCore  } from "./helpers/fresh-core.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import * as coreMain from "@novel-master/core";
-import {  createKkvService  } from "@novel-master/core/factory";
+// di 登记表（对照表「package-exports-t0.test.ts」行）：装配出口 ./factory → ./registry，
+// 工厂桶正/负向断言换登记表出口清单（原查什么：工厂 namespace 与 createKkvService 从
+// /factory 出；现在查什么：CoreServices 与 SKSP 启动三函数从 /registry 出，防泄漏断言原样保留）。
+import {  CoreServices, createEnvSecretStore, registerPlatformDriver, resolvePlatformDriverName  } from "@novel-master/core/registry";
 import { AgentProjectResolver } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
-import {  AgentServiceFactory  } from "@novel-master/core/factory";
 // api/internal 重组：ResolvedAgentForProject 已随 /agent 桶收窄退出公开面（plan §3），
 // 类型契约改从源模块锁定（行为断言不变）。
 import type { ResolvedAgentForProject } from "../src/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
-import {  ChatServiceFactory  } from "@novel-master/core/factory";
 // sessionAgentConfigSchema 与两个 type 不同源文件：schema 在 .schema.ts，类型在 .ts。
 // （本文件在 test/ 根、depth 1：源模块相对路径是一层 ../；plan §7 里的 ../../ 是按子目录层级笔误。）
 import {  sessionAgentConfigSchema  } from "../src/internal/domain/model/chat/session-agent-config.schema.js";
@@ -17,11 +18,7 @@ import type {
     SessionAgentConfig,
     SessionAgentConfigPatch,
 } from "@/api/model/chat/session-agent-config.js";
-import {  CompactionFactory  } from "@novel-master/core/factory";
 import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
-import {  ProviderServiceFactory  } from "@novel-master/core/factory";
-import {  SessionFsServiceFactory  } from "@novel-master/core/factory";
-import {  WorkplaceServiceFactory  } from "@novel-master/core/factory";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "./helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -62,9 +59,12 @@ describe("T0 package exports (@novel-master/core entry)", () => {
         assert.equal(mainEntry.WorkplaceServiceFactory, undefined);
     });
 
-    it("does not leak factory symbols from feature sub-entry buckets", async () => {
-        // bootstrap 整改（factory 搬 api/factory）：工厂只从 /factory 子路径出，
-        // 功能桶删除工厂转出——同一「防泄漏」职责在新出口面上的延伸。
+    it("does not leak assembly symbols from feature sub-entry buckets", async () => {
+        // bootstrap 整改（factory 搬 api/factory）→ di 登记表（装配面收进 api/registry）：
+        // 装配符号只从 /registry 子路径出，功能桶零装配转出——同一「防泄漏」职责在新出口
+        // 面上的延伸。原来查什么：13 个工厂符号在功能桶 undefined；现在查什么：同一批
+        // 工厂符号（防复辟）+ 登记表出口四符号（CoreServices 与 SKSP 启动三函数）都不许
+        // 从功能桶漏出。
         const featureBuckets = [
             "service/agent", "service/chat", "service/compaction-conditions", "service/kkv",
             "service/message-checkpoint", "service/provider", "service/session-fs",
@@ -81,23 +81,27 @@ describe("T0 package exports (@novel-master/core entry)", () => {
             "driver/tdbc", "driver/nmtp", "driver/sksp", "driver/sksp-node",
             "driver/llm-protocol", "driver/cloud-sync",
         ] as const;
-        const factorySymbols = [
+        const assemblySymbols = [
+            // 已退役工厂符号（防复辟）。
             "AgentServiceFactory", "ChatServiceFactory", "CompactionFactory",
             "createKkvService", "MessageCheckpointFactory", "PersistentStateFactory",
             "createPersistentPreferences", "ProviderServiceFactory",
             "SessionFsServiceFactory", "createSessionRunStateService", "SkillsServiceFactory",
             "SmartSortRuleServiceFactory", "WorkplaceServiceFactory",
+            // di 登记表出口符号（只许从 /registry 出）。
+            "CoreServices", "resolvePlatformDriverName", "registerPlatformDriver", "createEnvSecretStore",
         ] as const;
         for (const bucket of featureBuckets) {
             const mod = (await import(`@novel-master/core/${bucket}`)) as Record<string, unknown>;
-            for (const sym of factorySymbols) {
-                assert.equal(mod[sym], undefined, `@novel-master/core/${bucket} 不应导出工厂符号 ${sym}（工厂只从 /factory 出）`);
+            for (const sym of assemblySymbols) {
+                assert.equal(mod[sym], undefined, `@novel-master/core/${bucket} 不应导出装配符号 ${sym}（登记表只从 /registry 出）`);
             }
         }
     });
 
-    it("exports createKkvService from @novel-master/core/factory", async () => {
-        assert.equal(typeof createKkvService, "function");
+    it("exports CoreServices from @novel-master/core/registry", async () => {
+        // 原来查 createKkvService 从 /factory 出；现在查登记表实例从 /registry 出（kkv 冒烟原样保留）。
+        assert.equal(typeof CoreServices.get, "function");
 
         const ctx = getNovelMasterTestContext();
         const kkv = freshCore(ctx.conn).get("kkv");
@@ -105,22 +109,19 @@ describe("T0 package exports (@novel-master/core entry)", () => {
         assert.equal(unwrap(await kkv.get("t0-smoke", "key")), "value");
     });
 
-    it("exports new public sub-entries", () => {
-        // 六组 Factory namespace 化后，create* 函数收敛为工厂对象上的方法。
-        assert.equal(typeof AgentServiceFactory, "object");
-        assert.equal(typeof AgentServiceFactory.createRegistry, "function");
-        assert.equal(typeof ChatServiceFactory, "object");
-        assert.equal(typeof ChatServiceFactory.createMessage, "function");
-        assert.equal(typeof CompactionFactory, "object");
-        assert.equal(typeof CompactionFactory.createConditionsStore, "function");
+    it("exports registry sub-entry members", () => {
+        // 原来查六组 Factory namespace 的方法面；现在查登记表出口契约面——引擎三成员
+        // （get/install/register）与 SKSP 平台启动三函数（拍板⑥：resolvePlatformDriverName /
+        // registerPlatformDriver / createEnvSecretStore 从 @novel-master/core/registry 转出）。
+        assert.equal(typeof CoreServices, "object");
+        assert.equal(typeof CoreServices.get, "function");
+        assert.equal(typeof CoreServices.install, "function");
+        assert.equal(typeof CoreServices.register, "function");
+        assert.equal(typeof resolvePlatformDriverName, "function");
+        assert.equal(typeof registerPlatformDriver, "function");
+        assert.equal(typeof createEnvSecretStore, "function");
         assert.equal(typeof PromptBuilder, "object");
         assert.equal(typeof PromptBuilder.assemble, "function");
-        assert.equal(typeof ProviderServiceFactory, "object");
-        assert.equal(typeof ProviderServiceFactory.create, "function");
-        assert.equal(typeof SessionFsServiceFactory.create, "function");
-        // VfsServiceFactory 随统一路径退役（变更点 11）：单树服务出口为
-        // DefaultVfsService / RevisionAwareVfsService，不再有按域分派的工厂。
-        assert.equal(typeof WorkplaceServiceFactory.create, "function");
     });
 
     it("session agent config 契约仍在（schema 锚源模块，类型形态随 model/chat）", () => {

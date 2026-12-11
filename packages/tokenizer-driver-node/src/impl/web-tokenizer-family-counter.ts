@@ -12,9 +12,9 @@
 
 import { Tokenizer } from "@agnai/web-tokenizers";
 import { type TokenCountReading, type TokenCounter, type TokenizerFamily } from "@novel-master/core/driver/nmtp";
-import { createPromptUsage } from "@novel-master/core/factory";
+import { CoreServices } from "@novel-master/core/registry";
 
-const promptUsage = createPromptUsage();
+const promptUsage = CoreServices.get("promptUsage");
 
 import { ApproximationCounter } from "./approximation-counter.js";
 import { WebTokenizerPrompt } from "./web-tokenizer-prompt.js";

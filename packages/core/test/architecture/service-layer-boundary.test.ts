@@ -330,12 +330,13 @@ const SERVICE_CALL_DEBT = new Map<string, string>([
     // - run-agent-turn 编排调 runner 与流登记表：实现宿主 DefaultAgentRunner /
     //   createAgentStreamRegistry 都是 manager/agent 管理器，工厂按 §5.4 只返回端口面
     //   （§四 4.1 端口化定案）——服务→管理器合法方向的端口形态，不是服务互调；
+    //   （AgentRunnerPort.run ×2 一键已随 di 拍板⑥ createRunner 壳删除清偿——runner
+    //   字段改直接构造/impl 形态，键不再是服务形态调用，清一项删一项，2026-12-12）
     // - default-prompt-usage 的 4 键（resolve/estimateSession/estimateText/
     //   cancelSessionCounts，复核轮确认是真实服务互调）随 PromptTokenUsage 本体
     //   归位管理器清偿（prompt-usage.service.ts → internal/domain/manager/
     //   tokenizer/prompt-usage.manager.ts，类改 PromptUsageManager）——服务→管理器
     //   合法方向，键随 decl 不再是服务形态而消失。
-    ["api/service/agent/impl/run-agent-turn.service.ts -> AgentRunnerPort.run ×2", "turn 编排调 runner：实现宿主 DefaultAgentRunner 是 manager/agent 管理器，工厂按 §5.4 只返回端口面——服务→管理器合法方向的端口形态"],
     ["api/service/agent/impl/run-agent-turn.service.ts -> AgentStreamRegistryPort.register ×2", "§四 4.1 端口化定案：流登记表类型面落 agent port（createStreamRegistry 返回端口），服务登记子会话流是操作登记表（裁决②核心内部持有），非服务互调"],
     ["api/service/agent/impl/run-agent-turn.service.ts -> AgentStreamRegistryPort.unregister ×2", "同上：子会话流反注册"],
 ]);

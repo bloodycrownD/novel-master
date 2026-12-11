@@ -1,157 +1,129 @@
 /**
- * 工厂返回接口守卫（docs/Iterations/service-rules spec §六 G-D、验收 A4）。
+ * 装配集合存储名单守卫（di 方案 §守卫对照表「factory-returns-interface.test.ts」行）。
  *
- * api/factory/** 的函数/方法返回类型标注命中「管理器/仓储实现类 denylist」即红；
- * 返回服务接口/端口/数据类型 → 绿（工厂只返回服务接口，管理器类不出现在返回类型上）。
+ * 原来查什么：api/factory/** 的函数/方法返回类型标注命中「管理器/仓储实现类 denylist」
+ * 即红（service-rules spec §六 G-D——工厂只返回服务接口，管理器类不许出现在工厂返回
+ * 类型上）。di 登记表落地后工厂层退役（api/factory 目录并存期冻结、Step 6 删除），行体
+ * 返回的是实例、类型由 CoreSet 约束，旧检查对象随工厂消失。
+ * 现在查什么：守卫改盯 CoreSet 本身——CoreEntries 与 CoreRows 各成员的类型标注（含
+ * chatBundle 这类嵌套成员）命中「存储类名单（9 个）」即红。这是对照表指定的替换牙口，
+ * 强度不减：装配集合交付的只许服务端口/门面/数据类型，九个核心内部存储类型一个不许上表。
  *
- * denylist 按 §5.4 表生成：11 个显式类名 + `*Manager` 后缀通配（单条 *Manager 快查
- * 正则测不住 majority 改型对象，显式名兜住非 Manager 后缀的实现类）；
- * `DefaultProviderService` / `DefaultWorkplaceService` 等服务门面不入 denylist
- * （门面是应用侧交付物，§5.2 / 裁决 Q15）。
+ * denylist 9 名（spec §六 G-E 行逐名，与 store-not-exposed.test.ts 的 STORE_DENYLIST
+ * 同源双守卫）：SearchConfigStore / McpConfigStore / CompactionConditionsStore /
+ * AgentAbortRegistry / AgentStreamRegistry / AbortRegistry / TokenizerFamilyRegistry /
+ * ChatAnnotateDraftStore / SessionKkvService。按完整标识符精确比对——`AgentStreamRegistryPort`
+ * 这类 Port 后缀端口面与名单名是两回事，不命中。
  *
- * 收集器先抹字符串字面量再剥注释（等长保换行、行号不漂），然后扫「`): 返回类型`」
- * 标注——多行签名、接口方法签名、箭头函数、`Promise<X>` 泛型容器内的标识符都覆盖；
- * 参数位置的类型标注（如平台驱动端口 `SecretStore`）不在返回位置，天然不扫。
- * 夹具用例往临时目录写同一形态的树跑同一套收集器证明守卫有牙
- * （api-factory-layout / service-layer-boundary 同款做法——不往真实 api/factory
- * 写临时文件，避免并行开发互踩真实目录）。
+ * 收集器先剥注释（等长空格替换保行号），再逐成员行抽类型标注里的标识符比名单；
+ * 覆盖断言钉住解析出的成员数（真实文件改名/清空时红，不会静默空扫）。夹具用例以
+ * 内容注入跑同一收集器证明守卫有牙。
  */
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 
-const FACTORY_ROOT = resolve(import.meta.dirname, "../../src/api/factory");
+const CORE_SET_PORT_PATH = join(import.meta.dirname, "../../src/api/registry/core-set.port.ts");
 
-/** §5.4 表显式类名（非 Manager 后缀的实现类/存储类兜底）。 */
-const EXPLICIT_DENYLIST = new Set([
-    "DefaultAgentRunner",
-    "FileAgentDefinitionRepository",
-    "AgentAbortRegistry",
-    "AgentStreamRegistry",
-    "DefaultMessageCheckpointService",
-    "DefaultMessageRollbackService",
-    "DefaultModelRetryPolicyService",
-    "SearchConfigStore",
-    "CompactionConditionsStore",
-    "SkillsManager",
-    "WorkplaceManager",
-]);
+/** 存储类名单 9 名（spec §六 G-E 行逐名；与 store-not-exposed.test.ts 的 STORE_DENYLIST 同源）。 */
+const STORE_DENYLIST = new Set(["SearchConfigStore", "McpConfigStore", "CompactionConditionsStore", "AgentAbortRegistry", "AgentStreamRegistry", "AbortRegistry", "TokenizerFamilyRegistry", "ChatAnnotateDraftStore", "SessionKkvService"]);
 
-interface ReturnTypeHit {
-    file: string;
-    line: number;
-    typeName: string;
-}
+interface MemberHit { member: string; typeName: string; line: number }
 
-const blankOut = (s: string): string => s.replace(/[^\n]/g, " ");
-
-function stripStrings(src: string): string {
-    return src
-        .replace(/`(?:[^`\\]|\\[\s\S])*`/g, blankOut)
-        .replace(/"(?:[^"\\\n]|\\[\s\S])*"/g, blankOut)
-        .replace(/'(?:[^'\\\n]|\\[\s\S])*'/g, blankOut);
-}
-
+/** 剥块注释与行注释（等长空格替换保行号）；扫描目标里字符串不含注释记号，够用。 */
 function stripComments(src: string): string {
-    let out = "";
+    const out: string[] = [];
     let i = 0;
     while (i < src.length) {
-        if (src[i] === "/" && src[i + 1] === "*") {
-            const stop = src.indexOf("*/", i + 2) === -1 ? src.length : src.indexOf("*/", i + 2) + 2;
-            for (let j = i; j < stop; j++) out += src[j] === "\n" ? "\n" : " ";
+        const two = src.slice(i, i + 2);
+        if (two === "/*") {
+            const end = src.indexOf("*/", i + 2);
+            const stop = end === -1 ? src.length : end + 2;
+            out.push(" ".repeat(stop - i));
             i = stop;
-            continue;
-        }
-        if (src[i] === "/" && src[i + 1] === "/") {
-            const stop = src.indexOf("\n", i) === -1 ? src.length : src.indexOf("\n", i);
-            for (let j = i; j < stop; j++) out += " ";
+        } else if (two === "//") {
+            const end = src.indexOf("\n", i);
+            const stop = end === -1 ? src.length : end;
+            out.push(" ".repeat(stop - i));
             i = stop;
-            continue;
+        } else {
+            out.push(src[i]);
+            i += 1;
         }
-        out += src[i++];
     }
-    return out;
+    return out.join("");
 }
 
-function walkTsFiles(dir: string): string[] {
-    const out: string[] = [];
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-        const p = join(dir, e.name);
-        if (e.isDirectory()) out.push(...walkTsFiles(p));
-        else if (e.isFile() && e.name.endsWith(".ts")) out.push(p);
-    }
-    return out.sort();
-}
-
-/** 「): 返回类型」标注：类型表达式截到函数体 `{`、签名 `;` 或箭头 `=>`。 */
-const RETURN_TYPE_RE = /\)\s*:\s*([^;{=]+?)(?=\s*(?:\{|;|=>))/g;
-
-/** denylist 判定：显式名单直查 + `*Manager` 后缀通配。 */
-const isDenied = (typeName: string): boolean => EXPLICIT_DENYLIST.has(typeName) || typeName.endsWith("Manager");
-
-/** G-D 的收集器：全 factory 树扫返回类型标注，报 denylist 命中。 */
-function collectDenylistHits(factoryDir: string): ReturnTypeHit[] {
-    const hits: ReturnTypeHit[] = [];
-    for (const path of walkTsFiles(factoryDir)) {
-        const source = stripComments(stripStrings(readFileSync(path, "utf8")));
-        for (const m of source.matchAll(RETURN_TYPE_RE)) {
-            const line = source.slice(0, m.index).split("\n").length;
-            for (const token of m[1].match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? []) {
-                if (isDenied(token)) hits.push({ file: path, line, typeName: token });
+/** 接口块截取：`export interface <名> {` 起花括号配平到收口 `}`。 */
+function interfaceBlock(stripped: string, ifaceName: string): { body: string; bodyStartLine: number } {
+    const head = stripped.indexOf(`export interface ${ifaceName} {`);
+    assert.ok(head !== -1, `core-set.port.ts 必须声明 export interface ${ifaceName}（文件被改名/结构重组时本守卫红，不会静默空扫）`);
+    const open = stripped.indexOf("{", head);
+    let depth = 0;
+    let end = stripped.length;
+    for (let i = open; i < stripped.length; i += 1) {
+        if (stripped[i] === "{") depth += 1;
+        else if (stripped[i] === "}") {
+            depth -= 1;
+            if (depth === 0) {
+                end = i;
+                break;
             }
         }
     }
-    return hits;
+    return { body: stripped.slice(open + 1, end), bodyStartLine: stripped.slice(0, open).split("\n").length };
 }
 
-describe("G-D 工厂返回接口守卫", () => {
-    it("api/factory/** 的返回类型标识符全部避开管理器/仓储实现类 denylist（§5.4 表 + *Manager 后缀）", () => {
-        const hits = collectDenylistHits(FACTORY_ROOT);
+/** 收集器：CoreEntries 与 CoreRows 各成员行的类型标注标识符比名单，命中即违规（嵌套成员同口径——chatBundle 内层字段也是装配集合的交付面）。 */
+function coreSetDenylistHits(content: string): { hits: MemberHit[]; memberCount: number } {
+    const stripped = stripComments(content);
+    const hits: MemberHit[] = [];
+    let memberCount = 0;
+    for (const ifaceName of ["CoreEntries", "CoreRows"]) {
+        const { body, bodyStartLine } = interfaceBlock(stripped, ifaceName);
+        for (const [index, line] of body.split("\n").entries()) {
+            const m = /^\s*readonly\s+([A-Za-z_]\w*)\??\s*:\s*(.+?)\s*;?\s*$/.exec(line);
+            if (m == null) continue;
+            memberCount += 1;
+            for (const token of m[2].match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? []) {
+                if (STORE_DENYLIST.has(token)) hits.push({ member: m[1], typeName: token, line: bodyStartLine + index });
+            }
+        }
+    }
+    return { hits, memberCount };
+}
+
+describe("CoreSet 存储名单守卫（di 对照表：工厂返回接口守卫的替换牙口）", () => {
+    it("CoreEntries/CoreRows 各成员类型零存储名单命中", () => {
+        const { hits, memberCount } = coreSetDenylistHits(readFileSync(CORE_SET_PORT_PATH, "utf8"));
+        assert.ok(memberCount >= 35, `CoreEntries/CoreRows 至少应解析出 35 个成员（实际 ${memberCount}）——解析器失效时红，不会静默放行`);
         assert.deepEqual(
             hits,
             [],
-            `api/factory 出现返回管理器/实现类的工厂成员：\n${hits.map((h) => `${h.file}:${h.line} -> ${h.typeName}`).join("\n")}\n——返回标注改服务端口/接口（§5.4），管理器类不出现在工厂返回类型上`,
+            `装配集合成员类型命中存储类名单——存储收回核心内部后 CoreSet 只许服务端口/门面/数据类型：\n${hits.map((h) => `core-set.port.ts:${h.line} 成员 ${h.member} -> ${h.typeName}`).join("\n")}\n——成员类型改服务端口或按 G-E 名单改名（SessionKkvService 归位 repo port 的成员随行表「内部会话键值服务」另立类型）`,
         );
     });
 
-    it("守卫有牙（夹具）：显式名单与 *Manager 后缀的返回类型被报出，服务接口/门面/Promise 容器放行", () => {
-        const root = mkdtempSync(join(tmpdir(), "nm-factory-returns-"));
-        try {
-            const factory = join(root, "factory");
-            mkdirSync(factory, { recursive: true });
-            writeFileSync(
-                join(factory, "red.fixture.ts"),
-                [
-                    "export const RedFactory = {",
-                    "    createX(): DefaultAgentRunner { return null as never; },",
-                    "    createY(): SessionStreamUnitManager { return null as never; },",
-                    "    createZ(deps: Deps): SearchConfigStore { return null as never; },",
-                    "    createW(): Promise<WorkplaceManager> { return null as never; },",
-                    "};",
-                ].join("\n"),
-            );
-            writeFileSync(
-                join(factory, "green.fixture.ts"),
-                [
-                    "export const GreenFactory = {",
-                    "    createA(): AgentRunnerPort { return null as never; },",
-                    "    createB(): DefaultProviderService { return null as never; },",
-                    "    createC(deps: Deps): Promise<ChatServiceBundle> { return null as never; },",
-                    "};",
-                ].join("\n"),
-            );
-            const hits = collectDenylistHits(factory);
-            assert.deepEqual(
-                hits.map((h) => h.typeName).sort(),
-                ["DefaultAgentRunner", "SearchConfigStore", "SessionStreamUnitManager", "WorkplaceManager"],
-                "显式名单、*Manager 后缀、多行签名与 Promise 容器内的管理器类型都必须被报出",
-            );
-            const greenHit = hits.filter((h) => h.file.endsWith("green.fixture.ts"));
-            assert.deepEqual(greenHit, [], "服务接口、服务门面与数据类型放行");
-        } finally {
-            rmSync(root, { recursive: true, force: true });
-        }
+    it("守卫有牙（夹具）：成员标注命中名单红，Port 后缀端口与数据类型放行", () => {
+        const hits = coreSetDenylistHits(
+            [
+                "export interface CoreEntries {",
+                "    readonly skspDb: SecretStore;",
+                "    readonly agentTurnExtras?: { readonly streamRegistry: AgentStreamRegistryPort };",
+                "}",
+                "export interface CoreRows {",
+                "    readonly kkv: KkvService;",
+                "    readonly searchConfig: SearchConfigStore;",
+                "    readonly agentStreamRegistry: AgentStreamRegistry;",
+                "    readonly mcp: McpRuntimeSeams;",
+                "}",
+            ].join("\n"),
+        ).hits;
+        assert.deepEqual(
+            hits.map((h) => `${h.member}->${h.typeName}`).sort(),
+            ["agentStreamRegistry->AgentStreamRegistry", "searchConfig->SearchConfigStore"],
+            "成员标注命中存储名单（显式名与名单名整字）必须红；SecretStore 平台端口、Port 后缀端口面与数据类型放行",
+        );
     });
 });

@@ -28,9 +28,9 @@
 
 import { ChunkCount, OpenAiStyleMessageCount } from "@novel-master/core/common";
 import { TokenizerFamilyResolver, type TokenCountReading, type TokenCounter } from "@novel-master/core/driver/nmtp";
-import { createPromptUsage } from "@novel-master/core/factory";
+import { CoreServices } from "@novel-master/core/registry";
 
-const promptUsage = createPromptUsage();
+const promptUsage = CoreServices.get("promptUsage");
 
 import type { TokenCounterFactoryDeps } from "@novel-master/core/driver/nmtp";
 import type { Tiktoken } from "tiktoken";
