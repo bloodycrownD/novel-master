@@ -6,7 +6,7 @@
  * `@novel-master/core/common` 直接导出（ChunkCount / OpenAiStyleMessageCount /
  * IncrementalTokenCounter / SlidingTokenRate），不再占端口成员。
  * 计数契约与驱动注册走 `@novel-master/core/driver/nmtp`；数据契约走
- * `@novel-master/core/model/tokenizer`。实例经 `@novel-master/core/factory`
+ * `@novel-master/core/model/tokenizer`。实例经 `@novel-master/core/registry`
  * （createPromptUsage）装配。
  *
  * @module api/service/tokenizer/port/prompt-usage

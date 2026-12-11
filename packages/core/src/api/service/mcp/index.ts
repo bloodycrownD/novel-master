@@ -4,7 +4,7 @@
  * H1 §4-60~62 段，service-rules §二 R13）。McpServerConfigOps / McpSecretRefs /
  * McpServerRename 已收回核心，应用经 DefaultMcpConfigService 实例转调
  * （超时常量同源、密文格式不变）；配置存储端口类型收进核心内部（G-E①），
- * 两端经组合工厂 `createMcpRuntime`（`@novel-master/core/factory`）取实例。
+ * 两端经登记表 `mcp` 行（`@novel-master/core/registry`）取实例。
  * 数据契约走 `@novel-master/core/model/mcp`。
  *
  * @module api/service/mcp

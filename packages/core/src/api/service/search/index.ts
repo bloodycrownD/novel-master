@@ -3,7 +3,7 @@
  * 配置服务（layer-exports-plan §3.1 根出口表 H1 §4-08；service-rules §4.1 起
  * 配置读写经 SearchConfigService，SearchConfigStore 不再出厂）。
  * SearchEngine / CurlImport 本体经 SearchParts 单例逐字转调，不再从出口转出。
- * 数据契约走 `@novel-master/core/model/search`；装配走 `@novel-master/core/factory`。
+ * 数据契约走 `@novel-master/core/model/search`；实例是登记表行，走 `@novel-master/core/registry`。
  *
  * @module api/service/search
  */

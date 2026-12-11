@@ -2,7 +2,7 @@
  * VFS 域数据契约出口（`@novel-master/core/model/vfs`）：列表项 / 文件历史
  * 形态、统一路径族与角色卡导入上限（layer-exports-plan §3.2 vfs 行 mdl 段）。
  * 服务端口与 entry 零件走 `@novel-master/core/service/vfs`；runtime 装配走
- * `@novel-master/core/factory`。
+ * `@novel-master/core/registry`。
  *
  * @module api/model/vfs
  */

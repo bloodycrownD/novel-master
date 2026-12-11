@@ -1,7 +1,7 @@
 /**
  * SKSP（Secret Key Storage Protocol，`@novel-master/core/driver/sksp`）：
  * 异步密钥存储端口、驱动注册与组合实现契约（layer-exports-plan §3.2 sksp 行
- * drv 段）。组合工厂 SkspFactory 走 `@novel-master/core/factory`。
+ * drv 段）。密钥库实例是登记表行，经 `@novel-master/core/registry` 取。
  *
  * **读取优先级：** env 命中 > DB > null（env 未设置、空字符串或仅空白视为未命中）。
  * **写入不对称：** `set`/`delete` 仅作用于 DB；env 为只读覆盖层。

@@ -1,7 +1,7 @@
 /**
  * 持久状态服务出口（`@novel-master/core/service/persistent-state`）：
  * 对 KKV 的稳定封装端口（非 UI 模块直连 KKV）。装配走
- * `@novel-master/core/factory`（PersistentStateFactory）。
+ * `@novel-master/core/registry`（`persistentState` 行）。
  *
  * service-rules §4.1 转真：服务接口真源是本目录
  * `port/persistent-state.port.ts` 的 {@link PersistentStateService}

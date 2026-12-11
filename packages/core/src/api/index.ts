@@ -5,7 +5,7 @@
  * LlmProtocolBootstrap，后两件系漏网符号归位自 `driver/llm-protocol` 收回）。
  *
  * 服务端口与业务零件走 `@novel-master/core/service/*`；数据契约走
- * `@novel-master/core/model/*`；装配工厂走 `@novel-master/core/factory`；
+ * `@novel-master/core/model/*`；装配走 `@novel-master/core/registry`；
  * 驱动契约走 `@novel-master/core/driver/*`；横向工具与错误通道走
  * `@novel-master/core/common`。子路径全表见 package.json 的 exports。
  */

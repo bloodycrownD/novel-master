@@ -6,7 +6,7 @@
  * internal/domain/component/vfs（EntryNameValidator / VfsErrorForUser 经
  * VfsParts 扩员暴露，VfsZipPath / VfsZipArchive 为 R3 编排内部使用不再暴露）。
  * 数据契约走 `@novel-master/core/model/vfs`；runtime 装配（树服务 / 管理器 /
- * 仓储 / IO 实例 / 文件历史）走 `@novel-master/core/factory`。
+ * 仓储 / IO 实例 / 文件历史）是登记表行，走 `@novel-master/core/registry`。
  *
  * @module api/service/vfs
  */

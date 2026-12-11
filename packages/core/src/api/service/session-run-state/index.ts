@@ -3,7 +3,7 @@
  * 结算入参类型与持久层服务端口。行模型与 token 源类型走
  * `@novel-master/core/model/session-run-state`（结算入参的数据类型真源已随
  * service-rules 收口上移 `api/model`，本出口保留同名转出）；装配走
- * `@novel-master/core/factory`。
+ * `@novel-master/core/registry`。
  *
  * @module api/service/session-run-state
  */

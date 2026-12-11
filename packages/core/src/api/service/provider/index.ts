@@ -5,7 +5,7 @@
  * assertSavedModelUuid 端口方法转调（token counter 模式解析在
  * TokenCounterMode.resolveForModel，tokenizer 域直调），不再从本出口转出。数据契约走
  * `@novel-master/core/model/provider`；装配与 bundle 类型走
- * `@novel-master/core/factory`。
+ * `@novel-master/core/registry`（`providerBundle` 行）。
  *
  * @module api/service/provider
  */
