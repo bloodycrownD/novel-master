@@ -69,3 +69,13 @@ hygiene|DefaultVfsPartsService.formatErrorForUser :: 同族端口成员（§一�
 hygiene|DefaultWorkplaceOpsService.refreshRuleSnapshot :: workplace 规则操作服务端口成员（§4-100 H1，上轮同型条目 WorkplaceOpsService.refreshRuleSnapshot 随改类换键重记）：逐字转调 RuleSnapshot.refresh；desktop workplace IPC 与 mobile vfs 仓储在调。
 hygiene|AgentRegistryManager.assessStoredConfig :: §一表 2 存储配置有效性判定（双形态甄别本体在 AgentDefinitionWire）：desktop agent-registry IPC 与 mobile agents 仓储/hook 经 runtime 接缝消费；方法体一行转调是端口实现形态。
 hygiene|AgentRegistryManager.validatePromptLayout :: §一表 18 布局校验（本体在 AgentPromptLayoutValidate）：desktop agent-registry IPC、mobile agents 仓储与 desktop editor-state 测试经 runtime 接缝消费；表单保存路径与 decode 规则同源是本成员存在的语义。
+
+# ── 2026-12-12 di-registry 迭代追加：核心包登记表（api/registry/core-rows.ts）零依赖行 ──
+# 登记行是行表的本职形态而非转手 wrapper：行体 () => new DefaultPromptUsageService() 是 RegistryRow
+# 单行签名（0 参构造行，引擎按 row(accessor) 调用），createPromptUsage 工厂已按 spec di §行表删除；
+# 消费者全走引擎按名分发（desktop create-desktop-runtime.ts:117 组装根、mobile registry.ts:194
+# promptUsageRepo 代理行 CoreServices.get('promptUsage')），不可内联不可删。DefaultPromptUsageService
+# 零参构造，行体无依赖可组装（全行表唯一零参行，其余行因带 get 组装不命中形态桶）。
+# PASS_THROUGH 形态判定先于 keep 指令求值（hygiene.ts 形态桶不受指令豁免）；nm-style 自身 exported
+# 面 PASS_THROUGH 不阻断，按比较器口径记账（同 SkspFactory.resolvePlatformDriverName 先例）。
+hygiene|coreRows.promptUsage :: 核心包登记表零依赖行（spec di §行表 96 行）：RegistryRow 单行签名（引擎按 row(accessor) 调用），工厂已删、登记行不可内联不可删；消费走引擎按名分发（desktop 组装根与 mobile 代理行两处在调），服务零参构造、行体无依赖可组装——形态判定先于 keep 指令，按比较器口径记账。

@@ -13,10 +13,11 @@ const coreSrcRoot = path.resolve(monorepoRoot, 'packages/core/src');
 /** Metro resolves `@novel-master/core` to dist; stale dist misses new domain modules. */
 const coreDistSmokeFiles = [
   'api/index.js',
-  // core 出口按层重整（layer-exports）：chat 域出口住 service/chat/index.js，
-  // provider 装配面住 factory/index.js（ProviderServiceBundle 随工厂转出）。
+  // core 出口按层重整（layer-exports）：chat 域出口住 service/chat/index.js；
+  // di 登记表轮起核心装配面住 registry/index.js（@novel-master/core/registry，
+  // 原 api/factory 随工厂目录退役——同 apps/desktop/test/smoke.test.js 口径）。
   'api/service/chat/index.js',
-  'api/factory/index.js',
+  'api/registry/index.js',
   'internal/domain/model/compaction-conditions/compaction-conditions.schema.js',
   'api/model/workplace/default-dir-rule.js',
   'internal/domain/component/tokenizer/resolve-context-window.js',
@@ -30,8 +31,6 @@ const coreDistSmokeFiles = [
   // exp/unistyles：基线的清单条目 registry.manager.js 已随 ui-tuning 重命名（registry →
   // family-registry），冒烟基线里没有这个文件、bundle 冒烟起不来；按现名对齐。
   'internal/domain/manager/tokenizer/family-registry.manager.js',
-  // factory-home：compaction 装配工厂出 bootstrap 进 api/factory。
-  'api/factory/compaction-conditions/compaction-factory.js',
 ];
 for (const rel of coreDistSmokeFiles) {
   const abs = path.join(coreDistRoot, rel);

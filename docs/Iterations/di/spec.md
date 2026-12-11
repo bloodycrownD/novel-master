@@ -88,7 +88,7 @@ export type {CoreSet};
 | `messageRollback` | `MessageRollbackService` | `MessageCheckpointFactory.createRollback` |
 | `sessionFs` | `SessionFsService` | `SessionFsServiceFactory.create` |
 | `sessionRunState` | `SessionRunStateService` | `createSessionRunStateService` |
-| `vfs` | `VfsService` | `VfsRuntimeFactory.createTreeService` |
+| `vfs` | `() => VfsService` | `VfsRuntimeFactory.createTreeService`（现状每次现造，行缓存的是「造的函数」——改写注记「免得有人把 vfs 行做成缓存实例」的落点，与 `vfsIo` 同口径） |
 | `vfsIo` | `() => VfsIoService` | `VfsRuntimeFactory.createIoService`（现状每次现造，行缓存的是「造的函数」；可选形参 `sessionKkv` 删除，两端现状都不传，体内固定内联 `createSessionKkvService(conn)`。工厂头注释「mobile 传 runtime 已构好的实例」是过时文案，不要被带偏） |
 | `fileHistory` | `VfsFileHistoryBound` | `VfsRuntimeFactory.createFileHistory` |
 | `skills` | `SkillService` | `SkillsServiceFactory.create` |
@@ -251,6 +251,7 @@ apps/mobile/src/lib/service/registry.ts   只留行表与三个成员
 | `chatBundle` 及其四个服务 | 一代一套 | 一代一套（包行） | 不变 |
 | `agentTurn` | 桌面注入 `secretStore` + `streamRegistry`，手机都不注入 | 由 `agentTurnExtras` 条目决定，两端各自不变 | 不变 |
 | `vfsIo` | 每次现造 | 行返回函数，仍每次现造 | 不变 |
+| `vfs` | 每次现造 | 行返回函数，仍每次现造 | 不变 |
 | `workplace` | 每次按根路径现造 | 行返回函数，仍现造 | 不变 |
 | `promptOrchestration` | 桌面挂一次，手机不挂 | 桌面取行挂一次；手机不取，不挂 | 不变 |
 

@@ -67,11 +67,11 @@ export async function openNovelMasterTestConnection(options?: { wrapConn?: (raw:
     // fixture 化；ctx 五方法形态的收敛不在路径层 Step 内。
     // 阶段二：内层单树服务直接产出管理器（DefaultVfsService 门面只保留 8 个应用
     // 方法，不再满足 RevisionAware 包装要求的完整 VfsService）。
-    // vfs 取本代行实例（di 前闭包捕获本 ctx 的 conn）：CoreServices 是模块级单例，
-    // 后开的测试连接（如多库隔离用例）freshCore 重装会把「调用时 core.get」劫持到
-    // 别的连接上，闭包必须指回本代取到的实例。
-    const generationVfs = core.get("vfs");
-    const singleTreeVfs = (): VfsService => generationVfs;
+    // vfs 取本代行函数（vfs 是函数行，行体闭包已绑本代 conn；di 前闭包捕获本 ctx 的
+    // conn）：CoreServices 是模块级单例，后开的测试连接（如多库隔离用例）freshCore
+    // 重装会把「调用时 core.get」劫持到别的连接上，闭包必须指回本代取到的函数。
+    const generationVfsAt = core.get("vfs");
+    const singleTreeVfs = (): VfsService => generationVfsAt();
     // 阶段二：sessions / messages 与生产同款走 run 时段读口（chatBundle 产出，
     // SessionRuntimeService / MessageRuntimeService 端口切片）——run-compaction /
     // SessionSubsession 等用例要打切片上的独有方法（createSubSession、

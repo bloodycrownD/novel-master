@@ -100,7 +100,8 @@ export interface CoreRows {
     readonly messageRollback: MessageRollbackService;
     readonly sessionFs: SessionFsService;
     readonly sessionRunState: SessionRunStateService;
-    readonly vfs: VfsService;
+    /** 现状每次现造：行缓存的是「造的函数」，两次调用返回不同实例（同 vfsIo 口径）。 */
+    readonly vfs: () => VfsService;
     /** 现状每次现造：行缓存的是「造的函数」，两次调用返回不同实例。 */
     readonly vfsIo: () => VfsIoService;
     /** 文件历史绑定面：conn 由行体绑定，方法即 FileHistory 同一函数。 */

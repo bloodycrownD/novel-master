@@ -135,8 +135,9 @@ export const MobileRuntimeFactory = {
             sessionFs: CoreServices.get('sessionFs'),
             messageCheckpoint: CoreServices.get('messageCheckpoint'),
             // 单树服务（统一路径模型）：revision 装饰层带版本链（写路径发号、删除
-            // 发墓碑），与 desktop runtime 同款装配。
-            vfs: () => CoreServices.get('vfs'),
+            // 发墓碑），与 desktop runtime 同款装配。vfs 是登记函数行，取到的是「造的
+            // 函数」本体，每次调用现造（原箭头函数每次现造的语义不变）。
+            vfs: CoreServices.get('vfs'),
             vfsIo: CoreServices.get('vfsIo'),
             workplace,
             skills: () => CoreServices.get('skills'),

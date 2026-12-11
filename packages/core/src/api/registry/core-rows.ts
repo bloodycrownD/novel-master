@@ -374,9 +374,10 @@ export const coreRows: { readonly [K in keyof CoreRows]: RegistryRow<CoreSet, K>
     // 来自 AgentServiceFactory.createTurnService（api/factory/agent/agent-service-factory.ts）：
     // 依赖按 AgentTurnDeps 逐键组装、映射同手机端 AGENT_TURN_SLICE_ENTRIES（改写清单④）——
     // compactionConditionEvaluator ← get('compactionConditions')（键名与行名不同）；mcp ← get('mcp')
-    // （完整接缝，结构满足 {connectionManager} 窄切片）；vfs 是函数行、行体给 () => get('vfs')（等于桌面现状
-    // sessionVfs）；skills 是懒提供者 () => get('skills')；secretStore / streamRegistry 两个可选成员只在装了
-    // agentTurnExtras 条目时注入（桌面装、手机不装，两端各自不变）。
+    // （完整接缝，结构满足 {connectionManager} 窄切片）；vfs ← get('vfs')（vfs 是函数行，行体造的
+    // 函数即桌面现状 sessionVfs）；skills 是懒提供者 () => get('skills')；secretStore /
+    // streamRegistry / searchConfig 三个可选成员只在装了 agentTurnExtras 条目时注入（桌面装、
+    // 手机不装，两端各自不变；searchConfig 按 AgentTurnDeps 契约从 get('searchConfig') 行间取）。
     agentTurn: (get) => {
         const extras = optionalEntry(get, "agentTurnExtras");
         return createTurnService({
@@ -388,11 +389,11 @@ export const coreRows: { readonly [K in keyof CoreRows]: RegistryRow<CoreSet, K>
             modelRequests: get("modelRequests"),
             eventBus: get("eventBus"),
             compactionConditionEvaluator: get("compactionConditions"),
-            vfs: () => get("vfs"),
+            vfs: get("vfs"),
             skills: () => get("skills"),
             preferences: get("preferences"),
             mcp: get("mcp"),
-            ...(extras == null ? {} : { secretStore: extras.secretStore, streamRegistry: extras.streamRegistry }),
+            ...(extras == null ? {} : { secretStore: extras.secretStore, streamRegistry: extras.streamRegistry, searchConfig: get("searchConfig") }),
         });
     },
 
@@ -525,10 +526,12 @@ export const coreRows: { readonly [K in keyof CoreRows]: RegistryRow<CoreSet, K>
     // nm-style: keep-public — 手机组装根 get('sessionRunState') 注入 run 状态持久层（app-entry.ts），测试经 freshCore().get('sessionRunState')；行间取按字符串键，按名计数不可见。
     sessionRunState: (get) => new SessionRunStateServiceImpl(new SqliteSessionRunStateRepository(get("conn"))),
 
-    // 来自 VfsRuntimeFactory.createTreeService（api/factory/vfs/vfs-runtime-factory.ts）
+    // 来自 VfsRuntimeFactory.createTreeService（api/factory/vfs/vfs-runtime-factory.ts）：
+    // 现状每次现造，行缓存的是「造的函数」（§7 缓存语义表同 vfsIo 口径；spec 改写注记
+    // 「免得有人把 vfs 行做成缓存实例」的落点）。
     vfs: (get) => {
         const conn = get("conn");
-        return new RevisionAwareVfsService(conn, new VfsManager(new SqliteVfsEntryRepository(conn)));
+        return () => new RevisionAwareVfsService(conn, new VfsManager(new SqliteVfsEntryRepository(conn)));
     },
 
     // 来自 VfsRuntimeFactory.createIoService（api/factory/vfs/vfs-runtime-factory.ts）：
@@ -599,7 +602,7 @@ export const coreRows: { readonly [K in keyof CoreRows]: RegistryRow<CoreSet, K>
         const sessionKkv = get("sessionKkv");
         const savedModels = new SqliteSavedModelRepository(conn);
         // nm-style: keep-public — promptOrchestration 行体局部读口：skillsAt 与 SessionPromptInputManager 的 vfs 装配位消费（行体内两处），按名计数归因不到行体局部（工具 prod 0c/0r）。
-        const treeVfsAt = () => get("vfs");
+        const treeVfsAt = get("vfs");
         // 技能读口（skillAttach hydrate / effectiveSkills 预算；SkillsServiceFactory
         // 同款内联构造，preview 需要 SkillsManager 本体而非门面）。
         // nm-style: keep-public — promptOrchestration 行体局部读口：SessionPromptInputManager / PromptPreviewManager 的 skills 装配位消费（行体内两处），按名计数归因不到行体局部（工具 prod 0c/0r）。

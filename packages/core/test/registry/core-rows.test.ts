@@ -4,7 +4,7 @@
  * - T-R6：逐行构造不抛（遍历 rowNames，在装好条目与种子的测试库上）；
  *   桌面代与手机代各验一遍，两代都按两端组装根的生产形态把全部条目键装齐
  *   （桌面代多装 agentTurnExtras，手机代多装 sessionFsOptions）；缺键即「未登记」红；
- * - T-R7：同一代内两次 get 同一行返回同一对象；vfsIo、workplaceAt 两次调用
+ * - T-R7：同一代内两次 get 同一行返回同一对象；vfs、vfsIo、workplaceAt 两次调用
  *   返回不同实例（保持现状语义）。
  *
  * 测试直构 `new LazyRegistry<CoreSet>(coreRows)`（与 core-services.ts 同一构造），
@@ -176,6 +176,9 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             assert.equal(registry.get(key), registry.get(key), `行 ${name} 同代两次 get 应返回同一对象`);
         }
         // 函数行保持现状语义：行本身缓存（同一函数），调用产物每次现造。
+        const v1 = registry.get("vfs")();
+        const v2 = registry.get("vfs")();
+        assert.notEqual(v1, v2);
         const io1 = registry.get("vfsIo")();
         const io2 = registry.get("vfsIo")();
         assert.notEqual(io1, io2);

@@ -90,9 +90,9 @@ export const DesktopRuntimeFactory = {
         };
 
         // 统一路径模型唯一树服务：RevisionAware 包 Default（生产同款装配，镜像 mobile
-        // 的单 vfs() 形态）。原装配点箭头函数每次现造；改道后 vfs 是登记行，行缓存使
-        // 同代共享一个实例，契约函数形态 () => CoreServices.get('vfs') 保持。
-        const sessionVfs = () => CoreServices.get("vfs");
+        // 的单 vfs() 形态）。vfs 是登记函数行，行缓存「造的函数」、每次调用现造（原装配点
+        // 箭头函数每次现造的语义不变），契约函数形态 () => CoreServices.get('vfs') 保持。
+        const sessionVfs = CoreServices.get("vfs");
         // R9 链接路由管理器装配期挂载（模块级单例的依赖只能装配期注入——同
         // PromptService.mountOrchestration 惯例）：探测通道绑定本进程会话树。
         ChatParts.mountLinkRouting({ sessionVfs });
