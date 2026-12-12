@@ -56,15 +56,16 @@ export interface ModelPickerRows {
 
 /**
  * R19/§5.3 编排管理器（服务逐方法转调）：依赖构造参数改取值属性（对象装配拍板②）
- * ——providers 管理器与 saved-model 仓储按当代条目现造（均无内存状态，与原
- * providerBundle 行的每代装配一致）；state 带 sessionKkv（setCurrentModelId 的
+ * ——providers 管理器按当代条目现造，saved-model 仓储经事务入口 repos 行取件（均无
+ * 内存状态，与原 providerBundle 行的每代装配一致）；state 带 sessionKkv（setCurrentModelId 的
  * invalidatesPromptTokens 副作用依赖会话 KKV），装配式与 PersistentStateFactory 同款。
  */
 export class ProviderModelManager {
+    private get repos() { return CoreInternal.get("repos"); }
     private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
-    private get providers(): ProviderManager { return new ProviderManager(); }
-    private get savedModels() { return new SqliteSavedModelRepository(CoreInternal.get("conn")); }
-    private get state(): PersistentState { return new DefaultPersistentState(CoreInternal.get("kkv"), this.sessionKkv); }
+    private get providers(): ProviderManager { return CoreInternal.get("providerManager"); }
+    /** 默认模型指针状态（带 kkv / sessionKkv 依赖现造的仓储实现，每次现造照旧在方法里 new——DefaultPersistentState 是 repo 仓储类，带数据参数不进行表）。 */
+    private state(): PersistentState { return new DefaultPersistentState(CoreInternal.get("kkv"), this.sessionKkv); }
 
     async modelPickerRows(params: { currentId?: string; selectedId?: string }): Promise<Result<ModelPickerRows, AppError>> {
         const listed = await this.providers.list();
@@ -75,7 +76,7 @@ export class ProviderModelManager {
         // workspace / session 两 scope 共用）；管理全量走 savedList，不在本成员。
         const allModels: Array<{ id: string; providerId: string; modelName: string; vendorModelId: string }> = [];
         for (const provider of providers) {
-            const saved = await this.savedModels.listByProvider(provider.id);
+            const saved = await this.repos.get(SqliteSavedModelRepository).listByProvider(provider.id);
             if (!saved.ok) return Result.err(saved.error);
             for (const model of saved.value) {
                 if (model.enabled) allModels.push({ id: model.id, providerId: model.providerId, modelName: model.modelName, vendorModelId: model.vendorModelId });
@@ -97,7 +98,7 @@ export class ProviderModelManager {
         // （desktop modelListPicker/resolveModelLabel 口径：不存在时 label 只用于 exists 判定、不上行）。
         let currentModel: ModelPickerCurrentDto | undefined;
         if (params.currentId != null) {
-            const saved = await this.savedModels.findById(params.currentId);
+            const saved = await this.repos.get(SqliteSavedModelRepository).findById(params.currentId);
             if (!saved.ok) return Result.err(saved.error);
             if (saved.value != null) {
                 const provider = await this.providers.get(saved.value.providerId);
@@ -109,7 +110,7 @@ export class ProviderModelManager {
         // 已关闭 → 带状态副标题的行插回（排序后 push，维持「不在 rows 里就不高亮」口径）；
         // 不存在或读口失败 → 不插（mobile 现值：err 静默跳过）。
         if (params.selectedId != null && !rows.some((row) => row.savedModelId === params.selectedId)) {
-            const saved = await this.savedModels.findById(params.selectedId);
+            const saved = await this.repos.get(SqliteSavedModelRepository).findById(params.selectedId);
             if (saved.ok && saved.value != null) {
                 const providerDisplayName = nameById.get(saved.value.providerId) ?? coreT({ key: "ui.provider.unknown_provider" });
                 rows.push({ savedModelId: saved.value.id, label: SavedModelDisplayName.format(providerDisplayName, saved.value.modelName), subtitle: coreT({ key: "ui.provider.disabled_tag" }) });
@@ -126,7 +127,7 @@ export class ProviderModelManager {
         if (!saved.value.enabled) {
             return Result.err(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: saved.value.id, model_label: saved.value.modelName }));
         }
-        return this.state.setCurrentModelId(saved.value.id);
+        return this.state().setCurrentModelId(saved.value.id);
     }
 
     async updateSettings(savedModelId: string, patch: SavedModelSettingsPatch): Promise<Result<SavedModel, AppError>> {
@@ -156,7 +157,7 @@ export class ProviderModelManager {
             updatedAtMs: Date.now(),
         };
 
-        await this.savedModels.updateById(updated);
+        await this.repos.get(SqliteSavedModelRepository).updateById(updated);
         return Result.ok(updated);
     }
 }

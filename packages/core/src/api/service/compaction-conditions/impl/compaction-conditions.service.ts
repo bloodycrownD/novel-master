@@ -38,21 +38,22 @@ import type { CompactionConditionsService } from "../port/conditions.service.por
  * 经 providerModels / promptTokenUsage / tokenizerFamilyRegistry 行间取）。
  */
 export class DefaultCompactionConditionsService implements CompactionConditionsService {
-    private get store() { return new DefaultCompactionConditionsStore(CoreInternal.get("kkv")); }
+    /** 条件存储按 kkv 现造（DefaultCompactionConditionsStore 无内存状态、带依赖参——仓储类本轮不改、登记表行体只会 new 不带参数，故不登记行；每次现造与原 getter 访问一致）。 */
+    private store(): DefaultCompactionConditionsStore { return new DefaultCompactionConditionsStore(CoreInternal.get("kkv")); }
 
     private get providerModels() { return CoreInternal.get("providerModels"); }
 
     getConditions(): Promise<Result<CompactionConditions | null, AppError>> {
-        return this.store.getConditions();
+        return this.store().getConditions();
     }
 
     setConditions(conditions: CompactionConditions): Promise<void> {
-        return this.store.setConditions(conditions);
+        return this.store().setConditions(conditions);
     }
 
     // nm-style: keep-public — 端口成员：生产调用方是 agent-runner 管理器经注入端口与 mobile runtime 条目，评估组合（触发器按当次 conditions 动态装配）在本方法体内自持，不是可内联的单点转调。
     async shouldRequestCompaction(session: AgentSession, evaluation: CompactionEvaluationContext): Promise<Result<boolean, AppError>> {
-        const conditions = await this.store.getConditions();
+        const conditions = await this.store().getConditions();
         if (!conditions.ok) return Result.err(conditions.error);
         if (conditions.value == null || !conditions.value.enabled) {
             return Result.ok(false);
@@ -87,7 +88,7 @@ export class DefaultCompactionConditionsService implements CompactionConditionsS
     }
 
     async getHideStartDepth(): Promise<Result<number, AppError>> {
-        const conditions = await this.store.getConditions();
+        const conditions = await this.store().getConditions();
         if (!conditions.ok) return Result.err(conditions.error);
         return Result.ok(conditions.value?.hideStartDepth ?? DEFAULT_HIDE_START_DEPTH);
     }

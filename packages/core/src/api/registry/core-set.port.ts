@@ -33,6 +33,19 @@ import type { PromptAssembler } from "@/internal/domain/manager/chat/prompt-asse
 import type { PromptUsageManager } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import type { PreviewThinkingContext } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import type { SessionCopyOps } from "@/internal/domain/manager/chat/session-copy-machine.manager.js";
+import type { DefaultMessageManager } from "@/internal/domain/manager/chat/message.manager.js";
+import type { DefaultSessionManager } from "@/internal/domain/manager/chat/session.manager.js";
+import type { MessageTranscriptEffectsManager } from "@/internal/domain/manager/chat/message-transcript-effects.manager.js";
+import type { UsageStatsAggregator } from "@/internal/domain/manager/chat/usage-stats.manager.js";
+import type { UserVfsTurnManager } from "@/internal/domain/manager/chat/user-vfs-turn.manager.js";
+import type { PromptPreviewManager } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
+import type { SessionPromptInputManager } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
+import type { RollbackWithDraftManager } from "@/internal/domain/manager/chat/rollback-with-draft.manager.js";
+import type { MessageFloorOps } from "@/internal/domain/manager/chat/message-floor-compensation.manager.js";
+import type { MessageForkOps } from "@/internal/domain/manager/chat/message-fork.manager.js";
+import type { ChatLinkRouter } from "@/internal/domain/manager/chat/chat-link-route.manager.js";
+import type { BackfillRunner } from "@/internal/domain/manager/message-checkpoint/backfill-runner.manager.js";
+import type { RollbackFlow } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
 import type { AgentRunShared } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import type { AgentProjectResolver } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import type { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
@@ -70,7 +83,6 @@ import type { VfsPartsService } from "@/api/service/vfs/port/vfs-parts.port.js";
 import type { WorkplaceOpsService } from "@/api/service/workplace/port/workplace-ops.port.js";
 import type { MaintenanceService } from "@/api/service/maintenance/port/maintenance.port.js";
 import type { CloudSyncService, CloudSyncStorageFactory } from "@/api/service/cloud-sync/port/cloud-sync.port.js";
-import type { CloudSyncStorageProbe } from "@/internal/domain/manager/cloud-sync/cloud-sync-config.manager.js";
 import type { TokenizerFamilyRegistry as TokenizerFamilyRegistryPort } from "@/internal/domain/repo/tokenizer/port/tokenizer-family-registry.port.js";
 import type { SkillService } from "@/api/service/skills/port/skill.port.js";
 import type { DefaultWorkplaceService } from "@/api/service/workplace/impl/workplace.service.js";
@@ -95,10 +107,22 @@ import type { VfsIoService } from "@/api/service/vfs/port/vfs-io.port.js";
 import type { SessionKkvPort } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
+import type { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import type { EnvSecretStoreLike } from "@/internal/domain/manager/sksp/sksp-factory.manager.js";
 import type { McpRequestFn } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import type { RepositoryManagerPort } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
+import type { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
+import type { ProviderModelManager } from "@/internal/domain/manager/provider/provider-model.manager.js";
+import type { CloudSyncConfigManager, CloudSyncStorageProbe } from "@/internal/domain/manager/cloud-sync/cloud-sync-config.manager.js";
+import type { CloudSyncFlowManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.js";
+import type { ManualCompactionManager } from "@/internal/domain/manager/compaction-conditions/manual-compaction.manager.js";
+import type { MaintenanceLongTasks } from "@/internal/domain/manager/maintenance/maintenance-long-tasks.manager.js";
+import type { PersistentPreferencesManager } from "@/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";
+import type { SessionRunUnitManager } from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
+import type { SkillsManager } from "@/internal/domain/manager/skills/skills.manager.js";
+import type { SmartSortRuleManager } from "@/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.js";
+import type { DefaultTemplatePullService } from "@/internal/domain/manager/template/template-pull.manager.js";
 
 /** 条目（两端组装根 `install` 时给）：可选条目（标注 ?）没装时读作 undefined，由行体按有无选用；其余条目没装是装配错误。 */
 export interface CoreEntries {
@@ -217,6 +241,30 @@ export interface CoreInternalRows {
     readonly previewThinkingContext: PreviewThinkingContext;
     /** 会话异步复制状态机（原 createSessionCopyOps 闭包工厂补成类；单飞槽一代一套）。 */
     readonly sessionCopyOps: SessionCopyOps;
+    // —— 以下为 manager/chat 域「取值属性只许取件」片新增：被别的文件用到的管理器类逐个登记，
+    // 行名 = 类名的小驼峰（Default 前缀按 DefaultPersistentState → persistentState 先例去除）——
+    /** 消息管理器（MessageService 沉没宿主；messageRuntime / message 服务门面与 MessageFloorOps 共用）。 */
+    readonly messageManager: DefaultMessageManager;
+    /** 会话管理器（SessionService 沉没宿主；sessionRuntime / session 服务门面与 agentRegistry 共用）。 */
+    readonly sessionManager: DefaultSessionManager;
+    /** 消息 tail 截断 / 置位的统一副作用管理器（messageTranscriptEffects 行薄转调的本体）。 */
+    readonly messageTranscriptEffectsManager: MessageTranscriptEffectsManager;
+    /** Usage stats 聚合器（usageStats 行统计读口的聚合本体）。 */
+    readonly usageStatsAggregator: UsageStatsAggregator;
+    /** 用户 VFS turn 管理器（userVfsTurn 行的编排本体）。 */
+    readonly userVfsTurnManager: UserVfsTurnManager;
+    /** 真实提示词预览编排管理器（prompt / promptOrchestration 行的消费本体）。 */
+    readonly promptPreviewManager: PromptPreviewManager;
+    /** 会话提示词输入组装管理器（prompt / promptOrchestration 行与 promptPreviewManager 共用）。 */
+    readonly sessionPromptInputManager: SessionPromptInputManager;
+    /** 回滚 + 批注草稿处理合并管理器（sessionFs 行回滚链的编排本体）。 */
+    readonly rollbackWithDraftManager: RollbackWithDraftManager;
+    /** 消息置位楼层 ops（messageTranscriptEffectsManager 的 hide/show 补偿编排）。 */
+    readonly messageFloorOps: MessageFloorOps;
+    /** 会话分叉状态机（DefaultMessageManager.fork 的收口本体）。 */
+    readonly messageForkOps: MessageForkOps;
+    /** R9 聊天链接点击意图三步编排（chatParts 行的路由本体）。 */
+    readonly chatLinkRouter: ChatLinkRouter;
     // —— 以下为 manager/{agent,provider,prompt,tokenizer} 域装配线新增（同上先例：原静态对象 / 对象字面量补成类，行名 = 原对象名小驼峰）——
     /** Agent run 共享 resolve 语义（原 AgentRunShared 对象字面量补成类）。 */
     readonly agentRunShared: AgentRunShared;
@@ -261,6 +309,10 @@ export interface CoreInternalRows {
     readonly backfillMissingRevision: BackfillMissingRevision;
     /** 回滚 restore 前父目录链重建（原 DirectoryChain 对象字面量补成类）。 */
     readonly directoryChain: DirectoryChain;
+    /** backfill 三段式编排（messageCheckpoint 行 backfillMissingBaselines 的本体；「取值属性只许取件」片新增）。 */
+    readonly backfillRunner: BackfillRunner;
+    /** 回滚族操作对象（messageRollback 行 rollbackToMessage 的状态机本体；「取值属性只许取件」片新增）。 */
+    readonly rollbackFlow: RollbackFlow;
     // —— 以下为 manager/{maintenance,template} 域（运维线）新增（同上先例：原对象字面量 / create(conn) 工厂补成类，行名 = 原对象名小驼峰）——
     /** 数据库维护链：存储统计 + 孤儿行清理 → 缓存 GC → checkpoint → VACUUM（原 DbMaintenance 对象与 create(conn) 工厂补成类；conn 在类内经取值属性取）。 */
     readonly dbMaintenance: DbMaintenance;
@@ -274,6 +326,31 @@ export interface CoreInternalRows {
     readonly sessionWorkspaceInit: SessionWorkspaceInit;
     /** 会话工作区推送回 project 模板（push；原 SessionWorkspacePush 对象字面量补成类）。 */
     readonly sessionWorkspacePush: SessionWorkspacePush;
+    // —— 以下为 manager 其余域（云同步 / 压缩 / 运维长任务 / 偏好 / 会话运行态 / 技能 / 智能排序 / 模板 / provider）取值属性整改线新增：被别的文件用到的零参管理器类逐个登记为内部行，行名 = 类名小驼峰（Default 前缀剥掉），行体见 core-rows.ts ——
+    /** Provider 配置管理器（providers 行实现宿主；服务薄类与 ProviderModelManager 取同一行实例）。 */
+    readonly providerManager: ProviderManager;
+    /** 模型选择编排管理器（providerModels 行实现宿主）。 */
+    readonly providerModelManager: ProviderModelManager;
+    /** 云同步配置读写（kkv / secretStore / 平台存储探针在类内经取值属性取，无内存状态）。 */
+    readonly cloudSyncConfigManager: CloudSyncConfigManager;
+    /** 云同步流程管理器（syncBusy 互斥与取消登记随行换代重建，与原服务行内 flowInstance ??= 同代一致）。 */
+    readonly cloudSyncFlowManager: CloudSyncFlowManager;
+    /** 手动压缩执行（manual 成员；原服务行字段直造改行间取）。 */
+    readonly manualCompactionManager: ManualCompactionManager;
+    /** 维护长任务族（备份导入 / 回填 / 各 GC 的统一编排；原 maintenance 行字段直造改行间取）。 */
+    readonly maintenanceLongTasks: MaintenanceLongTasks;
+    /** 持久偏好编排管理器（preferences 行实现宿主）。 */
+    readonly persistentPreferencesManager: PersistentPreferencesManager;
+    /** 会话运行态单元（run 状态落库 + 取消登记的每会话读写口；原 run-agent-turn 内 memo 直造改行间取）。 */
+    readonly sessionRunUnitManager: SessionRunUnitManager;
+    /** 技能域管理器（skills 行实现宿主；SkillsService 经 manager 零参现造改行间取）。 */
+    readonly skillsManager: SkillsManager;
+    /** 智能排序规则管理器（smartSortRule 行实现宿主）。 */
+    readonly smartSortRuleManager: SmartSortRuleManager;
+    /** 会话模板拉取 / 推送服务（session.manager 的 pull/pushSessionTemplate 本体）。 */
+    readonly templatePullService: DefaultTemplatePullService;
+    /** providerModels 服务的取消登记表（在途 fetch 登记 / cancelPull 命中同一份；非常驻行，「取值属性只许取件」核心包服务层片新增）。 */
+    readonly providerModelsAbortRegistry: AbortRegistry;
     /** 事务入口（方案红线「管理器不碰连接」：管理器开事务经 execute / executeForResult，事务外取仓储经 get；类 RepositoryManager，端口 RepositoryManagerPort）。 */
     readonly repos: RepositoryManagerPort;
 }

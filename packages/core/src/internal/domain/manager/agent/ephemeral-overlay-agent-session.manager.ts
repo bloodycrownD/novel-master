@@ -35,16 +35,13 @@ export class EphemeralOverlayAgentSession {
     private readonly overlay: ChatMessageData[] = [];
     private nextSeq = 1_000_000_000;
 
-    constructor(private readonly base: AgentSession, readonly sessionId: string) {}
+    /** 工作区 / KKV 归属透传 base——overlay 不改变归属，构造期绑定（base 的归属 id 是构造固定的 readonly 字段，值恒等）。 */
+    readonly workplaceScopeSessionId: string;
+    readonly kkvScopeSessionId: string;
 
-    /** 工作区归属透传 base——overlay 不改变工作区 session 归属。 */
-    get workplaceScopeSessionId(): string {
-        return this.base.workplaceScopeSessionId;
-    }
-
-    /** KKV 归属透传 base——overlay 不改变 rule_snapshot / file_cache 的归属。 */
-    get kkvScopeSessionId(): string {
-        return this.base.kkvScopeSessionId;
+    constructor(private readonly base: AgentSession, readonly sessionId: string) {
+        this.workplaceScopeSessionId = base.workplaceScopeSessionId;
+        this.kkvScopeSessionId = base.kkvScopeSessionId;
     }
 
     async list(): Promise<readonly ChatMessageData[]> {

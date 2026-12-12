@@ -13,8 +13,8 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  CoordinatedWrite  } from "@/internal/domain/component/common/coordinated-write.js";
-import {  AppError  } from "@/api/common/errors/app-error.js";
+import {  CoordinatedWrite  } from "../../src/internal/domain/component/common/coordinated-write.js";
+import {  AppError  } from "../../src/api/common/errors/app-error.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import {  createFailureInjector  } from "../helpers/failure-injection.js";
 

@@ -1,3 +1,4 @@
+import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 /**
  * assembleWorkplaceDisplay 的按文件粒度中止 + 内容指纹（2026-09-30
  * 「停止要等 14 秒」与「切会话重算」治本点的回归锁）。
@@ -14,15 +15,19 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import { createSessionKkvService } from "../../src/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
-import {  freshCore  } from "../helpers/fresh-core.js";
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import {  WorkplaceDisplayAssembler  } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
-import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/api/model/session-kkv/session-kkv-domains.js";
+import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  FileCache  } from "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
-import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
+import type { AgentPromptLayout } from "../../src/api/model/prompt/agent-prompt-layout.js";
 import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
+/** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreInternal，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
+function testSessionKkv(conn: TdbcConnection) {
+    freshCore(conn);
+    return getInternalRow("sessionKkv");
+}
 
 novelMasterTestFixture();
 
@@ -51,7 +56,7 @@ async function seedTwoFiles() {
     const ctx = getNovelMasterTestContext();
     const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
     const session = unwrap(await ctx.sessions.create(project.id));
-    const sk = createSessionKkvService(ctx.conn);
+    const sk = testSessionKkv(ctx.conn);
     const realVfs = ctx.sessionVfs(project.id, session.id);
     const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
     await realVfs.write(`${root}/a.md`, "正文甲".repeat(50));

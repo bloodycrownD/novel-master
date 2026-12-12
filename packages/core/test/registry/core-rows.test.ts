@@ -17,17 +17,17 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { TdbcOpen } from "@novel-master/core/driver/tdbc";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
-import { NovelMasterBootstrap } from "@/internal/bootstrap/novel-master-bootstrap.js";
-import { AssertionError } from "@/api/common/assert.js";
-import { SimpleEventBus } from "@/api/common/events.js";
-import { LazyRegistry } from "@/api/common/registry/lazy-registry.js";
-import { CORE_OPTIONAL_KEYS, coreRows } from "@/api/registry/core-rows.js";
-import { CoreServices } from "@/api/registry/core-services.js";
-import type { CoreEntries, CoreInternalRows, CoreRows, CoreSet } from "@/api/registry/core-set.port.js";
-import { createAgentStreamRegistry } from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
-import type { EnvSecretStoreLike } from "@/internal/domain/manager/sksp/sksp-factory.manager.js";
-import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import { NovelMasterBootstrap } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
+import { AssertionError } from "../../src/api/common/assert.js";
+import { SimpleEventBus } from "../../src/api/common/events.js";
+import { LazyRegistry } from "../../src/api/common/registry/lazy-registry.js";
+import { CORE_OPTIONAL_KEYS, coreRows } from "../../src/api/registry/core-rows.js";
+import { CoreServices } from "../../src/api/registry/core-services.js";
+import type { CoreEntries, CoreRows, CoreSet } from "../../src/api/registry/core-set.port.js";
+import { AgentStreamRegistryImpl } from "../../src/internal/domain/manager/agent/agent-stream-registry.manager.js";
+import type { EnvSecretStoreLike } from "../../src/internal/domain/manager/sksp/sksp-factory.manager.js";
+import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
+import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 
 /** 共享内存库：文件级一份，bootstrap 建全表（行的构造纯装配、不读写行）。 */
 let conn: TdbcConnection;
@@ -64,7 +64,20 @@ const fakeRequestFnFor = (timeoutMs: number): never => {
 };
 const fakeYieldFn = async (): Promise<void> => undefined;
 
-/** 桌面代：生产形态装齐八个条目键——agentTurnExtras 实装、sessionFsOptions 桌面不装（undefined）、skspEnv 默认未关 → 实装假件。 */
+/** 不做事的假件：云同步平台存储端口（负责人拍板新增必需条目），行体构造只登记不调用，误取即抛。 */
+const fakeCloudSyncStorage = {
+    createStorage: (): never => {
+        throw new Error("cloudSync storage is not wired in registry tests");
+    },
+    probeStorage: async (): Promise<never> => {
+        throw new Error("cloudSync probe is not wired in registry tests");
+    },
+} as const;
+
+/** agentTurnExtras 的流注册表（桌面生产形态）：工厂 createAgentStreamRegistry 已随对象装配改造退役，直构同类实例。 */
+const streamRegistry = (): AgentStreamRegistryImpl => new AgentStreamRegistryImpl();
+
+/** 桌面代：生产形态装齐九个条目键——agentTurnExtras 实装、sessionFsOptions 桌面不装（undefined）、skspEnv 默认未关 → 实装假件。 */
 const installDesktop = (registry: LazyRegistry<CoreSet>): void => {
     registry.install({
         conn,
@@ -74,11 +87,12 @@ const installDesktop = (registry: LazyRegistry<CoreSet>): void => {
         skspDb: memSecretStore(),
         skspEnv: envStoreStub,
         sessionFsOptions: undefined,
-        agentTurnExtras: { secretStore: memSecretStore(), streamRegistry: createAgentStreamRegistry() },
+        agentTurnExtras: { secretStore: memSecretStore(), streamRegistry: streamRegistry() },
+        cloudSyncStorage: fakeCloudSyncStorage,
     } satisfies Partial<CoreEntries>);
 };
 
-/** 手机代：生产形态装齐八个条目键——sessionFsOptions 实装（生产装 {yieldFn}）、agentTurnExtras 手机不装、skspEnv 恒不装。 */
+/** 手机代：生产形态装齐九个条目键——sessionFsOptions 实装（生产装 {yieldFn}）、agentTurnExtras 手机不装、skspEnv 恒不装。 */
 const installMobile = (registry: LazyRegistry<CoreSet>): void => {
     registry.install({
         conn,
@@ -89,35 +103,43 @@ const installMobile = (registry: LazyRegistry<CoreSet>): void => {
         skspEnv: undefined,
         sessionFsOptions: { yieldFn: fakeYieldFn },
         agentTurnExtras: undefined,
+        cloudSyncStorage: fakeCloudSyncStorage,
     } satisfies Partial<CoreEntries>);
 };
 
 describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
     it("T-R5：rowNames() 与 CoreRows 的键集合完全一致，不多不少", () => {
         const registry = new LazyRegistry<CoreSet>(coreRows, CORE_OPTIONAL_KEYS);
-        // 类型侧证物：Record<keyof CoreRows | keyof CoreInternalRows, true> 漏登/多登都在 tsc 红。
-        const planRows: Record<keyof CoreRows | keyof CoreInternalRows, true> = {
+        // 类型侧证物：Record<keyof CoreRows, true> 漏登/多登都在 tsc 红。名单按对象装配方案
+        // 「核心包行（改完后的完整名单）」：providerBundle / chatBundle 转取行删除、sessionKkv
+        // 移入内部行（CoreInternalRows，不在 rowNames() 里），providerBundle.retryPolicy 与
+        // 新增公开行 retryPolicy / prompt / maintenance / agentActivity / annotateDraft /
+        // chatParts / chatAttachmentScan / chatPresentation / vfsParts / workplaceOps /
+        // searchParts / smartSortParts / promptAssemble / agentRules / cloudSync 落地。
+        const planRows: Record<keyof CoreRows, true> = {
             kkv: true,
-            sessionKkv: true,
             preferences: true,
             state: true,
             smartSortRule: true,
             searchConfig: true,
-            providerBundle: true,
             providers: true,
             providerModels: true,
             modelRequests: true,
+            retryPolicy: true,
             mcp: true,
             compactionConditions: true,
             compactionRun: true,
             agentRegistry: true,
             agentStreamRegistry: true,
-            chatBundle: true,
             agentTurn: true,
             projects: true,
             sessions: true,
             messages: true,
             usageStats: true,
+            annotateDraft: true,
+            chatParts: true,
+            chatAttachmentScan: true,
+            chatPresentation: true,
             messageTranscriptEffects: true,
             userVfsTurn: true,
             messageCheckpoint: true,
@@ -129,7 +151,17 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             fileHistory: true,
             skills: true,
             workplaceAt: true,
+            vfsParts: true,
+            workplaceOps: true,
+            maintenance: true,
+            cloudSync: true,
             promptUsage: true,
+            prompt: true,
+            promptAssemble: true,
+            searchParts: true,
+            smartSortParts: true,
+            agentRules: true,
+            agentActivity: true,
             promptOrchestration: true,
             secretStore: true,
         };

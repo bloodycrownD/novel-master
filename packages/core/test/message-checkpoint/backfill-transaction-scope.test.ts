@@ -19,12 +19,12 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  SqliteWorkplaceRepository  } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
-import type { WorkplaceRepository } from "@/internal/domain/repo/workplace/port/workplace.port.js";
-import type { WorkplaceDirRule } from "@/api/model/workplace/workplace-types.js";
+import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import type { WorkplaceRepository } from "../../src/internal/domain/repo/workplace/port/workplace.port.js";
+import type { WorkplaceDirRule } from "../../src/api/model/workplace/workplace-types.js";
 import {  VfsZipBuild  } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
-import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {  openNovelMasterTestConnection, type NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  probeTransactions, type TransactionProbe  } from "../helpers/transaction-probe.js";
@@ -55,7 +55,7 @@ async function seedSession(
     const project = unwrap(await ctx.projects.create(`P-${label}-${Date.now()}`));
     const session = unwrap(await ctx.sessions.create(project.id));
     const workplaceRoot = `/projects/${project.id}/sessions/${session.id}/workplace`;
-    await ctx.sessionVfs(project.id, session.id).write(`${workplaceRoot}/anchor.md`, "anchor", { versionCheck: false });
+    await ctx.sessionVfs(project.id, session.id).write(`${workplaceRoot}/anchor.md`, "anchor");
     let lastId = "";
     for (let i = 0; i < messageCount; i++) {
         lastId = (
@@ -85,10 +85,14 @@ describe("CS-05b backfill 事务边界", () => {
 
     it("B1: 450 文件 session 导入 → backfill 独立成一条事务且事务内零 vfs_entry 写", async () => {
         const seeded = await seedSession(ctx, conn, "b1", 2);
+        // di 测试改道：zip 导入链经 CoreInternal 取件，先装一代登记表（conn 绑进取件口）。
+        freshCore(conn);
 
         probe.reset();
         // 钉住每片 200：耗时自适应的片边界会漂移，「文件片 ×3」才确定。
-        await new VfsZipIoManager(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv, testHook: { fixedShardSize: CHUNK } }).import(VfsZipBuild.build(filesMap(450)), {
+        // di 测试改道（拍板②）：依赖改类内取值属性（conn / 仓储 / sessionKkv 经 CoreInternal
+        // 取），构造只留选项实参；会话 KKV 行由 freshCore 当代供给（同一 fixture conn）。
+        await new VfsZipIoManager({ testHook: { fixedShardSize: CHUNK } }).import(VfsZipBuild.build(filesMap(450)), {
             confirmed: true,
             directoryPath: seeded.workplaceRoot,
         });
@@ -144,6 +148,8 @@ describe("CS-05b backfill 事务边界", () => {
 
     it("B2: 段 R 补规则行故障（upsertDirRule 第二条抛）不阻断导入，新内容完整、规则表无脏行", async () => {
         const seeded = await seedSession(ctx, conn, "b2r", 2);
+        // di 测试改道：zip 导入链经 CoreInternal 取件，先装一代登记表。
+        freshCore(conn);
         // 夹具必须带**子目录**：ensure-import-dir-rules 的内核跳过根自身
         // （不补规则行），全根目录的夹具会让 upsertDirRule 零调用、注入的抛错
         // 一次都没执行，本条用例退化成「导入成功 + 规则表空」——把整个
@@ -158,8 +164,8 @@ describe("CS-05b backfill 事务边界", () => {
         const records: LogRecord[] = [];
         LogFactory.setDefaultSink({ write: (record) => records.push(record) });
         try {
-            const zipSvc = new VfsZipIoManager(conn, new SqliteVfsEntryRepository(conn), {
-            sessionKkv: ctx.sessionKkv,
+            // di 测试改道（拍板②）：构造只留选项实参（conn / 仓储 / sessionKkv 改类内取值属性）。
+            const zipSvc = new VfsZipIoManager({
                 testHook: {
                     createWorkplaceRepo: (tx) => {
                         const real = new SqliteWorkplaceRepository(tx);
@@ -229,6 +235,8 @@ describe("CS-05b backfill 事务边界", () => {
 
     it("B2: backfill 段自身抛错也不阻断导入（best-effort + warn）", async () => {
         const seeded = await seedSession(ctx, conn, "b2b", 2);
+        // di 测试改道：zip 导入链经 CoreInternal 取件，先装一代登记表。
+        freshCore(conn);
         const expected = filesMap(20);
 
         // 只让 backfill 的补写语句真失败：ABORT 掉 message_checkpoint 的 INSERT。
@@ -242,7 +250,8 @@ describe("CS-05b backfill 事务边界", () => {
         LogFactory.setDefaultSink({ write: (record) => records.push(record) });
         try {
             await assert.doesNotReject(() =>
-                new VfsZipIoManager(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv }).import(
+                // di 测试改道（拍板②）：构造只留缺省（conn / 仓储 / sessionKkv 改类内取值属性）。
+                new VfsZipIoManager().import(
                     VfsZipBuild.build(expected),
                     { confirmed: true, directoryPath: seeded.workplaceRoot }
                 )

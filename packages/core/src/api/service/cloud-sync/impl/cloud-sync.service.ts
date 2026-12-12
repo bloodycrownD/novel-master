@@ -10,8 +10,7 @@
  */
 
 import { CloudSyncPaths } from "@/internal/infra/cloud-sync/logic/paths.js";
-import { CloudSyncConfigManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-config.manager.js";
-import { CloudSyncFlowManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { CloudSyncPullRequest, CloudSyncPushRequest, CloudSyncService } from "../port/cloud-sync.port.js";
@@ -23,13 +22,11 @@ export class DefaultCloudSyncService implements CloudSyncService {
     /** 远端对象键派生（status.json 键与快照键，与协调器同源）。 */
     readonly remotePaths = CloudSyncPaths;
 
-    /** 依赖构造参数改取值属性：管理器类内自取（kkv / secretStore / 平台存储端口 cloudSyncStorage 条目都经登记表行间取），构造零参。 */
-    private get config() { return new CloudSyncConfigManager(); }
+    /** 云同步配置读写（内部行 cloudSyncConfigManager：kkv / secretStore / 平台存储端口 cloudSyncStorage 条目都在管理器类内经取值属性取）。 */
+    private get config() { return CoreInternal.get("cloudSyncConfigManager"); }
 
-    // nm-style: keep-local — flow 持 syncBusy 忙标志与取消登记表（cancelSync 与在途同步共享同一份登记），服务实例生命周期内保持同一实例（管理器无其它状态，行为不变）。
-    private flowInstance: CloudSyncFlowManager | null = null;
-
-    private get flow() { return (this.flowInstance ??= new CloudSyncFlowManager()); }
+    /** 流程管理器（内部行 cloudSyncFlowManager：syncBusy 忙标志与取消登记表住行实例，行非常驻、随行换代重建，与原服务实例内 memo 的每代语义一致）。 */
+    private get flow() { return CoreInternal.get("cloudSyncFlowManager"); }
 
     async syncNow(request: CloudSyncPullRequest): Promise<Result<PullResult, AppError>>;
     async syncNow(request: CloudSyncPushRequest): Promise<Result<PushResult, AppError>>;

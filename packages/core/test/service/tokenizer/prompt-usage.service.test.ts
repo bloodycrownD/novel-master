@@ -12,8 +12,8 @@ import {  afterEach, beforeEach, describe, it  } from "node:test";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { ModelRoundSummary } from "@/api/model/agent/agent-run-result.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, PROMPT_WHOLE_CACHE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
-import {  PromptTokenUsage  } from "../../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
-import {  LastPromptUsage  } from "../../../src/api/service/tokenizer/impl/last-prompt-usage.service.js";
+import {  PromptUsageManager  } from "../../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
+import {  LastPromptUsage  } from "../../../src/internal/domain/component/tokenizer/last-prompt-usage.js";
 import {  promptWholeCache  } from "../../../src/internal/domain/repo/tokenizer/prompt-whole-cache.js";
 import {  sessionApiPromptTokenCache  } from "../../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
 import {  tokenChunkCache  } from "../../../src/internal/domain/repo/tokenizer/token-chunk-cache.js";
@@ -22,8 +22,16 @@ import {  SessionApiPromptTokenEntry  } from "../../../src/internal/domain/repo/
 import {  CjkAwareEstimate  } from "../../../src/internal/domain/component/tokenizer/estimate-tokens-cjk-aware.js";
 import {  MessageBodyText  } from "@/internal/domain/component/chat/message-body-text.js";
 import {  createMemorySessionKkv  } from "../../helpers/prompt-layout-test-helpers.js";
-import {  TokenizerFamilyRegistry  } from "../../../src/internal/domain/manager/tokenizer/family-registry.manager.js";
 import {  chunkCountingFakeFactory, fakeCounterFactory, mountTokenizerRegistryForTests  } from "../../helpers/mount-tokenizer-registry-for-tests.js";
+import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+
+// di 测试改道（对象装配方案「测试」节）：PromptTokenUsage 单例补成类 PromptUsageManager 登记内部行
+// promptTokenUsage（静态调用改取行后调实例方法）；TokenizerFamilyRegistry 单例同款（内部行
+// tokenizerFamilyRegistry），registry 是 resolve 的数据参数照传。
+freshCore({} as TdbcConnection);
+const promptTokenUsage: PromptUsageManager = getInternalRow("promptTokenUsage");
+const TokenizerFamilyRegistry = getInternalRow("tokenizerFamilyRegistry");
 
 const SESSION_ID = "sess-token-resolve";
 const RUN_MODEL_ID = "openai/gpt-4o";
@@ -33,8 +41,8 @@ const RUN_MODEL_ID = "openai/gpt-4o";
  * 本文件的用例几乎全部只关心 completed 分支（弃权语义单独在 shouldBail 两个用例
  * 里直判 Outcome.cancelled），统一从这里取 value。
  */
-async function resolveCompleted(sessionId: string, params: Parameters<typeof PromptTokenUsage.resolve>[1], options?: Parameters<typeof PromptTokenUsage.resolve>[2]) {
-    const outcome = await PromptTokenUsage.resolve(sessionId, params, options);
+async function resolveCompleted(sessionId: string, params: Parameters<typeof PromptUsageManager["resolve"]>[1], options?: Parameters<typeof PromptUsageManager["resolve"]>[2]) {
+    const outcome = await promptTokenUsage.resolve(sessionId, params, options);
     assert.equal(outcome.kind, "completed", "非弃权路径必须收成 completed 分支");
     return outcome.value;
 }
@@ -58,7 +66,7 @@ function countParams() {
     };
 }
 
-describe("LastPromptUsage.pick / PromptTokenUsage.resolve", () => {
+describe("LastPromptUsage.pick / promptTokenUsage.resolve", () => {
     beforeEach(() => {
         mountTokenizerRegistryForTests({ families: { tiktoken: chunkCountingFakeFactory("tiktoken").factory } });
         sessionApiPromptTokenCache.clearAll();
@@ -255,7 +263,7 @@ describe("LastPromptUsage.pick / PromptTokenUsage.resolve", () => {
 
     it("T-T8: recordUsage 回锚写入可被下次 resolve 读到（KKV 落库跨重启）", async () => {
         const sessionKkv = createMemorySessionKkv();
-        PromptTokenUsage.recordUsage(SESSION_ID, {
+        promptTokenUsage.recordUsage(SESSION_ID, {
             promptTokens: 6_600,
             atMs: 1_700_000_000_000,
             savedModelId: RUN_MODEL_ID,
@@ -279,10 +287,10 @@ describe("LastPromptUsage.pick / PromptTokenUsage.resolve", () => {
 
     it("T-T8: invalidate 收口（热层 + KKV 双删后读回 local）", async () => {
         const sessionKkv = createMemorySessionKkv();
-        PromptTokenUsage.recordUsage(SESSION_ID, { promptTokens: 5_000, atMs: Date.now(), savedModelId: RUN_MODEL_ID }, sessionKkv);
+        promptTokenUsage.recordUsage(SESSION_ID, { promptTokens: 5_000, atMs: Date.now(), savedModelId: RUN_MODEL_ID }, sessionKkv);
         sessionApiPromptTokenCache.clearAll();
 
-        await PromptTokenUsage.invalidate(SESSION_ID, sessionKkv);
+        await promptTokenUsage.invalidate(SESSION_ID, sessionKkv);
         const raw = unwrap(await sessionKkv.get(SESSION_ID, SESSION_KKV_DOMAIN_PROMPT_TOKENS, PROMPT_TOKENS_LAST_USAGE_KEY));
         assert.equal(raw, null, "KKV 行已删");
         const resolved = await resolveCompleted(SESSION_ID, countParams(), { sessionKkv });
@@ -831,7 +839,7 @@ describe("r3-chip-1 resolve 段 shouldBail 弃权观察点", () => {
             registry: TokenizerFamilyRegistry,
         };
 
-        const bailed = await PromptTokenUsage.resolve(SESSION_ID, params, {
+        const bailed = await promptTokenUsage.resolve(SESSION_ID, params, {
             preferEstimate: true,
             shouldBail: () => ({ kind: "cancelled", reason: "user-stop" }),
         });
@@ -873,7 +881,7 @@ describe("r3-chip-1 resolve 段 shouldBail 弃权观察点", () => {
             registry: TokenizerFamilyRegistry,
         };
 
-        const bailed = await PromptTokenUsage.resolve(SESSION_ID, params, {
+        const bailed = await promptTokenUsage.resolve(SESSION_ID, params, {
             sessionKkv,
             shouldBail: () => ({ kind: "cancelled", reason: "user-stop" }),
         });

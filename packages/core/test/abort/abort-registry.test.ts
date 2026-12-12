@@ -8,9 +8,9 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  AbortRegistryFactory  } from "@/internal/domain/component/abort/abort-registry.js";
-import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
-import {  ABORT_KEY  } from "@/api/model/abort/abort-key.js";
+import {  AbortRegistryFactory  } from "../../src/internal/domain/component/abort/abort-registry.js";
+import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/create-abort-scope.js";
+import {  ABORT_KEY  } from "../../src/api/model/abort/abort-key.js";
 
 describe("AbortRegistry 泛化语义（T-S8）", () => {
     it("abort(key) 只取消该 key；其余登记项保持未中断", () => {

@@ -1,7 +1,7 @@
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
+import { DefaultVfsIoService } from "../../src/api/service/vfs/impl/vfs-io.service.js";
 import {  VfsZipBuild  } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
 import {  Concurrency  } from "../../src/api/common/concurrency.js";
 import {  LiveHeadRevisionSeeder  } from "../../src/internal/domain/manager/vfs/seed-live-head-revisions.manager.js";
@@ -47,7 +47,7 @@ describe("VfsIoService 导入分片（时间预算切片 + 批量快路径）", 
         const project = unwrap(await ctx.projects.create(`P-tc11-${testIsolationSuffix()}`));
         const projectRoot = `/projects/${project.id}/workplace`;
         const vfs = ctx.projectVfs(projectRoot);
-        const io = new DefaultVfsIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn));
+        const io = new DefaultVfsIoService();
 
         const yieldMock = mock.method(Concurrency, "yieldToEventLoop");
         try {
@@ -70,7 +70,7 @@ describe("VfsIoService 导入分片（时间预算切片 + 批量快路径）", 
         const vfs = ctx.projectVfs(projectRoot);
         // 注入路径不在首片（首片恒为前 8 个）即可，片序随实测耗时漂移；
         // 钩子匹配条目落库绝对路径形态（zip 条目 logical = targetDir 拼接）
-        const io = new DefaultVfsIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), {testHook: {throwOnInsertLogical: `${projectRoot}/f00200.md`}});
+        const io = new DefaultVfsIoService({testHook: {throwOnInsertLogical: `${projectRoot}/f00200.md`}});
 
         // 注入路径按测试钩子契约**直抛原始 Error**（tdbc 包装层保留 message），走 assert.rejects 而不是 rejectsErr。
         await assert.rejects(
@@ -91,14 +91,14 @@ describe("VfsIoService 导入分片（时间预算切片 + 批量快路径）", 
         const zip = filesZip(250); // 2 片：200 + 50
 
         let fastPathHits = 0;
-        const fastIo = new DefaultVfsIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), {testHook: {onFastPath: () => {
+        const fastIo = new DefaultVfsIoService({testHook: {onFastPath: () => {
             fastPathHits += 1;
         }}});
         const doneFast = unwrap(await fastIo.import({format: "zip", targetDir: fastRoot, bytes: zip, fileName: "same.zip", overwriteConfirmed: true}));
         assert.equal(doneFast.kind, "done");
         assert.ok(fastPathHits > 0, "快路径应至少命中一次（每片一次）");
 
-        const slowIo = new DefaultVfsIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), {testHook: {disableFastPath: true}});
+        const slowIo = new DefaultVfsIoService({testHook: {disableFastPath: true}});
         const doneSlow = unwrap(await slowIo.import({format: "zip", targetDir: slowRoot, bytes: zip, fileName: "same.zip", overwriteConfirmed: true}));
         assert.equal(doneSlow.kind, "done");
 

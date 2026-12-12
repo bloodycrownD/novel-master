@@ -30,24 +30,10 @@ export interface SmartSortImportOutcome {
     readonly count: number;
 }
 
-/** resetDefaults 重灌用的内置 seed 行（结构兼容 bootstrap 常量）。 */
-interface SmartSortBuiltinSeedRow {
-    readonly ruleId: string;
-    readonly name: string;
-    readonly pattern: string;
-    readonly flags: string;
-    readonly captureKind: SmartSortCaptureKind;
-    readonly description: string;
-    readonly sortOrder: number;
-}
-
 /** Smart sort rule manager backed by the smart_sort_rule table. */
 export class SmartSortRuleManager {
     /** 事务入口（红线「管理器不碰连接」）：开事务经 execute，取仓储经 get。 */
     private get repos() { return CoreInternal.get("repos"); }
-
-    /** resetDefaults 重灌用的内置 seed 行（对象装配拍板②：构造实参改取值属性，常量本体逐字同源）。 */
-    private get builtinSeed(): readonly SmartSortBuiltinSeedRow[] { return BUILTIN_SMART_SORT_RULE_ROWS; }
 
     /**
    * 取「当前连接上的」仓储。**全类唯一的仓储取得口**。
@@ -315,7 +301,7 @@ export class SmartSortRuleManager {
                 }
             }
             const now = Date.now();
-            for (const row of this.builtinSeed) {
+            for (const row of BUILTIN_SMART_SORT_RULE_ROWS) {
                 await rules.insert({
                     ruleId: row.ruleId,
                     name: row.name,
@@ -331,7 +317,7 @@ export class SmartSortRuleManager {
             }
             // 显式重编号（D2）：builtin 按种子序恒在前、用户规则按删除前相对序紧随
             // 其后，恢复 sort_order 连续 1..N；不走 listOrdered() 兜底（见上方撞号说明）。
-            const finalOrder = [...this.builtinSeed.map((row) => row.ruleId), ...userIds];
+            const finalOrder = [...BUILTIN_SMART_SORT_RULE_ROWS.map((row) => row.ruleId), ...userIds];
             await this.renumber(rules, snapshot, finalOrder);
         });
     }

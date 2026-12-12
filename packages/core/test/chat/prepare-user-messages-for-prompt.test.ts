@@ -8,19 +8,27 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
-import {  MessageBodyText  } from "@/internal/domain/component/chat/message-body-text.js";
+import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
+import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text.js";
 import {  ChatMessage  } from "../../src/internal/domain/component/chat/message/chat-message.js";
 import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+
+// di 测试改道（对象装配方案「测试」节）：PromptAssembler 补成类登记内部行 promptAssembler，静态调用改取行后调实例方法。
+freshCore({} as TdbcConnection);
+const promptAssembler: PromptAssembler = getInternalRow("promptAssembler");
+const promptBuilder: PromptBuilder = getInternalRow("promptBuilder");
 import {  UserMessageFormatter  } from "../../src/internal/domain/component/chat/prompt/user-message-formatter.js";
 const PROMPT_FILE_SEEN_SHORT_TIP = "该文件前文已引用，无需读取或加载";
 import {  DirAttachTreeRenderer  } from "../../src/internal/domain/component/chat/attachment/render-dir-attach-tree.js";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
-import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
-import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/api/model/session-kkv/session-kkv-domains.js";
+import type { ChatMessageData } from "../../src/api/model/chat/message.js";
+import type { MessageAttachment } from "../../src/api/model/chat/message-attachment.schema.js";
+import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attach-budget.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
-import { createSessionKkvService } from "../../src/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
+import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";;
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -48,6 +56,12 @@ function userMsg(
             ? { attachments: options.attachments }
             : {}),
     };
+}
+
+/** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreInternal，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
+function testSessionKkv(conn: TdbcConnection) {
+    freshCore(conn);
+    return getInternalRow("sessionKkv");
 }
 
 describe("userMessageFormatter / promptAssembler (Step 6)", () => {
@@ -78,8 +92,8 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             "user",
             TextBlocks.of("继续"),
         ));
-        const sk = createSessionKkvService(ctx.conn);
-        const prepared = unwrap(await PromptAssembler.prepare([stored], {
+        const sk = testSessionKkv(ctx.conn);
+        const prepared = unwrap(await promptAssembler.prepare([stored], {
             sessionId: session.id,
             sessionKkv: sk,
             vfs: ctx.sessionVfs(project.id, session.id),
@@ -112,8 +126,8 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             TextBlocks.of("继续"),
             { attachments },
         ));
-        const sk = createSessionKkvService(ctx.conn);
-        const prepared = unwrap(await PromptAssembler.prepare([stored], {
+        const sk = testSessionKkv(ctx.conn);
+        const prepared = unwrap(await promptAssembler.prepare([stored], {
             sessionId: session.id,
             sessionKkv: sk,
             vfs: ctx.sessionVfs(project.id, session.id),
@@ -158,8 +172,8 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             "user",
             TextBlocks.of("第三条"),
         ));
-        const sk = createSessionKkvService(ctx.conn);
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const sk = testSessionKkv(ctx.conn);
+        const prepared = unwrap(await promptAssembler.prepare(
             [first, second, third],
             {
                 sessionId: session.id,
@@ -195,8 +209,8 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             "user",
             TextBlocks.of("第二条"),
         ));
-        const sk = createSessionKkvService(ctx.conn);
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const sk = testSessionKkv(ctx.conn);
+        const prepared = unwrap(await promptAssembler.prepare(
             [first, second],
             {
                 sessionId: session.id,
@@ -230,8 +244,8 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             sessionId: session.id,
             hidden: true,
         });
-        const sk = createSessionKkvService(ctx.conn);
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const sk = testSessionKkv(ctx.conn);
+        const prepared = unwrap(await promptAssembler.prepare(
             [visible1, visible2, hiddenMsg],
             {
                 sessionId: session.id,
@@ -282,8 +296,8 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         assert.equal(MessageBodyText.fromBlocks(stored.content.blocks), "继续");
         assert.equal(MessageBodyText.fromBlocks(stored.content.blocks).includes("<attachment>"), false);
 
-        const sk = createSessionKkvService(ctx.conn);
-        const prepared = unwrap(await PromptAssembler.prepare([stored], {
+        const sk = testSessionKkv(ctx.conn);
+        const prepared = unwrap(await promptAssembler.prepare([stored], {
             sessionId: session.id,
             sessionKkv: sk,
             vfs: ctx.sessionVfs(project.id, session.id),
@@ -310,7 +324,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         await vfs.write("/notes/a.md", "AAA");
         await vfs.write("/notes/sub/b.md", "BBB");
 
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
         const tree = await DirAttachTreeRenderer.render("/notes", {
             sessionId: session.id,
             sessionKkv: sk,
@@ -353,7 +367,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
                 },
             ],
         });
-        const prepared = unwrap(await PromptAssembler.prepare([msg], {
+        const prepared = unwrap(await promptAssembler.prepare([msg], {
             sessionId: session.id,
             sessionKkv: sk,
             vfs,
@@ -390,7 +404,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         await vfs.write("/doc.md", "hello-doc");
         await vfs.write("/pic.png", "fake-binary");
 
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
         const msg = userMsg("refs", {
             sessionId: session.id,
             attachments: [
@@ -410,7 +424,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
                 },
             ],
         });
-        unwrap(await PromptAssembler.prepare([msg], {
+        unwrap(await promptAssembler.prepare([msg], {
             sessionId: session.id,
             sessionKkv: sk,
             vfs,
@@ -466,7 +480,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write("/w.md", "workplace-body");
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
 
         const stored = unwrap(await ctx.messages.append(
             session.id,
@@ -484,7 +498,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
                 ],
             },
         ));
-        const prepared = unwrap(await PromptAssembler.prepare([stored], {
+        const prepared = unwrap(await promptAssembler.prepare([stored], {
             sessionId: session.id,
             sessionKkv: sk,
             vfs,
@@ -507,7 +521,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write("/h.md", "secret");
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
 
         const hidden = userMsg("隐藏", {
             sessionId: session.id,
@@ -522,7 +536,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
                 },
             ],
         });
-        const prepared = unwrap(await PromptAssembler.prepare([hidden], {
+        const prepared = unwrap(await promptAssembler.prepare([hidden], {
             sessionId: session.id,
             sessionKkv: sk,
             vfs,
@@ -547,7 +561,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write("/wp.md", "workplace-body");
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
 
         const annotateXml =
             '<action name="annotate">\n{"path":"/ops.md","note":"批注"}\n</action>';
@@ -590,7 +604,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             seenPaths: [] as string[],
         };
         // Agent 路径：对 DB 原文 prepare
-        const agentPrepared = unwrap(await PromptAssembler.prepare(
+        const agentPrepared = unwrap(await promptAssembler.prepare(
             [stored],
             prepareRuntime,
         ));
@@ -600,7 +614,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const listed = (outcomeValue(await ctx.messages.listBySession(session.id))).filter(
             (m) => !m.hidden,
         );
-        const realPromptPrepared = unwrap(await PromptAssembler.prepare(
+        const realPromptPrepared = unwrap(await promptAssembler.prepare(
             listed,
             prepareRuntime,
         ));
@@ -609,7 +623,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             persist: [] as const,
             dynamic: [] as const,
         };
-        const input = unwrap(await PromptBuilder.llmInput(layout, {
+        const input = unwrap(await promptBuilder.llmInput(layout, {
             workplaceDisplay: "",
             messages: realPromptPrepared,
         }));
@@ -647,9 +661,9 @@ describe("promptAssembler path degrade (T-PD*)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write("/a.md", "FULL-BODY-A");
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("first", {
                     sessionId: session.id,
@@ -682,9 +696,9 @@ describe("promptAssembler path degrade (T-PD*)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write("/a.md", "FULL-BODY-A");
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("m1", {
                     id: "u1",
@@ -730,9 +744,9 @@ describe("promptAssembler path degrade (T-PD*)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write("/pref.md", "PREFIX-BODY");
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("again", {
                     sessionId: session.id,
@@ -769,9 +783,9 @@ describe("promptAssembler path degrade (T-PD*)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write("/same.md", "SAME-BODY");
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("conflict", {
                     sessionId: session.id,
@@ -818,9 +832,9 @@ describe("promptAssembler path degrade (T-PD*)", () => {
         await vfs.write(`${dir}/a.md`, "note-a");
         // 同 seen key：目录 dir 与文件 dir 冲突场景用独立文件 path
         await vfs.write(`${dir}.md`, "FILE-AT-NOTES");
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("d1", {
                     id: "d1",
@@ -883,9 +897,9 @@ describe("promptAssembler path degrade (T-PD*)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write("/pic.png", "bin");
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("i1", {
                     id: "i1",
@@ -932,12 +946,12 @@ describe("promptAssembler path degrade (T-PD*)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
         const legacyFile = `<file path="/legacy.md" createdAt="x" updatedAt="x" updatedBy="user">
 1|hello
 2|world
 </file>`;
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("看旧附件", {
                     sessionId: session.id,
@@ -997,8 +1011,8 @@ describe("promptAssembler path degrade (T-PD*)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const sk = createSessionKkvService(ctx.conn);
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const sk = testSessionKkv(ctx.conn);
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg(plain, {
                     sessionId: session.id,
@@ -1038,9 +1052,9 @@ describe("promptAssembler S0 双读（T-S0*）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write("/hdr.md", "HEADER-BODY");
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("看设定", {
                     sessionId: session.id,
@@ -1077,9 +1091,9 @@ describe("promptAssembler S0 双读（T-S0*）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write("/full.md", "FULL-BODY");
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("看设定", {
                     sessionId: session.id,
@@ -1113,9 +1127,9 @@ describe("promptAssembler S0 双读（T-S0*）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write("/gone.md", "GONE-BODY");
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("历史附件", {
                     sessionId: session.id,
@@ -1151,9 +1165,9 @@ describe("promptAssembler S0 双读（T-S0*）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write("/hdr.md", "HEADER-BODY");
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("历史 workplace", {
                     sessionId: session.id,
@@ -1191,9 +1205,9 @@ describe("promptAssembler S0 双读（T-S0*）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write("/hdr.md", "HEADER-BODY");
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("m1", {
                     id: "w1",
@@ -1245,7 +1259,7 @@ describe("promptAssembler tool_result 透传 (T-S1)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
         // 直接构造含 tool_result block 的 user 消息，不复用 userMsg（后者写死 textBlocks）。
         const toolResultMsg: ChatMessageData = {
             id: "tr1",
@@ -1266,7 +1280,7 @@ describe("promptAssembler tool_result 透传 (T-S1)", () => {
             createdAtMs: 0,
             hidden: false,
         };
-        const prepared = unwrap(await PromptAssembler.prepare([toolResultMsg], {
+        const prepared = unwrap(await promptAssembler.prepare([toolResultMsg], {
             sessionId: session.id,
             sessionKkv: sk,
             vfs: ctx.sessionVfs(project.id, session.id),
@@ -1284,7 +1298,7 @@ describe("promptAssembler tool_result 透传 (T-S1)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
         const toolResultMsg: ChatMessageData = {
             id: "tr2",
             sessionId: session.id,
@@ -1304,7 +1318,7 @@ describe("promptAssembler tool_result 透传 (T-S1)", () => {
             createdAtMs: 0,
             hidden: false,
         };
-        const prepared = unwrap(await PromptAssembler.prepare([toolResultMsg], {
+        const prepared = unwrap(await promptAssembler.prepare([toolResultMsg], {
             sessionId: session.id,
             sessionKkv: sk,
             vfs: ctx.sessionVfs(project.id, session.id),
@@ -1332,9 +1346,9 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
         const big = "B".repeat(ATTACH_PROMPT_CHAR_BUDGET);
         await vfs.write("/small.md", small);
         await vfs.write("/big.md", big);
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("refs", {
                     sessionId: session.id,
@@ -1366,9 +1380,9 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
         const half = "A".repeat(ATTACH_PROMPT_CHAR_BUDGET / 2);
         await vfs.write("/a.md", half);
         await vfs.write("/b.md", half);
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("refs", {
                     sessionId: session.id,
@@ -1389,9 +1403,9 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write("/blob.bin", "x");
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("m1", {
                     sessionId: session.id,
@@ -1421,7 +1435,7 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write("/fn.md", "WORKPLACE-FILENAME-BODY");
         await vfs.write("/huge.md", "H".repeat(ATTACH_PROMPT_CHAR_BUDGET + 1));
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
         await sk.set(
             session.id,
             SESSION_KKV_DOMAIN_RULE_SNAPSHOT,
@@ -1430,7 +1444,7 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
         );
 
         // 先用一条满预算的 attach 吃光预算，再看 workplace 侧是否被牵连
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("m1", {
                     id: "m1",
@@ -1473,9 +1487,9 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
         // 「预算被吃光」这个前提压根不成立，workplace 豁免与否都看不出差别——
         // 用例照绿，豁免判据可以整个删掉。恰好吃满时 used = ATTACH_PROMPT_CHAR_BUDGET 才是真前提。
         await vfs.write("/fill.md", "F".repeat(ATTACH_PROMPT_CHAR_BUDGET));
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("m1", {
                     id: "m1",
@@ -1516,9 +1530,9 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write("/huge.md", "H".repeat(ATTACH_PROMPT_CHAR_BUDGET + 1));
         await vfs.write("/filler.md", "F".repeat(ATTACH_PROMPT_CHAR_BUDGET));
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("m1", {
                     id: "m1",
@@ -1547,11 +1561,11 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write("/huge.md", "H".repeat(ATTACH_PROMPT_CHAR_BUDGET));
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
         const legacyXml =
             '<action name="userAttach">\n{"path":"/huge.md","content":"1|OLD"}\n</action>';
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("m1", {
                     sessionId: session.id,
@@ -1586,13 +1600,13 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write("/x.md", "x");
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
         // 正文长度 = 预算 + 1：若「已是 action XML」旁路被删、正文参与计量，
         // 这条必定降级 → 断言红。旁路在，则一个字符都不计。
         const fatContent = "O".repeat(ATTACH_PROMPT_CHAR_BUDGET + 1);
         const legacyXml = `<action name="userAttach">\n{"path":"/x.md","content":"${fatContent}"}\n</action>`;
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("m1", {
                     sessionId: session.id,
@@ -1623,9 +1637,9 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
     const vfs = ctx.sessionVfs(project.id, session.id);
     await vfs.write("/a.md", "A".repeat(ATTACH_PROMPT_CHAR_BUDGET));
     await vfs.write("/b.md", "B".repeat(1_000));
-    const sk = createSessionKkvService(ctx.conn);
+    const sk = testSessionKkv(ctx.conn);
 
-    const prepared = unwrap(await PromptAssembler.prepare(
+    const prepared = unwrap(await promptAssembler.prepare(
       [
         userMsg("m1", { id: "m1", sessionId: session.id, attachments: [attachFile("/a.md")] }),
         userMsg("m2", { id: "m2", sessionId: session.id, attachments: [attachFile("/b.md")] }),
@@ -1648,7 +1662,7 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
     const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
     const session = unwrap(await ctx.sessions.create(project.id));
     const vfs = ctx.sessionVfs(project.id, session.id);
-    const sk = createSessionKkvService(ctx.conn);
+    const sk = testSessionKkv(ctx.conn);
 
     // 前置：一条 attach 挂载把预算吃到只剩 20 字符（attachFile 走读盘分支，纯明文）
     const filler = "Z".repeat(ATTACH_PROMPT_CHAR_BUDGET - 20);
@@ -1662,7 +1676,7 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
       "1|AAAAAAAAAA\n2|BBBBBBBBBB" +
       "\n</file>";
 
-    const prepared = unwrap(await PromptAssembler.prepare(
+    const prepared = unwrap(await promptAssembler.prepare(
       [
         userMsg("m1", { id: "m1", sessionId: session.id, attachments: [attachFile("/filler.md")] }),
         userMsg("m2", {

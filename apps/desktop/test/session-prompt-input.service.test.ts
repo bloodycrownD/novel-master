@@ -24,19 +24,16 @@ import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import type { DesktopNovelMasterRuntime } from "../src/main/runtime/desktop-runtime-singleton.js";
 // 组装链单源在核心 SessionPromptInputManager（R7）：desktop 壳 buildAdapter 是
-// 一行转调，definition 短路与分段弃权判据留在管理器注入面——本套件直测管理器
-// （deps 取 runtime 真栈切片，不经 holder，形态对齐 mobile 侧 spec §10.2 替身写法）。
+// 一行转调——本套件直测管理器。对象装配拍板②后管理器零参构造、依赖在类内经
+// 取值属性按代取（CoreInternal），替身改挂同一登记表（见 makeManager 注）。
 import { SessionPromptInputManager } from "../../../packages/core/dist/internal/domain/manager/chat/session-prompt-input.manager.js";
-// session kkv 读写口随 service-rules 裁决②撤出 runtime 契约：按「测试一律直调
-// 装配落点」的口径经 conn 现造（形态对齐 compaction-handler.test.ts）。
-import { createSessionKkvService } from "../../../packages/core/dist/internal/domain/repo/session-kkv/create-session-kkv-service.js";
-// R7 组装链的 workplace 段吃管理器完整端口面（listDirRules 等不在 runtime 门面
-// 上）：同口径直调装配落点，按 create-workplace-service 同一装配式现造。
-import { WorkplaceManager } from "../../../packages/core/dist/internal/domain/manager/workplace/workplace.manager.js";
-import { SqliteVfsEntryRepository } from "../../../packages/core/dist/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { SqliteWorkplaceRepository } from "../../../packages/core/dist/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
-import { SqliteSmartSortRuleRepository } from "../../../packages/core/dist/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
+// session kkv 读写口随 service-rules 裁决②撤出 runtime 契约：对象装配后工厂
+// 退役（方案行表「sessionKkv 行改 new SqliteSessionKkv」），按「测试一律直调
+// 装配落点」的口径经 shim 同款深路径现造（conn 在类内经取值属性取当代条目）。
+import { SqliteSessionKkv } from "../../../packages/core/dist/internal/domain/repo/session-kkv/sqlite-session-kkv.js";
 import { CoreServices } from "@novel-master/core/registry";
+import type { MessageRuntimeService } from "@novel-master/core/service/chat";
+import type { VfsService } from "@novel-master/core/service/vfs";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
@@ -63,53 +60,59 @@ function bodyText(content: unknown): string {
 }
 
 /**
- * 直构核心组装管理器（R7 后壳是一行转调，注入面在管理器）：deps 取 runtime
- * 真栈切片——agentRun 三读口 / messages / vfs / workplace / skills 与装配点
- * 同引用，sessionKkv 经 conn 现造；`counts` 数各段的调用足迹（语义与旧
- * runtime 探针一致：listBySession → list，workplace()/vfs() → workplace，
- * skills() → skills）。三个 describe（T-CA5 / T-A8 / 分段弃权）共用。
+ * 直构核心组装管理器（R7 后壳是一行转调）：对象装配拍板②后管理器零参构造，
+ * 依赖在类内经取值属性按代取（CoreInternal）——替身改挂同一登记表（register
+ * 只盖同名、不清行缓存，条目优先于行缓存，引擎 LazyRegistry 语义；真实栈
+ * 切片仍取 rt，行为零变化）。`counts` 数各段的调用足迹（语义与旧 runtime
+ * 探针一致：listBySession → list，workplace 段第一个句柄 vfs() → workplace，
+ * prepare 段起步 → skills）。三个 describe（T-CA5 / T-A8 / 分段弃权）共用。
+ *
+ * skills 足迹挂内部行 promptAssembler 的 prepare 读：管理器取值属性改直构
+ * SkillsManager（不走登记表行），旧 deps.skills 探针没有缝；prepare 段在
+ * assemble 之后的检查点后才触登记表，promptAssembler 行读与旧 skills() 调用
+ * 同段同界（都在 assemble 后、layout 前），弃权边界语义不变。内部行名不在
+ * CoreServices 的应用类型面上，替身登记经一次窄断言过面（仅测试替身用）。
  */
 function makeManager(
     rt: DesktopNovelMasterRuntime,
     counts?: { list: number; workplace: number; skills: number },
     wrapVfs?: (base: ReturnType<DesktopNovelMasterRuntime["vfs"]>) => ReturnType<DesktopNovelMasterRuntime["vfs"]>,
 ): SessionPromptInputManager {
-    return new SessionPromptInputManager({
-        agentRun: { state: rt.state, agentRegistry: rt.agentRegistry, sessions: rt.sessions },
-        messages: {
-            listBySession: (sessionId, options, hooks) => {
-                if (counts != null) counts.list += 1;
-                return rt.messages.listBySession(sessionId, options, hooks);
-            },
-        },
-        sessionKkv: createSessionKkvService(rt.conn),
-        vfs: () => {
+    if (counts != null || wrapVfs != null) {
+        if (counts != null) {
+            // messages 足迹：Proxy 转发、只拦 listBySession（行面类型齐全，直登）。
+            const messagesProbe = new Proxy(rt.messages, {
+                get(target, prop, receiver) {
+                    if (prop === "listBySession") {
+                        return (...args: Parameters<MessageRuntimeService["listBySession"]>) => {
+                            counts.list += 1;
+                            return target.listBySession(...args);
+                        };
+                    }
+                    return Reflect.get(target, prop, receiver);
+                },
+            });
+            CoreServices.register("messages", messagesProbe);
+        }
+        // workplace 足迹：vfs 行（行缓存「造的函数」）；rt.vfs 是装配期捕获的原行
+        // 函数引用，替身内调它不会经条目回环。
+        CoreServices.register("vfs", (): VfsService => {
             if (counts != null) counts.workplace += 1;
             const base = rt.vfs();
             return wrapVfs == null ? base : wrapVfs(base);
-        },
-        workplaceAt: (root) => {
-            if (counts != null) counts.workplace += 1;
-            // 与 WorkplaceServiceFactory.create 同一装配式直构管理器（门面没有
-            // listDirRules，组装链 workplace 段依赖完整端口面）。smart 规则服务装一代
-            // 条目后经登记表取行（di 方案步骤 4 替换表 SmartSortRuleServiceFactory.create
-            // → freshCore(conn).get('smartSortRule')；桌面无 freshCore 助手就地 install）。
-            CoreServices.install({conn: rt.conn});
-            const smartSortRuleService = CoreServices.get("smartSortRule");
-            return new WorkplaceManager({
-                conn: rt.conn,
-                rootPath: root,
-                vfs: new SqliteVfsEntryRepository(rt.conn),
-                workplace: new SqliteWorkplaceRepository(rt.conn),
-                smartRules: () => smartSortRuleService.listCompiledRules(),
-                smartRuleRows: () => new SqliteSmartSortRuleRepository(rt.conn).listOrdered(),
+        });
+        if (counts != null) {
+            const promptAssembler = (CoreServices as unknown as { get(name: string): unknown }).get("promptAssembler") as object;
+            const skillsProbe = new Proxy(promptAssembler, {
+                get(target, prop, receiver) {
+                    if (prop === "prepare") counts.skills += 1;
+                    return Reflect.get(target, prop, receiver);
+                },
             });
-        },
-        skills: () => {
-            if (counts != null) counts.skills += 1;
-            return rt.skills();
-        },
-    });
+            (CoreServices as unknown as { register(name: string, value: unknown): void }).register("promptAssembler", skillsProbe);
+        }
+    }
+    return new SessionPromptInputManager();
 }
 
 describe("session-prompt-input.service (T-CA5 desktop)", () => {
@@ -444,7 +447,7 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
 
         // 预置两条 full 文件的规则快照（域/键字面量与 core 常量一致），不写
         // VFS 正文 → file_cache miss → 逐文件回填（read 走 (missing) 兜底）。
-        await createSessionKkvService(rt.conn).set(
+        await new SqliteSessionKkv().set(
             sessionId,
             "rule_snapshot",
             "canon",

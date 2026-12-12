@@ -2,7 +2,7 @@
  * T-CR5：置位/压缩 refresh 推仅 annotate 投影；Undo 路径仍可先空。
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
-import { annotateDraftService } from '@novel-master/core/service/chat';
+import {CoreServices} from '@novel-master/core/registry';
 
 const mockReplace = jest.fn();
 
@@ -13,10 +13,22 @@ jest.mock('@/lib/logic/chat/composer-draft', () => ({
     },
 }));
 
-import {ProjectComposerStatusService} from '@/lib/service/projects/impl/project-composer-status.service'
+// 树内组件已切 registry 取件：Services.get 接 fake-services 槽（spec §10.1）。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
 
-// 真服务实例包 core 单例（annotateDraftRepo 行的包装对象与生产装配同源）。
-const service = new ProjectComposerStatusService({annotateDraftRepo: annotateDraftService});
+import {fakeServices} from '../test-utils/fake-services';
+import {ProjectComposerStatusService} from '@/lib/service/projects/impl/project-composer-status.service'
+import {ProjectComposerStatusManager} from '@/lib/manager/project-composer-status.manager'
+
+// 对象装配后服务/管理器均无构造参数：核心 annotateDraft 常驻行实例放 annotateDraftRepo 槽
+// （resetForTests/add 断言面直达草稿真源），manager 槽给无参真类，薄壳无参构造——
+// 装配与生产登记行同源。
+const annotateDraftService = CoreServices.get('annotateDraft');
+fakeServices('annotateDraftRepo', annotateDraftService);
+fakeServices('projectComposerStatusManager', new ProjectComposerStatusManager());
+const service = new ProjectComposerStatusService();
 
 describe('composer status after kkv clear (T-CR5)', () => {
     beforeEach(() => {

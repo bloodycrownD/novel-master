@@ -19,31 +19,31 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import { type AgentDefinition } from "@novel-master/core/model/agent"
-import { createTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
 import {  freshCore  } from "../../helpers/fresh-core.js";
+import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 
 /** fixture 的可变形态：makeRuntime 构造占位、用例内对 eventBus 等字段二次赋值替换的既有写法（AgentTurnDeps 成员全 readonly）。 */
 type MutableAgentTurnDeps = { -readonly [K in keyof AgentTurnDeps]: AgentTurnDeps[K] };
 import {  type LlmChatResult  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
-import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
-import {  DefaultPersistentPreferences  } from "@/api/service/persistent-preferences/impl/persistent-preferences.service.js";
-import {  PersistentPreferencesManager  } from "@/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";
+import type { DefaultModelRequestService, ModelRequestOptions } from "../../../src/internal/domain/manager/provider/model-request.manager.js";
+import {  DefaultPersistentPreferences  } from "../../../src/api/service/persistent-preferences/impl/persistent-preferences.service.js";
+import {  PersistentPreferencesManager  } from "../../../src/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
-import {  SqliteSavedModelRepository  } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
-import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "@/internal/domain/model/provider/builtin-providers.js";
-import type { SavedModel } from "@/api/model/provider/saved-model.js";
+import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../../src/internal/domain/model/provider/builtin-providers.js";
+import type { SavedModel } from "../../../src/api/model/provider/saved-model.js";
 // LogFactory 与被测服务同源（src）：dist 桶上的 setDefaultSink 动的是另一个实例，服务侧 sink 收不到。
-import { LogFactory } from "@/api/common/log/logger.js";
-import type { LogRecord } from "@/api/common/log/log-record.js";
+import { LogFactory } from "../../../src/api/common/log/logger.js";
+import type { LogRecord } from "../../../src/api/common/log/log-record.js";
 
 novelMasterTestFixture();
 
-import {  DefaultSessionManager  } from "@/internal/domain/manager/chat/session.manager.js";
-import {  SqliteProjectRepository  } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
-import {  SqliteSessionRepository  } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
-import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  DefaultSessionManager  } from "../../../src/internal/domain/manager/chat/session.manager.js";
+import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import {  SqliteSessionRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import {  SqliteMessageRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 
 /** createSubSession 仅管理器有（门面已删）：直构 manager/chat 会话管理器（与 test/chat 同款）。 */
 function sessionManagerFor(ctx: ReturnType<typeof getNovelMasterTestContext>): DefaultSessionManager {
@@ -267,7 +267,7 @@ async function runTaskTurn(
     await ctx.state.setCurrentAgentId("test-default-agent");
     await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-    const result = unwrap(await createTurnService(runtime).run(
+    const result = unwrap(await turnService(runtime).run(
         { projectId: project.id, sessionId: session.id },
         "请派生子代理完成任务",
         // 主会话开关走 options.stream 链路（本测试不动它）：固定 false，
@@ -285,6 +285,27 @@ async function runTaskTurn(
     // 证明子 run 的取值不是被主会话链路带过去的。
     assert.equal(modelRequests.streams[0], false, "主 run 应跟随主会话开关 false");
     return modelRequests.streams;
+}
+
+/** di 测试改道（对象装配方案「测试」节·拍板⑪）：原 turnService(runtime) 的假件逐行登记进
+ * 一代新登记表（freshCore 每调一次新建一代，register 只盖同名、不清别的行缓存），再取 agentTurn 行；
+ * 服务实现经取值属性从 CoreInternal 取件，假件随行生效。可选件（preferences / mcp /
+ * streamRegistry / skills）只在测试给了假件时登记——与「未注入」旧口径同形。 */
+function turnService(runtime: AgentTurnDeps) {
+    const core = freshCore(runtime.conn);
+    core.register("state", runtime.state as unknown as CoreSet["state"]);
+    core.register("sessions", runtime.sessions as unknown as CoreSet["sessions"]);
+    core.register("messages", runtime.messages as unknown as CoreSet["messages"]);
+    core.register("messageCheckpoint", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpoint"]);
+    core.register("modelRequests", runtime.modelRequests as unknown as CoreSet["modelRequests"]);
+    core.register("eventBus", runtime.eventBus as unknown as CoreSet["eventBus"]);
+    if (runtime.preferences != null) core.register("preferences", runtime.preferences as unknown as CoreSet["preferences"]);
+    if (runtime.compactionConditionEvaluator != null) core.register("compactionConditions", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditions"]);
+    if (runtime.mcp != null) core.register("mcp", runtime.mcp as unknown as CoreSet["mcp"]);
+    if (runtime.streamRegistry != null) core.register("agentTurnExtras", { streamRegistry: runtime.streamRegistry } as unknown as CoreSet["agentTurnExtras"]);
+    if (runtime.skills != null) core.register("skills", runtime.skills() as unknown as CoreSet["skills"]);
+    core.register("vfs", runtime.vfs as unknown as CoreSet["vfs"]);
+    return core.get("agentTurn");
 }
 
 describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
@@ -421,7 +442,7 @@ describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const result = unwrap(await createTurnService(runtime).run(
+        const result = unwrap(await turnService(runtime).run(
             { projectId: project.id, sessionId: session.id },
             "请派生子代理完成任务",
             { stream: false, onStream: () => {} },
@@ -486,7 +507,7 @@ describe("子代理模型运行时检查（模型启用开关）", () => {
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const result = unwrap(await createTurnService(runtime).run( { projectId: project.id, sessionId: session.id }, "请派生子代理完成任务", { stream: false, onStream: () => {} }));
+        const result = unwrap(await turnService(runtime).run( { projectId: project.id, sessionId: session.id }, "请派生子代理完成任务", { stream: false, onStream: () => {} }));
 
         // 主 run 收到子 run 失败的 tool_result 后照常收尾。
         assert.equal(result.stopReason, "completed");

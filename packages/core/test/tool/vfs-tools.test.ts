@@ -1,3 +1,4 @@
+import { freshCore, getInternalRow, registerInternalRow } from "../helpers/fresh-core.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
@@ -11,13 +12,17 @@ import {  WorkplaceManager  } from "../../src/internal/domain/manager/workplace/
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
-import { createSessionKkvService } from "../../src/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 
 import {  TOOL_OUTPUT_MAX_BYTES, TOOL_OUTPUT_MAX_LINES, TOOL_OUTPUT_MAX_MATCHES  } from "../../src/internal/domain/component/tool/tool-output-limits.js";
 import {  ToolOutput  } from "../../src/internal/domain/manager/tool/format-tool-output.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+/** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreInternal，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
+function testSessionKkv(conn: TdbcConnection) {
+    freshCore(conn);
+    return getInternalRow("sessionKkv");
+}
 
 function toolCtx(
     vfs: BuiltinToolContext["vfs"],
@@ -37,12 +42,17 @@ function toolCtx(
  * resolveToolCtx 的同一装配式直构管理器（smart provider 本组用例不触，缺省）。
  */
 function createWorkplaceManager(conn: TdbcConnection, rootPath: string): WorkplaceManager {
-    return new WorkplaceManager({
-        conn,
-        rootPath,
-        vfs: new SqliteVfsEntryRepository(conn),
-        workplace: new SqliteWorkplaceRepository(conn),
-    });
+    // di 测试改道（对象装配拍板②）：WorkplaceManager 零参收 rootPath，vfs / workplace 仓储改经
+    // repos 行取——登记按仓储类拦截的假 repos（实例绑本用例连接），其余转投真 repos。
+    const vfsRepo = new SqliteVfsEntryRepository(conn);
+    const workplaceRepo = new SqliteWorkplaceRepository(conn);
+    const realRepos = getInternalRow("repos");
+    registerInternalRow("repos", {
+        get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => ctor === SqliteVfsEntryRepository ? (vfsRepo as never) : ctor === SqliteWorkplaceRepository ? (workplaceRepo as never) : realRepos.get(ctor as never, ...rest),
+        execute: (fn: never) => realRepos.execute(fn),
+        executeForResult: (fn: never) => realRepos.executeForResult(fn),
+    } as typeof realRepos);
+    return new WorkplaceManager(rootPath);
 }
 
 describe("Builtin file tools V2 (unit)", () => {
@@ -814,7 +824,7 @@ describe("Builtin file tools V2 (integration)", () => {
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
         const workplace = createWorkplaceManager(ctx.conn, root);
-        const sessionKkv = createSessionKkvService(ctx.conn);
+        const sessionKkv = testSessionKkv(ctx.conn);
 
         // 行长 1023B：页 1 的 50 行 + 分隔符恰好耗尽 50KB 预算
         //（50×1023+50=51200，末行 remaining=0 整行丢弃而非部分截断），

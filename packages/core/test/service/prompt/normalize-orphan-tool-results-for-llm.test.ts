@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
-import {  OrphanToolResults  } from "../../../src/internal/domain/manager/prompt/normalize-orphan-tool-results-for-llm.manager.js";
+import type { ChatMessageData } from "../../../src/api/model/chat/message.js";
+import {  OrphanToolResults  } from "../../../src/internal/domain/manager/prompt/normalize-orphan-tool-results-for-llm.manager.js"
+import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+
+// di 测试改道（对象装配方案「测试」节）：OrphanToolResults 补成类登记内部行 orphanToolResults，静态调用改取行后调实例方法。
+freshCore({} as TdbcConnection);
+const orphanToolResults: OrphanToolResults = getInternalRow("orphanToolResults");;
 
 describe("normalizeOrphanToolResultsForLlm", () => {
     it("converts tool_result to text when assistant tool_use is not visible", () => {
@@ -20,7 +26,7 @@ describe("normalizeOrphanToolResultsForLlm", () => {
             },
         ];
 
-        const out = OrphanToolResults.normalizeForLlm(messages);
+        const out = orphanToolResults.normalizeForLlm(messages);
         assert.equal(out.length, 1);
         assert.equal(out[0]?.content.blocks.length, 1);
         assert.equal(out[0]?.content.blocks[0]?.type, "text");
@@ -59,7 +65,7 @@ describe("normalizeOrphanToolResultsForLlm", () => {
             },
         ];
 
-        const out = OrphanToolResults.normalizeForLlm(messages);
+        const out = orphanToolResults.normalizeForLlm(messages);
         assert.equal(out[1]?.content.blocks[0]?.type, "tool_result");
     });
 });

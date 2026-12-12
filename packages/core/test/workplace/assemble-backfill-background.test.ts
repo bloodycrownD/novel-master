@@ -1,3 +1,4 @@
+import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 /**
  * workplace 冷 miss 回填写回时序（2026-09-30 冷路径优化）。
  *
@@ -20,16 +21,20 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/api/model/session-kkv/session-kkv-domains.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  FileCache  } from "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
-import { Hash } from "@/api/common/hash.js";
+import { Hash } from "../../src/api/common/hash.js";
 import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
-import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
-import { createSessionKkvService } from "../../src/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
-import {  freshCore  } from "../helpers/fresh-core.js";
+import type { AgentPromptLayout } from "../../src/api/model/prompt/agent-prompt-layout.js";
+import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  WorkplaceDisplayAssembler  } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+/** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreInternal，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
+function testSessionKkv(conn: TdbcConnection) {
+    freshCore(conn);
+    return getInternalRow("sessionKkv");
+}
 
 novelMasterTestFixture();
 
@@ -111,7 +116,7 @@ describe("workplace 冷 miss 回填后台化", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const inner = createSessionKkvService(ctx.conn);
+        const inner = testSessionKkv(ctx.conn);
         const gated = gatedKkv(inner);
         const vfs = ctx.sessionVfs(project.id, session.id);
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
@@ -119,6 +124,7 @@ describe("workplace 冷 miss 回填后台化", () => {
         const wt = freshCore(ctx.conn).get("workplaceAt")(root);
         await wt.setFileRule({ path: `${root}/cold.md`, inclusionMode: "show" });
 
+        registerInternalRow("sessionKkv", gated);
         try {
             // 写侧被闸门挂死：file_cache 域的 kkv.set 永不 resolve。改后 assemble
             // 既不 await 它、也不等它被调度，所以这一行必须返回；若实现仍同步
@@ -146,7 +152,7 @@ describe("workplace 冷 miss 回填后台化", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await vfs.write(`${root}/fill.md`, "后台回填正文XYZ");
@@ -170,7 +176,7 @@ describe("workplace 冷 miss 回填后台化", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
         const body = `同内容不回填-${testIsolationSuffix()}`;
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
@@ -232,6 +238,7 @@ describe("workplace 冷 miss 回填后台化", () => {
             status: "full" as const,
         };
 
+        registerInternalRow("sessionKkv", deps.sessionKkv);
         const unhandled: unknown[] = [];
         const onUnhandled = (reason: unknown) => {
             unhandled.push(reason);
@@ -270,6 +277,7 @@ describe("workplace 冷 miss 回填后台化", () => {
             },
         };
         const { FileCache: FileCacheMod } = await import("../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js");
+        registerInternalRow("sessionKkv", kkv);
         const payload = await FileCacheMod.fillFromVfs(
             {
                 sessionId: "bf6",
@@ -293,6 +301,7 @@ describe("workplace 冷 miss 回填后台化", () => {
 
     it("T-BF5 hydrate 语义不变：loadOrFillFileCache 默认同步落库（返回即可查）", async () => {
         const inner = createMemoryLikeKkv();
+        registerInternalRow("sessionKkv", inner);
         const payload = await FileCache.loadOrFill({
             sessionId: "bf5",
             sessionKkv: inner,

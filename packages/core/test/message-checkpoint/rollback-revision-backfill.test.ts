@@ -25,14 +25,14 @@ async function setupR1Scenario() {
     const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
         blocks: [{ type: "text", text: "here" }],
     }));
-    await svfs.write(`${wp}/poem.md`, "roses", { versionCheck: false });
+    await svfs.write(`${wp}/poem.md`, "roses");
     unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
     unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
     const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", {
         blocks: [{ type: "text", text: "later" }],
     }));
-    await svfs.write(`${wp}/poem.md`, "violets", { versionCheck: false });
+    await svfs.write(`${wp}/poem.md`, "violets");
     unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
 
     return { ctx, project, session, svfs, wp, user1, assistant1, assistant2 };
@@ -67,16 +67,16 @@ async function setupMultiFilePartialScenario() {
     const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
         blocks: [{ type: "text", text: "write" }],
     }));
-    await svfs.write(`${wp}/a.md`, "anchor-a", { versionCheck: false });
-    await svfs.write(`${wp}/b.md`, "anchor-b", { versionCheck: false });
+    await svfs.write(`${wp}/a.md`, "anchor-a");
+    await svfs.write(`${wp}/b.md`, "anchor-b");
     unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
     unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
     const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", {
         blocks: [{ type: "text", text: "later" }],
     }));
-    await svfs.write(`${wp}/a.md`, "tail-a", { versionCheck: false });
-    await svfs.write(`${wp}/b.md`, "tail-b", { versionCheck: false });
+    await svfs.write(`${wp}/a.md`, "tail-a");
+    await svfs.write(`${wp}/b.md`, "tail-b");
     unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
 
     return { ctx, project, session, svfs, wp, user1, assistant1, assistant2 };
@@ -153,7 +153,7 @@ describe("MessageRollbackService (revision head backfill)", () => {
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "write" }],
         }));
-        await svfs.write(`${wp}/gone.md`, "anchor-gone", { versionCheck: false });
+        await svfs.write(`${wp}/gone.md`, "anchor-gone");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
@@ -190,7 +190,7 @@ describe("MessageRollbackService (revision head backfill)", () => {
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "write" }],
         }));
-        await svfs.write(`${wp}/gone2.md`, "anchor-content", { versionCheck: false });
+        await svfs.write(`${wp}/gone2.md`, "anchor-content");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
@@ -220,7 +220,7 @@ describe("MessageRollbackService (revision head backfill)", () => {
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "write" }],
         }));
-        await svfs.write(`${wp}/gone.md`, "anchor-gone", { versionCheck: false });
+        await svfs.write(`${wp}/gone.md`, "anchor-gone");
         const anchorVersion = unwrap(await svfs.read(`${wp}/gone.md`)).version;
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
@@ -300,7 +300,7 @@ describe("MessageRollbackService (revision head backfill)", () => {
         const entries = new SqliteVfsEntryRepository(ctx.conn);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        await svfs.write(`${wp}/exists.md`, "content", { versionCheck: false });
+        await svfs.write(`${wp}/exists.md`, "content");
         const headVersion = unwrap(await svfs.read(`${wp}/exists.md`)).version;
         const before = await ctx.conn.query<{ version: number }>(
             "SELECT version FROM vfs_revision WHERE path = ?",

@@ -13,6 +13,21 @@ import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.j
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import {  WorkplaceManager  } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
+import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+
+/** di 测试改道（对象装配拍板②）：WorkplaceManager 零参只收 rootPath 数据参数，vfs / workplace
+ * 仓储改经 repos 行取——登记按仓储类拦截的假 repos（实例绑本用例 checkpoint 库连接），其余转投真 repos。 */
+function wireRepos(conn: TdbcConnection): void {
+    const vfsRepo = new SqliteVfsEntryRepository(conn);
+    const workplaceRepo = new SqliteWorkplaceRepository(conn);
+    const realRepos = getInternalRow("repos");
+    registerInternalRow("repos", {
+        get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => ctor === SqliteVfsEntryRepository ? (vfsRepo as never) : ctor === SqliteWorkplaceRepository ? (workplaceRepo as never) : realRepos.get(ctor as never, ...rest),
+        execute: (fn: never) => realRepos.execute(fn),
+        executeForResult: (fn: never) => realRepos.executeForResult(fn),
+    } as typeof realRepos);
+}
 
 describe("WorkplaceRepository 新键形往返（T-WP1①）", () => {
     it("dir_rule 以 dir_path 为主键 upsert/find/list 往返一致，ON CONFLICT 覆盖不新增行", async () => {
@@ -111,7 +126,8 @@ describe("WorkplaceService 绑定工作区根（T-WP1① 服务面）", () => {
         await db.createProject(projectId);
         await db.createSession(projectId, sessionId);
         const root = `/projects/${projectId}/sessions/${sessionId}/workplace`;
-        const wt = new WorkplaceManager({ conn: db.conn, rootPath: root, vfs: new SqliteVfsEntryRepository(db.conn), workplace: new SqliteWorkplaceRepository(db.conn) });
+        wireRepos(db.conn);
+        const wt = new WorkplaceManager(root);
         assert.equal(wt.rootPath, root);
 
         // 往返：子目录规则全字段落库
@@ -146,7 +162,8 @@ describe("WorkplaceService 绑定工作区根（T-WP1① 服务面）", () => {
         await db.createProject(projectId);
         await db.createSession(projectId, sessionId);
         const root = `/projects/${projectId}/sessions/${sessionId}/workplace`;
-        const wt = new WorkplaceManager({ conn: db.conn, rootPath: root, vfs: new SqliteVfsEntryRepository(db.conn), workplace: new SqliteWorkplaceRepository(db.conn) });
+        wireRepos(db.conn);
+        const wt = new WorkplaceManager(root);
         const oldDir = `${root}/旧名`;
         const newDir = `${root}/新名`;
         unwrap(await wt.setDirRule({ dirPath: oldDir, headCount: 4 }));
@@ -168,7 +185,8 @@ describe("WorkplaceService 绑定工作区根（T-WP1① 服务面）", () => {
         await db.createProject(projectId);
         await db.createSession(projectId, sessionId);
         const root = `/projects/${projectId}/sessions/${sessionId}/workplace`;
-        const wt = new WorkplaceManager({ conn: db.conn, rootPath: root, vfs: new SqliteVfsEntryRepository(db.conn), workplace: new SqliteWorkplaceRepository(db.conn) });
+        wireRepos(db.conn);
+        const wt = new WorkplaceManager(root);
         await db.writeWorkplaceFile(projectId, sessionId, "故事/第一章.md", "正文");
 
         const rootListing = unwrap(await wt.listDir(root));

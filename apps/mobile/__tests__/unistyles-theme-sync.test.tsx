@@ -28,7 +28,7 @@ jest.mock('@/components/app/novel-master-context', () => ({
 }));
 
 import {AppearanceService} from '@/lib/service/appearance/impl/appearance.service';
-import {createAppearancePrefRepository} from '@/lib/repository/appearance-pref/impl/appearance-pref.repository';
+import {AppearancePrefRepository} from '@/lib/repository/appearance-pref/impl/appearance-pref.repository';
 import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 import {fakeServices} from '../test-utils/fake-services';
 
@@ -59,7 +59,11 @@ function fedTokens(call: [string, (current: unknown) => unknown], mode: 'light' 
 }
 
 beforeEach(() => {
-    fakeServices('appearance', new AppearanceService({appearancePref: createAppearancePrefRepository({uiPref: mockAppUi as unknown as UiPrefStore})}));
+    // 依赖登记槽（对象装配后服务/仓储无构造参数）：uiPref 给 mock 槽、appearancePref 给真仓储
+    // （类内经 Services.get('uiPref') 读上面的 mock 槽）、appearance 给无参真服务——链路与生产一致。
+    fakeServices('uiPref', mockAppUi as unknown as UiPrefStore);
+    fakeServices('appearancePref', new AppearancePrefRepository());
+    fakeServices('appearance', new AppearanceService());
     store.clear();
 });
 

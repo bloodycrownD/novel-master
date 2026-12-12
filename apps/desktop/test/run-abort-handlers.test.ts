@@ -23,7 +23,10 @@ import { afterEach, describe, it } from "node:test";
 import { type AbortScope } from "@novel-master/core/model/abort";
 import { AbortScopeFactory } from "@novel-master/core/common";
 import { AbortError, AppError, Result } from "@novel-master/core/common";
-import { MaintenanceService } from "@novel-master/core/service/maintenance";
+import { CoreServices } from "@novel-master/core/registry";
+
+// 对象装配改道：原出口单例 MaintenanceService 已删（方案「行名」表），行名 maintenance（常驻行），经登记表取——与生产 handler 模块级取的是同一实例，方法级替身仍生效。
+const MaintenanceService = CoreServices.get("maintenance");
 import { IPC_CHANNELS, type IpcChannel } from "../shared/ipc-types.js";
 
 register(new URL("./run-abort-runtime-hook.mjs", import.meta.url));

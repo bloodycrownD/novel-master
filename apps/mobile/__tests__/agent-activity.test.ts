@@ -1,9 +1,15 @@
 import {readFileSync} from 'fs';
 import {join} from 'path';
-import {agentActivity} from '@/lib/manager/agent-activity';
 import {EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED} from '@novel-master/core/model/events';
 import {SimpleEventBus} from '@novel-master/core/common';
+import {CoreServices} from '@novel-master/core/registry';
+import {Services} from '@/lib/service/registry';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
+
+// 对象装配改道（原 lib/manager 模块级单例随换名转发退役）：进程级 Agent 运行标记经核心
+// 常驻行取（计数跨 install 换代保留）；写入口（increment/decrement/setActive）只在核心行
+// 全类型上（手机端 ServiceSet 的行类型是 isActive/subscribe 窄切片）。
+const agentActivity = CoreServices.get('agentActivity');
 
 describe('agent-activity', () => {
     afterEach(() => {
@@ -108,12 +114,6 @@ describe('agent-activity', () => {
     describe('T-P7 守卫：refcount 单一归属（Manager 是唯一触发方）', () => {
         function createManagerHarness() {
             const eventBus = new SimpleEventBus();
-            const abortRegistry = {
-                has: jest.fn((_sessionId: string) => false),
-                abort: jest.fn(),
-                register: jest.fn(),
-                unregister: jest.fn(),
-            };
             const sessions = {
                 get: jest.fn(async (sessionId: string) => ({
                     id: sessionId,
@@ -142,15 +142,17 @@ describe('agent-activity', () => {
                 hydrateRunStates: jest.fn(async () => []),
                 abortRun: jest.fn(),
             };
-            const manager = new SessionStreamUnitManager({
-                                eventBus, abortRegistry, sessions, projects,
-                notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
-                runAgentTurn: runAgentTurn as never,
-                runRepo: runRepo as never,
-                // 消息读口（settle 后 kickTailReloadQuietly 回源）：T-P7 只钉 refcount，
-                // 给空尾读口让回源空转。
-                messages: {listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []}))} as never,
-            });
+            // 对象装配改道（原构造注入 deps）：服务假件逐名登记进登记表，构造只留数据参数（空 params）。
+            Services.register('eventBus', eventBus as never);
+            Services.register('sessions', sessions as never);
+            Services.register('projects', projects as never);
+            Services.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
+            Services.register('agentRunManager', {run: runAgentTurn} as never);
+            Services.register('runRepo', runRepo as never);
+            // 消息读口（settle 后 kickTailReloadQuietly 回源）：T-P7 只钉 refcount，
+            // 给空尾读口让回源空转。
+            Services.register('messages', {listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []}))} as never);
+            const manager = new SessionStreamUnitManager({});
             manager.markHydrated();
             return {eventBus, runAgentTurn, manager};
         }

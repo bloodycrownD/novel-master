@@ -3,8 +3,15 @@ import {  unwrap  } from "../../helpers/result-unwrap.js";
 import {  describe, it  } from "node:test";
 import { TextBlocks, type ChatMessageData } from "@novel-master/core/model/chat";
 
-import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
+import { PromptBuilder } from "../../../src/internal/domain/manager/prompt/render-prompt.manager.js";
+import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+
+// di 测试改道（对象装配方案「测试」节）：PromptBuilder 补成类登记内部行 promptBuilder，静态调用改取行后调实例方法。
+freshCore({} as TdbcConnection);
+const promptBuilder: PromptBuilder = getInternalRow("promptBuilder");
 import {  OrphanToolResults  } from "../../../src/internal/domain/manager/prompt/normalize-orphan-tool-results-for-llm.manager.js";
+const orphanToolResults: OrphanToolResults = getInternalRow("orphanToolResults");
 
 describe("buildPromptLlmInputFromLayout tool pairing", () => {
     it("T6: synthetic template messages do not break tool_result pairing", async () => {
@@ -50,7 +57,7 @@ describe("buildPromptLlmInputFromLayout tool pairing", () => {
             },
         ];
 
-        const input = unwrap(await PromptBuilder.llmInput(
+        const input = unwrap(await promptBuilder.llmInput(
             {
                 persistEnabled: true,
                 persist: [{ name: "ctx", type: "text", role: "user", content: "context" }],
@@ -61,7 +68,7 @@ describe("buildPromptLlmInputFromLayout tool pairing", () => {
                 messages,
             },
         ));
-        const normalized = OrphanToolResults.normalizeForLlm(input.messages);
+        const normalized = orphanToolResults.normalizeForLlm(input.messages);
         assert.equal(normalized.length, 3);
         assert.equal(normalized[0]!.id, "prompt:ctx");
         assert.equal(normalized[2]!.content.blocks[0]?.type, "tool_result");

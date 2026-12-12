@@ -38,6 +38,7 @@ import {  VfsTreeCopy  } from "../../src/internal/domain/manager/vfs/vfs-tree-co
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 
 // vfs-revision.sql 的触发器 DDL 已随统一路径重做迁 resources/sql/schema/vfs-revision.sql；
 // 测试断言锁的是契约字面值，就地内联。
@@ -74,6 +75,8 @@ function subtreeRangeEnd(base: string): string {
 async function openGcTestConnection(): Promise<TdbcConnection> {
     BetterSqlite3Register.register();
     const conn = await TdbcOpen.open("tdbc:sqlite:file::memory:", { driver: BETTER_SQLITE3_DRIVER_NAME, filename: ":memory:" });
+    // di 测试改道：vfs.write 收尾的 Maintenance.schedule 经 CoreInternal 取件——装一代把 conn 绑进登记表。
+    freshCore(conn);
     await NovelMasterBootstrap.init(conn);
     await conn.execute(G9_PACK_MEMBER_DDL);
     return conn;

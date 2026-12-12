@@ -5,10 +5,16 @@ import {  Result  } from "../../src/api/common/errors/either.js";
 // manager/repo）；被测集合同名迁址，用例与断言零改动。
 import {  PreviewThinkingContext  } from "../../src/internal/domain/manager/chat/prompt-preview.manager.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
-import type { SavedModel } from "@/api/model/provider/saved-model.js";
-import type { LlmProvider } from "@/api/model/provider/provider.js";
-import type { ThinkingLevel } from "@/api/model/provider/saved-model-settings.js";
-import type { PersistentPreferences } from "@/api/service/persistent-preferences/port/persistent-preferences.port.js";
+import type { SavedModel } from "../../src/api/model/provider/saved-model.js";
+import type { LlmProvider } from "../../src/api/model/provider/provider.js";
+import type { ThinkingLevel } from "../../src/api/model/provider/saved-model-settings.js";
+import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+
+// di 测试改道（对象装配方案「测试」节）：PreviewThinkingContext 补成类登记内部行，静态调用改取行后调实例方法。
+freshCore({} as TdbcConnection);
+const previewThinkingContext: PreviewThinkingContext = getInternalRow("previewThinkingContext");
 
 function makeSaved(id: string, thinkingLevel: ThinkingLevel): SavedModel {
     return {
@@ -54,7 +60,7 @@ function makePreferences(thinkingContext: boolean): PersistentPreferences {
 
 describe("resolvePreviewThinkingContext", () => {
     it("取不到模型时兜底：requestThinkingEnabled true + protocol anthropic", async () => {
-        const result = unwrap(await PreviewThinkingContext.resolve({
+        const result = unwrap(await previewThinkingContext.resolve({
             preferences: makePreferences(true),
             savedModels: { findById: async () => Result.ok(null) },
             providers: { findById: async () => Result.ok(null) },
@@ -70,7 +76,7 @@ describe("resolvePreviewThinkingContext", () => {
 
     it("agent pin 优先于会话覆盖：档位按 pin 模型读取", async () => {
         const readIds: string[] = [];
-        const result = unwrap(await PreviewThinkingContext.resolve({
+        const result = unwrap(await previewThinkingContext.resolve({
             preferences: makePreferences(false),
             savedModels: {
                 findById: async (id: string) => {
@@ -91,7 +97,7 @@ describe("resolvePreviewThinkingContext", () => {
     });
 
     it("档位 off → requestThinkingEnabled false（协议照常推断）", async () => {
-        const result = unwrap(await PreviewThinkingContext.resolve({
+        const result = unwrap(await previewThinkingContext.resolve({
             preferences: makePreferences(true),
             savedModels: {
                 findById: async () => Result.ok(makeSaved("m-off", "off")),

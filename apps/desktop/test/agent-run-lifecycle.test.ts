@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED } from "@novel-master/core/model/events";
 import { SimpleEventBus } from "@novel-master/core/common";
-import { agentActivityService as agentActivity } from "@novel-master/core/service/agent";
+import { CoreServices } from "@novel-master/core/registry";
+
+// 对象装配改道：原模块级单例换名转发 agentActivityService 已删（方案「行名」表），行名 agentActivity，经登记表取（常驻行，进程内同实例）。
+const agentActivity = CoreServices.get("agentActivity");
 import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { EventBusForwarder } from "../src/main/ipc/forward-event-bus.js";
 import { IPC_CHANNELS } from "../shared/ipc-types.js";

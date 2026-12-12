@@ -26,7 +26,7 @@ import {
     EVENT_AGENT_STREAM_TEXT_DELTA,
     EVENT_SUBAGENT_CHILD_SESSION_CREATED,
 } from '@novel-master/core/model/events';
-import {agentActivity} from '@/lib/manager/agent-activity';
+import {CoreServices} from '@novel-master/core/registry';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import type {ChatMessageData} from '@novel-master/core/model/chat';
 import type {SessionStreamUnitView} from '../src/lib/service/chat/port/session-stream-unit-manager.port';
@@ -257,7 +257,7 @@ function finishRun(eventBus: SimpleEventBus): void {
 describe('SubagentSessionScreen 指标条渲染（G-2）', () => {
     beforeEach(() => {
         jest.useFakeTimers();
-        agentActivity.setActive(false);
+        CoreServices.get('agentActivity').setActive(false);
     });
 
     afterEach(() => {
@@ -267,7 +267,7 @@ describe('SubagentSessionScreen 指标条渲染（G-2）', () => {
         mockChatWebViewProps.length = 0;
         mockNavigate.mockClear();
         jest.useRealTimers();
-        agentActivity.setActive(false);
+        CoreServices.get('agentActivity').setActive(false);
     });
 
     it('transcript-converge: 子会话屏以统一宿主的 transcriptOnly 变体装配', async () => {
@@ -457,7 +457,7 @@ describe('SubagentSessionScreen 指标条渲染（G-2）', () => {
 describe('SubagentSessionScreen 卡片点击 handler 装配（子会话点卡片进预览）', () => {
     beforeEach(() => {
         jest.useFakeTimers();
-        agentActivity.setActive(false);
+        CoreServices.get('agentActivity').setActive(false);
     });
 
     afterEach(() => {
@@ -467,7 +467,7 @@ describe('SubagentSessionScreen 卡片点击 handler 装配（子会话点卡片
         mockChatWebViewProps.length = 0;
         mockNavigate.mockClear();
         jest.useRealTimers();
-        agentActivity.setActive(false);
+        CoreServices.get('agentActivity').setActive(false);
     });
 
     /** 挂一次屏并返回最后一次 webview 收到的 props + 事件总线（驱动重渲染）。 */
@@ -604,7 +604,7 @@ describe('SubagentSessionScreen 卡片点击 handler 装配（子会话点卡片
 describe('F-B4 子会话屏兜底：force 回源 + 孙任务 pending 映射注入', () => {
     beforeEach(() => {
         jest.useFakeTimers();
-        agentActivity.setActive(false);
+        CoreServices.get('agentActivity').setActive(false);
     });
 
     afterEach(() => {
@@ -697,7 +697,7 @@ function makeAssistantMessage(id: string): ChatMessageData {
 describe('SubagentSessionScreen 消费侧投影接线（P1-3/P2-5/P2-18c）', () => {
     beforeEach(() => {
         jest.useFakeTimers();
-        agentActivity.setActive(false);
+        CoreServices.get('agentActivity').setActive(false);
     });
 
     afterEach(() => {
@@ -707,7 +707,7 @@ describe('SubagentSessionScreen 消费侧投影接线（P1-3/P2-5/P2-18c）', ()
         mockChatWebViewProps.length = 0;
         mockNavigate.mockClear();
         jest.useRealTimers();
-        agentActivity.setActive(false);
+        CoreServices.get('agentActivity').setActive(false);
     });
 
     function installManager(manager: SessionStreamUnitManager): void {

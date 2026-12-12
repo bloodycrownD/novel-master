@@ -23,14 +23,14 @@ async function setupR1Scenario() {
     const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
         blocks: [{ type: "text", text: "here" }],
     }));
-    await svfs.write(`${wp}/poem.md`, "roses", { versionCheck: false });
+    await svfs.write(`${wp}/poem.md`, "roses");
     unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
     unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
     const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", {
         blocks: [{ type: "text", text: "later" }],
     }));
-    await svfs.write(`${wp}/poem.md`, "violets", { versionCheck: false });
+    await svfs.write(`${wp}/poem.md`, "violets");
     unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
 
     return { ctx, project, session, svfs, wp, user1, assistant1, assistant2 };
@@ -147,13 +147,13 @@ describe("MessageRollbackService (degraded fallback)", () => {
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "mutate" }],
         }));
-        await svfs.write(`${wp}/state.md`, "v1", { versionCheck: false });
+        await svfs.write(`${wp}/state.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
         const textOnly = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "no tools" }],
         }));
-        await svfs.write(`${wp}/state.md`, "v2", { versionCheck: false });
+        await svfs.write(`${wp}/state.md`, "v2");
 
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, textOnly.id);
 
@@ -219,12 +219,12 @@ describe("MessageRollbackService (degraded fallback)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        await svfs.write(`${wp}/keep.md`, "stable", { versionCheck: false });
+        await svfs.write(`${wp}/keep.md`, "stable");
         const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("anchor")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "reply" }],
         }));
-        await svfs.write(`${wp}/keep.md`, "mutated", { versionCheck: false });
+        await svfs.write(`${wp}/keep.md`, "mutated");
 
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, user1.id, {
             skipVfsReconcile: true,
@@ -242,7 +242,7 @@ describe("MessageRollbackService (degraded fallback)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        await svfs.write(`${wp}/state.md`, "baseline", { versionCheck: false });
+        await svfs.write(`${wp}/state.md`, "baseline");
         const priorAsst = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "setup" }],
         }));
@@ -252,7 +252,7 @@ describe("MessageRollbackService (degraded fallback)", () => {
         const asst1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "reply" }],
         }));
-        await svfs.write(`${wp}/state.md`, "after-user1", { versionCheck: false });
+        await svfs.write(`${wp}/state.md`, "after-user1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, asst1.id));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("tail")));
 

@@ -10,7 +10,7 @@ import { ToolRunner } from "../../src/internal/domain/manager/tool/tool-runner.m
 import { ToolDefinitions } from "../../src/internal/domain/repo/llm/tool-definitions.js";
 import { Result } from "../../src/api/common/errors/either.js";
 import type { McpFailure } from "../../src/internal/domain/model/mcp/mcp-failure.js";
-import type { McpToolSnapshot } from "@/api/model/mcp/mcp-tool-snapshot.js";
+import type { McpToolSnapshot } from "../../src/api/model/mcp/mcp-tool-snapshot.js";
 import { unwrap, unwrapErr } from "../helpers/result-unwrap.js";
 
 const SNAPSHOT: McpToolSnapshot = {serverId: "db", toolName: "query", toolDescription: "执行 SQL 查询"};

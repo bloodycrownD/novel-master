@@ -15,7 +15,7 @@ import {
     EVENT_AGENT_STREAM_TEXT_DELTA,
     EVENT_SUBAGENT_CHILD_SESSION_CREATED,
 } from '@novel-master/core/model/events';
-import {agentActivity} from '@/lib/manager/agent-activity';
+import {CoreServices} from '@novel-master/core/registry';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import type {SessionStreamWebviewHandle} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 
@@ -114,7 +114,7 @@ describe('T-U9: 双屏 webview 句柄分发 + 停止入口（Step 6）', () => {
 
     beforeEach(() => {
         jest.useFakeTimers();
-        agentActivity.setActive(false);
+        CoreServices.get('agentActivity').setActive(false);
         mockRunAgentTurn.mockClear();
         h = buildHarness();
     });
@@ -122,7 +122,7 @@ describe('T-U9: 双屏 webview 句柄分发 + 停止入口（Step 6）', () => {
     afterEach(() => {
         h.manager.dispose();
         jest.useRealTimers();
-        agentActivity.setActive(false);
+        CoreServices.get('agentActivity').setActive(false);
     });
 
     function startMainRun(): void {
@@ -236,7 +236,7 @@ describe('T-U9: 双屏 webview 句柄分发 + 停止入口（Step 6）', () => {
         ).toEqual([{kind: 'text', delta: '子会话正文'}]);
 
         // 消费型单元不占 refcount：并行期间 refcount 只计发起方 run（=1）。
-        expect(agentActivity.isActive()).toBe(true);
+        expect(CoreServices.get('agentActivity').isActive()).toBe(true);
     });
 
     it('多会话并行逐个停止互不影响；全部停止后无残留（stop→runRepo.abortRun，R14 中止单源在核心）', () => {
@@ -281,7 +281,7 @@ describe('T-U9: 双屏 webview 句柄分发 + 停止入口（Step 6）', () => {
             stopReason: 'end_turn',
         } as never);
         expect(h.manager.activeSessionIds()).toEqual([]);
-        expect(agentActivity.isActive()).toBe(false);
+        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
 
         // 无在途 run 的会话 stop 返回 false（不误触）。
         expect(h.manager.stop('s1')).toBe(false);
@@ -301,14 +301,14 @@ describe('T-SP19: 中断 partial 投影与 requestStreamReset', () => {
 
     beforeEach(() => {
         jest.useFakeTimers();
-        agentActivity.setActive(false);
+        CoreServices.get('agentActivity').setActive(false);
         h = buildHarness();
     });
 
     afterEach(() => {
         h.manager.dispose();
         jest.useRealTimers();
-        agentActivity.setActive(false);
+        CoreServices.get('agentActivity').setActive(false);
     });
 
     it('interrupted partial → 唯一 finished 流式行；reset 后清空并补发 force-snapshot', () => {

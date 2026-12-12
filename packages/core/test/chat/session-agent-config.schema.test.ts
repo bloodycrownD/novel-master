@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "@/api/common/serialization/decode.js";
+import {  SerializationDecode  } from "../../src/api/common/serialization/decode.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  sessionAgentConfigSchema  } from "../../src/internal/domain/model/chat/session-agent-config.schema.js";
 import type { ZodType } from "zod";

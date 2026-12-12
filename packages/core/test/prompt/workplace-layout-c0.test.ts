@@ -12,10 +12,16 @@ function decode<T>(raw: unknown, schema: ZodType<T>): T {
 }
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
 import { AgentPromptLayout } from "@novel-master/core/model/prompt"
-import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
-import { WorkplaceDisplayAssembler } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
-import {  AgentDefinitionWire  } from "@/internal/domain/component/agent/stored-config-validity/assess-agent-definition-wire.js";
+import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
+import { WorkplaceDisplayAssembler } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
+import {  AgentDefinitionWire  } from "../../src/internal/domain/component/agent/stored-config-validity/assess-agent-definition-wire.js";
 import {  createMemorySessionKkv, mockWorkplaceService  } from "../helpers/prompt-layout-test-helpers.js";
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+
+// di 测试改道（对象装配方案「测试」节）：PromptBuilder 补成类登记内部行，静态调用改取行后调实例方法。
+freshCore({} as TdbcConnection);
+const promptBuilder: PromptBuilder = getInternalRow("promptBuilder");
 
 const fixedNow = new Date(2026, 4, 24, 9, 0, 0);
 
@@ -47,7 +53,7 @@ describe("Workplace C0 协议", () => {
         assert.equal(out.workplaceDisplay, "");
         assert.deepEqual(out.prefixPaths, []);
 
-        const input = unwrap(await PromptBuilder.llmInput(layout, {
+        const input = unwrap(await promptBuilder.llmInput(layout, {
             workplaceDisplay: "WT",
             messages: [],
             now: fixedNow,
@@ -62,7 +68,7 @@ describe("Workplace C0 协议", () => {
             persist: [{ name: "u", type: "text", role: "user", content: "hidden" }],
             dynamic: [],
         };
-        const input = unwrap(await PromptBuilder.llmInput(layout, {
+        const input = unwrap(await promptBuilder.llmInput(layout, {
             workplaceDisplay: "WT",
             messages: [],
             now: fixedNow,
@@ -115,7 +121,7 @@ describe("Workplace C0 协议", () => {
             persist: [],
             dynamic: [],
         };
-        const input = unwrap(await PromptBuilder.llmInput(layout, {
+        const input = unwrap(await promptBuilder.llmInput(layout, {
             workplaceDisplay: "WT-BODY",
             messages: [],
             now: fixedNow,
@@ -134,7 +140,7 @@ describe("Workplace C0 协议", () => {
             persist: [],
             dynamic: [],
         };
-        const segments = unwrap(await PromptBuilder.assemble(layout, {
+        const segments = unwrap(await promptBuilder.assemble(layout, {
             workplaceDisplay: "WT",
             messages: [],
             now: fixedNow,
@@ -193,14 +199,14 @@ describe("Workplace C0 协议", () => {
         assert.equal(health.value.prompts.workplace, undefined);
         assert.deepEqual(health.value.prompts.persist, []);
 
-        const input = unwrap(await PromptBuilder.llmInput(health.value.prompts, {
+        const input = unwrap(await promptBuilder.llmInput(health.value.prompts, {
             workplaceDisplay: "WT",
             messages: [],
             now: fixedNow,
         }));
         assert.equal(input.messages.length, 0);
 
-        const segments = unwrap(await PromptBuilder.assemble(health.value.prompts, {
+        const segments = unwrap(await promptBuilder.assemble(health.value.prompts, {
             workplaceDisplay: "WT",
             messages: [],
             now: fixedNow,

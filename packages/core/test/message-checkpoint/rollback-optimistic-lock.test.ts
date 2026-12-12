@@ -60,7 +60,7 @@ describe("MessageRollbackService A-22 optimistic lock (T-SC11)", () => {
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
         // 锡点消息：使其有 checkpoint 可回滚，避免被 S-13 护栏拦下。
-        await svfs.write(`${wp}/a.md`, "at-anchor", { versionCheck: false });
+        await svfs.write(`${wp}/a.md`, "at-anchor");
         const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("hi")));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, user1.id));
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
@@ -76,7 +76,7 @@ describe("MessageRollbackService A-22 optimistic lock (T-SC11)", () => {
                 ctx.conn,
                 () => {
                     raceRound += 1;
-                    return svfs.write(`${wp}/race-${raceRound}.md`, `race-${raceRound}`, { versionCheck: false });
+                    return svfs.write(`${wp}/race-${raceRound}.md`, `race-${raceRound}`);
                 },
                 // 比重试上限多，确保最后一次重试仍然冲突 → 向上抛 ROLLBACK_CONFLICT。
                 10,
@@ -111,10 +111,10 @@ describe("MessageRollbackService A-22 optimistic lock (T-SC11)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        await svfs.write(`${wp}/a.md`, "v1", { versionCheck: false });
+        await svfs.write(`${wp}/a.md`, "v1");
         const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("u1")));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, user1.id));
-        await svfs.write(`${wp}/a.md`, "v2", { versionCheck: false });
+        await svfs.write(`${wp}/a.md`, "v2");
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "a1" }],
         }));
@@ -128,7 +128,7 @@ describe("MessageRollbackService A-22 optimistic lock (T-SC11)", () => {
                 ctx.conn,
                 () => {
                     raceRound += 1;
-                    return svfs.write(`${wp}/race-${raceRound}.md`, "race", { versionCheck: false });
+                    return svfs.write(`${wp}/race-${raceRound}.md`, "race");
                 },
                 1,
             ),
@@ -152,10 +152,10 @@ describe("MessageRollbackService A-22 optimistic lock (T-SC11)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        await svfs.write(`${wp}/a.md`, "v1", { versionCheck: false });
+        await svfs.write(`${wp}/a.md`, "v1");
         const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("u1")));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, user1.id));
-        await svfs.write(`${wp}/a.md`, "v2", { versionCheck: false });
+        await svfs.write(`${wp}/a.md`, "v2");
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "a1" }],
         }));

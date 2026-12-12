@@ -13,12 +13,12 @@ import { unzipSync } from "fflate";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { Path } from "@/api/common/path.js";
-import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
-import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { VfsZipBuild } from "@/internal/domain/component/zip/vfs-zip-build.js";
-import { SkillZip } from "@/internal/domain/component/skills/preview-skill-zip.js";
+import { Path } from "../../src/api/common/path.js";
+import { VfsRoots } from "../../src/api/model/vfs/vfs-roots.js";
+import { DefaultVfsIoService } from "../../src/api/service/vfs/impl/vfs-io.service.js";
+import { SqliteVfsEntryRepository } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { VfsZipBuild } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
+import { SkillZip } from "../../src/internal/domain/component/skills/preview-skill-zip.js";
 
 import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix } from "../helpers/novel-master-fixture.js";
 import { freshCore } from "../helpers/fresh-core.js";

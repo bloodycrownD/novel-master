@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import {  AnthropicProtocolAdapter  } from "../../../src/internal/domain/repo/llm/anthropic.adapter.js";
-import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
+import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/create-abort-scope.js";
 import {  AnthropicSseParser  } from "../../../src/internal/domain/repo/llm/anthropic-sse-parser.js";
 
 describe("anthropic partial stream", () => {

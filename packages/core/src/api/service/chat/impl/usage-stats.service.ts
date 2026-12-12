@@ -6,7 +6,7 @@
  * @module service/chat/impl/usage-stats.service
  */
 
-import { UsageStatsAggregator } from "@/internal/domain/manager/chat/usage-stats.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
@@ -25,7 +25,7 @@ import type {
 
 /** TDBC-backed 默认统计服务（编排 manager，业务规则在 UsageStatsAggregator）。 */
 export class DefaultUsageStatsService implements UsageStatsService {
-    private readonly aggregator: UsageStatsAggregator = new UsageStatsAggregator();
+    private get aggregator() { return CoreInternal.get("usageStatsAggregator"); }
 
     getSummary(filter: UsageStatsFilter): Promise<Result<UsageStatsSummary, AppError>> {
         return this.aggregator.getSummary(filter);

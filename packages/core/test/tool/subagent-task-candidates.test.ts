@@ -22,16 +22,16 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { type AgentDefinition } from "@novel-master/core/model/agent"
-import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
-import { createTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
+import { AgentYamlCodec } from "../../src/internal/domain/component/agent/agent-yaml-codec.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
+import type { CoreSet } from "@/api/registry/core-set.port.js";
 import type { AgentTurnDeps } from "../../src/api/service/agent/port/agent-turn.port.js";
-import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
+import { RevisionAwareVfsService } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import { DefaultVfsService } from "../../src/api/service/vfs/impl/vfs.service.js";
 import { AppErrorOps, type AppError } from "../../src/api/common/errors/app-error.js";
 import { Result } from "../../src/api/common/errors/either.js";
 import { projectAgentsDir } from "../../src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.js";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { ChatMessageData } from "../../src/api/model/chat/message.js";
 import { subagentTool } from "../../src/internal/domain/manager/tool/subagent-tool.manager.js";
 import type { BuiltinToolContext, BuiltinToolSubagentContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
@@ -225,6 +225,26 @@ function assertTaskDescription(tools: readonly LlmToolDefinition[] | undefined, 
     assert.ok(!task.description.includes(ghostFile), `${label}：invalid 条目的文件名不应进 task 候选文案`);
 }
 
+/** di 测试改道（对象装配方案「测试」节·拍板⑪）：原 createTurnService(runtime) 的假件逐行登记进
+ * 一代新登记表（freshCore 每调一次新建一代，register 只盖同名、不清别的行缓存），再取 agentTurn 行；
+ * 服务实现经取值属性从 CoreInternal 取件，假件随行生效。可选件只在测试给了假件时登记——与「未注入」旧口径同形。 */
+function turnService(runtime: AgentTurnDeps) {
+    const core = freshCore(runtime.conn);
+    core.register("state", runtime.state as unknown as CoreSet["state"]);
+    core.register("sessions", runtime.sessions as unknown as CoreSet["sessions"]);
+    core.register("messages", runtime.messages as unknown as CoreSet["messages"]);
+    core.register("messageCheckpoint", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpoint"]);
+    core.register("modelRequests", runtime.modelRequests as unknown as CoreSet["modelRequests"]);
+    core.register("eventBus", runtime.eventBus as unknown as CoreSet["eventBus"]);
+    if (runtime.preferences != null) core.register("preferences", runtime.preferences as unknown as CoreSet["preferences"]);
+    if (runtime.compactionConditionEvaluator != null) core.register("compactionConditions", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditions"]);
+    if (runtime.mcp != null) core.register("mcp", runtime.mcp as unknown as CoreSet["mcp"]);
+    if (runtime.streamRegistry != null) core.register("agentTurnExtras", { streamRegistry: runtime.streamRegistry } as unknown as CoreSet["agentTurnExtras"]);
+    if (runtime.skills != null) core.register("skills", runtime.skills() as unknown as CoreSet["skills"]);
+    core.register("vfs", runtime.vfs as unknown as CoreSet["vfs"]);
+    return core.get("agentTurn");
+}
+
 describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", () => {
     it("同层内两个 valid 条目同展示名 → task 报歧义并列候选文件（不静默取第一个）", async () => {
         const ctx = getNovelMasterTestContext();
@@ -303,7 +323,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        unwrap(await createTurnService(runtime).run( { projectId: project.id, sessionId: session.id }, "你好", { stream: false, onStream: () => {} }));
+        unwrap(await turnService(runtime).run( { projectId: project.id, sessionId: session.id }, "你好", { stream: false, onStream: () => {} }));
         assert.equal(modelRequests.toolsByCall.length, 1);
         assertTaskDescription(modelRequests.toolsByCall[0], goodName, ghostName, ghostFile, "主 run");
     });
@@ -332,7 +352,7 @@ describe("task 候选解析行为（T-AG1：歧义兜底与 invalid 排除）", 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const result = unwrap(await createTurnService(runtime).run( { projectId: project.id, sessionId: session.id }, "请派生子代理", { stream: false, onStream: () => {} }));
+        const result = unwrap(await turnService(runtime).run( { projectId: project.id, sessionId: session.id }, "请派生子代理", { stream: false, onStream: () => {} }));
         assert.equal(result.stopReason, "completed");
         assert.equal(modelRequests.toolsByCall.length, 3, `应恰好 3 次 model 调用（主/子/主），实际=${modelRequests.toolsByCall.length}`);
         // 子装配点 ：1326 同型 filter 的行为面：清单含 invalid 条目时子 run 仍正常装配

@@ -43,7 +43,9 @@ jest.mock('@/ui/toast/toast-context', () => ({
 jest.mock('@/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
-fakeServices('updates', new UpdatesService({uiPref: mockStore}));
+// 对象装配后 UpdatesService 无构造参数：uiPref 槽给 mock store（类内取值属性现取）。
+fakeServices('uiPref', mockStore);
+fakeServices('updates', new UpdatesService());
 
 // 网络检查已搬进 lib/logic（impl 经此模块取 CheckForUpdates），mock 打在新路径上。
 jest.mock('@/lib/logic/updates/check-for-updates', () => ({

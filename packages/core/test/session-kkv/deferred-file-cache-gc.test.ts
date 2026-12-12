@@ -1,7 +1,7 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { createSessionKkvService } from "../../src/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
+import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  Maintenance  } from "../../src/internal/infra/task-scheduler/maintenance-registry.js";
@@ -36,11 +36,17 @@ async function blobCountByHash(
     return Number(rows[0]!.n);
 }
 
+/** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreInternal，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
+function testSessionKkv(conn: TdbcConnection) {
+    freshCore(conn);
+    return getInternalRow("sessionKkv");
+}
+
 describe("file_cache 缓存 blob 延期 GC", () => {
     it("T-G1 手工制造孤儿 blob：GC 回收无引用行，被引用 blob 保留", async () => {
         const ctx = getNovelMasterTestContext();
         const conn = ctx.conn;
-        const sk = createSessionKkvService(conn);
+        const sk = testSessionKkv(conn);
         const s1 = `g1a-${testIsolationSuffix()}`;
         const s2 = `g1b-${testIsolationSuffix()}`;
         const s3 = `g1c-${testIsolationSuffix()}`;
@@ -93,7 +99,7 @@ describe("file_cache 缓存 blob 延期 GC", () => {
     it("T-G2 sessions.delete + purge 真删链路调度 GC 且不影响仍引用同 blob 的其他会话", async () => {
         const ctx = getNovelMasterTestContext();
         const conn = ctx.conn;
-        const sk = createSessionKkvService(conn);
+        const sk = testSessionKkv(conn);
         const project = unwrap(await ctx.projects.create(`P-g2-${testIsolationSuffix()}`));
         const s1 = unwrap(await ctx.sessions.create(project.id));
         const s2 = unwrap(await ctx.sessions.create(project.id));

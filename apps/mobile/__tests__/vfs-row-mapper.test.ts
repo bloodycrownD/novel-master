@@ -1,4 +1,4 @@
-import {WorkplaceOpsService} from '@novel-master/core/service/workplace';
+import {WorkplaceLabels} from '@/internal/domain/component/workplace/workplace-labels.js';
 import {VfsRowMapper} from '@/lib/logic/vfs/vfs-row-mapper'
 import type {MappedVfsRow} from '@/lib/model/vfs/vfs-row'
 import {type WorkplaceDirEntry} from '@novel-master/core/model/workplace';
@@ -41,14 +41,14 @@ describe('vfs-row-mapper', () => {
     };
 
     it('maps directory badge and file count subtitle', () => {
-        const mapped = VfsRowMapper.mapDirEntry(dirEntry, WorkplaceOpsService);
+        const mapped = VfsRowMapper.mapDirEntry(dirEntry, WorkplaceLabels);
         expect(mapped.subtitle).toBe('3个文件');
         expect(mapped.badge).toEqual({label: '开启', tone: 'in'});
         expect(mapped.ruleEnabled).toBe(true);
     });
 
     it('patches directory rule badge without remapping the whole row', () => {
-        const mapped = VfsRowMapper.mapDirEntry(dirEntry, WorkplaceOpsService);
+        const mapped = VfsRowMapper.mapDirEntry(dirEntry, WorkplaceLabels);
         const patched = VfsRowMapper.patchDirRuleRow(mapped, false);
         expect(patched.subtitle).toBe('3个文件');
         expect(patched.badge).toEqual({label: '关闭', tone: 'muted'});
@@ -57,27 +57,27 @@ describe('vfs-row-mapper', () => {
 
     it('maps directory rule off badge without count subtitle when zero files', () => {
         const off: WorkplaceDirEntry = {...dirEntry, rule: undefined, fileCount: 0};
-        const mapped = VfsRowMapper.mapDirEntry(off, WorkplaceOpsService);
+        const mapped = VfsRowMapper.mapDirEntry(off, WorkplaceLabels);
         expect(mapped.subtitle).toBe('');
         expect(mapped.badge).toEqual({label: '关闭', tone: 'muted'});
         expect(mapped.ruleEnabled).toBe(false);
     });
 
     it('maps inherit file badge as follow tone without expanding display', () => {
-        const mapped = VfsRowMapper.mapDirEntry(fileEntryAuto, WorkplaceOpsService);
+        const mapped = VfsRowMapper.mapDirEntry(fileEntryAuto, WorkplaceLabels);
         expect(mapped.subtitle).toBe('跟随·全内容');
         expect(mapped.badge).toEqual({label: '跟随', tone: 'follow'});
         expect(mapped.inclusionMode).toBe('auto');
     });
 
     it('maps show file badge as in tone', () => {
-        const mapped = VfsRowMapper.mapDirEntry(fileEntryShow, WorkplaceOpsService);
+        const mapped = VfsRowMapper.mapDirEntry(fileEntryShow, WorkplaceLabels);
         expect(mapped.badge).toEqual({label: '展示', tone: 'in'});
         expect(mapped.inclusionMode).toBe('show');
     });
 
     it('maps hide file badge as muted tone', () => {
-        const mapped = VfsRowMapper.mapDirEntry(fileEntryHide, WorkplaceOpsService);
+        const mapped = VfsRowMapper.mapDirEntry(fileEntryHide, WorkplaceLabels);
         expect(mapped.badge).toEqual({label: '隐藏', tone: 'muted'});
         expect(mapped.inclusionMode).toBe('hide');
     });

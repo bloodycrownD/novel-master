@@ -26,7 +26,10 @@ import type { ReactElement } from "react";
 import { IPC_CHANNELS, type SearchConfigDto } from "@shared/ipc-types";
 import type { CustomEngineDef } from "@shared/logic/search-engines";
 import type { SettingsNavHandle, SettingsViewId } from "@/features/settings/settings-nav";
-import { SearchParts } from "@novel-master/core/service/search";
+import { CoreServices } from "@novel-master/core/registry";
+
+// 对象装配改道：SearchParts 模块级单例出口已删（方案「行名」表），行名 searchParts（常驻行），经登记表取。
+const SearchParts = CoreServices.get("searchParts");
 
 register(new URL("./react-alias-hook.mjs", import.meta.url));
 register(new URL("./search-engines-ui-hook.mjs", import.meta.url));

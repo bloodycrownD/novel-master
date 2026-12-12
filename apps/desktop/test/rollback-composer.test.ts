@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ChatMessageDto, MessageAttachmentDto } from '@shared/ipc-types';
-import {
-    ChatParts,
-    type RollbackMode,
-} from '@shared/logic/chat';
+import { CoreServices } from '@novel-master/core/registry';
+import type { RollbackMode } from '@shared/logic/chat';
+
+// 对象装配改道：ChatParts 模块级单例出口与 shared 重导出已删（方案「行名」表），行名 chatParts（常驻行），经登记表取。
+const ChatParts = CoreServices.get('chatParts');
 import { editableTextFromMessage } from '@/features/chat/message-edit';
 import { resolveComposerDraftAfterRollbackSuccess } from '@/features/chat/rollback-composer';
 import { chatMessageFromDto } from '@/features/chat/composer-send-state';

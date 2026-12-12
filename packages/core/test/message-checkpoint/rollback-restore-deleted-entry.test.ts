@@ -46,7 +46,7 @@ describe("rollback-restore-deleted-entry", () => {
             blocks: [{ type: "text", text: "write" }],
         }));
         // anchor：/dup.md = "old-content"（entryA）
-        await svfs.write(`${wp}/dup.md`, "old-content", { versionCheck: false });
+        await svfs.write(`${wp}/dup.md`, "old-content");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
         const entryA = unwrap(await entries.findByPath(`${wp}/dup.md`));
@@ -58,7 +58,7 @@ describe("rollback-restore-deleted-entry", () => {
             blocks: [{ type: "text", text: "later" }],
         }));
         unwrap(await svfs.delete(`${wp}/dup.md`));
-        await svfs.write(`${wp}/dup.md`, "new-content", { versionCheck: false });
+        await svfs.write(`${wp}/dup.md`, "new-content");
         const entryB = unwrap(await entries.findByPath(`${wp}/dup.md`));
         assert.ok(entryB != null);
         assert.notEqual(entryB.entryId, entryA.entryId, "重建应为新 entry");
@@ -97,7 +97,7 @@ describe("rollback-restore-deleted-entry", () => {
             Number(seqBefore[0]?.seq ?? 0) >= maxId,
             "显式插入后 sqlite_sequence 不应低于历史最大 entry_id",
         );
-        await svfs.write(`${wp}/fresh.md`, "fresh", { versionCheck: false });
+        await svfs.write(`${wp}/fresh.md`, "fresh");
         const freshEntry = unwrap(await entries.findByPath(`${wp}/fresh.md`));
         assert.ok(freshEntry != null);
         assert.ok(
@@ -119,9 +119,9 @@ describe("rollback-restore-deleted-entry", () => {
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "write" }],
         }));
-        await svfs.write(`${wp}/docs/a.md`, "alpha", { versionCheck: false });
-        await svfs.write(`${wp}/docs/b.md`, "beta", { versionCheck: false });
-        await svfs.write(`${wp}/docs/sub/c.md`, "gamma", { versionCheck: false });
+        await svfs.write(`${wp}/docs/a.md`, "alpha");
+        await svfs.write(`${wp}/docs/b.md`, "beta");
+        await svfs.write(`${wp}/docs/sub/c.md`, "gamma");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
@@ -161,7 +161,7 @@ describe("rollback-restore-deleted-entry", () => {
             blocks: [{ type: "text", text: "write" }],
         }));
         // anchor 时点文件在 /origin.md。
-        await svfs.write(`${wp}/origin.md`, "v1", { versionCheck: false });
+        await svfs.write(`${wp}/origin.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
         // tail 期 rename（旧路径历史保留在旧 path 下、新路径发 rename 版本行）。
@@ -196,8 +196,8 @@ describe("rollback-restore-deleted-entry", () => {
             blocks: [{ type: "text", text: "write" }],
         }));
         // anchor：/dup2.md 写两次 → checkpoint 记 (路径, v2)。
-        await svfs.write(`${wp}/dup2.md`, "old-v1", { versionCheck: false });
-        await svfs.write(`${wp}/dup2.md`, "old-v2", { versionCheck: false });
+        await svfs.write(`${wp}/dup2.md`, "old-v1");
+        await svfs.write(`${wp}/dup2.md`, "old-v2");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
         // tail：删除 → 同路径重建一次（live head 到 v3，checkpoint 仍指 v2）。
@@ -206,7 +206,7 @@ describe("rollback-restore-deleted-entry", () => {
             blocks: [{ type: "text", text: "later" }],
         }));
         unwrap(await svfs.delete(`${wp}/dup2.md`));
-        await svfs.write(`${wp}/dup2.md`, "new-content", { versionCheck: false });
+        await svfs.write(`${wp}/dup2.md`, "new-content");
         const entryB = unwrap(await entries.findByPath(`${wp}/dup2.md`));
         assert.ok(entryB != null);
 
@@ -234,8 +234,8 @@ describe("rollback-restore-deleted-entry", () => {
             blocks: [{ type: "text", text: "write" }],
         }));
         // anchor 写两次：checkpoint 记 (路径, anchorVersion)。
-        await svfs.write(`${wp}/dup2.md`, "old-v1", { versionCheck: false });
-        await svfs.write(`${wp}/dup2.md`, "old-v2", { versionCheck: false });
+        await svfs.write(`${wp}/dup2.md`, "old-v1");
+        await svfs.write(`${wp}/dup2.md`, "old-v2");
         const anchorVersion = unwrap(await svfs.read(`${wp}/dup2.md`)).version;
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
@@ -245,8 +245,8 @@ describe("rollback-restore-deleted-entry", () => {
             blocks: [{ type: "text", text: "later" }],
         }));
         unwrap(await svfs.delete(`${wp}/dup2.md`));
-        await svfs.write(`${wp}/dup2.md`, "new-v1", { versionCheck: false });
-        await svfs.write(`${wp}/dup2.md`, "new-v2", { versionCheck: false });
+        await svfs.write(`${wp}/dup2.md`, "new-v1");
+        await svfs.write(`${wp}/dup2.md`, "new-v2");
 
         // 手工删 (路径, anchorVersion)：anchor revision 真缺。
         await ctx.conn.execute(
@@ -272,8 +272,8 @@ describe("rollback-restore-deleted-entry", () => {
             blocks: [{ type: "text", text: "write" }],
         }));
         // anchor 写两次：checkpoint 记 (路径, anchorVersion)。
-        await svfs.write(`${wp}/dup2.md`, "old-v1", { versionCheck: false });
-        await svfs.write(`${wp}/dup2.md`, "old-v2", { versionCheck: false });
+        await svfs.write(`${wp}/dup2.md`, "old-v1");
+        await svfs.write(`${wp}/dup2.md`, "old-v2");
         const anchorVersion = unwrap(await svfs.read(`${wp}/dup2.md`)).version;
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
@@ -283,7 +283,7 @@ describe("rollback-restore-deleted-entry", () => {
             blocks: [{ type: "text", text: "later" }],
         }));
         unwrap(await svfs.delete(`${wp}/dup2.md`));
-        await svfs.write(`${wp}/dup2.md`, "rebuilt-content", { versionCheck: false });
+        await svfs.write(`${wp}/dup2.md`, "rebuilt-content");
 
         await ctx.conn.execute(
             "DELETE FROM vfs_revision WHERE path = ? AND version = ?",
@@ -323,7 +323,7 @@ describe("rollback-restore-deleted-entry", () => {
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "write" }],
         }));
-        await svfs.write(`${wp}/gone3.md`, "anchor-gone", { versionCheck: false });
+        await svfs.write(`${wp}/gone3.md`, "anchor-gone");
         const anchorVersion = unwrap(await svfs.read(`${wp}/gone3.md`)).version;
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 

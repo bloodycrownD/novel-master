@@ -12,7 +12,9 @@ import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/
 import {  ToolOutput  } from "../../src/internal/domain/manager/tool/format-tool-output.manager.js";
 import {  ToolResultBlock  } from "../../src/internal/domain/manager/tool/build-tool-result-block.manager.js";
 import {  AgentTools  } from "../../src/internal/domain/manager/agent/resolve-agent-tools.manager.js";
-import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
+/** di 测试改道（对象装配方案「测试」节）：AgentTools 原对象字面量补成类（内部行 agentTools），静态调用改经一代实例。 */
+const agentTools = new AgentTools();
+import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
 
 afterEach(() => {
     mock.timers.reset();
@@ -598,13 +600,13 @@ describe("curl 工具", () => {
             prompts: { persist: [], dynamic: [] },
         };
 
-        const denied = AgentTools.resolveRegistry(registry, {
+        const denied = agentTools.resolveRegistry(registry, {
             ...def,
             tools: { deny: ["curl"] },
         });
         assert.ok(!denied.list().includes("curl"));
 
-        const grandchild = AgentTools.resolveRegistry(registry, def, { depth: 2 });
+        const grandchild = agentTools.resolveRegistry(registry, def, { depth: 2 });
         assert.ok(grandchild.list().includes("curl"));
         // 对照：孙 agent 摘 task / agent。
         assert.ok(!grandchild.list().includes("task"));

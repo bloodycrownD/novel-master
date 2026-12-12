@@ -1,10 +1,13 @@
 import {type ChatMessageData} from '@novel-master/core/model/chat';
 import {ChatRepository} from '@/lib/repository/chat/impl/chat.repository';
-import {DefaultChatService} from '@/lib/service/chat/impl/chat.service'
+import {Services} from '@/lib/service/registry';
 
 // R18：message-edit 删除（合并规则收核心 ChatParts.applyTextEdit），断言对象搬
-// chat 服务行合并后形态（真装配：行逐字转调核心单例，规则本体仍由核心测试锁）。
-const chat = new DefaultChatService({chatRepo: new ChatRepository({agentRegistry: {} as never})});
+// chat 服务行合并后形态（真装配：行逐字转调核心行，规则本体仍由核心测试锁）。
+// 对象装配改道（原 new DefaultChatService({chatRepo: new ChatRepository({agentRegistry})})）：
+// 两行都零参直造，chatRepo 登记进登记表后取 chat 行。
+Services.register('chatRepo', new ChatRepository());
+const chat = Services.get('chat');
 
 function msg(
     role: string,

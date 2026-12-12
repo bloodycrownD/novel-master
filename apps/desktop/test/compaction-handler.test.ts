@@ -38,7 +38,7 @@ import {
 // session kkv 三域（file_cache / rule_snapshot / user_vfs_pending）的读写口随
 // service-rules 裁决②撤出 runtime 契约：测试按「测试一律直调装配落点」的口径
 // 经 conn 现造（形态对齐 core-shim 的 dist 深文件直连）。
-import { createSessionKkvService } from "../../../packages/core/dist/internal/domain/repo/session-kkv/create-session-kkv-service.js";
+import { SqliteSessionKkv } from "../../../packages/core/dist/internal/domain/repo/session-kkv/sqlite-session-kkv.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { CompactionIpc } from "../src/main/ipc/handlers/compaction.js";
 import { Messages } from "../src/main/ipc/handlers/messages.js";
@@ -104,7 +104,7 @@ describe("handleCompactionManual", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const sessionKkv = createSessionKkvService(rt.conn);
+        const sessionKkv = new SqliteSessionKkv();
         const pendingJson = JSON.stringify([
             {
                 actionXml: '<action name="mkdir"><path>/keep</path></action>',
@@ -207,7 +207,7 @@ describe("handleCompactionManual", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const sessionKkv = createSessionKkvService(rt.conn);
+        const sessionKkv = new SqliteSessionKkv();
 
         // 独立会话：不污染 T-CR5「无预置 kkv」的干净前提（同 T-IPC2 的做法）。
         const session = await Sessions.create({

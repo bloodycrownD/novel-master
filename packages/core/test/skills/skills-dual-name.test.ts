@@ -24,7 +24,7 @@ import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import {  EffectiveSkills  } from "../../src/internal/domain/component/effective-skills/effective-skills.js";
-import {  SKILLS_ROOT  } from "@/api/model/vfs/vfs-roots.js";
+import {  SKILLS_ROOT  } from "../../src/api/model/vfs/vfs-roots.js";
 
 function skillMd(name: string, displayName?: string): string {
     const lines = ["---", `name: ${name}`, "description: 演示技能"];

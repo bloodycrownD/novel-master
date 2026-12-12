@@ -46,9 +46,7 @@ export class RestorePathOps {
     constructor(private readonly deps: RestorePathDeps) {}
 
     /** 父目录链重建（内部行 directoryChain，原 DirectoryChain 对象字面量补成类）。 */
-    private get directoryChain() {
-        return CoreInternal.get("directoryChain");
-    }
+    private get directoryChain() { return CoreInternal.get("directoryChain"); }
 
     /**
    * Restores one logical path to the content/status of a stored revision.

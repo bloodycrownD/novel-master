@@ -8,8 +8,8 @@
  * 范围钉死在目标会话 workplace 子树：会话 meta/ 不复制、
  * 不播种 revision 行、不进 record。
  *
- * **唯一入口**：workplace / checkpoints / revisions / entries 的 Sqlite 实例仅在此类内自建；
- * message.service / session.service 的 reposFor 不得重复构造上述 repo。
+ * **唯一入口**：workplace / checkpoints / revisions / entries 的 Sqlite 仓储仅经本类
+ * 以事务取件口取件；message.service / session.service 的 reposFor 不得重复构造上述 repo。
  *
  * 异步复制的分界（spec mobile-refactor-chat-sessions §总体方案 A）：
  * - `prepareTarget` = 复制事务（会话级一次性）：revision 追加与 blob 校验只在这里做一次，
@@ -35,7 +35,7 @@ import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 
 type ForkCopySeedError = AppError;
 
@@ -68,11 +68,11 @@ export class ForkCopySeeder {
      *
      * @remarks 禁止嵌套调用 MessageCheckpointService.capture；禁止指望 backfill 播种。
      */
-    async prepareTarget(tx: TdbcConnection, input: PrepareTargetInput): Promise<Result<void, ForkCopySeedError>> {
-        const entries = new SqliteVfsEntryRepository(tx);
-        const contentStore = new SqliteVfsContentStore(tx);
-        const revisions = new SqliteVfsRevisionRepository(tx);
-        const workplace = new SqliteWorkplaceRepository(tx);
+    async prepareTarget(tx: TxRepositories, input: PrepareTargetInput): Promise<Result<void, ForkCopySeedError>> {
+        const entries = tx.get(SqliteVfsEntryRepository);
+        const contentStore = tx.get(SqliteVfsContentStore);
+        const revisions = tx.get(SqliteVfsRevisionRepository);
+        const workplace = tx.get(SqliteWorkplaceRepository);
 
         const { projectId, sourceSessionId, targetSessionId } = input;
         // 复制与播种仅 workplace 子树——会话 meta/ 不复制、不播种
@@ -125,10 +125,10 @@ export class ForkCopySeeder {
      * `throw AbortError.create()` 驱动整体回滚（平台协议例外），由调用链端点的
      * repository 出口转回 Outcome；`Err` 分支由调用方 unwrapOrRollback 解包抛出。
      */
-    async seedMessages(tx: TdbcConnection, input: SeedMessagesInput): Promise<Result<void, ForkCopySeedError>> {
-        const entries = new SqliteVfsEntryRepository(tx);
-        const checkpoints = new SqliteMessageCheckpointRepository(tx);
-        const messages = new SqliteMessageRepository(tx);
+    async seedMessages(tx: TxRepositories, input: SeedMessagesInput): Promise<Result<void, ForkCopySeedError>> {
+        const entries = tx.get(SqliteVfsEntryRepository);
+        const checkpoints = tx.get(SqliteMessageCheckpointRepository);
+        const messages = tx.get(SqliteMessageRepository);
 
         const { projectId, targetSessionId, messages: toInsert, hooks } = input;
         if (toInsert.length === 0) {

@@ -46,36 +46,38 @@ jest.mock('@/lib/service/registry', () => ({
 
 import {fakeServices} from '../test-utils/fake-services';
 import {ProjectsService} from '../src/lib/service/projects/impl/projects.service';
+import {ProjectLifecycleManager} from '../src/lib/manager/project-lifecycle.manager';
 fakeServices('chatPromptTokens', {loadResilient: jest.fn(async () => ''), isAgentRunInFlight: jest.fn(() => false)});
 fakeServices('promptUpgrade', {cancelDelay: jest.fn(), cancel: jest.fn()});
-// chatProjects 槽：真工厂 + mockRuntime.projects 的同一批 jest 桩桥接成 repo 形态
-// （chatProjects 行改造后 list/create/rename/copy/deleteMany 走 projectRepo，
-//  get 走 core projects）——断言面保持打在原 jest.fn 上，语义不变。
-fakeServices('chatProjects', new ProjectsService({
-    // 转发箭头延迟解引用 mockRuntime（本槽装配在模块顶层，早于 mockRuntime 声明）。
-    projectRepo: {
-        list: (...args: Parameters<typeof mockRuntime.projects.list>) => mockRuntime.projects.list(...args),
-        get: (...args: Parameters<typeof mockRuntime.projects.get>) => mockRuntime.projects.get(...args),
-        create: (...args: Parameters<typeof mockRuntime.projects.create>) => mockRuntime.projects.create(...args),
-        rename: (...args: Parameters<typeof mockRuntime.projects.rename>) => mockRuntime.projects.rename(...args),
-        markDeleted: (...args: Parameters<typeof mockRuntime.projects.delete>) => mockRuntime.projects.delete(...args),
-        copy: (...args: Parameters<typeof mockRuntime.projects.copy>) => mockRuntime.projects.copy(...args),
-        // 遗忘展开（evictProjectCaches 顶层+子会话）桥到 sessions 桩的同一数据源。
-        listSessions: (...args: Parameters<typeof mockRuntime.sessions.listByProject>) => mockRuntime.sessions.listByProject(...args),
-        listChildSessions: (...args: Parameters<typeof mockRuntime.sessions.listByParentSession>) => mockRuntime.sessions.listByParentSession(...args),
-    },
-    // core ProjectService 的 get 薄委托（hook 只调 get，其余桥同一批桩保替身完备）。
-    projects: {
-        get: (...args: Parameters<typeof mockRuntime.projects.get>) => mockRuntime.projects.get(...args),
-        list: () => mockRuntime.projects.list(),
-        create: (...args: Parameters<typeof mockRuntime.projects.create>) => mockRuntime.projects.create(...args),
-        rename: (...args: Parameters<typeof mockRuntime.projects.rename>) => mockRuntime.projects.rename(...args),
-        delete: (...args: Parameters<typeof mockRuntime.projects.delete>) => mockRuntime.projects.delete(...args),
-        copy: (...args: Parameters<typeof mockRuntime.projects.copy>) => mockRuntime.projects.copy(...args),
-    },
-    // 遗忘口转发到 manager 桩：删除成功用例断言 forgetSession 的调用面不变。
-    forgetSession: (sessionId: string) => mockRuntime.sessionStreamUnitManager.forgetSession(sessionId),
-}));
+// 依赖拆四槽（对象装配后服务/管理器无构造参数，类内取值属性查槽）：repo/core/遗忘三面
+// 仍桥到 mockRuntime.projects|sessions 的同一批 jest 桩，断言面保持打在原 jest.fn 上，
+// 语义不变；deleteMany 走 projectLifecycleManager 槽的真 deleteFlow（重复触发锁、
+// busy/failed 判定都在真逻辑里跑）。
+// 转发箭头延迟解引用 mockRuntime（槽装配在模块顶层，早于 mockRuntime 声明）。
+fakeServices('projectRepo', {
+    list: (...args: Parameters<typeof mockRuntime.projects.list>) => mockRuntime.projects.list(...args),
+    get: (...args: Parameters<typeof mockRuntime.projects.get>) => mockRuntime.projects.get(...args),
+    create: (...args: Parameters<typeof mockRuntime.projects.create>) => mockRuntime.projects.create(...args),
+    rename: (...args: Parameters<typeof mockRuntime.projects.rename>) => mockRuntime.projects.rename(...args),
+    markDeleted: (...args: Parameters<typeof mockRuntime.projects.delete>) => mockRuntime.projects.delete(...args),
+    copy: (...args: Parameters<typeof mockRuntime.projects.copy>) => mockRuntime.projects.copy(...args),
+    // 遗忘展开（evictProjectCaches 顶层+子会话）桥到 sessions 桩的同一数据源。
+    listSessions: (...args: Parameters<typeof mockRuntime.sessions.listByProject>) => mockRuntime.sessions.listByProject(...args),
+    listChildSessions: (...args: Parameters<typeof mockRuntime.sessions.listByParentSession>) => mockRuntime.sessions.listByParentSession(...args),
+});
+// core ProjectService 的 get 薄委托（hook 只调 get，其余桥同一批桩保替身完备）。
+fakeServices('projects', {
+    get: (...args: Parameters<typeof mockRuntime.projects.get>) => mockRuntime.projects.get(...args),
+    list: () => mockRuntime.projects.list(),
+    create: (...args: Parameters<typeof mockRuntime.projects.create>) => mockRuntime.projects.create(...args),
+    rename: (...args: Parameters<typeof mockRuntime.projects.rename>) => mockRuntime.projects.rename(...args),
+    delete: (...args: Parameters<typeof mockRuntime.projects.delete>) => mockRuntime.projects.delete(...args),
+    copy: (...args: Parameters<typeof mockRuntime.projects.copy>) => mockRuntime.projects.copy(...args),
+});
+// 遗忘口转发到 manager 桩：删除成功用例断言 forgetSession 的调用面不变。
+fakeServices('sessionStreamUnitManager', {forgetSession: (sessionId: string) => mockRuntime.sessionStreamUnitManager.forgetSession(sessionId)});
+fakeServices('projectLifecycleManager', new ProjectLifecycleManager());
+fakeServices('chatProjects', new ProjectsService());
 fakeServices('chatSessions', {
     list: jest.fn(async () => ({ok: true as const, value: []})),
     activity: jest.fn(() => ({activeIds: new Set<string>(), interruptedIds: new Set<string>(), subscribe: () => () => undefined})),

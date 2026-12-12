@@ -11,16 +11,16 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  BackfillBaselineOps, type BackfillShortCircuitDecision  } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
-import type { MessageRepository } from "@/internal/domain/repo/chat/port/message.port.js";
-import type { MessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/port/message-checkpoint.port.js";
-import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
-import type { SessionKkvRepository } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
-import type { SessionKkvEntry } from "@/internal/domain/model/session-kkv/session-kkv-entry.js";
-import {  BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR  } from "@/api/model/session-kkv/session-kkv-domains.js";
-import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
+import {  BackfillBaselineOps, type BackfillShortCircuitDecision  } from "../../src/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
+import type { MessageRepository } from "../../src/internal/domain/repo/chat/port/message.port.js";
+import type { MessageCheckpointRepository } from "../../src/internal/domain/repo/message-checkpoint/port/message-checkpoint.port.js";
+import type { VfsEntryRepository } from "../../src/internal/domain/repo/vfs/port/vfs-entry.port.js";
+import type { SessionKkvRepository } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
+import type { SessionKkvEntry } from "../../src/internal/domain/model/session-kkv/session-kkv-entry.js";
+import {  BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
+import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import type { ChatMessageData } from "../../src/api/model/chat/message.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -314,7 +314,7 @@ describe("backfillMissingBaselines 游标短路（T-B1/B2/B3/B5/B6）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
 
-        await svfs.write(`${sessionWorkplaceRoot(project.id, session.id)}/a.md`, "v1", { versionCheck: false });
+        await svfs.write(`${sessionWorkplaceRoot(project.id, session.id)}/a.md`, "v1");
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "ok" }],
@@ -347,7 +347,7 @@ describe("backfillMissingBaselines 游标短路（T-B1/B2/B3/B5/B6）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
 
-        await svfs.write(`${sessionWorkplaceRoot(project.id, session.id)}/a.md`, "v1", { versionCheck: false });
+        await svfs.write(`${sessionWorkplaceRoot(project.id, session.id)}/a.md`, "v1");
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         const m2 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "2" }],
@@ -378,7 +378,7 @@ describe("backfillMissingBaselines 游标短路（T-B1/B2/B3/B5/B6）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
 
-        await svfs.write(`${sessionWorkplaceRoot(project.id, session.id)}/a.md`, "v1", { versionCheck: false });
+        await svfs.write(`${sessionWorkplaceRoot(project.id, session.id)}/a.md`, "v1");
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "2" }],
@@ -418,7 +418,7 @@ describe("backfillMissingBaselines 游标短路（T-B1/B2/B3/B5/B6）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
 
-        await svfs.write(`${sessionWorkplaceRoot(project.id, session.id)}/a.md`, "v1", { versionCheck: false });
+        await svfs.write(`${sessionWorkplaceRoot(project.id, session.id)}/a.md`, "v1");
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         const m2 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "2" }],
@@ -465,7 +465,7 @@ describe("backfillMissingBaselines 游标短路（T-B1/B2/B3/B5/B6）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
 
-        await svfs.write(`${sessionWorkplaceRoot(project.id, session.id)}/a.md`, "v1", { versionCheck: false });
+        await svfs.write(`${sessionWorkplaceRoot(project.id, session.id)}/a.md`, "v1");
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, m1.id));
         unwrap(await ctx.messageCheckpoint.backfillMissingBaselines(
@@ -510,7 +510,7 @@ describe("backfillMissingBaselines 游标短路（T-B1/B2/B3/B5/B6）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
 
-        await svfs.write(`${sessionWorkplaceRoot(project.id, session.id)}/a.md`, "v1", { versionCheck: false });
+        await svfs.write(`${sessionWorkplaceRoot(project.id, session.id)}/a.md`, "v1");
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         const m2 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "2" }],
@@ -542,7 +542,7 @@ describe("backfillMissingBaselines 游标短路（T-B1/B2/B3/B5/B6）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
 
-        await svfs.write(`${sessionWorkplaceRoot(project.id, session.id)}/a.md`, "v1", { versionCheck: false });
+        await svfs.write(`${sessionWorkplaceRoot(project.id, session.id)}/a.md`, "v1");
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, m1.id));
         unwrap(await ctx.messageCheckpoint.backfillMissingBaselines(

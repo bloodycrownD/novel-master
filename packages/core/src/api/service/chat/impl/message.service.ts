@@ -17,14 +17,14 @@ import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { DefaultMessageManager } from "@/internal/domain/manager/chat/message.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { MessageService } from "../port/message.port.js";
 
 /**
  * Message service facade with monotonic `seq` and fork support.
  */
 export class DefaultMessageService implements MessageService {
-    private readonly manager: DefaultMessageManager = new DefaultMessageManager();
+    private get manager() { return CoreInternal.get("messageManager"); }
 
     listBySession(sessionId: string, options?: { includeHidden?: boolean }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
         return this.manager.listBySession(sessionId, options, hooks);

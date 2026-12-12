@@ -69,6 +69,7 @@ import type {ServiceRows, ServiceSet} from './service-set.port';
 import {SkillsService} from './skills/impl/skills.service';
 import {SmartSortRuleService} from './smart-sort-rule/impl/smart-sort-rule.service';
 import {DefaultDbBackupService} from './storage/impl/db-backup.service';
+import {LogExport} from './storage/impl/log-export';
 import {DefaultStorageService} from './storage/impl/storage.service';
 import {UpdatesService} from './updates/impl/updates.service';
 import {DefaultUsageStatsService} from './usage-stats/impl/usage-stats.service';
@@ -105,7 +106,7 @@ export const Services = {
 /** 行工厂签名（引擎形态 RegistryRow<ServiceSet, keyof ServiceSet> 的本端别名；测试访问函数用）。 */
 export type RowFactory = RegistryRow<ServiceSet, keyof ServiceSet>;
 
-/** 行表：行体一律以 spec §3.2 行表为准；当前 = §3.2 最终态全表（41 服务 + 21 仓储 + 2 管理器 = 64 行，与条目合计名字两两不同）。
+/** 行表：行体一律以 spec §3.2 行表为准；当前 = §3.2 最终态全表 + logExport 子件行（69 行，与条目合计名字两两不同；注释不再写三类分解数字——历史 41+21+2 与实际键数已漂移）。
  *  构造期绑定行按 §3.2 ◆/§3.3 清单登记六个：skills、uiPref、projectRepo、sessionRepo、chatSessions、
  *  chatProjects——其中 projectRepo/sessionRepo 随 W5 换 pick 懒载体（getter 对象整传，
  *  按判定标准已非构造期读死），真正攥本代快照的是 skills/uiPref/chatSessions/chatProjects
@@ -120,6 +121,8 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     updates: () => new UpdatesService(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     storage: () => new DefaultStorageService(),
+    // 日志导出域子件行（取值属性只许取件整改）：LogExport 无内存状态，storage 行的 logExport 出口经本行现取，行体只剩 new
+    logExport: () => new LogExport(),
     // nm-style: keep-public — 行表按字符串键动态取用（Services.get('agents') 全 UI 消费：AgentEditorForm / AgentList 等），按名计数链不上字符串键。
     // 类内取值属性自取全部依赖（服务三片改造；resolveCurrentId 经核心行 agentRules），行体只剩 new
     agents: () => new AgentsServiceImpl(),

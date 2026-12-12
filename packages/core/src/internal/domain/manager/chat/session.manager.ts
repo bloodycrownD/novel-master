@@ -54,14 +54,6 @@ async function collectSubtreeIds(sessions: SessionRepository, roots: readonly st
 export class DefaultSessionManager {
     private get repos() { return CoreInternal.get("repos"); }
 
-    /** chat 基础仓储经 repos 行按类懒造缓存（事务回调内用回调给的 tx 取件，红线同款口径）。 */
-    private get projects() { return this.repos.get(SqliteProjectRepository); }
-
-    private get sessions() { return this.repos.get(SqliteSessionRepository); }
-
-    /** 唯一调用是 nextSeq（读 MAX(seq)，不过行解析），repos 取件的 yieldFn 缺省不影响行为。 */
-    private get messages() { return this.repos.get(SqliteMessageRepository, CoreInternal.get("yieldFn")); }
-
     /** 新建会话时读 workspace 当前 agentId + modelId。 */
     private get state() { return CoreInternal.get("state"); }
 
@@ -74,37 +66,37 @@ export class DefaultSessionManager {
     private get sessionCopyOps(): SessionCopyOps { return CoreInternal.get("sessionCopyOps"); }
 
     async listByProject(projectId: string): Promise<Result<ChatSession[], AppError>> {
-        const project = await this.projects.findById(projectId);
+        const project = await this.repos.get(SqliteProjectRepository).findById(projectId);
         if (project == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `project not found: ${projectId}`, kind: "project", id: projectId }));
         }
-        return Result.ok(await this.sessions.listByProject(projectId));
+        return Result.ok(await this.repos.get(SqliteSessionRepository).listByProject(projectId));
     }
 
     async listByParentSession(parentSessionId: string): Promise<Result<ChatSession[], AppError>> {
-        if (await this.sessions.findById(parentSessionId) == null) {
+        if (await this.repos.get(SqliteSessionRepository).findById(parentSessionId) == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${parentSessionId}`, kind: "session", id: parentSessionId }));
         }
-        return Result.ok(await this.sessions.listByParentSession(parentSessionId));
+        return Result.ok(await this.repos.get(SqliteSessionRepository).listByParentSession(parentSessionId));
     }
 
     async get(id: string): Promise<Result<ChatSession, AppError>> {
-        const session = await this.sessions.findById(id);
-        if (session == null || await this.sessions.isDeleted(id)) {
+        const session = await this.repos.get(SqliteSessionRepository).findById(id);
+        if (session == null || await this.repos.get(SqliteSessionRepository).isDeleted(id)) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${id}`, kind: "session", id }));
         }
         return Result.ok(session);
     }
 
     async create(projectId: string, options?: {title?: string | null; autoTitle?: boolean}): Promise<Result<ChatSession, AppError>> {
-        const project = await this.projects.findById(projectId);
+        const project = await this.repos.get(SqliteProjectRepository).findById(projectId);
         if (project == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `project not found: ${projectId}`, kind: "project", id: projectId }));
         }
         // R17 默认标题：autoTitle 置 true 时由核心起名去重编号（SessionDefaultTitle
         // 零件按项目内现有命名取首个未占用号）；未置时按显式 title 原样落库（desktop
         // 不传 autoTitle、行为不变）。
-        const projectTitles = (await this.sessions.listByProject(projectId)).map((session) => session.title);
+        const projectTitles = (await this.repos.get(SqliteSessionRepository).listByProject(projectId)).map((session) => session.title);
         const title = options?.autoTitle === true ? SessionDefaultTitle.next(projectTitles) : options?.title ?? null;
         // 复制 workspace 当前 agentId + modelId 落到新会话：state 优先，缺失时回落
         // registry 首项（首项固定 general（valid 文件）；general 缺失/损坏时回落退到
@@ -158,7 +150,7 @@ export class DefaultSessionManager {
         // session 记录（带 parentSessionId），不碰 VFS / KKV。
         //
         // 父 session 校验在事务外读（对齐主 session create 的风格：校验在事务外）。
-        const parent = await this.sessions.findById(parentSessionId);
+        const parent = await this.repos.get(SqliteSessionRepository).findById(parentSessionId);
         if (parent == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${parentSessionId}`, kind: "session", id: parentSessionId }));
         }
@@ -178,7 +170,7 @@ export class DefaultSessionManager {
             copySourceSessionId: null,
             copySourceSeq: null,
         };
-        await this.sessions.insert(session);
+        await this.repos.get(SqliteSessionRepository).insert(session);
         return Result.ok(session);
     }
 
@@ -191,7 +183,7 @@ export class DefaultSessionManager {
             kind: "session",
             notFoundDetail: `session not found: ${id}`,
             getExisting: () => this.get(id),
-            update: (sessionId, trimmed, updatedAtMs) => this.sessions.updateTitle(sessionId, trimmed, updatedAtMs),
+            update: (sessionId, trimmed, updatedAtMs) => this.repos.get(SqliteSessionRepository).updateTitle(sessionId, trimmed, updatedAtMs),
         });
     }
 
@@ -263,19 +255,19 @@ export class DefaultSessionManager {
     async getComposerDraftJson(id: string): Promise<Result<string | null, AppError>> {
         const r = await this.get(id);
         if (!r.ok) return Result.err(r.error);
-        return Result.ok(await this.sessions.getComposerDraftJson(id));
+        return Result.ok(await this.repos.get(SqliteSessionRepository).getComposerDraftJson(id));
     }
 
     async setComposerDraftJson(id: string, draftJson: string | null): Promise<Result<boolean, AppError>> {
         const r = await this.get(id);
         if (!r.ok) return Result.err(r.error);
-        return Result.ok(await this.sessions.setComposerDraftJson(id, draftJson));
+        return Result.ok(await this.repos.get(SqliteSessionRepository).setComposerDraftJson(id, draftJson));
     }
 
     async getSessionAgentConfig(id: string): Promise<Result<SessionAgentConfig, AppError>> {
         const r = await this.get(id);
         if (!r.ok) return Result.err(r.error);
-        const json = await this.sessions.getSessionAgentConfig(id);
+        const json = await this.repos.get(SqliteSessionRepository).getSessionAgentConfig(id);
         if (json == null) {
             // migration 后不应有 NULL；这里视为已知失败走返回值，提示运行 session-agent-config-v2。
             return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: "session agent config missing, run migration session-agent-config-v2" }));
@@ -310,7 +302,7 @@ export class DefaultSessionManager {
         const updatedAtMs = Date.now();
         const configJson = serializeSessionAgentConfigForStorage(config);
         if (!configJson.ok) return Result.err(configJson.error);
-        const updated = await this.sessions.setSessionAgentConfig(id, configJson.value, updatedAtMs);
+        const updated = await this.repos.get(SqliteSessionRepository).setSessionAgentConfig(id, configJson.value, updatedAtMs);
         if (!updated) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${id}`, kind: "session", id }));
         }
@@ -345,7 +337,7 @@ export class DefaultSessionManager {
         // 复制边界 = 来源当前 MAX(seq)：之后来源的新消息不带走（nextSeq - 1，空会话为 0）。
         // 事务外读：仓储经 repos 绑根连接（不是 tx）——在事务回调里用外层 conn
         // 会撞驱动层 AsyncMutex 不可重入，那是死锁不是报错。
-        const boundarySeq = (await this.messages.nextSeq(src.id)) - 1;
+        const boundarySeq = (await this.repos.get(SqliteMessageRepository, CoreInternal.get("yieldFn")).nextSeq(src.id)) - 1;
         const now = Date.now();
         const placeholder: ChatSession = {
             id: Random.uuid(),

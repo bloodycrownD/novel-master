@@ -70,7 +70,8 @@ export class CloudSyncConfigManager {
 
     private get secretStore() { return CoreInternal.get("secretStore"); }
 
-    private get probeStorage() { return CoreInternal.get("cloudSyncStorage").probeStorage; }
+    /** 云同步平台存储条目（probeStorage / createStorage 从条目成员取）。 */
+    private get cloudSyncStorage() { return CoreInternal.get("cloudSyncStorage"); }
 
     /** 读侧主链：14 个键并行读齐、任一已知失败整包 err（desktop readPublicConfig 同款），原始字符串原样返回。 */
     private async readRaw(): Promise<Result<CloudSyncRawConfig, AppError>> {
@@ -201,7 +202,7 @@ export class CloudSyncConfigManager {
     async testConnection(input?: CloudSyncConfigInput): Promise<Result<CloudSyncTestOutcome, AppError>> {
         const cfg = await this.buildStorageConfig(input);
         if (!cfg.ok) return Result.err(cfg.error);
-        return this.probeStorage(cfg.value);
+        return this.cloudSyncStorage.probeStorage(cfg.value);
     }
 
     /** 参数校验：空值属用户可纠正的已知失败，返回错误对象由调用方沿 `Result.err` 收口（desktop nonEmptyError 同款）。 */

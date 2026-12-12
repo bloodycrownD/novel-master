@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  freshCore  } from "../helpers/fresh-core.js";
-import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
+import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
 import {  Registry  } from "../../src/internal/domain/repo/llm/registry.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 function memorySecretStore(): SecretStore {

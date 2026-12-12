@@ -125,7 +125,7 @@ jest.mock('@/lib/service/registry', () => ({
 
 import {fakeServices} from '../test-utils/fake-services';
 import {MessagesService} from '@/lib/service/chat/impl/messages.service';
-import {ManualCompactionService} from '@/lib/service/chat/impl/manual-compaction.service';
+import {ManualCompactionManager as MobileManualCompactionManager} from '@/lib/manager/manual-compaction.manager';
 
 // agentActivity 槽同语义返回 false（旧 services holder mock 的 isActive 替身）。
 fakeServices('agentActivity', {isActive: () => false, subscribe: () => () => undefined});
@@ -134,16 +134,16 @@ const mockHasActiveRun = jest.fn((_sessionId: string) => false);
 fakeServices('chatSessions', {hasActiveRun: mockHasActiveRun});
 // chatSessionsApi 槽：load() 首屏读 get / loadAgentMeta（同一组 jest.fn）。
 fakeServices('chatSessionsApi', {get: mockSessionsGet, rename: mockSessionsRename, loadAgentMeta: mockLoadChatAgentMeta});
-// chatMessages 槽：真 MessagesService + 真 ManualCompactionService 壳，core 压缩
-// 执行服务收一组模块级桩（R21 编排单源后壳侧唯一驱动缝）——取消/成功断言面
-// 打在 cancelManualCompaction 派发与 cancelled Outcome 收场上。
-fakeServices('chatMessages', new MessagesService({
-    messages: mockRuntime.messages,
-    compactionRepo: {runManualCompaction: mockRunManualCompaction, cancelManualCompaction: mockCancelManualCompaction},
-    manualCompaction: new ManualCompactionService({compactionRepo: {runManualCompaction: mockRunManualCompaction, cancelManualCompaction: mockCancelManualCompaction}} as never),
-    mcpConfigRepo: {connectionManager: {connectUnconnected: async () => undefined}},
-    sessionStreamUnitManager: {},
-} as never));
+// chatMessages 槽：对象装配后服务/管理器无构造参数，依赖拆槽——真 MessagesService +
+// 手机端 ManualCompactionManager（Outcome 映射壳），core 压缩执行服务收一组模块级桩
+// （compactionRepo 槽）——取消/成功断言面仍打在 cancelManualCompaction 派发与
+// cancelled Outcome 收场上。
+fakeServices('messages', mockRuntime.messages);
+fakeServices('compactionRepo', {runManualCompaction: mockRunManualCompaction, cancelManualCompaction: mockCancelManualCompaction});
+fakeServices('manualCompactionManager', new MobileManualCompactionManager());
+fakeServices('mcpConfigRepo', {connectionManager: {connectUnconnected: async () => undefined}});
+fakeServices('sessionStreamUnitManager', {});
+fakeServices('chatMessages', new MessagesService());
 
 // 树内已切 registry 取件（Services.get('projectComposerStatus')）：按槽供静默桩（spec §10.4）。
 fakeServices('projectComposerStatus', {refreshAfterFloorOrCompaction: jest.fn(async () => undefined)});

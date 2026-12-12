@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AppErrorOps  } from "@/api/common/errors/app-error.js";
-import {  AppError  } from "@/api/common/errors/app-error.js";
-import {  Result  } from "@/api/common/errors/either.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+import {  AppError  } from "../../src/api/common/errors/app-error.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
 
-import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  Path  } from "@/api/common/path.js";
-import type { VfsContentStore } from "@/internal/domain/repo/vfs/port/vfs-content-store.port.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  Path  } from "../../src/api/common/path.js";
+import type { VfsContentStore } from "../../src/internal/domain/repo/vfs/port/vfs-content-store.port.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import { TdbcOpen } from "@novel-master/core/driver/tdbc";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";

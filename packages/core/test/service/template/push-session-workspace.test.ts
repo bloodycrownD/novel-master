@@ -17,10 +17,10 @@ import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  freshCore  } from "../../helpers/fresh-core.js";
-import {  DefaultTemplatePullService  } from "@/internal/domain/manager/template/template-pull.manager.js";
-import {  SqliteWorkplaceRepository  } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
-import {  AppErrorOps  } from "@/api/common/errors/app-error.js";
-import {  SessionWorkspacePush  } from "@/internal/domain/manager/template/push-session-workspace.manager.js";
+import {  DefaultTemplatePullService  } from "../../../src/internal/domain/manager/template/template-pull.manager.js";
+import {  SqliteWorkplaceRepository  } from "../../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
+import {  SessionWorkspacePush  } from "../../../src/internal/domain/manager/template/push-session-workspace.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

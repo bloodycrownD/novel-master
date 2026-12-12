@@ -2,7 +2,7 @@ import {describe, expect, it, jest} from '@jest/globals';
 import {AppError, AppErrorOps, ErrorMessage} from '@novel-master/core/common';
 
 import {coreT} from '@/lib/utils/i18n/core';
-import {AgentRunService} from '@/lib/service/agents/impl/agent-run.service';
+import {Services} from '@/lib/service/registry';
 
 /**
  * mobile run 服务薄壳的转调与错误透传契约（integration 语义随 R14「存储收回
@@ -23,7 +23,9 @@ describe('runAgentTurnAdapter integration', () => {
             options.onRunFailed?.({stage: 'probe', scope: _scope, error: new Error('probe')});
             return {ok: true as const, value: {}};
         });
-        const service = new AgentRunService({agentTurn: {run} as never});
+        // 对象装配改道（原 new AgentRunService({agentTurn})）：manager 假件登记进登记表后取 agentRun 行（壳逐方法转调）。
+        Services.register('agentRunManager', {run} as never);
+        const service = Services.get('agentRun');
 
         const result = await service.run({projectId: 'p', sessionId: 's'}, '', {
             allowResumeWithoutInput: true,
@@ -41,11 +43,10 @@ describe('runAgentTurnAdapter integration', () => {
     it('empty input + last non-user → blocked', async () => {
         // gate 本体（tail 末条非 user 即拦）住 core 前奏；mobile 侧以 core 同款
         // 错误形状驱动桩 turnService，锁错误沿壳上行后用户可见文案不变。
-        const service = new AgentRunService({
-            agentTurn: {
-                run: async () => ({ok: false as const, error: new AppError('AGENT_MESSAGE_EMPTY')}),
-            } as never,
-        });
+        Services.register('agentRunManager', {
+            run: async () => ({ok: false as const, error: new AppError('AGENT_MESSAGE_EMPTY')}),
+        } as never);
+        const service = Services.get('agentRun');
         // 前奏期空输入拦截是业务失败：沿 Result.err（AppError AGENT_MESSAGE_EMPTY，
         // 自带 code + messageKey）交回，经 core translator 解析后再断言用户可见中文。
         const result = await service.run({projectId: 'p', sessionId: 's'}, '', {allowResumeWithoutInput: true});

@@ -122,45 +122,33 @@ function workplaceRange(projectId: string, sessionId: string): readonly [string,
  */
 export class RollbackFlow {
     /** 事务入口（plan 段只读通道与段 2 事务入口，内部行 repos）。 */
-    private get repos() {
-        return CoreInternal.get("repos");
-    }
+    private get repos() { return CoreInternal.get("repos"); }
 
     /** session-fs 回滚链装配项（登记表 sessionFsOptions 条目；未装 = 现状行为）。 */
-    private get sessionFsOptions() {
-        return CoreInternal.get("sessionFsOptions");
-    }
+    private get sessionFsOptions() { return CoreInternal.get("sessionFsOptions"); }
 
     /** 回滚前缺失 revision 检测（内部行 missingRevisions）。 */
-    private get missingRevisions() {
-        return CoreInternal.get("missingRevisions");
-    }
+    private get missingRevisions() { return CoreInternal.get("missingRevisions"); }
 
     /** 回滚 target 树解析（内部行 rollbackTargetTree）。 */
-    private get rollbackTargetTree() {
-        return CoreInternal.get("rollbackTargetTree");
-    }
+    private get rollbackTargetTree() { return CoreInternal.get("rollbackTargetTree"); }
 
     /** 共享 tail 截断事务体（内部行 truncateTail）。 */
-    private get truncateTail() {
-        return CoreInternal.get("truncateTail");
-    }
+    private get truncateTail() { return CoreInternal.get("truncateTail"); }
 
     /** checkpoint 缺失 revision 回补（内部行 backfillMissingRevision）。 */
-    private get backfillMissingRevision() {
-        return CoreInternal.get("backfillMissingRevision");
-    }
+    private get backfillMissingRevision() { return CoreInternal.get("backfillMissingRevision"); }
 
     /**
-     * 回滚链分段打点探针：未注入（默认）时所有探针点零开销。
+     * 回滚链分段打点探针（从 sessionFsOptions 条目派生；未注入（默认）时所有探针点零开销）。
      */
-    private get probe(): RollbackProbe | undefined {
+    private probe(): RollbackProbe | undefined {
         return this.sessionFsOptions?.probe;
     }
 
     /** 探针 helper：未注入时直接返回（detail 已在调用点求值——量小的标量，大对象计算由调用方自行包在本 helper 之外）。 */
     private probeIfEnabled(label: string, detail: Record<string, number | string>): void {
-        const probe = this.probe;
+        const probe = this.probe();
         if (probe != null) probe(label, detail);
     }
 
@@ -176,7 +164,7 @@ export class RollbackFlow {
         const messageRepo: MessageRepository = this.repos.get(SqliteMessageRepository, this.sessionFsOptions?.yieldFn);
         const checkpointRepo = this.repos.get(SqliteMessageCheckpointRepository);
         const revisionRepo = this.repos.get(SqliteVfsRevisionRepository);
-        const probe = this.probe;
+        const probe = this.probe();
         const clicked = await messageRepo.findById(anchorMessageId);
         if (clicked == null) {
             const descriptor = { key: "error.session_fs.rollback_message_not_found", params: { message_id: anchorMessageId } } as const;

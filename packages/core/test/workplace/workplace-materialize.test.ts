@@ -1,11 +1,12 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
-import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  SqliteWorkplaceRepository  } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
-import {  WorkplaceManager  } from "@/internal/domain/manager/workplace/workplace.manager.js";
+import type { VfsEntryRepository } from "../../src/internal/domain/repo/vfs/port/vfs-entry.port.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import {  WorkplaceManager  } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 
 function createSpyingWorkplaceService(
     conn: import("@novel-master/core").TdbcConnection,
@@ -53,12 +54,17 @@ function createSpyingWorkplaceService(
         computeEntrySignature: (...args) => baseRepo.computeEntrySignature(...args),
     };
 
-    const wt = new WorkplaceManager({
-        conn,
-        rootPath: `/projects/${projectId}/workplace`,
-        vfs,
-        workplace: new SqliteWorkplaceRepository(conn),
-    });
+    // di 测试改道（对象装配拍板②）：WorkplaceManager 零参收 rootPath，vfs / workplace 仓储改经
+    // repos 行取——登记按仓储类拦截的假 repos（vfs 为计数 spy、workplace 绑本库连接），其余转投真 repos。
+    const workplaceRepo = new SqliteWorkplaceRepository(conn);
+    const realRepos = getInternalRow("repos");
+    registerInternalRow("repos", {
+        get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => ctor === SqliteVfsEntryRepository ? (vfs as never) : ctor === SqliteWorkplaceRepository ? (workplaceRepo as never) : realRepos.get(ctor as never, ...rest),
+        execute: (fn: never) => realRepos.execute(fn),
+        executeForResult: (fn: never) => realRepos.executeForResult(fn),
+    } as typeof realRepos);
+
+    const wt = new WorkplaceManager(`/projects/${projectId}/workplace`);
 
     return { wt, calls, vfs: baseRepo };
 }

@@ -64,25 +64,29 @@ fakeServices('chatProjects', {
 // chatSessions 槽：真服务 + mockRuntime.sessions 同一批 jest 桩桥接成 repo 形态
 // （chatSessions 行改造后 list/remove 走 sessionRepo，删除守卫走 manager 判活口）——
 // 断言面保持打在原 jest.fn 上，语义不变。转发箭头延迟解引用（本装配早于 mockRuntime 声明）。
-fakeServices('chatSessions', new SessionsService({
-    sessionRepo: {
-        listByProject: (projectId: string) => mockRuntime.sessions.listByProject(projectId),
-        create: async () => ({ok: true as const, value: {id: 's-new', title: 'T'}}),
-        rename: async () => ({ok: true as const, value: undefined}),
-        copy: async () => ({ok: true as const, value: undefined}),
-        markDeleted: (ids: readonly string[]) => mockRuntime.sessions.delete(ids),
-        resumeCopies: () => mockRuntime.sessions.resumeCopies(),
-    },
+// 依赖拆四槽（对象装配后服务无构造参数，类内取值属性查槽）：repo / 判活订阅 / 草稿口 /
+// 保活四面仍桥到 mockRuntime 的同一批 jest 桩，断言面保持打在原 jest.fn 上，语义不变。
+fakeServices('sessionRepo', {
+    listByProject: (projectId: string) => mockRuntime.sessions.listByProject(projectId),
+    create: async () => ({ok: true as const, value: {id: 's-new', title: 'T'}}),
+    rename: async () => ({ok: true as const, value: undefined}),
+    copy: async () => ({ok: true as const, value: undefined}),
+    markDeleted: (ids: readonly string[]) => mockRuntime.sessions.delete(ids),
+    resumeCopies: () => mockRuntime.sessions.resumeCopies(),
+});
+fakeServices('sessionStreamUnitManager', {
     activeSessionIds: () => mockRuntime.sessionStreamUnitManager.activeSessionIds(),
     interruptedSessionIds: () => mockRuntime.sessionStreamUnitManager.interruptedSessionIds(),
     hasActiveRun: jest.fn(() => false),
     subscribe: (listener: () => void) => mockRuntime.sessionStreamUnitManager.subscribe(listener),
     stop: (key: string) => mockRuntime.sessionStreamUnitManager.stop(key),
-    // 草稿持久层读写的 core 会话口（ChatComposerDraft.clear 的注入缝）+ 删除后的保活清场。
-    sessions: {getComposerDraftJson: jest.fn(async () => null), setComposerDraftJson: jest.fn(async () => undefined)} as never,
-    notifications: {stopKeepAliveService: jest.fn(async () => undefined)} as never,
     forgetSession: (sessionId: string) => mockRuntime.sessionStreamUnitManager.forgetSession(sessionId),
-} as never));
+});
+// 草稿持久层读写的 core 会话口（ChatComposerDraft.clear 的注入缝）。
+fakeServices('sessions', {getComposerDraftJson: jest.fn(async () => null), setComposerDraftJson: jest.fn(async () => undefined)} as never);
+// 删除后的保活清场。
+fakeServices('notifications', {stopKeepAliveService: jest.fn(async () => undefined)} as never);
+fakeServices('chatSessions', new SessionsService());
 // files 槽（files 行）：挂载期只建句柄不调方法（list/read 在使用时才走），给空壳工厂桩。
 fakeServices('files', {sessionVfs: jest.fn(() => ({})), openWorkplace: jest.fn(() => ({}))});
 // chatSessionsApi 槽：挂载即拉 meta（loadAgentMeta）与当前模型可用性

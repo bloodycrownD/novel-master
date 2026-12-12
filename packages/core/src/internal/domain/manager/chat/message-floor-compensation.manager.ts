@@ -18,7 +18,6 @@ import { CoreInternal } from "@/api/registry/core-internal.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { CoordinatedWrite } from "@/internal/domain/component/common/coordinated-write.js";
-import { DefaultMessageManager } from "@/internal/domain/manager/chat/message.manager.js";
 
 /** 消息置位操作结果。 */
 export interface SetMessageFloorResult {
@@ -28,8 +27,8 @@ export interface SetMessageFloorResult {
 
 /** 置位 ops（消息端口 + session KKV 跨资源写通道；消息读口与 transcript 管理器同款注入管理器实例）。 */
 export class MessageFloorOps {
-    /** 消息读口窄切片（get/hideRange/showRange/listBySessionTail；裁定五：直接注入消息管理器）。 */
-    private get messages() { return new DefaultMessageManager(); }
+    /** 消息读口窄切片（get/hideRange/showRange/listBySessionTail；经内部行 messageManager 取）。 */
+    private get messages() { return CoreInternal.get("messageManager"); }
 
     private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
 

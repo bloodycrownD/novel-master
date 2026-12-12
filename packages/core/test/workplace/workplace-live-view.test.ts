@@ -1,12 +1,27 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
-import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  SqliteWorkplaceRepository  } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
-import {  WorkplaceManager  } from "@/internal/domain/manager/workplace/workplace.manager.js";
-import {  DEFAULT_WORKPLACE_DIR_RULE  } from "@/api/model/workplace/default-dir-rule.js";
+import type { VfsEntryRepository } from "../../src/internal/domain/repo/vfs/port/vfs-entry.port.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import {  WorkplaceManager  } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
+import {  DEFAULT_WORKPLACE_DIR_RULE  } from "../../src/api/model/workplace/default-dir-rule.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+
+/** di 测试改道（对象装配拍板②）：WorkplaceManager 零参收 rootPath，vfs / workplace 仓储改经 repos
+ * 行取——登记按仓储类拦截的假 repos（实例绑本用例连接），其余转投真 repos。恒返回 true 便于原位替换。 */
+function wireWorkplaceRepos(conn: TdbcConnection, rootPath: string, vfs: VfsEntryRepository, workplaceRepo: SqliteWorkplaceRepository): boolean {
+    const realRepos = getInternalRow("repos");
+    registerInternalRow("repos", {
+        get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => ctor === SqliteVfsEntryRepository ? (vfs as never) : ctor === SqliteWorkplaceRepository ? (workplaceRepo as never) : realRepos.get(ctor as never, ...rest),
+        execute: (fn: never) => realRepos.execute(fn),
+        executeForResult: (fn: never) => realRepos.executeForResult(fn),
+    } as typeof realRepos);
+    return true;
+}
+
 
 function createSpyingWorkplaceService(
     conn: import("@novel-master/core").TdbcConnection,
@@ -46,12 +61,7 @@ function createSpyingWorkplaceService(
         computeEntrySignature: (...args) => baseRepo.computeEntrySignature(...args),
     };
 
-    const wt = new WorkplaceManager({
-        conn,
-        rootPath: `/projects/${projectId}/workplace`,
-        vfs,
-        workplace: new SqliteWorkplaceRepository(conn),
-    });
+    const wt = wireWorkplaceRepos(conn, `/projects/${projectId}/workplace`, vfs, new SqliteWorkplaceRepository(conn)) && new WorkplaceManager(`/projects/${projectId}/workplace`);
 
     return { wt, calls };
 }
@@ -140,12 +150,7 @@ describe("worktree materializeLiveView", () => {
         await svfs.write(`${root}/55/诗歌.txt`, "poem", { versionCheck: false });
         unwrap(await svfs.delete(`${root}/55`, { recursive: true }));
 
-        const wt = new WorkplaceManager({
-            conn: ctx.conn,
-            rootPath: `/projects/${project.id}/sessions/${session.id}/workplace`,
-            vfs: new SqliteVfsEntryRepository(ctx.conn),
-            workplace: new SqliteWorkplaceRepository(ctx.conn),
-        });
+        const wt = wireWorkplaceRepos(ctx.conn, `/projects/${project.id}/sessions/${session.id}/workplace`, new SqliteVfsEntryRepository(ctx.conn), new SqliteWorkplaceRepository(ctx.conn)) && new WorkplaceManager(`/projects/${project.id}/sessions/${session.id}/workplace`);
         await wt.setFileRule({
             path: `${root}/55/诗歌.txt`,
             inclusionMode: "show",
@@ -181,12 +186,7 @@ describe("worktree materializeLiveView", () => {
         await svfs.write(`${root}/原/c.md`, "c", { versionCheck: false });
         await svfs.write(`${root}/其他/d.md`, "d", { versionCheck: false });
 
-        const wt = new WorkplaceManager({
-            conn: ctx.conn,
-            rootPath: `/projects/${project.id}/sessions/${session.id}/workplace`,
-            vfs: new SqliteVfsEntryRepository(ctx.conn),
-            workplace: new SqliteWorkplaceRepository(ctx.conn),
-        });
+        const wt = wireWorkplaceRepos(ctx.conn, `/projects/${project.id}/sessions/${session.id}/workplace`, new SqliteVfsEntryRepository(ctx.conn), new SqliteWorkplaceRepository(ctx.conn)) && new WorkplaceManager(`/projects/${project.id}/sessions/${session.id}/workplace`);
         // 设规则
         await wt.setDirRule({
             ...DEFAULT_WORKPLACE_DIR_RULE,
@@ -281,12 +281,7 @@ describe("worktree materializeLiveView", () => {
             close: () => real.close(),
         };
 
-        const wt = new WorkplaceManager({
-            conn: ctx.conn,
-            rootPath: `/projects/${project.id}/sessions/${session.id}/workplace`,
-            vfs: new SqliteVfsEntryRepository(ctx.conn),
-            workplace: new SqliteWorkplaceRepository(failingConn),
-        });
+        const wt = wireWorkplaceRepos(ctx.conn, `/projects/${project.id}/sessions/${session.id}/workplace`, new SqliteVfsEntryRepository(ctx.conn), new SqliteWorkplaceRepository(failingConn)) && new WorkplaceManager(`/projects/${project.id}/sessions/${session.id}/workplace`);
         await wt.setDirRule({
             ...DEFAULT_WORKPLACE_DIR_RULE,
             dirPath: `${root}/原`,
@@ -319,12 +314,7 @@ describe("幽灵规则路径过滤（loadContextMetadata 兜底）", () => {
         projectId: string,
         sessionId: string,
     ) {
-        return new WorkplaceManager({
-            conn: ctx.conn,
-            rootPath: `/projects/${projectId}/sessions/${sessionId}/workplace`,
-            vfs: new SqliteVfsEntryRepository(ctx.conn),
-            workplace: new SqliteWorkplaceRepository(ctx.conn),
-        });
+        return wireWorkplaceRepos(ctx.conn, `/projects/${projectId}/sessions/${sessionId}/workplace`, new SqliteVfsEntryRepository(ctx.conn), new SqliteWorkplaceRepository(ctx.conn)) && new WorkplaceManager(`/projects/${projectId}/sessions/${sessionId}/workplace`);
     }
 
     it("VFS 条目已删除的残留规则不再渲染幽灵目录（列表 + 文件树）", async () => {

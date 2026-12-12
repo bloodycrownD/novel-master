@@ -3,11 +3,11 @@ import {  describe, it  } from "node:test";
 
 import {  freshCore  } from "../helpers/fresh-core.js";
 import { AppErrorOps } from "@novel-master/core/common";
-import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
+import { RevisionAwareVfsService } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  BuiltinGeneralAgent, GENERAL_AGENT_FILE_PATH  } from "../../src/internal/bootstrap/agent/seed-general-agent.js";
-import {  GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
+import {  GENERAL_AGENT_ID } from "../../src/api/model/agent/general-agent.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 

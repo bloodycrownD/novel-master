@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SqlTemplateParser  } from "@/internal/infra/sql-template/index.js";
+import {  SqlTemplateParser  } from "../../../src/internal/infra/sql-template/index.js";
 
 describe("evaluator trim / choose", () => {
     const parser = new SqlTemplateParser();

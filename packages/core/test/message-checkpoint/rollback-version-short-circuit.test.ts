@@ -223,9 +223,9 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
         const revisions = new SqliteVfsRevisionRepository(ctx.conn);
         const notePath = `/projects/${project.id}/sessions/${session.id}/workplace/delta.md`;
 
-        await svfs.write(notePath, "anchor", { versionCheck: false });
+        await svfs.write(notePath, "anchor");
         const anchorVersion = unwrap(await svfs.read(notePath)).version;
-        await svfs.write(notePath, "tail", { versionCheck: false });
+        await svfs.write(notePath, "tail");
         const liveHeadByPath = new Map([[notePath, unwrap(await svfs.read(notePath)).version]]);
 
         const result = await new RestorePathOps({ vfs: svfs, revisionRepo: revisions }).restoreToRevision({ logicalPath: notePath, version: anchorVersion, liveHeadByPath });
@@ -243,7 +243,7 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
         const svfs = ctx.sessionVfs(project.id, session.id);
         const stablePath = `/projects/${project.id}/sessions/${session.id}/workplace/stable.md`;
 
-        await svfs.write(stablePath, "keep-me", { versionCheck: false });
+        await svfs.write(stablePath, "keep-me");
         const headVersion = unwrap(await svfs.read(stablePath)).version;
         const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("u1")));
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {

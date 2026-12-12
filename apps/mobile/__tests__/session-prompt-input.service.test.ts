@@ -30,7 +30,34 @@
 import {describe, expect, it, jest} from '@jest/globals';
 import {TextBlocks} from '@novel-master/core/model/chat';
 // DefaultAgentDefinition 已随 service-rules R1 收进 internal（G-B 撤桶）：经 shim 直连 dist 深文件。
-import {ATTACH_PROMPT_CHAR_BUDGET, DefaultAgentDefinition, SessionPromptInputManager, type SessionPromptInputManagerDeps} from '../test-utils/core-shim';
+import {ATTACH_PROMPT_CHAR_BUDGET, DefaultAgentDefinition, SessionPromptInputManager} from '../test-utils/core-shim';
+import {bindCoreInternal} from '@/api/registry/core-internal.js';
+import {PromptAssembler} from '@/internal/domain/manager/chat/prompt-assembler.manager.js';
+
+// 核心取件假登记（di 方案 bindCoreInternal 持有者形态）：对象装配后 SessionPromptInputManager
+// 的依赖改类内取值属性（CoreInternal.get），测试把字面量假件登记进假表——条目先于一切，
+// 每用例经 makeStubDeps 重灌。
+const coreEntries = new Map<string, unknown>();
+bindCoreInternal({get: (name: string) => {
+    const value = coreEntries.get(name);
+    if (value === undefined) throw new Error(`测试假登记缺条目：${name}`);
+    return value;
+}});
+
+// workplaceAt 不再可注入（manager 内部按根路径现造 WorkplaceManager）：替身经模块 mock 给出，
+// 构造计数与 evaluateRuleView 返回值经 mock 前缀 holder 供各用例设置与观察点读取。
+const mockWorkplaceConstructed = jest.fn();
+const mockEvaluateRuleView = jest.fn();
+jest.mock('@/internal/domain/manager/workplace/workplace.manager', () => ({
+    WorkplaceManager: class {
+        constructor(root: string) {
+            mockWorkplaceConstructed(root);
+        }
+        evaluateRuleView(...args: unknown[]) {
+            return mockEvaluateRuleView(...args);
+        }
+    },
+}));
 
 /** 从消息 content（{ blocks: [...] }）里拼出纯文本，供断言关键字。 */
 function bodyText(content: unknown): string {
@@ -58,11 +85,20 @@ const WORKPLACE_FILES = ['/规则/玩法.md', '/规则/文风.md'] as const;
 /** 规则文件的展示档位（S0 双读用例要 full 档 + header 档各一）。 */
 type WorkplaceStatus = 'full' | 'header' | 'filename';
 
-/** deps 附带的 prepare 段入口观察器（prepare 段构造 prepareRuntime 时才读 skills）。 */
-type StubDeps = SessionPromptInputManagerDeps & {readonly prepareEntries: () => number};
+/** 段界观察点汇总（条目表的 jest 桩引用 + prepare 段入口计数）。 */
+type StubDeps = {
+    readonly messages: {readonly listBySession: jest.Mock};
+    readonly vfs: jest.Mock;
+    readonly sessionKkv: {readonly getMany: jest.Mock};
+    readonly promptAssembler: {readonly prepare: jest.Mock};
+    readonly prepareEntries: () => number;
+};
 
 /**
- * deps stub（只搭最底层 IO，段内逻辑全真跑）。
+ * 假登记条目 stub（只搭最底层 IO，段内逻辑全真跑）。对象装配后 manager 依赖改类内
+ * 取值属性（CoreInternal.get），原构造参数形状拆成条目：messages / vfs / sessionKkv /
+ * promptAssembler 四槽；workplaceAt 与 skills 改 manager 内部现造，经上方模块 mock
+ * （mockEvaluateRuleView）与 promptAssembler 包装计数承接原观察点。
  *
  * @param options.workplaceFiles 非空时开 workplace 块并让组装段真跑
  *   （r4-app-3）：`workplace.evaluateRuleView` 给出这批 file 行、
@@ -113,49 +149,52 @@ function makeStubDeps(options?: {
             hidden: false,
         },
     ];
-    /** prepare 段入口计数：prepareRuntime 字面量构造时读一次 deps.skills（组装段不读）。 */
-    let coreSkillsReads = 0;
-    const deps = {
-        // resolve 段仅在不传 definition 时走（本文件全部预传 definition），空壳即可。
-        agentRun: {} as SessionPromptInputManagerDeps['agentRun'],
-        messages: {
-            listBySession: jest.fn(async () => ({kind: 'completed' as const, value: options?.messages ?? defaultMessages})),
-        },
-        workplaceAt: jest.fn(() => ({
-            // 错误通道迁移四期：workplace 读口走 Result。
-            evaluateRuleView: jest.fn(async () => ({ok: true as const, value: ruleView})),
+    // 每用例重灌假登记（上例条目不漏进本例）；workplace 替身的两根观察线同步清零重设。
+    coreEntries.clear();
+    mockWorkplaceConstructed.mockClear();
+    mockEvaluateRuleView.mockReset().mockResolvedValue({ok: true as const, value: ruleView});
+    const messages = {
+        listBySession: jest.fn(async () => ({kind: 'completed' as const, value: options?.messages ?? defaultMessages})),
+    };
+    // 只搭 read：prepare 侧 attach hydrate 需要它。刻意**不**给
+    // findContentSize —— 真实 VFS 缺该方法时读侧降级回 vfs.read，
+    // 这里保持同款降级路径。
+    const vfs = jest.fn(() => ({
+        read: jest.fn(async (path: string) => ({
+            ok: true as const,
+            value: {
+                content: options?.vfsBodies?.[path] ?? `VFS-BODY ${path}`,
+                mtimeMs: 1000,
+            },
         })),
-        // 只搭 read：prepare 侧 attach hydrate 需要它。刻意**不**给
-        // findContentSize —— 真实 VFS 缺该方法时读侧降级回 vfs.read，
-        // 这里保持同款降级路径。
-        vfs: jest.fn(() => ({
-            read: jest.fn(async (path: string) => ({
-                ok: true as const,
-                value: {
-                    content: options?.vfsBodies?.[path] ?? `VFS-BODY ${path}`,
-                    mtimeMs: 1000,
-                },
-            })),
-            // 附件预算探测（T-A8）：null = 未知长度，预算段保守放行。
-            findContentSize: jest.fn(async () => ({ok: true as const, value: null})),
-        })),
-        // skillAttach hydrate 用的技能服务工厂；本用例消息无 skillAttach 附件，
-        // prepare 惰性预算不会真正调用，给个空壳工厂即可。经 getter 计数读取次数——
-        // prepare 段构造 prepareRuntime 时读一次，组装/消息段不读（段界观察点）。
-        get skills() {
-            coreSkillsReads += 1;
-            return () => ({});
-        },
-        sessionKkv: {
-            get: jest.fn(async () => null),
-            getMany: jest.fn(async () => prefetched),
-            set: jest.fn(async () => undefined),
-            delete: jest.fn(async () => ({ok: true as const, value: undefined})),
-            clearSession: jest.fn(async () => undefined),
-            listKeys: jest.fn(async () => []),
-        },
-    } as unknown as SessionPromptInputManagerDeps;
-    return Object.assign(deps, {prepareEntries: () => coreSkillsReads});
+        // 附件预算探测（T-A8）：null = 未知长度，预算段保守放行。
+        findContentSize: jest.fn(async () => ({ok: true as const, value: null})),
+    }));
+    // skillAttach hydrate（`$技能` 首次引用附全文）已随对象装配改 manager 内部现造
+    // SkillsManager；本用例消息无 skillAttach 附件，prepare 惰性预算不会真正调用。
+    // prepare 段入口观察点换成 promptAssembler.prepare 包装计数：prepareRuntime 字面量
+    // 构造后 build 立即调 promptAssembler.prepare（组装/消息段不读，段界观察点等价）。
+    const sessionKkv = {
+        get: jest.fn(async () => null),
+        getMany: jest.fn(async () => prefetched),
+        set: jest.fn(async () => undefined),
+        delete: jest.fn(async () => ({ok: true as const, value: undefined})),
+        clearSession: jest.fn(async () => undefined),
+        listKeys: jest.fn(async () => []),
+    };
+    const promptAssembler = new PromptAssembler();
+    const promptPrepare = jest.fn((...args: Parameters<typeof promptAssembler.prepare>) => promptAssembler.prepare(...args));
+    coreEntries.set('messages', messages);
+    coreEntries.set('vfs', vfs);
+    coreEntries.set('sessionKkv', sessionKkv);
+    coreEntries.set('promptAssembler', {prepare: promptPrepare});
+    return {
+        messages,
+        vfs,
+        sessionKkv,
+        promptAssembler: {prepare: promptPrepare},
+        prepareEntries: () => promptPrepare.mock.calls.length,
+    };
 }
 
 describe('buildSessionPromptInputAdapter (T-CA5 mobile)', () => {
@@ -169,7 +208,7 @@ describe('buildSessionPromptInputAdapter (T-CA5 mobile)', () => {
             customAttach: '这是常驻附加信息：优先级最高',
         };
 
-        const bundleResult = await new SessionPromptInputManager(deps).build(
+        const bundleResult = await new SessionPromptInputManager().build(
             {projectId: 'p1', sessionId: 's1'},
             definition,
         )
@@ -221,7 +260,7 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
         const observed = {
             listBySession: () => (deps.messages.listBySession as jest.Mock).mock.calls.length,
             // 绑定走 workplaceAt（按根路径现建 workplace 服务，编排体内单次绑定）。
-            workplace: () => (deps.workplaceAt as jest.Mock).mock.calls.length,
+            workplace: () => mockWorkplaceConstructed.mock.calls.length,
             vfs: () => (deps.vfs as jest.Mock).mock.calls.length,
             // prepare 段入口：prepareRuntime 字面量构造时读一次 deps.skills。
             prepare: () => deps.prepareEntries(),
@@ -233,7 +272,7 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
             calls += 1;
             return calls === bailAtCall;
         };
-        const promise = new SessionPromptInputManager(deps).build(
+        const promise = new SessionPromptInputManager().build(
             {projectId: 'p1', sessionId: 's1'},
             definition,
             {shouldBail},
@@ -245,7 +284,7 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
         const deps = makeBailDeps();
         const definition = makeBailDefinition();
         const shouldBail = jest.fn(() => false);
-        const bundleResult = await new SessionPromptInputManager(deps).build(
+        const bundleResult = await new SessionPromptInputManager().build(
             {projectId: 'p1', sessionId: 's1'},
             definition,
             {shouldBail},
@@ -259,7 +298,7 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
         expect(shouldBail).toHaveBeenCalledTimes(TOTAL_CHECKPOINTS);
         // 前提：组装段真的跑了（否则总数退化成 4，断言就不表达「组装参与」了）。
         // 绑定走 workplaceAt（按根路径现建），计数落在它上。
-        expect(deps.workplaceAt as jest.Mock).toHaveBeenCalledTimes(1);
+        expect(mockWorkplaceConstructed).toHaveBeenCalledTimes(1);
         expect(deps.sessionKkv.getMany as jest.Mock).toHaveBeenCalledTimes(1);
     });
 
@@ -309,7 +348,7 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
     it('不传 shouldBail：行为不变（预览等非 chip 消费方不受弃权影响）', async () => {
         const deps = makeStubDeps();
         const definition = DefaultAgentDefinition.build('plain-agent');
-        const bundleResult = await new SessionPromptInputManager(deps).build(
+        const bundleResult = await new SessionPromptInputManager().build(
             {projectId: 'p1', sessionId: 's1'},
             definition,
         )
@@ -381,7 +420,7 @@ describe('buildSessionPromptInputAdapter 附件预算降级 parity（T-A8）', (
         });
         const definition = DefaultAgentDefinition.build('budget-agent');
 
-        const bundleResult = await new SessionPromptInputManager(deps).build(
+        const bundleResult = await new SessionPromptInputManager().build(
             {projectId: 'p1', sessionId: 's1'},
             definition,
         )
@@ -451,7 +490,7 @@ describe('buildSessionPromptInputAdapter S0 双读接线（d-s0/G-1）', () => {
         // 显式开 workplace 块：不开则组装短路，两集合恒为 []，本用例没有牙齿。
         definition.prompts = {...definition.prompts, workplace: '【工作区】'};
 
-        const bundleResult = await new SessionPromptInputManager(deps).build(
+        const bundleResult = await new SessionPromptInputManager().build(
             {projectId: 'p1', sessionId: 's1'},
             definition,
         )

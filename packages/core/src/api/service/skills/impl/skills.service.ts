@@ -18,12 +18,12 @@ import type { SkillFileContent, SkillInfoChanges, SkillListScope, SkillListItem,
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
-import { SkillsManager } from "@/internal/domain/manager/skills/skills.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { SkillService } from "../port/skill.port.js";
 
-/** 技能服务门面：依赖构造参数改取值属性，管理器类内自取（conn 行间取、单树 VFS 经 vfs 函数行现造、注册表仓储按连接现造），构造零参（行为不变）。 */
+/** 技能服务门面：编排住内部行 skillsManager（conn 行间取、单树 VFS 经 vfs 函数行现造、注册表仓储按连接现造都在管理器类内取值属性自取，行为不变）。 */
 export class SkillsService implements SkillService {
-    private get manager() { return new SkillsManager(); }
+    private get manager() { return CoreInternal.get("skillsManager"); }
 
     async listSkills(scope: SkillListScope, hooks?: LongTaskHooks): Promise<Outcome<SkillListItem[]>> {
         return this.manager.listSkills(scope, hooks);

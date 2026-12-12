@@ -75,18 +75,13 @@ import {createAgentAbortRegistry} from "@/internal/domain/component/abort/agent-
 import type {AgentAbortRegistry} from "@/internal/domain/component/abort/agent-abort-registry.js";
 import {ABORT_KEY} from "@/api/model/abort/abort-key.js";
 import {CoreInternal} from "@/api/registry/core-internal.js";
-import type {SavedModelRepository} from "@/internal/domain/repo/provider/port/saved-model.port.js";
-import type {ProviderRepository} from "@/internal/domain/repo/provider/port/provider.port.js";
 import {SqliteSavedModelRepository} from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import {SqliteProviderRepository} from "@/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
-import {AgentRegistryManager} from "@/internal/domain/manager/agent/agent-registry.manager.js";
-import type {AgentRunDeps} from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import {WorkplaceManager} from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type {WorkplaceService} from "@/internal/domain/model/workplace/workplace.js";
 // LastPromptUsage 引零件层本体：两处 runner 构造点按拍板⑥显式传缺省依赖；
 // promptTokenUsage 用量写口改经内部行取（对象装配：挂载目标与消费方同为行实例）。
 import {LastPromptUsage} from "@/internal/domain/component/tokenizer/last-prompt-usage.js";
-import {SessionRunUnitManager} from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
 import type {SessionRunAcceptInput, SessionRunHydration} from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
 import type {SessionRunState, SessionRunStateSettleInput} from "@/api/model/session-run-state/session-run-state.js";
 
@@ -296,16 +291,15 @@ function assembleMcpTools(mcp: AgentTurnDeps["mcp"], registry: AgentToolRegistry
  * `() => new AgentTurnServiceImpl()`，装配工厂随对象装配红线退役——依赖构造参数随
  * 对象装配拍板②改类内取值属性，条目与行在用的时候才经 `CoreInternal` 取；
  * `run`/`runChildAgent` 方法体逐字保留，行为零改动，core test 高密度覆盖兜底）。
- * 构造期现造的对象改懒建取值属性 / 私有方法：abort registry 与 run 单元管理器
- * 是本类自己的内存状态（in-flight controller 与 run 状态机，实例内 memo 一份），
- * 注册表管理器与 smart 规则管理器保持「每个服务实例一份」的装配语义；R14 的
- * run 生命周期成员（isRunActive / abortRun / 受理 / 状态机 / 写通 / 水合 / 收尾）
- * 逐方法转调 run 单元管理器。
+ * 依赖一律经取值属性行间取（拍板③）：abort registry 是本类自己的内存状态
+ * （in-flight controller，闭包装配存字段），run 单元 / 注册表管理器住内部行
+ * （sessionRunUnitManager / agentRegistry，行缓存保证同代一份，与原「每个服务
+ * 实例一份」的装配语义一致）；R14 的 run 生命周期成员（isRunActive / abortRun /
+ * 受理 / 状态机 / 写通 / 水合 / 收尾）逐方法转调 run 单元管理器。
  */
 export class AgentTurnServiceImpl implements AgentTurnService {
     // —— 依赖取值属性（对象装配拍板②）：条目与行在用的时候才经 CoreInternal 取 ——
 
-    private get conn() { return CoreInternal.get("conn"); }
     private get state() { return CoreInternal.get("state"); }
     private get sessions() { return CoreInternal.get("sessions"); }
     private get messages() { return CoreInternal.get("messages"); }
@@ -316,38 +310,26 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     private get compactionConditionEvaluator() { return CoreInternal.get("compactionConditions"); }
     /** 单树 VFS：vfs 是函数行，行值本身即桌面现状 sessionVfs 的造树函数。 */
     private get vfs() { return CoreInternal.get("vfs"); }
-    /** 技能服务懒提供者（skill 工具用；与原行体 `() => get('skills')` 同形）。 */
-    private get skills(): AgentTurnDeps["skills"] { return () => CoreInternal.get("skills"); }
+    /** 技能服务（skill 工具用；消费点包 `() => this.skills` 保持懒取契约形状）。 */
+    private get skills() { return CoreInternal.get("skills"); }
     private get preferences() { return CoreInternal.get("preferences"); }
     /** MCP 运行时接缝（完整 McpRuntimeSeams 结构满足 {connectionManager} 窄切片）。 */
     private get mcp() { return CoreInternal.get("mcp"); }
     /** agentTurn 可选依赖条目（桌面装、手机不装——两端各自不变）。 */
     private get extras() { return CoreInternal.get("agentTurnExtras"); }
-    /** search 配置读口：只在装了 agentTurnExtras 的代经 searchConfig 行喂入（原装配期注入口径不变）。 */
-    private get searchConfig(): AgentTurnSearchConfig | undefined { return this.extras == null ? undefined : CoreInternal.get("searchConfig"); }
-    private get streamRegistry() { return this.extras?.streamRegistry; }
     /** 会话 KKV（内部行；同一代共享行实例）。 */
     private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
-    /** saved-model / provider 仓储（无状态 SQL 包装，按当代连接现取、不存字段——拍板③）。 */
-    private get savedModelRepo(): SavedModelRepository { return new SqliteSavedModelRepository(this.conn); }
-    private get providerRepo(): Pick<ProviderRepository, "findById"> { return new SqliteProviderRepository(this.conn); }
+    /** 事务入口（saved-model / provider 仓储经 repos 按当代连接现取，无状态 SQL 包装、不存字段——拍板③）。 */
+    private get repos() { return CoreInternal.get("repos"); }
 
-    // —— 构造期现造对象改懒建取值属性（一次建、实例内 memo 复用）：abort registry 与
-    //    run 单元管理器是本类自己的内存状态（in-flight controller / run 状态机跨调用保留），
-    //    注册表与 smart 规则管理器保持「每个服务实例一份」的原构造语义 ——
+    // —— 类内内存状态与行间取（拍板③：自己的内存状态可存字段；管理器一律经行取，
+    //    行缓存保证同代一份，与原「每个服务实例一份」的装配语义一致）——
 
-    /** 按 sessionId 索引 in-flight run controller 的中断入口（共享泛化 registry + `ABORT_KEY.agent` 命名空间，键空间不变红线 R6）。 */
-    private agentAbortRegistryMemo: AgentAbortRegistry | undefined;
-    private get agentAbortRegistry(): AgentAbortRegistry {
-        return (this.agentAbortRegistryMemo ??= createAgentAbortRegistry({registry: new AbortRegistry(), key: ABORT_KEY.agent, fromController: (controller) => AbortScopeFactory.fromController(controller)}));
-    }
+    /** 按 sessionId 索引 in-flight run controller 的中断入口（本类自己的内存状态，闭包装配不经 CoreInternal；共享泛化 registry + `ABORT_KEY.agent` 命名空间，键空间不变红线 R6）。 */
+    private readonly agentAbortRegistry: AgentAbortRegistry = createAgentAbortRegistry({registry: new AbortRegistry(), key: ABORT_KEY.agent, fromController: (controller) => AbortScopeFactory.fromController(controller)});
 
-    private agentRegistryManagerMemo: AgentRegistryManager | undefined;
-    private get agentRegistryManager(): AgentRegistryManager {
-        // 仓储链 / state / 会话配置读口 / 模型标签三态读口已收进 AgentRegistryManager
-        // 类内取值属性（对象装配拍板②，与 agentRegistry 行装配同源语义）。
-        return (this.agentRegistryManagerMemo ??= new AgentRegistryManager());
-    }
+    /** 注册表管理器（agentRegistry 行；仓储链 / state / 会话配置读口 / 模型标签三态读口已收进 AgentRegistryManager 类内取值属性）。 */
+    private get agentRegistryManager() { return CoreInternal.get("agentRegistry"); }
 
     // —— workplace 管理器内部自建（§5.4 拆两路：核心内部链直用管理器，不走应用侧门面）；
     // conn / 两个仓储 / smart 规则两 provider 已收进 WorkplaceManager 类内取值属性
@@ -356,17 +338,8 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         return new WorkplaceManager(rootPath);
     }
 
-    /** run 解析链共享读口（state + 注册表管理器 + 会话读口）。 */
-    private get resolveDeps(): AgentRunDeps {
-        return {state: this.state, agentRegistry: this.agentRegistryManager, sessions: this.sessions};
-    }
-
-    private runUnitManagerMemo: SessionRunUnitManager | undefined;
-    private get runUnitManager(): SessionRunUnitManager {
-        // store（sessionRunState 行）/ sessionKkv（内部行）/ 受理门禁（agentTurn 行 isRunActive）
-        // 已收进 SessionRunUnitManager 类内取值属性（对象装配拍板②），这里只 new。
-        return (this.runUnitManagerMemo ??= new SessionRunUnitManager());
-    }
+    /** run 单元管理器（内部行 sessionRunUnitManager）：store（sessionRunState 行）/ sessionKkv（内部行）/ 受理门禁（agentTurn 行 isRunActive）已在管理器类内取值属性自取，行缓存与原实例内 memo 同代一致。 */
+    private get runUnitManager() { return CoreInternal.get("sessionRunUnitManager"); }
 
     /** run 期 runtime 切片（AgentRunnerDepsAssembler 装配入参；内部自建件 + 取值属性组装）。 */
     private runnerRuntime() {
@@ -376,12 +349,12 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             messageCheckpoint: this.messageCheckpoint,
             eventBus: this.eventBus,
             sessionKkv: this.sessionKkv,
-            streamRegistry: this.streamRegistry,
-            skills: this.skills,
+            streamRegistry: this.extras?.streamRegistry,
+            skills: () => this.skills,
             preferences: this.preferences,
             workplace: (rootPath: string) => this.workplaceAt(rootPath),
-            savedModelRepo: this.savedModelRepo,
-            providerRepo: this.providerRepo,
+            savedModelRepo: this.repos.get(SqliteSavedModelRepository),
+            providerRepo: this.repos.get(SqliteProviderRepository),
             compactionConditionEvaluator: this.compactionConditionEvaluator,
         };
     }
@@ -591,7 +564,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         }
 
         // 同主 run：register 拿句柄，finally 反注册时回传做所有权比对。
-        streamHandle = this.streamRegistry?.register(childSessionId);
+        streamHandle = this.extras?.streamRegistry?.register(childSessionId);
 
         // 装配子 agent 用的 registry：内置 11 件（含 mcp 占位，孙 agent 的
         // task 由 resolve deny）。
@@ -616,7 +589,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         // 与「子代理共享父工作区」语义一致。子 agent 自己的 policy 同样生效（deny 时不注入）。
         // 装配失败（effectiveSkills Err）沿 Result 交回 task 工具：经 ToolRunner.call
         // 的 normalizeToolFailure 同一出口收编（与改前 throw 经异常通道同口）。
-        const skillsAssembled = await assembleSkillsToolContext(this.skills, parentProjectId, registry);
+        const skillsAssembled = await assembleSkillsToolContext(() => this.skills, parentProjectId, registry);
         if (!skillsAssembled.ok) return Result.err(skillsAssembled.error);
         const skillsCtx = skillsAssembled.value;
 
@@ -660,11 +633,11 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             if (!appended.ok) return Result.err(appended.error);
         }
         // search 装配前置（排障插桩版，同主 run）：先算 ctx 再展开，结果与 toolCtx 对账。
-        const childSearchCtx = this.searchConfig != null ? await assembleSearchToolContext(this.searchConfig) : undefined;
+        const childSearchCtx = this.extras != null ? await assembleSearchToolContext(CoreInternal.get("searchConfig")) : undefined;
         applySearchToolAvailability(registry, childSearchCtx);
         searchLog.info("search 装配点结果", {
             point: "child",
-            hasStore: this.searchConfig != null,
+            hasStore: this.extras != null,
             hasCtx: childSearchCtx != null,
             snapshot: childSearchCtx?.engineSnapshot.map((engine) => engine.id) ?? null,
         });
@@ -795,7 +768,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         // 比对直接删」处理，会误删同 childSessionId 上别的 run 的 partial。与主 run
         // 的 finally 同款。
         if (streamHandle != null) {
-            this.streamRegistry?.unregister(childSessionId, streamHandle);
+            this.extras?.streamRegistry?.unregister(childSessionId, streamHandle);
         }
     }
     }
@@ -973,7 +946,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             await this.messageCheckpoint.backfillMissingBaselines(scope.sessionId, scope.projectId, rootScope);
 
             stage = "resolve-agent";
-            const definition = (await mapResolveError(() => AgentProjectResolver.resolve(this.resolveDeps, scope.projectId, scope.sessionId))).definition;
+            const definition = (await mapResolveError(() => AgentProjectResolver.resolve({state: this.state, agentRegistry: this.agentRegistryManager, sessions: this.sessions}, scope.projectId, scope.sessionId))).definition;
 
             const hasInput = trimmed !== "" || composerAttachOnly.length > 0 || hasAnnotateDrafts;
 
@@ -1010,7 +983,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             const {
                 savedModelId,
                 workspaceModelId
-            } = await mapResolveError(() => AgentRunShared.resolveApplicationModelIdForRun(this.resolveDeps, definition, scope.sessionId));
+            } = await mapResolveError(() => AgentRunShared.resolveApplicationModelIdForRun({state: this.state, agentRegistry: this.agentRegistryManager, sessions: this.sessions}, definition, scope.sessionId));
             // 镜像到 try 之外的变量：catch 块要把它当 onRunFailed 的入参，而它声明在
             // try 内、与 catch 不同作用域。catch 只在 runnerEntered 为真时才读它，
             // 那时该值必然已赋值（`` ?? "" `` 是纯类型兜底，不可达）。
@@ -1255,7 +1228,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // deny 后 registry 不含 skill → 不注入闭包且不产生预算 IO（D4 注册表侧联动）。
             // 装配失败（effectiveSkills Err）交统一失败收尾：原 throw 进主 catch 的
             // FAILED('') 补发 + onRunFailed + Result.err 分流由 finishTurnFailure 逐字覆盖。
-            const skillsAssembled = await assembleSkillsToolContext(this.skills, scope.projectId, registry);
+            const skillsAssembled = await assembleSkillsToolContext(() => this.skills, scope.projectId, registry);
             if (!skillsAssembled.ok) return finishTurnFailure(skillsAssembled.error);
             const skillsCtx = skillsAssembled.value;
 
@@ -1277,11 +1250,11 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // search 装配前置（排障插桩版）：先算出 ctx 再展开进 toolCtx，装配结果自身
             // 打一条日志——「assembleSearchToolContext 打了日志但 toolCtx 里没有」这类
             // 悬空现象可以靠这一条与下面「toolCtx 构造完成」的对账直接定位。
-            const mainSearchCtx = this.searchConfig != null ? await assembleSearchToolContext(this.searchConfig) : undefined;
+            const mainSearchCtx = this.extras != null ? await assembleSearchToolContext(CoreInternal.get("searchConfig")) : undefined;
             applySearchToolAvailability(registry, mainSearchCtx);
             searchLog.info("search 装配点结果", {
                 point: "main",
-                hasStore: this.searchConfig != null,
+                hasStore: this.extras != null,
                 hasCtx: mainSearchCtx != null,
                 snapshot: mainSearchCtx?.engineSnapshot.map((engine) => engine.id) ?? null,
             });
@@ -1297,7 +1270,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 workplace: this.workplaceAt(VfsRoots.sessionWorkplace(scope.projectId, scope.sessionId)),
                 // skill 工具读取：生效清单按本会话 projectId 解析（装配期预算，每 run 一次）。
                 ...(skillsCtx != null ? {skills: skillsCtx} : {}),
-                // search 工具读取：闭包绑定 this.searchConfig + 装配期 readConfig 拼
+                // search 工具读取：闭包绑定 searchConfig 行 + 装配期 readConfig 拼
                 // 描述快照（readConfig 失败降级空快照，不击穿 turn）；CLI / 旧 mock 未
                 // 注入时不装配，工具 run 返回可读错误。
                 ...(mainSearchCtx != null ? {search: mainSearchCtx} : {}),
@@ -1380,7 +1353,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // streamRegistry.register 返回本次 run 的所有权句柄，finally 反注册时回传，
             // 防止同一 sessionId 并发 run 时 A 的 finally 误删 B 的 partial（与 agentAbortRegistry 对称）。
             // 句柄声明在 try 之外：下面的 finally 要读它。
-            streamHandle = this.streamRegistry?.register(scope.sessionId);
+            streamHandle = this.extras?.streamRegistry?.register(scope.sessionId);
 
             stage = "runner.run";
             const maxSteps = definition.runtime?.maxSteps ?? DEFAULT_AGENT_MAX_STEPS;
@@ -1431,7 +1404,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // 处理（见 AgentStreamRegistry 注释），会误删同 sessionId 上别的 run 的
             // partial。agentAbortRegistry 的反注册走本函数外层 finally，同样幂等。
             if (streamHandle != null) {
-                this.streamRegistry?.unregister(scope.sessionId, streamHandle);
+                this.extras?.streamRegistry?.unregister(scope.sessionId, streamHandle);
             }
         }
     } finally {

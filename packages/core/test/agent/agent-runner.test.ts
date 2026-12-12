@@ -4,23 +4,23 @@ import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  DefaultAgentRunner  } from "@/internal/domain/manager/agent/agent-runner.manager.js";
-import {  PromptTokenUsage  } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
-import {  LastPromptUsage  } from "@/api/service/tokenizer/impl/last-prompt-usage.service.js";
+import {  DefaultAgentRunner, type AgentRunnerPreferences, type AgentRunnerSkills, type AgentSession  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
-import {  type CreateAgentRunnerDeps  } from "../../src/internal/domain/manager/agent/agent-runner-deps.manager.js";
+import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import { AppError } from "@novel-master/core/common";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
+import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/create-abort-scope.js";
 import { SimpleEventBus } from "@novel-master/core/common"
 import { EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_FAILED, EVENT_AGENT_STREAM_TEXT_DELTA, type AgentStepCommittedPayload, type  AgentRunFinishedPayload, type  AgentRunStartedPayload, type  AgentStreamTextDeltaPayload } from "@novel-master/core/model/events";
 import {  Random  } from "../../src/api/common/random.js";
-import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
+import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
+import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import { type VfsService } from "@novel-master/core/service/vfs";
@@ -42,23 +42,40 @@ const RUN_MODEL_ID = "anthropic/claude";
 const MOCK_PROJECT_ID = "test-project";
 const MOCK_SESSION_ID = "test-session";
 
-function runnerDeps(
-    deps: Omit<CreateAgentRunnerDeps, "eventBus" | "sessionKkv" | "workplace" | "savedModels"> &
-        Partial<Pick<CreateAgentRunnerDeps, "savedModels">>,
-): CreateAgentRunnerDeps {
-    return {
-        savedModels: noopSavedModelRepository(),
-        ...deps,
-        eventBus: new SimpleEventBus(),
-        sessionKkv: createMemorySessionKkv(),
-        workplace: () =>
-            ({
-                scope: { kind: "session", projectId: MOCK_PROJECT_ID, sessionId: MOCK_SESSION_ID },
-                renderDisplay: async () => "WT",
-                buildListRows: async () => [],
-                materializePersistBlock: async () => ({ workplaceDisplay: "WT" }),
-            }) as never,
-    };
+/**
+ * di 测试改道（对象装配方案「测试」节）：DefaultAgentRunner 的依赖全部改为类内取值属性经
+ * CoreInternal 取——假件登记进登记表（register 进条目，读取时条目优先于行缓存），
+ * runner 只直构四个每 run 数据（session / registry / toolCtx / includeCompactionOrchestrator）。
+ * 与原 runnerDeps 逐键对应：modelRequests / eventBus / skills / preferences 是测试可替换的假件，
+ * sessionKkv 默认登记内存假件（原 runnerDeps 同款），savedModels 经 repos 行按类取——登记只拦
+ * SavedModelRepository 的 noop 假件、其余转投真 repos，promptTokenUsage / lastPromptUsage /
+ * workplace / messageCheckpoint 走登记表真件（与原缺省填充一致）。
+ */
+function makeRunner(options: {
+    session: AgentSession;
+    model: Pick<DefaultModelRequestService, "request">;
+    registry: ToolRegistry<BuiltinToolContext>;
+    toolCtx: BuiltinToolContext;
+    eventBus?: SimpleEventBus;
+    skills?: () => AgentRunnerSkills;
+    preferences?: AgentRunnerPreferences;
+}): DefaultAgentRunner {
+    const core = freshCore(getNovelMasterTestContext().conn);
+    core.register("modelRequests", options.model as DefaultModelRequestService);
+    if (options.eventBus != null) core.register("eventBus", options.eventBus);
+    if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
+    if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
+    registerInternalRow("sessionKkv", createMemorySessionKkv());
+    const realRepos = getInternalRow("repos");
+    registerInternalRow("repos", {
+        get: (ctor, ...rest) =>
+            ctor === SqliteSavedModelRepository
+                ? (noopSavedModelRepository() as unknown as SqliteSavedModelRepository)
+                : realRepos.get(ctor, ...rest),
+        execute: (fn) => realRepos.execute(fn),
+        executeForResult: (fn) => realRepos.executeForResult(fn),
+    } as typeof realRepos);
+    return new DefaultAgentRunner(options.session, options.registry, options.toolCtx, false);
 }
 
 const defaultRunScope = {
@@ -195,17 +212,13 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-                // fix-wiring：hydrate 用的技能服务工厂（与生产装配同形）。
-                skills: () => fakeSkillService(),
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = makeRunner({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
+            // fix-wiring：hydrate 用的技能服务工厂（与生产装配同形）。
+            skills: () => fakeSkillService(),
         });
 
         const result = unwrap(await runner.run({
@@ -237,15 +250,11 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = makeRunner({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
         });
 
         const controller = new AbortController();
@@ -281,15 +290,11 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = makeRunner({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
         });
 
         const result = unwrap(await runner.run({
@@ -338,16 +343,12 @@ describe("AgentRunner", () => {
         bus.subscribe(EVENT_AGENT_STEP_COMMITTED, (p: AgentStepCommittedPayload) => {
             phases.push(p.phase);
         });
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-            }),
+        const runner = makeRunner({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
             eventBus: bus,
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
         });
 
         const result = unwrap(await runner.run({
@@ -405,15 +406,11 @@ describe("AgentRunner", () => {
             },
             call: innerRunner.call.bind(innerRunner),
         } as ToolRunner<BuiltinToolContext>;
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = makeRunner({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
         });
         (runner as { toolRunner: ToolRunner<BuiltinToolContext> }).toolRunner = trackingRunner;
 
@@ -459,15 +456,11 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = makeRunner({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
         });
 
         const result = unwrap(await runner.run({
@@ -514,15 +507,11 @@ describe("AgentRunner", () => {
             },
             call: innerRunner.call.bind(innerRunner),
         } as ToolRunner<BuiltinToolContext>;
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = makeRunner({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
         });
         (runner as { toolRunner: ToolRunner<BuiltinToolContext> }).toolRunner = abortAfterToolsRunner;
 
@@ -582,23 +571,12 @@ describe("AgentRunner", () => {
         };
 
         const registry = new ToolRegistry();
-        const runner = new DefaultAgentRunner({
+        const runner = makeRunner({
             session,
             modelRequests: model,
             registry,
             toolCtx: mockToolCtx(mockVfs()),
-            savedModels: noopSavedModelRepository(),
             eventBus: bus,
-            sessionKkv: createMemorySessionKkv(),
-            workplace: () =>
-                ({
-                    scope: { kind: "session", projectId: MOCK_PROJECT_ID, sessionId: MOCK_SESSION_ID },
-                    renderDisplay: async () => "WT",
-                    buildListRows: async () => [],
-                    materializePersistBlock: async () => ({ workplaceDisplay: "WT" }),
-                }) as never,
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
         });
 
         unwrap(await runner.run({
@@ -637,15 +615,11 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = makeRunner({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
         });
 
         const result = unwrap(await runner.run({
@@ -706,15 +680,11 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = makeRunner({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
         });
 
         const result = unwrap(await runner.run({
@@ -740,23 +710,12 @@ describe("AgentRunner", () => {
             },
         ]);
         const registry = new ToolRegistry();
-        const runner = new DefaultAgentRunner({
+        const runner = makeRunner({
             session,
             modelRequests: model,
             registry,
             toolCtx: mockToolCtx(mockVfs()),
-            savedModels: noopSavedModelRepository(),
             eventBus: bus,
-            sessionKkv: createMemorySessionKkv(),
-            workplace: () =>
-                ({
-                    scope: { kind: "session", projectId: MOCK_PROJECT_ID, sessionId: MOCK_SESSION_ID },
-                    renderDisplay: async () => "WT",
-                    buildListRows: async () => [],
-                    materializePersistBlock: async () => ({ workplaceDisplay: "WT" }),
-                }) as never,
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
         });
         // agent-runner 不再 publish session.message.received；
         // run 正常完成不报错即说明没有残留对该事件的依赖。
@@ -798,23 +757,12 @@ describe("AgentRunner", () => {
         ]);
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
+        const runner = makeRunner({
             session,
             modelRequests: model,
             registry,
             toolCtx: mockToolCtx(mockVfs()),
-            savedModels: noopSavedModelRepository(),
             eventBus: bus,
-            sessionKkv: createMemorySessionKkv(),
-            workplace: () =>
-                ({
-                    scope: { kind: "session", projectId: MOCK_PROJECT_ID, sessionId: MOCK_SESSION_ID },
-                    renderDisplay: async () => "WT",
-                    buildListRows: async () => [],
-                    materializePersistBlock: async () => ({ workplaceDisplay: "WT" }),
-                }) as never,
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
         });
         unwrap(await runner.run({
             maxSteps: 5,
@@ -873,23 +821,12 @@ describe("AgentRunner", () => {
         ]);
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
+        const runner = makeRunner({
             session,
             modelRequests: model,
             registry,
             toolCtx: mockToolCtx(mockVfs()),
-            savedModels: noopSavedModelRepository(),
             eventBus: bus,
-            sessionKkv: createMemorySessionKkv(),
-            workplace: () =>
-                ({
-                    scope: { kind: "session", projectId: MOCK_PROJECT_ID, sessionId: MOCK_SESSION_ID },
-                    renderDisplay: async () => "WT",
-                    buildListRows: async () => [],
-                    materializePersistBlock: async () => ({ workplaceDisplay: "WT" }),
-                }) as never,
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
         });
         unwrap(await runner.run({
             maxSteps: 5,
@@ -922,15 +859,11 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = makeRunner({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
         });
 
         await rejectsErr(
@@ -989,20 +922,15 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session: chatSession,
-                modelRequests: model,
-                registry,
-                toolCtx: {
-                    vfs,
-                    projectId: project.id,
-                    sessionId: session.id,
-                },
-                messageCheckpoint: ctx.messageCheckpoint,
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = makeRunner({
+            session: chatSession,
+            modelRequests: model,
+            registry,
+            toolCtx: {
+                vfs,
+                projectId: project.id,
+                sessionId: session.id,
+            },
         });
 
         unwrap(await runner.run({
@@ -1066,20 +994,15 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session: chatSession,
-                modelRequests: model,
-                registry,
-                toolCtx: {
-                    vfs,
-                    projectId: project.id,
-                    sessionId: session.id,
-                },
-                messageCheckpoint: ctx.messageCheckpoint,
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = makeRunner({
+            session: chatSession,
+            modelRequests: model,
+            registry,
+            toolCtx: {
+                vfs,
+                projectId: project.id,
+                sessionId: session.id,
+            },
         });
 
         unwrap(await runner.run({
@@ -1133,19 +1056,15 @@ describe("AgentRunner", () => {
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session: chatSession,
-                modelRequests: model,
-                registry,
-                toolCtx: {
-                    vfs,
-                    projectId: project.id,
-                    sessionId: session.id,
-                },
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = makeRunner({
+            session: chatSession,
+            modelRequests: model,
+            registry,
+            toolCtx: {
+                vfs,
+                projectId: project.id,
+                sessionId: session.id,
+            },
         });
 
         unwrap(await runner.run({
@@ -1234,19 +1153,15 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session: chatSession,
-                modelRequests: model,
-                registry,
-                toolCtx: {
-                    vfs,
-                    projectId: project.id,
-                    sessionId: session.id,
-                },
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = makeRunner({
+            session: chatSession,
+            modelRequests: model,
+            registry,
+            toolCtx: {
+                vfs,
+                projectId: project.id,
+                sessionId: session.id,
+            },
         });
 
         unwrap(await runner.run({
@@ -1303,19 +1218,15 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session: chatSession,
-                modelRequests: model,
-                registry,
-                toolCtx: {
-                    vfs,
-                    projectId: project.id,
-                    sessionId: session.id,
-                },
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = makeRunner({
+            session: chatSession,
+            modelRequests: model,
+            registry,
+            toolCtx: {
+                vfs,
+                projectId: project.id,
+                sessionId: session.id,
+            },
         });
 
         unwrap(await runner.run({
@@ -1376,19 +1287,15 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session: chatSession,
-                modelRequests: model,
-                registry,
-                toolCtx: {
-                    vfs,
-                    projectId: project.id,
-                    sessionId: session.id,
-                },
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = makeRunner({
+            session: chatSession,
+            modelRequests: model,
+            registry,
+            toolCtx: {
+                vfs,
+                projectId: project.id,
+                sessionId: session.id,
+            },
         });
 
         unwrap(await runner.run({
@@ -1446,19 +1353,15 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session: chatSession,
-                modelRequests: model,
-                registry,
-                toolCtx: {
-                    vfs,
-                    projectId: project.id,
-                    sessionId: session.id,
-                },
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = makeRunner({
+            session: chatSession,
+            modelRequests: model,
+            registry,
+            toolCtx: {
+                vfs,
+                projectId: project.id,
+                sessionId: session.id,
+            },
         });
 
         unwrap(await runner.run({
@@ -1502,15 +1405,11 @@ describe("AgentRunner", () => {
         ]);
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = makeRunner({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
         });
         await rejectsErr(
             runner.run({
@@ -1557,16 +1456,12 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-                eventBus: bus,
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = makeRunner({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
+            eventBus: bus,
         });
 
         const result = unwrap(await runner.run({
@@ -1623,15 +1518,11 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(vfs),
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = makeRunner({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(vfs),
         });
 
         const result = unwrap(await runner.run({
@@ -1668,15 +1559,11 @@ describe("AgentRunner", () => {
         ]);
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = makeRunner({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
         });
 
         const definition = {
@@ -1725,15 +1612,11 @@ describe("AgentRunner", () => {
         ]);
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = makeRunner({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
         });
 
         unwrap(await runner.run({
@@ -1779,25 +1662,21 @@ describe("AgentRunner", () => {
 
             const registry = new ToolRegistry();
             BuiltinTools.register(registry);
-            const runner = new DefaultAgentRunner({
-                ...runnerDeps({
-                    session,
-                    modelRequests: model,
-                    registry,
-                    toolCtx: mockToolCtx(mockVfs()),
-                    preferences: {
-                        getThinkingContextEnabled: async () =>
-                            Result.err(
-                                new AppError(
-                                    "PREFERENCES_INVALID_VALUE",
-                                    "not-a-bool",
-                                    { key: "chat.thinkingContext" },
-                                ),
+            const runner = makeRunner({
+                session,
+                modelRequests: model,
+                registry,
+                toolCtx: mockToolCtx(mockVfs()),
+                preferences: {
+                    getThinkingContextEnabled: async () =>
+                        Result.err(
+                            new AppError(
+                                "PREFERENCES_INVALID_VALUE",
+                                "not-a-bool",
+                                { key: "chat.thinkingContext" },
                             ),
-                    },
-                }),
-                promptTokenUsage: PromptTokenUsage,
-                lastPromptUsage: LastPromptUsage,
+                        ),
+                },
             });
 
             const result = unwrap(await runner.run({

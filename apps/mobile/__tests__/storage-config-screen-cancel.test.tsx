@@ -17,7 +17,7 @@ import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {AbortError} from '@novel-master/core/common';
-import {BACKUP_RUN_ID} from '@/lib/service/storage/impl/db-backup.service';
+import {BACKUP_RUN_ID} from '@/lib/manager/db-backup.manager';
 import {DefaultStorageService} from '@/lib/service/storage/impl/storage.service';
 import {Services} from '@/lib/service/registry';
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
@@ -92,9 +92,15 @@ function autoConfirm(): void {
 beforeEach(() => {
     jest.clearAllMocks();
     mockAppConfirm.mockResolvedValue(null);
-    // 屏幕消费的两个槽按名填替身：storage 装真实存储服务（备份成员 = dbBackup 行假实例，
-    // 取消沿 maintenanceRepo 核心通道派发），库文件体积采样经字面量假 fileIoRepo。
-    fakeServices('storage', new DefaultStorageService({conn: {}, maintenanceRepo, fileIoRepo: {blobFs: () => ({stat: async () => ({size: '2048'})})}, documentIoRepo: {}, dbBackup: fakeBackup} as never));
+    // 屏幕消费的槽按名填替身（对象装配后服务无构造参数，依赖拆槽）：storage 装真实
+    // 存储服务（备份成员 = dbBackupManager 行假实例，取消沿 maintenanceRepo 通道派发），
+    // conn / fileIoRepo / documentIoRepo 给字面量假件保住取值属性取件链。
+    fakeServices('conn', {});
+    fakeServices('maintenanceRepo', maintenanceRepo);
+    fakeServices('fileIoRepo', {blobFs: () => ({stat: async () => ({size: '2048'})})});
+    fakeServices('documentIoRepo', {});
+    fakeServices('dbBackupManager', fakeBackup);
+    fakeServices('storage', new DefaultStorageService());
     // agentActivity 窄口（service-set.port 的 isActive/subscribe）：agent 不活跃替身，
     // 与片6 收编前 @/lib/manager/agent-activity 的直引 mock 同形状。
     fakeServices('agentActivity', {isActive: () => false, subscribe: () => () => undefined});

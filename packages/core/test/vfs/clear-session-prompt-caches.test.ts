@@ -8,11 +8,12 @@
  */
 import assert from "node:assert/strict";
 import {  afterEach, describe, it  } from "node:test";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USAGE_STATS, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USAGE_STATS_TOOL_USE_COUNT_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USAGE_STATS, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USAGE_STATS_TOOL_USE_COUNT_KEY  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  sessionApiPromptTokenCache  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
 import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import {  SessionPromptCaches  } from "../../src/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
+import {  registerInternalRow  } from "../helpers/fresh-core.js";
 import { LogFactory } from "@novel-master/core/common";
 import type { LogRecord } from "@novel-master/core/common";
 
@@ -23,6 +24,7 @@ afterEach(() => {
 describe("clearSessionPromptCaches", () => {
     it("清空 rule_snapshot/file_cache 并 invalidate token cache，保留 user_vfs_pending", async () => {
         const kkv = createMemorySessionKkv();
+        // di 测试改道（对象装配方案「测试」节）：clear 的 kkv 参数退役（生产经 CoreInternal 取内部行 sessionKkv），内存假件登记进登记表。
         const sessionId = "s-clear-ok";
         await kkv.set(sessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, "canon", "snap");
         await kkv.set(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md", "a");
@@ -38,7 +40,8 @@ describe("clearSessionPromptCaches", () => {
         });
         assert.ok(sessionApiPromptTokenCache.get(sessionId) != null);
 
-        await SessionPromptCaches.clear(sessionId, kkv);
+        registerInternalRow("sessionKkv", kkv);
+        await SessionPromptCaches.clear(sessionId);
 
         assert.deepEqual(
             await kkv.listKeys(sessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT),
@@ -57,6 +60,7 @@ describe("clearSessionPromptCaches", () => {
 
     it("第四件：工具调用数缓存失效写哨兵空串（cr-fix-spec-r2 s3/C-3）", async () => {
         const kkv = createMemorySessionKkv();
+        // di 测试改道（对象装配方案「测试」节）：clear 的 kkv 参数退役（生产经 CoreInternal 取内部行 sessionKkv），内存假件登记进登记表。
         const sessionId = "s-clear-tool-use";
         await kkv.set(
             sessionId,
@@ -65,7 +69,8 @@ describe("clearSessionPromptCaches", () => {
             "12",
         );
 
-        await SessionPromptCaches.clear(sessionId, kkv);
+        registerInternalRow("sessionKkv", kkv);
+        await SessionPromptCaches.clear(sessionId);
 
         // 哨兵语义（s3/B-1）：键在、值非数字（parseInt("")=NaN 当 miss）——
         // 与 delete 不同，读口靠它复核「原值仍等于 miss 时所见」防陈旧回写。
@@ -94,7 +99,8 @@ describe("clearSessionPromptCaches", () => {
         const records: LogRecord[] = [];
         LogFactory.setDefaultSink({ write: (record) => records.push(record) });
         try {
-            await assert.doesNotReject(SessionPromptCaches.clear(sessionId, boom));
+            registerInternalRow("sessionKkv", boom);
+            await assert.doesNotReject(() => SessionPromptCaches.clear(sessionId));
         } finally {
             LogFactory.restoreDefaultSink();
         }

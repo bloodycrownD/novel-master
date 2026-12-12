@@ -17,6 +17,7 @@ import {
     FIVE_DOMAIN,
     seedFiveDomainLegacyRows,
 } from "./helpers/legacy-db-fixtures.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 
 /** 打开一个内存库连接。 */
 async function openMemoryConn(): Promise<TdbcConnection> {
@@ -116,6 +117,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         const baseline = await assertMinimumBaseline(conn);
         assert.ok(baseline.ok, "五域形态（scope_key 存在）不触发 baseline fail-fast，放行至 runPending 的迁移");
 
+        freshCore(conn); // di 测试改道：bootstrap 种技能经 CoreInternal 取当代 conn 条目，装一代必须先于 init
         await NovelMasterBootstrap.init(conn);
         const applied = await SchemaMigrationsTable.listAppliedIds(conn);
         assert.ok(applied.has("vfs-unified-path-v1"), "迁移在 bootstrap 事务内执行并登记");
@@ -132,6 +134,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
 
     it("T-MIG1a：五域路径映射逐条断言（含 /tmp 换算、project-meta 不与 global-meta 撞键、parent_path 派生、根行补种）", async () => {
         const conn = await openLegacyFiveDomainConn();
+        freshCore(conn); // di 测试改道：bootstrap 种技能经 CoreInternal 取当代 conn 条目，装一代必须先于 init
         await NovelMasterBootstrap.init(conn);
         const paths = new Set((await conn.query<{ path: string }>("SELECT path AS path FROM vfs_entry")).map((row) => String(row.path)));
         const pid = FIVE_DOMAIN.projectId;
@@ -176,6 +179,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
 
     it("T-MIG1b：版本序列经 rev_map 一一对应、content_hash 不变、悬空 head 补头、frontmatter 改写豁免条款", async () => {
         const conn = await openLegacyFiveDomainConn();
+        freshCore(conn); // di 测试改道：bootstrap 种技能经 CoreInternal 取当代 conn 条目，装一代必须先于 init
         await NovelMasterBootstrap.init(conn);
         const pid = FIVE_DOMAIN.projectId;
         const sid = FIVE_DOMAIN.sessionId;
@@ -234,6 +238,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
 
     it("T-SK2：中文技能随机 name + displayName 保留 + 两域同名映射同一新 name + 禁用清单键改写 + 目录迁就 name", async () => {
         const conn = await openLegacyFiveDomainConn();
+        freshCore(conn); // di 测试改道：bootstrap 种技能经 CoreInternal 取当代 conn 条目，装一代必须先于 init
         await NovelMasterBootstrap.init(conn);
         const pid = FIVE_DOMAIN.projectId;
 
@@ -281,6 +286,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
 
     it("T-MIG1c：智能体定义文件化——tools 清洗、general 落文件、表退役", async () => {
         const conn = await openLegacyFiveDomainConn();
+        freshCore(conn); // di 测试改道：bootstrap 种技能经 CoreInternal 取当代 conn 条目，装一代必须先于 init
         await NovelMasterBootstrap.init(conn);
         const store = new SqliteVfsContentStore(conn);
         const agentFiles = (await conn.query<{ path: string }>("SELECT path AS path FROM vfs_entry WHERE path LIKE '/meta/agents/%' ORDER BY path")).map((row) => String(row.path));
@@ -325,6 +331,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
 
     it("T-MIG1d：规则表落位——meta 域无 /meta/meta 双段、global-meta 原样、join 不中丢弃、冗余索引退役", async () => {
         const conn = await openLegacyFiveDomainConn();
+        freshCore(conn); // di 测试改道：bootstrap 种技能经 CoreInternal 取当代 conn 条目，装一代必须先于 init
         await NovelMasterBootstrap.init(conn);
         const pid = FIVE_DOMAIN.projectId;
         const sid = FIVE_DOMAIN.sessionId;
@@ -345,6 +352,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
 
     it("T-MIG1e：检查点紧凑化——payload 反解逐锚点断言、三类剔除计数、指针表退役", async () => {
         const conn = await openLegacyFiveDomainConn();
+        freshCore(conn); // di 测试改道：bootstrap 种技能经 CoreInternal 取当代 conn 条目，装一代必须先于 init
         await NovelMasterBootstrap.init(conn);
         const sid = FIVE_DOMAIN.sessionId;
 
@@ -396,6 +404,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
 
     it("T-MIG1f：blob 计数等式与孤儿清理、pack 抽回（被引用成员物化、零引用不物化）、file_cache 清空", async () => {
         const conn = await openLegacyFiveDomainConn();
+        freshCore(conn); // di 测试改道：bootstrap 种技能经 CoreInternal 取当代 conn 条目，装一代必须先于 init
         await NovelMasterBootstrap.init(conn);
         const pid = FIVE_DOMAIN.projectId;
         const sid = FIVE_DOMAIN.sessionId;
@@ -488,6 +497,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         assert.equal(await snapshotDb(conn), before, "回滚后夹具与迁移前逐表一致（表、索引、触发器、全行数据）");
 
         // 重新执行成功（单事务可重入：重跑从零开始）。
+        freshCore(conn); // di 测试改道：bootstrap 种技能经 CoreInternal 取当代 conn 条目，装一代必须先于 init
         await NovelMasterBootstrap.init(conn);
         assert.ok((await SchemaMigrationsTable.listAppliedIds(conn)).has("vfs-unified-path-v1"), "重跑迁移成功并登记");
         assert.equal(await count(conn, "SELECT COUNT(*) AS n FROM pragma_table_info('vfs_entry') WHERE name = 'scope_key'"), 0);

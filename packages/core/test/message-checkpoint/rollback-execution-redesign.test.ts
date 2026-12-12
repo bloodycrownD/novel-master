@@ -30,9 +30,7 @@ describe("rollback execution redesign", () => {
             blocks: [{ type: "text", text: "anchor" }],
         }));
         for (let i = 0; i < fileCount; i++) {
-            await svfs.write(`${wp}/partial-${i}.md`, `anchor-${i}`, {
-                versionCheck: false,
-            });
+            await svfs.write(`${wp}/partial-${i}.md`, `anchor-${i}`);
         }
         unwrap(await ctx.messageCheckpoint.capture(
             session.id,
@@ -45,9 +43,7 @@ describe("rollback execution redesign", () => {
             blocks: [{ type: "text", text: "tail" }],
         }));
         for (let i = 0; i < diffCount; i++) {
-            await svfs.write(`${wp}/partial-${i}.md`, `tail-${i}`, {
-                versionCheck: false,
-            });
+            await svfs.write(`${wp}/partial-${i}.md`, `tail-${i}`);
         }
         unwrap(await ctx.messageCheckpoint.capture(
             session.id,
@@ -88,21 +84,21 @@ describe("rollback execution redesign", () => {
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "cp1" }],
         }));
-        await svfs.write(stablePath, "chapter-1", { versionCheck: false });
+        await svfs.write(stablePath, "chapter-1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("2")));
         const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "cp2" }],
         }));
-        await svfs.write(stablePath, "chapter-2", { versionCheck: false });
+        await svfs.write(stablePath, "chapter-2");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
 
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("3")));
         const assistant3 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "cp3" }],
         }));
-        await svfs.write(stablePath, "chapter-3", { versionCheck: false });
+        await svfs.write(stablePath, "chapter-3");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant3.id));
 
         await ctx.sessionFs.rollbackFilesToMessage(

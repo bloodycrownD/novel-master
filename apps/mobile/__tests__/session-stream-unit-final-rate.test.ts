@@ -29,7 +29,7 @@ import type {SessionRunStateSettleInput} from '@novel-master/core/service/sessio
 // AgentTurnService 的 run 态成员（与 core tdbc-conformance 套件「从 internal 直引」
 // 同一口径），KKV 矩阵不桩化复刻。
 import {SessionRunUnitManager} from '@/internal/domain/manager/session-run-state/session-run-unit.manager';
-import {agentActivity} from '@/lib/manager/agent-activity';
+import {CoreServices} from '@novel-master/core/registry';
 import {AgentStreamMetrics} from '@/lib/hooks/chat/useAgentStreamMetrics'
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 
@@ -240,12 +240,12 @@ function buildLineFrom(
 describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
     beforeEach(() => {
         jest.useFakeTimers();
-        agentActivity.setActive(false);
+        CoreServices.get('agentActivity').setActive(false);
     });
 
     afterEach(() => {
         jest.useRealTimers();
-        agentActivity.setActive(false);
+        CoreServices.get('agentActivity').setActive(false);
     });
 
     it('活跃期实时速率可读，暂停期随时刻衰减', () => {
@@ -607,7 +607,7 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
 
         // 宽限窗口内：单元仍在表（终态投影平滑落点）。
         expect(h.manager.snapshot(childId)).not.toBeNull();
-        expect(agentActivity.isActive()).toBe(false); // 消费型 run 不占 refcount
+        expect(CoreServices.get('agentActivity').isActive()).toBe(false); // 消费型 run 不占 refcount
 
         // 宽限到期：单元按 onGraceExpired 出表（此前无回调会永久残留）。
         jest.advanceTimersByTime(TEST_SETTLED_GRACE_MS + 1);
@@ -618,7 +618,7 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
         expect(h.manager.rateTokensPerSecond(childId, Date.now())).toBe(
             projection!.rateTokensPerSecond,
         );
-        expect(agentActivity.isActive()).toBe(false);
+        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
 
         h.manager.dispose();
     });

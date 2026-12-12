@@ -14,24 +14,26 @@
  * @module test/agent/agent-runner-failure-message
  */
 
+import {  getNovelMasterTestContext  } from "../helpers/novel-master-fixture.js";
+import type { SkillService } from "../../src/api/service/skills/port/skill.port.js";
+import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import assert from "node:assert/strict";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import {  describe, it  } from "node:test";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  DefaultAgentRunner  } from "@/internal/domain/manager/agent/agent-runner.manager.js";
-import {  PromptTokenUsage  } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
-import {  LastPromptUsage  } from "@/api/service/tokenizer/impl/last-prompt-usage.service.js";
-import {  type CreateAgentRunnerDeps  } from "../../src/internal/domain/manager/agent/agent-runner-deps.manager.js";
+import {  DefaultAgentRunner, type AgentRunnerPreferences, type AgentRunnerSkills, type AgentSession  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
+import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/create-abort-scope.js";
 import { SimpleEventBus } from "@novel-master/core/common"
 import { EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, type AgentRunFailedPayload, type  AgentRunFinishedPayload } from "@novel-master/core/model/events";
-import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
+import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
+import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
@@ -42,27 +44,44 @@ const RUN_MODEL_ID = "anthropic/claude";
 const MOCK_PROJECT_ID = "test-project";
 const MOCK_SESSION_ID = "test-session";
 
-function minimalDefinition(): AgentDefinition {
-    return { name: "test", prompts: { persist: [], dynamic: [] } };
+/**
+ * di 测试改道（对象装配方案「测试」节）：DefaultAgentRunner 的依赖全部改为类内取值属性经
+ * CoreInternal 取——假件登记进登记表（register 进条目，读取时条目优先于行缓存），
+ * runner 只直构四个每 run 数据（session / registry / toolCtx）。与原 runnerDeps 逐键对应：
+ * modelRequests / eventBus / skills / preferences 是测试可替换的假件，sessionKkv 默认登记内存
+ * 假件（原 runnerDeps 同款），savedModels 经 repos 行按类取——登记只拦 SavedModelRepository 的
+ * noop 假件、其余转投真 repos；promptTokenUsage / lastPromptUsage / workplace / messageCheckpoint
+ * 走登记表真件（与原缺省填充一致）。
+ */
+function registerRunnerDeps(options: {
+    session: AgentSession;
+    model: Pick<DefaultModelRequestService, "request">;
+    registry: ToolRegistry<BuiltinToolContext>;
+    toolCtx: BuiltinToolContext;
+    eventBus?: SimpleEventBus;
+    skills?: () => AgentRunnerSkills;
+    preferences?: AgentRunnerPreferences;
+}): DefaultAgentRunner {
+    const core = freshCore(getNovelMasterTestContext().conn);
+    core.register("modelRequests", options.model as DefaultModelRequestService);
+    if (options.eventBus != null) core.register("eventBus", options.eventBus);
+    if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
+    if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
+    registerInternalRow("sessionKkv", createMemorySessionKkv());
+    const realRepos = getInternalRow("repos");
+    registerInternalRow("repos", {
+        get: (ctor, ...rest) =>
+            ctor === SqliteSavedModelRepository
+                ? (noopSavedModelRepository() as unknown as SqliteSavedModelRepository)
+                : realRepos.get(ctor, ...rest),
+        execute: (fn) => realRepos.execute(fn),
+        executeForResult: (fn) => realRepos.executeForResult(fn),
+    } as typeof realRepos);
+    return new DefaultAgentRunner(options.session, options.registry, options.toolCtx, false);
 }
 
-function runnerDeps(
-    deps: Omit<CreateAgentRunnerDeps, "eventBus" | "sessionKkv" | "workplace" | "savedModels"> &
-        Partial<Pick<CreateAgentRunnerDeps, "eventBus">>,
-): CreateAgentRunnerDeps {
-    return {
-        savedModels: noopSavedModelRepository(),
-        ...deps,
-        eventBus: deps.eventBus ?? new SimpleEventBus(),
-        sessionKkv: createMemorySessionKkv(),
-        workplace: () =>
-            ({
-                scope: { kind: "session", projectId: MOCK_PROJECT_ID, sessionId: MOCK_SESSION_ID },
-                renderDisplay: async () => "WT",
-                buildListRows: async () => [],
-                materializePersistBlock: async () => ({ workplaceDisplay: "WT" }),
-            }) as never,
-    };
+function minimalDefinition(): AgentDefinition {
+    return { name: "test", prompts: { persist: [], dynamic: [] } };
 }
 
 const defaultRunScope = {
@@ -133,10 +152,12 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
         const bus = new SimpleEventBus();
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx(), eventBus: bus }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = registerRunnerDeps({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(),
+            eventBus: bus,
         });
 
         const failedPayloads: AgentRunFailedPayload[] = [];
@@ -196,10 +217,11 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         };
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx() }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = registerRunnerDeps({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(),
         });
 
         const result = unwrap(await runner.run({
@@ -227,10 +249,11 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         };
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx() }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = registerRunnerDeps({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(),
         });
 
         await assert.rejects(
@@ -265,10 +288,12 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
         const bus = new SimpleEventBus();
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx(), eventBus: bus }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = registerRunnerDeps({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(),
+            eventBus: bus,
         });
 
         const failedPayloads: AgentRunFailedPayload[] = [];
@@ -333,10 +358,11 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
         };
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx() }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = registerRunnerDeps({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(),
         });
 
         await assert.rejects(
@@ -370,10 +396,12 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
         const bus = new SimpleEventBus();
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx(), eventBus: bus }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = registerRunnerDeps({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(),
+            eventBus: bus,
         });
 
         const finishedPayloads: AgentRunFinishedPayload[] = [];
@@ -419,10 +447,11 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         };
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx() }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = registerRunnerDeps({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(),
         });
 
         const result = unwrap(await runner.run({
@@ -461,10 +490,11 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         };
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx() }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = registerRunnerDeps({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(),
         });
 
         const result = unwrap(await runner.run({
@@ -492,10 +522,11 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         };
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx() }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = registerRunnerDeps({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(),
         });
 
         const result = unwrap(await runner.run({
@@ -525,10 +556,11 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         };
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx() }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = registerRunnerDeps({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(),
         });
 
         const result = unwrap(await runner.run({
@@ -561,10 +593,11 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
         };
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({ session, modelRequests: model, registry, toolCtx: mockToolCtx() }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = registerRunnerDeps({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(),
         });
 
         const result = unwrap(await runner.run({

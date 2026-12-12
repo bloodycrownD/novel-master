@@ -19,9 +19,12 @@ import {
     EVENT_AGENT_STREAM_TEXT_DELTA,
     EVENT_AGENT_STREAM_USAGE,
 } from '@novel-master/core/model/events';
-import {agentActivity} from '@/lib/manager/agent-activity';
+import {CoreServices} from '@novel-master/core/registry';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import {fakeServices} from '../test-utils/fake-services';
+
+// 对象装配改道（原 lib/manager 模块级单例随换名转发退役）：manager 与本套件都经核心常驻行取进程级 Agent 运行标记（同一实例，跨 install 换代保留）。
+const agentActivity = CoreServices.get('agentActivity');
 
 const mockRunAgentTurn = jest.fn(
     () => new Promise(() => undefined) as Promise<unknown>,
@@ -102,19 +105,19 @@ function buildHarness(): {
         hydrateRunStates: async () => ({interruptedRows: [], settledRows: []}),
         writeSessionFinalRate: () => undefined,
     };
-    const manager = new SessionStreamUnitManager({
-                eventBus,
-        abortRegistry: {has: () => false, abort: jest.fn()},
-        sessions: {get: async () => ({id: 's1', title: '会话'})},
-        projects: {get: async () => ({id: 'p1', name: '项目'})},
-        messages: {
+    // 对象装配改道（原构造注入 deps；本文件 registry 被/mock，假件经 fake-services 槽登记，
+    // manager 类内取值属性调用时经 fakeGet 现取）：abortRegistry 随结构退役（门禁走 runRepo）。
+    fakeServices('eventBus', eventBus);
+    fakeServices('sessions', {get: async () => ({id: 's1', title: '会话'})});
+    fakeServices('projects', {get: async () => ({id: 'p1', name: '项目'})});
+    fakeServices('messages', {
         listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})),
         listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
-        },
-        notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
-        runAgentTurn: mockRunAgentTurn as never,
-        runRepo: runRepo as never,
     });
+    fakeServices('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)});
+    fakeServices('agentRunManager', {run: mockRunAgentTurn});
+    fakeServices('runRepo', runRepo);
+    const manager = new SessionStreamUnitManager({});
     manager.markHydrated();
     return {manager, eventBus};
 }

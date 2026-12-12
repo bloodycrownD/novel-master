@@ -8,6 +8,9 @@
  *    ASSEMBLY_FACES_ALLOWED 逐条登记（api/registry→api/service 账本；账外即红、账内条目失效也红）；
  *    api/registry 组织内互引与 domain 四层、infra 无例外（绝对禁止）——阶段一的绝对规则（缺口 D 处置）保持不变
  *    （di 方案：工厂层 api/factory 换登记表 api/registry，扫描树与账本同批换，api/factory 声明面在目录删除前保留）；
+ *    对象装配方案（docs/Iterations/object-wiring/spec.md §守卫）补一条结构放行：internal 全树与
+ *    api/registry 组织内引内部取件口 api/registry/core-internal.ts 放行——只放这一个文件，
+ *    core-services、index 与其他 api/registry 声明面、api/service 对内部来源照旧判红；
  * ③ 仓储（internal/domain/repo/**）禁引管理器/服务；
  * ④ 服务实现不得调用另一服务——「另一服务」按服务形态声明判定（api/service/<域>/port/ 下 *.port.ts 的
  *    接口、impl/*.service.ts 的类，与结构②③的布局同口径），检测走 TypeScript 编译器类型解析：
@@ -74,9 +77,6 @@ function relPosix(rootDir: string, file: string): string {
     return relative(rootDir, file).replace(/\\/g, "/");
 }
 
-/** ② 的禁引来源树：internal 全树（bootstrap 装配按白名单例外）。 */
-const API_FACE_FORBIDDEN_SOURCES = ["internal/"];
-
 function isApiFaceTarget(targetRel: string): boolean {
     return targetRel.startsWith("api/service/") || targetRel.startsWith("api/factory/") || targetRel.startsWith("api/registry/");
 }
@@ -94,59 +94,90 @@ function isApiFaceTarget(targetRel: string): boolean {
  */
 const ASSEMBLY_FACES_ALLOWED = new Set([
     // —— api/registry → api/service（装配边，di 方案 core-rows 行表）——
-    // 每行一条 core-rows.ts 行体对服务实现类的真实 import。
+    // 每行一条 core-rows.ts 行体对服务实现类的真实 import（2026-12-12 随对象装配名字表
+    // 的新公开行/内部行落地全量同步；mcp 行的 McpRuntime 归位管理器后 mcp-config 边随行消失）。
+    "api/registry/core-rows.ts -> @/api/service/agent/impl/agent-activity.service.js",
+    "api/registry/core-rows.ts -> @/api/service/agent/impl/agent-parts.service.js",
+    "api/registry/core-rows.ts -> @/api/service/agent/impl/agent-run-lifecycle.service.js",
     "api/registry/core-rows.ts -> @/api/service/agent/impl/run-agent-turn.service.js",
+    "api/registry/core-rows.ts -> @/api/service/chat/impl/annotate-draft.service.js",
+    "api/registry/core-rows.ts -> @/api/service/chat/impl/chat-parts.service.js",
+    "api/registry/core-rows.ts -> @/api/service/chat/impl/composer-scan.service.js",
     "api/registry/core-rows.ts -> @/api/service/chat/impl/message-runtime.service.js",
     "api/registry/core-rows.ts -> @/api/service/chat/impl/message-transcript-effects.service.js",
-    "api/registry/core-rows.ts -> @/api/service/chat/impl/message.service.js",
+    "api/registry/core-rows.ts -> @/api/service/chat/impl/presentation.service.js",
     "api/registry/core-rows.ts -> @/api/service/chat/impl/project.service.js",
     "api/registry/core-rows.ts -> @/api/service/chat/impl/session-runtime.service.js",
     "api/registry/core-rows.ts -> @/api/service/chat/impl/usage-stats.service.js",
     "api/registry/core-rows.ts -> @/api/service/chat/impl/user-vfs-turn.service.js",
+    "api/registry/core-rows.ts -> @/api/service/cloud-sync/impl/cloud-sync.service.js",
     "api/registry/core-rows.ts -> @/api/service/compaction-conditions/impl/compaction-conditions.service.js",
     "api/registry/core-rows.ts -> @/api/service/compaction-conditions/impl/run-compaction.service.js",
     "api/registry/core-rows.ts -> @/api/service/kkv/impl/kkv.service.js",
-    "api/registry/core-rows.ts -> @/api/service/mcp/impl/mcp-config.service.js",
+    "api/registry/core-rows.ts -> @/api/service/maintenance/impl/maintenance.service.js",
     "api/registry/core-rows.ts -> @/api/service/persistent-preferences/impl/persistent-preferences.service.js",
     "api/registry/core-rows.ts -> @/api/service/persistent-state/impl/persistent-state.service.js",
+    "api/registry/core-rows.ts -> @/api/service/prompt/impl/prompt-assemble.service.js",
+    "api/registry/core-rows.ts -> @/api/service/prompt/impl/prompt-orchestration.service.js",
     "api/registry/core-rows.ts -> @/api/service/prompt/impl/prompt.service.js",
     "api/registry/core-rows.ts -> @/api/service/provider/impl/default-provider.service.js",
     "api/registry/core-rows.ts -> @/api/service/provider/impl/provider-model.service.js",
     "api/registry/core-rows.ts -> @/api/service/search/impl/search-config.service.js",
+    "api/registry/core-rows.ts -> @/api/service/search/impl/search-parts.service.js",
     "api/registry/core-rows.ts -> @/api/service/session-fs/impl/session-fs.service.js",
     "api/registry/core-rows.ts -> @/api/service/session-run-state/impl/session-run-state.service.js",
     "api/registry/core-rows.ts -> @/api/service/skills/impl/skills.service.js",
+    "api/registry/core-rows.ts -> @/api/service/smart-sort-rule/impl/smart-sort-parts.service.js",
     "api/registry/core-rows.ts -> @/api/service/smart-sort-rule/impl/smart-sort-rule.service.js",
     "api/registry/core-rows.ts -> @/api/service/tokenizer/impl/default-prompt-usage.service.js",
+    "api/registry/core-rows.ts -> @/api/service/vfs/impl/file-history-view.service.js",
     "api/registry/core-rows.ts -> @/api/service/vfs/impl/vfs-io.service.js",
+    "api/registry/core-rows.ts -> @/api/service/vfs/impl/vfs-parts.service.js",
+    "api/registry/core-rows.ts -> @/api/service/workplace/impl/workplace-ops.service.js",
     "api/registry/core-rows.ts -> @/api/service/workplace/impl/workplace.service.js",
     // —— api/registry → api/service（CoreRows 行类型的端口/实现类型边，di 方案 core-set.port.ts）——
-    // 每行一条 core-set.port.ts 对服务端口（impl 仅 workplace 一条）的真实 import。
+    // 每行一条 core-set.port.ts 对服务端口或「类型按产物写实现类」的实现类的真实 import
+    // （2026-12-12 同步：agent-stream-registry 的端口面归位管理器后该条消失）。
+    "api/registry/core-set.port.ts -> @/api/service/agent/port/agent-parts.port.js",
     "api/registry/core-set.port.ts -> @/api/service/agent/port/agent-registry.port.js",
-    "api/registry/core-set.port.ts -> @/api/service/agent/port/agent-stream-registry.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/agent/port/agent-run-lifecycle.port.js",
     "api/registry/core-set.port.ts -> @/api/service/agent/port/agent-turn.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/chat/port/annotate-draft.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/chat/port/chat-parts.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/chat/port/composer-scan.port.js",
     "api/registry/core-set.port.ts -> @/api/service/chat/port/message-transcript-effects.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/chat/port/presentation.port.js",
     "api/registry/core-set.port.ts -> @/api/service/chat/port/project.port.js",
     "api/registry/core-set.port.ts -> @/api/service/chat/port/runtime-slice.port.js",
     "api/registry/core-set.port.ts -> @/api/service/chat/port/usage-stats.port.js",
     "api/registry/core-set.port.ts -> @/api/service/chat/port/user-vfs-turn.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/cloud-sync/port/cloud-sync.port.js",
     "api/registry/core-set.port.ts -> @/api/service/compaction-conditions/port/compaction-run.port.js",
     "api/registry/core-set.port.ts -> @/api/service/compaction-conditions/port/conditions.service.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/maintenance/port/maintenance.port.js",
     "api/registry/core-set.port.ts -> @/api/service/message-checkpoint/port/message-checkpoint.port.js",
     "api/registry/core-set.port.ts -> @/api/service/persistent-preferences/port/persistent-preferences.port.js",
     "api/registry/core-set.port.ts -> @/api/service/persistent-state/port/persistent-state.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/prompt/impl/prompt-orchestration.service.js",
+    "api/registry/core-set.port.ts -> @/api/service/prompt/impl/prompt.service.js",
+    "api/registry/core-set.port.ts -> @/api/service/prompt/port/prompt-assemble.port.js",
     "api/registry/core-set.port.ts -> @/api/service/provider/port/model-request.port.js",
     "api/registry/core-set.port.ts -> @/api/service/provider/port/model-retry-policy.port.js",
     "api/registry/core-set.port.ts -> @/api/service/provider/port/provider-model.port.js",
     "api/registry/core-set.port.ts -> @/api/service/provider/port/provider.port.js",
     "api/registry/core-set.port.ts -> @/api/service/search/port/search-config.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/search/port/search-parts.port.js",
     "api/registry/core-set.port.ts -> @/api/service/session-fs/port/session-fs.port.js",
     "api/registry/core-set.port.ts -> @/api/service/session-run-state/port/session-run-state.port.js",
     "api/registry/core-set.port.ts -> @/api/service/skills/port/skill.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/smart-sort-rule/port/smart-sort-parts.port.js",
     "api/registry/core-set.port.ts -> @/api/service/smart-sort-rule/port/smart-sort-rule.port.js",
     "api/registry/core-set.port.ts -> @/api/service/tokenizer/port/prompt-usage.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/vfs/impl/file-history-view.service.js",
     "api/registry/core-set.port.ts -> @/api/service/vfs/port/vfs-io.port.js",
+    "api/registry/core-set.port.ts -> @/api/service/vfs/port/vfs-parts.port.js",
     "api/registry/core-set.port.ts -> @/api/service/workplace/impl/workplace.service.js",
+    "api/registry/core-set.port.ts -> @/api/service/workplace/port/workplace-ops.port.js",
 ]);
 
 /** ② 的边收集：internal 全树与 api/registry 装配树扫 api/service、api/factory、api/registry 引用；
@@ -168,6 +199,10 @@ function collectApiFaceEdges(rootDir: string, allowed: Set<string> = ASSEMBLY_FA
             }
             const targetRel = relPosix(rootDir, target);
             if (!isApiFaceTarget(targetRel)) continue;
+            // 内部取件口（对象装配拍板⑤）：core-internal.ts 是核心包内部经深路径引用的取件口，
+            // internal 全树与 api/registry 组织内引它放行——只放这一个文件，core-services、index、
+            // 其他 api/registry 声明面与 api/service 对内部来源照旧判红（守卫有牙 describe 有对应用例）。
+            if (targetRel === "api/registry/core-internal.ts") continue;
             const key = `${rel} -> ${spec}`;
             if (rel.startsWith("api/registry/") && targetRel.startsWith("api/registry/")) continue;
             if ((rel.startsWith("api/registry/") || rel.startsWith("internal/bootstrap/")) && allowed.has(key)) {
@@ -337,8 +372,11 @@ const SERVICE_CALL_DEBT = new Map<string, string>([
     //   归位管理器清偿（prompt-usage.service.ts → internal/domain/manager/
     //   tokenizer/prompt-usage.manager.ts，类改 PromptUsageManager）——服务→管理器
     //   合法方向，键随 decl 不再是服务形态而消失。
-    ["api/service/agent/impl/run-agent-turn.service.ts -> AgentStreamRegistryPort.register ×2", "§四 4.1 端口化定案：流登记表类型面落 agent port（createStreamRegistry 返回端口），服务登记子会话流是操作登记表（裁决②核心内部持有），非服务互调"],
-    ["api/service/agent/impl/run-agent-turn.service.ts -> AgentStreamRegistryPort.unregister ×2", "同上：子会话流反注册"],
+    // 对象装配（2026-12-12）：AgentStreamRegistryPort.register/unregister ×2 两键随
+    // streamRegistry 字段改走 extras 的管理器句柄形态（AgentStreamRegistryHandle）
+    // 清偿删账——键不再是服务形态调用；流登记表归核心内部持有（裁决②）的定性不变。
+    // 现存 11 个在途键（prompt-orchestration / run-agent-turn / compaction-conditions /
+    // session-fs 的服务互调）不进账：对象装配改造中逐个改取值属性/管理器取件清偿。
 ]);
 
 // —— 夹具 ——
@@ -499,6 +537,22 @@ describe("守卫有牙（夹具）", () => {
             ],
             "账本外的装配引用与启动加载引用、domain 四层与 infra 的引用（含 api/registry）都要被抓出；api/registry 组织内互引放行",
         );
+    });
+
+    it("②附则（对象装配拍板⑤）：管理器引内部取件口 core-internal 放行，引 api/registry/index 仍红", () => {
+        const { violations, whitelisted } = collectApiFaceEdges(
+            fixtureRoot({
+                "api/registry/core-internal.ts": "export const CoreInternal = { get(name: string): unknown { return undefined; } };",
+                "api/registry/index.ts": "export const F = 1;",
+                "internal/domain/manager/tm/m.manager.ts": `import { CoreInternal } from "@/api/registry/core-internal.js";\nimport { F } from "@/api/registry/index.js";`,
+            }),
+        );
+        assert.deepEqual(
+            violations.map((v) => v.key),
+            ["internal/domain/manager/tm/m.manager.ts -> @/api/registry/index.js"],
+            "管理器引 core-internal.ts（内部取件口）放行——不进违规也不进账本；引 index.ts（登记表出口）照旧判红",
+        );
+        assert.deepEqual(whitelisted, [], "core-internal 的放行是结构放行，不走装配账本");
     });
 
     it("③：仓储引管理器/服务被报出；同域 port 放行", () => {

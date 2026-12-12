@@ -45,8 +45,6 @@ export class ProjectManager {
 
     private get repos() { return CoreInternal.get("repos"); }
 
-    private get projects() { return this.repos.get(SqliteProjectRepository); }
-
     /** §5.3 编排收口：建项目编排（校验 + 构造行 + 事务 + 错误收口），服务一行转调。 */
     async create(name: string): Promise<Result<ChatProject, AppError>> {
         const trimmed = name.trim();
@@ -86,11 +84,11 @@ export class ProjectManager {
 
     /** §5.3 编排收口：项目复制编排（存在性校验 + agent config 读取 + 事务复制链），服务一行转调。 */
     async copy(id: string): Promise<Result<ChatProject, AppError>> {
-        const project = await this.projects.findById(id);
-        if (project == null || await this.projects.isDeleted(id)) {
+        const project = await this.repos.get(SqliteProjectRepository).findById(id);
+        if (project == null || await this.repos.get(SqliteProjectRepository).isDeleted(id)) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `project not found: ${id}`, kind: "project", id }));
         }
-        const sourceAgentConfigJson = await this.projects.getAgentConfig(id);
+        const sourceAgentConfigJson = await this.repos.get(SqliteProjectRepository).getAgentConfig(id);
         // 项目复制链（事务体）在本类；事务回调内必须用回调给的 tx 取件
         //（事务外取件口在事务持有连接互斥锁期间不可用，那是死锁不是报错）。
         const copy = await this.repos.execute(async (tx) => this.copyInTransaction(tx, { source: project, sourceAgentConfigJson }));

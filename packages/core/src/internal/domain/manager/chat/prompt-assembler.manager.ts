@@ -20,7 +20,7 @@
  */
 
 import type {WorkplaceService} from "@/internal/domain/model/workplace/workplace.js";
-import {DynamicMacrosExpansion} from "@/internal/domain/manager/prompt/expand-dynamic-macros.manager.js";
+import {CoreInternal} from "@/api/registry/core-internal.js";
 import {AttachmentScanner} from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
 import {promptPathSeen} from "../../component/chat/attachment/prompt-path-seen.js";
 import {ChatMessage} from "../../component/chat/message/chat-message.js";
@@ -86,7 +86,7 @@ export class PromptAssembler {
         const extraInfoRaw = runtime.extraInfo;
         const hasExtraInfo = typeof extraInfoRaw === "string" && extraInfoRaw.trim().length > 0;
         const macroContext = {now: runtime.now, workplace: runtime.workplace, filetree: runtime.filetree};
-        const extraInfoResolved = hasExtraInfo ? await DynamicMacrosExpansion.expand(extraInfoRaw, macroContext) : undefined;
+        const extraInfoResolved = hasExtraInfo ? await CoreInternal.get("dynamicMacrosExpansion").expand(extraInfoRaw, macroContext) : undefined;
         if (extraInfoResolved !== undefined && !extraInfoResolved.ok) {
             return Result.err(extraInfoResolved.error);
         }

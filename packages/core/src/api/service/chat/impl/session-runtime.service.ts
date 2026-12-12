@@ -10,14 +10,14 @@ import type { ChatSession } from "@/api/model/chat/session.js";
 import type { SessionAgentConfig, SessionAgentConfigPatch } from "@/api/model/chat/session-agent-config.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
-import { DefaultSessionManager } from "@/internal/domain/manager/chat/session.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { SessionRuntimeService } from "../port/runtime-slice.port.js";
 
 /**
  * run 时段会话读口门面：SessionService 端口面 ∪ createSubSession。
  */
 export class DefaultSessionRuntimeService implements SessionRuntimeService {
-    private readonly manager: DefaultSessionManager = new DefaultSessionManager();
+    private get manager() { return CoreInternal.get("sessionManager"); }
 
     listByProject(projectId: string): Promise<Result<ChatSession[], AppError>> {
         return this.manager.listByProject(projectId);

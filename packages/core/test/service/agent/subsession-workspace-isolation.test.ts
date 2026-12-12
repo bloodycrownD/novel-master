@@ -34,32 +34,32 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import { type AgentDefinition } from "@novel-master/core/model/agent"
-import { createTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
 import {  freshCore  } from "../../helpers/fresh-core.js";
+import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import {  type LlmChatResult  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
-import {  ChatAgentSession  } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
+import {  ChatAgentSession  } from "../../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 // 构造改道（service-rules §4.2）：abort 登记表与 savedModelRepo / workplace 等收进
 // AgentTurnServiceImpl 构造期自建——本文件本就不观测登记表（仅喂夹具），创建行
 // 直接撤除；夹具改真库种子（saved model 行 + 父工作区目录规则）。
-import {  SqliteSavedModelRepository  } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
-import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "@/internal/domain/model/provider/builtin-providers.js";
-import type { SavedModel } from "@/api/model/provider/saved-model.js";
-import {  WorkplaceManager  } from "@/internal/domain/manager/workplace/workplace.manager.js";
-import {  SqliteWorkplaceRepository  } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
-import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
+import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../../src/internal/domain/model/provider/builtin-providers.js";
+import type { SavedModel } from "../../../src/api/model/provider/saved-model.js";
+import {  WorkplaceManager  } from "../../../src/internal/domain/manager/workplace/workplace.manager.js";
+import {  SqliteWorkplaceRepository  } from "../../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import type { DefaultModelRequestService, ModelRequestOptions } from "../../../src/internal/domain/manager/provider/model-request.manager.js";
 import type { VfsService } from "@novel-master/core/service/vfs";
-import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/api/model/session-kkv/session-kkv-domains.js";
-import {  RuleSnapshotCodec  } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
+import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../../src/api/model/session-kkv/session-kkv-domains.js";
+import {  RuleSnapshotCodec  } from "../../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
 
-import {  DefaultSessionManager  } from "@/internal/domain/manager/chat/session.manager.js";
-import {  SqliteProjectRepository  } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
-import {  SqliteSessionRepository  } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
-import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+import {  DefaultSessionManager  } from "../../../src/internal/domain/manager/chat/session.manager.js";
+import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import {  SqliteSessionRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import {  SqliteMessageRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 
 /** createSubSession 仅管理器有（门面已删）：直构 manager/chat 会话管理器（与 test/chat 同款）。 */
 function sessionManagerFor(ctx: ReturnType<typeof getNovelMasterTestContext>): DefaultSessionManager {
@@ -321,6 +321,27 @@ async function collectToolResultTexts(ctx: ReturnType<typeof getNovelMasterTestC
 // T-SS-1：createSubSession 仅 insert——子 session scope 天然为空，父工作区不变
 // ===========================================================================
 
+/** di 测试改道（对象装配方案「测试」节·拍板⑪）：原 turnService(runtime) 的假件逐行登记进
+ * 一代新登记表（freshCore 每调一次新建一代，register 只盖同名、不清别的行缓存），再取 agentTurn 行；
+ * 服务实现经取值属性从 CoreInternal 取件，假件随行生效。可选件（preferences / mcp /
+ * streamRegistry / skills）只在测试给了假件时登记——与「未注入」旧口径同形。 */
+function turnService(runtime: AgentTurnDeps) {
+    const core = freshCore(runtime.conn);
+    core.register("state", runtime.state as unknown as CoreSet["state"]);
+    core.register("sessions", runtime.sessions as unknown as CoreSet["sessions"]);
+    core.register("messages", runtime.messages as unknown as CoreSet["messages"]);
+    core.register("messageCheckpoint", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpoint"]);
+    core.register("modelRequests", runtime.modelRequests as unknown as CoreSet["modelRequests"]);
+    core.register("eventBus", runtime.eventBus as unknown as CoreSet["eventBus"]);
+    if (runtime.preferences != null) core.register("preferences", runtime.preferences as unknown as CoreSet["preferences"]);
+    if (runtime.compactionConditionEvaluator != null) core.register("compactionConditions", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditions"]);
+    if (runtime.mcp != null) core.register("mcp", runtime.mcp as unknown as CoreSet["mcp"]);
+    if (runtime.streamRegistry != null) core.register("agentTurnExtras", { streamRegistry: runtime.streamRegistry } as unknown as CoreSet["agentTurnExtras"]);
+    if (runtime.skills != null) core.register("skills", runtime.skills() as unknown as CoreSet["skills"]);
+    core.register("vfs", runtime.vfs as unknown as CoreSet["vfs"]);
+    return core.get("agentTurn");
+}
+
 describe("T-SS-1：createSubSession 不初始化任何工作区", () => {
     it("子 session 的 VFS scope 天然为空（无 vfs_entry / 无 KKV），父 session 工作区不变", async () => {
         const ctx = getNovelMasterTestContext();
@@ -441,7 +462,7 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配共享单树 + 共享读写", () 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        unwrap(await createTurnService(runtime).run( { projectId: project.id, sessionId: parent.id }, "派生子代理", { stream: false, onStream: () => {} }));
+        unwrap(await turnService(runtime).run( { projectId: project.id, sessionId: parent.id }, "派生子代理", { stream: false, onStream: () => {} }));
 
         assert.ok(childIds.length === 1, "应只创建 1 个子 session");
         // 统一路径模型（变更点 12）：vfs 工厂无 per-session 入参，主装配 + 子装配
@@ -484,7 +505,7 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配共享单树 + 共享读写", () 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        unwrap(await createTurnService(runtime).run( { projectId: project.id, sessionId: parent.id }, "派生子代理写文件", { stream: false, onStream: () => {} }));
+        unwrap(await turnService(runtime).run( { projectId: project.id, sessionId: parent.id }, "派生子代理写文件", { stream: false, onStream: () => {} }));
 
         assert.ok(childIds.length === 1, "应创建 1 个子 session");
         const childId = childIds[0]!;
@@ -527,7 +548,7 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配共享单树 + 共享读写", () 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        unwrap(await createTurnService(runtime).run( { projectId: project.id, sessionId: parent.id }, "派生子代理写后读", { stream: false, onStream: () => {} }));
+        unwrap(await turnService(runtime).run( { projectId: project.id, sessionId: parent.id }, "派生子代理写后读", { stream: false, onStream: () => {} }));
 
         // 子 agent read/write 走同一父工作区视图：read 的 tool_result 应含刚写的内容。
         const childId = childIds[0]!;
@@ -590,7 +611,7 @@ describe("T-SS-6：子 agent VFS 变更通知（vfsMutated 标志）", () => {
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        unwrap(await createTurnService(runtime).run( { projectId: project.id, sessionId: parent.id }, "派生子代理", { stream: false, onStream: () => {} }));
+        unwrap(await turnService(runtime).run( { projectId: project.id, sessionId: parent.id }, "派生子代理", { stream: false, onStream: () => {} }));
 
         const childId = childIds[0]!;
 
@@ -647,7 +668,7 @@ describe("T-SS-7：子会话首次装配 workplace 的 KKV 快照隔离", () => 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        unwrap(await createTurnService(runtime).run( { projectId: project.id, sessionId: parent.id }, "派生子代理装配工作区", { stream: false, onStream: () => {} }));
+        unwrap(await turnService(runtime).run( { projectId: project.id, sessionId: parent.id }, "派生子代理装配工作区", { stream: false, onStream: () => {} }));
 
         assert.ok(childIds.length === 1, "应创建 1 个子 session");
         const childId = childIds[0]!;
@@ -731,7 +752,7 @@ describe("T-SS-8：嵌套 / 多子 session 共享父工作区", () => {
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        unwrap(await createTurnService(runtime).run( { projectId: project.id, sessionId: parent.id }, "连派两个子代理", { stream: false, onStream: () => {} }));
+        unwrap(await turnService(runtime).run( { projectId: project.id, sessionId: parent.id }, "连派两个子代理", { stream: false, onStream: () => {} }));
 
         assert.equal(childIds.length, 2, "应创建 2 个兄弟子 session");
         const [childA, childB] = childIds;

@@ -14,6 +14,7 @@
  *
  * @module test/workplace/assemble-backfill-no-recompress
  */
+import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
@@ -43,11 +44,8 @@ mock.module("../../src/internal/domain/component/session-kkv/file-cache-blob-cod
 });
 
 // 3) mock 之后再动态 import 被测链路（顺序不可换）。
-const { createSessionKkvService } = await import(
-    "../../src/internal/domain/repo/session-kkv/create-session-kkv-service.js"
-);
 const { SESSION_KKV_DOMAIN_FILE_CACHE } = await import(
-    "@/api/model/session-kkv/session-kkv-domains.js"
+    "../../src/api/model/session-kkv/session-kkv-domains.js"
 );
 const { RuleSnapshotCodec } = await import(
     "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js"
@@ -55,13 +53,19 @@ const { RuleSnapshotCodec } = await import(
 const {
     WorkplaceDisplayAssembler,
 } = await import("../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js");
-const { freshCore } = await import(
+const { freshCore, getInternalRow } = await import(
     "../helpers/fresh-core.js"
 );
 const { FileCache } = await import(
     "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js"
 );
 const { openNovelMasterTestConnection } = await import("../helpers/novel-master.js");
+
+/** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreInternal，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
+function testSessionKkv(conn: TdbcConnection) {
+    freshCore(conn);
+    return getInternalRow("sessionKkv");
+}
 
 
 /** Outcome 收窄：本文件用例只关心 completed 分支（中止语义在 abort-fingerprint 套件）。 */
@@ -73,7 +77,7 @@ describe("file_cache 免重压缩（后台化后仍生效）", () => {
     it("T-BF3b blob 已在库：set 侧 hash 比对命中，不再调用压缩", async () => {
         const ctx = await openNovelMasterTestConnection();
         try {
-            const sk = createSessionKkvService(ctx.conn);
+            const sk = testSessionKkv(ctx.conn);
             const sid = `bf3b-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
             const value = RuleSnapshotCodec.serializeFileCachePayload({ body: `bf3b-body-${sid}`, mtimeMs: 1 });
 
@@ -106,7 +110,7 @@ describe("file_cache 免重压缩（后台化后仍生效）", () => {
         try {
             const project = unwrap(await ctx.projects.create(`P-bf3c-${Date.now()}`));
             const session = unwrap(await ctx.sessions.create(project.id));
-            const sk = createSessionKkvService(ctx.conn);
+            const sk = testSessionKkv(ctx.conn);
             const vfs = ctx.sessionVfs(project.id, session.id);
             const body = `bf3c-unique-${Math.random().toString(36).slice(2, 10)}`;
             const root = `/projects/${project.id}/sessions/${session.id}/workplace`;

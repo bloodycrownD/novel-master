@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
+import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
 
 import {  AgentToolPolicyValidator  } from "../../src/internal/domain/component/agent/validate-agent-tool-policy.js";
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SqlTemplateParser  } from "@/internal/infra/sql-template/index.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import {  TdbcTemplate  } from "@/internal/infra/tdbc/logic/template-helper.js";
+import {  SqlTemplateParser  } from "../../../src/internal/infra/sql-template/index.js";
+import type { TdbcConnection } from "../../../src/internal/infra/tdbc/ports/connection.port.js";
+import {  TdbcTemplate  } from "../../../src/internal/infra/tdbc/logic/template-helper.js";
 
 describe("template-helper", () => {
     const parser = new SqlTemplateParser();

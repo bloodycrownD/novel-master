@@ -4,8 +4,14 @@ import {  describe, it  } from "node:test";
 import { TextBlocks, type ChatMessageData } from "@novel-master/core/model/chat";
 
 import { type AgentPromptLayout } from "@novel-master/core/model/prompt"
-import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
-import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text.js";
+import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
+import { MessageBodyText } from "../../src/internal/domain/component/chat/message-body-text.js";
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+
+// di 测试改道（对象装配方案「测试」节）：PromptBuilder 补成类登记内部行，静态调用改取行后调实例方法。
+freshCore({} as TdbcConnection);
+const promptBuilder: PromptBuilder = getInternalRow("promptBuilder");
 
 const fixedNow = new Date(2026, 4, 24, 9, 0, 0);
 
@@ -33,7 +39,7 @@ const sampleLayout: AgentPromptLayout = {
 describe("buildPromptLlmInputFromLayout", () => {
     it("extracts system field, persist synthetic messages, and chat", async () => {
         const messages = [message("user", "{{literal}}", 1)];
-        const input = unwrap(await PromptBuilder.llmInput(sampleLayout, {
+        const input = unwrap(await promptBuilder.llmInput(sampleLayout, {
             workplaceDisplay: "WT",
             messages,
             now: fixedNow,
@@ -54,7 +60,7 @@ describe("buildPromptLlmInputFromLayout", () => {
             ],
             dynamic: [],
         };
-        const input = unwrap(await PromptBuilder.llmInput(layout, {
+        const input = unwrap(await promptBuilder.llmInput(layout, {
             workplaceDisplay: "WT",
             messages: [message("user", "hi", 1)],
             now: fixedNow,
@@ -74,7 +80,7 @@ describe("buildPromptLlmInputFromLayout", () => {
             persist: [{ name: "u", type: "text", role: "assistant", content: "ask" }],
             dynamic: [],
         };
-        const input = unwrap(await PromptBuilder.llmInput(layout, {
+        const input = unwrap(await promptBuilder.llmInput(layout, {
             workplaceDisplay: "WT",
             messages: [],
             now: fixedNow,
@@ -94,7 +100,7 @@ describe("buildPromptAssemblyFromLayout worktree", () => {
             dynamic: [],
         };
         const ctx = { workplaceDisplay: "WT", messages: [], now: fixedNow };
-        const segments = unwrap(await PromptBuilder.assemble(layout, ctx));
+        const segments = unwrap(await promptBuilder.assemble(layout, ctx));
         const wt = segments.find((s) => s.id === "prompt-workplace");
         const done = segments.find((s) => s.id === "prompt-workplace-done");
         assert.equal(wt?.role, "user");
@@ -125,7 +131,7 @@ describe("buildPromptAssemblyFromLayout worktree", () => {
         };
         const messages = [message("user", "hi", 1)];
         const ctx = { workplaceDisplay: "WT", messages, now: fixedNow };
-        const input = unwrap(await PromptBuilder.llmInput(layout, ctx, {
+        const input = unwrap(await promptBuilder.llmInput(layout, ctx, {
             agentStepIndex: 0,
         }));
         assert.deepEqual(
@@ -139,7 +145,7 @@ describe("buildPromptAssemblyFromLayout worktree", () => {
                 "prompt:state",
             ]
         );
-        const segments = unwrap(await PromptBuilder.assemble(layout, ctx, {
+        const segments = unwrap(await promptBuilder.assemble(layout, ctx, {
             agentStepIndex: 0,
         }));
         const templateIds = segments
@@ -159,7 +165,7 @@ describe("buildPromptPreviewSegmentsFromLayout", () => {
     it("segments join to the same text as formatPromptLlmInputForCliFromLayout", async () => {
         const messages = [message("user", "{{literal}}", 1)];
         const ctx = { workplaceDisplay: "WT", messages, now: fixedNow };
-        const segments = unwrap(await PromptBuilder.previewSegments(
+        const segments = unwrap(await promptBuilder.previewSegments(
             sampleLayout,
             ctx
         ));
@@ -178,7 +184,7 @@ describe("buildPromptPreviewSegmentsFromLayout", () => {
             .join("\n");
         assert.equal(
             joined,
-            unwrap(await PromptBuilder.cliText(sampleLayout, ctx))
+            unwrap(await promptBuilder.cliText(sampleLayout, ctx))
         );
     });
 });
@@ -186,7 +192,7 @@ describe("buildPromptPreviewSegmentsFromLayout", () => {
 describe("formatPromptLlmInputForCliFromLayout", () => {
     it("renders system + persist + chat in order", async () => {
         const messages = [message("user", "{{literal}}", 1)];
-        const out = unwrap(await PromptBuilder.cliText(sampleLayout, {
+        const out = unwrap(await promptBuilder.cliText(sampleLayout, {
             workplaceDisplay: "WT",
             messages,
             now: fixedNow,
@@ -208,7 +214,7 @@ describe("includeThinkingBlocks 预览（T-PV1）", () => {
     };
 
     it("includeThinkingBlocks true 时产出 role:thinking 段，redacted 用占位，块序保持在消息内位置", async () => {
-        const segments = unwrap(await PromptBuilder.previewSegments(
+        const segments = unwrap(await promptBuilder.previewSegments(
             sampleLayout,
             { messages: [thinkingMessage], now: fixedNow },
             { includeThinkingBlocks: true },
@@ -227,7 +233,7 @@ describe("includeThinkingBlocks 预览（T-PV1）", () => {
     });
 
     it("默认 false 时无 thinking 段（CLI 文本与 token 计数 parity 不变）", async () => {
-        const segments = unwrap(await PromptBuilder.previewSegments(
+        const segments = unwrap(await promptBuilder.previewSegments(
             sampleLayout,
             { messages: [thinkingMessage], now: fixedNow },
         ));
@@ -238,7 +244,7 @@ describe("includeThinkingBlocks 预览（T-PV1）", () => {
 
 describe("buildPromptAssemblyFromLayout", () => {
     it("includes system segment first", async () => {
-        const segments = unwrap(await PromptBuilder.assemble(sampleLayout, {
+        const segments = unwrap(await promptBuilder.assemble(sampleLayout, {
             workplaceDisplay: "",
             messages: [],
         }));
@@ -277,7 +283,7 @@ describe("buildPromptAssemblyFromLayout", () => {
             persist: [],
             dynamic: [],
         };
-        const segments = unwrap(await PromptBuilder.assemble(layout, {
+        const segments = unwrap(await promptBuilder.assemble(layout, {
             workplaceDisplay: "",
             messages,
         }));
@@ -302,11 +308,11 @@ describe("persistEnabled / dynamicEnabled 开关", () => {
             messages: [message("user", "hi", 1)],
             now: fixedNow,
         };
-        const input = unwrap(await PromptBuilder.llmInput(layout, ctx));
+        const input = unwrap(await promptBuilder.llmInput(layout, ctx));
         assert.equal(input.messages.length, 1);
         assert.equal(input.messages[0]!.id, "m1");
 
-        const segments = unwrap(await PromptBuilder.assemble(layout, ctx));
+        const segments = unwrap(await promptBuilder.assemble(layout, ctx));
         assert.ok(segments.every((s) => !s.id.startsWith("persist-")));
     });
 
@@ -323,7 +329,7 @@ describe("persistEnabled / dynamicEnabled 开关", () => {
                 },
             ],
         };
-        const input = unwrap(await PromptBuilder.llmInput(
+        const input = unwrap(await promptBuilder.llmInput(
             layout,
             {
                 workplaceDisplay: "",
@@ -334,7 +340,7 @@ describe("persistEnabled / dynamicEnabled 开关", () => {
         ));
         assert.equal(input.messages.length, 0);
 
-        const segments = unwrap(await PromptBuilder.assemble(
+        const segments = unwrap(await promptBuilder.assemble(
             layout,
             {
                 workplaceDisplay: "",
@@ -359,14 +365,14 @@ describe("persistEnabled / dynamicEnabled 开关", () => {
             messages: [message("user", "hi", 1)],
             now: fixedNow,
         };
-        const input = unwrap(await PromptBuilder.llmInput(layout, ctx));
+        const input = unwrap(await promptBuilder.llmInput(layout, ctx));
         assert.equal(input.messages.length, 3);
         assert.equal(input.messages[0]!.id, "prompt:workplace");
         assert.equal(input.messages[1]!.id, "prompt:workplace:done");
         assert.equal(input.messages[2]!.id, "m1");
         assert.ok(input.messages.every((m) => !m.id.startsWith("prompt:u")));
 
-        const segments = unwrap(await PromptBuilder.assemble(layout, ctx));
+        const segments = unwrap(await promptBuilder.assemble(layout, ctx));
         assert.ok(segments.some((s) => s.id === "prompt-workplace"));
         assert.ok(segments.every((s) => !s.id.startsWith("persist-")));
     });
@@ -383,10 +389,10 @@ describe("persistEnabled / dynamicEnabled 开关", () => {
             messages: [message("user", "hi", 1)],
             now: fixedNow,
         };
-        const input = unwrap(await PromptBuilder.llmInput(layout, ctx));
+        const input = unwrap(await promptBuilder.llmInput(layout, ctx));
         assert.equal(input.messages.length, 1);
         assert.equal(input.messages[0]!.id, "m1");
-        const zones = PromptBuilder.zones(layout, {
+        const zones = promptBuilder.zones(layout, {
             workplaceDisplay: "",
         });
         assert.equal(zones.persistCount, 0);
@@ -400,12 +406,12 @@ describe("persistEnabled / dynamicEnabled 开关", () => {
             dynamic: [],
         };
         const ctx = { workplaceDisplay: "WT", messages: [], now: fixedNow };
-        const input = unwrap(await PromptBuilder.llmInput(layout, ctx));
+        const input = unwrap(await promptBuilder.llmInput(layout, ctx));
         assert.equal(input.messages[0]!.role, "user");
         assert.equal(input.messages[1]!.role, "assistant");
         assert.equal(MessageBodyText.fromBlocks(input.messages[1]!.content.blocks), "【done】");
 
-        const segments = unwrap(await PromptBuilder.assemble(layout, ctx));
+        const segments = unwrap(await promptBuilder.assemble(layout, ctx));
         const wt = segments.find((s) => s.id === "prompt-workplace");
         const done = segments.find((s) => s.id === "prompt-workplace-done");
         assert.equal(wt?.role, "user");
@@ -424,7 +430,7 @@ describe("computeLlmExportZonesFromLayout", () => {
             ],
             dynamic: [],
         };
-        const zones = PromptBuilder.zones(layout);
+        const zones = promptBuilder.zones(layout);
         assert.equal(zones.persistCount, 4);
     });
 });

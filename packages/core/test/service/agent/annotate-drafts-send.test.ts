@@ -6,20 +6,20 @@ import {  Result  } from "../../../src/api/common/errors/either.js";
 import {  unwrap, rejectsErr  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import {  AppErrorOps  } from "@/api/common/errors/app-error.js";
-import { createTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
-import {  type AgentTurnDeps  } from "@/api/service/agent/port/agent-turn.port.js";
-import {  userVfsUnifiedToolTurnFlag  } from "@/internal/infra/config/user-vfs-unified-tool-turn.js";
-import {  UserMessageFormatter  } from "@/internal/domain/component/chat/prompt/user-message-formatter.js";
-import {  AttachmentXmlCodec  } from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
-import {  AttachmentScanner  } from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
-import {  messageAttachmentSchema, type MessageAttachment  } from "@/api/model/chat/message-attachment.schema.js";
-import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
+import type { AgentDefinition } from "../../../src/api/model/agent/agent-definition.js";
+import {  AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
+import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
+import {  userVfsUnifiedToolTurnFlag  } from "../../../src/internal/infra/config/user-vfs-unified-tool-turn.js";
+import {  UserMessageFormatter  } from "../../../src/internal/domain/component/chat/prompt/user-message-formatter.js";
+import {  AttachmentXmlCodec  } from "../../../src/internal/domain/component/chat/attachment/attachment-xml-codec.js";
+import {  AttachmentScanner  } from "../../../src/internal/domain/component/chat/attachment/attachment-scanner.js";
+import {  messageAttachmentSchema, type MessageAttachment  } from "../../../src/api/model/chat/message-attachment.schema.js";
+import type { AnnotateDraft } from "../../../src/api/model/chat/annotate-draft.schema.js";
 import {  tCore  } from "../../helpers/core-i18n.js";
 // 构造改道（service-rules §4.2）：agentRegistry / sessionKkv / workplace 收进服务构造期
 // 自建——definition 经真 registry 种子（upsert 覆盖写），conn/state 用共享内存库夹具。
 import {  freshCore  } from "../../helpers/fresh-core.js";
+import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -115,6 +115,27 @@ async function makeRuntime(overrides: {
     };
 }
 
+/** di 测试改道（对象装配方案「测试」节·拍板⑪）：原 turnService(runtime) 的假件逐行登记进
+ * 一代新登记表（freshCore 每调一次新建一代，register 只盖同名、不清别的行缓存），再取 agentTurn 行；
+ * 服务实现经取值属性从 CoreInternal 取件，假件随行生效。可选件（preferences / mcp /
+ * streamRegistry / skills）只在测试给了假件时登记——与「未注入」旧口径同形。 */
+function turnService(runtime: AgentTurnDeps) {
+    const core = freshCore(runtime.conn);
+    core.register("state", runtime.state as unknown as CoreSet["state"]);
+    core.register("sessions", runtime.sessions as unknown as CoreSet["sessions"]);
+    core.register("messages", runtime.messages as unknown as CoreSet["messages"]);
+    core.register("messageCheckpoint", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpoint"]);
+    core.register("modelRequests", runtime.modelRequests as unknown as CoreSet["modelRequests"]);
+    core.register("eventBus", runtime.eventBus as unknown as CoreSet["eventBus"]);
+    if (runtime.preferences != null) core.register("preferences", runtime.preferences as unknown as CoreSet["preferences"]);
+    if (runtime.compactionConditionEvaluator != null) core.register("compactionConditions", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditions"]);
+    if (runtime.mcp != null) core.register("mcp", runtime.mcp as unknown as CoreSet["mcp"]);
+    if (runtime.streamRegistry != null) core.register("agentTurnExtras", { streamRegistry: runtime.streamRegistry } as unknown as CoreSet["agentTurnExtras"]);
+    if (runtime.skills != null) core.register("skills", runtime.skills() as unknown as CoreSet["skills"]);
+    core.register("vfs", runtime.vfs as unknown as CoreSet["vfs"]);
+    return core.get("agentTurn");
+}
+
 describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
     it("T-AN4: 仅 annotateDrafts → hasInput/shouldAppend；禁空续跑删末条", async () => {
         userVfsUnifiedToolTurnFlag.refresh(true);
@@ -142,7 +163,7 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
         // 改为：mock 到 append 后抛错——实际上 runAgentTurn 会继续 runner。
         // 最小：断言空 content + annotate 不抛「消息不能为空」，且 delete 未调用。
         try {
-            unwrap(await createTurnService(runtime).run(
+            unwrap(await turnService(runtime).run(
                 { projectId: "p1", sessionId: "s1" },
                 "",
                 {
@@ -184,7 +205,7 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
         });
 
         try {
-            unwrap(await createTurnService(runtime).run(
+            unwrap(await turnService(runtime).run(
                 { projectId: "p1", sessionId: "s1" },
                 "hello",
                 {
@@ -261,7 +282,7 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
             },
         });
         try {
-            unwrap(await createTurnService(runtime).run(
+            unwrap(await turnService(runtime).run(
                 { projectId: "p1", sessionId: "s1" },
                 "hello",
                 {
@@ -303,7 +324,7 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
         // 发送门是业务失败：沿 Result.err 交回（AGENT_MESSAGE_EMPTY 自带 code + messageKey）。
         await rejectsErr(
             () =>
-                createTurnService(runtime).run(
+                turnService(runtime).run(
                     { projectId: "p1", sessionId: "s1" },
                     "  ",
                     { stream: false },
@@ -370,7 +391,7 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
         });
 
         try {
-            unwrap(await createTurnService(runtime).run(
+            unwrap(await turnService(runtime).run(
                 { projectId: "p1", sessionId: "s1" },
                 "hi",
                 {
@@ -414,7 +435,7 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
         });
 
         try {
-            unwrap(await createTurnService(runtime).run(
+            unwrap(await turnService(runtime).run(
                 { projectId: "p1", sessionId: "s1" },
                 "hi",
                 {
@@ -458,7 +479,7 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
         });
 
         try {
-            unwrap(await createTurnService(runtime).run(
+            unwrap(await turnService(runtime).run(
                 { projectId: "p1", sessionId: "s1" },
                 "hi",
                 {
@@ -499,7 +520,7 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
         });
 
         try {
-            unwrap(await createTurnService(runtime).run(
+            unwrap(await turnService(runtime).run(
                 { projectId: "p1", sessionId: "s1" },
                 "hi",
                 {

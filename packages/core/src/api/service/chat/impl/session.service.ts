@@ -12,14 +12,14 @@ import type { ChatSession } from "@/api/model/chat/session.js";
 import type { SessionAgentConfig, SessionAgentConfigPatch } from "@/api/model/chat/session-agent-config.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { DefaultSessionManager } from "@/internal/domain/manager/chat/session.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { SessionService } from "../port/session.port.js";
 
 /**
  * Session service facade; `create` copies project template into session VFS.
  */
 export class DefaultSessionService implements SessionService {
-    private readonly manager: DefaultSessionManager = new DefaultSessionManager();
+    private get manager() { return CoreInternal.get("sessionManager"); }
 
     listByProject(projectId: string): Promise<Result<ChatSession[], AppError>> {
         return this.manager.listByProject(projectId);

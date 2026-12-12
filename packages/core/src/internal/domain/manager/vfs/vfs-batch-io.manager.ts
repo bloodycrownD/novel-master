@@ -17,7 +17,6 @@ import { ImportTargetContext } from "@/internal/domain/component/vfs/import-targ
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { SessionPromptCaches } from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 import { Path } from "@/api/common/path.js";
-import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import { VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK } from "@/internal/domain/component/vfs/vfs-import-chunk.js";
@@ -75,7 +74,6 @@ export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" |
     // 事务外取仓储一律经内部行 repos（RepositoryManager），会话 KKV 经 CoreInternal 取
     // 内部行（不存和某一代绑定的实例）。
     private get repos() { return CoreInternal.get("repos"); }
-    private get repo(): VfsEntryRepository { return this.repos.get(SqliteVfsEntryRepository); }
     private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
 
     constructor(options: VfsBatchIoManagerOptions = {}) {
@@ -160,7 +158,7 @@ export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" |
             }
             seenLogical.add(logical);
 
-            const existing = await this.repo.findByPath(logical);
+            const existing = await this.repos.get(SqliteVfsEntryRepository).findByPath(logical);
             if (!existing.ok) return Result.err(existing.error);
             if (existing.value != null && existing.value.entryKind === "file") {
                 conflicts.push({ logicalPath: logical, reason: "exists" });
@@ -419,7 +417,7 @@ export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" |
             const resolved = Path.normalize(raw);
             if (!resolved.ok) return Result.err(resolved.error);
             const logical = resolved.value;
-            const existing = await this.repo.findByPath(logical);
+            const existing = await this.repos.get(SqliteVfsEntryRepository).findByPath(logical);
             if (!existing.ok) return Result.err(existing.error);
 
             if (existing.value != null && existing.value.entryKind === "file") {
@@ -447,7 +445,7 @@ export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" |
             }
 
             // 目录或隐式前缀：递归文件 + 显式空目录
-            const rowsResult = await this.repo.scanContents(logical);
+            const rowsResult = await this.repos.get(SqliteVfsEntryRepository).scanContents(logical);
             if (!rowsResult.ok) return Result.err(rowsResult.error);
             const rows = rowsResult.value;
             for (const row of rows) {
@@ -469,7 +467,7 @@ export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" |
                 files.push({ relativePath: rel, content: row.content });
             }
 
-            const entriesUnder = await this.repo.listEntriesUnderPrefix(logical);
+            const entriesUnder = await this.repos.get(SqliteVfsEntryRepository).listEntriesUnderPrefix(logical);
             for (const entry of entriesUnder) {
                 if (entry.kind !== "directory") {
                     continue;

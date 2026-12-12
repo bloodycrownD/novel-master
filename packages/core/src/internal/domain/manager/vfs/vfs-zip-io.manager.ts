@@ -93,7 +93,6 @@ export class VfsZipIoManager {
     // 事务外取仓储一律经内部行 repos（RepositoryManager），会话 KKV 经 CoreInternal 取
     // 内部行（不存和某一代绑定的实例）。
     private get repos() { return CoreInternal.get("repos"); }
-    private get repo(): VfsEntryRepository { return this.repos.get(SqliteVfsEntryRepository); }
     private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
 
     constructor(options: VfsZipIoManagerOptions = {}) {
@@ -126,7 +125,7 @@ export class VfsZipIoManager {
         for (const rawPath of p.paths) {
             const normalized = Path.normalize(rawPath);
             if (!normalized.ok) return Result.err(normalized.error);
-            const existing = await this.repo.findByPath(normalized.value);
+            const existing = await this.repos.get(SqliteVfsEntryRepository).findByPath(normalized.value);
             if (!existing.ok) return Result.err(existing.error);
             if (existing.value == null) continue;
             if (existing.value.entryKind === "file") {
@@ -138,7 +137,7 @@ export class VfsZipIoManager {
                 }
                 continue;
             }
-            const rowsResult = await this.repo.scanContents(normalized.value);
+            const rowsResult = await this.repos.get(SqliteVfsEntryRepository).scanContents(normalized.value);
             if (!rowsResult.ok) return Result.err(rowsResult.error);
             for (const row of rowsResult.value) {
                 const entryNameResult = VfsZipPath.entryNameRelativeToDirectory(row.path, base);
@@ -148,7 +147,7 @@ export class VfsZipIoManager {
                 seenFiles.add(entryNameResult.value);
                 zipFiles.set(entryNameResult.value, row.content);
             }
-            const entriesUnderScope = await this.repo.listEntriesUnderPrefix(normalized.value);
+            const entriesUnderScope = await this.repos.get(SqliteVfsEntryRepository).listEntriesUnderPrefix(normalized.value);
             for (const entry of entriesUnderScope) {
                 if (entry.kind !== "directory" || entry.path === normalized.value) {
                     continue;

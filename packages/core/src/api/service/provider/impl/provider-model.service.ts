@@ -2,9 +2,12 @@
  * Provider model suggestions and saved models。
  *
  * 对象装配（拍板②③）：依赖构造参数随登记表 providerModels 行体
- * `() => new DefaultProviderModelService()` 撤下——条目与行在类内经取值属性取，
- * 管理器与仓储均无内存状态、每次现取（与原 providerBundle 行的每代装配一致）；
- * 取消登记表是有状态的（在途 fetch 登记 / cancelPull 命中同一份），实例内 memo。
+ * `() => new DefaultProviderModelService()` 撤下——条目与行在类内经取值属性取：
+ * 两个管理器住内部行（providerManager / providerModelManager，无内存状态，行间取
+ * 与原每次现取一致）；saved-model 仓储经内部行 repos 按当代连接现取；suggestion
+ * 仓储按 kkv 现造（仓储类本轮不改，方法内现造与原 getter 现造一致）；
+ * 取消登记表是有状态的（在途 fetch 登记 / cancelPull 命中同一份），住内部行
+ * providerModelsAbortRegistry（非常驻，与原实例内 memo 的每代语义一致）。
  *
  * @module domain/manager/provider/provider-model.service
  */
@@ -19,14 +22,12 @@ import type { AbortScope } from "@/api/model/abort/abort-scope.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
-import { AbortRegistryFactory, type AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { DefaultSavedModelSettings } from "@/internal/domain/manager/provider/default-saved-model-settings.manager.js";
 import { SavedModelSettings, type SavedModelSettingsPatch } from "@/api/model/provider/saved-model-settings.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import { ProviderApiKey } from "@/internal/domain/manager/provider/resolve-provider-api-key.manager.js";
 import { SavedModelUuid } from "@/internal/domain/manager/provider/assert-saved-model-uuid.manager.js";
-import { ProviderModelManager, type ModelPickerRows } from "@/internal/domain/manager/provider/provider-model.manager.js";
-import { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
+import type { ModelPickerRows } from "@/internal/domain/manager/provider/provider-model.manager.js";
 import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
 import { Registry } from "@/internal/domain/repo/llm/registry.js";
 import { KkvModelSuggestionRepository } from "@/internal/domain/repo/provider/impl/kkv-model-suggestion.repository.js";
@@ -47,32 +48,23 @@ async function requireSavedModel(savedModelId: string, savedModels: SavedModelRe
 export class DefaultProviderModelService implements ProviderModelService {
     // —— 依赖取值属性（对象装配拍板②）：条目与行在用的时候才经 CoreInternal 取 ——
 
-    private get conn() { return CoreInternal.get("conn"); }
     private get kkv() { return CoreInternal.get("kkv"); }
     private get secretStore() { return CoreInternal.get("secretStore"); }
+    private get repos() { return CoreInternal.get("repos"); }
 
-    private get suggestions() { return new KkvModelSuggestionRepository(this.kkv); }
-    private get savedModels() { return new SqliteSavedModelRepository(this.conn); }
+    /** provider 配置管理器（内部行 providerManager，无内存状态）。 */
+    private get providers() { return CoreInternal.get("providerManager"); }
 
-    private get providers(): ProviderManager {
-        return new ProviderManager();
-    }
+    /** R19/§5.3 编排管理器（内部行 providerModelManager，已无参；state 带 sessionKkv 的装配在管理器类内取值属性）。 */
+    private get providerModelManager() { return CoreInternal.get("providerModelManager"); }
 
-    /** R19/§5.3 编排管理器（已无参；state 带 sessionKkv 的装配在管理器类内取值属性）。 */
-    private get providerModelManager(): ProviderModelManager {
-        return new ProviderModelManager();
-    }
-
-    /** 取消登记表（裁决②收进核心）：在途 fetch 登记 / cancelPull 命中同一份，实例内 memo。 */
-    private abortRegistryMemo: AbortRegistry | undefined;
-    private get abortRegistry(): AbortRegistry {
-        return (this.abortRegistryMemo ??= AbortRegistryFactory.create());
-    }
+    /** 取消登记表（裁决②收进核心；内部行 providerModelsAbortRegistry）：在途 fetch 登记 / cancelPull 命中同一份，非常驻行与原实例内 memo 的每代语义一致。 */
+    private get abortRegistry() { return CoreInternal.get("providerModelsAbortRegistry"); }
 
     async suggestList(providerId: string): Promise<Result<ModelSuggestion[], AppError>> {
         const got = await this.providers.get(providerId);
         if (!got.ok) return Result.err(got.error);
-        const listed = await this.suggestions.listByProvider(providerId);
+        const listed = await new KkvModelSuggestionRepository(this.kkv).listByProvider(providerId);
         if (!listed.ok) return Result.err(listed.error);
         return Result.ok(listed.value);
     }
@@ -117,7 +109,7 @@ export class DefaultProviderModelService implements ProviderModelService {
             for (const m of result.models) {
                 const vendorModelId = ApplicationModelId.normalizeVendorModelId(providerId, m.vendorModelId);
                 seen.add(vendorModelId);
-                await this.suggestions.upsert({
+                await new KkvModelSuggestionRepository(this.kkv).upsert({
                     providerId,
                     vendorModelId,
                     displayName: m.displayName ?? null,
@@ -125,7 +117,7 @@ export class DefaultProviderModelService implements ProviderModelService {
                     lastSeenAtMs: Date.now(),
                 });
             }
-            await this.suggestions.markStaleExcept(providerId, seen);
+            await new KkvModelSuggestionRepository(this.kkv).markStaleExcept(providerId, seen);
             // 请求后检查点（desktop doFetch 现值同款）。
             // nm-throw: keep — 同上：取消沿 reject 通道上行，不进 Result。
             if (managed?.checkpoint() != null) throw AbortError.create();
@@ -156,14 +148,14 @@ export class DefaultProviderModelService implements ProviderModelService {
             createdAtMs: now,
             updatedAtMs: now,
         };
-        await this.savedModels.insert(model);
+        await this.repos.get(SqliteSavedModelRepository).insert(model);
         return Result.ok(model);
     }
 
     async savedList(providerId: string): Promise<Result<SavedModel[], AppError>> {
         const got = await this.providers.get(providerId);
         if (!got.ok) return Result.err(got.error);
-        const listed = await this.savedModels.listByProvider(providerId);
+        const listed = await this.repos.get(SqliteSavedModelRepository).listByProvider(providerId);
         if (!listed.ok) return Result.err(listed.error);
         return Result.ok(listed.value);
     }
@@ -177,7 +169,7 @@ export class DefaultProviderModelService implements ProviderModelService {
     }
 
     async editSaved(savedModelId: string, modelName?: string): Promise<Result<SavedModel, AppError>> {
-        const found = await requireSavedModel(savedModelId, this.savedModels);
+        const found = await requireSavedModel(savedModelId, this.repos.get(SqliteSavedModelRepository));
         if (!found.ok) return Result.err(found.error);
         const existing = found.value;
         let nextModelName = existing.modelName;
@@ -196,14 +188,14 @@ export class DefaultProviderModelService implements ProviderModelService {
             modelName: nextModelName,
             updatedAtMs: Date.now(),
         };
-        await this.savedModels.updateById(updated);
+        await this.repos.get(SqliteSavedModelRepository).updateById(updated);
         return Result.ok(updated);
     }
 
     async deleteSaved(savedModelId: string): Promise<Result<void, AppError>> {
-        const found = await requireSavedModel(savedModelId, this.savedModels);
+        const found = await requireSavedModel(savedModelId, this.repos.get(SqliteSavedModelRepository));
         if (!found.ok) return Result.err(found.error);
-        const ok = await this.savedModels.deleteById(savedModelId);
+        const ok = await this.repos.get(SqliteSavedModelRepository).deleteById(savedModelId);
         if (!ok) {
             return Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Saved model not found: ${savedModelId}`, modelId: savedModelId }));
         }
@@ -211,13 +203,13 @@ export class DefaultProviderModelService implements ProviderModelService {
     }
 
     async setEnabled(savedModelId: string, enabled: boolean): Promise<Result<SavedModel, AppError>> {
-        const found = await requireSavedModel(savedModelId, this.savedModels);
+        const found = await requireSavedModel(savedModelId, this.repos.get(SqliteSavedModelRepository));
         if (!found.ok) return Result.err(found.error);
         // requireSavedModel / SavedModelUuid.assert 被管理操作共用，不做 enabled 前置校验——
         // 否则关闭的模型连「重新打开」都做不到。执行路径的 enabled 检查在
         // model-request.service 与 agent-runner 前奏。
         const updated: SavedModel = { ...found.value, enabled, updatedAtMs: Date.now() };
-        await this.savedModels.updateById(updated);
+        await this.repos.get(SqliteSavedModelRepository).updateById(updated);
         return Result.ok(updated);
     }
 
@@ -228,7 +220,7 @@ export class DefaultProviderModelService implements ProviderModelService {
     }
 
     async resetContextWindowToDefault(savedModelId: string): Promise<Result<SavedModel, AppError>> {
-        const found = await requireSavedModel(savedModelId, this.savedModels);
+        const found = await requireSavedModel(savedModelId, this.repos.get(SqliteSavedModelRepository));
         if (!found.ok) return Result.err(found.error);
         const existing = found.value;
         const defaults = DefaultSavedModelSettings.of(existing.vendorModelId);
@@ -238,7 +230,7 @@ export class DefaultProviderModelService implements ProviderModelService {
     }
 
     async getSavedById(savedModelId: string): Promise<Result<SavedModel | null, AppError>> {
-        const saved = await this.savedModels.findById(savedModelId);
+        const saved = await this.repos.get(SqliteSavedModelRepository).findById(savedModelId);
         if (!saved.ok) return Result.err(saved.error);
         return Result.ok(saved.value);
     }
@@ -258,7 +250,7 @@ export class DefaultProviderModelService implements ProviderModelService {
     }
 
     async assertSavedModelUuid(savedModelId: string): Promise<Result<SavedModel, AppError>> {
-        return SavedModelUuid.assert(savedModelId, this.savedModels);
+        return SavedModelUuid.assert(savedModelId, this.repos.get(SqliteSavedModelRepository));
     }
 
     async modelPickerRows(params: { currentId?: string; selectedId?: string }): Promise<Result<ModelPickerRows, AppError>> {

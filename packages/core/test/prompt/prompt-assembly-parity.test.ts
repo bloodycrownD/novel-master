@@ -4,9 +4,13 @@ import {  describe, it  } from "node:test";
 import { TextBlocks, type ChatMessageData } from "@novel-master/core/model/chat";
 
 import { type AgentPromptLayout } from "@novel-master/core/model/prompt"
-import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
+import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
 
-import { serializePromptLlmInput } from "@/internal/domain/manager/prompt/serialize-prompt-llm-input.manager.js";
+/** di 测试改道（对象装配方案「测试」节）：serialize-prompt-llm-input.manager.ts 已删（serializePromptLlmInput
+ * 收进 PromptBuilder.cliText 成员，prompt-usage.port 同款转调口径）——parity 对拍两侧都走 PromptBuilder 实例。 */
+const promptBuilder = new PromptBuilder();
+const serializePromptLlmInput = (layout: AgentPromptLayout, ctx: { workplaceDisplay: string; messages: readonly ChatMessageData[] }) => promptBuilder.cliText(layout, ctx);
+
 
 const layout: AgentPromptLayout = {
     system: "ctx",
@@ -36,7 +40,7 @@ describe("prompt assembly parity", () => {
             messages: [message("user", "hi", 1)],
         };
         const serialized = unwrap(await serializePromptLlmInput(layout, ctx));
-        const formatted = unwrap(await PromptBuilder.cliText(layout, ctx));
+        const formatted = unwrap(await promptBuilder.cliText(layout, ctx));
         assert.equal(serialized, formatted);
     });
 

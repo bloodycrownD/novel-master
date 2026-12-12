@@ -1,6 +1,7 @@
 import {TokenFormat} from '@novel-master/core/common';
-import {ChatPromptTokensService, PreciseUpgrade, PRECISE_UPGRADE_START_DELAY_MS} from '@/lib/service/chat/impl/chat-prompt-tokens.service';
-import type {ChatPromptTokenLabel, ChatPromptTokensDeps, TokenLabelOptions} from '@/lib/service/chat/port/chat-prompt-tokens.port';
+import {PRECISE_UPGRADE_START_DELAY_MS} from '@/lib/service/chat/impl/chat-prompt-tokens.service';
+import type {ChatPromptTokenLabel, TokenLabelOptions} from '@/lib/service/chat/port/chat-prompt-tokens.port';
+import {Services} from '@/lib/service/registry';
 import type {SessionTokenStats} from '@novel-master/core/model/tokenizer';
 // 取消哨兵类型已归属 core（tokenizer-convergence）：服务与测试用同一份类，
 // instanceof 判定才成立（本套件不再 mock 该类型所在的模块，真身直取）。
@@ -70,33 +71,33 @@ async function loadResilientOrThrow(
 function stubDeps(overrides?: {
     /** runRepo.isRunActive 的返回值（run 在途抑制测试用）。 */
     runInFlight?: boolean;
-}): ChatPromptTokensDeps {
+}): void {
     mockIsRunActive.mockReset().mockReturnValue(overrides?.runInFlight ?? false);
-    return {
-        // token 读口仓储行（R15 合并单源）：estimateSession / estimateSessionFallback /
-        // cancelSessionCounts 三成员即本套件的全部读数驱动缝。
-        promptUsageRepo: {
-            estimateSession: mockEstimateSession,
-            estimateSessionFallback: mockEstimateSessionFallback,
-            cancelSessionCounts: mockCancelSessionNativeCounts,
-        },
-        // core run 服务仓储行（R14）：isRunActive 即 run 在途抑制的判据缝。
-        runRepo: {isRunActive: mockIsRunActive},
-        // primeModelHint 薄委托的三件注入（本套件无预热用例，空壳即可）。
-        sessions: {} as ChatPromptTokensDeps['sessions'],
-        providerModels: {} as ChatPromptTokensDeps['providerModels'],
-        agentRegistry: {} as ChatPromptTokensDeps['agentRegistry'],
-    };
+    // 对象装配改道（原字面量假 deps 直构两类）：假件逐名登记进登记表，服务实例经 chatPromptTokens / promptUpgrade 行取（类内取值属性调用时现取）。
+    // token 读口仓储行（R15 合并单源）：estimateSession / estimateSessionFallback /
+    // cancelSessionCounts 三成员即本套件的全部读数驱动缝。
+    Services.register('promptUsageRepo', {
+        estimateSession: mockEstimateSession,
+        estimateSessionFallback: mockEstimateSessionFallback,
+        cancelSessionCounts: mockCancelSessionNativeCounts,
+    } as never);
+    // core run 服务仓储行（R14）：isRunActive 即 run 在途抑制的判据缝。
+    Services.register('runRepo', {isRunActive: mockIsRunActive} as never);
+    // primeModelHint 薄委托的三件注入（本套件无预热用例，空壳即可）。
+    Services.register('sessions', {} as never);
+    Services.register('providerModels', {} as never);
+    Services.register('agentRegistry', {} as never);
 }
 
-/** 用例装配：一对服务实例 + deps（断言要摸桩时经 deps 取，同一份假件）。 */
-function stubServices(overrides?: Parameters<typeof stubDeps>[0]): {label: ChatPromptTokenLabel; upgrade: PreciseUpgrade; deps: ChatPromptTokensDeps} {
-    const deps = stubDeps(overrides);
-    return {label: new ChatPromptTokensService(deps), upgrade: new PreciseUpgrade(deps), deps};
+/** 用例装配：一对服务实例（断言要摸桩时直接用模块级 mock，登记表里的假件与桩同源）。 */
+function stubServices(overrides?: Parameters<typeof stubDeps>[0]) {
+    stubDeps(overrides);
+    return {label: Services.get('chatPromptTokens'), upgrade: Services.get('promptUpgrade')};
 }
 
 // 延迟槽与轮次号是模块级单例（spec §4.3）：生命周期钩子经套件级实例读写同一份槽。
-const suiteUpgrade = new PreciseUpgrade(stubDeps());
+stubDeps();
+const suiteUpgrade = Services.get('promptUpgrade');
 
 describe('chat-prompt-tokens.service', () => {
     beforeEach(() => {

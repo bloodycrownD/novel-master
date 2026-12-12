@@ -17,7 +17,6 @@ import {Result} from '@novel-master/core/common';
 import {MobileDatabaseFilePath} from '@/lib/infra/db/db-file-path';
 import {maintenanceBusy} from '@/lib/logic/storage/db-maintenance-busy';
 import {Services} from '@/lib/service/registry';
-import {LogExport} from './log-export';
 import {BACKUP_RUN_ID} from '@/lib/manager/db-backup.manager';
 import type {StorageService, LogExport as LogExportPort} from '../port/storage.port';
 import type {DbBackupService} from '../port/db-backup.port';
@@ -31,8 +30,8 @@ export class DefaultStorageService implements StorageService {
 
     /** 备份域：管理器行 dbBackupManager 现取（备份逻辑本体住 DbBackupManager，服务互调整改②：dbBackup 行改薄壳后服务不再取服务行）。 */
     get backup(): DbBackupService { return Services.get('dbBackupManager'); }
-    /** 日志导出域子件：LogExport 无内存状态，现取现用。 */
-    get logExport(): LogExportPort { return new LogExport(); }
+    /** 日志导出域子件（登记行 logExport）：LogExport 无内存状态，经行现取。 */
+    get logExport(): LogExportPort { return Services.get('logExport'); }
 
     /** 数据清理：`getStats` 采样库体积与可回收量（只读，Agent 运行中不拦）；`run` 执行清理并返回前后体积，Agent 运行中沿 Result.err 回传。 */
     // nm-style: keep-public — port 契约成员（storage.port 的 maintenance 对象方法面）：getStats 是页面（StorageConfigScreen）经 Services.get('storage') 的唯一调用通道，内联即破 port 契约

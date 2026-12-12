@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  freshCore  } from "../helpers/fresh-core.js";
-import {  WorkplaceManager  } from "@/internal/domain/manager/workplace/workplace.manager.js";
+import {  WorkplaceManager  } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 

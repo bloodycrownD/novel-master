@@ -11,13 +11,28 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  freshCore  } from "../helpers/fresh-core.js";
-import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
-import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  SqliteWorkplaceRepository  } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
-import {  WorkplaceManager  } from "@/internal/domain/manager/workplace/workplace.manager.js";
-import {  WorkplaceViewCache  } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
+import type { VfsEntryRepository } from "../../src/internal/domain/repo/vfs/port/vfs-entry.port.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import {  WorkplaceManager  } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
+import {  WorkplaceViewCache  } from "../../src/internal/domain/manager/workplace/workplace-view-cache.manager.js";
 import {  openNovelMasterTestConnection  } from "../helpers/novel-master.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+
+/** di 测试改道（对象装配拍板②）：WorkplaceManager 零参收 rootPath，vfs / workplace 仓储改经 repos
+ * 行取——登记按仓储类拦截的假 repos（实例绑本用例连接），其余转投真 repos。恒返回 true 便于原位替换。 */
+function wireWorkplaceRepos(conn: TdbcConnection, rootPath: string, vfs: VfsEntryRepository, workplaceRepo: SqliteWorkplaceRepository): boolean {
+    const realRepos = getInternalRow("repos");
+    registerInternalRow("repos", {
+        get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => ctor === SqliteVfsEntryRepository ? (vfs as never) : ctor === SqliteWorkplaceRepository ? (workplaceRepo as never) : realRepos.get(ctor as never, ...rest),
+        execute: (fn: never) => realRepos.execute(fn),
+        executeForResult: (fn: never) => realRepos.executeForResult(fn),
+    } as typeof realRepos);
+    return true;
+}
+
 
 function createSpyingWorkplaceService(
     conn: import("@novel-master/core").TdbcConnection,
@@ -72,12 +87,7 @@ function createSpyingWorkplaceService(
         computeEntrySignature: (...args) => baseRepo.computeEntrySignature(...args),
     };
 
-    const wt = new WorkplaceManager({
-        conn,
-        rootPath,
-        vfs,
-        workplace: new SqliteWorkplaceRepository(conn),
-    });
+    const wt = wireWorkplaceRepos(conn, rootPath, vfs, new SqliteWorkplaceRepository(conn)) && new WorkplaceManager(rootPath);
 
     return { wt, calls, rootPath };
 }
@@ -314,6 +324,7 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
     it("T-WMC8：mkdir 空目录改变签名——空目录在视图中可见", async () => {
         WorkplaceViewCache.clearAll();
         const ctx = getNovelMasterTestContext();
+        freshCore(ctx.conn);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
         const root = `/projects/${project.id}/workplace`;
@@ -343,6 +354,7 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
     it("T-WMC9：600 文件毒库性能哨兵——第二次评估零全量查询且耗时显著低于首次", async () => {
         WorkplaceViewCache.clearAll();
         const ctx = getNovelMasterTestContext();
+        freshCore(ctx.conn);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
         const root = `/projects/${project.id}/workplace`;

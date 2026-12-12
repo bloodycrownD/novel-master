@@ -39,10 +39,13 @@ jest.mock('react-native-blob-util', () => ({
 }));
 
 import {LogFactory} from '@novel-master/core/common';
-import {DocumentIo} from '@/lib/repository/document-io/impl/document-io.repository'
+import {Services} from '@/lib/service/registry';
+
+// 对象装配改道：DocumentIo 不再有静态入口，实例经登记表 documentIoRepo 行取（依赖 fileIoRepo 类内现取）。
+const documentIo = Services.get('documentIoRepo');
 
 // pickAndReadBytes 已删（生产零引用）：裸字节形态经 pickAndReadFileWithMeta 取，链路完全相同。
-const pickAndReadBytes = async (options: Parameters<typeof DocumentIo.pickAndReadFileWithMeta>[0]): Promise<Uint8Array | null> => (await DocumentIo.pickAndReadFileWithMeta(options))?.bytes ?? null;
+const pickAndReadBytes = async (options: Parameters<typeof documentIo.pickAndReadFileWithMeta>[0]): Promise<Uint8Array | null> => (await documentIo.pickAndReadFileWithMeta(options))?.bytes ?? null;
 
 describe('document-io', () => {
     beforeEach(() => {
@@ -64,7 +67,7 @@ describe('document-io', () => {
 
     describe('exportBytesViaDocumentPicker', () => {
         it('先写临时文件再弹保存 UI，成功后清理临时文件', async () => {
-            const result = await DocumentIo.exportBytes({
+            const result = await documentIo.exportBytes({
                 fileName: 'a.zip',
                 mimeType: 'application/zip',
                 write: async tmpPath => {
@@ -86,7 +89,7 @@ describe('document-io', () => {
         it('用户取消返回 cancelled 且临时文件仍被 unlink（无残留）', async () => {
             mockSaveDocuments.mockRejectedValue({code: 'OPERATION_CANCELED'});
 
-            const result = await DocumentIo.exportBytes({
+            const result = await documentIo.exportBytes({
                 fileName: 'a.zip',
                 mimeType: 'application/zip',
                 write: async () => undefined,
@@ -100,7 +103,7 @@ describe('document-io', () => {
             mockSaveDocuments.mockResolvedValue([{error: 'disk full'}]);
 
             await expect(
-                DocumentIo.exportBytes({
+                documentIo.exportBytes({
                     fileName: 'a.zip',
                     mimeType: 'application/zip',
                     write: async () => undefined,
@@ -111,7 +114,7 @@ describe('document-io', () => {
 
         it('写临时文件失败：原样上抛、不弹保存 UI，且不残留临时文件', async () => {
             await expect(
-                DocumentIo.exportBytes({
+                documentIo.exportBytes({
                     fileName: 'a.zip',
                     mimeType: 'application/zip',
                     write: async () => {
@@ -124,7 +127,7 @@ describe('document-io', () => {
         });
 
         it('copy 选项透传（备份在 Android 传 false）', async () => {
-            await DocumentIo.exportBytes({
+            await documentIo.exportBytes({
                 fileName: 'b.nmbackup',
                 mimeType: 'application/octet-stream',
                 copy: false,
@@ -145,7 +148,7 @@ describe('document-io', () => {
                 {status: 'success', localUri: 'file:///cache/%E4%B8%AD%E6%96%87.yaml'},
             ]);
 
-            const picked = await DocumentIo.pickToLocalPath({
+            const picked = await documentIo.pickToLocalPath({
                 mimeTypes: ['text/yaml'],
                 fallbackLocalFileName: 'yaml-import.yaml',
             });
@@ -163,7 +166,7 @@ describe('document-io', () => {
                 {status: 'success', localUri: 'file:///cache/import.zip'},
             ]);
 
-            await DocumentIo.pickToLocalPath({
+            await documentIo.pickToLocalPath({
                 mimeTypes: ['application/zip'],
                 localFileName: 'import.zip',
             });
@@ -187,7 +190,7 @@ describe('document-io', () => {
             mockPick.mockResolvedValue([{uri: 'content://x', name: 'a.txt'}]);
 
             await expect(
-                DocumentIo.pickToLocalPath({
+                documentIo.pickToLocalPath({
                     mimeTypes: ['text/plain'],
                     assertFileName: () => {
                         throw new Error('请选择 .yaml 文件');
@@ -318,7 +321,7 @@ describe('document-io', () => {
             ]);
             mockReadFile.mockResolvedValue('name: a');
 
-            await expect(DocumentIo.pickAndReadText({mimeTypes: ['text/yaml']})).resolves.toBe(
+            await expect(documentIo.pickAndReadText({mimeTypes: ['text/yaml']})).resolves.toBe(
                 'name: a',
             );
             expect(mockReadFile).toHaveBeenCalledWith('/cache/a.yaml', 'utf8');
@@ -341,7 +344,7 @@ describe('document-io', () => {
         it('返回 {bytes, fileName}：落盘用临时名，fileName 取原件名', async () => {
             arrangePick({uri: 'content://x', name: '资料.md'});
 
-            const result = await DocumentIo.pickAndReadFileWithMeta({
+            const result = await documentIo.pickAndReadFileWithMeta({
                 mimeTypes: ['text/plain'],
                 localFileName: 'import.bin',
             });
@@ -360,7 +363,7 @@ describe('document-io', () => {
         it('原件名为空时退到 fallbackLocalFileName', async () => {
             arrangePick({uri: 'content://x'});
 
-            const result = await DocumentIo.pickAndReadFileWithMeta({
+            const result = await documentIo.pickAndReadFileWithMeta({
                 mimeTypes: ['text/plain'],
                 fallbackLocalFileName: '资料.md',
             });
@@ -371,7 +374,7 @@ describe('document-io', () => {
         it('原件名为空且无兜底时退到 import.bin（保证非空）', async () => {
             arrangePick({uri: 'content://x', name: ''});
 
-            const result = await DocumentIo.pickAndReadFileWithMeta({
+            const result = await documentIo.pickAndReadFileWithMeta({
                 mimeTypes: ['text/plain'],
                 localFileName: 'import.bin',
             });
@@ -383,7 +386,7 @@ describe('document-io', () => {
             mockPick.mockResolvedValue([]);
 
             await expect(
-                DocumentIo.pickAndReadFileWithMeta({mimeTypes: ['text/plain']}),
+                documentIo.pickAndReadFileWithMeta({mimeTypes: ['text/plain']}),
             ).resolves.toBeNull();
             expect(mockKeepLocalCopy).not.toHaveBeenCalled();
             expect(mockReadFile).not.toHaveBeenCalled();
@@ -397,7 +400,7 @@ describe('document-io', () => {
             });
 
             await expect(
-                DocumentIo.pickAndReadFileWithMeta({
+                documentIo.pickAndReadFileWithMeta({
                     mimeTypes: ['application/octet-stream'],
                     maxBytes: 32 * 1024 * 1024,
                     buildTooLargeError: size => new Error(`too large: ${size}`),
@@ -415,7 +418,7 @@ describe('document-io', () => {
                 size: 64 * 1024 * 1024,
             });
 
-            const result = await DocumentIo.pickAndReadFileWithMeta({
+            const result = await documentIo.pickAndReadFileWithMeta({
                 mimeTypes: ['application/octet-stream'],
                 maxBytes: 32 * 1024 * 1024,
             });
@@ -429,7 +432,7 @@ describe('document-io', () => {
     describe('knownTypesForExtension', () => {
         it('返回 isKnownType 的 MIME', () => {
             mockIsKnownType.mockReturnValue({mimeType: 'image/png'});
-            expect(DocumentIo.knownTypesForExtension('png')).toEqual(['image/png']);
+            expect(documentIo.knownTypesForExtension('png')).toEqual(['image/png']);
         });
 
         it('mimeType 缺失或抛错时返回空数组', () => {
@@ -437,8 +440,8 @@ describe('document-io', () => {
             mockIsKnownType.mockImplementationOnce(() => {
                 throw new Error('unknown');
             });
-            expect(DocumentIo.knownTypesForExtension('png')).toEqual([]);
-            expect(DocumentIo.knownTypesForExtension('png')).toEqual([]);
+            expect(documentIo.knownTypesForExtension('png')).toEqual([]);
+            expect(documentIo.knownTypesForExtension('png')).toEqual([]);
         });
     });
 });

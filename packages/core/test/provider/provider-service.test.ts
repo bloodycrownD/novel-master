@@ -9,8 +9,8 @@ import {  SqliteProviderRepository  } from "../../src/internal/domain/repo/provi
 import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  BUILTIN_PROVIDER_UUID_OPENAI, BUILTIN_PROVIDER_UUID_OPENCODE  } from "../../src/internal/domain/model/provider/builtin-providers.js";
-import {  SavedModel  } from "@/api/model/provider/saved-model.js";
-import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
+import {  SavedModel  } from "../../src/api/model/provider/saved-model.js";
+import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
 import {  Registry  } from "../../src/internal/domain/repo/llm/registry.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -39,8 +39,10 @@ describe("ProviderService", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         core.register("secretStore", memorySecretStore());
-        const bundle = core.get("providerBundle");
-        const list = unwrap(await bundle.providers.list());
+        const bundle = core.get("providerModels");
+            const providers = core.get("providers");
+            const modelRequests = core.get("modelRequests");
+        const list = unwrap(await providers.list());
         const opencode = list.find((p) => p.id === BUILTIN_PROVIDER_UUID_OPENCODE);
         assert.ok(opencode);
         assert.equal(opencode.builtinKey, "opencode");
@@ -51,8 +53,10 @@ describe("ProviderService", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         core.register("secretStore", memorySecretStore());
-        const bundle = core.get("providerBundle");
-        const created = unwrap(await bundle.providers.create({
+        const bundle = core.get("providerModels");
+            const providers = core.get("providers");
+            const modelRequests = core.get("modelRequests");
+        const created = unwrap(await providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
             displayName: "自定义网关",
@@ -64,7 +68,7 @@ describe("ProviderService", () => {
 
         await rejectsErr(
             () =>
-                bundle.providers.create({
+                providers.create({
                     protocol: "openai",
                     baseUrl: "https://example.com/v1",
                     displayName: "   ",
@@ -77,22 +81,24 @@ describe("ProviderService", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         core.register("secretStore", memorySecretStore());
-        const bundle = core.get("providerBundle");
-        const provider = unwrap(await bundle.providers.create({
+        const bundle = core.get("providerModels");
+            const providers = core.get("providers");
+            const modelRequests = core.get("modelRequests");
+        const provider = unwrap(await providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
             displayName: "旧名称",
             apiKey: "k",
         }));
-        const saved = unwrap(await bundle.providerModels.save(provider.id, "m1"));
+        const saved = unwrap(await bundle.save(provider.id, "m1"));
         assert.equal(SavedModel.displayName(saved, provider.displayName), "旧名称/m1");
 
         await rejectsErr(
-            () => bundle.providers.edit(provider.id, { displayName: "  " }),
+            () => providers.edit(provider.id, { displayName: "  " }),
             (e) => AppErrorOps.is(e, "PROVIDER_INVALID_ARGUMENT"),
         );
 
-        const renamed = unwrap(await bundle.providers.edit(provider.id, {
+        const renamed = unwrap(await providers.edit(provider.id, {
             displayName: "新名称",
         }));
         assert.equal(
@@ -105,16 +111,18 @@ describe("ProviderService", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         core.register("secretStore", memorySecretStore());
-        const bundle = core.get("providerBundle");
+        const bundle = core.get("providerModels");
+            const providers = core.get("providers");
+            const modelRequests = core.get("modelRequests");
         await rejectsErr(
             () =>
-                bundle.providers.edit(BUILTIN_PROVIDER_UUID_OPENAI, {
+                providers.edit(BUILTIN_PROVIDER_UUID_OPENAI, {
                     protocol: "gemini",
                 }),
             (e) => AppErrorOps.is(e, "PROVIDER_BUILTIN_PROVIDER"),
         );
         await rejectsErr(
-            () => bundle.providers.delete(BUILTIN_PROVIDER_UUID_OPENAI),
+            () => providers.delete(BUILTIN_PROVIDER_UUID_OPENAI),
             (e) => AppErrorOps.is(e, "PROVIDER_BUILTIN_PROVIDER"),
         );
     });
@@ -123,10 +131,12 @@ describe("ProviderService", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         core.register("secretStore", memorySecretStore());
-        const bundle = core.get("providerBundle");
+        const bundle = core.get("providerModels");
+            const providers = core.get("providers");
+            const modelRequests = core.get("modelRequests");
         await rejectsErr(
             () =>
-                bundle.modelRequests.request(
+                modelRequests.request(
                     "00000000-0000-4000-8000-000000000000",
                     "hi",
                 ),
@@ -139,15 +149,17 @@ describe("ProviderService", () => {
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
         core.register("secretStore", secrets);
-        const bundle = core.get("providerBundle");
-        const created = unwrap(await bundle.providers.create({
+        const bundle = core.get("providerModels");
+            const providers = core.get("providers");
+            const modelRequests = core.get("modelRequests");
+        const created = unwrap(await providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
             displayName: "tmpgw",
             apiKey: "gw-secret",
         }));
         assert.equal(await secrets.has(`provider/${created.id}/apiKey`), true);
-        unwrap(await bundle.providers.delete(created.id));
+        unwrap(await providers.delete(created.id));
         assert.equal(await secrets.has(`provider/${created.id}/apiKey`), false);
     });
 
@@ -159,14 +171,16 @@ describe("ProviderService", () => {
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
         core.register("secretStore", secrets);
-        const bundle = core.get("providerBundle");
-        const created = unwrap(await bundle.providers.create({
+        const bundle = core.get("providerModels");
+            const providers = core.get("providers");
+            const modelRequests = core.get("modelRequests");
+        const created = unwrap(await providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
             displayName: "guardgw" + testIsolationSuffix(),
             apiKey: "guard-secret",
         }));
-        const saved = unwrap(await bundle.providerModels.save(created.id, "guard-model"));
+        const saved = unwrap(await bundle.save(created.id, "guard-model"));
         const project = unwrap(await ctx.projects.create(`proj-guard-${Date.now()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         unwrap(await ctx.sessions.updateSessionAgentConfig(session.id, {
@@ -174,7 +188,7 @@ describe("ProviderService", () => {
             modelId: saved.id,
         }));
 
-        unwrap(await bundle.providers.delete(created.id));
+        unwrap(await providers.delete(created.id));
         // 级联：provider 删除后走 repo 层直查（savedList 会因 provider 不存在报 NOT_FOUND）。
         const still = unwrap(await new SqliteSavedModelRepository(ctx.conn).findById(saved.id));
         assert.equal(
@@ -194,18 +208,20 @@ describe("ProviderService", () => {
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
         core.register("secretStore", secrets);
-        const bundle = core.get("providerBundle");
-        const created = unwrap(await bundle.providers.create({
+        const bundle = core.get("providerModels");
+            const providers = core.get("providers");
+            const modelRequests = core.get("modelRequests");
+        const created = unwrap(await providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
             displayName: "softgw" + testIsolationSuffix(),
             apiKey: "soft-secret",
         }));
-        const saved = unwrap(await bundle.providerModels.save(created.id, "soft-model"));
+        const saved = unwrap(await bundle.save(created.id, "soft-model"));
         await ctx.state.setCurrentModelId(saved.id);
 
         // 不抛 SAVED_MODEL_IN_USE —— 只有 currentModelId 引用
-        unwrap(await bundle.providers.delete(created.id));
+        unwrap(await providers.delete(created.id));
 
         const still = unwrap(await new SqliteSavedModelRepository(
             ctx.conn
@@ -230,16 +246,18 @@ describe("ProviderService", () => {
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
         core.register("secretStore", secrets);
-        const bundle = core.get("providerBundle");
+        const bundle = core.get("providerModels");
+            const providers = core.get("providers");
+            const modelRequests = core.get("modelRequests");
         const displayName = "orphan" + testIsolationSuffix();
-        const created = unwrap(await bundle.providers.create({
+        const created = unwrap(await providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
             displayName,
         }));
         await secrets.set(`provider/${created.id}/apiKey`, "orphan-secret");
         assert.equal(await secrets.has(`provider/${created.id}/apiKey`), true);
-        unwrap(await bundle.providers.delete(created.id));
+        unwrap(await providers.delete(created.id));
         assert.equal(await secrets.has(`provider/${created.id}/apiKey`), false);
     });
 
@@ -248,17 +266,19 @@ describe("ProviderService", () => {
         const secrets = memorySecretStore();
         const core = freshCore(ctx.conn);
         core.register("secretStore", secrets);
-        const bundle = core.get("providerBundle");
-        const created = unwrap(await bundle.providers.create({
+        const bundle = core.get("providerModels");
+            const providers = core.get("providers");
+            const modelRequests = core.get("modelRequests");
+        const created = unwrap(await providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
             displayName: "clearkey" + testIsolationSuffix(),
             apiKey: "to-clear",
         }));
         assert.equal(await secrets.has(`provider/${created.id}/apiKey`), true);
-        await bundle.providers.edit(created.id, { apiKey: "" });
+        await providers.edit(created.id, { apiKey: "" });
         assert.equal(await secrets.has(`provider/${created.id}/apiKey`), false);
-        const row = unwrap(await bundle.providers.get(created.id));
+        const row = unwrap(await providers.get(created.id));
         assert.equal(row.secretRef, null);
     });
 
@@ -343,19 +363,21 @@ describe("ProviderService", () => {
         const kkv = freshCore(ctx.conn).get("kkv");
         const core = freshCore(ctx.conn);
         core.register("secretStore", secrets);
-        const bundle = core.get("providerBundle");
-        const created = unwrap(await bundle.providers.create({
+        const bundle = core.get("providerModels");
+            const providers = core.get("providers");
+            const modelRequests = core.get("modelRequests");
+        const created = unwrap(await providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
             displayName: "custom",
             apiKey: "sk-test",
         }));
 
-        await bundle.providerModels.fetch(created.id);
+        await bundle.fetch(created.id);
         const keysBefore = await kkv.listKeys("nm-model-suggestions");
         assert.ok(keysBefore.includes(created.id));
 
-        unwrap(await bundle.providers.delete(created.id));
+        unwrap(await providers.delete(created.id));
         const keysAfter = await kkv.listKeys("nm-model-suggestions");
         assert.ok(!keysAfter.includes(created.id));
         Registry.clearProtocolAdapters();

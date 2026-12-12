@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { unwrap, unwrapErr } from "../helpers/result-unwrap.js";
+import { CoreServices } from "@novel-master/core/registry";
 import { McpServerRename } from "../../src/internal/domain/manager/mcp/rename-mcp-server.manager.js";
-import { McpConfigStoreFactory, type McpConfigStoreDeps } from "../../src/internal/domain/repo/mcp/impl/mcp-config-store.repository.js";
-import type { McpServerConfig } from "@/api/model/mcp/mcp-server-config.js";
+import { McpConfigStoreFactory } from "../../src/internal/domain/repo/mcp/impl/mcp-config-store.repository.js";
+import type { McpServerConfig } from "../../src/api/model/mcp/mcp-server-config.js";
 import { AppError, AppErrorOps } from "../../src/api/common/errors/app-error.js";
 import { Result } from "../../src/api/common/errors/either.js";
 import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
@@ -51,8 +52,17 @@ function fakeKkv(): KkvService & { readonly map: Map<string, string> } {
     };
 }
 
-function makeDeps(): McpConfigStoreDeps {
-    return { kkv: fakeKkv(), secretStore: fakeSecretStore() };
+/**
+ * di 测试改道（对象装配方案「测试」节）：withAfterStep 的 configStore 注入参数随管理器取值
+ * 属性化退役（生产经 CoreInternal 取 kkv / secretStore 行现造 store）——假件登记进登记表
+ * （register 进条目，读取时条目优先于行缓存），断言用 store 由同一对假件现造。
+ */
+function makeStore(): ReturnType<typeof McpConfigStoreFactory.create> {
+    const kkv = fakeKkv();
+    const secretStore = fakeSecretStore();
+    CoreServices.register("kkv", kkv);
+    CoreServices.register("secretStore", secretStore);
+    return McpConfigStoreFactory.create({ kkv, secretStore });
 }
 
 /** http 形态 fixture。 */
@@ -62,10 +72,10 @@ function httpConfig(id: string, url = `https://${id}.example.com/mcp`): McpServe
 
 describe("McpServerRename.withAfterStep", () => {
     it("rename 成功后执行 afterRename（编排顺序：先改名后收尾）", async () => {
-        const store = McpConfigStoreFactory.create(makeDeps());
+        const store = makeStore();
         unwrap(await store.save(httpConfig("old")));
         const order: string[] = [];
-        const outcome = unwrap(await McpServerRename.withAfterStep({ configStore: store }, "old", httpConfig("new"), async () => {
+        const outcome = unwrap(await McpServerRename.withAfterStep("old", httpConfig("new"), async () => {
             order.push("afterRename");
         }));
         assert.equal(outcome.oauthMigrated, true);
@@ -74,9 +84,9 @@ describe("McpServerRename.withAfterStep", () => {
     });
 
     it("afterRename 失败 → 按旧配置改回旧 ID（回滚链），错因交回不吞", async () => {
-        const store = McpConfigStoreFactory.create(makeDeps());
+        const store = makeStore();
         unwrap(await store.save(httpConfig("old")));
-        const failed = unwrapErr(await McpServerRename.withAfterStep({ configStore: store }, "old", httpConfig("new"), async () => {
+        const failed = unwrapErr(await McpServerRename.withAfterStep("old", httpConfig("new"), async () => {
             throw new Error("bearer write failed");
         }));
         assert.ok(AppErrorOps.is(failed, "INFRA_UNEXPECTED_ERROR"));
@@ -85,18 +95,18 @@ describe("McpServerRename.withAfterStep", () => {
     });
 
     it("rename 失败（新 ID 撞别的 server）→ 配置原样保留，直接交回失败", async () => {
-        const store = McpConfigStoreFactory.create(makeDeps());
+        const store = makeStore();
         unwrap(await store.save(httpConfig("old")));
         unwrap(await store.save(httpConfig("taken")));
-        const clash = unwrapErr(await McpServerRename.withAfterStep({ configStore: store }, "old", httpConfig("taken")));
+        const clash = unwrapErr(await McpServerRename.withAfterStep("old", httpConfig("taken")));
         assert.ok(AppErrorOps.is(clash, "INFRA_VALIDATION_FAILED"));
         assert.deepEqual(unwrap(await store.list()), [httpConfig("old"), httpConfig("taken")]);
     });
 
     it("oldId === config.id 时只是普通保存（不走 rename 编排）", async () => {
-        const store = McpConfigStoreFactory.create(makeDeps());
+        const store = makeStore();
         unwrap(await store.save(httpConfig("same")));
-        const outcome = unwrap(await McpServerRename.withAfterStep({ configStore: store }, "same", httpConfig("same", "https://moved.example.com/mcp")));
+        const outcome = unwrap(await McpServerRename.withAfterStep("same", httpConfig("same", "https://moved.example.com/mcp")));
         assert.equal(outcome.oauthMigrated, true);
         assert.deepEqual(unwrap(await store.list()), [httpConfig("same", "https://moved.example.com/mcp")]);
     });

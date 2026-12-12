@@ -43,6 +43,7 @@ description: 用户改过的指南
 describe("内置 agent-config 技能 seed（T-AS1）", () => {
     it("全新库 bootstrap 后 global 域可见 agent-config 且内容与常量一致", async () => {
         const conn = await openMemory();
+        freshCore(conn); // di 测试改道：bootstrap 种技能经 CoreInternal 取当代 conn 条目，装一代必须先于 init
         await NovelMasterBootstrap.init(conn);
 
         const skills = freshCore(conn).get("skills");
@@ -59,6 +60,7 @@ describe("内置 agent-config 技能 seed（T-AS1）", () => {
 
     it("预置用户改动后再跑 seedBuiltinSkills：内容保持用户版不变（幂等跳过）", async () => {
         const conn = await openMemory();
+        freshCore(conn); // di 测试改道：bootstrap 种技能经 CoreInternal 取当代 conn 条目，装一代必须先于 init
         await NovelMasterBootstrap.init(conn);
 
         const skills = freshCore(conn).get("skills");
@@ -101,6 +103,7 @@ async function clearSeedLedger(
 describe("内置 agent-config 技能 seed 版本化升级（T-AS4）", () => {
     it("台账落后的库：无条件重种——任意旧内容（含用户改过）都升级到当前版", async () => {
         const conn = await openMemory();
+        freshCore(conn); // di 测试改道：bootstrap 种技能经 CoreInternal 取当代 conn 条目，装一代必须先于 init
         await NovelMasterBootstrap.init(conn);
         const skills = freshCore(conn).get("skills");
 
@@ -117,6 +120,7 @@ describe("内置 agent-config 技能 seed 版本化升级（T-AS4）", () => {
 
     it("稳态台账（已应用当前版）：技能在即早退，内容原样不被碰", async () => {
         const conn = await openMemory();
+        freshCore(conn); // di 测试改道：bootstrap 种技能经 CoreInternal 取当代 conn 条目，装一代必须先于 init
         await NovelMasterBootstrap.init(conn);
         const skills = freshCore(conn).get("skills");
 
@@ -130,6 +134,7 @@ describe("内置 agent-config 技能 seed 版本化升级（T-AS4）", () => {
 
     it("T-AG2: 删除 agent-config 后 seed 补种（快路径目录缺失自愈，global 不可删门拆除的兜底）", async () => {
         const conn = await openMemory();
+        freshCore(conn); // di 测试改道：bootstrap 种技能经 CoreInternal 取当代 conn 条目，装一代必须先于 init
         await NovelMasterBootstrap.init(conn);
         const skills = freshCore(conn).get("skills");
 

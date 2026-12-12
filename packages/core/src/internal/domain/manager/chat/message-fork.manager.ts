@@ -29,10 +29,6 @@ import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager
 export class MessageForkOps {
     private get repos() { return CoreInternal.get("repos"); }
 
-    private get sessions() { return this.repos.get(SqliteSessionRepository); }
-
-    private get messages() { return this.repos.get(SqliteMessageRepository, CoreInternal.get("yieldFn")); }
-
     private get forkCopySeeder() { return CoreInternal.get("forkCopySeeder"); }
 
     /**
@@ -43,8 +39,8 @@ export class MessageForkOps {
      */
     async fork(params: { readonly sessionId: string; readonly upToMessageId: string; readonly hooks?: LongTaskHooks }): Promise<Outcome<ChatSession>> {
         const { sessionId, upToMessageId, hooks } = params;
-        const sessions = this.sessions;
-        const messages = this.messages;
+        const sessions = this.repos.get(SqliteSessionRepository);
+        const messages = this.repos.get(SqliteMessageRepository, CoreInternal.get("yieldFn"));
         const source = await sessions.findById(sessionId);
         if (source == null) {
             return { kind: "failed", error: new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }) };

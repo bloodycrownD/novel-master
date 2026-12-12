@@ -12,17 +12,17 @@ import type { KkvService } from "@/api/model/kkv/kkv.js";
 
 /**
  * KKV service delegating to {@link SqliteKkvRepository}（登记表 `kkv` 行体）：
- * 依赖构造参数改取值属性，仓储按连接现造（仓储无状态，行为不变）。
+ * 事务外取仓储统一经内部行 repos（仓储按当代连接现造缓存；仓储无状态，行为不变）。
  */
 export class DefaultKkvService implements KkvService {
-    private get repo() { return new SqliteKkvRepository(CoreInternal.get("conn")); }
+    private get repos() { return CoreInternal.get("repos"); }
 
     listKeys(module: string): Promise<string[]> {
-        return this.repo.listKeys(module);
+        return this.repos.get(SqliteKkvRepository).listKeys(module);
     }
 
     async get(module: string, key: string): Promise<Result<string, AppError>> {
-        const entry = await this.repo.get(module, key);
+        const entry = await this.repos.get(SqliteKkvRepository).get(module, key);
         if (entry == null) {
             return Result.err(new AppError("KKV_NOT_FOUND", { detail: `KKV key not found: ${module}/${key}`, module, key }));
         }
@@ -30,11 +30,11 @@ export class DefaultKkvService implements KkvService {
     }
 
     set(module: string, key: string, value: string): Promise<void> {
-        return this.repo.set(module, key, value);
+        return this.repos.get(SqliteKkvRepository).set(module, key, value);
     }
 
     async delete(module: string, key: string): Promise<Result<void, AppError>> {
-        const deleted = await this.repo.delete(module, key);
+        const deleted = await this.repos.get(SqliteKkvRepository).delete(module, key);
         if (!deleted) {
             return Result.err(new AppError("KKV_NOT_FOUND", { detail: `KKV key not found: ${module}/${key}`, module, key }));
         }

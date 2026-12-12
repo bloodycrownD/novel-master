@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import {  freshCore  } from "../helpers/fresh-core.js";
-import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
+import { RevisionAwareVfsService } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
+import {  GENERAL_AGENT_ID } from "../../src/api/model/agent/general-agent.js";
 import {  GENERAL_AGENT_FILE_PATH, BuiltinGeneralAgent  } from "../../src/internal/bootstrap/agent/seed-general-agent.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
@@ -34,7 +34,7 @@ describe("general 落文件后的 registry 语义（T-AG2）", () => {
     });
 
     it("空 agentId 回落链：state 为空时 resolveCurrentId 回落到 general 首位", async () => {
-        const { AgentRunShared } = await import("@/internal/domain/manager/agent/agent-run-shared.manager.js");
+        const { AgentRunShared } = await import("../../src/internal/domain/manager/agent/agent-run-shared.manager.js");
         const ctx = getNovelMasterTestContext();
         const registry = freshCore(ctx.conn).get("agentRegistry");
         const resolved = unwrap(await AgentRunShared.resolveCurrentId(

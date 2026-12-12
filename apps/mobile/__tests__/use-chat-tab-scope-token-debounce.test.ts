@@ -136,12 +136,15 @@ async function mountScopeHarness(options?: {
     // files 槽（files 行）：挂载期只建句柄不调方法（list/read 在使用时才走），
     // 给空壳工厂桩即可。
     fakeServices('files', {sessionVfs: jest.fn(() => ({})), openWorkplace: jest.fn(() => ({}))});
+    // SessionsApi 无参化后 loadAgentMeta 的参数求值经取值属性查 agentRegistry 行
+    // （对象装配拍板②）：load 顶层被 mock 接管（不读 deps），槽给最小假件保住取件链。
+    fakeServices('agentRegistry', {resolveSessionAgentMeta: jest.fn()});
     // chatSessionsApi 槽：薄委托面走真工厂（loadAgentMeta 转调被 mock 的
     // ChatAgentMeta.load），getCurrentModelId 按 options 放行或挂起（挂起时
     // refreshChatMeta 停在半路——meta 落地的默认约定），resolveModelDisplayLabel
     // 恒放行（指针存在语义）。后两个方法树内已调用、impl 尚未真化，先按调用面供桩。
     fakeServices('chatSessionsApi', {
-        ...new SessionsApi({sessions: {}, agentRegistry: {}, state: {}, coreProviders: {}, providerModels: {}} as never),
+        ...new SessionsApi(),
         getCurrentModelId:
             options?.modelId != null
                 ? jest.fn(async () => ({ok: true as const, value: options.modelId}))

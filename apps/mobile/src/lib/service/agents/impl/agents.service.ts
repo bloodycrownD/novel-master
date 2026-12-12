@@ -35,13 +35,9 @@ export class AgentsServiceImpl implements AgentsService {
     private get yamlDocumentManager() {
         return Services.get('yamlDocumentManager');
     }
-    /**
-     * 当前智能体 id 解析口（core `AgentRunShared.resolveCurrentId`：state 指针优先、
-     * 回落 registry 首位——R16 外的另一条流）。core 单例不进 impl import 面，
-     * 经核心行 agentRules 取（对象装配：core 单例改行）。
-     */
-    private get resolveCurrentId(): (projectId?: string) => Promise<Result<string | undefined, AppError>> {
-        return projectId => CoreServices.get('agentRules').resolveCurrentId({state: this.stateStore, agentRegistry: this.agentsRepo, sessions: this.sessions}, projectId);
+    /** core agentRules 行（当前智能体 id 解析缝 `AgentRunShared.resolveCurrentId`：core 单例不进 impl import 面，经行取）。 */
+    private get agentRules() {
+        return CoreServices.get('agentRules');
     }
 
     readonly registry: AgentRegistryHandle = {
@@ -107,8 +103,8 @@ export class AgentsServiceImpl implements AgentsService {
      * 未知异常仍由调用方 refreshAgentLabel 的 catch 收口）。
      */
     async currentDisplayLabel(): Promise<string> {
-        // 当前智能体 id 解析经核心行 agentRules 的 resolveCurrentId 缝（对象装配：core 单例改行）。
-        const resolved = await this.resolveCurrentId();
+        // 当前智能体 id 解析经核心行 agentRules 的 resolveCurrentId 缝（对象装配：core 单例改行）；依赖束按调用现拼（取值属性只许取件）。
+        const resolved = await this.agentRules.resolveCurrentId({state: this.stateStore, agentRegistry: this.agentsRepo, sessions: this.sessions});
         if (!resolved.ok) {
             return '—';
         }

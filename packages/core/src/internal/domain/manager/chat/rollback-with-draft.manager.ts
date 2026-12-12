@@ -34,13 +34,10 @@ export interface RollbackWithDraftParams {
 
 /** 回滚 + 批注草稿处理合并管理器（编排体；草稿存储为登记表常驻内部行 chatAnnotateDraftStore）。 */
 export class RollbackWithDraftManager {
-    private get conn() { return CoreInternal.get("conn"); }
+    private get repos() { return CoreInternal.get("repos"); }
 
     /** 回滚事务通道（messageRollback 行，rollbackToMessage 就地窄切片）。 */
     private get rollback() { return CoreInternal.get("messageRollback"); }
-
-    /** 锚点消息读口（事务前快照用；按 id 单行读，按连接现造）。 */
-    private get messages() { return new SqliteMessageRepository(this.conn); }
 
     /** 批注草稿进程内 store（常驻内部行）。 */
     private get chatAnnotateDraftStore() { return CoreInternal.get("chatAnnotateDraftStore"); }
@@ -50,7 +47,7 @@ export class RollbackWithDraftManager {
    */
     async rollbackWithDraft(params: RollbackWithDraftParams): Promise<Result<void, AppError>> {
         // a. 事务前自取锚点附件快照（undo_send 锚点在事务内被截断删除，事后读不到）。
-        const anchor = params.mode === "undo-send" ? await this.messages.findById(params.messageId) : null;
+        const anchor = params.mode === "undo-send" ? await this.repos.get(SqliteMessageRepository).findById(params.messageId) : null;
         const anchorAttachments = anchor?.attachments ?? null;
         // b. 回滚事务：失败原样返回错误，草稿一律不动。
         const rolled = await this.rollback.rollbackToMessage(params.sessionId, params.projectId, params.messageId, params.options);

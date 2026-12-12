@@ -60,7 +60,6 @@ import {fakeAssessStoredConfig, fakeStoredConfigLabels} from '../test-utils/agen
 
 import {AgentList} from '@/components/agents/AgentList';
 import {AgentsServiceImpl} from '@/lib/service/agents/impl/agents.service';
-import type {AgentsServiceDeps} from '@/lib/service/agents/port/agents.port';
 
 // mode 三档 + 缺省 + invalid 各一条：invalid 行无 def → 双边显示。
 // general 是真实文件条目（出厂定义 mode=subagent），listAgentIds 固定首位。
@@ -254,9 +253,11 @@ describe('AgentList tabs (T-M1/T-M2/T-M3)', () => {
 
 describe('createBlankAgent mode 落库（T-M2）', () => {
     it('mode 传入经核心 createBlank 编排落库；不传维持现行为（缺省 all，双侧可见）', async () => {
-        // 身份/起名/模板编排已收核心（R1）：壳断言转调形状与 agentId 透传（spec §10.2 字面量假 deps 改类构造）。
+        // 身份/起名/模板编排已收核心（R1）：壳断言转调形状与 agentId 透传（对象装配改道：
+        // 构造零参，agentsRepo 假件填进被 mock 的 registry 槽，类内取值属性调用时现取）。
         const createBlank = jest.fn(async (params: {mode?: string}) => ({ok: true as const, value: {agentId: 'agent-core-id', definition: {name: 'agent1', prompts: {persist: [], dynamic: []}, ...(params.mode != null ? {mode: params.mode} : {})}}}));
-        const agents = new AgentsServiceImpl({agentsRepo: {createBlank}} as unknown as AgentsServiceDeps);
+        const agents = new AgentsServiceImpl();
+        fakeServices('agentsRepo', {createBlank});
         const created = await agents.createBlank('subagent');
         expect(created).toEqual({ok: true, value: 'agent-core-id'});
         expect(createBlank).toHaveBeenCalledWith({mode: 'subagent'});

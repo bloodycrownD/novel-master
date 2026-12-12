@@ -15,13 +15,13 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import {  freshCore  } from "../helpers/fresh-core.js";
-import {  BackfillBaselineOps  } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
-import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import type { MessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/port/message-checkpoint.port.js";
-import type { SessionKkvRepository } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
-import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import type { ChatMessageHeader } from "@/api/model/chat/message.js";
+import {  BackfillBaselineOps  } from "../../src/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
+import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import type { MessageCheckpointRepository } from "../../src/internal/domain/repo/message-checkpoint/port/message-checkpoint.port.js";
+import type { SessionKkvRepository } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
+import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import type { ChatMessageHeader } from "../../src/api/model/chat/message.js";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {  openNovelMasterTestConnection, type NovelMasterTestContext  } from "../helpers/novel-master.js";
 
@@ -105,9 +105,7 @@ describe("CS-09 空窗定位：单查询 JOIN 替代倒扫", () => {
             );
         }
         // 造 live 文件：backfill 无 live 文件时直接空操作。
-        await ctx.sessionVfs(project.id, session.id).write(`/projects/${project.id}/sessions/${session.id}/workplace/a.md`, `a-${label}`, {
-            versionCheck: false,
-        });
+        await ctx.sessionVfs(project.id, session.id).write(`/projects/${project.id}/sessions/${session.id}/workplace/a.md`, `a-${label}`);
         const checkpoints = freshCore(conn).get("messageCheckpoint");
         for (const i of capturedIndexes) {
             unwrap(await checkpoints.capture(session.id, project.id, ids[i]!));
@@ -255,9 +253,7 @@ describe("CS-09 空窗定位：单查询 JOIN 替代倒扫", () => {
         // ③ 空消息会话（有 live 文件）⇒ 恒无空窗，不新增行。
         const emptyProject = unwrap(await ctx.projects.create(`P-f3-empty-${Date.now()}`));
         const emptySession = unwrap(await ctx.sessions.create(emptyProject.id));
-        await ctx.sessionVfs(emptyProject.id, emptySession.id).write(`/projects/${emptyProject.id}/sessions/${emptySession.id}/workplace/only.md`, "x", {
-            versionCheck: false,
-        });
+        await ctx.sessionVfs(emptyProject.id, emptySession.id).write(`/projects/${emptyProject.id}/sessions/${emptySession.id}/workplace/only.md`, "x");
         const ops = new BackfillBaselineOps({ entryRepo: entries, messageRepo: messages, checkpointRepo: new SqliteMessageCheckpointRepository(conn), sessionKkv: {} as SessionKkvRepository, projectId: emptyProject.id, sessionId: emptySession.id });
         const scan = await ops.scanGap();
         assert.deepEqual(scan.gapMessageIds, []);

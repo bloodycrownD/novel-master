@@ -23,8 +23,21 @@ const fakeYamlDocumentManager = {
 };
 
 import {SmartSortRuleService} from '@/lib/service/smart-sort-rule/impl/smart-sort-rule.service';
+import {CoreServices} from '@novel-master/core/registry';
 
-const makeService = () => new SmartSortRuleService({coreSmartSortRule: mockRule as never, coreSmartSortParts: mockParts as never, yamlDocumentManager: fakeYamlDocumentManager as never});
+// 树内实现已切登记表取件：Services.get 接 fake-services 槽；coreSmartSortParts 经核心行
+// （CoreServices.get('smartSortParts')），mock 断言面经核心条目 install 保住（条目先于行缓存）。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+import {fakeServices} from '../test-utils/fake-services';
+
+const makeService = () => {
+    fakeServices('coreSmartSortRule', mockRule as never);
+    fakeServices('yamlDocumentManager', fakeYamlDocumentManager as never);
+    CoreServices.install({smartSortParts: mockParts as never});
+    return new SmartSortRuleService();
+};
 
 describe('smart-sort-rule service', () => {
     beforeEach(() => {

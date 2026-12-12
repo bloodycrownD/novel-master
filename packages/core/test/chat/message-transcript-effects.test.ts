@@ -8,14 +8,20 @@ import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from 'node:assert/strict';
 import {  describe, it  } from 'node:test';
 import { TextBlocks } from '@novel-master/core/model/chat';
-import {  freshCore  } from '../helpers/fresh-core.js';
 import {  DefaultMessageTranscriptEffectsService  } from '../../src/api/service/chat/impl/message-transcript-effects.service.js';
-import { createSessionKkvService } from '../../src/internal/domain/repo/session-kkv/create-session-kkv-service.js';
+import { freshCore, getInternalRow, registerInternalRow } from "../helpers/fresh-core.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import type { SessionKkvService } from '../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js';
-import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USER_VFS_PENDING, RULE_SNAPSHOT_CANON_KEY, USER_VFS_PENDING_QUEUE_KEY  } from '@/api/model/session-kkv/session-kkv-domains.js';
+import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USER_VFS_PENDING, RULE_SNAPSHOT_CANON_KEY, USER_VFS_PENDING_QUEUE_KEY  } from '../../src/api/model/session-kkv/session-kkv-domains.js';
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from '../helpers/novel-master-fixture.js';
 
 novelMasterTestFixture();
+
+/** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreInternal，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
+function testSessionKkv(conn: TdbcConnection) {
+    freshCore(conn);
+    return getInternalRow("sessionKkv");
+}
 
 describe('MessageTranscriptEffectsService', () => {
     it('T-WEC1：hideRange 更新 hidden（transcript 纯委托包装已删，直连 MessageService）', async () => {
@@ -59,12 +65,12 @@ describe('MessageTranscriptEffectsService', () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const effects = freshCore(ctx.conn).get('messageTranscriptEffects');
 
-        await svfs.write('/keep.md', 'stable', { versionCheck: false });
+        await svfs.write('/keep.md', 'stable');
         const m1 = unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('1')));
         const m2 = unwrap(await ctx.messages.append(session.id, 'assistant', {
             blocks: [{ type: 'text', text: '2' }],
         }));
-        await svfs.write('/tail.md', 'tail', { versionCheck: false });
+        await svfs.write('/tail.md', 'tail');
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, m2.id));
         unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('3')));
 
@@ -82,7 +88,7 @@ describe('MessageTranscriptEffectsService', () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const effects = freshCore(ctx.conn).get('messageTranscriptEffects');
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
         await sk.set(
             session.id,
             SESSION_KKV_DOMAIN_FILE_CACHE,
@@ -181,7 +187,7 @@ describe('MessageTranscriptEffectsService', () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const effects = freshCore(ctx.conn).get('messageTranscriptEffects');
 
-        await svfs.write('/keep.md', 'stable', { versionCheck: false });
+        await svfs.write('/keep.md', 'stable');
         unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('1')));
         const m2 = unwrap(await ctx.messages.append(session.id, 'assistant', {
             blocks: [{ type: 'text', text: '2' }],
@@ -247,9 +253,10 @@ describe('MessageTranscriptEffectsService', () => {
         const beforeVisibility = before.map(m => ({ id: m.id, hidden: m.hidden }));
 
         // 包一层 sessionKkv：clearDomain(RULE_SNAPSHOT) 抛错，模拟第 3 步失败
-        const inner = createSessionKkvService(ctx.conn);
+        const inner = testSessionKkv(ctx.conn);
         const failingKkv: SessionKkvService = {
             get: (s, d, k) => inner.get(s, d, k),
+            getMany: (s, d, keys) => inner.getMany(s, d, keys),
             set: (s, d, k, v) => inner.set(s, d, k, v),
             delete: (s, d, k) => inner.delete(s, d, k),
             clearSession: s => inner.clearSession(s),
@@ -261,11 +268,10 @@ describe('MessageTranscriptEffectsService', () => {
                 await inner.clearDomain(s, domain);
             },
         };
-        const effects = new DefaultMessageTranscriptEffectsService({
-            conn: ctx.conn,
-            messages: ctx.messages,
-            sessionKkv: failingKkv,
-        });
+        // di 测试改道（拍板②）：服务依赖改类内取值属性（conn / messages / sessionKkv 经
+        // CoreInternal 取），构造零参——把抛错假件登记进当代内部行 sessionKkv 供其取用。
+        registerInternalRow("sessionKkv", failingKkv);
+        const effects = new DefaultMessageTranscriptEffectsService();
 
         // error-matrix-final R1：CoordinatedWrite 未知异常转 INFRA_UNEXPECTED_ERROR（cause
         // 透传），补偿（逆序回滚）沿 Result 交回，不再 reject。
@@ -349,7 +355,7 @@ describe('MessageTranscriptEffectsService', () => {
         const sessionA = unwrap(await ctx.sessions.create(project.id));
         const sessionB = unwrap(await ctx.sessions.create(project.id));
         const effects = freshCore(ctx.conn).get('messageTranscriptEffects');
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
 
         // 会话 A：user + assistant 两条（若副作用发生，前缀会被错误 hide）。
         unwrap(await ctx.messages.append(sessionA.id, 'user', TextBlocks.of('a1')));

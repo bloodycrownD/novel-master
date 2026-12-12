@@ -7,7 +7,7 @@ import * as coreMain from "@novel-master/core";
 // 工厂桶正/负向断言换登记表出口清单（原查什么：工厂 namespace 与 createKkvService 从
 // /factory 出；现在查什么：CoreServices 与 SKSP 启动三函数从 /registry 出，防泄漏断言原样保留）。
 import {  CoreServices, createEnvSecretStore, registerPlatformDriver, resolvePlatformDriverName  } from "@novel-master/core/registry";
-import { AgentProjectResolver } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
+import { AgentProjectResolver } from "../src/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 // api/internal 重组：ResolvedAgentForProject 已随 /agent 桶收窄退出公开面（plan §3），
 // 类型契约改从源模块锁定（行为断言不变）。
 import type { ResolvedAgentForProject } from "../src/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
@@ -17,8 +17,8 @@ import {  sessionAgentConfigSchema  } from "../src/internal/domain/model/chat/se
 import type {
     SessionAgentConfig,
     SessionAgentConfigPatch,
-} from "@/api/model/chat/session-agent-config.js";
-import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
+} from "../src/api/model/chat/session-agent-config.js";
+import { PromptBuilder } from "../src/internal/domain/manager/prompt/render-prompt.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "./helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

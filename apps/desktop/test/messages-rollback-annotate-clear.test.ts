@@ -6,7 +6,10 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import { annotateDraftService } from "@novel-master/core/service/chat";
+import { CoreServices } from "@novel-master/core/registry";
+
+// 对象装配改道：原模块级单例 annotateDraftService 出口已删（方案「行名」表），行名 annotateDraft（常驻行），经登记表取。
+const annotateDraftService = CoreServices.get("annotateDraft");
 import { IPC_CHANNELS } from "../shared/ipc-types.js";
 import { ComposerAttachmentsSuggestForwarder } from "../src/main/ipc/forward-composer-attachments-suggest.js";
 import { Messages } from "../src/main/ipc/handlers/messages.js";

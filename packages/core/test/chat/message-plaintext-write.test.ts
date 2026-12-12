@@ -28,7 +28,7 @@ import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix
 import type {
     ChatMessageData,
     MessageContent,
-} from "@/api/model/chat/message.js";
+} from "../../src/api/model/chat/message.js";
 
 novelMasterTestFixture();
 

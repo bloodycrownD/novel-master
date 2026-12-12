@@ -18,15 +18,18 @@ import assert from "node:assert/strict";
 import {  after, describe, it, mock  } from "node:test";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
+// di 测试改道（拍板⑪）：runner 行依赖改从登记表取，假件经 freshCore / registerInternalRow 登记；
+// savedModels 直读当代连接真仓储（run 前奏必然 findById），补共享内存库夹具。
+import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
+import {  freshCore, registerInternalRow  } from "../helpers/fresh-core.js";
+import type { CoreSet } from "@/api/registry/core-set.port.js";
+import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
 import { AgentDefinition } from "@novel-master/core/model/agent";
-import {  type CreateAgentRunnerDeps  } from "../../src/internal/domain/manager/agent/agent-runner-deps.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
 import type { VfsService } from "@novel-master/core/service/vfs";
-import { PromptTokenUsage } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
-import { LastPromptUsage } from "@/api/service/tokenizer/impl/last-prompt-usage.service.js";
 
 /** 捕获压缩 ops.run 调用参数，供断言。 */
 const runCompactionCalls: Array<{
@@ -52,9 +55,14 @@ const runCompactionMock = mock.fn(
 
 // 必须在 import 任何会间接触发 run-compaction 模块加载的代码之前注册 mock。
 // agent-runner 构造体绑 ops（§8.2 B1-2），mock 的是 manager 层 ops 工厂。
+// di 测试改道：装配改「行间现造 CompactionOps」（原 createCompactionOps 工厂随「不许工厂函数
+// 造对象」红线退役），mock 面随之从工厂换成类——runner 的 new CompactionOps() 命中本类，
+// run 转发计数桩（记录口径不变：runCompactionCalls）。
 mock.module("../../src/internal/domain/manager/compaction-conditions/run-compaction.manager.js", {
     namedExports: {
-        createCompactionOps: () => ({ run: runCompactionMock }),
+        CompactionOps: class {
+            run = runCompactionMock;
+        },
     },
 });
 
@@ -70,15 +78,10 @@ const { ToolRegistry } = await import("@/internal/domain/component/tool/tool-reg
 const { createMemorySessionKkv } = await import(
     "../helpers/prompt-layout-test-helpers.js"
 );
-const { noopSavedModelRepository } = await import(
-    "../helpers/noop-saved-model-repo.js"
-);
 // RT-02 牙齿用例必须装**真实** VisibleFloorTrigger（纯 stub 的 evaluator 从不
 // list()，第二次读根本不存在 ⇒ listCalls 恒等于 stepCount，断言无牙）。
-// 裁决 F 后评估组合装配在服务类内（createEvaluator 撤公开工厂），直接构造服务类。
-const { DefaultCompactionConditionsService } = await import(
-    "../../src/api/service/compaction-conditions/impl/compaction-conditions.service.js"
-);
+// di 测试改道：评估组合装配在服务类内、依赖改经登记表取件（构造注入撤除），
+// visibleFloor 策略改经真 compactionConditions 行落库（见 seedVisibleFloorPolicy）。
 
 const RUN_MODEL_ID = "anthropic/claude";
 const MOCK_PROJECT_ID = "test-project";
@@ -128,6 +131,30 @@ function mockToolCtx(vfs: VfsService): BuiltinToolContext {
         projectId: MOCK_PROJECT_ID,
         sessionId: MOCK_SESSION_ID,
     };
+}
+
+novelMasterTestFixture();
+
+/** di 测试改道（对象装配方案「测试」节·拍板⑪）：原 CreateAgentRunnerDeps 假件逐行登记进一代新
+ * 登记表（freshCore 每调一次新建一代，register 只盖同名），runner 的行依赖经类内取值属性从
+ * CoreInternal 取；会话 / 工具注册表 / 工具上下文是每 run 数据参数，保持构造实参。savedModels
+ * 直读当代连接的未种子化真仓储（findById 查不到 → null，与旧 noop mock 同语义）。 */
+function runnerDeps(
+    deps: {
+        readonly session: InMemoryAgentSession | CountingAgentSession;
+        readonly modelRequests: Pick<DefaultModelRequestService, "request">;
+        readonly registry: ToolRegistry<BuiltinToolContext>;
+        readonly toolCtx: BuiltinToolContext;
+        readonly compactionConditions?: CompactionConditionEvaluator;
+        readonly messages?: MessageService;
+    },
+): DefaultAgentRunner {
+    const core = freshCore(getNovelMasterTestContext().conn);
+    core.register("modelRequests", deps.modelRequests as unknown as CoreSet["modelRequests"]);
+    if (deps.compactionConditions != null) core.register("compactionConditions", deps.compactionConditions as unknown as CoreSet["compactionConditions"]);
+    if (deps.messages != null) core.register("messages", deps.messages as unknown as CoreSet["messages"]);
+    registerInternalRow("sessionKkv", createMemorySessionKkv());
+    return new DefaultAgentRunner(deps.session, deps.registry, deps.toolCtx, true);
 }
 
 function createMockModel(
@@ -191,33 +218,19 @@ describe("AgentRunner compaction (T-AR1)", () => {
 
         // messages 只需满足 runCompaction 被 mock 后不会真用到；用最小桩即可。
         // 非 null 即可让 agent-runner 走直调分支。
+        // di 测试改道：runner 的 listVisibleSessionMessages 新链路每 step 必读 messages 行，桩按 Outcome 读口给「completed 空列表」。
         const messagesStub = {
-            listBySession: async () => [],
+            listBySession: async () => ({ kind: "completed" as const, value: [] }),
         } as unknown as MessageService;
 
-        const deps: CreateAgentRunnerDeps = {
+        const runner = runnerDeps({
             session,
             modelRequests: model,
-            savedModels: noopSavedModelRepository(),
             registry,
             toolCtx: mockToolCtx(mockVfs()),
-            eventBus: new SimpleEventBus(),
-            sessionKkv: createMemorySessionKkv(),
-            workplace: () =>
-                ({
-                    scope: {
-                        kind: "session",
-                        projectId: MOCK_PROJECT_ID,
-                        sessionId: MOCK_SESSION_ID,
-                    },
-                    renderDisplay: async () => "WT",
-                    buildListRows: async () => [],
-                    materializePersistBlock: async () => ({ workplaceDisplay: "WT" }),
-                }) as never,
             compactionConditions,
             messages: messagesStub,
-        };
-        const runner = new DefaultAgentRunner({ ...deps, promptTokenUsage: PromptTokenUsage, lastPromptUsage: LastPromptUsage });
+        });
 
         const result = unwrap(await runner.run({
             maxSteps: 1,
@@ -279,22 +292,14 @@ class CountingAgentSession extends InMemoryAgentSession {
  * tokenCounters / providerModels 不会被触碰（triggersFromConditions 只在
  * tokenRatio != null 时才 new TokenRatioConditionTrigger）。
  */
-function realVisibleFloorEvaluator(visibleFloor: number) {
-    return new DefaultCompactionConditionsService(
-        {
-            getConditions: async () =>
-                Result.ok({
-                    schemaVersion: 4,
-                    enabled: true,
-                    visibleFloor,
-                    hideStartDepth: 6,
-                }),
-            setConditions: async () => undefined,
-        },
-        // 只配 visibleFloor 时这两个依赖永不被调用，给空壳即可。
-        {} as never,
-        {} as never,
-    );
+async function seedVisibleFloorPolicy(visibleFloor: number): Promise<void> {
+    const core = freshCore(getNovelMasterTestContext().conn);
+    await core.get("compactionConditions").setConditions({
+        schemaVersion: 4,
+        enabled: true,
+        visibleFloor,
+        hideStartDepth: 6,
+    });
 }
 
 /** 三步 run 的响应序列：step1/step2 各发一次 ls 工具，step3 收尾文本。 */
@@ -328,8 +333,9 @@ function threeStepResponses() {
 }
 
 describe("AgentRunner RT-02 visibleMessageCount 透传", () => {
+    // di 测试改道：runner 的 listVisibleSessionMessages 新链路每 step 必读 messages 行，桩按 Outcome 读口给「completed 空列表」。
     const messagesStub = {
-        listBySession: async () => [],
+        listBySession: async () => ({ kind: "completed" as const, value: [] }),
     } as unknown as MessageService;
 
     it("T-RT02-a（计数）：visibleFloor 配置下每个 step 只发一次全会话读", async () => {
@@ -338,34 +344,17 @@ describe("AgentRunner RT-02 visibleMessageCount 透传", () => {
 
         // visibleFloor: 999 —— 刻意不触发压缩：runCompaction 桩若真跑会改变步数、
         // 干扰 stepCompactionEmitted 的门控语义，把「读次数」这口锅搅浑。
-        const compactionConditions = realVisibleFloorEvaluator(999);
+        await seedVisibleFloorPolicy(999);
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
 
-        const runner = new DefaultAgentRunner({
+        const runner = runnerDeps({
             session,
             modelRequests: createMockModel(threeStepResponses()),
-            savedModels: noopSavedModelRepository(),
             registry,
             toolCtx: mockToolCtx(mockVfs()),
-            eventBus: new SimpleEventBus(),
-            sessionKkv: createMemorySessionKkv(),
-            workplace: () =>
-                ({
-                    scope: {
-                        kind: "session",
-                        projectId: MOCK_PROJECT_ID,
-                        sessionId: MOCK_SESSION_ID,
-                    },
-                    renderDisplay: async () => "WT",
-                    buildListRows: async () => [],
-                    materializePersistBlock: async () => ({ workplaceDisplay: "WT" }),
-                }) as never,
-            compactionConditions,
             messages: messagesStub,
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
         });
 
         const result = unwrap(await runner.run({
@@ -394,36 +383,19 @@ describe("AgentRunner RT-02 visibleMessageCount 透传", () => {
         await session.append("user", TextBlocks.of("go"));
 
         // visibleFloor: 0 —— 任一可见消息即命中，防止「少读一次」被误实现成「不读」。
-        const compactionConditions = realVisibleFloorEvaluator(0);
+        await seedVisibleFloorPolicy(0);
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
 
         const callsBefore = runCompactionCalls.length;
 
-        const runner = new DefaultAgentRunner({
+        const runner = runnerDeps({
             session,
             modelRequests: createMockModel(threeStepResponses()),
-            savedModels: noopSavedModelRepository(),
             registry,
             toolCtx: mockToolCtx(mockVfs()),
-            eventBus: new SimpleEventBus(),
-            sessionKkv: createMemorySessionKkv(),
-            workplace: () =>
-                ({
-                    scope: {
-                        kind: "session",
-                        projectId: MOCK_PROJECT_ID,
-                        sessionId: MOCK_SESSION_ID,
-                    },
-                    renderDisplay: async () => "WT",
-                    buildListRows: async () => [],
-                    materializePersistBlock: async () => ({ workplaceDisplay: "WT" }),
-                }) as never,
-            compactionConditions,
             messages: messagesStub,
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
         });
 
         const result = unwrap(await runner.run({
@@ -496,29 +468,13 @@ describe("AgentRunner RT-02 visibleMessageCount 透传", () => {
             BuiltinTools.register(registry);
 
             const callsBefore = runCompactionCalls.length;
-            const runner = new DefaultAgentRunner({
+            await seedVisibleFloorPolicy(visibleFloor);
+            const runner = runnerDeps({
                 session,
                 modelRequests: createMockModel(singleStepResponses),
-                savedModels: noopSavedModelRepository(),
                 registry,
                 toolCtx: mockToolCtx(mockVfs()),
-                eventBus: new SimpleEventBus(),
-                sessionKkv: createMemorySessionKkv(),
-                workplace: () =>
-                    ({
-                        scope: {
-                            kind: "session",
-                            projectId: MOCK_PROJECT_ID,
-                            sessionId: MOCK_SESSION_ID,
-                        },
-                        renderDisplay: async () => "WT",
-                        buildListRows: async () => [],
-                        materializePersistBlock: async () => ({ workplaceDisplay: "WT" }),
-                    }) as never,
-                compactionConditions: realVisibleFloorEvaluator(visibleFloor),
                 messages: messagesStub,
-                promptTokenUsage: PromptTokenUsage,
-                lastPromptUsage: LastPromptUsage,
             });
 
             const result = unwrap(await runner.run({

@@ -8,23 +8,25 @@
  *   usage 仅含两个耗时字段（token 统计不受影响）。
  */
 
+import {  getNovelMasterTestContext  } from "../helpers/novel-master-fixture.js";
+import type { SkillService } from "../../src/api/service/skills/port/skill.port.js";
+import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  DefaultAgentRunner  } from "@/internal/domain/manager/agent/agent-runner.manager.js";
-import {  PromptTokenUsage  } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
-import {  LastPromptUsage  } from "@/api/service/tokenizer/impl/last-prompt-usage.service.js";
-import {  type CreateAgentRunnerDeps  } from "../../src/internal/domain/manager/agent/agent-runner-deps.manager.js";
+import {  DefaultAgentRunner, type AgentRunnerPreferences, type AgentRunnerSkills, type AgentSession  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
-import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
+import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/create-abort-scope.js";
+import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { LlmChatRequest } from "../../src/internal/domain/repo/llm/port/adapter.port.js";
-import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
+import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import { type VfsService } from "@novel-master/core/service/vfs";
@@ -34,6 +36,42 @@ import { SimpleEventBus } from "@novel-master/core/common";
 const RUN_MODEL_ID = "anthropic/claude";
 const MOCK_PROJECT_ID = "test-project";
 const MOCK_SESSION_ID = "test-session";
+
+/**
+ * di 测试改道（对象装配方案「测试」节）：DefaultAgentRunner 的依赖全部改为类内取值属性经
+ * CoreInternal 取——假件登记进登记表（register 进条目，读取时条目优先于行缓存），
+ * runner 只直构四个每 run 数据（session / registry / toolCtx）。与原 runnerDeps 逐键对应：
+ * modelRequests / eventBus / skills / preferences 是测试可替换的假件，sessionKkv 默认登记内存
+ * 假件（原 runnerDeps 同款），savedModels 经 repos 行按类取——登记只拦 SavedModelRepository 的
+ * noop 假件、其余转投真 repos；promptTokenUsage / lastPromptUsage / workplace / messageCheckpoint
+ * 走登记表真件（与原缺省填充一致）。
+ */
+function registerRunnerDeps(options: {
+    session: AgentSession;
+    model: Pick<DefaultModelRequestService, "request">;
+    registry: ToolRegistry<BuiltinToolContext>;
+    toolCtx: BuiltinToolContext;
+    eventBus?: SimpleEventBus;
+    skills?: () => AgentRunnerSkills;
+    preferences?: AgentRunnerPreferences;
+}): DefaultAgentRunner {
+    const core = freshCore(getNovelMasterTestContext().conn);
+    core.register("modelRequests", options.model as DefaultModelRequestService);
+    if (options.eventBus != null) core.register("eventBus", options.eventBus);
+    if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
+    if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
+    registerInternalRow("sessionKkv", createMemorySessionKkv());
+    const realRepos = getInternalRow("repos");
+    registerInternalRow("repos", {
+        get: (ctor, ...rest) =>
+            ctor === SqliteSavedModelRepository
+                ? (noopSavedModelRepository() as unknown as SqliteSavedModelRepository)
+                : realRepos.get(ctor, ...rest),
+        execute: (fn) => realRepos.execute(fn),
+        executeForResult: (fn) => realRepos.executeForResult(fn),
+    } as typeof realRepos);
+    return new DefaultAgentRunner(options.session, options.registry, options.toolCtx, false);
+}
 
 function minimalDefinition(): AgentDefinition {
     return {
@@ -48,28 +86,6 @@ const defaultRunScope = {
     savedModelId: RUN_MODEL_ID,
     workspaceModelId: RUN_MODEL_ID,
 };
-
-function runnerDeps(deps: RunnerDepsInput): CreateAgentRunnerDeps {
-    return {
-        savedModels: noopSavedModelRepository(),
-        ...deps,
-        eventBus: new SimpleEventBus(),
-        sessionKkv: createMemorySessionKkv(),
-        workplace: () =>
-            ({
-                scope: { kind: "session", projectId: MOCK_PROJECT_ID, sessionId: MOCK_SESSION_ID },
-                renderDisplay: async () => "WT",
-                buildListRows: async () => [],
-                materializePersistBlock: async () => ({ workplaceDisplay: "WT" }),
-            }) as never,
-    };
-}
-
-type RunnerDepsInput = Omit<
-    CreateAgentRunnerDeps,
-    "eventBus" | "sessionKkv" | "workplace" | "savedModels"
-> &
-    Partial<Pick<CreateAgentRunnerDeps, "savedModels">>;
 
 function mockVfs(): VfsService {
     const files = new Map<string, string>();
@@ -124,15 +140,11 @@ function makeRunner(
     const registry = new ToolRegistry();
     BuiltinTools.register(registry);
     // createRunner 已删（拍板⑥）：原来缺省经工厂填充的两个用量依赖，此处显式传单例。
-    return new DefaultAgentRunner({
-        ...runnerDeps({
-            session,
-            modelRequests: model,
-            registry,
-            toolCtx: mockToolCtx(mockVfs()),
-        }),
-        promptTokenUsage: PromptTokenUsage,
-        lastPromptUsage: LastPromptUsage,
+    return registerRunnerDeps({
+        session,
+        modelRequests: model,
+        registry,
+        toolCtx: mockToolCtx(mockVfs()),
     });
 }
 

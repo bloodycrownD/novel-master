@@ -4,7 +4,8 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import { annotateDraftService } from '@novel-master/core/service/chat';
+import {CoreServices} from '@novel-master/core/registry';
+import {AnnotateDraftRepository} from '@/lib/repository/annotate-draft/impl/annotate-draft.repository';
 import {AnnotateDraftService} from '@/lib/service/chat/impl/annotate-draft.service';
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {fakeServices} from '../test-utils/fake-services';
@@ -18,10 +19,14 @@ jest.mock('@/components/app/novel-master-context', () => ({
 jest.mock('@/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
-// 树内批注草稿改经登记表取件（Services.get('annotateDraft')）：槽给真链路实例——
-// 壳已改 class（行体 new AnnotateDraftService({annotateDraftRepo})，repo 行 = core 静态单例），
-// 状态真源仍是 annotateDraftService（跨 runtime 换代保留，resetForTests 直达）。
-fakeServices('annotateDraft', new AnnotateDraftService({annotateDraftRepo: annotateDraftService}));
+// 树内批注草稿改经登记表取件（Services.get('annotateDraft')）：对象装配改道后两行都
+// 零参直造——annotateDraftRepo 槽给仓储行实例（类内现取核心 annotateDraft 行），壳槽给
+// 服务行实例（类内现取 annotateDraftRepo 槽）；状态真源是核心 annotateDraft 常驻行
+//（跨 runtime 换代保留，resetForTests 直达）。
+fakeServices('annotateDraftRepo', new AnnotateDraftRepository());
+fakeServices('annotateDraft', new AnnotateDraftService());
+// 测试直接触达的状态真源：核心 annotateDraft 行实例（原核心包出口单例随对象装配退役）。
+const annotateDraftService = CoreServices.get('annotateDraft');
 fakeServices('vfsMarkdownPreview', {default: () => 'webview' as const, read: (...args: unknown[]) => mockReadEngine(...(args as []))});
 
 jest.mock('@react-navigation/native', () => ({

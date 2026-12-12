@@ -2,10 +2,12 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
-import {  WorkplaceRuleEngine  } from "@/internal/domain/manager/workplace/workplace-rule-engine.manager.js";
-import {  WorkplaceMaterializeEngine  } from "@/internal/domain/manager/workplace/workplace-materialize-engine.manager.js";
-import {  DEFAULT_WORKPLACE_DIR_RULE  } from "@/api/model/workplace/default-dir-rule.js";
+import type { VfsEntryRepository } from "../../src/internal/domain/repo/vfs/port/vfs-entry.port.js";
+import {  WorkplaceRuleEngine  } from "../../src/internal/domain/manager/workplace/workplace-rule-engine.manager.js";
+import {  registerInternalRow  } from "../helpers/fresh-core.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  WorkplaceMaterializeEngine  } from "../../src/internal/domain/manager/workplace/workplace-materialize-engine.manager.js";
+import {  DEFAULT_WORKPLACE_DIR_RULE  } from "../../src/api/model/workplace/default-dir-rule.js";
 
 const ROOT = "/projects/p1/workplace";
 
@@ -80,22 +82,28 @@ describe("worktree materialize engine", () => {
         assert.equal(view.displayByPath.get(`${ROOT}/hid/c.md`), "hidden");
         assert.equal(view.displayByPath.get(`${ROOT}/fn/d.md`), "filename");
 
-        const vfs = createSpyVfs(
+        const spyRepo = createSpyVfs(
             new Map([
                 [`${ROOT}/show/a.md`, "FULL-A"],
                 [`${ROOT}/hdr/b.md`, "---\ntitle: B\n---\nbody"],
             ]),
         );
 
+        // di 测试改道（对象装配方案「测试」节）：materializeBlockFromView 的 vfs 参数改生产内部
+        // 经 repos 行按类取仓储——spy 假件经假 repos 行登记进登记表。
+        registerInternalRow("repos", {
+            get: (ctor: unknown) => (ctor === SqliteVfsEntryRepository ? spyRepo : undefined),
+            execute: (fn: (tx: unknown) => unknown) => fn({ get: (c: unknown) => (c === SqliteVfsEntryRepository ? spyRepo : undefined) }),
+            executeForResult: (fn: (tx: unknown) => unknown) => fn({ get: (c: unknown) => (c === SqliteVfsEntryRepository ? spyRepo : undefined) }),
+        } as never);
         const block = unwrap(await WorkplaceMaterializeEngine.materializeBlockFromView(
             view,
-            vfs,
             ctx.mtimeByPath,
         ));
 
-        assert.equal(vfs.findByPathCalls.length, 2);
-        assert.ok(vfs.findByPathCalls.includes(`${ROOT}/show/a.md`));
-        assert.ok(vfs.findByPathCalls.includes(`${ROOT}/hdr/b.md`));
+        assert.equal(spyRepo.findByPathCalls.length, 2);
+        assert.ok(spyRepo.findByPathCalls.includes(`${ROOT}/show/a.md`));
+        assert.ok(spyRepo.findByPathCalls.includes(`${ROOT}/hdr/b.md`));
         assert.match(block, /FULL-A/);
         assert.match(block, /title: B/);
         assert.match(block, /d\.md/);

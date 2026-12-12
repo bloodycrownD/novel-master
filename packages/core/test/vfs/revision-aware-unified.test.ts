@@ -2,15 +2,16 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import {  memoryContentStore  } from "../helpers/memory-content-store.js";
-import {  VfsManager  } from "@/internal/domain/manager/vfs/vfs.manager.js";
-import {  RevisionAwareVfsService  } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
-import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  SqliteVfsRevisionRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import type { VfsContentStore } from "@/internal/domain/repo/vfs/port/vfs-content-store.port.js";
+import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
+import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
+import type { VfsContentStore } from "../../src/internal/domain/repo/vfs/port/vfs-content-store.port.js";
 import { TdbcOpen } from "@novel-master/core/driver/tdbc";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
-import {  CheckpointPayload  } from "@/internal/domain/component/message-checkpoint/checkpoint-payload.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
+import {  CheckpointPayload  } from "../../src/internal/domain/component/message-checkpoint/checkpoint-payload.js";
 import {
     VFS_CONTENT_BLOB_SCHEMA_STATEMENTS,
     VFS_REVISION_SCHEMA_STATEMENTS,
@@ -37,6 +38,8 @@ async function openVfs(options: { readonly source?: "agent" | "user" } = {}): Pr
     const store = memoryContentStore();
     const entryRepo = new SqliteVfsEntryRepository(conn, store);
     const revisionRepo = new SqliteVfsRevisionRepository(conn, store);
+    // di 测试改道：vfs.write 收尾的 Maintenance.schedule 经 CoreInternal 取件——装一代把 conn 绑进登记表。
+    freshCore(conn);
     const vfs = new RevisionAwareVfsService(conn, new VfsManager(entryRepo), { source: options.source, contentStore: store });
     return { conn, vfs, entryRepo, revisionRepo, store };
 }

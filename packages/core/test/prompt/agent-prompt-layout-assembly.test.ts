@@ -5,10 +5,16 @@ import {  Result  } from "../../src/api/common/errors/either.js";
 import { TextBlocks, type ChatMessageData } from "@novel-master/core/model/chat";
 
 import { type AgentPromptLayout } from "@novel-master/core/model/prompt"
-import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
-import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text.js";
+import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
+import { MessageBodyText } from "../../src/internal/domain/component/chat/message-body-text.js";
 
 import type { WorkplaceService } from "@novel-master/core/service/workplace";
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+
+// di 测试改道（对象装配方案「测试」节）：PromptBuilder 补成类登记内部行，静态调用改取行后调实例方法。
+freshCore({} as TdbcConnection);
+const promptBuilder: PromptBuilder = getInternalRow("promptBuilder");
 
 const fixedNow = new Date(2026, 4, 24, 9, 0, 0);
 
@@ -55,7 +61,7 @@ describe("buildPromptLlmInputFromLayout assembly order", () => {
 
     it("顺序：system 字段 + worktree 对 + persist 文本 + chat + dynamic", async () => {
         const workplace = mockWorktree("/\n└── readme.md 全部加载");
-        const input = unwrap(await PromptBuilder.llmInput(
+        const input = unwrap(await promptBuilder.llmInput(
             layout,
             {
                 workplaceDisplay: "WT-BODY",
@@ -76,7 +82,7 @@ describe("buildPromptLlmInputFromLayout assembly order", () => {
     });
 
     it("dynamic 块在 step≥1 跳过（once 语义）", async () => {
-        const input = unwrap(await PromptBuilder.llmInput(
+        const input = unwrap(await promptBuilder.llmInput(
             layout,
             { workplaceDisplay: "WT", messages: [], workplace: mockWorktree("/") },
             { agentStepIndex: 1 }
@@ -96,7 +102,7 @@ describe("buildPromptLlmInputFromLayout assembly order", () => {
         const vfs = {
             list,
         } as unknown as import("@novel-master/core/model/vfs").VfsService;
-        const input = unwrap(await PromptBuilder.llmInput(
+        const input = unwrap(await promptBuilder.llmInput(
             {
                 dynamicEnabled: true,
                 persist: [],
@@ -114,7 +120,7 @@ describe("buildPromptLlmInputFromLayout assembly order", () => {
 
 describe("formatPromptLlmInputForCliFromLayout", () => {
     it("system 段在首行", async () => {
-        const out = unwrap(await PromptBuilder.cliText(
+        const out = unwrap(await promptBuilder.cliText(
             { system: "ctx", persist: [], dynamic: [] },
             { workplaceDisplay: "", messages: [] }
         ));

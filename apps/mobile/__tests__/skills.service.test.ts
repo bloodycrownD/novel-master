@@ -50,7 +50,11 @@ describe('skills.service', () => {
 
     it('exportZip：按传入绝对路径发出，saved / cancelled 原样返回', async () => {
         mockExportBytes.mockResolvedValueOnce(Result.ok('saved')).mockResolvedValueOnce(Result.ok('cancelled'));
-        const service = new SkillsService({skills: jest.fn(), vfs: jest.fn(), vfsIoRepo: {exportBytes: mockExportBytes}} as unknown as SkillsServiceDeps);
+        fakeServices('coreSkills', jest.fn());
+        fakeServices('vfs', jest.fn());
+        fakeServices('vfsIoRepo', {exportBytes: mockExportBytes});
+        fakeServices('projects', {list: jest.fn()});
+        const service = new SkillsService();
 
         expect((await service.exportZip('/meta/skills/a')).value).toBe('saved');
         // W4 vfsIoRepo 真化收拢：exportBytes 的 io 形参退役，
@@ -64,7 +68,11 @@ describe('skills.service', () => {
         // 2026-12-06 拍板「导出 ZIP 不套一层目录」的锁：技能导出绝不带 paths（多选导出
         // 才带），exportBytes 据此走 io.export 单目录入口，zip 条目相对技能目录（平铺）。
         mockExportBytes.mockResolvedValue(Result.ok('saved'));
-        const service = new SkillsService({skills: jest.fn(), vfs: jest.fn(), vfsIoRepo: {exportBytes: mockExportBytes}} as unknown as SkillsServiceDeps);
+        fakeServices('coreSkills', jest.fn());
+        fakeServices('vfs', jest.fn());
+        fakeServices('vfsIoRepo', {exportBytes: mockExportBytes});
+        fakeServices('projects', {list: jest.fn()});
+        const service = new SkillsService();
 
         await service.exportZip('/meta/skills/a', {fileName: 'a.zip'});
 
@@ -75,7 +83,11 @@ describe('skills.service', () => {
     it('exportZip：失败沿 Result.err 原样返回', async () => {
         const failure = new Error('boom');
         mockExportBytes.mockResolvedValue(Result.err(failure));
-        const service = new SkillsService({skills: jest.fn(), vfs: jest.fn(), vfsIoRepo: {exportBytes: mockExportBytes}} as unknown as SkillsServiceDeps);
+        fakeServices('coreSkills', jest.fn());
+        fakeServices('vfs', jest.fn());
+        fakeServices('vfsIoRepo', {exportBytes: mockExportBytes});
+        fakeServices('projects', {list: jest.fn()});
+        const service = new SkillsService();
 
         const exported = await service.exportZip('/meta/skills/a');
 

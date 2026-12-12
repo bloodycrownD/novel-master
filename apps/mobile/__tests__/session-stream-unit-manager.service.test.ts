@@ -18,12 +18,18 @@ import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import {EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED} from '@novel-master/core/model/events';
 import {SimpleEventBus} from '@novel-master/core/common';
 import type {MessageAttachment} from '@novel-master/core/model/chat';
-import {agentActivity} from '@/lib/manager/agent-activity';
+import {CoreServices} from '@novel-master/core/registry';
 import {SessionStreamUnit} from '@/lib/service/chat/impl/session-stream-unit';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import {Platform} from 'react-native';
 import notifee, {onForegroundEventUnsubscribe} from '@notifee/react-native';
-import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
+import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
+import {fakeServices} from '../test-utils/fake-services';
+
+// 树内实现已切登记表取件：Services.get 接 fake-services 槽（spec §10.1），harness 逐用例重灌。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
 
 /** 与实现同值的默认宽限销毁时长（单元模块私有的 30s 默认值）。 */
 const DEFAULT_SETTLED_GRACE_PERIOD_MS = 30_000;
@@ -72,10 +78,15 @@ function createHarness(options?: {readonly skipHydrate?: boolean}) {
     const runAgentTurn = jest.fn(
         async (_runtime: unknown, _scope: unknown, _content: string) => undefined,
     );
+    // 服务依赖拆槽（对象装配拍板②）：yieldQuantum 是数据参数留构造；notifications 给真
+    // 实例（状态住模块 holder，进程级语义与旧行为一致）。
+    fakeServices('eventBus', eventBus);
+    fakeServices('runRepo', runRepo);
+    fakeServices('sessions', sessions);
+    fakeServices('projects', projects);
+    fakeServices('agentRunManager', {run: runAgentTurn as never});
+    fakeServices('notifications', new AgentFinishedNotification());
     const manager = new SessionStreamUnitManager({
-                eventBus, runRepo, sessions, projects,
-        notifications: AgentFinishedNotification,
-        runAgentTurn: runAgentTurn as never,
         // Step 2 水合分片的让步点注入同步 mock（fake timers 下无需真实定时器）
         yieldQuantum: async () => undefined,
     });
@@ -126,14 +137,14 @@ function publishFailed(
 
 describe('SessionStreamUnitManager', () => {
     beforeEach(() => {
-        agentActivity.setActive(false);
+        CoreServices.get('agentActivity').setActive(false);
         jest.clearAllMocks();
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
     });
 
     afterEach(() => {
-        agentActivity.setActive(false);
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        CoreServices.get('agentActivity').setActive(false);
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
         // 未在用例内 dispose 的 manager 统一收口：清校准轮询 interval 与
         // 复询定时器，防 jest 环境拆除后异步路径再触碰 RN 模块。
         for (const manager of liveManagers.splice(0)) {
@@ -295,24 +306,25 @@ describe('SessionStreamUnitManager', () => {
             settle: jest.fn(async () => undefined),
             listByStatuses: jest.fn(async () => []),
         };
-        const manager = new SessionStreamUnitManager({
-                        eventBus,
-            runRepo,
-            sessions: {
+        // 服务依赖拆槽（本用例自有 sessions/projects 桩），数据参数留构造。
+        fakeServices('eventBus', eventBus);
+        fakeServices('runRepo', runRepo);
+        fakeServices('sessions', {
             // 错误通道迁移二期后走 Result（服务侧 `!ok` 即 throw）。
             get: jest.fn(async (id: string) => ({
-            ok: true as const,
-            value: {id, title: `会话-${id}`},
+                ok: true as const,
+                value: {id, title: `会话-${id}`},
             })),
-            },
-            projects: {
+        });
+        fakeServices('projects', {
             get: jest.fn(async (id: string) => ({
-            ok: true as const,
-            value: {id, name: `项目-${id}`},
+                ok: true as const,
+                value: {id, name: `项目-${id}`},
             })),
-            },
-            notifications: AgentFinishedNotification,
-            runAgentTurn: runAgentTurn as never,
+        });
+        fakeServices('agentRunManager', {run: runAgentTurn as never});
+        fakeServices('notifications', new AgentFinishedNotification());
+        const manager = new SessionStreamUnitManager({
             runStateService: store,
             yieldQuantum: async () => undefined,
         });
@@ -374,7 +386,7 @@ describe('SessionStreamUnitManager', () => {
             ok: true,
         });
         publishStarted(h.eventBus, 'b', 'r2');
-        expect(agentActivity.isActive()).toBe(true);
+        expect(CoreServices.get('agentActivity').isActive()).toBe(true);
 
         // A 结束不影响 B
         publishFinished(h.eventBus, 'a', 'r1');
@@ -384,11 +396,11 @@ describe('SessionStreamUnitManager', () => {
         expect(h.manager.hasActiveRun('b')).toBe(true);
         expect(h.manager.snapshot('a')?.status).toBe('finished');
         expect(h.manager.snapshot('b')?.status).toBe('running');
-        expect(agentActivity.isActive()).toBe(true);
+        expect(CoreServices.get('agentActivity').isActive()).toBe(true);
 
         publishFinished(h.eventBus, 'b', 'r2');
         expect(settledB).toHaveBeenCalledWith('finished');
-        expect(agentActivity.isActive()).toBe(false);
+        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
     });
 
     it('T-P2: 核心在途判据（canAcceptRun）为假时 startRun 被拒并返回明确错误', () => {
@@ -401,7 +413,7 @@ describe('SessionStreamUnitManager', () => {
             expect(result.error.length).toBeGreaterThan(0);
         }
         expect(h.runAgentTurn).not.toHaveBeenCalled();
-        expect(agentActivity.isActive()).toBe(false);
+        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
     });
 
     it('T-P2: 单元处 starting（RUN_STARTED 未达、registry 未注册）时二次 startRun 同样被拒', () => {
@@ -420,7 +432,7 @@ describe('SessionStreamUnitManager', () => {
             expect(second.error.length).toBeGreaterThan(0);
         }
         expect(h.runAgentTurn).toHaveBeenCalledTimes(1);
-        expect(agentActivity.isActive()).toBe(true); // 单个受理计数
+        expect(CoreServices.get('agentActivity').isActive()).toBe(true); // 单个受理计数
     });
 
     it('T-P3: 切走会话后（无 UI 面板消费）FINISHED 仍正确 decrement，全局不卡死', () => {
@@ -430,11 +442,11 @@ describe('SessionStreamUnitManager', () => {
         );
         expect(h.manager.startRun('a', 'p', 'hi').ok).toBe(true);
         publishStarted(h.eventBus, 'a', 'r1');
-        expect(agentActivity.isActive()).toBe(true);
+        expect(CoreServices.get('agentActivity').isActive()).toBe(true);
 
         // 无任何 UI 面板订阅过滤——manager 全量事件直接收尾
         publishFinished(h.eventBus, 'a', 'r1');
-        expect(agentActivity.isActive()).toBe(false);
+        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
         expect(h.manager.hasActiveRun('a')).toBe(false);
         // 终态投影在宽限期内保留（新架构语义：服务「上次生成」过渡展示）
         expect(h.manager.snapshot('a')?.status).toBe('finished');
@@ -449,12 +461,12 @@ describe('SessionStreamUnitManager', () => {
         h.manager.startRun('a', 'p', 'hi', {onSettled: settled});
 
         publishStarted(h.eventBus, 'a', 'r1');
-        expect(agentActivity.isActive()).toBe(true); // increment 只在受理路径
+        expect(CoreServices.get('agentActivity').isActive()).toBe(true); // increment 只在受理路径
 
         publishFailed(h.eventBus, 'a', 'r1');
         expect(settled).toHaveBeenCalledWith('failed');
         expect(h.manager.snapshot('a')?.status).toBe('failed');
-        expect(agentActivity.isActive()).toBe(false);
+        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
     });
 
     it('T-P9: startRun 后未收到 RUN_STARTED 即抛错 → finally 清单元并 decrement，refcount 回落', async () => {
@@ -462,10 +474,10 @@ describe('SessionStreamUnitManager', () => {
         h.runAgentTurn.mockRejectedValue(new Error('early boom'));
 
         expect(h.manager.startRun('a', 'p', 'hi').ok).toBe(true);
-        expect(agentActivity.isActive()).toBe(true); // 受理路径已同步 increment
+        expect(CoreServices.get('agentActivity').isActive()).toBe(true); // 受理路径已同步 increment
 
         await flushAsync();
-        expect(agentActivity.isActive()).toBe(false); // finally 兜底回落
+        expect(CoreServices.get('agentActivity').isActive()).toBe(false); // finally 兜底回落
         expect(h.manager.hasActiveRun('a')).toBe(false);
         expect(h.manager.snapshot('a')).toBe(null); // 非正常终态：直接销毁出表
 
@@ -482,11 +494,11 @@ describe('SessionStreamUnitManager', () => {
         h.manager.startRun('a', 'p', 'hi');
         publishStarted(h.eventBus, 'a', 'r1');
         publishFinished(h.eventBus, 'a', 'r1'); // 事件路径已 decrement + settle
-        expect(agentActivity.isActive()).toBe(false);
+        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
         expect(h.manager.snapshot('a')?.status).toBe('finished');
 
         await flushAsync();
-        expect(agentActivity.isActive()).toBe(false); // finally 未把计数减成负
+        expect(CoreServices.get('agentActivity').isActive()).toBe(false); // finally 未把计数减成负
         expect(h.manager.snapshot('a')?.status).toBe('finished'); // 宽限单元未被 finally 提前销毁
     });
 
@@ -503,7 +515,7 @@ describe('SessionStreamUnitManager', () => {
 
         expect(onError).toHaveBeenCalledTimes(1);
         expect(onError).toHaveBeenCalledWith('model error');
-        expect(agentActivity.isActive()).toBe(false);
+        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
     });
 
     it('MF-1: 无单元的 FAILED 事件不弹 toast（subagent 子 run / 旧连接残留不误报）', () => {
@@ -531,7 +543,7 @@ describe('SessionStreamUnitManager', () => {
 
         publishFinished(h.eventBus, 'a', 'r1'); // 真正的终态仍正常收尾
         expect(h.manager.snapshot('a')?.status).toBe('finished');
-        expect(agentActivity.isActive()).toBe(false);
+        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
     });
 
     it('r3-run-1: 前奏 FAILED(空串) 事件收口后 throw 路径不双弹 toast', async () => {
@@ -552,7 +564,7 @@ describe('SessionStreamUnitManager', () => {
             error: '前奏炸了',
         });
         expect(onError).toHaveBeenCalledTimes(1);
-        expect(agentActivity.isActive()).toBe(false);
+        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
 
         await flushAsync(); // throw 路径随后到达
         // 前奏 FAILED(空串) 已弹过一次，throw 路径不得再弹
@@ -577,13 +589,13 @@ describe('SessionStreamUnitManager', () => {
             vfsMutated: false,
         });
         expect(h.manager.snapshot('a')?.status).toBe('finished');
-        expect(agentActivity.isActive()).toBe(false);
+        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
 
         await flushAsync();
         // 事件路径已收口，.then 的兜底 finishRun 必须是 no-op：宽限单元不被销毁、
         // 终态投影不被二次改写、refcount 不被减成负。
         expect(h.manager.snapshot('a')?.status).toBe('finished');
-        expect(agentActivity.isActive()).toBe(false);
+        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
     });
 
     it('r3-run-1 步骤 6: 事件+.then 双失时 .finally 仍 invokeOnSettled(failed)', async () => {
@@ -609,7 +621,7 @@ describe('SessionStreamUnitManager', () => {
         await flushAsync();
         // .finally 必须补一个终态出口，否则草稿 / token chip 永久悬着。
         expect(onSettled).toHaveBeenCalledWith('failed');
-        expect(agentActivity.isActive()).toBe(false);
+        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
         expect(h.manager.hasActiveRun('a')).toBe(false);
     });
 
@@ -667,7 +679,7 @@ describe('SessionStreamUnitManager', () => {
         );
         publishFinished(h.eventBus, 'a', 'r1');
         expect(settled).toHaveBeenCalledWith('finished');
-        expect(agentActivity.isActive()).toBe(false);
+        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
         expect(h.manager.snapshot('a')?.status).toBe('finished');
     });
 
@@ -729,16 +741,16 @@ describe('SessionStreamUnitManager', () => {
         h.manager.startRun('c', 'p', '3');
         publishStarted(h.eventBus, 'c', 'r3');
         publishFinished(h.eventBus, 'c', 'r3');
-        expect(agentActivity.isActive()).toBe(true);
+        expect(CoreServices.get('agentActivity').isActive()).toBe(true);
 
         h.manager.dispose();
-        expect(agentActivity.isActive()).toBe(false);
+        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
         expect(h.manager.unitCount()).toBe(0);
         expect(h.manager.hasActiveRun('a')).toBe(false);
 
         // 旧总线上的后续终态事件不再触发旧 manager 的 decrement（防负）
         publishFinished(h.eventBus, 'a', 'r1');
-        expect(agentActivity.isActive()).toBe(false);
+        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
 
         // dispose 后拒绝新 run
         const rejected = h.manager.startRun('d', 'p', '4');
@@ -746,7 +758,7 @@ describe('SessionStreamUnitManager', () => {
         expect(h2.manager.startRun('d', 'p', '4').ok).toBe(true);
         publishStarted(h2.eventBus, 'd', 'r9');
         publishFinished(h2.eventBus, 'd', 'r9');
-        expect(agentActivity.isActive()).toBe(false);
+        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
     });
 
     it('MF-5: 构造→dispose→再构造→再 dispose：onForegroundEvent 注册与退订对齐，不随重建累积', () => {
@@ -958,7 +970,7 @@ describe('SessionStreamUnitManager', () => {
             // 受理第一段（无标签 start）常驻下 no-op——窗口内零新增刷新
             // （原「通知出现先于标签查询完成」锚随常驻化失效，改锚为不阻塞
             // + 查回后立即刷新）
-            expect(agentActivity.isActive()).toBe(true);
+            expect(CoreServices.get('agentActivity').isActive()).toBe(true);
             expect(h.manager.snapshot('a')).toEqual(
                 expect.objectContaining({status: 'starting', runId: null}),
             );
@@ -1039,7 +1051,7 @@ describe('SessionStreamUnitManager', () => {
 
             notifee.stopForegroundService.mockClear();
             notifee.displayNotification.mockClear();
-            AgentFinishedNotification.resetKeepAliveStateForTests();
+            new AgentFinishedNotification().resetKeepAliveStateForTests();
             expect(() => h2.manager.dispose()).not.toThrow();
             await flushAsync();
             expect(notifee.stopForegroundService).not.toHaveBeenCalled();

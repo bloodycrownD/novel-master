@@ -17,11 +17,8 @@
  *
  * 真机 RN 环境难入 Jest，照 db-backup.service.test.ts 的全模块 mock 版式。
  */
-import {DefaultStorageService} from '@/lib/service/storage/impl/storage.service';
-import {MaintenanceRepository} from '@/lib/repository/maintenance/impl/maintenance.repository';
-
-// 经存储服务取维护成员（维护实现住在存储服务里，这是它唯一的装配入口）。
-const createDbMaintenanceService = (deps: {conn: unknown; maintenanceRepo: unknown; fileIoRepo: unknown; dbBackup: unknown}) => new DefaultStorageService(deps as never).maintenance;
+import {CoreServices} from '@novel-master/core/registry';
+import {Services} from '@/lib/service/registry';
 
 const mockGetPath = jest.fn();
 const mockStat = jest.fn();
@@ -30,14 +27,7 @@ const mockRunMaintenance = jest.fn();
 
 const liveConn = {tag: 'live'};
 
-jest.mock('@novel-master/core/service/maintenance', () => ({
-    MaintenanceService: {
-        storageStats: (...args: unknown[]) => mockGetStorageStats(...args),
-        runMaintenance: (...args: unknown[]) => mockRunMaintenance(...args),
-    },
-}));
-
-jest.mock('@/lib/service/storage/impl/db-backup.service', () => ({BACKUP_RUN_ID: 'local'}));
+jest.mock('@/lib/manager/db-backup.manager', () => ({BACKUP_RUN_ID: 'local'}));
 
 jest.mock('@/lib/infra/db/db-file-path', () => ({
     MobileDatabaseFilePath: {resolve: (...args: unknown[]) => mockGetPath(...args)},
@@ -66,11 +56,18 @@ const MAINTENANCE_OUTCOME = {kind: 'completed' as const, value: MAINTENANCE_RESU
 
 describe('db-maintenance.service', () => {
     // 取消登记表已收进核心（R14：两端不再持有 registry）；维护仓储走真转调类
-    // （core MaintenanceService 已被本套件 mock，断言面不变）。
-    // 库文件体积采样走字面量假 fileIoRepo（存储服务经 deps 现取，不再过 Repositories）。
+    //（core MaintenanceService 行登记假件——对象装配改道后 MaintenanceRepository 经
+    // CoreServices.get('maintenance') 现取，条目优先命中本套件假件，断言面不变）。
+    // 对象装配改道（原 new DefaultStorageService(deps).maintenance 直构）：conn /
+    // fileIoRepo 登记进手机端登记表后取 storage 行。库文件体积采样走字面量假 fileIoRepo。
     const fileIoRepo = {blobFs: () => ({stat: (...args: unknown[]) => mockStat(...args)})};
-    const deps = {conn: liveConn, maintenanceRepo: new MaintenanceRepository({fileIoRepo: fileIoRepo as never}), fileIoRepo: fileIoRepo, dbBackup: {}} as never;
-    const maintenance = createDbMaintenanceService(deps);
+    Services.register('conn', liveConn as never);
+    Services.register('fileIoRepo', fileIoRepo as never);
+    CoreServices.register('maintenance', {
+        storageStats: (...args: unknown[]) => mockGetStorageStats(...args),
+        runMaintenance: (...args: unknown[]) => mockRunMaintenance(...args),
+    } as never);
+    const maintenance = Services.get('storage').maintenance;
 
     beforeEach(() => {
         mockGetPath.mockReset().mockResolvedValue('/db/novel_master_vfs');

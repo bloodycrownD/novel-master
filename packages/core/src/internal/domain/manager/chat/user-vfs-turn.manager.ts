@@ -18,9 +18,6 @@ import { MutatingPathHeads, MutatingPathRestoreCompositeError } from "@/internal
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
-import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
-import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
@@ -30,16 +27,13 @@ import { userVfsUnifiedToolTurnFlag } from "@/internal/infra/config/user-vfs-uni
 
 /** 用户 VFS turn 管理器（编排 execute（写盘 + 失败回滚 restore）+ 会话通道补偿）。 */
 export class UserVfsTurnManager {
-    private get conn() { return CoreInternal.get("conn"); }
-
-    /** 会话仓储按根连接现造。 */
-    private get sessions() { return new SqliteSessionRepository(this.conn); }
+    private get repos() { return CoreInternal.get("repos"); }
 
     /** 会话级 KKV（resetSessionCache 清场用）。 */
     private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
 
     /** 合成 tool 执行器（内建工具注册表一代一套的装配收进本类，取用时现建）。 */
-    private get toolRunner(): ToolRunner<BuiltinToolContext> {
+    private createToolRunner(): ToolRunner<BuiltinToolContext> {
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
         return new ToolRunner(registry);
@@ -55,11 +49,11 @@ export class UserVfsTurnManager {
 
     /** 工具上下文装配点（原装配面 resolveToolCtx 闭包收进私有方法：核心内部链按 create-workplace-service 同一装配式内部直构管理器）。 */
     private resolveToolCtx(sessionId: string, projectId: string): BuiltinToolContext {
-        const conn = this.conn;
         const sessionKkv = this.sessionKkv;
         return {
-            // 统一路径模型：单树服务 + 全部绝对路径
-            vfs: new RevisionAwareVfsService(conn, new VfsManager(new SqliteVfsEntryRepository(conn))),
+            // 统一路径模型：单树服务 + 全部绝对路径（经 vfs 行现造，红线「管理器不碰
+            // 连接」——连接在行体内消化，行缓存的是造实例的函数，每次调用现造）。
+            vfs: CoreInternal.get("vfs")(),
             projectId,
             sessionId,
             sessionKkv,
@@ -82,7 +76,7 @@ export class UserVfsTurnManager {
             return { ok: false, error: new AppError("CHAT_INVALID_ARGUMENT", { detail: "userVfsTurn.op.actionXml must not be empty" }) };
         }
 
-        const session = await this.sessions.findById(sessionId);
+        const session = await this.repos.get(SqliteSessionRepository).findById(sessionId);
         if (session == null) {
             return { ok: false, error: new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }) };
         }
@@ -99,7 +93,7 @@ export class UserVfsTurnManager {
         }
         const headSnapshots = captured.value;
 
-        const outcomes = await this.toolRunner.runParallel(calls, toolCtx);
+        const outcomes = await this.createToolRunner().runParallel(calls, toolCtx);
 
         const failed = outcomes.find((o) => !o.ok);
         if (failed != null) {
@@ -128,7 +122,7 @@ export class UserVfsTurnManager {
             }
             // 补偿链提交后安排清理（§3.5 安排点①）：restore/hardDelete 挤出的无引用
             // 版本交 version-cleanup 现算回收，blob 残留交 blob-gc 兜底。
-            Maintenance.schedule(this.conn, "version-cleanup", "blob-gc");
+            Maintenance.schedule("version-cleanup", "blob-gc");
             if (restoreErrors.length > 0) {
                 return {
                     ok: false,
@@ -177,7 +171,7 @@ export class UserVfsTurnManager {
     async deleteEntryWithRulesCleanup(params: { sessionId: string; path: string; recursive?: boolean }): Promise<Result<void, unknown>> {
         const deleted = await this.delete(params.sessionId, params.path, params.recursive ?? true);
         if (!deleted.ok) return Result.err(deleted.error);
-        const session = await this.sessions.findById(params.sessionId);
+        const session = await this.repos.get(SqliteSessionRepository).findById(params.sessionId);
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${params.sessionId}`, kind: "session", id: params.sessionId }));
         }

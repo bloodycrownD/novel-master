@@ -15,13 +15,9 @@
  */
 
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
-import { AgentProjectResolver } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
-import type { AgentRunDeps } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { WorkplaceDisplayAssembler } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
-import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
-import { SkillsManager } from "@/internal/domain/manager/skills/skills.manager.js";
 import { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
@@ -46,15 +42,6 @@ export type SessionPromptInputResult = Promise<Result<SessionPromptInputBundle |
 
 /** 会话提示词输入组装管理器（编排体；分段弃权判据 shouldBail 逐段挂拦）。 */
 export class SessionPromptInputManager {
-    /** 项目域 Agent 解析依赖（AgentProjectResolver.resolve 的入参形状），按行现取。 */
-    private get agentRun(): AgentRunDeps {
-        return {
-            state: CoreInternal.get("state"),
-            agentRegistry: CoreInternal.get("agentRegistry"),
-            sessions: { getSessionAgentConfig: (id) => CoreInternal.get("sessions").getSessionAgentConfig(id) },
-        };
-    }
-
     /** 可见消息读口（SQL 层滤 hidden；分片判停经 hooks）。 */
     private get messages() { return CoreInternal.get("messages"); }
 
@@ -64,15 +51,13 @@ export class SessionPromptInputManager {
     /** 单树 VFS 读口（vfs 行：行体造的函数，每次现造）。 */
     private get vfs(): () => VfsService { return CoreInternal.get("vfs"); }
 
-    /** 按根路径现建 workplace（组装链依赖完整端口面，内部直构管理器：门面没有 listDirRules；conn / 仓储 / smart 规则两 provider 在管理器类内取值属性取）。 */
-    private get workplaceAt(): (root: string) => WorkplaceService {
-        return (root: string) => new WorkplaceManager(root);
+    /** 按根路径现建 workplace（组装链依赖完整端口面，按 root 数据参数现造内部直构管理器：门面没有 listDirRules；conn / 仓储 / smart 规则两 provider 在管理器类内取值属性取）。 */
+    private workplaceAt(root: string): WorkplaceService {
+        return new WorkplaceManager(root);
     }
 
-    /** 技能读窄切片（skillAttach hydrate 用；SkillsManager 依赖在类内取值属性取，现造即可）。 */
-    private get skills(): () => HydratorSkillServiceSlice {
-        return () => new SkillsManager();
-    }
+    /** 技能读窄切片（skillAttach hydrate 用；skills 行，SkillService 结构满足本切片）。 */
+    private get skills(): HydratorSkillServiceSlice { return CoreInternal.get("skills"); }
 
     /**
    * 组装当前 Agent + 会话的 LLM 输入。已知失败沿 `Result.err`；分段弃权
@@ -90,7 +75,7 @@ export class SessionPromptInputManager {
         if (definition != null) {
             resolved = definition;
         } else {
-            const resolvedAgent = await AgentProjectResolver.resolve(this.agentRun, scope.projectId, scope.sessionId);
+            const resolvedAgent = await CoreInternal.get("agentProjectResolver").resolve(scope.projectId, scope.sessionId);
             if (!resolvedAgent.ok) return Result.err(resolvedAgent.error);
             resolved = resolvedAgent.value.definition;
         }
@@ -140,7 +125,7 @@ export class SessionPromptInputManager {
             now: new Date(),
             workplace: wt,
             // skillAttach hydrate（`$技能` 首次引用附全文），与 agent-runner 同源。
-            skills: this.skills(),
+            skills: this.skills,
             projectId: scope.projectId,
         };
         const prepared = await CoreInternal.get("promptAssembler").prepare(visibleMessages, prepareRuntime);
@@ -157,7 +142,7 @@ export class SessionPromptInputManager {
             workplaceFingerprint: fingerprint,
         };
         // 预览与 token 计数默认 agentStepIndex 为 0，含 once dynamic 块。
-        const built = await PromptBuilder.llmInput(resolved.prompts, ctx);
+        const built = await CoreInternal.get("promptBuilder").llmInput(resolved.prompts, ctx);
         if (!built.ok) return Result.err(built.error);
         return Result.ok({ definition: resolved, layout: resolved.prompts, ctx, input: built.value });
     }

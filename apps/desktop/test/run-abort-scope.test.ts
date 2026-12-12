@@ -19,7 +19,6 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { AppError, type Interrupt } from "@novel-master/core/common";
-import { MaintenanceService } from "@novel-master/core/service/maintenance";
 import { CloudSyncService } from "../src/main/services/cloud-sync.service.js";
 import { DbBackupService } from "../src/main/services/db-backup.service.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
@@ -82,16 +81,17 @@ describe("六类长任务的入口检查点（T-S15）", () => {
     });
 
     it("db-maintenance：已 abort 时不进入 VACUUM 链路", async () => {
-        assert.deepEqual(await MaintenanceService.runMaintenance(rt.conn, { cancel: { signal: preAbortedSignal() } }), CANCELLED);
+        // 对象装配改道：runMaintenance 的连接依赖参数改类内取值属性（对象装配拍板②），调用只传数据参数，服务经 runtime 的 maintenance 行字段取。
+        assert.deepEqual(await rt.maintenance.runMaintenance({ cancel: { signal: preAbortedSignal() } }), CANCELLED);
     });
 
     it("db-maintenance：正常路径结束后释放 registry 登记", async () => {
         // 登记表核心自持（R11 后 desktop 不再持有 abortRegistry），释放语义改经
         // 独占 claim 观测：首跑（覆盖式登记）正常完成 ⇒ finally 反注册 ⇒ 同 key
         // 的 exclusive claim 第二跑能拿到（若未释放，tryRegister 撞键返回 conflict）。
-        const first = await MaintenanceService.runMaintenance(rt.conn, { runId: "m1", cancel: {} });
+        const first = await rt.maintenance.runMaintenance({ runId: "m1", cancel: {} });
         assert.equal(first.kind, "completed");
-        const second = await MaintenanceService.runMaintenance(rt.conn, { runId: "m1", cancel: { exclusive: true, conflictError: new AppError("CLI_INVALID_ARGUMENT", { detail: "上轮登记未释放" }) } });
+        const second = await rt.maintenance.runMaintenance({ runId: "m1", cancel: { exclusive: true, conflictError: new AppError("CLI_INVALID_ARGUMENT", { detail: "上轮登记未释放" }) } });
         assert.equal(second.kind, "completed", "首跑完成后独占 claim 不得撞键（登记必须已反注册）");
     });
 

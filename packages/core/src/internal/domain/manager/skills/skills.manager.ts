@@ -114,9 +114,11 @@ export class SkillsManager {
     /** 事务入口（红线「管理器不碰连接」）：开事务经 execute / executeForResult，事务外取仓储经 get；单树 VFS 经 vfs 函数行现造（两域由绝对根 `/meta/skills` 与 `/projects/{pid}/meta/skills` 编码）。 */
     private get repos() { return CoreInternal.get("repos"); }
 
-    private get vfs() { return CoreInternal.get("vfs")(); }
+    /** 单树 VFS（vfs 行缓存的是造实例的函数，本类取函数、调用点现造——行语义同 workplaceAt/vfsIo）。 */
+    private get vfs() { return CoreInternal.get("vfs"); }
 
-    private get register(): SkillRegisterRepository {
+    /** 技能注册表仓储（经 repos 行按类取，事务外取件；同 SmartSortRuleManager.rules 先例收私有方法）。 */
+    private register(): SkillRegisterRepository {
         return this.repos.get(SqliteSkillRegisterRepository);
     }
 
@@ -135,7 +137,7 @@ export class SkillsManager {
         const domain: SkillDomain = scope === "global" ? "global" : "project";
         const root = this.skillRootOf(domain, scope === "global" ? undefined : scope.projectId);
         if (!root.ok) return { kind: "failed", error: root.error };
-        const vfs = this.vfs;
+        const vfs = this.vfs();
         const listed = await vfs.list(root.value, { recursive: true });
         let entries: VfsListEntry[];
         if (listed.ok) {
@@ -226,7 +228,7 @@ export class SkillsManager {
         //（按全启用显示，不上抛——listSkills 的既有契约是已知失败走 Outcome、方法主体不抛）。
         let disabledNames: ReadonlySet<string>;
         try {
-            disabledNames = new Set(await this.register.listDisabledNames(skillScopeKey(scope)));
+            disabledNames = new Set(await this.register().listDisabledNames(skillScopeKey(scope)));
         } catch (error) {
             log.warn("注册表关闭名单读取失败（按无行=启用显示）", { scopeKey: skillScopeKey(scope), error });
             disabledNames = new Set<string>();
@@ -236,7 +238,7 @@ export class SkillsManager {
 
     async effectiveSkills(projectId: string): Promise<Result<EffectiveSkill[], AppError>> {
         // 四路并发；两份关闭名单不并集，判定按条目范围分走（EffectiveSkills.compute）。
-        const [global, project, globalDisabled, projectDisabled] = await Promise.all([this.listSkills("global"), this.listSkills({ projectId }), this.register.listDisabledNames("global"), this.register.listDisabledNames(skillScopeKey({ projectId }))]);
+        const [global, project, globalDisabled, projectDisabled] = await Promise.all([this.listSkills("global"), this.listSkills({ projectId }), this.register().listDisabledNames("global"), this.register().listDisabledNames(skillScopeKey({ projectId }))]);
         if (global.kind === "failed") return Result.err(global.error);
         if (project.kind === "failed") return Result.err(project.error);
         // 本方法不注入 hooks，listSkills 不会产生中断；命中说明调用链被改动（不变量破坏）。
@@ -269,7 +271,7 @@ export class SkillsManager {
         for (const candidate of candidates) {
             const rootRes = this.skillRootOf(candidate, projectId);
             if (!rootRes.ok) return Result.err(rootRes.error);
-            const result = await this.vfs.read(`${rootRes.value}/${name}/${relPath}`);
+            const result = await this.vfs().read(`${rootRes.value}/${name}/${relPath}`);
             if (result.ok) {
                 return Result.ok({
                     domain: candidate,
@@ -293,7 +295,7 @@ export class SkillsManager {
             const otherRoot = otherDomain === "project" && (projectId == null || projectId.length === 0) ? null : this.skillRootOf(otherDomain, projectId);
             let exists: boolean | null = null;
             if (otherRoot?.ok) {
-                exists = (await this.vfs.read(`${otherRoot.value}/${name}/${relPath}`)).ok;
+                exists = (await this.vfs().read(`${otherRoot.value}/${name}/${relPath}`)).ok;
             }
             const hint = exists === false ? { key: "error.skill.not_found_in_domain_hint.read_neither_domain", params: { other_domain: otherDomain } } : { key: "error.skill.not_found_in_domain_hint.read_other_domain", params: { other_domain: otherDomain } };
             return Result.err(new AppError("SKILL_NOT_FOUND", { descriptor: { key: "error.skill.not_found_in_domain", params: { name, domain, path: relPath, hint } }, skillName: name, path: relPath, domain }));
@@ -322,7 +324,7 @@ export class SkillsManager {
         }
         // write 对不存在的文件会自动补父目录——新建技能即向新目录写 SKILL.md。
         // 版本比对已从 VFS 底层移除：last-write-wins。
-        const written = await this.vfs.write(`${rootRes.value}/${name}/${rel.value}`, content);
+        const written = await this.vfs().write(`${rootRes.value}/${name}/${rel.value}`, content);
         if (written.ok) {
             return Result.ok(written.value);
         }
@@ -343,7 +345,7 @@ export class SkillsManager {
             // 错误通道迁移四期适配：vfs.read 已改返回 Result、不再以 throw 报 NOT_FOUND——
             // 旧的 try/catch 判定会永远走 return true（探测恒真），错误提示「切另一域」。
             const otherRoot = this.skillRootOf(otherDomain, projectId);
-            exists = otherRoot.ok ? (await this.vfs.read(`${otherRoot.value}/${name}/${rel.value}`)).ok : null;
+            exists = otherRoot.ok ? (await this.vfs().read(`${otherRoot.value}/${name}/${rel.value}`)).ok : null;
         }
         // 写失败文案必须带命中域与另一域存在性（hint 嵌套 descriptor，spec G1.4）：
         // 裸 VFS 的 `Path not found: /meta/skills/...` 既认不出是域选错，也无从知道
@@ -369,7 +371,7 @@ export class SkillsManager {
         if (scope !== "global" && (scope.projectId == null || scope.projectId.length === 0)) {
             return Result.err(new AppError("SKILL_MISSING_PROJECT_ID", { descriptor: { key: "error.skill.missing_project_id", params: { skill_name: name } }, skillName: name }));
         }
-        await this.register.setEnabled(skillScopeKey(scope), name, !disabled);
+        await this.register().setEnabled(skillScopeKey(scope), name, !disabled);
         return Result.ok(undefined);
     }
 

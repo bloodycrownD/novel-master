@@ -117,7 +117,7 @@ import {YieldQuantum} from '@/lib/utils/yield-quantum';
 import {LogFactory} from '@novel-master/core/common';
 import {coreT} from '@/lib/utils/i18n/core';
 import {AppState} from 'react-native';
-import type {IdleMessageView, IdleMessageViewEntry, RunAgentTurnFn, SessionStreamPrefBridge, SessionStreamRunSettledStatus, SessionStreamRunStateStore, SessionStreamScopeBridge, SessionStreamSettledProjection, SessionStreamStartOptions, SessionStreamStartResult, SessionStreamUiBridge, SessionStreamUnitManagerParams, SessionStreamUnitView, SessionStreamWebviewHandle} from '../port/session-stream-unit-manager.port';
+import type {IdleMessageView, IdleMessageViewEntry, SessionStreamPrefBridge, SessionStreamRunSettledStatus, SessionStreamRunStateStore, SessionStreamScopeBridge, SessionStreamSettledProjection, SessionStreamStartOptions, SessionStreamStartResult, SessionStreamUiBridge, SessionStreamUnitManagerParams, SessionStreamUnitView, SessionStreamWebviewHandle} from '../port/session-stream-unit-manager.port';
 import type {SessionStreamUnitManager as SessionStreamUnitManagerPort} from '../port/session-stream-unit-manager.port';
 
 /**
@@ -173,7 +173,7 @@ interface IdleOlderLoadInFlight {
  * 生命周期跟随 runtime：Provider retry 重建时须先 {@link dispose} 再销毁连接。
  */
 export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
-    // 七个服务依赖全部取值属性（对象装配拍板②）：eventBus/runRepo/sessions/projects/messages/notifications 走手机端登记表（条目与行），runAgentTurn 走 agentRun 行；agentActivity 走核心行（原 lib/manager 换名转发随对象装配退役）——manager 在 React 树外，属取件口表「手机端非界面代码」可用 CoreServices 的范围。调用时才查登记表，构造期不攥任何实例。
+    // 七个服务依赖全部取值属性（对象装配拍板②）：eventBus/runRepo/sessions/projects/messages/notifications 走手机端登记表（条目与行），agentRunManager 走登记行；agentActivity 走核心行（原 lib/manager 换名转发随对象装配退役）——manager 在 React 树外，属取件口表「手机端非界面代码」可用 CoreServices 的范围。调用时才查登记表，构造期不攥任何实例。
     private get eventBus() {
         return Services.get('eventBus');
     }
@@ -193,9 +193,9 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     private get messages() {
         return Services.get('messages');
     }
-    /** 发起一轮对话的入口（fire-and-forget）：agentRunManager 行实例的 run（onRunFailed 日志增强住该管理器，同层依赖整改②）。 */
-    private get runAgentTurn(): RunAgentTurnFn {
-        return Services.get('agentRunManager').run;
+    /** 智能体 run 管理器（登记行 agentRunManager）：run 入口与 onRunFailed 日志增强住该管理器（同层依赖整改②）。 */
+    private get agentRunManager() {
+        return Services.get('agentRunManager');
     }
     /** 通知与保活模块（登记行 notifications）。 */
     private get notifications() {
@@ -1169,7 +1169,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         });
 
         timingLog('runAgentTurn invoke');
-        void this.runAgentTurn({projectId, sessionId}, content, {
+        void this.agentRunManager.run({projectId, sessionId}, content, {
             stream: options?.stream,
             annotateDrafts: options?.annotateDrafts,
             allowResumeWithoutInput: options?.allowResumeWithoutInput,

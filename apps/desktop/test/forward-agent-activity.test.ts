@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { agentActivityService as agentActivity } from "@novel-master/core/service/agent";
+import { CoreServices } from "@novel-master/core/registry";
+
+// 对象装配改道：原模块级单例换名转发 agentActivityService 已删（方案「行名」表），行名 agentActivity，经登记表取（常驻行，进程内同实例）。
+const agentActivity = CoreServices.get("agentActivity");
 import { AgentActivityForwarder } from "../src/main/ipc/forward-agent-activity.js";
 import { IPC_CHANNELS } from "../shared/ipc-types.js";
 

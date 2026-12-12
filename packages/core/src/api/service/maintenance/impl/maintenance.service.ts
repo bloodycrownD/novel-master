@@ -8,8 +8,7 @@
  */
 
 import type { DatabaseMaintenanceResult, StorageStats } from "@/internal/infra/db-maintenance/db-maintenance.port.js";
-import { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
-import { MaintenanceLongTasks } from "@/internal/domain/manager/maintenance/maintenance-long-tasks.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { ExportDatabaseBackupDeps } from "@/internal/domain/manager/provider/export-database-backup.manager.js";
 import type { DbImportOutcome, ImportDatabaseBackupDeps, ImportSourceValidation } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
@@ -18,8 +17,8 @@ import type { MaintenanceService as MaintenanceServicePort } from "../port/maint
 
 /** 维护域服务（备份导出 / 导入事务 / 存储统计 / 数据清理 + 取消成员；登记表常驻行 `maintenance`）。 */
 export class DefaultMaintenanceService implements MaintenanceServicePort {
-    // nm-style: keep-local — tasks 持 registry 进程级单例状态（守卫与取消成员共享同一份引用计数与登记表，tracker / conn 由管理器类内取值属性经行间取）；本服务也是常驻行，语义与原进程级单例一致。
-    private readonly tasks = new MaintenanceLongTasks();
+    /** 长任务族（备份导入 / 回填 / 各 GC 编排；守卫与取消成员共享 registry，住内部行 maintenanceLongTasks——maintenance 是常驻行，行间取与原进程级单例一致）。 */
+    private get tasks() { return CoreInternal.get("maintenanceLongTasks"); }
 
     exportBackup(destPath: string, deps: ExportDatabaseBackupDeps, opts?: LongTaskRunParams): Promise<Outcome<void>> {
         return this.tasks.exportBackup(destPath, deps, opts);
@@ -30,7 +29,7 @@ export class DefaultMaintenanceService implements MaintenanceServicePort {
     }
 
     storageStats(): Promise<StorageStats> {
-        return new DbMaintenance().getStorageStats();
+        return CoreInternal.get("dbMaintenance").getStorageStats();
     }
 
     runMaintenance(opts?: LongTaskRunParams): Promise<Outcome<DatabaseMaintenanceResult>> {

@@ -1,12 +1,27 @@
 import {  Result  } from "../../../src/api/common/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AppError, AppErrorOps  } from "@/api/common/errors/app-error.js";
-import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
-import {  AgentRunShared, type AgentRunDeps  } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
+import {  AppError, AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
+import type { AgentDefinition  } from "../../../src/api/model/agent/agent-definition.js";
+import type { SessionAgentConfig } from "../../../src/api/model/chat/session-agent-config.js";
+import {  AgentRunShared  } from "../../../src/internal/domain/manager/agent/agent-run-shared.manager.js";
+// di 测试改道（拍板⑪）：state / agentRegistry / sessions 假件逐行登记进最小取件口假登记表
+//（本文件无 DB、不装完整登记表——不引 core-rows，避免把服务桶导出链拖进装配）。
+import {  bindCoreInternal  } from "../../../src/api/registry/core-internal.js";
 import {  tCore  } from "../../helpers/core-i18n.js";
 import {  rejectsErr, unwrap  } from "../../helpers/result-unwrap.js";
+
+/** 本文件的假登记表：makeRuntime 逐用例覆盖同名行，其余名字误取即断言红。 */
+const fakeRows = new Map<string, unknown>();
+bindCoreInternal({
+    get: (name: string) => {
+        assert.ok(fakeRows.has(name), `本文件登记表只供 ${[...fakeRows.keys()].join("/")}，误取行：${name}`);
+        return fakeRows.get(name);
+    },
+} as never);
+
+/** 被测实例（无内存状态，依赖经取值属性从上面的假登记表取）。 */
+const shared = new AgentRunShared();
 
 const sampleDefinition: AgentDefinition = {
     name: "Test",
@@ -20,34 +35,32 @@ function makeRuntime(overrides: {
     readonly agentIds?: string[];
     readonly getAgent?: (id: string) => Promise<AgentDefinition>;
     readonly sessionConfig?: SessionAgentConfig;
-}): AgentRunDeps {
-    return {
-        state: {
-            getCurrentAgentId: async () => Result.ok(overrides.currentAgentId ?? undefined),
-            getCurrentModelId: async () => Result.ok(overrides.currentModelId ?? undefined),
-        },
-        agentRegistry: {
-            listAgentIds: async () => overrides.agentIds ?? ["fallback-agent"],
-            // 错误通道迁移四期：agentRegistry.get 走 Result 通道（throw 契约仅限 repository 未知异常）。
-            get: async (id: string) => {
-                if (overrides.getAgent != null) {
-                    try {
-                        return Result.ok(await overrides.getAgent(id)) as never;
-                    } catch (error) {
-                        // 已知失败沿 Result.err 回传，让 resolveCurrentAgentDefinition 的归一分支接管。
-                        return Result.err(error as AppError) as never;
-                    }
+}): void {
+    fakeRows.set("state", {
+        getCurrentAgentId: async () => Result.ok(overrides.currentAgentId ?? undefined),
+        getCurrentModelId: async () => Result.ok(overrides.currentModelId ?? undefined),
+    });
+    fakeRows.set("agentRegistry", {
+        listAgentIds: async () => overrides.agentIds ?? ["fallback-agent"],
+        // 错误通道迁移四期：agentRegistry.get 走 Result 通道（throw 契约仅限 repository 未知异常）。
+        get: async (id: string) => {
+            if (overrides.getAgent != null) {
+                try {
+                    return Result.ok(await overrides.getAgent(id)) as never;
+                } catch (error) {
+                    // 已知失败沿 Result.err 回传，让 resolveCurrentAgentDefinition 的归一分支接管。
+                    return Result.err(error as AppError) as never;
                 }
-                return Result.ok(sampleDefinition);
-            },
+            }
+            return Result.ok(sampleDefinition);
         },
-        sessions: {
-            getSessionAgentConfig: async () =>
-                overrides.sessionConfig != null
-                    ? Result.ok(overrides.sessionConfig)
-                    : Result.ok({ agentId: "a1" }),
-        },
-    };
+    });
+    fakeRows.set("sessions", {
+        getSessionAgentConfig: async () =>
+            overrides.sessionConfig != null
+                ? Result.ok(overrides.sessionConfig)
+                : Result.ok({ agentId: "a1" }),
+    });
 }
 
 describe("agent-run-shared", () => {
@@ -56,18 +69,18 @@ describe("agent-run-shared", () => {
             currentAgentId: "from-state",
             agentIds: ["fallback-agent"],
         });
-        assert.equal(unwrap(await AgentRunShared.resolveCurrentId(runtime)), "from-state");
+        assert.equal(unwrap(await shared.resolveCurrentId()), "from-state");
     });
 
     it("resolveCurrentAgentId falls back to first registry id", async () => {
         const runtime = makeRuntime({ currentAgentId: "", agentIds: ["a", "b"] });
-        assert.equal(unwrap(await AgentRunShared.resolveCurrentId(runtime)), "a");
+        assert.equal(unwrap(await shared.resolveCurrentId()), "a");
     });
 
     it("resolveCurrentAgentDefinition throws when no agent configured", async () => {
         const runtime = makeRuntime({ currentAgentId: "", agentIds: [] });
         await rejectsErr(
-            AgentRunShared.resolveCurrentDefinition(runtime),
+            shared.resolveCurrentDefinition(),
             (error: unknown) => assert.ok(AppErrorOps.is(error, "AGENT_NOT_CONFIGURED")),
         );
     });
@@ -80,7 +93,7 @@ describe("agent-run-shared", () => {
             },
         });
         await rejectsErr(
-            AgentRunShared.resolveCurrentDefinition(runtime),
+            shared.resolveCurrentDefinition(),
             (error: unknown) =>
                 assert.ok(
                     AppErrorOps.is(error, "AGENT_NOT_FOUND") &&
@@ -92,7 +105,7 @@ describe("agent-run-shared", () => {
 
     it("resolveApplicationModelIdForRun uses agent model pin", async () => {
         const runtime = makeRuntime({ currentModelId: "workspace-model" });
-        const result = unwrap(await AgentRunShared.resolveApplicationModelIdForRun(runtime, sampleDefinition));
+        const result = unwrap(await shared.resolveApplicationModelIdForRun(sampleDefinition));
         assert.equal(result.savedModelId, "provider:model");
         assert.equal(result.workspaceModelId, "workspace-model");
     });
@@ -102,7 +115,7 @@ describe("agent-run-shared", () => {
         const definition: AgentDefinition = { ...sampleDefinition, model: undefined };
         // sessionConfig 默认 { agentId: "a1" } 无 modelId；agent 也无 pin → Err
         await rejectsErr(
-            AgentRunShared.resolveApplicationModelIdForRun(runtime, definition, "sess-1"),
+            shared.resolveApplicationModelIdForRun(definition, "sess-1"),
             (error: unknown) => assert.ok(AppErrorOps.is(error, "AGENT_MODEL_NOT_SET")),
         );
     });
@@ -115,7 +128,7 @@ describe("agent-run-shared", () => {
         const definition: AgentDefinition = { ...sampleDefinition, model: undefined };
         // 无 sessionId → 无 sessionModelId；agent 无 pin → Err（不再回退 workspace）
         await rejectsErr(
-            AgentRunShared.resolveApplicationModelIdForRun(runtime, definition),
+            shared.resolveApplicationModelIdForRun(definition),
             (error: unknown) => assert.ok(AppErrorOps.is(error, "AGENT_MODEL_NOT_SET")),
         );
     });
@@ -129,8 +142,7 @@ describe("agent-run-shared", () => {
             },
         });
         const definition: AgentDefinition = { ...sampleDefinition, model: undefined };
-        const result = unwrap(await AgentRunShared.resolveApplicationModelIdForRun(
-            runtime,
+        const result = unwrap(await shared.resolveApplicationModelIdForRun(
             definition,
             "sess-1",
         ));
@@ -146,8 +158,7 @@ describe("agent-run-shared", () => {
                 modelId: "session-model",
             },
         });
-        const result = unwrap(await AgentRunShared.resolveApplicationModelIdForRun(
-            runtime,
+        const result = unwrap(await shared.resolveApplicationModelIdForRun(
             sampleDefinition, // model = "provider:model"
             "sess-1",
         ));
@@ -161,7 +172,7 @@ describe("agent-run-shared", () => {
         });
         const definition: AgentDefinition = { ...sampleDefinition, model: undefined };
         await rejectsErr(
-            AgentRunShared.resolveApplicationModelIdForRun(runtime, definition, "sess-1"),
+            shared.resolveApplicationModelIdForRun(definition, "sess-1"),
             (error: unknown) => assert.ok(AppErrorOps.is(error, "AGENT_MODEL_NOT_SET")),
         );
     });

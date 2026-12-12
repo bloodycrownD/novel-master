@@ -3,8 +3,12 @@
  */
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { unionComposerStatusWithAnnotate, annotateDraftService } from "@/features/chat/chat-annotate-draft";
+import { unionComposerStatusWithAnnotate } from "@/features/chat/chat-annotate-draft";
+import { CoreServices } from "@novel-master/core/registry";
 import type { MessageAttachmentDto } from "@shared/ipc-types";
+
+// 对象装配改道：原模块级单例 annotateDraftService 出口已删（方案「行名」表），行名 annotateDraft（常驻行），经登记表取——与生产 feature 内部转调的是同一实例。
+const annotateDraftService = CoreServices.get("annotateDraft");
 
 afterEach(() => {
     annotateDraftService.resetForTests();

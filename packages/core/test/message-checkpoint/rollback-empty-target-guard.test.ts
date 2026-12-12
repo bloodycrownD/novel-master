@@ -49,7 +49,7 @@ describe("MessageRollbackService S-13 empty-target guardrail (T-DS2)", () => {
             () => db.sessionFs.rollbackFilesToMessage(sessionId, projectId, user1.id),
             (error: unknown) => {
                 assert.equal(
-                    isSessionFsError(error, "ROLLBACK_UNDO_SEND_EMPTY_TARGET"),
+                    isSessionFsError(error) && (error as { key?: string }).key === "ROLLBACK_UNDO_SEND_EMPTY_TARGET",
                     true,
                     "应报 ROLLBACK_UNDO_SEND_EMPTY_TARGET",
                 );

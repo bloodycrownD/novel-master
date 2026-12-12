@@ -34,9 +34,7 @@ async function seedFiles(
     namePrefix = "file",
 ): Promise<void> {
     for (let i = 0; i < count; i++) {
-        await vfs.write(`/${namePrefix}-${i}.txt`, `body-${i}`, {
-            versionCheck: false,
-        });
+        await vfs.write(`/${namePrefix}-${i}.txt`, `body-${i}`);
     }
 }
 
@@ -94,9 +92,7 @@ describe("message checkpoint performance", { timeout: 180_000 }, () => {
             }
 
             for (let i = 0; i < FILE_COUNT; i++) {
-                await svfs.write(`/${prefix}-${i}.txt`, `mutated-${run}-${i}`, {
-                    versionCheck: false,
-                });
+                await svfs.write(`/${prefix}-${i}.txt`, `mutated-${run}-${i}`);
             }
             const tailAssistant = unwrap(await ctx.messages.append(session.id, "assistant", {
                 blocks: [{ type: "text", text: "tail" }],

@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
+import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 
 import { type AgentDefinition, type  AgentToolPolicy } from "@novel-master/core/model/agent"
-import { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
-import { AgentDefinitionValidator } from "@/internal/domain/component/agent/validate-agent-definition.js";
+import {  AgentTools  } from "../../src/internal/domain/manager/agent/resolve-agent-tools.manager.js";
+/** di 测试改道（对象装配方案「测试」节）：AgentTools 原对象字面量补成类（内部行 agentTools），静态调用改经一代实例。 */
+const agentTools = new AgentTools();
+import { AgentDefinitionValidator } from "../../src/internal/domain/component/agent/validate-agent-definition.js";
 import {  AgentToolPolicyValidator  } from "../../src/internal/domain/component/agent/validate-agent-tool-policy.js";
 import { AppError, AppErrorOps } from "@novel-master/core/common";
 
@@ -57,7 +59,7 @@ describe("agent tool policy", () => {
     it("T1: no tools config exposes all builtin tools", () => {
         const base = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(base);
-        const filtered = AgentTools.resolveRegistry(base, BASE_DEF);
+        const filtered = agentTools.resolveRegistry(base, BASE_DEF);
         assert.deepEqual(filtered.list().sort(), vfsRegistryNames().sort());
         assert.equal(ToolDefinitions.fromRegistry(filtered, mockToolCtx).length, vfsRegistryNames().length);
     });
@@ -69,7 +71,7 @@ describe("agent tool policy", () => {
         };
         const base = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(base);
-        const filtered = AgentTools.resolveRegistry(base, def);
+        const filtered = agentTools.resolveRegistry(base, def);
         assert.deepEqual(filtered.list().sort(), ["grep", "read"]);
         assert.equal(ToolDefinitions.fromRegistry(filtered, mockToolCtx).length, 2);
         assert.equal(filtered.get("write"), undefined);
@@ -82,7 +84,7 @@ describe("agent tool policy", () => {
         };
         const base = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(base);
-        const filtered = AgentTools.resolveRegistry(base, def);
+        const filtered = agentTools.resolveRegistry(base, def);
         assert.deepEqual(filtered.list(), []);
         assert.equal(ToolDefinitions.fromRegistry(filtered, mockToolCtx).length, 0);
     });
@@ -94,7 +96,7 @@ describe("agent tool policy", () => {
         };
         const base = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(base);
-        const filtered = AgentTools.resolveRegistry(base, def);
+        const filtered = agentTools.resolveRegistry(base, def);
         assert.ok(!filtered.list().includes("write"));
         assert.ok(filtered.list().includes("read"));
         assert.equal(filtered.list().length, vfsRegistryNames().length - 1);
@@ -116,7 +118,7 @@ describe("agent tool policy", () => {
         };
         const base = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(base);
-        const filtered = AgentTools.resolveRegistry(base, def);
+        const filtered = agentTools.resolveRegistry(base, def);
         assert.deepEqual(filtered.list().sort(), ["grep", "read"]);
     });
 
@@ -141,7 +143,7 @@ describe("agent tool policy", () => {
         const def: AgentDefinition = { ...BASE_DEF, tools: { deny: [] } };
         const base = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(base);
-        const filtered = AgentTools.resolveRegistry(base, def);
+        const filtered = agentTools.resolveRegistry(base, def);
         assert.deepEqual(filtered.list().sort(), vfsRegistryNames().sort());
     });
 
@@ -152,7 +154,7 @@ describe("agent tool policy", () => {
         };
         const base = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(base);
-        const filtered = AgentTools.resolveRegistry(base, def);
+        const filtered = agentTools.resolveRegistry(base, def);
         const runner = new ToolRunner(filtered);
 
         await rejectsErr(
@@ -178,7 +180,7 @@ describe("agent tool policy", () => {
         };
         const base = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(base);
-        const filtered = AgentTools.resolveRegistry(base, def);
+        const filtered = agentTools.resolveRegistry(base, def);
         assert.ok(!filtered.list().includes("skill"));
         assert.ok(filtered.list().includes("read"));
         assert.ok(filtered.list().includes("task"));
@@ -198,19 +200,19 @@ describe("agent tool policy", () => {
         };
         const base = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(base);
-        const filtered = AgentTools.resolveRegistry(base, def);
+        const filtered = agentTools.resolveRegistry(base, def);
         assert.ok(!filtered.list().includes("skill"));
         assert.ok(filtered.list().includes("read"));
 
         // 缺省（字段未写）与显式 true 均保留
         const defDefault: AgentDefinition = { ...BASE_DEF, tools: { allow: ["skill"] } };
-        assert.ok(AgentTools.resolveRegistry(base, defDefault).list().includes("skill"));
+        assert.ok(agentTools.resolveRegistry(base, defDefault).list().includes("skill"));
         const defOn: AgentDefinition = {
             ...BASE_DEF,
             prompts: { ...BASE_DEF.prompts, skillsEnabled: true },
             tools: { allow: ["skill"] },
         };
-        assert.ok(AgentTools.resolveRegistry(base, defOn).list().includes("skill"));
+        assert.ok(agentTools.resolveRegistry(base, defOn).list().includes("skill"));
     });
 
     it("T-SK7a: allow 仅 skill 时 registry 只剩它", () => {
@@ -220,7 +222,7 @@ describe("agent tool policy", () => {
         };
         const base = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(base);
-        const filtered = AgentTools.resolveRegistry(base, def);
+        const filtered = agentTools.resolveRegistry(base, def);
         assert.deepEqual(filtered.list(), ["skill"]);
     });
 
@@ -233,7 +235,7 @@ describe("agent tool policy", () => {
 
         // 子 agent（mode === "subagent"）：task 强制移除（agent 已不存在）
         const subDef: AgentDefinition = { ...BASE_DEF, mode: "subagent" };
-        const sub = AgentTools.resolveRegistry(base, subDef);
+        const sub = agentTools.resolveRegistry(base, subDef);
         assert.ok(!sub.list().includes("task"));
         assert.ok(sub.list().includes("read"));
         // LLM 侧定义也不暴露（ToolDefinitions.fromRegistry 只遍历 resolve 后的 registry）
@@ -244,12 +246,12 @@ describe("agent tool policy", () => {
             ...BASE_DEF,
             tools: { allow: ["task", "read"] },
         };
-        const grand = AgentTools.resolveRegistry(base, grandDef, { depth: 2 });
+        const grand = agentTools.resolveRegistry(base, grandDef, { depth: 2 });
         assert.ok(!grand.list().includes("task"));
         assert.ok(grand.list().includes("read"));
 
         // 主 agent（depth=0、非 subagent）保留 task
-        const main = AgentTools.resolveRegistry(base, BASE_DEF);
+        const main = agentTools.resolveRegistry(base, BASE_DEF);
         assert.ok(main.list().includes("task"));
     });
 

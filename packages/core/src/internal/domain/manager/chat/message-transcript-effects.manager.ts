@@ -10,7 +10,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
-import { MessageFloorOps, type SetMessageFloorResult } from "@/internal/domain/manager/chat/message-floor-compensation.manager.js";
+import type { SetMessageFloorResult } from "@/internal/domain/manager/chat/message-floor-compensation.manager.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
@@ -21,8 +21,8 @@ export class MessageTranscriptEffectsManager {
 
     private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
 
-    /** hide/show 补偿编排（无状态，取用时现取）。 */
-    private get floorOps() { return new MessageFloorOps(); }
+    /** hide/show 补偿编排（内部行 messageFloorOps，无状态）。 */
+    private get floorOps() { return CoreInternal.get("messageFloorOps"); }
 
     /** tail 截断：事务内 truncate + 清理安排 + prompt 占用双删失效。 */
     async truncateMessagesAfter(sessionId: string, afterSeq: number): Promise<void> {

@@ -2,7 +2,7 @@ import {  BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/internal/domain/model/
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import {  freshCore  } from "../helpers/fresh-core.js";
-import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
+import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
 import {  Registry  } from "../../src/internal/domain/repo/llm/registry.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
@@ -48,17 +48,18 @@ describe("ModelRequestService saved model sampling", () => {
             const secrets = memorySecretStore();
             const core = freshCore(ctx.conn);
             core.register("secretStore", secrets);
-            const bundle = core.get("providerBundle");
+            const bundle = core.get("providerModels");
+            const modelRequests = core.get("modelRequests");
             await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`, "sk-test");
-            const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "profile-merge"));
-            await bundle.providerModels.updateSettings(saved.id, {
+            const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "profile-merge"));
+            await bundle.updateSettings(saved.id, {
                 sampling: {
                     enabled: true,
                     params: { protocol: "openai", openai: { temperature: 0.25 } },
                 },
             });
 
-            await bundle.modelRequests.request(saved.id, "hi", {
+            await modelRequests.request(saved.id, "hi", {
                 system: "test",
             });
             assert.equal(capturedBody?.temperature, 0.25);
@@ -86,10 +87,11 @@ describe("ModelRequestService saved model sampling", () => {
             const secrets = memorySecretStore();
             const core = freshCore(ctx.conn);
             core.register("secretStore", secrets);
-            const bundle = core.get("providerBundle");
+            const bundle = core.get("providerModels");
+            const modelRequests = core.get("modelRequests");
             await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`, "sk-test");
-            const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "no-profile"));
-            await bundle.modelRequests.request(saved.id, "hi", {
+            const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "no-profile"));
+            await modelRequests.request(saved.id, "hi", {
                 system: "test",
             });
             assert.equal(capturedBody?.temperature, undefined);
@@ -123,7 +125,8 @@ describe("ModelRequestService saved model sampling", () => {
             const secrets = memorySecretStore();
             const core = freshCore(ctx.conn);
             core.register("secretStore", secrets);
-            const bundle = core.get("providerBundle");
+            const bundle = core.get("providerModels");
+            const modelRequests = core.get("modelRequests");
             // setPolicy 已随死方法移除：setup 直写 KKV（模块 nm-model-retry、键 policy，
             // 与 DefaultModelRetryPolicyService 的存储键一致）。
             const kkv = freshCore(ctx.conn).get("kkv");
@@ -134,9 +137,9 @@ describe("ModelRequestService saved model sampling", () => {
                 jitterRatio: 0,
             }));
             await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`, "sk-test");
-            const saved = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "retry-policy"));
+            const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "retry-policy"));
 
-            const out = unwrap(await bundle.modelRequests.request(saved.id, "hi", {
+            const out = unwrap(await modelRequests.request(saved.id, "hi", {
                 system: "test",
             }));
             assert.equal(out.assistantText, "ok");

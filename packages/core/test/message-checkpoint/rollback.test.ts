@@ -25,14 +25,14 @@ describe("MessageRollbackService (revision model)", () => {
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "here" }],
         }));
-        await svfs.write(`${wp}/poem.md`, "roses", { versionCheck: false });
+        await svfs.write(`${wp}/poem.md`, "roses");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
         const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "later" }],
         }));
-        await svfs.write(`${wp}/poem.md`, "violets", { versionCheck: false });
+        await svfs.write(`${wp}/poem.md`, "violets");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
 
         await ctx.sessionFs.rollbackFilesToMessage(
@@ -55,12 +55,12 @@ describe("MessageRollbackService (revision model)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        await svfs.write(`${wp}/anchor.md`, "at-send", { versionCheck: false });
+        await svfs.write(`${wp}/anchor.md`, "at-send");
         const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("anchor")));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, user1.id));
 
-        await svfs.write(`${wp}/anchor.md`, "after-send", { versionCheck: false });
-        await svfs.write(`${wp}/later.md`, "new file", { versionCheck: false });
+        await svfs.write(`${wp}/anchor.md`, "after-send");
+        await svfs.write(`${wp}/later.md`, "new file");
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "later" }],
         }));
@@ -86,7 +86,7 @@ describe("MessageRollbackService (revision model)", () => {
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "ok" }],
         }));
-        await svfs.write(`${wp}/poem.md`, "draft", { versionCheck: false });
+        await svfs.write(`${wp}/poem.md`, "draft");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("nice")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
@@ -109,7 +109,7 @@ describe("MessageRollbackService (revision model)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        await svfs.write(`${wp}/keep.md`, "stable", { versionCheck: false });
+        await svfs.write(`${wp}/keep.md`, "stable");
 
         const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("hi")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
@@ -132,7 +132,7 @@ describe("MessageRollbackService (revision model)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        await svfs.write(`${wp}/state.md`, "baseline", { versionCheck: false });
+        await svfs.write(`${wp}/state.md`, "baseline");
         const priorAsst = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "setup" }],
         }));
@@ -142,7 +142,7 @@ describe("MessageRollbackService (revision model)", () => {
         const asst1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "reply" }],
         }));
-        await svfs.write(`${wp}/state.md`, "after-user1", { versionCheck: false });
+        await svfs.write(`${wp}/state.md`, "after-user1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, asst1.id));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("follow-up")));
 
@@ -161,7 +161,7 @@ describe("MessageRollbackService (revision model)", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        await svfs.write(`${wp}/solo.md`, "only", { versionCheck: false });
+        await svfs.write(`${wp}/solo.md`, "only");
         const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("first")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "hi" }],
@@ -226,7 +226,7 @@ describe("MessageRollbackService (revision model)", () => {
         }));
 
         // 消息 3：assistant 写文件 + capture（成为最后一个有 checkpoint 的）。
-        await svfs.write(`${wp}/old.md`, "v1", { versionCheck: false });
+        await svfs.write(`${wp}/old.md`, "v1");
         const assistant3 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "wrote" }],
         }));
@@ -279,16 +279,16 @@ describe("MessageRollbackService (revision model)", () => {
         const priorAsst = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "prior" }],
         }));
-        await svfs.write(`${wp}/file.md`, "prior-content", { versionCheck: false });
+        await svfs.write(`${wp}/file.md`, "prior-content");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, priorAsst.id));
 
         const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("send")));
-        await svfs.write(`${wp}/file.md`, "at-user-checkpoint", { versionCheck: false });
+        await svfs.write(`${wp}/file.md`, "at-user-checkpoint");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, user1.id));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "later" }],
         }));
-        await svfs.write(`${wp}/file.md`, "after", { versionCheck: false });
+        await svfs.write(`${wp}/file.md`, "after");
 
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, user1.id);
 
@@ -315,7 +315,7 @@ describe("MessageRollbackService (revision model)", () => {
                 },
             },
         ));
-        await svfs.write(`${wp}/a.md`, "v1", { versionCheck: false });
+        await svfs.write(`${wp}/a.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, vfsUser.id));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "done" }],
@@ -360,12 +360,12 @@ describe("MessageRollbackService (revision model)", () => {
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "nested" }],
         }));
-        await svfs.write(`${wp}/deep/nested/file.md`, "content", { versionCheck: false });
+        await svfs.write(`${wp}/deep/nested/file.md`, "content");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
         // hardDelete 会删除 vfs_entry 行，revision 仍保留但无 entry 可挂载。
         // 如果 entry 被彻底删除，rollback 无法重建。测试改为只删除内容不删 entry。
-        await svfs.write(`${wp}/deep/nested/file.md`, "overwrite", { versionCheck: false });
+        await svfs.write(`${wp}/deep/nested/file.md`, "overwrite");
 
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, assistant1.id);
 
@@ -383,14 +383,14 @@ describe("MessageRollbackService (revision model)", () => {
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "nested" }],
         }));
-        await svfs.write(`${wp}/dir/file.md`, "v1", { versionCheck: false });
+        await svfs.write(`${wp}/dir/file.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
         const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "update" }],
         }));
-        await svfs.write(`${wp}/dir/file.md`, "v2", { versionCheck: false });
+        await svfs.write(`${wp}/dir/file.md`, "v2");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
 
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, assistant1.id);
@@ -411,13 +411,13 @@ describe("MessageRollbackService (revision model)", () => {
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "mutate" }],
         }));
-        await svfs.write(`${wp}/state.md`, "v1", { versionCheck: false });
+        await svfs.write(`${wp}/state.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
         const textOnly = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "no tools" }],
         }));
-        await svfs.write(`${wp}/state.md`, "v2", { versionCheck: false });
+        await svfs.write(`${wp}/state.md`, "v2");
 
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, textOnly.id);
 
@@ -462,7 +462,7 @@ describe("MessageRollbackService (revision model)", () => {
         const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "write" }],
         }));
-        await svfs.write(`${wp}/created.md`, "new file", { versionCheck: false });
+        await svfs.write(`${wp}/created.md`, "new file");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
 
         const filesBefore = unwrap(await svfs.list(wp, { recursive: true })).length;
@@ -505,7 +505,7 @@ describe("MessageRollbackService (revision model)", () => {
                 { type: "tool_use", id: "tu1", name: "read", input: { path: "/a.md" } },
             ],
         }));
-        await svfs.write(`${wp}/a.md`, "v1", { versionCheck: false });
+        await svfs.write(`${wp}/a.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
         unwrap(await ctx.messages.append(session.id, "user", {
             blocks: [{ type: "tool_result", toolUseId: "tu1", content: "ok" }],
@@ -515,7 +515,7 @@ describe("MessageRollbackService (revision model)", () => {
         const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "later" }],
         }));
-        await svfs.write(`${wp}/a.md`, "v2", { versionCheck: false });
+        await svfs.write(`${wp}/a.md`, "v2");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
 
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, assistant1.id);

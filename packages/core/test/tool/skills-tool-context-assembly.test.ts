@@ -19,13 +19,15 @@ import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-
 import {  SKILL_TOOL_NAME  } from "../../src/internal/domain/model/tool/tool.js";
 import type {
     EffectiveSkill,
-} from "@/api/model/skills/effective-skill.js";
+} from "../../src/api/model/skills/effective-skill.js";
 import type {
     SkillService,
 } from "../../src/api/service/skills/port/skill.port.js";
 import {  assembleSkillsToolContext  } from "../../src/api/service/agent/impl/run-agent-turn.service.js";
 import {  AgentTools  } from "../../src/internal/domain/manager/agent/resolve-agent-tools.manager.js";
-import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
+/** di 测试改道（对象装配方案「测试」节）：AgentTools 原对象字面量补成类（内部行 agentTools），静态调用改经一代实例。 */
+const agentTools = new AgentTools();
+import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
 
 /** 空 SkillService 壳：装配面只数 effectiveSkills 调用，其余方法不可达。 */
 function spySkillService(): SkillService & { readonly calls: string[] } {
@@ -49,7 +51,7 @@ describe("assembleSkillsToolContext（主/子两装配点共用）", () => {
         const base = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(base);
         if (!denySkillOpt) return base;
-        return AgentTools.resolveRegistry(
+        return agentTools.resolveRegistry(
             base,
             { ...def, tools: { deny: [SKILL_TOOL_NAME] } },
             { depth: 0 },
@@ -57,7 +59,7 @@ describe("assembleSkillsToolContext（主/子两装配点共用）", () => {
     }
 
     it("runtime.skills 缺省（未注入）时返回 undefined", async () => {
-        const r = await assembleSkillsToolContext({}, "p1", registryWithSkillOpt(false));
+        const r = await assembleSkillsToolContext(undefined, "p1", registryWithSkillOpt(false));
         assert.ok(r.ok);
         assert.equal(r.value, undefined);
     });
@@ -69,7 +71,7 @@ describe("assembleSkillsToolContext（主/子两装配点共用）", () => {
             effectiveSkills: async (): Promise<Result<EffectiveSkill[], AppError>> => Result.err(failure),
         };
         const runtime = { skills: () => svc };
-        const r = await assembleSkillsToolContext(runtime, "proj-9", registryWithSkillOpt(false));
+        const r = await assembleSkillsToolContext(runtime.skills, "proj-9", registryWithSkillOpt(false));
         assert.ok(!r.ok);
         assert.equal(r.error, failure);
     });
@@ -78,7 +80,7 @@ describe("assembleSkillsToolContext（主/子两装配点共用）", () => {
         const svc = spySkillService();
         const runtime = { skills: () => svc as SkillService };
         const r = await assembleSkillsToolContext(
-            runtime,
+            runtime.skills,
             "proj-9",
             registryWithSkillOpt(false),
         );
@@ -95,7 +97,7 @@ describe("assembleSkillsToolContext（主/子两装配点共用）", () => {
         const runtime = { skills: () => svc as SkillService };
         const registry = registryWithSkillOpt(true);
         assert.ok(!registry.list().includes(SKILL_TOOL_NAME));
-        const r = await assembleSkillsToolContext(runtime, "proj-9", registry);
+        const r = await assembleSkillsToolContext(runtime.skills, "proj-9", registry);
         assert.ok(r.ok);
         assert.equal(r.value, undefined);
         assert.deepEqual(svc.calls, [], "deny 后不应调用 effectiveSkills");

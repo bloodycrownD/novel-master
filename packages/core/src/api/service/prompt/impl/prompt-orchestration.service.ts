@@ -17,8 +17,6 @@
  */
 
 import { CoreInternal } from "@/api/registry/core-internal.js";
-import { PromptPreviewManager } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
-import { SessionPromptInputManager } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
 import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 
 export class PromptOrchestration {
@@ -37,10 +35,11 @@ export class PromptOrchestration {
     readonly mounted = true as const;
 
     constructor() {
-        // 装配（agentRun 组装、SkillsManager 本体读口、workplaceAt 内部直构、偏好 / repo 窄切片）
-        // 已收进 SessionPromptInputManager / PromptPreviewManager 类内取值属性（对象装配拍板②）。
-        const sessionPromptInput = new SessionPromptInputManager();
-        const preview = new PromptPreviewManager();
+        // 两个编排管理器住内部行（sessionPromptInputManager / promptPreviewManager，行缓存
+        // 同代一份）；装配（agentRun 组装、SkillsManager 本体读口、workplaceAt 内部直构、
+        // 偏好 / repo 窄切片）已收进各类内取值属性（对象装配拍板②）。
+        const sessionPromptInput = CoreInternal.get("sessionPromptInputManager");
+        const preview = CoreInternal.get("promptPreviewManager");
         this.prompt.mountOrchestration({ preview, sessionPromptInput });
         this.promptTokenUsage.mountSessionDeps({
             // build 闭包到 manager 本体（而非服务壳）：shouldBail 判据要

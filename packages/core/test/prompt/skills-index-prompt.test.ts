@@ -4,8 +4,14 @@ import {  describe, it  } from "node:test";
 import { TextBlocks, type ChatMessageData } from "@novel-master/core/model/chat";
 
 import { type AgentPromptLayout, type PromptSkillIndexEntry } from "@novel-master/core/model/prompt"
-import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
-import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text.js";
+import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
+import { MessageBodyText } from "../../src/internal/domain/component/chat/message-body-text.js";
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+
+// di 测试改道（对象装配方案「测试」节）：PromptBuilder 补成类登记内部行，静态调用改取行后调实例方法。
+freshCore({} as TdbcConnection);
+const promptBuilder: PromptBuilder = getInternalRow("promptBuilder");
 
 const fixedNow = new Date(2026, 4, 24, 9, 0, 0);
 
@@ -41,7 +47,7 @@ const fullLayout: AgentPromptLayout = {
 
 describe("T-SK9: 技能索引段（两套遍历）", () => {
     it("位置：system 后 workplace 前（assembly segments）", async () => {
-        const segments = unwrap(await PromptBuilder.assemble(fullLayout, {
+        const segments = unwrap(await promptBuilder.assemble(fullLayout, {
             workplaceDisplay: "WT",
             messages: [message("user", "hi", 1)],
             now: fixedNow,
@@ -63,7 +69,7 @@ describe("T-SK9: 技能索引段（两套遍历）", () => {
     });
 
     it("位置：workplace 合成消息之前（llm input messages）", async () => {
-        const input = unwrap(await PromptBuilder.llmInput(fullLayout, {
+        const input = unwrap(await promptBuilder.llmInput(fullLayout, {
             workplaceDisplay: "WT",
             messages: [message("user", "hi", 1)],
             now: fixedNow,
@@ -86,8 +92,8 @@ describe("T-SK9: 技能索引段（两套遍历）", () => {
             skillsIndex,
         };
         const [segments, input] = await Promise.all([
-            unwrap(await PromptBuilder.assemble(fullLayout, ctx)),
-            unwrap(await PromptBuilder.llmInput(fullLayout, ctx)),
+            unwrap(await promptBuilder.assemble(fullLayout, ctx)),
+            unwrap(await promptBuilder.llmInput(fullLayout, ctx)),
         ]);
         const segment = segments.find((s) => s.id === "prompt-skills")!;
         const synthetic = input.messages.find((m) => m.id === "prompt:skills")!;
@@ -101,18 +107,18 @@ describe("T-SK9: 技能索引段（两套遍历）", () => {
             now: fixedNow,
         };
         for (const ctx of [base, { ...base, skillsIndex: [] }]) {
-            const segments = unwrap(await PromptBuilder.assemble(fullLayout, ctx));
+            const segments = unwrap(await promptBuilder.assemble(fullLayout, ctx));
             assert.ok(segments.every((s) => s.id !== "prompt-skills"));
-            const input = unwrap(await PromptBuilder.llmInput(fullLayout, ctx));
+            const input = unwrap(await promptBuilder.llmInput(fullLayout, ctx));
             assert.ok(input.messages.every((m) => m.id !== "prompt:skills"));
         }
     });
 
     it("zones：persistCount 计入技能索引段（1 条合成消息）", () => {
-        const withoutSkills = PromptBuilder.zones(fullLayout, {
+        const withoutSkills = promptBuilder.zones(fullLayout, {
             workplaceDisplay: "WT",
         });
-        const withSkills = PromptBuilder.zones(fullLayout, {
+        const withSkills = promptBuilder.zones(fullLayout, {
             workplaceDisplay: "WT",
             skillsIndex,
         });
@@ -120,7 +126,7 @@ describe("T-SK9: 技能索引段（两套遍历）", () => {
         assert.equal(withoutSkills.persistCount, 3);
         assert.equal(withSkills.persistCount, 4);
         // 空清单不计入。
-        const emptySkills = PromptBuilder.zones(fullLayout, {
+        const emptySkills = promptBuilder.zones(fullLayout, {
             workplaceDisplay: "WT",
             skillsIndex: [],
         });
@@ -134,8 +140,8 @@ describe("T-SK9: 技能索引段（两套遍历）", () => {
             now: fixedNow,
             skillsIndex,
         };
-        const input = unwrap(await PromptBuilder.llmInput(fullLayout, ctx));
-        const zones = PromptBuilder.zones(fullLayout, {
+        const input = unwrap(await promptBuilder.llmInput(fullLayout, ctx));
+        const zones = promptBuilder.zones(fullLayout, {
             workplaceDisplay: "WT",
             skillsIndex,
         });

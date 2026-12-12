@@ -45,6 +45,7 @@ import {fakeServices} from '../test-utils/fake-services';
 import {SessionsService} from '../src/lib/service/chat/impl/sessions.service';
 import {SessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
 import {ProjectsService} from '../src/lib/service/projects/impl/projects.service';
+import {ProjectLifecycleManager} from '../src/lib/manager/project-lifecycle.manager';
 fakeServices('chatPromptTokens', {
     loadResilient: jest.fn(async () => ({
         ok: true as const,
@@ -145,47 +146,51 @@ async function mountScopeHarness(
     // hook 取件全走登记表槽（spec §10.4）；三个 chat 槽：真工厂 + 本轮 runtime 桥接
     // （断言面保持打在原 jest.fn 上）。chatProjects：reloadLists 的 list/get；
     // deleteMany 不在本套件观测面。
-    fakeServices('chatProjects', new ProjectsService({
-        projectRepo: {
-            list: () => runtime.projects.list(),
-            get: (id: string) => runtime.projects.get(id),
-            create: async () => ({ok: true as const, value: {id: 'p-new', name: 'N'}}),
-            rename: async () => ({ok: true as const, value: undefined}),
-            markDeleted: async () => ({ok: true as const, value: undefined}),
-            copy: async () => ({ok: true as const, value: undefined}),
-            listSessions: async () => ({ok: true as const, value: []}),
-            listChildSessions: async () => ({ok: true as const, value: []}),
-        },
-        projects: {get: (id: string) => runtime.projects.get(id)},
-        forgetSession: (sessionId: string) => runtime.sessionStreamUnitManager.forgetSession(sessionId),
-    }));
-    // chatSessions：真服务类 + 本轮 runtime 的 jest 桩桥接成 repo 形态（断言面
-    // 保持打在 runtime.sessions / sessionStreamUnitManager 的 jest.fn 上）。
-    fakeServices('chatSessions', new SessionsService({
-        sessionRepo: {
-            listByProject: (projectId: string) => runtime.sessions.listByProject(projectId),
-            create: async () => ({ok: true as const, value: {id: 's-new', title: 'T'}}),
-            rename: async () => ({ok: true as const, value: undefined}),
-            copy: async () => ({ok: true as const, value: undefined}),
-            markDeleted: (ids: readonly string[]) => runtime.sessions.delete(ids),
-            resumeCopies: () => runtime.sessions.resumeCopies(),
-        },
+    // 依赖拆槽（对象装配后服务无构造参数，类内取值属性查槽）：repo/core/判活订阅
+    // 各面仍桥到本轮 runtime 的同一批 jest 桩，断言面保持打在原 jest.fn 上，语义不变。
+    fakeServices('projectRepo', {
+        list: () => runtime.projects.list(),
+        get: (id: string) => runtime.projects.get(id),
+        create: async () => ({ok: true as const, value: {id: 'p-new', name: 'N'}}),
+        rename: async () => ({ok: true as const, value: undefined}),
+        markDeleted: async () => ({ok: true as const, value: undefined}),
+        copy: async () => ({ok: true as const, value: undefined}),
+        listSessions: async () => ({ok: true as const, value: []}),
+        listChildSessions: async () => ({ok: true as const, value: []}),
+    });
+    fakeServices('projects', {get: (id: string) => runtime.projects.get(id)});
+    fakeServices('sessionStreamUnitManager', {
         activeSessionIds: () => runtime.sessionStreamUnitManager.activeSessionIds(),
         interruptedSessionIds: () => runtime.sessionStreamUnitManager.interruptedSessionIds(),
         hasActiveRun: jest.fn(() => false),
         subscribe: (listener: () => void) => runtime.sessionStreamUnitManager.subscribe(listener),
         stop: (sessionId: string) => runtime.sessionStreamUnitManager.stop(sessionId),
         forgetSession: (sessionId: string) => runtime.sessionStreamUnitManager.forgetSession(sessionId),
-        sessions: runtime.sessions,
-        notifications: {stopKeepAliveService: jest.fn()},
-    }));
+    });
+    fakeServices('projectLifecycleManager', new ProjectLifecycleManager());
+    fakeServices('chatProjects', new ProjectsService());
+    // chatSessions：真服务类无参构造，四面依赖拆槽桥接本轮 runtime（断言面不变）。
+    fakeServices('sessionRepo', {
+        listByProject: (projectId: string) => runtime.sessions.listByProject(projectId),
+        create: async () => ({ok: true as const, value: {id: 's-new', title: 'T'}}),
+        rename: async () => ({ok: true as const, value: undefined}),
+        copy: async () => ({ok: true as const, value: undefined}),
+        markDeleted: (ids: readonly string[]) => runtime.sessions.delete(ids),
+        resumeCopies: () => runtime.sessions.resumeCopies(),
+    });
+    fakeServices('sessions', runtime.sessions);
+    fakeServices('notifications', {stopKeepAliveService: jest.fn()});
+    fakeServices('chatSessions', new SessionsService());
     // chatSessionsApi：真服务类 + 字面量假 deps 桥接本轮 runtime。loadAgentMeta 经真
     // 实现转 ChatAgentMeta.load（已 mock 成受控 deferred，calls[2] 的 sessionId 断言
     // 面不变）；getCurrentModelId 桥到本轮 runtime.state（断言面不变）；
     // resolveModelDisplayLabel 服务 impl 还没落（hook 超前于服务，tsc TS2339 待补），
     // 替身先补恒可解析，对齐旧 runtime 通道的「指针存在」语义。
+    // SessionsApi 无参化后 loadAgentMeta 的参数求值经取值属性查 agentRegistry 行：
+    // load 顶层被 mock 接管（不读 deps），槽给最小假件保住取件链。
+    fakeServices('agentRegistry', {resolveSessionAgentMeta: jest.fn()});
     fakeServices('chatSessionsApi', {
-        ...new SessionsApi({sessions: runtime.sessions, state: runtime.state, agentRegistry: {} as never, coreProviders: {} as never, providerModels: {} as never}),
+        ...new SessionsApi(),
         getCurrentModelId: () => runtime.state.getCurrentModelId(),
         resolveModelDisplayLabel: () => ({exists: true}),
     });

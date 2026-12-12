@@ -17,13 +17,14 @@ import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
-import {  VfsErrorForUser  } from "@/internal/domain/component/vfs/format-vfs-error-for-user.js";
+import {  VfsErrorForUser  } from "../../src/internal/domain/component/vfs/format-vfs-error-for-user.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { VfsContentStore } from "../../src/internal/domain/repo/vfs/port/vfs-content-store.port.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import { TdbcOpen } from "@novel-master/core/driver/tdbc";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {
     VFS_CONTENT_BLOB_SCHEMA_STATEMENTS,
@@ -72,6 +73,9 @@ async function openVfs(): Promise<{ conn: TdbcConnection; vfs: DefaultVfsService
         await conn.execute(sql);
     }
     const store = memoryContentStore();
+    // di 测试改道（对象装配方案「测试」节）：RevisionAwareVfsService / 维护调度器经 CoreInternal
+    // 取件（gc / maintenance 任务行），装一代把本 conn 绑进登记表。
+    freshCore(conn);
     return { conn, store, vfs: new DefaultVfsService(new SqliteVfsEntryRepository(conn, store)) };
 }
 

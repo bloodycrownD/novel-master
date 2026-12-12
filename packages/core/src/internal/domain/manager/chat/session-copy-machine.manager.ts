@@ -67,9 +67,6 @@ export class SessionCopyOps {
 
     private get repos() { return CoreInternal.get("repos"); }
 
-    /** 会话仓储经 repos 行按类懒造缓存（事务外读）。 */
-    private get sessions() { return this.repos.get(SqliteSessionRepository); }
-
     private get forkCopySeeder() { return CoreInternal.get("forkCopySeeder"); }
 
     /**
@@ -89,7 +86,7 @@ export class SessionCopyOps {
     private async runResume(): Promise<Result<void, AppError>> {
         let firstError: AppError | undefined;
         const repos = this.repos;
-        const sessions = this.sessions;
+        const sessions = repos.get(SqliteSessionRepository);
         const tasks = await sessions.listByCopyStatus("copying");
         for (const placeholder of tasks) {
             const sourceId = placeholder.copySourceSessionId;

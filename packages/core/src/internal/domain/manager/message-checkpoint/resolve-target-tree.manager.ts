@@ -22,14 +22,7 @@ type RollbackTargetTreeResolution = {
 
 /** 回滚 target 树解析（原 RollbackTargetTree 对象字面量补成类，登记内部行 rollbackTargetTree——对象装配拍板②）。 */
 export class RollbackTargetTree {
-    private get repos() {
-        return CoreInternal.get("repos");
-    }
-
-    /** plan 段只读读口：checkpoint 仓储经 repos 行按类取（事务入口迁移定稿写法）。 */
-    private get checkpoints(): MessageCheckpointRepository {
-        return this.repos.get(SqliteMessageCheckpointRepository);
-    }
+    private get repos() { return CoreInternal.get("repos"); }
 
     /**
    * Loads the target file tree for rollback.
@@ -38,7 +31,8 @@ export class RollbackTargetTree {
    *          when none exist, returns an empty tree (session baseline).
    */
     async resolve(projectId: string, sessionId: string, anchorMessageId: string, anchorSeq: number): Promise<RollbackTargetTreeResolution> {
-        const checkpoints = this.checkpoints;
+        // plan 段只读读口：checkpoint 仓储经 repos 行按类取（事务入口迁移定稿写法）。
+        const checkpoints: MessageCheckpointRepository = this.repos.get(SqliteMessageCheckpointRepository);
         const direct = await checkpoints.loadRecordTree(sessionId, anchorMessageId);
         if (direct != null) {
             return { tree: this.absoluteTree(projectId, sessionId, direct) };

@@ -19,11 +19,11 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  freshCore  } from "../../helpers/fresh-core.js";
-import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import type { VfsListEntry } from "@/internal/domain/model/vfs/vfs-service.js";
-import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  SqliteVfsRevisionRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import {  SessionWorkspaceInit  } from "@/internal/domain/manager/template/initialize-session-workspace.manager.js";
+import {  SqliteMessageCheckpointRepository  } from "../../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import type { VfsListEntry } from "../../../src/internal/domain/model/vfs/vfs-service.js";
+import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsRevisionRepository  } from "../../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
+import {  SessionWorkspaceInit  } from "../../../src/internal/domain/manager/template/initialize-session-workspace.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

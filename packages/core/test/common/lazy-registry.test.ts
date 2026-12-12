@@ -7,9 +7,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { AssertionError } from "@/api/common/assert.js";
-import { LazyRegistry } from "@/api/common/registry/lazy-registry.js";
-import type { RegistryAccessor } from "@/api/common/registry/registry.port.js";
+import { AssertionError } from "../../src/api/common/assert.js";
+import { LazyRegistry } from "../../src/api/common/registry/lazy-registry.js";
+import type { RegistryAccessor } from "../../src/api/common/registry/registry.port.js";
 
 /** 测试行表形状：条目同名行 + 计数行 + 取件器探针行。 */
 interface TestSet {

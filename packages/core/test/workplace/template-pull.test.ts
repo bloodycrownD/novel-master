@@ -1,14 +1,14 @@
+import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 
-import {  freshCore  } from "../helpers/fresh-core.js";
-import {  DefaultTemplatePullService  } from "@/internal/domain/manager/template/template-pull.manager.js";
-import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import {  WorkplaceDisplayAssembler  } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
-import { createSessionKkvService } from "@/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import {  DefaultTemplatePullService  } from "../../src/internal/domain/manager/template/template-pull.manager.js";
+import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import {  WorkplaceDisplayAssembler  } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 // CR-F03：本文件原先用「让出 5 次 setImmediate」等 assemble 的 fire-and-forget
 // file_cache 回填。回填写入经 load-or-fill-file-cache 的 scheduleBackfill 推迟到
 // `setTimeout(0)` **宏任务**，而 setImmediate 跑在 check 队列——同一轮里连让 5 次
@@ -18,9 +18,14 @@ import { createSessionKkvService } from "@/internal/domain/repo/session-kkv/crea
 //
 // ⚠️ 该 pending 集合是**按进程共享**的：settle 会连带等掉本进程其它用例的在途
 // 回填。这在本文件无害（多等而已），但别把它当「只等本次组装」。
-import {  FileCache  } from "@/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
+import {  FileCache  } from "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+/** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreInternal，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
+function testSessionKkv(conn: TdbcConnection) {
+    freshCore(conn);
+    return getInternalRow("sessionKkv");
+}
 
 
 novelMasterTestFixture();
@@ -43,7 +48,6 @@ async function assembleWorkplace(
         await WorkplaceDisplayAssembler.assemble(
             sessionId,
             {
-                sessionKkv: createSessionKkvService(ctx.conn),
                 workplace: freshCore(ctx.conn).get("workplaceAt")(root),
                 vfs: ctx.sessionVfs(projectId, sessionId),
                 layout: { workplace: "<workplace>" },
@@ -186,7 +190,7 @@ describe("template pull", () => {
         const before = await assembleWorkplace(project.id, session.id);
         assert.ok(before.includes("A-"), "前置条件：组装应命中 /a.md 的正文");
         await FileCache.settlePendingBackfills();
-        const kkv = createSessionKkvService(ctx.conn);
+        const kkv = testSessionKkv(ctx.conn);
         assert.ok(
             (await kkv.listKeys(session.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT)).length > 0,
             "前置条件：rule_snapshot 域应有行",
@@ -217,7 +221,7 @@ describe("template pull", () => {
         const proot = projectWorkplaceRoot(project.id);
         await ctx.projectVfs(project.id).write(`${proot}/a.md`, `A-${suffix}`);
         const session = unwrap(await ctx.sessions.create(project.id));
-        const kkv = createSessionKkvService(ctx.conn);
+        const kkv = testSessionKkv(ctx.conn);
         await kkv.set(
             session.id,
             SESSION_KKV_DOMAIN_USAGE_STATS,
@@ -259,7 +263,7 @@ describe("template pull", () => {
         await FileCache.settlePendingBackfills();
         assert.ok(
             (
-                await createSessionKkvService(ctx.conn).listKeys(
+                await testSessionKkv(ctx.conn).listKeys(
                     session.id,
                     SESSION_KKV_DOMAIN_FILE_CACHE,
                 )

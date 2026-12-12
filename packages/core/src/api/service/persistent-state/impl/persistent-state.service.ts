@@ -14,63 +14,64 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { PersistentStateService } from "../port/persistent-state.port.js";
 
-/** 工作区指针持久化服务：逐方法转调 {@link DefaultPersistentState}；依赖构造参数改取值属性，仓储按 kkv / sessionKkv 行现造（仓储无状态，行为不变）。 */
+/** 工作区指针持久化服务：逐方法转调 {@link DefaultPersistentState}；repo 按依赖参（kkv / sessionKkv 行）每次现造（仓储无状态，行为不变）。 */
 export class PersistentStateServiceImpl implements PersistentStateService {
-    private get state() { return new DefaultPersistentState(CoreInternal.get("kkv"), CoreInternal.get("sessionKkv")); }
+    /** 每次调用现造（DefaultPersistentState 无内存状态，kkv / sessionKkv 是依赖参——仓储类本轮不改、登记表行体只会 new 不带参数，故不登记行；现造频率与原 getter 访问一致）。 */
+    private state(): DefaultPersistentState { return new DefaultPersistentState(CoreInternal.get("kkv"), CoreInternal.get("sessionKkv")); }
 
     getCurrentProjectId(): Promise<Result<string | undefined, AppError>> {
-        return this.state.getCurrentProjectId();
+        return this.state().getCurrentProjectId();
     }
 
     setCurrentProjectId(id: string): Promise<Result<void, AppError>> {
-        return this.state.setCurrentProjectId(id);
+        return this.state().setCurrentProjectId(id);
     }
 
     resetCurrentProjectId(): Promise<void> {
-        return this.state.resetCurrentProjectId();
+        return this.state().resetCurrentProjectId();
     }
 
     getCurrentSessionId(): Promise<Result<string | undefined, AppError>> {
-        return this.state.getCurrentSessionId();
+        return this.state().getCurrentSessionId();
     }
 
     setCurrentSessionId(id: string): Promise<Result<void, AppError>> {
-        return this.state.setCurrentSessionId(id);
+        return this.state().setCurrentSessionId(id);
     }
 
     resetCurrentSessionId(): Promise<void> {
-        return this.state.resetCurrentSessionId();
+        return this.state().resetCurrentSessionId();
     }
 
     getCurrentProviderId(): Promise<Result<string | undefined, AppError>> {
-        return this.state.getCurrentProviderId();
+        return this.state().getCurrentProviderId();
     }
 
     resetCurrentProviderId(): Promise<void> {
-        return this.state.resetCurrentProviderId();
+        return this.state().resetCurrentProviderId();
     }
 
     getCurrentModelId(): Promise<Result<string | undefined, AppError>> {
-        return this.state.getCurrentModelId();
+        return this.state().getCurrentModelId();
     }
 
     setCurrentModelId(id: string): Promise<Result<void, AppError>> {
-        return this.state.setCurrentModelId(id);
+        return this.state().setCurrentModelId(id);
     }
 
     resetCurrentModelId(): Promise<void> {
-        return this.state.resetCurrentModelId();
+        return this.state().resetCurrentModelId();
     }
 
     getCurrentAgentId(): Promise<Result<string | undefined, AppError>> {
-        return this.state.getCurrentAgentId();
+        return this.state().getCurrentAgentId();
     }
 
     setCurrentAgentId(id: string): Promise<Result<void, AppError>> {
-        return this.state.setCurrentAgentId(id);
+        return this.state().setCurrentAgentId(id);
     }
 
     resetCurrentAgentId(): Promise<void> {
-        return this.state.resetCurrentAgentId();
+        return this.state().resetCurrentAgentId();
     }
 }

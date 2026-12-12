@@ -12,7 +12,7 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { PersistentPreferencesManager } from "@/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { DesktopUiPreferences, PersistentPreferences } from "../port/persistent-preferences.port.js";
 
 export class DefaultPersistentPreferences implements PersistentPreferences {
@@ -22,8 +22,8 @@ export class DefaultPersistentPreferences implements PersistentPreferences {
         set: (key: string, value: string) => this.manager.setDesktopUiPreference(key, value),
     };
 
-    /** 依赖构造参数改取值属性：管理器类内自取（kkv 行间取），构造零参（管理器无状态，行为不变）。 */
-    private get manager() { return new PersistentPreferencesManager(); }
+    /** 持久偏好编排管理器（内部行 persistentPreferencesManager；管理器无状态，行间取与原每次现造一致）。 */
+    private get manager() { return CoreInternal.get("persistentPreferencesManager"); }
 
     get desktopUi(): DesktopUiPreferences {
         return this.desktopUiSection;

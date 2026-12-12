@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  serializePromptLlmInput  } from "../../../src/internal/domain/manager/prompt/serialize-prompt-llm-input.manager.js";
+import { PromptBuilder } from "../../../src/internal/domain/manager/prompt/render-prompt.manager.js";
+import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+
+// di 测试改道（对象装配方案「测试」节）：serializePromptLlmInput 原= PromptBuilder.cliText 引用别名，
+// 静态对象补成类登记内部行 promptBuilder——取行后绑方法（模块无状态，freshCore 只为绑定 CoreInternal）。
+freshCore({} as TdbcConnection);
+const serializePromptLlmInput: PromptBuilder["cliText"] = (...args) => getInternalRow("promptBuilder").cliText(...args);
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 
 describe("serializePromptLlmInput", () => {

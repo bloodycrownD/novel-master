@@ -10,7 +10,10 @@ import {
     isTurnToolExecuting,
     type ToolCallView,
 } from "@/features/chat/message-blocks";
-import { ChatParts } from "@novel-master/core/service/chat";
+import { CoreServices } from "@novel-master/core/registry";
+
+// 对象装配改道：ChatParts 模块级单例出口已删（方案「行名」表），行名 chatParts（常驻行），经登记表取。
+const ChatParts = CoreServices.get("chatParts");
 
 /**
  * 原 renderer 转手函数的行为锁辅助：生产侧 vfsToolFilePath/skillToolRef 已收进

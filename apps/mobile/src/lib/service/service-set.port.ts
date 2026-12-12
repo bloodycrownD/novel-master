@@ -58,7 +58,7 @@ import type {SearchService} from './search/port/search.port';
 import type {SkillsService} from './skills/port/skills.port';
 import type {SmartSortRuleDomainService} from './smart-sort-rule/port/smart-sort-rule.port';
 import type {DbBackupService} from './storage/port/db-backup.port';
-import type {StorageService} from './storage/port/storage.port';
+import type {StorageService, LogExport} from './storage/port/storage.port';
 import type {UpdatesService, UpdateCheckResultKind, UpdateCheckSideEffects} from './updates/port/updates.port';
 import type {UsageStatsDomainService} from './usage-stats/port/usage-stats.port';
 import type {WorkplaceBlockService} from './vfs/port/workplace-block.port';
@@ -79,13 +79,15 @@ export type RuntimeEntries = Omit<MobileNovelMasterRuntime, 'skills' | 'mcp' | '
     readonly sessionStreamUnitManager: SessionStreamUnitManager;
 };
 
-/** 手机端服务与仓储的登记行：§3.2 最终态全表——41 服务行 + 21 仓储行 + 2 管理器行 = 64 行（与条目合计名字两两不同），行体逐行对照 §3.2 行表。 */
+/** 手机端服务与仓储的登记行：§3.2 最终态全表 + logExport 子件行——共 69 行（与条目合计名字两两不同；历史 41+21+2 分解数字与实际键数已漂移，不再写死），行体逐行对照 §3.2 行表。 */
 export interface ServiceRows {
-    // C1 首批服务行：14 旧成员 + dbBackup（现签名提前登记）+ yamlDocumentManager（类行，spec §3.2 最终态）
+    // C1 首批服务行：14 旧成员 + dbBackup（现签名提前登记）+ yamlDocumentManager（类行，spec §3.2 最终态）+ logExport（取值属性只许取件整改）
     readonly appearance: AppearanceService;
     readonly chatConfig: ChatConfigService;
     readonly updates: UpdatesService;
     readonly storage: StorageService;
+    /** 日志导出域子件（类 LogExport 的实例；无内存状态，storage 行的 logExport 出口经本行现取，取值属性只许取件整改新增行）。 */
+    readonly logExport: LogExport;
     readonly agents: AgentsService;
     readonly cloudSync: CloudSyncService;
     readonly usageStats: UsageStatsDomainService;

@@ -14,7 +14,10 @@
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { afterEach, describe, it } from "node:test";
-import { agentActivityService as agentActivity } from "@novel-master/core/service/agent";
+import { CoreServices } from "@novel-master/core/registry";
+
+// 对象装配改道：原模块级单例换名转发 agentActivityService 已删（方案「行名」表），行名 agentActivity，经登记表取（常驻行，进程内同实例）。
+const agentActivity = CoreServices.get("agentActivity");
 
 // 必须在动态 import agent.ts 之前注册 hook，否则真实模块已加载、mock 不生效。
 register(

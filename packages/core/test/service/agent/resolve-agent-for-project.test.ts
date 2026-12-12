@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  SerializationDecode  } from "../../../src/api/common/serialization/decode.js";
 import type { ZodType } from "zod";
-import { AgentProjectResolver } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
+import { AgentProjectResolver } from "../../../src/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import {  freshCore  } from "../../helpers/fresh-core.js";
 import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";

@@ -20,25 +20,32 @@ import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  AppError, AppErrorOps  } from "@/api/common/errors/app-error.js";
-import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
-import {  MessageAttachmentSchema, messageAttachmentsSchema  } from "@/api/model/chat/message-attachment.schema.js";
-import {  subagentTool, TASK_SESSION_RESUME_MAX_MESSAGES  } from "@/internal/domain/manager/tool/subagent-tool.manager.js";
+import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
+import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
+import type { ChatMessageData } from "../../src/api/model/chat/message.js";
+import {  MessageAttachmentSchema, messageAttachmentsSchema  } from "../../src/api/model/chat/message-attachment.schema.js";
+import {  subagentTool, TASK_SESSION_RESUME_MAX_MESSAGES  } from "../../src/internal/domain/manager/tool/subagent-tool.manager.js";
 import type {
     BuiltinToolContext,
     BuiltinToolSubagentContext,
     RunChildAgentOptions,
-} from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import type { AgentRegistryService } from "@/api/service/agent/port/agent-registry.port.js";
-import type { MessageService } from "@/api/service/chat/port/message.port.js";
-import type { SessionService } from "@/api/service/chat/port/session.port.js";
-import type { ChatSession } from "@/api/model/chat/session.js";
+} from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
+import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
+import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
+import type { SessionService } from "../../src/api/service/chat/port/session.port.js";
+import type { ChatSession } from "../../src/api/model/chat/session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  MessageBodyText  } from "@/internal/domain/component/chat/message-body-text.js";
-import {  ATTACH_PROMPT_CHAR_BUDGET  } from "@/internal/domain/component/chat/attachment/attach-budget.js";
-import {  PromptAssembler  } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
-import { createSessionKkvService } from "@/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
+import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text.js";
+import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attach-budget.js";
+import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+
+// di 测试改道（对象装配方案「测试」节）：PromptAssembler 补成类登记内部行 promptAssembler，静态调用改取行后调实例方法。
+freshCore({} as TdbcConnection);
+const promptAssembler: PromptAssembler = getInternalRow("promptAssembler");
+import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";;
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -214,6 +221,12 @@ function childSession(
         updatedAtMs: 0,
         ...overrides,
     };
+}
+
+/** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreInternal，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
+function testSessionKkv(conn: TdbcConnection) {
+    freshCore(conn);
+    return getInternalRow("sessionKkv");
 }
 
 describe("task sessionId 续用（T-TS*）", () => {
@@ -663,11 +676,11 @@ describe("task fileAttachment 物化与预算（T-TA*）", () => {
             hidden: false,
             attachments: attached,
         };
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [childMsg],
             {
                 sessionId: session.id,
-                sessionKkv: createSessionKkvService(ctx.conn),
+                sessionKkv: testSessionKkv(ctx.conn),
                 vfs,
             },
         ));

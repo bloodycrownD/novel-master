@@ -66,7 +66,8 @@ import {WorkspaceVfsBrowser} from '@/components/chat/WorkspaceVfsBrowser';
 import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import type {VfsModelStateSnapshot} from '@/lib/model/vfs/vfs-file-manager';
 import {Path} from '@novel-master/core/common';
-import {WorkplaceOpsService} from '@novel-master/core/service/workplace';
+import {WorkplaceLabels} from '@/internal/domain/component/workplace/workplace-labels.js';
+import {WorkplaceRuleOps} from '@/internal/domain/manager/workplace/workplace-rule-ops.manager.js';
 
 // vfs/workplace 句柄仍按组件 props 传入；挂载期只读 relativePath（面包屑），其余
 // 操作已走 vfsList / vfsEntries 槽。
@@ -92,11 +93,11 @@ fakeServices('vfsList', {
     })),
 });
 
-// vfsApi 槽（VfsFileManager 实体菜单的包含模式标签）：判定与文案真源在核心
-// WorkplaceOpsService（与生产 registry 行同源成员直传），只露菜单用到的两个成员。
+// vfsApi 槽（VfsFileManager 实体菜单的包含模式标签）：判定与文案真源在核心零件
+// WorkplaceLabels / WorkplaceRuleOps（workplaceOps 行的成员本体，与生产同源直调），只露菜单用到的两个成员。
 fakeServices('vfsApi', {
-    inclusionModeLabel: (mode: 'auto' | 'show' | 'hide') => WorkplaceOpsService.inclusionModeLabel(mode),
-    nextInclusionMode: (current: 'auto' | 'show' | 'hide') => WorkplaceOpsService.nextInclusionMode(current),
+    inclusionModeLabel: (mode: 'auto' | 'show' | 'hide') => WorkplaceLabels.inclusionModeLabel(mode),
+    nextInclusionMode: (current: 'auto' | 'show' | 'hide') => WorkplaceRuleOps.nextInclusionMode(current),
 });
 
 function flushPromises(): Promise<void> {

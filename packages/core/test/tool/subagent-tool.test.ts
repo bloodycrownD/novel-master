@@ -1,26 +1,28 @@
-import {  AppErrorOps  } from "@/api/common/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
-import {  TextBlock, ToolResultBlock  } from "@/api/model/chat/content-block.js";
-import {  Result  } from "@/api/common/errors/either.js";
+import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
+import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.js";
+import type { ChatMessageData } from "../../src/api/model/chat/message.js";
+import {  TextBlock, ToolResultBlock  } from "../../src/api/model/chat/content-block.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
-import {  subagentTool, SUBAGENT_STOP_REASON_USER  } from "@/internal/domain/manager/tool/subagent-tool.manager.js";
+import {  subagentTool, SUBAGENT_STOP_REASON_USER  } from "../../src/internal/domain/manager/tool/subagent-tool.manager.js";
 import type {
     BuiltinToolContext,
     BuiltinToolSubagentContext,
     RunChildAgentOptions,
-} from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import {  AgentTools  } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
-import {  ToolRegistry  } from "@/internal/domain/component/tool/tool-registry.js";
-import {  BuiltinTools  } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import type { AgentRegistryService } from "@/api/service/agent/port/agent-registry.port.js";
-import type { MessageService } from "@/api/service/chat/port/message.port.js";
-import type { SessionService } from "@/api/service/chat/port/session.port.js";
-import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
+} from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
+import {  AgentTools  } from "../../src/internal/domain/manager/agent/resolve-agent-tools.manager.js";
+/** di 测试改道（对象装配方案「测试」节）：AgentTools 原对象字面量补成类（内部行 agentTools），静态调用改经一代实例。 */
+const agentTools = new AgentTools();
+import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
+import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import type { AgentRegistryService } from "../../src/api/service/agent/port/agent-registry.port.js";
+import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
+import type { SessionService } from "../../src/api/service/chat/port/session.port.js";
+import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
 
 const generalDef: AgentDefinition = {
     name: "general",
@@ -344,11 +346,11 @@ describe("AgentTools.resolveRegistry 递归上限", () => {
     it("T-T2: depth=0/1 保留 task；depth>=2（孙）强制 deny task", () => {
         const base = makeBaseRegistry();
         assert.ok(base.list().includes("task"));
-        const r0 = AgentTools.resolveRegistry(base, def, { depth: 0 });
+        const r0 = agentTools.resolveRegistry(base, def, { depth: 0 });
         assert.ok(r0.list().includes("task"));
-        const r1 = AgentTools.resolveRegistry(base, def, { depth: 1 });
+        const r1 = agentTools.resolveRegistry(base, def, { depth: 1 });
         assert.ok(r1.list().includes("task"));
-        const r2 = AgentTools.resolveRegistry(base, def, { depth: 2 });
+        const r2 = agentTools.resolveRegistry(base, def, { depth: 2 });
         assert.ok(!r2.list().includes("task"), "孙 agent 不应有 task");
     });
 });

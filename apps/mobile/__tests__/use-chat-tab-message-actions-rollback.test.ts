@@ -4,15 +4,20 @@
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {AttachmentXmlCodec, annotateDraftService} from '@novel-master/core/service/chat';
+import {CoreServices} from '@novel-master/core/registry';
+import {AttachmentXmlCodec} from '@/internal/domain/component/chat/attachment/attachment-xml-codec.js';
 import {type ChatMessageData, type MessageAttachment} from '@novel-master/core/model/chat';
 import {MessageAttachmentSchema} from '../test-utils/core-shim';
 import {Result} from '@novel-master/core/common';
 import {ChatComposerDraft} from '../src/lib/logic/chat/composer-draft';
+
+// 核心出口单例随对象装配退役：annotateDraft 经常驻行现取（与生产装配同源，进程级单例语义一致）。
+const annotateDraftService = CoreServices.get('annotateDraft');
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
 import {fakeServices} from '../test-utils/fake-services';
 import {SessionsApi} from '@/lib/service/chat/impl/sessions-api.service';
 import {ProjectComposerStatusService} from '@/lib/service/projects/impl/project-composer-status.service';
+import {ProjectComposerStatusManager} from '@/lib/manager/project-composer-status.manager';
 import {ChatRepository} from '@/lib/repository/chat/impl/chat.repository';
 import {DefaultChatService} from '@/lib/service/chat/impl/chat.service';
 
@@ -49,12 +54,20 @@ const mockSessions = {
 // replace 与 forSession 的 chip 投影直接吃 annotate store）。
 // 批注草稿经登记表取件（Services.get('annotateDraft')）：impl 改类（§五 5.5），槽给真类
 // 实例（annotateDraftRepo = 核心静态单例，registry 行同款装配）（spec §10.1）。
-fakeServices('annotateDraft', new (require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService)({annotateDraftRepo: annotateDraftService}));
+// annotateDraftRepo 槽 = 核心 annotateDraft 常驻行实例（对象装配后薄类无构造参数，类内取值属性现取）。
+fakeServices('annotateDraftRepo', annotateDraftService);
+fakeServices('annotateDraft', new (require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService)());
 fakeServices('messageRollback', {isRevisionBackfillRequired: () => false, readRevisionBackfillMissingPaths: () => [], isVfsDegradable: () => false});
 fakeServices('sessionFs', {rollbackWithDraft: mockRollbackWithDraft});
-fakeServices('chat', new DefaultChatService({chatRepo: new ChatRepository({agentRegistry: {} as never})}));
-fakeServices('chatSessionsApi', new SessionsApi({sessions: mockSessions as never, state: {} as never, agentRegistry: {} as never, coreProviders: {} as never, providerModels: {} as never}));
-fakeServices('projectComposerStatus', new ProjectComposerStatusService({annotateDraftRepo: annotateDraftService}));
+// 依赖拆槽（对象装配后服务/仓储无构造参数）：chatRepo / sessions / state 等按取值属性清单登记，
+// agentRegistry 最小假件保住 SessionsApi.loadAgentMeta 参数求值取件链；projectComposerStatus
+// 薄壳转调 manager 行（真管理器无参构造）。
+fakeServices('chatRepo', new ChatRepository());
+fakeServices('chat', new DefaultChatService());
+fakeServices('agentRegistry', {resolveSessionAgentMeta: jest.fn()});
+fakeServices('chatSessionsApi', new SessionsApi());
+fakeServices('projectComposerStatusManager', new ProjectComposerStatusManager());
+fakeServices('projectComposerStatus', new ProjectComposerStatusService());
 
 // 确认弹窗桥替身：自动按「回滚」（确认位）收场，对齐旧 Alert mock 自动点按钮的打法。
 const mockAppConfirm = jest.fn();

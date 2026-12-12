@@ -14,7 +14,7 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  freshCore  } from "../helpers/fresh-core.js";
+import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  SkillsManager  } from "../../src/internal/domain/manager/skills/skills.manager.js";
 import {  SqliteSkillRegisterRepository  } from "../../src/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
 import type {  SkillRegisterRepository  } from "../../src/internal/domain/repo/skills/port/skill-register.port.js";
@@ -865,7 +865,15 @@ describe("注册表行为（孤儿行 / 读失败降级 / R5 / T-R2-2）", () =>
             copyScopeRules: (fromScopeKey, toScopeKey) => real.copyScopeRules(fromScopeKey, toScopeKey),
             moveRow: (fromScopeKey, toScopeKey, skillName) => real.moveRow(fromScopeKey, toScopeKey, skillName),
         };
-        const service = new SkillsManager({ conn: ctx.conn, vfs: ctx.globalMetaVfs(), register: failingRead });
+        // di 测试改道（对象装配拍板②）：SkillsManager 零参，依赖改类内取值属性——register 假件经
+        // 假 repos 行按仓储类拦截，vfs 走公开 vfs 函数行（当代 conn 即 ctx.conn，与 globalMetaVfs 同一棵单树）。
+        const realRepos = getInternalRow("repos");
+        registerInternalRow("repos", {
+            get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => ctor === SqliteSkillRegisterRepository ? (failingRead as never) : realRepos.get(ctor as never, ...rest),
+            execute: (fn: never) => realRepos.execute(fn),
+            executeForResult: (fn: never) => realRepos.executeForResult(fn),
+        } as typeof realRepos);
+        const service = new SkillsManager();
 
         const outcome = await service.listSkills("global");
         assert.equal(outcome.kind, "completed", "读失败降级：错误不向调用方抛（listSkills 方法主体不抛的既有契约）");

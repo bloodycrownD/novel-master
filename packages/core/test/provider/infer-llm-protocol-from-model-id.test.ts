@@ -2,11 +2,16 @@ import {  describe, it  } from "node:test";
 import assert from "node:assert/strict";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  LlmProtocol  } from "../../src/internal/domain/manager/provider/infer-llm-protocol-from-model-id.manager.js";
+import {  getInternalRow  } from "../helpers/fresh-core.js";
+
+// di 测试改道（对象装配方案「测试」节）：LlmProtocol 补成类登记内部行 llmProtocol，静态调用改取行后调实例方法
+//（仓储改经 repos 行自取，fromSavedModelId 只收 savedModelId 数据参数）；providerBundle 行已删，改取 providerModels 短名真行。
+const llmProtocol: LlmProtocol = getInternalRow("llmProtocol");
 import {  BUILTIN_KEY_TO_UUID, BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/internal/domain/model/provider/builtin-providers.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import {  SqliteProviderRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
-import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
+import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 
 function memorySecretStore(): SecretStore {
@@ -51,12 +56,12 @@ describe("inferLlmProtocolFromSavedModelId", () => {
             const ctx = getNovelMasterTestContext();
             const core = freshCore(ctx.conn);
             core.register("secretStore", memorySecretStore());
-            const bundle = core.get("providerBundle");
+            const bundle = core.get("providerModels");
             const providerId = BUILTIN_KEY_TO_UUID[key]!;
-            const saved = unwrap(await bundle.providerModels.save(providerId, vendorModelId));
+            const saved = unwrap(await bundle.save(providerId, vendorModelId));
             // 仓储不再出厂（spec §4.1）：直连仓储喂给内部管理器的 Pick<…, "findById"> 形参。
             assert.equal(
-                await LlmProtocol.fromSavedModelId(saved.id, new SqliteSavedModelRepository(ctx.conn)),
+                await llmProtocol.fromSavedModelId(saved.id),
                 expected,
             );
         });
@@ -66,13 +71,13 @@ describe("inferLlmProtocolFromSavedModelId", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         core.register("secretStore", memorySecretStore());
-        const bundle = core.get("providerBundle");
-        const saved = unwrap(await bundle.providerModels.save(
+        const bundle = core.get("providerModels");
+        const saved = unwrap(await bundle.save(
             BUILTIN_PROVIDER_UUID_OPENAI,
             "gpt-4o",
         ));
         assert.equal(
-            await LlmProtocol.fromSavedModelId(saved.id, new SqliteSavedModelRepository(ctx.conn)),
+            await llmProtocol.fromSavedModelId(saved.id),
             "openai",
         );
     });
@@ -81,24 +86,21 @@ describe("inferLlmProtocolFromSavedModelId", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         core.register("secretStore", memorySecretStore());
-        const bundle = core.get("providerBundle");
+        const bundle = core.get("providerModels");
         const created = unwrap(await bundle.providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
             displayName: "custom-gateway",
             apiKey: "k",
         }));
-        const saved = unwrap(await bundle.providerModels.save(created.id, "some-model"));
+        const saved = unwrap(await bundle.save(created.id, "some-model"));
         assert.equal(
-            await LlmProtocol.fromSavedModelId(saved.id, new SqliteSavedModelRepository(ctx.conn)),
+            await llmProtocol.fromSavedModelId(saved.id),
             "anthropic",
         );
         assert.equal(
-            await LlmProtocol.fromSavedModelId(
-                saved.id,
-                new SqliteSavedModelRepository(ctx.conn),
-                new SqliteProviderRepository(ctx.conn),
-            ),
+            await llmProtocol.fromSavedModelId(
+                saved.id),
             "openai",
         );
     });
@@ -107,12 +109,10 @@ describe("inferLlmProtocolFromSavedModelId", () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         core.register("secretStore", memorySecretStore());
-        const bundle = core.get("providerBundle");
+        const bundle = core.get("providerModels");
         assert.equal(
-            await LlmProtocol.fromSavedModelId(
-                "00000000-0000-4000-8000-000000000000",
-                new SqliteSavedModelRepository(ctx.conn),
-            ),
+            await llmProtocol.fromSavedModelId(
+                "00000000-0000-4000-8000-000000000000"),
             "anthropic",
         );
     });

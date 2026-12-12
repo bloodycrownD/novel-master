@@ -5,22 +5,17 @@
  * files 行的 sessionTemplatePull / sessionTemplatePush 上（hook 侧断言不再穿透到
  * sessions），于是 files 工厂 → deps.sessions 那一截单行转发失去覆盖——本文件把它
  * 钉住：sessionId 同参透传、各调一次、Result 原样透传（成功与失败通道都要）。
- * 服务 impl 单测走「直调工厂 + 字面量假 deps」（spec §10.2），不经登记表。
+ * 服务 impl 单测的对象装配改道（原直调工厂 + 字面量假 deps）：假件登记进
+ * 登记表后取 files 行（类内取值属性调用时现取）。
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
-import {FilesService} from '@/lib/service/files/impl/files.service';
+import {Services} from '@/lib/service/registry';
 
 const mockPull = jest.fn();
 const mockPush = jest.fn();
 
-const files = new FilesService({
-    vfs: jest.fn(),
-    workplace: jest.fn(),
-    sessions: {pullSessionTemplate: mockPull, pushSessionTemplate: mockPush} as never,
-    userVfsTurnManager: {} as never,
-    userVfsTurnRepo: {isUnifiedToolTurnEnabled: () => true} as never,
-    vfsIoRepo: {} as never,
-} as never);
+Services.register('sessions', {pullSessionTemplate: mockPull, pushSessionTemplate: mockPush} as never);
+const files = Services.get('files');
 
 beforeEach(() => jest.clearAllMocks());
 

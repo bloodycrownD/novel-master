@@ -3,9 +3,9 @@ import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unzipSync, zipSync  } from "fflate";
-import { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
+import { DefaultVfsIoService } from "../../src/api/service/vfs/impl/vfs-io.service.js";
 import {  VfsZipBuild  } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
-import {  CHARACTER_CARD_MAX_INPUT_BYTES  } from "@/api/model/vfs/character-card-limits.js";
+import {  CHARACTER_CARD_MAX_INPUT_BYTES  } from "../../src/api/model/vfs/character-card-limits.js";
 import {  VFS_ZIP_MAX_ENTRY_COUNT, VFS_ZIP_MAX_UNCOMPRESSED_BYTES  } from "../../src/internal/domain/component/zip/vfs-zip-validate.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  VfsZipIoManager  } from "../../src/internal/domain/manager/vfs/vfs-zip-io.manager.js";
@@ -39,7 +39,7 @@ async function projectIo(): Promise<{projectRoot: string; io: DefaultVfsIoServic
     const ctx = getNovelMasterTestContext();
     const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
     const projectRoot = `/projects/${project.id}/workplace`;
-    const io = new DefaultVfsIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn));
+    const io = new DefaultVfsIoService();
     return {projectRoot, io};
 }
 
@@ -183,7 +183,7 @@ describe("VfsIoService（统一导入导出入口）", () => {
         assert.equal(new TextDecoder().decode(entries["sub/y.md"]!), "y-内容");
 
         // 与旧协作对象出口（改前链路）导出的归档内容一致
-        const legacy = new VfsZipIoManager(ctx.conn, new SqliteVfsEntryRepository(ctx.conn));
+        const legacy = new VfsZipIoManager();
         const legacyEntries = unzipSync(unwrap(await legacy.export({directoryPath: `${projectRoot}/a`})));
         assert.deepEqual(Object.keys(entries).sort(), Object.keys(legacyEntries).sort());
         for (const name of Object.keys(entries)) {

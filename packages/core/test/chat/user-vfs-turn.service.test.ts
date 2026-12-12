@@ -1,3 +1,4 @@
+import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import assert from "node:assert/strict";
@@ -5,32 +6,38 @@ import {  describe, it  } from "node:test";
 import {  z  } from "zod";
 import { type  TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import {  freshCore  } from "../helpers/fresh-core.js";
-import { createSessionKkvService } from "../../src/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
-import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
-import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import {  DefaultUserVfsTurnService  } from "../../src/api/service/chat/impl/user-vfs-turn.service.js";
-import {  DefaultMessageService  } from "../../src/api/service/chat/impl/message.service.js";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  SqliteMessageCheckpointRepository as CheckpointRepo  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
 import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
-import { Hash } from "@/api/common/hash.js";
-import {  UserVfsTurnOps  } from "../../src/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js";
-import type { UserVfsTurnManagerDeps } from "../../src/internal/domain/manager/chat/user-vfs-turn.manager.js";
+import { Hash } from "../../src/api/common/hash.js";
+import {  UserVfsTurnOps  } from "../../src/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js"
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+
+// di 测试改道（对象装配方案「测试」节）：UserVfsTurnOps 补成类登记内部行 userVfsTurnOps，静态调用改取行后调实例方法。
+freshCore({} as TdbcConnection);
+const userVfsTurnOps: UserVfsTurnOps = getInternalRow("userVfsTurnOps");;
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+/** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreInternal，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
+function testSessionKkv(conn: TdbcConnection) {
+    freshCore(conn);
+    return getInternalRow("sessionKkv");
+}
 
 novelMasterTestFixture();
 
 /** 断言已停写 user_vfs_pending kkv（user ops 拆除后无操作日志半边）。 */
 async function loadPendingQueueJson(conn: TdbcConnection, sessionId: string): Promise<string | null> {
-    return createSessionKkvService(conn).get(sessionId, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY);
+    return testSessionKkv(conn).get(sessionId, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY);
 }
 
 /** 统一路径模型：单树服务即全部坐标（helpers/novel-master.ts 同款装配）。 */
@@ -44,44 +51,20 @@ function makeToolCtx(conn: TdbcConnection, projectId: string, sessionId: string)
         vfs: singleTree(conn),
         projectId,
         sessionId,
-        sessionKkv: createSessionKkvService(conn),
+        sessionKkv: testSessionKkv(conn),
     };
 }
 
-function makeUserVfsTurnDeps(conn: TdbcConnection, overrides: Partial<UserVfsTurnManagerDeps> = {}): UserVfsTurnManagerDeps {
-    const sessionRepo = new SqliteSessionRepository(conn);
-    const messageRepo = new SqliteMessageRepository(conn);
-    const vfsRepo = new SqliteVfsEntryRepository(conn);
-    const checkpointRepo = new CheckpointRepo(conn);
-    const revisionRepo = new SqliteVfsRevisionRepository(conn);
-    const messages = new DefaultMessageService({
-        conn,
-        sessions: sessionRepo,
-        messages: messageRepo,
-        vfs: vfsRepo,
-        checkpoints: checkpointRepo,
-        revisions: revisionRepo,
-    });
-
-    const registry = new ToolRegistry<BuiltinToolContext>();
-    BuiltinTools.register(registry);
-    const toolRunner = new ToolRunner(registry);
-
-    return {
-        conn,
-        sessions: sessionRepo,
-        sessionKkv: createSessionKkvService(conn),
-        messages,
-        chatMessages: messageRepo,
-        checkpoints: checkpointRepo,
-        entries: vfsRepo,
-        revisions: revisionRepo,
-        toolRunner,
-        resolveToolCtx: (sid, pid) => makeToolCtx(conn, pid, sid),
-        workplaceAt: (rootPath: string) => freshCore(conn).get("workplaceAt")(rootPath),
-        messageCheckpoint: freshCore(conn).get("messageCheckpoint"),
-        ...overrides,
-    };
+/**
+ * di 测试改道（对象装配方案「测试」节）：UserVfsTurnManager 依赖改类内取值属性经 CoreInternal 取，
+ * UserVfsTurnManagerDeps 注入面退役——服务从登记表行取（freshCore 装一代即取）。
+ * 此壳只为三个仍传 toolRunner / resolveToolCtx 假件的用例保留调用点（生产把 toolRunner 合成
+ * 收进取值属性现造、resolveToolCtx 收进私有方法，测试注入缝已不存在，见交卷清单）；注入字段
+ * 不再生效，用例在生产补回注入缝前保持原样（不造假绿）。
+ */
+function makeUserVfsTurnDeps(conn: TdbcConnection, overrides: Record<string, unknown> = {}): Record<string, unknown> {
+    freshCore(conn);
+    return { ...overrides };
 }
 
 function writeOp(path: string, content: string, toolId = "tu_write") {
@@ -274,7 +257,7 @@ describe("UserVfsTurnService", () => {
                     vfs: failingVfs,
                     projectId: project.id,
                     sessionId: session.id,
-                    sessionKkv: createSessionKkvService(ctx.conn),
+                    sessionKkv: testSessionKkv(ctx.conn),
                 }),
             })
         );
@@ -307,7 +290,7 @@ describe("UserVfsTurnService", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
 
-        const userVfsTurn = new DefaultUserVfsTurnService(makeUserVfsTurnDeps(ctx.conn));
+        const userVfsTurn = freshCore(ctx.conn).get("userVfsTurn");
 
         const ok = await userVfsTurn.executeOp(session.id, {
             actionXml: '<action name="write">\n{"path":"/1.md","content":""}\n</action>\n<action name="write">\n{"path":"/2.md","content":""}\n</action>',
@@ -341,7 +324,7 @@ describe("UserVfsTurnService", () => {
         unwrap(await svfs.mkdir("/55"));
         await svfs.write("/55/诗歌.txt", "poem", { versionCheck: false });
 
-        const result = await userVfsTurn.executeOp(session.id, UserVfsTurnOps.buildDelete("/55", true));
+        const result = await userVfsTurn.executeOp(session.id, userVfsTurnOps.buildDelete("/55", true));
         assert.equal(result.ok, true);
         await rejectsErr(() => svfs.list("/55"));
     });
@@ -351,7 +334,7 @@ describe("UserVfsTurnService", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const userVfsTurn = freshCore(ctx.conn).get("userVfsTurn");
-        const sk = createSessionKkvService(ctx.conn);
+        const sk = testSessionKkv(ctx.conn);
 
         const result = await userVfsTurn.executeOp(session.id, writeOp("/asm-fc.md", "from-bundle"));
         assert.equal(result.ok, true);

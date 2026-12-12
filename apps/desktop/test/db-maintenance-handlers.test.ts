@@ -4,7 +4,10 @@ import {CloudSyncService, syncBusy} from "../src/main/services/cloud-sync.servic
 import { DbMaintenanceService } from "../src/main/services/db-maintenance.service.js";
 import { maintenanceBusy } from "../src/main/services/db-maintenance-busy.js";
 import { DbMaintenance } from "../src/main/ipc/handlers/db-maintenance.js";
-import { agentActivityService as agentActivity } from "@novel-master/core/service/agent";
+import { CoreServices } from "@novel-master/core/registry";
+
+// 对象装配改道：原模块级单例换名转发 agentActivityService 已删（方案「行名」表），行名 agentActivity，经登记表取（常驻行，进程内同实例）。
+const agentActivity = CoreServices.get("agentActivity");
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import {
     setupDesktopDbTestEnv,

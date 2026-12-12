@@ -1,10 +1,15 @@
+import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import {  CoreServices  } from "@novel-master/core/registry";
+import {  SqliteProviderRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
+import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import type { ModelRetryPolicy } from "../../src/internal/domain/model/provider/model-retry-policy.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/internal/domain/model/provider/builtin-providers.js";
 import {  AppError, AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
-import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
+import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/create-abort-scope.js";
 import {  DefaultModelRequestService  } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import type { LlmProtocolAdapter } from "../../src/internal/domain/repo/llm/port/adapter.port.js";
 import type { ProviderRepository } from "../../src/internal/domain/repo/provider/port/provider.port.js";
@@ -12,6 +17,13 @@ import type { SavedModelRepository } from "../../src/internal/domain/repo/provid
 import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
 import type { DefaultModelRetryPolicyService } from "../../src/internal/domain/manager/provider/model-retry-policy.manager.js";
 import {  DefaultSavedModelSettings  } from "../../src/internal/domain/manager/provider/default-saved-model-settings.manager.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+
+// di 测试改道（对象装配方案「测试」节）：本模块无库，conn 用空壳占位；freshCore 装
+// 一代并把登记表绑给 CoreInternal（模块顶层 savedModels 常量就要经内部行取
+// DefaultSavedModelSettings），后续 installStubs 各行假件 register 盖条目。
+freshCore({} as TdbcConnection);
+const defaultSavedModelSettings: DefaultSavedModelSettings = getInternalRow("defaultSavedModelSettings");
 
 const providerRepo: ProviderRepository = {
     list: async () => Result.ok([]),
@@ -43,7 +55,7 @@ const savedModels: SavedModelRepository = {
                     providerId: BUILTIN_PROVIDER_UUID_OPENAI,
                     vendorModelId: "gpt-4o-mini",
                     modelName: "gpt-4o-mini",
-                    settings: DefaultSavedModelSettings.of("gpt-4o-mini"),
+                    settings: defaultSavedModelSettings.of("gpt-4o-mini"),
                     enabled: true,
                     createdAtMs: 0,
                     updatedAtMs: 0,
@@ -65,6 +77,51 @@ const noRetryPolicies: Pick<DefaultModelRetryPolicyService, "getPolicy"> = {
     getPolicy: async () => Result.ok(null),
 };
 
+/**
+ * di 测试改道（对象装配方案「测试」节）：DefaultModelRequestService 依赖改类内取值属性经
+ * CoreInternal 取——providers 经 repos 行按类取、savedModelUuid / providerApiKey 是内部行、
+ * retryPolicy 是公开行；resolveAdapter / retryPolicy 数值仍走 request 的 options 数据参数
+ * （签名未变），经本模块级槽位透传。
+ */
+let currentAdapter: LlmProtocolAdapter;
+let currentPolicy: ModelRetryPolicy;
+
+function installStubs(adapter: LlmProtocolAdapter, policy: ModelRetryPolicy): void {
+    currentAdapter = adapter;
+    currentPolicy = policy;
+    registerInternalRow("repos", {
+        get: (ctor) =>
+            ctor === SqliteProviderRepository
+                ? (providerRepo as never)
+                : (savedModels as never),
+        execute: (fn) => fn({ get: (innerCtor) => installStubsReposGet(innerCtor) } as never),
+        executeForResult: (fn) => fn({ get: (innerCtor) => installStubsReposGet(innerCtor) } as never),
+    } as never);
+    registerInternalRow("savedModelUuid", {
+        assert: async (savedModelId: string) => {
+            const found = await savedModels.findById(savedModelId);
+            if (!found.ok || found.value == null) {
+                return Result.err(new AppError("PROVIDER_MODEL_NOT_SAVED", { detail: `Model not saved: ${savedModelId}.`, modelId: savedModelId }));
+            }
+            return Result.ok(found.value);
+        },
+    } as never);
+    registerInternalRow("providerApiKey", { resolve: async () => Result.ok("k") } as never);
+    CoreServices.register("retryPolicy", noRetryPolicies as never);
+}
+
+function installStubsReposGet(ctor: unknown): unknown {
+    return ctor === SqliteProviderRepository ? providerRepo : savedModels;
+}
+
+/** request 调用的统一 options 追加项（adapter 与重试策略走数据参数）。 */
+function stubOptions(): { resolveAdapter: (kind: never) => LlmProtocolAdapter; retryPolicy: ModelRetryPolicy } {
+    return {
+        resolveAdapter: () => currentAdapter,
+        retryPolicy: currentPolicy,
+    };
+}
+
 describe("DefaultModelRequestService retry", () => {
     it("retries transient HTTP failures then succeeds", async () => {
         let calls = 0;
@@ -79,15 +136,9 @@ describe("DefaultModelRequestService retry", () => {
                 return { assistantText: "ok", blocks: [{ type: "text", text: "ok" }], raw: {} };
             },
         };
-        const svc = new DefaultModelRequestService({
-            providers: providerRepo,
-            savedModels,
-            secretStore,
-            retryPolicies: noRetryPolicies,
-            retryPolicy: { maxRetries: 3, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 },
-            resolveAdapter: () => adapter,
-        });
-        const out = unwrap(await svc.request(SAVED_MODEL_ID, "hello"));
+        installStubs(adapter, { maxRetries: 3, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 } as ModelRetryPolicy);
+        const svc = new DefaultModelRequestService();
+        const out = unwrap(await svc.request(SAVED_MODEL_ID, "hello", stubOptions()));
         assert.equal(out.assistantText, "ok");
         assert.equal(calls, 3);
     });
@@ -102,15 +153,9 @@ describe("DefaultModelRequestService retry", () => {
                 throw new DOMException("aborted", "AbortError");
             },
         };
-        const svc = new DefaultModelRequestService({
-            providers: providerRepo,
-            savedModels,
-            secretStore,
-            retryPolicies: noRetryPolicies,
-            retryPolicy: { maxRetries: 3, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 },
-            resolveAdapter: () => adapter,
-        });
-        await assert.rejects(() => svc.request(SAVED_MODEL_ID, "hello"));
+        installStubs(adapter, { maxRetries: 3, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 } as ModelRetryPolicy);
+        const svc = new DefaultModelRequestService();
+        await assert.rejects(() => svc.request(SAVED_MODEL_ID, "hello", stubOptions()));
         assert.equal(calls, 1);
     });
 
@@ -127,15 +172,9 @@ describe("DefaultModelRequestService retry", () => {
                 return { assistantText: "ok", blocks: [{ type: "text", text: "ok" }], raw: {} };
             },
         };
-        const svc = new DefaultModelRequestService({
-            providers: providerRepo,
-            savedModels,
-            secretStore,
-            retryPolicies: noRetryPolicies,
-            retryPolicy: { maxRetries: 2, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 },
-            resolveAdapter: () => adapter,
-        });
-        const out = unwrap(await svc.request(SAVED_MODEL_ID, "hello"));
+        installStubs(adapter, { maxRetries: 2, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 } as ModelRetryPolicy);
+        const svc = new DefaultModelRequestService();
+        const out = unwrap(await svc.request(SAVED_MODEL_ID, "hello", stubOptions()));
         assert.equal(out.assistantText, "ok");
         assert.equal(calls, 2);
     });
@@ -153,15 +192,9 @@ describe("DefaultModelRequestService retry", () => {
                 return { assistantText: "ok", blocks: [{ type: "text", text: "ok" }], raw: {} };
             },
         };
-        const svc = new DefaultModelRequestService({
-            providers: providerRepo,
-            savedModels,
-            secretStore,
-            retryPolicies: noRetryPolicies,
-            retryPolicy: { maxRetries: 3, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 },
-            resolveAdapter: () => adapter,
-        });
-        const out = unwrap(await svc.request(SAVED_MODEL_ID, "hello"));
+        installStubs(adapter, { maxRetries: 3, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 } as ModelRetryPolicy);
+        const svc = new DefaultModelRequestService();
+        const out = unwrap(await svc.request(SAVED_MODEL_ID, "hello", stubOptions()));
         assert.equal(out.assistantText, "ok");
         assert.equal(calls, 3);
     });
@@ -176,16 +209,10 @@ describe("DefaultModelRequestService retry", () => {
                 throw new AppError("PROVIDER_HTTP_ERROR", "HTTP 500: upstream");
             },
         };
-        const svc = new DefaultModelRequestService({
-            providers: providerRepo,
-            savedModels,
-            secretStore,
-            retryPolicies: noRetryPolicies,
-            retryPolicy: { maxRetries: 2, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 },
-            resolveAdapter: () => adapter,
-        });
+        installStubs(adapter, { maxRetries: 2, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 } as ModelRetryPolicy);
+        const svc = new DefaultModelRequestService();
         // 重试耗尽沿 Err 返回（不再 reject）。
-        const failed = await svc.request(SAVED_MODEL_ID, "hello");
+        const failed = await svc.request(SAVED_MODEL_ID, "hello", stubOptions());
         assert.ok(!failed.ok, "重试耗尽应返回 Err");
         assert.ok(AppErrorOps.is(failed.error, "PROVIDER_HTTP_ERROR"));
         assert.equal(calls, 3);
@@ -201,18 +228,12 @@ describe("DefaultModelRequestService retry", () => {
                 throw new AppError("PROVIDER_HTTP_ERROR", "HTTP 500: upstream");
             },
         };
-        const svc = new DefaultModelRequestService({
-            providers: providerRepo,
-            savedModels,
-            secretStore,
-            retryPolicies: noRetryPolicies,
-            retryPolicy: { maxRetries: 3, baseDelayMs: 50, maxDelayMs: 50, jitterRatio: 0 },
-            resolveAdapter: () => adapter,
-        });
+        installStubs(adapter, { maxRetries: 3, baseDelayMs: 50, maxDelayMs: 50, jitterRatio: 0 } as ModelRetryPolicy);
+        const svc = new DefaultModelRequestService();
         const controller = new AbortController();
         controller.abort();
         await assert.rejects(() =>
-            svc.request(SAVED_MODEL_ID, "hello", { scope: AbortScopeFactory.create({ controller }) }),
+            svc.request(SAVED_MODEL_ID, "hello", { ...stubOptions(), scope: AbortScopeFactory.create({ controller }) }),
         );
         assert.equal(calls, 1);
     });
@@ -229,16 +250,10 @@ describe("DefaultModelRequestService retry", () => {
                 throw new AppError("PROVIDER_HTTP_ERROR", { detail: "Request aborted" });
             },
         };
-        const svc = new DefaultModelRequestService({
-            providers: providerRepo,
-            savedModels,
-            secretStore,
-            retryPolicies: noRetryPolicies,
-            retryPolicy: { maxRetries: 3, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 },
-            resolveAdapter: () => adapter,
-        });
+        installStubs(adapter, { maxRetries: 3, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 } as ModelRetryPolicy);
+        const svc = new DefaultModelRequestService();
         // abort 形态 ProviderError 不可重试，沿 Err 返回（不再 reject）。
-        const failed = await svc.request(SAVED_MODEL_ID, "hello");
+        const failed = await svc.request(SAVED_MODEL_ID, "hello", stubOptions());
         assert.ok(!failed.ok, "不可重试失败应返回 Err");
         assert.ok(AppErrorOps.is(failed.error, "PROVIDER_HTTP_ERROR"));
         assert.equal(calls, 1, "abort 形态错误不应重试");
@@ -258,15 +273,9 @@ describe("DefaultModelRequestService retry", () => {
                 return { assistantText: "ok", blocks: [{ type: "text", text: "ok" }], raw: {} };
             },
         };
-        const svc = new DefaultModelRequestService({
-            providers: providerRepo,
-            savedModels,
-            secretStore,
-            retryPolicies: noRetryPolicies,
-            retryPolicy: { maxRetries: 3, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 },
-            resolveAdapter: () => adapter,
-        });
-        const out = unwrap(await svc.request(SAVED_MODEL_ID, "hello"));
+        installStubs(adapter, { maxRetries: 3, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 } as ModelRetryPolicy);
+        const svc = new DefaultModelRequestService();
+        const out = unwrap(await svc.request(SAVED_MODEL_ID, "hello", stubOptions()));
         assert.equal(out.assistantText, "ok");
         assert.equal(calls, 3, "first-chunk 超时应按既有重试上限重试");
     });
@@ -282,16 +291,10 @@ describe("DefaultModelRequestService retry", () => {
                 throw new AppError("PROVIDER_STREAM_TIMEOUT", {phase: "idle", timeoutMs: 90_000, detail: "LLM stream idle for 90000ms after the last chunk"});
             },
         };
-        const svc = new DefaultModelRequestService({
-            providers: providerRepo,
-            savedModels,
-            secretStore,
-            retryPolicies: noRetryPolicies,
-            retryPolicy: { maxRetries: 3, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 },
-            resolveAdapter: () => adapter,
-        });
+        installStubs(adapter, { maxRetries: 3, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 } as ModelRetryPolicy);
+        const svc = new DefaultModelRequestService();
         // idle 超时不可重试，沿 Err 返回（不再 reject）。
-        const failed = await svc.request(SAVED_MODEL_ID, "hello");
+        const failed = await svc.request(SAVED_MODEL_ID, "hello", stubOptions());
         assert.ok(!failed.ok, "idle 超时应返回 Err");
         assert.ok(AppErrorOps.is(failed.error, "PROVIDER_STREAM_TIMEOUT") && failed.error.details?.phase === "idle");
         assert.equal(calls, 1, "idle 超时不应重试");
@@ -311,17 +314,11 @@ describe("DefaultModelRequestService retry", () => {
                 throw new AppError("PROVIDER_HTTP_ERROR", { detail: "HTTP 400: bad request" });
             },
         };
-        const svc = new DefaultModelRequestService({
-            providers: providerRepo,
-            savedModels,
-            secretStore,
-            retryPolicies: noRetryPolicies,
-            retryPolicy: { maxRetries: 2, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 },
-            resolveAdapter: () => adapter,
-        });
+        installStubs(adapter, { maxRetries: 2, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 } as ModelRetryPolicy);
+        const svc = new DefaultModelRequestService();
         try {
             // HTTP 400 不可重试，沿 Err 返回（不再 reject）。
-            const failed = await svc.request(SAVED_MODEL_ID, "hello");
+            const failed = await svc.request(SAVED_MODEL_ID, "hello", stubOptions());
             assert.ok(!failed.ok, "HTTP 400 应返回 Err");
             assert.ok(AppErrorOps.is(failed.error, "PROVIDER_HTTP_ERROR"));
             assert.equal(calls, 1);
@@ -345,17 +342,11 @@ describe("DefaultModelRequestService retry", () => {
                 throw new Error("ECONNRESET");
             },
         };
-        const svc = new DefaultModelRequestService({
-            providers: providerRepo,
-            savedModels,
-            secretStore,
-            retryPolicies: noRetryPolicies,
-            retryPolicy: { maxRetries: 3, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 },
-            resolveAdapter: () => adapter,
-        });
+        installStubs(adapter, { maxRetries: 3, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 } as ModelRetryPolicy);
+        const svc = new DefaultModelRequestService();
 
         // 已产出后中途失败沿 Err 返回（不再 reject）。
-        const failed = await svc.request(SAVED_MODEL_ID, "hello", {
+        const failed = await svc.request(SAVED_MODEL_ID, "hello", { ...stubOptions(),
             stream: true,
             onStream: (ev) => {
                 if (ev.type === "text-delta") seen.push(ev.text);
@@ -383,16 +374,10 @@ describe("DefaultModelRequestService retry", () => {
                 return { assistantText: "ok", blocks: [{ type: "text", text: "ok" }], raw: {} };
             },
         };
-        const svc = new DefaultModelRequestService({
-            providers: providerRepo,
-            savedModels,
-            secretStore,
-            retryPolicies: noRetryPolicies,
-            retryPolicy: { maxRetries: 3, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 },
-            resolveAdapter: () => adapter,
-        });
+        installStubs(adapter, { maxRetries: 3, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 } as ModelRetryPolicy);
+        const svc = new DefaultModelRequestService();
 
-        const out = unwrap(await svc.request(SAVED_MODEL_ID, "hello", {
+        const out = unwrap(await svc.request(SAVED_MODEL_ID, "hello", { ...stubOptions(),
             stream: true,
             onStream: (ev) => {
                 if (ev.type === "text-delta") seen.push(ev.text);
@@ -417,17 +402,11 @@ describe("DefaultModelRequestService retry", () => {
                 throw new AppError("PROVIDER_STREAM_TIMEOUT", {phase: "idle", timeoutMs: 90_000, detail: "LLM stream idle for 90000ms after the last chunk"});
             },
         };
-        const svc = new DefaultModelRequestService({
-            providers: providerRepo,
-            savedModels,
-            secretStore,
-            retryPolicies: noRetryPolicies,
-            retryPolicy: { maxRetries: 3, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 },
-            resolveAdapter: () => adapter,
-        });
+        installStubs(adapter, { maxRetries: 3, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 } as ModelRetryPolicy);
+        const svc = new DefaultModelRequestService();
 
         // 已产出的 idle 超时沿 Err 返回（不再 reject），归因不漂移。
-        const failed = await svc.request(SAVED_MODEL_ID, "hello", {
+        const failed = await svc.request(SAVED_MODEL_ID, "hello", { ...stubOptions(),
             stream: true,
             onStream: (ev) => {
                 if (ev.type === "text-delta") seen.push(ev.text);
@@ -466,16 +445,10 @@ describe("DefaultModelRequestService retry", () => {
                 return { assistantText: "ok", blocks: [{ type: "text", text: "ok" }], raw: {} };
             },
         };
-        const svc = new DefaultModelRequestService({
-            providers: providerRepo,
-            savedModels,
-            secretStore,
-            retryPolicies: noRetryPolicies,
-            retryPolicy: { maxRetries: 3, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 },
-            resolveAdapter: () => adapter,
-        });
+        installStubs(adapter, { maxRetries: 3, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 } as ModelRetryPolicy);
+        const svc = new DefaultModelRequestService();
 
-        const out = unwrap(await svc.request(SAVED_MODEL_ID, "hello", {
+        const out = unwrap(await svc.request(SAVED_MODEL_ID, "hello", { ...stubOptions(),
             stream: true,
             onStream: () => undefined,
         }));

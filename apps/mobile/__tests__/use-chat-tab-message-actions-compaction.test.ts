@@ -24,10 +24,20 @@ import TestRenderer, {act} from 'react-test-renderer';
 
 import {fakeServices} from '../test-utils/fake-services';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
-import {AbortRegistryFactory, ManualCompactionManager, type AbortRegistry, type ManualCompactionManagerDeps} from '../test-utils/core-shim';
+import {ManualCompactionManager, type AbortRegistry} from '../test-utils/core-shim';
+import {bindCoreInternal} from '@/api/registry/core-internal.js';
+import {ManualCompactionManager as MobileManualCompactionManager} from '@/lib/manager/manual-compaction.manager';
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
+
+// 核心取件假登记（di 方案 bindCoreInternal 持有者形态）：核心编排的 conditions 依赖
+// （CoreInternal.get("compactionConditions")）经假表按需覆盖。
+const coreEntries = new Map<string, unknown>();
+bindCoreInternal({get: (name: string) => {
+    const value = coreEntries.get(name);
+    if (value === undefined) throw new Error(`测试假登记缺条目：${name}`);
+    return value;
+}});
 import {MessagesService as MessagesServiceImpl} from '@/lib/service/chat/impl/messages.service';
-import {ManualCompactionService} from '@/lib/service/chat/impl/manual-compaction.service';
 import type {MessagesService, MessagesServiceDeps} from '@/lib/service/chat/port/messages.port';
 
 const mockRunCompaction = jest.fn();
@@ -36,15 +46,17 @@ const mockReloadMessages = jest.fn();
 const mockRefreshChatTokenLabel = jest.fn();
 const mockShowToast = jest.fn();
 
-// 压缩本体单点在核心 run-compaction.manager 的 createCompactionOps（R21 编排随
-// ManualCompactionManager 直调，不再过 api 桶单例）：mock 该深文件，run 转接 spy 面不变。
+// 压缩本体单点在核心 run-compaction.manager 的 CompactionOps（对象装配后工厂
+// createCompactionOps 已删，编排体在方法内 new CompactionOps()）：mock 该深文件的类，
+// run 转接 spy 面不变。
 jest.mock('../../../packages/core/dist/internal/domain/manager/compaction-conditions/run-compaction.manager.js', () => {
     const actual = jest.requireActual('../../../packages/core/dist/internal/domain/manager/compaction-conditions/run-compaction.manager.js');
     return {
         ...actual,
-        createCompactionOps: (...args: unknown[]) => {
-            void args;
-            return {run: (...runArgs: unknown[]) => mockRunCompaction(...runArgs)};
+        CompactionOps: class {
+            run(...runArgs: unknown[]) {
+                return mockRunCompaction(...runArgs);
+            }
         },
     };
 });
@@ -88,21 +100,26 @@ function flushPromises(): Promise<void> {
     return new Promise(resolve => setImmediate(resolve));
 }
 
-/** chatMessages 替身（spec §10.1 槽填充 + §10.2 字面量假 deps）：压缩编排走真链——
- * 核心 ManualCompactionManager（R21 编排单源，registry 由替身注入，取消派发落在真实
- * 实例上）+ 端上 Outcome 映射壳 MessagesService；压缩本体（run-compaction.manager 的
- * createCompactionOps.run）已被本文件 mock，深度读数接 mockGetHideStartDepth。 */
+/** chatMessages 替身（spec §10.1 槽填充）：压缩编排走真链——对象装配后核心
+ * ManualCompactionManager 无构造参数（registry 是类自有进程级登记表，取消派发落在
+ * 真实实例上，测试断言面 spy 同一实例的 registry），深度读数经假登记 compactionConditions
+ * 条目接 mockGetHideStartDepth；端上 Outcome 映射壳手机端 ManualCompactionManager +
+ * MessagesService 均无参构造，五槽按取值属性清单登记。压缩本体（run-compaction.manager
+ * 的 CompactionOps.run）已被本文件 mock。 */
 function makeChatMessages(): {abortRegistry: AbortRegistry; chatMessages: MessagesService} {
-    const abortRegistry = AbortRegistryFactory.create();
-    const manual = new ManualCompactionManager({
-        registry: abortRegistry,
-        conditions: {getHideStartDepth: (...args: unknown[]) => mockGetHideStartDepth(...args)},
-        sessionKkv: {get: jest.fn(), set: jest.fn(), delete: jest.fn()},
-        messages: {listBySession: jest.fn()},
-    } as unknown as ManualCompactionManagerDeps);
-    const manualCompaction = new ManualCompactionService({compactionRepo: manual as never});
-    const chatMessages = new MessagesServiceImpl({messages: {listBySession: jest.fn()}, compactionRepo: manual as never, manualCompaction, mcpConfigRepo: {}, sessionStreamUnitManager: {}} as unknown as MessagesServiceDeps);
-    return {abortRegistry, chatMessages};
+    const coreManual = new ManualCompactionManager();
+    coreEntries.clear();
+    coreEntries.set('compactionConditions', {getHideStartDepth: (...args: unknown[]) => mockGetHideStartDepth(...args)});
+    fakeServices('messages', {listBySession: jest.fn()});
+    fakeServices('compactionRepo', {
+        runManualCompaction: (scope: {projectId: string; sessionId: string}) => coreManual.runManualCompaction(scope),
+        cancelManualCompaction: (sessionId: string) => coreManual.cancelManualCompaction(sessionId),
+    });
+    fakeServices('manualCompactionManager', new MobileManualCompactionManager());
+    fakeServices('mcpConfigRepo', {});
+    fakeServices('sessionStreamUnitManager', {});
+    const chatMessages = new MessagesServiceImpl();
+    return {abortRegistry: coreManual.registry, chatMessages};
 }
 
 function mountActions(chatMessages: MessagesService) {

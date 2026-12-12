@@ -17,19 +17,26 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { FileHistory } from "../../src/internal/domain/manager/vfs/file-history.manager.js";
-import { createVersionCleanupTask } from "../../src/internal/domain/manager/maintenance/version-cleanup.manager.js";
-import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT, VfsVersionRetention } from "@/api/model/persistent-preferences/preference-keys.js";
+import { VersionCleanupTask } from "../../src/internal/domain/manager/maintenance/version-cleanup.manager.js";
+import { freshCore } from "../helpers/fresh-core.js";
+import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT, VfsVersionRetention } from "../../src/api/model/persistent-preferences/preference-keys.js";
 import { freshCore } from "../helpers/fresh-core.js";
 import { SessionFiles } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 import { outcomeValue } from "../helpers/outcome-value.js";
 
-/** 与 service/maintenance 装配点同款的保留上限读取口（读偏好 + parse 统一口径）。 */
-const VersionCleanupTask = createVersionCleanupTask(async (conn) => {
-    const rawLimit = await freshCore(conn).get("preferences").getPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
-    return VfsVersionRetention.parse(rawLimit.ok ? rawLimit.value : undefined);
-});
+/**
+ * di 测试改道（对象装配方案「测试」节）：version-cleanup 工厂 createVersionCleanupTask 已随
+ * 对象装配红线补成类，保留上限改在类内 run 时现读（经内部行 repos 读 nm-preferences KKV，
+ * 与生产同口径）；测试装一代把 db.conn 绑进 CoreInternal 后直构任务。
+ */
+const versionCleanupTask = (): VersionCleanupTask => {
+    freshCore(db.conn);
+    return new VersionCleanupTask();
+};
+
+/** di 测试改道：FileHistory 静态对象补成类（conn 经类内取值属性取当代条目）——fileHistory 行的 FileHistoryView 绑定面同成员同名。 */
+const fileHistoryView = () => freshCore(db.conn).get("fileHistory");
 
 let db: CheckpointDb;
 let projectId: string;
@@ -51,7 +58,7 @@ const wp = (rel: string): string => SessionFiles.workplacePath(projectId, sessio
 
 /** 列某路径的文件历史（断言前先解包，失败即抛）。 */
 async function historyOf(path: string) {
-    const listed = await FileHistory.listHistory(db.conn, path);
+    const listed = await fileHistoryView().listHistory(path);
     assert.ok(listed.ok, `listHistory failed: ${listed.ok ? "" : listed.error.detail}`);
     return listed.value;
 }
@@ -94,7 +101,7 @@ describe("T-FH1 文件历史查看", () => {
         const path = wp("fh-merge.md");
         // v1(A) → restore(v1) 同文发 v2(A, restore)（相邻同 hash）→ v3(B)。
         const versions = await writeVersions(path, ["A"]);
-        const restored = await FileHistory.restoreToVersion(db.conn, path, versions[0]!);
+        const restored = await fileHistoryView().restoreToVersion(path, versions[0]!);
         assert.ok(restored.ok, `restore failed: ${restored.ok ? "" : restored.error.detail}`);
         await writeVersions(path, ["B"]);
         const rows = await db.revisionRepo.listByPath(path);
@@ -166,7 +173,7 @@ describe("T-FH2 单文件还原", () => {
         const untouched = wp("fh-restore-other.md");
         const versions = await writeVersions(path, ["v1", "v2"]);
         await writeVersions(untouched, ["keep"]);
-        const restored = await FileHistory.restoreToVersion(db.conn, path, versions[0]!);
+        const restored = await fileHistoryView().restoreToVersion(path, versions[0]!);
         assert.ok(restored.ok, `restore failed: ${restored.ok ? "" : restored.error.detail}`);
 
         const read = await db.vfs.read(path);
@@ -192,7 +199,7 @@ describe("T-FH2 单文件还原", () => {
         const messagesBefore = outcomeValue(await db.messages.listBySession(sessionId));
         const anchorsBefore = [...(await db.checkpointRepo.listAliveRecordHashes())].sort();
 
-        const restored = await FileHistory.restoreToVersion(db.conn, path, versions[0]!);
+        const restored = await fileHistoryView().restoreToVersion(path, versions[0]!);
         assert.ok(restored.ok, `restore failed: ${restored.ok ? "" : restored.error.detail}`);
 
         const messagesAfter = outcomeValue(await db.messages.listBySession(sessionId));
@@ -206,7 +213,7 @@ describe("T-FH2 单文件还原", () => {
         const path = wp("fh-restore-same.md");
         // v1(A) → v2(B) → v3(A)：head 内容与所选版本 v1 相同。
         const versions = await writeVersions(path, ["A", "B", "A"]);
-        const restored = await FileHistory.restoreToVersion(db.conn, path, versions[0]!);
+        const restored = await fileHistoryView().restoreToVersion(path, versions[0]!);
         assert.ok(restored.ok, `restore failed: ${restored.ok ? "" : restored.error.detail}`);
         assert.notEqual(restored.value.restoredVersion, versions.at(-1), "同文还原仍发新版本");
         const head = await db.entryRepo.findByPath(path);
@@ -224,7 +231,7 @@ describe("T-FH2 单文件还原", () => {
         const tombstone = (await db.revisionRepo.listByPath(path)).at(-1)!.version;
         assert.equal(tombstone, versions.at(-1)! + 1, "夹具前置：墓碑是新全局号");
 
-        const restored = await FileHistory.restoreToVersion(db.conn, path, tombstone);
+        const restored = await fileHistoryView().restoreToVersion(path, tombstone);
         assert.ok(restored.ok, `墓碑还原失败: ${restored.ok ? "" : restored.error.detail}`);
         const read = await db.vfs.read(path);
         assert.ok(read.ok && read.value.content === "B", "恢复的是删除前最近内容 B（非更早的 A）");
@@ -243,7 +250,7 @@ describe("T-FH2 单文件还原", () => {
         const gone = await db.entryRepo.findByPath(path);
         assert.equal(gone.value, null, "夹具前置：entry 行已被硬删");
 
-        const restored = await FileHistory.restoreToVersion(db.conn, path, versions[0]!);
+        const restored = await fileHistoryView().restoreToVersion(path, versions[0]!);
         assert.ok(restored.ok, `复活还原失败: ${restored.ok ? "" : restored.error.detail}`);
         const read = await db.vfs.read(path);
         assert.ok(read.ok && read.value.content === "alive", "entry 已按路径复活且内容还原");
@@ -252,7 +259,7 @@ describe("T-FH2 单文件还原", () => {
     it("还原不存在的版本报 VFS_NOT_FOUND", async () => {
         const path = wp("fh-restore-missing.md");
         await writeVersions(path, ["m1"]);
-        const restored = await FileHistory.restoreToVersion(db.conn, path, 999999);
+        const restored = await fileHistoryView().restoreToVersion(path, 999999);
         assert.ok(!restored.ok && restored.error.key === "VFS_NOT_FOUND");
     });
 });
@@ -264,7 +271,7 @@ describe("T-FH3 超保留上限清理后的文件历史", () => {
         const prefs = freshCore(db.conn).get("preferences");
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "2");
         try {
-            const cleaned = await VersionCleanupTask.run({ conn: db.conn, batchBudget: 100 });
+            const cleaned = await versionCleanupTask().run({ batchBudget: 100 });
             assert.equal(cleaned.done, true);
             const remaining = (await db.revisionRepo.listByPath(path)).map((row) => row.version);
             // 上限 2 只数无引用版本：head(v4) + 最近两份无引用（v2、v3），v1 被收走。
@@ -276,7 +283,7 @@ describe("T-FH3 超保留上限清理后的文件历史", () => {
             assert.equal(history.at(-1)?.version, versions.at(-1));
             assert.equal(history.at(-1)?.isCurrent, true, "当前内容不受影响");
             // 幸存的历史条目仍可还原（文件历史是恢复入口，不能指向已清理行）。
-            const restored = await FileHistory.restoreToVersion(db.conn, path, history[0]!.version);
+            const restored = await fileHistoryView().restoreToVersion(path, history[0]!.version);
             assert.ok(restored.ok, `清理后历史条目应仍可还原: ${restored.ok ? "" : restored.error.detail}`);
             const read = await db.vfs.read(path);
             assert.ok(read.ok && read.value.content === "c2");
@@ -289,19 +296,19 @@ describe("T-FH3 超保留上限清理后的文件历史", () => {
         const path = wp("fh-cleanup-merge.md");
         // v1(A) → restore 同文发 v2(A, restore)：相邻同 hash 组，合并后组代表是 v2。
         const versions = await writeVersions(path, ["A"]);
-        await FileHistory.restoreToVersion(db.conn, path, versions[0]!);
+        await fileHistoryView().restoreToVersion(path, versions[0]!);
         await writeVersions(path, ["B"]);
         const prefs = freshCore(db.conn).get("preferences");
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "1");
         try {
-            await VersionCleanupTask.run({ conn: db.conn, batchBudget: 100 });
+            await versionCleanupTask().run({ batchBudget: 100 });
             const remaining = await db.revisionRepo.listByPath(path);
             const history = await historyOf(path);
             // 组代表保留组内最新 v2：v1 被清理后，合并条目仍指向幸存版本。
             assert.equal(history.length, 2);
             assert.equal(history[0]?.version, remaining[0]?.version, "合并条目必须是组内幸存的最新版本，不是已被清理的最早版本");
             assert.ok(remaining.every((row) => history.some((e) => e.version === row.version)), "历史条目不得指向已清理的版本行");
-            const restored = await FileHistory.restoreToVersion(db.conn, path, history[0]!.version);
+            const restored = await fileHistoryView().restoreToVersion(path, history[0]!.version);
             assert.ok(restored.ok, `合并条目还原失败: ${restored.ok ? "" : restored.error.detail}`);
             const read = await db.vfs.read(path);
             assert.ok(read.ok && read.value.content === "A");

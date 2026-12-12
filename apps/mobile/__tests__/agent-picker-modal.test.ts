@@ -1,7 +1,6 @@
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
-import {AgentsServiceImpl} from '@/lib/service/agents/impl/agents.service'
 import type {AgentRegistryService} from '@novel-master/core/service/agent';
-import type {AgentsServiceDeps} from '@/lib/service/agents/port/agents.port';
+import {Services} from '@/lib/service/registry';
 
 const mockSetCurrentAgentId = jest.fn(async () => undefined);
 const mockGetCurrentAgentId = jest.fn(
@@ -11,16 +10,15 @@ const mockGetCurrentAgentId = jest.fn(
 // 壳用例按 T8 口径只验「行透传 + currentId 拼装」。
 const mockPickerRows = jest.fn(async (): Promise<{ok: true; value: readonly {agentId: string; label: string}[]}> => ({ok: true, value: []}));
 
-/** deps 假件按字面量传入类构造（T6：createXxx(fakeDeps) → new XxxService(fakeDeps)）。 */
+/** 对象装配改道（原 new AgentsServiceImpl(deps)）：假件逐名登记进登记表后取 agents 行（类内取值属性调用时现取）。 */
 function service(agentsRepo: Partial<AgentRegistryService> = {}) {
-    return new AgentsServiceImpl({
-        agentsRepo: {pickerRows: mockPickerRows, ...agentsRepo} as unknown as AgentRegistryService,
-        state: {getCurrentAgentId: mockGetCurrentAgentId, setCurrentAgentId: mockSetCurrentAgentId, getCurrentModelId: jest.fn()},
-        sessions: {getSessionAgentConfig: jest.fn(), updateSessionAgentConfig: jest.fn()},
-        coreProviders: {list: jest.fn()},
-        providerModels: {selectableList: jest.fn()},
-        yamlDocumentManager: {exportWithDialog: jest.fn(), importWithDialog: jest.fn()},
-    } as unknown as AgentsServiceDeps);
+    Services.register('agentsRepo', {pickerRows: mockPickerRows, ...agentsRepo} as never);
+    Services.register('state', {getCurrentAgentId: mockGetCurrentAgentId, setCurrentAgentId: mockSetCurrentAgentId, getCurrentModelId: jest.fn()} as never);
+    Services.register('sessions', {getSessionAgentConfig: jest.fn(), updateSessionAgentConfig: jest.fn()} as never);
+    Services.register('coreProviders', {list: jest.fn()} as never);
+    Services.register('providerModels', {selectableList: jest.fn()} as never);
+    Services.register('yamlDocumentManager', {exportWithDialog: jest.fn(), importWithDialog: jest.fn()} as never);
+    return Services.get('agents');
 }
 
 describe('AgentPickerModal (picker service)', () => {

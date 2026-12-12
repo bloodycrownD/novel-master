@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  describe, it  } from "node:test";
 import { type AgentPromptLayout } from "@novel-master/core/model/prompt"
-import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
+import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+
+// di 测试改道（对象装配方案「测试」节）：PromptBuilder 补成类登记内部行，静态调用改取行后调实例方法。
+freshCore({} as TdbcConnection);
+const promptBuilder: PromptBuilder = getInternalRow("promptBuilder");
 
 const ctx = {
     workplaceDisplay: "",
@@ -17,11 +23,11 @@ describe("buildPromptLlmInputFromLayout lifecycle（dynamic 一律 once 语义�
     };
 
     it("dynamic 块仅在 step 0 注入", async () => {
-        const step0 = unwrap(await PromptBuilder.llmInput(layout, ctx, { agentStepIndex: 0 }));
+        const step0 = unwrap(await promptBuilder.llmInput(layout, ctx, { agentStepIndex: 0 }));
         assert.equal(step0.messages.length, 1);
         assert.equal(step0.messages[0]!.id, "prompt:kick");
 
-        const step1 = unwrap(await PromptBuilder.llmInput(layout, ctx, { agentStepIndex: 1 }));
+        const step1 = unwrap(await promptBuilder.llmInput(layout, ctx, { agentStepIndex: 1 }));
         assert.equal(step1.messages.length, 0);
     });
 
@@ -32,12 +38,12 @@ describe("buildPromptLlmInputFromLayout lifecycle（dynamic 一律 once 语义�
             dynamic: [{ name: "ctx", type: "text", role: "user", content: "prefix" }],
         };
         assert.equal(
-            (unwrap(await PromptBuilder.llmInput(plainLayout, ctx, { agentStepIndex: 0 }))).messages
+            (unwrap(await promptBuilder.llmInput(plainLayout, ctx, { agentStepIndex: 0 }))).messages
                 .length,
             1
         );
         for (const step of [1, 2]) {
-            const input = unwrap(await PromptBuilder.llmInput(plainLayout, ctx, {
+            const input = unwrap(await promptBuilder.llmInput(plainLayout, ctx, {
                 agentStepIndex: step,
             }));
             assert.equal(input.messages.length, 0);
@@ -45,8 +51,8 @@ describe("buildPromptLlmInputFromLayout lifecycle（dynamic 一律 once 语义�
     });
 
     it("defaults agentStepIndex to 0", async () => {
-        const explicit = unwrap(await PromptBuilder.llmInput(layout, ctx, { agentStepIndex: 0 }));
-        const implicit = unwrap(await PromptBuilder.llmInput(layout, ctx));
+        const explicit = unwrap(await promptBuilder.llmInput(layout, ctx, { agentStepIndex: 0 }));
+        const implicit = unwrap(await promptBuilder.llmInput(layout, ctx));
         assert.equal(explicit.messages.length, implicit.messages.length);
         assert.equal(implicit.messages.length, 1);
     });
@@ -58,7 +64,7 @@ describe("buildPromptLlmInputFromLayout lifecycle（dynamic 一律 once 语义�
             persist: [],
             dynamic: [{ name: "kick", type: "text", role: "user", content: "x" }],
         };
-        const step1 = unwrap(await PromptBuilder.llmInput(systemLayout, ctx, {
+        const step1 = unwrap(await promptBuilder.llmInput(systemLayout, ctx, {
             agentStepIndex: 1,
         }));
         assert.equal(step1.system, "sys");
@@ -71,7 +77,7 @@ describe("buildPromptLlmInputFromLayout lifecycle（dynamic 一律 once 语义�
             persist: [],
             dynamic: [{ name: "kick", type: "text", role: "user", content: "go" }],
         };
-        const step0 = unwrap(await PromptBuilder.llmInput(disabledLayout, ctx, {
+        const step0 = unwrap(await promptBuilder.llmInput(disabledLayout, ctx, {
             agentStepIndex: 0,
         }));
         assert.equal(step0.messages.length, 0);
@@ -93,12 +99,12 @@ describe("computeLlmExportZonesFromLayout lifecycle（dynamic 一律 once 语义
 
     it("dynamicCount 仅在 step 0 非零，step≥1 归零", () => {
         assert.equal(
-            PromptBuilder.zones(zonesLayout, { agentStepIndex: 0 }).dynamicCount,
+            promptBuilder.zones(zonesLayout, { agentStepIndex: 0 }).dynamicCount,
             2
         );
         for (const step of [1, 2]) {
             assert.equal(
-                PromptBuilder.zones(zonesLayout, { agentStepIndex: step })
+                promptBuilder.zones(zonesLayout, { agentStepIndex: step })
                     .dynamicCount,
                 0
             );
@@ -117,7 +123,7 @@ describe("buildPromptAssemblyFromLayout lifecycle（dynamic 一律 once 语义�
     };
 
     it("step 0 产出 dynamic-* 段，step≥1 不产出任何 dynamic- 段", async () => {
-        const step0 = unwrap(await PromptBuilder.assemble(assemblyLayout, ctx, {
+        const step0 = unwrap(await promptBuilder.assemble(assemblyLayout, ctx, {
             agentStepIndex: 0,
         }));
         assert.deepEqual(
@@ -128,7 +134,7 @@ describe("buildPromptAssemblyFromLayout lifecycle（dynamic 一律 once 语义�
         );
 
         for (const step of [1, 2]) {
-            const segments = unwrap(await PromptBuilder.assemble(assemblyLayout, ctx, {
+            const segments = unwrap(await promptBuilder.assemble(assemblyLayout, ctx, {
                 agentStepIndex: step,
             }));
             assert.deepEqual(

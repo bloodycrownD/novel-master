@@ -4,7 +4,7 @@ import {  AgentPromptLayoutWire  } from "../../src/internal/domain/model/prompt/
 import type {
     DynamicPromptBlock,
     PersistTextPromptBlock,
-} from "@/api/model/prompt/agent-prompt-layout.js";
+} from "../../src/api/model/prompt/agent-prompt-layout.js";
 
 describe("agent-prompt-layout-wire", () => {
     it("persist text 块 wire 形状", () => {

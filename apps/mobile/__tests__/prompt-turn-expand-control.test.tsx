@@ -13,7 +13,7 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {View} from 'react-native';
 import type {PromptPreviewTurn} from '@novel-master/core/model/prompt';
-import {PromptService} from '@novel-master/core/service/prompt';
+import {PromptPreviewTurns} from '@/internal/domain/component/prompt/prompt-preview-turns.js';
 import {RealPromptScreen} from '@/screens/chat/RealPromptScreen';
 import {PromptTurnCard} from '@/components/prompt/PromptTurnCard';
 import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
@@ -56,7 +56,7 @@ jest.mock('@/lib/service/registry', () => ({
 // 单例——判定真源在核心零件，与生产 promptRepo 行同源成员直传。
 fakeServices('promptPreview', {
     buildRealTurns: (...args: unknown[]) => mockBuildTurns(...(args as [])),
-    formatToolUsePreviewJson: (inputJson: string) => PromptService.formatToolUsePreviewJson(inputJson),
+    formatToolUsePreviewJson: (inputJson: string) => PromptPreviewTurns.formatToolUsePreviewJson(inputJson),
 });
 
 jest.mock('@/ui/theme/ThemeContext', () => ({

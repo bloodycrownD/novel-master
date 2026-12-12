@@ -38,9 +38,7 @@ import { BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CUR
 
 /** backfill 三段式（原 createBackfillRunnerOps 闭包，对象字面量补成类——对象装配拍板②）：事务入口经内部行 repos 取，类不存连接字段。 */
 export class BackfillRunner {
-    private get repos() {
-        return CoreInternal.get("repos");
-    }
+    private get repos() { return CoreInternal.get("repos"); }
 
     /**
      * 三段式补基线：段 0 短路判定 → 段 1 定位空窗 → 段 2 短事务补写。

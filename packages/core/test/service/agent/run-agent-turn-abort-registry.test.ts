@@ -17,42 +17,42 @@ import {  describe, it  } from "node:test";
 
 import { TextBlocks } from "@novel-master/core/model/chat";
 import { type AgentDefinition } from "@novel-master/core/model/agent"
-import { createTurnService } from "@/api/service/agent/impl/run-agent-turn.service.js";
-import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
+import type { AgentRunResult } from "../../../src/api/model/agent/agent-run-result.js";
 import {  freshCore  } from "../../helpers/fresh-core.js";
-import {  createAgentStreamRegistry  } from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
+import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
+import {  AgentStreamRegistryImpl  } from "../../../src/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 
 /** fixture 的可变形态：makeRuntime 构造占位、用例内对 sessions/eventBus 等字段二次赋值替换的既有写法（AgentTurnDeps 成员全 readonly）。 */
 type MutableAgentTurnDeps = { -readonly [K in keyof AgentTurnDeps]: AgentTurnDeps[K] };
 import {  type LlmChatResult, type LlmStreamEvent  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
-import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
-import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import {  BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/api/model/session-kkv/session-kkv-domains.js";
-import {  RuleSnapshotCodec  } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
-import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
-import type { AbortScope } from "@/api/model/abort/abort-scope.js";
+import type { DefaultModelRequestService, ModelRequestOptions } from "../../../src/internal/domain/manager/provider/model-request.manager.js";
+import {  SqliteMessageCheckpointRepository  } from "../../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import {  BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../../src/api/model/session-kkv/session-kkv-domains.js";
+import {  RuleSnapshotCodec  } from "../../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
+import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/create-abort-scope.js";
+import type { AbortScope } from "../../../src/api/model/abort/abort-scope.js";
 // 构造改道（service-rules §4.2/§5.4）：abort 登记表收进 AgentTurnServiceImpl 构造期
 // 自建（共享 AbortRegistry + ABORT_KEY.agent 命名空间），测试经服务的
 // isRunActive / abortRun 观测与中断；根 scope 断言（T-S24）改挂
 // AbortRegistry.prototype.register 的观测窗（先例：本文件 T-BACKFILL-ABORT 的
 // checkpoint 原型观测面），用后 restore。
-import {  AbortRegistry  } from "@/internal/domain/component/abort/abort-registry.js";
-import {  AgentRegistryManager  } from "@/internal/domain/manager/agent/agent-registry.manager.js";
-import {  SqliteSavedModelRepository  } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
-import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "@/internal/domain/model/provider/builtin-providers.js";
-import type { SavedModel } from "@/api/model/provider/saved-model.js";
-import type { AgentStreamRegistryPort, AgentStreamRegistryHandle } from "@/api/service/agent/port/agent-stream-registry.port.js";
-import {  AppError, AppErrorOps  } from "@/api/common/errors/app-error.js";
+import {  AbortRegistry  } from "../../../src/internal/domain/component/abort/abort-registry.js";
+import {  AgentRegistryManager  } from "../../../src/internal/domain/manager/agent/agent-registry.manager.js";
+import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../../src/internal/domain/model/provider/builtin-providers.js";
+import type { SavedModel } from "../../../src/api/model/provider/saved-model.js";
+import type { AgentStreamRegistryPort, AgentStreamRegistryHandle } from "../../../src/api/service/agent/port/agent-stream-registry.port.js";
+import {  AppError, AppErrorOps  } from "../../../src/api/common/errors/app-error.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
 
-import {  DefaultSessionManager  } from "@/internal/domain/manager/chat/session.manager.js";
-import {  SqliteProjectRepository  } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
-import {  SqliteSessionRepository  } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
-import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  DefaultSessionManager  } from "../../../src/internal/domain/manager/chat/session.manager.js";
+import {  SqliteProjectRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import {  SqliteSessionRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import {  SqliteMessageRepository  } from "../../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 
 /** createSubSession 仅管理器有（门面已删）：直构 manager/chat 会话管理器（与 test/chat 同款）。 */
 function sessionManagerFor(ctx: ReturnType<typeof getNovelMasterTestContext>): DefaultSessionManager {
@@ -85,7 +85,7 @@ function countingStreamRegistry(): {
     readonly unregisterCalls: () => number;
     readonly has: (sessionId: string) => boolean;
 } {
-    const real = createAgentStreamRegistry();
+    const real = new AgentStreamRegistryImpl();
     const registered: string[] = [];
     let unregisters = 0;
     return {
@@ -393,6 +393,27 @@ function recordingEventBus(): RunEvents {
     };
 }
 
+/** di 测试改道（对象装配方案「测试」节·拍板⑪）：原 turnService(runtime) 的假件逐行登记进
+ * 一代新登记表（freshCore 每调一次新建一代，register 只盖同名、不清别的行缓存），再取 agentTurn 行；
+ * 服务实现经取值属性从 CoreInternal 取件，假件随行生效。可选件（preferences / mcp /
+ * streamRegistry / skills）只在测试给了假件时登记——与「未注入」旧口径同形。 */
+function turnService(runtime: AgentTurnDeps) {
+    const core = freshCore(runtime.conn);
+    core.register("state", runtime.state as unknown as CoreSet["state"]);
+    core.register("sessions", runtime.sessions as unknown as CoreSet["sessions"]);
+    core.register("messages", runtime.messages as unknown as CoreSet["messages"]);
+    core.register("messageCheckpoint", runtime.messageCheckpoint as unknown as CoreSet["messageCheckpoint"]);
+    core.register("modelRequests", runtime.modelRequests as unknown as CoreSet["modelRequests"]);
+    core.register("eventBus", runtime.eventBus as unknown as CoreSet["eventBus"]);
+    if (runtime.preferences != null) core.register("preferences", runtime.preferences as unknown as CoreSet["preferences"]);
+    if (runtime.compactionConditionEvaluator != null) core.register("compactionConditions", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditions"]);
+    if (runtime.mcp != null) core.register("mcp", runtime.mcp as unknown as CoreSet["mcp"]);
+    if (runtime.streamRegistry != null) core.register("agentTurnExtras", { streamRegistry: runtime.streamRegistry } as unknown as CoreSet["agentTurnExtras"]);
+    if (runtime.skills != null) core.register("skills", runtime.skills() as unknown as CoreSet["skills"]);
+    core.register("vfs", runtime.vfs as unknown as CoreSet["vfs"]);
+    return core.get("agentTurn");
+}
+
 describe("runChildAgent abort registry 注册 / 父级联（T-R2 / T-A4）", () => {
     it("T-R2：runChildAgent 期间 registry.has(childSessionId)===true，结束后===false", async () => {
         const ctx = getNovelMasterTestContext();
@@ -443,7 +464,7 @@ describe("runChildAgent abort registry 注册 / 父级联（T-R2 / T-A4）", () 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const service = createTurnService(runtime);
+        const service = turnService(runtime);
         unwrap(await service.run( { projectId: project.id, sessionId: session.id }, "请派生子代理完成任务", { stream: false, onStream: () => {} }));
 
         // run 结束后所有 controller 反注册。
@@ -518,7 +539,7 @@ describe("runChildAgent abort registry 注册 / 父级联（T-R2 / T-A4）", () 
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
         const onStreamEvents: LlmStreamEvent[] = [];
-        const service = createTurnService(runtime);
+        const service = turnService(runtime);
         let result: AgentRunResult;
         try {
             result = unwrap(await service.run( { projectId: project.id, sessionId: session.id }, "请派生子代理完成任务", { stream: false, onStream: (e) => onStreamEvents.push(e) }));
@@ -611,7 +632,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const service = createTurnService(runtime);
+        const service = turnService(runtime);
         const runPromise = service.run( { projectId: project.id, sessionId: session.id }, "前奏期间按停止", { stream: false, onStream: () => {} });
 
         await entered;
@@ -711,7 +732,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const service = createTurnService(runtime);
+        const service = turnService(runtime);
         const runPromise = service.run( { projectId: project.id, sessionId: session.id }, "组装期间按停止", { stream: false, onStream: () => {} });
 
         await entered;
@@ -772,7 +793,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
         // 入口就带一个已 aborted 的 caller signal（等价于「受理瞬间用户已按停止」）。
-        const service = createTurnService(runtime);
+        const service = turnService(runtime);
         const result = unwrap(await service.run( { projectId: project.id, sessionId: session.id }, "入口就按了停止", { stream: false, scope: AbortScopeFactory.create({ signal: AbortSignal.abort() }) }));
 
         assert.equal(result.stopReason, "cancelled", "入口已 aborted 必须由检查点⓪兑现为 cancelled");
@@ -838,7 +859,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const service = createTurnService(runtime);
+        const service = turnService(runtime);
         let result: AgentRunResult;
         try {
             const runPromise = service.run( { projectId: project.id, sessionId: session.id }, "前奏尾段按停止", { stream: false, onStream: () => {} });
@@ -915,7 +936,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const service = createTurnService(runtime);
+        const service = turnService(runtime);
         const runPromise = service.run( { projectId: project.id, sessionId: session.id }, "技能预算期间按停止", { stream: false, onStream: () => {} });
 
         await entered;
@@ -959,7 +980,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         // 造一批消息 + 一个 live 文件（在会话 workplace 子树内——encodeRecord 扫
         // 子树，子树为空会早退、走不到定位查询）：游标缺失 → backfill 必走全量扫描。
         const svfs = ctx.sessionVfs(project.id, session.id);
-        await svfs.write(`/projects/${project.id}/sessions/${session.id}/workplace/a.md`, "v1", { versionCheck: false });
+        await svfs.write(`/projects/${project.id}/sessions/${session.id}/workplace/a.md`, "v1");
         const MSG_COUNT = 20;
         for (let i = 0; i < MSG_COUNT; i++) {
             unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of(`第 ${i} 条`)));
@@ -975,7 +996,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const service = createTurnService(runtime);
+        const service = turnService(runtime);
 
         // 在「定位首个空窗」那次单查询之后触发「用户按停止」——刻意放在 **backfill
         // 内部**，这样信号只能靠 backfill 自己的扫描/补写弃权点兑现（检查点⓪在
@@ -1056,7 +1077,7 @@ describe("流式超时收敛后的 registry 自愈（T-T6 / llm-stream-timeout�
 
         const runtime = await makeRuntime(ctx, { modelRequests });
         runtime.eventBus = realEventBus();
-        const service = createTurnService(runtime);
+        const service = turnService(runtime);
 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
@@ -1120,7 +1141,7 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const service = createTurnService(runtime);
+        const service = turnService(runtime);
         let result: AgentRunResult;
         try {
             const runPromise = service.run( { projectId: project.id, sessionId: session.id }, "前奏尾段按停止", { stream: false });
@@ -1190,7 +1211,7 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const service = createTurnService(runtime);
+        const service = turnService(runtime);
         const runPromise = service.run( { projectId: project.id, sessionId: session.id }, "前奏中段按停止", { stream: false });
         await entered;
         await service.abortRun(session.id);
@@ -1240,7 +1261,7 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
         let onRunFailedCalls = 0;
-        const service = createTurnService(runtime);
+        const service = turnService(runtime);
         await assert.rejects(
             service.run( { projectId: project.id, sessionId: session.id }, "前奏炸", {
                 stream: false,
@@ -1286,7 +1307,7 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
 
         let onRunFailedCalls = 0;
         await assert.rejects(
-            createTurnService(runtime).run( { projectId: project.id, sessionId: session.id }, "跑起来再炸", {
+            turnService(runtime).run( { projectId: project.id, sessionId: session.id }, "跑起来再炸", {
                 stream: false,
                 onRunFailed: () => {
                     onRunFailedCalls += 1;
@@ -1337,7 +1358,7 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const service = createTurnService(runtime);
+        const service = turnService(runtime);
         try {
             await assert.rejects(service.run( { projectId: project.id, sessionId: session.id }, "模型查不到", { stream: false }), /savedModel 不存在/);
         } finally {
@@ -1437,7 +1458,7 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const service = createTurnService(runtime);
+        const service = turnService(runtime);
         let childSessionId = "";
         let result: AgentRunResult;
         try {
@@ -1528,7 +1549,7 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
         runtime.eventBus = events.bus;
         const streams = countingStreamRegistry();
         runtime.streamRegistry = streams.registry;
-        const service = createTurnService(runtime);
+        const service = turnService(runtime);
 
         // 子会话刚创建、runChildAgent 尚未进入时，停**父**会话。
         const sessionsManager = sessionManagerFor(ctx);

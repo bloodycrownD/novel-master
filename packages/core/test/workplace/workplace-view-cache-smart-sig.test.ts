@@ -14,14 +14,16 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
-import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  SqliteWorkplaceRepository  } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
-import {  SqliteSmartSortRuleRepository  } from "@/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
-import {  SmartSortRuleCompiler  } from "@/internal/domain/component/smart-sort-rule/compile-smart-sort-rule.js";
-import {  WorkplaceManager  } from "@/internal/domain/manager/workplace/workplace.manager.js";
-import {  WorkplaceViewCache  } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
+import type { VfsEntryRepository } from "../../src/internal/domain/repo/vfs/port/vfs-entry.port.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import {  SqliteSmartSortRuleRepository  } from "../../src/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
+import {  SmartSortRuleCompiler  } from "../../src/internal/domain/component/smart-sort-rule/compile-smart-sort-rule.js";
+import {  WorkplaceManager  } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
+import {  WorkplaceViewCache  } from "../../src/internal/domain/manager/workplace/workplace-view-cache.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import {  CoreServices  } from "@novel-master/core/registry";
 
 /**
  * spying 构造：provider 组装照生产工厂（createWorkplaceService）同款——
@@ -69,12 +71,18 @@ function createSpyingWorkplaceService(conn: import("@novel-master/core").TdbcCon
     };
 
     const smartRepo = new SqliteSmartSortRuleRepository(conn);
-    const wt = new WorkplaceManager({
-        conn,
-        rootPath,
-        vfs,
-        workplace: new SqliteWorkplaceRepository(conn),
-        smartRules: async () => {
+    // di 测试改道（对象装配拍板②）：WorkplaceManager 零参收 rootPath，vfs / workplace / smart 规则
+    // 仓储改经 repos 行取（假 repos 按仓储类拦截，其余转投真 repos）；smartRules 读口走公开行
+    // smartSortRule 假件（编译口径与原 spy 一致）。
+    const workplaceRepo = new SqliteWorkplaceRepository(conn);
+    const realRepos = getInternalRow("repos");
+    registerInternalRow("repos", {
+        get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => ctor === SqliteVfsEntryRepository ? (vfs as never) : ctor === SqliteWorkplaceRepository ? (workplaceRepo as never) : ctor === SqliteSmartSortRuleRepository ? (smartRepo as never) : realRepos.get(ctor as never, ...rest),
+        execute: (fn: never) => realRepos.execute(fn),
+        executeForResult: (fn: never) => realRepos.executeForResult(fn),
+    } as typeof realRepos);
+    CoreServices.register("smartSortRule", {
+        listCompiledRules: async () => {
             const compiled = [];
             for (const rule of await smartRepo.listOrdered()) {
                 if (rule.enabled) {
@@ -85,8 +93,9 @@ function createSpyingWorkplaceService(conn: import("@novel-master/core").TdbcCon
             }
             return Result.ok(compiled);
         },
-        smartRuleRows: () => smartRepo.listOrdered(),
-    });
+    } as never);
+
+    const wt = new WorkplaceManager(rootPath);
 
     return { wt, calls, rootPath };
 }

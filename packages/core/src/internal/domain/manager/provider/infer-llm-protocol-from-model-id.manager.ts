@@ -13,17 +13,19 @@ import { SqliteSavedModelRepository } from "../../repo/provider/impl/sqlite-save
 /**
  * 已保存模型 UUID → LLM 协议推断（原 LlmProtocol 对象字面量补成类，登记内部行
  * llmProtocol）：依赖构造参数改取值属性（对象装配拍板②）——saved-model /
- * provider 仓储按当代连接现造（repos 内部行落地前的过渡口径）；原两轨装配恒传
+ * provider 仓储经事务入口 repos 行取件；原两轨装配恒传
  * providerRepo，恒现造与原行为一致。无内存状态，与原单例语义一致。
  */
 export class LlmProtocol {
+    private get repos() { return CoreInternal.get("repos"); }
+
     /**
    * 查 saved model → provider：内置经固定 UUID→protocol（或 builtin_key）；
    * 自定义走行上 protocol 字段。
    */
     async fromSavedModelId(savedModelId: string): Promise<LlmProtocolKind> {
         try {
-            const saved = await new SqliteSavedModelRepository(CoreInternal.get("conn")).findById(savedModelId.trim());
+            const saved = await this.repos.get(SqliteSavedModelRepository).findById(savedModelId.trim());
             if (!saved.ok || saved.value == null) {
                 return "anthropic";
             }
@@ -33,7 +35,7 @@ export class LlmProtocol {
                 return byUuid;
             }
 
-            const provider = await new SqliteProviderRepository(CoreInternal.get("conn")).findById(saved.value.providerId);
+            const provider = await this.repos.get(SqliteProviderRepository).findById(saved.value.providerId);
             if (!provider.ok || provider.value == null) {
                 return "anthropic";
             }

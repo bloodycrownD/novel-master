@@ -32,7 +32,7 @@ import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import {EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_SUBAGENT_CHILD_SESSION_CREATED} from '@novel-master/core/model/events';
 import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {AbortScopeFactory, SimpleEventBus} from '@novel-master/core/common';
-import {agentActivity} from '@/lib/manager/agent-activity';
+import {CoreServices} from '@novel-master/core/registry';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import {SESSION_STREAM_MESSAGES_PAGE_SIZE} from '@/lib/service/chat/impl/session-stream-unit';
 import type {SessionStreamWebviewHandle} from '@/lib/service/chat/port/session-stream-unit-manager.port';
@@ -296,7 +296,7 @@ function createControlRecordingHandle(handleId: string): {
 }
 
 beforeEach(() => {
-    agentActivity.setActive(false);
+    CoreServices.get('agentActivity').setActive(false);
     jest.clearAllMocks();
     AgentFinishedNotification.resetKeepAliveStateForTests();
     SessionViewCache.clearAll();
@@ -306,7 +306,7 @@ beforeEach(() => {
 
 afterEach(() => {
     jest.useRealTimers();
-    agentActivity.setActive(false);
+    CoreServices.get('agentActivity').setActive(false);
     AgentFinishedNotification.resetKeepAliveStateForTests();
     SessionViewCache.clearAll();
 });
@@ -442,7 +442,7 @@ describe('T-U5: 后台收尾缓存刷新（消息丢失回归）', () => {
         expect(h.messages.listBySessionTail.mock.calls.length).toBe(
             tailCallsBefore,
         );
-        expect(agentActivity.isActive()).toBe(false);
+        expect(CoreServices.get('agentActivity').isActive()).toBe(false);
     });
 });
 

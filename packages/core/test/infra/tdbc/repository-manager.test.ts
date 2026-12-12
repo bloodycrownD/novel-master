@@ -12,13 +12,13 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { TdbcOpen } from "@novel-master/core/driver/tdbc";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
-import { NovelMasterBootstrap } from "@/internal/bootstrap/novel-master-bootstrap.js";
-import { AppError } from "@/api/common/errors/app-error.js";
-import { SqliteProjectRepository } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
-import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import { RepositoryManager } from "@/internal/infra/tdbc/logic/repository-manager.js";
-import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import { NovelMasterBootstrap } from "../../../src/internal/bootstrap/novel-master-bootstrap.js";
+import { AppError } from "../../../src/api/common/errors/app-error.js";
+import { SqliteProjectRepository } from "../../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import { SqliteMessageRepository } from "../../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+import { RepositoryManager } from "../../../src/internal/infra/tdbc/logic/repository-manager.js";
+import type { TxRepositories } from "../../../src/internal/infra/tdbc/ports/repository-manager.port.js";
+import type { TdbcConnection } from "../../../src/internal/infra/tdbc/ports/connection.port.js";
 import { freshCore, getInternalRow } from "../../helpers/fresh-core.js";
 
 /** 独立内存库（每次 open 一个新库）+ bootstrap 建全表。 */

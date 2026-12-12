@@ -2,23 +2,31 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  rejectsErr, unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import {  memoryContentStore  } from "../helpers/memory-content-store.js";
-import {  DefaultVfsService  } from "@/api/service/vfs/impl/vfs.service.js";
-import {  RevisionAwareVfsService  } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
-import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  SqliteVfsRevisionRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import {  RestorePathOps  } from "@/internal/domain/manager/message-checkpoint/restore-path.manager.js";
-import {  ReviveDeletedEntryOps  } from "@/internal/domain/manager/message-checkpoint/revive-deleted-entry.manager.js";
-import type { VfsContentStore } from "@/internal/domain/repo/vfs/port/vfs-content-store.port.js";
+import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
+import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
+import {  RestorePathOps  } from "../../src/internal/domain/manager/message-checkpoint/restore-path.manager.js";
+import {  ReviveDeletedEntryOps  } from "../../src/internal/domain/manager/message-checkpoint/revive-deleted-entry.manager.js";
+import type { VfsContentStore } from "../../src/internal/domain/repo/vfs/port/vfs-content-store.port.js";
 import { TdbcOpen } from "@novel-master/core/driver/tdbc";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {
+    KKV_SCHEMA_STATEMENTS,
     MESSAGE_CHECKPOINT_SCHEMA_STATEMENTS,
     SESSION_KKV_SCHEMA_STATEMENTS,
     VFS_CONTENT_BLOB_SCHEMA_STATEMENTS,
     VFS_REVISION_SCHEMA_STATEMENTS,
     VFS_SCHEMA_STATEMENTS,
 } from "../../src/internal/generated/schema/schema.generated.js";
+// di 测试改道（拍板⑪）：write 链的提交后安排点（Maintenance.schedule）改从登记表取 conn 条目、
+// version-cleanup / blob-gc 任务经内部行 repos 取仓储——本文件自建内存库、不装完整登记表
+// （不引 core-rows：那会把整条服务桶导出链拖进装配），只把本链消费的两行（conn / repos）
+// 经 bindCoreInternal 绑进最小取件口假登记表，并补 kkv 表（清理任务的保留上限读它）。
+import {  bindCoreInternal  } from "../../src/api/registry/core-internal.js";
+import {  RepositoryManager  } from "../../src/internal/infra/tdbc/logic/repository-manager.js";
+import {  DirectoryChain  } from "../../src/internal/domain/manager/message-checkpoint/ensure-directory-chain.manager.js";
 
 /**
  * RestorePath / ReviveDeletedEntryOps 的 (path, version) 寻址定向测试（Step 4 收口）。
@@ -41,9 +49,20 @@ async function openRestoreCtx(): Promise<{
     // vfs 三组 DDL 之外：deleteByVersions 的 SQL 层再验读 checkpoint 两表、write 链
     // 的 scheduleMaintenance 跑 version-cleanup（保留上限读 kkv）——缺表会让再验
     // 语句与后台任务以「no such table」失败。
-    for (const sql of [...VFS_SCHEMA_STATEMENTS, ...VFS_REVISION_SCHEMA_STATEMENTS, ...VFS_CONTENT_BLOB_SCHEMA_STATEMENTS, ...MESSAGE_CHECKPOINT_SCHEMA_STATEMENTS, ...SESSION_KKV_SCHEMA_STATEMENTS]) {
+    for (const sql of [...VFS_SCHEMA_STATEMENTS, ...VFS_REVISION_SCHEMA_STATEMENTS, ...VFS_CONTENT_BLOB_SCHEMA_STATEMENTS, ...MESSAGE_CHECKPOINT_SCHEMA_STATEMENTS, ...SESSION_KKV_SCHEMA_STATEMENTS, ...KKV_SCHEMA_STATEMENTS]) {
         await conn.execute(sql);
     }
+    // 绑最小取件口：Maintenance.schedule 读 conn 条目、清理任务经内部行 repos 取仓储
+    //（RepositoryManager 自身经取值属性读 conn）、restore / revive 链经内部行
+    // directoryChain 取目录链。本链不消费其余行，误取即断言红。
+    bindCoreInternal({
+        get: (name: string) => {
+            assert.equal(["conn", "repos", "directoryChain"].includes(name), true, `本用例登记表只供 conn / repos / directoryChain，误取行：${name}`);
+            if (name === "conn") return conn;
+            if (name === "repos") return new RepositoryManager();
+            return new DirectoryChain();
+        },
+    } as never);
     const store = memoryContentStore();
     const entryRepo = new SqliteVfsEntryRepository(conn, store);
     const revisionRepo = new SqliteVfsRevisionRepository(conn, store);

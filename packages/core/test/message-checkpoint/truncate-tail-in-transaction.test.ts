@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY, RULE_SNAPSHOT_CANON_KEY  } from "@/api/model/session-kkv/session-kkv-domains.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY, RULE_SNAPSHOT_CANON_KEY  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  TruncateTail  } from "../../src/internal/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.js";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  SqliteSessionKkvRepository  } from "../../src/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
@@ -33,7 +33,7 @@ describe("TruncateTail.truncate", () => {
         const m2 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "2" }],
         }));
-        await svfs.write(notePath, "v1", { versionCheck: false });
+        await svfs.write(notePath, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, m2.id));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("3")));
 

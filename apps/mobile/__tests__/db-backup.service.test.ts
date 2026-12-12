@@ -1,8 +1,6 @@
-import {DefaultDbBackupService} from '@/lib/service/storage/impl/db-backup.service';
-import {MaintenanceRepository} from '@/lib/repository/maintenance/impl/maintenance.repository';
+import {CoreServices} from '@novel-master/core/registry';
 import {maintenanceBusy} from '@/lib/logic/storage/db-maintenance-busy';
-import {DocumentIo} from '@/lib/repository/document-io/impl/document-io.repository';
-import {RnFileIo} from '@/lib/repository/file-io/impl/rn-file-io.repository';
+import {Services} from '@/lib/service/registry';
 
 const mockCheckpoint = jest.fn();
 const mockPauseReopen = jest.fn();
@@ -46,24 +44,6 @@ jest.mock('@novel-master/core/common', () => {
     };
 });
 
-jest.mock('@novel-master/core/service/maintenance', () => {
-    // 导出/导入整段事务与 AGENT_BUSY 守卫都住核心长任务编排（R10/R11）：真实现 +
-    // 注入受控 tracker（守卫真源随构造参数接本测试的 mockAgentActive）。桶面单例
-    // 是缺省 tracker 的现成实例，受控实例取同类构造（impl 深文件）现造。
-    const actual = jest.requireActual('@novel-master/core/service/maintenance');
-    const {DefaultMaintenanceService} = jest.requireActual(
-        '../../../packages/core/dist/api/service/maintenance/impl/maintenance.service.js',
-    );
-    const {AbortRegistry} = jest.requireActual(
-        '../../../packages/core/dist/internal/domain/component/abort/abort-registry.js',
-    );
-    const service = new DefaultMaintenanceService({isActive: () => mockAgentActive()}, new AbortRegistry());
-    return {
-        ...actual,
-        MaintenanceService: service,
-    };
-});
-
 jest.mock('@novel-master/core/driver/tdbc', () => ({
     TdbcOpen: {open: (...args: unknown[]) => mockOpen(...args)},
 }));
@@ -96,10 +76,6 @@ jest.mock('@/lib/infra/db/connection', () => {
 
 jest.mock('@/lib/infra/db/db-file-path', () => ({
     MobileDatabaseFilePath: {resolve: (...args: unknown[]) => mockGetPath(...args)},
-}));
-
-jest.mock('@/lib/manager/agent-activity', () => ({
-    agentActivity: {isActive: () => mockAgentActive()},
 }));
 
 jest.mock('react-native', () => ({
@@ -140,11 +116,15 @@ const emptySnapshot = {
 
 describe('db-backup.service', () => {
     // R10/R11 缩壳后：事务、AGENT_BUSY 守卫与取消 scope 登记住核心 MaintenanceService
-    //（上方 mock 桶注入受控 tracker），本壳只留 busy 计数与选择器编排。
-    // maintenanceRepo 直传真仓储件（平台注入点：blobFs / MobileDb / 库路径），平台库
-    // 由本文件的 react-native-blob-util 与 documents/picker mock 兜住。
-    const deps = {conn: liveConn, maintenanceRepo: new MaintenanceRepository({fileIoRepo: RnFileIo}), fileIoRepo: RnFileIo, documentIoRepo: DocumentIo} as never;
-    const backup = new DefaultDbBackupService(deps);
+    //（守卫 tracker 经核心内部行 agentActivityTracker 登记假件——对象装配后守卫住
+    // 常驻行管理器，内部行登记走引擎条目表），本壳只留 busy 计数与选择器编排。
+    // 对象装配改道（原 new DefaultDbBackupService(deps) 直构）：conn 条目登记后取
+    // dbBackup 行；maintenanceRepo / fileIoRepo / documentIoRepo 用登记行真实例
+    //（平台注入点：blobFs / MobileDb / 库路径，由本文件的 react-native-blob-util
+    // 与 documents/picker mock 兜住）。
+    Services.register('conn', liveConn as never);
+    (CoreServices as unknown as {register(name: string, value: unknown): void}).register('agentActivityTracker', {isActive: () => mockAgentActive()});
+    const backup = Services.get('dbBackup');
     const onRebootstrap = jest.fn();
     /** bytes 导入临时文件的内存镜像（writeStream 落盘的 ascii 串）。 */
     let bytesTmpContent = '';

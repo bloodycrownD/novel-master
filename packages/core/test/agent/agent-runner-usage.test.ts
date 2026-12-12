@@ -12,9 +12,6 @@ import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
 import {  DefaultAgentRunner  } from "@/internal/domain/manager/agent/agent-runner.manager.js";
-import {  PromptTokenUsage  } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
-import {  LastPromptUsage  } from "@/api/service/tokenizer/impl/last-prompt-usage.service.js";
-import {  type CreateAgentRunnerDeps  } from "../../src/internal/domain/manager/agent/agent-runner-deps.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
@@ -22,15 +19,18 @@ import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js"
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import type { SavedModel } from "@novel-master/core/model/provider";
 import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
-import {  DefaultSavedModelSettings  } from "../../src/internal/domain/manager/provider/default-saved-model-settings.manager.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import { type VfsService } from "@novel-master/core/service/vfs";
-import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";
 import { SimpleEventBus } from "@novel-master/core/common"
 import { EVENT_AGENT_STREAM_USAGE } from "@novel-master/core/model/events";
-import type { SavedModelRepository } from "../../src/internal/domain/repo/provider/port/saved-model.port.js";
-import {  BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/internal/domain/model/provider/builtin-providers.js";
+import {  BUILTIN_PROVIDER_UUID_OPENAI, BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../src/internal/domain/model/provider/builtin-providers.js";
+import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+// di 测试改道（拍板⑪）：runner 行依赖改从登记表取，假件经 freshCore / registerInternalRow 登记；
+// savedModels 的 stub repo 改真仓储落库（run 前奏必读），补共享内存库夹具。
+import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
+import type { CoreSet } from "@/api/registry/core-set.port.js";
 
 const RUN_MODEL_ID = "anthropic/claude";
 const MOCK_PROJECT_ID = "test-project";
@@ -50,30 +50,44 @@ const defaultRunScope = {
     workspaceModelId: RUN_MODEL_ID,
 };
 
-function runnerDeps(deps: RunnerDepsInput): CreateAgentRunnerDeps {
-    return {
-        savedModels: noopSavedModelRepository(),
-        eventBus: new SimpleEventBus(),
-        ...deps,
-        promptTokenUsage: deps.promptTokenUsage ?? PromptTokenUsage,
-        lastPromptUsage: deps.lastPromptUsage ?? LastPromptUsage,
-        sessionKkv: createMemorySessionKkv(),
-        workplace: () =>
-            ({
-                scope: { kind: "session", projectId: MOCK_PROJECT_ID, sessionId: MOCK_SESSION_ID },
-                renderDisplay: async () => "WT",
-                buildListRows: async () => [],
-                materializePersistBlock: async () => ({ workplaceDisplay: "WT" }),
-            }) as never,
-    };
-}
+novelMasterTestFixture();
 
-// runnerDeps 的入参类型：savedModels / eventBus 可覆盖（T-S3 stub repo、T-M4 订阅 bus）。
-type RunnerDepsInput = Omit<
-    CreateAgentRunnerDeps,
-    "eventBus" | "sessionKkv" | "workplace" | "savedModels"
-> &
-    Partial<Pick<CreateAgentRunnerDeps, "savedModels" | "eventBus">>;
+/** di 测试改道（对象装配方案「测试」节·拍板⑪）：原 CreateAgentRunnerDeps 假件逐行登记进一代新
+ * 登记表（freshCore 每调一次新建一代，register 只盖同名），runner 的行依赖经类内取值属性从
+ * CoreInternal 取；会话 / 工具注册表 / 工具上下文是每 run 数据参数，保持构造实参。
+ * savedModels 的 stub repo 改真仓储落库：先清同 id 旧行（DB 按文件共享，前序用例种过同 id 行），
+ * 再按 savedModelRow 种行——缺省种旧 noop stub 的「任意 id 启用实体」等价行，null = 悬空（findById 查不到）。 */
+async function runnerDeps(
+    deps: {
+        readonly session: InMemoryAgentSession;
+        readonly modelRequests: Pick<DefaultModelRequestService, "request">;
+        readonly registry: ToolRegistry<BuiltinToolContext>;
+        readonly toolCtx: BuiltinToolContext;
+        readonly eventBus?: SimpleEventBus;
+        readonly savedModelRow?: SavedModel | null;
+    },
+): Promise<DefaultAgentRunner> {
+    const ctx = getNovelMasterTestContext();
+    const core = freshCore(ctx.conn);
+    const stubRow: SavedModel = {
+        id: RUN_MODEL_ID,
+        providerId: BUILTIN_PROVIDER_UUID_ANTHROPIC,
+        vendorModelId: "stub-vendor-model",
+        modelName: "stub model",
+        settings: getInternalRow("defaultSavedModelSettings").of("stub-vendor-model"),
+        enabled: true,
+        createdAtMs: 0,
+        updatedAtMs: 0,
+    };
+    const savedModels = new SqliteSavedModelRepository(ctx.conn);
+    await savedModels.deleteById(RUN_MODEL_ID);
+    const row = deps.savedModelRow === undefined ? stubRow : deps.savedModelRow;
+    if (row != null) await savedModels.insert(row);
+    core.register("modelRequests", deps.modelRequests as unknown as CoreSet["modelRequests"]);
+    if (deps.eventBus != null) core.register("eventBus", deps.eventBus as unknown as CoreSet["eventBus"]);
+    registerInternalRow("sessionKkv", createMemorySessionKkv());
+    return new DefaultAgentRunner(deps.session, deps.registry, deps.toolCtx, true);
+}
 
 function mockVfs(): VfsService {
     const files = new Map<string, string>();
@@ -129,15 +143,6 @@ function createMockModel(responses: LlmChatResult[]): Pick<DefaultModelRequestSe
     };
 }
 
-/** 返回固定 saved model 的 stub repo（协议推断 + modelName 落库都用它）。 */
-function stubSavedModelRepository(saved: SavedModel | null): SavedModelRepository {
-    const noop = noopSavedModelRepository();
-    return {
-        ...noop,
-        findById: async () => Result.ok(saved),
-    };
-}
-
 function savedModelFixture(overrides: Partial<SavedModel> = {}): SavedModel {
     return {
         id: RUN_MODEL_ID,
@@ -145,7 +150,7 @@ function savedModelFixture(overrides: Partial<SavedModel> = {}): SavedModel {
         providerId: BUILTIN_PROVIDER_UUID_OPENAI,
         vendorModelId: "gpt-5.2",
         modelName: "GPT-5.2",
-        settings: DefaultSavedModelSettings.of("gpt-5.2"),
+        settings: getInternalRow("defaultSavedModelSettings").of("gpt-5.2"),
         enabled: true,
         createdAtMs: 0,
         updatedAtMs: 0,
@@ -170,14 +175,12 @@ describe("agent-runner usage passthrough (T-S2)", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner(
-            runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-            }),
-        );
+        const runner = await runnerDeps({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
+            });
 
         const result = unwrap(await runner.run({
             maxSteps: 1,
@@ -212,14 +215,12 @@ describe("agent-runner usage passthrough (T-S2)", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner(
-            runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-            }),
-        );
+        const runner = await runnerDeps({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
+            });
 
         const result = unwrap(await runner.run({
             maxSteps: 1,
@@ -261,14 +262,12 @@ describe("agent-runner usage passthrough (T-S2)", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner(
-            runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-            }),
-        );
+        const runner = await runnerDeps({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
+            });
 
         const result = unwrap(await runner.run({
             maxSteps: 3,
@@ -353,15 +352,13 @@ describe("agent-runner 流中 usage 事件（T-M4）", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner(
-            runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-                eventBus: bus,
-            }),
-        );
+        const runner = await runnerDeps({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
+            eventBus: bus,
+            });
 
         const result = unwrap(await runner.run({
             maxSteps: 3,
@@ -404,15 +401,13 @@ describe("agent-runner 流中 usage 事件（T-M4）", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner(
-            runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-                eventBus: bus,
-            }),
-        );
+        const runner = await runnerDeps({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
+            eventBus: bus,
+            });
 
         const result = unwrap(await runner.run({
             maxSteps: 1,
@@ -441,16 +436,14 @@ describe("agent-runner provider/modelName 落库（T-S3）", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner(
-            runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-                // 覆盖 runnerDeps 默认的 noop repo，让协议推断命中内置 OpenAI UUID。
-                savedModels: stubSavedModelRepository(savedModelFixture()),
-            }),
-        );
+        const runner = await runnerDeps({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
+            // 旧 stub repo 覆盖改真仓储落库：协议推断命中内置 OpenAI UUID。
+            savedModelRow: savedModelFixture(),
+            });
 
         const result = unwrap(await runner.run({
             maxSteps: 1,
@@ -481,13 +474,13 @@ describe("agent-runner provider/modelName 落库（T-S3）", () => {
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
         // runnerDeps 默认的 noop repo 现返回启用实体；这里显式覆盖为「查不到」。
-        const runner = new DefaultAgentRunner(runnerDeps({
-            session,
-            modelRequests: model,
-            registry,
-            toolCtx: mockToolCtx(mockVfs()),
-            savedModels: stubSavedModelRepository(null),
-        }));
+        const runner = await runnerDeps({
+        session,
+        modelRequests: model,
+        registry,
+        toolCtx: mockToolCtx(mockVfs()),
+        savedModelRow: null,
+        });
 
         await rejectsErr(
             () => runner.run({ maxSteps: 1, definition: minimalDefinition(), ...defaultRunScope }),
@@ -509,13 +502,13 @@ describe("agent-runner provider/modelName 落库（T-S3）", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner(runnerDeps({
-            session,
-            modelRequests: model,
-            registry,
-            toolCtx: mockToolCtx(mockVfs()),
-            savedModels: stubSavedModelRepository(savedModelFixture({ enabled: false })),
-        }));
+        const runner = await runnerDeps({
+        session,
+        modelRequests: model,
+        registry,
+        toolCtx: mockToolCtx(mockVfs()),
+        savedModelRow: savedModelFixture({ enabled: false }),
+        });
 
         await rejectsErr(
             () => runner.run({ maxSteps: 1, definition: minimalDefinition(), ...defaultRunScope }),

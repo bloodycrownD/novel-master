@@ -17,15 +17,21 @@ function decode<T>(raw: unknown, schema: ZodType<T>): T {
 import { AppErrorOps } from "@novel-master/core/common";
 import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
 import { DEFAULT_WORKPLACE_ASSISTANT_TEXT } from "@novel-master/core/model/prompt"
-import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
-import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text.js";
-import {  WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT  } from "@/api/model/prompt/agent-prompt-layout.js";
-import { WorkplaceDisplayAssembler } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
+import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
+import { MessageBodyText } from "../../src/internal/domain/component/chat/message-body-text.js";
+import {  WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT  } from "../../src/api/model/prompt/agent-prompt-layout.js";
+import { WorkplaceDisplayAssembler } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import {  WorkplaceDisplay  } from "../../src/internal/domain/component/workplace/workplace-display.js";
-import {  AgentPromptLayoutValidate  } from "@/internal/domain/component/agent/validate-agent-prompt-layout.js";
-import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
+import {  AgentPromptLayoutValidate  } from "../../src/internal/domain/component/agent/validate-agent-prompt-layout.js";
+import type { AgentPromptLayout } from "../../src/api/model/prompt/agent-prompt-layout.js";
 import {  createMemorySessionKkv, mockWorkplaceService  } from "../helpers/prompt-layout-test-helpers.js";
 import {  tCore  } from "../helpers/core-i18n.js";
+import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+
+// di 测试改道（对象装配方案「测试」节）：PromptBuilder 补成类登记内部行，静态调用改取行后调实例方法。
+freshCore({} as TdbcConnection);
+const promptBuilder: PromptBuilder = getInternalRow("promptBuilder");
 
 const fixedNow = new Date(2026, 4, 24, 9, 0, 0);
 const emptyPrompts = { persist: {}, dynamic: {} };
@@ -133,7 +139,8 @@ describe("workplace assemble / render（T-WP4–T-WP5）", () => {
             dynamic: [],
         };
         const wrapped = `<workplace>\n${inner}\n</workplace>`;
-        const input = unwrap(await PromptBuilder.llmInput(layout, {
+        registerInternalRow("sessionKkv", createMemorySessionKkv());
+        const input = unwrap(await promptBuilder.llmInput(layout, {
             workplaceDisplay: wrapped,
             messages: [],
             now: fixedNow,
@@ -148,7 +155,8 @@ describe("workplace assemble / render（T-WP4–T-WP5）", () => {
         const emptyOut = await assembleDisplay(
             { kind: "session", projectId: "p", sessionId: "s" },
             {
-                sessionKkv: createMemorySessionKkv(),
+                // 对象装配拍板②：会话 KKV 改经 CoreInternal 取内部行当代实例，deps 不再收——
+                // 用例先登记内存假件（freshCore 同一代内 register 盖条目）。
                 // evaluateRuleView port 已改返回 Result<WorkplaceRuleView, AppError>，内联 mock 同形
                 workplace: {
                     scope: { kind: "session", projectId: "p", sessionId: "s" },
@@ -168,7 +176,7 @@ describe("workplace assemble / render（T-WP4–T-WP5）", () => {
             persist: [],
             dynamic: [],
         };
-        const input = unwrap(await PromptBuilder.llmInput(layout, {
+        const input = unwrap(await promptBuilder.llmInput(layout, {
             workplaceDisplay: "<workplace>\n<body/>\n</workplace>",
             messages: [],
             now: fixedNow,
@@ -177,7 +185,7 @@ describe("workplace assemble / render（T-WP4–T-WP5）", () => {
         assert.equal(MessageBodyText.fromBlocks(input.messages[1]!.content.blocks), custom);
         assert.notEqual(MessageBodyText.fromBlocks(input.messages[1]!.content.blocks), "【done】");
 
-        const segments = unwrap(await PromptBuilder.assemble(layout, {
+        const segments = unwrap(await promptBuilder.assemble(layout, {
             workplaceDisplay: "<workplace>\n<body/>\n</workplace>",
             messages: [],
             now: fixedNow,

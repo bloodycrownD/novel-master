@@ -10,9 +10,16 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SqliteSavedModelRepository } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import { DefaultSavedModelSettings } from "../../src/internal/domain/manager/provider/default-saved-model-settings.manager.js";
-import type { SavedModel } from "@/api/model/provider/saved-model.js";
+import type { SavedModel } from "../../src/api/model/provider/saved-model.js";
 import { getNovelMasterTestContext, novelMasterTestFixture } from "../helpers/novel-master-fixture.js";
 import { unwrap } from "../helpers/result-unwrap.js";
+import {  DefaultSavedModelSettings  } from "../../src/internal/domain/manager/provider/default-saved-model-settings.manager.js";
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+
+// di 测试改道（对象装配方案「测试」节）：DefaultSavedModelSettings 补成类登记内部行 defaultSavedModelSettings，静态调用改取行后调实例方法。
+freshCore({} as TdbcConnection);
+const defaultSavedModelSettings: DefaultSavedModelSettings = getInternalRow("defaultSavedModelSettings");
 
 novelMasterTestFixture();
 
@@ -24,7 +31,7 @@ function savedModelFixture(id: string, overrides: Partial<SavedModel> = {}): Sav
         providerId: PROVIDER_ID,
         vendorModelId: "gpt-rt",
         modelName: "GPT RT",
-        settings: DefaultSavedModelSettings.of("gpt-rt"),
+        settings: defaultSavedModelSettings.of("gpt-rt"),
         enabled: true,
         createdAtMs: 1,
         updatedAtMs: 1,

@@ -14,7 +14,6 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {SmartSortRule} from '@novel-master/core/model/smart-sort-rule';
-import {SmartSortParts} from '@novel-master/core/service/smart-sort-rule';
 import {lightTheme} from '@/ui/theme/tokens';
 import {SmartSortRuleService} from '@/lib/service/smart-sort-rule/impl/smart-sort-rule.service';
 import {fakeServices} from '../test-utils/fake-services';
@@ -60,12 +59,12 @@ jest.mock('@/lib/service/registry', () => ({
 // SmartSortParts 经公开服务路径、SmartSortPattern 内部零件 dist 直引（manual-compaction.test
 // 先例）——rule CRUD 仍走 mock，匹配/校验断言钉住真实正则行为。
 const {SmartSortPattern} = require('../../../packages/core/dist/internal/domain/component/smart-sort-rule/match-smart-sort-pattern.js') as {SmartSortPattern: {match: (pattern: string, flags: string, text: string, captureKind?: 'smart' | 'fixed') => unknown}};
-const realDraftChecks = new SmartSortRuleService({
-    coreSmartSortRule: {matchPattern: (params: {pattern: string; flags: string; text: string; captureKind?: 'smart' | 'fixed'}) => SmartSortPattern.match(params.pattern, params.flags, params.text, params.captureKind)},
-    coreSmartSortParts: SmartSortParts,
-    // YAML 导入导出编排不在本套件断言面内，给空壳占位（构造期不触达）。
-    yamlDocumentManager: {} as never,
-});
+// 对象装配后服务无构造参数：coreSmartSortRule/yamlDocumentManager 拆槽（matchPattern
+// 真源替身经 SmartSortPattern 零件 dist 直引），smartSortParts 核心行自取真件（高亮/校验
+// 断言仍钉真实正则行为）；原出口单例 SmartSortParts 引用随退役删除。
+fakeServices('coreSmartSortRule', {matchPattern: (params: {pattern: string; flags: string; text: string; captureKind?: 'smart' | 'fixed'}) => SmartSortPattern.match(params.pattern, params.flags, params.text, params.captureKind)} as never);
+fakeServices('yamlDocumentManager', {} as never);
+const realDraftChecks = new SmartSortRuleService();
 fakeServices('smartSortRule', {rule: mockRuleService, validateDraft: (...args: Parameters<SmartSortRuleService['validateDraft']>) => realDraftChecks.validateDraft(...args), matchPattern: (params: Parameters<SmartSortRuleService['matchPattern']>[0]) => realDraftChecks.matchPattern(params)});
 
 // navigation 身份须稳定（生产中为同一 navigation prop）：load 以它为依赖，

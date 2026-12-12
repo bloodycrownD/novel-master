@@ -51,7 +51,7 @@ describe("rollback chain probe (T-R0)", () => {
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "bye" }],
         }));
-        await svfs.write("/tr0.md", "v1", { versionCheck: false });
+        await svfs.write("/tr0.md", "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("tail")));
 

@@ -17,8 +17,6 @@ import { promptWholeCache } from "../../../src/internal/domain/repo/tokenizer/pr
 import { TokenChunkCache, tokenChunkCache } from "../../../src/internal/domain/repo/tokenizer/token-chunk-cache.js";
 import type { TokenChunkCachePort } from "../../../src/internal/domain/repo/tokenizer/port/token-chunk-cache.port.js";
 import type { CountPromptLlmInputParams } from "@/api/model/tokenizer/count-prompt-llm-input-params.js";
-import { TokenizerFamilyRegistry as TokenizerFamilyRegistrySingleton } from "../../../src/internal/domain/manager/tokenizer/family-registry.manager.js";
-import { serializePromptLlmInput } from "../../../src/internal/domain/manager/prompt/serialize-prompt-llm-input.manager.js";
 import { TokenCountTools } from "../../../src/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
 import { CHARACTERS_PER_TOKEN_RATIO } from "../../../src/internal/domain/component/tokenizer/heuristic-token-counter.js";
 import { Result } from "../../../src/api/common/errors/either.js";
@@ -26,6 +24,15 @@ import type { AppError } from "../../../src/api/common/errors/app-error.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import type { TokenCounterFactory } from "../../../src/internal/domain/repo/tokenizer/port/tokenizer-family-registry.port.js";
 import {  fakeCounterFactory, mountTokenizerRegistryForTests, chunkCountingFakeFactory  } from "../../helpers/mount-tokenizer-registry-for-tests.js";
+import { PromptBuilder } from "../../../src/internal/domain/manager/prompt/render-prompt.manager.js";
+import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+
+// di 测试改道（对象装配方案「测试」节）：TokenizerFamilyRegistry 单例补成类登记内部行 tokenizerFamilyRegistry，
+// serializePromptLlmInput（= PromptBuilder.cliText）取行后绑方法；registry 是数据参数，传当代行实例。
+freshCore({} as TdbcConnection);
+const tokenizerFamilyRegistry = getInternalRow("tokenizerFamilyRegistry");
+const serializePromptLlmInput: PromptBuilder["cliText"] = (...args) => getInternalRow("promptBuilder").cliText(...args);
 
 const MODEL_ID = "openai/gpt-4o";
 const DRIVER_NAME = "node";
@@ -35,7 +42,7 @@ function baseParams(overrides?: Partial<CountPromptLlmInputParams>): CountPrompt
         layout: { persist: [], dynamic: [] },
         ctx: { workplaceDisplay: "", messages: [] },
         savedModelId: MODEL_ID,
-        registry: TokenizerFamilyRegistrySingleton,
+        registry: tokenizerFamilyRegistry,
         ...overrides,
     };
 }

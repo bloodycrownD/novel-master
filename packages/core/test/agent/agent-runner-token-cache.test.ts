@@ -5,40 +5,42 @@
  * 既有用例都直接调 helper/driver 或手工构造 context，把 agent-runner 里
  * `tools` / `sessionKkv` 两行删掉也不会变红。
  */
+import {  getNovelMasterTestContext  } from "../helpers/novel-master-fixture.js";
+import type { SkillService } from "../../src/api/service/skills/port/skill.port.js";
+import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  afterEach, beforeEach, describe, it, mock  } from "node:test";
 import {  z  } from "zod";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  DefaultAgentRunner  } from "@/internal/domain/manager/agent/agent-runner.manager.js";
-import {  LastPromptUsage  } from "@/api/service/tokenizer/impl/last-prompt-usage.service.js";
+import {  DefaultAgentRunner, type AgentRunnerPreferences, type AgentRunnerSkills  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import type { AgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import {  type CreateAgentRunnerDeps  } from "../../src/internal/domain/manager/agent/agent-runner-deps.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
+import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/create-abort-scope.js";
 import { SimpleEventBus } from "@novel-master/core/common";
-import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
+import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import {  sessionApiPromptTokenCache  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
-import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
+import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
 import { type VfsService } from "@novel-master/core/service/vfs";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
-import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";
 import {  chunkCountingFakeFactory, mountTokenizerRegistryForTests  } from "../helpers/mount-tokenizer-registry-for-tests.js";
-import {  TokenizerFamilyRegistry  } from "../../src/internal/domain/manager/tokenizer/family-registry.manager.js";
+import type { PromptUsageManager  } from "../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import {  SessionApiPromptTokenEntry  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
-import {  PROMPT_TOKENS_LAST_USAGE_KEY, RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_PROMPT_TOKENS, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/api/model/session-kkv/session-kkv-domains.js";
+import {  PROMPT_TOKENS_LAST_USAGE_KEY, RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_PROMPT_TOKENS, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  ChatTokenEstimateMemo  } from "../../src/internal/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
 import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
-import {  EVENT_AGENT_STEP_COMMITTED, type AgentStepCommittedPayload  } from "@/api/model/events/event-types.js";
+import {  EVENT_AGENT_STEP_COMMITTED, type AgentStepCommittedPayload  } from "../../src/api/model/events/event-types.js";
 import {  TokenRatioConditionTrigger  } from "../../src/internal/domain/manager/compaction-conditions/token-ratio-trigger.manager.js";
-import type { CompactionEvaluationContext } from "../../src/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
-import {  PromptTokenUsage  } from "../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
+import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../src/internal/domain/model/provider/builtin-providers.js";
 
 const RUN_MODEL_ID = "anthropic/claude";
 const PROJECT_ID = "p-token-cache";
@@ -51,6 +53,33 @@ const SESSION_ID = "s-token-cache";
 let sessionKkv: SessionKkvService;
 
 /** 读 KKV 里落库的 prompt 占用原始值（null = 行不存在 / 已删）。 */
+/**
+ * di 测试改道（对象装配方案「测试」节）：DefaultAgentRunner 的依赖全部改为类内取值属性经
+ * CoreInternal 取——假件登记进登记表（register 进条目，读取时条目优先于行缓存），
+ * runner 只直构四个每 run 数据（session / registry / toolCtx）。与原 runnerDeps 逐键对应：
+ * modelRequests / eventBus / skills / preferences 是测试可替换的假件，sessionKkv 默认登记内存
+ * 假件（原 runnerDeps 同款），savedModels 经 repos 行按类取——登记只拦 SavedModelRepository 的
+ * noop 假件、其余转投真 repos；promptTokenUsage / lastPromptUsage / workplace / messageCheckpoint
+ * 走登记表真件（与原缺省填充一致）。
+ */
+function registerRunnerDeps(options: {
+    session: AgentSession;
+    modelRequests: Pick<DefaultModelRequestService, "request">;
+    registry: ToolRegistry<BuiltinToolContext>;
+    toolCtx: BuiltinToolContext;
+    eventBus?: SimpleEventBus;
+    skills?: () => AgentRunnerSkills;
+    preferences?: AgentRunnerPreferences;
+}): DefaultAgentRunner {
+    const core = freshCore(getNovelMasterTestContext().conn);
+    core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
+    if (options.eventBus != null) core.register("eventBus", options.eventBus);
+    if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
+    if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
+    registerInternalRow("sessionKkv", createMemorySessionKkv());
+    return new DefaultAgentRunner(options.session, options.registry, options.toolCtx, false);
+}
+
 function rawPromptTokenRow(): Promise<string | null> {
     return sessionKkv.get(
         SESSION_ID,
@@ -134,28 +163,6 @@ function mockToolCtx(vfs: VfsService): BuiltinToolContext {
     };
 }
 
-function runnerDeps(
-    deps: Omit<
-        CreateAgentRunnerDeps,
-        "eventBus" | "sessionKkv" | "workplace" | "savedModels"
-    > &
-        Partial<Pick<CreateAgentRunnerDeps, "savedModels">>,
-): CreateAgentRunnerDeps {
-    return {
-        savedModels: noopSavedModelRepository(),
-        ...deps,
-        eventBus: new SimpleEventBus(),
-        sessionKkv,
-        workplace: () =>
-            ({
-                scope: { kind: "session", projectId: PROJECT_ID, sessionId: SESSION_ID },
-                renderDisplay: async () => "",
-                buildListRows: async () => [],
-                materializePersistBlock: async () => ({ workplaceDisplay: "" }),
-            }) as never,
-    };
-}
-
 function createMockModel(
     responses: LlmChatResult[],
 ): Pick<DefaultModelRequestService, "request"> & { callCount: () => number } {
@@ -182,17 +189,36 @@ const defaultRunScope = {
 };
 
 /** Outcome 收窄：本文件用例只关心 completed 分支（弃权语义在 resolve-current-prompt-tokens.test.ts）。 */
-async function resolveCompleted(...args: Parameters<typeof PromptTokenUsage.resolve>) {
-    const outcome = await PromptTokenUsage.resolve(...args);
+async function resolveCompleted(...args: Parameters<PromptUsageManager["resolve"]>) {
+    const outcome = await getInternalRow("promptTokenUsage").resolve(...args);
     assert.equal(outcome.kind, "completed", "非弃权路径必须收成 completed 分支");
     return outcome.value;
 }
 
 describe("AgentRunner session API prompt token cache", () => {
-    beforeEach(() => {
+    beforeEach(async () => {
         mountTokenizerRegistryForTests({ families: { tiktoken: chunkCountingFakeFactory("tiktoken").factory } });
         sessionApiPromptTokenCache.clearAll();
         sessionKkv = createMemorySessionKkv();
+        // di 测试改道：savedModels 走真仓储（repos 行不再拦 noop 假件）——每用例清同 id
+        // 旧行再种 RUN_MODEL_ID 的启用行；contextWindow=100000 供 trigger 经 providerModels
+        // 行读真值（原注入回调随触发器收编进类内取值属性而退役）。
+        const savedModels = new SqliteSavedModelRepository(getNovelMasterTestContext().conn);
+        await savedModels.deleteById(RUN_MODEL_ID);
+        await savedModels.insert({
+            id: RUN_MODEL_ID,
+            providerId: BUILTIN_PROVIDER_UUID_ANTHROPIC,
+            vendorModelId: "claude-test",
+            modelName: "test-model",
+            settings: {
+                schemaVersion: 2,
+                internal: { contextWindowTokens: 100000, tokenCounterMode: "auto" },
+                generation: { sampling: { enabled: false }, thinkingLevel: "off" },
+            },
+            enabled: true,
+            createdAtMs: 0,
+            updatedAtMs: 0,
+        });
     });
 
     afterEach(() => {
@@ -214,15 +240,11 @@ describe("AgentRunner session API prompt token cache", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = registerRunnerDeps({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
         });
 
         const result = unwrap(await runner.run({
@@ -240,7 +262,8 @@ describe("AgentRunner session API prompt token cache", () => {
         assert.equal(row?.savedModelId, RUN_MODEL_ID);
         assert.equal(typeof row?.atMs, "number");
 
-        const tokenRegistry = TokenizerFamilyRegistry;
+        // di 测试改道：家族计数器注册中心改内部行 tokenizerFamilyRegistry（beforeEach 经 mount 助手登记的当代实例）。
+        const tokenRegistry = getInternalRow("tokenizerFamilyRegistry");
         const params = {
             layout: { persist: [], dynamic: [] },
             ctx: { workplaceDisplay: "", messages: [] },
@@ -263,16 +286,10 @@ describe("AgentRunner session API prompt token cache", () => {
         assert.equal(resolved.source, "api");
         assert.equal(resolved.tokenCount, 4242);
 
-        const trigger = new TokenRatioConditionTrigger({
-            tokenRatio: 0.01,
-            resolveContextWindow: async () => Result.ok(100_000),
-            resolvePromptUsage: async (evaluation: CompactionEvaluationContext) => PromptTokenUsage.resolve(evaluation.sessionId, {
-                layout: evaluation.layout,
-                ctx: evaluation.ctx,
-                savedModelId: evaluation.modelContext.savedModelId,
-                registry: tokenRegistry,
-            }, { sessionKkv: evaluation.sessionKkv, preferEstimate: true }),
-        });
+        // di 测试改道：注入回调随触发器收编进类内取值属性而退役（providerModels /
+        // promptTokenUsage 行间取）——上下文窗口由 beforeEach 种的 saved model 行
+        // （contextWindowTokens=100000）提供，用量读口与 resolve 同链。
+        const trigger = new TokenRatioConditionTrigger({ tokenRatio: 0.01 });
         // 4242 > floor(100000*0.01)=1000 → true；且与 resolve 同读 API
         assert.equal(
             (await trigger.shouldTrigger(session, {
@@ -339,16 +356,12 @@ describe("AgentRunner session API prompt token cache", () => {
             run: async () => ({}) as never,
         });
 
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session,
-                modelRequests: model,
-                registry: registry as never,
-                toolCtx: mockToolCtx(mockVfs()),
-            }),
+        const runner = registerRunnerDeps({
+            session,
+            modelRequests: model,
+            registry: registry as never,
+            toolCtx: mockToolCtx(mockVfs()),
             eventBus: bus,
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
         });
 
         const result = unwrap(await runner.run({
@@ -391,15 +404,11 @@ describe("AgentRunner session API prompt token cache", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = registerRunnerDeps({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
         });
 
         const controller = new AbortController();
@@ -415,7 +424,8 @@ describe("AgentRunner session API prompt token cache", () => {
         // 非 completed 收尾必须连 KKV 行一起清：否则重启后从 KKV 读回旧值
         assert.equal(await rawPromptTokenRow(), null);
 
-        const tokenRegistry = TokenizerFamilyRegistry;
+        // di 测试改道：家族计数器注册中心改内部行 tokenizerFamilyRegistry（beforeEach 经 mount 助手登记的当代实例）。
+        const tokenRegistry = getInternalRow("tokenizerFamilyRegistry");
         const resolved = await resolveCompleted(SESSION_ID, {
             layout: { persist: [], dynamic: [] },
             ctx: { workplaceDisplay: "", messages: [] },
@@ -449,15 +459,11 @@ describe("AgentRunner session API prompt token cache", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = registerRunnerDeps({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
         });
 
         const result = unwrap(await runner.run({
@@ -470,7 +476,8 @@ describe("AgentRunner session API prompt token cache", () => {
         // 非 completed 收尾必须连 KKV 行一起清：否则重启后从 KKV 读回旧值
         assert.equal(await rawPromptTokenRow(), null);
 
-        const tokenRegistry = TokenizerFamilyRegistry;
+        // di 测试改道：家族计数器注册中心改内部行 tokenizerFamilyRegistry（beforeEach 经 mount 助手登记的当代实例）。
+        const tokenRegistry = getInternalRow("tokenizerFamilyRegistry");
         const resolved = await resolveCompleted(SESSION_ID, {
             layout: { persist: [], dynamic: [] },
             ctx: { workplaceDisplay: "", messages: [] },
@@ -494,15 +501,11 @@ describe("AgentRunner session API prompt token cache", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const runner = registerRunnerDeps({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
         });
 
         await assert.rejects(
@@ -518,7 +521,8 @@ describe("AgentRunner session API prompt token cache", () => {
         // 非 completed 收尾必须连 KKV 行一起清：否则重启后从 KKV 读回旧值
         assert.equal(await rawPromptTokenRow(), null);
 
-        const tokenRegistry = TokenizerFamilyRegistry;
+        // di 测试改道：家族计数器注册中心改内部行 tokenizerFamilyRegistry（beforeEach 经 mount 助手登记的当代实例）。
+        const tokenRegistry = getInternalRow("tokenizerFamilyRegistry");
         const resolved = await resolveCompleted(SESSION_ID, {
             layout: { persist: [], dynamic: [] },
             ctx: { workplaceDisplay: "", messages: [] },
@@ -535,10 +539,29 @@ describe("AgentRunner session API prompt token cache", () => {
  * 命中 api 档——不再为读数付本地整串计数。
  */
 describe("AgentRunner 每 step usage 回锚", () => {
-    beforeEach(() => {
+    beforeEach(async () => {
         mountTokenizerRegistryForTests({ families: { tiktoken: chunkCountingFakeFactory("tiktoken").factory } });
         sessionApiPromptTokenCache.clearAll();
         sessionKkv = createMemorySessionKkv();
+        // di 测试改道：savedModels 走真仓储（repos 行不再拦 noop 假件）——每用例清同 id
+        // 旧行再种 RUN_MODEL_ID 的启用行；contextWindow=100000 供 trigger 经 providerModels
+        // 行读真值（原注入回调随触发器收编进类内取值属性而退役）。
+        const savedModels = new SqliteSavedModelRepository(getNovelMasterTestContext().conn);
+        await savedModels.deleteById(RUN_MODEL_ID);
+        await savedModels.insert({
+            id: RUN_MODEL_ID,
+            providerId: BUILTIN_PROVIDER_UUID_ANTHROPIC,
+            vendorModelId: "claude-test",
+            modelName: "test-model",
+            settings: {
+                schemaVersion: 2,
+                internal: { contextWindowTokens: 100000, tokenCounterMode: "auto" },
+                generation: { sampling: { enabled: false }, thinkingLevel: "off" },
+            },
+            enabled: true,
+            createdAtMs: 0,
+            updatedAtMs: 0,
+        });
     });
 
     afterEach(() => {
@@ -572,7 +595,8 @@ describe("AgentRunner 每 step usage 回锚", () => {
             },
         ]);
 
-        const tokenRegistry = TokenizerFamilyRegistry;
+        // di 测试改道：家族计数器注册中心改内部行 tokenizerFamilyRegistry（beforeEach 经 mount 助手登记的当代实例）。
+        const tokenRegistry = getInternalRow("tokenizerFamilyRegistry");
         const seen: { tokenCount: number; counterKind: string }[] = [];
 
         const registry = new ToolRegistry();
@@ -583,43 +607,39 @@ describe("AgentRunner 每 step usage 回锚", () => {
             run: async () => ({}) as never,
         });
 
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session,
-                modelRequests: model,
-                registry: registry as never,
-                toolCtx: mockToolCtx(mockVfs()),
-                compactionConditions: {
-                    async shouldRequestCompaction(s, evaluation) {
-                        const resolved = await resolveCompleted(
-                            evaluation.sessionId,
-                            {
-                                layout: evaluation.layout,
-                                ctx: evaluation.ctx,
-                                savedModelId: evaluation.modelContext.savedModelId,
-                                registry: tokenRegistry,
-                                ...(evaluation.tools != null
-                                    ? { tools: evaluation.tools }
-                                    : {}),
-                            },
-                            { sessionKkv: evaluation.sessionKkv }
-                        );
-                        seen.push({
-                            tokenCount: resolved.tokenCount,
-                            counterKind: resolved.counterKind,
-                        });
-                        return Result.ok(false);
-                    },
-                    async getHideStartDepth() {
-                        return Result.ok(6);
-                    },
+        const runner = registerRunnerDeps({
+            session,
+            modelRequests: model,
+            registry: registry as never,
+            toolCtx: mockToolCtx(mockVfs()),
+            compactionConditions: {
+                async shouldRequestCompaction(s, evaluation) {
+                    const resolved = await resolveCompleted(
+                        evaluation.sessionId,
+                        {
+                            layout: evaluation.layout,
+                            ctx: evaluation.ctx,
+                            savedModelId: evaluation.modelContext.savedModelId,
+                            registry: tokenRegistry,
+                            ...(evaluation.tools != null
+                                ? { tools: evaluation.tools }
+                                : {}),
+                        },
+                        { sessionKkv: evaluation.sessionKkv }
+                    );
+                    seen.push({
+                        tokenCount: resolved.tokenCount,
+                        counterKind: resolved.counterKind,
+                    });
+                    return Result.ok(false);
                 },
-                messages: {
-                    listBySession: async () => [],
-                } as unknown as MessageService,
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+                async getHideStartDepth() {
+                    return Result.ok(6);
+                },
+            },
+            messages: {
+                listBySession: async () => [],
+            } as unknown as MessageService,
         });
 
         const result = unwrap(await runner.run({
@@ -660,10 +680,29 @@ describe("AgentRunner 每 step usage 回锚", () => {
  * 把这两行钉住；自验方式：临时注释掉其中任一行，本组用例必须变红。
  */
 describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", () => {
-    beforeEach(() => {
+    beforeEach(async () => {
         mountTokenizerRegistryForTests({ families: { tiktoken: chunkCountingFakeFactory("tiktoken").factory } });
         sessionApiPromptTokenCache.clearAll();
         sessionKkv = createMemorySessionKkv();
+        // di 测试改道：savedModels 走真仓储（repos 行不再拦 noop 假件）——每用例清同 id
+        // 旧行再种 RUN_MODEL_ID 的启用行；contextWindow=100000 供 trigger 经 providerModels
+        // 行读真值（原注入回调随触发器收编进类内取值属性而退役）。
+        const savedModels = new SqliteSavedModelRepository(getNovelMasterTestContext().conn);
+        await savedModels.deleteById(RUN_MODEL_ID);
+        await savedModels.insert({
+            id: RUN_MODEL_ID,
+            providerId: BUILTIN_PROVIDER_UUID_ANTHROPIC,
+            vendorModelId: "claude-test",
+            modelName: "test-model",
+            settings: {
+                schemaVersion: 2,
+                internal: { contextWindowTokens: 100000, tokenCounterMode: "auto" },
+                generation: { sampling: { enabled: false }, thinkingLevel: "off" },
+            },
+            enabled: true,
+            createdAtMs: 0,
+            updatedAtMs: 0,
+        });
     });
 
     afterEach(() => {
@@ -677,17 +716,11 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
    * 评估一定走到读口、不被 `return false` 短路——否则「接线断了」会伪装成
    * 「读口压根没被调」。
    */
+    // di 测试改道：注入回调随触发器收编进类内取值属性而退役——上下文窗口由 beforeEach
+    // 种的 saved model 行（contextWindowTokens=100000）提供；tokenRatio 0.0001 ⇒ 阈值
+    // floor(100000*0.0001)=10，4242 的 api 值必触发（原「超大 contextWindow」同效）。
     const MUST_TRIGGER_OPTIONS = {
         tokenRatio: 0.0001,
-        resolveContextWindow: async () => Result.ok(1_000_000),
-        // 与 bootstrap/compaction-conditions/compaction-factory 同款的读口接线
-        // （override 读口在生产由 providerModels 注入，测试缺省 auto）。
-        resolvePromptUsage: async (evaluation: CompactionEvaluationContext) => PromptTokenUsage.resolve(evaluation.sessionId, {
-            layout: evaluation.layout,
-            ctx: evaluation.ctx,
-            savedModelId: evaluation.modelContext.savedModelId,
-            registry: TokenizerFamilyRegistry,
-        }, { sessionKkv: evaluation.sessionKkv, preferEstimate: true }),
     };
 
     it("T-G1a: 重启（clearAll）后第二轮的压缩评估仍用 KKV 里的 api 值", async () => {
@@ -704,15 +737,11 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
         ]);
         const firstRegistry = new ToolRegistry();
         BuiltinTools.register(firstRegistry);
-        const firstRunner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session: firstSession,
-                modelRequests: firstModel,
-                registry: firstRegistry,
-                toolCtx: mockToolCtx(mockVfs()),
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+        const firstRunner = registerRunnerDeps({
+            session: firstSession,
+            modelRequests: firstModel,
+            registry: firstRegistry,
+            toolCtx: mockToolCtx(mockVfs()),
         });
         const first = unwrap(await firstRunner.run({
             maxSteps: 3,
@@ -743,7 +772,8 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
             },
         ]);
 
-        const tokenRegistry = TokenizerFamilyRegistry;
+        // di 测试改道：家族计数器注册中心改内部行 tokenizerFamilyRegistry（beforeEach 经 mount 助手登记的当代实例）。
+        const tokenRegistry = getInternalRow("tokenizerFamilyRegistry");
         const seen: { tokenCount: number; counterKind: string }[] = [];
         const realTrigger = new TokenRatioConditionTrigger(MUST_TRIGGER_OPTIONS);
 
@@ -753,43 +783,39 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
 
         const secondRegistry = new ToolRegistry();
         BuiltinTools.register(secondRegistry);
-        const secondRunner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session: secondSession,
-                modelRequests: secondModel,
-                registry: secondRegistry,
-                toolCtx: mockToolCtx(mockVfs()),
-                compactionConditions: {
-                    // 代理真实 trigger：先按同一 evaluation 读一次口记录读数，再委托给
-                    // 真 trigger 走它自己的判定——读数与判定走的是同一条链路。
-                    async shouldRequestCompaction(session, evaluation) {
-                        const resolved = await resolveCompleted(
-                            evaluation.sessionId,
-                            {
-                                layout: evaluation.layout,
-                                ctx: evaluation.ctx,
-                                savedModelId: evaluation.modelContext.savedModelId,
-                                registry: tokenRegistry,
-                                ...(evaluation.tools != null
-                                    ? { tools: evaluation.tools }
-                                    : {}),
-                            },
-                            { sessionKkv: evaluation.sessionKkv },
-                        );
-                        seen.push({
-                            tokenCount: resolved.tokenCount,
-                            counterKind: resolved.counterKind,
-                        });
-                        return realTrigger.shouldTrigger(session, evaluation);
-                    },
-                    async getHideStartDepth() {
-                        return Result.ok(6);
-                    },
+        const secondRunner = registerRunnerDeps({
+            session: secondSession,
+            modelRequests: secondModel,
+            registry: secondRegistry,
+            toolCtx: mockToolCtx(mockVfs()),
+            compactionConditions: {
+                // 代理真实 trigger：先按同一 evaluation 读一次口记录读数，再委托给
+                // 真 trigger 走它自己的判定——读数与判定走的是同一条链路。
+                async shouldRequestCompaction(session, evaluation) {
+                    const resolved = await resolveCompleted(
+                        evaluation.sessionId,
+                        {
+                            layout: evaluation.layout,
+                            ctx: evaluation.ctx,
+                            savedModelId: evaluation.modelContext.savedModelId,
+                            registry: tokenRegistry,
+                            ...(evaluation.tools != null
+                                ? { tools: evaluation.tools }
+                                : {}),
+                        },
+                        { sessionKkv: evaluation.sessionKkv },
+                    );
+                    seen.push({
+                        tokenCount: resolved.tokenCount,
+                        counterKind: resolved.counterKind,
+                    });
+                    return realTrigger.shouldTrigger(session, evaluation);
                 },
-                messages: messagesStub,
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+                async getHideStartDepth() {
+                    return Result.ok(6);
+                },
+            },
+            messages: messagesStub,
         });
 
         const second = unwrap(await secondRunner.run({
@@ -811,7 +837,8 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
     });
 
     it("T-G1b: tool description 变长 → 压缩评估的本地档 tokenCount 明显变大（tools 接上了）", async () => {
-        const tokenRegistry = TokenizerFamilyRegistry;
+        // di 测试改道：家族计数器注册中心改内部行 tokenizerFamilyRegistry（beforeEach 经 mount 助手登记的当代实例）。
+        const tokenRegistry = getInternalRow("tokenizerFamilyRegistry");
 
         /**
      * 跑一轮真实链路，返回压缩评估读口读到的本地档 tokenCount。
@@ -841,43 +868,39 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
                 inputSchema: z.object({}),
                 run: async () => ({}) as never,
             });
-            const runner = new DefaultAgentRunner({
-                ...runnerDeps({
-                    session,
-                    modelRequests: model,
-                    registry: registry as never,
-                    toolCtx: mockToolCtx(mockVfs()),
-                    compactionConditions: {
-                        async shouldRequestCompaction(s, evaluation) {
-                            const resolved = await resolveCompleted(
-                                evaluation.sessionId,
-                                {
-                                    layout: evaluation.layout,
-                                    ctx: evaluation.ctx,
-                                    savedModelId: evaluation.modelContext.savedModelId,
-                                    registry: tokenRegistry,
-                                    ...(evaluation.tools != null
-                                        ? { tools: evaluation.tools }
-                                        : {}),
-                                },
-                                { sessionKkv: evaluation.sessionKkv },
-                            );
-                            readings.push({
-                                tokenCount: resolved.tokenCount,
-                                toolCount: evaluation.tools?.length ?? 0,
-                            });
-                            return realTrigger.shouldTrigger(s, evaluation);
-                        },
-                        async getHideStartDepth() {
-                            return Result.ok(6);
-                        },
+            const runner = registerRunnerDeps({
+                session,
+                modelRequests: model,
+                registry: registry as never,
+                toolCtx: mockToolCtx(mockVfs()),
+                compactionConditions: {
+                    async shouldRequestCompaction(s, evaluation) {
+                        const resolved = await resolveCompleted(
+                            evaluation.sessionId,
+                            {
+                                layout: evaluation.layout,
+                                ctx: evaluation.ctx,
+                                savedModelId: evaluation.modelContext.savedModelId,
+                                registry: tokenRegistry,
+                                ...(evaluation.tools != null
+                                    ? { tools: evaluation.tools }
+                                    : {}),
+                            },
+                            { sessionKkv: evaluation.sessionKkv },
+                        );
+                        readings.push({
+                            tokenCount: resolved.tokenCount,
+                            toolCount: evaluation.tools?.length ?? 0,
+                        });
+                        return realTrigger.shouldTrigger(s, evaluation);
                     },
-                    messages: {
-                        listBySession: async () => [],
-                    } as unknown as MessageService,
-                }),
-                promptTokenUsage: PromptTokenUsage,
-                lastPromptUsage: LastPromptUsage,
+                    async getHideStartDepth() {
+                        return Result.ok(6);
+                    },
+                },
+                messages: {
+                    listBySession: async () => [],
+                } as unknown as MessageService,
             });
             // 清掉上一轮可能落下的 api 值：两轮都强制走本地档，比的才是 tools 段。
             await SessionApiPromptTokenEntry.invalidate(sessionKkv, SESSION_ID);
@@ -955,45 +978,42 @@ describe("AgentRunner → 压缩评估 ctx 的组装指纹透传 (r4-core-2)", (
                 raw: {},
             },
         ]);
-        const tokenRegistry = TokenizerFamilyRegistry;
+        // di 测试改道：家族计数器注册中心改内部行 tokenizerFamilyRegistry（beforeEach 经 mount 助手登记的当代实例）。
+        const tokenRegistry = getInternalRow("tokenizerFamilyRegistry");
         const evaluatedFingerprints: Array<string | undefined> = [];
 
-        const runner = new DefaultAgentRunner({
-            ...runnerDeps({
-                session,
-                modelRequests: model,
-                registry: new ToolRegistry(),
-                toolCtx: mockToolCtx(mockVfs()),
-                compactionConditions: {
-                    async shouldRequestCompaction(_session, evaluation) {
-                        evaluatedFingerprints.push(evaluation.ctx.workplaceFingerprint);
-                        // 与真 trigger 同款消费口径（preferEstimate + tools + sessionKkv）：
-                        // 指纹若真到了 ctx，这里就会走增量分解并按指纹回填估读缓存。
-                        await resolveCompleted(
-                            evaluation.sessionId,
-                            {
-                                layout: evaluation.layout,
-                                ctx: evaluation.ctx,
-                                savedModelId: evaluation.modelContext.savedModelId,
-                                registry: tokenRegistry,
-                                ...(evaluation.tools != null
-                                    ? { tools: evaluation.tools }
-                                    : {}),
-                            },
-                            { sessionKkv: evaluation.sessionKkv, preferEstimate: true },
-                        );
-                        return Result.ok(false);
-                    },
-                    async getHideStartDepth() {
-                        return Result.ok(6);
-                    },
+        const runner = registerRunnerDeps({
+            session,
+            modelRequests: model,
+            registry: new ToolRegistry(),
+            toolCtx: mockToolCtx(mockVfs()),
+            compactionConditions: {
+                async shouldRequestCompaction(_session, evaluation) {
+                    evaluatedFingerprints.push(evaluation.ctx.workplaceFingerprint);
+                    // 与真 trigger 同款消费口径（preferEstimate + tools + sessionKkv）：
+                    // 指纹若真到了 ctx，这里就会走增量分解并按指纹回填估读缓存。
+                    await resolveCompleted(
+                        evaluation.sessionId,
+                        {
+                            layout: evaluation.layout,
+                            ctx: evaluation.ctx,
+                            savedModelId: evaluation.modelContext.savedModelId,
+                            registry: tokenRegistry,
+                            ...(evaluation.tools != null
+                                ? { tools: evaluation.tools }
+                                : {}),
+                        },
+                        { sessionKkv: evaluation.sessionKkv, preferEstimate: true },
+                    );
+                    return Result.ok(false);
                 },
-                messages: {
-                    listBySession: async () => [],
-                } as unknown as MessageService,
-            }),
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
+                async getHideStartDepth() {
+                    return Result.ok(6);
+                },
+            },
+            messages: {
+                listBySession: async () => [],
+            } as unknown as MessageService,
         });
 
         const result = unwrap(await runner.run({

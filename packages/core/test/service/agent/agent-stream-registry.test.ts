@@ -12,22 +12,25 @@
  * @module test/service/agent/agent-stream-registry.test
  */
 
+import {  getNovelMasterTestContext  } from "../../helpers/novel-master-fixture.js";
+import type { SkillService } from "../../../src/api/service/skills/port/skill.port.js";
+import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
+import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import type { PersistentPreferences } from "../../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import {  Result  } from "../../../src/api/common/errors/either.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  createAgentStreamRegistry  } from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
-import {  DefaultAgentRunner  } from "@/internal/domain/manager/agent/agent-runner.manager.js";
-import {  PromptTokenUsage  } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
-import {  LastPromptUsage  } from "@/api/service/tokenizer/impl/last-prompt-usage.service.js";
+import {  AgentStreamRegistryImpl  } from "../../../src/internal/domain/manager/agent/agent-stream-registry.manager.js";
+import {  DefaultAgentRunner, type AgentRunnerPreferences, type AgentRunnerSkills, type AgentSession  } from "../../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import {  InMemoryAgentSession  } from "../../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import { SimpleEventBus } from "@novel-master/core/common";
-import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
+import { BuiltinTools } from "../../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import { ToolRegistry } from "../../../src/internal/domain/component/tool/tool-registry.js";
 import {  type BuiltinToolContext  } from "../../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import type { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
+import type { DefaultModelRequestService } from "../../../src/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
 import { type VfsService } from "@novel-master/core/service/vfs";
 import {  createMemorySessionKkv  } from "../../helpers/prompt-layout-test-helpers.js";
@@ -36,6 +39,42 @@ import {  noopSavedModelRepository  } from "../../helpers/noop-saved-model-repo.
 const PROJECT_ID = "test-project";
 const SESSION_ID = "test-session";
 const MODEL_ID = "anthropic/claude";
+
+/**
+ * di 测试改道（对象装配方案「测试」节）：DefaultAgentRunner 的依赖全部改为类内取值属性经
+ * CoreInternal 取——假件登记进登记表（register 进条目，读取时条目优先于行缓存），
+ * runner 只直构四个每 run 数据（session / registry / toolCtx）。与原 runnerDeps 逐键对应：
+ * modelRequests / eventBus / skills / preferences 是测试可替换的假件，sessionKkv 默认登记内存
+ * 假件（原 runnerDeps 同款），savedModels 经 repos 行按类取——登记只拦 SavedModelRepository 的
+ * noop 假件、其余转投真 repos；promptTokenUsage / lastPromptUsage / workplace / messageCheckpoint
+ * 走登记表真件（与原缺省填充一致）。
+ */
+function registerRunnerDeps(options: {
+    session: AgentSession;
+    model: Pick<DefaultModelRequestService, "request">;
+    registry: ToolRegistry<BuiltinToolContext>;
+    toolCtx: BuiltinToolContext;
+    eventBus?: SimpleEventBus;
+    skills?: () => AgentRunnerSkills;
+    preferences?: AgentRunnerPreferences;
+}): DefaultAgentRunner {
+    const core = freshCore(getNovelMasterTestContext().conn);
+    core.register("modelRequests", options.model as DefaultModelRequestService);
+    if (options.eventBus != null) core.register("eventBus", options.eventBus);
+    if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
+    if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
+    registerInternalRow("sessionKkv", createMemorySessionKkv());
+    const realRepos = getInternalRow("repos");
+    registerInternalRow("repos", {
+        get: (ctor, ...rest) =>
+            ctor === SqliteSavedModelRepository
+                ? (noopSavedModelRepository() as unknown as SqliteSavedModelRepository)
+                : realRepos.get(ctor, ...rest),
+        execute: (fn) => realRepos.execute(fn),
+        executeForResult: (fn) => realRepos.executeForResult(fn),
+    } as typeof realRepos);
+    return new DefaultAgentRunner(options.session, options.registry, options.toolCtx, false);
+}
 
 function minimalDefinition(): AgentDefinition {
     return {
@@ -47,7 +86,7 @@ function minimalDefinition(): AgentDefinition {
 describe("AgentStreamRegistry 单测", () => {
     describe("T-SR1 register/reset/append/get/has 基本语义", () => {
         it("register 返回非空句柄；append 累积；get 返回快照；has 反映注册状态", () => {
-            const registry = createAgentStreamRegistry();
+            const registry = new AgentStreamRegistryImpl();
             const handle = registry.register(SESSION_ID);
             assert.ok(typeof handle === "string" && handle.length > 0, "handle 应是非空字符串");
             assert.equal(registry.has(SESSION_ID), true);
@@ -60,7 +99,7 @@ describe("AgentStreamRegistry 单测", () => {
         });
 
         it("reset 清空累积文本但保留句柄——句柄不变，finally 的 unregister 仍能比对", () => {
-            const registry = createAgentStreamRegistry();
+            const registry = new AgentStreamRegistryImpl();
             const handle = registry.register(SESSION_ID);
             registry.append(SESSION_ID, { text: "step1-text", thinking: "step1-think" });
 
@@ -77,7 +116,7 @@ describe("AgentStreamRegistry 单测", () => {
         });
 
         it("append / reset 未注册的 sessionId 静默 no-op", () => {
-            const registry = createAgentStreamRegistry();
+            const registry = new AgentStreamRegistryImpl();
             // 不应抛错
             registry.append("unknown", { text: "x" });
             registry.reset("unknown");
@@ -88,7 +127,7 @@ describe("AgentStreamRegistry 单测", () => {
 
     describe("T-SR2 unregister 所有权比对", () => {
         it("不同句柄不删；相同句柄删；省略句柄直接删", () => {
-            const registry = createAgentStreamRegistry();
+            const registry = new AgentStreamRegistryImpl();
             const h1 = registry.register(SESSION_ID);
             registry.append(SESSION_ID, { text: "first" });
 
@@ -110,7 +149,7 @@ describe("AgentStreamRegistry 单测", () => {
         });
 
         it("unregister 未注册的 sessionId 静默 no-op（带或不带句柄）", () => {
-            const registry = createAgentStreamRegistry();
+            const registry = new AgentStreamRegistryImpl();
             registry.unregister("unknown");
             registry.unregister("unknown", "any-handle");
             assert.equal(registry.has("unknown"), false);
@@ -119,7 +158,7 @@ describe("AgentStreamRegistry 单测", () => {
 
     describe("T-SR3 并发 run 所有权隔离", () => {
         it("A register → B register 覆盖 → A finally unregister(A) 不删 B → B unregister(B) 删", () => {
-            const registry = createAgentStreamRegistry();
+            const registry = new AgentStreamRegistryImpl();
 
             // run A 启动
             const handleA = registry.register(SESSION_ID);
@@ -143,7 +182,7 @@ describe("AgentStreamRegistry 单测", () => {
 
         it("step reset 后 run 边界的句柄仍所有权有效（CR-2 与 CR-7 协同）", () => {
             // 模拟：run A 内部经历了多次 step reset，但 finally 用的仍是 register 返回的句柄。
-            const registry = createAgentStreamRegistry();
+            const registry = new AgentStreamRegistryImpl();
             const handleA = registry.register(SESSION_ID);
             registry.append(SESSION_ID, { text: "step1" });
             registry.reset(SESSION_ID);
@@ -248,7 +287,7 @@ describe("AgentStreamRegistry per-step reset 集成（CR-2）", () => {
         await sessionKkv.set(SESSION_ID, "rule_snapshot", "canon", "[]");
 
         const vfs = mockVfs();
-        const streamRegistry = createAgentStreamRegistry();
+        const streamRegistry = new AgentStreamRegistryImpl();
         // run 边界 register（同 run-agent-turn 入口）
         const handle = streamRegistry.register(SESSION_ID);
 
@@ -297,28 +336,14 @@ describe("AgentStreamRegistry per-step reset 集成（CR-2）", () => {
 
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
-        const runner = new DefaultAgentRunner({
+        const runner = registerRunnerDeps({
             session,
             modelRequests: model,
             registry,
             toolCtx: mockToolCtx(vfs, sessionKkv),
             eventBus: new SimpleEventBus(),
             sessionKkv,
-            savedModels: noopSavedModelRepository(),
             streamRegistry,
-            promptTokenUsage: PromptTokenUsage,
-            lastPromptUsage: LastPromptUsage,
-            workplace: () =>
-                ({
-                    scope: {
-                        kind: "session",
-                        projectId: PROJECT_ID,
-                        sessionId: SESSION_ID,
-                    },
-                    renderDisplay: async () => "WT",
-                    buildListRows: async () => [],
-                    materializePersistBlock: async () => ({ workplaceDisplay: "" }),
-                }) as never,
         });
 
         unwrap(await runner.run({

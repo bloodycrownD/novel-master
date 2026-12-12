@@ -18,9 +18,9 @@ export const WorkplaceMaterializeEngine = {
    */
     // nm-style: keep-public — evaluate → materialize 两步管线各自的 IO 语义相反：评估产物 WorkplaceRuleView 是 WorkplaceViewCache 的缓存单元（纯规则数据），物化则读**当前** VFS 正文逐行渲染（不可缓存，见 workplace.manager materializePersistBlock 的 mtime 注释）；单测直接对拍 view → 块文本的管线契约，生产入口在 workplace.manager.materializePersistBlock。
     async materializeBlockFromView(view: WorkplaceRuleView, mtimeByPath: ReadonlyMap<string, number>): Promise<Result<string, AppError>> {
-        // 对象装配拍板②：读取用仓储按当代连接现造（无状态 helper 对象，取值收在
+        // 对象装配拍板②：读取用仓储经事务入口 repos 行取件（无状态 helper 对象，取值收在
         // 方法体内；调用点在事务外——物化读的是提交后的当前 VFS 正文）。
-        const vfs = new SqliteVfsEntryRepository(CoreInternal.get("conn"));
+        const vfs = CoreInternal.get("repos").get(SqliteVfsEntryRepository);
         const blocks: string[] = [];
         for (const row of view.rows) {
             if (row.kind !== "file") {

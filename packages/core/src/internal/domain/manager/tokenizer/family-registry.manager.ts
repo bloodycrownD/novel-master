@@ -8,6 +8,7 @@
  */
 
 import type { TokenCounterFactory, TokenCounterFactoryDeps, TokenizerFamilyRegistry as TokenizerFamilyRegistryPort } from "@/internal/domain/repo/tokenizer/port/tokenizer-family-registry.port.js";
+import type { TokenCounter } from "@/internal/domain/repo/tokenizer/port/token-counter.port.js";
 import type { TokenizerFamily } from "@/internal/domain/model/tokenizer/tokenizer-family.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import { HeuristicTokenCounter } from "@/internal/domain/component/tokenizer/heuristic-token-counter.js";
@@ -28,16 +29,10 @@ interface MountTokenizerFamilyRegistryDeps {
 export class FamilyRegistryContainer implements TokenizerFamilyRegistryPort {
     /** 预注册 core 字符折算工厂：无驱动时 `forFamily("heuristic", deps)` 仍可用。 */
     private factories: Partial<Record<TokenizerFamily, TokenCounterFactory>> = { heuristic: () => new HeuristicTokenCounter() };
-    private readonly charFallback = new HeuristicTokenCounter();
-    private identity = "";
-
-    get driverName(): string {
-        return this.identity;
-    }
-
-    get approximation() {
-        return this.charFallback;
-    }
+    /** 编码表与缓存缺省读口（port 契约恒有值；无驱动时即 core 字符折算本体）。 */
+    readonly approximation: TokenCounter = new HeuristicTokenCounter();
+    /** 驱动身份名（mount 注入、clearForTests 清空；port 契约 readonly 面，容器内可写）。 */
+    driverName = "";
 
     /** 能力槽：注入即有值、缺省 undefined（消费方经 `?.` 调用）。 */
     getTokenizerOverride: (() => Promise<TokenizerOverride>) | undefined;
@@ -45,7 +40,7 @@ export class FamilyRegistryContainer implements TokenizerFamilyRegistryPort {
 
     mount(deps: MountTokenizerFamilyRegistryDeps): void {
         if (deps.driverName != null) {
-            this.identity = deps.driverName;
+            this.driverName = deps.driverName;
         }
         if (deps.factories != null) {
             Object.assign(this.factories, deps.factories);
@@ -66,12 +61,12 @@ export class FamilyRegistryContainer implements TokenizerFamilyRegistryPort {
     /**
      * 测试用：复位驱动身份、能力槽与家族表（保留 core 字符折算预注册）。
      * nm-style: keep-public — TokenizerFamilyRegistry 模块单例的测试复位口，复位容器
-     * 内部共享可变状态（factories 表 / identity / 能力槽）；唯一生产引用是
+     * 内部共享可变状态（factories 表 / driverName / 能力槽）；唯一生产引用是
      * tokenizer-driver-node 的测试装配入口 register-for-tests，跨包复位语义无法内联。
      */
     clearForTests(): void {
         this.factories = { heuristic: () => new HeuristicTokenCounter() };
-        this.identity = "";
+        this.driverName = "";
         this.getTokenizerOverride = undefined;
         this.cancelSessionCounts = undefined;
     }

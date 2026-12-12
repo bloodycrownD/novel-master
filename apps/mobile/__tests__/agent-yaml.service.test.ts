@@ -26,19 +26,17 @@ jest.mock('@react-native-documents/picker', () => ({
     types: {plainText: 'text/plain'},
 }));
 
-import {AgentsServiceImpl} from '@/lib/service/agents/impl/agents.service';
-import type {AgentsServiceDeps} from '@/lib/service/agents/port/agents.port';
-import {createYamlDocumentManager} from '@/lib/manager/yaml-document.manager';
 import {AppError} from '@novel-master/core/common';
 import {ErrorMessage} from '@novel-master/core/common';
-import {FormatError} from '@/lib/errors/format-error';
-import {DocumentIo} from '@/lib/repository/document-io/impl/document-io.repository';
-import {RnFileIo} from '@/lib/repository/file-io/impl/rn-file-io.repository';
 import type {AgentRegistryService} from '@novel-master/core/service/agent';
+import {FormatError} from '@/lib/errors/format-error';
+import {Services} from '@/lib/service/registry';
+import type {AgentsService} from '@/lib/service/agents/port/agents.port';
 
-/** 壳用例按 T8 口径只验「转调与映射」：agentsRepo 桩按字面量传入类构造（原工厂形态改类）。 */
-function yamlService(repo: Partial<AgentRegistryService>): AgentsServiceImpl {
-    return new AgentsServiceImpl({agentsRepo: repo as AgentRegistryService, yamlDocumentManager: createYamlDocumentManager({documentIoRepo: DocumentIo, fileIoRepo: RnFileIo})} as unknown as AgentsServiceDeps);
+/** 壳用例按 T8 口径只验「转调与映射」：对象装配改道（原 new AgentsServiceImpl(deps)）——agentsRepo 假件登记进登记表后取 agents 行；yamlDocumentManager 用登记行真实例（内部走本文件 mock 的 blob-util 与 document picker）。 */
+function yamlService(repo: Partial<AgentRegistryService>): AgentsService {
+    Services.register('agentsRepo', repo as never);
+    return Services.get('agents');
 }
 
 describe('agent-yaml.service（端上壳：平台对话框与错误映射）', () => {

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ChatParts } from "@novel-master/core/service/chat";
+import { CoreServices } from "@novel-master/core/registry";
+
+// 对象装配改道：ChatParts 模块级单例出口已删（方案「行名」表），行名 chatParts（常驻行），经登记表取。
+const ChatParts = CoreServices.get("chatParts");
 import { listPickerChildRows } from "@/features/chat/FileReferencePicker";
 import type { WorkplaceListRowDto } from "@shared/ipc-types";
 

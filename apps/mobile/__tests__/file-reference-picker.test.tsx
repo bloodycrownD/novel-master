@@ -5,7 +5,8 @@ import type {WorkplaceListRow} from '@novel-master/core/model/workplace';
 import {FileReferencePicker, PickerRows} from '@/components/vfs/FileReferencePicker';
 // composerAtPath 已随 service-rules §一表 6 收进 internal，tokensFromPickerSelection
 // 成员由 ChatParts 吸收（逐字转调）：改经核心 chat 服务单例直测（chat-link-nav.test 同款）。
-import {ChatParts} from '@novel-master/core/service/chat';
+// 对象装配改道：核心零件单例出口随「两端不引核心包实例」退役，直测走 chatParts 常驻行。
+import {CoreServices} from '@novel-master/core/registry';
 import {DefaultChatService} from '@/lib/service/chat/impl/chat.service';
 import {ChatRepository} from '@/lib/repository/chat/impl/chat.repository';
 import {fakeServices} from '../test-utils/fake-services';
@@ -77,9 +78,11 @@ fakeServices('files', {
         buildListRows: (...args: unknown[]) => mockBuildListRows(...args),
     }),
 });
-// chat 槽走真链路替身（chat 服务行 → chatRepo → core ChatParts 纯包装）：确认产出的
+// chat 槽走真链路替身（chat 服务行 → chatRepo 行 → core chatParts 行纯包装）：确认产出的
 // @token 断言走真组装逻辑（token 行为本身由上方 ChatParts 直测用例锁）。
-fakeServices('chat', new DefaultChatService({chatRepo: new ChatRepository({agentRegistry: {}})}));
+// 对象装配改道（原两类构造注入 deps）：两行都零参直造，chatRepo 填槽供 chat 的类内取值属性现取。
+fakeServices('chatRepo', new ChatRepository());
+fakeServices('chat', new DefaultChatService());
 
 // at-ref 的工作区根是会话子树绝对路径（统一路径模型），fixture 行路径同口径。
 const ROOT = '/projects/p1/sessions/s1/workplace';
@@ -127,7 +130,7 @@ describe('listPickerChildRows / atPathTokensFromPickerSelection', () => {
     });
 
     it('目录多选 + 文件多选同确认产出 @path token', () => {
-        const tokens = ChatParts.tokensFromPickerSelection(
+        const tokens = CoreServices.get('chatParts').tokensFromPickerSelection(
             [`${ROOT}/notes`, ROOT],
             [`${ROOT}/a.md`, `${ROOT}/notes/b.md`],
         );

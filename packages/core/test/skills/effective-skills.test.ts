@@ -6,8 +6,8 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  EffectiveSkills  } from "@/internal/domain/component/effective-skills/effective-skills.js";
-import type { SkillSummary } from "@/api/model/skills/skill.schema.js";
+import {  EffectiveSkills  } from "../../src/internal/domain/component/effective-skills/effective-skills.js";
+import type { SkillSummary } from "../../src/api/model/skills/skill.schema.js";
 
 function skill(
     name: string,

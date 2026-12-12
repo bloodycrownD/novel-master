@@ -1,14 +1,17 @@
+import { CoreServices } from "@novel-master/core/registry";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { AgentTools } from "../../src/internal/domain/manager/agent/resolve-agent-tools.manager.js";
+import {  AgentTools  } from "../../src/internal/domain/manager/agent/resolve-agent-tools.manager.js";
+/** di 测试改道（对象装配方案「测试」节）：AgentTools 原对象字面量补成类（内部行 agentTools），静态调用改经一代实例。 */
+const agentTools = new AgentTools();
 import { AgentDefinitionValidator } from "../../src/internal/domain/component/agent/validate-agent-definition.js";
-import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
+import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
 import { FileToolNames } from "../../src/internal/domain/model/tool/file-tool-names.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
 import type { McpConnectionManager } from "../../src/internal/domain/repo/mcp/port/mcp-connection.port.js";
-import type { McpToolSnapshot } from "@/api/model/mcp/mcp-tool-snapshot.js";
+import type { McpToolSnapshot } from "../../src/api/model/mcp/mcp-tool-snapshot.js";
 import { ToolDefinitions } from "../../src/internal/domain/repo/llm/tool-definitions.js";
 import { Result } from "../../src/api/common/errors/either.js";
 import { unwrap } from "../helpers/result-unwrap.js";
@@ -43,9 +46,12 @@ const mcpSnapshot = (serverId: string, toolNames: readonly string[], toolDescrip
 
 /** BuiltinTools.register（内置 12 件，含 mcp 占位）+ registerMcpTools 的公共装配。 */
 const makeRegistry = (snapshot: readonly McpToolSnapshot[], manager: McpConnectionManager = stubManager()): ToolRegistry<BuiltinToolContext> => {
+    // di 测试改道（对象装配方案「测试」节）：registerMcpTools 的 manager 参数退役（生产经
+    // CoreInternal 取 mcp 行的 connectionManager）——连接管理器假件登记进 mcp 行条目。
+    CoreServices.register("mcp", { connectionManager: manager } as never);
     const registry = new ToolRegistry<BuiltinToolContext>();
     BuiltinTools.register(registry);
-    BuiltinTools.registerMcpTools(registry, snapshot, manager);
+    BuiltinTools.registerMcpTools(registry, snapshot);
     return registry;
 };
 
@@ -54,7 +60,8 @@ describe("BuiltinTools.registerMcpTools", () => {
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
         const builtinCount = registry.list().length;
-        BuiltinTools.registerMcpTools(registry, mcpSnapshot("fs", ["read", "write"], "读一下"), stubManager());
+        CoreServices.register("mcp", { connectionManager: stubManager() } as never);
+        BuiltinTools.registerMcpTools(registry, mcpSnapshot("fs", ["read", "write"], "读一下"), );
         assert.ok(registry.get("mcp__fs__read") != null);
         assert.ok(registry.get("mcp__fs__write") != null);
         // 占位被无条件注销（有东西可替换时换掉，spec §D）。
@@ -82,7 +89,8 @@ describe("BuiltinTools.registerMcpTools", () => {
     it("T-P7: 没有可替换的工具（空缓存）时占位同样被注销，无 mcp__ 工具，自带 10 件保留", () => {
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
-        BuiltinTools.registerMcpTools(registry, [], stubManager());
+        CoreServices.register("mcp", { connectionManager: stubManager() } as never);
+        BuiltinTools.registerMcpTools(registry, [], );
         assert.ok(registry.get("mcp") == null);
         assert.equal(registry.list().length, 10);
         assert.ok(registry.list().every((name) => !name.startsWith("mcp__")));
@@ -93,7 +101,8 @@ describe("BuiltinTools.registerMcpTools", () => {
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
         // 同一 server 声明两个归一后同名的工具（`.` 与 `-` 都归一成 `_`）。
-        BuiltinTools.registerMcpTools(registry, mcpSnapshot("a", ["a.b", "a-b"]), stubManager());
+        CoreServices.register("mcp", { connectionManager: stubManager() } as never);
+        BuiltinTools.registerMcpTools(registry, mcpSnapshot("a", ["a.b", "a-b"]), );
         assert.ok(registry.get("mcp__a__a_b") != null);
         assert.equal(registry.list().filter((name) => name === "mcp__a__a_b").length, 1);
         assert.ok(registry.get("mcp") == null);
@@ -134,9 +143,10 @@ describe("占位替换语义（T-M21，spec §D）", () => {
     it("T-M21: 名单筛选含占位 mcp（allow 含 mcp）→ 替换后含 mcp__ 工具与 allow 内自带工具，不再含占位", () => {
         const base = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(base);
-        const filtered = AgentTools.resolveRegistry(base, { ...BASE_DEF, tools: { allow: ["mcp", "read"] } });
+        const filtered = agentTools.resolveRegistry(base, { ...BASE_DEF, tools: { allow: ["mcp", "read"] } });
         assert.ok(filtered.get("mcp") != null);
-        BuiltinTools.registerMcpTools(filtered, mcpSnapshot("fs", ["read", "query"]), stubManager());
+        CoreServices.register("mcp", { connectionManager: stubManager() } as never);
+        BuiltinTools.registerMcpTools(filtered, mcpSnapshot("fs", ["read", "query"]), );
         assert.ok(filtered.get("mcp") == null);
         assert.ok(filtered.get("mcp__fs__query") != null);
         assert.ok(filtered.get("read") != null);
@@ -146,7 +156,7 @@ describe("占位替换语义（T-M21，spec §D）", () => {
     it("T-M21: 名单筛掉占位 mcp（deny 含 mcp）→ 无占位、无任何 mcp__ 工具", () => {
         const base = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(base);
-        const filtered = AgentTools.resolveRegistry(base, { ...BASE_DEF, tools: { deny: ["mcp"] } });
+        const filtered = agentTools.resolveRegistry(base, { ...BASE_DEF, tools: { deny: ["mcp"] } });
         assert.ok(filtered.get("mcp") == null);
         assert.ok(filtered.list().every((name) => !name.startsWith("mcp")));
         assert.ok(filtered.get("read") != null);
@@ -158,7 +168,7 @@ describe("智能体策略「MCP」项（T-P 单元级；run 级装配在 test/se
     const resolve = (def: AgentDefinition): ToolRegistry<BuiltinToolContext> => {
         const base = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(base);
-        return AgentTools.resolveRegistry(base, def);
+        return agentTools.resolveRegistry(base, def);
     };
 
     it("T-P1: deny: [\"mcp\"] → 筛选结果不含 mcp，自带工具不受影响", () => {
@@ -178,7 +188,8 @@ describe("智能体策略「MCP」项（T-P 单元级；run 级装配在 test/se
 
     it("T-P3: allow: [\"mcp\", \"read\"] → 替换后含全部 mcp__ 工具与 read，不再含占位 mcp", () => {
         const filtered = resolve({ ...BASE_DEF, tools: { allow: ["mcp", "read"] } });
-        BuiltinTools.registerMcpTools(filtered, mcpSnapshot("fs", ["read", "write"]), stubManager());
+        CoreServices.register("mcp", { connectionManager: stubManager() } as never);
+        BuiltinTools.registerMcpTools(filtered, mcpSnapshot("fs", ["read", "write"]), );
         assert.ok(filtered.get("mcp") == null);
         assert.ok(filtered.get("mcp__fs__read") != null);
         assert.ok(filtered.get("mcp__fs__write") != null);
@@ -189,7 +200,8 @@ describe("智能体策略「MCP」项（T-P 单元级；run 级装配在 test/se
     it("T-P4: 无策略 → 替换后含全部工具（自带 10 + mcp__ 全部），不再含占位 mcp", () => {
         const filtered = resolve(BASE_DEF);
         assert.ok(filtered.get("mcp") != null);
-        BuiltinTools.registerMcpTools(filtered, mcpSnapshot("fs", ["query"]), stubManager());
+        CoreServices.register("mcp", { connectionManager: stubManager() } as never);
+        BuiltinTools.registerMcpTools(filtered, mcpSnapshot("fs", ["query"]), );
         assert.ok(filtered.get("mcp") == null);
         assert.ok(filtered.get("mcp__fs__query") != null);
         assert.ok(filtered.get("task") != null);

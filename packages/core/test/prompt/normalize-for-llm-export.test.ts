@@ -4,9 +4,15 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
+import type { ChatMessageData } from "../../src/api/model/chat/message.js";
 import {  LlmExport  } from "../../src/internal/domain/manager/prompt/normalize-for-llm-export.manager.js";
-import {  MessageBodyText  } from "@/internal/domain/component/chat/message-body-text.js";
+import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text.js";
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+
+// di 测试改道（对象装配方案「测试」节）：LlmExport 补成类登记内部行，静态调用改取行后调实例方法。
+freshCore({} as TdbcConnection);
+const llmExport: LlmExport = getInternalRow("llmExport");
 
 function msg(
     role: string,
@@ -32,13 +38,13 @@ function msg(
     };
 }
 
-describe("LlmExport.normalize", () => {
+describe("llmExport.normalize", () => {
     it("persist 区内连续 user 纯文本 merge", () => {
         const messages = [
             msg("user", "a", { id: "p1" }),
             msg("user", "b", { id: "p2" }),
         ];
-        const out = LlmExport.normalize(messages, "anthropic", {
+        const out = llmExport.normalize(messages, "anthropic", {
             persistCount: 2,
             dynamicCount: 0,
         });
@@ -52,7 +58,7 @@ describe("LlmExport.normalize", () => {
             msg("user", "persist", { id: "p1" }),
             msg("user", "chat", { id: "c1" }),
         ];
-        const out = LlmExport.normalize(messages, "anthropic", {
+        const out = llmExport.normalize(messages, "anthropic", {
             persistCount: 1,
             dynamicCount: 0,
         });
@@ -71,7 +77,7 @@ describe("LlmExport.normalize", () => {
             },
         );
         const plain = msg("user", "hello", { id: "c1" });
-        const out = LlmExport.normalize([vfsAction, plain], "anthropic", {
+        const out = llmExport.normalize([vfsAction, plain], "anthropic", {
             persistCount: 0,
             dynamicCount: 0,
         });
@@ -84,7 +90,7 @@ describe("LlmExport.normalize", () => {
             id: "u2",
             blocks: [{ type: "tool_result", toolUseId: "tu_1", content: "ok" }],
         });
-        const out = LlmExport.normalize([text, tool], "anthropic", {
+        const out = llmExport.normalize([text, tool], "anthropic", {
             persistCount: 0,
             dynamicCount: 0,
         });
@@ -106,7 +112,7 @@ describe("LlmExport.normalize", () => {
                 raw: { metadata: { kind: "user_vfs_ack", synthetic: true } },
             }),
         ];
-        const out = LlmExport.normalize(ua, "anthropic", {
+        const out = llmExport.normalize(ua, "anthropic", {
             persistCount: 0,
             dynamicCount: 0,
         });
@@ -119,7 +125,7 @@ describe("LlmExport.normalize", () => {
             raw: { metadata: { kind: "tool_turn_bridge", synthetic: true } },
         });
         const chat = msg("user", "hi", { id: "c1" });
-        const out = LlmExport.normalize([chat, bridge], "openai", {
+        const out = llmExport.normalize([chat, bridge], "openai", {
             persistCount: 0,
             dynamicCount: 0,
         });
@@ -135,7 +141,7 @@ describe("LlmExport.normalize", () => {
             }),
             msg("user", "chat", { id: "c1" }),
         ];
-        const out = LlmExport.normalize(messages, "anthropic", {
+        const out = llmExport.normalize(messages, "anthropic", {
             persistCount: 2,
             dynamicCount: 0,
         });
@@ -161,7 +167,7 @@ describe("LlmExport.normalize", () => {
             ],
         };
         const plain = msg("user", "next", { id: "u-plain" });
-        const out = LlmExport.normalize([withAtt, plain], "anthropic", {
+        const out = llmExport.normalize([withAtt, plain], "anthropic", {
             persistCount: 0,
             dynamicCount: 0,
         });
@@ -170,15 +176,15 @@ describe("LlmExport.normalize", () => {
         assert.equal(out[1]!.id, "u-plain");
     });
 
-    it("T-PR2: LlmExport.normalize 仍为 sync（无 Promise / 无 async）", () => {
-        const result = LlmExport.normalize(
+    it("T-PR2: llmExport.normalize 仍为 sync（无 Promise / 无 async）", () => {
+        const result = llmExport.normalize(
             [msg("user", "a"), msg("user", "b")],
             "anthropic",
         );
         assert.equal(typeof (result as { then?: unknown }).then, "undefined");
         assert.ok(Array.isArray(result));
         assert.equal(
-            LlmExport.normalize.constructor.name,
+            llmExport.normalize.constructor.name,
             "Function",
             "须为普通 sync function，而非 AsyncFunction",
         );

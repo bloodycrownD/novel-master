@@ -15,7 +15,6 @@ import { CoordinatedWrite } from "@/internal/domain/component/common/coordinated
 import type { LlmProvider } from "@/api/model/provider/provider.js";
 import { ProviderModel } from "@/api/model/provider/provider.js";
 import { BuiltinProviders } from "@/internal/domain/model/provider/builtin-providers.js";
-import type { ProviderRepository } from "@/internal/domain/repo/provider/port/provider.port.js";
 import type { ModelSuggestionRepository } from "@/internal/domain/repo/provider/port/model-suggestion.port.js";
 import { SqliteProviderRepository } from "@/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
 import { KkvModelSuggestionRepository } from "@/internal/domain/repo/provider/impl/kkv-model-suggestion.repository.js";
@@ -33,20 +32,19 @@ function requireNonEmptyDisplayName(raw: string, providerId?: string): Result<st
 
 /**
  * Provider 配置管理器（登记表 `providers` 行的实现宿主，DefaultProviderService 逐方法
- * 转调）：依赖构造参数改取值属性（对象装配拍板②）——三个仓储与 kkv 行按当代条目
- * 现造（均无内存状态，与原 providerBundle 行的每代装配一致），secretStore 行在用的
- * 时候才取。
+ * 转调）：依赖构造参数改取值属性（对象装配拍板②）——providers / saved-model 仓储
+ * 经事务入口 repos 行取件，kkv 建议仓储按当代 kkv 条目现造（均无内存状态，与原
+ * providerBundle 行的每代装配一致），secretStore 行在用的时候才取。
  */
 export class ProviderManager {
-    private get conn() { return CoreInternal.get("conn"); }
+    private get repos() { return CoreInternal.get("repos"); }
     private get secretStore() { return CoreInternal.get("secretStore"); }
-    private get providers(): ProviderRepository { return new SqliteProviderRepository(this.conn); }
-    private get suggestions(): ModelSuggestionRepository { return new KkvModelSuggestionRepository(CoreInternal.get("kkv")); }
-    private get savedModels() { return new SqliteSavedModelRepository(this.conn); }
+    /** kkv 建议仓储（按当代 kkv 条目现造的仓储实现，每次现造照旧在方法里 new——KkvModelSuggestionRepository 是 repo 仓储类，带数据参数不进行表）。 */
+    private suggestions(): ModelSuggestionRepository { return new KkvModelSuggestionRepository(CoreInternal.get("kkv")); }
 
     async list(): Promise<Result<ProviderListItem[], AppError>> {
         // 已知失败走返回值（六期门⑦）：storage 失败收 Result.err，决定权交给上层。
-        const rows = await this.providers.list();
+        const rows = await this.repos.get(SqliteProviderRepository).list();
         if (!rows.ok) return Result.err(rows.error);
         const { secretStore } = this;
         const items = await Promise.all(rows.value.map(async (p): Promise<ProviderListItem> => {
@@ -58,7 +56,7 @@ export class ProviderManager {
     }
 
     async get(id: string): Promise<Result<LlmProvider, AppError>> {
-        const p = await this.providers.findById(id);
+        const p = await this.repos.get(SqliteProviderRepository).findById(id);
         if (!p.ok) return Result.err(p.error);
         if (p.value == null) {
             return Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Provider not found: ${id}`, providerId: id }));
@@ -109,11 +107,11 @@ export class ProviderManager {
         write.register({
             name: "insert-provider",
             execute: async () => {
-                await this.providers.insert(provider);
+                await this.repos.get(SqliteProviderRepository).insert(provider);
                 return Result.ok(undefined);
             },
             rollback: async () => {
-                await this.providers.delete(id);
+                await this.repos.get(SqliteProviderRepository).delete(id);
                 return Result.ok(undefined);
             },
         });
@@ -195,11 +193,11 @@ export class ProviderManager {
         write.register({
             name: "update-provider",
             execute: async () => {
-                await this.providers.update(updated);
+                await this.repos.get(SqliteProviderRepository).update(updated);
                 return Result.ok(undefined);
             },
             rollback: async () => {
-                await this.providers.update(provider);
+                await this.repos.get(SqliteProviderRepository).update(provider);
                 return Result.ok(undefined);
             },
         });
@@ -219,10 +217,10 @@ export class ProviderManager {
         // S-1：五步顺序写跨 suggestions / savedModels / providers / secretStore 四个域。
         // 先把待删数据快照下来，失败时逆序恢复，保证不留半套。
         const ref = ProviderModel.resolveApiKeySecretRef(provider);
-        const listedSuggestions = await this.suggestions.listByProvider(id);
+        const listedSuggestions = await this.suggestions().listByProvider(id);
         if (!listedSuggestions.ok) return Result.err(listedSuggestions.error);
         const suggestions = listedSuggestions.value;
-        const listedSavedModels = await this.savedModels.listByProvider(id);
+        const listedSavedModels = await this.repos.get(SqliteSavedModelRepository).listByProvider(id);
         if (!listedSavedModels.ok) return Result.err(listedSavedModels.error);
         const savedModels = listedSavedModels.value;
         const secretValue = await this.secretStore.get(ref);
@@ -244,13 +242,13 @@ export class ProviderManager {
         write.register({
             name: "delete-suggestions",
             execute: async () => {
-                const deleted = await this.suggestions.deleteByProvider(id);
+                const deleted = await this.suggestions().deleteByProvider(id);
                 if (!deleted.ok) return deleted;
                 return Result.ok(undefined);
             },
             rollback: async () => {
                 for (const s of suggestions) {
-                    await this.suggestions.upsert(s);
+                    await this.suggestions().upsert(s);
                 }
                 return Result.ok(undefined);
             },
@@ -258,12 +256,12 @@ export class ProviderManager {
         write.register({
             name: "delete-saved-models",
             execute: async () => {
-                await this.savedModels.deleteByProvider(id);
+                await this.repos.get(SqliteSavedModelRepository).deleteByProvider(id);
                 return Result.ok(undefined);
             },
             rollback: async () => {
                 for (const m of savedModels) {
-                    await this.savedModels.insert(m);
+                    await this.repos.get(SqliteSavedModelRepository).insert(m);
                 }
                 return Result.ok(undefined);
             },
@@ -271,11 +269,11 @@ export class ProviderManager {
         write.register({
             name: "delete-provider",
             execute: async () => {
-                await this.providers.delete(id);
+                await this.repos.get(SqliteProviderRepository).delete(id);
                 return Result.ok(undefined);
             },
             rollback: async () => {
-                await this.providers.insert(provider);
+                await this.repos.get(SqliteProviderRepository).insert(provider);
                 return Result.ok(undefined);
             },
         });

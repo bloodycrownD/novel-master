@@ -15,7 +15,8 @@
 
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
-import { createSessionKkvService } from "@/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
+import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec, type FileCachePayload  } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  decodedContentCache  } from "@/internal/infra/content-cache/logic/decoded-content-cache.js";
@@ -64,11 +65,17 @@ async function entryHash(conn: { query<T extends Record<string, unknown>>(sql: s
     return String(rows[0]!.content_hash);
 }
 
+/** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreInternal，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
+function testSessionKkv(conn: TdbcConnection) {
+    freshCore(conn);
+    return getInternalRow("sessionKkv");
+}
+
 describe("file_cache × 进程内解压产物层", () => {
     it("第二次 get 走内存：blob 被投毒仍读到原正文；mtime 取自 entry 行现拼", async () => {
         decodedContentCache.clear();
         const { conn } = getNovelMasterTestContext();
-        const sessionKkv = createSessionKkvService(conn);
+        const sessionKkv = testSessionKkv(conn);
         const sessionId = `s-${testIsolationSuffix()}`;
         const key = `full:/正文-${testIsolationSuffix()}.md`;
         const body = `文件正文-${testIsolationSuffix()}：${"段落内容\n".repeat(70)}`;
@@ -100,7 +107,7 @@ describe("file_cache × 进程内解压产物层", () => {
     it("getMany：部分命中时命中项不吃投毒、未命中项照常解压", async () => {
         decodedContentCache.clear();
         const { conn } = getNovelMasterTestContext();
-        const sessionKkv = createSessionKkvService(conn);
+        const sessionKkv = testSessionKkv(conn);
         const sessionId = `s-${testIsolationSuffix()}`;
         const cachedKey = `full:/已读-${testIsolationSuffix()}.md`;
         const freshKey = `full:/未读-${testIsolationSuffix()}.md`;
@@ -124,7 +131,7 @@ describe("file_cache × 进程内解压产物层", () => {
     it("全命中时连 blob 表 SQL 都不发（workplace 批次读形态）", async () => {
         decodedContentCache.clear();
         const ctx = countingCtx!;
-        const sessionKkv = createSessionKkvService(ctx.conn);
+        const sessionKkv = testSessionKkv(ctx.conn);
         const sessionId = `s-count-${testIsolationSuffix()}`;
         const keys = [1, 2, 3].map((n) => `full:/f${n}-${testIsolationSuffix()}.md`);
         for (const [index, key] of keys.entries()) {

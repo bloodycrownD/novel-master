@@ -39,6 +39,17 @@ import { DefaultModelRequestService } from "@/internal/domain/manager/provider/m
 import { DefaultModelRetryPolicyService } from "@/internal/domain/manager/provider/model-retry-policy.manager.js";
 import { PromptUsageManager } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import { FamilyRegistryContainer } from "@/internal/domain/manager/tokenizer/family-registry.manager.js";
+import { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
+import { ProviderModelManager } from "@/internal/domain/manager/provider/provider-model.manager.js";
+import { CloudSyncConfigManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-config.manager.js";
+import { CloudSyncFlowManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.js";
+import { ManualCompactionManager } from "@/internal/domain/manager/compaction-conditions/manual-compaction.manager.js";
+import { MaintenanceLongTasks } from "@/internal/domain/manager/maintenance/maintenance-long-tasks.manager.js";
+import { PersistentPreferencesManager } from "@/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";
+import { SessionRunUnitManager } from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
+import { SkillsManager } from "@/internal/domain/manager/skills/skills.manager.js";
+import { SmartSortRuleManager } from "@/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.js";
+import { DefaultTemplatePullService } from "@/internal/domain/manager/template/template-pull.manager.js";
 import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
@@ -54,6 +65,19 @@ import { UserVfsTurnOps } from "@/internal/domain/manager/chat/build-user-vfs-tu
 import { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
 import { PreviewThinkingContext } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import { SessionCopyOps } from "@/internal/domain/manager/chat/session-copy-machine.manager.js";
+import { DefaultMessageManager } from "@/internal/domain/manager/chat/message.manager.js";
+import { DefaultSessionManager } from "@/internal/domain/manager/chat/session.manager.js";
+import { MessageTranscriptEffectsManager } from "@/internal/domain/manager/chat/message-transcript-effects.manager.js";
+import { UsageStatsAggregator } from "@/internal/domain/manager/chat/usage-stats.manager.js";
+import { UserVfsTurnManager } from "@/internal/domain/manager/chat/user-vfs-turn.manager.js";
+import { PromptPreviewManager } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
+import { SessionPromptInputManager } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
+import { RollbackWithDraftManager } from "@/internal/domain/manager/chat/rollback-with-draft.manager.js";
+import { MessageFloorOps } from "@/internal/domain/manager/chat/message-floor-compensation.manager.js";
+import { MessageForkOps } from "@/internal/domain/manager/chat/message-fork.manager.js";
+import { ChatLinkRouter } from "@/internal/domain/manager/chat/chat-link-route.manager.js";
+import { BackfillRunner } from "@/internal/domain/manager/message-checkpoint/backfill-runner.manager.js";
+import { RollbackFlow } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
 import { CheckpointCapture } from "@/internal/domain/manager/message-checkpoint/checkpoint-capture.manager.js";
 import { MissingRevisions } from "@/internal/domain/manager/message-checkpoint/detect-missing-revisions.manager.js";
 import { RollbackTargetTree } from "@/internal/domain/manager/message-checkpoint/resolve-target-tree.manager.js";
@@ -105,6 +129,7 @@ import { FileHistoryView } from "@/api/service/vfs/impl/file-history-view.servic
 import { DefaultMaintenanceService } from "@/api/service/maintenance/impl/maintenance.service.js";
 import { DefaultCloudSyncService } from "@/api/service/cloud-sync/impl/cloud-sync.service.js";
 import { DefaultPromptUsageService } from "@/api/service/tokenizer/impl/default-prompt-usage.service.js";
+import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { RepositoryManager } from "@/internal/infra/tdbc/logic/repository-manager.js";
 import type { RegistryRow } from "@/api/common/registry/registry.port.js";
 import type { CoreEntries, CoreInternalRows, CoreRows, CoreSet } from "./core-set.port.js";
@@ -231,6 +256,21 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     previewThinkingContext: () => new PreviewThinkingContext(),
     sessionCopyOps: () => new SessionCopyOps(),
 
+    // 内部行（manager/chat 域「取值属性只许取件」片新增）：被别的文件用到的管理器类逐个
+    // 登记，行名 = 类名的小驼峰（Default 前缀按 DefaultPersistentState → persistentState
+    // 先例去除）。行体只剩 new；原来在取值属性里 / 服务实现字段里 new 出来的依赖改经行取。
+    messageManager: () => new DefaultMessageManager(),
+    sessionManager: () => new DefaultSessionManager(),
+    messageTranscriptEffectsManager: () => new MessageTranscriptEffectsManager(),
+    usageStatsAggregator: () => new UsageStatsAggregator(),
+    userVfsTurnManager: () => new UserVfsTurnManager(),
+    promptPreviewManager: () => new PromptPreviewManager(),
+    sessionPromptInputManager: () => new SessionPromptInputManager(),
+    rollbackWithDraftManager: () => new RollbackWithDraftManager(),
+    messageFloorOps: () => new MessageFloorOps(),
+    messageForkOps: () => new MessageForkOps(),
+    chatLinkRouter: () => new ChatLinkRouter(),
+
     // 内部行（manager/{agent,provider,prompt,tokenizer} 域：原静态对象 / 对象字面量补成类，
     // 行名 = 原对象名小驼峰，同上方 manager/chat 域先例）。行体只剩 new；依赖在类内经取值
     // 属性取（对象装配拍板②）。
@@ -281,6 +321,9 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     truncateTail: () => new TruncateTail(),
     backfillMissingRevision: () => new BackfillMissingRevision(),
     directoryChain: () => new DirectoryChain(),
+    // 「取值属性只许取件」片新增：原来方法体内 new 出来的零参管理器改经行取。
+    backfillRunner: () => new BackfillRunner(),
+    rollbackFlow: () => new RollbackFlow(),
 
     // 来自 SessionFsServiceFactory.create（api/factory/session-fs/create-session-fs-service.ts）；
     // 装配（messageRollback 行间取、R20 锚点消息读口现造）收进 DefaultSessionFsService
@@ -402,6 +445,30 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     sessionDataPurge: () => new SessionDataPurge(),
     sessionWorkspaceInit: () => new SessionWorkspaceInit(),
     sessionWorkspacePush: () => new SessionWorkspacePush(),
+
+    // 内部行（manager 其余域「取值属性只许取件」整改线新增：被别的文件用到的零参管理器类
+    // 逐个登记，行名 = 类名小驼峰（Default 前缀剥掉），同上方各域先例）。行体只剩 new；依赖在
+    // 各类内经取值属性取（对象装配拍板②）。带数据参数现造的类（WorkplaceManager(rootPath)、
+    // VfsZipIoManager({testHook})、TokenRatioConditionTrigger(options) 等）与代码内已有拍板
+    // 不登记的（sksp AesGcm / SkspNodeFactory 依赖 node:crypto；五个维护任务类 bootstrap 装配
+    // 点现造；CompactionOps「被持有者现造/直调的协作类」）均不在本批。
+    providerManager: () => new ProviderManager(),
+    providerModelManager: () => new ProviderModelManager(),
+    cloudSyncConfigManager: () => new CloudSyncConfigManager(),
+    cloudSyncFlowManager: () => new CloudSyncFlowManager(),
+    manualCompactionManager: () => new ManualCompactionManager(),
+    maintenanceLongTasks: () => new MaintenanceLongTasks(),
+    persistentPreferencesManager: () => new PersistentPreferencesManager(),
+    sessionRunUnitManager: () => new SessionRunUnitManager(),
+    skillsManager: () => new SkillsManager(),
+    smartSortRuleManager: () => new SmartSortRuleManager(),
+    templatePullService: () => new DefaultTemplatePullService(),
+
+    // 内部行（「取值属性只许取件」核心包服务层片新增）：providerModels 服务的取消登记表
+    //（在途 fetch 登记 / cancelPull 命中同一份；AbortRegistry 零参类）——服务内部用的
+    // 有状态对象成为内部行。非常驻行：providerModels 行一代一份 → 原实例内 memo 一代一份，
+    // 行缓存同代语义一致。
+    providerModelsAbortRegistry: () => new AbortRegistry(),
 
     // 内部行（方案红线「管理器不碰连接」，事务入口迁移六片）：事务入口 RepositoryManager
     //（项目删除方案 §1 定稿写法，构造改对象装配拍板②的零参取值属性形态）——管理器开事务

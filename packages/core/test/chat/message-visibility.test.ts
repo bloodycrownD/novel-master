@@ -11,15 +11,15 @@ import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat"
 import { type SessionService } from "@novel-master/core/service/chat";
 import {  freshCore  } from "../helpers/fresh-core.js";
-import {  type PersistentStateService  } from "@/api/service/persistent-state/port/persistent-state.port.js";
-import {  type AgentRegistryService  } from "@/api/service/agent/port/agent-registry.port.js";
-import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import {  Result  } from "@/api/common/errors/either.js";
+import {  type PersistentStateService  } from "../../src/api/service/persistent-state/port/persistent-state.port.js";
+import {  type AgentRegistryService  } from "../../src/api/service/agent/port/agent-registry.port.js";
+import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+import {  Result  } from "../../src/api/common/errors/either.js";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
-import {  DefaultMessageManager  } from "@/internal/domain/manager/chat/message.manager.js";
-import {  SqliteSessionRepository  } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
-import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  DefaultMessageManager  } from "../../src/internal/domain/manager/chat/message.manager.js";
+import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 

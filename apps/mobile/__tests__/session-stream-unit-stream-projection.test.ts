@@ -14,7 +14,7 @@
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import {EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_AGENT_STREAM_TOOL_USE} from '@novel-master/core/model/events';
 import {SimpleEventBus} from '@novel-master/core/common';
-import {agentActivity} from '@/lib/manager/agent-activity';
+import {CoreServices} from '@novel-master/core/registry';
 import {LogFactory} from '@novel-master/core/common';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import {SessionStreamUnit} from '@/lib/service/chat/impl/session-stream-unit';
@@ -215,7 +215,7 @@ function recordingHandle(handleId: string): {
 
 describe('SessionStreamUnit 流式 step 记录（T-SP15）', () => {
     beforeEach(() => {
-        agentActivity.setActive(false);
+        CoreServices.get('agentActivity').setActive(false);
         jest.clearAllMocks();
         AgentFinishedNotification.resetKeepAliveStateForTests();
         jest.useFakeTimers();
@@ -224,7 +224,7 @@ describe('SessionStreamUnit 流式 step 记录（T-SP15）', () => {
 
     afterEach(() => {
         jest.useRealTimers();
-        agentActivity.setActive(false);
+        CoreServices.get('agentActivity').setActive(false);
         AgentFinishedNotification.resetKeepAliveStateForTests();
     });
 
@@ -288,7 +288,7 @@ describe('tool-use 订阅与 tools-only stream-batch（T-SP16）', () => {
     let h: ReturnType<typeof createHarness>;
 
     beforeEach(() => {
-        agentActivity.setActive(false);
+        CoreServices.get('agentActivity').setActive(false);
         jest.clearAllMocks();
         AgentFinishedNotification.resetKeepAliveStateForTests();
         jest.useFakeTimers();
@@ -299,7 +299,7 @@ describe('tool-use 订阅与 tools-only stream-batch（T-SP16）', () => {
     afterEach(() => {
         h.manager.dispose();
         jest.useRealTimers();
-        agentActivity.setActive(false);
+        CoreServices.get('agentActivity').setActive(false);
         AgentFinishedNotification.resetKeepAliveStateForTests();
     });
 
@@ -350,7 +350,7 @@ describe('DB 接管映射（T-SP17）', () => {
     let h: ReturnType<typeof createHarness>;
 
     beforeEach(() => {
-        agentActivity.setActive(false);
+        CoreServices.get('agentActivity').setActive(false);
         jest.clearAllMocks();
         AgentFinishedNotification.resetKeepAliveStateForTests();
         jest.useFakeTimers();
@@ -361,7 +361,7 @@ describe('DB 接管映射（T-SP17）', () => {
     afterEach(() => {
         h.manager.dispose();
         jest.useRealTimers();
-        agentActivity.setActive(false);
+        CoreServices.get('agentActivity').setActive(false);
         AgentFinishedNotification.resetKeepAliveStateForTests();
     });
 
@@ -713,7 +713,7 @@ describe('streamRowIds 生命周期（P1-3 / P2-18f）', () => {
     let h: ReturnType<typeof createHarness>;
 
     beforeEach(() => {
-        agentActivity.setActive(false);
+        CoreServices.get('agentActivity').setActive(false);
         jest.clearAllMocks();
         AgentFinishedNotification.resetKeepAliveStateForTests();
         jest.useFakeTimers();
@@ -724,7 +724,7 @@ describe('streamRowIds 生命周期（P1-3 / P2-18f）', () => {
     afterEach(() => {
         h.manager.dispose();
         jest.useRealTimers();
-        agentActivity.setActive(false);
+        CoreServices.get('agentActivity').setActive(false);
         AgentFinishedNotification.resetKeepAliveStateForTests();
     });
 

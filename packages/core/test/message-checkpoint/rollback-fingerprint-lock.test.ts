@@ -146,7 +146,7 @@ describe("T-RB2 R3: 间隙子树内写文件 ⇒ ROLLBACK_CONFLICT 且不静默"
             () => rollback.rollbackToMessage(fx.sessionId, fx.projectId, fx.anchorId),
             (error: unknown) => {
                 assert.ok(
-                    isSessionFsError(error, "ROLLBACK_CONFLICT"),
+                    isSessionFsError(error) && (error as { key?: string }).key === "ROLLBACK_CONFLICT",
                     `子树内写入推高 MAX(version) 就必须报 ROLLBACK_CONFLICT（旧行数闸挡不住只动文件面的间隙），实际：${String(error)}`
                 );
                 return true;
@@ -248,7 +248,7 @@ describe("T-RB2 R5: 行数不变、id 漂移 ⇒ ROLLBACK_TAIL_DRIFT 且新消�
             () => rollback.rollbackToMessage(fx.sessionId, fx.projectId, fx.anchorId),
             (error: unknown) => {
                 assert.ok(
-                    isSessionFsError(error, "ROLLBACK_TAIL_DRIFT"),
+                    isSessionFsError(error) && (error as { key?: string }).key === "ROLLBACK_TAIL_DRIFT",
                     `行数不变、id 漂移的间隙必须判冲突放弃（不比行数比 id 序列，否则用户新发的消息会被静默截断）：${String(error)}`
                 );
                 return true;
@@ -360,7 +360,7 @@ describe("T-RB2: 子树内 rename / 删除推高子树 MAX ⇒ 冲突", () => {
             () => rollback.rollbackToMessage(fx.sessionId, fx.projectId, fx.anchorId),
             (error: unknown) => {
                 assert.ok(
-                    isSessionFsError(error, "ROLLBACK_CONFLICT"),
+                    isSessionFsError(error) && (error as { key?: string }).key === "ROLLBACK_CONFLICT",
                     `子树内 rename 推高 MAX(version) 必须报 ROLLBACK_CONFLICT，实际：${String(error)}`
                 );
                 return true;
@@ -386,7 +386,7 @@ describe("T-RB2: 子树内 rename / 删除推高子树 MAX ⇒ 冲突", () => {
             () => rollback.rollbackToMessage(fx.sessionId, fx.projectId, fx.anchorId),
             (error: unknown) => {
                 assert.ok(
-                    isSessionFsError(error, "ROLLBACK_CONFLICT"),
+                    isSessionFsError(error) && (error as { key?: string }).key === "ROLLBACK_CONFLICT",
                     `子树内删除发墓碑推高 MAX(version) 必须报 ROLLBACK_CONFLICT，实际：${String(error)}`
                 );
                 return true;

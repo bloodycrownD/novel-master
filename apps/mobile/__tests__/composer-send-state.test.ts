@@ -28,13 +28,15 @@ jest.mock('@/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
-import {ChatParts} from '@novel-master/core/service/chat';
+import {CoreServices} from '@novel-master/core/registry';
 import {Services} from '@/lib/service/registry';
 import {beforeEach} from '@jest/globals';
 
 beforeEach(() => {
     resetFakeServices();
-    fakeServices('chat', ChatParts);
+    // 对象装配改道（原核心包出口单例 ChatParts 随「两端不引核心包实例」退役）：槽给
+    // 核心登记表 chatParts 常驻行实例（成员逐字同参）。
+    fakeServices('chat', CoreServices.get('chatParts'));
 });
 
 /** 与生产 ChatTabProvider 同参形态：isPlainUserText 经 chat 服务行直传（T-U1 注入面）。 */

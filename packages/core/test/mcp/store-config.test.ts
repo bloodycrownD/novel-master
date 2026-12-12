@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 
 import { unwrap, unwrapErr } from "../helpers/result-unwrap.js";
 import { McpConfigStoreFactory, type McpConfigStoreDeps } from "../../src/internal/domain/repo/mcp/impl/mcp-config-store.repository.js";
-import type { McpServerConfig } from "@/api/model/mcp/mcp-server-config.js";
+import type { McpServerConfig } from "../../src/api/model/mcp/mcp-server-config.js";
 import { McpSecretRefs } from "../../src/internal/domain/repo/mcp/port/mcp-config-store.port.js";
 import { AppError, AppErrorOps } from "../../src/api/common/errors/app-error.js";
 import { Result } from "../../src/api/common/errors/either.js";

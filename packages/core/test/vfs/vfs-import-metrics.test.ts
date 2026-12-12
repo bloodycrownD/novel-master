@@ -79,7 +79,7 @@ describe("Step 0 导入打点（vfs.import）", () => {
         const {records, detach} = collectImportEvents();
         try {
             // 钉住每片 200：耗时自适应的片边界会漂移，这里要恰好 3 片。
-            const imported = await new VfsZipIoManager(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv, testHook: { fixedShardSize: CHUNK } }).import(
+            const imported = await new VfsZipIoManager({ testHook: { fixedShardSize: CHUNK } }).import(
                 VfsZipBuild.build(filesMap(450)),
                 { confirmed: true, directoryPath: root }
             );
@@ -112,8 +112,7 @@ describe("Step 0 导入打点（vfs.import）", () => {
         const root = `/projects/${project.value.id}/workplace`;
         const {records, detach} = collectImportEvents();
         try {
-            const imported = await new VfsZipIoManager(conn, new SqliteVfsEntryRepository(conn), {
-                sessionKkv: ctx.sessionKkv,
+            const imported = await new VfsZipIoManager({
                 testHook: { disableFastPath: true, fixedShardSize: CHUNK },
             }).import(VfsZipBuild.build(filesMap(450)), { confirmed: true, directoryPath: root });
             assert.ok(imported.ok);
@@ -146,7 +145,7 @@ describe("Step 0 导入打点（vfs.import）", () => {
         const bytes = new TextEncoder().encode(JSON.stringify(card));
         const {records, detach} = collectImportEvents();
         try {
-            const imported = await new CharacterCardImportManager(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv }).importFromBytes(
+            const imported = await new CharacterCardImportManager().importFromBytes(
                 bytes,
                 { confirmed: true, directoryPath: root }
             );

@@ -15,7 +15,6 @@ export class SkillsService implements SkillsPort {
     private get coreSkills() { return Services.get('coreSkills'); }
     private get coreVfs() { return Services.get('vfs'); }
     private get vfsIoRepo() { return Services.get('vfsIoRepo'); }
-    private get coreProjects() { return Services.get('projects'); }
 
     service(): SkillServiceHandle {
         const core = this.coreSkills();
@@ -46,8 +45,9 @@ export class SkillsService implements SkillsPort {
         };
     }
 
+    /** 项目清单（核心 projects 条目直取：`list()` 签名与手机端窄句柄一致，不再现造包装对象）。 */
     get projects(): ProjectServiceHandle {
-        return {list: () => this.coreProjects.list()};
+        return Services.get('projects');
     }
 
     // nm-style: keep-public — 服务契约成员：页面经 Services.get('skills') 调用，导出参数的默认值（目录名）与组装住在服务里不进页面，内联即破层

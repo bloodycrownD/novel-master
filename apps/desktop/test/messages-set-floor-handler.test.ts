@@ -12,7 +12,7 @@ import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 // session kkv 读写口随 service-rules 裁决②撤出 runtime 契约：按「测试一律直调
 // 装配落点」的口径经 conn 现造（形态对齐 compaction-handler.test.ts）。
-import { createSessionKkvService } from "../../../packages/core/dist/internal/domain/repo/session-kkv/create-session-kkv-service.js";
+import { SqliteSessionKkv } from "../../../packages/core/dist/internal/domain/repo/session-kkv/sqlite-session-kkv.js";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
@@ -80,7 +80,7 @@ describe("handleMessagesSetFloor", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const sessionKkv = createSessionKkvService(rt.conn);
+        const sessionKkv = new SqliteSessionKkv();
         await appendMessage(sessionId, "user", "u1");
         await appendMessage(sessionId, "assistant", "a1");
         const anchorId = await appendMessage(sessionId, "user", "u2");

@@ -27,6 +27,7 @@ import type { VfsService } from "@novel-master/core/service/vfs";
 import {  openNovelMasterTestConnection, type NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  probeTransactions, type TransactionProbe  } from "../helpers/transaction-probe.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import { LogFactory } from "@novel-master/core/common";
 import type { LogRecord } from "@novel-master/core/common";
 
@@ -66,6 +67,9 @@ describe("CS-05 导入分片提交（vfs-zip-io）", () => {
         const probed = probeTransactions(ctx.conn);
         conn = probed.conn;
         probe = probed.probe;
+        // di 测试改道：VfsZipIoManager 等经 CoreInternal 取当代 conn 条目——把探针装饰连接装进登记表，
+        // 事务计数才落在生产链上。
+        freshCore(conn);
     });
 
     after(async () => {
@@ -81,7 +85,7 @@ describe("CS-05 导入分片提交（vfs-zip-io）", () => {
 
         probe.reset();
         // 钉住每片 200：耗时自适应的片边界会漂移，这里要恰好 3 片 + 5 条事务。
-        await new VfsZipIoManager(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv, testHook: { fixedShardSize: CHUNK } }).import(
+        await new VfsZipIoManager({ testHook: { fixedShardSize: CHUNK } }).import(
             VfsZipBuild.build(filesMap(450)),
             { confirmed: true, directoryPath: root }
         );
@@ -108,7 +112,7 @@ describe("CS-05 导入分片提交（vfs-zip-io）", () => {
         const root = `/projects/${project.id}/workplace`;
 
         probe.reset();
-        await new VfsZipIoManager(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv }).import(
+        await new VfsZipIoManager().import(
             VfsZipBuild.build(filesMap(450)),
             { confirmed: true, directoryPath: root }
         );
@@ -136,7 +140,7 @@ describe("CS-05 导入分片提交（vfs-zip-io）", () => {
         const root = `/projects/${project.id}/workplace`;
         const expected = filesMap(450);
 
-        await new VfsZipIoManager(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv }).import(
+        await new VfsZipIoManager().import(
             VfsZipBuild.build(expected),
             { confirmed: true, directoryPath: root }
         );
@@ -161,8 +165,7 @@ describe("CS-05 导入分片提交（vfs-zip-io）", () => {
         const failPath = `${root}/f0200.md`;
         await assert.rejects(
             () =>
-                new VfsZipIoManager(conn, new SqliteVfsEntryRepository(conn), {
-            sessionKkv: ctx.sessionKkv,
+                new VfsZipIoManager({
                     testHook: { throwOnInsertLogical: failPath },
                 }).import(VfsZipBuild.build(files), { confirmed: true, directoryPath: root }),
             (e: unknown) =>
@@ -199,7 +202,7 @@ describe("CS-05 导入分片提交（vfs-zip-io）", () => {
 
         // 真实失败沿 Err 返回（不再 reject）：IMPORT_FAILED 且消息带分片进度。
         // 钉住每片 200：第 1 片恰好装下 200 个正常文件，失败发生在第 2 片。
-        const failed = await new VfsZipIoManager(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv, testHook: { fixedShardSize: CHUNK } }).import(
+        const failed = await new VfsZipIoManager({ testHook: { fixedShardSize: CHUNK } }).import(
             VfsZipBuild.build(files),
             { confirmed: true, directoryPath: root }
         );
@@ -235,8 +238,7 @@ describe("CS-05 导入分片提交（vfs-zip-io）", () => {
         try {
             await assert.rejects(
                 () =>
-                    new VfsZipIoManager(conn, new SqliteVfsEntryRepository(conn), {
-            sessionKkv: ctx.sessionKkv,
+                    new VfsZipIoManager({
                         testHook: { throwOnInsertLogical: `${root}/f0200.md` },
                     }).import(VfsZipBuild.build(filesMap(450)), { confirmed: true, directoryPath: root }),
                 (e: unknown) =>
@@ -260,7 +262,7 @@ describe("CS-05 导入分片提交（vfs-zip-io）", () => {
 
         probe.reset();
         // 钉住每片 200：5000 文件必须恰好 25 片。
-        await new VfsZipIoManager(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv, testHook: { fixedShardSize: CHUNK } }).import(
+        await new VfsZipIoManager({ testHook: { fixedShardSize: CHUNK } }).import(
             VfsZipBuild.build(files),
             { confirmed: true, directoryPath: root }
         );

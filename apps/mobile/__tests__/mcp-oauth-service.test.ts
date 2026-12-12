@@ -15,8 +15,7 @@ import type {McpConfigService} from '@novel-master/core/service/mcp';
 import type {McpRuntimeSeams} from '@novel-master/core/model/mcp';
 import {Linking} from 'react-native';
 import {AppToast} from '@/lib/app-toast';
-import {McpServiceImpl} from '@/lib/service/mcp/impl/mcp.service';
-import type {McpServiceDeps} from '@/lib/service/mcp/port/mcp.port';
+import {Services} from '@/lib/service/registry';
 
 jest.mock('react-native', () => ({
     Linking: {openURL: jest.fn(), getInitialURL: jest.fn(), addEventListener: jest.fn()},
@@ -38,7 +37,8 @@ const addEventListenerMock = Linking.addEventListener as unknown as jest.Mock;
 const REDIRECT_URL = 'nm://oauth/callback';
 
 interface OauthHarness {
-    deps: McpServiceDeps;
+    mcpConfigRepo: unknown;
+    mcpConfig: unknown;
     oauthStart: jest.Mock;
     handleCallback: jest.Mock;
     connect: jest.Mock;
@@ -65,17 +65,20 @@ function makeHarness(): OauthHarness {
     });
     const mcpConfigRepo = {authorized, hasBearerKey, setBearerKey, clearBearerKey, disabledToolsSync, connect} as unknown as McpConfigService;
     const mcpConfig = {oauth: {start: oauthStart, handleCallback}} as unknown as McpRuntimeSeams;
-    return {deps: {mcpConfigRepo, mcpConfig}, oauthStart, handleCallback, connect, authorized, hasBearerKey, setBearerKey, clearBearerKey, disabledToolsSync, toasts};
+    // 对象装配改道（原 new McpServiceImpl(deps)）：两个依赖登记进手机端登记表，服务实例经 mcp 行取（类内取值属性每次现取，假件以最后登记者为准）。
+    Services.register('mcpConfigRepo', mcpConfigRepo as never);
+    Services.register('mcpConfig', mcpConfig as never);
+    return {mcpConfigRepo, mcpConfig, oauthStart, handleCallback, connect, authorized, hasBearerKey, setBearerKey, clearBearerKey, disabledToolsSync, toasts};
 }
 
 /** 发起授权（服务无状态成员闭包，pending 登记在模块级共享）。 */
 function start(h: OauthHarness, serverId: string): Promise<Result<void, AppError>> {
-    return new McpServiceImpl(h.deps).oauth.start(serverId);
+    return Services.get('mcp').oauth.start(serverId);
 }
 
 /** 挂上 deep link 监听（分发回调用；getInitialURL 由 beforeEach 钉在 null）。 */
-function listen(h: OauthHarness): void {
-    new McpServiceImpl(h.deps).oauth.listen();
+function listen(_h?: OauthHarness): void {
+    Services.get('mcp').oauth.listen();
 }
 
 /** 取最近一次注册的 url 监听回调（测试分派 deep link 用）。 */
@@ -198,14 +201,14 @@ describe('mcp-oauth-service（CR-10）', () => {
     it('冷启动 getInitialURL 为 null 或失败：不透传、监听照常挂上且不冒异常', async () => {
         const h = makeHarness();
         getInitialURLMock.mockResolvedValue(null);
-        const unbind = new McpServiceImpl(h.deps).oauth.listen();
+        const unbind = Services.get('mcp').oauth.listen();
         await flushInitialUrl();
         expect(h.handleCallback).not.toHaveBeenCalled();
         unbind();
 
         const h2 = makeHarness();
         getInitialURLMock.mockRejectedValue(new Error('bridge 不可用'));
-        const unbind2 = new McpServiceImpl(h2.deps).oauth.listen();
+        const unbind2 = Services.get('mcp').oauth.listen();
         await flushInitialUrl();
         expect(h2.handleCallback).not.toHaveBeenCalled();
         unbind2();
@@ -215,7 +218,7 @@ describe('mcp-oauth-service（CR-10）', () => {
         const remove = jest.fn();
         addEventListenerMock.mockImplementation(() => ({remove}));
 
-        const unbind = new McpServiceImpl(makeHarness().deps).oauth.listen();
+        const unbind = Services.get('mcp').oauth.listen();
         unbind();
 
         expect(remove).toHaveBeenCalledTimes(1);
@@ -267,8 +270,8 @@ describe('mcp-oauth-service（CR-10）', () => {
 
     it('McpServiceImpl：mcp 句柄薄壳重组（不再是裸 deps 对象），authorized 与 bearer 密钥三成员经 mcpConfigRepo 转调', async () => {
         const h = makeHarness();
-        const service = new McpServiceImpl(h.deps);
-        expect(service.mcp).not.toBe(h.deps.mcpConfig);
+        const service = Services.get('mcp');
+        expect(service.mcp).not.toBe(h.mcpConfig);
         // 窄口委托透传：切片成员转发到注入对象。
         expect(service.mcp.disabledTools('a')).toEqual(['t1']);
         expect(h.disabledToolsSync).toHaveBeenCalledWith('a');

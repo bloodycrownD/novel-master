@@ -13,7 +13,7 @@ import { ComposerAttachmentsSuggestForwarder } from "../src/main/ipc/forward-com
 import { IPC_CHANNELS } from "../shared/ipc-types.js";
 // session kkv 读写口随 service-rules 裁决②撤出 runtime 契约：按「测试一律直调
 // 装配落点」的口径经 conn 现造（形态对齐 compaction-handler.test.ts）。
-import { createSessionKkvService } from "../../../packages/core/dist/internal/domain/repo/session-kkv/create-session-kkv-service.js";
+import { SqliteSessionKkv } from "../../../packages/core/dist/internal/domain/repo/session-kkv/sqlite-session-kkv.js";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
@@ -71,7 +71,7 @@ describe("workplace ipc handlers", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const sessionKkv = createSessionKkvService(rt.conn);
+        const sessionKkv = new SqliteSessionKkv();
         // file_cache 键形 = `full:{绝对路径}`（变更点 35）
         const workplaceRoot = `/projects/${projectId}/sessions/${sessionId}/workplace`;
         await sessionKkv.set(
@@ -113,7 +113,7 @@ describe("workplace ipc handlers", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const sessionKkv = createSessionKkvService(rt.conn);
+        const sessionKkv = new SqliteSessionKkv();
         const workplaceRoot = `/projects/${projectId}/sessions/${sessionId}/workplace`;
         await sessionKkv.set(
             sessionId,
@@ -141,7 +141,7 @@ describe("workplace ipc handlers", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const sessionKkv = createSessionKkvService(rt.conn);
+        const sessionKkv = new SqliteSessionKkv();
         const sessionRoot = `/projects/${projectId}/sessions/${sessionId}`;
         const before = await sessionKkv.get(sessionId, "rule_snapshot", "canon");
         const result = await Workplace.setDirRule({
@@ -158,7 +158,7 @@ describe("workplace ipc handlers", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const sessionKkv = createSessionKkvService(rt.conn);
+        const sessionKkv = new SqliteSessionKkv();
         const sessionMetaRoot = `/projects/${projectId}/sessions/${sessionId}/meta`;
         const before = await sessionKkv.get(sessionId, "rule_snapshot", "canon");
         const result = await Workplace.setDirRule({

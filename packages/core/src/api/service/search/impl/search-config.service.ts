@@ -16,61 +16,60 @@
 
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { SearchConfig } from "@/internal/domain/manager/tool/search/search-config.manager.js";
-import type { CreateCustomEngineInput, UpdateCustomEngineInput } from "@/api/model/search/search-config-store.js";
+import type { CreateCustomEngineInput, SearchConfigStore, UpdateCustomEngineInput } from "@/api/model/search/search-config-store.js";
 import type { SearchEngineTemplate } from "@/api/model/search/search-engine-template.js";
 import type { SearchConfigService } from "../port/search-config.port.js";
 
 /** 搜索引擎配置服务（持 store；实例经登记表 searchConfig 行取）。 */
 export class DefaultSearchConfigService implements SearchConfigService {
-    private get store() {
-        return SearchConfig.createStore({ kkv: CoreInternal.get("kkv"), secretStore: CoreInternal.get("secretStore") });
-    }
+    /** store 是无状态闭包面（读归一与链解析复用模块纯函数，逐调用透传 kkv / secretStore），按依赖参现造——createStore 带装配参数、登记表行体只会 new 不带参数，故不登记行；每次现造与原行装配同代一致。 */
+    private store(): SearchConfigStore { return SearchConfig.createStore({ kkv: CoreInternal.get("kkv"), secretStore: CoreInternal.get("secretStore") }); }
 
     readConfig() {
-        return this.store.readConfig();
+        return this.store().readConfig();
     }
 
     resolveEngineChain(inputEngine?: string) {
-        return this.store.resolveEngineChain(inputEngine);
+        return this.store().resolveEngineChain(inputEngine);
     }
 
     saveEngineKey(engineId: string, apiKey: string) {
-        return this.store.saveEngineKey(engineId, apiKey);
+        return this.store().saveEngineKey(engineId, apiKey);
     }
 
     clearEngineKey(engineId: string) {
-        return this.store.clearEngineKey(engineId);
+        return this.store().clearEngineKey(engineId);
     }
 
     setEngineOrder(order: readonly string[]) {
-        return this.store.setEngineOrder(order);
+        return this.store().setEngineOrder(order);
     }
 
     setEnabled(engineId: string, on: boolean) {
-        return this.store.setEnabled(engineId, on);
+        return this.store().setEnabled(engineId, on);
     }
 
     setEngineBaseUrl(engineId: string, baseUrl: string) {
-        return this.store.setEngineBaseUrl(engineId, baseUrl);
+        return this.store().setEngineBaseUrl(engineId, baseUrl);
     }
 
     createCustomEngine(input: CreateCustomEngineInput) {
-        return this.store.createCustomEngine(input);
+        return this.store().createCustomEngine(input);
     }
 
     updateCustomEngine(engineId: string, input: UpdateCustomEngineInput) {
-        return this.store.updateCustomEngine(engineId, input);
+        return this.store().updateCustomEngine(engineId, input);
     }
 
     deleteCustomEngine(engineId: string) {
-        return this.store.deleteCustomEngine(engineId);
+        return this.store().deleteCustomEngine(engineId);
     }
 
     updatePresetOverride(engineId: string, patch: Partial<SearchEngineTemplate>) {
-        return this.store.updatePresetOverride(engineId, patch);
+        return this.store().updatePresetOverride(engineId, patch);
     }
 
     resetPresetOverride(engineId: string) {
-        return this.store.resetPresetOverride(engineId);
+        return this.store().resetPresetOverride(engineId);
     }
 }

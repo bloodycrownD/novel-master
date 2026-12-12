@@ -30,7 +30,6 @@ import { CloudSyncStatusParser } from "@/internal/domain/component/cloud-sync/cl
 import { CloudSyncCoordinator, type CloudSyncCoordinatorDeps, type PullOptions, type PullResult, type PushOptions } from "@/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js";
 import { CloudSyncPaths } from "@/internal/infra/cloud-sync/logic/paths.js";
 import type { ObjectStoragePort } from "@/internal/infra/cloud-sync/ports/object-storage.port.js";
-import { CloudSyncConfigManager } from "./cloud-sync-config.manager.js";
 import type { CloudSyncStorageConfig } from "@/api/model/cloud-sync/cloud-sync-config.js";
 import { CloudSyncRecordedResult } from "@/api/model/cloud-sync/cloud-sync-record.js";
 import type { CloudSyncStatus } from "@/api/model/cloud-sync/cloud-sync-status.js";
@@ -50,12 +49,10 @@ export class CloudSyncFlowManager {
     /** 任务取消登记（裁决②：登记表收核心内部；键空间 `ABORT_KEY.cloudSync` 不变，红线 R6）。 */
     private readonly abortRegistry = new AbortRegistry();
 
-    /** 依赖构造参数改取值属性（对象装配拍板②）：config manager 现造（无状态，依赖在类内行间取）、平台存储工厂经 cloudSyncStorage 条目取、status 解析函数取零件层纯规则本体。 */
-    private get config() { return new CloudSyncConfigManager(); }
+    /** 依赖构造参数改取值属性（对象装配拍板②）：config manager 经内部行取（无状态，依赖在类内行间取）、平台存储工厂经 cloudSyncStorage 条目取、status 解析函数直调零件层纯规则本体（静态零件不经登记表）。 */
+    private get config() { return CoreInternal.get("cloudSyncConfigManager"); }
 
-    private get createStorage(): CloudSyncStorageFactory { return CoreInternal.get("cloudSyncStorage").createStorage; }
-
-    private get parseStatusJson(): CloudSyncStatusJsonParser { return CloudSyncStatusParser.parse; }
+    private get cloudSyncStorage() { return CoreInternal.get("cloudSyncStorage"); }
 
     /** 取消在途同步任务：中止 `ABORT_KEY.cloudSync(id)` 登记的作用域（键不存在静默 no-op）。 */
     cancelSync(id: string): void {
@@ -64,7 +61,7 @@ export class CloudSyncFlowManager {
 
     /** 组装协调器引擎依赖：平台 IO 端口之上补齐 status 解析函数（实例现造现用，进程内单例语义不变）。 */
     private buildCoordinator(deps: CloudSyncCoordinatorDeps): CloudSyncCoordinator {
-        return new CloudSyncCoordinator({ ...deps, parseStatusJson: this.parseStatusJson });
+        return new CloudSyncCoordinator({ ...deps, parseStatusJson: CloudSyncStatusParser.parse });
     }
 
     /**
@@ -193,7 +190,7 @@ export class CloudSyncFlowManager {
         if (!cfg.ok) return Result.err(cfg.error);
         const built = await this.config.buildStorageConfig();
         if (!built.ok) return Result.err(built.error);
-        const storage = this.createStorage(built.value);
+        const storage = this.cloudSyncStorage.createStorage(built.value);
         const key = CloudSyncPaths.statusKey(cfg.value.pathPrefix || "novel-master/sync/");
         const head = await storage.head(key);
         if (!head.exists) return Result.ok(0);

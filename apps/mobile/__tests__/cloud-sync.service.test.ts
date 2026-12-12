@@ -1,9 +1,8 @@
 import {AppError, Result} from "@novel-master/core/common";
 import {RequestAbort, AbortError} from '@novel-master/core/common';
 import {CloudSyncFlow} from '@/lib/service/cloud-sync/impl/cloud-sync-coordinator';
-import {CloudSyncService} from '@/lib/service/cloud-sync/impl/cloud-sync.service';
 import {CloudSyncPlatformIo} from '@/lib/service/cloud-sync/impl/cloud-sync-platform-io';
-import type {CloudSyncServiceDeps} from '@/lib/service/cloud-sync/port/cloud-sync.port';
+import {Services} from '@/lib/service/registry';
 
 const mockGetConfig = jest.fn();
 const mockSaveConfig = jest.fn();
@@ -19,10 +18,6 @@ const mockAgentActive = jest.fn();
 const mockS3Send = jest.fn();
 const mockUnlink = jest.fn();
 const mockStat = jest.fn();
-
-jest.mock('@/lib/manager/agent-activity', () => ({
-    agentActivity: {isActive: () => mockAgentActive()},
-}));
 
 jest.mock('@/lib/infra/aws/aws-rn-s3-client', () => ({
     AwsRnS3Client: {
@@ -58,20 +53,21 @@ const storage = {
     put: jest.fn(),
 };
 
-const deps = {
-    cloudSyncRepo: repo,
-    createStorage: (...args: unknown[]) => mockCreateStorage(...args),
-    // db-backup 登记行实例经 deps 注入（cloudSync 行 pick('dbBackup')）：直传字面量假件。
-    dbBackup: {
-        exportToPath: (...args: unknown[]) => mockExportToPath(...args),
-        importFromBytes: (...args: unknown[]) => mockImportFromBytes(...args),
-        importFromPath: (...args: unknown[]) => mockImportFromPath(...args),
-    },
-} as unknown as CloudSyncServiceDeps;
+// 对象装配改道（原字面量 deps 直构两类）：假件逐名登记进登记表——cloudSyncRepo /
+// dbBackupManager / agentActivityRepo（同层整改补的仓储行）三行 + cloudSyncSeams 条目，
+// 流程壳（直构零参）与服务壳（cloudSync 行）的类内取值属性调用时现取。
+Services.register('cloudSyncRepo', repo as never);
+Services.register('cloudSyncSeams', {createStorage: (...args: unknown[]) => mockCreateStorage(...args)} as never);
+Services.register('dbBackupManager', {
+    exportToPath: (...args: unknown[]) => mockExportToPath(...args),
+    importFromBytes: (...args: unknown[]) => mockImportFromBytes(...args),
+    importFromPath: (...args: unknown[]) => mockImportFromPath(...args),
+} as never);
+Services.register('agentActivityRepo' as never, {isActive: () => mockAgentActive()} as never);
 
 // 流程壳与服务壳无自有可变状态（互斥/记账在核心 flow manager），整文件共用实例。
-const flow = new CloudSyncFlow(deps);
-const service = new CloudSyncService(deps);
+const flow = new CloudSyncFlow();
+const service = Services.get('cloudSync');
 
 const fullConfig = {
     endpoint: 'https://s3.example.com',

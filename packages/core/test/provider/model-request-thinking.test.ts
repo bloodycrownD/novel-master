@@ -2,13 +2,20 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import {  DefaultModelRequestService  } from "../../src/internal/domain/manager/provider/model-request.manager.js";
+import {  CoreServices  } from "@novel-master/core/registry";
+import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import {  SqliteProviderRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
+import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import {  ProviderApiKey  } from "../../src/internal/domain/manager/provider/resolve-provider-api-key.manager.js";
+import {  SavedModelUuid  } from "../../src/internal/domain/manager/provider/assert-saved-model-uuid.manager.js";
 import type { LlmChatRequest, LlmProtocolAdapter } from "../../src/internal/domain/repo/llm/port/adapter.port.js";
 import type { ProviderRepository } from "../../src/internal/domain/repo/provider/port/provider.port.js";
 import type { SavedModelRepository } from "../../src/internal/domain/repo/provider/port/saved-model.port.js";
 import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
-import type { DefaultModelRetryPolicyService } from "../../src/internal/domain/manager/provider/model-retry-policy.manager.js";
+import {  DefaultModelRetryPolicyService  } from "../../src/internal/domain/manager/provider/model-retry-policy.manager.js";
 import {  DefaultSavedModelSettings  } from "../../src/internal/domain/manager/provider/default-saved-model-settings.manager.js";
-import type { SavedModelSettings } from "@/api/model/provider/saved-model-settings.js";
+import type { SavedModelSettings } from "../../src/api/model/provider/saved-model-settings.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
 const secretStore: SecretStore = {
     get: async () => "k",
@@ -21,6 +28,28 @@ const noRetryPolicies: Pick<DefaultModelRetryPolicyService, "getPolicy"> = {
 };
 
 const TEST_SAVED_MODEL_ID = "00000000-0000-4000-8000-000000000099";
+
+/** DefaultSavedModelSettings 已补成类登记内部行 defaultSavedModelSettings：静态调用改取行后调实例方法。 */
+function defaultSavedModelSettings(): DefaultSavedModelSettings {
+    return getInternalRow("defaultSavedModelSettings");
+}
+
+// di 测试改道（对象装配方案「测试」节）：DefaultModelRequestService 的依赖改类内取值属性经
+// CoreInternal 取——providers / savedModels 假件经假 repos 行按仓储类拦截（其余转投真 repos），
+// retryPolicies 走公开行条目、savedModel 断言与 apiKey 解析走内部行假件。
+function wireRepos(providers: ProviderRepository, savedModels: SavedModelRepository): void {
+    freshCore({} as TdbcConnection);
+    CoreServices.register("secretStore", secretStore);
+    CoreServices.register("retryPolicy", noRetryPolicies as unknown as DefaultModelRetryPolicyService);
+    const realRepos = getInternalRow("repos");
+    registerInternalRow("repos", {
+        get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => ctor === SqliteProviderRepository ? (providers as never) : ctor === SqliteSavedModelRepository ? (savedModels as never) : realRepos.get(ctor as never, ...rest),
+        execute: (fn: never) => realRepos.execute(fn),
+        executeForResult: (fn: never) => realRepos.executeForResult(fn),
+    } as typeof realRepos);
+    registerInternalRow("savedModelUuid", { assert: () => savedModels.findById(TEST_SAVED_MODEL_ID) } as unknown as SavedModelUuid);
+    registerInternalRow("providerApiKey", { resolve: async () => Result.ok("k") } as unknown as ProviderApiKey);
+}
 
 function createService(
     settings: SavedModelSettings,
@@ -75,21 +104,15 @@ function createService(
         },
     };
 
-    return new DefaultModelRequestService({
-        providers: providerRepo,
-        savedModels,
-        secretStore,
-        retryPolicies: noRetryPolicies,
-        retryPolicy: { maxRetries: 0, baseDelayMs: 0, maxDelayMs: 0, jitterRatio: 0 },
-        resolveAdapter: () => adapter,
-    });
+    wireRepos(providerRepo, savedModels);
+    return { service: new DefaultModelRequestService(), adapter };
 }
 
 describe("DefaultModelRequestService thinking", () => {
     it("thinkingLevel 为 off 时不向 adapter 传 thinking", async () => {
         let captured: LlmChatRequest | undefined;
         const settings: SavedModelSettings = {
-            ...DefaultSavedModelSettings.of("gpt-4o"),
+            ...defaultSavedModelSettings().of("gpt-4o"),
             generation: {
                 sampling: { enabled: false },
                 thinkingLevel: "off",
@@ -99,19 +122,19 @@ describe("DefaultModelRequestService thinking", () => {
             captured = req;
         });
 
-        await svc.request(TEST_SAVED_MODEL_ID, "hello");
+        await svc.service.request(TEST_SAVED_MODEL_ID, "hello", { resolveAdapter: () => svc.adapter });
 
         assert.equal(captured?.thinking, undefined);
     });
 
     it("新建默认 thinkingLevel 为 high 时解析并传给 adapter", async () => {
         let captured: LlmChatRequest | undefined;
-        const settings = DefaultSavedModelSettings.of("gpt-4o");
+        const settings = defaultSavedModelSettings().of("gpt-4o");
         const svc = createService(settings, "openai", (req) => {
             captured = req;
         });
 
-        await svc.request(TEST_SAVED_MODEL_ID, "hello");
+        await svc.service.request(TEST_SAVED_MODEL_ID, "hello", { resolveAdapter: () => svc.adapter });
 
         assert.deepEqual(captured?.thinking, {
             protocol: "openai",
@@ -122,7 +145,7 @@ describe("DefaultModelRequestService thinking", () => {
     it("thinkingLevel medium 时解析并传给 adapter", async () => {
         let captured: LlmChatRequest | undefined;
         const settings: SavedModelSettings = {
-            ...DefaultSavedModelSettings.of("gpt-4o"),
+            ...defaultSavedModelSettings().of("gpt-4o"),
             generation: {
                 sampling: { enabled: false },
                 thinkingLevel: "medium",
@@ -132,7 +155,7 @@ describe("DefaultModelRequestService thinking", () => {
             captured = req;
         });
 
-        await svc.request(TEST_SAVED_MODEL_ID, "hello");
+        await svc.service.request(TEST_SAVED_MODEL_ID, "hello", { resolveAdapter: () => svc.adapter });
 
         assert.deepEqual(captured?.thinking, {
             protocol: "openai",
@@ -143,7 +166,7 @@ describe("DefaultModelRequestService thinking", () => {
     it("GLM vendorModelId 与 gpt-* 解析结果一致", async () => {
         let captured: LlmChatRequest | undefined;
         const settings: SavedModelSettings = {
-            ...DefaultSavedModelSettings.of("glm-4.7"),
+            ...defaultSavedModelSettings().of("glm-4.7"),
             generation: {
                 sampling: { enabled: false },
                 thinkingLevel: "medium",
@@ -153,7 +176,7 @@ describe("DefaultModelRequestService thinking", () => {
             captured = req;
         }, "glm-4.7");
 
-        await svc.request(TEST_SAVED_MODEL_ID, "hello");
+        await svc.service.request(TEST_SAVED_MODEL_ID, "hello", { resolveAdapter: () => svc.adapter });
 
         assert.equal(captured?.vendorModelId, "glm-4.7");
         assert.deepEqual(captured?.thinking, {
@@ -165,7 +188,7 @@ describe("DefaultModelRequestService thinking", () => {
     it("GLM vendorModelId 档位为 off 时不向 adapter 传 thinking", async () => {
         let captured: LlmChatRequest | undefined;
         const settings: SavedModelSettings = {
-            ...DefaultSavedModelSettings.of("glm-4.7"),
+            ...defaultSavedModelSettings().of("glm-4.7"),
             generation: {
                 sampling: { enabled: false },
                 thinkingLevel: "off",
@@ -175,7 +198,7 @@ describe("DefaultModelRequestService thinking", () => {
             captured = req;
         }, "glm-4.7");
 
-        await svc.request(TEST_SAVED_MODEL_ID, "hello");
+        await svc.service.request(TEST_SAVED_MODEL_ID, "hello", { resolveAdapter: () => svc.adapter });
 
         assert.equal(captured?.thinking, undefined);
     });
@@ -183,7 +206,7 @@ describe("DefaultModelRequestService thinking", () => {
     it("options.thinking 覆盖已保存设置", async () => {
         let captured: LlmChatRequest | undefined;
         const settings: SavedModelSettings = {
-            ...DefaultSavedModelSettings.of("gpt-4o"),
+            ...defaultSavedModelSettings().of("gpt-4o"),
             generation: {
                 sampling: { enabled: false },
                 thinkingLevel: "off",
@@ -193,7 +216,7 @@ describe("DefaultModelRequestService thinking", () => {
             captured = req;
         });
 
-        await svc.request(TEST_SAVED_MODEL_ID, "hello", {
+        await svc.service.request(TEST_SAVED_MODEL_ID, "hello", { resolveAdapter: () => svc.adapter, 
             thinking: { protocol: "openai", openai: { reasoning_effort: "high" } },
         });
 

@@ -16,7 +16,9 @@
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import {TextBlocks} from '@novel-master/core/model/chat';
 // DefaultAgentDefinition 已随 service-rules R1 收进 internal（G-B 撤桶）：经 shim 直连 dist 深文件。
-import {DefaultAgentDefinition, SessionPromptInputManager, type SessionPromptInputManagerDeps} from '../test-utils/core-shim';
+import {DefaultAgentDefinition, SessionPromptInputManager} from '../test-utils/core-shim';
+import {bindCoreInternal} from '@/api/registry/core-internal.js';
+import {PromptAssembler} from '@/internal/domain/manager/chat/prompt-assembler.manager.js';
 
 const mockAssemble = jest.fn();
 
@@ -32,38 +34,53 @@ jest.mock('../../../packages/core/dist/internal/domain/manager/workplace/assembl
     };
 });
 
-function makeStubDeps(): SessionPromptInputManagerDeps {
-    return {
-        // resolve 段仅在不传 definition 时走（本文件全部预传 definition），空壳即可。
-        agentRun: {} as SessionPromptInputManagerDeps['agentRun'],
-        messages: {
-            listBySession: jest.fn(async () => ({
-                kind: 'completed' as const,
-                value: [
-                    {
-                        id: 'm1',
-                        sessionId: 's1',
-                        role: 'user',
-                        content: TextBlocks.of('你好'),
-                        attachments: [],
-                        hidden: false,
-                    },
-                ],
-            })),
-        } as unknown as SessionPromptInputManagerDeps['messages'],
-        // 按根路径现建 workplace 服务（编排体经 VfsRoots.sessionWorkplace 绑定）。
-        workplaceAt: jest.fn(() => ({})) as unknown as SessionPromptInputManagerDeps['workplaceAt'],
-        vfs: jest.fn(() => ({})) as unknown as SessionPromptInputManagerDeps['vfs'],
-        skills: (() => ({})) as unknown as NonNullable<SessionPromptInputManagerDeps['skills']>,
-        sessionKkv: {
-            get: jest.fn(async () => null),
-            getMany: jest.fn(async () => new Map()),
-            set: jest.fn(async () => undefined),
-            delete: jest.fn(async () => ({ok: true as const, value: undefined})),
-            clearSession: jest.fn(async () => undefined),
-            listKeys: jest.fn(async () => []),
-        } as unknown as SessionPromptInputManagerDeps['sessionKkv'],
-    };
+// 核心取件假登记（di 方案 bindCoreInternal 持有者形态）：对象装配后 SessionPromptInputManager
+// 的依赖改类内取值属性（CoreInternal.get），测试把字面量假件登记进假表——条目先于一切，
+// 按需覆盖（每用例经 makeStubDeps 重灌）。
+const coreEntries = new Map<string, unknown>();
+bindCoreInternal({get: (name: string) => {
+    const value = coreEntries.get(name);
+    if (value === undefined) throw new Error(`测试假登记缺条目：${name}`);
+    return value;
+}});
+
+/** 组装真源（无状态类）：prepare 全参数驱动，条目给真实例保住 prepare 段真链口径。 */
+const promptAssembler = new PromptAssembler();
+
+function makeStubDeps(): void {
+    coreEntries.clear();
+    // resolve 段仅在不传 definition 时走（本文件全部预传 definition），不装。
+    coreEntries.set('messages', {
+        listBySession: jest.fn(async () => ({
+            kind: 'completed' as const,
+            value: [
+                {
+                    id: 'm1',
+                    sessionId: 's1',
+                    role: 'user',
+                    content: TextBlocks.of('你好'),
+                    attachments: [],
+                    hidden: false,
+                },
+            ],
+        })),
+    });
+    // vfs 行是「造实例的函数」条目；workplaceAt / skills 已随对象装配改 manager 内部
+    // 现造（构造纯存根，测试不触成员），不进表。
+    coreEntries.set('vfs', jest.fn(() => ({})));
+    coreEntries.set('sessionKkv', {
+        get: jest.fn(async () => null),
+        getMany: jest.fn(async () => new Map()),
+        set: jest.fn(async () => undefined),
+        delete: jest.fn(async () => ({ok: true as const, value: undefined})),
+        clearSession: jest.fn(async () => undefined),
+        listKeys: jest.fn(async () => []),
+    });
+    coreEntries.set('promptAssembler', promptAssembler);
+}
+
+async function buildManager(scope: {projectId: string; sessionId: string}, definition: ReturnType<typeof workplaceDefinition>, options?: {shouldBail: () => boolean}) {
+    return new SessionPromptInputManager().build(scope, definition, options);
 }
 
 function workplaceDefinition() {
@@ -86,7 +103,8 @@ describe('workplace 段内中止的接线与转换（2026-09-30 治本）', () =
         // 错误通道迁移二期起 core assemble 沿 Outcome.cancelled/replaced 返回中止；
         // error-matrix-final R3：build 收成 null 哨兵（弃权走返回值不走异常）。
         mockAssemble.mockResolvedValue({kind: 'replaced'});
-        const r = await new SessionPromptInputManager(makeStubDeps()).build(
+        makeStubDeps();
+        const r = await buildManager(
             {projectId: 'p', sessionId: 's'},
             workplaceDefinition(),
             {shouldBail: () => false},
@@ -105,7 +123,8 @@ describe('workplace 段内中止的接线与转换（2026-09-30 治本）', () =
             },
         });
         let stopRequested = false;
-        await new SessionPromptInputManager(makeStubDeps()).build(
+        makeStubDeps();
+        await buildManager(
             {projectId: 'p', sessionId: 's'},
             workplaceDefinition(),
             {shouldBail: () => stopRequested},
@@ -133,7 +152,8 @@ describe('workplace 段内中止的接线与转换（2026-09-30 治本）', () =
                 fingerprint: 'fp-abc',
             },
         });
-        const bundleResult = await new SessionPromptInputManager(makeStubDeps()).build(
+        makeStubDeps();
+        const bundleResult = await buildManager(
             {projectId: 'p', sessionId: 's'},
             workplaceDefinition(),
         )
