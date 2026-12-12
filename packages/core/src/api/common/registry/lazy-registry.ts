@@ -4,7 +4,9 @@
  * 核心包 CoreServices 与手机端 Services 各持一个实例、各持一张行表（行表不合并），
  * 准入条件即本文件不知道任何具体业务。语义与手机端现状逐条相同：一行一个对象，
  * get 时才造、造过缓存；条目先于行缓存（值为 undefined 的条目读法视同未装）；
- * 行缓存只在 install 时清（构造期绑定行攥本代快照的换代通道）；构造防重入，行工厂
+ * 行缓存只在 install 时清（构造期绑定行攥本代快照的换代通道）——例外是常驻行（构造
+ * 第三参名单）：今天以模块级单例存在的对象跨代保留缓存，换代语义与进程级单例一致
+ * （di 方案「常驻行」）；构造防重入，行工厂
  * 互读/自读成环抛 AssertionError（不变量破坏，不占产品码）；未登记的名字抛
  * AssertionError；pick 用 Object.defineProperty 给 getter，读属性那一刻才触发行构造。
  * 不用 Proxy（Hermes 顾虑）。
@@ -20,11 +22,11 @@ type AccessorLike<TSet> = RegistryAccessor<TSet> | { pick: RegistryAccessor<TSet
 /** 类型里标 ? 的键：这些名字没装是正常状态，不是装配错误。 */
 type OptionalKeys<T> = { [K in keyof T]-?: {} extends Pick<T, K> ? K : never }[keyof T];
 
-/** 懒登记表：行表一行一个对象，条目整体替换与行缓存清空只发生在 install。 */
-export class LazyRegistry<TSet extends object> {
+/** 懒登记表：行表一行一个对象，条目整体替换与行缓存清空只发生在 install（常驻行缓存除外）。第二泛型 TEntries 是条目子集：给定时第三参（常驻行名单）的键约束收窄为「条目之外的行与内部行」，填条目名编译即红。 */
+export class LazyRegistry<TSet extends object, TEntries extends object = object> {
     /** 底层条目：install 整体重灌，读法先于行缓存（条目优先）。键位 PropertyKey：泛型 keyof TSet 含 symbol，两端实际全是 string 键。 */
     private readonly entries = new Map<PropertyKey, unknown>();
-    /** 行实例缓存：install 清空——构造期绑定行（攥本代快照）的换代通道。 */
+    /** 行实例缓存：install 清非常驻行——构造期绑定行（攥本代快照）的换代通道；常驻行（stickyKeys 名单）跨代保留。 */
     private readonly cache = new Map<PropertyKey, unknown>();
     /** 构造防重入：行工厂构造期内互读/自读同一行在此暴露成环。 */
     private readonly creating = new Set<PropertyKey>();
@@ -44,17 +46,21 @@ export class LazyRegistry<TSet extends object> {
 
     /** 可选名字（类型里标 ? 的键）：没装就是「没装」，读作 undefined，不抛。 */
     private readonly optionalKeys: ReadonlySet<PropertyKey>;
+    /** 常驻行名单：install 换代时这些行的缓存保留（跨代单例语义），名单之外的行照旧清空。 */
+    private readonly stickyKeys: ReadonlySet<PropertyKey>;
 
-    constructor(private readonly rows: { [K in keyof TSet]?: RegistryRow<TSet, K> }, optionalKeys: readonly OptionalKeys<TSet>[] = []) {
+    constructor(private readonly rows: { [K in keyof TSet]?: RegistryRow<TSet, K> }, optionalKeys: readonly OptionalKeys<TSet>[] = [], stickyKeys: readonly Exclude<keyof TSet, keyof TEntries>[] = []) {
         for (const [name, row] of Object.entries(rows)) if (row != null) this.rowMap.set(name, row as (get: RegistryAccessor<TSet>) => unknown);
         this.optionalKeys = new Set<PropertyKey>(optionalKeys);
+        this.stickyKeys = new Set<PropertyKey>(stickyKeys);
     }
 
     // nm-style: keep-public — 方案 §总体方案「引擎」点名的类签名：组装根唯一写入口（两端消费，手机端 Services.install 委托于此；并行改造中生产引用尚未接线）
-    /** 组装根启动与重建时调用：条目整体替换 + 清行缓存（值为 undefined 的条目读法视同未装）。 */
+    /** 组装根启动与重建时调用：条目整体替换 + 清非常驻行缓存（常驻行缓存保留；值为 undefined 的条目读法视同未装）。 */
     install(entries: Partial<TSet>): void {
         this.entries.clear();
-        this.cache.clear();
+        // 先收集再删：迭代中不改动本表。名单之外的行缓存照旧清空——换代后类的下一次取值拿到的就是新的。
+        for (const name of [...this.cache.keys()]) if (!this.stickyKeys.has(name)) this.cache.delete(name);
         for (const [name, value] of Object.entries(entries)) this.entries.set(name, value);
     }
 

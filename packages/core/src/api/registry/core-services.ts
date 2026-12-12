@@ -8,6 +8,7 @@
  */
 
 import { LazyRegistry } from "@/api/common/registry/lazy-registry.js";
+import { bindCoreInternal } from "./core-internal.js";
 import { CORE_OPTIONAL_KEYS, coreRows } from "./core-rows.js";
 import type { CoreEntries, CoreRows, CoreSet } from "./core-set.port.js";
 
@@ -17,4 +18,9 @@ type CoreServicesHandle = Pick<LazyRegistry<CoreSet>, "install"> & {
     register<K extends keyof CoreRows | keyof CoreEntries>(name: K, value: (CoreEntries & CoreRows)[K]): void;
 };
 
-export const CoreServices: CoreServicesHandle = new LazyRegistry<CoreSet>(coreRows, CORE_OPTIONAL_KEYS);
+const coreRegistry = new LazyRegistry<CoreSet, CoreEntries>(coreRows, CORE_OPTIONAL_KEYS);
+// 方案「核心代码」：造出登记表实例后把实例交进内部取件口（CoreInternal 住 core-internal.ts，
+// 不进 index 出口）；常驻行名单（CORE_STICKY_KEYS）待 core-rows.ts 建好后作第三参传入。
+bindCoreInternal(coreRegistry);
+
+export const CoreServices: CoreServicesHandle = coreRegistry;

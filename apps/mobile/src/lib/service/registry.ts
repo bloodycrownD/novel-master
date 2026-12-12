@@ -84,8 +84,8 @@ export const Services = {
         for (const [name, value] of Object.entries(runtime)) renamed[RENAMED[name as keyof typeof RENAMED] ?? name] = value;
         registry.install(renamed as {-readonly [K in keyof ServiceSet]?: ServiceSet[K]});
     },
-    /** 组装根装配 sessionStreamUnitManager 后补登（工厂阶段不实例化，避免纯工厂带副作用）。 */
-    register(name: 'sessionStreamUnitManager', value: ServiceSet['sessionStreamUnitManager']): void {
+    /** 组装根补登一个已造好的实例（工厂阶段不实例化，避免纯工厂带副作用；di 方案名字表「取件口」：名字参数放宽为全部行名，只盖同名、不动行缓存）。 */
+    register<K extends keyof ServiceSet>(name: K, value: ServiceSet[K]): void {
         registry.register(name, value);
     },
     /** 组装侧现取（行体内允许，见 spec §3.2 构造期绑定清单；impl 方法体一律走 deps 懒解析）。 */
