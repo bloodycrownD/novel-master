@@ -8,21 +8,8 @@
  */
 import type {ChatMessageData, ChatSession, MessageContent} from '@novel-master/core/model/chat';
 import type {Outcome, Result, AppError} from '@novel-master/core/common';
-import type {MessageRuntimeService} from '@novel-master/core/service/chat';
-import type {CompactionRunService} from '@novel-master/core/service/compaction-conditions';
-import type {McpConfigService} from '@novel-master/core/service/mcp';
 import type {SessionStreamUnitManager} from './session-stream-unit-manager.port';
 import type {ManualCompactionHooks, ManualCompactionService} from './manual-compaction.port';
-
-/** MessagesService 的声明式依赖（成员名 = 登记表条目名，spec §2.2）；MCP 连接面经 mcpConfigRepo 仓储行走核心服务（有状态连接管理器不交应用）。 */
-export interface MessagesServiceDeps {
-    readonly messages: MessageRuntimeService;
-    /** 手动压缩取消通道（R21 改道）：压缩取消直派 abortRegistry 改经 compactionRepo 的核心 cancelManualCompaction。 */
-    readonly compactionRepo: CompactionRunService;
-    readonly manualCompaction: ManualCompactionService;
-    readonly mcpConfigRepo: McpConfigService;
-    readonly sessionStreamUnitManager: SessionStreamUnitManager;
-}
 
 export interface MessagesService {
     /** 会话全量可见消息（大结果集 Outcome 读口）：子会话屏无单元时的本地回源。 */

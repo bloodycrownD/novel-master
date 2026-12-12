@@ -19,7 +19,7 @@ import type { Result } from "@/api/common/errors/either.js";
 export type { MatchSmartSortPatternResult, SmartSortPatternMatch } from "@/internal/domain/component/smart-sort-rule/match-smart-sort-pattern.js";
 
 /**
- * Smart sort rule 编辑器零件服务（无状态纯规则，单例经服务出口转出）。
+ * Smart sort rule 编辑器零件服务（无状态纯规则；实例经登记表 smartSortParts 行取，模块级单例随对象装配删除）。
  *
  * @remarks 已知失败（草稿不合法、正则不可编译）沿原零件的
  * `Result` 通道回传，错误码与文案不变；方法体是原调用表达式逐字转调。

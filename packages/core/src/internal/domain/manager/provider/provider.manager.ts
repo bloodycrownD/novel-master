@@ -7,7 +7,7 @@
  * @module domain/manager/provider/provider.manager
  */
 
-import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { Random } from "@/api/common/random.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
@@ -17,16 +17,11 @@ import { ProviderModel } from "@/api/model/provider/provider.js";
 import { BuiltinProviders } from "@/internal/domain/model/provider/builtin-providers.js";
 import type { ProviderRepository } from "@/internal/domain/repo/provider/port/provider.port.js";
 import type { ModelSuggestionRepository } from "@/internal/domain/repo/provider/port/model-suggestion.port.js";
-import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
+import { SqliteProviderRepository } from "@/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
+import { KkvModelSuggestionRepository } from "@/internal/domain/repo/provider/impl/kkv-model-suggestion.repository.js";
+import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import { HttpUtil } from "@/internal/infra/llm-protocol/logic/http-util.js";
 import type { CreateProviderInput, EditProviderPatch, ProviderListItem } from "@/internal/domain/model/provider/provider-service-types.js";
-
-interface ProviderManagerDeps {
-    readonly providers: ProviderRepository;
-    readonly suggestions: ModelSuggestionRepository;
-    readonly savedModels: SavedModelRepository;
-    readonly secretStore: SecretStore;
-}
 
 function requireNonEmptyDisplayName(raw: string, providerId?: string): Result<string, AppError> {
     const trimmed = raw.trim();
@@ -36,15 +31,24 @@ function requireNonEmptyDisplayName(raw: string, providerId?: string): Result<st
     return Result.ok(trimmed);
 }
 
-/** Provider 配置管理器。 */
+/**
+ * Provider 配置管理器（登记表 `providers` 行的实现宿主，DefaultProviderService 逐方法
+ * 转调）：依赖构造参数改取值属性（对象装配拍板②）——三个仓储与 kkv 行按当代条目
+ * 现造（均无内存状态，与原 providerBundle 行的每代装配一致），secretStore 行在用的
+ * 时候才取。
+ */
 export class ProviderManager {
-    constructor(private readonly deps: ProviderManagerDeps) {}
+    private get conn() { return CoreInternal.get("conn"); }
+    private get secretStore() { return CoreInternal.get("secretStore"); }
+    private get providers(): ProviderRepository { return new SqliteProviderRepository(this.conn); }
+    private get suggestions(): ModelSuggestionRepository { return new KkvModelSuggestionRepository(CoreInternal.get("kkv")); }
+    private get savedModels() { return new SqliteSavedModelRepository(this.conn); }
 
     async list(): Promise<Result<ProviderListItem[], AppError>> {
         // 已知失败走返回值（六期门⑦）：storage 失败收 Result.err，决定权交给上层。
-        const rows = await this.deps.providers.list();
+        const rows = await this.providers.list();
         if (!rows.ok) return Result.err(rows.error);
-        const { secretStore } = this.deps;
+        const { secretStore } = this;
         const items = await Promise.all(rows.value.map(async (p): Promise<ProviderListItem> => {
             // 已配置 = SKSP 存了 key，或 builtin_key 命中内置默认（原 ProviderApiKey.isConfigured 内联）。
             const hasKey = await secretStore.has(ProviderModel.resolveApiKeySecretRef(p)) || (p.builtinKey != null && BuiltinProviders.defaultApiKey(p.builtinKey) != null);
@@ -54,7 +58,7 @@ export class ProviderManager {
     }
 
     async get(id: string): Promise<Result<LlmProvider, AppError>> {
-        const p = await this.deps.providers.findById(id);
+        const p = await this.providers.findById(id);
         if (!p.ok) return Result.err(p.error);
         if (p.value == null) {
             return Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Provider not found: ${id}`, providerId: id }));
@@ -91,12 +95,12 @@ export class ProviderManager {
             write.register({
                 name: "set-secret",
                 execute: async () => {
-                    await this.deps.secretStore.set(ref, input.apiKey!);
+                    await this.secretStore.set(ref, input.apiKey!);
                     return Result.ok(undefined);
                 },
                 rollback: async () => {
-                    if (await this.deps.secretStore.has(ref)) {
-                        await this.deps.secretStore.delete(ref);
+                    if (await this.secretStore.has(ref)) {
+                        await this.secretStore.delete(ref);
                     }
                     return Result.ok(undefined);
                 },
@@ -105,11 +109,11 @@ export class ProviderManager {
         write.register({
             name: "insert-provider",
             execute: async () => {
-                await this.deps.providers.insert(provider);
+                await this.providers.insert(provider);
                 return Result.ok(undefined);
             },
             rollback: async () => {
-                await this.deps.providers.delete(id);
+                await this.providers.delete(id);
                 return Result.ok(undefined);
             },
         });
@@ -129,7 +133,7 @@ export class ProviderManager {
         // 先捕获原始 secret 明文与 ref，用于回滚时精确恢复（secretStore 没有事务，
         // 只能在应用层用「读到旧值 → 失败时写回」来补偿）。
         const originalSecretRef = ProviderModel.resolveApiKeySecretRef(provider);
-        const originalSecretValue = await this.deps.secretStore.get(originalSecretRef);
+        const originalSecretValue = await this.secretStore.get(originalSecretRef);
 
         let secretRef = provider.secretRef;
         let secretOp: "set" | "delete" | "noop" = "noop";
@@ -167,21 +171,21 @@ export class ProviderManager {
                 name: "write-secret",
                 execute: async () => {
                     if (secretOp === "delete") {
-                        if (await this.deps.secretStore.has(originalSecretRef)) {
-                            await this.deps.secretStore.delete(originalSecretRef);
+                        if (await this.secretStore.has(originalSecretRef)) {
+                            await this.secretStore.delete(originalSecretRef);
                         }
                     } else {
-                        await this.deps.secretStore.set(secretRef!, newSecretValue!);
+                        await this.secretStore.set(secretRef!, newSecretValue!);
                     }
                     return Result.ok(undefined);
                 },
                 rollback: async () => {
                     if (originalSecretValue != null) {
-                        await this.deps.secretStore.set(originalSecretRef, originalSecretValue);
+                        await this.secretStore.set(originalSecretRef, originalSecretValue);
                     } else if (secretOp === "set") {
                         // 原状态没有 secret：删掉新写的，避免留孤儿凭据。
-                        if (await this.deps.secretStore.has(secretRef!)) {
-                            await this.deps.secretStore.delete(secretRef!);
+                        if (await this.secretStore.has(secretRef!)) {
+                            await this.secretStore.delete(secretRef!);
                         }
                     }
                     return Result.ok(undefined);
@@ -191,11 +195,11 @@ export class ProviderManager {
         write.register({
             name: "update-provider",
             execute: async () => {
-                await this.deps.providers.update(updated);
+                await this.providers.update(updated);
                 return Result.ok(undefined);
             },
             rollback: async () => {
-                await this.deps.providers.update(provider);
+                await this.providers.update(provider);
                 return Result.ok(undefined);
             },
         });
@@ -215,13 +219,13 @@ export class ProviderManager {
         // S-1：五步顺序写跨 suggestions / savedModels / providers / secretStore 四个域。
         // 先把待删数据快照下来，失败时逆序恢复，保证不留半套。
         const ref = ProviderModel.resolveApiKeySecretRef(provider);
-        const listedSuggestions = await this.deps.suggestions.listByProvider(id);
+        const listedSuggestions = await this.suggestions.listByProvider(id);
         if (!listedSuggestions.ok) return Result.err(listedSuggestions.error);
         const suggestions = listedSuggestions.value;
-        const listedSavedModels = await this.deps.savedModels.listByProvider(id);
+        const listedSavedModels = await this.savedModels.listByProvider(id);
         if (!listedSavedModels.ok) return Result.err(listedSavedModels.error);
         const savedModels = listedSavedModels.value;
-        const secretValue = await this.deps.secretStore.get(ref);
+        const secretValue = await this.secretStore.get(ref);
 
         // ⚠️ `currentModelId` 是**软指针**，不是内容引用；本服务不清理它，软指针复位
         // 是调用方的既有契约。两个调用方都在 **delete 之前**读一次 currentModelId 并按
@@ -240,13 +244,13 @@ export class ProviderManager {
         write.register({
             name: "delete-suggestions",
             execute: async () => {
-                const deleted = await this.deps.suggestions.deleteByProvider(id);
+                const deleted = await this.suggestions.deleteByProvider(id);
                 if (!deleted.ok) return deleted;
                 return Result.ok(undefined);
             },
             rollback: async () => {
                 for (const s of suggestions) {
-                    await this.deps.suggestions.upsert(s);
+                    await this.suggestions.upsert(s);
                 }
                 return Result.ok(undefined);
             },
@@ -254,12 +258,12 @@ export class ProviderManager {
         write.register({
             name: "delete-saved-models",
             execute: async () => {
-                await this.deps.savedModels.deleteByProvider(id);
+                await this.savedModels.deleteByProvider(id);
                 return Result.ok(undefined);
             },
             rollback: async () => {
                 for (const m of savedModels) {
-                    await this.deps.savedModels.insert(m);
+                    await this.savedModels.insert(m);
                 }
                 return Result.ok(undefined);
             },
@@ -267,25 +271,25 @@ export class ProviderManager {
         write.register({
             name: "delete-provider",
             execute: async () => {
-                await this.deps.providers.delete(id);
+                await this.providers.delete(id);
                 return Result.ok(undefined);
             },
             rollback: async () => {
-                await this.deps.providers.insert(provider);
+                await this.providers.insert(provider);
                 return Result.ok(undefined);
             },
         });
         write.register({
             name: "delete-secret",
             execute: async () => {
-                if (await this.deps.secretStore.has(ref)) {
-                    await this.deps.secretStore.delete(ref);
+                if (await this.secretStore.has(ref)) {
+                    await this.secretStore.delete(ref);
                 }
                 return Result.ok(undefined);
             },
             rollback: async () => {
                 if (secretValue != null) {
-                    await this.deps.secretStore.set(ref, secretValue);
+                    await this.secretStore.set(ref, secretValue);
                 }
                 return Result.ok(undefined);
             },

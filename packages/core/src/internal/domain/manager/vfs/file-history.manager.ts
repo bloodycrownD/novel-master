@@ -20,7 +20,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { Path } from "@/api/common/path.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import { SqliteVfsEntryRepository } from "../../repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "../../repo/vfs/impl/sqlite-vfs-revision.repository.js";
@@ -36,7 +36,10 @@ export const FileHistory = {
    * entry 行已被硬删（文件已删除）时历史仍可查——这是「恢复已删除文件」入口
    * 的前置；路径无任何版本行时返回空序列（界面按空态呈现，不报错）。
    */
-    async listHistory(conn: TdbcConnection, path: string): Promise<Result<readonly FileHistoryEntry[], AppError>> {
+    async listHistory(path: string): Promise<Result<readonly FileHistoryEntry[], AppError>> {
+        // 对象装配拍板②：连接是登记表条目，方法签名里的依赖参数改经 CoreInternal
+        // 取值属性取当代实例（无状态 helper 对象，取值收在方法体内）。
+        const conn = CoreInternal.get("conn");
         const resolved = Path.normalize(path);
         if (!resolved.ok) return Result.err(resolved.error);
         const found = await new SqliteVfsEntryRepository(conn).findByPath(resolved.value);
@@ -65,7 +68,9 @@ export const FileHistory = {
    * 单文件还原：把所选版本的内容作为一次新写入落盘（`source='restore'`），
    * 返回还原产生的新 head 版本号。所选版本为删除墓碑时恢复「删除前最近的内容」。
    */
-    async restoreToVersion(conn: TdbcConnection, path: string, version: number): Promise<Result<{ restoredVersion: number }, AppError>> {
+    async restoreToVersion(path: string, version: number): Promise<Result<{ restoredVersion: number }, AppError>> {
+        // 连接经 CoreInternal 取当代登记表条目（对象装配拍板②，同 listHistory）。
+        const conn = CoreInternal.get("conn");
         const resolved = Path.normalize(path);
         if (!resolved.ok) return Result.err(resolved.error);
         const normalized = resolved.value;

@@ -1,23 +1,11 @@
 /**
  * 数据库备份服务端口：全量 SQLite 数据库导出 / 导入（文件级拷贝 + 服务商表隔离）
- * 的方法面。页面经 `Services.get('storage').backup` 取用；云同步经 deps 的
- * `dbBackup` 成员取用（登记行实例注入，不再跨域引 impl）。实现住
+ * 的方法面。页面经 `Services.get('storage').backup` 取用；云同步经取值属性现取
+ * 登记行 dbBackup（`Services.get('dbBackup')`，不再跨域引 impl）。实现住
  * `impl/db-backup.service.ts`（DefaultDbBackupService）。
  */
 import type {AppError, Outcome, Result} from '@novel-master/core/common';
 import type {LongTaskRunParams} from '@novel-master/core/service/maintenance';
-import type {TdbcConnection} from '@novel-master/core/driver/tdbc';
-import type {DocumentIoPort} from '@/lib/repository/document-io/port/document-io.port';
-import type {FileIoPort} from '@/lib/repository/file-io/port/file-io.port';
-import type {MaintenanceRepo} from '@/lib/repository/maintenance/port/maintenance.port';
-
-/** 备份链路依赖：连接 + 文件/文档两仓储（blobFs 与 exportBytes/pickToLocalPath）+ 维护仓储（core 维护服务触点）。任务级取消登记与 Agent 守卫随 R10/R11 在核心维护服务入口，端上不再持有登记表。 */
-export interface DbBackupServiceDeps {
-    readonly conn: TdbcConnection;
-    readonly maintenanceRepo: MaintenanceRepo;
-    readonly fileIoRepo: FileIoPort;
-    readonly documentIoRepo: DocumentIoPort;
-}
 
 /**
  * 导入结果：如实回报「活动库文件是否已被替换」与「服务商三表是否已在本机恢复」。

@@ -7,16 +7,20 @@
  * 端口面见 `../port/project-composer-status.port.ts`。
  */
 import {type MessageAttachment} from '@novel-master/core/model/chat';
+import {Services} from '@/lib/service/registry';
 import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
-import type {ProjectComposerStatusServiceDeps, ProjectComposerStatusService as ProjectComposerStatusPort} from '../port/project-composer-status.port';
+import type {ProjectComposerStatusService as ProjectComposerStatusPort} from '../port/project-composer-status.port';
 
 /** Composer 状态条投影服务：session 真源 → 状态条 attachments（仅 annotate chip）。 */
 export class ProjectComposerStatusService implements ProjectComposerStatusPort {
-    constructor(private readonly deps: ProjectComposerStatusServiceDeps) {}
+    // core 批注草稿单例的仓储通道（登记行 annotateDraftRepo）：取值属性，调用时才查登记表。
+    private get annotateDraftRepo() {
+        return Services.get('annotateDraftRepo');
+    }
 
     /** session 真源 → 状态条 attachments（仅 annotate chip）。 */
     async forSession(sessionId: string): Promise<MessageAttachment[]> {
-        return this.deps.annotateDraftRepo.chips(sessionId);
+        return this.annotateDraftRepo.chips(sessionId);
     }
 
     /**
@@ -28,7 +32,7 @@ export class ProjectComposerStatusService implements ProjectComposerStatusPort {
         ChatComposerDraft.applyComposerStatusAttachmentsReplace({
             sessionId: scope.sessionId,
             attachments: [],
-            annotateDraft: this.deps.annotateDraftRepo,
+            annotateDraft: this.annotateDraftRepo,
         });
     }
 
@@ -41,7 +45,7 @@ export class ProjectComposerStatusService implements ProjectComposerStatusPort {
         ChatComposerDraft.applyComposerStatusAttachmentsReplace({
             sessionId: scope.sessionId,
             attachments,
-            annotateDraft: this.deps.annotateDraftRepo,
+            annotateDraft: this.annotateDraftRepo,
         });
     }
 }

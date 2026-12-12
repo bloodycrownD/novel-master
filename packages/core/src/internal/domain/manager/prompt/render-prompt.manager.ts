@@ -15,7 +15,7 @@ import { TextBlocks } from "@/api/model/chat/text-blocks.js";
 import { MessageBodyText, flushTextCard } from "@/internal/domain/component/chat/message-body-text.js";
 import type { ContentBlock, ToolResultBlock as ChatToolResultBlock } from "@/api/model/chat/content-block.js";
 import { AgentPromptLayout, DEFAULT_SKILLS_INDEX_PREFIX } from "@/api/model/prompt/agent-prompt-layout.js";
-import { DynamicMacrosExpansion } from "./expand-dynamic-macros.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { LlmExportZones } from "./normalize-for-llm-export.manager.js";
 import type { PromptLlmInput, PromptRenderContext, PromptSkillIndexEntry } from "@/api/model/prompt/prompt-render-context.js";
 import { ToolResultBlock } from "../tool/build-tool-result-block.manager.js";
@@ -198,7 +198,7 @@ async function buildPromptAssemblyFromLayout(layout: AgentPromptLayout, ctx: Pro
 
     if (layout.dynamicEnabled === true && agentStepIndex === 0) {
         for (const block of layout.dynamic) {
-            const expanded = await DynamicMacrosExpansion.expand(block.content, { now: ctx.now, workplace: ctx.workplace, filetree: ctx.filetree });
+            const expanded = await CoreInternal.get("dynamicMacrosExpansion").expand(block.content, { now: ctx.now, workplace: ctx.workplace, filetree: ctx.filetree });
             if (!expanded.ok) {
                 return Result.err(expanded.error);
             }
@@ -253,7 +253,7 @@ async function buildPromptLlmInputFromLayout(layout: AgentPromptLayout, ctx: Pro
 
     if (layout.dynamicEnabled === true && agentStepIndex === 0) {
         for (const block of layout.dynamic) {
-            const expanded = await DynamicMacrosExpansion.expand(block.content, { now: ctx.now, workplace: ctx.workplace, filetree: ctx.filetree });
+            const expanded = await CoreInternal.get("dynamicMacrosExpansion").expand(block.content, { now: ctx.now, workplace: ctx.workplace, filetree: ctx.filetree });
             if (!expanded.ok) {
                 return Result.err(expanded.error);
             }
@@ -727,24 +727,43 @@ async function buildPromptPreviewTurnsFromLayout(layout: AgentPromptLayout, ctx:
 }
 
 /**
- * Prompt 组装 / LLM 输入 / 预览的统一入口（object namespace）。
- *
- * @remarks 成员名去掉函数名冗余前缀：`computeLlmExportZonesFromLayout` → `zones`、
+ * Prompt 组装 / LLM 输入 / 预览的统一入口（原 PromptBuilder 对象字面量补成类，
+ * 登记内部行 promptBuilder）：成员名去掉函数名冗余前缀：`computeLlmExportZonesFromLayout` → `zones`、
  * `buildPromptAssemblyFromLayout` → `assemble`、`buildPromptLlmInputFromLayout` → `llmInput`、
  * `buildPromptPreviewSegmentsFromLayout` → `previewSegments`、
  * `formatPromptLlmInputForCliFromLayout` → `cliText`、`buildPromptPreviewTurnsFromLayout` → `previewTurns`。
+ *
+ * 方法即模块级本体函数的绑定面（逻辑本体逐字在下方函数，零行为变化）；无依赖、
+ * 无内存状态，与原单例语义一致。
  */
-export const PromptBuilder = {
+export class PromptBuilder {
   /** 计算 `llmInput` 输出 messages 的三区边界（纯计算）。 */
-  zones: computeLlmExportZonesFromLayout,
+  zones(layout: AgentPromptLayout, options?: LlmExportZonesOptions): LlmExportZones {
+    return computeLlmExportZonesFromLayout(layout, options);
+  }
+
   /** 三区 layout 单次遍历（预览 / CLI 文本 / 轮聚合的共用内核）。 */
-  assemble: buildPromptAssemblyFromLayout,
+  assemble(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<readonly PromptAssemblySegment[], AppError>> {
+    return buildPromptAssemblyFromLayout(layout, ctx, options);
+  }
+
   /** 构建 LLM 输入（wire 形态；dynamic 宏展开失败沿 `Result.err` 回传）。 */
-  llmInput: buildPromptLlmInputFromLayout,
+  llmInput(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<PromptLlmInput, AppError>> {
+    return buildPromptLlmInputFromLayout(layout, ctx, options);
+  }
+
   /** 构建有序预览分段（每段一张卡片）。 */
-  previewSegments: buildPromptPreviewSegmentsFromLayout,
+  previewSegments(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<PromptPreviewSegment[], AppError>> {
+    return buildPromptPreviewSegmentsFromLayout(layout, ctx, options);
+  }
+
   /** CLI 预览与 token 计数用的 role 前缀纯文本。 */
-  cliText: formatPromptLlmInputForCliFromLayout,
+  cliText(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<string, AppError>> {
+    return formatPromptLlmInputForCliFromLayout(layout, ctx, options);
+  }
+
   /** 按「模板段各自独立 / 真用户输入开新轮 / 其余归当前 assistant 轮」聚合预览轮。 */
-  previewTurns: buildPromptPreviewTurnsFromLayout,
-} as const;
+  previewTurns(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<PromptPreviewTurn[], AppError>> {
+    return buildPromptPreviewTurnsFromLayout(layout, ctx, options);
+  }
+}

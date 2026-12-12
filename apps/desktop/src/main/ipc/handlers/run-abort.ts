@@ -16,7 +16,7 @@
  */
 import { AppError } from "@novel-master/core/common";
 import { LogFactory } from "@novel-master/core/common";
-import { MaintenanceService } from "@novel-master/core/service/maintenance";
+import { CoreServices } from "@novel-master/core/registry";
 import type { AgentAbortRequest, IpcResult, RunAbortRequest, RunAbortResponse } from "../../../../shared/ipc-types.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import type { DesktopNovelMasterRuntime } from "../../runtime/desktop-runtime-singleton.js";
@@ -24,6 +24,8 @@ import { FormatIpcError } from "../format-ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
 
 const log = LogFactory.create("desktop.ipc.run-abort");
+/** 维护域长任务取消成员（登记表常驻行 maintenance：与今天模块级单例同代同实例）。 */
+const MaintenanceService = CoreServices.get("maintenance");
 
 type RunAbortKind = "backup" | "dbmaint" | "stats" | "models" | "sync" | "compaction";
 

@@ -5,18 +5,25 @@
  */
 
 import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { BUILTIN_PROVIDER_PROTOCOLS, BUILTIN_PROVIDER_UUID_PROTOCOLS } from "../../model/provider/builtin-providers.js";
-import type { ProviderRepository } from "../../repo/provider/port/provider.port.js";
-import type { SavedModelRepository } from "../../repo/provider/port/saved-model.port.js";
+import { SqliteProviderRepository } from "../../repo/provider/impl/sqlite-provider.repository.js";
+import { SqliteSavedModelRepository } from "../../repo/provider/impl/sqlite-saved-model.repository.js";
 
-export const LlmProtocol = {
+/**
+ * 已保存模型 UUID → LLM 协议推断（原 LlmProtocol 对象字面量补成类，登记内部行
+ * llmProtocol）：依赖构造参数改取值属性（对象装配拍板②）——saved-model /
+ * provider 仓储按当代连接现造（repos 内部行落地前的过渡口径）；原两轨装配恒传
+ * providerRepo，恒现造与原行为一致。无内存状态，与原单例语义一致。
+ */
+export class LlmProtocol {
     /**
    * 查 saved model → provider：内置经固定 UUID→protocol（或 builtin_key）；
-   * 自定义走行上 protocol 字段（须传入 providers）。
+   * 自定义走行上 protocol 字段。
    */
-    async fromSavedModelId(savedModelId: string, savedModels: Pick<SavedModelRepository, "findById">, providers?: Pick<ProviderRepository, "findById">): Promise<LlmProtocolKind> {
+    async fromSavedModelId(savedModelId: string): Promise<LlmProtocolKind> {
         try {
-            const saved = await savedModels.findById(savedModelId.trim());
+            const saved = await new SqliteSavedModelRepository(CoreInternal.get("conn")).findById(savedModelId.trim());
             if (!saved.ok || saved.value == null) {
                 return "anthropic";
             }
@@ -26,11 +33,7 @@ export const LlmProtocol = {
                 return byUuid;
             }
 
-            if (providers == null) {
-                return "anthropic";
-            }
-
-            const provider = await providers.findById(saved.value.providerId);
+            const provider = await new SqliteProviderRepository(CoreInternal.get("conn")).findById(saved.value.providerId);
             if (!provider.ok || provider.value == null) {
                 return "anthropic";
             }
@@ -42,5 +45,5 @@ export const LlmProtocol = {
         } catch {
             return "anthropic";
         }
-    },
-} as const;
+    }
+}

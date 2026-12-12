@@ -25,12 +25,15 @@ export type BackfillRevisionParams = {
     readonly targetVersion: number;
 };
 
-export const BackfillMissingRevision = {
+/** checkpoint 缺失 revision 回补（原 BackfillMissingRevision 对象字面量补成类，登记内部行 backfillMissingRevision——对象装配拍板②）。 */
+export class BackfillMissingRevision {
     /**
    * checkpoint 目标 revision 缺失时，用 live head 追加 placeholder 行，使 restore 可继续。
    *
    * @returns Result.ok 是否写入了回补行
    * @remarks 不 bump live entry 版本，仅补历史 revision 行；只落 content_hash，不 put 明文副本。
+   *   参数对象里的仓储由调用方用事务回调给的 tx 现造传入（外层根连接在事务持锁期间不可用），
+   *   形参保留不收成取值属性。
    * nm-style: keep-public — 「回补占位行」是独立语义单元：restore 链（restore-path.ts）
    * 与 backfill-baseline-checkpoints / 回滚重写共用同一回补不变量，内联会把回补口径拆散。
    */
@@ -74,5 +77,5 @@ export const BackfillMissingRevision = {
             source: "system",
         });
         return Result.ok(true);
-    },
-} as const;
+    }
+}

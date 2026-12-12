@@ -11,7 +11,7 @@
 import { SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import { LogFactory } from "@/api/common/log/logger.js";
-import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 
 const log = LogFactory.create("vfs.clear-session-prompt-caches");
 
@@ -27,7 +27,10 @@ export const SessionPromptCaches = {
    * 错乱，裸 await 上抛是刻意的（压缩侧同样吞错 warn——见
    * run-compaction 头注释，压缩侧的清域也是 best-effort）。
    */
-    async clear(sessionId: string, sessionKkv: SessionKkvService): Promise<void> {
+    async clear(sessionId: string): Promise<void> {
+        // 对象装配拍板②：会话 KKV 是登记表内部行，方法签名里的依赖参数改类内经
+        // CoreInternal 取值（无状态 helper 对象，取值收在方法体内）。
+        const sessionKkv = CoreInternal.get("sessionKkv");
         try {
             await sessionKkv.clearDomain(sessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT);
             await sessionKkv.clearDomain(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE);

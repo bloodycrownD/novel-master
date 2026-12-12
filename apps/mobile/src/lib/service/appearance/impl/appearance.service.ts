@@ -5,21 +5,25 @@
  */
 import {Result} from '@novel-master/core/common';
 import type {AppearancePrefPort, AppearancePref} from '@/lib/repository/appearance-pref/port/appearance-pref.port';
+import {Services} from '@/lib/service/registry';
 import {AppLog} from '@/lib/utils/app-log';
 import {Scheme} from '@/ui/theme/scheme';
 import type {ThemeMode} from '@/ui/theme/tokens';
-import type {AppearanceService as AppearanceServicePort, AppearanceServiceDeps} from '../port/appearance.port';
+import type {AppearanceService as AppearanceServicePort} from '../port/appearance.port';
 
 const log = AppLog.create('appearance');
 
 // nm-style: keep-public — 跨层唯一入口薄门面（§4.1）：外观偏好经登记行 appearance 触达的唯一通道
 export class AppearanceService implements AppearanceServicePort {
-    constructor(private readonly deps: AppearanceServiceDeps) {}
+    // 外观偏好仓储（登记行 appearancePref）：取值属性，调用时才查登记表（runtime 重建后读到的是新代 store，不在构造期攥）。
+    private get appearancePref() {
+        return Services.get('appearancePref');
+    }
 
     // fire-and-forget 场景（如 void setMode(...)）下不冒泡成 unhandled rejection；
-    // 仓储实例在调用时经 deps 现取（runtime 重建后读到的是新代 store，不在构造期攥）。
+    // 仓储实例在调用时经取值属性现取（runtime 重建后读到的是新代 store，不在构造期攥）。
     private async persist(write: (pref: AppearancePrefPort) => Promise<Result<void, Error>>): Promise<Result<void, Error>> {
-        const saved = await write(this.deps.appearancePref);
+        const saved = await write(this.appearancePref);
         if (!saved.ok) {
             log.warn('persist theme pref failed', {error: saved.error});
         }
@@ -27,7 +31,7 @@ export class AppearanceService implements AppearanceServicePort {
     }
 
     /** 读失败或非法值一律回退默认（浅色、不跟随、默认种子色），不 reject。 */
-    read: AppearanceServicePort['read'] = () => this.deps.appearancePref.read();
+    read: AppearanceServicePort['read'] = () => this.appearancePref.read();
 
     /** 非法种子色回 ok 不写盘；归一化与失败 warn 策略在这里，页面拿干净 Result。 */
     persistSeedColor: AppearanceServicePort['persistSeedColor'] = async seedColor => {

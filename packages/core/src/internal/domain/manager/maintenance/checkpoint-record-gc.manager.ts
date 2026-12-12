@@ -11,12 +11,14 @@
  */
 
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import type { MaintenanceTask } from "../../../infra/task-scheduler/maintenance-registry.js";
+import type { MaintenanceRunContext, MaintenanceTask } from "../../../infra/task-scheduler/maintenance-registry.js";
 
-export const CheckpointRecordGcTask: MaintenanceTask = {
-    id: "checkpoint-record-gc",
-    async run({ conn }) {
+/** checkpoint-record-gc 任务（原对象字面量补成类，对象装配「对象字面量补成类」口径，VersionCleanupTask 同款；由 bootstrap 装配点现造登记）。 */
+export class CheckpointRecordGcTask implements MaintenanceTask {
+    readonly id = "checkpoint-record-gc" as const;
+
+    async run({ conn }: MaintenanceRunContext): Promise<{ done: boolean }> {
         await new SqliteMessageCheckpointRepository(conn).deleteRecordsNotReferenced();
         return { done: true };
-    },
-} as const;
+    }
+}

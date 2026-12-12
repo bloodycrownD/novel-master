@@ -10,8 +10,11 @@ import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Errors } from "@/api/common/errors.js";
 import { Result } from "@/api/common/errors/either.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { SerializationParseText } from "@/api/common/serialization/parse-text.js";
 import { SerializationStringifyText } from "@/api/common/serialization/stringify-text.js";
+import { BUILTIN_SMART_SORT_RULE_ROWS } from "@/internal/domain/model/smart-sort-rule/builtin-smart-sort-rules.js";
+import { SqliteSmartSortRuleRepository } from "@/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
 import { SmartSortRuleCompiler } from "@/internal/domain/component/smart-sort-rule/compile-smart-sort-rule.js";
 import { SmartSortPattern, type MatchSmartSortPatternResult, type SmartSortPatternMatchParams } from "@/internal/domain/component/smart-sort-rule/match-smart-sort-pattern.js";
 import { SmartSortRuleIo, type SmartSortRuleBundleDocument } from "@/internal/domain/model/smart-sort-rule/smart-sort-rule-io.js";
@@ -39,39 +42,29 @@ interface SmartSortBuiltinSeedRow {
     readonly sortOrder: number;
 }
 
-interface SmartSortRuleManagerDeps {
-    /** 根连接：多语句写入口用它开事务（**单语句入口不开**）。 */
-    readonly conn: TdbcConnection;
-    /**
-   * 按连接造仓储的工厂。
-   *
-   * ⚠️ **硬约束**：事务回调内只能用回调传入的 `tx` 句柄调本工厂造仓储。
-   * 事务内经**根连接**写会撞驱动的 `AsyncMutex` 不可重入
-   * （better-sqlite3 的 `transaction()` 在整个 async 回调期间持锁），
-   * 故障形态是**永久挂起**而不是变红。全类仓储一律经 {@link rules} 取得。
-   */
-    readonly createRules: (conn: TdbcConnection) => SmartSortRuleRepository;
-    readonly builtinSeed: readonly SmartSortBuiltinSeedRow[];
-}
-
 /** Smart sort rule manager backed by the smart_sort_rule table. */
 export class SmartSortRuleManager {
+    /** 根连接：多语句写入口用它开事务（**单语句入口不开**）。 */
+    private get conn() { return CoreInternal.get("conn"); }
+
+    /** resetDefaults 重灌用的内置 seed 行（对象装配拍板②：构造实参改取值属性，常量本体逐字同源）。 */
+    private get builtinSeed(): readonly SmartSortBuiltinSeedRow[] { return BUILTIN_SMART_SORT_RULE_ROWS; }
+
     /**
    * 绑**根连接**的仓储记忆化单例。
    *
-   * `createRules` 每次调用都 new 一个 `SqliteSmartSortRuleRepository`，而后者
+   * 仓储每次现造都 new 一个 `SqliteSmartSortRuleRepository`，而后者
    * 持有一份自己的 `SqlTemplateParser`（`SqliteSmartSortRuleRepository` 内的
    * `private readonly parser`）——parser 的 `astCache`
    * （`infra/sql-template/parser.ts`）是**实例级**的，每次 new 就是一份空缓存，
    * `listOrdered` / `find` / `insert` / `update` 各自重新词法扫一遍模板。
    * 不记忆化的话，`this.rules()` 每次都 new 会把既有缓存抵消掉。
    *
-   * 根连接是长寿命的（service 整个生命周期不变），所以根连接上记忆化**零行为
-   * 变化**：仓储无 per-call 可变状态，纯委托给 conn。
+   * 根连接是长寿命的（行实例整个生命周期不变——本管理器随 smartSortRule 行
+   * 一代一套），所以根连接上记忆化**零行为变化**：仓储无 per-call 可变状态，
+   * 纯委托给 conn。
    */
     private rootRules: SmartSortRuleRepository | null = null;
-
-    constructor(private readonly deps: SmartSortRuleManagerDeps) {}
 
     /**
    * 取「当前连接上的」仓储。**全类唯一的仓储取得口**。
@@ -80,17 +73,22 @@ export class SmartSortRuleManager {
    * 一律 `this.rules(tx)`——绝不裸调 `this.rules()`（那拿的是根连接，会死锁）。
    * 单语句入口不开事务。
    *
+   * ⚠️ **硬约束**：事务回调内只能用回调传入的 `tx` 句柄现造仓储。
+   * 事务内经**根连接**写会撞驱动的 `AsyncMutex` 不可重入
+   * （better-sqlite3 的 `transaction()` 在整个 async 回调期间持锁），
+   * 故障形态是**永久挂起**而不是变红。全类仓储一律经本方法取得。
+   *
    * ⚠️ **事务内必须现造、绝不记忆化**：`tx` 句柄每条事务都是新的，记忆化它
    * 会让下一条事务拿到上一条已提交的 `tx`（事务内经它写会撞驱动的
    * `AsyncMutex` 不可重入，故障形态是**永久挂起**而不是变红）。所以记忆化只
    * 对「默认参数 = 根连接」这一条分支生效。
    */
-    private rules(conn: TdbcConnection = this.deps.conn): SmartSortRuleRepository {
-        if (conn !== this.deps.conn) {
+    private rules(conn: TdbcConnection = this.conn): SmartSortRuleRepository {
+        if (conn !== this.conn) {
             // 事务句柄：现造，用完即弃（见上方 ⚠️）。
-            return this.deps.createRules(conn);
+            return new SqliteSmartSortRuleRepository(conn);
         }
-        this.rootRules ??= this.deps.createRules(conn);
+        this.rootRules ??= new SqliteSmartSortRuleRepository(conn);
         return this.rootRules;
     }
 
@@ -186,7 +184,7 @@ export class SmartSortRuleManager {
         if (ruleIds.length === 0) {
             return Result.ok(undefined);
         }
-        await this.deps.conn.transaction(async (tx) => {
+        await this.conn.transaction(async (tx) => {
             const rules = this.rules(tx);
             for (const ruleId of ruleIds) {
                 await rules.delete(ruleId);
@@ -220,7 +218,7 @@ export class SmartSortRuleManager {
         // ⚠️ 这里**内联** find+update 而不调 `this.setEnabled`：后者内部走
         // `this.rules()` 拿的是**根连接**，在事务回调里经根连接写会撞 AsyncMutex
         // 不可重入 ⇒ 永久挂起（死锁），不是「事务外写、等于没包」。
-        await this.deps.conn.transaction(async (tx) => {
+        await this.conn.transaction(async (tx) => {
             const rules = this.rules(tx);
             for (const ruleId of ruleIds) {
                 const existing = await rules.find(ruleId);
@@ -265,7 +263,7 @@ export class SmartSortRuleManager {
             ids.splice(target, 0, ruleId);
             // 幂等 move 的守卫（target === from 时不发任何写）不变；事务内只做 renumber
             // + 返回值所需的 listOrdered（返回「调完 renumber 后的有序列表」语义不变式）。
-            return this.deps.conn.transaction(async (tx) => {
+            return this.conn.transaction(async (tx) => {
                 const rules = this.rules(tx);
                 await this.renumber(rules, snapshot, ids);
                 return Result.ok(await rules.listOrdered());
@@ -286,7 +284,7 @@ export class SmartSortRuleManager {
         if (orderedIds.length !== existingIds.size || [...orderedIds].some((id) => !existingIds.has(id))) {
             return Result.err(new AppError("SMART_SORT_RULE_INVALID_ARGUMENT", { detail: "orderedIds must cover exactly the full rule set" }));
         }
-        return this.deps.conn.transaction(async (tx) => {
+        return this.conn.transaction(async (tx) => {
             const rules = this.rules(tx);
             await this.renumber(rules, snapshot, orderedIds);
             return Result.ok(await rules.listOrdered());
@@ -313,7 +311,7 @@ export class SmartSortRuleManager {
         // 校验段**保持在事务外**（读多写零；放进事务只会多持锁，且撞号防御的位置不变）。
         // ⚠️ 替换式语义要求原子：deleteAll + N 条 insert 必须同生共死——
         // 旧形态中途失败 ⇒ 用户**全部**规则已被抹掉且不回滚，排序静默退化为自然序。
-        return this.deps.conn.transaction(async (tx) => {
+        return this.conn.transaction(async (tx) => {
             const rules = this.rules(tx);
             await rules.deleteAll();
             for (const entity of entities) {
@@ -335,7 +333,7 @@ export class SmartSortRuleManager {
         // 「builtin 已删但没重灌」的残局。
         // 注：service 层用的是**普通 INSERT**（不是 bootstrap 的 INSERT OR IGNORE），
         // 所以失败即回滚后不会出现「内置规则永久缺失」。
-        await this.deps.conn.transaction(async (tx) => {
+        await this.conn.transaction(async (tx) => {
             const rules = this.rules(tx);
             for (const rule of snapshot) {
                 if (SmartSortRule.isBuiltinId(rule.ruleId)) {
@@ -343,7 +341,7 @@ export class SmartSortRuleManager {
                 }
             }
             const now = Date.now();
-            for (const row of this.deps.builtinSeed) {
+            for (const row of this.builtinSeed) {
                 await rules.insert({
                     ruleId: row.ruleId,
                     name: row.name,
@@ -359,7 +357,7 @@ export class SmartSortRuleManager {
             }
             // 显式重编号（D2）：builtin 按种子序恒在前、用户规则按删除前相对序紧随
             // 其后，恢复 sort_order 连续 1..N；不走 listOrdered() 兜底（见上方撞号说明）。
-            const finalOrder = [...this.deps.builtinSeed.map((row) => row.ruleId), ...userIds];
+            const finalOrder = [...this.builtinSeed.map((row) => row.ruleId), ...userIds];
             await this.renumber(rules, snapshot, finalOrder);
         });
     }

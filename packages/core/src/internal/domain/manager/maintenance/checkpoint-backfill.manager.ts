@@ -15,13 +15,15 @@ import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/i
 import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { createBackfillBaselineOps } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
+import { BackfillBaselineOps } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import { BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR } from "@/api/model/session-kkv/session-kkv-domains.js";
-import type { MaintenanceTask } from "../../../infra/task-scheduler/maintenance-registry.js";
+import type { MaintenanceRunContext, MaintenanceTask } from "../../../infra/task-scheduler/maintenance-registry.js";
 
-export const CheckpointBackfillTask: MaintenanceTask = {
-    id: "checkpoint-backfill",
-    async run({ conn, batchBudget }) {
+/** checkpoint-backfill 任务（原对象字面量补成类，对象装配「对象字面量补成类」口径，VersionCleanupTask 同款；由 bootstrap 装配点现造登记）。 */
+export class CheckpointBackfillTask implements MaintenanceTask {
+    readonly id = "checkpoint-backfill" as const;
+
+    async run({ conn, batchBudget }: MaintenanceRunContext): Promise<{ done: boolean }> {
         const aliveSessions = (await new SqliteSessionRepository(conn).listAlive()).slice(0, batchBudget);
         const entryRepo = new SqliteVfsEntryRepository(conn);
         const checkpointRepo = new SqliteMessageCheckpointRepository(conn);
@@ -31,7 +33,7 @@ export const CheckpointBackfillTask: MaintenanceTask = {
             // 与 backfillMissingBaselines 同款三段：段 0 短路判定 → 段 1 只读扫描 →
             // 段 2 短事务补写；确认无空窗才写游标，无 live 文件不算确认。
             // 回填族 ops 按会话构造一次、各段复用（§8.2 B6：通道绑定闭包，四个 conn repo 保持外提）。
-            const ops = createBackfillBaselineOps({ entryRepo, checkpointRepo, messageRepo, sessionKkv, projectId: session.projectId, sessionId: session.id });
+            const ops = new BackfillBaselineOps({ entryRepo, checkpointRepo, messageRepo, sessionKkv, projectId: session.projectId, sessionId: session.id });
             const decision = await ops.decideShortCircuit();
             if (decision.kind === "short-circuit") {
                 if (decision.newCursor !== decision.previousCursor) {
@@ -51,5 +53,5 @@ export const CheckpointBackfillTask: MaintenanceTask = {
             });
         }
         return { done: aliveSessions.length < batchBudget };
-    },
-} as const;
+    }
+}

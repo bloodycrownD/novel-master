@@ -3,8 +3,8 @@
  * 转调 component/agent/agent-run-lifecycle-helpers.ts 本体（layer-exports-plan
  * §4-17，B2 修订）——判定规则不进出口面，服务承载协议边界。
  *
- * §5.1 服务形态：对象字面量改真服务类，单例导出名不变（renderer 经
- * shared/logic/agent 的 re-export 消费，调用形状零改动）。
+ * 对象装配：出口单例 DefaultAgentRunLifecycleService 删除，实例改经登记表
+ * 内部行 runLifecycle 取（常驻行，判定无状态，行为与原进程级单例一致）。
  *
  * @module service/agent/impl/agent-run-lifecycle.service
  */
@@ -27,6 +27,3 @@ export class DefaultAgentRunLifecycleServiceImpl implements AgentRunLifecycleSer
         return RunLifecycle.shouldApply(uiRunning, freezeCount, opts);
     }
 }
-
-/** Agent run 生命周期判定服务单例（导出名不变，两端消费形状零改动）。 */
-export const DefaultAgentRunLifecycleService: AgentRunLifecycleService = new DefaultAgentRunLifecycleServiceImpl();

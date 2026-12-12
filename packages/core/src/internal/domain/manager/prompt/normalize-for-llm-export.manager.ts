@@ -21,7 +21,12 @@ export interface LlmExportZones {
 
 type LlmExportZone = "persist" | "chat" | "dynamic";
 
-export const LlmExport = {
+/**
+ * LLM export 区内 merge（原 LlmExport 对象字面量补成类，登记内部行 llmExport）：
+ * 无依赖、无内存状态，方法体逐字保留（成员互调从对象名改 this），与原单例
+ * 语义一致。
+ */
+export class LlmExport {
     resolveZone(index: number, total: number, zones: LlmExportZones | undefined): LlmExportZone {
         if (zones == null) {
             return "chat";
@@ -33,24 +38,24 @@ export const LlmExport = {
             return "dynamic";
         }
         return "chat";
-    },
+    }
 
     /** 消息是否仅含 text 块（无 tool / thinking）。 */
     isPlainTextOnly(message: ChatMessageData): boolean {
         const blocks = message.content.blocks ?? [];
         return blocks.every((b) => b.type === "text");
-    },
+    }
 
     /** VFS 语义段：不得与 plain chat 文本 merge。 */
     isVfsSemanticSegment(message: ChatMessageData): boolean {
         const kind = MessageMetadata.read(message.raw)?.kind;
         return kind != null && VFS_SEMANTIC_KINDS.has(kind);
-    },
+    }
 
     /** 带非空 attachments 的 user：禁与相邻 plain chat merge（同 VFS semantic）。 */
     hasNonEmptyAttachments(message: ChatMessageData): boolean {
         return (message.attachments?.length ?? 0) > 0;
-    },
+    }
 
     /**
    * 在 zone 内 merge 连续同 role 纯文本；跨区、VFS 段、带 attachments、含 tool 块均不 merge。
@@ -65,11 +70,11 @@ export const LlmExport = {
         const merged: ChatMessageData[] = [];
         if (messages.length > 0) {
             let buffer = messages[0]!;
-            let bufferZone = LlmExport.resolveZone(0, messages.length, zones);
+            let bufferZone = this.resolveZone(0, messages.length, zones);
             for (let i = 1; i < messages.length; i++) {
                 const current = messages[i]!;
-                const currentZone = LlmExport.resolveZone(i, messages.length, zones);
-                const canMerge = bufferZone === currentZone && buffer.role === current.role && LlmExport.isPlainTextOnly(buffer) && LlmExport.isPlainTextOnly(current) && !LlmExport.isVfsSemanticSegment(buffer) && !LlmExport.isVfsSemanticSegment(current) && !LlmExport.hasNonEmptyAttachments(buffer) && !LlmExport.hasNonEmptyAttachments(current);
+                const currentZone = this.resolveZone(i, messages.length, zones);
+                const canMerge = bufferZone === currentZone && buffer.role === current.role && this.isPlainTextOnly(buffer) && this.isPlainTextOnly(current) && !this.isVfsSemanticSegment(buffer) && !this.isVfsSemanticSegment(current) && !this.hasNonEmptyAttachments(buffer) && !this.hasNonEmptyAttachments(current);
                 if (canMerge) {
                     const leftText = MessageBodyText.fromBlocks(buffer.content.blocks);
                     const rightText = MessageBodyText.fromBlocks(current.content.blocks);
@@ -95,7 +100,7 @@ export const LlmExport = {
             if (kind !== "tool_turn_bridge") {
                 return true;
             }
-            return !(LlmExport.isPlainTextOnly(message) && MessageBodyText.fromBlocks(message.content.blocks).trim() === "");
+            return !(this.isPlainTextOnly(message) && MessageBodyText.fromBlocks(message.content.blocks).trim() === "");
         });
-    },
-} as const;
+    }
+}

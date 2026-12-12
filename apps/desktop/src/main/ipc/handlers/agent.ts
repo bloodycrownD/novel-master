@@ -5,7 +5,6 @@
  */
 
 import { SavedModelDisplayName } from "@novel-master/core/model/provider";
-import { agentRulesService } from "@novel-master/core/service/agent";
 import { EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, type AgentRunFailedPayload, type AgentRunFinishedPayload, type AgentRunStartedPayload } from "@novel-master/core/model/events";
 import { type SimpleEventBus } from "@novel-master/core/common";
 import type {
@@ -21,7 +20,7 @@ import { coreT } from "../../../../shared/logic/core-i18n.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import type { DesktopNovelMasterRuntime } from "../../runtime/desktop-runtime-singleton.js";
 import { AgentRunService } from "../../services/agent-run.service.js";
-import { agentActivityService as agentActivity } from "@novel-master/core/service/agent";
+import { CoreServices } from "@novel-master/core/registry";
 import { LogFactory } from "@novel-master/core/common";
 import { AppError, Result } from "@novel-master/core/common";
 import { FormatIpcError } from "../format-ipc-error.js";
@@ -29,6 +28,8 @@ import { IpcResults } from "../ipc-result.js";
 import { UserMessageAppendedForwarder } from "../forward-user-message-appended.js";
 
 const log = LogFactory.create("desktop.ipc.agent");
+/** agent 运行活动计数（登记表常驻行 agentActivity：与今天模块级单例同代同实例）。 */
+const agentActivity = CoreServices.get("agentActivity");
 
 /**
  * activeRuns 条目。
@@ -153,7 +154,7 @@ export const Agent = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const resolvedId = await agentRulesService.resolveCurrentId(rt);
+            const resolvedId = await CoreServices.get("agentRules").resolveCurrentId(rt);
             // 错误通道迁移：core 沿 Result 回传，已知失败就地并进本 handler 的 Result 通道。
             if (!resolvedId.ok) return Result.err(resolvedId.error);
             const agentId = resolvedId.value;

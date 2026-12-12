@@ -23,15 +23,19 @@
  * 消费方仅剩 `ChatTabProvider`（读一次、值丢弃）。
  * 端口与随迁类型见 `../port/chat-transcript-engine.port.ts`。
  */
+import {Services} from '@/lib/service/registry';
 import {APP_UI_KEY_CHAT_TRANSCRIPT_ENGINE} from '@/lib/repository/ui-pref/app-ui-keys';
-import type {ChatTranscriptEngineDeps, ChatTranscriptEngine as ChatTranscriptEnginePort, ChatTranscriptEngineValue} from '../port/chat-transcript-engine.port';
+import type {ChatTranscriptEngine as ChatTranscriptEnginePort, ChatTranscriptEngineValue} from '../port/chat-transcript-engine.port';
 
 const DEFAULT_ENGINE: ChatTranscriptEngineValue = 'webview';
 const ALLOWED_ENGINES: readonly ChatTranscriptEngineValue[] = ['legacy-rn', 'webview'];
 
 // nm-style: keep-public — 登记行 chatTranscriptEngine 的服务类（registry.ts 唯一消费，spec §3.2）
 export class ChatTranscriptEngine implements ChatTranscriptEnginePort {
-    constructor(private readonly deps: ChatTranscriptEngineDeps) {}
+    // UI 偏好 store（登记行 uiPref）：取值属性，read 调用时才查登记表（每代新 store）。
+    private get uiPref() {
+        return Services.get('uiPref');
+    }
 
     /** 恒为 `webview`（引擎开关已退役，见文件头）。 */
     readonly default: ChatTranscriptEnginePort['default'] = () => {
@@ -45,7 +49,7 @@ export class ChatTranscriptEngine implements ChatTranscriptEnginePort {
      * 分支语义——调用方拿到的永远是 `DEFAULT_ENGINE`。
      */
     readonly read: ChatTranscriptEnginePort['read'] = async (): Promise<ChatTranscriptEngineValue> => {
-        await this.deps.uiPref.readEnumPref(APP_UI_KEY_CHAT_TRANSCRIPT_ENGINE, ALLOWED_ENGINES, DEFAULT_ENGINE);
+        await this.uiPref.readEnumPref(APP_UI_KEY_CHAT_TRANSCRIPT_ENGINE, ALLOWED_ENGINES, DEFAULT_ENGINE);
         return DEFAULT_ENGINE;
     };
 }

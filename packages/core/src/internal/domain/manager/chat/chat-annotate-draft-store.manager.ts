@@ -3,7 +3,7 @@
  * 允许 App 经本 API 读写；禁止写入 `composer_draft_json`。
  *
  * 状态（`bySession` / `listeners`）归属 `ChatAnnotateDraftStore` 实例；
- * 模块只保留函数入口的方法引用，避免三端调用点迁移。
+ * 实例由登记表常驻内部行 chatAnnotateDraftStore 持有（install 换代不清缓存）。
  *
  * @module domain/manager/chat/chat-annotate-draft-store
  */
@@ -156,6 +156,3 @@ export class ChatAnnotateDraftStore {
         this.bySession.clear();
     };
 }
-
-/** 进程内批注草稿 store 单例；调用方使用 `chatAnnotateDraftStore.method(...)`。 */
-export const chatAnnotateDraftStore = new ChatAnnotateDraftStore();

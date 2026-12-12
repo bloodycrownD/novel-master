@@ -8,20 +8,24 @@
  * @module domain/manager/mcp/rename-mcp-server
  */
 
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { McpServerConfig } from "@/api/model/mcp/mcp-server-config.js";
-import type { McpConfigStore, McpRenameOutcome } from "../../repo/mcp/port/mcp-config-store.port.js";
+import { McpConfigStoreFactory } from "../../repo/mcp/impl/mcp-config-store.repository.js";
+import type { McpRenameOutcome } from "../../repo/mcp/port/mcp-config-store.port.js";
 
 export const McpServerRename = {
     /**
      * 换 ID 的编排：`store.rename` → `afterRename`。afterRename 失败就按旧配置
      * 改回旧 ID——不留「配置已改名、密钥写了一半」的状态。回滚尽力而为（自身
      * 失败不吞 afterRename 的错因）。`oldId === config.id` 时只是普通保存。
+     * 配置存储按对象装配拍板②在方法体内现造（kkv / secretStore 行间取，无状态
+     * 读写适配器，与调用方持有的 store 同源同语义）。
      */
     // nm-style: keep-public — 双端（desktop handlers/mcp.ts、mobile mcp-config.store.ts）共用的换 ID 编排入口，spec 变更点清单指定本符号进 public。
-    withAfterStep: async (deps: { readonly configStore: McpConfigStore }, oldId: string, config: McpServerConfig, afterRename?: () => Promise<void>): Promise<Result<McpRenameOutcome, AppError>> => {
-        const { configStore } = deps;
+    withAfterStep: async (oldId: string, config: McpServerConfig, afterRename?: () => Promise<void>): Promise<Result<McpRenameOutcome, AppError>> => {
+        const configStore = McpConfigStoreFactory.create({ kkv: CoreInternal.get("kkv"), secretStore: CoreInternal.get("secretStore") });
         if (oldId === config.id) {
             const saved = await configStore.save(config);
             return saved.ok ? Result.ok({oauthMigrated: true}) : Result.err(saved.error);

@@ -81,8 +81,11 @@ function errorDetail(error: unknown): string {
 
 /**
  * 数据库备份导入（校验 → 读快照 → 关连接 → 替换 → 恢复三表 → 失败分流）。
+ * （原对象字面量补成类，对象装配「对象字面量补成类」口径，登记内部行
+ * importDatabaseBackup；平台依赖 {@link ImportDatabaseBackupDeps} 是调用方
+ * 逐次传入的数据参数，保持形参不变。）
  */
-export const ImportDatabaseBackup = {
+export class ImportDatabaseBackup {
     /**
      * 从本地快照文件导入数据库，无对话框与 rebootstrap。调用方须在
      * `databaseReplaced === true`（或 cancelled 之外的失败落在
@@ -185,5 +188,5 @@ export const ImportDatabaseBackup = {
             }
         }
         return {kind: "completed", value: {databaseReplaced: true, providerTablesRestored: true}};
-    },
-} as const;
+    }
+}

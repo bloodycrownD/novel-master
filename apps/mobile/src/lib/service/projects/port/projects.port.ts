@@ -3,19 +3,8 @@
  * 批量删除裁决与复制的进程级锁。实现住 `impl/projects.service.ts`。
  */
 import type {ChatProject} from '@novel-master/core/model/chat';
-import type {ProjectService} from '@novel-master/core/service/chat';
 import type {Result, AppError} from '@novel-master/core/common';
-import type {ProjectPort} from '@/lib/repository/project/port/project.port';
-import type {ProjectCopyOutcome, ProjectDeleteVerdict, ProjectEvictContext} from '@/lib/model/projects/project-ops';
-
-export type ProjectsServiceDeps = {
-    /** 项目仓储（登记行 projectRepo）；工厂直用，不再经 RepositoryFactory 私有装配。 */
-    projectRepo: ProjectPort;
-    /** core 项目服务：get 薄委托（useChatTabScope 的项目元读取落这里，spec §7.2）。 */
-    projects: ProjectService;
-    /** 会话流管理的遗忘口；由宿主注入，service 不自己取 runtime。 */
-    forgetSession: ProjectEvictContext['forgetSession'];
-};
+import type {ProjectCopyOutcome, ProjectDeleteVerdict} from '@/lib/model/projects/project-ops';
 
 export interface ProjectsService {
     list(): Promise<ChatProject[]>;

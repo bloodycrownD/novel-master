@@ -7,21 +7,19 @@
  * @module domain/manager/template/template-pull
  */
 
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
-import { SessionWorkspaceInit } from "@/internal/domain/manager/template/initialize-session-workspace.manager.js";
-import { SessionWorkspacePush } from "@/internal/domain/manager/template/push-session-workspace.manager.js";
 import { SessionPromptCaches } from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
-import { createSessionKkvService } from "@/internal/domain/repo/session-kkv/create-session-kkv-service.js";
 
 /**
  * Default template pull: replace session subtree from project template.
  */
 export class DefaultTemplatePullService {
-    constructor(private readonly conn: TdbcConnection) {}
+    /** 依赖构造参数改取值属性（对象装配拍板②）：conn 行间取。 */
+    private get conn() { return CoreInternal.get("conn"); }
 
     /** nm-style: keep-public — TemplatePullService 端口方法；chat session.service 单点消费。 */
     async pullSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {
@@ -31,7 +29,7 @@ export class DefaultTemplatePullService {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
         await this.conn.transaction(async (tx) => {
-            await SessionWorkspaceInit.initialize(tx, session.projectId, sessionId, {
+            await CoreInternal.get("sessionWorkspaceInit").initialize(tx, session.projectId, sessionId, {
                 clearCheckpoints: true,
             });
         });
@@ -46,7 +44,7 @@ export class DefaultTemplatePullService {
         // <workplace> 前缀会继续注入已被替换掉的旧正文。
         // pushSessionTemplate 不加：push 是会话 → 项目方向，会话侧文件树不变，
         // 自己的 file_cache 依然有效，清了只会让下一 step 无谓重算。
-        await SessionPromptCaches.clear(sessionId, createSessionKkvService(this.conn));
+        await SessionPromptCaches.clear(sessionId);
         return Result.ok(undefined);
     }
 
@@ -59,7 +57,7 @@ export class DefaultTemplatePullService {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
         await this.conn.transaction(async (tx) => {
-            await SessionWorkspacePush.push(tx, session.projectId, sessionId);
+            await CoreInternal.get("sessionWorkspacePush").push(tx, session.projectId, sessionId);
         });
         // 提交后安排清理（安排点①：push 的 replaceSubtree 同款）。
         Maintenance.schedule(this.conn, "blob-gc", "version-cleanup");

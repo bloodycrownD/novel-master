@@ -222,7 +222,14 @@ function buildKeepAliveContent(): {
     return {title, body: lines.join('\n')};
 }
 
-export const AgentFinishedNotification = {
+/**
+ * 通知与前台保活管理器（登记行 notifications 行体 = new 本类）。
+ * 全部状态住模块级 holder（进程级：keepAliveState / notificationState / tapSlot /
+ * keepAliveLabels / lastFailedNotifyAt，跨 install 换代保留，与原进程级单例一致——
+ * notifee 前台服务是进程级的，状态入实例字段会被换代清掉）；类本身不存状态，
+ * 方法只是行为与模块态的入口。
+ */
+export class AgentFinishedNotification {
     /** 仅测试用：复位保活模块级状态（签名不变，调用方零改动）。 */
     resetKeepAliveStateForTests(): void {
         keepAliveState.running = false;
@@ -232,7 +239,7 @@ export const AgentFinishedNotification = {
         keepAliveState.labelsVersion = 0;
         keepAliveState.displayedVersion = -1;
         keepAliveState.chain = Promise.resolve();
-    },
+    }
 
     /**
    * 常驻开关的唯一驱动入口：写 keepAliveState.resident 并按开关值入队起/停。
@@ -253,7 +260,7 @@ export const AgentFinishedNotification = {
         }
         keepAliveState.resident = enabled;
         return enqueueKeepAliveSync(enabled);
-    },
+    }
 
     /**
    * 申请 Android 13+ POST_NOTIFICATIONS 运行时权限。
@@ -275,12 +282,12 @@ export const AgentFinishedNotification = {
             notificationState.permissionDenied = true;
         }
         return granted;
-    },
+    }
 
     /** 是否重置权限降级标记（仅测试用）。 */
     resetAgentNotificationPermissionStateForTests(): void {
         notificationState.permissionDenied = false;
-    },
+    }
 
     /**
    * 查询通知权限状态（设置页「通知权限」行展示用）。
@@ -295,7 +302,7 @@ export const AgentFinishedNotification = {
         }
         const settings = await notifee.getNotificationSettings();
         return isAuthorizationGranted(settings.authorizationStatus) ? 'authorized' : 'denied';
-    },
+    }
 
     /**
    * 手动申请通知权限（设置页「通知权限」行点击路径）。
@@ -316,17 +323,17 @@ export const AgentFinishedNotification = {
         }
         await notifee.openNotificationSettings();
         return 'denied';
-    },
+    }
 
     /** app 是否在前台（active）。 */
     isInForeground(): boolean {
         return AppState.currentState === 'active';
-    },
+    }
 
     /** 清除失败合并窗口记录（仅测试用）。 */
     resetFailedNotifyMergeStateForTests(): void {
         lastFailedNotifyAt.clear();
-    },
+    }
 
     /**
    * 发送「生成结束」本地通知。
@@ -343,7 +350,7 @@ export const AgentFinishedNotification = {
             return;
         }
         // 前台一律不发（含停留生成中会话的界面——前台自有完成反馈）。
-        if (AgentFinishedNotification.isInForeground()) {
+        if (this.isInForeground()) {
             return;
         }
         if (input.status === 'failed') {
@@ -377,7 +384,7 @@ export const AgentFinishedNotification = {
                 },
             },
         });
-    },
+    }
 
     /**
    * 登记保活内容标签（run 受理/标签查回后调用）。
@@ -404,7 +411,7 @@ export const AgentFinishedNotification = {
             }
         }
         return enqueueKeepAliveSync(keepAliveState.resident);
-    },
+    }
 
     /**
    * 摘除保活内容标签（单会话 run 收尾调用）。
@@ -430,7 +437,7 @@ export const AgentFinishedNotification = {
             keepAliveState.labelsVersion += 1;
         }
         return enqueueKeepAliveSync(false);
-    },
+    }
 
     /**
    * 注册通知点按处理：切 scope 到目标会话（经注入的回调）并导航到 Chat tab。
@@ -450,7 +457,7 @@ export const AgentFinishedNotification = {
                 void tapSlot.handler?.(sessionId);
             }
         });
-    },
+    }
 
     /** 通知点按后的编程式导航：回根 stack 并落到 Chat tab。 */
     navigateToChatTab(): void {
@@ -464,8 +471,8 @@ export const AgentFinishedNotification = {
         }
         // MainTabs 的参数为 NavigatorScreenParams；无类型参数时用泛型安全的裸 navigate。
         (ref.navigate as (name: string, params?: {screen?: string}) => void)('MainTabs', {screen: 'Chat'});
-    },
-} as const;
+    }
+}
 
 // 前台服务 runner：常驻 promise（既不 resolve 也不 reject），
 // 服务由 stopKeepAliveService 的 stopForegroundService 主动结束。
@@ -497,6 +504,7 @@ notifee.onBackgroundEvent(async ({type, detail}) => {
 AppState.addEventListener('change', state => {
     if (state === 'active' && tapSlot.pendingNavigation) {
         tapSlot.pendingNavigation = false;
-        AgentFinishedNotification.navigateToChatTab();
+        // Manager 改类后这里在模块级回调里现造实例（类本身不存状态，方法只是行为入口）。
+        new AgentFinishedNotification().navigateToChatTab();
     }
 });

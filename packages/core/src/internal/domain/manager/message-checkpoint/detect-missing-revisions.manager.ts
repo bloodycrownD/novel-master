@@ -21,11 +21,14 @@ export type FindMissingRevisionParams = {
     readonly pathsToReconcile: Iterable<string>;
 };
 
-export const MissingRevisions = {
+/** 回滚前缺失 revision 检测（原 MissingRevisions 对象字面量补成类，登记内部行 missingRevisions——对象装配拍板②）。 */
+export class MissingRevisions {
     /**
    * 扫描待 reconcile 路径，找出目标树中 revision 行不存在的路径。
    *
    * @remarks 仅检查 `targetTree` 中有版本指针的路径；待删除路径（不在 targetTree）不参与检测。
+   *   deps 形参保留不收成取值属性：仓储由调用方按所在阶段给（plan 段按根连接现造；
+   *   测试注入假仓储锁「批量查询而非逐条点查」的断言），是调用方必须给的接缝。
    */
     async findPointers(deps: FindMissingRevisionDeps, params: FindMissingRevisionParams): Promise<Result<string[], AppError>> {
         const { revisionRepo } = deps;
@@ -43,5 +46,5 @@ export const MissingRevisions = {
 
         const metas = await revisionRepo.findMetasByPathVersions(pairs);
         return Result.ok(pairs.filter((pair) => !metas.has(`${pair.path}:${pair.version}`)).map((pair) => pair.path));
-    },
-} as const;
+    }
+}

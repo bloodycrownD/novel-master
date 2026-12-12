@@ -7,6 +7,7 @@
 import { assert } from "@/api/common/assert.js";
 import { Text } from "@/api/common/text.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
+import { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type { ChatMessageData, ChatMessageHeader, MessageContent } from "@/api/model/chat/message.js";
 import type { ToolResultBlock as ChatToolResultBlock, ToolUseBlock } from "@/api/model/chat/content-block.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
@@ -24,16 +25,13 @@ import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { DefaultMessageCheckpointService } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import { ToolDefinitions } from "@/internal/domain/repo/llm/tool-definitions.js";
-import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
-import { OrphanToolResults } from "@/internal/domain/manager/prompt/normalize-orphan-tool-results-for-llm.manager.js";
 import { ThinkingContext } from "@/internal/domain/component/prompt/apply-thinking-context-for-llm.js";
-import { LlmExport } from "@/internal/domain/manager/prompt/normalize-for-llm-export.manager.js";
-import { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { EffectiveSkill } from "@/api/model/skills/effective-skill.js";
 import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
 import type { SkillFileContent, SkillListItem } from "@/internal/domain/model/skills/skill-service-types.js";
-import { LlmProtocol } from "@/internal/domain/manager/provider/infer-llm-protocol-from-model-id.manager.js";
-import type { ProviderRepository } from "@/internal/domain/repo/provider/port/provider.port.js";
+import { LastPromptUsage } from "@/internal/domain/component/tokenizer/last-prompt-usage.js";
+import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
@@ -47,7 +45,7 @@ import type { CompactionEvaluationContext } from "@/internal/domain/model/compac
 import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
 
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
-import { createCompactionOps, type CompactionOps } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
+import { CompactionOps } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 import type { ChatSession } from "@/api/model/chat/session.js";
@@ -140,63 +138,104 @@ export interface AgentRunnerLastPromptUsage {
     pick(rounds: readonly ModelRoundSummary[]): number | undefined;
 }
 
-interface DefaultAgentRunnerDeps {
-    readonly session: AgentSession;
-    readonly modelRequests: Pick<DefaultModelRequestService, "request">;
-    readonly savedModels: SavedModelRepository;
-    /** 用于自定义服务商协议推断；缺省时仅内置固定 UUID 可解析。 */
-    readonly providers?: Pick<ProviderRepository, "findById">;
-    readonly registry: ToolRegistry<BuiltinToolContext>;
-    readonly toolCtx: BuiltinToolContext;
-    /**
-   * skillAttach 附件 hydrate（`$技能` 首次引用附 SKILL.md 全文）的技能服务
-   * 工厂；与 toolCtx.skills 同一 SkillService 实例，但不随 D4（skill
-   * 被 policy deny）置空——显式引用不受工具禁用影响（SPEC「$ 引用」节）。
-   * 未注入时 hydrate 走「原样带过」降级路径。
-   */
-    readonly skills?: () => AgentRunnerSkills;
-    readonly eventBus: SimpleEventBus;
-    readonly sessionKkv: SessionKkvService;
-    readonly workplace: (rootPath: string) => WorkplaceService;
-    /**
-   * mutating 工具并行 settled 后同步 checkpoint；失败会中断当前 agent run。
-   * @remarks 在 append tool_results 之前 await，避免对话继续但无 checkpoint。
-   */
-    readonly messageCheckpoint?: Pick<DefaultMessageCheckpointService, "capture" | "backfillMissingBaselines" | "release">;
-    readonly compactionConditions?: CompactionConditionEvaluator;
-    /** 压缩执行所需的消息服务（hide + 截断入口）；对话轨由 assembleAgentRunnerDeps 注入。 */
-    readonly messages?: AgentRunnerMessages;
-    /** prompt token 用量写口（进程内热层 + session KKV 双写/失效）；bootstrap 以 PromptTokenUsage 单例默认填充。 */
-    readonly promptTokenUsage: AgentRunnerPromptTokenUsage;
-    /** 每 run 终值用量回锚读口；bootstrap 以 LastPromptUsage 单例默认填充。 */
-    readonly lastPromptUsage: AgentRunnerLastPromptUsage;
-    /** 按 sessionId 累积 in-flight 流式 partial，供子会话首次进入查询。 */
-    readonly streamRegistry?: AgentStreamRegistry;
-    /** 每步 tool_use 查找源（可见-only；见 {@link CreateAgentRunnerDeps} 同名字段）。 */
-    readonly listVisibleSessionMessages?: () => Promise<readonly ChatMessageData[]>;
-    /** 思考上下文偏好窄切片（每 run 一次快照；未注入时等同默认开）。 */
-    readonly preferences?: AgentRunnerPreferences;
-}
-
 /**
  * Executes agent loops: conditions → LLM → tools → repeat up to maxSteps.
+ *
+ * 原 DefaultAgentRunnerDeps 依赖构造集合随对象装配改造删除（拍板②）：依赖改
+ * 类内取值属性，每 run 数据（session / registry / toolCtx）留构造参数；原
+ * AgentRunnerDepsAssembler.assemble 的装配职责（含对话轨 / 事件轨
+ * includeCompactionOrchestrator 差异）随之收进本类。
  */
 export class DefaultAgentRunner {
     private readonly toolRunner: ToolRunner<BuiltinToolContext>;
-    /** 压缩执行 ops（sessionKkv + messages 元组构造期绑死，规格 §8.2 B1-2）；messages 未注入时为 null——压缩路径由 assert 拦截（子代理不注入）。 */
-    private readonly compaction: CompactionOps | null;
 
-    constructor(private readonly deps: DefaultAgentRunnerDeps) {
-        this.toolRunner = new ToolRunner(deps.registry);
-        this.compaction = deps.messages == null ? null : createCompactionOps({ sessionKkv: deps.sessionKkv, messages: deps.messages });
+    /** 对话轨 / 事件轨差异（原 AgentRunnerDepsAssembler.assemble 的 includeCompactionOrchestrator）：true 时压缩链依赖（compactionConditions / messages）可取，事件轨（子代理）两依赖恒不可取，与原装配逐键一致。 */
+    private readonly includeCompactionOrchestrator: boolean;
+
+    constructor(
+        /** 本 run 的会话（每 run 数据）。 */
+        readonly session: AgentSession,
+        /** 本 run 的工具注册表（每 run 数据；toolRunner 构造期绑定同原口径）。 */
+        private readonly registry: ToolRegistry<BuiltinToolContext>,
+        /** 本 run 的工具上下文（每 run 数据）。 */
+        readonly toolCtx: BuiltinToolContext,
+        includeCompactionOrchestrator: boolean,
+    ) {
+        this.toolRunner = new ToolRunner(registry);
+        this.includeCompactionOrchestrator = includeCompactionOrchestrator;
+    }
+
+    /** 当代连接（savedModels / providers 仓储按连接现造；repos 内部行落地前的事务入口迁移过渡口径）。 */
+    private get conn() { return CoreInternal.get("conn"); }
+
+    /** 模型请求口（modelRequests 行）。 */
+    private get modelRequests(): Pick<DefaultModelRequestService, "request"> { return CoreInternal.get("modelRequests"); }
+
+    /** 已保存模型仓储（按当代连接现造，无内存状态）。 */
+    private get savedModels(): SavedModelRepository { return new SqliteSavedModelRepository(this.conn); }
+
+    /** 事件总线（条目）。 */
+    private get eventBus() { return CoreInternal.get("eventBus"); }
+
+    /** 会话 KKV（内部行 sessionKkv）。 */
+    private get sessionKkv(): SessionKkvService { return CoreInternal.get("sessionKkv"); }
+
+    /** 常驻工作区服务工厂（workplace 管理器内部自建，§5.4 拆两路：核心内部链直用管理器，不走应用侧门面——与 run-agent-turn 同款；conn / 仓储 / smart 规则 provider 收进 WorkplaceManager 类内取值属性）。 */
+    private get workplace(): (rootPath: string) => WorkplaceService {
+        // nm-style: keep-closure — 签名即原装配切片形态（(rootPath) => WorkplaceService），调用方按 run 内根路径现取。
+        return (rootPath) => new WorkplaceManager(rootPath);
+    }
+
+    /** prompt token 用量写口（内部行 promptTokenUsage，常驻行）。 */
+    private get promptTokenUsage(): AgentRunnerPromptTokenUsage { return CoreInternal.get("promptTokenUsage"); }
+
+    /** 每 run 终值用量回锚读口（component/tokenizer 零件层本体）。 */
+    private get lastPromptUsage(): AgentRunnerLastPromptUsage { return LastPromptUsage; }
+
+    /** 流式 partial 注册表（agentTurnExtras 可选条目：桌面装、手机不装，与原装配口径一致）。 */
+    private get streamRegistry(): AgentStreamRegistry | undefined { return CoreInternal.get("agentTurnExtras")?.streamRegistry; }
+
+    /** skillAttach 附件 hydrate（`$技能` 首次引用附 SKILL.md 全文）的技能服务工厂；与 toolCtx.skills 同一 SkillService 实例，但不随 D4（skill 被 policy deny）置空——显式引用不受工具禁用影响。 */
+    private get skills(): () => AgentRunnerSkills { return () => CoreInternal.get("skills"); }
+
+    /** 思考上下文偏好窄切片（preferences 行，PersistentPreferences 结构满足切片；两轨装配恒传，与原行为一致）。 */
+    private get preferences(): AgentRunnerPreferences { return CoreInternal.get("preferences"); }
+
+    /** mutating 工具并行 settled 后同步 checkpoint；失败会中断当前 agent run（messageCheckpoint 行切片；两轨装配恒传，与原行为一致）。 */
+    private get messageCheckpoint(): Pick<DefaultMessageCheckpointService, "capture" | "backfillMissingBaselines" | "release"> { return CoreInternal.get("messageCheckpoint"); }
+
+    /** 压缩执行所需的消息服务切片（hide + 截断入口；对话轨可取，事件轨 undefined——原 includeCompactionOrchestrator:false 装配同款）。 */
+    private get messages(): AgentRunnerMessages | undefined {
+        return this.includeCompactionOrchestrator ? CoreInternal.get("messages") : undefined;
+    }
+
+    /** 压缩条件评估器（对话轨可取；事件轨 undefined，同上）。 */
+    private get compactionConditions(): CompactionConditionEvaluator | undefined {
+        return this.includeCompactionOrchestrator ? CoreInternal.get("compactionConditions") : undefined;
+    }
+
+    /** 压缩执行 ops（原构造期 createCompactionOps({sessionKkv, messages}) 现造；CompactionOps 无状态，sessionKkv / messages 在其类内取值属性取，行实例一代一套——绑定语义与原「deps 绑死闭包」一致）；messages 未注入时为 null——压缩路径由 assert 拦截（子代理不注入）。 */
+    private get compaction(): CompactionOps | null {
+        return this.messages == null ? null : new CompactionOps();
+    }
+
+    /** 每步 tool_use 查找源（可见-only；messages 行 + 本 run toolCtx.sessionId 推导，原 assembler 同款）。 */
+    private get listVisibleSessionMessages(): () => Promise<readonly ChatMessageData[]> {
+        return async () => {
+            const read = await CoreInternal.get("messages").listBySession(this.toolCtx.sessionId, { includeHidden: false });
+            // nm-throw: keep — Outcome→throw 转码：同 chat-agent-session 口径，交 runner 收口。
+            if (read.kind === "failed") throw read.error;
+            assert(read.kind === "completed", "listVisibleSessionMessages 未注入 hooks，listBySession 不应产生中断");
+            return read.value;
+        };
     }
 
     async run(options: AgentRunOptions): Promise<Result<AgentRunResult, AppError>> {
         const { sessionId, projectId } = options;
         const persistMessages = options.persistMessages !== false;
         const publishRunLifecycle = options.publishRunLifecycle !== false;
-        const bus = this.deps.eventBus;
-        const session = persistMessages ? this.deps.session : new EphemeralOverlayAgentSession(this.deps.session, sessionId);
+        const bus = this.eventBus;
+        const session = persistMessages ? this.session : new EphemeralOverlayAgentSession(this.session, sessionId);
 
         const runId = Random.uuid();
 
@@ -230,11 +269,11 @@ export class DefaultAgentRunner {
         // 死循环检测器按 run 建一个：跨轮窗口状态收在实例里，runner 不再手动维护。
         const doomLoop = new DoomLoopDetector(options.definition.runtime);
 
-        const tools = ToolDefinitions.fromRegistry(this.deps.registry, this.deps.toolCtx);
+        const tools = ToolDefinitions.fromRegistry(this.registry, this.toolCtx);
         // 技能索引预算：消费装配期 toolCtx.skills 的生效清单快照（每 run 一次，
         // 回合内技能启停不即时反映）；skill 被 policy 禁用时闭包为空，
         // 索引随之置空（D4：工具与索引同进退）。
-        const skillBudget = this.deps.toolCtx.skills?.effective.filter((s) => s.effective);
+        const skillBudget = this.toolCtx.skills?.effective.filter((s) => s.effective);
         const skillsIndex = skillBudget?.map((s) => ({
             name: s.name,
             displayName: s.displayName ?? s.name,
@@ -264,7 +303,7 @@ export class DefaultAgentRunner {
         // 开关收紧；前奏发生在任何请求发出之前，「不存在」「已关闭」统一本码，
         // 不走 request() 的双轨。主 try 之前的前置失败沿返回值交入口壳
         // （STARTED 未发，入口壳补 FAILED('')）。
-        const savedModelFound = await this.deps.savedModels.findById(options.savedModelId);
+        const savedModelFound = await this.savedModels.findById(options.savedModelId);
         if (!savedModelFound.ok) return Result.err(savedModelFound.error);
         if (savedModelFound.value == null || !savedModelFound.value.enabled) {
             return Result.err(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: options.savedModelId, model_label: savedModelFound.value?.modelName ?? options.savedModelId }));
@@ -277,8 +316,8 @@ export class DefaultAgentRunner {
         // 回退 false（跟随默认关，与旧版「思考不进上下文」行为一致、无兼容风险）
         // 并记标签日志；GUI 无自愈入口，用户重置偏好后自然恢复。
         let thinkingContextEnabled = false;
-        if (this.deps.preferences != null) {
-            const pref = await this.deps.preferences.getThinkingContextEnabled();
+        if (this.preferences != null) {
+            const pref = await this.preferences.getThinkingContextEnabled();
             if (!pref.ok) {
                 if (!AppErrorOps.is(pref.error, "PREFERENCES_INVALID_VALUE")) {
                     return Result.err(pref.error);
@@ -325,7 +364,7 @@ export class DefaultAgentRunner {
                 if (publishRunLifecycle) {
                     bus.publish(EVENT_AGENT_RUN_FINISHED, { sessionId, projectId, runId, stopReason, vfsMutated: vfsMutatedInRun });
                 }
-                void this.deps.promptTokenUsage.invalidate(sessionId, this.deps.sessionKkv);
+                void this.promptTokenUsage.invalidate(sessionId, this.sessionKkv);
                 return Result.ok({ stepsExecuted, finished, stopReason, rounds });
             }
             const runError = e instanceof Error ? e.message : String(e);
@@ -358,7 +397,7 @@ export class DefaultAgentRunner {
             // FAILED / 非 Abort throw 不到达 FINISHED：必清 API 占用（进程内热层 +
             // session KKV 行双删），避免重启后从 KKV 读回旧值。
             // run 收尾不等 IO：这里刻意保持 fire-and-forget（不 await KKV 删除）。
-            void this.deps.promptTokenUsage.invalidate(sessionId, this.deps.sessionKkv);
+            void this.promptTokenUsage.invalidate(sessionId, this.sessionKkv);
             if (publishRunLifecycle) {
                 bus.publish(EVENT_AGENT_RUN_FAILED, {
                     sessionId,
@@ -390,7 +429,7 @@ export class DefaultAgentRunner {
         try {
             // wt 提升到循环外（仅取一次）：工厂每次调用会 new 新服务实例，
             // 每步重建会让 liveViewInFlight 并发去重跨 step 失效。
-            const wt = this.deps.workplace(wtRootPath);
+            const wt = this.workplace(wtRootPath);
             // 回合快照预取：文本含 `$filetree` 时渲染一次供回合内全部 step 复用，
             // 否则不渲染（回退实时渲染，等价旧行为——不含该宏时也不会走到渲染）。
             const macroLayout = options.definition.prompts;
@@ -443,7 +482,8 @@ export class DefaultAgentRunner {
                 // 分解；丢掉则 run 侧全程无指纹（既不命中记忆也不分解，①②批收益在
                 // 评估链归零）。与 desktop build 的 ctx 同款透传（见
                 // session-prompt-input.service.ts 的 `workplaceFingerprint: fingerprint`）。
-                const assembleDeps: AssembleWorkplaceDisplayDeps = { sessionKkv: this.deps.sessionKkv, workplace: wt, vfs: this.deps.toolCtx.vfs, layout: options.definition.prompts };
+                // sessionKkv 依赖随 WorkplaceDisplayAssembler 改造收进该类内取值属性（对象装配拍板②），装配入参不再携带。
+                const assembleDeps: AssembleWorkplaceDisplayDeps = { workplace: wt, vfs: this.toolCtx.vfs, layout: options.definition.prompts };
                 const assembleOptions: AssembleWorkplaceDisplayOptions = {
                     kkvSessionId: session.kkvScopeSessionId,
                     checkpoint: () => AbortScopeFactory.interruptOf(signal),
@@ -466,8 +506,8 @@ export class DefaultAgentRunner {
 
                 const prepareRuntime = {
                     sessionId,
-                    sessionKkv: this.deps.sessionKkv,
-                    vfs: this.deps.toolCtx.vfs,
+                    sessionKkv: this.sessionKkv,
+                    vfs: this.toolCtx.vfs,
                     // seenPaths 只吃 full 档（attach 去重 S0）；workplaceSeenPaths 吃全量可见档
                     // （workplace 省略判定）——两者分家是 S0 对齐的关键。
                     seenPaths: prefixPaths,
@@ -479,10 +519,10 @@ export class DefaultAgentRunner {
                     // skillAttach hydrate：`$技能` 首次引用附 SKILL.md 全文。
                     // 用 deps.skills 而非 toolCtx.skills——后者在 skill 被 policy
                     // deny（D4）时置空，而显式引用不受工具禁用影响。
-                    skills: this.deps.skills?.(),
+                    skills: this.skills(),
                     projectId,
                 };
-                const prepared = await PromptAssembler.prepare(visible, prepareRuntime);
+                const prepared = await CoreInternal.get("promptAssembler").prepare(visible, prepareRuntime);
                 if (!prepared.ok) return finishRunFailure(prepared.error);
                 visible = prepared.value;
                 if (signal?.aborted) {
@@ -497,7 +537,7 @@ export class DefaultAgentRunner {
                 // skill load seen 共享（方向 A）：把本请求可见窗口内 `$` 引用过的
                 // 技能名回填进 skills 闭包，load 工具据此返回短提示（与 $ 附件
                 // 同一可见窗口口径；压缩隐藏后自动重置，下次 load 重新附全文）。
-                const skillsSeenCtx = this.deps.toolCtx.skills;
+                const skillsSeenCtx = this.toolCtx.skills;
                 if (skillsSeenCtx?.referencedNames != null) {
                     const names = skillsSeenCtx.referencedNames;
                     names.clear();
@@ -513,7 +553,7 @@ export class DefaultAgentRunner {
                 const promptRenderCtx = {
                     workplaceDisplay,
                     messages: visible,
-                    vfs: this.deps.toolCtx.vfs,
+                    vfs: this.toolCtx.vfs,
                     now: turnNow,
                     workplace: wt,
                     filetree: turnFiletree,
@@ -524,11 +564,11 @@ export class DefaultAgentRunner {
                     // （记忆键 / 增量分解的按指纹缓存）消费，渲染侧忽略——零行为影响。
                     workplaceFingerprint: fingerprint,
                 };
-                const promptInputBuilt = await PromptBuilder.llmInput(options.definition.prompts, promptRenderCtx, { agentStepIndex: step });
+                const promptInputBuilt = await CoreInternal.get("promptBuilder").llmInput(options.definition.prompts, promptRenderCtx, { agentStepIndex: step });
                 if (!promptInputBuilt.ok) return finishRunFailure(promptInputBuilt.error);
                 const promptInput = promptInputBuilt.value;
 
-                if (persistMessages && this.deps.compactionConditions != null) {
+                if (persistMessages && this.compactionConditions != null) {
                     const compactionEvaluation: CompactionEvaluationContext = {
                         sessionId,
                         modelContext: { workspaceModelId: options.workspaceModelId, savedModelId: options.savedModelId },
@@ -538,12 +578,12 @@ export class DefaultAgentRunner {
                         // 压缩评估的本地估算必须含 tools 段（与 API 口径可比）；
                         // sessionKkv 让读口能命中落库的 API 值（跨重启同口径）。
                         tools,
-                        sessionKkv: this.deps.sessionKkv,
+                        sessionKkv: this.sessionKkv,
                         // 本 step 开头那次 session.list() 的条数（prepare 覆盖 visible
                         // 之前取的），供 VisibleFloorTrigger 零读取复用。
                         visibleMessageCount,
                     };
-                    const evaluated = await this.deps.compactionConditions.shouldRequestCompaction(this.deps.session, compactionEvaluation);
+                    const evaluated = await this.compactionConditions.shouldRequestCompaction(this.session, compactionEvaluation);
                     if (!evaluated.ok) return finishRunFailure(evaluated.error);
                     const shouldCompact = evaluated.value;
                     if (signal?.aborted) {
@@ -556,7 +596,7 @@ export class DefaultAgentRunner {
                         // 在 includeCompactionOrchestrator:true 时与 compactionConditions 同注入。
                         const compaction = this.compaction;
                         assert(compaction != null, "compaction requires messages");
-                        const hiddenDepth = await this.deps.compactionConditions!.getHideStartDepth();
+                        const hiddenDepth = await this.compactionConditions!.getHideStartDepth();
                         if (!hiddenDepth.ok) return finishRunFailure(hiddenDepth.error);
                         const hideStartDepth = hiddenDepth.value;
                         await compaction.run({ sessionId, hideStartDepth });
@@ -565,13 +605,13 @@ export class DefaultAgentRunner {
                 }
 
                 const llmInput = promptInput;
-                const zones = PromptBuilder.zones(options.definition.prompts, {
+                const zones = CoreInternal.get("promptBuilder").zones(options.definition.prompts, {
                     agentStepIndex: step,
                     workplaceDisplay,
                     skillsIndex,
                 });
-                const protocol = await LlmProtocol.fromSavedModelId(options.savedModelId, this.deps.savedModels, this.deps.providers);
-                const exportMessages = LlmExport.normalize(llmInput.messages, protocol, zones);
+                const protocol = await CoreInternal.get("llmProtocol").fromSavedModelId(options.savedModelId);
+                const exportMessages = CoreInternal.get("llmExport").normalize(llmInput.messages, protocol, zones);
                 // 思考上下文剥离：LlmExport.normalize 之后、orphan 归一化之前。
                 // 容量 1 判定只看 assistant 消息，与 orphan 归一化顺序无耦合，
                 // 此处保持既有插入位置（历史顺序、避免无关行为差异）。
@@ -581,7 +621,7 @@ export class DefaultAgentRunner {
                     retainProtocolMinimum: true,
                     requestThinkingEnabled,
                 });
-                const llmMessages = OrphanToolResults.normalizeForLlm(strippedMessages);
+                const llmMessages = CoreInternal.get("orphanToolResults").normalizeForLlm(strippedMessages);
 
                 // tool_use 查找源：解析出站 tool_result 的函数名（Gemini
                 // functionResponse 必须有合法 name）。两个收窄正交叠加：
@@ -614,8 +654,8 @@ export class DefaultAgentRunner {
                 //    到名字，出站 wire 与 RT-01 改动前一致（不引入 spec 未承认的 wire 变化）。
                 //    代价是 ephemeral run 每 step 一次全列读——已知取舍，甲案保守。
                 let toolUseLookupMessages: readonly ChatMessageData[] | undefined;
-                if (protocol === "gemini" && this.deps.listVisibleSessionMessages != null) {
-                    toolUseLookupMessages = stepCompactionEmitted || !persistMessages ? await this.deps.listVisibleSessionMessages() : visibleBeforePrepare;
+                if (protocol === "gemini" && this.listVisibleSessionMessages != null) {
+                    toolUseLookupMessages = stepCompactionEmitted || !persistMessages ? await this.listVisibleSessionMessages() : visibleBeforePrepare;
                 }
 
                 // 计时采集（spec 指标口径）：requestStartedAtMs 为请求发起时刻；
@@ -625,7 +665,7 @@ export class DefaultAgentRunner {
                 let firstContentAtMs: number | null = null;
                 let innerOnStream: StreamEventListener | undefined;
                 if (options.stream) {
-                    innerOnStream = publishRunLifecycle ? AgentRunner.wrapStreamForBus({ bus, sessionId, runId, streamRegistry: this.deps.streamRegistry, usageBase: runUsageBase, userOnStream: options.onStream }) : options.onStream;
+                    innerOnStream = publishRunLifecycle ? AgentRunner.wrapStreamForBus({ bus, sessionId, runId, streamRegistry: this.streamRegistry, usageBase: runUsageBase, userOnStream: options.onStream }) : options.onStream;
                 }
                 // 在 bus 分发层之外再包一层 timing onStream：只记首个内容事件时刻，
                 // 不改变事件流向内层回调；wrapStreamForBus 本身不动。
@@ -654,7 +694,7 @@ export class DefaultAgentRunner {
                         onStream,
                         scope,
                     };
-                    const requested = await this.deps.modelRequests.request(options.savedModelId, "", requestOptions);
+                    const requested = await this.modelRequests.request(options.savedModelId, "", requestOptions);
                     if (!requested.ok) return finishRunFailure(requested.error);
                     result = requested.value;
                 } catch (e: unknown) {
@@ -749,7 +789,7 @@ export class DefaultAgentRunner {
                         // 避免用户在 step N≥2 重进子会话时拿到 step1+…+stepN 的拼接
                         // （前几步已落库文本被当成大 delta 重复推）。reset 只清累积、
                         // 不换句柄，run 边界的所有权比对仍由 register/unregister 负责。
-                        this.deps.streamRegistry?.reset(sessionId);
+                        this.streamRegistry?.reset(sessionId);
                     }
                 }
 
@@ -838,7 +878,7 @@ export class DefaultAgentRunner {
                     outcomes.push(null);
                 }
 
-                const parallelResults = await this.toolRunner.runParallel(runnableCalls, this.deps.toolCtx);
+                const parallelResults = await this.toolRunner.runParallel(runnableCalls, this.toolCtx);
                 let parallelIdx = 0;
                 for (let i = 0; i < outcomes.length; i++) {
                     if (outcomes[i] == null) {
@@ -860,9 +900,9 @@ export class DefaultAgentRunner {
                     })
                 );
 
-                if (vfsMutated && persistMessages && assistantMessage != null && this.deps.messageCheckpoint != null) {
+                if (vfsMutated && persistMessages && assistantMessage != null && this.messageCheckpoint != null) {
                     try {
-                        await this.deps.messageCheckpoint.capture(sessionId, projectId, assistantMessage.id);
+                        await this.messageCheckpoint.capture(sessionId, projectId, assistantMessage.id);
                     } catch (error) {
                         log.error("checkpoint_capture_failed", {
                             stage: "checkpoint_capture",
@@ -931,13 +971,13 @@ export class DefaultAgentRunner {
         // 终 step usage 缺 promptTokens 而 picked 取自前步时，锚点也是前步的）。
         // persistMessages=false（overlay run）的终值同样不落——锚点口径属持久
         // 会话，与 anchorStepUsage / 失败消息落库同一条豁免，走 else 连旧值失效。
-        const picked = this.deps.lastPromptUsage.pick(rounds);
+        const picked = this.lastPromptUsage.pick(rounds);
         if (persistMessages && stopReason === "completed" && picked !== undefined) {
             const usageRecord = {promptTokens: picked, atMs: Date.now(), savedModelId: options.savedModelId, ...(lastAnchorSeq != null ? {anchorSeq: lastAnchorSeq} : {})};
-            this.deps.promptTokenUsage.recordUsage(sessionId, usageRecord, this.deps.sessionKkv);
+            this.promptTokenUsage.recordUsage(sessionId, usageRecord, this.sessionKkv);
         } else {
             // run 收尾不等 IO：这里刻意保持 fire-and-forget（不 await KKV 删除）。
-            void this.deps.promptTokenUsage.invalidate(sessionId, this.deps.sessionKkv);
+            void this.promptTokenUsage.invalidate(sessionId, this.sessionKkv);
         }
 
         return Result.ok({
@@ -972,7 +1012,7 @@ export class DefaultAgentRunner {
             return args.prevAnchorSeq;
         }
         const usageRecord = {promptTokens, atMs: Date.now(), savedModelId: args.savedModelId, ...(args.anchorSeq != null ? {anchorSeq: args.anchorSeq} : {})};
-        this.deps.promptTokenUsage.recordUsage(args.sessionId, usageRecord, this.deps.sessionKkv);
+        this.promptTokenUsage.recordUsage(args.sessionId, usageRecord, this.sessionKkv);
         return args.anchorSeq;
     }
 }
@@ -997,22 +1037,19 @@ type StreamBusWrapParams = {
 type StreamEventListener = (event: LlmStreamEvent) => void;
 
 /**
- * agent-runner 模块级 helper 集合的类型面（显式注解，`as const` 推断的方法类型
- * 不参与属性访问的调用期收窄，注解后成员签名稳定可查）。
+ * agent-runner helper 集合（run 主循环外的流式事件合批包装；原 `AgentRunner`
+ * 对象字面量补成静态方法类——纯函数集合无依赖无状态，调用形态
+ * `AgentRunner.wrapStreamForBus(...)` 与原对象属性访问一致；同 CompactionOps
+ * 先例：被持有者现造/直调的协作类，不进登记表）。
  */
-interface AgentRunnerHelpers {
-    wrapStreamForBus(p: StreamBusWrapParams): StreamEventListener | undefined;
-}
-
-/** agent-runner 模块级 helper 集合（run 主循环外的流式事件合批包装）。 */
-export const AgentRunner: AgentRunnerHelpers = {
+export class AgentRunner {
     /**
    * @internal Exposed for stream-bus deferral unit tests.
    *
    * nm-style: keep-public — 本函数独立承载「单 microtask 合批」状态机
    * （pendingQueue / flushScheduled）与跨批次顺序不变量，6 条 stream-bus 测试
    * 直接钉住该语义；内联进 run() 会把状态机与 step 循环耦合，顺序测试也不得不
-   * 驱动整个 runner，故保留模块级导出作为测试支持 API。
+   * 驱动整个 runner，故保留导出作为测试支持 API。
    *
    * 这里不再为每个 stream event 各自 `queueMicrotask`：那样 N 个 event 会插进 N 条微任务，
    * 中间可能被其它微任务（订阅者倒序调用、scheduler 等）插入，跨批次顺序不稳。
@@ -1022,7 +1059,7 @@ export const AgentRunner: AgentRunnerHelpers = {
    * 批次间也只有一个微任务槽位，跨批次顺序不会被随机插入打乱。bus.publish 仍然不在调用方
    * 同步执行（避免订阅者中途回访 runner 产生的重入）。
    */
-    wrapStreamForBus(p: StreamBusWrapParams): StreamEventListener | undefined {
+    static wrapStreamForBus(p: StreamBusWrapParams): StreamEventListener | undefined {
     const { bus, sessionId, runId, streamRegistry, usageBase, userOnStream } = p;
     // 待发布的 bus event 列表；同一同步批次内累积，由唯一一个 microtask 一次性 flush。
     const pendingQueue: Array<() => void> = [];
@@ -1101,5 +1138,5 @@ export const AgentRunner: AgentRunnerHelpers = {
         scheduleStreamPublish(ev);
         userOnStream(ev);
     };
-    },
-} as const;
+    }
+}

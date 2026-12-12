@@ -1,8 +1,6 @@
 /** VFS 仓储的契约：带加工口 + core 规则快照刷新（conn 形态）+ R4 规则族包装，实现见 ../impl/vfs.repository.ts。 */
-import type {VfsService} from '@novel-master/core/service/vfs';
 import type {DefaultWorkplaceService} from '@novel-master/core/service/workplace';
 import type {AppError, Result} from '@novel-master/core/common';
-import type {TdbcConnection} from '@novel-master/core/driver/tdbc';
 import type {InclusionMode, SetDirRuleInput} from '@novel-master/core/model/workplace';
 
 /** workplace 规则族成员消费的切片（core WorkplaceRuleOpsSlice 的本地形状；runtime.workplace 现建实例满足，切片成员全在 core 门面 DefaultWorkplaceService 上）。 */
@@ -46,16 +44,6 @@ export type MoveEntriesBatchReport = {
     readonly skipped: number;
     readonly failures: readonly BatchMoveFailure[];
 };
-
-/** vfsRepo 行的懒解析依赖（成员名 = 登记表条目名，spec §3.2 vfsRepo 行）：方法体 deps.X 现取，换代由 install 清行缓存兜底。 */
-export interface VfsRepositoryDeps {
-    /** 单树 VFS 工厂：deleteEntry / createFile / createDirectory 与 R4 编排每次调用现建实例（镜像 runtime.vfs()）。 */
-    readonly vfs: () => VfsService;
-    /** 数据库连接：refreshRuleSnapshot 的 core 形态（R4 定案——端上不再为这次调用持 sessionKkv）。 */
-    readonly conn: TdbcConnection;
-    /** 工作区服务工厂：refreshRuleSnapshot 与 R4 规则族按根路径现建（镜像 runtime.workplace）。 */
-    readonly workplace: (rootPath: string) => DefaultWorkplaceService;
-}
 
 export interface VfsPort {
     /** VFS 删除；options.cleanupRules 传入时 workplace 规则清理与删除落在 core 同一事务。 */

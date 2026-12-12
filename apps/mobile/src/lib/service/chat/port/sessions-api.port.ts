@@ -9,21 +9,8 @@
  */
 import type {ChatSession, ComposerDraftTokenRange, MessageAttachment} from '@novel-master/core/model/chat';
 import type {Result, AppError} from '@novel-master/core/common';
-import type {SessionRuntimeService} from '@novel-master/core/service/chat';
-import type {PersistentState} from '@novel-master/core/service/persistent-state';
-import type {AgentRegistryService} from '@novel-master/core/service/agent';
-import type {ProviderModelService, ProviderService} from '@novel-master/core/service/provider';
 import type {ChatAgentMeta} from '@/lib/logic/chat/chat-agent-meta';
 import type {ModelDisplayLabelResult} from '@/lib/model/providers/model-display-label';
-
-/** SessionsApi 的声明式依赖（成员名 = 登记表条目名，spec §2.2）。 */
-export interface SessionsApiDeps {
-    readonly sessions: SessionRuntimeService;
-    readonly state: PersistentState;
-    readonly agentRegistry: AgentRegistryService;
-    readonly coreProviders: ProviderService;
-    readonly providerModels: ProviderModelService;
-}
 
 /**
  * 草稿三件套（正文 + 状态条 attachments + 确认区间）：与 composer-draft 的
@@ -43,7 +30,7 @@ export interface SessionsApi {
     listByProject(projectId: string): Promise<Result<ChatSession[], AppError>>;
     /** 重命名会话。 */
     rename(id: string, title: string): Promise<Result<ChatSession, AppError>>;
-    /** 会话 agent meta（智能体名 / 生效模型标签）：ChatAgentMeta.load 的手机端出口，依赖由工厂注入。
+    /** 会话 agent meta（智能体名 / 生效模型标签）：ChatAgentMeta.load 的手机端出口，依赖经类内取值属性现取。
      * nm-style: keep-public — 界面/hook 的唯一出口（界面禁触运行时，守卫规则十三），不内联。
      */
     loadAgentMeta(projectId: string, sessionId: string): Promise<Result<ChatAgentMeta, AppError>>;
@@ -67,7 +54,7 @@ export interface SessionsApi {
      * nm-style: keep-public — 界面/hook 的唯一出口（界面禁触运行时，守卫规则十三），不内联。
      */
     getCurrentModelId(): Promise<Result<string | undefined, AppError>>;
-    /** 指针解析为展示信息（ModelDisplayLabel.resolve 薄委托，providers 装配由 deps 注入）：含 exists/label，存在性判据见该 helper。
+    /** 指针解析为展示信息（ModelDisplayLabel.resolve 薄委托，providers 装配经类内取值属性现取）：含 exists/label，存在性判据见该 helper。
      * nm-style: keep-public — 界面/hook 的唯一出口（界面禁触运行时，守卫规则十三），不内联。
      */
     resolveModelDisplayLabel(savedModelId: string): Promise<ModelDisplayLabelResult>;

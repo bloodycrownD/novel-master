@@ -16,13 +16,17 @@ import { MessageBodyText } from "@/internal/domain/component/chat/message-body-t
 import type { ContentBlock } from "@/api/model/chat/content-block.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 
-/** 孤儿 tool_result / tool_use 归一化集合（compaction-safe view-time transform）。 */
-export const OrphanToolResults = {
+/**
+ * 孤儿 tool_result / tool_use 归一化（原 OrphanToolResults 对象字面量补成类，
+ * 登记内部行 orphanToolResults）：无依赖、无内存状态，normalizeForLlm 方法体
+ * 逐字保留，与原单例语义一致。
+ */
+export class OrphanToolResults {
     /**
    * Returns messages with unpaired `tool_result` blocks replaced by `text` blocks.
    * Does not mutate DB rows — same pattern as regex channel transforms.
    *
-   * nm-style: keep-local — 导出函数；唯一生产调用方在 service/agent/impl/agent-runner.ts（本片目录外），片内无内联落点。
+   * nm-style: keep-local — 导出方法；唯一生产调用方在 service/agent/impl/agent-runner.ts（本片目录外），片内无内联落点。
    */
     normalizeForLlm(messages: readonly ChatMessageData[]): ChatMessageData[] {
         // 第一遍：处理孤立的 tool_result（没有对应 tool_use 的）
@@ -77,5 +81,5 @@ export const OrphanToolResults = {
             }
             return { ...msg, content: { blocks } };
         });
-    },
-} as const;
+    }
+}

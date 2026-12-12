@@ -17,8 +17,8 @@ import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sql
 import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 
-/** session 工作区推送回 project 模板的集合。 */
-export const SessionWorkspacePush = {
+/** session 工作区推送回 project 模板的集合（原对象字面量补成类，对象装配「对象字面量补成类」口径，登记内部行 sessionWorkspacePush；tx 是调用方事务句柄，保持数据形参）。 */
+export class SessionWorkspacePush {
     /**
    * 用当前 session 工作区整树覆盖 project 模板（文件 + workplace 规则）。
    */
@@ -34,5 +34,5 @@ export const SessionWorkspacePush = {
             contentStore: new SqliteVfsContentStore(tx),
         });
         await worktree.copyRules(fromRoot, toRoot);
-    },
-} as const;
+    }
+}

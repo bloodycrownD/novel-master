@@ -9,6 +9,7 @@ import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.j
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { ErrorKey } from "@/api/common/errors/error-codes.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 
 /**
  * run 解析链的已知失败集合（AGENT_NOT_CONFIGURED / AGENT_NOT_FOUND /
@@ -42,30 +43,44 @@ export interface AgentRunDeps {
     };
 }
 
-/** Agent run 共享的 resolve 语义集合（mobile / desktop runtime 共用）。 */
-export const AgentRunShared = {
+/**
+ * Agent run 共享的 resolve 语义集合（mobile / desktop runtime 共用；原
+ * AgentRunShared 对象字面量补成类，登记内部行 agentRunShared）：依赖构造参数
+ * 改取值属性（对象装配拍板②）——state / agentRegistry / sessions 切片在用的
+ * 时候才取，无内存状态，与原单例语义一致。
+ */
+export class AgentRunShared {
+    /** 当代 state 行（getCurrentAgentId / getCurrentModelId 两读口切片，PersistentStateService 结构满足）。 */
+    private get state(): AgentRunDeps["state"] { return CoreInternal.get("state"); }
+
+    /** 两层清单窄切片（agentRegistry 行：项目层覆盖全局）。 */
+    private get agentRegistry(): AgentRunDeps["agentRegistry"] { return CoreInternal.get("agentRegistry"); }
+
+    /** 会话级智能体配置读口切片（sessions 行）。 */
+    private get sessions(): AgentRunDeps["sessions"] { return CoreInternal.get("sessions"); }
+
     /** Resolves current agent id from state or registry fallback；state 读取失败沿 `Result.err` 回传。projectId 缺省时回落链只看全局层（无项目上下文的视图）。 */
-    async resolveCurrentId(deps: AgentRunDeps, projectId?: string): Promise<Result<string | undefined, AppError>> {
-        const fromState = await deps.state.getCurrentAgentId();
+    async resolveCurrentId(projectId?: string): Promise<Result<string | undefined, AppError>> {
+        const fromState = await this.state.getCurrentAgentId();
         if (!fromState.ok) return Result.err(fromState.error);
         if (fromState.value != null && fromState.value !== "") {
             return Result.ok(fromState.value);
         }
-        const ids = await deps.agentRegistry.listAgentIds(projectId);
+        const ids = await this.agentRegistry.listAgentIds(projectId);
         // 首项固定 general（valid 文件）；general 缺失/损坏时回落退到下一个真实 agent。
         return Result.ok(ids[0]);
-    },
+    }
 
     /** Loads agent definition for the current agent pointer；未配置/找不到 agent 沿 `Result.err` 回传（repository 未知异常仍走 throw 通道）。projectId 缺省时解析只看全局层。 */
     // nm-style: keep-public — resolve 语义族成员（resolveCurrentId / resolveCurrentDefinition / resolveApplicationModelIdForRun 同族）：api 门面（agent-parts.service）与 desktop 的 OrThrow 壳双端消费，是多消费方的跨层单一入口。
-    async resolveCurrentDefinition(deps: AgentRunDeps, projectId?: string): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>> {
-        const resolvedId = await AgentRunShared.resolveCurrentId(deps, projectId);
+    async resolveCurrentDefinition(projectId?: string): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>> {
+        const resolvedId = await this.resolveCurrentId(projectId);
         if (!resolvedId.ok) return Result.err(resolvedId.error);
         const agentId = resolvedId.value;
         if (agentId == null || agentId === "") {
             return Result.err(new AppError("AGENT_NOT_CONFIGURED"));
         }
-        const definition = await deps.agentRegistry.get(projectId, agentId);
+        const definition = await this.agentRegistry.get(projectId, agentId);
         if (!definition.ok) {
             if (AppErrorOps.is(definition.error, "AGENT_NOT_FOUND")) {
                 return Result.err(new AppError("AGENT_NOT_FOUND", { agentId }));
@@ -73,7 +88,7 @@ export const AgentRunShared = {
             return Result.err(definition.error);
         }
         return Result.ok({ agentId, definition: definition.value });
-    },
+    }
 
     /**
    * 解析对话 Agent 的 savedModelId（agent pin → session 覆盖）。
@@ -84,13 +99,13 @@ export const AgentRunShared = {
    * 五期门⑦：state / sessions 的 `Result` 失败与「模型未设置」沿 `Result.err` 回传，
    * 由 turn loop（mapResolveError）/ 调用端点收口。
    */
-    async resolveApplicationModelIdForRun(deps: AgentRunDeps, definition: AgentDefinition, sessionId?: string): Promise<Result<ResolvedRunModelIds, AppError>> {
-        const currentModel = await deps.state.getCurrentModelId();
+    async resolveApplicationModelIdForRun(definition: AgentDefinition, sessionId?: string): Promise<Result<ResolvedRunModelIds, AppError>> {
+        const currentModel = await this.state.getCurrentModelId();
         if (!currentModel.ok) return Result.err(currentModel.error);
         const workspaceModelId = currentModel.value ?? "";
         let sessionModelId: string | undefined;
         if (sessionId != null && sessionId !== "") {
-            const sessionConfig = await deps.sessions.getSessionAgentConfig(sessionId);
+            const sessionConfig = await this.sessions.getSessionAgentConfig(sessionId);
             if (!sessionConfig.ok) return Result.err(sessionConfig.error);
             // modelId 可选；空串归一化为 undefined（与 workspaceModelId 同约束）
             sessionModelId = sessionConfig.value.modelId || undefined;
@@ -100,8 +115,8 @@ export const AgentRunShared = {
             return Result.err(new AppError("AGENT_MODEL_NOT_SET"));
         }
         return Result.ok({ savedModelId: resolved, workspaceModelId });
-    },
-} as const;
+    }
+}
 
 /** {@link AgentRunShared.resolveApplicationModelIdForRun} 的解析结果：savedModelId 参与请求，workspaceModelId 供压缩评估透传。 */
 type ResolvedRunModelIds = { savedModelId: string; workspaceModelId: string };

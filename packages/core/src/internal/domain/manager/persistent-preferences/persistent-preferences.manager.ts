@@ -11,7 +11,7 @@
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { Kkv } from "@/api/common/kkv.js";
-import type { KkvService } from "@/api/model/kkv/kkv.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { PREF_KEY_CHAT_LLM_STREAM, PREF_KEY_CHAT_SUBAGENT_STREAM, PREF_KEY_CHAT_THINKING_CONTEXT, PREF_KEY_VFS_USER_VFS_UNIFIED_TOOL_TURN, PREFERENCES_MODULE } from "@/api/model/persistent-preferences/preference-keys.js";
 
 /** 布尔偏好配置：新增开关只加一行，公开三元组方法名保持不变（调用方零改动）。 */
@@ -42,7 +42,8 @@ const DESKTOP_UI_DEFAULTS: Record<string, string> = {
 };
 
 export class PersistentPreferencesManager {
-    constructor(private readonly kkv: KkvService) {}
+    /** 依赖构造参数改取值属性（对象装配拍板②）：kkv 行间取。 */
+    private get kkv() { return CoreInternal.get("kkv"); }
 
     async getLlmStreamEnabled(): Promise<Result<boolean, AppError>> {
         return this.getBooleanPref("llmStream");

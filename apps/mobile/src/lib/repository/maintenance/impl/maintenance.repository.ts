@@ -1,10 +1,12 @@
 /**
  * 维护仓储实现：core 维护服务的唯一触点（备份导出 / 导入整段事务 / 存储统计 /
- * 数据清理 / 备份取消的逐字转调，spec §3.2 仓储行 maintenanceRepo）。平台注入点
- * 在本层固定：文件机制走 blobFs，连接生命周期（暂停重开 / 关闭 / 驱动注册）走
- * MobileDb 单点，库路径走 MobileDatabaseFilePath。
+ * 数据清理 / 备份取消的逐字转调，spec §3.2 仓储行 maintenanceRepo）。核心服务经
+ * 取值属性现取（核心行 maintenance，原出口单例已退役）；平台注入点在本层固定：
+ * 文件机制走 blobFs（登记行 fileIoRepo），连接生命周期（暂停重开 / 关闭 / 驱动注册）
+ * 走 MobileDb 单点，库路径走 MobileDatabaseFilePath。
  */
-import {MaintenanceService} from '@novel-master/core/service/maintenance';
+import {CoreServices} from '@novel-master/core/registry';
+import type {CoreRows} from '@novel-master/core/registry';
 import type {DatabaseMaintenanceResult, DbImportOutcome, ImportSourceValidation, LongTaskRunParams, StorageStats} from '@novel-master/core/service/maintenance';
 import type {Outcome} from '@novel-master/core/common';
 import {TdbcOpen} from '@novel-master/core/driver/tdbc';
@@ -12,25 +14,35 @@ import type {TdbcConnection} from '@novel-master/core/driver/tdbc';
 import {MobileDb} from '@/lib/infra/db/connection';
 import {MobileDatabaseFilePath} from '@/lib/infra/db/db-file-path';
 import {MOBILE_TDBC_URL} from '@/lib/infra/db/constants';
-import type {MaintenanceRepo, MaintenanceRepoDeps} from '../port/maintenance.port';
+import {Services} from '@/lib/service/registry';
+import type {FileIoPort} from '../../file-io/port/file-io.port';
+import type {MaintenanceRepo} from '../port/maintenance.port';
 
 /** header 校验模式读头字节数（SQLite 魔数长度，核心 SqliteBackupHeader 同款）。 */
 const READ_HEAD_BYTES = 16;
 
 // nm-style: keep-public — 仓储是服务层调核心的唯一通道，registry 是唯一调用方
-/** core 维护服务的手机端端口适配器：平台注入点构造时固定，方法只收业务参数。 */
+/** core 维护服务的手机端端口适配器：依赖经取值属性现取，方法只收业务参数。 */
 export class MaintenanceRepository implements MaintenanceRepo {
-    constructor(private readonly deps: MaintenanceRepoDeps) {}
+    /** core 维护服务（核心行 maintenance）：备份导出/导入、存储统计、数据清理、备份取消。 */
+    private get maintenance(): CoreRows['maintenance'] {
+        return CoreServices.get('maintenance');
+    }
+
+    /** 文件机制（登记行 fileIoRepo）：调用时才查登记表，不攥本代实例。 */
+    private get fileIoRepo(): FileIoPort {
+        return Services.get('fileIoRepo');
+    }
 
     async exportBackup(conn: TdbcConnection, destPath: string, opts?: LongTaskRunParams): Promise<Outcome<void>> {
-        const fs = this.deps.fileIoRepo.blobFs();
-        return MaintenanceService.exportBackup(conn, destPath, {checkpointDatabase: MobileDb.checkpointMobileDatabase, resolveDbPath: MobileDatabaseFilePath.resolve, copyFile: async (from: string, to: string) => { await fs.cp(from, to); }}, opts);
+        const fs = this.fileIoRepo.blobFs();
+        return this.maintenance.exportBackup(conn, destPath, {checkpointDatabase: MobileDb.checkpointMobileDatabase, resolveDbPath: MobileDatabaseFilePath.resolve, copyFile: async (from: string, to: string) => { await fs.cp(from, to); }}, opts);
     }
 
     async importBackupToPath(params: {srcPath: string; validate?: ImportSourceValidation} & LongTaskRunParams): Promise<Outcome<DbImportOutcome>> {
         const {srcPath, validate, ...runParams} = params;
-        const fs = this.deps.fileIoRepo.blobFs();
-        return MaintenanceService.importBackupToPath({srcPath, validate, ...runParams, deps: {
+        const fs = this.fileIoRepo.blobFs();
+        return this.maintenance.importBackupToPath({srcPath, validate, ...runParams, deps: {
             resolveDbPath: MobileDatabaseFilePath.resolve,
             getLiveConnection: () => MobileDb.getMobileConnection(),
             exists: (path: string) => fs.exists(path),
@@ -74,14 +86,14 @@ export class MaintenanceRepository implements MaintenanceRepo {
     }
 
     storageStats(conn: TdbcConnection): Promise<StorageStats> {
-        return MaintenanceService.storageStats(conn);
+        return this.maintenance.storageStats(conn);
     }
 
     runMaintenance(conn: TdbcConnection, opts?: LongTaskRunParams): Promise<Outcome<DatabaseMaintenanceResult>> {
-        return MaintenanceService.runMaintenance(conn, opts);
+        return this.maintenance.runMaintenance(conn, opts);
     }
 
     cancelBackup(runId: string): void {
-        MaintenanceService.cancelBackup(runId);
+        this.maintenance.cancelBackup(runId);
     }
 }

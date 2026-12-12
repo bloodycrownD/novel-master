@@ -3,6 +3,11 @@
  * `SmartSortRuleManager`，本类逐方法转调——方法名与签名与端口逐字一致，
  * 已知失败沿 `Result.err` 原样接力，未知异常仍走 throw。
  *
+ * 对象装配（拍板②③）：登记表 smartSortRule 行体 `() => new DefaultSmartSortRuleService()`，
+ * conn 在类内经取值属性取；管理器实例内 memo 一份——rootRules 的仓储记忆化
+ * （SQL 模板 parser astCache 实例级）依赖「service 生命周期内同一管理器」，
+ * 与原行体的每代装配一致。
+ *
  * @module api/service/smart-sort-rule/impl/smart-sort-rule.service
  */
 
@@ -17,7 +22,14 @@ import type { MatchSmartSortPatternResult, SmartSortPatternMatchParams } from "@
 
 /** Smart sort rule service：编排全部在管理器，本类是逐方法转调面。 */
 export class DefaultSmartSortRuleService implements SmartSortRuleService {
-    constructor(private readonly manager: SmartSortRuleManager) {}
+    private managerMemo: SmartSortRuleManager | undefined;
+    private get manager(): SmartSortRuleManager {
+        // conn / 内置种子 / 按连接造仓储已收进 SmartSortRuleManager 类内取值属性
+        // （对象装配拍板②），这里只 new——rootRules 的仓储记忆化（SQL 模板 parser
+        // astCache 实例级）依赖「service 生命周期内同一管理器」，实例内 memo 一份
+        // 与原行体的每代装配一致。
+        return (this.managerMemo ??= new SmartSortRuleManager());
+    }
 
     async listRules() {
         return this.manager.listRules();

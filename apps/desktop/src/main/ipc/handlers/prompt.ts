@@ -2,7 +2,7 @@
  * Prompt IPC handlers — real prompt preview turns, chat token label, agent meta.
  */
 import { type AppError } from "@novel-master/core/common";
-import { PromptService } from "@novel-master/core/service/prompt";
+import { CoreServices } from "@novel-master/core/registry";
 import { Result } from "@novel-master/core/common";
 import type {
     IpcResult,
@@ -44,7 +44,7 @@ export const Prompt = {
                             inputJson: card.inputJson,
                             // 保结构截大 key 的预览在 main 侧算好下发（renderer 不引
                             // core 运行时——这条 import 会把 zod 等整图拖进沙箱 bundle）。
-                            inputPreview: PromptService.formatToolUsePreviewJson(card.inputJson),
+                            inputPreview: CoreServices.get("prompt").formatToolUsePreviewJson(card.inputJson),
                             result: card.result,
                             status: card.status,
                             parallel: card.parallel,

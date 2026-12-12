@@ -7,9 +7,9 @@
  * 命中某 file entry 的 head_version。孤儿 record 不保护任何版本——引用集只算
  * 存活锚点（被撤销轮次的版本按「无引用」收走，PRD 已决 reset --hard 预期）。
  *
- * 保留上限经任务参数传入：{@link createVersionCleanupTask} 的
- * `readRetentionLimit` 由装配函数（bootstrap/maintenance）注入「读偏好 + parse」
- * 口径，run 时每次现读（设置改动当轮生效）；挑选算法（纯段）在
+ * 保留上限 run 时每次现读（原装配点注入的「读偏好 + parse」口径逐字内联进 run，
+ * novel-master-bootstrap 装配段同款：偏好值落在 nm-preferences KKV 模块、直读
+ * 仓储，未设置即 undefined 回落默认；设置改动当轮生效）；挑选算法（纯段）在
  * `domain/component/vfs/version-retention`。
  *
  * 现算路线：不加「版本 → 检查点」反向索引，清理时只解「存活锚点 DISTINCT
@@ -30,17 +30,23 @@ import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/messag
 import type { VfsRevisionRepository } from "@/internal/domain/repo/vfs/port/vfs-revision.port.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
+import { SqliteKkvRepository } from "@/internal/domain/repo/kkv/impl/sqlite-kkv.repository.js";
+import { PREFERENCES_MODULE, PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention } from "@/api/model/persistent-preferences/preference-keys.js";
 import type { MaintenanceRunContext, MaintenanceTask } from "../../../infra/task-scheduler/maintenance-registry.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 
-/** 保留上限读取口：装配点注入（读偏好 + VfsVersionRetention.parse 统一口径）。 */
-export type ReadRetentionLimit = (conn: TdbcConnection) => Promise<number>;
+/**
+ * version-cleanup 任务（原 createVersionCleanupTask 工厂补成类，对象装配
+ * 红线「不许工厂函数造对象」）：保留上限 run 时每次现读（见模块头注释）。
+ */
+export class VersionCleanupTask implements MaintenanceTask {
+    readonly id = "version-cleanup" as const;
 
-/** 组装 version-cleanup 任务：保留上限的读取口径由装配点传入，run 时每次现读。 */
-export const createVersionCleanupTask = (readRetentionLimit: ReadRetentionLimit): MaintenanceTask => ({
-    id: "version-cleanup",
     async run({ conn, batchBudget, onProgress }: MaintenanceRunContext): Promise<{ done: boolean }> {
-        const limit = await readRetentionLimit(conn);
+        // 保留上限现读（原装配点注入的「读偏好 + parse」口径逐字内联，novel-master-bootstrap
+        // 装配段同款）：偏好值落在 nm-preferences KKV 模块，直读仓储（未设置即 null →
+        // undefined）——与偏好管理器 getPreference 同一存储同一口径。
+        const entry = await new SqliteKkvRepository(conn).get(PREFERENCES_MODULE, PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
+        const limit = VfsVersionRetention.parse(entry == null ? undefined : entry.value);
         const entryRepo = new SqliteVfsEntryRepository(conn);
         const revisionRepo: VfsRevisionRepository = new SqliteVfsRevisionRepository(conn);
         const checkpointRepo = new SqliteMessageCheckpointRepository(conn);
@@ -80,5 +86,5 @@ export const createVersionCleanupTask = (readRetentionLimit: ReadRetentionLimit)
             await new Promise<void>((resolve) => setImmediate(resolve));
         }
         return { done: true };
-    },
-});
+    }
+}

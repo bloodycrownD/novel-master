@@ -8,44 +8,54 @@
  */
 import {Result} from '@novel-master/core/common';
 import {PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention} from '@novel-master/core/model/persistent-preferences';
+import {Services} from '@/lib/service/registry';
 import {APP_UI_KEY_CHAT_RICH_TEXT, APP_UI_KEY_MESSAGE_NOTIFICATION} from '@/lib/repository/ui-pref/app-ui-keys';
-import type {ChatConfigService as ChatConfigServicePort, ChatConfigServiceDeps, ChatPreferencesHandle, CompactionConditionsHandle} from '../port/chat-config.port';
+import type {ChatConfigService as ChatConfigServicePort, ChatPreferencesHandle, CompactionConditionsHandle} from '../port/chat-config.port';
 
 // nm-style: keep-public — 跨层唯一入口薄门面（§4.1）：ChatConfigScreen 经登记行 chatConfig 触达的唯一通道
 export class ChatConfigService implements ChatConfigServicePort {
-    constructor(private readonly deps: ChatConfigServiceDeps) {}
+    // 三个依赖都是取值属性（成员 preferences 与条目名 preferences 撞名，内部名用 preferencesStore）：调用时才查登记表，runtime 重建后读到的是新代条目。
+    private get preferencesStore() {
+        return Services.get('preferences');
+    }
+    private get compactionConditionsRepo() {
+        return Services.get('compactionConditionsRepo');
+    }
+    private get uiPref() {
+        return Services.get('uiPref');
+    }
 
     readonly preferences: ChatPreferencesHandle = {
-        getLlmStreamEnabled: () => this.deps.preferences.getLlmStreamEnabled(),
-        setLlmStreamEnabled: enabled => this.deps.preferences.setLlmStreamEnabled(enabled),
-        getSubagentStreamEnabled: () => this.deps.preferences.getSubagentStreamEnabled(),
-        setSubagentStreamEnabled: enabled => this.deps.preferences.setSubagentStreamEnabled(enabled),
-        getThinkingContextEnabled: () => this.deps.preferences.getThinkingContextEnabled(),
-        setThinkingContextEnabled: enabled => this.deps.preferences.setThinkingContextEnabled(enabled),
+        getLlmStreamEnabled: () => this.preferencesStore.getLlmStreamEnabled(),
+        setLlmStreamEnabled: enabled => this.preferencesStore.setLlmStreamEnabled(enabled),
+        getSubagentStreamEnabled: () => this.preferencesStore.getSubagentStreamEnabled(),
+        setSubagentStreamEnabled: enabled => this.preferencesStore.setSubagentStreamEnabled(enabled),
+        getThinkingContextEnabled: () => this.preferencesStore.getThinkingContextEnabled(),
+        setThinkingContextEnabled: enabled => this.preferencesStore.setThinkingContextEnabled(enabled),
     };
     /** 压缩条件读写：薄转调改经 compactionConditionsRepo（§3.2 #17），成员名原样保留。 */
     readonly compaction: CompactionConditionsHandle = {
-        getConditions: () => this.deps.compactionConditionsRepo.getConditions(),
-        setConditions: conditions => this.deps.compactionConditionsRepo.setConditions(conditions),
+        getConditions: () => this.compactionConditionsRepo.getConditions(),
+        setConditions: conditions => this.compactionConditionsRepo.setConditions(conditions),
     };
-    // 方法体现取 deps.uiPref：runtime 重建后读到的是新代 store，不在构造期攥连接类条目。
+    // 方法体现取取值属性 uiPref：runtime 重建后读到的是新代 store，不在构造期攥连接类条目。
     readonly richText: ChatConfigServicePort['richText'] = {
-        read: (): Promise<boolean> => this.deps.uiPref.readBoolPref(APP_UI_KEY_CHAT_RICH_TEXT, false),
-        write: (next: boolean): Promise<Result<void, Error>> => this.deps.uiPref.writeBoolPref(APP_UI_KEY_CHAT_RICH_TEXT, next),
+        read: (): Promise<boolean> => this.uiPref.readBoolPref(APP_UI_KEY_CHAT_RICH_TEXT, false),
+        write: (next: boolean): Promise<Result<void, Error>> => this.uiPref.writeBoolPref(APP_UI_KEY_CHAT_RICH_TEXT, next),
     };
     readonly notifications: ChatConfigServicePort['notifications'] = {
-        read: (): Promise<boolean> => this.deps.uiPref.readBoolPref(APP_UI_KEY_MESSAGE_NOTIFICATION, false),
-        write: (next: boolean): Promise<Result<void, Error>> => this.deps.uiPref.writeBoolPref(APP_UI_KEY_MESSAGE_NOTIFICATION, next),
+        read: (): Promise<boolean> => this.uiPref.readBoolPref(APP_UI_KEY_MESSAGE_NOTIFICATION, false),
+        write: (next: boolean): Promise<Result<void, Error>> => this.uiPref.writeBoolPref(APP_UI_KEY_MESSAGE_NOTIFICATION, next),
     };
     // vfs.versionRetentionLimit（变更点 41 / Step 17）：读侧 parse 缺省/非法回落 20，与 version-cleanup 同口径。
     readonly versionRetentionLimit: ChatConfigServicePort['versionRetentionLimit'] = {
         read: async (): Promise<number> => {
-            const raw = await this.deps.preferences.getPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
+            const raw = await this.preferencesStore.getPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
             return VfsVersionRetention.parse(raw.ok ? raw.value : undefined);
         },
         write: async (next: number): Promise<Result<void, Error>> => {
             try {
-                await this.deps.preferences.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, String(next));
+                await this.preferencesStore.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, String(next));
                 return Result.ok(undefined);
             } catch (error) {
                 return Result.err(error instanceof Error ? error : new Error(String(error)));

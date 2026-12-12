@@ -4,17 +4,21 @@
  * 方法面与随迁类型见
  * `../port/skills.port.ts`。
  */
+import {Services} from '@/lib/service/registry';
 import type {VfsServiceHandle} from '@/lib/service/service-set.port';
-import type {SkillsServiceDeps, SkillsService as SkillsPort, SkillServiceHandle, ProjectServiceHandle} from '../port/skills.port';
+import type {SkillsService as SkillsPort, SkillServiceHandle, ProjectServiceHandle} from '../port/skills.port';
 
 // nm-style: keep-public — spec：service 是页面的唯一出口；内联会把核心服务与
 // 仓储的装配搬进宿主 hook，破坏「页面 → service → repository → core」分层。
 /** 技能域服务：页面与 hooks 只调这里。 */
 export class SkillsService implements SkillsPort {
-    constructor(private readonly deps: SkillsServiceDeps) {}
+    private get coreSkills() { return Services.get('coreSkills'); }
+    private get coreVfs() { return Services.get('vfs'); }
+    private get vfsIoRepo() { return Services.get('vfsIoRepo'); }
+    private get coreProjects() { return Services.get('projects'); }
 
     service(): SkillServiceHandle {
-        const core = this.deps.skills();
+        const core = this.coreSkills();
         return {
             listSkills: (scope, hooks) => core.listSkills(scope, hooks),
             effectiveSkills: projectId => core.effectiveSkills(projectId),
@@ -29,7 +33,7 @@ export class SkillsService implements SkillsPort {
     }
 
     vfs(): VfsServiceHandle {
-        const vfs = this.deps.vfs();
+        const vfs = this.coreVfs();
         return {
             list: (dir, options) => vfs.list(dir, options),
             relativePath: (path, base) => vfs.relativePath(path, base),
@@ -43,11 +47,11 @@ export class SkillsService implements SkillsPort {
     }
 
     get projects(): ProjectServiceHandle {
-        return {list: () => this.deps.projects.list()};
+        return {list: () => this.coreProjects.list()};
     }
 
     // nm-style: keep-public — 服务契约成员：页面经 Services.get('skills') 调用，导出参数的默认值（目录名）与组装住在服务里不进页面，内联即破层
     exportZip(directoryPath: string, options: {fileName?: string} = {}) {
-        return this.deps.vfsIoRepo.exportBytes({format: 'zip', path: directoryPath, ...(options.fileName != null ? {fileName: options.fileName} : {})});
+        return this.vfsIoRepo.exportBytes({format: 'zip', path: directoryPath, ...(options.fileName != null ? {fileName: options.fileName} : {})});
     }
 }

@@ -3,10 +3,11 @@
  * （OR 触发器组合 + hide 起始深度）在类方法内自持（实例结构兼容
  * CompactionConditionEvaluator，agent-runner 装配直用本实例）。
  *
- * 跨域读口经注入回调消费（api/service 跨域互引为零；与 TokenRatioTriggerOptions
+ * 跨域读口在类内私有方法消费（api/service 跨域互引为零；与 TokenRatioTriggerOptions
  * 的「压缩触发器不反向依赖 service」同款裁决）：provider 上下文窗口读口与
  * token 用量读口的**具体接线**（含 override 解析与 PromptTokenUsage.resolve
- * 参数组装）在 `CompactionFactory.createConditionsStore`（装配点）完成。
+ * 参数组装）住本类（原 `CompactionFactory.createConditionsStore` 装配点随工厂
+ * 退役搬入，经登记表行间取）。
  *
  * @module api/service/compaction-conditions/impl/compaction-conditions.service
  */
@@ -21,13 +22,25 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { ResolvedPromptTokens } from "@/internal/domain/model/tokenizer/resolved-prompt-tokens.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { CompactionConditionsStore } from "@/internal/domain/repo/compaction-conditions/port/compaction-conditions-store.port.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
+import { DefaultCompactionConditionsStore } from "@/internal/domain/repo/compaction-conditions/impl/compaction-conditions-store.repository.js";
 import type { AgentSession } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { CompactionConditionsService } from "../port/conditions.service.port.js";
 
-/** 压缩条件服务实现：store 逐字转调 + 评估组合在类方法内自持（组合装配在服务类内完成）。 */
+/**
+ * 压缩条件服务实现：store 逐字转调 + 评估组合在类方法内自持（组合装配在服务类内完成）。
+ *
+ * 依赖构造参数改取值属性：store 按 kkv 行现造；跨域读口（api/service 跨域互引为零；
+ * 与 TokenRatioTriggerOptions 的「压缩触发器不反向依赖 service」同款裁决）在
+ * shouldRequestCompaction 的触发器注入回调内消费——provider 上下文窗口读口与 token
+ * 用量读口的**具体接线**（含 override 解析与 PromptTokenUsage.resolve 参数组装）
+ * 住本类（原 `CompactionFactory.createConditionsStore` 装配点随工厂退役搬入，
+ * 经 providerModels / promptTokenUsage / tokenizerFamilyRegistry 行间取）。
+ */
 export class DefaultCompactionConditionsService implements CompactionConditionsService {
-    constructor(private readonly store: CompactionConditionsStore, private readonly resolveContextWindow: (evaluation: CompactionEvaluationContext) => Promise<Result<number | null, AppError>>, private readonly resolvePromptUsage: (evaluation: CompactionEvaluationContext) => Promise<Outcome<ResolvedPromptTokens>>) {}
+    private get store() { return new DefaultCompactionConditionsStore(CoreInternal.get("kkv")); }
+
+    private get providerModels() { return CoreInternal.get("providerModels"); }
 
     getConditions(): Promise<Result<CompactionConditions | null, AppError>> {
         return this.store.getConditions();
@@ -48,13 +61,19 @@ export class DefaultCompactionConditionsService implements CompactionConditionsS
         if (conditions.value.tokenRatio != null) {
             const options = {
                 tokenRatio: conditions.value.tokenRatio,
-                resolveContextWindow: (evaluation: CompactionEvaluationContext) => this.resolveContextWindow(evaluation),
                 // nm-style: keep-public — TokenRatioTriggerOptions 的注入回调属性：压缩触发器
-                // 不反向依赖 service（用量读口接线只能在 bootstrap 完成，domain-layer-direction
-                // 守卫约束的注入形态），传值即目的，不是可内联的单点函数。
+                // 不反向依赖 service（读口接线住本服务类，domain-layer-direction 守卫约束的
+                // 注入形态），传值即目的，不是可内联的单点函数。
+                resolveContextWindow: (evaluation: CompactionEvaluationContext) => this.providerModels.getContextWindow(evaluation.modelContext.savedModelId),
+                // nm-style: keep-public — 同上：TokenRatioTriggerOptions 注入回调属性（压缩
+                // 触发器不反向依赖 service 的注入形态），传值即目的，不是可内联的单点函数。
                 // 用量读口接线（压缩评估必传 tools 的约定与 preferEstimate 语义见触发器）；
                 // override 读失败收成 failed Outcome，触发器按「非 completed 不触发」收口。
-                resolvePromptUsage: (evaluation: CompactionEvaluationContext) => this.resolvePromptUsage(evaluation),
+                resolvePromptUsage: async (evaluation: CompactionEvaluationContext): Promise<Outcome<ResolvedPromptTokens>> => {
+                    const override = await this.providerModels.getTokenCounterMode(evaluation.modelContext.savedModelId);
+                    if (!override.ok) return { kind: "failed", error: override.error } as const;
+                    return CoreInternal.get("promptTokenUsage").resolve(evaluation.sessionId, { layout: evaluation.layout, ctx: evaluation.ctx, savedModelId: evaluation.modelContext.savedModelId, registry: CoreInternal.get("tokenizerFamilyRegistry"), tokenizerOverride: override.value, ...(evaluation.tools != null ? { tools: evaluation.tools } : {}) }, { sessionKkv: evaluation.sessionKkv, preferEstimate: true });
+                },
             };
             triggers.push(new TokenRatioConditionTrigger(options));
         }

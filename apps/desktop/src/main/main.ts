@@ -5,7 +5,7 @@ import { app, BrowserWindow, nativeImage, shell, type WebContents } from "electr
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { LogFactory } from "@novel-master/core/common";
-import { ChatParts } from "@novel-master/core/service/chat";
+import { CoreServices } from "@novel-master/core/registry";
 import { DesktopLogSink } from "./log/desktop-log-sink.js";
 import { DesktopDb } from "./runtime/desktop-runtime-singleton.js";
 import { AppIcon } from "./runtime/resolve-app-icon.js";
@@ -126,12 +126,12 @@ function createMainWindow(): BrowserWindow {
             return; // dev：vite full-reload 放行
         }
         event.preventDefault();
-        if (ChatParts.isHttpLink(url)) {
+        if (CoreServices.get("chatParts").isHttpLink(url)) {
             void shell.openExternal(url).catch(() => undefined);
         }
     });
     window.webContents.setWindowOpenHandler(({ url }) => {
-        if (ChatParts.isHttpLink(url)) {
+        if (CoreServices.get("chatParts").isHttpLink(url)) {
             void shell.openExternal(url).catch(() => undefined);
         }
         return { action: "deny" };

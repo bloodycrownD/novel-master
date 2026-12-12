@@ -10,6 +10,7 @@
  * @module lib/manager/runtime.port
  */
 
+import type {CoreRows} from '@novel-master/core/registry';
 import type {PersistentPreferences} from '@novel-master/core/service/persistent-preferences';
 import type {PersistentStateService} from '@novel-master/core/service/persistent-state';
 import type {TdbcConnection} from '@novel-master/core/driver/tdbc';
@@ -97,6 +98,15 @@ export interface MobileNovelMasterRuntime {
     readonly compactionRun: CompactionRunService;
     /** 核心压缩条件服务（getConditions/setConditions/shouldRequestCompaction/getHideStartDepth；registry compactionConditionsRepo 行通道）。 */
     readonly compactionConditions: CompactionConditionsService;
+    /**
+   * 核心行表新增公开行（对象装配）里界面层要用的三个零件服务：字段名 = 核心行名
+   * （类型取 CoreRows 同名键防漂移），值即核心常驻行实例（跨 install 换代保留，与
+   * 原模块级单例语义一致）。界面层禁引 @novel-master/core/registry、不从核心包出口
+   * 引值——消费通道是手机端登记表：install 后 Services.get(同名) 直达本字段。
+   */
+    readonly chatParts: CoreRows['chatParts'];
+    readonly vfsParts: CoreRows['vfsParts'];
+    readonly workplaceOps: CoreRows['workplaceOps'];
     /**
    * 会话流式单元编排器（门禁、事件驱动 refcount、通知、前台保活、
    * per-session 单元注册表与投影订阅）。Step 6 起替换旧 agentRunManager

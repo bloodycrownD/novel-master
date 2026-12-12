@@ -4,8 +4,9 @@
  * chat 行 H1 §4-33 的窄接口——原 SessionRuntimeSlice / MessageRuntimeSlice
  * 管理器别名的归位形态）。
  *
- * 值仍由 ChatServiceFactory.createBundle 产出的管理器实例承担（进程内单例
- * 语义不变）；实现类名留在 internal，应用只认本端口。
+ * 值由登记表 sessions / messages 行交付的门面服务实例承担
+ * （DefaultSessionRuntimeService / DefaultMessageRuntimeService，行体 `new`，
+ * 类内持管理器实例）；实现类名留在 internal，应用只认本端口。
  *
  * @module api/service/chat/port/runtime-slice.port
  */

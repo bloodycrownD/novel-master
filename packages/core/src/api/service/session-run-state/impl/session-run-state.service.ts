@@ -17,14 +17,12 @@
 
 import type { SessionRunState, SessionRunStateSettleInput, SessionRunStatus } from "@/api/model/session-run-state/session-run-state.js";
 import type { SessionRunStateService } from "../port/session-run-state.port.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 
 export class SessionRunStateServiceImpl implements SessionRunStateService {
-    private readonly repo: SqliteSessionRunStateRepository;
-
-    constructor(repo: SqliteSessionRunStateRepository) {
-        this.repo = repo;
-    }
+    /** 依赖构造参数改取值属性：仓储按连接现造（仓储无状态，行为不变）。 */
+    private get repo() { return new SqliteSessionRunStateRepository(CoreInternal.get("conn")); }
 
     /** UPSERT 覆盖写该会话的行（不存在则插入）。 */
     async upsert(state: SessionRunState): Promise<void> {

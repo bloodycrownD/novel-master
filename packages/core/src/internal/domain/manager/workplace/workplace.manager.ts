@@ -11,8 +11,11 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
+import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import { SqliteSmartSortRuleRepository } from "@/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
 import { Path } from "@/api/common/path.js";
 import type { WorkplaceRepository } from "@/internal/domain/repo/workplace/port/workplace.port.js";
 import { DEFAULT_WORKPLACE_DIR_RULE } from "@/api/model/workplace/default-dir-rule.js";
@@ -25,20 +28,6 @@ import type { WorkplaceRuleContext, WorkplaceRuleView } from "@/api/model/workpl
 import type { WorkplaceLiveView, WorkplacePersistBlock, WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
 import type { SmartRuleRowsProvider, SmartRulesProvider } from "@/internal/domain/model/workplace/workplace.js";
 import { WorkplaceViewCache, type WorkplaceViewCacheValue, type WorkplaceViewSigs } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
-
-/** Dependencies for {@link WorkplaceManager}. */
-interface WorkplaceManagerDeps {
-    /** 工作区根绝对路径（如 `/projects/{pid}/sessions/{sid}/workplace`）。 */
-    readonly rootPath: string;
-    /** conn 级 L1 memo 的 WeakMap key（见 workplace-view-cache.ts）。 */
-    readonly conn: TdbcConnection;
-    readonly vfs: VfsEntryRepository;
-    readonly workplace: WorkplaceRepository;
-    /** 懒加载智能规则 provider；缺省时 smart 排序退化为自然排序（D4）。 */
-    readonly smartRules?: SmartRulesProvider;
-    /** 智能规则原始行 provider（L1 签名采样，core/B-3）；缺省时该来源不参与失效。 */
-    readonly smartRuleRows?: SmartRuleRowsProvider;
-}
 
 /**
  * Workplace manager backed by vfs_entry and workplace tables.
@@ -57,10 +46,23 @@ const byKey = <T>(key: (row: T) => string) => (a: T, b: T): number => {
 };
 
 export class WorkplaceManager implements WorkplaceService {
+    /** 工作区根绝对路径（如 `/projects/{pid}/sessions/{sid}/workplace`）。 */
     readonly rootPath: string;
 
-    constructor(private readonly deps: WorkplaceManagerDeps) {
-        this.rootPath = deps.rootPath;
+    // 对象装配拍板②：依赖在类内部、用的时候才取——连接经 CoreInternal 取当代
+    // 登记表条目，两个仓储按当代连接现造；smart 规则两 provider 改取 smartSortRule
+    // 行（类内不存和某一代绑定的实例）。实例仍按根路径参数现造（workplaceAt 行
+    // 缓存「造实例的函数」，本类不是登记行），rootPath 是真正的数据参数。
+    private get conn() { return CoreInternal.get("conn"); }
+    private get vfs(): VfsEntryRepository { return new SqliteVfsEntryRepository(this.conn); }
+    private get workplace(): WorkplaceRepository { return new SqliteWorkplaceRepository(this.conn); }
+    /** 懒加载智能规则 provider：仅当存在 sortField='smart' 的目录规则时才被调用（查表 + 编译，启用过滤由 service 承担）。 */
+    private get smartRules(): SmartRulesProvider { return () => CoreInternal.get("smartSortRule").listCompiledRules(); }
+    /** 智能规则原始行 provider（L1 签名采样，core/B-3）：仅查表不编译，同一 repo 类（每次新建实例、共享同一 conn）。 */
+    private get smartRuleRows(): SmartRuleRowsProvider { return () => new SqliteSmartSortRuleRepository(this.conn).listOrdered(); }
+
+    constructor(rootPath: string) {
+        this.rootPath = rootPath;
     }
 
     async setDirRule(input: SetDirRuleInput): Promise<Result<void, AppError>> {
@@ -70,7 +72,7 @@ export class WorkplaceManager implements WorkplaceService {
         if (input.ruleEnabled === false && dirPath === this.rootPath) {
             return Result.err(new AppError("WORKPLACE_ROOT_RULE_LOCKED", { detail: "cannot disable rules on root directory" }));
         }
-        const existingRule = await this.deps.workplace.findDirRule(dirPath);
+        const existingRule = await this.workplace.findDirRule(dirPath);
         if (!existingRule.ok) return Result.err(existingRule.error);
         const existing = existingRule.value;
         // Any save without explicit --rule off enables rules (do not preserve prior rule_off).
@@ -83,7 +85,7 @@ export class WorkplaceManager implements WorkplaceService {
             tailCount: input.tailCount ?? existing?.tailCount ?? DEFAULT_WORKPLACE_DIR_RULE.tailCount,
             fillPolicy: input.fillPolicy ?? existing?.fillPolicy ?? DEFAULT_WORKPLACE_DIR_RULE.fillPolicy,
         };
-        const upserted = await this.deps.workplace.upsertDirRule(rule);
+        const upserted = await this.workplace.upsertDirRule(rule);
         if (!upserted.ok) return Result.err(upserted.error);
         return Result.ok(undefined);
     }
@@ -92,20 +94,20 @@ export class WorkplaceManager implements WorkplaceService {
         const resolved = Path.normalize(dirPath);
         if (!resolved.ok) return Result.err(resolved.error);
         const normalized = resolved.value;
-        const rule = await this.deps.workplace.findDirRule(normalized);
+        const rule = await this.workplace.findDirRule(normalized);
         if (!rule.ok) return Result.err(rule.error);
         return Result.ok(rule.value ?? undefined);
     }
 
     // nm-style: keep-public — WorkplaceService 端口契约方法（model/workplace/workplace.ts:57 声明，本类 implements 该端口）：tool 域 overflow-sink / builtin-tool-context / curl-tool 经 Pick<WorkplaceService, …> 切片消费；内联等于删端口声明与实现，接口直接编译失败。
     async listDirRules(): Promise<WorkplaceDirRule[]> {
-        return this.deps.workplace.listDirRulesUnderPrefix(this.rootPath);
+        return this.workplace.listDirRulesUnderPrefix(this.rootPath);
     }
 
     async setFileRule(input: SetFileRuleInput): Promise<Result<void, AppError>> {
         const resolved = Path.normalize(input.path);
         if (!resolved.ok) return Result.err(resolved.error);
-        const upserted = await this.deps.workplace.upsertFileRule({ path: resolved.value, inclusionMode: input.inclusionMode });
+        const upserted = await this.workplace.upsertFileRule({ path: resolved.value, inclusionMode: input.inclusionMode });
         if (!upserted.ok) return Result.err(upserted.error);
         return Result.ok(undefined);
     }
@@ -113,7 +115,7 @@ export class WorkplaceManager implements WorkplaceService {
     async deleteRules(pathPrefix: string): Promise<Result<void, AppError>> {
         const resolved = Path.normalize(pathPrefix);
         if (!resolved.ok) return Result.err(resolved.error);
-        const deleted = await this.deps.workplace.deleteRulesUnderPrefix(resolved.value);
+        const deleted = await this.workplace.deleteRulesUnderPrefix(resolved.value);
         if (!deleted.ok) return Result.err(deleted.error);
         return Result.ok(undefined);
     }
@@ -123,7 +125,7 @@ export class WorkplaceManager implements WorkplaceService {
         if (!oldResolved.ok) return Result.err(oldResolved.error);
         const newResolved = Path.normalize(newPrefix);
         if (!newResolved.ok) return Result.err(newResolved.error);
-        const renamed = await this.deps.workplace.renameRulesUnderPrefix(oldResolved.value, newResolved.value);
+        const renamed = await this.workplace.renameRulesUnderPrefix(oldResolved.value, newResolved.value);
         if (!renamed.ok) return Result.err(renamed.error);
         return Result.ok(undefined);
     }
@@ -146,7 +148,7 @@ export class WorkplaceManager implements WorkplaceService {
         if (!value.ok) return Result.err(value.error);
         // 缓存命中时复用缓存 ctx 的 mtimeByPath：mtime 变化必然改变 vfs 签名
         // 触发整条重算，读-改-写一致性不受损。
-        const workplaceDisplay = await WorkplaceMaterializeEngine.materializeBlockFromView(value.value.view, this.deps.vfs, value.value.ctx.mtimeByPath);
+        const workplaceDisplay = await WorkplaceMaterializeEngine.materializeBlockFromView(value.value.view, value.value.ctx.mtimeByPath);
         if (!workplaceDisplay.ok) return Result.err(workplaceDisplay.error);
         return Result.ok({ workplaceDisplay: workplaceDisplay.value });
     }
@@ -236,19 +238,18 @@ export class WorkplaceManager implements WorkplaceService {
    * core/B-3：增删改/启停/调序智能规则都会反映到签名，改规则后排序即时刷新）。
    */
     private async evaluateCachedView(): Promise<Result<WorkplaceViewCacheValue, AppError>> {
-        const conn = this.deps.conn;
         const cacheKey = this.rootPath;
         // VFS 侧缓存签名：新模型单树全库签名（任何变更都会令签名失效，宁过失效不欠失效）
-        const vfs = await this.deps.vfs.computeEntrySignature();
-        const dirRules = await this.deps.workplace.listDirRulesUnderPrefix(cacheKey);
-        const fileRules = await this.deps.workplace.listFileRulesUnderPrefix(cacheKey);
+        const vfs = await this.vfs.computeEntrySignature();
+        const dirRules = await this.workplace.listDirRulesUnderPrefix(cacheKey);
+        const fileRules = await this.workplace.listFileRulesUnderPrefix(cacheKey);
         dirRules.sort(byKey((r) => r.dirPath));
         fileRules.sort(byKey((r) => r.path));
         // 无条件采样（表小成本可忽略，管理页改规则低频，过度失效可接受）；
         // listOrdered 已按 sort_order 排序，行对象由 repo 字面量构造，序列化确定。
-        const smartRuleRows = this.deps.smartRuleRows != null ? await this.deps.smartRuleRows() : [];
+        const smartRuleRows = this.smartRuleRows != null ? await this.smartRuleRows() : [];
         const sigs: WorkplaceViewSigs = { vfs, rules: JSON.stringify([dirRules, fileRules]), smartRules: JSON.stringify(smartRuleRows) };
-        const entry = WorkplaceViewCache.ensureEntry(conn, cacheKey);
+        const entry = WorkplaceViewCache.ensureEntry(cacheKey);
         // 命中读取（WorkplaceViewCache.getCached 内联）：entry 已发布（四件套齐全）
         // 且三组校验值与刚采样的一致才返回缓存结果，否则 miss 走计算路径。
         if (entry.sigs != null && entry.ctx != null && entry.view != null && entry.filetreeDisplay != null
@@ -261,13 +262,13 @@ export class WorkplaceManager implements WorkplaceService {
             // path/mtime/rules 查询编排，normalize 失败沿 Result 上交。
             const rootPath = this.rootPath;
             // VFS 侧扫描前缀 = 工作区根（子树范围扫描，含根目录行自身）
-            const fileMeta = await this.deps.vfs.listFileMetaUnderPrefix(rootPath);
+            const fileMeta = await this.vfs.listFileMetaUnderPrefix(rootPath);
             // 目录行查询提前到 buildWorkplaceDirSet 之前：既要喂给 allDirs，也要
             // 作为「目录真实存在」的判据过滤幽灵规则路径并进 ctx.dirPathSet
             // （listDir 的边界判定用，复用同一条 SQL，零新增查询）。
-            const dirPaths = await this.deps.vfs.listDirectoryPathsUnderPrefix(rootPath);
-            const dirRules = await this.deps.workplace.listDirRulesUnderPrefix(rootPath);
-            const fileRules = await this.deps.workplace.listFileRulesUnderPrefix(rootPath);
+            const dirPaths = await this.vfs.listDirectoryPathsUnderPrefix(rootPath);
+            const dirRules = await this.workplace.listDirRulesUnderPrefix(rootPath);
+            const fileRules = await this.workplace.listFileRulesUnderPrefix(rootPath);
             const dirRuleMap = new Map(dirRules.map((r) => [r.dirPath, r]));
             const fileRuleMap = new Map(fileRules.map((r) => [r.path, r]));
             const fileSet = new Set<string>();
@@ -316,7 +317,7 @@ export class WorkplaceManager implements WorkplaceService {
                 allDirs.value.add(dir);
             }
             const dirMtimeByPath = new Map<string, number>();
-            for (const row of await this.deps.vfs.listDirectoryMetaUnderPrefix(rootPath)) {
+            for (const row of await this.vfs.listDirectoryMetaUnderPrefix(rootPath)) {
                 dirMtimeByPath.set(row.path, row.mtimeMs);
             }
             // 懒加载（Step 6）：仅当存在 sortField='smart' 的目录规则时才查表编译。
@@ -324,7 +325,7 @@ export class WorkplaceManager implements WorkplaceService {
             // sortField、不看 ruleEnabled：disabled 目录规则的排序配置仍生效（与
             // created/updated 的 disabled-仍生效基线对齐），单条规则是否启用由编译
             // 结果决定（disabled 规则不参与编译），不在加载侧预过滤。
-            const smartRules = this.deps.smartRules != null && [...dirRuleMap.values()].some((r) => r.sortField === "smart") ? await this.deps.smartRules() : undefined;
+            const smartRules = this.smartRules != null && [...dirRuleMap.values()].some((r) => r.sortField === "smart") ? await this.smartRules() : undefined;
             if (smartRules != null && !smartRules.ok) return Result.err(smartRules.error);
             const ctx: WorkplaceRuleContext = {
                 dirRuleMap,
@@ -355,7 +356,7 @@ export class WorkplaceManager implements WorkplaceService {
         try {
             const value = await computing;
             if (!value.ok) return Result.err(value.error);
-            WorkplaceViewCache.publish(conn, cacheKey, sigs, value.value);
+            WorkplaceViewCache.publish(cacheKey, sigs, value.value);
             return value;
         } finally {
             if (entry.inFlight === computing) entry.inFlight = undefined;

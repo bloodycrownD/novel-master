@@ -4,4 +4,4 @@
  *
  * @module lib/service/cloud-sync
  */
-export type {CloudSyncService, CloudSyncServiceDeps, CloudSyncSeams, CloudSyncStorageCreate} from './port/cloud-sync.port';
+export type {CloudSyncService, CloudSyncSeams, CloudSyncStorageCreate} from './port/cloud-sync.port';

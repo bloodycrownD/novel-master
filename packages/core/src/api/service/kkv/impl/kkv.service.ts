@@ -4,16 +4,18 @@
  * @module service/kkv/impl/kkv.service
  */
 
-import type { KkvRepository } from "@/internal/domain/repo/kkv/port/kkv.port.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
+import { SqliteKkvRepository } from "@/internal/domain/repo/kkv/impl/sqlite-kkv.repository.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { KkvService } from "@/api/model/kkv/kkv.js";
 
 /**
- * KKV service delegating to {@link KkvRepository}.
+ * KKV service delegating to {@link SqliteKkvRepository}（登记表 `kkv` 行体）：
+ * 依赖构造参数改取值属性，仓储按连接现造（仓储无状态，行为不变）。
  */
 export class DefaultKkvService implements KkvService {
-    constructor(private readonly repo: KkvRepository) {}
+    private get repo() { return new SqliteKkvRepository(CoreInternal.get("conn")); }
 
     listKeys(module: string): Promise<string[]> {
         return this.repo.listKeys(module);

@@ -33,6 +33,33 @@ import type { PromptAssembler } from "@/internal/domain/manager/chat/prompt-asse
 import type { PromptUsageManager } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import type { PreviewThinkingContext } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import type { SessionCopyOps } from "@/internal/domain/manager/chat/session-copy-machine.manager.js";
+import type { AgentRunShared } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
+import type { AgentProjectResolver } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
+import type { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
+import type { SavedModelUuid } from "@/internal/domain/manager/provider/assert-saved-model-uuid.manager.js";
+import type { DefaultSavedModelSettings } from "@/internal/domain/manager/provider/default-saved-model-settings.manager.js";
+import type { DatabaseBackupExport } from "@/internal/domain/manager/provider/export-database-backup.manager.js";
+import type { ProviderApiKey } from "@/internal/domain/manager/provider/resolve-provider-api-key.manager.js";
+import type { LlmProtocol } from "@/internal/domain/manager/provider/infer-llm-protocol-from-model-id.manager.js";
+import type { DynamicMacrosExpansion } from "@/internal/domain/manager/prompt/expand-dynamic-macros.manager.js";
+import type { LlmExport } from "@/internal/domain/manager/prompt/normalize-for-llm-export.manager.js";
+import type { OrphanToolResults } from "@/internal/domain/manager/prompt/normalize-orphan-tool-results-for-llm.manager.js";
+import type { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
+import type { ChatTokenEstimateMemo } from "@/internal/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
+import type { PromptLlmInputCount } from "@/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
+import type { PromptUsageApprox } from "@/internal/domain/manager/tokenizer/prompt-usage-approx.manager.js";
+import type { CheckpointCapture } from "@/internal/domain/manager/message-checkpoint/checkpoint-capture.manager.js";
+import type { MissingRevisions } from "@/internal/domain/manager/message-checkpoint/detect-missing-revisions.manager.js";
+import type { RollbackTargetTree } from "@/internal/domain/manager/message-checkpoint/resolve-target-tree.manager.js";
+import type { TruncateTail } from "@/internal/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.js";
+import type { BackfillMissingRevision } from "@/internal/domain/manager/message-checkpoint/backfill-missing-revision.manager.js";
+import type { DirectoryChain } from "@/internal/domain/manager/message-checkpoint/ensure-directory-chain.manager.js";
+import type { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
+import type { ImportDatabaseBackup } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
+import type { SkillRegisterGc } from "@/internal/domain/manager/maintenance/skill-register-gc.manager.js";
+import type { SessionDataPurge } from "@/internal/domain/manager/maintenance/purge-deleted.manager.js";
+import type { SessionWorkspaceInit } from "@/internal/domain/manager/template/initialize-session-workspace.manager.js";
+import type { SessionWorkspacePush } from "@/internal/domain/manager/template/push-session-workspace.manager.js";
 import type { CompactionConditionsService } from "@/api/service/compaction-conditions/port/conditions.service.port.js";
 import type { CompactionRunService } from "@/api/service/compaction-conditions/port/compaction-run.port.js";
 import type { KkvService } from "@/api/model/kkv/kkv.js";
@@ -189,6 +216,63 @@ export interface CoreInternalRows {
     readonly previewThinkingContext: PreviewThinkingContext;
     /** 会话异步复制状态机（原 createSessionCopyOps 闭包工厂补成类；单飞槽一代一套）。 */
     readonly sessionCopyOps: SessionCopyOps;
+    // —— 以下为 manager/{agent,provider,prompt,tokenizer} 域装配线新增（同上先例：原静态对象 / 对象字面量补成类，行名 = 原对象名小驼峰）——
+    /** Agent run 共享 resolve 语义（原 AgentRunShared 对象字面量补成类）。 */
+    readonly agentRunShared: AgentRunShared;
+    /** 项目域 Agent 解析入口（原 AgentProjectResolver 对象字面量补成类）。 */
+    readonly agentProjectResolver: AgentProjectResolver;
+    /** Agent 工具策略过滤（原 AgentTools 对象字面量补成类）。 */
+    readonly agentTools: AgentTools;
+    /** saved model UUID 校验（原 SavedModelUuid 对象字面量补成类）。 */
+    readonly savedModelUuid: SavedModelUuid;
+    /** 新建/回填默认 per-model 设置（原 DefaultSavedModelSettings 对象字面量补成类）。 */
+    readonly defaultSavedModelSettings: DefaultSavedModelSettings;
+    /** 数据库导出（checkpoint → 拷贝 → 清除服务商三表；原 DatabaseBackupExport 对象字面量补成类）。 */
+    readonly databaseBackupExport: DatabaseBackupExport;
+    /** provider API key 解析（SKSP 覆盖 + 内置回落；原 ProviderApiKey 对象字面量补成类）。 */
+    readonly providerApiKey: ProviderApiKey;
+    /** 已保存模型 UUID → LLM 协议推断（原 LlmProtocol 对象字面量补成类）。 */
+    readonly llmProtocol: LlmProtocol;
+    /** dynamic 区宏实时展开（原 DynamicMacrosExpansion 对象字面量补成类）。 */
+    readonly dynamicMacrosExpansion: DynamicMacrosExpansion;
+    /** LLM export 区内 merge（原 LlmExport 对象字面量补成类）。 */
+    readonly llmExport: LlmExport;
+    /** 孤儿 tool_result / tool_use 归一化（原 OrphanToolResults 对象字面量补成类）。 */
+    readonly orphanToolResults: OrphanToolResults;
+    /** 提示词组装绑定面（原 PromptBuilder 对象字面量补成类，方法转调同文件模块级本体函数）。 */
+    readonly promptBuilder: PromptBuilder;
+    /** chip token 读数的进程内记忆（原 ChatTokenEstimateMemo 对象字面量补成类；memo 模块级 holder 跨 install 换代保留，与原进程级缓存一致）。 */
+    readonly chatTokenEstimateMemo: ChatTokenEstimateMemo;
+    /** prompt token 计数编排（原 PromptLlmInputCount 对象字面量补成类）。 */
+    readonly promptLlmInputCount: PromptLlmInputCount;
+    /** token 读口近似链（原 PromptUsageApprox 对象字面量补成类）。 */
+    readonly promptUsageApprox: PromptUsageApprox;
+    // —— 以下为 manager/message-checkpoint 域（消息检查点线）新增（同上先例：原对象字面量补成类，行名 = 原对象名小驼峰）——
+    /** 检查点 capture 事务（原 CheckpointCapture 对象字面量补成类）。 */
+    readonly checkpointCapture: CheckpointCapture;
+    /** 回滚前缺失 revision 检测（原 MissingRevisions 对象字面量补成类）。 */
+    readonly missingRevisions: MissingRevisions;
+    /** 回滚 target 树解析（原 RollbackTargetTree 对象字面量补成类）。 */
+    readonly rollbackTargetTree: RollbackTargetTree;
+    /** 共享 tail 截断事务体（原 TruncateTail 对象字面量补成类）。 */
+    readonly truncateTail: TruncateTail;
+    /** checkpoint 缺失 revision 回补（原 BackfillMissingRevision 对象字面量补成类）。 */
+    readonly backfillMissingRevision: BackfillMissingRevision;
+    /** 回滚 restore 前父目录链重建（原 DirectoryChain 对象字面量补成类）。 */
+    readonly directoryChain: DirectoryChain;
+    // —— 以下为 manager/{maintenance,template} 域（运维线）新增（同上先例：原对象字面量 / create(conn) 工厂补成类，行名 = 原对象名小驼峰）——
+    /** 数据库维护链：存储统计 + 孤儿行清理 → 缓存 GC → checkpoint → VACUUM（原 DbMaintenance 对象与 create(conn) 工厂补成类；conn 在类内经取值属性取）。 */
+    readonly dbMaintenance: DbMaintenance;
+    /** 数据库备份导入替换/回滚事务（R10；原 ImportDatabaseBackup 对象字面量补成类，平台依赖是调用方逐次传入的数据形参）。 */
+    readonly importDatabaseBackup: ImportDatabaseBackup;
+    /** 技能注册表孤儿行清理（原 SkillRegisterGc 对象字面量补成类；dbMaintenance 行的手动链调用）。 */
+    readonly skillRegisterGc: SkillRegisterGc;
+    /** 会话数据公共五步清（原 SessionDataPurge 对象字面量补成类；purge-deleted 任务与 chat 复制链共用）。 */
+    readonly sessionDataPurge: SessionDataPurge;
+    /** 会话工作区从 project template 初始化（pull；原 SessionWorkspaceInit 对象字面量补成类）。 */
+    readonly sessionWorkspaceInit: SessionWorkspaceInit;
+    /** 会话工作区推送回 project 模板（push；原 SessionWorkspacePush 对象字面量补成类）。 */
+    readonly sessionWorkspacePush: SessionWorkspacePush;
 }
 
 /** 装配集合：条目 ∪ 内部行 ∪ 行（两端条目行名两两不同，交叉合并即全集）。 */

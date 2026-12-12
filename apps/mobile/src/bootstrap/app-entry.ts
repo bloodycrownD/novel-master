@@ -95,27 +95,18 @@ export async function startMobileApp(p: StartMobileAppParams): Promise<Result<Ap
     // 登记表条目装配（§4.2 步骤 3）：在会话装载之前——此后任何 Services.get(...) / 行体
     // 的 deps.X 读到的都是本代条目；install 同时清行缓存，上一代构造期绑定的行实例不再复用。
     Services.install(rt);
-    // 装配契约（§4.2 步骤 4，裁决 3/5）：runtime 创建完成后以声明式依赖实例化 Manager
-    // 并挂到 runtime 上（Manager 生命周期跟随 runtime；UI 桥由界面装配壳在 ready 后注入）。
-    // 接芯：发起对话走登记表 agentRun 行的 run（行 deps 懒解析当前代条目）；通知经
-    // notifications 行注入（裁决 5，模块单例不再被组装根之外直引）；构造注入核心包
-    // 行表的 sessionRunState 行（CoreServices.get('sessionRunState')，条目 conn 为本代
-    // 连接）——持久化开跑（写通/水合/settled 投影），注入即自动 kick 重启水合。
+    // 装配契约（§4.2 步骤 4，裁决 3/5）：runtime 创建完成后实例化 Manager 并挂到
+    // runtime 上（Manager 生命周期跟随 runtime；UI 桥由界面装配壳在 ready 后注入）。
+    // 七个服务依赖（eventBus / runRepo / sessions / projects / messages / runAgentTurn /
+    // notifications）随对象装配拍板②改类内取值属性（Services.get 行名或条目名）：
+    // 在途判定/受理门禁/中止/写通/水合/收尾/末值速率落库经 runRepo 行（core run 单元
+    // 服务），发起对话走 agentRun 行的 run，通知经 notifications 行——构造参数只留
+    // 装配旋钮，组装根注入 runStateService（核心包行表 sessionRunState 行实例，
+    // CoreServices.get('sessionRunState')，条目 conn 为本代连接；注入即自动 kick
+    // 重启水合——持久化开跑：写通/水合/settled 投影）与 tokenEstimatorFactory。
     const runtime: MobileNovelMasterRuntime = Object.assign(rt, {
         sessionStreamUnitManager: new SessionStreamUnitManager({
-            eventBus: rt.eventBus,
-            // R14（service-rules）：abortRegistry/sessionKkv 两个 deps 随契约字段退役
-            // 撤除——在途判定/受理门禁/中止/写通/水合/收尾/末值速率落库全部经
-            // runRepo 行（core run 单元服务 isRunActive/abortRun/canAcceptRun/
-            // acceptRun/markRunStarted/writeThroughRunState/settleRunState/
-            // hydrateRunStates/writeSessionFinalRate）。
-            runRepo: Services.get('runRepo'),
-            sessions: rt.sessions,
-            projects: rt.projects,
-            messages: rt.messages,
-            runAgentTurn: Services.get('agentRun').run,
             runStateService: CoreServices.get('sessionRunState'),
-            notifications: Services.get('notifications'),
             // 实时 token 估算（stream-metrics-native ②）：这里只**装配工厂**，依赖对象按
             // 三个消费成员现拼（裁决 5：估算器签名收声明式依赖对象）；编码表在会话切换时
             // 空闲预热，估算器本体在单元 `begin()`（run 起手）同步兜底建（正文/思考各一条，

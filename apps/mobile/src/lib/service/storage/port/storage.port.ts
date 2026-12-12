@@ -7,19 +7,7 @@
  * 日志导出子件 `impl/log-export.ts`）。
  */
 import type {AppError, Result} from '@novel-master/core/common';
-import type {DocumentIoPort} from '@/lib/repository/document-io/port/document-io.port';
-import type {FileIoPort} from '@/lib/repository/file-io/port/file-io.port';
-import type {DbBackupService, DbBackupServiceDeps} from './db-backup.port';
-
-export interface StorageServiceDeps extends DbBackupServiceDeps {
-    readonly dbBackup: DbBackupService;
-}
-
-/** 日志导出域依赖：文件仓储读日志目录，文档仓储走系统「另存为」。 */
-export interface LogExportDeps {
-    readonly fileIoRepo: FileIoPort;
-    readonly documentIoRepo: DocumentIoPort;
-}
+import type {DbBackupService} from './db-backup.port';
 
 /** 日志导出域端口：合并 logs 目录为单个 .txt 交给系统「另存为」。 */
 export interface LogExport {

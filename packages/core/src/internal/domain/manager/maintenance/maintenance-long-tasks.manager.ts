@@ -22,15 +22,11 @@ import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
 import { createTranslator, type MessageLike } from "@/api/common/i18n.js";
 import { CORE_CATALOGS } from "@/api/common/i18n/generated-catalog.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
-import { AgentActivityTracker } from "@/internal/domain/manager/agent/agent-activity-tracker.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
 import type { DatabaseMaintenanceResult } from "@/internal/infra/db-maintenance/db-maintenance.port.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
-import { ImportDatabaseBackup } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
 import type { DbImportOutcome, ImportDatabaseBackupDeps, ImportSourceValidation } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
-import { DatabaseBackupExport } from "@/internal/domain/manager/provider/export-database-backup.manager.js";
 import type { ExportDatabaseBackupDeps } from "@/internal/domain/manager/provider/export-database-backup.manager.js";
 
 /** core 文案 translator：与两端 coreT 同参（CORE_CATALOGS + 固定 zh-CN，provider-model.manager 同款先例）。 */
@@ -72,8 +68,11 @@ const AGENT_BUSY_MESSAGE_KEYS = {
  * 维护域长任务编排：守卫 + 取消 scope + 委托各管理器本体。
  */
 export class MaintenanceLongTasks {
-    /** nm-style: keep-local — tracker/registry 是三个入口共享的进程级单例状态（守卫读同一份引用计数、取消成员中断同一份登记表），参数化会拆散配对不变量。 */
-    constructor(private readonly tracker: AgentActivityTracker, private readonly registry: AbortRegistry) {}
+    // nm-style: keep-local — registry 是三个入口共享的进程级取消登记表（取消成员中断的必须是入口登记的那一份），参数化会拆散配对不变量；公开只读供观测（ProjectManager.deletingIds 同款自有状态先例）。
+    readonly registry = new AbortRegistry();
+
+    /** Agent 运行守卫读口：内部行 agentActivityTracker（常驻行，与 agent activity 服务同一实例）。 */
+    private get tracker() { return CoreInternal.get("agentActivityTracker"); }
 
     /** 取消在途的备份导出 / 导入（kind `backup`）：对未登记 runId 静默 no-op。 */
     cancelBackup(runId: string): void {
@@ -86,10 +85,10 @@ export class MaintenanceLongTasks {
     }
 
     /** 备份导出（checkpoint → 拷贝 → 清三表）：Agent 运行中拒绝；取消沿 Outcome 上行。 */
-    async exportBackup(conn: TdbcConnection, destPath: string, deps: ExportDatabaseBackupDeps, opts?: LongTaskRunParams): Promise<Outcome<void>> {
+    async exportBackup(destPath: string, deps: ExportDatabaseBackupDeps, opts?: LongTaskRunParams): Promise<Outcome<void>> {
         const busy = this.agentBusyError(AGENT_BUSY_MESSAGE_KEYS.export);
         if (busy != null) return {kind: "failed", error: busy};
-        return this.inTaskScope("backup", opts, (checkpoint) => DatabaseBackupExport.toPath(conn, destPath, deps, checkpoint));
+        return this.inTaskScope("backup", opts, (checkpoint) => CoreInternal.get("databaseBackupExport").toPath(destPath, deps, checkpoint));
     }
 
     /** 备份导入整段事务（R10）：Agent 运行中拒绝；取消只落在入口检查点，替换段不可中断。 */
@@ -97,14 +96,14 @@ export class MaintenanceLongTasks {
         const busy = this.agentBusyError(AGENT_BUSY_MESSAGE_KEYS.import);
         if (busy != null) return {kind: "failed", error: busy};
         const {srcPath, deps, validate, runId, cancel} = params;
-        return this.inTaskScope("backup", {runId, cancel}, (checkpoint) => ImportDatabaseBackup.importToPath({srcPath, deps, validate, checkpoint}));
+        return this.inTaskScope("backup", {runId, cancel}, (checkpoint) => CoreInternal.get("importDatabaseBackup").importToPath({srcPath, deps, validate, checkpoint}));
     }
 
     /** 数据清理链（GC → checkpoint → VACUUM）：Agent 运行中拒绝；VACUUM 同步段不可中断，取消只落在入口检查点。 */
-    async runMaintenance(conn: TdbcConnection, opts?: LongTaskRunParams): Promise<Outcome<DatabaseMaintenanceResult>> {
+    async runMaintenance(opts?: LongTaskRunParams): Promise<Outcome<DatabaseMaintenanceResult>> {
         const busy = this.agentBusyError(AGENT_BUSY_MESSAGE_KEYS.maintenance);
         if (busy != null) return {kind: "failed", error: busy};
-        return this.inTaskScope("dbmaint", opts, async () => ({kind: "completed", value: await DbMaintenance.create(conn).runDatabaseMaintenance()}));
+        return this.inTaskScope("dbmaint", opts, async () => ({kind: "completed", value: await CoreInternal.get("dbMaintenance").runDatabaseMaintenance()}));
     }
 
     /** Agent 运行守卫：isActive 即 AGENT_BUSY（键与触发条件不变，红线 R4；文案经核心 i18n descriptor）。 */

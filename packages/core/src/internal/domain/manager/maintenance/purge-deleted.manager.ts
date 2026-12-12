@@ -31,8 +31,9 @@ import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/i
 import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import { LogFactory } from "@/api/common/log/logger.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import type { MaintenanceTask } from "@/internal/infra/task-scheduler/maintenance-registry.js";
+import type { MaintenanceRunContext, MaintenanceTask } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 
 const log = LogFactory.create("maintenance.purge-deleted");
@@ -44,7 +45,8 @@ const log = LogFactory.create("maintenance.purge-deleted");
  * 重做（resumeCopies 步骤 2）都靠它幂等清残留。
  */
 // nm-style: keep-public — 变更点 34 搬入的公共清理体：session.service 的复制占位残留清理（cancelPlaceholder）与本任务的会话/项目清理共用，内联会复制三份。
-export const SessionDataPurge = {
+/** 会话数据公共五步清（原对象字面量补成类，对象装配「对象字面量补成类」口径，登记内部行 sessionDataPurge）。 */
+export class SessionDataPurge {
     async clear(tx: TdbcConnection, projectId: string, sessionId: string): Promise<void> {
         await new SqliteMessageRepository(tx).deleteBySession(sessionId);
         // 删锚点行 + 按会话路径前缀删 revision 行（收口在 deleteData）。
@@ -57,12 +59,14 @@ export const SessionDataPurge = {
         // workplace 规则行与 VFS 同一绝对路径坐标系，按会话子树前缀清理
         //（含该会话 meta 子树的规则行）。
         await new SqliteWorkplaceRepository(tx).deleteRulesUnderPrefix(root);
-    },
-} as const;
+    }
+}
 
-export const PurgeDeletedTask: MaintenanceTask = {
-    id: "purge-deleted",
-    async run({ conn, onProgress }) {
+/** purge-deleted 任务（原对象字面量补成类，对象装配「对象字面量补成类」口径，VersionCleanupTask 同款；由 bootstrap 装配点现造登记）。 */
+export class PurgeDeletedTask implements MaintenanceTask {
+    readonly id = "purge-deleted" as const;
+
+    async run({ conn, onProgress }: MaintenanceRunContext): Promise<{ done: boolean }> {
         let purged = 0;
         let batch = 0;
         const report = async (): Promise<void> => {
@@ -96,7 +100,7 @@ export const PurgeDeletedTask: MaintenanceTask = {
                 handledSessions.add(session.id);
                     try {
                     await conn.transaction(async (tx) => {
-                        await SessionDataPurge.clear(tx, session.projectId, session.id);
+                        await CoreInternal.get("sessionDataPurge").clear(tx, session.projectId, session.id);
                         // 行可能已被项目 purge 连带硬删：按 id 删除落空是合法空操作。
                         await new SqliteSessionRepository(tx).delete(session.id);
                     });
@@ -115,8 +119,8 @@ export const PurgeDeletedTask: MaintenanceTask = {
         // 无引用版本必须有人接手，G-2）。
         Maintenance.schedule(conn, "blob-gc", "file-cache-gc", "version-cleanup", "checkpoint-record-gc");
         return { done: true };
-    },
-} as const;
+    }
+}
 
 /**
  * 单个已删项目的清理：每会话一个小事务清数据（中途被杀后重启从剩下的会话继续，
@@ -131,7 +135,7 @@ async function purgeProject(conn: TdbcConnection, projectId: string): Promise<nu
     while (pending.length > 0) {
         for (const session of pending) {
             await conn.transaction(async (tx) => {
-                await SessionDataPurge.clear(tx, projectId, session.id);
+                await CoreInternal.get("sessionDataPurge").clear(tx, projectId, session.id);
             });
             purgedSessions.add(session.id);
         }

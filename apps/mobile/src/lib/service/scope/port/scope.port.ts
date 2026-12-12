@@ -3,17 +3,8 @@
  * 留在 novel-master-context，实现住 `impl/scope.service.ts`（`ScopeService` 类，
  * spec §5.5 改类；实例经登记表 `Services.get('scope')` 取用）。
  */
-import type {ProjectService, SessionService} from '@novel-master/core/service/chat';
-import type {PersistentState} from '@novel-master/core/service/persistent-state';
 import type {Result, AppError} from '@novel-master/core/common';
 import type {MobileScopeSnapshot} from '@/lib/model/scope/mobile-scope-snapshot';
-
-/** 调和面依赖：持久层指针 + core 项目/会话清单（成员名 = 登记表条目名）。 */
-export interface ScopeServiceDeps {
-    readonly state: PersistentState;
-    readonly projects: ProjectService;
-    readonly sessions: SessionService;
-}
 
 export interface ScopeService {
     /**

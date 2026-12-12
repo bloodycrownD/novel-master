@@ -18,6 +18,7 @@
  * @module domain/manager/agent/agent-registry
  */
 
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
@@ -28,7 +29,6 @@ import type { PromptLayoutError } from "@/internal/domain/component/agent/valida
 import { AgentDefinitionWire } from "@/internal/domain/component/agent/stored-config-validity/assess-agent-definition-wire.js";
 import { DefaultAgentDefinition } from "@/internal/domain/component/agent/stored-config-validity/build-default-agent-definition.js";
 import { AGENT_LIST_LABELS, STORED_CONFIG_LABELS, StoredConfigLabels } from "@/internal/domain/component/agent/stored-config-validity/labels.js";
-import { AgentProjectResolver } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import { AGENT_RUN_RESOLVE_KEYS } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import { createTranslator, type MessageLike } from "@/api/common/i18n.js";
 import { CORE_CATALOGS } from "@/api/common/i18n/generated-catalog.js";
@@ -46,33 +46,75 @@ import { Json } from "@/api/common/json.js";
 import type { AgentDefinitionEntry, AgentDefinitionLayer, AgentDefinitionRepository } from "@/internal/domain/repo/agent/port/agent-definition.port.js";
 import type { PersistentState } from "@/internal/domain/repo/persistent-state/port/persistent-state.port.js";
 import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
+import { DefaultSessionManager } from "@/internal/domain/manager/chat/session.manager.js";
+import { FileAgentDefinitionRepository } from "@/internal/domain/repo/agent/impl/file-based-agent-definition.repository.js";
+import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
+import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import { SqliteProviderRepository } from "@/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
 
 /** core 文案 translator：与两端 coreT 同参（CORE_CATALOGS + 固定 zh-CN，本轮两端一致）。 */
 const coreT = createTranslator(CORE_CATALOGS, "zh-CN") as (message: MessageLike) => string;
 
-interface AgentRegistryManagerDeps {
-    readonly repository: AgentDefinitionRepository;
-    /** 注入时，删除当前 Agent 会清空工作区指针。 */
-    readonly state?: PersistentState;
-    /**
-   * R16 会话配置读取口（装配从 conn 组装 DefaultSessionManager 后喂窄切片；
-   * `resolveSessionAgentMeta` 与项目域 resolve 链共用同一语义源）。
-   */
-    readonly sessions: {
-        getSessionAgentConfig(id: string): Promise<Result<SessionAgentConfig, AppError>>;
-    };
-    /**
-   * R16 模型标签三态读口（装配从 conn 组装 saved-model / provider 仓储切片；
-   * getProvider 含悬空 providerId 的 PROVIDER_NOT_FOUND 归一，与 ProviderManager.get 同款）。
-   */
-    readonly modelInfo: {
-        getSavedById(savedModelId: string): Promise<Result<SavedModel | null, AppError>>;
-        getProvider(id: string): Promise<Result<LlmProvider, AppError>>;
-    };
+/**
+ * R16 会话配置读取口切片（conn 组装 DefaultSessionManager 后喂窄切片；
+ * `resolveSessionAgentMeta` 与项目域 resolve 链共用同一语义源）。
+ */
+interface AgentRegistrySessions {
+    getSessionAgentConfig(id: string): Promise<Result<SessionAgentConfig, AppError>>;
 }
 
+/**
+ * R16 模型标签三态读口切片（saved-model / provider 仓储直读；
+ * getProvider 含悬空 providerId 的 PROVIDER_NOT_FOUND 归一，与 ProviderManager.get 同款）。
+ */
+interface AgentRegistryModelInfo {
+    getSavedById(savedModelId: string): Promise<Result<SavedModel | null, AppError>>;
+    getProvider(id: string): Promise<Result<LlmProvider, AppError>>;
+}
+
+/**
+ * Agent 注册表管理器（登记表 `agentRegistry` 行体）：依赖构造参数改取值属性
+ * （对象装配拍板②）——repository 链（agent 定义文件经 revision-aware VFS）与
+ * state / sessions / modelInfo 切片都在用的时候才取；仓储与管理器均无内存状态，
+ * 每次现取与原行体装配一致。
+ */
 export class AgentRegistryManager {
-    constructor(private readonly deps: AgentRegistryManagerDeps) {}
+    private get conn() { return CoreInternal.get("conn"); }
+
+    /** agent 定义仓储链（全局/项目两层文件都经 revision-aware VFS 读写，source: "user"）。 */
+    private get repository(): AgentDefinitionRepository {
+        return new FileAgentDefinitionRepository(new RevisionAwareVfsService(this.conn, new VfsManager(new SqliteVfsEntryRepository(this.conn)), { source: "user" }));
+    }
+
+    /** 注入时，删除当前 Agent 会清空工作区指针（state 行恒有值）。 */
+    private get state(): PersistentState { return CoreInternal.get("state"); }
+
+    /** R16 会话配置读取口（DefaultSessionManager 依赖构造收窄后按 conn 现造，喂窄切片；依赖自己的取值属性取行）。 */
+    private get sessions(): AgentRegistrySessions {
+        const sessions = new DefaultSessionManager();
+        return { getSessionAgentConfig: (id) => sessions.getSessionAgentConfig(id) };
+    }
+
+    /** R16 模型标签三态读口（saved-model / provider 仓储直读；与 ProviderManager.get 同款归一）。 */
+    private get modelInfo(): AgentRegistryModelInfo {
+        const conn = this.conn;
+        return {
+            // 与 ProviderModelService.getSavedById 同款：saved-model 仓储直读。
+            getSavedById: (savedModelId) => new SqliteSavedModelRepository(conn).findById(savedModelId),
+            // 与 ProviderManager.get 同款：repo 直读 + 悬空 providerId 归一
+            // PROVIDER_NOT_FOUND（get 链路不触密钥库，secretStore 无需注入）。
+            getProvider: async (id) => {
+                const found = await new SqliteProviderRepository(conn).findById(id);
+                if (!found.ok) return Result.err(found.error);
+                if (found.value == null) {
+                    return Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Provider not found: ${id}`, providerId: id }));
+                }
+                return Result.ok(found.value);
+            },
+        };
+    }
 
     async listAgentIds(projectId?: string): Promise<readonly string[]> {
         const ids: string[] = [];
@@ -89,8 +131,8 @@ export class AgentRegistryManager {
 
     async list(projectId?: string): Promise<readonly AgentDefinitionEntry[]> {
         const [globalEntries, projectEntries] = await Promise.all([
-            this.deps.repository.listEntries("global"),
-            this.deps.repository.listEntries("project", projectId),
+            this.repository.listEntries("global"),
+            this.repository.listEntries("project", projectId),
         ]);
         // 项目层按展示名覆盖全局层：被覆盖的全局条目不进清单（不参与展示名
         // 匹配与 task 候选，T-AG1）。invalid 条目无可靠展示名，不参与覆盖、原样保留。
@@ -109,12 +151,12 @@ export class AgentRegistryManager {
     }
 
     async getRawWire(agentId: string): Promise<unknown | null> {
-        return this.deps.repository.getRawWireAt("global", undefined, agentId);
+        return this.repository.getRawWireAt("global", undefined, agentId);
     }
 
     async get(projectId: string | undefined, agentId: string): Promise<Result<AgentDefinition, AppError>> {
         // 项目层优先，未命中或 invalid 回落全局层（两层解析恢复，resolve-agent-for-project 消费）。
-        const def = (await this.deps.repository.getValid("project", projectId, agentId)) ?? (await this.deps.repository.getValid("global", undefined, agentId));
+        const def = (await this.repository.getValid("project", projectId, agentId)) ?? (await this.repository.getValid("global", undefined, agentId));
         if (def == null) {
             return Result.err(new AppError("AGENT_NOT_FOUND", {detail: `agent not found: ${agentId}`, agentId}));
         }
@@ -146,7 +188,7 @@ export class AgentRegistryManager {
         }
         // 撞名校验（同层口径）：全局层内其他 valid 文件同展示名即拒；项目层
         // 文件经文件工具直写、可绕过本门，运行时歧义由 task 查找兜底（§3.4）。
-        for (const entry of await this.deps.repository.listEntries("global")) {
+        for (const entry of await this.repository.listEntries("global")) {
             if (entry.kind !== "valid" || entry.fileName === agentId) continue;
             if (entry.def.name.trim() === trimmedName) {
                 return Result.err(new AppError("AGENT_DUPLICATE_NAME", {descriptor: {key: "error.agent.duplicate_name"}}));
@@ -154,13 +196,13 @@ export class AgentRegistryManager {
         }
         const yaml = AgentYamlCodec.encode({...defaulted, name: trimmedName});
         if (!yaml.ok) return Result.err(yaml.error);
-        const saved = await this.deps.repository.writeGlobal(agentId, yaml.value);
+        const saved = await this.repository.writeGlobal(agentId, yaml.value);
         if (!saved.ok) return Result.err(saved.error);
         return Result.ok(undefined);
     }
 
     async update(agentId: string, patch: AgentDefinitionPatch, options: ValidateAgentDefinitionOptions = {}): Promise<Result<AgentDefinition, AppError>> {
-        const current = await this.deps.repository.getValid("global", undefined, agentId);
+        const current = await this.repository.getValid("global", undefined, agentId);
         if (current == null) {
             return Result.err(new AppError("AGENT_NOT_FOUND", {detail: `agent not found: ${agentId}`, agentId}));
         }
@@ -172,21 +214,21 @@ export class AgentRegistryManager {
 
     async delete(agentId: string, projectId?: string): Promise<Result<void, AppError>> {
         const layer: AgentDefinitionLayer = projectId != null ? "project" : "global";
-        if (!(await this.deps.repository.existsAt(layer, projectId, agentId))) {
+        if (!(await this.repository.existsAt(layer, projectId, agentId))) {
             return Result.err(new AppError("AGENT_NOT_FOUND", {detail: `agent not found: ${agentId}`, agentId}));
         }
         // 不可删门精确口径：valid 的 general 拒删（回落基线）；坏文件可删
         // （管理页修复路径），fs rm 直删不经过本门——三者都由启动重种兜回。
-        const valid = await this.deps.repository.getValid(layer, projectId, agentId);
+        const valid = await this.repository.getValid(layer, projectId, agentId);
         if (agentId === GENERAL_AGENT_ID && valid != null) {
             return Result.err(new AppError("AGENT_INVALID_SCHEMA", {descriptor: {key: "error.agent.invalid_schema.builtin_not_deletable", params: {name: GENERAL_AGENT_ID}}}));
         }
-        const removed = await this.deps.repository.deleteAt(layer, projectId, agentId);
+        const removed = await this.repository.deleteAt(layer, projectId, agentId);
         if (!removed.ok) return Result.err(removed.error);
-        if (this.deps.state) {
-            const current = await this.deps.state.getCurrentAgentId();
+        if (this.state) {
+            const current = await this.state.getCurrentAgentId();
             if (current.ok && current.value === agentId) {
-                await this.deps.state.resetCurrentAgentId();
+                await this.state.resetCurrentAgentId();
             }
         }
         return Result.ok(undefined);
@@ -310,7 +352,7 @@ export class AgentRegistryManager {
    * （存在 / 已关闭 / 不存在 + `modelDisabled` 旗标）→ modelSource 优先级链。
    */
     async resolveSessionAgentMeta(params: { projectId: string; sessionId: string }): Promise<Result<SessionAgentMeta, AppError>> {
-        const resolved = await AgentProjectResolver.resolve({ agentRegistry: this, sessions: this.deps.sessions }, params.projectId, params.sessionId);
+        const resolved = await CoreInternal.get("agentProjectResolver").resolve(params.projectId, params.sessionId);
         // resolve 已知失败沿 Result 到达，就地归一（错误通道迁移七期）：resolve keys →
         // source:'none'（T-C2 口径不变），其余沿 Result 上行交宿主转码。
         if (!resolved.ok) {
@@ -329,7 +371,7 @@ export class AgentRegistryManager {
         const { definition, agentId } = resolved.value;
         // workspace 层已移除：模型解析链收窄为 agent pin → session.modelId。
         // 这里读 session 配置拿 modelId，同时用于 modelSource 判定。
-        const sessionConfig = await this.deps.sessions.getSessionAgentConfig(params.sessionId);
+        const sessionConfig = await this.sessions.getSessionAgentConfig(params.sessionId);
         if (!sessionConfig.ok) return Result.err(sessionConfig.error);
         const savedModelId = definition.model ?? sessionConfig.value.modelId;
         // 展示层结构化（模型开关 spec §5.3）：label 一律 Result.ok 三态——
@@ -337,13 +379,13 @@ export class AgentRegistryManager {
         let modelLabel = coreT({key: "ui.chat.no_model_selected"});
         let modelDisabled: boolean | undefined;
         if (savedModelId) {
-            const saved = await this.deps.modelInfo.getSavedById(savedModelId);
+            const saved = await this.modelInfo.getSavedById(savedModelId);
             if (!saved.ok) return Result.err(saved.error);
             if (saved.value == null) {
                 modelLabel = coreT({key: "ui.provider.model_missing"});
                 modelDisabled = true;
             } else {
-                const provider = await this.deps.modelInfo.getProvider(saved.value.providerId);
+                const provider = await this.modelInfo.getProvider(saved.value.providerId);
                 if (!provider.ok) return Result.err(provider.error);
                 modelLabel = SavedModelDisplayName.format(provider.value.displayName, saved.value.modelName);
                 modelDisabled = !saved.value.enabled;

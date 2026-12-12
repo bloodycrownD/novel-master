@@ -20,8 +20,8 @@ interface InitializeSessionWorkspaceOptions {
     readonly clearCheckpoints: boolean;
 }
 
-/** session 工作区初始化集合（pull 时从 project template 重置 VFS/worktree）。 */
-export const SessionWorkspaceInit = {
+/** session 工作区初始化集合（pull 时从 project template 重置 VFS/worktree；原对象字面量补成类，对象装配「对象字面量补成类」口径，登记内部行 sessionWorkspaceInit；tx 是调用方事务句柄，保持数据形参）。 */
+export class SessionWorkspaceInit {
     /**
    * 将会话 VFS/worktree 重置为当前 project template 快照。
    */
@@ -61,5 +61,5 @@ export const SessionWorkspaceInit = {
             if (!ensured.ok) throw ensured.error;
         }
         await worktree.copyRules(fromRoot, toRoot);
-    },
-} as const;
+    }
+}

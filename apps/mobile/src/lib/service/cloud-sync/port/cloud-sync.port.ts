@@ -14,16 +14,12 @@ import type {CloudSyncService as CloudSyncCoreService} from '@novel-master/core/
 import type {CloudSyncStatusView} from '@/lib/model/cloud-sync/cloud-sync-status-view';
 import type {CloudSyncPullOptions, CloudSyncPullOutcome, CloudSyncPushOptions, Rebootstrap} from '@/lib/model/cloud-sync/cloud-sync-transfer';
 import type {CloudSyncProgressUi} from '@/lib/logic/cloud-sync/cloud-sync-progress-ui';
-import type {DbBackupService} from '@/lib/service/service-set.port';
 
 /** 平台存储组装口：由非密字段组装 S3 存储客户端；SK 明文由装配期闭包（secretStore）解析，缺收 `CLOUD_SYNC_NOT_CONFIGURED`。 */
 export type CloudSyncStorageCreate = (base: {endpoint: string; bucket: string; region: string; accessKeyId: string; forcePathStyle?: boolean}) => Promise<Result<ObjectStoragePort, AppError>>;
 
 /** 云同步装配缝（bootstrap 经 createCloudSyncStorageIo 组装后存 runtime 条目 `cloudSyncSeams`）：核心服务实例 + pull/push 用的存储组装口。 */
 export type CloudSyncSeams = {service: CloudSyncCoreService; createStorage: CloudSyncStorageCreate};
-
-/** 云同步服务依赖（成员名 = 登记表条目名，registry.ts 的 cloudSync 行 pick 同名）：核心服务经 cloudSyncRepo 仓储行（§3.2 #7），dbBackup 供快照导出导入平台段，createStorage 取自 cloudSyncSeams。 */
-export type CloudSyncServiceDeps = {cloudSyncRepo: CloudSyncCoreService; createStorage: CloudSyncStorageCreate; dbBackup: DbBackupService};
 
 export interface CloudSyncService {
     /** 默认路径前缀（「未配置时展示值」，与核心键面同源字面量）。 */

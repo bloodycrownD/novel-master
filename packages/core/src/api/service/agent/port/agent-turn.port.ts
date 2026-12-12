@@ -1,14 +1,14 @@
 /**
  * Agent turn 服务端口（layer-exports-plan §4-10 H1；§8.2 C 组改造后形态；
- * service-rules §4.2 AgentTurnDeps 重塑后形态）：服务实例经
- * `AgentServiceFactory.createTurnService(deps)` 装配（实现为
- * run-agent-turn.service 的 `AgentTurnServiceImpl` 类），`run` 不再收运行时
- * ——依赖一次性注入。
+ * service-rules §4.2 AgentTurnDeps 重塑后形态）：实现为 run-agent-turn.service
+ * 的 `AgentTurnServiceImpl` 类，登记表 agentTurn 行体直接 `new`（装配工厂随
+ * 「不许工厂函数造对象」红线退役），`run` 不再收运行时——依赖在类内经取值
+ * 属性取（对象装配拍板②）。
  *
  * 存储与登记表随裁决②收回核心：savedModelRepo / providerRepo / sessionKkv /
  * searchConfig / agentAbortRegistry / agentRegistry / workplace 七项从应用装配
- * 参数撤除，core 工厂内部自建仓储、登记表与管理器（从 conn 组装）；应用只传
- * 平台端口（连接、secretStore、mcp seams、事件总线）。R14 扩员：run 生命周期
+ * 参数撤除，实现类内部经取值属性自取仓储、行与管理器；应用只装平台端口条目
+ * （连接、secretStore、mcp seams、事件总线）。R14 扩员：run 生命周期
  * 与 run 态持久化（受理门禁/状态机/写通/水合）经本服务成员出（编排住
  * internal/domain/manager/session-run-state/ 的 run 单元管理器），两端留投影/
  * 缓冲/通知/保活。
@@ -177,34 +177,32 @@ type AgentTurnModelRequests = {
 
 /**
  * Agent turn 服务的依赖切片（原 `AgentTurnRuntimePort` 的工厂化收口形态；
- * service-rules §4.2 重塑后）：di 登记表落地后由登记表 agentTurn 行经
- * `createTurnService(deps)` 一次性注入（原 `AgentServiceFactory.createTurnService`
- * 随工厂目录退役），方法体不再收运行时形参。成员一律端口、核心包接口或
- * manager 层导出类型（实现类引用清零，裁决 4）。
+ * service-rules §4.2 重塑后）：对象装配后本类型不再是实现类的构造参数——
+ * 登记表 agentTurn 行体直接 `new AgentTurnServiceImpl()`（原
+ * `AgentServiceFactory.createTurnService` 随工厂目录退役），依赖在类内经取值
+ * 属性自取（拍板②）；类型保留给测试夹具与手机端装配按形状引用，成员一律
+ * 端口、核心包接口或 manager 层导出类型（实现类引用清零，裁决 4）。
  *
  * 存储与登记表不进装配参数（裁决②）：savedModelRepo / providerRepo /
- * sessionKkv / agentAbortRegistry / agentRegistry / workplace 由实现类构造期
- * 从 `conn` 组装（仓储、共享 abort registry + `ABORT_KEY.agent` 命名空间、
- * workplace 管理器）；searchConfig 例外——工厂目录退役后由登记表行间取注入
- * （见下方成员注释，拍板③：实现类不自建也不引登记表）；secretStore 为平台
- * 端口经装配传入，应用不再持有。
+ * sessionKkv / agentAbortRegistry / agentRegistry / workplace 由实现类按
+ * `conn` 现取组装（仓储、共享 abort registry + `ABORT_KEY.agent` 命名空间、
+ * workplace 管理器）；searchConfig 只在装了 agentTurnExtras 条目的代经
+ * `get("searchConfig")` 行间取（见下方成员注释）；secretStore 为平台端口
+ * 条目经 agentTurnExtras 传入，应用不再持有。
  */
 export interface AgentTurnDeps {
-    /** 已打开的数据库连接（实现类构造期自建仓储与登记表的组装原料）。 */
+    /** 已打开的数据库连接条目（实现类经取值属性现取仓储与当代连接）。 */
     readonly conn: TdbcConnection;
     /**
-     * 平台密钥库端口（search 配置内部自建读 API key 用）：装配期把平台端口作为
-     * 工厂实参传入（裁决②），不再以契约字段形态存放。
+     * 平台密钥库端口（search 配置内部自建读 API key 用）：经 agentTurnExtras
+     * 条目传入实现类（对象装配拍板②），不再以契约字段形态存放。
      * 可选照 preferences 先例——未注入时（CLI 无密钥库）search 工具 run 返回可读错误，恒不可用。
      */
     readonly secretStore?: SecretStore;
     /**
-     * 搜索配置存储（search 工具的引擎/密钥读口）：工厂目录退役后本成员随
-     * secretStore 同口径可选注入——登记表 agentTurn 行在装了 agentTurnExtras
-     * 的代（桌面）从 `get("searchConfig")` 行间取喂入，手机代不装 extras 则不传
-     * （search 工具不可用，与现状一致）。实现类不知道登记表存在（拍板③）：
-     * 直接引 kkv / search 实现类自建会被边界守卫①跨域禁引拦下，引 CoreServices
-     * 又会造成 core-services → core-rows → 本文件的模块环。
+     * 搜索配置存储（search 工具的引擎/密钥读口）：实现类在装了 agentTurnExtras
+     * 条目的代（桌面）经 `CoreInternal.get("searchConfig")` 行间取，手机代不装
+     * extras 则为 undefined（search 工具不可用，与现状一致）。
      * 可选照 preferences 先例——不强制旧测试 mock 补字段。
      */
     readonly searchConfig?: AgentTurnSearchConfig;

@@ -11,9 +11,10 @@
  * 不发通知、不持单元对象——端上单元的生命周期段经服务成员逐段改调本管理器
  * （经 §三 run 仓储行），缓冲/投影/通知/保活（mobile 文件头 :40-74）留端上。
  *
- * 与 agent abort registry 的关系：registry 由 turn 工厂统一构建（共享泛化
+ * 与 agent abort registry 的关系：registry 由 turn 服务统一构建（共享泛化
  * registry + `ABORT_KEY.agent` 命名空间，键空间不变红线 R6），门禁的第二判据
- * 读它——core 的 register 在 runAgentTurn 函数入口执行，受理即在途。
+ * 经 agentTurn 行的 isRunActive 读它——core 的 register 在 runAgentTurn 函数
+ * 入口执行，受理即在途。
  *
  * @module domain/manager/session-run-state/session-run-unit-manager
  */
@@ -21,10 +22,9 @@
 import type { SessionRunState, SessionRunStateSettleInput, SessionRunStatus } from "@/api/model/session-run-state/session-run-state.js";
 import { StreamFinalRate } from "@/api/model/chat/stream-final-rate.js";
 import { SESSION_KKV_DOMAIN_STREAM_METRICS as METRICS_DOMAIN, STREAM_METRICS_FINAL_RATE_KEY as FINAL_RATE_KEY } from "@/api/model/session-kkv/session-kkv-domains.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { LogFactory } from "@/api/common/log/logger.js";
-import type { AgentAbortRegistry } from "@/internal/domain/component/abort/agent-abort-registry.js";
-import { RunStateWritethrough, type RunStateWritethroughOptions } from "@/internal/domain/component/session-run-state/run-state-writethrough.js";
-import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
+import { RunStateWritethrough } from "@/internal/domain/component/session-run-state/run-state-writethrough.js";
 
 const log = LogFactory.create("agent.run-unit-state");
 
@@ -57,32 +57,22 @@ const STARTING_ROW_RUN_ID = "";
 const STARTING_ROW_ZERO_METRICS: Readonly<{ textChars: number; thinkingChars: number; completionTokens: number }> = {textChars: 0, thinkingChars: 0, completionTokens: 0};
 
 export class SessionRunUnitManager {
-    private readonly store: SessionRunStateStore;
-    private readonly agentAbortRegistry: AgentAbortRegistry;
-    private readonly sessionKkv: SessionKkvService | null;
-    private readonly writethroughOptions: RunStateWritethroughOptions | undefined;
+    /** `session_run_state` 持久层窄口：sessionRunState 行的 upsert / listByStatuses 面（服务实现是仓储的逐字转发，行为与原构造注入的仓储一致）。 */
+    private get store(): SessionRunStateStore { return CoreInternal.get("sessionRunState"); }
+
+    /** 速率读回（水合 settled 行）用：内部行 sessionKkv。 */
+    private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
+
     /** per-session run 状态登记（内存状态机：受理 starting → running → settled；替换吸收=覆盖 set）。 */
     private readonly statuses = new Map<string, SessionRunStatus>();
     /** per-session 写通 coalescer（与 mobile 既有语义一致：受理/running 行一次性直写，delta 进节流窗）。 */
     private readonly writethroughs = new Map<string, RunStateWritethrough>();
 
-    constructor(deps: {
-        readonly store: SessionRunStateStore;
-        readonly agentAbortRegistry: AgentAbortRegistry;
-        /** 速率读回（水合 settled 行）用；缺省 null 时速率段恒省略。 */
-        readonly sessionKkv?: SessionKkvService | null;
-        readonly writethrough?: RunStateWritethroughOptions;
-    }) {
-        this.store = deps.store;
-        this.agentAbortRegistry = deps.agentAbortRegistry;
-        this.sessionKkv = deps.sessionKkv ?? null;
-        this.writethroughOptions = deps.writethrough;
-    }
-
     /**
      * 受理门禁（mobile startRun 的 per-session 双判据）：该会话存在
-     * starting|running 状态登记，或 agent abort registry 已按
-     * `ABORT_KEY.agent(sessionId)` 注册（core 的 register 在 runAgentTurn 函数
+     * starting|running 状态登记，或该会话已有在途 run——第二判据经 agentTurn
+     * 行的 isRunActive 端口成员读同一份 agent abort registry（原构造注入
+     * `agentAbortRegistry.has` 的同一判定；core 的 register 在 runAgentTurn 函数
      * 入口执行，受理即在途）——任一为真即拒绝。settled 登记不阻塞新 run
      * （interrupted 等终态在受理时被替换吸收，删旧建新）。
      */
@@ -91,7 +81,7 @@ export class SessionRunUnitManager {
         if (status === "starting" || status === "running") {
             return false;
         }
-        return !this.agentAbortRegistry.has(sessionId);
+        return !CoreInternal.get("agentTurn").isRunActive(sessionId);
     }
 
     /** 该会话当前登记是否 starting|running（端上 isActiveUnit / hasActiveRun 的核心对应）。 */
@@ -136,7 +126,7 @@ export class SessionRunUnitManager {
     /** 按需挂写通 coalescer（幂等；mobile RUN_STARTED 分支的挂接语义）。 */
     beginRunWriteThrough(sessionId: string): void {
         if (!this.writethroughs.has(sessionId)) {
-            this.writethroughs.set(sessionId, RunStateWritethrough.create(state => this.store.upsert(state), this.writethroughOptions));
+            this.writethroughs.set(sessionId, RunStateWritethrough.create(state => this.store.upsert(state)));
         }
     }
 

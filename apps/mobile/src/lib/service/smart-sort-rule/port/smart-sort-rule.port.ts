@@ -6,18 +6,8 @@
  * 实现住 `impl/smart-sort-rule.service.ts`。
  */
 import type {CreateSmartSortRuleInput, SmartSortCaptureKind, SmartSortRule, UpdateSmartSortRuleInput} from '@novel-master/core/model/smart-sort-rule';
-import type {MatchSmartSortPatternResult, SmartSortPartsService, SmartSortRuleMoveTarget, SmartSortRuleService} from '@novel-master/core/service/smart-sort-rule';
+import type {MatchSmartSortPatternResult, SmartSortRuleMoveTarget} from '@novel-master/core/service/smart-sort-rule';
 import type {AppError, Result} from '@novel-master/core/common';
-import type {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
-
-/** 工厂依赖：成员名 = 登记表条目名（spec §2.2）——核心条目撞服务行名 smartSortRule，加 core 前缀；YAML 编排取登记行 yamlDocumentManager。 */
-export interface SmartSortRuleServiceDeps {
-    readonly coreSmartSortRule: SmartSortRuleService;
-    /** 编辑器零件单例（registry 行体直供核心值，runtime 契约不扩字段——装配通道先例见 registry 构造期绑定行注释）。 */
-    readonly coreSmartSortParts: SmartSortPartsService;
-    readonly yamlDocumentManager: YamlDocumentManager;
-}
-
 /**
  * 规则服务的手机端窄句柄：SmartSortRulesScreen / SmartSortRuleEditorScreen 实际
  * 调用过的八个小方法（列表/建改删/启停/批量启停/调序/恢复默认），逐调用点镜像

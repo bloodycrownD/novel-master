@@ -4,26 +4,26 @@
  * @module domain/manager/message-checkpoint/message-checkpoint
  */
 
-import { CheckpointCapture } from "@/internal/domain/manager/message-checkpoint/checkpoint-capture.manager.js";
-import { createBackfillRunnerOps, type BackfillRunnerOps } from "@/internal/domain/manager/message-checkpoint/backfill-runner.manager.js";
-import { createCheckpointRepoDeps } from "@/internal/domain/manager/message-checkpoint/checkpoint-repo-deps.manager.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import { BackfillRunner } from "@/internal/domain/manager/message-checkpoint/backfill-runner.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
+import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import type { AbortScope } from "@/api/model/abort/abort-scope.js";
 import { RollbackErrorGuards } from "@/internal/domain/component/message-checkpoint/rollback-error-guards.js";
 
-/** Dependencies for {@link DefaultMessageCheckpointService}. */
-interface MessageCheckpointServiceDeps {
-    readonly conn: TdbcConnection;
-}
-
 /**
  * Scans session files and writes a checkpoint tree (files only, no empty dirs).
+ *
+ * 对象装配拍板②③：无依赖构造参数，根连接经取值属性用的时候才取，类不存
+ * 连接 / 仓储字段；事务回调内仍用回调传入的 tx 现造仓储（内部行 checkpointCapture）。
  */
 export class DefaultMessageCheckpointService {
-    private readonly backfillOps: BackfillRunnerOps;
+    private get conn() {
+        return CoreInternal.get("conn");
+    }
 
-    constructor(private readonly deps: MessageCheckpointServiceDeps) {
-        this.backfillOps = createBackfillRunnerOps(deps);
+    /** capture 事务操作（内部行 checkpointCapture，原 CheckpointCapture 对象字面量补成类）。 */
+    private get checkpointCapture() {
+        return CoreInternal.get("checkpointCapture");
     }
 
     /**
@@ -32,19 +32,19 @@ export class DefaultMessageCheckpointService {
    * nm-style: keep-public — MessageCheckpointService 端口方法：run-agent-turn 发送编排与 agent-runner 经 Pick 窄切片各一处调用，方法体本身是 capture 事务边界。
    */
     async capture(sessionId: string, projectId: string, messageId: string): Promise<void> {
-        await this.deps.conn.transaction(async (tx) => {
-            await CheckpointCapture.captureInTransaction(tx, { sessionId, projectId, messageId });
+        await this.conn.transaction(async (tx) => {
+            await this.checkpointCapture.captureInTransaction(tx, { sessionId, projectId, messageId });
         });
     }
 
     /**
    * backfill 三段式（段 0 短路判定 + 段 1 定位空窗 + 段 2 短事务补写）在
-   * {@link BackfillRunnerOps.run}。
+   * {@link BackfillRunner.run}。
    *
    * nm-style: keep-public — MessageCheckpointService 端口方法；run-agent-turn 发送编排单点消费。
    */
     async backfillMissingBaselines(sessionId: string, projectId: string, scope?: AbortScope): Promise<void> {
-        await this.backfillOps.run({ sessionId, projectId, scope });
+        await new BackfillRunner().run({ sessionId, projectId, scope });
     }
 
     /**
@@ -55,8 +55,7 @@ export class DefaultMessageCheckpointService {
    * 也不会抛错。
    */
     async release(sessionId: string, messageId: string): Promise<void> {
-        const { checkpointRepo } = createCheckpointRepoDeps(this.deps.conn);
-        await checkpointRepo.deleteCheckpointsForMessages(sessionId, [messageId]);
+        await new SqliteMessageCheckpointRepository(this.conn).deleteCheckpointsForMessages(sessionId, [messageId]);
     }
 
     isRevisionBackfillRequired(error: unknown): boolean {

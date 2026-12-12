@@ -1,18 +1,9 @@
-/** userVfsTurnRepo 仓储的契约：core userVfsTurn 会话通道 + VfsParts 保存基线残余的包装，实现见 ../impl/user-vfs-turn.repository.ts。 */
-import type {UserVfsTurnExecuteResult, UserVfsTurnService as CoreUserVfsTurnService} from '@novel-master/core/service/chat';
+/** userVfsTurnRepo 仓储的契约：core userVfsTurn 会话通道 + vfsParts 保存基线残余的包装，实现见 ../impl/user-vfs-turn.repository.ts。 */
+import type {UserVfsTurnExecuteResult} from '@novel-master/core/service/chat';
 
 /** 会话 scope 保存的参数（core UserVfsSaveOpParams 的本地结构化镜像，出口不再转出）。 */
 export type UserVfsSaveOpParams = {readonly baseline: string | null; readonly path: string; readonly fileContentAtSave: string; readonly replaceAll?: boolean};
-import type {VfsService} from '@novel-master/core/service/vfs';
 import type {AppError, Result} from '@novel-master/core/common';
-
-/** userVfsTurnRepo 行的懒解析依赖（成员名 = 登记表条目名）：方法体 deps.X 现取，换代由 install 清行缓存兜底。 */
-export interface UserVfsTurnRepositoryDeps {
-    /** core userVfsTurn 会话操作端口实例（登记行 userVfsTurn；isUnifiedToolTurnEnabled 已随 §一表 31 进核心服务面，直接用 core 端口类型）。 */
-    readonly userVfsTurn: CoreUserVfsTurnService;
-    /** 单树 VFS 工厂：readUserVfsSaveBaseline 的基线读取每次现建实例（镜像 runtime.vfs()）。 */
-    readonly vfs: () => VfsService;
-}
 
 export interface UserVfsTurnRepo {
     /** 会话通道新建文件（core 合一 createFile）。 */
@@ -31,6 +22,6 @@ export interface UserVfsTurnRepo {
     resetSessionCache(params: {sessionId: string}): Promise<Result<void, AppError>>;
     /** 会话写入通道（unified tool turn）是否启用：core 开关读口（方案 #16）。 */
     isUnifiedToolTurnEnabled(): boolean;
-    /** 读用户 VFS 保存基线（VfsParts 残余经仓储；vfs 实例由 deps 现建）。 */
+    /** 读用户 VFS 保存基线（vfsParts 残余经仓储；vfs 实例由仓储取值属性现建）。 */
     readUserVfsSaveBaseline(path: string): Promise<Result<string | null, AppError>>;
 }

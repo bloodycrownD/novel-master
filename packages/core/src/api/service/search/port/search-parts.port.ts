@@ -16,7 +16,7 @@ import type { Result } from "@/api/common/errors/either.js";
 export type { CurlCommandDraft, CurlParseError };
 
 /**
- * 搜索引擎编辑零件服务（无状态纯规则，单例经服务出口转出）。
+ * 搜索引擎编辑零件服务（无状态纯规则；实例经登记表 searchParts 行取，模块级单例随对象装配删除）。
  */
 export interface SearchPartsService {
     /** 保存前模板统一校验（Result 失败直接展示原因，错误码不变）。 */

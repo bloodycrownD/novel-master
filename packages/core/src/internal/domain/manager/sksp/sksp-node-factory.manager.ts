@@ -61,9 +61,10 @@ interface KeyringMasterKey {
     setTestPassthrough(enabled: boolean): void;
 }
 
-export const SkspNodeFactory = {
+/** SKSP Node 装配集合（原对象字面量补成静态类，对象装配「对象字面量补成类」口径，调用方零改动。不登记行：本文件依赖 node:crypto，进 core-rows 会把 Node 内建拖进手机端 Metro 依赖闭包；产物是驱动注册表的策略/主密钥对象，属驱动装配面）。 */
+export class SkspNodeFactory {
     /** 拼装 AES-GCM 策略：取主密钥 → 加解密；ciphertext/iv 以 Uint8Array 存库。 */
-    createAesGcmStrategy({ algo, masterKey }: AesGcmStrategyOptions): SkspCryptoStrategy {
+    static createAesGcmStrategy({ algo, masterKey }: AesGcmStrategyOptions): SkspCryptoStrategy {
         return {
             algo,
             async encrypt(ref, plain) {
@@ -75,9 +76,9 @@ export const SkspNodeFactory = {
                 return AesGcm.decrypt(SkspRowBinary.ciphertext(row), SkspRowBinary.iv(row, ref), key, ref);
             },
         };
-    },
+    }
 
-    createKeyringMasterKey({ service, label, displayName, platform, open }: KeyringMasterKeyOptions): KeyringMasterKey {
+    static createKeyringMasterKey({ service, label, displayName, platform, open }: KeyringMasterKeyOptions): KeyringMasterKey {
         let testPassthrough = false;
         let testMasterKey: Uint8Array | undefined;
 
@@ -125,5 +126,5 @@ export const SkspNodeFactory = {
                 }
             },
         };
-    },
-} as const;
+    }
+}

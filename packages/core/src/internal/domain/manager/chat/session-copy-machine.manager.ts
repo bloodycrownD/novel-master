@@ -1,5 +1,7 @@
 /**
- * 会话异步复制状态机（session.service 的 copy / resumeCopies 收口）。
+ * 会话异步复制状态机（session.service 的 copy / resumeCopies 收口；原
+ * createSessionCopyOps 闭包工厂补成类 SessionCopyOps，登记内部行 sessionCopyOps
+ * ——单飞槽是类自己的内存状态，行缓存保证一代内单飞、换代自然重置）。
  *
  * 异步复制：校验来源后落一个 `copying` 占位会话（记来源 id 与 `MAX(seq)` 边界），
  * **不复制任何数据**——界面即刻可显示占位，实际复制由 {@link SessionCopyOps.resume}
@@ -16,6 +18,7 @@ import type { ChatSession } from "@/api/model/chat/session.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { ErrorGuards } from "@/api/common/errors/guards.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
@@ -28,7 +31,6 @@ import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { SessionDataPurge } from "@/internal/domain/manager/maintenance/purge-deleted.manager.js";
-import { ForkCopySeeder } from "@/internal/domain/manager/chat/fork-copy-seeder.manager.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 
@@ -37,13 +39,7 @@ const log = LogFactory.create("session.service");
 /** 异步复制每批事务的消息条数：小事务不给写锁长占库（spec §总体方案 A）。 */
 const COPY_BATCH_SIZE = 200;
 
-/** {@link createSessionCopyOps} 依赖：根连接 + 根连接会话仓储（事务外读）。 */
-interface SessionCopyDeps {
-    readonly conn: TdbcConnection;
-    readonly sessions: SessionRepository;
-}
-
-/** 复制任务的取消哨兵：复查发现来源/占位中途被删时抛出；runCopyTask 外层转清理收尾，不算失败。 */
+/** 复制任务的取消哨兵：复查发现来源/占位中途被删时抛出；外层转清理收尾，不算失败。 */
 class CopyCancelledError extends Error {
     constructor() {
         super("copy cancelled: source or placeholder removed mid-copy");
@@ -65,8 +61,18 @@ async function purgeSessionData(tx: TdbcConnection, session: ChatSession): Promi
     await new SqliteSessionRunStateRepository(tx).deleteBySession(session.id);
 }
 
-/** deps 绑定后的会话复制 ops（持有者 DefaultSessionManager 构造期绑定，规格 §8.2 B5；单飞槽收实例闭包 §1.3.5）。 */
-export interface SessionCopyOps {
+/** 会话复制 ops（deps 绑定后的会话复制操作面收成类；单飞槽收实例闭包 §1.3.5）。 */
+export class SessionCopyOps {
+    /** resumeCopies 的单飞守卫槽：同一实例内并发调用共用同一轮续做（跨代/跨实例不互拦，§1.3.5）。 */
+    private readonly resumeSlot = { inFlight: undefined as Promise<Result<void, AppError>> | undefined };
+
+    private get conn() { return CoreInternal.get("conn"); }
+
+    /** 根连接会话仓储（事务外读；按连接现造）。 */
+    private get sessions() { return new SqliteSessionRepository(this.conn); }
+
+    private get forkCopySeeder() { return CoreInternal.get("forkCopySeeder"); }
+
     /**
      * 续做全部 `copying` 占位（单飞）。每个占位跑六步复制任务（见内联任务体）；
      * 任一任务失败该占位标 `failed` 并继续下一个，整体返回首个错误（不自动重试
@@ -74,18 +80,17 @@ export interface SessionCopyOps {
      * version-cleanup 与 checkpoint-record-gc），与 purge-deleted 队列清空后的
      * 兜底安排同款。
      */
-    resume(): Promise<Result<void, AppError>>;
-}
+    resume(): Promise<Result<void, AppError>> {
+        if (this.resumeSlot.inFlight != null) return this.resumeSlot.inFlight;
+        this.resumeSlot.inFlight = this.runResume().finally(() => { this.resumeSlot.inFlight = undefined; });
+        return this.resumeSlot.inFlight;
+    }
 
-// nm-style: keep-public — DefaultSessionManager 构造体绑定的 ops 工厂（元组收闭包、单飞槽收实例、持有者构造一次），实现体不能内联进构造体。
-// nm-style: keep-bare — 规格 §8.2 B5 指名的 ops 工厂，落点先例同 createMessageForkOps / createMessageFloorOps，唯一生产消费方。
-export function createSessionCopyOps(deps: SessionCopyDeps): SessionCopyOps {
-    const { conn, sessions } = deps;
-    /** resumeCopies 的单飞守卫槽：同一持有者实例内并发调用共用同一轮续做（跨代/跨实例不互拦，§1.3.5）。 */
-    const resumeSlot = { inFlight: undefined as Promise<Result<void, AppError>> | undefined };
     // nm-style: keep-local — 单飞槽不变量：resume 必须先起任务把在途 Promise 存进槽、槽清空时机挂在任务收尾，async 体与槽读写不能并成一处。
-    const runResume = async (): Promise<Result<void, AppError>> => {
+    private async runResume(): Promise<Result<void, AppError>> {
         let firstError: AppError | undefined;
+        const conn = this.conn;
+        const sessions = this.sessions;
         const tasks = await sessions.listByCopyStatus("copying");
         for (const placeholder of tasks) {
             const sourceId = placeholder.copySourceSessionId;
@@ -132,7 +137,7 @@ export function createSessionCopyOps(deps: SessionCopyDeps): SessionCopyOps {
                     const vfsCopied = await VfsTreeCopy.copyTree({ repo: new SqliteVfsEntryRepository(tx), from: { pathPrefix: SessionFiles.workplaceRoot(placeholder.projectId, sourceId) }, to: { pathPrefix: SessionFiles.workplaceRoot(placeholder.projectId, placeholder.id) }, contentStore: new SqliteVfsContentStore(tx) });
                     if (vfsCopied.kind === "failed") throw vfsCopied.error;
                     if (vfsCopied.kind !== "completed") throw AbortError.create();
-                    await TdbcTransaction.unwrapOrRollback(await ForkCopySeeder.prepareTarget(tx, { projectId: placeholder.projectId, sourceSessionId: sourceId, targetSessionId: placeholder.id }));
+                    await TdbcTransaction.unwrapOrRollback(await this.forkCopySeeder.prepareTarget(tx, { projectId: placeholder.projectId, sourceSessionId: sourceId, targetSessionId: placeholder.id }));
                 });
 
                 // 步骤 4：边界内消息全量读在事务外（与旧 copy 的「读在事务外」形状一致），
@@ -149,7 +154,7 @@ export function createSessionCopyOps(deps: SessionCopyDeps): SessionCopyOps {
                         if (!(await sourceAliveVia(sessions)) || !(await placeholderCopyingVia(sessions))) {
                             throw new CopyCancelledError();
                         }
-                        await TdbcTransaction.unwrapOrRollback(await ForkCopySeeder.seedMessages(tx, { projectId: placeholder.projectId, targetSessionId: placeholder.id, messages: batch }));
+                        await TdbcTransaction.unwrapOrRollback(await this.forkCopySeeder.seedMessages(tx, { projectId: placeholder.projectId, targetSessionId: placeholder.id, messages: batch }));
                     });
                 }
 
@@ -179,12 +184,5 @@ export function createSessionCopyOps(deps: SessionCopyDeps): SessionCopyOps {
         // record GC 一并安排）。
         Maintenance.schedule(conn, "blob-gc", "file-cache-gc", "version-cleanup", "checkpoint-record-gc");
         return firstError == null ? Result.ok(undefined) : Result.err(firstError);
-    };
-    return {
-        resume(): Promise<Result<void, AppError>> {
-            if (resumeSlot.inFlight != null) return resumeSlot.inFlight;
-            resumeSlot.inFlight = runResume().finally(() => { resumeSlot.inFlight = undefined; });
-            return resumeSlot.inFlight;
-        },
-    };
+    }
 }

@@ -3,18 +3,12 @@
  * DocumentIo 的错误槽位以 throw 传递，实现统一解包成 `Result.err`（repository 是 hook 的错误边界）。
  */
 import type {AppError, Result} from '@novel-master/core/common';
-import type {VfsImportFormat, VfsImportOutcome, VfsIoService} from '@novel-master/core/service/vfs';
+import type {VfsImportFormat, VfsImportOutcome} from '@novel-master/core/service/vfs';
 
 /** `pickImportBytes` 的产物：字节 + 原件名（单文件格式落库为 relativePath）。 */
 export type PickedImportBytes = {readonly bytes: Uint8Array; readonly fileName: string};
 
-/** vfsIoRepo 行的懒解析依赖（成员名 = 登记表条目名，spec §3.2 vfsIoRepo 行）：方法体 deps.X 现取，换代由 install 清行缓存兜底。 */
-export interface VfsIoRepositoryDeps {
-    /** core VFS IO 工厂：importBytes / exportBytes 每次调用现建实例（镜像 runtime.vfsIo()）。 */
-    readonly vfsIo: () => VfsIoService;
-}
-
-/** `importBytes` 的参数：语义参数收口成对象（io 经 deps 现取，不再随参携带）。 */
+/** `importBytes` 的参数：语义参数收口成对象（io 经仓储取值属性现取，不再随参携带）。 */
 export type ImportBytesParams = {
     readonly format: VfsImportFormat;
     /** 目标目录（树内绝对路径）；空串按根目录 `/` 处理。 */
@@ -25,7 +19,7 @@ export type ImportBytesParams = {
     readonly confirmed: boolean;
 };
 
-/** `exportBytes` 的参数（io 经 deps 现取，不再随参携带）。 */
+/** `exportBytes` 的参数（io 经仓储取值属性现取，不再随参携带）。 */
 export type ExportBytesParams = {
     readonly format: 'zip' | 'file';
     /** zip = 目录绝对路径，file = 文件绝对路径；paths 非空时是包内相对路径的基准目录（当前目录）。 */

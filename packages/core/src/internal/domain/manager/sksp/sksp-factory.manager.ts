@@ -9,6 +9,7 @@
  * @module domain/manager/sksp/sksp-factory.manager
  */
 
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { SecretStore } from "../../model/sksp/secret-store.js";
 import { SkspRefToEnv } from "../../component/sksp/ref-to-env.js";
 import { SkspEnvOverride } from "../../component/sksp/env-override.js";
@@ -42,17 +43,15 @@ export class EnvSecretStore {
  * Combines env (read-only override) with a DB-backed store.
  * Read order: env hit →?DB; writes go to DB only.
  *
- * di 登记表（spec 拍板⑥）：闭包对象补成类，登记为行 `secretStore`（两端只装
- * skspDb / skspEnv 条目后 `get('secretStore')`）；方法体与原闭包逐字一致。
+ * di 登记表（spec 拍板⑥）：闭包对象补成类，登记为行 `secretStore`；db / env
+ * 在类内经取值属性取（skspDb 条目；skspEnv 可选条目——桌面按 NM_SKSP_DISABLE_ENV
+ * 开关装、安卓恒不装，未装经引擎容缺读作 undefined，类内分支与原「按有无 env
+ * 选用」的行体等价）。方法体与原闭包逐字一致。
  */
 export class CompositeSecretStore implements SecretStore {
-    private readonly db: SecretStore;
-    private readonly env?: EnvSecretStoreLike;
+    private get db() { return CoreInternal.get("skspDb"); }
 
-    constructor(options: { db: SecretStore; env?: EnvSecretStoreLike }) {
-        this.db = options.db;
-        this.env = options.env;
-    }
+    private get env() { return CoreInternal.get("skspEnv"); }
 
     async get(ref: string): Promise<string | null> {
         if (this.env) {

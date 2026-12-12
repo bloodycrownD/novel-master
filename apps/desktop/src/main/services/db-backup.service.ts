@@ -17,7 +17,7 @@ import { access, copyFile, open as openFileHandle, stat, unlink, writeFile } fro
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { dialog, type BrowserWindow } from "electron";
-import { MaintenanceService } from "@novel-master/core/service/maintenance";
+import { CoreServices } from "@novel-master/core/registry";
 import type { DbImportOutcome, ImportDatabaseBackupDeps, LongTaskRunParams } from "@novel-master/core/service/maintenance";
 import { TdbcOpen } from "@novel-master/core/driver/tdbc";
 import { AppError, type Outcome } from "@novel-master/core/common";
@@ -136,7 +136,8 @@ export const DbBackupService = {
         maintenanceBusy.acquire();
         try {
             // return await（非裸 return）：async try-finally 里裸 return promise 的 finally 先于 settle 执行，release 会提前放行 busy。
-            return await MaintenanceService.exportBackup(runtime.conn, destPath, { checkpointDatabase: DesktopDb.checkpoint, resolveDbPath: DesktopDbPath.resolve, copyFile }, runParams);
+            // 连接不再是方法形参（对象装配拍板②）：核心内部经登记表 conn 条目自取，本壳只传平台 deps。
+            return await runtime.maintenance.exportBackup(destPath, { checkpointDatabase: DesktopDb.checkpoint, resolveDbPath: DesktopDbPath.resolve, copyFile }, runParams);
         } finally {
             maintenanceBusy.release();
         }
@@ -153,7 +154,10 @@ export const DbBackupService = {
     async importFromPath(srcPath: string, runParams?: LongTaskRunParams): Promise<Result<DbImportOutcome, AppError>> {
         maintenanceBusy.acquire();
         try {
-            return outcomeToImportResult(await MaintenanceService.importBackupToPath({ srcPath, deps: desktopImportDeps, ...runParams }));
+            // 导入链路运行在换库窗口（连接被替换、runtime 句柄已清），取不到 runtime
+            // 契约字段，改经登记表常驻行 maintenance 取（install 换代不清缓存，与原
+            // 模块级单例同代同实例，行为不变）。
+            return outcomeToImportResult(await CoreServices.get("maintenance").importBackupToPath({ srcPath, deps: desktopImportDeps, ...runParams }));
         } finally {
             maintenanceBusy.release();
         }
@@ -175,7 +179,7 @@ export const DbBackupService = {
             await writeFile(tmpPath, bytes);
             maintenanceBusy.acquire();
             try {
-                return outcomeToImportResult(await MaintenanceService.importBackupToPath({ srcPath: tmpPath, validate: "header", deps: desktopImportDeps, ...runParams }));
+                return outcomeToImportResult(await CoreServices.get("maintenance").importBackupToPath({ srcPath: tmpPath, validate: "header", deps: desktopImportDeps, ...runParams }));
             } finally {
                 maintenanceBusy.release();
             }

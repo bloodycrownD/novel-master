@@ -1,19 +1,19 @@
 /**
  * Default prompt assemble service（layer-exports-plan §3.2 chat 行 H1 §4-20）：
- * 方法体一行转调 `PromptAssembler.prepare` 本体——参数原样、返回原对象、
- * 已知失败沿 `Result.err` 通道不变。
+ * 方法体一行转调内部行 promptAssembler 的 `prepare` 本体（PromptAssembler 随
+ * 对象装配补成类，装配本体在管理器类内取值属性）——参数原样、返回原对象、
+ * 已知失败沿 `Result.err` 通道不变；模块级单例 PromptAssemble 已删，实例经
+ * 登记表 promptAssemble 行取（常驻行，无状态纯转调与原进程级单例一致）。
  *
  * @module api/service/prompt/impl/prompt-assemble.service
  */
 
-import { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { PromptAssembleService } from "../port/prompt-assemble.port.js";
 
 export class DefaultPromptAssembleService implements PromptAssembleService {
     async assemble(messages: Parameters<PromptAssembleService["assemble"]>[0], runtime: Parameters<PromptAssembleService["assemble"]>[1]) {
-        return PromptAssembler.prepare(messages, runtime);
+        return CoreInternal.get("promptAssembler").prepare(messages, runtime);
     }
 }
 
-/** 无状态组装单例（双端 prompt-input 服务与 agent 链共用同一 manager 本体）。 */
-export const PromptAssemble: PromptAssembleService = new DefaultPromptAssembleService();

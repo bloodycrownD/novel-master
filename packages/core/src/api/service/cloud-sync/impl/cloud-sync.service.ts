@@ -10,21 +10,26 @@
  */
 
 import { CloudSyncPaths } from "@/internal/infra/cloud-sync/logic/paths.js";
-import { CloudSyncStatusParser } from "@/internal/domain/component/cloud-sync/cloud-sync-status-parser.js";
 import { CloudSyncConfigManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-config.manager.js";
 import { CloudSyncFlowManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
-import type { CloudSyncPullRequest, CloudSyncPushRequest, CloudSyncService, CloudSyncServiceDeps } from "../port/cloud-sync.port.js";
+import type { CloudSyncPullRequest, CloudSyncPushRequest, CloudSyncService } from "../port/cloud-sync.port.js";
 import type { CloudSyncConfig, CloudSyncConfigInput, CloudSyncTestOutcome } from "@/api/model/cloud-sync/cloud-sync-config.js";
 import type { PullResult, PushResult } from "@/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js";
 
-/** 云同步服务：管理器转调面，按 runtime 装配的工厂产物（§4.2 工厂产物经契约字段传递）。 */
-class DefaultCloudSyncService implements CloudSyncService {
+/** 云同步服务：管理器转调面（登记表 `cloudSync` 行体 `() => new DefaultCloudSyncService()`）。 */
+export class DefaultCloudSyncService implements CloudSyncService {
     /** 远端对象键派生（status.json 键与快照键，与协调器同源）。 */
     readonly remotePaths = CloudSyncPaths;
 
-    constructor(private readonly config: CloudSyncConfigManager, private readonly flow: CloudSyncFlowManager) {}
+    /** 依赖构造参数改取值属性：管理器类内自取（kkv / secretStore / 平台存储端口 cloudSyncStorage 条目都经登记表行间取），构造零参。 */
+    private get config() { return new CloudSyncConfigManager(); }
+
+    // nm-style: keep-local — flow 持 syncBusy 忙标志与取消登记表（cancelSync 与在途同步共享同一份登记），服务实例生命周期内保持同一实例（管理器无其它状态，行为不变）。
+    private flowInstance: CloudSyncFlowManager | null = null;
+
+    private get flow() { return (this.flowInstance ??= new CloudSyncFlowManager()); }
 
     async syncNow(request: CloudSyncPullRequest): Promise<Result<PullResult, AppError>>;
     async syncNow(request: CloudSyncPushRequest): Promise<Result<PushResult, AppError>>;
@@ -66,15 +71,3 @@ class DefaultCloudSyncService implements CloudSyncService {
         return this.config.patchLocalStatus(patch);
     }
 }
-
-/**
- * 云同步服务工厂：两端装配段（create-desktop-runtime / create-mobile-runtime）
- * 传平台端口与 KKV 服务实例造服务；产物存 runtime 契约字段（字段类型标服务接口）。
- */
-export const CloudSyncServiceFactory = {
-    create(deps: CloudSyncServiceDeps): CloudSyncService {
-        const config = new CloudSyncConfigManager({ kkv: deps.kkv, secretStore: deps.secretStore, probeStorage: deps.probeStorage });
-        const flow = new CloudSyncFlowManager({ config, createStorage: deps.createStorage, parseStatusJson: CloudSyncStatusParser.parse });
-        return new DefaultCloudSyncService(config, flow);
-    },
-} as const;

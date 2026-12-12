@@ -7,7 +7,7 @@
 import { Result } from "@novel-master/core/common";
 import { AbortError } from "@novel-master/core/common";
 import { assert } from "@novel-master/core/common";
-import { ChatAttachmentScanService, ChatParts } from '@novel-master/core/service/chat';
+import { CoreServices } from "@novel-master/core/registry";
 import { TextBlocks, type ChatMessageData, type ContentBlock } from '@novel-master/core/model/chat';
 import type { SkillToolRef, ChatLinkRoute, RollbackConfirmDescriptor } from '@novel-master/core/model/chat';
 import type {
@@ -45,6 +45,10 @@ import type {
 import { IpcResults } from "../ipc-result.js";
 import { DesktopRuntimeSingleton } from '../../runtime/desktop-runtime-singleton.js';
 import { ComposerStatusRefresh } from '../../services/notify-composer-status-after-kkv-clear.js';
+
+// chat 零件与发送扫描服务（登记表常驻行 chatParts / chatAttachmentScan：与今天模块级单例同代同实例）。
+const ChatParts = CoreServices.get("chatParts");
+const ChatAttachmentScanService = CoreServices.get("chatAttachmentScan");
 
 function toDto(msg: ChatMessageData): ChatMessageDto {
     const metadata = ChatParts.read(msg.raw);

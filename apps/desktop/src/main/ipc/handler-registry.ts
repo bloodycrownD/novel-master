@@ -6,7 +6,7 @@ import { IPC_CHANNELS } from "../../../shared/ipc-types.js";
 import { AppUi } from "./handlers/app-ui.js";
 import { Agent } from "./handlers/agent.js";
 import { RunAbort } from "./handlers/run-abort.js";
-import { agentActivityService as agentActivity } from "@novel-master/core/service/agent";
+import { CoreServices } from "@novel-master/core/registry";
 import { Bootstrap } from "./handlers/bootstrap.js";
 import { CompactionIpc } from "./handlers/compaction.js";
 import { CompactionConditions } from "./handlers/compaction-conditions.js";
@@ -178,7 +178,7 @@ export const HandlerRegistry = {
         HandlerRegistry.bindReq(IPC_CHANNELS.NM_RUN_ABORT, RunAbort.abort);
         HandlerRegistry.bindReq(IPC_CHANNELS.AGENT_RUN_IS_ACTIVE, Agent.runIsActive);
         HandlerRegistry.bindNoArg(IPC_CHANNELS.AGENT_ACTIVITY_GET, () => ({
-            active: agentActivity.isActive(),
+            active: CoreServices.get("agentActivity").isActive(),
         }));
         HandlerRegistry.bindNoArg(IPC_CHANNELS.AGENT_RESOLVE_CURRENT, Agent.resolveCurrent);
         HandlerRegistry.bindNoArg(IPC_CHANNELS.AGENT_LIST_PICKER, Agent.listPicker);

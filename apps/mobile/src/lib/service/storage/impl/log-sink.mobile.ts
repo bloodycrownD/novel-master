@@ -15,7 +15,7 @@
 import {LogFilePolicy, LogFactory} from '@novel-master/core/common';
 import type {LogLevel} from '@novel-master/core/common';
 import {Encoding} from '@novel-master/core/common';
-import {RnFileIo} from '@/lib/repository/file-io/impl/rn-file-io.repository';
+import {Services} from '@/lib/service/registry';
 
 const LEVEL_RANK: Record<LogLevel, number> = {debug: 0, info: 1, warn: 2, error: 3};
 
@@ -31,7 +31,8 @@ export const LogSinkMobile = {
    */
     // nm-style: keep-public — 启动接线在 apps/mobile/index.js（JS 入口不在 TS 引用扫描面内）。
     async installFileSink(): Promise<() => void> {
-        const fs = RnFileIo.blobFs();
+        // RnFileIo 模块单例随对象装配补成类：经登记行 fileIoRepo 现取。
+        const fs = Services.get('fileIoRepo').blobFs();
         const dir = `${fs.dirs.DocumentDir}/logs`;
         const minLevel: LogLevel = typeof __DEV__ !== 'undefined' && __DEV__ ? 'debug' : 'info';
         const files = new Map<string, {mtimeMs: number; bytes: number}>();

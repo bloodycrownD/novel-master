@@ -5,17 +5,7 @@
  * raw 偏好口。实现住 `impl/chat-config.service.ts`。
  */
 import type {CompactionConditions} from '@novel-master/core/model/compaction-conditions';
-import type {CompactionConditionsService} from '@novel-master/core/service/compaction-conditions';
-import type {PersistentPreferences} from '@novel-master/core/service/persistent-preferences';
 import type {AppError, Result} from '@novel-master/core/common';
-import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
-
-export interface ChatConfigServiceDeps {
-    readonly preferences: PersistentPreferences;
-    /** core 压缩条件服务（登记行 compactionConditionsRepo 通道，spec §3.2 #17）；存储类型不交应用（G-E）。 */
-    readonly compactionConditionsRepo: CompactionConditionsService;
-    readonly uiPref: UiPrefStore;
-}
 
 /**
  * 行为偏好的手机端窄句柄：ChatConfigScreen 实际调用过的六个流式/思考开关读写口，

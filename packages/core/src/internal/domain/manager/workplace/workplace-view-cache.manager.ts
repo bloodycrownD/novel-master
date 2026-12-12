@@ -19,6 +19,7 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { WorkplaceRuleContext, WorkplaceRuleView } from "@/api/model/workplace/workplace-rule-view.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 
 /** 读时校验用的校验值三元组（vfs 聚合签名 + 规则表/智能规则表序列化签名）。 */
 export interface WorkplaceViewSigs {
@@ -61,7 +62,11 @@ export const WorkplaceViewCache = {
     /**
    * ensure 语义：取（无则建）scope 的缓存条目，供 service 挂载/清除 inFlight。
    */
-    ensureEntry(conn: TdbcConnection, rootPath: string): WorkplaceViewCacheEntry {
+    ensureEntry(rootPath: string): WorkplaceViewCacheEntry {
+        // 对象装配拍板②：缓存键的连接是登记表条目，方法签名里的依赖参数改经
+        // CoreInternal 取值属性取当代实例（无状态 helper 对象，取值收在方法体内；
+        // WeakMap 以当代连接为键，rebootstrap 新连接天然冷缓存，语义不变）。
+        const conn = CoreInternal.get("conn");
         let scopes = cacheSlot.map.get(conn);
         if (scopes == null) {
             scopes = new Map();
@@ -79,8 +84,9 @@ export const WorkplaceViewCache = {
    * 发布：以**计算开始前**采样的校验值写入（若计算期间有写，下一个读者比对
    * 当前签名不匹配即重算——脏结果最多存活一次读取）。
    */
-    publish(conn: TdbcConnection, rootPath: string, sigs: WorkplaceViewSigs, value: WorkplaceViewCacheValue): void {
-        const entry = WorkplaceViewCache.ensureEntry(conn, rootPath);
+    publish(rootPath: string, sigs: WorkplaceViewSigs, value: WorkplaceViewCacheValue): void {
+        // 连接经 CoreInternal 取当代登记表条目（对象装配拍板②，同 ensureEntry）。
+        const entry = WorkplaceViewCache.ensureEntry(rootPath);
         entry.sigs = sigs;
         entry.ctx = value.ctx;
         entry.view = value.view;

@@ -8,14 +8,15 @@
  * @module service/persistent-state/impl/persistent-state.service
  */
 
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { DefaultPersistentState } from "@/internal/domain/repo/persistent-state/impl/persistent-state.repository.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { PersistentStateService } from "../port/persistent-state.port.js";
 
-/** 工作区指针持久化服务：逐方法转调 {@link DefaultPersistentState}。 */
+/** 工作区指针持久化服务：逐方法转调 {@link DefaultPersistentState}；依赖构造参数改取值属性，仓储按 kkv / sessionKkv 行现造（仓储无状态，行为不变）。 */
 export class PersistentStateServiceImpl implements PersistentStateService {
-    constructor(private readonly state: DefaultPersistentState) {}
+    private get state() { return new DefaultPersistentState(CoreInternal.get("kkv"), CoreInternal.get("sessionKkv")); }
 
     getCurrentProjectId(): Promise<Result<string | undefined, AppError>> {
         return this.state.getCurrentProjectId();

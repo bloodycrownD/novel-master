@@ -24,7 +24,8 @@ interface MountTokenizerFamilyRegistryDeps {
     readonly cancelSessionCounts?: (sessionId: string) => void;
 }
 
-class FamilyRegistryContainer implements TokenizerFamilyRegistryPort {
+/** 家族注册中心容器（对象装配方案内部行 `tokenizerFamilyRegistry` 行体 new 本类；本行只补 export 供行表导入，模块单例 `TokenizerFamilyRegistry` 的退役由归属线处理）。 */
+export class FamilyRegistryContainer implements TokenizerFamilyRegistryPort {
     /** 预注册 core 字符折算工厂：无驱动时 `forFamily("heuristic", deps)` 仍可用。 */
     private factories: Partial<Record<TokenizerFamily, TokenCounterFactory>> = { heuristic: () => new HeuristicTokenCounter() };
     private readonly charFallback = new HeuristicTokenCounter();
@@ -76,5 +77,3 @@ class FamilyRegistryContainer implements TokenizerFamilyRegistryPort {
     }
 }
 
-/** 家族注册中心单例：驱动 register 与两端 runtime 装配都挂它，manager 编排从它取计数器。 */
-export const TokenizerFamilyRegistry = new FamilyRegistryContainer();

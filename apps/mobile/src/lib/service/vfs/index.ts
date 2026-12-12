@@ -7,8 +7,8 @@
  *
  * @module lib/service/vfs
  */
-export type {UserVfsTurnService, UserVfsTurnManagerDeps, ExecuteSessionUserVfsOpOptions, SessionSaveFileParams, SessionRenameFileParams} from './port/user-vfs-turn.port';
-export type {VfsEntryService, VfsEntryServiceDeps, DeleteEntryParams, RenameEntryParams, CreateEntryParams, MoveBatchParams} from './port/vfs-entry.port';
-export type {VfsListService, VfsListServiceDeps, ReloadRowsParams} from './port/vfs-list.port';
-export type {VfsRepositoryService, VfsRepositoryServiceDeps, ExportBytesParams} from './port/vfs-repository.port';
+export type {UserVfsTurnService, ExecuteSessionUserVfsOpOptions, SessionSaveFileParams, SessionRenameFileParams} from './port/user-vfs-turn.port';
+export type {VfsEntryService, DeleteEntryParams, RenameEntryParams, CreateEntryParams, MoveBatchParams} from './port/vfs-entry.port';
+export type {VfsListService, ReloadRowsParams} from './port/vfs-list.port';
+export type {VfsRepositoryService, ExportBytesParams} from './port/vfs-repository.port';
 export type {WorkplaceBlockService} from './port/workplace-block.port';

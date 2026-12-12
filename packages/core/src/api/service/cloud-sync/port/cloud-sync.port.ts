@@ -8,13 +8,10 @@
 
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
-import type { SecretStore } from "@/api/driver/sksp.js";
-import type { KkvService } from "@/api/model/kkv/kkv.js";
 import type { CloudSyncConfig, CloudSyncConfigInput, CloudSyncStorageConfig, CloudSyncTestOutcome } from "@/api/model/cloud-sync/cloud-sync-config.js";
 import type { CloudSyncCoordinatorDeps, PullOptions, PullResult, PushOptions, PushResult } from "@/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js";
 import type { ObjectStoragePort } from "@/internal/infra/cloud-sync/ports/object-storage.port.js";
 import type { CloudSyncPaths } from "@/internal/infra/cloud-sync/logic/paths.js";
-import type { CloudSyncStorageProbe } from "@/internal/domain/manager/cloud-sync/cloud-sync-config.manager.js";
 
 /**
  * 同步请求：方向 + 协调器依赖 + 对应操作入参。
@@ -27,18 +24,6 @@ export type CloudSyncPushRequest = { kind: "push"; deps: CloudSyncCoordinatorDep
 
 /** 存储驱动工厂端口（平台驱动面：desktop S3ObjectStorage / mobile AwsRnS3Client 经装配注入）。 */
 export type CloudSyncStorageFactory = (config: CloudSyncStorageConfig) => ObjectStoragePort;
-
-/** 云同步服务装配依赖（两端按 conn 装配段经工厂实参传入，§4.2「应用只传平台端口」口径）。 */
-export type CloudSyncServiceDeps = {
-    /** KKV 服务实例（两端 createKkvService({conn}) 现造；runtime 契约不再持有 kkv 字段）。 */
-    kkv: KkvService;
-    /** 密钥库端口（SkspFactory 注册平台驱动后的产物，装配输入型）。 */
-    secretStore: SecretStore;
-    /** 存储驱动工厂（readRemoteRev 编排用）。 */
-    createStorage: CloudSyncStorageFactory;
-    /** 连接测试探针（desktop aws-sdk HeadBucket→ListObjectsV2 / mobile AwsRnS3Client 同款，错误映射保留在两端实现）。 */
-    probeStorage: CloudSyncStorageProbe;
-};
 
 /**
  * 云同步服务契约：同步执行、配置读写、连接测试、远端 rev 读取与任务取消。

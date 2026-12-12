@@ -48,7 +48,11 @@ interface ChatTokenEstimateMemoEntry {
     readonly counterKind: string;
 }
 
-/** 每会话一条（最新键覆盖旧键）：消息一变键就变，旧条目自然被挤掉。 */
+/**
+ * 每会话一条（最新键覆盖旧键）：消息一变键就变，旧条目自然被挤掉。
+ * 进程级缓存 holder 留模块级（同 UserVfsTurnOps 的 toolIdCounter 先例）：
+ * 行实例换代重建，缓存条目与原模块级单例一样跨 install 换代保留，行为不变。
+ */
 const memo = new Map<string, {key: string; entry: ChatTokenEstimateMemoEntry}>();
 
 /**
@@ -67,19 +71,27 @@ const LAYOUT_DIGEST_HEX_LENGTH = 16;
  * 的 CJK 估读只算一次，跨会话共享（键只有指纹，不含会话/模型——CJK 估读
  * 本就模型无关）。这是「内容变了也只算增量」的最后一层：消息追加后，
  * workplace 段零成本、只现算消息/system/tools 段。
+ * 进程级缓存 holder 留模块级（理由同上方 memo）。
  */
 const workplaceEstimateByFp = new Map<string, number>();
 
-export const ChatTokenEstimateMemo = {
+/**
+ * chip token 读数的进程内记忆（原 ChatTokenEstimateMemo 对象字面量补成类，
+ * 登记内部行 chatTokenEstimateMemo）：无依赖、无内存状态（memo 两表留模块级
+ * holder，跨 install 换代保留，行为与原进程级缓存一致），方法体逐字保留
+ * （成员互调从对象名改 this）。
+ */
+export class ChatTokenEstimateMemo {
     /** 指纹估读命中；miss 返回 null（调用方现算并回填）。 */
     // nm-style: keep-local — workplaceEstimateByFp 的读口，与回填成对维护该表的不变量
-    lookupWorkplaceEstimateByFingerprint: (fingerprint: string): number | null =>
-        workplaceEstimateByFp.get(fingerprint) ?? null,
+    lookupWorkplaceEstimateByFingerprint(fingerprint: string): number | null {
+        return workplaceEstimateByFp.get(fingerprint) ?? null;
+    }
 
     /** 回填指纹估读（覆盖式）。容量上界：指纹随文件 mtime 演进，旧条目不再被
    * 查询——按 64 条 LRU 式截断（超限删最旧插入序），防长会话漂移累积。 */
     // nm-style: keep-local — workplaceEstimateByFp 的写口，负责 64 条容量上界不变量
-    rememberWorkplaceEstimateByFingerprint: (fingerprint: string, estimate: number): void => {
+    rememberWorkplaceEstimateByFingerprint(fingerprint: string, estimate: number): void {
         if (!workplaceEstimateByFp.has(fingerprint) && workplaceEstimateByFp.size >= 64) {
             const oldest = workplaceEstimateByFp.keys().next().value;
             if (oldest != null) {
@@ -87,16 +99,16 @@ export const ChatTokenEstimateMemo = {
             }
         }
         workplaceEstimateByFp.set(fingerprint, estimate);
-    },
+    }
 
     /** 命中条件 = 会话在册且键逐字符相同；否则 null（调用方按 miss 走全价路径）。 */
-    lookup: (sessionId: string, key: string): ChatTokenEstimateMemoEntry | null => {
+    lookup(sessionId: string, key: string): ChatTokenEstimateMemoEntry | null {
         const hit = memo.get(sessionId);
         if (hit != null && hit.key === key) {
             return hit.entry;
         }
         return null;
-    },
+    }
 
     /**
    * 覆盖式记忆（估算与精确两分支共用同一键空间，见模块头「也存精确档」）。
@@ -110,7 +122,7 @@ export const ChatTokenEstimateMemo = {
    * - **容量（r4q-5）**：新会话使条目数超过 {@link MEMO_MAX_SESSIONS} 时逐出
    *   最旧插入序（已有会话的覆盖写不触发逐出）。
    */
-    remember: (sessionId: string, key: string, entry: ChatTokenEstimateMemoEntry): void => {
+    remember(sessionId: string, key: string, entry: ChatTokenEstimateMemoEntry): void {
         const existing = memo.get(sessionId);
         if (
             existing != null &&
@@ -127,17 +139,17 @@ export const ChatTokenEstimateMemo = {
             }
         }
         memo.set(sessionId, {key, entry});
-    },
+    }
 
     /** 仅测试用：清全部或指定会话。 */
-    clear: (sessionId?: string): void => {
+    clear(sessionId?: string): void {
         if (sessionId == null) {
             memo.clear();
             workplaceEstimateByFp.clear();
         } else {
             memo.delete(sessionId);
         }
-    },
+    }
 
     /**
    * 消息尾戳：数量 + 末条 seq + blocks 折算长度和。
@@ -148,7 +160,7 @@ export const ChatTokenEstimateMemo = {
    *
    * nm-style: keep-local — 尾戳三段（数量/末 seq/长度和）是「同键 ⇒ 产物同值」的判定契约
    */
-    stampMessages: (messages: readonly ChatMessageData[]): string => {
+    stampMessages(messages: readonly ChatMessageData[]): string {
         let lenSum = 0;
         let lastSeq = 0;
         for (const m of messages) {
@@ -158,7 +170,7 @@ export const ChatTokenEstimateMemo = {
             }
         }
         return `${messages.length}:${lastSeq}:${lenSum}`;
-    },
+    }
 
     /**
    * 组装记忆键：`模型 id | workplace 指纹 | 消息尾戳 | tools 折算长度 | layout
@@ -174,18 +186,18 @@ export const ChatTokenEstimateMemo = {
    *
    * nm-style: keep-local — 记忆键五段契约的单一组装点，与 memo 查找/回填同模块
    */
-    buildKey: (params: {
+    buildKey(params: {
         readonly savedModelId: string | undefined;
         readonly workplaceFingerprint: string | undefined;
         readonly messages: readonly ChatMessageData[] | undefined;
         readonly tools: unknown;
         readonly layout: AgentPromptLayout | undefined;
-    }): string | null => {
+    }): string | null {
         const fp = params.workplaceFingerprint;
         if (fp == null || params.layout == null) {
             return null;
         }
-        const msgStamp = params.messages == null ? "0::0" : ChatTokenEstimateMemo.stampMessages(params.messages);
+        const msgStamp = params.messages == null ? "0::0" : this.stampMessages(params.messages);
         // tools 折算长度（tools 集随 agent 定义变，长度异即 miss；消息体同款取舍）。
         let toolsStamp: string;
         try {
@@ -209,5 +221,5 @@ export const ChatTokenEstimateMemo = {
         })).slice(0, LAYOUT_DIGEST_HEX_LENGTH);
         const parts = [params.savedModelId ?? "none", fp, msgStamp, toolsStamp, layoutDigest];
         return parts.join("|");
-    },
-} as const;
+    }
+}

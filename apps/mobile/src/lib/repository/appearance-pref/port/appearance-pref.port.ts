@@ -4,17 +4,12 @@
  */
 import type {Result} from '@novel-master/core/common';
 import type {ThemeMode} from '@/ui/theme/tokens';
-import type {UiPrefStore} from '../../ui-pref/port/ui-pref.port';
 
 export interface AppearancePref {
     mode: ThemeMode;
     followSystem: boolean;
     /** 未设置或非法时为 undefined，由调用方回退默认种子色。 */
     seedColor: string | undefined;
-}
-
-export interface AppearancePrefDeps {
-    readonly uiPref: UiPrefStore;
 }
 
 export interface AppearancePrefPort {

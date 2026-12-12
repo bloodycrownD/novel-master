@@ -5,7 +5,8 @@
  * （§一表 26/27 经本服务扩员暴露）；zip 路径 / zip 归档纯零件为 R3 编排内部使用、
  * 不占端口成员。
  *
- * 无状态服务：导出单例名 `VfsParts`（双端消费面零改动）。
+ * 无状态服务（登记表 `vfsParts` 常驻行；行体 `() => new DefaultVfsPartsService()`，
+ * 原出口单例 `VfsParts` 随「不许模块级导出实例」退役，消费方经 CoreServices.get("vfsParts")）。
  *
  * @module api/service/vfs/impl/vfs-parts.service
  */
@@ -47,6 +48,3 @@ export class DefaultVfsPartsService implements VfsPartsService {
         return VfsErrorForUser.format(error);
     }
 }
-
-/** 无状态单例（双端 handler / renderer / 仓储共用同一零件本体），单例名零改动。 */
-export const VfsParts: VfsPartsService = new DefaultVfsPartsService();

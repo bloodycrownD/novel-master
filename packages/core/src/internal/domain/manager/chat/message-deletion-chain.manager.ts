@@ -17,7 +17,7 @@ import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/messag
 import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
 import { SESSION_KKV_DOMAIN_BACKFILL_CURSOR } from "@/api/model/session-kkv/session-kkv-domains.js";
 
-export const MessageDeletionChain = {
+export class MessageDeletionChain {
     /**
      * 单条删除（**已在事务内**）：删行 + 清 backfill 游标 + 删锚点。
      *
@@ -37,5 +37,5 @@ export const MessageDeletionChain = {
         }
         await new SqliteSessionKkvRepository(tx).clearDomain(sessionId, SESSION_KKV_DOMAIN_BACKFILL_CURSOR);
         await checkpoints.deleteCheckpointsForMessages(sessionId, [messageId]);
-    },
-} as const;
+    }
+}

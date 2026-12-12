@@ -34,8 +34,8 @@ export interface AgentRulesService {
 
 /**
  * Agent 运行活动计数契约：备份 / 云同步等操作须在 Agent 空闲时执行。
- * 实现是进程内单例 tracker（引用计数 + 订阅者集合在 core 单例内，与两端
- * 原各自实例化的单实例语义等价）。
+ * 实现逐方法转调常驻内部行 agentActivityTracker（引用计数 + 订阅者集合跨
+ * install 换代保留，与原进程级单例语义一致）实例经登记表 agentActivity 行取。
  */
 export interface AgentActivityService {
     /** 订阅运行状态变化；返回取消订阅函数。 */

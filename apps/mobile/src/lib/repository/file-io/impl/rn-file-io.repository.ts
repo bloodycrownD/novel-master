@@ -10,17 +10,17 @@ import ReactNativeBlobUtil from 'react-native-blob-util';
 import {AppError} from '@novel-master/core/common';
 import type {FileIoPort} from '../port/file-io.port';
 
-export const RnFileIo: FileIoPort = {
+export class RnFileIo implements FileIoPort {
     /** blob-util on Android mishandles `file://` + encoded paths; use absolute fs path. */
     // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
     localUriToFsPath(localUri: string): string {
         const withoutScheme = localUri.startsWith('file://') ? localUri.slice('file://'.length) : localUri;
         return decodeURIComponent(withoutScheme);
-    },
+    }
 
     toFileUri(path: string): string {
         return path.startsWith('file://') ? path : `file://${path}`;
-    },
+    }
 
     /** 字节块转 ascii 字符串（`writeStream(..., 'ascii')` 需要 string）。 */
     // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
@@ -32,7 +32,7 @@ export const RnFileIo: FileIoPort = {
             out += String.fromCharCode(...slice);
         }
         return out;
-    },
+    }
 
     /**
    * 取 `react-native-blob-util` 的 fs 模块（services/A-1 收编）。

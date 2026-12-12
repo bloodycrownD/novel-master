@@ -98,15 +98,14 @@ import type {
     SubagentChildSessionCreatedPayload,
 } from '@novel-master/core/model/events';
 import type {ChatMessageData} from '@novel-master/core/model/chat';
-import {Result, type AppError, type SimpleEventBus} from '@novel-master/core/common';
+import {Result, type AppError} from '@novel-master/core/common';
 import type {EventSubscription} from '@novel-master/core/common';
-import type {AgentTurnService} from '@novel-master/core/service/agent';
+import {CoreServices} from '@novel-master/core/registry';
+import type {AgentActivityService} from '@novel-master/core/service/agent';
 import type {SessionRunState} from '@novel-master/core/model/session-run-state';
 import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
-import type {MessageRuntimeService, ProjectService, SessionRuntimeService} from '@novel-master/core/service/chat';
-import {agentActivity} from '@/lib/manager/agent-activity';
+import {Services} from '@/lib/service/registry';
 import {bootTimingLog, timingLog} from '@/lib/utils/run-timing';
-import type {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
 import {SessionStreamUnit, SESSION_STREAM_MESSAGES_PAGE_SIZE, STREAM_ROW_IDS_LIMIT} from './session-stream-unit';
 import {StreamUnitStatus} from '../../../logic/chat/stream-unit-status';
 import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
@@ -174,15 +173,38 @@ interface IdleOlderLoadInFlight {
  * 生命周期跟随 runtime：Provider retry 重建时须先 {@link dispose} 再销毁连接。
  */
 export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
-    private readonly eventBus: SimpleEventBus;
-    /** core run 单元服务（R14：在途判定/受理门禁/中止/写通/水合/收尾/末值速率的通道）。 */
-    private readonly runRepo: AgentTurnService;
-    private readonly sessions: SessionRuntimeService;
-    private readonly projects: ProjectService;
-    private readonly messages: MessageRuntimeService;
-    private readonly runAgentTurnFn: RunAgentTurnFn;
-    /** 通知与保活模块（裁决 5：构造参数注入，不再直引模块单例）。 */
-    private readonly notifications: typeof AgentFinishedNotification;
+    // 七个服务依赖全部取值属性（对象装配拍板②）：eventBus/runRepo/sessions/projects/messages/notifications 走手机端登记表（条目与行），runAgentTurn 走 agentRun 行；agentActivity 走核心行（原 lib/manager 换名转发随对象装配退役）——manager 在 React 树外，属取件口表「手机端非界面代码」可用 CoreServices 的范围。调用时才查登记表，构造期不攥任何实例。
+    private get eventBus() {
+        return Services.get('eventBus');
+    }
+    /** core run 单元服务（R14：在途判定/受理门禁/中止/写通/水合/收尾/末值速率的通道；登记行 runRepo）。 */
+    private get runRepo() {
+        return Services.get('runRepo');
+    }
+    /** 会话读口（保活标签的会话名；条目 sessions）。 */
+    private get sessions() {
+        return Services.get('sessions');
+    }
+    /** 项目读口（保活标签的项目名；条目 projects）。 */
+    private get projects() {
+        return Services.get('projects');
+    }
+    /** 消息读口（Step 4 消息管线：单元消息面与 idle 路径回源；条目 messages）。 */
+    private get messages() {
+        return Services.get('messages');
+    }
+    /** 发起一轮对话的入口（fire-and-forget）：agentRun 行实例的 run（onRunFailed 日志增强在该行 impl）。 */
+    private get runAgentTurn(): RunAgentTurnFn {
+        return Services.get('agentRun').run;
+    }
+    /** 通知与保活模块（登记行 notifications）。 */
+    private get notifications() {
+        return Services.get('notifications');
+    }
+    /** 进程级 Agent 运行标记（引用计数；核心行 agentActivity，跨 install 换代保留）。 */
+    private get agentActivity(): AgentActivityService {
+        return CoreServices.get('agentActivity');
+    }
     private readonly units = new Map<string, SessionStreamUnit>();
     private subscriptions: EventSubscription[] = [];
     /**
@@ -270,13 +292,6 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     };
 
     constructor(params: SessionStreamUnitManagerParams) {
-        this.eventBus = params.eventBus;
-        this.runRepo = params.runRepo;
-        this.sessions = params.sessions;
-        this.projects = params.projects;
-        this.messages = params.messages;
-        this.runAgentTurnFn = params.runAgentTurn;
-        this.notifications = params.notifications;
         this.settledGraceMs = params.settledGraceMs;
         const settledCap = SESSION_STREAM_MAX_SETTLED_UNITS;
         this.maxSettledUnits = params.maxSettledUnits ?? settledCap;
@@ -704,7 +719,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         const unit = this.units.get(sessionId);
         if (unit != null) {
             if (!StreamUnitStatus.isSettled(unit.getStatus()) && !this.consumptiveSessions.has(sessionId)) {
-                agentActivity.decrement();
+                this.agentActivity.decrement();
             }
             this.removeUnit(sessionId, unit);
         } else if (this.runStateStore != null) {
@@ -1141,7 +1156,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         }
         this.notifyChanged();
         timingLog('notifyChanged done (metrics bar scheduled)');
-        agentActivity.increment();
+        this.agentActivity.increment();
         // 受理后按需刷新保活通知：消息通知总开关开启才操作（开关关时受理不
         // 产生任何通知刷新）。两段式时序（Step 8 忙期优先）——第一段无标签调
         // this.notifications.startKeepAliveService(sessionId) 登记受理意图（常驻模式下该调用
@@ -1154,7 +1169,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         });
 
         timingLog('runAgentTurn invoke');
-        void this.runAgentTurnFn({projectId, sessionId}, content, {
+        void this.runAgentTurn({projectId, sessionId}, content, {
             stream: options?.stream,
             annotateDrafts: options?.annotateDrafts,
             allowResumeWithoutInput: options?.allowResumeWithoutInput,
@@ -1257,7 +1272,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
                 // destroy 的单元安全，这里无条件调。
                 unit.invokeOnSettled('failed');
                 this.notifyChanged();
-                agentActivity.decrement();
+                this.agentActivity.decrement();
                 this.stopKeepAliveQuietly(sessionId);
             });
 
@@ -1429,7 +1444,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         }
         this.evictSettledOverflow();
         this.notifyChanged();
-        agentActivity.decrement();
+        this.agentActivity.decrement();
         this.stopKeepAliveQuietly(sessionId);
 
         if (status === 'failed') {
@@ -1737,7 +1752,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             // 但只清活跃 run 的计数（settled 单元在 finishRun 时已 decrement；
             // 消费型单元从未 increment）。
             if (!StreamUnitStatus.isSettled(unit.getStatus()) && !this.consumptiveSessions.has(unit.sessionId)) {
-                agentActivity.decrement();
+                this.agentActivity.decrement();
             }
             this.removeUnit(unit.sessionId, unit);
         }

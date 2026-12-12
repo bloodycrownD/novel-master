@@ -7,7 +7,7 @@
 import type { AppError, Result } from "@novel-master/core/common";
 import type { AgentDefinition } from "@novel-master/core/model/agent";
 import type { AgentPromptLayout, PromptLlmInput, PromptRenderContext } from "@novel-master/core/model/prompt";
-import { PromptService } from "@novel-master/core/service/prompt";
+import { CoreServices } from "@novel-master/core/registry";
 
 export interface SessionPromptScope {
     readonly projectId: string;
@@ -31,6 +31,6 @@ export const SessionPromptInputService = {
    */
     // nm-style: keep-public — desktop 侧 R7 适配面（scope 形状映射 + core 产物类型不出厂的边界别名），T-CA5 测试块 9 处直引锁定本面（session-prompt-input.service.test.ts）；删成员 = 删测试主语。
     buildAdapter(scope: SessionPromptScope): Promise<Result<SessionPromptInputBundle | null, AppError>> {
-        return PromptService.buildSessionPromptInput({ projectId: scope.projectId, sessionId: scope.sessionId });
+        return CoreServices.get("prompt").buildSessionPromptInput({ projectId: scope.projectId, sessionId: scope.sessionId });
     },
 } as const;

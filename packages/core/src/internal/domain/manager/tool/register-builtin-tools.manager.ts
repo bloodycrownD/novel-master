@@ -10,8 +10,8 @@
 
 import {McpToolSlug} from "@/internal/domain/component/mcp/slugify-mcp-tool-name.js";
 import {McpToolAdapter} from "@/internal/domain/manager/mcp/to-nm-tool.manager.js";
+import {CoreInternal} from "@/api/registry/core-internal.js";
 import type {McpToolSnapshot} from "@/api/model/mcp/mcp-tool-snapshot.js";
-import type {McpConnectionManager} from "@/internal/domain/repo/mcp/port/mcp-connection.port.js";
 import {LogFactory} from "@/api/common/log/logger.js";
 import type {ToolRegistry} from "../../component/tool/tool-registry.js";
 import type {BuiltinToolContext} from "./builtin-tool-context.manager.js";
@@ -59,7 +59,8 @@ export const BuiltinTools = {
    * 占位替换（spec §六 / §D / Step 9）：注销占位 `mcp`，把快照条目经
    * `McpToolAdapter.toNmTool` 转成 `mcp__<server>__<tool>` 工具注册（description
    * 同步取快照、inputSchema 宽松接收），调用通道闭包 `connectionManager.callTool`
-   * （serverId 由本处绑定，MCP 侧原始工具名留到 run 透传）。
+   * （serverId 由本处绑定，MCP 侧原始工具名留到 run 透传）。连接管理器按对象
+   * 装配拍板②在方法体内经 mcp 行取（原由调用方从同一行传入，同代同实例）。
    *
    * 占位**无条件注销**：没有可替换的工具（缓存为空）时同样注销——占位不能
    * 因为没有东西可替换就留在注册表里。调用时机在名单筛选之后（run-agent-turn），
@@ -70,7 +71,8 @@ export const BuiltinTools = {
    * 的最后防线；被跳过的重复名打 warn 留排查线索。
    */
   // nm-style: keep-public — spec 变更点清单指定本文件承接 registerMcpTools（与 register 同族的注册编排）；占位注销与去重认识 ToolRegistry 与快照模型，内联会把 tool 域逻辑上移进 service 层。
-    registerMcpTools(registry: ToolRegistry<BuiltinToolContext>, snapshot: readonly McpToolSnapshot[], connectionManager: McpConnectionManager): void {
+    registerMcpTools(registry: ToolRegistry<BuiltinToolContext>, snapshot: readonly McpToolSnapshot[]): void {
+        const connectionManager = CoreInternal.get("mcp").connectionManager;
         registry.unregister("mcp");
         const registered = new Set<string>();
         const duplicates: string[] = [];

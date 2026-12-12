@@ -5,5 +5,5 @@
  *
  * @module lib/service/storage
  */
-export type {StorageService, StorageServiceDeps, LogExport, LogExportDeps} from './port/storage.port';
-export type {DbBackupService, DbBackupServiceDeps, DbImportOutcome} from './port/db-backup.port';
+export type {StorageService, LogExport} from './port/storage.port';
+export type {DbBackupService, DbImportOutcome} from './port/db-backup.port';

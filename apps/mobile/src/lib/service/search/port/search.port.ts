@@ -7,7 +7,6 @@
  * `runtime.searchConfig` 直通 → 本工厂）。
  */
 import type {CustomEngineDef, SearchConfigPublic, SearchEngineTemplate} from '@novel-master/core/model/search';
-import type {SearchConfigService, SearchPartsService} from '@novel-master/core/service/search';
 import type {AppError, Result} from '@novel-master/core/common';
 
 /** 新建自定义引擎入参：核心包 CreateCustomEngineInput 的字段镜像（主入口不占公开面、子路径不暴露，按原字段形状内联）。 */
@@ -47,10 +46,3 @@ export interface SearchService {
     deleteCustomEngine(engineId: string): Promise<Result<void, AppError>>;
 }
 
-/** 登记行 search 的依赖：成员名 = 登记表条目名（spec §2.2），方法体经 deps.searchConfig 懒解析现取。 */
-export interface SearchServiceDeps {
-    /** §4.1 一行改型：实收 core SearchConfigService（store 接口同形收回内部，runtime 契约同型）。 */
-    readonly searchConfig: SearchConfigService;
-    /** 引擎编辑零件单例（registry 行体直供核心值，runtime 契约不扩字段——装配通道先例见 registry 构造期绑定行注释）。 */
-    readonly coreSearchParts: SearchPartsService;
-}

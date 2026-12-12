@@ -9,23 +9,15 @@
  * @module domain/manager/mcp/save-mcp-server
  */
 
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, McpServerConfigOps } from "@/api/model/mcp/mcp-server-config.js";
 import type { McpAuthConfig, McpServerConfig, McpServerConfigInput, McpTransportConfig } from "@/api/model/mcp/mcp-server-config.js";
 import type { McpSaveServerInput, McpUpsertOutcome } from "@/api/model/mcp/mcp-server-upsert.js";
-import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
+import { McpConfigStoreFactory } from "../../repo/mcp/impl/mcp-config-store.repository.js";
 import { McpSecretRefs } from "../../repo/mcp/port/mcp-config-store.port.js";
-import type { McpConfigStore } from "../../repo/mcp/port/mcp-config-store.port.js";
 import { McpServerRename } from "./rename-mcp-server.manager.js";
-
-/** 保存编排的依赖面：配置存储、密钥库与连接作废回调（服务类持有后传入）。 */
-export interface McpServerWriterDeps {
-    readonly configStore: McpConfigStore;
-    readonly secretStore: SecretStore;
-    /** 配置变更后作废对应 server 的连接缓存（组合工厂接入连接管理器 invalidate）。 */
-    readonly invalidate: (serverId: string) => void;
-}
 
 export const McpServerWriter = {
     /** 表单值 → 归一 {@link McpServerConfig}（transport 联合 / auth 联合 / timeout 钳制）。 */
@@ -60,9 +52,14 @@ export const McpServerWriter = {
      * saveServer 全编排：ID / URL 校验（错误码 `INFRA_VALIDATION_FAILED` 与
      * detail 文案双端原样）→ 归一 → 三分支落库（bearer 按上列时机写入）→
      * 作废连接缓存。store / SKSP 的 infra throw 不在此收口（沿边界冒出，
-     * 与现 handler 同口径）。
+     * 与现 handler 同口径）。依赖（配置存储现造、密钥库、连接作废回调）按
+     * 对象装配拍板②在方法体内经登记表取：kkv / secretStore 行间取，作废
+     * 回调经 mcp 行的 connectionManager（与服务的 invalidate 同一实例）。
      */
-    upsert: async (deps: McpServerWriterDeps, input: McpSaveServerInput): Promise<Result<McpUpsertOutcome, AppError>> => {
+    upsert: async (input: McpSaveServerInput): Promise<Result<McpUpsertOutcome, AppError>> => {
+        const secretStore = CoreInternal.get("secretStore");
+        const configStore = McpConfigStoreFactory.create({ kkv: CoreInternal.get("kkv"), secretStore: CoreInternal.get("secretStore") });
+        const invalidate = (serverId: string): void => CoreInternal.get("mcp").connectionManager.invalidate(serverId);
         const id = input.id.trim();
         if (!McpServerConfigOps.isValidId(id)) return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: "ID 只能使用英文字母、数字和下划线" }));
         const url = input.url?.trim() ?? "";
@@ -72,29 +69,29 @@ export const McpServerWriter = {
         // nm-style: keep-public — upsert 内三分支复用的局部闭包（create 成功后写 / rename afterStep 落回滚链 / 原地编辑先写后存）；检测器把嵌套局部函数按容器成员归名计 0 引用（假阳性），三分支时机是裁决 B 的 bearer 明文写入语义。
         const writeBearer = async (): Promise<void> => {
             if (input.authType !== "bearer" || input.bearerToken == null) return;
-            if (input.bearerToken === "") await deps.secretStore.delete(McpSecretRefs.bearer(id));
-            else await deps.secretStore.set(McpSecretRefs.bearer(id), input.bearerToken);
+            if (input.bearerToken === "") await secretStore.delete(McpSecretRefs.bearer(id));
+            else await secretStore.set(McpSecretRefs.bearer(id), input.bearerToken);
         };
         let oauthMigrated: boolean | undefined;
         if (input.create === true) {
-            const created = await deps.configStore.create(config);
+            const created = await configStore.create(config);
             if (!created.ok) return Result.err(created.error);
             await writeBearer();
         } else if (previousId != null && previousId !== "" && previousId !== id) {
             // 换 ID：rename（SKSP 密钥迁新 ref、配置原位替换、清旧 ref）→ afterRename 写
             // 用户新填的 bearer，任一步失败按旧配置改回旧 ID，不留「密钥改了一半」的状态。
-            const renamed = await McpServerRename.withAfterStep({ configStore: deps.configStore }, previousId, config, writeBearer);
+            const renamed = await McpServerRename.withAfterStep(previousId, config, writeBearer);
             if (!renamed.ok) return Result.err(renamed.error);
             oauthMigrated = renamed.value.oauthMigrated;
-            deps.invalidate(previousId);
+            invalidate(previousId);
         } else {
             await writeBearer();
-            const saved = await deps.configStore.save(config);
+            const saved = await configStore.save(config);
             if (!saved.ok) return Result.err(saved.error);
         }
         // 配置变了，旧连接与缓存作废；作废是保存的一致性动作。连接是另一个原子操作
         // （connectionManager.connect），存完要不要连由界面按场景决定——这里不连。
-        deps.invalidate(id);
+        invalidate(id);
         return Result.ok({ serverId: id, ...(oauthMigrated === undefined ? {} : { oauthMigrated }) });
     },
 } as const;

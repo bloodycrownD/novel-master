@@ -9,7 +9,6 @@
  * @module services/db-maintenance
  */
 import { stat } from "node:fs/promises";
-import { MaintenanceService } from "@novel-master/core/service/maintenance";
 import { AppError } from "@novel-master/core/common";
 import { Result, Outcome } from "@novel-master/core/common";
 import { DesktopRuntimeSingleton } from "../runtime/desktop-runtime-singleton.js";
@@ -26,7 +25,7 @@ export const DbMaintenanceService = {
         if (!built.ok) return Result.err(built.error);
         const runtime = built.value;
         const fileInfo = await stat(DesktopDbPath.resolve());
-        const storage = await MaintenanceService.storageStats(runtime.conn);
+        const storage = await runtime.maintenance.storageStats();
         return Result.ok({
             fileBytes: fileInfo.size,
             reclaimableBytes: storage.reclaimableBytes,
@@ -64,7 +63,7 @@ export const DbMaintenanceService = {
             await runtime.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)");
             const beforeInfo = await stat(dbPath);
             // cancel 现值逐字（spec §二取消定案）：数据清理 {}（覆盖式登记、无 deadline）。
-            const outcome = await MaintenanceService.runMaintenance(runtime.conn, { runId: options?.runId, cancel: {} });
+            const outcome = await runtime.maintenance.runMaintenance({ runId: options?.runId, cancel: {} });
             if (outcome.kind === "failed") return { kind: "failed", error: outcome.error };
             if (outcome.kind !== "completed") return outcome;
             await runtime.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)");

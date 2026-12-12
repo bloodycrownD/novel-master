@@ -60,12 +60,12 @@ export interface PrepareUserMessagesForPromptRuntime extends AttachmentHydratorR
 }
 
 /**
- * 用户消息附件拼装入口。
+ * 用户消息附件拼装入口（原 PromptAssembler 静态对象补成类，登记内部行 promptAssembler）。
  *
  * 宏展开失败（`PROMPT_INVALID_MACRO`）走返回值通道，由调用方接力决定
  * （错误通道迁移四期门：throw x.error 清零）——prepare 不再原样上抛。
  */
-export const PromptAssembler = {
+export class PromptAssembler {
 
     async prepare(messages: readonly ChatMessageData[], runtime: PrepareUserMessagesForPromptRuntime): Promise<Result<ChatMessageData[], AppError>> {
         const seen = promptPathSeen.createSet(runtime.seenPaths);
@@ -117,6 +117,6 @@ export const PromptAssembler = {
             out.push(await hydrator.hydrateMessage(message, i === latestUserInputIndex));
         }
         return Result.ok(out);
-    },
-} as const;
+    }
+}
 

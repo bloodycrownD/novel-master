@@ -74,31 +74,20 @@ import {AbortRegistry} from "@/internal/domain/component/abort/abort-registry.js
 import {createAgentAbortRegistry} from "@/internal/domain/component/abort/agent-abort-registry.js";
 import type {AgentAbortRegistry} from "@/internal/domain/component/abort/agent-abort-registry.js";
 import {ABORT_KEY} from "@/api/model/abort/abort-key.js";
-import type {SessionKkvService} from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
-import {createSessionKkvService} from "@/internal/domain/repo/session-kkv/create-session-kkv-service.js";
+import {CoreInternal} from "@/api/registry/core-internal.js";
 import type {SavedModelRepository} from "@/internal/domain/repo/provider/port/saved-model.port.js";
 import type {ProviderRepository} from "@/internal/domain/repo/provider/port/provider.port.js";
 import {SqliteSavedModelRepository} from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import {SqliteProviderRepository} from "@/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
 import {AgentRegistryManager} from "@/internal/domain/manager/agent/agent-registry.manager.js";
-import {FileAgentDefinitionRepository} from "@/internal/domain/repo/agent/impl/file-based-agent-definition.repository.js";
 import type {AgentRunDeps} from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
-import {RevisionAwareVfsService} from "@/internal/domain/manager/vfs/revision-aware.manager.js";
-import {VfsManager} from "@/internal/domain/manager/vfs/vfs.manager.js";
-import {SqliteVfsEntryRepository} from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {WorkplaceManager} from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type {WorkplaceService} from "@/internal/domain/model/workplace/workplace.js";
-import {SqliteWorkplaceRepository} from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
-import {SqliteSmartSortRuleRepository} from "@/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
-import {SmartSortRuleManager} from "@/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.js";
-import {BUILTIN_SMART_SORT_RULE_ROWS} from "@/internal/domain/model/smart-sort-rule/builtin-smart-sort-rules.js";
-import {PromptTokenUsage} from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
-// LastPromptUsage 引零件层单例：api/service/tokenizer/impl 的同名服务单例是它的逐字转调
-// （边界守卫①禁 agent 域引 tokenizer 域，行为不变）；两处 runner 构造点按拍板⑥显式传缺省依赖。
+// LastPromptUsage 引零件层本体：两处 runner 构造点按拍板⑥显式传缺省依赖；
+// promptTokenUsage 用量写口改经内部行取（对象装配：挂载目标与消费方同为行实例）。
 import {LastPromptUsage} from "@/internal/domain/component/tokenizer/last-prompt-usage.js";
 import {SessionRunUnitManager} from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
 import type {SessionRunAcceptInput, SessionRunHydration} from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
-import {SqliteSessionRunStateRepository} from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 import type {SessionRunState, SessionRunStateSettleInput} from "@/api/model/session-run-state/session-run-state.js";
 
 const log = LogFactory.create("agent.turn");
@@ -255,8 +244,8 @@ function syntheticCancelledResult(): AgentRunResult {
 /**
  * 聊天发送编排服务（编排 + runner 装配 + 子代理派生 + 前奏收口）：纯 helper 为
  * 模块级导出函数（mapResolveError 经 `@novel-master/core/service/agent` 出口转出；
- * assembleSearchToolContext 为测试锁定装配期快照口径的入口），依赖 deps 的
- * 编排本体住 `AgentTurnServiceImpl` 类（§5.4 闭包体转类）——`run` 不再收
+ * assembleSearchToolContext 为测试锁定装配期快照口径的入口），依赖在类内经取值属性取的
+ * 编排本体住 `AgentTurnServiceImpl` 类（对象装配拍板②）——`run` 不再收
  * 运行时形参（§8.2 C 组工厂化）。
  */
 /**
@@ -272,8 +261,8 @@ function syntheticCancelledResult(): AgentRunResult {
  * 注：skillsIndex（提示词技能索引）的 D4 置空联动属 Step 10，不在本函数范围。
  */
 // nm-style: keep-bare: §8.2 C 组负责人裁决的模块级导出形态（纯 helper / impl 工厂），core api 层先例同款（create-kkv-service.ts 的 export function createKkvService）。
-export async function assembleSkillsToolContext(deps: Pick<AgentTurnDeps, "skills">, projectId: string, registry: AgentToolRegistry): Promise<Result<BuiltinToolSkillsContext | undefined, AppError>> {
-    const service = deps.skills?.();
+export async function assembleSkillsToolContext(skills: AgentTurnDeps["skills"], projectId: string, registry: AgentToolRegistry): Promise<Result<BuiltinToolSkillsContext | undefined, AppError>> {
+    const service = skills?.();
     if (service == null) return Result.ok(undefined);
     if (!registry.list().includes(SKILL_TOOL_NAME)) return Result.ok(undefined);
     const effective = await service.effectiveSkills(projectId);
@@ -292,111 +281,108 @@ export async function assembleSkillsToolContext(deps: Pick<AgentTurnDeps, "skill
  * allow 未列）时什么都不做。
  */
 // assembleMcpTools 为文件内私有 helper：零跨文件生产/测试消费（工具 prod 2c 为同文件内部调用），§8.2 C 组裁决的模块级形态仅适用于有跨模块消费的导出。
-function assembleMcpTools(deps: Pick<AgentTurnDeps, "mcp">, registry: AgentToolRegistry): void {
+function assembleMcpTools(mcp: AgentTurnDeps["mcp"], registry: AgentToolRegistry): void {
     if (registry.get("mcp") == null) return;
-    if (deps.mcp == null) {
+    if (mcp == null) {
         registry.unregister("mcp");
         return;
     }
-    BuiltinTools.registerMcpTools(registry, deps.mcp.connectionManager.cachedTools(), deps.mcp.connectionManager);
+    BuiltinTools.registerMcpTools(registry, mcp.connectionManager.cachedTools());
 }
 
 
 /**
- * 聊天发送编排服务实现（service-rules §5.4：`createTurnService` 闭包体转类——
- * 闭包捕获变量收私有字段，`run`/`runChildAgent` 方法体逐字迁移，行为零改动；
- * core test 高密度覆盖兜底）。存储与登记表在构造期自建（§4.2 AgentTurnDeps
- * 重塑）：共享 abort registry + `ABORT_KEY.agent` 命名空间、conn 组装的仓储、
- * search 配置与 workplace 管理器；R14 的 run 生命周期成员（isRunActive /
- * abortRun / 受理 / 状态机 / 写通 / 水合 / 收尾）逐方法转调 run 单元管理器。
+ * 聊天发送编排服务实现（service-rules §5.4 闭包体转类；登记表 agentTurn 行体
+ * `() => new AgentTurnServiceImpl()`，装配工厂随对象装配红线退役——依赖构造参数随
+ * 对象装配拍板②改类内取值属性，条目与行在用的时候才经 `CoreInternal` 取；
+ * `run`/`runChildAgent` 方法体逐字保留，行为零改动，core test 高密度覆盖兜底）。
+ * 构造期现造的对象改懒建取值属性 / 私有方法：abort registry 与 run 单元管理器
+ * 是本类自己的内存状态（in-flight controller 与 run 状态机，实例内 memo 一份），
+ * 注册表管理器与 smart 规则管理器保持「每个服务实例一份」的装配语义；R14 的
+ * run 生命周期成员（isRunActive / abortRun / 受理 / 状态机 / 写通 / 水合 / 收尾）
+ * 逐方法转调 run 单元管理器。
  */
 export class AgentTurnServiceImpl implements AgentTurnService {
-    private readonly deps: AgentTurnDeps;
-    /** 按 sessionId 索引 in-flight run controller 的中断入口（core 工厂统一构建：共享泛化 registry + `ABORT_KEY.agent` 命名空间，键空间不变红线 R6）。 */
-    private readonly agentAbortRegistry: AgentAbortRegistry;
-    /** core 工厂内部自建（§4.2）：conn 组装的仓储、配置与管理器，应用不再喂。 */
-    private readonly sessionKkv: SessionKkvService;
-    private readonly searchConfig: AgentTurnSearchConfig | undefined;
-    private readonly savedModelRepo: SavedModelRepository;
-    private readonly providerRepo: Pick<ProviderRepository, "findById">;
-    private readonly agentRegistryManager: AgentRegistryManager;
-    private readonly workplaceAt: (rootPath: string) => WorkplaceService;
-    private readonly resolveDeps: AgentRunDeps;
-    private readonly runUnitManager: SessionRunUnitManager;
+    // —— 依赖取值属性（对象装配拍板②）：条目与行在用的时候才经 CoreInternal 取 ——
 
-    constructor(deps: AgentTurnDeps) {
-        this.deps = deps;
-        // —— 共享 abort registry + ABORT_KEY.agent 命名空间（R14：两端自拼闭包删除，core 工厂统一构建）——
-        const sharedAbortRegistry = new AbortRegistry();
-        this.agentAbortRegistry = createAgentAbortRegistry({registry: sharedAbortRegistry, key: ABORT_KEY.agent, fromController: (controller) => AbortScopeFactory.fromController(controller)});
-        // —— conn 自建仓储与配置（裁决②：存储收回核心）——
-        this.sessionKkv = createSessionKkvService(deps.conn);
-        this.savedModelRepo = new SqliteSavedModelRepository(deps.conn);
-        this.providerRepo = new SqliteProviderRepository(deps.conn);
-        this.agentRegistryManager = new AgentRegistryManager({
-            repository: new FileAgentDefinitionRepository(new RevisionAwareVfsService(deps.conn, new VfsManager(new SqliteVfsEntryRepository(deps.conn)), {source: "user"})),
-            state: deps.state,
-            // R16 会话配置读口：复用 turn 已注入的会话读口（与 agent 工厂装配同源语义）。
-            sessions: {getSessionAgentConfig: (id) => deps.sessions.getSessionAgentConfig(id)},
-            // R16 模型标签三态读口：saved-model / provider 仓储直读 + 悬空 providerId
-            // 归一 PROVIDER_NOT_FOUND（与 agent 工厂 createRegistry 的装配同款）。
-            modelInfo: {
-                getSavedById: (savedModelId) => this.savedModelRepo.findById(savedModelId),
-                getProvider: async (id) => {
-                    const found = await this.providerRepo.findById(id);
-                    if (!found.ok) return Result.err(found.error);
-                    if (found.value == null) {
-                        return Result.err(new AppError("PROVIDER_NOT_FOUND", {detail: `Provider not found: ${id}`, providerId: id}));
-                    }
-                    return Result.ok(found.value);
-                },
-            },
-        });
-        // 原 SearchConfigFactory.createStore + createKkvService 随工厂目录退役：search 配置
-        // 改装配期注入（AgentTurnDeps.searchConfig 可选成员，登记表 agentTurn 行在装了
-        // agentTurnExtras 的代从 get("searchConfig") 喂入）。本类不引登记表（拍板③；且
-        // core-services → core-rows → 本文件已是既有 import 边，再反向引 CoreServices 即成环），
-        // 直接引 kkv / search 实现类自建又被边界守卫①跨域禁引拦下。
-        this.searchConfig = deps.searchConfig;
-        // —— workplace 管理器内部自建（§5.4 拆两路：核心内部链直用管理器，不走应用侧门面）——
-        // smart 规则读口直造 SmartSortRuleManager（服务→管理器合法方向；原经
-        // SmartSortRuleServiceFactory 造服务面是服务互调形态，边界守卫 ④ 红）。
-        const smartSortRuleManager = new SmartSortRuleManager({
-            conn: deps.conn,
-            // 事务回调内会用 tx 句柄再调一次本工厂造仓储（多语句写入口包事务），
-            // 所以这里传的是「按连接造仓储」的函数而不是一个已绑根连接的实例。
-            createRules: (c) => new SqliteSmartSortRuleRepository(c),
-            builtinSeed: BUILTIN_SMART_SORT_RULE_ROWS,
-        });
-        this.workplaceAt = (rootPath: string) => new WorkplaceManager({
-            conn: deps.conn,
-            rootPath,
-            vfs: new SqliteVfsEntryRepository(deps.conn),
-            workplace: new SqliteWorkplaceRepository(deps.conn),
-            // 懒加载 smart 规则 provider：仅当存在 sortField='smart' 的目录规则时才被调用。
-            smartRules: () => smartSortRuleManager.listCompiledRules(),
-            // 原始行 provider（L1 签名采样，core/B-3）：仅查表不编译，同一 repo 类（每次新建实例、共享同一 conn）。
-            smartRuleRows: () => new SqliteSmartSortRuleRepository(deps.conn).listOrdered(),
-        });
-        this.resolveDeps = {state: deps.state, agentRegistry: this.agentRegistryManager, sessions: deps.sessions};
-        this.runUnitManager = new SessionRunUnitManager({store: new SqliteSessionRunStateRepository(deps.conn), agentAbortRegistry: this.agentAbortRegistry, sessionKkv: this.sessionKkv});
+    private get conn() { return CoreInternal.get("conn"); }
+    private get state() { return CoreInternal.get("state"); }
+    private get sessions() { return CoreInternal.get("sessions"); }
+    private get messages() { return CoreInternal.get("messages"); }
+    private get messageCheckpoint() { return CoreInternal.get("messageCheckpoint"); }
+    private get modelRequests() { return CoreInternal.get("modelRequests"); }
+    private get eventBus() { return CoreInternal.get("eventBus"); }
+    /** 压缩条件评估器（agentTurn 契约键与行名不同：成员 ← compactionConditions 行）。 */
+    private get compactionConditionEvaluator() { return CoreInternal.get("compactionConditions"); }
+    /** 单树 VFS：vfs 是函数行，行值本身即桌面现状 sessionVfs 的造树函数。 */
+    private get vfs() { return CoreInternal.get("vfs"); }
+    /** 技能服务懒提供者（skill 工具用；与原行体 `() => get('skills')` 同形）。 */
+    private get skills(): AgentTurnDeps["skills"] { return () => CoreInternal.get("skills"); }
+    private get preferences() { return CoreInternal.get("preferences"); }
+    /** MCP 运行时接缝（完整 McpRuntimeSeams 结构满足 {connectionManager} 窄切片）。 */
+    private get mcp() { return CoreInternal.get("mcp"); }
+    /** agentTurn 可选依赖条目（桌面装、手机不装——两端各自不变）。 */
+    private get extras() { return CoreInternal.get("agentTurnExtras"); }
+    /** search 配置读口：只在装了 agentTurnExtras 的代经 searchConfig 行喂入（原装配期注入口径不变）。 */
+    private get searchConfig(): AgentTurnSearchConfig | undefined { return this.extras == null ? undefined : CoreInternal.get("searchConfig"); }
+    private get streamRegistry() { return this.extras?.streamRegistry; }
+    /** 会话 KKV（内部行；同一代共享行实例）。 */
+    private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
+    /** saved-model / provider 仓储（无状态 SQL 包装，按当代连接现取、不存字段——拍板③）。 */
+    private get savedModelRepo(): SavedModelRepository { return new SqliteSavedModelRepository(this.conn); }
+    private get providerRepo(): Pick<ProviderRepository, "findById"> { return new SqliteProviderRepository(this.conn); }
+
+    // —— 构造期现造对象改懒建取值属性（一次建、实例内 memo 复用）：abort registry 与
+    //    run 单元管理器是本类自己的内存状态（in-flight controller / run 状态机跨调用保留），
+    //    注册表与 smart 规则管理器保持「每个服务实例一份」的原构造语义 ——
+
+    /** 按 sessionId 索引 in-flight run controller 的中断入口（共享泛化 registry + `ABORT_KEY.agent` 命名空间，键空间不变红线 R6）。 */
+    private agentAbortRegistryMemo: AgentAbortRegistry | undefined;
+    private get agentAbortRegistry(): AgentAbortRegistry {
+        return (this.agentAbortRegistryMemo ??= createAgentAbortRegistry({registry: new AbortRegistry(), key: ABORT_KEY.agent, fromController: (controller) => AbortScopeFactory.fromController(controller)}));
     }
 
-    /** run 期 runtime 切片（AgentRunnerDepsAssembler 装配入参；内部自建件 + deps 保留字段组装）。 */
+    private agentRegistryManagerMemo: AgentRegistryManager | undefined;
+    private get agentRegistryManager(): AgentRegistryManager {
+        // 仓储链 / state / 会话配置读口 / 模型标签三态读口已收进 AgentRegistryManager
+        // 类内取值属性（对象装配拍板②，与 agentRegistry 行装配同源语义）。
+        return (this.agentRegistryManagerMemo ??= new AgentRegistryManager());
+    }
+
+    // —— workplace 管理器内部自建（§5.4 拆两路：核心内部链直用管理器，不走应用侧门面）；
+    // conn / 两个仓储 / smart 规则两 provider 已收进 WorkplaceManager 类内取值属性
+    // （对象装配拍板②，smart 规则统一走 smartSortRule 行间取），这里只按 rootPath 现造 ——
+    private workplaceAt(rootPath: string): WorkplaceService {
+        return new WorkplaceManager(rootPath);
+    }
+
+    /** run 解析链共享读口（state + 注册表管理器 + 会话读口）。 */
+    private get resolveDeps(): AgentRunDeps {
+        return {state: this.state, agentRegistry: this.agentRegistryManager, sessions: this.sessions};
+    }
+
+    private runUnitManagerMemo: SessionRunUnitManager | undefined;
+    private get runUnitManager(): SessionRunUnitManager {
+        // store（sessionRunState 行）/ sessionKkv（内部行）/ 受理门禁（agentTurn 行 isRunActive）
+        // 已收进 SessionRunUnitManager 类内取值属性（对象装配拍板②），这里只 new。
+        return (this.runUnitManagerMemo ??= new SessionRunUnitManager());
+    }
+
+    /** run 期 runtime 切片（AgentRunnerDepsAssembler 装配入参；内部自建件 + 取值属性组装）。 */
     private runnerRuntime() {
         return {
-            messages: this.deps.messages,
-            modelRequests: this.deps.modelRequests,
-            messageCheckpoint: this.deps.messageCheckpoint,
-            eventBus: this.deps.eventBus,
+            messages: this.messages,
+            modelRequests: this.modelRequests,
+            messageCheckpoint: this.messageCheckpoint,
+            eventBus: this.eventBus,
             sessionKkv: this.sessionKkv,
-            streamRegistry: this.deps.streamRegistry,
-            skills: this.deps.skills,
-            preferences: this.deps.preferences,
-            workplace: this.workplaceAt,
+            streamRegistry: this.streamRegistry,
+            skills: this.skills,
+            preferences: this.preferences,
+            workplace: (rootPath: string) => this.workplaceAt(rootPath),
             savedModelRepo: this.savedModelRepo,
             providerRepo: this.providerRepo,
-            compactionConditionEvaluator: this.deps.compactionConditionEvaluator,
+            compactionConditionEvaluator: this.compactionConditionEvaluator,
         };
     }
 
@@ -464,7 +450,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
 
     private safePublish(type: string, payload: Record<string, unknown>): void {
     try {
-        this.deps.eventBus?.publish(type, payload);
+        this.eventBus?.publish(type, payload);
     } catch (err) {
         log.error("prelude_terminal_publish_failed", {
             type,
@@ -487,7 +473,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         unsubscribe: () => void
     } {
     try {
-        const sub = this.deps.eventBus?.subscribe(type, handler);
+        const sub = this.eventBus?.subscribe(type, handler);
         if (sub == null) {
             return {
                 unsubscribe: () => {
@@ -605,7 +591,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         }
 
         // 同主 run：register 拿句柄，finally 反注册时回传做所有权比对。
-        streamHandle = this.deps.streamRegistry?.register(childSessionId);
+        streamHandle = this.streamRegistry?.register(childSessionId);
 
         // 装配子 agent 用的 registry：内置 11 件（含 mcp 占位，孙 agent 的
         // task 由 resolve deny）。
@@ -624,13 +610,13 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         });
         // 占位替换在筛选之后，与主 run 同口径（子 run 复用同一份 MCP 缓存，
         // cachedTools 同步读，不重复 tools/list）。
-        assembleMcpTools(this.deps, registry);
+        assembleMcpTools(this.mcp, registry);
 
         // skill（D2）：子代理同样注入，清单按父会话 projectId 解析——
         // 与「子代理共享父工作区」语义一致。子 agent 自己的 policy 同样生效（deny 时不注入）。
         // 装配失败（effectiveSkills Err）沿 Result 交回 task 工具：经 ToolRunner.call
         // 的 normalizeToolFailure 同一出口收编（与改前 throw 经异常通道同口）。
-        const skillsAssembled = await assembleSkillsToolContext(this.deps, parentProjectId, registry);
+        const skillsAssembled = await assembleSkillsToolContext(this.skills, parentProjectId, registry);
         if (!skillsAssembled.ok) return Result.err(skillsAssembled.error);
         const skillsCtx = skillsAssembled.value;
 
@@ -646,12 +632,12 @@ export class AgentTurnServiceImpl implements AgentTurnService {
 
         // VFS（工作区共享）：子 agent 用父 session 的 VFS 视图——写入直接落在父工作区。
         // 可见性与父会话同一份 allowedPaths（透传，不按子会话 id 重算，spec §3.3）。
-        const vfs = new FilteringVfsService(this.deps.vfs(), allowedPaths);
+        const vfs = new FilteringVfsService(this.vfs(), allowedPaths);
 
         // ChatAgentSession 的消息落子 session（独立历史）；工作区归属指向父 session
         // （子 agent 在父 session 工作区工作，规则评估按父工作区）；KKV 归属走默认值
         // =自身（rule_snapshot / file_cache 存子 session 自己的 KKV，仅快照隔离）。
-        const session = new ChatAgentSession(this.deps.messages, childSessionId, parentSessionId);
+        const session = new ChatAgentSession(this.messages, childSessionId, parentSessionId);
 
         // task 工具的 prompt 作为子 session 的第一条 user 消息落库，
         // 使子 agent 对话历史完整：LLM 能看到任务描述，UI 浏览页也能展示。
@@ -700,12 +686,12 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // 子 agent 也有 subagent 闭包：递归 depth=childDepth，孙 agent 装配的 registry 已 deny task。
             subagent: {
                 agentRegistry: this.agentRegistryManager,
-                messages: this.deps.messages,
-                sessions: this.deps.sessions,
+                messages: this.messages,
+                sessions: this.sessions,
                 createChildSession: async (title: string): Promise<Result<string, AppError>> => {
-                    const grandchild = await this.deps.sessions.createSubSession(childSessionId, parentProjectId, title);
+                    const grandchild = await this.sessions.createSubSession(childSessionId, parentProjectId, title);
                     if (!grandchild.ok) return Result.err(grandchild.error);
-                    this.deps.eventBus.publish(EVENT_SUBAGENT_CHILD_SESSION_CREATED, {
+                    this.eventBus.publish(EVENT_SUBAGENT_CHILD_SESSION_CREATED, {
                         parentSessionId: childSessionId,
                         projectId: parentProjectId,
                         childSessionId: grandchild.value.id,
@@ -759,7 +745,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 includeCompactionOrchestrator: false
             }),
             // 原经 AgentServiceFactory.createRunner 缺省填充的两个用量单例，改调用方显式传（拍板⑥）
-            promptTokenUsage: PromptTokenUsage,
+            promptTokenUsage: CoreInternal.get("promptTokenUsage"),
             lastPromptUsage: LastPromptUsage
         });
 
@@ -768,8 +754,8 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         // 偏好读失败（如手工写入脏值）时只兜 PREFERENCES_INVALID_VALUE——回退默认流式并记
         // 标签日志，不炸 run；其余异常重抛，避免静默吞掉装配类 bug。
         let childStream = true;
-        if (this.deps.preferences != null) {
-            const pref = await this.deps.preferences.getSubagentStreamEnabled();
+        if (this.preferences != null) {
+            const pref = await this.preferences.getSubagentStreamEnabled();
             if (!pref.ok) {
                 if (!AppErrorOps.is(pref.error, "PREFERENCES_INVALID_VALUE")) return Result.err(pref.error);
                 log.error("subagentStream pref read failed", {error: pref.error});
@@ -809,7 +795,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         // 比对直接删」处理，会误删同 childSessionId 上别的 run 的 partial。与主 run
         // 的 finally 同款。
         if (streamHandle != null) {
-            this.deps.streamRegistry?.unregister(childSessionId, streamHandle);
+            this.streamRegistry?.unregister(childSessionId, streamHandle);
         }
     }
     }
@@ -984,7 +970,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             stage = "backfill-baseline-checkpoints";
             // 传根 scope：这段扫描是大会话上秒级的第一站，
             // 用户在这段窗口按停止时在扫描循环内提前退出，而不是被逼着等它跑完。
-            await this.deps.messageCheckpoint.backfillMissingBaselines(scope.sessionId, scope.projectId, rootScope);
+            await this.messageCheckpoint.backfillMissingBaselines(scope.sessionId, scope.projectId, rootScope);
 
             stage = "resolve-agent";
             const definition = (await mapResolveError(() => AgentProjectResolver.resolve(this.resolveDeps, scope.projectId, scope.sessionId))).definition;
@@ -1000,7 +986,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 // 只判末条角色：tail(1) 单行读（含 hidden，与全量末条同义）。不用全量
                 // listBySession——含 hidden 整表解压，压缩会话上秒级，且这段前奏无停止
                 // 观察点，用户连点停止无响应。
-                const tailRead = await this.deps.messages.listBySessionTail(scope.sessionId, {limit: 1}, {checkpoint: () => rootScope.checkpoint()});
+                const tailRead = await this.messages.listBySessionTail(scope.sessionId, {limit: 1}, {checkpoint: () => rootScope.checkpoint()});
                 // p26 门⑦边界登记（总纲 §五例外 7a）：throw 喂本函数 catch 的统一收口漏斗
                 // （前奏期唯一终态事件出口）——直接改 return Result.err 会跳过 catch 的
                 // FAILED('') 补发，双端 composer 解锁链断；走漏斗才保终态事件语义。
@@ -1083,7 +1069,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // 上游划词创建草稿时只传了 renderStart/renderEnd，没填 startLine/endLine，
             // 这里在落库前用 VFS 读源文本 + originalText 反查，补上精确行号
             // 给模型读附件时多一个「第 N 行」的位置提示；匹配不到或读盘失败就静默跳过。
-            const annotateVfs = this.deps.vfs();
+            const annotateVfs = this.vfs();
             const annotatePending = annotateDrafts.map(async (draft) => {
                 if (draft.startLine != null && draft.endLine != null) {
                     return AttachmentXmlCodec.encodeAnnotateAttachment(draft);
@@ -1140,7 +1126,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 coordinatedWrite.register({
                     name: "append-user-message",
                     execute: async () => {
-                        const appended = await this.deps.messages.append(scope.sessionId, "user", TextBlocks.of(trimmed), mergedAttachments.length > 0 ? {attachments: mergedAttachments} : undefined);
+                        const appended = await this.messages.append(scope.sessionId, "user", TextBlocks.of(trimmed), mergedAttachments.length > 0 ? {attachments: mergedAttachments} : undefined);
                         // 每条新 user 消息都写 baseline checkpoint，确保后续步骤失败时
                         // undo_send 仍有可回滚点。若仅在 user_ops 附件非空时才 capture，
                         // 普通纯文本 chat 路径无 baseline，undo_send 时 targetTree 空 → 删光工作区。
@@ -1154,7 +1140,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                     rollback: async () => {
                         const appendedId = checkpointAnchorMessageId;
                         if (appendedId != null) {
-                            await this.deps.messages.delete(appendedId);
+                            await this.messages.delete(appendedId);
                         }
                         return Result.ok(undefined);
                     },
@@ -1168,14 +1154,14 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                     const anchorId = checkpointAnchorMessageId;
                     if (anchorId == null) return Result.ok(undefined);
                     stage = "capture-baseline-checkpoint";
-                    await this.deps.messageCheckpoint.capture(scope.sessionId, scope.projectId, anchorId);
+                    await this.messageCheckpoint.capture(scope.sessionId, scope.projectId, anchorId);
                     return Result.ok(undefined);
                 },
                 rollback: async () => {
                     const anchorId = checkpointAnchorMessageId;
                     if (anchorId != null) {
                         // release 可选：runtime 未提供时按 best-effort no-op 处理。
-                        await this.deps.messageCheckpoint.release?.(scope.sessionId, anchorId);
+                        await this.messageCheckpoint.release?.(scope.sessionId, anchorId);
                     }
                     return Result.ok(undefined);
                 },
@@ -1257,19 +1243,19 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // A-14 path policy（spec §3.3）：allowedPaths 按节点位置生成；
             // vfs 换装 FilteringVfsService（主闸），ToolPathPolicy 以同一集合做第二道。
             const allowedPaths = AgentAllowedPaths.build(scope.projectId, scope.sessionId);
-            const vfs = new FilteringVfsService(this.deps.vfs(), allowedPaths);
+            const vfs = new FilteringVfsService(this.vfs(), allowedPaths);
             // depth=0（主 agent）：task 可用（如有 subagentCallable=true 的子代理）。
             const registry = AgentTools.resolveRegistry(toolProbe, definition, {
                 depth: 0,
             });
             // 占位替换在筛选之后：筛选结果含 mcp → 换上 mcp__ 工具（读同步缓存）；
-            // this.deps.mcp 未注入 → 只注销占位；筛选掉 mcp → 什么都不做（§D）。
-            assembleMcpTools(this.deps, registry);
+            // this.mcp 未注入 → 只注销占位；筛选掉 mcp → 什么都不做（§D）。
+            assembleMcpTools(this.mcp, registry);
             // skill 工具读取：装配期预算生效技能清单（description lambda 用）。
             // deny 后 registry 不含 skill → 不注入闭包且不产生预算 IO（D4 注册表侧联动）。
             // 装配失败（effectiveSkills Err）交统一失败收尾：原 throw 进主 catch 的
             // FAILED('') 补发 + onRunFailed + Result.err 分流由 finishTurnFailure 逐字覆盖。
-            const skillsAssembled = await assembleSkillsToolContext(this.deps, scope.projectId, registry);
+            const skillsAssembled = await assembleSkillsToolContext(this.skills, scope.projectId, registry);
             if (!skillsAssembled.ok) return finishTurnFailure(skillsAssembled.error);
             const skillsCtx = skillsAssembled.value;
 
@@ -1283,7 +1269,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 this.publishPreludeRunFinished(scope);
                 return Result.ok(afterSkillsCancelled);
             }
-            const session = new ChatAgentSession(this.deps.messages, scope.sessionId);
+            const session = new ChatAgentSession(this.messages, scope.sessionId);
             // 根 scope 在本函数入口建好并**已注册**（见函数头注释：前奏期间的停止
             // 不能被丢掉）。这里取它的 signal：toolCtx.signal 用它，同时作为 task 工具
             // 内子 agent run 的 parentSignal，让 registry.abort(sessionId) 也能级联到子 run。
@@ -1318,12 +1304,12 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 // task 工具读取：depth=0，捕获主 agent run 的 savedModelId/workspaceModelId/signal。
                 subagent: {
                     agentRegistry: this.agentRegistryManager,
-                    messages: this.deps.messages,
-                    sessions: this.deps.sessions,
+                    messages: this.messages,
+                    sessions: this.sessions,
                     createChildSession: async (title: string): Promise<Result<string, AppError>> => {
-                        const child = await this.deps.sessions.createSubSession(scope.sessionId, scope.projectId, title);
+                        const child = await this.sessions.createSubSession(scope.sessionId, scope.projectId, title);
                         if (!child.ok) return Result.err(child.error);
-                        this.deps.eventBus.publish(EVENT_SUBAGENT_CHILD_SESSION_CREATED, {
+                        this.eventBus.publish(EVENT_SUBAGENT_CHILD_SESSION_CREATED, {
                             parentSessionId: scope.sessionId,
                             projectId: scope.projectId,
                             childSessionId: child.value.id,
@@ -1377,7 +1363,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                     includeCompactionOrchestrator: true
                 }),
                 // 原经 AgentServiceFactory.createRunner 缺省填充的两个用量单例，改调用方显式传（拍板⑥）
-                promptTokenUsage: PromptTokenUsage,
+                promptTokenUsage: CoreInternal.get("promptTokenUsage"),
                 lastPromptUsage: LastPromptUsage
             });
 
@@ -1394,14 +1380,14 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // streamRegistry.register 返回本次 run 的所有权句柄，finally 反注册时回传，
             // 防止同一 sessionId 并发 run 时 A 的 finally 误删 B 的 partial（与 agentAbortRegistry 对称）。
             // 句柄声明在 try 之外：下面的 finally 要读它。
-            streamHandle = this.deps.streamRegistry?.register(scope.sessionId);
+            streamHandle = this.streamRegistry?.register(scope.sessionId);
 
             stage = "runner.run";
             const maxSteps = definition.runtime?.maxSteps ?? DEFAULT_AGENT_MAX_STEPS;
             // 终态观测窗：只覆盖 runner.run 调用期间。装上之后 core 发出的任何本 session
             // 真实终态事件都会把 runnerEmittedTerminal 置真，catch 据此决定补不补
             // FAILED('')（细因见该变量的声明注释）。subscribe 本身也走空安全——CLI /
-            // 老 mock 的 this.deps.eventBus 是占位对象，观测窗装不上只是「看不到终态」，
+            // 老 mock 的 this.eventBus 是占位对象，观测窗装不上只是「看不到终态」，
             // 退化成「可能多补一条 FAILED('')」，绝不会把 run 本身带崩。
             const offTerminalWatch = this.subscribeQuietly(EVENT_AGENT_RUN_FINISHED, markRunnerTerminal);
             const offFailedWatch = this.subscribeQuietly(EVENT_AGENT_RUN_FAILED, markRunnerTerminal);
@@ -1445,7 +1431,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             // 处理（见 AgentStreamRegistry 注释），会误删同 sessionId 上别的 run 的
             // partial。agentAbortRegistry 的反注册走本函数外层 finally，同样幂等。
             if (streamHandle != null) {
-                this.deps.streamRegistry?.unregister(scope.sessionId, streamHandle);
+                this.streamRegistry?.unregister(scope.sessionId, streamHandle);
             }
         }
     } finally {
@@ -1456,10 +1442,4 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         rootScope.dispose();
     }
     }
-}
-
-// nm-style: keep-public — spec §8.2 工厂化的唯一实现体：生产装配统一经登记表 agentTurn 行（api/registry/core-rows.ts，api/factory 目录退役后的唯一生产调用点，nm-style prod 口径不计 api/ 内部互调）；core 测试经本函数直构服务（58 处直引），测试接缝与装配实现同点，不可内联。
-// nm-style: keep-bare: §8.2 C 组负责人裁决的模块级导出形态（纯 helper / impl 工厂），core api 层先例同款（create-kkv-service.ts 的 export function createKkvService）。
-export function createTurnService(deps: AgentTurnDeps): AgentTurnService {
-    return new AgentTurnServiceImpl(deps);
 }

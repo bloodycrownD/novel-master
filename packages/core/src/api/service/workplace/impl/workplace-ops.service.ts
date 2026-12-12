@@ -5,7 +5,8 @@
  * WorkplaceRuleOps 管理器（编排住管理器）。展示组装（WorkplaceDisplayAssembler）
  * 由 prompt 编排链直调零件本体，不占端口成员。
  *
- * 无状态服务：导出单例名 `WorkplaceOpsService`（双端消费面零改动）。
+ * 无状态服务（登记表 `workplaceOps` 常驻行；行体 `() => new DefaultWorkplaceOpsService()`，
+ * 原出口单例 `WorkplaceOpsService` 随「不许模块级导出实例」退役，消费方经 CoreServices.get("workplaceOps")）。
  *
  * @module api/service/workplace/impl/workplace-ops
  */
@@ -73,6 +74,3 @@ export class DefaultWorkplaceOpsService implements WorkplaceOpsServicePort {
         return WorkplaceRuleOps.moveEntriesBatch(p);
     }
 }
-
-/** 无状态单例（双端 handler / renderer / 仓储共用同一实例），单例名零改动。 */
-export const WorkplaceOpsService: WorkplaceOpsServicePort = new DefaultWorkplaceOpsService();

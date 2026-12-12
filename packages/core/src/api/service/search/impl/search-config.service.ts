@@ -7,20 +7,23 @@
  * updatePresetOverride / resetPresetOverride），两端 handler 与 deps 调用点
  * 零改动。
  *
+ * 对象装配（拍板②）：登记表 searchConfig 行体 `() => new DefaultSearchConfigService()`，
+ * kkv / secretStore 在用的时候才经取值属性取；store 是无状态闭包面（读归一与链
+ * 解析复用模块纯函数，逐调用透传 kkv / secretStore），每次现取与原行装配同代一致。
+ *
  * @module api/service/search/impl/search-config.service
  */
 
-import { SearchConfig, type SearchConfigDeps } from "@/internal/domain/manager/tool/search/search-config.manager.js";
-import type { CreateCustomEngineInput, SearchConfigStore, UpdateCustomEngineInput } from "@/api/model/search/search-config-store.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
+import { SearchConfig } from "@/internal/domain/manager/tool/search/search-config.manager.js";
+import type { CreateCustomEngineInput, UpdateCustomEngineInput } from "@/api/model/search/search-config-store.js";
 import type { SearchEngineTemplate } from "@/api/model/search/search-engine-template.js";
 import type { SearchConfigService } from "../port/search-config.port.js";
 
-/** 搜索引擎配置服务（持 store；两端 runtime 装配点各调一次工厂）。 */
+/** 搜索引擎配置服务（持 store；实例经登记表 searchConfig 行取）。 */
 export class DefaultSearchConfigService implements SearchConfigService {
-    private readonly store: SearchConfigStore;
-
-    constructor(deps: SearchConfigDeps) {
-        this.store = SearchConfig.createStore(deps);
+    private get store() {
+        return SearchConfig.createStore({ kkv: CoreInternal.get("kkv"), secretStore: CoreInternal.get("secretStore") });
     }
 
     readConfig() {

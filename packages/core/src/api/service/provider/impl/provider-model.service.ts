@@ -1,9 +1,15 @@
 /**
  * Provider model suggestions and saved models。
  *
+ * 对象装配（拍板②③）：依赖构造参数随登记表 providerModels 行体
+ * `() => new DefaultProviderModelService()` 撤下——条目与行在类内经取值属性取，
+ * 管理器与仓储均无内存状态、每次现取（与原 providerBundle 行的每代装配一致）；
+ * 取消登记表是有状态的（在途 fetch 登记 / cancelPull 命中同一份），实例内 memo。
+ *
  * @module domain/manager/provider/provider-model.service
  */
 
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { Random } from "@/api/common/random.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
@@ -13,31 +19,20 @@ import type { AbortScope } from "@/api/model/abort/abort-scope.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
-import type { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
+import { AbortRegistryFactory, type AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { DefaultSavedModelSettings } from "@/internal/domain/manager/provider/default-saved-model-settings.manager.js";
 import { SavedModelSettings, type SavedModelSettingsPatch } from "@/api/model/provider/saved-model-settings.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import { ProviderApiKey } from "@/internal/domain/manager/provider/resolve-provider-api-key.manager.js";
 import { SavedModelUuid } from "@/internal/domain/manager/provider/assert-saved-model-uuid.manager.js";
 import { ProviderModelManager, type ModelPickerRows } from "@/internal/domain/manager/provider/provider-model.manager.js";
-import type { ModelSuggestionRepository } from "@/internal/domain/repo/provider/port/model-suggestion.port.js";
+import { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
 import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
 import { Registry } from "@/internal/domain/repo/llm/registry.js";
-import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
+import { KkvModelSuggestionRepository } from "@/internal/domain/repo/provider/impl/kkv-model-suggestion.repository.js";
+import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import { ApplicationModelId } from "@/internal/domain/component/provider/application-model-id.js";
-import type { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
 import type { ProviderModelFetchCancel, ProviderModelService } from "../port/provider-model.port.js";
-
-interface DefaultProviderModelServiceDeps {
-    readonly providers: ProviderManager;
-    readonly suggestions: ModelSuggestionRepository;
-    readonly savedModels: SavedModelRepository;
-    readonly secretStore: SecretStore;
-    /** 取消登记表（裁决②收进核心：工厂内部构造，两端 runtime 不再持有）。 */
-    readonly abortRegistry: AbortRegistry;
-    /** R19/§5.3 编排管理器：选择器行、设默认、设置更新三段逐方法转调。 */
-    readonly providerModelManager: ProviderModelManager;
-}
 
 /** 解包 domain 的 Result，保持 service 对 app 的 AppError 契约（五期门⑦走返回值）。 */
 async function requireSavedModel(savedModelId: string, savedModels: SavedModelRepository): Promise<Result<SavedModel, AppError>> {
@@ -50,12 +45,34 @@ async function requireSavedModel(savedModelId: string, savedModels: SavedModelRe
 
 /** Model suggestion and saved-model service. */
 export class DefaultProviderModelService implements ProviderModelService {
-    constructor(private readonly deps: DefaultProviderModelServiceDeps) {}
+    // —— 依赖取值属性（对象装配拍板②）：条目与行在用的时候才经 CoreInternal 取 ——
+
+    private get conn() { return CoreInternal.get("conn"); }
+    private get kkv() { return CoreInternal.get("kkv"); }
+    private get secretStore() { return CoreInternal.get("secretStore"); }
+
+    private get suggestions() { return new KkvModelSuggestionRepository(this.kkv); }
+    private get savedModels() { return new SqliteSavedModelRepository(this.conn); }
+
+    private get providers(): ProviderManager {
+        return new ProviderManager();
+    }
+
+    /** R19/§5.3 编排管理器（已无参；state 带 sessionKkv 的装配在管理器类内取值属性）。 */
+    private get providerModelManager(): ProviderModelManager {
+        return new ProviderModelManager();
+    }
+
+    /** 取消登记表（裁决②收进核心）：在途 fetch 登记 / cancelPull 命中同一份，实例内 memo。 */
+    private abortRegistryMemo: AbortRegistry | undefined;
+    private get abortRegistry(): AbortRegistry {
+        return (this.abortRegistryMemo ??= AbortRegistryFactory.create());
+    }
 
     async suggestList(providerId: string): Promise<Result<ModelSuggestion[], AppError>> {
-        const got = await this.deps.providers.get(providerId);
+        const got = await this.providers.get(providerId);
         if (!got.ok) return Result.err(got.error);
-        const listed = await this.deps.suggestions.listByProvider(providerId);
+        const listed = await this.suggestions.listByProvider(providerId);
         if (!listed.ok) return Result.err(listed.error);
         return Result.ok(listed.value);
     }
@@ -69,12 +86,12 @@ export class DefaultProviderModelService implements ProviderModelService {
             managed = AbortScopeFactory.create(cancel.timeoutMs !== undefined ? { timeoutMs: cancel.timeoutMs } : {});
             const key = ABORT_KEY.providerModels(providerId);
             if (cancel.exclusive === true) {
-                if (!this.deps.abortRegistry.tryRegister(key, managed)) {
+                if (!this.abortRegistry.tryRegister(key, managed)) {
                     managed.dispose();
                     return Result.err(cancel.conflictError ?? new AppError("PROVIDER_MODELS_IN_FLIGHT", { detail: key }));
                 }
             } else {
-                this.deps.abortRegistry.register(key, managed);
+                this.abortRegistry.register(key, managed);
             }
         }
         const effective = scope ?? managed ?? AbortScopeFactory.create();
@@ -84,10 +101,10 @@ export class DefaultProviderModelService implements ProviderModelService {
             // （model-request.manager 同款约定）；依赖方 desktop formatIpcError 映射 IPC_ABORTED，
             // mobile / CLI 不传 cancel（本分支不可达）。
             if (managed?.checkpoint() != null) throw AbortError.create();
-            const got = await this.deps.providers.get(providerId);
+            const got = await this.providers.get(providerId);
             if (!got.ok) return Result.err(got.error);
             const provider = got.value;
-            const apiKeyResult = await ProviderApiKey.resolve(provider, this.deps.secretStore);
+            const apiKeyResult = await ProviderApiKey.resolve(provider, this.secretStore);
             if (!apiKeyResult.ok) {
                 return Result.err(new AppError("PROVIDER_API_KEY_NOT_SET", { detail: apiKeyResult.error.message, providerId }));
             }
@@ -100,7 +117,7 @@ export class DefaultProviderModelService implements ProviderModelService {
             for (const m of result.models) {
                 const vendorModelId = ApplicationModelId.normalizeVendorModelId(providerId, m.vendorModelId);
                 seen.add(vendorModelId);
-                await this.deps.suggestions.upsert({
+                await this.suggestions.upsert({
                     providerId,
                     vendorModelId,
                     displayName: m.displayName ?? null,
@@ -108,21 +125,21 @@ export class DefaultProviderModelService implements ProviderModelService {
                     lastSeenAtMs: Date.now(),
                 });
             }
-            await this.deps.suggestions.markStaleExcept(providerId, seen);
+            await this.suggestions.markStaleExcept(providerId, seen);
             // 请求后检查点（desktop doFetch 现值同款）。
             // nm-throw: keep — 同上：取消沿 reject 通道上行，不进 Result。
             if (managed?.checkpoint() != null) throw AbortError.create();
             return Result.ok(undefined);
         } finally {
             if (managed != null) {
-                this.deps.abortRegistry.unregister(ABORT_KEY.providerModels(providerId), managed);
+                this.abortRegistry.unregister(ABORT_KEY.providerModels(providerId), managed);
                 managed.dispose();
             }
         }
     }
 
     async save(providerId: string, vendorModelId: string, modelName?: string): Promise<Result<SavedModel, AppError>> {
-        const got = await this.deps.providers.get(providerId);
+        const got = await this.providers.get(providerId);
         if (!got.ok) return Result.err(got.error);
         const normalizedVendorModelId = ApplicationModelId.normalizeVendorModelId(providerId, vendorModelId);
         const trimmedModelName = modelName?.trim();
@@ -139,14 +156,14 @@ export class DefaultProviderModelService implements ProviderModelService {
             createdAtMs: now,
             updatedAtMs: now,
         };
-        await this.deps.savedModels.insert(model);
+        await this.savedModels.insert(model);
         return Result.ok(model);
     }
 
     async savedList(providerId: string): Promise<Result<SavedModel[], AppError>> {
-        const got = await this.deps.providers.get(providerId);
+        const got = await this.providers.get(providerId);
         if (!got.ok) return Result.err(got.error);
-        const listed = await this.deps.savedModels.listByProvider(providerId);
+        const listed = await this.savedModels.listByProvider(providerId);
         if (!listed.ok) return Result.err(listed.error);
         return Result.ok(listed.value);
     }
@@ -160,7 +177,7 @@ export class DefaultProviderModelService implements ProviderModelService {
     }
 
     async editSaved(savedModelId: string, modelName?: string): Promise<Result<SavedModel, AppError>> {
-        const found = await requireSavedModel(savedModelId, this.deps.savedModels);
+        const found = await requireSavedModel(savedModelId, this.savedModels);
         if (!found.ok) return Result.err(found.error);
         const existing = found.value;
         let nextModelName = existing.modelName;
@@ -179,14 +196,14 @@ export class DefaultProviderModelService implements ProviderModelService {
             modelName: nextModelName,
             updatedAtMs: Date.now(),
         };
-        await this.deps.savedModels.updateById(updated);
+        await this.savedModels.updateById(updated);
         return Result.ok(updated);
     }
 
     async deleteSaved(savedModelId: string): Promise<Result<void, AppError>> {
-        const found = await requireSavedModel(savedModelId, this.deps.savedModels);
+        const found = await requireSavedModel(savedModelId, this.savedModels);
         if (!found.ok) return Result.err(found.error);
-        const ok = await this.deps.savedModels.deleteById(savedModelId);
+        const ok = await this.savedModels.deleteById(savedModelId);
         if (!ok) {
             return Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Saved model not found: ${savedModelId}`, modelId: savedModelId }));
         }
@@ -194,24 +211,24 @@ export class DefaultProviderModelService implements ProviderModelService {
     }
 
     async setEnabled(savedModelId: string, enabled: boolean): Promise<Result<SavedModel, AppError>> {
-        const found = await requireSavedModel(savedModelId, this.deps.savedModels);
+        const found = await requireSavedModel(savedModelId, this.savedModels);
         if (!found.ok) return Result.err(found.error);
         // requireSavedModel / SavedModelUuid.assert 被管理操作共用，不做 enabled 前置校验——
         // 否则关闭的模型连「重新打开」都做不到。执行路径的 enabled 检查在
         // model-request.service 与 agent-runner 前奏。
         const updated: SavedModel = { ...found.value, enabled, updatedAtMs: Date.now() };
-        await this.deps.savedModels.updateById(updated);
+        await this.savedModels.updateById(updated);
         return Result.ok(updated);
     }
 
     async updateSettings(savedModelId: string, patch: SavedModelSettingsPatch): Promise<Result<SavedModel, AppError>> {
         // §5.3：校验与合并编排住管理器，服务逐方法转调（contextWindowTokens 正整数、
         // tokenCounterMode 合法键、persistable 断言三段不变）。
-        return this.deps.providerModelManager.updateSettings(savedModelId, patch);
+        return this.providerModelManager.updateSettings(savedModelId, patch);
     }
 
     async resetContextWindowToDefault(savedModelId: string): Promise<Result<SavedModel, AppError>> {
-        const found = await requireSavedModel(savedModelId, this.deps.savedModels);
+        const found = await requireSavedModel(savedModelId, this.savedModels);
         if (!found.ok) return Result.err(found.error);
         const existing = found.value;
         const defaults = DefaultSavedModelSettings.of(existing.vendorModelId);
@@ -221,7 +238,7 @@ export class DefaultProviderModelService implements ProviderModelService {
     }
 
     async getSavedById(savedModelId: string): Promise<Result<SavedModel | null, AppError>> {
-        const saved = await this.deps.savedModels.findById(savedModelId);
+        const saved = await this.savedModels.findById(savedModelId);
         if (!saved.ok) return Result.err(saved.error);
         return Result.ok(saved.value);
     }
@@ -241,23 +258,23 @@ export class DefaultProviderModelService implements ProviderModelService {
     }
 
     async assertSavedModelUuid(savedModelId: string): Promise<Result<SavedModel, AppError>> {
-        return SavedModelUuid.assert(savedModelId, this.deps.savedModels);
+        return SavedModelUuid.assert(savedModelId, this.savedModels);
     }
 
     async modelPickerRows(params: { currentId?: string; selectedId?: string }): Promise<Result<ModelPickerRows, AppError>> {
         // R19：三处镜像（desktop modelListPicker/modelSetCurrent、mobile ModelPickerModal/
         // useAgentEditorFormState）合并后的一份拼行编排，住管理器；返回形状是两端口形状的超集。
-        return this.deps.providerModelManager.modelPickerRows(params);
+        return this.providerModelManager.modelPickerRows(params);
     }
 
     async setDefaultModel(params: { savedModelId: string }): Promise<Result<void, AppError>> {
         // 裁决⑦：enabled 校验统一进核心（错误键 PROVIDER_MODEL_UNAVAILABLE），两端都生效。
-        return this.deps.providerModelManager.setDefaultModel(params);
+        return this.providerModelManager.setDefaultModel(params);
     }
 
     /** 取消在途模型拉取（spec §二取消成员，kind `models`）：无在途登记时注册表静默 no-op。 */
     // nm-style: keep-public — 端口成员：唯一生产调用方在 desktop IPC（run-abort.ts 经 rt.providerModels 消费），abortRegistry 与 ABORT_KEY 是 core 内部依赖不出端口，跨层薄门面保留。
     cancelPull(providerId: string): void {
-        this.deps.abortRegistry.abort(ABORT_KEY.providerModels(providerId));
+        this.abortRegistry.abort(ABORT_KEY.providerModels(providerId));
     }
 }

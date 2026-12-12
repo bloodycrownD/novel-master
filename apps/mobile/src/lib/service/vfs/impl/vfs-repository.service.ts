@@ -1,7 +1,7 @@
 /**
  * VFS 字节导入导出与规则快照的服务实现（仓储盲口）：hooks 层不许引 lib/repository，
- * 委托口经登记行 vfsApi 的 deps（vfsRepo / vfsIoRepo）转调仓储；界面层的规则标签 /
- * 下一纳入态 / 条目名校验查询经 deps（装配注入 core 单例）一行转调。入参拼装与
+ * 委托口经取值属性（vfsRepo / vfsIoRepo 行与 workplaceOps / vfsParts 核心行现取）转调
+ * 仓储；界面层的规则标签 / 下一纳入态 / 条目名校验查询同行一行转调。入参拼装与
  * 改道前 hook 内联版本逐字同参；返回值与 `Result` 错误通道原样接力，toast 时机仍
  * 归 hook。端口面见 `../port/vfs-repository.port.ts`。
  *
@@ -10,44 +10,54 @@
 import type {MessageLike, AppError, Result} from '@novel-master/core/common';
 import type {InclusionMode} from '@novel-master/core/model/workplace';
 import type {VfsImportFormat, VfsImportOutcome} from '@novel-master/core/service/vfs';
+import {CoreServices} from '@novel-master/core/registry';
+import {Services} from '@/lib/service/registry';
 import type {ExportBytesParams, PickedImportBytes} from '@/lib/repository/vfs-io/port/vfs-io.port';
-import type {VfsApiEntryNameValidation, VfsRepositoryService, VfsRepositoryServiceDeps} from '../port/vfs-repository.port';
+import type {CoreMessageDescriptor, VfsApiEntryNameValidation, VfsRepositoryService} from '../port/vfs-repository.port';
 
 export class VfsRepositoryApi implements VfsRepositoryService {
-    constructor(private readonly deps: VfsRepositoryServiceDeps) {}
+    private get vfsRepo() { return Services.get('vfsRepo'); }
+    private get vfsIoRepo() { return Services.get('vfsIoRepo'); }
+    private get workplaceOps() { return CoreServices.get('workplaceOps'); }
+    private get vfsParts() { return CoreServices.get('vfsParts'); }
 
-    /** 刷新会话规则快照（session 域才有；失败静默由调用方决定）：conn 与 workplace(rootPath) 由 vfsRepo 行的 deps 现取。 */
+    /** 刷新会话规则快照（session 域才有；失败静默由调用方决定）：conn 与 workplace(rootPath) 由 vfsRepo 行现取。 */
     refreshRuleSnapshot(p: {readonly sessionId: string; readonly rootPath: string}): Promise<Result<void, AppError>> {
-        return this.deps.vfsRepo.refreshRuleSnapshot({sessionId: p.sessionId, rootPath: p.rootPath});
+        return this.vfsRepo.refreshRuleSnapshot({sessionId: p.sessionId, rootPath: p.rootPath});
     }
 
     /** 按格式弹系统选择器读入字节；用户取消返回 `Result.ok(null)`。 */
     pickImportBytes(format: VfsImportFormat): Promise<Result<PickedImportBytes | null, AppError>> {
-        return this.deps.vfsIoRepo.pickImportBytes(format);
+        return this.vfsIoRepo.pickImportBytes(format);
     }
 
-    /** 两段式导入（`confirmed:false` 首调探测冲突 / `true` 用户确认写入）；io 由 vfsIoRepo 行的 deps 现取。 */
+    /** 两段式导入（`confirmed:false` 首调探测冲突 / `true` 用户确认写入）；io 由 vfsIoRepo 行现取。 */
     importBytes(p: {readonly format: VfsImportFormat; readonly targetDir: string; readonly bytes: Uint8Array; readonly fileName: string; readonly confirmed: boolean}): Promise<Result<VfsImportOutcome, AppError>> {
-        return this.deps.vfsIoRepo.importBytes({format: p.format, targetDir: p.targetDir, bytes: p.bytes, fileName: p.fileName, confirmed: p.confirmed});
+        return this.vfsIoRepo.importBytes({format: p.format, targetDir: p.targetDir, bytes: p.bytes, fileName: p.fileName, confirmed: p.confirmed});
     }
 
-    /** 统一导出（zip：paths 非空按选中项集合；单文件另存）；io 由 vfsIoRepo 行的 deps 现取。 */
+    /** 统一导出（zip：paths 非空按选中项集合；单文件另存）；io 由 vfsIoRepo 行现取。 */
     exportBytes(p: ExportBytesParams): Promise<Result<'saved' | 'cancelled', AppError>> {
-        return this.deps.vfsIoRepo.exportBytes(p);
+        return this.vfsIoRepo.exportBytes(p);
     }
 
-    /** 纳入模式标签 descriptor（一行转调 deps.workplaceOps）。 */
+    /** 纳入模式标签 descriptor（一行转调 workplaceOps 核心行）。 */
     inclusionModeLabel(mode: InclusionMode): MessageLike {
-        return this.deps.workplaceOps.inclusionModeLabel(mode);
+        return this.workplaceOps.inclusionModeLabel(mode);
     }
 
     /** 下一纳入态（auto→show→hide 循环）。 */
     nextInclusionMode(current: InclusionMode): InclusionMode {
-        return this.deps.workplaceOps.nextInclusionMode(current);
+        return this.workplaceOps.nextInclusionMode(current);
     }
 
-    /** 条目名（路径末段）校验（一行转调 deps.vfsParts）。 */
+    /** 条目名（路径末段）校验（一行转调 vfsParts 核心行）。 */
     validateEntryName(name: string): VfsApiEntryNameValidation {
-        return this.deps.vfsParts.validateEntryName(name);
+        return this.vfsParts.validateEntryName(name);
+    }
+
+    /** VFS 错误码 → 展示 descriptor（一行转调 vfsParts 核心行）。 */
+    formatErrorForUser(error: unknown): CoreMessageDescriptor {
+        return this.vfsParts.formatErrorForUser(error);
     }
 }

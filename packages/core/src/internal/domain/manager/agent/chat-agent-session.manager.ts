@@ -13,6 +13,7 @@ import { assert } from "@/api/common/assert.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { EphemeralOverlayAgentSession } from "./ephemeral-overlay-agent-session.manager.js";
 import type { InMemoryAgentSession } from "@/internal/domain/component/agent/in-memory-agent-session.js";
 
@@ -57,14 +58,21 @@ interface ChatAgentSessionAppendOptions {
 /**
  * Agent session adapter over {@link ChatAgentSessionMessages}.
  *
+ * 依赖构造参数改取值属性（对象装配拍板②）：messages 切片在用的时候才取
+ * messages 行（MessageRuntimeService 结构满足本切片）；sessionId 等是每会话
+ * 数据参数，保留构造参数。
+ *
  * workplaceScopeSessionId 决定规则评估与 workplace 服务的 scope：主 session 等于
  * 自身；子 session 指向父 session（子 agent 在父 session 工作区工作）。
  * kkvScopeSessionId 决定 rule_snapshot / file_cache 的 KKV 归属：永远等于自身
  * sessionId（子会话仅做规则快照隔离）。runChildAgent 装配子 agent 时显式传入
- * parentSessionId 作为第三位位置参数，第四位走默认值（= childSessionId）。
+ * parentSessionId 作为第二位位置参数，第三位走默认值（= childSessionId）。
  */
 export class ChatAgentSession {
-    constructor(private readonly messages: ChatAgentSessionMessages, readonly sessionId: string, readonly workplaceScopeSessionId: string = sessionId, readonly kkvScopeSessionId: string = sessionId) {}
+    /** 本类消费的消息服务窄切片（messages 行，当代实例一代一套）。 */
+    private get messages(): ChatAgentSessionMessages { return CoreInternal.get("messages"); }
+
+    constructor(readonly sessionId: string, readonly workplaceScopeSessionId: string = sessionId, readonly kkvScopeSessionId: string = sessionId) {}
 
     async list(): Promise<readonly ChatMessageData[]> {
         // 可见-only 走 SQL 层过滤（`AND hidden = 0`，不解压隐藏行正文），返回集合
@@ -100,8 +108,8 @@ export class ChatAgentSession {
  * Agent session 统一类型：三个实现的结构化 union（原
  * domain/model/agent/agent-session.ts 端口删除后的类型别名，非端口接口）。
  *
- * 上层消费方（CreateAgentRunnerDeps.session、assemble-agent-runner-deps、
- * compaction-factory 的 shouldRequestCompaction）经本别名引用；component/model
+ * 上层消费方（DefaultAgentRunner 的 session 构造参数、压缩链
+ * shouldRequestCompaction）经本别名引用；component/model
  * 等低层消费方用文件内本地结构化窄切片，不上引本文件。union 住本文件是因
  * manager/** 命名守卫只收 *.manager.ts，而它引用 manager 类、不能下沉 model 层。
  */

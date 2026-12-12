@@ -32,7 +32,7 @@ export const MobileDatabaseFilePath = {
     /**
    * Candidate paths for `novel_master_vfs` across driver layouts.
    */
-    buildCandidates: (dirs: typeof ReactNativeBlobUtil.fs.dirs = RnFileIo.blobFs().dirs): string[] => {
+    buildCandidates: (dirs: typeof ReactNativeBlobUtil.fs.dirs = new RnFileIo().blobFs().dirs): string[] => {
         const dirsWithSupport = dirs as typeof dirs & {ApplicationSupportDir?: string};
         const base = dirs.DocumentDir ?? dirs.LibraryDir ?? dirsWithSupport.ApplicationSupportDir;
         if (typeof base !== 'string' || base.length === 0) {
@@ -61,7 +61,7 @@ export const MobileDatabaseFilePath = {
    * Call from {@link getMobileConnection} bootstrap.
    */
     probeAndCache: async (): Promise<string> => {
-        const fs = RnFileIo.blobFs();
+        const fs = new RnFileIo().blobFs();
         for (const candidate of MobileDatabaseFilePath.buildCandidates(fs.dirs)) {
             if (await fs.exists(candidate)) {
                 dbFilePathCache.path = candidate;

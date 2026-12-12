@@ -8,8 +8,9 @@
 
 import {Result, AppError} from '@novel-master/core/common';
 import type {ChatSession} from '@novel-master/core/model/chat';
+import {Services} from '@/lib/service/registry';
 import type {MobileScopeSnapshot} from '@/lib/model/scope/mobile-scope-snapshot';
-import type {ScopeService as ScopeServicePort, ScopeServiceDeps} from '../port/scope.port';
+import type {ScopeService as ScopeServicePort} from '../port/scope.port';
 
 /** 回退落点：`updatedAtMs` 最大的在用会话；复制占位（`copyStatus` 非空）不作候选。 */
 function pickLatestSession(sessions: readonly ChatSession[]): ChatSession | undefined {
@@ -27,9 +28,11 @@ function pickLatestSession(sessions: readonly ChatSession[]): ChatSession | unde
 
 // nm-style: keep-public — spec：service 是调和面唯一出口（接口+类形态）；内联会把
 // 指针调和编排搬进宿主 hook，破坏「页面 → service → repository」分层。
-/** 手机端 scope 调和面；deps 由登记行注入（懒解析），service 不自己取 runtime。 */
+/** 手机端 scope 调和面；依赖为取值属性经登记表现取（Services.get）。 */
 export class ScopeService implements ScopeServicePort {
-    constructor(private readonly deps: ScopeServiceDeps) {}
+    private get state() { return Services.get('state'); }
+    private get projects() { return Services.get('projects'); }
+    private get sessions() { return Services.get('sessions'); }
 
     /**
      * Loads persisted pointers and reconciles against project/session lists.
@@ -37,42 +40,42 @@ export class ScopeService implements ScopeServicePort {
      * （novel-master-context bootstrap / refreshScope）失败走错误屏或静默保持。
      */
     async load(): Promise<Result<MobileScopeSnapshot, AppError>> {
-        const currentProject = await this.deps.state.getCurrentProjectId();
+        const currentProject = await this.state.getCurrentProjectId();
         if (!currentProject.ok) return Result.err(currentProject.error);
         let projectId = currentProject.value;
-        const currentSession = await this.deps.state.getCurrentSessionId();
+        const currentSession = await this.state.getCurrentSessionId();
         if (!currentSession.ok) return Result.err(currentSession.error);
         let sessionId = currentSession.value;
 
-        const projects = await this.deps.projects.list();
+        const projects = await this.projects.list();
         if (projectId != null && !projects.some(p => p.id === projectId)) {
             projectId = undefined;
-            await this.deps.state.resetCurrentProjectId();
+            await this.state.resetCurrentProjectId();
         }
         if (projectId == null && projects.length > 0) {
             const nextProjectId = projects[0]!.id;
             projectId = nextProjectId;
-            await this.deps.state.setCurrentProjectId(nextProjectId);
+            await this.state.setCurrentProjectId(nextProjectId);
         }
 
         if (projectId == null) {
             if (sessionId != null) {
-                await this.deps.state.resetCurrentSessionId();
+                await this.state.resetCurrentSessionId();
             }
             return Result.ok({projectId: undefined, sessionId: undefined});
         }
 
-        const sessions = await this.deps.sessions.listByProject(projectId);
+        const sessions = await this.sessions.listByProject(projectId);
         if (!sessions.ok) return Result.err(sessions.error);
         if (sessionId != null && !sessions.value.some(s => s.id === sessionId)) {
             sessionId = undefined;
-            await this.deps.state.resetCurrentSessionId();
+            await this.state.resetCurrentSessionId();
         }
         if (sessionId == null && sessions.value.length > 0) {
             const latest = pickLatestSession(sessions.value);
             if (latest != null) {
                 sessionId = latest.id;
-                await this.deps.state.setCurrentSessionId(latest.id);
+                await this.state.setCurrentSessionId(latest.id);
             }
         }
 
@@ -90,22 +93,22 @@ export class ScopeService implements ScopeServicePort {
     /** Persists and returns updated project scope (clears session when project changes). */
     // nm-style: keep-public — 调和面唯一出口（spec §3.2 行表 port 成员）：写指针前先列会话、择新回落、清会话指针的顺序编排，内联进宿主组件会把持久化调和策略散出 service 层。
     async setMobileProject(projectId: string): Promise<Result<MobileScopeSnapshot, AppError>> {
-        await this.deps.state.setCurrentProjectId(projectId);
-        const sessions = await this.deps.sessions.listByProject(projectId);
+        await this.state.setCurrentProjectId(projectId);
+        const sessions = await this.sessions.listByProject(projectId);
         if (!sessions.ok) return Result.err(sessions.error);
         const sessionId = pickLatestSession(sessions.value)?.id;
         if (sessionId != null) {
-            await this.deps.state.setCurrentSessionId(sessionId);
+            await this.state.setCurrentSessionId(sessionId);
         } else {
-            await this.deps.state.resetCurrentSessionId();
+            await this.state.resetCurrentSessionId();
         }
         return Result.ok({projectId, sessionId});
     }
 
     /** Persists session pointer for the current project. */
     async setMobileSession(projectId: string, sessionId: string): Promise<MobileScopeSnapshot> {
-        await this.deps.state.setCurrentProjectId(projectId);
-        await this.deps.state.setCurrentSessionId(sessionId);
+        await this.state.setCurrentProjectId(projectId);
+        await this.state.setCurrentSessionId(sessionId);
         return {projectId, sessionId};
     }
 }

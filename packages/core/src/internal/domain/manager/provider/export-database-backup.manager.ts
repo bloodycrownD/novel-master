@@ -13,12 +13,13 @@ import {AppError} from "@/api/common/errors/app-error.js";
 import type {Result} from "@/api/common/errors/either.js";
 import type {Interrupt, Outcome} from "@/api/common/errors/outcome.js";
 import type {TdbcConnection} from "@/internal/infra/tdbc/ports/connection.port.js";
+import {CoreInternal} from "@/api/registry/core-internal.js";
 import {ProviderTableSnapshotIo} from "@/internal/domain/repo/provider/provider-table-snapshot.js";
 
 /** scrub 导出副本时 ATTACH 的别名（两端逐字一致）。 */
 const EXPORT_ATTACH_ALIAS = "export_db";
 
-/** 导出链路的平台注入点。 */
+/** 导出链路的平台注入点（两端平台能力，不在登记表——保留方法参数注入）。 */
 export type ExportDatabaseBackupDeps = {
     /** WAL checkpoint（`busy != 0` 即失败，不进拷贝）：desktop `DesktopDb.checkpoint` / mobile `MobileDb.checkpointMobileDatabase`。 */
     checkpointDatabase: (conn: TdbcConnection) => Promise<Result<void, AppError>>;
@@ -29,9 +30,12 @@ export type ExportDatabaseBackupDeps = {
 };
 
 /**
- * 数据库导出（checkpoint → 拷贝 → 清除服务商三表）。
+ * 数据库导出（checkpoint → 拷贝 → 清除服务商三表；原 DatabaseBackupExport
+ * 对象字面量补成类，登记内部行 databaseBackupExport）：依赖构造参数改取值属性
+ * （对象装配拍板②）——conn 改当代条目取值；平台注入 deps 与 checkpoint 是
+ * 每次调用的数据参数，保留。无内存状态，与原单例语义一致。
  */
-export const DatabaseBackupExport = {
+export class DatabaseBackupExport {
     /**
      * 将数据库导出到指定路径（checkpoint → 拷贝 → 清除服务商三表），无文件对话框。
      * 调用方负责 Agent 守卫、目标路径管理与 busy 互斥。
@@ -46,7 +50,8 @@ export const DatabaseBackupExport = {
      * {@link ExportDatabaseBackupDeps}（WAL checkpoint / 库路径解析 / 文件拷贝三个
      * 独立 IO 注入点），测试以注入 deps 走整链。
      */
-    async toPath(conn: TdbcConnection, destPath: string, deps: ExportDatabaseBackupDeps, checkpoint?: () => Interrupt | null): Promise<Outcome<void>> {
+    async toPath(destPath: string, deps: ExportDatabaseBackupDeps, checkpoint?: () => Interrupt | null): Promise<Outcome<void>> {
+        const conn = CoreInternal.get("conn");
         const checkpointed = await deps.checkpointDatabase(conn);
         if (!checkpointed.ok) {
             return { kind: "failed", error: checkpointed.error };
@@ -59,5 +64,5 @@ export const DatabaseBackupExport = {
         await deps.copyFile(dbPath, destPath);
         await ProviderTableSnapshotIo.scrubInDatabase(conn, destPath, EXPORT_ATTACH_ALIAS);
         return { kind: "completed", value: undefined };
-    },
-} as const;
+    }
+}

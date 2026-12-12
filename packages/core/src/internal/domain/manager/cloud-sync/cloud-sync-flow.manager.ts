@@ -21,6 +21,7 @@ import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { Concurrency } from "@/api/common/index.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { RequestAbort } from "@/internal/infra/llm-protocol/logic/request-abort.js";
 import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
@@ -40,13 +41,6 @@ export type CloudSyncStorageFactory = (config: CloudSyncStorageConfig) => Object
 /** status 文档解析函数（零件层纯规则经编排方注入，infra 引擎不向上引零件层——裁决 I）。 */
 export type CloudSyncStatusJsonParser = (raw: unknown) => Result<CloudSyncStatus, AppError>;
 
-/** 流程管理器依赖：配置管理器 + 存储驱动工厂（readRemoteRev 编排用）+ status 解析函数。 */
-export type CloudSyncFlowManagerDeps = {
-    config: CloudSyncConfigManager;
-    createStorage: CloudSyncStorageFactory;
-    parseStatusJson: CloudSyncStatusJsonParser;
-};
-
 /**
  * 云同步流程管理器：syncBusy 全局互斥、`ABORT_KEY.cloudSync(id)` 登记、记账与换代时序的唯一实现。
  */
@@ -56,7 +50,12 @@ export class CloudSyncFlowManager {
     /** 任务取消登记（裁决②：登记表收核心内部；键空间 `ABORT_KEY.cloudSync` 不变，红线 R6）。 */
     private readonly abortRegistry = new AbortRegistry();
 
-    constructor(private readonly deps: CloudSyncFlowManagerDeps) {}
+    /** 依赖构造参数改取值属性（对象装配拍板②）：config manager 现造（无状态，依赖在类内行间取）、平台存储工厂经 cloudSyncStorage 条目取、status 解析函数取零件层纯规则本体。 */
+    private get config() { return new CloudSyncConfigManager(); }
+
+    private get createStorage(): CloudSyncStorageFactory { return CoreInternal.get("cloudSyncStorage").createStorage; }
+
+    private get parseStatusJson(): CloudSyncStatusJsonParser { return CloudSyncStatusParser.parse; }
 
     /** 取消在途同步任务：中止 `ABORT_KEY.cloudSync(id)` 登记的作用域（键不存在静默 no-op）。 */
     cancelSync(id: string): void {
@@ -65,24 +64,24 @@ export class CloudSyncFlowManager {
 
     /** 组装协调器引擎依赖：平台 IO 端口之上补齐 status 解析函数（实例现造现用，进程内单例语义不变）。 */
     private buildCoordinator(deps: CloudSyncCoordinatorDeps): CloudSyncCoordinator {
-        return new CloudSyncCoordinator({ ...deps, parseStatusJson: this.deps.parseStatusJson });
+        return new CloudSyncCoordinator({ ...deps, parseStatusJson: this.parseStatusJson });
     }
 
     /**
      * 本机同步记账（patchLocalStatus 的唯一出口）：优先走 syncNow deps 的活引用
      * 通道——调用方每次现组装（当代服务槽），换代重建后记账拿到的是当代
-     * config manager；缺省回落构造期绑定的 config manager（装配期实例，换代后
-     * 会拿旧代连接记账——头注释「每次现取」契约的落地通道，两端装配应传活引用）。
+     * config manager；缺省回落本类现造的 config manager（无状态、依赖行间取，
+     * 取到的即当代连接——头注释「每次现取」契约的落地通道，两端装配应传活引用）。
      */
     private recordPatch(deps: CloudSyncCoordinatorDeps, patch: { lastSyncedRev?: number; lastPullAt?: string; lastPushAt?: string; lastPullResult?: string; lastPushResult?: string }): Promise<void> {
-        return deps.patchLocalStatus != null ? deps.patchLocalStatus(patch) : this.deps.config.patchLocalStatus(patch);
+        return deps.patchLocalStatus != null ? deps.patchLocalStatus(patch) : this.config.patchLocalStatus(patch);
     }
 
     /** 从云端拉取快照并导入（互斥 → 登记 → 协调器 pull → 换代时序 → 记账）。 */
     async pull(deps: CloudSyncCoordinatorDeps, options: PullOptions): Promise<Result<PullResult & { alreadyUpToDate?: boolean }, AppError>> {
-        const local = await this.deps.config.getConfig();
+        const local = await this.config.getConfig();
         if (!local.ok) return Result.err(local.error);
-        if (!(await this.deps.config.isConfigured())) return Result.err(new AppError("CLOUD_SYNC_NOT_CONFIGURED"));
+        if (!(await this.config.isConfigured())) return Result.err(new AppError("CLOUD_SYNC_NOT_CONFIGURED"));
 
         if (this.syncBusy.isBusy()) return Result.err(new AppError("AGENT_BUSY", { descriptor: { key: "error.cloud_sync.sync_busy" } }));
         this.syncBusy.acquire();
@@ -149,9 +148,9 @@ export class CloudSyncFlowManager {
 
     /** 推送本机快照到云端（互斥 → 登记 → 协调器 push → 记账；不触发换代重建）。 */
     async push(deps: CloudSyncCoordinatorDeps, options: PushOptions): Promise<Result<{ rev: number }, AppError>> {
-        const local = await this.deps.config.getConfig();
+        const local = await this.config.getConfig();
         if (!local.ok) return Result.err(local.error);
-        if (!(await this.deps.config.isConfigured())) return Result.err(new AppError("CLOUD_SYNC_NOT_CONFIGURED"));
+        if (!(await this.config.isConfigured())) return Result.err(new AppError("CLOUD_SYNC_NOT_CONFIGURED"));
 
         if (this.syncBusy.isBusy()) return Result.err(new AppError("AGENT_BUSY", { descriptor: { key: "error.cloud_sync.sync_busy" } }));
         this.syncBusy.acquire();
@@ -190,11 +189,11 @@ export class CloudSyncFlowManager {
 
     /** 读取远端 rev（desktop getLocalStatus 内联段与 mobile readRemoteRev 小镜像并入）：head 不存在按 0 收；解析失败沿 `Result.err`（两端壳自行降级 undefined/0）。 */
     async readRemoteRev(): Promise<Result<number, AppError>> {
-        const cfg = await this.deps.config.getConfig();
+        const cfg = await this.config.getConfig();
         if (!cfg.ok) return Result.err(cfg.error);
-        const built = await this.deps.config.buildStorageConfig();
+        const built = await this.config.buildStorageConfig();
         if (!built.ok) return Result.err(built.error);
-        const storage = this.deps.createStorage(built.value);
+        const storage = this.createStorage(built.value);
         const key = CloudSyncPaths.statusKey(cfg.value.pathPrefix || "novel-master/sync/");
         const head = await storage.head(key);
         if (!head.exists) return Result.ok(0);

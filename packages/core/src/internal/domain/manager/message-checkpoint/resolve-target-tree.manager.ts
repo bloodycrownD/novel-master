@@ -9,6 +9,8 @@
  */
 
 import { SessionFiles } from "./list-session-files.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
+import { SqliteMessageCheckpointRepository } from "../../repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import type { MessageCheckpointRepository } from "../../repo/message-checkpoint/port/message-checkpoint.port.js";
 
 /**
@@ -18,17 +20,24 @@ type RollbackTargetTreeResolution = {
     readonly tree: Map<string, number>;
 };
 
-export const RollbackTargetTree = {
+/** 回滚 target 树解析（原 RollbackTargetTree 对象字面量补成类，登记内部行 rollbackTargetTree——对象装配拍板②）。 */
+export class RollbackTargetTree {
+    /** plan 段只读读口：checkpoint 仓储按根连接现造（对象装配拍板②，原 resolve 形参收成取值属性）。 */
+    private get checkpoints(): MessageCheckpointRepository {
+        return new SqliteMessageCheckpointRepository(CoreInternal.get("conn"));
+    }
+
     /**
    * Loads the target file tree for rollback.
    *
    * @remarks When the anchor has no checkpoint, uses the nearest prior checkpoint;
    *          when none exist, returns an empty tree (session baseline).
    */
-    async resolve(checkpoints: MessageCheckpointRepository, projectId: string, sessionId: string, anchorMessageId: string, anchorSeq: number): Promise<RollbackTargetTreeResolution> {
+    async resolve(projectId: string, sessionId: string, anchorMessageId: string, anchorSeq: number): Promise<RollbackTargetTreeResolution> {
+        const checkpoints = this.checkpoints;
         const direct = await checkpoints.loadRecordTree(sessionId, anchorMessageId);
         if (direct != null) {
-            return { tree: RollbackTargetTree.absoluteTree(projectId, sessionId, direct) };
+            return { tree: this.absoluteTree(projectId, sessionId, direct) };
         }
 
         const priorMessageId = await checkpoints.findCheckpointMessageIdAtOrBefore(sessionId, anchorSeq);
@@ -37,8 +46,8 @@ export const RollbackTargetTree = {
         }
 
         const prior = await checkpoints.loadRecordTree(sessionId, priorMessageId);
-        return { tree: prior == null ? new Map() : RollbackTargetTree.absoluteTree(projectId, sessionId, prior) };
-    },
+        return { tree: prior == null ? new Map() : this.absoluteTree(projectId, sessionId, prior) };
+    }
 
     /** 记录树（相对路径）→ 目标树（锚点会话 workplace 内绝对路径）。 */
     absoluteTree(projectId: string, sessionId: string, recordTree: ReadonlyMap<string, number>): Map<string, number> {
@@ -47,5 +56,5 @@ export const RollbackTargetTree = {
             tree.set(SessionFiles.workplacePath(projectId, sessionId, relativePath), version);
         }
         return tree;
-    },
-} as const;
+    }
+}

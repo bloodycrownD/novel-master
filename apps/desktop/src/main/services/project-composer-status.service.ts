@@ -3,7 +3,7 @@
  * D7：user ops 拆除后收窄为仅 annotate store 投影；main 与 renderer 的
  * annotate store 各自独立，renderer 收到推送后再 ∪ 自己进程的 annotate chips。
  */
-import { annotateDraftService } from "@novel-master/core/service/chat";
+import { CoreServices } from "@novel-master/core/registry";
 import { type MessageAttachment } from "@novel-master/core/model/chat";
 
 export const ProjectComposerStatusService = {
@@ -16,6 +16,6 @@ export const ProjectComposerStatusService = {
    * 让调用方取 core store（本轮不动调用点命名，保持「投影口径单一入口」的可读性）。
    */
     async forSession(sessionId: string): Promise<MessageAttachment[]> {
-        return annotateDraftService.chips(sessionId);
+        return CoreServices.get("annotateDraft").chips(sessionId);
     },
 } as const;

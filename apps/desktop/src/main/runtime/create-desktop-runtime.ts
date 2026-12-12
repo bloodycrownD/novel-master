@@ -7,8 +7,6 @@
 import { SimpleEventBus } from "@novel-master/core/common";
 import { SkspRegistry } from "@novel-master/core/driver/sksp";
 import { CoreServices, createEnvSecretStore, resolvePlatformDriverName } from "@novel-master/core/registry";
-import { ChatParts } from "@novel-master/core/service/chat";
-import { CloudSyncServiceFactory } from "@novel-master/core/service/cloud-sync";
 import { type McpRequestFn } from "@novel-master/core/service/mcp";
 import { DesktopDb, DesktopDbPath, type DesktopNovelMasterRuntime } from "./desktop-runtime-singleton.js";
 import { DesktopCloudSyncIo, type DesktopCloudSyncSeams } from "../services/cloud-sync.service.js";
@@ -57,7 +55,7 @@ export const DesktopRuntimeFactory = {
         // 解析让步（ic-08B 方案 B）：与 mobile 的 messageParseYield 同款机制——大会话
         // 下搜索/列表的全量行解压 + JSON.parse 按片让步，main 事件循环不再被单次
         // 同步 map 冻结（ic-08）。desktop 侧无 mobile 的 16ms 量子让步模块，用
-        // setTimeout(0) 宏任务让步等价达成「片间交还事件循环」，chatBundle 行体内接
+        // setTimeout(0) 宏任务让步等价达成「片间交还事件循环」，messages 行体内接
         // 给消息仓储。agentTurnExtras 的两个值是 secretStore / agentStreamRegistry
         // 行实例，行构造依赖 skspDb / skspEnv 条目已在——同一 install 实参里 get
         // 取不到（条目尚未就位），所以在 install 之后经 register 补登已造好的实例。
@@ -72,7 +70,11 @@ export const DesktopRuntimeFactory = {
         const mcpSeams = CoreServices.get("mcp");
         await mcpSeams.configService.prime();
 
-        const { projects, sessions, messages, usageStats } = CoreServices.get("chatBundle");
+        // chatBundle 行已删除（方案名字表）：projects / sessions / messages / usageStats 一行一个真行，短名取值。
+        const projects = CoreServices.get("projects");
+        const sessions = CoreServices.get("sessions");
+        const messages = CoreServices.get("messages");
+        const usageStats = CoreServices.get("usageStats");
         const messageTranscriptEffects = CoreServices.get("messageTranscriptEffects");
         const userVfsTurn = CoreServices.get("userVfsTurn");
         // §一表 31：统一 tool turn 旗标快照经服务成员写入（旗标单例只经该服务触达；
@@ -80,12 +82,14 @@ export const DesktopRuntimeFactory = {
         const flagRefreshed = await userVfsTurn.refreshUnifiedToolTurnFlag();
         if (!flagRefreshed.ok) return Result.err(flagRefreshed.error);
 
-        // 云同步装配缝（R12）：核心服务（探针/存储工厂经平台 IO 端口注入）+ syncNow
-        // 用的 SK 闭包组装口，存 runtime 契约字段 cloudSyncSeams。KKV / 密钥库经登记
-        // 行取（与核心行内同一代实例；§4.1 裸 KKV：runtime 契约不再持有 kkv 字段）。
+        // 云同步装配缝（R12）：核心服务经核心行 cloudSync 取（CloudSyncServiceFactory 随
+        // 工厂退役，KKV / 密钥库在服务类内经取值属性取行）；平台存储的工厂与探针两口经
+        // cloudSyncStorage 条目交给该行（条目在 install 之后 register）。pull/push 用的
+        // SK 闭包组装口存 runtime 契约字段 cloudSyncSeams。
         const cloudSyncIo = DesktopCloudSyncIo.createDesktopCloudSyncStorageIo({ secretStore });
+        CoreServices.register("cloudSyncStorage", { createStorage: cloudSyncIo.createStorage, probeStorage: cloudSyncIo.probeStorage });
         const cloudSyncSeams: DesktopCloudSyncSeams = {
-            service: CloudSyncServiceFactory.create({ kkv: CoreServices.get("kkv"), secretStore, createStorage: cloudSyncIo.createStorage, probeStorage: cloudSyncIo.probeStorage }),
+            service: CoreServices.get("cloudSync"),
             createStorage: cloudSyncIo.createStorageWithLocalSecret,
         };
 
@@ -93,9 +97,8 @@ export const DesktopRuntimeFactory = {
         // 的单 vfs() 形态）。vfs 是登记函数行，行缓存「造的函数」、每次调用现造（原装配点
         // 箭头函数每次现造的语义不变），契约函数形态 () => CoreServices.get('vfs') 保持。
         const sessionVfs = CoreServices.get("vfs");
-        // R9 链接路由管理器装配期挂载（模块级单例的依赖只能装配期注入——同
-        // PromptService.mountOrchestration 惯例）：探测通道绑定本进程会话树。
-        ChatParts.mountLinkRouting({ sessionVfs });
+        // R9 链接路由不再装配期挂载（方案决定②）：探测通道由 ChatLinkRouter 在管理器
+        // 内部经取值属性自取 vfs 行；chatParts 是常驻行，行为与原模块级单例一致。
         // R6/R7 prompt 编排与 R15 token 会话读口的模块级单例挂载：promptOrchestration
         // 行体执行挂载并返回 {mounted:true}，行缓存保证一代只挂一次（桌面取、手机不取；
         // 这一行不填契约也没有行体消费它，漏取要到运行期才在提示词预览与 token 计量处
@@ -114,7 +117,11 @@ export const DesktopRuntimeFactory = {
             sessions,
             messages,
             usageStats,
+            annotateDraft: CoreServices.get("annotateDraft"),
+            chatParts: CoreServices.get("chatParts"),
+            chatAttachmentScan: CoreServices.get("chatAttachmentScan"),
             promptUsage: CoreServices.get("promptUsage"),
+            prompt: CoreServices.get("prompt"),
             messageTranscriptEffects,
             sessionFs: CoreServices.get("sessionFs"),
             messageCheckpoint: CoreServices.get("messageCheckpoint"),
@@ -122,7 +129,11 @@ export const DesktopRuntimeFactory = {
             vfsIo: CoreServices.get("vfsIo"),
             fileHistory: () => CoreServices.get("fileHistory"),
             workplace: CoreServices.get("workplaceAt"),
+            vfsParts: CoreServices.get("vfsParts"),
+            workplaceOps: CoreServices.get("workplaceOps"),
             agentTurn: CoreServices.get("agentTurn"),
+            agentRules: CoreServices.get("agentRules"),
+            agentActivity: CoreServices.get("agentActivity"),
             skills: () => CoreServices.get("skills"),
             providers: CoreServices.get("providers"),
             providerModels: CoreServices.get("providerModels"),
@@ -133,7 +144,9 @@ export const DesktopRuntimeFactory = {
             // 云同步壳、手动压缩 handler 的服务触点。
             cloudSyncSeams,
             compactionRun: CoreServices.get("compactionRun"),
+            maintenance: CoreServices.get("maintenance"),
             searchConfig: CoreServices.get("searchConfig"),
+            searchParts: CoreServices.get("searchParts"),
             mcpConfig: mcpSeams.configService,
             mcpOAuth: mcpSeams.oauth,
         });

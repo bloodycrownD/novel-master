@@ -7,31 +7,10 @@
  */
 import type {AgentDefinition} from '@novel-master/core/model/agent';
 import type {AgentRegistryService} from '@novel-master/core/service/agent';
-import type {PersistentState} from '@novel-master/core/service/persistent-state';
 import type {AppError, Result} from '@novel-master/core/common';
-import type {ProviderListItem, ProviderModelService, ProviderService} from '@novel-master/core/service/provider';
+import type {ProviderListItem} from '@novel-master/core/service/provider';
 import type {SavedModel} from '@novel-master/core/model/provider';
-import type {SessionService} from '@novel-master/core/service/chat';
 import type {AgentMode} from '@/lib/model/agents/agent-editor-form';
-import type {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
-
-/** 工厂依赖：成员名 = 登记表条目名（spec service-composition §2.2 / §3.2 agents 行），YAML 导入导出经共享 manager 注入。 */
-export interface AgentsServiceDeps {
-    /** agentsRepo 仓储行：core AgentRegistryService 直通（§一表 6，行体 pick runtime 条目）。 */
-    readonly agentsRepo: AgentRegistryService;
-    readonly state: PersistentState;
-    readonly sessions: SessionService;
-    readonly coreProviders: ProviderService;
-    readonly providerModels: ProviderModelService;
-    readonly yamlDocumentManager: YamlDocumentManager;
-    /**
-   * 当前智能体 id 解析口（core `AgentRunShared.resolveCurrentId`：state 指针优先、
-   * 回落 registry 首位——R16 外的另一条流）。核心单例不进 impl import 面（G-C/A3：
-   * service impl 禁 core/service 值引），由登记行装配注入（spec §3.2 通道定义：
-   * deps 注入合法）。
-   */
-    readonly resolveCurrentId: (projectId?: string) => Promise<Result<string | undefined, AppError>>;
-}
 
 // 窄句柄类型只在本文件与 impl 体内标注引用（消费方一律经 AgentsService / ServiceSet 取形状），不进页面 import 面。
 export interface AgentRegistryHandle {

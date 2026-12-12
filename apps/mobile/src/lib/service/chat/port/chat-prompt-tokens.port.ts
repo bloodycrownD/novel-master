@@ -6,26 +6,7 @@
  * + PreciseUpgrade 两类）。实现住 `../impl/chat-prompt-tokens.service.ts`。
  */
 import type {Result, AppError} from '@novel-master/core/common';
-import type {AgentRegistryService, AgentTurnService} from '@novel-master/core/service/agent';
-import type {SessionRuntimeService} from '@novel-master/core/service/chat';
-import type {ProviderModelService} from '@novel-master/core/service/provider';
-import type {PromptUsageService} from '@novel-master/core/service/tokenizer';
 import type {SessionPromptScope} from './session-prompt-input.port';
-
-/** ChatPromptTokensService / PreciseUpgrade 的声明式依赖：成员名 = 登记表条目名（§3.2 #5：promptUsageRepo + runRepo 双行，调度壳自持的 runtime 注入保留）。 */
-export interface ChatPromptTokensDeps {
-    /** token 读口仓储行（R15 合并单源：estimateSession / estimateSessionFallback / cancelSessionCounts）。 */
-    readonly promptUsageRepo: PromptUsageService;
-    /** core run 服务仓储行（R14 isRunActive：`ABORT_KEY.agent(sessionId)` 键空间在途判据）。 */
-    readonly runRepo: AgentTurnService;
-    /** primeModelHint 薄委托经 StreamTokenEstimator 的 agent pin 模型回退用（三件 runtime 注入，spec §3.2 通道定义）。 */
-    readonly sessions: SessionRuntimeService;
-    readonly providerModels: ProviderModelService;
-    readonly agentRegistry: AgentRegistryService;
-}
-
-/** promptUpgrade 行的依赖声明：与 chatPromptTokens 行同名单（§3.2 行体「同 pick」）。 */
-export type PromptUpgradeDeps = ChatPromptTokensDeps;
 
 /** 弃权判据：真值即本轮刷新让路。 */
 export type BailCheck = () => boolean;
@@ -80,7 +61,7 @@ export type TokenLabelOptions = {
 
 /**
  * 会话首帧/两阶段的 token 占用标签读口（load 家族：单发 / resilient / fallback）。
- * loadWithFlag / loadFallback / format 是 impl 的模块级装配（deps 参数化，无
+ * loadWithFlag / loadFallback / format 是 impl 的模块级装配（promptUsageRepo 参数化，无
  * hook / 测试的外部消费），不在端口窄口上——窄口成员 = hook 与测试实际调用过的
  * 方法并集。
  */

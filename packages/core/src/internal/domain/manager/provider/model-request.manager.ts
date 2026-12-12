@@ -4,20 +4,17 @@
  * @module domain/manager/provider/model-request.manager
  */
 
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { ErrorGuards } from "@/api/common/errors/guards.js";
-import { SavedModelUuid } from "@/internal/domain/manager/provider/assert-saved-model-uuid.manager.js";
 import { ThinkingLevelPresets } from "@/internal/domain/model/provider/thinking-level-presets.js";
-import { ProviderApiKey } from "@/internal/domain/manager/provider/resolve-provider-api-key.manager.js";
-import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
+import { SqliteProviderRepository } from "@/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
 import type { ProviderRepository } from "@/internal/domain/repo/provider/port/provider.port.js";
 import { Registry } from "@/internal/domain/repo/llm/registry.js";
 import type { LlmChatResult, LlmProtocolKind, LlmStreamEvent } from "@/internal/domain/model/llm/llm-protocol-types.js";
 import type { LlmProtocolAdapter } from "@/internal/domain/repo/llm/port/adapter.port.js";
-import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
 import type { ModelRetryPolicy } from "@/internal/domain/model/provider/model-retry-policy.js";
-import type { DefaultModelRetryPolicyService } from "./model-retry-policy.manager.js";
 import { RequestAbort } from "@/internal/infra/llm-protocol/logic/request-abort.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
@@ -44,20 +41,9 @@ export interface ModelRequestOptions {
     readonly thinking?: ModelThinkingParams;
     /** 取消作用域（必填）：传输层断流与重试退避都由它驱动。 */
     readonly scope: AbortScope;
-}
-
-interface DefaultModelRequestServiceDeps {
-    readonly providers: ProviderRepository;
-    readonly savedModels: SavedModelRepository;
-    readonly secretStore: SecretStore;
-    /**
-   * Optional persisted retry policy (KKV-backed via {@link DefaultModelRetryPolicyService}).
-   *
-   * WHY: provider services wire storage concerns; request service only consumes a port.
-   */
-    readonly retryPolicies?: Pick<DefaultModelRetryPolicyService, "getPolicy">;
-    /** Optional explicit retry policy override (tests / callers without storage). */
+    /** 显式重试策略覆盖（tests / callers without storage；缺省读 retryPolicy 行，再缺省内置默认）。 */
     readonly retryPolicy?: ModelRetryPolicy;
+    /** 协议适配器读口覆盖（tests；缺省 Registry.getProtocolAdapter）。 */
     readonly resolveAdapter?: (kind: LlmProtocolKind) => LlmProtocolAdapter;
 }
 
@@ -149,12 +135,18 @@ async function delayWithSignal(ms: number, signal?: AbortSignal): Promise<void> 
     });
 }
 
-/** Sends chat requests via protocol adapters. */
+/**
+ * Sends chat requests via protocol adapters（登记表 `modelRequests` 行体）：依赖构造
+ * 参数改取值属性（对象装配拍板②）——仓储按当代连接现造（无状态 SQL 包装，与原
+ * providerBundle 行的每代装配一致），secretStore / retryPolicy 行在用的时候才取。
+ */
 export class DefaultModelRequestService {
-    constructor(private readonly deps: DefaultModelRequestServiceDeps) {}
+    private get conn() { return CoreInternal.get("conn"); }
+    private get providers(): ProviderRepository { return new SqliteProviderRepository(this.conn); }
+    private get retryPolicies() { return CoreInternal.get("retryPolicy"); }
 
     async request(savedModelId: string, userContent: string, options?: ModelRequestOptions): Promise<Result<LlmChatResult, AppError>> {
-        const asserted = await SavedModelUuid.assert(savedModelId, this.deps.savedModels);
+        const asserted = await CoreInternal.get("savedModelUuid").assert(savedModelId);
         if (!asserted.ok) {
             return Result.err(new AppError("PROVIDER_MODEL_NOT_SAVED", { detail: `Model not saved: ${savedModelId}. Fetch and save the model first.`, modelId: savedModelId }));
         }
@@ -166,12 +158,12 @@ export class DefaultModelRequestService {
             return Result.err(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: savedModelId, model_label: saved.modelName }));
         }
         const { providerId, vendorModelId } = saved;
-        const provider = await this.deps.providers.findById(providerId);
+        const provider = await this.providers.findById(providerId);
         if (!provider.ok || provider.value == null) {
             return Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Provider not found: ${providerId}`, providerId }));
         }
         const row = provider.value;
-        const apiKeyResult = await ProviderApiKey.resolve(row, this.deps.secretStore);
+        const apiKeyResult = await CoreInternal.get("providerApiKey").resolve(row);
         if (!apiKeyResult.ok) {
             return Result.err(new AppError("PROVIDER_API_KEY_NOT_SET", { detail: apiKeyResult.error.message, providerId: row.id }));
         }
@@ -192,13 +184,13 @@ export class DefaultModelRequestService {
             }
         }
 
-        const resolveAdapter = this.deps.resolveAdapter ?? Registry.getProtocolAdapter;
+        const resolveAdapter = options?.resolveAdapter ?? Registry.getProtocolAdapter;
         const adapter = resolveAdapter(row.protocol);
         // 无 options 的调用方显式表达「不可取消」：建一个无定时器、无父的 scope。
         const scope = options?.scope ?? AbortScopeFactory.create();
-        let policy = this.deps.retryPolicy ?? DEFAULT_RETRY_POLICY;
-        if (this.deps.retryPolicies != null) {
-            const fetched = await this.deps.retryPolicies.getPolicy();
+        let policy = options?.retryPolicy ?? DEFAULT_RETRY_POLICY;
+        if (options?.retryPolicy == null) {
+            const fetched = await this.retryPolicies.getPolicy();
             if (!fetched.ok) return Result.err(fetched.error);
             if (fetched.value != null) {
                 policy = fetched.value;

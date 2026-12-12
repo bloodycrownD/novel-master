@@ -1,24 +1,25 @@
 /**
  * Token-ratio compaction condition (v3; uses persisted context window).
  *
- * 读数来源经注入（与其 resolveContextWindow 同款）——压缩触发器不反向依赖
- * service；安全系数只认读数的 `estimated` 标记，不做 counterKind 字符串比对。
+ * 读数来源经行间取（providerModels / promptTokenUsage / tokenizerFamilyRegistry，
+ * 对象装配拍板②：原装配点注入的两个 resolve 回调改成类内取值属性）——压缩触发器
+ * 不反向依赖 service（读口接线住本触发器，经登记表行间取）；安全系数只认读数的
+ * `estimated` 标记，不做 counterKind 字符串比对。
  *
  * @module domain/manager/compaction-conditions/token-ratio.trigger
  */
 
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { ResolvedPromptTokens } from "@/internal/domain/model/tokenizer/resolved-prompt-tokens.js";
+import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { CompactionEvaluationContext, CompactionConditionTrigger } from "../../model/compaction-conditions/compaction-condition-trigger.js";
 
 export interface TokenRatioTriggerOptions {
     readonly tokenRatio: number;
-    readonly resolveContextWindow: (evaluation: CompactionEvaluationContext) => Promise<Result<number | null, AppError>>;
-    /** 用量读口注入（bootstrap 接线到 PromptTokenUsage.resolve；override 解析与 params 组装在闭包内完成）。 */
-    readonly resolvePromptUsage: (evaluation: CompactionEvaluationContext) => Promise<Outcome<ResolvedPromptTokens>>;
     /**
    * 当计数走估算档（estimated:true）时，effective 阈值再乘这个系数（< 1）。
    * 估算读数容易低估真实 token 数，所以把阈值压低、让压缩更早触发，
@@ -38,23 +39,46 @@ interface TokenRatioTriggerSession {
     list(): Promise<readonly ChatMessageData[]>;
 }
 
+/** provider 读口窄切片（行 providerModels 的成员投影；manager 不引 api/service 的端口类型，RunCompactionMessages 同款）。 */
+interface ProviderModelCompactionReads {
+    getContextWindow(savedModelId: string): Promise<Result<number | null, AppError>>;
+    getTokenCounterMode(savedModelId: string): Promise<Result<TokenizerOverride, AppError>>;
+}
+
 /** Fires when full prompt tokens exceed `floor(contextWindow * tokenRatio)`. */
 export class TokenRatioConditionTrigger implements CompactionConditionTrigger {
+    /** 依赖构造参数改取值属性（对象装配拍板②）：provider 读口经 providerModels 行间取（窄切片投影）。 */
+    private get providerModels(): ProviderModelCompactionReads { return CoreInternal.get("providerModels"); }
+
+    /** 上下文窗口读口：原装配点注入回调的接线逐字同源（providerModels 行的 getContextWindow）。 */
+    private resolveContextWindow(evaluation: CompactionEvaluationContext): Promise<Result<number | null, AppError>> {
+        return this.providerModels.getContextWindow(evaluation.modelContext.savedModelId);
+    }
+
+    /**
+   * 用量读口：override 解析与 PromptTokenUsage.resolve 参数组装（原装配点注入
+   * 回调的接线逐字同源）。压缩评估路径必传 tools：本地估算含 tools 段后与 API
+   * 口径可比；sessionKkv 交给读口做跨重启的 API 值恢复。preferEstimate：
+   * 无统计可用时读口直接估算折算——压缩判定**绝不**为本地计数阻塞 run。
+   */
+    private async resolvePromptUsage(evaluation: CompactionEvaluationContext): Promise<Outcome<ResolvedPromptTokens>> {
+        const override = await this.providerModels.getTokenCounterMode(evaluation.modelContext.savedModelId);
+        if (!override.ok) return { kind: "failed", error: override.error } as const;
+        return CoreInternal.get("promptTokenUsage").resolve(evaluation.sessionId, { layout: evaluation.layout, ctx: evaluation.ctx, savedModelId: evaluation.modelContext.savedModelId, registry: CoreInternal.get("tokenizerFamilyRegistry"), tokenizerOverride: override.value, ...(evaluation.tools != null ? { tools: evaluation.tools } : {}) }, { sessionKkv: evaluation.sessionKkv, preferEstimate: true });
+    }
+
     constructor(private readonly options: TokenRatioTriggerOptions) {}
 
     async shouldTrigger(_session: TokenRatioTriggerSession, evaluation: CompactionEvaluationContext): Promise<Result<boolean, AppError>> {
-        const contextWindow = await this.options.resolveContextWindow(evaluation);
+        const contextWindow = await this.resolveContextWindow(evaluation);
         if (!contextWindow.ok) return Result.err(contextWindow.error);
         if (contextWindow.value == null) {
             return Result.ok(false);
         }
 
-        // 压缩评估路径必传 tools：本地估算含 tools 段后与 API 口径可比（闭包组装
-        // params 时带上）。sessionKkv 交给读口做跨重启的 API 值恢复。preferEstimate：
-        // 无统计可用时读口直接估算折算——压缩判定**绝不**为本地计数阻塞 run
-        // （glm 原生整串大上下文单次 ~5.8s，切模型/回滚后首个 step 会踩）；估算档
+        // 评估路径必传 tools 的约定与 preferEstimate 语义见 resolvePromptUsage；估算档
         // 自动乘保守系数，方向安全。
-        const tokenRead = await this.options.resolvePromptUsage(evaluation);
+        const tokenRead = await this.resolvePromptUsage(evaluation);
         if (tokenRead.kind !== "completed") {
             // 中途弃权沿返回值到达（错误通道迁移二期；本触发器不透传 shouldBail，
             // 恒不到）：不触发压缩，绝不为阈值判定阻塞 run。

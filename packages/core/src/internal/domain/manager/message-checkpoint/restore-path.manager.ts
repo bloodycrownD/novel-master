@@ -6,7 +6,7 @@
  * 回滚不增长。entry 行已被物理删除的路径按路径原位复活（rollback-restore-deleted-
  * entry，记录不再带 entryId）。
  *
- * 回滚族签名（restoreToRevision）的 deps+params 元组收成 {@link createRestorePathOps}
+ * 回滚族签名（restoreToRevision）的 deps+params 元组收成 {@link RestorePathOps}
  * 的 deps 绑死对象，调用点只传 params（§8.2 B8-9 B 组总纲 ③）；deps 类型真源在
  * manager 层（restore-path-model），唯一生产消费方 rollback-flow 在事务回调内按
  * tx 现建（§8.2 B10 同批适配）。head 回补段（backfillIfNeeded）已内联回 rollback-flow
@@ -22,8 +22,8 @@
 
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { createReviveDeletedEntryOps } from "./revive-deleted-entry.manager.js";
-import { DirectoryChain } from "./ensure-directory-chain.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
+import { ReviveDeletedEntryOps } from "./revive-deleted-entry.manager.js";
 import type { RestorePathDeps, RestorePathError, RestorePathOutcome, RestorePathParams } from "./restore-path-model.manager.js";
 
 function revisionMissing(logicalPath: string, version: number): AppError {
@@ -38,8 +38,18 @@ async function deleteIfLive(vfs: RestorePathDeps["vfs"], logicalPath: string): P
     return Result.ok("deleted");
 }
 
-/** deps 绑死后的 restore 单路径 ops（规格 §8.2 B8-9：元组收闭包、调用点只传 params）。 */
-export interface RestorePathOps {
+/**
+ * deps 绑死后的 restore 单路径操作对象（规格 §8.2 B8-9：元组收进构造参数、调用点只传 params；
+ * 事务作用域内现建一次可复用）。
+ */
+export class RestorePathOps {
+    constructor(private readonly deps: RestorePathDeps) {}
+
+    /** 父目录链重建（内部行 directoryChain，原 DirectoryChain 对象字面量补成类）。 */
+    private get directoryChain() {
+        return CoreInternal.get("directoryChain");
+    }
+
     /**
    * Restores one logical path to the content/status of a stored revision.
    *
@@ -49,76 +59,67 @@ export interface RestorePathOps {
    * - 绑定了 `deps.entryRepo` 时才启用 hash 短路；未绑则退化为全量 find + write
    * - entry 行已被物理删除时按路径原位复活（ReviveDeletedEntryOps.revive）
    */
-    restoreToRevision(params: RestorePathParams): Promise<Result<RestorePathOutcome, RestorePathError>>;
-}
+    async restoreToRevision(params: RestorePathParams): Promise<Result<RestorePathOutcome, RestorePathError>> {
+        const { vfs, revisionRepo, entryRepo, contentStore } = this.deps;
+        const { logicalPath, version, liveHeadByPath, prefetch } = params;
 
-// nm-style: keep-public — 回滚族 ops 工厂（元组收闭包、事务作用域内现建一次可复用），实现体不能内联进调用方。
-// nm-style: keep-bare — 规格 §8.2 B8-9 指名的回滚族 ops 工厂，与 createBackfillRunnerOps / createMessageForkOps 同款裸函数形态；唯一生产消费方 rollback-flow 事务内按 tx 现建。
-/** 构造 restore 单路径 ops：restore 底座元组闭包绑死，调用点只传 params。 */
-export function createRestorePathOps(deps: RestorePathDeps): RestorePathOps {
-    const { vfs, revisionRepo, entryRepo, contentStore } = deps;
-    return {
-        async restoreToRevision(params) {
-            const { logicalPath, version, liveHeadByPath, prefetch } = params;
+        // live head 已与 checkpoint 目标 version 对齐时，正文无需再 restore。
+        if (liveHeadByPath?.get(logicalPath) === version) {
+            return Result.ok("skipped_same_version");
+        }
 
-            // live head 已与 checkpoint 目标 version 对齐时，正文无需再 restore。
-            if (liveHeadByPath?.get(logicalPath) === version) {
-                return Result.ok("skipped_same_version");
+        // 轻量 meta：先判 deleted / 再比 content_hash，避免无谓解压。
+        // revision 按 (path, version) 寻址（统一路径 + 全局发号），entry 存在性
+        // 只在最终「write vs 复活」一步需要，不影响 meta 比对。
+        const meta = prefetch?.revisionMetaByKey != null ? prefetch.revisionMetaByKey.get(`${logicalPath}:${version}`) ?? null : await revisionRepo.findMetaByPathAndVersion(logicalPath, version);
+        if (meta == null) {
+            return Result.err(revisionMissing(logicalPath, version));
+        }
+        if (meta.status === "deleted") {
+            return deleteIfLive(vfs, logicalPath);
+        }
+        if (entryRepo != null && meta.contentHash != null && meta.contentHash.length > 0) {
+            let liveHash: string | null = prefetch?.liveHashByPath?.get(logicalPath) ?? null;
+            if (prefetch?.liveHashByPath == null) {
+                const hash = await entryRepo.findContentHash(logicalPath);
+                if (!hash.ok) return Result.err(hash.error);
+                liveHash = hash.value;
             }
+            if (liveHash != null && liveHash === meta.contentHash) {
+                return Result.ok("skipped_same_content_hash");
+            }
+        }
 
-            // 轻量 meta：先判 deleted / 再比 content_hash，避免无谓解压。
-            // revision 按 (path, version) 寻址（统一路径 + 全局发号），entry 存在性
-            // 只在最终「write vs 复活」一步需要，不影响 meta 比对。
-            const meta = prefetch?.revisionMetaByKey != null ? prefetch.revisionMetaByKey.get(`${logicalPath}:${version}`) ?? null : await revisionRepo.findMetaByPathAndVersion(logicalPath, version);
-            if (meta == null) {
-                return Result.err(revisionMissing(logicalPath, version));
-            }
-            if (meta.status === "deleted") {
-                return deleteIfLive(vfs, logicalPath);
-            }
-            if (entryRepo != null && meta.contentHash != null && meta.contentHash.length > 0) {
-                let liveHash: string | null = prefetch?.liveHashByPath?.get(logicalPath) ?? null;
-                if (prefetch?.liveHashByPath == null) {
-                    const hash = await entryRepo.findContentHash(logicalPath);
-                    if (!hash.ok) return Result.err(hash.error);
-                    liveHash = hash.value;
-                }
-                if (liveHash != null && liveHash === meta.contentHash) {
-                    return Result.ok("skipped_same_content_hash");
-                }
-            }
+        const rev = await revisionRepo.findByPathAndVersion(logicalPath, version);
+        if (!rev.ok) return Result.err(rev.error);
+        if (rev.value == null) {
+            return Result.err(revisionMissing(logicalPath, version));
+        }
 
-            const rev = await revisionRepo.findByPathAndVersion(logicalPath, version);
-            if (!rev.ok) return Result.err(rev.error);
-            if (rev.value == null) {
-                return Result.err(revisionMissing(logicalPath, version));
-            }
+        if (rev.value.status === "deleted") {
+            return deleteIfLive(vfs, logicalPath);
+        }
 
-            if (rev.value.status === "deleted") {
-                return deleteIfLive(vfs, logicalPath);
-            }
+        // find* 已按 ContentStore 解出明文；禁止再用 ?? "" 把未解 NULL 当空串。
+        if (rev.value.content == null) {
+            return Result.err(revisionMissing(logicalPath, version));
+        }
 
-            // find* 已按 ContentStore 解出明文；禁止再用 ?? "" 把未解 NULL 当空串。
-            if (rev.value.content == null) {
-                return Result.err(revisionMissing(logicalPath, version));
+        // entry 行已被物理删除 → 按路径原位复活（占用清除 + entry 行重建都在 revive 内）。
+        if (entryRepo != null) {
+            const entry = await entryRepo.findByPath(logicalPath);
+            if (!entry.ok) return Result.err(entry.error);
+            if (entry.value == null) {
+                return new ReviveDeletedEntryOps({ vfs, entryRepo, revisionRepo, contentStore }).revive({ logicalPath, version });
             }
+        }
 
-            // entry 行已被物理删除 → 按路径原位复活（占用清除 + entry 行重建都在 revive 内）。
-            if (entryRepo != null) {
-                const entry = await entryRepo.findByPath(logicalPath);
-                if (!entry.ok) return Result.err(entry.error);
-                if (entry.value == null) {
-                    return createReviveDeletedEntryOps({ vfs, entryRepo, revisionRepo, contentStore }).revive({ logicalPath, version });
-                }
-            }
-
-            const ensured = await DirectoryChain.ensure(vfs, logicalPath);
-            if (!ensured.ok) {
-                return Result.err(ensured.error);
-            }
-            const reset = await vfs.resetHeadToVersion(logicalPath, version);
-            if (!reset.ok) return Result.err(reset.error);
-            return Result.ok("restored");
-        },
-    };
+        const ensured = await this.directoryChain.ensure(vfs, logicalPath);
+        if (!ensured.ok) {
+            return Result.err(ensured.error);
+        }
+        const reset = await vfs.resetHeadToVersion(logicalPath, version);
+        if (!reset.ok) return Result.err(reset.error);
+        return Result.ok("restored");
+    }
 }

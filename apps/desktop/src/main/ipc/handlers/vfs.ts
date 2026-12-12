@@ -29,8 +29,7 @@ import type {
 } from "../../../../shared/ipc-types.js";
 import { AppError, AppErrorOps, Result } from "@novel-master/core/common";
 import { Path, assert } from "@novel-master/core/common";
-import { VfsParts, type BatchApplyReport, type BatchIngestRawEntry, type BatchIngestWriter } from "@novel-master/core/service/vfs";
-import { WorkplaceOpsService } from "@novel-master/core/service/workplace";
+import type { BatchApplyReport, BatchIngestRawEntry, BatchIngestWriter } from "@novel-master/core/service/vfs";
 import { VfsRoots } from "@novel-master/core/model/vfs";
 import { BrowserWindow, dialog } from "electron";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
@@ -44,9 +43,12 @@ import { WorkspaceMutatedForwarder } from "../forward-workspace-mutated.js";
 import { FormatIpcError } from "../format-ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
 import { LogFactory } from "@novel-master/core/common";
+import { CoreServices } from "@novel-master/core/registry";
 import { coreT } from "../../../../shared/logic/core-i18n.js";
 
 const log = LogFactory.create("desktop.ipc.vfs");
+/** VFS 带依赖零件（保存基线 / entry 操作，登记表常驻行 vfsParts：与今天模块级单例同代同实例）。 */
+const VfsParts = CoreServices.get("vfsParts");
 
 /** 根目录导出的备用名：项目已删除或域无 projectId 时使用（原 vfs-zip.service 内联携带）。 */
 const WORKSPACE_FALLBACK_ZIP_NAME = "workspace.zip";
@@ -357,7 +359,7 @@ export const Vfs = {
             // 工作区子树路径反推出 sessionWorkplace、与原会话分支绑根一致；规则行以
             // 绝对路径为键，renameRules 是纯前缀操作，绑根不影响改写范围。迁移失败
             // 沿 err 回传（改名本体已成功、不推翻），转码给渲染层。
-            const moved = await WorkplaceOpsService.migrateRulesForRename({
+            const moved = await CoreServices.get("workplaceOps").migrateRulesForRename({
                 workplace: rt.workplace(VfsRoots.remapRuleRootAfterRename(req.oldPath)),
                 vfs: rt.vfs(),
                 oldPath: req.oldPath,

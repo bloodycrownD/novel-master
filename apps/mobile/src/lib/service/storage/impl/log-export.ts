@@ -6,17 +6,20 @@
  * 从最旧的文件开始丢弃，并在头部写明丢了几个。
  */
 import {Encoding, Number} from '@novel-master/core/common';
-import type {LogExport as LogExportPort, LogExportDeps} from '../port/storage.port';
+import {Services} from '@/lib/service/registry';
+import type {LogExport as LogExportPort} from '../port/storage.port';
 
 /** 导出内容总字节上限；超出时从最旧的文件开始丢。 */
 const MAX_EXPORT_BYTES = 8 * 1024 * 1024;
 
 export class LogExport implements LogExportPort {
-    constructor(private readonly deps: LogExportDeps) {}
+    // 依赖构造参数改取值属性：文件/文档两仓储每代经登记表现取，不存字段。
+    private get fileIoRepo() { return Services.get('fileIoRepo'); }
+    private get documentIoRepo() { return Services.get('documentIoRepo'); }
 
     // nm-style: keep-public — 独立 IO 管线（读日志目录 + 8MB 截断 + 系统保存框），屏幕只负责按钮状态。
     async export(): Promise<'saved' | 'cancelled'> {
-        const fs = this.deps.fileIoRepo.blobFs();
+        const fs = this.fileIoRepo.blobFs();
         const dir = `${fs.dirs.DocumentDir}/logs`;
         const files: {name: string; text: string; bytes: number; mtimeMs: number}[] = [];
         for (const name of (await fs.ls(dir).catch(() => [])) ?? []) {
@@ -49,7 +52,7 @@ export class LogExport implements LogExportPort {
         const body = header + sections.join('');
         const now = new Date();
         const fileName = `nm-logs-${now.getFullYear()}${Number.pad2(now.getMonth() + 1)}${Number.pad2(now.getDate())}-${Number.pad2(now.getHours())}${Number.pad2(now.getMinutes())}${Number.pad2(now.getSeconds())}.txt`;
-        return this.deps.documentIoRepo.exportBytes({
+        return this.documentIoRepo.exportBytes({
             fileName,
             mimeType: 'text/plain',
             write: async tmpPath => {

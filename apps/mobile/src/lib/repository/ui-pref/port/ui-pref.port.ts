@@ -6,7 +6,6 @@
  * 读写口径：读失败（KKV 异常）与非法值一律回退默认值；`writeBoolPref` 写失败沿 Result 回传。
  */
 import type {AppError, Result} from '@novel-master/core/common';
-import type {KkvService} from '@novel-master/core/service/kkv';
 
 export interface UiPrefStore {
     get(key: string): Promise<Result<string | undefined, AppError>>;
@@ -26,8 +25,4 @@ export interface UiPrefStore {
      * 与旧异常通道同终端（bootstrap catch → 错误屏），不在仓储层吞成 0。
      */
     syncAppVersionForRichRender(currentVersion: string): Promise<Result<number, AppError>>;
-}
-
-export interface UiPrefPort {
-    create: (kkv: KkvService) => UiPrefStore;
 }

@@ -5,7 +5,7 @@
  *
  * @module services/agent-run
  */
-import { agentRulesService, mapResolveError, type AgentTurnScope } from "@novel-master/core/service/agent";
+import { mapResolveError, type AgentTurnScope } from "@novel-master/core/service/agent";
 import { type AgentDefinition, type AgentRunResult } from "@novel-master/core/model/agent";
 import type { AnnotateDraft, MessageAttachment } from "@novel-master/core/model/chat";
 
@@ -38,13 +38,13 @@ export const AgentRunService = {
    * 防止后来者把它当裸值 getter 用。
    */
     async resolveCurrentDefinitionOrThrow(runtime: DesktopNovelMasterRuntime): Promise<{ agentId: string; definition: AgentDefinition }> {
-        return mapResolveError(() => agentRulesService.resolveCurrentDefinition(runtime));
+        return mapResolveError(() => runtime.agentRules.resolveCurrentDefinition(runtime));
     },
 
     /** {@link resolveCurrentDefinitionOrThrow} 的模型侧同款：失败原样抛 `AppError`，其余不变。 */
     // nm-style: keep-local — agent-run-saved-model-session.test 与 agent-prelude-terminal / agent-run-early-exit 的 mock 装置直引断言模型解析抛错通道；内联会破坏测试锁名。
     async resolveSavedModelIdOrThrow(runtime: DesktopNovelMasterRuntime, definition: AgentDefinition, sessionId: string): Promise<{ savedModelId: string; workspaceModelId: string }> {
-        return mapResolveError(() => agentRulesService.resolveApplicationModelIdForRun(runtime, definition, sessionId));
+        return mapResolveError(() => runtime.agentRules.resolveApplicationModelIdForRun(runtime, definition, sessionId));
     },
 
     async run(runtime: DesktopNovelMasterRuntime, scope: AgentRunScope, userContent: string, options?: RunAgentTurnOptions): Promise<Result<AgentRunResult, AppError>> {

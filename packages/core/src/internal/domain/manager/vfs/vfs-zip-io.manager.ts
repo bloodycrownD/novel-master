@@ -6,8 +6,8 @@
 
 import { Concurrency } from "@/api/common/concurrency.js";
 import { Path } from "@/api/common/path.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
@@ -29,11 +29,10 @@ import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-ent
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
-import { createBackfillBaselineOps } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
+import { BackfillBaselineOps } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
-import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import { SessionPromptCaches } from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 import { VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK } from "@/internal/domain/component/vfs/vfs-import-chunk.js";
 import { ImportDirRuleEnsurer } from "@/internal/domain/manager/vfs/ensure-import-dir-rules.manager.js";
@@ -77,11 +76,6 @@ type VfsZipIoManagerOptions = {
    * 默认开启；仅对 session scope 生效。
    */
     readonly backfillBaseline?: boolean;
-    /**
-   * session scope 导入事务提交后清空提示词缓存三件套用。
-   * 缺省**不清空**——由工厂负责注入；测试可直接构造 Default 验证旧行为或做故障注入。
-   */
-    readonly sessionKkv?: SessionKkvService;
 };
 
 /** ZIP 导入内部选项。 */
@@ -94,12 +88,16 @@ type ZipIoImportOptions = {
 export class VfsZipIoManager {
     private readonly testHook?: VfsZipImportTestHook;
     private readonly backfillBaseline: boolean;
-    private readonly sessionKkv?: SessionKkvService;
 
-    constructor(private readonly conn: TdbcConnection, private readonly repo: VfsEntryRepository, options: VfsZipIoManagerOptions = {}) {
+    // 对象装配拍板②：依赖在类内部、用的时候才取——连接与会话 KKV 经 CoreInternal
+    // 取当代登记表条目/内部行，仓储按当代连接现造（不存和某一代绑定的实例）。
+    private get conn() { return CoreInternal.get("conn"); }
+    private get repo(): VfsEntryRepository { return new SqliteVfsEntryRepository(this.conn); }
+    private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
+
+    constructor(options: VfsZipIoManagerOptions = {}) {
         this.testHook = options.testHook;
         this.backfillBaseline = options.backfillBaseline ?? true;
-        this.sessionKkv = options.sessionKkv;
     }
 
     async export(options?: {readonly directoryPath?: string}): Promise<Result<Uint8Array, AppError>> {
@@ -118,7 +116,7 @@ export class VfsZipIoManager {
         const baseResult = VfsZipPath.resolveDirectoryPath(p.baseDirectory);
         if (!baseResult.ok) return Result.err(baseResult.error);
         const base = baseResult.value;
-        const dirCheck = await ImportTargetChecks.assertDirectoryPathNotFile(this.repo, base, (p) => new AppError("VFS_ZIP_INVALID_PATH", { detail: `ZIP target path is a file, not a directory: ${p}` }));
+        const dirCheck = await ImportTargetChecks.assertDirectoryPathNotFile(base, (p) => new AppError("VFS_ZIP_INVALID_PATH", { detail: `ZIP target path is a file, not a directory: ${p}` }));
         if (!dirCheck.ok) return Result.err(dirCheck.error);
         const zipFiles = new Map<string, string>();
         const directoryZipNames: string[] = [];
@@ -182,7 +180,7 @@ export class VfsZipIoManager {
         });
         if (!directoryPathResult.ok) return Result.err(directoryPathResult.error);
         const directoryPath = directoryPathResult.value;
-        const dirCheck = await ImportTargetChecks.assertDirectoryPathNotFile(this.repo, directoryPath, (p) => new AppError("VFS_ZIP_INVALID_PATH", { detail: `ZIP target path is a file, not a directory: ${p}` }));
+        const dirCheck = await ImportTargetChecks.assertDirectoryPathNotFile(directoryPath, (p) => new AppError("VFS_ZIP_INVALID_PATH", { detail: `ZIP target path is a file, not a directory: ${p}` }));
         if (!dirCheck.ok) return Result.err(dirCheck.error);
         // 会话上下文由 targetDir 前缀反推；规则补行按 targetDir 绝对路径直 upsert
         const session = VfsRoots.sessionContextOfPath(directoryPath);
@@ -325,7 +323,7 @@ export class VfsZipIoManager {
                 await this.conn.transaction(async (tx) => {
                     // ops 在段 C 这条事务内现构：backfill 用绑定 repo（全部 tx 构造）；
                     // sessionKkv 在 backfill 路径不被读取，构造即可、零行为差异。
-                    await createBackfillBaselineOps({
+                    await new BackfillBaselineOps({
                         entryRepo: new SqliteVfsEntryRepository(tx),
                         messageRepo: new SqliteMessageRepository(tx),
                         checkpointRepo: new SqliteMessageCheckpointRepository(tx),
@@ -346,7 +344,7 @@ export class VfsZipIoManager {
 
         // 事务成功提交后再对齐提示词缓存；helper 自吞错（best-effort），不影响导入结果。
         if (this.sessionKkv && session != null) {
-            await SessionPromptCaches.clear(session.sessionId, this.sessionKkv);
+            await SessionPromptCaches.clear(session.sessionId);
         }
         return Result.ok({written: fileEntries.length, skipped: 0});
     }

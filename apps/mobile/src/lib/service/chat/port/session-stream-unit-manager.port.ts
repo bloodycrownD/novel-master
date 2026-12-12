@@ -14,14 +14,11 @@
  */
 import type {ChatMessageData} from '@novel-master/core/model/chat';
 import type {ComposerDraftTokenRange, MessageAttachment, SendAnnotateDraft} from '@novel-master/core/model/chat';
-import {Result, type AppError, type SimpleEventBus} from '@novel-master/core/common';
-import type {AgentTurnService} from '@novel-master/core/service/agent';
-import type {MessageRuntimeService, ProjectService, SessionRuntimeService} from '@novel-master/core/service/chat';
+import {Result, type AppError} from '@novel-master/core/common';
 import type {SessionRunState, SessionRunStatus, StreamTokenSource} from '@novel-master/core/model/session-run-state';
 import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
 import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
 import type {StreamWireChunk} from '@/lib/logic/chat/stream-wire-queue';
-import type {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
 
 // ─────────────────────────── 单元投影契约（随迁自 session-stream-unit.ts） ───────────────────────────
 
@@ -315,33 +312,21 @@ export interface IdleMessageView extends IdleMessageViewEntry {
     readonly loadingMoreMessages: boolean;
 }
 
-/** manager 构造参数（声明式依赖：逐成员端口/核心包接口，无 runtime 载体；spec service-composition §5.2 裁决 3）。 */
+/**
+ * manager 构造参数（对象装配拍板②）：七个服务依赖（eventBus / runRepo / sessions /
+ * projects / messages / runAgentTurn / notifications）改类内取值属性（Services.get
+ * 行名或条目名；agentActivity 与 run 状态持久层经 CoreServices.get 核心行），构造参数
+ * 只留装配与测试注入的五个可选旋钮——真正的数据参数留着（拍板②），注入即启用对应
+ * 能力、缺省走类内缺省值（纯内存 / 启发式估算 / 16ms 量子 / 模块默认宽限与上限）。
+ */
 export interface SessionStreamUnitManagerParams {
-    /** run 生命周期与流式事件的订阅源（core 事件总线）。 */
-    readonly eventBus: SimpleEventBus;
-    /** core run 单元服务（R14：在途判定/受理门禁/中止/写通/水合/收尾/末值速率的通道；行体 = runRepo）。 */
-    readonly runRepo: AgentTurnService;
-    /** 会话读口（保活标签的会话名）。 */
-    readonly sessions: SessionRuntimeService;
-    /** 项目读口（保活标签的项目名）。 */
-    readonly projects: ProjectService;
-    /** 消息读口（Step 4 消息管线：单元消息面与 idle 路径回源）。 */
-    readonly messages: MessageRuntimeService;
     /**
-     * 发起一轮对话的入口（fire-and-forget；生产装配传 agent-run 行的 run，
-     * 测试注入 mock）。
-     */
-    readonly runAgentTurn: RunAgentTurnFn;
-    /**
-     * run 状态持久层服务（可注入；真装配由组装根传
-     * `createSessionRunStateService(conn)`）。注入后 manager 构造即异步
-     * kick 水合（starting/running 行 → interrupted 单元、settled 行 →
-     * settled 投影回填，完成后 markHydrated）；不注入时 manager 无持久化
+     * run 状态持久层服务（可注入；真装配由组装根传核心行 sessionRunState 的实例）。
+     * 注入后 manager 构造即异步 kick 水合（starting/running 行 → interrupted 单元、
+     * settled 行 → settled 投影回填，完成后 markHydrated）；不注入时 manager 无持久化
      * 行为（纯内存，Step 2-4 的既有语义）。
      */
     readonly runStateService?: SessionStreamRunStateStore;
-    /** 通知与保活模块（裁决 5：声明式依赖替代模块单例直引）。 */
-    readonly notifications: typeof AgentFinishedNotification;
     /**
      * 实时 token 估算器工厂（stream-metrics-native ②）：透传给每个单元的
      * `tokenEstimatorFactory`（正文/思考各建一条）。不注入 = 旧启发式行为

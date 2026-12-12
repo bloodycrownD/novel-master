@@ -7,6 +7,7 @@
  */
 import {Result} from '@novel-master/core/common';
 import {LogFactory} from '@novel-master/core/common';
+import {Services} from '@/lib/service/registry';
 import {AppImagePaths} from '@/lib/utils/icons/app-image-paths';
 import type {FileIoPort} from '@/lib/repository/file-io/port/file-io.port';
 import type {SessionPort} from '@/lib/repository/session/port/session.port';
@@ -17,21 +18,41 @@ const log = LogFactory.create('projects.startup-cleanup');
 /** 项目图标 emoji 键的历史前缀（KKV 模块 nm-mobile-ui，键名拼项目 id）；功能已删，仅扫尾持有。 */
 const PROJECT_ICON_EMOJI_KEY_PREFIX = 'projectIconEmoji.';
 
-export const StartupCleanupManager = {
-    async run(sessions: Pick<SessionPort, 'resumeCopies'>, appUi: UiPrefStore, fileIo: FileIoPort): Promise<void> {
+/**
+ * 启动收尾管理器（登记行 startupCleanupManager，行体 = new 本类；原模块级静态对象
+ * 随对象装配拍板②补成类）：sessions / appUi / fileIo 三个依赖改类内取值属性
+ * （登记行 sessionRepo / uiPref / fileIoRepo，调用时才查登记表），run() 只收无参调用。
+ */
+export class StartupCleanupManager {
+    /** 会话仓储（登记行 sessionRepo）：中断复制续做读口。 */
+    private get sessions(): Pick<SessionPort, 'resumeCopies'> {
+        return Services.get('sessionRepo');
+    }
+
+    /** UI 偏好仓储（登记行 uiPref）：项目图标 emoji 键扫尾。 */
+    private get appUi(): UiPrefStore {
+        return Services.get('uiPref');
+    }
+
+    /** 文件机制（登记行 fileIoRepo）：项目图标目录清空。 */
+    private get fileIo(): FileIoPort {
+        return Services.get('fileIoRepo');
+    }
+
+    async run(): Promise<void> {
         // 图标扫尾（功能已删的存量清理）：emoji 键写空（KKV 口没有 delete，写空串即未设置）
         // + 图标目录清空；目录不存在即无事可做。失败只告警，重复执行无副作用。
         try {
-            for (const key of await appUi.listKeys()) {
+            for (const key of await this.appUi.listKeys()) {
                 if (key.startsWith(PROJECT_ICON_EMOJI_KEY_PREFIX)) {
-                    await appUi.set(key, '');
+                    await this.appUi.set(key, '');
                 }
             }
         } catch (error) {
             log.warn('startup icon key sweep failed', {error});
         }
         try {
-            const fs = fileIo.blobFs();
+            const fs = this.fileIo.blobFs();
             const dir = AppImagePaths.projectIconDir(fs.dirs.DocumentDir);
             if (await fs.exists(dir)) {
                 for (const file of (await fs.ls(dir)) ?? []) {
@@ -42,9 +63,9 @@ export const StartupCleanupManager = {
             log.warn('startup icon file sweep failed', {error});
         }
 
-        const resumed = await sessions.resumeCopies().catch((error: unknown) => Result.err(error));
+        const resumed = await this.sessions.resumeCopies().catch((error: unknown) => Result.err(error));
         if (!resumed.ok) {
             log.warn('startup resume copies failed', {error: resumed.error});
         }
-    },
-} as const;
+    }
+}

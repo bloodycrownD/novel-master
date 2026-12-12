@@ -4,7 +4,7 @@
  * ## 三类操作
  *   1. **repair** —— vfs 的 `RevisionRefCount.repair`，重算 checkpoint 指针 + live head，
  *      把偏低的 `vfs_revision.ref_count` 上调（保守纠偏，只增不减）；
- *   2. **backfill** —— chat-message 的 `createBackfillBaselineOps(...).backfill`，给空窗消息
+ *   2. **backfill** —— chat-message 的 `new BackfillBaselineOps(...).backfill`，给空窗消息
  *      补一条 baseline checkpoint；
  *   3. **rename** —— provider migration 的双身份键重写（id → uuid 时同步搬运
  *      sksp 密钥 ref、kkv 建议 key、current provider 指针）。
@@ -54,7 +54,7 @@ interface IntegrityRepairReport {
  * ```ts
  * const registry = new IntegrityRepairRegistry();
  * registry.register(createRevisionRefCountRepairOperation({ ... }));
- * registry.register(createBackfillBaselineOps({ ... }).createOperation());
+ * registry.register(new BackfillBaselineOps({ ... }).createOperation());
  * const reports = await registry.runAll();
  * for (const r of reports) {
  *   if (r.error) logger.warn({ name: r.name }, "integrity repair failed");
@@ -130,14 +130,19 @@ export class IntegrityRepairRegistry {
     }
 }
 
-/** 完整性修复单操作执行集合（detect → repair 流程）。 */
-export const IntegrityRepair = {
+/**
+ * 完整性修复单操作执行集合（detect → repair 流程；原 IntegrityRepair 对象字面量
+ * 补成静态类——对象装配拍板②。不登记内部行：唯一生产消费方是本文件的
+ * IntegrityRepairRegistry，测试是不带夹具的纯单测直调 `IntegrityRepair.run`，
+ * 登记行会逼测试上夹具或制造死行，偏离已记）。
+ */
+export class IntegrityRepair {
     /**
    * detect 的统一收口（run / detectAll 共用）：`Result.err`（已知失败）与平台异常
    * （兜网）都保守视为 needsRepair=true（让 repair 阶段再尝试），details 记下
    * 失败来源。措辞契约：异常沿用「detect 阶段抛错」（测试锁定），失败用「detect 阶段失败」。
    */
-    async safeDetect(op: IntegrityRepairOperation): Promise<IntegrityRepairDetection> {
+    static async safeDetect(op: IntegrityRepairOperation): Promise<IntegrityRepairDetection> {
         let read: Result<IntegrityRepairDetection, AppError>;
         try {
             read = await op.detect();
@@ -149,7 +154,7 @@ export const IntegrityRepair = {
             return { needsRepair: true, details: `detect 阶段失败：${read.error.message}` };
         }
         return read.value;
-    },
+    }
 
     /**
    * 跑单个操作的 detect → repair 流程，返回报告。
@@ -157,7 +162,7 @@ export const IntegrityRepair = {
    * detect 失败/抛错时保守地视为 needsRepair=true（让 repair 阶段再尝试）；
    * repair 的 `Result.err` 与平台异常挂到报告的 `error` 字段，不向上传播。
    */
-    async run(op: IntegrityRepairOperation): Promise<IntegrityRepairReport> {
+    static async run(op: IntegrityRepairOperation): Promise<IntegrityRepairReport> {
         const detection = await IntegrityRepair.safeDetect(op);
         if (!detection.needsRepair) {
             return { name: op.name, kind: op.kind, detection, repaired: false };
@@ -172,5 +177,5 @@ export const IntegrityRepair = {
             return { name: op.name, kind: op.kind, detection, repaired: false, error: repaired.error };
         }
         return { name: op.name, kind: op.kind, detection, repaired: true };
-    },
-} as const;
+    }
+}

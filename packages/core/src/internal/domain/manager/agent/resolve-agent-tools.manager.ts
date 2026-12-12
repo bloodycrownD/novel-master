@@ -8,7 +8,11 @@ import { FileToolNames } from "@/internal/domain/model/tool/file-tool-names.js";
 import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 
-export const AgentTools = {
+/**
+ * Agent 工具策略过滤（原 AgentTools 对象字面量补成类，登记内部行 agentTools）：
+ * 无依赖、无内存状态，方法体逐字保留，与原单例语义一致。
+ */
+export class AgentTools {
     /**
    * Returns a new registry containing only tools permitted for the agent.
    *
@@ -50,5 +54,5 @@ export const AgentTools = {
             }
         }
         return filtered;
-    },
-} as const;
+    }
+}

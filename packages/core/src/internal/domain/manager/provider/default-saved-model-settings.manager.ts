@@ -7,7 +7,12 @@
 import { ContextWindowSeed } from "@/internal/domain/component/tokenizer/seed-context-window-tokens.js";
 import type { SavedModelSettings } from "@/api/model/provider/saved-model-settings.js";
 
-export const DefaultSavedModelSettings = {
+/**
+ * 默认 per-model 设置（原 DefaultSavedModelSettings 对象字面量补成类，登记内部行
+ * defaultSavedModelSettings）：无依赖、无内存状态，方法体逐字保留，与原单例
+ * 语义一致。
+ */
+export class DefaultSavedModelSettings {
     /**
    * 按 vendor model id 生成默认设置（上下文窗口来自 seed map）。
    *
@@ -27,5 +32,5 @@ export const DefaultSavedModelSettings = {
                 thinkingLevel: "high",
             },
         };
-    },
-} as const;
+    }
+}

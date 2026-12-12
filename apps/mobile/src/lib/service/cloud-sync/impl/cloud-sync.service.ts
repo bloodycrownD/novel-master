@@ -10,8 +10,8 @@ import type {CloudSyncConfig, CloudSyncConfigInput, CloudSyncTestOutcome} from '
 import {CloudSyncRecordedResult} from '@novel-master/core/model/cloud-sync';
 import {coreT} from '@/lib/utils/i18n/core';
 import {CloudSyncProgressUi} from '@/lib/logic/cloud-sync/cloud-sync-progress-ui';
+import {Services} from '@/lib/service/registry';
 import {CloudSyncFlow} from './cloud-sync-coordinator';
-import type {CloudSyncServiceDeps} from '../port/cloud-sync.port';
 import type {CloudSyncPullOptions, CloudSyncPullOutcome, CloudSyncPushOptions, Rebootstrap} from '@/lib/model/cloud-sync/cloud-sync-transfer';
 import type {CloudSyncStatusView} from '@/lib/model/cloud-sync/cloud-sync-status-view';
 
@@ -22,15 +22,14 @@ export class CloudSyncService {
     /** 默认路径前缀（「未配置时展示值」，与核心 DEFAULT_CLOUD_SYNC_PATH_PREFIX 同一字面量）。 */
     readonly defaultPathPrefix = 'novel-master/sync/';
 
-    private readonly flow: CloudSyncFlow;
+    // 依赖构造参数改取值属性：核心服务经 cloudSyncRepo 仓储行每代现取，不存字段（pull/push 的端口组装在 CloudSyncFlow，dbBackup/createStorage 由 flow 自取）。
+    private get cloudSyncRepo() { return Services.get('cloudSyncRepo'); }
 
-    constructor(private readonly deps: CloudSyncServiceDeps) {
-        this.flow = new CloudSyncFlow(deps);
-    }
+    private readonly flow = new CloudSyncFlow();
 
     /** 配置全量读写面（核心 config manager）。 */
     getConfig(): Promise<Result<CloudSyncConfig, AppError>> {
-        return this.deps.cloudSyncRepo.getConfig();
+        return this.cloudSyncRepo.getConfig();
     }
 
     /** 保存配置：端上本地化非空预检（用户可见文案不变）后转调核心 saveConfig（UUID 设备号 / 前缀归一 / SKSP 落库；SK 留空且已存 = 沿用已存密钥）。 */
@@ -38,17 +37,17 @@ export class CloudSyncService {
         if (!input.endpoint.trim()) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: coreT({key: 'ui.cloud_sync.endpoint_required'})}));
         if (!input.bucket.trim()) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: coreT({key: 'ui.cloud_sync.bucket_required'})}));
         if (!input.accessKeyId.trim()) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: coreT({key: 'ui.cloud_sync.access_key_required'})}));
-        return this.deps.cloudSyncRepo.saveConfig(input);
+        return this.cloudSyncRepo.saveConfig(input);
     }
 
     /** 测试 S3 连接（核心探针端口：HeadBucket 或 ListObjectsV2 兜底）。 */
     testConnection(): Promise<Result<CloudSyncTestOutcome, AppError>> {
-        return this.deps.cloudSyncRepo.testConnection();
+        return this.cloudSyncRepo.testConnection();
     }
 
     /** 读取本机状态与云端 rev，供 Profile 展示。已知失败沿 `Result.err` 上行；云端 rev 读不到按缺省 0 收（旧 catch 同路径）。 */
     async getStatusView(): Promise<Result<CloudSyncStatusView, AppError>> {
-        const config = await this.deps.cloudSyncRepo.getConfig();
+        const config = await this.cloudSyncRepo.getConfig();
         if (!config.ok) return Result.err(config.error);
         const value = config.value;
         const local = {
@@ -67,7 +66,7 @@ export class CloudSyncService {
             return Result.ok({...local, remoteRev: 0, suggestPull: false});
         }
         try {
-            const remote = await this.deps.cloudSyncRepo.readRemoteRev();
+            const remote = await this.cloudSyncRepo.readRemoteRev();
             const remoteRev = remote.ok ? remote.value : 0;
             return Result.ok({...local, remoteRev, suggestPull: remoteRev > local.lastSyncedRev});
         } catch {
@@ -77,7 +76,7 @@ export class CloudSyncService {
 
     /** 取消在途同步任务（核心 cancelSync 中止 `ABORT_KEY.cloudSync('local')` 登记的作用域，键空间不变）。 */
     cancel(): void {
-        this.deps.cloudSyncRepo.cancelSync('local');
+        this.cloudSyncRepo.cancelSync('local');
     }
 
     pull(onRebootstrap: Rebootstrap, options?: CloudSyncPullOptions): Promise<Result<CloudSyncPullOutcome, AppError>> {

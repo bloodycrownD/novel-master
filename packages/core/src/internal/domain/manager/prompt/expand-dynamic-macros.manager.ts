@@ -25,13 +25,18 @@ interface DynamicMacroContext {
 /** 本模块的领域失败：dynamic 宏模板非法。 */
 type DynamicMacroError = AppError<"PROMPT_INVALID_MACRO">;
 
-export const DynamicMacrosExpansion = {
+/**
+ * dynamic 区宏实时展开（原 DynamicMacrosExpansion 对象字面量补成类，登记内部行
+ * dynamicMacrosExpansion）：无依赖、无内存状态，expand 方法体逐字保留
+ * （ctx 是每次调用的数据上下文参数），与原单例语义一致。
+ */
+export class DynamicMacrosExpansion {
     /**
    * 展开 dynamic 文本中的白名单宏；每轮 assembly 实时计算。
    *
    * @returns 宏模板非法时返回 `PROMPT_INVALID_MACRO`，不把 infra 的 AppError 漏出本层。
    */
-    expand: async (content: string, ctx: DynamicMacroContext): Promise<Result<string, DynamicMacroError>> => {
+    async expand(content: string, ctx: DynamicMacroContext): Promise<Result<string, DynamicMacroError>> {
         const now = ctx.now ?? new Date();
         let filetree = "";
         if (content.includes("$filetree")) {
@@ -58,5 +63,5 @@ export const DynamicMacrosExpansion = {
             return Result.err(new AppError("PROMPT_INVALID_MACRO", { descriptor: { key: "error.prompt.macro_expand_failed", params: { detail: rendered.error.message } }, cause: rendered.error }));
         }
         return Result.ok(rendered.value);
-    },
-} as const;
+    }
+}

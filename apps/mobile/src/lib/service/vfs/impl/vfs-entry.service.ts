@@ -8,18 +8,22 @@
  */
 import {AppError, Result} from '@novel-master/core/common';
 import {type InclusionMode} from '@novel-master/core/model/workplace';
+import {Services} from '@/lib/service/registry';
 import type {SessionRenameChannel} from '@/lib/repository/vfs/port/vfs.port';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/lib/utils/i18n/core';
-import type {CreateEntryParams, DeleteEntryParams, MoveBatchParams, RenameEntryParams, VfsEntryService, VfsEntryServiceDeps} from '../port/vfs-entry.port';
+import type {CreateEntryParams, DeleteEntryParams, MoveBatchParams, RenameEntryParams, VfsEntryService} from '../port/vfs-entry.port';
 
 export class VfsEntryManager implements VfsEntryService {
-    constructor(private readonly deps: VfsEntryServiceDeps) {}
+    private get workplace() { return Services.get('workplace'); }
+    private get vfsRepo() { return Services.get('vfsRepo'); }
+    private get userVfsTurnManager() { return Services.get('userVfsTurnManager'); }
+    private get userVfsTurnRepo() { return Services.get('userVfsTurnRepo'); }
 
     /** 会话通道 rename 适配器：mobile 的 sessionRenameFile（unknown 错误通道）转 core SessionRenameChannel 形态。 */
     private sessionRenameChannel(): SessionRenameChannel {
         return async q => {
-            const renamed = await this.deps.userVfsTurnManager.sessionRenameFile({sessionId: q.sessionId, oldPath: q.oldPath, newPath: q.newPath, options: q.skipComposerStatusRefresh ? {skipComposerStatusRefresh: true} : undefined});
+            const renamed = await this.userVfsTurnManager.sessionRenameFile({sessionId: q.sessionId, oldPath: q.oldPath, newPath: q.newPath, options: q.skipComposerStatusRefresh ? {skipComposerStatusRefresh: true} : undefined});
             return renamed.ok ? Result.ok(undefined) : Result.err(renamed.error as AppError);
         };
     }
@@ -35,11 +39,11 @@ export class VfsEntryManager implements VfsEntryService {
         const recursive = p.recursive ?? true;
         const sessionId = p.sessionId;
         if (p.useUserVfsTurn && sessionId != null) {
-            const deleted = await this.deps.userVfsTurnRepo.deleteEntryWithRulesCleanup({sessionId, path, recursive});
-            if (deleted.ok) await this.deps.userVfsTurnManager.refreshComposerStatus(sessionId);
+            const deleted = await this.userVfsTurnRepo.deleteEntryWithRulesCleanup({sessionId, path, recursive});
+            if (deleted.ok) await this.userVfsTurnManager.refreshComposerStatus(sessionId);
             return deleted;
         }
-        return this.deps.vfsRepo.deleteEntry(path, {recursive, cleanupRules: true});
+        return this.vfsRepo.deleteEntry(path, {recursive, cleanupRules: true});
     }
 
     /**
@@ -47,8 +51,8 @@ export class VfsEntryManager implements VfsEntryService {
    * 移动 → 目录迁移 worktree 规则（迁移失败沿 Result.err 回传不推翻改名）。
    */
     renameEntry(p: RenameEntryParams): Promise<Result<void, unknown>> {
-        return this.deps.vfsRepo.migrateRulesForRename({
-            workplace: p.workplaceRootPath != null ? this.deps.workplace(p.workplaceRootPath) : null,
+        return this.vfsRepo.migrateRulesForRename({
+            workplace: p.workplaceRootPath != null ? this.workplace(p.workplaceRootPath) : null,
             oldPath: p.oldPath,
             newPath: p.newPath,
             isDir: p.isDir,
@@ -59,24 +63,24 @@ export class VfsEntryManager implements VfsEntryService {
     async createFile(p: CreateEntryParams): Promise<Result<void, unknown>> {
         const {sessionId, useUserVfsTurn, path} = p;
         if (useUserVfsTurn && sessionId != null) {
-            return this.deps.userVfsTurnManager.sessionCreateFile(sessionId, path);
+            return this.userVfsTurnManager.sessionCreateFile(sessionId, path);
         }
-        return this.deps.vfsRepo.createFile(path);
+        return this.vfsRepo.createFile(path);
     }
 
     /** 新建目录：workplace 在场时随建默认规则（Core merge 语义，表单由调用方映射）。 */
     async createDirectory(p: CreateEntryParams): Promise<Result<void, unknown>> {
         const {workplaceRootPath, sessionId, useUserVfsTurn, path, dirRule} = p;
         if (useUserVfsTurn && sessionId != null) {
-            const created = await this.deps.userVfsTurnManager.sessionCreateDirectory(sessionId, path);
+            const created = await this.userVfsTurnManager.sessionCreateDirectory(sessionId, path);
             if (!created.ok) return created;
         } else {
-            const created = await this.deps.vfsRepo.createDirectory(path);
+            const created = await this.vfsRepo.createDirectory(path);
             if (!created.ok) return created;
         }
         if (workplaceRootPath != null && dirRule != null) {
             // 规则写失败不拦截建目录（与既有行为一致：失败由列表刷新呈现）。
-            await this.deps.vfsRepo.setDefaultDirRule({workplace: this.deps.workplace(workplaceRootPath), dirRule});
+            await this.vfsRepo.setDefaultDirRule({workplace: this.workplace(workplaceRootPath), dirRule});
         }
         return Result.ok(undefined);
     }
@@ -84,13 +88,13 @@ export class VfsEntryManager implements VfsEntryService {
     /** Cycle file inclusion auto → show → hide；规则写失败沿 Result 上行，由调用方提示。 */
     // nm-style: keep-public — vfs-file.manager 集成测试以行为断言（fake workplace），锁名
     cycleFileInclusion(workplaceRootPath: string, path: string, currentMode: InclusionMode): Promise<Result<InclusionMode, AppError>> {
-        return this.deps.vfsRepo.cycleFileInclusion({workplace: this.deps.workplace(workplaceRootPath), path, currentMode});
+        return this.vfsRepo.cycleFileInclusion({workplace: this.workplace(workplaceRootPath), path, currentMode});
     }
 
     /** Toggle directory rule on/off; root directory cannot be disabled（根目录锁定守卫沿 Result.err 上行）. */
     // nm-style: keep-public — manager 层对外入口，单点是消费 hook 的正常形态
     toggleDirRuleEnabled(workplaceRootPath: string, dirPath: string, currentlyEnabled: boolean): Promise<Result<boolean, AppError>> {
-        return this.deps.vfsRepo.toggleDirRuleEnabled({workplace: this.deps.workplace(workplaceRootPath), dirPath, currentlyEnabled});
+        return this.vfsRepo.toggleDirRuleEnabled({workplace: this.workplace(workplaceRootPath), dirPath, currentlyEnabled});
     }
 
     /**
@@ -100,8 +104,8 @@ export class VfsEntryManager implements VfsEntryService {
    */
     // nm-style: keep-public — manager 层对外入口（批量移动编排），唯一消费者是 useVfsFileManager；内联会把编排塞进 hook 层破坏依赖方向
     async moveBatch(p: MoveBatchParams): Promise<{moved: number; skipped: number}> {
-        const report = await this.deps.vfsRepo.moveEntriesBatch({
-            workplace: p.workplaceRootPath != null ? this.deps.workplace(p.workplaceRootPath) : null,
+        const report = await this.vfsRepo.moveEntriesBatch({
+            workplace: p.workplaceRootPath != null ? this.workplace(p.workplaceRootPath) : null,
             paths: p.paths,
             targetDir: p.targetDir,
             kindByPath: p.kindByPath,
@@ -118,7 +122,7 @@ export class VfsEntryManager implements VfsEntryService {
             else p.notify(ToastMessage.toast(coreT({key: 'ui.common.move_failed'}), failure.error));
         }
         if (p.useUserVfsTurn && report.moved > 0 && p.sessionId != null) {
-            await this.deps.userVfsTurnManager.refreshComposerStatus(p.sessionId);
+            await this.userVfsTurnManager.refreshComposerStatus(p.sessionId);
         }
         return {moved: report.moved, skipped: report.skipped};
     }

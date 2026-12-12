@@ -4,6 +4,7 @@
  */
 import {ErrorCodes, Result, type AppError} from '@novel-master/core/common';
 import {LogFactory} from '@novel-master/core/common';
+import {Services} from '@/lib/service/registry';
 import type {ProjectPort} from '@/lib/repository/project/port/project.port';
 
 const log = LogFactory.create('projects.lifecycle');
@@ -52,11 +53,22 @@ async function evictProjectCaches(repo: ProjectPort, ctx: ProjectEvictContext, i
     }
 }
 
-export const ProjectLifecycleManager = {
+/**
+ * 项目删除流程管理器（登记行 projectLifecycleManager，行体 = new 本类；原模块级
+ * 静态对象随对象装配拍板②补成类）：repo 依赖改类内取值属性（登记行 projectRepo，
+ * 调用时才查登记表）；进程级锁 deletingIds 住模块 holder——与原进程级单例一致，
+ * 跨 install 换代保留。
+ */
+export class ProjectLifecycleManager {
+    /** 项目仓储（登记行 projectRepo）：调用时才查登记表，不攥本代实例。 */
+    private get repo(): ProjectPort {
+        return Services.get('projectRepo');
+    }
+
     // nm-style: keep-public — spec：删除流程（标记 → 清内存 → 图标 → 后台清理）定在 manager，
     // 唯一调用方是 service.deleteMany；内联等于让 service 持有流程。
     /** 标记后立即返回；清内存与后台清理在后台自己跑（purge-deleted 任务由 core 删除事务提交后自行安排）。忙碌与失败原样带回，由调用方决定提示与界面状态。 */
-    async deleteFlow(repo: ProjectPort, ctx: ProjectEvictContext, ids: readonly string[]): Promise<ProjectDeleteVerdict> {
+    async deleteFlow(ctx: ProjectEvictContext, ids: readonly string[]): Promise<ProjectDeleteVerdict> {
         if (ids.some(id => deletingIds.has(id))) {
             return {kind: 'ignored'};
         }
@@ -65,7 +77,7 @@ export const ProjectLifecycleManager = {
         }
         let marked: Result<void, AppError>;
         try {
-            marked = await repo.markDeleted(ids);
+            marked = await this.repo.markDeleted(ids);
         } finally {
             // 标记请求已经返回（无论成败），锁的使命完成；重复触发由 service 的语义兜住。
             for (const id of ids) {
@@ -78,9 +90,9 @@ export const ProjectLifecycleManager = {
             return busy ? {kind: 'busy'} : {kind: 'failed', error: marked.error};
         }
         // 标记一提交项目对界面就不存在了：清内存与后台清理都不等，调用方立刻去刷新界面。
-        void evictProjectCaches(repo, ctx, ids).catch(error => {
+        void evictProjectCaches(this.repo, ctx, ids).catch(error => {
             log.warn('project evict failed', {error});
         });
         return {kind: 'deleted'};
-    },
-} as const;
+    }
+}

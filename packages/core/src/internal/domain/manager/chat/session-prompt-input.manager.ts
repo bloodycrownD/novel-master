@@ -17,18 +17,16 @@
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
 import { AgentProjectResolver } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import type { AgentRunDeps } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { WorkplaceDisplayAssembler } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
-import { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
 import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
+import { SkillsManager } from "@/internal/domain/manager/skills/skills.manager.js";
+import { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
-import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
-import type { Outcome } from "@/api/common/errors/outcome.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
-import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { HydratorSkillServiceSlice } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
 import type { Interrupt } from "@/api/common/errors/outcome.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -37,24 +35,6 @@ import type { SessionPromptInputBundle } from "@/api/model/chat/session-prompt-i
 
 /** 会话提示词输入组装的产物（形状类型真源在 api/model/chat，此处按原路径再导出保既有 import 方）。 */
 export type { SessionPromptInputBundle };
-
-/** 组装管理器依赖（装配面注入：工厂从 conn/repo 组装，窄切片不引服务端口）。 */
-export interface SessionPromptInputManagerDeps {
-    /** 项目域 Agent 解析依赖（AgentProjectResolver.resolve 的入参形状）。 */
-    readonly agentRun: AgentRunDeps;
-    /** 可见消息读口（SQL 层滤 hidden；分片判停经 hooks）。 */
-    readonly messages: {
-        listBySession(sessionId: string, options?: { includeHidden?: boolean }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>>;
-    };
-    /** 会话级 KKV（workplace 组装与 prepare 消费）。 */
-    readonly sessionKkv: SessionKkvService;
-    /** 单树 VFS 读口。 */
-    readonly vfs: () => VfsService;
-    /** 按根路径现建 workplace 服务（desktop runtime.workplace(root) 同款）。 */
-    readonly workplaceAt: (root: string) => WorkplaceService;
-    /** 技能读窄切片（skillAttach hydrate 用；缺省 = 不 hydrate）。 */
-    readonly skills?: () => HydratorSkillServiceSlice;
-}
 
 /** build 的分段弃权判据：真值即返回 null 哨兵（run 在途，调用方保留旧标签）。 */
 export interface SessionPromptBuildOptions {
@@ -66,7 +46,33 @@ export type SessionPromptInputResult = Promise<Result<SessionPromptInputBundle |
 
 /** 会话提示词输入组装管理器（编排体；分段弃权判据 shouldBail 逐段挂拦）。 */
 export class SessionPromptInputManager {
-    constructor(private readonly deps: SessionPromptInputManagerDeps) {}
+    /** 项目域 Agent 解析依赖（AgentProjectResolver.resolve 的入参形状），按行现取。 */
+    private get agentRun(): AgentRunDeps {
+        return {
+            state: CoreInternal.get("state"),
+            agentRegistry: CoreInternal.get("agentRegistry"),
+            sessions: { getSessionAgentConfig: (id) => CoreInternal.get("sessions").getSessionAgentConfig(id) },
+        };
+    }
+
+    /** 可见消息读口（SQL 层滤 hidden；分片判停经 hooks）。 */
+    private get messages() { return CoreInternal.get("messages"); }
+
+    /** 会话级 KKV（workplace 组装与 prepare 消费）。 */
+    private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
+
+    /** 单树 VFS 读口（vfs 行：行体造的函数，每次现造）。 */
+    private get vfs(): () => VfsService { return CoreInternal.get("vfs"); }
+
+    /** 按根路径现建 workplace（组装链依赖完整端口面，内部直构管理器：门面没有 listDirRules；conn / 仓储 / smart 规则两 provider 在管理器类内取值属性取）。 */
+    private get workplaceAt(): (root: string) => WorkplaceService {
+        return (root: string) => new WorkplaceManager(root);
+    }
+
+    /** 技能读窄切片（skillAttach hydrate 用；SkillsManager 依赖在类内取值属性取，现造即可）。 */
+    private get skills(): () => HydratorSkillServiceSlice {
+        return () => new SkillsManager();
+    }
 
     /**
    * 组装当前 Agent + 会话的 LLM 输入。已知失败沿 `Result.err`；分段弃权
@@ -84,7 +90,7 @@ export class SessionPromptInputManager {
         if (definition != null) {
             resolved = definition;
         } else {
-            const resolvedAgent = await AgentProjectResolver.resolve(this.deps.agentRun, scope.projectId, scope.sessionId);
+            const resolvedAgent = await AgentProjectResolver.resolve(this.agentRun, scope.projectId, scope.sessionId);
             if (!resolvedAgent.ok) return Result.err(resolvedAgent.error);
             resolved = resolvedAgent.value.definition;
         }
@@ -96,20 +102,20 @@ export class SessionPromptInputManager {
         // 分片判停复用 build 的弃权判据（shouldBail）：run 起步后读口在第一个分片
         // 边界就死，不必等整份可见历史 parse 完；中断返回 null 哨兵。
         const readOptions = shouldBail == null ? undefined : { checkpoint: (): Interrupt | null => AbortScopeFactory.bailedInterrupt(shouldBail) };
-        const visibleRead = await this.deps.messages.listBySession(scope.sessionId, { includeHidden: false }, readOptions);
+        const visibleRead = await this.messages.listBySession(scope.sessionId, { includeHidden: false }, readOptions);
         if (visibleRead.kind === "failed") return Result.err(visibleRead.error);
         if (visibleRead.kind !== "completed") return Result.ok(null);
         const visibleMessages = visibleRead.value;
         if (AbortScopeFactory.bailedInterrupt(shouldBail) != null) return Result.ok(null);
-        const wt = this.deps.workplaceAt(VfsRoots.sessionWorkplace(scope.projectId, scope.sessionId));
-        const vfs = this.deps.vfs();
+        const wt = this.workplaceAt(VfsRoots.sessionWorkplace(scope.projectId, scope.sessionId));
+        const vfs = this.vfs();
         // assemble → prepare(S0)，与 agent-runner 同源。workplace 段内部按文件粒度
         // 挂分段弃权判据（2026-09-30 mobile「16s 原子组装段」治本的同款下沉）：
         // run 起步后本刷新在第一个文件边界就死；中止沿 Outcome.cancelled/replaced
         // 返回，此处映射 null 哨兵，读口判 null 的口径不变（error-matrix-final R3）。
         // fingerprint 透传给 ctx——token 估算读数的记忆缓存靠它免掉
         // 重复序列化/计数。
-        const workplaceArgs = { sessionKkv: this.deps.sessionKkv, workplace: wt, vfs, layout: resolved.prompts };
+        const workplaceArgs = { sessionKkv: this.sessionKkv, workplace: wt, vfs, layout: resolved.prompts };
         const assembleOptions = { checkpoint: (): Interrupt | null => AbortScopeFactory.bailedInterrupt(shouldBail) };
         const assembled = await WorkplaceDisplayAssembler.assemble(scope.sessionId, workplaceArgs, assembleOptions);
         if (assembled.kind === "failed") {
@@ -125,7 +131,7 @@ export class SessionPromptInputManager {
         if (AbortScopeFactory.bailedInterrupt(shouldBail) != null) return Result.ok(null);
         const prepareRuntime = {
             sessionId: scope.sessionId,
-            sessionKkv: this.deps.sessionKkv,
+            sessionKkv: this.sessionKkv,
             vfs,
             seenPaths: prefixPaths,
             // S0 双读（v1.5.30）：attach 去重只吃 full 档，workplace 省略判定吃全量可见档。
@@ -134,10 +140,10 @@ export class SessionPromptInputManager {
             now: new Date(),
             workplace: wt,
             // skillAttach hydrate（`$技能` 首次引用附全文），与 agent-runner 同源。
-            skills: this.deps.skills?.(),
+            skills: this.skills(),
             projectId: scope.projectId,
         };
-        const prepared = await PromptAssembler.prepare(visibleMessages, prepareRuntime);
+        const prepared = await CoreInternal.get("promptAssembler").prepare(visibleMessages, prepareRuntime);
         if (!prepared.ok) return Result.err(prepared.error);
         const messages = prepared.value;
         if (AbortScopeFactory.bailedInterrupt(shouldBail) != null) return Result.ok(null);

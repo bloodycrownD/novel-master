@@ -12,6 +12,7 @@
  * @module domain/manager/provider/provider-model.manager
  */
 
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { createTranslator, type MessageLike } from "@/api/common/i18n.js";
@@ -21,9 +22,9 @@ import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import { SavedModelSettings, type SavedModelSettingsPatch } from "@/api/model/provider/saved-model-settings.js";
 import { SavedModelSettingsJson } from "@/internal/domain/model/provider/saved-model-settings-from-json.js";
 import { TokenCounterModePref } from "@/internal/domain/model/tokenizer/read-token-counter-mode-pref.js";
-import { SavedModelUuid } from "@/internal/domain/manager/provider/assert-saved-model-uuid.manager.js";
-import type { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
-import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
+import { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
+import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import { DefaultPersistentState } from "@/internal/domain/repo/persistent-state/impl/persistent-state.repository.js";
 import type { PersistentState } from "@/internal/domain/repo/persistent-state/port/persistent-state.port.js";
 
 /** core 文案 translator：与两端 coreT 同参（CORE_CATALOGS + 固定 zh-CN，agent-registry.manager 同款先例）。 */
@@ -53,18 +54,20 @@ export interface ModelPickerRows {
     readonly selectedId?: string;
 }
 
-interface ProviderModelManagerDeps {
-    readonly providers: ProviderManager;
-    readonly savedModels: SavedModelRepository;
-    /** 当前模型指针（setDefaultModel 写入；带 sessionKkv 的实例保 invalidatesPromptTokens 副作用）。 */
-    readonly state: PersistentState;
-}
-
+/**
+ * R19/§5.3 编排管理器（服务逐方法转调）：依赖构造参数改取值属性（对象装配拍板②）
+ * ——providers 管理器与 saved-model 仓储按当代条目现造（均无内存状态，与原
+ * providerBundle 行的每代装配一致）；state 带 sessionKkv（setCurrentModelId 的
+ * invalidatesPromptTokens 副作用依赖会话 KKV），装配式与 PersistentStateFactory 同款。
+ */
 export class ProviderModelManager {
-    constructor(private readonly deps: ProviderModelManagerDeps) {}
+    private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
+    private get providers(): ProviderManager { return new ProviderManager(); }
+    private get savedModels() { return new SqliteSavedModelRepository(CoreInternal.get("conn")); }
+    private get state(): PersistentState { return new DefaultPersistentState(CoreInternal.get("kkv"), this.sessionKkv); }
 
     async modelPickerRows(params: { currentId?: string; selectedId?: string }): Promise<Result<ModelPickerRows, AppError>> {
-        const listed = await this.deps.providers.list();
+        const listed = await this.providers.list();
         if (!listed.ok) return Result.err(listed.error);
         const providers = listed.value;
         const nameById = new Map(providers.map((provider) => [provider.id, provider.displayName]));
@@ -72,7 +75,7 @@ export class ProviderModelManager {
         // workspace / session 两 scope 共用）；管理全量走 savedList，不在本成员。
         const allModels: Array<{ id: string; providerId: string; modelName: string; vendorModelId: string }> = [];
         for (const provider of providers) {
-            const saved = await this.deps.savedModels.listByProvider(provider.id);
+            const saved = await this.savedModels.listByProvider(provider.id);
             if (!saved.ok) return Result.err(saved.error);
             for (const model of saved.value) {
                 if (model.enabled) allModels.push({ id: model.id, providerId: model.providerId, modelName: model.modelName, vendorModelId: model.vendorModelId });
@@ -94,10 +97,10 @@ export class ProviderModelManager {
         // （desktop modelListPicker/resolveModelLabel 口径：不存在时 label 只用于 exists 判定、不上行）。
         let currentModel: ModelPickerCurrentDto | undefined;
         if (params.currentId != null) {
-            const saved = await this.deps.savedModels.findById(params.currentId);
+            const saved = await this.savedModels.findById(params.currentId);
             if (!saved.ok) return Result.err(saved.error);
             if (saved.value != null) {
-                const provider = await this.deps.providers.get(saved.value.providerId);
+                const provider = await this.providers.get(saved.value.providerId);
                 if (!provider.ok) return Result.err(provider.error);
                 currentModel = { savedModelId: params.currentId, label: SavedModelDisplayName.format(provider.value.displayName, saved.value.modelName), enabled: saved.value.enabled };
             }
@@ -106,7 +109,7 @@ export class ProviderModelManager {
         // 已关闭 → 带状态副标题的行插回（排序后 push，维持「不在 rows 里就不高亮」口径）；
         // 不存在或读口失败 → 不插（mobile 现值：err 静默跳过）。
         if (params.selectedId != null && !rows.some((row) => row.savedModelId === params.selectedId)) {
-            const saved = await this.deps.savedModels.findById(params.selectedId);
+            const saved = await this.savedModels.findById(params.selectedId);
             if (saved.ok && saved.value != null) {
                 const providerDisplayName = nameById.get(saved.value.providerId) ?? coreT({ key: "ui.provider.unknown_provider" });
                 rows.push({ savedModelId: saved.value.id, label: SavedModelDisplayName.format(providerDisplayName, saved.value.modelName), subtitle: coreT({ key: "ui.provider.disabled_tag" }) });
@@ -116,18 +119,18 @@ export class ProviderModelManager {
     }
 
     async setDefaultModel(params: { savedModelId: string }): Promise<Result<void, AppError>> {
-        const saved = await SavedModelUuid.assert(params.savedModelId, this.deps.savedModels);
+        const saved = await CoreInternal.get("savedModelUuid").assert(params.savedModelId);
         if (!saved.ok) return Result.err(saved.error);
         // 接口层兜底（模型开关 spec §5.3）：已关闭的模型不允许被设为默认——正常 UI 到不了这里。
         // 裁决⑦：校验统一进核心，两端都生效（mobile 设默认路径原缺此校验，有意对齐 desktop）。
         if (!saved.value.enabled) {
             return Result.err(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: saved.value.id, model_label: saved.value.modelName }));
         }
-        return this.deps.state.setCurrentModelId(saved.value.id);
+        return this.state.setCurrentModelId(saved.value.id);
     }
 
     async updateSettings(savedModelId: string, patch: SavedModelSettingsPatch): Promise<Result<SavedModel, AppError>> {
-        const asserted = await SavedModelUuid.assert(savedModelId, this.deps.savedModels);
+        const asserted = await CoreInternal.get("savedModelUuid").assert(savedModelId);
         if (!asserted.ok) {
             return Result.err(new AppError("PROVIDER_INVALID_SAVED_MODEL_ID", { detail: asserted.error.message, modelId: savedModelId }));
         }
@@ -153,7 +156,7 @@ export class ProviderModelManager {
             updatedAtMs: Date.now(),
         };
 
-        await this.deps.savedModels.updateById(updated);
+        await this.savedModels.updateById(updated);
         return Result.ok(updated);
     }
 }

@@ -12,11 +12,10 @@
  * @module domain/manager/skills/skills.manager
  */
 
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 import type { VfsListEntry } from "@/api/model/vfs/vfs-list-entry.js";
 import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
 import { assert } from "@/api/common/assert.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
@@ -53,15 +52,6 @@ import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.
 import type { SkillFileContent, SkillInfoChanges, SkillListItem, SkillListScope, SkillLocation, SkillMoveTarget, SkillWriteParams } from "@/internal/domain/model/skills/skill-service-types.js";
 
 const log = LogFactory.create("skills");
-
-/** Dependencies for {@link SkillsManager}。 */
-interface SkillsManagerDeps {
-    readonly conn: TdbcConnection;
-    /** 单树 VFS 服务（技能读写；两域由绝对根 `/meta/skills` 与 `/projects/{pid}/meta/skills` 编码）。 */
-    readonly vfs: VfsService;
-    /** 注册表 repository（缺省用 SQLite 实现；测试注入缝）。 */
-    readonly register?: SkillRegisterRepository;
-}
 
 /**
  * 把技能内相对路径解析为受控形态：缺省 SKILL.md，禁 `..` 段，
@@ -122,10 +112,13 @@ type WriteSkillResult = Promise<Result<{ version: number }, AppError>>;
  * Default {@link SkillService}。
  */
 export class SkillsManager {
-    constructor(private readonly deps: SkillsManagerDeps) {}
+    /** 依赖构造参数改取值属性（对象装配拍板②）：conn 行间取；单树 VFS 经 vfs 函数行现造（两域由绝对根 `/meta/skills` 与 `/projects/{pid}/meta/skills` 编码）；注册表仓储按连接现造。 */
+    private get conn() { return CoreInternal.get("conn"); }
+
+    private get vfs() { return CoreInternal.get("vfs")(); }
 
     private get register(): SkillRegisterRepository {
-        return this.deps.register ?? new SqliteSkillRegisterRepository(this.deps.conn);
+        return new SqliteSkillRegisterRepository(this.conn);
     }
 
     /** 域 → 技能目录绝对根（统一路径模型：路径编码域归属，project 域缺 projectId 报错）。 */
@@ -143,7 +136,7 @@ export class SkillsManager {
         const domain: SkillDomain = scope === "global" ? "global" : "project";
         const root = this.skillRootOf(domain, scope === "global" ? undefined : scope.projectId);
         if (!root.ok) return { kind: "failed", error: root.error };
-        const vfs = this.deps.vfs;
+        const vfs = this.vfs;
         const listed = await vfs.list(root.value, { recursive: true });
         let entries: VfsListEntry[];
         if (listed.ok) {
@@ -277,7 +270,7 @@ export class SkillsManager {
         for (const candidate of candidates) {
             const rootRes = this.skillRootOf(candidate, projectId);
             if (!rootRes.ok) return Result.err(rootRes.error);
-            const result = await this.deps.vfs.read(`${rootRes.value}/${name}/${relPath}`);
+            const result = await this.vfs.read(`${rootRes.value}/${name}/${relPath}`);
             if (result.ok) {
                 return Result.ok({
                     domain: candidate,
@@ -301,7 +294,7 @@ export class SkillsManager {
             const otherRoot = otherDomain === "project" && (projectId == null || projectId.length === 0) ? null : this.skillRootOf(otherDomain, projectId);
             let exists: boolean | null = null;
             if (otherRoot?.ok) {
-                exists = (await this.deps.vfs.read(`${otherRoot.value}/${name}/${relPath}`)).ok;
+                exists = (await this.vfs.read(`${otherRoot.value}/${name}/${relPath}`)).ok;
             }
             const hint = exists === false ? { key: "error.skill.not_found_in_domain_hint.read_neither_domain", params: { other_domain: otherDomain } } : { key: "error.skill.not_found_in_domain_hint.read_other_domain", params: { other_domain: otherDomain } };
             return Result.err(new AppError("SKILL_NOT_FOUND", { descriptor: { key: "error.skill.not_found_in_domain", params: { name, domain, path: relPath, hint } }, skillName: name, path: relPath, domain }));
@@ -330,7 +323,7 @@ export class SkillsManager {
         }
         // write 对不存在的文件会自动补父目录——新建技能即向新目录写 SKILL.md。
         // 版本比对已从 VFS 底层移除：last-write-wins。
-        const written = await this.deps.vfs.write(`${rootRes.value}/${name}/${rel.value}`, content);
+        const written = await this.vfs.write(`${rootRes.value}/${name}/${rel.value}`, content);
         if (written.ok) {
             return Result.ok(written.value);
         }
@@ -351,7 +344,7 @@ export class SkillsManager {
             // 错误通道迁移四期适配：vfs.read 已改返回 Result、不再以 throw 报 NOT_FOUND——
             // 旧的 try/catch 判定会永远走 return true（探测恒真），错误提示「切另一域」。
             const otherRoot = this.skillRootOf(otherDomain, projectId);
-            exists = otherRoot.ok ? (await this.deps.vfs.read(`${otherRoot.value}/${name}/${rel.value}`)).ok : null;
+            exists = otherRoot.ok ? (await this.vfs.read(`${otherRoot.value}/${name}/${rel.value}`)).ok : null;
         }
         // 写失败文案必须带命中域与另一域存在性（hint 嵌套 descriptor，spec G1.4）：
         // 裸 VFS 的 `Path not found: /meta/skills/...` 既认不出是域选错，也无从知道
@@ -393,10 +386,10 @@ export class SkillsManager {
         const prefix = `${rootRes.value}/${location.name}`;
 
         // 存在性检查放事务外（避免错误被事务包装器包裹）。
-        const dirOk = await this.assertSkillDirExists(new SqliteVfsEntryRepository(this.deps.conn), prefix, rootRes.value);
+        const dirOk = await this.assertSkillDirExists(new SqliteVfsEntryRepository(this.conn), prefix, rootRes.value);
         if (!dirOk.ok) return Result.err(dirOk.error);
 
-        await this.deps.conn.transaction(async (tx) => {
+        await this.conn.transaction(async (tx) => {
             const entryRepo = new SqliteVfsEntryRepository(tx);
             // 整目录删 entry；旧版本行是技能文件的文件历史，回收统一交 version-cleanup。
             await VfsTreeCopy.deletePrefix(entryRepo, prefix);
@@ -416,7 +409,7 @@ export class SkillsManager {
 
         // 事务提交后安排清理（§3.5 安排点①，deletePrefix 删除链）：被删技能目录的
         // 旧 blob 由 blob-gc 兜底回收，被删 entry 挤出的无引用版本交 version-cleanup。
-        Maintenance.schedule(this.deps.conn, "blob-gc", "version-cleanup");
+        Maintenance.schedule(this.conn, "blob-gc", "version-cleanup");
         return Result.ok(undefined);
     }
 
@@ -489,11 +482,11 @@ export class SkillsManager {
         const newPrefix = renaming ? `${rootRes.value}/${newName}` : oldPrefix;
 
         // 存在性检查放事务外（deleteSkill 先例：避免错误被事务包装器包裹）
-        const dirOk = await this.assertSkillDirExists(new SqliteVfsEntryRepository(this.deps.conn), oldPrefix, rootRes.value);
+        const dirOk = await this.assertSkillDirExists(new SqliteVfsEntryRepository(this.conn), oldPrefix, rootRes.value);
         if (!dirOk.ok) return Result.err(dirOk.error);
 
         try {
-            await this.deps.conn.transaction(async (tx) => {
+            await this.conn.transaction(async (tx) => {
                 const register = new SqliteSkillRegisterRepository(tx);
                 // 校验链 4：域内查重（事务内重查，收口 TOCTOU；目标目录=自身时
                 // 是同值提交，不算撞名）
@@ -597,11 +590,11 @@ export class SkillsManager {
         const toPrefix = `${toRoot.value}/${from.name}`;
 
         // 存在性检查放事务外（deleteSkill 先例：避免错误被事务包装器包裹）
-        const dirOk = await this.assertSkillDirExists(new SqliteVfsEntryRepository(this.deps.conn), fromPrefix, fromRoot.value);
+        const dirOk = await this.assertSkillDirExists(new SqliteVfsEntryRepository(this.conn), fromPrefix, fromRoot.value);
         if (!dirOk.ok) return Result.err(dirOk.error);
 
         try {
-            await this.deps.conn.transaction(async (tx) => {
+            await this.conn.transaction(async (tx) => {
                 // 目标同名目录查重（事务内重查，收口 TOCTOU；updateSkillInfo 校验链 4 同形态）
                 const conflict = await this.skillDirExists(new SqliteVfsEntryRepository(tx), toPrefix);
                 if (conflict) {
@@ -653,7 +646,7 @@ export class SkillsManager {
         }
         const dirPath = Path.join(VfsRoots.skillRoot(domain, projectId), name);
         if (!dirPath.ok) return Result.err(dirPath.error);
-        const dirExists = await this.skillDirExists(new SqliteVfsEntryRepository(this.deps.conn), dirPath.value);
+        const dirExists = await this.skillDirExists(new SqliteVfsEntryRepository(this.conn), dirPath.value);
         if (!dirExists) {
             return Result.err(new AppError("SKILL_BUILTIN_NAME_RESERVED", { descriptor: { key: "error.skill.builtin_name_reserved", params: { skill_name: name } }, skillName: name }));
         }
@@ -712,7 +705,7 @@ export class SkillsManager {
         if (!root.ok) return Result.err(root.error);
         const dirPath = Path.join(root.value, p.name);
         if (!dirPath.ok) return Result.err(dirPath.error);
-        const imported = await new VfsZipIoManager(this.deps.conn, new SqliteVfsEntryRepository(this.deps.conn)).import(p.bytes, {confirmed: true, directoryPath: dirPath.value});
+        const imported = await new VfsZipIoManager().import(p.bytes, {confirmed: true, directoryPath: dirPath.value});
         if (!imported.ok) return Result.err(imported.error);
         const rewriteValues = {
             ...(preview.name !== p.name ? {name: p.name} : {}),

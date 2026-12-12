@@ -1,7 +1,7 @@
 /**
  * 智能排序规则域服务出口（`@novel-master/core/service/smart-sort-rule`）：
  * 规则服务端口与编辑器零件服务（layer-exports-plan §3.2 smart-sort-rule 行
- * svc + H1 §4-85 归位后）。编译零件经 SmartSortParts 单例逐字转调；R5 编排
+ * svc + H1 §4-85 归位后）。编译零件经 DefaultSmartSortPartsService 逐字转调；R5 编排
  * 成员（exportYaml / importYaml / matchPattern）在 SmartSortRuleService 端口，
  * 编排住 `domain/manager/smart-sort-rule` 管理器。匹配零件本体收回 internal
  * （service-rules §一表 23），`/pattern/flags` 解析与高亮切分两展示件撤出核心
@@ -21,4 +21,4 @@ export type {
     MatchSmartSortPatternResult,
     SmartSortPatternMatch,
 } from "./port/smart-sort-parts.port.js";
-export { SmartSortParts } from "./impl/smart-sort-parts.service.js";
+export { DefaultSmartSortPartsService } from "./impl/smart-sort-parts.service.js";

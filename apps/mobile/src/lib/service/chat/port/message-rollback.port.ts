@@ -4,15 +4,8 @@
  * isVfsDegradable——hook 失败分流的判别读口，spec §7.2）。实现住
  * `../impl/message-rollback.service.ts`。
  */
-import type {RollbackOptions, MessageCheckpointService} from '@novel-master/core/service/message-checkpoint';
-import type {SessionFsService} from '@novel-master/core/service/session-fs';
+import type {RollbackOptions} from '@novel-master/core/service/message-checkpoint';
 import type {AppError, Result} from '@novel-master/core/common';
-
-/** MessageRollbackService 的声明式依赖（成员名 = 登记表条目名，spec §2.2）。 */
-export interface MessageRollbackServiceDeps {
-    readonly sessionFs: SessionFsService;
-    readonly messageCheckpoint: MessageCheckpointService;
-}
 
 type RollbackScope = {readonly projectId: string; readonly sessionId: string};
 

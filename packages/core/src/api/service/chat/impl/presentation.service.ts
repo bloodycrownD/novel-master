@@ -22,5 +22,3 @@ export class DefaultChatPresentationService implements ChatPresentationServicePo
         return ToolResultBlock.resolveOk(block);
     }
 }
-
-export const ChatPresentationService = new DefaultChatPresentationService();

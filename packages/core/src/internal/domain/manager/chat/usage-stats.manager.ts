@@ -18,7 +18,7 @@ import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/i
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { LogFactory } from "@/api/common/log/logger.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { SqliteUsageStatsRepository } from "@/internal/domain/repo/chat/usage-stats/impl/sqlite-usage-stats.repository.js";
 import type { UsageStatsAggregateParams, UsageStatsRequestPageParams } from "@/internal/domain/repo/chat/usage-stats/port/usage-stats.port.js";
 import type {
@@ -65,15 +65,13 @@ function parseDayLocalDate(dayLocalDate: string, label = "dayLocalDate"): Result
 
 /** Usage stats 聚合器：8 类统计读口的聚合与缓存编排。 */
 export class UsageStatsAggregator {
-    private readonly repo: SqliteUsageStatsRepository;
-    private readonly sessionKkv: SqliteSessionKkvRepository;
+    /** 统计仓储按根连接现造（仓储不存字段——与某一代绑定的东西不进实例）。 */
+    private get repo() { return new SqliteUsageStatsRepository(CoreInternal.get("conn")); }
+
+    private get sessionKkv() { return new SqliteSessionKkvRepository(CoreInternal.get("conn")); }
+
     /** 域内自持的取消登记表（`stats:` 键只由 queryStats 登记与 cancelStats 中断，不跨域共享）。 */
     private readonly registry = new AbortRegistry();
-
-    constructor(conn: TdbcConnection) {
-        this.repo = new SqliteUsageStatsRepository(conn);
-        this.sessionKkv = new SqliteSessionKkvRepository(conn);
-    }
 
     async getSummary(filter: UsageStatsFilter): Promise<Result<UsageStatsSummary, AppError>> {
         const range = this.resolveOptionalRange(filter.range);

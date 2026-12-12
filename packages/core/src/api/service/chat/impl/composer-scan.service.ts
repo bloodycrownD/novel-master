@@ -8,7 +8,7 @@
 
 import { AttachmentScanner } from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
 import { ComposerSendPolicy } from "@/internal/domain/component/chat/composer-send-policy.js";
-import { ComposerSendScan } from "@/internal/domain/manager/chat/composer-send-scan.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 import type { ComposerSendIntent, ComposerSendIntentInput } from "@/api/model/chat/composer-send-intent.js";
 import type { ComposerDraftTokenRange } from "@/api/model/chat/composer-draft.schema.js";
@@ -19,6 +19,8 @@ import type { ChatAttachmentScanService as ChatAttachmentScanServicePort } from 
 
 /** 无状态扫描单例（发送链门闩与区间编排经本单例暴露）。 */
 export class DefaultChatAttachmentScanService implements ChatAttachmentScanServicePort {
+    private get composerSendScan() { return CoreInternal.get("composerSendScan"); }
+
     scanAttachments(text: string): MessageAttachment[] {
         return [...AttachmentScanner.scanAtPaths(text), ...AttachmentScanner.scanSkills(text)];
     }
@@ -29,8 +31,6 @@ export class DefaultChatAttachmentScanService implements ChatAttachmentScanServi
     }
 
     scanForSend(params: { sessionId: string; text: string; confirmedRanges: readonly ComposerDraftTokenRange[] }): Promise<Result<ComposerSendScanOutcome, AppError>> {
-        return ComposerSendScan.scanForSend(params);
+        return this.composerSendScan.scanForSend(params);
     }
 }
-
-export const ChatAttachmentScanService = new DefaultChatAttachmentScanService();

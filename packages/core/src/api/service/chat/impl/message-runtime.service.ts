@@ -21,7 +21,7 @@ import type { MessageRuntimeService } from "../port/runtime-slice.port.js";
  * run 时段消息读口门面：MessageService 端口面 ∪ 管理器独有读法。
  */
 export class DefaultMessageRuntimeService implements MessageRuntimeService {
-    constructor(private readonly manager: DefaultMessageManager) {}
+    private readonly manager: DefaultMessageManager = new DefaultMessageManager();
 
     listBySession(sessionId: string, options?: { includeHidden?: boolean }, hooks?: LongTaskHooks): Promise<Outcome<ChatMessageData[]>> {
         return this.manager.listBySession(sessionId, options, hooks);

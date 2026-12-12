@@ -3,12 +3,11 @@
  * sessionId 索引 in-flight run 的流式累积文本，供子会话页首次进入时查询已
  * 生成的 partial（eventBus 无 replay）。
  *
- * 类型真源从 manager 层派生别名（`ReturnType<typeof createAgentStreamRegistry>`，
- * agent-stream-registry.manager.ts:180）上移本端口：新端口类型名
- * `AgentStreamRegistryPort`——**不得沿用 `AgentStreamRegistry`**（它是 manager
- * 派生类型名，同名导出会触 G-E denylist；旧名随 runtime 字段删除自然消亡）。
- * 实现本体仍在 manager 层 `createAgentStreamRegistry`（结构满足本端口，
- * `AgentServiceFactory.createStreamRegistry` 返回标注改指本端口）。
+ * 类型真源上移本端口：端口类型名 `AgentStreamRegistryPort`——**不得沿用
+ * `AgentStreamRegistry`**（它是 manager 派生类型名，同名导出会触 G-E denylist；
+ * 旧名随 runtime 字段删除自然消亡）。实现本体住 manager 层类
+ * `AgentStreamRegistryImpl`（结构满足本端口；登记表 agentStreamRegistry 行体
+ * 直接 `new`，原 createAgentStreamRegistry 工厂随「不许工厂函数造对象」红线退役）。
  *
  * @module api/service/agent/port/agent-stream-registry
  */

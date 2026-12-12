@@ -48,14 +48,14 @@ export class DefaultPromptService implements PromptServicePort {
 
     /**
    * 装配期挂载 R6/R7 编排管理器（FamilyRegistryContainer 惯例）：manager 组装
-   * （deps 收口与 new）在 factory/tokenizer 的 mountPromptOrchestration，本方法
-   * 只收成品实例。重复调用覆盖（模块级单例的依赖只能装配期注入）。
+   * （deps 收口与 new）在 PromptOrchestration（api/service/prompt/impl/
+   * prompt-orchestration.service.ts，登记表 promptOrchestration 行的类），本方法
+   * 只收成品实例。重复调用覆盖（常驻行实例的依赖只能装配期注入）。
    */
-    // nm-style: keep-public — 装配接缝：唯一调用点在 factory/tokenizer 的 mountPromptOrchestration（经单例 PromptService 成员调用，检测器跨文件归因不到类成员）；本方法独占私有字段 previewManager/sessionPromptInputManager 的写入，承载 previewRealTurns/buildSessionPromptInput 的装配不变量。
+    // nm-style: keep-public — 装配接缝：唯一调用点在 PromptOrchestration 构造（经登记表 prompt 行实例调用，检测器跨文件归因不到类成员）；本方法独占私有字段 previewManager/sessionPromptInputManager 的写入，承载 previewRealTurns/buildSessionPromptInput 的装配不变量。
     mountOrchestration(deps: { readonly preview: PromptPreviewManager; readonly sessionPromptInput: SessionPromptInputManager }): void {
         this.previewManager = deps.preview;
         this.sessionPromptInputManager = deps.sessionPromptInput;
     }
 }
 
-export const PromptService = new DefaultPromptService();

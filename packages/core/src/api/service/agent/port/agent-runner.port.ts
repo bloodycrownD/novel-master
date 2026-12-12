@@ -1,11 +1,11 @@
 /**
- * Agent runner 端口（§5.4 工厂只返回服务接口）：`AgentServiceFactory.createRunner`
- * 的返回标注由 manager 层实现类名改为本端口。
+ * Agent runner 端口（§5.4 工厂只返回服务接口）：manager 层实现类名的返回标注
+ * 改指本端口。
  *
  * 实现宿主 {@link import("@/internal/domain/manager/agent/agent-runner.manager.js").DefaultAgentRunner}
  * 按结构满足本端口（agent-registry.manager 同款「结构满足」先例——R4 方向硬规则
  * 禁止 manager 反向 import service 层类型，端口不进 manager 文件）。生产两处
- * 消费（run-agent-turn 的 createRunner 调用）与 core 测试零改动。
+ * 消费（run-agent-turn 的 `new DefaultAgentRunner(...)` 装配点）与 core 测试零改动。
  *
  * @module api/service/agent/port/agent-runner.port
  */

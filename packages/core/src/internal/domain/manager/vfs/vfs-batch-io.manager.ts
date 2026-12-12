@@ -8,14 +8,13 @@ import { Concurrency } from "@/api/common/concurrency.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import { VfsBatchPath } from "@/internal/domain/component/vfs/vfs-batch-path.js";
 import { WriteWithRevision } from "@/internal/domain/manager/vfs/write-with-revision.manager.js";
 import { ImportTargetContext } from "@/internal/domain/component/vfs/import-target-context.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import { SessionPromptCaches } from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 import { Path } from "@/api/common/path.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
@@ -66,21 +65,20 @@ function exportRelativePath(childLogical: string, anchorLogical: string, selecti
 type VfsBatchIoManagerOptions = {
     /** @internal 回滚单测专用 */
     readonly testHook?: VfsBatchImportTestHook;
-    /**
-   * session scope 导入事务提交后清空提示词缓存用。
-   * 缺省**不清空**——由工厂负责注入；测试可直接构造 Default 验证旧行为或做故障注入。
-   */
-    readonly sessionKkv?: SessionKkvService;
 };
 
 /** 内部协作对象：批量协议四成员签名随 {@link VfsIoService} 的迁入成员锁定。 */
 export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" | "applyBatchIngest" | "applyBatchIngestWithWriter" | "planBatchExport"> {
     private readonly testHook?: VfsBatchImportTestHook;
-    private readonly sessionKkv?: SessionKkvService;
 
-    constructor(private readonly conn: TdbcConnection, private readonly repo: VfsEntryRepository, options: VfsBatchIoManagerOptions = {}) {
+    // 对象装配拍板②：依赖在类内部、用的时候才取——连接与会话 KKV 经 CoreInternal
+    // 取当代登记表条目/内部行，仓储按当代连接现造（不存和某一代绑定的实例）。
+    private get conn() { return CoreInternal.get("conn"); }
+    private get repo(): VfsEntryRepository { return new SqliteVfsEntryRepository(this.conn); }
+    private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
+
+    constructor(options: VfsBatchIoManagerOptions = {}) {
         this.testHook = options.testHook;
-        this.sessionKkv = options.sessionKkv;
     }
 
     async planBatchIngest(targetDir: string, entries: readonly BatchIngestRawEntry[]): Promise<Result<BatchIngestPlan, AppError>> {
@@ -404,7 +402,7 @@ export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" |
    */
     private async alignPromptCachesAfterWrite(sessionId: string | undefined, writtenCount: number): Promise<void> {
         if (writtenCount > 0 && this.sessionKkv && sessionId != null) {
-            await SessionPromptCaches.clear(sessionId, this.sessionKkv);
+            await SessionPromptCaches.clear(sessionId);
         }
     }
 

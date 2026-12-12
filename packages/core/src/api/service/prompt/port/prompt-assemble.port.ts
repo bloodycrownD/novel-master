@@ -15,7 +15,7 @@ import type { Result } from "@/api/common/errors/either.js";
 export type { PrepareUserMessagesForPromptRuntime };
 
 /**
- * Prompt 组装服务（无状态，单例经服务出口转出）。
+ * Prompt 组装服务（无状态纯转调；实例经登记表 promptAssemble 行取，模块级单例随对象装配删除）。
  */
 export interface PromptAssembleService {
     /** 用户消息附件拼装入口：宏展开失败沿 `Result.err`，不再原样上抛。 */

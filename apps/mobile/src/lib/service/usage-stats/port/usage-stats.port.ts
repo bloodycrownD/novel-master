@@ -7,7 +7,7 @@
  * 实现住 `impl/usage-stats.service.ts`（DefaultUsageStatsService）。
  */
 import type {AppError, Result} from '@novel-master/core/common';
-import type {SessionUsageDetail, UsageStatsBucket, UsageStatsFilter, UsageStatsModelRow, UsageStatsRequestPage, UsageStatsRequestPageQuery, UsageStatsSummary, UsageStatsService} from '@novel-master/core/service/chat';
+import type {SessionUsageDetail, UsageStatsBucket, UsageStatsFilter, UsageStatsModelRow, UsageStatsRequestPage, UsageStatsRequestPageQuery, UsageStatsSummary} from '@novel-master/core/service/chat';
 
 /**
  * 数据统计服务的手机端窄接口：统计页三页签（汇总 / 图表 / 流水、小时钻取）与
@@ -30,11 +30,7 @@ export interface UsageStatsServiceHandle {
     getSessionUsageDetail(sessionId: string): Promise<Result<SessionUsageDetail, AppError>>;
 }
 
-/** 类依赖：成员名 = 登记表条目名（spec §2.2）——核心条目撞服务行名 usageStats，加 core 前缀（§3.2）。 */
-export interface UsageStatsServiceDeps {
-    readonly coreUsageStats: UsageStatsService;
-}
-
+/** 类依赖已随对象装配改为类内取值属性（Services.get('coreUsageStats')，撞名条目 core 前缀）——端口不再声明依赖形状。 */
 export interface UsageStatsDomainService {
     readonly service: UsageStatsServiceHandle;
 }

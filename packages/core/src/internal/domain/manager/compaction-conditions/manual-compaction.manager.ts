@@ -27,13 +27,12 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
 import { assert } from "@/api/common/assert.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
 import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
-import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { Result } from "@/api/common/errors/either.js";
-import { createCompactionOps } from "./run-compaction.manager.js";
-import type { RunCompactionMessages } from "./run-compaction.manager.js";
+import { CompactionOps } from "./run-compaction.manager.js";
 
 /** 桌面 handler 差异语义的数据参数（§二取消定案；缺省 = 覆盖式登记、无 deadline）。 */
 export type ManualCompactionCancelParams = {
@@ -64,16 +63,6 @@ export interface ManualCompactionDepthReader {
     getHideStartDepth(): Promise<Result<number, AppError>>;
 }
 
-/** 手动压缩编排的绑定依赖（CompactionFactory 按 conn 组装后构造注入）。 */
-export interface ManualCompactionManagerDeps {
-    /** 域内自持的取消登记表（压缩键只由本类登记与中断，不跨域共享）。 */
-    readonly registry: AbortRegistry;
-    /** `getHideStartDepth` 经注入的 conditions 读口进核心（R21）。 */
-    readonly conditions: ManualCompactionDepthReader;
-    readonly sessionKkv: SessionKkvService;
-    readonly messages: RunCompactionMessages;
-}
-
 /** 中断 → Outcome 四分支的短路形态（completed / failed 不在这里产生）。 */
 function interrupted(hit: Interrupt): Outcome<never> {
     return hit.kind === "cancelled" ? {kind: "cancelled", reason: hit.reason} : {kind: "replaced"};
@@ -83,12 +72,15 @@ function interrupted(hit: Interrupt): Outcome<never> {
  * 手动压缩编排：登记 → 两道检查点 → 读深度 → manual 压缩 → finally 反注册。
  */
 export class ManualCompactionManager {
-    // nm-style: keep-local — registry 是编排与取消成员共享的进程级登记表（cancelManualCompaction 中断的必须是 runManualCompaction 登记的那一份），参数化会拆散配对不变量。
-    constructor(private readonly deps: ManualCompactionManagerDeps) {}
+    // nm-style: keep-local — registry 是编排与取消成员共享的进程级登记表（cancelManualCompaction 中断的必须是 runManualCompaction 登记的那一份），参数化会拆散配对不变量；公开只读供观测（ProjectManager.deletingIds 同款自有状态先例）。
+    readonly registry = new AbortRegistry();
+
+    /** `getHideStartDepth` 经 compactionConditions 行进核心（R21）。 */
+    private get conditions(): ManualCompactionDepthReader { return CoreInternal.get("compactionConditions"); }
 
     /** 取消在途的手动压缩（kind `compaction`）：对未登记 sessionId 静默 no-op。 */
     cancelManualCompaction(sessionId: string): void {
-        this.deps.registry.abort(ABORT_KEY.compaction(sessionId));
+        this.registry.abort(ABORT_KEY.compaction(sessionId));
     }
 
     /**
@@ -109,19 +101,19 @@ export class ManualCompactionManager {
             ...(cancel?.signal !== undefined ? {signal: cancel.signal} : {}),
         });
         if (cancel?.exclusive === true) {
-            if (!this.deps.registry.tryRegister(key, abortScope)) {
+            if (!this.registry.tryRegister(key, abortScope)) {
                 abortScope.dispose();
                 return {kind: "failed", error: cancel.conflictError ?? new AppError("PROVIDER_MODELS_IN_FLIGHT", {detail: key})};
             }
         } else {
-            this.deps.registry.register(key, abortScope);
+            this.registry.register(key, abortScope);
         }
         try {
             // 入口检查点：压缩还没动任何状态，取消零代价。
             const entry = abortScope.checkpoint();
             if (entry != null) return interrupted(entry);
             // 读深度失败：与抛错出口同收场（failed，UI 按「压缩链抛错」口径处理）。
-            const hiddenDepth = await this.deps.conditions.getHideStartDepth();
+            const hiddenDepth = await this.conditions.getHideStartDepth();
             if (!hiddenDepth.ok) return {kind: "failed", error: hiddenDepth.error};
             // hide 前最后一道编排层检查点：hide → invalidate → KKV 清理整段不可
             // 中断（中途抛错会留下「消息已隐藏、缓存未清」的半应用态）。
@@ -130,7 +122,7 @@ export class ManualCompactionManager {
             // hooks 穿透到压缩本体：desktop 现值——runCompaction 内部的入口与
             // 大读之后的 hide 前检查点共用同一 scope（desktop compaction.ts:93）。
             const hooks: LongTaskHooks = {checkpoint: () => abortScope.checkpoint()};
-            const ops = createCompactionOps({sessionKkv: this.deps.sessionKkv, messages: this.deps.messages});
+            const ops = new CompactionOps();
             const result = await ops.run({sessionId, hideStartDepth: hiddenDepth.value, trigger: "manual", hooks});
             // hooks 命中时本体返回 cancelled 形态（`ok:false` 分不出取消与真失败）。
             assert(result.cancelled !== true || abortScope.reason != null, "压缩本体报 cancelled 时 scope 必有 reason");
@@ -141,7 +133,7 @@ export class ManualCompactionManager {
         } catch (error) {
             return {kind: "failed", error: error instanceof AppError ? error : new AppError("INFRA_UNEXPECTED_ERROR", {detail: error instanceof Error ? error.message : String(error)}, {cause: error})};
         } finally {
-            this.deps.registry.unregister(key, abortScope);
+            this.registry.unregister(key, abortScope);
             abortScope.dispose();
         }
     }

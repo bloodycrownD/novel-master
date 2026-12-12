@@ -12,24 +12,20 @@ import type {ChatMessageData, ComposerDraftTokenRange, MessageAttachment, Rollba
 import type {SessionAgentMeta} from '@novel-master/core/model/agent';
 import type {ChatMessageLike, ChatPartsService} from '@novel-master/core/service/chat';
 import type {AppError, Result} from '@novel-master/core/common';
-import type {ChatRepo, ComposerSendIntent, ComposerSendIntentInput, ComposerSendScanOutcome} from '@/lib/repository/chat/port/chat.port';
+import {Services} from '@/lib/service/registry';
+import type {ComposerSendIntent, ComposerSendIntentInput, ComposerSendScanOutcome} from '@/lib/repository/chat/port/chat.port';
 import type {ChatService} from '../port/chat.port';
 
 /** descriptor/notFoundMessage 的返回类型包外无独立导出（core model/common 桶未转出），经核心端口成员索引取型防漂移。 */
 type RollbackConfirmDescriptor = ReturnType<ChatPartsService['descriptor']>;
 type CoreMessageDescriptor = ReturnType<ChatPartsService['notFoundMessage']>;
 
-export interface ChatServiceDeps {
-    readonly chatRepo: ChatRepo;
-}
-
 // nm-style: keep-public — 服务行是界面/hooks 的唯一出口，registry 是唯一调用方
 /** chat 域服务：chatRepo 的逐方法薄门面（裁决①「服务逐方法转调」形态本身）。 */
 export class DefaultChatService implements ChatService {
-    private readonly chatRepo: ChatRepo;
-
-    constructor(deps: ChatServiceDeps) {
-        this.chatRepo = deps.chatRepo;
+    // chat 仓储（登记行 chatRepo，发送链扫描/门闩与零件的核心触点通道）：取值属性，成员调用时才查登记表。
+    private get chatRepo() {
+        return Services.get('chatRepo');
     }
 
     // 成员一律箭头属性（对齐 SessionsApi 同族薄门面的防 this 丢失口径）：消费点存在

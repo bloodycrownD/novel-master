@@ -16,7 +16,8 @@ import {LogFactory} from '@novel-master/core/common';
 import type {DocumentIoPort, DocumentPickPort, ExportViaPickerOptions, PickedFileWithMeta, PickedLocalFile, PickAndReadOptions, PickLocalFileOptions} from '../port/document-io.port';
 import {AppToast} from '@/lib/app-toast';
 import {coreT} from '@/lib/utils/i18n/core';
-import {RnFileIo} from '@/lib/repository/file-io/impl/rn-file-io.repository';
+import {Services} from '@/lib/service/registry';
+import type {FileIoPort} from '../../file-io/port/file-io.port';
 
 /** 读字节段耗时打点（spec Step 0 三段之一）：与 core 解析/分片共用同一 scope。 */
 const log = LogFactory.create('vfs.import');
@@ -65,7 +66,12 @@ export const DocumentPick: DocumentPickPort = {
     }
 }
 
-export const DocumentIo: DocumentIoPort = {
+export class DocumentIo implements DocumentIoPort {
+    /** 文件机制（登记行 fileIoRepo）：方法体调用时才查登记表，不攥本代实例。 */
+    private get fileIo(): FileIoPort {
+        return Services.get('fileIoRepo');
+    }
+
     /** 已知扩展名 → MIME 列表（无法识别时返回空数组；services/C-4 收编）。 */
     knownTypesForExtension(ext: string): string[] {
         try {
@@ -74,18 +80,18 @@ export const DocumentIo: DocumentIoPort = {
         } catch {
             return [];
         }
-    },
+    }
 
     /**
    * 把内容经系统「另存为」对话框导出：先写 CacheDir 临时文件，再弹保存 UI；
    * 无论成功、取消还是失败，都在 finally 里清理临时文件，避免污染缓存。
    */
     async exportBytes(options: ExportViaPickerOptions): Promise<'saved' | 'cancelled'> {
-        const fs = RnFileIo.blobFs();
+        const fs = this.fileIo.blobFs();
         const tmpPath = `${fs.dirs.CacheDir}/${options.fileName}`;
         try {
             await options.write(tmpPath);
-            const [result] = (await saveDocuments({sourceUris: [RnFileIo.toFileUri(tmpPath)], mimeType: options.mimeType, fileName: options.fileName, copy: options.copy ?? true})) ?? [];
+            const [result] = (await saveDocuments({sourceUris: [this.fileIo.toFileUri(tmpPath)], mimeType: options.mimeType, fileName: options.fileName, copy: options.copy ?? true})) ?? [];
             if (result?.error) {
                 // nm-throw: keep — 与 @react-native-documents/picker 官方 SDK 的边界：saveDocuments 把失败装在返回值的 error 字段（不 reject），本层转成 throw 交给上层编排层 throw 通道，由业务域 catch 映射
                 throw new Error(result.error);
@@ -100,7 +106,7 @@ export const DocumentIo: DocumentIoPort = {
         } finally {
             await fs.unlink(tmpPath).catch(() => undefined);
         }
-    },
+    }
 
     /** 选一个文档并拷入 caches 目录，返回本地 fs 路径；用户取消返回 null。 */
     async pickToLocalPath(options: PickLocalFileOptions): Promise<PickedLocalFile | null> {
@@ -117,10 +123,10 @@ export const DocumentIo: DocumentIoPort = {
             throw options.buildCopyError?.(copyResult.copyError) ?? new Error(copyResult.copyError ?? coreT({key: 'ui.vfs.document_read_failed'}));
         }
         return {
-            fsPath: RnFileIo.localUriToFsPath(copyResult.localUri),
+            fsPath: this.fileIo.localUriToFsPath(copyResult.localUri),
             fileName: originalName,
         };
-    },
+    }
 
     /**
    * 选一个文档并整包读为字节，**连同原件名一起返回**；用户取消返回 null。
@@ -131,11 +137,11 @@ export const DocumentIo: DocumentIoPort = {
    */
     // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
     async pickAndReadFileWithMeta(options: PickAndReadOptions): Promise<PickedFileWithMeta | null> {
-        const picked = await DocumentIo.pickToLocalPath(options);
+        const picked = await this.pickToLocalPath(options);
         if (picked == null) {
             return null;
         }
-        const fs = RnFileIo.blobFs();
+        const fs = this.fileIo.blobFs();
         if (options.maxBytes != null && options.buildTooLargeError != null) {
             // stat 失败（权限/时序等）放行走原流程。
             const size: unknown = await fs
@@ -159,15 +165,15 @@ export const DocumentIo: DocumentIoPort = {
             bytes,
             fileName: picked.fileName ?? DEFAULT_PICKED_FILE_NAME,
         };
-    },
+    }
 
     /** 选一个文档并以 UTF-8 文本读出；用户取消返回 null。 */
     // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
     async pickAndReadText(options: PickLocalFileOptions): Promise<string | null> {
-        const picked = await DocumentIo.pickToLocalPath(options);
+        const picked = await this.pickToLocalPath(options);
         if (picked == null) {
             return null;
         }
-        return RnFileIo.blobFs().readFile(picked.fsPath, 'utf8');
-    },
-};
+        return this.fileIo.blobFs().readFile(picked.fsPath, 'utf8');
+    }
+}

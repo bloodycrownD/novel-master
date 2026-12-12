@@ -33,23 +33,23 @@ import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.j
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { ResolvedPromptTokens } from "@/internal/domain/model/tokenizer/resolved-prompt-tokens.js";
 import { MessageBodyText } from "@/internal/domain/component/chat/message-body-text.js";
-import { PromptLlmInputCount } from "@/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
+import type { PromptLlmInputCount } from "@/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
 import type { CountPromptLlmInputParams } from "@/api/model/tokenizer/count-prompt-llm-input-params.js";
 import { CjkAwareEstimate } from "@/internal/domain/component/tokenizer/estimate-tokens-cjk-aware.js";
 import { promptWholeCache } from "@/internal/domain/repo/tokenizer/prompt-whole-cache.js";
 import type { PromptWholeCacheEntry } from "@/internal/domain/repo/tokenizer/prompt-whole-cache.js";
-import { ChatTokenEstimateMemo } from "@/internal/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
+import type { ChatTokenEstimateMemo } from "@/internal/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
 import { TokenizerFamilyResolver } from "@/internal/domain/component/tokenizer/resolve-tokenizer-family.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import { TokenChunkCache, tokenChunkCache } from "@/internal/domain/repo/tokenizer/token-chunk-cache.js";
 import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
-import { serializePromptLlmInput } from "@/internal/domain/manager/prompt/serialize-prompt-llm-input.manager.js";
+import type { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { TokenCountTools } from "@/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
 import { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
-import { PromptUsageApprox } from "@/internal/domain/manager/tokenizer/prompt-usage-approx.manager.js";
+import type { PromptUsageApprox } from "@/internal/domain/manager/tokenizer/prompt-usage-approx.manager.js";
 import { TokenCounterMode } from "@/internal/domain/component/provider/token-counter-mode.js";
 import type { SessionPromptInputBundle } from "@/api/model/chat/session-prompt-input-bundle.js";
-import { TokenizerFamilyRegistry } from "@/internal/domain/manager/tokenizer/family-registry.manager.js";
 import { AssertionError } from "@/api/common/assert.js";
 import type { SessionTokenStats } from "@/api/model/tokenizer/session-token-stats.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
@@ -169,6 +169,21 @@ export interface EstimateSessionParams {
 export class PromptUsageManager {
     private sessionDeps: PromptTokenUsageSessionDeps | undefined;
 
+    /** 家族计数器注册中心（tokenizerFamilyRegistry 内部行，常驻行）。 */
+    private get familyRegistry() { return CoreInternal.get("tokenizerFamilyRegistry"); }
+
+    /** prompt token 计数编排（内部行 promptLlmInputCount）。 */
+    private get promptLlmInputCount(): PromptLlmInputCount { return CoreInternal.get("promptLlmInputCount"); }
+
+    /** chip token 读数进程内记忆（内部行 chatTokenEstimateMemo）。 */
+    private get memo(): ChatTokenEstimateMemo { return CoreInternal.get("chatTokenEstimateMemo"); }
+
+    /** token 读口近似链（内部行 promptUsageApprox）。 */
+    private get approx(): PromptUsageApprox { return CoreInternal.get("promptUsageApprox"); }
+
+    /** 提示词组装绑定面（内部行 promptBuilder）。 */
+    private get promptBuilder(): PromptBuilder { return CoreInternal.get("promptBuilder"); }
+
     /** 装配期挂载 R15 会话读口依赖（estimateSession 调用前必须完成；重复挂载覆盖）。 */
     // nm-style: keep-public — 装配接缝：唯一调用点在 api/factory/tokenizer 的 mountPromptOrchestration（装配期注入会话读口依赖），本方法独占私有字段 sessionDeps 的写入，承载 estimateSession/estimateSessionFallback 的装配不变量；检测器生产口径不含 api 层引用。
     mountSessionDeps(deps: PromptTokenUsageSessionDeps): void {
@@ -184,7 +199,7 @@ export class PromptUsageManager {
    * JSON.stringify，两个调用点必须留在弃权检查点之后。
    */
     private buildMemoKey(params: CountPromptLlmInputParams): string | null {
-        return ChatTokenEstimateMemo.buildKey({
+        return this.memo.buildKey({
             savedModelId: params.savedModelId,
             workplaceFingerprint: params.ctx?.workplaceFingerprint,
             messages: params.ctx?.messages,
@@ -229,7 +244,7 @@ export class PromptUsageManager {
         if (text.length === 0) {
             return 0;
         }
-        const heuristic = await params.registry.approximation.countText(text);
+        const heuristic = await this.familyRegistry.approximation.countText(text);
         return Math.max(heuristic.tokenCount, CjkAwareEstimate.estimate(text));
     }
 
@@ -245,14 +260,14 @@ export class PromptUsageManager {
         // 预查是纯优化：任何一步失败（registry 异常 / KKV 种子失败）都静默按
         // miss 走估算——估算路径是首帧与压缩评估的关键路径，不能被 L1 预查带崩。
         try {
-            const override = params.tokenizerOverride ?? (await params.registry.getTokenizerOverride?.()) ?? "auto";
-            const vendorModelId = await PromptLlmInputCount.resolveVendorModelIdFromSaved(params.savedModelId, params.savedModels);
+            const override = params.tokenizerOverride ?? (await this.familyRegistry.getTokenizerOverride?.()) ?? "auto";
+            const vendorModelId = await this.promptLlmInputCount.resolveVendorModelIdFromSaved(params.savedModelId, params.savedModels);
             const family = TokenizerFamilyResolver.resolve(vendorModelId, override);
             const scope = TokenChunkCache.buildCounterScope({
                 vendorModelId,
                 tokenizerOverride: override,
                 tokenizerFamily: family,
-                driverName: params.registry.driverName,
+                driverName: this.familyRegistry.driverName,
             });
             const contentHash = TokenChunkCache.chunkHash16(serialized);
             const hit = promptWholeCache.lookup("", scope, contentHash);
@@ -335,7 +350,7 @@ export class PromptUsageManager {
             // 命中即精确档，与下方 L1 预查同精神，不给「锁死估算档」留口）。
             const memoKey = this.buildMemoKey(params);
             if (memoKey != null) {
-                const memoHit = ChatTokenEstimateMemo.lookup(sessionId, memoKey);
+                const memoHit = this.memo.lookup(sessionId, memoKey);
                 if (memoHit != null) {
                     return {
                         kind: "completed",
@@ -364,18 +379,18 @@ export class PromptUsageManager {
             // 恰是要消灭的成本；「同内容已有精确读数」由上方记忆精确条目覆盖。
             const fingerprint = params.ctx?.workplaceFingerprint;
             if (fingerprint != null && params.ctx != null && AgentPromptLayout.hasWorkplace(params.layout) && params.ctx.workplaceDisplay.length > 0) {
-                let wpEstimate = ChatTokenEstimateMemo.lookupWorkplaceEstimateByFingerprint(fingerprint);
+                let wpEstimate = this.memo.lookupWorkplaceEstimateByFingerprint(fingerprint);
                 if (wpEstimate == null) {
                     wpEstimate = CjkAwareEstimate.estimate(params.ctx.workplaceDisplay);
-                    ChatTokenEstimateMemo.rememberWorkplaceEstimateByFingerprint(fingerprint, wpEstimate);
+                    this.memo.rememberWorkplaceEstimateByFingerprint(fingerprint, wpEstimate);
                 }
                 const WP_SENTINEL = "W";
                 const sentinelInput = { ...params.ctx, workplaceDisplay: WP_SENTINEL };
-                const sentinelSerialized = await serializePromptLlmInput(params.layout, sentinelInput);
+                const sentinelSerialized = await this.promptBuilder.cliText(params.layout, sentinelInput);
                 if (!sentinelSerialized.ok) return { kind: "failed", error: sentinelSerialized.error };
                 const sentinelText = sentinelSerialized.value + TokenCountTools.serialize(params.tools);
                 const tokenCount = wpEstimate + CjkAwareEstimate.estimate(sentinelText) - CjkAwareEstimate.estimate(WP_SENTINEL);
-                ChatTokenEstimateMemo.remember(sessionId, memoKey!, {
+                this.memo.remember(sessionId, memoKey!, {
                     tokenCount,
                     estimated: true,
                     counterKind: "heuristic",
@@ -390,7 +405,7 @@ export class PromptUsageManager {
                     },
                 };
             }
-            const serializedResolved = await serializePromptLlmInput(params.layout, params.ctx);
+            const serializedResolved = await this.promptBuilder.cliText(params.layout, params.ctx);
             if (!serializedResolved.ok) return { kind: "failed", error: serializedResolved.error };
             const serialized = serializedResolved.value + TokenCountTools.serialize(params.tools);
             const cached = await this.lookupWholeCacheEntry(sessionId, params, serialized, sessionKkv);
@@ -413,7 +428,7 @@ export class PromptUsageManager {
             // 浪费，直接用 CJK 感知单趟。
             const tokenCount = CjkAwareEstimate.estimate(serialized);
             if (memoKey != null) {
-                ChatTokenEstimateMemo.remember(sessionId, memoKey, {
+                this.memo.remember(sessionId, memoKey, {
                     tokenCount,
                     estimated: true,
                     counterKind: "heuristic",
@@ -450,7 +465,7 @@ export class PromptUsageManager {
         // 零。命中但只有估读时照旧走真计数——升级本来就是来补精确值的。
         const preciseMemoKey = this.buildMemoKey(params);
         if (preciseMemoKey != null) {
-            const preciseMemoHit = ChatTokenEstimateMemo.lookup(sessionId, preciseMemoKey);
+            const preciseMemoHit = this.memo.lookup(sessionId, preciseMemoKey);
             if (preciseMemoHit != null && preciseMemoHit.estimated === false) {
                 return {
                     kind: "completed",
@@ -471,7 +486,7 @@ export class PromptUsageManager {
         // 会话实参、计数 params 此前却没有归属信息源。不新建对象语义——展开原
         // params 后覆盖 sessionId 一项，调用方显式传的值本就以本读口实参为准
         // （读口签名必带 sessionId，两者冲突时以读口为准才是正确归属）。
-        const local = await PromptLlmInputCount.count({ ...params, sessionId });
+        const local = await this.promptLlmInputCount.count({ ...params, sessionId });
         if (!local.ok) return { kind: "failed", error: local.error };
         tokenChunkCache.advanceGeneration(sessionId, {
             persist: { sessionKkv },
@@ -483,7 +498,7 @@ export class PromptUsageManager {
         // 预查兜底也不存在「锁死估算档」的回归口。失败/降级读数（heuristic 档）
         // 同样如实入册：同键复用与当场重算同值，不是缓存污染。
         if (preciseMemoKey != null) {
-            ChatTokenEstimateMemo.remember(sessionId, preciseMemoKey, {
+            this.memo.remember(sessionId, preciseMemoKey, {
                 tokenCount: local.value.tokenCount,
                 estimated: local.value.estimated,
                 counterKind: local.value.counterKind,
@@ -578,9 +593,9 @@ export class PromptUsageManager {
         // desktop 恒有 node 驱动注册、mobile 恒有 rn 驱动注册（T-T9c/T-T10）；
         // 无驱动注册（测试/未装配）回落字符折算地板。contextWindow 无模型即 undefined。
         if (!savedModelId) {
-            const serialized = await serializePromptLlmInput(layout, ctx);
+            const serialized = await this.promptBuilder.cliText(layout, ctx);
             if (!serialized.ok) return Result.err(serialized.error);
-            const count = await PromptUsageApprox.countFallback(serialized.value);
+            const count = await this.approx.countFallback(serialized.value);
             return Result.ok({ tokenCount: count, estimated: true, counterKind: "heuristic", contextWindow: undefined, source: "local", savedModelId: undefined, bundle });
         }
 
@@ -593,7 +608,7 @@ export class PromptUsageManager {
         // 传 sessionKkv 命中上次 completed run 落库的 API 占用（含跨重启），与压缩
         // 评估同一读口、同一口径；preferEstimate / shouldBail 按调用方现值透传
         // （mobile :225-232 同款 boolean → Interrupt 映射，run 在途收 replaced）。
-        const outcome = await this.resolve(sessionId, { layout, ctx, savedModelId, registry: TokenizerFamilyRegistry, tokenizerOverride: mode.value, savedModels: deps.savedModels }, {
+        const outcome = await this.resolve(sessionId, { layout, ctx, savedModelId, registry: this.familyRegistry, tokenizerOverride: mode.value, savedModels: deps.savedModels }, {
             sessionKkv: deps.sessionKkv,
             ...(preferEstimate ? { preferEstimate: true } : {}),
             shouldBail: shouldBail != null ? (): Interrupt | null => (shouldBail() === true ? { kind: "replaced" } : null) : undefined,
@@ -636,7 +651,7 @@ export class PromptUsageManager {
         // `${role}: ${body}` 拼串、`\n\n` 连接——build 全链失败时的「仍可一用」
         // 退化口径，只统计可见消息正文、不做整串装配。
         const serialized = all.value.filter((m) => !m.hidden).map((m) => `${m.role}: ${MessageBodyText.fromBlocks(m.content.blocks)}`).join("\n\n");
-        const count = await PromptUsageApprox.countFallback(serialized);
+        const count = await this.approx.countFallback(serialized);
         // 模型身份探测（mobile 旧链逐字）：workspace 读失败整体 err（旧 loadFallback 同款），
         // build 失败/弃权容忍回 workspace 当前模型。
         const workspace = await deps.workspaceModel.getCurrentModelId();
@@ -668,7 +683,7 @@ export class PromptUsageManager {
    * vendorModelId ""，缺省同值）。
    */
     async estimateText(text: string, savedModelId?: string): Promise<Result<number, AppError>> {
-        return Result.ok(await PromptUsageApprox.countFallback(text, savedModelId));
+        return Result.ok(await this.approx.countFallback(text, savedModelId));
     }
 
     /**
@@ -677,8 +692,7 @@ export class PromptUsageManager {
    * register 注入桥实现；desktop 缺省 undefined 时 no-op 不抛）。
    */
     cancelSessionCounts(sessionId: string): void {
-        TokenizerFamilyRegistry.cancelSessionCounts?.(sessionId);
+        this.familyRegistry.cancelSessionCounts?.(sessionId);
     }
 }
 
-export const PromptTokenUsage = new PromptUsageManager();

@@ -16,18 +16,25 @@ import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { SqliteProjectRepository } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import { SqliteSkillRegisterRepository } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 
-/** 清一轮孤儿行（db-maintenance 手动链调用）。 */
-export const SkillRegisterGc = {
+/**
+ * 清一轮孤儿行（db-maintenance 手动链调用；原对象字面量补成类，对象装配
+ * 「对象字面量补成类」口径，登记内部行 skillRegisterGc；conn 经取值属性取，
+ * 对象装配拍板②）。
+ */
+export class SkillRegisterGc {
+    /** 依赖构造参数改取值属性（对象装配拍板②）：conn 行间取。 */
+    private get conn() { return CoreInternal.get("conn"); }
+
     // nm-style: keep-public — 孤儿行清理是技能注册表域的维护逻辑（scope 换算、目录探测都跟
     // skill_register 数据模型走），按域归属住独立 manager；db-maintenance 是清理链编排层
     // （FileCacheGcTask 同款先例），内联会把技能域实现搬进 db 编排文件。
-    async purgeOrphanRows(conn: TdbcConnection): Promise<void> {
-        const rows = await new SqliteSkillRegisterRepository(conn).listAllRows();
-        const entryRepo = new SqliteVfsEntryRepository(conn);
+    async purgeOrphanRows(): Promise<void> {
+        const rows = await new SqliteSkillRegisterRepository(this.conn).listAllRows();
+        const entryRepo = new SqliteVfsEntryRepository(this.conn);
         // 在用项目全集（list 只出未删行）：project 范围的行按「项目仍在」决定探测与否。
-        const aliveProjectIds = new Set((await new SqliteProjectRepository(conn).list()).map((project) => project.id));
+        const aliveProjectIds = new Set((await new SqliteProjectRepository(this.conn).list()).map((project) => project.id));
         const victims: Array<{ scopeKey: string; skillName: string }> = [];
         for (const row of rows) {
             // 行 → 技能目录绝对前缀（换算复用 VfsRoots.skillRoot）：global 走全局根；
@@ -52,12 +59,12 @@ export const SkillRegisterGc = {
         }
         // 注册表行数极小（只有被拨过开关的技能有行）：单事务批量删。
         if (victims.length > 0) {
-            await conn.transaction(async (tx) => {
+            await this.conn.transaction(async (tx) => {
                 const register = new SqliteSkillRegisterRepository(tx);
                 for (const victim of victims) {
                     await register.removeRow(victim.scopeKey, victim.skillName);
                 }
             });
         }
-    },
-} as const;
+    }
+}

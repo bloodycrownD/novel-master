@@ -7,15 +7,16 @@
  */
 import {type AppError, Result} from '@novel-master/core/common';
 import type {FileHistoryEntry} from '@novel-master/core/model/vfs';
-import type {FileHistoryService as FileHistoryPort, FileHistoryServiceDeps} from '../port/file-history.port';
+import type {FileHistoryService as FileHistoryPort} from '../port/file-history.port';
+import {Services} from '@/lib/service/registry';
 
 export class FileHistoryService implements FileHistoryPort {
-    constructor(private readonly deps: FileHistoryServiceDeps) {}
+    private get fileHistoryRepo() { return Services.get('fileHistoryRepo'); }
 
     /** 列文件历史：version 升序即时间序，相邻同内容已合并，删除墓碑参与序列。 */
     // nm-style: keep-public — 文件服务出口：Step 15 的文件历史屏按依赖方向只经 service 互引，不直引 core 装配细节
     async list(p: {path: string}): Promise<Result<readonly FileHistoryEntry[], AppError>> {
-        const listed = await this.deps.fileHistoryRepo.listHistory(p.path);
+        const listed = await this.fileHistoryRepo.listHistory(p.path);
         if (!listed.ok) {
             return Result.err(listed.error);
         }
@@ -25,7 +26,7 @@ export class FileHistoryService implements FileHistoryPort {
     /** 还原到指定版本；墓碑版本 = 恢复已删除文件。返回还原产生的新 head 版本号。 */
     // nm-style: keep-public — 同 list：文件历史屏的唯一还原出口
     async restoreToVersion(p: {path: string; version: number}): Promise<Result<{restoredVersion: number}, AppError>> {
-        const restored = await this.deps.fileHistoryRepo.restoreToVersion(p.path, p.version);
+        const restored = await this.fileHistoryRepo.restoreToVersion(p.path, p.version);
         if (!restored.ok) {
             return Result.err(restored.error);
         }

@@ -26,7 +26,8 @@ export type TruncateTailDeps = Pick<CheckpointRepoDeps, "checkpointRepo"> & {
     readonly sessionKkv: SessionKkvRepository;
 };
 
-export const TruncateTail = {
+/** 共享 tail 截断事务体（原 TruncateTail 对象字面量补成类，登记内部行 truncateTail——对象装配拍板②）。 */
+export class TruncateTail {
     /**
    * 在已有事务内截断 tail 消息并清理 checkpoint。
    *
@@ -37,6 +38,9 @@ export const TruncateTail = {
    * 1. 子查询列出 seq > afterSeq 的 tail → deleteCheckpointsForMessages（只删锚点行）
    * 2. messages.deleteAfterSeq(sessionId, afterSeq)
    * 3. 若 tail 非空 → 清 backfill 游标（seq 复用防线）+ 清空 Composer 无叉 chip 对应 kkv 域
+   *
+   * deps 形参保留不收成取值属性：三个仓储由调用方用事务回调给的 tx 现造传入
+   * （外层根连接在事务持锁期间不可用，那是死锁不是报错）。
    */
     async truncate(deps: TruncateTailDeps, params: TruncateTailParams): Promise<void> {
         const { sessionId, afterSeq } = params;
@@ -63,5 +67,5 @@ export const TruncateTail = {
                 await deps.sessionKkv.clearDomain(sessionId, domain);
             }
         }
-    },
-} as const;
+    }
+}

@@ -13,18 +13,13 @@ import type { SessionAgentConfig, SessionAgentConfigPatch } from "@/api/model/ch
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { DefaultSessionManager } from "@/internal/domain/manager/chat/session.manager.js";
-import type { SessionManagerDeps } from "@/internal/domain/manager/chat/session.manager.js";
 import type { SessionService } from "../port/session.port.js";
 
 /**
  * Session service facade; `create` copies project template into session VFS.
  */
 export class DefaultSessionService implements SessionService {
-    private readonly manager: DefaultSessionManager;
-
-    constructor(deps: SessionManagerDeps) {
-        this.manager = new DefaultSessionManager(deps);
-    }
+    private readonly manager: DefaultSessionManager = new DefaultSessionManager();
 
     listByProject(projectId: string): Promise<Result<ChatSession[], AppError>> {
         return this.manager.listByProject(projectId);

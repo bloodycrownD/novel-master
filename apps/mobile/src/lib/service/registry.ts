@@ -11,6 +11,8 @@
 import {LazyRegistry, type RegistryAccessor, type RegistryRow} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
+import {ProjectLifecycleManager} from '@/lib/manager/project-lifecycle.manager';
+import {StartupCleanupManager} from '@/lib/manager/startup-cleanup.manager';
 import {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
 import type {MobileRuntimeCore} from '@/lib/manager/runtime.port';
 import {AppearancePrefRepository} from '@/lib/repository/appearance-pref/impl/appearance-pref.repository';
@@ -89,7 +91,7 @@ export const Services = {
 /** 行工厂签名（引擎形态 RegistryRow<ServiceSet, keyof ServiceSet> 的本端别名；测试访问函数用）。 */
 export type RowFactory = RegistryRow<ServiceSet, keyof ServiceSet>;
 
-/** 行表：行体一律以 spec §3.2 行表为准；当前 = §3.2 最终态全表（41 服务 + 21 仓储 = 62 行，与条目合计名字两两不同）。
+/** 行表：行体一律以 spec §3.2 行表为准；当前 = §3.2 最终态全表（41 服务 + 21 仓储 + 2 管理器 = 64 行，与条目合计名字两两不同）。
  *  构造期绑定行按 §3.2 ◆/§3.3 清单登记六个：skills、uiPref、projectRepo、sessionRepo、chatSessions、
  *  chatProjects——其中 projectRepo/sessionRepo 随 W5 换 pick 懒载体（getter 对象整传，
  *  按判定标准已非构造期读死），真正攥本代快照的是 skills/uiPref/chatSessions/chatProjects
@@ -130,6 +132,10 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     maintenanceRepo: () => new MaintenanceRepository(),
     // 类内取值属性自取 documentIoRepo / fileIoRepo 两行（对象装配拍板②），行体只剩 new
     yamlDocumentManager: () => new YamlDocumentManager(),
+    // lib/manager 静态对象补类（对象装配拍板②）：repo 依赖改类内取值属性（登记行 projectRepo）；进程级锁 deletingIds 住模块 holder，跨 install 换代保留
+    projectLifecycleManager: () => new ProjectLifecycleManager(),
+    // lib/manager 静态对象补类：sessions / appUi / fileIo 三依赖改类内取值属性（登记行 sessionRepo / uiPref / fileIoRepo），run() 无参
+    startupCleanupManager: () => new StartupCleanupManager(),
     // —— chat 域行（W2 批，spec §3.2/§5.2 最终态）——
     // chat 服务行（「chat 服务行」裁决新增行）：成员经 chatRepo 逐字转调核心（发送链扫描/门闩、零件、R16 agent meta）；composer/transcript 两线消费。
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new

@@ -11,6 +11,7 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { type AgentRunDeps } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 
 /**
@@ -22,8 +23,18 @@ export type ResolvedAgentForProject = {
     readonly definition: AgentDefinition;
 };
 
-/** 项目域 Agent 解析入口集合。 */
-export const AgentProjectResolver = {
+/**
+ * 项目域 Agent 解析入口集合（原 AgentProjectResolver 对象字面量补成类，登记内部行
+ * agentProjectResolver）：依赖构造参数改取值属性（对象装配拍板②）——sessions /
+ * agentRegistry 切片在用的时候才取，无内存状态，与原单例语义一致。
+ */
+export class AgentProjectResolver {
+    /** 会话级智能体配置读口切片（sessions 行）。 */
+    private get sessions(): Pick<AgentRunDeps, "sessions">["sessions"] { return CoreInternal.get("sessions"); }
+
+    /** 两层清单窄切片（agentRegistry 行：get 按项目层优先回落全局）。 */
+    private get agentRegistry(): Pick<AgentRunDeps, "agentRegistry">["agentRegistry"] { return CoreInternal.get("agentRegistry"); }
+
     /**
    * 读取会话智能体配置并解析为运行时 Agent 定义。
    *
@@ -35,12 +46,12 @@ export const AgentProjectResolver = {
    * @breaking `sessionId` 必填，
    * 所有调用点（core 内 `run-agent-turn.ts` + apps 多处）需同步透传。
    */
-    async resolve(deps: Pick<AgentRunDeps, "sessions" | "agentRegistry">, projectId: string, sessionId: string): Promise<Result<ResolvedAgentForProject, AppError>> {
+    async resolve(projectId: string, sessionId: string): Promise<Result<ResolvedAgentForProject, AppError>> {
         // 会话独立持有 agentId，去 registry 取 definition（两层解析）。
-        const sessionConfig = await deps.sessions.getSessionAgentConfig(sessionId);
+        const sessionConfig = await this.sessions.getSessionAgentConfig(sessionId);
         if (!sessionConfig.ok) return Result.err(sessionConfig.error);
         const agentId = sessionConfig.value.agentId;
-        const definition = await deps.agentRegistry.get(projectId, agentId);
+        const definition = await this.agentRegistry.get(projectId, agentId);
         if (!definition.ok) {
             // registry.get 失败归一化为 AGENT_REFERENCED_NOT_FOUND（模板 error.agent.referenced_not_found），
             // 保留原始错误消息便于诊断。
@@ -48,5 +59,5 @@ export const AgentProjectResolver = {
             return Result.err(new AppError("AGENT_REFERENCED_NOT_FOUND", { agentId, detail }));
         }
         return Result.ok({ source: "session", agentId, definition: definition.value });
-    },
-} as const;
+    }
+}

@@ -6,9 +6,7 @@
  */
 import type {AbortScope} from '@novel-master/core/model/abort';
 import type {SessionAgentConfig, SessionAgentConfigPatch} from '@novel-master/core/model/chat';
-import type {SessionService} from '@novel-master/core/service/chat';
-import type {PersistentState} from '@novel-master/core/service/persistent-state';
-import type {ModelPickerRows, ProviderModelService, ProviderService} from '@novel-master/core/service/provider';
+import type {ModelPickerRows} from '@novel-master/core/service/provider';
 import type {CreateProviderInput, EditProviderPatch, ProviderListItem} from '@novel-master/core/service/provider';
 import type {LlmProvider, SavedModel, SavedModelSettingsPatch} from '@novel-master/core/model/provider';
 import type {AppError, Result} from '@novel-master/core/common';
@@ -78,12 +76,4 @@ export interface ProvidersService {
     readonly sessions: SessionAgentConfigHandle;
     /** 行展示文本（已关闭 / 已删除统一占位「模型不存在」，不回退裸 UUID）；页面组件经注册表取用。 */
     readonly modelLabelText: (savedModelId: string) => Promise<string>;
-}
-
-/** 登记行 providers 的依赖：成员名 = 登记表条目名（spec §2.2，撞名的 core 条目加 core 前缀），方法体经 deps.X 懒解析现取；savedModelRepo 仓储已收回核心，不再出厂（spec §253）。 */
-export interface ProvidersServiceDeps {
-    readonly coreProviders: ProviderService;
-    readonly providerModels: ProviderModelService;
-    readonly state: PersistentState;
-    readonly sessions: SessionService;
 }

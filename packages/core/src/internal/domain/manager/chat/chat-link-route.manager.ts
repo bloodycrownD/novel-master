@@ -13,13 +13,14 @@
  * 层需要 projectId（缺则跳过）、`global` 层无条件——desktop 现行三层序列
  * 会话→项目→全局、mobile 两层会话→项目，两端差异由入参 `levels` 原样保留。
  *
- * 探测通道由装配面构造时注入（本进程会话树服务，与 runtime 契约 `vfs()` 同引用；
- * 模块级单例的依赖只能装配期注入——同 PromptService.mountOrchestration 惯例）。
+ * 探测通道是本进程会话树服务，与 runtime 契约 `vfs()` 同引用——经取值属性
+ * 取 vfs 行（行体造的函数即桌面现状 sessionVfs），装配期注入随之取消。
  *
  * @module domain/manager/chat/chat-link-route
  */
 
 import { ChatLinkResolver } from "@/internal/domain/component/chat/resolve-chat-link-target.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { Path } from "@/api/common/path.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import type { ChatLinkRoute, ChatLinkRouteParams } from "@/api/model/chat/chat-link-route.js";
@@ -29,12 +30,8 @@ import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 
 /** R9 链接路由编排器（探测原语统一为 list 单层列举比对 basename）。 */
 export class ChatLinkRouter {
-    private readonly sessionVfs: () => VfsService;
-
-    /** 装配面构造注入本进程会话树服务（探测只读 list 单层列举）。 */
-    constructor(sessionVfs: () => VfsService) {
-        this.sessionVfs = sessionVfs;
-    }
+    /** 本进程会话树服务（与 runtime 契约 `vfs()` 同引用；探测只读 list 单层列举）。 */
+    private get sessionVfs(): () => VfsService { return CoreInternal.get("vfs"); }
 
     /**
    * 解析链接点击意图：http 外跳 → 识别 → 候选根探测。

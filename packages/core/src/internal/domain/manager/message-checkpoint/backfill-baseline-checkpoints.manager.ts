@@ -63,7 +63,7 @@ export type BackfillShortCircuitDecision =
             readonly count: number;
         };
 
-/** 回填族 ops 的运行时依赖：段 0/段 1 的读写通道与本次会话定位，工厂一次绑定。 */
+/** 回填族操作对象的运行时依赖：段 0/段 1 的读写通道与本次会话定位，构造一次绑定。 */
 interface BackfillBaselineDeps {
     readonly entryRepo: VfsEntryRepository;
     readonly messageRepo: MessageRepository;
@@ -74,28 +74,14 @@ interface BackfillBaselineDeps {
 }
 
 /**
- * deps 绑死后的回填族 ops（规格 §8.2 B6：运行时元组收成闭包，按会话构造一次、各段复用）。
+ * deps 绑死后的回填族操作对象（规格 §8.2 B6：运行时元组收进构造参数，按会话构造一次、各段复用）。
  *
  * 段 0/段 1 的通道（entryRepo / messageRepo / checkpointRepo / sessionKkv）与
- * projectId / sessionId 在工厂绑死；段 2 落在事务里，`writeGap` 的 checkpointRepo
+ * projectId / sessionId 在构造绑死；段 2 落在事务里，`writeGap` 的 checkpointRepo
  * 由调用方用事务 tx 现构——事务回调内的 repo 必须用 tx 构造，不能绑死外层 conn。
  */
-export interface BackfillBaselineOps {
-    /** backfill 两段式「无空窗」短路判定（只读，不写游标）。 */
-    decideShortCircuit(): Promise<BackfillShortCircuitDecision>;
-    /** 只读扫描段：定位空窗并取指针快照，不写任何行。 */
-    scanGap(options?: { readonly signal?: AbortSignal }): Promise<BackfillScanResult>;
-    /** 写段：对扫描段算出的空窗段逐条补 baseline 快照；checkpointRepo 用事务 tx 构造。 */
-    writeGap(options: { readonly checkpointRepo: MessageCheckpointRepository; readonly scan: BackfillScanResult; readonly signal?: AbortSignal }): Promise<BackfillBaselineResult>;
-    /** 全量入口：scanGap + writeGap 两段连跑（checkpointRepo 用绑定值，导入链在事务内构造 ops）。 */
-    backfill(options?: { readonly signal?: AbortSignal }): Promise<BackfillBaselineResult>;
-    /** 把 {@link backfill} 包成 backfill 类型的 IntegrityRepairOperation（detect 只读、repair 幂等）。 */
-    createOperation(): IntegrityRepairOperation;
-}
-
-// nm-style: keep-bare — 规格 §8.2 B6 指名的回填族 ops 工厂，与 createMessageForkOps / createCheckpointRepoDeps 同款裸函数形态。
-export function createBackfillBaselineOps(deps: BackfillBaselineDeps): BackfillBaselineOps {
-    const { entryRepo, checkpointRepo, messageRepo, sessionKkv, projectId, sessionId } = deps;
+export class BackfillBaselineOps {
+    constructor(private readonly deps: BackfillBaselineDeps) {}
 
     /**
      * 定位「首个空窗」的下标（`messages` 升序）。
@@ -104,14 +90,14 @@ export function createBackfillBaselineOps(deps: BackfillBaselineDeps): BackfillB
      * 而这段每轮发送都跑）。`findIndex` 命中不了时按「整表都是空窗」兜底
      * （宁可多补不可漏补）。
      */
-    const resolveFirstGapIndex = async (messages: ReadonlyArray<ChatMessageHeader>): Promise<number> => {
-        const lastCheckpointedId = await checkpointRepo.findLastCheckpointedMessageId(sessionId);
+    private async resolveFirstGapIndex(messages: ReadonlyArray<ChatMessageHeader>): Promise<number> {
+        const lastCheckpointedId = await this.deps.checkpointRepo.findLastCheckpointedMessageId(this.deps.sessionId);
         if (lastCheckpointedId == null) {
             return 0;
         }
         const idx = messages.findIndex((m) => m.id === lastCheckpointedId);
         return idx + 1;
-    };
+    }
 
     /**
      * backfill 两段式「无空窗」短路判定（只读，不写游标）。
@@ -130,7 +116,8 @@ export function createBackfillBaselineOps(deps: BackfillBaselineDeps): BackfillB
      *
      * 任何不确定都保守回退全量（宁误报勿漏报）。
      */
-    const decideShortCircuit: BackfillBaselineOps["decideShortCircuit"] = async () => {
+    async decideShortCircuit(): Promise<BackfillShortCircuitDecision> {
+        const { sessionKkv, messageRepo, checkpointRepo, sessionId } = this.deps;
         const cursorEntry = await sessionKkv.get(sessionId, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY);
         let cursor: number | null = null;
         if (cursorEntry != null) {
@@ -173,7 +160,7 @@ export function createBackfillBaselineOps(deps: BackfillBaselineDeps): BackfillB
             return { kind: "short-circuit", newCursor: count, previousCursor: cursor };
         }
         return { kind: "full-scan", count };
-    };
+    }
 
     /**
      * 只读扫描段：定位空窗并取指针快照，**不写任何行**。
@@ -182,7 +169,8 @@ export function createBackfillBaselineOps(deps: BackfillBaselineDeps): BackfillB
      * 允许读到一个稍旧的 head 快照——checkpoint 的语义本就是「某时刻的指针快照」，
      * 旧一版合法；写阶段会对空窗段做「连续前缀复核」闭合并发插点的 TOCTOU。
      */
-    const scanGap: BackfillBaselineOps["scanGap"] = async ({ signal } = {}) => {
+    async scanGap({ signal }: { readonly signal?: AbortSignal } = {}): Promise<BackfillScanResult> {
+        const { entryRepo, messageRepo, projectId, sessionId } = this.deps;
         const empty: BackfillScanResult = {
             confirmedNoGap: false,
             gapMessageIds: [],
@@ -210,7 +198,7 @@ export function createBackfillBaselineOps(deps: BackfillBaselineDeps): BackfillB
             return empty;
         }
 
-        const firstGapIndex = await resolveFirstGapIndex(messages);
+        const firstGapIndex = await this.resolveFirstGapIndex(messages);
         if (firstGapIndex >= messages.length) {
             // 无空窗：有文件、有消息、最后一个有 checkpoint 的消息之后没有缺口的。
             return { confirmedNoGap: true, gapMessageIds: [], record };
@@ -221,7 +209,7 @@ export function createBackfillBaselineOps(deps: BackfillBaselineDeps): BackfillB
             gapMessageIds: messages.slice(firstGapIndex).map((m) => m.id),
             record,
         };
-    };
+    }
 
     /**
      * 写段：对扫描段算出的空窗段逐条补 baseline 快照。
@@ -246,7 +234,8 @@ export function createBackfillBaselineOps(deps: BackfillBaselineDeps): BackfillB
      * 「查时」，并不真正消除它）。调用方按普通失败重试即可：backfill 幂等，
      * 下轮重新扫描拿到的是收敛后的空窗段。
      */
-    const writeGap: BackfillBaselineOps["writeGap"] = async ({ checkpointRepo: writeRepo, scan, signal }) => {
+    async writeGap({ checkpointRepo: writeRepo, scan, signal }: { readonly checkpointRepo: MessageCheckpointRepository; readonly scan: BackfillScanResult; readonly signal?: AbortSignal }): Promise<BackfillBaselineResult> {
+        const { sessionId } = this.deps;
         const gap = scan.gapMessageIds;
         if (gap.length === 0 || scan.record == null) {
             return { confirmedNoGap: scan.confirmedNoGap };
@@ -276,7 +265,7 @@ export function createBackfillBaselineOps(deps: BackfillBaselineDeps): BackfillB
         }
         // 补完即无空窗（空窗段全部 insertCheckpoint，其前的本就有 checkpoint）。
         return { confirmedNoGap: true };
-    };
+    }
 
     /**
      * 从最后一个有 checkpoint 的消息之后，给所有空窗消息补 baseline 快照。
@@ -291,10 +280,10 @@ export function createBackfillBaselineOps(deps: BackfillBaselineDeps): BackfillB
      *   会把游标写到 count，下一轮判定短路成「已确认」，剩下的空窗永远补不上。
      *   已 insert 的行随事务提交留下且不可覆盖（幂等），下轮接着补。
      */
-    const backfill: BackfillBaselineOps["backfill"] = async ({ signal } = {}) => {
-        const scan = await scanGap({ signal });
-        return writeGap({ checkpointRepo, scan, signal });
-    };
+    async backfill({ signal }: { readonly signal?: AbortSignal } = {}): Promise<BackfillBaselineResult> {
+        const scan = await this.scanGap({ signal });
+        return this.writeGap({ checkpointRepo: this.deps.checkpointRepo, scan, signal });
+    }
 
     /**
      * 把 {@link backfill} 包成 `backfill` 类型的 {@link IntegrityRepairOperation}。
@@ -308,8 +297,11 @@ export function createBackfillBaselineOps(deps: BackfillBaselineDeps): BackfillB
      * repair 直接调用 {@link backfill}，幂等安全（已有 checkpoint
      * 不会被覆盖）；repair 不写游标——残留旧游标只导致下次判定保守回退，无正确性影响。
      */
-    // nm-style: keep-public — 变更点 22 任务化后有意保留的 IntegrityRepairOperation 适配器（测试支持 API）：生产注册链（integrity-repair registry）主线起未接线，detect/repair 形态语义由 rollback-backfill-baseline-op.test.ts 守护，删适配器即丢该组断言。
-    const createOperation: BackfillBaselineOps["createOperation"] = () => {
+    // nm-style: keep-public — createOperation 成员是变更点 22 任务化后有意保留的 IntegrityRepairOperation 适配器（测试支持 API）：生产注册链（integrity-repair registry）主线起未接线，detect/repair 形态语义由 rollback-backfill-baseline-op.test.ts 守护，删适配器即丢该组断言。
+    createOperation(): IntegrityRepairOperation {
+        const { entryRepo, messageRepo, projectId, sessionId } = this.deps;
+        // 对象字面量方法里的 this 指向字面量自身，类实例经局部捕获传入。
+        const self = this;
         return {
             name: `baseline-checkpoint-backfill:session=${sessionId}`,
             kind: "backfill",
@@ -319,7 +311,7 @@ export function createBackfillBaselineOps(deps: BackfillBaselineDeps): BackfillB
                     return Result.ok({ needsRepair: false });
                 }
                 // 两段式判定先行：短路即确认无空窗，无需全量找空窗。
-                const decision = await decideShortCircuit();
+                const decision = await self.decideShortCircuit();
                 if (decision.kind === "short-circuit") {
                     return Result.ok({ needsRepair: false });
                 }
@@ -329,7 +321,7 @@ export function createBackfillBaselineOps(deps: BackfillBaselineDeps): BackfillB
                 if (messages.length === 0) {
                     return Result.ok({ needsRepair: false });
                 }
-                const firstGapIndex = await resolveFirstGapIndex(messages);
+                const firstGapIndex = await self.resolveFirstGapIndex(messages);
                 if (firstGapIndex >= messages.length) {
                     return Result.ok({ needsRepair: false });
                 }
@@ -339,12 +331,9 @@ export function createBackfillBaselineOps(deps: BackfillBaselineDeps): BackfillB
                 });
             },
             async repair() {
-                await backfill();
+                await self.backfill();
                 return Result.ok(undefined);
             },
         };
-    };
-
-    // nm-style: keep-public — createOperation 成员是变更点 22 任务化后有意保留的 IntegrityRepairOperation 适配器（测试支持 API）：生产注册链（integrity-repair registry）主线起未接线，detect/repair 形态语义由 rollback-backfill-baseline-op.test.ts 守护，删适配器即丢该组断言。
-    return { decideShortCircuit, scanGap, writeGap, backfill, createOperation };
+    }
 }

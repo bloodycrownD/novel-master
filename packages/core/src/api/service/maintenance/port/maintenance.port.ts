@@ -8,7 +8,6 @@
  */
 
 import type { Outcome } from "@/api/common/errors/outcome.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import type { ExportDatabaseBackupDeps } from "@/internal/domain/manager/provider/export-database-backup.manager.js";
 import type { DbImportOutcome, ImportDatabaseBackupDeps, ImportSourceValidation } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
 import type { LongTaskRunParams } from "@/internal/domain/manager/maintenance/maintenance-long-tasks.manager.js";
@@ -17,10 +16,10 @@ import type { DatabaseMaintenanceResult, StorageStats } from "@/internal/infra/d
 /** 数据类型随端口同居转出（§4-04 storageStats / runMaintenance 的出入参 + R10 导入结果）。 */
 export type { DatabaseMaintenanceResult, StorageStats, DbImportOutcome, ImportDatabaseBackupDeps, ImportSourceValidation, LongTaskRunParams };
 
-/** 维护域服务（备份导出 checkpoint→copy→scrub 链、R10 导入整段事务、存储统计与数据清理；长任务入口内建 AGENT_BUSY 守卫与取消 scope，R11）。 */
+/** 维护域服务（备份导出 checkpoint→copy→scrub 链、R10 导入整段事务、存储统计与数据清理；长任务入口内建 AGENT_BUSY 守卫与取消 scope，R11；连接按对象装配拍板②经登记表 conn 条目取，不再是方法形参）。 */
 export interface MaintenanceService {
     /** 导出到指定路径（`DatabaseBackupExport.toPath` 委托；checkpoint→拷贝→清三表顺序与 Outcome 通道不变；Agent 运行中沿 failed 返回 `AGENT_BUSY`）。 */
-    exportBackup(conn: TdbcConnection, destPath: string, deps: ExportDatabaseBackupDeps, opts?: LongTaskRunParams): Promise<Outcome<void>>;
+    exportBackup(destPath: string, deps: ExportDatabaseBackupDeps, opts?: LongTaskRunParams): Promise<Outcome<void>>;
     /**
      * 从本地快照文件导入数据库（R10 整段事务：校验 → 读快照 → 关连接 → bak 副本 →
      * 替换 → 清 `-wal`/`-shm` → 短连接恢复三表 → 失败分流；平台差异经
@@ -29,10 +28,10 @@ export interface MaintenanceService {
      * 调用方持有的 runtime/conn 已作废，必须先重建再用。
      */
     importBackupToPath(params: { srcPath: string; deps: ImportDatabaseBackupDeps; validate?: ImportSourceValidation } & LongTaskRunParams): Promise<Outcome<DbImportOutcome>>;
-    /** 采样当前存储统计（`DbMaintenance.create(conn).getStorageStats()` 转调；三条 PRAGMA 无参数直读口径不变）。 */
-    storageStats(conn: TdbcConnection): Promise<StorageStats>;
+    /** 采样当前存储统计（`DbMaintenance.create(conn).getStorageStats()` 转调，conn 经登记表 conn 条目取；三条 PRAGMA 无参数直读口径不变）。 */
+    storageStats(): Promise<StorageStats>;
     /** 执行数据清理链（GC → checkpoint → VACUUM；VACUUM 事务外直调约束不动；Agent 运行中沿 failed 返回 `AGENT_BUSY`，取消只落在入口检查点）。 */
-    runMaintenance(conn: TdbcConnection, opts?: LongTaskRunParams): Promise<Outcome<DatabaseMaintenanceResult>>;
+    runMaintenance(opts?: LongTaskRunParams): Promise<Outcome<DatabaseMaintenanceResult>>;
     /** 取消在途的备份导出 / 导入（kind `backup`；对未登记 runId 静默 no-op）。 */
     cancelBackup(runId: string): void;
     /** 取消在途的数据清理（kind `dbmaint`；对未登记 runId 静默 no-op）。 */

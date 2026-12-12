@@ -7,7 +7,7 @@
  * previewTurns）单源在核心 `PromptService.previewRealTurns`，本壳只保留 main 侧
  * 入口与 scope 形状。
  */
-import { PromptService } from "@novel-master/core/service/prompt";
+import { CoreServices } from "@novel-master/core/registry";
 
 interface PromptPreviewScope {
     readonly projectId: string;
@@ -20,6 +20,6 @@ export const PromptPreviewService = {
    * shouldBail，弃权分支不可达的断言随编排住核心管理器（nm-throw keep 语义随迁）。
    */
     buildRealTurnsAdapter(scope: PromptPreviewScope) {
-        return PromptService.previewRealTurns({ projectId: scope.projectId, sessionId: scope.sessionId });
+        return CoreServices.get("prompt").previewRealTurns({ projectId: scope.projectId, sessionId: scope.sessionId });
     },
 } as const;

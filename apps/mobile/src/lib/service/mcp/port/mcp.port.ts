@@ -8,8 +8,7 @@
  */
 import type {McpServerConfig, McpServerStatus, McpToolSnapshot} from '@novel-master/core/model/mcp';
 import type {AppError, Result} from '@novel-master/core/common';
-import type {McpRuntimeSeams} from '@novel-master/core/model/mcp';
-import type {McpConfigService, McpSecretRefKind, McpServerConfigInput} from '@novel-master/core/service/mcp';
+import type {McpSecretRefKind, McpServerConfigInput} from '@novel-master/core/service/mcp';
 import type {McpRuntimeSlice} from './mcp-runtime.port';
 
 /** 连接管理器的手机端窄口：界面三口（工具缓存 / 状态面 / 自动补连）；invalidate / connect 等内部口不外漏。 */
@@ -26,12 +25,6 @@ export interface McpConnectionHandle {
  * McpConfigService 同名成员），connectionManager 窄口是界面三口（数据源经
  * mcpConfigRepo）；oauth 不经此成员外漏（走服务的 oauth 成员）。 */
 export type McpRuntimeHandle = Omit<McpRuntimeSlice, 'oauth'> & {readonly connectionManager: McpConnectionHandle};
-
-/** deps 成员名 = 登记表条目名（spec §2.2）：mcpConfigRepo 仓储行（core McpConfigService 直通）+ mcpConfig 运行时条目（组合工厂接缝，配连接管理器与 OAuth 平台口）。 */
-export interface McpServiceDeps {
-    readonly mcpConfigRepo: McpConfigService;
-    readonly mcpConfig: McpRuntimeSeams;
-}
 
 export interface McpService {
     readonly mcp: McpRuntimeHandle;

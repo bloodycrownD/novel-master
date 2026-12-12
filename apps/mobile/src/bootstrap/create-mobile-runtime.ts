@@ -6,7 +6,6 @@
 
 import {SimpleEventBus, Result, AppError} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
-import {CloudSyncServiceFactory} from '@novel-master/core/service/cloud-sync';
 import {SkspRegistry} from '@novel-master/core/driver/sksp';
 import {VfsRoots} from '@novel-master/core/model/vfs';
 import {CloudSyncPlatformIo} from '@/lib/service/cloud-sync/impl/cloud-sync-platform-io';
@@ -85,17 +84,24 @@ export const MobileRuntimeFactory = {
         const mcpConfig = CoreServices.get('mcp');
         await mcpConfig.configService.prime();
 
-        // 云同步装配缝（R12）：核心服务（探针/存储工厂经平台 IO 端口注入）+ pull/push
-        // 用的 SK 闭包组装口，存 runtime 契约字段 cloudSyncSeams；云同步工厂要手机
-        // 平台 IO（createStorage / probeStorage），核心行表不造、留在本组装根。
+        // 云同步装配缝（R12）：核心服务经核心行 cloudSync 取（CloudSyncServiceFactory 随
+        // 「不许工厂函数造对象」退役，kkv / secretStore / 探针改行内取值属性自取）；平台
+        // IO 的存储工厂与探针两口经 cloudSyncStorage 条目交给该行（条目在 install 后
+        // register 补登——两函数本身不依赖 secretStore 实例，但造 IO 要本代 secretStore，
+        // 只能在 install 之后）；pull/push 用的 SK 闭包组装口存 runtime 契约字段 cloudSyncSeams。
         const secretStore = CoreServices.get('secretStore');
         const cloudSyncIo = CloudSyncPlatformIo.createCloudSyncStorageIo({secretStore});
+        CoreServices.register('cloudSyncStorage', {createStorage: cloudSyncIo.createStorageFromConfig, probeStorage: CloudSyncPlatformIo.probeCloudSyncStorage});
         const cloudSyncSeams = {
-            service: CloudSyncServiceFactory.create({kkv: CoreServices.get('kkv'), secretStore, createStorage: cloudSyncIo.createStorageFromConfig, probeStorage: CloudSyncPlatformIo.probeCloudSyncStorage}),
+            service: CoreServices.get('cloudSync'),
             createStorage: cloudSyncIo.createStorage,
         };
 
-        const {projects, sessions, messages, usageStats} = CoreServices.get('chatBundle');
+        // chatBundle 行已拆真行（对象装配拍板⑦）：四服务一行一个，行内装配收进各实现类。
+        const projects = CoreServices.get('projects');
+        const sessions = CoreServices.get('sessions');
+        const messages = CoreServices.get('messages');
+        const usageStats = CoreServices.get('usageStats');
 
         const messageTranscriptEffects = CoreServices.get('messageTranscriptEffects');
         // 核心行表 userVfsTurn 行类型是服务本身（原 bundle 返回形的 {userVfsTurn} 包皮已拆）。
@@ -151,6 +157,11 @@ export const MobileRuntimeFactory = {
             cloudSyncSeams,
             compactionRun: CoreServices.get('compactionRun'),
             compactionConditions: CoreServices.get('compactionConditions'),
+            // 核心行表新增公开行透传（字段名 = 行名，对象装配）：界面层经手机端登记表
+            // Services.get 同名条目取（见 runtime.port 字段注释；三行都是常驻行）。
+            chatParts: CoreServices.get('chatParts'),
+            vfsParts: CoreServices.get('vfsParts'),
+            workplaceOps: CoreServices.get('workplaceOps'),
         });
     },
 } as const;

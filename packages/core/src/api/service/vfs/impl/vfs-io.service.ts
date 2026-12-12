@@ -8,7 +8,6 @@
  * @module service/vfs/impl/vfs-io.service
  */
 
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { CHARACTER_CARD_MAX_INPUT_BYTES } from "@/api/model/vfs/character-card-limits.js";
@@ -28,8 +27,6 @@ import type {
     VfsImportRequest,
     VfsIoService,
 } from "@/api/service/vfs/port/vfs-io.port.js";
-import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
-import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import { VfsZipIoManager } from "@/internal/domain/manager/vfs/vfs-zip-io.manager.js";
 import { VfsBatchIoManager } from "@/internal/domain/manager/vfs/vfs-batch-io.manager.js";
 import { CharacterCardImportManager } from "@/internal/domain/manager/vfs/character-card-import.manager.js";
@@ -39,8 +36,6 @@ type DefaultVfsIoServiceOptions = {
     readonly testHook?: VfsIoTestHook;
     /** 透传 zip / 角色卡协作对象的 baseline backfill 开关（缺省开启）。 */
     readonly backfillBaseline?: boolean;
-    /** 缺省**不清空**提示词缓存——由工厂负责注入；测试可直接构造做故障注入。 */
-    readonly sessionKkv?: SessionKkvService;
 };
 
 export class DefaultVfsIoService implements VfsIoService {
@@ -48,18 +43,11 @@ export class DefaultVfsIoService implements VfsIoService {
     private readonly card: CharacterCardImportManager;
     private readonly batch: VfsBatchIoManager;
 
-    constructor(conn: TdbcConnection, repo: VfsEntryRepository, options: DefaultVfsIoServiceOptions = {}) {
-        this.zip = new VfsZipIoManager(conn, repo, {
-            testHook: options.testHook,
-            backfillBaseline: options.backfillBaseline,
-            sessionKkv: options.sessionKkv,
-        });
-        this.card = new CharacterCardImportManager(conn, repo, {
-            testHook: options.testHook,
-            backfillBaseline: options.backfillBaseline,
-            sessionKkv: options.sessionKkv,
-        });
-        this.batch = new VfsBatchIoManager(conn, repo, {testHook: options.testHook, sessionKkv: options.sessionKkv});
+    /** 依赖构造参数改取值属性：conn / 仓储 / sessionKkv 在三个协作管理器类内经 CoreInternal 行间取（构造零参，options 只留测试接缝）。 */
+    constructor(options: DefaultVfsIoServiceOptions = {}) {
+        this.zip = new VfsZipIoManager({testHook: options.testHook, backfillBaseline: options.backfillBaseline});
+        this.card = new CharacterCardImportManager({testHook: options.testHook, backfillBaseline: options.backfillBaseline});
+        this.batch = new VfsBatchIoManager({testHook: options.testHook});
     }
 
     async import(req: VfsImportRequest): Promise<Result<VfsImportOutcome, AppError>> {

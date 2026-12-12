@@ -12,13 +12,11 @@ import { RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOM
 import { RuleSnapshotCodec } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import { createSessionKkvService } from "@/internal/domain/repo/session-kkv/create-session-kkv-service.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
 
 /** {@link RuleSnapshot.refresh} 依赖面。 */
 export type RefreshRuleSnapshotDeps = {
-    readonly conn: TdbcConnection;
     readonly workplace: Pick<WorkplaceService, "evaluateRuleView">;
 };
 
@@ -27,11 +25,14 @@ export const RuleSnapshot = {
     /**
    * 规则保存后：evaluate → 写 `rule_snapshot`/`canon` → `clearDomain(file_cache)`。
    * 不改 Composer attachments（投影已无 workplace 半边，无规则 chip）。
+   *
+   * deps 不再收 conn：会话 KKV 是登记表内部行（对象装配拍板②），经 CoreInternal
+   * 取值属性取当代实例（原 createSessionKkvService 现构随工厂退役删除）。
    */
     async refresh(sessionId: string, deps: RefreshRuleSnapshotDeps): Promise<Result<void, AppError>> {
         const view = await deps.workplace.evaluateRuleView();
         if (!view.ok) return Result.err(view.error);
-        const sessionKkv = createSessionKkvService(deps.conn);
+        const sessionKkv = CoreInternal.get("sessionKkv");
         const entries = RuleSnapshotCodec.ruleViewToEntries(view.value);
         await sessionKkv.set(sessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY, RuleSnapshotCodec.serialize(entries));
         await sessionKkv.clearDomain(sessionId, SESSION_KKV_DOMAIN_FILE_CACHE);

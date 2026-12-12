@@ -120,11 +120,11 @@ export class DefaultMcpConfigService {
     // nm-style: keep-public — 唯一生产调用方在 desktop IPC（handlers/mcp.ts 经服务消费），三分支编排与镜像刷新都在 core 服务内，物理上无法内联。
     upsertServer(input: McpSaveServerInput): Promise<Result<McpUpsertOutcome, AppError>> {
         // 三分支编排（含 bearer 时机与连接作废）在管理器内完成；这里只补镜像刷新。
-        return this.flushAfterWrite(() => McpServerWriter.upsert({ configStore: this.deps.configStore, secretStore: this.deps.secretStore, invalidate: this.deps.invalidate }, input), []);
+        return this.flushAfterWrite(() => McpServerWriter.upsert(input), []);
     }
 
     renameServer(oldId: string, config: McpServerConfig, afterRename?: () => Promise<void>): Promise<Result<McpRenameOutcome, AppError>> {
-        return this.flushAfterWrite(() => McpServerRename.withAfterStep({ configStore: this.deps.configStore }, oldId, config, afterRename), [oldId, config.id]);
+        return this.flushAfterWrite(() => McpServerRename.withAfterStep(oldId, config, afterRename), [oldId, config.id]);
     }
 
     setBearerKey(serverId: string, key: string): Promise<void> {

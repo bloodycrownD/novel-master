@@ -11,14 +11,10 @@
  */
 import type {LongTaskHooks} from '@novel-master/core/model/abort';
 import type {ChatProject} from '@novel-master/core/model/chat';
-import type {ProjectService} from '@novel-master/core/service/chat';
 import type {AppError, Outcome, Result} from '@novel-master/core/common';
-import type {SkillService, SkillListScope, SkillListItem, SkillLocation, SkillMoveTarget} from '@novel-master/core/service/skills';
+import type {SkillListScope, SkillListItem, SkillLocation, SkillMoveTarget} from '@novel-master/core/service/skills';
 import type {EffectiveSkill, SkillDomain, SkillDocBodyVariant, SkillImportOutcome, SkillZipPreview} from '@novel-master/core/model/skills';
-import type {VfsService} from '@novel-master/core/service/vfs';
 import type {VfsServiceHandle} from '@/lib/service/service-set.port';
-import type {VfsIoPort} from '@/lib/repository/vfs-io/port/vfs-io.port';
-
 /** updateSkillInfo 的变更字段：至少一项，未提交字段不动（核心包桶文件未导出该类型，按原字段形状内联）。 */
 export interface SkillInfoChanges {
     readonly newName?: string;
@@ -66,16 +62,6 @@ export interface SkillServiceHandle {
 /** 项目清单的手机端窄句柄（新建技能弹窗的项目下拉）。 */
 export interface ProjectServiceHandle {
     list(): Promise<ChatProject[]>;
-}
-
-export interface SkillsServiceDeps {
-    readonly skills: () => SkillService;
-    /** 单树 VFS（统一路径模型唯一服务）：技能详情页的文件浏览器数据源。 */
-    readonly vfs: () => VfsService;
-    /** VFS 导入导出仓储：exportZip 走 exportBytes 落盘（io 形参过渡保留，W4 随仓储行真化收拢，spec §6.2）。 */
-    readonly vfsIoRepo: VfsIoPort;
-    /** 项目清单（新建技能弹窗的项目下拉）。 */
-    readonly projects: ProjectService;
 }
 
 export interface SkillsService {

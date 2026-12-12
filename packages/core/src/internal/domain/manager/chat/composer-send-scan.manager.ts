@@ -37,9 +37,8 @@ const EMPTY_COMPOSER_SEND_SCAN: ComposerSendScanOutcome = {
     excludedScanRanges: [],
 };
 
-/** 发送链区间扫描编排（D9 掩码二段式）。 */
-// nm-style: keep-public — 唯一生产消费在 core api 服务（composer-scan.service 的 scanForSend 成员，D9 编排住管理器、服务逐方法转调），检测器生产口径不含 packages/core/src/api 层引用故计 0，不可删。
-export const ComposerSendScan = {
+/** 发送链区间扫描编排（D9 掩码二段式；原 ComposerSendScan 静态对象补成类，登记内部行 composerSendScan）。 */
+export class ComposerSendScan {
     /**
    * 扫描发送草稿的确认区间。
    *
@@ -126,5 +125,5 @@ export const ComposerSendScan = {
             attachments: AttachmentScanner.mergeByPath(rangeResults, fullScanResults),
             excludedScanRanges,
         });
-    },
-} as const;
+    }
+}

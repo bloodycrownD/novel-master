@@ -29,7 +29,6 @@ import type { S3StorageConfig } from "@novel-master/cloud-sync-driver-s3";
 import { HeadBucketCommand, ListObjectsV2Command, S3Client, type S3ClientConfig } from "@aws-sdk/client-s3";
 import type { DesktopNovelMasterRuntime } from "../runtime/desktop-runtime-singleton.js";
 import type { CloudSyncConfigDto } from "../../../shared/ipc-types.js";
-import { agentActivityService as agentActivity } from "@novel-master/core/service/agent";
 import { coreT } from "../../../shared/logic/core-i18n.js";
 import { maintenanceBusy } from "./db-maintenance-busy.js";
 
@@ -265,7 +264,7 @@ class DesktopCloudSyncService {
         if (!config.ok) return Result.err(config.error);
         const cfg = config.value;
         const configured = cfg.enabled && cfg.endpoint.trim().length > 0 && cfg.bucket.trim().length > 0 && cfg.accessKeyId.trim().length > 0 && cfg.deviceId.trim().length > 0 && cfg.hasSecretKey;
-        const agentActive = agentActivity.isActive();
+        const agentActive = this.runtime.agentActivity.isActive();
 
         let remoteRev: number | undefined;
         if (configured) {
@@ -421,7 +420,7 @@ class DesktopCloudSyncService {
         const importTempPath = join(tmpdir(), `nm-cloud-sync-import-${stamp}.nmbackup`);
 
         const dbSync = {
-            isAgentActive: () => agentActivity.isActive(),
+            isAgentActive: () => runtime.agentActivity.isActive(),
             exportSnapshotToPath: async (destPath: string) => {
                 const { DbBackupService } = await import("./db-backup.service.js");
                 const exported = await DbBackupService.exportToPath(runtime, destPath);

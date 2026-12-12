@@ -7,7 +7,6 @@
 import {LiveHeadRevisionSeeder} from "@/internal/domain/manager/vfs/seed-live-head-revisions.manager.js";
 import {VfsTreeCopy} from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import {Maintenance} from "@/internal/infra/task-scheduler/maintenance-registry.js";
-import type {VfsEntryRepository} from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import {SqliteVfsEntryRepository} from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {SqliteVfsRevisionRepository} from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import {SqliteVfsContentStore} from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
@@ -23,21 +22,20 @@ import {AppError, AppErrorOps} from "@/api/common/errors/app-error.js";
 import {Result} from "@/api/common/errors/either.js";
 import {Encoding} from "@/api/common/encoding.js";
 import {Concurrency} from "@/api/common/concurrency.js";
-import type {TdbcConnection} from "@/internal/infra/tdbc/ports/connection.port.js";
 import {TdbcTransaction} from "@/internal/infra/tdbc/logic/transaction-helper.js";
+import {CoreInternal} from "@/api/registry/core-internal.js";
 import {ParentDirs} from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import {ImportTargetContext} from "@/internal/domain/component/vfs/import-target-context.js";
 import {ImportTargetChecks} from "@/internal/domain/manager/vfs/import-target-checks.manager.js";
 import {VfsRoots} from "@/api/model/vfs/vfs-roots.js";
 import {VFS_ZIP_MAX_ENTRY_PATH_LEN} from "@/internal/domain/component/zip/vfs-zip-validate.js";
 import {VfsZipPath} from "@/internal/domain/component/vfs/vfs-zip-path.js";
-import {createBackfillBaselineOps} from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
+import {BackfillBaselineOps} from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import {SqliteMessageRepository} from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {
     SqliteMessageCheckpointRepository
 } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {SqliteSessionKkvRepository} from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
-import type {SessionKkvService} from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import {SessionPromptCaches} from "@/internal/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 import {VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK} from "@/internal/domain/component/vfs/vfs-import-chunk.js";
 import {ImportDirRuleEnsurer} from "@/internal/domain/manager/vfs/ensure-import-dir-rules.manager.js";
@@ -61,11 +59,6 @@ type CharacterCardImportManagerOptions = {
      * 默认开启；仅对 session scope 生效。
      */
     readonly backfillBaseline?: boolean;
-    /**
-     * session scope 导入事务提交后清空提示词缓存三件套用。
-     * 缺省**不清空**——由工厂负责注入；测试可直接构造 Default 验证旧行为或做故障注入。
-     */
-    readonly sessionKkv?: SessionKkvService;
 };
 
 /** 角色卡导入内部选项。 */
@@ -78,12 +71,16 @@ type CardImportOptions = {
 export class CharacterCardImportManager {
     private readonly testHook?: CharacterCardImportTestHook;
     private readonly backfillBaseline: boolean;
-    private readonly sessionKkv?: SessionKkvService;
 
-    constructor(private readonly conn: TdbcConnection, private readonly repo: VfsEntryRepository, options: CharacterCardImportManagerOptions = {}) {
+    // 对象装配拍板②：依赖在类内部、用的时候才取——连接与会话 KKV 经 CoreInternal
+    // 取当代登记表条目/内部行；事务回调内的仓储一律以回调给的 tx 现造
+    //（外层连接在事务持有连接互斥锁期间不可用，tdbc 驱动 mutex 语义）。
+    private get conn() { return CoreInternal.get("conn"); }
+    private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
+
+    constructor(options: CharacterCardImportManagerOptions = {}) {
         this.testHook = options.testHook;
         this.backfillBaseline = options.backfillBaseline ?? true;
-        this.sessionKkv = options.sessionKkv;
     }
 
     async import(tree: MdTree, options: CardImportOptions): Promise<Result<{written: number; skipped: number}, AppError>> {
@@ -94,7 +91,7 @@ export class CharacterCardImportManager {
         if (!directoryPathResult.ok) return Result.err(directoryPathResult.error);
         const directoryPath = directoryPathResult.value;
         // 业务 AppError 原形透传（不影响既有语义）。
-        const dirCheck = await ImportTargetChecks.assertDirectoryPathNotFile(this.repo, directoryPath, (p) => new AppError("VFS_CHARACTER_CARD_INVALID_PATH", {detail: `character card target path is a file, not a directory: ${p}`}));
+        const dirCheck = await ImportTargetChecks.assertDirectoryPathNotFile(directoryPath, (p) => new AppError("VFS_CHARACTER_CARD_INVALID_PATH", {detail: `character card target path is a file, not a directory: ${p}`}));
         if (!dirCheck.ok) return Result.err(dirCheck.error);
 
         // Phase A + 体积闸门：路径校验、逻辑路径拼装、条目/体积检查一次扫完；
@@ -300,7 +297,7 @@ export class CharacterCardImportManager {
                 await this.conn.transaction(async (tx) => {
                     // ops 在段 C 这条事务内现构：backfill 用绑定 repo（全部 tx 构造）；
                     // sessionKkv 在 backfill 路径不被读取，构造即可、零行为差异。
-                    await createBackfillBaselineOps({
+                    await new BackfillBaselineOps({
                         entryRepo: new SqliteVfsEntryRepository(tx),
                         messageRepo: new SqliteMessageRepository(tx),
                         checkpointRepo: new SqliteMessageCheckpointRepository(tx),
@@ -317,7 +314,7 @@ export class CharacterCardImportManager {
 
         // 事务成功提交后再对齐提示词缓存；helper 自吞错（best-effort），不影响导入结果。
         if (this.sessionKkv && session != null) {
-            await SessionPromptCaches.clear(session.sessionId, this.sessionKkv);
+            await SessionPromptCaches.clear(session.sessionId);
         }
         return Result.ok({written: files.size, skipped: 0});
     }

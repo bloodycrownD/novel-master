@@ -11,8 +11,8 @@ import type {
     WorkplaceSetDirRuleRequest,
     WorkplaceSetFileRuleRequest,
 } from "../../../../shared/ipc-types.js";
-import { WorkplaceOpsService } from "@novel-master/core/service/workplace";
 import { Path } from "@novel-master/core/common";
+import { CoreServices } from "@novel-master/core/registry";
 import { VfsRoots } from "@novel-master/core/model/vfs";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { WorkspaceMutatedForwarder } from "../forward-workspace-mutated.js";
@@ -32,14 +32,13 @@ export const Workplace = {
     async refreshRuleSnapshotAfterRuleChange(rt: DesktopNovelMasterRuntime, rootPath: string): Promise<void> {
         // 反推下沉核心层（VfsRoots.sessionContextOfPath），并保持「精确等于会话
         // 工作区根」才刷新的口径：会话根之下的元数据文件等非 workplace 根路径不刷新。
-        // R4 定案⑦：刷新进核心后 deps 只收 conn + workplace（sessionKkv 由核心管理器
-        // 内部现构，端上不再为这一次调用持有实例）。
+        // R4 定案⑦：刷新进核心后 deps 只收 workplace（sessionKkv 是登记表内部行，
+        // 核心经取值属性取当代实例，端上不再为这一次调用持有连接或实例）。
         const session = VfsRoots.sessionContextOfPath(rootPath);
         if (session == null || rootPath !== VfsRoots.sessionWorkplace(session.projectId, session.sessionId)) {
             return;
         }
-        await WorkplaceOpsService.refreshRuleSnapshot(session.sessionId, {
-            conn: rt.conn,
+        await CoreServices.get("workplaceOps").refreshRuleSnapshot(session.sessionId, {
             workplace: rt.workplace(rootPath),
         });
     },

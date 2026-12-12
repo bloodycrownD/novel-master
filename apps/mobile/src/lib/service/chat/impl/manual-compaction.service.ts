@@ -10,22 +10,19 @@
  */
 
 import type {Outcome} from '@novel-master/core/common';
-import type {CompactionRunService} from '@novel-master/core/service/compaction-conditions';
+import {Services} from '@/lib/service/registry';
 import type {ManualCompactionHooks, ManualCompactionService as ManualCompactionServicePort} from '../port/manual-compaction.port';
-
-/** ManualCompactionService 的声明式依赖（成员名 = 登记表条目名 compactionRepo，spec §3.2 #2）。 */
-export interface ManualCompactionServiceDeps {
-    /** core 压缩执行服务的仓储行包装（R21 手动压缩编排单源；取消经核心 cancelManualCompaction 成员）。 */
-    readonly compactionRepo: CompactionRunService;
-}
 
 // nm-style: keep-public — 跨层唯一入口薄门面（§4.1）：聊天页/详情页两个压缩入口
 // 经登记行 manualCompaction 触达的唯一通道，hooks→Outcome 映射是端上仅存的语义。
 export class ManualCompactionService implements ManualCompactionServicePort {
-    constructor(private readonly deps: ManualCompactionServiceDeps) {}
+    // core 压缩执行服务（登记行 compactionRepo，R21 手动压缩编排单源）：取值属性，run 调用时才查登记表。
+    private get compactionRepo() {
+        return Services.get('compactionRepo');
+    }
 
     async run(scope: {readonly projectId: string; readonly sessionId: string}, hooks: ManualCompactionHooks = {}): Promise<Outcome<void>> {
-        const outcome = await this.deps.compactionRepo.runManualCompaction({projectId: scope.projectId, sessionId: scope.sessionId});
+        const outcome = await this.compactionRepo.runManualCompaction({projectId: scope.projectId, sessionId: scope.sessionId});
         if (outcome.kind === 'cancelled' || outcome.kind === 'replaced') {
             try {
                 await hooks.onFinally?.({ok: false, error: undefined});

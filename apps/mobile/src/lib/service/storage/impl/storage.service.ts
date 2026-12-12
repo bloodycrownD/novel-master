@@ -16,22 +16,29 @@ import {assert} from '@novel-master/core/common';
 import {Result} from '@novel-master/core/common';
 import {MobileDatabaseFilePath} from '@/lib/infra/db/db-file-path';
 import {maintenanceBusy} from '@/lib/logic/storage/db-maintenance-busy';
+import {Services} from '@/lib/service/registry';
 import {LogExport} from './log-export';
 import {BACKUP_RUN_ID} from './db-backup.service';
-import type {StorageService, StorageServiceDeps, LogExport as LogExportPort} from '../port/storage.port';
+import type {StorageService, LogExport as LogExportPort} from '../port/storage.port';
 import type {DbBackupService} from '../port/db-backup.port';
 
 // nm-style: keep-public — spec：service 是页面的唯一出口（接口+类型族形态），registry 是唯一调用方
-/** 存储维护服务：备份域委托登记行 dbBackup 单例，数据清理/采样/取消住本类。 */
+/** 存储维护服务：备份域委托登记行 dbBackup，数据清理/采样/取消住本类；依赖全部为取值属性（每代经登记表现取，不存字段）。 */
 export class DefaultStorageService implements StorageService {
-    readonly backup: DbBackupService;
-    readonly logExport: LogExportPort;
+    private get conn() { return Services.get('conn'); }
+    private get maintenanceRepo() { return Services.get('maintenanceRepo'); }
+    private get fileIoRepo() { return Services.get('fileIoRepo'); }
+
+    /** 备份域：登记行 dbBackup 现取（每代一份 DefaultDbBackupService）。 */
+    get backup(): DbBackupService { return Services.get('dbBackup'); }
+    /** 日志导出域子件：LogExport 无内存状态，现取现用。 */
+    get logExport(): LogExportPort { return new LogExport(); }
 
     /** 数据清理：`getStats` 采样库体积与可回收量（只读，Agent 运行中不拦）；`run` 执行清理并返回前后体积，Agent 运行中沿 Result.err 回传。 */
     // nm-style: keep-public — port 契约成员（storage.port 的 maintenance 对象方法面）：getStats 是页面（StorageConfigScreen）经 Services.get('storage') 的唯一调用通道，内联即破 port 契约
     readonly maintenance = {
         getStats: async (): Promise<Result<{fileBytes: number, reclaimableBytes: number}, AppError>> => {
-            const [fileBytes, stats] = await Promise.all([this.statDatabaseFileBytes(), this.deps.maintenanceRepo.storageStats(this.deps.conn)]);
+            const [fileBytes, stats] = await Promise.all([this.statDatabaseFileBytes(), this.maintenanceRepo.storageStats(this.conn)]);
             return Result.ok({fileBytes, reclaimableBytes: stats.reclaimableBytes});
         },
         /**
@@ -45,7 +52,7 @@ export class DefaultStorageService implements StorageService {
             maintenanceBusy.acquire();
             try {
                 const beforeBytes = await this.statDatabaseFileBytes();
-                const outcome = await this.deps.maintenanceRepo.runMaintenance(this.deps.conn);
+                const outcome = await this.maintenanceRepo.runMaintenance(this.conn);
                 // cancelled/replaced 在 mobile 无可达来源（无 runId 不登记、无 timeout、
                 // 入口检查点同步执行）——命中即不变量破坏，断言而非取消语义。
                 assert(outcome.kind === 'completed' || outcome.kind === 'failed', 'maintenance run has no cancel source, cancelled/replaced must not happen');
@@ -58,21 +65,16 @@ export class DefaultStorageService implements StorageService {
         },
     };
 
-    constructor(private readonly deps: StorageServiceDeps) {
-        this.backup = deps.dbBackup;
-        this.logExport = new LogExport(deps);
-    }
-
     /** 取消在途的备份导出 / 导入；取消沿返回值或 AbortError 上行。 */
     // nm-style: keep-public — 不变量：必须命中 backup 服务在导出/导入中登记的同一 runId（BACKUP_RUN_ID 常量两壳共享，键配对关系跨文件成立）
     cancelBackup(): void {
-        this.deps.maintenanceRepo.cancelBackup(BACKUP_RUN_ID);
+        this.maintenanceRepo.cancelBackup(BACKUP_RUN_ID);
     }
 
     /** 数据库文件体积采样（blob-util stat 的 size 为字符串，统一转 number）。 */
     private async statDatabaseFileBytes(): Promise<number> {
         const dbPath = await MobileDatabaseFilePath.resolve();
-        const info = await this.deps.fileIoRepo.blobFs().stat(dbPath);
+        const info = await this.fileIoRepo.blobFs().stat(dbPath);
         return Number(info.size);
     }
 }

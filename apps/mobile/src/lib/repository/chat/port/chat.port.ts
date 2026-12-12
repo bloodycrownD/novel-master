@@ -1,11 +1,9 @@
 /**
- * chat 仓储的契约：核心包发送链扫描服务（ChatAttachmentScanService）、chat 零件
- * 服务（ChatParts）与 agent 注册编排（resolveSessionAgentMeta，R16）的手机端
- * 触点（服务规则整改「chat 服务行」改道通道）。核心扫描/零件是模块级单例（impl
- * 直接引），agentRegistry 经 runtime 注入构造时固定，方法只收业务参数。实现见
- * ../impl/chat.repository.ts。
+ * chat 仓储的契约：核心包发送链扫描服务（chatAttachmentScan 行）、chat 零件
+ * 服务（chatParts 行）与 agent 注册编排（resolveSessionAgentMeta，R16）的手机端
+ * 触点（服务规则整改「chat 服务行」改道通道）。核心扫描/零件经取值属性现取（核心
+ * 常驻行），方法只收业务参数。实现见 ../impl/chat.repository.ts。
  */
-import type {AgentRegistryService} from '@novel-master/core/service/agent';
 import type {ChatMessageLike, ChatPartsService} from '@novel-master/core/service/chat';
 import type {ChatMessageData, ComposerDraftTokenRange, MessageAttachment, RollbackMode, SkillToolRef, ToolResultBlock} from '@novel-master/core/model/chat';
 import type {SessionAgentMeta} from '@novel-master/core/model/agent';
@@ -37,11 +35,6 @@ export type ComposerSendScanOutcome = {
     readonly attachments: readonly MessageAttachment[];
     readonly excludedScanRanges: readonly ComposerDraftTokenRange[];
 };
-
-export interface ChatRepoDeps {
-    /** R16 会话 agent meta 解析的包装对象（runtime agentRegistry 字段）。 */
-    readonly agentRegistry: AgentRegistryService;
-}
 
 export interface ChatRepo {
     /** 全量扫描正文里的 `@path` 与 `$技能` token（atPaths 在前、skills 在后，与核心拼接顺序逐位一致）。 */

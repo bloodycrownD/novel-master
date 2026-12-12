@@ -6,28 +6,34 @@
  * 仓储实现。端口面见 `../port/files.port.ts`。
  */
 import {type AppError, type Result} from '@novel-master/core/common';
+import {Services} from '@/lib/service/registry';
 import type {PickedImportBytes} from '@/lib/repository/vfs-io/port/vfs-io.port';
-import type {FilesService as FilesPort, FilesServiceDeps, VfsServiceHandle, WorkplaceHandle} from '../port/files.port';
+import type {FilesService as FilesPort, VfsServiceHandle, WorkplaceHandle} from '../port/files.port';
 
 export class FilesService implements FilesPort {
-    constructor(private readonly deps: FilesServiceDeps) {}
+    private get vfs() { return Services.get('vfs'); }
+    private get workplace() { return Services.get('workplace'); }
+    private get sessions() { return Services.get('sessions'); }
+    private get userVfsTurnManager() { return Services.get('userVfsTurnManager'); }
+    private get userVfsTurnRepo() { return Services.get('userVfsTurnRepo'); }
+    private get vfsIoRepo() { return Services.get('vfsIoRepo'); }
 
-    // nm-style: keep-public — 会话保存唯一出口：写通道经 deps.userVfsTurnManager 同参透传（FileEditorScreen 消费）
+    // nm-style: keep-public — 会话保存唯一出口：写通道经 userVfsTurnManager 行同参透传（FileEditorScreen 消费）
     /** 会话 scope：保存文件经 userVfsTurn（含锚点 diff 与外部漂移检测）。 */
     sessionSaveFile(p: {sessionId: string; path: string; content: string; lastKnownContent?: string | null}): Promise<Result<void, unknown>> {
-        return this.deps.userVfsTurnManager.sessionSaveFile({sessionId: p.sessionId, path: p.path, content: p.content, lastKnownContent: p.lastKnownContent});
+        return this.userVfsTurnManager.sessionSaveFile({sessionId: p.sessionId, path: p.path, content: p.content, lastKnownContent: p.lastKnownContent});
     }
 
     /** 选 zip + 拷入缓存 + 读字节 + 归档检查（技能表单页导入预检用）；用户取消返回 null。 */
     // nm-style: keep-public — 文件服务的出口：技能表单页（screens/skills）按依赖方向只经 service 互引，不直引 lib/repository
     pickBytes(): Promise<Result<PickedImportBytes | null, AppError>> {
-        return this.deps.vfsIoRepo.pickImportBytes('zip');
+        return this.vfsIoRepo.pickImportBytes('zip');
     }
 
     // nm-style: keep-public — 边界薄委托：界面拿不到 runtime，这里是 VFS 通道的唯一手机端出口（FileEditorScreen / GlobalTemplateScreen 消费）
-    /** 会话单树 VFS 的手机端句柄：镜像 deps.vfs()（每次调用返回新实例，调用方自行 memo）。 */
+    /** 会话单树 VFS 的手机端句柄：镜像 vfs 条目工厂（每次调用返回新实例，调用方自行 memo）。 */
     sessionVfs(): VfsServiceHandle {
-        const vfs = this.deps.vfs();
+        const vfs = this.vfs();
         return {
             list: (dir, options) => vfs.list(dir, options),
             relativePath: (path, base) => vfs.relativePath(path, base),
@@ -41,9 +47,9 @@ export class FilesService implements FilesPort {
     }
 
     // nm-style: keep-public — 边界薄委托：工作区通道的唯一手机端出口（FileReferencePicker 消费）
-    /** 绑定工作区根的手机端句柄：镜像 deps.workplace(rootPath)；根路径仍由调用方按纪律从核心层 VfsRoots 取。 */
+    /** 绑定工作区根的手机端句柄：镜像 workplace 条目工厂；根路径仍由调用方按纪律从核心层 VfsRoots 取。 */
     openWorkplace(rootPath: string): WorkplaceHandle {
-        const workplace = this.deps.workplace(rootPath);
+        const workplace = this.workplace(rootPath);
         return {
             rootPath: workplace.rootPath,
             listDir: dir => workplace.listDir(dir),
@@ -60,17 +66,17 @@ export class FilesService implements FilesPort {
     // nm-style: keep-public — 特性开关的只读薄委托（FileEditorScreen / useVfsFileManager 消费）；开关的 refresh 装配原样留在 bootstrap
     /** 会话写入通道（unified tool turn）是否启用：经 userVfsTurnRepo 读核心开关。 */
     unifiedToolTurnEnabled(): boolean {
-        return this.deps.userVfsTurnRepo.isUnifiedToolTurnEnabled();
+        return this.userVfsTurnRepo.isUnifiedToolTurnEnabled();
     }
 
     // nm-style: keep-public — 模板同步两口的手机端出口（useVfsTemplateSync 消费），同参委托 sessions 服务
-    /** 会话工作区拉取项目模板：镜像 deps.sessions.pullSessionTemplate。 */
+    /** 会话工作区拉取项目模板：镜像 sessions 条目的 pullSessionTemplate。 */
     sessionTemplatePull(sessionId: string): Promise<Result<void, AppError>> {
-        return this.deps.sessions.pullSessionTemplate(sessionId);
+        return this.sessions.pullSessionTemplate(sessionId);
     }
 
-    /** 会话工作区推回项目模板：镜像 deps.sessions.pushSessionTemplate。 */
+    /** 会话工作区推回项目模板：镜像 sessions 条目的 pushSessionTemplate。 */
     sessionTemplatePush(sessionId: string): Promise<Result<void, AppError>> {
-        return this.deps.sessions.pushSessionTemplate(sessionId);
+        return this.sessions.pushSessionTemplate(sessionId);
     }
 }

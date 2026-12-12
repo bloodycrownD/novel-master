@@ -20,13 +20,15 @@ import type { VfsRestorePort } from "@/internal/domain/model/vfs/vfs-restore.js"
  */
 type EnsureDirectoryChainError = AppError;
 
-export const DirectoryChain = {
+/** 回滚 restore 前父目录链重建（原 DirectoryChain 对象字面量补成类，登记内部行 directoryChain——对象装配拍板②）。 */
+export class DirectoryChain {
     /**
    * Creates parent directories from root down (idempotent mkdir).
    *
    * 从根往下逐级重建 `logicalPath` 的父目录链（幂等 mkdir，已存在的目录静默
    * 跳过），供回滚 restore 写盘前确保父目录在位——被删文件复活时其父目录
-   * 可能已被一并删除。
+   * 可能已被一并删除。vfs 形参保留不收成取值属性：调用方传入的是绑死事务 tx 的
+   * revision-aware VFS（外层根连接在事务持锁期间不可用，那是死锁不是报错）。
    */
     async ensure(vfs: VfsRestorePort, logicalPath: string): Promise<Result<void, EnsureDirectoryChainError>> {
         const normalized = Path.normalize(logicalPath);
@@ -45,5 +47,5 @@ export const DirectoryChain = {
             }
         }
         return Result.ok(undefined);
-    },
-} as const;
+    }
+}

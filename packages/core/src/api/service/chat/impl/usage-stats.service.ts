@@ -6,7 +6,6 @@
  * @module service/chat/impl/usage-stats.service
  */
 
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { UsageStatsAggregator } from "@/internal/domain/manager/chat/usage-stats.manager.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
@@ -26,11 +25,7 @@ import type {
 
 /** TDBC-backed 默认统计服务（编排 manager，业务规则在 UsageStatsAggregator）。 */
 export class DefaultUsageStatsService implements UsageStatsService {
-    private readonly aggregator: UsageStatsAggregator;
-
-    constructor(conn: TdbcConnection) {
-        this.aggregator = new UsageStatsAggregator(conn);
-    }
+    private readonly aggregator: UsageStatsAggregator = new UsageStatsAggregator();
 
     getSummary(filter: UsageStatsFilter): Promise<Result<UsageStatsSummary, AppError>> {
         return this.aggregator.getSummary(filter);

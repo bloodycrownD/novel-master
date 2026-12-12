@@ -19,6 +19,21 @@ import { DefaultMessageRollbackService } from "@/internal/domain/manager/message
 import { AgentRegistryManager } from "@/internal/domain/manager/agent/agent-registry.manager.js";
 import { AgentStreamRegistryImpl } from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import { AgentActivityTracker } from "@/internal/domain/manager/agent/agent-activity-tracker.manager.js";
+import { AgentRunShared } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
+import { AgentProjectResolver } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
+import { AgentTools } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
+import { SavedModelUuid } from "@/internal/domain/manager/provider/assert-saved-model-uuid.manager.js";
+import { DefaultSavedModelSettings } from "@/internal/domain/manager/provider/default-saved-model-settings.manager.js";
+import { DatabaseBackupExport } from "@/internal/domain/manager/provider/export-database-backup.manager.js";
+import { ProviderApiKey } from "@/internal/domain/manager/provider/resolve-provider-api-key.manager.js";
+import { LlmProtocol } from "@/internal/domain/manager/provider/infer-llm-protocol-from-model-id.manager.js";
+import { DynamicMacrosExpansion } from "@/internal/domain/manager/prompt/expand-dynamic-macros.manager.js";
+import { LlmExport } from "@/internal/domain/manager/prompt/normalize-for-llm-export.manager.js";
+import { OrphanToolResults } from "@/internal/domain/manager/prompt/normalize-orphan-tool-results-for-llm.manager.js";
+import { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
+import { ChatTokenEstimateMemo } from "@/internal/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
+import { PromptLlmInputCount } from "@/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
+import { PromptUsageApprox } from "@/internal/domain/manager/tokenizer/prompt-usage-approx.manager.js";
 import { DefaultAgentRunLifecycleServiceImpl } from "@/api/service/agent/impl/agent-run-lifecycle.service.js";
 import { DefaultModelRequestService } from "@/internal/domain/manager/provider/model-request.manager.js";
 import { DefaultModelRetryPolicyService } from "@/internal/domain/manager/provider/model-retry-policy.manager.js";
@@ -39,7 +54,19 @@ import { UserVfsTurnOps } from "@/internal/domain/manager/chat/build-user-vfs-tu
 import { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
 import { PreviewThinkingContext } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import { SessionCopyOps } from "@/internal/domain/manager/chat/session-copy-machine.manager.js";
+import { CheckpointCapture } from "@/internal/domain/manager/message-checkpoint/checkpoint-capture.manager.js";
+import { MissingRevisions } from "@/internal/domain/manager/message-checkpoint/detect-missing-revisions.manager.js";
+import { RollbackTargetTree } from "@/internal/domain/manager/message-checkpoint/resolve-target-tree.manager.js";
+import { TruncateTail } from "@/internal/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.js";
+import { BackfillMissingRevision } from "@/internal/domain/manager/message-checkpoint/backfill-missing-revision.manager.js";
+import { DirectoryChain } from "@/internal/domain/manager/message-checkpoint/ensure-directory-chain.manager.js";
 import { CompositeSecretStore } from "@/internal/domain/manager/sksp/sksp-factory.manager.js";
+import { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintenance.manager.js";
+import { ImportDatabaseBackup } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
+import { SkillRegisterGc } from "@/internal/domain/manager/maintenance/skill-register-gc.manager.js";
+import { SessionDataPurge } from "@/internal/domain/manager/maintenance/purge-deleted.manager.js";
+import { SessionWorkspaceInit } from "@/internal/domain/manager/template/initialize-session-workspace.manager.js";
+import { SessionWorkspacePush } from "@/internal/domain/manager/template/push-session-workspace.manager.js";
 import { DefaultKkvService } from "@/api/service/kkv/impl/kkv.service.js";
 import { DefaultPersistentPreferences } from "@/api/service/persistent-preferences/impl/persistent-preferences.service.js";
 import { PersistentStateServiceImpl } from "@/api/service/persistent-state/impl/persistent-state.service.js";
@@ -192,7 +219,8 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     chatAnnotateDraftStore: () => new ChatAnnotateDraftStore(),
 
     // 内部行（manager/chat 域：原静态对象 / 对象字面量 / 闭包工厂补成类，行名 = 原对象名小驼峰）。
-    // 行体只剩 new；依赖在类内经取值属性取（对象装配拍板②），事务回调内仍用回调给的 tx 现造仓储（拍板⑨）。
+    // 行体只剩 new；依赖在类内经取值属性取（对象装配拍板②），事务回调内仍用回调给的 tx 现造仓储
+    //（repos 内部行落地前的过渡口径，事务入口迁移六片统一改 this.repos）。
     projectManager: () => new ProjectManager(),
     messageDeletionChain: () => new MessageDeletionChain(),
     composerSendScan: () => new ComposerSendScan(),
@@ -201,6 +229,25 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     promptAssembler: () => new PromptAssembler(),
     previewThinkingContext: () => new PreviewThinkingContext(),
     sessionCopyOps: () => new SessionCopyOps(),
+
+    // 内部行（manager/{agent,provider,prompt,tokenizer} 域：原静态对象 / 对象字面量补成类，
+    // 行名 = 原对象名小驼峰，同上方 manager/chat 域先例）。行体只剩 new；依赖在类内经取值
+    // 属性取（对象装配拍板②）。
+    agentRunShared: () => new AgentRunShared(),
+    agentProjectResolver: () => new AgentProjectResolver(),
+    agentTools: () => new AgentTools(),
+    savedModelUuid: () => new SavedModelUuid(),
+    defaultSavedModelSettings: () => new DefaultSavedModelSettings(),
+    databaseBackupExport: () => new DatabaseBackupExport(),
+    providerApiKey: () => new ProviderApiKey(),
+    llmProtocol: () => new LlmProtocol(),
+    dynamicMacrosExpansion: () => new DynamicMacrosExpansion(),
+    llmExport: () => new LlmExport(),
+    orphanToolResults: () => new OrphanToolResults(),
+    promptBuilder: () => new PromptBuilder(),
+    chatTokenEstimateMemo: () => new ChatTokenEstimateMemo(),
+    promptLlmInputCount: () => new PromptLlmInputCount(),
+    promptUsageApprox: () => new PromptUsageApprox(),
 
     // 来自 ChatServiceFactory.createMessageTranscriptEffects（api/factory/chat/chat-service-factory.ts）；
     // 行内装配（conn / 消息管理器现造 / sessionKkv 行间取）收进 MessageTranscriptEffectsManager
@@ -224,6 +271,16 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     // nm-style: keep-public — 行间取经字符串键：sessionFs 行体 get('messageRollback') 注入 DefaultSessionFsService（本文件），测试经 freshCore 取行；按名计数链不上字符串键。
     messageRollback: () => new DefaultMessageRollbackService(),
 
+    // 内部行（manager/message-checkpoint 域：原对象字面量补成类，行名 = 原对象名小驼峰，
+    // 同上方 manager/chat 域先例）。行体只剩 new；事务回调内仍用回调给的 tx 现造仓储
+    //（repos 内部行落地前的过渡口径，事务入口迁移六片统一改 this.repos）。
+    checkpointCapture: () => new CheckpointCapture(),
+    missingRevisions: () => new MissingRevisions(),
+    rollbackTargetTree: () => new RollbackTargetTree(),
+    truncateTail: () => new TruncateTail(),
+    backfillMissingRevision: () => new BackfillMissingRevision(),
+    directoryChain: () => new DirectoryChain(),
+
     // 来自 SessionFsServiceFactory.create（api/factory/session-fs/create-session-fs-service.ts）；
     // 装配（messageRollback 行间取、R20 锚点消息读口现造）收进 DefaultSessionFsService
     // 类内取值属性（对象装配拍板②），行体只剩 new
@@ -243,12 +300,10 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     },
 
     // 来自 VfsRuntimeFactory.createIoService（api/factory/vfs/vfs-runtime-factory.ts）：
-    // 现状每次现造，行缓存的是「造的函数」；可选形参 sessionKkv 删除（两端现状都不传，
-    // 体内固定内联 new SqliteSessionKkv()——conn 经 CoreInternal 当代连接，与闭包 conn 同代一致）
-    vfsIo: (get) => {
-        const conn = get("conn");
-        return () => new DefaultVfsIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: new SqliteSessionKkv() });
-    },
+    // 现状每次现造，行缓存的是「造的函数」；依赖构造参数改取值属性（对象装配拍板②：
+    // conn / 仓储 / sessionKkv 在 DefaultVfsIoService 与三个协作管理器类内经 CoreInternal
+    // 行间取当代条目），可选形参 sessionKkv 删除（管理器类内经 sessionKkv 行取）
+    vfsIo: () => () => new DefaultVfsIoService(),
 
     // 来自 VfsRuntimeFactory.createFileHistory（api/factory/vfs/vfs-runtime-factory.ts）；
     // 绑定面对象补成类 FileHistoryView（方案行表「fileHistory 行补成类 FileHistoryView，成员与现状相同」），conn 在类内经取值属性取
@@ -260,7 +315,8 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     vfsParts: () => new DefaultVfsPartsService(),
 
     // 来自 SkillsServiceFactory.create（api/factory/skills/create-skills-service.ts）；
-    // 管理器装配（revision-aware 包装现造）收进 SkillsService 类内取值属性（对象装配拍板②），行体只剩 new
+    // 管理器装配收进 SkillsManager 类内取值属性（conn 行间取、单树 VFS 经 vfs 函数行现造，
+    // 对象装配拍板②），SkillsService 经 manager 取值属性零参现造，行体只剩 new
     skills: () => new SkillsService(),
 
     // 来自 WorkplaceServiceFactory.create（api/factory/workplace/create-workplace-service.ts）：
@@ -330,4 +386,19 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     // skspDb 条目、skspEnv 可选条目——桌面按 NM_SKSP_DISABLE_ENV 开关装、安卓恒不装，未装经引擎
     // 容缺读作 undefined，类内分支与原「按有无 env 选用」的行体等价），行体只剩 new
     secretStore: () => new CompositeSecretStore(),
+
+    // 内部行（manager/{maintenance,template} 域：原对象字面量 / create(conn) 工厂补成类，
+    // 行名 = 原对象名小驼峰，同上方 manager/chat 域先例）。行体只剩 new；conn 在各类内经取值
+    // 属性取（对象装配拍板②），事务回调内仍用回调给的 tx 现造仓储（repos 内部行落地前的
+    // 过渡口径，事务入口迁移六片统一改 this.repos）。
+    // 注：sksp 的 AesGcm / SkspNodeFactory 与五个维护任务类（BlobGcTask / CheckpointBackfillTask /
+    // CheckpointRecordGcTask / FileCacheGcTask / PurgeDeletedTask）不登记行——前者依赖 node:crypto
+    // （进 core-rows 会把 Node 内建拖进手机端 Metro 依赖闭包），后者由 bootstrap 装配点现造登记
+    // （VersionCleanupTask 同款）。
+    dbMaintenance: () => new DbMaintenance(),
+    importDatabaseBackup: () => new ImportDatabaseBackup(),
+    skillRegisterGc: () => new SkillRegisterGc(),
+    sessionDataPurge: () => new SessionDataPurge(),
+    sessionWorkspaceInit: () => new SessionWorkspaceInit(),
+    sessionWorkspacePush: () => new SessionWorkspacePush(),
 };

@@ -6,7 +6,8 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
+import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { WorkplaceDisplay } from "../../component/workplace/workplace-display.js";
 import type { WorkplaceRuleView } from "@/api/model/workplace/workplace-rule-view.js";
 
@@ -16,7 +17,10 @@ export const WorkplaceMaterializeEngine = {
    * 按 DFS 文件行顺序遍历；仅对非 hidden 且 full/header 档位读取 VFS 正文。
    */
     // nm-style: keep-public — evaluate → materialize 两步管线各自的 IO 语义相反：评估产物 WorkplaceRuleView 是 WorkplaceViewCache 的缓存单元（纯规则数据），物化则读**当前** VFS 正文逐行渲染（不可缓存，见 workplace.manager materializePersistBlock 的 mtime 注释）；单测直接对拍 view → 块文本的管线契约，生产入口在 workplace.manager.materializePersistBlock。
-    async materializeBlockFromView(view: WorkplaceRuleView, vfs: VfsEntryRepository, mtimeByPath: ReadonlyMap<string, number>): Promise<Result<string, AppError>> {
+    async materializeBlockFromView(view: WorkplaceRuleView, mtimeByPath: ReadonlyMap<string, number>): Promise<Result<string, AppError>> {
+        // 对象装配拍板②：读取用仓储按当代连接现造（无状态 helper 对象，取值收在
+        // 方法体内；调用点在事务外——物化读的是提交后的当前 VFS 正文）。
+        const vfs = new SqliteVfsEntryRepository(CoreInternal.get("conn"));
         const blocks: string[] = [];
         for (const row of view.rows) {
             if (row.kind !== "file") {

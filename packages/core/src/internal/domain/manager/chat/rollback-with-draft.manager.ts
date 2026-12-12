@@ -16,24 +16,12 @@
  * @module domain/manager/chat/rollback-with-draft
  */
 
-import { chatAnnotateDraftStore } from "@/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { AttachmentXmlCodec } from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import type { RollbackOptions } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
-import type { ChatMessageData } from "@/api/model/chat/message.js";
-import type { AppError } from "@/api/common/errors/app-error.js";
+import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { Result } from "@/api/common/errors/either.js";
-
-/** {@link RollbackWithDraftManager} 依赖（装配面注入）。 */
-export interface RollbackWithDraftManagerDeps {
-    /** 回滚事务通道（rollbackToMessage 就地窄切片，结构满足 session-fs 域 MessageRollbackService 即可注入）。 */
-    readonly rollback: {
-        rollbackToMessage(sessionId: string, projectId: string, messageId: string, options?: RollbackOptions): Promise<Result<void, AppError>>;
-    };
-    /** 锚点消息读口（事务前快照用；按 id 单行读）。 */
-    readonly messages: {
-        findById(id: string): Promise<ChatMessageData | null>;
-    };
-}
+import type { AppError } from "@/api/common/errors/app-error.js";
 
 /** R20 回滚入参：mode 为锚点角色输入（rewind=回退到助手消息；undo-send=撤销发送）。 */
 export interface RollbackWithDraftParams {
@@ -44,27 +32,36 @@ export interface RollbackWithDraftParams {
     readonly options?: RollbackOptions;
 }
 
-/** 回滚 + 批注草稿处理合并管理器（编排体；草稿存储为进程级 store 单例）。 */
+/** 回滚 + 批注草稿处理合并管理器（编排体；草稿存储为登记表常驻内部行 chatAnnotateDraftStore）。 */
 export class RollbackWithDraftManager {
-    constructor(private readonly deps: RollbackWithDraftManagerDeps) {}
+    private get conn() { return CoreInternal.get("conn"); }
+
+    /** 回滚事务通道（messageRollback 行，rollbackToMessage 就地窄切片）。 */
+    private get rollback() { return CoreInternal.get("messageRollback"); }
+
+    /** 锚点消息读口（事务前快照用；按 id 单行读，按连接现造）。 */
+    private get messages() { return new SqliteMessageRepository(this.conn); }
+
+    /** 批注草稿进程内 store（常驻内部行）。 */
+    private get chatAnnotateDraftStore() { return CoreInternal.get("chatAnnotateDraftStore"); }
 
     /**
    * 执行回滚并在成功后处理批注草稿存储；回滚失败时草稿一律不动。
    */
     async rollbackWithDraft(params: RollbackWithDraftParams): Promise<Result<void, AppError>> {
         // a. 事务前自取锚点附件快照（undo_send 锚点在事务内被截断删除，事后读不到）。
-        const anchor = params.mode === "undo-send" ? await this.deps.messages.findById(params.messageId) : null;
+        const anchor = params.mode === "undo-send" ? await this.messages.findById(params.messageId) : null;
         const anchorAttachments = anchor?.attachments ?? null;
         // b. 回滚事务：失败原样返回错误，草稿一律不动。
-        const rolled = await this.deps.rollback.rollbackToMessage(params.sessionId, params.projectId, params.messageId, params.options);
+        const rolled = await this.rollback.rollbackToMessage(params.sessionId, params.projectId, params.messageId, params.options);
         if (!rolled.ok) return rolled;
         // c. 成功后按锚点角色处理草稿存储（净结果 = 两端现状：保留未发送草稿 +
         //    反投影附件草稿并存 / rewind 清空）。
         if (params.mode === "rewind") {
-            chatAnnotateDraftStore.clear(params.sessionId);
+            this.chatAnnotateDraftStore.clear(params.sessionId);
         } else if (anchorAttachments != null && anchorAttachments.length > 0) {
             for (const draft of AttachmentXmlCodec.decodeAnnotateDrafts(anchorAttachments)) {
-                chatAnnotateDraftStore.add(params.sessionId, draft);
+                this.chatAnnotateDraftStore.add(params.sessionId, draft);
             }
         }
         return Result.ok(undefined);

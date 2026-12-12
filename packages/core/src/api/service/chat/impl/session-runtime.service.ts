@@ -17,7 +17,7 @@ import type { SessionRuntimeService } from "../port/runtime-slice.port.js";
  * run 时段会话读口门面：SessionService 端口面 ∪ createSubSession。
  */
 export class DefaultSessionRuntimeService implements SessionRuntimeService {
-    constructor(private readonly manager: DefaultSessionManager) {}
+    private readonly manager: DefaultSessionManager = new DefaultSessionManager();
 
     listByProject(projectId: string): Promise<Result<ChatSession[], AppError>> {
         return this.manager.listByProject(projectId);

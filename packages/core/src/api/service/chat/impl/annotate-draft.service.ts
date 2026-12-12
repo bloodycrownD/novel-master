@@ -1,23 +1,22 @@
 /**
- * 批注草稿服务实现：即同一模块级单例 store 的引用（layer-exports-plan
- * §3.2 chat 行 H1 §4-22）。
+ * 批注草稿服务实现：逐方法转调内部行 chatAnnotateDraftStore 的薄类。
  *
- * 行为不变口径：不新建实例——`annotateDraftService` 就是
- * `chatAnnotateDraftStore` 那一份进程内单例（bySession 状态与 listeners
- * 集合唯一），bundle 装配持同一引用。
+ * 行为不变口径（红线 R7）：store 是登记表常驻内部行——bySession 状态与
+ * listeners 集合跨 install 换代保留，与今天的进程内单例一致；本服务经
+ * 取值属性取到的是同一份 store 实例。
  *
  * @module api/service/chat/impl/annotate-draft.service
  */
 
-import { chatAnnotateDraftStore, type ChatAnnotateDraftStore } from "@/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { AnnotateDraftService } from "../port/annotate-draft.port.js";
 
 /**
- * 批注草稿服务实现：进程级单例语义不变（红线 R7）——private 字段持有
- * manager 层唯一 store 单例（构造注入），方法面逐字转调。
+ * 批注草稿服务实现：进程级单例语义不变（红线 R7）——store 经取值属性
+ * 取常驻内部行 chatAnnotateDraftStore，方法面逐字转调。
  */
 export class AnnotateDraftServiceImpl implements AnnotateDraftService {
-    constructor(private readonly store: ChatAnnotateDraftStore) {}
+    private get store() { return CoreInternal.get("chatAnnotateDraftStore"); }
 
     subscribe(listener: Parameters<AnnotateDraftService["subscribe"]>[0]): () => void {
         return this.store.subscribe(listener);
@@ -63,6 +62,3 @@ export class AnnotateDraftServiceImpl implements AnnotateDraftService {
         this.store.resetForTests();
     }
 }
-
-/** 批注草稿服务单例：与 store 单例同一实例（进程内状态与监听器集合不变）。 */
-export const annotateDraftService = new AnnotateDraftServiceImpl(chatAnnotateDraftStore);

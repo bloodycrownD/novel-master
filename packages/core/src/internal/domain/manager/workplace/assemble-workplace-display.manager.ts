@@ -14,13 +14,12 @@ import { WorkplaceDisplay } from "@/internal/domain/component/workplace/workplac
 import { type RuleSnapshotEntry } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import { Path } from "@/api/common/path.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
-import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
 
 /** {@link assembleWorkplaceDisplay} 依赖。 */
 // nm-style: keep-public — public/workplace.ts 门面再导出，导出函数签名类型；脚本不统计签名内类型引用。
 export interface AssembleWorkplaceDisplayDeps {
-    readonly sessionKkv: SessionKkvService;
     readonly workplace: WorkplaceService;
     readonly vfs: VfsService;
     /** Agent layout；`workplace` 未开则短路返回空且不写 kkv。 */
@@ -130,8 +129,11 @@ export const WorkplaceDisplayAssembler = {
     }
 
     const kkvSessionId = options?.kkvSessionId ?? sessionId;
+    // 对象装配拍板②：会话 KKV 是登记表内部行，deps 里的服务参数改经 CoreInternal
+    // 取值属性取当代实例；workplace / vfs 是调用方按根/按轮现造的实例，仍是数据参数。
+    const sessionKkv = CoreInternal.get("sessionKkv");
     // 快照读 rule_snapshot/canon；空或损坏 → 规则引擎重算并写回。
-    const rawSnapshot = await deps.sessionKkv.get(kkvSessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY);
+    const rawSnapshot = await sessionKkv.get(kkvSessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY);
     const parsedSnapshot = rawSnapshot != null && rawSnapshot !== "" ? RuleSnapshotCodec.parseJson(rawSnapshot) : null;
     let entries: RuleSnapshotEntry[];
     // 空数组视为未就绪：避免首次空快照粘住后工作区永久消失
@@ -143,7 +145,7 @@ export const WorkplaceDisplayAssembler = {
             return { kind: "failed", error: evaluated.error };
         }
         entries = RuleSnapshotCodec.ruleViewToEntries(evaluated.value);
-        await deps.sessionKkv.set(kkvSessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY, RuleSnapshotCodec.serialize(entries));
+        await sessionKkv.set(kkvSessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY, RuleSnapshotCodec.serialize(entries));
     }
     if (entries.length === 0) {
         return {
@@ -168,7 +170,7 @@ export const WorkplaceDisplayAssembler = {
     // 串行 SQL——大会话几十个规则文件的读链曾是 workplace 组装的主要成本
     // （单连接串行执行下，并发救不了，只能减查询数）。
     const cacheKeys = entries.map((entry) => RuleSnapshotCodec.fileCacheKey(entry.status, entry.path));
-    const prefetched = await deps.sessionKkv.getMany(kkvSessionId, SESSION_KKV_DOMAIN_FILE_CACHE, cacheKeys);
+    const prefetched = await sessionKkv.getMany(kkvSessionId, SESSION_KKV_DOMAIN_FILE_CACHE, cacheKeys);
 
     const prefixPaths: string[] = [];
     const visiblePaths: string[] = [];
@@ -200,7 +202,7 @@ export const WorkplaceDisplayAssembler = {
         // 冷 miss 后先服务于读者：正文已读到即用于组装，压缩+落库交给
         // 后台 fire-and-forget（推迟一个宏任务，不跟同轮读链抢 JS 线程）。
         // file_cache 只是加速层，丢了下次再回填。
-        const fillDeps = { sessionId: kkvSessionId, sessionKkv: deps.sessionKkv, vfs: deps.vfs, path: entry.path, status: entry.status };
+        const fillDeps = { sessionId: kkvSessionId, vfs: deps.vfs, path: entry.path, status: entry.status };
         const payload = cached?.ok === true ? cached.value : await FileCache.fillFromVfs(fillDeps, { deferBackfillWrite: true });
         const fileBody = WorkplaceDisplay.renderFileBlockBody({
             logicalPath: entry.path,

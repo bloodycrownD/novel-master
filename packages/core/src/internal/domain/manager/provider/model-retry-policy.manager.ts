@@ -6,18 +6,21 @@
  * @module domain/manager/provider/model-retry-policy.manager
  */
 
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { KkvService } from "@/api/model/kkv/kkv.js";
 import type { ModelRetryPolicy } from "@/internal/domain/model/provider/model-retry-policy.js";
 
 /** KKV module for global model retry policy (provider transient failures). */
 const MODULE = "nm-model-retry";
 const KEY = "policy";
 
-/** Reads the persisted retry policy from novel.db KKV. */
+/**
+ * Reads the persisted retry policy from novel.db KKV（登记表 `retryPolicy` 行体）：
+ * 依赖构造参数改取值属性（对象装配拍板②），kkv 行在用的时候才取。
+ */
 export class DefaultModelRetryPolicyService {
-    constructor(private readonly kkv: KkvService) {}
+    private get kkv() { return CoreInternal.get("kkv"); }
 
     /** nm-style: keep-public — DefaultModelRetryPolicyService 读口；DefaultModelRequestService 单点消费。 */
     async getPolicy(): Promise<Result<ModelRetryPolicy | null, AppError>> {

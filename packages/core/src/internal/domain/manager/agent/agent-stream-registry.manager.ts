@@ -15,7 +15,10 @@
  * 条目）。与 abortRegistry 的 register/unregister 时机对齐。
  *
  * 原 api/service/agent/port.ts 的 `AgentStreamRegistry` 端口接口随裁定二降级
- * 删除；对外类型是 {@link createAgentStreamRegistry} 返回对象的 ReturnType 别名。
+ * 删除；对外类型是 {@link AgentStreamRegistryImpl} 的别名。对象装配方案拍板
+ * （di 方案行表）：原 `createAgentStreamRegistry` 工厂函数补成类
+ * `AgentStreamRegistryImpl`（登记表 `agentStreamRegistry` 行体 `new` 本类；
+ * 不能叫 AgentStreamRegistry，撞存储名单守卫）。
  *
  * @module domain/manager/agent/agent-stream-registry
  */
@@ -29,7 +32,7 @@ interface AgentStreamPartial {
 }
 
 /**
- * {@link createAgentStreamRegistry} 的 `register` 签发的所有权句柄。
+ * {@link AgentStreamRegistryImpl.register} 签发的所有权句柄。
  *
  * 由 `register` 返回，反注册时回传，用于并发 run之间的所有权比对（同
  * AgentAbortRegistry.unregister 的 controller引用比对）。同一 run 内的
@@ -38,7 +41,7 @@ interface AgentStreamPartial {
 export type AgentStreamRegistryHandle = string;
 
 /**
- * Agent run stream registry 的结构（文件内私有；导出面是下方 ReturnType 别名）。
+ * Agent run stream registry 的结构（文件内私有；导出面是 {@link AgentStreamRegistryImpl}）。
  *
  * 注册 / 追加 / 查询 / 反注册当前 in-flight run 的流式累积文本。
  * 所有方法对未注册的 sessionId 静默 no-op。
@@ -94,8 +97,18 @@ interface AgentStreamRegistryShape {
     unregister(sessionId: string, handle?: AgentStreamRegistryHandle): void;
 }
 
+/** `register` 条目的内存形态：text / thinking 各自分段累积，物化时 join 一次。 */
+interface Entry {
+    /** text delta 分段（按到达序 push；物化 = join 一次）。 */
+    textParts: string[];
+    /** thinking delta 分段（同上）。 */
+    thinkingParts: string[];
+    handle: AgentStreamRegistryHandle;
+}
+
 /**
- * 创建一个进程内的 AgentStreamRegistry（Map 薄封装）。（原 createAgentStreamRegistry）
+ * 进程内的 AgentStreamRegistry（Map 薄封装；原 createAgentStreamRegistry 工厂
+ * 函数补成类，方法体逐字搬入）。
  *
  * - `register` 重置 partial 并签发新句柄（run 边界，新 run / 新会话从空开始）；
  * - `reset` 仅清空累积文本、保留句柄（step 边界，下一步从空开始）；
@@ -104,77 +117,71 @@ interface AgentStreamRegistryShape {
  * - `get` 返回只读快照（读频低，物化点收敛到这里：join 一次）；
  * - `unregister` 带句柄所有权比对，防误删新 run 的 partial。
  */
-// nm-style: keep-bare — 裁定二 §2.7：端口删除后实现抽为独立工厂函数，唯一生产调用方 AgentServiceFactory.createStreamRegistry 转调；名称已入 stage1 §2.7 与豁免账（signatures 键随行）。
-export function createAgentStreamRegistry(): AgentStreamRegistryShape {
-    interface Entry {
-        /** text delta 分段（按到达序 push；物化 = join 一次）。 */
-        textParts: string[];
-        /** thinking delta 分段（同上）。 */
-        thinkingParts: string[];
-        handle: AgentStreamRegistryHandle;
+export class AgentStreamRegistryImpl implements AgentStreamRegistryShape {
+    private readonly map = new Map<string, Entry>();
+    // 单调递增的句柄序号；每次 register 自增并写入 Entry，作为所有权 token。
+    private nextSeq = 1;
+
+    register(sessionId: string): AgentStreamRegistryHandle {
+        const handle = String(this.nextSeq++);
+        this.map.set(sessionId, { textParts: [], thinkingParts: [], handle });
+        return handle;
     }
 
-    const map = new Map<string, Entry>();
-    // 单调递增的句柄序号；每次 register 自增并写入 Entry，作为所有权 token。
-    let nextSeq = 1;
+    reset(sessionId: string): void {
+        const current = this.map.get(sessionId);
+        if (current == null) {
+            return;
+        }
+        // 只清累积分段（复用数组实例，避免每 step 换新数组），handle 保留——
+        // 同一 run 内的 step 边界不换所有权。
+        current.textParts.length = 0;
+        current.thinkingParts.length = 0;
+    }
 
-    return {
-        register(sessionId) {
-            const handle = String(nextSeq++);
-            map.set(sessionId, { textParts: [], thinkingParts: [], handle });
-            return handle;
-        },
-        reset(sessionId) {
-            const current = map.get(sessionId);
-            if (current == null) {
-                return;
-            }
-            // 只清累积分段（复用数组实例，避免每 step 换新数组），handle 保留——
-            // 同一 run 内的 step 边界不换所有权。
-            current.textParts.length = 0;
-            current.thinkingParts.length = 0;
-        },
-        append(sessionId, delta) {
-            const current = map.get(sessionId);
-            if (current == null) {
-                return;
-            }
-            // 空字符串等价于不修改对应字段（port 契约），跳过 push 防数组虚长。
-            if (delta.text != null && delta.text.length > 0) {
-                current.textParts.push(delta.text);
-            }
-            if (delta.thinking != null && delta.thinking.length > 0) {
-                current.thinkingParts.push(delta.thinking);
-            }
-        },
-        // 只读快照口：当前为内部/测试用途（无生产调用方），保留以维持
-        // register/append/reset/get/has/unregister 的对称读口（core-transport Q3）。
-        get(sessionId) {
-            const current = map.get(sessionId);
-            if (current == null) {
-                return undefined;
-            }
-            return {
-                text: current.textParts.join(""),
-                thinking: current.thinkingParts.join(""),
-            };
-        },
-        has(sessionId) {
-            return map.has(sessionId);
-        },
-        unregister(sessionId, handle) {
-            const current = map.get(sessionId);
-            if (current == null) {
-                return;
-            }
-            // 所有权比对：handle 一致才删。handle 省略时（兼容路径）直接删。
-            if (handle != null && current.handle !== handle) {
-                return;
-            }
-            map.delete(sessionId);
-        },
-    };
+    append(sessionId: string, delta: Partial<AgentStreamPartial>): void {
+        const current = this.map.get(sessionId);
+        if (current == null) {
+            return;
+        }
+        // 空字符串等价于不修改对应字段（port 契约），跳过 push 防数组虚长。
+        if (delta.text != null && delta.text.length > 0) {
+            current.textParts.push(delta.text);
+        }
+        if (delta.thinking != null && delta.thinking.length > 0) {
+            current.thinkingParts.push(delta.thinking);
+        }
+    }
+
+    // 只读快照口：当前为内部/测试用途（无生产调用方），保留以维持
+    // register/append/reset/get/has/unregister 的对称读口（core-transport Q3）。
+    get(sessionId: string): AgentStreamPartial | undefined {
+        const current = this.map.get(sessionId);
+        if (current == null) {
+            return undefined;
+        }
+        return {
+            text: current.textParts.join(""),
+            thinking: current.thinkingParts.join(""),
+        };
+    }
+
+    has(sessionId: string): boolean {
+        return this.map.has(sessionId);
+    }
+
+    unregister(sessionId: string, handle?: AgentStreamRegistryHandle): void {
+        const current = this.map.get(sessionId);
+        if (current == null) {
+            return;
+        }
+        // 所有权比对：handle 一致才删。handle 省略时（兼容路径）直接删。
+        if (handle != null && current.handle !== handle) {
+            return;
+        }
+        this.map.delete(sessionId);
+    }
 }
 
-/** Agent run stream registry 对外类型（本工厂返回对象的 ReturnType 别名；方法对未注册的 sessionId 静默 no-op）。 */
-export type AgentStreamRegistry = ReturnType<typeof createAgentStreamRegistry>;
+/** Agent run stream registry 对外类型（{@link AgentStreamRegistryImpl} 的别名；方法对未注册的 sessionId 静默 no-op）。 */
+export type AgentStreamRegistry = AgentStreamRegistryImpl;
