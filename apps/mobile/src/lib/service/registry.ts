@@ -18,7 +18,7 @@ import {ProjectComposerStatusManager} from '@/lib/manager/project-composer-statu
 import {ProjectLifecycleManager} from '@/lib/manager/project-lifecycle.manager';
 import {StartupCleanupManager} from '@/lib/manager/startup-cleanup.manager';
 import {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
-import {makeTokenEstimatorFactory, SESSION_STREAM_MAX_SETTLED_UNITS} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
+import {TokenEstimatorFactory, SESSION_STREAM_MAX_SETTLED_UNITS} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import {YieldQuantum} from '@/lib/utils/yield-quantum';
 import type {MobileRuntimeCore} from '@/lib/manager/runtime.port';
 import {AgentActivityRepository} from '@/lib/repository/agents/impl/agent-activity.repository';
@@ -58,6 +58,7 @@ import {SessionPromptInputService} from './chat/impl/session-prompt-input.servic
 import {SessionsApi} from './chat/impl/sessions-api.service';
 import {SessionsService} from './chat/impl/sessions.service';
 import {ChatConfigService} from './chat-config/impl/chat-config.service';
+import {CloudSyncFlowManager} from './cloud-sync/impl/cloud-sync-coordinator';
 import {CloudSyncService} from './cloud-sync/impl/cloud-sync.service';
 import {FileHistoryService} from './files/impl/file-history.service';
 import {FilesService} from './files/impl/files.service';
@@ -109,7 +110,7 @@ export const Services = {
 /** 行工厂签名（引擎形态 RegistryRow<ServiceSet, keyof ServiceSet> 的本端别名；测试访问函数用）。 */
 export type RowFactory = RegistryRow<ServiceSet, keyof ServiceSet>;
 
-/** 行表：行体一律以 spec §3.2 行表为准；当前 = §3.2 最终态全表 + logExportManager 子件行（70 行，与条目合计名字两两不同；注释不再写三类分解数字——历史 41+21+2 与实际键数已漂移）。
+/** 行表：行体一律以 spec §3.2 行表为准；当前 = §3.2 最终态全表 + logExportManager 子件行（71 行，与条目合计名字两两不同；注释不再写三类分解数字——历史 41+21+2 与实际键数已漂移）。
  *  构造期绑定行按 §3.2 ◆/§3.3 清单登记六个：skills、uiPrefRepo、projectRepo、sessionRepo、chatSessions、
  *  chatProjects——其中 projectRepo/sessionRepo 随 W5 换 pick 懒载体（getter 对象整传，
  *  按判定标准已非构造期读死），真正攥本代快照的是 skills/uiPrefRepo/chatSessions/chatProjects
@@ -131,6 +132,8 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     agents: () => new AgentsServiceImpl(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     cloudSync: () => new CloudSyncService(),
+    // 云同步流程壳行（登记表唯一出口：原 cloudSync 行字段自造 CloudSyncFlow 整改改名 CloudSyncFlowManager）：类内取值属性自取 cloudSyncRepo / cloudSyncSeams / dbBackupManager / agentActivityRepo，行体只剩 new；无内存状态，换代清缓存行为不变
+    cloudSyncFlowManager: () => new CloudSyncFlowManager(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     usageStats: () => new DefaultUsageStatsService(),
     // 类内取值属性自取 coreSmartSortRule / smartSortParts 核心行 / yamlDocumentManager（服务三片改造），行体只剩 new
@@ -215,9 +218,10 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     // —— 构造参数整改线新增（SessionStreamUnitManager 构造清空后的两个装配行，负责人
     // 2026-12-13 口径；原拟的 runStateService 行随「纯内存模式」死分支删除退役）——
     // 实时 token 估算器工厂（原组装根 app-entry 注入的 tokenEstimatorFactory 收进本行；
-    // 估算器本体在单元 begin() 时按会话模型解析，未就绪按 cl100k 兜底）。行体经工厂函数
-    // 造出「造实例函数收进对象命名空间」的行对象——行工厂硬规则 (a) 档要求行值为对象。
-    tokenEstimatorFactory: () => makeTokenEstimatorFactory(),
+    // 估算器本体在单元 begin() 时按会话模型解析，未就绪按 cl100k 兜底）。行体只剩 new
+    // TokenEstimatorFactory（对象装配红线「不许工厂函数造对象」，原 makeTokenEstimatorFactory
+    // 行体工厂补成类，类名 = 去掉 make 前缀）。
+    tokenEstimatorFactory: () => new TokenEstimatorFactory(),
     // 流式单元编排器的调优旋钮（原构造旋钮参数收进本配置行；行体给生产缺省值，
     // 测试经 Services.register('streamUnitTuning', …) 换数据，不往构造函数里塞）。
     streamUnitTuning: () => ({settledGraceMs: undefined, maxSettledUnits: SESSION_STREAM_MAX_SETTLED_UNITS, yieldQuantum: YieldQuantum.create()}),

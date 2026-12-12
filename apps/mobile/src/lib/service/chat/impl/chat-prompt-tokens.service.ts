@@ -16,9 +16,9 @@
  *
  * 类形态（spec §5.5）：`ChatPromptTokensService`（label 面）与 `PreciseUpgrade`
  * （upgrade 面）依赖为类内取值属性；两对象无实例状态，共享的模块级槽族（在途登记 /
- * 补跑槽 / 延迟计时 / 刷新代数）跨代存活（spec §4.3）。label 构造时建同装配对
- * 的 upgrade 实例保留原闭包互引语义（label 的 loadResilient 驱动 upgrade 起跑、
- * upgrade 的 run 回调 loadWithFlag）；loadWithFlag/loadFallback/format 是
+ * 补跑槽 / 延迟计时 / 刷新代数）跨代存活（spec §4.3）。label 经登记行 promptUpgrade
+ * 现取同装配对的 upgrade 实例保留原闭包互引语义（label 的 loadResilient 驱动 upgrade
+ * 起跑、upgrade 的 run 回调 loadWithFlag）；loadWithFlag/loadFallback/format 是
  * promptUsageRepo 参数化的模块级装配（无实例状态，多对并存经同一批模块槽共享状态）。
  */
 
@@ -362,13 +362,16 @@ export class PreciseUpgrade {
 
 /**
  * 会话首帧/两阶段的 token 占用标签读口（load 家族：单发 / resilient / fallback）。
- * 构造时建同装配对的 {@link PreciseUpgrade}（原闭包互引：loadResilient 驱动
- * upgrade 起跑），升级实例无实例状态、经同一批模块槽共享。
+ * 经登记行 promptUpgrade 现取同装配对的 {@link PreciseUpgrade}（原闭包互引：
+ * loadResilient 驱动 upgrade 起跑），升级实例无实例状态、经同一批模块槽共享。
  */
 export class ChatPromptTokensService implements ChatPromptTokenLabel {
-    // 同装配对的 upgrade 实例（原闭包互引：loadResilient 驱动 upgrade 起跑）——
-    // PreciseUpgrade 无实例状态（依赖为取值属性、可变状态在模块级槽族），字段不绑定任何一代。
-    private readonly upgrade = new PreciseUpgrade();
+    // 同装配对的 upgrade（原闭包互引：loadResilient 驱动 upgrade 起跑）——经登记行
+    // promptUpgrade 取（条目行：PreciseUpgrade 无实例状态、可变状态在模块级槽族，
+    // 行缓存换代清空与字段自造行为一致；原「登记行 + 字段自造」双装配路径收成登记行单路径）。
+    private get upgrade() {
+        return Services.get('promptUpgrade');
+    }
 
     // 依赖全部取值属性：promptUsageRepo/runRepo 走登记行，sessions/providerModels/agentRegistry 走条目，调用时才查登记表。
     private get promptUsageRepo() {

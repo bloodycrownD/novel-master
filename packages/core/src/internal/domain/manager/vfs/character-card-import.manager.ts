@@ -22,7 +22,6 @@ import {AppError, AppErrorOps} from "@/api/common/errors/app-error.js";
 import {Result} from "@/api/common/errors/either.js";
 import {Encoding} from "@/api/common/encoding.js";
 import {Concurrency} from "@/api/common/concurrency.js";
-import {TdbcTransaction} from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import {CoreInternal} from "@/api/registry/core-internal.js";
 import {ParentDirs} from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import {ImportTargetContext} from "@/internal/domain/component/vfs/import-target-context.js";
@@ -162,11 +161,15 @@ export class CharacterCardImportManager {
             this.testHook?.onBeforeDeletePrefix?.();
             await VfsTreeCopy.deletePrefix(repoTx, directoryPath);
             if (directoryPath !== "/") {
-                // 解包走 unwrapOrRollback（事务回调，总纲 §五例外 2）：失败靠抛错回滚。
-                TdbcTransaction.unwrapOrRollback(await ParentDirs.ensure(repoTx, `${directoryPath}/__vfs_card_placeholder`));
-                const existing = TdbcTransaction.unwrapOrRollback(await repoTx.findByPath(directoryPath));
+                // 事务回调只写 Outcome 分支（事务写法定稿④）：已知失败按 failed 分支返回，入口整体回滚。
+                const ensured = await ParentDirs.ensure(repoTx, `${directoryPath}/__vfs_card_placeholder`);
+                if (!ensured.ok) return { kind: "failed", error: ensured.error };
+                const found = await repoTx.findByPath(directoryPath);
+                if (!found.ok) return { kind: "failed", error: found.error };
+                const existing = found.value;
                 if (existing == null) {
-                    TdbcTransaction.unwrapOrRollback(await repoTx.insertDirectory(directoryPath));
+                    const inserted = await repoTx.insertDirectory(directoryPath);
+                    if (!inserted.ok) return { kind: "failed", error: inserted.error };
                 } else if (existing.entryKind !== "directory") {
                     return { kind: "failed", error: new AppError("VFS_CHARACTER_CARD_INVALID_PATH", {detail: `character card target path is a file, not a directory: ${directoryPath}`}) };
                 }
@@ -223,8 +226,8 @@ export class CharacterCardImportManager {
                         return { kind: "completed", value: undefined };
                     }
                     if (!fast.ok) {
-                        // 解包走 unwrapOrRollback（事务回调，总纲 §五例外 2）：快路径写失败靠抛错回滚整片。
-                        TdbcTransaction.unwrapOrRollback(fast);
+                        // 事务回调只写 Outcome 分支（事务写法定稿④）：快路径写失败按 failed 分支返回，入口回滚整片。
+                        return { kind: "failed", error: fast.error };
                     }
                     // fallback：片内出现已存在 entry → 落到下面的逐条路径
                 }
@@ -234,8 +237,9 @@ export class CharacterCardImportManager {
                         // nm-throw: keep — 本项目的测试故障注入约定：调用方（导入链测试）按 "test import failure" 原文案直供抛回、用例断言该 message 与回滚，属测试通道非业务错误。
                         return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: "test import failure" }) };
                     }
-                    // 解包走 unwrapOrRollback（事务回调，总纲 §五例外 2）：失败靠抛错回滚。
-                    TdbcTransaction.unwrapOrRollback(await ParentDirs.ensure(repoTx, logical));
+                    // 事务回调只写 Outcome 分支（事务写法定稿④）：已知失败按 failed 分支返回，入口整体回滚。
+                    const ensured = await ParentDirs.ensure(repoTx, logical);
+                    if (!ensured.ok) return { kind: "failed", error: ensured.error };
                     await LiveHeadRevisionSeeder.insertFileSeeding({ entryRepo: repoTx, revisionRepo: revisionTx, logicalPath: logical, content, source: "import" });
                 }
                 return { kind: "completed", value: undefined };

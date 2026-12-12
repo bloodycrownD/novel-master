@@ -17,7 +17,7 @@ import type { MaintenanceService as MaintenanceServicePort } from "../port/maint
 
 /** 维护域服务（备份导出 / 导入事务 / 存储统计 / 数据清理 + 取消成员；登记表常驻行 `maintenance`）。 */
 export class DefaultMaintenanceService implements MaintenanceServicePort {
-    /** 长任务族（备份导入 / 回填 / 各 GC 编排；守卫与取消成员共享 registry，住内部行 maintenanceLongTasks——maintenance 是常驻行，行间取与原进程级单例一致）。 */
+    /** 长任务族（备份导入 / 回填 / 各 GC 编排；守卫与取消成员共享 registry，住内部行 maintenanceLongTasks——两行都在 CORE_STICKY_KEYS 常驻名单，行间取与原进程级单例一致）。 */
     private get tasks() { return CoreInternal.get("maintenanceLongTasks"); }
 
     exportBackup(destPath: string, deps: ExportDatabaseBackupDeps, opts?: LongTaskRunParams): Promise<Outcome<void>> {

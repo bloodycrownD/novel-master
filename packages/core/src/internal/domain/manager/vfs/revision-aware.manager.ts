@@ -185,7 +185,7 @@ export class RevisionAwareVfsService implements VfsService {
                 const workplaceRepo = options.createWorkplaceRepo ? options.createWorkplaceRepo(repos) : repos.get(SqliteWorkplaceRepository);
                 TdbcTransaction.unwrapOrRollback(await workplaceRepo.deleteRulesUnderPrefix(normalized));
             }
-            // 本回调内的 repo 解包走 unwrapOrRollback（事务回调，总纲 §五例外 2）：失败靠抛错回滚。
+            // 本方法是 @Transactional 事务复用方法：repo 解包失败升级为 throw，汇入本方法边界 catch 分类成 Result 返回；调用方把失败写成 execute 回调的 failed 分支时整体回滚。
             const entry = TdbcTransaction.unwrapOrRollback(await entryRepo.findByPath(normalized));
             if (entry == null) {
                 if (!recursive) {
@@ -243,7 +243,7 @@ export class RevisionAwareVfsService implements VfsService {
             const entryRepo = repos.get(SqliteVfsEntryRepository);
             const revisionRepo = repos.get(SqliteVfsRevisionRepository);
 
-            // 本回调内的 repo 解包走 unwrapOrRollback（事务回调，总纲 §五例外 2）：失败靠抛错回滚。
+            // 本方法是 @Transactional 事务复用方法：repo 解包失败升级为 throw，汇入本方法边界 catch 分类成 Result 返回；调用方把失败写成 execute 回调的 failed 分支时整体回滚。
             const existing = TdbcTransaction.unwrapOrRollback(await entryRepo.findByPath(normalized));
             // entry 缺失（已被 hardDelete）时直接抛 NOT_FOUND。
             if (existing == null) {

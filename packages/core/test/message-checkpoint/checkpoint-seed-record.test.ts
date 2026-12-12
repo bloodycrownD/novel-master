@@ -53,7 +53,7 @@ describe("fork/copy 同 record 播种（变更点 25）", () => {
                 hidden: false,
             }));
 
-            const result = await repos.execute(async (tx) => outcomeOf(await seeder.seedMessages(tx, { projectId: pid, targetSessionId: tgtSid, messages })));
+            const result = await repos.execute(async (tx) => seeder.seedMessages(tx, { projectId: pid, targetSessionId: tgtSid, messages }));
             if (result.kind === "failed") throw result.error;
 
             // 全部锚点存在且共享一条 record
@@ -99,7 +99,7 @@ describe("fork/copy 同 record 播种（变更点 25）", () => {
                 hidden: false,
             }];
 
-            const result = await repos.execute(async (tx) => outcomeOf(await seeder.seedMessages(tx, { projectId: pid, targetSessionId: tgtSid, messages })));
+            const result = await repos.execute(async (tx) => seeder.seedMessages(tx, { projectId: pid, targetSessionId: tgtSid, messages }));
             if (result.kind === "failed") throw result.error;
             assert.equal(await db.checkpointRepo.hasAnyCheckpointForSession(tgtSid), false);
         } finally {
@@ -159,7 +159,7 @@ describe("fork/copy 同 record 播种（变更点 25）", () => {
                 createdAtMs: Date.now(),
                 hidden: false,
             }];
-            const result = await repos.execute(async (tx) => outcomeOf(await seeder.seedMessages(tx, { projectId: pid, targetSessionId: tgtSid, messages })));
+            const result = await repos.execute(async (tx) => seeder.seedMessages(tx, { projectId: pid, targetSessionId: tgtSid, messages }));
             if (result.kind === "failed") throw result.error;
             const tree = await db.checkpointRepo.loadRecordTree(tgtSid, messages[0]!.id);
             assert.ok(tree != null);

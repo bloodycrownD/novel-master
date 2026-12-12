@@ -353,8 +353,8 @@ export class RollbackFlow {
         // 顺序无影响。
         for (const logicalPath of pathsNeedDelete) {
             const removed = await vfs.deleteInTransaction(tx, logicalPath, { source: "rollback" });
-            // NOT_FOUND 等于已删（幂等）；其它已知失败升级为 throw 保回滚（总纲 §五例外 2），
-            // 解包字收口在 unwrapOrRollback（门⑦）。
+            // NOT_FOUND 等于已删（幂等）；其它已知失败升级为 throw——本方法是 @Transactional
+            // 事务复用方法，内部失败以抛错交由外层 execute 入口收口回滚，解包字收口在 unwrapOrRollback。
             if (!removed.ok && !AppErrorOps.is(removed.error, "VFS_NOT_FOUND")) {
                 TdbcTransaction.unwrapOrRollback(removed);
             }

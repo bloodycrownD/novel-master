@@ -281,7 +281,7 @@ describe("T-RB3: 截断点与墓碑语义", () => {
         const prepared = await repos.execute(async (tx) => outcomeOf(await seeder.prepareTarget(tx, { projectId, sourceSessionId: srcSid, targetSessionId: tgtSid })));
         if (prepared.kind === "failed") throw prepared.error;
         const forkMessage = { id: `${tgtSid}-m1`, sessionId: tgtSid, seq: 1, role: "user", content: { blocks: [{ type: "text" as const, text: "m1" }] }, provider: null, modelName: null, providerId: null, raw: null, createdAtMs: Date.now(), hidden: false };
-        const seededMessages = await repos.execute(async (tx) => outcomeOf(await seeder.seedMessages(tx, { projectId, targetSessionId: tgtSid, messages: [forkMessage] })));
+        const seededMessages = await repos.execute(async (tx) => seeder.seedMessages(tx, { projectId, targetSessionId: tgtSid, messages: [forkMessage] }));
         if (seededMessages.kind === "failed") throw seededMessages.error;
 
         // fork 目标写 meta 文件 + 改写 workplace（真实链中 meta 不复制，这里是

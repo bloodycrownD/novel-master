@@ -1780,9 +1780,9 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     }
 }
 
-// nm-style: keep-bare — 登记行 tokenEstimatorFactory 的行体工厂（行工厂硬规则 (a) 档要求行值为含方法的对象；本函数纯装配无副作用）。
-export function makeTokenEstimatorFactory(): SessionStreamTokenEstimatorFactory {
-    return {
-        createForSession: (sessionId: string) => StreamTokenEstimator.createForSession({sessions: CoreServices.get('sessions'), agentRegistry: CoreServices.get('agentRegistry'), providerModels: CoreServices.get('providerModels')}, sessionId),
-    };
+/** 登记行 tokenEstimatorFactory 的行体（行值 = new 本类；对象装配红线「不许工厂函数造对象」）。估算器本体按会话模型解析，未就绪按 cl100k 兜底。 */
+export class TokenEstimatorFactory implements SessionStreamTokenEstimatorFactory {
+    createForSession(sessionId: string): IncrementalTokenCounter | null {
+        return StreamTokenEstimator.createForSession({sessions: CoreServices.get('sessions'), agentRegistry: CoreServices.get('agentRegistry'), providerModels: CoreServices.get('providerModels')}, sessionId);
+    }
 }

@@ -188,6 +188,8 @@ export interface CoreRows {
     readonly agentRegistry: AgentRegistryService;
     readonly agentStreamRegistry: AgentStreamRegistryImpl;
     readonly agentTurn: AgentTurnService;
+    /** Agent run 生命周期判定（常驻公开行：原模块级单例 DefaultAgentRunLifecycleService，判定无状态；桌面 renderer 经 @shared/logic/agent 转出取用——复核整改由内部行升公开行，主代理裁决）。 */
+    readonly runLifecycle: AgentRunLifecycleService;
     readonly projects: ProjectService;
     readonly sessions: SessionRuntimeService;
     readonly messages: MessageRuntimeService;
@@ -247,8 +249,6 @@ export interface CoreInternalRows {
     readonly chatAnnotateDraftStore: ChatAnnotateDraftStoreImpl;
     /** 压缩执行服务（常驻内部行：原模块级单例 DefaultCompactionRunService，两参 runCompaction 兼容面）。 */
     readonly compactionRunDefault: CompactionRunService;
-    /** Agent run 生命周期判定（常驻内部行：原模块级单例 DefaultAgentRunLifecycleService）。 */
-    readonly runLifecycle: AgentRunLifecycleService;
     /** Agent 运行活动计数 tracker（常驻内部行：引用计数与订阅者集合跨 install 换代保留；agentActivity 行与 maintenance 守卫经它取同一实例）。 */
     readonly agentActivityTracker: AgentActivityTracker;
     /** 会话 prompt token 用量编排（常驻内部行：原模块级单例 PromptTokenUsage；promptOrchestration 行的 mountSessionDeps 挂载目标）。 */

@@ -79,7 +79,8 @@ export const CoreInternal = {
 | 由转取行变成真行 | `providers` `providerModels` `modelRequests` `projects` `sessions` `messages` `usageStats`（行体直接 `new` 对应服务类） |
 | 删除 | `providerBundle` `chatBundle`（消费方改取上面的短名；`providerBundle.retryPolicy` 另成一行 `retryPolicy`） |
 | 新增（公开） | `retryPolicy` `prompt` `maintenance` `agentActivity` `annotateDraft` `chatParts` `chatAttachmentScan` `chatPresentation` `vfsParts` `workplaceOps` `searchParts` `smartSortParts` `promptAssemble` `agentRules` |
-| 内部行（已有 `sessionKkv`，新增） | `agentActivityTracker` `chatAnnotateDraftStore` `promptTokenUsage` `tokenizerFamilyRegistry` `runLifecycle` `compactionRunDefault` |
+| 内部行升公开（复核整改，主代理裁决） | `runLifecycle`（原模块级单例 DefaultAgentRunLifecycleService；核心包内部零消费、唯一消费方是 desktop renderer，原列内部行是分类错误，行名与常驻属性不变） |
+| 内部行（已有 `sessionKkv`，新增） | `agentActivityTracker` `chatAnnotateDraftStore` `promptTokenUsage` `tokenizerFamilyRegistry` `compactionRunDefault` |
 
 - 新增公开行：行名 = 现有端口名去掉 `Service` 后小驼峰（`ChatPartsService` → `chatParts`，`PromptService` → `prompt`）。行体 `new` 现有实现类（`DefaultChatPartsService`、`DefaultPromptService` 等），实现类去掉模块级单例导出。
 - `agentActivityService` 这个换名转发删除；新服务类 `AgentActivityService`（逐方法转调内部行 `agentActivityTracker`），行名 `agentActivity`。
@@ -90,7 +91,7 @@ export const CoreInternal = {
 - `sessionKkv` 行：类 `SqliteSessionKkv`，删函数 `createSessionKkvService`。
 - `agentTurn` 行：行体直接 `new AgentTurnServiceImpl()`，删函数 `createTurnService`；构造里现造的那几个对象改成取值属性或私有方法。
 - `vfs`、`vfsIo`、`workplaceAt` 三行本来就缓存「造实例的函数」，保持不变。
-- 常驻行名单：`prompt` `maintenance` `agentActivity` `annotateDraft` `chatParts` `chatAttachmentScan` `chatPresentation` `vfsParts` `workplaceOps` `searchParts` `smartSortParts` `promptAssemble` `agentRules` 与内部行 `agentActivityTracker` `chatAnnotateDraftStore` `promptTokenUsage` `tokenizerFamilyRegistry` `runLifecycle` `compactionRunDefault`。名单常量 `CORE_STICKY_KEYS` 放 `core-rows.ts`。
+- 常驻行名单：`prompt` `maintenance` `agentActivity` `annotateDraft` `chatParts` `chatAttachmentScan` `chatPresentation` `vfsParts` `workplaceOps` `searchParts` `smartSortParts` `promptAssemble` `agentRules` `runLifecycle`（公开行，复核整改升出）与内部行 `agentActivityTracker` `chatAnnotateDraftStore` `promptTokenUsage` `tokenizerFamilyRegistry` `compactionRunDefault`。名单常量 `CORE_STICKY_KEYS` 放 `core-rows.ts`。
 
 ### 带业务的零件（`ChatParts`、`VfsParts`、`WorkplaceOpsService`、`ChatAttachmentScanService`、`ChatPresentationService`、`SearchParts`、`SmartSortParts`、`PromptAssemble`、`agentRulesService`）
 

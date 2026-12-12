@@ -116,8 +116,8 @@ export class MessageForkOps {
             if (vfsCopied.kind === "failed") return { kind: "failed", error: vfsCopied.error };
             if (vfsCopied.kind !== "completed") return vfsCopied;
 
-            // seed 的 Err 分支写成 failed Outcome 整体回滚；seedMessages 本体的抛错
-            // 回滚契约不变，异常由 execute 入口沿 cause 链收成 failed。
+            // seed 的 Err 分支写成 failed Outcome 整体回滚；seedMessages 的 failed 与
+            // 中断分支原样透传（execute 对非 completed 分支整体回滚并原样交还）。
             const prepared = await this.forkCopySeeder.prepareTarget(tx, { projectId: source.projectId, sourceSessionId: source.id, targetSessionId: forked.id });
             if (!prepared.ok) return { kind: "failed", error: prepared.error };
 
@@ -126,7 +126,8 @@ export class MessageForkOps {
             // Preserve hidden state when forking。
             const forkedMessages: ChatMessageData[] = toCopy.map((msg) => ({ ...msg, id: Random.uuid(), sessionId: forked.id, seq: seq++ }));
             const seeded = await this.forkCopySeeder.seedMessages(tx, { projectId: source.projectId, targetSessionId: forked.id, messages: forkedMessages, hooks });
-            if (!seeded.ok) return { kind: "failed", error: seeded.error };
+            if (seeded.kind === "failed") return { kind: "failed", error: seeded.error };
+            if (seeded.kind !== "completed") return seeded;
             return { kind: "completed", value: forked };
         });
         return await forkTransaction;

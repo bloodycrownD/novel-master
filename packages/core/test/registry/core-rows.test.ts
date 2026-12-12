@@ -114,8 +114,9 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
         // 类型侧证物：Record<keyof CoreRows | keyof CoreInternalRows, true> 漏登/多登都在 tsc 红。
         // 名单按对象装配方案「核心包行（改完后的完整名单）」：providerBundle / chatBundle 转取行
         // 删除、行表扩成 CoreRows ∪ CoreInternalRows 并集（coreRows 的键类型同口径）——内部行
-        // （sessionKkv / runLifecycle / repos / promptTokenUsage 等）与公开行同住一张 coreRows 表，
-        // 都在 rowNames() 里；「取值属性只许取件」整改线新增的 68 个管理器行在此逐一登记。
+        // （sessionKkv / repos / promptTokenUsage 等）与公开行（含复核整改由内部行升公开的
+        // runLifecycle）同住一张 coreRows 表，都在 rowNames() 里；「取值属性只许取件」整改线
+        // 新增的 68 个管理器行在此逐一登记。
         const planRows: Record<keyof CoreRows | keyof CoreInternalRows, true> = {
             kkv: true,
             preferences: true,

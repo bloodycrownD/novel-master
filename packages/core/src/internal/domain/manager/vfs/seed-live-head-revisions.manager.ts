@@ -69,7 +69,7 @@ export const LiveHeadRevisionSeeder = {
    * 失败形态刻意收敛在写库开始之前：判定（{@link VfsEntryRepository.findExistingPaths}
    * 非空）→ `ok("fallback")`，调用方回退 {@link LiveHeadRevisionSeeder.insertFileSeeding}
    * （它能处理已存在 entry 的续号）；批量执行中的失败回 `Result.err`——调用方在事务
-   * 回调内 unwrapOrRollback 抛出回滚**整片**，不做片内回退。
+   * 回调内把失败写成 failed Outcome 分支交入口回滚**整片**，不做片内回退。
    *
    * revision 播种只针对**本片**刚插入的文件集（全局发号下按前缀整扫会把前序
    * 片已播种的 head 再播一遍，多片导入会双建版本行）。

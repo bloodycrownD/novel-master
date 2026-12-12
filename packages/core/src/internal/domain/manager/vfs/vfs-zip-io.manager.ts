@@ -47,8 +47,8 @@ const log = LogFactory.create("vfs.zip-io");
 export type VfsZipImportTestHook = Pick<VfsIoTestHook, "throwOnInsertLogical" | "fixedShardSize" | "onBeforeDeletePrefix" | "disableFastPath" | "onFastPath" | "createWorkplaceRepo">;
 
 /**
- * 事务回调内解包走 unwrapOrRollback（总纲 §五例外 2）：本函数只在 `import` 段 B0 的
- * `conn.transaction` 回调内调用，失败靠抛错回滚。
+ * 本函数只在 `import` 段 B0 的 `repos.execute` 事务回调内调用：内部失败以抛错交由
+ * 外层 execute 入口收口回滚，import 链把失败包成 ImportFailure。
  */
 async function ensureEmptyDirectoryRow(repo: VfsEntryRepository, logical: string): Promise<void> {
     if (logical === "/") {
@@ -244,8 +244,8 @@ export class VfsZipIoManager {
                         return { kind: "completed", value: undefined };
                     }
                     if (!fast.ok) {
-                        // 解包走 unwrapOrRollback（事务回调，总纲 §五例外 2）：快路径写失败靠抛错回滚整片。
-                        TdbcTransaction.unwrapOrRollback(fast);
+                        // 事务回调只写 Outcome 分支（事务写法定稿④）：快路径写失败按 failed 分支返回，入口回滚整片。
+                        return { kind: "failed", error: fast.error };
                     }
                     // fallback：片内出现已存在 entry → 落到下面的逐条路径
                 }
@@ -255,8 +255,9 @@ export class VfsZipIoManager {
                         // nm-throw: keep — 本项目的测试故障注入约定：调用方（导入链测试）按 "test import failure" 原文案直供抛回、用例断言该 message 与回滚，属测试通道非业务错误。
                         return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: "test import failure" }) };
                     }
-                    // 解包走 unwrapOrRollback（事务回调，总纲 §五例外 2）：失败靠抛错回滚。
-                    TdbcTransaction.unwrapOrRollback(await ParentDirs.ensure(repoTx, logical));
+                    // 事务回调只写 Outcome 分支（事务写法定稿④）：已知失败按 failed 分支返回，入口整体回滚。
+                    const ensured = await ParentDirs.ensure(repoTx, logical);
+                    if (!ensured.ok) return { kind: "failed", error: ensured.error };
                     await LiveHeadRevisionSeeder.insertFileSeeding({ entryRepo: repoTx, revisionRepo: revisionTx, logicalPath: logical, content, source: "import" });
                 }
                 return { kind: "completed", value: undefined };

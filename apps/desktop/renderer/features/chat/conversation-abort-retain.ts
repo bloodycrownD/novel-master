@@ -2,13 +2,9 @@ import type {
     AgentRunFinishedPayload,
     AgentStepCommittedPayload,
 } from "@shared/logic/events";
-import { DefaultAgentRunLifecycleServiceImpl } from "@shared/logic/agent";
+import { DefaultAgentRunLifecycleService } from "@shared/logic/agent";
 import { ipcMessagesAppend } from "@/ipc/client";
 import { flushAgentStepUi } from "./flush-run-ui";
-
-// 对象装配：core 出口单例 DefaultAgentRunLifecycleService 删除（登记表内部行
-// runLifecycle，应用侧取不到）；本模块本地现造一份，判定是无状态纯规则，行为不变。
-const DefaultAgentRunLifecycleService = new DefaultAgentRunLifecycleServiceImpl();
 
 export type AbortRetainLifecycle = {
     getUiRunning(): boolean;

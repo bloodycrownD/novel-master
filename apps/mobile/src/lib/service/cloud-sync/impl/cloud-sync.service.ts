@@ -1,6 +1,6 @@
 /**
  * 云同步服务实现：配置读写与取消经 `cloudSyncRepo` 仓储行一行转调核心服务；
- * pull / push 转调 {@link CloudSyncFlow}（平台 IO 端口组装 + 一行转调核心
+ * pull / push 转调 {@link CloudSyncFlowManager}（平台 IO 端口组装 + 一行转调核心
  * syncNow）。方法面见 `../port/cloud-sync.port.ts`。
  *
  * @module lib/service/cloud-sync/impl/cloud-sync.service
@@ -11,7 +11,7 @@ import {CloudSyncRecordedResult} from '@novel-master/core/model/cloud-sync';
 import {coreT} from '@/lib/utils/i18n/core';
 import {CloudSyncProgressUi} from '@/lib/logic/cloud-sync/cloud-sync-progress-ui';
 import {Services} from '@/lib/service/registry';
-import {CloudSyncFlow} from './cloud-sync-coordinator';
+import {CloudSyncFlowManager} from './cloud-sync-coordinator';
 import type {CloudSyncPullOptions, CloudSyncPullOutcome, CloudSyncPushOptions, Rebootstrap} from '@/lib/model/cloud-sync/cloud-sync-transfer';
 import type {CloudSyncStatusView} from '@/lib/model/cloud-sync/cloud-sync-status-view';
 
@@ -22,10 +22,11 @@ export class CloudSyncService {
     /** 默认路径前缀（「未配置时展示值」，与核心 DEFAULT_CLOUD_SYNC_PATH_PREFIX 同一字面量）。 */
     readonly defaultPathPrefix = 'novel-master/sync/';
 
-    // 依赖构造参数改取值属性：核心服务经 cloudSyncRepo 仓储行每代现取，不存字段（pull/push 的端口组装在 CloudSyncFlow，dbBackup/createStorage 由 flow 自取）。
+    // 依赖构造参数改取值属性：核心服务经 cloudSyncRepo 仓储行每代现取，不存字段（pull/push 的端口组装在 CloudSyncFlowManager，dbBackup/createStorage 由 flow 自取）。
     private get cloudSyncRepo() { return Services.get('cloudSyncRepo'); }
 
-    private readonly flow = new CloudSyncFlow();
+    // 流程壳经登记行现取（登记表唯一出口：不字段自造协作类；行名以 Manager 结尾，服务实现取件守卫放行）。
+    private get flow() { return Services.get('cloudSyncFlowManager'); }
 
     /** 配置全量读写面（核心 config manager）。 */
     getConfig(): Promise<Result<CloudSyncConfig, AppError>> {

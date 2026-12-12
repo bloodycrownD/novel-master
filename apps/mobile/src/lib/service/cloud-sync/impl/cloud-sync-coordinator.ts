@@ -4,8 +4,8 @@
  * dbSync 快照通道、换代回调）后一行转调核心 `CloudSyncService.syncNow`——互斥
  * （syncBusy）、取消登记（ABORT_KEY.cloudSync）、记账与
  * `DB_BACKUP_REPLACE_INCOMPLETE` 换代时序全部住核心 flow manager（service-rules
- * B4）。只给本域服务内部使用（impl/cloud-sync.service 组装）；返回值契约住
- * `@/lib/model/cloud-sync/cloud-sync-transfer`。
+ * B4）。只给本域服务内部使用（登记行 cloudSyncFlowManager，impl/cloud-sync.service
+ * 经行现取）；返回值契约住 `@/lib/model/cloud-sync/cloud-sync-transfer`。
  *
  * @module lib/service/cloud-sync/impl/cloud-sync-coordinator
  */
@@ -28,8 +28,8 @@ const SNAPSHOT_CHUNK_BYTES = 512 * 1024;
 /** 协调器依赖组装产物：端口对象 + 两个临时路径（finally 清理用）。 */
 type CoordinatorBundle = {deps: CloudSyncCoordinatorDeps; exportTempPath: string; importTempPath: string};
 
-/** 云同步流程：平台 IO 端口组装 + 一行转调核心 syncNow（pull/push 编排、记账、互斥、换代时序在核心 flow manager）。 */
-export class CloudSyncFlow {
+/** 云同步流程（登记行 cloudSyncFlowManager，登记表唯一出口）：平台 IO 端口组装 + 一行转调核心 syncNow（pull/push 编排、记账、互斥、换代时序在核心 flow manager）。 */
+export class CloudSyncFlowManager {
     // 依赖构造参数改取值属性：核心服务经 cloudSyncRepo 仓储行、SK 闭包存储组装口经 cloudSyncSeams 条目、备份域经 dbBackupManager 管理器行，每代现取不存字段。
     private get cloudSyncRepo() { return Services.get('cloudSyncRepo'); }
     private get seams() { return Services.get('cloudSyncSeams'); }

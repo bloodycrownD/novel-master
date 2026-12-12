@@ -1,7 +1,7 @@
 /**
  * 云同步仓储的契约（登记行 cloudSyncRepo）：core 云同步服务（条目 cloudSyncSeams
  * 的 service 面）的手机端触点——配置读写、连接测试、远端 rev、任务取消与
- * pull/push 同步执行（cloudSync / CloudSyncFlow 两行的核心转调通道）。依赖经
+ * pull/push 同步执行（cloudSync / cloudSyncFlowManager 两行的核心转调通道）。依赖经
  * 仓储取值属性现取，方法只收业务参数（同层依赖整改【仓储名不副实】：原行体为
  * 条目投影直通，补真仓储类，行名不变）。实现见 ../impl/cloud-sync.repository.ts。
  */

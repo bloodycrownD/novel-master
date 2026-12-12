@@ -158,7 +158,7 @@ export const CORE_OPTIONAL_KEYS = ["yieldFn", "skspEnv", "sessionFsOptions", "ag
 
 /** 常驻行名单（方案名字表「常驻行名单」）：今天以模块级单例存在的对象，install 换代不清这些行的缓存（引擎 LazyRegistry 第三参），行为与今天的进程级单例一致；名单随各线落地逐线补齐。 */
 // nm-style: keep-public — 唯一生产消费位是 CoreServices 构造第三参（core-services.ts），行名按字符串字面量计数不可见。
-export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["annotateDraft", "chatParts", "chatAttachmentScan", "chatPresentation", "chatAnnotateDraftStore", "maintenance", "vfsParts", "workplaceOps", "tokenizerFamilyRegistry", "runLifecycle", "compactionRunDefault", "prompt", "agentActivity", "searchParts", "smartSortParts", "promptAssemble", "agentRules", "agentActivityTracker", "promptTokenUsage"];
+export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["annotateDraft", "chatParts", "chatAttachmentScan", "chatPresentation", "chatAnnotateDraftStore", "maintenance", "vfsParts", "workplaceOps", "tokenizerFamilyRegistry", "runLifecycle", "compactionRunDefault", "prompt", "agentActivity", "searchParts", "smartSortParts", "promptAssemble", "agentRules", "agentActivityTracker", "promptTokenUsage", "maintenanceLongTasks"];
 
 export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]: RegistryRow<CoreSet, K> } = {
     // 来自 createKkvService（api/factory/kkv/create-kkv-service.ts）；仓储按 conn 现造收进 DefaultKkvService 类内取值属性（对象装配拍板②），行体只剩 new
@@ -246,6 +246,11 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     // ← skills 行）；secretStore / streamRegistry / searchConfig 三个可选成员只在装了
     // agentTurnExtras 条目的代生效（桌面装、手机不装，两端各自不变，同原行注入口径）。
     agentTurn: () => new AgentTurnServiceImpl(),
+
+    // 方案行表内公开常驻行（复核整改由内部行升公开行，主代理裁决）：原模块级单例
+    // DefaultAgentRunLifecycleService（Agent run 生命周期判定，纯判定无状态）改行——
+    // 行为与原进程级单例一致；桌面 renderer 经 @shared/logic/agent 转出取用。
+    runLifecycle: () => new DefaultAgentRunLifecycleServiceImpl(),
 
     // 方案行表「由转取行变成真行」：原 chatBundle 行（ChatServiceFactory.createBundle，api/factory/chat/chat-service-factory.ts）删除，
     // 四行行体直接 new 对应服务类；行内装配（仓储按 conn 现造、yieldFn / state / agentRegistry 行间取、
@@ -445,18 +450,14 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
 
     // 方案行表「新增（公开）」：原 api/service/maintenance/impl/maintenance.service.ts 的模块级
     // 单例 MaintenanceService 改行。常驻行：长任务守卫与取消登记（tracker+registry）跨 install
-    // 换代保留，与今天的进程级单例一致。
+    // 换代保留，与今天的进程级单例一致——tracker 经常驻行 agentActivityTracker、registry 经
+    // 常驻内部行 maintenanceLongTasks（见下方该行注），两件都在 CORE_STICKY_KEYS 名单里。
     maintenance: () => new DefaultMaintenanceService(),
 
     // 方案行表外新增（负责人拍板）：云同步服务行——原两端装配段经 CloudSyncServiceFactory 造
     // （工厂随「不许工厂函数造对象」退役）；kkv / secretStore / cloudSyncStorage 条目改类内
     // 取值属性。非常驻行（flow 的取消登记表随行换代重建，方案常驻名单不含本行）。
     cloudSync: () => new DefaultCloudSyncService(),
-
-    // 内部行（方案行表「内部行」）：原模块级单例 DefaultAgentRunLifecycleService（Agent run
-    // 生命周期判定，纯判定无状态）改常驻行——行为与原进程级单例一致；类本体与出口单例的
-    // 退役归 api/service/agent 归属线。
-    runLifecycle: () => new DefaultAgentRunLifecycleServiceImpl(),
 
     // 来自 mountPromptOrchestration（api/factory/tokenizer/mount-prompt-orchestration.ts，
     // 工厂目录退役后先行内联进行体）：方案行表「promptOrchestration 行补成类
@@ -503,6 +504,9 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     cloudSyncConfigManager: () => new CloudSyncConfigManager(),
     cloudSyncFlowManager: () => new CloudSyncFlowManager(),
     manualCompactionManager: () => new ManualCompactionManager(),
+    // 常驻行（CORE_STICKY_KEYS）：本行实例字段 registry 是备份导出 / 导入 / 数据清理三个
+    // 入口共享的进程级取消登记表（基线 MaintenanceService 模块级单例构造一次永生）——
+    // 不进名单的话 install 换代（备份导入 / rebootstrap）重建登记表，在途任务的取消落空。
     maintenanceLongTasks: () => new MaintenanceLongTasks(),
     persistentPreferencesManager: () => new PersistentPreferencesManager(),
     sessionRunUnitManager: () => new SessionRunUnitManager(),

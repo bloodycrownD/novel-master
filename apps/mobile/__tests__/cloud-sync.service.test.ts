@@ -1,6 +1,6 @@
 import {AppError, Result} from "@novel-master/core/common";
 import {RequestAbort, AbortError} from '@novel-master/core/common';
-import {CloudSyncFlow} from '@/lib/service/cloud-sync/impl/cloud-sync-coordinator';
+import {CloudSyncFlowManager} from '@/lib/service/cloud-sync/impl/cloud-sync-coordinator';
 import {CloudSyncPlatformIo} from '@/lib/service/cloud-sync/impl/cloud-sync-platform-io';
 import {Services} from '@/lib/service/registry';
 
@@ -66,7 +66,7 @@ Services.register('dbBackupManager', {
 Services.register('agentActivityRepo' as never, {isActive: () => mockAgentActive()} as never);
 
 // 流程壳与服务壳无自有可变状态（互斥/记账在核心 flow manager），整文件共用实例。
-const flow = new CloudSyncFlow();
+const flow = new CloudSyncFlowManager();
 const service = Services.get('cloudSync');
 
 const fullConfig = {

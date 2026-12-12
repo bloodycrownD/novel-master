@@ -31,9 +31,9 @@ import { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.man
 import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
-import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
 import { AppError } from "@/api/common/errors/app-error.js";
+import type { Outcome } from "@/api/common/errors/outcome.js";
 import { Result } from "@/api/common/errors/either.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
@@ -53,7 +53,7 @@ interface SeedMessagesInput {
     readonly targetSessionId: string;
     /** 已落到目标会话 id 的消息全文（含 hidden 状态）；seq 语义由调用方定（fork 重编、copy 保留原值）。 */
     readonly messages: ReadonlyArray<ChatMessageData>;
-    /** 透传给 batchInsert：中断在事务边界转 throw 整体回滚（平台强制）。 */
+    /** 透传给 batchInsert：中断写 cancelled/replaced 分支，由本成员原样交还、execute 整体回滚。 */
     readonly hooks?: LongTaskHooks;
 }
 
@@ -123,38 +123,35 @@ export class ForkCopySeeder {
      * 在已开事务内、目标会话 VFS 与 revision 就绪之后调用：批量插入消息 + 按批播种
      * checkpoint（同一活树）。
      *
-     * 中断沿 Outcome 通道上行的约束不变：batchInsert 的 cancelled/replaced 在这里转
-     * `throw AbortError.create()`（本成员的抛错回滚契约不变，异常由所在 execute
-     * 入口沿 cause 链收成 failed）；`Err` 分支由调用方在事务回调内写成
-     * `{ kind: "failed", error }`，execute 对非 completed 分支整体回滚并原样交还。
+     * 失败与中断沿 Outcome 通道原样上行（对象装配「事务入口」定稿）：batchInsert 的
+     * failed/cancelled/replaced 分支由本成员原样交还，调用方在 execute 回调内把非
+     * completed 分支写进 Outcome，execute 整体回滚并把分支原样交还（不再借抛错驱动
+     * 回滚——直接 return 只会落到调用方手里，不会让外层事务提交半批消息）。
      */
     @Transactional
-    async seedMessages(tx: TxRepositories, input: SeedMessagesInput): Promise<Result<void, ForkCopySeedError>> {
+    async seedMessages(tx: TxRepositories, input: SeedMessagesInput): Promise<Outcome<void>> {
         const entries = tx.get(SqliteVfsEntryRepository);
         const checkpoints = tx.get(SqliteMessageCheckpointRepository);
         const messages = tx.get(SqliteMessageRepository);
 
         const { projectId, targetSessionId, messages: toInsert, hooks } = input;
         if (toInsert.length === 0) {
-            return Result.ok(undefined);
+            return { kind: "completed", value: undefined };
         }
 
-        // 事务边界（平台协议例外）：失败/中断都必须抛错驱动回滚——直接 return 会让
-        // 外层事务 commit 半批消息。
+        // 失败与中断分支原样交还：execute 对非 completed 分支整体回滚，中断不再折损成
+        // 基础设施失败（cancelled/replaced 原样到达调用方）。
         const inserted = await messages.batchInsert(toInsert, hooks);
-        // nm-throw: keep — 事务内失败必须抛错驱动回滚，改 return Result 会让外层事务 commit 半批消息
-        if (inserted.kind === "failed") throw inserted.error;
-        // nm-throw: keep — 中断同理必须抛错回滚；Err/中断由调用链端点的 repository 出口转回 Outcome
-        if (inserted.kind !== "completed") throw AbortError.create();
+        if (inserted.kind !== "completed") return inserted;
 
         const record = await SessionFiles.encodeRecord(entries, projectId, targetSessionId);
         if (record == null) {
-            return Result.ok(undefined);
+            return { kind: "completed", value: undefined };
         }
         const createdAtMs = Date.now();
         // 批量播种：全部锚点指向同一条 record（所有消息共享同一棵树；版本号是
         // prepareTarget 全局发号播种的目标会话新号），替代逐条 insertCheckpoint 循环。
         await checkpoints.seedCheckpoints(targetSessionId, toInsert, record, createdAtMs);
-        return Result.ok(undefined);
+        return { kind: "completed", value: undefined };
     }
 }

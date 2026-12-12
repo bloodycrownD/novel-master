@@ -52,6 +52,7 @@ import type {SessionStreamUnitManager} from './chat/port/session-stream-unit-man
 import type {SessionsService} from './chat/port/sessions.port';
 import type {ChatConfigService} from './chat-config/port/chat-config.port';
 import type {CloudSyncService} from './cloud-sync/port/cloud-sync.port';
+import type {CloudSyncFlowManager} from './cloud-sync/impl/cloud-sync-coordinator';
 import type {McpService} from './mcp/port/mcp.port';
 import type {ProjectComposerStatusService} from './projects/port/project-composer-status.port';
 import type {ProjectsService} from './projects/port/projects.port';
@@ -81,7 +82,9 @@ import type {VfsMarkdownPreviewEngineService} from './files/port/vfs-markdown-pr
  * mcpConfig seams），sessionStreamUnitManager 由组装根 register 补登；
  * tokenEstimatorFactory / streamUnitTuning 是构造参数整改（负责人 2026-12-13 口径）
  * 收进来的两个非服务装配行（估算器工厂 / 调优旋钮配置），行工厂补登，进本名单后
- * 服务实现可按条目行取件（服务层静态守卫随本名单放行）。
+ * 服务实现可按条目行取件（服务层静态守卫随本名单放行）；promptUpgrade 同款收编
+ * （复核整改：PreciseUpgrade 无实例状态、可变状态住模块槽族，原 ChatPromptTokensService
+ * 字段自造与登记行形成双装配路径，收成登记行单路径，服务实现按条目行取件）。
  */
 export type MobileEntryRows =
     | 'conn'
@@ -113,14 +116,15 @@ export type MobileEntryRows =
     | 'sessionStreamUnitManager'
     | 'tokenEstimatorFactory'
     | 'streamUnitTuning'
+    | 'promptUpgrade'
     | 'coreSkills'
     | 'coreProviders'
     | 'coreUsageStats'
     | 'coreSmartSortRule';
 
-/** 底层条目：键集合 = 上方名单（非 core 前缀条目的值 = runtime.port 同名成员；core 前缀四条 = runtime 同源服务的改名别名；notifications / tokenEstimatorFactory / streamUnitTuning 不是 runtime 成员，值语义与 ServiceRows 同名行一致——行工厂补登）。 */
+/** 底层条目：键集合 = 上方名单（非 core 前缀条目的值 = runtime.port 同名成员；core 前缀四条 = runtime 同源服务的改名别名；notifications / tokenEstimatorFactory / streamUnitTuning / promptUpgrade 不是 runtime 成员，值语义与 ServiceRows 同名行一致——行工厂补登）。 */
 export type RuntimeEntries = {
-    readonly [K in Exclude<MobileEntryRows, 'coreSkills' | 'coreProviders' | 'coreUsageStats' | 'coreSmartSortRule' | 'notifications' | 'tokenEstimatorFactory' | 'streamUnitTuning'>]: MobileNovelMasterRuntime[K];
+    readonly [K in Exclude<MobileEntryRows, 'coreSkills' | 'coreProviders' | 'coreUsageStats' | 'coreSmartSortRule' | 'notifications' | 'tokenEstimatorFactory' | 'streamUnitTuning' | 'promptUpgrade'>]: MobileNovelMasterRuntime[K];
 } & {
     readonly coreSkills: MobileNovelMasterRuntime['skills'];
     readonly coreProviders: MobileNovelMasterRuntime['providers'];
@@ -129,9 +133,10 @@ export type RuntimeEntries = {
     readonly notifications: AgentFinishedNotification;
     readonly tokenEstimatorFactory: SessionStreamTokenEstimatorFactory;
     readonly streamUnitTuning: SessionStreamUnitTuning;
+    readonly promptUpgrade: PreciseUpgrade;
 };
 
-/** 手机端服务与仓储的登记行：§3.2 最终态全表 + logExportManager 子件行——共 70 行（与条目合计名字两两不同；历史 41+21+2 分解数字与实际键数已漂移，不再写死），行体逐行对照 §3.2 行表。 */
+/** 手机端服务与仓储的登记行：§3.2 最终态全表 + logExportManager 子件行——共 71 行（与条目合计名字两两不同；历史 41+21+2 分解数字与实际键数已漂移，不再写死），行体逐行对照 §3.2 行表。 */
 export interface ServiceRows {
     // C1 首批服务行：14 旧成员 + dbBackup（现签名提前登记）+ yamlDocumentManager（类行，spec §3.2 最终态）+ logExportManager（取值属性只许取件整改）
     readonly appearance: AppearanceService;
@@ -142,6 +147,8 @@ export interface ServiceRows {
     readonly logExportManager: LogExport;
     readonly agents: AgentsService;
     readonly cloudSync: CloudSyncService;
+    /** 云同步流程壳（类 CloudSyncFlowManager 的实例；平台 IO 端口组装 + 一行转调核心 syncNow，无内存状态；cloudSync 行经本行现取——登记表唯一出口，原服务字段自造整改）。 */
+    readonly cloudSyncFlowManager: CloudSyncFlowManager;
     readonly usageStats: UsageStatsDomainService;
     readonly smartSortRule: SmartSortRuleDomainService;
     readonly providers: ProvidersService;

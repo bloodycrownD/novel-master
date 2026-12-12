@@ -170,7 +170,10 @@ export class SessionCopyOps {
                             return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: "copy cancelled: source or placeholder removed mid-copy" }) };
                         }
                         const seeded = await this.forkCopySeeder.seedMessages(tx, { projectId: placeholder.projectId, targetSessionId: placeholder.id, messages: batch });
-                        if (!seeded.ok) return { kind: "failed", error: seeded.error };
+                        if (seeded.kind === "failed") return { kind: "failed", error: seeded.error };
+                        // 取消哨兵：本链 seedMessages 未注入 hooks，中断分支不可达，命中即调用链被改动；
+                        // 与旧形态同终端（写 failed 整体回滚，外层 catch 按占位标 failed 收口）。
+                        if (seeded.kind !== "completed") return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: "copy batch seed interrupted" }) };
                         return { kind: "completed", value: undefined };
                     });
                     // nm-throw: keep — 批事务失败沿 rejection 冒泡给 runResume 的 catch（占位标 failed）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
