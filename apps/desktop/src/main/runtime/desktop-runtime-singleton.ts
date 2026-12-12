@@ -168,7 +168,6 @@ export const DesktopDb = {
             BetterSqlite3Register.register();
             const sksp = DesktopSksp.registerDriver();
             if (!sksp.ok) return Promise.reject(sksp.error);
-            TokenizerNodeRegister.register({ assetsRoot: TokenizerAssetsRoot.resolve() });
             // Node 侧原生 zlib 加速器（P1-4）：core 禁止静态 import node: 模块，
             // 由 desktop main（唯一跑解压的进程；renderer 不引 core 解压路径）注册。
             // 注意：compressZlib 目前恒不传 level，下面三元里的 level 分支是给
@@ -193,6 +192,10 @@ export const DesktopDb = {
         // DesktopRuntimeFactory.create 里再 install 一代（前后造两套，与原
         // 「占位 sessionDeps 直调 createBundle + 正式装配」等价）。
         CoreServices.install({ conn: c });
+        // 家族计数器注册（对象装配：驱动包不再持模块单例，registry 经常驻行
+        // tokenizerFamilyRegistry 注入 mount；行跨 install 换代保留，openConnection
+        // 单飞只跑一次，重复 mount 也幂等——mount 是字段级覆盖）。
+        TokenizerNodeRegister.register({ registry: CoreServices.get("tokenizerFamilyRegistry"), assetsRoot: TokenizerAssetsRoot.resolve() });
         void CoreServices.get("sessions").resumeCopies().then(
             (resumed) => {
                 if (!resumed.ok) log.error("启动时续做异步复制失败", { error: resumed.error });

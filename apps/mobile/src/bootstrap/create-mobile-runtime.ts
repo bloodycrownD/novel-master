@@ -8,6 +8,7 @@ import {SimpleEventBus, Result, AppError} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
 import {SkspRegistry} from '@novel-master/core/driver/sksp';
 import {VfsRoots} from '@novel-master/core/model/vfs';
+import {TokenizerRnRegister} from '@novel-master/tokenizer-driver-rn/native';
 import {CloudSyncPlatformIo} from '@/lib/service/cloud-sync/impl/cloud-sync-platform-io';
 import {NativeModules} from 'react-native';
 import type {LlmSseNativeModule} from '@novel-master/llm-sse-native/native';
@@ -78,6 +79,11 @@ export const MobileRuntimeFactory = {
             skspDb: SkspRegistry.resolve(MobileSksp.driverName()).createStore(conn),
             sessionFsOptions: {yieldFn: messageParseYield, ...(typeof __DEV__ !== 'undefined' && __DEV__ ? {probe: MobileRuntimeFactory.mobileRollbackProbe} : {})},
         });
+
+        // 家族计数器注册（对象装配：驱动包不再持模块单例，registry 经常驻行
+        // tokenizerFamilyRegistry 注入 mount；行跨 install 换代保留，runtime 重建
+        // 时重复 mount 幂等——mount 是字段级覆盖）。
+        TokenizerRnRegister.register(CoreServices.get('tokenizerFamilyRegistry'));
 
         // MCP 接缝行（service-rules §4.2 / R13）：配置镜像与连接管理器、OAuth
         // 在核心行表内部一次装配，镜像首读 prime（读失败空镜像降级继续，红线 R2）。

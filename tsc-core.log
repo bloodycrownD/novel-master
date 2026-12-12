@@ -1,0 +1,17 @@
+src/api/service/cloud-sync/impl/cloud-sync.service.ts(31,62): error TS2554: Expected 0 arguments, but got 1.
+src/api/service/cloud-sync/impl/cloud-sync.service.ts(36,81): error TS2554: Expected 0 arguments, but got 1.
+src/api/service/compaction-conditions/impl/run-compaction.service.ts(19,10): error TS2724: '"@/internal/domain/manager/compaction-conditions/run-compaction.manager.js"' has no exported member named 'createCompactionOps'. Did you mean 'CompactionOps'?
+src/api/service/compaction-conditions/impl/run-compaction.service.ts(65,51): error TS2554: Expected 0 arguments, but got 1.
+src/api/service/compaction-conditions/impl/run-compaction.service.ts(69,49): error TS2554: Expected 0 arguments, but got 1.
+src/api/service/maintenance/impl/maintenance.service.ts(25,55): error TS2554: Expected 0 arguments, but got 2.
+src/api/service/maintenance/impl/maintenance.service.ts(28,62): error TS2554: Expected 2-3 arguments, but got 4.
+src/api/service/maintenance/impl/maintenance.service.ts(40,48): error TS2554: Expected 0-1 arguments, but got 2.
+src/api/service/persistent-preferences/impl/persistent-preferences.service.ts(27,69): error TS2554: Expected 0 arguments, but got 1.
+src/api/service/skills/impl/skills.service.ts(32,34): error TS2554: Expected 0 arguments, but got 1.
+src/api/service/vfs/impl/vfs-io.service.ts(52,46): error TS2554: Expected 0-1 arguments, but got 3.
+src/api/service/vfs/impl/vfs-io.service.ts(57,58): error TS2554: Expected 0-1 arguments, but got 3.
+src/api/service/vfs/impl/vfs-io.service.ts(62,50): error TS2554: Expected 0-1 arguments, but got 3.
+src/internal/bootstrap/novel-master-bootstrap.ts(56,10): error TS2724: '"@/internal/domain/manager/maintenance/version-cleanup.manager.js"' has no exported member named 'createVersionCleanupTask'. Did you mean 'VersionCleanupTask'?
+src/internal/bootstrap/novel-master-bootstrap.ts(350,70): error TS7006: Parameter 'runConn' implicitly has an 'any' type.
+src/internal/bootstrap/skills/seed-builtin-skills.ts(184,43): error TS2554: Expected 0 arguments, but got 1.
+src/internal/domain/manager/agent/agent-runner.manager.ts(50,10): error TS2724: '"@/internal/domain/manager/compaction-conditions/run-compaction.manager.js"' has no exported member named 'createCompactionOps'. Did you mean 'CompactionOps'?

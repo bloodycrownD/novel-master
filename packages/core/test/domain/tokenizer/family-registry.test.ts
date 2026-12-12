@@ -8,24 +8,31 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { TokenizerFamilyRegistry } from "../../../src/internal/domain/manager/tokenizer/family-registry.manager.js";
+import { CoreInternal } from "../../../src/api/registry/core-internal.js";
 import {  CHARACTERS_PER_TOKEN_RATIO, HeuristicTokenCounter  } from "../../../src/internal/domain/component/tokenizer/heuristic-token-counter.js";
 import {  TokenizerFamilyResolver  } from "../../../src/internal/domain/component/tokenizer/resolve-tokenizer-family.js";
 import {  counterFactoryDeps, fakeCounterFactory, mountTokenizerRegistryForTests  } from "../../helpers/mount-tokenizer-registry-for-tests.js";
+import {  freshCore  } from "../../helpers/fresh-core.js";
+
+// 注册中心行取件经 CoreInternal（helper mount 同通道）：本文件不建库，装一代最小
+// 条目供取件（tokenizerFamilyRegistry 行构造不消费 conn，与 count-prompt-llm-input 同款）。
+freshCore({} as unknown as Parameters<typeof freshCore>[0]);
 
 describe("TokenizerFamilyRegistry（T-T1 注册中心语义）", () => {
+    // 对象装配：模块单例退役，注册中心经登记表 tokenizerFamilyRegistry 行实例断言（mount 见 helper）。
+    const registry = () => CoreInternal.get("tokenizerFamilyRegistry");
     it("mount 同家族覆盖：forFamily 取到后注册的工厂产物", () => {
         const first = fakeCounterFactory("tiktoken", { tokenCount: 11 });
         const second = fakeCounterFactory("tiktoken", { tokenCount: 22 });
         mountTokenizerRegistryForTests({ families: { tiktoken: first.factory } });
-        const gotFirst = TokenizerFamilyRegistry.forFamily("tiktoken", counterFactoryDeps());
+        const gotFirst = registry().forFamily("tiktoken", counterFactoryDeps());
         assert.ok(gotFirst != null);
-        void TokenizerFamilyRegistry.forFamily("tiktoken", counterFactoryDeps());
+        void registry().forFamily("tiktoken", counterFactoryDeps());
         assert.equal(first.depsSeen.length, 2, "夹具前提：覆盖前产物来自 first 工厂");
 
         // 覆盖语义走生产注册口 mount（registerFamily 单家族口已删：生产零消费）。
-        TokenizerFamilyRegistry.mount({ factories: { tiktoken: second.factory } });
-        const gotSecond = TokenizerFamilyRegistry.forFamily("tiktoken", counterFactoryDeps());
+        registry().mount({ factories: { tiktoken: second.factory } });
+        const gotSecond = registry().forFamily("tiktoken", counterFactoryDeps());
         assert.ok(gotSecond != null);
         assert.equal(second.depsSeen.length, 1, "覆盖后产物来自 second 工厂");
         assert.equal(first.depsSeen.length, 2, "first 工厂不再被调用（同家族覆盖语义）");
@@ -33,52 +40,52 @@ describe("TokenizerFamilyRegistry（T-T1 注册中心语义）", () => {
 
     it("forFamily 未注册家族返回 null（manager 回落 approximation）", () => {
         mountTokenizerRegistryForTests({ families: { tiktoken: fakeCounterFactory("tiktoken").factory } });
-        assert.equal(TokenizerFamilyRegistry.forFamily("claude", counterFactoryDeps()), null);
-        assert.equal(TokenizerFamilyRegistry.forFamily("gemma", counterFactoryDeps()), null);
+        assert.equal(registry().forFamily("claude", counterFactoryDeps()), null);
+        assert.equal(registry().forFamily("gemma", counterFactoryDeps()), null);
     });
 
     it("getTokenizerOverride 槽透传（desktop 注 prefs / mobile 注会话 pref 的能力槽）", async () => {
         mountTokenizerRegistryForTests({ getTokenizerOverride: async () => "heuristic" });
-        assert.equal(await TokenizerFamilyRegistry.getTokenizerOverride?.(), "heuristic");
+        assert.equal(await registry().getTokenizerOverride?.(), "heuristic");
         // 未注入时槽为 undefined（消费方经 ?. 调用）。
         mountTokenizerRegistryForTests();
-        assert.equal(TokenizerFamilyRegistry.getTokenizerOverride, undefined);
+        assert.equal(registry().getTokenizerOverride, undefined);
     });
 
     it("driverName 注册携带且只读暴露（node / rn 同值断言）", () => {
         mountTokenizerRegistryForTests({ driverName: "node" });
-        assert.equal(TokenizerFamilyRegistry.driverName, "node");
+        assert.equal(registry().driverName, "node");
         mountTokenizerRegistryForTests({ driverName: "rn" });
-        assert.equal(TokenizerFamilyRegistry.driverName, "rn");
+        assert.equal(registry().driverName, "rn");
         // 未挂驱动时为空串（L1 scope 的 driverName 段缺省值，见 buildCounterScope）。
         mountTokenizerRegistryForTests({ driverName: "" });
-        assert.equal(TokenizerFamilyRegistry.driverName, "");
+        assert.equal(registry().driverName, "");
     });
 
     it("无驱动注册时 core 默认 approximation 可用（字符折算兜底）", async () => {
         mountTokenizerRegistryForTests();
-        assert.ok(TokenizerFamilyRegistry.approximation instanceof HeuristicTokenCounter);
-        const reading = await TokenizerFamilyRegistry.approximation.countText("abcd");
+        assert.ok(registry().approximation instanceof HeuristicTokenCounter);
+        const reading = await registry().approximation.countText("abcd");
         assert.deepEqual(reading, { tokenCount: 2, estimated: true });
         // forFamily("heuristic") 走预注册工厂，同样可用。
-        const viaFamily = TokenizerFamilyRegistry.forFamily("heuristic", counterFactoryDeps());
+        const viaFamily = registry().forFamily("heuristic", counterFactoryDeps());
         assert.ok(viaFamily != null);
         assert.deepEqual(await viaFamily.countText("abcd"), { tokenCount: 2, estimated: true });
     });
 
     it("mount 多家族共存：各家族 forFamily 均可用，core 预注册 heuristic 不被冲掉", () => {
         mountTokenizerRegistryForTests({ families: { tiktoken: fakeCounterFactory("tiktoken").factory, claude: fakeCounterFactory("claude").factory } });
-        assert.ok(TokenizerFamilyRegistry.forFamily("tiktoken", counterFactoryDeps()) != null);
-        assert.ok(TokenizerFamilyRegistry.forFamily("claude", counterFactoryDeps()) != null);
-        assert.ok(TokenizerFamilyRegistry.forFamily("heuristic", counterFactoryDeps()) != null, "core 预注册 heuristic 与驱动家族共存");
+        assert.ok(registry().forFamily("tiktoken", counterFactoryDeps()) != null);
+        assert.ok(registry().forFamily("claude", counterFactoryDeps()) != null);
+        assert.ok(registry().forFamily("heuristic", counterFactoryDeps()) != null, "core 预注册 heuristic 与驱动家族共存");
     });
 
     it("clearForTests 清空驱动注册的家族，仅保留 core 预注册 heuristic（残留会令同进程后续用例假绿）", () => {
         mountTokenizerRegistryForTests({ families: { tiktoken: fakeCounterFactory("tiktoken").factory } });
-        assert.ok(TokenizerFamilyRegistry.forFamily("tiktoken", counterFactoryDeps()) != null, "夹具前提：复位前 tiktoken 已注册");
+        assert.ok(registry().forFamily("tiktoken", counterFactoryDeps()) != null, "夹具前提：复位前 tiktoken 已注册");
         mountTokenizerRegistryForTests();
-        assert.equal(TokenizerFamilyRegistry.forFamily("tiktoken", counterFactoryDeps()), null, "驱动注册的家族复位后必须消失");
-        assert.ok(TokenizerFamilyRegistry.forFamily("heuristic", counterFactoryDeps()) != null, "core 字符折算预注册复位后仍可用");
+        assert.equal(registry().forFamily("tiktoken", counterFactoryDeps()), null, "驱动注册的家族复位后必须消失");
+        assert.ok(registry().forFamily("heuristic", counterFactoryDeps()) != null, "core 字符折算预注册复位后仍可用");
     });
 });
 

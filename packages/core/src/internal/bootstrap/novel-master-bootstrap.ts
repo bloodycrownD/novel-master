@@ -53,9 +53,7 @@ import { CheckpointBackfillTask } from "@/internal/domain/manager/maintenance/ch
 import { CheckpointRecordGcTask } from "@/internal/domain/manager/maintenance/checkpoint-record-gc.manager.js";
 import { FileCacheGcTask } from "@/internal/domain/manager/maintenance/file-cache-gc.manager.js";
 import { PurgeDeletedTask } from "@/internal/domain/manager/maintenance/purge-deleted.manager.js";
-import { createVersionCleanupTask } from "@/internal/domain/manager/maintenance/version-cleanup.manager.js";
-import { SqliteKkvRepository } from "@/internal/domain/repo/kkv/impl/sqlite-kkv.repository.js";
-import { PREFERENCES_MODULE, PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention } from "@/api/model/persistent-preferences/preference-keys.js";
+import { VersionCleanupTask } from "@/internal/domain/manager/maintenance/version-cleanup.manager.js";
 import { SchemaColumnAlign } from "./schema-align/align-schema-columns.js";
 import { SchemaMigrations, SchemaMigrationsTable } from "./schema-migrations/index.js";
 import type { SchemaMigrationHooks } from "./schema-migrations/schema-migration.types.js";
@@ -336,21 +334,13 @@ export const NovelMasterBootstrap = {
         // 任务全部幂等，下次启动重试。purge-deleted 的两端启动触发点（desktop
         // connection / mobile startup-cleanup）由本段承接，不再各自显式调用。
         try {
-            // 就地装配六个内置任务（幂等）：已登记的任务跳过，重复启动不重复注册；
-            // version-cleanup 的保留上限读取口在装配时注入，run 时每次现读。
+            // 就地装配六个内置任务（幂等）：已登记的任务跳过，重复启动不重复注册。
+            // 任务 id 与保留上限的现读都在任务实例上（id 是实例属性；version-cleanup
+            // 的「读偏好 + parse」口径已内联进任务类内 run，对象装配拍板②）。
             const registered = new Set(Maintenance.registeredIds());
-            for (const task of [BlobGcTask, FileCacheGcTask, CheckpointRecordGcTask, CheckpointBackfillTask, PurgeDeletedTask]) {
+            for (const Task of [BlobGcTask, FileCacheGcTask, CheckpointRecordGcTask, CheckpointBackfillTask, PurgeDeletedTask, VersionCleanupTask]) {
+                const task = new Task();
                 if (!registered.has(task.id)) Maintenance.register(task);
-            }
-            if (!registered.has("version-cleanup")) {
-                // 保留上限现读：偏好值落在 nm-preferences KKV 模块，直读仓储（未设置
-                // 即 null → undefined）——与偏好管理器 getPreference 同一存储同一口径，
-                // 不经 api/service 门面（转发件已随工厂层退役，internal → api/service
-                // 声明面零引用）。
-                Maintenance.register(createVersionCleanupTask(async (runConn) => {
-                    const entry = await new SqliteKkvRepository(runConn).get(PREFERENCES_MODULE, PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
-                    return VfsVersionRetention.parse(entry == null ? undefined : entry.value);
-                }));
             }
             await Maintenance.runAllAtStartup(conn);
         } catch (error) {

@@ -7,7 +7,6 @@ import {TdbcOpen, type TdbcConnection} from '@novel-master/core/driver/tdbc';
 import {AppError, Result} from '@novel-master/core/common';
 import {OpSqliteNativeRegister} from '@novel-master/tdbc-driver-op-sqlite/native';
 import {SkspAndroidRegister} from '@novel-master/sksp-android';
-import {TokenizerRnRegister} from '@novel-master/tokenizer-driver-rn/native';
 import {MOBILE_TDBC_URL} from './constants';
 import {MobileDatabaseFilePath} from './db-file-path';
 import {AppLog} from '../../utils/app-log';
@@ -61,7 +60,6 @@ export const MobileDb = {
     openConnection: async (): Promise<TdbcConnection> => {
         MobileDb.registerMobileOpSqliteDriver();
         SkspAndroidRegister.register();
-        TokenizerRnRegister.register();
         let c: TdbcConnection;
         try {
             c = await TdbcOpen.open(MOBILE_TDBC_URL, {driver: 'op-sqlite'});

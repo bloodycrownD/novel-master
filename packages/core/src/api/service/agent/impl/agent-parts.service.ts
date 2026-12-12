@@ -13,27 +13,25 @@
  * @module api/service/agent/impl/agent-parts.service
  */
 
-import { AgentRunShared } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
-import { AgentProjectResolver } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { ResolvedAgentForProject } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
-import type { AgentRunDeps } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { AgentRulesService } from "../port/agent-parts.port.js";
 
-/** Agent 规则零件服务：无状态转调面（实例经登记表 agentRules 行取）。 */
+/** Agent 规则零件服务：无状态转调面（实例经登记表 agentRules 行取；本体经内部行 agentRunShared / agentProjectResolver 取，依赖束随拍板②退役）。 */
 export class DefaultAgentRulesService implements AgentRulesService {
-    resolveCurrentId(deps: AgentRunDeps, projectId?: string): Promise<Result<string | undefined, AppError>> {
-        return AgentRunShared.resolveCurrentId(deps, projectId);
+    resolveCurrentId(projectId?: string): Promise<Result<string | undefined, AppError>> {
+        return CoreInternal.get("agentRunShared").resolveCurrentId(projectId);
     }
-    resolveCurrentDefinition(deps: AgentRunDeps, projectId?: string): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>> {
-        return AgentRunShared.resolveCurrentDefinition(deps, projectId);
+    resolveCurrentDefinition(projectId?: string): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>> {
+        return CoreInternal.get("agentRunShared").resolveCurrentDefinition(projectId);
     }
-    resolveApplicationModelIdForRun(deps: AgentRunDeps, definition: AgentDefinition, sessionId?: string): Promise<Result<{ savedModelId: string; workspaceModelId: string }, AppError>> {
-        return AgentRunShared.resolveApplicationModelIdForRun(deps, definition, sessionId);
+    resolveApplicationModelIdForRun(definition: AgentDefinition, sessionId?: string): Promise<Result<{ savedModelId: string; workspaceModelId: string }, AppError>> {
+        return CoreInternal.get("agentRunShared").resolveApplicationModelIdForRun(definition, sessionId);
     }
-    resolveForProject(deps: AgentRunDeps, projectId: string, sessionId: string): Promise<Result<ResolvedAgentForProject, AppError>> {
-        return AgentProjectResolver.resolve(deps, projectId, sessionId);
+    resolveForProject(projectId: string, sessionId: string): Promise<Result<ResolvedAgentForProject, AppError>> {
+        return CoreInternal.get("agentProjectResolver").resolve(projectId, sessionId);
     }
 }

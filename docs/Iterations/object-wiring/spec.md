@@ -53,6 +53,7 @@ export const CoreInternal = {
 约定（已拍板，不许翻案）：
 
 - **类里不存和某一代绑定的东西**：连接、仓储实例、别的服务实例都不存成字段，每次经取值属性拿。类自己的内存状态可以存。
+- **取值属性只许取件**（负责人中途追加）：`private get x() { … }` 的方法体必须正好是 `return CoreInternal.get("行名");`（手机端 `Services.get("行名")`），里面不许 `new`、不许调函数、不许拼参数。被别的文件用到的管理器类逐个登记为内部行，行名 = 类名的小驼峰（`MessageManager` → `messageManager`，`DefaultPersistentState` → `persistentState`），行体 `() => new 该类()`。带数据参数、每次调用现造的对象不算依赖，照旧在方法里 `new`。
 - **管理器方法签名里的依赖参数**（`conn`、`deps`、某个服务）一律改成取值属性；真正的数据参数留着。
 - **常驻行**：今天以模块级单例存在的对象，成为登记表里的「常驻行」——`install` 换代时不清它们的缓存，行为与今天的进程级单例一致（批注草稿、活动计数、取消登记等跨换代保留，即既有的 R7）。引擎 `LazyRegistry` 构造函数加第三个参数「常驻行名单」，类型约束只能填行名。
 - **行名**：现有行名一个不改（两端按字面量引用）。新行的行名见名字表。不做「类名小驼峰」。
@@ -105,6 +106,11 @@ export const CoreInternal = {
 - 行表 62 行：行体调 `createXxx` 的 7 行与 `UiPrefRepository.create` 改成 `new` 补出来的类（类名 = 去掉 `create` 前缀：`YamlDocumentManager`、`SessionRepository`、`VfsRepository`、`VfsIoRepository`、`AppearancePrefRepository`、`UserVfsTurnRepository`、`UiPrefRepository`）；直接挂模块单例的行（`agentActivity`、`RnFileIo`、`DocumentIo` 等）所指的单例补成类。
 - `lib/service/**/impl`、`lib/manager`、`lib/repository/**/impl` 里的类，依赖构造参数与方法签名里的依赖参数改成取值属性 `Services.get(行名)` 或经本域仓储。
 - 桌面端 `src/main` 代码可直接 `CoreServices.get`；手机端界面层只走手机端服务。
+- **同层依赖（负责人中途追加，本轮做）**：
+  - 名字带 `Repo` 的行必须是真的仓储类，不许把核心包的行原样直通出来（如 `annotateDraftRepo` 补 `AnnotateDraftRepository`，行名不变）。
+  - 服务实现里取了一个名字不带 `Repo`、`Manager` 的核心包直通行（如 `agentTurn`）的，补仓储行，行名加 `Repo`。
+  - 服务实现里不许取另一个服务行。被取的服务只是转给自己的仓储的，调用方改取那个仓储行；被取的服务自身有逻辑或状态的，逻辑逐字搬进 `lib/manager/<名字>.manager.ts` 的 `<名字>Manager`，登记一行 `<名字>Manager`，原服务行保留并改成转调。
+  - 行名以 `Manager` 结尾的行、条目行（`conn`、`eventBus`、`notifications`、`cloudSyncSeams`）不是服务，服务可以取。
 
 ## 归属表
 
@@ -128,15 +134,18 @@ export const CoreInternal = {
 | 手机端界面与逻辑改道 | `src/components` `src/screens` `src/ui` `lib/hooks` `lib/logic` `lib/errors` `lib/utils` 里直接引核心包实例的文件 |
 | 桌面端装配 | `create-desktop-runtime.ts`、`desktop-runtime-singleton.ts` |
 | 桌面端改道两片 | `src/main` 其余直接引核心包实例的文件，按 `ipc/handlers` 与 `services`+`log` 分两片 |
+| 取值属性只许取件四片（与守卫、测试改道同时） | ①聊天域与消息检查点域的管理器 ②其余域的管理器 ③核心包服务层 ④手机端三层 |
+| 事务入口迁移六片 | `RepositoryManager`（新建）；`internal/domain/manager` 下聊天域两片、消息检查点域、运维各域、文件域 |
+| 手机端同层依赖整改三片 | ①聊天相关（chat、agents、projects、usage-stats、chat-config、appearance 及其仓储与管理器）②文件相关（files、vfs、skills、search、smart-sort-rule、mcp、scope 及其仓储）③其余（providers、storage、updates、cloud-sync 及 session、ui-pref、maintenance、file-io、document-io 仓储） |
 | 守卫 | 核心包与手机端的架构测试、新增对象构造守卫 |
 | 测试改道 | 核心包测试四片、手机端测试两片、桌面端测试一片（只改测试与夹具） |
 
-波次：底座 → 上面除守卫、测试外的全部线同时开跑 → 核心包重建 → 守卫与测试改道同时开跑 → 统一收口。
+波次：底座 → 上面除守卫、测试、同层整改外的全部线同时开跑 → 手机端同层依赖整改三片与核心包事务入口迁移六片同时开跑 → 守卫与测试改道同时开跑 → 统一收口。
 
 ## 红线
 
 - 业务逻辑不变：方法体只改「依赖从哪来」。
-- 事务回调里照旧用回调给的连接 `new` 仓储，不许换成取值属性（换连接会死锁）。事务入口统一（`RepositoryManager`）是下一轮的事，本轮不做。
+- 核心包管理器里不许直接拿连接（负责人中途追加，本轮做）：不出现 `CoreInternal.get("conn")`、`.transaction(`、`new 某仓储(连接或 tx)`。开事务一律经内部行 `repos`（类 `RepositoryManager`，放 `internal/infra/tdbc/logic/`，端口放 `ports/`，写法取自项目删除方案第 1 节、构造方式改成取值属性）：`this.repos.execute(async tx => { tx.get(某仓储类) })`、`this.repos.executeForResult(...)`；事务外取仓储用 `this.repos.get(某仓储类)`。事务回调里只许用回调给的 `tx`，用 `this.repos.get` 会死锁。事务外直接用连接写 SQL 的，SQL 逐字挪成仓储方法。仓储类自己内部开事务、启动装配件、infra 不在此列。
 - 不许模块级导出实例、不许工厂函数造对象、不许换名转发。
 - 行体只能是 `() => new 类()` 或「返回造实例的函数」。
 - 常驻行名单之外的行都是每代重建；名单只在名字表列出的范围内填。
@@ -151,6 +160,9 @@ export const CoreInternal = {
 - 核心包服务层边界守卫规则②：内部代码引用 `api/registry/core-internal.ts` 放行，只放这一个文件；`core-services`、`index`、`api/service` 对内部来源照旧判红。夹具补一条「管理器引 `core-internal` 放行、引 `index` 仍红」。
 - 新增「对象构造守卫」（核心包一份、手机端一份），扫 `api/service`、`api/common`、`internal/domain/manager`、`lib/service`、`lib/manager`、`lib/repository` 的生产代码：模块级 `export const X(: 类型)? = new`、值引用的换名转发 `export { a as b }`、`export function createXxx` 三种写法命中即红。
 - 手机端界面层不许引 `@novel-master/core/registry`，也不许从核心包服务出口引值（只许 `import type`）。
+- 手机端服务实现里的 `Services.get` 只许取名字以 `Repo`、`Manager` 结尾的行，或条目行（按 `MobileEntryRows` 类型判）。
+- 新增「取值属性只许取件」守卫：核心包 `api/service`、`internal/domain/manager` 与手机端 `lib` 的 service、manager、repository 三层里，取值属性方法体不是一行取件的即红。
+- 新增「管理器不碰连接」守卫：`internal/domain/manager` 的生产代码里出现 `.transaction(`、`new 某仓储(`、`CoreInternal.get("conn")` 即红。
 - 存储名单守卫、内部行取不到等现有守卫随结构同步，不加豁免。
 
 ## 收口检查清单

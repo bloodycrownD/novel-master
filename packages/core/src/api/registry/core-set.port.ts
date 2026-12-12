@@ -83,7 +83,7 @@ import type { VfsPartsService } from "@/api/service/vfs/port/vfs-parts.port.js";
 import type { WorkplaceOpsService } from "@/api/service/workplace/port/workplace-ops.port.js";
 import type { MaintenanceService } from "@/api/service/maintenance/port/maintenance.port.js";
 import type { CloudSyncService, CloudSyncStorageFactory } from "@/api/service/cloud-sync/port/cloud-sync.port.js";
-import type { TokenizerFamilyRegistry as TokenizerFamilyRegistryPort } from "@/internal/domain/repo/tokenizer/port/tokenizer-family-registry.port.js";
+import type { FamilyRegistryContainer } from "@/internal/domain/manager/tokenizer/family-registry.manager.js";
 import type { SkillService } from "@/api/service/skills/port/skill.port.js";
 import type { DefaultWorkplaceService } from "@/api/service/workplace/impl/workplace.service.js";
 import type { ModelRequestService } from "@/api/service/provider/port/model-request.port.js";
@@ -204,6 +204,8 @@ export interface CoreRows {
     /** 行体构造即挂载（挂 prompt 行与内部行 promptTokenUsage），缓存保证一代只挂一次。 */
     readonly promptOrchestration: PromptOrchestration;
     readonly secretStore: SecretStore;
+    /** 家族计数器注册中心（常驻公开行：原模块级单例 TokenizerFamilyRegistry；两端驱动包装配把本行实例注入驱动 register，驱动包不再持模块单例）。类型按产物写实现类（mount 装配接缝在类上，同 agentStreamRegistry / prompt 行先例），消费面切片见 port。 */
+    readonly tokenizerFamilyRegistry: FamilyRegistryContainer;
 }
 
 /**
@@ -217,8 +219,6 @@ export interface CoreInternalRows {
     readonly chatAnnotateDraftStore: ChatAnnotateDraftStore;
     /** 压缩执行服务（常驻内部行：原模块级单例 DefaultCompactionRunService，两参 runCompaction 兼容面）。 */
     readonly compactionRunDefault: CompactionRunService;
-    /** 家族计数器注册中心（常驻内部行：原模块级单例 TokenizerFamilyRegistry）。 */
-    readonly tokenizerFamilyRegistry: TokenizerFamilyRegistryPort;
     /** Agent run 生命周期判定（常驻内部行：原模块级单例 DefaultAgentRunLifecycleService）。 */
     readonly runLifecycle: AgentRunLifecycleService;
     /** Agent 运行活动计数 tracker（常驻内部行：引用计数与订阅者集合跨 install 换代保留；agentActivity 行与 maintenance 守卫经它取同一实例）。 */

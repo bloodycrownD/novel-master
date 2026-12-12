@@ -27,8 +27,9 @@ export class DirectoryChain {
    *
    * 从根往下逐级重建 `logicalPath` 的父目录链（幂等 mkdir，已存在的目录静默
    * 跳过），供回滚 restore 写盘前确保父目录在位——被删文件复活时其父目录
-   * 可能已被一并删除。vfs 形参保留不收成取值属性：调用方传入的是绑死事务 tx 的
-   * revision-aware VFS（外层根连接在事务持锁期间不可用，那是死锁不是报错）。
+   * 可能已被一并删除。vfs 形参保留不收成取值属性：调用方传入的是事务回调内
+   * 以 tx 取件仓储现造的 revision-aware VFS（mkdir 是纯转发 inner、不开事务，
+   * 回调内安全——变更类成员才走 InTransaction 形态）。
    */
     async ensure(vfs: VfsRestorePort, logicalPath: string): Promise<Result<void, EnsureDirectoryChainError>> {
         const normalized = Path.normalize(logicalPath);

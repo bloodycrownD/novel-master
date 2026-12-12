@@ -500,14 +500,15 @@ export class SkillsManager {
                 }
             }
 
-            // 事务内用 tx 建单树 vfs（嵌套先例见方法注释；runInTransactionOrConn
-            // 对 TransactionalConnection 立即复用 tx 直通，不经 mutex 排队）
-            const vfs = new RevisionAwareVfsService(tx, new VfsManager(tx.get(SqliteVfsEntryRepository)));
+            // 事务内单树 vfs：inner 用回调取件口取的 entry 仓储现造（事务回调里
+            // 只许用回调给的 tx）；VFS 变更走事务内形态（writeInTransaction /
+            // renamePrefixInTransaction——事务外形态会在回调内再开事务，死锁）。
+            const vfs = new RevisionAwareVfsService(new VfsManager(tx.get(SqliteVfsEntryRepository)));
 
             // 校验链 5：目录迁移（entry_id / revision 历史自动跟随；
             // renamePrefix 无目标存在检查，由上一步事务内查重保证）
             if (renaming) {
-                const renamed = await vfs.renamePrefix(oldPrefix, newPrefix);
+                const renamed = await vfs.renamePrefixInTransaction(tx, oldPrefix, newPrefix);
                 // 回调内已知失败写 failed Outcome：execute 对非 completed 分支整体回滚并原样交还。
                 if (!renamed.ok) return { kind: "failed", error: renamed.error };
             }
@@ -525,7 +526,7 @@ export class SkillsManager {
                 return { kind: "failed", error: entryRead.error };
             }
             if (source != null && SkillFrontMatter.parse(source).valid) {
-                const written = await vfs.write(entryPath, SkillFrontMatterValues.rewrite(source, { ...(newName != null ? { name: newName } : {}), ...(description != null ? { description } : {}), ...(displayName != null ? { displayName } : {}) }));
+                const written = await vfs.writeInTransaction(tx, entryPath, SkillFrontMatterValues.rewrite(source, { ...(newName != null ? { name: newName } : {}), ...(description != null ? { description } : {}), ...(displayName != null ? { displayName } : {}) }));
                 // 写失败必须回滚（renamePrefix 已迁移目录，吞错会留半写状态）。
                 if (!written.ok) return { kind: "failed", error: written.error };
             }
@@ -603,11 +604,12 @@ export class SkillsManager {
             // 会在下一步撞 vfs_entry.path UNIQUE）
             const ensured = await ParentDirs.ensure(entryRepo, toPrefix);
             if (!ensured.ok) return { kind: "failed", error: ensured.error };
-            // 事务内用 tx 建单树 vfs（嵌套先例见 updateSkillInfo 注释：
-            // runInTransactionOrConn 对 TransactionalConnection 复用 tx 直通，
-            // 不经 mutex 排队）；renamePrefix 无目标存在检查，由上一步查重保证
-            const vfs = new RevisionAwareVfsService(tx, new VfsManager(entryRepo));
-            const moved = await vfs.renamePrefix(fromPrefix, toPrefix);
+            // 事务内单树 vfs：inner 用回调取件口取的 entry 仓储现造（事务回调里
+            // 只许用回调给的 tx）；目录迁移走事务内形态 renamePrefixInTransaction
+            //（事务外形态会在回调内再开事务，死锁）——无目标存在检查，由上一步
+            // 查重保证
+            const vfs = new RevisionAwareVfsService(new VfsManager(entryRepo));
+            const moved = await vfs.renamePrefixInTransaction(tx, fromPrefix, toPrefix);
             // 回调内已知失败写 failed Outcome：execute 对非 completed 分支整体回滚并原样交还。
             if (!moved.ok) return { kind: "failed", error: moved.error };
             // 注册表行迁移：跨范围迁一行（enabled 随行带；目标范围已有行时

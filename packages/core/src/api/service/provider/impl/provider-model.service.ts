@@ -22,22 +22,18 @@ import type { AbortScope } from "@/api/model/abort/abort-scope.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
-import { DefaultSavedModelSettings } from "@/internal/domain/manager/provider/default-saved-model-settings.manager.js";
 import { SavedModelSettings, type SavedModelSettingsPatch } from "@/api/model/provider/saved-model-settings.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
-import { ProviderApiKey } from "@/internal/domain/manager/provider/resolve-provider-api-key.manager.js";
-import { SavedModelUuid } from "@/internal/domain/manager/provider/assert-saved-model-uuid.manager.js";
 import type { ModelPickerRows } from "@/internal/domain/manager/provider/provider-model.manager.js";
-import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
 import { Registry } from "@/internal/domain/repo/llm/registry.js";
 import { KkvModelSuggestionRepository } from "@/internal/domain/repo/provider/impl/kkv-model-suggestion.repository.js";
 import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import { ApplicationModelId } from "@/internal/domain/component/provider/application-model-id.js";
 import type { ProviderModelFetchCancel, ProviderModelService } from "../port/provider-model.port.js";
 
-/** 解包 domain 的 Result，保持 service 对 app 的 AppError 契约（五期门⑦走返回值）。 */
-async function requireSavedModel(savedModelId: string, savedModels: SavedModelRepository): Promise<Result<SavedModel, AppError>> {
-    const asserted = await SavedModelUuid.assert(savedModelId, savedModels);
+/** 解包 domain 的 Result，保持 service 对 app 的 AppError 契约（五期门⑦走返回值）。UUID 校验经内部行 savedModelUuid（仓储已收进该类取值属性）。 */
+async function requireSavedModel(savedModelId: string): Promise<Result<SavedModel, AppError>> {
+    const asserted = await CoreInternal.get("savedModelUuid").assert(savedModelId);
     if (!asserted.ok) {
         return Result.err(new AppError("PROVIDER_INVALID_SAVED_MODEL_ID", { detail: asserted.error.message, modelId: savedModelId }));
     }
@@ -49,7 +45,6 @@ export class DefaultProviderModelService implements ProviderModelService {
     // —— 依赖取值属性（对象装配拍板②）：条目与行在用的时候才经 CoreInternal 取 ——
 
     private get kkv() { return CoreInternal.get("kkv"); }
-    private get secretStore() { return CoreInternal.get("secretStore"); }
     private get repos() { return CoreInternal.get("repos"); }
 
     /** provider 配置管理器（内部行 providerManager，无内存状态）。 */
@@ -96,7 +91,7 @@ export class DefaultProviderModelService implements ProviderModelService {
             const got = await this.providers.get(providerId);
             if (!got.ok) return Result.err(got.error);
             const provider = got.value;
-            const apiKeyResult = await ProviderApiKey.resolve(provider, this.secretStore);
+            const apiKeyResult = await CoreInternal.get("providerApiKey").resolve(provider);
             if (!apiKeyResult.ok) {
                 return Result.err(new AppError("PROVIDER_API_KEY_NOT_SET", { detail: apiKeyResult.error.message, providerId }));
             }
@@ -143,7 +138,7 @@ export class DefaultProviderModelService implements ProviderModelService {
             providerId,
             vendorModelId: normalizedVendorModelId,
             modelName: persistedModelName,
-            settings: DefaultSavedModelSettings.of(normalizedVendorModelId),
+            settings: CoreInternal.get("defaultSavedModelSettings").of(normalizedVendorModelId),
             enabled: true,
             createdAtMs: now,
             updatedAtMs: now,
@@ -169,7 +164,7 @@ export class DefaultProviderModelService implements ProviderModelService {
     }
 
     async editSaved(savedModelId: string, modelName?: string): Promise<Result<SavedModel, AppError>> {
-        const found = await requireSavedModel(savedModelId, this.repos.get(SqliteSavedModelRepository));
+        const found = await requireSavedModel(savedModelId);
         if (!found.ok) return Result.err(found.error);
         const existing = found.value;
         let nextModelName = existing.modelName;
@@ -193,7 +188,7 @@ export class DefaultProviderModelService implements ProviderModelService {
     }
 
     async deleteSaved(savedModelId: string): Promise<Result<void, AppError>> {
-        const found = await requireSavedModel(savedModelId, this.repos.get(SqliteSavedModelRepository));
+        const found = await requireSavedModel(savedModelId);
         if (!found.ok) return Result.err(found.error);
         const ok = await this.repos.get(SqliteSavedModelRepository).deleteById(savedModelId);
         if (!ok) {
@@ -203,7 +198,7 @@ export class DefaultProviderModelService implements ProviderModelService {
     }
 
     async setEnabled(savedModelId: string, enabled: boolean): Promise<Result<SavedModel, AppError>> {
-        const found = await requireSavedModel(savedModelId, this.repos.get(SqliteSavedModelRepository));
+        const found = await requireSavedModel(savedModelId);
         if (!found.ok) return Result.err(found.error);
         // requireSavedModel / SavedModelUuid.assert 被管理操作共用，不做 enabled 前置校验——
         // 否则关闭的模型连「重新打开」都做不到。执行路径的 enabled 检查在
@@ -220,10 +215,10 @@ export class DefaultProviderModelService implements ProviderModelService {
     }
 
     async resetContextWindowToDefault(savedModelId: string): Promise<Result<SavedModel, AppError>> {
-        const found = await requireSavedModel(savedModelId, this.repos.get(SqliteSavedModelRepository));
+        const found = await requireSavedModel(savedModelId);
         if (!found.ok) return Result.err(found.error);
         const existing = found.value;
-        const defaults = DefaultSavedModelSettings.of(existing.vendorModelId);
+        const defaults = CoreInternal.get("defaultSavedModelSettings").of(existing.vendorModelId);
         return this.updateSettings(savedModelId, {
             contextWindowTokens: defaults.internal.contextWindowTokens,
         });
@@ -250,7 +245,7 @@ export class DefaultProviderModelService implements ProviderModelService {
     }
 
     async assertSavedModelUuid(savedModelId: string): Promise<Result<SavedModel, AppError>> {
-        return SavedModelUuid.assert(savedModelId, this.repos.get(SqliteSavedModelRepository));
+        return CoreInternal.get("savedModelUuid").assert(savedModelId);
     }
 
     async modelPickerRows(params: { currentId?: string; selectedId?: string }): Promise<Result<ModelPickerRows, AppError>> {

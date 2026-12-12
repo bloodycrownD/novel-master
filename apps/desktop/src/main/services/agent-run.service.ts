@@ -38,13 +38,15 @@ export const AgentRunService = {
    * 防止后来者把它当裸值 getter 用。
    */
     async resolveCurrentDefinitionOrThrow(runtime: DesktopNovelMasterRuntime): Promise<{ agentId: string; definition: AgentDefinition }> {
-        return mapResolveError(() => runtime.agentRules.resolveCurrentDefinition(runtime));
+        // 本体（AgentRunShared）依赖已收类内取值属性（对象装配拍板②），签名只剩数据参数；
+        // runtime 形参保留（取 agentRules 行），调用方与测试 mock 的签名不变。
+        return mapResolveError(() => runtime.agentRules.resolveCurrentDefinition());
     },
 
     /** {@link resolveCurrentDefinitionOrThrow} 的模型侧同款：失败原样抛 `AppError`，其余不变。 */
     // nm-style: keep-local — agent-run-saved-model-session.test 与 agent-prelude-terminal / agent-run-early-exit 的 mock 装置直引断言模型解析抛错通道；内联会破坏测试锁名。
     async resolveSavedModelIdOrThrow(runtime: DesktopNovelMasterRuntime, definition: AgentDefinition, sessionId: string): Promise<{ savedModelId: string; workspaceModelId: string }> {
-        return mapResolveError(() => runtime.agentRules.resolveApplicationModelIdForRun(runtime, definition, sessionId));
+        return mapResolveError(() => runtime.agentRules.resolveApplicationModelIdForRun(definition, sessionId));
     },
 
     async run(runtime: DesktopNovelMasterRuntime, scope: AgentRunScope, userContent: string, options?: RunAgentTurnOptions): Promise<Result<AgentRunResult, AppError>> {

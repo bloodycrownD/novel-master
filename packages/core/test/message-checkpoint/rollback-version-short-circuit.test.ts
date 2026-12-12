@@ -4,6 +4,10 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  MissingRevisions  } from "../../src/internal/domain/manager/message-checkpoint/detect-missing-revisions.manager.js";
+import { CoreInternal } from "../../src/api/registry/core-internal.js";
+import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
+import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  RestorePathOps  } from "../../src/internal/domain/manager/message-checkpoint/restore-path.manager.js";
 import type {  RestorePathPrefetch  } from "../../src/internal/domain/manager/message-checkpoint/restore-path-model.manager.js";
 import type { VfsContentStore } from "../../src/internal/domain/repo/vfs/port/vfs-content-store.port.js";
@@ -109,10 +113,10 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
             findByPath: async () => ({ ok: true, value: { path: "/hash-same.md" } }),
         } as never;
         const vfs: VfsRestorePort = {
-            write: async () => undefined,
-            delete: async () => undefined,
             mkdir: async () => undefined,
-            resetHeadToVersion: async () => undefined,
+            read: async () => undefined as never,
+            deleteInTransaction: async () => undefined,
+            resetHeadToVersionInTransaction: async () => undefined,
         };
         // prefetch 键约定：meta 按 `${path}:${version}`、live hash 按路径（回滚 reconcile
         // 单次 live 扫描 + 批查 meta 的产物）。
@@ -120,8 +124,10 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
             revisionMetaByKey: new Map([["/hash-same.md:1", { status: "active", contentHash: "same-hash" }]]),
             liveHashByPath: new Map([["/hash-same.md", "same-hash"]]),
         };
+        // 短路路径不触碰仓储取件口（事务取件口假件：被取即炸）。
+        const tx = { get: () => { throw new Error("短路路径不应触碰事务仓储"); } } as never;
 
-        const result = await new RestorePathOps({ vfs, revisionRepo, entryRepo }).restoreToRevision({ logicalPath: "/hash-same.md", version: 1, liveHeadByPath: new Map([["/hash-same.md", 3]]), prefetch });
+        const result = await new RestorePathOps({ vfs, revisionRepo, entryRepo }).restoreToRevision({ tx, logicalPath: "/hash-same.md", version: 1, liveHeadByPath: new Map([["/hash-same.md", 3]]), prefetch });
 
         assert.equal(result.ok, true);
         if (!result.ok) return;
@@ -133,7 +139,7 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
 
     it("RestorePath.restoreToRevision：head version 相等时跳过 meta 与正文", async () => {
         let findCalls = 0;
-        let writeCalls = 0;
+        let resetCalls = 0;
         const revisionRepo: VfsRevisionRepository = {
             selectMaxVersion: async () => 0,
             append: async () => undefined,
@@ -151,28 +157,30 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
             deleteUnderPrefix: async () => undefined,
         };
         const vfs: VfsRestorePort = {
-            write: async () => {
-                writeCalls++;
-            },
-            delete: async () => undefined,
             mkdir: async () => undefined,
-            resetHeadToVersion: async () => undefined,
+            read: async () => undefined as never,
+            deleteInTransaction: async () => undefined,
+            resetHeadToVersionInTransaction: async () => {
+                resetCalls++;
+            },
         };
         const liveHeadByPath = new Map([["/same.md", 2]]);
+        // 短路路径不触碰仓储取件口（事务取件口假件：被取即炸）。
+        const tx = { get: () => { throw new Error("短路路径不应触碰事务仓储"); } } as never;
 
-        const result = await new RestorePathOps({ vfs, revisionRepo }).restoreToRevision({ logicalPath: "/same.md", version: 2, liveHeadByPath });
+        const result = await new RestorePathOps({ vfs, revisionRepo }).restoreToRevision({ tx, logicalPath: "/same.md", version: 2, liveHeadByPath });
 
         assert.equal(result.ok, true);
         if (!result.ok) return;
         assert.equal(result.value, "skipped_same_version");
         assert.equal(findCalls, 0);
-        assert.equal(writeCalls, 0);
+        assert.equal(resetCalls, 0);
     });
 
     it("RestorePath.restoreToRevision：version 不等但 content_hash 相同则跳过解压与 write", async () => {
         let findFullCalls = 0;
         let findMetaCalls = 0;
-        let writeCalls = 0;
+        let resetCalls = 0;
         const revisionRepo: VfsRevisionRepository = {
             selectMaxVersion: async () => 0,
             append: async () => undefined,
@@ -191,12 +199,12 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
             deleteUnderPrefix: async () => undefined,
         };
         const vfs: VfsRestorePort = {
-            write: async () => {
-                writeCalls++;
-            },
-            delete: async () => undefined,
             mkdir: async () => undefined,
-            resetHeadToVersion: async () => undefined,
+            read: async () => undefined as never,
+            deleteInTransaction: async () => undefined,
+            resetHeadToVersionInTransaction: async () => {
+                resetCalls++;
+            },
         };
         // hash 短路需要 entryRepo 提供 live content_hash 比对。
         const entryRepo = {
@@ -204,15 +212,17 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
         } as never;
         // live head 高于锚点（T-RB1），但正文 hash 已与目标 revision 一致
         const liveHeadByPath = new Map([["/hash-same.md", 3]]);
+        // 短路路径不触碰仓储取件口（事务取件口假件：被取即炸）。
+        const tx = { get: () => { throw new Error("短路路径不应触碰事务仓储"); } } as never;
 
-        const result = await new RestorePathOps({ vfs, revisionRepo, entryRepo }).restoreToRevision({ logicalPath: "/hash-same.md", version: 1, liveHeadByPath });
+        const result = await new RestorePathOps({ vfs, revisionRepo, entryRepo }).restoreToRevision({ tx, logicalPath: "/hash-same.md", version: 1, liveHeadByPath });
 
         assert.equal(result.ok, true);
         if (!result.ok) return;
         assert.equal(result.value, "skipped_same_content_hash");
         assert.equal(findMetaCalls, 1);
         assert.equal(findFullCalls, 0);
-        assert.equal(writeCalls, 0);
+        assert.equal(resetCalls, 0);
     });
 
     it("RestorePath.restoreToRevision：head version 不等且正文不同时仍执行 restore", async () => {
@@ -228,11 +238,17 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
         await svfs.write(notePath, "tail");
         const liveHeadByPath = new Map([[notePath, unwrap(await svfs.read(notePath)).version]]);
 
-        const result = await new RestorePathOps({ vfs: svfs, revisionRepo: revisions }).restoreToRevision({ logicalPath: notePath, version: anchorVersion, liveHeadByPath });
+        // 事务写法定稿：restore 链在事务回调内跑，deps（vfs / 仓储）一律回调取件口现造
+        //（外连接实例在回调内排队连接 mutex，死锁）——与生产 reconcileVfsPaths 装配同构。
+        const outcome = await CoreInternal.get("repos").execute(async (tx) => {
+            const txVfs = new RevisionAwareVfsService(new VfsManager(tx.get(SqliteVfsEntryRepository)));
+            const r = await new RestorePathOps({ vfs: txVfs, revisionRepo: tx.get(SqliteVfsRevisionRepository) }).restoreToRevision({ tx, logicalPath: notePath, version: anchorVersion, liveHeadByPath });
+            return r.ok ? { kind: "completed" as const, value: r.value } : { kind: "failed" as const, error: r.error };
+        });
 
-        assert.equal(result.ok, true);
-        if (!result.ok) return;
-        assert.equal(result.value, "restored");
+        assert.equal(outcome.kind, "completed");
+        if (outcome.kind !== "completed") return;
+        assert.equal(outcome.value, "restored");
         assert.equal(unwrap(await svfs.read(notePath)).content, "anchor");
     });
 

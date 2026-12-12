@@ -154,7 +154,7 @@ export const Agent = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const resolvedId = await CoreServices.get("agentRules").resolveCurrentId(rt);
+            const resolvedId = await CoreServices.get("agentRules").resolveCurrentId();
             // 错误通道迁移：core 沿 Result 回传，已知失败就地并进本 handler 的 Result 通道。
             if (!resolvedId.ok) return Result.err(resolvedId.error);
             const agentId = resolvedId.value;

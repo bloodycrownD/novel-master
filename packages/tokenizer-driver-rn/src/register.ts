@@ -10,8 +10,7 @@
  *
  * @module register
  */
-import { TokenizerFamilyRegistry } from "@novel-master/core/driver/nmtp";
-import type { TokenCounterFactoryDeps } from "@novel-master/core/driver/nmtp";
+import type { FamilyRegistryContainer, TokenCounterFactoryDeps } from "@novel-master/core/driver/nmtp";
 import type { TokenizerFamily } from "@novel-master/core/driver/nmtp";
 import { AndroidNativeBridge } from "./android-native-bridge.js";
 import { ApproximationCounter } from "./impl/approximation-counter.js";
@@ -27,8 +26,8 @@ const nativeCounter = (family: TokenizerFamily) => (deps: TokenCounterFactoryDep
 // nm-style 注记：文件名 register 太泛，按成员主体起名（TokenizerRnRegister）。
 /** Registers the React Native tokenizer driver (js-tiktoken + Android native bridge). */
 export namespace TokenizerRnRegister {
-    export function register(): void {
-        TokenizerFamilyRegistry.mount({
+    export function register(registry: FamilyRegistryContainer): void {
+        registry.mount({
             driverName: RN_DRIVER_NAME,
             factories: {
                 claude: nativeCounter("claude"),

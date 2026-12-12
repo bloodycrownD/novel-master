@@ -21,6 +21,7 @@ import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-ent
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import type { RestorePathDeps, RestorePathError, RestorePathOutcome, RestorePathParams } from "./restore-path-model.manager.js";
 
 /** {@link ReviveDeletedEntryOps} 依赖：restore 底座里 revive 必需的三项 + 必填 entryRepo。 */
@@ -29,8 +30,8 @@ type ReviveDeletedEntryDeps = Pick<RestorePathDeps, "vfs" | "revisionRepo" | "co
 };
 
 /** revive 定位参数：恢复一律按路径（统一路径 + 全局发号，checkpoint
- * 记录不再带 entryId）。 */
-type ReviveDeletedEntryParams = Pick<RestorePathParams, "logicalPath" | "version">;
+ * 记录不再带 entryId）；tx 是事务回调取件口（事务写法定稿，VFS 变更走 InTransaction 形态）。 */
+type ReviveDeletedEntryParams = Pick<RestorePathParams, "tx" | "logicalPath" | "version">;
 
 /** deps 绑死后的复活操作对象（规格 §8.2 B8-9：元组收进构造参数、调用点只传 params）。 */
 export class ReviveDeletedEntryOps {
@@ -50,14 +51,17 @@ export class ReviveDeletedEntryOps {
    * 4. put 幂等保 blob → 重建父目录链 → 按路径重建 entry 行（无 ref_count 账本，
    *    引用判定交 version-cleanup 现算）。
    *
-   * @remarks 占用探测直查 DB（不信 prefetch）：复活场景的路径本就不在 live heads
-   *          快照内；直查还能兜住快照过时的边界。
-   *
-   * nm-style: keep-public — 「复活已删 entry」是独立语义单元：RestorePathOps 的 entry 缺失分支与测试共用同一复活不变量（占用清除 + entry 重建 + head 拨回），内联会把回滚恢复口径拆散（同 BackfillMissingRevision.backfillIfNeeded 先例）。
-   */
+     * @remarks 占用探测直查 DB（不信 prefetch）：复活场景的路径本就不在 live heads
+     *          快照内；直查还能兜住快照过时的边界。事务写法定稿：唯一生产调用方
+     *          RestorePathOps 在 rollback-flow 的事务回调内，VFS 变更走 InTransaction
+     *          形态（事务外形态会在回调内再开事务，驱动抛 NESTED_TRANSACTION）。
+     *
+     * nm-style: keep-public — 「复活已删 entry」是独立语义单元：RestorePathOps 的 entry 缺失分支与测试共用同一复活不变量（占用清除 + entry 重建 + head 拨回），内联会把回滚恢复口径拆散（同 BackfillMissingRevision.backfillIfNeeded 先例）。
+     */
+    @Transactional
     async revive(params: ReviveDeletedEntryParams): Promise<Result<RestorePathOutcome, RestorePathError>> {
         const { vfs, entryRepo, revisionRepo, contentStore } = this.deps;
-        const { logicalPath, version } = params;
+        const { tx, logicalPath, version } = params;
 
         const meta = await revisionRepo.findMetaByPathAndVersion(logicalPath, version);
         if (meta == null) {
@@ -68,7 +72,7 @@ export class ReviveDeletedEntryOps {
             // 防御：checkpoint 只 capture live head，正常不指向 deleted 态；
             // revisionHeadBackfill 对 entry 已删场景回补的 deleted 墓碑会落到这里——
             // 目标即删除态，路径上不留文件。
-            const removed = await vfs.delete(logicalPath);
+            const removed = await vfs.deleteInTransaction(tx, logicalPath);
             if (!removed.ok && !AppErrorOps.is(removed.error, "VFS_NOT_FOUND")) {
                 return Result.err(removed.error);
             }
@@ -88,7 +92,7 @@ export class ReviveDeletedEntryOps {
         const occupied = await entryRepo.findByPath(logicalPath);
         if (!occupied.ok) return Result.err(occupied.error);
         if (occupied.value != null) {
-            const removed = await vfs.delete(logicalPath);
+            const removed = await vfs.deleteInTransaction(tx, logicalPath);
             if (!removed.ok && !AppErrorOps.is(removed.error, "VFS_NOT_FOUND")) {
                 return Result.err(removed.error);
             }

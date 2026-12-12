@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  rejectsErr, unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
+import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  memoryContentStore  } from "../helpers/memory-content-store.js";
 import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
 import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
@@ -12,6 +13,11 @@ import type { VfsContentStore } from "../../src/internal/domain/repo/vfs/port/vf
 import { TdbcOpen } from "@novel-master/core/driver/tdbc";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import { CoreInternal } from "../../src/api/registry/core-internal.js";
+import type { AppError } from "../../src/api/common/errors/app-error.js";
+import type { Result } from "../../src/api/common/errors/either.js";
+import type { Outcome } from "../../src/api/common/errors/outcome.js";
+import type { TxRepositories } from "../../src/internal/infra/tdbc/ports/repository-manager.port.js";
 import {
     KKV_SCHEMA_STATEMENTS,
     MESSAGE_CHECKPOINT_SCHEMA_STATEMENTS,
@@ -70,6 +76,20 @@ async function openRestoreCtx(): Promise<{
     return { conn, vfs, entryRepo, revisionRepo, store };
 }
 
+/**
+ * 事务写法定稿：restore / revive 链在事务回调内跑，回调提供 tx 取件口与按它
+ * 现造的单树 VFS——外连接实例在回调内排队连接 mutex，死锁，deps 一律回调内
+ * 现造（生产 reconcileVfsPaths 装配同构）。Result → Outcome 收口（err 分支
+ * 整体回滚、原样交还）。
+ */
+function inTx<T>(store: VfsContentStore, run: (tx: TxRepositories, txVfs: RevisionAwareVfsService) => Promise<Result<T, AppError>>): Promise<Outcome<T>> {
+    return CoreInternal.get("repos").execute(async (tx) => {
+        const txVfs = new RevisionAwareVfsService(new DefaultVfsService(tx.get(SqliteVfsEntryRepository, store)), { contentStore: store });
+        const r = await run(tx, txVfs);
+        return r.ok ? { kind: "completed", value: r.value } : { kind: "failed", error: r.error };
+    });
+}
+
 describe("RestorePath / ReviveDeletedEntryOps 的 (path, version) 寻址", () => {
     it("restoreToRevision：meta 点查后按 (path, version) 取正文，resetHead 拨回", async () => {
         const { vfs, entryRepo, revisionRepo, store } = await openRestoreCtx();
@@ -77,7 +97,7 @@ describe("RestorePath / ReviveDeletedEntryOps 的 (path, version) 寻址", () =>
         const v2 = unwrap(await vfs.write("/a.md", "two"));
         assert.ok(v2.version > v1.version);
 
-        const outcome = unwrap(await new RestorePathOps({ vfs, revisionRepo, entryRepo, contentStore: store }).restoreToRevision({ logicalPath: "/a.md", version: v1.version }));
+        const outcome = outcomeValue(await inTx(store, (tx, txVfs) => new RestorePathOps({ vfs: txVfs, revisionRepo: tx.get(SqliteVfsRevisionRepository, store), entryRepo: tx.get(SqliteVfsEntryRepository, store), contentStore: store }).restoreToRevision({ tx, logicalPath: "/a.md", version: v1.version })));
         assert.equal(outcome, "restored");
         const read = unwrap(await vfs.read("/a.md"));
         assert.equal(read.content, "one");
@@ -91,7 +111,7 @@ describe("RestorePath / ReviveDeletedEntryOps 的 (path, version) 寻址", () =>
         // live head 拨回 v1：live hash 与 v1 相同，restore 应在 meta 段短路
         unwrap(await vfs.resetHeadToVersion("/h.md", v1.version));
 
-        const outcome = unwrap(await new RestorePathOps({ vfs, revisionRepo, entryRepo, contentStore: store }).restoreToRevision({ logicalPath: "/h.md", version: v1.version }));
+        const outcome = outcomeValue(await inTx(store, (tx, txVfs) => new RestorePathOps({ vfs: txVfs, revisionRepo: tx.get(SqliteVfsRevisionRepository, store), entryRepo: tx.get(SqliteVfsEntryRepository, store), contentStore: store }).restoreToRevision({ tx, logicalPath: "/h.md", version: v1.version })));
         assert.equal(outcome, "skipped_same_content_hash");
     });
 
@@ -103,7 +123,7 @@ describe("RestorePath / ReviveDeletedEntryOps 的 (path, version) 寻址", () =>
         const tombstoneVersion = v1.version + 1;
         await revisionRepo.append({ version: tombstoneVersion, path: "/d.md", contentHash: null, status: "deleted", mtimeMs: 1, source: "system" });
 
-        const outcome = unwrap(await new RestorePathOps({ vfs, revisionRepo, entryRepo, contentStore: store }).restoreToRevision({ logicalPath: "/d.md", version: tombstoneVersion }));
+        const outcome = outcomeValue(await inTx(store, (tx, txVfs) => new RestorePathOps({ vfs: txVfs, revisionRepo: tx.get(SqliteVfsRevisionRepository, store), entryRepo: tx.get(SqliteVfsEntryRepository, store), contentStore: store }).restoreToRevision({ tx, logicalPath: "/d.md", version: tombstoneVersion })));
         assert.equal(outcome, "deleted");
         await rejectsErr(vfs.read("/d.md"));
     });
@@ -117,8 +137,10 @@ describe("RestorePath / ReviveDeletedEntryOps 的 (path, version) 寻址", () =>
         unwrap(await vfs.write("/m.md", "body-2"));
         unwrap(await revisionRepo.deleteByVersions([v1.version]));
 
-        const err = unwrapErr(await new RestorePathOps({ vfs, revisionRepo, entryRepo, contentStore: store }).restoreToRevision({ logicalPath: "/m.md", version: v1.version }));
-        assert.equal(err.key, "SESSION_FS_RESTORE_REVISION_MISSING");
+        const failed = await inTx(store, (tx, txVfs) => new RestorePathOps({ vfs: txVfs, revisionRepo: tx.get(SqliteVfsRevisionRepository, store), entryRepo: tx.get(SqliteVfsEntryRepository, store), contentStore: store }).restoreToRevision({ tx, logicalPath: "/m.md", version: v1.version }));
+        assert.equal(failed.kind, "failed");
+        if (failed.kind !== "failed") return;
+        assert.equal(failed.error.key, "SESSION_FS_RESTORE_REVISION_MISSING");
     });
 
     it("ReviveDeletedEntryOps.revive：entry 已硬删时按 (path, version) 取正文并按路径复活 entry", async () => {
@@ -133,7 +155,7 @@ describe("RestorePath / ReviveDeletedEntryOps 的 (path, version) 寻址", () =>
         unwrap(await entryRepo.delete("/r.md", { recursive: false }));
         assert.equal((await revisionRepo.listByPath("/r.md")).length, 1);
 
-        const outcome = unwrap(await new ReviveDeletedEntryOps({ vfs, entryRepo, revisionRepo, contentStore: store }).revive({ logicalPath: "/r.md", version: v1.version }));
+        const outcome = outcomeValue(await inTx(store, (tx, txVfs) => new ReviveDeletedEntryOps({ vfs: txVfs, entryRepo: tx.get(SqliteVfsEntryRepository, store), revisionRepo: tx.get(SqliteVfsRevisionRepository, store), contentStore: store }).revive({ tx, logicalPath: "/r.md", version: v1.version })));
         assert.equal(outcome, "restored");
         const read = unwrap(await vfs.read("/r.md"));
         assert.equal(read.content, "revive-me");

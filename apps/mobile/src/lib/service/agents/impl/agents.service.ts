@@ -103,8 +103,8 @@ export class AgentsServiceImpl implements AgentsService {
      * 未知异常仍由调用方 refreshAgentLabel 的 catch 收口）。
      */
     async currentDisplayLabel(): Promise<string> {
-        // 当前智能体 id 解析经核心行 agentRules 的 resolveCurrentId 缝（对象装配：core 单例改行）；依赖束按调用现拼（取值属性只许取件）。
-        const resolved = await this.agentRules.resolveCurrentId({state: this.stateStore, agentRegistry: this.agentsRepo, sessions: this.sessions});
+        // 当前智能体 id 解析经核心行 agentRules 的 resolveCurrentId 缝（对象装配：core 单例改行）；本体依赖已收类内取值属性（拍板②），签名只剩数据参数。
+        const resolved = await this.agentRules.resolveCurrentId();
         if (!resolved.ok) {
             return '—';
         }

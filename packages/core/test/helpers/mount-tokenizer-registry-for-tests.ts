@@ -8,7 +8,7 @@
  * @module test/helpers/mount-tokenizer-registry-for-tests
  */
 
-import { TokenizerFamilyRegistry } from "../../src/internal/domain/manager/tokenizer/family-registry.manager.js";
+import { CoreInternal } from "../../src/api/registry/core-internal.js";
 import { ChunkSplitter } from "../../src/api/common/tokenizer/chunk-splitter.js";
 import { TokenizerTextCount } from "../../src/api/common/tokenizer/count-text-with-tokenizer.js";
 import type { TokenCountReading } from "../../src/internal/domain/repo/tokenizer/port/token-counter.port.js";
@@ -87,10 +87,11 @@ export interface MountTokenizerRegistryOptions {
     readonly cancelSessionCounts?: (sessionId: string) => void;
 }
 
-/** 复位并装配家族注册中心（每个用例的 beforeEach 调用，保证用例间隔离）。 */
+/** 复位并装配家族注册中心（每个用例的 beforeEach 调用，保证用例间隔离；mount 落登记表 tokenizerFamilyRegistry 行实例——core 消费方经行读同一份）。 */
 export function mountTokenizerRegistryForTests(options?: MountTokenizerRegistryOptions): void {
-    TokenizerFamilyRegistry.clearForTests();
-    TokenizerFamilyRegistry.mount({
+    const registry = CoreInternal.get("tokenizerFamilyRegistry");
+    registry.clearForTests();
+    registry.mount({
         driverName: options?.driverName ?? "node",
         factories: options?.families,
         getTokenizerOverride: options?.getTokenizerOverride,

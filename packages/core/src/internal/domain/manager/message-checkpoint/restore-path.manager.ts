@@ -23,6 +23,7 @@
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import { ReviveDeletedEntryOps } from "./revive-deleted-entry.manager.js";
 import type { RestorePathDeps, RestorePathError, RestorePathOutcome, RestorePathParams } from "./restore-path-model.manager.js";
 
@@ -30,8 +31,8 @@ function revisionMissing(logicalPath: string, version: number): AppError {
     return new AppError("SESSION_FS_RESTORE_REVISION_MISSING", { descriptor: { key: "error.session_fs.restore_revision_missing", params: { logical_path: logicalPath, revision_version: version } }, logicalPath, revisionVersion: version });
 }
 
-async function deleteIfLive(vfs: RestorePathDeps["vfs"], logicalPath: string): Promise<Result<"deleted", RestorePathError>> {
-    const removed = await vfs.delete(logicalPath);
+async function deleteIfLive(vfs: RestorePathDeps["vfs"], tx: RestorePathParams["tx"], logicalPath: string): Promise<Result<"deleted", RestorePathError>> {
+    const removed = await vfs.deleteInTransaction(tx, logicalPath);
     if (!removed.ok && !AppErrorOps.is(removed.error, "VFS_NOT_FOUND")) {
         return Result.err(removed.error);
     }
@@ -51,15 +52,20 @@ export class RestorePathOps {
     /**
    * Restores one logical path to the content/status of a stored revision.
    *
+   * 事务写法定稿：唯一生产调用方在 rollback-flow 的 repos.execute 回调内，
+   * `params.tx` 是回调取件口；VFS 变更走 InTransaction 形态（事务外形态会在
+   * 回调内再开事务，驱动抛 NESTED_TRANSACTION）。
+   *
    * @remarks
    * - live head version 已等于目标 version → 直接跳过
    * - version 不等但 live `content_hash` 与目标 revision 相同 → 跳过解压与 write（T-RB1 允许 live version 高于锚点）
    * - 绑定了 `deps.entryRepo` 时才启用 hash 短路；未绑则退化为全量 find + write
    * - entry 行已被物理删除时按路径原位复活（ReviveDeletedEntryOps.revive）
    */
+    @Transactional
     async restoreToRevision(params: RestorePathParams): Promise<Result<RestorePathOutcome, RestorePathError>> {
         const { vfs, revisionRepo, entryRepo, contentStore } = this.deps;
-        const { logicalPath, version, liveHeadByPath, prefetch } = params;
+        const { tx, logicalPath, version, liveHeadByPath, prefetch } = params;
 
         // live head 已与 checkpoint 目标 version 对齐时，正文无需再 restore。
         if (liveHeadByPath?.get(logicalPath) === version) {
@@ -74,7 +80,7 @@ export class RestorePathOps {
             return Result.err(revisionMissing(logicalPath, version));
         }
         if (meta.status === "deleted") {
-            return deleteIfLive(vfs, logicalPath);
+            return deleteIfLive(vfs, tx, logicalPath);
         }
         if (entryRepo != null && meta.contentHash != null && meta.contentHash.length > 0) {
             let liveHash: string | null = prefetch?.liveHashByPath?.get(logicalPath) ?? null;
@@ -95,7 +101,7 @@ export class RestorePathOps {
         }
 
         if (rev.value.status === "deleted") {
-            return deleteIfLive(vfs, logicalPath);
+            return deleteIfLive(vfs, tx, logicalPath);
         }
 
         // find* 已按 ContentStore 解出明文；禁止再用 ?? "" 把未解 NULL 当空串。
@@ -108,7 +114,7 @@ export class RestorePathOps {
             const entry = await entryRepo.findByPath(logicalPath);
             if (!entry.ok) return Result.err(entry.error);
             if (entry.value == null) {
-                return new ReviveDeletedEntryOps({ vfs, entryRepo, revisionRepo, contentStore }).revive({ logicalPath, version });
+                return new ReviveDeletedEntryOps({ vfs, entryRepo, revisionRepo, contentStore }).revive({ tx, logicalPath, version });
             }
         }
 
@@ -116,7 +122,7 @@ export class RestorePathOps {
         if (!ensured.ok) {
             return Result.err(ensured.error);
         }
-        const reset = await vfs.resetHeadToVersion(logicalPath, version);
+        const reset = await vfs.resetHeadToVersionInTransaction(tx, logicalPath, version);
         if (!reset.ok) return Result.err(reset.error);
         return Result.ok("restored");
     }

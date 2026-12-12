@@ -20,7 +20,6 @@
  * @module service/agent/impl/run-agent-turn.service
  */
 
-import {AgentTools} from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
 import {AgentDefinitionValidator} from "@/internal/domain/component/agent/validate-agent-definition.js";
 import type {AgentDefinition} from "@/api/model/agent/agent-definition.js";
 import type {AgentRunResult} from "@/api/model/agent/agent-run-result.js";
@@ -58,9 +57,6 @@ import {CoordinatedWrite} from "@/internal/domain/component/common/coordinated-w
 import {DefaultAgentRunner} from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import {ChatAgentSession} from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {DEFAULT_AGENT_MAX_STEPS} from "@/internal/domain/component/agent/agent-run-max-steps.js";
-import {AgentRunnerDepsAssembler} from "@/internal/domain/manager/agent/agent-runner-deps.manager.js";
-import {AgentRunShared} from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
-import {AgentProjectResolver} from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import type {
     AgentTurnDeps,
     AgentTurnSearchConfig,
@@ -75,13 +71,8 @@ import {createAgentAbortRegistry} from "@/internal/domain/component/abort/agent-
 import type {AgentAbortRegistry} from "@/internal/domain/component/abort/agent-abort-registry.js";
 import {ABORT_KEY} from "@/api/model/abort/abort-key.js";
 import {CoreInternal} from "@/api/registry/core-internal.js";
-import {SqliteSavedModelRepository} from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
-import {SqliteProviderRepository} from "@/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
 import {WorkplaceManager} from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type {WorkplaceService} from "@/internal/domain/model/workplace/workplace.js";
-// LastPromptUsage 引零件层本体：两处 runner 构造点按拍板⑥显式传缺省依赖；
-// promptTokenUsage 用量写口改经内部行取（对象装配：挂载目标与消费方同为行实例）。
-import {LastPromptUsage} from "@/internal/domain/component/tokenizer/last-prompt-usage.js";
 import type {SessionRunAcceptInput, SessionRunHydration} from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
 import type {SessionRunState, SessionRunStateSettleInput} from "@/api/model/session-run-state/session-run-state.js";
 
@@ -300,14 +291,10 @@ function assembleMcpTools(mcp: AgentTurnDeps["mcp"], registry: AgentToolRegistry
 export class AgentTurnServiceImpl implements AgentTurnService {
     // —— 依赖取值属性（对象装配拍板②）：条目与行在用的时候才经 CoreInternal 取 ——
 
-    private get state() { return CoreInternal.get("state"); }
     private get sessions() { return CoreInternal.get("sessions"); }
     private get messages() { return CoreInternal.get("messages"); }
     private get messageCheckpoint() { return CoreInternal.get("messageCheckpoint"); }
-    private get modelRequests() { return CoreInternal.get("modelRequests"); }
     private get eventBus() { return CoreInternal.get("eventBus"); }
-    /** 压缩条件评估器（agentTurn 契约键与行名不同：成员 ← compactionConditions 行）。 */
-    private get compactionConditionEvaluator() { return CoreInternal.get("compactionConditions"); }
     /** 单树 VFS：vfs 是函数行，行值本身即桌面现状 sessionVfs 的造树函数。 */
     private get vfs() { return CoreInternal.get("vfs"); }
     /** 技能服务（skill 工具用；消费点包 `() => this.skills` 保持懒取契约形状）。 */
@@ -319,8 +306,6 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     private get extras() { return CoreInternal.get("agentTurnExtras"); }
     /** 会话 KKV（内部行；同一代共享行实例）。 */
     private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
-    /** 事务入口（saved-model / provider 仓储经 repos 按当代连接现取，无状态 SQL 包装、不存字段——拍板③）。 */
-    private get repos() { return CoreInternal.get("repos"); }
 
     // —— 类内内存状态与行间取（拍板③：自己的内存状态可存字段；管理器一律经行取，
     //    行缓存保证同代一份，与原「每个服务实例一份」的装配语义一致）——
@@ -340,24 +325,6 @@ export class AgentTurnServiceImpl implements AgentTurnService {
 
     /** run 单元管理器（内部行 sessionRunUnitManager）：store（sessionRunState 行）/ sessionKkv（内部行）/ 受理门禁（agentTurn 行 isRunActive）已在管理器类内取值属性自取，行缓存与原实例内 memo 同代一致。 */
     private get runUnitManager() { return CoreInternal.get("sessionRunUnitManager"); }
-
-    /** run 期 runtime 切片（AgentRunnerDepsAssembler 装配入参；内部自建件 + 取值属性组装）。 */
-    private runnerRuntime() {
-        return {
-            messages: this.messages,
-            modelRequests: this.modelRequests,
-            messageCheckpoint: this.messageCheckpoint,
-            eventBus: this.eventBus,
-            sessionKkv: this.sessionKkv,
-            streamRegistry: this.extras?.streamRegistry,
-            skills: () => this.skills,
-            preferences: this.preferences,
-            workplace: (rootPath: string) => this.workplaceAt(rootPath),
-            savedModelRepo: this.repos.get(SqliteSavedModelRepository),
-            providerRepo: this.repos.get(SqliteProviderRepository),
-            compactionConditionEvaluator: this.compactionConditionEvaluator,
-        };
-    }
 
     // —— R14：run 生命周期与 run 态持久化（编排住 run 单元管理器，服务逐方法转调）——
 
@@ -578,7 +545,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             name: d.name,
             description: d.description
         }));
-        const registry = AgentTools.resolveRegistry(baseRegistry, def, {
+        const registry = CoreInternal.get("agentTools").resolveRegistry(baseRegistry, def, {
             depth: childDepth,
         });
         // 占位替换在筛选之后，与主 run 同口径（子 run 复用同一份 MCP 缓存，
@@ -610,7 +577,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
         // ChatAgentSession 的消息落子 session（独立历史）；工作区归属指向父 session
         // （子 agent 在父 session 工作区工作，规则评估按父工作区）；KKV 归属走默认值
         // =自身（rule_snapshot / file_cache 存子 session 自己的 KKV，仅快照隔离）。
-        const session = new ChatAgentSession(this.messages, childSessionId, parentSessionId);
+        const session = new ChatAgentSession(childSessionId, parentSessionId);
 
         // task 工具的 prompt 作为子 session 的第一条 user 消息落库，
         // 使子 agent 对话历史完整：LLM 能看到任务描述，UI 浏览页也能展示。
@@ -709,18 +676,10 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             hasSearch: toolCtx.search != null,
             keys: Object.keys(toolCtx)
         });
-        const runner = new DefaultAgentRunner({
-            ...AgentRunnerDepsAssembler.assemble({
-                session,
-                runtime: this.runnerRuntime(),
-                registry,
-                toolCtx,
-                includeCompactionOrchestrator: false
-            }),
-            // 原经 AgentServiceFactory.createRunner 缺省填充的两个用量单例，改调用方显式传（拍板⑥）
-            promptTokenUsage: CoreInternal.get("promptTokenUsage"),
-            lastPromptUsage: LastPromptUsage
-        });
+        // runner 依赖已收进 DefaultAgentRunner 类内取值属性（对象装配拍板②），
+        // 装配只剩每 run 数据（session / registry / toolCtx）与对话轨/事件轨差异布尔
+        //（子 agent run 不走压缩编排 → false）。
+        const runner = new DefaultAgentRunner(session, registry, toolCtx, false);
 
         // 子会话流式开关（每 run 快照，与 thinkingContext 口径一致）：run 进行中
         // 切开关不影响当次子 run；递归各层闭包捕获同一 runtime，读的是同一偏好。
@@ -946,7 +905,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             await this.messageCheckpoint.backfillMissingBaselines(scope.sessionId, scope.projectId, rootScope);
 
             stage = "resolve-agent";
-            const definition = (await mapResolveError(() => AgentProjectResolver.resolve({state: this.state, agentRegistry: this.agentRegistryManager, sessions: this.sessions}, scope.projectId, scope.sessionId))).definition;
+            const definition = (await mapResolveError(() => CoreInternal.get("agentProjectResolver").resolve(scope.projectId, scope.sessionId))).definition;
 
             const hasInput = trimmed !== "" || composerAttachOnly.length > 0 || hasAnnotateDrafts;
 
@@ -983,7 +942,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             const {
                 savedModelId,
                 workspaceModelId
-            } = await mapResolveError(() => AgentRunShared.resolveApplicationModelIdForRun({state: this.state, agentRegistry: this.agentRegistryManager, sessions: this.sessions}, definition, scope.sessionId));
+            } = await mapResolveError(() => CoreInternal.get("agentRunShared").resolveApplicationModelIdForRun(definition, scope.sessionId));
             // 镜像到 try 之外的变量：catch 块要把它当 onRunFailed 的入参，而它声明在
             // try 内、与 catch 不同作用域。catch 只在 runnerEntered 为真时才读它，
             // 那时该值必然已赋值（`` ?? "" `` 是纯类型兜底，不可达）。
@@ -1218,7 +1177,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             const allowedPaths = AgentAllowedPaths.build(scope.projectId, scope.sessionId);
             const vfs = new FilteringVfsService(this.vfs(), allowedPaths);
             // depth=0（主 agent）：task 可用（如有 subagentCallable=true 的子代理）。
-            const registry = AgentTools.resolveRegistry(toolProbe, definition, {
+            const registry = CoreInternal.get("agentTools").resolveRegistry(toolProbe, definition, {
                 depth: 0,
             });
             // 占位替换在筛选之后：筛选结果含 mcp → 换上 mcp__ 工具（读同步缓存）；
@@ -1242,7 +1201,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 this.publishPreludeRunFinished(scope);
                 return Result.ok(afterSkillsCancelled);
             }
-            const session = new ChatAgentSession(this.messages, scope.sessionId);
+            const session = new ChatAgentSession(scope.sessionId);
             // 根 scope 在本函数入口建好并**已注册**（见函数头注释：前奏期间的停止
             // 不能被丢掉）。这里取它的 signal：toolCtx.signal 用它，同时作为 task 工具
             // 内子 agent run 的 parentSignal，让 registry.abort(sessionId) 也能级联到子 run。
@@ -1327,18 +1286,10 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 hasSearch: toolCtx.search != null,
                 keys: Object.keys(toolCtx)
             });
-            const runner = new DefaultAgentRunner({
-                ...AgentRunnerDepsAssembler.assemble({
-                    session,
-                    runtime: this.runnerRuntime(),
-                    registry,
-                    toolCtx,
-                    includeCompactionOrchestrator: true
-                }),
-                // 原经 AgentServiceFactory.createRunner 缺省填充的两个用量单例，改调用方显式传（拍板⑥）
-                promptTokenUsage: CoreInternal.get("promptTokenUsage"),
-                lastPromptUsage: LastPromptUsage
-            });
+            // runner 依赖已收进 DefaultAgentRunner 类内取值属性（对象装配拍板②），
+            // 装配只剩每 run 数据（session / registry / toolCtx）与对话轨/事件轨差异布尔
+            //（主 agent run 走压缩编排 → true）。
+            const runner = new DefaultAgentRunner(session, registry, toolCtx, true);
 
             // 检查点②：runner 起步前的最后一道——校验 / 名单 / 技能装配这段尾部也有
             // 秒级窗口（大会话），命中即在此收尾、不注册 streamRegistry（零清理负担）。

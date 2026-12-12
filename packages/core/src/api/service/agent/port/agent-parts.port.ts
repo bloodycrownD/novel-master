@@ -10,7 +10,6 @@
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { ResolvedAgentForProject } from "@/internal/domain/manager/agent/resolve-agent-for-project.manager.js";
 import { AGENT_RUN_RESOLVE_KEYS } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
-import type { AgentRunDeps } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 
@@ -19,17 +18,18 @@ export { AGENT_RUN_RESOLVE_KEYS };
 
 /**
  * Agent 域规则零件服务契约：对 run 解析与项目解析器的逐字转调；
- * 错误码与 Result 通道与原零件一致。
+ * 错误码与 Result 通道与原零件一致。本体（AgentRunShared / AgentProjectResolver）
+ * 依赖已收进类内取值属性（对象装配拍板②），签名只剩数据参数。
  */
 export interface AgentRulesService {
     /** 从 state 或 registry 回落解析当前 agentId（projectId 缺省只看全局层）。 */
-    resolveCurrentId(deps: AgentRunDeps, projectId?: string): Promise<Result<string | undefined, AppError>>;
+    resolveCurrentId(projectId?: string): Promise<Result<string | undefined, AppError>>;
     /** 解析当前 agent 定义；未配置 / 找不到沿 `Result.err` 回传。 */
-    resolveCurrentDefinition(deps: AgentRunDeps, projectId?: string): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>>;
+    resolveCurrentDefinition(projectId?: string): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>>;
     /** 解析对话 Agent 的 savedModelId（agent pin → session 覆盖）。 */
-    resolveApplicationModelIdForRun(deps: AgentRunDeps, definition: AgentDefinition, sessionId?: string): Promise<Result<{ savedModelId: string; workspaceModelId: string }, AppError>>;
+    resolveApplicationModelIdForRun(definition: AgentDefinition, sessionId?: string): Promise<Result<{ savedModelId: string; workspaceModelId: string }, AppError>>;
     /** 会话级 agentId → registry 取 definition（两层解析；失败收 AGENT_REFERENCED_NOT_FOUND）。 */
-    resolveForProject(deps: AgentRunDeps, projectId: string, sessionId: string): Promise<Result<ResolvedAgentForProject, AppError>>;
+    resolveForProject(projectId: string, sessionId: string): Promise<Result<ResolvedAgentForProject, AppError>>;
 }
 
 /**
