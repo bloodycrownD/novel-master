@@ -203,7 +203,7 @@ apps/mobile/src/lib/service/registry.ts   只留行表与三个成员
   | 相对路径 `../../src/api/factory/…` 的 import | 约 48 | 按上表改成新落点的 import |
 
   只换构造方式，断言、期望值、用例名一个都不改。
-- Step 5 — phase-apps — blocking: yes — qa: auto：桌面端、手机端组装根改道，契约字段不变。两端装配目录的 import 守卫放行子路径从 `@novel-master/core/factory` 换成 `@novel-master/core/registry`。
+- Step 5 — phase-apps — blocking: yes — qa: auto：桌面端、手机端组装根改道。契约原有字段不变；桌面契约另加两个成员（`fileHistory(): VfsFileHistoryBound`、`promptUsage: PromptUsageService`），见下文「执行中裁决」第 3 条。两端装配目录的 import 守卫放行子路径从 `@novel-master/core/factory` 换成 `@novel-master/core/registry`。
 - Step 6 — phase-remove-factory — blocking: yes — qa: auto：删除 `api/factory` 整目录与 `./factory` 出口；手机端行表剩余 4 行改道；更新守卫与快照（§6）。全仓 grep `Factory\b` 命中核心包工厂符号的应为零（端内本地工厂不算）。
 - Step 7 — phase-gates — blocking: yes — qa: auto：清空重建核心包并确认产物无路径别名残留；三端全量测试顺序跑；类型检查、风格门禁相对主线零新增、抛错审计、立即函数、网页层构建、打包冒烟。
 - Step 8 — phase-device — blocking: no — qa: manual_user：真机与桌面冒烟（合并后负责人执行）：启动、新建会话发消息、技能页、MCP 连接、云同步拉取重建、文件历史。
@@ -228,7 +228,7 @@ apps/mobile/src/lib/service/registry.ts   只留行表与三个成员
 | 守卫 | 处置 |
 |---|---|
 | `api-factory-layout.test.ts` | 删除（目录不存在）；改为 `api/registry` 根下只许有 §最终项目结构 列出的五个文件 |
-| `factory-returns-interface.test.ts` | 删除。行体返回的是实例，类型由 `CoreSet` 约束；新增断言「`CoreSet` 各成员类型不命中存储类名单（9 个）」 |
+| `factory-returns-interface.test.ts` | 文件保留（文件名已过时，待改名），检查对象换成 `core-set.port.ts`：`CoreEntries` / `CoreRows` 各成员的类型标注不命中存储类名单（9 个）。注意：`sessionKkv` 行能过检查，是因为它的类型标注是仓储端口 `SessionKkvPort`（原名 `SessionKkvService`，一个错把仓储端口叫成服务的名字）；应用仍可经 `CoreServices.get('sessionKkv')` 取到它，与「存储不交给应用」的出入未解决，待负责人裁决 |
 | `service-layer-boundary.test.ts` 规则② `ASSEMBLY_FACES_ALLOWED` | 现有 60 条账（59 条工厂 → 服务、1 条 `internal/bootstrap` → 工厂）全部删除；`api/registry` 引服务实现与端口的边按同口径重新登记（扫描树 `api/factory` 换 `api/registry`，组织内互引 skip 与账本放行两处硬编码分支同批换）。`internal/bootstrap/create-persistent-preferences-manager.ts` 改直接构造，它那条边随直构消失，不登记新账。「管理器、仓储、零件禁引装配层」保留并扩展到 `api/registry` |
 | `domain-layer-direction.test.ts` | 不涉及：只在断言消息文案与注释里出现「api/factory」字样，无路径引用，行表落 `api/registry` 不会红 |
 | `infra-entry-export-snapshot.test.ts` | 公共层导出快照加入引擎符号 |
@@ -243,7 +243,8 @@ apps/mobile/src/lib/service/registry.ts   只留行表与三个成员
 
 | 对象 | 现状 | 改后 | 判定 |
 |---|---|---|---|
-| `skills` | 桌面两处懒提供者每次新造 | 一代一个 | 可接受（无跨实例状态） |
+| `skills` | 两端每次调用新造（桌面两处懒提供者、手机端契约） | 一代一个 | 可接受（无跨实例状态） |
+| `fileHistory` | 桌面文件历史处理器每次请求现造 | 一代一个 | 可接受（绑定面无状态，两个方法直调静态函数） |
 | `secretStore` | 两端启动时各造一次复合密钥库 | 一代一个（行造） | 不变 |
 | 运行器 | 每次 run 现造，依赖按 run 组装 | 每次 run 现造（直接构造类） | 不变 |
 | `agentStreamRegistry` | 桌面调一次 | 一代一个 | 不变 |
@@ -251,11 +252,11 @@ apps/mobile/src/lib/service/registry.ts   只留行表与三个成员
 | `chatBundle` 及其四个服务 | 一代一套 | 一代一套（包行） | 不变 |
 | `agentTurn` | 桌面注入 `secretStore` + `streamRegistry`，手机都不注入 | 由 `agentTurnExtras` 条目决定，两端各自不变 | 不变 |
 | `vfsIo` | 每次现造 | 行返回函数，仍每次现造 | 不变 |
-| `vfs` | 每次现造 | 行返回函数，仍每次现造 | 不变 |
+| `vfs` | 两端每次调用现造 | **与方案不同**：做成了实例行，一代一个（两端契约写法是 `() => CoreServices.get("vfs")`，取到的是同一个实例） | 复核判定可接受（无跨实例状态）；要恢复现造把行体改成返回函数即可 |
 | `workplace` | 每次按根路径现造 | 行返回函数，仍现造 | 不变 |
 | `promptOrchestration` | 桌面挂一次，手机不挂 | 桌面取行挂一次；手机不取，不挂 | 不变 |
 
-- **换代**：两端在云同步恢复、备份导入后重建。现状是重新调一遍工厂；改后是 `CoreServices.install` 清行缓存再取，语义等价。攥着旧实例的对象（桌面运行时槽、手机端四个构造期绑定行）与现状相同。例外一处：桌面的 `promptUsage` 现状是模块顶层一份、换代不重建（`chat-prompt-tokens.service.ts:33`），改后由该服务在构造体内按代取行、换代即新造；它无状态，判可接受。
+- **换代**：两端在云同步恢复、备份导入后重建。现状是重新调一遍工厂；改后是 `CoreServices.install` 清行缓存再取，语义等价。攥着旧实例的对象（桌面运行时槽、手机端四个构造期绑定行）与现状相同。例外一处：桌面的 `promptUsage` 现状是模块顶层一份、换代不重建（`chat-prompt-tokens.service.ts:33`），改后由桌面组装根在装配时取行、经运行时契约成员 `promptUsage` 交给该服务，换代即新实例；它无状态，判可接受。该服务不引 `@novel-master/core/registry`（T-R9 放行清单不变）。
 - **回滚**：整轮在一个分支上，合并前打回滚标签；出问题整体回退分支，无数据迁移、无持久化格式变化。
 
 ## 主代理自定的做法（负责人可推翻）
@@ -274,3 +275,19 @@ apps/mobile/src/lib/service/registry.ts   只留行表与三个成员
 ## 修订记录
 
 - 第三轮审查后（主代理亲修）：补 `chatBundle` 包行与「行体改写清单」五条（条目取法、互调行间取、`promptOrchestration` 六项宿主切片、`agentTurn` 逐键映射、`tokenCounters` 直引单例）；删 `sessionDeps` 条目，新增可选条目 `agentTurnExtras`；`skills` 契约字段写成函数形态；桌面补 `get('promptOrchestration')` 与启动段 `resumeCopies` 改道；手机 `runStateService` 改道；五个被删类型落到 `api/model`；`SkspFactory` 两个函数落到 `api/registry/sksp-startup.ts`；T-R6 写明两代全键、T-R9 写明放行文件；守卫对照表修正账目数并补 `domain-layer-direction` 不涉及；步骤 4 按调用形态给全替换写法表（含相对路径直引、`createTurnService`、无参 `createStreamRegistry`、窄桩补登、`checkpoint-db.ts`）；§7 补四行与换代例外。
+
+
+## 执行中裁决（实际做法，已随开发落地；合并提交 `64ccf861c`）
+
+1. 复合密钥库补类提前到第一波，由写行表的线顺手完成（方案排在删工厂目录那一步，行表第一波就要用它）。
+2. 存储名单断言不改名单、不加例外行；`sessionKkv` 的出入见「守卫对照表」。
+3. 桌面运行时契约新增 `fileHistory()` 与 `promptUsage` 两个成员，由组装根填行，处理器与服务只经契约取。
+4. `createEnvSecretStore` 从 `api/registry/sksp-startup.ts` 落地并经 `@novel-master/core/registry` 出口转出（与另外两个密钥库启动函数同处），`EnvSecretStoreLike` 类型定义搬到 `api/model/sksp`，内部反向引用。
+5. `agentTurn` 行体的 `searchConfig` 只在装了 `agentTurnExtras` 的那一代（桌面）从行间取喂入，手机不装则不传，两端行为与改造前一致。
+
+## 复核后的遗留（合并后整改）
+
+- `sessionKkv` 行是否从登记表公开类型里收走（待负责人裁决）。
+- 守卫里指向 `api/factory` 的死分支、过时的用例标题与失败文案；`factory-returns-interface.test.ts` 文件名。
+- `packages/core/docs/public-api.md` 仍写着按工厂取实例。
+- 风格豁免账里有一条的理据引用已删的工厂调用点，需复核是否还要豁免。
