@@ -80,7 +80,7 @@ function coreSetDenylistHits(content: string): { hits: MemberHit[]; memberCount:
     const stripped = stripComments(content);
     const hits: MemberHit[] = [];
     let memberCount = 0;
-    for (const ifaceName of ["CoreEntries", "CoreRows"]) {
+    for (const ifaceName of ["CoreEntries", "CoreRows", "CoreInternalRows"]) {
         const { body, bodyStartLine } = interfaceBlock(stripped, ifaceName);
         for (const [index, line] of body.split("\n").entries()) {
             const m = /^\s*readonly\s+([A-Za-z_]\w*)\??\s*:\s*(.+?)\s*;?\s*$/.exec(line);
@@ -95,7 +95,7 @@ function coreSetDenylistHits(content: string): { hits: MemberHit[]; memberCount:
 }
 
 describe("CoreSet 存储名单守卫（di 对照表：工厂返回接口守卫的替换牙口）", () => {
-    it("CoreEntries/CoreRows 各成员类型零存储名单命中", () => {
+    it("CoreEntries/CoreRows/CoreInternalRows 各成员类型零存储名单命中", () => {
         const { hits, memberCount } = coreSetDenylistHits(readFileSync(CORE_SET_PORT_PATH, "utf8"));
         assert.ok(memberCount >= 35, `CoreEntries/CoreRows 至少应解析出 35 个成员（实际 ${memberCount}）——解析器失效时红，不会静默放行`);
         assert.deepEqual(
@@ -118,12 +118,34 @@ describe("CoreSet 存储名单守卫（di 对照表：工厂返回接口守卫�
                 "    readonly agentStreamRegistry: AgentStreamRegistry;",
                 "    readonly mcp: McpRuntimeSeams;",
                 "}",
+                "export interface CoreInternalRows {",
+                "    readonly sessionKkv: SessionKkvService;",
+                "}",
             ].join("\n"),
         ).hits;
         assert.deepEqual(
             hits.map((h) => `${h.member}->${h.typeName}`).sort(),
-            ["agentStreamRegistry->AgentStreamRegistry", "searchConfig->SearchConfigStore"],
-            "成员标注命中存储名单（显式名与名单名整字）必须红；SecretStore 平台端口、Port 后缀端口面与数据类型放行",
+            ["agentStreamRegistry->AgentStreamRegistry", "searchConfig->SearchConfigStore", "sessionKkv->SessionKkvService"],
+            "成员标注命中存储名单（显式名与名单名整字）必须红，内部行同样要查；SecretStore 平台端口、Port 后缀端口面与数据类型放行",
         );
+    });
+
+    it("内部行应用取不到：CoreInternalRows 的行不列在 CoreRows，CoreServices 取件口的名字范围不含它们", () => {
+        const port = readFileSync(CORE_SET_PORT_PATH, "utf8").replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, " "));
+        const members = (ifaceName: string): string[] =>
+            ((interfaceBlock(port, ifaceName).body.match(/^\s*readonly\s+([A-Za-z_]\w*)\??\s*:/gm) ?? []).map(m => /readonly\s+(\w+)/.exec(m)![1]));
+        const internal = members("CoreInternalRows");
+        const publicRows = members("CoreRows");
+        assert.ok(internal.length > 0, "CoreInternalRows 至少应解析出一个成员（解析器失效时红，不会静默放行）");
+        assert.deepEqual(
+            internal.filter(name => publicRows.includes(name)),
+            [],
+            "内部行同时列在 CoreRows——应用就能按名字取到它",
+        );
+        const handle = readFileSync(join(import.meta.dirname, "../../src/api/registry/core-services.ts"), "utf8");
+        const scope = "keyof CoreRows | keyof CoreEntries";
+        assert.match(handle, new RegExp(`get<[^>]*extends ${scope.replace(/[|]/g, "\\|")}>`), `CoreServices 的 get 名字范围必须是 ${scope}`);
+        assert.match(handle, new RegExp(`register<[^>]*extends ${scope.replace(/[|]/g, "\\|")}>`), `CoreServices 的 register 名字范围必须是 ${scope}`);
+        assert.doesNotMatch(handle, /(get|register)<[^>]*keyof CoreSet\b/, "取件口不得放宽到 keyof CoreSet（含内部行）");
     });
 });

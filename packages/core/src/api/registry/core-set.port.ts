@@ -1,5 +1,5 @@
 /**
- * 核心包登记表的装配集合类型（`CoreSet = CoreEntries ∪ CoreRows`）：条目由两端
+ * 核心包登记表的装配集合类型（`CoreSet = CoreEntries ∪ CoreInternalRows ∪ CoreRows`）：条目由两端
  * 组装根 `install` 时给，行由 core-rows.ts 的行体在 `get` 时才造。行名与类型照
  * di 方案行表逐字一致（core-services.ts / index.ts 只认这里的名字）。本文件只有
  * 类型，不含运行时逻辑。
@@ -45,7 +45,7 @@ import type { EnvSecretStoreLike } from "@/internal/domain/manager/sksp/sksp-fac
 import type { McpRequestFn } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 
-/** 条目（两端组装根 `install` 时给）：引擎把值为 undefined 的条目视同未装，可选条目（标注 ?）由行体按有无选用。 */
+/** 条目（两端组装根 `install` 时给）：可选条目（标注 ?）没装时读作 undefined，由行体按有无选用；其余条目没装是装配错误。 */
 export interface CoreEntries {
     readonly conn: TdbcConnection;
     readonly eventBus: SimpleEventBus;
@@ -63,11 +63,9 @@ export interface CoreEntries {
     readonly agentTurnExtras?: { readonly secretStore: SecretStore; readonly streamRegistry: AgentStreamRegistryPort };
 }
 
-/** 行（get 时才造、造过缓存）：行体见 core-rows.ts，一行一个对象，来源工厂见各行体上注。 */
+/** 行（get 时才造、造过缓存）：行体见 core-rows.ts，一行一个对象，来源工厂见各行体上注。两端应用只能取到这里列出的行。 */
 export interface CoreRows {
     readonly kkv: KkvService;
-    /** 内部会话键值服务（原内部函数 createSessionKkvService，仅被行体消费）。 */
-    readonly sessionKkv: SessionKkvPort;
     readonly preferences: PersistentPreferences;
     readonly state: PersistentStateService;
     readonly smartSortRule: SmartSortRuleService;
@@ -115,5 +113,14 @@ export interface CoreRows {
     readonly secretStore: SecretStore;
 }
 
-/** 装配集合：条目 ∪ 行（两端条目行名两两不同，交叉合并即全集）。 */
-export type CoreSet = CoreEntries & CoreRows;
+/**
+ * 内部行：只给核心包行表里的其他行用，应用取不到（CoreServices 的取件口不认这些名字，
+ * 见 core-services.ts）。
+ */
+export interface CoreInternalRows {
+    /** 内部会话键值服务（原内部函数 createSessionKkvService，仅被行体消费）。 */
+    readonly sessionKkv: SessionKkvPort;
+}
+
+/** 装配集合：条目 ∪ 内部行 ∪ 行（两端条目行名两两不同，交叉合并即全集）。 */
+export type CoreSet = CoreEntries & CoreInternalRows & CoreRows;

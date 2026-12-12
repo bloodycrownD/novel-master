@@ -99,6 +99,25 @@ describe("common/registry/lazy-registry（T-R1~T-R4）", () => {
         assert.ok((thrown as Error).message.endsWith("：missing"));
     });
 
+    it("标了可选的名字没装读作 undefined，不抛；装了读到值", () => {
+        interface WithOptional extends TestSet {
+            maybe?: { flag: boolean };
+            reader: boolean;
+        }
+        const registry = new LazyRegistry<WithOptional>(
+            {
+                counted: () => ({ id: 1 }),
+                reader: get => get("maybe") === undefined,
+            },
+            ["maybe"],
+        );
+        registry.install({ entry: "v" });
+        assert.equal(registry.get("maybe"), undefined);
+        assert.equal(registry.get("reader"), true);
+        registry.install({ entry: "v", maybe: { flag: true } });
+        assert.deepEqual(registry.get("maybe"), { flag: true });
+    });
+
     it("T-R4：pick 返回懒载体——读属性那一刻才触发行构造（计数行验证）", () => {
         const registry = fresh();
         registry.install({entry: "v"});

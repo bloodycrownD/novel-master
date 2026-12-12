@@ -7,7 +7,7 @@
  * - T-R7：同一代内两次 get 同一行返回同一对象；vfs、vfsIo、workplaceAt 两次调用
  *   返回不同实例（保持现状语义）。
  *
- * 测试直构 `new LazyRegistry<CoreSet>(coreRows)`（与 core-services.ts 同一构造），
+ * 测试直构 `new LazyRegistry<CoreSet>(coreRows, CORE_OPTIONAL_KEYS)`（与 core-services.ts 同一构造），
  * 不经 CoreServices 单例——各测试文件各自装代，互不串缓存。
  *
  * @module test/registry/core-rows
@@ -21,8 +21,9 @@ import { NovelMasterBootstrap } from "@/internal/bootstrap/novel-master-bootstra
 import { AssertionError } from "@/api/common/assert.js";
 import { SimpleEventBus } from "@/api/common/events.js";
 import { LazyRegistry } from "@/api/common/registry/lazy-registry.js";
-import { coreRows } from "@/api/registry/core-rows.js";
-import type { CoreEntries, CoreRows, CoreSet } from "@/api/registry/core-set.port.js";
+import { CORE_OPTIONAL_KEYS, coreRows } from "@/api/registry/core-rows.js";
+import { CoreServices } from "@/api/registry/core-services.js";
+import type { CoreEntries, CoreInternalRows, CoreRows, CoreSet } from "@/api/registry/core-set.port.js";
 import { createAgentStreamRegistry } from "@/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import type { EnvSecretStoreLike } from "@/internal/domain/manager/sksp/sksp-factory.manager.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
@@ -93,9 +94,9 @@ const installMobile = (registry: LazyRegistry<CoreSet>): void => {
 
 describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
     it("T-R5：rowNames() 与 CoreRows 的键集合完全一致，不多不少", () => {
-        const registry = new LazyRegistry<CoreSet>(coreRows);
-        // 类型侧证物：Record<keyof CoreRows, true> 漏登/多登都在 tsc 红。
-        const planRows: Record<keyof CoreRows, true> = {
+        const registry = new LazyRegistry<CoreSet>(coreRows, CORE_OPTIONAL_KEYS);
+        // 类型侧证物：Record<keyof CoreRows | keyof CoreInternalRows, true> 漏登/多登都在 tsc 红。
+        const planRows: Record<keyof CoreRows | keyof CoreInternalRows, true> = {
             kkv: true,
             sessionKkv: true,
             preferences: true,
@@ -151,25 +152,25 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
     };
 
     it("T-R6：逐行构造不抛——桌面代（agentTurnExtras 实装）", () => {
-        const registry = new LazyRegistry<CoreSet>(coreRows);
+        const registry = new LazyRegistry<CoreSet>(coreRows, CORE_OPTIONAL_KEYS);
         installDesktop(registry);
         assertAllRowsConstruct(registry, "桌面代");
     });
 
     it("T-R6：逐行构造不抛——手机代（sessionFsOptions 实装、agentTurnExtras / skspEnv 不装）", () => {
-        const registry = new LazyRegistry<CoreSet>(coreRows);
+        const registry = new LazyRegistry<CoreSet>(coreRows, CORE_OPTIONAL_KEYS);
         installMobile(registry);
         assertAllRowsConstruct(registry, "手机代");
     });
 
     it("T-R6：缺键即「未登记」红（必需条目漏装 → AssertionError）", () => {
-        const registry = new LazyRegistry<CoreSet>(coreRows);
+        const registry = new LazyRegistry<CoreSet>(coreRows, CORE_OPTIONAL_KEYS);
         registry.install({ eventBus: new SimpleEventBus(), requestFnFor: fakeRequestFnFor, skspDb: memSecretStore() } satisfies Partial<CoreEntries>);
         assert.throws(() => registry.get("kkv"), (e: unknown) => e instanceof AssertionError && e.message.includes("未登记"));
     });
 
     it("T-R7：同一代内两次 get 同一行返回同一对象；vfsIo / workplaceAt 两次调用返回不同实例", () => {
-        const registry = new LazyRegistry<CoreSet>(coreRows);
+        const registry = new LazyRegistry<CoreSet>(coreRows, CORE_OPTIONAL_KEYS);
         installDesktop(registry);
         for (const name of registry.rowNames()) {
             const key = name as keyof CoreSet;
@@ -185,5 +186,11 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
         const wp1 = registry.get("workplaceAt")("/workplace");
         const wp2 = registry.get("workplaceAt")("/workplace");
         assert.notEqual(wp1, wp2);
+    });
+
+    it("T-R11：内部行应用取不到——CoreServices 的取件口不认 sessionKkv", () => {
+        // @ts-expect-error sessionKkv 是内部行（CoreInternalRows），不在应用可取的名字范围内
+        const leak = (): unknown => CoreServices.get("sessionKkv");
+        assert.equal(typeof leak, "function");
     });
 });

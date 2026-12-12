@@ -17,6 +17,9 @@ import type { RegistryAccessor, RegistryRow } from "./registry.port.js";
 /** 取件器的两种运行时形态：生产 callable（call + pick）；测试档假件对象（{pick, get}，经 as unknown 强转入参）。 */
 type AccessorLike<TSet> = RegistryAccessor<TSet> | { pick: RegistryAccessor<TSet>["pick"]; get: (name: string) => unknown };
 
+/** 类型里标 ? 的键：这些名字没装是正常状态，不是装配错误。 */
+type OptionalKeys<T> = { [K in keyof T]-?: {} extends Pick<T, K> ? K : never }[keyof T];
+
 /** 懒登记表：行表一行一个对象，条目整体替换与行缓存清空只发生在 install。 */
 export class LazyRegistry<TSet extends object> {
     /** 底层条目：install 整体重灌，读法先于行缓存（条目优先）。键位 PropertyKey：泛型 keyof TSet 含 symbol，两端实际全是 string 键。 */
@@ -39,8 +42,12 @@ export class LazyRegistry<TSet extends object> {
         },
     );
 
-    constructor(private readonly rows: { [K in keyof TSet]?: RegistryRow<TSet, K> }) {
+    /** 可选名字（类型里标 ? 的键）：没装就是「没装」，读作 undefined，不抛。 */
+    private readonly optionalKeys: ReadonlySet<PropertyKey>;
+
+    constructor(private readonly rows: { [K in keyof TSet]?: RegistryRow<TSet, K> }, optionalKeys: readonly OptionalKeys<TSet>[] = []) {
         for (const [name, row] of Object.entries(rows)) if (row != null) this.rowMap.set(name, row as (get: RegistryAccessor<TSet>) => unknown);
+        this.optionalKeys = new Set<PropertyKey>(optionalKeys);
     }
 
     // nm-style: keep-public — 方案 §总体方案「引擎」点名的类签名：组装根唯一写入口（两端消费，手机端 Services.install 委托于此；并行改造中生产引用尚未接线）
@@ -87,7 +94,7 @@ export class LazyRegistry<TSet extends object> {
         }
     }
 
-    /** 取件总入口：条目先于行缓存；防重入成环与未登记都走 AssertionError 总纲。 */
+    /** 取件总入口：条目先于行缓存；防重入成环与未登记（不在可选名单里的）走 AssertionError 总纲。 */
     private getEntry(name: PropertyKey): unknown {
         const installed = this.entries.get(name);
         if (installed !== undefined) return installed;
@@ -99,6 +106,7 @@ export class LazyRegistry<TSet extends object> {
         }
         const row = this.rowMap.get(name);
         if (row == null) {
+            if (this.optionalKeys.has(name)) return undefined;
             // nm-throw: keep — 不变量破坏（未 install 就取件 / 名字不在全表），装配顺序错了才可达
             throw new AssertionError(`LazyRegistry 未登记：${String(name)}`);
         }

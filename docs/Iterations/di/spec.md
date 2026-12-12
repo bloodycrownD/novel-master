@@ -228,7 +228,7 @@ apps/mobile/src/lib/service/registry.ts   只留行表与三个成员
 | 守卫 | 处置 |
 |---|---|
 | `api-factory-layout.test.ts` | 删除（目录不存在）；改为 `api/registry` 根下只许有 §最终项目结构 列出的五个文件 |
-| `factory-returns-interface.test.ts` | 文件保留（文件名已过时，待改名），检查对象换成 `core-set.port.ts`：`CoreEntries` / `CoreRows` 各成员的类型标注不命中存储类名单（9 个）。注意：`sessionKkv` 行能过检查，是因为它的类型标注是仓储端口 `SessionKkvPort`（原名 `SessionKkvService`，一个错把仓储端口叫成服务的名字）；应用仍可经 `CoreServices.get('sessionKkv')` 取到它，与「存储不交给应用」的出入未解决，待负责人裁决 |
+| `factory-returns-interface.test.ts` | 文件保留（文件名已过时，待改名），检查对象换成 `core-set.port.ts`：`CoreEntries` / `CoreRows` 各成员的类型标注不命中存储类名单（9 个）。`sessionKkv` 行已挪到内部行名单 `CoreInternalRows`，应用拿到的 `CoreServices` 取件口不认这个名字（`test/registry/core-rows.test.ts` T-R11 用 `@ts-expect-error` 钉住）；该行的类型标注是仓储端口 `SessionKkvPort`（原名 `SessionKkvService`，名字叫错了） |
 | `service-layer-boundary.test.ts` 规则② `ASSEMBLY_FACES_ALLOWED` | 现有 60 条账（59 条工厂 → 服务、1 条 `internal/bootstrap` → 工厂）全部删除；`api/registry` 引服务实现与端口的边按同口径重新登记（扫描树 `api/factory` 换 `api/registry`，组织内互引 skip 与账本放行两处硬编码分支同批换）。`internal/bootstrap/create-persistent-preferences-manager.ts` 改直接构造，它那条边随直构消失，不登记新账。「管理器、仓储、零件禁引装配层」保留并扩展到 `api/registry` |
 | `domain-layer-direction.test.ts` | 不涉及：只在断言消息文案与注释里出现「api/factory」字样，无路径引用，行表落 `api/registry` 不会红 |
 | `infra-entry-export-snapshot.test.ts` | 公共层导出快照加入引擎符号 |
@@ -252,7 +252,7 @@ apps/mobile/src/lib/service/registry.ts   只留行表与三个成员
 | `chatBundle` 及其四个服务 | 一代一套 | 一代一套（包行） | 不变 |
 | `agentTurn` | 桌面注入 `secretStore` + `streamRegistry`，手机都不注入 | 由 `agentTurnExtras` 条目决定，两端各自不变 | 不变 |
 | `vfsIo` | 每次现造 | 行返回函数，仍每次现造 | 不变 |
-| `vfs` | 两端每次调用现造 | **与方案不同**：做成了实例行，一代一个（两端契约写法是 `() => CoreServices.get("vfs")`，取到的是同一个实例） | 复核判定可接受（无跨实例状态）；要恢复现造把行体改成返回函数即可 |
+| `vfs` | 每次现造 | 行返回函数，仍每次现造（行体返回 `() => new RevisionAwareVfsService(...)`，缓存的是「造的函数」） | 不变。复核曾报「变成了实例行」，核对行体后不成立 |
 | `workplace` | 每次按根路径现造 | 行返回函数，仍现造 | 不变 |
 | `promptOrchestration` | 桌面挂一次，手机不挂 | 桌面取行挂一次；手机不取，不挂 | 不变 |
 
@@ -284,10 +284,11 @@ apps/mobile/src/lib/service/registry.ts   只留行表与三个成员
 3. 桌面运行时契约新增 `fileHistory()` 与 `promptUsage` 两个成员，由组装根填行，处理器与服务只经契约取。
 4. `createEnvSecretStore` 从 `api/registry/sksp-startup.ts` 落地并经 `@novel-master/core/registry` 出口转出（与另外两个密钥库启动函数同处），`EnvSecretStoreLike` 类型定义搬到 `api/model/sksp`，内部反向引用。
 5. `agentTurn` 行体的 `searchConfig` 只在装了 `agentTurnExtras` 的那一代（桌面）从行间取喂入，手机不装则不传，两端行为与改造前一致。
+6. 可选条目没装读作 `undefined`，不抛：`LazyRegistry` 构造时收一份可选名单（核心包是 `CORE_OPTIONAL_KEYS`，四个名字），名字在名单里且没装就返回 `undefined`，其余名字没装才抛断言错误。行表里原先「接住断言错误再当成没装」的 `optionalEntry` 删除，抛错基线里对应那一条随之撤掉。
+7. 行名单分对外与内部两份：`CoreRows` 是应用能取的行，`CoreInternalRows` 是只给行表里其他行用的行（目前只有 `sessionKkv`）。运行时仍是一张行表、一个缓存，区别只在应用拿到的取件口（`CoreServices` 的类型）不认内部行的名字。
 
 ## 复核后的遗留（合并后整改）
 
-- `sessionKkv` 行是否从登记表公开类型里收走（待负责人裁决）。
 - 守卫里指向 `api/factory` 的死分支、过时的用例标题与失败文案；`factory-returns-interface.test.ts` 文件名。
 - `packages/core/docs/public-api.md` 仍写着按工厂取实例。
 - 风格豁免账里有一条的理据引用已删的工厂调用点，需复核是否还要豁免。

@@ -14,7 +14,6 @@
  * @module api/registry/core-rows
  */
 
-import { AssertionError } from "@/api/common/assert.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { createSessionRepoDeps } from "@/internal/domain/manager/chat/session-repo-deps.manager.js";
@@ -96,26 +95,16 @@ import { DefaultWorkplaceService } from "@/api/service/workplace/impl/workplace.
 import { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
 import { DefaultPromptUsageService } from "@/api/service/tokenizer/impl/default-prompt-usage.service.js";
 import { PromptService } from "@/api/service/prompt/impl/prompt.service.js";
-import type { RegistryAccessor, RegistryRow } from "@/api/common/registry/registry.port.js";
+import type { RegistryRow } from "@/api/common/registry/registry.port.js";
 import type { McpHttpRequest, McpHttpResponse, McpRequestFn } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
 import type { McpConnectionManager } from "@/internal/domain/repo/mcp/port/mcp-connection.port.js";
-import type { CoreEntries, CoreRows, CoreSet } from "./core-set.port.js";
-
-/** 可选条目名（CoreEntries 标注 ? 的四键）：值为 undefined 的条目在引擎里视同未装，未登记即「没装」。 */
-type OptionalEntryName = "yieldFn" | "skspEnv" | "sessionFsOptions" | "agentTurnExtras";
-
-/** 可选条目容缺读取：条目没装（或显式 undefined）时引擎抛未登记 AssertionError，在此按「没装」落 undefined，行体按有无选用（skspEnv 开关 / sessionFsOptions 两端差异 / agentTurnExtras 桌面装手机不装）。 */
-const optionalEntry = <K extends OptionalEntryName>(get: RegistryAccessor<CoreSet>, name: K): CoreEntries[K] => {
-    try {
-        return get(name);
-    } catch (e) {
-        if (e instanceof AssertionError) return undefined;
-        throw e;
-    }
-};
+import type { CoreInternalRows, CoreRows, CoreSet } from "./core-set.port.js";
 
 // nm-style: keep-public — 行表的唯一生产消费位是 CoreServices 构造实参（core-services.ts「new LazyRegistry<CoreSet>(coreRows)」）与两端组装根/测试的字符串键 get('…')，按名计数一律不可见（工具 prod 0c/0r）；测试直构同款登记表（T-R5/T-R6）是设计内消费。
-export const coreRows: { readonly [K in keyof CoreRows]: RegistryRow<CoreSet, K> } = {
+/** 可选条目名：这四个条目类型里标 ?，没装是正常状态（引擎按此名单读作 undefined，其余名字没装才抛）。 */
+export const CORE_OPTIONAL_KEYS = ["yieldFn", "skspEnv", "sessionFsOptions", "agentTurnExtras"] as const;
+
+export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]: RegistryRow<CoreSet, K> } = {
     // 来自 createKkvService（api/factory/kkv/create-kkv-service.ts）
     kkv: (get) => {
         const repo = new SqliteKkvRepository(get("conn"));
@@ -336,7 +325,7 @@ export const coreRows: { readonly [K in keyof CoreRows]: RegistryRow<CoreSet, K>
         const conn = get("conn");
         const projectRepo = new SqliteProjectRepository(conn);
         const sessionRepo = new SqliteSessionRepository(conn);
-        const messageRepo = new SqliteMessageRepository(conn, optionalEntry(get, "yieldFn"));
+        const messageRepo = new SqliteMessageRepository(conn, get("yieldFn"));
         const vfsRepo = new SqliteVfsEntryRepository(conn);
         const checkpointRepo = new SqliteMessageCheckpointRepository(conn);
 
@@ -379,7 +368,7 @@ export const coreRows: { readonly [K in keyof CoreRows]: RegistryRow<CoreSet, K>
     // streamRegistry / searchConfig 三个可选成员只在装了 agentTurnExtras 条目时注入（桌面装、
     // 手机不装，两端各自不变；searchConfig 按 AgentTurnDeps 契约从 get('searchConfig') 行间取）。
     agentTurn: (get) => {
-        const extras = optionalEntry(get, "agentTurnExtras");
+        const extras = get("agentTurnExtras");
         return createTurnService({
             conn: get("conn"),
             state: get("state"),
@@ -500,7 +489,7 @@ export const coreRows: { readonly [K in keyof CoreRows]: RegistryRow<CoreSet, K>
     // nm-style: keep-public — 行间取经字符串键：sessionFs 行体 get('messageRollback') 注入 DefaultSessionFsService（本文件），测试经 freshCore 取行；按名计数链不上字符串键。
     messageRollback: (get) => {
         const conn = get("conn");
-        const options = optionalEntry(get, "sessionFsOptions");
+        const options = get("sessionFsOptions");
         return new DefaultMessageRollbackService({
             conn,
             messageRepo: new SqliteMessageRepository(conn, options?.yieldFn),
@@ -661,7 +650,7 @@ export const coreRows: { readonly [K in keyof CoreRows]: RegistryRow<CoreSet, K>
     // NM_SKSP_DISABLE_ENV 开关装、安卓恒不装——两端启动各造一次的现状不变）
     secretStore: (get) => {
         const db = get("skspDb");
-        const env = optionalEntry(get, "skspEnv");
+        const env = get("skspEnv");
         return new CompositeSecretStore(env ? { db, env } : { db });
     },
 };

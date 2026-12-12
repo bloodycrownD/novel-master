@@ -8,7 +8,13 @@
  */
 
 import { LazyRegistry } from "@/api/common/registry/lazy-registry.js";
-import { coreRows } from "./core-rows.js";
-import type { CoreSet } from "./core-set.port.js";
+import { CORE_OPTIONAL_KEYS, coreRows } from "./core-rows.js";
+import type { CoreEntries, CoreRows, CoreSet } from "./core-set.port.js";
 
-export const CoreServices = new LazyRegistry<CoreSet>(coreRows);
+/** 应用拿到的取件口：只认对外行与条目，内部行（CoreInternalRows）不在名字范围内。 */
+type CoreServicesHandle = Pick<LazyRegistry<CoreSet>, "install"> & {
+    get<K extends keyof CoreRows | keyof CoreEntries>(name: K): (CoreEntries & CoreRows)[K];
+    register<K extends keyof CoreRows | keyof CoreEntries>(name: K, value: (CoreEntries & CoreRows)[K]): void;
+};
+
+export const CoreServices: CoreServicesHandle = new LazyRegistry<CoreSet>(coreRows, CORE_OPTIONAL_KEYS);
