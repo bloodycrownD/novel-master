@@ -4,7 +4,7 @@
  * §4-17，B2 修订）——判定规则不进出口面，服务承载协议边界。
  *
  * 对象装配：出口单例 DefaultAgentRunLifecycleService 删除，实例改经登记表
- * 内部行 runLifecycle 取（常驻行，判定无状态，行为与原进程级单例一致）。
+ * 公开行 runLifecycle 取（常驻行，判定无状态，行为与原进程级单例一致）。
  *
  * @module service/agent/impl/agent-run-lifecycle.service
  */

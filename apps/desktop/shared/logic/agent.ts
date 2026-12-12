@@ -10,8 +10,5 @@ import { CoreServices } from "@novel-master/core/registry";
 export type { AgentDefinition, AgentDefinitionPatch } from "@novel-master/core/model/agent";
 
 export { DEFAULT_SUBAGENT_DEFINITION, GENERAL_AGENT_ID, PENDING_RUN_ID } from "@novel-master/core/model/agent";
-// 对象装配：原出口模块级单例 DefaultAgentRunLifecycleService 删除（不许模块级导出
-// 实例），实例改经登记表公开常驻行 runLifecycle 取（复核整改由内部行升公开行，
-// 主代理裁决；判定无状态，行为与原进程级单例一致），与 @shared/logic/chat 的
-// annotateDraft / chatParts 常驻行转出同款改道。
+// 登记表公开常驻行 runLifecycle（判定无状态），与 @shared/logic/chat 的常驻行转出同款。
 export const DefaultAgentRunLifecycleService = CoreServices.get("runLifecycle");

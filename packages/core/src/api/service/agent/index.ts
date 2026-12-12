@@ -29,8 +29,6 @@ export type { SessionAgentMeta } from "@/api/model/agent/session-agent-meta.js";
 export type { StoredConfigAssessment } from "@/api/model/agent/stored-config-assessment.js";
 export type { StoredConfigLabelDescriptors } from "@/api/model/agent/stored-config-labels.js";
 export type { AgentTurnScope, AgentTurnDeps, AgentTurnService, RunAgentTurnOptions } from "./port/agent-turn.port.js";
-export { DefaultAgentRunLifecycleServiceImpl } from "./impl/agent-run-lifecycle.service.js";
-export { DefaultAgentRulesService } from "./impl/agent-parts.service.js";
 // mapResolveError：原 AgentServiceFactory.mapResolveError 静态成员随工厂目录退役，
 // 改本出口转出（desktop 的 OrThrow 包装按名消费，签名与契约不变）。
 export { mapResolveError } from "./impl/run-agent-turn.service.js";

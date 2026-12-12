@@ -1,6 +1,4 @@
 [
  "AGENT_RUN_RESOLVE_KEYS",
- "DefaultAgentRulesService",
- "DefaultAgentRunLifecycleServiceImpl",
  "mapResolveError"
 ]
