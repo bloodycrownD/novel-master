@@ -14,6 +14,7 @@ import { type SessionFsService } from "@novel-master/core/service/session-fs";
 import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import { type VfsService } from "@novel-master/core/service/vfs";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
+import { unwrap } from "./result-unwrap.js";
 import { freshCore, getInternalRow } from "./fresh-core.js";
 
 export interface NovelMasterTestContext {
@@ -48,17 +49,18 @@ export async function openNovelMasterTestConnection(options?: { wrapConn?: (raw:
     const state = core.get("state");
     const agentRegistry = core.get("agentRegistry");
     // 种子化一个默认 agent + workspace 指针，让多数调用 ctx.sessions.create() 的测试
-    // 无需手动设置 workspace agent 也能跑。
+    // 无需手动设置 workspace agent 也能跑。decode 已 Result 化（safeParse 边界），
+    // 夹具是测试边界：unwrap 解包，Err 即 throw（result-unwrap 语义）。
     await agentRegistry.upsert(
         "test-default-agent",
-        SerializationDecode.decode(
+        unwrap(SerializationDecode.decode(
             {
                 schemaVersion: 1,
                 name: "测试默认 Agent",
                 prompts: { persist: {}, dynamic: {} },
             },
             agentDefinitionSchema,
-        ),
+        )),
     );
     await state.setCurrentAgentId("test-default-agent");
     // 统一路径模型过渡形态（变更点 12）：VfsServiceFactory 五域工厂退役，五个
@@ -72,11 +74,14 @@ export async function openNovelMasterTestConnection(options?: { wrapConn?: (raw:
     // 重装会把「调用时 core.get」劫持到别的连接上，闭包必须指回本代取到的函数。
     const generationVfsAt = core.get("vfs");
     const singleTreeVfs = (): VfsService => generationVfsAt();
-    // 阶段二：sessions / messages 与生产同款走 run 时段读口（chatBundle 产出，
+    // 阶段二：sessions / messages 与生产同款走 run 时段读口（chatBundle 行已删除，
+    // 消费方按对象装配拍板⑦改取 projects / sessions / messages 三个短名真行；
     // SessionRuntimeService / MessageRuntimeService 端口切片）——run-compaction /
     // SessionSubsession 等用例要打切片上的独有方法（createSubSession、
     // listMessageHeadersBySession）。
-    const { projects, sessions, messages } = core.get("chatBundle");
+    const projects = core.get("projects");
+    const sessions = core.get("sessions");
+    const messages = core.get("messages");
     return {
         conn,
         state,

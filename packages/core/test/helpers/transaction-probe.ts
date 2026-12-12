@@ -12,6 +12,7 @@
  * @module test/helpers/transaction-probe
  */
 
+import type { Row } from "../../src/internal/infra/tdbc/types.js";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 
 /** 一条被记录下来的语句。 */
@@ -92,7 +93,7 @@ export function probeTransactions(inner: TdbcConnection): {
             probe.record(current, "execute", sql, parameters?.length ?? 0);
             return target.execute(sql, parameters);
         },
-        query: <T extends Record<string, unknown>>(
+        query: <T extends Row>(
             sql: string,
             parameters?: readonly unknown[]
         ) => {

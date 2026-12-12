@@ -10,28 +10,20 @@
  */
 import {LazyRegistry, type RegistryAccessor, type RegistryRow} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
-import {agentRulesService} from '@novel-master/core/service/agent';
-import {annotateDraftService} from '@novel-master/core/service/chat';
-import {PromptService} from '@novel-master/core/service/prompt';
-import {SearchParts} from '@novel-master/core/service/search';
-import {SmartSortParts} from '@novel-master/core/service/smart-sort-rule';
-import {VfsParts} from '@novel-master/core/service/vfs';
-import {WorkplaceOpsService} from '@novel-master/core/service/workplace';
-import {agentActivity} from '@/lib/manager/agent-activity';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
-import {createYamlDocumentManager} from '@/lib/manager/yaml-document.manager';
+import {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
 import type {MobileRuntimeCore} from '@/lib/manager/runtime.port';
-import {createAppearancePrefRepository} from '@/lib/repository/appearance-pref/impl/appearance-pref.repository';
+import {AppearancePrefRepository} from '@/lib/repository/appearance-pref/impl/appearance-pref.repository';
 import {ChatRepository} from '@/lib/repository/chat/impl/chat.repository';
 import {DocumentIo} from '@/lib/repository/document-io/impl/document-io.repository';
 import {MaintenanceRepository} from '@/lib/repository/maintenance/impl/maintenance.repository';
 import {ProjectRepository} from '@/lib/repository/project/impl/project.repository';
 import {RnFileIo} from '@/lib/repository/file-io/impl/rn-file-io.repository';
-import {createSessionRepository} from '@/lib/repository/session/impl/session.repository';
+import {SessionRepository} from '@/lib/repository/session/impl/session.repository';
 import {UiPrefRepository} from '@/lib/repository/ui-pref/impl/ui-pref.repository';
-import {createVfsIoRepository} from '@/lib/repository/vfs-io/impl/vfs-io.repository';
-import {createUserVfsTurnRepository} from '@/lib/repository/vfs/impl/user-vfs-turn.repository';
-import {createVfsRepository} from '@/lib/repository/vfs/impl/vfs.repository';
+import {VfsIoRepository} from '@/lib/repository/vfs-io/impl/vfs-io.repository';
+import {UserVfsTurnRepository} from '@/lib/repository/vfs/impl/user-vfs-turn.repository';
+import {VfsRepository} from '@/lib/repository/vfs/impl/vfs.repository';
 import {AgentRunService} from './agents/impl/agent-run.service';
 import {AgentsServiceImpl} from './agents/impl/agents.service';
 import {AppearanceService} from './appearance/impl/appearance.service';
@@ -104,56 +96,82 @@ export type RowFactory = RegistryRow<ServiceSet, keyof ServiceSet>;
  *  四行（sessionLifecycle 行随 B10 合并删除）；换代通道 = install 清行缓存（spec §4.1）。 */
 const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} = {
     // —— C1 首批服务行 ——
-    appearance: get => new AppearanceService(get.pick('appearancePref')),
-    chatConfig: get => new ChatConfigService(get.pick('preferences', 'compactionConditionsRepo', 'uiPref')),
-    updates: get => new UpdatesService(get.pick('uiPref')),
-    storage: get => new DefaultStorageService(get.pick('conn', 'dbBackup', 'maintenanceRepo', 'fileIoRepo', 'documentIoRepo')),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    appearance: () => new AppearanceService(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    chatConfig: () => new ChatConfigService(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    updates: () => new UpdatesService(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    storage: () => new DefaultStorageService(),
     // nm-style: keep-public — 行表按字符串键动态取用（Services.get('agents') 全 UI 消费：AgentEditorForm / AgentList 等），按名计数链不上字符串键。
-    agents: get => {
-        const state = get('state');
-        const agentsRepo = get('agentsRepo');
-        const sessions = get('sessions');
-        return new AgentsServiceImpl({agentsRepo, state, sessions, coreProviders: get('coreProviders'), providerModels: get('providerModels'), yamlDocumentManager: get('yamlDocumentManager'), resolveCurrentId: projectId => agentRulesService.resolveCurrentId({state, agentRegistry: agentsRepo, sessions}, projectId)});
-    },
-    cloudSync: get => new CloudSyncService({cloudSyncRepo: get('cloudSyncRepo'), createStorage: get('cloudSyncSeams').createStorage, dbBackup: get('dbBackup')}),
-    usageStats: get => new DefaultUsageStatsService(get.pick('coreUsageStats')),
-    smartSortRule: get => new SmartSortRuleService({coreSmartSortRule: get('coreSmartSortRule'), coreSmartSortParts: SmartSortParts, yamlDocumentManager: get('yamlDocumentManager')}),
-    providers: get => new ProvidersService(get.pick('coreProviders', 'providerModels', 'state', 'sessions')),
-    search: get => new SearchService({searchConfig: get('searchConfig'), coreSearchParts: SearchParts}),
-    mcp: get => new McpServiceImpl({mcpConfigRepo: get('mcpConfigRepo'), mcpConfig: get('mcpConfig')}),
-    // ◆ 构造期绑定行（§3.2/§3.3 七行清单之一）：行体内 get 现取条目。撞名键映射：skills←coreSkills；vfsIo 现求值一实例（对齐 service-factory 现状，core import 通道保留）；vfsIoRepo 供 exportZip（io 形参 W4 随仓储行真化收拢，spec §6.2）
-    skills: get => new SkillsService({skills: get('coreSkills'), vfs: get('vfs'), vfsIoRepo: get('vfsIoRepo'), projects: get('projects')}),
-    notifications: () => AgentFinishedNotification,
-    agentActivity: () => agentActivity,
-    dbBackup: get => new DefaultDbBackupService(get.pick('conn', 'maintenanceRepo', 'fileIoRepo', 'documentIoRepo')),
-    // 维护仓储（core MaintenanceService 触点：备份导出/导入事务、存储统计、数据清理、备份取消）——R10/R11 改道通道，storage/dbBackup 两行消费（maintenance-storage-backup 线落地）。
-    maintenanceRepo: get => new MaintenanceRepository({fileIoRepo: get('fileIoRepo')}),
-    yamlDocumentManager: get => createYamlDocumentManager(get.pick('documentIoRepo', 'fileIoRepo')),
+    // 类内取值属性自取全部依赖（服务三片改造；resolveCurrentId 经核心行 agentRules），行体只剩 new
+    agents: () => new AgentsServiceImpl(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    cloudSync: () => new CloudSyncService(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    usageStats: () => new DefaultUsageStatsService(),
+    // 类内取值属性自取 coreSmartSortRule / smartSortParts 核心行 / yamlDocumentManager（服务三片改造），行体只剩 new
+    smartSortRule: () => new SmartSortRuleService(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    providers: () => new ProvidersService(),
+    // 类内取值属性自取 searchConfig / searchParts 核心行（服务三片改造），行体只剩 new
+    search: () => new SearchService(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    mcp: () => new McpServiceImpl(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new；原 ◆ 构造期绑定与撞名键映射（skills←coreSkills）随取值属性退役
+    skills: () => new SkillsService(),
+    notifications: () => new AgentFinishedNotification(),
+    // core AgentActivityService 常驻行直通（原 lib/manager 换名转发随对象装配退役；跨 install 换代保留计数）
+    agentActivity: () => CoreServices.get('agentActivity'),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    dbBackup: () => new DefaultDbBackupService(),
+    // 维护仓储（core maintenance 行触点：备份导出/导入事务、存储统计、数据清理、备份取消）——R10/R11 改道通道，storage/dbBackup 两行消费（maintenance-storage-backup 线落地）；fileIoRepo 改类内取值属性现取，行体只剩 new
+    maintenanceRepo: () => new MaintenanceRepository(),
+    // 类内取值属性自取 documentIoRepo / fileIoRepo 两行（对象装配拍板②），行体只剩 new
+    yamlDocumentManager: () => new YamlDocumentManager(),
     // —— chat 域行（W2 批，spec §3.2/§5.2 最终态）——
     // chat 服务行（「chat 服务行」裁决新增行）：成员经 chatRepo 逐字转调核心（发送链扫描/门闩、零件、R16 agent meta）；composer/transcript 两线消费。
-    chat: get => new DefaultChatService({chatRepo: get('chatRepo')}),
-    // chat 仓储行：核心 ChatAttachmentScanService/ChatParts 模块单例 impl 直引（合法包装通道），agentRegistry 经 runtime 条目注入（resolveSessionAgentMeta 的包装对象）。
-    chatRepo: get => new ChatRepository({agentRegistry: get('agentRegistry')}),
-    chatMessages: get => new MessagesService({messages: get('messages'), compactionRepo: get('compactionRepo'), manualCompaction: get('manualCompaction'), mcpConfigRepo: get('mcpConfigRepo'), sessionStreamUnitManager: get('sessionStreamUnitManager')}),
-    chatSessionsApi: get => new SessionsApi(get.pick('sessions', 'state', 'agentRegistry', 'coreProviders', 'providerModels')),
-    annotateDraft: get => new AnnotateDraftService({annotateDraftRepo: get('annotateDraftRepo')}),
-    // 两行同文件同族（chat-prompt-tokens.service 一次装配闭包互引）；pick 第 9 个
-    // agentRegistry 供 primeModelHint 薄委托的 agent pin 回退（§3.2 行表 v10 漏盘，裁决补入）。
-    chatPromptTokens: get => new ChatPromptTokensService(get.pick('promptUsageRepo', 'runRepo', 'sessions', 'providerModels', 'agentRegistry')),
-    promptUpgrade: get => new PreciseUpgrade(get.pick('promptUsageRepo', 'runRepo', 'sessions', 'providerModels', 'agentRegistry')),
-    chatTranscriptEngine: get => new ChatTranscriptEngine(get.pick('uiPref')),
-    manualCompaction: get => new ManualCompactionService({compactionRepo: get('compactionRepo')}),
-    messageRollback: get => new MessageRollbackService(get.pick('sessionFs', 'messageCheckpoint')),
-    promptPreview: get => new PromptPreviewService({promptRepo: get('promptRepo')}),
-    sessionPromptInput: get => new SessionPromptInputService({promptRepo: get('promptRepo')}),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    chat: () => new DefaultChatService(),
+    // chat 仓储行：核心 chatAttachmentScan / chatParts / chatPresentation 三常驻行与 agentRegistry 行经类内取值属性现取（对象装配拍板②，原出口单例直引随「两端不再 import 核心包实例」退役）。
+    chatRepo: () => new ChatRepository(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    chatMessages: () => new MessagesService(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    chatSessionsApi: () => new SessionsApi(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    annotateDraft: () => new AnnotateDraftService(),
+    // 两行同文件同族（chat-prompt-tokens.service 一次装配闭包互引）；原 pick 第 9 个
+    // agentRegistry 供 primeModelHint 薄委托的 agent pin 回退（§3.2 行表 v10 漏盘，裁决补入）——
+    // 随 deps 退役改类内取值属性（含核心行 agentRegistry 触点）。
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    chatPromptTokens: () => new ChatPromptTokensService(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    promptUpgrade: () => new PreciseUpgrade(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    chatTranscriptEngine: () => new ChatTranscriptEngine(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    manualCompaction: () => new ManualCompactionService(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    messageRollback: () => new MessageRollbackService(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    promptPreview: () => new PromptPreviewService(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    sessionPromptInput: () => new SessionPromptInputService(),
     // —— chat/projects/scope/vfs 域行（W3 批，spec §3.2/§5.2 最终态）——
-    // 构造期绑定行（spec §3.2 ◆ 清单）：spread pick 现值 + manager 五闭包调用时现取（sessionLifecycle 行随 B10 合并删除，evict 清场进 SessionsService.remove）
+    // 构造期绑定行（spec §3.2 ◆ 清单）注释随 deps 退役：原 spread pick + manager 五闭包改类内取值属性（sessionLifecycle 行随 B10 合并删除，evict 清场进 SessionsService.remove）
     // nm-style: keep-public — 行表按字符串键动态取用（Services.get('chatSessions')：useChatTabScope / SessionDetailScreen 等），按名计数链不上字符串键。
-    chatSessions: get => new SessionsService({...get.pick('sessionRepo'), activeSessionIds: () => get('sessionStreamUnitManager').activeSessionIds(), interruptedSessionIds: () => get('sessionStreamUnitManager').interruptedSessionIds(), hasActiveRun: id => get('sessionStreamUnitManager').hasActiveRun(id), subscribe: listener => get('sessionStreamUnitManager').subscribe(listener), stop: key => get('sessionStreamUnitManager').stop(key), sessions: get('sessions'), notifications: get('notifications'), forgetSession: id => get('sessionStreamUnitManager').forgetSession(id)}),
-    chatProjects: get => new ProjectsService({...get.pick('projectRepo', 'projects'), forgetSession: id => get('sessionStreamUnitManager').forgetSession(id)}),
-    projectComposerStatus: get => new ProjectComposerStatusService({annotateDraftRepo: get('annotateDraftRepo')}),
-    scope: get => new ScopeService(get.pick('state', 'projects', 'sessions')),
-    workplaceBlock: get => new WorkplaceBlockManager({userVfsTurnRepo: get('userVfsTurnRepo'), projectComposerStatus: get('projectComposerStatus')}),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    chatSessions: () => new SessionsService(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    chatProjects: () => new ProjectsService(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    projectComposerStatus: () => new ProjectComposerStatusService(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    scope: () => new ScopeService(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    workplaceBlock: () => new WorkplaceBlockManager(),
     // —— agents 域行（C7 真化，spec §3.2 行表）——
     // agentTurn 行改道核心包行表（di 方案）：构造在核心行表内按 AgentTurnDeps 逐键组装
     // （行间取 compactionConditions / mcp / skills 懒提供者等）；手机不装 agentTurnExtras
@@ -161,34 +179,41 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     // 本行只转手取
     agentTurn: get => CoreServices.get('agentTurn'),
     // agentRun 行简化：薄包装只收 agentTurn 行实例（onRunFailed 日志增强在 mobile impl），不标 ◆
-    agentRun: get => new AgentRunService(get.pick('agentTurn')),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    agentRun: () => new AgentRunService(),
     // —— files 域行（W4 批，spec §3.2/§5.2 最终态）——
-    files: get => new FilesService({vfs: get('vfs'), workplace: get('workplace'), sessions: get('sessions'), userVfsTurnManager: get('userVfsTurnManager'), userVfsTurnRepo: get('userVfsTurnRepo'), vfsIoRepo: get('vfsIoRepo')}),
-    fileHistory: get => new FileHistoryService({fileHistoryRepo: get('fileHistoryRepo')}),
-    vfsMarkdownPreview: get => new VfsMarkdownPreviewEngine(get.pick('uiPref')),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    files: () => new FilesService(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    fileHistory: () => new FileHistoryService(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    vfsMarkdownPreview: () => new VfsMarkdownPreviewEngine(),
     // —— vfs 域行（W4 批，spec §3.2/§5.2 最终态）——
-    vfsApi: get => new VfsRepositoryApi({vfsRepo: get('vfsRepo'), vfsIoRepo: get('vfsIoRepo'), workplaceOps: WorkplaceOpsService, vfsParts: VfsParts}),
-    vfsEntries: get => new VfsEntryManager({workplace: get('workplace'), vfsRepo: get('vfsRepo'), userVfsTurnManager: get('userVfsTurnManager'), userVfsTurnRepo: get('userVfsTurnRepo')}),
-    vfsList: get => new VfsListManager({vfs: get('vfs'), workplace: get('workplace'), workplaceOps: WorkplaceOpsService}),
-    userVfsTurnManager: get => new UserVfsTurnManager({userVfsTurnRepo: get('userVfsTurnRepo'), projectComposerStatus: get('projectComposerStatus'), annotateDraftRepo: get('annotateDraftRepo')}),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    vfsApi: () => new VfsRepositoryApi(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    vfsEntries: () => new VfsEntryManager(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    vfsList: () => new VfsListManager(),
+    // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
+    userVfsTurnManager: () => new UserVfsTurnManager(),
     // —— C1 首批仓储行 ——
-    // ◆ 构造期绑定行（§3.2/§3.3 七行清单之一）：kkv 经核心包行表（CoreServices.get('kkv')，
-    // 条目 conn 为本代连接；runtime kkv 字段已退役）——每代新 store，换代靠两端 install 清行缓存
-    uiPref: get => UiPrefRepository.create(CoreServices.get('kkv')),
-    // ◆（§3.2/§3.3 七行清单登记；W5 起行体换 pick 懒载体——getter 对象整传，按判定标准已非构造期读死）
-    projectRepo: get => new ProjectRepository(get.pick('projects', 'sessions')),
-    sessionRepo: get => createSessionRepository(get.pick('sessions')),
-    // vfs / vfsIo 两行随 W4 收拢换工厂行：vfs、io 形参收进懒 deps（spec §6.2 第 2 处）；sessionKkv 随 R4 删（deps 换 conn）
-    vfsRepo: get => createVfsRepository(get.pick('vfs', 'conn', 'workplace')),
-    vfsIoRepo: get => createVfsIoRepository(get.pick('vfsIo')),
-    documentIoRepo: () => DocumentIo,
-    fileIoRepo: () => RnFileIo,
-    appearancePref: get => createAppearancePrefRepository(get.pick('uiPref')),
+    // kkv 改 UiPrefRepository 类内取值属性现取（核心行 kkv，条目 conn 为本代连接；runtime kkv 字段已退役）——每代新 store，换代靠两端 install 清行缓存
+    uiPref: () => new UiPrefRepository(),
+    // projects / sessions 改类内取值属性现取（核心行），行体只剩 new（原 ◆ 构造期绑定与 W5 pick 懒载体随 deps 退役）
+    projectRepo: () => new ProjectRepository(),
+    sessionRepo: () => new SessionRepository(),
+    // vfs / conn / workplace 改 VfsRepository 类内取值属性现取（核心行 vfs / 条目 conn / 核心行 workplaceAt），行体只剩 new（原工厂行随 deps 退役；sessionKkv 随 R4 删）
+    vfsRepo: () => new VfsRepository(),
+    vfsIoRepo: () => new VfsIoRepository(),
+    documentIoRepo: () => new DocumentIo(),
+    fileIoRepo: () => new RnFileIo(),
+    appearancePref: () => new AppearancePrefRepository(),
     // —— §3.2 配套仓储行（mobile-registry 线；与上方 maintenanceRepo 合计 11 行，行名与 spec §3.2 逐一对照）——
-    // core annotateDraftService 进程级单例直挂（红线 R7：跨 runtime 换代保留，故不进 runtime 条目）
-    annotateDraftRepo: () => annotateDraftService,
-    // core PromptService 模块单例直挂（R6/R7 编排管理器由装配面 mountOrchestration 后可用）
-    promptRepo: () => PromptService,
+    // core annotateDraft 行（常驻行：批注草稿跨 install 换代保留，行为与原进程级单例一致，故不进 runtime 条目）
+    annotateDraftRepo: () => CoreServices.get('annotateDraft'),
+    // core prompt 行（常驻行；R6/R7 编排管理器由装配面 mountOrchestration 后可用）
+    promptRepo: () => CoreServices.get('prompt'),
     // token 用量计数实例：经核心包行表 promptUsage 行，同代单份语义由核心行缓存承载
     // （chatPromptTokens/promptUpgrade 两行共享同代实例；两端 install 清缓存换代）
     promptUsageRepo: () => CoreServices.get('promptUsage'),
@@ -200,8 +225,8 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     mcpConfigRepo: get => get('mcpConfig').configService,
     // core file-history 绑定实例（经核心包行表 fileHistory 行：conn 由行体绑定，spec §3.2 #15 行体直挂形态）
     fileHistoryRepo: get => CoreServices.get('fileHistory'),
-    // userVfsTurn 仓储（core 会话通道 + VfsParts 残余组合，port/impl 由 vfs 线建）
-    userVfsTurnRepo: get => createUserVfsTurnRepository(get.pick('userVfsTurn', 'vfs')),
+    // userVfsTurn 仓储（core 会话通道 + vfsParts 残余组合；userVfsTurn / vfs / vfsParts 改类内取值属性现取，行体只剩 new）
+    userVfsTurnRepo: () => new UserVfsTurnRepository(),
     // core run 单元服务（AgentTurnService 的 R14 成员面：受理/写通/水合/收尾 + isRunActive/abortRun；agentTurn 行实例，spec §3.2 #18）
     runRepo: get => get('agentTurn'),
     // core 压缩执行服务（runCompaction/runManualCompaction/cancelManualCompaction；实例经 runtime.compactionRun 条目——R15 后分词器家族收核心，手机端不自调需 tokenCounters 的工厂；lib/repository 薄包装 port/impl 待收口建后行体换 new）

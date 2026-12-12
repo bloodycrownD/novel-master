@@ -27,8 +27,8 @@ const memSecretStore = (): SecretStore => {
     };
 };
 
-/** CoreServices 对外只露窄取件口（get/register 不认内部行名）；夹具经此断言拿到引擎全名域形态（键 = keyof CoreSet，含内部行）。 */
-const asFullRegistry = (): LazyRegistry<CoreSet> => CoreServices as unknown as LazyRegistry<CoreSet>;
+/** 测试登记/读取内部行用的引擎形态（键 = keyof CoreInternalRows）：CoreSet 是三表交叉，泛型 K 上 `CoreInternalRows[K]` 对 `CoreSet[K]` 不可证赋值，按内部行键域断言起手即准（实例是同一个引擎，运行时同名同缓存）。 */
+const asInternalRowRegistry = (): LazyRegistry<CoreInternalRows> => CoreServices as unknown as LazyRegistry<CoreInternalRows>;
 
 /** 装一代测试默认条目（conn 真值，八个条目键全部显式写，di 方案 Step 4）并返回 CoreServices，调用方用 `.get(行名)` 取行。新建一代同时把登记表实例绑给内部取件口 CoreInternal（di 方案「核心代码」；幂等——core-services.ts 装载时已绑过同一实例，换代不换实例）。 */
 export function freshCore(conn: TdbcConnection): typeof CoreServices {
@@ -40,23 +40,26 @@ export function freshCore(conn: TdbcConnection): typeof CoreServices {
         requestFnFor: (timeoutMs: number) => { throw new Error(`requestFnFor is not wired in core tests (timeoutMs=${timeoutMs})`); },
         yieldFn: undefined,
         sessionFsOptions: undefined,
-        // 最小可用真值：providerBundle / compactionConditions / mcp / agentTurn 行都
-        // 经 get('secretStore') 消费本条目（Step 4「没有行消费」的原判不成立，T-R6
-        // 生产形态两代也装 memSecretStore()），undefined 视同未装会让行构造抛未登记。
+        // 最小可用真值：provider 域四行 / searchConfig / compactionConditions / mcp /
+        // agentTurn 等行都经 get('secretStore') 消费本条目（Step 4「没有行消费」的
+        // 原判不成立，T-R6 生产形态两代也装 memSecretStore()），undefined 视同未装
+        // 会让行构造抛未登记。
         skspDb: memSecretStore(),
         skspEnv: undefined,
         agentTurnExtras: undefined,
     });
-    bindCoreInternal(asFullRegistry());
+    // bindCoreInternal 的形参要引擎全名域形态（键 = keyof CoreSet，含内部行），CoreServices
+    // 的对外窄口在类型上不认内部行名——单点直呼处断言拿到全名域。
+    bindCoreInternal(CoreServices as unknown as LazyRegistry<CoreSet>);
     return CoreServices;
 }
 
 /** 测试登记内部行假件的入口：对外取件口（CoreServices.get/register）不认内部行名，测试经此登记假件（register 只盖同名，不清别的行的缓存；要换掉别的行已用过的依赖时用 freshCore 新建一代）。 */
 export function registerInternalRow<K extends keyof CoreInternalRows>(name: K, value: CoreInternalRows[K]): void {
-    asFullRegistry().register(name, value);
+    asInternalRowRegistry().register(name, value);
 }
 
 /** 测试读取内部行的入口：与 registerInternalRow 同一名域（键 = keyof CoreInternalRows），novel-master 夹具的 sessionKkv 走此通道。 */
 export function getInternalRow<K extends keyof CoreInternalRows>(name: K): CoreInternalRows[K] {
-    return asFullRegistry().get(name);
+    return asInternalRowRegistry().get(name);
 }

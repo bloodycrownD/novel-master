@@ -17,7 +17,7 @@
  * @module test/helpers/sql-counting-connection
  */
 
-import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+import type { Row, TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  openNovelMasterTestConnection, type NovelMasterTestContext  } from "./novel-master.js";
 
 /** 单条已记录的 SQL。 */
@@ -99,7 +99,8 @@ export class CountingTdbcConnection implements TdbcConnection {
         return this.inner.execute(sql, parameters);
     }
 
-    query<T extends Record<string, unknown> = Record<string, unknown>>(
+    // 泛型约束随内层端口（query<T extends Row = Row>）：包装器与被包装者同名域，调用侧显式行形状不受影响。
+    query<T extends Row = Row>(
         sql: string,
         parameters?: readonly unknown[],
     ) {
@@ -121,7 +122,7 @@ export class CountingTdbcConnection implements TdbcConnection {
                     this.counter.record("execute", sql);
                     return txInner.execute(sql, p);
                 },
-                query: <U extends Record<string, unknown> = Record<string, unknown>>(
+                query: <U extends Row = Row>(
                     sql: string,
                     p?: readonly unknown[],
                 ) => {
