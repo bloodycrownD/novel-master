@@ -2,6 +2,7 @@ import {describe, expect, it, jest} from '@jest/globals';
 import {AppError, AppErrorOps, ErrorMessage} from '@novel-master/core/common';
 
 import {coreT} from '@/lib/utils/i18n/core';
+import {CoreServices} from '@novel-master/core/registry';
 import {Services} from '@/lib/service/registry';
 
 /**
@@ -23,8 +24,11 @@ describe('runAgentTurnAdapter integration', () => {
             options.onRunFailed?.({stage: 'probe', scope: _scope, error: new Error('probe')});
             return {ok: true as const, value: {}};
         });
-        // 对象装配改道（原 new AgentRunService({agentTurn})）：manager 假件登记进登记表后取 agentRun 行（壳逐方法转调）。
-        Services.register('agentRunManager', {run} as never);
+        // 对象装配改道（原 new AgentRunService({agentTurn})；同层依赖整改②后 onRunFailed
+        // 日志增强随 run 本体上移 agentRunManager 行）：核心行 agentTurn 登记假件，
+        // 取 agentRun 行走真链路（壳 → agentRunManager → agentTurn），断言面保持打在
+        // core 回调契约（注入 onRunFailed）上。
+        CoreServices.register('agentTurn', {run} as never);
         const service = Services.get('agentRun');
 
         const result = await service.run({projectId: 'p', sessionId: 's'}, '', {
@@ -32,7 +36,7 @@ describe('runAgentTurnAdapter integration', () => {
         });
 
         expect(result.ok).toBe(true);
-        // scope 与 options 原样透传；壳注入自己的 onRunFailed 增强（保留调用方键）。
+        // scope 与 options 原样透传；manager 注入自己的 onRunFailed 增强（保留调用方键）。
         expect(run).toHaveBeenCalledWith(
             {projectId: 'p', sessionId: 's'},
             '',

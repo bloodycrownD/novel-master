@@ -20,6 +20,7 @@ import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-u
 import {SessionStreamUnit} from '@/lib/service/chat/impl/session-stream-unit';
 import type {SessionStreamWebviewHandle} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
+import {Services} from '@/lib/service/registry';
 import type {ChatMessageData} from '@novel-master/core/model/chat';
 
 const CLOCK_START_MS = 2_000_000;
@@ -88,21 +89,18 @@ function createHarness(options?: {readonly settledGraceMs?: number}) {
         hydrateRunStates: async () => ({interruptedRows: [], settledRows: []}),
         writeSessionFinalRate: () => undefined,
     };
+    // 对象装配拍板②：manager 七依赖改类内取值属性经登记表现取——套件走真登记表，
+    // 逐名 Services.register 盖同名（构造 params 只剩 settledGraceMs / yieldQuantum）。
+    Services.register('eventBus', eventBus);
+    Services.register('runRepo', runRepo);
+    Services.register('sessions', {get: async (sessionId: string) => ({id: sessionId})});
+    Services.register('projects', {get: async (projectId: string) => ({id: projectId})});
+    Services.register('messages', messages);
+    Services.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
+    // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run 触达，本套件不发起 run。
+    Services.register('agentRunManager', {run: () => new Promise(() => undefined)} as never);
     const manager = new SessionStreamUnitManager({
-                eventBus,
-        abortRegistry: {
-        has: () => false,
-        abort: jest.fn(),
-        register: jest.fn(),
-        unregister: jest.fn(),
-        },
-        sessions: {get: async (sessionId: string) => ({id: sessionId})},
-        projects: {get: async (projectId: string) => ({id: projectId})},
-        messages,
-        notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
-        runAgentTurn: (() => new Promise(() => undefined)) as never,
         settledGraceMs: options?.settledGraceMs,
-        runRepo: runRepo as never,
         yieldQuantum: async () => undefined,
     });
     manager.markHydrated();
@@ -217,7 +215,7 @@ describe('SessionStreamUnit 流式 step 记录（T-SP15）', () => {
     beforeEach(() => {
         CoreServices.get('agentActivity').setActive(false);
         jest.clearAllMocks();
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
         jest.useFakeTimers();
         jest.setSystemTime(CLOCK_START_MS);
     });
@@ -225,7 +223,7 @@ describe('SessionStreamUnit 流式 step 记录（T-SP15）', () => {
     afterEach(() => {
         jest.useRealTimers();
         CoreServices.get('agentActivity').setActive(false);
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
     });
 
     it('assistant STEP_COMMITTED 冻结旧记录（文本保留）并开新 streamId，不发 reset-stream', () => {
@@ -290,7 +288,7 @@ describe('tool-use 订阅与 tools-only stream-batch（T-SP16）', () => {
     beforeEach(() => {
         CoreServices.get('agentActivity').setActive(false);
         jest.clearAllMocks();
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
         jest.useFakeTimers();
         jest.setSystemTime(CLOCK_START_MS);
         h = createHarness();
@@ -300,7 +298,7 @@ describe('tool-use 订阅与 tools-only stream-batch（T-SP16）', () => {
         h.manager.dispose();
         jest.useRealTimers();
         CoreServices.get('agentActivity').setActive(false);
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
     });
 
     it('生效即推 tools-only batch（带当前 streamId）；按 toolUseId 去重', () => {
@@ -352,7 +350,7 @@ describe('DB 接管映射（T-SP17）', () => {
     beforeEach(() => {
         CoreServices.get('agentActivity').setActive(false);
         jest.clearAllMocks();
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
         jest.useFakeTimers();
         jest.setSystemTime(CLOCK_START_MS);
         h = createHarness();
@@ -362,7 +360,7 @@ describe('DB 接管映射（T-SP17）', () => {
         h.manager.dispose();
         jest.useRealTimers();
         CoreServices.get('agentActivity').setActive(false);
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
     });
 
     it('reload 后新增 assistant 一一配对：messageId + streamRowIds，行身份仍是 streamId', async () => {
@@ -715,7 +713,7 @@ describe('streamRowIds 生命周期（P1-3 / P2-18f）', () => {
     beforeEach(() => {
         CoreServices.get('agentActivity').setActive(false);
         jest.clearAllMocks();
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
         jest.useFakeTimers();
         jest.setSystemTime(CLOCK_START_MS);
         h = createHarness({settledGraceMs: 1000});
@@ -725,7 +723,7 @@ describe('streamRowIds 生命周期（P1-3 / P2-18f）', () => {
         h.manager.dispose();
         jest.useRealTimers();
         CoreServices.get('agentActivity').setActive(false);
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
     });
 
     /** 跑一轮、接管 assistant、收尾并等宽限到期——单元出表、映射交接到 idle。 */

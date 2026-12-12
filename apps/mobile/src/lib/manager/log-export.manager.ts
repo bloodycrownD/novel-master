@@ -1,5 +1,7 @@
 /**
- * 诊断日志导出（logger-normalization T3 / spec 4.5，service-rules §5.5 改类）。
+ * 诊断日志导出（logger-normalization T3 / spec 4.5，service-rules §5.5 改类；
+ * 同层依赖整改【服务依赖零件跨目录】随搬 lib/manager：类名 LogExportManager，
+ * 逻辑一行不动）。
  *
  * 把 `<filesDir>/logs/*.log` 合并成单个 `.txt` 交给系统「另存为」：
  * 每个文件前加 `===== <文件名> (<字节>) =====` 分隔头；总量超过 8MB 时
@@ -7,12 +9,12 @@
  */
 import {Encoding, Number} from '@novel-master/core/common';
 import {Services} from '@/lib/service/registry';
-import type {LogExport as LogExportPort} from '../port/storage.port';
+import type {LogExport as LogExportPort} from '@/lib/service/storage/port/storage.port';
 
 /** 导出内容总字节上限；超出时从最旧的文件开始丢。 */
 const MAX_EXPORT_BYTES = 8 * 1024 * 1024;
 
-export class LogExport implements LogExportPort {
+export class LogExportManager implements LogExportPort {
     // 依赖构造参数改取值属性：文件/文档两仓储每代经登记表现取，不存字段。
     private get fileIoRepo() { return Services.get('fileIoRepo'); }
     private get documentIoRepo() { return Services.get('documentIoRepo'); }

@@ -36,10 +36,8 @@ import type { AgentStreamRegistryPort } from "./agent-stream-registry.port.js";
 import type { LlmStreamEvent } from "@/internal/domain/model/llm/llm-protocol-types.js";
 import type { ModelRequestOptions } from "@/internal/domain/manager/provider/model-request.manager.js";
 import type { LlmChatResult } from "@/internal/domain/model/llm/llm-protocol-types.js";
-import type { McpConnectionManager } from "@/internal/domain/repo/mcp/port/mcp-connection.port.js";
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { McpConnectionManager } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
-import type { PersistentState } from "@/internal/domain/repo/persistent-state/port/persistent-state.port.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 import type { SessionRunAcceptInput, SessionRunHydration } from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
@@ -191,8 +189,6 @@ type AgentTurnModelRequests = {
  * 条目经 agentTurnExtras 传入，应用不再持有。
  */
 export interface AgentTurnDeps {
-    /** 已打开的数据库连接条目（实现类经取值属性现取仓储与当代连接）。 */
-    readonly conn: TdbcConnection;
     /**
      * 平台密钥库端口（search 配置内部自建读 API key 用）：经 agentTurnExtras
      * 条目传入实现类（对象装配拍板②），不再以契约字段形态存放。
@@ -206,8 +202,6 @@ export interface AgentTurnDeps {
      * 可选照 preferences 先例——不强制旧测试 mock 补字段。
      */
     readonly searchConfig?: AgentTurnSearchConfig;
-    /** 持久状态（resolve 链读当前 agent/model 指针；core 工厂内部建 agent 注册表管理器时注入——删除当前 Agent 清空指针）。 */
-    readonly state: PersistentState;
     /**
      * 会话服务（run 时段读口：SessionService 端口面 ∪ agent 链建子会话的
      * `createSubSession`）。

@@ -29,9 +29,9 @@ export class StartupCleanupManager {
         return Services.get('sessionRepo');
     }
 
-    /** UI 偏好仓储（登记行 uiPref）：项目图标 emoji 键扫尾。 */
+    /** UI 偏好仓储（登记行 uiPrefRepo）：项目图标 emoji 键扫尾。 */
     private get appUi(): UiPrefStore {
-        return Services.get('uiPref');
+        return Services.get('uiPrefRepo');
     }
 
     /** 文件机制（登记行 fileIoRepo）：项目图标目录清空。 */

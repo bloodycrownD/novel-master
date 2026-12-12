@@ -27,8 +27,8 @@ export type { CompactionTrigger, RunCompactionParams, RunCompactionResult, Manua
 
 /** 压缩执行服务实现（§5.1 改类）：两参 runCompaction 直调本体，手动压缩转调 manual manager。 */
 export class DefaultCompactionRunServiceImpl implements CompactionRunService {
-    // nm-style: keep-local — manual 由子类 ManualCompactionRunServiceImpl 装配（compactionRun 行）；本类即内部行 compactionRunDefault（原模块级单例 DefaultCompactionRunService 的「无 manual 版」），manual 恒 null，手动压缩成员经 assert 拦截误用——行为与原单例一致。
-    protected get manual(): ManualCompactionManager | null { return null; }
+    // nm-style: keep-local — manual 由子类 ManualCompactionRunServiceImpl 装配（compactionRun 行）；本类即内部行 compactionRunDefault（原模块级单例 DefaultCompactionRunService 的「无 manual 版」），manual 恒 null，手动压缩成员经 assert 拦截误用——行为与原单例一致。取值属性只许取件守卫：本钩子非取件形态，收成受保护方法（模板方法模式不受守卫约束）。
+    protected manualManager(): ManualCompactionManager | null { return null; }
 
     /** 执行一次压缩：hide-message → 失效 prompt token cache →（仅 manual）清两域；语义与原 Compaction.run 同（deps 经 CompactionOps 类内取值属性行间取）。 */
     // nm-style: keep-public — 端口成员经 compactionRunDefault 行消费（core 测试 run-compaction.test 直调改道本行），按名计数看不到经行的成员调用，非死码。
@@ -38,19 +38,21 @@ export class DefaultCompactionRunServiceImpl implements CompactionRunService {
 
     /** 手动压缩编排（R21 签名定死）：转调 manual manager。 */
     runManualCompaction(params: ManualCompactionParams): Promise<Outcome<{ok: boolean}>> {
-        assert(this.manual != null, "手动压缩编排未经 CompactionFactory.createRunService 装配（模块级单例只承载 runCompaction 兼容面）");
-        return this.manual.runManualCompaction(params);
+        const manual = this.manualManager();
+        assert(manual != null, "手动压缩编排未经 CompactionFactory.createRunService 装配（模块级单例只承载 runCompaction 兼容面）");
+        return manual.runManualCompaction(params);
     }
 
     /** 取消在途手动压缩（§二取消定案 kind `compaction`）。 */
     cancelManualCompaction(sessionId: string): void {
-        assert(this.manual != null, "手动压缩编排未经 CompactionFactory.createRunService 装配（模块级单例只承载 runCompaction 兼容面）");
-        this.manual.cancelManualCompaction(sessionId);
+        const manual = this.manualManager();
+        assert(manual != null, "手动压缩编排未经 CompactionFactory.createRunService 装配（模块级单例只承载 runCompaction 兼容面）");
+        manual.cancelManualCompaction(sessionId);
     }
 }
 
 /** 带手动压缩编排的压缩执行服务（登记表 `compactionRun` 行体；manual 住内部行 manualCompactionManager——依赖在类内经取值属性行间取，对象装配拍板②）。 */
 export class ManualCompactionRunServiceImpl extends DefaultCompactionRunServiceImpl {
     // nm-style: keep-local — registry 是编排与取消成员共享的登记表（cancelManualCompaction 中断的必须是 runManualCompaction 登记的那一份），manual 必须保持同一实例；内部行 manualCompactionManager 非常驻，install 换代重建时整套重排，与原字段直造一致。
-    protected override get manual(): ManualCompactionManager { return CoreInternal.get("manualCompactionManager"); }
+    protected override manualManager(): ManualCompactionManager { return CoreInternal.get("manualCompactionManager"); }
 }

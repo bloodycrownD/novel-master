@@ -3,13 +3,13 @@
  */
 import assert from "node:assert/strict";
 import {  afterEach, describe, it  } from "node:test";
-import {  ChatAnnotateDraftStore  } from "../../src/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
+import {  ChatAnnotateDraftStoreImpl  } from "../../src/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
 import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import type { MessageAttachment } from "../../src/api/model/chat/message-attachment.schema.js";
 
 /** di 测试改道（对象装配方案「测试」节）：原模块级单例改常驻内部行，测试登记一代后经取行口拿同一实例。 */
-registerInternalRow("chatAnnotateDraftStore", new ChatAnnotateDraftStore());
-const draftStore = (): ChatAnnotateDraftStore => getInternalRow("chatAnnotateDraftStore");
+registerInternalRow("chatAnnotateDraftStore", new ChatAnnotateDraftStoreImpl());
+const draftStore = (): ChatAnnotateDraftStoreImpl => getInternalRow("chatAnnotateDraftStore");
 
 afterEach(() => {
     draftStore().resetForTests();

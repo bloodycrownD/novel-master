@@ -10,8 +10,8 @@
  */
 import {AppError, AppErrorOps} from '@novel-master/core/common';
 import {Encoding} from '@novel-master/core/common';
+import {CoreServices} from '@novel-master/core/registry';
 import type {VfsIoService} from '@novel-master/core/service/vfs';
-import {createVfsIoRepository} from '@/lib/repository/vfs-io/impl/vfs-io.repository';
 import {FormatError} from '@/lib/errors/format-error';
 import {coreT} from '@/lib/utils/i18n/core';
 
@@ -27,6 +27,17 @@ const mockIoImport = jest.fn();
 const mockIoExport = jest.fn();
 const mockIoExportZipArchive = jest.fn();
 
+// 树内实现已切登记表取件：Services.get 接 fake-services 槽（documentIoRepo / fileIoRepo
+// 两个槽装真实例——它们各自直接吃下方 jest.mock 的 RN 模块，行为与旧模块级依赖一致）。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+import {fakeServices} from '../test-utils/fake-services';
+import {DocumentIo} from '@/lib/repository/document-io/impl/document-io.repository';
+import {RnFileIo} from '@/lib/repository/file-io/impl/rn-file-io.repository';
+import {VfsIoRepository} from '@/lib/repository/vfs-io/impl/vfs-io.repository';
+import {VfsRepositoryApi} from '@/lib/service/vfs/impl/vfs-repository.service';
+
 /** 核心命名链替身（返回形状同 vfs-zip-io.manager.exportZipArchive）：非项目根走末段，根/空白走 fallback。 */
 function stubExportZipArchiveDefault(): void {
     mockIoExportZipArchive.mockImplementation(async (p: {path: string; fallbackName?: string}) => {
@@ -36,10 +47,15 @@ function stubExportZipArchiveDefault(): void {
     });
 }
 
-/** core io 替身（模块级：工厂闭包在它之上建一次被测仓储，jest.fn 在 beforeEach 重置）。 */
+/** core io 替身（模块级：登记表口径在它之上建一次被测仓储，jest.fn 在 beforeEach 重置）。 */
 const io = {import: mockIoImport, export: mockIoExport, exportZipArchive: mockIoExportZipArchive} as never as VfsIoService;
-/** 被测仓储：工厂直调（字面量假 deps，spec §10.2），不再经模块静态对象。 */
-const repo = createVfsIoRepository({vfsIo: () => io});
+/** 被测仓储：假 vfsIo（「按需现造」函数形态，同核心行缓存值）登记为核心条目后 new。
+ *  vfsApi 槽装真实例：FormatError.format 的 VFS 分支经它现取核心 vfsParts 行（无状态纯格式化），文案断言照钉真实格式化结果。 */
+fakeServices('documentIoRepo', new DocumentIo());
+fakeServices('fileIoRepo', new RnFileIo());
+fakeServices('vfsApi', new VfsRepositoryApi());
+CoreServices.install({vfsIo: () => io});
+const repo = new VfsIoRepository();
 
 jest.mock('@react-native-documents/picker', () => ({
     pick: (...args: unknown[]) => mockPick(...args),

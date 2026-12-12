@@ -42,6 +42,7 @@ import {
 } from '@/lib/logic/chat/chat-session-view-cache';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
 import * as finishedNotification from '@/lib/manager/agent-finished-notification.manager';
+import {Services} from '@/lib/service/registry';
 import type {ChatMessageData} from '@novel-master/core/model/chat';
 import type {SessionRunState, SessionRunStatus} from '@novel-master/core/model/session-run-state';
 import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
@@ -189,10 +190,19 @@ function createHarness(options?: {
     const runAgentTurn = jest.fn(
         async (_runtime: unknown, _scope: unknown, _content: string) => undefined,
     );
+    // 对象装配拍板②：manager 七依赖改类内取值属性经登记表现取——套件走真登记表，
+    // 逐名 Services.register 盖同名（构造 params 只剩 settledGraceMs / runStateService /
+    // yieldQuantum）。
+    Services.register('eventBus', eventBus);
+    Services.register('runRepo', runRepo);
+    Services.register('sessions', sessions);
+    Services.register('projects', projects);
+    Services.register('messages', messages);
+    Services.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
+    // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run(scope, content,
+    // options) 触达——断言面保持打在 runAgentTurn 上。
+    Services.register('agentRunManager', {run: runAgentTurn} as never);
     const manager = new SessionStreamUnitManager({
-                eventBus, runRepo, sessions, projects, messages,
-        notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
-        runAgentTurn: runAgentTurn as never,
         settledGraceMs: options?.settledGraceMs,
         runStateService: options?.runStateService,
         // Step 2 水合分片的让步点注入同步 mock（fake timers 下无需真实定时器）
@@ -298,7 +308,7 @@ function createControlRecordingHandle(handleId: string): {
 beforeEach(() => {
     CoreServices.get('agentActivity').setActive(false);
     jest.clearAllMocks();
-    AgentFinishedNotification.resetKeepAliveStateForTests();
+    new AgentFinishedNotification().resetKeepAliveStateForTests();
     SessionViewCache.clearAll();
     jest.useFakeTimers();
     jest.setSystemTime(CLOCK_START_MS);
@@ -307,7 +317,7 @@ beforeEach(() => {
 afterEach(() => {
     jest.useRealTimers();
     CoreServices.get('agentActivity').setActive(false);
-    AgentFinishedNotification.resetKeepAliveStateForTests();
+    new AgentFinishedNotification().resetKeepAliveStateForTests();
     SessionViewCache.clearAll();
 });
 
@@ -964,8 +974,10 @@ describe('F-B3 复用子会话：宽限期内二次 RUN_STARTED 替换吸收（H
 
         // ③ 二轮 FINISHED 能被 finishRun 收口（runId 没回填就会永远 running），
         // 且消耗型单元照旧不写持久层、不发完成通知。
+        //（对象装配拍板②后通知经登记行 notifications 触达：spy 打在 harness 登记的
+        // 同一替身实例上，断言面不变。）
         const notifySpy = jest
-            .spyOn(AgentFinishedNotification, 'notifyRunFinished')
+            .spyOn(Services.get('notifications'), 'notifyRunFinished')
             .mockResolvedValue(undefined);
         try {
             publishFinished(h.eventBus, 'kid', 'r2');

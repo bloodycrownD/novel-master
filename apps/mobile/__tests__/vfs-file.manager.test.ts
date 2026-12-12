@@ -1,37 +1,38 @@
 /**
  * tests/G-5：vfs-list.manager / vfs-entry.manager / vfs.repository 真实单测（自
- * vfs-file.manager 拆分）。纯 VFS 的 move/rename/create 断言走 core 服务与
- * vfsRepo 仓储工厂，删除编排断言走 vfsEntries 工厂的 deleteEntry；会话域的
- * userVfsTurn 编排在 user-vfs-turn.manager.test.ts。三个 manager 均经工厂直调
- * （字面量假 deps，spec §10.2），不再经模块静态对象。
+ * vfs-file.manager 拆分）。纯 VFS 的 move/rename/create 断言走 core workplaceOps
+ * 行与 vfsRepo 仓储行，删除编排断言走 vfsEntries 行的 deleteEntry；会话域的
+ * userVfsTurn 编排在 user-vfs-turn.manager.test.ts。三个 manager 均经「登记假件
+ * 后取行」装配（spec §测试；原工厂直调随「不许工厂函数造对象」退役）。
  */
 import {AppError} from '@novel-master/core/common';
 import {type WorkplaceDirEntry} from '@novel-master/core/model/workplace';
-import {WorkplaceOpsService, type WorkplaceService} from '@novel-master/core/service/workplace';
-import {createVfsRepository} from '@/lib/repository/vfs/impl/vfs.repository';
-import {VfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
-import {createUserVfsTurnRepository} from '@/lib/repository/vfs/impl/user-vfs-turn.repository';
-import {VfsEntryManager} from '@/lib/service/vfs/impl/vfs-entry.service';
-import {UserVfsTurnManager} from '@/lib/service/vfs/impl/user-vfs-turn.service';
-import type {ProjectComposerStatusService} from '@/lib/service/projects/port/project-composer-status.port';
-import {annotateDraftService} from '@novel-master/core/service/chat';
+import {type WorkplaceService} from '@novel-master/core/service/workplace';
+import {CoreServices} from '@novel-master/core/registry';
+import {Services} from '@/lib/service/registry';
 import {asVfs, FakeVfs, makeUserVfsTurnPort, makeWorkplace, seededVfs} from './helpers/vfs-file-manager-fakes';
 
-/** 组装被测 entry manager：字面量假 deps（FakeVfs 工厂 + workplace 工厂假件 + 真 vfsRepo 收口 + userVfsTurn 端口记录器，spec §10.2）。 */
+/** 组装被测 entry manager：假件逐名登记（核心行 vfs / workplaceAt / userVfsTurn + 手机端条目 workplace 与假件行），实例经 vfsEntries 行取（spec §测试）。 */
 function makeEntryManager(vfs: FakeVfs, workplace: (rootPath: string) => WorkplaceService, rulesCleanup?: {fail?: boolean; rootPath?: string}) {
     const {userVfsTurn, portCalls} = makeUserVfsTurnPort(rulesCleanup ? {rulesCleanupFails: rulesCleanup.fail, onRulesCleanup: path => void (workplace(rulesCleanup.rootPath ?? '/') as unknown as {deleteRules: (p: string) => unknown}).deleteRules(path)} : undefined);
-    const manager = new VfsEntryManager({
-        workplace,
-        vfsRepo: createVfsRepository({vfs: () => asVfs(vfs), conn: {} as never, workplace}),
-        userVfsTurnManager: new UserVfsTurnManager({userVfsTurnRepo: createUserVfsTurnRepository({userVfsTurn, vfs: () => asVfs(vfs)}), projectComposerStatus: {forSession: async () => []} as unknown as ProjectComposerStatusService, annotateDraftRepo: annotateDraftService}),
-        userVfsTurnRepo: createUserVfsTurnRepository({userVfsTurn, vfs: () => asVfs(vfs)}),
-    });
+    // 真仓储/manager 行的类内取值属性在调用时现取：假核心行喂给 vfsRepo / userVfsTurnRepo，
+    // 假手机端行喂给 vfsEntries / userVfsTurnManager；annotateDraftRepo 最小 union 透传
+    // （状态条投影只做 chip 合并，本套件不断言批注草稿）。
+    CoreServices.register('vfs', (() => asVfs(vfs)) as never);
+    CoreServices.register('workplaceAt', workplace as never);
+    CoreServices.register('userVfsTurn', userVfsTurn as never);
+    Services.register('workplace', workplace as never);
+    Services.register('projectComposerStatusManager', {forSession: async () => []} as never);
+    Services.register('annotateDraftRepo', {union: (attachments: readonly unknown[]) => attachments} as never);
+    const manager = Services.get('vfsEntries');
     return {manager, portCalls};
 }
 
-/** 组装被测 list manager：字面量假 deps（vfs / workplace 工厂假件，spec §10.2）。 */
+/** 组装被测 list manager：vfs / workplace 条目假件登记后取 vfsList 行（workplaceOps 走核心真行）。 */
 function makeListManager(vfs: unknown, workplace: (rootPath: string) => WorkplaceService) {
-    return new VfsListManager({vfs: () => vfs as never, workplace, workplaceOps: WorkplaceOpsService});
+    Services.register('vfs', (() => vfs) as never);
+    Services.register('workplace', workplace as never);
+    return Services.get('vfsList');
 }
 
 describe('vfs 改名/移动冲突（core WorkplaceOpsService.migrateRulesForRename 直呼）', () => {
@@ -39,7 +40,7 @@ describe('vfs 改名/移动冲突（core WorkplaceOpsService.migrateRulesForRena
     // 不再是旧 VfsError short code。
     it('文件改名目标已存在 → VFS_ALREADY_EXISTS 且双端内容不变', async () => {
         const vfs = seededVfs();
-        const denied = await WorkplaceOpsService.migrateRulesForRename({vfs: asVfs(vfs), oldPath: '/a.md', newPath: '/b.md'});
+        const denied = await CoreServices.get('workplaceOps').migrateRulesForRename({vfs: asVfs(vfs), oldPath: '/a.md', newPath: '/b.md'});
         expect(denied.ok).toBe(false);
         if (!denied.ok) {
             expect(denied.error).toMatchObject({name: 'VFS_ALREADY_EXISTS'});
@@ -50,7 +51,7 @@ describe('vfs 改名/移动冲突（core WorkplaceOpsService.migrateRulesForRena
 
     it('目录改名目标已存在（非空）→ VFS_ALREADY_EXISTS 且子树未动', async () => {
         const vfs = seededVfs();
-        const deniedDir = await WorkplaceOpsService.migrateRulesForRename({vfs: asVfs(vfs), oldPath: '/old', newPath: '/target'});
+        const deniedDir = await CoreServices.get('workplaceOps').migrateRulesForRename({vfs: asVfs(vfs), oldPath: '/old', newPath: '/target'});
         expect(deniedDir.ok).toBe(false);
         if (!deniedDir.ok) {
             expect(deniedDir.error).toMatchObject({name: 'VFS_ALREADY_EXISTS'});
@@ -62,7 +63,7 @@ describe('vfs 改名/移动冲突（core WorkplaceOpsService.migrateRulesForRena
 
     it('rename 源不存在 → VFS_NOT_FOUND', async () => {
         const vfs = seededVfs();
-        const missing = await WorkplaceOpsService.migrateRulesForRename({vfs: asVfs(vfs), oldPath: '/missing.md', newPath: '/c.md'});
+        const missing = await CoreServices.get('workplaceOps').migrateRulesForRename({vfs: asVfs(vfs), oldPath: '/missing.md', newPath: '/c.md'});
         expect(missing.ok).toBe(false);
         if (!missing.ok) {
             expect(missing.error).toMatchObject({name: 'VFS_NOT_FOUND'});
@@ -73,14 +74,14 @@ describe('vfs 改名/移动冲突（core WorkplaceOpsService.migrateRulesForRena
 describe('vfs 改名成功路径与路径边界', () => {
     it('文件改名：旧路径 NOT_FOUND、新路径内容保留', async () => {
         const vfs = seededVfs();
-        expect((await WorkplaceOpsService.migrateRulesForRename({vfs: asVfs(vfs), oldPath: '/a.md', newPath: '/renamed.md'})).ok).toBe(true);
+        expect((await CoreServices.get('workplaceOps').migrateRulesForRename({vfs: asVfs(vfs), oldPath: '/a.md', newPath: '/renamed.md'})).ok).toBe(true);
         expect(vfs.files.has('/a.md')).toBe(false);
         expect(vfs.files.get('/renamed.md')).toBe('content-a');
     });
 
     it('目录改名：子树路径整体 remap', async () => {
         const vfs = seededVfs();
-        expect((await WorkplaceOpsService.migrateRulesForRename({vfs: asVfs(vfs), oldPath: '/old', newPath: '/fresh'})).ok).toBe(true);
+        expect((await CoreServices.get('workplaceOps').migrateRulesForRename({vfs: asVfs(vfs), oldPath: '/old', newPath: '/fresh'})).ok).toBe(true);
         expect(vfs.files.has('/old/sub/note.md')).toBe(false);
         expect(vfs.files.get('/fresh/sub/note.md')).toBe('note');
         expect(vfs.dirs.has('/fresh/sub')).toBe(true);
@@ -88,13 +89,15 @@ describe('vfs 改名成功路径与路径边界', () => {
 
     it('目标路径带尾斜杠可归一化成功', async () => {
         const vfs = seededVfs();
-        expect((await WorkplaceOpsService.migrateRulesForRename({vfs: asVfs(vfs), oldPath: '/a.md', newPath: '/moved.md/'})).ok).toBe(true);
+        expect((await CoreServices.get('workplaceOps').migrateRulesForRename({vfs: asVfs(vfs), oldPath: '/a.md', newPath: '/moved.md/'})).ok).toBe(true);
         expect(vfs.files.get('/moved.md')).toBe('content-a');
     });
 
     it('createDirectory 去掉尾斜杠后再 mkdir', async () => {
         const vfs = new FakeVfs();
-        await createVfsRepository({vfs: () => asVfs(vfs), conn: {} as never, workplace: makeWorkplace().workplace}).createDirectory('dir/');
+        // 真 vfsRepo 行 + 假核心 vfs 行（vfsParts / workplaceOps 走核心真行）。
+        CoreServices.register('vfs', (() => asVfs(vfs)) as never);
+        await Services.get('vfsRepo').createDirectory('dir/');
         expect(vfs.mkdirCalls).toEqual(['dir']);
     });
 });

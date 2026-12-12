@@ -50,9 +50,11 @@ describe("providers.delete 级联清理 currentModelId（CR-F04）", () => {
 
         // state.setCurrentProviderId 已删；currentProviderId 指针在持久层就是
         // `nm-workspace-state` 的裸 kkv.set（无 prompt token 失效副作用），直写严格等价。
-        // kkv 字段随裁决②撤出 runtime 契约：装一代条目后经登记表取行（di 方案步骤 4
-        // 替换表 createKkvService → freshCore(conn).get('kkv')；桌面无 freshCore 助手就地 install）。
-        CoreServices.install({conn: rt.conn});
+        // kkv 字段随裁决②撤出 runtime 契约：经登记表取行（di 方案步骤 4 替换表
+        // createKkvService → freshCore(conn).get('kkv')）。运行时装配那一代的条目里
+        // conn 已在（create-desktop-runtime 的 install 实参含 conn），无需再装一代；
+        // 就地 install 只灌 conn 会清掉 skspDb 等条目，providers.delete 的
+        // secretStore 链路取 skspDb 即抛「LazyRegistry 未登记」。
         await CoreServices.get("kkv").set("nm-workspace-state", "currentProviderId", created.value.id);
         await rt.state.setCurrentModelId(saved.id);
         const currentModel = await rt.state.getCurrentModelId();

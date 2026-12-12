@@ -20,7 +20,6 @@ import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/work
 import {  SqliteSmartSortRuleRepository  } from "../../src/internal/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
 import {  SmartSortRuleCompiler  } from "../../src/internal/domain/component/smart-sort-rule/compile-smart-sort-rule.js";
 import {  WorkplaceManager  } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
-import {  WorkplaceViewCache  } from "../../src/internal/domain/manager/workplace/workplace-view-cache.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  CoreServices  } from "@novel-master/core/registry";
@@ -108,7 +107,7 @@ novelMasterTestFixture();
 
 describe("L1 缓存签名三元组：smart_sort_rule 指纹（core/B-3）", () => {
     it("T-B3a：smart 排序目录改智能规则——签名 miss 重算且排序刷新", async () => {
-        WorkplaceViewCache.clearAll();
+        getInternalRow("workplaceViewCache").clearAll();
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
@@ -150,7 +149,7 @@ describe("L1 缓存签名三元组：smart_sort_rule 指纹（core/B-3）", () =
     });
 
     it("T-B3b：未动智能规则时缓存照旧命中（含非 smart 库）", async () => {
-        WorkplaceViewCache.clearAll();
+        getInternalRow("workplaceViewCache").clearAll();
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);

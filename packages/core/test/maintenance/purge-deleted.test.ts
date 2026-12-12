@@ -75,7 +75,19 @@ function failTxAtWith(conn: TdbcConnection, failAt: number, error: unknown): Tdb
 
 /** 清空上一用例遗留的待清理项：队列钉序与注入事务号都按「队列只有本用例的项」设计。 */
 async function drainQueue(): Promise<void> {
-    await PurgeDeletedTask.run({ conn: db.conn, batchBudget: 100 });
+    await runPurge();
+}
+
+/**
+ * di 测试改道（对象装配「测试」节）：任务类由 bootstrap 装配点现造（不登记行）、
+ * 连接在任务内经取值属性走登记表条目（红线「管理器不碰连接」）——freshCore 把
+ * conn 装进当代条目后 new 出实例再 run。原 run({conn, batchBudget}) 的 conn /
+ * batchBudget 形参随注入面退役（预算收进任务类内），onProgress 仍是 run 的
+ * 上下文形参；注失败事务用 wrapped conn 装代即可命中任务内的仓储取件。
+ */
+async function runPurge(conn: TdbcConnection = db.conn, context: { onProgress?: (p: { batch: number; purged: number }) => void } = {}): Promise<{ done: boolean }> {
+    freshCore(conn);
+    return new PurgeDeletedTask().run(context);
 }
 
 /** 断言该会话已被彻底清掉（行 / 消息 / 锚点 / VFS 前缀 / revision 前缀）。 */
@@ -100,7 +112,7 @@ describe("purge-deleted 任务", () => {
             const workplaceRoot = `/projects/${a.projectId}/sessions/${a.sessionId}/workplace`;
             await new SqliteWorkplaceRepository(db.conn).upsertDirRule({ dirPath: `${workplaceRoot}/bp`, ruleEnabled: true, sortField: "name", sortOrder: "asc", headCount: 0, tailCount: 0, fillPolicy: "header" });
             await db.conn.execute("UPDATE chat_session SET deleted_at_ms = ? WHERE id = ?", [Date.now(), a.sessionId]);
-            const result = await PurgeDeletedTask.run({ conn: db.conn, batchBudget: 100 });
+            const result = await runPurge();
             assert.deepEqual(result, { done: true });
             await assertSessionGone(a.projectId, a.sessionId);
             assert.equal(
@@ -124,7 +136,7 @@ describe("purge-deleted 任务", () => {
         const injected = new AppError("CHAT_INVALID_ARGUMENT", { detail: "injected purge failure" });
         // 失败通道是日志 + 保留标记（任务契约无 Result 面）：首项事务注入失败，
         // 队列顺序按 created_at_ms 钉死打在 a 上。
-        const result = await PurgeDeletedTask.run({ conn: failTxAtWith(db.conn, 1, injected), batchBudget: 100 });
+        const result = await runPurge(failTxAtWith(db.conn, 1, injected));
         assert.deepEqual(result, { done: true }, "失败项不中断整批");
 
         await assertSessionGone(b.projectId, b.sessionId);
@@ -144,11 +156,11 @@ describe("purge-deleted 任务", () => {
 
         // 第 1 个会话事务（a）通过并提交，第 2 个（b）一进门就失败。
         const injected = new AppError("INFRA_UNEXPECTED_ERROR", { detail: "injected" });
-        await PurgeDeletedTask.run({ conn: failTxAtWith(db.conn, 2, injected), batchBudget: 100 });
+        await runPurge(failTxAtWith(db.conn, 2, injected));
         await assertSessionGone(a.projectId, a.sessionId);
         assert.equal(await countRows("SELECT COUNT(*) AS n FROM chat_session WHERE id = ?", [b.sessionId]), 1, "剩余项保留标记");
 
-        await PurgeDeletedTask.run({ conn: db.conn, batchBudget: 100 });
+        await runPurge();
         await assertSessionGone(b.projectId, b.sessionId);
         assert.equal(await new SqliteSessionRepository(db.conn).listDeleted().then((rows) => rows.filter((row) => row.projectId === a.projectId || row.projectId === b.projectId).length), 0, "已清项不在队列，重复清为空操作");
     });
@@ -162,7 +174,7 @@ describe("purge-deleted 任务", () => {
         await db.conn.execute("UPDATE chat_session SET deleted_at_ms = ?, created_at_ms = ? WHERE id = ?", [now, 1001, b.sessionId]);
 
         const progress: Array<{ batch: number; purged: number }> = [];
-        await PurgeDeletedTask.run({ conn: db.conn, batchBudget: 100, onProgress: (p) => progress.push({ ...p }) });
+        await runPurge(db.conn, { onProgress: (p) => progress.push({ ...p }) });
         assert.equal(progress.length, 2, "每个清理项一批");
         assert.deepEqual(progress.map((p) => p.purged), [1, 2], "purged 累计计数按序上报");
     });

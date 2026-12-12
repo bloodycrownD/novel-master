@@ -22,7 +22,6 @@ import { BuiltinToolProbe } from "@/internal/domain/component/agent/builtin-tool
 import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
 import type { SessionPromptInputBundle } from "@/internal/domain/manager/chat/session-prompt-input.manager.js";
-import type { SkillService } from "@/api/service/skills/port/skill.port.js";
 import { SKILL_TOOL_NAME } from "@/internal/domain/model/tool/tool.js";
 import type { PromptRenderContext, PromptSkillIndexEntry } from "@/api/model/prompt/prompt-render-context.js";
 import type { PromptPreviewTurn } from "@/api/model/prompt/prompt-preview.js";
@@ -98,8 +97,8 @@ export class PromptPreviewManager {
     /** 会话提示词输入组装管理器（R7；内部行 sessionPromptInputManager，无状态）。 */
     private get sessionPromptInput() { return CoreInternal.get("sessionPromptInputManager"); }
 
-    /** 技能读口（effectiveSkills 生效清单预算用；skills 行，SkillService 结构满足本读口）。 */
-    private get skills(): SkillService { return CoreInternal.get("skills"); }
+    /** 技能读口（effectiveSkills 生效清单预算用；skills 行，返回类型经 CoreSet 行类型推断——api/service 的端口类型不经 manager 域直接 import，方向守卫 R4）。 */
+    private get skills() { return CoreInternal.get("skills"); }
 
     /** 偏好端口窄切片：读「思考内容进入上下文」开关。 */
     private get preferences() { return CoreInternal.get("preferences"); }

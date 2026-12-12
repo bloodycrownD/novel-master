@@ -18,15 +18,14 @@
 import type { SessionRunState, SessionRunStateSettleInput, SessionRunStatus } from "@/api/model/session-run-state/session-run-state.js";
 import type { SessionRunStateService } from "../port/session-run-state.port.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
-import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 
 export class SessionRunStateServiceImpl implements SessionRunStateService {
-    /** 事务外取仓储统一经内部行 repos（仓储按当代连接现造缓存；仓储无状态，行为不变）。 */
-    private get repos() { return CoreInternal.get("repos"); }
+    /** 持久访问收进管理器内部行 `sessionRunStateManager`（服务层不碰存储守卫：api/service 零仓储触碰），本类按端口面逐方法转调。 */
+    private get manager() { return CoreInternal.get("sessionRunStateManager"); }
 
     /** UPSERT 覆盖写该会话的行（不存在则插入）。 */
     async upsert(state: SessionRunState): Promise<void> {
-        await this.repos.get(SqliteSessionRunStateRepository).upsert(state);
+        await this.manager.upsert(state);
     }
 
     /**
@@ -36,11 +35,11 @@ export class SessionRunStateServiceImpl implements SessionRunStateService {
      */
     // nm-style: keep-public — 端口成员（R14 收尾契约）：生产 settle 路径走 run-unit 管理器的窄口 upsert 组行覆盖写（组行契约与本法同一份，见 session-run-unit.manager settleRunState），core 测试 svc.settle 锁持久层契约；检测器按名计数把 mobile unit.settle 误记为本法 prod 引用，不可删。
     async settle(input: SessionRunStateSettleInput): Promise<void> {
-        await this.repos.get(SqliteSessionRunStateRepository).upsert({...input, status: "settled", partialText: null, partialThinking: null, pendingChildrenJson: null});
+        await this.manager.settle(input);
     }
 
     /** 按状态扫描（全表小扫描，结果按 session_id 排序）。 */
     async listByStatuses(statuses: readonly SessionRunStatus[]): Promise<SessionRunState[]> {
-        return this.repos.get(SqliteSessionRunStateRepository).listByStatuses(statuses);
+        return this.manager.listByStatuses(statuses);
     }
 }

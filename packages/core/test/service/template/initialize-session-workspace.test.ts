@@ -18,12 +18,11 @@ import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
-import {  freshCore  } from "../../helpers/fresh-core.js";
+import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
 import {  SqliteMessageCheckpointRepository  } from "../../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import type { VfsListEntry } from "../../../src/internal/domain/model/vfs/vfs-service.js";
 import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsRevisionRepository  } from "../../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import {  SessionWorkspaceInit  } from "../../../src/internal/domain/manager/template/initialize-session-workspace.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -117,11 +116,14 @@ describe("session create / workspace initialize (core 层)", () => {
         const checkpoints = new SqliteMessageCheckpointRepository(ctx.conn);
         assert.equal(await checkpoints.hasCheckpoint(session.id, assistant.id), true);
 
-        // 分支1：create 语义（clearCheckpoints=false）不清 checkpoint
-        await ctx.conn.transaction(async (tx) => {
-            await SessionWorkspaceInit.initialize(tx, project.id, session.id, {
+        // 分支1：create 语义（clearCheckpoints=false）不清 checkpoint。
+        // initialize 吃 TxRepositories——事务入口走 repos 行的 execute（生产 session.create
+        // 同款），驱动 conn.transaction 的回调 tx 没有 tx.get 取件口。
+        await getInternalRow("repos").execute(async (tx) => {
+            await getInternalRow("sessionWorkspaceInit").initialize(tx, project.id, session.id, {
                 clearCheckpoints: false,
             });
+            return { kind: "completed", value: undefined };
         });
         assert.equal(
             await checkpoints.hasCheckpoint(session.id, assistant.id),
@@ -130,10 +132,11 @@ describe("session create / workspace initialize (core 层)", () => {
         );
 
         // 分支2：pull 语义（clearCheckpoints=true）清 checkpoint
-        await ctx.conn.transaction(async (tx) => {
-            await SessionWorkspaceInit.initialize(tx, project.id, session.id, {
+        await getInternalRow("repos").execute(async (tx) => {
+            await getInternalRow("sessionWorkspaceInit").initialize(tx, project.id, session.id, {
                 clearCheckpoints: true,
             });
+            return { kind: "completed", value: undefined };
         });
         assert.equal(
             await checkpoints.hasCheckpoint(session.id, assistant.id),
@@ -150,16 +153,19 @@ describe("session create / workspace initialize (core 层)", () => {
         const toRoot = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const svfs = ctx.sessionVfs(project.id, session.id);
 
-        // 事务内做一次 replace + copy（真在写库），然后人为抛错回滚
-        await assert.rejects(
-            ctx.conn.transaction(async (tx) => {
-                await SessionWorkspaceInit.initialize(tx, project.id, session.id, {
-                    clearCheckpoints: false,
-                });
-                throw new Error("boom");
-            }),
-            /boom/,
-        );
+        // 事务内做一次 replace + copy（真在写库），然后人为抛错回滚。
+        // repos.execute 的回调抛错被收口成 failed Outcome（错误 detail 带原消息），
+        // 事务已整体回滚——用 kind/detail 断言替代原 conn.transaction 的抛错断言。
+        const rolled = await getInternalRow("repos").execute(async (tx) => {
+            await getInternalRow("sessionWorkspaceInit").initialize(tx, project.id, session.id, {
+                clearCheckpoints: false,
+            });
+            throw new Error("boom");
+        });
+        assert.equal(rolled.kind, "failed", "人为抛错必须走整体回滚收口");
+        if (rolled.kind === "failed") {
+            assert.match(rolled.error.message, /boom/, "收口错误必须保留原抛错消息");
+        }
 
         // 回滚后：没有残留的 template 复制（session 保持 create 时那份旧的）
         const read = unwrap(await svfs.read(`${toRoot}/keep.md`));

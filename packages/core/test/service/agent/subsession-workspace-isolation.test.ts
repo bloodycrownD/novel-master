@@ -410,18 +410,18 @@ describe("T-SS-1：createSubSession 不初始化任何工作区", () => {
 
 describe("T-SS-2：ChatAgentSession 工作区 / KKV 归属语义", () => {
     it("主 session：workplaceScopeSessionId 与 kkvScopeSessionId 都等于 sessionId（默认值）", () => {
-        const messages = {} as unknown as AgentTurnDeps["messages"];
-        const session = new ChatAgentSession(messages, "sess-main");
+        // di 测试改道：ChatAgentSession 的 messages 依赖改类内取值属性（messages 行）
+        // 后构造零参依赖，第一位即 sessionId——主 session 两个归属走默认值 = 自身。
+        const session = new ChatAgentSession("sess-main");
         assert.equal(session.sessionId, "sess-main");
         assert.equal(session.workplaceScopeSessionId, "sess-main");
         assert.equal(session.kkvScopeSessionId, "sess-main");
     });
 
     it("子 session：workplaceScopeSessionId 指向父，kkvScopeSessionId 恒等自身", () => {
-        const messages = {} as unknown as AgentTurnDeps["messages"];
-        // runChildAgent 装配形态：new ChatAgentSession(messages, childSessionId, parentSessionId)
-        // 第三位 = 工作区归属（父）；第四位 kkvScopeSessionId 走默认值 = 自身。
-        const session = new ChatAgentSession(messages, "child-sess", "parent-sess");
+        // runChildAgent 装配形态：new ChatAgentSession(childSessionId, parentSessionId)
+        // 第二位 = 工作区归属（父）；第三位 kkvScopeSessionId 走默认值 = 自身。
+        const session = new ChatAgentSession("child-sess", "parent-sess");
         assert.equal(session.sessionId, "child-sess");
         assert.equal(session.workplaceScopeSessionId, "parent-sess", "子 session 的工作区归属应指向父 session");
         assert.equal(session.kkvScopeSessionId, "child-sess", "子 session 的 KKV 归属应恒等自身（快照隔离）");
@@ -702,12 +702,13 @@ describe("T-SS-7：子会话首次装配 workplace 的 KKV 快照隔离", () => 
 
 describe("T-SS-8：嵌套 / 多子 session 共享父工作区", () => {
     it("装配层：父子孙三层 workplaceScopeSessionId 都指向根父；kkvScopeSessionId 各自等于自身", () => {
-        const messages = {} as unknown as AgentTurnDeps["messages"];
-        // runChildAgent 装配：主 session 归属自身；子 session 传 parentSessionId（根父）；
-        // 递归装配孙 session 时透传同一 parentSessionId（根父），不指向中间子会话。
-        const parentSession = new ChatAgentSession(messages, "root", "root");
-        const childSession = new ChatAgentSession(messages, "child", "root");
-        const grandchildSession = new ChatAgentSession(messages, "grandchild", "root");
+        // di 测试改道：ChatAgentSession 构造零参依赖（messages 改行内取值属性），
+        // 第一位即 sessionId——runChildAgent 装配：主 session 归属自身；子 session
+        // 第二位传 parentSessionId（根父）；递归装配孙 session 时透传同一
+        // parentSessionId（根父），不指向中间子会话。
+        const parentSession = new ChatAgentSession("root", "root");
+        const childSession = new ChatAgentSession("child", "root");
+        const grandchildSession = new ChatAgentSession("grandchild", "root");
         // 三层工作区归属都指向根父。
         assert.equal(parentSession.workplaceScopeSessionId, "root");
         assert.equal(childSession.workplaceScopeSessionId, "root");

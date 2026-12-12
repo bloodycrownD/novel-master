@@ -32,9 +32,9 @@ const ALLOWED_ENGINES: readonly ChatTranscriptEngineValue[] = ['legacy-rn', 'web
 
 // nm-style: keep-public — 登记行 chatTranscriptEngine 的服务类（registry.ts 唯一消费，spec §3.2）
 export class ChatTranscriptEngine implements ChatTranscriptEnginePort {
-    // UI 偏好 store（登记行 uiPref）：取值属性，read 调用时才查登记表（每代新 store）。
+    // UI 偏好 store（登记行 uiPrefRepo）：取值属性，read 调用时才查登记表（每代新 store）。
     private get uiPref() {
-        return Services.get('uiPref');
+        return Services.get('uiPrefRepo');
     }
 
     /** 恒为 `webview`（引擎开关已退役，见文件头）。 */

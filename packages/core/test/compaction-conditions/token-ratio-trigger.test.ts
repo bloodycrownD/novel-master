@@ -14,9 +14,11 @@ import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from
 import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
-import {  PromptTokenUsage  } from "../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
+import {  PromptUsageManager  } from "../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
+import {  freshCore, registerInternalRow  } from "../helpers/fresh-core.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+import type { ProviderModelService } from "../../src/api/service/provider/port/provider-model.port.js";
 import {  chunkCountingFakeFactory, mountTokenizerRegistryForTests  } from "../helpers/mount-tokenizer-registry-for-tests.js";
-import {  TokenizerFamilyRegistry  } from "../../src/internal/domain/manager/tokenizer/family-registry.manager.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
@@ -68,26 +70,21 @@ function seedKkvEntry(
 }
 
 /**
- * 与 bootstrap/compaction-conditions/compaction-factory 同款的读口接线：闭包
- * 组装 params（含 override 透传口）并调 PromptTokenUsage.resolve。override 参数
- * 为测试注入口（生产接线经 providerModels.getTokenCounterMode）。
+ * di 测试改道（对象装配方案「测试」节）：触发器的两个注入回调收编成类内取值属性
+ * （providerModels / promptTokenUsage 行间取）退役——上下文窗口与 counter mode 经
+ * 假 providerModels 行注入（管理器只消费 getContextWindow / getTokenCounterMode
+ * 两个读口），用量读口走真 promptTokenUsage 常驻行（读数源都是进程内假件：
+ * memory KKV / 热层缓存 / 挂载的家族注册中心，不触 conn）。
  */
-function wiredResolvePromptUsage(overrides?: { tokenizerOverride?: "auto" | "heuristic" | "tiktoken" }): NonNullable<TokenRatioTriggerOptions["resolvePromptUsage"]> {
-    return async (evaluation: CompactionEvaluationContext) => PromptTokenUsage.resolve(evaluation.sessionId, {
-        layout: evaluation.layout,
-        ctx: evaluation.ctx,
-        savedModelId: evaluation.modelContext.savedModelId,
-        registry: TokenizerFamilyRegistry,
-        ...(overrides?.tokenizerOverride != null ? { tokenizerOverride: overrides.tokenizerOverride } : {}),
-    }, { sessionKkv: evaluation.sessionKkv, preferEstimate: true });
-}
-
-function makeTrigger(options?: Partial<TokenRatioTriggerOptions>): TokenRatioConditionTrigger {
+function makeTrigger(options?: { tokenRatio?: number; heuristicSafetyFactor?: number; contextWindow?: number | null; tokenCounterMode?: "auto" | "heuristic" | "tiktoken" }): TokenRatioConditionTrigger {
+    freshCore({} as TdbcConnection);
+    registerInternalRow("providerModels", {
+        getContextWindow: async () => Result.ok(options?.contextWindow ?? 100_000),
+        getTokenCounterMode: async () => Result.ok(options?.tokenCounterMode ?? "auto"),
+    } as unknown as ProviderModelService);
     return new TokenRatioConditionTrigger({
-        tokenRatio: 0.8,
-        resolveContextWindow: async () => Result.ok(100_000),
-        resolvePromptUsage: wiredResolvePromptUsage(),
-        ...options,
+        tokenRatio: options?.tokenRatio ?? 0.8,
+        ...(options?.heuristicSafetyFactor != null ? { heuristicSafetyFactor: options.heuristicSafetyFactor } : {}),
     });
 }
 
@@ -105,7 +102,7 @@ describe("TokenRatioConditionTrigger", () => {
         assert.equal((await below.shouldTrigger(session, evaluation)).value, false);
 
         assert.equal(
-            (await makeTrigger({ tokenRatio: 0.8, resolveContextWindow: async () => Result.ok(null) }).shouldTrigger(session, evaluation)).value,
+            (await makeTrigger({ contextWindow: null }).shouldTrigger(session, evaluation)).value,
             false,
         );
     });
@@ -144,11 +141,7 @@ describe("TokenRatioConditionTrigger", () => {
         const session = new InMemoryAgentSession();
         const evaluation = systemOnlyEvaluation("hello world");
 
-        const trigger = new TokenRatioConditionTrigger({
-            tokenRatio: 0.8,
-            resolveContextWindow: async () => Result.ok(100_000),
-            resolvePromptUsage: wiredResolvePromptUsage({ tokenizerOverride: "heuristic" }),
-        });
+        const trigger = makeTrigger({ tokenCounterMode: "heuristic" });
 
         const outcome = await trigger.shouldTrigger(session, evaluation);
         assert.equal(outcome.value, false, "「hello world」远低于阈值");
@@ -251,11 +244,18 @@ describe("TokenRatioConditionTrigger", () => {
     it("T-T9: 注入的读口返回非 completed（弃权/失败）→ 不触发、不抛错", async () => {
         const session = new InMemoryAgentSession();
         const evaluation = systemOnlyEvaluation("(small)", "sess-not-completed");
-        const trigger = new TokenRatioConditionTrigger({
-            tokenRatio: 0.8,
-            resolveContextWindow: async () => Result.ok(100_000),
-            resolvePromptUsage: async () => ({ kind: "cancelled", reason: "user-stop" }),
-        });
+        // di 测试改道：用法读口假件经 promptTokenUsage 行登记（原构造参数注入口
+        // 随触发器收编退役）；弃权 outcome 沿返回值到达——触发器不透传 shouldBail，
+        // 弃权形态只能经行假件注入，非 completed 分支（不触发、不抛错）由本用例锁住。
+        freshCore({} as TdbcConnection);
+        registerInternalRow("providerModels", {
+            getContextWindow: async () => Result.ok(100_000),
+            getTokenCounterMode: async () => Result.ok("auto"),
+        } as unknown as ProviderModelService);
+        registerInternalRow("promptTokenUsage", {
+            resolve: async () => ({ kind: "cancelled", reason: "user-stop" }),
+        } as unknown as PromptUsageManager);
+        const trigger = new TokenRatioConditionTrigger({ tokenRatio: 0.8 });
         assert.equal((await trigger.shouldTrigger(session, evaluation)).value, false, "压缩判定绝不为读数阻塞 run");
     });
 });

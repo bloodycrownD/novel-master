@@ -61,6 +61,8 @@ export interface GlobalRefs {
     prodRefs: number;
     testCalls: number;
     testRefs: number;
+    /** api/装配面（packages 各包 src 下被生产口径排除的单元）里的 call 形态消费数：引用面口径外真实发生的装配调用（new 注册不计），供「api 面装配接缝」豁免。 */
+    seamCalls: number;
 }
 
 export interface SymbolUnit {
@@ -658,13 +660,27 @@ function globalRefsOf(index: IndexCtx, symbol: SymbolInfo): GlobalRefs {
     // 编程护栏（assert 通道）：symbol 必来自本索引 defs（index.symbols / binding.member 同源），此分支不可达。
     const def = defBySymbol.get(symbol);
     assertInvariant(def != null, "nm-style: symbol 不属于本索引");
-    const refs: GlobalRefs = { prodCalls: 0, prodRefs: 0, testCalls: 0, testRefs: 0 };
+    const refs: GlobalRefs = { prodCalls: 0, prodRefs: 0, testCalls: 0, testRefs: 0, seamCalls: 0 };
     // 定义文件恒参与（同文件用法是真实消费，旧 fake-exports 的 localCalls 语义）；桶：test 文件进 test，其余（含非 prod/test 路径的定义文件）进 prod。
     if (def.info.container == null) {
         const name = def.info.name;
         for (const u of unitData) {
             const isDefining = u === def.unit;
-            if (!isDefining && !u.isProd && !u.isTest) continue; // 非生产/非测试路径不参与引用面
+            if (!isDefining && !u.isProd && !u.isTest) {
+                // api/装配面 src 单元：按生产口径排除引用，但 call 形态的消费在装配期真实发生
+                // （对象装配 spec：core-services 造出登记表实例后调用一次 bindCoreInternal）——
+                // 单列 seamCalls；new 注册位（行体 new 类）是登记不是消费，不计。
+                if (!u.isTest && /^packages\/[^/]+\/src\//.test(u.file) && u.importedNames.has(name)) {
+                    for (const occ of u.occurrences) {
+                        if (occ.name !== name || !occ.isCall) continue;
+                        if (!ts.isCallExpression(occ.node.parent) || occ.node.parent.expression !== occ.node) continue;
+                        if (u.validBindingNodes.has(occ.node)) continue;
+                        if (def.body != null && isInside(occ.node, def.body)) continue;
+                        refs.seamCalls += 1;
+                    }
+                }
+                continue; // 非生产/非测试路径不参与引用面
+            }
             for (const occ of u.occurrences) {
                 if (isDefining ? occ.raw !== name : occ.name !== name) continue;
                 if (!isDefining && !u.importedNames.has(name)) continue; // 跨文件必须有 import 才算在作用域内

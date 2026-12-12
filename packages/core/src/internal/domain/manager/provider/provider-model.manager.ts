@@ -24,8 +24,15 @@ import { SavedModelSettingsJson } from "@/internal/domain/model/provider/saved-m
 import { TokenCounterModePref } from "@/internal/domain/model/tokenizer/read-token-counter-mode-pref.js";
 import { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
 import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
-import { DefaultPersistentState } from "@/internal/domain/repo/persistent-state/impl/persistent-state.repository.js";
-import type { PersistentState } from "@/internal/domain/repo/persistent-state/port/persistent-state.port.js";
+import { Random } from "@/api/common/random.js";
+import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
+import type { AbortScope } from "@/api/model/abort/abort-scope.js";
+import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
+import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
+import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
+import { ApplicationModelId } from "@/internal/domain/component/provider/application-model-id.js";
+import { Registry } from "@/internal/domain/repo/llm/registry.js";
+import type { ModelSuggestion } from "@/internal/domain/model/provider/model-suggestion.js";
 
 /** core 文案 translator：与两端 coreT 同参（CORE_CATALOGS + 固定 zh-CN，agent-registry.manager 同款先例）。 */
 const coreT = createTranslator(CORE_CATALOGS, "zh-CN") as (message: MessageLike) => string;
@@ -54,18 +61,31 @@ export interface ModelPickerRows {
     readonly selectedId?: string;
 }
 
+/** fetch 的取消参数（与 ProviderModelService 端口 ProviderModelFetchCancel 同形；契约本面住服务端口，管理器不引 api/service，结构同形按结构化兼容传递）。 */
+interface ProviderModelFetchCancelParams {
+    /** 任务级 deadline；缺省不设（只提供手动取消）。 */
+    readonly timeoutMs?: number;
+    /** true 走 `tryRegister` 独占 claim（模型拉取并发冲突），缺省 `register` 覆盖语义。 */
+    readonly exclusive?: boolean;
+    /** exclusive claim 失败时返回的业务错误；缺省 `PROVIDER_MODELS_IN_FLIGHT`（detail=登记键）。 */
+    readonly conflictError?: AppError;
+}
+
 /**
  * R19/§5.3 编排管理器（服务逐方法转调）：依赖构造参数改取值属性（对象装配拍板②）
  * ——providers 管理器按当代条目现造，saved-model 仓储经事务入口 repos 行取件（均无
- * 内存状态，与原 providerBundle 行的每代装配一致）；state 带 sessionKkv（setCurrentModelId 的
- * invalidatesPromptTokens 副作用依赖会话 KKV），装配式与 PersistentStateFactory 同款。
+ * 内存状态，与原 providerBundle 行的每代装配一致）；指针状态经内部行 persistentState 取
+ *（行体带 sessionKkv——setCurrentModelId 的 invalidatesPromptTokens 副作用依赖会话 KKV）。
  */
 export class ProviderModelManager {
     private get repos() { return CoreInternal.get("repos"); }
-    private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
     private get providers(): ProviderManager { return CoreInternal.get("providerManager"); }
-    /** 默认模型指针状态（带 kkv / sessionKkv 依赖现造的仓储实现，每次现造照旧在方法里 new——DefaultPersistentState 是 repo 仓储类，带数据参数不进行表）。 */
-    private state(): PersistentState { return new DefaultPersistentState(CoreInternal.get("kkv"), this.sessionKkv); }
+    /** 默认模型指针状态——原 state() 现造收进内部行 persistentState（spec §56 点名行名；拍板⑨「管理器不碰连接」：repo 树类不许在管理器里现造）；行缓存一代一份与原每次现造语义一致。 */
+    private get persistentState() { return CoreInternal.get("persistentState"); }
+    /** 模型建议仓储（内部行 kkvModelSuggestionRepository，原 provider.manager 的 suggestions() 现造收进行；仓储无内存状态，行缓存一代一份与原每次现造语义一致）。 */
+    private get suggestions() { return CoreInternal.get("kkvModelSuggestionRepository"); }
+    /** 取消登记表（裁决②收进核心；内部行 providerModelsAbortRegistry）：在途 fetch 登记 / cancelPull 命中同一份，非常驻行与原实例内 memo 的每代语义一致。 */
+    private get abortRegistry() { return CoreInternal.get("providerModelsAbortRegistry"); }
 
     async modelPickerRows(params: { currentId?: string; selectedId?: string }): Promise<Result<ModelPickerRows, AppError>> {
         const listed = await this.providers.list();
@@ -127,7 +147,7 @@ export class ProviderModelManager {
         if (!saved.value.enabled) {
             return Result.err(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: saved.value.id, model_label: saved.value.modelName }));
         }
-        return this.state().setCurrentModelId(saved.value.id);
+        return this.persistentState.setCurrentModelId(saved.value.id);
     }
 
     async updateSettings(savedModelId: string, patch: SavedModelSettingsPatch): Promise<Result<SavedModel, AppError>> {
@@ -160,4 +180,200 @@ export class ProviderModelManager {
         await this.repos.get(SqliteSavedModelRepository).updateById(updated);
         return Result.ok(updated);
     }
+
+    // —— 以下成员自 api/service/provider/impl/provider-model.service.ts 原样下沉（服务层
+    // 不碰存储守卫：saved-model 仓储 / suggestion 仓储 / 协议适配注册表的触碰归管理器，
+    // 服务逐方法转调；方法体逐字保留，仅依赖改取值属性取行）。
+
+    /** 解包 domain 的 Result，保持 service 对 app 的 AppError 契约（五期门⑦走返回值）。UUID 校验经内部行 savedModelUuid（仓储已收进该类取值属性）。 */
+    private async requireSavedModel(savedModelId: string): Promise<Result<SavedModel, AppError>> {
+        const asserted = await CoreInternal.get("savedModelUuid").assert(savedModelId);
+        if (!asserted.ok) {
+            return Result.err(new AppError("PROVIDER_INVALID_SAVED_MODEL_ID", { detail: asserted.error.message, modelId: savedModelId }));
+        }
+        return Result.ok(asserted.value);
+    }
+
+    async suggestList(providerId: string): Promise<Result<ModelSuggestion[], AppError>> {
+        const got = await this.providers.get(providerId);
+        if (!got.ok) return Result.err(got.error);
+        const listed = await this.suggestions.listByProvider(providerId);
+        if (!listed.ok) return Result.err(listed.error);
+        return Result.ok(listed.value);
+    }
+
+    async fetch(providerId: string, scope?: AbortScope, cancel?: ProviderModelFetchCancelParams): Promise<Result<void, AppError>> {
+        // cancel 参数（service-rules §二取消策略参数定案）：核心自建 scope 并按
+        // ABORT_KEY.providerModels(providerId) 登记 / finally 反注册；scope 直通
+        // （mobile / CLI）不触碰登记表；两者同传时 scope 优先、cancel 忽略。
+        let managed: AbortScope | null = null;
+        if (scope == null && cancel != null) {
+            managed = AbortScopeFactory.create(cancel.timeoutMs !== undefined ? { timeoutMs: cancel.timeoutMs } : {});
+            const key = ABORT_KEY.providerModels(providerId);
+            if (cancel.exclusive === true) {
+                if (!this.abortRegistry.tryRegister(key, managed)) {
+                    managed.dispose();
+                    return Result.err(cancel.conflictError ?? new AppError("PROVIDER_MODELS_IN_FLIGHT", { detail: key }));
+                }
+            } else {
+                this.abortRegistry.register(key, managed);
+            }
+        }
+        const effective = scope ?? managed ?? AbortScopeFactory.create();
+        try {
+            // 请求前检查点（desktop doFetch 现值同款）。
+            // nm-throw: keep — 取消是控制流不是业务失败：AbortError 沿 reject 通道上行、不进 Result
+            // （model-request.manager 同款约定）；依赖方 desktop formatIpcError 映射 IPC_ABORTED，
+            // mobile / CLI 不传 cancel（本分支不可达）。
+            if (managed?.checkpoint() != null) throw AbortError.create();
+            const got = await this.providers.get(providerId);
+            if (!got.ok) return Result.err(got.error);
+            const provider = got.value;
+            const apiKeyResult = await CoreInternal.get("providerApiKey").resolve(provider);
+            if (!apiKeyResult.ok) {
+                return Result.err(new AppError("PROVIDER_API_KEY_NOT_SET", { detail: apiKeyResult.error.message, providerId }));
+            }
+            const apiKey = apiKeyResult.value;
+            const adapter = Registry.getProtocolAdapter(provider.protocol);
+            // 缺省 scope = 不可取消（CLI / 旧调用点）；desktop handler 会传入带 deadline 的 scope。
+            const result = await adapter.listModels({ baseUrl: provider.baseUrl, apiKey, extraHeaders: provider.headers, scope: effective });
+
+            const seen = new Set<string>();
+            for (const m of result.models) {
+                const vendorModelId = ApplicationModelId.normalizeVendorModelId(providerId, m.vendorModelId);
+                seen.add(vendorModelId);
+                await this.suggestions.upsert({
+                    providerId,
+                    vendorModelId,
+                    displayName: m.displayName ?? null,
+                    stale: false,
+                    lastSeenAtMs: Date.now(),
+                });
+            }
+            await this.suggestions.markStaleExcept(providerId, seen);
+            // 请求后检查点（desktop doFetch 现值同款）。
+            // nm-throw: keep — 同上：取消沿 reject 通道上行，不进 Result。
+            if (managed?.checkpoint() != null) throw AbortError.create();
+            return Result.ok(undefined);
+        } finally {
+            if (managed != null) {
+                this.abortRegistry.unregister(ABORT_KEY.providerModels(providerId), managed);
+                managed.dispose();
+            }
+        }
+    }
+
+    async save(providerId: string, vendorModelId: string, modelName?: string): Promise<Result<SavedModel, AppError>> {
+        const got = await this.providers.get(providerId);
+        if (!got.ok) return Result.err(got.error);
+        const normalizedVendorModelId = ApplicationModelId.normalizeVendorModelId(providerId, vendorModelId);
+        const trimmedModelName = modelName?.trim();
+        if (trimmedModelName != null && trimmedModelName.length === 0) return Result.err(new AppError("PROVIDER_INVALID_MODEL_NAME", { detail: "modelName must not be empty" }));
+        const persistedModelName = trimmedModelName ?? normalizedVendorModelId;
+        const now = Date.now();
+        const model: SavedModel = {
+            id: Random.uuid(),
+            providerId,
+            vendorModelId: normalizedVendorModelId,
+            modelName: persistedModelName,
+            settings: CoreInternal.get("defaultSavedModelSettings").of(normalizedVendorModelId),
+            enabled: true,
+            createdAtMs: now,
+            updatedAtMs: now,
+        };
+        await this.repos.get(SqliteSavedModelRepository).insert(model);
+        return Result.ok(model);
+    }
+
+    async savedList(providerId: string): Promise<Result<SavedModel[], AppError>> {
+        const got = await this.providers.get(providerId);
+        if (!got.ok) return Result.err(got.error);
+        const listed = await this.repos.get(SqliteSavedModelRepository).listByProvider(providerId);
+        if (!listed.ok) return Result.err(listed.error);
+        return Result.ok(listed.value);
+    }
+
+    // nm-style: keep-public — ProviderModelService 端口契约（spec model-enable-toggle §5.2）：
+    // 可选列表读口，desktop modelListPicker 与 mobile ModelPickerModal 由后续两端节点接线消费。
+    async selectableList(providerId: string): Promise<Result<SavedModel[], AppError>> {
+        const listed = await this.savedList(providerId);
+        if (!listed.ok) return Result.err(listed.error);
+        return Result.ok(listed.value.filter((m) => m.enabled));
+    }
+
+    async editSaved(savedModelId: string, modelName?: string): Promise<Result<SavedModel, AppError>> {
+        const found = await this.requireSavedModel(savedModelId);
+        if (!found.ok) return Result.err(found.error);
+        const existing = found.value;
+        let nextModelName = existing.modelName;
+        if (modelName === null) {
+            return Result.err(new AppError("PROVIDER_INVALID_MODEL_NAME", { detail: "modelName must not be empty", modelId: savedModelId }));
+        }
+        if (modelName !== undefined) {
+            const trimmed = modelName.trim();
+            if (trimmed.length === 0) {
+                return Result.err(new AppError("PROVIDER_INVALID_MODEL_NAME", { detail: "modelName must not be empty", modelId: savedModelId }));
+            }
+            nextModelName = trimmed;
+        }
+        const updated: SavedModel = {
+            ...existing,
+            modelName: nextModelName,
+            updatedAtMs: Date.now(),
+        };
+        await this.repos.get(SqliteSavedModelRepository).updateById(updated);
+        return Result.ok(updated);
+    }
+
+    async deleteSaved(savedModelId: string): Promise<Result<void, AppError>> {
+        const found = await this.requireSavedModel(savedModelId);
+        if (!found.ok) return Result.err(found.error);
+        const ok = await this.repos.get(SqliteSavedModelRepository).deleteById(savedModelId);
+        if (!ok) {
+            return Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Saved model not found: ${savedModelId}`, modelId: savedModelId }));
+        }
+        return Result.ok(undefined);
+    }
+
+    async setEnabled(savedModelId: string, enabled: boolean): Promise<Result<SavedModel, AppError>> {
+        const found = await this.requireSavedModel(savedModelId);
+        if (!found.ok) return Result.err(found.error);
+        // requireSavedModel / SavedModelUuid.assert 被管理操作共用，不做 enabled 前置校验——
+        // 否则关闭的模型连「重新打开」都做不到。执行路径的 enabled 检查在
+        // model-request.service 与 agent-runner 前奏。
+        const updated: SavedModel = { ...found.value, enabled, updatedAtMs: Date.now() };
+        await this.repos.get(SqliteSavedModelRepository).updateById(updated);
+        return Result.ok(updated);
+    }
+
+    async getSavedById(savedModelId: string): Promise<Result<SavedModel | null, AppError>> {
+        const saved = await this.repos.get(SqliteSavedModelRepository).findById(savedModelId);
+        if (!saved.ok) return Result.err(saved.error);
+        return Result.ok(saved.value);
+    }
+
+    async getContextWindow(savedModelId: string): Promise<Result<number | null, AppError>> {
+        const saved = await this.getSavedById(savedModelId);
+        if (!saved.ok) return Result.err(saved.error);
+        return Result.ok(saved.value != null ? SavedModelSettings.contextWindowTokens(saved.value.settings) : null);
+    }
+
+    // nm-style: keep-public — ProviderModelService 端口方法（provider-model.port 声明）：
+    // token counter 模式读口经 SavedModelSettings 解析，compaction 工厂与测试经端口消费。
+    async getTokenCounterMode(savedModelId: string): Promise<Result<TokenizerOverride, AppError>> {
+        const saved = await this.getSavedById(savedModelId);
+        if (!saved.ok) return Result.err(saved.error);
+        return Result.ok(saved.value != null ? SavedModelSettings.tokenCounterMode(saved.value.settings) : "auto");
+    }
+
+    async resetContextWindowToDefault(savedModelId: string): Promise<Result<SavedModel, AppError>> {
+        const found = await this.requireSavedModel(savedModelId);
+        if (!found.ok) return Result.err(found.error);
+        const existing = found.value;
+        const defaults = CoreInternal.get("defaultSavedModelSettings").of(existing.vendorModelId);
+        return this.updateSettings(savedModelId, {
+            contextWindowTokens: defaults.internal.contextWindowTokens,
+        });
+    }
 }
+

@@ -36,7 +36,9 @@ export class MaintenanceRepository implements MaintenanceRepo {
 
     async exportBackup(conn: TdbcConnection, destPath: string, opts?: LongTaskRunParams): Promise<Outcome<void>> {
         const fs = this.fileIoRepo.blobFs();
-        return this.maintenance.exportBackup(conn, destPath, {checkpointDatabase: MobileDb.checkpointMobileDatabase, resolveDbPath: MobileDatabaseFilePath.resolve, copyFile: async (from: string, to: string) => { await fs.cp(from, to); }}, opts);
+        // 平台 deps 注入活动连接（调用方持有的当代 conn，与 import 链 getLiveConnection 同口径）：
+        // 核心管理器不取 conn 条目（拍板⑨「管理器不碰连接」）。
+        return this.maintenance.exportBackup(destPath, {getConnection: async () => conn, checkpointDatabase: MobileDb.checkpointMobileDatabase, resolveDbPath: MobileDatabaseFilePath.resolve, copyFile: async (from: string, to: string) => { await fs.cp(from, to); }}, opts);
     }
 
     async importBackupToPath(params: {srcPath: string; validate?: ImportSourceValidation} & LongTaskRunParams): Promise<Outcome<DbImportOutcome>> {
@@ -86,11 +88,11 @@ export class MaintenanceRepository implements MaintenanceRepo {
     }
 
     storageStats(conn: TdbcConnection): Promise<StorageStats> {
-        return this.maintenance.storageStats(conn);
+        return this.maintenance.storageStats();
     }
 
     runMaintenance(conn: TdbcConnection, opts?: LongTaskRunParams): Promise<Outcome<DatabaseMaintenanceResult>> {
-        return this.maintenance.runMaintenance(conn, opts);
+        return this.maintenance.runMaintenance(opts);
     }
 
     cancelBackup(runId: string): void {

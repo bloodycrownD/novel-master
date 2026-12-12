@@ -59,8 +59,11 @@ import {TokenCountCancelledError, type TokenCounter} from '@novel-master/core/dr
 import {ChunkSplitter, promptWholeCache, tokenChunkCache, TokenChunkCache} from '../test-utils/core-shim';
 import type {TokenizerFamily} from '@novel-master/core/driver/nmtp';
 import type {TokenizerOverride} from '@novel-master/core/model/tokenizer';
-import {TokenizerFamilyRegistry} from '@novel-master/core/driver/nmtp';
 import {AndroidNativeBridge, TokenizerRnRegister, Encoding, EncodingCache} from '@novel-master/tokenizer-driver-rn';
+
+// 注册中心单例（di 方案：FamilyRegistryContainer 实例住核心行 tokenizerFamilyRegistry，
+// nmtp 出口只留类型）——register / forFamily / 断言面全部经本行取，与生产同一条装配路。
+const TokenizerFamilyRegistry = CoreServices.get('tokenizerFamilyRegistry');
 
 /** token 用量读口服务单例（六读口零件不再从出口转出；countPromptLlmInput 逐字转调 PromptLlmInputCount.count）。di 改道（原 createPromptUsage()）：行零依赖、行缓存即同代单份。 */
 const promptUsage = CoreServices.get('promptUsage');
@@ -75,8 +78,9 @@ const ZH_TEXT =
     '夜色如水，林间小径上落满了枯叶，风一吹便沙沙作响。她停下脚步，抬头望向灯火。';
 
 // 装配（幂等 mount）：把七家族工厂 + driverName + 取消能力槽挂进 core 注册中心
-// 单例——后续用例经 forFamily 构造被测实例，与生产（connection.ts）同一条装配路。
-TokenizerRnRegister.register();
+// 行实例——后续用例经 forFamily 构造被测实例，与生产（create-mobile-runtime.ts
+// 传 CoreServices.get('tokenizerFamilyRegistry')）同一条装配路。
+TokenizerRnRegister.register(TokenizerFamilyRegistry);
 
 /** 经 register + forFamily 构造家族计数器（模型上下文按需带 sessionId）。 */
 function familyCounter(family: TokenizerFamily, vendorModelId: string, override: TokenizerOverride = 'auto', sessionId?: string): TokenCounter {

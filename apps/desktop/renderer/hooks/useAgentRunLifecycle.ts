@@ -1,13 +1,17 @@
 /**
  * Agent run UI 生命周期：仅管理 uiRunning 与 activeRunId（不触碰 agentActive refcount）。
  */
-import { DefaultAgentRunLifecycleService, PENDING_RUN_ID } from "@shared/logic/agent";
+import { DefaultAgentRunLifecycleServiceImpl, PENDING_RUN_ID } from "@shared/logic/agent";
 import { useCallback, useRef, useState } from "react";
 import type {
     AgentRunFailedPayload,
     AgentRunFinishedPayload,
     AgentRunStartedPayload,
 } from "@shared/logic/events";
+
+// 对象装配：core 出口单例 DefaultAgentRunLifecycleService 删除，实例改登记表内部行
+// runLifecycle（应用侧取不到）。判定成员是无状态纯规则，renderer 侧现造与常驻行行为一致。
+const DefaultAgentRunLifecycleService = new DefaultAgentRunLifecycleServiceImpl();
 
 export { DefaultAgentRunLifecycleService, PENDING_RUN_ID };
 

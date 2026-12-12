@@ -15,7 +15,9 @@ import {SessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
 import {DefaultChatService} from '../src/lib/service/chat/impl/chat.service';
 import {ChatRepository} from '../src/lib/repository/chat/impl/chat.repository';
 import {AnnotateDraftService} from '../src/lib/service/chat/impl/annotate-draft.service';
-import {annotateDraftService} from '@novel-master/core/service/chat';
+// 对象装配改道（原核心包出口单例 annotateDraftService 随「两端不引核心包实例」退役）：
+// 仓储槽给核心登记表 annotateDraft 常驻行实例（状态真源不变）。
+import {CoreServices} from '@novel-master/core/registry';
 import {SessionViewCache} from '../src/lib/logic/chat/chat-session-view-cache';
 import {ChatConversationBridge} from '../src/lib/hooks/chat/ChatConversationBridge'
 import {makeTranscriptReadyPayload} from '../test-utils/transcript-ready';
@@ -190,33 +192,37 @@ const mockRuntime: any = {
 let mockHarnessManager: SessionStreamUnitManager | undefined;
 
 function buildHarnessManager(): SessionStreamUnitManager {
-    // 裁决 3/5：manager 构造参数声明式逐成员（与 app-entry 生产装配同形），
-    // 不再传 runtime 切片对象；成员仍在 beforeEach 每用例重建，箭头侧取现值。
-    const manager = new SessionStreamUnitManager({
-        eventBus: mockRuntime.eventBus,
-        abortRegistry: mockRuntime.abortRegistry,
-        // runRepo 假件（R14 run 单元服务收核心）：受理门禁放行、写通/中止成员记录器。
-        runRepo: {
-            canAcceptRun: jest.fn(() => true),
-            acceptRun: jest.fn(),
-            isRunActive: jest.fn(() => false),
-            hydrateRunStates: jest.fn(async () => ({interruptedRows: [], settledRows: []})),
-            markRunStarted: jest.fn(),
-            recordRunState: jest.fn(),
-            writeThroughRunState: jest.fn(),
-            flushRunState: jest.fn(),
-            settleRunState: jest.fn(),
-            forgetRunState: jest.fn(),
-            abortRun: jest.fn(async () => undefined),
-            writeSessionFinalRate: jest.fn(),
-        } as never,
-        sessions: mockRuntime.sessions,
-        projects: mockRuntime.projects,
-        messages: mockRuntime.messages,
-        runAgentTurn: mockRunAgentTurn as never,
-        // 通知与保活走真模块单例（生产同款；notifee 经 jest 全局映射走 mock）。
-        notifications: AgentFinishedNotification,
+    // 对象装配拍板②：manager 七依赖改类内取值属性经登记表现取（构造 params 只剩
+    // 可选的持久层/估算器），harness 逐槽给替身；eventBus 等成员仍在 beforeEach
+    // 每用例重建，槽值随重建取现值。
+    fakeServices('eventBus', mockRuntime.eventBus);
+    // runRepo 假件（R14 run 单元服务收核心）：受理门禁放行、写通/中止成员记录器。
+    fakeServices('runRepo', {
+        canAcceptRun: jest.fn(() => true),
+        acceptRun: jest.fn(),
+        isRunActive: jest.fn(() => false),
+        hydrateRunStates: jest.fn(async () => ({interruptedRows: [], settledRows: []})),
+        markRunStarted: jest.fn(),
+        recordRunState: jest.fn(),
+        writeThroughRunState: jest.fn(),
+        flushRunState: jest.fn(),
+        settleRunState: jest.fn(),
+        forgetRunState: jest.fn(),
+        abortRun: jest.fn(async () => undefined),
+        writeSessionFinalRate: jest.fn(),
     });
+    fakeServices('sessions', mockRuntime.sessions);
+    fakeServices('projects', mockRuntime.projects);
+    fakeServices('messages', mockRuntime.messages);
+    // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run(scope, content,
+    // options) 触达——断言面保持打在 mockRunAgentTurn 上。
+    fakeServices('agentRunManager', {run: mockRunAgentTurn});
+    // 通知与保活走真类实例（生产同款；notifee 经 jest 全局映射走 mock）。
+    fakeServices('notifications', new AgentFinishedNotification());
+    const manager = new SessionStreamUnitManager({});
+    // chatSessions / chatMessages 两行的判活与投影口经本槽取 harness manager
+    //（与 mockRuntime.sessionStreamUnitManager 同一实例，断言面不变）。
+    fakeServices('sessionStreamUnitManager', manager);
     // harness 无持久层：显式放行水合（snapshot 可读）。
     manager.markHydrated();
     return manager;
@@ -402,33 +408,31 @@ fakeServices('chatProjects', {
     copy: jest.fn(async () => ({ok: true as const, value: {id: 'p-copy', name: 'N'}})),
     deleteMany: jest.fn(async () => ({kind: 'deleted'} as const)),
 });
-// chatSessions 槽：真服务 class + mockRuntime.sessions 同一批 jest 桩桥接成 repo 形态
-//（chatSessions 行改造后 list/remove 走 sessionRepo，删除守卫走 manager 判活口，
-// 草稿清场走 sessions 窄口、保活清场走 notifications、遗忘口改 forgetSession 键）——
-// 断言面保持打在原 mockRuntime.sessions jest 桩上，语义不变；转发箭头延迟解引用。
-fakeServices('chatSessions', new SessionsService({
-    sessionRepo: {
-        listByProject: (projectId: string) => mockRuntime.sessions.listByProject(projectId),
-        create: (projectId: string, options?: {title?: string | null; autoTitle?: boolean}) => mockRuntime.sessions.create(projectId, options),
-        rename: (id: string, title: string) => mockRuntime.sessions.rename(id, title),
-        copy: (id: string) => mockRuntime.sessions.copy(id),
-        markDeleted: (ids: readonly string[]) => mockRuntime.sessions.delete(ids),
-        resumeCopies: () => mockRuntime.sessions.resumeCopies(),
-    },
-    activeSessionIds: () => mockRuntime.sessionStreamUnitManager.activeSessionIds(),
-    interruptedSessionIds: () => mockRuntime.sessionStreamUnitManager.interruptedSessionIds(),
-    hasActiveRun: jest.fn(() => false),
-    subscribe: (listener: () => void) => mockRuntime.sessionStreamUnitManager.subscribe(listener),
-    stop: (key: string) => mockRuntime.sessionStreamUnitManager.stop(key),
-    sessions: mockRuntime.sessions,
-    notifications: {stopKeepAliveService: jest.fn(async () => undefined)} as never,
-    forgetSession: (sessionId: string) => mockRuntime.sessionStreamUnitManager.forgetSession(sessionId),
-}));
+// chatSessions 槽：真服务 class 零参构造（依赖改类内取值属性后经登记表现取），
+// sessionRepo 槽给 mockRuntime.sessions 同一批 jest 桩桥接的 repo 形态（chatSessions
+// 行改造后 list/remove 走 sessionRepo，删除守卫/判活/订阅/遗忘口走 manager 行，
+// 草稿清场走 sessions 窄口、保活清场走 notifications）——断言面保持打在原
+// mockRuntime.sessions jest 桩上，语义不变；转发箭头延迟解引用。
+fakeServices('sessionRepo', {
+    listByProject: (projectId: string) => mockRuntime.sessions.listByProject(projectId),
+    create: (projectId: string, options?: {title?: string | null; autoTitle?: boolean}) => mockRuntime.sessions.create(projectId, options),
+    rename: (id: string, title: string) => mockRuntime.sessions.rename(id, title),
+    copy: (id: string) => mockRuntime.sessions.copy(id),
+    markDeleted: (ids: readonly string[]) => mockRuntime.sessions.delete(ids),
+    resumeCopies: () => mockRuntime.sessions.resumeCopies(),
+});
+fakeServices('sessions', mockRuntime.sessions);
+fakeServices('notifications', {stopKeepAliveService: jest.fn(async () => undefined)});
+fakeServices('chatSessions', new SessionsService());
 // chat 槽：真链路替身（chat 服务行 → chatRepo → core ChatParts 纯包装）——partition /
-// isPlainUserText / toolCardPath / detectQuery 等纯逻辑成员按真实现走。
-fakeServices('chat', new DefaultChatService({chatRepo: new ChatRepository({agentRegistry: {}})}));
-// annotateDraft 槽：真链路实例（壳 class + core 静态单例 repo，状态真源 annotateDraftService）。
-fakeServices('annotateDraft', new AnnotateDraftService({annotateDraftRepo: annotateDraftService}));
+// isPlainUserText / toolCardPath / detectQuery 等纯逻辑成员按真实现走（依赖改类内
+// 取值属性后两行体零参构造，chatRepo 槽给真仓储）。
+fakeServices('chatRepo', new ChatRepository());
+fakeServices('chat', new DefaultChatService());
+// annotateDraft 槽：真链路实例（壳 class 零参构造，annotateDraftRepo 槽给核心常驻行，
+// 状态真源 annotateDraft 行不变）。
+fakeServices('annotateDraftRepo', CoreServices.get('annotateDraft'));
+fakeServices('annotateDraft', new AnnotateDraftService());
 // chatMessages 槽：streamUnits 延迟解引用 harness manager（beforeEach 每用例重建），
 // Provider 挂载期的连接口与压缩/分叉三口给薄假件（本套件不驱动这些路径）。
 fakeServices('chatMessages', {
@@ -443,14 +447,12 @@ fakeServices('chatMessages', {
 // chat-agent-meta mock（Result 形状，scope 消费契约）。
 // getCurrentModelId / resolveModelDisplayLabel 是 scope 侧在途改造的新成员
 //（端口尚未收录）：按 scope 消费语义给 Result / {exists} 替身，读 mockRuntime.state。
+fakeServices('state', mockRuntime.state);
+fakeServices('agentRegistry', {});
+fakeServices('coreProviders', {});
+fakeServices('providerModels', {});
 fakeServices('chatSessionsApi', {
-    ...new SessionsApi({
-        sessions: mockRuntime.sessions,
-        state: mockRuntime.state,
-        agentRegistry: {} as never,
-        coreProviders: {} as never,
-        providerModels: {} as never,
-    }),
+    ...new SessionsApi(),
     getCurrentModelId: async () => ({ok: true as const, value: await mockRuntime.state.getCurrentModelId()}),
     resolveModelDisplayLabel: jest.fn(async () => ({exists: true})),
 });

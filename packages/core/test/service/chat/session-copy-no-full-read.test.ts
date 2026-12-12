@@ -39,10 +39,7 @@ import {  after, before, describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat"
 import { type SessionService } from "@novel-master/core/service/chat";
 import {  freshCore  } from "../../helpers/fresh-core.js";
-import {  type PersistentStateService  } from "@/api/service/persistent-state/port/persistent-state.port.js";
-import {  type AgentRegistryService  } from "@/api/service/agent/port/agent-registry.port.js";
 import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
-import {  Result  } from "@/api/common/errors/either.js";
 import {  openSqlCountingNovelMasterTestConnection  } from "../../helpers/sql-counting-connection.js";
 import {  testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 import type { TdbcConnection } from "../../../src/internal/infra/tdbc/ports/connection.port.js";
@@ -65,9 +62,10 @@ after(async () => {
  */
 function distSessions(conn: TdbcConnection): SessionService {
     const core = freshCore(conn);
-    // 原sessionDeps窄桩改条目补登（di 方案 Step 4）：桩 as unknown as 到完整端口类型。
-    core.register("state", { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) } as unknown as PersistentStateService);
-    core.register("agentRegistry", { listAgentIds: async () => [] } as unknown as AgentRegistryService);
+    // 原 sessionDeps 窄桩（state / agentRegistry 假件）随对象装配退役：resumeCopies
+    // 链只经登记表自取 repos / forkCopySeeder 等内部行，不消费这两行；且假件经
+    // 条目注册会盖住真行（条目先于行缓存），把后续用例 seedSession 的 create
+    // 干成 CHAT_INVALID_ARGUMENT——不再注册。
     return core.get("sessions");
 }
 

@@ -62,6 +62,11 @@ function createHarness(options?: {readonly skipHydrate?: boolean}) {
         hydrateRunStates: jest.fn(async () => ({interruptedRows: [], settledRows: []})),
         writeSessionFinalRate: jest.fn(),
     };
+    // 消息读口（对象装配拍板②：manager 经登记行 messages 现取）：两读口回 completed 空集。
+    const messages = {
+        listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})),
+        listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
+    };
     // 错误通道迁移二期后 sessions/projects 的 get 走 Result（服务侧 `!ok` 即 throw）。
     const sessions = {
         get: jest.fn(async (sessionId: string) => ({
@@ -84,6 +89,7 @@ function createHarness(options?: {readonly skipHydrate?: boolean}) {
     fakeServices('runRepo', runRepo);
     fakeServices('sessions', sessions);
     fakeServices('projects', projects);
+    fakeServices('messages', messages);
     fakeServices('agentRunManager', {run: runAgentTurn as never});
     fakeServices('notifications', new AgentFinishedNotification());
     const manager = new SessionStreamUnitManager({
@@ -309,6 +315,10 @@ describe('SessionStreamUnitManager', () => {
         // 服务依赖拆槽（本用例自有 sessions/projects 桩），数据参数留构造。
         fakeServices('eventBus', eventBus);
         fakeServices('runRepo', runRepo);
+        fakeServices('messages', {
+            listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})),
+            listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
+        });
         fakeServices('sessions', {
             // 错误通道迁移二期后走 Result（服务侧 `!ok` 即 throw）。
             get: jest.fn(async (id: string) => ({
@@ -891,7 +901,7 @@ describe('SessionStreamUnitManager', () => {
             });
 
             // 常驻前置（模拟开关开/启动拉起）：空闲文案先上屏 1 次
-            await AgentFinishedNotification.setResidentEnabled(true);
+            await new AgentFinishedNotification().setResidentEnabled(true);
             expect(notifee.displayNotification).toHaveBeenCalledTimes(1);
             const idle = notifee.displayNotification.mock.calls[0][0];
             expect(idle.title).toBe('novel master · 空闲');
@@ -959,7 +969,7 @@ describe('SessionStreamUnitManager', () => {
             );
 
             // 常驻前置：空闲文案 1 次后清零，聚焦受理窗口内的增量
-            await AgentFinishedNotification.setResidentEnabled(true);
+            await new AgentFinishedNotification().setResidentEnabled(true);
             notifee.displayNotification.mockClear();
 
             h.manager.startRun('a', 'p', 'hi');
@@ -1022,7 +1032,7 @@ describe('SessionStreamUnitManager', () => {
             h1.manager.setPrefBridge({
                 isNotificationEnabled: async () => true,
             });
-            await AgentFinishedNotification.setResidentEnabled(true);
+            await new AgentFinishedNotification().setResidentEnabled(true);
             h1.manager.startRun('a', 'p', 'hi');
             await flushAsync();
             // 常驻前置空闲 1 次 + 带标签刷新 1 次，最后一条为「正在生成」
@@ -1045,7 +1055,7 @@ describe('SessionStreamUnitManager', () => {
             h2.manager.setPrefBridge({
                 isNotificationEnabled: async () => true,
             });
-            await AgentFinishedNotification.setResidentEnabled(true);
+            await new AgentFinishedNotification().setResidentEnabled(true);
             h2.manager.startRun('b', 'p', 'hi');
             await flushAsync();
 

@@ -57,14 +57,8 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
             agentId: "global-agent",
         }));
 
-        const runtime = {
-            state: ctx.state,
-            agentRegistry: registry,
-            sessions: ctx.sessions,
-        };
-
         // 五期门⑦：resolveAgentForProject 沿 Result 回传，测试边界解包。
-        const resolved = unwrap(await AgentProjectResolver.resolve(runtime, project.id, session.id));
+        const resolved = unwrap(await new AgentProjectResolver().resolve(project.id, session.id));
         // 项目智能体下线后永远走 session 分支，返回 session 级 definition + agentId。
         assert.equal(resolved.source, "session");
         if (resolved.source === "session") {
@@ -97,15 +91,9 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
             agentId: "global-agent",
         }));
 
-        const runtime = {
-            state: ctx.state,
-            agentRegistry: registry,
-            sessions: ctx.sessions,
-        };
-
         // 项目智能体下线后，即便 projects.getAgentConfig 返回 custom 缺 definition，
         // resolve 也不再读取它——直接走 session.agentId，不抛错。
-        const resolved = unwrap(await AgentProjectResolver.resolve(runtime, project.id, session.id));
+        const resolved = unwrap(await new AgentProjectResolver().resolve(project.id, session.id));
         assert.equal(resolved.source, "session");
         if (resolved.source === "session") {
             assert.equal(resolved.agentId, "global-agent");
@@ -152,17 +140,7 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
             modelId: TEST_SAVED_MODEL_SESSION,
         }));
 
-        const runtime = {
-            state: ctx.state,
-            agentRegistry: registry,
-            sessions: ctx.sessions,
-        };
-
-        const resolved = unwrap(await AgentProjectResolver.resolve(
-            runtime,
-            project.id,
-            session.id,
-        ));
+        const resolved = unwrap(await new AgentProjectResolver().resolve(project.id, session.id));
         // 不再被 custom 截断，走 session 分支拿 session-agent。
         assert.equal(resolved.source, "session");
         if (resolved.source === "session") {
@@ -206,17 +184,7 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
             agentId: "session-agent",
         }));
 
-        const runtime = {
-            state: ctx.state,
-            agentRegistry: registry,
-            sessions: ctx.sessions,
-        };
-
-        const resolved = unwrap(await AgentProjectResolver.resolve(
-            runtime,
-            project.id,
-            session.id,
-        ));
+        const resolved = unwrap(await new AgentProjectResolver().resolve(project.id, session.id));
         assert.equal(resolved.source, "session");
         if (resolved.source === "session") {
             assert.equal(resolved.agentId, "session-agent");
@@ -249,14 +217,8 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
             agentId: "ghost-agent",
         }));
 
-        const runtime = {
-            state: ctx.state,
-            agentRegistry: registry,
-            sessions: ctx.sessions,
-        };
-
         await rejectsErr(
-            AgentProjectResolver.resolve(runtime, project.id, session.id),
+            new AgentProjectResolver().resolve(project.id, session.id),
             (error: unknown) =>
                 assert.ok(
                     AppErrorOps.is(error, "AGENT_REFERENCED_NOT_FOUND") &&
@@ -288,17 +250,7 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, "S1"));
 
-        const runtime = {
-            state: ctx.state,
-            agentRegistry: registry,
-            sessions: ctx.sessions,
-        };
-
-        const first = unwrap(await AgentProjectResolver.resolve(
-            runtime,
-            project.id,
-            session.id,
-        ));
+        const first = unwrap(await new AgentProjectResolver().resolve(project.id, session.id));
         assert.equal(first.source, "session");
         if (first.source !== "session") return;
         assert.equal(first.definition.name, "v1");
@@ -316,11 +268,7 @@ describe("resolveAgentForProject（v2，无 workspace 回退）", () => {
             ),
         );
 
-        const second = unwrap(await AgentProjectResolver.resolve(
-            runtime,
-            project.id,
-            session.id,
-        ));
+        const second = unwrap(await new AgentProjectResolver().resolve(project.id, session.id));
         assert.equal(second.source, "session");
         if (second.source !== "session") return;
         // 每次 resolve 都从 registry 现取，拿到的是最新 definition（引用语义）。

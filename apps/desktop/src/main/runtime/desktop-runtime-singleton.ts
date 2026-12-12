@@ -183,15 +183,18 @@ export const DesktopDb = {
         const dbPath = resolve(DesktopDbPath.resolve());
         await mkdir(dirname(dbPath), { recursive: true });
         const c = await TdbcOpen.open(`tdbc:sqlite:file:${dbPath}`, { driver: "better-sqlite3" });
+        // 先灌一代条目（本段只需要 conn）：bootstrap 事务外段的内置技能/general.yaml
+        // seed 经 CoreInternal 取当代 conn，装一代必须先于 init（core 侧
+        // seed-builtin-skills.test 同款顺序）；随后的正式装配在
+        // DesktopRuntimeFactory.create 里再 install 一代（前后造两套，与原
+        // 「占位 sessionDeps 直调 createBundle + 正式装配」等价）。
+        CoreServices.install({ conn: c });
         // bootstrap 事务外段已挂 Maintenance.runAllAtStartup：已删项目/会话的
         // purge（purge-deleted 任务）与全部维护任务在这里跑，不再显式触发。
         await NovelMasterBootstrap.init(c);
         connectionSlot.current = c;
         // 不等待：续做复制按任务拆小事务，不能拖慢首屏。启动触发走登记表：
-        // 先灌一代条目（本段只需要 conn）再取 sessions 行；随后的正式装配在
-        // DesktopRuntimeFactory.create 里再 install 一代（前后造两套，与原
-        // 「占位 sessionDeps 直调 createBundle + 正式装配」等价）。
-        CoreServices.install({ conn: c });
+        // 条目已灌（上方），这里直接取 sessions 行。
         // 家族计数器注册（对象装配：驱动包不再持模块单例，registry 经常驻行
         // tokenizerFamilyRegistry 注入 mount；行跨 install 换代保留，openConnection
         // 单飞只跑一次，重复 mount 也幂等——mount 是字段级覆盖）。

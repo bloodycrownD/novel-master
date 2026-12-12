@@ -6,7 +6,6 @@
  * workplaceOps），方法体现取，不持 runtime。
  */
 import {CoreServices, type CoreRows} from '@novel-master/core/registry';
-import type {TdbcConnection} from '@novel-master/core/driver/tdbc';
 import {Result, type AppError} from '@novel-master/core/common';
 import type {InclusionMode, SetDirRuleInput} from '@novel-master/core/model/workplace';
 import type {MigrateRulesForRenameParams, MoveEntriesBatchParams, MoveEntriesBatchReport, VfsPort, WorkplaceRuleOpsSlice} from '../port/vfs.port';
@@ -16,11 +15,6 @@ export class VfsRepository implements VfsPort {
     /** 单树 VFS 造实例函数（核心行 vfs，缓存的是「按需现造」函数）：deleteEntry / createFile / createDirectory 与 R4 编排每次调用现建实例（镜像 runtime.vfs()）。 */
     private get vfs(): CoreRows['vfs'] {
         return CoreServices.get('vfs');
-    }
-
-    /** 数据库连接（核心条目 conn）：refreshRuleSnapshot 的 core 形态（R4 定案——端上不再为这次调用持 sessionKkv）。 */
-    private get conn(): TdbcConnection {
-        return CoreServices.get('conn');
     }
 
     /** 工作区服务造实例函数（核心行 workplaceAt，缓存的是「按根现造」函数）：refreshRuleSnapshot 与 R4 规则族按根路径现建（镜像 runtime.workplace）。 */
@@ -73,11 +67,10 @@ export class VfsRepository implements VfsPort {
         }
     }
 
-    /** 规则保存后：refreshRuleSnapshot（RuleSnapshot.refresh 转调；evaluate→写 canon→clear file_cache）。conn 与 workplace(rootPath) 经取值属性现取（R4 定案：端上不再持 sessionKkv）。 */
+    /** 规则保存后：refreshRuleSnapshot（RuleSnapshot.refresh 转调；evaluate→写 canon→clear file_cache）。workplace(rootPath) 经取值属性现取（deps 不再收 conn——会话 KKV 住核心登记表内部行，对象装配拍板②）。 */
     // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
     refreshRuleSnapshot(p: {readonly sessionId: string; readonly rootPath: string}): Promise<Result<void, AppError>> {
         return this.workplaceOps.refreshRuleSnapshot(p.sessionId, {
-            conn: this.conn,
             workplace: this.workplace(p.rootPath),
         });
     }

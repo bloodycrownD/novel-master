@@ -4,29 +4,33 @@
  * prompt 行与内部行 promptTokenUsage 上，仍是每代一行、取到即挂」）。
  *
  * 装配体来自原 mountPromptOrchestration（api/factory/tokenizer/，工厂目录退役
- * 后先行内联进 promptOrchestration 行体）：R6 预览九步链与 R7 会话提示词输入
- * 组装两个编排管理器现造后，经 mountOrchestration 挂到 prompt 行实例（常驻行
- * ——挂载状态跨 install 换代保留，与原 PromptService 模块级单例一致）；会话
- * token 用量编排依赖经 mountSessionDeps 挂到内部行 promptTokenUsage 实例
- * （消费方 compactionConditions / promptUsage 行间取同一实例）。管理器自身的
- * 宿主切片（agentRun / 消息 / VFS / workplace / skills 读口）已随对象装配收进
- * 各管理器类内取值属性（拍板②），这里只做「现造 + 挂载」。行缓存保证一代只挂
+ * 后先行内联进 promptOrchestration 行体）：R7 会话提示词输入组装的会话 token
+ * 用量编排依赖经 mountSessionDeps 挂到内部行 promptTokenUsage 实例（消费方
+ * compactionConditions / promptUsage 行间取同一实例）。R6 预览九步链与 R7
+ * 组装两个编排管理器本就住内部行（promptPreviewManager / sessionPromptInputManager，
+ * 行缓存同代一份），prompt 行的两个编排成员改类内取值属性直取——「挂到 prompt 行」
+ * 的装配步骤随之退役（服务层边界守卫④：服务调另一服务的挂载接缝清偿，2026-12-12）。
+ * 管理器自身的宿主切片（agentRun / 消息 / VFS / workplace / skills 读口）已随对象
+ * 装配收进各管理器类内取值属性（拍板②），这里只做「挂载」。行缓存保证一代只挂
  * 一次（桌面取、手机不取的口径不变）。
  *
  * @module service/prompt/impl/prompt-orchestration
  */
 
 import { CoreInternal } from "@/api/registry/core-internal.js";
+import type { PersistentState } from "@/api/model/persistent-state/persistent-state.js";
+import type { ProviderModelManager } from "@/internal/domain/manager/provider/provider-model.manager.js";
 
 export class PromptOrchestration {
     // —— 依赖取值属性（对象装配拍板②）：条目与行在用的时候才经 CoreInternal 取 ——
 
     private get sessions() { return CoreInternal.get("sessions"); }
     private get messages() { return CoreInternal.get("messages"); }
-    private get providerModels() { return CoreInternal.get("providerModels"); }
-    private get state() { return CoreInternal.get("state"); }
+    // nm-style: keep-local — 跨域读口改打管理器行（服务层边界守卫④清偿：providerModels 行是服务形态，providerModelManager 行是管理器形态，读口签名一致）。
+    private get providerModelManager(): ProviderModelManager { return CoreInternal.get("providerModelManager"); }
+    // nm-style: keep-local — 工作区模型指针改打仓储行（同上清偿：state 行是服务形态，persistentState 行是仓储读口，getCurrentModelId 签名一致）。
+    private get persistentState(): PersistentState { return CoreInternal.get("persistentState"); }
     private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
-    private get prompt() { return CoreInternal.get("prompt"); }
     private get promptTokenUsage() { return CoreInternal.get("promptTokenUsage"); }
 
     /** 行值对外形状与原行体返回值一致（桌面组装根取行只触挂载，不读成员）。 */
@@ -35,24 +39,23 @@ export class PromptOrchestration {
     constructor() {
         // 两个编排管理器住内部行（sessionPromptInputManager / promptPreviewManager，行缓存
         // 同代一份）；装配（agentRun 组装、SkillsManager 本体读口、workplaceAt 内部直构、
-        // 偏好 / repo 窄切片）已收进各类内取值属性（对象装配拍板②）。
+        // 偏好 / repo 窄切片）已收进各类内取值属性（对象装配拍板②）。prompt 行的 R6/R7
+        // 编排成员改类内取值属性直取这两行，不再经 mountOrchestration 挂载。
         const sessionPromptInput = CoreInternal.get("sessionPromptInputManager");
-        const preview = CoreInternal.get("promptPreviewManager");
-        this.prompt.mountOrchestration({ preview, sessionPromptInput });
         this.promptTokenUsage.mountSessionDeps({
             // build 闭包到 manager 本体（而非服务壳）：shouldBail 判据要
             // 透传进 build 分段弃权检查点，壳签名只收 scope 装不下。
             sessionPromptInput: { build: (scope, definition, options) => sessionPromptInput.build(scope, definition, options) },
             sessions: { getSessionAgentConfig: (id) => this.sessions.getSessionAgentConfig(id) },
             providerModels: {
-                getTokenCounterMode: (savedModelId) => this.providerModels.getTokenCounterMode(savedModelId),
-                getContextWindow: (savedModelId) => this.providerModels.getContextWindow(savedModelId),
+                getTokenCounterMode: (savedModelId) => this.providerModelManager.getTokenCounterMode(savedModelId),
+                getContextWindow: (savedModelId) => this.providerModelManager.getContextWindow(savedModelId),
             },
             // savedModels 不在挂载清单：已保存模型仓储由用量管理器自己经内部行 repos 现取
             //（同 promptPreviewManager 口径），服务不再造仓储。
             sessionKkv: this.sessionKkv,
             messages: { listBySession: (sessionId) => this.messages.listBySession(sessionId) },
-            workspaceModel: { getCurrentModelId: () => this.state.getCurrentModelId() },
+            workspaceModel: { getCurrentModelId: () => this.persistentState.getCurrentModelId() },
         });
     }
 }

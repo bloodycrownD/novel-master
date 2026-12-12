@@ -103,7 +103,6 @@ describe("handleCompactionManual", () => {
     it("T-IPC1R: manual 压缩（trigger:manual）成功后清 file_cache / rule_snapshot，保留 pending", async () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
-        const rt = rtR.value;
         const sessionKkv = new SqliteSessionKkv();
         const pendingJson = JSON.stringify([
             {

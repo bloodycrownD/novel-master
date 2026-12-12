@@ -150,8 +150,8 @@ describe("CharacterCardImportService", () => {
         // 对齐 ZIP Z5：目标子树先写旧文件，insert 钩子失败后应被补偿清掉
         unwrap(await vfs.write(`${wp}/角色/旧文件.md`, "old"));
 
-        const svc = new CharacterCardImportManager(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), {
-            sessionKkv: ctx.sessionKkv,
+        // 对象装配改道：构造只收 options（conn / 仓储 / sessionKkv 在类内经取值属性取，夹具 freshCore 已装当代条目），testHook 直收。
+        const svc = new CharacterCardImportManager({
             testHook: { throwOnInsertLogical: `${wp}/角色/角色描述.md` },
         });
         const tree = parseTree(JSON.stringify(SAMPLE_V2));

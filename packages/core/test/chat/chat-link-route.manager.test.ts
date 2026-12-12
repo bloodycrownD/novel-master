@@ -17,6 +17,9 @@ import {  Result  } from "../../src/api/common/errors/either.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
 import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
 import type { VfsListEntry } from "../../src/api/model/vfs/vfs-list-entry.js";
+// di 测试改道（对象装配方案「测试」节）：探测通道改经登记表 vfs 行取件（行缓存「造实例
+// 的函数」），构造期注入随取值属性整改退役——假件经 registerInternalRow 登记假行。
+import {  registerInternalRow  } from "../helpers/fresh-core.js";
 
 /** href 原文（resolve 输入）；resolve 归一化产物带前导 `/`（Path.normalize 既定行为）。 */
 const TARGET = "notes/a.md";
@@ -32,15 +35,20 @@ function stubVfs(entriesByDir: Readonly<Record<string, readonly VfsListEntry[]>>
     } as unknown as VfsService;
 }
 
+/** 登记本用例的假 vfs 行（register 只盖同名，每用例各盖各的探测树）。 */
+function stubVfsRow(entriesByDir: Readonly<Record<string, readonly VfsListEntry[]>>, missingDirs: readonly string[] = []): void {
+    registerInternalRow("vfs", () => stubVfs(entriesByDir, missingDirs) as never);
+}
+
 describe("R9 链接路由编排（ChatLinkRouter.route）", () => {
     it("带 sessionId 命中会话根：返回会话根 join 目标的树内绝对路径", async () => {
         const sessionRoot = VfsRoots.sessionWorkplace(PROJECT_ID, SESSION_ID);
         const sessionHit = `${sessionRoot}/${TARGET}`;
-        const router = new ChatLinkRouter(() => stubVfs({
+        stubVfsRow({
             [VfsRoots.globalWorkplace()]: [],
             [`${sessionRoot}/notes`]: [{ path: sessionHit, kind: "file", relativePath: "a.md" }],
-        }));
-        const routed = await router.route({
+        });
+        const routed = await new ChatLinkRouter().route({
             target: TARGET,
             projectId: PROJECT_ID,
             sessionId: SESSION_ID,
@@ -53,11 +61,11 @@ describe("R9 链接路由编排（ChatLinkRouter.route）", () => {
     it("只带 projectId 命中项目根：session 层因缺 sessionId 跳过，探测落到项目根", async () => {
         const projectRoot = VfsRoots.projectWorkplace(PROJECT_ID);
         const projectHit = `${projectRoot}/${TARGET}`;
-        const router = new ChatLinkRouter(() => stubVfs({
+        stubVfsRow({
             [VfsRoots.globalWorkplace()]: [],
             [`${projectRoot}/notes`]: [{ path: projectHit, kind: "file", relativePath: "a.md" }],
-        }));
-        const routed = await router.route({
+        });
+        const routed = await new ChatLinkRouter().route({
             target: TARGET,
             projectId: PROJECT_ID,
             levels: ["session", "project", "global"],
@@ -69,12 +77,12 @@ describe("R9 链接路由编排（ChatLinkRouter.route）", () => {
     it("各层都落空（含父目录 list err 按不存在处理）：返回 not-found 与归一化目标", async () => {
         const sessionRoot = VfsRoots.sessionWorkplace(PROJECT_ID, SESSION_ID);
         const projectRoot = VfsRoots.projectWorkplace(PROJECT_ID);
-        const router = new ChatLinkRouter(() => stubVfs(
+        stubVfsRow(
             // 会话层父目录不存在（list err）；项目层与全局层空列举。
             {},
             [`${sessionRoot}/notes`],
-        ));
-        const routed = await router.route({
+        );
+        const routed = await new ChatLinkRouter().route({
             target: TARGET,
             projectId: PROJECT_ID,
             sessionId: SESSION_ID,

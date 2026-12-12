@@ -1272,7 +1272,9 @@ describe("T-PL7 wire 不变（三段结构判据）", () => {
         assert.doesNotMatch(wireSrc, /stripToolResultLinePrefix/);
         assert.doesNotMatch(wireSrc, /stripAttachmentContentLinePrefix/);
         // 反向：cards 构造（轮聚合）复用同一个 wire 组装遍历（分叉方向单一）。
-        assert.match(src, /async function buildPromptPreviewTurnsFromLayout[\s\S]*?await buildPromptAssemblyFromLayout\(layout, ctx, options\)/);
+        // 对象装配后自由函数 buildPromptPreviewTurnsFromLayout 收进 PromptBuilder
+        // .previewTurns 方法，内核判据跟着改成方法体开头即直调 wire 组装内核。
+        assert.match(src, /async previewTurns\(layout: AgentPromptLayout, ctx: PromptRenderContext, options\?: PromptAssemblyOptions\)[\s\S]{0,200}?await buildPromptAssemblyFromLayout\(layout, ctx, options\)/);
         // 且 render-prompt 不再 import cards 构造模块（单一模块内聚）。
         assert.doesNotMatch(src, /prompt-preview-turns/);
     });

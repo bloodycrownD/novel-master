@@ -55,6 +55,8 @@ import {AttachmentXmlCodec} from "@/internal/domain/component/chat/attachment/at
 import {AttachmentScanner} from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
 import {CoordinatedWrite} from "@/internal/domain/component/common/coordinated-write.js";
 import {DefaultAgentRunner} from "@/internal/domain/manager/agent/agent-runner.manager.js";
+import type {AgentRegistryService} from "@/api/service/agent/port/agent-registry.port.js";
+
 import {ChatAgentSession} from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {DEFAULT_AGENT_MAX_STEPS} from "@/internal/domain/component/agent/agent-run-max-steps.js";
 import type {
@@ -293,13 +295,15 @@ export class AgentTurnServiceImpl implements AgentTurnService {
 
     private get sessions() { return CoreInternal.get("sessions"); }
     private get messages() { return CoreInternal.get("messages"); }
-    private get messageCheckpoint() { return CoreInternal.get("messageCheckpoint"); }
+    // nm-style: keep-local — 类型标注管理器实现类（服务层边界守卫④清偿：messageCheckpoint 行的 CoreSet 类型是服务端口形态，本服务消费的三成员在管理器类上签名一致；行值即该类实例，2026-12-12）。
+    private get messageCheckpoint(): { backfillMissingBaselines(sessionId: string, projectId: string, scope?: AbortScope): Promise<void>; capture(sessionId: string, projectId: string, messageId: string): Promise<void>; release?(sessionId: string, messageId: string): Promise<void> } { return CoreInternal.get("messageCheckpoint"); }
     private get eventBus() { return CoreInternal.get("eventBus"); }
     /** 单树 VFS：vfs 是函数行，行值本身即桌面现状 sessionVfs 的造树函数。 */
     private get vfs() { return CoreInternal.get("vfs"); }
     /** 技能服务（skill 工具用；消费点包 `() => this.skills` 保持懒取契约形状）。 */
     private get skills() { return CoreInternal.get("skills"); }
-    private get preferences() { return CoreInternal.get("preferences"); }
+    // nm-style: keep-local — 改打管理器行（服务层边界守卫④清偿：preferences 行是服务形态，persistentPreferencesManager 行是管理器形态，getSubagentStreamEnabled 签名一致，2026-12-12）。
+    private get preferences(): { getSubagentStreamEnabled(): Promise<Result<boolean, AppError>> } { return CoreInternal.get("persistentPreferencesManager"); }
     /** MCP 运行时接缝（完整 McpRuntimeSeams 结构满足 {connectionManager} 窄切片）。 */
     private get mcp() { return CoreInternal.get("mcp"); }
     /** agentTurn 可选依赖条目（桌面装、手机不装——两端各自不变）。 */
@@ -314,7 +318,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     private readonly agentAbortRegistry: AgentAbortRegistry = createAgentAbortRegistry({registry: new AbortRegistry(), key: ABORT_KEY.agent, fromController: (controller) => AbortScopeFactory.fromController(controller)});
 
     /** 注册表管理器（agentRegistry 行；仓储链 / state / 会话配置读口 / 模型标签三态读口已收进 AgentRegistryManager 类内取值属性）。 */
-    private get agentRegistryManager() { return CoreInternal.get("agentRegistry"); }
+    private get agentRegistryManager(): Pick<AgentRegistryService, "list"> { return CoreInternal.get("agentRegistry"); }
 
     // —— workplace 管理器内部自建（§5.4 拆两路：核心内部链直用管理器，不走应用侧门面）；
     // conn / 两个仓储 / smart 规则两 provider 已收进 WorkplaceManager 类内取值属性

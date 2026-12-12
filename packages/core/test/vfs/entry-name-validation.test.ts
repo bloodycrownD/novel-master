@@ -76,7 +76,7 @@ async function openVfs(): Promise<{ conn: TdbcConnection; vfs: DefaultVfsService
     // di 测试改道（对象装配方案「测试」节）：RevisionAwareVfsService / 维护调度器经 CoreInternal
     // 取件（gc / maintenance 任务行），装一代把本 conn 绑进登记表。
     freshCore(conn);
-    return { conn, store, vfs: new DefaultVfsService(new SqliteVfsEntryRepository(conn, store)) };
+    return { conn, store, vfs: new DefaultVfsService(new VfsManager(new SqliteVfsEntryRepository(conn, store))) };
 }
 
 describe("VFS entry name validation (service)", () => {

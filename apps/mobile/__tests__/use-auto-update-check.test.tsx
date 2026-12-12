@@ -8,7 +8,6 @@ import {Result} from '@novel-master/core/common';
 import {UpdateCheckHost} from '@/components/updates/UpdateCheckHost';
 import {UpdatesService} from '@/lib/service/updates/impl/updates.service';
 import {fakeServices} from '../test-utils/fake-services';
-import {createMemoryKkv} from './helpers/memory-kkv';
 
 /** 未写值的 store：auto-check 回退默认开。更新专用偏好直接落在服务里，mock 打在 store 上。 */
 type MockGetResult = {ok: true; value: string | undefined} | {ok: false; error: Error};
@@ -16,7 +15,8 @@ const mockGet = jest.fn<Promise<MockGetResult>, [string]>(async () => ({ok: true
 const mockSet = jest.fn<Promise<void>, []>(async () => undefined);
 // 真仓储实例叠 mock 的 get / set：服务方法体调的 readBoolPref / writeBoolPref 是仓储的真方法
 // （ui-pref fold 后折进 UiPrefStore），mock 只截数据原语，'true'/'false' 解析口径保持真实。
-const mockStore = Object.assign(UiPrefRepository.create(createMemoryKkv()), {get: mockGet, set: mockSet}) as unknown as UiPrefStore;
+// 对象装配拍板①后工厂 create 退役：行体 new（零参构造，kkv 类内现取——get/set 已覆写，触不到）。
+const mockStore = Object.assign(new UiPrefRepository(), {get: mockGet, set: mockSet}) as unknown as UiPrefStore;
 
 const mockCheckForUpdates = jest.fn();
 const mockShowToast = jest.fn();
@@ -44,7 +44,7 @@ jest.mock('@/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 // 对象装配后 UpdatesService 无构造参数：uiPref 槽给 mock store（类内取值属性现取）。
-fakeServices('uiPref', mockStore);
+fakeServices('uiPrefRepo', mockStore);
 fakeServices('updates', new UpdatesService());
 
 // 网络检查已搬进 lib/logic（impl 经此模块取 CheckForUpdates），mock 打在新路径上。

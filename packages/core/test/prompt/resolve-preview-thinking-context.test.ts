@@ -9,12 +9,23 @@ import type { SavedModel } from "../../src/api/model/provider/saved-model.js";
 import type { LlmProvider } from "../../src/api/model/provider/provider.js";
 import type { ThinkingLevel } from "../../src/api/model/provider/saved-model-settings.js";
 import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
-import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
+import type { LlmProtocol } from "../../src/internal/domain/manager/provider/infer-llm-protocol-from-model-id.manager.js";
 
 // di 测试改道（对象装配方案「测试」节）：PreviewThinkingContext 补成类登记内部行，静态调用改取行后调实例方法。
 freshCore({} as TdbcConnection);
 const previewThinkingContext: PreviewThinkingContext = getInternalRow("previewThinkingContext");
+
+/** di 测试改道：协议推断收进 llmProtocol 行（原 providers 注入端口随输入类型退役）——按用例 provider 的协议登记假行，并记录请求的模型 id（锁「协议按 pin 模型推断、不落会话覆盖」）。 */
+function registerLlmProtocol(protocol: LlmProvider["protocol"], seenIds: string[]): void {
+    registerInternalRow("llmProtocol", {
+        fromSavedModelId: async (id: string) => {
+            seenIds.push(id);
+            return protocol;
+        },
+    } as unknown as LlmProtocol);
+}
 
 function makeSaved(id: string, thinkingLevel: ThinkingLevel): SavedModel {
     return {
@@ -31,15 +42,6 @@ function makeSaved(id: string, thinkingLevel: ThinkingLevel): SavedModel {
         createdAtMs: 0,
         updatedAtMs: 0,
     };
-}
-
-function makeProvider(protocol: LlmProvider["protocol"]): LlmProvider {
-    return {
-        id: "provider-custom",
-        protocol,
-        baseUrl: "https://example.invalid",
-        displayName: "custom",
-    } as unknown as LlmProvider;
 }
 
 /** 偏好端口 stub：本服务只读 getThinkingContextEnabled，其余成员给缺省假实现。 */
@@ -63,7 +65,6 @@ describe("resolvePreviewThinkingContext", () => {
         const result = unwrap(await previewThinkingContext.resolve({
             preferences: makePreferences(true),
             savedModels: { findById: async () => Result.ok(null) },
-            providers: { findById: async () => Result.ok(null) },
             agentModelId: undefined,
             sessionModelId: undefined,
         }));
@@ -76,6 +77,8 @@ describe("resolvePreviewThinkingContext", () => {
 
     it("agent pin 优先于会话覆盖：档位按 pin 模型读取", async () => {
         const readIds: string[] = [];
+        const protocolIds: string[] = [];
+        registerLlmProtocol("openai", protocolIds);
         const result = unwrap(await previewThinkingContext.resolve({
             preferences: makePreferences(false),
             savedModels: {
@@ -84,7 +87,6 @@ describe("resolvePreviewThinkingContext", () => {
                     return Result.ok(id === "m-agent" ? makeSaved("m-agent", "off") : null);
                 },
             },
-            providers: { findById: async () => Result.ok(makeProvider("openai")) },
             agentModelId: "m-agent",
             sessionModelId: "m-session",
         }));
@@ -94,18 +96,21 @@ describe("resolvePreviewThinkingContext", () => {
         assert.equal(result.enabled, false);
         assert.equal(result.requestThinkingEnabled, false);
         assert.equal(result.protocol, "openai");
+        assert.deepEqual(protocolIds, ["m-agent"]);
     });
 
     it("档位 off → requestThinkingEnabled false（协议照常推断）", async () => {
+        const protocolIds: string[] = [];
+        registerLlmProtocol("gemini", protocolIds);
         const result = unwrap(await previewThinkingContext.resolve({
             preferences: makePreferences(true),
             savedModels: {
                 findById: async () => Result.ok(makeSaved("m-off", "off")),
             },
-            providers: { findById: async () => Result.ok(makeProvider("gemini")) },
             agentModelId: "m-off",
         }));
         assert.equal(result.requestThinkingEnabled, false);
         assert.equal(result.protocol, "gemini");
+        assert.deepEqual(protocolIds, ["m-off"]);
     });
 });

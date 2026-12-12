@@ -2,21 +2,31 @@
  * tests/G-5：user-vfs-turn.manager 会话 scope 编排单测（自 vfs-operations.service
  * 拆分）。mock userVfsTurn 端口五方法记录参数，断言包装层的透明传参；op 构造
  * （write/fs/mv 工具映射、allocToolIds、save mapping）已收回 core internal，
- * 形状由 core 的 build-user-vfs-turn-op 测试锁。服务经工厂直调（字面量假 deps，
- * spec §10.2），不再经模块静态对象。
+ * 形状由 core 的 build-user-vfs-turn-op 测试锁。对象装配拍板后服务与仓储都改类、
+ * 依赖改取值属性现取：假件填 fake-services 槽位，userVfsTurn 端口与单树 VFS
+ * 登记为核心条目（每次组装即一代，install 清行缓存），再 new。
  */
-import {createUserVfsTurnRepository} from '@/lib/repository/vfs/impl/user-vfs-turn.repository';
+import {CoreServices} from '@novel-master/core/registry';
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+import {fakeServices} from '../test-utils/fake-services';
+import {UserVfsTurnRepository} from '@/lib/repository/vfs/impl/user-vfs-turn.repository';
 import {UserVfsTurnManager} from '@/lib/service/vfs/impl/user-vfs-turn.service';
 import type {ProjectComposerStatusService} from '@/lib/service/projects/port/project-composer-status.port';
 import {asVfs, FakeVfs, makeUserVfsTurnPort, seededVfs} from './helpers/vfs-file-manager-fakes';
 
-/** 组装被测 manager：字面量假 deps（userVfsTurn 端口记录器 + 空 projectComposerStatus 假件 + 恒等 annotate store 假件 + 指定单树 VFS）。 */
+/** 组装被测 manager：假件填槽（userVfsTurnRepo 真仓储 + 空 projectComposerStatus 假件 + 恒等 annotate store 假件），指定单树 VFS。 */
 function makeManager(vfs: FakeVfs) {
     const {userVfsTurn, portCalls} = makeUserVfsTurnPort();
     const projectComposerStatus = {forSession: async () => []} as unknown as ProjectComposerStatusService;
     // annotateDraftRepo 假件：union 恒等回传投影（空投影 ∪ 空 store = 空，本套用例只盯端口透传）
     const annotateDraftRepo = {union: (projected: readonly unknown[]) => [...projected]};
-    const manager = new UserVfsTurnManager({userVfsTurnRepo: createUserVfsTurnRepository({userVfsTurn, vfs: () => asVfs(vfs)}), projectComposerStatus, annotateDraftRepo});
+    CoreServices.install({userVfsTurn, vfs: () => asVfs(vfs)});
+    fakeServices('userVfsTurnRepo', new UserVfsTurnRepository());
+    fakeServices('projectComposerStatusManager', projectComposerStatus);
+    fakeServices('annotateDraftRepo', annotateDraftRepo);
+    const manager = new UserVfsTurnManager();
     return {manager, portCalls};
 }
 

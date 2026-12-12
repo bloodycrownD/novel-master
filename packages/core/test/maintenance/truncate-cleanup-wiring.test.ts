@@ -12,17 +12,19 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it, mock } from "node:test";
 import { Maintenance } from "../../src/internal/infra/task-scheduler/maintenance-registry.js";
-import { createVersionCleanupTask } from "../../src/internal/domain/manager/maintenance/version-cleanup.manager.js";
+import { VersionCleanupTask } from "../../src/internal/domain/manager/maintenance/version-cleanup.manager.js";
 import { SessionFiles } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 import { freshCore } from "../helpers/fresh-core.js";
-import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention } from "@/api/model/persistent-preferences/preference-keys.js";
+import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT } from "@/api/model/persistent-preferences/preference-keys.js";
 
-/** 与 service/maintenance 装配点同款的保留上限读取口（读偏好 + parse 统一口径）。 */
-const VersionCleanupTask = createVersionCleanupTask(async (conn) => {
-    const rawLimit = await freshCore(conn).get("preferences").getPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
-    return VfsVersionRetention.parse(rawLimit.ok ? rawLimit.value : undefined);
-});
+// di 测试改道（对象装配方案「测试」节）：createVersionCleanupTask 工厂已随对象装配红线
+// 补成类，保留上限 run 时现读（经内部行 repos 读 nm-preferences KKV，与生产同口径，
+// setPreference 写的就是同一模块同一键）；测试装一代把 db.conn 绑进 CoreInternal 后直构任务。
+const versionCleanupTask = (): VersionCleanupTask => {
+    freshCore(db.conn);
+    return new VersionCleanupTask();
+};
 
 let db: CheckpointDb;
 let projectId: string;
@@ -50,7 +52,7 @@ describe("锚点删除链的清理安排（T-MT2）", () => {
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "3");
         try {
             const scheduled: string[] = [];
-            const scheduleMock = mock.method(Maintenance, "schedule", (_conn: unknown, ...ids: readonly string[]) => {
+            const scheduleMock = mock.method(Maintenance, "schedule", (...ids: readonly string[]) => {
                 scheduled.push(...ids);
             });
             try {
@@ -62,7 +64,7 @@ describe("锚点删除链的清理安排（T-MT2）", () => {
                 scheduleMock.mock.restore();
             }
             // 实际回收走通：被删锚点释放的版本按无引用口径收（head + 上限 3）。
-            await VersionCleanupTask.run({ conn: db.conn, batchBudget: 100 });
+            await versionCleanupTask().run({ conn: db.conn, batchBudget: 100 });
             const remaining = await db.revisionRepo.listByPath(wp("single.md"));
             assert.equal(remaining.length, 4);
         } finally {
@@ -79,7 +81,7 @@ describe("锚点删除链的清理安排（T-MT2）", () => {
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "3");
         try {
             const scheduled: string[] = [];
-            const scheduleMock = mock.method(Maintenance, "schedule", (_conn: unknown, ...ids: readonly string[]) => {
+            const scheduleMock = mock.method(Maintenance, "schedule", (...ids: readonly string[]) => {
                 scheduled.push(...ids);
             });
             try {
@@ -89,7 +91,7 @@ describe("锚点删除链的清理安排（T-MT2）", () => {
             } finally {
                 scheduleMock.mock.restore();
             }
-            await VersionCleanupTask.run({ conn: db.conn, batchBudget: 100 });
+            await versionCleanupTask().run({ conn: db.conn, batchBudget: 100 });
             const remaining = await db.revisionRepo.listByPath(wp("truncate.md"));
             assert.equal(remaining.length, 4);
             // 锚点已随 tail 截断删除。
@@ -110,7 +112,7 @@ describe("锚点删除链的清理安排（T-MT2）", () => {
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "3");
         try {
             const scheduled: string[] = [];
-            const scheduleMock = mock.method(Maintenance, "schedule", (_conn: unknown, ...ids: readonly string[]) => {
+            const scheduleMock = mock.method(Maintenance, "schedule", (...ids: readonly string[]) => {
                 scheduled.push(...ids);
             });
             try {
@@ -120,7 +122,7 @@ describe("锚点删除链的清理安排（T-MT2）", () => {
             } finally {
                 scheduleMock.mock.restore();
             }
-            await VersionCleanupTask.run({ conn: db.conn, batchBudget: 100 });
+            await versionCleanupTask().run({ conn: db.conn, batchBudget: 100 });
             const remaining = await db.revisionRepo.listByPath(wp("wipe.md"));
             assert.equal(remaining.length, 4);
             // 整会话锚点已随清空删除。
@@ -137,7 +139,7 @@ describe("锚点删除链的清理安排（T-MT2）", () => {
         const anchor = await db.messages.get(m1.id);
         assert.ok(anchor.ok);
         const scheduled: string[] = [];
-        const scheduleMock = mock.method(Maintenance, "schedule", (_conn: unknown, ...ids: readonly string[]) => {
+        const scheduleMock = mock.method(Maintenance, "schedule", (...ids: readonly string[]) => {
             scheduled.push(...ids);
         });
         try {

@@ -7,7 +7,7 @@
  * - modelBreakdown 的 provider×model 复合行原样透传（不按 modelName 归并——饼图以
  *   复合维度展示，同名模型多服务商保持多行）；
  * - range 区间校验（格式 / 02-30 溢出 / fromDay ≤ toDay）随编排住核心 queryStats：
- *   本文件用真核心聚合器（dist 深引 + 哑 conn——校验段不触仓储）过 handler 全链，
+ *   本文件用真核心聚合器（dist 深引——校验段不触仓储，不解析仓储依赖）过 handler 全链，
  *   钉住「非法区间沿 IpcResult error 收口、文案逐字」；
  * - filter 无 range 时透传为无 range 的 core filter（summary/requests 等全历史语义）；
  * - core 编排 failed Outcome 时经 formatIpcError 包成 IpcResult error 形态。
@@ -225,11 +225,11 @@ function expectParams(kind: string, filter: unknown, extra: Partial<RecordedQuer
 
 /**
  * 真 core 编排的 stub runtime（区间校验 / 缺 sessionId 拒绝这类「编排在核心」的
- * 行为用真聚合器过 handler 全链；校验段不触仓储，哑 conn 即可——先回到校验失败
- * 或服务层早退，不会走到 SQL）。
+ * 行为用真聚合器过 handler 全链；校验段不触仓储——聚合器零参构造，仓储依赖经
+ * 登记表惰性解析，先回到校验失败或服务层早退，不会走到 SQL）。
  */
 function installRealQueryStatsRuntime(): void {
-    const aggregator = new UsageStatsAggregator(null as unknown as ConstructorParameters<typeof UsageStatsAggregator>[0]);
+    const aggregator = new UsageStatsAggregator();
     const g = globalThis as unknown as { __usageStatsTestRuntime?: unknown };
     g.__usageStatsTestRuntime = { usageStats: { queryStats: aggregator.queryStats.bind(aggregator) } };
 }
@@ -616,7 +616,7 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
 
     it("kind=sessionDetail 缺 sessionId 时 undefined 透传（空串回落进核心），服务层校验拒绝落入 IpcResult error", async () => {
         // 缺 sessionId 的空串回落随编排进核心（params.sessionId ?? ""），拒绝行为
-        // 用真聚合器过 handler 全链锁住（校验早退不触仓储，哑 conn 即可）。
+        // 用真聚合器过 handler 全链锁住（校验早退不触仓储，不解析仓储依赖）。
         installRealQueryStatsRuntime();
         const res = await UsageStats.handleQuery({
             kind: "sessionDetail",

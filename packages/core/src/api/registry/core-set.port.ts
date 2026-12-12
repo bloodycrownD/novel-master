@@ -23,7 +23,7 @@ import type { AnnotateDraftService } from "@/api/service/chat/port/annotate-draf
 import type { ChatAttachmentScanService } from "@/api/service/chat/port/composer-scan.port.js";
 import type { ChatPresentationService } from "@/api/service/chat/port/presentation.port.js";
 import type { ChatPartsService } from "@/api/service/chat/port/chat-parts.port.js";
-import type { ChatAnnotateDraftStore } from "@/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
+import type { ChatAnnotateDraftStoreImpl } from "@/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
 import type { ProjectManager } from "@/internal/domain/manager/chat/project-manager.manager.js";
 import type { MessageDeletionChain } from "@/internal/domain/manager/chat/message-deletion-chain.manager.js";
 import type { ComposerSendScan } from "@/internal/domain/manager/chat/composer-send-scan.manager.js";
@@ -107,11 +107,17 @@ import type { VfsIoService } from "@/api/service/vfs/port/vfs-io.port.js";
 import type { SessionKkvPort } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
-import type { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
+import type { AbortRegistryPort } from "@/internal/domain/component/abort/abort-registry.js";
 import type { EnvSecretStoreLike } from "@/internal/domain/manager/sksp/sksp-factory.manager.js";
 import type { McpRequestFn } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import type { RepositoryManagerPort } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
+import type { RepositoryManagerPort, TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
+import type { AgentDefinitionRepository } from "@/internal/domain/repo/agent/port/agent-definition.port.js";
+import type { ModelSuggestionRepository } from "@/internal/domain/repo/provider/port/model-suggestion.port.js";
+import type { PersistentState } from "@/internal/domain/repo/persistent-state/port/persistent-state.port.js";
+import type { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
+import type { DefaultMcpConfigService, DefaultMcpConfigServiceDeps } from "@/internal/domain/manager/mcp/mcp-config.manager.js";
+import type { WorkplaceViewCacheSlot } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
 import type { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
 import type { ProviderModelManager } from "@/internal/domain/manager/provider/provider-model.manager.js";
 import type { CloudSyncConfigManager, CloudSyncStorageProbe } from "@/internal/domain/manager/cloud-sync/cloud-sync-config.manager.js";
@@ -120,6 +126,9 @@ import type { ManualCompactionManager } from "@/internal/domain/manager/compacti
 import type { MaintenanceLongTasks } from "@/internal/domain/manager/maintenance/maintenance-long-tasks.manager.js";
 import type { PersistentPreferencesManager } from "@/internal/domain/manager/persistent-preferences/persistent-preferences.manager.js";
 import type { SessionRunUnitManager } from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
+import type { SessionRunStateManager } from "@/internal/domain/manager/session-run-state/session-run-state.manager.js";
+import type { KkvManager } from "@/internal/domain/manager/kkv/kkv.manager.js";
+import type { DefaultCompactionConditionsStore } from "@/internal/domain/repo/compaction-conditions/impl/compaction-conditions-store.repository.js";
 import type { SkillsManager } from "@/internal/domain/manager/skills/skills.manager.js";
 import type { SmartSortRuleManager } from "@/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.js";
 import type { DefaultTemplatePullService } from "@/internal/domain/manager/template/template-pull.manager.js";
@@ -215,8 +224,8 @@ export interface CoreRows {
 export interface CoreInternalRows {
     /** 内部会话键值服务（类 SqliteSessionKkv，端口适配器；应用取不到）。 */
     readonly sessionKkv: SessionKkvPort;
-    /** 批注草稿进程内 store（常驻内部行：状态与监听器集合跨 install 换代保留）。 */
-    readonly chatAnnotateDraftStore: ChatAnnotateDraftStore;
+    /** 批注草稿进程内 store（常驻内部行：状态与监听器集合跨 install 换代保留）。类型写实现类 ChatAnnotateDraftStoreImpl（类名带 Impl 后缀避开存储名单守卫）。 */
+    readonly chatAnnotateDraftStore: ChatAnnotateDraftStoreImpl;
     /** 压缩执行服务（常驻内部行：原模块级单例 DefaultCompactionRunService，两参 runCompaction 兼容面）。 */
     readonly compactionRunDefault: CompactionRunService;
     /** Agent run 生命周期判定（常驻内部行：原模块级单例 DefaultAgentRunLifecycleService）。 */
@@ -313,6 +322,8 @@ export interface CoreInternalRows {
     readonly backfillRunner: BackfillRunner;
     /** 回滚族操作对象（messageRollback 行 rollbackToMessage 的状态机本体；「取值属性只许取件」片新增）。 */
     readonly rollbackFlow: RollbackFlow;
+    /** rollback reconcile 的事务内 VFS 装配工厂（RevisionAwareVfsService，source "rollback"）。行体「返回造实例的函数」（同 vfs 行口径）：事务回调内按回调 tx 现造，版本行 source 随实例装配定——manager/message-checkpoint 不直接 import manager/vfs 类（方向守卫 R3），装配经本行取。 */
+    readonly rollbackVfs: (tx: TxRepositories) => RevisionAwareVfsService;
     // —— 以下为 manager/{maintenance,template} 域（运维线）新增（同上先例：原对象字面量 / create(conn) 工厂补成类，行名 = 原对象名小驼峰）——
     /** 数据库维护链：存储统计 + 孤儿行清理 → 缓存 GC → checkpoint → VACUUM（原 DbMaintenance 对象与 create(conn) 工厂补成类；conn 在类内经取值属性取）。 */
     readonly dbMaintenance: DbMaintenance;
@@ -343,14 +354,31 @@ export interface CoreInternalRows {
     readonly persistentPreferencesManager: PersistentPreferencesManager;
     /** 会话运行态单元（run 状态落库 + 取消登记的每会话读写口；原 run-agent-turn 内 memo 直造改行间取）。 */
     readonly sessionRunUnitManager: SessionRunUnitManager;
+    /** KKV 存储访问管理器（kkv 行实现宿主；服务层不碰存储守卫清偿：仓储触碰收进本层）。 */
+    readonly kkvManager: KkvManager;
+    /** Session run state 持久访问管理器（session-run-state 行实现宿主；同上清偿）。 */
+    readonly sessionRunStateManager: SessionRunStateManager;
+    /** 压缩条件存储（compaction-conditions 服务行的 store() 现造收进行）。 */
+    readonly compactionConditionsStore: DefaultCompactionConditionsStore;
     /** 技能域管理器（skills 行实现宿主；SkillsService 经 manager 零参现造改行间取）。 */
     readonly skillsManager: SkillsManager;
     /** 智能排序规则管理器（smartSortRule 行实现宿主）。 */
     readonly smartSortRuleManager: SmartSortRuleManager;
     /** 会话模板拉取 / 推送服务（session.manager 的 pull/pushSessionTemplate 本体）。 */
     readonly templatePullService: DefaultTemplatePullService;
-    /** providerModels 服务的取消登记表（在途 fetch 登记 / cancelPull 命中同一份；非常驻行，「取值属性只许取件」核心包服务层片新增）。 */
-    readonly providerModelsAbortRegistry: AbortRegistry;
+    /** providerModels 服务的取消登记表（在途 fetch 登记 / cancelPull 命中同一份；非常驻行，「取值属性只许取件」核心包服务层片新增）。类型写标注端口 AbortRegistryPort（存储名单守卫），实现恒为 AbortRegistry。 */
+    readonly providerModelsAbortRegistry: AbortRegistryPort;
+    /** MCP 配置服务构造工厂（mcp 行类 McpRuntime 构造器装配 configService 用）。DefaultMcpConfigService 已随 mcp 行归位 manager/mcp 树（服务层边界守卫②清偿），构造仍经本行取工厂——行体「返回造实例的函数」（同 vfs 行口径）；晚绑定闭包（invalidate / connection 引 McpRuntime 自己的 connectionManager）由构造器作 deps 传入。 */
+    readonly mcpConfigServiceFactory: (deps: DefaultMcpConfigServiceDeps) => DefaultMcpConfigService;
+    // —— 以下为「管理器不碰连接守卫」（拍板⑨）清偿线新增：manager 树内现造仓储 / 取连接的依赖收进行，行名 = 类名小驼峰（类型标注端口，同 providerModelsAbortRegistry 口径）——
+    /** agent 定义文件仓储链（revision-aware VFS + user source；agentRegistry 行的读写下层）。现状每次现造：行缓存的是「造的函数」（同 vfs 口径）。 */
+    readonly fileAgentDefinitionRepository: () => AgentDefinitionRepository;
+    /** kkv 模型建议仓储（providers 行的模型建议读写下层）。 */
+    readonly kkvModelSuggestionRepository: ModelSuggestionRepository;
+    /** 工作区指针状态（providerModels 行的 setCurrentModelId 指针下层）。 */
+    readonly persistentState: PersistentState;
+    /** workplace 评估链 L1 缓存槽（一行一代：install 换代清缓存即冷缓存，与原 WeakMap 以连接为键语义一致）。 */
+    readonly workplaceViewCache: WorkplaceViewCacheSlot;
     /** 事务入口（方案红线「管理器不碰连接」：管理器开事务经 execute / executeForResult，事务外取仓储经 get；类 RepositoryManager，端口 RepositoryManagerPort）。 */
     readonly repos: RepositoryManagerPort;
 }

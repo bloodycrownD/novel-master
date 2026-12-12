@@ -8,7 +8,6 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  MessageBodyText  } from "../../src/internal/domain/component/chat/message-body-text.js";
-import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
 import {  AttachmentChip  } from "../../src/api/model/chat/presentation/attachment-chip.js";
 import {  CORE_CATALOGS  } from "../../src/api/common/i18n/index.js";
 import {  createTranslator  } from "../../src/api/common/i18n.js";
@@ -123,7 +122,9 @@ describe("history workplaceChange compat (T-CR8)", () => {
         await vfs.write("/hist.md", "hist-body");
         const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        // di 测试改道：PromptAssembler 原静态对象补成类登记内部行 promptAssembler，
+        // prepare 改走 Result 通道——从登记表取实例调用（testSessionKkv 已 freshCore 绑定）。
+        const prepared = unwrap(await getInternalRow("promptAssembler").prepare(
             [
                 userMsg(
                     "回放",

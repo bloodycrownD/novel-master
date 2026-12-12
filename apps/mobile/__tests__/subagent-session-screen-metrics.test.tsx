@@ -178,21 +178,21 @@ function buildHarness(): {
         abortRun: jest.fn(async () => undefined),
         writeSessionFinalRate: jest.fn(),
     };
-    const manager = new SessionStreamUnitManager({
-                eventBus,
-        abortRegistry: {has: () => false, abort: jest.fn()},
-        runRepo: runRepo as never,
-        sessions: {get: async () => ({id: CHILD_SESSION_ID, title: '子会话'})},
-        projects: {get: async () => ({id: 'p1', name: '项目'})},
-        messages: {
+    // 对象装配拍板②：manager 七依赖改类内取值属性经登记表现取，harness 逐槽给替身；
+    // 构造 params 只剩 settledGraceMs（宽限销毁时长，本套件钉住 30s）。
+    fakeServices('eventBus', eventBus);
+    fakeServices('runRepo', runRepo);
+    fakeServices('sessions', {get: async () => ({id: CHILD_SESSION_ID, title: '子会话'})});
+    fakeServices('projects', {get: async () => ({id: 'p1', name: '项目'})});
+    fakeServices('messages', {
         listBySession: jest.fn(async () => ({kind: 'completed' as const, value: []})),
         listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})),
         listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
-        },
-        notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
-        settledGraceMs: 30_000,
-        runAgentTurn: jest.fn() as never,
     });
+    // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run 触达，本套件不发起 run。
+    fakeServices('agentRunManager', {run: jest.fn()});
+    fakeServices('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)});
+    const manager = new SessionStreamUnitManager({settledGraceMs: 30_000});
     manager.markHydrated();
     return {manager, eventBus};
 }

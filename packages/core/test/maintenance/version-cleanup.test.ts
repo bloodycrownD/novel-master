@@ -15,18 +15,18 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { createVersionCleanupTask } from "../../src/internal/domain/manager/maintenance/version-cleanup.manager.js";
+import { VersionCleanupTask } from "../../src/internal/domain/manager/maintenance/version-cleanup.manager.js";
 import { SessionFiles } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
-import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT, VfsVersionRetention } from "@/api/model/persistent-preferences/preference-keys.js";
+import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT } from "@/api/model/persistent-preferences/preference-keys.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import { SqliteMessageCheckpointRepository } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 
-/** 与 service/maintenance 装配点同款的保留上限读取口（读偏好 + parse 统一口径）。 */
-const VersionCleanupTask = createVersionCleanupTask(async (conn) => {
-    const rawLimit = await freshCore(conn).get("preferences").getPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
-    return VfsVersionRetention.parse(rawLimit.ok ? rawLimit.value : undefined);
-});
+// di 测试改道（对象装配方案「测试」节）：createVersionCleanupTask 工厂随红线
+// 「不许工厂函数造对象」退役；保留上限的「读偏好 + parse」口径已逐字内联进
+// VersionCleanupTask.run（nm-preferences KKV 直读，与 preferences 行同一存储），
+// conn 经登记表 repos 行在用的时候才取（checkpoint-db 夹具已 freshCore 装入），
+// 测试直构任务类即可。
 
 let db: CheckpointDb;
 let projectId: string;
@@ -63,7 +63,7 @@ describe("version-cleanup（T-GC2 保留上限）", () => {
     it("默认上限 20：只数无引用版本，超限收最旧，当前版本不收", async () => {
         const rel = "limit-default.md";
         const versions = await writeVersions(rel, 25);
-        await VersionCleanupTask.run({ conn: db.conn, batchBudget: 100 });
+        await new VersionCleanupTask().run({ batchBudget: 100 });
         const remaining = await versionsOf(wp(rel));
         // head（v25，当前版本）+ 最近 20 份无引用；v1..v4 收走。
         assert.equal(remaining.length, 21);
@@ -78,7 +78,7 @@ describe("version-cleanup（T-GC2 保留上限）", () => {
         try {
             const rel = "limit-small.md";
             const versions = await writeVersions(rel, 10);
-            await VersionCleanupTask.run({ conn: db.conn, batchBudget: 100 });
+            await new VersionCleanupTask().run({ batchBudget: 100 });
             const remaining = await versionsOf(wp(rel));
             // head（v10）+ 最近 5 份无引用（v5..v9）——当前版本不占候选名额。
             assert.equal(remaining.length, 6);
@@ -95,7 +95,7 @@ describe("version-cleanup（T-GC2 保留上限）", () => {
         try {
             const rel = "limit-invalid.md";
             await writeVersions(rel, 25);
-            await VersionCleanupTask.run({ conn: db.conn, batchBudget: 100 });
+            await new VersionCleanupTask().run({ batchBudget: 100 });
             const remaining = await versionsOf(wp("limit-invalid.md"));
             assert.equal(remaining.length, 21);
         } finally {
@@ -115,7 +115,7 @@ describe("version-cleanup（T-GC2 保留上限）", () => {
         for (let i = 10; i < 25; i++) {
             await db.writeWorkplaceFile(projectId, sessionId, rel, `ref#${i}`);
         }
-        await VersionCleanupTask.run({ conn: db.conn, batchBudget: 100 });
+        await new VersionCleanupTask().run({ batchBudget: 100 });
         const remaining = await versionsOf(wp(rel));
         // 无引用候选 = 24 份（v1..v9, v11..v25），收最旧 4 份（v1..v4）；v10 被锚点
         // 引用、不在候选集，无论多旧都保留；v25 是当前版本。
@@ -132,7 +132,7 @@ describe("version-cleanup（T-GC1 引用口径）", () => {
         await db.messageCheckpoint.capture(sessionId, projectId, message.id);
         // 锚点删除（record 成为孤儿）：引用集只算存活锚点——被撤销轮次的版本不再受保护。
         await new SqliteMessageCheckpointRepository(db.conn).deleteCheckpointsForMessages(sessionId, [message.id]);
-        await VersionCleanupTask.run({ conn: db.conn, batchBudget: 100 });
+        await new VersionCleanupTask().run({ batchBudget: 100 });
         const remaining = await versionsOf(wp(rel));
         assert.equal(remaining.length, 21);
     });
@@ -150,7 +150,7 @@ describe("version-cleanup（T-GC1 引用口径）", () => {
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "1");
         try {
             await writeVersions("noise.md", 30);
-            await VersionCleanupTask.run({ conn: db.conn, batchBudget: 100 });
+            await new VersionCleanupTask().run({ batchBudget: 100 });
             // 旧路径的 rename 前版本仍被存活锚点 record 引用 → 不收。
             assert.deepEqual(await versionsOf(wp(rel)), [beforeRename]);
             // 新路径：head 是 source='rename' 的当前版本。
@@ -179,7 +179,7 @@ describe("version-cleanup（T-GC1 引用口径）", () => {
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "1");
         try {
             await writeVersions("noise2.md", 30);
-            await VersionCleanupTask.run({ conn: db.conn, batchBudget: 100 });
+            await new VersionCleanupTask().run({ batchBudget: 100 });
             // 后续清理按上限 1 收 noise2 的无引用候选，但被锚点引用的版本不按
             // 「无引用」收走、超限也不清。
             assert.deepEqual(await versionsOf(wp(rel)), [kept]);
@@ -194,7 +194,7 @@ describe("version-cleanup（T-GC1 引用口径）", () => {
             const written = await db.vfs.write(metaPath, `meta#${i}`);
             assert.ok(written.ok, `meta write failed: ${written.ok ? "" : written.error.detail}`);
         }
-        await VersionCleanupTask.run({ conn: db.conn, batchBudget: 100 });
+        await new VersionCleanupTask().run({ batchBudget: 100 });
         const remaining = await versionsOf(metaPath);
         assert.equal(remaining.length, 21);
     });

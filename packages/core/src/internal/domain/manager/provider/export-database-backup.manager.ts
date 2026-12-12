@@ -13,7 +13,6 @@ import {AppError} from "@/api/common/errors/app-error.js";
 import type {Result} from "@/api/common/errors/either.js";
 import type {Interrupt, Outcome} from "@/api/common/errors/outcome.js";
 import type {TdbcConnection} from "@/internal/infra/tdbc/ports/connection.port.js";
-import {CoreInternal} from "@/api/registry/core-internal.js";
 import {ProviderTableSnapshotIo} from "@/internal/domain/repo/provider/provider-table-snapshot.js";
 
 /** scrub 导出副本时 ATTACH 的别名（两端逐字一致）。 */
@@ -21,6 +20,8 @@ const EXPORT_ATTACH_ALIAS = "export_db";
 
 /** 导出链路的平台注入点（两端平台能力，不在登记表——保留方法参数注入）。 */
 export type ExportDatabaseBackupDeps = {
+    /** 活动连接（checkpoint 与 scrub 的目标库）：desktop `DesktopDb.get` / mobile 调用方持有的当代连接（与 import 链 getLiveConnection 同口径注入，管理器不取 conn 条目）。 */
+    getConnection: () => Promise<TdbcConnection>;
     /** WAL checkpoint（`busy != 0` 即失败，不进拷贝）：desktop `DesktopDb.checkpoint` / mobile `MobileDb.checkpointMobileDatabase`。 */
     checkpointDatabase: (conn: TdbcConnection) => Promise<Result<void, AppError>>;
     /** 活动库路径解析：desktop `resolveDbPath`（同步）/ mobile `resolveMobileDatabaseFilePath`（异步）。 */
@@ -51,7 +52,9 @@ export class DatabaseBackupExport {
      * 独立 IO 注入点），测试以注入 deps 走整链。
      */
     async toPath(destPath: string, deps: ExportDatabaseBackupDeps, checkpoint?: () => Interrupt | null): Promise<Outcome<void>> {
-        const conn = CoreInternal.get("conn");
+        // 活动连接由平台 deps 注入（拍板⑨「管理器不碰连接」：CoreInternal.get("conn")
+        // 不许出现在管理器里；import 链 getLiveConnection 同款注入口径）。
+        const conn = await deps.getConnection();
         const checkpointed = await deps.checkpointDatabase(conn);
         if (!checkpointed.ok) {
             return { kind: "failed", error: checkpointed.error };

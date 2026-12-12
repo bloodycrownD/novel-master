@@ -5,6 +5,7 @@
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
+import {SimpleEventBus} from '@novel-master/core/common';
 import notifee from '@notifee/react-native';
 import {Platform} from 'react-native';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
@@ -29,7 +30,10 @@ jest.mock('@/lib/service/chat/impl/session-stream-unit-manager.service', () => {
 });
 
 jest.mock('@/lib/manager/startup-cleanup.manager', () => ({
-    StartupCleanupManager: {run: jest.fn(async () => undefined)},
+    // 行体 = new 本类（对象装配拍板①）：替身按类给，实例 run 即 jest.fn。
+    StartupCleanupManager: class {
+        run = jest.fn(async () => undefined);
+    },
 }));
 jest.mock('@/lib/logic/chat/stream-token-estimator', () => ({
     StreamTokenEstimator: {primeModelHint: jest.fn(), createForSession: jest.fn()},
@@ -45,15 +49,20 @@ jest.mock('@/lib/service/mcp/impl/mcp.service', () => ({
     },
 }));
 jest.mock('@/lib/repository/ui-pref/impl/ui-pref.repository', () => ({
-    UiPrefRepository: {
-        // uiPref 行 = UiPrefRepository.create(kkv) 的 store（登记行 uiPref，spec §3.2 ◆）：
-        // app-entry 的 syncAppVersionForRichRender 与通知偏好桥的 readBoolPref 都在 store 级
-        // 单参形态（fold 后 UiPrefRepository 的 repository 级双参形态退役）。store 提为模块级
-        // 替身，T-K8/T-K9 的 mockResolvedValue 改打在 store 实例上。
-        create: jest.fn(() => mockUiPrefStore),
+    // uiPrefRepo 行体 = new UiPrefRepository()（对象装配拍板①：kkv 经类内取值属性取核心行，
+    // 原 UiPrefRepository.create(kkv) 工厂随「不许工厂函数造对象」退役）。替身按类给：
+    // 实例成员直转 store 级替身——app-entry 的 syncAppVersionForRichRender 与通知偏好桥的
+    // readBoolPref 都在 store 级单参形态；store 替身提为模块级，T-K8/T-K9 的
+    // mockResolvedValue 改打在 store 实例上。
+    UiPrefRepository: class {
+        get = mockUiPrefStore.get;
+        set = mockUiPrefStore.set;
+        listKeys = mockUiPrefStore.listKeys;
+        readBoolPref = mockUiPrefStore.readBoolPref;
+        syncAppVersionForRichRender = mockUiPrefStore.syncAppVersionForRichRender;
     },
 }));
-/** uiPref 行返回的 store 替身（factory 引用 mock 前缀变量，jest hoist 允许）。 */
+/** uiPrefRepo 行返回的 store 替身（factory 引用 mock 前缀变量，jest hoist 允许）。 */
 const mockUiPrefStore = {
     get: jest.fn(async () => ({ok: true as const, value: undefined})),
     set: jest.fn(async () => undefined),
@@ -118,6 +127,9 @@ const state = {
 const mockRuntime = {
     conn: {},
     kkv: {},
+    // 条目 eventBus（MobileEntryRows）：登记表 install 后登记行/管理器的类内取值属性
+    // 经 Services.get('eventBus') 现取（对象装配拍板②）——缺条目即「未登记」红。
+    eventBus: new SimpleEventBus(),
     state,
     // chatMessages 行（桥注入 effect 经 Services.get('chatMessages').streamUnits()）构造期
     // pick 的 runtime 条目（R14/R21 后行 deps 清单）：compactionRepo→compactionRun、
@@ -192,7 +204,8 @@ beforeEach(() => {
     persistedSessionId = null;
     managerModule.__instances.length = 0;
     managerModule.__prefBridges.length = 0;
-    AgentFinishedNotification.resetKeepAliveStateForTests();
+    // Manager 改类后复位口是实例方法（类本身不存状态，方法只是模块 holder 的行为入口），现造实例调用。
+    new AgentFinishedNotification().resetKeepAliveStateForTests();
     mockRuntime.sessions.listByProject = jest.fn(async (projectId: string) => ({
         ok: true as const,
         value: sessionRows.filter(row => row.projectId === projectId),
@@ -251,7 +264,7 @@ describe('通知偏好桥与常驻保活启动挂点（T-K8/T-K9）', () => {
     const originalOS = Platform.OS;
 
     afterEach(() => {
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
         (Platform as {OS: string}).OS = originalOS;
     });
 

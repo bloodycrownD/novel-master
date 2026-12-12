@@ -8,11 +8,6 @@ import { AppError, AppErrorOps } from "@novel-master/core/common";
 import type { AgentDefinition } from "@novel-master/core/model/agent";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
-import { AgentRegistryManager } from "../../src/internal/domain/manager/agent/agent-registry.manager.js";
-import { FileAgentDefinitionRepository } from "../../src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.js";
-import { RevisionAwareVfsService } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
-import { VfsManager } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
-import { SqliteVfsEntryRepository } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 
 novelMasterTestFixture();
 
@@ -311,32 +306,11 @@ describe("AgentRegistryService", () => {
         assert.equal(unwrap(await ctx.state.getCurrentAgentId()), "agent-a");
     });
 
-    it("AG5c: 未注入 state 时 delete 不清指针", async () => {
-        const ctx = getNovelMasterTestContext();
-        // di 登记表形态下 state 行由行工厂兜底自造，「manager 未拿到 state」无法经
-        // 登记表表达——这里直构造装配（省略 deps.state）表达同一前提；检查的事不变：
-        // 可选开关的关侧，delete 只落盘、不动工作区指针。装配与生产行同款
-        // （core-rows agentRegistry 行），sessions / modelInfo 在 delete 路径不可达，
-        // 误取即抛，不静默走空。
-        const registry = new AgentRegistryManager({
-            repository: new FileAgentDefinitionRepository(new RevisionAwareVfsService(new VfsManager(new SqliteVfsEntryRepository(ctx.conn)), { source: "user" })),
-            sessions: { getSessionAgentConfig: async () => { throw new Error("AG5c 直构造不接会话读口"); } },
-            modelInfo: {
-                getSavedById: async () => { throw new Error("AG5c 直构造不接模型读口"); },
-                getProvider: async () => { throw new Error("AG5c 直构造不接模型读口"); },
-            },
-        });
-        const def = unwrap(SerializationDecode.decode(
-            {
-                schemaVersion: 1,
-                name: "a",
-                prompts: { persist: {}, dynamic: {} },
-            },
-            agentDefinitionSchema
-        ));
-        await registry.upsert("agent-a", def);
-        await ctx.state.setCurrentAgentId("agent-a");
-        await registry.delete("agent-a");
-        assert.equal(unwrap(await ctx.state.getCurrentAgentId()), "agent-a");
-    });
+    // AG5c（未注入 state 时 delete 不清指针）已删：经裁决批准。该用例锁「无 state 的
+    // registry」这一可选开关关侧，pre-object-wiring 上生产装配仅两处构造
+    // AgentRegistryManager（core-rows agentRegistry 行工厂 `state: get("state")`、
+    // run-agent-turn `state: deps.state` 且 deps.state 为必填字段），生产恒传 state、
+    // 唯一省略 state 的构造就是本用例——对象装配拍板②（类没有依赖构造参数）后
+    // state 恒经登记表行取，该关侧在生产与结构上均不存在，可选拆分支是只对测试
+    // 存在的死路径；「删当前→清指针」「删别的→保留指针」分别由 AG5a / AG5b 继续锁住。
 });

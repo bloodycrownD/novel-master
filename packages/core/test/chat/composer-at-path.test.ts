@@ -10,7 +10,7 @@ import {  composerAtPath  } from "../../src/internal/domain/component/chat/compo
 describe("composer-at-path", () => {
     it("T-ATD2: Picker token 为 @path；目录尾 /；扫描落库带前导 /", () => {
         const tokens = unwrap(composerAtPath.tokensFromPickerSelection(["/notes"], ["/a.md"]));
-        assert.deepEqual(tokens, ["../../src/notes/", "../../src/a.md"]);
+        assert.deepEqual(tokens, ["@/notes/", "@/a.md"]);
         const scanned = AttachmentScanner.scanAtPaths(tokens.join(" "));
         assert.equal(scanned.length, 2);
         assert.equal(scanned[0]!.path, "/notes/");
@@ -29,7 +29,7 @@ describe("composer-at-path", () => {
     });
 
     it("findActiveAtQuery: @/a.md 无尾空格为活跃；带尾空格则关闭", () => {
-        const bare = "../../src/a.md";
+        const bare = "@/a.md";
         assert.ok(composerAtPath.detectQuery(bare, bare.length));
         assert.equal(composerAtPath.detectQuery(bare, bare.length)!.query, "/a.md");
         assert.equal(composerAtPath.detectQuery(`${bare} `, `${bare} `.length), null);

@@ -13,7 +13,7 @@
  */
 import {AssertionError} from '@novel-master/core/common';
 
-/** 槽表：键与登记表的服务行/条目名同空间（'chatMessages'、'uiPref'……）。 */
+/** 槽表：键与登记表的服务行/条目名同空间（'chatMessages'、'uiPrefRepo'……）。 */
 const slots = new Map<string, unknown>();
 
 /**

@@ -14,7 +14,6 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import type { LlmToolDefinition } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
-import {  PromptLlmInputCount  } from "../../../src/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
 import {  TokenCountTools  } from "../../../src/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
 import {  mountTokenizerRegistryForTests, chunkCountingFakeFactory  } from "../../helpers/mount-tokenizer-registry-for-tests.js";
 import { PromptBuilder } from "../../../src/internal/domain/manager/prompt/render-prompt.manager.js";
@@ -26,6 +25,9 @@ import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 freshCore({} as TdbcConnection);
 const tokenizerFamilyRegistry = getInternalRow("tokenizerFamilyRegistry");
 const serializePromptLlmInput: PromptBuilder["cliText"] = (...args) => getInternalRow("promptBuilder").cliText(...args);
+// di 测试改道（对象装配方案「测试」节）：PromptLlmInputCount 对象字面量补成类登记内部行
+// promptLlmInputCount，行实例方法 count / countApproximate 与原单例语义一致。
+const promptLlmInputCount = getInternalRow("promptLlmInputCount");
 
 const TOOLS: readonly LlmToolDefinition[] = [
     {
@@ -81,16 +83,16 @@ describe("本地计数含 tools 段", () => {
     it("countApproximate（core 字符折算兜底）：带 tools 比不带大；空数组与不带一致", async () => {
         mountTokenizerRegistryForTests();
         const registry = tokenizerFamilyRegistry;
-        const without = unwrap(await PromptLlmInputCount.countApproximate({
+        const without = unwrap(await promptLlmInputCount.countApproximate({
             ...BASE_PARAMS,
             registry,
         }));
-        const withTools = unwrap(await PromptLlmInputCount.countApproximate({
+        const withTools = unwrap(await promptLlmInputCount.countApproximate({
             ...BASE_PARAMS,
             registry,
             tools: TOOLS,
         }));
-        const withEmpty = unwrap(await PromptLlmInputCount.countApproximate({
+        const withEmpty = unwrap(await promptLlmInputCount.countApproximate({
             ...BASE_PARAMS,
             registry,
             tools: [],
@@ -110,12 +112,12 @@ describe("本地计数含 tools 段", () => {
         mountTokenizerRegistryForTests({ families: { tiktoken: tiktokenFake.factory } });
         const registry = tokenizerFamilyRegistry;
 
-        const without = unwrap(await PromptLlmInputCount.count({
+        const without = unwrap(await promptLlmInputCount.count({
             ...BASE_PARAMS,
             registry,
             tokenizerOverride: "tiktoken",
         }));
-        const withTools = unwrap(await PromptLlmInputCount.count({
+        const withTools = unwrap(await promptLlmInputCount.count({
             ...BASE_PARAMS,
             registry,
             tokenizerOverride: "tiktoken",

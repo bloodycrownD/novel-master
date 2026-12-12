@@ -22,8 +22,8 @@ lib/repository/
 | vfs-io | `vfs-io.port` | `vfs-io.repository` | VFS 导入导出（选文件 → core 两段式 → 另存为）+ 导入格式 MIME 白名单 | 登记行 vfsIoRepo（同上） |
 | document-io | `document-io.port` | `document-io.repository` | 系统文档选择器 / 另存为的编排 | 登记行 documentIoRepo（无状态函数包，静态对象直包） |
 | file-io | `file-io.port` | `rn-file-io.repository` | RN 文件 URI / 字节转换 / blob-util fs 取用 | 登记行 fileIoRepo（同上） |
-| appearance-pref | `appearance-pref.port` | `appearance-pref.repository` | 外观偏好（KKV）读写 | 登记行 appearancePref（懒 deps） |
-| ui-pref | `ui-pref.port` | `ui-pref.repository` | 手机本地偏好（KKV `nm-mobile-ui`）的读写、更新偏好、版本纪元 | 登记行 uiPref（`UiPrefRepository.create(kkv)`） |
+| appearance-pref | `appearance-pref.port` | `appearance-pref.repository` | 外观偏好（KKV）读写 | 登记行 appearancePrefRepo（懒 deps） |
+| ui-pref | `ui-pref.port` | `ui-pref.repository` | 手机本地偏好（KKV `nm-mobile-ui`）的读写、更新偏好、版本纪元 | 登记行 uiPrefRepo（`UiPrefRepository.create(kkv)`） |
 
 ## 怎么用
 

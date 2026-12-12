@@ -150,15 +150,8 @@ export class DefaultAgentRunner {
     /** 对话轨 / 事件轨差异（原 AgentRunnerDepsAssembler.assemble 的 includeCompactionOrchestrator）：true 时压缩链依赖（compactionConditions / messages）可取，事件轨（子代理）两依赖恒不可取，与原装配逐键一致。 */
     private readonly includeCompactionOrchestrator: boolean;
 
-    constructor(
-        /** 本 run 的会话（每 run 数据）。 */
-        readonly session: AgentSession,
-        /** 本 run 的工具注册表（每 run 数据；toolRunner 构造期绑定同原口径）。 */
-        private readonly registry: ToolRegistry<BuiltinToolContext>,
-        /** 本 run 的工具上下文（每 run 数据）。 */
-        readonly toolCtx: BuiltinToolContext,
-        includeCompactionOrchestrator: boolean,
-    ) {
+    // 构造参数均为每 run 数据：session 是本 run 的会话；registry 是本 run 的工具注册表（toolRunner 构造期绑定同原口径）；toolCtx 是本 run 的工具上下文；includeCompactionOrchestrator 对话轨 true / 事件轨 false。
+    constructor(readonly session: AgentSession, private readonly registry: ToolRegistry<BuiltinToolContext>, readonly toolCtx: BuiltinToolContext, includeCompactionOrchestrator: boolean) {
         this.toolRunner = new ToolRunner(registry);
         this.includeCompactionOrchestrator = includeCompactionOrchestrator;
     }
@@ -189,28 +182,9 @@ export class DefaultAgentRunner {
     /** mutating 工具并行 settled 后同步 checkpoint；失败会中断当前 agent run（messageCheckpoint 行切片；两轨装配恒传，与原行为一致）。 */
     private get messageCheckpoint(): Pick<DefaultMessageCheckpointService, "capture" | "backfillMissingBaselines" | "release"> { return CoreInternal.get("messageCheckpoint"); }
 
-    /** 压缩执行所需的消息服务切片（hide + 截断入口；对话轨可取，事件轨 undefined——原 includeCompactionOrchestrator:false 装配同款）。 */
-    private messages(): AgentRunnerMessages | undefined {
-        return this.includeCompactionOrchestrator ? CoreInternal.get("messages") : undefined;
-    }
-
     /** 压缩条件评估器（对话轨可取；事件轨 undefined，同上）。 */
     private compactionConditions(): CompactionConditionEvaluator | undefined {
         return this.includeCompactionOrchestrator ? CoreInternal.get("compactionConditions") : undefined;
-    }
-
-    /** 压缩执行 ops（原构造期 createCompactionOps({sessionKkv, messages}) 现造；CompactionOps 无状态协作类，sessionKkv / messages 在其类内取值属性取，行实例一代一套——绑定语义与原「deps 绑死闭包」一致）；messages 未注入时为 null——压缩路径由 assert 拦截（子代理不注入）。 */
-    private compaction(): CompactionOps | null {
-        return this.messages() == null ? null : new CompactionOps();
-    }
-
-    /** 每步 tool_use 查找源（可见-only；messages 行 + 本 run toolCtx.sessionId 推导，原 assembler 同款）。 */
-    private async listVisibleSessionMessages(): Promise<readonly ChatMessageData[]> {
-        const read = await CoreInternal.get("messages").listBySession(this.toolCtx.sessionId, { includeHidden: false });
-        // nm-throw: keep — Outcome→throw 转码：同 chat-agent-session 口径，交 runner 收口。
-        if (read.kind === "failed") throw read.error;
-        assert(read.kind === "completed", "listVisibleSessionMessages 未注入 hooks，listBySession 不应产生中断");
-        return read.value;
     }
 
     async run(options: AgentRunOptions): Promise<Result<AgentRunResult, AppError>> {
@@ -578,7 +552,10 @@ export class DefaultAgentRunner {
                         // 条件压缩直调化：不再经 eventOrchestrator.emit，改调构造体绑定的压缩 ops。
                         // ops 由构造体在 deps.messages 注入时绑定；messages 由 assembleAgentRunnerDeps
                         // 在 includeCompactionOrchestrator:true 时与 compactionConditions 同注入。
-                        const compaction = this.compaction();
+                        // 压缩 ops 现造（CompactionOps 无状态协作类，sessionKkv / messages 在其类内取值属性取，行实例一代一套——绑定语义与原「deps 绑死闭包」一致）；
+                        // messages 切片（hide + 截断入口）对话轨可取，事件轨 undefined——原 includeCompactionOrchestrator:false 装配同款；未注入时压缩路径由 assert 拦截（子代理不注入）。
+                        const compactionMessages = this.includeCompactionOrchestrator ? CoreInternal.get("messages") : undefined;
+                        const compaction = compactionMessages == null ? null : new CompactionOps();
                         assert(compaction != null, "compaction requires messages");
                         const hiddenDepth = await this.compactionConditions()!.getHideStartDepth();
                         if (!hiddenDepth.ok) return finishRunFailure(hiddenDepth.error);
@@ -639,7 +616,16 @@ export class DefaultAgentRunner {
                 //    代价是 ephemeral run 每 step 一次全列读——已知取舍，甲案保守。
                 let toolUseLookupMessages: readonly ChatMessageData[] | undefined;
                 if (protocol === "gemini") {
-                    toolUseLookupMessages = stepCompactionEmitted || !persistMessages ? await this.listVisibleSessionMessages() : visibleBeforePrepare;
+                    if (stepCompactionEmitted || !persistMessages) {
+                        // 每步 tool_use 查找源（可见-only；messages 行 + 本 run toolCtx.sessionId 推导，原 assembler 同款）。
+                        const read = await CoreInternal.get("messages").listBySession(this.toolCtx.sessionId, { includeHidden: false });
+                        // nm-throw: keep — Outcome→throw 转码：同 chat-agent-session 口径，交 runner 收口。
+                        if (read.kind === "failed") throw read.error;
+                        assert(read.kind === "completed", "listBySession 不应产生中断");
+                        toolUseLookupMessages = read.value;
+                    } else {
+                        toolUseLookupMessages = visibleBeforePrepare;
+                    }
                 }
 
                 // 计时采集（spec 指标口径）：requestStartedAtMs 为请求发起时刻；

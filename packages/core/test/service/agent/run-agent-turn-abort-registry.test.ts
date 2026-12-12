@@ -718,6 +718,12 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
                 get(target, prop, receiver) {
                     if (prop === "read") {
                         return async (path: string) => {
+                            // 闸门只拦工作区规则文件的读：本用例钉的是「runner 期组装的两个
+                            // 文件之间」的停止窗口；前奏技能装配（assembleSkillsToolContext →
+                            // SkillsManager.listSkills 读 /meta/skills/**）等其余读不经闸门
+                            // 直接放行——否则闸门拦到的是前奏读，中止被前奏检查点收口成
+                            // FINISHED('')（无 STARTED 的空串形态），测不到 runner 期终态。
+                            if (!path.replaceAll("\\\\", "/").startsWith(wtRoot)) return target.read(path);
                             readCalls += 1;
                             readEntered();
                             await readGate;
@@ -1549,9 +1555,11 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
         runtime.eventBus = events.bus;
         const streams = countingStreamRegistry();
         runtime.streamRegistry = streams.registry;
-        const service = turnService(runtime);
 
         // 子会话刚创建、runChildAgent 尚未进入时，停**父**会话。
+        // 顺序硬要求（对齐 T-CHILD-CP2）：proxy 必须先替换 runtime.sessions 再调
+        // turnService——turnService 把 runtime.sessions register 进登记表后，服务经
+        // CoreInternal 取到的是 register 时刻的对象，事后替换 runtime 字段不再生效。
         const sessionsManager = sessionManagerFor(ctx);
         const originalCreateSubSession = sessionsManager.createSubSession.bind(sessionsManager);
         runtime.sessions = new Proxy(sessionsManager, {
@@ -1569,6 +1577,7 @@ describe("r3-run-3 子 run 前奏检查点 / abort 注册前移", () => {
                 return Reflect.get(target, prop, receiver);
             },
         }) as unknown as AgentTurnDeps["sessions"];
+        const service = turnService(runtime);
 
         await ctx.state.setCurrentAgentId("test-default-agent");
         await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);

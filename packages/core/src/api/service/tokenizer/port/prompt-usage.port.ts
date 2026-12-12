@@ -19,7 +19,7 @@ import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.j
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 import type { ResolvedPromptTokens, ResolveCurrentPromptTokensOptions, EstimateSessionParams } from "@/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import type { SessionTokenStats } from "@/api/model/tokenizer/session-token-stats.js";
-import type { PromptTokenCountResult } from "@/internal/domain/repo/tokenizer/port/count-prompt-llm-input.port.js";
+import type { PromptTokenCountResult } from "@/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
 
 import type { CountPromptLlmInputParams } from "@/api/model/tokenizer/count-prompt-llm-input-params.js";
 import type { ChatTokenMessage } from "@/api/model/tokenizer/chat-token-message.js";

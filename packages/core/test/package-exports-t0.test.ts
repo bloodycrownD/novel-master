@@ -120,8 +120,10 @@ describe("T0 package exports (@novel-master/core entry)", () => {
         assert.equal(typeof resolvePlatformDriverName, "function");
         assert.equal(typeof registerPlatformDriver, "function");
         assert.equal(typeof createEnvSecretStore, "function");
-        assert.equal(typeof PromptBuilder, "object");
-        assert.equal(typeof PromptBuilder.assemble, "function");
+        // 对象装配：PromptBuilder 对象字面量补成类（登记内部行 promptBuilder）——
+        // 导出契约从「对象 + 方法」变「类 + 原型方法」，assemble 面检查等价换形。
+        assert.equal(typeof PromptBuilder, "function");
+        assert.equal(typeof PromptBuilder.prototype.assemble, "function");
     });
 
     it("session agent config 契约仍在（schema 锚源模块，类型形态随 model/chat）", () => {
@@ -136,9 +138,12 @@ describe("T0 package exports (@novel-master/core entry)", () => {
     });
 
     it("从 @novel-master/core/service/agent 导出 AgentProjectResolver.resolve（sessionId 必填签名）", () => {
-        // Step 10 契约：sessionId 升级为必填后，函数仍从公开子入口导出。
-        assert.equal(typeof AgentProjectResolver.resolve, "function");
-        assert.equal(AgentProjectResolver.resolve.length, 3);
+        // Step 10 契约：sessionId 升级为必填后，函数仍从公开子入口导出。对象装配
+        // 把 AgentProjectResolver 对象字面量补成类：静态 (runtime, projectId, sessionId)
+        // 三参收窄为实例方法 (projectId, sessionId) 两参（runtime 依赖经登记表自取），
+        // 契约检查等价换形到原型方法。
+        assert.equal(typeof AgentProjectResolver.prototype.resolve, "function");
+        assert.equal(AgentProjectResolver.prototype.resolve.length, 2);
         // 类型仅作 import 契约存在，锁定 ResolvedAgentForProject 两个 source 分支可达。
         const _typeCheck: ResolvedAgentForProject = {
             source: "session",

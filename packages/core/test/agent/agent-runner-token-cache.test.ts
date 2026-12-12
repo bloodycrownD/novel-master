@@ -5,9 +5,11 @@
  * 既有用例都直接调 helper/driver 或手工构造 context，把 agent-runner 里
  * `tools` / `sessionKkv` 两行删掉也不会变红。
  */
-import {  getNovelMasterTestContext  } from "../helpers/novel-master-fixture.js";
+import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 import type { SkillService } from "../../src/api/service/skills/port/skill.port.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import type { CoreSet } from "../../src/api/registry/core-set.port.js";
+import type { CompactionConditionEvaluator } from "../../src/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
@@ -46,21 +48,32 @@ const RUN_MODEL_ID = "anthropic/claude";
 const PROJECT_ID = "p-token-cache";
 const SESSION_ID = "s-token-cache";
 
+// 本文件经 getNovelMasterTestContext 取共享内存库（repos 真行 / G-1 种的 saved model 行
+// 都要 conn），先注册文件级 before/after 夹具再跑用例。
+novelMasterTestFixture();
+
 /**
  * 每个用例一个 session KKV：runner 的写/删断言直接落在它上面
  * （写侧是 fire-and-forget，但内存实现同步落 Map，run 返回即可读）。
  */
 let sessionKkv: SessionKkvService;
 
+/**
+ * 原对象字面量随对象装配补成类（登记内部行 chatTokenEstimateMemo，成员改实例方法）：
+ * 类无依赖、无内存状态（memo 两表留模块级 holder），直构实例调成员与旧对象字面量语义一致。
+ */
+const chatTokenEstimateMemo = new ChatTokenEstimateMemo();
+
 /** 读 KKV 里落库的 prompt 占用原始值（null = 行不存在 / 已删）。 */
 /**
  * di 测试改道（对象装配方案「测试」节）：DefaultAgentRunner 的依赖全部改为类内取值属性经
  * CoreInternal 取——假件登记进登记表（register 进条目，读取时条目优先于行缓存），
  * runner 只直构四个每 run 数据（session / registry / toolCtx）。与原 runnerDeps 逐键对应：
- * modelRequests / eventBus / skills / preferences 是测试可替换的假件，sessionKkv 默认登记内存
- * 假件（原 runnerDeps 同款），savedModels 经 repos 行按类取——登记只拦 SavedModelRepository 的
- * noop 假件、其余转投真 repos；promptTokenUsage / lastPromptUsage / workplace / messageCheckpoint
- * 走登记表真件（与原缺省填充一致）。
+ * modelRequests / eventBus / skills / preferences 是测试可替换的假件，sessionKkv 登记
+ * beforeEach 备好的文件级内存假件（原 runnerDeps 传同名变量同款），savedModels 经 repos 行按类取
+ * ——登记只拦 SavedModelRepository 的 noop 假件、其余转投真 repos；promptTokenUsage /
+ * lastPromptUsage / workplace / messageCheckpoint 走登记表真件（与原缺省填充一致）；
+ * compactionConditions / messages 是可选假件（原 deps 同为可选，未传即无压缩评估）。
  */
 function registerRunnerDeps(options: {
     session: AgentSession;
@@ -70,14 +83,19 @@ function registerRunnerDeps(options: {
     eventBus?: SimpleEventBus;
     skills?: () => AgentRunnerSkills;
     preferences?: AgentRunnerPreferences;
+    compactionConditions?: CompactionConditionEvaluator;
+    messages?: MessageService;
 }): DefaultAgentRunner {
     const core = freshCore(getNovelMasterTestContext().conn);
     core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
     if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
     if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
-    registerInternalRow("sessionKkv", createMemorySessionKkv());
-    return new DefaultAgentRunner(options.session, options.registry, options.toolCtx, false);
+    if (options.compactionConditions != null) core.register("compactionConditions", options.compactionConditions as unknown as CoreSet["compactionConditions"]);
+    if (options.messages != null) core.register("messages", options.messages as unknown as CoreSet["messages"]);
+    registerInternalRow("sessionKkv", sessionKkv);
+    // 原 runnerDeps 不传 compactionConditions 时评估器为 undefined（无评估）；传了才走对话轨压缩链。
+    return new DefaultAgentRunner(options.session, options.registry, options.toolCtx, options.compactionConditions != null);
 }
 
 function rawPromptTokenRow(): Promise<string | null> {
@@ -940,12 +958,12 @@ describe("AgentRunner → 压缩评估 ctx 的组装指纹透传 (r4-core-2)", (
         mountTokenizerRegistryForTests({ families: { tiktoken: chunkCountingFakeFactory("tiktoken").factory } });
         sessionApiPromptTokenCache.clearAll();
         sessionKkv = createMemorySessionKkv();
-        ChatTokenEstimateMemo.clear();
+        chatTokenEstimateMemo.clear();
     });
 
     afterEach(() => {
         sessionApiPromptTokenCache.clearAll();
-        ChatTokenEstimateMemo.clear();
+        chatTokenEstimateMemo.clear();
     });
 
     it("评估那次 resolve 收到的 ctx.workplaceFingerprint 非空、等于 assemble 产物、且增量分解的按指纹缓存被填充", async () => {
@@ -1048,7 +1066,7 @@ describe("AgentRunner → 压缩评估 ctx 的组装指纹透传 (r4-core-2)", (
                 "指纹应逐字等于 assemble 产物（path|status|mtimeMs|bodyLength）"
             );
             assert.ok(
-                ChatTokenEstimateMemo.lookupWorkplaceEstimateByFingerprint(fingerprint!) != null,
+                chatTokenEstimateMemo.lookupWorkplaceEstimateByFingerprint(fingerprint!) != null,
                 "增量分解的按指纹估读缓存应被填充（证明指纹真到了 resolve，而非只到 trigger）"
             );
         }

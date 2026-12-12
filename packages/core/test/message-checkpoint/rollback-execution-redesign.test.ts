@@ -51,7 +51,10 @@ describe("rollback execution redesign", () => {
             tailAssistant.id,
         ));
 
-        const resetSpy = mock.method(RevisionAwareVfsService.prototype, "resetHeadToVersion");
+        // 回滚链事务内走 InTransaction 形态（restore-path.manager.ts:125），事务外
+        // 包装 resetHeadToVersion 不再经过——mock 目标随事务写法定稿改道，守护的
+        // 「仅 diff 路径实质拨回」不变。
+        const resetSpy = mock.method(RevisionAwareVfsService.prototype, "resetHeadToVersionInTransaction");
         try {
             await ctx.sessionFs.rollbackFilesToMessage(
                 session.id,

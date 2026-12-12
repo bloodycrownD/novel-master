@@ -179,7 +179,14 @@ describe("push-session-workspace（session → project 整树推送）", () => {
         // 事务内推送（真在写库），随后人为抛错回滚
         await assert.rejects(
             ctx.conn.transaction(async (tx) => {
-                await SessionWorkspacePush.push(tx, project.id, session.id);
+                // di 测试改道（对象装配方案「测试」节）：SessionWorkspacePush 原静态对象补成类
+                //（无依赖、无内存状态），静态调用改实例方法；push 首参改收事务取件口
+                // TxRepositories——按 RepositoryManager 事务视图同形（get(仓储类) → new 类(tx)）
+                // 给驱动事务句柄包一层适配。人为抛错回滚的断言口径不变。
+                const txRepos = {
+                    get: (ctor: new (conn: unknown) => unknown) => new ctor(tx),
+                } as never;
+                await new SessionWorkspacePush().push(txRepos, project.id, session.id);
                 throw new Error("boom");
             }),
             /boom/,

@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  GeminiMapper  } from "../../../src/internal/domain/repo/llm/gemini-content-mapper.js";
 import type { ChatMessageData } from "../../../src/api/model/chat/message.js";
-import {  OrphanToolResults  } from "../../../src/internal/domain/manager/prompt/normalize-orphan-tool-results-for-llm.manager.js";
+// di 测试改道（对象装配拍板②）：OrphanToolResults 对象字面量补成类，登记内部行
+// orphanToolResults——测试经行取件口消费。
+import {  getInternalRow  } from "../../helpers/fresh-core.js";
+
+/** 孤儿 tool_result / tool_use 归一化（登记表内部行）。 */
+const orphanToolResults = () => getInternalRow("orphanToolResults");
 
 // 六期签名适配：chatMessagesToGeminiContents 返回 Result，本文件的既有断言
 // 全部跑在成功值上——本地同名 wrapper 拆包（失败原样抛出 AppError），调用点
@@ -232,7 +237,7 @@ describe("gemini-content-mapper", () => {
                 },
             },
         ];
-        const normalized = OrphanToolResults.normalizeForLlm(visible);
+        const normalized = orphanToolResults().normalizeForLlm(visible);
         const contents = chatMessagesToGeminiContents(normalized);
         assert.equal(contents[0]?.role, "user");
         assert.equal(contents[0]?.parts[0]?.functionResponse, undefined);
@@ -430,7 +435,7 @@ describe("gemini-content-mapper", () => {
         assert.ok(fullSource.length > visible.length);
 
         // 生产链路口径：出站历史先过 orphan 归一化（agent-runner 每步都做）
-        const outbound = OrphanToolResults.normalizeForLlm(visible);
+        const outbound = orphanToolResults().normalizeForLlm(visible);
         const withVisible = chatMessagesToGeminiContents(outbound, {
             toolLookupMessages: visible,
         });
@@ -464,7 +469,7 @@ describe("gemini-content-mapper", () => {
             "未归一化历史下两种源必然分叉"
         );
         // 归一化后（生产口径）两者重新等价：孤儿 tool_result 已被拍平
-        const normalizedOrphan = OrphanToolResults.normalizeForLlm(orphanOnly);
+        const normalizedOrphan = orphanToolResults().normalizeForLlm(orphanOnly);
         assert.deepEqual(
             chatMessagesToGeminiContents(normalizedOrphan, {
                 toolLookupMessages: visible,

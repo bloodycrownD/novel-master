@@ -79,7 +79,9 @@ describe('db-maintenance.service', () => {
     it('T-DMM1: getStats 读统计不拦，与桌面端一致', async () => {
         const stats = await maintenance.getStats();
         expect(stats.ok).toBe(true);
-        expect(mockGetStorageStats).toHaveBeenCalledWith(liveConn);
+        // 对象装配拍板②：conn 不再过核心维护服务形参（核心侧经登记表 conn 条目自取），
+        // 手机端→核心边界的新形态是无参直读；活连接的登记仍由上面 Services.register 兜住。
+        expect(mockGetStorageStats).toHaveBeenCalledWith();
     });
 
     it('T-DMM1: Agent 运行中 run 沿核心守卫失败透传中文错误，错误后不再采后置体积', async () => {
@@ -104,7 +106,8 @@ describe('db-maintenance.service', () => {
         const stats = await maintenance.getStats();
 
         expect(mockStat).toHaveBeenCalledWith('/db/novel_master_vfs');
-        expect(mockGetStorageStats).toHaveBeenCalledWith(liveConn);
+        // 对象装配拍板②：conn 不再过核心维护服务形参，新边界形态是无参直读。
+        expect(mockGetStorageStats).toHaveBeenCalledWith();
         expect(mockGetStorageStats).toHaveBeenCalledTimes(1);
         // 四期签名：成功值在 Result.value 里。
         expect(stats).toEqual({
@@ -124,7 +127,8 @@ describe('db-maintenance.service', () => {
         const result = await maintenance.run();
 
         expect(mockRunMaintenance).toHaveBeenCalledTimes(1);
-        expect(mockRunMaintenance).toHaveBeenCalledWith(liveConn, undefined);
+        // 对象装配拍板②：conn 不再过核心维护服务形参；mobile 无取消来源，opts 仍为 undefined。
+        expect(mockRunMaintenance).toHaveBeenCalledWith(undefined);
         expect(mockStat).toHaveBeenCalledTimes(2);
         expect(result).toEqual({
             ok: true,

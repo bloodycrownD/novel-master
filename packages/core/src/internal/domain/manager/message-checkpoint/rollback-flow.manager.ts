@@ -38,8 +38,6 @@ import { ErrorMessage } from "@/api/common/i18n/error-message.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
-import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
-import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 
 /** 回滚可选参数。 */
 export type RollbackOptions = {
@@ -138,6 +136,9 @@ export class RollbackFlow {
 
     /** checkpoint 缺失 revision 回补（内部行 backfillMissingRevision）。 */
     private get backfillMissingRevision() { return CoreInternal.get("backfillMissingRevision"); }
+
+    /** 事务内 VFS 装配工厂（内部行 rollbackVfs，source "rollback"；RevisionAwareVfsService / VfsManager 是 manager/vfs 类，message-checkpoint 域不直接 import——方向守卫 R3）。 */
+    private get rollbackVfs() { return CoreInternal.get("rollbackVfs"); }
 
     /**
      * 回滚链分段打点探针（从 sessionFsOptions 条目派生；未注入（默认）时所有探针点零开销）。
@@ -285,7 +286,7 @@ export class RollbackFlow {
         // 墓碑删除）发 source='rollback' 的墓碑版本行——删除也是版本（§3.2），在文件
         // 历史可见；「回滚恢复不产生版本」特指把指针拨回的那一半。
         // 事务内 VFS 装配走 revision-aware 包装（实现 VfsService 端口的写路径权威），事务回调内以 tx 取件装配；VFS 变更走事务内形态（事务外形态会在回调内再开事务，死锁）。
-        const vfs = new RevisionAwareVfsService(new VfsManager(tx.get(SqliteVfsEntryRepository)), { source: "rollback" });
+        const vfs = this.rollbackVfs(tx);
         // 事务回调内必须经回调传入的 tx 取件（tx.get）——外层 this.repos.get 在事务持有连接互斥锁
         // 期间不可用（tdbc 驱动 mutex 语义），那是死锁不是报错。
         const entryRepo = tx.get(SqliteVfsEntryRepository);
@@ -381,13 +382,13 @@ export class RollbackFlow {
                     // 探测（file 行 → active 补 live hash，否则补 deleted 墓碑），不再有 entryId 门。
                     const backfilled = await this.backfillMissingRevision.backfillIfNeeded({ revisionRepo, entryRepo, contentStore, logicalPath, targetVersion: version });
                     if (backfilled.ok) {
-                        restoreResult = await restoreOps.restoreToRevision({ tx, logicalPath, version, liveHeadByPath, prefetch: prefetchForRestore });
+                        restoreResult = await restoreOps.restoreToRevision(tx, { logicalPath, version, liveHeadByPath, prefetch: prefetchForRestore });
                     } else {
                         restoreResult = Result.err(backfilled.error);
                     }
                 }
             } else {
-                restoreResult = await restoreOps.restoreToRevision({ tx, logicalPath, version, liveHeadByPath, prefetch: prefetchForRestore });
+                restoreResult = await restoreOps.restoreToRevision(tx, { logicalPath, version, liveHeadByPath, prefetch: prefetchForRestore });
             }
             const outcome = TdbcTransaction.unwrapOrRollback(restoreResult);
             if (outcome === "skipped_same_version") {

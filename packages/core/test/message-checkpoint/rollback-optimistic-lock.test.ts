@@ -51,6 +51,30 @@ function wrapConnWithRaceWrite(
     return wrapped;
 }
 
+/**
+ * di 测试改道：注入写入走「真 conn 代」的完整 vfs 写链——对象装配后 vfs 写链的
+ * 连接改经登记表现取（CoreInternal.get("repos") → conn），用例里 freshCore(wrapped)
+ * 之后 svfs.write 会掉进自己劫持的事务里级联注入。注入回调先 freshCore(ctx.conn)
+ * 切回真 conn 代完成真实文件写入（entry + revision 都落库，与「agent 并发写文件」
+ * 等价），finally 再切回 wrapped 代让 rollback 链的下一个事务继续被劫持；此刻
+ * rollback 事务尚未 BEGIN，切换只动登记表，事务回调内只用 tx 面、不受换代影响。
+ */
+function injectRaceWrite(
+    realConn: TdbcConnection,
+    wrappedConn: TdbcConnection,
+    svfs: { write(path: string, content: string): Promise<unknown> },
+    path: string,
+): Promise<void> {
+    return (async () => {
+        freshCore(realConn);
+        try {
+            await svfs.write(path, `race-${path}`);
+        } finally {
+            freshCore(wrappedConn);
+        }
+    })();
+}
+
 describe("MessageRollbackService A-22 optimistic lock (T-SC11)", () => {
     it("T-SC11a: 事务开始前持续注入子树写入 → 重试耗尽后 ROLLBACK_CONFLICT", async () => {
         const ctx = getNovelMasterTestContext();
@@ -71,17 +95,16 @@ describe("MessageRollbackService A-22 optimistic lock (T-SC11)", () => {
         // 事务开始前持续注入子树写入——多于重试上限，最后一次重试仍冲突并向上抛。
         const messagesBefore = (outcomeValue(await ctx.messages.listBySession(session.id))).length;
         let raceRound = 0;
-        const sessionFs = freshCore(
-            wrapConnWithRaceWrite(
-                ctx.conn,
-                () => {
-                    raceRound += 1;
-                    return svfs.write(`${wp}/race-${raceRound}.md`, `race-${raceRound}`);
-                },
-                // 比重试上限多，确保最后一次重试仍然冲突 → 向上抛 ROLLBACK_CONFLICT。
-                10,
-            ),
-        ).get("sessionFs");
+        const wrappedConn = wrapConnWithRaceWrite(
+            ctx.conn,
+            () => {
+                raceRound += 1;
+                return injectRaceWrite(ctx.conn, wrappedConn, svfs, `${wp}/race-${raceRound}.md`);
+            },
+            // 比重试上限多，确保最后一次重试仍然冲突 → 向上抛 ROLLBACK_CONFLICT。
+            10,
+        );
+        const sessionFs = freshCore(wrappedConn).get("sessionFs");
 
         const rejected = unwrapErr(await sessionFs.rollbackFilesToMessage(session.id, project.id, user1.id));
         assert.equal(
@@ -123,16 +146,15 @@ describe("MessageRollbackService A-22 optimistic lock (T-SC11)", () => {
         // 只注入 1 次：第一次事务冲突 → 重试；第二次重试时子树 MAX(version) 快照
         // 与事务内重读一致 → 提交成功。
         let raceRound = 0;
-        const sessionFs = freshCore(
-            wrapConnWithRaceWrite(
-                ctx.conn,
-                () => {
-                    raceRound += 1;
-                    return svfs.write(`${wp}/race-${raceRound}.md`, "race");
-                },
-                1,
-            ),
-        ).get("sessionFs");
+        const wrappedConn = wrapConnWithRaceWrite(
+            ctx.conn,
+            () => {
+                raceRound += 1;
+                return injectRaceWrite(ctx.conn, wrappedConn, svfs, `${wp}/race-${raceRound}.md`);
+            },
+            1,
+        );
+        const sessionFs = freshCore(wrappedConn).get("sessionFs");
 
         unwrap(await sessionFs.rollbackFilesToMessage(session.id, project.id, user1.id));
 

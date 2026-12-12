@@ -398,3 +398,99 @@ test("index 子命令：dump symbol-index（spec §3.4 调试面），表格与 
     fs.rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test("对象装配拍板形态：取值属性一行取件 / 登记表行 new / 逐方法转调 / 现造工厂不报；换一种写法仍被抓到", () => {
+  const src = [
+    "class Holder {",
+    "  private get repos() { return CoreInternal.get('repos'); }",
+    "  run(): unknown { return this.repos; }",
+    "  private get cached() { return this.map.get('k'); }",
+    "  run2(): unknown { return this.cached; }",
+    "  private get withFallback() { return CoreInternal.get('kkv') ?? null; }",
+    "  run3(): unknown { return this.withFallback; }",
+    "}",
+    "export const Rows = { thing: () => new Thing() };",
+    "void Rows.thing;",
+    "export const Rows2 = { made: () => buildThing() };",
+    "Rows2.made();",
+    "export const Rows3 = { bound: (x: string) => new Thing(x) };",
+    "Rows3.bound('a');",
+    "export const makeThing = () => new Thing();",
+    "makeThing();",
+    "export class Service {",
+    "  private get tracker() { return CoreInternal.get('tracker'); }",
+    "  setActive(active: boolean): void { this.tracker.setActive(active); }",
+    "  isActive(): boolean { return this.tracker.isActive(); }",
+    "  workplaceAt(root: string): Workplace { return new Workplace(root); }",
+    "  state(): State { return new State(CoreInternal.get('kkv')); }",
+    "  pick(v: string): string { return v; }",
+    "  wrap(v: string): string { return this.pick(v); }",
+    "  wrap2(v: string): string { return this.pick(v + '!'); }",
+    "  make2(root: string): Workplace { return new Workplace(DEFAULT_ROOT); }",
+    "}",
+    "const svc = new Service();",
+    "svc.setActive(true);",
+    "svc.isActive();",
+    "svc.workplaceAt('/r');",
+    "svc.state();",
+    "svc.wrap('x');",
+    "svc.wrap2('x');",
+    "svc.make2('/r');",
+    "",
+  ].join("\n");
+  const findings = scan([unit("packages/demo/src/wiring.ts", src)]);
+  for (const symbol of ["Holder.repos", "Rows.thing", "Service.setActive", "Service.isActive", "Service.workplaceAt", "Service.state"]) {
+    assert.equal(findings.find((finding) => finding.symbol === symbol), undefined, `${symbol} 是对象装配拍板形态，不判死不判内联不判薄包装`);
+  }
+  assert.equal(verdictOf(findings, "Holder.cached"), "INLINE_CANDIDATE", "接收者不是取件口的取值属性仍报内联");
+  assert.equal(verdictOf(findings, "Holder.withFallback"), "INLINE_CANDIDATE", "取件后带兜底/加工的取值属性仍报内联");
+  assert.equal(verdictOf(findings, "Rows2.made"), "PASS_THROUGH", "行体调工厂函数（不是 new 类）仍判薄包装");
+  assert.equal(verdictOf(findings, "Rows3.bound"), "PASS_THROUGH", "带参数的行体仍判薄包装");
+  assert.equal(verdictOf(findings, "makeThing"), "PASS_THROUGH", "顶层 var-fn 零参 new 不是登记表行，仍判薄包装");
+  assert.equal(verdictOf(findings, "Service.wrap"), "PASS_THROUGH", "同类内转发仍是薄包装");
+  assert.equal(verdictOf(findings, "Service.wrap2"), "INLINE_CANDIDATE", "转调实参不派生仍报内联");
+  assert.equal(verdictOf(findings, "Service.make2"), "INLINE_CANDIDATE", "现造工厂实参不来自形参仍报内联");
+});
+
+test("事务接缝与仓储 SQL 载体：@Transactional 单引用与 Repository 单引用方法不报；零引用仍判 DEAD；非仓储同款照报", () => {
+  const src = [
+    "const Transactional = (target: unknown, key: string, descriptor: PropertyDescriptor): PropertyDescriptor => descriptor;",
+    "export class Project {",
+    "  @Transactional",
+    "  async createInTransaction(tx: Tx, project: Row): Promise<void> { await tx.insert(project); }",
+    "  @Transactional",
+    "  async goneInTransaction(tx: Tx): Promise<void> { await tx.wipe(); }",
+    "  async plainOnce(tx: Tx): Promise<void> { await tx.other(); }",
+    "}",
+    "const project = new Project();",
+    "project.createInTransaction(tx, row);",
+    "project.plainOnce(tx);",
+    "export class BoxRepository {",
+    "  async vacuum(): Promise<void> { await this.conn.execute('VACUUM'); }",
+    "  async gone(): Promise<void> { return; }",
+    "}",
+    "new BoxRepository().vacuum();",
+    "export class NotRepo {",
+    "  async tidy(): Promise<void> { await this.conn.execute('VACUUM'); }",
+    "}",
+    "new NotRepo().tidy();",
+    "",
+  ].join("\n");
+  const findings = scan([unit("packages/demo/src/seams.ts", src)]);
+  assert.equal(findings.find((finding) => finding.symbol === "Project.createInTransaction"), undefined, "@Transactional 单引用是事务双形态接缝，不判内联");
+  assert.equal(verdictOf(findings, "Project.goneInTransaction"), "DEAD", "零引用的 @Transactional 仍判死");
+  assert.equal(verdictOf(findings, "Project.plainOnce"), "INLINE_CANDIDATE", "非装饰的单引用方法照常报内联");
+  assert.equal(findings.find((finding) => finding.symbol === "BoxRepository.vacuum"), undefined, "仓储方法是 SQL 载体，单引用不判内联");
+  assert.equal(verdictOf(findings, "BoxRepository.gone"), "DEAD", "仓储零引用仍判死");
+  assert.equal(verdictOf(findings, "NotRepo.tidy"), "INLINE_CANDIDATE", "非仓储类的同款单引用仍报内联");
+});
+
+test("api 面装配接缝：api 树的 call 消费救 TEST_ONLY；仅测试消费仍 TEST_ONLY；new 注册位不算接缝", () => {
+  const findings = scan([
+    unit("packages/core/src/api/registry/binder.ts", "export function bindRegistry(target: unknown): void {}\nexport function bindTarget(): void {}\n"),
+    unit("packages/core/src/api/registry/composer.ts", "import { bindRegistry, bindTarget } from './binder.js';\nbindRegistry({});\nnew bindTarget();\n"),
+    unit("packages/core/test/binder.test.ts", "import { bindRegistry, bindTarget } from '../src/api/registry/binder.js';\nbindRegistry(null);\nnew bindTarget();\n"),
+  ], { mode: "all" });
+  assert.equal(verdictOf(findings, "bindRegistry"), "KEEP_PUBLIC", "api 树 call 消费是装配接缝（引用面口径外），不判 TEST_ONLY");
+  assert.equal(verdictOf(findings, "bindTarget"), "TEST_ONLY", "new 注册位不是接缝调用，api 树 new 不救 TEST_ONLY");
+});

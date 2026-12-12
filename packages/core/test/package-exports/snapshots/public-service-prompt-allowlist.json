@@ -1,4 +1,5 @@
 [
-  "PromptAssemble",
-  "PromptService"
+ "DefaultPromptAssembleService",
+ "DefaultPromptService",
+ "PromptOrchestration"
 ]

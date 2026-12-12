@@ -11,7 +11,7 @@ const DEFAULT_ENGINE: VfsMarkdownPreviewEngineContract = 'webview';
 const ALLOWED_ENGINES: readonly VfsMarkdownPreviewEngineContract[] = ['rn', 'webview'];
 
 export class VfsMarkdownPreviewEngine implements VfsMarkdownPreviewEngineService {
-    private get uiPref() { return Services.get('uiPref'); }
+    private get uiPref() { return Services.get('uiPrefRepo'); }
 
     default(): VfsMarkdownPreviewEngineContract {
         return DEFAULT_ENGINE;

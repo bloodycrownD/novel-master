@@ -8,7 +8,7 @@
  *   usage 仅含两个耗时字段（token 统计不受影响）。
  */
 
-import {  getNovelMasterTestContext  } from "../helpers/novel-master-fixture.js";
+import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 import type { SkillService } from "../../src/api/service/skills/port/skill.port.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
@@ -48,7 +48,7 @@ const MOCK_SESSION_ID = "test-session";
  */
 function registerRunnerDeps(options: {
     session: AgentSession;
-    model: Pick<DefaultModelRequestService, "request">;
+    modelRequests: Pick<DefaultModelRequestService, "request">;
     registry: ToolRegistry<BuiltinToolContext>;
     toolCtx: BuiltinToolContext;
     eventBus?: SimpleEventBus;
@@ -56,7 +56,7 @@ function registerRunnerDeps(options: {
     preferences?: AgentRunnerPreferences;
 }): DefaultAgentRunner {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequests", options.model as DefaultModelRequestService);
+    core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
     if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
     if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
@@ -146,6 +146,8 @@ function makeRunner(
         toolCtx: mockToolCtx(mockVfs()),
     });
 }
+
+novelMasterTestFixture();
 
 describe("agent-runner 请求计时采集（T-AR）", () => {
     it("流式请求：firstTokenMs = 首个内容事件时刻 − 发起，durationMs = await 结束 − 发起（T-AR1）", async () => {

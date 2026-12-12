@@ -4,7 +4,7 @@
  * `impl/storage.service.ts`（DefaultStorageService；数据清理的事务链与 Agent
  * 守卫在核心维护服务入口，本服务只补体积采样与 busy 计数；备份域子件
  * `impl/db-backup.service.ts`，端口见 `db-backup.port.ts`；
- * 日志导出子件 `impl/log-export.ts`）。
+ * 日志导出子件 `@/lib/manager/log-export.manager.ts`）。
  */
 import type {AppError, Result} from '@novel-master/core/common';
 import type {DbBackupService} from './db-backup.port';

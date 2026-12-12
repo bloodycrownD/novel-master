@@ -203,6 +203,95 @@ function isPassThroughShape(fnNode: ts.Node): boolean {
     return args.length === paramNames.length && args.every((arg, index) => isParamDerived(arg, paramNames[index]));
 }
 
+// ---------- 拍板形态识别（docs/Iterations/object-wiring/spec.md） ----------
+// 对象装配方案钉死、nm-style 旧判定不认识的三种形态：取值属性一行取件（「取值属性只许取件」）、
+// 登记表行只会 new 类（「行体只能是 () => new 类()」）、服务逐方法转调与现造工厂（「服务实现类
+// 变成逐方法转调…的薄类」「带数据参数、每次调用现造的对象不算依赖，照旧在方法里 new」）。
+// 这四种形态在规则层豁免薄包装/内联裁决；形参派生判据复用 isParamDerived，换一种写法仍会被抓到。
+
+/** 取件口名字集（spec「取件口」表）：CoreInternal / CoreServices / Services。 */
+const PICKER_NAMES = new Set(["CoreInternal", "CoreServices", "Services"]);
+
+/** 函数体的单表达式视图：表达式体原样；块体恰一条 return / 表达式语句时返回其表达式。 */
+function singleBodyExpression(node: ts.Node): ts.Expression | null {
+    const fn = node as ts.FunctionLikeDeclaration;
+    if (fn.body == null) return null;
+    if (!ts.isBlock(fn.body)) return fn.body;
+    if (fn.body.statements.length !== 1) return null;
+    const statement = fn.body.statements[0];
+    if (ts.isReturnStatement(statement)) return statement.expression ?? null;
+    if (ts.isExpressionStatement(statement)) return statement.expression;
+    return null;
+}
+
+function plainParamsOf(fnNode: ts.Node): string[] | null {
+    const names: string[] = [];
+    for (const param of (fnNode as ts.FunctionLikeDeclaration).parameters) {
+        if (!ts.isIdentifier(param.name) || param.initializer != null || param.dotDotDotToken != null) return null;
+        names.push(param.name.text);
+    }
+    return names;
+}
+
+/** 取值属性只许取件：get 访问器体恰为 `return <取件口>.get("行名");`。 */
+function isPickerGetter(fnNode: ts.Node): boolean {
+    if (!ts.isGetAccessorDeclaration(fnNode)) return false;
+    const expression = singleBodyExpression(fnNode);
+    if (expression == null || !ts.isCallExpression(expression)) return false;
+    const callee = expression.expression;
+    if (!ts.isPropertyAccessExpression(callee) || !ts.isIdentifier(callee.expression) || !PICKER_NAMES.has(callee.expression.text) || callee.name.text !== "get") return false;
+    return expression.arguments.length === 1 && ts.isStringLiteral(expression.arguments[0]);
+}
+
+/** 登记表行只会 new 类：对象容器的零参行体恰为 `new 类()`（行值经字符串键消费，按名计数不可见）。 */
+function isRegistryRowFactory(fnNode: ts.Node): boolean {
+    if (!ts.isArrowFunction(fnNode) && !ts.isFunctionExpression(fnNode)) return false;
+    if ((fnNode as ts.ArrowFunction).parameters.length !== 0) return false;
+    const expression = singleBodyExpression(fnNode);
+    return expression != null && ts.isNewExpression(expression);
+}
+
+/** 跨对象接收者：this.<成员>（本类之外的对象）或取件口/工厂调用链；裸 `this` 与裸名不算——同类内转发仍是薄包装。 */
+function isCrossObjectReceiver(receiver: ts.Expression): boolean {
+    if (ts.isPropertyAccessExpression(receiver)) return receiver.expression.kind === ts.SyntaxKind.ThisKeyword;
+    return ts.isCallExpression(receiver) || ts.isNewExpression(receiver);
+}
+
+/** 服务逐方法转调：体恰一条对「另一对象成员」的调用（含 void 转发语句），实参由形参派生或两侧皆空。 */
+function isPerMethodDelegation(fnNode: ts.Node): boolean {
+    const expression = singleBodyExpression(fnNode);
+    if (expression == null || !ts.isCallExpression(expression)) return false;
+    const callee = expression.expression;
+    if (!ts.isPropertyAccessExpression(callee) || !isCrossObjectReceiver(callee.expression)) return false;
+    const paramNames = plainParamsOf(fnNode);
+    if (paramNames == null) return false;
+    const args = expression.arguments;
+    return args.length === paramNames.length && args.every((arg, index) => isParamDerived(arg, paramNames[index]));
+}
+
+/** 现造工厂：类方法体恰一条 `return new 类(...)`，零参（依赖在实参里自取）或实参由形参派生。 */
+function isPerCallFactory(fnNode: ts.Node): boolean {
+    if (!ts.isMethodDeclaration(fnNode)) return false;
+    const expression = singleBodyExpression(fnNode);
+    if (expression == null || !ts.isNewExpression(expression)) return false;
+    const paramNames = plainParamsOf(fnNode);
+    if (paramNames == null) return false;
+    if (paramNames.length === 0) return true;
+    const args = expression.arguments ?? [];
+    return args.length === paramNames.length && args.every((arg, index) => isParamDerived(arg, paramNames[index]));
+}
+
+/** @Transactional 事务接缝（事务入口迁移拍板的 @Transactional 双形态）：装饰器标记的方法是接缝本命，单引用不内联。 */
+function hasTransactionalDecorator(declNode: ts.Node | null): boolean {
+    if (declNode == null || !ts.isMethodDeclaration(declNode)) return false;
+    return (declNode.modifiers ?? []).some((modifier) => ts.isDecorator(modifier) && ts.isIdentifier(modifier.expression) && modifier.expression.text === "Transactional");
+}
+
+/** 仓储类（名字以 Repository 结尾）：成员是 SQL 载体（红线「SQL 逐字挪成仓储方法」），单引用不内联。 */
+function isRepositoryContainer(symbol: SymbolInfo): boolean {
+    return symbol.container?.kind === "class" && symbol.container.name.endsWith("Repository");
+}
+
 // ---------- face / 门 / 求值 ----------
 
 /** 引用模型口径树：symbol-index 的 import 感知、prod-test 分桶、成员归因都以 packages+apps 工作区为界。 */
@@ -294,13 +383,21 @@ function judgeSymbol(symbol: SymbolInfo, index: SymbolIndex, anchors: Map<string
     if (ambiguous > 0) return emit(symbol, face, "AMBIGUOUS", `同名多定义（${ambiguous} 处），按名计数不可靠`, blockingOf(face, "AMBIGUOUS", mode));
     // ② object-binding 存活让位（注册位不计消费的另一半：函数本体经成员存活就不判死）
     if (bindings.length > 0 && bindingAlive(index, bindings)) return null;
+    // ②b 对象装配拍板形态（docs/Iterations/object-wiring/spec.md）：登记表行只会 new 类 /
+    // 取值属性一行取件 / 服务逐方法转调 / 现造工厂——在规则层豁免薄包装与内联裁决，
+    // 不按符号记账；形态之外的写法照常落进下面的 PASS_THROUGH / 引用计数分支。
+    if (anchor?.fnNode != null) {
+        const agreedForm = (symbol.container?.kind === "object" && isRegistryRowFactory(anchor.fnNode)) || isPickerGetter(anchor.fnNode) || isPerMethodDelegation(anchor.fnNode) || isPerCallFactory(anchor.fnNode);
+        if (agreedForm) return null;
+    }
     // ③ PASS_THROUGH 形态判定（static 方法豁免——旧 check-methods 语义）
     if (anchor?.fnNode != null && !anchor.isStatic && isPassThroughShape(anchor.fnNode)) {
         return emit(symbol, face, "PASS_THROUGH", `return f(x) 无策略薄包装（${refInfoOf(symbol, index)}）`, blockingOf(face, "PASS_THROUGH", mode));
     }
     // ④ 引用计数分支（0/1/多）→ keep 指令裁决
-    if (face === "private") return judgePrivate(symbol, index, anchor, directive, bindings, mode);
-    if (face === "class-public") return judgeClassPublic(symbol, index, anchor, directive, mode);
+    const transactional = hasTransactionalDecorator(anchor?.declNode ?? null);
+    if (face === "private") return judgePrivate(symbol, index, anchor, directive, bindings, mode, transactional);
+    if (face === "class-public") return judgeClassPublic(symbol, index, anchor, directive, mode, transactional);
     return judgeExported(symbol, index, directive, mode);
 }
 
@@ -309,7 +406,7 @@ function judgeSymbol(symbol: SymbolInfo, index: SymbolIndex, anchors: Map<string
  * keep-public 豁免限容器成员（class/object）——namespace 成员与顶层/嵌套函数是旧 inline 面域，
  * 只有 keep-local（且 >20 行）豁免。
  */
-function judgePrivate(symbol: SymbolInfo, index: SymbolIndex, anchor: DeclAnchor | null, directive: KeepDirective | undefined, bindings: readonly SymbolBinding[], mode: HygieneMode): Finding | null {
+function judgePrivate(symbol: SymbolInfo, index: SymbolIndex, anchor: DeclAnchor | null, directive: KeepDirective | undefined, bindings: readonly SymbolBinding[], mode: HygieneMode, transactional: boolean): Finding | null {
     const local = index.localRefs(symbol);
     const external = local.calls + local.refs;
     const memberFace = symbol.container != null && symbol.container.kind !== "namespace";
@@ -321,13 +418,14 @@ function judgePrivate(symbol: SymbolInfo, index: SymbolIndex, anchor: DeclAnchor
     if (external === 1) {
         if (directive === "keep-local" && anchor != null && anchor.lines > 20) return emit(symbol, "private", "KEEP_LOCAL", "nm-style 保留（需在报告说明理由）（1 call / 0 ref）", blockingOf("private", "KEEP_LOCAL", mode));
         if (directive === "keep-public" && memberFace) return emit(symbol, "private", "KEEP_PUBLIC", "nm-style 公共入口（需在报告说明理由）（1 call / 0 ref）", blockingOf("private", "KEEP_PUBLIC", mode));
+        if (transactional || isRepositoryContainer(symbol)) return null;
         return emit(symbol, "private", "INLINE_CANDIDATE", `只有一处引用，内联（${localRefInfo(local)}）`, blockingOf("private", "INLINE_CANDIDATE", mode));
     }
     return null;
 }
 
 /** class-public 面（旧 check-methods 生产口径）：globalRefs 只看 prod，test 不算消费。 */
-function judgeClassPublic(symbol: SymbolInfo, index: SymbolIndex, anchor: DeclAnchor | null, directive: KeepDirective | undefined, mode: HygieneMode): Finding | null {
+function judgeClassPublic(symbol: SymbolInfo, index: SymbolIndex, anchor: DeclAnchor | null, directive: KeepDirective | undefined, mode: HygieneMode, transactional: boolean): Finding | null {
     const refs = index.globalRefs(symbol);
     const prod = refs.prodCalls + refs.prodRefs;
     if (prod === 0) {
@@ -337,6 +435,7 @@ function judgeClassPublic(symbol: SymbolInfo, index: SymbolIndex, anchor: DeclAn
     if (prod === 1) {
         if (directive === "keep-local" && anchor != null && anchor.lines > 20) return emit(symbol, "class-public", "KEEP_LOCAL", "nm-style 保留（需在报告说明理由）（生产 1 引用）", blockingOf("class-public", "KEEP_LOCAL", mode));
         if (directive === "keep-public") return emit(symbol, "class-public", "KEEP_PUBLIC", "nm-style 公共入口（需在报告说明理由）（生产 1 引用）", blockingOf("class-public", "KEEP_PUBLIC", mode));
+        if (transactional || isRepositoryContainer(symbol)) return null;
         return emit(symbol, "class-public", "INLINE_CANDIDATE", `只有一处生产引用，内联（${globalRefInfo(refs)}）`, blockingOf("class-public", "INLINE_CANDIDATE", mode));
     }
     return null;
@@ -355,6 +454,12 @@ function judgeExported(symbol: SymbolInfo, index: SymbolIndex, directive: KeepDi
     const keepRescue = directive === "keep-public" || directive === "keep-local";
     if (prod === 0) {
         if (keepRescue) return emit(symbol, "exported", "KEEP_PUBLIC", "nm-style 保留（keep 指令，需在报告说明理由）（生产 0 引用）", blockingOf("exported", "KEEP_PUBLIC", mode));
+        // api 面装配接缝（对象装配 spec「core-services 造出登记表实例后调用一次 bindCoreInternal」）：
+        // 引用面按口径把 api 树排除在生产消费之外，但装配调用真实存在——call 形态的 api 树消费
+        // 单列 seamCalls 救援（new 注册不算，类与常量不受影响，FAKE_PUBLIC 的 allowlist 判定不变）。
+        if (refs.seamCalls > 0 && (symbol.form === "bare-fn" || symbol.form === "var-fn")) {
+            return emit(symbol, "exported", "KEEP_PUBLIC", `api 面装配调用 ${refs.seamCalls} 处（引用面口径外，需在报告说明理由）`, blockingOf("exported", "KEEP_PUBLIC", mode));
+        }
         if (index.publicNames.has(symbol.name)) return emit(symbol, "exported", "FAKE_PUBLIC", `生产 0 引用且命中 public snapshot allowlist（${globalRefInfo(refs)}）`, blockingOf("exported", "FAKE_PUBLIC", mode));
         if (test > 0) return emit(symbol, "exported", "TEST_ONLY", `生产 0 引用，仅测试消费（${globalRefInfo(refs)}）`, blockingOf("exported", "TEST_ONLY", mode));
         return emit(symbol, "exported", "DEAD", `生产 0 引用（${globalRefInfo(refs)}）`, blockingOf("exported", "DEAD", mode));

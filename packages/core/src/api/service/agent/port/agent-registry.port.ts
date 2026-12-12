@@ -19,7 +19,7 @@ import type { StoredConfigLabelDescriptors } from "@/api/model/agent/stored-conf
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import type { PromptLayoutError } from "@/internal/domain/component/agent/validate-agent-prompt-layout.js";
 import type { ValidateAgentDefinitionOptions } from "@/internal/domain/component/agent/validate-agent-definition.js";
-import type { AgentDefinitionEntry } from "@/internal/domain/repo/agent/port/agent-definition.port.js";
+import type { AgentDefinitionEntry } from "@/internal/domain/manager/agent/agent-registry.manager.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 

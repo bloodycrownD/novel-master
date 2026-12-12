@@ -66,7 +66,7 @@ const maintenanceRepo = {storageStats: async () => ({reclaimableBytes: 1024}), r
 
 jest.mock('@/lib/infra/db/db-file-path', () => ({MobileDatabaseFilePath: {resolve: async () => '/db/novel_master'}}));
 
-jest.mock('@/lib/service/storage/impl/log-export', () => ({LogExport: class { export = () => mockExportMobileLogs(); }}));
+jest.mock('@/lib/manager/log-export.manager', () => ({LogExportManager: class { export = () => mockExportMobileLogs(); }}));
 
 jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({retry: mockRetry}),

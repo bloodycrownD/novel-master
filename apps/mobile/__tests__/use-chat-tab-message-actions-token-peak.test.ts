@@ -46,15 +46,19 @@ fakeServices('messageRollback', {
 // 回滚事务通道（R20 两端一份后收 sessionFs 行）：hook 经 Services.get('sessionFs')
 // .rollbackWithDraft 触达核心回滚——断言面保持打在 mockRollbackWithDraft 上。
 fakeServices('sessionFs', {rollbackWithDraft: mockRollbackWithDraft});
-fakeServices('chat', new (require('@/lib/service/chat/impl/chat.service').DefaultChatService)({chatRepo: new (require('@/lib/repository/chat/impl/chat.repository').ChatRepository)({agentRegistry: {} as never})}));
+// 对象装配改道（服务/仓储改类内取值属性后零参构造，依赖调用时经登记表现取）：
+// chat 槽给真服务、chatRepo 槽给真仓储（核心四常驻行经 CoreServices 现取，零装配）。
+fakeServices('chatRepo', new (require('@/lib/repository/chat/impl/chat.repository').ChatRepository)());
+fakeServices('chat', new (require('@/lib/service/chat/impl/chat.service').DefaultChatService)());
 fakeServices('projectComposerStatus', {
     forSession: async () => [],
     refreshAfterSessionKkvCleared: async () => undefined,
 });
 fakeServices('chatSessionsApi', {writeComposerState: () => undefined});
 // applyComposerRestore 的状态条合并（Bug3：批注消息也走反投影）经 annotateDraft 槽，
-// 给 core 有状态单例（生产 annotateDraftRepo 行同源，union 形状兼容 chip store 口径）。
-fakeServices('annotateDraft', require('@novel-master/core/service/chat').annotateDraftService);
+// 给核心登记表 annotateDraft 常驻行实例（生产 annotateDraftRepo 行同源，union 形状
+// 兼容 chip store 口径；原核心包出口单例随「两端不引核心包实例」退役）。
+fakeServices('annotateDraft', require('@novel-master/core/registry').CoreServices.get('annotateDraft'));
 
 // 确认弹窗桥替身：自动按「回滚」（确认位）收场。
 const mockAppConfirm = jest.fn();

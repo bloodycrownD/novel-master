@@ -35,16 +35,22 @@ after(async () => {
     await db.conn.close();
 });
 
-/** mock Maintenance.schedule 收集安排的任务 id（链路安排点断言的观测面）。 */
+/** mock Maintenance.schedule 收集安排的任务 id（链路安排点断言的观测面）。schedule 现签名无 conn（对象装配：连接在任务类内经取值属性取），mock 签名跟住真实形态，首参吞 id 的旧形态会把 blob-gc 记漏。 */
 function watchSchedule(): { scheduled: string[]; restore(): void } {
     const scheduled: string[] = [];
-    const scheduleMock = mock.method(Maintenance, "schedule", (_conn: unknown, ...ids: readonly string[]) => {
+    const scheduleMock = mock.method(Maintenance, "schedule", (...ids: readonly string[]) => {
         scheduled.push(...ids);
     });
     return {
         scheduled,
         restore: (): void => scheduleMock.mock.restore(),
     };
+}
+
+/** blob-gc 现跑一代：任务类由 bootstrap 装配点现造（不登记行），freshCore 装一代连接后 new 出实例再 run——原静态 run({conn, batchBudget}) 随注入面退役，预算收进任务类内。 */
+async function runBlobGc(): Promise<void> {
+    freshCore(db.conn);
+    await new BlobGcTask().run();
 }
 
 /** blob 计数精确等式：ref_count = revision 引用计数，存在性 ⟺ 被引用。 */
@@ -77,7 +83,7 @@ describe("blob 回收契约（T-GC4）", () => {
         await db.writeWorkplaceFile(projectId, sessionId, "b.md", "shared-content");
         await db.writeWorkplaceFile(projectId, sessionId, "c.md", "unique-content");
         await assertBlobCountingInvariant("写入后");
-        await BlobGcTask.run({ conn: db.conn, batchBudget: 100 });
+        await runBlobGc();
         await assertBlobCountingInvariant("gc 后");
     });
 
@@ -95,7 +101,7 @@ describe("blob 回收契约（T-GC4）", () => {
         } finally {
             watcher.restore();
         }
-        await BlobGcTask.run({ conn: db.conn, batchBudget: 100 });
+        await runBlobGc();
         await assertBlobCountingInvariant("技能删除后");
     });
 
@@ -117,7 +123,7 @@ describe("blob 回收契约（T-GC4）", () => {
         } finally {
             watcher.restore();
         }
-        await BlobGcTask.run({ conn: db.conn, batchBudget: 100 });
+        await runBlobGc();
         await assertBlobCountingInvariant("ZIP 导入后");
     });
 
@@ -137,7 +143,7 @@ describe("blob 回收契约（T-GC4）", () => {
         } finally {
             watcher.restore();
         }
-        await BlobGcTask.run({ conn: db.conn, batchBudget: 100 });
+        await runBlobGc();
         await assertBlobCountingInvariant("角色卡导入后");
     });
 
@@ -166,7 +172,7 @@ describe("blob 回收契约（T-GC4）", () => {
         } finally {
             watcher.restore();
         }
-        await BlobGcTask.run({ conn: db.conn, batchBudget: 100 });
+        await runBlobGc();
         await assertBlobCountingInvariant("批量导入后");
     });
 });

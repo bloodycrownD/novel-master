@@ -94,8 +94,11 @@ describe("public 子入口 export allowlist 快照", () => {
         // 阳性哨兵随服务层降级（H1 §4-100）换底：WorkplaceDisplayAssembler 已收回
         // internal manager（assemble-workplace-display.manager.ts），公共面由
         // WorkplaceOpsService 门面转调——哨兵钉的还是同一件事「allowlist 确实锁着
-        // workplace 的现行合法公共 API」。
-        assert.ok(snapshot.includes("WorkplaceOpsService"));
+        // workplace 的现行合法公共 API」。对象装配再收一层：原出口单例
+        // WorkplaceOpsService 随「不许模块级导出实例」退役（workplace barrel 只剩
+        // 类型出口），哨兵换底钉退役名不再出厂；现行运行时面为空，再出现的任何
+        // 名字（含遗留 markDirty 族）都会被上方主断言与下方禁用名单拦下。
+        assert.equal(snapshot.includes("WorkplaceOpsService"), false, "service/workplace 不应再出厂 WorkplaceOpsService 实例");
         assert.equal(snapshot.includes("createSessionWorktreeBlockStore"), false, "service/workplace 不应再导出 createSessionWorktreeBlockStore");
         assert.equal(snapshot.includes("captureSessionWorktreeBlock"), false, "service/workplace 不应再导出 captureSessionWorktreeBlock");
         assert.equal(snapshot.includes("getCapturedBlockOrCapture"), false, "service/workplace 不应再导出 getCapturedBlockOrCapture");

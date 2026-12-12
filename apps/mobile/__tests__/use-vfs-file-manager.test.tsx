@@ -7,7 +7,6 @@
  * 渲染形态 = 宿主形态：测试宿主调 useVfsFileManager 再渲染 ui 纯组件，
  * 断言落在 fake vfs 的调用与渲染树（确认/命名/选项三类弹窗捕获）上。
  */
-import {VfsParts} from '@novel-master/core/service/vfs';
 import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
@@ -187,15 +186,26 @@ fakeServices('files', {
 const mockPickImportBytes = jest.fn();
 const mockImportBytes = jest.fn();
 const mockExportBytes = jest.fn();
-fakeServices('vfsApi', {pickImportBytes: mockPickImportBytes, importBytes: mockImportBytes, exportBytes: mockExportBytes, inclusionModeLabel: mode => WorkplaceOpsService.inclusionModeLabel(mode), nextInclusionMode: mode => WorkplaceOpsService.nextInclusionMode(mode), validateEntryName: name => VfsParts.validateEntryName(name)});
+// 标签/校验三口随零件单例退役改经核心行现取（workplaceOps / vfsParts 常驻行，构造零条目依赖）。
+fakeServices('vfsApi', {pickImportBytes: mockPickImportBytes, importBytes: mockImportBytes, exportBytes: mockExportBytes, inclusionModeLabel: mode => CoreServices.get('workplaceOps').inclusionModeLabel(mode), nextInclusionMode: mode => CoreServices.get('workplaceOps').nextInclusionMode(mode), validateEntryName: name => CoreServices.get('vfsParts').validateEntryName(name)});
 const workplaceFactory = jest.fn((rootPath: string) => ({...fakeProjectWorkplace, rootPath, deleteRules: async () => ({ok: true as const, value: undefined})}));
-fakeServices('vfsList', new VfsListManager({vfs: () => fakeVfs as never, workplace: workplaceFactory as unknown as (rootPath: string) => WorkplaceService, workplaceOps: WorkplaceOpsService}));
-fakeServices('vfsEntries', new VfsEntryManager({
-    workplace: workplaceFactory as unknown as (rootPath: string) => WorkplaceService,
-    vfsRepo: createVfsRepository({vfs: () => fakeVfs as never, conn: {} as never, workplace: workplaceFactory as unknown as (rootPath: string) => WorkplaceService}),
-    userVfsTurnManager: new UserVfsTurnManager({userVfsTurnRepo: createUserVfsTurnRepository({userVfsTurn: {} as never, vfs: () => fakeVfs as never}), projectComposerStatus: {forSession: async () => []} as never}),
-    userVfsTurnRepo: createUserVfsTurnRepository({userVfsTurn: {} as never, vfs: () => fakeVfs as never}),
-}));
+// 对象装配改道（原工厂直构）：假件登记后取真行——核心行 vfs / workplaceAt / userVfsTurn
+// 登进 CoreServices，手机端条目（vfs / workplace）与假件行（projectComposerStatusManager /
+// annotateDraftRepo）填进 fake-services 槽；vfsList / vfsEntries / vfsRepo / userVfsTurnRepo /
+// userVfsTurnManager 五个真类实例的类内取值属性调用时现取（reload / 删除断言仍落 fakeVfs
+// 与 fakeProjectWorkplace 的调用记录上）。
+CoreServices.register('vfs', (() => fakeVfs) as never);
+CoreServices.register('workplaceAt', workplaceFactory as never);
+CoreServices.register('userVfsTurn', {} as never);
+fakeServices('vfs', (() => fakeVfs) as never);
+fakeServices('workplace', workplaceFactory as never);
+fakeServices('vfsRepo', new VfsRepository());
+fakeServices('userVfsTurnRepo', new UserVfsTurnRepository());
+fakeServices('userVfsTurnManager', new UserVfsTurnManager());
+fakeServices('projectComposerStatusManager', {forSession: async () => []} as never);
+fakeServices('annotateDraftRepo', {union: (attachments: readonly unknown[]) => attachments} as never);
+fakeServices('vfsList', new VfsListManager());
+fakeServices('vfsEntries', new VfsEntryManager());
 
 import {VfsRepositoryApi} from '@/lib/service/vfs/impl/vfs-repository.service';
 import {VfsFileManager} from '../src/components/vfs/VfsFileManager';
@@ -207,10 +217,11 @@ import {navigationContainerRef} from '@/lib/utils/navigation-container-ref';
 import {coreT} from '@/lib/utils/i18n/core';
 import {AppError, Result} from '@novel-master/core/common';
 import {Path} from '@novel-master/core/common';
-import {WorkplaceOpsService, type WorkplaceService} from '@novel-master/core/service/workplace';
-import {createVfsRepository} from '@/lib/repository/vfs/impl/vfs.repository';
+import {type WorkplaceService} from '@novel-master/core/service/workplace';
+import {CoreServices} from '@novel-master/core/registry';
+import {VfsRepository} from '@/lib/repository/vfs/impl/vfs.repository';
+import {UserVfsTurnRepository} from '@/lib/repository/vfs/impl/user-vfs-turn.repository';
 import {VfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
-import {createUserVfsTurnRepository} from '@/lib/repository/vfs/impl/user-vfs-turn.repository';
 import {VfsEntryManager} from '@/lib/service/vfs/impl/vfs-entry.service';
 import {UserVfsTurnManager} from '@/lib/service/vfs/impl/user-vfs-turn.service';
 import {openPopoverMenu, popoverCard} from './helpers/ui-test-utils';

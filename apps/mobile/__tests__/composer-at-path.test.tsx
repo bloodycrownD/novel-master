@@ -22,15 +22,20 @@
  * 单例，成员名逐字——web 侧 typeahead 与 RN 侧 Picker 仍在用）。
  */
 import {describe, expect, it} from '@jest/globals';
-import { ChatAttachmentScanService, ChatParts } from '@novel-master/core/service/chat';
+import {CoreServices} from '@novel-master/core/registry';
+
+// composer-at-path/composer-chips 零件已收进核心 chatParts / chatAttachmentScan
+// 行（成员名逐字），测试经登记表行取同一真源。
+const chatParts = CoreServices.get('chatParts');
+const chatAttachmentScan = CoreServices.get('chatAttachmentScan');
 
 describe('composer-at-path 纯函数域 (T-ATD* / T-AT*)', () => {
     it('T-ATD2: Picker token 为 @path；目录尾 /；扫描落库带前导 /', () => {
-        const tokensResult = ChatParts.tokensFromPickerSelection(['/notes'], ['/a.md']);
+        const tokensResult = chatParts.tokensFromPickerSelection(['/notes'], ['/a.md']);
         if (!tokensResult.ok) throw tokensResult.error;
         const tokens = tokensResult.value;
         expect(tokens).toEqual(['@/notes/', '@/a.md']);
-        const scanned = ChatAttachmentScanService.scanAttachments(tokens.join(' '));
+        const scanned = chatAttachmentScan.scanAttachments(tokens.join(' '));
         expect(scanned).toHaveLength(2);
         expect(scanned[0]!.path).toBe('/notes/');
         expect(scanned[0]!.type).toBe('dir');
@@ -39,32 +44,32 @@ describe('composer-at-path 纯函数域 (T-ATD* / T-AT*)', () => {
     });
 
     it('T-ATD3: 点选插入完整 @path', () => {
-        const active = ChatParts.detectQuery('见 @ab', 5);
+        const active = chatParts.detectQuery('见 @ab', 5);
         expect(active).not.toBeNull();
         expect(active!.query).toBe('ab');
-        const tokenResult = ChatParts.formatToken('/ab.md', false);
+        const tokenResult = chatParts.formatToken('/ab.md', false);
         if (!tokenResult.ok) throw tokenResult.error;
-        const next = ChatParts.replaceToken('见 @ab', 5, active!.start, tokenResult.value);
+        const next = chatParts.replaceToken('见 @ab', 5, active!.start, tokenResult.value);
         expect(next.text).toBe('见 @/ab.md ');
     });
 
     it('findActiveAtQuery: @/a.md 无尾空格为活跃；带尾空格则关闭', () => {
         const bare = '@/a.md';
-        expect(ChatParts.detectQuery(bare, bare.length)).not.toBeNull();
-        expect(ChatParts.detectQuery(bare, bare.length)!.query).toBe('/a.md');
-        expect(ChatParts.detectQuery(`${bare} `, `${bare} `.length)).toBeNull();
+        expect(chatParts.detectQuery(bare, bare.length)).not.toBeNull();
+        expect(chatParts.detectQuery(bare, bare.length)!.query).toBe('/a.md');
+        expect(chatParts.detectQuery(`${bare} `, `${bare} `.length)).toBeNull();
     });
 
     it('T-ATD4: 删除正文 @path 后扫描为空', () => {
-        expect(ChatAttachmentScanService.scanAttachments('看 @/a.md')).toHaveLength(1);
-        expect(ChatAttachmentScanService.scanAttachments('看')).toHaveLength(0);
+        expect(chatAttachmentScan.scanAttachments('看 @/a.md')).toHaveLength(1);
+        expect(chatAttachmentScan.scanAttachments('看')).toHaveLength(0);
     });
 
     it('T-AT3: 仅 @path 扫描为 source:attach，不进状态 chip', () => {
-        const scanned = ChatAttachmentScanService.scanAttachments('请看 @/a.md');
+        const scanned = chatAttachmentScan.scanAttachments('请看 @/a.md');
         expect(scanned.length).toBeGreaterThan(0);
         expect(scanned.every(a => a.source === 'attach')).toBe(true);
-        const {status, attach} = ChatParts.partition(scanned);
+        const {status, attach} = chatParts.partition(scanned);
         expect(status).toHaveLength(0);
         expect(attach).toHaveLength(scanned.length);
     });

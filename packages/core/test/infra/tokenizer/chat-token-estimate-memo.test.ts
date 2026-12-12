@@ -15,11 +15,21 @@ import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import {  sessionApiPromptTokenCache  } from "../../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
-import {  PromptTokenUsage  } from "../../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
+import {  PromptUsageManager  } from "../../../src/internal/domain/manager/tokenizer/prompt-usage.manager.js";
 import {  ChatTokenEstimateMemo  } from "../../../src/internal/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
-import {  TokenizerFamilyRegistry  } from "../../../src/internal/domain/manager/tokenizer/family-registry.manager.js";
+import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
+import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  chunkCountingFakeFactory, mountTokenizerRegistryForTests  } from "../../helpers/mount-tokenizer-registry-for-tests.js";
+
+// di 测试改道（对象装配方案「测试」节）：PromptTokenUsage 单例补成类 PromptUsageManager、
+// ChatTokenEstimateMemo 补成类，分别登记内部行 promptTokenUsage / chatTokenEstimateMemo，
+// 静态调用改取行后调实例方法；TokenizerFamilyRegistry 单例同款（内部行
+// tokenizerFamilyRegistry），registry 是 resolve 的数据参数照传。
+freshCore({} as TdbcConnection);
+const promptTokenUsage: PromptUsageManager = getInternalRow("promptTokenUsage");
+const chatTokenEstimateMemo: ChatTokenEstimateMemo = getInternalRow("chatTokenEstimateMemo");
+const TokenizerFamilyRegistry = getInternalRow("tokenizerFamilyRegistry");
 
 function msg(seq: number, text: string): ChatMessageData {
     return {
@@ -73,7 +83,7 @@ function keyOf(
     ctx: PromptRenderContext,
     layout: {system?: string; workplace?: string} = {},
 ): string | null {
-    return ChatTokenEstimateMemo.buildKey({
+    return chatTokenEstimateMemo.buildKey({
         savedModelId: "openai/gpt-4o",
         workplaceFingerprint: ctx.workplaceFingerprint,
         messages: ctx.messages,
@@ -83,14 +93,14 @@ function keyOf(
 }
 
 /** Outcome 收窄：本文件用例只关心 completed 分支（弃权语义在 prompt-usage.service.test.ts）。 */
-async function resolveCompleted(...args: Parameters<typeof PromptTokenUsage.resolve>) {
-    const outcome = await PromptTokenUsage.resolve(...args);
+async function resolveCompleted(...args: Parameters<typeof PromptUsageManager["resolve"]>) {
+    const outcome = await promptTokenUsage.resolve(...args);
     assert.equal(outcome.kind, "completed", "非弃权路径必须收成 completed 分支");
     return outcome.value;
 }
 
 describe("chat-token-estimate-memo（单元）", () => {
-    beforeEach(() => ChatTokenEstimateMemo.clear());
+    beforeEach(() => chatTokenEstimateMemo.clear());
 
     it("无 workplaceFingerprint → 键为 null（不缓存，宁可贵不陈旧）", () => {
         const key = keyOf(ctxWith({fingerprint: undefined}));
@@ -98,7 +108,7 @@ describe("chat-token-estimate-memo（单元）", () => {
     });
 
     it("无 layout → 键为 null（没有布局摘要就没有「产物没变」的判定依据）", () => {
-        const key = ChatTokenEstimateMemo.buildKey({
+        const key = chatTokenEstimateMemo.buildKey({
             savedModelId: "m1",
             workplaceFingerprint: "fp",
             messages: [msg(1, "x")],
@@ -109,26 +119,26 @@ describe("chat-token-estimate-memo（单元）", () => {
     });
 
     it("消息尾戳对内容长度敏感：同 seq 不同长度 → 不同键", () => {
-        const a = ChatTokenEstimateMemo.stampMessages([msg(1, "短")]);
-        const b = ChatTokenEstimateMemo.stampMessages([msg(1, "长长长长长长")]);
+        const a = chatTokenEstimateMemo.stampMessages([msg(1, "短")]);
+        const b = chatTokenEstimateMemo.stampMessages([msg(1, "长长长长长长")]);
         assert.notEqual(a, b);
     });
 
     it("lookup 只吃逐字符相同的键；remember 覆盖旧条目", () => {
-        assert.equal(ChatTokenEstimateMemo.lookup("s1", "k1"), null);
-        ChatTokenEstimateMemo.remember("s1", "k1", {
+        assert.equal(chatTokenEstimateMemo.lookup("s1", "k1"), null);
+        chatTokenEstimateMemo.remember("s1", "k1", {
             tokenCount: 10,
             estimated: true,
             counterKind: "heuristic",
         });
-        assert.equal(ChatTokenEstimateMemo.lookup("s1", "k2"), null);
-        assert.equal(ChatTokenEstimateMemo.lookup("s1", "k1")?.tokenCount, 10);
-        ChatTokenEstimateMemo.remember("s1", "k1", {
+        assert.equal(chatTokenEstimateMemo.lookup("s1", "k2"), null);
+        assert.equal(chatTokenEstimateMemo.lookup("s1", "k1")?.tokenCount, 10);
+        chatTokenEstimateMemo.remember("s1", "k1", {
             tokenCount: 20,
             estimated: false,
             counterKind: "tiktoken",
         });
-        assert.equal(ChatTokenEstimateMemo.lookup("s1", "k1")?.tokenCount, 20);
+        assert.equal(chatTokenEstimateMemo.lookup("s1", "k1")?.tokenCount, 20);
     });
 
     it("仅 layout.system 变 ⇒ 键必变，旧键读数对新布局 lookup 必 miss（r4-core-1）", async () => {
@@ -146,17 +156,17 @@ describe("chat-token-estimate-memo（单元）", () => {
         assert.notEqual(segA[4], segB[4], "layout 摘要段必须随 system 变");
         assert.notEqual(keyA, keyB);
         // 编辑前落地的读数（精确档）不得被编辑后的布局读到。
-        ChatTokenEstimateMemo.remember("sess-layout", keyA, {
+        chatTokenEstimateMemo.remember("sess-layout", keyA, {
             tokenCount: 424242,
             estimated: false,
             counterKind: "tiktoken",
         });
         assert.equal(
-            ChatTokenEstimateMemo.lookup("sess-layout", keyB),
+            chatTokenEstimateMemo.lookup("sess-layout", keyB),
             null,
             "layout 变后 lookup 必须 miss（旧实现键不含 layout，这里会命中 424242）",
         );
-        assert.equal(ChatTokenEstimateMemo.lookup("sess-layout", keyA)?.tokenCount, 424242);
+        assert.equal(chatTokenEstimateMemo.lookup("sess-layout", keyA)?.tokenCount, 424242);
         // 调用方真的把 layout 传进了键：resolve 回写的条目落在含 layout 的新键上。
         const fresh = await resolveCompleted(
             "sess-layout",
@@ -165,77 +175,77 @@ describe("chat-token-estimate-memo（单元）", () => {
         );
         assert.notEqual(fresh.tokenCount, 424242, "估算读数不得复用编辑前旧键值");
         assert.ok(
-            ChatTokenEstimateMemo.lookup("sess-layout", keyB) != null,
+            chatTokenEstimateMemo.lookup("sess-layout", keyB) != null,
             "resolve 必须按含 layout 摘要的键回写（调用方漏传 layout 时键为 null、这里即红）",
         );
     });
 
     it("同键下估算写不覆盖已落地的精确档（r4-core-3 升级单向）", () => {
-        ChatTokenEstimateMemo.remember("s1", "k", {
+        chatTokenEstimateMemo.remember("s1", "k", {
             tokenCount: 20,
             estimated: false,
             counterKind: "tiktoken",
         });
         // 起于精确写之前、落于其后的估算写：必须保留既有精确档。
-        ChatTokenEstimateMemo.remember("s1", "k", {
+        chatTokenEstimateMemo.remember("s1", "k", {
             tokenCount: 10,
             estimated: true,
             counterKind: "heuristic",
         });
-        const hit = ChatTokenEstimateMemo.lookup("s1", "k");
+        const hit = chatTokenEstimateMemo.lookup("s1", "k");
         assert.equal(hit?.tokenCount, 20, "估算档不得覆盖同键精确档");
         assert.equal(hit?.estimated, false);
         assert.equal(hit?.counterKind, "tiktoken");
         // 反向（估算 → 精确）仍是允许的升级；同档覆盖照常生效。
-        ChatTokenEstimateMemo.remember("s1", "k", {
+        chatTokenEstimateMemo.remember("s1", "k", {
             tokenCount: 30,
             estimated: false,
             counterKind: "tiktoken",
         });
-        assert.equal(ChatTokenEstimateMemo.lookup("s1", "k")?.tokenCount, 30);
+        assert.equal(chatTokenEstimateMemo.lookup("s1", "k")?.tokenCount, 30);
         // 键变了（内容变了）⇒ 守卫不适用，新键照常入册（不锁死旧档）。
-        ChatTokenEstimateMemo.remember("s1", "k2", {
+        chatTokenEstimateMemo.remember("s1", "k2", {
             tokenCount: 7,
             estimated: true,
             counterKind: "heuristic",
         });
-        const after = ChatTokenEstimateMemo.lookup("s1", "k2");
+        const after = chatTokenEstimateMemo.lookup("s1", "k2");
         assert.equal(after?.tokenCount, 7);
         assert.equal(after?.estimated, true);
     });
 
     it("memo 按会话数截断：第 65 个会话挤掉最旧插入序（r4q-5）", () => {
         for (let i = 0; i < 64; i += 1) {
-            ChatTokenEstimateMemo.remember(`sess-${i}`, "k", {
+            chatTokenEstimateMemo.remember(`sess-${i}`, "k", {
                 tokenCount: i + 1,
                 estimated: true,
                 counterKind: "heuristic",
             });
         }
         assert.ok(
-            ChatTokenEstimateMemo.lookup("sess-0", "k") != null,
+            chatTokenEstimateMemo.lookup("sess-0", "k") != null,
             "前提：写满 64 条时上界未到，最旧会话仍在册",
         );
-        ChatTokenEstimateMemo.remember("sess-64", "k", {
+        chatTokenEstimateMemo.remember("sess-64", "k", {
             tokenCount: 64,
             estimated: true,
             counterKind: "heuristic",
         });
         assert.equal(
-            ChatTokenEstimateMemo.lookup("sess-0", "k"),
+            chatTokenEstimateMemo.lookup("sess-0", "k"),
             null,
             "第 65 个会话入册必须逐出最旧插入序",
         );
-        assert.ok(ChatTokenEstimateMemo.lookup("sess-1", "k") != null);
-        assert.ok(ChatTokenEstimateMemo.lookup("sess-64", "k") != null);
+        assert.ok(chatTokenEstimateMemo.lookup("sess-1", "k") != null);
+        assert.ok(chatTokenEstimateMemo.lookup("sess-64", "k") != null);
         // 已有会话的覆盖写不触发逐出（不误伤在册会话）。
-        ChatTokenEstimateMemo.remember("sess-1", "k2", {
+        chatTokenEstimateMemo.remember("sess-1", "k2", {
             tokenCount: 1,
             estimated: true,
             counterKind: "heuristic",
         });
         assert.ok(
-            ChatTokenEstimateMemo.lookup("sess-2", "k") != null,
+            chatTokenEstimateMemo.lookup("sess-2", "k") != null,
             "覆盖写不得挤出别的会话",
         );
     });
@@ -245,7 +255,7 @@ describe("chat-token-estimate-memo（resolve 集成）", () => {
     beforeEach(() => {
         mountTokenizerRegistryForTests({ families: { tiktoken: chunkCountingFakeFactory("tiktoken").factory } });
         sessionApiPromptTokenCache.clearAll();
-        ChatTokenEstimateMemo.clear();
+        chatTokenEstimateMemo.clear();
     });
 
     it("同键估算二次调用：记忆在序列化之前命中，注入的精确档被原样吐出", async () => {
@@ -253,7 +263,7 @@ describe("chat-token-estimate-memo（resolve 集成）", () => {
         const key = keyOf(ctx);
         assert.ok(key != null);
         // 注入精确档（模拟「上一轮精确升级已完成」的记忆态）。
-        ChatTokenEstimateMemo.remember("sess-memo-1", key, {
+        chatTokenEstimateMemo.remember("sess-memo-1", key, {
             tokenCount: 424242,
             estimated: false,
             counterKind: "glm",
@@ -340,7 +350,7 @@ describe("chat-token-estimate-memo（resolve 集成）", () => {
         assert.ok(key != null);
         // 注入精确档：完整口径（preferEstimate 缺省 false）必须直接吐出注入值，
         // 而不是跑一遍真分词器计数（无预查时实算值 ≠ 999999，即红）。
-        ChatTokenEstimateMemo.remember("sess-memo-5", key, {
+        chatTokenEstimateMemo.remember("sess-memo-5", key, {
             tokenCount: 999999,
             estimated: false,
             counterKind: "tiktoken",
@@ -358,7 +368,7 @@ describe("chat-token-estimate-memo（resolve 集成）", () => {
         const ctx = ctxWith({fingerprint: "fp-precise-est"});
         const key = keyOf(ctx);
         assert.ok(key != null);
-        ChatTokenEstimateMemo.remember("sess-memo-6", key, {
+        chatTokenEstimateMemo.remember("sess-memo-6", key, {
             tokenCount: 111,
             estimated: true,
             counterKind: "heuristic",
@@ -375,7 +385,7 @@ describe("chat-token-estimate-memo（resolve 集成）", () => {
         const ctx = ctxWith({fingerprint: "fp-inc"});
         // 注入夸张的指纹估读：分解路径必须采用缓存值（删掉 lookup 即现算真值
         // ≠ 注入值，断言即红）。layout 带 workplace 块（render 门控对齐）。
-        ChatTokenEstimateMemo.rememberWorkplaceEstimateByFingerprint("fp-inc", 12345);
+        chatTokenEstimateMemo.rememberWorkplaceEstimateByFingerprint("fp-inc", 12345);
         const result = await resolveCompleted(
             "sess-inc",
             params(ctx, {workplace: "【工作区】"}),

@@ -16,7 +16,7 @@ import { NovelMasterBootstrap } from "@novel-master/core"
 import { TdbcOpen, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { AppError, Result } from "@novel-master/core/common";
 import { BetterSqlite3Register, BETTER_SQLITE3_DRIVER_NAME } from "@novel-master/tdbc-driver-better-sqlite3";
-import { DatabaseBackupExport } from "../../src/internal/domain/manager/provider/export-database-backup.manager.js";
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 
 const tempDirs: string[] = [];
 
@@ -70,7 +70,11 @@ describe("WAL 文件库上的备份导出", () => {
                 "custom-openai", "openai", "https://api.example.com/v1", "Custom OpenAI", "sksp:custom-openai-key", "{}", 0, 1, 1,
             ]);
 
-            const outcome = await DatabaseBackupExport.toPath(conn, destPath, { checkpointDatabase: checkpointTruncate, resolveDbPath: () => dbPath, copyFile });
+            // 对象装配拍板②：DatabaseBackupExport 对象字面量补成类登记内部行
+            // databaseBackupExport，conn 经 CoreInternal 取当代条目（freshCore 装入），
+            // toPath 实例方法不再吃 conn。
+            freshCore(conn);
+            const outcome = await getInternalRow("databaseBackupExport").toPath(destPath, { getConnection: async () => conn, checkpointDatabase: checkpointTruncate, resolveDbPath: () => dbPath, copyFile });
             assert.equal(outcome.kind, "completed");
 
             assert.equal(await fileExists(`${destPath}-wal`), false, "导出副本旁不得残留 -wal");
@@ -106,7 +110,9 @@ describe("WAL 文件库上的备份导出", () => {
             await conn.execute("INSERT INTO t VALUES ('x')");
             let copied = false;
             const busy = new AppError("INFRA_UNEXPECTED_ERROR", { detail: "busy" });
-            const outcome = await DatabaseBackupExport.toPath(conn, destPath, {
+            freshCore(conn);
+            const outcome = await getInternalRow("databaseBackupExport").toPath(destPath, {
+                getConnection: async () => conn,
                 checkpointDatabase: async () => Result.err(busy),
                 resolveDbPath: () => srcPath,
                 copyFile: async (from, to) => {

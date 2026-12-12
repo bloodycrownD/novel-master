@@ -2,10 +2,12 @@ import {USER_VFS_TURN_ACK_TEXT} from '@novel-master/core';
 import {type ChatMessageData} from '@novel-master/core/model/chat';
 import {type BuildChatListItemsOptions, MessageBlocks} from '@/lib/logic/chat/message-blocks'
 // message-blocks 收敛纯展示后（T-U1：logic 层不经 Services）：成败判定经 chat
-// 服务行同源成员直传（核心 ChatPresentationService 单例——与仓储包装逐字同一
+// 服务行同源成员直传（核心 chatPresentation 常驻行——与仓储包装逐字同一
 // 真源），注入点随 options 传入（调用方契约：备行必须传），断言与期望值零改动。
-import {ChatPresentationService} from '@novel-master/core/service/chat';
+// （模块级单例 ChatPresentationService 出口已退役，改取核心登记表行。）
+import {CoreServices} from '@novel-master/core/registry';
 
+const ChatPresentationService = CoreServices.get('chatPresentation');
 const resolveOk = (block: Parameters<typeof ChatPresentationService.resolveOk>[0]): boolean => ChatPresentationService.resolveOk(block);
 const withResolveOk = (options?: BuildChatListItemsOptions): BuildChatListItemsOptions => ({...options, resolveOk});
 

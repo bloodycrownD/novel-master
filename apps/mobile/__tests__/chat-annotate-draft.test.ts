@@ -2,9 +2,13 @@
  * Mobile annotate store 直连 core 烟测（主测在 core；T-X2-3）。
  */
 import {describe, expect, it, afterEach} from '@jest/globals';
-import { annotateDraftService, ChatAttachmentScanService } from '@novel-master/core/service/chat';
+import {CoreServices} from '@novel-master/core/registry';
 // ComposerSendPolicy 已随 service-rules §一表 8 收进 internal：发送意图判定改经
 // 核心扫描服务 evaluateSendIntent（入参/结果类型定进 api/model/chat，同形状）。
+// 出口单例已随「不许模块级导出实例」退役：两服务改经核心行现取（均为常驻行——
+// annotateDraft 草稿态跨 install 换代保留；两行构造都不读条目）。
+const annotateDraftService = CoreServices.get('annotateDraft');
+const ChatAttachmentScanService = CoreServices.get('chatAttachmentScan');
 
 afterEach(() => {
     annotateDraftService.resetForTests();

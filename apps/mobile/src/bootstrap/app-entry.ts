@@ -20,7 +20,6 @@ import {Result} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
 import type {MobileScopeSnapshot} from '@/lib/model/scope/mobile-scope-snapshot';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
-import {StartupCleanupManager} from '@/lib/manager/startup-cleanup.manager';
 import {MobileDb} from '@/lib/infra/db/connection';
 import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
@@ -124,7 +123,7 @@ export async function startMobileApp(p: StartMobileAppParams): Promise<Result<Ap
     }
     // UI 偏好走登记表行（§4.2 步骤 7）：每代新 store（行缓存被 install 清空，kkv 为
     // 本代连接）；版本纪元比对在 store 方法上单参完成（uiPref fold 后的目标形态）。
-    const ui = Services.get('uiPref');
+    const ui = Services.get('uiPrefRepo');
     const epoch = await ui.syncAppVersionForRichRender(mobilePackage.version);
     if (!epoch.ok) {
         return Result.err(epoch.error);
@@ -137,8 +136,8 @@ export async function startMobileApp(p: StartMobileAppParams): Promise<Result<Ap
         await MobileDb.closeMobileConnection();
         return Result.err(new Error('重建 runtime 已取消，请重试'));
     }
-    // 启动清理链两件改从登记表取（§4.2 步骤 9，C1 新取件只切这两件；其余取件随各自域批次切换）。
-    StartupCleanupManager.run(Services.get('sessionRepo'), ui, Services.get('fileIoRepo')).catch(() => undefined);
+    // 启动清理链走登记行（§4.2 步骤 9）：行实例在类内自取 sessionRepo / uiPref / fileIoRepo，这里只触发。
+    Services.get('startupCleanupManager').run().catch(() => undefined);
     // 代次推进（§4.2 步骤 10）：装配成功才算新一代；订阅表逐个通知（界面本期不订阅，
     // 界面壳重挂走 AppHandle.generation state 通道）。运行时不进句柄（裁决 2）——
     // 上一份 runtime 由本模块 runtimeSlot 自管，界面壳只拿代次与订阅。

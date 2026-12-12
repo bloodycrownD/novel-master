@@ -66,6 +66,11 @@ export async function openCheckpointDb(options?: { wrapConn?: (raw: TdbcConnecti
     BetterSqlite3Register.register();
     const rawConn = await TdbcOpen.open("tdbc:sqlite:file::memory:", { driver: BETTER_SQLITE3_DRIVER_NAME, filename: ":memory:" });
     const conn = options?.wrapConn ? options.wrapConn(rawConn) : rawConn;
+    // 装一代测试条目先于 bootstrap（与 novel-master-fixture 同序）：bootstrap 的可选
+    // 种子段（内置技能 / general.yaml）经登记表行取连接（对象装配拍板②取值属性行间
+    // 取），条目晚装会让种子段「未登记：conn」跳过——general.yaml 补种用例要的就是
+    // 这一段，必须先装。
+    freshCore(conn);
     await NovelMasterBootstrap.init(conn);
     // content-store 的 pack 写/读分派已随统一路径重做拆除（纯 blob），新装库的
     // 默认装配完全可用——夹具与生产同构，全部走默认 SqliteVfsContentStore，

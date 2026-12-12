@@ -1,32 +1,40 @@
 import {ProvidersService} from '@/lib/service/providers/impl/providers.service';
-import type {ProvidersServiceDeps} from '@/lib/service/providers/port/providers.port';
 import {ModelDisplayLabel} from '@/lib/logic/providers/model-display-label';
 import {Result} from '@novel-master/core/common';
+import {Services} from '@/lib/service/registry';
 
-const deps = () => ({
-    // 成员名 = 登记表条目名（spec §2.2）：撞名的 core 条目 coreProviders；core 接口全量形状在测试里以
-    // 字面量假件 + 调用点断言对齐（savedModelRepo 仓储已收回核心不再出厂，spec §253）。
-    coreProviders: {
-        list: jest.fn(async () => Result.ok([{id: 'p1', displayName: 'OpenAI', apiKeyStatus: 'set'}])),
-        get: jest.fn(async (id: string) => (id === 'p1' ? Result.ok({id, displayName: 'OpenAI'}) : Result.err(new Error('missing')))),
-        create: jest.fn(),
-        edit: jest.fn(),
-        delete: jest.fn(),
-    },
-    providerModels: {
-        getSavedById: jest.fn(async () => Result.ok({providerId: 'p1', modelName: 'gpt-4', enabled: true})),
-        savedList: jest.fn(async () => Result.ok([{id: 'm1', providerId: 'p1', modelName: 'gpt-4', vendorModelId: 'gpt-4', enabled: true}])),
-        modelPickerRows: jest.fn(async () => Result.ok({rows: [], selectedId: undefined})),
-        setDefaultModel: jest.fn(async () => Result.ok(undefined)),
-    },
-    state: {getCurrentModelId: jest.fn()},
-    sessions: {getSessionAgentConfig: jest.fn()},
-});
+const deps = () => {
+    const d = {
+        // 成员名 = 登记表条目名（spec §2.2）：撞名的 core 条目 coreProviders；core 接口全量形状在测试里以
+        // 字面量假件 + 调用点断言对齐（savedModelRepo 仓储已收回核心不再出厂，spec §253）。
+        coreProviders: {
+            list: jest.fn(async () => Result.ok([{id: 'p1', displayName: 'OpenAI', apiKeyStatus: 'set'}])),
+            get: jest.fn(async (id: string) => (id === 'p1' ? Result.ok({id, displayName: 'OpenAI'}) : Result.err(new Error('missing')))),
+            create: jest.fn(),
+            edit: jest.fn(),
+            delete: jest.fn(),
+        },
+        providerModels: {
+            getSavedById: jest.fn(async () => Result.ok({providerId: 'p1', modelName: 'gpt-4', enabled: true})),
+            savedList: jest.fn(async () => Result.ok([{id: 'm1', providerId: 'p1', modelName: 'gpt-4', vendorModelId: 'gpt-4', enabled: true}])),
+            modelPickerRows: jest.fn(async () => Result.ok({rows: [], selectedId: undefined})),
+            setDefaultModel: jest.fn(async () => Result.ok(undefined)),
+        },
+        state: {getCurrentModelId: jest.fn()},
+        sessions: {getSessionAgentConfig: jest.fn()},
+    };
+    // 服务零参构造后依赖全经登记表现取：四个核心条目槽给替身（条目优先于行，deps 注入随对象装配退役）。
+    Services.register('coreProviders', d.coreProviders as never);
+    Services.register('providerModels', d.providerModels as never);
+    Services.register('state', d.state as never);
+    Services.register('sessions', d.sessions as never);
+    return d;
+};
 
 describe('providers service', () => {
     it('五成员换手机端窄口：UI 拿不到 core 裸对象，调用经闭包薄委托透传 deps', async () => {
         const d = deps();
-        const service = new ProvidersService(d as unknown as ProvidersServiceDeps);
+        const service = new ProvidersService();
         // 成员不再是 deps 上的裸服务对象（窄接口只放行界面调用过的核心方法）。
         expect(service.providers).not.toBe(d.coreProviders);
         expect(service.providerModels).not.toBe(d.providerModels);
@@ -42,7 +50,7 @@ describe('providers service', () => {
 
     it('savedModelRepo 窄口实现体改走 providerModels.savedList（仓储收回核心，spec §253）；用量统计页调用面零改动', async () => {
         const d = deps();
-        const service = new ProvidersService(d as unknown as ProvidersServiceDeps);
+        const service = new ProvidersService();
         const saved = await service.savedModelRepo.listByProvider('p1');
         expect(d.providerModels.savedList).toHaveBeenCalledWith('p1');
         expect(saved).toEqual(Result.ok([{id: 'm1', providerId: 'p1', modelName: 'gpt-4', vendorModelId: 'gpt-4', enabled: true}]));
@@ -50,7 +58,7 @@ describe('providers service', () => {
 
     it('R19 新成员逐签名透传：modelPickerRows 读 selectedId、setDefaultModel 走核心 enabled 校验通道', async () => {
         const d = deps();
-        const service = new ProvidersService(d as unknown as ProvidersServiceDeps);
+        const service = new ProvidersService();
         const picker = {rows: [{savedModelId: 'm1', label: 'OpenAI / gpt-4'}], selectedId: 'm1'};
         d.providerModels.modelPickerRows.mockResolvedValueOnce(Result.ok(picker));
         expect(await service.providerModels.modelPickerRows({selectedId: 'm1'})).toEqual(Result.ok(picker));
@@ -61,7 +69,7 @@ describe('providers service', () => {
 
     it('modelLabelText 绑定依赖：等于 ModelDisplayLabel.resolve(deps, id) 的 label', async () => {
         const d = deps();
-        const service = new ProvidersService(d as unknown as ProvidersServiceDeps);
+        const service = new ProvidersService();
         // ModelDisplayLabel 参数保持 {providers, providerModels} 成员名，实现侧由 coreProviders 转接（spec §3.2 chatSessionsApi 先例）。
         expect(await service.modelLabelText('m1')).toEqual((await ModelDisplayLabel.resolve({providers: d.coreProviders, providerModels: d.providerModels}, 'm1')).label);
         expect(d.providerModels.getSavedById).toHaveBeenCalledWith('m1');

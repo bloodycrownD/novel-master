@@ -19,6 +19,7 @@ import {ProjectLifecycleManager} from '@/lib/manager/project-lifecycle.manager';
 import {StartupCleanupManager} from '@/lib/manager/startup-cleanup.manager';
 import {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
 import type {MobileRuntimeCore} from '@/lib/manager/runtime.port';
+import {AgentActivityRepository} from '@/lib/repository/agents/impl/agent-activity.repository';
 import {AgentsRepository} from '@/lib/repository/agents/impl/agents.repository';
 import {AnnotateDraftRepository} from '@/lib/repository/annotate-draft/impl/annotate-draft.repository';
 import {AppearancePrefRepository} from '@/lib/repository/appearance-pref/impl/appearance-pref.repository';
@@ -69,7 +70,7 @@ import type {ServiceRows, ServiceSet} from './service-set.port';
 import {SkillsService} from './skills/impl/skills.service';
 import {SmartSortRuleService} from './smart-sort-rule/impl/smart-sort-rule.service';
 import {DefaultDbBackupService} from './storage/impl/db-backup.service';
-import {LogExport} from './storage/impl/log-export';
+import {LogExportManager} from '@/lib/manager/log-export.manager';
 import {DefaultStorageService} from './storage/impl/storage.service';
 import {UpdatesService} from './updates/impl/updates.service';
 import {DefaultUsageStatsService} from './usage-stats/impl/usage-stats.service';
@@ -106,10 +107,10 @@ export const Services = {
 /** 行工厂签名（引擎形态 RegistryRow<ServiceSet, keyof ServiceSet> 的本端别名；测试访问函数用）。 */
 export type RowFactory = RegistryRow<ServiceSet, keyof ServiceSet>;
 
-/** 行表：行体一律以 spec §3.2 行表为准；当前 = §3.2 最终态全表 + logExport 子件行（69 行，与条目合计名字两两不同；注释不再写三类分解数字——历史 41+21+2 与实际键数已漂移）。
- *  构造期绑定行按 §3.2 ◆/§3.3 清单登记六个：skills、uiPref、projectRepo、sessionRepo、chatSessions、
+/** 行表：行体一律以 spec §3.2 行表为准；当前 = §3.2 最终态全表 + logExportManager 子件行（70 行，与条目合计名字两两不同；注释不再写三类分解数字——历史 41+21+2 与实际键数已漂移）。
+ *  构造期绑定行按 §3.2 ◆/§3.3 清单登记六个：skills、uiPrefRepo、projectRepo、sessionRepo、chatSessions、
  *  chatProjects——其中 projectRepo/sessionRepo 随 W5 换 pick 懒载体（getter 对象整传，
- *  按判定标准已非构造期读死），真正攥本代快照的是 skills/uiPref/chatSessions/chatProjects
+ *  按判定标准已非构造期读死），真正攥本代快照的是 skills/uiPrefRepo/chatSessions/chatProjects
  *  四行（sessionLifecycle 行随 B10 合并删除）；换代通道 = install 清行缓存（spec §4.1）。 */
 const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} = {
     // —— C1 首批服务行 ——
@@ -121,8 +122,8 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     updates: () => new UpdatesService(),
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     storage: () => new DefaultStorageService(),
-    // 日志导出域子件行（取值属性只许取件整改）：LogExport 无内存状态，storage 行的 logExport 出口经本行现取，行体只剩 new
-    logExport: () => new LogExport(),
+    // 日志导出域子件行（取值属性只许取件整改；同层依赖整改【服务依赖零件跨目录】搬 lib/manager）：LogExportManager 无内存状态，storage 行的 logExport 出口经本行现取，行体只剩 new
+    logExportManager: () => new LogExportManager(),
     // nm-style: keep-public — 行表按字符串键动态取用（Services.get('agents') 全 UI 消费：AgentEditorForm / AgentList 等），按名计数链不上字符串键。
     // 类内取值属性自取全部依赖（服务三片改造；resolveCurrentId 经核心行 agentRules），行体只剩 new
     agents: () => new AgentsServiceImpl(),
@@ -153,7 +154,7 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     yamlDocumentManager: () => new YamlDocumentManager(),
     // lib/manager 静态对象补类（对象装配拍板②）：repo 依赖改类内取值属性（登记行 projectRepo）；进程级锁 deletingIds 住模块 holder，跨 install 换代保留
     projectLifecycleManager: () => new ProjectLifecycleManager(),
-    // lib/manager 静态对象补类：sessions / appUi / fileIo 三依赖改类内取值属性（登记行 sessionRepo / uiPref / fileIoRepo），run() 无参
+    // lib/manager 静态对象补类：sessions / appUi / fileIo 三依赖改类内取值属性（登记行 sessionRepo / uiPrefRepo / fileIoRepo），run() 无参
     startupCleanupManager: () => new StartupCleanupManager(),
     // —— chat 域行（W2 批，spec §3.2/§5.2 最终态）——
     // chat 服务行（「chat 服务行」裁决新增行）：成员经 chatRepo 逐字转调核心（发送链扫描/门闩、零件、R16 agent meta）；composer/transcript 两线消费。
@@ -230,7 +231,7 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     userVfsTurnManager: () => new UserVfsTurnManager(),
     // —— C1 首批仓储行 ——
     // kkv 改 UiPrefRepository 类内取值属性现取（核心行 kkv，条目 conn 为本代连接；runtime kkv 字段已退役）——每代新 store，换代靠两端 install 清行缓存
-    uiPref: () => new UiPrefRepository(),
+    uiPrefRepo: () => new UiPrefRepository(),
     // projects / sessions 改类内取值属性现取（核心行），行体只剩 new（原 ◆ 构造期绑定与 W5 pick 懒载体随 deps 退役）
     projectRepo: () => new ProjectRepository(),
     sessionRepo: () => new SessionRepository(),
@@ -239,7 +240,7 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     vfsIoRepo: () => new VfsIoRepository(),
     documentIoRepo: () => new DocumentIo(),
     fileIoRepo: () => new RnFileIo(),
-    appearancePref: () => new AppearancePrefRepository(),
+    appearancePrefRepo: () => new AppearancePrefRepository(),
     // —— §3.2 配套仓储行（mobile-registry 线；与上方 maintenanceRepo 合计 11 行，行名与 spec §3.2 逐一对照）——
     // annotateDraft 仓储（core annotateDraft 常驻行逐成员转调：批注草稿跨 install 换代保留，单例语义住核心行缓存，故不进 runtime 条目）
     annotateDraftRepo: () => new AnnotateDraftRepository(),
@@ -249,6 +250,8 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     promptUsageRepo: () => new PromptUsageRepository(),
     // agents 仓储（core agentRegistry 行逐成员转调；同层依赖整改【仓储名不副实】：原 runtime agentRegistry 条目直通补真仓储类，行名不变——条目即核心行实例，取件链同源）
     agentsRepo: () => new AgentsRepository(),
+    // Agent 运行计数仓储（core agentActivity 常驻行逐成员转调：isActive 读口；同层依赖整改【服务直接拿核心包】：服务侧经本仓储行取，界面只读窄口仍走 agentActivity 行）
+    agentActivityRepo: () => new AgentActivityRepository(),
     // 云同步仓储（core CloudSyncService 经条目 cloudSyncSeams 的 service 面逐成员转调，R12 下沉通道；同层依赖整改【仓储名不副实】：原条目投影直通补真仓储类，行名不变）
     cloudSyncRepo: () => new CloudSyncRepository(),
     // MCP 配置仓储（条目 mcpConfig 的 configService 面逐成员转调，spec §3.2 #9）

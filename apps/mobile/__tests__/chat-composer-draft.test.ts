@@ -1,7 +1,11 @@
 import {describe, expect, it, jest} from '@jest/globals';
 import {ChatComposerDraft} from '../src/lib/logic/chat/composer-draft';
 import {LogFactory} from '@novel-master/core/common';
-import {annotateDraftService} from '@novel-master/core/service/chat';
+import {CoreServices} from '@novel-master/core/registry';
+
+// annotateDraftService 模块级单例已随「不许模块级导出实例」退役：改取核心
+// annotateDraft 常驻行（store 单例住行缓存，实例语义与旧单例一致）。
+const annotateDraftService = CoreServices.get('annotateDraft');
 
 describe('chat-composer-draft', () => {
     it('reads and writes per session', () => {

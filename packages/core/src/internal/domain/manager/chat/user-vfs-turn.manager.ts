@@ -32,13 +32,6 @@ export class UserVfsTurnManager {
     /** 会话级 KKV（resetSessionCache 清场用）。 */
     private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
 
-    /** 合成 tool 执行器（内建工具注册表一代一套的装配收进本类，取用时现建）。 */
-    private createToolRunner(): ToolRunner<BuiltinToolContext> {
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
-        return new ToolRunner(registry);
-    }
-
     /** R4 补偿编排的会话 workplace 通道（workplaceAt 行：窄切片，编排只消费 deleteRules）。 */
     private get workplaceAt(): (root: string) => Pick<WorkplaceService, "deleteRules"> { return CoreInternal.get("workplaceAt"); }
 
@@ -46,27 +39,6 @@ export class UserVfsTurnManager {
     private get preferences() { return CoreInternal.get("preferences"); }
 
     private get userVfsTurnOps() { return CoreInternal.get("userVfsTurnOps"); }
-
-    /** 工具上下文装配点（原装配面 resolveToolCtx 闭包收进私有方法：核心内部链按 create-workplace-service 同一装配式内部直构管理器）。 */
-    private resolveToolCtx(sessionId: string, projectId: string): BuiltinToolContext {
-        const sessionKkv = this.sessionKkv;
-        return {
-            // 统一路径模型：单树服务 + 全部绝对路径（经 vfs 行现造，红线「管理器不碰
-            // 连接」——连接在行体内消化，行缓存的是造实例的函数，每次调用现造）。
-            vfs: CoreInternal.get("vfs")(),
-            projectId,
-            sessionId,
-            sessionKkv,
-            // 目录规则默认启用：与 agent 链路（runAgentTurn）同款注入本会话 workplace
-            // 管理器实例（§5.4：核心内部链不吃工厂产物——内部直构管理器，
-            // 门面没有 listDirRules），保证 write / mkdir 的补规则行为在两条链路一致。
-            workplace: new WorkplaceManager(VfsRoots.sessionWorkplace(projectId, sessionId)),
-            // A-14 path policy：用户 VFS turn 是用户界面编辑走工具链的通道，**有意不接**
-            // FilteringVfsService / allowedPaths（allowedPaths 保持 undefined、
-            // ctx.vfs 注入 raw 单树服务）——访问规则只约束智能体链路（runAgentTurn）。
-            allowedPaths: undefined,
-        };
-    }
 
     async executeOp(sessionId: string, op: UserVfsTurnOp): Promise<UserVfsTurnExecuteResult> {
         if (op.tools.length === 0) {
@@ -81,7 +53,18 @@ export class UserVfsTurnManager {
             return { ok: false, error: new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }) };
         }
 
-        const toolCtx = this.resolveToolCtx(sessionId, session.projectId);
+        // 工具上下文装配（原装配面 resolveToolCtx 闭包内联）：核心内部链按 create-workplace-service 同一装配式内部直构管理器。
+        const toolCtx: BuiltinToolContext = {
+            // 统一路径模型：单树服务 + 全部绝对路径（经 vfs 行现造，红线「管理器不碰连接」——连接在行体内消化，行缓存的是造实例的函数，每次调用现造）。
+            vfs: CoreInternal.get("vfs")(),
+            projectId: session.projectId,
+            sessionId,
+            sessionKkv: this.sessionKkv,
+            // 目录规则默认启用：与 agent 链路（runAgentTurn）同款注入本会话 workplace 管理器实例（§5.4：核心内部链不吃工厂产物——内部直构管理器，门面没有 listDirRules），保证 write / mkdir 的补规则行为在两条链路一致。
+            workplace: new WorkplaceManager(VfsRoots.sessionWorkplace(session.projectId, sessionId)),
+            // A-14 path policy：用户 VFS turn 是用户界面编辑走工具链的通道，**有意不接** FilteringVfsService / allowedPaths（allowedPaths 保持 undefined、ctx.vfs 注入 raw 单树服务）——访问规则只约束智能体链路（runAgentTurn）。
+            allowedPaths: undefined,
+        };
         const calls = op.tools.map((tool) => ({
             name: tool.name,
             input: tool.input,
@@ -93,7 +76,10 @@ export class UserVfsTurnManager {
         }
         const headSnapshots = captured.value;
 
-        const outcomes = await this.createToolRunner().runParallel(calls, toolCtx);
+        // 合成 tool 执行器现建：内建工具注册表一代一套的装配收进本类，取用时现建。
+        const registry = new ToolRegistry<BuiltinToolContext>();
+        BuiltinTools.register(registry);
+        const outcomes = await new ToolRunner(registry).runParallel(calls, toolCtx);
 
         const failed = outcomes.find((o) => !o.ok);
         if (failed != null) {

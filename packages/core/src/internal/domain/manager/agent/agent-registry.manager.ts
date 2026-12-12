@@ -39,31 +39,21 @@ import type { SessionAgentMeta } from "@/api/model/agent/session-agent-meta.js";
 import type { StoredConfigAssessment } from "@/api/model/agent/stored-config-assessment.js";
 import type { StoredConfigLabelDescriptors } from "@/api/model/agent/stored-config-labels.js";
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
-import type { SessionAgentConfig } from "@/api/model/chat/session-agent-config.js";
 import type { SavedModel } from "@/api/model/provider/saved-model.js";
 import type { LlmProvider } from "@/api/model/provider/provider.js";
 import { Json } from "@/api/common/json.js";
-import type { AgentDefinitionEntry, AgentDefinitionLayer, AgentDefinitionRepository } from "@/internal/domain/repo/agent/port/agent-definition.port.js";
+import type { AgentDefinitionEntry, AgentDefinitionLayer } from "@/internal/domain/repo/agent/port/agent-definition.port.js";
 import type { PersistentState } from "@/internal/domain/repo/persistent-state/port/persistent-state.port.js";
 import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
 import { DefaultSessionManager } from "@/internal/domain/manager/chat/session.manager.js";
-import { FileAgentDefinitionRepository } from "@/internal/domain/repo/agent/impl/file-based-agent-definition.repository.js";
-import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
-import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
-import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import { SqliteProviderRepository } from "@/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
 
+// 清单条目类型经 agentRegistry 行宿主转出（服务层不碰存储守卫：api/service 不直取 repo 面；声明处仍是 repo port，语义源不变）。
+export type { AgentDefinitionEntry };
+
 /** core 文案 translator：与两端 coreT 同参（CORE_CATALOGS + 固定 zh-CN，本轮两端一致）。 */
 const coreT = createTranslator(CORE_CATALOGS, "zh-CN") as (message: MessageLike) => string;
-
-/**
- * R16 会话配置读取口切片（conn 组装 DefaultSessionManager 后喂窄切片；
- * `resolveSessionAgentMeta` 与项目域 resolve 链共用同一语义源）。
- */
-interface AgentRegistrySessions {
-    getSessionAgentConfig(id: string): Promise<Result<SessionAgentConfig, AppError>>;
-}
 
 /**
  * R16 模型标签三态读口切片（saved-model / provider 仓储直读；
@@ -83,19 +73,11 @@ interface AgentRegistryModelInfo {
 export class AgentRegistryManager {
     private get repos() { return CoreInternal.get("repos"); }
 
-    /** agent 定义仓储链（全局/项目两层文件都经 revision-aware VFS 读写，source: "user"）——VFS 现造的每次现造对象，照旧在方法里 new（拍板：带数据参数现造不进行表）；事务形态下 RevisionAwareVfsService 不收连接，写方法走类内 execute 短事务。 */
-    private repository(): AgentDefinitionRepository {
-        return new FileAgentDefinitionRepository(new RevisionAwareVfsService(new VfsManager(this.repos.get(SqliteVfsEntryRepository)), { source: "user" }));
-    }
+    /** agent 定义仓储链（全局/项目两层文件都经 revision-aware VFS 读写，source: "user"）——原 repository() 每次现造收进内部行 fileAgentDefinitionRepository（拍板⑨「管理器不碰连接」：repo 树类不许在管理器里现造）；函数行（同 vfs 口径），每次调用现造与原语义一致。 */
+    private get fileAgentDefinitionRepository() { return CoreInternal.get("fileAgentDefinitionRepository"); }
 
     /** 注入时，删除当前 Agent 会清空工作区指针（state 行恒有值）。 */
     private get state(): PersistentState { return CoreInternal.get("state"); }
-
-    /** R16 会话配置读取口（DefaultSessionManager 依赖构造收窄后按 conn 现造，喂窄切片；依赖自己的取值属性取行）——每次现造切片对象，照旧在方法里 new。 */
-    private sessions(): AgentRegistrySessions {
-        const sessions = new DefaultSessionManager();
-        return { getSessionAgentConfig: (id) => sessions.getSessionAgentConfig(id) };
-    }
 
     /** R16 模型标签三态读口（saved-model / provider 仓储直读；与 ProviderManager.get 同款归一）——每次现造切片对象，照旧在方法里 new。 */
     private modelInfo(): AgentRegistryModelInfo {
@@ -130,8 +112,8 @@ export class AgentRegistryManager {
 
     async list(projectId?: string): Promise<readonly AgentDefinitionEntry[]> {
         const [globalEntries, projectEntries] = await Promise.all([
-            this.repository().listEntries("global"),
-            this.repository().listEntries("project", projectId),
+            this.fileAgentDefinitionRepository().listEntries("global"),
+            this.fileAgentDefinitionRepository().listEntries("project", projectId),
         ]);
         // 项目层按展示名覆盖全局层：被覆盖的全局条目不进清单（不参与展示名
         // 匹配与 task 候选，T-AG1）。invalid 条目无可靠展示名，不参与覆盖、原样保留。
@@ -150,12 +132,12 @@ export class AgentRegistryManager {
     }
 
     async getRawWire(agentId: string): Promise<unknown | null> {
-        return this.repository().getRawWireAt("global", undefined, agentId);
+        return this.fileAgentDefinitionRepository().getRawWireAt("global", undefined, agentId);
     }
 
     async get(projectId: string | undefined, agentId: string): Promise<Result<AgentDefinition, AppError>> {
         // 项目层优先，未命中或 invalid 回落全局层（两层解析恢复，resolve-agent-for-project 消费）。
-        const def = (await this.repository().getValid("project", projectId, agentId)) ?? (await this.repository().getValid("global", undefined, agentId));
+        const def = (await this.fileAgentDefinitionRepository().getValid("project", projectId, agentId)) ?? (await this.fileAgentDefinitionRepository().getValid("global", undefined, agentId));
         if (def == null) {
             return Result.err(new AppError("AGENT_NOT_FOUND", {detail: `agent not found: ${agentId}`, agentId}));
         }
@@ -187,7 +169,7 @@ export class AgentRegistryManager {
         }
         // 撞名校验（同层口径）：全局层内其他 valid 文件同展示名即拒；项目层
         // 文件经文件工具直写、可绕过本门，运行时歧义由 task 查找兜底（§3.4）。
-        for (const entry of await this.repository().listEntries("global")) {
+        for (const entry of await this.fileAgentDefinitionRepository().listEntries("global")) {
             if (entry.kind !== "valid" || entry.fileName === agentId) continue;
             if (entry.def.name.trim() === trimmedName) {
                 return Result.err(new AppError("AGENT_DUPLICATE_NAME", {descriptor: {key: "error.agent.duplicate_name"}}));
@@ -195,13 +177,13 @@ export class AgentRegistryManager {
         }
         const yaml = AgentYamlCodec.encode({...defaulted, name: trimmedName});
         if (!yaml.ok) return Result.err(yaml.error);
-        const saved = await this.repository().writeGlobal(agentId, yaml.value);
+        const saved = await this.fileAgentDefinitionRepository().writeGlobal(agentId, yaml.value);
         if (!saved.ok) return Result.err(saved.error);
         return Result.ok(undefined);
     }
 
     async update(agentId: string, patch: AgentDefinitionPatch, options: ValidateAgentDefinitionOptions = {}): Promise<Result<AgentDefinition, AppError>> {
-        const current = await this.repository().getValid("global", undefined, agentId);
+        const current = await this.fileAgentDefinitionRepository().getValid("global", undefined, agentId);
         if (current == null) {
             return Result.err(new AppError("AGENT_NOT_FOUND", {detail: `agent not found: ${agentId}`, agentId}));
         }
@@ -213,16 +195,16 @@ export class AgentRegistryManager {
 
     async delete(agentId: string, projectId?: string): Promise<Result<void, AppError>> {
         const layer: AgentDefinitionLayer = projectId != null ? "project" : "global";
-        if (!(await this.repository().existsAt(layer, projectId, agentId))) {
+        if (!(await this.fileAgentDefinitionRepository().existsAt(layer, projectId, agentId))) {
             return Result.err(new AppError("AGENT_NOT_FOUND", {detail: `agent not found: ${agentId}`, agentId}));
         }
         // 不可删门精确口径：valid 的 general 拒删（回落基线）；坏文件可删
         // （管理页修复路径），fs rm 直删不经过本门——三者都由启动重种兜回。
-        const valid = await this.repository().getValid(layer, projectId, agentId);
+        const valid = await this.fileAgentDefinitionRepository().getValid(layer, projectId, agentId);
         if (agentId === GENERAL_AGENT_ID && valid != null) {
             return Result.err(new AppError("AGENT_INVALID_SCHEMA", {descriptor: {key: "error.agent.invalid_schema.builtin_not_deletable", params: {name: GENERAL_AGENT_ID}}}));
         }
-        const removed = await this.repository().deleteAt(layer, projectId, agentId);
+        const removed = await this.fileAgentDefinitionRepository().deleteAt(layer, projectId, agentId);
         if (!removed.ok) return Result.err(removed.error);
         if (this.state) {
             const current = await this.state.getCurrentAgentId();
@@ -370,7 +352,8 @@ export class AgentRegistryManager {
         const { definition, agentId } = resolved.value;
         // workspace 层已移除：模型解析链收窄为 agent pin → session.modelId。
         // 这里读 session 配置拿 modelId，同时用于 modelSource 判定。
-        const sessionConfig = await this.sessions().getSessionAgentConfig(params.sessionId);
+        // R16 会话配置读取口：会话管理器每次现造（无内存状态，依赖自己的取值属性取行），与项目域 resolve 链共用同一语义源。
+        const sessionConfig = await new DefaultSessionManager().getSessionAgentConfig(params.sessionId);
         if (!sessionConfig.ok) return Result.err(sessionConfig.error);
         const savedModelId = definition.model ?? sessionConfig.value.modelId;
         // 展示层结构化（模型开关 spec §5.3）：label 一律 Result.ok 三态——

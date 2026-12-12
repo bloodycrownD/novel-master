@@ -27,20 +27,21 @@ import type {ServiceAccessor} from '@/lib/service/registry';
 /** 环阴性对照总闸：armed 时 ui-pref 替身在构造期回读本行（模拟自读环）；默认 unarmed，透传真 create，其余档不受影响。 */
 const mockRingState = {armed: false};
 
-// ui-pref 替身：透传为默认（真 create 原样参入）；armed 时 create 改回读
-// Services.get('uiPref')——行体此刻正处在 getEntry 的 creating 窗口内，回读即触发
-// 防重入 AssertionError（registry.ts getEntry 的 nm-throw 站点）。
+// ui-pref 替身：透传为默认（unarmed 即真类原样，行产物 = 真实例，原型方法面不掺假）；
+// 行体定稿「行体只剩 new」后替身改 Proxy construct 形，armed 时先回读
+// Services.get('uiPrefRepo') 再放行真构造——行体此刻正处在 getEntry 的 creating 窗口内，
+// 回读即触发防重入 AssertionError（registry.ts getEntry 的 nm-throw 站点）。
 jest.mock('@/lib/repository/ui-pref/impl/ui-pref.repository', () => {
     const real = jest.requireActual<typeof import('@/lib/repository/ui-pref/impl/ui-pref.repository')>('@/lib/repository/ui-pref/impl/ui-pref.repository');
-    return {
-        UiPrefRepository: {
-            ...real.UiPrefRepository,
-            create: (kkv: Parameters<typeof real.UiPrefRepository.create>[0]) => {
-                if (!mockRingState.armed) return real.UiPrefRepository.create(kkv);
-                return (jest.requireActual('@/lib/service/registry') as typeof import('@/lib/service/registry')).Services.get('uiPref');
-            },
+    const UiPrefRepository = new Proxy(real.UiPrefRepository, {
+        construct(target, args) {
+            if (mockRingState.armed) {
+                (jest.requireActual('@/lib/service/registry') as typeof import('@/lib/service/registry')).Services.get('uiPrefRepo');
+            }
+            return new target(...args);
         },
-    };
+    });
+    return {UiPrefRepository};
 });
 
 /** 惰性哨兵：非空普通对象——行体拿到的一切依赖、转发行取件链的终值都是它；未登记成员读得
@@ -114,7 +115,7 @@ const STUB_ENTRY_NAMES = [
 const stubEntries = Object.fromEntries(STUB_ENTRY_NAMES.map(name => [name, lazySentinel]));
 
 // —— 核心行表的一代哨兵条目（di 方案 Step 4 的 freshCore 口径，skspDb 按申报给假件；(a)(b) 两档都需要）——
-// 行表五行直取核心行表（agentTurn、uiPref←kkv、promptUsageRepo←promptUsage、
+// 行表五行直取核心行表（agentTurn、uiPrefRepo←kkv、promptUsageRepo←promptUsage、
 // fileHistoryRepo←fileHistory、runRepo←agentTurn 转手），CoreServices 条目不装即「未登记」
 // AssertionError，(a)(b) 两档五行与阴性对照全红。conn / skspDb 给惰性哨兵假件（行体纯装配，
 // 构造期不读成员；agentTurn→mcp→secretStore 构造链要读 skspDb，不装即红——fresh-core 不装
@@ -163,8 +164,7 @@ const FORBIDDEN_CONSTRUCTOR_TOKENS: Array<[RegExp, string]> = [
  *  get => CoreServices.get('x') / 零参 () => CoreServices.get('x')）：没有自己的工厂构造体，
  *  构造期唯一动作是取件——§3.4 扫描对象不存在，静态档放过；防重入（构造期成环）由
  *  (b) 档阴性对照钉住。原来只放行本端取件器 get('x')；现在并入 CoreServices.get('x')
- *  纯转发（语义同一件事：构造期唯一动作是取件；uiPref 行体包了 UiPrefRepository.create
- *  不属纯转发，照旧进扫描）。 */
+ *  纯转发（语义同一件事：构造期唯一动作是取件）。 */
 const FORWARD_ROW_PATTERN = /^(?:get|\(\))\s*=>\s*(?:get|CoreServices\.get)\('[A-Za-z][A-Za-z0-9]*'\)(?:\.[A-Za-z][A-Za-z0-9]*)?$/;
 
 /** 解析 registry.ts 源码：取值 import（标识符 → 模块说明符，type import 不收）与行表行体（四空格缩进的 `名: 表达式,` 单行箭头行）。 */
@@ -288,19 +288,29 @@ function directStatements(body: string): string {
         if (c === '/' && body[i + 1] === '/') { const nl = body.indexOf('\n', i); if (nl < 0) break; i = nl; continue; }
         if (c === '/' && body[i + 1] === '*') { const end = body.indexOf('*/', i); i = end < 0 ? body.length : end + 1; continue; }
         if (c === '=' && body[i + 1] === '>' && !'<>=!'.includes(body[i - 1] ?? '')) {
-            // 单表达式箭头：表达式只在调用期执行，跳到本层语句结束（, ; 或所属字面量的 }）
-            let depth = 0;
-            let j = i + 2;
-            while (j < body.length) {
-                const d = body[j];
-                if (d === '"' || d === "'" || d === '`') { j = skipString(body, j) + 1; continue; }
-                if (d === '(' || d === '[' || d === '{') depth++;
-                else if (d === ')' || d === ']' || d === '}') { if (depth === 0) break; depth--; }
-                else if (depth === 0 && (d === ',' || d === ';')) break;
-                j++;
+            // 箭头分两处：初始化式的单表达式箭头（自上一语句边界 `;`/`}` 以来文本里有独立
+            // 赋值等号——前后不带 =!<>+-*/&| 的 `=`，`=>` 自己的等号不算）的表达式只在调用期
+            // 执行，跳到本层语句结束（, ; 或所属字面量的 }）；类型位箭头（方法签名里的
+            // 参数/返回函数类型，边界以来只有 `=>` 的等号）不是可执行语句，按普通字符流出，
+            // 交给下方签名剥除统一收走。
+            const boundary = Math.max(out.lastIndexOf(';'), out.lastIndexOf('}'));
+            const hasStandaloneAssign = /(?<![=!<>+\-*/&|])=(?![=>])/.test(out.slice(boundary + 1));
+            if (hasStandaloneAssign) {
+                let depth = 0;
+                let j = i + 2;
+                while (j < body.length) {
+                    const d = body[j];
+                    if (d === '"' || d === "'" || d === '`') { j = skipString(body, j) + 1; continue; }
+                    if (d === '(' || d === '[' || d === '{') depth++;
+                    else if (d === ')' || d === ']' || d === '}') { if (depth === 0) break; depth--; }
+                    else if (depth === 0 && (d === ',' || d === ';')) break;
+                    j++;
+                }
+                out += '=> ';
+                i = j - 1;
+                continue;
             }
-            out += '=> ';
-            i = j - 1;
+            out += c;
             continue;
         }
         if (c !== '{') { out += c; continue; }
@@ -310,6 +320,10 @@ function directStatements(body: string): string {
         if (keyword != null) {
             if (['if', 'for', 'while', 'switch', 'catch', 'constructor'].includes(keyword)) { out += '{'; continue; } // 控制流块 / class 构造体：内部是直接语句，保留（class 工厂的构造期执行体 = constructor 体 + 字段初始化式，§3.4 第 2 条的扫描对象）
             i = blockClose(body, i); // function 声明体 / 方法简写体（含带返回类型注解的签名）：闭包，剥除
+            // 签名一并剥除：方法签名不是构造期执行的语句，但其文本（方法名 + 形参）会流出成
+            // `subscribe(` 这类副作用符号假阳性——从上一语句边界（`;`/`}` 之后）截断只留直接语句。
+            const boundary = Math.max(out.lastIndexOf(';'), out.lastIndexOf('}'));
+            out = boundary >= 0 ? out.slice(0, boundary + 1) : '';
             out += ' ';
             continue;
         }
@@ -347,10 +361,10 @@ describe('登记表逐行：行工厂硬规则（spec §3.4 / 裁决 8）', () =
 
         it('阴性对照：武装 ui-pref 替身构造期回读本行，creating 防重入必抛 AssertionError（环在此红）', () => {
             // 前提守住：回读目标必须是登记行——否则「未登记」AssertionError 会冒充防重入红（假绿）。
-            expect(rows.some(([rowName]) => rowName === 'uiPref')).toBe(true);
+            expect(rows.some(([rowName]) => rowName === 'uiPrefRepo')).toBe(true);
             mockRingState.armed = true;
-            expect(() => Services.get('uiPref')).toThrow(AssertionError);
-            expect(() => Services.get('uiPref')).toThrow(/构造期互读\/自读/); // 消息钉死防重入这一守卫，与其它 AssertionError 区分
+            expect(() => Services.get('uiPrefRepo')).toThrow(AssertionError);
+            expect(() => Services.get('uiPrefRepo')).toThrow(/构造期互读\/自读/); // 消息钉死防重入这一守卫，与其它 AssertionError 区分
             mockRingState.armed = false;
         });
     });

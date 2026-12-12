@@ -14,7 +14,7 @@
  * @module test/agent/agent-runner-failure-message
  */
 
-import {  getNovelMasterTestContext  } from "../helpers/novel-master-fixture.js";
+import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 import type { SkillService } from "../../src/api/service/skills/port/skill.port.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
@@ -55,7 +55,7 @@ const MOCK_SESSION_ID = "test-session";
  */
 function registerRunnerDeps(options: {
     session: AgentSession;
-    model: Pick<DefaultModelRequestService, "request">;
+    modelRequests: Pick<DefaultModelRequestService, "request">;
     registry: ToolRegistry<BuiltinToolContext>;
     toolCtx: BuiltinToolContext;
     eventBus?: SimpleEventBus;
@@ -63,7 +63,7 @@ function registerRunnerDeps(options: {
     preferences?: AgentRunnerPreferences;
 }): DefaultAgentRunner {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequests", options.model as DefaultModelRequestService);
+    core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
     if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
     if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
@@ -137,6 +137,8 @@ function firstText(message: { content: { blocks: ReadonlyArray<{ type: string; t
     }
     return undefined;
 }
+
+novelMasterTestFixture();
 
 describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
     it("请求抛错：落 assistant 错误消息（含原始错误信息）、FAILED 事件仍发、落库先于事件、原错误仍抛出", async () => {

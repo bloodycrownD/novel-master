@@ -20,7 +20,7 @@ const UPDATE_SNOOZE_MS = 24 * 60 * 60 * 1000;
 // nm-style: keep-public — 跨层唯一入口薄门面（§4.1）：更新检查编排经登记行 updates 触达的唯一通道
 export class UpdatesService implements UpdatesServicePort {
     // 依赖构造参数改取值属性：偏好仓储每代经登记表现取，不存字段。
-    private get uiPref() { return Services.get('uiPref'); }
+    private get uiPref() { return Services.get('uiPrefRepo'); }
 
     /** 本地应用元数据（版本号、GitHub 外链），「关于」页直露取用。 */
     readonly app: typeof AppMeta = AppMeta;

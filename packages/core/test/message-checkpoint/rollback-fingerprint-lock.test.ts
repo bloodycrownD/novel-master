@@ -62,16 +62,29 @@ function gapInjectingConn(
     onGap: (attempt: number) => Promise<void>
 ): { readonly conn: TdbcConnection; readonly attempts: () => number } {
     let attempts = 0;
+    // 对象装配后夹具服务（db.writeWorkplaceFile / messages 等）经 CoreInternal 取
+    // **当代连接**——本文件把当代连接换成这个包装层后，onGap 里的副作用会重新
+    // 进到包装层 transaction。间隙副作用是「并发写者自己的事务」，必须直达真实
+    // 连接（inner），不计数、不再触发 onGap，否则 R3 这类每次都写的注入会自递归爆栈。
+    let inGap = false;
     const conn: TdbcConnection = {
         execute: (sql, p) => inner.execute(sql, p),
         query: <R extends Row = Row>(sql: string, p?: readonly unknown[]) =>
             inner.query<R>(sql, p),
         batch: (sql, pl) => inner.batch(sql, pl),
         async transaction<T>(fn: (tx: TdbcConnection) => Promise<T>): Promise<T> {
+            if (inGap) {
+                return inner.transaction(fn);
+            }
             const attempt = attempts++;
             // 关键：这一步发生在**事务之外**（还没有 BEGIN，驱动 mutex 未持有），
             // 所以副作用可以安全地用同一连接读写——这正是真实 TOCTOU 间隙的形状。
-            await onGap(attempt);
+            inGap = true;
+            try {
+                await onGap(attempt);
+            } finally {
+                inGap = false;
+            }
             return inner.transaction(fn);
         },
         close: () => inner.close(),
@@ -146,8 +159,8 @@ describe("T-RB2 R3: 间隙子树内写文件 ⇒ ROLLBACK_CONFLICT 且不静默"
             () => rollback.rollbackToMessage(fx.sessionId, fx.projectId, fx.anchorId),
             (error: unknown) => {
                 assert.ok(
-                    isSessionFsError(error) && (error as { key?: string }).key === "ROLLBACK_CONFLICT",
-                    `子树内写入推高 MAX(version) 就必须报 ROLLBACK_CONFLICT（旧行数闸挡不住只动文件面的间隙），实际：${String(error)}`
+                    isSessionFsError(error) && (error as { key?: string }).key === "SESSION_FS_ROLLBACK_CONFLICT",
+                    `子树内写入推高 MAX(version) 就必须报 SESSION_FS_ROLLBACK_CONFLICT（旧行数闸挡不住只动文件面的间隙），实际：${String(error)}`
                 );
                 return true;
             },
@@ -248,7 +261,7 @@ describe("T-RB2 R5: 行数不变、id 漂移 ⇒ ROLLBACK_TAIL_DRIFT 且新消�
             () => rollback.rollbackToMessage(fx.sessionId, fx.projectId, fx.anchorId),
             (error: unknown) => {
                 assert.ok(
-                    isSessionFsError(error) && (error as { key?: string }).key === "ROLLBACK_TAIL_DRIFT",
+                    isSessionFsError(error) && (error as { key?: string }).key === "SESSION_FS_ROLLBACK_TAIL_DRIFT",
                     `行数不变、id 漂移的间隙必须判冲突放弃（不比行数比 id 序列，否则用户新发的消息会被静默截断）：${String(error)}`
                 );
                 return true;
@@ -360,7 +373,7 @@ describe("T-RB2: 子树内 rename / 删除推高子树 MAX ⇒ 冲突", () => {
             () => rollback.rollbackToMessage(fx.sessionId, fx.projectId, fx.anchorId),
             (error: unknown) => {
                 assert.ok(
-                    isSessionFsError(error) && (error as { key?: string }).key === "ROLLBACK_CONFLICT",
+                    isSessionFsError(error) && (error as { key?: string }).key === "SESSION_FS_ROLLBACK_CONFLICT",
                     `子树内 rename 推高 MAX(version) 必须报 ROLLBACK_CONFLICT，实际：${String(error)}`
                 );
                 return true;
@@ -386,7 +399,7 @@ describe("T-RB2: 子树内 rename / 删除推高子树 MAX ⇒ 冲突", () => {
             () => rollback.rollbackToMessage(fx.sessionId, fx.projectId, fx.anchorId),
             (error: unknown) => {
                 assert.ok(
-                    isSessionFsError(error) && (error as { key?: string }).key === "ROLLBACK_CONFLICT",
+                    isSessionFsError(error) && (error as { key?: string }).key === "SESSION_FS_ROLLBACK_CONFLICT",
                     `子树内删除发墓碑推高 MAX(version) 必须报 ROLLBACK_CONFLICT，实际：${String(error)}`
                 );
                 return true;

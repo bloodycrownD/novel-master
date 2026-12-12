@@ -323,9 +323,9 @@ describe("SqliteVfsEntryRepository", () => {
             const file = `${d1}/f.md`;
             unwrap(await repo.insert(file, "move-me"));
 
-            await conn.transaction(async (tx) => {
-                unwrap(await repo.renamePathInScope(tx, file, `${d2}/f.md`));
-            });
+            // di 测试改道（事务写法定稿）：renamePathInScope 的 tx 形参随事务入口迁移
+            // 退役，仓储走类内连接自带短事务——直接调用。
+            unwrap(await repo.renamePathInScope(file, `${d2}/f.md`));
             // 旧路径消失、新路径可点查
             assert.equal(unwrap(await repo.findByPath(file)), null);
             const moved = unwrap(await repo.findByPath(`${d2}/f.md`));
@@ -351,9 +351,9 @@ describe("SqliteVfsEntryRepository", () => {
             unwrap(await repo.insertDirectory(`${base}/chapter`));
             unwrap(await repo.insert(`${base}/chapter/keep.md`, "keep"));
 
-            await conn.transaction(async (tx) => {
-                repo.renamePrefixInScope(tx, `${base}/ch`, `${base}/ch2`);
-            });
+            // di 测试改道（事务写法定稿）：renamePrefixInScope 的 tx 形参随事务入口
+            // 迁移退役，仓储走类内连接——直接调用。
+            await repo.renamePrefixInScope(`${base}/ch`, `${base}/ch2`);
             // 兄弟子树原样（含内容与可导航性）
             const sibling = unwrap(await repo.findByPath(`${base}/chapter/keep.md`));
             assert.ok(sibling != null, "/chapter 子树不受影响");
@@ -503,9 +503,7 @@ describe("SqliteVfsEntryRepository", () => {
 
             // rename（只改 path，count/version 集合语义不变——path 敏感签名的核心反例）
             const renamed = `${root}/sig-renamed.txt`;
-            await conn.transaction(async (tx) => {
-                unwrap(await repo.renamePathInScope(tx, file, renamed));
-            });
+            unwrap(await repo.renamePathInScope(file, renamed));
             const s3 = await repo.computeEntrySignature();
             assert.notEqual(s3, s2, "rename 改变签名");
 

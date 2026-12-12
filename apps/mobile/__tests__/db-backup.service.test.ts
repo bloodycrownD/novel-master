@@ -80,6 +80,10 @@ jest.mock('@/lib/infra/db/db-file-path', () => ({
 
 jest.mock('react-native', () => ({
     Platform: {OS: 'android'},
+    // registry 模块级引 manager 链（agent-finished-notification 的模块级 AppState
+    // 注册随对象装配进 registry 的 import 图）：本套件不触前台/后台行为，给最小
+    // AppState 替身让 import 走通。
+    AppState: {addEventListener: () => ({remove: () => undefined}), currentState: 'active'},
 }));
 
 jest.mock('react-native-blob-util', () => ({
@@ -123,6 +127,9 @@ describe('db-backup.service', () => {
     //（平台注入点：blobFs / MobileDb / 库路径，由本文件的 react-native-blob-util
     // 与 documents/picker mock 兜住）。
     Services.register('conn', liveConn as never);
+    // 核心 conn 条目同源登记：maintenanceRepo 经核心 maintenance 行的备份长任务
+    // （DatabaseBackupExport）在核心侧经 CoreInternal 取 conn——两端登记表都要有这一代连接。
+    CoreServices.register('conn', liveConn as never);
     (CoreServices as unknown as {register(name: string, value: unknown): void}).register('agentActivityTracker', {isActive: () => mockAgentActive()});
     const backup = Services.get('dbBackup');
     const onRebootstrap = jest.fn();

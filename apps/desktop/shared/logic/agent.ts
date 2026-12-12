@@ -8,4 +8,7 @@
 export type { AgentDefinition, AgentDefinitionPatch } from "@novel-master/core/model/agent";
 
 export { DEFAULT_SUBAGENT_DEFINITION, GENERAL_AGENT_ID, PENDING_RUN_ID } from "@novel-master/core/model/agent";
-export { DefaultAgentRunLifecycleService } from "@novel-master/core/service/agent";
+// 对象装配：原出口模块级单例 DefaultAgentRunLifecycleService 删除（不许模块级导出
+// 实例），实例改经登记表内部行 runLifecycle 取（应用侧取不到）。本出口转出无状态
+// 实现类，renderer 消费点自行现造（判定纯规则，与常驻行行为一致）。
+export { DefaultAgentRunLifecycleServiceImpl } from "@novel-master/core/service/agent";

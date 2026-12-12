@@ -1,3 +1,4 @@
+import { VfsManager } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  SerializationDecode  } from "../../src/api/common/serialization/decode.js";
@@ -110,8 +111,8 @@ novelMasterTestFixture();
 describe("getRawWire + assess 集成", () => {
     it("FileAgentDefinitionRepository.getRawWireAt 不校验 schema，可 assess", async () => {
         const ctx = getNovelMasterTestContext();
-        const repo = new FileAgentDefinitionRepository(new DefaultVfsService(new SqliteVfsEntryRepository(ctx.conn)));
-        const vfs = new RevisionAwareVfsService(new DefaultVfsService(new SqliteVfsEntryRepository(ctx.conn)));
+        const repo = new FileAgentDefinitionRepository(new DefaultVfsService(new VfsManager(new SqliteVfsEntryRepository(ctx.conn))));
+        const vfs = new RevisionAwareVfsService(new DefaultVfsService(new VfsManager(new SqliteVfsEntryRepository(ctx.conn))));
         // 直写一个 schema 校验必败的 YAML（wire 本身合法）——健康检查要在坏定义上给出 invalid。
         const legacyYaml = "schemaVersion: 1\nname: broken\nprompts:\n  blocks: {}\n";
         unwrap(await vfs.write("/meta/agents/legacy-agent.yaml", legacyYaml));

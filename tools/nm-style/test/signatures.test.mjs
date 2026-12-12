@@ -242,7 +242,7 @@ test("CLI 端到端：文本模式汇总行（FINDINGS/PASS）与退出码", () 
 
 test("CLI 端到端：KFP 命中降级 INFO 不阻断（signatures 段 detail 包含 entry.symbol 匹配）", () => {
   const repo = path.join(TMP_ROOT, "kfp-e2e");
-  const rel = path.join("packages", "core", "src", "domain", "component", "abort", "create-abort-scope.ts");
+  const rel = path.join("packages", "core", "src", "internal", "domain", "component", "abort", "create-abort-scope.ts");
   fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
   try {
     fs.writeFileSync(path.join(repo, rel), [
@@ -489,4 +489,22 @@ test("p27 R5：全大写 *_SQL 模板常量豁免一行要求（单行/多行/�
   assert.equal(findings.length, 1);
   assert.equal(findings[0].verdict, "VARDECL");
   assert.equal(findings[0].symbol, "OTHER_TEMPLATE");
+});
+
+test("p29 装饰器行偏移：@Transactional 独占行不算参数拆行——签名一行不报；真拆行与无装饰拆行照报", () => {
+  const findings = scanText([
+    "const Transactional = (target: unknown, key: string, descriptor: PropertyDescriptor): PropertyDescriptor => descriptor;",
+    "class Runner {",
+    "  @Transactional",
+    "  async writeInTransaction(repos: Tx, path: string, content: string): Promise<void> { await repos.w(path, content); }",
+    "  @Transactional",
+    "  async splitInTransaction(repos: Tx,",
+    "    path: string): Promise<void> { await repos.w(path); }",
+    "  async plainSplit(x: string,",
+    "    y: string): Promise<void> {}",
+    "}",
+    "",
+  ].join("\n"));
+  const params = findings.filter((finding) => finding.verdict === "PARAMS").map((finding) => finding.detail).sort();
+  assert.deepEqual(params, ["plainSplit(2)", "splitInTransaction(2)"], "装饰器下一行的单行签名不报；真拆行（含无装饰形态）照报");
 });

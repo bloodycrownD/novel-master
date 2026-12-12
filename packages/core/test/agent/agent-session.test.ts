@@ -39,7 +39,7 @@ describe("ChatAgentSession", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const chatSession = unwrap(await ctx.sessions.create(project.id));
-        const agentSession = new ChatAgentSession(ctx.messages, chatSession.id);
+        const agentSession = new ChatAgentSession(chatSession.id);
         unwrap(await agentSession.append("assistant", {
             blocks: [
                 {
@@ -61,7 +61,7 @@ describe("ChatAgentSession", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-list-${testIsolationSuffix()}`));
         const chatSession = unwrap(await ctx.sessions.create(project.id));
-        const agentSession = new ChatAgentSession(ctx.messages, chatSession.id);
+        const agentSession = new ChatAgentSession(chatSession.id);
         unwrap(await agentSession.append("user", TextBlocks.of("visible-1")));
         unwrap(await agentSession.append("assistant", TextBlocks.of("hidden-1")));
         const hiddenTail = unwrap(await agentSession.append("assistant", TextBlocks.of("hidden-2")));

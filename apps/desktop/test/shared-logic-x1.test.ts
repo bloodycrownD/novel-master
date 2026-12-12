@@ -88,6 +88,8 @@ type CoreBinding = {
     readonly kind: "import" | "export";
     readonly module: string;
     readonly names: readonly string[];
+    /** 绑定是否全部来自花括号说明符——取件形态守卫用它排除 default / namespace 引入。 */
+    readonly fullyBraced: boolean;
 };
 
 /**
@@ -119,6 +121,7 @@ function collectCoreStatements(file: string, code: string): CoreBinding[] {
             kind: match[0].trimStart().startsWith("import") ? "import" : "export",
             module: match[2] ?? CORE_SPECIFIER,
             names,
+            fullyBraced: braces !== null && bare.length === 0,
         });
     }
     return found;
@@ -174,8 +177,7 @@ describe("X1 结构快照：renderer 侧零直连 core（wave-e X1.5）", () => 
         );
         // i18n 迁移（spec G4.1/G4.2）后 shared/logic 不再只是再导出层：它同时是
         // renderer 侧唯一的 core-descriptor→string 翻译边界——下面这些文件必须
-        // import core 的 descriptor 工厂/选项表，再包一层返回 string。其余文件仍
-        // 只允许 `export … from`。
+        // import core 的 descriptor 工厂/选项表，再包一层返回 string。
         const TRANSLATION_BOUNDARY = new Set([
             "shared/logic/core-i18n.ts",
             "shared/logic/format.ts",
@@ -185,11 +187,28 @@ describe("X1 结构快照：renderer 侧零直连 core（wave-e X1.5）", () => 
             "shared/logic/vfs.ts",
             "shared/logic/workplace.ts",
         ]);
+        // 对象装配（docs/Iterations/object-wiring spec「带业务的零件」「取件口」）后
+        // 又多一类合法 import：核心包服务单例出口已撤，shared/logic 的值成员改经
+        // registry 常驻行取件再转出（`CoreServices.get("行名")`）。形态钉死在规则层面：
+        // 模块正好 `@novel-master/core/registry`、绑定正好 CoreServices / type CoreSet——
+        // registry 面上的启动函数（createEnvSecretStore 等，属两端装配入口）与其余
+        // core 子路径照旧一律红；不在名单的文件也不许碰别的 core 符号。
+        const REGISTRY_MODULE = "@novel-master/core/registry";
+        const PICKUP_NAMES = new Set(["CoreServices", "CoreSet"]);
+        const isRegistryPickup = (b: CoreBinding): boolean =>
+            b.fullyBraced &&
+            b.module === REGISTRY_MODULE &&
+            b.names.length > 0 &&
+            b.names.every((name) => PICKUP_NAMES.has(name));
         assert.ok(
             bindings.every(
-                (b) => b.kind === "export" || TRANSLATION_BOUNDARY.has(b.file),
+                (b) =>
+                    b.kind === "export" ||
+                    TRANSLATION_BOUNDARY.has(b.file) ||
+                    isRegistryPickup(b),
             ),
-            "shared/logic 里出现了指向 core 的 import（仅 descriptor→string 翻译边界文件允许）。",
+            "shared/logic 里出现了指向 core 的 import（仅 descriptor→string 翻译边界文件、" +
+                "以及按方案经 registry 取件的 CoreServices / type CoreSet 允许）。",
         );
     });
 

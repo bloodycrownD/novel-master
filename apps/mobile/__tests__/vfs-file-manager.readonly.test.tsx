@@ -5,7 +5,6 @@
  * Step 13 起界面提纯：测试渲染「宿主形态」（调 useVfsFileManager + 渲染
  * ui/vfs-file-manager 纯组件），行为断言面不变。
  */
-import {WorkplaceOpsService} from '@novel-master/core/service/workplace';
 import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
@@ -93,12 +92,11 @@ jest.mock('../src/components/vfs/DirectoryRuleSheet', () => ({
 
 // hook 子树的列表加载经登记表现取（Services.get('vfsList')）：测试 mock 登记表按槽
 // 给替身（spec §10.1），读未填槽即抛；vfsList 槽装真实列表装配服务（下方填槽），
-// deps 指向同一 list fake，断言面不变。
+// vfs 槽指向同一 list fake，断言面不变。
 jest.mock('@/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
-import {VfsParts} from '@novel-master/core/service/vfs';
 import {VfsRepositoryApi} from '@/lib/service/vfs/impl/vfs-repository.service';
 import {VfsFileManager} from '../src/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
@@ -119,22 +117,21 @@ const list = jest.fn(async () => ({
 
 const onOpenFile = jest.fn();
 
-// 单树 VFS 假件：vfsList 槽的 deps 与 Host 的 vfs 形参共用同一实例（list 是唯一数据源）。
+// 单树 VFS 假件：vfsList 行经取值属性现取的 vfs 槽与 Host 的 vfs 形参共用同一实例（list 是唯一数据源）。
 const vfsFake = {
     list,
     relativePath: (path: string, base: string) => Path.relative(base, path),
 };
 
-// vfsList 槽装真实装配服务（reloadRows 内部走上面的 list fake）；无 workplace 宿主
-// 不传 workplaceRootPath，工厂不会被调——被调即红（测试漏配依赖）。
-fakeServices('vfsApi', new VfsRepositoryApi({vfsRepo: {refreshRuleSnapshot: async () => ({ok: true as const, value: undefined})} as never, vfsIoRepo: {} as never, workplaceOps: WorkplaceOpsService, vfsParts: VfsParts}));
-fakeServices('vfsList', new VfsListManager({
-    vfs: () => vfsFake as never,
-    workplace: () => {
-        throw new Error('vfs-file-manager.readonly 测试是无 workplace 宿主，workplace 工厂不应被调');
-    },
-    workplaceOps: WorkplaceOpsService,
-}));
+// vfsList / vfsApi 槽装真实装配服务（零参类，reloadRows 内部现取 vfs 槽走上面的
+// list fake）；无 workplace 宿主不传 workplaceRootPath，workplace 工厂不会被
+// 调——被调即红（测试漏配依赖）。
+fakeServices('vfsApi', new VfsRepositoryApi());
+fakeServices('vfs', () => vfsFake as never);
+fakeServices('workplace', () => {
+    throw new Error('vfs-file-manager.readonly 测试是无 workplace 宿主，workplace 工厂不应被调');
+});
+fakeServices('vfsList', new VfsListManager());
 
 function flushPromises(): Promise<void> {
     return new Promise(resolve => setImmediate(resolve));

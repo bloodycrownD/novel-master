@@ -9,9 +9,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { MaintenanceLongTasks } from "@/internal/domain/manager/maintenance/maintenance-long-tasks.manager.js";
 import { AgentActivityTracker } from "@/internal/domain/manager/agent/agent-activity-tracker.manager.js";
-import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
 import { Result } from "@/api/common/errors/either.js";
+import { freshCore, registerInternalRow } from "../helpers/fresh-core.js";
 import type { DbImportOutcome, ImportDatabaseBackupDeps } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
 import type { ExportDatabaseBackupDeps } from "@/internal/domain/manager/provider/export-database-backup.manager.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
@@ -80,6 +80,10 @@ function makeImportDeps(overrides: Partial<ImportDatabaseBackupDeps> & { failOn?
 function makeExportDeps(overrides: Partial<ExportDatabaseBackupDeps> = {}): { deps: ExportDatabaseBackupDeps; events: string[] } {
     const events: string[] = [];
     const deps: ExportDatabaseBackupDeps = {
+        getConnection: async () => {
+            events.push("getConnection");
+            return fakeConn;
+        },
         checkpointDatabase: async () => {
             events.push("checkpointDatabase");
             return Result.ok(undefined);
@@ -98,8 +102,8 @@ function makeExportDeps(overrides: Partial<ExportDatabaseBackupDeps> = {}): { de
 
 describe("maintenance long tasks (R10 import transaction / R11 guard & cancel)", () => {
     it("T1 导入成功链：校验→快照→暂停重开→关连接→bak→替换→sidecar→恢复，completed", async () => {
-        const tracker = new AgentActivityTracker();
-        const tasks = new MaintenanceLongTasks(tracker, new AbortRegistry());
+        registerInternalRow("agentActivityTracker", new AgentActivityTracker());
+        const tasks = new MaintenanceLongTasks();
         const {deps, events} = makeImportDeps();
         const outcome = await tasks.importBackupToPath({srcPath: "/pick/backup.nmbackup", deps});
         assert.equal(outcome.kind, "completed");
@@ -115,7 +119,8 @@ describe("maintenance long tasks (R10 import transaction / R11 guard & cancel)",
     });
 
     it("T2 已换代不回滚：恢复段失败 → DB_BACKUP_REPLACE_INCOMPLETE，bak 保留", async () => {
-        const tasks = new MaintenanceLongTasks(new AgentActivityTracker(), new AbortRegistry());
+        registerInternalRow("agentActivityTracker", new AgentActivityTracker());
+        const tasks = new MaintenanceLongTasks();
         const boom = new Error("restore failed");
         const {deps, events} = makeImportDeps({failOn: {step: "openRestoreConnection", error: boom}});
         const outcome = await tasks.importBackupToPath({srcPath: "/pick/b.nmbackup", deps});
@@ -130,7 +135,8 @@ describe("maintenance long tasks (R10 import transaction / R11 guard & cancel)",
     it("T3 覆盖失败回滚成功 → DB_BACKUP_IMPORT_FAILED；deleteBakOnSuccess 时清理 bak", async () => {
         const boom = new Error("replace failed");
         const make = (deleteBakOnSuccess: boolean) => {
-            const tasks = new MaintenanceLongTasks(new AgentActivityTracker(), new AbortRegistry());
+            registerInternalRow("agentActivityTracker", new AgentActivityTracker());
+            const tasks = new MaintenanceLongTasks();
             const built = makeImportDeps({deleteBakOnSuccess, failOn: {step: "copy:/pick/b.nmbackup->/live/app.db", error: boom}});
             return {tasks, ...built};
         };
@@ -148,7 +154,8 @@ describe("maintenance long tasks (R10 import transaction / R11 guard & cancel)",
 
     it("T4 回滚失败合并报错：descriptor rollback_failed，cause 双错误", async () => {
         const boom = new Error("replace failed");
-        const tasks = new MaintenanceLongTasks(new AgentActivityTracker(), new AbortRegistry());
+        registerInternalRow("agentActivityTracker", new AgentActivityTracker());
+        const tasks = new MaintenanceLongTasks();
         let copyCalls = 0;
         const {deps} = makeImportDeps({
             copyFile: async () => {
@@ -165,7 +172,8 @@ describe("maintenance long tasks (R10 import transaction / R11 guard & cancel)",
     });
 
     it("T5 header 模式（缺省）：魔数不符 → INFRA_VALIDATION_FAILED", async () => {
-        const tasks = new MaintenanceLongTasks(new AgentActivityTracker(), new AbortRegistry());
+        registerInternalRow("agentActivityTracker", new AgentActivityTracker());
+        const tasks = new MaintenanceLongTasks();
         const {deps} = makeImportDeps({readSourceHead: async () => new Uint8Array(16).fill(0x41)});
         const outcome = await tasks.importBackupToPath({srcPath: "/pick/b.nmbackup", deps});
         assert.equal(outcome.kind, "failed");
@@ -174,7 +182,8 @@ describe("maintenance long tasks (R10 import transaction / R11 guard & cancel)",
     });
 
     it("T6 existence 模式（mobile FromPath 现口径）：只查存在与体积，不做魔数", async () => {
-        const tasks = new MaintenanceLongTasks(new AgentActivityTracker(), new AbortRegistry());
+        registerInternalRow("agentActivityTracker", new AgentActivityTracker());
+        const tasks = new MaintenanceLongTasks();
         const missing = makeImportDeps({probeSource: async () => ({exists: false, size: 0})});
         const missingOutcome = await tasks.importBackupToPath({srcPath: "/pick/missing", deps: missing.deps, validate: "existence"});
         assert.equal(missingOutcome.kind, "failed");
@@ -190,12 +199,13 @@ describe("maintenance long tasks (R10 import transaction / R11 guard & cancel)",
 
     it("T7 AGENT_BUSY 守卫（注入 tracker）：三入口键与触发条件不变", async () => {
         const tracker = new AgentActivityTracker();
-        const tasks = new MaintenanceLongTasks(tracker, new AbortRegistry());
+        registerInternalRow("agentActivityTracker", tracker);
+        const tasks = new MaintenanceLongTasks();
         tracker.setActive(true);
         const {deps} = makeImportDeps();
-        const exported = await tasks.exportBackup({} as TdbcConnection, "/dest", makeExportDeps().deps);
+        const exported = await tasks.exportBackup("/dest", makeExportDeps().deps);
         const imported = await tasks.importBackupToPath({srcPath: "/pick/b", deps});
-        const maintained = await tasks.runMaintenance({} as TdbcConnection);
+        const maintained = await tasks.runMaintenance();
         for (const [outcome, expected] of [[exported, "error.db_backup.export_busy"], [imported, "error.db_backup.import_busy"], [maintained, "error.db_backup.maintenance_busy"]] as const) {
             assert.equal(outcome.kind, "failed");
             const error = (outcome as { kind: "failed"; error: { key: string; messageKey?: string; message: string } }).error;
@@ -209,9 +219,10 @@ describe("maintenance long tasks (R10 import transaction / R11 guard & cancel)",
     });
 
     it("T8 cancelBackup 命中同一把 backup(runId)：copy 前检查点返回 cancelled", async () => {
-        const tracker = new AgentActivityTracker();
-        const registry = new AbortRegistry();
-        const tasks = new MaintenanceLongTasks(tracker, registry);
+        registerInternalRow("agentActivityTracker", new AgentActivityTracker());
+        freshCore(fakeConn);
+        const tasks = new MaintenanceLongTasks();
+        const registry = tasks.registry;
         let releaseCheckpointDatabase: (() => void) | null = null;
         const held = new Promise<void>((resolve) => {
             releaseCheckpointDatabase = resolve;
@@ -220,7 +231,7 @@ describe("maintenance long tasks (R10 import transaction / R11 guard & cancel)",
             await held;
             return Result.ok(undefined);
         }});
-        const pending = tasks.exportBackup({} as TdbcConnection, "/dest", deps, {runId: "run-1"});
+        const pending = tasks.exportBackup("/dest", deps, {runId: "run-1"});
         assert.ok(registry.has(ABORT_KEY.backup("run-1")), "runId 给定时 scope 登记进核心内部登记表");
         tasks.cancelBackup("run-1");
         releaseCheckpointDatabase!();
@@ -231,13 +242,12 @@ describe("maintenance long tasks (R10 import transaction / R11 guard & cancel)",
     });
 
     it("T9 runId 缺省只建 scope 不登记；cancelDbMaintenance 对 dbmaint(runId) 生效", async () => {
-        const tracker = new AgentActivityTracker();
-        const registry = new AbortRegistry();
-        const tasks = new MaintenanceLongTasks(tracker, registry);
-        const conn = {} as TdbcConnection;
-        // runId 缺省只建 scope 不登记（无登记表副作用）；fake conn 无驱动，runDatabaseMaintenance 的
-        // 既有 throw 通道照常 reject——流程走通即佐证。
-        await assert.rejects(tasks.runMaintenance(conn));
+        registerInternalRow("agentActivityTracker", new AgentActivityTracker());
+        const tasks = new MaintenanceLongTasks();
+        const registry = tasks.registry;
+        // runId 缺省只建 scope 不登记（无登记表副作用）；测试代未装 conn 条目，维护链的
+        // repos 行经取值属性取连接即抛 AssertionError——rejects 断言照常成立。
+        await assert.rejects(tasks.runMaintenance());
         let release: (() => void) | null = null;
         const held = new Promise<void>((resolve) => {
             release = resolve;

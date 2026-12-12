@@ -70,7 +70,6 @@ describe("workplace ipc handlers", () => {
     it("T-CR2: setDirRule → 写 rule_snapshot canon；file_cache 空；不推差集 suggest", async () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
-        const rt = rtR.value;
         const sessionKkv = new SqliteSessionKkv();
         // file_cache 键形 = `full:{绝对路径}`（变更点 35）
         const workplaceRoot = `/projects/${projectId}/sessions/${sessionId}/workplace`;
@@ -112,7 +111,6 @@ describe("workplace ipc handlers", () => {
     it("T-CR2: setFileRule → 写 rule_snapshot；file_cache 空", async () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
-        const rt = rtR.value;
         const sessionKkv = new SqliteSessionKkv();
         const workplaceRoot = `/projects/${projectId}/sessions/${sessionId}/workplace`;
         await sessionKkv.set(
@@ -140,7 +138,6 @@ describe("workplace ipc handlers", () => {
         // （含会话根自身、会话元数据）不触发快照刷新。
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
-        const rt = rtR.value;
         const sessionKkv = new SqliteSessionKkv();
         const sessionRoot = `/projects/${projectId}/sessions/${sessionId}`;
         const before = await sessionKkv.get(sessionId, "rule_snapshot", "canon");
@@ -157,7 +154,6 @@ describe("workplace ipc handlers", () => {
     it("规则快照刷新只在精确等于会话工作区根时触发：会话元数据根不刷新", async () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
-        const rt = rtR.value;
         const sessionKkv = new SqliteSessionKkv();
         const sessionMetaRoot = `/projects/${projectId}/sessions/${sessionId}/meta`;
         const before = await sessionKkv.get(sessionId, "rule_snapshot", "canon");

@@ -1,12 +1,18 @@
 /**
- * MCP 配置操作服务（`@novel-master/core/service/mcp`，service-rules §二 R13 /
- * §五）：类持配置存储 + 密钥库 + 连接作废回调，成员逐方法转调零件 / 管理器 /
- * 存储（layer-exports-plan §4-60~62）。服务内养两份同步读镜像（servers +
- * disabledTools，红线 R2：首读失败空镜像继续、写成功镜像必新、装配与运行
- * 同读一份、reload 手动重读）——desktop 装配的 44 行缓存包装与 mobile 切片
+ * MCP 配置操作管理器（mcp 行类 McpRuntime 构造器装配的 configService 本体；
+ * `@novel-master/core/service/mcp` 消费面经 api/service/mcp/index 再导出，
+ * service-rules §二 R13 / §五）：类持配置存储 + 密钥库 + 连接作废回调，成员逐方法
+ * 转调零件 / 管理器 / 存储（layer-exports-plan §4-60~62）。服务内养两份同步读镜像
+ * （servers + disabledTools，红线 R2：首读失败空镜像继续、写成功镜像必新、装配与
+ * 运行同读一份、reload 手动重读）——desktop 装配的 44 行缓存包装与 mobile 切片
  * 镜像合并为核心这一份；写路径成功后刷新镜像并作废对应 server 的连接缓存。
  *
- * @module service/mcp/impl/mcp-config.service
+ * 归位记录（服务层边界守卫②清偿，2026-12-12）：原住 api/service/mcp/impl/
+ * mcp-config.service.ts；登记表 mcpConfigServiceFactory 行对 api/service 声明面的
+ * 装配边随本类归位 manager/mcp 树消失（ASSEMBLY_FACES_ALLOWED 账本注释「mcp 行的
+ * McpRuntime 归位管理器后 mcp-config 边随行消失」的目标态）。类名与成员面逐字不变。
+ *
+ * @module domain/manager/mcp/mcp-config
  */
 
 import { LogFactory } from "@/api/common/log/logger.js";
@@ -18,11 +24,11 @@ import { McpServerWriter } from "@/internal/domain/manager/mcp/save-mcp-server.m
 import { McpServerRename } from "@/internal/domain/manager/mcp/rename-mcp-server.manager.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
-import { McpSecretRefs } from "@/internal/domain/repo/mcp/port/mcp-config-store.port.js";
-import type { McpConfigStore, McpDisabledTools, McpRenameOutcome } from "@/internal/domain/repo/mcp/port/mcp-config-store.port.js";
-import type { McpConnectionManager } from "@/internal/domain/repo/mcp/port/mcp-connection.port.js";
+import { McpSecretRefs } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
+import type { McpConfigStore, McpDisabledTools, McpRenameOutcome } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
+import type { McpConnectionManager } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
-import type { McpOAuthState, McpSecretRefKind } from "../port/mcp-config.port.js";
+import type { McpOAuthState, McpSecretRefKind } from "@/api/model/mcp/mcp-config.js";
 
 const log = LogFactory.create("mcp.config");
 

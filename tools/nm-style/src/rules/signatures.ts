@@ -146,10 +146,20 @@ function isJsxBody(node: ts.FunctionLikeDeclaration, sourceFile: ts.SourceFile):
     return ts.isJsxElement(node.body) || ts.isJsxFragment(node.body) || ts.isJsxSelfClosingElement(node.body) || /return\s*\(?\s*</.test(node.body.getText(sourceFile).slice(0, 500));
 }
 
+/**
+ * 函数「头行」：有名字取名字行；无名形态（箭头/函数表达式/构造器）不挂装饰器，getStart 即头行。
+ * 修复装饰器行偏移：@Transactional 独占一行时 node.getStart 落在装饰器行，把「签名本来一行」的
+ * 方法误判成参数拆行（对象装配事务入口迁移后的 @Transactional 双形态全体误报）。
+ */
+function headerLineOf(node: ts.FunctionLikeDeclaration, sourceFile: ts.SourceFile): number {
+    if (node.name != null) return lineOf(sourceFile, node.name);
+    return lineOf(sourceFile, node.getStart(sourceFile));
+}
+
 function checkParameters(state: ScanState, node: ts.FunctionLikeDeclaration): void {
     const params = node.parameters;
     if (params.length === 0) return;
-    const startLine = lineOf(state.sourceFile, node.getStart(state.sourceFile));
+    const startLine = headerLineOf(node, state.sourceFile);
     const split = lineOf(state.sourceFile, params[0]) !== startLine || params.some((param, index) => index > 0 && lineOf(state.sourceFile, param) !== lineOf(state.sourceFile, params[index - 1]));
     if (!split) return;
     const name = functionName(node, state.sourceFile);

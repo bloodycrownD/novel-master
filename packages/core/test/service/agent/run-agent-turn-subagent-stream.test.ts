@@ -19,7 +19,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import { type AgentDefinition } from "@novel-master/core/model/agent"
-import {  freshCore  } from "../../helpers/fresh-core.js";
+import {  freshCore, registerInternalRow  } from "../../helpers/fresh-core.js";
 import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 
@@ -300,6 +300,15 @@ function turnService(runtime: AgentTurnDeps) {
     core.register("modelRequests", runtime.modelRequests as unknown as CoreSet["modelRequests"]);
     core.register("eventBus", runtime.eventBus as unknown as CoreSet["eventBus"]);
     if (runtime.preferences != null) core.register("preferences", runtime.preferences as unknown as CoreSet["preferences"]);
+    // runChildAgent 读 chat.subagentStream 偏好已随服务层边界守卫④清偿改打管理器行
+    //（run-agent-turn.service.ts 的 preferences 取值属性取 persistentPreferencesManager），
+    // 注入假件（非真服务）时必须同登这一行才拦得到——只登 preferences 行时真管理器被取到，
+    // 子 run 照常启动。真 DefaultPersistentPreferences 不能登：它的方法自身就经本行转调
+    // 管理器，登上去是无限递归；且真库口径下 preferences 行与真管理器行读同一份 kkv，无须替身。
+    if (runtime.preferences != null && !(runtime.preferences instanceof DefaultPersistentPreferences)) {
+        // persistentPreferencesManager 是内部行名，CoreServices 对外窄口的 register 不认，走测试登记口。
+        registerInternalRow("persistentPreferencesManager", runtime.preferences as unknown as CoreSet["persistentPreferencesManager"]);
+    }
     if (runtime.compactionConditionEvaluator != null) core.register("compactionConditions", runtime.compactionConditionEvaluator as unknown as CoreSet["compactionConditions"]);
     if (runtime.mcp != null) core.register("mcp", runtime.mcp as unknown as CoreSet["mcp"]);
     if (runtime.streamRegistry != null) core.register("agentTurnExtras", { streamRegistry: runtime.streamRegistry } as unknown as CoreSet["agentTurnExtras"]);
@@ -382,91 +391,99 @@ describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
 
     it("T-S5：偏好读取抛非 PreferencesError → 重抛不吞：子 run 不启动，失败 tool_result 回流主 run", async () => {
         const ctx = getNovelMasterTestContext();
-        await ctx.preferences.setSubagentStreamEnabled(true);
-        await seedChildAgent(ctx);
-        await ensureDefaultAgentModel(ctx);
+        try {
+            await ctx.preferences.setSubagentStreamEnabled(true);
+            await seedChildAgent(ctx);
+            await ensureDefaultAgentModel(ctx);
 
-        // 重抛分支（run-agent-turn.ts :869）的真实传导：boom 从 runChildAgent
-        // 抛出后，task 工具不吞——经 toolRunner 包成 ToolError（cause 保留 boom）
-        // 转为失败 tool_result 回流主 run（toolRunner.runParallel 的设计口径），
-        // 主 run 继续收尾。因此断言口径不是「runAgentTurn 整体抛出」，而是三件
-        // 可观察事实：① 主 run 正常完成；② 子 run 因重抛发生在子 runner.run
-        // 之前而从未发起 model 调用；③ boom 经 ToolError.cause 解包出现在第 2
-        // 次主 run 请求的输入里（ToolOutput.formatErrorForLlm 输出 "Error: boom"）。
-        // 若实现删掉 :869 重抛行（catch 吞一切静默回退），boom 被吞、子 run 会
-        // 以 stream=true 启动并消费掉第 2 个响应，主 run 第 3 次调用无预设响应
-        // 而抛错——①②③ 全部转红。
-        const calls: Array<{
-            userContent: string;
-            historyText: string;
-        }> = [];
-        const modelRequests: Pick<DefaultModelRequestService, "request"> = {
-            request: async (
-                _savedModelId: string,
-                userContent: string,
-                options?: ModelRequestOptions,
-            ): Promise<Result<LlmChatResult, AppError>> => {
-                const responses = [
-                    taskToolUseResponse("tu-s5"),
-                    textDoneResponse("主代理收到失败结果"),
-                ];
-                const idx = calls.length;
-                calls.push({
-                    userContent,
-                    historyText: JSON.stringify(options?.history ?? []),
-                });
-                const r = responses[idx];
-                if (r == null) {
-                    throw new Error(
-                        `scriptedModel: 第 ${idx} 次调用无预设响应（responses.length=${responses.length}）`,
-                    );
-                }
-                return Result.ok(r);
-            },
-        };
+            // 重抛分支（run-agent-turn.ts :869）的真实传导：boom 从 runChildAgent
+            // 抛出后，task 工具不吞——经 toolRunner 包成 ToolError（cause 保留 boom）
+            // 转为失败 tool_result 回流主 run（toolRunner.runParallel 的设计口径），
+            // 主 run 继续收尾。因此断言口径不是「runAgentTurn 整体抛出」，而是三件
+            // 可观察事实：① 主 run 正常完成；② 子 run 因重抛发生在子 runner.run
+            // 之前而从未发起 model 调用；③ boom 经 ToolError.cause 解包出现在第 2
+            // 次主 run 请求的输入里（ToolOutput.formatErrorForLlm 输出 "Error: boom"）。
+            // 若实现删掉 :869 重抛行（catch 吞一切静默回退），boom 被吞、子 run 会
+            // 以 stream=true 启动并消费掉第 2 个响应，主 run 第 3 次调用无预设响应
+            // 而抛错——①②③ 全部转红。
+            const calls: Array<{
+                userContent: string;
+                historyText: string;
+            }> = [];
+            const modelRequests: Pick<DefaultModelRequestService, "request"> = {
+                request: async (
+                    _savedModelId: string,
+                    userContent: string,
+                    options?: ModelRequestOptions,
+                ): Promise<Result<LlmChatResult, AppError>> => {
+                    const responses = [
+                        taskToolUseResponse("tu-s5"),
+                        textDoneResponse("主代理收到失败结果"),
+                    ];
+                    const idx = calls.length;
+                    calls.push({
+                        userContent,
+                        historyText: JSON.stringify(options?.history ?? []),
+                    });
+                    const r = responses[idx];
+                    if (r == null) {
+                        throw new Error(
+                            `scriptedModel: 第 ${idx} 次调用无预设响应（responses.length=${responses.length}）`,
+                        );
+                    }
+                    return Result.ok(r);
+                },
+            };
 
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id, "S-S5"));
+            const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
+            const session = unwrap(await ctx.sessions.create(project.id, "S-S5"));
 
-        // 注入抛普通 Error（非 PreferencesError）的偏好窄切片。
-        const runtime = await makeRuntime(ctx, {
-            modelRequests,
-            preferences: {
-                getThinkingContextEnabled: async () => Result.ok(false),
-                // 注入「读失败」的偏好窄切片（Result 通道：非 PREFERENCES_INVALID_VALUE 的 Err 重抛）
-                getSubagentStreamEnabled: async () => Result.err(new Error("boom")),
-            } as unknown as AgentTurnDeps["preferences"],
-        });
-        runtime.eventBus = realEventBus();
+            // 注入抛普通 Error（非 PreferencesError）的偏好窄切片。
+            const runtime = await makeRuntime(ctx, {
+                modelRequests,
+                preferences: {
+                    getThinkingContextEnabled: async () => Result.ok(false),
+                    // 注入「读失败」的偏好窄切片（Result 通道：非 PREFERENCES_INVALID_VALUE 的 Err 重抛）
+                    getSubagentStreamEnabled: async () => Result.err(new Error("boom")),
+                } as unknown as AgentTurnDeps["preferences"],
+            });
+            runtime.eventBus = realEventBus();
 
-        await ctx.state.setCurrentAgentId("test-default-agent");
-        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+            await ctx.state.setCurrentAgentId("test-default-agent");
+            await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
 
-        const result = unwrap(await turnService(runtime).run(
-            { projectId: project.id, sessionId: session.id },
-            "请派生子代理完成任务",
-            { stream: false, onStream: () => {} },
-        ));
+            const result = unwrap(await turnService(runtime).run(
+                { projectId: project.id, sessionId: session.id },
+                "请派生子代理完成任务",
+                { stream: false, onStream: () => {} },
+            ));
 
-        // ① task 工具失败回流后主 run 继续收尾，run 本身不炸。
-        assert.equal(
-            result.stopReason,
-            "completed",
-            "task 失败回流后主 run 应继续完成",
-        );
-        // ② 重抛发生在子 runner.run 之前：全程只有主 run 的 2 次 model 调用。
-        assert.equal(
-            calls.length,
-            2,
-            `子 run 不应发起 model 调用（期望恰好 2 次主 run 调用），实际=${calls.length}`,
-        );
-        // ③ boom 未被静默吞掉：作为失败 tool_result 的 content 回流给主 run。
-        const secondCallInput = `${calls[1]!.userContent}\n${calls[1]!.historyText}`;
-        assert.match(
-            secondCallInput,
-            /boom/,
-            "boom 应以失败 tool_result（Error: boom）回流到主 run 第 2 次请求",
-        );
+            // ① task 工具失败回流后主 run 继续收尾，run 本身不炸。
+            assert.equal(
+                result.stopReason,
+                "completed",
+                "task 失败回流后主 run 应继续完成",
+            );
+            // ② 重抛发生在子 runner.run 之前：全程只有主 run 的 2 次 model 调用。
+            assert.equal(
+                calls.length,
+                2,
+                `子 run 不应发起 model 调用（期望恰好 2 次主 run 调用），实际=${calls.length}`,
+            );
+            // ③ boom 未被静默吞掉：作为失败 tool_result 的 content 回流给主 run。
+            const secondCallInput = `${calls[1]!.userContent}\n${calls[1]!.historyText}`;
+            assert.match(
+                secondCallInput,
+                /boom/,
+                "boom 应以失败 tool_result（Error: boom）回流到主 run 第 2 次请求",
+            );
+        } finally {
+            // turnService 给纯假件同登的 persistentPreferencesManager 替身行留在 CoreServices
+            // 全局单例的当代里，会遗留到下一个用例：后续用例开头的 ctx.preferences 写入口
+            //（真服务经本行转调管理器）会取到替身而炸。finally 重装一代真条目（install 清行
+            // 缓存，替身行回到真管理器）——谁弄脏谁清理，与 T-S4 的 set 反值清理同口径。
+            freshCore(ctx.conn);
+        }
     });
 });
 

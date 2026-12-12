@@ -1,26 +1,20 @@
+import { VfsManager } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  z  } from "zod";
 import { type  TdbcConnection } from "@novel-master/core/driver/tdbc";
-import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
-import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
-import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
-import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import {  DefaultUserVfsTurnService  } from "../../src/api/service/chat/impl/user-vfs-turn.service.js";
-import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
 import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import { Hash } from "../../src/api/common/hash.js";
 import {  UserVfsTurnOps  } from "../../src/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js"
-import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
 // di 测试改道（对象装配方案「测试」节）：UserVfsTurnOps 补成类登记内部行 userVfsTurnOps，静态调用改取行后调实例方法。
@@ -42,29 +36,21 @@ async function loadPendingQueueJson(conn: TdbcConnection, sessionId: string): Pr
 
 /** 统一路径模型：单树服务即全部坐标（helpers/novel-master.ts 同款装配）。 */
 function singleTree(conn: TdbcConnection) {
-    return new RevisionAwareVfsService(new DefaultVfsService(new SqliteVfsEntryRepository(conn)));
-}
-
-function makeToolCtx(conn: TdbcConnection, projectId: string, sessionId: string): BuiltinToolContext {
-    const messageRepo = new SqliteMessageRepository(conn);
-    return {
-        vfs: singleTree(conn),
-        projectId,
-        sessionId,
-        sessionKkv: testSessionKkv(conn),
-    };
+    return new RevisionAwareVfsService(new DefaultVfsService(new VfsManager(new SqliteVfsEntryRepository(conn))));
 }
 
 /**
- * di 测试改道（对象装配方案「测试」节）：UserVfsTurnManager 依赖改类内取值属性经 CoreInternal 取，
- * UserVfsTurnManagerDeps 注入面退役——服务从登记表行取（freshCore 装一代即取）。
- * 此壳只为三个仍传 toolRunner / resolveToolCtx 假件的用例保留调用点（生产把 toolRunner 合成
- * 收进取值属性现造、resolveToolCtx 收进私有方法，测试注入缝已不存在，见交卷清单）；注入字段
- * 不再生效，用例在生产补回注入缝前保持原样（不造假绿）。
+ * di 测试改道（对象装配方案「测试」节）：UserVfsTurnManagerDeps 注入面退役后，
+ * 管理器的取件行 vfs 即注入缝——freshCore 起一代、register 假 vfs 行（条目先于
+ * 行缓存，管理器 executeOp 时现取该行，同代中途换装也生效）后取 userVfsTurn 行。
+ * 三个原传 toolRunner / resolveToolCtx 假件的用例改走此口：tool 失败由假 vfs 的
+ * write 沿 Result.err 制造（ToolRunner 归一为同一失败 outcome），restore 原语失败
+ * 由假 vfs 的 hardDelete / resetHeadToVersion 制造——断言口径一字不动。
  */
-function makeUserVfsTurnDeps(conn: TdbcConnection, overrides: Record<string, unknown> = {}): Record<string, unknown> {
-    freshCore(conn);
-    return { ...overrides };
+function userVfsTurnWithVfs(conn: TdbcConnection, vfs: VfsService) {
+    const core = freshCore(conn);
+    registerInternalRow("vfs", () => vfs);
+    return core.get("userVfsTurn");
 }
 
 function writeOp(path: string, content: string, toolId = "tu_write") {
@@ -128,23 +114,17 @@ describe("UserVfsTurnService", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        registry.register({
-            name: "test.boom",
-            description: () => "boom",
-            inputSchema: z.object({}),
-            async run() {
-                throw new Error("disk fail");
+        // di 测试改道：tool 执行失败由假 vfs 行的 write 沿 Result.err 制造
+        //（write 工具把 Err 交 ToolRunner 归一为失败 outcome，与原 test.boom 抛错同一通道）。
+        const writeAlwaysFails = new Proxy(singleTree(ctx.conn), {
+            get(target, prop, receiver) {
+                if (prop === "write") return async () => Result.err(new Error("disk fail"));
+                return Reflect.get(target, prop, receiver);
             },
         });
-        const toolRunner = new ToolRunner(registry);
+        const userVfsTurn = userVfsTurnWithVfs(ctx.conn, writeAlwaysFails);
 
-        const userVfsTurn = new DefaultUserVfsTurnService(makeUserVfsTurnDeps(ctx.conn, { toolRunner }));
-
-        const result = await userVfsTurn.executeOp(session.id, {
-            actionXml: '<action name="write">\n{"path":"/f.md","content":""}\n</action>',
-            tools: [{ id: "tu_boom", name: "test.boom", input: {} }],
-        });
+        const result = await userVfsTurn.executeOp(session.id, writeOp("/f.md", ""));
         assert.equal(result.ok, false);
         assert.equal(await loadPendingQueueJson(ctx.conn, session.id), null);
     });
@@ -157,31 +137,18 @@ describe("UserVfsTurnService", () => {
         const revisions = new SqliteVfsRevisionRepository(ctx.conn);
         const entries = new SqliteVfsEntryRepository(ctx.conn);
 
-        const registry = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(registry);
-        const innerRunner = new ToolRunner(registry);
-        const toolRunner = {
-            runParallel: async (calls, toolCtx) => {
-                const outcomes = [];
-                for (let index = 0; index < calls.length; index += 1) {
-                    const call = calls[index];
-                    if (index === 1) {
-                        outcomes.push({ ok: false as const, error: new Error("second fail") });
-                        continue;
-                    }
-                    try {
-                        const output = await innerRunner.call(call.name, call.input, toolCtx);
-                        outcomes.push({ ok: true as const, output });
-                    } catch (error: unknown) {
-                        outcomes.push({ ok: false as const, error });
-                    }
+        // di 测试改道：第二个 tool 失败由假 vfs 行制造（/b.md 写入沿 Result.err 失败、
+        // /a.md 走真树写成功），回滚与当场清版本的断言口径不变。
+        const secondWriteFails = new Proxy(singleTree(ctx.conn), {
+            get(target, prop, receiver) {
+                if (prop === "write") {
+                    return async (path: string, content: string) =>
+                        path === "/b.md" ? Result.err(new Error("second fail")) : target.write(path, content);
                 }
-                return outcomes;
+                return Reflect.get(target, prop, receiver);
             },
-            call: innerRunner.call.bind(innerRunner),
-        } as ToolRunner<BuiltinToolContext>;
-
-        const userVfsTurn = new DefaultUserVfsTurnService(makeUserVfsTurnDeps(ctx.conn, { toolRunner }));
+        });
+        const userVfsTurn = userVfsTurnWithVfs(ctx.conn, secondWriteFails);
 
         const result = await userVfsTurn.executeOp(session.id, {
             actionXml: '<action name="write">\n{"path":"/a.md","content":""}\n</action>\n<action name="write">\n{"path":"/b.md","content":""}\n</action>',
@@ -242,25 +209,22 @@ describe("UserVfsTurnService", () => {
         const baseVfs = singleTree(ctx.conn);
         const failingVfs = new Proxy(baseVfs, {
             get(target, prop, receiver) {
+                // /d.md 写入失败触发回滚分支（原 toolRunner 第二 call 失败 outcome 同款），
+                // restore 原语失败走 Result.err（错误通道迁移四期：不再 throw）。
+                if (prop === "write") {
+                    return async (path: string, content: string) =>
+                        path === "/d.md" ? Result.err(new Error("second fail")) : target.write(path, content);
+                }
                 if (prop === "hardDelete" || prop === "resetHeadToVersion") {
-                    // 错误通道迁移四期：restore 原语失败走 Result.err（不再 throw）
                     return async () => Result.err(new Error("restore composite boom"));
                 }
                 return Reflect.get(target, prop, receiver);
             },
         });
 
-        const compositeTurn = new DefaultUserVfsTurnService(
-            makeUserVfsTurnDeps(ctx.conn, {
-                toolRunner,
-                resolveToolCtx: () => ({
-                    vfs: failingVfs,
-                    projectId: project.id,
-                    sessionId: session.id,
-                    sessionKkv: testSessionKkv(ctx.conn),
-                }),
-            })
-        );
+        // di 测试改道：composite 段把 vfs 行换装成 restore 原语失败的假件（原
+        // resolveToolCtx 覆盖同款假件），管理器 executeOp 时现取行，换装即生效。
+        const compositeTurn = userVfsTurnWithVfs(ctx.conn, failingVfs);
 
         const compositeResult = await compositeTurn.executeOp(session.id, {
             actionXml: '<action name="write">\n{"path":"/c.md","content":""}\n</action>\n<action name="write">\n{"path":"/d.md","content":""}\n</action>',

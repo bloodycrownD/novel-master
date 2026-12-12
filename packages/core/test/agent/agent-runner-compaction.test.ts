@@ -19,9 +19,7 @@ import {  after, describe, it, mock  } from "node:test";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 // di 测试改道（拍板⑪）：runner 行依赖改从登记表取，假件经 freshCore / registerInternalRow 登记；
-// savedModels 直读当代连接真仓储（run 前奏必然 findById），补共享内存库夹具。
-import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
-import {  freshCore, registerInternalRow  } from "../helpers/fresh-core.js";
+// savedModels 走 noop 启用假件（run 前奏对悬空引用 fail-fast 后，findById→null 会在发请求前被拦）。
 import type { CoreSet } from "@/api/registry/core-set.port.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import type { MessageService } from "../../src/api/service/chat/port/message.port.js";
@@ -65,6 +63,14 @@ mock.module("../../src/internal/domain/manager/compaction-conditions/run-compact
         },
     },
 });
+
+// fixture（→ novel-master → @novel-master/core）与 fresh-core（→ @novel-master/core/registry
+// → core-rows → run-compaction.service）的静态 import 都会在 mock 注册前把 run-compaction
+// 真模块装进 ESM 缓存，mock 拦不住已加载模块——必须统统挪到 mock.module 之后动态加载。
+const { getNovelMasterTestContext, novelMasterTestFixture } = await import("../helpers/novel-master-fixture.js");
+const { freshCore, getInternalRow, registerInternalRow } = await import("../helpers/fresh-core.js");
+const { SqliteSavedModelRepository } = await import("../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js");
+const { noopSavedModelRepository } = await import("../helpers/noop-saved-model-repo.js");
 
 const { DefaultAgentRunner } = await import("@/internal/domain/manager/agent/agent-runner.manager.js");
 // InMemoryAgentSession 只服务测试，已不在 core/agent 公开面；直接从源模块取（与其余 agent-runner 用例同款）。
@@ -138,7 +144,8 @@ novelMasterTestFixture();
 /** di 测试改道（对象装配方案「测试」节·拍板⑪）：原 CreateAgentRunnerDeps 假件逐行登记进一代新
  * 登记表（freshCore 每调一次新建一代，register 只盖同名），runner 的行依赖经类内取值属性从
  * CoreInternal 取；会话 / 工具注册表 / 工具上下文是每 run 数据参数，保持构造实参。savedModels
- * 直读当代连接的未种子化真仓储（findById 查不到 → null，与旧 noop mock 同语义）。 */
+ * 经 repos 行按类取——run 前奏对悬空/已关闭引用 fail-fast（PROVIDER_MODEL_UNAVAILABLE，无回落），
+ * findById 查不到会在发请求前被拦，所以登记只拦 SavedModelRepository 的 noop 启用假件、其余转投真 repos。 */
 function runnerDeps(
     deps: {
         readonly session: InMemoryAgentSession | CountingAgentSession;
@@ -154,6 +161,14 @@ function runnerDeps(
     if (deps.compactionConditions != null) core.register("compactionConditions", deps.compactionConditions as unknown as CoreSet["compactionConditions"]);
     if (deps.messages != null) core.register("messages", deps.messages as unknown as CoreSet["messages"]);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
+    const realRepos = getInternalRow("repos");
+    registerInternalRow("repos", {
+        get: (ctor, ...rest) =>
+            ctor === SqliteSavedModelRepository
+                ? (noopSavedModelRepository() as unknown as SqliteSavedModelRepository)
+                : realRepos.get(ctor, ...rest),
+        execute: (fn) => realRepos.execute(fn),
+    } as typeof realRepos);
     return new DefaultAgentRunner(deps.session, deps.registry, deps.toolCtx, true);
 }
 

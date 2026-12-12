@@ -53,7 +53,7 @@ const MOCK_SESSION_ID = "test-session";
  */
 function makeRunner(options: {
     session: AgentSession;
-    model: Pick<DefaultModelRequestService, "request">;
+    modelRequests: Pick<DefaultModelRequestService, "request">;
     registry: ToolRegistry<BuiltinToolContext>;
     toolCtx: BuiltinToolContext;
     eventBus?: SimpleEventBus;
@@ -61,7 +61,7 @@ function makeRunner(options: {
     preferences?: AgentRunnerPreferences;
 }): DefaultAgentRunner {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequests", options.model as DefaultModelRequestService);
+    core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
     if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
     if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
@@ -881,7 +881,7 @@ describe("AgentRunner", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const chatSession = new ChatAgentSession(ctx.messages, session.id);
+        const chatSession = new ChatAgentSession(session.id);
         unwrap(await chatSession.append("user", TextBlocks.of("go")));
         // 统一路径模型（Step 3/5）：capture 只扫会话 workplace 子树——写入必须落在
         // workplace 内才会进检查点记录（树根杂散文件不在任何 capture 覆盖范围）。
@@ -968,7 +968,7 @@ describe("AgentRunner", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write("/seed.md", "seed");
-        const chatSession = new ChatAgentSession(ctx.messages, session.id);
+        const chatSession = new ChatAgentSession(session.id);
         unwrap(await chatSession.append("user", TextBlocks.of("list")));
 
         const model = createMockModel([
@@ -1029,7 +1029,7 @@ describe("AgentRunner", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const chatSession = new ChatAgentSession(ctx.messages, session.id);
+        const chatSession = new ChatAgentSession(session.id);
         unwrap(await chatSession.append("user", TextBlocks.of("read")));
 
         const model = createMockModel([
@@ -1116,7 +1116,7 @@ describe("AgentRunner", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const chatSession = new ChatAgentSession(ctx.messages, session.id);
+        const chatSession = new ChatAgentSession(session.id);
         unwrap(await chatSession.append("user", TextBlocks.of("edit fail")));
 
         const vfs = ctx.sessionVfs(project.id, session.id);
@@ -1184,7 +1184,7 @@ describe("AgentRunner", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const chatSession = new ChatAgentSession(ctx.messages, session.id);
+        const chatSession = new ChatAgentSession(session.id);
         unwrap(await chatSession.append("user", TextBlocks.of("write conflict")));
 
         const vfs = ctx.sessionVfs(project.id, session.id);
@@ -1250,7 +1250,7 @@ describe("AgentRunner", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const chatSession = new ChatAgentSession(ctx.messages, session.id);
+        const chatSession = new ChatAgentSession(session.id);
         unwrap(await chatSession.append("user", TextBlocks.of("edit lcs")));
 
         const vfs = ctx.sessionVfs(project.id, session.id);
@@ -1316,7 +1316,7 @@ describe("AgentRunner", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const chatSession = new ChatAgentSession(ctx.messages, session.id);
+        const chatSession = new ChatAgentSession(session.id);
         unwrap(await chatSession.append("user", TextBlocks.of("edit bare")));
 
         const vfs = ctx.sessionVfs(project.id, session.id);

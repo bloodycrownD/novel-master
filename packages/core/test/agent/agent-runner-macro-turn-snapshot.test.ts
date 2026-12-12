@@ -1,32 +1,60 @@
-import {  getNovelMasterTestContext  } from "../helpers/novel-master-fixture.js";
-import type { SkillService } from "../../src/api/service/skills/port/skill.port.js";
-import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
-import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
-import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import assert from "node:assert/strict";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  describe, it, mock  } from "node:test";
 import {  Result  } from "../../src/api/common/errors/either.js";
+import type { SkillService } from "../../src/api/service/skills/port/skill.port.js";
+import type { PersistentPreferences } from "../../src/api/service/persistent-preferences/port/persistent-preferences.port.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  DefaultAgentRunner, type AgentRunnerPreferences, type AgentRunnerSkills, type AgentSession  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import type {  AgentRunnerPreferences, AgentRunnerSkills, AgentSession  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
-import { TextBlocks } from "@novel-master/core/model/chat";
-import { MessageBodyText } from "../../src/internal/domain/component/chat/message-body-text.js";
 import type { DefaultModelRequestService } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import type { ModelRequestOptions } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
-import { SimpleEventBus } from "@novel-master/core/common";
-import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
-import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
-import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import { type VfsService } from "@novel-master/core/service/vfs";
-import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";
 import type { WorkplaceService } from "@novel-master/core/service/workplace";
+
+// mock 必须先注册：下面 fixture / fresh-core / agent-runner 的动态 import 都会连带加载
+// workplace.manager 真模块，ESM 缓存里的真类抢在 mock 前落地就拦不住了（node 的模块
+// mock 不回溯已加载模块，实证见本文件 git 历史）。
+// runner 在 run 内按根路径现造 WorkplaceManager（协作类现造，不经登记表），观测缝只能
+// 落在这一个类上：mock.module 换类，构造即返回当前用例备好的假件——构造器返回对象会
+// 替换 this，端口方法全部转发到假件上，renderFileTree 的调用计数原样可断言。
+let currentWorkplace: WorkplaceService | undefined;
+mock.module("../../src/internal/domain/manager/workplace/workplace.manager.js", {
+    namedExports: {
+        WorkplaceManager: class {
+            constructor(_rootPath: string) {
+                if (currentWorkplace == null) {
+                    throw new Error("currentWorkplace not set for this test");
+                }
+                return currentWorkplace as unknown as object;
+            }
+        },
+    },
+});
+
+// fixture（→ novel-master → @novel-master/core）与 fresh-core（→ core-rows → 各服务行）
+// 的静态 import 会在 mock 注册前把真模块装进缓存——一律挪到 mock.module 之后动态加载。
+const { getNovelMasterTestContext, novelMasterTestFixture } = await import("../helpers/novel-master-fixture.js");
+const { freshCore, getInternalRow, registerInternalRow } = await import("../helpers/fresh-core.js");
+const { SqliteSavedModelRepository } = await import("../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js");
+const { noopSavedModelRepository } = await import("../helpers/noop-saved-model-repo.js");
+const { DefaultAgentRunner } = await import("../../src/internal/domain/manager/agent/agent-runner.manager.js");
+const { InMemoryAgentSession } = await import("../../src/internal/domain/component/agent/in-memory-agent-session.js");
+const { TextBlocks } = await import("@novel-master/core/model/chat");
+const { MessageBodyText } = await import("../../src/internal/domain/component/chat/message-body-text.js");
+const { SimpleEventBus } = await import("@novel-master/core/common");
+const { BuiltinTools } = await import("../../src/internal/domain/manager/tool/register-builtin-tools.manager.js");
+const { ToolRegistry } = await import("../../src/internal/domain/component/tool/tool-registry.js");
+const { createMemorySessionKkv } = await import("../helpers/prompt-layout-test-helpers.js");
 
 const RUN_MODEL_ID = "anthropic/claude";
 const PROJECT_ID = "p1";
 const SESSION_ID = "s1";
+
+// 本文件经 getNovelMasterTestContext 取共享内存库（repos 真行 / savedModels 假件都要 conn），
+// 先注册文件级 before/after 夹具再跑用例。
+novelMasterTestFixture();
 
 /**
  * di 测试改道（对象装配方案「测试」节）：DefaultAgentRunner 的依赖全部改为类内取值属性经
@@ -34,23 +62,27 @@ const SESSION_ID = "s1";
  * runner 只直构四个每 run 数据（session / registry / toolCtx）。与原 runnerDeps 逐键对应：
  * modelRequests / eventBus / skills / preferences 是测试可替换的假件，sessionKkv 默认登记内存
  * 假件（原 runnerDeps 同款），savedModels 经 repos 行按类取——登记只拦 SavedModelRepository 的
- * noop 假件、其余转投真 repos；promptTokenUsage / lastPromptUsage / workplace / messageCheckpoint
- * 走登记表真件（与原缺省填充一致）。
+ * noop 假件、其余转投真 repos；promptTokenUsage / lastPromptUsage / messageCheckpoint
+ * 走登记表真件（与原缺省填充一致）。workplace 不在登记表（runner 按 run 现造
+ * WorkplaceManager，本文件顶的 mock.module 已把该类换成「构造即返回 currentWorkplace」），
+ * 传 workplace 即把用例的假件接到那条缝上。
  */
 function registerRunnerDeps(options: {
     session: AgentSession;
-    model: Pick<DefaultModelRequestService, "request">;
+    modelRequests: Pick<DefaultModelRequestService, "request">;
     registry: ToolRegistry<BuiltinToolContext>;
     toolCtx: BuiltinToolContext;
     eventBus?: SimpleEventBus;
     skills?: () => AgentRunnerSkills;
     preferences?: AgentRunnerPreferences;
+    workplace?: WorkplaceService;
 }): DefaultAgentRunner {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequests", options.model as DefaultModelRequestService);
+    core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
     if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
     if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
+    if (options.workplace != null) currentWorkplace = options.workplace;
     registerInternalRow("sessionKkv", createMemorySessionKkv());
     const realRepos = getInternalRow("repos");
     registerInternalRow("repos", {
@@ -174,6 +206,7 @@ describe("AgentRunner macro turn snapshot", () => {
             modelRequests: model,
             registry,
             toolCtx: mockToolCtx(mockVfs()),
+            workplace,
         });
 
         unwrap(await runner.run({
@@ -256,6 +289,7 @@ describe("AgentRunner macro turn snapshot", () => {
             modelRequests: model,
             registry: new ToolRegistry(),
             toolCtx: mockToolCtx(mockVfs()),
+            workplace,
         });
 
         unwrap(await runner.run({

@@ -1,12 +1,15 @@
 /**
- * 技能域服务单测：exportZip 按树内绝对路径经 deps.vfsIoRepo.exportBytes 发出，
+ * 技能域服务单测：exportZip 按树内绝对路径经 vfsIoRepo 行的 exportBytes 发出，
  * R2 三成员（previewSkillZip / importSkillZip / createSkillDoc）与 projects 经
  * 窄句柄薄委托透传（统一路径模型：域归属由路径编码）。
- * deps 直接传字面量假依赖（spec §10.2：impl 单测不 mock 模块）。
+ * 对象装配拍板后服务改类、依赖改取值属性现取：假件填 fake-services 槽位再 new。
  */
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import {Result} from '@novel-master/core/common';
-import type {SkillsServiceDeps} from '@/lib/service/skills/port/skills.port';
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+import {fakeServices} from '../test-utils/fake-services';
 import {SkillsService} from '@/lib/service/skills/impl/skills.service';
 
 const mockExportBytes = jest.fn();
@@ -16,7 +19,7 @@ beforeEach(() => {
 });
 
 describe('skills.service', () => {
-    it('成员是 deps 的闭包薄委托（service 保持惰性工厂）', async () => {
+    it('成员是登记行的取值属性薄委托（构造零取件，service() 逐次现取）', async () => {
         const rows = ['row'];
         const list = jest.fn().mockResolvedValue(rows);
         const outcome = {ok: true as const, value: {written: 1, skipped: 0}};
@@ -24,15 +27,19 @@ describe('skills.service', () => {
         const importZip = jest.fn().mockResolvedValue(outcome);
         const createDoc = jest.fn().mockResolvedValue(outcome);
         const core = {previewSkillZip: preview, importSkillZip: importZip, createSkillDoc: createDoc};
-        const deps = {skills: jest.fn().mockReturnValue(core), vfs: jest.fn(), vfsIoRepo: {exportBytes: mockExportBytes}, projects: {list}} as unknown as SkillsServiceDeps;
+        const coreSkills = jest.fn().mockReturnValue(core);
+        fakeServices('coreSkills', coreSkills);
+        fakeServices('vfs', jest.fn());
+        fakeServices('vfsIoRepo', {exportBytes: mockExportBytes});
+        fakeServices('projects', {list});
 
-        const service = new SkillsService(deps);
+        const service = new SkillsService();
 
-        // 惰性工厂：装配不触发 deps.skills；每次 service() 新建一个核心服务并包成句柄（与 runtime.skills() 一致）。
-        expect(deps.skills).not.toHaveBeenCalled();
+        // 惰性现取：装配不触发 coreSkills 行读取；每次 service() 现取一次（换代靠行缓存清空的取件语义）。
+        expect(coreSkills).not.toHaveBeenCalled();
         service.service();
         service.service();
-        expect(deps.skills).toHaveBeenCalledTimes(2);
+        expect(coreSkills).toHaveBeenCalledTimes(2);
         // R2 三成员 / projects：同参委托 deps.skills() 实例、返回值原样透传。
         const bytes = new Uint8Array();
         const importParams = {domain: 'global' as const, bytes, name: 'a', displayName: 'A', description: 'd'};

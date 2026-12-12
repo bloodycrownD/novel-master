@@ -70,9 +70,14 @@ jest.mock('@/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 
-/** 用当前 mock 装配真实 chatConfig 服务（每次 beforeEach 重装槽，吃到最新 mock 值）。 */
+/** 用当前 mock 装配真实 chatConfig 服务（每次 beforeEach 重装槽，吃到最新 mock 值）。
+ *  对象装配拍板②：ChatConfigService 零参构造，preferences / compactionConditionsRepo /
+ *  uiPref 三依赖改类内取值属性经登记表现取，槽逐名给 mockRuntime / mockAppUi 替身。 */
 function buildChatConfig() {
-    return new (jest.requireActual<typeof import('@/lib/service/chat-config/impl/chat-config.service')>('@/lib/service/chat-config/impl/chat-config.service').ChatConfigService)({preferences: mockRuntime.preferences, compactionConditionsRepo: mockRuntime.compactionConditionsRepo, uiPref: mockAppUi});
+    fakeServices('preferences', mockRuntime.preferences);
+    fakeServices('compactionConditionsRepo', mockRuntime.compactionConditionsRepo);
+    fakeServices('uiPrefRepo', mockAppUi);
+    return new (jest.requireActual<typeof import('@/lib/service/chat-config/impl/chat-config.service')>('@/lib/service/chat-config/impl/chat-config.service').ChatConfigService)();
 }
 
 import {ChatConfigScreen} from '@/screens/chat/ChatConfigScreen';

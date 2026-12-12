@@ -1,3 +1,4 @@
+import { VfsManager } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
@@ -36,18 +37,20 @@ describe("general 落文件后的 registry 语义（T-AG2）", () => {
     it("空 agentId 回落链：state 为空时 resolveCurrentId 回落到 general 首位", async () => {
         const { AgentRunShared } = await import("../../src/internal/domain/manager/agent/agent-run-shared.manager.js");
         const ctx = getNovelMasterTestContext();
-        const registry = freshCore(ctx.conn).get("agentRegistry");
-        const resolved = unwrap(await AgentRunShared.resolveCurrentId(
-            { state: { getCurrentAgentId: async () => ({ ok: true, value: undefined } as never), getCurrentModelId: async () => ({ ok: true, value: undefined } as never) }, agentRegistry: registry, sessions: { getSessionAgentConfig: async () => ({ ok: false, error: {} } as never) } },
-            "proj-general-test",
-        ));
+        const core = freshCore(ctx.conn);
+        // di 测试改道（对象装配拍板②）：AgentRunShared 补成类后依赖改类内取值属性经
+        // CoreInternal 取——state / sessions 假件登记进当代登记表（register 进条目，
+        // 读取时条目优先于行缓存），agentRegistry 走当代真行（回落链要看清单首位 general）。
+        core.register("state", { getCurrentAgentId: async () => ({ ok: true, value: undefined } as never), getCurrentModelId: async () => ({ ok: true, value: undefined } as never) } as never);
+        core.register("sessions", { getSessionAgentConfig: async () => ({ ok: false, error: {} } as never) } as never);
+        const resolved = unwrap(await new AgentRunShared().resolveCurrentId("proj-general-test"));
         assert.equal(resolved, GENERAL_AGENT_ID);
     });
 
     it("general 损坏标 invalid 时空值回落跳过它，退到下一个真实 agent", async () => {
         const ctx = getNovelMasterTestContext();
         const registry = freshCore(ctx.conn).get("agentRegistry");
-        const vfs = new RevisionAwareVfsService(new DefaultVfsService(new SqliteVfsEntryRepository(ctx.conn)));
+        const vfs = new RevisionAwareVfsService(new DefaultVfsService(new VfsManager(new SqliteVfsEntryRepository(ctx.conn))));
         const otherId = `agent-fallback-${testIsolationSuffix()}`;
         unwrap(await registry.upsert(otherId, { name: `回落-${testIsolationSuffix()}`, prompts: { persist: [], dynamic: [] } } as never));
         // 把 general.yaml 改写成坏内容（entry 行还在 → 启动重种不会动它，内容不设防）。

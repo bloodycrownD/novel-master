@@ -312,6 +312,10 @@ describe("Message visibility", () => {
         // copy 只落占位（不复制数据），hidden 状态随后台链 resumeCopies 带过去。
         const copy = unwrap(await ctx.sessions.copy(session.id));
         unwrap(await distSessions(ctx.conn).resumeCopies());
+        // di 改道后 distSessions 的窄桩经 register 进了登记条目（条目优先于行工厂），
+        // 不清桩会让后续用例的 sessions.create 拿到 state/agentRegistry 桩（agentId
+        // 缺失 → CHAT_INVALID_ARGUMENT）；freshCore 换代 install 清条目，真行恢复。
+        freshCore(ctx.conn);
         const copyMsgs = outcomeValue(await ctx.messages.listBySession(copy.id));
 
         assert.equal(copyMsgs.length, 2);

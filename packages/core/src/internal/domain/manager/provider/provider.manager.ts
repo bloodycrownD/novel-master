@@ -15,9 +15,7 @@ import { CoordinatedWrite } from "@/internal/domain/component/common/coordinated
 import type { LlmProvider } from "@/api/model/provider/provider.js";
 import { ProviderModel } from "@/api/model/provider/provider.js";
 import { BuiltinProviders } from "@/internal/domain/model/provider/builtin-providers.js";
-import type { ModelSuggestionRepository } from "@/internal/domain/repo/provider/port/model-suggestion.port.js";
 import { SqliteProviderRepository } from "@/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
-import { KkvModelSuggestionRepository } from "@/internal/domain/repo/provider/impl/kkv-model-suggestion.repository.js";
 import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import { HttpUtil } from "@/internal/infra/llm-protocol/logic/http-util.js";
 import type { CreateProviderInput, EditProviderPatch, ProviderListItem } from "@/internal/domain/model/provider/provider-service-types.js";
@@ -33,14 +31,14 @@ function requireNonEmptyDisplayName(raw: string, providerId?: string): Result<st
 /**
  * Provider 配置管理器（登记表 `providers` 行的实现宿主，DefaultProviderService 逐方法
  * 转调）：依赖构造参数改取值属性（对象装配拍板②）——providers / saved-model 仓储
- * 经事务入口 repos 行取件，kkv 建议仓储按当代 kkv 条目现造（均无内存状态，与原
- * providerBundle 行的每代装配一致），secretStore 行在用的时候才取。
+ * 经事务入口 repos 行取件，kkv 建议仓储经内部行 kkvModelSuggestionRepository 取
+ *（均无内存状态，与原 providerBundle 行的每代装配一致），secretStore 行在用的时候才取。
  */
 export class ProviderManager {
     private get repos() { return CoreInternal.get("repos"); }
     private get secretStore() { return CoreInternal.get("secretStore"); }
-    /** kkv 建议仓储（按当代 kkv 条目现造的仓储实现，每次现造照旧在方法里 new——KkvModelSuggestionRepository 是 repo 仓储类，带数据参数不进行表）。 */
-    private suggestions(): ModelSuggestionRepository { return new KkvModelSuggestionRepository(CoreInternal.get("kkv")); }
+    /** kkv 建议仓储——原 suggestions() 现造收进内部行 kkvModelSuggestionRepository（拍板⑨「管理器不碰连接」：repo 树类不许在管理器里现造）；仓储无内存状态，行缓存一代一份与原每次现造语义一致。 */
+    private get kkvModelSuggestionRepository() { return CoreInternal.get("kkvModelSuggestionRepository"); }
 
     async list(): Promise<Result<ProviderListItem[], AppError>> {
         // 已知失败走返回值（六期门⑦）：storage 失败收 Result.err，决定权交给上层。
@@ -217,7 +215,7 @@ export class ProviderManager {
         // S-1：五步顺序写跨 suggestions / savedModels / providers / secretStore 四个域。
         // 先把待删数据快照下来，失败时逆序恢复，保证不留半套。
         const ref = ProviderModel.resolveApiKeySecretRef(provider);
-        const listedSuggestions = await this.suggestions().listByProvider(id);
+        const listedSuggestions = await this.kkvModelSuggestionRepository.listByProvider(id);
         if (!listedSuggestions.ok) return Result.err(listedSuggestions.error);
         const suggestions = listedSuggestions.value;
         const listedSavedModels = await this.repos.get(SqliteSavedModelRepository).listByProvider(id);
@@ -242,13 +240,13 @@ export class ProviderManager {
         write.register({
             name: "delete-suggestions",
             execute: async () => {
-                const deleted = await this.suggestions().deleteByProvider(id);
+                const deleted = await this.kkvModelSuggestionRepository.deleteByProvider(id);
                 if (!deleted.ok) return deleted;
                 return Result.ok(undefined);
             },
             rollback: async () => {
                 for (const s of suggestions) {
-                    await this.suggestions().upsert(s);
+                    await this.kkvModelSuggestionRepository.upsert(s);
                 }
                 return Result.ok(undefined);
             },

@@ -1,4 +1,4 @@
-import {  getNovelMasterTestContext  } from "../helpers/novel-master-fixture.js";
+import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 import type { SkillService } from "../../src/api/service/skills/port/skill.port.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
@@ -30,6 +30,10 @@ const PROJECT_ID = "p1";
 const SESSION_ID = "s1";
 const SNAPSHOT_BODY = "WORKTREE_SNAPSHOT";
 
+// registerRunnerDeps 经 getNovelMasterTestContext 取共享内存库（freshCore 一代 + repos 真行
+// 都要 conn），先注册文件级 before/after 夹具再跑用例。
+novelMasterTestFixture();
+
 /**
  * di 测试改道（对象装配方案「测试」节）：DefaultAgentRunner 的依赖全部改为类内取值属性经
  * CoreInternal 取——假件登记进登记表（register 进条目，读取时条目优先于行缓存），
@@ -41,19 +45,20 @@ const SNAPSHOT_BODY = "WORKTREE_SNAPSHOT";
  */
 function registerRunnerDeps(options: {
     session: AgentSession;
-    model: Pick<DefaultModelRequestService, "request">;
+    modelRequests: Pick<DefaultModelRequestService, "request">;
     registry: ToolRegistry<BuiltinToolContext>;
     toolCtx: BuiltinToolContext;
     eventBus?: SimpleEventBus;
     skills?: () => AgentRunnerSkills;
     preferences?: AgentRunnerPreferences;
+    sessionKkv?: SessionKkvService;
 }): DefaultAgentRunner {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequests", options.model as DefaultModelRequestService);
+    core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
     if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
     if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
-    registerInternalRow("sessionKkv", createMemorySessionKkv());
+    registerInternalRow("sessionKkv", options.sessionKkv ?? createMemorySessionKkv());
     const realRepos = getInternalRow("repos");
     registerInternalRow("repos", {
         get: (ctor, ...rest) =>

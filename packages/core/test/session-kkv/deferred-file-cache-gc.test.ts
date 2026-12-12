@@ -5,7 +5,7 @@ import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  Maintenance  } from "../../src/internal/infra/task-scheduler/maintenance-registry.js";
-import {  FileCacheGcTask  } from "../../src/internal/domain/manager/maintenance/file-cache-gc.manager.js";
+import {  SqliteSessionKkvRepository  } from "../../src/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -80,7 +80,7 @@ describe("file_cache 缓存 blob 延期 GC", () => {
             "DELETE FROM session_file_cache_entry WHERE session_id = ?",
             [s1]
         );
-        assert.equal(await FileCacheGcTask.deleteOrphanBlobs(conn), 0);
+        assert.equal(await new SqliteSessionKkvRepository(conn).deleteOrphanBlobs(), 0);
         assert.equal(await blobCountByHash(conn, sharedHash!), 1);
         assert.equal(await blobCountByHash(conn, soloHash!), 1);
 
@@ -89,11 +89,11 @@ describe("file_cache 缓存 blob 延期 GC", () => {
             "DELETE FROM session_file_cache_entry WHERE session_id = ?",
             [s2]
         );
-        assert.equal(await FileCacheGcTask.deleteOrphanBlobs(conn), 1);
+        assert.equal(await new SqliteSessionKkvRepository(conn).deleteOrphanBlobs(), 1);
         assert.equal(await blobCountByHash(conn, sharedHash!), 0);
         assert.equal(await blobCountByHash(conn, soloHash!), 1);
         // 幂等：重复执行删 0 行
-        assert.equal(await FileCacheGcTask.deleteOrphanBlobs(conn), 0);
+        assert.equal(await new SqliteSessionKkvRepository(conn).deleteOrphanBlobs(), 0);
     });
 
     it("T-G2 sessions.delete + purge 真删链路调度 GC 且不影响仍引用同 blob 的其他会话", async () => {

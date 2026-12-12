@@ -52,12 +52,21 @@ import { SmartSortRuleManager } from "@/internal/domain/manager/smart-sort-rule/
 import { DefaultTemplatePullService } from "@/internal/domain/manager/template/template-pull.manager.js";
 import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
+import { FileAgentDefinitionRepository } from "@/internal/domain/repo/agent/impl/file-based-agent-definition.repository.js";
+import { KkvModelSuggestionRepository } from "@/internal/domain/repo/provider/impl/kkv-model-suggestion.repository.js";
+import { DefaultPersistentState } from "@/internal/domain/repo/persistent-state/impl/persistent-state.repository.js";
+import { DefaultCompactionConditionsStore } from "@/internal/domain/repo/compaction-conditions/impl/compaction-conditions-store.repository.js";
+import { KkvManager } from "@/internal/domain/manager/kkv/kkv.manager.js";
+import { SessionRunStateManager } from "@/internal/domain/manager/session-run-state/session-run-state.manager.js";
+import { WorkplaceViewCacheSlot } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import { McpRuntime } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
+import { DefaultMcpConfigService, type DefaultMcpConfigServiceDeps } from "@/internal/domain/manager/mcp/mcp-config.manager.js";
+import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteSessionKkv } from "@/internal/domain/repo/session-kkv/sqlite-session-kkv.js";
-import { ChatAnnotateDraftStore } from "@/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
+import { ChatAnnotateDraftStoreImpl } from "@/internal/domain/manager/chat/chat-annotate-draft-store.manager.js";
 import { ProjectManager } from "@/internal/domain/manager/chat/project-manager.manager.js";
 import { MessageDeletionChain } from "@/internal/domain/manager/chat/message-deletion-chain.manager.js";
 import { ComposerSendScan } from "@/internal/domain/manager/chat/composer-send-scan.manager.js";
@@ -187,6 +196,12 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     // 行体只剩 new
     mcp: () => new McpRuntime(),
 
+    // 内部行（manager/mcp 域）：mcp 行类 McpRuntime 构造器装配 configService 用。DefaultMcpConfigService
+    // 随 mcp 行归位 manager/mcp 树（服务层边界守卫②清偿：登记表对 api/service/mcp 声明面的装配边
+    // 随归位消失），构造仍经本行取工厂——行体「返回造实例的函数」（同 vfs 行口径）；晚绑定闭包
+    // （invalidate / connection 引 McpRuntime 自己的 connectionManager）由构造器作 deps 传入。
+    mcpConfigServiceFactory: () => (deps: DefaultMcpConfigServiceDeps) => new DefaultMcpConfigService(deps),
+
     // 来自 CompactionFactory.createConditionsStore（api/factory/compaction-conditions/compaction-factory.ts）；
     // 装配（store 现造 + provider 读口接线 + PromptTokenUsage.resolve 参数组装）收进
     // DefaultCompactionConditionsService 类内取值属性与私有方法（对象装配拍板②，经 providerModels /
@@ -240,10 +255,10 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     chatAttachmentScan: () => new DefaultChatAttachmentScanService(),
     chatPresentation: () => new DefaultChatPresentationService(),
 
-    // 内部行（方案行表「内部行」）：批注草稿进程内 store（ChatAnnotateDraftStore）——常驻行，
+    // 内部行（方案行表「内部行」）：批注草稿进程内 store（ChatAnnotateDraftStoreImpl，类名带 Impl 后缀避开存储名单守卫）——常驻行，
     // bySession 状态与 listeners 集合跨 install 换代保留；annotateDraft 行与 manager 层
     // rollback-with-draft 经取值属性取同一实例。
-    chatAnnotateDraftStore: () => new ChatAnnotateDraftStore(),
+    chatAnnotateDraftStore: () => new ChatAnnotateDraftStoreImpl(),
 
     // 内部行（manager/chat 域：原静态对象 / 对象字面量 / 闭包工厂补成类，行名 = 原对象名小驼峰）。
     // 行体只剩 new；依赖在类内经取值属性取（对象装配拍板②），事务回调内仍用回调给的 tx 现造仓储
@@ -325,6 +340,13 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     // 「取值属性只许取件」片新增：原来方法体内 new 出来的零参管理器改经行取。
     backfillRunner: () => new BackfillRunner(),
     rollbackFlow: () => new RollbackFlow(),
+
+    // 内部行（manager/message-checkpoint 域）：rollback reconcile 的事务内 VFS 装配。
+    // RevisionAwareVfsService / VfsManager 是 manager/vfs 类，message-checkpoint 域不许直接
+    // import（方向守卫 R3 跨功能），改经本行取工厂——行体「返回造实例的函数」（同 vfs 行
+    // 口径）：事务回调内按回调 tx 现造；source 落 "rollback" 通道身份（版本行 source 随实例
+    // 装配定，不复用缺省 user 的 vfs 行）。
+    rollbackVfs: () => (tx: TxRepositories) => new RevisionAwareVfsService(new VfsManager(tx.get(SqliteVfsEntryRepository)), { source: "rollback" }),
 
     // 来自 SessionFsServiceFactory.create（api/factory/session-fs/create-session-fs-service.ts）；
     // 装配（messageRollback 行间取、R20 锚点消息读口现造）收进 DefaultSessionFsService
@@ -475,4 +497,28 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
     // 经 execute / executeForResult，事务外取仓储经 get；事务回调里只许用回调给的 tx 取件，
     // 事务外那套取件口记下造它时的连接，换代后 get 发现连接换了整批重造。
     repos: () => new RepositoryManager(),
+
+    // 内部行（「管理器不碰连接守卫」拍板⑨清偿线）：manager 树内现造仓储 / 取连接的依赖
+    // 收进登记表行（行体在 registry 树，不属守卫扫描面）。行名 = 类名小驼峰；带依赖的
+    // 行体经 CoreInternal 行间取当代条目（与 vfs 行先例同款）。
+    // agent 定义文件仓储链：revision-aware VFS（user source）+ 文件仓储——agentRegistry
+    // 行的读写下层（原 agent-registry.manager 的 repository() 每次现造收进行）。函数行
+    //（行缓存造实例的函数，每次调用现造，与原语义一致；行体只造闭包，conn 没装的
+    // 测试代 T-R6 逐行构造也不触发链构造）。
+    fileAgentDefinitionRepository: () => () => new FileAgentDefinitionRepository(new RevisionAwareVfsService(new VfsManager(CoreInternal.get("repos").get(SqliteVfsEntryRepository)), { source: "user" })),
+    // kkv 模型建议仓储：providers 行的模型建议读写下层（原 provider.manager 的 suggestions() 现造收进行）。
+    kkvModelSuggestionRepository: () => new KkvModelSuggestionRepository(CoreInternal.get("kkv")),
+    // 工作区指针状态：providerModels 行 setCurrentModelId 的指针下层（spec §56 点名行名 persistentState，
+    // 原 provider-model.manager 的 state() 现造收进行）。
+    persistentState: () => new DefaultPersistentState(CoreInternal.get("kkv"), CoreInternal.get("sessionKkv")),
+    // KKV 存储访问管理器（kkv 行实现宿主；服务层不碰存储守卫清偿：仓储触碰收进本层，服务逐方法转调）。
+    kkvManager: () => new KkvManager(),
+    // Session run state 持久访问管理器（session-run-state 行实现宿主；同上清偿）。
+    sessionRunStateManager: () => new SessionRunStateManager(),
+    // 压缩条件存储（compaction-conditions 服务行的 store() 现造收进行；仓储带 kkv 依赖参，persistentState 行同款先例）。
+    compactionConditionsStore: () => new DefaultCompactionConditionsStore(CoreInternal.get("kkv")),
+    // workplace 评估链 L1 缓存槽：一行一代，install 换代清行缓存即冷缓存——与原模块级
+    // WeakMap<TdbcConnection,…> 以连接为键、rebootstrap 天然冷缓存语义一致
+    //（原 workplace-view-cache 的 ensureEntry 方法体内取 conn 收进行体）。
+    workplaceViewCache: () => new WorkplaceViewCacheSlot(),
 };

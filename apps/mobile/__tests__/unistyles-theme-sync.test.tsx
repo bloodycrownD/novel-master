@@ -60,9 +60,9 @@ function fedTokens(call: [string, (current: unknown) => unknown], mode: 'light' 
 
 beforeEach(() => {
     // 依赖登记槽（对象装配后服务/仓储无构造参数）：uiPref 给 mock 槽、appearancePref 给真仓储
-    // （类内经 Services.get('uiPref') 读上面的 mock 槽）、appearance 给无参真服务——链路与生产一致。
-    fakeServices('uiPref', mockAppUi as unknown as UiPrefStore);
-    fakeServices('appearancePref', new AppearancePrefRepository());
+    // （类内经 Services.get('uiPrefRepo') 读上面的 mock 槽）、appearance 给无参真服务——链路与生产一致。
+    fakeServices('uiPrefRepo', mockAppUi as unknown as UiPrefStore);
+    fakeServices('appearancePrefRepo', new AppearancePrefRepository());
     fakeServices('appearance', new AppearanceService());
     store.clear();
 });

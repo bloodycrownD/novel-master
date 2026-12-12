@@ -29,12 +29,19 @@ import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-u
 import {RUN_STATE_WRITETHROUGH_INTERVAL_MS, RUN_STATE_WRITETHROUGH_SLOW_INTERVAL_MS, RunStateWritethrough} from '@/lib/logic/chat/run-state-writethrough'
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
 
+// 对象装配拍板②：manager 七个服务依赖改取值属性现取（手机端登记表），测试按槽位口径
+// 填假件（fakeGet 读未填槽即抛）；agentActivity 走真核心行（beforeEach/afterEach 复位）。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+import {fakeServices} from '../test-utils/fake-services';
+
 // R14：受理门禁/状态机/写通 coalescer/水合的真源收核心（session-run-unit.manager）。
 // dist 直构真管理器 + 真 agent abort registry（与生产同款装配：共享泛化 registry +
 // ABORT_KEY.agent 命名空间，run-agent-turn.service.ts:329 先例），喂同一份内存版
 // store——T-U7/T-H 系列断言的节流/降频/settle 行语义/水合行恢复钉的还是真实现
 // （manual-compaction.test 的 dist 直构先例）。
-const {SessionRunUnitManager} = require('../../../packages/core/dist/internal/domain/manager/session-run-state/session-run-unit.manager.js') as {SessionRunUnitManager: new (deps: Record<string, unknown>) => {canAcceptRun(sessionId: string): boolean; acceptRun(input: {sessionId: string; projectId: string}): void; markRunStarted(sessionId: string): void; recordRunState(state: SessionRunState): void; writeThroughRunState(state: SessionRunState): void; flushRunState(sessionId: string): void; settleRunState(input: SessionRunStateSettleInput): void; forgetRunState(sessionId: string): void; hydrateRunStates(): Promise<unknown>; writeFinalRate(sessionId: string, payload: unknown): void}};
+const {SessionRunUnitManager} = require('../../../packages/core/dist/internal/domain/manager/session-run-state/session-run-unit.manager.js') as {SessionRunUnitManager: new () => {canAcceptRun(sessionId: string): boolean; acceptRun(input: {sessionId: string; projectId: string}): void; markRunStarted(sessionId: string): void; recordRunState(state: SessionRunState): void; writeThroughRunState(state: SessionRunState): void; flushRunState(sessionId: string): void; settleRunState(input: SessionRunStateSettleInput): void; forgetRunState(sessionId: string): void; hydrateRunStates(): Promise<unknown>; writeFinalRate(sessionId: string, payload: unknown): void}};
 const {AbortRegistry: CoreAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/abort-registry.js') as {AbortRegistry: new () => unknown};
 const {createAgentAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/agent-abort-registry.js') as {createAgentAbortRegistry: (deps: Record<string, unknown>) => {has(sessionId: string): boolean; abort(sessionId: string): void}};
 
@@ -182,7 +189,17 @@ function createHarness(options?: {
     }
     const sharedAbortRegistry = new CoreAbortRegistry();
     const agentAbortRegistry = createAgentAbortRegistry({registry: sharedAbortRegistry, key: ABORT_KEY.agent, fromController: (controller: AbortController) => AbortScopeFactory.fromController(controller)});
-    const coreRunUnit = new SessionRunUnitManager({store: options.runStateStore, agentAbortRegistry});
+    // R14 后核心管理器零构造参数，持久层/门禁/速率读回改 CoreInternal 内部行现取
+    // （sessionRunState / agentTurn.isRunActive / sessionKkv）：按 core 测试 fresh-core
+    // registerInternalRow 先例（同一引擎实例、register 只盖同名）登记假件——
+    // sessionRunState 给本用例的内存 store；agentTurn 只露 isRunActive，读同一份共享
+    // abort registry（与下方 mobile runRepo 适配器同源，生产装配同语义）；sessionKkv
+    // 给空读写假件（速率段缺失即省略，走「KKV 缺失」分支）。
+    const registerInternalRow = (name: string, value: unknown): void => (CoreServices as unknown as {register(name: PropertyKey, value: unknown): void}).register(name, value);
+    registerInternalRow('sessionRunState', options.runStateStore);
+    registerInternalRow('agentTurn', {isRunActive: (sessionId: string) => agentAbortRegistry.has(sessionId)});
+    registerInternalRow('sessionKkv', {get: async () => null, set: async () => undefined, delete: async () => undefined});
+    const coreRunUnit = new SessionRunUnitManager();
     const runRepo = {
         isRunActive: (sessionId: string) => agentAbortRegistry.has(sessionId),
         abortRun: async (sessionId: string) => {
@@ -216,10 +233,17 @@ function createHarness(options?: {
     const runAgentTurn = jest.fn(
         async (_runtime: unknown, _scope: unknown, _content: string) => undefined,
     );
+    // 七个服务依赖填槽：eventBus/runRepo/sessions/projects 假件原样入槽；
+    // agentRunManager 槽包 {run: runAgentTurn}（run 调用参数原样进 mock，断言面不变）；
+    // messages 两读口回 completed 空集（本套用例不触消息面，只挡建单元时的引用）。
+    fakeServices('eventBus', eventBus);
+    fakeServices('runRepo', runRepo);
+    fakeServices('sessions', sessions);
+    fakeServices('projects', projects);
+    fakeServices('messages', {listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})), listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []}))});
+    fakeServices('agentRunManager', {run: runAgentTurn});
+    fakeServices('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
     const manager = new SessionStreamUnitManager({
-                eventBus, runRepo, sessions, projects,
-        notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
-        runAgentTurn: runAgentTurn as never,
         settledGraceMs: TEST_SETTLED_GRACE_MS,
         runStateService: options?.runStateStore,
         yieldQuantum: options?.yieldQuantum ?? (async () => undefined),
@@ -439,7 +463,7 @@ describe('SessionStreamUnitManager 持久化接线（T-U7 / T-U12 / dispose）',
     beforeEach(() => {
         CoreServices.get('agentActivity').setActive(false);
         jest.clearAllMocks();
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
         jest.useFakeTimers();
         jest.setSystemTime(CLOCK_START_MS);
     });
@@ -447,7 +471,7 @@ describe('SessionStreamUnitManager 持久化接线（T-U7 / T-U12 / dispose）',
     afterEach(() => {
         jest.useRealTimers();
         CoreServices.get('agentActivity').setActive(false);
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
     });
 
     it('T-U7: 写通节流合并——250ms 内多次 delta 只一次 upsert，落盘为最后一次 append 的快照', async () => {

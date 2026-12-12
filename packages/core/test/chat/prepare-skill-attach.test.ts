@@ -31,6 +31,10 @@ function testSessionKkv(conn: TdbcConnection) {
     return getInternalRow("sessionKkv");
 }
 
+// di 测试改道（对象装配方案「测试」节）：PromptAssembler 补成类登记内部行 promptAssembler，静态调用改取行后调实例方法（取件口需已装一代，模块级装一代空 conn 占位）。
+freshCore({} as TdbcConnection);
+const promptAssembler: PromptAssembler = getInternalRow("promptAssembler");
+
 novelMasterTestFixture();
 
 function userMsg(
@@ -143,7 +147,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const sk = testSessionKkv(ctx.conn);
         const skills = fakeSkillService({ names: ["demo"] });
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [userMsg("用 $demo 改一下", { sessionId: session.id, attachments: [skillAttach("demo")] })],
             {
                 sessionId: session.id,
@@ -170,7 +174,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const sk = testSessionKkv(ctx.conn);
         const skills = fakeSkillService({ names: ["demo"] });
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("m1", { id: "u1", sessionId: session.id, attachments: [skillAttach("demo")] }),
                 userMsg("m2", { id: "u2", sessionId: session.id, attachments: [skillAttach("demo")] }),
@@ -197,7 +201,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const sk = testSessionKkv(ctx.conn);
         const skills = fakeSkillService({ names: ["other"] });
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("m1", { id: "u1", sessionId: session.id, attachments: [skillAttach("ghost")] }),
                 userMsg("m2", { id: "u2", sessionId: session.id, attachments: [skillAttach("ghost")] }),
@@ -229,7 +233,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         // 存展示名，与 load 侧 seen（存 name）不同键——同一技能会被双注入。
         const skills = fakeSkillService({ names: [{ name: "skill-abc123", displayName: "翻译" }] });
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("用 $翻译 改一下", { id: "u1", sessionId: session.id, attachments: [skillAttach("翻译")] }),
                 userMsg("再看看", { id: "u2", sessionId: session.id, attachments: [skillAttach("翻译")] }),
@@ -266,7 +270,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
             names: [{ name: "skill-a", displayName: "翻译" }, { name: "skill-b", displayName: "翻译" }],
         });
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [userMsg("用 $翻译", { sessionId: session.id, attachments: [skillAttach("翻译")] })],
             {
                 sessionId: session.id,
@@ -298,7 +302,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
             skills,
             projectId: project.id,
         };
-        const before = unwrap(await PromptAssembler.prepare(
+        const before = unwrap(await promptAssembler.prepare(
             [userMsg("m1", { sessionId: session.id, attachments: [skillAttach("demo")] })],
             runtimeBase,
         ));
@@ -306,7 +310,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
 
         // 技能被创建：同一条消息再次 prepare → 重新附全文（seen 不残留）
         skills.state.names.push("demo");
-        const after = unwrap(await PromptAssembler.prepare(
+        const after = unwrap(await promptAssembler.prepare(
             [userMsg("m1", { sessionId: session.id, attachments: [skillAttach("demo")] })],
             runtimeBase,
         ));
@@ -357,7 +361,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
                 }) as unknown as SkillFileContent,
         } as unknown as SkillService;
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("m1", {
                     sessionId: session.id,
@@ -384,7 +388,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const sk = testSessionKkv(ctx.conn);
         const skills = fakeSkillService({ names: ["demo"], readError: true });
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("m1", { sessionId: session.id, attachments: [skillAttach("demo")] }),
                 userMsg("m2", { id: "u2", sessionId: session.id, attachments: [skillAttach("demo")] }),
@@ -418,7 +422,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         };
 
         // 全窗口：m1 全文、m2 短标记
-        const full = unwrap(await PromptAssembler.prepare(
+        const full = unwrap(await promptAssembler.prepare(
             [
                 userMsg("m1", { id: "u1", sessionId: session.id, attachments: [skillAttach("demo")] }),
                 userMsg("m2", { id: "u2", sessionId: session.id, attachments: [skillAttach("demo")] }),
@@ -429,7 +433,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         assert.match(MessageBodyText.fromBlocks(full[1]!.content.blocks), /"alreadyReferenced": true/);
 
         // 压缩/置位后可见窗口只剩 m2：skill seen 随窗口重置 → 再次全文
-        const compacted = unwrap(await PromptAssembler.prepare(
+        const compacted = unwrap(await promptAssembler.prepare(
             [userMsg("m2", { id: "u2", sessionId: session.id, attachments: [skillAttach("demo")] })],
             runtimeBase,
         ));
@@ -443,7 +447,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const sk = testSessionKkv(ctx.conn);
         const skills = fakeSkillService({ names: ["demo"] });
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [userMsg("m1", { sessionId: session.id, attachments: [skillAttach("demo")] })],
             {
                 sessionId: session.id,
@@ -467,7 +471,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const sk = testSessionKkv(ctx.conn);
         const skills = fakeSkillService({ names: ["demo"] });
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 // load 的全文以 tool_result 形式留在可见历史，无需再附
                 assistantSkillLoadMsg("load", "demo"),
@@ -497,7 +501,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const sk = testSessionKkv(ctx.conn);
         const skills = fakeSkillService({ names: ["demo"] });
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 assistantSkillLoadMsg("read", "demo"),
                 userMsg("用 $demo", {
@@ -526,7 +530,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const sk = testSessionKkv(ctx.conn);
 
         const att = skillAttach("demo");
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [userMsg("m1", { sessionId: session.id, attachments: [att] })],
             {
                 sessionId: session.id,
@@ -557,7 +561,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
             content: "x".repeat(ATTACH_PROMPT_CHAR_BUDGET),
         });
         const exactBody = MessageBodyText.fromBlocks((
-                unwrap(await PromptAssembler.prepare(
+                unwrap(await promptAssembler.prepare(
                     [
                         userMsg("m1", {
                             sessionId: session.id,
@@ -577,7 +581,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
             content: "x".repeat(ATTACH_PROMPT_CHAR_BUDGET + 1),
         });
         const overBody = MessageBodyText.fromBlocks((
-                unwrap(await PromptAssembler.prepare(
+                unwrap(await promptAssembler.prepare(
                     [
                         userMsg("m1", {
                             sessionId: session.id,
@@ -603,7 +607,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
             content: "x".repeat(ATTACH_PROMPT_CHAR_BUDGET + 1),
         });
 
-        const prepared = unwrap(await PromptAssembler.prepare(
+        const prepared = unwrap(await promptAssembler.prepare(
             [
                 userMsg("m1", { id: "u1", sessionId: session.id, attachments: [skillAttach("demo")] }),
                 userMsg("m2", { id: "u2", sessionId: session.id, attachments: [skillAttach("demo")] }),

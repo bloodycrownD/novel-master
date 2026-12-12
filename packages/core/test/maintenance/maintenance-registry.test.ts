@@ -13,12 +13,13 @@ import assert from "node:assert/strict";
 import { after, before, describe, it, mock } from "node:test";
 import { Maintenance } from "../../src/internal/domain/manager/maintenance/index.js";
 import type { MaintenanceTask } from "../../src/internal/infra/task-scheduler/maintenance-registry.js";
-import { createVersionCleanupTask } from "../../src/internal/domain/manager/maintenance/version-cleanup.manager.js";
+import { VersionCleanupTask } from "../../src/internal/domain/manager/maintenance/version-cleanup.manager.js";
 import { SessionFiles } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 
-/** 测试用任务实例：上限读取口固定回落缺省（本文件的用例不写偏好行）。 */
-const VersionCleanupTask = createVersionCleanupTask(async () => 20);
+// 对象装配拍板（「不许工厂函数造对象」）：createVersionCleanupTask 工厂退役成
+// VersionCleanupTask 类，保留上限改 run 时从 nm-preferences KKV 现读——本文件的
+// 用例不写偏好行，现读回落缺省 20，与旧桩 `async () => 20` 读取口逐字等价。
 
 let db: CheckpointDb;
 let projectId: string;
@@ -73,7 +74,7 @@ describe("Maintenance 调度器（T-MT1）", () => {
             assert.equal(runs, 2);
         } finally {
             release?.();
-            Maintenance.register(VersionCleanupTask);
+            Maintenance.register(new VersionCleanupTask());
             // 等去重窗口排空，避免污染后续用例。
             await new Promise<void>((resolve) => setImmediate(() => setImmediate(resolve)));
         }
@@ -84,11 +85,11 @@ describe("Maintenance 调度器（T-MT1）", () => {
         await writeVersions(rel, 30);
         // 预算 10：run 内部按小事务分批（每批 ≤10 行），任一批之间被杀时已提交批次
         // 留痕、剩余候选按库内现状现算——重跑只处理剩余（本用例一轮跑完后复跑幂等）。
-        await VersionCleanupTask.run({ conn: db.conn, batchBudget: 10 });
+        await new VersionCleanupTask().run({ conn: db.conn, batchBudget: 10 });
         const afterFirst = (await db.revisionRepo.listByPath(SessionFiles.workplacePath(projectId, sessionId, rel))).length;
         assert.equal(afterFirst, 21);
         // 重启重跑（幂等）：无活可干，终态不变。
-        await VersionCleanupTask.run({ conn: db.conn, batchBudget: 10 });
+        await new VersionCleanupTask().run({ conn: db.conn, batchBudget: 10 });
         const afterAll = await db.revisionRepo.listByPath(SessionFiles.workplacePath(projectId, sessionId, rel));
         // 一轮跑完的终态 = head + 最近 20 份无引用；与一次 budget=100 的结果一致。
         assert.equal(afterAll.length, 21);
@@ -100,7 +101,7 @@ describe("version-cleanup 分批纪律与进度上报（T-MT1 / T-MT3）", () =>
         const rel = "batched.md";
         await writeVersions(rel, 30);
         const progress: Array<{ batch: number; purged: number }> = [];
-        await VersionCleanupTask.run({ conn: db.conn, batchBudget: 8, onProgress: (p) => progress.push({ ...p }) });
+        await new VersionCleanupTask().run({ conn: db.conn, batchBudget: 8, onProgress: (p) => progress.push({ ...p }) });
         // 候选 29 份（head 除外）→ 删 9 份 = 2 批（8 + 1）。
         assert.deepEqual(progress, [{ batch: 1, purged: 8 }, { batch: 2, purged: 9 }]);
         const remaining = await db.revisionRepo.listByPath(SessionFiles.workplacePath(projectId, sessionId, rel));

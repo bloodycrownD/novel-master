@@ -22,7 +22,7 @@ export class ChatConfigService implements ChatConfigServicePort {
         return Services.get('compactionConditionsRepo');
     }
     private get uiPref() {
-        return Services.get('uiPref');
+        return Services.get('uiPrefRepo');
     }
 
     readonly preferences: ChatPreferencesHandle = {

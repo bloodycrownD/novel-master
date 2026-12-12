@@ -2,9 +2,7 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Path} from '@novel-master/core/common';
-import {WorkplaceOpsService, type WorkplaceService} from '@novel-master/core/service/workplace';
 import {fakeServices} from '../test-utils/fake-services';
-import {VfsParts} from '@novel-master/core/service/vfs';
 import {VfsRepositoryApi} from '@/lib/service/vfs/impl/vfs-repository.service';
 import {VfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
 
@@ -102,11 +100,20 @@ const fakeVfs = {
     relativePath: (path: string, base: string) => Path.relative(base, path),
 };
 
-// vfsList 槽用真工厂 + 字面量假 deps（spec §10.1）：label 累积与行映射走真
-// vfsList 服务，断言仍落 fakeVfs.list 的调用记录上（Host 的 vfs prop 与槽 deps
-// 引用同一 fake）。workplace 工厂本用例不触（Host 不传 workplace）。
-fakeServices('vfsApi', new VfsRepositoryApi({vfsRepo: {refreshRuleSnapshot: async () => ({ok: true as const, value: undefined})} as never, vfsIoRepo: {} as never, workplaceOps: WorkplaceOpsService, vfsParts: VfsParts}));
-fakeServices('vfsList', new VfsListManager({vfs: () => fakeVfs as never, workplace: jest.fn() as unknown as (rootPath: string) => WorkplaceService, workplaceOps: WorkplaceOpsService}));
+// vfsApi / vfsList 槽用零参真实例（对象装配拍板②：依赖改类内取值属性现取），
+// 行 deps 改逐槽登记：vfs 槽给同一 fakeVfs（label 累积与行映射走真 vfsList 服务，
+// 断言仍落 fakeVfs.list 的调用记录上，Host 的 vfs prop 与槽引用同一假件）；
+// workplace 工厂本用例不触（Host 不传 workplace）；vfsApi 的 vfsRepo / vfsIoRepo
+// 槽给字面量假件（本用例只触 refreshRuleSnapshot）。
+fakeServices('vfsRepo', {refreshRuleSnapshot: async () => ({ok: true as const, value: undefined})} as never);
+fakeServices('vfsIoRepo', {} as never);
+// vfs / workplace 条目是工厂方法（runtime.vfs(): VfsService）：vfs 槽给返回同一
+// fakeVfs 的工厂（Host 的 vfs prop 与槽产物同引用），workplace 工厂本用例不触
+// （Host 不传 workplace，workplaceRootPath 恒 undefined）。
+fakeServices('vfs', () => fakeVfs as never);
+fakeServices('workplace', () => ({}) as never);
+fakeServices('vfsApi', new VfsRepositoryApi());
+fakeServices('vfsList', new VfsListManager());
 
 function flushPromises(): Promise<void> {
     return new Promise(resolve => setImmediate(resolve));

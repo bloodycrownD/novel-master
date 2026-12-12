@@ -5,7 +5,7 @@
  * - 主会话（startRun 发起）+ 子会话（RUN_STARTED lazy 消费型单元）并行：
  *   事件按 sessionId 路由互不串扰，各屏句柄收各自的流式载荷；
  * - 多会话并行时逐个停止互不影响、全部停止后无残留（manager 无 active
- *   单元、agentActive refcount 归零）；stop 经 abortRegistry.abort 生效。
+ *   单元、agentActive refcount 归零）；stop→runRepo.abortRun（R14 中止单源在核心）。
  */
 import {beforeEach, afterEach, describe, expect, it, jest} from '@jest/globals';
 import {SimpleEventBus} from '@novel-master/core/common';
@@ -16,6 +16,7 @@ import {
     EVENT_SUBAGENT_CHILD_SESSION_CREATED,
 } from '@novel-master/core/model/events';
 import {CoreServices} from '@novel-master/core/registry';
+import {Services} from '@/lib/service/registry';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import type {SessionStreamWebviewHandle} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 
@@ -23,15 +24,9 @@ const mockRunAgentTurn = jest.fn(
     () => new Promise(() => undefined) as Promise<unknown>,
 );
 
-function buildHarness(options?: {
-    abortHas?: (key: string) => boolean;
-}): {
+function buildHarness(): {
     manager: SessionStreamUnitManager;
     eventBus: SimpleEventBus;
-    abortRegistry: {
-        has: jest.Mock;
-        abort: jest.Mock;
-    };
     runRepo: {
         canAcceptRun: jest.Mock;
         acceptRun: jest.Mock;
@@ -40,10 +35,6 @@ function buildHarness(options?: {
     };
 } {
     const eventBus = new SimpleEventBus();
-    const abortRegistry = {
-        has: jest.fn(options?.abortHas ?? (() => false)),
-        abort: jest.fn(),
-    };
     // runRepo 假件（R14 run 单元服务收核心，manager 经它受理/写通/中止）：
     // 受理门禁放行；受理登记/中止摘除用在途集模拟 core 的 unregister 时序。
     const activeRuns = new Set<string>();
@@ -63,18 +54,18 @@ function buildHarness(options?: {
         }),
         writeSessionFinalRate: jest.fn(),
     };
-    const manager = new SessionStreamUnitManager({
-                eventBus,
-        abortRegistry,
-        runRepo: runRepo as never,
-        sessions: {get: async () => ({id: 's', title: '会话'})},
-        projects: {get: async () => ({id: 'p', name: '项目'})},
-        messages: {
+    // 对象装配拍板②：manager 依赖经登记行现取（构造注入退役）——逐行登记假件再建 manager。
+    Services.register('eventBus', eventBus as never);
+    Services.register('runRepo', runRepo as never);
+    Services.register('sessions', {get: async () => ({id: 's', title: '会话'})} as never);
+    Services.register('projects', {get: async () => ({id: 'p', name: '项目'})} as never);
+    Services.register('messages', {
         listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})),
         listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
-        },
-        notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
-        runAgentTurn: mockRunAgentTurn as never,
+    } as never);
+    Services.register('agentRunManager', {run: mockRunAgentTurn as never} as never);
+    Services.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
+    const manager = new SessionStreamUnitManager({
         // 持久层开关哨兵（受理即写 starting 行的前置：runStateService 注入后 startRun 才
         // 走 runRepo.acceptRun 登记，stop 的在途判定链路才成立）；触达一律经 runRepo 假件。
         runStateService: {} as never,
@@ -82,7 +73,7 @@ function buildHarness(options?: {
         yieldQuantum: async () => undefined,
     });
     manager.markHydrated();
-    return {manager, eventBus, abortRegistry, runRepo};
+    return {manager, eventBus, runRepo};
 }
 
 /** 记录流式/控制消息的探针句柄。 */

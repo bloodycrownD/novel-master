@@ -3,7 +3,9 @@
  * 导出符号快照。基准全部是逐符号列死的契约快照。layer-exports（2026-12-08）重排：
  * llm-protocol / sksp / sksp-node / tdbc 锚点随 exports 键改挂 `./driver/*`（tdbc 面
  * 随根出口 Tdbc 族并入扩到 12 符号、sksp 的 SkspFactory 挪 factory 后 7 符号）；
- * `./tokenizer` 与 `./nmtp` 收敛契约合并为 `./driver/nmtp`（计数契约与驱动注册面 12 符号）；
+ * `./tokenizer` 与 `./nmtp` 收敛契约合并为 `./driver/nmtp`（计数契约与驱动注册面 12 符号；
+ * 对象装配后模块级单例 TokenizerFamilyRegistry 撤销，驱动注册面值导出改类
+ * FamilyRegistryContainer，13 符号）；
  * `./log` 键并入 common 单出口——其 6 符号（含 4 个类型，runtime 快照锁不住）改由
  * COMMON_FACE_CONTRACT 对 common/index.ts 的具名导出全集 AST 锁覆盖（47 符号——
  * 漏网归位后 AbortScopeFactory / RequestAbort 两件取消机制件并入，比 log 单面更强）；
@@ -165,6 +167,7 @@ const INFRA_ENTRY_CONTRACT_SNAPSHOT: Record<string, string[]> = {
         "CHARACTERS_PER_TOKEN_RATIO",
         "EncodingHandle",
         "EncodingRegistry",
+        "FamilyRegistryContainer",
         "TokenChunkCachePort",
         "TokenCountCancelledError",
         "TokenCountReading",

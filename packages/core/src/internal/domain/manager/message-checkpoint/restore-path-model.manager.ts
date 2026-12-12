@@ -5,7 +5,6 @@
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
-import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import type { VfsContentStore } from "@/internal/domain/repo/vfs/port/vfs-content-store.port.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import type { VfsRevisionRepository, VfsRevisionPointerMeta } from "@/internal/domain/repo/vfs/port/vfs-revision.port.js";
@@ -32,10 +31,8 @@ export type RestorePathDeps = {
     readonly contentStore?: VfsContentStore;
 };
 
-/** restore 单路径的定位参数（统一路径 + 全局发号：恢复一律按路径寻址 revision）。 */
+/** restore 单路径的定位参数（统一路径 + 全局发号：恢复一律按路径寻址 revision）；事务取件口 `tx: TxRepositories` 由方法直收（事务写法定稿②标注与参数成对，与 captureInTransaction 同款）。 */
 export type RestorePathParams = {
-    /** 事务回调取件口（事务写法定稿）：restore 链只在事务回调内跑，VFS 变更走 InTransaction 形态经它取仓储。 */
-    readonly tx: TxRepositories;
     readonly logicalPath: string;
     readonly version: number;
     /** live head 快照（path → version）：命中即跳过 restore。 */

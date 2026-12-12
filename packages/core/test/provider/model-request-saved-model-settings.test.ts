@@ -2,6 +2,7 @@ import {  BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/internal/domain/model/
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import {  freshCore  } from "../helpers/fresh-core.js";
+import {  DefaultModelRequestService  } from "../../src/internal/domain/manager/provider/model-request.manager.js";
 import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
 import {  Registry  } from "../../src/internal/domain/repo/llm/registry.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -28,6 +29,11 @@ function memorySecretStore(): SecretStore {
 
 novelMasterTestFixture();
 
+// modelRequests 行体在 dist 模块图里消费 Registry（模块级单例不进登记表），经
+// core.get 取行会拿不到本文件注册进 src Registry 的 mock adapter（跨模块实例）。
+// 服务改为 src 世界直接构造：依赖经 CoreInternal 行间取与行体同语义，mock 生效。
+const makeModelRequests = () => new DefaultModelRequestService();
+
 describe("ModelRequestService saved model sampling", () => {
     it("merges enabled settings.sampling when options.sampling omitted", async () => {
         Registry.clearProtocolAdapters();
@@ -49,7 +55,7 @@ describe("ModelRequestService saved model sampling", () => {
             const core = freshCore(ctx.conn);
             core.register("secretStore", secrets);
             const bundle = core.get("providerModels");
-            const modelRequests = core.get("modelRequests");
+            const modelRequests = makeModelRequests();
             await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`, "sk-test");
             const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "profile-merge"));
             await bundle.updateSettings(saved.id, {
@@ -88,7 +94,7 @@ describe("ModelRequestService saved model sampling", () => {
             const core = freshCore(ctx.conn);
             core.register("secretStore", secrets);
             const bundle = core.get("providerModels");
-            const modelRequests = core.get("modelRequests");
+            const modelRequests = makeModelRequests();
             await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`, "sk-test");
             const saved = unwrap(await bundle.save(BUILTIN_PROVIDER_UUID_OPENAI, "no-profile"));
             await modelRequests.request(saved.id, "hi", {
@@ -126,10 +132,12 @@ describe("ModelRequestService saved model sampling", () => {
             const core = freshCore(ctx.conn);
             core.register("secretStore", secrets);
             const bundle = core.get("providerModels");
-            const modelRequests = core.get("modelRequests");
+            const modelRequests = makeModelRequests();
             // setPolicy 已随死方法移除：setup 直写 KKV（模块 nm-model-retry、键 policy，
-            // 与 DefaultModelRetryPolicyService 的存储键一致）。
-            const kkv = freshCore(ctx.conn).get("kkv");
+            // 与 DefaultModelRetryPolicyService 的存储键一致）。KKV 行复用同代 core 取：
+            // 再调一次 freshCore 会 install 换代（entries 整体清空），把上面 register
+            // 进条目的 memorySecretStore 一并冲掉（行工厂回落本代 skspDb 假件、读空）。
+            const kkv = core.get("kkv");
             await kkv.set("nm-model-retry", "policy", JSON.stringify({
                 maxRetries: 1,
                 baseDelayMs: 0,

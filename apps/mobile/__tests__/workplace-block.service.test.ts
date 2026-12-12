@@ -1,12 +1,12 @@
 /**
  * workplace-block.service：手动重置 → clearSession + 清 Composer 上条。
- * 服务 impl 单测直调工厂传字面量假 deps（spec §10.2），不再 mock 跨域 impl。
+ * 服务 impl 单测直调登记假件后取行（spec §测试），不再 mock 跨域 impl。
  */
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 
 const mockRefresh = jest.fn(async () => undefined);
 
-import {WorkplaceBlockManager} from '@/lib/service/vfs/impl/workplace-block.service'
+import {Services} from '@/lib/service/registry'
 
 describe('workplace-block.service', () => {
     beforeEach(() => {
@@ -15,8 +15,10 @@ describe('workplace-block.service', () => {
 
     it('clearSessionWorkplaceKkv 经 resetSessionCache 清会话缓存并刷新状态条', async () => {
         const resetSessionCache = jest.fn(async () => undefined);
-        const deps = {userVfsTurnRepo: {resetSessionCache}, projectComposerStatus: {refreshAfterSessionKkvCleared: mockRefresh}} as never;
-        const service = new WorkplaceBlockManager(deps);
+        // 对象装配改道（原字面量假 deps 直构）：假件逐名登记进登记表，实例经 workplaceBlock 行取（类内取值属性调用时现取）。
+        Services.register('userVfsTurnRepo', {resetSessionCache} as never);
+        Services.register('projectComposerStatusManager', {refreshAfterSessionKkvCleared: mockRefresh} as never);
+        const service = Services.get('workplaceBlock');
 
         const block = await service.clearSessionKkv({
             projectId: 'p',

@@ -2,8 +2,9 @@
  * tests/G-2：云同步配置读写面真实单测（不 mock 被测模块）。
  *
  * R12 合并后配置存取真源在核心 config manager（desktop/mobile 各写一份的历史
- * 终结）；本文件经 CloudSyncServiceFactory 直构核心服务（KKV / SKSP 用内存桩），
- * 锁三件事：①键面（KKV module / 13 个键 / SKSP ref / 默认前缀，红线 R1：与
+ * 终结）；本文件把 KKV / SKSP 内存桩与探针桩逐名登记进核心登记表后取 `cloudSync`
+ * 行（原 CloudSyncServiceFactory 随「不许工厂函数造对象」退役），锁三件事：
+ * ①键面（KKV module / 13 个键 / SKSP ref / 默认前缀，红线 R1：与
  * mobile cloud-sync-config.service:142-158 迁移前逐字同值，本地常量锚定）；
  * ②核心语义（trim、前缀归一、UUIDv4 设备号、SK 只进 SKSP、校验失败不落盘、
  * SK 留空沿用已存密钥）；③探针端口收到的存储配置形状（原 buildS3StorageConfig
@@ -13,7 +14,7 @@ import {AppError, Result} from '@novel-master/core/common';
 import type {CloudSyncConfigInput} from '@novel-master/core/driver/cloud-sync';
 import type {CloudSyncConfig, CloudSyncStorageConfig, CloudSyncTestOutcome} from '@novel-master/core/model/cloud-sync';
 import type {KkvService} from '@novel-master/core/service/kkv';
-import {CloudSyncServiceFactory} from '@novel-master/core/service/cloud-sync';
+import {CoreServices} from '@novel-master/core/registry';
 import type {CloudSyncService} from '@novel-master/core/service/cloud-sync';
 
 // 键面锚定（红线 R1）：与核心 cloud-sync-config.manager.ts:22-41 逐字同值。
@@ -87,9 +88,11 @@ function makeRuntime() {
     const kkv = new InMemoryKkv();
     const secretStore = new InMemorySecretStore();
     const probeCalls: CloudSyncStorageConfig[] = [];
-    const service: CloudSyncService = CloudSyncServiceFactory.create({
-        kkv,
-        secretStore,
+    // 对象装配改道（原工厂直构）：假件逐名登记进核心登记表——kkv / secretStore 两行 +
+    // cloudSyncStorage 条目，核心 cloudSync 行的 config manager 类内取值属性调用时现取。
+    CoreServices.register('kkv', kkv as never);
+    CoreServices.register('secretStore', secretStore as never);
+    CoreServices.register('cloudSyncStorage', {
         // 本文件不触同步链路：createStorage 不会被调到（探针端口走 probeStorage）。
         createStorage: (() => {
             throw new Error('unexpected createStorage call');
@@ -98,7 +101,8 @@ function makeRuntime() {
             probeCalls.push(config);
             return Result.ok({via: 'HeadBucket'} as CloudSyncTestOutcome);
         },
-    });
+    } as never);
+    const service: CloudSyncService = CoreServices.get('cloudSync');
     return {service, kkv, secretStore, probeCalls};
 }
 
@@ -249,14 +253,17 @@ describe('云同步配置容错', () => {
         const failing = {
             get: () => Promise.reject(new Error('disk on fire')),
         } as never;
-        const service: CloudSyncService = CloudSyncServiceFactory.create({
-            kkv: failing,
-            secretStore: new InMemorySecretStore(),
+        // 对象装配改道：坏 kkv 逐名登记后取 cloudSync 行（register 只盖同名，config manager
+        // 类内取值属性调用时现取，读到本用例的坏件）。
+        CoreServices.register('kkv', failing);
+        CoreServices.register('secretStore', new InMemorySecretStore() as never);
+        CoreServices.register('cloudSyncStorage', {
             createStorage: (() => {
                 throw new Error('unexpected createStorage call');
             }) as never,
             probeStorage: async () => Result.ok({via: 'HeadBucket'} as CloudSyncTestOutcome),
-        });
+        } as never);
+        const service: CloudSyncService = CoreServices.get('cloudSync');
         await expect(service.getConfig()).rejects.toMatchObject({
             name: 'Error',
             message: 'disk on fire',

@@ -24,7 +24,7 @@ import { WorkplaceRuleEngine } from "@/internal/domain/manager/workplace/workpla
 import type { SetDirRuleInput, SetFileRuleInput, WorkplaceDirEntry, WorkplaceDirRule, WorkplaceListRow } from "@/api/model/workplace/workplace-types.js";
 import type { WorkplaceRuleContext, WorkplaceRuleView } from "@/api/model/workplace/workplace-rule-view.js";
 import type { WorkplaceLiveView, WorkplacePersistBlock, WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
-import { WorkplaceViewCache, type WorkplaceViewCacheValue, type WorkplaceViewSigs } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
+import { type WorkplaceViewCacheValue, type WorkplaceViewSigs } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
 
 /**
  * Workplace manager backed by vfs_entry and workplace tables.
@@ -51,6 +51,9 @@ export class WorkplaceManager implements WorkplaceService {
     // 行（类内不存和某一代绑定的实例）。实例仍按根路径参数现造（workplaceAt 行
     // 缓存「造实例的函数」，本类不是登记行），rootPath 是真正的数据参数。
     private get repos() { return CoreInternal.get("repos"); }
+
+    /** 评估链 L1 缓存槽（一行一代：install 换代清缓存即冷缓存，与原 WeakMap 以连接为键语义一致）。 */
+    private get workplaceViewCache() { return CoreInternal.get("workplaceViewCache"); }
 
     constructor(rootPath: string) {
         this.rootPath = rootPath;
@@ -240,7 +243,7 @@ export class WorkplaceManager implements WorkplaceService {
         // listOrdered 已按 sort_order 排序，行对象由 repo 字面量构造，序列化确定。
         const smartRuleRows = await this.repos.get(SqliteSmartSortRuleRepository).listOrdered();
         const sigs: WorkplaceViewSigs = { vfs, rules: JSON.stringify([dirRules, fileRules]), smartRules: JSON.stringify(smartRuleRows) };
-        const entry = WorkplaceViewCache.ensureEntry(cacheKey);
+        const entry = this.workplaceViewCache.ensureEntry(cacheKey);
         // 命中读取（WorkplaceViewCache.getCached 内联）：entry 已发布（四件套齐全）
         // 且三组校验值与刚采样的一致才返回缓存结果，否则 miss 走计算路径。
         if (entry.sigs != null && entry.ctx != null && entry.view != null && entry.filetreeDisplay != null
@@ -248,109 +251,114 @@ export class WorkplaceManager implements WorkplaceService {
             return Result.ok({ ctx: entry.ctx, view: entry.view, filetreeDisplay: entry.filetreeDisplay });
         }
         if (entry.inFlight != null) return entry.inFlight;
-        const computing = (async (): Promise<Result<WorkplaceViewCacheValue, AppError>> => {
-            // context 元数据加载（原 loadContextMetadata 内联）：不扫文件内容的
-            // path/mtime/rules 查询编排，normalize 失败沿 Result 上交。
-            const rootPath = this.rootPath;
-            // VFS 侧扫描前缀 = 工作区根（子树范围扫描，含根目录行自身）
-            const fileMeta = await this.repos.get(SqliteVfsEntryRepository).listFileMetaUnderPrefix(rootPath);
-            // 目录行查询提前到 buildWorkplaceDirSet 之前：既要喂给 allDirs，也要
-            // 作为「目录真实存在」的判据过滤幽灵规则路径并进 ctx.dirPathSet
-            // （listDir 的边界判定用，复用同一条 SQL，零新增查询）。
-            const dirPaths = await this.repos.get(SqliteVfsEntryRepository).listDirectoryPathsUnderPrefix(rootPath);
-            const dirRules = await this.repos.get(SqliteWorkplaceRepository).listDirRulesUnderPrefix(rootPath);
-            const fileRules = await this.repos.get(SqliteWorkplaceRepository).listFileRulesUnderPrefix(rootPath);
-            const dirRuleMap = new Map(dirRules.map((r) => [r.dirPath, r]));
-            const fileRuleMap = new Map(fileRules.map((r) => [r.path, r]));
-            const fileSet = new Set<string>();
-            for (const row of fileMeta) {
-                const resolved = Path.normalize(row.path);
-                if (!resolved.ok) return Result.err(resolved.error);
-                fileSet.add(resolved.value);
-            }
-            // VFS 中真实存在的目录行（normalize 后作判据；喂 allDirs 用同一份数据）
-            const dirPathSet = new Set<string>();
-            for (const dir of dirPaths) {
-                const resolved = Path.normalize(dir);
-                if (!resolved.ok) return Result.err(resolved.error);
-                dirPathSet.add(resolved.value);
-            }
-            // 过滤幽灵规则路径：rename/删除残留的规则路径（VFS 目录行与文件都已不存在）若继续喂给
-            // buildWorkplaceDirSet，会把早已消失的目录整链渲染进文件树与 `{{$filetree}}` 宏。保留口径：
-            // 工作区根路径永远保留；目录规则 P 在 dirPathSet 中、或前缀 `P/` 下仍有 live 文件时保留；
-            // 文件规则 P 在 fileSet 中时保留。Path.normalize 失败沿 Result 原样上交调用方。
-            const keptPaths: string[] = [];
-            const files = [...fileSet];
-            for (const raw of [...dirRules.map((r) => r.dirPath), ...fileRules.map((r) => r.path)]) {
-                const resolved = Path.normalize(raw);
-                if (!resolved.ok) return Result.err(resolved.error);
-                const n = resolved.value;
-                if (n === rootPath) {
-                    keptPaths.push(raw);
-                    continue;
-                }
-                const prefix = `${n}/`;
-                const asDirKeep = dirRuleMap.has(n) && (dirPathSet.has(n) || files.some((f) => f.startsWith(prefix)));
-                const asFileKeep = fileRuleMap.has(n) && fileSet.has(n);
-                if (asDirKeep || asFileKeep) keptPaths.push(raw);
-            }
-            const mtimeByPath = new Map<string, number>();
-            for (const row of fileMeta) {
-                mtimeByPath.set(row.path, row.mtimeMs);
-            }
-            const allDirs = WorkplaceTree.buildDirSet({
-                rootPath,
-                filePaths: [...fileSet],
-                configuredPaths: keptPaths,
-            });
-            if (!allDirs.ok) return Result.err(allDirs.error);
-            for (const dir of dirPathSet) {
-                allDirs.value.add(dir);
-            }
-            const dirMtimeByPath = new Map<string, number>();
-            for (const row of await this.repos.get(SqliteVfsEntryRepository).listDirectoryMetaUnderPrefix(rootPath)) {
-                dirMtimeByPath.set(row.path, row.mtimeMs);
-            }
-            // 懒加载（Step 6）：仅当存在 sortField='smart' 的目录规则时才查表编译。
-            // 与排序消费端（sortFilesForDir / sortDirPaths）共用同一基线口径——只看
-            // sortField、不看 ruleEnabled：disabled 目录规则的排序配置仍生效（与
-            // created/updated 的 disabled-仍生效基线对齐），单条规则是否启用由编译
-            // 结果决定（disabled 规则不参与编译），不在加载侧预过滤。
-            const smartRules = [...dirRuleMap.values()].some((r) => r.sortField === "smart") ? await CoreInternal.get("smartSortRule").listCompiledRules() : undefined;
-            if (smartRules != null && !smartRules.ok) return Result.err(smartRules.error);
-            const ctx: WorkplaceRuleContext = {
-                dirRuleMap,
-                fileRuleMap,
-                fileSet,
-                mtimeByPath,
-                allDirs: allDirs.value,
-                dirPathSet,
-                smartRules: smartRules?.value,
-                dirMtimeByPath,
-            };
-            const evaluated = WorkplaceRuleEngine.evaluateView(this.rootPath, ctx);
-            if (!evaluated.ok) return Result.err(evaluated.error);
-            const filetree = WorkplaceFileTree.renderForMacro({
-                rootPath: this.rootPath,
-                allDirs: ctx.allDirs,
-                fileSet: ctx.fileSet,
-                dirRuleMap: ctx.dirRuleMap,
-                mtimeByPath: ctx.mtimeByPath,
-                smartRules: ctx.smartRules,
-                dirMtimeByPath: ctx.dirMtimeByPath,
-                displayByPath: evaluated.value.displayByPath,
-            });
-            if (!filetree.ok) return Result.err(filetree.error);
-            return Result.ok({ ctx, view: evaluated.value, filetreeDisplay: filetree.value });
-        })();
+        const computing = this.computeFreshView();
         entry.inFlight = computing;
         try {
             const value = await computing;
             if (!value.ok) return Result.err(value.error);
-            WorkplaceViewCache.publish(cacheKey, sigs, value.value);
+            this.workplaceViewCache.publish(cacheKey, sigs, value.value);
             return value;
         } finally {
             if (entry.inFlight === computing) entry.inFlight = undefined;
         }
+    }
+
+    // 缓存未命中时的全量计算：调用即返回进行中的 Promise，evaluateCachedView
+    // 把它挂进 entry.inFlight 做并发去重（原内联 async 箭头函数提成方法，消掉 IIFE 站点）。
+    // nm-style: keep-local — 本方法承载 in-flight 并发去重不变量：返回的 Promise 身份被捕获进 entry.inFlight 做同代合并，内联回调用点必须包成立即调用的 async 箭头（立即函数门拦），单引用是形态代价不是待内联信号。
+    private async computeFreshView(): Promise<Result<WorkplaceViewCacheValue, AppError>> {
+        // context 元数据加载（原 loadContextMetadata 内联）：不扫文件内容的
+        // path/mtime/rules 查询编排，normalize 失败沿 Result 上交。
+        const rootPath = this.rootPath;
+        // VFS 侧扫描前缀 = 工作区根（子树范围扫描，含根目录行自身）
+        const fileMeta = await this.repos.get(SqliteVfsEntryRepository).listFileMetaUnderPrefix(rootPath);
+        // 目录行查询提前到 buildWorkplaceDirSet 之前：既要喂给 allDirs，也要
+        // 作为「目录真实存在」的判据过滤幽灵规则路径并进 ctx.dirPathSet
+        // （listDir 的边界判定用，复用同一条 SQL，零新增查询）。
+        const dirPaths = await this.repos.get(SqliteVfsEntryRepository).listDirectoryPathsUnderPrefix(rootPath);
+        const dirRules = await this.repos.get(SqliteWorkplaceRepository).listDirRulesUnderPrefix(rootPath);
+        const fileRules = await this.repos.get(SqliteWorkplaceRepository).listFileRulesUnderPrefix(rootPath);
+        const dirRuleMap = new Map(dirRules.map((r) => [r.dirPath, r]));
+        const fileRuleMap = new Map(fileRules.map((r) => [r.path, r]));
+        const fileSet = new Set<string>();
+        for (const row of fileMeta) {
+            const resolved = Path.normalize(row.path);
+            if (!resolved.ok) return Result.err(resolved.error);
+            fileSet.add(resolved.value);
+        }
+        // VFS 中真实存在的目录行（normalize 后作判据；喂 allDirs 用同一份数据）
+        const dirPathSet = new Set<string>();
+        for (const dir of dirPaths) {
+            const resolved = Path.normalize(dir);
+            if (!resolved.ok) return Result.err(resolved.error);
+            dirPathSet.add(resolved.value);
+        }
+        // 过滤幽灵规则路径：rename/删除残留的规则路径（VFS 目录行与文件都已不存在）若继续喂给
+        // buildWorkplaceDirSet，会把早已消失的目录整链渲染进文件树与 `{{$filetree}}` 宏。保留口径：
+        // 工作区根路径永远保留；目录规则 P 在 dirPathSet 中、或前缀 `P/` 下仍有 live 文件时保留；
+        // 文件规则 P 在 fileSet 中时保留。Path.normalize 失败沿 Result 原样上交调用方。
+        const keptPaths: string[] = [];
+        const files = [...fileSet];
+        for (const raw of [...dirRules.map((r) => r.dirPath), ...fileRules.map((r) => r.path)]) {
+            const resolved = Path.normalize(raw);
+            if (!resolved.ok) return Result.err(resolved.error);
+            const n = resolved.value;
+            if (n === rootPath) {
+                keptPaths.push(raw);
+                continue;
+            }
+            const prefix = `${n}/`;
+            const asDirKeep = dirRuleMap.has(n) && (dirPathSet.has(n) || files.some((f) => f.startsWith(prefix)));
+            const asFileKeep = fileRuleMap.has(n) && fileSet.has(n);
+            if (asDirKeep || asFileKeep) keptPaths.push(raw);
+        }
+        const mtimeByPath = new Map<string, number>();
+        for (const row of fileMeta) {
+            mtimeByPath.set(row.path, row.mtimeMs);
+        }
+        const allDirs = WorkplaceTree.buildDirSet({
+            rootPath,
+            filePaths: [...fileSet],
+            configuredPaths: keptPaths,
+        });
+        if (!allDirs.ok) return Result.err(allDirs.error);
+        for (const dir of dirPathSet) {
+            allDirs.value.add(dir);
+        }
+        const dirMtimeByPath = new Map<string, number>();
+        for (const row of await this.repos.get(SqliteVfsEntryRepository).listDirectoryMetaUnderPrefix(rootPath)) {
+            dirMtimeByPath.set(row.path, row.mtimeMs);
+        }
+        // 懒加载（Step 6）：仅当存在 sortField='smart' 的目录规则时才查表编译。
+        // 与排序消费端（sortFilesForDir / sortDirPaths）共用同一基线口径——只看
+        // sortField、不看 ruleEnabled：disabled 目录规则的排序配置仍生效（与
+        // created/updated 的 disabled-仍生效基线对齐），单条规则是否启用由编译
+        // 结果决定（disabled 规则不参与编译），不在加载侧预过滤。
+        const smartRules = [...dirRuleMap.values()].some((r) => r.sortField === "smart") ? await CoreInternal.get("smartSortRule").listCompiledRules() : undefined;
+        if (smartRules != null && !smartRules.ok) return Result.err(smartRules.error);
+        const ctx: WorkplaceRuleContext = {
+            dirRuleMap,
+            fileRuleMap,
+            fileSet,
+            mtimeByPath,
+            allDirs: allDirs.value,
+            dirPathSet,
+            smartRules: smartRules?.value,
+            dirMtimeByPath,
+        };
+        const evaluated = WorkplaceRuleEngine.evaluateView(this.rootPath, ctx);
+        if (!evaluated.ok) return Result.err(evaluated.error);
+        const filetree = WorkplaceFileTree.renderForMacro({
+            rootPath: this.rootPath,
+            allDirs: ctx.allDirs,
+            fileSet: ctx.fileSet,
+            dirRuleMap: ctx.dirRuleMap,
+            mtimeByPath: ctx.mtimeByPath,
+            smartRules: ctx.smartRules,
+            dirMtimeByPath: ctx.dirMtimeByPath,
+            displayByPath: evaluated.value.displayByPath,
+        });
+        if (!filetree.ok) return Result.err(filetree.error);
+        return Result.ok({ ctx, view: evaluated.value, filetreeDisplay: filetree.value });
     }
 }

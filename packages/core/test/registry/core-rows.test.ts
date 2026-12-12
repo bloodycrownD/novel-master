@@ -23,7 +23,8 @@ import { SimpleEventBus } from "../../src/api/common/events.js";
 import { LazyRegistry } from "../../src/api/common/registry/lazy-registry.js";
 import { CORE_OPTIONAL_KEYS, coreRows } from "../../src/api/registry/core-rows.js";
 import { CoreServices } from "../../src/api/registry/core-services.js";
-import type { CoreEntries, CoreRows, CoreSet } from "../../src/api/registry/core-set.port.js";
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import type { CoreEntries, CoreInternalRows, CoreRows, CoreSet } from "../../src/api/registry/core-set.port.js";
 import { AgentStreamRegistryImpl } from "../../src/internal/domain/manager/agent/agent-stream-registry.manager.js";
 import type { EnvSecretStoreLike } from "../../src/internal/domain/manager/sksp/sksp-factory.manager.js";
 import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
@@ -108,15 +109,14 @@ const installMobile = (registry: LazyRegistry<CoreSet>): void => {
 };
 
 describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
-    it("T-R5：rowNames() 与 CoreRows 的键集合完全一致，不多不少", () => {
+    it("T-R5：rowNames() 与行表（CoreRows ∪ CoreInternalRows）的键集合完全一致，不多不少", () => {
         const registry = new LazyRegistry<CoreSet>(coreRows, CORE_OPTIONAL_KEYS);
-        // 类型侧证物：Record<keyof CoreRows, true> 漏登/多登都在 tsc 红。名单按对象装配方案
-        // 「核心包行（改完后的完整名单）」：providerBundle / chatBundle 转取行删除、sessionKkv
-        // 移入内部行（CoreInternalRows，不在 rowNames() 里），providerBundle.retryPolicy 与
-        // 新增公开行 retryPolicy / prompt / maintenance / agentActivity / annotateDraft /
-        // chatParts / chatAttachmentScan / chatPresentation / vfsParts / workplaceOps /
-        // searchParts / smartSortParts / promptAssemble / agentRules / cloudSync 落地。
-        const planRows: Record<keyof CoreRows, true> = {
+        // 类型侧证物：Record<keyof CoreRows | keyof CoreInternalRows, true> 漏登/多登都在 tsc 红。
+        // 名单按对象装配方案「核心包行（改完后的完整名单）」：providerBundle / chatBundle 转取行
+        // 删除、行表扩成 CoreRows ∪ CoreInternalRows 并集（coreRows 的键类型同口径）——内部行
+        // （sessionKkv / runLifecycle / repos / promptTokenUsage 等）与公开行同住一张 coreRows 表，
+        // 都在 rowNames() 里；「取值属性只许取件」整改线新增的 68 个管理器行在此逐一登记。
+        const planRows: Record<keyof CoreRows | keyof CoreInternalRows, true> = {
             kkv: true,
             preferences: true,
             state: true,
@@ -164,6 +164,88 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             agentActivity: true,
             promptOrchestration: true,
             secretStore: true,
+            // —— 「取值属性只许取件」整改线新增（内部行与管理器行，行名 = 类名小驼峰）——
+            agentActivityTracker: true,
+            agentProjectResolver: true,
+            agentRunShared: true,
+            agentTools: true,
+            backfillMissingRevision: true,
+            backfillRunner: true,
+            chatAnnotateDraftStore: true,
+            chatLinkRouter: true,
+            chatTokenEstimateMemo: true,
+            checkpointCapture: true,
+            cloudSyncConfigManager: true,
+            cloudSyncFlowManager: true,
+            compactionRunDefault: true,
+            composerSendScan: true,
+            databaseBackupExport: true,
+            dbMaintenance: true,
+            defaultSavedModelSettings: true,
+            directoryChain: true,
+            dynamicMacrosExpansion: true,
+            forkCopySeeder: true,
+            importDatabaseBackup: true,
+            llmExport: true,
+            llmProtocol: true,
+            maintenanceLongTasks: true,
+            manualCompactionManager: true,
+            messageDeletionChain: true,
+            messageFloorOps: true,
+            messageForkOps: true,
+            messageManager: true,
+            messageTranscriptEffectsManager: true,
+            missingRevisions: true,
+            orphanToolResults: true,
+            persistentPreferencesManager: true,
+            previewThinkingContext: true,
+            projectManager: true,
+            promptAssembler: true,
+            promptBuilder: true,
+            promptLlmInputCount: true,
+            promptPreviewManager: true,
+            promptTokenUsage: true,
+            promptUsageApprox: true,
+            providerApiKey: true,
+            providerManager: true,
+            providerModelManager: true,
+            providerModelsAbortRegistry: true,
+            repos: true,
+            rollbackFlow: true,
+            rollbackTargetTree: true,
+            rollbackWithDraftManager: true,
+            runLifecycle: true,
+            savedModelUuid: true,
+            sessionCopyOps: true,
+            sessionDataPurge: true,
+            sessionKkv: true,
+            sessionManager: true,
+            sessionPromptInputManager: true,
+            sessionRunUnitManager: true,
+            sessionWorkspaceInit: true,
+            sessionWorkspacePush: true,
+            skillRegisterGc: true,
+            skillsManager: true,
+            smartSortRuleManager: true,
+            templatePullService: true,
+            tokenizerFamilyRegistry: true,
+            truncateTail: true,
+            usageStatsAggregator: true,
+            userVfsTurnManager: true,
+            userVfsTurnOps: true,
+            // 「管理器不碰连接守卫」（拍板⑨）清偿线新增四行（见 core-rows.ts 尾段）。
+            fileAgentDefinitionRepository: true,
+            kkvModelSuggestionRepository: true,
+            persistentState: true,
+            workplaceViewCache: true,
+            // 清偿线后补五行（见 core-rows.ts）：kkv / session-run-state 服务行的实现宿主
+            // Manager 行、compaction-conditions 服务行的 store 现造行、mcp configService 与
+            // rollback 事务内 VFS 的「返回造实例的函数」行。
+            compactionConditionsStore: true,
+            kkvManager: true,
+            mcpConfigServiceFactory: true,
+            rollbackVfs: true,
+            sessionRunStateManager: true,
         };
         const expected = Object.keys(planRows).sort();
         assert.deepEqual([...registry.rowNames()].sort(), expected);
@@ -198,25 +280,31 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
     it("T-R6：缺键即「未登记」红（必需条目漏装 → AssertionError）", () => {
         const registry = new LazyRegistry<CoreSet>(coreRows, CORE_OPTIONAL_KEYS);
         registry.install({ eventBus: new SimpleEventBus(), requestFnFor: fakeRequestFnFor, skspDb: memSecretStore() } satisfies Partial<CoreEntries>);
-        assert.throws(() => registry.get("kkv"), (e: unknown) => e instanceof AssertionError && e.message.includes("未登记"));
+        // 行体零参、连接改类内取值属性（对象装配拍板②）后，「漏装」的红从行构造挪到
+        // 条目读取口：必需条目 conn 没装，读它即「未登记」AssertionError——行内第一次
+        // 用连接时经取值属性命中的就是这同一道红。
+        assert.throws(() => registry.get("conn" as keyof CoreSet), (e: unknown) => e instanceof AssertionError && e.message.includes("未登记"));
     });
 
     it("T-R7：同一代内两次 get 同一行返回同一对象；vfsIo / workplaceAt 两次调用返回不同实例", () => {
-        const registry = new LazyRegistry<CoreSet>(coreRows, CORE_OPTIONAL_KEYS);
-        installDesktop(registry);
+        // 行体改经全局 CoreInternal 取件（对象装配拍板②）后，函数行的调用产物要吃到
+        // 当代 conn 条目——本用例改走 CoreServices 全局引擎装代（freshCore 与生产同一
+        // 实例、缓存语义逐条相同），局部 registry 的行构造期不再消费条目，锁不到函数行
+        // 的现造语义。
+        const registry = freshCore(conn);
         for (const name of registry.rowNames()) {
             const key = name as keyof CoreSet;
             assert.equal(registry.get(key), registry.get(key), `行 ${name} 同代两次 get 应返回同一对象`);
         }
         // 函数行保持现状语义：行本身缓存（同一函数），调用产物每次现造。
-        const v1 = registry.get("vfs")();
-        const v2 = registry.get("vfs")();
+        const v1 = getInternalRow("vfs")();
+        const v2 = getInternalRow("vfs")();
         assert.notEqual(v1, v2);
-        const io1 = registry.get("vfsIo")();
-        const io2 = registry.get("vfsIo")();
+        const io1 = getInternalRow("vfsIo")();
+        const io2 = getInternalRow("vfsIo")();
         assert.notEqual(io1, io2);
-        const wp1 = registry.get("workplaceAt")("/workplace");
-        const wp2 = registry.get("workplaceAt")("/workplace");
+        const wp1 = getInternalRow("workplaceAt")("/workplace");
+        const wp2 = getInternalRow("workplaceAt")("/workplace");
         assert.notEqual(wp1, wp2);
     });
 

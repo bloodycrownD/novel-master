@@ -15,7 +15,6 @@ import type { VfsEntryRepository } from "../../src/internal/domain/repo/vfs/port
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import {  WorkplaceManager  } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
-import {  WorkplaceViewCache  } from "../../src/internal/domain/manager/workplace/workplace-view-cache.manager.js";
 import {  openNovelMasterTestConnection  } from "../helpers/novel-master.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
@@ -100,7 +99,7 @@ novelMasterTestFixture();
 
 describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
     it("T-WMC1：同 scope 连续两次 buildListRows——仅一次全量 metadata 且结果一致", async () => {
-        WorkplaceViewCache.clearAll();
+        getInternalRow("workplaceViewCache").clearAll();
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
@@ -122,7 +121,7 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
     });
 
     it("T-WMC2：写同一文件后签名失效——重评估计数增长且新内容可见", async () => {
-        WorkplaceViewCache.clearAll();
+        getInternalRow("workplaceViewCache").clearAll();
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
@@ -148,7 +147,7 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
     });
 
     it("T-WMC3：rename 只改 path（count/version 集合语义不变）——path 敏感签名失效，视图路径更新", async () => {
-        WorkplaceViewCache.clearAll();
+        getInternalRow("workplaceViewCache").clearAll();
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
@@ -174,7 +173,7 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
     });
 
     it("T-WMC4：规则同数改写（翻转 rule_enabled，行数不变）——规则序列化签名失效", async () => {
-        WorkplaceViewCache.clearAll();
+        getInternalRow("workplaceViewCache").clearAll();
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
@@ -219,7 +218,7 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
     });
 
     it("T-WMC5：resetHeadToVersion 写回历史 mtime——按 updated 排序的视图变化可见", async () => {
-        WorkplaceViewCache.clearAll();
+        getInternalRow("workplaceViewCache").clearAll();
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
@@ -264,7 +263,7 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
     });
 
     it("T-WMC6：同 conn 两个 service 实例同 scope——第二实例命中（工厂击穿场景）", async () => {
-        WorkplaceViewCache.clearAll();
+        getInternalRow("workplaceViewCache").clearAll();
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
@@ -289,7 +288,7 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
     });
 
     it("T-WMC7：两个连接同名 scope（global）互不命中——无跨库串缓存", async () => {
-        WorkplaceViewCache.clearAll();
+        getInternalRow("workplaceViewCache").clearAll();
         const ctx = getNovelMasterTestContext();
         const root = "/workplace";
         await ctx.globalVfs().write(`${root}/shared-marker.md`, "M");
@@ -321,7 +320,7 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
     });
 
     it("T-WMC8：mkdir 空目录改变签名——空目录在视图中可见", async () => {
-        WorkplaceViewCache.clearAll();
+        getInternalRow("workplaceViewCache").clearAll();
         const ctx = getNovelMasterTestContext();
         freshCore(ctx.conn);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
@@ -351,7 +350,7 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
     });
 
     it("T-WMC9：600 文件毒库性能哨兵——第二次评估零全量查询且耗时显著低于首次", async () => {
-        WorkplaceViewCache.clearAll();
+        getInternalRow("workplaceViewCache").clearAll();
         const ctx = getNovelMasterTestContext();
         freshCore(ctx.conn);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));

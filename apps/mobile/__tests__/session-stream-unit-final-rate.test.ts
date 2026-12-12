@@ -30,6 +30,7 @@ import type {SessionRunStateSettleInput} from '@novel-master/core/service/sessio
 // 同一口径），KKV 矩阵不桩化复刻。
 import {SessionRunUnitManager} from '@/internal/domain/manager/session-run-state/session-run-unit.manager';
 import {CoreServices} from '@novel-master/core/registry';
+import {Services} from '@/lib/service/registry';
 import {AgentStreamMetrics} from '@/lib/hooks/chat/useAgentStreamMetrics'
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 
@@ -114,18 +115,19 @@ function buildHarness(options?: {
         async (_runtime: unknown, _scope: unknown, _content: string) => undefined,
     );
     // runRepo：core SessionRunUnitManager 真桥（AgentTurnService 成员名适配）。
-    // KKV 序列化、水合读回、runId 一致性判定全走 core 真实现；store/kkv 缺省给
-    // 空转桩（无持久层路径）。
-    const runUnit = new SessionRunUnitManager({
-        store: options?.runStateStore ?? {
-            async upsert() {},
-            async listByStatuses() {
-                return [];
-            },
+    // KKV 序列化、水合读回、runId 一致性判定全走 core 真实现。
+    // store / sessionKkv / agentTurn 三依赖已上收核心内部行（构造参数随对象装配
+    // 退役）：逐行登记替身（条目优先于行，register 只盖同名）；sessionKkv 缺省
+    // null = 内存模式（writeFinalRate no-op）。
+    const runUnit = new SessionRunUnitManager();
+    CoreServices.register('sessionRunState', (options?.runStateStore ?? {
+        async upsert() {},
+        async listByStatuses() {
+            return [];
         },
-        agentAbortRegistry: {has: () => false} as never,
-        sessionKkv: options?.sessionKkv ?? null,
-    });
+    }) as never);
+    CoreServices.register('sessionKkv', (options?.sessionKkv ?? null) as never);
+    CoreServices.register('agentTurn', {isRunActive: () => false} as never);
     const runRepo = {
         canAcceptRun: (sessionId: string) => runUnit.canAcceptRun(sessionId),
         isRunActive: (sessionId: string) => runUnit.isRunStateActive(sessionId),
@@ -140,23 +142,21 @@ function buildHarness(options?: {
         hydrateRunStates: () => runUnit.hydrateRunStates(),
         writeSessionFinalRate: (sessionId: string, payload: {readonly rate: number; readonly tokens: number; readonly atMs: number; readonly runId?: string} | null) => runUnit.writeFinalRate(sessionId, payload),
     };
-    const manager = new SessionStreamUnitManager({
-                eventBus,
-        abortRegistry: {has: () => false, abort: jest.fn()},
-        sessions: {get: async (sessionId: string) => ({id: sessionId, title: '会话'})},
-        projects: {get: async (projectId: string) => ({id: projectId, name: '项目'})},
-        messages: {
+    // 七个服务依赖已改登记表现取（对象装配拍板②）：逐槽给替身（条目优先于行），
+    // 构造期即读 eventBus（订阅），其余调用时现取。
+    Services.register('eventBus', eventBus as never);
+    Services.register('runRepo', runRepo as never);
+    Services.register('sessions', {get: async (sessionId: string) => ({id: sessionId, title: '会话'})} as never);
+    Services.register('projects', {get: async (projectId: string) => ({id: projectId, name: '项目'})} as never);
+    Services.register('messages', {
         listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})),
         listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
-        },
-        ...(options?.sessionKkv == null
-        ? {}
-        : {sessionKkv: options.sessionKkv}),
-        notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
-        runAgentTurn: runAgentTurn as never,
+    } as never);
+    Services.register('agentRunManager', {run: runAgentTurn} as never);
+    Services.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
+    const manager = new SessionStreamUnitManager({
         settledGraceMs: TEST_SETTLED_GRACE_MS,
         runStateService: options?.runStateStore,
-        runRepo: runRepo as never,
         yieldQuantum: async () => undefined,
     });
     // 无持久层：水合手动标记完成（settled 投影读口受 hydrated 门禁约束）；

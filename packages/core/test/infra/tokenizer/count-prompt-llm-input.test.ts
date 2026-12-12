@@ -33,6 +33,9 @@ import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 freshCore({} as TdbcConnection);
 const tokenizerFamilyRegistry = getInternalRow("tokenizerFamilyRegistry");
 const serializePromptLlmInput: PromptBuilder["cliText"] = (...args) => getInternalRow("promptBuilder").cliText(...args);
+// di 测试改道（对象装配方案「测试」节）：PromptLlmInputCount 对象字面量补成类登记内部行
+// promptLlmInputCount，行实例方法 count / countApproximate 与原单例语义一致。
+const promptLlmInputCount = getInternalRow("promptLlmInputCount");
 
 const MODEL_ID = "openai/gpt-4o";
 const DRIVER_NAME = "node";
@@ -75,7 +78,7 @@ describe("PromptLlmInputCount.count（T-T7 manager 编排收口）", () => {
 
     it("T-T7: L1 miss 写回、命中早退（计数器零调用），读数逐值一致", async () => {
         const params = baseParams({ layout: { persist: [], dynamic: [], system: "夜色如水林间小径" } });
-        const first = await PromptLlmInputCount.count(params);
+        const first = await promptLlmInputCount.count(params);
         assert.ok(first.ok);
         assert.equal(tiktokenFake.calls.length, 1, "L1 miss → 计数器一次调用");
         assert.ok(first.value.tokenCount > 0, "夹具前提：切块求和产出非零读数");
@@ -84,7 +87,7 @@ describe("PromptLlmInputCount.count（T-T7 manager 编排收口）", () => {
         assert.equal(first.value.tokenizerFamily, "tiktoken");
         assert.equal(promptWholeCache.stats().entries, 1, "L1 写回一条");
 
-        const second = await PromptLlmInputCount.count(params);
+        const second = await promptLlmInputCount.count(params);
         assert.ok(second.ok);
         assert.equal(tiktokenFake.calls.length, 1, "L1 命中早退：计数器零额外调用");
         assert.deepEqual(
@@ -102,7 +105,7 @@ describe("PromptLlmInputCount.count（T-T7 manager 编排收口）", () => {
         const scope = expectedScope(MODEL_ID, "auto", "tiktoken");
         promptWholeCache.record("", scope, TokenChunkCache.chunkHash16(serialized), { tokenCount: 777, counterKind: "tiktoken", estimated: false });
 
-        const result = await PromptLlmInputCount.count(params);
+        const result = await promptLlmInputCount.count(params);
         assert.ok(result.ok);
         assert.equal(result.value.tokenCount, 777, "命中预灌读数 ⇔ scope/键形态逐字节一致");
         assert.equal(tiktokenFake.calls.length, 0, "L1 命中不进计数器");
@@ -126,7 +129,7 @@ describe("PromptLlmInputCount.count（T-T7 manager 编排收口）", () => {
         };
         mountTokenizerRegistryForTests({ families: { tiktoken: factory } });
 
-        const result = await PromptLlmInputCount.count(params);
+        const result = await promptLlmInputCount.count(params);
         assert.ok(result.ok);
         assert.equal(injected.length, 1, "构造注入：每次 count 恰好注入一次 L2 端口");
         assert.equal(result.value.tokenCount, 55, "假计数器经注入端口命中预灌块计数");
@@ -149,7 +152,7 @@ describe("PromptLlmInputCount.count（T-T7 manager 编排收口）", () => {
         ];
         for (const [model, probe, family, count] of cases) {
             promptWholeCache.clearForTests();
-            const result = await PromptLlmInputCount.count(baseParams({ savedModelId: model }));
+            const result = await promptLlmInputCount.count(baseParams({ savedModelId: model }));
             assert.ok(result.ok, model);
             assert.deepEqual(
                 { counterKind: result.value.counterKind, estimated: result.value.estimated, tokenizerFamily: result.value.tokenizerFamily, tokenCount: result.value.tokenCount },
@@ -164,7 +167,7 @@ describe("PromptLlmInputCount.count（T-T7 manager 编排收口）", () => {
         promptWholeCache.clearForTests();
         const degraded = fakeCounterFactory("claude", { tokenCount: 10, estimated: true });
         mountTokenizerRegistryForTests({ families: { claude: degraded.factory } });
-        const degradedResult = await PromptLlmInputCount.count(baseParams({ savedModelId: "anthropic/claude-3-5-sonnet" }));
+        const degradedResult = await promptLlmInputCount.count(baseParams({ savedModelId: "anthropic/claude-3-5-sonnet" }));
         assert.ok(degradedResult.ok);
         assert.deepEqual(
             { counterKind: degradedResult.value.counterKind, estimated: degradedResult.value.estimated, tokenizerFamily: degradedResult.value.tokenizerFamily },
@@ -180,7 +183,7 @@ describe("PromptLlmInputCount.count（T-T7 manager 编排收口）", () => {
         const forced = fakeCounterFactory("tiktoken", { tokenCount: 555, estimated: true });
         mountTokenizerRegistryForTests({ families: { tiktoken: forced.factory } });
 
-        const result = await PromptLlmInputCount.count(baseParams({ savedModelId: "anthropic/claude-3-5-sonnet", tokenizerOverride: "tiktoken" }));
+        const result = await promptLlmInputCount.count(baseParams({ savedModelId: "anthropic/claude-3-5-sonnet", tokenizerOverride: "tiktoken" }));
         assert.ok(result.ok);
         assert.equal(result.value.tokenCount, 555);
         assert.equal(result.value.estimated, true, "estimated 数值不变（cr-tok-1 语义）");
@@ -192,7 +195,7 @@ describe("PromptLlmInputCount.count（T-T7 manager 编排收口）", () => {
         mountTokenizerRegistryForTests({ families: {} });
         const params = baseParams({ savedModelId: "my-custom/foo", layout: { persist: [], dynamic: [], system: "夜色如水林间小径" } });
         const serialized = await serializedOf(params);
-        const result = await PromptLlmInputCount.count(params);
+        const result = await promptLlmInputCount.count(params);
         assert.ok(result.ok);
         assert.equal(result.value.tokenCount, Math.ceil(serialized.length / CHARACTERS_PER_TOKEN_RATIO));
         assert.equal(result.value.counterKind, "heuristic");
@@ -205,13 +208,13 @@ describe("PromptLlmInputCount.count（T-T7 manager 编排收口）", () => {
         mountTokenizerRegistryForTests({ families: { tiktoken: slotFake.factory }, getTokenizerOverride: async () => "heuristic" });
 
         // 无显式 override → 槽值 heuristic 生效（tiktoken 计数器零调用）。
-        const viaSlot = await PromptLlmInputCount.count(baseParams());
+        const viaSlot = await promptLlmInputCount.count(baseParams());
         assert.ok(viaSlot.ok);
         assert.equal(slotFake.depsSeen.length, 0, "槽值 heuristic → 家族 heuristic → 不取 tiktoken 计数器");
         assert.equal(viaSlot.value.counterKind, "heuristic");
 
         // 显式 override 压过槽值。
-        const explicit = await PromptLlmInputCount.count(baseParams({ tokenizerOverride: "tiktoken" }));
+        const explicit = await promptLlmInputCount.count(baseParams({ tokenizerOverride: "tiktoken" }));
         assert.ok(explicit.ok);
         assert.equal(slotFake.depsSeen.length, 1, "显式 tiktoken → 取 tiktoken 计数器");
         assert.equal(explicit.value.counterKind, "tiktoken");
@@ -223,20 +226,20 @@ describe("PromptLlmInputCount.count（T-T7 manager 编排收口）", () => {
         const savedModels = {
             findById: async (id: string): Promise<Result<SavedModel | null, AppError>> => id === "uuid-glm" ? Result.ok({ id: "uuid-glm", providerId: "zai", vendorModelId: "zai/glm-4.6", modelName: "glm-4.6", settings: {} as SavedModel["settings"], createdAtMs: 0, updatedAtMs: 0 }) : Result.ok(null),
         };
-        const result = await PromptLlmInputCount.count(baseParams({ savedModelId: "uuid-glm", savedModels }));
+        const result = await promptLlmInputCount.count(baseParams({ savedModelId: "uuid-glm", savedModels }));
         assert.ok(result.ok);
         assert.equal(result.value.vendorModelId, "zai/glm-4.6");
         assert.equal(result.value.counterKind, "glm");
         assert.equal(glmFake.depsSeen.length, 1, "家族路由命中 glm 计数器");
 
-        const miss = await PromptLlmInputCount.count(baseParams({ savedModelId: "uuid-unknown", savedModels }));
+        const miss = await promptLlmInputCount.count(baseParams({ savedModelId: "uuid-unknown", savedModels }));
         assert.ok(miss.ok);
         assert.equal(miss.value.vendorModelId, "uuid-unknown", "findById miss → savedModelId 原样作 vendor id");
     });
 
     it("sessionId 随构造上下文传入计数器（取消归属信息源，r2-P2-4 透传口径）", async () => {
         promptWholeCache.clearForTests();
-        await PromptLlmInputCount.count(baseParams({ sessionId: "sess-cancel-1" }));
+        await promptLlmInputCount.count(baseParams({ sessionId: "sess-cancel-1" }));
         assert.equal(tiktokenFake.depsSeen[0]!.model.sessionId, "sess-cancel-1", "取消归属随模型上下文绑定到实例");
         assert.equal(tiktokenFake.depsSeen[0]!.model.vendorModelId, MODEL_ID);
         assert.equal(tiktokenFake.depsSeen[0]!.model.tokenizerOverride, "auto");
@@ -258,7 +261,7 @@ describe("PromptLlmInputCount.countApproximate（T-T7：与旧 countHeuristicOnl
     it("无 tools：serialize + approximation，值与 ceil(len/3.35) 一致（旧口径）", async () => {
         const params = baseParams({ layout: { persist: [], dynamic: [], system: "夜色如水，林间小径上落满了枯叶。" } });
         const serialized = await serializedOf(params);
-        const result = await PromptLlmInputCount.countApproximate(params);
+        const result = await promptLlmInputCount.countApproximate(params);
         assert.ok(result.ok);
         assert.equal(result.value.tokenCount, Math.ceil(serialized.length / CHARACTERS_PER_TOKEN_RATIO), "与旧 countHeuristicOnly 的 ceil(字符/3.35) 同值");
         assert.equal(result.value.counterKind, "heuristic");
@@ -270,9 +273,9 @@ describe("PromptLlmInputCount.countApproximate（T-T7：与旧 countHeuristicOnl
 
     it("带 tools：tools 段与提示词同串计数（比不带大；空数组与不带一致）", async () => {
         const tools = [{ type: "function" as const, name: "read_file", description: "读文件", inputSchema: { type: "object" as const, properties: { path: { type: "string" as const } }, required: ["path"] } }];
-        const without = await PromptLlmInputCount.countApproximate(baseParams());
-        const withTools = await PromptLlmInputCount.countApproximate(baseParams({ tools }));
-        const withEmpty = await PromptLlmInputCount.countApproximate(baseParams({ tools: [] }));
+        const without = await promptLlmInputCount.countApproximate(baseParams());
+        const withTools = await promptLlmInputCount.countApproximate(baseParams({ tools }));
+        const withEmpty = await promptLlmInputCount.countApproximate(baseParams({ tools: [] }));
         assert.ok(without.ok && withTools.ok && withEmpty.ok);
         assert.ok(withTools.value.tokenCount > without.value.tokenCount, "带 tools 应更大（与 API promptTokens 含 tools 口径可比）");
         assert.equal(withEmpty.value.tokenCount, without.value.tokenCount, "空 tools 拼接恒等");
@@ -280,7 +283,7 @@ describe("PromptLlmInputCount.countApproximate（T-T7：与旧 countHeuristicOnl
 
     it("registry 为空（无驱动工厂）时同样可用：approximation 即 core 字符折算", async () => {
         mountTokenizerRegistryForTests();
-        const result = await PromptLlmInputCount.countApproximate(baseParams());
+        const result = await promptLlmInputCount.countApproximate(baseParams());
         assert.ok(result.ok);
         assert.equal(result.value.counterKind, "heuristic");
         assert.equal(result.value.estimated, true);
@@ -303,7 +306,7 @@ describe("取消穿透（T-T6 manager 侧：不吞取消、取消轮不写 L1）
         mountTokenizerRegistryForTests({ families: { tiktoken: cancelled.factory } });
 
         await assert.rejects(
-            () => PromptLlmInputCount.count(baseParams()),
+            () => promptLlmInputCount.count(baseParams()),
             (e: unknown) => e instanceof TokenCountCancelledError,
             "取消沿异常通道穿透，不得落 approximation 兜底重算（C3）",
         );
@@ -324,8 +327,8 @@ describe("取消穿透（T-T6 manager 侧：不吞取消、取消轮不写 L1）
         });
         mountTokenizerRegistryForTests({ families: { tiktoken: flaky.factory } });
 
-        await assert.rejects(() => PromptLlmInputCount.count(baseParams()), TokenCountCancelledError);
-        const retry = await PromptLlmInputCount.count(baseParams());
+        await assert.rejects(() => promptLlmInputCount.count(baseParams()), TokenCountCancelledError);
+        const retry = await promptLlmInputCount.count(baseParams());
         assert.ok(retry.ok);
         assert.equal(retry.value.tokenCount, 7, "下一轮计数器正常出数（取消不是缓存态）");
         assert.equal(promptWholeCache.stats().entries, 1, "正常轮照常写回 L1");
@@ -335,7 +338,7 @@ describe("取消穿透（T-T6 manager 侧：不吞取消、取消轮不写 L1）
         mountTokenizerRegistryForTests({ families: {} });
         // 无驱动家族（heuristic）走 core approximation——字符折算不抛取消；本用例
         // 作上一条的对照：manager 对 approximation 路径照常返回完整读数。
-        const result = await PromptLlmInputCount.count(baseParams({ savedModelId: "my-custom/foo" }));
+        const result = await promptLlmInputCount.count(baseParams({ savedModelId: "my-custom/foo" }));
         assert.ok(result.ok);
         assert.equal(result.value.counterKind, "heuristic");
     });
@@ -358,7 +361,7 @@ describe("计数异常兜底（旧驱动 catch-all 语义随编排上移）", ()
         const params = baseParams({ savedModelId: "anthropic/claude-3-5-sonnet", layout: { persist: [], dynamic: [], system: "夜色如水林间小径" } });
         const serialized = await serializedOf(params);
 
-        const result = await PromptLlmInputCount.count(params);
+        const result = await promptLlmInputCount.count(params);
         assert.ok(result.ok, "计数异常必须被 manager 兜住：实现内未防护的 encode 异常不得打挂压缩评估链路");
         assert.equal(boom.calls.length, 1, "异常源家族计数器被调一次");
         assert.deepEqual(
@@ -374,7 +377,7 @@ describe("计数异常兜底（旧驱动 catch-all 语义随编排上移）", ()
         const heuristicFake = fakeCounterFactory("heuristic", { tokenCount: 99, estimated: true });
         mountTokenizerRegistryForTests({ families: { glm: boom.factory, heuristic: heuristicFake.factory } });
 
-        const result = await PromptLlmInputCount.count(baseParams({ savedModelId: "zai/glm-4.6" }));
+        const result = await promptLlmInputCount.count(baseParams({ savedModelId: "zai/glm-4.6" }));
         assert.ok(result.ok);
         assert.equal(result.value.tokenCount, 99, "兜底走注册表的 heuristic 工厂（旧 fallbackCount 的 cl100k 口径位），不是字符折算 approximation");
         assert.deepEqual([result.value.counterKind, result.value.estimated], ["heuristic", true]);

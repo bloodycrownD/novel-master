@@ -136,8 +136,9 @@ export const DbBackupService = {
         maintenanceBusy.acquire();
         try {
             // return await（非裸 return）：async try-finally 里裸 return promise 的 finally 先于 settle 执行，release 会提前放行 busy。
-            // 连接不再是方法形参（对象装配拍板②）：核心内部经登记表 conn 条目自取，本壳只传平台 deps。
-            return await runtime.maintenance.exportBackup(destPath, { checkpointDatabase: DesktopDb.checkpoint, resolveDbPath: DesktopDbPath.resolve, copyFile }, runParams);
+            // 平台 deps 注入活动连接（DesktopDb.get 单例，与 import 链 getLiveConnection 同口径）：
+            // 核心管理器不取 conn 条目（拍板⑨「管理器不碰连接」），本壳只传平台 deps。
+            return await runtime.maintenance.exportBackup(destPath, { getConnection: () => DesktopDb.get(), checkpointDatabase: DesktopDb.checkpoint, resolveDbPath: DesktopDbPath.resolve, copyFile }, runParams);
         } finally {
             maintenanceBusy.release();
         }

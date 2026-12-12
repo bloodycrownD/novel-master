@@ -82,26 +82,34 @@ describe("inferLlmProtocolFromSavedModelId", () => {
         );
     });
 
-    it("自定义无 builtin_key 时须传入 providers 才走行上 protocol", async () => {
+    it("自定义无 builtin_key：行在走行上 protocol，行被删走 anthropic 兜底", async () => {
         const ctx = getNovelMasterTestContext();
         const core = freshCore(ctx.conn);
         core.register("secretStore", memorySecretStore());
         const bundle = core.get("providerModels");
-        const created = unwrap(await bundle.providers.create({
+        // 对象装配后服务的 providers 读口收进内部行（di 测试改道：经 getInternalRow 取行建/删自定义服务商）。
+        const providers = getInternalRow("providerManager");
+        const created = unwrap(await providers.create({
             protocol: "openai",
             baseUrl: "https://example.com/v1",
             displayName: "custom-gateway",
             apiKey: "k",
         }));
         const saved = unwrap(await bundle.save(created.id, "some-model"));
+        // 自定义行存在：走行上 protocol（旧签名的 providers 参数已随对象装配改成
+        // 类内取件，fromSavedModelId 只收 savedModelId，「不传 providers」的分支
+        // 不复存在——它的兜底语义由本用例后半段「行被删」承接）。
         assert.equal(
             await llmProtocol.fromSavedModelId(saved.id),
-            "anthropic",
+            "openai",
         );
+        // provider 行没了（自定义 providerId 查不到）：兜底 anthropic。
+        const removed = await providers.delete(created.id);
+        assert.ok(removed.ok, `providers.delete failed: ${removed.ok ? "" : removed.error.detail}`);
         assert.equal(
             await llmProtocol.fromSavedModelId(
                 saved.id),
-            "openai",
+            "anthropic",
         );
     });
 

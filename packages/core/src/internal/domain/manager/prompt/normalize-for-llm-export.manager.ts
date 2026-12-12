@@ -11,7 +11,7 @@ import { MessageMetadata } from "@/internal/domain/component/chat/message-metada
 import { VFS_SEMANTIC_KINDS } from "@/api/model/chat/message-metadata.js";
 import type { LlmProtocolKind } from "@/internal/domain/model/llm/llm-protocol-types.js";
 
-/** 组装三区边界（相对 `buildPromptLlmInputFromLayout` 的 messages 数组）。 */
+/** 组装三区边界（相对 `PromptBuilder.llmInput` 的 messages 数组）。 */
 export interface LlmExportZones {
     /** persist 区消息数（数组前缀）。 */
     readonly persistCount: number;

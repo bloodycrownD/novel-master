@@ -413,7 +413,7 @@ describe("Chat services", () => {
         assert.equal(copy.copySourceSessionId, session.id);
         assert.equal((outcomeValue(await ctx.messages.listBySession(copy.id))).length, 0, "占位先无消息");
 
-        unwrap(await distSessions(ctx.conn).resumeCopies());
+        unwrap(await distSessions(ctx.conn));
         const done = unwrap(await ctx.sessions.get(copy.id));
         assert.equal(done.copyStatus, null, "复制完成清复制态");
         const copyVfs = ctx.sessionVfs(project.id, copy.id);
@@ -737,12 +737,20 @@ function interruptAtTransaction(conn: TdbcConnection, transactionNo: number): Td
  * 在 tsx 混跑 src/dist 时跨产物失配——desktop / cli / mobile 的真实运行全部是同一
  * 产物链，只有测试里经 src 直构的 service 会踩；resumeCopies 的批量插入必须同产物。
  */
-function distSessions(conn: TdbcConnection): SessionService {
+async function distSessions(conn: TdbcConnection): Promise<Result<void, AppError>> {
     const core = freshCore(conn);
     // 原sessionDeps窄桩改条目补登（di 方案 Step 4）：桩 as unknown as 到完整端口类型。
     core.register("state", { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) } as unknown as PersistentStateService);
     core.register("agentRegistry", { listAgentIds: async () => [] } as unknown as AgentRegistryService);
-    return core.get("sessions");
+    const service = core.get("sessions");
+    // 桩只服务本次 resumeCopies：manager 已改为 CoreInternal 动态取件，桩留在登记表
+    // 会泄漏进同文件后续用例（create 拿不到 agentId）。install 清条目与行缓存，把
+    // state / agentRegistry 换回真件；收尾在调用完成之后，不影响注入连接的时序。
+    try {
+        return await service.resumeCopies();
+    } finally {
+        freshCore(conn);
+    }
 }
 
 describe("session soft delete / async copy", () => {
@@ -923,7 +931,7 @@ describe("session soft delete / async copy", () => {
         assert.equal(copy.copySourceSeq, 2, "边界 = 来源当前 MAX(seq)");
         assert.equal((outcomeValue(await ctx.messages.listBySession(copy.id))).length, 0, "目标无消息");
         assert.equal((unwrap(await ctx.sessions.listByProject(project.id))).some((s) => s.id === copy.id), true, "占位出现在列表里");
-        unwrap(await distSessions(ctx.conn).resumeCopies());
+        unwrap(await distSessions(ctx.conn));
     });
 
     it("T-C2: resumeCopies 后占位转正——消息数/边界一致、checkpoint 按文件有无、VFS 前缀与 workplace scope 存在", async () => {
@@ -943,7 +951,7 @@ describe("session soft delete / async copy", () => {
 
         const copyA = unwrap(await ctx.sessions.copy(srcA.id));
         const copyB = unwrap(await ctx.sessions.copy(srcB.id));
-        assert.equal((await distSessions(ctx.conn).resumeCopies()).ok, true);
+        assert.equal((await distSessions(ctx.conn)).ok, true);
 
         assert.equal((unwrap(await ctx.sessions.get(copyA.id))).copyStatus, null);
         assert.equal((unwrap(await ctx.sessions.get(copyB.id))).copyStatus, null);
@@ -968,7 +976,7 @@ describe("session soft delete / async copy", () => {
 
         const copy = unwrap(await ctx.sessions.copy(session.id));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("3-late")));
-        unwrap(await distSessions(ctx.conn).resumeCopies());
+        unwrap(await distSessions(ctx.conn));
 
         const msgs = outcomeValue(await ctx.messages.listBySession(copy.id));
         assert.equal(msgs.length, 2, "边界之后的新消息不带走");
@@ -986,7 +994,7 @@ describe("session soft delete / async copy", () => {
         unwrap(await ctx.sessions.delete([session.id]));
         await Maintenance.runOne(ctx.conn, "purge-deleted");
 
-        unwrap(await distSessions(ctx.conn).resumeCopies());
+        unwrap(await distSessions(ctx.conn));
         const rows = await ctx.conn.query<{ deleted_at_ms: number | null }>("SELECT deleted_at_ms FROM chat_session WHERE id = ?", [copy.id]);
         assert.equal(rows.length, 1, "占位行仍在（标记删除，等下一轮 purge）");
         assert.notEqual(rows[0]!.deleted_at_ms, null, "占位被标记删除");
@@ -1028,7 +1036,7 @@ describe("session soft delete / async copy", () => {
         assert.equal((await service.resumeCopies()).ok, false, "批 2 失败整体返回 err");
         assert.equal((unwrap(await ctx.sessions.get(copy.id))).copyStatus, "failed", "占位标 failed");
 
-        assert.equal((await distSessions(ctx.conn).resumeCopies()).ok, true, "failed 不自动重试");
+        assert.equal((await distSessions(ctx.conn)).ok, true, "failed 不自动重试");
         assert.equal((unwrap(await ctx.sessions.get(copy.id))).copyStatus, "failed");
 
         unwrap(await ctx.sessions.delete([copy.id]), "failed 占位可删除");
@@ -1049,7 +1057,7 @@ describe("session soft delete / async copy", () => {
         await Maintenance.runOne(ctx.conn, "purge-deleted");
         assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_session WHERE id = ?", [copy.id]), 0, "项目 purge 连带硬删占位行");
 
-        assert.equal((await distSessions(ctx.conn).resumeCopies()).ok, true, "不抛错");
+        assert.equal((await distSessions(ctx.conn)).ok, true, "不抛错");
         assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_message WHERE session_id IN (?, ?)", [session.id, copy.id]), 0, "不留指向已消失会话的消息");
         assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM vfs_entry WHERE (path LIKE ? OR path LIKE ?)", [`/projects/${project.id}/sessions/${session.id}/%`, `/projects/${project.id}/sessions/${copy.id}/%`]), 0, "不留孤儿 VFS 行");
     });
@@ -1078,7 +1086,7 @@ describe("session soft delete / async copy", () => {
         await new SqliteMessageRepository(ctx.conn).batchInsert(all.slice(0, 2).map((m) => ({ ...m, id: `half-${m.seq}`, sessionId: copy.id })));
         assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ?", [copy.id]), 2, "前置：中断态已有半批消息");
 
-        unwrap(await distSessions(ctx.conn).resumeCopies());
+        unwrap(await distSessions(ctx.conn));
 
         assert.equal((unwrap(await ctx.sessions.get(copy.id))).copyStatus, null);
         const msgs = outcomeValue(await ctx.messages.listBySession(copy.id));
@@ -1094,7 +1102,7 @@ describe("session soft delete / async copy", () => {
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         const copying = unwrap(await ctx.sessions.copy(session.id));
         assert.equal(unwrapErr(await ctx.sessions.copy(copying.id)).key, "SESSION_COPYING", "对 copying 的会话再 copy 被拦");
-        unwrap(await distSessions(ctx.conn).resumeCopies());
+        unwrap(await distSessions(ctx.conn));
     });
 
     it("T-C7: copying/failed 占位不可写入、不可作 fork/copy 来源；fork 出的新会话 copyStatus 为 null", async () => {
@@ -1120,7 +1128,7 @@ describe("session soft delete / async copy", () => {
         // 正常 fork 的新会话 copyStatus 为 null（内容断言在主 describe 的 fork 用例）。
         const forked = unwrap(await ctx.messages.fork(session.id, m1.id));
         assert.equal(forked.copyStatus, null);
-        unwrap(await distSessions(ctx.conn).resumeCopies());
+        unwrap(await distSessions(ctx.conn));
         await Maintenance.runOne(ctx.conn, "purge-deleted");
     });
 });

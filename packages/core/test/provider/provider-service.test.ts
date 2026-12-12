@@ -2,9 +2,7 @@ import {  unwrap, unwrapErr, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  describe, it, mock  } from "node:test";
 import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
-import {  freshCore  } from "../helpers/fresh-core.js";
-import {  ProviderManager  } from "../../src/internal/domain/manager/provider/provider.manager.js";
-import {  KkvModelSuggestionRepository  } from "../../src/internal/domain/repo/provider/impl/kkv-model-suggestion.repository.js";
+import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  SqliteProviderRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
 import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
@@ -302,20 +300,27 @@ describe("ProviderService", () => {
                 return secretMap.delete(ref);
             },
         };
-        const kkv = freshCore(ctx.conn).get("kkv");
-        // bundle 已不再出厂仓储（§4.1），故障注入用的仓储直接按工厂同款构造。
+        const core = freshCore(ctx.conn);
+        // bundle 已不再出厂仓储（§4.1）；对象装配后 ProviderManager 依赖改类内取值
+        // 属性（providers 仓储经内部行 repos 按类取、secretStore 是条目行），故障
+        // 注入改成登记假 repos 行：只对 SqliteProviderRepository 吐「insert 抛错」
+        // 的仓储，其余仓储透传真 repos 行（di 方案「测试」节：登记假件后取行）。
         const realProvidersRepo = new SqliteProviderRepository(ctx.conn);
         // 包一层让 insert 抛错，模拟中间步骤失败
         const failingProvidersRepo = Object.create(realProvidersRepo) as typeof realProvidersRepo;
         failingProvidersRepo.insert = async () => {
             throw new Error("insert boom");
         };
-        const service = new ProviderManager({
-            providers: failingProvidersRepo,
-            suggestions: new KkvModelSuggestionRepository(kkv),
-            savedModels: new SqliteSavedModelRepository(ctx.conn),
-            secretStore: secrets,
-        });
+        const realRepos = getInternalRow("repos");
+        registerInternalRow("repos", {
+            get: (ctor, ...rest) =>
+                (ctor === SqliteProviderRepository && rest.length === 0
+                    ? failingProvidersRepo
+                    : realRepos.get(ctor, ...rest)) as never,
+            execute: (fn) => realRepos.execute(fn),
+        } as never);
+        core.register("secretStore", secrets);
+        const service = core.get("providers");
 
         // error-matrix-final R1：CoordinatedWrite 未知异常转 INFRA_UNEXPECTED_ERROR（cause 透传）。
         const sc2 = unwrapErr(

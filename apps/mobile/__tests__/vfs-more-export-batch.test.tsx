@@ -6,7 +6,6 @@
  * 宿主只调 useVfsFileManager（不渲染 VfsFileManager 组件）：通过 actions.onRowLongPress
  * 勾选、toolbar.moreMenu.onSelect('export') 触发，观察 exportBytes 的收参。
  */
-import {WorkplaceOpsService} from '@novel-master/core/service/workplace';
 import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import {fakeServices} from '../test-utils/fake-services';
@@ -23,7 +22,8 @@ jest.mock('@/ui/toast/toast-context', () => ({
 }));
 
 // vfs 三个子 hook 已切登记行：vfsApi 槽的 exportBytes 是断言替身；vfsList /
-// vfsEntries 槽用真工厂 + 字面量假 deps（vfs/workplace 返回同一批 fake，
+// vfsEntries 槽用真类零参构造（依赖经取值属性现取登记行），vfs / workplace 槽
+// 给 factory 形态的字面量假件（reloadRows 现取时调用，返回同一批 fake，
 // listDir 断言不变）。
 const mockExportBytes = jest.fn();
 jest.mock('@/lib/service/registry', () => ({
@@ -31,23 +31,15 @@ jest.mock('@/lib/service/registry', () => ({
 }));
 fakeServices('files', {unifiedToolTurnEnabled: () => false});
 fakeServices('vfsApi', {pickImportBytes: jest.fn(), importBytes: jest.fn(), exportBytes: mockExportBytes});
-fakeServices('vfsList', new VfsListManager({vfs: () => fakeVfs as never, workplace: () => fakeWorkplace as never, workplaceOps: WorkplaceOpsService}));
-fakeServices('vfsEntries', new VfsEntryManager({
-    workplace: () => fakeWorkplace as never,
-    vfsRepo: createVfsRepository({vfs: () => fakeVfs as never, conn: {} as never, workplace: () => fakeWorkplace as never}),
-    userVfsTurnManager: new UserVfsTurnManager({userVfsTurnRepo: createUserVfsTurnRepository({userVfsTurn: {} as never, vfs: () => fakeVfs as never}), projectComposerStatus: {forSession: async () => []} as never}),
-    userVfsTurnRepo: createUserVfsTurnRepository({userVfsTurn: {} as never, vfs: () => fakeVfs as never}),
-}));
+fakeServices('vfs', () => fakeVfs as never);
+fakeServices('workplace', () => fakeWorkplace as never);
+fakeServices('vfsList', new VfsListManager());
+fakeServices('vfsEntries', new VfsEntryManager());
 
 import {Result} from '@novel-master/core/common';
 import {Path} from '@novel-master/core/common';
-import {VfsParts} from '@novel-master/core/service/vfs';
-import {VfsRepositoryApi} from '@/lib/service/vfs/impl/vfs-repository.service';
-import {createVfsRepository} from '@/lib/repository/vfs/impl/vfs.repository';
 import {VfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
-import {createUserVfsTurnRepository} from '@/lib/repository/vfs/impl/user-vfs-turn.repository';
 import {VfsEntryManager} from '@/lib/service/vfs/impl/vfs-entry.service';
-import {UserVfsTurnManager} from '@/lib/service/vfs/impl/user-vfs-turn.service';
 import {useVfsFileManager, type VfsFileManagerController} from '@/lib/hooks/vfs/useVfsFileManager';
 
 /** 带 workplace 的 reload 行（WorkplaceDirEntry 形状：目录行 + 文件行）。 */

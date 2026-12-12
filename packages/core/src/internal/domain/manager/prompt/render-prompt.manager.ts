@@ -62,22 +62,6 @@ interface LlmExportZonesOptions extends PromptAssemblyOptions {
     readonly skillsIndex?: readonly PromptSkillIndexEntry[];
 }
 
-/**
- * 计算 `PromptBuilder.llmInput` 输出 messages 的三区边界。
- *
- * @remarks 传入 `workplaceDisplay` 时与注入逻辑一致：空串不算 workplace 双段；
- * `skillsIndex` 非空时计入 persist 前缀（技能索引合成消息 1 条）。
- */
-function computeLlmExportZonesFromLayout(layout: AgentPromptLayout, options?: LlmExportZonesOptions): LlmExportZones {
-    const agentStepIndex = resolveAgentStepIndex(options);
-    const injectWorkplace = AgentPromptLayout.hasWorkplace(layout) && (options?.workplaceDisplay === undefined || options.workplaceDisplay.trim() !== "");
-    const textBlockCount = layout.persist.length;
-    const persistCount = (options?.skillsIndex?.length ? 1 : 0) + (injectWorkplace ? 2 : 0) + (layout.persistEnabled === true ? textBlockCount : 0);
-    // dynamic 区一律 once 语义：仅 step 0 注入（缺省 0 ⇒ preview/token 链恒含）。
-    const dynamicCount = layout.dynamicEnabled === true && agentStepIndex === 0 ? layout.dynamic.length : 0;
-    return { persistCount, dynamicCount };
-}
-
 function resolveAgentStepIndex(options?: PromptAssemblyOptions): number {
     return options?.agentStepIndex ?? 0;
 }
@@ -213,84 +197,6 @@ async function buildPromptAssemblyFromLayout(layout: AgentPromptLayout, ctx: Pro
     }
 
     return Result.ok(segments);
-}
-
-/**
- * 构建 LLM 输入：system 字段 + persist 合成消息 + chat + dynamic。
- *
- * 五期门⑦：同 {@link buildPromptAssemblyFromLayout}，dynamic 宏展开失败沿
- * `Result.err` 回传，调用方按 `!ok` 分支收口。
- *
- * @remarks 本函数**不能**由 assembly 段转出（刻意保留独立实现）：`PromptLlmInput.messages`
- * 是 `ChatMessageData`，而 assembly 段是面向预览的文本投影——段里没有 `sessionId` /
- * `content`（blocks 结构）/ `provider` / `providerId` / `modelName` / `raw` /
- * `createdAtMs` / `hidden` / `attachments` / `usage`；`MessageBodyText.formatForCliPreview`
- * 还会 trim 文本、默认丢弃 thinking、把 tool_result 段 unshift 到消息段首，并且
- * 只含 thinking 的可见消息产出 0 段。按段反推消息必然失真。两处 gating 的语义
- * 由 lifecycle 测试（zones/assembly/llmInput 三组）共同钉住。
- */
-async function buildPromptLlmInputFromLayout(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<PromptLlmInput, AppError>> {
-    const agentStepIndex = resolveAgentStepIndex(options);
-    const messages: ChatMessageData[] = [];
-
-    if (layout.skillsEnabled !== false && ctx.skillsIndex != null && ctx.skillsIndex.length > 0) {
-        messages.push(syntheticPromptMessage("prompt:skills", "user", formatSkillsIndexBody(ctx.skillsIndex, layout.skillsPrefix), ctx));
-    }
-
-    // `workplace` 开且展示非空时追加 user 文件树 + assistant 配置确认语（assemble 已包 `<workplace>`，此处勿再包）。
-    if (AgentPromptLayout.hasWorkplace(layout) && ctx.workplaceDisplay.trim() !== "") {
-        messages.push(syntheticPromptMessage("prompt:workplace", "user", ctx.workplaceDisplay, ctx));
-        messages.push(syntheticPromptMessage("prompt:workplace:done", "assistant", layout.workplace!, ctx));
-    }
-
-    if (layout.persistEnabled === true) {
-        for (const block of layout.persist) {
-            messages.push(syntheticPromptMessage(`prompt:${block.name}`, block.role, block.content, ctx));
-        }
-    }
-
-    messages.push(...ctx.messages.filter((m) => !m.hidden));
-
-    if (layout.dynamicEnabled === true && agentStepIndex === 0) {
-        for (const block of layout.dynamic) {
-            const expanded = await CoreInternal.get("dynamicMacrosExpansion").expand(block.content, { now: ctx.now, workplace: ctx.workplace, filetree: ctx.filetree });
-            if (!expanded.ok) {
-                return Result.err(expanded.error);
-            }
-            messages.push(syntheticPromptMessage(`prompt:${block.name}`, block.role, expanded.value, ctx));
-        }
-    }
-
-    const system = layout.system != null && layout.system.trim() !== "" ? layout.system : undefined;
-
-    return Result.ok({ system, messages });
-}
-
-/** 构建有序预览分段（每段一张卡片）。 */
-async function buildPromptPreviewSegmentsFromLayout(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<PromptPreviewSegment[], AppError>> {
-    const assembled = await buildPromptAssemblyFromLayout(layout, ctx, options);
-    if (!assembled.ok) {
-        return Result.err(assembled.error);
-    }
-    return Result.ok(assembled.value.map((segment) => ({ id: segment.id, role: segment.role, title: segment.title, body: segment.body })));
-}
-
-/**
- * CLI 预览与 token 计数用的 role 前缀纯文本。
- *
- * 跨包契约：public/tokenizer 入口以 `serializePromptLlmInput` 转发本实现
- * （`PromptBuilder.cliText`），三端 token 面（含 tokenizer-driver-node/rn）消费。
- */
-async function formatPromptLlmInputForCliFromLayout(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<string, AppError>> {
-    const assembled = await buildPromptAssemblyFromLayout(layout, ctx, options);
-    if (!assembled.ok) {
-        return Result.err(assembled.error);
-    }
-    const lines = assembled.value.map((segment) => {
-        const bodyLines = segment.body.replace(/\r\n/g, "\n").split("\n");
-        return bodyLines.length === 1 ? `${segment.role}: ${bodyLines[0]}` : `${segment.role}: ${bodyLines[0]}\n${bodyLines.slice(1).join("\n")}`;
-    });
-    return Result.ok(lines.join("\n"));
 }
 
 // ==== Preview turns（显示层口径：行号剥离只发生在本区段，wire 成员不得引用） ====
@@ -545,201 +451,26 @@ const pushTurnGroup = (groups: TurnGroup[], kind: TurnGroup["kind"], messageId?:
 };
 
 /**
- * 按「模板段各自独立 / 真用户输入开新轮 / 其余归当前 assistant 轮」聚合提示词段。
- *
- * @remarks
- * 切轮判定回到 **ChatMessageData 层**：user 且不含 tool_result 才是真用户输入
- * （`ChatMessage.isUserInput()`）；含 tool_result 的 user 消息是工具结果回传，归 assistant 轮。
- * workplace / skills 合成段虽然 role 是 user，但 `source !== "message"`，天然不参与切轮。
- * hidden 消息已在 assembly 链上过滤，这里不再处理。
- */
-async function buildPromptPreviewTurnsFromLayout(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<PromptPreviewTurn[], AppError>> {
-  const assembled = await buildPromptAssemblyFromLayout(layout, ctx, options);
-  if (!assembled.ok) return Result.err(assembled.error);
-  const segments = assembled.value;
-  const userInputMessageIds = new Set(ctx.messages.filter((message) => ChatMessage.from(message).isUserInput()).map((message) => message.id));
-  // cards 旁路的两个预扫：消息 id → 消息本体（段侧 messageId 回查），以及全量 toolUseId→result 配对表。
-  // hidden 消息整条跳过（与段产出侧 `continue` 同一口径）：hidden 不进提示词，
-  // 它的 tool_result 不该把 use 的组卡从「lost」救成「ok」，否则会出现「段里没有、卡里有」。
-  const messageById = new Map<string, ChatMessageData>();
-  const toolResults = new Map<string, ChatToolResultBlock>();
-  for (const message of ctx.messages) {
-    messageById.set(message.id, message);
-    if (message.hidden) {
-      continue;
-    }
-    for (const block of message.content.blocks) {
-      if (block.type === "tool_result") {
-        toolResults.set(block.toolUseId, block);
-      }
-    }
-  }
-  const includeThinking = options?.includeThinkingBlocks === true;
-
-  const groups: TurnGroup[] = [];
-  let current: TurnGroup | null = null;
-
-  for (const segment of segments) {
-    const item: PromptPreviewSegment = { id: segment.id, role: segment.role, title: segment.title, body: segment.body };
-    if (segment.source !== "message") {
-      // 合成段轮：不在 ctx.messages 里，由该轮唯一段的 items 直转卡；
-      // kind 取该段的真实消息 role（见接口注释——不设 template 特殊分类，非三值兜底归 system）。
-      const group = pushTurnGroup(groups, segment.role === "user" || segment.role === "assistant" ? segment.role : "system");
-      group.items.push(item);
-      // workplace 段拆文件级组卡（数据源 = ctx.workplaceFiles，kkv 规则快照
-      // 源头直通）；无结构化数据（旧调用方/空快照）退普通 text 卡。
-      const workplaceFiles = segment.id === "prompt-workplace" ? ctx.workplaceFiles ?? [] : [];
-      if (workplaceFiles.length > 0) {
-        group.cards.push({
-          type: "workplace",
-          id: item.id,
-          // cards 是显示层口径 → map 出**新对象**并剥行号。
-          // 严禁原地 mutate：`ctx.workplaceFiles` 的 file 对象是 desktop DTO 整数组
-          // 直传的源头（`handlers/prompt.ts`），改它会连 wire 侧一起污染。
-          files: workplaceFiles.map((file) => ({
-            ...file,
-            body: Text.stripLinePrefix(file.body, WORKPLACE_LINE_PREFIX),
-          })),
-        });
-      } else {
-        group.cards.push({
-          type: "text",
-          id: item.id,
-          role: item.title,
-          body: item.body,
-        });
-      }
-      // 合成段自成一轮，不并入前后 chat 轮：复位 current，断掉「合成段只出现在 chat 前后」的隐式假设。
-      current = null;
-      continue;
-    }
-    const isUserInput = segment.messageId != null && userInputMessageIds.has(segment.messageId);
-    let target: TurnGroup;
-    if (isUserInput) {
-      // 同一条消息的多个段合成一轮；换一条真用户输入即开新轮。
-      target = current !== null && current.kind === "user" && current.messageId === segment.messageId ? current : pushTurnGroup(groups, "user", segment.messageId, segment.seq);
-    } else {
-      // 会话开头无 user 前缀时，assistant 段自成首个 assistant 轮。
-      target = current !== null && current.kind === "assistant" ? current : pushTurnGroup(groups, "assistant", undefined, segment.seq);
-    }
-    current = target;
-    target.items.push(item);
-    // 卡片按消息挂载：同一条消息的多个段只贡献一次卡片流（段侧 tool_result 合并段不重复产卡）。
-    const messageId = segment.messageId;
-    if (messageId != null && !target.consumedMessageIds.has(messageId)) {
-      target.consumedMessageIds.add(messageId);
-      const message = messageById.get(messageId);
-      if (message !== undefined) {
-        target.cards.push(...(isUserInput ? buildUserTurnCards(message) : buildMessageCards(message, toolResults, includeThinking)));
-        if (isUserInput) {
-          target.attachmentCount += message.attachments?.length ?? 0;
-        }
-      }
-    }
-  }
-
-  const turns = groups.map((group) => {
-    // 分派键用「有无 seq」（消息轮必有 seq）而不是 kind：合成段轮的 kind
-    // 已是段的真实消息 role（可能是 user/assistant），按 kind 分派会把合成轮
-    // 错带进真消息轮的摘要口径。
-    // message 轮用 `turn-${seq}`（跨段稳定、与段 id 解耦）；合成段轮无 seq，沿用段 id。
-    const id = group.seq != null ? `turn-${group.seq}` : group.items[0]!.id;
-    const base = {
-      id,
-      kind: group.kind,
-      items: group.items,
-      body: group.items.map((item) => `[${item.title}]\n${item.body}`).join("\n\n"),
-      cards: group.cards,
-    };
-    if (group.seq == null) {
-      // 合成段轮（原 template 分支口径逐字保留）：summary / summaryText = 段标题、metaText = 字数。
-      const charCount = cardCharsOf(group.cards);
-      return {
-        ...base,
-        summary: group.items[0]!.title,
-        summaryText: group.items[0]!.title,
-        metaText: [{ key: "label.prompt_preview.chars", params: { count: charCount } }],
-      };
-    }
-    if (group.kind === "assistant") {
-      // 旧 summary 专用口径（CLI parity 冻结面）：首条 assistant 段首行 + 工具调用计数 + 总字符数。
-      const firstText = group.items.find((item) => item.role === "assistant");
-      const textPart = firstText == null ? "" : summarizeFirstLine(firstText.body);
-      const toolCallCount = group.items.filter((item) => item.role === "tool_call").length;
-      const itemsCharCount = group.items.reduce((sum, item) => sum + item.body.length, 0);
-      const counts = `工具调用 ${toolCallCount} 次 · ${itemsCharCount} 字`;
-      // 纯 thinking / 纯工具轮没有文本位，用段数占位，卡片标题不空白。
-      const summary = textPart === "" ? `${group.items.length} 段 · ${counts}` : `${textPart} · ${counts}`;
-      // assistant 轮真摘要：首条 assistant 文本卡首行；纯工具/纯思考轮用卡片数占位。
-      const firstTextCard = group.cards.find((card): card is PromptTextCardData => card.type === "text" && card.role === "assistant");
-      const cardTextPart = firstTextCard == null ? "" : summarizeFirstLine(firstTextCard.body);
-      // 计数行：字数 + 工具调用次数 + 失败/丢失计数（分别计算，不切旧 summary 拼串）。
-      const toolGroups = group.cards.filter((card): card is PromptToolGroupCardData => card.type === "toolGroup");
-      const metaText: MessageLike[] = [
-        `#${group.seq}`,
-        { key: "label.prompt_preview.tool_calls", params: { count: toolGroups.length } },
-        { key: "label.prompt_preview.chars", params: { count: cardCharsOf(group.cards) } },
-      ];
-      const failed = toolGroups.filter((card) => card.status === "error").length;
-      const lost = toolGroups.filter((card) => card.status === "lost").length;
-      if (failed > 0) {
-        metaText.push({ key: "label.prompt_preview.failed", params: { count: failed } });
-      }
-      if (lost > 0) {
-        metaText.push({ key: "label.prompt_preview.lost", params: { count: lost } });
-      }
-      return {
-        ...base,
-        summary,
-        summaryText: cardTextPart === "" ? { key: "label.prompt_preview.segments", params: { count: group.cards.length } } : cardTextPart,
-        metaText,
-      };
-    }
-    const firstCard = group.cards[0];
-    const charCount = cardCharsOf(group.cards);
-    // user 轮真摘要：<user-input> 内层首行（无标签时取正文首行）；空串兜底 `（无文本）`。
-    let userSummary: MessageLike = EMPTY_SUMMARY_TEXT;
-    if (firstCard != null && firstCard.type === "text") {
-      // 取 `<user-input>…</user-input>` 内层原文；无该标签（未 wrap 的裸输入）时 inner = null。
-      // wrap 形态首尾各带一个换行，故拿到内层后先 trim 再取首行。
-      const start = firstCard.body.indexOf(USER_INPUT_OPEN);
-      const end = start < 0 ? -1 : firstCard.body.lastIndexOf(USER_INPUT_CLOSE);
-      const inner = start < 0 || end < 0 ? null : firstCard.body.slice(start + USER_INPUT_OPEN.length, end);
-      const source = (inner === null ? firstCard.body : inner).trim();
-      const firstLine = source === "" ? "" : summarizeFirstLine(source);
-      if (firstLine !== "") {
-        userSummary = firstLine;
-      }
-    }
-    // user 轮计数行：`#N · M 字`（有附件追加 ` · 附件 K`）。
-    const metaText: MessageLike[] = [`#${group.seq}`, { key: "label.prompt_preview.chars", params: { count: charCount } }];
-    if (group.attachmentCount > 0) {
-      metaText.push({ key: "label.prompt_preview.attachments", params: { count: group.attachmentCount } });
-    }
-    return {
-      ...base,
-      summary: group.items[0]!.title,
-      summaryText: userSummary,
-      metaText,
-    };
-  });
-  return Result.ok(turns);
-}
-
-/**
  * Prompt 组装 / LLM 输入 / 预览的统一入口（原 PromptBuilder 对象字面量补成类，
- * 登记内部行 promptBuilder）：成员名去掉函数名冗余前缀：`computeLlmExportZonesFromLayout` → `zones`、
- * `buildPromptAssemblyFromLayout` → `assemble`、`buildPromptLlmInputFromLayout` → `llmInput`、
- * `buildPromptPreviewSegmentsFromLayout` → `previewSegments`、
- * `formatPromptLlmInputForCliFromLayout` → `cliText`、`buildPromptPreviewTurnsFromLayout` → `previewTurns`。
- *
- * 方法即模块级本体函数的绑定面（逻辑本体逐字在下方函数，零行为变化）；无依赖、
+ * 登记内部行 promptBuilder）：逻辑本体逐字内联进各成员（zones / assemble / llmInput /
+ * previewSegments / cliText / previewTurns），零行为变化；无依赖、
  * 无内存状态，与原单例语义一致。
  */
 export class PromptBuilder {
-  /** 计算 `llmInput` 输出 messages 的三区边界（纯计算）。 */
+  /**
+   * 计算 `llmInput` 输出 messages 的三区边界（纯计算）。
+   *
+   * @remarks 传入 `workplaceDisplay` 时与注入逻辑一致：空串不算 workplace 双段；
+   * `skillsIndex` 非空时计入 persist 前缀（技能索引合成消息 1 条）。
+   */
   zones(layout: AgentPromptLayout, options?: LlmExportZonesOptions): LlmExportZones {
-    return computeLlmExportZonesFromLayout(layout, options);
+    const agentStepIndex = resolveAgentStepIndex(options);
+    const injectWorkplace = AgentPromptLayout.hasWorkplace(layout) && (options?.workplaceDisplay === undefined || options.workplaceDisplay.trim() !== "");
+    const textBlockCount = layout.persist.length;
+    const persistCount = (options?.skillsIndex?.length ? 1 : 0) + (injectWorkplace ? 2 : 0) + (layout.persistEnabled === true ? textBlockCount : 0);
+    // dynamic 区一律 once 语义：仅 step 0 注入（缺省 0 ⇒ preview/token 链恒含）。
+    const dynamicCount = layout.dynamicEnabled === true && agentStepIndex === 0 ? layout.dynamic.length : 0;
+    return { persistCount, dynamicCount };
   }
 
   /** 三区 layout 单次遍历（预览 / CLI 文本 / 轮聚合的共用内核）。 */
@@ -747,23 +478,259 @@ export class PromptBuilder {
     return buildPromptAssemblyFromLayout(layout, ctx, options);
   }
 
-  /** 构建 LLM 输入（wire 形态；dynamic 宏展开失败沿 `Result.err` 回传）。 */
-  llmInput(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<PromptLlmInput, AppError>> {
-    return buildPromptLlmInputFromLayout(layout, ctx, options);
+  /**
+   * 构建 LLM 输入：system 字段 + persist 合成消息 + chat + dynamic（wire 形态；dynamic 宏展开失败沿 `Result.err` 回传，调用方按 `!ok` 分支收口）。
+   *
+   * @remarks 本方法**不能**由 assembly 段转出（刻意保留独立实现）：`PromptLlmInput.messages`
+   * 是 `ChatMessageData`，而 assembly 段是面向预览的文本投影——段里没有 `sessionId` /
+   * `content`（blocks 结构）/ `provider` / `providerId` / `modelName` / `raw` /
+   * `createdAtMs` / `hidden` / `attachments` / `usage`；`MessageBodyText.formatForCliPreview`
+   * 还会 trim 文本、默认丢弃 thinking、把 tool_result 段 unshift 到消息段首，并且
+   * 只含 thinking 的可见消息产出 0 段。按段反推消息必然失真。两处 gating 的语义
+   * 由 lifecycle 测试（zones/assembly/llmInput 三组）共同钉住。
+   */
+  async llmInput(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<PromptLlmInput, AppError>> {
+    const agentStepIndex = resolveAgentStepIndex(options);
+    const messages: ChatMessageData[] = [];
+
+    if (layout.skillsEnabled !== false && ctx.skillsIndex != null && ctx.skillsIndex.length > 0) {
+      messages.push(syntheticPromptMessage("prompt:skills", "user", formatSkillsIndexBody(ctx.skillsIndex, layout.skillsPrefix), ctx));
+    }
+
+    // `workplace` 开且展示非空时追加 user 文件树 + assistant 配置确认语（assemble 已包 `<workplace>`，此处勿再包）。
+    if (AgentPromptLayout.hasWorkplace(layout) && ctx.workplaceDisplay.trim() !== "") {
+      messages.push(syntheticPromptMessage("prompt:workplace", "user", ctx.workplaceDisplay, ctx));
+      messages.push(syntheticPromptMessage("prompt:workplace:done", "assistant", layout.workplace!, ctx));
+    }
+
+    if (layout.persistEnabled === true) {
+      for (const block of layout.persist) {
+        messages.push(syntheticPromptMessage(`prompt:${block.name}`, block.role, block.content, ctx));
+      }
+    }
+
+    messages.push(...ctx.messages.filter((m) => !m.hidden));
+
+    if (layout.dynamicEnabled === true && agentStepIndex === 0) {
+      for (const block of layout.dynamic) {
+        const expanded = await CoreInternal.get("dynamicMacrosExpansion").expand(block.content, { now: ctx.now, workplace: ctx.workplace, filetree: ctx.filetree });
+        if (!expanded.ok) {
+          return Result.err(expanded.error);
+        }
+        messages.push(syntheticPromptMessage(`prompt:${block.name}`, block.role, expanded.value, ctx));
+      }
+    }
+
+    const system = layout.system != null && layout.system.trim() !== "" ? layout.system : undefined;
+
+    return Result.ok({ system, messages });
   }
 
   /** 构建有序预览分段（每段一张卡片）。 */
-  previewSegments(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<PromptPreviewSegment[], AppError>> {
-    return buildPromptPreviewSegmentsFromLayout(layout, ctx, options);
+  async previewSegments(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<PromptPreviewSegment[], AppError>> {
+    const assembled = await buildPromptAssemblyFromLayout(layout, ctx, options);
+    if (!assembled.ok) {
+      return Result.err(assembled.error);
+    }
+    return Result.ok(assembled.value.map((segment) => ({ id: segment.id, role: segment.role, title: segment.title, body: segment.body })));
   }
 
-  /** CLI 预览与 token 计数用的 role 前缀纯文本。 */
-  cliText(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<string, AppError>> {
-    return formatPromptLlmInputForCliFromLayout(layout, ctx, options);
+  /**
+   * CLI 预览与 token 计数用的 role 前缀纯文本。
+   *
+   * 跨包契约：public/tokenizer 入口以 `serializePromptLlmInput` 转发本方法，
+   * 三端 token 面（含 tokenizer-driver-node/rn）消费。
+   */
+  async cliText(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<string, AppError>> {
+    const assembled = await buildPromptAssemblyFromLayout(layout, ctx, options);
+    if (!assembled.ok) {
+      return Result.err(assembled.error);
+    }
+    const lines = assembled.value.map((segment) => {
+      const bodyLines = segment.body.replace(/\r\n/g, "\n").split("\n");
+      return bodyLines.length === 1 ? `${segment.role}: ${bodyLines[0]}` : `${segment.role}: ${bodyLines[0]}\n${bodyLines.slice(1).join("\n")}`;
+    });
+    return Result.ok(lines.join("\n"));
   }
 
-  /** 按「模板段各自独立 / 真用户输入开新轮 / 其余归当前 assistant 轮」聚合预览轮。 */
-  previewTurns(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<PromptPreviewTurn[], AppError>> {
-    return buildPromptPreviewTurnsFromLayout(layout, ctx, options);
+  /**
+   * 按「模板段各自独立 / 真用户输入开新轮 / 其余归当前 assistant 轮」聚合预览轮。
+   *
+   * @remarks 切轮判定回到 **ChatMessageData 层**：user 且不含 tool_result 才是真用户输入
+   * （`ChatMessage.isUserInput()`）；含 tool_result 的 user 消息是工具结果回传，归 assistant 轮。
+   * workplace / skills 合成段虽然 role 是 user，但 `source !== "message"`，天然不参与切轮。
+   * hidden 消息已在 assembly 链上过滤，这里不再处理。
+   */
+  async previewTurns(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<PromptPreviewTurn[], AppError>> {
+    const assembled = await buildPromptAssemblyFromLayout(layout, ctx, options);
+    if (!assembled.ok) return Result.err(assembled.error);
+    const segments = assembled.value;
+    const userInputMessageIds = new Set(ctx.messages.filter((message) => ChatMessage.from(message).isUserInput()).map((message) => message.id));
+    // cards 旁路的两个预扫：消息 id → 消息本体（段侧 messageId 回查），以及全量 toolUseId→result 配对表。
+    // hidden 消息整条跳过（与段产出侧 `continue` 同一口径）：hidden 不进提示词，
+    // 它的 tool_result 不该把 use 的组卡从「lost」救成「ok」，否则会出现「段里没有、卡里有」。
+    const messageById = new Map<string, ChatMessageData>();
+    const toolResults = new Map<string, ChatToolResultBlock>();
+    for (const message of ctx.messages) {
+      messageById.set(message.id, message);
+      if (message.hidden) {
+        continue;
+      }
+      for (const block of message.content.blocks) {
+        if (block.type === "tool_result") {
+          toolResults.set(block.toolUseId, block);
+        }
+      }
+    }
+    const includeThinking = options?.includeThinkingBlocks === true;
+
+    const groups: TurnGroup[] = [];
+    let current: TurnGroup | null = null;
+
+    for (const segment of segments) {
+      const item: PromptPreviewSegment = { id: segment.id, role: segment.role, title: segment.title, body: segment.body };
+      if (segment.source !== "message") {
+        // 合成段轮：不在 ctx.messages 里，由该轮唯一段的 items 直转卡；
+        // kind 取该段的真实消息 role（见接口注释——不设 template 特殊分类，非三值兜底归 system）。
+        const group = pushTurnGroup(groups, segment.role === "user" || segment.role === "assistant" ? segment.role : "system");
+        group.items.push(item);
+        // workplace 段拆文件级组卡（数据源 = ctx.workplaceFiles，kkv 规则快照
+        // 源头直通）；无结构化数据（旧调用方/空快照）退普通 text 卡。
+        const workplaceFiles = segment.id === "prompt-workplace" ? ctx.workplaceFiles ?? [] : [];
+        if (workplaceFiles.length > 0) {
+          group.cards.push({
+            type: "workplace",
+            id: item.id,
+            // cards 是显示层口径 → map 出**新对象**并剥行号。
+            // 严禁原地 mutate：`ctx.workplaceFiles` 的 file 对象是 desktop DTO 整数组
+            // 直传的源头（`handlers/prompt.ts`），改它会连 wire 侧一起污染。
+            files: workplaceFiles.map((file) => ({
+              ...file,
+              body: Text.stripLinePrefix(file.body, WORKPLACE_LINE_PREFIX),
+            })),
+          });
+        } else {
+          group.cards.push({
+            type: "text",
+            id: item.id,
+            role: item.title,
+            body: item.body,
+          });
+        }
+        // 合成段自成一轮，不并入前后 chat 轮：复位 current，断掉「合成段只出现在 chat 前后」的隐式假设。
+        current = null;
+        continue;
+      }
+      const isUserInput = segment.messageId != null && userInputMessageIds.has(segment.messageId);
+      let target: TurnGroup;
+      if (isUserInput) {
+        // 同一条消息的多个段合成一轮；换一条真用户输入即开新轮。
+        target = current !== null && current.kind === "user" && current.messageId === segment.messageId ? current : pushTurnGroup(groups, "user", segment.messageId, segment.seq);
+      } else {
+        // 会话开头无 user 前缀时，assistant 段自成首个 assistant 轮。
+        target = current !== null && current.kind === "assistant" ? current : pushTurnGroup(groups, "assistant", undefined, segment.seq);
+      }
+      current = target;
+      target.items.push(item);
+      // 卡片按消息挂载：同一条消息的多个段只贡献一次卡片流（段侧 tool_result 合并段不重复产卡）。
+      const messageId = segment.messageId;
+      if (messageId != null && !target.consumedMessageIds.has(messageId)) {
+        target.consumedMessageIds.add(messageId);
+        const message = messageById.get(messageId);
+        if (message !== undefined) {
+          target.cards.push(...(isUserInput ? buildUserTurnCards(message) : buildMessageCards(message, toolResults, includeThinking)));
+          if (isUserInput) {
+            target.attachmentCount += message.attachments?.length ?? 0;
+          }
+        }
+      }
+    }
+
+    const turns = groups.map((group) => {
+      // 分派键用「有无 seq」（消息轮必有 seq）而不是 kind：合成段轮的 kind
+      // 已是段的真实消息 role（可能是 user/assistant），按 kind 分派会把合成轮
+      // 错带进真消息轮的摘要口径。
+      // message 轮用 `turn-${seq}`（跨段稳定、与段 id 解耦）；合成段轮无 seq，沿用段 id。
+      const id = group.seq != null ? `turn-${group.seq}` : group.items[0]!.id;
+      const base = {
+        id,
+        kind: group.kind,
+        items: group.items,
+        body: group.items.map((item) => `[${item.title}]\n${item.body}`).join("\n\n"),
+        cards: group.cards,
+      };
+      if (group.seq == null) {
+        // 合成段轮（原 template 分支口径逐字保留）：summary / summaryText = 段标题、metaText = 字数。
+        const charCount = cardCharsOf(group.cards);
+        return {
+          ...base,
+          summary: group.items[0]!.title,
+          summaryText: group.items[0]!.title,
+          metaText: [{ key: "label.prompt_preview.chars", params: { count: charCount } }],
+        };
+      }
+      if (group.kind === "assistant") {
+        // 旧 summary 专用口径（CLI parity 冻结面）：首条 assistant 段首行 + 工具调用计数 + 总字符数。
+        const firstText = group.items.find((item) => item.role === "assistant");
+        const textPart = firstText == null ? "" : summarizeFirstLine(firstText.body);
+        const toolCallCount = group.items.filter((item) => item.role === "tool_call").length;
+        const itemsCharCount = group.items.reduce((sum, item) => sum + item.body.length, 0);
+        const counts = `工具调用 ${toolCallCount} 次 · ${itemsCharCount} 字`;
+        // 纯 thinking / 纯工具轮没有文本位，用段数占位，卡片标题不空白。
+        const summary = textPart === "" ? `${group.items.length} 段 · ${counts}` : `${textPart} · ${counts}`;
+        // assistant 轮真摘要：首条 assistant 文本卡首行；纯工具/纯思考轮用卡片数占位。
+        const firstTextCard = group.cards.find((card): card is PromptTextCardData => card.type === "text" && card.role === "assistant");
+        const cardTextPart = firstTextCard == null ? "" : summarizeFirstLine(firstTextCard.body);
+        // 计数行：字数 + 工具调用次数 + 失败/丢失计数（分别计算，不切旧 summary 拼串）。
+        const toolGroups = group.cards.filter((card): card is PromptToolGroupCardData => card.type === "toolGroup");
+        const metaText: MessageLike[] = [
+          `#${group.seq}`,
+          { key: "label.prompt_preview.tool_calls", params: { count: toolGroups.length } },
+          { key: "label.prompt_preview.chars", params: { count: cardCharsOf(group.cards) } },
+        ];
+        const failed = toolGroups.filter((card) => card.status === "error").length;
+        const lost = toolGroups.filter((card) => card.status === "lost").length;
+        if (failed > 0) {
+          metaText.push({ key: "label.prompt_preview.failed", params: { count: failed } });
+        }
+        if (lost > 0) {
+          metaText.push({ key: "label.prompt_preview.lost", params: { count: lost } });
+        }
+        return {
+          ...base,
+          summary,
+          summaryText: cardTextPart === "" ? { key: "label.prompt_preview.segments", params: { count: group.cards.length } } : cardTextPart,
+          metaText,
+        };
+      }
+      const firstCard = group.cards[0];
+      const charCount = cardCharsOf(group.cards);
+      // user 轮真摘要：<user-input> 内层首行（无标签时取正文首行）；空串兜底 `（无文本）`。
+      let userSummary: MessageLike = EMPTY_SUMMARY_TEXT;
+      if (firstCard != null && firstCard.type === "text") {
+        // 取 `<user-input>…</user-input>` 内层原文；无该标签（未 wrap 的裸输入）时 inner = null。
+        // wrap 形态首尾各带一个换行，故拿到内层后先 trim 再取首行。
+        const start = firstCard.body.indexOf(USER_INPUT_OPEN);
+        const end = start < 0 ? -1 : firstCard.body.lastIndexOf(USER_INPUT_CLOSE);
+        const inner = start < 0 || end < 0 ? null : firstCard.body.slice(start + USER_INPUT_OPEN.length, end);
+        const source = (inner === null ? firstCard.body : inner).trim();
+        const firstLine = source === "" ? "" : summarizeFirstLine(source);
+        if (firstLine !== "") {
+          userSummary = firstLine;
+        }
+      }
+      // user 轮计数行：`#N · M 字`（有附件追加 ` · 附件 K`）。
+      const metaText: MessageLike[] = [`#${group.seq}`, { key: "label.prompt_preview.chars", params: { count: charCount } }];
+      if (group.attachmentCount > 0) {
+        metaText.push({ key: "label.prompt_preview.attachments", params: { count: group.attachmentCount } });
+      }
+      return {
+        ...base,
+        summary: group.items[0]!.title,
+        summaryText: userSummary,
+        metaText,
+      };
+    });
+    return Result.ok(turns);
   }
 }

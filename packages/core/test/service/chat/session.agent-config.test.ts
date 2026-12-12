@@ -9,6 +9,10 @@ import {  SerializationDecode  } from "../../../src/api/common/serialization/dec
 import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
 import { AppErrorOps } from "@novel-master/core/common";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
+import {  freshCore, registerInternalRow  } from "../../helpers/fresh-core.js";
+import {  GENERAL_AGENT_ID  } from "../../../src/api/model/agent/general-agent.js";
+import type { PersistentStateService } from "../../../src/api/service/persistent-state/port/persistent-state.port.js";
+import type { AgentRegistryService } from "../../../src/api/service/agent/port/agent-registry.port.js";
 
 novelMasterTestFixture();
 
@@ -57,6 +61,9 @@ describe("SessionService agent config（v2，T-S3）", () => {
         const ctx = getNovelMasterTestContext();
         await ctx.agentRegistry.upsert("alpha", def("alpha"));
         await ctx.agentRegistry.upsert("beta", def("beta"));
+        // 生产由启动段补种 general.yaml（general 缺失时首轮即被补回），测试库不走
+        // 启动段——这里种上 general 复现补种后的前置（回落目标 = general 的前提）。
+        await ctx.agentRegistry.upsert(GENERAL_AGENT_ID, def(GENERAL_AGENT_ID));
         await ctx.state.resetCurrentAgentId();
         await ctx.state.resetCurrentModelId();
 
@@ -78,43 +85,30 @@ describe("SessionService agent config（v2，T-S3）", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
 
         // 直接验证空 registry + 空 state 的 service 行为：
-        // 构造一个临时 session service 实例（用空 registry），看 create 是否抛。
-        const { DefaultSessionService } = await import(
-            "../../../src/api/service/chat/impl/session.service.js"
-        );
-        const { SqliteProjectRepository } = await import(
-            "../../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js"
-        );
-        const { SqliteSessionRepository } = await import(
-            "../../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js"
-        );
-        const { SqliteMessageRepository } = await import(
-            "../../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js"
-        );
-        const { SqliteVfsEntryRepository } = await import(
-            "../../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js"
-        );
-        // port 已改返回 Result<string | undefined, AppError>，stub 同形
+        // di 测试改道（对象装配方案「测试」节）：DefaultSessionService 是逐方法转调
+        // sessionManager 行的门面，构造注入面退役——空 state / 空 registry 假件改经
+        // 登记行换装（register 只盖同名），取行后调 create。
         const emptyState = {
             getCurrentAgentId: async () => Result.ok(undefined as string | undefined),
             getCurrentModelId: async () => Result.ok(undefined as string | undefined),
         };
-        const emptyRegistry = { listAgentIds: async () => [] as const };
-        const svc = new DefaultSessionService({
-            conn: ctx.conn,
-            projects: new SqliteProjectRepository(ctx.conn),
-            sessions: new SqliteSessionRepository(ctx.conn),
-            messages: new SqliteMessageRepository(ctx.conn),
-            vfs: new SqliteVfsEntryRepository(ctx.conn),
-            state: emptyState,
-            agentRegistry: emptyRegistry,
-        });
-
-        await rejectsErr(
-            () => svc.create(project.id, "should-fail"),
-            (error: unknown) =>
-                AppErrorOps.is(error, "CHAT_INVALID_ARGUMENT"),
-        );
+        const emptyRegistry = { listAgentIds: async () => [] as readonly string[] };
+        // 装一代后在同一代登记假件再取行（freshCore 会清条目，先装代后 register）。
+        const core = freshCore(ctx.conn);
+        registerInternalRow("state", emptyState as unknown as PersistentStateService);
+        registerInternalRow("agentRegistry", emptyRegistry as unknown as AgentRegistryService);
+        try {
+            const svc = core.get("sessions");
+            await rejectsErr(
+                () => svc.create(project.id, "should-fail"),
+                (error: unknown) =>
+                    AppErrorOps.is(error, "CHAT_INVALID_ARGUMENT"),
+            );
+        } finally {
+            // 还原夹具形态的一代：清掉本用例换装的 state / agentRegistry 假件条目，
+            // 后续不换代的用例（ctx.* 直用）不被本用例的假件泄漏污染。
+            freshCore(ctx.conn);
+        }
     });
 
     it("update partial overlay：仅切 agent 保留当前 modelId", async () => {

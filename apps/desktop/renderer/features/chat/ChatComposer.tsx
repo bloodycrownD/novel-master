@@ -127,7 +127,7 @@ export function ChatComposer({
 
     // annotate store 变更时重合并状态条（删光 path → chip 消失等）
     useEffect(() => {
-        return annotateDraftService.subscribe((changedSessionId) => {
+        return annotateDraftService.subscribe((changedSessionId: string) => {
             if (changedSessionId !== sessionId) {
                 return;
             }

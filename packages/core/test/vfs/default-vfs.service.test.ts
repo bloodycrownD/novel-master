@@ -67,7 +67,7 @@ async function openVfs(): Promise<{ conn: TdbcConnection; vfs: DefaultVfsService
         await conn.execute(sql);
     }
     const repo = new SqliteVfsEntryRepository(conn, memoryContentStore());
-    return { conn, vfs: new DefaultVfsService(repo), manager: new VfsManager(repo) };
+    return { conn, vfs: new DefaultVfsService(new VfsManager(repo)), manager: new VfsManager(repo) };
 }
 
 describe("DefaultVfsService (integration)", () => {

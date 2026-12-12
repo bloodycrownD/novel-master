@@ -14,9 +14,9 @@ import type {UiPrefStore} from '../../ui-pref/port/ui-pref.port';
 export type {AppearancePref};
 
 export class AppearancePrefRepository implements AppearancePrefPort {
-    /** UI 偏好仓储（登记行 uiPref）：调用时才查登记表，不攥本代实例。 */
+    /** UI 偏好仓储（登记行 uiPrefRepo）：调用时才查登记表，不攥本代实例。 */
     private get uiPref(): UiPrefStore {
-        return Services.get('uiPref');
+        return Services.get('uiPrefRepo');
     }
 
     private async readRaw(key: string): Promise<string | undefined> {

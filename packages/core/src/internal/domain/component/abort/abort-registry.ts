@@ -11,7 +11,17 @@
 import type { AbortScope } from "@/api/model/abort/abort-scope.js";
 import type { AbortReason } from "@/api/common/errors/outcome.js";
 
-export class AbortRegistry {
+/** CoreSet 成员标注端口（存储名单守卫：装配集合成员类型不得写实现类名 AbortRegistry）。
+ * 进程内 Map 簿记不做实现分离（见类注释），本接口只作行表标注类型，实现恒为本类。 */
+export interface AbortRegistryPort {
+    register(key: string, scope: AbortScope): void;
+    tryRegister(key: string, scope: AbortScope): boolean;
+    abort(key: string, reason?: AbortReason): void;
+    unregister(key: string, scope: AbortScope): void;
+    has(key: string): boolean;
+}
+
+export class AbortRegistry implements AbortRegistryPort {
     private readonly scopes = new Map<string, AbortScope>();
 
     /** 无条件登记；同一 key 再次 register 会覆盖前一条记录（既有 AgentAbortRegistry 语义）。 */

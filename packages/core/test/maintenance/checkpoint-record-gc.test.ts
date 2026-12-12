@@ -14,17 +14,19 @@ import { after, before, describe, it, mock } from "node:test";
 import { Maintenance } from "../../src/internal/domain/manager/maintenance/index.js";
 import { CheckpointRecordGcTask } from "../../src/internal/domain/manager/maintenance/checkpoint-record-gc.manager.js";
 import { PurgeDeletedTask } from "../../src/internal/domain/manager/maintenance/purge-deleted.manager.js";
-import { createVersionCleanupTask } from "../../src/internal/domain/manager/maintenance/version-cleanup.manager.js";
+import { VersionCleanupTask } from "../../src/internal/domain/manager/maintenance/version-cleanup.manager.js";
 import { SessionFiles } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
-import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention } from "@/api/model/persistent-preferences/preference-keys.js";
+import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT } from "@/api/model/persistent-preferences/preference-keys.js";
 
-/** 与 service/maintenance 装配点同款的保留上限读取口（读偏好 + parse 统一口径）。 */
-const VersionCleanupTask = createVersionCleanupTask(async (conn) => {
-    const rawLimit = await freshCore(conn).get("preferences").getPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
-    return VfsVersionRetention.parse(rawLimit.ok ? rawLimit.value : undefined);
-});
+// di 测试改道（对象装配方案「测试」节）：createVersionCleanupTask 工厂已随对象装配红线
+// 补成类，保留上限 run 时现读（经内部行 repos 读 nm-preferences KKV，与生产同口径，
+// setPreference 写的就是同一模块同一键）；测试装一代把 db.conn 绑进 CoreInternal 后直构任务。
+const versionCleanupTask = (): VersionCleanupTask => {
+    freshCore(db.conn);
+    return new VersionCleanupTask();
+};
 
 let db: CheckpointDb;
 let projectId: string;
@@ -62,7 +64,7 @@ describe("checkpoint-record-gc（T-GC3）", () => {
         const rowCount = async (): Promise<number> => Number((await db.conn.query<{ n: number }>("SELECT COUNT(*) AS n FROM checkpoint_record"))[0]?.n ?? 0);
         const before = await rowCount();
         assert.ok(before >= 2, "夹具应产生两条不同树状态的记录（树 A 为孤儿）");
-        await CheckpointRecordGcTask.run({ conn: db.conn, batchBudget: 100 });
+        await new CheckpointRecordGcTask().run();
         assert.equal(await rowCount(), before - 1);
         // 存活锚点引用的记录原样保留。
         assert.ok((await db.checkpointRepo.listAliveRecordHashes()).size >= 1);
@@ -74,9 +76,9 @@ describe("checkpoint-record-gc（T-GC3）", () => {
         await db.messageCheckpoint.capture(sessionId, projectId, message.id);
         const revisionsBefore = (await db.revisionRepo.listByPath(wp("indep.md"))).length;
         const hashesBefore = (await db.checkpointRepo.listAliveRecordHashes()).size;
-        await CheckpointRecordGcTask.run({ conn: db.conn, batchBudget: 100 });
+        await new CheckpointRecordGcTask().run();
         assert.equal((await db.revisionRepo.listByPath(wp("indep.md"))).length, revisionsBefore, "record-gc 不得动版本行");
-        await VersionCleanupTask.run({ conn: db.conn, batchBudget: 100 });
+        await versionCleanupTask().run({ conn: db.conn, batchBudget: 100 });
         assert.equal((await db.checkpointRepo.listAliveRecordHashes()).size, hashesBefore, "version-cleanup 不得动 record 行");
     });
 
@@ -89,7 +91,7 @@ describe("checkpoint-record-gc（T-GC3）", () => {
         try {
             // 模拟单条消息删除链的锚点删除 + 提交后安排的清理（同款组合）。
             await db.checkpointRepo.deleteCheckpointsForMessages(sessionId, [message.id]);
-            await VersionCleanupTask.run({ conn: db.conn, batchBudget: 100 });
+            await versionCleanupTask().run({ conn: db.conn, batchBudget: 100 });
             const remaining = await db.revisionRepo.listByPath(wp("released.md"));
             // 被删锚点释放的版本按无引用口径收：head + 上限 3。
             assert.equal(remaining.length, 4);
@@ -100,11 +102,12 @@ describe("checkpoint-record-gc（T-GC3）", () => {
 
     it("purge-deleted 队列清空后同批安排 version-cleanup 与 checkpoint-record-gc（G-2）", async () => {
         const scheduled: string[] = [];
-        const scheduleMock = mock.method(Maintenance, "schedule", (_conn: unknown, ...ids: readonly string[]) => {
+        // di 测试改道：Maintenance.schedule 已去掉 conn 形参（连接改经 CoreInternal 在调用时刻取），mock 签名同步。
+        const scheduleMock = mock.method(Maintenance, "schedule", (...ids: readonly string[]) => {
             scheduled.push(...ids);
         });
         try {
-            const result = await PurgeDeletedTask.run({ conn: db.conn, batchBudget: 100 });
+            const result = await new PurgeDeletedTask().run({ conn: db.conn, batchBudget: 100 });
             assert.deepEqual(result, { done: true });
             assert.ok(scheduled.includes("version-cleanup"), `安排点缺 version-cleanup: ${scheduled.join(",")}`);
             assert.ok(scheduled.includes("checkpoint-record-gc"), `安排点缺 checkpoint-record-gc: ${scheduled.join(",")}`);

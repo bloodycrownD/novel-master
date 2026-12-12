@@ -23,6 +23,9 @@ import { TokenChunkCache, tokenChunkCache } from "@/internal/domain/repo/tokeniz
 import type { TokenChunkCachePort } from "@/internal/domain/repo/tokenizer/port/token-chunk-cache.port.js";
 import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
 import type { PromptTokenCountResult } from "@/internal/domain/repo/tokenizer/port/count-prompt-llm-input.port.js";
+// 计数契约类型经管理器转出（服务层不碰存储守卫：api/service 不直取 repo 面类型，
+// 管理器是编排归属，服务经这里取同一类型，单一语义源不变）。
+export type { PromptTokenCountResult };
 
 import type { CountPromptLlmInputParams } from "@/api/model/tokenizer/count-prompt-llm-input-params.js";
 

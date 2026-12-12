@@ -24,6 +24,7 @@ import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
+import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { ReviveDeletedEntryOps } from "./revive-deleted-entry.manager.js";
 import type { RestorePathDeps, RestorePathError, RestorePathOutcome, RestorePathParams } from "./restore-path-model.manager.js";
 
@@ -31,7 +32,7 @@ function revisionMissing(logicalPath: string, version: number): AppError {
     return new AppError("SESSION_FS_RESTORE_REVISION_MISSING", { descriptor: { key: "error.session_fs.restore_revision_missing", params: { logical_path: logicalPath, revision_version: version } }, logicalPath, revisionVersion: version });
 }
 
-async function deleteIfLive(vfs: RestorePathDeps["vfs"], tx: RestorePathParams["tx"], logicalPath: string): Promise<Result<"deleted", RestorePathError>> {
+async function deleteIfLive(vfs: RestorePathDeps["vfs"], tx: TxRepositories, logicalPath: string): Promise<Result<"deleted", RestorePathError>> {
     const removed = await vfs.deleteInTransaction(tx, logicalPath);
     if (!removed.ok && !AppErrorOps.is(removed.error, "VFS_NOT_FOUND")) {
         return Result.err(removed.error);
@@ -53,8 +54,8 @@ export class RestorePathOps {
    * Restores one logical path to the content/status of a stored revision.
    *
    * 事务写法定稿：唯一生产调用方在 rollback-flow 的 repos.execute 回调内，
-   * `params.tx` 是回调取件口；VFS 变更走 InTransaction 形态（事务外形态会在
-   * 回调内再开事务，驱动抛 NESTED_TRANSACTION）。
+   * `tx: TxRepositories` 直接收回调取件口（标注与事务取件口参数成对）；VFS 变更走
+   * InTransaction 形态（事务外形态会在回调内再开事务，驱动抛 NESTED_TRANSACTION）。
    *
    * @remarks
    * - live head version 已等于目标 version → 直接跳过
@@ -63,9 +64,9 @@ export class RestorePathOps {
    * - entry 行已被物理删除时按路径原位复活（ReviveDeletedEntryOps.revive）
    */
     @Transactional
-    async restoreToRevision(params: RestorePathParams): Promise<Result<RestorePathOutcome, RestorePathError>> {
+    async restoreToRevision(tx: TxRepositories, params: RestorePathParams): Promise<Result<RestorePathOutcome, RestorePathError>> {
         const { vfs, revisionRepo, entryRepo, contentStore } = this.deps;
-        const { tx, logicalPath, version, liveHeadByPath, prefetch } = params;
+        const { logicalPath, version, liveHeadByPath, prefetch } = params;
 
         // live head 已与 checkpoint 目标 version 对齐时，正文无需再 restore。
         if (liveHeadByPath?.get(logicalPath) === version) {
@@ -114,7 +115,7 @@ export class RestorePathOps {
             const entry = await entryRepo.findByPath(logicalPath);
             if (!entry.ok) return Result.err(entry.error);
             if (entry.value == null) {
-                return new ReviveDeletedEntryOps({ vfs, entryRepo, revisionRepo, contentStore }).revive({ tx, logicalPath, version });
+                return new ReviveDeletedEntryOps({ vfs, entryRepo, revisionRepo, contentStore }).revive(tx, { logicalPath, version });
             }
         }
 

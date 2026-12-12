@@ -33,6 +33,8 @@ import {TextBlocks} from '@novel-master/core/model/chat';
 import {ATTACH_PROMPT_CHAR_BUDGET, DefaultAgentDefinition, SessionPromptInputManager} from '../test-utils/core-shim';
 import {bindCoreInternal} from '@/api/registry/core-internal.js';
 import {PromptAssembler} from '@/internal/domain/manager/chat/prompt-assembler.manager.js';
+import {PromptBuilder} from '@/internal/domain/manager/prompt/render-prompt.manager.js';
+import {DynamicMacrosExpansion} from '@/internal/domain/manager/prompt/expand-dynamic-macros.manager.js';
 
 // 核心取件假登记（di 方案 bindCoreInternal 持有者形态）：对象装配后 SessionPromptInputManager
 // 的依赖改类内取值属性（CoreInternal.get），测试把字面量假件登记进假表——条目先于一切，
@@ -184,10 +186,21 @@ function makeStubDeps(options?: {
     };
     const promptAssembler = new PromptAssembler();
     const promptPrepare = jest.fn((...args: Parameters<typeof promptAssembler.prepare>) => promptAssembler.prepare(...args));
+    // build 恒读的两个新取件口：promptBuilder 给真实现（bundle.input 由它产出，断言钉真实渲染）；
+    // skills 给 skillAttach hydrate 的读切片——本文件消息无 skillAttach 附件，切片成员不应被调，
+    // 一旦被调直接红（同「读未填槽即抛」的响红口径）。
     coreEntries.set('messages', messages);
     coreEntries.set('vfs', vfs);
     coreEntries.set('sessionKkv', sessionKkv);
     coreEntries.set('promptAssembler', {prepare: promptPrepare});
+    coreEntries.set('promptBuilder', new PromptBuilder());
+    // customAttach 宏展开口（无依赖、无内存状态）：给真实例，extra-info 展开语义照真。
+    coreEntries.set('dynamicMacrosExpansion', new DynamicMacrosExpansion());
+    coreEntries.set('skills', {
+        effectiveSkills: () => { throw new Error('测试假登记：skills.effectiveSkills 不应被调（无 skillAttach 附件）'); },
+        readSkillFile: () => { throw new Error('测试假登记：skills.readSkillFile 不应被调（无 skillAttach 附件）'); },
+        listSkills: () => { throw new Error('测试假登记：skills.listSkills 不应被调（无 skillAttach 附件）'); },
+    });
     return {
         messages,
         vfs,

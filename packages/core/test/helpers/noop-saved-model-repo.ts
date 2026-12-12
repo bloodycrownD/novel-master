@@ -13,12 +13,16 @@ import { DefaultSavedModelSettings } from "../../src/internal/domain/manager/pro
  * `{ ...noopSavedModelRepository(), findById: async () => Result.ok(null) }`。
  */
 export function noopSavedModelRepository(): SavedModelRepository {
+    // DefaultSavedModelSettings 原对象字面量已随对象装配补成类（登记内部行
+    // defaultSavedModelSettings）：无依赖、无内存状态，这里直构实例调 of——与
+    // 行体 `() => new DefaultSavedModelSettings()` 同形，不依赖取件口已绑定。
+    const defaultSavedModelSettings = new DefaultSavedModelSettings();
     const stub = (id: string): SavedModel => ({
         id,
         providerId: "stub-provider",
         vendorModelId: "stub-vendor-model",
         modelName: "stub model",
-        settings: DefaultSavedModelSettings.of("stub-vendor-model"),
+        settings: defaultSavedModelSettings.of("stub-vendor-model"),
         enabled: true,
         createdAtMs: 0,
         updatedAtMs: 0,

@@ -19,6 +19,10 @@ import {Services} from '@/lib/service/registry';
 
 jest.mock('react-native', () => ({
     Linking: {openURL: jest.fn(), getInitialURL: jest.fn(), addEventListener: jest.fn()},
+    // 服务链路经登记表会带上 notifications 行（agent-finished-notification.manager），
+    // 其模块级注册读 Platform.OS 并挂 AppState 监听——mock 需给足，OS 取 ios 跳过 Android 前台服务注册。
+    Platform: {OS: 'ios'},
+    AppState: {addEventListener: jest.fn()},
 }));
 
 jest.mock('@/lib/utils/i18n/settings', () => ({

@@ -7,7 +7,6 @@
  * - 「移到这里」走确认回调槽回宿主执行移动并退出本页；
  * - 头部返回键在子目录时逐级上翻（useVfsBackNavigation），根目录才退出。
  */
-import {WorkplaceOpsService} from '@novel-master/core/service/workplace';
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
@@ -15,7 +14,8 @@ import {AppError, Result} from '@novel-master/core/common';
 import {Path} from '@novel-master/core/common';
 import {coreT} from '@/lib/utils/i18n/core';
 import {treeText} from './helpers/ui-test-utils';
-import {VfsParts} from '@novel-master/core/service/vfs';
+// 对象装配改道（原核心包出口单例 VfsParts / WorkplaceOpsService 随「两端不引核心包
+// 实例」退役）：VfsRepositoryApi / VfsListManager 的零件与规则依赖改走核心常驻行。
 import {VfsRepositoryApi} from '@/lib/service/vfs/impl/vfs-repository.service';
 import {vfsMoveTargetSlot} from '@/lib/hooks/vfs/vfs-move-target-callback';
 
@@ -85,10 +85,16 @@ import {VfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
 // skills 行：屏幕经 Services.get('skills').vfs() 现取单树 VFS（与技能详情页同一出口），
 // 断言仍落 mockFakeVfs 的调用记录（面包屑与行渲染不变）。
 fakeServices('skills', {vfs: () => mockFakeVfs});
-// vfsList 行：真工厂 + 字面量假 deps（spec §10.2）——本页无 workplace，reloadRows 走
-// vfs.list 权威源分支，行映射与 orphan 排序走真实现；workplace 分支本页不可达，给空壳。
-fakeServices('vfsApi', new VfsRepositoryApi({vfsRepo: {refreshRuleSnapshot: async () => ({ok: true as const, value: undefined})} as never, vfsIoRepo: {} as never, workplaceOps: WorkplaceOpsService, vfsParts: VfsParts}));
-fakeServices('vfsList', new VfsListManager({vfs: () => mockFakeVfs as never, workplace: (() => ({})) as never, workplaceOps: WorkplaceOpsService}));
+// vfsList 行：真类零参构造（对象装配拍板②，依赖经类内取值属性现取）+ 槽给字面量
+// 假 deps（spec §10.2）——本页无 workplace，reloadRows 走 vfs.list 权威源分支，行映射
+// 与 orphan 排序走真实现；workplace 分支本页不可达，给空壳。workplaceOps / vfsParts
+// 随原核心包出口单例退役改走核心常驻行（真行零装配直用）。
+fakeServices('vfsRepo', {refreshRuleSnapshot: async () => ({ok: true as const, value: undefined})} as never);
+fakeServices('vfsIoRepo', {} as never);
+fakeServices('vfsApi', new VfsRepositoryApi());
+fakeServices('vfs', (() => mockFakeVfs) as never);
+fakeServices('workplace', (() => ({})) as never);
+fakeServices('vfsList', new VfsListManager());
 
 function has(root: TestRenderer.ReactTestInstance, testID: string) {
     return root.findAll(n => n.props && n.props.testID === testID).length > 0;

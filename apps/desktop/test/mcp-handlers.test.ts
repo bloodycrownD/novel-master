@@ -32,6 +32,13 @@ function setupRename(oldToken: string | null): { runtime: MockRuntime; secretSto
     return { runtime, secretStore, connectionManager: runtime.mcp.connectionManager };
 }
 
+/** 配置存储断言读口：list 失败直接判失败（不弱化断言），成功回服务器 ID 列表。 */
+async function serverIds(store: MockRuntime["configStore"]): Promise<readonly string[]> {
+    const listed = await store.list();
+    if (!listed.ok) throw new Error(`配置存储读取失败: ${listed.error.message}`);
+    return listed.value.map((server) => server.id);
+}
+
 describe("MCP saveServer 编排（T-MH1 / T-D2 / T-D6 / 换 ID 回滚）", () => {
     it("T-MH1：create 撞名被拒时 SKSP 未被写入（已有同名 server 的密钥原样保留）", async () => {
         const secretStore = makeSecretStore({ "mcp/a/bearer": "existing-token" });
@@ -47,17 +54,18 @@ describe("MCP saveServer 编排（T-MH1 / T-D2 / T-D6 / 换 ID 回滚）", () =>
         const res = await Mcp.saveServer({ id: "new", previousId: "old", description: "新描述", transportType: "http", url: "http://new.example.com/mcp", authType: "bearer", bearerToken: "user-token" });
         assert.equal(res.ok, true);
         if (res.ok) assert.equal(res.data.serverId, "new");
-        assert.deepEqual(runtime.configStore.servers.map((server) => server.id), ["new"], "配置原位换名");
+        assert.deepEqual(await serverIds(runtime.configStore), ["new"], "配置原位换名");
         assert.equal(secretStore.peek("mcp/new/bearer"), "user-token", "旧密钥随迁后用户新填值覆盖（搬家旧值不盖新输入）");
         assert.equal(secretStore.peek("mcp/old/bearer"), undefined, "旧 ref 清除");
     });
 
     it("T-MH3：rename 失败（新 ID 撞已有 server）时不写 bearer、配置不动", async () => {
         const secretStore = makeSecretStore();
-        runtimeHolder.current = makeRuntime({ secretStore, servers: [bearerServer("old"), bearerServer("taken")] });
+        const runtime = makeRuntime({ secretStore, servers: [bearerServer("old"), bearerServer("taken")] });
+        runtimeHolder.current = runtime;
         const res = await Mcp.saveServer({ id: "taken", previousId: "old", description: "", transportType: "http", url: "http://taken.example.com/mcp", authType: "bearer", bearerToken: "user-token" });
         assert.equal(res.ok, false, "撞名 rename 应整体报错");
-        assert.deepEqual(runtimeHolder.current?.configStore.servers.map((server) => server.id), ["old", "taken"], "配置未动");
+        assert.deepEqual(await serverIds(runtime.configStore), ["old", "taken"], "配置未动");
         assert.equal(secretStore.calls.sets.length, 0, "失败路径不写任何密钥");
     });
 
@@ -66,8 +74,9 @@ describe("MCP saveServer 编排（T-MH1 / T-D2 / T-D6 / 换 ID 回滚）", () =>
         secretStore.armSetFailure(new Error("SKSP 写入失败"));
         const res = await Mcp.saveServer({ id: "new", previousId: "old", description: "", transportType: "http", url: "http://new.example.com/mcp", authType: "bearer", bearerToken: "user-token" });
         assert.equal(res.ok, false, "bearer 写入失败应整体报错");
-        assert.deepEqual(runtime.configStore.servers.map((server) => server.id), ["old"], "配置迁回旧 ID");
-        assert.equal(runtime.configStore.servers[0]?.id, "old", "旧配置内容未被覆盖");
+        const ids = await serverIds(runtime.configStore);
+        assert.deepEqual(ids, ["old"], "配置迁回旧 ID");
+        assert.equal(ids[0], "old", "旧配置内容未被覆盖");
         assert.equal(secretStore.peek("mcp/new/bearer"), undefined, "新 ref 不留半提交密钥");
     });
 

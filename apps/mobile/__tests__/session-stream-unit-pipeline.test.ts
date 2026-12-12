@@ -21,6 +21,7 @@ import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import {EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_AGENT_STREAM_THINKING_DELTA, EVENT_AGENT_STREAM_USAGE, EVENT_SUBAGENT_CHILD_SESSION_CREATED} from '@novel-master/core/model/events';
 import {IncrementalTokenCounter, SimpleEventBus} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
+import {Services} from '@/lib/service/registry';
 import {HeuristicTokenCounter} from '../test-utils/core-shim';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import type {SessionStreamWebviewHandle} from '@/lib/service/chat/port/session-stream-unit-manager.port';
@@ -85,13 +86,17 @@ function createHarness(options?: {
         hydrateRunStates: jest.fn(async () => []),
         abortRun: jest.fn(),
     };
+    // 七个服务依赖已改登记表现取（对象装配拍板②）：逐槽给替身（条目优先于行），
+    // 构造期即读 eventBus（订阅），其余调用时现取。
+    Services.register('eventBus', eventBus as never);
+    Services.register('runRepo', runRepo as never);
+    Services.register('sessions', sessions as never);
+    Services.register('projects', projects as never);
+    Services.register('agentRunManager', {run: runAgentTurn} as never);
+    Services.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
+    // 消息读口（settle 后 tail 回源）：空尾读口，管线断言不消费消息面。
+    Services.register('messages', {listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []}))} as never);
     const manager = new SessionStreamUnitManager({
-                eventBus, abortRegistry, sessions, projects,
-        notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
-        runAgentTurn: runAgentTurn as never,
-        runRepo: runRepo as never,
-        // 消息读口（settle 后 tail 回源）：空尾读口，管线断言不消费消息面。
-        messages: {listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []}))} as never,
         settledGraceMs: options?.settledGraceMs,
         tokenEstimatorFactory: options?.tokenEstimatorFactory,
         // Step 2 水合分片的让步点注入同步 mock（fake timers 下无需真实定时器）
@@ -224,7 +229,7 @@ describe('SessionStreamUnit 事件管线（T-U2：切走后事件仍消费）', 
     beforeEach(() => {
         CoreServices.get('agentActivity').setActive(false);
         jest.clearAllMocks();
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
         jest.useFakeTimers();
         jest.setSystemTime(CLOCK_START_MS);
     });
@@ -232,7 +237,7 @@ describe('SessionStreamUnit 事件管线（T-U2：切走后事件仍消费）', 
     afterEach(() => {
         jest.useRealTimers();
         CoreServices.get('agentActivity').setActive(false);
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
     });
 
     it('T-U2: 无 webview 句柄 attach 时 delta/step 照常累积进 partial/指标，收尾照常', () => {
@@ -365,7 +370,7 @@ describe('重进由快照投影接管（Step 2：注入链已删，T-SP26）', (
     beforeEach(() => {
         CoreServices.get('agentActivity').setActive(false);
         jest.clearAllMocks();
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
         jest.useFakeTimers();
         jest.setSystemTime(CLOCK_START_MS);
     });
@@ -373,7 +378,7 @@ describe('重进由快照投影接管（Step 2：注入链已删，T-SP26）', (
     afterEach(() => {
         jest.useRealTimers();
         CoreServices.get('agentActivity').setActive(false);
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
     });
 
     it('attach 不再注入 partial；快照 streamRows 携带完整当前流式行', () => {
@@ -561,7 +566,7 @@ describe('指标语义（T-U4 五条 + T-M 平移）', () => {
     beforeEach(() => {
         CoreServices.get('agentActivity').setActive(false);
         jest.clearAllMocks();
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
         jest.useFakeTimers();
         jest.setSystemTime(CLOCK_START_MS);
     });
@@ -569,7 +574,7 @@ describe('指标语义（T-U4 五条 + T-M 平移）', () => {
     afterEach(() => {
         jest.useRealTimers();
         CoreServices.get('agentActivity').setActive(false);
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
     });
 
     it('T-U4-1: 新 run 重置——同会话再发起，指标/partial/历时全部回到零值', () => {
@@ -720,7 +725,7 @@ describe('子会话链接 pendingChildren（T-SUB）', () => {
     beforeEach(() => {
         CoreServices.get('agentActivity').setActive(false);
         jest.clearAllMocks();
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
         jest.useFakeTimers();
         jest.setSystemTime(CLOCK_START_MS);
     });
@@ -728,7 +733,7 @@ describe('子会话链接 pendingChildren（T-SUB）', () => {
     afterEach(() => {
         jest.useRealTimers();
         CoreServices.get('agentActivity').setActive(false);
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
     });
 
     it('T-SUB: child-created 登记进父单元投影（插入序）', () => {
@@ -846,7 +851,7 @@ describe('T-U13: 跨项目并行等价', () => {
     beforeEach(() => {
         CoreServices.get('agentActivity').setActive(false);
         jest.clearAllMocks();
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
         jest.useFakeTimers();
         jest.setSystemTime(CLOCK_START_MS);
     });
@@ -854,7 +859,7 @@ describe('T-U13: 跨项目并行等价', () => {
     afterEach(() => {
         jest.useRealTimers();
         CoreServices.get('agentActivity').setActive(false);
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
     });
 
     it('两个不同 project 的 session 并行：事件路由/投影/收尾互不串扰', () => {
@@ -1043,7 +1048,7 @@ describe('token 化指标（T-M5/T-M7）', () => {
     beforeEach(() => {
         CoreServices.get('agentActivity').setActive(false);
         jest.clearAllMocks();
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
         jest.useFakeTimers();
         jest.setSystemTime(CLOCK_START_MS);
     });
@@ -1051,7 +1056,7 @@ describe('token 化指标（T-M5/T-M7）', () => {
     afterEach(() => {
         jest.useRealTimers();
         CoreServices.get('agentActivity').setActive(false);
-        AgentFinishedNotification.resetKeepAliveStateForTests();
+        new AgentFinishedNotification().resetKeepAliveStateForTests();
     });
 
     it('T-M7: heuristic 按累计字符长度取 ceil——逐 delta 更新与 HeuristicTokenCounter.countText 全量计数严格一致', async () => {

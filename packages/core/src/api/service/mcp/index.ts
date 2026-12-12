@@ -10,9 +10,9 @@
  * @module api/service/mcp
  */
 
-export type { McpConnectionManager, McpOAuth } from "@/internal/domain/repo/mcp/port/mcp-connection.port.js";
+export type { McpConnectionManager, McpOAuth } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
 export type { McpHttpRequest, McpHttpResponse, McpRequestFn } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
-export type { McpDisabledTools } from "@/internal/domain/repo/mcp/port/mcp-config-store.port.js";
+export type { McpDisabledTools } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
 export type { McpServerConfigInput } from "@/api/model/mcp/mcp-server-config.js";
 export type { McpConfigService, McpOAuthState, McpSecretRefKind } from "./port/mcp-config.port.js";
-export { DefaultMcpConfigService } from "./impl/mcp-config.service.js";
+export { DefaultMcpConfigService } from "@/internal/domain/manager/mcp/mcp-config.manager.js";

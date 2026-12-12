@@ -4,8 +4,8 @@
  * - importWithDialog：用户取消返回 ok、文件名校验失败沿 assertFileName 槽位 throw 中止、
  *   成功时把文本交给 consume 并接力其 Result。
  *
- * spec service-composition §5.2 工厂化后：直调 createYamlDocumentManager 传字面量假
- * deps（spec §10.2），不再 mock repositories holder。
+ * 对象装配拍板后管理器改类、依赖改类内取值属性（登记行 documentIoRepo / fileIoRepo，
+ * 调用时才查登记表）：测试把字面量假件填进 fake-services 槽位，再 new 管理器。
  */
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 
@@ -18,15 +18,20 @@ const mockExportBytes = jest.fn();
 const mockPickAndReadText = jest.fn();
 const mockWriteFile = jest.fn();
 
+// 树内实现已切登记表取件：Services.get 接 fake-services 槽（读未填槽即抛，缺哪个一秒定位）。
+jest.mock('@/lib/service/registry', () => ({
+    Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
+}));
+import {fakeServices} from '../test-utils/fake-services';
 import {Result} from '@novel-master/core/common';
 import type {DocumentIoPort} from '@/lib/repository/document-io/port/document-io.port';
 import type {FileIoPort} from '@/lib/repository/file-io/port/file-io.port';
-import {createYamlDocumentManager} from '@/lib/manager/yaml-document.manager';
+import {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
 
-const manager = createYamlDocumentManager({
-    documentIoRepo: {knownTypesForExtension: mockKnownTypesForExtension, exportBytes: mockExportBytes, pickAndReadText: mockPickAndReadText} as unknown as DocumentIoPort,
-    fileIoRepo: {blobFs: () => ({writeFile: mockWriteFile})} as unknown as FileIoPort,
-});
+fakeServices('documentIoRepo', {knownTypesForExtension: mockKnownTypesForExtension, exportBytes: mockExportBytes, pickAndReadText: mockPickAndReadText} as unknown as DocumentIoPort);
+fakeServices('fileIoRepo', {blobFs: () => ({writeFile: mockWriteFile})} as unknown as FileIoPort);
+
+const manager = new YamlDocumentManager();
 
 beforeEach(() => {
     jest.clearAllMocks();
@@ -40,8 +45,10 @@ describe('YamlDocumentManager', () => {
         expect(types).toContain('text/plain');
         expect(types).toContain('application/x-yaml');
         expect(types).toContain('application/octet-stream');
-        expect(mockKnownTypesForExtension).toHaveBeenCalledWith('yaml', 0, ['yaml', 'yml']);
-        expect(mockKnownTypesForExtension).toHaveBeenCalledWith('yml', 1, ['yaml', 'yml']);
+        // 旧实现把方法引用直塞 flatMap，回调的 (ext, index, array) 三参会漏给假件；
+        // 拍板改箭头包一层后只传 ext——这里钉的还是「yaml/yml 两个扩展名都被查询」。
+        expect(mockKnownTypesForExtension).toHaveBeenCalledWith('yaml');
+        expect(mockKnownTypesForExtension).toHaveBeenCalledWith('yml');
     });
 
     it('exportWithDialog 走 documentIo.exportBytes，内容经 blob fs 写临时文件', async () => {

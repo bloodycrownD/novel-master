@@ -79,7 +79,7 @@ const ALLOWED_RN_API_FILES: Record<string, readonly string[]> = {
     'lib/infra/db/connection.ts': ['AppState'],
     'lib/service/chat/impl/session-stream-unit-manager.service.ts': ['AppState'],
     'lib/service/mcp/impl/mcp.service.ts': ['Linking'],
-    'lib/service/storage/impl/db-backup.service.ts': ['Platform'],
+    'lib/manager/db-backup.manager.ts': ['Platform'],
 };
 
 describe('目录放置规则', () => {

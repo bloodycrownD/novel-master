@@ -1,20 +1,27 @@
 /**
  * MCP handler 单测专用 mock runtime（供 mcp-handlers-mock-hook.mjs 重定向）：
- * 不拉真实 SQLite / KKV / SKSP——内存 SecretStore / 配置 store / agent 注册表 /
- * 连接管理器，各用例经 `runtimeHolder.current` 装配后调 handler。
+ * 不拉真实 SQLite——内存 SecretStore / KKV / agent 注册表 / 连接管理器，
+ * 各用例经 `runtimeHolder.current` 装配后调 handler。
  *
- * 内存配置 store 的 rename 语义对齐 core 实现（新 id 撞名拒绝、SKSP 三 ref 先写新后清旧、
- * 返回 oauthMigrated=true），否则换 ID 编排（core `McpServerRename.withAfterStep`）的
- * 回滚链测不到真实顺序。runtime 的 `mcpConfig` 是核心真服务（`DefaultMcpConfigService`）
- * 套内存存储——saveServer 编排 / 镜像语义（R13）在测试里保持真实顺序，内存 store 仅作后端。
+ * 对象装配后的取件口径（对象装配方案「测试」节）：saveServer / 换 ID 的编排
+ * 管理器经 `CoreInternal` 取 `kkv` / `secretStore` / `mcp` 行——本夹具把三件
+ * 假件登记进登记表（register 进条目，读取时条目优先于行缓存；同名覆盖，每次
+ * makeRuntime 换一代假件）。配置存储用核心真实现 `McpConfigStoreFactory.create`
+ * 套这对假件（撞名拒绝 / SKSP 三 ref 先写新后清旧与生产同源同语义），
+ * `runtime.mcpConfig` 也是核心真服务（`DefaultMcpConfigService`）套同一对假件
+ * ——saveServer 编排 / 镜像语义（R13）在测试里走真实顺序，内存件仅作后端与
+ * 断言面。
  *
  * @module test/mcp-handlers-mock-runtime
  */
 import { type Interrupt, AppError, Result } from "@novel-master/core/common";
 import type { McpServerConfig, McpServerStatus, McpToolSnapshot } from "@novel-master/core/model/mcp";
+import { type CoreRows, CoreServices } from "@novel-master/core/registry";
 import { type McpConfigService, DefaultMcpConfigService } from "@novel-master/core/service/mcp";
 // McpFailure 住核心 internal 模型层（未出厂）：替身按 dist 深文件直连类型（形态对齐 core-shim）。
 import type { McpFailure } from "../../../packages/core/dist/internal/domain/model/mcp/mcp-failure.js";
+// McpConfigStoreFactory 住核心 internal 仓储层（未出厂）：配置存储与生产同源，按 dist 深文件直连（形态对齐 core-shim）。
+import { McpConfigStoreFactory } from "../../../packages/core/dist/internal/domain/repo/mcp/impl/mcp-config-store.repository.js";
 
 /** 内存 SecretStore：记录 set / delete 调用；`failSet` 置错时下一次 set 抛出（bearer 写入失败回滚用例）。 */
 export function makeSecretStore(initial: Readonly<Record<string, string>> = {}): MockSecretStore {
@@ -55,65 +62,27 @@ export interface MockSecretStore {
     peek(ref: string): string | undefined;
 }
 
-/** 内存配置 store：rename 的撞名拒绝与 SKSP 迁移顺序对齐 core 实现（回滚链的测试前提）。 */
-export function makeConfigStore(secretStore: MockSecretStore): MockConfigStore {
-    const servers: McpServerConfig[] = [];
-    const disabled: Record<string, string[]> = {};
+/** 内存 KKV：模块/键复合存 Map，缺键返回 KKV_NOT_FOUND（与 DefaultKkvService 同语义）；初始 servers 铺进配置键。 */
+function makeKkv(initialServers: readonly McpServerConfig[]): CoreRows["kkv"] {
+    const map = new Map<string, string>();
+    if (initialServers.length > 0) map.set(`${McpConfigStoreFactory.KKV_MODULE}/${McpConfigStoreFactory.KEY_SERVERS}`, JSON.stringify([...initialServers]));
     return {
-        servers,
-        list: async () => Result.ok([...servers]),
-        save: async (config) => {
-            const index = servers.findIndex((server) => server.id === config.id);
-            if (index >= 0) servers[index] = config;
-            else servers.push(config);
-            return Result.ok(undefined);
+        listKeys: async (module) => [...map.keys()].filter((composite) => composite.startsWith(`${module}/`)).map((composite) => composite.slice(module.length + 1)),
+        get: async (module, key) => {
+            const value = map.get(`${module}/${key}`);
+            if (value == null) return Result.err(new AppError("KKV_NOT_FOUND", { module, key }));
+            return Result.ok(value);
         },
-        create: async (config) => {
-            if (servers.some((server) => server.id === config.id)) return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器 ID 已存在: ${config.id}` }));
-            servers.push(config);
-            return Result.ok(undefined);
+        set: async (module, key, value) => {
+            map.set(`${module}/${key}`, value);
         },
-        rename: async (oldId, config) => {
-            if (servers.some((server) => server.id === config.id && server.id !== oldId)) return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `新 ID 与其它服务器撞名: ${config.id}` }));
-            const index = servers.findIndex((server) => server.id === oldId);
-            if (index < 0) return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: `MCP 服务器不存在: ${oldId}` }));
-            // SKSP 三 ref 先写新后清旧（core 同款顺序）；迁移写走的是 set——bearer 写入失败注入会在这里抛
-            for (const tail of ["bearer", "headers", "oauth"] as const) {
-                const migrated = await secretStore.get(`mcp/${oldId}/${tail}`);
-                if (migrated != null) {
-                    await secretStore.set(`mcp/${config.id}/${tail}`, migrated);
-                    await secretStore.delete(`mcp/${oldId}/${tail}`);
-                }
-            }
-            servers[index] = config;
-            return Result.ok({ oauthMigrated: true });
-        },
-        remove: async (serverId) => {
-            const index = servers.findIndex((server) => server.id === serverId);
-            if (index >= 0) servers.splice(index, 1);
-            return Result.ok(undefined);
-        },
-        listDisabledTools: async () => Result.ok({ ...disabled }),
-        setToolDisabled: async (serverId, toolName, off) => {
-            const names = new Set(disabled[serverId] ?? []);
-            if (off) names.add(toolName);
-            else names.delete(toolName);
-            if (names.size === 0) delete disabled[serverId];
-            else disabled[serverId] = [...names];
+        delete: async (module, key) => {
+            const composite = `${module}/${key}`;
+            if (!map.has(composite)) return Result.err(new AppError("KKV_NOT_FOUND", { module, key }));
+            map.delete(composite);
             return Result.ok(undefined);
         },
     };
-}
-
-export interface MockConfigStore {
-    readonly servers: McpServerConfig[];
-    list(): Promise<Result<readonly McpServerConfig[], AppError>>;
-    save(config: McpServerConfig): Promise<Result<void, AppError>>;
-    create(config: McpServerConfig): Promise<Result<void, AppError>>;
-    rename(oldId: string, config: McpServerConfig): Promise<Result<{ oauthMigrated: boolean }, AppError>>;
-    remove(serverId: string): Promise<Result<void, AppError>>;
-    listDisabledTools(): Promise<Result<Record<string, string[]>, AppError>>;
-    setToolDisabled(serverId: string, toolName: string, disabled: boolean): Promise<Result<void, AppError>>;
 }
 
 /** 内存 agent 注册表：`failUpsert` 置真时 upsert 返回 err（引用改写失败回滚用例）。 */
@@ -208,24 +177,27 @@ export interface MockMcpOAuth {
     handleCallback(serverId: string, callback: { readonly code?: string; readonly state?: string; readonly error?: string }): Promise<Result<void, AppError>>;
 }
 
-/** fake runtime 形状（handler 只消费这四个成员 + mcpOAuth；configStore 是 mcpConfig 的内存后端，供断言）。 */
+/** fake runtime 形状（handler 只消费这四个成员 + mcpOAuth；configStore 是 mcpConfig 的 KKV 后端 store，供断言）。 */
 export interface MockRuntime {
     readonly secretStore: MockSecretStore;
-    /** 核心配置服务真实例（套内存 configStore / secretStore，invalidate 接内存连接管理器）。 */
+    /** 核心配置服务真实例（套真配置存储 / 内存 secretStore，invalidate 接内存连接管理器）。 */
     readonly mcpConfig: McpConfigService;
-    /** 内存配置存储（断言落库形态直接看这里，如 `servers`）。 */
-    readonly configStore: MockConfigStore;
+    /** 配置存储（与生产同源的 McpConfigStore；断言落库形态经 list()）。 */
+    readonly configStore: ReturnType<typeof McpConfigStoreFactory.create>;
     readonly agentRegistry: MockAgentRegistry;
     readonly mcp: { readonly connectionManager: MockConnectionManager };
     readonly mcpOAuth: MockMcpOAuth;
 }
 
-/** 装配 fake runtime（servers 直接铺进内存 store）。 */
+/** 装配 fake runtime（servers 铺进登记表假 kkv，三件假件登记进登记表）。 */
 export function makeRuntime(options: { readonly secretStore?: MockSecretStore; readonly servers?: readonly McpServerConfig[]; readonly agentRegistry?: MockAgentRegistry; readonly connectionManager?: MockConnectionManager; readonly mcpOAuth?: MockMcpOAuth } = {}): MockRuntime {
     const secretStore = options.secretStore ?? makeSecretStore();
-    const configStore = makeConfigStore(secretStore);
-    configStore.servers.push(...(options.servers ?? []));
+    const kkv = makeKkv(options.servers ?? []);
     const connectionManager = options.connectionManager ?? makeConnectionManager();
+    // 配置存储与生产同源（McpConfigStoreFactory 套登记表里的 kkv / secretStore 假件）：
+    // saveServer / 换 ID 的编排管理器经 CoreInternal 取到的就是这对假件。
+    const configStore = McpConfigStoreFactory.create({ kkv, secretStore });
+    const mcpOAuth = options.mcpOAuth ?? makeMcpOAuth({ invalidate: (serverId) => connectionManager.invalidate(serverId) });
     // 核心真服务（R13）：bearer 写入时机、换 ID 回滚、写成功刷镜像在测试里走真实编排。
     // 连接面五成员已随核心端口落成（逐字转调 deps.connection 惰性通道）——本桥按
     // 既定约定撤除，连接管理器经 deps 回填内存替身。
@@ -235,13 +207,19 @@ export function makeRuntime(options: { readonly secretStore?: MockSecretStore; r
         invalidate: (serverId) => connectionManager.invalidate(serverId),
         connection: () => connectionManager,
     });
+    // 登记表三件假件（register 进条目，读取时条目优先于行缓存）：编排管理器经 CoreInternal
+    // 取 `kkv` / `secretStore` / `mcp`——`mcp` 接缝的 connectionManager 就是内存管理器，
+    // 编排里的连接作废（invalidate）可断言（calls.invalidated）。
+    CoreServices.register("kkv", kkv);
+    CoreServices.register("secretStore", secretStore);
+    CoreServices.register("mcp", { configService: mcpConfig, connectionManager, oauth: mcpOAuth });
     return {
         secretStore,
         mcpConfig,
         configStore,
         agentRegistry: options.agentRegistry ?? makeAgentRegistry(),
         mcp: { connectionManager },
-        mcpOAuth: options.mcpOAuth ?? makeMcpOAuth({ invalidate: (serverId) => connectionManager.invalidate(serverId) }),
+        mcpOAuth,
     };
 }
 

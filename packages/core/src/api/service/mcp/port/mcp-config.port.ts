@@ -13,17 +13,12 @@ import type { Result } from "@/api/common/errors/either.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { McpServerConfig, McpServerConfigInput } from "@/api/model/mcp/mcp-server-config.js";
 import type { McpSaveServerInput, McpUpsertOutcome } from "@/api/model/mcp/mcp-server-upsert.js";
-import type { McpDisabledTools, McpRenameOutcome } from "@/internal/domain/repo/mcp/port/mcp-config-store.port.js";
+import type { McpDisabledTools, McpRenameOutcome } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
 import type { McpServerStatus, McpToolSnapshot } from "@/api/model/mcp/mcp-tool-snapshot.js";
-
-/** SKSP ref 段（`mcp/{serverId}/<kind>`）。 */
-export type McpSecretRefKind = "bearer" | "headers" | "oauth";
-
-/** OAuth 授权态单条（`oauthStates` 的行：按 server 粒度读 SKSP 单键 JSON 解析）。 */
-export type McpOAuthState = {
-    readonly serverId: string;
-    readonly authorized: boolean;
-};
+// SKSP ref 种类与 OAuth 授权态两类型落 api/model/mcp/mcp-config.ts（配置服务实现随
+// mcp 行归位管理器后，管理器按「类型落 model」取用）；端口自用 + 再导出，应用消费面不变。
+import type { McpOAuthState, McpSecretRefKind } from "@/api/model/mcp/mcp-config.js";
+export type { McpSecretRefKind, McpOAuthState } from "@/api/model/mcp/mcp-config.js";
 
 /** MCP 配置操作服务（编排住管理器 / 存储，服务逐方法转调）。 */
 export type McpConfigService = {

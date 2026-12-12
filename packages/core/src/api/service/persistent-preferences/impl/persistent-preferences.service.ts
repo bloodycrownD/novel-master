@@ -16,18 +16,14 @@ import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { DesktopUiPreferences, PersistentPreferences } from "../port/persistent-preferences.port.js";
 
 export class DefaultPersistentPreferences implements PersistentPreferences {
-    /** desktop UI 偏好段：键面/默认值住管理器，这里只组装稳定段对象逐成员一行转调（与原 AppUiPrefs.create 的单实例语义一致）。 */
-    private readonly desktopUiSection: DesktopUiPreferences = {
+    /** desktop UI 偏好段：键面/默认值住管理器，这里只组装稳定段对象逐成员一行转调（与原 AppUiPrefs.create 的单实例语义一致）。取值属性只许取件守卫：段对象收成公开只读字段（端口 readonly 属性形状不变），manager 仍是每次调用经取值属性现取。 */
+    readonly desktopUi: DesktopUiPreferences = {
         get: (key: string) => this.manager.getDesktopUiPreference(key),
         set: (key: string, value: string) => this.manager.setDesktopUiPreference(key, value),
     };
 
     /** 持久偏好编排管理器（内部行 persistentPreferencesManager；管理器无状态，行间取与原每次现造一致）。 */
     private get manager() { return CoreInternal.get("persistentPreferencesManager"); }
-
-    get desktopUi(): DesktopUiPreferences {
-        return this.desktopUiSection;
-    }
 
     async getLlmStreamEnabled(): Promise<Result<boolean, AppError>> {
         return this.manager.getLlmStreamEnabled();

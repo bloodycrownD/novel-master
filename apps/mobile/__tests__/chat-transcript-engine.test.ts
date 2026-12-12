@@ -12,7 +12,7 @@ import {Services} from '@/lib/service/registry';
 
 describe('chat-transcript-engine（legacy-rn 已退役）', () => {
     it('默认恒为 webview', () => {
-        Services.register('uiPref', {readEnumPref: jest.fn()} as never);
+        Services.register('uiPrefRepo', {readEnumPref: jest.fn()} as never);
         expect(Services.get('chatTranscriptEngine').default()).toBe('webview');
     });
 
@@ -20,18 +20,18 @@ describe('chat-transcript-engine（legacy-rn 已退役）', () => {
         const uiPref = {
             readEnumPref: jest.fn(async () => 'legacy-rn' as const),
         };
-        Services.register('uiPref', uiPref as never);
+        Services.register('uiPrefRepo', uiPref as never);
         expect(await Services.get('chatTranscriptEngine').read()).toBe('webview');
         // 键仍被读：读动作保留是为了留消费点，不是死代码（fold 后键名走 readEnumPref 实参）。
         expect(uiPref.readEnumPref).toHaveBeenCalledWith('chatTranscriptEngine', expect.anything(), 'webview');
     });
 
     it('readEnumPref 回落什么值都丢弃，恒返回 webview', async () => {
-        Services.register('uiPref', {readEnumPref: jest.fn(async () => 'legacy-rn' as const)} as never);
+        Services.register('uiPrefRepo', {readEnumPref: jest.fn(async () => 'legacy-rn' as const)} as never);
         expect(
             await Services.get('chatTranscriptEngine').read(),
         ).toBe('webview');
-        Services.register('uiPref', {readEnumPref: jest.fn(async () => 'webview' as const)} as never);
+        Services.register('uiPrefRepo', {readEnumPref: jest.fn(async () => 'webview' as const)} as never);
         expect(
             await Services.get('chatTranscriptEngine').read(),
         ).toBe('webview');

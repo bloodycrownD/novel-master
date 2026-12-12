@@ -43,9 +43,12 @@ export async function openNovelMasterTestConnection(options?: { wrapConn?: (raw:
     });
     // 装饰层（如 SQL 计数）必须在 bootstrap 与全部装配之前包上，之后每条语句才都被记到。
     const conn = options?.wrapConn ? options.wrapConn(rawConn) : rawConn;
-    await NovelMasterBootstrap.init(conn);
-    // 装一代测试条目，服务改从登记表行取（工厂层已退役，di 方案 Step 4）。
+    // 装一代测试条目先于 bootstrap（生产组装根同序：先 install 条目再 init）：bootstrap
+    // 的可选种子段（内置技能 / general.yaml）与启动维护段经登记表行取连接（对象装配
+    // 拍板②取值属性行间取），条目晚装会让这些段全部「未登记：conn」失败——技能目录
+    // 缺失会连累依赖 bootstrap 种入的用例（T-AS2 删除内置名）。
     const core = freshCore(conn);
+    await NovelMasterBootstrap.init(conn);
     const state = core.get("state");
     const agentRegistry = core.get("agentRegistry");
     // 种子化一个默认 agent + workspace 指针，让多数调用 ctx.sessions.create() 的测试

@@ -11,7 +11,7 @@ import { LazyRegistry, SimpleEventBus } from "@novel-master/core/common";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { CoreServices } from "@novel-master/core/registry";
 import { bindCoreInternal } from "../../src/api/registry/core-internal.js";
-import type { CoreInternalRows, CoreSet } from "../../src/api/registry/core-set.port.js";
+import type { CoreSet } from "../../src/api/registry/core-set.port.js";
 import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
 
 /** 最小可用密钥库（进程内 Map 存储，T-R6 行表测试同款）：secretStore 行消费 skspDb 条目，测试代也要给真值才能构造。 */
@@ -27,8 +27,8 @@ const memSecretStore = (): SecretStore => {
     };
 };
 
-/** 测试登记/读取内部行用的引擎形态（键 = keyof CoreInternalRows）：CoreSet 是三表交叉，泛型 K 上 `CoreInternalRows[K]` 对 `CoreSet[K]` 不可证赋值，按内部行键域断言起手即准（实例是同一个引擎，运行时同名同缓存）。 */
-const asInternalRowRegistry = (): LazyRegistry<CoreInternalRows> => CoreServices as unknown as LazyRegistry<CoreInternalRows>;
+/** 测试登记/读取行假件用的引擎形态（键 = keyof CoreSet 全名域）：CoreSet 是三表交叉，泛型 K 上 `CoreInternalRows[K]` 对 `CoreSet[K]` 不可证赋值，按全名域断言（实例是同一个引擎，运行时同名同缓存）。管理器取件行如 vfs 在 CoreRows 名域，测试换装同属「登记假件」一节口径，名域收窄成 CoreInternalRows 会让这类假件登记不进。 */
+const asInternalRowRegistry = (): LazyRegistry<CoreSet> => CoreServices as unknown as LazyRegistry<CoreSet>;
 
 /** 装一代测试默认条目（conn 真值，八个条目键全部显式写，di 方案 Step 4）并返回 CoreServices，调用方用 `.get(行名)` 取行。新建一代同时把登记表实例绑给内部取件口 CoreInternal（di 方案「核心代码」；幂等——core-services.ts 装载时已绑过同一实例，换代不换实例）。 */
 export function freshCore(conn: TdbcConnection): typeof CoreServices {
@@ -54,12 +54,12 @@ export function freshCore(conn: TdbcConnection): typeof CoreServices {
     return CoreServices;
 }
 
-/** 测试登记内部行假件的入口：对外取件口（CoreServices.get/register）不认内部行名，测试经此登记假件（register 只盖同名，不清别的行的缓存；要换掉别的行已用过的依赖时用 freshCore 新建一代）。 */
-export function registerInternalRow<K extends keyof CoreInternalRows>(name: K, value: CoreInternalRows[K]): void {
+/** 测试登记行假件的入口：对外取件口（CoreServices.get/register）不认内部行名，测试经此登记假件（register 只盖同名，不清别的行的缓存；要换掉别的行已用过的依赖时用 freshCore 新建一代）。名域 = keyof CoreSet 全名域（CoreInternalRows ∪ CoreRows ∪ CoreEntries），管理器取件行的换装（如 vfs）同走此口。 */
+export function registerInternalRow<K extends keyof CoreSet>(name: K, value: CoreSet[K]): void {
     asInternalRowRegistry().register(name, value);
 }
 
-/** 测试读取内部行的入口：与 registerInternalRow 同一名域（键 = keyof CoreInternalRows），novel-master 夹具的 sessionKkv 走此通道。 */
-export function getInternalRow<K extends keyof CoreInternalRows>(name: K): CoreInternalRows[K] {
+/** 测试读取行的入口：与 registerInternalRow 同一名域（键 = keyof CoreSet），novel-master 夹具的 sessionKkv 走此通道。 */
+export function getInternalRow<K extends keyof CoreSet>(name: K): CoreSet[K] {
     return asInternalRowRegistry().get(name);
 }

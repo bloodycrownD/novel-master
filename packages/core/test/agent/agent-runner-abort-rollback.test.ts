@@ -28,7 +28,9 @@ import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-pr
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  novelMasterTestFixture, getNovelMasterTestContext  } from "../helpers/novel-master-fixture.js";
 // di 测试改道（拍板⑪）：runner 行依赖改从登记表取，假件经 freshCore / registerInternalRow 登记。
-import {  freshCore, registerInternalRow  } from "../helpers/fresh-core.js";
+import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";
 import type { CoreSet } from "@/api/registry/core-set.port.js";
 import type { DefaultMessageCheckpointService } from "@/internal/domain/manager/message-checkpoint/message-checkpoint.manager.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
@@ -45,7 +47,8 @@ function minimalDefinition(): AgentDefinition {
 /** di 测试改道（对象装配方案「测试」节·拍板⑪）：原 CreateAgentRunnerDeps 假件逐行登记进一代新
  * 登记表（freshCore 每调一次新建一代，register 只盖同名），runner 的行依赖经类内取值属性从
  * CoreInternal 取；会话 / 工具注册表 / 工具上下文是每 run 数据参数，保持构造实参。savedModels
- * 直读当代连接的未种子化真仓储（findById 查不到 → null，与旧 noop mock 同语义）。 */
+ * 经 repos 行按类取——登记只拦 SavedModelRepository 的 noop 启用实体（run 前奏对悬空/已关闭
+ * 引用 fail-fast，查不到会在发请求前被拦，见 helpers/noop-saved-model-repo.ts）、其余转投真 repos。 */
 function runnerDeps(
     deps: {
         readonly session: InMemoryAgentSession;
@@ -61,6 +64,14 @@ function runnerDeps(
     if (deps.messageCheckpoint != null) core.register("messageCheckpoint", deps.messageCheckpoint as unknown as CoreSet["messageCheckpoint"]);
     if (deps.compactionConditions != null) core.register("compactionConditions", deps.compactionConditions as unknown as CoreSet["compactionConditions"]);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
+    const realRepos = getInternalRow("repos");
+    registerInternalRow("repos", {
+        get: (ctor, ...rest) =>
+            ctor === SqliteSavedModelRepository
+                ? (noopSavedModelRepository() as unknown as SqliteSavedModelRepository)
+                : realRepos.get(ctor, ...rest),
+        execute: (fn) => realRepos.execute(fn),
+    } as typeof realRepos);
     return new DefaultAgentRunner(deps.session, deps.registry, deps.toolCtx, true);
 }
 
@@ -573,20 +584,24 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
     });
 
     it("ChatAgentSession.truncateAfterMessage 委托 MessageService.truncateAfter（接口存在性）", async () => {
-        // 静态契约校验：ChatAgentSession 必须暴露 truncateAfterMessage；
-        // 不进 SQLite，仅确认接口接线，避免后续重构静默丢失。
-        const fake: {
-            listBySession: typeof Function;
-            append: typeof Function;
-            truncateAfter: (sid: string, id: string | null) => Promise<void>;
-        } = {
-            listBySession: async () => [],
-            append: async () => ({}) as never,
-            truncateAfter: async () => Result.ok(undefined),
+        // 静态契约校验：ChatAgentSession 必须暴露 truncateAfterMessage；依赖已改类内
+        // 取值属性（对象装配拍板②），messages 切片经登记表登记假件验证委托接线，
+        // 避免后续重构静默丢失。
+        let truncateCalls = 0;
+        const fake = {
+            listBySession: async () => ({ kind: "completed", value: [] }),
+            append: async () => Result.ok({} as never),
+            hideRange: async () => Result.ok(0),
+            truncateAfter: async () => {
+                truncateCalls += 1;
+                return Result.ok(undefined);
+            },
         };
-        const cs = new ChatAgentSession(fake as never, "s1");
+        registerInternalRow("messages", fake as unknown as CoreSet["messages"]);
+        const cs = new ChatAgentSession("s1");
         await cs.truncateAfterMessage(null);
         await cs.truncateAfterMessage("m1");
+        assert.equal(truncateCalls, 2, "truncateAfterMessage 两次调用都委托到 messages 行的 truncateAfter");
         assert.equal(typeof cs.truncateAfterMessage, "function");
     });
 });

@@ -64,6 +64,9 @@ fakeServices('sessionFs', {rollbackWithDraft: mockRollbackWithDraft});
 // 薄壳转调 manager 行（真管理器无参构造）。
 fakeServices('chatRepo', new ChatRepository());
 fakeServices('chat', new DefaultChatService());
+// 草稿落库句柄（writeComposerState 经 SessionsApi 的 sessions 取值属性现取）：落库
+// payload 断言落 mockSessions.setComposerDraftJson。
+fakeServices('sessions', mockSessions);
 fakeServices('agentRegistry', {resolveSessionAgentMeta: jest.fn()});
 fakeServices('chatSessionsApi', new SessionsApi());
 fakeServices('projectComposerStatusManager', new ProjectComposerStatusManager());

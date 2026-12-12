@@ -1,12 +1,14 @@
-import {VfsParts} from '@novel-master/core/service/vfs';
-import {WorkplaceOpsService} from '@novel-master/core/service/workplace';
 import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {fakeServices} from '../test-utils/fake-services';
-import {createVfsRepository} from '@/lib/repository/vfs/impl/vfs.repository';
+// 对象装配改道（原核心包出口单例 VfsParts / WorkplaceOpsService 随「两端不引核心包
+// 实例」退役；原工厂函数 createVfsRepository / createUserVfsTurnRepository 随仓储
+// 改类内取值属性退役）：零件/规则成员经核心登记表行取，仓储/服务走零参类。
+import {CoreServices} from '@novel-master/core/registry';
+import {VfsRepository} from '@/lib/repository/vfs/impl/vfs.repository';
 import {VfsListManager} from '@/lib/service/vfs/impl/vfs-list.service';
-import {createUserVfsTurnRepository} from '@/lib/repository/vfs/impl/user-vfs-turn.repository';
+import {UserVfsTurnRepository} from '@/lib/repository/vfs/impl/user-vfs-turn.repository';
 import {VfsEntryManager} from '@/lib/service/vfs/impl/vfs-entry.service';
 import {UserVfsTurnManager} from '@/lib/service/vfs/impl/user-vfs-turn.service';
 
@@ -208,14 +210,24 @@ jest.mock('@/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
 }));
 fakeServices('files', {unifiedToolTurnEnabled: () => false});
-fakeServices('vfsApi', {refreshRuleSnapshot: async () => ({ok: true as const, value: undefined}), pickImportBytes: mockPickImportBytes, importBytes: mockImportBytes, exportBytes: mockExportBytes, inclusionModeLabel: mode => WorkplaceOpsService.inclusionModeLabel(mode), nextInclusionMode: mode => WorkplaceOpsService.nextInclusionMode(mode), validateEntryName: name => VfsParts.validateEntryName(name)});
-fakeServices('vfsList', new VfsListManager({vfs: () => FAKE_VFS as never, workplace: () => FAKE_WORKPLACE as never, workplaceOps: WorkplaceOpsService}));
-fakeServices('vfsEntries', new VfsEntryManager({
-    workplace: () => FAKE_WORKPLACE as never,
-    vfsRepo: createVfsRepository({vfs: () => FAKE_VFS as never, conn: {} as never, workplace: () => FAKE_WORKPLACE as never}),
-    userVfsTurnManager: new UserVfsTurnManager({userVfsTurnRepo: createUserVfsTurnRepository({userVfsTurn: {} as never, vfs: () => FAKE_VFS as never}), projectComposerStatus: {forSession: async () => []} as never}),
-    userVfsTurnRepo: createUserVfsTurnRepository({userVfsTurn: {} as never, vfs: () => FAKE_VFS as never}),
-}));
+fakeServices('vfsApi', {refreshRuleSnapshot: async () => ({ok: true as const, value: undefined}), pickImportBytes: mockPickImportBytes, importBytes: mockImportBytes, exportBytes: mockExportBytes, inclusionModeLabel: mode => CoreServices.get('workplaceOps').inclusionModeLabel(mode), nextInclusionMode: mode => CoreServices.get('workplaceOps').nextInclusionMode(mode), validateEntryName: name => CoreServices.get('vfsParts').validateEntryName(name), formatErrorForUser: (error: unknown) => CoreServices.get('vfsParts').formatErrorForUser(error)});
+// vfs 仓储链的 core 触点走核心登记表行：vfs / workplaceAt 两行盖同名 FAKE 造实例
+// 函数（VfsRepository / UserVfsTurnRepository 经取值属性现取），userVfsTurn 行沿用
+// 旧 harness 的 {} 替身（本套件不触其业务路径）；workplaceOps / vfsParts 是纯零件
+// 常驻行，真行零装配直用。
+CoreServices.register('vfs', (() => FAKE_VFS) as never);
+CoreServices.register('workplaceAt', (() => FAKE_WORKPLACE) as never);
+CoreServices.register('userVfsTurn', {} as never);
+// vfsList / vfsEntries 两行真类零参构造，四个依赖槽（vfs / workplace / vfsRepo /
+// userVfsTurnManager / userVfsTurnRepo）逐名给 FAKE 桥接或真类实例。
+fakeServices('vfs', (() => FAKE_VFS) as never);
+fakeServices('workplace', (() => FAKE_WORKPLACE) as never);
+fakeServices('vfsList', new VfsListManager());
+fakeServices('vfsRepo', new VfsRepository());
+fakeServices('userVfsTurnRepo', new UserVfsTurnRepository());
+fakeServices('projectComposerStatusManager', {forSession: async () => []} as never);
+fakeServices('userVfsTurnManager', new UserVfsTurnManager());
+fakeServices('vfsEntries', new VfsEntryManager());
 import {VfsFileManager} from '../src/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 import {coreT} from '@/lib/utils/i18n/core';

@@ -20,7 +20,7 @@ function storeWith(raw: Record<string, string | undefined>, set = jest.fn(async 
     } as unknown as KkvService;
     // 对象装配改道（原 UiPrefRepository.create(kkv) 工厂）：kkv 假件登记进核心登记表后取 uiPref 行。
     CoreServices.register('kkv', kkv);
-    return Services.get('uiPref');
+    return Services.get('uiPrefRepo');
 }
 
 /** core raw 偏好口的内存替身：versionRetentionLimit 的读写只经过 getPreference / setPreference。 */
@@ -37,7 +37,7 @@ function prefsWith(raw: Record<string, string | undefined>): PersistentPreferenc
 function serviceWith(store: UiPrefStore) {
     Services.register('preferences', {} as never);
     Services.register('compactionConditionsRepo', {} as never);
-    Services.register('uiPref', store as never);
+    Services.register('uiPrefRepo', store as never);
     return Services.get('chatConfig');
 }
 
@@ -45,20 +45,20 @@ function serviceWith(store: UiPrefStore) {
 function serviceWithPrefs(preferences: PersistentPreferences) {
     Services.register('preferences', preferences as never);
     Services.register('compactionConditionsRepo', {} as never);
-    Services.register('uiPref', storeWith({}) as never);
+    Services.register('uiPrefRepo', storeWith({}) as never);
     return Services.get('chatConfig');
 }
 
 describe('chat-rich-text-pref', () => {
     it('defaults to false when key is missing', async () => {
         CoreServices.register('kkv', createMemoryKkv());
-        const store = Services.get('uiPref');
+        const store = Services.get('uiPrefRepo');
         await expect(serviceWith(store).richText.read()).resolves.toBe(false);
     });
 
     it('round-trips true after write', async () => {
         CoreServices.register('kkv', createMemoryKkv());
-        const store = Services.get('uiPref');
+        const store = Services.get('uiPrefRepo');
         const service = serviceWith(store);
         await service.richText.write(true);
         await expect(service.richText.read()).resolves.toBe(true);
@@ -101,13 +101,13 @@ describe('message-notification-pref', () => {
             set: jest.fn(async () => undefined),
             listKeys: jest.fn(async () => []),
         } as unknown as KkvService);
-        const store = Services.get('uiPref');
+        const store = Services.get('uiPrefRepo');
         await expect(serviceWith(store).notifications.read()).resolves.toBe(false);
     });
 
     it('KKV 未写值：get 走 NOT_FOUND 回退 APP_UI_DEFAULTS，默认关', async () => {
         CoreServices.register('kkv', createMemoryKkv());
-        const store = Services.get('uiPref');
+        const store = Services.get('uiPrefRepo');
         // 锁 defaults 表翻转：若 APP_UI_DEFAULTS 仍为 'true'，get 回退命中
         // readBoolPref 的 raw === 'true' 分支直返 true，本断言即挂。
         await expect(serviceWith(store).notifications.read()).resolves.toBe(false);

@@ -1,7 +1,7 @@
 /**
  * Agent run 内 VFS write：不走已退役的 BlockStore.capture；write 可 upsert file_cache。
  */
-import {  getNovelMasterTestContext  } from "../../helpers/novel-master-fixture.js";
+import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../../helpers/novel-master-fixture.js";
 import type { SkillService } from "../../../src/api/service/skills/port/skill.port.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
 import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
@@ -12,6 +12,14 @@ import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
 import {  DefaultAgentRunner, type AgentRunnerPreferences, type AgentRunnerSkills, type AgentSession  } from "../../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import {  DefaultModelRequestService  } from "../../../src/internal/domain/manager/provider/model-request.manager.js";
+
+// 探针：抓真服务 request 的调用栈
+const origRequest = DefaultModelRequestService.prototype.request;
+DefaultModelRequestService.prototype.request = function (...args: unknown[]) {
+    console.error("[probe-real-request-stack]", new Error().stack?.split("\n").slice(1, 5).join("\n---"));
+    return origRequest.apply(this, args as []);
+};
 import {  InMemoryAgentSession  } from "../../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import { SimpleEventBus } from "@novel-master/core/common";
@@ -40,19 +48,21 @@ const RUN_MODEL_ID = "anthropic/claude";
  */
 function registerRunnerDeps(options: {
     session: AgentSession;
-    model: Pick<DefaultModelRequestService, "request">;
+    modelRequests: Pick<DefaultModelRequestService, "request">;
     registry: ToolRegistry<BuiltinToolContext>;
     toolCtx: BuiltinToolContext;
     eventBus?: SimpleEventBus;
     skills?: () => AgentRunnerSkills;
     preferences?: AgentRunnerPreferences;
+    /** 用例持有的 sessionKkv 桩：登记表桩用同一实例，runner 的 file_cache 写与用例断言同源（原 runnerDeps 逐键对应）。 */
+    sessionKkv?: ReturnType<typeof createMemorySessionKkv>;
 }): DefaultAgentRunner {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequests", options.model as DefaultModelRequestService);
+    core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
     if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
     if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
-    registerInternalRow("sessionKkv", createMemorySessionKkv());
+    registerInternalRow("sessionKkv", options.sessionKkv ?? createMemorySessionKkv());
     const realRepos = getInternalRow("repos");
     registerInternalRow("repos", {
         get: (ctor, ...rest) =>
@@ -130,6 +140,9 @@ function createMockModel(
         }),
     };
 }
+
+// registerRunnerDeps 经 getNovelMasterTestContext 取 conn——夹具在文件级装一代（同目录先例）。
+novelMasterTestFixture();
 
 describe("AgentRunner workplace assemble (retire capture)", () => {
     it("T-WEC9: Agent run 内 VFS write 不调 materialize；可 upsert file_cache", async () => {

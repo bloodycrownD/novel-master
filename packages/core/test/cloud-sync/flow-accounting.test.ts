@@ -9,9 +9,9 @@
  *
  * 搭法（assemble-backfill-no-recompress 坏行桩范式）：mock.module 替换
  * CloudSyncCoordinator，注册必须先于被测模块的动态 import；config manager 以
- * 结构 stub 注入（patchLocalStatus 调用参数按序全量记录）；取消经 manager
- * 公开的 cancelSync 派发（登记表 → 登记作用域 checkpoint 命中 → 协调器抛
- * AbortError → 管理器原样上抛且账本记 cancelled 不记 error）。
+ * 结构 stub 注册内部行 cloudSyncConfigManager（patchLocalStatus 调用参数按序全量
+ * 记录）；取消经 manager 公开的 cancelSync 派发（登记表 → 登记作用域 checkpoint
+ * 命中 → 协调器抛 AbortError → 管理器原样上抛且账本记 cancelled 不记 error）。
  *
  * @module test/cloud-sync/flow-accounting
  */
@@ -22,6 +22,12 @@ import { AbortError } from "../../src/api/common/errors/abort-error.js";
 import { Result } from "../../src/api/common/errors/either.js";
 import type { CloudSyncCoordinatorDeps } from "../../src/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js";
 import type { CloudSyncConfigManager } from "../../src/internal/domain/manager/cloud-sync/cloud-sync-config.manager.js";
+import {  registerInternalRow  } from "../helpers/fresh-core.js";
+
+// di 改道（对象装配拍板②）：CloudSyncFlowManager 零参构造，config manager 经内部行
+// cloudSyncConfigManager 取值属性取。登记表绑定随 fresh-core 的 import 完成（core-services
+// 模块求值时 bindCoreInternal），用例只需 registerInternalRow 盖当代 stub；不调 freshCore——
+// install 换代会让 mock.module 的模块桩失效（实测探针，TLA 下 mock 与 install 互斥）。
 
 /** 协调器请求形状：管理器把 deps+options+checkpoint 摊平成单参对象，fake 只消费 checkpoint。 */
 type CoordinatorRequest = { checkpoint?: () => unknown };
@@ -34,9 +40,11 @@ let coordinatorPush: (request: CoordinatorRequest) => Promise<unknown> = async (
     throw new Error("coordinatorPush not wired");
 };
 
-// 1) 注册协调器桩（namedExports 必须补齐管理器消费的面；说明符与 manager 内部
-//    import 同串——同一解析 URL 才命中模块缓存）。
-mock.module("@/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js", {
+// 1) 注册协调器桩（namedExports 必须补齐管理器消费的面；mock.module 以解析后的
+//    模块 URL 为键——相对路径与 manager 内部的 "@/..." import 解析到同一 URL 才
+//    命中模块缓存，@/ 别名串经 mock.module 自己的 resolve 不展开 tsconfig paths，
+//    键对不上 mock 就落空（assemble-backfill-no-recompress 先例同款相对写法））。
+mock.module("../../src/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js", {
     namedExports: {
         CloudSyncCoordinator: class {
             pull(request: CoordinatorRequest): Promise<unknown> {
@@ -49,10 +57,19 @@ mock.module("@/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js", {
     },
 });
 
-// 2) mock 之后动态 import 被测链路（顺序不可换）。
-const { CloudSyncFlowManager } = await import(
-    "../../src/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.js"
-);
+// 2) 被测链路的类型引用与延迟加载。di 改道后 config manager 经登记行 stub 注入，
+//    而 CoreServices 引擎一旦被写（任一用例的 registerInternalRow），mock.module 对
+//    已加载模块绑定替换就会失效（实测探针，TLA 与用例内写都触发）——manager 的首次
+//    求值必须推迟到 stub 注册之后：query URL 独立缓存键，四个用例共享同一求值实例
+//    （首个用例装配时求值），其协调器 import 经 mock hook 拿到桩。
+type FlowManagerModule = typeof import("../../src/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.js");
+
+/** 取被测管理器类（query URL 独立缓存键，见上注释；类型面仍钉在真实模块）。 */
+async function loadFlowManagerClass(): Promise<FlowManagerModule["CloudSyncFlowManager"]> {
+    return (await import(
+        "../../src/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.js?flow-accounting"
+    )).CloudSyncFlowManager;
+}
 
 /** 记账 stub：patchLocalStatus 的调用参数按序全量记录，配置侧恒 ok/已配置。 */
 function makeConfigStub(): {
@@ -70,10 +87,13 @@ function makeConfigStub(): {
     return { patches, config: config as unknown as CloudSyncConfigManager };
 }
 
-/** 协调器 deps stub：管理器只透传给协调器（fake 不消费），按结构给最小面。 */
+/** 协调器 deps stub：管理器只透传给协调器（fake 不消费），按结构给最小面。
+ * isAgentActive 恒 false：记账面用例测的是 push/pull 的账本时序，agent 空闲是前提。 */
 const coordinatorDeps = {
     storage: {},
-    dbSync: {},
+    dbSync: {
+        isAgentActive: (): boolean => false,
+    },
     pathPrefix: "novel-master/sync/",
     deviceId: "device-under-test",
     exportTempPath: "/tmp/flow-accounting-export.nmbackup",
@@ -82,21 +102,19 @@ const coordinatorDeps = {
     getSnapshotBytes: async () => 0,
 } as unknown as CloudSyncCoordinatorDeps;
 
-/** 现造管理器：createStorage / parseStatusJson 不在 pull/push 面上，给占位实现。 */
-function makeManager(config: CloudSyncConfigManager): InstanceType<typeof CloudSyncFlowManager> {
-    return new CloudSyncFlowManager({
-        config,
-        createStorage: () => {
-            throw new Error("createStorage 不在 pull/push 记账面上");
-        },
-        parseStatusJson: () => Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "unused" })),
-    });
+/** 现造管理器：对象装配拍板②——config manager 改内部行 cloudSyncConfigManager 取值
+ * 属性，用例级注册当代 stub；createStorage / parseStatusJson 构造参数已拆（status
+ * 解析直调零件层纯规则，存储工厂只在 readRemoteRev 面，不在 pull/push 记账面上）。 */
+async function makeManager(config: CloudSyncConfigManager): Promise<InstanceType<FlowManagerModule["CloudSyncFlowManager"]>> {
+    registerInternalRow("cloudSyncConfigManager", config);
+    const FlowManager = await loadFlowManagerClass();
+    return new FlowManager();
 }
 
 describe("CloudSyncFlowManager push 记账与 pull/push 取消记账（R12 下沉单元面）", () => {
     it("push 成功：账本推进 lastSyncedRev 到协调器返回 rev 且记 success", async () => {
         const { patches, config } = makeConfigStub();
-        const manager = makeManager(config);
+        const manager = await makeManager(config);
         coordinatorPush = async () => Result.ok({ rev: 42 });
 
         const result = await manager.push(coordinatorDeps, {});
@@ -111,7 +129,7 @@ describe("CloudSyncFlowManager push 记账与 pull/push 取消记账（R12 下�
 
     it("push 失败：协调器 err 账本记 error+错误明细、不推进 lastSyncedRev", async () => {
         const { patches, config } = makeConfigStub();
-        const manager = makeManager(config);
+        const manager = await makeManager(config);
         const failure = new AppError("CLOUD_SYNC_NOT_CONFIGURED");
         coordinatorPush = async () => Result.err(failure);
 
@@ -127,7 +145,7 @@ describe("CloudSyncFlowManager push 记账与 pull/push 取消记账（R12 下�
 
     it("pull 取消：cancelSync 派发后协调器在 checkpoint 命中取消（user-stop）抛 AbortError，账本记 cancelled+abort 明细且原样上抛", async () => {
         const { patches, config } = makeConfigStub();
-        const manager = makeManager(config);
+        const manager = await makeManager(config);
         coordinatorPull = async (request) => {
             // 协调器在真实阶段边界命中：先由登记表取消，再问 checkpoint。
             manager.cancelSync("local");
@@ -146,7 +164,7 @@ describe("CloudSyncFlowManager push 记账与 pull/push 取消记账（R12 下�
 
     it("push 取消：同款取消路径账本记 cancelled+abort 明细、不记 error", async () => {
         const { patches, config } = makeConfigStub();
-        const manager = makeManager(config);
+        const manager = await makeManager(config);
         coordinatorPush = async (request) => {
             manager.cancelSync("local");
             assert.deepEqual(request.checkpoint?.(), { kind: "cancelled", reason: "user-stop" });

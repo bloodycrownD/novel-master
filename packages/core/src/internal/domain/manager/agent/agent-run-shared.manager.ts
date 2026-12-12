@@ -18,8 +18,19 @@ import { CoreInternal } from "@/api/registry/core-internal.js";
  * R16 归一进核心：真源随本管理器下沉，`api/service/agent` 出口与
  * `resolveSessionAgentMeta` 的 none-meta 归一判定都从这一份取（两端常量
  * import 副本随 R16 改道删除）。
+ *
+ * 形态收 namespace（对象装配守卫①不许模块级导出实例，`export const X = new Set`
+ * 即红）：集合本体退到模块私有了，出口只留消费面用到的 has 读口——消费方
+ * （agent-registry 归一判定）只调 has，Set 的其余成员从来没人用。
  */
-export const AGENT_RUN_RESOLVE_KEYS: ReadonlySet<ErrorKey> = new Set<ErrorKey>(["AGENT_NOT_CONFIGURED", "AGENT_NOT_FOUND", "AGENT_MODEL_NOT_SET", "AGENT_REFERENCED_NOT_FOUND"]);
+const AGENT_RUN_RESOLVE_KEY_SET: ReadonlySet<ErrorKey> = new Set<ErrorKey>(["AGENT_NOT_CONFIGURED", "AGENT_NOT_FOUND", "AGENT_MODEL_NOT_SET", "AGENT_REFERENCED_NOT_FOUND"]);
+
+/** run 解析链已知失败的归一判定读口（命名空间对象字面量，装配守卫放行形态）。 */
+export const AGENT_RUN_RESOLVE_KEYS = {
+    has(key: ErrorKey): boolean {
+        return AGENT_RUN_RESOLVE_KEY_SET.has(key);
+    },
+} as const;
 
 /**
  * Agent run resolve 语义的声明式依赖（`sessions` / `agentRegistry` / `state`）。

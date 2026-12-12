@@ -12,7 +12,7 @@
  * @module test/service/agent/agent-stream-registry.test
  */
 
-import {  getNovelMasterTestContext  } from "../../helpers/novel-master-fixture.js";
+import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../../helpers/novel-master-fixture.js";
 import type { SkillService } from "../../../src/api/service/skills/port/skill.port.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
 import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
@@ -40,30 +40,42 @@ const PROJECT_ID = "test-project";
 const SESSION_ID = "test-session";
 const MODEL_ID = "anthropic/claude";
 
+novelMasterTestFixture();
+
 /**
  * di 测试改道（对象装配方案「测试」节）：DefaultAgentRunner 的依赖全部改为类内取值属性经
  * CoreInternal 取——假件登记进登记表（register 进条目，读取时条目优先于行缓存），
  * runner 只直构四个每 run 数据（session / registry / toolCtx）。与原 runnerDeps 逐键对应：
  * modelRequests / eventBus / skills / preferences 是测试可替换的假件，sessionKkv 默认登记内存
- * 假件（原 runnerDeps 同款），savedModels 经 repos 行按类取——登记只拦 SavedModelRepository 的
+ * 假件（传入用例预置的假件时登记传入的），streamRegistry 经 agentTurnExtras 条目装
+ * （桌面生产形态：条目 = {secretStore, streamRegistry}；缺省不装 = 手机代形态），
+ * savedModels 经 repos 行按类取——登记只拦 SavedModelRepository 的
  * noop 假件、其余转投真 repos；promptTokenUsage / lastPromptUsage / workplace / messageCheckpoint
  * 走登记表真件（与原缺省填充一致）。
  */
 function registerRunnerDeps(options: {
     session: AgentSession;
-    model: Pick<DefaultModelRequestService, "request">;
+    modelRequests: Pick<DefaultModelRequestService, "request">;
     registry: ToolRegistry<BuiltinToolContext>;
     toolCtx: BuiltinToolContext;
     eventBus?: SimpleEventBus;
     skills?: () => AgentRunnerSkills;
     preferences?: AgentRunnerPreferences;
+    sessionKkv?: ReturnType<typeof createMemorySessionKkv>;
+    streamRegistry?: AgentStreamRegistryImpl;
 }): DefaultAgentRunner {
     const core = freshCore(getNovelMasterTestContext().conn);
-    core.register("modelRequests", options.model as DefaultModelRequestService);
+    core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
     if (options.skills != null) core.register("skills", options.skills() as unknown as SkillService);
     if (options.preferences != null) core.register("preferences", options.preferences as unknown as PersistentPreferences);
-    registerInternalRow("sessionKkv", createMemorySessionKkv());
+    registerInternalRow("sessionKkv", options.sessionKkv ?? createMemorySessionKkv());
+    if (options.streamRegistry != null) {
+        core.register("agentTurnExtras", {
+            secretStore: core.get("secretStore"),
+            streamRegistry: options.streamRegistry,
+        });
+    }
     const realRepos = getInternalRow("repos");
     registerInternalRow("repos", {
         get: (ctor, ...rest) =>

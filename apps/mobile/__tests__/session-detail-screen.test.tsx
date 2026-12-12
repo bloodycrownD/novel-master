@@ -128,6 +128,10 @@ const mockChatSessionsApi = {
 
 import {fakeServices} from '../test-utils/fake-services';
 fakeServices('chatSessionsApi', mockChatSessionsApi);
+// agents 服务（AgentsServiceImpl 零参直构，对象装配拍板②）的类内取值属性读 sessions /
+// state 两个条目槽（T-M5 的 selectSession / selectWorkspace 断言就落在这两个替身上）。
+fakeServices('sessions', mockRuntime.sessions as never);
+fakeServices('state', mockRuntime.state as never);
 // isAgentLocked / isModelLocked / isAgentDeleted 的 mock 跟真实逻辑保持一致：
 // agent 卡仅 meta 未加载时锁（none 态放开为待重选）；model 卡 none 态仍锁。
 jest.mock('@/lib/logic/chat/chat-agent-meta', () => {
@@ -567,7 +571,8 @@ describe('T-M5 picker select 分流', () => {
     });
 
     it('会话内 agent 选择：selectSessionAgent 写 session agentId，不碰 workspace 全局', async () => {
-        await new AgentsServiceImpl(mockRuntime as never).picker.selectSession('s1', 'agent-a');
+        // 对象装配改道（原字面量 runtime 直构）：类内取值属性经 fake-services 槽现取，零参直构。
+        await new AgentsServiceImpl().picker.selectSession('s1', 'agent-a');
         expect(mockSessionsUpdateSessionAgentConfig).toHaveBeenCalledWith('s1', {
             agentId: 'agent-a',
         });
@@ -575,7 +580,7 @@ describe('T-M5 picker select 分流', () => {
     });
 
     it('全局 agent 选择：selectWorkspaceAgent 调 setCurrentAgentId，不写 session 绑定', async () => {
-        await new AgentsServiceImpl(mockRuntime as never).picker.selectWorkspace('agent-a');
+        await new AgentsServiceImpl().picker.selectWorkspace('agent-a');
         expect(mockStateSetCurrentAgentId).toHaveBeenCalledWith('agent-a');
         expect(mockSessionsUpdateSessionAgentConfig).not.toHaveBeenCalled();
     });

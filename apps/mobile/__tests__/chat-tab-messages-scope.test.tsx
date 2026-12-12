@@ -15,8 +15,8 @@ import {readFileSync} from 'fs';
 import {join} from 'path';
 import {SessionStreamUnitManager} from '../src/lib/service/chat/impl/session-stream-unit-manager.service';
 import {SimpleEventBus} from '@novel-master/core/common';
+import {Services} from '../src/lib/service/registry';
 import {SessionViewCache} from '../src/lib/logic/chat/chat-session-view-cache';
-import type {MobileNovelMasterRuntime} from '../src/lib/manager/runtime.port';
 import type {ChatMessageData} from '@novel-master/core/model/chat';
 
 function makeMessage(sid: string, seq: number): ChatMessageData {
@@ -32,27 +32,28 @@ function makeMessage(sid: string, seq: number): ChatMessageData {
 
 function createHarness(tailImpl: (sid: string) => Promise<ChatMessageData[]>) {
     const eventBus = new SimpleEventBus();
+    // 对象装配改道（原字面量 runtime 直构）：七个服务依赖改登记假件（同名后填覆盖前填，
+    // 类内取值属性调用时现取），构造参数只剩数据旋钮（本套件纯内存模式，不注 runStateService）。
     const runtime = {
-        eventBus,
-        abortRegistry: {
-            has: jest.fn(() => false),
-            abort: jest.fn(),
-            register: jest.fn(),
-            unregister: jest.fn(),
-        },
         sessions: {get: jest.fn(async (sid: string) => ({id: sid}))},
         projects: {get: jest.fn(async (pid: string) => ({id: pid}))},
         messages: {
             listBySessionTail: jest.fn(async (sid: string) => ({kind: 'completed' as const, value: await tailImpl(sid)})),
             listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []})),
         },
-    } as unknown as MobileNovelMasterRuntime;
-    const manager = new SessionStreamUnitManager({
-        ...runtime,
-        // 裁决 3：runAgentTurn 改必填（原默认 AgentRunService.run 包装已删）；本套件不驱动 run，给静默桩。
-        runAgentTurn: jest.fn(async () => undefined) as never,
-        notifications: {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never,
+    };
+    Services.register('eventBus', eventBus as never);
+    // runRepo 假件：hydrateRunStates 空灌（本套件不驱水合）、isRunActive 供收尾校准探针轮询。
+    Services.register('runRepo', {
+        hydrateRunStates: jest.fn(async () => ({interruptedRows: [], settledRows: []})),
+        isRunActive: jest.fn(() => false),
     } as never);
+    Services.register('sessions', runtime.sessions as never);
+    Services.register('projects', runtime.projects as never);
+    Services.register('messages', runtime.messages as never);
+    Services.register('agentRunManager', {run: jest.fn(async () => undefined)} as never);
+    Services.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
+    const manager = new SessionStreamUnitManager({});
     manager.markHydrated();
     return {manager, runtime};
 }

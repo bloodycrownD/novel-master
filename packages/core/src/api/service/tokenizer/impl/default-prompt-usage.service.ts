@@ -23,7 +23,7 @@ import type { PromptAssemblyOptions } from "@/internal/domain/manager/prompt/ren
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
-import type { PromptTokenCountResult } from "@/internal/domain/repo/tokenizer/port/count-prompt-llm-input.port.js";
+import type { PromptTokenCountResult } from "@/internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
 import type { SessionTokenStats } from "@/api/model/tokenizer/session-token-stats.js";
 
 import type { CountPromptLlmInputParams } from "@/api/model/tokenizer/count-prompt-llm-input-params.js";

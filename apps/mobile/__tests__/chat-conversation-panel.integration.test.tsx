@@ -90,7 +90,6 @@ jest.mock('../src/lib/service/registry', () => ({
 import {fakeServices, resetFakeServices} from '../test-utils/fake-services';
 import {SessionsApi} from '../src/lib/service/chat/impl/sessions-api.service';
 import {MessagesService} from '../src/lib/service/chat/impl/messages.service';
-import {ManualCompactionService} from '../src/lib/service/chat/impl/manual-compaction.service';
 import {ChatConfigService} from '../src/lib/service/chat-config/impl/chat-config.service';
 jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
@@ -205,18 +204,37 @@ function installFakeServices(): void {
     mockSessionsDeps.setComposerDraftJson = jest.fn(async () => ({ok: true as const, value: true}));
     mockStreamUnitManager.startRun = jest.fn(async () => ({ok: true}));
     mockStreamUnitManager.stop = jest.fn();
-    fakeServices('chatSessionsApi', new SessionsApi({sessions: mockSessionsDeps as never, state: {}, agentRegistry: {}, coreProviders: {}, providerModels: {}} as never));
+    // 对象装配改道（原「真类 + 字面量假 deps」直构）：薄委托行改零参真类实例，假件逐名
+    // 填槽——类内取值属性调用时经 fakeGet 现取；chatRepo 走登记行真类（核心 ChatParts/
+    // 扫描零件 jest 可加载），其 agentRegistry 依赖按调用面在核心登记表给最小 stub。
+    fakeServices('sessions', mockSessionsDeps as never);
+    fakeServices('state', {} as never);
+    fakeServices('agentRegistry', {} as never);
+    fakeServices('coreProviders', {} as never);
+    fakeServices('providerModels', {} as never);
+    fakeServices('messages', {} as never);
+    fakeServices('compactionRepo', {runManualCompaction: async () => ({kind: 'completed', value: {ok: true}}), cancelManualCompaction: () => undefined} as never);
+    fakeServices('mcpConfigRepo', {connectUnconnected: async () => undefined} as never);
+    fakeServices('sessionStreamUnitManager', mockStreamUnitManager as never);
+    fakeServices('preferences', {getLlmStreamEnabled: async () => ({ok: true as const, value: true})} as never);
+    fakeServices('compactionConditionsRepo', {} as never);
+    fakeServices('uiPrefRepo', {} as never);
+    fakeServices('chatSessionsApi', new SessionsApi());
     // R21/R13 后 chatMessages 行 deps = messages/compactionRepo/manualCompaction/mcpConfigRepo/
-    // sessionStreamUnitManager（abortRegistry 随登记表收核心撤除）；工厂改类（§五 5.5）。
-    fakeServices('chatMessages', new MessagesService({messages: {}, compactionRepo: {cancelManualCompaction: () => undefined}, manualCompaction: new ManualCompactionService({compactionRepo: {runManualCompaction: async () => ({kind: 'completed', value: {ok: true}}), cancelManualCompaction: () => undefined}} as never), mcpConfigRepo: {connectUnconnected: async () => undefined}, sessionStreamUnitManager: mockStreamUnitManager as never} as never));
-    fakeServices('chatConfig', new ChatConfigService({preferences: {getLlmStreamEnabled: async () => ({ok: true as const, value: true})}, compactionConditionsRepo: {}, uiPref: {}} as never));
+    // sessionStreamUnitManager（abortRegistry 随登记表收核心撤除）。
+    fakeServices('chatMessages', new MessagesService());
+    fakeServices('chatConfig', new ChatConfigService());
     fakeServices('projectComposerStatus', {forSession: jest.fn(async () => [])});
-    // chat 槽（service-rules 新行）：真类 + 真 ChatRepository（核心 ChatParts/扫描单例是
-    // 纯零件，jest 可加载）；resolveSessionAgentMeta 的 agentRegistry 依赖按调用面给最小 stub。
-    fakeServices('chat', new (require('../src/lib/service/chat/impl/chat.service').DefaultChatService)({chatRepo: new (require('../src/lib/repository/chat/impl/chat.repository').ChatRepository)({agentRegistry: {resolveSessionAgentMeta: async () => ({ok: true as const, value: {source: 'none' as const, agentName: '', modelLabel: '', hasDedicatedModel: false, modelSource: 'agent-pin' as const}})} as never})}));
-    // 树内批注草稿改经登记表取件（Services.get('annotateDraft')）：impl 改类（§五 5.5），
-    // 槽给真类实例（annotateDraftRepo = 核心静态单例，registry 行同款装配）。
-    fakeServices('annotateDraft', new (require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService)({annotateDraftRepo: require('@novel-master/core/service/chat').annotateDraftService}));
+    // chat 槽（service-rules 新行）：真类 + 真 chatRepo 行（resolveSessionAgentMeta 的
+    // agentRegistry 依赖按调用面在核心登记表给最小 stub）。
+    fakeServices('chatRepo', new (require('../src/lib/repository/chat/impl/chat.repository').ChatRepository)());
+    fakeServices('chat', new (require('../src/lib/service/chat/impl/chat.service').DefaultChatService)());
+    // 树内批注草稿改经登记表取件（Services.get('annotateDraft')）：impl 改类（§五 5.5）后
+    // 零参直构，annotateDraftRepo 缝 = 登记行真仓储（core annotateDraft 常驻行同源装配）。
+    fakeServices('annotateDraftRepo', new (require('../src/lib/repository/annotate-draft/impl/annotate-draft.repository').AnnotateDraftRepository)());
+    fakeServices('annotateDraft', new (require('../src/lib/service/chat/impl/annotate-draft.service').AnnotateDraftService)());
+    // chatRepo 行的 agentRegistry 触点（核心登记表，CoreServices 模块未 mock，register 即生效）。
+    (require('@novel-master/core/registry').CoreServices as unknown as {register(name: string, value: unknown): void}).register('agentRegistry', {resolveSessionAgentMeta: async () => ({ok: true as const, value: {source: 'none' as const, agentName: '', modelLabel: '', hasDedicatedModel: false, modelSource: 'agent-pin' as const}})});
 }
 
 const tokens = {
@@ -917,7 +935,9 @@ describe('ChatConversationPanel · 原生 dock 接线（Step 5）', () => {
             ChatComposerDraft.applyComposerStatusAttachmentsReplace({
                 sessionId: 's1',
                 attachments: [attachment],
-                annotateDraft: require('@novel-master/core/service/chat').annotateDraftService,
+                // annotateDraftRepo 缝随装配改道取登记行真仓储（原核心静态单例随
+                // 「不许模块级导出实例」退役；union 芯片合并行为同源不变）。
+                annotateDraft: require('../test-utils/fake-services').fakeGet('annotateDraftRepo'),
             });
             await flushPromises();
         });

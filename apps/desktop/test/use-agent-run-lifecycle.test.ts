@@ -2,11 +2,15 @@ import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, it } from "node:test";
-import { DefaultAgentRunLifecycleService, PENDING_RUN_ID } from "@shared/logic/agent";
+import { DefaultAgentRunLifecycleServiceImpl, PENDING_RUN_ID } from "@shared/logic/agent";
 import {
     useAgentRunLifecycle,
     type AgentRunLifecycle,
 } from "@/hooks/useAgentRunLifecycle";
+
+// 对象装配：core 出口单例删除（实例改登记表内部行 runLifecycle，应用侧取不到）；
+// 测试按无状态纯规则现造，断言期望值不变。
+const DefaultAgentRunLifecycleService = new DefaultAgentRunLifecycleServiceImpl();
 
 describe("DefaultAgentRunLifecycleService.shouldAccept", () => {
     it("activeRunId 为空时拒绝", () => {

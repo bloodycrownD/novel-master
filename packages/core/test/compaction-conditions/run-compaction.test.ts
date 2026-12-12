@@ -17,8 +17,12 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "@/api/model/chat/text-blocks.js";
 import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
-import {  DefaultCompactionRunService  } from "../../src/api/service/compaction-conditions/impl/run-compaction.service.js";
-import {  freshCore  } from "../helpers/fresh-core.js";
+// di 测试改道（对象装配拍板）：原模块级单例 DefaultCompactionRunService 退役为内部行
+// compactionRunDefault（两参兼容面收成单参 options，deps 改由 CompactionOps 类内取值
+// 属性行间取），测试直调改道本行；deps 桩（boomKkv / throwingMessages）经
+// registerInternalRow / CoreServices.register 盖行，finally 恢复。
+import {  CoreServices  } from "../../src/api/registry/core-services.js";
+import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  sessionApiPromptTokenCache  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
 import {  SessionApiPromptTokenEntry  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "@/api/model/session-kkv/session-kkv-domains.js";
@@ -49,11 +53,12 @@ function throwingMessages(base: MessageService): MessageService {
 }
 
 async function appendMany(
-    messages: MessageService,
     sessionId: string,
     roles: readonly string[],
 ): Promise<void> {
-    const session = new ChatAgentSession(messages, sessionId);
+    // 对象装配拍板②：ChatAgentSession 构造签名改 sessionId 在前（messages 切片
+    // 改类内取值属性经 messages 行间取），deps 形参退役。
+    const session = new ChatAgentSession(sessionId);
     for (const role of roles) {
         unwrap(await session.append(role, TextBlocks.of(`${role}-${Math.random()}`)));
     }
@@ -133,7 +138,7 @@ describe("runCompaction", () => {
             const sessionId = sessionRow.id;
 
             // 10 条消息：depth 9..0，hideStartDepth=6 会 hide 掉 depth>=6 的前缀段。
-            await appendMany(ctx.messages, sessionId, [
+            await appendMany(sessionId, [
                 "user",
                 "assistant",
                 "user",
@@ -159,16 +164,10 @@ describe("runCompaction", () => {
             await seedPromptTokenRow(sessionId);
             assert.ok(sessionApiPromptTokenCache.get(sessionId) != null);
 
-            const result = await DefaultCompactionRunService.runCompaction(
-                {
-                    sessionKkv: ctx.sessionKkv,
-                    messages: ctx.messages,
-                },
-                {
-                    sessionId,
-                    ...(trigger === undefined ? {} : { trigger }),
-                },
-            );
+            const result = await getInternalRow("compactionRunDefault").runCompaction({
+                sessionId,
+                ...(trigger === undefined ? {} : { trigger }),
+            });
 
             assert.equal(result.ok, true);
 
@@ -195,7 +194,7 @@ describe("runCompaction", () => {
         const sessionRow = unwrap(await ctx.sessions.create(project.id));
         const sessionId = sessionRow.id;
 
-        await appendMany(ctx.messages, sessionId, [
+        await appendMany(sessionId, [
             "user",
             "assistant",
             "user",
@@ -218,13 +217,10 @@ describe("runCompaction", () => {
         });
         await seedPromptTokenRow(sessionId);
 
-        const result = await DefaultCompactionRunService.runCompaction(
-            {
-                sessionKkv: ctx.sessionKkv,
-                messages: ctx.messages,
-            },
-            { sessionId, trigger: "manual" },
-        );
+        const result = await getInternalRow("compactionRunDefault").runCompaction({
+            sessionId,
+            trigger: "manual",
+        });
 
         assert.equal(result.ok, true);
 
@@ -255,22 +251,16 @@ describe("runCompaction", () => {
         // 只放 2 条 assistant：depth 只有 1 / 0，都小于 startDepth=6，
         // slice 内一条消息都圈不进（更谈不上锚定真用户输入），hide 直接早退、
         // **不抛错也不隐藏任何消息**——短会话用户点「压缩上下文」的真实路径。
-        await appendMany(ctx.messages, sessionId, ["assistant", "assistant"]);
+        await appendMany(sessionId, ["assistant", "assistant"]);
 
         await ctx.sessionKkv.set(sessionId, RULE_SNAPSHOT, "canon", "snap");
         await ctx.sessionKkv.set(sessionId, FILE_CACHE, "fc-key", "fc-val");
 
-        const result = await DefaultCompactionRunService.runCompaction(
-            {
-                sessionKkv: ctx.sessionKkv,
-                messages: ctx.messages,
-            },
-            {
-                sessionId,
-                hideStartDepth: 6,
-                trigger: "manual",
-            },
-        );
+        const result = await getInternalRow("compactionRunDefault").runCompaction({
+            sessionId,
+            hideStartDepth: 6,
+            trigger: "manual",
+        });
 
         // spec《总体方案》口径：`ok:true` 即刷，**与 hide 实际命中数无关**。
         assert.equal(result.ok, true);
@@ -293,7 +283,7 @@ describe("runCompaction", () => {
         const sessionRow = unwrap(await ctx.sessions.create(project.id));
         const sessionId = sessionRow.id;
 
-        await appendMany(ctx.messages, sessionId, [
+        await appendMany(sessionId, [
             "user",
             "assistant",
             "user",
@@ -326,16 +316,15 @@ describe("runCompaction", () => {
 
         const records: LogRecord[] = [];
         LogFactory.setDefaultSink({ write: (record) => records.push(record) });
+        registerInternalRow("sessionKkv", boomKkv);
         let result;
         try {
-            result = await DefaultCompactionRunService.runCompaction(
-                {
-                    sessionKkv: boomKkv,
-                    messages: ctx.messages,
-                },
-                { sessionId, trigger: "manual" },
-            );
+            result = await getInternalRow("compactionRunDefault").runCompaction({
+                sessionId,
+                trigger: "manual",
+            });
         } finally {
+            registerInternalRow("sessionKkv", ctx.sessionKkv);
             LogFactory.restoreDefaultSink();
         }
 
@@ -362,7 +351,7 @@ describe("runCompaction", () => {
         // 只放 3 条消息：startDepth=10 远超可见深度，
         // DepthSlice.messageIds 会返回空 → hide-messages 不 hide 任何消息，
         // 但 runCompaction 仍走完整流程（清 kkv + invalidate cache）并返回 ok。
-        await appendMany(ctx.messages, sessionId, [
+        await appendMany(sessionId, [
             "user",
             "assistant",
             "user",
@@ -375,13 +364,10 @@ describe("runCompaction", () => {
         });
         await seedPromptTokenRow(sessionId);
 
-        const result = await DefaultCompactionRunService.runCompaction(
-            {
-                sessionKkv: ctx.sessionKkv,
-                messages: ctx.messages,
-            },
-            { sessionId, hideStartDepth: 10 },
-        );
+        const result = await getInternalRow("compactionRunDefault").runCompaction({
+            sessionId,
+            hideStartDepth: 10,
+        });
 
         assert.equal(result.ok, true);
 
@@ -403,7 +389,7 @@ describe("runCompaction", () => {
         const sessionRow = unwrap(await ctx.sessions.create(project.id));
         const sessionId = sessionRow.id;
 
-        await appendMany(ctx.messages, sessionId, [
+        await appendMany(sessionId, [
             "user",
             "assistant",
             "user",
@@ -427,13 +413,16 @@ describe("runCompaction", () => {
         });
         await seedPromptTokenRow(sessionId);
 
-        const result = await DefaultCompactionRunService.runCompaction(
-            {
-                sessionKkv: ctx.sessionKkv,
-                messages: throwingMessages(ctx.messages),
-            },
-            { sessionId, trigger: "manual" },
-        );
+        CoreServices.register("messages", throwingMessages(ctx.messages));
+        let result;
+        try {
+            result = await getInternalRow("compactionRunDefault").runCompaction({
+                sessionId,
+                trigger: "manual",
+            });
+        } finally {
+            CoreServices.register("messages", ctx.messages);
+        }
 
         assert.equal(result.ok, false);
 

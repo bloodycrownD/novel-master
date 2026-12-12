@@ -151,8 +151,9 @@ test("T-L6 源码契约: main.ts 挂 will-navigate + setWindowOpenHandler + open
     assert.ok(src.includes("shell.openExternal"));
     // MF-2：dev 放行 vite full-reload（拦截会拦死 location.reload 触发的导航）
     assert.ok(src.includes("isDev && url.startsWith(DEV_SERVER_URL)"));
-    // MF-4：http(s) 判定经 core 单源 isHttpLink（ChatParts 转调），不再内联正则
-    assert.ok(src.includes("ChatParts.isHttpLink(url)"));
+    // MF-4：http(s) 判定经 core 单源 isHttpLink（chatParts 行取件转调，di 方案
+    // 拍板「桌面端 src/main 代码可直接 CoreServices.get」），不再内联正则
+    assert.ok(src.includes(`CoreServices.get("chatParts").isHttpLink(url)`));
     assert.ok(!src.includes('/^https?:'));
 });
 

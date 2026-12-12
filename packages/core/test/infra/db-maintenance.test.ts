@@ -9,7 +9,9 @@ import { DbMaintenance } from "@/internal/domain/manager/maintenance/db-maintena
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
-import { createSessionKkvService } from "@/internal/domain/repo/session-kkv/create-session-kkv-service.js";;
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
+import { SqliteDbMaintenanceRepository } from "@/internal/domain/repo/db-maintenance/impl/sqlite-db-maintenance.repository.js";
 import type { DbMaintenanceService } from "@/internal/infra/db-maintenance/index.js";
 
 /**
@@ -32,8 +34,13 @@ before(async () => {
         driver: BETTER_SQLITE3_DRIVER_NAME,
         filename: dbPath,
     });
+    // di 测试改道（对象装配方案「测试」节）：先装一代把 conn 绑进 CoreInternal——
+    // bootstrap 启动链路（技能种入 / 种子 agent / 启动维护）与 DbMaintenance 的
+    // repos 行都经 CoreInternal.get("conn") 取当前连接，与生产「组装根先装 conn
+    // 再 init」同序。
+    freshCore(conn);
     await NovelMasterBootstrap.init(conn);
-    maintenance = DbMaintenance.create(conn);
+    maintenance = new DbMaintenance();
 });
 
 after(async () => {
@@ -76,10 +83,16 @@ function pseudoRandomBody(seed: number, chars: number): string {
     return out;
 }
 
+/** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreInternal，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
+function testSessionKkv(conn: TdbcConnection) {
+    freshCore(conn);
+    return getInternalRow("sessionKkv");
+}
+
 
 describe("数据库维护（infra/db-maintenance）", () => {
     it("T-DM1 文件库：写入→删除产生 freelist→maintenance 回收（freelist 归零、体积下降、缓存 GC 生效）", async () => {
-        const sk = createSessionKkvService(conn);
+        const sk = testSessionKkv(conn);
         const bulkSession = "dm1-bulk";
         const keepSession = "dm1-keep";
 
@@ -177,20 +190,19 @@ describe("数据库维护（infra/db-maintenance）", () => {
     });
 
     it("T-DM2 事务中调用 runDatabaseMaintenance 得到错误而非静默", async () => {
-        // TdbcConnection 无事务状态探测 API（端口仅 execute/query/batch/
-        // transaction/close），服务层不做主动探测；实测 DELETE journal 下事务内
-        // wal_checkpoint 不报错，防护完全落在 VACUUM 的原生报错上（SQLite
-        // 拒绝事务内 VACUUM），此处断言事务中调用得到 reject 而非静默成功。
+        // 防护面不变：实测 DELETE journal 下事务内 wal_checkpoint 不报错，防护
+        // 完全落在 VACUUM 的原生报错上（SQLite 拒绝事务内 VACUUM）。
         //
-        // 注意用 transaction 回调传入的 tx 连接构造服务——真实误用场景就是
-        // 调用方把事务连接喂给维护链路；若误用外层 conn，execute 会撞上
-        // transaction 持有的连接互斥锁形成等待（better-sqlite3 驱动 mutex
-        // 不支持重入），测的不是"SQLite 拒绝事务内 VACUUM"这个防护本身。
-        await assert.rejects(() =>
-            conn.transaction(async (tx) => {
-                await DbMaintenance.create(tx).runDatabaseMaintenance();
-            })
-        );
+        // di 测试改道（对象装配方案「测试」节）：维护服务不再接连接（红线
+        // 「管理器不碰连接」），「把事务连接喂给维护链路」的旧误用面随构造参数
+        // 一起消失；新形态下维护链的 VACUUM 语句经事务视图（repos.execute 回调
+        // 发的 tx 取件口）进事务即撞 SQLite 原生拒绝，事务入口把错误收口成
+        // failed——断言「事务中调维护的 VACUUM 得到错误而非静默 completed」。
+        const outcome = await CoreInternal.get("repos").execute(async (tx) => {
+            await tx.get(SqliteDbMaintenanceRepository).vacuum();
+            return { kind: "completed", value: null };
+        });
+        assert.equal(outcome.kind, "failed", "事务内 VACUUM 必须 failed（SQLite 原生拒绝），不得静默成功");
     });
 
     it("T-DM3 启动维护链路去重：同进程第二次 runStartupMaintenanceOnce 返回 null", async () => {
@@ -198,20 +210,20 @@ describe("数据库维护（infra/db-maintenance）", () => {
         // 执行顺序解耦：用例内先跑一次让标记落位，再断言第二次短路。
         // T-DM1/T-DM2 走的是 `maintenance.runDatabaseMaintenance` 手动路径，
         // 不碰这个标记，故首个调用必然是真执行。
-        const first = await DbMaintenance.runStartupOnce(conn);
+        const first = await new DbMaintenance().runStartupOnce();
         assert.notEqual(first, null, "首个调用应真执行维护链路");
 
-        const second = await DbMaintenance.runStartupOnce(conn);
+        const second = await new DbMaintenance().runStartupOnce();
         assert.equal(second, null, "同进程第二次调用应短路返回 null");
     });
 
     it("T-DM4 手动「数据清理」不受启动去重标记影响：仍真执行并 VACUUM 回收", async () => {
         // 前置：确保启动去重标记已落位，手动路径必须与它无关。
-        await DbMaintenance.runStartupOnce(conn);
+        await new DbMaintenance().runStartupOnce();
 
         // 制造 freelist：24 份互不相同、且不可压缩的 8KB body（约占 48 页），
         // 写完连 entry 引用行与 blob 行一起删掉。
-        const sk = createSessionKkvService(conn);
+        const sk = testSessionKkv(conn);
         const session = "dm4-temp";
         for (let i = 0; i < 24; i++) {
             await sk.set(

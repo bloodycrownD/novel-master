@@ -39,7 +39,9 @@ describe("checkpoint-backfill 任务体（T-MT4）", () => {
             // m2 之后的空窗由任务补点。
             await db.appendMessage(sid, "assistant", "gap");
         }
-        const result = await CheckpointBackfillTask.run({ conn: db.conn, batchBudget: 10 });
+        // 对象装配拍板②：任务类不在登记表（bootstrap 装配点现造），conn 经 CoreInternal
+        // 取当代条目（openCheckpointDb 已 freshCore 装入），实例方法 run 不再吃 conn。
+        const result = await new CheckpointBackfillTask().run({ conn: db.conn, batchBudget: 10 });
         assert.deepEqual(result, { done: true });
         for (const sid of [a, b]) {
             const headers = await db.conn.query<{ id: string }>("SELECT id FROM chat_message WHERE session_id = ? ORDER BY seq", [sid]);
@@ -61,10 +63,10 @@ describe("checkpoint-backfill 任务体（T-MT4）", () => {
             await db.appendMessage(sid, "assistant", "gap");
         }
         // batchBudget=1：只处理第一个进队的会话 → done=false（预算内没跑完）。
-        const truncated = await CheckpointBackfillTask.run({ conn: db.conn, batchBudget: 1 });
+        const truncated = await new CheckpointBackfillTask().run({ conn: db.conn, batchBudget: 1 });
         assert.deepEqual(truncated, { done: false });
         // 全量跑完：软删会话不补点、在用会话补点。
-        const result = await CheckpointBackfillTask.run({ conn: db.conn, batchBudget: 100 });
+        const result = await new CheckpointBackfillTask().run({ conn: db.conn, batchBudget: 100 });
         assert.deepEqual(result, { done: true });
         const headers = await db.conn.query<{ id: string }>("SELECT id FROM chat_message WHERE session_id = ? ORDER BY seq", [alive]);
         assert.equal(await db.checkpointRepo.hasCheckpoint(alive, headers.at(-1)!.id), true);
