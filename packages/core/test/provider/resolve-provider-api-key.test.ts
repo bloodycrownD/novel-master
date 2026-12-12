@@ -23,7 +23,6 @@ function wireCore(secrets: SecretStore, providers: ProviderRepository): void {
     registerInternalRow("repos", {
         get: (ctor, ...rest) => ctor === SqliteProviderRepository ? (providers as unknown as InstanceType<typeof ctor>) : realRepos.get(ctor, ...rest),
         execute: (fn) => realRepos.execute(fn),
-        executeForResult: (fn) => realRepos.executeForResult(fn),
     } as typeof realRepos);
 }
 

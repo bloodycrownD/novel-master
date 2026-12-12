@@ -117,7 +117,7 @@ export const SkillRenamer = {
             await TdbcTemplate.execute(tx, parser, VfsUnifiedPathMigrationSql.renameRevisionSubtreePrefix, { oldPrefix: dir.oldPath, newPrefix: newRoot, rangeEnd });
             // entry 双列前缀改写（含根自身等值分支与 parent_path 同 UPDATE 派生）；
             // renamePrefixInScope 的失败契约是 reject（幽灵路径 NOT_FOUND），直接 await。
-            await entryRepo.renamePrefixInScope(tx, dir.oldPath, newRoot);
+            await entryRepo.renamePrefixInScope(dir.oldPath, newRoot);
             stats.skillRenames += 1;
             // frontmatter 改写经统一写入口落盘（source='system'）并推进 entry.head_version /
             // content_hash（统一写入口自洽，head 有 revision 行）。

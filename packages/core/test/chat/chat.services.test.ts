@@ -1,5 +1,5 @@
 import {  outcomeValue  } from "../helpers/outcome-value.js";
-import {  unwrap, rejectsErr, unwrapErr  } from "../helpers/result-unwrap.js";
+import {  outcomeOf, unwrap, rejectsErr, unwrapErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { type Row, type TdbcConnection } from "@novel-master/core/driver/tdbc";
@@ -7,7 +7,7 @@ import { type Row, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { type MessageContent } from "@novel-master/core/model/chat";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import { type SessionService } from "@novel-master/core/service/chat";
-import {  freshCore  } from "../helpers/fresh-core.js";
+import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  DefaultMessageManager  } from "../../src/internal/domain/manager/chat/message.manager.js";
@@ -18,14 +18,12 @@ import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  SqliteSkillRegisterRepository  } from "../../src/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
-import {  createSessionRepoDeps  } from "../../src/internal/domain/manager/chat/session-repo-deps.manager.js";
 import {  type PersistentStateService  } from "../../src/api/service/persistent-state/port/persistent-state.port.js";
 import {  type AgentRegistryService  } from "../../src/api/service/agent/port/agent-registry.port.js";
 import {  SqliteSessionRunStateRepository  } from "../../src/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
 import {  createFailureInjector  } from "../helpers/failure-injection.js";
 import {  ForkCopySeeder  } from "../../src/internal/domain/manager/chat/fork-copy-seeder.manager.js";
 import {  Maintenance  } from "../../src/internal/infra/task-scheduler/maintenance-registry.js";
-import {  TdbcTransaction  } from "../../src/internal/infra/tdbc/logic/transaction-helper.js";
 import {  VfsTreeCopy  } from "../../src/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import type {  ChatMessageData  } from "../../src/api/model/chat/message.js";
@@ -1068,13 +1066,15 @@ describe("session soft delete / async copy", () => {
 
         // 直构中间态：手工执行事务 1（VFS + revision + workplace）与首批（前 2 条），
         // 模拟「复制到一半进程被杀」。不向 resumeCopies 注异常（那会转 failed）。
+        // 事务写法定稿（对象装配「事务入口」）：开事务经内部行 repos 的 execute，
+        // 仓储一律回调给的 tx 取件；prepareTarget 的 Err 在回调里写成 failed 整体回滚。
         const all = outcomeValue(await ctx.messages.listBySession(session.id));
-        await ctx.conn.transaction(async (tx) => {
-            const r = createSessionRepoDeps(tx);
-            const vfsCopied = await VfsTreeCopy.copyTree({ repo: r.vfs, from: { pathPrefix: sessionWorkplaceRoot(project.id, session.id) }, to: { pathPrefix: sessionWorkplaceRoot(project.id, copy.id) }, contentStore: new SqliteVfsContentStore(tx) });
+        const seedOutcome = await getInternalRow("repos").execute(async (tx) => {
+            const vfsCopied = await VfsTreeCopy.copyTree({ repo: tx.get(SqliteVfsEntryRepository), from: { pathPrefix: sessionWorkplaceRoot(project.id, session.id) }, to: { pathPrefix: sessionWorkplaceRoot(project.id, copy.id) }, contentStore: tx.get(SqliteVfsContentStore) });
             assert.equal(vfsCopied.kind, "completed");
-            await TdbcTransaction.unwrapOrRollback(await ForkCopySeeder.prepareTarget(tx, { projectId: project.id, sourceSessionId: session.id, targetSessionId: copy.id }));
+            return outcomeOf(await new ForkCopySeeder().prepareTarget(tx, { projectId: project.id, sourceSessionId: session.id, targetSessionId: copy.id }));
         });
+        if (seedOutcome.kind === "failed") throw seedOutcome.error;
         await new SqliteMessageRepository(ctx.conn).batchInsert(all.slice(0, 2).map((m) => ({ ...m, id: `half-${m.seq}`, sessionId: copy.id })));
         assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ?", [copy.id]), 2, "前置：中断态已有半批消息");
 

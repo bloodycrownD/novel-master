@@ -83,11 +83,9 @@ interface AgentRegistryModelInfo {
 export class AgentRegistryManager {
     private get repos() { return CoreInternal.get("repos"); }
 
-    private get conn() { return CoreInternal.get("conn"); }
-
-    /** agent 定义仓储链（全局/项目两层文件都经 revision-aware VFS 读写，source: "user"）——带连接与 VFS 现造的每次现造对象，照旧在方法里 new（拍板：带数据参数现造不进行表）。 */
+    /** agent 定义仓储链（全局/项目两层文件都经 revision-aware VFS 读写，source: "user"）——VFS 现造的每次现造对象，照旧在方法里 new（拍板：带数据参数现造不进行表）；事务形态下 RevisionAwareVfsService 不收连接，写方法走类内 execute 短事务。 */
     private repository(): AgentDefinitionRepository {
-        return new FileAgentDefinitionRepository(new RevisionAwareVfsService(this.conn, new VfsManager(this.repos.get(SqliteVfsEntryRepository)), { source: "user" }));
+        return new FileAgentDefinitionRepository(new RevisionAwareVfsService(new VfsManager(this.repos.get(SqliteVfsEntryRepository)), { source: "user" }));
     }
 
     /** 注入时，删除当前 Agent 会清空工作区指针（state 行恒有值）。 */

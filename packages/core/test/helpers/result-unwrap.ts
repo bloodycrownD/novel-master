@@ -26,6 +26,11 @@ export function unwrap<T>(r: Result<T, AppError> | Outcome<T> | T): T {
     return r;
 }
 
+/** Result → Outcome（事务回调用，与 revision-aware.manager 的同名私有件同形）：completed / failed 直转；只用于不产生中断分支的事务回调（本转换不会给出 cancelled / replaced）。 */
+export function outcomeOf<T>(r: Result<T, AppError>): Outcome<T> {
+    return r.ok ? { kind: "completed", value: r.value } : { kind: "failed", error: r.error };
+}
+
 /** 取 Err 载荷（配合 key/cause 断言）；Ok 或非 Result 形状即断言失败（error-matrix-final R1 起高频）。 */
 export function unwrapErr<T, E>(r: Result<T, E> | T): E {
     if (r !== null && typeof r === "object" && "ok" in r) {

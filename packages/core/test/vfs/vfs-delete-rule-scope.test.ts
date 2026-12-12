@@ -61,7 +61,7 @@ describe("VfsService.delete 带 cleanupRules 的同事务规则清理", () => {
         unwrap(await wt.setFileRule({ path: `${root}/dirs/子/a.md`, inclusionMode: "hide" }));
 
         // delete 链测试钩子（照 zip 链 createWorkplaceRepo 先例）：规则清理必失败
-        const failingVfs = new RevisionAwareVfsService(db.conn, new VfsManager(new SqliteVfsEntryRepository(db.conn)), {
+        const failingVfs = new RevisionAwareVfsService(new VfsManager(new SqliteVfsEntryRepository(db.conn)), {
             testHook: {
                 createWorkplaceRepo: (_tx) =>
                     ({

@@ -5,6 +5,7 @@
  */
 
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
@@ -25,6 +26,7 @@ export class SessionWorkspaceInit {
     /**
    * 将会话 VFS/worktree 重置为当前 project template 快照。
    */
+    @Transactional
     async initialize(tx: TxRepositories, projectId: string, sessionId: string, options: InitializeSessionWorkspaceOptions): Promise<void> {
         if (options.clearCheckpoints) {
             // 删除会话 checkpoint 锚点行 + 按会话路径前缀删 revision 行（统一清理体的

@@ -79,7 +79,6 @@ function createSpyingWorkplaceService(conn: import("@novel-master/core").TdbcCon
     registerInternalRow("repos", {
         get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => ctor === SqliteVfsEntryRepository ? (vfs as never) : ctor === SqliteWorkplaceRepository ? (workplaceRepo as never) : ctor === SqliteSmartSortRuleRepository ? (smartRepo as never) : realRepos.get(ctor as never, ...rest),
         execute: (fn: never) => realRepos.execute(fn),
-        executeForResult: (fn: never) => realRepos.executeForResult(fn),
     } as typeof realRepos);
     CoreServices.register("smartSortRule", {
         listCompiledRules: async () => {

@@ -18,7 +18,6 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
-import { TextBlocks } from "@novel-master/core/model/chat";
 import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import type { WorkplaceRepository } from "../../src/internal/domain/repo/workplace/port/workplace.port.js";
 import type { WorkplaceDirRule } from "../../src/api/model/workplace/workplace-types.js";
@@ -161,6 +160,15 @@ describe("CS-05b backfill 事务边界", () => {
         expected.set("sub2/y.md", "body-sub2-y");
 
         let upsertCalls = 0;
+        // 事务写法定稿（对象装配「事务入口」）：钩子收的是事务取件口（TxRepositories 只有
+        // get）。「语句真失败」的注入要发裸 SQL，本条事务的连接经捕获类从 get 拿——
+        // 取件口 get 的实现就是 new ctor(tx)，连接只此一条通道。
+        let txConn: TdbcConnection | undefined;
+        class TxConnCapture {
+            constructor(conn: TdbcConnection) {
+                txConn = conn;
+            }
+        }
         const records: LogRecord[] = [];
         LogFactory.setDefaultSink({ write: (record) => records.push(record) });
         try {
@@ -168,7 +176,8 @@ describe("CS-05b backfill 事务边界", () => {
             const zipSvc = new VfsZipIoManager({
                 testHook: {
                     createWorkplaceRepo: (tx) => {
-                        const real = new SqliteWorkplaceRepository(tx);
+                        tx.get(TxConnCapture);
+                        const real = tx.get(SqliteWorkplaceRepository);
                         return {
                             listDirRulesUnderPrefix: (rootPath: string) => real.listDirRulesUnderPrefix(rootPath),
                             // 形态：仅第二条抛（targetDir 真写、sub 抛、sub2 真写）——
@@ -180,9 +189,7 @@ describe("CS-05b backfill 事务边界", () => {
                                     await real.upsertDirRule(rule);
                                     return;
                                 }
-                                await tx.execute(
-                                    "INSERT INTO no_such_table_boom (id) VALUES (1)"
-                                );
+                                await txConn!.execute("INSERT INTO no_such_table_boom (id) VALUES (1)");
                             },
                         } as unknown as WorkplaceRepository;
                     },

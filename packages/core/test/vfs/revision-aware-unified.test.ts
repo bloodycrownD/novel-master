@@ -40,7 +40,7 @@ async function openVfs(options: { readonly source?: "agent" | "user" } = {}): Pr
     const revisionRepo = new SqliteVfsRevisionRepository(conn, store);
     // di 测试改道：vfs.write 收尾的 Maintenance.schedule 经 CoreInternal 取件——装一代把 conn 绑进登记表。
     freshCore(conn);
-    const vfs = new RevisionAwareVfsService(conn, new VfsManager(entryRepo), { source: options.source, contentStore: store });
+    const vfs = new RevisionAwareVfsService(new VfsManager(entryRepo), { source: options.source, contentStore: store });
     return { conn, vfs, entryRepo, revisionRepo, store };
 }
 

@@ -35,6 +35,7 @@ import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 
 type ForkCopySeedError = AppError;
@@ -68,6 +69,7 @@ export class ForkCopySeeder {
      *
      * @remarks 禁止嵌套调用 MessageCheckpointService.capture；禁止指望 backfill 播种。
      */
+    @Transactional
     async prepareTarget(tx: TxRepositories, input: PrepareTargetInput): Promise<Result<void, ForkCopySeedError>> {
         const entries = tx.get(SqliteVfsEntryRepository);
         const contentStore = tx.get(SqliteVfsContentStore);
@@ -122,9 +124,11 @@ export class ForkCopySeeder {
      * checkpoint（同一活树）。
      *
      * 中断沿 Outcome 通道上行的约束不变：batchInsert 的 cancelled/replaced 在这里转
-     * `throw AbortError.create()` 驱动整体回滚（平台协议例外），由调用链端点的
-     * repository 出口转回 Outcome；`Err` 分支由调用方 unwrapOrRollback 解包抛出。
+     * `throw AbortError.create()`（本成员的抛错回滚契约不变，异常由所在 execute
+     * 入口沿 cause 链收成 failed）；`Err` 分支由调用方在事务回调内写成
+     * `{ kind: "failed", error }`，execute 对非 completed 分支整体回滚并原样交还。
      */
+    @Transactional
     async seedMessages(tx: TxRepositories, input: SeedMessagesInput): Promise<Result<void, ForkCopySeedError>> {
         const entries = tx.get(SqliteVfsEntryRepository);
         const checkpoints = tx.get(SqliteMessageCheckpointRepository);

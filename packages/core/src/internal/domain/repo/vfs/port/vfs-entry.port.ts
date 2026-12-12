@@ -10,7 +10,6 @@
  * @module domain/repo/vfs/vfs-entry.port
  */
 
-import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { VfsEntry } from "../../../model/vfs/vfs-entry.js";
@@ -169,17 +168,19 @@ export interface VfsEntryRepository {
    * 单事务内重命名单个 entry 的路径（path 与 parent_path 同一条 UPDATE；
    * parent_path 按新路径在语句内派生，不作调用方参数）。
    *
-   * @remarks 需在调用方事务的连接上执行；事务回调内需回滚时由调用方 throw。
+   * @remarks 实例必须经事务取件口（repos.get / tx.get）现取：语句落在实例绑定
+   * 的连接上，事务回调内取的实例绑的就是回调事务的连接。
    */
-    renamePathInScope(tx: TdbcConnection, oldPath: string, newPath: string): Promise<Result<void, AppError>>;
+    renamePathInScope(oldPath: string, newPath: string): Promise<Result<void, AppError>>;
 
     /**
    * 单事务内批量改写目录前缀下所有子 entry 的 path 与 parent_path（同一条
    * UPDATE，范围含被改目录行自身——等值分支）。
    *
-   * @remarks 需在调用方事务的连接上执行。
+   * @remarks 实例必须经事务取件口（repos.get / tx.get）现取：语句落在实例绑定
+   * 的连接上，事务回调内取的实例绑的就是回调事务的连接。
    */
-    renamePrefixInScope(tx: TdbcConnection, oldPrefix: string, newPrefix: string): Promise<void>;
+    renamePrefixInScope(oldPrefix: string, newPrefix: string): Promise<void>;
 
     /**
    * 扫描前缀下所有文件 entry 的元数据（不解正文）。

@@ -14,7 +14,7 @@ import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 novelMasterTestFixture();
 
 function brokenVfs(ctx: ReturnType<typeof getNovelMasterTestContext>): RevisionAwareVfsService {
-    return new RevisionAwareVfsService(ctx.conn, new DefaultVfsService(new SqliteVfsEntryRepository(ctx.conn)));
+    return new RevisionAwareVfsService(new DefaultVfsService(new SqliteVfsEntryRepository(ctx.conn)));
 }
 
 /** 不可删门精确口径（T-AG2）：valid general 拒删、invalid general 可删、缺失重种兜回。 */

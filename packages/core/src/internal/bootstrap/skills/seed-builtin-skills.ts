@@ -183,7 +183,7 @@ export const BuiltinSkills = {
         // core 内部装配不受公开面约束；装配式与工厂 create 同一表达式）。
         const manager = new SkillsManager({
             conn,
-            vfs: new RevisionAwareVfsService(conn, new VfsManager(new SqliteVfsEntryRepository(conn))),
+            vfs: new RevisionAwareVfsService(new VfsManager(new SqliteVfsEntryRepository(conn))),
         });
         // 错误通道迁移二期：readSkillFile 已改 Result 通道——Err 不再抛出，
         // 存在性判定改为按 `!ok` 收窄（非 NOT_FOUND 的失败按 Result 原样返回）。

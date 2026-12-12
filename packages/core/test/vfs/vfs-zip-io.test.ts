@@ -1,6 +1,5 @@
 import {  VfsZipIoManager  } from "../../src/internal/domain/manager/vfs/vfs-zip-io.manager.js";
 import {  CharacterCardImportManager  } from "../../src/internal/domain/manager/vfs/character-card-import.manager.js";
-import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
@@ -19,6 +18,7 @@ import {  VfsZipValidate  } from "../../src/internal/domain/component/zip/vfs-zi
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  sessionApiPromptTokenCache  } from "../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {  buildGbkFilenameZip  } from "./helpers/gbk-zip-fixture.js";
 import { LogFactory } from "@novel-master/core/common";
 import type { LogRecord } from "@novel-master/core/common";
@@ -826,12 +826,13 @@ describe("VfsZipIoService", () => {
             testHook: {
                 createWorkplaceRepo: (tx) =>
                     ({
-                        listDirRulesUnderPrefix: (rootPath: string) => new SqliteWorkplaceRepository(tx).listDirRulesUnderPrefix(rootPath),
+                        // 事务写法定稿（对象装配「事务入口」）：钩子收的是事务取件口，仓储经 tx.get 取。
+                        listDirRulesUnderPrefix: (rootPath: string) => tx.get(SqliteWorkplaceRepository).listDirRulesUnderPrefix(rootPath),
                         upsertDirRule: async (rule: WorkplaceDirRule) => {
                             if (rule.dirPath === `${root}/角色/世界书`) {
                                 throw new Error("boom-on-worldbook");
                             }
-                            await new SqliteWorkplaceRepository(tx).upsertDirRule(rule);
+                            await tx.get(SqliteWorkplaceRepository).upsertDirRule(rule);
                         },
                     } as unknown as WorkplaceRepository),
             },
@@ -870,16 +871,26 @@ describe("VfsZipIoService", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
 
         // 故障注入（同构角色卡侧 T-I5）：upsertDirRule 执行一条必失败的 SQL
-        // （表不存在），验证语句级失败不自动 ROLLBACK，导入事务照常提交
+        // （表不存在），验证语句级失败不自动 ROLLBACK，导入事务照常提交。
+        // 事务写法定稿（对象装配「事务入口」）：钩子收的是事务取件口（只有 get），
+        // 仓储经 tx.get 取；裸 SQL 的连接经捕获类从 get 拿（get 的实现就是 new ctor(tx)）。
+        let txConn: TdbcConnection | undefined;
+        class TxConnCapture {
+            constructor(conn: TdbcConnection) {
+                txConn = conn;
+            }
+        }
         const zipSvc = new VfsZipIoManager({
             testHook: {
-                createWorkplaceRepo: (tx) =>
-                    ({
-                        listDirRulesUnderPrefix: (rootPath: string) => new SqliteWorkplaceRepository(tx).listDirRulesUnderPrefix(rootPath),
+                createWorkplaceRepo: (tx) => {
+                    tx.get(TxConnCapture);
+                    return {
+                        listDirRulesUnderPrefix: (rootPath: string) => tx.get(SqliteWorkplaceRepository).listDirRulesUnderPrefix(rootPath),
                         upsertDirRule: async () => {
-                            await tx.execute("INSERT INTO no_such_table_boom (id) VALUES (1)");
+                            await txConn!.execute("INSERT INTO no_such_table_boom (id) VALUES (1)");
                         },
-                    } as unknown as WorkplaceRepository),
+                    } as unknown as WorkplaceRepository;
+                },
             },
         });
         const ruleImport = unwrap(await zipSvc.import(

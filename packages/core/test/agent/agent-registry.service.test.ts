@@ -319,7 +319,7 @@ describe("AgentRegistryService", () => {
         // （core-rows agentRegistry 行），sessions / modelInfo 在 delete 路径不可达，
         // 误取即抛，不静默走空。
         const registry = new AgentRegistryManager({
-            repository: new FileAgentDefinitionRepository(new RevisionAwareVfsService(ctx.conn, new VfsManager(new SqliteVfsEntryRepository(ctx.conn)), { source: "user" })),
+            repository: new FileAgentDefinitionRepository(new RevisionAwareVfsService(new VfsManager(new SqliteVfsEntryRepository(ctx.conn)), { source: "user" })),
             sessions: { getSessionAgentConfig: async () => { throw new Error("AG5c 直构造不接会话读口"); } },
             modelInfo: {
                 getSavedById: async () => { throw new Error("AG5c 直构造不接模型读口"); },

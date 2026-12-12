@@ -45,7 +45,6 @@ function wireRepos(providers: ProviderRepository, savedModels: SavedModelReposit
     registerInternalRow("repos", {
         get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => ctor === SqliteProviderRepository ? (providers as never) : ctor === SqliteSavedModelRepository ? (savedModels as never) : realRepos.get(ctor as never, ...rest),
         execute: (fn: never) => realRepos.execute(fn),
-        executeForResult: (fn: never) => realRepos.executeForResult(fn),
     } as typeof realRepos);
     registerInternalRow("savedModelUuid", { assert: () => savedModels.findById(TEST_SAVED_MODEL_ID) } as unknown as SavedModelUuid);
     registerInternalRow("providerApiKey", { resolve: async () => Result.ok("k") } as unknown as ProviderApiKey);

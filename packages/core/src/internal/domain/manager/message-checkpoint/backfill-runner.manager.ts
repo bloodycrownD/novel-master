@@ -74,7 +74,7 @@ export class BackfillRunner {
         }
 
         // 段 2（短事务，只写）：连续前缀复核 + 逐条补写；确认无空窗才写游标。
-        await this.repos.execute(async (tx) => {
+        const out = await this.repos.execute(async (tx) => {
             // 事务回调里**所有** repo 都必须经回调传入的 tx 取件（tx.get）；用外层
             // this.repos.get 会撞驱动层 AsyncMutex 不可重入——那是死锁不是报错。
             const result = await baseline.writeGap({ checkpointRepo: tx.get(SqliteMessageCheckpointRepository), scan, signal: scope?.signal });
@@ -82,6 +82,9 @@ export class BackfillRunner {
                 const kkv = tx.get(SqliteSessionKkvRepository);
                 await kkv.set(sessionId, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, String(decision.count));
             }
+            return { kind: "completed", value: undefined };
         });
+        // nm-throw: keep — run 承诺 void（端口方法转调），事务失败沿 rejection 冒泡给调用链端点（原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
+        if (out.kind === "failed") throw out.error;
     }
 }

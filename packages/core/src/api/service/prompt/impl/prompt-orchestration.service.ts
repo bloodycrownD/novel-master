@@ -17,12 +17,10 @@
  */
 
 import { CoreInternal } from "@/api/registry/core-internal.js";
-import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 
 export class PromptOrchestration {
     // —— 依赖取值属性（对象装配拍板②）：条目与行在用的时候才经 CoreInternal 取 ——
 
-    private get conn() { return CoreInternal.get("conn"); }
     private get sessions() { return CoreInternal.get("sessions"); }
     private get messages() { return CoreInternal.get("messages"); }
     private get providerModels() { return CoreInternal.get("providerModels"); }
@@ -50,7 +48,8 @@ export class PromptOrchestration {
                 getTokenCounterMode: (savedModelId) => this.providerModels.getTokenCounterMode(savedModelId),
                 getContextWindow: (savedModelId) => this.providerModels.getContextWindow(savedModelId),
             },
-            savedModels: new SqliteSavedModelRepository(this.conn),
+            // savedModels 不在挂载清单：已保存模型仓储由用量管理器自己经内部行 repos 现取
+            //（同 promptPreviewManager 口径），服务不再造仓储。
             sessionKkv: this.sessionKkv,
             messages: { listBySession: (sessionId) => this.messages.listBySession(sessionId) },
             workspaceModel: { getCurrentModelId: () => this.state.getCurrentModelId() },

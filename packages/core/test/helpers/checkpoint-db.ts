@@ -74,7 +74,7 @@ export async function openCheckpointDb(options?: { wrapConn?: (raw: TdbcConnecti
     const revisionRepo = new SqliteVfsRevisionRepository(conn);
     const checkpointRepo = new SqliteMessageCheckpointRepository(conn);
     const contentStore = new SqliteVfsContentStore(conn);
-    const vfs = new RevisionAwareVfsService(conn, new VfsManager(entryRepo));
+    const vfs = new RevisionAwareVfsService(new VfsManager(entryRepo));
     // 阶段二：单树内层直接产出管理器、消息面走管理器（truncateAfter 等
     // 管理器独有方法已不进门面），与生产装配同构。对象装配拍板②：DefaultMessageManager
     // 的依赖全部改类内取值属性（conn 经 CoreInternal 取当代条目、仓储按连接现造），

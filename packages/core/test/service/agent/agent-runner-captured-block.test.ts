@@ -60,7 +60,6 @@ function registerRunnerDeps(options: {
                 ? (noopSavedModelRepository() as unknown as SqliteSavedModelRepository)
                 : realRepos.get(ctor, ...rest),
         execute: (fn) => realRepos.execute(fn),
-        executeForResult: (fn) => realRepos.executeForResult(fn),
     } as typeof realRepos);
     return new DefaultAgentRunner(options.session, options.registry, options.toolCtx, false);
 }

@@ -11,6 +11,7 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
@@ -26,6 +27,7 @@ export class MessageDeletionChain {
      * 单条删除链 = 删锚点 + 提交后安排清理——事务内不再做任何
      * revision 行删除，被删锚点释放的版本交清理任务。
      */
+    @Transactional
     async deleteInTransaction(tx: TxRepositories, params: { readonly sessionId: string; readonly messageId: string }): Promise<void> {
         const messages = tx.get(SqliteMessageRepository);
         const checkpoints = tx.get(SqliteMessageCheckpointRepository);

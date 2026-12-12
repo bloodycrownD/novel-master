@@ -200,24 +200,23 @@ export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" |
 
         // 段 B0：mkdir 行独立一条短事务（plan.writes 为空时这就是唯一一条）。
         if (plan.mkdirPaths.length > 0) {
-            try {
-                await this.repos.execute(async (tx) => {
-                    const repoTx = tx.get(SqliteVfsEntryRepository);
-                    for (const dirLogical of plan.mkdirPaths) {
-                        // 事务回调内解包走 unwrapOrRollback（总纲 §五例外 2）：失败靠抛错回滚。
-                        TdbcTransaction.unwrapOrRollback(await ParentDirs.ensure(repoTx, `${dirLogical}/__vfs_batch_placeholder`));
-                        const existing = TdbcTransaction.unwrapOrRollback(await repoTx.findByPath(dirLogical));
-                        if (existing == null) {
-                            TdbcTransaction.unwrapOrRollback(await repoTx.insertDirectory(dirLogical));
-                        } else if (existing.entryKind === "file") {
-                            throw new AppError("VFS_NOT_A_DIRECTORY", { detail: `path is a file, not a directory: ${dirLogical}`, path: dirLogical });
-                        }
+            const outcome = await this.repos.execute(async (tx) => {
+                const repoTx = tx.get(SqliteVfsEntryRepository);
+                for (const dirLogical of plan.mkdirPaths) {
+                    // 事务回调内解包走 unwrapOrRollback（总纲 §五例外 2）：失败靠抛错回滚。
+                    TdbcTransaction.unwrapOrRollback(await ParentDirs.ensure(repoTx, `${dirLogical}/__vfs_batch_placeholder`));
+                    const existing = TdbcTransaction.unwrapOrRollback(await repoTx.findByPath(dirLogical));
+                    if (existing == null) {
+                        TdbcTransaction.unwrapOrRollback(await repoTx.insertDirectory(dirLogical));
+                    } else if (existing.entryKind === "file") {
+                        return { kind: "failed", error: new AppError("VFS_NOT_A_DIRECTORY", { detail: `path is a file, not a directory: ${dirLogical}`, path: dirLogical }) };
                     }
-                });
-                committedShards += 1;
-            } catch (error) {
+                }
+                return { kind: "completed", value: undefined };
+            });
+            if (outcome.kind !== "completed") {
                 failedPath = plan.mkdirPaths[0]!;
-                failureMessage = error instanceof Error ? error.message : "batch ingest transaction failed";
+                failureMessage = outcome.kind === "failed" ? outcome.error.message : `unexpected transaction outcome: ${outcome.kind}`;
             }
         }
 
@@ -231,39 +230,39 @@ export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" |
                 const shard = step.value;
                 shardStarted = Date.now();
                 const shardWritten: string[] = [];
-                try {
-                    await this.repos.execute(async (tx) => {
-                        const repoTx = tx.get(SqliteVfsEntryRepository);
-                        const revisionTx = tx.get(SqliteVfsRevisionRepository);
-                        for (const write of shard) {
-                            // 解包走 unwrapOrRollback（事务回调，总纲 §五例外 2）：失败靠抛错回滚。
-                            const logical = TdbcTransaction.unwrapOrRollback(VfsBatchPath.joinTargetLogicalPath(target, write.relativePath));
-                            if (this.testHook?.throwOnWriteLogical === logical) {
-                                // 测试钩子：故意抛裸 Error 模拟事务内失败，测试按 instanceof Error 断言回滚；这是注入点而非业务错误，不纳入 AppError 口径。
-                                // nm-throw: keep — 本项目的测试故障注入约定：测试故意裸抛模拟事务内未知失败（失败 message 进批次报告，批次 IO 契约依赖可区分未知失败），属测试通道非业务错误。
-                                throw new Error("test batch ingest failure");
-                            }
-                            // WHY 外面保底父链：WriteWithRevision.write 只在**新建**分支调 ParentDirs.ensure，
-                            // 而批量 ingest 允许覆盖已有路径 ⇒ 已有路径的父链不由它兜。
-                            TdbcTransaction.unwrapOrRollback(await ParentDirs.ensure(repoTx, logical));
-                            // skipNameValidation=true：批量 ingest 是 zip 导入的创建通道，输入是**外部
-                            // 文件名**；`validate-entry-name.ts` 的 JSDoc 明确导入链路不走名校验
-                            // （外部文件名可先导入再用改名纠正）。传 false 会把「以前能导入的外部文件名」
-                            // 变成「导入失败」，改变既有导入语义。
-                            TdbcTransaction.unwrapOrRollback(await WriteWithRevision.write({ entryRepo: repoTx, revisionRepo: revisionTx, path: logical, content: write.content, skipNameValidation: true, source: "import" }));
-                            shardWritten.push(logical);
+                const outcome = await this.repos.execute(async (tx) => {
+                    const repoTx = tx.get(SqliteVfsEntryRepository);
+                    const revisionTx = tx.get(SqliteVfsRevisionRepository);
+                    for (const write of shard) {
+                        // 解包走 unwrapOrRollback（事务回调，总纲 §五例外 2）：失败靠抛错回滚。
+                        const logical = TdbcTransaction.unwrapOrRollback(VfsBatchPath.joinTargetLogicalPath(target, write.relativePath));
+                        if (this.testHook?.throwOnWriteLogical === logical) {
+                            // 测试钩子：注入未知失败让本片整体回滚，失败 message 进批次报告（message 经 AppError detail 原样保留）；这是注入点而非业务错误，不纳入 AppError 口径。
+                            // nm-throw: keep — 本项目的测试故障注入约定：测试故意注入事务内未知失败（失败 message 进批次报告，批次 IO 契约依赖可区分未知失败），属测试通道非业务错误。
+                            return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: "test batch ingest failure" }) };
                         }
-                    });
-                    writtenLogical.push(...shardWritten);
-                    // 片耗时在事务提交后立刻取：下一片的自适应只看写库，不含之后的让步。
-                    committedShards += 1;
-                    lastShardMs = Date.now() - shardStarted;
-                } catch (error) {
+                        // WHY 外面保底父链：WriteWithRevision.write 只在**新建**分支调 ParentDirs.ensure，
+                        // 而批量 ingest 允许覆盖已有路径 ⇒ 已有路径的父链不由它兜。
+                        TdbcTransaction.unwrapOrRollback(await ParentDirs.ensure(repoTx, logical));
+                        // skipNameValidation=true：批量 ingest 是 zip 导入的创建通道，输入是**外部
+                        // 文件名**；`validate-entry-name.ts` 的 JSDoc 明确导入链路不走名校验
+                        // （外部文件名可先导入再用改名纠正）。传 false 会把「以前能导入的外部文件名」
+                        // 变成「导入失败」，改变既有导入语义。
+                        TdbcTransaction.unwrapOrRollback(await WriteWithRevision.write({ entryRepo: repoTx, revisionRepo: revisionTx, path: logical, content: write.content, skipNameValidation: true, source: "import" }));
+                        shardWritten.push(logical);
+                    }
+                    return { kind: "completed", value: undefined };
+                });
+                if (outcome.kind !== "completed") {
                     const failedPathResult = VfsBatchPath.joinTargetLogicalPath(target, shard[0]!.relativePath);
                     failedPath = failedPathResult.ok ? failedPathResult.value : failedPathResult.error.message;
-                    failureMessage = error instanceof Error ? error.message : "batch ingest transaction failed";
+                    failureMessage = outcome.kind === "failed" ? outcome.error.message : `unexpected transaction outcome: ${outcome.kind}`;
                     break;
                 }
+                writtenLogical.push(...shardWritten);
+                // 片耗时在事务提交后立刻取：下一片的自适应只看写库，不含之后的让步。
+                committedShards += 1;
+                lastShardMs = Date.now() - shardStarted;
                 // 让步只落在片与片之间，绝不落在事务回调内部。
                 await Concurrency.yieldToEventLoop();
             }

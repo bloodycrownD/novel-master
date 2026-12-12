@@ -10,6 +10,7 @@
  */
 
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -22,6 +23,7 @@ export class SessionWorkspacePush {
     /**
    * 用当前 session 工作区整树覆盖 project 模板（文件 + workplace 规则）。
    */
+    @Transactional
     async push(tx: TxRepositories, projectId: string, sessionId: string): Promise<void> {
         const vfs = tx.get(SqliteVfsEntryRepository);
         const revisions = tx.get(SqliteVfsRevisionRepository);

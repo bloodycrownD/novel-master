@@ -146,7 +146,7 @@ describe("VFS entry name validation (service)", () => {
             // rename 走 RevisionAware（Step 4 起 rename 链按 §3.2 契约发 source='rename'
             // 版本行，须注入绕开 pack member 语句的 content store——G-9 窗口）
             const renamed = "/第 3 章【终稿】.txt";
-            const revVfs = new RevisionAwareVfsService(conn, new VfsManager(new SqliteVfsEntryRepository(conn, store)), { contentStore: store });
+            const revVfs = new RevisionAwareVfsService(new VfsManager(new SqliteVfsEntryRepository(conn, store)), { contentStore: store });
             unwrap(await revVfs.renamePath(zh, renamed));
             assert.equal(unwrap(await vfs.read(renamed)).content, "内容");
 

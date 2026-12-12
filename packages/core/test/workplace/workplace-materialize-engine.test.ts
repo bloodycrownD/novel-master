@@ -94,7 +94,6 @@ describe("worktree materialize engine", () => {
         registerInternalRow("repos", {
             get: (ctor: unknown) => (ctor === SqliteVfsEntryRepository ? spyRepo : undefined),
             execute: (fn: (tx: unknown) => unknown) => fn({ get: (c: unknown) => (c === SqliteVfsEntryRepository ? spyRepo : undefined) }),
-            executeForResult: (fn: (tx: unknown) => unknown) => fn({ get: (c: unknown) => (c === SqliteVfsEntryRepository ? spyRepo : undefined) }),
         } as never);
         const block = unwrap(await WorkplaceMaterializeEngine.materializeBlockFromView(
             view,

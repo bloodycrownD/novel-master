@@ -25,6 +25,7 @@ import { SessionDefaultTitle } from "@/internal/domain/component/chat/session-de
 import { DefaultTemplatePullService } from "@/internal/domain/manager/template/template-pull.manager.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
+import { Outcome } from "@/api/common/errors/outcome.js";
 import { SerializationDecode } from "@/api/common/serialization/decode.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import type { SessionCopyOps } from "@/internal/domain/manager/chat/session-copy-machine.manager.js";
@@ -118,7 +119,9 @@ export class DefaultSessionManager {
         const serialized = serializeSessionAgentConfigForStorage(config);
         if (!serialized.ok) return Result.err(serialized.error);
         const configJson = serialized.value;
-        const createTransaction = this.repos.execute(async (tx) => {
+        // 成败收口（回调内已知失败写 failed Outcome 整体回滚并原样交还，基础设施失败包
+        // INFRA_UNEXPECTED_ERROR）在 execute 内，Result 契约经 Outcome.toResult 收口。
+        return Outcome.toResult(await this.repos.execute(async (tx) => {
             const sessions = tx.get(SqliteSessionRepository);
             const now = Date.now();
             const session: ChatSession = {
@@ -138,9 +141,8 @@ export class DefaultSessionManager {
                 clearCheckpoints: false,
             });
             await sessions.setSessionAgentConfig(session.id, configJson, now);
-            return session;
-        });
-        return Result.ok(await createTransaction);
+            return { kind: "completed", value: session };
+        }));
     }
 
     // nm-style: keep-public — runtime-slice 端口声明的管理器方法：run-agent-turn 发送编排两处经 Pick 窄切片建子会话，测试经接口大量消费。
@@ -197,18 +199,16 @@ export class DefaultSessionManager {
     async delete(ids: readonly string[]): Promise<Result<void, AppError>> {
         const unique = [...new Set(ids)];
         if (unique.length === 0) return Result.ok(undefined);
-        // 事务回调内的域失败走「抛错回滚」；到 helper 边界把**域失败**收进 Err——
-        // 签名承诺 Result，调用方按 `!r.ok` 消费（RB4b 边界转码收在
-        // RepositoryManager.executeForResult 内：ErrorGuards.unwrapTxDomainError 沿 cause 链解包，
-        // 过驱动事务边界后 AppError 被包进 TdbcError.cause）。
-        // 整树软删事务体，整批成功或整批失败：任一 id 不存在 / 已标记，或树内任一会话
-        // 仍处于 starting/running，抛错整体回滚，一个会话都不标记。
-        const marked = await this.repos.executeForResult(async (tx) => {
+        // 事务回调内的域失败写 failed Outcome：execute 对非 completed 分支整体回滚并
+        // 原样交还（AppError 沿 cause 链解包收进 failed 的转码收在入口内），调用方按
+        // `!ok` 消费。整树软删事务体，整批成功或整批失败：任一 id 不存在 / 已标记，
+        // 或树内任一会话仍处于 starting/running，整体回滚，一个会话都不标记。
+        const marked = Outcome.toResult(await this.repos.execute(async (tx) => {
             const sessions = tx.get(SqliteSessionRepository);
             const alive = await sessions.countAlive(unique);
             if (alive !== unique.length) {
-                // nm-throw: keep — 事务体契约是「已在事务内」，会话不存在/已标记即抛错整体回滚；事务回调通道没有 Result 形态可改
-                throw new AppError("CHAT_NOT_FOUND", { detail: `session not found or already deleted: ${unique.join(",")}`, kind: "session", id: unique.join(",") });
+                // 会话不存在/已标记：写 failed 整体回滚（CHAT_NOT_FOUND 是调用方要透给 UI 的业务态）。
+                return { kind: "failed", error: new AppError("CHAT_NOT_FOUND", { detail: `session not found or already deleted: ${unique.join(",")}`, kind: "session", id: unique.join(",") }) };
             }
             // 整树展开（不过滤已删行）后一次计数判忙碌；命中再逐树定位第一个生成中（starting/running）的会话 id。
             const treeIds = await collectSubtreeIds(sessions, unique);
@@ -226,16 +226,17 @@ export class DefaultSessionManager {
                     if (busyId != null) break;
                 }
                 if (busyId == null) {
-                    // nm-throw: keep — 事务内失败必须抛错驱动回滚：计数>0 却定位不到生成中的会话，是读与计数之间行被并发改写的不变量破坏；静默放行会误删生成中的会话
-                    throw new AppError("INFRA_UNEXPECTED_ERROR", { detail: "countActiveBySessionIds > 0 but no starting/running session found" });
+                    // 计数>0 却定位不到生成中的会话：读与计数之间行被并发改写的不变量破坏；静默放行会误删生成中的会话。
+                    return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: "countActiveBySessionIds > 0 but no starting/running session found" }) };
                 }
-                // nm-throw: keep — 仍有生成中会话即抛错整体回滚（SESSION_BUSY 是调用方要透给 UI 的业务态）；事务回调通道没有 Result 形态可改
-                throw new AppError("SESSION_BUSY", { detail: `session still generating: ${busyId}`, id: busyId });
+                // 仍有生成中会话：写 failed 整体回滚（SESSION_BUSY 是调用方要透给 UI 的业务态）。
+                return { kind: "failed", error: new AppError("SESSION_BUSY", { detail: `session still generating: ${busyId}`, id: busyId }) };
             }
             await sessions.markDeleted(treeIds, Date.now());
             // 留着 settled 行会在重启水合时生成幽灵 interrupted 单元（项目 delete 同款）。
             for (const id of treeIds) await runStates.deleteBySession(id);
-        });
+            return { kind: "completed", value: undefined };
+        }));
         // 数据清理由 maintenance 的 purge-deleted 任务后台完成：事务提交成功后安排，
         // 调度器 setImmediate 脱离调用栈（同一任务、同一 after-commit 时机）。
         if (marked.ok) Maintenance.schedule("purge-deleted");
@@ -354,7 +355,8 @@ export class DefaultSessionManager {
         };
         // 占位事务体（**已在事务内**）：insert `copying` 占位 + 继承源会话
         // agent_config_json（v2 后 agentId 必填，源不会是 NULL）。
-        const copyTransaction = this.repos.execute(async (tx) => {
+        // 成败收口在 execute 内，Result 契约经 Outcome.toResult 收口。
+        return Outcome.toResult(await this.repos.execute(async (tx) => {
             const sessions = tx.get(SqliteSessionRepository);
             await sessions.insert(placeholder);
             // agent_config_json：继承源会话配置（v2 后 agentId 必填，源不会是 NULL）。
@@ -362,9 +364,8 @@ export class DefaultSessionManager {
             if (sourceAgentConfigJson != null) {
                 await sessions.setSessionAgentConfig(placeholder.id, sourceAgentConfigJson, placeholder.createdAtMs);
             }
-            return placeholder;
-        });
-        return Result.ok(await copyTransaction);
+            return { kind: "completed", value: placeholder };
+        }));
     }
 
     /** nm-style: keep-public — SessionService 端口方法（runtime.sessions 跨端契约）；异步复制状态机权威在 session-copy-machine 的 ops。 */

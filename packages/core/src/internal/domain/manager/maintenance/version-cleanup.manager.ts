@@ -80,9 +80,12 @@ export class VersionCleanupTask implements MaintenanceTask {
         for (let offset = 0; offset < victims.length; offset += batchBudget) {
             const chunk = victims.slice(offset, offset + batchBudget);
             // 每批一个小事务：中断后重跑按剩余候选重来（候选现算，天然幂等）。
-            await this.repos.execute(async (tx) => {
+            const out = await this.repos.execute(async (tx) => {
                 await tx.get(SqliteVfsRevisionRepository).deleteByVersions(chunk);
+                return { kind: "completed", value: undefined };
             });
+            // nm-throw: keep — 本任务契约走异常通道（schedule / runAllAtStartup 的吞错通道兜住，原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
+            if (out.kind === "failed") throw out.error;
             purged += chunk.length;
             batch += 1;
             await onProgress?.({ batch, purged });

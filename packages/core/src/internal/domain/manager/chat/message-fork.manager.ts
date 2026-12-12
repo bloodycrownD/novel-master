@@ -15,9 +15,7 @@ import type { ChatSession } from "@/api/model/chat/session.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
-import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
-import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -34,8 +32,8 @@ export class MessageForkOps {
     /**
      * Creates a new session with source session VFS and messages up to `upToMessageId`.
      *
-     * `hooks` 透传给上界读口与 `batchInsert`：中断在事务边界转
-     * `throw createAbortError()` 整体回滚（不留半写 fork）。
+     * `hooks` 透传给上界读口与 `batchInsert`：中断写 cancelled / replaced 分支，
+     * execute 整体回滚并原样交还（不留半写 fork）。
      */
     async fork(params: { readonly sessionId: string; readonly upToMessageId: string; readonly hooks?: LongTaskHooks }): Promise<Outcome<ChatSession>> {
         const { sessionId, upToMessageId, hooks } = params;
@@ -58,7 +56,7 @@ export class MessageForkOps {
         const allRead = await messages.listBySessionUpToSeq(sessionId, upTo.seq, hooks);
         if (allRead.kind === "failed") return { kind: "failed", error: allRead.error };
         // 中断沿返回值上行（Outcome 通道）：cancelled/replaced 原样透传，事务回调内的
-        // 中断仍走 throw 回滚（平台强制），由 repository 出口转回 Outcome。
+        // 中断写对应分支，execute 整体回滚并原样交还。
         if (allRead.kind !== "completed") return allRead;
         const all = allRead.value;
         if (all.length === 0) {
@@ -111,24 +109,26 @@ export class MessageForkOps {
             if (sourceAgentConfigJson != null) {
                 await txSessions.setSessionAgentConfig(forked.id, sourceAgentConfigJson, now);
             }
-            // 事务边界（平台协议例外）：VFS 复制与批量写入的中断/失败都必须抛错，
-            // 才能让驱动整体回滚——直接 return Outcome 会 commit 半写 fork。
+            // 回调内已知失败/中断写 Outcome 分支：execute 对非 completed 分支整体回滚
+            // 并原样交还（不再借抛错驱动回滚）。
             const copyOptions = { contentStore: tx.get(SqliteVfsContentStore), hooks };
             const vfsCopied = await VfsTreeCopy.copyTree({ repo: txVfs, from: { pathPrefix: SessionFiles.workplaceRoot(source.projectId, source.id) }, to: { pathPrefix: SessionFiles.workplaceRoot(source.projectId, forked.id) }, ...copyOptions });
-            if (vfsCopied.kind === "failed") throw vfsCopied.error;
-            if (vfsCopied.kind !== "completed") throw AbortError.create();
+            if (vfsCopied.kind === "failed") return { kind: "failed", error: vfsCopied.error };
+            if (vfsCopied.kind !== "completed") return vfsCopied;
 
-            // seed 失败靠抛错回滚（总纲 §五例外 2）：事务回调内 return r 不回滚会留下半写 fork，
-            // 解包字收口在 unwrapOrRollback（门⑦），异常穿出 transaction 由调用链端点 catch 收口。
-            await TdbcTransaction.unwrapOrRollback(await this.forkCopySeeder.prepareTarget(tx, { projectId: source.projectId, sourceSessionId: source.id, targetSessionId: forked.id }));
+            // seed 的 Err 分支写成 failed Outcome 整体回滚；seedMessages 本体的抛错
+            // 回滚契约不变，异常由 execute 入口沿 cause 链收成 failed。
+            const prepared = await this.forkCopySeeder.prepareTarget(tx, { projectId: source.projectId, sourceSessionId: source.id, targetSessionId: forked.id });
+            if (!prepared.ok) return { kind: "failed", error: prepared.error };
 
             let seq = 1;
             // 逐条 INSERT 改成先构造数组再一次 batchInsert，把 M 次 round-trip 收敛成 1 次。
             // Preserve hidden state when forking。
             const forkedMessages: ChatMessageData[] = toCopy.map((msg) => ({ ...msg, id: Random.uuid(), sessionId: forked.id, seq: seq++ }));
-            await TdbcTransaction.unwrapOrRollback(await this.forkCopySeeder.seedMessages(tx, { projectId: source.projectId, targetSessionId: forked.id, messages: forkedMessages, hooks }));
-            return forked;
+            const seeded = await this.forkCopySeeder.seedMessages(tx, { projectId: source.projectId, targetSessionId: forked.id, messages: forkedMessages, hooks });
+            if (!seeded.ok) return { kind: "failed", error: seeded.error };
+            return { kind: "completed", value: forked };
         });
-        return { kind: "completed", value: await forkTransaction };
+        return await forkTransaction;
     }
 }

@@ -871,7 +871,6 @@ describe("注册表行为（孤儿行 / 读失败降级 / R5 / T-R2-2）", () =>
         registerInternalRow("repos", {
             get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => ctor === SqliteSkillRegisterRepository ? (failingRead as never) : realRepos.get(ctor as never, ...rest),
             execute: (fn: never) => realRepos.execute(fn),
-            executeForResult: (fn: never) => realRepos.executeForResult(fn),
         } as typeof realRepos);
         const service = new SkillsManager();
 

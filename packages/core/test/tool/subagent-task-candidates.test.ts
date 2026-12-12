@@ -66,7 +66,7 @@ const brokenYaml = (name: string): string => `schemaVersion: 1\nname: ${name}\np
 
 /** 与生产文件直写同通道形态的 VFS 直写（file-based repository 同一套 RevisionAware 包装）。 */
 async function writeAgentFile(ctx: ReturnType<typeof getNovelMasterTestContext>, path: string, yaml: string): Promise<void> {
-    const vfs = new RevisionAwareVfsService(ctx.conn, new DefaultVfsService(new SqliteVfsEntryRepository(ctx.conn)));
+    const vfs = new RevisionAwareVfsService(new DefaultVfsService(new SqliteVfsEntryRepository(ctx.conn)));
     unwrap(await vfs.write(path, yaml));
 }
 

@@ -52,6 +52,7 @@ import { SmartSortRuleManager } from "@/internal/domain/manager/smart-sort-rule/
 import { DefaultTemplatePullService } from "@/internal/domain/manager/template/template-pull.manager.js";
 import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import { McpRuntime } from "@/internal/domain/manager/mcp/mcp-runtime.manager.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -337,11 +338,10 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreInternalRows]
 
     // 来自 VfsRuntimeFactory.createTreeService（api/factory/vfs/vfs-runtime-factory.ts）：
     // 现状每次现造，行缓存的是「造的函数」（§7 缓存语义表同 vfsIo 口径；spec 改写注记
-    // 「免得有人把 vfs 行做成缓存实例」的落点）。
-    vfs: (get) => {
-        const conn = get("conn");
-        return () => new RevisionAwareVfsService(conn, new VfsManager(new SqliteVfsEntryRepository(conn)));
-    },
+    // 「免得有人把 vfs 行做成缓存实例」的落点）。事务形态（「事务入口」定稿）：
+    // RevisionAwareVfsService 不收连接、不自开事务——inner 的仓储经内部行 repos 取，
+    // 写方法走类内 this.repos.execute 短事务。
+    vfs: () => () => new RevisionAwareVfsService(new VfsManager(CoreInternal.get("repos").get(SqliteVfsEntryRepository))),
 
     // 来自 VfsRuntimeFactory.createIoService（api/factory/vfs/vfs-runtime-factory.ts）：
     // 现状每次现造，行缓存的是「造的函数」；依赖构造参数改取值属性（对象装配拍板②：

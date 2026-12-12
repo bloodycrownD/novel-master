@@ -16,7 +16,8 @@
  */
 
 import { outcomeValue } from "../helpers/outcome-value.js";
-import { unwrap } from "../helpers/result-unwrap.js";
+import { outcomeOf, unwrap } from "../helpers/result-unwrap.js";
+import { getInternalRow } from "../helpers/fresh-core.js";
 import assert from "node:assert/strict";
 import { after, before, describe, it, mock } from "node:test";
 import { Maintenance } from "../../src/internal/infra/task-scheduler/maintenance-registry.js";
@@ -271,13 +272,17 @@ describe("T-RB3: 截断点与墓碑语义", () => {
 
         // fork 链 VFS + 播种段直调（真实 db.messages.fork 端到端由 fork-copy-parity
         // T-F2 承载；本用例锁回滚侧语义：record 只含 workplace 相对路径 ⇒ 回滚不碰 meta）。
+        // 事务写法定稿（对象装配「事务入口」）：seeder 的两个成员只能在 execute 回调里调
+        // （参数是事务取件口）——各包一条事务，与原两段各自独立事务的边界一致。
+        const repos = getInternalRow("repos");
+        const seeder = new ForkCopySeeder();
         const copied = await VfsTreeCopy.copyTree({ repo: db.entryRepo, from: { pathPrefix: SessionFiles.workplaceRoot(projectId, srcSid) }, to: { pathPrefix: SessionFiles.workplaceRoot(projectId, tgtSid) }, contentStore: db.contentStore });
         if (copied.kind !== "completed") throw copied.kind === "failed" ? copied.error : new Error("cancelled");
-        const prepared = await ForkCopySeeder.prepareTarget(db.conn, { projectId, sourceSessionId: srcSid, targetSessionId: tgtSid });
-        if (!prepared.ok) throw prepared.error;
+        const prepared = await repos.execute(async (tx) => outcomeOf(await seeder.prepareTarget(tx, { projectId, sourceSessionId: srcSid, targetSessionId: tgtSid })));
+        if (prepared.kind === "failed") throw prepared.error;
         const forkMessage = { id: `${tgtSid}-m1`, sessionId: tgtSid, seq: 1, role: "user", content: { blocks: [{ type: "text" as const, text: "m1" }] }, provider: null, modelName: null, providerId: null, raw: null, createdAtMs: Date.now(), hidden: false };
-        const seededMessages = await ForkCopySeeder.seedMessages(db.conn, { projectId, targetSessionId: tgtSid, messages: [forkMessage] });
-        if (!seededMessages.ok) throw seededMessages.error;
+        const seededMessages = await repos.execute(async (tx) => outcomeOf(await seeder.seedMessages(tx, { projectId, targetSessionId: tgtSid, messages: [forkMessage] })));
+        if (seededMessages.kind === "failed") throw seededMessages.error;
 
         // fork 目标写 meta 文件 + 改写 workplace（真实链中 meta 不复制，这里是
         // fork 之后用户/智能体在 fork 会话里新建的 meta 内容）。

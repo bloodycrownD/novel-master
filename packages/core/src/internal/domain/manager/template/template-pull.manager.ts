@@ -28,11 +28,13 @@ export class DefaultTemplatePullService {
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        await this.repos.execute(async (tx) => {
+        const pulled = await this.repos.execute(async (tx) => {
             await CoreInternal.get("sessionWorkspaceInit").initialize(tx, session.projectId, sessionId, {
                 clearCheckpoints: true,
             });
+            return { kind: "completed", value: undefined };
         });
+        if (pulled.kind === "failed") return Result.err(pulled.error);
         // 提交后安排清理（§3.5 安排点①：replaceSubtree 替换链）：被替换掉的旧 blob
         // 交 blob-gc，被替换路径挤出的无引用旧版本交 version-cleanup（pull 的
         // deleteData 已按会话前缀删过 revision，这里是兜底与 entry 挤出版本的收口）。
@@ -56,9 +58,11 @@ export class DefaultTemplatePullService {
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
-        await this.repos.execute(async (tx) => {
+        const pushed = await this.repos.execute(async (tx) => {
             await CoreInternal.get("sessionWorkspacePush").push(tx, session.projectId, sessionId);
+            return { kind: "completed", value: undefined };
         });
+        if (pushed.kind === "failed") return Result.err(pushed.error);
         // 提交后安排清理（安排点①：push 的 replaceSubtree 同款）。
         Maintenance.schedule("blob-gc", "version-cleanup");
         return Result.ok(undefined);

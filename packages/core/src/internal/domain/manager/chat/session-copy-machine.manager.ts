@@ -20,7 +20,7 @@ import { Result } from "@/api/common/errors/either.js";
 import { ErrorGuards } from "@/api/common/errors/guards.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
-import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
@@ -45,21 +45,6 @@ class CopyCancelledError extends Error {
     }
 }
 
-/**
- * 清单个会话的数据（**不含** chat_session 行）：messages / session-fs / kkv /
- * run_state / VFS 前缀 / workplace 会话 scope。
- *
- * 行缺失时各项都是按 id 的空操作——异步复制重做（resumeCopies 步骤 2）靠它
- * 幂等清占位残留。必须在事务内调。
- */
-async function purgeSessionData(tx: TxRepositories, session: ChatSession): Promise<void> {
-    // 公共五步清收口在内部行 sessionDataPurge（项目 purge 连带清会话用同一份）。
-    await CoreInternal.get("sessionDataPurge").clear(tx, session.projectId, session.id);
-    // 同事务清 run_state 行：留着孤儿 starting/running 行会在重启水合时生成幽灵 interrupted 单元。
-    // 放在五步之后：五步所触仓储均不读 session_run_state，同事务内调换等价。
-    await tx.get(SqliteSessionRunStateRepository).deleteBySession(session.id);
-}
-
 /** 会话复制 ops（deps 绑定后的会话复制操作面收成类；单飞槽收实例闭包 §1.3.5）。 */
 export class SessionCopyOps {
     /** resumeCopies 的单飞守卫槽：同一实例内并发调用共用同一轮续做（跨代/跨实例不互拦，§1.3.5）。 */
@@ -68,6 +53,22 @@ export class SessionCopyOps {
     private get repos() { return CoreInternal.get("repos"); }
 
     private get forkCopySeeder() { return CoreInternal.get("forkCopySeeder"); }
+
+    /**
+     * 清单个会话的数据（**不含** chat_session 行）：messages / session-fs / kkv /
+     * run_state / VFS 前缀 / workplace 会话 scope。
+     *
+     * 行缺失时各项都是按 id 的空操作——异步复制重做（resumeCopies 步骤 2）靠它
+     * 幂等清占位残留。必须在事务内调。
+     */
+    @Transactional
+    private async purgeSessionData(tx: TxRepositories, session: ChatSession): Promise<void> {
+        // 公共五步清收口在内部行 sessionDataPurge（项目 purge 连带清会话用同一份）。
+        await CoreInternal.get("sessionDataPurge").clear(tx, session.projectId, session.id);
+        // 同事务清 run_state 行：留着孤儿 starting/running 行会在重启水合时生成幽灵 interrupted 单元。
+        // 放在五步之后：五步所触仓储均不读 session_run_state，同事务内调换等价。
+        await tx.get(SqliteSessionRunStateRepository).deleteBySession(session.id);
+    }
 
     /**
      * 续做全部 `copying` 占位（单飞）。每个占位跑六步复制任务（见内联任务体）；
@@ -104,13 +105,19 @@ export class SessionCopyOps {
             };
             /** 步骤 1 / 复查失败的共同收尾：清残留；行还在则标记删除（不算复制失败）。 */
             const cancelPlaceholder = async (): Promise<void> => {
-                await repos.execute(async (tx) => {
-                    await purgeSessionData(tx, placeholder);
+                const purged = await repos.execute(async (tx) => {
+                    await this.purgeSessionData(tx, placeholder);
+                    return { kind: "completed", value: undefined };
                 });
+                // nm-throw: keep — 清理失败沿 rejection 冒泡给 runResume 的 catch 统一分流（原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
+                if (purged.kind === "failed") throw purged.error;
                 if (await sessions.findById(placeholder.id) != null) {
-                    await repos.execute(async (tx) => {
+                    const marked = await repos.execute(async (tx) => {
                         await tx.get(SqliteSessionRepository).markDeleted([placeholder.id], Date.now());
+                        return { kind: "completed", value: undefined };
                     });
+                    // nm-throw: keep — 标记删除失败同上冒泡给 runResume 的 catch。
+                    if (marked.kind === "failed") throw marked.error;
                 }
             };
             try {
@@ -121,20 +128,29 @@ export class SessionCopyOps {
                 }
 
                 // 步骤 2：清占位残留（幂等，重启续做不靠游标——清理一律按 id，行已不存在时是空操作）。
-                await repos.execute(async (tx) => {
-                    await purgeSessionData(tx, placeholder);
+                const purged = await repos.execute(async (tx) => {
+                    await this.purgeSessionData(tx, placeholder);
+                    return { kind: "completed", value: undefined };
                 });
+                // nm-throw: keep — 清理失败沿 rejection 冒泡给 runResume 的 catch（占位标 failed，原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
+                if (purged.kind === "failed") throw purged.error;
 
                 // 步骤 3：VFS 树复制 + revision + workplace scope，会话级一次性。
-                await repos.execute(async (tx) => {
-                    // 事务边界（平台协议例外）：中断/失败必须抛错驱动整体回滚。
+                const vfsPrepared = await repos.execute(async (tx) => {
                     // 统一路径模型：workplace 子树前缀复制（异步复制链；变更点 25：
-                    // 会话 meta/ 不复制、不进 record）。
+                    // 会话 meta/ 不复制、不进 record）。回调内已知失败/中断写 Outcome
+                    // 分支：execute 对非 completed 分支整体回滚并原样交还。
                     const vfsCopied = await VfsTreeCopy.copyTree({ repo: tx.get(SqliteVfsEntryRepository), from: { pathPrefix: SessionFiles.workplaceRoot(placeholder.projectId, sourceId) }, to: { pathPrefix: SessionFiles.workplaceRoot(placeholder.projectId, placeholder.id) }, contentStore: tx.get(SqliteVfsContentStore) });
-                    if (vfsCopied.kind === "failed") throw vfsCopied.error;
-                    if (vfsCopied.kind !== "completed") throw AbortError.create();
-                    await TdbcTransaction.unwrapOrRollback(await this.forkCopySeeder.prepareTarget(tx, { projectId: placeholder.projectId, sourceSessionId: sourceId, targetSessionId: placeholder.id }));
+                    if (vfsCopied.kind === "failed") return { kind: "failed", error: vfsCopied.error };
+                    if (vfsCopied.kind !== "completed") return vfsCopied;
+                    const prepared = await this.forkCopySeeder.prepareTarget(tx, { projectId: placeholder.projectId, sourceSessionId: sourceId, targetSessionId: placeholder.id });
+                    if (!prepared.ok) return { kind: "failed", error: prepared.error };
+                    return { kind: "completed", value: undefined };
                 });
+                // nm-throw: keep — 六步任务体以异常上报失败（runResume catch 统一分流收口）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
+                if (vfsPrepared.kind === "failed") throw vfsPrepared.error;
+                // nm-throw: keep — 取消哨兵：copyTree 未注入 hooks，中断分支不可达，命中即调用链被改动；与旧形态同终端（AbortError 冒泡 → catch 按 generic failure 收口）。
+                if (vfsPrepared.kind !== "completed") throw AbortError.create();
 
                 // 步骤 4：边界内消息全量读在事务外（与旧 copy 的「读在事务外」形状一致），
                 // 分批小事务写入；每批事务内用 tx 仓储复查，来源/占位中途被删则整体取消。
@@ -145,19 +161,29 @@ export class SessionCopyOps {
                 if (sourceRead.kind !== "completed") throw AbortError.create();
                 for (let offset = 0; offset < sourceRead.value.length; offset += COPY_BATCH_SIZE) {
                     const batch = sourceRead.value.slice(offset, offset + COPY_BATCH_SIZE).map((msg) => ({ ...msg, id: Random.uuid(), sessionId: placeholder.id }));
-                    await repos.execute(async (tx) => {
+                    const batchTx = await repos.execute(async (tx) => {
                         const sessions = tx.get(SqliteSessionRepository);
                         if (!(await sourceAliveVia(sessions)) || !(await placeholderCopyingVia(sessions))) {
-                            throw new CopyCancelledError();
+                            // 复查发现来源/占位中途被删：写 failed 整体回滚（驱动事务边界
+                            // 会把抛出物包成 TdbcError，外层 instanceof CopyCancelledError
+                            // 与原形态一样判不中，终态同为占位标 failed）。
+                            return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: "copy cancelled: source or placeholder removed mid-copy" }) };
                         }
-                        await TdbcTransaction.unwrapOrRollback(await this.forkCopySeeder.seedMessages(tx, { projectId: placeholder.projectId, targetSessionId: placeholder.id, messages: batch }));
+                        const seeded = await this.forkCopySeeder.seedMessages(tx, { projectId: placeholder.projectId, targetSessionId: placeholder.id, messages: batch });
+                        if (!seeded.ok) return { kind: "failed", error: seeded.error };
+                        return { kind: "completed", value: undefined };
                     });
+                    // nm-throw: keep — 批事务失败沿 rejection 冒泡给 runResume 的 catch（占位标 failed）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
+                    if (batchTx.kind === "failed") throw batchTx.error;
                 }
 
                 // 步骤 5：复制完成，占位转普通会话。
-                await repos.execute(async (tx) => {
+                const finished = await repos.execute(async (tx) => {
                     await tx.get(SqliteSessionRepository).clearCopyState(placeholder.id);
+                    return { kind: "completed", value: undefined };
                 });
+                // nm-throw: keep — 完成态清理失败沿 rejection 冒泡给 runResume 的 catch（原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
+                if (finished.kind === "failed") throw finished.error;
             } catch (error) {
                 // 复查发现来源/占位中途被删：走步骤 1 的清理收尾，不算复制失败（不标 failed）。
                 if (error instanceof CopyCancelledError) {
@@ -167,9 +193,12 @@ export class SessionCopyOps {
                 firstError ??= ErrorGuards.unwrapTxDomainError(error) ?? new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error });
                 log.warn("会话异步复制失败（占位标记为 failed，不自动重试）", { sessionId: placeholder.id, error });
                 try {
-                    await repos.execute(async (tx) => {
+                    const marked = await repos.execute(async (tx) => {
                         await tx.get(SqliteSessionRepository).setCopyStatus(placeholder.id, "failed");
+                        return { kind: "completed", value: undefined };
                     });
+                    // nm-throw: keep — 标记失败沿 rejection 冒泡给内层 catch 记日志（原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常。
+                    if (marked.kind === "failed") throw marked.error;
                 } catch (markError) {
                     log.warn("复制失败态标记也失败（重启后 resumeCopies 重做）", { sessionId: placeholder.id, error: markError });
                 }

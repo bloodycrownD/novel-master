@@ -84,7 +84,7 @@ async function openGcTestConnection(): Promise<TdbcConnection> {
 
 /** 单树服务装配（fixture 同款生产形态）：write 链走真 blob 表，触发器计数可观测。 */
 function singleTreeVfs(conn: TdbcConnection): RevisionAwareVfsService {
-    return new RevisionAwareVfsService(conn, new VfsManager(new SqliteVfsEntryRepository(conn)));
+    return new RevisionAwareVfsService(new VfsManager(new SqliteVfsEntryRepository(conn)));
 }
 
 async function blobRefCount(conn: TdbcConnection, hash: string): Promise<number | null> {

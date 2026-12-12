@@ -1,8 +1,10 @@
 /**
  * 事务入口 RepositoryManager 逻辑测试（对象装配方案红线「管理器不碰连接」，事务入口
- * 迁移六片）：同一事务里两次 get 同类同实例、提交后外面读到完整数据、回滚后数据不变、
- * 回调里再写 execute 在类型上写不出来（@ts-expect-error 证明）、换代后事务外 get 拿到
- * 新连接上的仓储。真实 better-sqlite3 内存库 + bootstrap 建表，走 freshCore 装代、
+ * 迁移六片，按负责人定稿的单一入口 execute / Outcome 形态）：同一事务里两次 get 同类
+ * 同实例、回调返回 completed 提交后外面读得到、回调返回 failed / cancelled 整体回滚
+ * 且分支原样交还、回调里冒出的异常由入口收成 failed、回调里再写 execute 在类型上写
+ * 不出来（@ts-expect-error 证明）、带其余构造参数的 get 照旧可用、换代后事务外 get
+ * 拿到新连接上的仓储。真实 better-sqlite3 内存库 + bootstrap 建表，走 freshCore 装代、
  * getInternalRow 取内部行（与生产装配同构）。
  *
  * @module test/infra/tdbc/repository-manager
@@ -53,6 +55,7 @@ describe("RepositoryManager", () => {
         const repos = getInternalRow("repos");
         await repos.execute(async tx => {
             assert.strictEqual(tx.get(SqliteProjectRepository), tx.get(SqliteProjectRepository));
+            return { kind: "completed", value: undefined };
         });
     });
 
@@ -61,30 +64,58 @@ describe("RepositoryManager", () => {
         assert.strictEqual(repos.get(SqliteProjectRepository), repos.get(SqliteProjectRepository));
     });
 
-    it("事务提交后外面看不到半截数据", async () => {
+    it("回调返回 completed：提交后外面读得到完整数据", async () => {
         const repos = getInternalRow("repos");
         const now = Date.now();
-        await repos.execute(async tx => {
+        const result = await repos.execute(async tx => {
             const projects = tx.get(SqliteProjectRepository);
             await projects.insert({ id: "commit-p1", name: "一", createdAtMs: now, updatedAtMs: now });
             await projects.insert({ id: "commit-p2", name: "二", createdAtMs: now, updatedAtMs: now });
+            return { kind: "completed", value: "ok" };
         });
+        assert.ok(result.kind === "completed" && result.value === "ok");
         // 提交后外面读：两条完整入库，不存在只落了第一条的半截状态。
         const ids = (await repos.get(SqliteProjectRepository).list()).map(p => p.id);
         assert.ok(ids.includes("commit-p1"));
         assert.ok(ids.includes("commit-p2"));
     });
 
-    it("回滚后数据不变", async () => {
+    it("回调返回 failed：整体回滚且分支原样交还", async () => {
         const repos = getInternalRow("repos");
         const now = Date.now();
-        // 事务回调内的已知失败走抛错回滚（transaction-helper.ts 口径），executeForResult 收进 Err。
-        const result = await repos.executeForResult(async tx => {
+        // 回调里不许 throw：失败写成返回 failed，入口整体回滚并把分支原样交还。
+        const error = new AppError("CHAT_NOT_FOUND", { kind: "project", id: "failed-p" });
+        const result = await repos.execute(async tx => {
+            await tx.get(SqliteProjectRepository).insert({ id: "failed-p", name: "半截", createdAtMs: now, updatedAtMs: now });
+            return { kind: "failed", error };
+        });
+        assert.strictEqual(result.kind, "failed");
+        assert.ok(result.kind === "failed" && result.error === error);
+        assert.ok(!(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "failed-p"));
+    });
+
+    it("回调返回 cancelled：整体回滚且分支原样交还", async () => {
+        const repos = getInternalRow("repos");
+        const now = Date.now();
+        // 取消不是错误：中断写成返回 cancelled，不许塞进 failed。
+        const result = await repos.execute(async tx => {
+            await tx.get(SqliteProjectRepository).insert({ id: "cancelled-p", name: "半截", createdAtMs: now, updatedAtMs: now });
+            return { kind: "cancelled", reason: "user-stop" };
+        });
+        assert.deepStrictEqual(result, { kind: "cancelled", reason: "user-stop" });
+        assert.ok(!(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "cancelled-p"));
+    });
+
+    it("回调里冒出异常：由入口收成 failed（域错误沿 cause 链解包），数据回滚", async () => {
+        const repos = getInternalRow("repos");
+        const now = Date.now();
+        // 仓储方法内部抛出的域错误过驱动事务边界被包成 TdbcError，入口沿 cause 链解包收进 failed。
+        const result = await repos.execute(async tx => {
             await tx.get(SqliteProjectRepository).insert({ id: "rollback-p", name: "半截", createdAtMs: now, updatedAtMs: now });
             throw new AppError("CHAT_NOT_FOUND", { kind: "project", id: "rollback-p" });
         });
-        assert.ok(!result.ok);
-        assert.strictEqual(result.error.key, "CHAT_NOT_FOUND");
+        assert.ok(result.kind === "failed");
+        if (result.kind === "failed") assert.strictEqual(result.error.key, "CHAT_NOT_FOUND");
         assert.ok(!(await repos.get(SqliteProjectRepository).list()).some(p => p.id === "rollback-p"));
     });
 

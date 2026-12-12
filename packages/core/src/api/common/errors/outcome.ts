@@ -14,6 +14,8 @@
  * @module errors/outcome
  */
 
+import { assert } from "../assert.js";
+import { Result } from "./either.js";
 import type { AppError } from "./app-error.js";
 
 /** 中断原因：user-stop 用户停止 / timeout 超时 / shutdown 退出 / parent 上级取消。 */
@@ -59,5 +61,12 @@ export const Outcome = {
     interruptOf(o: Outcome<unknown>): Interrupt | null {
         if (o.kind === "cancelled") return { kind: "cancelled", reason: o.reason };
         return o.kind === "replaced" ? { kind: "replaced" } : null;
+    },
+
+    /** Outcome → Result（「回调不产生中断」的收口形态，事务入口 execute 的 Result 契约方法用）：failed 沿 Result 接力；cancelled / replaced 只在调用链显式构造中断时出现，此类调用点不可达，命中即不变量破坏走 assert（AssertionError 不占产品码）。 */
+    toResult<T>(o: Outcome<T>): Result<T, AppError> {
+        if (o.kind === "failed") return Result.err(o.error);
+        assert(o.kind === "completed", "Outcome.toResult 收到中断分支，调用点声明了不产生中断");
+        return Result.ok(o.value);
     },
 } as const;

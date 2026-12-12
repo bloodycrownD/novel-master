@@ -95,7 +95,6 @@ function installStubs(adapter: LlmProtocolAdapter, policy: ModelRetryPolicy): vo
                 ? (providerRepo as never)
                 : (savedModels as never),
         execute: (fn) => fn({ get: (innerCtor) => installStubsReposGet(innerCtor) } as never),
-        executeForResult: (fn) => fn({ get: (innerCtor) => installStubsReposGet(innerCtor) } as never),
     } as never);
     registerInternalRow("savedModelUuid", {
         assert: async (savedModelId: string) => {

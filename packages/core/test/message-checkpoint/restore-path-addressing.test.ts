@@ -66,7 +66,7 @@ async function openRestoreCtx(): Promise<{
     const store = memoryContentStore();
     const entryRepo = new SqliteVfsEntryRepository(conn, store);
     const revisionRepo = new SqliteVfsRevisionRepository(conn, store);
-    const vfs = new RevisionAwareVfsService(conn, new DefaultVfsService(entryRepo), { contentStore: store });
+    const vfs = new RevisionAwareVfsService(new DefaultVfsService(entryRepo), { contentStore: store });
     return { conn, vfs, entryRepo, revisionRepo, store };
 }
 

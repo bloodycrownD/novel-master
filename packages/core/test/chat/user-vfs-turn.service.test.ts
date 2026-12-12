@@ -42,7 +42,7 @@ async function loadPendingQueueJson(conn: TdbcConnection, sessionId: string): Pr
 
 /** 统一路径模型：单树服务即全部坐标（helpers/novel-master.ts 同款装配）。 */
 function singleTree(conn: TdbcConnection) {
-    return new RevisionAwareVfsService(conn, new DefaultVfsService(new SqliteVfsEntryRepository(conn)));
+    return new RevisionAwareVfsService(new DefaultVfsService(new SqliteVfsEntryRepository(conn)));
 }
 
 function makeToolCtx(conn: TdbcConnection, projectId: string, sessionId: string): BuiltinToolContext {

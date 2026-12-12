@@ -25,7 +25,6 @@ function wireRepos(conn: TdbcConnection): void {
     registerInternalRow("repos", {
         get: (ctor: abstract new (...args: never[]) => unknown, ...rest: never[]) => ctor === SqliteVfsEntryRepository ? (vfsRepo as never) : ctor === SqliteWorkplaceRepository ? (workplaceRepo as never) : realRepos.get(ctor as never, ...rest),
         execute: (fn: never) => realRepos.execute(fn),
-        executeForResult: (fn: never) => realRepos.executeForResult(fn),
     } as typeof realRepos);
 }
 

@@ -28,9 +28,12 @@ export class MessageTranscriptEffectsManager {
     async truncateMessagesAfter(sessionId: string, afterSeq: number): Promise<void> {
         // 截断只删消息与检查点锚点，
         // 版本行回收交删锚点链提交后的清理安排（安排点②）。
-        await this.repos.execute(async (tx) => {
+        const out = await this.repos.execute(async (tx) => {
             await CoreInternal.get("truncateTail").truncate({ messageRepo: tx.get(SqliteMessageRepository), checkpointRepo: tx.get(SqliteMessageCheckpointRepository), sessionKkv: tx.get(SqliteSessionKkvRepository) }, { sessionId, afterSeq });
+            return { kind: "completed", value: undefined };
         });
+        // nm-throw: keep — 方法签名承诺 void（服务逐方法转调），事务失败沿 rejection 冒泡给调用链端点（原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
+        if (out.kind === "failed") throw out.error;
         Maintenance.schedule("version-cleanup", "checkpoint-record-gc");
         // 与 MessageService.truncateAfter 同口径：tail 删除后可见 prompt 变了，API 占用
         // 双删（进程内热层 + session KKV 行），否则陈旧占用会继续参与阈值判定。

@@ -521,7 +521,7 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
     }
 
     /** nm-style: keep-public — 实现 VfsEntryRepository.renamePathInScope 端口方法；内联会把事务内改名 SQL 搬进调用层。 */
-    async renamePathInScope(tx: TdbcConnection, oldPath: string, newPath: string): Promise<Result<void, AppError>> {
+    async renamePathInScope(oldPath: string, newPath: string): Promise<Result<void, AppError>> {
         const oldResolved = Path.normalize(oldPath);
         if (!oldResolved.ok) return Result.err(oldResolved.error);
         const newResolved = Path.normalize(newPath);
@@ -529,7 +529,7 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
         const oldNorm = oldResolved.value;
         const newNorm = newResolved.value;
         const parser = this.parser;
-        const result = await TdbcTemplate.execute(tx, parser, VfsEntrySql.renamePath, { oldPath: oldNorm, newPath: newNorm });
+        const result = await TdbcTemplate.execute(this.conn, parser, VfsEntrySql.renamePath, { oldPath: oldNorm, newPath: newNorm });
         if (result.changes === 0) {
             return Result.err(new AppError("VFS_NOT_FOUND", { path: oldNorm, detail: `Path not found: ${oldNorm}` }));
         }
@@ -537,7 +537,7 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
     }
 
     /** nm-style: keep-public — 实现 VfsEntryRepository.renamePrefixInScope 端口方法；内联会把前缀重命名 UPDATE 搬进调用层。 */
-    async renamePrefixInScope(tx: TdbcConnection, oldPrefix: string, newPrefix: string): Promise<void> {
+    async renamePrefixInScope(oldPrefix: string, newPrefix: string): Promise<void> {
         const oldBase = Path.stripTrailingSlash(oldPrefix);
         const newBase = Path.stripTrailingSlash(newPrefix);
         const parser = this.parser;
@@ -547,7 +547,7 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
         // 再出现一次同名目录时深层那一段会被二次替换（/a → /a_新 且子树含
         // a/sub/a/notes.md ⇒ 错成 a_新/sub/a_新/notes.md），文件被静默搬到磁盘上
         // 不存在的路径，用户再也点不到。parent_path 与 path 在同一条 UPDATE 内派生。
-        const result = await TdbcTemplate.execute(tx, parser, VfsEntrySql.renamePrefix, { oldPrefix: oldBase, newPrefix: newBase, rangeEnd: subtreeRangeEnd(oldBase) });
+        const result = await TdbcTemplate.execute(this.conn, parser, VfsEntrySql.renamePrefix, { oldPrefix: oldBase, newPrefix: newBase, rangeEnd: subtreeRangeEnd(oldBase) });
         if (result.changes === 0) {
             // 子项与目录根都不存在（幽灵路径）时维持 NOT_FOUND。允许空目录（无子项）：
             // 根自身被本条 UPDATE 改到新路径即算成功，不能再按旧路径 SELECT 复核——

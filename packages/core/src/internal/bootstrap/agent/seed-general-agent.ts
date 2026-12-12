@@ -36,7 +36,7 @@ export const BuiltinGeneralAgent = {
         if (found.ok && found.value != null) {
             return Result.ok(undefined);
         }
-        const vfs = new RevisionAwareVfsService(conn, new VfsManager(entryRepo), { source: "system" });
+        const vfs = new RevisionAwareVfsService(new VfsManager(entryRepo), { source: "system" });
         const yaml = AgentYamlCodec.encode(DEFAULT_SUBAGENT_DEFINITION);
         if (!yaml.ok) return Result.err(yaml.error);
         const written = await vfs.write(GENERAL_AGENT_FILE_PATH, yaml.value);

@@ -47,7 +47,7 @@ describe("general 落文件后的 registry 语义（T-AG2）", () => {
     it("general 损坏标 invalid 时空值回落跳过它，退到下一个真实 agent", async () => {
         const ctx = getNovelMasterTestContext();
         const registry = freshCore(ctx.conn).get("agentRegistry");
-        const vfs = new RevisionAwareVfsService(ctx.conn, new DefaultVfsService(new SqliteVfsEntryRepository(ctx.conn)));
+        const vfs = new RevisionAwareVfsService(new DefaultVfsService(new SqliteVfsEntryRepository(ctx.conn)));
         const otherId = `agent-fallback-${testIsolationSuffix()}`;
         unwrap(await registry.upsert(otherId, { name: `回落-${testIsolationSuffix()}`, prompts: { persist: [], dynamic: [] } } as never));
         // 把 general.yaml 改写成坏内容（entry 行还在 → 启动重种不会动它，内容不设防）。

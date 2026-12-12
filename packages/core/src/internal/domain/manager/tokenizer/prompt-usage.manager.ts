@@ -45,6 +45,7 @@ import { TokenChunkCache, tokenChunkCache } from "@/internal/domain/repo/tokeniz
 import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
 import type { PromptBuilder } from "@/internal/domain/manager/prompt/render-prompt.manager.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
+import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import { TokenCountTools } from "@/internal/domain/component/tokenizer/serialize-tools-for-token-count.js";
 import { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
 import type { PromptUsageApprox } from "@/internal/domain/manager/tokenizer/prompt-usage-approx.manager.js";
@@ -53,7 +54,6 @@ import type { SessionPromptInputBundle } from "@/api/model/chat/session-prompt-i
 import { AssertionError } from "@/api/common/assert.js";
 import type { SessionTokenStats } from "@/api/model/tokenizer/session-token-stats.js";
 import type { TokenizerOverride } from "@/api/model/tokenizer/tokenizer-override.js";
-import type { SavedModelRepository } from "@/internal/domain/repo/provider/port/saved-model.port.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 
@@ -122,8 +122,6 @@ export interface PromptTokenUsageSessionDeps {
         getTokenCounterMode(savedModelId: string): Promise<Result<TokenizerOverride, AppError>>;
         getContextWindow(savedModelId: string): Promise<Result<number | null, AppError>>;
     };
-    /** 已保存模型仓库窄切片（resolve params 的 savedModels 段）。 */
-    readonly savedModels: Pick<SavedModelRepository, "findById">;
     /** 会话 KKV（API 占用跨重启恢复；缺省 null = 纯进程内读）。 */
     readonly sessionKkv: SessionKkvService | null;
     /** 会话消息读口窄切片（R15 兜底读口的序列化段：可见过滤与 `${role}: ${body}` 拼串在 PromptUsageApprox）。 */
@@ -183,6 +181,9 @@ export class PromptUsageManager {
 
     /** 提示词组装绑定面（内部行 promptBuilder）。 */
     private get promptBuilder(): PromptBuilder { return CoreInternal.get("promptBuilder"); }
+
+    /** 事务外仓储取件口（内部行 repos）：savedModel 解析链的 findById 段经它按当代连接现取。 */
+    private get repos() { return CoreInternal.get("repos"); }
 
     /** 装配期挂载 R15 会话读口依赖（estimateSession 调用前必须完成；重复挂载覆盖）。 */
     // nm-style: keep-public — 装配接缝：唯一调用点在 api/factory/tokenizer 的 mountPromptOrchestration（装配期注入会话读口依赖），本方法独占私有字段 sessionDeps 的写入，承载 estimateSession/estimateSessionFallback 的装配不变量；检测器生产口径不含 api 层引用。
@@ -608,7 +609,7 @@ export class PromptUsageManager {
         // 传 sessionKkv 命中上次 completed run 落库的 API 占用（含跨重启），与压缩
         // 评估同一读口、同一口径；preferEstimate / shouldBail 按调用方现值透传
         // （mobile :225-232 同款 boolean → Interrupt 映射，run 在途收 replaced）。
-        const outcome = await this.resolve(sessionId, { layout, ctx, savedModelId, registry: this.familyRegistry, tokenizerOverride: mode.value, savedModels: deps.savedModels }, {
+        const outcome = await this.resolve(sessionId, { layout, ctx, savedModelId, registry: this.familyRegistry, tokenizerOverride: mode.value, savedModels: this.repos.get(SqliteSavedModelRepository) }, {
             sessionKkv: deps.sessionKkv,
             ...(preferEstimate ? { preferEstimate: true } : {}),
             shouldBail: shouldBail != null ? (): Interrupt | null => (shouldBail() === true ? { kind: "replaced" } : null) : undefined,

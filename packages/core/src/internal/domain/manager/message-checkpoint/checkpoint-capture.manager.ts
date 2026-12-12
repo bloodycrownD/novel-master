@@ -9,6 +9,7 @@
  */
 
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
@@ -16,6 +17,7 @@ import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-
 /** 检查点 capture 事务操作（原 CheckpointCapture 对象字面量补成类，登记内部行 checkpointCapture——对象装配拍板②）。 */
 export class CheckpointCapture {
     /** 扫描会话文件并写入检查点树（只含文件，不含空目录）。 */
+    @Transactional
     async captureInTransaction(tx: TxRepositories, params: { readonly sessionId: string; readonly projectId: string; readonly messageId: string }): Promise<void> {
         // 扫描在事务内调：用绑定 tx 的 entry repo 持锁扫描，
         // 避免并发 capture 读到未提交的 head（V8）。

@@ -1,9 +1,10 @@
 /**
- * 项目事务与复制链（project.service 的事务体收口；原 ProjectLifecycle 静态对象补成类，
- * 登记内部行 projectManager）。
+ * 项目事务与复制链、单次读写收口（api/service/chat/impl/project.service.ts 的事务体与
+ * list / get / rename 逐字搬入；原 ProjectLifecycle 静态对象补成类，登记内部行
+ * projectManager）。
  *
- * 三个 InTransaction 成员都是「已在事务内」的业务体：失败靠抛错驱动整体回滚（平台协议例外），
- * 事务边界与错误收口在 service（project.service 的 try/catch → Result）。
+ * 三个 InTransaction 成员都是「已在事务内」的业务体：抛错回滚契约保持（异常由
+ * execute 入口沿 cause 链解包收成 failed），编排方法的成败收口经 Outcome.toResult。
  * 事务回调内必须用回调传入的 tx 取件——事务外取件口（this.repos.get）在事务持有
  * 连接互斥锁期间不可用（tdbc 驱动 mutex 语义），那是死锁不是报错。
  *
@@ -14,11 +15,13 @@ import { Random } from "@/api/common/random.js";
 import type { ChatProject } from "@/api/model/chat/project.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { ErrorGuards } from "@/api/common/errors/guards.js";
+import { Outcome } from "@/api/common/errors/outcome.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { SqliteProjectRepository } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import { ChatEntity } from "@/internal/domain/component/chat/rename-chat-entity.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
@@ -58,24 +61,25 @@ export class ProjectManager {
             createdAtMs: now,
             updatedAtMs: now,
         };
-        try {
-            await this.repos.execute(async (tx) => {
-                await this.createInTransaction(tx, project);
-            });
-        } catch (cause) {
-            const domain = ErrorGuards.unwrapTxDomainError(cause);
-            if (domain != null) return Result.err(domain);
-            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: cause instanceof Error ? cause.message : String(cause) }, { cause }));
-        }
-        return Result.ok(project);
+        // 成败收口（createInTransaction 的抛错回滚契约保持，异常由 execute 入口沿
+        // cause 链解包收成 failed，基础设施失败包 INFRA_UNEXPECTED_ERROR）在 execute 内，
+        // Result 契约经 Outcome.toResult 收口。
+        return Outcome.toResult(await this.repos.execute(async (tx) => {
+            await this.createInTransaction(tx, project);
+            return { kind: "completed", value: project };
+        }));
     }
 
     /** §5.3 编排收口：批量软删编排（去重 + 事务 + purge 安排），服务一行转调。 */
     async remove(ids: readonly string[]): Promise<Result<void, AppError>> {
         const unique = [...new Set(ids)];
         if (unique.length === 0) return Result.ok(undefined);
-        // 事务回调内的域失败走「抛错回滚」；到 helper 边界收进 Err（过驱动事务边界后 AppError 被包进 TdbcError.cause）。
-        const marked = await this.repos.executeForResult((tx) => this.deleteInTransaction(tx, unique));
+        // 事务回调内的域失败走 deleteInTransaction 的抛错回滚契约，异常由 execute
+        // 入口沿 cause 链解包收成 failed（过驱动事务边界后 AppError 被包进 TdbcError.cause）。
+        const marked = Outcome.toResult(await this.repos.execute(async (tx) => {
+            await this.deleteInTransaction(tx, unique);
+            return { kind: "completed", value: undefined };
+        }));
         // 数据清理由 maintenance 的 purge-deleted 任务后台完成：事务提交成功后安排，
         // 调度器 setImmediate 脱离调用栈（同一任务、同一 after-commit 时机）。
         if (marked.ok) Maintenance.schedule("purge-deleted");
@@ -91,13 +95,47 @@ export class ProjectManager {
         const sourceAgentConfigJson = await this.repos.get(SqliteProjectRepository).getAgentConfig(id);
         // 项目复制链（事务体）在本类；事务回调内必须用回调给的 tx 取件
         //（事务外取件口在事务持有连接互斥锁期间不可用，那是死锁不是报错）。
-        const copy = await this.repos.execute(async (tx) => this.copyInTransaction(tx, { source: project, sourceAgentConfigJson }));
-        return Result.ok(copy);
+        // 成败收口在 execute 内，Result 契约经 Outcome.toResult 收口。
+        return Outcome.toResult(await this.repos.execute(async (tx) => {
+            const copy = await this.copyInTransaction(tx, { source: project, sourceAgentConfigJson });
+            return { kind: "completed", value: copy };
+        }));
+    }
+
+    /** §5.3 编排收口：项目清单读口（api/service/chat/impl/project.service.ts 的 list 逐字搬入）：单次读，不开事务。 */
+    async list(): Promise<ChatProject[]> {
+        return this.repos.get(SqliteProjectRepository).list();
+    }
+
+    /** §5.3 编排收口：项目单读 + 已删守卫（api/service/chat/impl/project.service.ts 的 get 逐字搬入）：两次单读，不开事务。 */
+    async get(id: string): Promise<Result<ChatProject, AppError>> {
+        const projects = this.repos.get(SqliteProjectRepository);
+        const project = await projects.findById(id);
+        if (project == null || await projects.isDeleted(id)) {
+            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `project not found: ${id}`, kind: "project", id }));
+        }
+        return Result.ok(project);
+    }
+
+    /** §5.3 编排收口：项目改名（api/service/chat/impl/project.service.ts 的 rename 逐字搬入，
+     * ChatEntity.rename 骨架随迁；改名是事务外单语句写，不开事务）。 */
+    async rename(id: string, name: string): Promise<Result<ChatProject, AppError>> {
+        return ChatEntity.rename({
+            id,
+            rawName: name,
+            field: "name",
+            emptyDetail: "project name must not be empty",
+            kind: "project",
+            notFoundDetail: `project not found: ${id}`,
+            getExisting: () => this.get(id),
+            update: (sessionId, trimmed, updatedAtMs) => this.repos.get(SqliteProjectRepository).updateName(sessionId, trimmed, updatedAtMs),
+        });
     }
 
     /** 项目行与 VFS 三级同构目录行同一事务：目录行此前要等首个会话的
      * SessionWorkspaceInit（含父链）或首次写文件才建出，只建项目不建会话时
      * 文件浏览器列 /projects 看不到它。失败抛错整体回滚（同 delete 边界形态）。 */
+    @Transactional
     async createInTransaction(tx: TxRepositories, project: ChatProject): Promise<void> {
         const projects = tx.get(SqliteProjectRepository);
         await projects.insert(project);
@@ -106,6 +144,7 @@ export class ProjectManager {
 
     /** 项目软删守卫 + run_state 清理，同一事务：任一 id 不存在 / 已标记，或任一项目仍有
      * starting/running 会话，抛错整体回滚。 */
+    @Transactional
     async deleteInTransaction(tx: TxRepositories, ids: readonly string[]): Promise<void> {
         const projects = tx.get(SqliteProjectRepository);
         const alive = await projects.countAlive(ids);
@@ -130,6 +169,7 @@ export class ProjectManager {
      * 目录行 → workplace / meta 整树拷贝 → 注册表行按 scope_key 复制（enabled
      * 随行带）→ live-head revision 播种。返回副本行。
      */
+    @Transactional
     async copyInTransaction(tx: TxRepositories, params: { readonly source: ChatProject; readonly sourceAgentConfigJson: string | null }): Promise<ChatProject> {
         const { source, sourceAgentConfigJson } = params;
         const projects = tx.get(SqliteProjectRepository);

@@ -3,8 +3,9 @@
  * 负责人中途追加拍板⑨，2026-12-12）。
  *
  * internal/domain/manager 的生产代码里三种写法命中即红：
- * ① `.transaction(` ——开事务一律经内部行 repos（`this.repos.execute(async tx => { tx.get(某仓储类) })`
- *    或 `this.repos.executeForResult(...)`），管理器不许再直接拿连接开事务；
+ * ① `.transaction(` ——开事务一律经内部行 repos（`this.repos.execute(async tx => { tx.get(某仓储类) })`），
+ *    管理器不许再直接拿连接开事务（executeForResult 已随事务写法定稿废除，形态归
+ *    manager-transaction-form.test.ts 管）；
  * ② `new 某某仓储(` ——仓储类（internal/domain/repo 树里全部 `export class` 类名）不许在管理器里
  *    现造：事务内用回调给的 `tx.get(某仓储类)`，事务外用 `this.repos.get(某仓储类)`
  *    （事务回调里用 this.repos.get 会死锁，只许用回调给的 tx）；
@@ -118,7 +119,7 @@ describe("管理器不碰连接守卫（事务入口统一经内部行 repos）"
             violations.length,
             0,
             `internal/domain/manager 出现直连/现造仓储/取连接：\n${report}\n` +
-                "——拍板⑨：开事务一律 this.repos.execute(async tx => { tx.get(某仓储类) }) 或 executeForResult；事务外取仓储用 this.repos.get(某仓储类)；事务回调里只许用回调给的 tx（this.repos.get 会死锁）；事务外的直连 SQL 逐字挪成仓储方法",
+                "——拍板⑨ + 事务写法定稿：开事务一律 this.repos.execute(async tx => { tx.get(某仓储类) })（executeForResult 已废除，回调不许 throw，成败中断写成返回 Outcome——事务写法归 manager-transaction-form.test.ts 管）；事务外取仓储用 this.repos.get(某仓储类)；事务回调里只许用回调给的 tx（this.repos.get 会死锁）；事务外的直连 SQL 逐字挪成仓储方法",
         );
     });
 

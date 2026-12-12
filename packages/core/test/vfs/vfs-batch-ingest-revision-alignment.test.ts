@@ -45,7 +45,7 @@ describe("CS-06 批量 ingest 与 revision 层对齐", () => {
         conn = ctx.conn;
         // 生产同款装配（RevisionAware 包装）：种子写入与 batch 覆盖写共享同一套
         // 全局发号版本语义，D1/D5 的「多版历史」断言才有对照物。
-        vfs = new RevisionAwareVfsService(conn, new VfsManager(new SqliteVfsEntryRepository(conn)));
+        vfs = new RevisionAwareVfsService(new VfsManager(new SqliteVfsEntryRepository(conn)));
     });
 
     after(async () => {

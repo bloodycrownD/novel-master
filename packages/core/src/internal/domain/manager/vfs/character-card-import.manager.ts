@@ -167,32 +167,33 @@ export class CharacterCardImportManager {
         const fileEntries = [...files];
 
         // 段 B0（独立短事务）：删旧子树 + 目标目录行。
-        try {
-            await this.repos.execute(async (tx) => {
-                const repoTx = tx.get(SqliteVfsEntryRepository);
-                this.testHook?.onBeforeDeletePrefix?.();
-                await VfsTreeCopy.deletePrefix(repoTx, directoryPath);
-                if (directoryPath !== "/") {
-                    // 解包走 unwrapOrRollback（事务回调，总纲 §五例外 2）：失败靠抛错回滚。
-                    TdbcTransaction.unwrapOrRollback(await ParentDirs.ensure(repoTx, `${directoryPath}/__vfs_card_placeholder`));
-                    const existing = TdbcTransaction.unwrapOrRollback(await repoTx.findByPath(directoryPath));
-                    if (existing == null) {
-                        TdbcTransaction.unwrapOrRollback(await repoTx.insertDirectory(directoryPath));
-                    } else if (existing.entryKind !== "directory") {
-                        // nm-throw: keep — 本项目 tdbc 驱动的事务约定：conn.transaction 回调内只有抛错才整体回滚（无 Result 形态），域失败由方法边界 catch 解包收进 Result.err。
-                        throw new AppError("VFS_CHARACTER_CARD_INVALID_PATH", {detail: `character card target path is a file, not a directory: ${directoryPath}`});
-                    }
+        const outcome = await this.repos.execute(async (tx) => {
+            const repoTx = tx.get(SqliteVfsEntryRepository);
+            this.testHook?.onBeforeDeletePrefix?.();
+            await VfsTreeCopy.deletePrefix(repoTx, directoryPath);
+            if (directoryPath !== "/") {
+                // 解包走 unwrapOrRollback（事务回调，总纲 §五例外 2）：失败靠抛错回滚。
+                TdbcTransaction.unwrapOrRollback(await ParentDirs.ensure(repoTx, `${directoryPath}/__vfs_card_placeholder`));
+                const existing = TdbcTransaction.unwrapOrRollback(await repoTx.findByPath(directoryPath));
+                if (existing == null) {
+                    TdbcTransaction.unwrapOrRollback(await repoTx.insertDirectory(directoryPath));
+                } else if (existing.entryKind !== "directory") {
+                    return { kind: "failed", error: new AppError("VFS_CHARACTER_CARD_INVALID_PATH", {detail: `character card target path is a file, not a directory: ${directoryPath}`}) };
                 }
-            });
-        } catch (error) {
-            // 测试钩子裸 Error（非域注入）维持直抛——测试按 instanceof Error 断言回滚；
-            // AppError 原形进 Result.err（业务失败走返回值通道），其余包成 VFS_IMPORT_FAILED。
-            if (error instanceof Error && error.message === "test import failure") {
-                // nm-throw: keep — 本项目的测试故障注入约定：调用方（导入链测试）按 "test import failure" 原文案直供抛回、用例断言该 message 与回滚，属测试通道非业务错误。
-                throw error;
             }
-            if (AppErrorOps.is(error)) return Result.err(error);
-            return Result.err(ImportFailure.create(error));
+            return { kind: "completed", value: undefined };
+        });
+        if (outcome.kind !== "completed") {
+            const failure = outcome.kind === "failed" ? outcome.error : new AppError("INFRA_UNEXPECTED_ERROR", { detail: `unexpected transaction outcome: ${outcome.kind}` });
+            // 测试钩子裸 Error（非域注入）维持直抛——测试按 instanceof Error 断言回滚；
+            // AppError 原形进 Result.err（业务失败走返回值通道），其余（事务入口包的
+            // INFRA，原错误挂 cause）包成 VFS_IMPORT_FAILED。
+            if (failure.message === "test import failure") {
+                // nm-throw: keep — 本项目的测试故障注入约定：调用方（导入链测试）按 "test import failure" 原文案直供抛回、用例断言该 message 与回滚，属测试通道非业务错误。
+                throw failure;
+            }
+            if (AppErrorOps.is(failure) && failure.key !== "INFRA_UNEXPECTED_ERROR") return Result.err(failure);
+            return Result.err(ImportFailure.create(failure));
         }
 
         // 段 B0 提交后安排清理（§3.5 安排点①，replaceSubtree 替换链，与 ZIP 导入同款）：
@@ -214,102 +215,103 @@ export class CharacterCardImportManager {
             //（throwOnInsertLogical 挂在逐条循环里，含注入路径的片必须落到那里）。
             const slowShard = this.testHook?.disableFastPath === true || shard.some(([logical]) => logical === this.testHook?.throwOnInsertLogical);
             let shardViaFastPath = false;
-            try {
-                await this.repos.execute(async (tx) => {
-                    const repoTx = tx.get(SqliteVfsEntryRepository);
-                    const revisionTx = tx.get(SqliteVfsRevisionRepository);
-                    if (!slowShard) {
-                        const fast = await LiveHeadRevisionSeeder.insertFreshFilesBatch({
-                            entryRepo: repoTx,
-                            revisionRepo: revisionTx,
-                            contentStore: tx.get(SqliteVfsContentStore),
-                            targetDir: directoryPath,
-                            files: shard.map(([logical, content]) => ({logicalPath: logical, content})),
-                            source: "import",
-                        });
-                        if (fast.ok && fast.value === "seeded") {
-                            this.testHook?.onFastPath?.();
-                            shardViaFastPath = true;
-                            return;
-                        }
-                        if (!fast.ok) {
-                            // 解包走 unwrapOrRollback（事务回调，总纲 §五例外 2）：快路径写失败靠抛错回滚整片。
-                            TdbcTransaction.unwrapOrRollback(fast);
-                        }
-                        // fallback：片内出现已存在 entry → 落到下面的逐条路径
+            const outcome = await this.repos.execute(async (tx) => {
+                const repoTx = tx.get(SqliteVfsEntryRepository);
+                const revisionTx = tx.get(SqliteVfsRevisionRepository);
+                if (!slowShard) {
+                    const fast = await LiveHeadRevisionSeeder.insertFreshFilesBatch({
+                        entryRepo: repoTx,
+                        revisionRepo: revisionTx,
+                        contentStore: tx.get(SqliteVfsContentStore),
+                        targetDir: directoryPath,
+                        files: shard.map(([logical, content]) => ({logicalPath: logical, content})),
+                        source: "import",
+                    });
+                    if (fast.ok && fast.value === "seeded") {
+                        this.testHook?.onFastPath?.();
+                        shardViaFastPath = true;
+                        return { kind: "completed", value: undefined };
                     }
-                    for (const [logical, content] of shard) {
-                        if (this.testHook?.throwOnInsertLogical === logical) {
-                            // 测试钩子：故意抛裸 Error 模拟事务内失败，测试按 instanceof Error 断言回滚；这是注入点而非业务错误，不纳入 AppError 口径。
-                            // nm-throw: keep — 本项目的测试故障注入约定：调用方（导入链测试）按 "test import failure" 原文案直供抛回、用例断言该 message 与回滚，属测试通道非业务错误。
-                            throw new Error("test import failure");
-                        }
-                        // 解包走 unwrapOrRollback（事务回调，总纲 §五例外 2）：失败靠抛错回滚。
-                        TdbcTransaction.unwrapOrRollback(await ParentDirs.ensure(repoTx, logical));
-                        await LiveHeadRevisionSeeder.insertFileSeeding({ entryRepo: repoTx, revisionRepo: revisionTx, logicalPath: logical, content, source: "import" });
+                    if (!fast.ok) {
+                        // 解包走 unwrapOrRollback（事务回调，总纲 §五例外 2）：快路径写失败靠抛错回滚整片。
+                        TdbcTransaction.unwrapOrRollback(fast);
                     }
-                });
-                // 片耗时在事务提交后立刻取：打点与下一片的自适应都只看写库，不含之后的让步。
-                committedShards += 1;
-                lastShardMs = Date.now() - shardStarted;
-                VfsImportMetrics.shard({index: committedShards, files: shard.length, ms: lastShardMs, fastPath: shardViaFastPath});
-            } catch (error) {
+                    // fallback：片内出现已存在 entry → 落到下面的逐条路径
+                }
+                for (const [logical, content] of shard) {
+                    if (this.testHook?.throwOnInsertLogical === logical) {
+                        // 测试钩子：注入未知失败让本片整体回滚（message 经 AppError detail 原样保留，测试按 instanceof Error 断言回滚）；这是注入点而非业务错误，不纳入 AppError 口径。
+                        // nm-throw: keep — 本项目的测试故障注入约定：调用方（导入链测试）按 "test import failure" 原文案直供抛回、用例断言该 message 与回滚，属测试通道非业务错误。
+                        return { kind: "failed", error: new AppError("INFRA_UNEXPECTED_ERROR", { detail: "test import failure" }) };
+                    }
+                    // 解包走 unwrapOrRollback（事务回调，总纲 §五例外 2）：失败靠抛错回滚。
+                    TdbcTransaction.unwrapOrRollback(await ParentDirs.ensure(repoTx, logical));
+                    await LiveHeadRevisionSeeder.insertFileSeeding({ entryRepo: repoTx, revisionRepo: revisionTx, logicalPath: logical, content, source: "import" });
+                }
+                return { kind: "completed", value: undefined };
+            });
+            if (outcome.kind !== "completed") {
                 // 补偿：把半棵新树清掉，让域回到「目标前缀为空」的可重试态，跑在**独立事务**里；
                 // 半途版本行的回收交 version-cleanup。
-                try {
-                    await this.repos.execute(async (tx) => {
-                        await VfsTreeCopy.deletePrefix(tx.get(SqliteVfsEntryRepository), directoryPath);
-                    });
-                } catch (compensateError) {
-                    log.warn("import compensation failed", {error: compensateError});
+                const compensated = await this.repos.execute(async (tx) => {
+                    await VfsTreeCopy.deletePrefix(tx.get(SqliteVfsEntryRepository), directoryPath);
+                    return { kind: "completed", value: undefined };
+                });
+                if (compensated.kind === "failed") {
+                    log.warn("import compensation failed", {error: compensated.error});
                 }
-                // 钩子直抛优先于包装与透传（用例断言原始 Error 原形）。
-                if (error instanceof Error && error.message === "test import failure") {
+                const failure = outcome.kind === "failed" ? outcome.error : new AppError("INFRA_UNEXPECTED_ERROR", { detail: `unexpected transaction outcome: ${outcome.kind}` });
+                // 钩子直抛优先于包装与透传（用例断言原始 message）。
+                if (failure.message === "test import failure") {
                     // nm-throw: keep — 本项目的测试故障注入约定：调用方（导入链测试）按 "test import failure" 原文案直供抛回、用例断言该 message 与回滚，属测试通道非业务错误。
-                    throw error;
+                    throw failure;
                 }
-                if (AppErrorOps.is(error)) return Result.err(error);
-                return Result.err(ImportFailure.create(error, committedShards, committedShards + 1));
+                if (AppErrorOps.is(failure) && failure.key !== "INFRA_UNEXPECTED_ERROR") return Result.err(failure);
+                return Result.err(ImportFailure.create(failure, committedShards, committedShards + 1));
             }
+            // 片耗时在事务提交后立刻取：打点与下一片的自适应都只看写库，不含之后的让步。
+            committedShards += 1;
+            lastShardMs = Date.now() - shardStarted;
+            VfsImportMetrics.shard({index: committedShards, files: shard.length, ms: lastShardMs, fastPath: shardViaFastPath});
             // 让步只落在片与片之间，绝不落在事务回调内部。
             await Concurrency.yieldToEventLoop();
         }
 
         // 段 R（独立短事务）：补目录规则默认行 —— 必须**晚于全部片提交**
         // （目录全集靠 `listDirectoryPathsUnderPrefix` 在调用时现扫）。
-        try {
-            await this.repos.execute(async (tx) => {
-                await ImportDirRuleEnsurer.ensure({
-                    vfsRepo: tx.get(SqliteVfsEntryRepository),
-                    // 必须喂**段 R 这条事务**的 tx：在事务回调里用外层连接会撞
-                    // 驱动层 AsyncMutex 不可重入——那是死锁不是报错。
-                    workplaceRepo: this.testHook?.createWorkplaceRepo ? this.testHook.createWorkplaceRepo(tx) : tx.get(SqliteWorkplaceRepository),
-                    directoryPath,
-                });
+        const dirRules = await this.repos.execute(async (tx) => {
+            await ImportDirRuleEnsurer.ensure({
+                vfsRepo: tx.get(SqliteVfsEntryRepository),
+                // 必须喂**段 R 这条事务**的 tx：在事务回调里用外层连接会撞
+                // 驱动层 AsyncMutex 不可重入——那是死锁不是报错。
+                workplaceRepo: this.testHook?.createWorkplaceRepo ? this.testHook.createWorkplaceRepo(tx) : tx.get(SqliteWorkplaceRepository),
+                directoryPath,
             });
-        } catch (error) {
-            log.warn("import dir rules failed", {error});
+            return { kind: "completed", value: undefined };
+        });
+        if (dirRules.kind === "failed") {
+            log.warn("import dir rules failed", {error: dirRules.error});
         }
 
         // 段 C（独立短事务，只装补写语句）：session 目录导入完成后，给没有
         // checkpoint 的 message 补 baseline 快照，让回滚有正确的基线可对齐。
         if (this.backfillBaseline && session != null) {
-            try {
-                await this.repos.execute(async (tx) => {
-                    // ops 在段 C 这条事务内现构：backfill 用绑定 repo（全部 tx 构造）；
-                    // sessionKkv 在 backfill 路径不被读取，构造即可、零行为差异。
-                    await new BackfillBaselineOps({
-                        entryRepo: tx.get(SqliteVfsEntryRepository),
-                        messageRepo: tx.get(SqliteMessageRepository),
-                        checkpointRepo: tx.get(SqliteMessageCheckpointRepository),
-                        sessionKkv: tx.get(SqliteSessionKkvRepository),
-                        projectId: session.projectId,
-                        sessionId: session.sessionId,
-                    }).backfill();
-                });
-            } catch (error) {
+            const backfilled = await this.repos.execute(async (tx) => {
+                // ops 在段 C 这条事务内现构：backfill 用绑定 repo（全部 tx 构造）；
+                // sessionKkv 在 backfill 路径不被读取，构造即可、零行为差异。
+                await new BackfillBaselineOps({
+                    entryRepo: tx.get(SqliteVfsEntryRepository),
+                    messageRepo: tx.get(SqliteMessageRepository),
+                    checkpointRepo: tx.get(SqliteMessageCheckpointRepository),
+                    sessionKkv: tx.get(SqliteSessionKkvRepository),
+                    projectId: session.projectId,
+                    sessionId: session.sessionId,
+                }).backfill();
+                return { kind: "completed", value: undefined };
+            });
+            if (backfilled.kind === "failed") {
                 // best-effort：与紧邻的 clearSessionPromptCaches 同一口径，不包进 IMPORT_FAILED。
-                log.warn("baseline checkpoint backfill failed", {error});
+                log.warn("baseline checkpoint backfill failed", {error: backfilled.error});
             }
         }
 

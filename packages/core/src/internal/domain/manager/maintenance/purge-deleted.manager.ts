@@ -20,6 +20,7 @@
 
 import { Path } from "@/api/common/path.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
+import { assert } from "@/api/common/assert.js";
 import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteProjectRepository } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
 import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
@@ -32,6 +33,7 @@ import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-
 import { SqliteWorkplaceRepository } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import { LogFactory } from "@/api/common/log/logger.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import type { RepositoryManagerPort, TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import type { MaintenanceRunContext, MaintenanceTask } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
@@ -47,6 +49,7 @@ const log = LogFactory.create("maintenance.purge-deleted");
 // nm-style: keep-public — 变更点 34 搬入的公共清理体：session.service 的复制占位残留清理（cancelPlaceholder）与本任务的会话/项目清理共用，内联会复制三份。
 /** 会话数据公共五步清（原对象字面量补成类，对象装配「对象字面量补成类」口径，登记内部行 sessionDataPurge）。 */
 export class SessionDataPurge {
+    @Transactional
     async clear(tx: TxRepositories, projectId: string, sessionId: string): Promise<void> {
         await tx.get(SqliteMessageRepository).deleteBySession(sessionId);
         // 删锚点行 + 按会话路径前缀删 revision 行（收口在 deleteData）。
@@ -102,11 +105,14 @@ export class PurgeDeletedTask implements MaintenanceTask {
             for (const session of sessions) {
                 handledSessions.add(session.id);
                     try {
-                    await this.repos.execute(async (tx) => {
+                    const out = await this.repos.execute(async (tx) => {
                         await CoreInternal.get("sessionDataPurge").clear(tx, session.projectId, session.id);
                         // 行可能已被项目 purge 连带硬删：按 id 删除落空是合法空操作。
                         await tx.get(SqliteSessionRepository).delete(session.id);
+                        return { kind: "completed", value: undefined };
                     });
+                    // nm-throw: keep — 失败项进下方 catch 记日志继续（原 DB 失败冒泡同款）、不计入成功数：failed 在事务 Outcome 边界原样转回异常，错误码不变。
+                    if (out.kind === "failed") throw out.error;
                     purged += 1;
                     batch += 1;
                     await report();
@@ -134,21 +140,24 @@ export class PurgeDeletedTask implements MaintenanceTask {
 // nm-style: keep-local — 单项目清理的独立 IO 管线（逐会话小事务可续跑 + 末事务收尾事务序），内联会把事务边界状态机拆进任务主循环。
 async function purgeProject(repos: RepositoryManagerPort, projectId: string): Promise<number> {
     const purgedSessions = new Set<string>();
-    let pending = await listAllSessions(repos, projectId);
+    let pending = await repos.get(SqliteSessionRepository).listAllByProject(projectId);
     while (pending.length > 0) {
         for (const session of pending) {
-            await repos.execute(async (tx) => {
+            const cleared = await repos.execute(async (tx) => {
                 await CoreInternal.get("sessionDataPurge").clear(tx, projectId, session.id);
+                return { kind: "completed", value: undefined };
             });
+            // nm-throw: keep — 失败冒泡给 run 的 catch（记日志继续下一项、失败项保留软删标记，原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
+            if (cleared.kind === "failed") throw cleared.error;
             purgedSessions.add(session.id);
         }
         // 标记之后仍可能有会话建到该项目下，清完这一批再列一次。
-        pending = (await listAllSessions(repos, projectId)).filter((s) => !purgedSessions.has(s.id));
+        pending = (await repos.get(SqliteSessionRepository).listAllByProject(projectId)).filter((s) => !purgedSessions.has(s.id));
     }
 
-    return await repos.execute(async (tx) => {
+    const finished = await repos.execute(async (tx) => {
         // 忙碌检查漏掉「标记之后才写运行状态行」的生成任务时保留标记等下一轮。
-        if (await tx.get(SqliteSessionRunStateRepository).countActiveByProject(projectId) > 0) return 0;
+        if (await tx.get(SqliteSessionRunStateRepository).countActiveByProject(projectId) > 0) return { kind: "completed", value: 0 };
         // run_state 表带 project_id 列，一条 DELETE 等价于逐会话清理。
         await tx.get(SqliteSessionRunStateRepository).deleteByProject(projectId);
         await tx.get(SqliteSessionRepository).deleteByProject(projectId);
@@ -168,11 +177,10 @@ async function purgeProject(repos: RepositoryManagerPort, projectId: string): Pr
         await tx.get(SqliteVfsEntryRepository).deleteRecursiveIfAny(VfsRoots.projectRoot(projectId));
         // workplace 规则行按项目子树前缀清理（会话级规则已随上面逐会话清掉）。
         await tx.get(SqliteWorkplaceRepository).deleteRulesUnderPrefix(VfsRoots.projectRoot(projectId));
-        return await tx.get(SqliteProjectRepository).delete(projectId) ? 1 : 0;
+        return { kind: "completed", value: await tx.get(SqliteProjectRepository).delete(projectId) ? 1 : 0 };
     });
-}
-
-/** 该项目的全部会话（含子 agent 会话、含已软删行）：purge 连带清「已删未清会话」的前提。 */
-async function listAllSessions(repos: TxRepositories, projectId: string): Promise<ReadonlyArray<{ id: string }>> {
-    return await repos.get(SqliteSessionRepository).listAllByProject(projectId);
+    // nm-throw: keep — 冒泡给 run 的 catch（原 DB 失败冒泡同款）：failed 在事务 Outcome 边界原样转回异常，错误码不变。
+    if (finished.kind === "failed") throw finished.error;
+    assert(finished.kind === "completed", "purge 末事务回调不产生中断");
+    return finished.value;
 }

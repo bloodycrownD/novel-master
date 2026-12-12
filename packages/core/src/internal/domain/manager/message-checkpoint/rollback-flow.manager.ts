@@ -33,10 +33,10 @@ import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import { ErrorGuards } from "@/api/common/errors/guards.js";
 import { isSessionFsError, isVfsError } from "@/internal/domain/component/common/error-domain-guards.js";
 import { ErrorMessage } from "@/api/common/i18n/error-message.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
+import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.js";
 import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
@@ -277,6 +277,7 @@ export class RollbackFlow {
      *
      * nm-style: keep-local — 事务内独立 IO 管线（单次 live 扫描 + 先删后恢复的顺序不变量），内联进重试循环会把状态机拆散。
      */
+    @Transactional
     private async reconcileVfsPaths(tx: TxRepositories, plan: RollbackPlan, useRevisionHeadBackfill: boolean): Promise<VfsReconcileStats> {
         const { targetTree, tailDerivedDeletePaths, projectId, sessionId, hasDirectTargetTree } = plan;
         // 统一路径模型：单树服务 + 绝对路径。
@@ -462,96 +463,101 @@ export class RollbackFlow {
                 }
             }
 
-            try {
-                await this.repos.execute(async (tx) => {
-                    this.probeIfEnabled("rollback.tx.begin", { attempt });
-                    // 文件面乐观锁——事务刚开始、未写任何东西之前重读
-                    // workplace 子树 MAX(version)，与 plan 阶段记录的快照对比。
-                    // 这里必须用 tx 作用域的仓储——驱动事务持锁期间，只有 tx 面能安全
-                    // 查询（外层 conn 会重入驱动的 mutex 死锁）。比对在 reconcile
-                    // **之前**：reconcile 自己会发墓碑 / 回补版本行，先写再比会自误报。
-                    const revisionRepo = tx.get(SqliteVfsRevisionRepository);
-                    const currentMaxVersion = await revisionRepo.maxVersionUnderPrefix(...workplaceRange(projectId, sessionId));
-                    this.probeIfEnabled("rollback.tx.max-version-check", {
-                        snapshot: plan.maxVersionSnapshot,
-                        current: currentMaxVersion,
-                    });
-                    if (currentMaxVersion !== plan.maxVersionSnapshot) {
-                        throw new AppError("SESSION_FS_ROLLBACK_CONFLICT", {
-                            descriptor: { key: "error.session_fs.rollback_conflict", params: { expected_message_count: plan.maxVersionSnapshot, actual_message_count: currentMaxVersion } },
-                            expectedMessageCount: plan.maxVersionSnapshot,
-                            actualMessageCount: currentMaxVersion,
-                            sessionId,
-                            messageId: anchorMessageId,
-                        });
-                    }
-
-                    if (!options?.skipVfsReconcile) {
-                        try {
-                            const reconcileStats = await this.reconcileVfsPaths(tx, plan, options?.revisionHeadBackfill === true);
-                            this.probeIfEnabled("rollback.tx.reconcile-done", {
-                                restored: reconcileStats.restored,
-                                deleted: reconcileStats.deleted,
-                                skipped: reconcileStats.skippedSameVersion + reconcileStats.skippedSameContentHash,
-                            });
-                        } catch (cause) {
-                            // {detail} 取嵌套 descriptor（ErrorMessage.userOf 命中时），否则退回 message 文本（spec G2 组合站点）
-                            const detail = ErrorMessage.userOf(cause) ?? (isSessionFsError(cause) || isVfsError(cause) || cause instanceof Error ? cause.message : String(cause));
-                            // {detail} 可能是嵌套 descriptor（ErrorMessage.userOf 命中时），translator 递归渲染——走 descriptor 参数通道。
-                            throw new AppError("SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED", { descriptor: { key: "error.session_fs.vfs_restore_failed", params: { detail } }, sessionId, messageId: anchorMessageId });
-                        }
-                    }
-                    // CD-01 第 4 步 · tailIds 断言：TruncateTail.truncate 只吃 afterSeq、
-                    // 按 seq 截断却**不核对**「要删的 tail 还是不是这批 id」。间隙里插进
-                    // seq 更大的新消息 ⇒ 连带截断，而用户从没回滚过它；间隙里「删一条又
-                    // 新增一条（行数不变、id 漂移）」同理——逐 id 比对才能拦住。
-                    // 必须在 reconcile 之后、truncate 之前：与 skipVfsReconcile **无关**
-                    // （那条只跳 VFS reconcile，消息截断照跑）。
-                    const txMessages = tx.get(SqliteMessageRepository);
-                    const actualTailIds = await txMessages.listIdsAfterSeq(sessionId, plan.truncateAfterSeq);
-                    let sameTail = actualTailIds.length === plan.tailMessageIds.length;
-                    for (let i = 0; sameTail && i < actualTailIds.length; i++) {
-                        sameTail = actualTailIds[i] === plan.tailMessageIds[i];
-                    }
-                    if (!sameTail) {
-                        throw new AppError("SESSION_FS_ROLLBACK_TAIL_DRIFT", {
-                            descriptor: { key: "error.session_fs.rollback_tail_drift", params: { expected_message_count: plan.tailMessageIds.length, actual_message_count: actualTailIds.length } },
-                            expectedMessageCount: plan.tailMessageIds.length,
-                            actualMessageCount: actualTailIds.length,
-                            sessionId,
-                            messageId: anchorMessageId,
-                        });
-                    }
-                    // 截断只删消息与检查点锚点；版本行的回收交提交后安排的清理任务
-                    // （service 提交后的 Maintenance.schedule 承载）。
-                    // 事务回调内必须经回调传入的 tx 取件（外层 this.repos.get 重入 mutex 死锁）。
-                    await this.truncateTail.truncate({messageRepo: tx.get(SqliteMessageRepository), checkpointRepo: tx.get(SqliteMessageCheckpointRepository), sessionKkv: tx.get(SqliteSessionKkvRepository)}, {sessionId: plan.sessionId, afterSeq: plan.truncateAfterSeq});
-                    this.probeIfEnabled("rollback.tx.truncate-done", {
-                        afterSeq: plan.truncateAfterSeq,
-                        tailMessages: plan.tailMessageIds.length,
-                    });
+            const txOutcome = await this.repos.execute(async (tx) => {
+                this.probeIfEnabled("rollback.tx.begin", { attempt });
+                // 文件面乐观锁——事务刚开始、未写任何东西之前重读
+                // workplace 子树 MAX(version)，与 plan 阶段记录的快照对比。
+                // 这里必须用 tx 作用域的仓储——驱动事务持锁期间，只有 tx 面能安全
+                // 查询（外层 conn 会重入驱动的 mutex 死锁）。比对在 reconcile
+                // **之前**：reconcile 自己会发墓碑 / 回补版本行，先写再比会自误报。
+                const revisionRepo = tx.get(SqliteVfsRevisionRepository);
+                const currentMaxVersion = await revisionRepo.maxVersionUnderPrefix(...workplaceRange(projectId, sessionId));
+                this.probeIfEnabled("rollback.tx.max-version-check", {
+                    snapshot: plan.maxVersionSnapshot,
+                    current: currentMaxVersion,
                 });
-                this.probeIfEnabled("rollback.tx.commit", { attempt });
-                // 成功 → 跳出重试循环。
-                break;
-            } catch (error) {
-                // 仅乐观锁冲突才重试；其他错误（护栏、backfill required、vfs restore
-                // failed、tail drift）直接向上——tail drift 是消息面冲突，重试会重新
-                // 解析 plan、把用户新发的 tail 消息吸收进截断集合，那正是这条断言
-                // 要防的静默截断，所以它不进重试循环。
-                // 判定走 cause 链解包：驱动会把事务体内抛出的非 TdbcError 包一层，裸 AppErrorOps.is
-                // 判不中 ⇒ 重试从未生效（T-SC11b / T-RB-FP-R3 / T-RB-FP-R4 暴露）——统一走
-                // ErrorGuards.unwrapTxDomainError（visited 防环，取代手写深度上限循环）。
-                const txDomain = ErrorGuards.unwrapTxDomainError(error);
-                const conflict = txDomain != null && txDomain.key === "SESSION_FS_ROLLBACK_CONFLICT";
+                if (currentMaxVersion !== plan.maxVersionSnapshot) {
+                    // 乐观锁冲突写 failed Outcome：execute 整体回滚并原样交还。
+                    return { kind: "failed", error: new AppError("SESSION_FS_ROLLBACK_CONFLICT", {
+                        descriptor: { key: "error.session_fs.rollback_conflict", params: { expected_message_count: plan.maxVersionSnapshot, actual_message_count: currentMaxVersion } },
+                        expectedMessageCount: plan.maxVersionSnapshot,
+                        actualMessageCount: currentMaxVersion,
+                        sessionId,
+                        messageId: anchorMessageId,
+                    }) };
+                }
+
+                if (!options?.skipVfsReconcile) {
+                    try {
+                        const reconcileStats = await this.reconcileVfsPaths(tx, plan, options?.revisionHeadBackfill === true);
+                        this.probeIfEnabled("rollback.tx.reconcile-done", {
+                            restored: reconcileStats.restored,
+                            deleted: reconcileStats.deleted,
+                            skipped: reconcileStats.skippedSameVersion + reconcileStats.skippedSameContentHash,
+                        });
+                    } catch (cause) {
+                        // {detail} 取嵌套 descriptor（ErrorMessage.userOf 命中时），否则退回 message 文本（spec G2 组合站点）
+                        const detail = ErrorMessage.userOf(cause) ?? (isSessionFsError(cause) || isVfsError(cause) || cause instanceof Error ? cause.message : String(cause));
+                        // {detail} 可能是嵌套 descriptor（ErrorMessage.userOf 命中时），translator 递归渲染——走 descriptor 参数通道。
+                        // reconcile 管线的失败写 failed Outcome 整体回滚（reconcileVfsPaths 本体的抛错回滚契约不变，异常由 execute 入口收口）。
+                        return { kind: "failed", error: new AppError("SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED", { descriptor: { key: "error.session_fs.vfs_restore_failed", params: { detail } }, sessionId, messageId: anchorMessageId }) };
+                    }
+                }
+                // CD-01 第 4 步 · tailIds 断言：TruncateTail.truncate 只吃 afterSeq、
+                // 按 seq 截断却**不核对**「要删的 tail 还是不是这批 id」。间隙里插进
+                // seq 更大的新消息 ⇒ 连带截断，而用户从没回滚过它；间隙里「删一条又
+                // 新增一条（行数不变、id 漂移）」同理——逐 id 比对才能拦住。
+                // 必须在 reconcile 之后、truncate 之前：与 skipVfsReconcile **无关**
+                // （那条只跳 VFS reconcile，消息截断照跑）。
+                const txMessages = tx.get(SqliteMessageRepository);
+                const actualTailIds = await txMessages.listIdsAfterSeq(sessionId, plan.truncateAfterSeq);
+                let sameTail = actualTailIds.length === plan.tailMessageIds.length;
+                for (let i = 0; sameTail && i < actualTailIds.length; i++) {
+                    sameTail = actualTailIds[i] === plan.tailMessageIds[i];
+                }
+                if (!sameTail) {
+                    // tail 漂移写 failed Outcome 整体回滚（消息面冲突，不进重试循环）。
+                    return { kind: "failed", error: new AppError("SESSION_FS_ROLLBACK_TAIL_DRIFT", {
+                        descriptor: { key: "error.session_fs.rollback_tail_drift", params: { expected_message_count: plan.tailMessageIds.length, actual_message_count: actualTailIds.length } },
+                        expectedMessageCount: plan.tailMessageIds.length,
+                        actualMessageCount: actualTailIds.length,
+                        sessionId,
+                        messageId: anchorMessageId,
+                    }) };
+                }
+                // 截断只删消息与检查点锚点；版本行的回收交提交后安排的清理任务
+                // （service 提交后的 Maintenance.schedule 承载）。
+                // 事务回调内必须经回调传入的 tx 取件（外层 this.repos.get 重入 mutex 死锁）。
+                await this.truncateTail.truncate({messageRepo: tx.get(SqliteMessageRepository), checkpointRepo: tx.get(SqliteMessageCheckpointRepository), sessionKkv: tx.get(SqliteSessionKkvRepository)}, {sessionId: plan.sessionId, afterSeq: plan.truncateAfterSeq});
+                this.probeIfEnabled("rollback.tx.truncate-done", {
+                    afterSeq: plan.truncateAfterSeq,
+                    tailMessages: plan.tailMessageIds.length,
+                });
+                return { kind: "completed", value: undefined };
+            });
+            // 成败分流：仅乐观锁冲突才重试；其他错误（护栏、backfill required、vfs restore
+            // failed、tail drift）直接向上——tail drift 是消息面冲突，重试会重新
+            // 解析 plan、把用户新发的 tail 消息吸收进截断集合，那正是这条断言
+            // 要防的静默截断，所以它不进重试循环。
+            // failed 的 AppError 已由入口沿 cause 链解包（驱动把事务体内抛出物包成
+            // TdbcError 的包装不再外漏，T-SC11b / T-RB-FP-R3 / T-RB-FP-R4 的判定随入口收口）。
+            if (txOutcome.kind === "failed") {
+                const conflict = txOutcome.error.key === "SESSION_FS_ROLLBACK_CONFLICT";
                 if (!conflict || attempt >= ROLLBACK_OPTIMISTIC_RETRY_LIMIT) {
-                    // 事务抛出物解包后回返回值通道：解出 AppError 还原业务错误码；余下未知抛出物
-                    // 收进 INFRA_UNEXPECTED_ERROR（事务已整体回滚，无半写状态）。
-                    if (txDomain != null) return Result.err(txDomain);
-                    return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error }));
+                    // 事务失败原样上回 Result 通道：解出 AppError 还原业务错误码；未知抛出物
+                    // 已由入口收进 INFRA_UNEXPECTED_ERROR（事务已整体回滚，无半写状态）。
+                    return Result.err(txOutcome.error);
                 }
                 // 冲突重试前不再做其他事——重新 resolveRollbackPlan 会拉到最新的消息列表。
+                continue;
             }
+            if (txOutcome.kind !== "completed") {
+                // 回调不产生中断分支（VFS/截断管线无可取消 hooks），cancelled/replaced 到不了这里；命中即回调契约被改动。
+                return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: `transaction callback produced interrupt branch: ${txOutcome.kind}` }));
+            }
+            this.probeIfEnabled("rollback.tx.commit", { attempt });
+            // 成功 → 跳出重试循环。
+            break;
         }
 
         return Result.ok(undefined);
