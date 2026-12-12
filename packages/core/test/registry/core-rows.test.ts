@@ -4,7 +4,7 @@
  * - T-R6：逐行构造不抛（遍历 rowNames，在装好条目与种子的测试库上）；
  *   桌面代与手机代各验一遍，两代都按两端组装根的生产形态把全部条目键装齐
  *   （桌面代多装 agentTurnExtras，手机代多装 sessionFsOptions）；缺键即「未登记」红；
- * - T-R7：同一代内两次 get 同一行返回同一对象；vfs、vfsIo、workplaceAt 两次调用
+ * - T-R7：同一代内两次 get 同一行返回同一对象；vfs、vfsIo 两次调用
  *   返回不同实例（保持现状语义）。
  *
  * 测试直构 `new LazyRegistry<CoreSet>(coreRows, CORE_OPTIONAL_KEYS)`（与 core-services.ts 同一构造），
@@ -150,7 +150,8 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             vfsIo: true,
             fileHistory: true,
             skills: true,
-            workplaceAt: true,
+            workplace: true,
+            workplaceManager: true,
             vfsParts: true,
             workplaceOps: true,
             maintenance: true,
@@ -164,6 +165,8 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             agentActivity: true,
             promptOrchestration: true,
             secretStore: true,
+            // 「管理器全部托管」新增：env 只读密钥库（sksp-startup.createEnvSecretStore 经本行取）。
+            envSecretStore: true,
             // —— 「取值属性只许取件」整改线新增（内部行与管理器行，行名 = 类名小驼峰）——
             agentActivityTracker: true,
             agentProjectResolver: true,
@@ -246,6 +249,19 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             mcpConfigServiceFactory: true,
             rollbackVfs: true,
             sessionRunStateManager: true,
+            // 文件线（并行）新增：VfsManager 零参托管行（构造参数整改同口径）。
+            vfsManager: true,
+            // 构造参数整改线新增内部行（行名 = 类名小驼峰，行体 () => new 类()）。
+            agentRunner: true,
+            toolRunner: true,
+            attachmentHydrator: true,
+            backfillBaselineOps: true,
+            restorePathOps: true,
+            reviveDeletedEntryOps: true,
+            characterCardImportManager: true,
+            vfsBatchIoManager: true,
+            vfsZipIoManager: true,
+            compactionOps: true,
         };
         const expected = Object.keys(planRows).sort();
         assert.deepEqual([...registry.rowNames()].sort(), expected);
@@ -286,7 +302,7 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
         assert.throws(() => registry.get("conn" as keyof CoreSet), (e: unknown) => e instanceof AssertionError && e.message.includes("未登记"));
     });
 
-    it("T-R7：同一代内两次 get 同一行返回同一对象；vfsIo / workplaceAt 两次调用返回不同实例", () => {
+    it("T-R7：同一代内两次 get 同一行返回同一对象；vfs / vfsIo 两次调用返回不同实例", () => {
         // 行体改经全局 CoreInternal 取件（对象装配拍板②）后，函数行的调用产物要吃到
         // 当代 conn 条目——本用例改走 CoreServices 全局引擎装代（freshCore 与生产同一
         // 实例、缓存语义逐条相同），局部 registry 的行构造期不再消费条目，锁不到函数行
@@ -297,15 +313,16 @@ describe("core rows (di 方案 T-R5/T-R6/T-R7)", () => {
             assert.equal(registry.get(key), registry.get(key), `行 ${name} 同代两次 get 应返回同一对象`);
         }
         // 函数行保持现状语义：行本身缓存（同一函数），调用产物每次现造。
+        // （原 workplaceAt 函数行随「不做按参数现造的行」定稿退役：行改名 workplace、
+        // 行体无参，落入上方「同代同一对象」循环，不再单独断言现造。）
         const v1 = getInternalRow("vfs")();
         const v2 = getInternalRow("vfs")();
         assert.notEqual(v1, v2);
-        const io1 = getInternalRow("vfsIo")();
-        const io2 = getInternalRow("vfsIo")();
-        assert.notEqual(io1, io2);
-        const wp1 = getInternalRow("workplaceAt")("/workplace");
-        const wp2 = getInternalRow("workplaceAt")("/workplace");
-        assert.notEqual(wp1, wp2);
+        const io1 = getInternalRow("vfsIo");
+        const io2 = getInternalRow("vfsIo");
+        // vfsIo 行随构造参数整改拍平成实例行（原「每次现造」函数行取消）：同一代内两次 get 返回同一实例
+        //（服务与三个协作管理器均无内存状态，缓存一代一份行为等价）。
+        assert.equal(io1, io2);
     });
 
     it("T-R11：内部行应用取不到——CoreServices 的取件口不认 sessionKkv", () => {

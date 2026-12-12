@@ -25,7 +25,6 @@ import { Result } from "@/api/common/errors/either.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
-import { ReviveDeletedEntryOps } from "./revive-deleted-entry.manager.js";
 import type { RestorePathDeps, RestorePathError, RestorePathOutcome, RestorePathParams } from "./restore-path-model.manager.js";
 
 function revisionMissing(logicalPath: string, version: number): AppError {
@@ -33,7 +32,9 @@ function revisionMissing(logicalPath: string, version: number): AppError {
 }
 
 async function deleteIfLive(vfs: RestorePathDeps["vfs"], tx: TxRepositories, logicalPath: string): Promise<Result<"deleted", RestorePathError>> {
-    const removed = await vfs.deleteInTransaction(tx, logicalPath);
+    // 墓碑 source 恒 "rollback"：restore 链的 vfs 取自内部行 rollbackVfs（构造零参后
+    // 通道身份是 delete 的方法参数，由调用点传，不再随实例装配定）。
+    const removed = await vfs.deleteInTransaction(tx, logicalPath, { source: "rollback" });
     if (!removed.ok && !AppErrorOps.is(removed.error, "VFS_NOT_FOUND")) {
         return Result.err(removed.error);
     }
@@ -41,11 +42,12 @@ async function deleteIfLive(vfs: RestorePathDeps["vfs"], tx: TxRepositories, log
 }
 
 /**
- * deps 绑死后的 restore 单路径操作对象（规格 §8.2 B8-9：元组收进构造参数、调用点只传 params；
- * 事务作用域内现建一次可复用）。
+ * restore 单路径操作对象（规格 §8.2 B8-9 的元组形态；构造参数整改：登记内部行
+ * restorePathOps，构造函数清空——事务作用域的读写通道由唯一生产调用方
+ * rollback-flow 在事务回调内按 tx 取件组装，逐方法上传同一份
+ * {@link RestorePathDeps}）。
  */
 export class RestorePathOps {
-    constructor(private readonly deps: RestorePathDeps) {}
 
     /** 父目录链重建（内部行 directoryChain，原 DirectoryChain 对象字面量补成类）。 */
     private get directoryChain() { return CoreInternal.get("directoryChain"); }
@@ -64,8 +66,8 @@ export class RestorePathOps {
    * - entry 行已被物理删除时按路径原位复活（ReviveDeletedEntryOps.revive）
    */
     @Transactional
-    async restoreToRevision(tx: TxRepositories, params: RestorePathParams): Promise<Result<RestorePathOutcome, RestorePathError>> {
-        const { vfs, revisionRepo, entryRepo, contentStore } = this.deps;
+    async restoreToRevision(tx: TxRepositories, deps: RestorePathDeps, params: RestorePathParams): Promise<Result<RestorePathOutcome, RestorePathError>> {
+        const { vfs, revisionRepo, entryRepo, contentStore } = deps;
         const { logicalPath, version, liveHeadByPath, prefetch } = params;
 
         // live head 已与 checkpoint 目标 version 对齐时，正文无需再 restore。
@@ -115,11 +117,12 @@ export class RestorePathOps {
             const entry = await entryRepo.findByPath(logicalPath);
             if (!entry.ok) return Result.err(entry.error);
             if (entry.value == null) {
-                return new ReviveDeletedEntryOps({ vfs, entryRepo, revisionRepo, contentStore }).revive(tx, { logicalPath, version });
+                // 复活已删 entry（内部行 reviveDeletedEntryOps；事务通道按 tx 取件逐方法上传）。
+                return CoreInternal.get("reviveDeletedEntryOps").revive(tx, { vfs, entryRepo, revisionRepo, contentStore }, { logicalPath, version });
             }
         }
 
-        const ensured = await this.directoryChain.ensure(vfs, logicalPath);
+        const ensured = await this.directoryChain.ensure(tx, logicalPath);
         if (!ensured.ok) {
             return Result.err(ensured.error);
         }

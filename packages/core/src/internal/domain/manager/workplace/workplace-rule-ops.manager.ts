@@ -27,8 +27,8 @@ import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
 
-/** 本管理器消费的 workplace 能力切片（定案②；应用侧门面满足该切片）。 */
-export type WorkplaceRuleOpsSlice = Pick<WorkplaceService, "rootPath" | "setDirRule" | "setFileRule" | "renameRules">;
+/** 本管理器消费的 workplace 能力切片（定案②；应用侧门面满足该切片）。根锁判定用的 rootPath 随参数上传（服务不再绑定根）。 */
+export type WorkplaceRuleOpsSlice = Pick<WorkplaceService, "setDirRule" | "setFileRule" | "renameRules">;
 
 /**
  * 会话通道 rename 适配器（端上注入）：desktop 包 executeSessionOp 调 userVfsTurn.rename、
@@ -95,13 +95,13 @@ export const WorkplaceRuleOps = {
         return Result.ok(next);
     },
 
-    /** 切换目录规则启用（根目录规则不可关闭）；写失败沿 Result 上行。 */
-    async toggleDirRuleEnabled(p: { readonly workplace: WorkplaceRuleOpsSlice; readonly dirPath: string; readonly currentlyEnabled: boolean }): Promise<Result<boolean, AppError>> {
+    /** 切换目录规则启用（根目录规则不可关闭，rootPath 即工作区根）；写失败沿 Result 上行。 */
+    async toggleDirRuleEnabled(p: { readonly workplace: WorkplaceRuleOpsSlice; readonly rootPath: string; readonly dirPath: string; readonly currentlyEnabled: boolean }): Promise<Result<boolean, AppError>> {
         const nextEnabled = !p.currentlyEnabled;
-        if (!nextEnabled && p.dirPath === p.workplace.rootPath) {
+        if (!nextEnabled && p.dirPath === p.rootPath) {
             return Result.err(new AppError("WORKPLACE_ROOT_RULE_LOCKED", {descriptor: {key: "ui.vfs.root_rule_locked"}}));
         }
-        const ruled = await p.workplace.setDirRule({dirPath: p.dirPath, ruleEnabled: nextEnabled});
+        const ruled = await p.workplace.setDirRule(p.rootPath, {dirPath: p.dirPath, ruleEnabled: nextEnabled});
         if (!ruled.ok) return Result.err(ruled.error);
         return Result.ok(nextEnabled);
     },
@@ -136,8 +136,8 @@ export const WorkplaceRuleOps = {
     },
 
     /** 新建目录随建默认规则（Core merge 语义，表单由端上映射）；spec R4 定名成员。 */
-    async setDefaultDirRule(p: { readonly workplace: WorkplaceRuleOpsSlice; readonly dirRule: SetDirRuleInput }): Promise<Result<void, AppError>> {
-        return p.workplace.setDirRule(p.dirRule);
+    async setDefaultDirRule(p: { readonly workplace: WorkplaceRuleOpsSlice; readonly rootPath: string; readonly dirRule: SetDirRuleInput }): Promise<Result<void, AppError>> {
+        return p.workplace.setDirRule(p.rootPath, p.dirRule);
     },
 
     /**

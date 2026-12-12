@@ -92,10 +92,11 @@ function createHarness(options?: {readonly skipHydrate?: boolean}) {
     fakeServices('messages', messages);
     fakeServices('agentRunManager', {run: runAgentTurn as never});
     fakeServices('notifications', new AgentFinishedNotification());
-    const manager = new SessionStreamUnitManager({
-        // Step 2 水合分片的让步点注入同步 mock（fake timers 下无需真实定时器）
-        yieldQuantum: async () => undefined,
-    });
+    // 构造参数整改：旋钮与估算器工厂收进登记槽（yieldQuantum 同步 mock——fake timers
+    // 下无需真实定时器；估算器恒 null 保持启发式口径）。
+    fakeServices('streamUnitTuning', {yieldQuantum: async () => undefined});
+    fakeServices('tokenEstimatorFactory', {createForSession: () => null});
+    const manager = new SessionStreamUnitManager();
     liveManagers.push(manager);
     if (options?.skipHydrate !== true) {
         manager.markHydrated();
@@ -307,12 +308,7 @@ describe('SessionStreamUnitManager', () => {
                 registryState.inFlight = false;
             }
         });
-        const store = {
-            upsert: jest.fn(async () => undefined),
-            settle: jest.fn(async () => undefined),
-            listByStatuses: jest.fn(async () => []),
-        };
-        // 服务依赖拆槽（本用例自有 sessions/projects 桩），数据参数留构造。
+        // 服务依赖拆槽（本用例自有 sessions/projects 桩）。
         fakeServices('eventBus', eventBus);
         fakeServices('runRepo', runRepo);
         fakeServices('messages', {
@@ -334,10 +330,11 @@ describe('SessionStreamUnitManager', () => {
         });
         fakeServices('agentRunManager', {run: runAgentTurn as never});
         fakeServices('notifications', new AgentFinishedNotification());
-        const manager = new SessionStreamUnitManager({
-            runStateService: store,
-            yieldQuantum: async () => undefined,
-        });
+        // 构造参数整改：原持久层开关参数随纯内存死分支删除（受理即写 starting 行恒生效），
+        // 旋钮收进 streamUnitTuning 槽。
+        fakeServices('streamUnitTuning', {yieldQuantum: async () => undefined});
+        fakeServices('tokenEstimatorFactory', {createForSession: () => null});
+        const manager = new SessionStreamUnitManager();
         liveManagers.push(manager);
         manager.markHydrated();
 

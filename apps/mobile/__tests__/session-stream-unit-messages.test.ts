@@ -202,12 +202,11 @@ function createHarness(options?: {
     // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run(scope, content,
     // options) 触达——断言面保持打在 runAgentTurn 上。
     Services.register('agentRunManager', {run: runAgentTurn} as never);
-    const manager = new SessionStreamUnitManager({
-        settledGraceMs: options?.settledGraceMs,
-        runStateService: options?.runStateService,
-        // Step 2 水合分片的让步点注入同步 mock（fake timers 下无需真实定时器）
-        yieldQuantum: async () => undefined,
-    });
+    // 构造参数整改：旋钮收进 streamUnitTuning 行（原构造参数 settledGraceMs / yieldQuantum
+    // 随行数据给；原 runStateService 持久层开关随纯内存死分支删除，触达一律经 runRepo 假件）。
+    Services.register('streamUnitTuning', {settledGraceMs: options?.settledGraceMs, yieldQuantum: async () => undefined} as never);
+    Services.register('tokenEstimatorFactory', {createForSession: () => null});
+    const manager = new SessionStreamUnitManager();
     manager.markHydrated();
     return {eventBus, manager, db, messages, runAgentTurn};
 }

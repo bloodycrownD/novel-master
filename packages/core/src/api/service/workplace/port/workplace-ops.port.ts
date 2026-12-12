@@ -36,12 +36,12 @@ export interface WorkplaceOpsService {
     nextInclusionMode(current: InclusionMode): InclusionMode;
     /** 循环文件纳入态并写规则（R4；编排住 WorkplaceRuleOps）。 */
     cycleFileInclusion(p: { readonly workplace: WorkplaceRuleOpsSlice; readonly path: string; readonly currentMode: InclusionMode }): Promise<Result<InclusionMode, AppError>>;
-    /** 切换目录规则启用，根目录规则不可关闭（R4；根锁 `WORKPLACE_ROOT_RULE_LOCKED` descriptor）。 */
-    toggleDirRuleEnabled(p: { readonly workplace: WorkplaceRuleOpsSlice; readonly dirPath: string; readonly currentlyEnabled: boolean }): Promise<Result<boolean, AppError>>;
+    /** 切换目录规则启用，根目录规则不可关闭（R4；根锁 `WORKPLACE_ROOT_RULE_LOCKED` descriptor，rootPath 即工作区根）。 */
+    toggleDirRuleEnabled(p: { readonly workplace: WorkplaceRuleOpsSlice; readonly rootPath: string; readonly dirPath: string; readonly currentlyEnabled: boolean }): Promise<Result<boolean, AppError>>;
     /** 改名编排：kind 判定 → 通道分派移动 → 目录迁移规则（R4；迁移失败不推翻改名，沿 err 回传）。 */
     migrateRulesForRename(p: MigrateRulesForRenameParams): Promise<Result<void, AppError>>;
     /** 新建目录随建默认规则（R4；Core merge 语义，表单由端上映射）。 */
-    setDefaultDirRule(p: { readonly workplace: WorkplaceRuleOpsSlice; readonly dirRule: SetDirRuleInput }): Promise<Result<void, AppError>>;
+    setDefaultDirRule(p: { readonly workplace: WorkplaceRuleOpsSlice; readonly rootPath: string; readonly dirRule: SetDirRuleInput }): Promise<Result<void, AppError>>;
     /** 批量移动：自交/祖先拦截、保护路径校验、单项失败计 skipped，结构化 failures 文案映射留端上（R4）。 */
     moveEntriesBatch(p: MoveEntriesBatchParams): Promise<MoveEntriesBatchReport>;
 }

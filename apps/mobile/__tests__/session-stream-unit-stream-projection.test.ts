@@ -99,10 +99,11 @@ function createHarness(options?: {readonly settledGraceMs?: number}) {
     Services.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
     // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run 触达，本套件不发起 run。
     Services.register('agentRunManager', {run: () => new Promise(() => undefined)} as never);
-    const manager = new SessionStreamUnitManager({
-        settledGraceMs: options?.settledGraceMs,
-        yieldQuantum: async () => undefined,
-    });
+    // 构造参数整改：旋钮收进 streamUnitTuning 行（原构造参数 settledGraceMs / yieldQuantum
+    // 随行数据给），估算器工厂恒 null 保持启发式口径。
+    Services.register('streamUnitTuning', {settledGraceMs: options?.settledGraceMs, yieldQuantum: async () => undefined} as never);
+    Services.register('tokenEstimatorFactory', {createForSession: () => null});
+    const manager = new SessionStreamUnitManager();
     manager.markHydrated();
     return {eventBus, db, messages, manager};
 }

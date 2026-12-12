@@ -17,7 +17,6 @@
 
 import { assert } from "@/api/common/assert.js";
 import type { Outcome } from "@/api/common/errors/outcome.js";
-import { CompactionOps } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
 import type { CompactionTrigger, RunCompactionParams, RunCompactionResult } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { ManualCompactionCancelParams, ManualCompactionManager, ManualCompactionParams } from "@/internal/domain/manager/compaction-conditions/manual-compaction.manager.js";
@@ -33,7 +32,7 @@ export class DefaultCompactionRunServiceImpl implements CompactionRunService {
     /** 执行一次压缩：hide-message → 失效 prompt token cache →（仅 manual）清两域；语义与原 Compaction.run 同（deps 经 CompactionOps 类内取值属性行间取）。 */
     // nm-style: keep-public — 端口成员经 compactionRunDefault 行消费（core 测试 run-compaction.test 直调改道本行），按名计数看不到经行的成员调用，非死码。
     async runCompaction(options: RunCompactionParams): Promise<RunCompactionResult> {
-        return new CompactionOps().run(options);
+        return CoreInternal.get("compactionOps").run(options);
     }
 
     /** 手动压缩编排（R21 签名定死）：转调 manual manager。 */

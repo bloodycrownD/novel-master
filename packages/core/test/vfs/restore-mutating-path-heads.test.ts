@@ -19,15 +19,15 @@ describe("MutatingPathHeads.restore", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
 
-        await vfs.write("/base.md", "before", { versionCheck: false });
+        await vfs.write("/base.md", "before");
 
         const snapshots = unwrap(await MutatingPathHeads.captureSnapshots(vfs, [
             "/base.md",
             "/new.md",
         ]));
 
-        await vfs.write("/base.md", "mutated", { versionCheck: false });
-        await vfs.write("/new.md", "created", { versionCheck: false });
+        await vfs.write("/base.md", "mutated");
+        await vfs.write("/new.md", "created");
 
         await MutatingPathHeads.restore(vfs, snapshots, ["/base.md", "/new.md"]);
 
@@ -44,8 +44,8 @@ describe("MutatingPathHeads.restore", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
 
         await vfs.mkdir("/dir");
-        await vfs.write("/dir/a.md", "A", { versionCheck: false });
-        await vfs.write("/dir/sub/b.md", "B", { versionCheck: false });
+        await vfs.write("/dir/a.md", "A");
+        await vfs.write("/dir/sub/b.md", "B");
 
         const snapshots = unwrap(await MutatingPathHeads.captureSnapshots(vfs, ["/dir"]));
         const snapshot = snapshots.get("/dir");
@@ -56,8 +56,8 @@ describe("MutatingPathHeads.restore", () => {
         assert.equal(snapshot.files.length, 2);
 
         // 改写文件后再恢复，不走 delete+resetHead（entry 删后新 API 无法重建 entry）
-        await vfs.write("/dir/a.md", "A-mutated", { versionCheck: false });
-        await vfs.write("/dir/sub/b.md", "B-mutated", { versionCheck: false });
+        await vfs.write("/dir/a.md", "A-mutated");
+        await vfs.write("/dir/sub/b.md", "B-mutated");
 
         await MutatingPathHeads.restore(vfs, snapshots, ["/dir"]);
 
@@ -100,7 +100,7 @@ describe("MutatingPathHeads.restore", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
         const physicalPrefix = `/projects/${project.id}/sessions/${session.id}`;
 
-        await vfs.write("/55/诗歌.txt", "poem", { versionCheck: false });
+        await vfs.write("/55/诗歌.txt", "poem");
         await conn.execute(
             `DELETE FROM vfs_entry WHERE path = ? AND entry_kind = 'directory'`,
             [`${physicalPrefix}/55`],

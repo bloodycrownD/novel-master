@@ -1,12 +1,9 @@
-import { VfsManager } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import { AgentYamlCodec } from "../../src/internal/domain/component/agent/agent-yaml-codec.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
 import { RevisionAwareVfsService } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
-import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
-import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 
@@ -17,7 +14,7 @@ describe("AgentRegistry list 的坏文件降级（原 decode-error 契约翻转�
     it("坏文件跳过并标 invalid，其余智能体正常", async () => {
         const ctx = getNovelMasterTestContext();
         const registry = freshCore(ctx.conn).get("agentRegistry");
-        const vfs = new RevisionAwareVfsService(new DefaultVfsService(new VfsManager(new SqliteVfsEntryRepository(ctx.conn))));
+        const vfs = new RevisionAwareVfsService();
         const goodId = `agent-good-${testIsolationSuffix()}`;
         const brokenId = `agent-broken-${testIsolationSuffix()}`;
         const goodName = `正常-${testIsolationSuffix()}`;

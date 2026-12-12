@@ -139,18 +139,27 @@ function buildSkillAttachMissingXml(name: string): string {
     return UserVfsActionXml.build("skillAttach", { name, missing: true, note: SKILL_ATTACH_MISSING_NOTE });
 }
 
+/** 一轮 prepare 独占的附件 hydrate 运行上下文（构造参数整改：原构造参数收成 hydrateMessage 的方法参数，AttachmentHydrator 登记内部行 attachmentHydrator——类本体无状态）。 */
+export interface AttachmentHydratorRound {
+    /** hydrate 运行时依赖与每 run 数据（sessionId / sessionKkv / vfs / extraInfo / skills / projectId）。 */
+    readonly runtime: AttachmentHydratorRuntime;
+    /** attach 去重 seen（S0 对齐的 full 档集合，prepare 每轮新建）。 */
+    readonly seen: Set<string>;
+    /** workplace 省略判定集合（全量可见档，prepare 每轮新建）。 */
+    readonly workplaceSeen: Set<string>;
+    /** attach 正文预算（prepare 每轮新建）。 */
+    readonly budget: AttachBudget;
+    /** 生效技能清单快照（惰性一次；双名归一的数据源）。 */
+    skillSnapshot: Promise<readonly EffectiveSkill[]> | null;
+}
+
 /** 一轮 prepare 独占的附件 hydrate 状态。 */
 export class AttachmentHydrator {
-    /** 生效技能清单快照（惰性一次；双名归一的数据源）。 */
-    private skillSnapshot: Promise<readonly EffectiveSkill[]> | null = null;
-
-    constructor(private readonly runtime: AttachmentHydratorRuntime, private readonly seen: Set<string>, private readonly workplaceSeen: Set<string>, private readonly budget: AttachBudget) {}
-
     /** 对单条非 hidden 用户输入消息做附件 hydrate 与 wrap。 */
-    /** nm-style: keep-local — 单条消息管线，状态全部来自本对象。 */
-    async hydrateMessage(message: ChatMessageData, isLatestUser: boolean): Promise<ChatMessageData> {
+    /** nm-style: keep-local — 单条消息管线，状态全部来自 round 参数。 */
+    async hydrateMessage(message: ChatMessageData, isLatestUser: boolean, round: AttachmentHydratorRound): Promise<ChatMessageData> {
         if (message.hidden) return message;
-        const effectiveExtraInfo = isLatestUser ? this.runtime.extraInfo : undefined;
+        const effectiveExtraInfo = isLatestUser ? round.runtime.extraInfo : undefined;
         const attachments = message.attachments ?? [];
         const hasExtraInfo = typeof effectiveExtraInfo === "string" && effectiveExtraInfo.trim().length > 0;
         if (attachments.length === 0 && !hasExtraInfo) return message;
@@ -159,7 +168,7 @@ export class AttachmentHydrator {
         // 单条内固定 attach → workplace；保持落库数组序，只改各自内容。
         for (let i = 0; i < attachments.length; i++) {
             const attachment = attachments[i]!;
-            if (attachment.source === "attach") hydrated[i] = await this.hydrateAttach(attachment);
+            if (attachment.source === "attach") hydrated[i] = await this.hydrateAttach(attachment, round);
         }
         for (let i = 0; i < attachments.length; i++) {
             const attachment = attachments[i]!;
@@ -168,12 +177,12 @@ export class AttachmentHydrator {
             if (rawPath == null || rawPath === "") continue;
             const logicalPath = promptPathSeen.tryNormalize(rawPath);
             if (logicalPath == null) continue;
-            if (this.seen.has(logicalPath) || this.workplaceSeen.has(logicalPath)) {
+            if (round.seen.has(logicalPath) || round.workplaceSeen.has(logicalPath)) {
                 hydrated[i] = { ...attachment, path: logicalPath, action: "workplaceChange", content: "" };
                 continue;
             }
-            this.seen.add(logicalPath);
-            hydrated[i] = await this.hydrateFileFull({ ...attachment, path: logicalPath }, logicalPath);
+            round.seen.add(logicalPath);
+            hydrated[i] = await this.hydrateFileFull({ ...attachment, path: logicalPath }, logicalPath, round);
         }
 
         const plainText = MessageBodyText.fromBlocks(message.content.blocks);
@@ -186,8 +195,8 @@ export class AttachmentHydrator {
 
     /** attach 源：目录每次树；文本首次全文 / 其后短提示；image/binary 不套短提示仍计 seen。 */
     /** nm-style: keep-local — attach 分派阶段，分支共享本对象的 seen/budget。 */
-    private async hydrateAttach(attachment: MessageAttachment): Promise<MessageAttachment> {
-        if (attachment.action === "skillAttach") return this.hydrateSkill(attachment);
+    private async hydrateAttach(attachment: MessageAttachment, round: AttachmentHydratorRound): Promise<MessageAttachment> {
+        if (attachment.action === "skillAttach") return this.hydrateSkill(attachment, round);
         const rawPath = attachment.path;
         if (rawPath == null || rawPath === "") return attachment;
         const logicalPath = promptPathSeen.tryNormalize(rawPath);
@@ -209,9 +218,9 @@ export class AttachmentHydrator {
                 }
             } else {
                 const treeRequest = {
-                    sessionId: this.runtime.sessionId,
-                    sessionKkv: this.runtime.sessionKkv,
-                    vfs: this.runtime.vfs,
+                    sessionId: round.runtime.sessionId,
+                    sessionKkv: round.runtime.sessionKkv,
+                    vfs: round.runtime.vfs,
                 };
                 const tree = await DirAttachTreeRenderer.render(logicalPath, treeRequest);
                 out = {
@@ -221,13 +230,13 @@ export class AttachmentHydrator {
                     content: AttachmentXmlCodec.encodeDirTree(logicalPath, tree),
                 };
             }
-            this.seen.add(logicalPath);
+            round.seen.add(logicalPath);
             return out;
         }
 
-        const alreadySeen = this.seen.has(logicalPath);
-        this.seen.add(logicalPath);
-        if (isBinaryOrImageAttach(attachment)) return this.hydrateFileFull({ ...attachment, path: logicalPath }, logicalPath);
+        const alreadySeen = round.seen.has(logicalPath);
+        round.seen.add(logicalPath);
+        if (isBinaryOrImageAttach(attachment)) return this.hydrateFileFull({ ...attachment, path: logicalPath }, logicalPath, round);
         if (alreadySeen) {
             return {
                 ...attachment,
@@ -236,18 +245,18 @@ export class AttachmentHydrator {
                 content: UserVfsActionXml.build("userAttach", { path: logicalPath, alreadyReferenced: true }),
             };
         }
-        return this.hydrateFileFull({ ...attachment, path: logicalPath }, logicalPath);
+        return this.hydrateFileFull({ ...attachment, path: logicalPath }, logicalPath, round);
     }
 
     /** skillAttach：双名归一到身份 name；skill:{name} 命名空间 seen；首次全文 / 非首次短标记 / 缺失提示。 */
     /** nm-style: keep-local — skillAttach 管线，读盘与 seen/budget 同属本对象。 */
-    private async hydrateSkill(attachment: MessageAttachment): Promise<MessageAttachment> {
+    private async hydrateSkill(attachment: MessageAttachment, round: AttachmentHydratorRound): Promise<MessageAttachment> {
         const ref = attachment.skillName;
         if (typeof ref !== "string" || ref === "") return attachment;
-        if (this.runtime.skills == null || this.runtime.projectId == null) return attachment;
-        const projectId = this.runtime.projectId;
-        const skills = this.runtime.skills;
-        this.skillSnapshot ??= (async () => {
+        if (round.runtime.skills == null || round.runtime.projectId == null) return attachment;
+        const projectId = round.runtime.projectId;
+        const skills = round.runtime.skills;
+        round.skillSnapshot ??= (async () => {
             const effective = await skills.effectiveSkills(projectId);
             // 清单读取失败（已知失败）与旧 catch 同款兜底：按空清单收口，走「不存在提示」。
             return effective.ok ? effective.value : [];
@@ -255,13 +264,13 @@ export class AttachmentHydrator {
         // 双名归一：先按展示名精确匹配、再按 name 匹配，
         // 归一目标 name 与 seen 去重键同键——否则迁移后 `$中文名` 引用在
         // hydration 报「技能不存在」。未命中统一报「技能不存在」。
-        const resolved = EffectiveSkills.resolveRef(await this.skillSnapshot, ref);
+        const resolved = EffectiveSkills.resolveRef(await round.skillSnapshot, ref);
         if (resolved.name == null) {
             return { ...attachment, action: "skillAttach", content: buildSkillAttachMissingXml(ref) };
         }
         const name = resolved.name;
         const key = AttachmentScanner.skillKey(name);
-        if (this.seen.has(key)) {
+        if (round.seen.has(key)) {
             return {
                 ...attachment,
                 skillName: name,
@@ -281,8 +290,8 @@ export class AttachmentHydrator {
         } catch {
             return { ...attachment, action: "skillAttach", content: buildSkillAttachMissingXml(ref) };
         }
-        this.seen.add(key);
-        const oversized = !this.budget.tryConsume(file.content.length);
+        round.seen.add(key);
+        const oversized = !round.budget.tryConsume(file.content.length);
         return {
             // 附件字段同步归一为身份 name：agent-runner 每步把 skillAttach 的
             // skillName 回填进 referencedNames，归一后 $ 引用与 load 天然共享 seen。
@@ -299,7 +308,7 @@ export class AttachmentHydrator {
     }
 
     /** 首次全文 hydrate（文本 / workplace / filename 档）→ action XML。 */
-    private async hydrateFileFull(attachment: MessageAttachment, logicalPath: string): Promise<MessageAttachment> {
+    private async hydrateFileFull(attachment: MessageAttachment, logicalPath: string, round: AttachmentHydratorRound): Promise<MessageAttachment> {
         const action = attachment.source === "workplace" ? ("workplaceChange" as const) : ("userAttach" as const);
         if (attachment.content != null) {
             if (attachment.content.includes("<action "))
@@ -308,24 +317,24 @@ export class AttachmentHydrator {
                     path: logicalPath,
                     action: attachment.action ?? action,
                 };
-            const status = attachment.source === "workplace" ? await resolveWorkplaceStatus(logicalPath, this.runtime) : resolveAttachFileStatus(logicalPath, attachment.type);
+            const status = attachment.source === "workplace" ? await resolveWorkplaceStatus(logicalPath, round.runtime) : resolveAttachFileStatus(logicalPath, attachment.type);
             const { body: fileBody, wrapped: wasLegacyFile } = unwrapLegacyBody(attachment.content, "file");
             let plainLength = fileBody.length;
             if (wasLegacyFile) {
                 plainLength = 0;
                 for (const line of fileBody.split("\n")) plainLength += line.replace(/^\d+\|/, "").length;
             }
-            const oversized = isOversizedAttach(attachment, plainLength, this.budget);
+            const oversized = isOversizedAttach(attachment, plainLength, round.budget);
             const noteText = attachBinaryNote(attachment, status);
             const content = fileRefAction({ source: attachment.source === "workplace" ? "workplace" : "attach", logicalPath, display: status, rawContent: fileBody, bodyIsRendered: wasLegacyFile || undefined, oversized, noteText });
             return { ...attachment, path: logicalPath, action, content };
         }
 
-        const status = attachment.source === "workplace" ? await resolveWorkplaceStatus(logicalPath, this.runtime) : resolveAttachFileStatus(logicalPath, attachment.type);
+        const status = attachment.source === "workplace" ? await resolveWorkplaceStatus(logicalPath, round.runtime) : resolveAttachFileStatus(logicalPath, attachment.type);
         const cacheRequest = {
-            sessionId: this.runtime.sessionId,
-            sessionKkv: this.runtime.sessionKkv,
-            vfs: this.runtime.vfs,
+            sessionId: round.runtime.sessionId,
+            sessionKkv: round.runtime.sessionKkv,
+            vfs: round.runtime.vfs,
             path: logicalPath,
             status,
         };
@@ -340,7 +349,7 @@ export class AttachmentHydrator {
                 logicalPath,
                 display: status,
                 rawContent: cached.body,
-                oversized: isOversizedAttach(attachment, cached.body.length, this.budget),
+                oversized: isOversizedAttach(attachment, cached.body.length, round.budget),
                 noteText,
             }),
         };

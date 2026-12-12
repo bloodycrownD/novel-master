@@ -46,9 +46,9 @@ const mockReloadMessages = jest.fn();
 const mockRefreshChatTokenLabel = jest.fn();
 const mockShowToast = jest.fn();
 
-// 压缩本体单点在核心 run-compaction.manager 的 CompactionOps（对象装配后工厂
-// createCompactionOps 已删，编排体在方法内 new CompactionOps()）：mock 该深文件的类，
-// run 转接 spy 面不变。
+// 压缩本体单点在核心 run-compaction.manager 的 CompactionOps：mock 该深文件的类，
+// run 转接 spy 面不变（对象装配后编排不再方法内 new，改从登记行 compactionOps 取，
+// 见 makeChatMessages 里的假表登记）。
 jest.mock('../../../packages/core/dist/internal/domain/manager/compaction-conditions/run-compaction.manager.js', () => {
     const actual = jest.requireActual('../../../packages/core/dist/internal/domain/manager/compaction-conditions/run-compaction.manager.js');
     return {
@@ -60,6 +60,9 @@ jest.mock('../../../packages/core/dist/internal/domain/manager/compaction-condit
         },
     };
 });
+
+// mock 生效后沿同一路径再取一次 CompactionOps：类已换成 run → mockRunCompaction 的替身。
+const MockedCompactionOps = (require('../../../packages/core/dist/internal/domain/manager/compaction-conditions/run-compaction.manager.js') as {CompactionOps: new () => {run: (...args: unknown[]) => Promise<unknown>}}).CompactionOps;
 
 jest.mock('@react-native-clipboard/clipboard', () => ({
     __esModule: true,
@@ -110,6 +113,10 @@ function makeChatMessages(): {abortRegistry: AbortRegistry; chatMessages: Messag
     const coreManual = new ManualCompactionManager();
     coreEntries.clear();
     coreEntries.set('compactionConditions', {getHideStartDepth: (...args: unknown[]) => mockGetHideStartDepth(...args)});
+    // 编排取压缩本体走 CoreInternal.get("compactionOps")（构造参数整改：CompactionOps
+    // 登记成行，manual-compaction.manager 类内取行）：假表登记 mock 过的类实例，
+    // run 仍转接 mockRunCompaction。
+    coreEntries.set('compactionOps', new MockedCompactionOps());
     fakeServices('messages', {listBySession: jest.fn()});
     fakeServices('compactionRepo', {
         runManualCompaction: (scope: {projectId: string; sessionId: string}) => coreManual.runManualCompaction(scope),

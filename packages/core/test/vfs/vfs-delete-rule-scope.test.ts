@@ -12,11 +12,10 @@ import {  describe, it  } from "node:test";
 import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import {  AppError  } from "../../src/api/common/errors/app-error.js";
-import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
+import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import type {  WorkplaceRepository  } from "../../src/internal/domain/repo/workplace/port/workplace.port.js";
 import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.js";
 
@@ -30,7 +29,7 @@ describe("VfsService.delete 带 cleanupRules 的同事务规则清理", () => {
         const root = `/projects/${projectId}/sessions/${sessionId}/workplace`;
         await db.writeWorkplaceFile(projectId, sessionId, "dirs/子/a.md", "a");
 
-        const wt = freshCore(db.conn).get('workplaceAt')(root);
+        const wt = boundWorkplace(freshCore(db.conn).get('workplace'), root);
         unwrap(await wt.setDirRule({ dirPath: `${root}/dirs/子`, ruleEnabled: true }));
         unwrap(await wt.setFileRule({ path: `${root}/dirs/子/a.md`, inclusionMode: "hide" }));
         // 别的子树规则：清理不得越界
@@ -57,19 +56,20 @@ describe("VfsService.delete 带 cleanupRules 的同事务规则清理", () => {
         const root = `/projects/${projectId}/sessions/${sessionId}/workplace`;
         await db.writeWorkplaceFile(projectId, sessionId, "dirs/子/a.md", "a");
 
-        const wt = freshCore(db.conn).get('workplaceAt')(root);
+        const wt = boundWorkplace(freshCore(db.conn).get('workplace'), root);
         unwrap(await wt.setFileRule({ path: `${root}/dirs/子/a.md`, inclusionMode: "hide" }));
 
-        // delete 链测试钩子（照 zip 链 createWorkplaceRepo 先例）：规则清理必失败
-        const failingVfs = new RevisionAwareVfsService(new VfsManager(new SqliteVfsEntryRepository(db.conn)), {
-            testHook: {
-                createWorkplaceRepo: (_tx) =>
-                    ({
-                        deleteRulesUnderPrefix: async () => Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "boom-rule-delete" })),
-                    } as unknown as WorkplaceRepository),
-            },
-        });
-        const failed = unwrapErr(await failingVfs.delete(`${root}/dirs/子`, { recursive: true, cleanupRules: true }));
+        // delete 链测试缝（createWorkplaceRepo 是 delete 的 options 方法参数，构造不再收）：
+        // 规则清理必失败。
+        const failingVfs = new RevisionAwareVfsService();
+        const failed = unwrapErr(await failingVfs.delete(`${root}/dirs/子`, {
+            recursive: true,
+            cleanupRules: true,
+            createWorkplaceRepo: (_tx) =>
+                ({
+                    deleteRulesUnderPrefix: async () => Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "boom-rule-delete" })),
+                } as unknown as WorkplaceRepository),
+        }));
         assert.equal(failed.key, "INFRA_UNEXPECTED_ERROR");
         assert.match(failed.message, /boom-rule-delete/);
 
@@ -87,7 +87,7 @@ describe("VfsService.delete 带 cleanupRules 的同事务规则清理", () => {
         await db.createProject(projectId);
         await db.createSession(projectId, sessionId);
         const root = `/projects/${projectId}/sessions/${sessionId}/workplace`;
-        const wt = freshCore(db.conn).get('workplaceAt')(root);
+        const wt = boundWorkplace(freshCore(db.conn).get('workplace'), root);
         // 幽灵规则：VFS 条目早已不存在，只剩规则行
         unwrap(await wt.setDirRule({ dirPath: `${root}/幽灵`, ruleEnabled: true }));
         unwrap(await wt.setFileRule({ path: `${root}/幽灵/a.md`, inclusionMode: "show" }));
@@ -108,7 +108,7 @@ describe("VfsService.delete 带 cleanupRules 的同事务规则清理", () => {
         await db.createProject(projectId);
         await db.createSession(projectId, sessionId);
         const root = `/projects/${projectId}/sessions/${sessionId}/workplace`;
-        const wt = freshCore(db.conn).get('workplaceAt')(root);
+        const wt = boundWorkplace(freshCore(db.conn).get('workplace'), root);
         unwrap(await wt.setFileRule({ path: `${root}/x/a.md`, inclusionMode: "hide" }));
 
         // 生产 delete 链的形态：外层事务内以 tx 构造 repo 调 deleteRulesUnderPrefix。

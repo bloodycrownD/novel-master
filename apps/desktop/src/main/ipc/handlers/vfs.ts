@@ -355,12 +355,13 @@ export const Vfs = {
             // R4 改名编排一行转调（kind 探测 → 通道分派 → 目录迁移规则，全在核心
             // WorkplaceRuleOps；统一 tool turn 旗标与会话子树判读也随编排进核心）：
             // 会话通道经下方适配器（executeSessionOp 包 userVfsTurn.rename + composer
-            // 投影），普通通道核心走 VfsMove.move。workplace 绑根用六根反推——会话
-            // 工作区子树路径反推出 sessionWorkplace、与原会话分支绑根一致；规则行以
-            // 绝对路径为键，renameRules 是纯前缀操作，绑根不影响改写范围。迁移失败
-            // 沿 err 回传（改名本体已成功、不推翻），转码给渲染层。
+            // 投影），普通通道核心走 VfsMove.move。workplace 取行实例（不再绑根），
+            // 根路径用六根反推——会话工作区子树路径反推出 sessionWorkplace、与原
+            // 会话分支绑根一致；规则行以绝对路径为键，renameRules 是纯前缀操作，
+            // 根不影响改写范围。迁移失败沿 err 回传（改名本体已成功、不推翻），
+            // 转码给渲染层。
             const moved = await CoreServices.get("workplaceOps").migrateRulesForRename({
-                workplace: rt.workplace(VfsRoots.remapRuleRootAfterRename(req.oldPath)),
+                workplace: rt.workplace,
                 vfs: rt.vfs(),
                 oldPath: req.oldPath,
                 newPath: req.newPath,

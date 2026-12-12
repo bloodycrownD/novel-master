@@ -27,7 +27,7 @@ import { SqlTemplateParser } from "@/internal/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/template-helper.js";
 import { KkvSql } from "@/internal/generated/sql/kkv/kkv.mapper.generated.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import { SkillsManager } from "@/internal/domain/manager/skills/skills.manager.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { AppErrorOps, type AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 
@@ -178,8 +178,9 @@ export const BuiltinSkills = {
         const appliedVersion = ledgerRows.length === 0 ? null : Number.parseInt(String(ledgerRows[0]!.value), 10);
         // manager 依赖已收进类内取值属性（对象装配拍板②）：repos / 单树 VFS 经
         // 内部行取，构造无参（§5.4：SkillsServiceFactory.createManager 撤公开成员，
-        // core 内部装配不受公开面约束）。
-        const manager = new SkillsManager();
+        // core 内部装配不受公开面约束）；「管理器全部托管」——生产代码不 new 管理器类，
+        // 这里经内部行 skillsManager 取（与 skills 服务行同一实例，行为与原现造一致）。
+        const manager = CoreInternal.get("skillsManager");
         // 错误通道迁移二期：readSkillFile 已改 Result 通道——Err 不再抛出，
         // 存在性判定改为按 `!ok` 收窄（非 NOT_FOUND 的失败按 Result 原样返回）。
         const existing = await manager.readSkillFile("global", "agent-config");

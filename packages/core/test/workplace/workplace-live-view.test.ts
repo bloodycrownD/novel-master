@@ -8,6 +8,7 @@ import {  WorkplaceManager  } from "../../src/internal/domain/manager/workplace/
 import {  DEFAULT_WORKPLACE_DIR_RULE  } from "../../src/api/model/workplace/default-dir-rule.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 
 /** di 测试改道（对象装配拍板②）：WorkplaceManager 零参收 rootPath，vfs / workplace 仓储改经 repos
@@ -60,7 +61,7 @@ function createSpyingWorkplaceService(
         computeEntrySignature: (...args) => baseRepo.computeEntrySignature(...args),
     };
 
-    const wt = wireWorkplaceRepos(conn, `/projects/${projectId}/workplace`, vfs, new SqliteWorkplaceRepository(conn)) && new WorkplaceManager(`/projects/${projectId}/workplace`);
+    const wt = wireWorkplaceRepos(conn, `/projects/${projectId}/workplace`, vfs, new SqliteWorkplaceRepository(conn)) && boundWorkplace(new WorkplaceManager(), `/projects/${projectId}/workplace`);
 
     return { wt, calls };
 }
@@ -149,7 +150,7 @@ describe("worktree materializeLiveView", () => {
         await svfs.write(`${root}/55/诗歌.txt`, "poem", { versionCheck: false });
         unwrap(await svfs.delete(`${root}/55`, { recursive: true }));
 
-        const wt = wireWorkplaceRepos(ctx.conn, `/projects/${project.id}/sessions/${session.id}/workplace`, new SqliteVfsEntryRepository(ctx.conn), new SqliteWorkplaceRepository(ctx.conn)) && new WorkplaceManager(`/projects/${project.id}/sessions/${session.id}/workplace`);
+        const wt = wireWorkplaceRepos(ctx.conn, `/projects/${project.id}/sessions/${session.id}/workplace`, new SqliteVfsEntryRepository(ctx.conn), new SqliteWorkplaceRepository(ctx.conn)) && boundWorkplace(new WorkplaceManager(), `/projects/${project.id}/sessions/${session.id}/workplace`);
         await wt.setFileRule({
             path: `${root}/55/诗歌.txt`,
             inclusionMode: "show",
@@ -185,7 +186,7 @@ describe("worktree materializeLiveView", () => {
         await svfs.write(`${root}/原/c.md`, "c", { versionCheck: false });
         await svfs.write(`${root}/其他/d.md`, "d", { versionCheck: false });
 
-        const wt = wireWorkplaceRepos(ctx.conn, `/projects/${project.id}/sessions/${session.id}/workplace`, new SqliteVfsEntryRepository(ctx.conn), new SqliteWorkplaceRepository(ctx.conn)) && new WorkplaceManager(`/projects/${project.id}/sessions/${session.id}/workplace`);
+        const wt = wireWorkplaceRepos(ctx.conn, `/projects/${project.id}/sessions/${session.id}/workplace`, new SqliteVfsEntryRepository(ctx.conn), new SqliteWorkplaceRepository(ctx.conn)) && boundWorkplace(new WorkplaceManager(), `/projects/${project.id}/sessions/${session.id}/workplace`);
         // 设规则
         await wt.setDirRule({
             ...DEFAULT_WORKPLACE_DIR_RULE,
@@ -280,7 +281,7 @@ describe("worktree materializeLiveView", () => {
             close: () => real.close(),
         };
 
-        const wt = wireWorkplaceRepos(ctx.conn, `/projects/${project.id}/sessions/${session.id}/workplace`, new SqliteVfsEntryRepository(ctx.conn), new SqliteWorkplaceRepository(failingConn)) && new WorkplaceManager(`/projects/${project.id}/sessions/${session.id}/workplace`);
+        const wt = wireWorkplaceRepos(ctx.conn, `/projects/${project.id}/sessions/${session.id}/workplace`, new SqliteVfsEntryRepository(ctx.conn), new SqliteWorkplaceRepository(failingConn)) && boundWorkplace(new WorkplaceManager(), `/projects/${project.id}/sessions/${session.id}/workplace`);
         await wt.setDirRule({
             ...DEFAULT_WORKPLACE_DIR_RULE,
             dirPath: `${root}/原`,
@@ -313,7 +314,7 @@ describe("幽灵规则路径过滤（loadContextMetadata 兜底）", () => {
         projectId: string,
         sessionId: string,
     ) {
-        return wireWorkplaceRepos(ctx.conn, `/projects/${projectId}/sessions/${sessionId}/workplace`, new SqliteVfsEntryRepository(ctx.conn), new SqliteWorkplaceRepository(ctx.conn)) && new WorkplaceManager(`/projects/${projectId}/sessions/${sessionId}/workplace`);
+        return wireWorkplaceRepos(ctx.conn, `/projects/${projectId}/sessions/${sessionId}/workplace`, new SqliteVfsEntryRepository(ctx.conn), new SqliteWorkplaceRepository(ctx.conn)) && boundWorkplace(new WorkplaceManager(), `/projects/${projectId}/sessions/${sessionId}/workplace`);
     }
 
     it("VFS 条目已删除的残留规则不再渲染幽灵目录（列表 + 文件树）", async () => {
@@ -378,7 +379,8 @@ describe("幽灵规则路径过滤（loadContextMetadata 兜底）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const svfs = ctx.sessionVfs(project.id, session.id);
-        await svfs.write(`${root}/隐含/a.md`, "a", { versionCheck: false });
+        // write 已收掉 options 形态（last-write-wins）：第三参现在是 revision 通道 source，不再收 versionCheck
+        await svfs.write(`${root}/隐含/a.md`, "a");
 
         // repo.delete 对非空目录抛 DIRECTORY_NOT_EMPTY，改用 SQL 直删目录行
         // （不动文件），模拟目录行缺失但文件仍在的状态

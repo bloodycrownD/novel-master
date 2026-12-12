@@ -6,7 +6,6 @@
 
 import type { ChatMessageData } from "@/api/model/chat/message.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
-import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
 
 /** 技能索引条目（生产方预解析；render-prompt 只做纯拼装，无 IO）。 */
 export interface PromptSkillIndexEntry {
@@ -33,9 +32,9 @@ export interface PromptRenderContext {
     readonly messages: readonly ChatMessageData[];
     /** Defaults to `new Date()` when omitted (tests inject a fixed time). */
     readonly now?: Date;
-    /** Workplace 服务，供 `{{$filetree}}` 实时渲染。 */
-    readonly workplace?: WorkplaceService;
-    /** 回合快照的 `{{$filetree}}` 预渲染结果；传入时优先于 {@link workplace} 实时渲染。 */
+    /** `{{$filetree}}` 实时渲染的会话工作区根（渲染侧经内部行 workplaceManager 现取管理器；服务不再绑定根）。 */
+    readonly workplaceRootPath?: string;
+    /** 回合快照的 `{{$filetree}}` 预渲染结果；传入时优先于 {@link workplaceRootPath} 实时渲染。 */
     readonly filetree?: string;
     /** Session VFS（其他调用方仍可传；`{{$filetree}}` 不再读取）。 */
     readonly vfs?: VfsService;

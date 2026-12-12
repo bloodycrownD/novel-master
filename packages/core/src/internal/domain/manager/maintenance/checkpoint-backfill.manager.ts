@@ -15,7 +15,6 @@ import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/i
 import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { BackfillBaselineOps } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import { BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR } from "@/api/model/session-kkv/session-kkv-domains.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { MaintenanceRunContext, MaintenanceTask } from "../../../infra/task-scheduler/maintenance-registry.js";
@@ -36,21 +35,23 @@ export class CheckpointBackfillTask implements MaintenanceTask {
         for (const session of aliveSessions) {
             // 与 backfillMissingBaselines 同款三段：段 0 短路判定 → 段 1 只读扫描 →
             // 段 2 短事务补写；确认无空窗才写游标，无 live 文件不算确认。
-            // 回填族 ops 按会话构造一次、各段复用（§8.2 B6：通道绑定闭包，四个 conn repo 保持外提）。
-            const ops = new BackfillBaselineOps({ entryRepo, checkpointRepo, messageRepo, sessionKkv, projectId: session.projectId, sessionId: session.id });
-            const decision = await ops.decideShortCircuit();
+            // 回填族 ops 取内部行 backfillBaselineOps（构造参数整改：构造函数清空，通道与
+            // 会话定位改由调用方逐方法上传同一份 deps——四个 conn repo 保持外提、各段复用）。
+            const ops = CoreInternal.get("backfillBaselineOps");
+            const opsDeps = { entryRepo, checkpointRepo, messageRepo, sessionKkv, projectId: session.projectId, sessionId: session.id };
+            const decision = await ops.decideShortCircuit(opsDeps);
             if (decision.kind === "short-circuit") {
                 if (decision.newCursor !== decision.previousCursor) {
                     await sessionKkv.set(session.id, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, String(decision.newCursor));
                 }
                 continue;
             }
-            const scan = await ops.scanGap();
+            const scan = await ops.scanGap(opsDeps);
             if (scan.gapMessageIds.length === 0 && !scan.confirmedNoGap) {
                 continue;
             }
             const out = await this.repos.execute(async (tx) => {
-                const result = await ops.writeGap({ checkpointRepo: tx.get(SqliteMessageCheckpointRepository), scan });
+                const result = await ops.writeGap(opsDeps, { checkpointRepo: tx.get(SqliteMessageCheckpointRepository), scan });
                 if (result.confirmedNoGap) {
                     await tx.get(SqliteSessionKkvRepository).set(session.id, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, String(decision.count));
                 }

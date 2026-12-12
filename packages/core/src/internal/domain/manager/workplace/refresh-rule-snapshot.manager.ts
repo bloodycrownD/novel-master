@@ -18,6 +18,8 @@ import type { WorkplaceService } from "@/internal/domain/model/workplace/workpla
 /** {@link RuleSnapshot.refresh} 依赖面。 */
 export type RefreshRuleSnapshotDeps = {
     readonly workplace: Pick<WorkplaceService, "evaluateRuleView">;
+    /** 规则评估的会话工作区根（服务不再绑定根，随 deps 上传）。 */
+    readonly workplaceRootPath: string;
 };
 
 /** 会话规则快照刷新集合（evaluate → 写快照 → 清 file_cache）。 */
@@ -30,7 +32,7 @@ export const RuleSnapshot = {
    * 取值属性取当代实例（原 createSessionKkvService 现构随工厂退役删除）。
    */
     async refresh(sessionId: string, deps: RefreshRuleSnapshotDeps): Promise<Result<void, AppError>> {
-        const view = await deps.workplace.evaluateRuleView();
+        const view = await deps.workplace.evaluateRuleView(deps.workplaceRootPath);
         if (!view.ok) return Result.err(view.error);
         const sessionKkv = CoreInternal.get("sessionKkv");
         const entries = RuleSnapshotCodec.ruleViewToEntries(view.value);

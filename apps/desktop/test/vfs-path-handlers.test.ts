@@ -21,23 +21,18 @@ import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { Vfs } from "../src/main/ipc/handlers/vfs.js";
 import type { DesktopNovelMasterRuntime } from "../src/main/runtime/desktop-runtime-singleton.js";
-import type { WorkplaceService } from "@novel-master/core/service/workplace";
 import { AppError, Result } from "@novel-master/core/common";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
 } from "./desktop-db-test-env.js";
 
-/** 覆盖 rt.workplace 工厂返回实例上的单个方法（故障注入，仿 vfs-rule-cleanup.test.ts），返回还原函数。 */
-function injectWorkplaceFailure(rt: DesktopNovelMasterRuntime, method: "deleteRules" | "renameRules", detail: string): () => void {
-    const original = rt.workplace;
-    rt.workplace = (rootPath: string) => {
-        const wt = original.call(rt, rootPath);
-        Object.assign(wt, { [method]: async () => Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail })) } satisfies Partial<WorkplaceService>);
-        return wt;
-    };
+/** 覆盖 rt.workplace 行实例上的单个方法（故障注入；workplace 已是无参真行，注入点随实例方法移动，与本文件其余成员注入同款），返回还原函数。读写同一泛型键 M，original 与目标槽同型，还原写入可过交集检查。 */
+function injectWorkplaceFailure<M extends "deleteRules" | "renameRules">(rt: DesktopNovelMasterRuntime, method: M, detail: string): () => void {
+    const original: DesktopNovelMasterRuntime["workplace"][M] = rt.workplace[method];
+    rt.workplace[method] = async () => Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail }));
     return () => {
-        rt.workplace = original;
+        rt.workplace[method] = original;
     };
 }
 

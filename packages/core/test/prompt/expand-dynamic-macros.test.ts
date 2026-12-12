@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import {  DynamicMacrosExpansion  } from "../../src/internal/domain/manager/prompt/expand-dynamic-macros.manager.js";
-import type { WorkplaceService } from "../../src/internal/domain/model/workplace/workplace.js";
-import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import type { WorkplaceManager } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
+import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 
 // di 测试改道（对象装配方案「测试」节）：DynamicMacrosExpansion 补成类登记内部行，静态调用改取行后调实例方法。
@@ -14,21 +14,24 @@ describe("dynamicMacrosExpansion.expand", () => {
     it("T-WEC14：$filetree 展开只走实时 worktree.renderFileTree", async () => {
         // port 已改返回 Result<string, AppError>，mock 同形（裸字符串会落进 Err 分支）
         const renderFileTree = mock.fn(async () => Result.ok("/\n└── note.md 全部加载"));
-        const worktree = { renderFileTree } as unknown as WorkplaceService;
+        // ctx 已改传根路径（服务不再绑定根）：实时渲染经内部行 workplaceManager 现取，登记行假件承接 mock
+        registerInternalRow("workplaceManager", { renderFileTree } as unknown as WorkplaceManager);
 
-        const out = await dynamicMacrosExpansion.expand("树: {{$filetree}}", { workplace: worktree });
+        const out = await dynamicMacrosExpansion.expand("树: {{$filetree}}", { workplaceRootPath: "/projects/p1/sessions/s1/workplace" });
 
         assert.equal(renderFileTree.mock.callCount(), 1);
+        assert.equal(renderFileTree.mock.calls[0]?.arguments[0], "/projects/p1/sessions/s1/workplace");
         assert.equal(out.ok, true);
         assert.match(out.ok ? out.value : "", /note\.md 全部加载/);
     });
 
     it("T-SNAP1：ctx.filetree 快照优先，不调实时 renderFileTree", async () => {
-        const renderFileTree = mock.fn(async () => "/live-tree");
-        const worktree = { renderFileTree } as unknown as WorkplaceService;
+        // mock 同 Result 形态（port 契约）；快照优先时本 mock 一次都不该被调
+        const renderFileTree = mock.fn(async () => Result.ok("/live-tree"));
+        registerInternalRow("workplaceManager", { renderFileTree } as unknown as WorkplaceManager);
 
         const out = await dynamicMacrosExpansion.expand("树: {{$filetree}}", {
-            workplace: worktree,
+            workplaceRootPath: "/projects/p1/sessions/s1/workplace",
             filetree: "/snapshot-tree",
         });
 

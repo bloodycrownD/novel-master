@@ -16,6 +16,9 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
 import {  DefaultAgentRunner, type AgentRunnerPreferences, type AgentRunnerSkills, type AgentSession  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import type { AgentRunOptions } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.js";
+import type { AppError } from "../../src/api/common/errors/app-error.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
@@ -44,7 +47,7 @@ function registerRunnerDeps(options: {
     skills?: () => AgentRunnerSkills;
     preferences?: AgentRunnerPreferences;
     messageCheckpoint?: Pick<DefaultMessageCheckpointService, "capture" | "backfillMissingBaselines" | "release">;
-}): DefaultAgentRunner {
+}): { run: (args: Omit<AgentRunOptions, "session" | "registry" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
     core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
@@ -60,7 +63,12 @@ function registerRunnerDeps(options: {
                 : realRepos.get(ctor, ...rest),
         execute: (fn) => realRepos.execute(fn),
     } as typeof realRepos);
-    return new DefaultAgentRunner(options.session, options.registry, options.toolCtx, false);
+    // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
+    //（session / registry / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
+    // runner.run({...}) 形态不变。
+    const runner = new DefaultAgentRunner();
+    const runContext = { session: options.session, registry: options.registry, toolCtx: options.toolCtx, includeCompactionOrchestrator: false };
+    return { run: (args) => runner.run({ ...runContext, ...args }) };
 }
 
 function minimalDefinition(): AgentDefinition {

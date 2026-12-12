@@ -1,0 +1,999 @@
+[run-tests] 收集到 9 个测试文件（扫描面：test/agent/agent-runner-checkpoint.test.ts, test/agent/agent-runner-lifecycle.test.ts, test/agent/agent-runner-abort-rollback.test.ts, test/message-checkpoint/backfill-abort-signal.test.ts, test/message-checkpoint/backfill-cursor.test.ts, test/message-checkpoint/backfill-gap-index-join.test.ts, test/message-checkpoint/checkpoint-backfill-record.test.ts, test/message-checkpoint/rollback-backfill-baseline-op.test.ts, test/message-checkpoint/restore-path.test.ts · 不排除）
+TAP version 13
+# [bootstrap.migrations] migration run: vfs-unified-path-v1
+# [bootstrap.migration.vfs-unified-path-v1] 自检：vfs_entry 无 scope_key 列（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: vfs-unified-path-v1
+# [bootstrap.migrations] migration run: skill-register-v1
+# [bootstrap.migration.skill-register-v1] 自检：skill_disabled_rule 不存在（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: skill-register-v1
+# [bootstrap.seed-general-agent] 缺失的 general.yaml 已按出厂定义补种
+# [agent.runner] checkpoint_capture_failed {
+#   stage: 'checkpoint_capture',
+#   sessionId: 'test-session',
+#   projectId: 'test-project',
+#   messageId: '70a2794c-12fd-4aa9-9b74-55c73d34de06',
+#   error: {
+#     name: 'AbortError',
+#     message: 'aborted',
+#     stack: 'AbortError: aborted\\n' +
+#       '    at TestContext.<anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\test\\\\agent\\\\agent-runner-abort-rollback.test.ts:516:21)\\n' +
+#       '    at async Test.run (node:internal/test_runner/test:1054:7)\\n' +
+#       '    at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)'
+#   }
+# }
+# [agent.runner] checkpoint_capture_failed {
+#   stage: 'checkpoint_capture',
+#   sessionId: 'test-session',
+#   projectId: 'test-project',
+#   messageId: '449c635f-4f22-4125-97e6-f5e000a0d5c9',
+#   error: {
+#     name: 'Error',
+#     message: 'non-abort boom',
+#     stack: 'Error: non-abort boom\\n' +
+#       '    at Object.capture (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\test\\\\agent\\\\agent-runner-abort-rollback.test.ts:575:27)\\n' +
+#       '    at DefaultAgentRunner.run (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\domain\\\\manager\\\\agent\\\\agent-runner.manager.ts:875:54)\\n' +
+#       '    at async waitForActual (node:assert:644:5)\\n' +
+#       '    at async Function.rejects (node:assert:767:25)\\n' +
+#       '    at async TestContext.<anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\test\\\\agent\\\\agent-runner-abort-rollback.test.ts:582:9)\\n' +
+#       '    at async Test.run (node:internal/test_runner/test:1054:7)\\n' +
+#       '    at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)'
+#   }
+# }
+# Subtest: AgentRunner abort rollback (T-DS7)
+    # Subtest: 检测点 1 loop_start：循环开头已 abort，session 干净
+    ok 1 - 检测点 1 loop_start：循环开头已 abort，session 干净
+      ---
+      duration_ms: 13.6306
+      type: 'test'
+      ...
+    # Subtest: 检测点 2 after_session_list：session.list() 后 abort，session 干净
+    ok 2 - 检测点 2 after_session_list：session.list() 后 abort，session 干净
+      ---
+      duration_ms: 10.7669
+      type: 'test'
+      ...
+    # Subtest: 检测点 6 after_compaction_eval：compaction 评估后 abort，session 干净
+    ok 3 - 检测点 6 after_compaction_eval：compaction 评估后 abort，session 干净
+      ---
+      duration_ms: 6.9261
+      type: 'test'
+      ...
+    # Subtest: 检测点 7 post_model：模型返回后 abort，未写入 partial（append 前退出）
+    ok 4 - 检测点 7 post_model：模型返回后 abort，未写入 partial（append 前退出）
+      ---
+      duration_ms: 8.6508
+      type: 'test'
+      ...
+    # Subtest: 检测点 model_request_catch：模型 throw AbortError，session 干净
+    ok 5 - 检测点 model_request_catch：模型 throw AbortError，session 干净
+      ---
+      duration_ms: 6.8764
+      type: 'test'
+      ...
+    # Subtest: 检测点 8 before_tool_run：assistant 已写、tool 未跑前 abort，保留 partial
+    ok 6 - 检测点 8 before_tool_run：assistant 已写、tool 未跑前 abort，保留 partial
+      ---
+      duration_ms: 10.8892
+      type: 'test'
+      ...
+    # Subtest: 检测点 9 after_tool_checkpoint：tool 跑完、checkpoint 后 abort，保留 partial
+    ok 7 - 检测点 9 after_tool_checkpoint：tool 跑完、checkpoint 后 abort，保留 partial
+      ---
+      duration_ms: 7.9782
+      type: 'test'
+      ...
+    # Subtest: catch 分支：依赖外部抛出 AbortError，保留 partial
+    ok 8 - catch 分支：依赖外部抛出 AbortError，保留 partial
+      ---
+      duration_ms: 19.6303
+      type: 'test'
+      ...
+    # Subtest: catch 分支：非 AbortError 不回滚，错误向上抛
+    ok 9 - catch 分支：非 AbortError 不回滚，错误向上抛
+      ---
+      duration_ms: 18.7558
+      type: 'test'
+      ...
+    # Subtest: ChatAgentSession.truncateAfterMessage 委托 MessageService.truncateAfter（接口存在性）
+    ok 10 - ChatAgentSession.truncateAfterMessage 委托 MessageService.truncateAfter（接口存在性）
+      ---
+      duration_ms: 0.4277
+      type: 'test'
+      ...
+    1..10
+ok 1 - AgentRunner abort rollback (T-DS7)
+  ---
+  duration_ms: 176.3846
+  type: 'suite'
+  ...
+# [maintenance] 维护任务 blob-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 version-cleanup 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.querySync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:95:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:35:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 file-cache-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 checkpoint-record-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)'
+#   }
+# }
+# [bootstrap.migrations] migration run: vfs-unified-path-v1
+# [bootstrap.migration.vfs-unified-path-v1] 自检：vfs_entry 无 scope_key 列（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: vfs-unified-path-v1
+# [bootstrap.migrations] migration run: skill-register-v1
+# [bootstrap.migration.skill-register-v1] 自检：skill_disabled_rule 不存在（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: skill-register-v1
+# [bootstrap.seed-general-agent] 缺失的 general.yaml 已按出厂定义补种
+# [agent.runner] checkpoint_capture_failed {
+#   stage: 'checkpoint_capture',
+#   sessionId: 'test-session',
+#   projectId: 'test-project',
+#   messageId: 'eb477506-a2a7-41a2-a252-05335e9e4639',
+#   error: {
+#     name: 'Error',
+#     message: 'capture failed',
+#     stack: 'Error: capture failed\\n' +
+#       '    at TestContext.<anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\test\\\\agent\\\\agent-runner-checkpoint.test.ts:148:30)\\n' +
+#       '    at async Test.run (node:internal/test_runner/test:1054:7)\\n' +
+#       '    at async Promise.all (index 0)\\n' +
+#       '    at async Suite.run (node:internal/test_runner/test:1442:7)\\n' +
+#       '    at async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)'
+#   }
+# }
+# Subtest: AgentRunner message checkpoint
+    # Subtest: capture 失败时抛错且不 append tool_results
+    ok 1 - capture 失败时抛错且不 append tool_results
+      ---
+      duration_ms: 19.7395
+      type: 'test'
+      ...
+    # Subtest: capture 成功时正常 append tool_results
+    ok 2 - capture 成功时正常 append tool_results
+      ---
+      duration_ms: 5.4252
+      type: 'test'
+      ...
+    1..2
+ok 2 - AgentRunner message checkpoint
+  ---
+  duration_ms: 93.8329
+  type: 'suite'
+  ...
+# [maintenance] 维护任务 blob-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 version-cleanup 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.querySync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:95:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:35:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 file-cache-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 checkpoint-record-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)'
+#   }
+# }
+# [bootstrap.migrations] migration run: vfs-unified-path-v1
+# [bootstrap.migration.vfs-unified-path-v1] 自检：vfs_entry 无 scope_key 列（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: vfs-unified-path-v1
+# [bootstrap.migrations] migration run: skill-register-v1
+# [bootstrap.migration.skill-register-v1] 自检：skill_disabled_rule 不存在（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: skill-register-v1
+# [bootstrap.seed-general-agent] 缺失的 general.yaml 已按出厂定义补种
+# Subtest: AgentRunner dynamic 区 once 语义
+    # Subtest: R1: dynamic block only on step 0 history
+    ok 1 - R1: dynamic block only on step 0 history
+      ---
+      duration_ms: 40.767
+      type: 'test'
+      ...
+    # Subtest: R2: 跨轮新 run 的 step 0 重新注入 dynamic 块
+    ok 2 - R2: 跨轮新 run 的 step 0 重新注入 dynamic 块
+      ---
+      duration_ms: 9.0977
+      type: 'test'
+      ...
+    # Subtest: R3: system 来自 layout.system 字段
+    ok 3 - R3: system 来自 layout.system 字段
+      ---
+      duration_ms: 7.1341
+      type: 'test'
+      ...
+    1..3
+ok 3 - AgentRunner dynamic 区 once 语义
+  ---
+  duration_ms: 134.3157
+  type: 'suite'
+  ...
+# [maintenance] 维护任务 blob-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 version-cleanup 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.querySync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:95:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:35:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 file-cache-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 checkpoint-record-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)'
+#   }
+# }
+# [bootstrap.migrations] migration run: vfs-unified-path-v1
+# [bootstrap.migration.vfs-unified-path-v1] 自检：vfs_entry 无 scope_key 列（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: vfs-unified-path-v1
+# [bootstrap.migrations] migration run: skill-register-v1
+# [bootstrap.migration.skill-register-v1] 自检：skill_disabled_rule 不存在（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: skill-register-v1
+# [bootstrap.seed-general-agent] 缺失的 general.yaml 已按出厂定义补种
+# Subtest: createBackfillBaselineOps.backfill 弃权信号（r3-run-4 步骤 2）
+    # Subtest: 入场即 aborted：定位空窗与插入都不跑（0 次定位查询 / 0 次 insert）
+    ok 1 - 入场即 aborted：定位空窗与插入都不跑（0 次定位查询 / 0 次 insert）
+      ---
+      duration_ms: 1.7529
+      type: 'test'
+      ...
+    # Subtest: 定位空窗后 abort：一条 checkpoint 都不插（50 条消息也只查 1 次）
+    ok 2 - 定位空窗后 abort：一条 checkpoint 都不插（50 条消息也只查 1 次）
+      ---
+      duration_ms: 0.8291
+      type: 'test'
+      ...
+    # Subtest: 不传 signal：连续前缀复核 + 全量补完（confirmedNoGap=true）
+    ok 3 - 不传 signal：连续前缀复核 + 全量补完（confirmedNoGap=true）
+      ---
+      duration_ms: 0.8369
+      type: 'test'
+      ...
+    # Subtest: 插入中 abort：已写的部分留下、剩下的不写，仍报「未确认」
+    ok 4 - 插入中 abort：已写的部分留下、剩下的不写，仍报「未确认」
+      ---
+      duration_ms: 0.5217
+      type: 'test'
+      ...
+    # Subtest: 并发在空窗中段插点：连续前缀复核只跳过连续命中，未覆盖的照写
+    ok 5 - 并发在空窗中段插点：连续前缀复核只跳过连续命中，未覆盖的照写
+      ---
+      duration_ms: 1.403
+      type: 'test'
+      ...
+    1..5
+ok 4 - createBackfillBaselineOps.backfill 弃权信号（r3-run-4 步骤 2）
+  ---
+  duration_ms: 73.8849
+  type: 'suite'
+  ...
+# Subtest: backfillMissingBaselines(service) 弃权信号
+    # Subtest: T-BACKFILL-ABORT-SVC: 中断时不写游标；下一轮不带 signal 补齐剩余空窗
+    ok 1 - T-BACKFILL-ABORT-SVC: 中断时不写游标；下一轮不带 signal 补齐剩余空窗
+      ---
+      duration_ms: 17.0793
+      type: 'test'
+      ...
+    1..1
+ok 5 - backfillMissingBaselines(service) 弃权信号
+  ---
+  duration_ms: 17.4736
+  type: 'suite'
+  ...
+# [maintenance] 维护任务 blob-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 version-cleanup 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.querySync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:95:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:35:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 file-cache-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 checkpoint-record-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)'
+#   }
+# }
+# [bootstrap.migrations] migration run: vfs-unified-path-v1
+# [bootstrap.migration.vfs-unified-path-v1] 自检：vfs_entry 无 scope_key 列（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: vfs-unified-path-v1
+# [bootstrap.migrations] migration run: skill-register-v1
+# [bootstrap.migration.skill-register-v1] 自检：skill_disabled_rule 不存在（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: skill-register-v1
+# [bootstrap.seed-general-agent] 缺失的 general.yaml 已按出厂定义补种
+# Subtest: createBackfillBaselineOps.decideShortCircuit（决策矩阵）
+    # Subtest: 游标缺失（未扫过/矛盾态）→ 回退全量
+    ok 1 - 游标缺失（未扫过/矛盾态）→ 回退全量
+      ---
+      duration_ms: 1.9814
+      type: 'test'
+      ...
+    # Subtest: count == 游标 → 第一段 O(1) 短路，不发圈段/全量查询
+    ok 2 - count == 游标 → 第一段 O(1) 短路，不发圈段/全量查询
+      ---
+      duration_ms: 1.2093
+      type: 'test'
+      ...
+    # Subtest: count > 游标且新增段全覆盖 → 短路且游标前移至 count
+    ok 3 - count > 游标且新增段全覆盖 → 短路且游标前移至 count
+      ---
+      duration_ms: 0.495
+      type: 'test'
+      ...
+    # Subtest: count > 游标但新增段有缺口（尾部 assistant 无点）→ 回退全量
+    ok 4 - count > 游标但新增段有缺口（尾部 assistant 无点）→ 回退全量
+      ---
+      duration_ms: 0.4445
+      type: 'test'
+      ...
+    # Subtest: count < 游标（删除可疑态）→ 回退全量，不做圈段比对
+    ok 5 - count < 游标（删除可疑态）→ 回退全量，不做圈段比对
+      ---
+      duration_ms: 0.2899
+      type: 'test'
+      ...
+    # Subtest: 游标 > 0 但会话无任何 checkpoint（矛盾）→ 回退全量
+    ok 6 - 游标 > 0 但会话无任何 checkpoint（矛盾）→ 回退全量
+      ---
+      duration_ms: 0.25
+      type: 'test'
+      ...
+    # Subtest: 游标值为脏数据（非数字）→ 视为不可信回退全量
+    ok 7 - 游标值为脏数据（非数字）→ 视为不可信回退全量
+      ---
+      duration_ms: 0.3691
+      type: 'test'
+      ...
+    # Subtest: 游标 = 0 且 count = 0（空会话）→ 短路，且不做 hasAny 矛盾检测
+    ok 8 - 游标 = 0 且 count = 0（空会话）→ 短路，且不做 hasAny 矛盾检测
+      ---
+      duration_ms: 0.34
+      type: 'test'
+      ...
+    1..8
+ok 6 - createBackfillBaselineOps.decideShortCircuit（决策矩阵）
+  ---
+  duration_ms: 71.2262
+  type: 'suite'
+  ...
+# Subtest: backfillMissingBaselines 游标短路（T-B1/B2/B3/B5/B6）
+    # Subtest: T-B1: 已扫会话再 backfill 为 no-op，不发全量扫描查询
+    ok 1 - T-B1: 已扫会话再 backfill 为 no-op，不发全量扫描查询
+      ---
+      duration_ms: 16.6595
+      type: 'test'
+      ...
+    # Subtest: T-B2: 游标缺失时回退全量扫描并补写游标
+    ok 2 - T-B2: 游标缺失时回退全量扫描并补写游标
+      ---
+      duration_ms: 8.136
+      type: 'test'
+      ...
+    # Subtest: T-B3: truncate 回滚删尾后游标被清，新消息复用 seq 仍被下次 backfill 覆盖
+    ok 3 - T-B3: truncate 回滚删尾后游标被清，新消息复用 seq 仍被下次 backfill 覆盖
+      ---
+      duration_ms: 14.34
+      type: 'test'
+      ...
+    # Subtest: T-B5 正向: 连续对话第二轮两段式短路（新增段源头已建点，共 2 条）
+    ok 4 - T-B5 正向: 连续对话第二轮两段式短路（新增段源头已建点，共 2 条）
+      ---
+      duration_ms: 8.2087
+      type: 'test'
+      ...
+    # Subtest: T-B5 反向: 纯文本轮尾部 assistant 无点 → 比对失败 → 回退补建 + 游标补写
+    ok 5 - T-B5 反向: 纯文本轮尾部 assistant 无点 → 比对失败 → 回退补建 + 游标补写
+      ---
+      duration_ms: 6.6027
+      type: 'test'
+      ...
+    # Subtest: T-B6 之一: 中间删除后新增无点消息 → 回退全量补建 + 游标补写
+    ok 6 - T-B6 之一: 中间删除后新增无点消息 → 回退全量补建 + 游标补写
+      ---
+      duration_ms: 6.1303
+      type: 'test'
+      ...
+    # Subtest: T-B6 之二: 清空会话（truncateAfter anchor=null）重聊 → 首轮回退全量
+    ok 7 - T-B6 之二: 清空会话（truncateAfter anchor=null）重聊 → 首轮回退全量
+      ---
+      duration_ms: 6.3318
+      type: 'test'
+      ...
+    1..7
+ok 7 - backfillMissingBaselines 游标短路（T-B1/B2/B3/B5/B6）
+  ---
+  duration_ms: 66.9713
+  type: 'suite'
+  ...
+# [maintenance] 维护任务 blob-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 version-cleanup 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.querySync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:95:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:35:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 file-cache-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 checkpoint-record-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)'
+#   }
+# }
+# [bootstrap.migrations] migration run: vfs-unified-path-v1
+# [bootstrap.migration.vfs-unified-path-v1] 自检：vfs_entry 无 scope_key 列（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: vfs-unified-path-v1
+# [bootstrap.migrations] migration run: skill-register-v1
+# [bootstrap.migration.skill-register-v1] 自检：skill_disabled_rule 不存在（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: skill-register-v1
+# [bootstrap.seed-general-agent] 缺失的 general.yaml 已按出厂定义补种
+# Subtest: CS-09 空窗定位：单查询 JOIN 替代倒扫
+    # Subtest: F1: 有 gap / 无 gap / 全 gap 三条路径的 hasCheckpoint 次数 ≤ gap 长度
+    ok 1 - F1: 有 gap / 无 gap / 全 gap 三条路径的 hasCheckpoint 次数 ≤ gap 长度
+      ---
+      duration_ms: 36.0994
+      type: 'test'
+      ...
+    # Subtest: F1: hasCheckpoint 次数与消息总数 M 无关（gap 同为 3，M=6 vs M=106）
+    ok 2 - F1: hasCheckpoint 次数与消息总数 M 无关（gap 同为 3，M=6 vs M=106）
+      ---
+      duration_ms: 68.0505
+      type: 'test'
+      ...
+    # Subtest: F2: 与 hasCheckpoint 倒扫参考实现逐条对拍（新增行集合相等）
+    ok 3 - F2: 与 hasCheckpoint 倒扫参考实现逐条对拍（新增行集合相等）
+      ---
+      duration_ms: 10.4656
+      type: 'test'
+      ...
+    # Subtest: F3: 空会话 / 无 gap 会话 —— firstGapIndex 分别为 0 与 messages.length
+    ok 4 - F3: 空会话 / 无 gap 会话 —— firstGapIndex 分别为 0 与 messages.length
+      ---
+      duration_ms: 17.8363
+      type: 'test'
+      ...
+    1..4
+ok 8 - CS-09 空窗定位：单查询 JOIN 替代倒扫
+  ---
+  duration_ms: 206.3433
+  type: 'suite'
+  ...
+# [maintenance] 维护任务 blob-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 version-cleanup 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.querySync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:95:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:35:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 file-cache-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 checkpoint-record-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)'
+#   }
+# }
+# [bootstrap.migrations] migration run: vfs-unified-path-v1
+# [bootstrap.migration.vfs-unified-path-v1] 自检：vfs_entry 无 scope_key 列（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: vfs-unified-path-v1
+# [bootstrap.migrations] migration run: skill-register-v1
+# [bootstrap.migration.skill-register-v1] 自检：skill_disabled_rule 不存在（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: skill-register-v1
+# [bootstrap.seed-general-agent] 缺失的 general.yaml 已按出厂定义补种
+# Subtest: backfill 紧凑记录形态（T-MT4 Step 5）
+    # Subtest: 缺口会话补点成功：空窗消息全部补锚点且共享同一条 record
+    ok 1 - 缺口会话补点成功：空窗消息全部补锚点且共享同一条 record
+      ---
+      duration_ms: 12.6804
+      type: 'test'
+      ...
+    # Subtest: 补点后短路口径不变：新增段全覆盖 → short-circuit 且游标前移
+    ok 2 - 补点后短路口径不变：新增段全覆盖 → short-circuit 且游标前移
+      ---
+      duration_ms: 4.1637
+      type: 'test'
+      ...
+    # Subtest: 游标确认后 count 相等即短路 no-op（decideShortCircuit 不回归）
+    ok 3 - 游标确认后 count 相等即短路 no-op（decideShortCircuit 不回归）
+      ---
+      duration_ms: 2.8665
+      type: 'test'
+      ...
+    # Subtest: 无 live 文件时不建点也不确认（confirmedNoGap=false 语义保留）
+    ok 4 - 无 live 文件时不建点也不确认（confirmedNoGap=false 语义保留）
+      ---
+      duration_ms: 0.8472
+      type: 'test'
+      ...
+    1..4
+ok 9 - backfill 紧凑记录形态（T-MT4 Step 5）
+  ---
+  duration_ms: 67.5164
+  type: 'suite'
+  ...
+# [maintenance] 维护任务 blob-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 version-cleanup 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.querySync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:95:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:35:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 file-cache-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 checkpoint-record-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)'
+#   }
+# }
+# [bootstrap.migrations] migration run: vfs-unified-path-v1
+# [bootstrap.migration.vfs-unified-path-v1] 自检：vfs_entry 无 scope_key 列（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: vfs-unified-path-v1
+# [bootstrap.migrations] migration run: skill-register-v1
+# [bootstrap.migration.skill-register-v1] 自检：skill_disabled_rule 不存在（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: skill-register-v1
+# [bootstrap.seed-general-agent] 缺失的 general.yaml 已按出厂定义补种
+# Subtest: RestorePath.restoreToRevision
+    # Subtest: U1: 父目录被文件占位符占用时复活链报 VFS_NOT_A_DIRECTORY
+    not ok 1 - U1: 父目录被文件占位符占用时复活链报 VFS_NOT_A_DIRECTORY
+      ---
+      duration_ms: 13.1768
+      type: 'test'
+      location: 'D:\\worktree\\wiring\\packages\\core\\test\\message-checkpoint\\restore-path.test.ts:1:1022'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+        + actual - expected
+        
+        + 'INFRA_UNEXPECTED_ERROR'
+        - 'VFS_NOT_A_DIRECTORY'
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: 'VFS_NOT_A_DIRECTORY'
+      actual: 'INFRA_UNEXPECTED_ERROR'
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (D:\worktree\wiring\packages\core\test\message-checkpoint\restore-path.test.ts:62:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Promise.all (index 0)
+        async Suite.run (node:internal/test_runner/test:1442:7)
+        async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+      ...
+    1..1
+not ok 10 - RestorePath.restoreToRevision
+  ---
+  duration_ms: 61.912
+  type: 'suite'
+  location: 'D:\\worktree\\wiring\\packages\\core\\test\\message-checkpoint\\restore-path.test.ts:1:976'
+  failureType: 'subtestsFailed'
+  error: '1 subtest failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# [maintenance] 维护任务 blob-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 version-cleanup 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.querySync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:95:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:35:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 file-cache-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 checkpoint-record-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)'
+#   }
+# }
+# [bootstrap.migrations] migration run: vfs-unified-path-v1
+# [bootstrap.migration.vfs-unified-path-v1] 自检：vfs_entry 无 scope_key 列（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: vfs-unified-path-v1
+# [bootstrap.migrations] migration run: skill-register-v1
+# [bootstrap.migration.skill-register-v1] 自检：skill_disabled_rule 不存在（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: skill-register-v1
+# [bootstrap.seed-general-agent] 缺失的 general.yaml 已按出厂定义补种
+# Subtest: rollback-backfill-baseline-op: new BackfillBaselineOps(...).createOperation
+    # Subtest: 空会话（无消息）detect 返回 needsRepair=false
+    ok 1 - 空会话（无消息）detect 返回 needsRepair=false
+      ---
+      duration_ms: 2.6106
+      type: 'test'
+      ...
+    # Subtest: 有空窗消息时 detect=true，repair 补齐后再 detect=false
+    ok 2 - 有空窗消息时 detect=true，repair 补齐后再 detect=false
+      ---
+      duration_ms: 11.0533
+      type: 'test'
+      ...
+    # Subtest: 游标短路：backfillMissingBaselines 确认无空窗后 detect 不再全量找空窗
+    ok 3 - 游标短路：backfillMissingBaselines 确认无空窗后 detect 不再全量找空窗
+      ---
+      duration_ms: 8.4563
+      type: 'test'
+      ...
+    1..3
+ok 11 - rollback-backfill-baseline-op: new BackfillBaselineOps(...).createOperation
+  ---
+  duration_ms: 71.7938
+  type: 'suite'
+  ...
+# [maintenance] 维护任务 blob-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 version-cleanup 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.querySync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:95:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:35:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 file-cache-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 checkpoint-record-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)'
+#   }
+# }
+1..11
+# tests 48
+# suites 11
+# pass 47
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5655.2505
+[run-tests] 完成：9 个文件，共收集 48 条用例（扫描面：test/agent/agent-runner-checkpoint.test.ts, test/agent/agent-runner-lifecycle.test.ts, test/agent/agent-runner-abort-rollback.test.ts, test/message-checkpoint/backfill-abort-signal.test.ts, test/message-checkpoint/backfill-cursor.test.ts, test/message-checkpoint/backfill-gap-index-join.test.ts, test/message-checkpoint/checkpoint-backfill-record.test.ts, test/message-checkpoint/rollback-backfill-baseline-op.test.ts, test/message-checkpoint/restore-path.test.ts · 不排除）
+[run-tests] 有 1/1 批测试未全绿（第 1 批），详见上面各批的 TAP 失败明细。

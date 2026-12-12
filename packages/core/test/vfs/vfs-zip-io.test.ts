@@ -10,6 +10,7 @@ import {  CharacterCardToMdTree  } from "../../src/internal/domain/component/cha
 import {  VfsZipBuild  } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
 import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
+import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import {  DefaultWorkplaceService  } from "../../src/api/service/workplace/impl/workplace.service.js";
 import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import type { WorkplaceDirRule } from "../../src/api/model/workplace/workplace-types.js";
@@ -156,9 +157,8 @@ describe("VfsZipIoService", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write(`${root}/before.md`, "before");
 
-        const zipSvc = new VfsZipIoManager({
-            testHook: { throwOnInsertLogical: `${root}/new.md` },
-        });
+        freshCore(ctx.conn).register("vfsIoTestHook", { throwOnInsertLogical: `${root}/new.md` });
+        const zipSvc = new VfsZipIoManager();
         const zipBytes = VfsZipBuild.build(
             new Map([
                 ["before.md", "mutated"],
@@ -276,13 +276,12 @@ describe("VfsZipIoService", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         let deleteReached = false;
-        const zipSvc = new VfsZipIoManager({
-            testHook: {
+        freshCore(ctx.conn).register("vfsIoTestHook", {
                 onBeforeDeletePrefix: () => {
                     deleteReached = true;
                 },
-            },
-        });
+            });
+        const zipSvc = new VfsZipIoManager();
         const invalidUtf8Zip = zipSync({
             "bad.md": new Uint8Array([0xff, 0xfe, 0x80]),
         });
@@ -299,13 +298,12 @@ describe("VfsZipIoService", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         let deleteReached = false;
-        const zipSvc = new VfsZipIoManager({
-            testHook: {
+        freshCore(ctx.conn).register("vfsIoTestHook", {
                 onBeforeDeletePrefix: () => {
                     deleteReached = true;
                 },
-            },
-        });
+            });
+        const zipSvc = new VfsZipIoManager();
         const zipWithParent = zipSync({
             "../escape.md": new TextEncoder().encode("x"),
         });
@@ -505,13 +503,12 @@ describe("VfsZipIoService", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
         await vfs.write(`${root}/a/keep.txt`, "keep");
         let deleteReached = false;
-        const zipSvc = new VfsZipIoManager({
-            testHook: {
+        freshCore(ctx.conn).register("vfsIoTestHook", {
                 onBeforeDeletePrefix: () => {
                     deleteReached = true;
                 },
-            },
-        });
+            });
+        const zipSvc = new VfsZipIoManager();
         const zipWithParent = zipSync({
             "../escape.md": new TextEncoder().encode("x"),
         });
@@ -735,7 +732,7 @@ describe("VfsZipIoService", () => {
             { confirmed: true, directoryPath: `${root}/角色` }
         ));
 
-        const wt = freshCore(ctx.conn).get("workplaceAt")(root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
         for (const dir of [`${root}/角色`, `${root}/角色/设定集`, `${root}/角色/世界书`, `${root}/角色/世界书/章节`, `${root}/角色/世界书/章节/深层`]) {
             const rule = unwrap(await wt.getDirRule(dir));
             assert.ok(rule, `${dir} 应有默认规则行`);
@@ -746,7 +743,7 @@ describe("VfsZipIoService", () => {
         }
 
         // 经文件树视图确认导入目录参与裁剪；materializeLiveView 已降为实现内部函数，断言打实现类。
-        const view = unwrap(await (wt as DefaultWorkplaceService).materializeLiveView());
+        const view = unwrap(await (wt as DefaultWorkplaceService).materializeLiveView(root));
         assert.ok(view.filetreeDisplay.includes("设定.md"));
         assert.ok(view.filetreeDisplay.includes("显式目录条目.md"));
         assert.equal((unwrap(await vfs.read(`${root}/角色/世界书/章节/深层/设定.md`))).content, "深层设定");
@@ -759,7 +756,7 @@ describe("VfsZipIoService", () => {
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
         // 预置：目标目录自定义 headCount:7；子目录 rule_off
-        const wt = freshCore(ctx.conn).get("workplaceAt")(root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
         unwrap(await wt.setDirRule({
             dirPath: `${root}/角色`,
             sortField: "name",
@@ -801,7 +798,7 @@ describe("VfsZipIoService", () => {
             { confirmed: true, directoryPath: root }
         ));
 
-        const wt = freshCore(ctx.conn).get("workplaceAt")(root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
         for (const dir of [root, `${root}/设定集`, `${root}/世界书`, `${root}/世界书/章节`, `${root}/世界书/章节/深层`]) {
             const rule = unwrap(await wt.getDirRule(dir));
             assert.ok(rule, `${dir} 应有默认规则行`);
@@ -822,8 +819,7 @@ describe("VfsZipIoService", () => {
 
         // 故障注入：仅 /角色/世界书 这一条补行抛错（目录全集按 path 排序，
         // 它之前是 /角色，之后是 章节链），验证逐目录容错不阻断剩余补行
-        const zipSvc = new VfsZipIoManager({
-            testHook: {
+        freshCore(ctx.conn).register("vfsIoTestHook", {
                 createWorkplaceRepo: (tx) =>
                     ({
                         // 事务写法定稿（对象装配「事务入口」）：钩子收的是事务取件口，仓储经 tx.get 取。
@@ -835,8 +831,8 @@ describe("VfsZipIoService", () => {
                             await tx.get(SqliteWorkplaceRepository).upsertDirRule(rule);
                         },
                     } as unknown as WorkplaceRepository),
-            },
-        });
+            });
+        const zipSvc = new VfsZipIoManager();
         const records: LogRecord[] = [];
         LogFactory.setDefaultSink({ write: (record) => records.push(record) });
         try {
@@ -854,7 +850,7 @@ describe("VfsZipIoService", () => {
         assert.equal((unwrap(await vfs.read(`${root}/角色/世界书/章节/深层/设定.md`))).content, "深层设定");
 
         // 失败之前的 /角色 与之后的章节链都有默认启用行，失败目录自身无行
-        const wt = freshCore(ctx.conn).get("workplaceAt")(root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
         for (const dir of [`${root}/角色`, `${root}/角色/世界书/章节`, `${root}/角色/世界书/章节/深层`]) {
             const rule = unwrap(await wt.getDirRule(dir));
             assert.ok(rule, `${dir} 应有默认规则行`);
@@ -880,8 +876,7 @@ describe("VfsZipIoService", () => {
                 txConn = conn;
             }
         }
-        const zipSvc = new VfsZipIoManager({
-            testHook: {
+        freshCore(ctx.conn).register("vfsIoTestHook", {
                 createWorkplaceRepo: (tx) => {
                     tx.get(TxConnCapture);
                     return {
@@ -891,8 +886,8 @@ describe("VfsZipIoService", () => {
                         },
                     } as unknown as WorkplaceRepository;
                 },
-            },
-        });
+            });
+        const zipSvc = new VfsZipIoManager();
         const ruleImport = unwrap(await zipSvc.import(
                 VfsZipBuild.build(
                     new Map([

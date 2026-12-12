@@ -23,6 +23,7 @@ import type { MessageAttachment } from "../../src/api/model/chat/message-attachm
 import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import {  RuleSnapshot  } from "../../src/internal/domain/manager/workplace/refresh-rule-snapshot.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 /** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreInternal，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
@@ -85,7 +86,7 @@ describe("history workplaceChange compat (T-CR8)", () => {
         // 统一路径模型：workplace 服务绑定工作区根绝对路径，规则行与 file_cache 键同坐标系
         const rootPath = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await vfs.write(`${rootPath}/rule.md`, "body");
-        const wt = freshCore(ctx.conn).get("workplaceAt")(rootPath);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), rootPath);
         await wt.setFileRule({ path: `${rootPath}/rule.md`, inclusionMode: "show" });
         await sk.set(
             session.id,
@@ -96,7 +97,7 @@ describe("history workplaceChange compat (T-CR8)", () => {
 
         await RuleSnapshot.refresh(session.id, {
             conn: ctx.conn,
-            workplace: wt,
+            workplace: wt, workplaceRootPath: rootPath,
         });
 
         const canon = unwrap(await sk.get(

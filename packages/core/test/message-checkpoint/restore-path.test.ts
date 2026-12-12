@@ -54,7 +54,7 @@ describe("RestorePath.restoreToRevision", () => {
         // 回调内排队连接 mutex，死锁）——err 分支写 failed Outcome 原样交还（整体回滚）。
         const outcome = await CoreInternal.get("repos").execute(async (tx) => {
             const txVfs = new RevisionAwareVfsService(new VfsManager(tx.get(SqliteVfsEntryRepository)));
-            const r = await new RestorePathOps({ vfs: txVfs, revisionRepo: tx.get(SqliteVfsRevisionRepository), entryRepo: tx.get(SqliteVfsEntryRepository), contentStore: tx.get(SqliteVfsContentStore) }).restoreToRevision(tx, { logicalPath: childPath, version: read.value.version });
+            const r = await new RestorePathOps().restoreToRevision(tx, { vfs: txVfs, revisionRepo: tx.get(SqliteVfsRevisionRepository), entryRepo: tx.get(SqliteVfsEntryRepository), contentStore: tx.get(SqliteVfsContentStore) }, { logicalPath: childPath, version: read.value.version });
             return r.ok ? { kind: "completed" as const, value: r.value } : { kind: "failed" as const, error: r.error };
         });
         assert.equal(outcome.kind, "failed");

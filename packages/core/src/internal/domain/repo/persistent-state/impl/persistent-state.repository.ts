@@ -10,6 +10,7 @@ import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { SessionApiPromptTokenEntry } from "@/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import type { KkvService } from "@/internal/domain/model/kkv/kkv.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { PersistentState } from "../port/persistent-state.port.js";
 import { KEY_CURRENT_AGENT_ID, KEY_CURRENT_MODEL_ID, KEY_CURRENT_PROJECT_ID, KEY_CURRENT_PROVIDER_ID, KEY_CURRENT_SESSION_ID, WORKSPACE_STATE_MODULE } from "@/internal/domain/model/kkv/workspace-state-keys.js";
@@ -28,13 +29,11 @@ const STATE_KEYS = {
 type StateKey = keyof typeof STATE_KEYS;
 
 export class DefaultPersistentState implements PersistentState {
-    /**
-   * @param kkv 工作区指针存储（`nm-workspace-state`）。
-   * @param sessionKkv 会话 KKV：切模型 / 切 Agent 后失效该会话的 API prompt
-   *   占用（进程内热层 + `prompt_tokens` 域行双删）。可选——缺省时失效只
-   *   退化为清进程内热层，不因装配缺失而报错。
-   */
-    constructor(private readonly kkv: KkvService, private readonly sessionKkv?: SessionKkvService | null) {}
+    // 构造参数整改：构造清空，kkv / sessionKkv 经取值属性取登记行（行体 () => new 类()）。
+    // sessionKkv 行未装配的测试代按引擎容缺读作 undefined，失效退化只清进程内热层——与原
+    // 可选形参缺省口径一致。
+    private get kkv(): KkvService { return CoreInternal.get("kkv"); }
+    private get sessionKkv(): SessionKkvService | undefined { return CoreInternal.get("sessionKkv"); }
 
     getCurrentProjectId(): Promise<Result<string | undefined, AppError>> {
         return this.getPointer("currentProjectId");

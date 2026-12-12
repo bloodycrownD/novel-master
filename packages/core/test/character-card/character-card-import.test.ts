@@ -7,6 +7,7 @@ import {  CHARACTER_CARD_MAX_FILE_COUNT, CHARACTER_CARD_MAX_SINGLE_FILE_BYTES  }
 import {  CharacterCardToMdTree  } from "../../src/internal/domain/component/character-card/character-card-to-md-tree.js";
 
 import {  freshCore  } from "../helpers/fresh-core.js";
+import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import {  DefaultWorkplaceService  } from "../../src/api/service/workplace/impl/workplace.service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  buildBrokenPngBytes, buildPngWithTextChara  } from "./helpers/png-chara-fixture.js";
@@ -64,7 +65,8 @@ describe("CharacterCardImportService", () => {
         unwrap(await vfs.write(`${wp}/角色/旧文件.md`, "old"));
         unwrap(await vfs.write(`${wp}/大纲/保留.md`, "outline"));
 
-        const svc = new CharacterCardImportManager(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
+        freshCore(ctx.conn);
+        const svc = new CharacterCardImportManager();
         const tree = parseTree(JSON.stringify(SAMPLE_V2));
         await svc.import(tree, {
             confirmed: true,
@@ -97,7 +99,8 @@ describe("CharacterCardImportService", () => {
         unwrap(await vfs.write(`${wp}/角色/独有旧文件.md`, oldBody));
         const oldHash = await new SqliteVfsContentStore(ctx.conn).put(oldBody);
 
-        const svc = new CharacterCardImportManager(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
+        freshCore(ctx.conn);
+        const svc = new CharacterCardImportManager();
         const tree = parseTree(JSON.stringify(SAMPLE_V2));
         await svc.import(tree, { confirmed: true, directoryPath: `${wp}/角色` });
 
@@ -124,7 +127,8 @@ describe("CharacterCardImportService", () => {
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
         unwrap(await vfs.write(`${wp}/角色/stay.md`, "stay"));
 
-        const svc = new CharacterCardImportManager(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
+        freshCore(ctx.conn);
+        const svc = new CharacterCardImportManager();
         const tree = parseTree(JSON.stringify(SAMPLE_V2));
         const unconfirmed = await svc.import(tree, {
             confirmed: false,
@@ -150,10 +154,9 @@ describe("CharacterCardImportService", () => {
         // 对齐 ZIP Z5：目标子树先写旧文件，insert 钩子失败后应被补偿清掉
         unwrap(await vfs.write(`${wp}/角色/旧文件.md`, "old"));
 
-        // 对象装配改道：构造只收 options（conn / 仓储 / sessionKkv 在类内经取值属性取，夹具 freshCore 已装当代条目），testHook 直收。
-        const svc = new CharacterCardImportManager({
-            testHook: { throwOnInsertLogical: `${wp}/角色/角色描述.md` },
-        });
+        // 对象装配改道 + 构造参数整改：构造零参，测试缝经可选条目 vfsIoTestHook 注入（freshCore 当代 register）。
+        freshCore(ctx.conn).register("vfsIoTestHook", { throwOnInsertLogical: `${wp}/角色/角色描述.md` });
+        const svc = new CharacterCardImportManager();
         const tree = parseTree(JSON.stringify(SAMPLE_V2));
         // 测试钩子直抛分支绕过 IMPORT_FAILED 包装 ⇒ 抛出的是原始 Error。
         await assert.rejects(
@@ -182,14 +185,13 @@ describe("CharacterCardImportService", () => {
         unwrap(await vfs.write(`${wp}/角色/stay.md`, "stay-bytes"));
 
         let deleteReached = false;
-        const hooked = new CharacterCardImportManager(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), {
-            sessionKkv: ctx.sessionKkv,
-            testHook: {
-                onBeforeDeletePrefix: () => {
-                    deleteReached = true;
-                },
+        // 构造参数整改：测试缝经可选条目 vfsIoTestHook 注入（freshCore 当代 register）。
+        freshCore(ctx.conn).register("vfsIoTestHook", {
+            onBeforeDeletePrefix: () => {
+                deleteReached = true;
             },
         });
+        const hooked = new CharacterCardImportManager();
         const broken = await hooked.importFromBytes(buildBrokenPngBytes(), {
             confirmed: true,
             directoryPath: `${wp}/角色`,
@@ -212,7 +214,7 @@ describe("CharacterCardImportService", () => {
         unwrap(await vfs.mkdir(`${wp}/角色`));
         unwrap(await vfs.write(`${wp}/角色/旧.md`, "old"));
 
-        const wt = freshCore(ctx.conn).get("workplaceAt")(wp);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), wp);
         unwrap(await wt.setDirRule({
             dirPath: `${wp}/角色`,
             sortField: "name",
@@ -227,7 +229,8 @@ describe("CharacterCardImportService", () => {
         assert.ok(before);
         assert.equal(before.headCount, 7);
 
-        const svc = new CharacterCardImportManager(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
+        freshCore(ctx.conn);
+        const svc = new CharacterCardImportManager();
         await svc.importFromBytes(
             new TextEncoder().encode(JSON.stringify(SAMPLE_V2)),
             { confirmed: true, directoryPath: `${wp}/角色` },
@@ -252,7 +255,8 @@ describe("CharacterCardImportService", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        const svc = new CharacterCardImportManager(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
+        freshCore(ctx.conn);
+        const svc = new CharacterCardImportManager();
         const tree = new Map([
             ["角色描述.md", "描述"],
             ["开场/开场001.md", "开场"],
@@ -264,7 +268,7 @@ describe("CharacterCardImportService", () => {
         });
 
         // 前缀下全部目录（含目标自身与任意深度嵌套）都有默认启用规则行
-        const wt = freshCore(ctx.conn).get("workplaceAt")(wp);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), wp);
         for (const dir of [
             `${wp}/角色`,
             `${wp}/角色/开场`,
@@ -284,7 +288,7 @@ describe("CharacterCardImportService", () => {
 
         // 经 WorkplaceService 文件树视图确认导入目录参与裁剪（PRD 验收第 5 条）；
         // materializeLiveView 已降为实现内部函数，断言打实现类。
-        const view = unwrap(await (wt as DefaultWorkplaceService).materializeLiveView());
+        const view = unwrap(await (wt as DefaultWorkplaceService).materializeLiveView(wp));
         assert.ok(view.filetreeDisplay.includes("设定.md"));
         assert.ok(view.filetreeDisplay.includes("开场001.md"));
     });

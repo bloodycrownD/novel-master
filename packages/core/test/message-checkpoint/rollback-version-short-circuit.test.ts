@@ -127,7 +127,7 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
         // 短路路径不触碰仓储取件口（事务取件口假件：被取即炸）。
         const tx = { get: () => { throw new Error("短路路径不应触碰事务仓储"); } } as never;
 
-        const result = await new RestorePathOps({ vfs, revisionRepo, entryRepo }).restoreToRevision(tx, { logicalPath: "/hash-same.md", version: 1, liveHeadByPath: new Map([["/hash-same.md", 3]]), prefetch });
+        const result = await new RestorePathOps().restoreToRevision(tx, { vfs, revisionRepo, entryRepo }, { logicalPath: "/hash-same.md", version: 1, liveHeadByPath: new Map([["/hash-same.md", 3]]), prefetch });
 
         assert.equal(result.ok, true);
         if (!result.ok) return;
@@ -168,7 +168,7 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
         // 短路路径不触碰仓储取件口（事务取件口假件：被取即炸）。
         const tx = { get: () => { throw new Error("短路路径不应触碰事务仓储"); } } as never;
 
-        const result = await new RestorePathOps({ vfs, revisionRepo }).restoreToRevision(tx, { logicalPath: "/same.md", version: 2, liveHeadByPath });
+        const result = await new RestorePathOps().restoreToRevision(tx, { vfs, revisionRepo }, { logicalPath: "/same.md", version: 2, liveHeadByPath });
 
         assert.equal(result.ok, true);
         if (!result.ok) return;
@@ -215,7 +215,7 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
         // 短路路径不触碰仓储取件口（事务取件口假件：被取即炸）。
         const tx = { get: () => { throw new Error("短路路径不应触碰事务仓储"); } } as never;
 
-        const result = await new RestorePathOps({ vfs, revisionRepo, entryRepo }).restoreToRevision(tx, { logicalPath: "/hash-same.md", version: 1, liveHeadByPath });
+        const result = await new RestorePathOps().restoreToRevision(tx, { vfs, revisionRepo, entryRepo }, { logicalPath: "/hash-same.md", version: 1, liveHeadByPath });
 
         assert.equal(result.ok, true);
         if (!result.ok) return;
@@ -242,7 +242,7 @@ describe("rollback version short-circuit（(path, version) 寻址形态）", () 
         //（外连接实例在回调内排队连接 mutex，死锁）——与生产 reconcileVfsPaths 装配同构。
         const outcome = await CoreInternal.get("repos").execute(async (tx) => {
             const txVfs = new RevisionAwareVfsService(new VfsManager(tx.get(SqliteVfsEntryRepository)));
-            const r = await new RestorePathOps({ vfs: txVfs, revisionRepo: tx.get(SqliteVfsRevisionRepository) }).restoreToRevision(tx, { logicalPath: notePath, version: anchorVersion, liveHeadByPath });
+            const r = await new RestorePathOps().restoreToRevision(tx, { vfs: txVfs, revisionRepo: tx.get(SqliteVfsRevisionRepository) }, { logicalPath: notePath, version: anchorVersion, liveHeadByPath });
             return r.ok ? { kind: "completed" as const, value: r.value } : { kind: "failed" as const, error: r.error };
         });
 

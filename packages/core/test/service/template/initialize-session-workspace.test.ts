@@ -19,6 +19,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
+import {  boundWorkplace  } from "../../helpers/bound-workplace.js";
 import {  SqliteMessageCheckpointRepository  } from "../../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import type { VfsListEntry } from "../../../src/internal/domain/model/vfs/vfs-service.js";
 import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -40,7 +41,7 @@ describe("session create / workspace initialize (core 层)", () => {
         // 非空 template：根目录文件 + 子目录文件（写进 project workplace 子树）
         unwrap(await pvfs.write(`${fromRoot}/a.md`, "A-content"));
         unwrap(await pvfs.write(`${fromRoot}/sub/b.md`, "B-content"));
-        const pwt = freshCore(ctx.conn).get("workplaceAt")(fromRoot);
+        const pwt = boundWorkplace(freshCore(ctx.conn).get("workplace"), fromRoot);
         unwrap(await pwt.setFileRule({ path: `${fromRoot}/a.md`, inclusionMode: "show" }));
         unwrap(await pwt.setDirRule({ dirPath: fromRoot, headCount: 3 }));
 
@@ -88,7 +89,7 @@ describe("session create / workspace initialize (core 层)", () => {
         }
 
         // --- (b) worktree 规则经 copyRules 前缀复制 ---
-        const swt = freshCore(ctx.conn).get("workplaceAt")(toRoot);
+        const swt = boundWorkplace(freshCore(ctx.conn).get("workplace"), toRoot);
         const sRows = unwrap(await swt.buildListRows());
         const fileRow = sRows.find((r) => r.kind === "file" && r.path === `${toRoot}/a.md`);
         assert.ok(fileRow);

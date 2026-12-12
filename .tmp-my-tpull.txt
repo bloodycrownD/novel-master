@@ -1,0 +1,127 @@
+[run-tests] 收集到 1 个测试文件（扫描面：test/workplace/template-pull.test.ts · 不排除）
+TAP version 13
+# [bootstrap.migrations] migration run: vfs-unified-path-v1
+# [bootstrap.migration.vfs-unified-path-v1] 自检：vfs_entry 无 scope_key 列（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: vfs-unified-path-v1
+# [bootstrap.migrations] migration run: skill-register-v1
+# [bootstrap.migration.skill-register-v1] 自检：skill_disabled_rule 不存在（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: skill-register-v1
+# [bootstrap.seed-general-agent] 缺失的 general.yaml 已按出厂定义补种
+# Subtest: template pull
+    # Subtest: session create copies worktree with path mapping
+    ok 1 - session create copies worktree with path mapping
+      ---
+      duration_ms: 14.6095
+      type: 'test'
+      ...
+    # Subtest: session pull clears message checkpoints but keeps messages
+    not ok 2 - session pull clears message checkpoints but keeps messages
+      ---
+      duration_ms: 17.2065
+      type: 'test'
+      location: 'D:\\worktree\\wiring\\packages\\core\\test\\workplace\\template-pull.test.ts:1:3474'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+        
+        'X' !== 'NEW'
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: 'NEW'
+      actual: 'X'
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (D:\worktree\wiring\packages\core\test\workplace\template-pull.test.ts:133:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: session create 仅复制 template 文件
+    ok 3 - session create 仅复制 template 文件
+      ---
+      duration_ms: 16.3184
+      type: 'test'
+      ...
+    # Subtest: session pull replace 语义移除 session 独有孤儿文件
+    ok 4 - session pull replace 语义移除 session 独有孤儿文件
+      ---
+      duration_ms: 7.0237
+      type: 'test'
+      ...
+    # Subtest: T-P1: 模板拉取后 rule_snapshot / file_cache 两域被清空
+    ok 5 - T-P1: 模板拉取后 rule_snapshot / file_cache 两域被清空
+      ---
+      duration_ms: 19.9941
+      type: 'test'
+      ...
+    # Subtest: T-P2: 模板拉取后 usage_stats.toolUseCount 被写哨兵空串
+    ok 6 - T-P2: 模板拉取后 usage_stats.toolUseCount 被写哨兵空串
+      ---
+      duration_ms: 5.0905
+      type: 'test'
+      ...
+    # Subtest: T-P3: 同路径内容变更后拉取，workplace 前缀不再命中陈旧 file_cache
+    not ok 7 - T-P3: 同路径内容变更后拉取，workplace 前缀不再命中陈旧 file_cache
+      ---
+      duration_ms: 19.6923
+      type: 'test'
+      location: 'D:\\worktree\\wiring\\packages\\core\\test\\workplace\\template-pull.test.ts:1:9006'
+      failureType: 'testCodeFailure'
+      error: '拉取后组装应注入新正文 v2（核心断言：陈旧 file_cache 不得续命）'
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: '=='
+      stack: |-
+        TestContext.<anonymous> (D:\worktree\wiring\packages\core\test\workplace\template-pull.test.ts:285:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    1..7
+not ok 1 - template pull
+  ---
+  duration_ms: 153.1316
+  type: 'suite'
+  location: 'D:\\worktree\\wiring\\packages\\core\\test\\workplace\\template-pull.test.ts:1:2489'
+  failureType: 'subtestsFailed'
+  error: '2 subtests failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# [maintenance] 维护任务 blob-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 version-cleanup 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.querySync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:95:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:35:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)'
+#   }
+# }
+1..1
+# tests 7
+# suites 1
+# pass 5
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2778.7277
+[run-tests] 完成：1 个文件，共收集 7 条用例（扫描面：test/workplace/template-pull.test.ts · 不排除）
+[run-tests] 有 1/1 批测试未全绿（第 1 批），详见上面各批的 TAP 失败明细。

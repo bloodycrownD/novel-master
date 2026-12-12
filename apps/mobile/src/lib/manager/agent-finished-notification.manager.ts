@@ -14,6 +14,7 @@
  */
 import notifee, {AndroidImportance, AuthorizationStatus, EventType} from '@notifee/react-native';
 import {AppState, Platform} from 'react-native';
+import {Services} from '@/lib/service/registry';
 import type {navigationContainerRef as NavigationContainerRef} from '@/lib/utils/navigation-container-ref';
 import {timingLog} from '@/lib/utils/run-timing';
 import {coreT} from '@/lib/utils/i18n/core';
@@ -504,7 +505,7 @@ notifee.onBackgroundEvent(async ({type, detail}) => {
 AppState.addEventListener('change', state => {
     if (state === 'active' && tapSlot.pendingNavigation) {
         tapSlot.pendingNavigation = false;
-        // Manager 改类后这里在模块级回调里现造实例（类本身不存状态，方法只是行为入口）。
-        new AgentFinishedNotification().navigateToChatTab();
+        // 构造参数整改：生产代码不再现造管理器——导航是纯行为入口，经登记行 notifications 取（调用时才查登记表）。
+        Services.get('notifications').navigateToChatTab();
     }
 });

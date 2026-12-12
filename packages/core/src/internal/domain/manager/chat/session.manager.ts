@@ -22,7 +22,6 @@ import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { ChatEntity } from "@/internal/domain/component/chat/rename-chat-entity.js";
 import { SessionDefaultTitle } from "@/internal/domain/component/chat/session-default-title.js";
-import { DefaultTemplatePullService } from "@/internal/domain/manager/template/template-pull.manager.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { Outcome } from "@/api/common/errors/outcome.js";
@@ -245,12 +244,12 @@ export class DefaultSessionManager {
 
     /** nm-style: keep-public — SessionService 端口方法（runtime.sessions 跨端契约）；树复制权威在 TemplatePullService。 */
     async pullSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {
-        return new DefaultTemplatePullService().pullSessionTemplate(sessionId);
+        return CoreInternal.get("templatePullService").pullSessionTemplate(sessionId);
     }
 
     /** nm-style: keep-public — SessionService 端口方法（runtime.sessions 跨端契约）；树复制权威在 TemplatePullService。 */
     async pushSessionTemplate(sessionId: string): Promise<Result<void, AppError>> {
-        return new DefaultTemplatePullService().pushSessionTemplate(sessionId);
+        return CoreInternal.get("templatePullService").pushSessionTemplate(sessionId);
     }
 
     async getComposerDraftJson(id: string): Promise<Result<string | null, AppError>> {

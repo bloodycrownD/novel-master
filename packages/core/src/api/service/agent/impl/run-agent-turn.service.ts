@@ -36,7 +36,7 @@ import {SEARCH_TOOL_NAME} from "@/internal/domain/manager/tool/search/search-too
 import {ToolRegistry} from "@/internal/domain/component/tool/tool-registry.js";
 import {AgentAllowedPaths} from "@/internal/domain/component/vfs/agent-allowed-paths.js";
 import {VfsRoots} from "@/api/model/vfs/vfs-roots.js";
-import {FilteringVfsService} from "@/internal/domain/manager/vfs/filtering-vfs.manager.js";
+import {restrictVfs} from "@/internal/domain/component/vfs/restrict-vfs.js";
 import {AppError, AppErrorOps} from "@/api/common/errors/app-error.js";
 import {AbortScopeFactory} from "@/internal/domain/component/abort/create-abort-scope.js";
 import type {AbortScope} from "@/api/model/abort/abort-scope.js";
@@ -54,7 +54,6 @@ import type {ComposerDraftTokenRange} from "@/api/model/chat/composer-draft.sche
 import {AttachmentXmlCodec} from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {AttachmentScanner} from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
 import {CoordinatedWrite} from "@/internal/domain/component/common/coordinated-write.js";
-import {DefaultAgentRunner} from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type {AgentRegistryService} from "@/api/service/agent/port/agent-registry.port.js";
 
 import {ChatAgentSession} from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
@@ -73,7 +72,6 @@ import {createAgentAbortRegistry} from "@/internal/domain/component/abort/agent-
 import type {AgentAbortRegistry} from "@/internal/domain/component/abort/agent-abort-registry.js";
 import {ABORT_KEY} from "@/api/model/abort/abort-key.js";
 import {CoreInternal} from "@/api/registry/core-internal.js";
-import {WorkplaceManager} from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type {WorkplaceService} from "@/internal/domain/model/workplace/workplace.js";
 import type {SessionRunAcceptInput, SessionRunHydration} from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
 import type {SessionRunState, SessionRunStateSettleInput} from "@/api/model/session-run-state/session-run-state.js";
@@ -320,12 +318,11 @@ export class AgentTurnServiceImpl implements AgentTurnService {
     /** 注册表管理器（agentRegistry 行；仓储链 / state / 会话配置读口 / 模型标签三态读口已收进 AgentRegistryManager 类内取值属性）。 */
     private get agentRegistryManager(): Pick<AgentRegistryService, "list"> { return CoreInternal.get("agentRegistry"); }
 
-    // —— workplace 管理器内部自建（§5.4 拆两路：核心内部链直用管理器，不走应用侧门面）；
+    // —— workplace 管理器（§5.4 拆两路：核心内部链直用管理器，不走应用侧门面）；
     // conn / 两个仓储 / smart 规则两 provider 已收进 WorkplaceManager 类内取值属性
-    // （对象装配拍板②，smart 规则统一走 smartSortRule 行间取），这里只按 rootPath 现造 ——
-    private workplaceAt(rootPath: string): WorkplaceService {
-        return new WorkplaceManager(rootPath);
-    }
+    // （对象装配拍板②，smart 规则统一走 smartSortRule 行间取）；管理器经内部行
+    // workplaceManager 取，rootPath 是每个用到它的方法的首个参数，装配点随 ctx 上传 ——
+    private get workplaceManager(): WorkplaceService { return CoreInternal.get("workplaceManager"); }
 
     /** run 单元管理器（内部行 sessionRunUnitManager）：store（sessionRunState 行）/ sessionKkv（内部行）/ 受理门禁（agentTurn 行 isRunActive）已在管理器类内取值属性自取，行缓存与原实例内 memo 同代一致。 */
     private get runUnitManager() { return CoreInternal.get("sessionRunUnitManager"); }
@@ -576,7 +573,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
 
         // VFS（工作区共享）：子 agent 用父 session 的 VFS 视图——写入直接落在父工作区。
         // 可见性与父会话同一份 allowedPaths（透传，不按子会话 id 重算，spec §3.3）。
-        const vfs = new FilteringVfsService(this.vfs(), allowedPaths);
+        const vfs = restrictVfs(this.vfs(), allowedPaths);
 
         // ChatAgentSession 的消息落子 session（独立历史）；工作区归属指向父 session
         // （子 agent 在父 session 工作区工作，规则评估按父工作区）；KKV 归属走默认值
@@ -621,7 +618,8 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             sessionKkv: this.sessionKkv,
             // 目录规则默认启用：子 agent 与父共享同一工作区（上面 vfs 同归属根父会话），
             // 补规则也写父工作区的 workplace_dir_rule。
-            workplace: this.workplaceAt(VfsRoots.sessionWorkplace(parentProjectId, parentSessionId)),
+            workplace: this.workplaceManager,
+            workplaceRootPath: VfsRoots.sessionWorkplace(parentProjectId, parentSessionId),
             // skill（D2）：子代理同样注入，清单按父会话 projectId 解析。
             ...(skillsCtx != null ? {skills: skillsCtx} : {}),
             // search：子代理同主代理注入（引擎配置全局共享；描述快照装配期预算，
@@ -680,10 +678,10 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             hasSearch: toolCtx.search != null,
             keys: Object.keys(toolCtx)
         });
-        // runner 依赖已收进 DefaultAgentRunner 类内取值属性（对象装配拍板②），
-        // 装配只剩每 run 数据（session / registry / toolCtx）与对话轨/事件轨差异布尔
+        // runner 取内部行 agentRunner（构造参数整改：构造函数清空，登记表托管）；每 run
+        // 数据（session / registry / toolCtx）与对话轨/事件轨差异布尔都收进 run 的参数
         //（子 agent run 不走压缩编排 → false）。
-        const runner = new DefaultAgentRunner(session, registry, toolCtx, false);
+        const runner = CoreInternal.get("agentRunner");
 
         // 子会话流式开关（每 run 快照，与 thinkingContext 口径一致）：run 进行中
         // 切开关不影响当次子 run；递归各层闭包捕获同一 runtime，读的是同一偏好。
@@ -707,6 +705,10 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             projectId: parentProjectId,
             savedModelId: opts.savedModelId,
             workspaceModelId: opts.workspaceModelId,
+            session,
+            registry,
+            toolCtx,
+            includeCompactionOrchestrator: false,
             maxSteps,
             // run 期：persistMessages=true 落库供 UI 浏览；publishRunLifecycle=true 发事件供子会话浏览页实时刷新（主会话按 sessionId 过滤不会串）；流式与否由 chat.subagentStream 偏好决定，默认流式；非流式时子会话浏览页无实时增量，靠 STEP_COMMITTED 整步刷新。
             persistMessages: true,
@@ -1177,9 +1179,9 @@ export class AgentTurnServiceImpl implements AgentTurnService {
             }));
 
             // A-14 path policy（spec §3.3）：allowedPaths 按节点位置生成；
-            // vfs 换装 FilteringVfsService（主闸），ToolPathPolicy 以同一集合做第二道。
+            // vfs 换装 restrictVfs（component/vfs 零件，主闸），ToolPathPolicy 以同一集合做第二道。
             const allowedPaths = AgentAllowedPaths.build(scope.projectId, scope.sessionId);
-            const vfs = new FilteringVfsService(this.vfs(), allowedPaths);
+            const vfs = restrictVfs(this.vfs(), allowedPaths);
             // depth=0（主 agent）：task 可用（如有 subagentCallable=true 的子代理）。
             const registry = CoreInternal.get("agentTools").resolveRegistry(toolProbe, definition, {
                 depth: 0,
@@ -1230,7 +1232,8 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 signal: parentSignal,
                 sessionKkv: this.sessionKkv,
                 // 目录规则默认启用：write / mkdir 新路径时按本会话工作区补默认 workplace_dir_rule 行。
-                workplace: this.workplaceAt(VfsRoots.sessionWorkplace(scope.projectId, scope.sessionId)),
+                workplace: this.workplaceManager,
+                workplaceRootPath: VfsRoots.sessionWorkplace(scope.projectId, scope.sessionId),
                 // skill 工具读取：生效清单按本会话 projectId 解析（装配期预算，每 run 一次）。
                 ...(skillsCtx != null ? {skills: skillsCtx} : {}),
                 // search 工具读取：闭包绑定 searchConfig 行 + 装配期 readConfig 拼
@@ -1280,7 +1283,7 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                     parentSignal,
                     callableAgents: callable,
                 },
-                // A-14 path policy：与 vfs 的 FilteringVfsService 同一集合——
+                // A-14 path policy：与 vfs 的 restrictVfs 同一集合——
                 // ToolPathPolicy 第二道闸，越界 tool input 报 TOOL_FORBIDDEN。
                 allowedPaths,
             };
@@ -1290,10 +1293,10 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                 hasSearch: toolCtx.search != null,
                 keys: Object.keys(toolCtx)
             });
-            // runner 依赖已收进 DefaultAgentRunner 类内取值属性（对象装配拍板②），
-            // 装配只剩每 run 数据（session / registry / toolCtx）与对话轨/事件轨差异布尔
+            // runner 取内部行 agentRunner（构造参数整改：构造函数清空，登记表托管）；每 run
+            // 数据（session / registry / toolCtx）与对话轨/事件轨差异布尔都收进 run 的参数
             //（主 agent run 走压缩编排 → true）。
-            const runner = new DefaultAgentRunner(session, registry, toolCtx, true);
+            const runner = CoreInternal.get("agentRunner");
 
             // 检查点②：runner 起步前的最后一道——校验 / 名单 / 技能装配这段尾部也有
             // 秒级窗口（大会话），命中即在此收尾、不注册 streamRegistry（零清理负担）。
@@ -1329,6 +1332,10 @@ export class AgentTurnServiceImpl implements AgentTurnService {
                     projectId: scope.projectId,
                     savedModelId,
                     workspaceModelId,
+                    session,
+                    registry,
+                    toolCtx,
+                    includeCompactionOrchestrator: true,
                     maxSteps,
                     stream,
                     scope: rootScope,

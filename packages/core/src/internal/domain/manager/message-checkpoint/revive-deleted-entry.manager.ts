@@ -25,8 +25,8 @@ import { Transactional } from "@/internal/infra/tdbc/transactional.js";
 import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import type { RestorePathDeps, RestorePathError, RestorePathOutcome, RestorePathParams } from "./restore-path-model.manager.js";
 
-/** {@link ReviveDeletedEntryOps} 依赖：restore 底座里 revive 必需的三项 + 必填 entryRepo。 */
-type ReviveDeletedEntryDeps = Pick<RestorePathDeps, "vfs" | "revisionRepo" | "contentStore"> & {
+/** {@link ReviveDeletedEntryOps} 依赖：restore 底座里 revive 必需的三项 + 必填 entryRepo。构造参数整改后由调用方逐方法上传。 */
+export type ReviveDeletedEntryDeps = Pick<RestorePathDeps, "vfs" | "revisionRepo" | "contentStore"> & {
     readonly entryRepo: VfsEntryRepository;
 };
 
@@ -34,9 +34,8 @@ type ReviveDeletedEntryDeps = Pick<RestorePathDeps, "vfs" | "revisionRepo" | "co
  * 记录不再带 entryId）；事务取件口 `tx: TxRepositories` 由方法直收（事务写法定稿②）。 */
 type ReviveDeletedEntryParams = Pick<RestorePathParams, "logicalPath" | "version">;
 
-/** deps 绑死后的复活操作对象（规格 §8.2 B8-9：元组收进构造参数、调用点只传 params）。 */
+/** 复活操作对象（规格 §8.2 B8-9 的元组形态；构造参数整改：登记内部行 reviveDeletedEntryOps，构造函数清空——事务通道由调用方逐方法上传）。 */
 export class ReviveDeletedEntryOps {
-    constructor(private readonly deps: ReviveDeletedEntryDeps) {}
 
     /** 父目录链重建（内部行 directoryChain，原 DirectoryChain 对象字面量补成类）。 */
     private get directoryChain() { return CoreInternal.get("directoryChain"); }
@@ -61,8 +60,8 @@ export class ReviveDeletedEntryOps {
      * nm-style: keep-public — 「复活已删 entry」是独立语义单元：RestorePathOps 的 entry 缺失分支与测试共用同一复活不变量（占用清除 + entry 重建 + head 拨回），内联会把回滚恢复口径拆散（同 BackfillMissingRevision.backfillIfNeeded 先例）。
      */
     @Transactional
-    async revive(tx: TxRepositories, params: ReviveDeletedEntryParams): Promise<Result<RestorePathOutcome, RestorePathError>> {
-        const { vfs, entryRepo, revisionRepo, contentStore } = this.deps;
+    async revive(tx: TxRepositories, deps: ReviveDeletedEntryDeps, params: ReviveDeletedEntryParams): Promise<Result<RestorePathOutcome, RestorePathError>> {
+        const { vfs, entryRepo, revisionRepo, contentStore } = deps;
         const { logicalPath, version } = params;
 
         const meta = await revisionRepo.findMetaByPathAndVersion(logicalPath, version);
@@ -74,7 +73,7 @@ export class ReviveDeletedEntryOps {
             // 防御：checkpoint 只 capture live head，正常不指向 deleted 态；
             // revisionHeadBackfill 对 entry 已删场景回补的 deleted 墓碑会落到这里——
             // 目标即删除态，路径上不留文件。
-            const removed = await vfs.deleteInTransaction(tx, logicalPath);
+            const removed = await vfs.deleteInTransaction(tx, logicalPath, { source: "rollback" });
             if (!removed.ok && !AppErrorOps.is(removed.error, "VFS_NOT_FOUND")) {
                 return Result.err(removed.error);
             }
@@ -94,7 +93,8 @@ export class ReviveDeletedEntryOps {
         const occupied = await entryRepo.findByPath(logicalPath);
         if (!occupied.ok) return Result.err(occupied.error);
         if (occupied.value != null) {
-            const removed = await vfs.deleteInTransaction(tx, logicalPath);
+            // 墓碑 source 恒 "rollback"（restore 链的 vfs 取自内部行 rollbackVfs，通道身份由调用点传）。
+            const removed = await vfs.deleteInTransaction(tx, logicalPath, { source: "rollback" });
             if (!removed.ok && !AppErrorOps.is(removed.error, "VFS_NOT_FOUND")) {
                 return Result.err(removed.error);
             }
@@ -107,7 +107,7 @@ export class ReviveDeletedEntryOps {
             return Result.err(new AppError("SESSION_FS_RESTORE_REVISION_MISSING", { descriptor: { key: "error.session_fs.restore_revision_missing", params: { logical_path: logicalPath, revision_version: version } }, logicalPath, revisionVersion: version }));
         }
 
-        const ensured = await this.directoryChain.ensure(vfs, logicalPath);
+        const ensured = await this.directoryChain.ensure(tx, logicalPath);
         if (!ensured.ok) {
             return Result.err(ensured.error);
         }

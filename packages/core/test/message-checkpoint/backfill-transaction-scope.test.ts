@@ -91,7 +91,9 @@ describe("CS-05b backfill 事务边界", () => {
         // 钉住每片 200：耗时自适应的片边界会漂移，「文件片 ×3」才确定。
         // di 测试改道（拍板②）：依赖改类内取值属性（conn / 仓储 / sessionKkv 经 CoreInternal
         // 取），构造只留选项实参；会话 KKV 行由 freshCore 当代供给（同一 fixture conn）。
-        await new VfsZipIoManager({ testHook: { fixedShardSize: CHUNK } }).import(VfsZipBuild.build(filesMap(450)), {
+        // 构造参数整改：测试缝经可选条目 vfsIoTestHook 注入（freshCore 当代 register）。
+        freshCore(conn).register("vfsIoTestHook", { fixedShardSize: CHUNK });
+        await new VfsZipIoManager().import(VfsZipBuild.build(filesMap(450)), {
             confirmed: true,
             directoryPath: seeded.workplaceRoot,
         });
@@ -172,29 +174,29 @@ describe("CS-05b backfill 事务边界", () => {
         const records: LogRecord[] = [];
         LogFactory.setDefaultSink({ write: (record) => records.push(record) });
         try {
-            // di 测试改道（拍板②）：构造只留选项实参（conn / 仓储 / sessionKkv 改类内取值属性）。
-            const zipSvc = new VfsZipIoManager({
-                testHook: {
-                    createWorkplaceRepo: (tx) => {
-                        tx.get(TxConnCapture);
-                        const real = tx.get(SqliteWorkplaceRepository);
-                        return {
-                            listDirRulesUnderPrefix: (rootPath: string) => real.listDirRulesUnderPrefix(rootPath),
-                            // 形态：仅第二条抛（targetDir 真写、sub 抛、sub2 真写）——
-                            // 「一调就抛」造不出 spec 要验的东西，那样「无脏行」是 mock 自己
-                            // 什么都没写的保证，不是被测代码「失败不留半截行」的性质。
-                            upsertDirRule: async (rule: WorkplaceDirRule) => {
-                                upsertCalls += 1;
-                                if (upsertCalls !== 2) {
-                                    await real.upsertDirRule(rule);
-                                    return;
-                                }
-                                await txConn!.execute("INSERT INTO no_such_table_boom (id) VALUES (1)");
-                            },
-                        } as unknown as WorkplaceRepository;
-                    },
+            // di 测试改道（拍板②）+ 构造参数整改：构造零参，测试缝经可选条目
+            // vfsIoTestHook 注入（freshCore 当代 register；createWorkplaceRepo 形态不变）。
+            freshCore(conn).register("vfsIoTestHook", {
+                createWorkplaceRepo: (tx) => {
+                    tx.get(TxConnCapture);
+                    const real = tx.get(SqliteWorkplaceRepository);
+                    return {
+                        listDirRulesUnderPrefix: (rootPath: string) => real.listDirRulesUnderPrefix(rootPath),
+                        // 形态：仅第二条抛（targetDir 真写、sub 抛、sub2 真写）——
+                        // 「一调就抛」造不出 spec 要验的东西，那样「无脏行」是 mock 自己
+                        // 什么都没写的保证，不是被测代码「失败不留半截行」的性质。
+                        upsertDirRule: async (rule: WorkplaceDirRule) => {
+                            upsertCalls += 1;
+                            if (upsertCalls !== 2) {
+                                await real.upsertDirRule(rule);
+                                return;
+                            }
+                            await txConn!.execute("INSERT INTO no_such_table_boom (id) VALUES (1)");
+                        },
+                    } as unknown as WorkplaceRepository;
                 },
             });
+            const zipSvc = new VfsZipIoManager();
 
             await assert.doesNotReject(() =>
                 zipSvc.import(VfsZipBuild.build(expected), { confirmed: true, directoryPath: seeded.workplaceRoot })

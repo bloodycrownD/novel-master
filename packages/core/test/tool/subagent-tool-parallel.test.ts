@@ -115,9 +115,9 @@ describe("task 工具并行派生与 abort 级联", () => {
         const { ctx } = setupParallel();
         const registry = new ToolRegistry<BuiltinToolContext>();
         registry.register(subagentTool);
-        const runner = new ToolRunner(registry);
+        const runner = new ToolRunner();
 
-        const outcomes = await runner.runParallel(
+        const outcomes = await runner.runParallel(registry, 
             [
                 {
                     name: "task",
@@ -156,10 +156,10 @@ describe("task 工具并行派生与 abort 级联", () => {
         });
         const registry = new ToolRegistry<BuiltinToolContext>();
         registry.register(subagentTool);
-        const runner = new ToolRunner(registry);
+        const runner = new ToolRunner();
 
         // 启动 task 后立即 abort 父 signal。
-        const promise = runner.runParallel(
+        const promise = runner.runParallel(registry, 
             [
                 {
                     name: "task",

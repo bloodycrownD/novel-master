@@ -179,7 +179,8 @@ function buildHarness(): {
         writeSessionFinalRate: jest.fn(),
     };
     // 对象装配拍板②：manager 七依赖改类内取值属性经登记表现取，harness 逐槽给替身；
-    // 构造 params 只剩 settledGraceMs（宽限销毁时长，本套件钉住 30s）。
+    // 构造函数清空，宽限销毁时长（本套件钉住 30s，与生产缺省同值）与估算器工厂
+    // 一并收进登记槽。
     fakeServices('eventBus', eventBus);
     fakeServices('runRepo', runRepo);
     fakeServices('sessions', {get: async () => ({id: CHILD_SESSION_ID, title: '子会话'})});
@@ -192,7 +193,11 @@ function buildHarness(): {
     // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run 触达，本套件不发起 run。
     fakeServices('agentRunManager', {run: jest.fn()});
     fakeServices('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)});
-    const manager = new SessionStreamUnitManager({settledGraceMs: 30_000});
+    // 构造参数整改：旋钮与估算器工厂收进登记槽（yieldQuantum 同步 mock——fake timers
+    // 下无需真实定时器；宽限期钉住 30s；估算器恒 null 保持启发式口径）。
+    fakeServices('streamUnitTuning', {settledGraceMs: 30_000, yieldQuantum: async () => undefined});
+    fakeServices('tokenEstimatorFactory', {createForSession: () => null});
+    const manager = new SessionStreamUnitManager();
     manager.markHydrated();
     return {manager, eventBus};
 }

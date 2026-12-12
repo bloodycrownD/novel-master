@@ -7,7 +7,6 @@
 import {SimpleEventBus, Result, AppError} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
 import {SkspRegistry} from '@novel-master/core/driver/sksp';
-import {VfsRoots} from '@novel-master/core/model/vfs';
 import {TokenizerRnRegister} from '@novel-master/tokenizer-driver-rn/native';
 import {CloudSyncPlatformIo} from '@/lib/service/cloud-sync/impl/cloud-sync-platform-io';
 import {NativeModules} from 'react-native';
@@ -121,15 +120,10 @@ export const MobileRuntimeFactory = {
             LlmFetchSetup.ensureConfigured();
         }, 0);
 
-        // 工作区服务绑定：核心 workplaceAt 行缓存的是「按根现造」的函数（行体来自
-        // WorkplaceServiceFactory.create，每次调用现造服务）；forProject / forSession
-        // 按业务编号经核心层 VfsRoots 取根（「编号 ↔ 路径」单源，rootPath 合法来源
-        // 见 runtime.port 纪律注释）。
-        const workplace = Object.assign(CoreServices.get('workplaceAt'), {
-            /** nm-style: keep-public — 与 forSession 成对的端口契约（项目级调用方接入 own use 时即消费）。 */
-            forProject: (projectId: string) => CoreServices.get('workplaceAt')(VfsRoots.projectWorkplace(projectId)),
-            forSession: (projectId: string, sessionId: string) => CoreServices.get('workplaceAt')(VfsRoots.sessionWorkplace(projectId, sessionId)),
-        });
+        // 工作区服务（核心行 workplace，无参真行）：rootPath 是每个用到它的方法的
+        // 首个参数，由调用方逐方法上传（rootPath 合法来源见 runtime.port 纪律注释；
+        // 「编号 ↔ 路径」单源仍是核心层 VfsRoots）。
+        const workplace = CoreServices.get('workplace');
 
         return Result.ok({
             conn,
@@ -150,7 +144,8 @@ export const MobileRuntimeFactory = {
             // 发墓碑），与 desktop runtime 同款装配。vfs 是登记函数行，取到的是「造的
             // 函数」本体，每次调用现造（原箭头函数每次现造的语义不变）。
             vfs: CoreServices.get('vfs'),
-            vfsIo: CoreServices.get('vfsIo'),
+            // vfsIo 行随构造参数整改拍平成缓存实例：这里包一层薄取件，runtime.vfsIo() 调用面不变（服务无内存状态，与原每次现造同语义）。
+            vfsIo: () => CoreServices.get('vfsIo'),
             workplace,
             skills: () => CoreServices.get('skills'),
             providers: CoreServices.get('providers'),

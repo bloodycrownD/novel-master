@@ -18,6 +18,8 @@ import {ProjectComposerStatusManager} from '@/lib/manager/project-composer-statu
 import {ProjectLifecycleManager} from '@/lib/manager/project-lifecycle.manager';
 import {StartupCleanupManager} from '@/lib/manager/startup-cleanup.manager';
 import {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
+import {makeTokenEstimatorFactory, SESSION_STREAM_MAX_SETTLED_UNITS} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
+import {YieldQuantum} from '@/lib/utils/yield-quantum';
 import type {MobileRuntimeCore} from '@/lib/manager/runtime.port';
 import {AgentActivityRepository} from '@/lib/repository/agents/impl/agent-activity.repository';
 import {AgentsRepository} from '@/lib/repository/agents/impl/agents.repository';
@@ -210,6 +212,15 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     agentTurn: get => CoreServices.get('agentTurn'),
     // 智能体 run 管理器（同层依赖整改②）：run 本体与 onRunFailed 日志增强逻辑（sessionStreamUnitManager 行消费，agentRun 服务行改薄壳转调）
     agentRunManager: () => new AgentRunManager(),
+    // —— 构造参数整改线新增（SessionStreamUnitManager 构造清空后的两个装配行，负责人
+    // 2026-12-13 口径；原拟的 runStateService 行随「纯内存模式」死分支删除退役）——
+    // 实时 token 估算器工厂（原组装根 app-entry 注入的 tokenEstimatorFactory 收进本行；
+    // 估算器本体在单元 begin() 时按会话模型解析，未就绪按 cl100k 兜底）。行体经工厂函数
+    // 造出「造实例函数收进对象命名空间」的行对象——行工厂硬规则 (a) 档要求行值为对象。
+    tokenEstimatorFactory: () => makeTokenEstimatorFactory(),
+    // 流式单元编排器的调优旋钮（原构造旋钮参数收进本配置行；行体给生产缺省值，
+    // 测试经 Services.register('streamUnitTuning', …) 换数据，不往构造函数里塞）。
+    streamUnitTuning: () => ({settledGraceMs: undefined, maxSettledUnits: SESSION_STREAM_MAX_SETTLED_UNITS, yieldQuantum: YieldQuantum.create()}),
     // agentRun 行：逻辑住 agentRunManager（同层依赖整改②），本行改薄壳转调
     // 类内取值属性自取全部依赖（服务三片改造），行体只剩 new
     agentRun: () => new AgentRunService(),
@@ -235,7 +246,7 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     // projects / sessions 改类内取值属性现取（核心行），行体只剩 new（原 ◆ 构造期绑定与 W5 pick 懒载体随 deps 退役）
     projectRepo: () => new ProjectRepository(),
     sessionRepo: () => new SessionRepository(),
-    // vfs / conn / workplace 改 VfsRepository 类内取值属性现取（核心行 vfs / 条目 conn / 核心行 workplaceAt），行体只剩 new（原工厂行随 deps 退役；sessionKkv 随 R4 删）
+    // vfs / conn / workplace 改 VfsRepository 类内取值属性现取（核心行 vfs / 条目 conn / 核心行 workplace），行体只剩 new（原工厂行随 deps 退役；sessionKkv 随 R4 删）
     vfsRepo: () => new VfsRepository(),
     vfsIoRepo: () => new VfsIoRepository(),
     documentIoRepo: () => new DocumentIo(),

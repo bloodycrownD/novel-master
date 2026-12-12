@@ -19,6 +19,7 @@ import type {SessionRunState, SessionRunStatus, StreamTokenSource} from '@novel-
 import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
 import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
 import type {StreamWireChunk} from '@/lib/logic/chat/stream-wire-queue';
+import type {SessionStreamRunSettledStatus} from '@/lib/model/chat/stream-run-settled-status';
 
 // ─────────────────────────── 单元投影契约（随迁自 session-stream-unit.ts） ───────────────────────────
 
@@ -39,8 +40,8 @@ export type SessionStreamUnitStatus =
     | SessionStreamUnitActiveStatus
     | SessionStreamUnitSettledStatus;
 
-/** 事件收尾驱动的 run 终态（interrupted 不经事件路径，故不在其列）。 */
-export type SessionStreamRunSettledStatus = 'finished' | 'failed';
+// SessionStreamRunSettledStatus 改住 lib/model/chat/stream-run-settled-status（纯数据
+// 联合归 model 层；单元构造 options 引它、构造参数守卫按目录判 lib/service 即红）。
 
 /** 流式工具卡投影（与桥层 `TranscriptToolView` 结构同形、分属两层：
  * service 不 import component，宿主侧 buildStreamingRows 做结构化映射）。 */
@@ -313,37 +314,23 @@ export interface IdleMessageView extends IdleMessageViewEntry {
 }
 
 /**
- * manager 构造参数（对象装配拍板②）：七个服务依赖（eventBus / runRepo / sessions /
- * projects / messages / runAgentTurn / notifications）改类内取值属性（Services.get
- * 行名或条目名；agentActivity 与 run 状态持久层经 CoreServices.get 核心行），构造参数
- * 只留装配与测试注入的五个可选旋钮——真正的数据参数留着（拍板②），注入即启用对应
- * 能力、缺省走类内缺省值（纯内存 / 启发式估算 / 16ms 量子 / 模块默认宽限与上限）。
+ * 流式单元编排器的调优旋钮（构造参数整改：原 manager 构造 params 的三个旋钮
+ * 收进登记行 streamUnitTuning——行体给生产缺省值，装配根/测试经 register 换
+ * 数据，不往构造函数里塞）。run 状态持久层与 token 估算器工厂另走登记行
+ * runStateService / tokenEstimatorFactory。
  */
-export interface SessionStreamUnitManagerParams {
-    /**
-     * run 状态持久层服务（可注入；真装配由组装根传核心行 sessionRunState 的实例）。
-     * 注入后 manager 构造即异步 kick 水合（starting/running 行 → interrupted 单元、
-     * settled 行 → settled 投影回填，完成后 markHydrated）；不注入时 manager 无持久化
-     * 行为（纯内存，Step 2-4 的既有语义）。
-     */
-    readonly runStateService?: SessionStreamRunStateStore;
-    /**
-     * 实时 token 估算器工厂（stream-metrics-native ②）：透传给每个单元的
-     * `tokenEstimatorFactory`（正文/思考各建一条）。不注入 = 旧启发式行为
-     * （`ceil(chars/3.35)`），**未收到 usage 前**与旧口径严格一致；usage 到达后
-     * 按 ①「基线 + 增量」口径。
-     */
-    readonly tokenEstimatorFactory?: (sessionId: string) => IncrementalTokenCounter | null;
-    /**
-     * 量子化让步函数（init-busy-yield Step 2）：水合逐行循环的让步点用。
-     * 缺省 YieldQuantum.create()（16ms 时间量子 + setTimeout(0)）；测试经此
-     * 注入同步 resolve 的 mock（fake timers 下无需真实定时器）。
-     */
-    readonly yieldQuantum?: () => Promise<void>;
-    /** settled(finished/failed) 的宽限销毁时长；缺省用单元模块默认值（测试可覆盖）。 */
+export interface SessionStreamUnitTuning {
+    /** settled(finished/failed) 的宽限销毁时长（毫秒）；缺省（未装配）用单元模块默认值。 */
     readonly settledGraceMs?: number;
-    /** settled 单元 LRU 上限；缺省用单元模块常量（测试可覆盖）。 */
-    readonly maxSettledUnits?: number;
+    /** settled 单元 LRU 上限；缺省 8（单元模块常量，登记行行体给缺省）。 */
+    readonly maxSettledUnits: number;
+    /** 量子化让步函数（init-busy-yield Step 2）：水合逐行循环的让步点用；缺省 YieldQuantum.create()（16ms 量子 + setTimeout(0)）。 */
+    readonly yieldQuantum: () => Promise<void>;
+}
+
+/** 实时 token 估算器工厂的行对象形态（登记行 tokenEstimatorFactory；估算器本体按会话模型解析，未就绪返回 null 走单元启发式兜底）。 */
+export interface SessionStreamTokenEstimatorFactory {
+    createForSession(sessionId: string): IncrementalTokenCounter | null;
 }
 
 /**

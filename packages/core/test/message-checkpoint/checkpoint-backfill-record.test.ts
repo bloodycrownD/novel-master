@@ -26,14 +26,22 @@ after(async () => {
 });
 
 function backfillOps(pid: string, sid: string) {
-    return new BackfillBaselineOps({
+    // 构造参数整改：ops 直构零参（生产经内部行 backfillBaselineOps 取件），deps 逐方法上传——
+    // 本工厂返回绑定 deps 的转接面，调用点 backfillOps(pid, sid).method() 形态不变。
+    const ops = new BackfillBaselineOps();
+    const deps = {
         entryRepo: db.entryRepo,
         messageRepo: new SqliteMessageRepository(db.conn),
         checkpointRepo: db.checkpointRepo,
         sessionKkv: new SqliteSessionKkvRepository(db.conn),
         projectId: pid,
         sessionId: sid,
-    });
+    };
+    return {
+        backfill: (args?: { readonly signal?: AbortSignal }) => ops.backfill(deps, args),
+        decideShortCircuit: () => ops.decideShortCircuit(deps),
+        scanGap: (args?: { readonly signal?: AbortSignal }) => ops.scanGap(deps, args),
+    };
 }
 
 describe("backfill 紧凑记录形态（T-MT4 Step 5）", () => {

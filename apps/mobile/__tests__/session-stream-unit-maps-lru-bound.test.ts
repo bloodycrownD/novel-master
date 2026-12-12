@@ -73,10 +73,11 @@ function createManager(opts: {
     Services.register('messages', {} as never);
     Services.register('agentRunManager', {run: jest.fn(async () => undefined)} as never);
     Services.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
-    const manager = new SessionStreamUnitManager({
-        runStateService: {} as never, // 持久层开关哨兵（注入后 manager 才走水合；触达一律经 runRepo）
-        yieldQuantum: async () => undefined,
-    });
+    // 持久化段生产恒启用（构造参数整改：原 runStateService 开关哨兵随纯内存死分支删除，
+    // 触达一律经 runRepo 假件）。
+    Services.register('streamUnitTuning', {yieldQuantum: async () => undefined} as never);
+    Services.register('tokenEstimatorFactory', {createForSession: () => null});
+    const manager = new SessionStreamUnitManager();
     liveManagers.push(manager);
     if (opts.skipHydrate !== true) {
         manager.markHydrated();

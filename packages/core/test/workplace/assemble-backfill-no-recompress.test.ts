@@ -16,6 +16,7 @@
  */
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {  outcomeValue  } from "../helpers/outcome-value.js";
+import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
@@ -115,10 +116,10 @@ describe("file_cache 免重压缩（后台化后仍生效）", () => {
             const body = `bf3c-unique-${Math.random().toString(36).slice(2, 10)}`;
             const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
             await vfs.write(`${root}/bf3c.md`, body);
-            const wt = freshCore(ctx.conn).get("workplaceAt")(root);
+            const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
             await wt.setFileRule({ path: `${root}/bf3c.md`, inclusionMode: "show" });
             const scope = session.id;
-            const deps = { sessionKkv: sk, workplace: wt, vfs, layout: { workplace: "【done】" } };
+            const deps = { sessionKkv: sk, workplace: wt, workplaceRootPath: root, vfs, layout: { workplace: "【done】" } };
 
             // 第一次：blob 不存在 → 真压缩
             const out1 = await assembleDisplay(scope, deps);

@@ -112,7 +112,7 @@ function makeRunner(): {
 } {
     const registry = new ToolRegistry<BuiltinToolContext>();
     BuiltinTools.register(registry);
-    return { runner: new ToolRunner(registry), registry };
+    return { runner: new ToolRunner(), registry };
 }
 
 describe("skill 工具（只剩 load）", () => {
@@ -136,7 +136,7 @@ describe("skill 工具（只剩 load）", () => {
     });
 
     it("load：读生效副本 SKILL.md 全文并附附属文件清单（过滤 SKILL.md）", async () => {
-        const { runner } = makeRunner();
+        const { runner, registry } = makeRunner();
         const svc = fakeSkillService({
             read: async () => ({
                 domain: "project",
@@ -155,7 +155,7 @@ describe("skill 工具（只剩 load）", () => {
                 },
             ],
         });
-        const out = unwrap(await runner.call(
+        const out = unwrap(await runner.call(registry, 
             SKILL_TOOL_NAME,
             { name: "demo" },
             skillToolCtx(svc, [effectiveOf({ name: "demo" })]),
@@ -180,7 +180,7 @@ describe("skill 工具（只剩 load）", () => {
     });
 
     it("load 双名：展示名命中先归一到身份 name 再读取（变更点 30）", async () => {
-        const { runner } = makeRunner();
+        const { runner, registry } = makeRunner();
         const svc = fakeSkillService({
             read: async (_domain, name) => ({
                 domain: "project",
@@ -190,7 +190,7 @@ describe("skill 工具（只剩 load）", () => {
                 version: 1,
             }),
         });
-        const out = unwrap(await runner.call(
+        const out = unwrap(await runner.call(registry, 
             SKILL_TOOL_NAME,
             { name: "写作助手" },
             skillToolCtx(svc, [effectiveOf({ name: "skill-8f3a2c", displayName: "写作助手" })]),
@@ -201,7 +201,7 @@ describe("skill 工具（只剩 load）", () => {
     });
 
     it("load 双名：seen（referencedNames）存归一后的 name——展示名引用同样命中短提示", async () => {
-        const { runner } = makeRunner();
+        const { runner, registry } = makeRunner();
         const svc = fakeSkillService({
             read: async (_domain, name) => ({
                 domain: "global",
@@ -212,7 +212,7 @@ describe("skill 工具（只剩 load）", () => {
             }),
         });
         const referenced = new Set(["demo"]);
-        const out = unwrap(await runner.call(
+        const out = unwrap(await runner.call(registry, 
             SKILL_TOOL_NAME,
             { name: "演示技能" },
             skillToolCtx(svc, [effectiveOf({ name: "demo", displayName: "演示技能" })], referenced),
@@ -230,18 +230,18 @@ describe("skill 工具（只剩 load）", () => {
     });
 
     it("load：未命中统一报「技能不存在」（不区分名字非法与不存在）", async () => {
-        const { runner } = makeRunner();
+        const { runner, registry } = makeRunner();
         await rejectsErr(
-            () => runner.call(SKILL_TOOL_NAME, { name: "no-such" }, skillToolCtx(fakeSkillService())),
+            () => runner.call(registry, SKILL_TOOL_NAME, { name: "no-such" }, skillToolCtx(fakeSkillService())),
             (e: unknown) => AppErrorOps.is(e, "SKILL_NOT_FOUND"),
         );
     });
 
     it("load：name 缺失报 INVALID_ARGUMENT", async () => {
-        const { runner } = makeRunner();
+        const { runner, registry } = makeRunner();
         await rejectsErr(
             () =>
-                runner.call(
+                runner.call(registry, 
                     SKILL_TOOL_NAME,
                     { name: "" },
                     skillToolCtx(fakeSkillService()),
@@ -251,10 +251,10 @@ describe("skill 工具（只剩 load）", () => {
     });
 
     it("ctx.skills 缺失时 run 报 FAILED（照 task 未装配先例）", async () => {
-        const { runner } = makeRunner();
+        const { runner, registry } = makeRunner();
         await rejectsErr(
             () =>
-                runner.call(
+                runner.call(registry, 
                     SKILL_TOOL_NAME,
                     { name: "demo" },
                     {

@@ -43,17 +43,30 @@ function createHarness(tailImpl: (sid: string) => Promise<ChatMessageData[]>) {
         },
     };
     Services.register('eventBus', eventBus as never);
-    // runRepo 假件：hydrateRunStates 空灌（本套件不驱水合）、isRunActive 供收尾校准探针轮询。
+    // runRepo 假件：hydrateRunStates 空灌（本套件不驱水合）、isRunActive 供收尾校准探针轮询；
+    // 构造参数整改后持久化段恒触达，补齐全套桩成员（桩而已，断言面不变）。
     Services.register('runRepo', {
         hydrateRunStates: jest.fn(async () => ({interruptedRows: [], settledRows: []})),
         isRunActive: jest.fn(() => false),
+        canAcceptRun: jest.fn(() => true),
+        acceptRun: jest.fn(),
+        markRunStarted: jest.fn(),
+        recordRunState: jest.fn(),
+        writeThroughRunState: jest.fn(),
+        flushRunState: jest.fn(),
+        settleRunState: jest.fn(),
+        writeSessionFinalRate: jest.fn(),
+        forgetRunState: jest.fn(),
+        abortRun: jest.fn(async () => undefined),
     } as never);
     Services.register('sessions', runtime.sessions as never);
     Services.register('projects', runtime.projects as never);
     Services.register('messages', runtime.messages as never);
     Services.register('agentRunManager', {run: jest.fn(async () => undefined)} as never);
     Services.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
-    const manager = new SessionStreamUnitManager({});
+    Services.register('streamUnitTuning', {yieldQuantum: async () => undefined} as never);
+    Services.register('tokenEstimatorFactory', {createForSession: () => null});
+    const manager = new SessionStreamUnitManager();
     manager.markHydrated();
     return {manager, runtime};
 }

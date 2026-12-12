@@ -223,9 +223,9 @@ describe("ToolRunner path policy (T-SC9)", () => {
         const ran = { ok: false };
         const registry = new ToolRegistry();
         registry.register(makeWriteTool(ran));
-        const runner = new ToolRunner(registry);
+        const runner = new ToolRunner();
 
-        const out = unwrap(await runner.call(
+        const out = unwrap(await runner.call(registry, 
             "write",
             { path: "anywhere/secret.txt", content: "x" },
             {}, // 没有 allowedPaths
@@ -238,9 +238,9 @@ describe("ToolRunner path policy (T-SC9)", () => {
         const ran = { ok: false };
         const registry = new ToolRegistry();
         registry.register(makeWriteTool(ran));
-        const runner = new ToolRunner(registry);
+        const runner = new ToolRunner();
 
-        const out = unwrap(await runner.call(
+        const out = unwrap(await runner.call(registry, 
             "write",
             { path: "/src/a.ts", content: "x" },
             { allowedPaths: ["/src", "/docs"] },
@@ -253,11 +253,11 @@ describe("ToolRunner path policy (T-SC9)", () => {
         const ran = { ok: false };
         const registry = new ToolRegistry();
         registry.register(makeWriteTool(ran));
-        const runner = new ToolRunner(registry);
+        const runner = new ToolRunner();
 
         await rejectsErr(
             () =>
-                runner.call(
+                runner.call(registry, 
                     "write",
                     { path: "/secrets/key.txt", content: "x" },
                     { allowedPaths: ["/src", "/docs"] },
@@ -279,11 +279,11 @@ describe("ToolRunner path policy (T-SC9)", () => {
         const ran = { ok: false };
         const registry = new ToolRegistry();
         registry.register(makeWriteTool(ran));
-        const runner = new ToolRunner(registry);
+        const runner = new ToolRunner();
 
         await rejectsErr(
             () =>
-                runner.call(
+                runner.call(registry, 
                     "write",
                     { path: "/src-evil/x.ts", content: "x" },
                     { allowedPaths: ["/src"] },
@@ -297,12 +297,12 @@ describe("ToolRunner path policy (T-SC9)", () => {
         const ran = { ok: false };
         const registry = new ToolRegistry();
         registry.register(makeFsMvTool(ran));
-        const runner = new ToolRunner(registry);
+        const runner = new ToolRunner();
 
         // from 在 /src 下，to 跑到 /secrets 下——必须被拒
         await rejectsErr(
             () =>
-                runner.call(
+                runner.call(registry, 
                     "fs",
                     { action: "mv", from: "/src/a.ts", to: "/secrets/a.ts" },
                     { allowedPaths: ["/src"] },
@@ -337,11 +337,11 @@ describe("ToolRunner path policy (T-SC9)", () => {
                 return Result.ok({ ok: true as const });
             },
         } as never);
-        const runner = new ToolRunner(registry);
+        const runner = new ToolRunner();
 
         await rejectsErr(
             () =>
-                runner.call(
+                runner.call(registry, 
                     "task",
                     {
                         description: "d",
@@ -365,11 +365,11 @@ describe("ToolRunner path policy (T-SC9)", () => {
         const ran = { ok: false };
         const registry = new ToolRegistry();
         registry.register(makeWriteTool(ran));
-        const runner = new ToolRunner(registry);
+        const runner = new ToolRunner();
 
         await rejectsErr(
             () =>
-                runner.call(
+                runner.call(registry, 
                     "write",
                     // @ts-expect-error 故意少字段
                     { path: "/src/a.ts" },
@@ -392,10 +392,10 @@ describe("ToolRunner path policy (T-SC9)", () => {
                 return Result.ok("done");
             },
         });
-        const runner = new ToolRunner(registry);
+        const runner = new ToolRunner();
 
         await rejectsErr(
-            () => runner.call("ext.write", { path: "/secrets/key.txt" }, { allowedPaths: ["/src"] }),
+            () => runner.call(registry, "ext.write", { path: "/secrets/key.txt" }, { allowedPaths: ["/src"] }),
             (e) => AppErrorOps.is(e, "TOOL_FORBIDDEN"),
         );
         assert.equal(ran.ok, false, "被拒时 run() 绝不执行");

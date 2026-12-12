@@ -243,11 +243,9 @@ function createHarness(options?: {
     fakeServices('messages', {listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})), listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []}))});
     fakeServices('agentRunManager', {run: runAgentTurn});
     fakeServices('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
-    const manager = new SessionStreamUnitManager({
-        settledGraceMs: TEST_SETTLED_GRACE_MS,
-        runStateService: options?.runStateStore,
-        yieldQuantum: options?.yieldQuantum ?? (async () => undefined),
-    });
+    fakeServices('streamUnitTuning', {settledGraceMs: TEST_SETTLED_GRACE_MS, yieldQuantum: options?.yieldQuantum ?? (async () => undefined)} as never);
+    fakeServices('tokenEstimatorFactory', {createForSession: () => null});
+    const manager = new SessionStreamUnitManager();
     return {eventBus, runRepo, sessions, projects, runAgentTurn, manager};
 }
 

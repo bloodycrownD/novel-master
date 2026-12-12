@@ -14,6 +14,9 @@ import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
 import {  DefaultAgentRunner  } from "@/internal/domain/manager/agent/agent-runner.manager.js";
+import type { AgentRunOptions } from "@/internal/domain/manager/agent/agent-runner.manager.js";
+import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
 import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
@@ -58,7 +61,7 @@ function runnerDeps(
         readonly messageCheckpoint?: Pick<DefaultMessageCheckpointService, "capture" | "backfillMissingBaselines" | "release">;
         readonly compactionConditions?: CompactionConditionEvaluator;
     },
-): DefaultAgentRunner {
+): { run: (args: Omit<AgentRunOptions, "session" | "registry" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
     core.register("modelRequests", deps.modelRequests as unknown as CoreSet["modelRequests"]);
     if (deps.messageCheckpoint != null) core.register("messageCheckpoint", deps.messageCheckpoint as unknown as CoreSet["messageCheckpoint"]);
@@ -72,7 +75,12 @@ function runnerDeps(
                 : realRepos.get(ctor, ...rest),
         execute: (fn) => realRepos.execute(fn),
     } as typeof realRepos);
-    return new DefaultAgentRunner(deps.session, deps.registry, deps.toolCtx, true);
+    // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
+    //（session / registry / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
+    // runner.run({...}) 形态不变。
+    const runner = new DefaultAgentRunner();
+    const runContext = { session: deps.session, registry: deps.registry, toolCtx: deps.toolCtx, includeCompactionOrchestrator: true };
+    return { run: (args) => runner.run({ ...runContext, ...args }) };
 }
 
 const defaultRunScope = {
@@ -380,21 +388,22 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         const model = singleToolUseModel();
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const innerRunner = new ToolRunner(registry);
+        const innerRunner = new ToolRunner<BuiltinToolContext>();
         const abortBeforeToolRunner = {
             runParallel: async (..._args: Parameters<ToolRunner<BuiltinToolContext>["runParallel"]>) => {
                 controller.abort();
                 return innerRunner.runParallel(..._args);
             },
-            call: innerRunner.call.bind(innerRunner),
-        } as ToolRunner<BuiltinToolContext>;
+            call: innerRunner.call.bind(innerRunner, registry),
+        } as unknown as ToolRunner<BuiltinToolContext>;
         const runner = runnerDeps({
             session,
             modelRequests: model,
             registry,
             toolCtx: mockToolCtx(),
             });
-        (runner as { toolRunner: ToolRunner<BuiltinToolContext> }).toolRunner = abortBeforeToolRunner;
+        // 构造参数整改：toolRunner 改经内部行取——桩改登记 toolRunner 行（runner 的取值属性调用时取当代登记）。
+        registerInternalRow("toolRunner", abortBeforeToolRunner as never);
 
         const result = unwrap(await runner.run({
             maxSteps: 3,
@@ -432,15 +441,15 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         };
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const innerRunner = new ToolRunner(registry);
+        const innerRunner = new ToolRunner<BuiltinToolContext>();
         const trackingRunner = {
             runParallel: async (...args: Parameters<ToolRunner<BuiltinToolContext>["runParallel"]>) => {
                 const results = await innerRunner.runParallel(...args);
                 controller.abort();
                 return results;
             },
-            call: innerRunner.call.bind(innerRunner),
-        } as ToolRunner<BuiltinToolContext>;
+            call: innerRunner.call.bind(innerRunner, registry),
+        } as unknown as ToolRunner<BuiltinToolContext>;
         const runner = runnerDeps({
             session,
             modelRequests: model,
@@ -452,7 +461,8 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
                 backfillMissingBaselines: async () => undefined,
             },
             });
-        (runner as { toolRunner: ToolRunner<BuiltinToolContext> }).toolRunner = trackingRunner;
+        // 构造参数整改：toolRunner 改经内部行取——桩改登记 toolRunner 行（runner 的取值属性调用时取当代登记）。
+        registerInternalRow("toolRunner", trackingRunner as never);
 
         const result = unwrap(await runner.run({
             maxSteps: 3,
@@ -492,15 +502,15 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
         };
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const innerRunner = new ToolRunner(registry);
+        const innerRunner = new ToolRunner<BuiltinToolContext>();
         const trackingRunner = {
             runParallel: async (...args: Parameters<ToolRunner<BuiltinToolContext>["runParallel"]>) => {
                 const results = await innerRunner.runParallel(...args);
                 controller.abort();
                 return results;
             },
-            call: innerRunner.call.bind(innerRunner),
-        } as ToolRunner<BuiltinToolContext>;
+            call: innerRunner.call.bind(innerRunner, registry),
+        } as unknown as ToolRunner<BuiltinToolContext>;
 
         // capture 在 abort 后抛 AbortError → 命中 outer catch
         const err = new Error("aborted");
@@ -518,7 +528,8 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
                 backfillMissingBaselines: async () => undefined,
             },
             });
-        (runner as { toolRunner: ToolRunner<BuiltinToolContext> }).toolRunner = trackingRunner;
+        // 构造参数整改：toolRunner 改经内部行取——桩改登记 toolRunner 行（runner 的取值属性调用时取当代登记）。
+        registerInternalRow("toolRunner", trackingRunner as never);
 
         const result = unwrap(await runner.run({
             maxSteps: 3,

@@ -1,11 +1,9 @@
-import { VfsManager } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import {  freshCore  } from "../helpers/fresh-core.js";
 import { AppErrorOps } from "@novel-master/core/common";
 import { RevisionAwareVfsService } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
-import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  BuiltinGeneralAgent, GENERAL_AGENT_FILE_PATH  } from "../../src/internal/bootstrap/agent/seed-general-agent.js";
 import {  GENERAL_AGENT_ID } from "../../src/api/model/agent/general-agent.js";
@@ -15,7 +13,7 @@ import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 novelMasterTestFixture();
 
 function brokenVfs(ctx: ReturnType<typeof getNovelMasterTestContext>): RevisionAwareVfsService {
-    return new RevisionAwareVfsService(new DefaultVfsService(new VfsManager(new SqliteVfsEntryRepository(ctx.conn))));
+    return new RevisionAwareVfsService();
 }
 
 /** 不可删门精确口径（T-AG2）：valid general 拒删、invalid general 可删、缺失重种兜回。 */

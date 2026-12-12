@@ -1,11 +1,8 @@
 import {  AppErrorOps, type AppError  } from "../../src/api/common/errors/app-error.js";
-import {  AppError  } from "../../src/api/common/errors/app-error.js";
-import {  Result  } from "../../src/api/common/errors/either.js";
+import {  freshCore  } from "../helpers/fresh-core.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
-import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import type { VfsContentStore } from "../../src/internal/domain/repo/vfs/port/vfs-content-store.port.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import { TdbcOpen } from "@novel-master/core/driver/tdbc";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
@@ -32,47 +29,15 @@ function vfsAppError(e: unknown): AppError {
     return cause;
 }
 
-/** 内存版 VfsContentStore（hash 为递增确定性串）。 */
-function memoryContentStore(): VfsContentStore {
-    const blobs = new Map<string, string>();
-    let seq = 0;
-    return {
-        put: async (plain) => {
-            const hash = `hash-${seq += 1}`;
-            blobs.set(hash, plain);
-            return hash;
-        },
-        get: async (hash) => {
-            const plain = blobs.get(hash);
-            return plain != null ? Result.ok(plain) : Result.err(new AppError("VFS_CONTENT_BLOB_MISSING", { detail: `blob 缺失: ${hash}`, contentHash: hash }));
-        },
-        getMany: async (hashes) => {
-            const map = new Map<string, string>();
-            for (const hash of hashes) {
-                const plain = blobs.get(hash);
-                if (plain != null) map.set(hash, plain);
-            }
-            return Result.ok(map);
-        },
-        gc: async () => 0,
-        ensureBlob: async (hash, fallbackPlain) => {
-            if (!blobs.has(hash)) {
-                if (fallbackPlain == null) throw new AppError("VFS_NOT_FOUND", { detail: `blob 缺失: ${hash}` });
-                blobs.set(hash, fallbackPlain);
-            }
-            return hash;
-        },
-        findExistingBlobHashes: async (hashes) => new Set([...hashes].filter((hash) => blobs.has(hash))),
-    };
-}
-
 async function openVfs(): Promise<{ conn: TdbcConnection; vfs: VfsManager }> {
     BetterSqlite3Register.register();
     const conn = await TdbcOpen.open("tdbc:sqlite:file::memory:", { driver: BETTER_SQLITE3_DRIVER_NAME, filename: ":memory:" });
     for (const sql of [...VFS_SCHEMA_STATEMENTS, ...VFS_REVISION_SCHEMA_STATEMENTS, ...VFS_CONTENT_BLOB_SCHEMA_STATEMENTS]) {
         await conn.execute(sql);
     }
-    return { conn, vfs: new VfsManager(new SqliteVfsEntryRepository(conn, memoryContentStore())) };
+    // 默认装配与生产同构（freshCore 装代绑 conn）。
+    freshCore(conn);
+    return { conn, vfs: new VfsManager() };
 }
 
 describe("VFS directory nodes", () => {

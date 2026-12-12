@@ -81,6 +81,11 @@ function createHarness(options?: {
         acceptRun: jest.fn(),
         markRunStarted: jest.fn(),
         recordRunState: jest.fn(),
+        // 构造参数整改：持久化段原由 runStateService 开关门禁，现恒触达——
+        // 补齐三个此前被门挡住的桩成员（断言面不变，桩而已）。
+        writeThroughRunState: jest.fn(),
+        settleRunState: jest.fn(),
+        writeSessionFinalRate: jest.fn(),
         flushRunState: jest.fn(),
         forgetRunState: jest.fn(),
         hydrateRunStates: jest.fn(async () => []),
@@ -96,12 +101,11 @@ function createHarness(options?: {
     Services.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
     // 消息读口（settle 后 tail 回源）：空尾读口，管线断言不消费消息面。
     Services.register('messages', {listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []}))} as never);
-    const manager = new SessionStreamUnitManager({
-        settledGraceMs: options?.settledGraceMs,
-        tokenEstimatorFactory: options?.tokenEstimatorFactory,
-        // Step 2 水合分片的让步点注入同步 mock（fake timers 下无需真实定时器）
-        yieldQuantum: async () => undefined,
-    });
+    // 构造参数整改：旋钮与估算器工厂收进登记行（原构造参数 tokenEstimatorFactory 仍由
+    // options 供给——本文件专测估算口径，经行数据注入；settledGraceMs 同）。
+    Services.register('streamUnitTuning', {settledGraceMs: options?.settledGraceMs, yieldQuantum: async () => undefined} as never);
+    Services.register('tokenEstimatorFactory', {createForSession: (sessionId: string) => (options?.tokenEstimatorFactory ?? (() => null))(sessionId)});
+    const manager = new SessionStreamUnitManager();
     manager.markHydrated();
     return {eventBus, abortRegistry, sessions, projects, runAgentTurn, manager};
 }

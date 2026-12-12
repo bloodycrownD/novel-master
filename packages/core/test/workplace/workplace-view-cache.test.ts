@@ -11,6 +11,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  freshCore  } from "../helpers/fresh-core.js";
+import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import type { VfsEntryRepository } from "../../src/internal/domain/repo/vfs/port/vfs-entry.port.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
@@ -85,7 +86,7 @@ function createSpyingWorkplaceService(
         computeEntrySignature: (...args) => baseRepo.computeEntrySignature(...args),
     };
 
-    const wt = wireWorkplaceRepos(conn, rootPath, vfs, new SqliteWorkplaceRepository(conn)) && new WorkplaceManager(rootPath);
+    const wt = wireWorkplaceRepos(conn, rootPath, vfs, new SqliteWorkplaceRepository(conn)) && boundWorkplace(new WorkplaceManager(), rootPath);
 
     return { wt, calls, rootPath };
 }
@@ -277,7 +278,7 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
         assert.equal(a.calls.listFileMetaUnderPrefix, 1);
 
         // 实例 B：走生产工厂（runtime.workplace 每次调用 new 新实例的路径）
-        const b = freshCore(ctx.conn).get("workplaceAt")(root);
+        const b = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
         const rowsB = unwrap(await b.buildListRows());
         assert.equal(
             a.calls.listFileMetaUnderPrefix,
@@ -293,7 +294,7 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
         const root = "/workplace";
         await ctx.globalVfs().write(`${root}/shared-marker.md`, "M");
 
-        const a = freshCore(ctx.conn).get("workplaceAt")(root);
+        const a = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
         const rowsA = unwrap(await a.buildListRows());
         assert.ok(
             rowsA.some((r) => r.path === `${root}/shared-marker.md`),
@@ -303,7 +304,7 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
         // conn B：独立内存库（core 测试多库同进程场景）
         const secondCtx = await openNovelMasterTestConnection();
         try {
-            const b = freshCore(secondCtx.conn).get("workplaceAt")(root);
+            const b = boundWorkplace(freshCore(secondCtx.conn).get("workplace"), root);
             const rowsB = unwrap(await b.buildListRows());
             assert.ok(
                 !rowsB.some((r) => r.path === `${root}/shared-marker.md`),

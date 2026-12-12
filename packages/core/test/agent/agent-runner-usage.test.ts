@@ -7,11 +7,14 @@
  */
 
 import assert from "node:assert/strict";
+import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
 import {  describe, it, mock  } from "node:test";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
 import {  DefaultAgentRunner  } from "@/internal/domain/manager/agent/agent-runner.manager.js";
+import type { AgentRunOptions } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import { TextBlocks } from "@novel-master/core/model/chat";
 import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
@@ -66,7 +69,7 @@ async function runnerDeps(
         readonly eventBus?: SimpleEventBus;
         readonly savedModelRow?: SavedModel | null;
     },
-): Promise<DefaultAgentRunner> {
+): Promise<{ run: (args: Omit<AgentRunOptions, "session" | "registry" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> }> {
     const ctx = getNovelMasterTestContext();
     const core = freshCore(ctx.conn);
     const stubRow: SavedModel = {
@@ -86,7 +89,12 @@ async function runnerDeps(
     core.register("modelRequests", deps.modelRequests as unknown as CoreSet["modelRequests"]);
     if (deps.eventBus != null) core.register("eventBus", deps.eventBus as unknown as CoreSet["eventBus"]);
     registerInternalRow("sessionKkv", createMemorySessionKkv());
-    return new DefaultAgentRunner(deps.session, deps.registry, deps.toolCtx, true);
+    // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
+    //（session / registry / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
+    // runner.run({...}) 形态不变。
+    const runner = new DefaultAgentRunner();
+    const runContext = { session: deps.session, registry: deps.registry, toolCtx: deps.toolCtx, includeCompactionOrchestrator: true };
+    return { run: (args) => runner.run({ ...runContext, ...args }) };
 }
 
 function mockVfs(): VfsService {

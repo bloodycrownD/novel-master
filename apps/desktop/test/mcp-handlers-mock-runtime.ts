@@ -199,14 +199,10 @@ export function makeRuntime(options: { readonly secretStore?: MockSecretStore; r
     const configStore = McpConfigStoreFactory.create({ kkv, secretStore });
     const mcpOAuth = options.mcpOAuth ?? makeMcpOAuth({ invalidate: (serverId) => connectionManager.invalidate(serverId) });
     // 核心真服务（R13）：bearer 写入时机、换 ID 回滚、写成功刷镜像在测试里走真实编排。
-    // 连接面五成员已随核心端口落成（逐字转调 deps.connection 惰性通道）——本桥按
-    // 既定约定撤除，连接管理器经 deps 回填内存替身。
-    const mcpConfig = new DefaultMcpConfigService({
-        configStore,
-        secretStore,
-        invalidate: (serverId) => connectionManager.invalidate(serverId),
-        connection: () => connectionManager,
-    });
+    // 构造已清空（方案「测试」节：原来 new X(假件) 的改成登记假件后取 X）——四件
+    // 依赖类内经 CoreInternal 惰性取行，方法调用时取到的就是本夹具 register 进条目的
+    // 三件假件（kkv / secretStore / mcp 行的 connectionManager 即本夹具的内存管理器）。
+    const mcpConfig = new DefaultMcpConfigService();
     // 登记表三件假件（register 进条目，读取时条目优先于行缓存）：编排管理器经 CoreInternal
     // 取 `kkv` / `secretStore` / `mcp`——`mcp` 接缝的 connectionManager 就是内存管理器，
     // 编排里的连接作废（invalidate）可断言（calls.invalidated）。

@@ -106,17 +106,30 @@ import type { PromptOrchestration } from "@/api/service/prompt/impl/prompt-orche
 import type { VfsIoService } from "@/api/service/vfs/port/vfs-io.port.js";
 import type { SessionKkvPort } from "@/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
-import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 import type { AbortRegistryPort } from "@/internal/domain/component/abort/abort-registry.js";
-import type { EnvSecretStoreLike } from "@/internal/domain/manager/sksp/sksp-factory.manager.js";
+import type { EnvSecretStore, EnvSecretStoreLike } from "@/internal/domain/manager/sksp/sksp-factory.manager.js";
 import type { McpRequestFn } from "@/internal/infra/mcp/ports/mcp-transport.port.js";
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
-import type { RepositoryManagerPort, TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
+import type { RepositoryManagerPort } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import type { AgentDefinitionRepository } from "@/internal/domain/repo/agent/port/agent-definition.port.js";
 import type { ModelSuggestionRepository } from "@/internal/domain/repo/provider/port/model-suggestion.port.js";
 import type { PersistentState } from "@/internal/domain/repo/persistent-state/port/persistent-state.port.js";
 import type { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
-import type { DefaultMcpConfigService, DefaultMcpConfigServiceDeps } from "@/internal/domain/manager/mcp/mcp-config.manager.js";
+import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
+import type { DefaultMcpConfigService } from "@/internal/domain/manager/mcp/mcp-config.manager.js";
+import type { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
+import type { ToolRunner } from "@/internal/domain/manager/tool/tool-runner.manager.js";
+import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
+import type { AttachmentHydrator } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
+import type { BackfillBaselineOps } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
+import type { RestorePathOps } from "@/internal/domain/manager/message-checkpoint/restore-path.manager.js";
+import type { ReviveDeletedEntryOps } from "@/internal/domain/manager/message-checkpoint/revive-deleted-entry.manager.js";
+import type { CharacterCardImportManager } from "@/internal/domain/manager/vfs/character-card-import.manager.js";
+import type { VfsBatchIoManager } from "@/internal/domain/manager/vfs/vfs-batch-io.manager.js";
+import type { VfsZipIoManager } from "@/internal/domain/manager/vfs/vfs-zip-io.manager.js";
+import type { CompactionOps } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
+import type { VfsIoTestHook } from "@/internal/domain/manager/vfs/vfs-io-test-hook.manager.js";
+import type { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type { WorkplaceViewCacheSlot } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
 import type { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
 import type { ProviderModelManager } from "@/internal/domain/manager/provider/provider-model.manager.js";
@@ -149,6 +162,10 @@ export interface CoreEntries {
     readonly sessionFsOptions?: SessionFsServiceOptions;
     /** agentTurn 的两个可选依赖（可选）：桌面装 {secretStore, streamRegistry}，手机不装。 */
     readonly agentTurnExtras?: { readonly secretStore: SecretStore; readonly streamRegistry: AgentStreamRegistryImpl };
+    /** VFS 导入链测试缝（可选条目，构造参数整改）：生产不装 = undefined；测试经 register 注入（zip / 批量 / 角色卡三管理器共用一个 VfsIoTestHook，各类按自身 Pick 切片消费）。 */
+    readonly vfsIoTestHook?: VfsIoTestHook;
+    /** VFS 导入完成后的 baseline 回填开关（可选条目，构造参数整改）：生产不装 = 缺省开启。 */
+    readonly vfsIoBackfillBaseline?: boolean;
     /** 云同步的平台存储端口（负责人拍板新增条目；两端装配段装：desktop S3ObjectStorage+aws-sdk / mobile AwsRnS3Client 同款）。 */
     readonly cloudSyncStorage: { readonly createStorage: CloudSyncStorageFactory; readonly probeStorage: CloudSyncStorageProbe };
 }
@@ -186,15 +203,17 @@ export interface CoreRows {
     readonly messageRollback: MessageRollbackService;
     readonly sessionFs: SessionFsService;
     readonly sessionRunState: SessionRunStateService;
-    /** 现状每次现造：行缓存的是「造的函数」，两次调用返回不同实例（同 vfsIo 口径）。 */
-    readonly vfs: () => VfsService;
-    /** 现状每次现造：行缓存的是「造的函数」，两次调用返回不同实例。 */
-    readonly vfsIo: () => VfsIoService;
+    /** 现状每次现造：行缓存的是「造的函数」，两次调用返回不同实例（同 vfsIo 口径）；inner 单树管理器经取值属性取内部行 vfsManager。 */
+    readonly vfs: () => RevisionAwareVfsService;
+    /** 构造参数整改后行体拍平（原「每次现造」函数行随构造 options 退役取消）：服务无内存状态，缓存一代一份行为等价。 */
+    readonly vfsIo: VfsIoService;
     /** 文件历史绑定面：conn 在 FileHistoryView 内经取值属性取当代连接，方法即 FileHistory 同一函数。 */
     readonly fileHistory: FileHistoryView;
     readonly skills: SkillService;
-    /** 按根路径参数化，行缓存的是函数，每次调用现造。类型按产物写门面类：WorkplaceService 接口含 listDirRules / renderFileTree 两个只有管理器才有的成员，门面类有意不实现（与桌面契约字段同款）。 */
-    readonly workplaceAt: (rootPath: string) => DefaultWorkplaceService;
+    /** 无参真行（负责人追加定稿「不做按参数现造的行」）：rootPath 是每个用到它的方法的首个参数，调用方逐方法上传。类型按产物写门面类：WorkplaceService 接口含 listDirRules / renderFileTree 两个只有管理器才有的成员，门面类有意不实现（与桌面契约字段同款）。 */
+    readonly workplace: DefaultWorkplaceService;
+    /** 内部行：WorkplaceManager（核心内部链直用管理器，不走应用侧门面）。非常驻行（一行一代）。 */
+    readonly workplaceManager: WorkplaceManager;
     /** 常驻行（CORE_STICKY_KEYS）：原 workplace-ops / vfs-parts / maintenance 三处模块级单例改行。 */
     readonly vfsParts: VfsPartsService;
     readonly workplaceOps: WorkplaceOpsService;
@@ -322,8 +341,10 @@ export interface CoreInternalRows {
     readonly backfillRunner: BackfillRunner;
     /** 回滚族操作对象（messageRollback 行 rollbackToMessage 的状态机本体；「取值属性只许取件」片新增）。 */
     readonly rollbackFlow: RollbackFlow;
-    /** rollback reconcile 的事务内 VFS 装配工厂（RevisionAwareVfsService，source "rollback"）。行体「返回造实例的函数」（同 vfs 行口径）：事务回调内按回调 tx 现造，版本行 source 随实例装配定——manager/message-checkpoint 不直接 import manager/vfs 类（方向守卫 R3），装配经本行取。 */
-    readonly rollbackVfs: (tx: TxRepositories) => RevisionAwareVfsService;
+    /** rollback reconcile 的事务内 VFS（RevisionAwareVfsService）。行体「返回造实例的函数」（同 vfs 行口径）：构造零参、实例无状态，版本行 source 是写/删方法的方法参数（restore 链的墓碑删除由调用点传 "rollback"）——manager/message-checkpoint 不直接 import manager/vfs 类（方向守卫 R3），实例经本行取。 */
+    readonly rollbackVfs: () => RevisionAwareVfsService;
+    /** 单树 VFS 管理器（manager/vfs 域内部行，vfs / rollbackVfs 行的 inner；「管理器全部托管」——生产代码不 new 管理器类，一律经本行取）。 */
+    readonly vfsManager: VfsManager;
     // —— 以下为 manager/{maintenance,template} 域（运维线）新增（同上先例：原对象字面量 / create(conn) 工厂补成类，行名 = 原对象名小驼峰）——
     /** 数据库维护链：存储统计 + 孤儿行清理 → 缓存 GC → checkpoint → VACUUM（原 DbMaintenance 对象与 create(conn) 工厂补成类；conn 在类内经取值属性取）。 */
     readonly dbMaintenance: DbMaintenance;
@@ -368,8 +389,33 @@ export interface CoreInternalRows {
     readonly templatePullService: DefaultTemplatePullService;
     /** providerModels 服务的取消登记表（在途 fetch 登记 / cancelPull 命中同一份；非常驻行，「取值属性只许取件」核心包服务层片新增）。类型写标注端口 AbortRegistryPort（存储名单守卫），实现恒为 AbortRegistry。 */
     readonly providerModelsAbortRegistry: AbortRegistryPort;
-    /** MCP 配置服务构造工厂（mcp 行类 McpRuntime 构造器装配 configService 用）。DefaultMcpConfigService 已随 mcp 行归位 manager/mcp 树（服务层边界守卫②清偿），构造仍经本行取工厂——行体「返回造实例的函数」（同 vfs 行口径）；晚绑定闭包（invalidate / connection 引 McpRuntime 自己的 connectionManager）由构造器作 deps 传入。 */
-    readonly mcpConfigServiceFactory: (deps: DefaultMcpConfigServiceDeps) => DefaultMcpConfigService;
+    /** MCP 配置服务（mcp 行类 McpRuntime 装配 configService 用；构造参数整改后行体拍平，类型写实现类，同 fileHistory / prompt 行先例）。 */
+    readonly mcpConfigServiceFactory: DefaultMcpConfigService;
+    // —— 以下为「构造参数整改」线新增内部行：manager 树内被别的文件 new 的管理器类逐个托管
+    //（「管理器全部托管」负责人 2026-12-12 定稿），行名 = 类名小驼峰，行体 () => new 类()；
+    // 各类构造函数清空，依赖在类内经取值属性取，调用时数据由调用方逐方法上传 ——
+    /** Agent 运行器（agent-runner.manager 的 DefaultAgentRunner；每 run 数据 session / registry / toolCtx / includeCompactionOrchestrator 收进 run 的参数 AgentRunOptions）。 */
+    readonly agentRunner: DefaultAgentRunner;
+    /** 并行工具执行器（tool-runner.manager 的 ToolRunner；本 run 的工具注册表 registry 是 runParallel / call 的方法参数）。 */
+    readonly toolRunner: ToolRunner<BuiltinToolContext>;
+    /** 用户消息附件 hydrate 管理器（chat/attachment-hydrator.manager；一轮 prepare 独占的 runtime / seen / workplaceSeen / budget / skillSnapshot 收进 hydrateMessage 的 round 参数）。 */
+    readonly attachmentHydrator: AttachmentHydrator;
+    /** 回填族操作对象（message-checkpoint/backfill-baseline-checkpoints.manager；读写通道与会话定位由调用方逐方法上传同一份 BackfillBaselineDeps）。 */
+    readonly backfillBaselineOps: BackfillBaselineOps;
+    /** 回滚单路径恢复操作对象（message-checkpoint/restore-path.manager；事务通道由 rollback-flow 在事务回调内按 tx 取件组装、逐方法上传）。 */
+    readonly restorePathOps: RestorePathOps;
+    /** 已删 entry 复活操作对象（message-checkpoint/revive-deleted-entry.manager；同上逐方法上传）。 */
+    readonly reviveDeletedEntryOps: ReviveDeletedEntryOps;
+    /** 角色卡导入管理器（vfs/character-card-import.manager；测试缝经可选条目 vfsIoTestHook / vfsIoBackfillBaseline 取值属性自取）。 */
+    readonly characterCardImportManager: CharacterCardImportManager;
+    /** 批量导入协议管理器（vfs/vfs-batch-io.manager；测试缝同上）。 */
+    readonly vfsBatchIoManager: VfsBatchIoManager;
+    /** ZIP 导入导出管理器（vfs/vfs-zip-io.manager；测试缝同上）。 */
+    readonly vfsZipIoManager: VfsZipIoManager;
+    /** env 只读密钥库（manager/sksp/sksp-factory.manager 的 EnvSecretStore；「管理器全部托管」——桌面装 skspEnv 条目的实例经 sksp-startup.createEnvSecretStore 从本行取，生产代码不 new 管理器类）。 */
+    readonly envSecretStore: EnvSecretStore;
+    /** 压缩执行器本体（compaction-conditions/run-compaction.manager 的 CompactionOps；无构造函数零参托管——agent-runner / manual-compaction / compactionRunDefault 行经本行取）。 */
+    readonly compactionOps: CompactionOps;
     // —— 以下为「管理器不碰连接守卫」（拍板⑨）清偿线新增：manager 树内现造仓储 / 取连接的依赖收进行，行名 = 类名小驼峰（类型标注端口，同 providerModelsAbortRegistry 口径）——
     /** agent 定义文件仓储链（revision-aware VFS + user source；agentRegistry 行的读写下层）。现状每次现造：行缓存的是「造的函数」（同 vfs 口径）。 */
     readonly fileAgentDefinitionRepository: () => AgentDefinitionRepository;

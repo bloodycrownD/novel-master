@@ -12,7 +12,8 @@ import {AppError, Result} from '@novel-master/core/common';
 import {Encoding, Path} from '@novel-master/core/common';
 import {type VfsImportFormat, type VfsImportOutcome} from '@novel-master/core/service/vfs';
 import {CHARACTER_CARD_MAX_INPUT_BYTES} from '@novel-master/core/model/vfs';
-import {CoreServices, type CoreRows} from '@novel-master/core/registry';
+import {CoreServices} from '@novel-master/core/registry';
+import type {VfsIoService} from '@novel-master/core/service/vfs';
 import {DocumentIo} from '@/lib/repository/document-io/impl/document-io.repository';
 import {Services} from '@/lib/service/registry';
 import type {DocumentIoPort, PickAndReadOptions} from '../../document-io/port/document-io.port';
@@ -97,8 +98,8 @@ export function assertCharacterCardFileName(name: string | null | undefined): Re
 
 /** vfsIoRepo 行的仓储类：依赖经取值属性现取（核心行 vfsIo 与登记行 documentIoRepo / fileIoRepo），仓储不自己取 runtime。 */
 export class VfsIoRepository implements VfsIoPort {
-    /** core VFS IO 造实例函数（核心行 vfsIo，缓存的是「按需现造」函数）：importBytes / exportBytes 每次调用现建实例（镜像 runtime.vfsIo()）。 */
-    private get vfsIo(): CoreRows['vfsIo'] {
+    /** core VFS IO 服务（核心行 vfsIo；构造参数整改后行体拍平成缓存实例，服务无内存状态，与原每次现造同语义）。 */
+    private get vfsIo(): VfsIoService {
         return CoreServices.get('vfsIo');
     }
 
@@ -181,13 +182,13 @@ export class VfsIoRepository implements VfsIoPort {
      */
     // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
     async importBytes(p: ImportBytesParams): Promise<Result<VfsImportOutcome, AppError>> {
-        return this.vfsIo().import({format: p.format, targetDir: p.targetDir, bytes: p.bytes, fileName: p.fileName, overwriteConfirmed: p.confirmed});
+        return this.vfsIo.import({format: p.format, targetDir: p.targetDir, bytes: p.bytes, fileName: p.fileName, overwriteConfirmed: p.confirmed});
     }
 
     /** 统一导出入口：zip 单目录走核心 exportZipArchive 一行转调（R3：归一路径→导出→归档断言→命名链，`assertDepth: 'complete'` 是 mobile 既定深度）、MEXP 多选走核心 exportZipOfPaths；字节落盘（系统另存框）留仓储。 */
     // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
     async exportBytes(p: ExportBytesParams): Promise<Result<'saved' | 'cancelled', AppError>> {
-        const io = this.vfsIo();
+        const io = this.vfsIo;
         // 多选导出（MEXP）：paths 非空时走 core 的多路径入口（路径归一在核心内部），
         // 包内相对路径按当前目录去前缀；名字链（覆盖名 > 子目录末段 > 备用名）留在端上。
         const batchPaths = p.paths != null && p.paths.length > 0 ? p.paths : null;

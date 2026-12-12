@@ -79,6 +79,12 @@ async function makeRuntime(overrides: {
     await core.get("agentRegistry").upsert("a1", sampleDefinition);
     await ctx.state.setCurrentAgentId("a1");
     await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+    // vfs 桩按路径分流：草稿源文本读口走测试假件；agent 定义文件仓的读路径（全在
+    // /meta/、/projects/ 根下——registry resolve 链经文件仓储读上面的 upsert 种子）
+    // 仍走本代真 vfs 行。纯内存假件会把 resolve 链一起饿死（agentRegistry 读不到
+    // 种子定义 → AGENT_REFERENCED_NOT_FOUND），append 永不落库。
+    const realVfs = core.get("vfs");
+    const draftVfs = overrides.sessionVfs ?? (() => ({ read: async () => Result.err(new Error("no vfs in stub")) }));
     return {
         conn: ctx.conn,
         state: ctx.state,
@@ -104,10 +110,12 @@ async function makeRuntime(overrides: {
         compactionConditionEvaluator:
             undefined as unknown as AgentTurnDeps["compactionConditionEvaluator"],
         // 统一路径模型（变更点 12）：runtime 端口收敛为单一 vfs() 工厂，annotate
-        // 行号补算经它 read 草稿 path。默认给「读不到」的 Err 通道
-        // （静默跳过行号补算，不阻断 append 编排）。
-        vfs: (overrides.sessionVfs ??
-            (() => ({ read: async () => Result.err(new Error("no vfs in stub")) }))) as unknown as AgentTurnDeps["vfs"],
+        // 行号补算经它 read 草稿 path；默认「读不到」时静默跳过行号补算、
+        // 不阻断 append 编排（分流规则见上方 realVfs / draftVfs 注释）。
+        vfs: (() => ({
+            read: async (path: string) =>
+                path.startsWith("/meta/") || path.startsWith("/projects/") ? realVfs().read(path) : draftVfs().read(path),
+        })) as unknown as AgentTurnDeps["vfs"],
         sessions: {
             // resolve 链已改会话级 agentId（R16）：stub 必须给 agentId（与 state 指针/种子同值）。
             getSessionAgentConfig: async () => Result.ok({ mode: "follow", agentId: "a1" }),

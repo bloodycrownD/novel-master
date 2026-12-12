@@ -117,7 +117,9 @@ function buildHarness(): {
     fakeServices('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)});
     fakeServices('agentRunManager', {run: mockRunAgentTurn});
     fakeServices('runRepo', runRepo);
-    const manager = new SessionStreamUnitManager({});
+    fakeServices('streamUnitTuning', {yieldQuantum: async () => undefined});
+    fakeServices('tokenEstimatorFactory', {createForSession: () => null});
+    const manager = new SessionStreamUnitManager();
     manager.markHydrated();
     return {manager, eventBus};
 }

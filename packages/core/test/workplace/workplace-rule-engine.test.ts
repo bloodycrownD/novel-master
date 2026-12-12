@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  freshCore  } from "../helpers/fresh-core.js";
+import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import {  WorkplaceManager  } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -16,14 +17,14 @@ describe("worktree rule engine (integration)", () => {
         await pvfs.write(`${root}/parity/a.md`, "A");
         await pvfs.write(`${root}/parity/b.md`, "B");
 
-        const wt = freshCore(testCtx.conn).get("workplaceAt")(root);
+        const wt = boundWorkplace(freshCore(testCtx.conn).get("workplace"), root);
         await wt.setFileRule({
             path: `${root}/parity/a.md`,
             inclusionMode: "show",
         });
 
         // materializeLiveView 已降为实现内部函数，断言打实现类。
-        const live = unwrap(await (wt as WorkplaceManager).materializeLiveView());
+        const live = unwrap(await (wt as WorkplaceManager).materializeLiveView(root));
         const dirRoot = live.listRows.find((r) => r.kind === "dir" && r.path === root);
         assert.ok(dirRoot);
         assert.equal(dirRoot.ruleState, "rule_on");

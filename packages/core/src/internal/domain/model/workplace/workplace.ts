@@ -41,20 +41,17 @@ export interface WorkplacePersistBlock {
 /**
  * Workplace configuration and display operations for one workplace subtree.
  *
- * 统一路径模型：无 scope 维度，服务绑定一个工作区根绝对路径
- * （{@link WorkplaceService.rootPath}），规则行以树内绝对路径为键（dir_rule 的
+ * 统一路径模型：无 scope 维度，工作区根绝对路径（rootPath）是每个用到它的
+ * 方法的首个参数，规则行以树内绝对路径为键（dir_rule 的
  * dir_path / file_rule 的 path），方法入参均为该坐标系下的绝对路径。
  */
 export interface WorkplaceService {
-    /** 本服务的工作区根绝对路径（规则读取 / 树评估 / 缓存键的边界）。 */
-    readonly rootPath: string;
-
-    setDirRule(input: SetDirRuleInput): Promise<Result<void, AppError>>;
+    setDirRule(rootPath: string, input: SetDirRuleInput): Promise<Result<void, AppError>>;
 
     getDirRule(dirPath: string): Promise<Result<WorkplaceDirRule | undefined, AppError>>;
 
     /** 拉取根子树内全部目录规则行（工具侧一次取全量、内存求差集用）。 */
-    listDirRules(): Promise<WorkplaceDirRule[]>;
+    listDirRules(rootPath: string): Promise<WorkplaceDirRule[]>;
 
     setFileRule(input: SetFileRuleInput): Promise<Result<void, AppError>>;
 
@@ -72,10 +69,10 @@ export interface WorkplaceService {
    * 评估规则视图（不含文件正文）。
    * 供常驻工作区 assemble 在空 `rule_snapshot` 时写入快照。
    */
-    evaluateRuleView(): Promise<Result<WorkplaceRuleView, AppError>>;
+    evaluateRuleView(rootPath: string): Promise<Result<WorkplaceRuleView, AppError>>;
 
     /** 工作区列表行。 */
-    buildListRows(): Promise<Result<WorkplaceListRow[], AppError>>;
+    buildListRows(rootPath: string): Promise<Result<WorkplaceListRow[], AppError>>;
 
     /**
    * 某目录的直接子项（UI 列表一次调用拿齐：纳入状态、展示状态、目录规则、
@@ -89,17 +86,16 @@ export interface WorkplaceService {
    * 行的目录 `rule` 为 undefined（消费侧按默认目录规则 DEFAULT_WORKPLACE_DIR_RULE 处理）。
    * 条目携带必填 `relativePath`（相对 `rootPath`，仅用于展示）。
    */
-    listDir(dir: string): Promise<Result<WorkplaceDirEntry[], AppError>>;
+    listDir(rootPath: string, dir: string): Promise<Result<WorkplaceDirEntry[], AppError>>;
 
     /**
-   * `path` 相对本服务 {@link WorkplaceService.rootPath} 的展示用相对路径（同步
-   * 纯方法，无 IO）。`path` 不在 `rootPath` 之下报路径错误；`path === rootPath`
-   * 返回空串。
+   * `path` 相对工作区根 `rootPath` 的展示用相对路径（同步纯方法，无 IO）。
+   * `path` 不在 `rootPath` 之下报路径错误；`path === rootPath` 返回空串。
    */
-    relativePath(path: string): Result<string, AppError>;
+    relativePath(rootPath: string, path: string): Result<string, AppError>;
 
     /**
    * `{{$filetree}}` 宏树。
    */
-    renderFileTree(): Promise<Result<string, AppError>>;
+    renderFileTree(rootPath: string): Promise<Result<string, AppError>>;
 }

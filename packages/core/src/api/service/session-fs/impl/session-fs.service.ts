@@ -9,7 +9,6 @@ import type { Result } from "@/api/common/errors/either.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { MessageRollbackService } from "../port/session-fs.port.js";
 import type { RollbackOptions } from "@/internal/domain/manager/message-checkpoint/rollback-flow.manager.js";
-import { RollbackWithDraftManager } from "@/internal/domain/manager/chat/rollback-with-draft.manager.js";
 import type { RollbackWithDraftParams } from "@/internal/domain/manager/chat/rollback-with-draft.manager.js";
 import type { SessionFsService } from "../port/session-fs.port.js";
 
@@ -33,6 +32,6 @@ export class DefaultSessionFsService implements SessionFsService {
 
     /** nm-style: keep-public — R20 回滚与批注草稿处理合并成员；编排权威在 RollbackWithDraftManager。 */
     async rollbackWithDraft(params: RollbackWithDraftParams): Promise<Result<void, AppError>> {
-        return new RollbackWithDraftManager().rollbackWithDraft(params);
+        return CoreInternal.get("rollbackWithDraftManager").rollbackWithDraft(params);
     }
 }

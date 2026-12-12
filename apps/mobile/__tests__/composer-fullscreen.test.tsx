@@ -139,7 +139,9 @@ function buildHarnessManager(): SessionStreamUnitManager {
     // options) 触达——断言面保持打在 mockRunAgentTurn 上。
     fakeServices('agentRunManager', {run: mockRunAgentTurn});
     fakeServices('notifications', new AgentFinishedNotification());
-    const manager = new SessionStreamUnitManager({});
+    fakeServices('streamUnitTuning', {yieldQuantum: async () => undefined});
+    fakeServices('tokenEstimatorFactory', {createForSession: () => null});
+    const manager = new SessionStreamUnitManager();
     // harness 无持久层：显式放行水合（snapshot 可读）。
     manager.markHydrated();
     return manager;

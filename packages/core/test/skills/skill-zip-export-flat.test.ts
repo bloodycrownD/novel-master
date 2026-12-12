@@ -45,7 +45,8 @@ describe("技能 ZIP 导出平铺（包根直接是 SKILL.md）", () => {
     it("技能目录导出：条目不含顶层目录前缀，子目录相对名与目录标记保留", async () => {
         const ctx = getNovelMasterTestContext();
         const {dir: skillDir, name} = await seedSkillWithAuxFile();
-        const io = new DefaultVfsIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn));
+        freshCore(ctx.conn);
+        const io = new DefaultVfsIoService();
 
         const bytes = unwrap(await io.export({ format: "zip", path: skillDir }));
         const entries = Object.keys(unzipSync(bytes)).sort();
@@ -60,7 +61,8 @@ describe("技能 ZIP 导出平铺（包根直接是 SKILL.md）", () => {
     it("平铺包再导入：SkillZip.preview 直接读到 SKILL.md（新建弹窗预检正向闭环）", async () => {
         const ctx = getNovelMasterTestContext();
         const {dir: skillDir, name} = await seedSkillWithAuxFile();
-        const io = new DefaultVfsIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn));
+        freshCore(ctx.conn);
+        const io = new DefaultVfsIoService();
 
         const bytes = unwrap(await io.export({ format: "zip", path: skillDir }));
         const preview = unwrap(SkillZip.preview(bytes));

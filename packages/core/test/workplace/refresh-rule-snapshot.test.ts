@@ -6,6 +6,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import {  RuleSnapshot  } from "../../src/internal/domain/manager/workplace/refresh-rule-snapshot.manager.js";
 import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
@@ -28,7 +29,7 @@ describe("RuleSnapshot.refresh(T-CR2)", () => {
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const notePath = `${root}/note.md`;
         await vfs.write(notePath, "hello");
-        const wt = freshCore(ctx.conn).get("workplaceAt")(root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
         await wt.setFileRule({ path: notePath, inclusionMode: "show" });
 
         // 预填 file_cache，确认 refresh 会清空
@@ -36,7 +37,7 @@ describe("RuleSnapshot.refresh(T-CR2)", () => {
 
         await RuleSnapshot.refresh(session.id, {
             conn: ctx.conn,
-            workplace: wt,
+            workplace: wt, workplaceRootPath: root,
         });
 
         const raw = unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY));

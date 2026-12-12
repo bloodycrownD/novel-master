@@ -13,6 +13,7 @@ import { Result } from "@/api/common/errors/either.js";
 import { CHARACTER_CARD_MAX_INPUT_BYTES } from "@/api/model/vfs/character-card-limits.js";
 import type { ZipArchiveCheckDepth } from "@/api/model/vfs/zip-archive.js";
 import type { VfsZipImportOutcome } from "@/api/model/vfs/vfs-zip-import-outcome.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { VfsZipPath } from "@/internal/domain/component/vfs/vfs-zip-path.js";
 import type {
     BatchApplyOptions,
@@ -30,25 +31,15 @@ import type {
 import { VfsZipIoManager } from "@/internal/domain/manager/vfs/vfs-zip-io.manager.js";
 import { VfsBatchIoManager } from "@/internal/domain/manager/vfs/vfs-batch-io.manager.js";
 import { CharacterCardImportManager } from "@/internal/domain/manager/vfs/character-card-import.manager.js";
-import type { VfsIoTestHook } from "@/internal/domain/manager/vfs/vfs-io-test-hook.manager.js";
-
-type DefaultVfsIoServiceOptions = {
-    readonly testHook?: VfsIoTestHook;
-    /** 透传 zip / 角色卡协作对象的 baseline backfill 开关（缺省开启）。 */
-    readonly backfillBaseline?: boolean;
-};
 
 export class DefaultVfsIoService implements VfsIoService {
-    private readonly zip: VfsZipIoManager;
-    private readonly card: CharacterCardImportManager;
-    private readonly batch: VfsBatchIoManager;
-
-    /** 依赖构造参数改取值属性：conn / 仓储 / sessionKkv 在三个协作管理器类内经 CoreInternal 行间取（构造零参，options 只留测试接缝）。 */
-    constructor(options: DefaultVfsIoServiceOptions = {}) {
-        this.zip = new VfsZipIoManager({testHook: options.testHook, backfillBaseline: options.backfillBaseline});
-        this.card = new CharacterCardImportManager({testHook: options.testHook, backfillBaseline: options.backfillBaseline});
-        this.batch = new VfsBatchIoManager({testHook: options.testHook});
-    }
+    // 构造参数整改：构造函数清空（行表 vfsIo 行体拍平成 () => new DefaultVfsIoService()）。
+    // 三个协作管理器改经内部行取（vfsZipIoManager / characterCardImportManager /
+    // vfsBatchIoManager，各类构造零参自取依赖）；测试缝 testHook 与 baseline 回填开关
+    // 随管理器经可选条目 vfsIoTestHook / vfsIoBackfillBaseline 自取，本类不再中转。
+    private get zip(): VfsZipIoManager { return CoreInternal.get("vfsZipIoManager"); }
+    private get card(): CharacterCardImportManager { return CoreInternal.get("characterCardImportManager"); }
+    private get batch(): VfsBatchIoManager { return CoreInternal.get("vfsBatchIoManager"); }
 
     async import(req: VfsImportRequest): Promise<Result<VfsImportOutcome, AppError>> {
         const dirResult = VfsZipPath.resolveDirectoryPath(req.targetDir);

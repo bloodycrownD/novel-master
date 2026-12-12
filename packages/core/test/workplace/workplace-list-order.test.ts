@@ -2,6 +2,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  freshCore  } from "../helpers/fresh-core.js";
+import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import {  WorkplaceManager  } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -16,7 +17,7 @@ describe("worktree list order", () => {
         await gvfs.write(`${root}/parent/a.md`, "A");
         await gvfs.write(`${root}/parent/sub/b.md`, "B");
 
-        const wt = freshCore(ctx.conn).get('workplaceAt')(root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get('workplace'), root);
         await wt.setFileRule({
             path: `${root}/parent/a.md`,
             inclusionMode: "show",
@@ -44,7 +45,7 @@ describe("worktree list order", () => {
 
         // renderDisplay 已随死方法退役：display 断言改打其委托目标
         // materializePersistBlock（实现内部函数），DFS 顺序断言意图不变。
-        const display = unwrap(await (wt as WorkplaceManager).materializePersistBlock()).workplaceDisplay;
+        const display = unwrap(await (wt as WorkplaceManager).materializePersistBlock(root)).workplaceDisplay;
         const subPos = display.indexOf(`path="${root}/parent/sub/b.md"`);
         const aPos = display.indexOf(`path="${root}/parent/a.md"`);
         assert.ok(subPos >= 0, "sub file in display");
@@ -60,7 +61,7 @@ describe("worktree list order", () => {
         await gvfs.write(`${root}/novel/第四章.md`, "FOUR");
         await gvfs.write(`${root}/novel/第一章.md`, "ONE");
 
-        const wt = freshCore(ctx.conn).get('workplaceAt')(root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get('workplace'), root);
         await wt.setDirRule({
             dirPath: `${root}/novel`,
             ruleEnabled: true,
@@ -92,7 +93,7 @@ describe("worktree list order", () => {
         await gvfs.write(`${root}/vols/第四卷/a.md`, "A");
         await gvfs.write(`${root}/vols/第一卷/a.md`, "A");
 
-        const wt = freshCore(ctx.conn).get('workplaceAt')(root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get('workplace'), root);
         await wt.setDirRule({
             dirPath: `${root}/vols`,
             ruleEnabled: true,

@@ -28,6 +28,7 @@ import { Hash } from "../../src/api/common/hash.js";
 import type { VfsService } from "../../src/internal/domain/model/vfs/vfs-service.js";
 import type { AgentPromptLayout } from "../../src/api/model/prompt/agent-prompt-layout.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import {  WorkplaceDisplayAssembler  } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 /** di 测试改道（对象装配方案「测试」节）：装一代登记表把 conn 绑进 CoreInternal，再取内部行 sessionKkv——与原 createSessionKkvService(conn) 同形（每次调用一代新实例）。 */
@@ -121,7 +122,7 @@ describe("workplace 冷 miss 回填后台化", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await vfs.write(`${root}/cold.md`, "冷态正文ABC");
-        const wt = freshCore(ctx.conn).get("workplaceAt")(root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
         await wt.setFileRule({ path: `${root}/cold.md`, inclusionMode: "show" });
 
         registerInternalRow("sessionKkv", gated);
@@ -129,7 +130,7 @@ describe("workplace 冷 miss 回填后台化", () => {
             // 写侧被闸门挂死：file_cache 域的 kkv.set 永不 resolve。改后 assemble
             // 既不 await 它、也不等它被调度，所以这一行必须返回；若实现仍同步
             // await set，本用例会挂在闸门上（event loop 空转 → cancelled）而红。
-            const out = await assembleDisplay(session.id, { sessionKkv: gated, workplace: wt, vfs, layout: LAYOUT });
+            const out = await assembleDisplay(session.id, { sessionKkv: gated, workplace: wt, workplaceRootPath: root, vfs, layout: LAYOUT });
 
             assert.match(out.workplaceDisplay, /冷态正文ABC/);
             assert.deepEqual(out.prefixPaths, [`${root}/cold.md`]);
@@ -156,10 +157,10 @@ describe("workplace 冷 miss 回填后台化", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await vfs.write(`${root}/fill.md`, "后台回填正文XYZ");
-        const wt = freshCore(ctx.conn).get("workplaceAt")(root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
         await wt.setFileRule({ path: `${root}/fill.md`, inclusionMode: "show" });
 
-        const out = await assembleDisplay(session.id, { sessionKkv: sk, workplace: wt, vfs, layout: LAYOUT });
+        const out = await assembleDisplay(session.id, { sessionKkv: sk, workplace: wt, workplaceRootPath: root, vfs, layout: LAYOUT });
         assert.match(out.workplaceDisplay, /后台回填正文XYZ/);
 
         // 后台写的可观测闸门：settle 后缓存必须已经落库。
@@ -181,10 +182,10 @@ describe("workplace 冷 miss 回填后台化", () => {
         const body = `同内容不回填-${testIsolationSuffix()}`;
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await vfs.write(`${root}/same.md`, body);
-        const wt = freshCore(ctx.conn).get("workplaceAt")(root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
         await wt.setFileRule({ path: `${root}/same.md`, inclusionMode: "show" });
         const scope = session.id;
-        const deps = { sessionKkv: sk, workplace: wt, vfs, layout: LAYOUT };
+        const deps = { sessionKkv: sk, workplace: wt, workplaceRootPath: root, vfs, layout: LAYOUT };
         // body 带 testIsolationSuffix 唯一 → 按 hash 计数与「本用例只落 1 行」等价
         // （夹具内存库由本文件所有用例共享，全表 COUNT(*) 不可用）
         const blobCountFor = async (): Promise<number> => {

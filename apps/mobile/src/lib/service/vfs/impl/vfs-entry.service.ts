@@ -52,7 +52,7 @@ export class VfsEntryManager implements VfsEntryService {
    */
     renameEntry(p: RenameEntryParams): Promise<Result<void, unknown>> {
         return this.vfsRepo.migrateRulesForRename({
-            workplace: p.workplaceRootPath != null ? this.workplace(p.workplaceRootPath) : null,
+            workplace: p.workplaceRootPath != null ? this.workplace : null,
             oldPath: p.oldPath,
             newPath: p.newPath,
             isDir: p.isDir,
@@ -80,7 +80,7 @@ export class VfsEntryManager implements VfsEntryService {
         }
         if (workplaceRootPath != null && dirRule != null) {
             // 规则写失败不拦截建目录（与既有行为一致：失败由列表刷新呈现）。
-            await this.vfsRepo.setDefaultDirRule({workplace: this.workplace(workplaceRootPath), dirRule});
+            await this.vfsRepo.setDefaultDirRule({workplace: this.workplace, rootPath: workplaceRootPath, dirRule});
         }
         return Result.ok(undefined);
     }
@@ -88,13 +88,13 @@ export class VfsEntryManager implements VfsEntryService {
     /** Cycle file inclusion auto → show → hide；规则写失败沿 Result 上行，由调用方提示。 */
     // nm-style: keep-public — vfs-file.manager 集成测试以行为断言（fake workplace），锁名
     cycleFileInclusion(workplaceRootPath: string, path: string, currentMode: InclusionMode): Promise<Result<InclusionMode, AppError>> {
-        return this.vfsRepo.cycleFileInclusion({workplace: this.workplace(workplaceRootPath), path, currentMode});
+        return this.vfsRepo.cycleFileInclusion({workplace: this.workplace, path, currentMode});
     }
 
     /** Toggle directory rule on/off; root directory cannot be disabled（根目录锁定守卫沿 Result.err 上行）. */
     // nm-style: keep-public — manager 层对外入口，单点是消费 hook 的正常形态
     toggleDirRuleEnabled(workplaceRootPath: string, dirPath: string, currentlyEnabled: boolean): Promise<Result<boolean, AppError>> {
-        return this.vfsRepo.toggleDirRuleEnabled({workplace: this.workplace(workplaceRootPath), dirPath, currentlyEnabled});
+        return this.vfsRepo.toggleDirRuleEnabled({workplace: this.workplace, rootPath: workplaceRootPath, dirPath, currentlyEnabled});
     }
 
     /**
@@ -105,7 +105,7 @@ export class VfsEntryManager implements VfsEntryService {
     // nm-style: keep-public — manager 层对外入口（批量移动编排），唯一消费者是 useVfsFileManager；内联会把编排塞进 hook 层破坏依赖方向
     async moveBatch(p: MoveBatchParams): Promise<{moved: number; skipped: number}> {
         const report = await this.vfsRepo.moveEntriesBatch({
-            workplace: p.workplaceRootPath != null ? this.workplace(p.workplaceRootPath) : null,
+            workplace: p.workplaceRootPath != null ? this.workplace : null,
             paths: p.paths,
             targetDir: p.targetDir,
             kindByPath: p.kindByPath,

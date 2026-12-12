@@ -151,8 +151,11 @@ async function makeRuntime(overrides: {
         eventBus: realEventBus(),
         compactionConditionEvaluator:
             undefined as unknown as AgentTurnDeps["compactionConditionEvaluator"],
-        // 统一路径模型（变更点 12）：runtime 端口收敛为单一 vfs() 工厂；
-        // stub 给「读不到」的 Err 通道，过滤装配（FilteringVfsService）只包不调。
+        // 统一路径模型（变更点 12）：runtime 端口收敛为单一 vfs() 工厂。服务实现已改
+        // 从 vfs 行取件（构造期自建），真 registry 的定义文件仓储（fileAgentDefinition-
+        // Repository 行内取 vfs 行）同代读的也是行表真行——这里只留端口形状占位桩，
+        // 不登记进行表（见 turnService），否则 registry.get 的定义读取会被一起打挂
+        // （AGENT_REFERENCED_NOT_FOUND，构造改道后 2026-12-13 实锤）。
         vfs: () =>
             ({
                 read: async () => Result.err(new Error("no vfs in stub")),
@@ -177,7 +180,8 @@ function turnService(runtime: AgentTurnDeps) {
     if (runtime.mcp != null) core.register("mcp", runtime.mcp as unknown as CoreSet["mcp"]);
     if (runtime.streamRegistry != null) core.register("agentTurnExtras", { streamRegistry: runtime.streamRegistry } as unknown as CoreSet["agentTurnExtras"]);
     if (runtime.skills != null) core.register("skills", runtime.skills() as unknown as CoreSet["skills"]);
-    core.register("vfs", runtime.vfs as unknown as CoreSet["vfs"]);
+    // vfs 行不登记假件（构造改道后真 registry 的定义文件仓储行内取 vfs 行，假件会把
+    // resolve 链的 registry.get 定义读取一起打挂）：行表真行生效，端口上的 vfs 桩无人消费。
     return core.get("agentTurn");
 }
 

@@ -30,7 +30,6 @@ import {ImportTargetChecks} from "@/internal/domain/manager/vfs/import-target-ch
 import {VfsRoots} from "@/api/model/vfs/vfs-roots.js";
 import {VFS_ZIP_MAX_ENTRY_PATH_LEN} from "@/internal/domain/component/zip/vfs-zip-validate.js";
 import {VfsZipPath} from "@/internal/domain/component/vfs/vfs-zip-path.js";
-import {BackfillBaselineOps} from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import {SqliteMessageRepository} from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
 import {
     SqliteMessageCheckpointRepository
@@ -51,16 +50,6 @@ const WINDOWS_DRIVE_PATH = /^[a-zA-Z]:[\\/]/;
 /** @internal 导入事务回滚单测钩子；字段与 {@link VfsIoTestHook} 同源，缺字段时编译期报错 */
 export type CharacterCardImportTestHook = Pick<VfsIoTestHook, "throwOnInsertLogical" | "fixedShardSize" | "onBeforeDeletePrefix" | "disableFastPath" | "onFastPath" | "createWorkplaceRepo">;
 
-type CharacterCardImportManagerOptions = {
-    /** @internal import rollback tests only */
-    readonly testHook?: CharacterCardImportTestHook;
-    /**
-     * session scope 导入完成后，给没有 checkpoint 的 message 补 baseline 快照。
-     * 默认开启；仅对 session scope 生效。
-     */
-    readonly backfillBaseline?: boolean;
-};
-
 /** 角色卡导入内部选项。 */
 type CardImportOptions = {
     readonly confirmed: boolean;
@@ -69,20 +58,21 @@ type CardImportOptions = {
 
 /** 内部协作对象：不再直接对外（VfsIoService 统一入口），旧方法签名保持。 */
 export class CharacterCardImportManager {
-    private readonly testHook?: CharacterCardImportTestHook;
-    private readonly backfillBaseline: boolean;
-
     // 对象装配拍板② + 红线「管理器不碰连接」：依赖在类内部、用的时候才取——开事务与
     // 事务外取仓储一律经内部行 repos（RepositoryManager），会话 KKV 经 CoreInternal 取
     // 内部行；事务回调内的仓储一律以回调给的 tx 取件
     //（外层连接在事务持有连接互斥锁期间不可用，tdbc 驱动 mutex 语义）。
+    // 构造参数整改：构造函数清空，登记内部行 characterCardImportManager——测试缝
+    // testHook 与 baseline 回填开关经可选条目取值属性取（生产不装：hook undefined、
+    // 开关缺省开启，与原构造 options 缺省口径一致）。
     private get repos() { return CoreInternal.get("repos"); }
     private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
 
-    constructor(options: CharacterCardImportManagerOptions = {}) {
-        this.testHook = options.testHook;
-        this.backfillBaseline = options.backfillBaseline ?? true;
-    }
+    /** 导入测试缝（可选条目 vfsIoTestHook；生产未装 = undefined，测试经登记表 register 注入）。 */
+    private get testHook(): CharacterCardImportTestHook | undefined { return CoreInternal.get("vfsIoTestHook"); }
+
+    /** baseline 回填开关（可选条目 vfsIoBackfillBaseline；未装按缺省开启——原构造 options 缺省口径）。 */
+    private get backfillBaselineOption(): boolean | undefined { return CoreInternal.get("vfsIoBackfillBaseline"); }
 
     async import(tree: MdTree, options: CardImportOptions): Promise<Result<{written: number; skipped: number}, AppError>> {
         const directoryPathResult = ImportTargetContext.resolveDirectory(options, {
@@ -295,18 +285,19 @@ export class CharacterCardImportManager {
 
         // 段 C（独立短事务，只装补写语句）：session 目录导入完成后，给没有
         // checkpoint 的 message 补 baseline 快照，让回滚有正确的基线可对齐。
-        if (this.backfillBaseline && session != null) {
+        if ((this.backfillBaselineOption ?? true) && session != null) {
             const backfilled = await this.repos.execute(async (tx) => {
-                // ops 在段 C 这条事务内现构：backfill 用绑定 repo（全部 tx 构造）；
-                // sessionKkv 在 backfill 路径不被读取，构造即可、零行为差异。
-                await new BackfillBaselineOps({
+                // ops 取内部行 backfillBaselineOps（构造参数整改：构造函数清空），段 C 这条
+                // 事务的通道全部按回调 tx 取件组装进 deps 逐方法上传；
+                // sessionKkv 在 backfill 路径不被读取，带上即可、零行为差异。
+                await CoreInternal.get("backfillBaselineOps").backfill({
                     entryRepo: tx.get(SqliteVfsEntryRepository),
                     messageRepo: tx.get(SqliteMessageRepository),
                     checkpointRepo: tx.get(SqliteMessageCheckpointRepository),
                     sessionKkv: tx.get(SqliteSessionKkvRepository),
                     projectId: session.projectId,
                     sessionId: session.sessionId,
-                }).backfill();
+                });
                 return { kind: "completed", value: undefined };
             });
             if (backfilled.kind === "failed") {

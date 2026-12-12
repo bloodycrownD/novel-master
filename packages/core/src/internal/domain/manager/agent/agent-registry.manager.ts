@@ -45,7 +45,6 @@ import { Json } from "@/api/common/json.js";
 import type { AgentDefinitionEntry, AgentDefinitionLayer } from "@/internal/domain/repo/agent/port/agent-definition.port.js";
 import type { PersistentState } from "@/internal/domain/repo/persistent-state/port/persistent-state.port.js";
 import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
-import { DefaultSessionManager } from "@/internal/domain/manager/chat/session.manager.js";
 import { SqliteSavedModelRepository } from "@/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
 import { SqliteProviderRepository } from "@/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
 
@@ -353,7 +352,7 @@ export class AgentRegistryManager {
         // workspace 层已移除：模型解析链收窄为 agent pin → session.modelId。
         // 这里读 session 配置拿 modelId，同时用于 modelSource 判定。
         // R16 会话配置读取口：会话管理器每次现造（无内存状态，依赖自己的取值属性取行），与项目域 resolve 链共用同一语义源。
-        const sessionConfig = await new DefaultSessionManager().getSessionAgentConfig(params.sessionId);
+        const sessionConfig = await CoreInternal.get("sessionManager").getSessionAgentConfig(params.sessionId);
         if (!sessionConfig.ok) return Result.err(sessionConfig.error);
         const savedModelId = definition.model ?? sessionConfig.value.modelId;
         // 展示层结构化（模型开关 spec §5.3）：label 一律 Result.ok 三态——

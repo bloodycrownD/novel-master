@@ -6,6 +6,7 @@ import {  describe, it  } from "node:test";
 import { TextBlocks } from "@novel-master/core/model/chat";
 
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import {  DefaultTemplatePullService  } from "../../src/internal/domain/manager/template/template-pull.manager.js";
 import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  WorkplaceDisplayAssembler  } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
@@ -48,7 +49,7 @@ async function assembleWorkplace(
         await WorkplaceDisplayAssembler.assemble(
             sessionId,
             {
-                workplace: freshCore(ctx.conn).get("workplaceAt")(root),
+                workplace: boundWorkplace(freshCore(ctx.conn).get("workplace"), root), workplaceRootPath: root,
                 vfs: ctx.sessionVfs(projectId, sessionId),
                 layout: { workplace: "<workplace>" },
             }
@@ -64,7 +65,7 @@ async function pinFullRule(
 ): Promise<void> {
     const ctx = getNovelMasterTestContext();
     const root = sessionWorkplaceRoot(projectId, sessionId);
-    const swt = freshCore(ctx.conn).get("workplaceAt")(root);
+    const swt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
     await swt.setDirRule({ dirPath: root, headCount: 2 });
     await swt.setFileRule({ path, inclusionMode: "show" });
 }
@@ -75,7 +76,7 @@ describe("template pull", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const proot = projectWorkplaceRoot(project.id);
         await ctx.projectVfs(project.id).write(`${proot}/a.md`, "A");
-        const pwt = freshCore(ctx.conn).get("workplaceAt")(proot);
+        const pwt = boundWorkplace(freshCore(ctx.conn).get("workplace"), proot);
         await pwt.setDirRule({
             dirPath: proot,
             headCount: 2,
@@ -87,7 +88,7 @@ describe("template pull", () => {
 
         const session = unwrap(await ctx.sessions.create(project.id));
         const sroot = sessionWorkplaceRoot(project.id, session.id);
-        const swt = freshCore(ctx.conn).get("workplaceAt")(sroot);
+        const swt = boundWorkplace(freshCore(ctx.conn).get("workplace"), sroot);
         const rows = unwrap(await swt.buildListRows());
         const fileRow = rows.find((r) => r.kind === "file" && r.path === `${sroot}/a.md`);
         assert.ok(fileRow);
@@ -112,7 +113,7 @@ describe("template pull", () => {
             "assistant",
             TextBlocks.of("wrote"),
         ));
-        await svfs.write(`${sroot}/x.md`, "snap", { versionCheck: false });
+        await svfs.write(`${sroot}/x.md`, "snap");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
         const checkpointRepo = new SqliteMessageCheckpointRepository(ctx.conn);
         assert.equal(
@@ -120,9 +121,7 @@ describe("template pull", () => {
             true,
         );
 
-        await ctx.projectVfs(project.id).write(`${proot}/x.md`, "NEW", {
-            versionCheck: false,
-        });
+        await ctx.projectVfs(project.id).write(`${proot}/x.md`, "NEW");
         await new DefaultTemplatePullService(ctx.conn).pullSessionTemplate(session.id);
 
         const paths = unwrap(await svfs.list(sroot, { recursive: true }))
@@ -276,7 +275,7 @@ describe("template pull", () => {
         // 本来就是最强形态、也是真实发生的形态）
         await ctx
             .projectVfs(project.id)
-            .write(`${proot}/a.md`, `v2-${suffix}`, { versionCheck: false });
+            .write(`${proot}/a.md`, `v2-${suffix}`);
 
         await new DefaultTemplatePullService(ctx.conn).pullSessionTemplate(session.id);
 

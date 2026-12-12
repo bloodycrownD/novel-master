@@ -20,7 +20,6 @@ import type { RollbackMode } from "@/api/model/chat/rollback-mode.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { SessionFiles } from "@/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { RollbackAnchor } from "@/internal/domain/component/message-checkpoint/resolve-rollback-anchor.js";
-import { RestorePathOps } from "@/internal/domain/manager/message-checkpoint/restore-path.manager.js";
 import type { RestorePathError, RestorePathOutcome, RestorePathPrefetch } from "@/internal/domain/manager/message-checkpoint/restore-path-model.manager.js";
 import { assert } from "@/api/common/assert.js";
 import { Path } from "@/api/common/path.js";
@@ -137,7 +136,7 @@ export class RollbackFlow {
     /** checkpoint 缺失 revision 回补（内部行 backfillMissingRevision）。 */
     private get backfillMissingRevision() { return CoreInternal.get("backfillMissingRevision"); }
 
-    /** 事务内 VFS 装配工厂（内部行 rollbackVfs，source "rollback"；RevisionAwareVfsService / VfsManager 是 manager/vfs 类，message-checkpoint 域不直接 import——方向守卫 R3）。 */
+    /** 事务内 VFS（内部行 rollbackVfs，函数行现造零参实例；RevisionAwareVfsService / VfsManager 是 manager/vfs 类，message-checkpoint 域不直接 import——方向守卫 R3）。 */
     private get rollbackVfs() { return CoreInternal.get("rollbackVfs"); }
 
     /**
@@ -285,8 +284,10 @@ export class RollbackFlow {
         // source='rollback'：回滚删除 targetTree 外 live 文件（含 S-4 的「当时无文件」
         // 墓碑删除）发 source='rollback' 的墓碑版本行——删除也是版本（§3.2），在文件
         // 历史可见；「回滚恢复不产生版本」特指把指针拨回的那一半。
-        // 事务内 VFS 装配走 revision-aware 包装（实现 VfsService 端口的写路径权威），事务回调内以 tx 取件装配；VFS 变更走事务内形态（事务外形态会在回调内再开事务，死锁）。
-        const vfs = this.rollbackVfs(tx);
+        // 事务内 VFS 走 revision-aware 包装（实现 VfsService 端口的写路径权威），实例经
+        // 内部行 rollbackVfs 取（构造零参、无状态）；VFS 变更走事务内形态（事务外形态
+        // 会在回调内再用事务外取法取仓储，死锁），墓碑删除逐调用传 source "rollback"。
+        const vfs = this.rollbackVfs();
         // 事务回调内必须经回调传入的 tx 取件（tx.get）——外层 this.repos.get 在事务持有连接互斥锁
         // 期间不可用（tdbc 驱动 mutex 语义），那是死锁不是报错。
         const entryRepo = tx.get(SqliteVfsEntryRepository);
@@ -336,8 +337,10 @@ export class RollbackFlow {
         // 复活已删 entry 分支需要 contentStore：put 幂等确保目标 blob 在位并回取
         // 权威 content_hash（对齐 resetHeadToVersion 的做法）。
         const contentStore = tx.get(SqliteVfsContentStore);
-        // restore 操作对象事务作用域内现建一次（deps 绑死，循环内复用）。
-        const restoreOps = new RestorePathOps({ vfs, revisionRepo, entryRepo, contentStore });
+        // restore 操作对象取内部行 restorePathOps（构造参数整改：构造函数清空）；事务
+        // 作用域的读写通道按本回调的 tx 取件组装成 deps，循环内复用同一份、逐方法上传。
+        const restoreOps = CoreInternal.get("restorePathOps");
+        const restoreDeps = { vfs, revisionRepo, entryRepo, contentStore };
 
         let skippedSameVersion = 0;
         let skippedSameContentHash = 0;
@@ -349,7 +352,7 @@ export class RollbackFlow {
         // 路径才能按旧路径复活，反序会撞路径唯一约束。普通场景两个集合不相交，
         // 顺序无影响。
         for (const logicalPath of pathsNeedDelete) {
-            const removed = await vfs.deleteInTransaction(tx, logicalPath);
+            const removed = await vfs.deleteInTransaction(tx, logicalPath, { source: "rollback" });
             // NOT_FOUND 等于已删（幂等）；其它已知失败升级为 throw 保回滚（总纲 §五例外 2），
             // 解包字收口在 unwrapOrRollback（门⑦）。
             if (!removed.ok && !AppErrorOps.is(removed.error, "VFS_NOT_FOUND")) {
@@ -364,7 +367,7 @@ export class RollbackFlow {
                 // 该文件则以 source='rollback' 写墓碑删除，live 也没有则 no-op。
                 // live head 同为 0（无版本的文件行）时两态一致，同样 no-op。
                 if ((liveHeadByPath.get(logicalPath) ?? 0) > 0) {
-                    const removed = await vfs.deleteInTransaction(tx, logicalPath);
+                    const removed = await vfs.deleteInTransaction(tx, logicalPath, { source: "rollback" });
                     if (!removed.ok && !AppErrorOps.is(removed.error, "VFS_NOT_FOUND")) {
                         TdbcTransaction.unwrapOrRollback(removed);
                     }
@@ -382,13 +385,13 @@ export class RollbackFlow {
                     // 探测（file 行 → active 补 live hash，否则补 deleted 墓碑），不再有 entryId 门。
                     const backfilled = await this.backfillMissingRevision.backfillIfNeeded({ revisionRepo, entryRepo, contentStore, logicalPath, targetVersion: version });
                     if (backfilled.ok) {
-                        restoreResult = await restoreOps.restoreToRevision(tx, { logicalPath, version, liveHeadByPath, prefetch: prefetchForRestore });
+                        restoreResult = await restoreOps.restoreToRevision(tx, restoreDeps, { logicalPath, version, liveHeadByPath, prefetch: prefetchForRestore });
                     } else {
                         restoreResult = Result.err(backfilled.error);
                     }
                 }
             } else {
-                restoreResult = await restoreOps.restoreToRevision(tx, { logicalPath, version, liveHeadByPath, prefetch: prefetchForRestore });
+                restoreResult = await restoreOps.restoreToRevision(tx, restoreDeps, { logicalPath, version, liveHeadByPath, prefetch: prefetchForRestore });
             }
             const outcome = TdbcTransaction.unwrapOrRollback(restoreResult);
             if (outcome === "skipped_same_version") {

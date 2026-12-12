@@ -35,7 +35,6 @@ import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vf
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import {  VfsTreeCopy  } from "../../src/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
-import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
@@ -84,7 +83,7 @@ async function openGcTestConnection(): Promise<TdbcConnection> {
 
 /** 单树服务装配（fixture 同款生产形态）：write 链走真 blob 表，触发器计数可观测。 */
 function singleTreeVfs(conn: TdbcConnection): RevisionAwareVfsService {
-    return new RevisionAwareVfsService(new VfsManager(new SqliteVfsEntryRepository(conn)));
+    return new RevisionAwareVfsService();
 }
 
 async function blobRefCount(conn: TdbcConnection, hash: string): Promise<number | null> {

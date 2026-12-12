@@ -23,7 +23,6 @@ import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import {MobileDb} from '@/lib/infra/db/connection';
 import type {UiPrefStore} from '@/lib/repository/ui-pref/port/ui-pref.port';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
-import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 import {Services} from '@/lib/service/registry';
 import mobilePackage from '../../package.json';
 import {MobileRuntimeFactory} from './create-mobile-runtime';
@@ -96,22 +95,16 @@ export async function startMobileApp(p: StartMobileAppParams): Promise<Result<Ap
     Services.install(rt);
     // 装配契约（§4.2 步骤 4，裁决 3/5）：runtime 创建完成后实例化 Manager 并挂到
     // runtime 上（Manager 生命周期跟随 runtime；UI 桥由界面装配壳在 ready 后注入）。
-    // 七个服务依赖（eventBus / runRepo / sessions / projects / messages / runAgentTurn /
-    // notifications）随对象装配拍板②改类内取值属性（Services.get 行名或条目名）：
-    // 在途判定/受理门禁/中止/写通/水合/收尾/末值速率落库经 runRepo 行（core run 单元
-    // 服务），发起对话走 agentRun 行的 run，通知经 notifications 行——构造参数只留
-    // 装配旋钮，组装根注入 runStateService（核心包行表 sessionRunState 行实例，
-    // CoreServices.get('sessionRunState')，条目 conn 为本代连接；注入即自动 kick
-    // 重启水合——持久化开跑：写通/水合/settled 投影）与 tokenEstimatorFactory。
+    // 服务依赖（eventBus / runRepo / sessions / projects / messages / runAgentTurn /
+    // notifications）与原构造 params 五件（runStateService / tokenEstimatorFactory /
+    // yieldQuantum / settledGraceMs / maxSettledUnits）随对象装配拍板②与构造参数整改
+    // 全部改类内取值属性（Services.get 登记行 runStateService / tokenEstimatorFactory /
+    // streamUnitTuning + CoreServices.get 核心行 agentActivity），构造零参、组装根零注入。
     const runtime: MobileNovelMasterRuntime = Object.assign(rt, {
-        sessionStreamUnitManager: new SessionStreamUnitManager({
-            runStateService: CoreServices.get('sessionRunState'),
-            // 实时 token 估算（stream-metrics-native ②）：这里只**装配工厂**，依赖对象按
-            // 三个消费成员现拼（裁决 5：估算器签名收声明式依赖对象）；编码表在会话切换时
-            // 空闲预热，估算器本体在单元 `begin()`（run 起手）同步兜底建（正文/思考各一条，
-            // 编码名按会话模型解析，未就绪按 cl100k 兜底）。
-            tokenEstimatorFactory: sessionId => StreamTokenEstimator.createForSession({sessions: rt.sessions, agentRegistry: rt.agentRegistry, providerModels: rt.providerModels}, sessionId),
-        }),
+        // 构造参数整改：SessionStreamUnitManager 构造函数清空——run 状态持久层 /
+        // tokenEstimatorFactory / 三个调优旋钮改经登记行 runStateService /
+        // tokenEstimatorFactory / streamUnitTuning 自取（登记表见 lib/service/registry.ts）。
+        sessionStreamUnitManager: new SessionStreamUnitManager(),
     });
     // manager 条目补登（§4.2 步骤 5）：install 只灌底层条目，manager 由组装根 register。
     Services.register('sessionStreamUnitManager', runtime.sessionStreamUnitManager);

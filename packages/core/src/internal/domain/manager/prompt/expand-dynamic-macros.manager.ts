@@ -6,7 +6,7 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
-import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { DateTime } from "@/api/common/datetime.js";
 import { MacroRender } from "@/api/common/macro.js";
 
@@ -14,7 +14,11 @@ import { MacroRender } from "@/api/common/macro.js";
 /** dynamic 宏展开上下文。 */
 interface DynamicMacroContext {
     readonly now?: Date;
-    readonly workplace?: WorkplaceService;
+    /**
+   * `{{$filetree}}` 实时渲染的会话工作区根（经内部行 workplaceManager 现取
+   * 管理器渲染；服务不再绑定根）。
+   */
+    readonly workplaceRootPath?: string;
     /**
    * 回合快照形式的 `{{$filetree}}` 预渲染结果；
    * 传入时优先使用（不再实时调 renderFileTree），缺省回退实时渲染。
@@ -42,8 +46,8 @@ export class DynamicMacrosExpansion {
         if (content.includes("$filetree")) {
             if (ctx.filetree != null) {
                 filetree = ctx.filetree;
-            } else if (ctx.workplace != null) {
-                const rendered = await ctx.workplace.renderFileTree();
+            } else if (ctx.workplaceRootPath != null) {
+                const rendered = await CoreInternal.get("workplaceManager").renderFileTree(ctx.workplaceRootPath);
                 if (!rendered.ok) {
                     // 本层契约：不把 infra 的 AppError 漏出（见 @returns），统一收口为 PROMPT_INVALID_MACRO。
                     return Result.err(new AppError("PROMPT_INVALID_MACRO", { detail: `$filetree render failed: ${rendered.error.message}`, cause: rendered.error }));

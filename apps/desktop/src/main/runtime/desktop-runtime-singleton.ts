@@ -86,8 +86,8 @@ export interface DesktopNovelMasterRuntime {
     vfsIo(): VfsIoService;
     /** 文件历史（按树内绝对路径列版本 / 还原）：函数形态，每次调用取当一代实例。 */
     fileHistory(): VfsFileHistoryBound;
-    /** 工作区规则服务，绑定一个子树根绝对路径（`/` 合法 = 全库浏览器）。 */
-    workplace(rootPath: string): DefaultWorkplaceService;
+    /** 工作区规则服务（无参真行，核心行 `workplace`）：rootPath 是每个用到它的方法的首个参数，由调用方逐方法上传（`/` 合法 = 全库浏览器）。 */
+    readonly workplace: DefaultWorkplaceService;
     /** VFS 零件（保存基线读取 / 删除编排）。 */
     readonly vfsParts: CoreRows["vfsParts"];
     /** 工作区规则操作（快照刷新 / 重命名迁移）。 */

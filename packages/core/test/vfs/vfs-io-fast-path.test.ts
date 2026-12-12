@@ -9,6 +9,7 @@ import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/i
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import { freshCore } from "../helpers/fresh-core.js";
 
 novelMasterTestFixture();
 
@@ -70,7 +71,8 @@ describe("VfsIoService 导入分片（时间预算切片 + 批量快路径）", 
         const vfs = ctx.projectVfs(projectRoot);
         // 注入路径不在首片（首片恒为前 8 个）即可，片序随实测耗时漂移；
         // 钩子匹配条目落库绝对路径形态（zip 条目 logical = targetDir 拼接）
-        const io = new DefaultVfsIoService({testHook: {throwOnInsertLogical: `${projectRoot}/f00200.md`}});
+        freshCore(ctx.conn).register("vfsIoTestHook", {throwOnInsertLogical: `${projectRoot}/f00200.md`});
+        const io = new DefaultVfsIoService();
 
         // 注入路径按测试钩子契约**直抛原始 Error**（tdbc 包装层保留 message），走 assert.rejects 而不是 rejectsErr。
         await assert.rejects(
@@ -91,14 +93,16 @@ describe("VfsIoService 导入分片（时间预算切片 + 批量快路径）", 
         const zip = filesZip(250); // 2 片：200 + 50
 
         let fastPathHits = 0;
-        const fastIo = new DefaultVfsIoService({testHook: {onFastPath: () => {
+        freshCore(ctx.conn).register("vfsIoTestHook", {onFastPath: () => {
             fastPathHits += 1;
-        }}});
+        }});
+        const fastIo = new DefaultVfsIoService();
         const doneFast = unwrap(await fastIo.import({format: "zip", targetDir: fastRoot, bytes: zip, fileName: "same.zip", overwriteConfirmed: true}));
         assert.equal(doneFast.kind, "done");
         assert.ok(fastPathHits > 0, "快路径应至少命中一次（每片一次）");
 
-        const slowIo = new DefaultVfsIoService({testHook: {disableFastPath: true}});
+        freshCore(ctx.conn).register("vfsIoTestHook", {disableFastPath: true});
+        const slowIo = new DefaultVfsIoService();
         const doneSlow = unwrap(await slowIo.import({format: "zip", targetDir: slowRoot, bytes: zip, fileName: "same.zip", overwriteConfirmed: true}));
         assert.equal(doneSlow.kind, "done");
 

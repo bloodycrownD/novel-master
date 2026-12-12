@@ -33,7 +33,6 @@ import { SqliteMessageRepository } from "@/internal/domain/repo/chat/impl/sqlite
 import { SqliteSessionKkvRepository } from "@/internal/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import { BackfillBaselineOps } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import { BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR } from "@/api/model/session-kkv/session-kkv-domains.js";
 
 /** backfill 三段式（原 createBackfillRunnerOps 闭包，对象字面量补成类——对象装配拍板②）：事务入口经内部行 repos 取，类不存连接字段。 */
@@ -45,9 +44,11 @@ export class BackfillRunner {
      * 判定不确定时保守回退全量扫描。
      */
     async run({ sessionId, projectId, scope }: { readonly sessionId: string; readonly projectId: string; readonly scope?: AbortScope }): Promise<void> {
-        // 段 0（事务外，只读）：两段式短路判定。
-        const baseline = new BackfillBaselineOps({ entryRepo: this.repos.get(SqliteVfsEntryRepository), messageRepo: this.repos.get(SqliteMessageRepository), checkpointRepo: this.repos.get(SqliteMessageCheckpointRepository), sessionKkv: this.repos.get(SqliteSessionKkvRepository), projectId, sessionId });
-        const decision = await baseline.decideShortCircuit();
+        // 段 0（事务外，只读）：两段式短路判定。baseline 取内部行 backfillBaselineOps
+        //（构造参数整改：构造函数清空，通道与会话定位逐方法上传同一份 deps）。
+        const baseline = CoreInternal.get("backfillBaselineOps");
+        const baselineDeps = { entryRepo: this.repos.get(SqliteVfsEntryRepository), messageRepo: this.repos.get(SqliteMessageRepository), checkpointRepo: this.repos.get(SqliteMessageCheckpointRepository), sessionKkv: this.repos.get(SqliteSessionKkvRepository), projectId, sessionId };
+        const decision = await baseline.decideShortCircuit(baselineDeps);
 
         if (decision.kind === "short-circuit") {
             // 弃权点：短路判定本身就是几次单行读、窗口极短，但把它放在
@@ -67,7 +68,7 @@ export class BackfillRunner {
         }
 
         // 段 1（事务外，只读）：定位空窗 + 取 live head 指针快照。
-        const scan = await baseline.scanGap({ signal: scope?.signal });
+        const scan = await baseline.scanGap(baselineDeps, { signal: scope?.signal });
         if (scan.gapMessageIds.length === 0 && !scan.confirmedNoGap) {
             // 无 live 文件：无法建点也无法验证，不算确认——游标留空让下次继续走全量。
             return;
@@ -77,7 +78,7 @@ export class BackfillRunner {
         const out = await this.repos.execute(async (tx) => {
             // 事务回调里**所有** repo 都必须经回调传入的 tx 取件（tx.get）；用外层
             // this.repos.get 会撞驱动层 AsyncMutex 不可重入——那是死锁不是报错。
-            const result = await baseline.writeGap({ checkpointRepo: tx.get(SqliteMessageCheckpointRepository), scan, signal: scope?.signal });
+            const result = await baseline.writeGap(baselineDeps, { checkpointRepo: tx.get(SqliteMessageCheckpointRepository), scan, signal: scope?.signal });
             if (result.confirmedNoGap) {
                 const kkv = tx.get(SqliteSessionKkvRepository);
                 await kkv.set(sessionId, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, String(decision.count));

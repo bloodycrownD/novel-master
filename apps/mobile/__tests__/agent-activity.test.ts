@@ -137,6 +137,11 @@ describe('agent-activity', () => {
                 acceptRun: jest.fn(),
                 markRunStarted: jest.fn(),
                 recordRunState: jest.fn(),
+                // 构造参数整改：持久化段原由 runStateService 开关门禁，现恒触达——
+                // 补齐三个此前被门挡住的桩成员（断言面不变，桩而已）。
+                writeThroughRunState: jest.fn(),
+                settleRunState: jest.fn(),
+                writeSessionFinalRate: jest.fn(),
                 flushRunState: jest.fn(),
                 forgetRunState: jest.fn(),
                 hydrateRunStates: jest.fn(async () => []),
@@ -152,7 +157,9 @@ describe('agent-activity', () => {
             // 消息读口（settle 后 kickTailReloadQuietly 回源）：T-P7 只钉 refcount，
             // 给空尾读口让回源空转。
             Services.register('messages', {listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []}))} as never);
-            const manager = new SessionStreamUnitManager({});
+            Services.register('streamUnitTuning', {yieldQuantum: async () => undefined} as never);
+            Services.register('tokenEstimatorFactory', {createForSession: () => null});
+            const manager = new SessionStreamUnitManager();
             manager.markHydrated();
             return {eventBus, runAgentTurn, manager};
         }

@@ -58,7 +58,8 @@ import {StreamWireQueue} from '../../../logic/chat/stream-wire-queue';
 import {StreamApplyBuffer} from '../../../logic/chat/stream-apply-buffer';
 import {SessionViewCache} from '../../../logic/chat/chat-session-view-cache';
 import {MessagePaging} from '../../../logic/chat/message-paging';
-import type {SessionStreamMessageProjection, SessionStreamMessageStatus, SessionStreamRunSettledStatus, SessionStreamToolView, SessionStreamUnitControlMessage, SessionStreamUnitMetrics, SessionStreamUnitStatus, SessionStreamUnitStreamPayload, SessionStreamUnitTokenSource, SessionStreamUnitView, SessionStreamWebviewHandle} from '../port/session-stream-unit-manager.port';
+import type {SessionStreamRunSettledStatus} from '../../../model/chat/stream-run-settled-status';
+import type {SessionStreamMessageProjection, SessionStreamMessageStatus, SessionStreamToolView, SessionStreamUnitControlMessage, SessionStreamUnitMetrics, SessionStreamUnitStatus, SessionStreamUnitStreamPayload, SessionStreamUnitTokenSource, SessionStreamUnitView, SessionStreamWebviewHandle} from '../port/session-stream-unit-manager.port';
 
 /** 单元侧日志 scope（detail 只放 id/status/err，正文永不进日志）。 */
 const log = LogFactory.create('chat.stream-unit');

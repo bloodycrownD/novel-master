@@ -18,7 +18,6 @@
  * @module test/tool/subagent-task-candidates
  */
 
-import { VfsManager } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
@@ -28,7 +27,6 @@ import {  freshCore  } from "../helpers/fresh-core.js";
 import type { CoreSet } from "@/api/registry/core-set.port.js";
 import type { AgentTurnDeps } from "../../src/api/service/agent/port/agent-turn.port.js";
 import { RevisionAwareVfsService } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
-import { DefaultVfsService } from "../../src/api/service/vfs/impl/vfs.service.js";
 import { AppErrorOps, type AppError } from "../../src/api/common/errors/app-error.js";
 import { Result } from "../../src/api/common/errors/either.js";
 import { projectAgentsDir } from "../../src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.js";
@@ -67,7 +65,7 @@ const brokenYaml = (name: string): string => `schemaVersion: 1\nname: ${name}\np
 
 /** 与生产文件直写同通道形态的 VFS 直写（file-based repository 同一套 RevisionAware 包装）。 */
 async function writeAgentFile(ctx: ReturnType<typeof getNovelMasterTestContext>, path: string, yaml: string): Promise<void> {
-    const vfs = new RevisionAwareVfsService(new DefaultVfsService(new VfsManager(new SqliteVfsEntryRepository(ctx.conn))));
+    const vfs = new RevisionAwareVfsService();
     unwrap(await vfs.write(path, yaml));
 }
 

@@ -15,6 +15,8 @@
  *    agent-runner 不再经事件编排器走压缩路径。
  */
 import assert from "node:assert/strict";
+import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
+import type { AppError } from "@/api/common/errors/app-error.js";
 import {  after, describe, it, mock  } from "node:test";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
@@ -72,6 +74,7 @@ const { freshCore, getInternalRow, registerInternalRow } = await import("../help
 const { SqliteSavedModelRepository } = await import("../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js");
 const { noopSavedModelRepository } = await import("../helpers/noop-saved-model-repo.js");
 
+import type { AgentRunOptions } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 const { DefaultAgentRunner } = await import("@/internal/domain/manager/agent/agent-runner.manager.js");
 // InMemoryAgentSession 只服务测试，已不在 core/agent 公开面；直接从源模块取（与其余 agent-runner 用例同款）。
 const { InMemoryAgentSession } = await import(
@@ -155,7 +158,7 @@ function runnerDeps(
         readonly compactionConditions?: CompactionConditionEvaluator;
         readonly messages?: MessageService;
     },
-): DefaultAgentRunner {
+): { run: (args: Omit<AgentRunOptions, "session" | "registry" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
     core.register("modelRequests", deps.modelRequests as unknown as CoreSet["modelRequests"]);
     if (deps.compactionConditions != null) core.register("compactionConditions", deps.compactionConditions as unknown as CoreSet["compactionConditions"]);
@@ -169,7 +172,12 @@ function runnerDeps(
                 : realRepos.get(ctor, ...rest),
         execute: (fn) => realRepos.execute(fn),
     } as typeof realRepos);
-    return new DefaultAgentRunner(deps.session, deps.registry, deps.toolCtx, true);
+    // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
+    //（session / registry / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
+    // runner.run({...}) 形态不变。
+    const runner = new DefaultAgentRunner();
+    const runContext = { session: deps.session, registry: deps.registry, toolCtx: deps.toolCtx, includeCompactionOrchestrator: true };
+    return { run: (args) => runner.run({ ...runContext, ...args }) };
 }
 
 function createMockModel(

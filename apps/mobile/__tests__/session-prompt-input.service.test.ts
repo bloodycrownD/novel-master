@@ -33,6 +33,7 @@ import {TextBlocks} from '@novel-master/core/model/chat';
 import {ATTACH_PROMPT_CHAR_BUDGET, DefaultAgentDefinition, SessionPromptInputManager} from '../test-utils/core-shim';
 import {bindCoreInternal} from '@/api/registry/core-internal.js';
 import {PromptAssembler} from '@/internal/domain/manager/chat/prompt-assembler.manager.js';
+import {AttachmentHydrator} from '@/internal/domain/manager/chat/attachment-hydrator.manager.js';
 import {PromptBuilder} from '@/internal/domain/manager/prompt/render-prompt.manager.js';
 import {DynamicMacrosExpansion} from '@/internal/domain/manager/prompt/expand-dynamic-macros.manager.js';
 
@@ -46,20 +47,10 @@ bindCoreInternal({get: (name: string) => {
     return value;
 }});
 
-// workplaceAt 不再可注入（manager 内部按根路径现造 WorkplaceManager）：替身经模块 mock 给出，
-// 构造计数与 evaluateRuleView 返回值经 mock 前缀 holder 供各用例设置与观察点读取。
-const mockWorkplaceConstructed = jest.fn();
+// workplaceManager 改内部登记行（rootPath 逐方法首参，不再按根现造）：组装段对行的
+// 唯一消费是 evaluateRuleView（快照 miss 必调）——行值进假登记表，evaluateRuleView
+// 转 mock 前缀 holder，供各用例设置返回值并承接「workplace 段执行/未执行」观察点。
 const mockEvaluateRuleView = jest.fn();
-jest.mock('@/internal/domain/manager/workplace/workplace.manager', () => ({
-    WorkplaceManager: class {
-        constructor(root: string) {
-            mockWorkplaceConstructed(root);
-        }
-        evaluateRuleView(...args: unknown[]) {
-            return mockEvaluateRuleView(...args);
-        }
-    },
-}));
 
 /** 从消息 content（{ blocks: [...] }）里拼出纯文本，供断言关键字。 */
 function bodyText(content: unknown): string {
@@ -99,8 +90,9 @@ type StubDeps = {
 /**
  * 假登记条目 stub（只搭最底层 IO，段内逻辑全真跑）。对象装配后 manager 依赖改类内
  * 取值属性（CoreInternal.get），原构造参数形状拆成条目：messages / vfs / sessionKkv /
- * promptAssembler 四槽；workplaceAt 与 skills 改 manager 内部现造，经上方模块 mock
- * （mockEvaluateRuleView）与 promptAssembler 包装计数承接原观察点。
+ * promptAssembler / promptBuilder / dynamicMacrosExpansion / workplaceManager /
+ * attachmentHydrator / skills 诸槽；workplaceManager 行值的 evaluateRuleView 转 mock
+ * holder 承接原观察点，skills 给读切片（本文件无 skillAttach 附件，成员被调即红）。
  *
  * @param options.workplaceFiles 非空时开 workplace 块并让组装段真跑
  *   （r4-app-3）：`workplace.evaluateRuleView` 给出这批 file 行、
@@ -151,9 +143,8 @@ function makeStubDeps(options?: {
             hidden: false,
         },
     ];
-    // 每用例重灌假登记（上例条目不漏进本例）；workplace 替身的两根观察线同步清零重设。
+    // 每用例重灌假登记（上例条目不漏进本例）；workplace 替身的观察线同步清零重设。
     coreEntries.clear();
-    mockWorkplaceConstructed.mockClear();
     mockEvaluateRuleView.mockReset().mockResolvedValue({ok: true as const, value: ruleView});
     const messages = {
         listBySession: jest.fn(async () => ({kind: 'completed' as const, value: options?.messages ?? defaultMessages})),
@@ -192,6 +183,14 @@ function makeStubDeps(options?: {
     coreEntries.set('messages', messages);
     coreEntries.set('vfs', vfs);
     coreEntries.set('sessionKkv', sessionKkv);
+    // workplaceManager 内部行（零参真行，rootPath 逐方法首参）：本链路唯一消费
+    // evaluateRuleView，行值转 mock holder；组装段执行与否落在它的调用计数上。
+    coreEntries.set('workplaceManager', {
+        evaluateRuleView: (...args: unknown[]) => mockEvaluateRuleView(...args),
+    });
+    // attachmentHydrator 内部行（构造参数整改后零参真行）：hydrate 逻辑真跑，
+    // 逐消息状态经 round 参数回传 runtime（vfs / sessionKkv / skills 均为上方假件）。
+    coreEntries.set('attachmentHydrator', new AttachmentHydrator());
     coreEntries.set('promptAssembler', {prepare: promptPrepare});
     coreEntries.set('promptBuilder', new PromptBuilder());
     // customAttach 宏展开口（无依赖、无内存状态）：给真实例，extra-info 展开语义照真。
@@ -272,8 +271,8 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
         let calls = 0;
         const observed = {
             listBySession: () => (deps.messages.listBySession as jest.Mock).mock.calls.length,
-            // 绑定走 workplaceAt（按根路径现建 workplace 服务，编排体内单次绑定）。
-            workplace: () => mockWorkplaceConstructed.mock.calls.length,
+            // 组装段对 workplaceManager 行的唯一消费：evaluateRuleView（快照 miss 必调）。
+            workplace: () => mockEvaluateRuleView.mock.calls.length,
             vfs: () => (deps.vfs as jest.Mock).mock.calls.length,
             // prepare 段入口：prepareRuntime 字面量构造时读一次 deps.skills。
             prepare: () => deps.prepareEntries(),
@@ -310,8 +309,8 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
         // 本夹具 N=2，实测总数 = 4 + 3 = 7（开块前是 4）。
         expect(shouldBail).toHaveBeenCalledTimes(TOTAL_CHECKPOINTS);
         // 前提：组装段真的跑了（否则总数退化成 4，断言就不表达「组装参与」了）。
-        // 绑定走 workplaceAt（按根路径现建），计数落在它上。
-        expect(mockWorkplaceConstructed).toHaveBeenCalledTimes(1);
+        // 计数落在组装段对 workplaceManager 行的唯一消费 evaluateRuleView 上。
+        expect(mockEvaluateRuleView).toHaveBeenCalledTimes(1);
         expect(deps.sessionKkv.getMany as jest.Mock).toHaveBeenCalledTimes(1);
     });
 

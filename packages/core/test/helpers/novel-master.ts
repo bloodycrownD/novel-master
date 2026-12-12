@@ -70,8 +70,8 @@ export async function openNovelMasterTestConnection(options?: { wrapConn?: (raw:
     // ctx 入口暂时都返回同一棵单树服务（生产同款装配）。域内相对路径坐标系已
     // 不存在，消费方测试随各语义 Step（5/6/12/14/15）翻修时逐步改绝对路径或去
     // fixture 化；ctx 五方法形态的收敛不在路径层 Step 内。
-    // 阶段二：内层单树服务直接产出管理器（DefaultVfsService 门面只保留 8 个应用
-    // 方法，不再满足 RevisionAware 包装要求的完整 VfsService）。
+    // 阶段二：内层单树服务直接产出管理器（VfsManager 是全 14 方法的本体；原旧门面
+    // 类随构造参数整改线删除，不再有独立门面类）。
     // vfs 取本代行函数（vfs 是函数行，行体闭包已绑本代 conn；di 前闭包捕获本 ctx 的
     // conn）：CoreServices 是模块级单例，后开的测试连接（如多库隔离用例）freshCore
     // 重装会把「调用时 core.get」劫持到别的连接上，闭包必须指回本代取到的函数。

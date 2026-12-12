@@ -13,10 +13,9 @@
 
 import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
 import { LogFactory } from "@/api/common/log/logger.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { AgentYamlCodec } from "@/internal/domain/component/agent/agent-yaml-codec.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
-import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import { DEFAULT_SUBAGENT_DEFINITION } from "@/api/model/agent/general-agent.js";
 import { Result } from "@/api/common/errors/either.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
@@ -36,10 +35,13 @@ export const BuiltinGeneralAgent = {
         if (found.ok && found.value != null) {
             return Result.ok(undefined);
         }
-        const vfs = new RevisionAwareVfsService(new VfsManager(entryRepo), { source: "system" });
+        // 补种走 revision-aware 写路径（「管理器全部托管」：构造零参实例经 vfs 函数行现造，
+        // 短事务经内部行 repos）；版本行 source 是 write 的方法参数（不再随实例装配定），
+        // 补种通道传 "system"。
+        const vfs = CoreInternal.get("vfs")();
         const yaml = AgentYamlCodec.encode(DEFAULT_SUBAGENT_DEFINITION);
         if (!yaml.ok) return Result.err(yaml.error);
-        const written = await vfs.write(GENERAL_AGENT_FILE_PATH, yaml.value);
+        const written = await vfs.write(GENERAL_AGENT_FILE_PATH, yaml.value, "system");
         if (!written.ok) return Result.err(written.error);
         log.info("缺失的 general.yaml 已按出厂定义补种");
         return Result.ok(undefined);

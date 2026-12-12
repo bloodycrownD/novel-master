@@ -10,9 +10,9 @@ import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner
 describe("ToolRunner", () => {
     it("throws NOT_FOUND for missing tool", async () => {
         const registry = new ToolRegistry();
-        const runner = new ToolRunner(registry);
+        const runner = new ToolRunner();
         await rejectsErr(
-            () => runner.call("no.such.tool", {}, {}),
+            () => runner.call(registry, "no.such.tool", {}, {}),
             (e) => AppErrorOps.is(e, "TOOL_NOT_FOUND"),
         );
     });
@@ -28,9 +28,9 @@ describe("ToolRunner", () => {
                 return { sum: input.a + input.b };
             },
         });
-        const runner = new ToolRunner(registry);
+        const runner = new ToolRunner();
         await rejectsErr(
-            () => runner.call("test.sum", { a: 1 }, {}),
+            () => runner.call(registry, "test.sum", { a: 1 }, {}),
             (e) =>
                 AppErrorOps.is(e) && e.key.startsWith("TOOL_") &&
                 e.key === "TOOL_INVALID_ARGUMENT" &&
@@ -49,8 +49,8 @@ describe("ToolRunner", () => {
                 return Result.ok({ anything: [1, "two", { three: null }] });
             },
         });
-        const runner = new ToolRunner(registry);
-        const out = unwrap(await runner.call("ext.weird", { q: 1 }, {}));
+        const runner = new ToolRunner();
+        const out = unwrap(await runner.call(registry, "ext.weird", { q: 1 }, {}));
         assert.deepEqual(out, { anything: [1, "two", { three: null }] });
     });
 
@@ -64,9 +64,9 @@ describe("ToolRunner", () => {
                 throw new Error("boom");
             },
         });
-        const runner = new ToolRunner(registry);
+        const runner = new ToolRunner();
         // 工具闭包 throw（未知异常）经 normalizeToolFailure 收进 Err（与工具闭包 Err 同一出口）。
-        const result = await runner.call("test.fail", {}, {});
+        const result = await runner.call(registry, "test.fail", {}, {});
         assert.ok(!result.ok, "工具闭包 throw 应收进 Err");
         const e = result.error;
         assert.ok(
@@ -88,9 +88,9 @@ describe("ToolRunner", () => {
                 return { ok: false } as any;
             },
         });
-        const runner = new ToolRunner(registry);
+        const runner = new ToolRunner();
         await rejectsErr(
-            () => runner.call("test.badOutput", {}, {}),
+            () => runner.call(registry, "test.badOutput", {}, {}),
             (e) => AppErrorOps.is(e, "TOOL_FAILED"),
         );
     });

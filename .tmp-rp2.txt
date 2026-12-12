@@ -1,0 +1,271 @@
+[run-tests] 收集到 2 个测试文件（扫描面：test/message-checkpoint/restore-path.test.ts, test/message-checkpoint/rollback-version-short-circuit.test.ts · 不排除）
+TAP version 13
+# [bootstrap.migrations] migration run: vfs-unified-path-v1
+# [bootstrap.migration.vfs-unified-path-v1] 自检：vfs_entry 无 scope_key 列（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: vfs-unified-path-v1
+# [bootstrap.migrations] migration run: skill-register-v1
+# [bootstrap.migration.skill-register-v1] 自检：skill_disabled_rule 不存在（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: skill-register-v1
+# [bootstrap.seed-general-agent] 缺失的 general.yaml 已按出厂定义补种
+# Subtest: RestorePath.restoreToRevision
+    # Subtest: U1: 父目录被文件占位符占用时复活链报 VFS_NOT_A_DIRECTORY
+    not ok 1 - U1: 父目录被文件占位符占用时复活链报 VFS_NOT_A_DIRECTORY
+      ---
+      duration_ms: 8.9934
+      type: 'test'
+      location: 'D:\\worktree\\wiring\\packages\\core\\test\\message-checkpoint\\restore-path.test.ts:1:1022'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+        + actual - expected
+        
+        + 'INFRA_UNEXPECTED_ERROR'
+        - 'VFS_NOT_A_DIRECTORY'
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: 'VFS_NOT_A_DIRECTORY'
+      actual: 'INFRA_UNEXPECTED_ERROR'
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (D:\worktree\wiring\packages\core\test\message-checkpoint\restore-path.test.ts:62:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Promise.all (index 0)
+        async Suite.run (node:internal/test_runner/test:1442:7)
+        async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+      ...
+    1..1
+not ok 1 - RestorePath.restoreToRevision
+  ---
+  duration_ms: 42.9303
+  type: 'suite'
+  location: 'D:\\worktree\\wiring\\packages\\core\\test\\message-checkpoint\\restore-path.test.ts:1:976'
+  failureType: 'subtestsFailed'
+  error: '1 subtest failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# [maintenance] 维护任务 blob-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 version-cleanup 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.querySync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:95:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:35:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 file-cache-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 checkpoint-record-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)'
+#   }
+# }
+# [bootstrap.migrations] migration run: vfs-unified-path-v1
+# [bootstrap.migration.vfs-unified-path-v1] 自检：vfs_entry 无 scope_key 列（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: vfs-unified-path-v1
+# [bootstrap.migrations] migration run: skill-register-v1
+# [bootstrap.migration.skill-register-v1] 自检：skill_disabled_rule 不存在（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: skill-register-v1
+# [bootstrap.seed-general-agent] 缺失的 general.yaml 已按出厂定义补种
+# Subtest: rollback version short-circuit（(path, version) 寻址形态）
+    # Subtest: findByPathAndVersion：有行即命中，且 meta 点查不解压 blob
+    ok 1 - findByPathAndVersion：有行即命中，且 meta 点查不解压 blob
+      ---
+      duration_ms: 7.4019
+      type: 'test'
+      ...
+    # Subtest: MissingRevisions.findPointers：用批量 findMetasByPathVersions 而非逐条点查
+    ok 2 - MissingRevisions.findPointers：用批量 findMetasByPathVersions 而非逐条点查
+      ---
+      duration_ms: 0.8425
+      type: 'test'
+      ...
+    # Subtest: RestorePath.restoreToRevision：prefetch 命中时零逐条 findMeta / findContentHash
+    not ok 3 - RestorePath.restoreToRevision：prefetch 命中时零逐条 findMeta / findContentHash
+      ---
+      duration_ms: 0.5594
+      type: 'test'
+      location: 'D:\\worktree\\wiring\\packages\\core\\test\\message-checkpoint\\rollback-version-short-circuit.test.ts:1:3632'
+      failureType: 'testCodeFailure'
+      error: "Cannot read properties of undefined (reading 'findByPathAndVersion')"
+      code: 'ERR_TEST_FAILURE'
+      name: 'TypeError'
+      stack: |-
+        _RestorePathOps.restoreToRevision (D:\worktree\wiring\packages\core\src\internal\domain\manager\message-checkpoint\restore-path.manager.ts:100:40)
+        TestContext.<anonymous> (D:\worktree\wiring\packages\core\test\message-checkpoint\rollback-version-short-circuit.test.ts:128:51)
+        Test.runInAsyncScope (node:async_hooks:214:14)
+        Test.run (node:internal/test_runner/test:1047:25)
+        Suite.processPendingSubtests (node:internal/test_runner/test:744:18)
+        Test.postRun (node:internal/test_runner/test:1173:19)
+        Test.run (node:internal/test_runner/test:1101:12)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: RestorePath.restoreToRevision：head version 相等时跳过 meta 与正文
+    ok 4 - RestorePath.restoreToRevision：head version 相等时跳过 meta 与正文
+      ---
+      duration_ms: 0.2198
+      type: 'test'
+      ...
+    # Subtest: RestorePath.restoreToRevision：version 不等但 content_hash 相同则跳过解压与 write
+    not ok 5 - RestorePath.restoreToRevision：version 不等但 content_hash 相同则跳过解压与 write
+      ---
+      duration_ms: 0.4333
+      type: 'test'
+      location: 'D:\\worktree\\wiring\\packages\\core\\test\\message-checkpoint\\rollback-version-short-circuit.test.ts:1:7291'
+      failureType: 'testCodeFailure'
+      error: "Cannot read properties of undefined (reading 'findMetaByPathAndVersion')"
+      code: 'ERR_TEST_FAILURE'
+      name: 'TypeError'
+      stack: |-
+        _RestorePathOps.restoreToRevision (D:\worktree\wiring\packages\core\src\internal\domain\manager\message-checkpoint\restore-path.manager.ts:81:149)
+        TestContext.<anonymous> (D:\worktree\wiring\packages\core\test\message-checkpoint\rollback-version-short-circuit.test.ts:216:51)
+        Test.runInAsyncScope (node:async_hooks:214:14)
+        Test.run (node:internal/test_runner/test:1047:25)
+        Suite.processPendingSubtests (node:internal/test_runner/test:744:18)
+        Test.postRun (node:internal/test_runner/test:1173:19)
+        Test.run (node:internal/test_runner/test:1101:12)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: RestorePath.restoreToRevision：head version 不等且正文不同时仍执行 restore
+    not ok 6 - RestorePath.restoreToRevision：head version 不等且正文不同时仍执行 restore
+      ---
+      duration_ms: 8.0994
+      type: 'test'
+      location: 'D:\\worktree\\wiring\\packages\\core\\test\\message-checkpoint\\rollback-version-short-circuit.test.ts:1:9116'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+        + actual - expected
+        
+        + 'failed'
+        - 'completed'
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: 'completed'
+      actual: 'failed'
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (D:\worktree\wiring\packages\core\test\message-checkpoint\rollback-version-short-circuit.test.ts:248:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: RB-SC1：head 与 checkpoint 同 version 时回滚截断消息且正文不变
+    ok 7 - RB-SC1：head 与 checkpoint 同 version 时回滚截断消息且正文不变
+      ---
+      duration_ms: 14.0692
+      type: 'test'
+      ...
+    1..7
+not ok 2 - rollback version short-circuit（(path, version) 寻址形态）
+  ---
+  duration_ms: 88.1242
+  type: 'suite'
+  location: 'D:\\worktree\\wiring\\packages\\core\\test\\message-checkpoint\\rollback-version-short-circuit.test.ts:1:1423'
+  failureType: 'subtestsFailed'
+  error: '3 subtests failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# [maintenance] 维护任务 blob-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 version-cleanup 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.querySync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:95:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:35:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 file-cache-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 checkpoint-record-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)'
+#   }
+# }
+1..2
+# tests 8
+# suites 2
+# pass 4
+# fail 4
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3112.69
+[run-tests] 完成：2 个文件，共收集 8 条用例（扫描面：test/message-checkpoint/restore-path.test.ts, test/message-checkpoint/rollback-version-short-circuit.test.ts · 不排除）
+[run-tests] 有 1/1 批测试未全绿（第 1 批），详见上面各批的 TAP 失败明细。

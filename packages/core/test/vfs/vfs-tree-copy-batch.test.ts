@@ -300,7 +300,7 @@ describe("replaceVfsSubtree excludePrefixes（隔离豁免，T-SK1）", () => {
         // 技能文件写两次 → 两版 revision（历史旧版 + live head）
         const skillPath = `${projectRoot}/meta/skills/foo/SKILL.md`;
         await pvfs.write(skillPath, `skill-v1-${suffix}`);
-        await pvfs.write(skillPath, `skill-v2-${suffix}`, { versionCheck: false });
+        await pvfs.write(skillPath, `skill-v2-${suffix}`);
         await pvfs.write(`${projectRoot}/p.md`, `p-${suffix}`);
 
         const entryRepo = new SqliteVfsEntryRepository(ctx.conn);

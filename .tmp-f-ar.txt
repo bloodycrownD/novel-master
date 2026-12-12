@@ -1,0 +1,279 @@
+[run-tests] 收集到 1 个测试文件（扫描面：test/agent/agent-runner.test.ts · 不排除）
+TAP version 13
+# [bootstrap.migrations] migration run: vfs-unified-path-v1
+# [bootstrap.migration.vfs-unified-path-v1] 自检：vfs_entry 无 scope_key 列（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: vfs-unified-path-v1
+# [bootstrap.migrations] migration run: skill-register-v1
+# [bootstrap.migration.skill-register-v1] 自检：skill_disabled_rule 不存在（新装库或已迁移）→ no-op
+# [bootstrap.migrations] migration applied: skill-register-v1
+# [bootstrap.seed-general-agent] 缺失的 general.yaml 已按出厂定义补种
+# Subtest: AgentRunner
+    # Subtest: skillAttach hydrate：$技能 首次引用在 LLM history 附 SKILL.md 全文
+    ok 1 - skillAttach hydrate：$技能 首次引用在 LLM history 附 SKILL.md 全文
+      ---
+      duration_ms: 13.5919
+      type: 'test'
+      ...
+    # Subtest: returns stopReason=cancelled when aborted before run
+    ok 2 - returns stopReason=cancelled when aborted before run
+      ---
+      duration_ms: 4.4663
+      type: 'test'
+      ...
+    # Subtest: T-SR5: 空文本 blocks 不落原始 assistant，改落占位消息
+    ok 3 - T-SR5: 空文本 blocks 不落原始 assistant，改落占位消息
+      ---
+      duration_ms: 5.1748
+      type: 'test'
+      ...
+    # Subtest: T-ARP-C1: abort + text/thinking blocks 落库 partial assistant，无 tool_results
+    ok 4 - T-ARP-C1: abort + text/thinking blocks 落库 partial assistant，无 tool_results
+      ---
+      duration_ms: 4.7713
+      type: 'test'
+      ...
+    # Subtest: T-ARP-C2: abort + tool_use blocks 落库 assistant，不跑 runParallel，无 tool_results
+    ok 5 - T-ARP-C2: abort + tool_use blocks 落库 assistant，不跑 runParallel，无 tool_results
+      ---
+      duration_ms: 8.1101
+      type: 'test'
+      ...
+    # Subtest: T-ARP-C3: abort 后无第二次 model request，stepsExecuted===0
+    ok 6 - T-ARP-C3: abort 后无第二次 model request，stepsExecuted===0
+      ---
+      duration_ms: 4.4163
+      type: 'test'
+      ...
+    # Subtest: T-ARP-C4: abort 在 tool 执行完成后 append 前仍无 tool_results
+    ok 7 - T-ARP-C4: abort 在 tool 执行完成后 append 前仍无 tool_results
+      ---
+      duration_ms: 7.0429
+      type: 'test'
+      ...
+    # Subtest: 生命周期与 stream 事件携带一致 runId
+    ok 8 - 生命周期与 stream 事件携带一致 runId
+      ---
+      duration_ms: 1.8463
+      type: 'test'
+      ...
+    # Subtest: maxSteps=1: runs tool once, no second model call
+    ok 9 - maxSteps=1: runs tool once, no second model call
+      ---
+      duration_ms: 5.2337
+      type: 'test'
+      ...
+    # Subtest: maxSteps=3: two tool rounds then text completion
+    ok 10 - maxSteps=3: two tool rounds then text completion
+      ---
+      duration_ms: 7.1398
+      type: 'test'
+      ...
+    # Subtest: T-AR2: does not emit session.message.received after successful assistant append
+    ok 11 - T-AR2: does not emit session.message.received after successful assistant append
+      ---
+      duration_ms: 0.6955
+      type: 'test'
+      ...
+    # Subtest: emits agent.step.committed after each assistant and tool_results append
+    ok 12 - emits agent.step.committed after each assistant and tool_results append
+      ---
+      duration_ms: 4.9762
+      type: 'test'
+      ...
+    # Subtest: tool_results 与 run_finished 携带 vfsMutated
+    ok 13 - tool_results 与 run_finished 携带 vfsMutated
+      ---
+      duration_ms: 10.0291
+      type: 'test'
+      ...
+    # Subtest: propagates doom_loop from identical tool_use blocks
+    ok 14 - propagates doom_loop from identical tool_use blocks
+      ---
+      duration_ms: 4.0298
+      type: 'test'
+      ...
+    # Subtest: captures checkpoint once after parallel mutating tools
+    ok 15 - captures checkpoint once after parallel mutating tools
+      ---
+      duration_ms: 20.7791
+      type: 'test'
+      ...
+    # Subtest: does not capture checkpoint after read-only tool round
+    ok 16 - does not capture checkpoint after read-only tool round
+      ---
+      duration_ms: 20.341
+      type: 'test'
+      ...
+    # Subtest: tool_result content includes VfsError path from ToolOutput.formatErrorForLlm
+    ok 17 - tool_result content includes VfsError path from ToolOutput.formatErrorForLlm
+      ---
+      duration_ms: 12.214
+      type: 'test'
+      ...
+    # Subtest: T-AR-01: edit failure tool_result has no physical path prefix
+    not ok 18 - T-AR-01: edit failure tool_result has no physical path prefix
+      ---
+      duration_ms: 17.9226
+      type: 'test'
+      location: 'D:\\worktree\\wiring\\packages\\core\\test\\agent\\agent-runner.test.ts:1:24532'
+      failureType: 'testCodeFailure'
+      error: |-
+        The expression evaluated to a falsy value:
+        
+          assert.ok(resultBlock.content.includes("[REPLACE_NOT_FOUND]"))
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: '=='
+      stack: |-
+        TestContext.<anonymous> (D:\worktree\wiring\packages\core\test\agent\agent-runner.test.ts:1185:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: T-AR-02: write 工具不再有版本冲突：stale options 被 schema 剥离，last-write-wins 成功
+    ok 19 - T-AR-02: write 工具不再有版本冲突：stale options 被 schema 剥离，last-write-wins 成功
+      ---
+      duration_ms: 9.6623
+      type: 'test'
+      ...
+    # Subtest: T-AR-03: edit failure tool_result includes LCS snippet
+    not ok 20 - T-AR-03: edit failure tool_result includes LCS snippet
+      ---
+      duration_ms: 9.1488
+      type: 'test'
+      location: 'D:\\worktree\\wiring\\packages\\core\\test\\agent\\agent-runner.test.ts:1:27598'
+      failureType: 'testCodeFailure'
+      error: |-
+        The expression evaluated to a falsy value:
+        
+          assert.ok(resultBlock.content.includes("function hello()"))
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: '=='
+      stack: |-
+        TestContext.<anonymous> (D:\worktree\wiring\packages\core\test\agent\agent-runner.test.ts:1319:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: T-AR-04: edit failure must not be bare Tool failed: edit
+    ok 21 - T-AR-04: edit failure must not be bare Tool failed: edit
+      ---
+      duration_ms: 13.6338
+      type: 'test'
+      ...
+    # Subtest: propagates doom_loop from cross-round A-B-A-B pattern
+    ok 22 - propagates doom_loop from cross-round A-B-A-B pattern
+      ---
+      duration_ms: 5.6685
+      type: 'test'
+      ...
+    # Subtest: T-ITA-03: degraded tool args → no RUN_FAILED, tool_result ok:false, run continues
+    ok 23 - T-ITA-03: degraded tool args → no RUN_FAILED, tool_result ok:false, run continues
+      ---
+      duration_ms: 4.0166
+      type: 'test'
+      ...
+    # Subtest: T-ITA-04: degraded + valid tool mixed, id-aligned, only valid runs
+    ok 24 - T-ITA-04: degraded + valid tool mixed, id-aligned, only valid runs
+      ---
+      duration_ms: 4.3063
+      type: 'test'
+      ...
+    # Subtest: T-CA4a: definition prompts.customAttach 非空 → 只有最新一条 user 消息含 extra-info
+    ok 25 - T-CA4a: definition prompts.customAttach 非空 → 只有最新一条 user 消息含 extra-info
+      ---
+      duration_ms: 13.8039
+      type: 'test'
+      ...
+    # Subtest: T-CA4b: definition 无 customAttach → user 消息 body 不出现 extra-info 段
+    ok 26 - T-CA4b: definition 无 customAttach → user 消息 body 不出现 extra-info 段
+      ---
+      duration_ms: 7.0472
+      type: 'test'
+      ...
+    # Subtest: thinking 偏好抛 PreferencesError 时回退 false（默认关），run 正常完成并记标签日志
+    ok 27 - thinking 偏好抛 PreferencesError 时回退 false（默认关），run 正常完成并记标签日志
+      ---
+      duration_ms: 5.6551
+      type: 'test'
+      ...
+    1..27
+not ok 1 - AgentRunner
+  ---
+  duration_ms: 281.6741
+  type: 'suite'
+  location: 'D:\\worktree\\wiring\\packages\\core\\test\\agent\\agent-runner.test.ts:1:4849'
+  failureType: 'subtestsFailed'
+  error: '2 subtests failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# [maintenance] 维护任务 blob-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 version-cleanup 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.querySync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:95:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:35:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 file-cache-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)\\n' +
+#       '    at runNextTicks (node:internal/process/task_queues:65:5)\\n' +
+#       '    at process.processImmediate (node:internal/timers:453:9)'
+#   }
+# }
+# [maintenance] 维护任务 checkpoint-record-gc 执行失败（幂等，下次安排/启动重跑） {
+#   error: {
+#     name: 'TdbcError',
+#     message: 'Connection is closed',
+#     code: 'CONNECTION_CLOSED',
+#     stack: 'TdbcError: Connection is closed\\n' +
+#       '    at BetterSqlite3Connection.assertOpen (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:136:19)\\n' +
+#       '    at BetterSqlite3Connection.executeSync (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:81:14)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\tdbc-driver-better-sqlite3\\\\src\\\\connection.ts:31:42)\\n' +
+#       '    at <anonymous> (D:\\\\worktree\\\\wiring\\\\packages\\\\core\\\\src\\\\internal\\\\infra\\\\tdbc\\\\logic\\\\async-mutex.ts:15:45)'
+#   }
+# }
+1..1
+# tests 27
+# suites 1
+# pass 25
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4379.6232
+[run-tests] 完成：1 个文件，共收集 27 条用例（扫描面：test/agent/agent-runner.test.ts · 不排除）
+[run-tests] 有 1/1 批测试未全绿（第 1 批），详见上面各批的 TAP 失败明细。

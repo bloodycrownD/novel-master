@@ -16,8 +16,8 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/either.js";
 import type { EnvSecretStoreLike } from "@/api/model/sksp/env-secret-store-like.js";
+import { CoreInternal } from "@/api/registry/core-internal.js";
 import { SkspPlatform, type PlatformSkspName } from "@/internal/domain/component/sksp/platform.js";
-import { EnvSecretStore } from "@/internal/domain/manager/sksp/sksp-factory.manager.js";
 
 /**
  * 解析平台字符串 → SKSP driver 名称（desktop 启动装配用）。platform 由调用方
@@ -63,5 +63,7 @@ export function registerPlatformDriver(drivers: { macos: () => void; linux: () =
 // nm-style: keep-bare — 登记表出口契约按函数名转出（负责人拍板：与另外两个启动函数同落点），desktop create-desktop-runtime 按名引用。
 export function createEnvSecretStore(envDisabled: boolean): EnvSecretStoreLike | undefined {
     if (envDisabled) return undefined;
-    return new EnvSecretStore();
+    // 构造参数整改「管理器全部托管」：EnvSecretStore 登记成内部行 envSecretStore，这里经行取
+    //（CoreInternal 在 core-services 模块加载即绑定，早于本函数被调的 install 时点）。
+    return CoreInternal.get("envSecretStore");
 }

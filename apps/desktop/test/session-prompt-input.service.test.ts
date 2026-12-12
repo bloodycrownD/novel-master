@@ -31,9 +31,8 @@ import { SessionPromptInputManager } from "../../../packages/core/dist/internal/
 // 退役（方案行表「sessionKkv 行改 new SqliteSessionKkv」），按「测试一律直调
 // 装配落点」的口径经 shim 同款深路径现造（conn 在类内经取值属性取当代条目）。
 import { SqliteSessionKkv } from "../../../packages/core/dist/internal/domain/repo/session-kkv/sqlite-session-kkv.js";
-import { CoreServices } from "@novel-master/core/registry";
+import { type CoreRows, CoreServices } from "@novel-master/core/registry";
 import type { MessageRuntimeService } from "@novel-master/core/service/chat";
-import type { VfsService } from "@novel-master/core/service/vfs";
 import {
     setupDesktopDbTestEnv,
     teardownDesktopDbTestEnv,
@@ -76,7 +75,7 @@ function bodyText(content: unknown): string {
 function makeManager(
     rt: DesktopNovelMasterRuntime,
     counts?: { list: number; workplace: number; skills: number },
-    wrapVfs?: (base: ReturnType<DesktopNovelMasterRuntime["vfs"]>) => ReturnType<DesktopNovelMasterRuntime["vfs"]>,
+    wrapVfs?: (base: ReturnType<CoreRows["vfs"]>) => ReturnType<CoreRows["vfs"]>,
 ): SessionPromptInputManager {
     if (counts != null || wrapVfs != null) {
         if (counts != null) {
@@ -95,10 +94,15 @@ function makeManager(
             CoreServices.register("messages", messagesProbe);
         }
         // workplace 足迹：vfs 行（行缓存「造的函数」）；rt.vfs 是装配期捕获的原行
-        // 函数引用，替身内调它不会经条目回环。
-        CoreServices.register("vfs", (): VfsService => {
+        // 函数引用，替身内调它不会经条目回环。行面返回 RevisionAwareVfsService
+        // （runtime 契约面放宽成 VfsService，装配点 rt.vfs 即本行函数），断言回行
+        // 面。计数口径 = 装配段句柄获取（build 在 assemble 前经该工厂现造读口，
+        // 弃权检查点②之后才执行）；分段弃权用例显式传 definition 短路 resolver——
+        // agent 定义解析也消费本工厂，不短路时解析段的调用会污染「弃权后计数
+        // 为 0」的判据。
+        CoreServices.register("vfs", (): ReturnType<CoreRows["vfs"]> => {
             if (counts != null) counts.workplace += 1;
-            const base = rt.vfs();
+            const base = rt.vfs() as ReturnType<CoreRows["vfs"]>;
             return wrapVfs == null ? base : wrapVfs(base);
         });
         if (counts != null) {
@@ -350,6 +354,12 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         };
     }
 
+    // 分段弃权用例统一显式传定义：resolver 的 agent 定义解析（file-based 仓储）
+    // 也消费 vfs 行工厂——workplace 探针缝，显式定义短路 resolver 段，工厂调用
+    // 回到「装配段句柄获取」专属坐标，「弃权后计数为 0」的判据不被解析段污染。
+    // 内容与 workspace 当前空白 agent 同构（assemble / prepare 的五段结构一致）。
+    const definition = DefaultAgentDefinition.build("build-bail");
+
     it("检查点①（解析 agent 之后）翻真：取消息一步都不许跑", async () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
@@ -371,7 +381,7 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         const counts = { list: 0, workplace: 0, skills: 0 };
         const r2 = await makeManager(rt, counts).build(
             { projectId, sessionId },
-            undefined,
+            definition,
             { shouldBail: bailAt(2) },
         );
         assert.ok(r2.ok && r2.value === null, "第②段弃权应返回 null 哨兵");
@@ -390,7 +400,7 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         const counts = { list: 0, workplace: 0, skills: 0 };
         const r3 = await makeManager(rt, counts).build(
             { projectId, sessionId },
-            undefined,
+            definition,
             // 八期给 listBySession 加了 checkpoint（分片级），shouldBail 的调用次数
             // 因此前移，"第 N 次调用" 不再是稳定坐标。改用**足迹判据**：workplace 句柄
             // 已取过（装配起步）且 skills 还没取（prepare 未进）时才翻真。
@@ -412,7 +422,7 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         const counts = { list: 0, workplace: 0, skills: 0 };
         const r4 = await makeManager(rt, counts).build(
             { projectId, sessionId },
-            undefined,
+            definition,
             // 同上：四段足迹全部出现过（list/workplace/skills 各 ≥1）才翻真，
             // 不依赖 shouldBail 的调用序号。
             { shouldBail: () => counts.list >= 1 && counts.workplace >= 1 && counts.skills >= 1 },
@@ -490,7 +500,7 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         const counts = { list: 0, workplace: 0, skills: 0 };
         const bundleResult = await makeManager(rt, counts).build(
             { projectId, sessionId },
-            undefined,
+            definition,
             { shouldBail: () => false },
         );
         if (!bundleResult.ok) throw bundleResult.error;

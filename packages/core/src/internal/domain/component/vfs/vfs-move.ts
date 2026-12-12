@@ -7,6 +7,7 @@
 import { AppError, AppErrorOps } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { Path } from "@/api/common/path.js";
+import type { TxRepositories } from "@/internal/infra/tdbc/ports/repository-manager.port.js";
 import type { VfsRestorePort } from "../../model/vfs/vfs-restore.js";
 import type { VfsService } from "../../model/vfs/vfs-service.js";
 
@@ -26,15 +27,15 @@ export const VfsMove = {
    *
    * nm-style: keep-public — 「已存在目录视为成功、文件报 NOT_A_DIRECTORY」的 mkdir 幂等判据（mkdir → read 二段探测）由本方法承载，与下方 mkdirIgnoreExists 的宽松口径（不区分文件/目录）是两条语义；唯一生产调用方 ensure-directory-chain.manager 只消费判定结果。
    */
-    async mkdirIgnoreExistingDirectory(vfs: VfsRestorePort, path: string): Promise<Result<void, VfsNotADirectoryError>> {
-        const made = await vfs.mkdir(path);
+    async mkdirIgnoreExistingDirectory(repos: TxRepositories, vfs: VfsRestorePort, path: string): Promise<Result<void, VfsNotADirectoryError>> {
+        const made = await vfs.mkdirInTransaction(repos, path);
         if (made.ok) {
             return Result.ok(undefined);
         }
         if (!AppErrorOps.is(made.error, "VFS_ALREADY_EXISTS")) {
             return Result.err(made.error);
         }
-        const read = await vfs.read(path);
+        const read = await vfs.readInTransaction(repos, path);
         if (read.ok) {
             return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { detail: `Not a directory: ${path}`, path }));
         }

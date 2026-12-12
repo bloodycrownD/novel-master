@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  freshCore  } from "../helpers/fresh-core.js";
+import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -11,7 +12,7 @@ describe("worktree getDirRule", () => {
     it("returns undefined when no rule exists and persisted fields when set", async () => {
         const ctx = getNovelMasterTestContext();
         const root = `/projects/gdr-${testIsolationSuffix()}/workplace`;
-        const wt = freshCore(ctx.conn).get("workplaceAt")(root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
         const dirPath = `${root}/my-dir`;
 
         assert.equal(unwrap(await wt.getDirRule(dirPath)), undefined);

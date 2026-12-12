@@ -39,7 +39,8 @@ export const Workplace = {
             return;
         }
         await CoreServices.get("workplaceOps").refreshRuleSnapshot(session.sessionId, {
-            workplace: rt.workplace(rootPath),
+            workplace: rt.workplace,
+            workplaceRootPath: rootPath,
         });
     },
 
@@ -50,13 +51,13 @@ export const Workplace = {
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             // DTO 映射层：core 行只带绝对路径，名字 / 父目录 / 相对路径这三个渲染期
             // 同步消费的字段在这里补齐（显示用，不许当路径用）。
-            const workplace = built.value.workplace(req.rootPath);
-            const rows = await workplace.buildListRows();
+            const workplace = built.value.workplace;
+            const rows = await workplace.buildListRows(req.rootPath);
             if (!rows.ok) return IpcResults.err(FormatIpcError.format(rows.error));
             const data: WorkplaceListRowDto[] = rows.value.map((row) => {
                 // 行必在面板根子树内（buildListRows 契约），relativePath / dirname 的
                 // Err 不可达；兜底退文件名 / 全树根，同 displayRelative 的 null 语义。
-                const relative = workplace.relativePath(row.path);
+                const relative = workplace.relativePath(req.rootPath, row.path);
                 const relativePath = relative.ok ? relative.value : Path.basename(row.path);
                 const parent = Path.dirname(row.path);
                 const parentPath = parent.ok ? parent.value : "/";
@@ -75,7 +76,7 @@ export const Workplace = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
-            await rt.workplace(req.rootPath).setDirRule({
+            await rt.workplace.setDirRule(req.rootPath, {
                 dirPath: req.dirPath,
                 ruleEnabled: req.ruleEnabled,
                 sortField: req.sortField,
@@ -98,7 +99,7 @@ export const Workplace = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
-            await rt.workplace(req.rootPath).setFileRule({
+            await rt.workplace.setFileRule({
                 path: req.path,
                 inclusionMode: req.inclusionMode,
             });
@@ -116,7 +117,7 @@ export const Workplace = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
-            const rule = await rt.workplace(req.rootPath).getDirRule(req.dirPath);
+            const rule = await rt.workplace.getDirRule(req.dirPath);
             if (!rule.ok) return IpcResults.err(FormatIpcError.format(rule.error));
             if (rule.value == null) {
                 return { ok: true, data: null };

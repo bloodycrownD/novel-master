@@ -182,7 +182,7 @@ async function buildPromptAssemblyFromLayout(layout: AgentPromptLayout, ctx: Pro
 
     if (layout.dynamicEnabled === true && agentStepIndex === 0) {
         for (const block of layout.dynamic) {
-            const expanded = await CoreInternal.get("dynamicMacrosExpansion").expand(block.content, { now: ctx.now, workplace: ctx.workplace, filetree: ctx.filetree });
+            const expanded = await CoreInternal.get("dynamicMacrosExpansion").expand(block.content, { now: ctx.now, workplaceRootPath: ctx.workplaceRootPath, filetree: ctx.filetree });
             if (!expanded.ok) {
                 return Result.err(expanded.error);
             }
@@ -513,7 +513,7 @@ export class PromptBuilder {
 
     if (layout.dynamicEnabled === true && agentStepIndex === 0) {
       for (const block of layout.dynamic) {
-        const expanded = await CoreInternal.get("dynamicMacrosExpansion").expand(block.content, { now: ctx.now, workplace: ctx.workplace, filetree: ctx.filetree });
+        const expanded = await CoreInternal.get("dynamicMacrosExpansion").expand(block.content, { now: ctx.now, workplaceRootPath: ctx.workplaceRootPath, filetree: ctx.filetree });
         if (!expanded.ok) {
           return Result.err(expanded.error);
         }

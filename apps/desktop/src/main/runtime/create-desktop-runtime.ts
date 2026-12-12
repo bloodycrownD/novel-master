@@ -126,9 +126,10 @@ export const DesktopRuntimeFactory = {
             sessionFs: CoreServices.get("sessionFs"),
             messageCheckpoint: CoreServices.get("messageCheckpoint"),
             vfs: sessionVfs,
-            vfsIo: CoreServices.get("vfsIo"),
+            // vfsIo 行随构造参数整改拍平成缓存实例：这里包一层薄取件，rt.vfsIo() 调用面不变（服务无内存状态，与原每次现造同语义）。
+            vfsIo: () => CoreServices.get("vfsIo"),
             fileHistory: () => CoreServices.get("fileHistory"),
-            workplace: CoreServices.get("workplaceAt"),
+            workplace: CoreServices.get("workplace"),
             vfsParts: CoreServices.get("vfsParts"),
             workplaceOps: CoreServices.get("workplaceOps"),
             agentTurn: CoreServices.get("agentTurn"),

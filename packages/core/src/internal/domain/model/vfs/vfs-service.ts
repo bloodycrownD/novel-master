@@ -4,8 +4,8 @@
  * @module domain/model/vfs/vfs-service.port
  *
  * @remarks
- * Implemented by the single tree service (`DefaultVfsService` / revision-aware
- * wrapper) in service layer. Builtin tools and external consumers depend on this
+ * Implemented by the single tree service (VfsManager / revision-aware wrapper)
+ * in manager layer. Builtin tools and external consumers depend on this
  * port only — not on `service/vfs`. Paths are absolute tree paths.
  */
 

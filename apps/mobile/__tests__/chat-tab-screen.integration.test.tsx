@@ -219,7 +219,9 @@ function buildHarnessManager(): SessionStreamUnitManager {
     fakeServices('agentRunManager', {run: mockRunAgentTurn});
     // 通知与保活走真类实例（生产同款；notifee 经 jest 全局映射走 mock）。
     fakeServices('notifications', new AgentFinishedNotification());
-    const manager = new SessionStreamUnitManager({});
+    fakeServices('streamUnitTuning', {yieldQuantum: async () => undefined});
+    fakeServices('tokenEstimatorFactory', {createForSession: () => null});
+    const manager = new SessionStreamUnitManager();
     // chatSessions / chatMessages 两行的判活与投影口经本槽取 harness manager
     //（与 mockRuntime.sessionStreamUnitManager 同一实例，断言面不变）。
     fakeServices('sessionStreamUnitManager', manager);

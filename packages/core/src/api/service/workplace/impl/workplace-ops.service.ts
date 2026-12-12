@@ -58,7 +58,7 @@ export class DefaultWorkplaceOpsService implements WorkplaceOpsServicePort {
         return WorkplaceRuleOps.cycleFileInclusion(p);
     }
 
-    toggleDirRuleEnabled(p: { readonly workplace: WorkplaceRuleOpsSlice; readonly dirPath: string; readonly currentlyEnabled: boolean }): Promise<Result<boolean, AppError>> {
+    toggleDirRuleEnabled(p: { readonly workplace: WorkplaceRuleOpsSlice; readonly rootPath: string; readonly dirPath: string; readonly currentlyEnabled: boolean }): Promise<Result<boolean, AppError>> {
         return WorkplaceRuleOps.toggleDirRuleEnabled(p);
     }
 
@@ -66,7 +66,7 @@ export class DefaultWorkplaceOpsService implements WorkplaceOpsServicePort {
         return WorkplaceRuleOps.migrateRulesForRename(p);
     }
 
-    setDefaultDirRule(p: { readonly workplace: WorkplaceRuleOpsSlice; readonly dirRule: SetDirRuleInput }): Promise<Result<void, AppError>> {
+    setDefaultDirRule(p: { readonly workplace: WorkplaceRuleOpsSlice; readonly rootPath: string; readonly dirRule: SetDirRuleInput }): Promise<Result<void, AppError>> {
         return WorkplaceRuleOps.setDefaultDirRule(p);
     }
 

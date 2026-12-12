@@ -107,7 +107,7 @@ function makeScanHarness(args: {
         hasCalls: () => hasCalls,
         insertCalls: () => insertCalls,
         run: () =>
-            new BackfillBaselineOps({ entryRepo, messageRepo, checkpointRepo, sessionKkv: {} as SessionKkvRepository, projectId: "p1", sessionId: "s1" }).backfill({ signal: controller.signal }),
+            new BackfillBaselineOps().backfill({ entryRepo, messageRepo, checkpointRepo, sessionKkv: {} as SessionKkvRepository, projectId: "p1", sessionId: "s1" }, { signal: controller.signal }),
     };
 }
 
@@ -119,7 +119,7 @@ describe("createBackfillBaselineOps.backfill 弃权信号（r3-run-4 步骤 2）
         );
         const hasCheckpoint = mock.fn(async (): Promise<boolean> => false);
         const insertCheckpoint = mock.fn(async (): Promise<void> => undefined);
-        const result = await new BackfillBaselineOps({
+        const result = await new BackfillBaselineOps().backfill({
             entryRepo: {
                 listFileHeadsUnderPrefix: async () => [
                     { entryId: "e1", path: "/a.md", headVersion: 1 },
@@ -136,7 +136,7 @@ describe("createBackfillBaselineOps.backfill 弃权信号（r3-run-4 步骤 2）
             sessionKkv: {} as SessionKkvRepository,
             projectId: "p1",
             sessionId: "s1",
-        }).backfill({ signal: AbortSignal.abort() });
+        }, { signal: AbortSignal.abort() });
         assert.equal(
             (findLastCheckpointedMessageId as ReturnType<typeof mock.fn>).mock.callCount(),
             0,
@@ -184,7 +184,7 @@ describe("createBackfillBaselineOps.backfill 弃权信号（r3-run-4 步骤 2）
         );
         const hasCheckpoint = mock.fn(async (): Promise<boolean> => false);
         const insertCheckpoint = mock.fn(async (): Promise<void> => undefined);
-        const result = await new BackfillBaselineOps({
+        const result = await new BackfillBaselineOps().backfill({
             entryRepo: {
                 listFileHeadsUnderPrefix: async () => [
                     { entryId: "e1", path: "/a.md", headVersion: 1 },
@@ -201,7 +201,7 @@ describe("createBackfillBaselineOps.backfill 弃权信号（r3-run-4 步骤 2）
             sessionKkv: {} as SessionKkvRepository,
             projectId: "p1",
             sessionId: "s1",
-        }).backfill();
+        }, );
         assert.equal(result.confirmedNoGap, true, "不传 signal 必须照旧全量完成");
         assert.equal(
             (findLastCheckpointedMessageId as ReturnType<typeof mock.fn>).mock.callCount(),
@@ -243,7 +243,7 @@ describe("createBackfillBaselineOps.backfill 弃权信号（r3-run-4 步骤 2）
         // 起点若靠「最后一个 checkpointed id」单点收敛会把 m1..m9 永久跳过。
         let insertCalls = 0;
         const inserted: string[] = [];
-        const result = await new BackfillBaselineOps({
+        const result = await new BackfillBaselineOps().backfill({
             entryRepo: {
                 listFileHeadsUnderPrefix: async () => [
                     { entryId: "e1", path: "/a.md", headVersion: 1 },
@@ -265,7 +265,7 @@ describe("createBackfillBaselineOps.backfill 弃权信号（r3-run-4 步骤 2）
             sessionKkv: {} as SessionKkvRepository,
             projectId: "p1",
             sessionId: "s1",
-        }).backfill();
+        }, );
         assert.equal(result.confirmedNoGap, true);
         assert.equal(insertCalls, 8, "m1 被并发建点后跳过、m2..m9 共 8 条照写");
         assert.deepEqual(inserted, ["m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9"]);
@@ -295,8 +295,7 @@ describe("backfillMissingBaselines(service) 弃权信号", () => {
     it("T-BACKFILL-ABORT-SVC: 中断时不写游标；下一轮不带 signal 补齐剩余空窗", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(
-            `P-bfa-${testIsolationSuffix()}`
-        ));
+            `P-bfa-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
         await svfs.write(`/projects/${project.id}/sessions/${session.id}/workplace/a.md`, "v1");

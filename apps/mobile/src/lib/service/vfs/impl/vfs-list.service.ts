@@ -3,7 +3,7 @@
  * 排序、纳入元数据与文件数；无 workplace 的宿主（全部文件页、技能详情页
  * meta 子树）保持 `vfs.list` 权威源 + 客户端 orphan 排序。排序与标签查询经
  * 取值属性 workplaceOps（core workplaceOps 行现取），展示映射留 lib/logic/vfs。
- * workplace 按 workplaceRootPath 现建，本模块不持 runtime。端口面见
+ * workplace 取核心行实例（rootPath 逐方法上传），本模块不持 runtime。端口面见
  * `../port/vfs-list.port.ts`。
  */
 import {Result} from '@novel-master/core/common';
@@ -29,9 +29,9 @@ export class VfsListManager implements VfsListService {
     // nm-style: keep-public — reload 数据流（listDir / vfs.list + 行映射）的唯一编排点，单点是消费 hook 的正常形态
     async reloadRows(p: ReloadRowsParams): Promise<Result<MappedVfsRow[], unknown>> {
         const {workplaceRootPath, path, labelByPath} = p;
-        const workplace = workplaceRootPath != null ? this.workplace(workplaceRootPath) : null;
+        const workplace = workplaceRootPath != null ? this.workplace : null;
         try {
-            if (workplace == null) {
+            if (workplace == null || workplaceRootPath == null) {
                 const listed = await this.vfs().list(path);
                 if (!listed.ok) {
                     return Result.err(listed.error);
@@ -46,7 +46,7 @@ export class VfsListManager implements VfsListService {
                 const ordered = VfsDirectChildrenOrder.sortOrphanEntries(mapped, null, this.workplaceOps);
                 return Result.ok(ordered.map(row => ({...row, subtitle: '', badge: null})));
             }
-            const listed = await workplace.listDir(path);
+            const listed = await workplace.listDir(workplaceRootPath, path);
             if (!listed.ok) {
                 return Result.err(listed.error);
             }

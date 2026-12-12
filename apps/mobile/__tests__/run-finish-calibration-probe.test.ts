@@ -226,7 +226,9 @@ describe('run-finish-calibration-probe — manager 级集成', () => {
         // 挂起实现保持「终态只由校准兜底驱动」的现场。
         Services.register('agentRunManager', {run: runAgentTurn} as never);
         Services.register('messages', {listBySession: jest.fn(async () => ({kind: 'completed' as const, value: []})), listBySessionTail: jest.fn(async () => ({kind: 'completed' as const, value: []})), listBySessionPage: jest.fn(async () => ({kind: 'completed' as const, value: []}))});
-        const manager = new SessionStreamUnitManager({});
+        Services.register('streamUnitTuning', {yieldQuantum: async () => undefined} as never);
+        Services.register('tokenEstimatorFactory', {createForSession: () => null});
+        const manager = new SessionStreamUnitManager();
         manager.markHydrated();
         liveManagers.push(manager);
         return {eventBus, manager};

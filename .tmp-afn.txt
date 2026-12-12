@@ -1,0 +1,48 @@
+PASS __tests__/agent-finished-notification.test.ts
+  agent-finished-notification
+    T-P4: 通知触发条件
+      √ app 在后台 + run 成功 → 发完成通知 (4 ms)
+      √ app 在前台（任意页面，含停留生成中会话）→ 不发 (1 ms)
+      √ app 在后台 + run 失败 → 发失败通知 (1 ms)
+    T-P5: 失败 5 分钟合并
+      √ 同会话 5 分钟内多次失败只发一条
+      √ 不同会话的失败互不合并 (1 ms)
+      √ 超过 5 分钟窗口后同会话失败再次发送 (1 ms)
+      √ 成功通知不占用失败合并窗口
+    权限申请
+      √ 授权后返回 true (1 ms)
+      √ 拒绝后降级：返回 false 且后续不再申请 (1 ms)
+      T-K7: 权限状态查询与手动申请
+        √ 状态查询两态：AUTHORIZED/PROVISIONAL → authorized，DENIED → denied (1 ms)
+        √ Android<33 恒 authorized（不查系统设置） (1 ms)
+        √ 手动申请 authorized：返回 authorized 且不跳设置页
+        √ 手动申请 denied：openNotificationSettings 被调（不带 channelId）并返回 denied (1 ms)
+        √ permissionDenied 降级不影响手动路径：降级后手动仍直发 requestPermission
+    MF-8: 平台门禁（完成通知 + 常驻链路）
+      √ iOS 上 notifyAgentRunFinished 不走到 Android-only API（createChannel / displayNotification 均不调用） (1 ms)
+      √ iOS 调用不消耗失败合并窗口：切回 android 后同会话失败仍发通知
+      √ svc/B-1: iOS 上 AgentFinishedNotification.setResidentEnabled(true) 零 display、零 stop（常驻链路门禁） (1 ms)
+    MF-3: 后台点按（onBackgroundEvent）
+      √ PRESS 携带 sessionId 时触发 tapHandler（与前台共用同一入口） (1 ms)
+      √ 非 PRESS 事件与无 sessionId 的 PRESS 不触发 tapHandler
+      √ 后台点按记录待导航意图，回前台后消费一次 (321 ms)
+    MF-4: 保活起停串行化
+      √ stop 在途期间重新拉起仍生效：链收敛后前台服务回到运行 (1 ms)
+      √ stopForegroundService reject 后标记复位，后续重新拉起仍能发起 (14 ms)
+      √ stop 在途且期望又变回运行时，未执行的 stop 直接跳过（服务不停）
+  保活通知内容与多会话（常驻 resident 模式）
+    √ T-K1: 开关启停——(true) 以 asForegroundService+ongoing 拉起空闲通知，(false) 停服务
+    √ T-K2: 空闲↔生成文案切换——labels 空闲无 body，登记标签切「正在生成」，摘标签回空闲 (1 ms)
+    √ 带标签启动：标题/正文含会话名与项目名 (1 ms)
+    √ 同 id 重发刷新内容：标签变化时运行中通知更新
+    √ T-K3: 多会话最后一个收尾回空闲文案，服务不停（反转随 run 停服）
+    √ resident 关闭时的按会话收尾是安全 no-op（不真调 stop、零 display） (1 ms)
+    √ 同标签重复登记不刷新（无谓重发抑制）
+    √ T-K4: resident=false 时标签操作为 no-op；常驻关但服务在跑的兜底摘除停服务 (1 ms)
+    √ T-K11: 生成中关开关——立即停服且标签保留；关开关状态标签操作零副作用；重开后带标签拉起 (1 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       32 passed, 32 total
+Snapshots:   0 total
+Time:        4.773 s
+Ran all test suites matching /__tests__\\agent-finished-notification.test.ts/i.

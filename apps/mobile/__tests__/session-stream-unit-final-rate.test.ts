@@ -154,11 +154,9 @@ function buildHarness(options?: {
     } as never);
     Services.register('agentRunManager', {run: runAgentTurn} as never);
     Services.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
-    const manager = new SessionStreamUnitManager({
-        settledGraceMs: TEST_SETTLED_GRACE_MS,
-        runStateService: options?.runStateStore,
-        yieldQuantum: async () => undefined,
-    });
+    Services.register('streamUnitTuning', {settledGraceMs: TEST_SETTLED_GRACE_MS, yieldQuantum: async () => undefined} as never);
+    Services.register('tokenEstimatorFactory', {createForSession: () => null});
+    const manager = new SessionStreamUnitManager();
     // 无持久层：水合手动标记完成（settled 投影读口受 hydrated 门禁约束）；
     // 有持久层：交给构造 kick 的 hydrate（跨重启用例显式 await）。
     if (options?.runStateStore == null) {

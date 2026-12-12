@@ -46,7 +46,6 @@ import {  SqliteSavedModelRepository  } from "../../../src/internal/domain/repo/
 import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../../src/internal/domain/model/provider/builtin-providers.js";
 import type { SavedModel } from "../../../src/api/model/provider/saved-model.js";
 import {  WorkplaceManager  } from "../../../src/internal/domain/manager/workplace/workplace.manager.js";
-import {  SqliteWorkplaceRepository  } from "../../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import type { DefaultModelRequestService, ModelRequestOptions } from "../../../src/internal/domain/manager/provider/model-request.manager.js";
 import type { VfsService } from "@novel-master/core/service/vfs";
 import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -660,7 +659,8 @@ describe("T-SS-7：子会话首次装配 workplace 的 KKV 快照隔离", () => 
         // fillPolicy=full——子 agent 写入的 /outline.md 经真实 WorkplaceManager
         // 评估出 full 行（与原 mock「恒返回 /outline.md 的 full 行」同语义；评估
         // 按 wtScope=父工作区走，快照与缓存写子 KKV 的行为面正是本用例所锁）。
-        unwrap(await new WorkplaceManager({conn: ctx.conn, rootPath: parentRoot, vfs: new SqliteVfsEntryRepository(ctx.conn), workplace: new SqliteWorkplaceRepository(ctx.conn)}).setDirRule({dirPath: parentRoot, fillPolicy: "full"}));
+        // 零参构造 + rootPath 作方法首参（仓储经 repos 行现取，绑当代连接）。
+        unwrap(await new WorkplaceManager().setDirRule(parentRoot, {dirPath: parentRoot, fillPolicy: "full"}));
         const runtime = await makeRuntime(ctx, { modelRequests });
         captureChildSessions(runtime, childIds);
         runtime.eventBus = realEventBus();

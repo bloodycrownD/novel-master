@@ -15,6 +15,7 @@ import type {ProjectComposerStatusManager} from '@/lib/manager/project-composer-
 import type {ProjectLifecycleManager} from '@/lib/manager/project-lifecycle.manager';
 import type {StartupCleanupManager} from '@/lib/manager/startup-cleanup.manager';
 import type {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
+import type {SessionStreamTokenEstimatorFactory, SessionStreamUnitTuning} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import type {CloudSyncProgressUiState} from '@/lib/model/cloud-sync/cloud-sync-progress-view';
 import type {AgentActivityRepo} from '@/lib/repository/agents/port/agent-activity.port';
@@ -77,7 +78,10 @@ import type {VfsMarkdownPreviewEngineService} from './files/port/vfs-markdown-pr
  * 静态守卫从本类型解析名字集合，不许回退守卫内字面量名单——增删条目先改这里，
  * RuntimeEntries 键集合随本名单派生，漏改即编译红）：名字 = runtime.port 成员名
  * （撞名者改 core 前缀，install 显式改名；mcp 条目随 R13 退役，MCP 接入走
- * mcpConfig seams），sessionStreamUnitManager 由组装根 register 补登。
+ * mcpConfig seams），sessionStreamUnitManager 由组装根 register 补登；
+ * tokenEstimatorFactory / streamUnitTuning 是构造参数整改（负责人 2026-12-13 口径）
+ * 收进来的两个非服务装配行（估算器工厂 / 调优旋钮配置），行工厂补登，进本名单后
+ * 服务实现可按条目行取件（服务层静态守卫随本名单放行）。
  */
 export type MobileEntryRows =
     | 'conn'
@@ -107,20 +111,24 @@ export type MobileEntryRows =
     | 'vfsParts'
     | 'workplaceOps'
     | 'sessionStreamUnitManager'
+    | 'tokenEstimatorFactory'
+    | 'streamUnitTuning'
     | 'coreSkills'
     | 'coreProviders'
     | 'coreUsageStats'
     | 'coreSmartSortRule';
 
-/** 底层条目：键集合 = 上方名单（非 core 前缀条目的值 = runtime.port 同名成员；core 前缀四条 = runtime 同源服务的改名别名；notifications 不是 runtime 成员，值语义与 ServiceRows 同名行一致——AgentFinishedNotification 实例，行工厂补登）。 */
+/** 底层条目：键集合 = 上方名单（非 core 前缀条目的值 = runtime.port 同名成员；core 前缀四条 = runtime 同源服务的改名别名；notifications / tokenEstimatorFactory / streamUnitTuning 不是 runtime 成员，值语义与 ServiceRows 同名行一致——行工厂补登）。 */
 export type RuntimeEntries = {
-    readonly [K in Exclude<MobileEntryRows, 'coreSkills' | 'coreProviders' | 'coreUsageStats' | 'coreSmartSortRule' | 'notifications'>]: MobileNovelMasterRuntime[K];
+    readonly [K in Exclude<MobileEntryRows, 'coreSkills' | 'coreProviders' | 'coreUsageStats' | 'coreSmartSortRule' | 'notifications' | 'tokenEstimatorFactory' | 'streamUnitTuning'>]: MobileNovelMasterRuntime[K];
 } & {
     readonly coreSkills: MobileNovelMasterRuntime['skills'];
     readonly coreProviders: MobileNovelMasterRuntime['providers'];
     readonly coreUsageStats: MobileNovelMasterRuntime['usageStats'];
     readonly coreSmartSortRule: MobileNovelMasterRuntime['smartSortRule'];
     readonly notifications: AgentFinishedNotification;
+    readonly tokenEstimatorFactory: SessionStreamTokenEstimatorFactory;
+    readonly streamUnitTuning: SessionStreamUnitTuning;
 };
 
 /** 手机端服务与仓储的登记行：§3.2 最终态全表 + logExportManager 子件行——共 70 行（与条目合计名字两两不同；历史 41+21+2 分解数字与实际键数已漂移，不再写死），行体逐行对照 §3.2 行表。 */
@@ -196,6 +204,12 @@ export interface ServiceRows {
     readonly agentTurn: AgentTurnService;
     /** 智能体 run 管理器（类 AgentRunManager 的实例；run 本体与 onRunFailed 日志增强逻辑，agentRun 行改薄壳转调，sessionStreamUnitManager 行消费，同层依赖整改②）。 */
     readonly agentRunManager: AgentRunManager;
+    // —— 构造参数整改线新增（SessionStreamUnitManager 构造清空后的两个装配行；
+    // 原拟的 runStateService 行随「纯内存模式」死分支删除退役：生产恒持久化、开关无消费方）——
+    /** 实时 token 估算器工厂（组装根 app-entry 原注入的 tokenEstimatorFactory 收进本行；按会话模型解析，未就绪返回 null 走单元启发式兜底）。 */
+    readonly tokenEstimatorFactory: SessionStreamTokenEstimatorFactory;
+    /** 流式单元编排器的调优旋钮（yieldQuantum / settledGraceMs / maxSettledUnits，原构造旋钮参数收进本配置行；行体给生产缺省值，测试经 register 换数据）。 */
+    readonly streamUnitTuning: SessionStreamUnitTuning;
     /** 跑一轮对话唯一通道：逻辑本体住 agentRunManager（onRunFailed 日志增强随逻辑搬入，同层依赖整改②），本行改薄壳转调；manager 接芯 runAgentTurn 消费（§4.2）。 */
     readonly agentRun: AgentRunService;
     // files 域行（W4 批，spec §3.2/§5.2 最终态）：工厂行 + read() 去形参（engine）
@@ -221,7 +235,7 @@ export interface ServiceRows {
     readonly projectRepo: ProjectPort;
     /** 会话端口适配器（core sessions 行 → SessionPort；依赖经类内取值属性现取）。 */
     readonly sessionRepo: SessionPort;
-    /** VFS 仓储类（core vfs / conn / workplaceAt / workplaceOps / vfsParts 经类内取值属性现取）。 */
+    /** VFS 仓储类（core vfs / conn / workplace / workplaceOps / vfsParts 经类内取值属性现取）。 */
     readonly vfsRepo: VfsPort;
     /** VFS 导入导出仓储类（core vfsIo 行 + documentIoRepo / fileIoRepo 两行经类内取值属性现取）。 */
     readonly vfsIoRepo: VfsIoPort;

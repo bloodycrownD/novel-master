@@ -18,7 +18,6 @@ import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abor
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { WorkplaceDisplayAssembler } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
-import { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
@@ -51,10 +50,8 @@ export class SessionPromptInputManager {
     /** 单树 VFS 读口（vfs 行：行体造的函数，每次现造）。 */
     private get vfs(): () => VfsService { return CoreInternal.get("vfs"); }
 
-    /** 按根路径现建 workplace（组装链依赖完整端口面，按 root 数据参数现造内部直构管理器：门面没有 listDirRules；conn / 仓储 / smart 规则两 provider 在管理器类内取值属性取）。 */
-    private workplaceAt(root: string): WorkplaceService {
-        return new WorkplaceManager(root);
-    }
+    /** workplace 管理器（内部行 workplaceManager：组装链依赖完整端口面直用管理器，门面没有 listDirRules；rootPath 是每个用到它的方法的首个参数，调用点按根上传）。 */
+    private get workplaceManager(): WorkplaceService { return CoreInternal.get("workplaceManager"); }
 
     /** 技能读窄切片（skillAttach hydrate 用；skills 行，SkillService 结构满足本切片）。 */
     private get skills(): HydratorSkillServiceSlice { return CoreInternal.get("skills"); }
@@ -92,7 +89,8 @@ export class SessionPromptInputManager {
         if (visibleRead.kind !== "completed") return Result.ok(null);
         const visibleMessages = visibleRead.value;
         if (AbortScopeFactory.bailedInterrupt(shouldBail) != null) return Result.ok(null);
-        const wt = this.workplaceAt(VfsRoots.sessionWorkplace(scope.projectId, scope.sessionId));
+        const wtRootPath = VfsRoots.sessionWorkplace(scope.projectId, scope.sessionId);
+        const wt = this.workplaceManager;
         const vfs = this.vfs();
         // assemble → prepare(S0)，与 agent-runner 同源。workplace 段内部按文件粒度
         // 挂分段弃权判据（2026-09-30 mobile「16s 原子组装段」治本的同款下沉）：
@@ -100,7 +98,7 @@ export class SessionPromptInputManager {
         // 返回，此处映射 null 哨兵，读口判 null 的口径不变（error-matrix-final R3）。
         // fingerprint 透传给 ctx——token 估算读数的记忆缓存靠它免掉
         // 重复序列化/计数。
-        const workplaceArgs = { sessionKkv: this.sessionKkv, workplace: wt, vfs, layout: resolved.prompts };
+        const workplaceArgs = { sessionKkv: this.sessionKkv, workplace: wt, workplaceRootPath: wtRootPath, vfs, layout: resolved.prompts };
         const assembleOptions = { checkpoint: (): Interrupt | null => AbortScopeFactory.bailedInterrupt(shouldBail) };
         const assembled = await WorkplaceDisplayAssembler.assemble(scope.sessionId, workplaceArgs, assembleOptions);
         if (assembled.kind === "failed") {
@@ -123,7 +121,7 @@ export class SessionPromptInputManager {
             workplaceSeenPaths: visiblePaths,
             extraInfo: resolved.prompts.customAttach,
             now: new Date(),
-            workplace: wt,
+            workplaceRootPath: wtRootPath,
             // skillAttach hydrate（`$技能` 首次引用附全文），与 agent-runner 同源。
             skills: this.skills,
             projectId: scope.projectId,
@@ -135,7 +133,7 @@ export class SessionPromptInputManager {
         const ctx: PromptRenderContext = {
             workplaceDisplay,
             messages,
-            workplace: wt,
+            workplaceRootPath: wtRootPath,
             vfs,
             // 结构化文件清单（预览侧 workplace 二级卡数据源）：组装顺产直通。
             workplaceFiles,

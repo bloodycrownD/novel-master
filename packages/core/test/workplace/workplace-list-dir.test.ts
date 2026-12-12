@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  Path  } from "../../src/api/common/path.js";
 import {  freshCore  } from "../helpers/fresh-core.js";
+import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import { VfsRoots } from "@novel-master/core/model/vfs";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -16,13 +17,13 @@ describe("WorkplaceService.listDir", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         // 根下混排：文件在前、目录居中（目录内再嵌一层验证 DFS 不串层）、空目录与文件在后
-        await svfs.write(`${root}/a.md`, "A", { versionCheck: false });
-        await svfs.write(`${root}/b/x.md`, "X", { versionCheck: false });
-        await svfs.write(`${root}/b/sub/y.md`, "Y", { versionCheck: false });
+        await svfs.write(`${root}/a.md`, "A");
+        await svfs.write(`${root}/b/x.md`, "X");
+        await svfs.write(`${root}/b/sub/y.md`, "Y");
         unwrap(await svfs.mkdir(`${root}/empty`));
-        await svfs.write(`${root}/c.md`, "C", { versionCheck: false });
+        await svfs.write(`${root}/c.md`, "C");
 
-        const wt = freshCore(ctx.conn).get("workplaceAt")(root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
         const rows = unwrap(await wt.buildListRows());
         const expected = rows.filter((r) => unwrap(Path.dirname(r.path)) === root).map((r) => r.path);
         const entries = unwrap(await wt.listDir(root));
@@ -43,13 +44,13 @@ describe("WorkplaceService.listDir", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        await svfs.write(`${root}/b/x.md`, "X", { versionCheck: false });
-        await svfs.write(`${root}/b/y.md`, "Y", { versionCheck: false });
-        await svfs.write(`${root}/b/sub/z.md`, "Z", { versionCheck: false });
-        await svfs.write(`${root}/root.md`, "R", { versionCheck: false });
+        await svfs.write(`${root}/b/x.md`, "X");
+        await svfs.write(`${root}/b/y.md`, "Y");
+        await svfs.write(`${root}/b/sub/z.md`, "Z");
+        await svfs.write(`${root}/root.md`, "R");
         unwrap(await svfs.mkdir(`${root}/ruled`));
 
-        const wt = freshCore(ctx.conn).get("workplaceAt")(root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
         await wt.setDirRule({ dirPath: `${root}/ruled`, ruleEnabled: true, headCount: 3, tailCount: 7 });
 
         const entries = unwrap(await wt.listDir(root));
@@ -71,9 +72,9 @@ describe("WorkplaceService.listDir", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         // 有 live 文件但即将删掉目录行的隐含目录
-        await svfs.write(`${root}/隐含/a.md`, "a", { versionCheck: false });
+        await svfs.write(`${root}/隐含/a.md`, "a");
 
-        const wt = freshCore(ctx.conn).get("workplaceAt")(root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
         // 幽灵目录规则：只有规则行，VFS 无目录行也无文件
         await wt.setDirRule({ dirPath: `${root}/幽灵`, ruleEnabled: true });
         // 幽灵文件规则：只有规则行，文件不存在
@@ -111,9 +112,9 @@ describe("WorkplaceService.listDir", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        await svfs.write(`${root}/a.md`, "A", { versionCheck: false });
+        await svfs.write(`${root}/a.md`, "A");
 
-        const wt = freshCore(ctx.conn).get("workplaceAt")(root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
         const first = unwrap(await wt.listDir(root));
         const before = first.find((e) => e.kind === "file" && e.path === `${root}/a.md`);
         assert.ok(before);
@@ -125,7 +126,7 @@ describe("WorkplaceService.listDir", () => {
         assert.ok(ruled);
         assert.equal(ruled.inclusionMode, "hide", "规则变更后缓存应失效并反映新纳入状态");
 
-        await svfs.write(`${root}/late.md`, "L", { versionCheck: false });
+        await svfs.write(`${root}/late.md`, "L");
         const afterWrite = unwrap(await wt.listDir(root));
         assert.ok(
             afterWrite.some((e) => e.kind === "file" && e.path === `${root}/late.md`),
@@ -139,9 +140,9 @@ describe("WorkplaceService.listDir", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        await svfs.write(`${root}/plain.md`, "P", { versionCheck: false });
+        await svfs.write(`${root}/plain.md`, "P");
 
-        const wt = freshCore(ctx.conn).get("workplaceAt")(root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
 
         const missing = unwrapErr(await wt.listDir(`${root}/不存在`));
         assert.equal(missing.key, "VFS_NOT_FOUND");
@@ -159,10 +160,10 @@ describe("WorkplaceService.listDir", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        await svfs.write(`${root}/a.md`, "A", { versionCheck: false });
-        await svfs.write(`${root}/b/x.md`, "X", { versionCheck: false });
+        await svfs.write(`${root}/a.md`, "A");
+        await svfs.write(`${root}/b/x.md`, "X");
 
-        const wt = freshCore(ctx.conn).get("workplaceAt")(root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
         const rootEntries = unwrap(await wt.listDir(root));
         const fileA = rootEntries.find((e) => e.kind === "file" && e.path === `${root}/a.md`);
         assert.ok(fileA);
@@ -183,7 +184,7 @@ describe("WorkplaceService.listDir", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        const wt = freshCore(ctx.conn).get("workplaceAt")(root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
         const ancestor = unwrapErr(await wt.listDir("/projects"));
         assert.equal(ancestor.key, "VFS_INVALID_PATH");
         const sibling = unwrapErr(await wt.listDir(`/projects/${project.id}/meta`));
@@ -195,9 +196,9 @@ describe("WorkplaceService.listDir", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
-        await svfs.write(`${VfsRoots.sessionWorkplace(project.id, session.id)}/a.md`, "A", { versionCheck: false });
+        await svfs.write(`${VfsRoots.sessionWorkplace(project.id, session.id)}/a.md`, "A");
 
-        const wt = freshCore(ctx.conn).get("workplaceAt")("/");
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), "/");
         const entries = unwrap(await wt.listDir("/"));
         assert.ok(
             entries.every((e) => e.path !== "/"),
@@ -215,7 +216,7 @@ describe("WorkplaceService.listDir", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        const wt = freshCore(ctx.conn).get("workplaceAt")(root);
+        const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
         assert.equal(unwrap(wt.relativePath(`${root}/b/x.md`)), "b/x.md");
         assert.equal(unwrap(wt.relativePath(root)), "", "rootPath 自身返回空串");
         const outside = unwrapErr(wt.relativePath(`/projects/${project.id}/meta`));

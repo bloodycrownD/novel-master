@@ -10,7 +10,6 @@
 import { Maintenance } from "@/internal/infra/task-scheduler/maintenance-registry.js";
 import { CoreInternal } from "@/api/registry/core-internal.js";
 import type { BuiltinToolContext } from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
-import { ToolRunner } from "@/internal/domain/manager/tool/tool-runner.manager.js";
 import { BuiltinTools } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
 import { ToolRegistry } from "@/internal/domain/component/tool/tool-registry.js";
 import { MutatingPaths } from "@/internal/domain/manager/tool/extract-mutating-paths.manager.js";
@@ -18,7 +17,6 @@ import { MutatingPathHeads, MutatingPathRestoreCompositeError } from "@/internal
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/either.js";
 import { SqliteSessionRepository } from "@/internal/domain/repo/chat/impl/sqlite-session.repository.js";
-import { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type { WorkplaceService } from "@/internal/domain/model/workplace/workplace.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import type { UserVfsTurnExecuteResult, UserVfsTurnOp } from "@/internal/domain/model/chat/user-vfs-turn-op.js";
@@ -32,8 +30,8 @@ export class UserVfsTurnManager {
     /** 会话级 KKV（resetSessionCache 清场用）。 */
     private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
 
-    /** R4 补偿编排的会话 workplace 通道（workplaceAt 行：窄切片，编排只消费 deleteRules）。 */
-    private get workplaceAt(): (root: string) => Pick<WorkplaceService, "deleteRules"> { return CoreInternal.get("workplaceAt"); }
+    /** workplace 管理器（workplaceManager 内部行：R4 补偿编排消费 deleteRules，工具上下文装配消费 setDirRule / getDirRule / listDirRules）。 */
+    private get workplaceManager(): Pick<WorkplaceService, "setDirRule" | "getDirRule" | "listDirRules" | "deleteRules"> { return CoreInternal.get("workplaceManager"); }
 
     /** §一表 31 旗标快照的偏好读口（编排只消费 getUserVfsUnifiedToolTurn）。 */
     private get preferences() { return CoreInternal.get("preferences"); }
@@ -60,8 +58,9 @@ export class UserVfsTurnManager {
             projectId: session.projectId,
             sessionId,
             sessionKkv: this.sessionKkv,
-            // 目录规则默认启用：与 agent 链路（runAgentTurn）同款注入本会话 workplace 管理器实例（§5.4：核心内部链不吃工厂产物——内部直构管理器，门面没有 listDirRules），保证 write / mkdir 的补规则行为在两条链路一致。
-            workplace: new WorkplaceManager(VfsRoots.sessionWorkplace(session.projectId, sessionId)),
+            // 目录规则默认启用：与 agent 链路（runAgentTurn）同款注入本会话 workplace 管理器与根路径（§5.4：核心内部链不吃工厂产物——内部行取管理器，门面没有 listDirRules；rootPath 是方法参数随 ctx 上传），保证 write / mkdir 的补规则行为在两条链路一致。
+            workplace: this.workplaceManager,
+            workplaceRootPath: VfsRoots.sessionWorkplace(session.projectId, sessionId),
             // A-14 path policy：用户 VFS turn 是用户界面编辑走工具链的通道，**有意不接** FilteringVfsService / allowedPaths（allowedPaths 保持 undefined、ctx.vfs 注入 raw 单树服务）——访问规则只约束智能体链路（runAgentTurn）。
             allowedPaths: undefined,
         };
@@ -76,10 +75,11 @@ export class UserVfsTurnManager {
         }
         const headSnapshots = captured.value;
 
-        // 合成 tool 执行器现建：内建工具注册表一代一套的装配收进本类，取用时现建。
+        // 内建工具注册表一代一套的装配收进本类，取用时现建；工具执行器取内部行
+        // toolRunner（构造参数整改：构造函数清空，registry 作 runParallel 参数逐调用上传）。
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
-        const outcomes = await new ToolRunner(registry).runParallel(calls, toolCtx);
+        const outcomes = await CoreInternal.get("toolRunner").runParallel(registry, calls, toolCtx);
 
         const failed = outcomes.find((o) => !o.ok);
         if (failed != null) {
@@ -157,13 +157,12 @@ export class UserVfsTurnManager {
     async deleteEntryWithRulesCleanup(params: { sessionId: string; path: string; recursive?: boolean }): Promise<Result<void, unknown>> {
         const deleted = await this.delete(params.sessionId, params.path, params.recursive ?? true);
         if (!deleted.ok) return Result.err(deleted.error);
-        const session = await this.repos.get(SqliteSessionRepository).findById(params.sessionId);
-        if (session == null) {
+        // 会话存在性校验照旧（NOT_FOUND 通道不变）；workplace 通道改内部行直取，不再按根现建。
+        if (await this.repos.get(SqliteSessionRepository).findById(params.sessionId) == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${params.sessionId}`, kind: "session", id: params.sessionId }));
         }
-        // 会话 workplace 与工厂装配同源（sessionWorkplace 根现建门面，deleteRules 通道）。
-        const workplace = this.workplaceAt(VfsRoots.sessionWorkplace(session.projectId, params.sessionId));
-        const cleaned = await workplace.deleteRules(params.path);
+        // 会话 workplace 与工厂装配同源（workplaceManager 内部行，deleteRules 通道；deleteRules 不按根取数，无需根路径）。
+        const cleaned = await this.workplaceManager.deleteRules(params.path);
         if (!cleaned.ok) return Result.err(cleaned.error);
         return Result.ok(undefined);
     }

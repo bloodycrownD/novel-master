@@ -23,6 +23,7 @@ import type { LogRecord } from "@novel-master/core/common";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import { openNovelMasterTestConnection, type NovelMasterTestContext } from "../helpers/novel-master.js";
 import { testIsolationSuffix } from "../helpers/novel-master-fixture.js";
+import { freshCore } from "../helpers/fresh-core.js";
 
 /** 分片大小上界（与实现共用常量，防止测试悄悄跟实现漂移）。 */
 const CHUNK = ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK;
@@ -79,7 +80,8 @@ describe("Step 0 导入打点（vfs.import）", () => {
         const {records, detach} = collectImportEvents();
         try {
             // 钉住每片 200：耗时自适应的片边界会漂移，这里要恰好 3 片。
-            const imported = await new VfsZipIoManager({ testHook: { fixedShardSize: CHUNK } }).import(
+            freshCore(ctx.conn).register("vfsIoTestHook", { fixedShardSize: CHUNK });
+            const imported = await new VfsZipIoManager().import(
                 VfsZipBuild.build(filesMap(450)),
                 { confirmed: true, directoryPath: root }
             );
@@ -112,9 +114,8 @@ describe("Step 0 导入打点（vfs.import）", () => {
         const root = `/projects/${project.value.id}/workplace`;
         const {records, detach} = collectImportEvents();
         try {
-            const imported = await new VfsZipIoManager({
-                testHook: { disableFastPath: true, fixedShardSize: CHUNK },
-            }).import(VfsZipBuild.build(filesMap(450)), { confirmed: true, directoryPath: root });
+            freshCore(ctx.conn).register("vfsIoTestHook", { disableFastPath: true, fixedShardSize: CHUNK });
+            const imported = await new VfsZipIoManager().import(VfsZipBuild.build(filesMap(450)), { confirmed: true, directoryPath: root });
             assert.ok(imported.ok);
 
             const shards = records.filter((r) => r.message === "shard write");

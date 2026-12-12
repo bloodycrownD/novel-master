@@ -141,7 +141,7 @@ describe("fs-command integration", () => {
         unwrap(await vfs.write(`${root}/.keep`, "")); // mkdir 单层不递归，先建 workplace 根链
 
         unwrap(await vfs.mkdir(`${root}/55`));
-        unwrap(await vfs.write(`${root}/55/诗歌.txt`, "poem", { versionCheck: false }));
+        unwrap(await vfs.write(`${root}/55/诗歌.txt`, "poem"));
 
         unwrap(await FsCommandOps.execute(vfs, unwrap(FsCommand.parse({ action: "rm", path: `${root}/55` }))));
         await rejectsErr(() => vfs.list(`${root}/55`));

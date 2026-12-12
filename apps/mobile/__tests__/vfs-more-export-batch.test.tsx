@@ -22,9 +22,12 @@ jest.mock('@/ui/toast/toast-context', () => ({
 }));
 
 // vfs 三个子 hook 已切登记行：vfsApi 槽的 exportBytes 是断言替身；vfsList /
-// vfsEntries 槽用真类零参构造（依赖经取值属性现取登记行），vfs / workplace 槽
-// 给 factory 形态的字面量假件（reloadRows 现取时调用，返回同一批 fake，
-// listDir 断言不变）。
+// vfsEntries 槽用真类零参构造（依赖经取值属性现取登记行），vfs 槽给 factory
+// 形态的字面量假件（核心 vfs 行仍是「造实例的函数」，reloadRows 现取时调用，
+// 返回同一批 fake），workplace 槽给实例形态假件（核心 workplace 行已真化为
+// DefaultWorkplaceService 实例，listDir(workplaceRootPath, path) 根路径逐方法
+// 上传——对象装配整改后的形态；登记见下方 fakeWorkplace 声明之后），listDir
+// 断言不变。
 const mockExportBytes = jest.fn();
 jest.mock('@/lib/service/registry', () => ({
     Services: {get: (name: string) => require('../test-utils/fake-services').fakeGet(name)},
@@ -32,7 +35,6 @@ jest.mock('@/lib/service/registry', () => ({
 fakeServices('files', {unifiedToolTurnEnabled: () => false});
 fakeServices('vfsApi', {pickImportBytes: jest.fn(), importBytes: jest.fn(), exportBytes: mockExportBytes});
 fakeServices('vfs', () => fakeVfs as never);
-fakeServices('workplace', () => fakeWorkplace as never);
 fakeServices('vfsList', new VfsListManager());
 fakeServices('vfsEntries', new VfsEntryManager());
 
@@ -52,6 +54,10 @@ const listDirRows: {kind: 'dir' | 'file'; path: string; mtimeMs: number; rule?: 
 const fakeVfs = {list: jest.fn(async () => ({ok: true as const, value: []})), relativePath: (path: string, base: string) => Path.relative(base, path)};
 // relativePath 参照点 = 服务 rootPath；本套件 rootPath 固定 '/'。
 const fakeWorkplace = {rootPath: '/', listDir: jest.fn(async () => ({ok: true as const, value: listDirRows})), relativePath: (path: string) => Path.relative('/', path)};
+// workplace 槽登记在 fakeWorkplace 声明之后：行值是实例本身（急切求值），放前面
+// 会把声明前的 undefined 填进槽（原 factory 形态靠惰性箭头绕开声明顺序，实例形态
+// 没有这层间接，必须后置）。
+fakeServices('workplace', fakeWorkplace as never);
 
 function flushPromises(): Promise<void> {
     return new Promise(resolve => setImmediate(resolve));

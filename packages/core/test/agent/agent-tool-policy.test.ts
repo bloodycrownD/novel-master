@@ -155,10 +155,10 @@ describe("agent tool policy", () => {
         const base = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(base);
         const filtered = agentTools.resolveRegistry(base, def);
-        const runner = new ToolRunner(filtered);
+        const runner = new ToolRunner<BuiltinToolContext>();
 
         await rejectsErr(
-            runner.call("fs", { command: "mv /a /b" }, {} as BuiltinToolContext),
+            runner.call(filtered, "fs", { command: "mv /a /b" }, {} as BuiltinToolContext),
             (e: unknown) => assert.ok(AppErrorOps.is(e, "TOOL_NOT_FOUND"))
         );
     });

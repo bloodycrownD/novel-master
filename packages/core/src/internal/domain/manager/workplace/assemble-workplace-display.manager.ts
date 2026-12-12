@@ -21,6 +21,8 @@ import type { WorkplaceService } from "@/internal/domain/model/workplace/workpla
 // nm-style: keep-public — public/workplace.ts 门面再导出，导出函数签名类型；脚本不统计签名内类型引用。
 export interface AssembleWorkplaceDisplayDeps {
     readonly workplace: WorkplaceService;
+    /** 规则评估的会话工作区根（服务不再绑定根，随 deps 上传）。 */
+    readonly workplaceRootPath: string;
     readonly vfs: VfsService;
     /** Agent layout；`workplace` 未开则短路返回空且不写 kkv。 */
     readonly layout: Pick<AgentPromptLayout, "workplace">;
@@ -140,7 +142,7 @@ export const WorkplaceDisplayAssembler = {
     if (parsedSnapshot?.ok === true && parsedSnapshot.value.length > 0) {
         entries = parsedSnapshot.value;
     } else {
-        const evaluated = await deps.workplace.evaluateRuleView();
+        const evaluated = await deps.workplace.evaluateRuleView(deps.workplaceRootPath);
         if (!evaluated.ok) {
             return { kind: "failed", error: evaluated.error };
         }

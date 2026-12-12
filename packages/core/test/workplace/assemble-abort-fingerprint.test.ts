@@ -16,6 +16,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
+import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import {  WorkplaceDisplayAssembler  } from "../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
@@ -61,12 +62,12 @@ async function seedTwoFiles() {
     const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
     await realVfs.write(`${root}/a.md`, "正文甲".repeat(50));
     await realVfs.write(`${root}/b.md`, "正文乙".repeat(50));
-    const wt = freshCore(ctx.conn).get("workplaceAt")(root);
+    const wt = boundWorkplace(freshCore(ctx.conn).get("workplace"), root);
     await wt.setFileRule({ path: `${root}/a.md`, inclusionMode: "show" });
     await wt.setFileRule({ path: `${root}/b.md`, inclusionMode: "show" });
     // 预热快照 + file_cache：让后续 assemble 走「缓存命中」路径（中止用例要
     // 的是检查点行为，不是回填 IO 的快慢）。
-    await WorkplaceDisplayAssembler.assemble(session.id, { sessionKkv: sk, workplace: wt, vfs: realVfs, layout: layoutWithWorkplace() });
+    await WorkplaceDisplayAssembler.assemble(session.id, { sessionKkv: sk, workplace: wt, workplaceRootPath: root, vfs: realVfs, layout: layoutWithWorkplace() });
     const scope = session.id;
     // 预热 assemble 的后台回填（deferBackfillWrite）落定后再交还——否则调用方
     // 紧接着的 clearDomain 可能被迟到的回填复活，逼不出逐文件重读。
@@ -76,29 +77,29 @@ async function seedTwoFiles() {
 
 describe("assembleWorkplaceDisplay：按文件粒度中止（2026-09-30 治本）", () => {
     it("快照加载后即命中 → 收成 Outcome.cancelled，一个文件都不读", async () => {
-        const { scope, sk, wt, realVfs } = await seedTwoFiles();
+        const { scope, sk, wt, realVfs, root } = await seedTwoFiles();
         const { vfs, readCalls } = countingVfs(realVfs);
-        const stopped = await WorkplaceDisplayAssembler.assemble(scope, { sessionKkv: sk, workplace: wt, vfs, layout: layoutWithWorkplace() }, { checkpoint: () => ({ kind: "cancelled", reason: "user-stop" }) });
+        const stopped = await WorkplaceDisplayAssembler.assemble(scope, { sessionKkv: sk, workplace: wt, workplaceRootPath: root, vfs, layout: layoutWithWorkplace() }, { checkpoint: () => ({ kind: "cancelled", reason: "user-stop" }) });
         assert.equal(stopped.kind, "cancelled", "checkpoint 命中必须收成 Outcome.cancelled（不再抛哨兵错误）");
         assert.equal(readCalls(), 0, "快照后命中 → 连第一个文件都不该读");
     });
 
     it("第一个文件读完翻真 → 收成 Outcome.cancelled，第二个文件不再读（文件粒度兑现）", async () => {
-        const { scope, sk, wt, realVfs } = await seedTwoFiles();
+        const { scope, sk, wt, realVfs, root } = await seedTwoFiles();
         // 清 file_cache 逼出逐文件回填（回填才读 VFS）——「文件之间」的窗口
         // 只有在逐文件读时才可观测。
         await sk.clearDomain(scope, SESSION_KKV_DOMAIN_FILE_CACHE);
         const { vfs, readCalls } = countingVfs(realVfs);
-        const stopped = await WorkplaceDisplayAssembler.assemble(scope, { sessionKkv: sk, workplace: wt, vfs, layout: layoutWithWorkplace() }, { checkpoint: () => (readCalls() >= 1 ? { kind: "cancelled", reason: "user-stop" } : null) });
+        const stopped = await WorkplaceDisplayAssembler.assemble(scope, { sessionKkv: sk, workplace: wt, workplaceRootPath: root, vfs, layout: layoutWithWorkplace() }, { checkpoint: () => (readCalls() >= 1 ? { kind: "cancelled", reason: "user-stop" } : null) });
         assert.equal(stopped.kind, "cancelled", "checkpoint 命中必须收成 Outcome.cancelled");
         assert.equal(readCalls(), 1, "第一个文件回填后翻真 → 第二个文件的 read 不该发生（文件粒度检查点）");
     });
 
     it("不传 checkpoint → 行为与原来一致（含 fingerprint 产出）", async () => {
-        const { scope, sk, wt, realVfs } = await seedTwoFiles();
+        const { scope, sk, wt, realVfs, root } = await seedTwoFiles();
         const out = outcomeValue(await WorkplaceDisplayAssembler.assemble(scope, {
             sessionKkv: sk,
-            workplace: wt,
+            workplace: wt, workplaceRootPath: root,
             vfs: realVfs,
             layout: layoutWithWorkplace(),
         }));
@@ -112,7 +113,7 @@ describe("assembleWorkplaceDisplay：内容指纹", () => {
         const { scope, sk, wt, realVfs, root } = await seedTwoFiles();
         const first = outcomeValue(await WorkplaceDisplayAssembler.assemble(scope, {
             sessionKkv: sk,
-            workplace: wt,
+            workplace: wt, workplaceRootPath: root,
             vfs: realVfs,
             layout: layoutWithWorkplace(),
         }));
@@ -132,7 +133,7 @@ describe("assembleWorkplaceDisplay：内容指纹", () => {
         await sk.clearDomain(scope, SESSION_KKV_DOMAIN_FILE_CACHE);
         const second = outcomeValue(await WorkplaceDisplayAssembler.assemble(scope, {
             sessionKkv: sk,
-            workplace: wt,
+            workplace: wt, workplaceRootPath: root,
             vfs: realVfs,
             layout: layoutWithWorkplace(),
         }));
@@ -140,7 +141,7 @@ describe("assembleWorkplaceDisplay：内容指纹", () => {
         // 稳定性：再组装一次（缓存已暖）指纹不变。
         const third = outcomeValue(await WorkplaceDisplayAssembler.assemble(scope, {
             sessionKkv: sk,
-            workplace: wt,
+            workplace: wt, workplaceRootPath: root,
             vfs: realVfs,
             layout: layoutWithWorkplace(),
         }));
@@ -148,7 +149,7 @@ describe("assembleWorkplaceDisplay：内容指纹", () => {
     });
 
     it("同 path/status/mtimeMs、正文体量不同 → 指纹必须不同（r4-core-4 bodyLength 段）", async () => {
-        const { scope, sk, wt, realVfs } = await seedTwoFiles();
+        const { scope, sk, wt, realVfs, root } = await seedTwoFiles();
         // 「mtime 同、正文异」的现实路径：树复制（vfs-tree-copy）保留源 mtime、
         // 写侧只有毫秒精度。直接在 file_cache 里造这个形态——固定 mtime，只让
         // 正文长度变。
@@ -168,7 +169,7 @@ describe("assembleWorkplaceDisplay：内容指纹", () => {
         const assembleOnce = () =>
             WorkplaceDisplayAssembler.assemble(scope, {
                 sessionKkv: sk,
-                workplace: wt,
+                workplace: wt, workplaceRootPath: root,
                 vfs: realVfs,
                 layout: layoutWithWorkplace(),
             });

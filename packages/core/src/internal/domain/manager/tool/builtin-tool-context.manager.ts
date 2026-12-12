@@ -238,9 +238,12 @@ export type BuiltinToolContext = {
    * 可选：仅 `write`（新建文件时）/ `fs(mkdir)` 读取——新建路径时为各层
    * 祖先目录补默认目录规则（无 `workplace_dir_rule` 行的目录会被判
    * rule_off，新目录默认应启用规则）；编辑已有文件不补，不融存量状态。
-   * 未注入时跳过，行为向后兼容。
+   * 未注入时跳过，行为向后兼容。规则读写按 {@link workplaceRootPath} 上传
+   * （workplace 服务不再绑定根）。
    */
     readonly workplace?: Pick<WorkplaceService, "setDirRule" | "getDirRule" | "listDirRules">;
+    /** 可选：与 {@link workplace} 成对注入的会话工作区根（listDirRules / setDirRule 的取数与根锁边界）。 */
+    readonly workplaceRootPath?: string;
     /**
    * 可选：仅 `search` 工具读取。未注入时（CLI 无 kkv、旧测试 mock）
    * search 的 run 抛 ToolError（FAILED），工具对 LLM 仍可见，

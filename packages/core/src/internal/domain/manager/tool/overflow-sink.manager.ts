@@ -45,13 +45,14 @@ const log = LogFactory.create("tool.overflow-sink");
 /**
  * 目录规则读写切片（`WorkplaceService` 形状收窄到本模块需要的两个成员，就地
  * 结构化定义——repo 层不引 manager / api 服务形状）。实现宿主是
- * manager/workplace/workplace.manager.ts，装配点注入完整 manager 时结构兼容。
+ * manager/workplace/workplace.manager.ts，装配点注入完整 manager 时结构兼容；
+ * rootPath 是两个成员的首个参数（服务不再绑定根），随 ctx.workplaceRootPath 上传。
  */
 interface WorkplaceRuleSink {
     /** 拉取根子树内全部目录规则行（一次取全量、内存求差集用）。 */
-    listDirRules(): Promise<WorkplaceDirRule[]>;
+    listDirRules(rootPath: string): Promise<WorkplaceDirRule[]>;
     /** 写入一条目录规则（缺省字段即默认启用）。 */
-    setDirRule(input: SetDirRuleInput): Promise<Result<void, AppError>>;
+    setDirRule(rootPath: string, input: SetDirRuleInput): Promise<Result<void, AppError>>;
 }
 
 /**
@@ -66,6 +67,8 @@ export interface OverflowSinkContext {
     readonly sessionKkv?: Pick<SessionKkvService, "set">;
     /** 可选：为新建目录链补默认目录规则行（见 {@link WorkplaceRuleSink}）。 */
     readonly workplace?: WorkplaceRuleSink;
+    /** 可选：与 {@link workplace} 成对注入的会话工作区根（listDirRules / setDirRule 的取数边界）。 */
+    readonly workplaceRootPath?: string;
 }
 
 /** 落盘子目录段（会话 workplace 根下的相对段；绝对落点由 sink 内拼装）。 */
@@ -176,7 +179,7 @@ export const OverflowSink = {
    * `setDirRule`（缺省字段即默认启用）。
    */
     async ensureDirRulesForNewPath(ctx: OverflowSinkContext, dirPath: string): Promise<void> {
-        if (ctx.workplace == null || dirPath === "/") {
+        if (ctx.workplace == null || ctx.workplaceRootPath == null || dirPath === "/") {
             return;
         }
         try {
@@ -189,9 +192,10 @@ export const OverflowSink = {
                 current += `/${part}`;
                 chain.push(current);
             }
-            const existing = new Set((await ctx.workplace.listDirRules()).map((rule) => rule.dirPath));
+            const existing = new Set((await ctx.workplace.listDirRules(ctx.workplaceRootPath)).map((rule) => rule.dirPath));
             const workplace = ctx.workplace;
-            const backfilled = await ImportDirRules.backfillMissing(chain, existing, (ruleDirPath) => workplace.setDirRule({ dirPath: ruleDirPath }));
+            const workplaceRootPath = ctx.workplaceRootPath;
+            const backfilled = await ImportDirRules.backfillMissing(chain, existing, (ruleDirPath) => workplace.setDirRule(workplaceRootPath, { dirPath: ruleDirPath }));
             if (!backfilled.ok) {
                 log.debug(`补目录规则失败（${dirPath}）`, { error: backfilled.error });
             }

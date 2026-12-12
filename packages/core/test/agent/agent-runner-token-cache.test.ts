@@ -6,6 +6,8 @@
  * `tools` / `sessionKkv` 两行删掉也不会变红。
  */
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
+import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.js";
+import type { AppError } from "../../src/api/common/errors/app-error.js";
 import type { SkillService } from "../../src/api/service/skills/port/skill.port.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import type { CoreSet } from "../../src/api/registry/core-set.port.js";
@@ -18,7 +20,7 @@ import assert from "node:assert/strict";
 import {  afterEach, beforeEach, describe, it, mock  } from "node:test";
 import {  z  } from "zod";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  DefaultAgentRunner, type AgentRunnerPreferences, type AgentRunnerSkills  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import {  DefaultAgentRunner,  type AgentRunOptions, type AgentRunnerPreferences, type AgentRunnerSkills  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import type { AgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
@@ -41,7 +43,7 @@ import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-sn
 import {  ChatTokenEstimateMemo  } from "../../src/internal/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
 import type { SessionKkvService } from "../../src/internal/domain/repo/session-kkv/port/session-kkv.port.js";
 import {  EVENT_AGENT_STEP_COMMITTED, type AgentStepCommittedPayload  } from "../../src/api/model/events/event-types.js";
-import {  TokenRatioConditionTrigger  } from "../../src/internal/domain/manager/compaction-conditions/token-ratio-trigger.manager.js";
+import {  TokenRatioConditionTrigger  } from "../../src/internal/domain/component/compaction-conditions/token-ratio-trigger.js";
 import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../src/internal/domain/model/provider/builtin-providers.js";
 
 const RUN_MODEL_ID = "anthropic/claude";
@@ -85,7 +87,7 @@ function registerRunnerDeps(options: {
     preferences?: AgentRunnerPreferences;
     compactionConditions?: CompactionConditionEvaluator;
     messages?: MessageService;
-}): DefaultAgentRunner {
+}): { run: (args: Omit<AgentRunOptions, "session" | "registry" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
     core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
@@ -95,7 +97,12 @@ function registerRunnerDeps(options: {
     if (options.messages != null) core.register("messages", options.messages as unknown as CoreSet["messages"]);
     registerInternalRow("sessionKkv", sessionKkv);
     // 原 runnerDeps 不传 compactionConditions 时评估器为 undefined（无评估）；传了才走对话轨压缩链。
-    return new DefaultAgentRunner(options.session, options.registry, options.toolCtx, options.compactionConditions != null);
+    // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
+    //（session / registry / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
+    // runner.run({...}) 形态不变。
+    const runner = new DefaultAgentRunner();
+    const runContext = { session: options.session, registry: options.registry, toolCtx: options.toolCtx, includeCompactionOrchestrator: options.compactionConditions != null };
+    return { run: (args) => runner.run({ ...runContext, ...args }) };
 }
 
 function rawPromptTokenRow(): Promise<string | null> {

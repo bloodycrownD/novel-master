@@ -69,11 +69,11 @@ describe("to-nm-tool", () => {
         // 经 ToolRunner 走完整调用链：入参不做 zod 校验，原始值（含裸字符串）直达 run。
         const registry = new ToolRegistry<BuiltinToolContext>();
         registry.register(tool);
-        const runner = new ToolRunner(registry);
+        const runner = new ToolRunner<BuiltinToolContext>();
         const weird = {sql: "SELECT 1", weird: [1, {x: null}]};
-        unwrap(await runner.call("mcp__db__query", weird, ctx));
+        unwrap(await runner.call(registry, "mcp__db__query", weird, ctx));
         assert.equal(received.args, weird);
-        unwrap(await runner.call("mcp__db__query", "裸字符串也放行", ctx));
+        unwrap(await runner.call(registry, "mcp__db__query", "裸字符串也放行", ctx));
         assert.equal(received.args, "裸字符串也放行");
         assert.equal(received.toolName, "query");
     });

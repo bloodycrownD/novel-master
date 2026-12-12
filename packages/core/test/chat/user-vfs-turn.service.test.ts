@@ -1,4 +1,3 @@
-import { VfsManager } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
@@ -6,11 +5,11 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { type  TdbcConnection } from "@novel-master/core/driver/tdbc";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
 import {  RevisionAwareVfsService  } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
 import { Hash } from "../../src/api/common/hash.js";
 import {  UserVfsTurnOps  } from "../../src/internal/domain/manager/chat/build-user-vfs-turn-op.manager.js"
@@ -34,9 +33,10 @@ async function loadPendingQueueJson(conn: TdbcConnection, sessionId: string): Pr
     return testSessionKkv(conn).get(sessionId, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY);
 }
 
-/** 统一路径模型：单树服务即全部坐标（helpers/novel-master.ts 同款装配）。 */
+/** 统一路径模型：单树服务即全部坐标（构造零参，inner 经取值属性取内部行 vfsManager；装代保证登记表 conn 当代）。 */
 function singleTree(conn: TdbcConnection) {
-    return new RevisionAwareVfsService(new DefaultVfsService(new VfsManager(new SqliteVfsEntryRepository(conn))));
+    freshCore(conn);
+    return new RevisionAwareVfsService();
 }
 
 /**
@@ -49,7 +49,8 @@ function singleTree(conn: TdbcConnection) {
  */
 function userVfsTurnWithVfs(conn: TdbcConnection, vfs: VfsService) {
     const core = freshCore(conn);
-    registerInternalRow("vfs", () => vfs);
+    // vfs 行现缓存「造实例的函数」，返回类型按产物写 RevisionAwareVfsService——测试假件按名换装经 as never 断言（同 chat-link-route 假件先例）。
+    registerInternalRow("vfs", () => vfs as never);
     return core.get("userVfsTurn");
 }
 
@@ -103,7 +104,7 @@ describe("UserVfsTurnService", () => {
 
         // resolveToolCtx 注入了单树 workplace：
         // 新建文件的父链各层应补上默认 rule_on，与 agent 链路同款
-        const workplace = freshCore(ctx.conn).get("workplaceAt")("/");
+        const workplace = boundWorkplace(freshCore(ctx.conn).get("workplace"), "/");
         assert.equal(unwrap(await workplace.getDirRule("/u"))?.ruleEnabled, true);
         assert.equal(unwrap(await workplace.getDirRule("/u/v"))?.ruleEnabled, true);
         assert.equal(unwrap(await workplace.getDirRule("/u/v/w"))?.ruleEnabled, true);
@@ -189,7 +190,7 @@ describe("UserVfsTurnService", () => {
         );
 
         // composite restore 后仍执行 sweep：预埋不可达 revision，restore 抛错后须消失
-        await svfs.write("/orphan-sweep.md", "seed", { versionCheck: false });
+        await svfs.write("/orphan-sweep.md", "seed");
         const orphanEntry = unwrap(await entries.findByPath("/orphan-sweep.md"));
         assert.ok(orphanEntry != null);
         // 用 seed 产生 entry + revision 后，再 append 一个 head 不指向的不可达 revision
@@ -286,7 +287,7 @@ describe("UserVfsTurnService", () => {
         const userVfsTurn = freshCore(ctx.conn).get("userVfsTurn");
 
         unwrap(await svfs.mkdir("/55"));
-        await svfs.write("/55/诗歌.txt", "poem", { versionCheck: false });
+        await svfs.write("/55/诗歌.txt", "poem");
 
         const result = await userVfsTurn.executeOp(session.id, userVfsTurnOps.buildDelete("/55", true));
         assert.equal(result.ok, true);

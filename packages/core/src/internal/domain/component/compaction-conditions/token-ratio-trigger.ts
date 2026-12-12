@@ -6,7 +6,15 @@
  * 不反向依赖 service（读口接线住本触发器，经登记表行间取）；安全系数只认读数的
  * `estimated` 标记，不做 counterKind 字符串比对。
  *
- * @module domain/manager/compaction-conditions/token-ratio.trigger
+ * 归位记录（构造参数整改，负责人 2026-12-13 口径）：原住 manager/compaction-conditions
+ * /token-ratio-trigger.manager.ts，与同目录 visible-floor.trigger 的 VisibleFloorTrigger
+ * 同形态——无状态判定
+ * 策略、构造参数只有两个配置值（tokenRatio / heuristicSafetyFactor）、每轮评估按当次
+ * conditions 现造、经 CompactionConditionTrigger 接口被 CompositeConditionTrigger 组合
+ * 消费——零件按调用数据现造不算违规，归零件层 component/compaction-conditions
+ * （授权越界：仅本文件搬入与原文件删除）。类名、构造与成员逐字不变。
+ *
+ * @module component/compaction-conditions/token-ratio-trigger
  */
 
 import type { ChatMessageData } from "@/api/model/chat/message.js";

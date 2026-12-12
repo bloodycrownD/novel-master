@@ -6,18 +6,20 @@
  * `source` 随版本行落库、rename 按 §3.2 契约发同内容新版本行（旧路径历史保留
  * 在旧 path 下）、ref_count 手工账本全删。
  *
- * 事务形态（对象装配「事务入口」定稿）：类里不存连接、不自开事务。写库方法
- * 各两个形态——`<方法>InTransaction(tx, …)` 标 {@link Transactional}、只能被
- * 别人的 `repos.execute` 回调调用，方法体用回调给的取件口取仓储；接口形态
- * （`VfsService` 原签名）方法体一行包 `this.repos.execute`，按 Outcome 分支
- * 原样转回 Result——事务外调用方照旧调接口形态，零改动。
+ * 事务形态（对象装配「事务入口」定稿）：类不收构造参数、不存连接与协作对象——
+ * inner 单树管理器经取值属性取内部行 vfsManager。写库方法各两个形态——
+ * `<方法>InTransaction(tx, …)` 标 {@link Transactional}、只能被别人的
+ * `repos.execute` 回调调用，方法体用回调给的取件口取仓储；接口形态（`VfsService`
+ * 原签名）方法体一行包 `this.repos.execute`，按 Outcome 分支原样转回 Result——
+ * 事务外调用方照旧调接口形态，零改动。版本行 source 是写 / 删方法的方法参数
+ * （构造不再收通道身份）：缺省 `"user"`，rollback / system 等通道由调用方逐调用传。
  *
  * @module domain/manager/vfs/revision-aware-vfs.service
  */
 
 import { EntryNameValidator } from "@/internal/domain/component/vfs/validate-entry-name.js";
-import type { VfsContentStore } from "@/internal/domain/repo/vfs/port/vfs-content-store.port.js";
 import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
+import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import { Path } from "@/api/common/path.js";
@@ -42,17 +44,8 @@ import { TdbcTransaction } from "@/internal/infra/tdbc/logic/transaction-helper.
 
 import type { VfsGrepMatch, VfsGrepOptions, VfsListEntry, VfsReadResult, VfsContentSize, VfsService, VfsListServiceOptions } from "@/internal/domain/model/vfs/vfs-service.js";
 
-/** delete 链测试钩子（照 zip / 角色卡链的 createWorkplaceRepo 先例）。 */
-export type VfsDeleteTestHook = {
-    /**
-   * @internal 替换事务内 workplace repo（故障注入：让规则清理语句真失败，
-   * 验证删除整体回滚、vfs_entry 行不丢）。缺省时用 tx.get(SqliteWorkplaceRepository)。
-   */
-    readonly createWorkplaceRepo?: (repos: TxRepositories) => WorkplaceRepository;
-};
-
-/** delete 的 options（cleanupRules：规则行与 VFS 行同一绝对路径坐标系，按被删路径前缀清理）。 */
-export type VfsDeleteOptions = { recursive?: boolean; cleanupRules?: boolean };
+/** delete 的 options（cleanupRules：规则行与 VFS 行同一绝对路径坐标系，按被删路径前缀清理；source：墓碑版本行的写入通道身份，缺省 "user"；createWorkplaceRepo 是 delete 链测试缝——故障注入让规则清理语句真失败、验证删除整体回滚 vfs_entry 行不丢，缺省用 tx.get(SqliteWorkplaceRepository)）。 */
+export type VfsDeleteOptions = { recursive?: boolean; cleanupRules?: boolean; source?: VfsRevisionSource; createWorkplaceRepo?: (repos: TxRepositories) => WorkplaceRepository };
 
 /** Result → Outcome（事务回调用）：completed / failed 直转（本域方法不产生 cancelled / replaced）；Outcome → Result 的反向收口用现成的 Outcome.toResult。 */
 function outcomeOf<T>(result: Result<T, AppError>): Outcome<T> {
@@ -60,27 +53,16 @@ function outcomeOf<T>(result: Result<T, AppError>): Outcome<T> {
 }
 
 /**
- * Decorates an inner {@link VfsService} so file mutations append revision history.
+ * Appends revision history on file mutations（inner 单树管理器经取值属性取内部行 vfsManager，不存实例字段）.
  *
  * @remarks Directory mkdir/delete bypass revision storage (checkpoint captures files only).
- * `options.source` 声明本实例的写入通道身份（落版本行 source；缺省 `"user"`）——
- * 智能体文件工具链在装配点传 `"agent"`（FilteringVfsService / 两端 runtime），
- * 界面编辑器与管理页通道用缺省。
- * `options.contentStore` 透传给事务内取件的 revision 仓储（append 的 put 通道）；
- * 无 pack 表诉求的装配（新装库）可注入纯 blob store。
+ * 版本行 source 是写 / 删方法的方法参数（缺省 `"user"`）：rollback / system 等
+ * 通道身份由调用方逐调用传，构造不再收装配配置；仓储取件不带 contentStore
+ * 参数（默认装配 SqliteVfsContentStore(conn) 与生产同构）。
  */
 export class RevisionAwareVfsService implements VfsService {
-    private readonly inner: VfsService;
-    private readonly writeSource: VfsRevisionSource;
-    private readonly testHook?: VfsDeleteTestHook;
-    private readonly contentStore?: VfsContentStore;
-
-    constructor(inner: VfsService, options: { readonly testHook?: VfsDeleteTestHook; readonly source?: VfsRevisionSource; readonly contentStore?: VfsContentStore } = {}) {
-        this.inner = inner;
-        this.writeSource = options.source ?? "user";
-        this.testHook = options.testHook;
-        this.contentStore = options.contentStore;
-    }
+    /** inner 单树管理器（内部行 vfsManager）：类不存协作对象实例，每次经取值属性取。 */
+    private get inner(): VfsManager { return CoreInternal.get("vfsManager"); }
 
     /** 事务入口（红线「管理器不碰连接」）：开事务经内部行 repos，仓储一律回调取件口取。 */
     private get repos() { return CoreInternal.get("repos"); }
@@ -100,7 +82,7 @@ export class RevisionAwareVfsService implements VfsService {
         return this.inner.list(dir, options);
     }
 
-    /** 纯转发：inner（DefaultVfsService）已统一填 relativePath，本层不重填。 */
+    /** 纯转发：inner 单树服务已统一填 relativePath，本层不重填。 */
     relativePath(path: string, base: string): Result<string, AppError> {
         return Path.relative(base, path);
     }
@@ -109,25 +91,37 @@ export class RevisionAwareVfsService implements VfsService {
         return this.inner.mkdir(path);
     }
 
+    /** nm-style: keep-public — 事务内形态：restore 链（VfsRestorePort.mkdirInTransaction → VfsMove.mkdirIgnoreExistingDirectory）在别人的 execute 回调里复用，转发 inner 的事务形态（回调取件口取仓储），不内联。 */
+    @Transactional
+    async mkdirInTransaction(repos: TxRepositories, path: string): Promise<Result<void, AppError>> {
+        return this.inner.mkdirInTransaction(repos, path);
+    }
+
     read(path: string): Promise<Result<VfsReadResult, AppError>> {
         return this.inner.read(path);
+    }
+
+    /** nm-style: keep-public — 事务内形态：skills 改名链在别人的 execute 回调里复用，转发 inner 的事务形态（回调取件口取仓储），不内联。 */
+    @Transactional
+    async readInTransaction(repos: TxRepositories, path: string): Promise<Result<VfsReadResult, AppError>> {
+        return this.inner.readInTransaction(repos, path);
     }
 
     findContentSize(path: string): Promise<Result<VfsContentSize | null, AppError>> {
         return this.inner.findContentSize(path);
     }
 
-    /** 事务外形态（接口签名）：一行包事务，Outcome 分支经 Outcome.toResult 原样转回 Result。 */
-    async write(path: string, content: string): Promise<Result<{ version: number }, AppError>> {
-        return Outcome.toResult(await this.repos.execute(async (tx) => outcomeOf(await this.writeInTransaction(tx, path, content))));
+    /** 事务外形态（接口签名）：一行包事务，Outcome 分支经 Outcome.toResult 原样转回 Result；source 缺省 "user"。 */
+    async write(path: string, content: string, source: VfsRevisionSource = "user"): Promise<Result<{ version: number }, AppError>> {
+        return Outcome.toResult(await this.repos.execute(async (tx) => outcomeOf(await this.writeInTransaction(tx, path, content, source))));
     }
 
-    /** nm-style: keep-public — 事务内形态（共享写路径）是 rollback-flow / skills / RestorePathOps 等事务回调调用方的接缝（@Transactional 双形态为主代理裁决的定稿），调用点在收口中的消息检查点域与技能域，不内联。仓储经回调取件口取，带其余构造参数的照带。 */
+    /** nm-style: keep-public — 事务内形态（共享写路径）是 rollback-flow / skills / RestorePathOps 等事务回调调用方的接缝（@Transactional 双形态为主代理裁决的定稿），调用点在收口中的消息检查点域与技能域，不内联。仓储经回调取件口取，版本行 source 走方法参数（缺省 "user"）。 */
     @Transactional
-    async writeInTransaction(repos: TxRepositories, path: string, content: string): Promise<Result<{ version: number }, AppError>> {
-        const entryRepo = repos.get(SqliteVfsEntryRepository, this.contentStore);
-        const revisionRepo = repos.get(SqliteVfsRevisionRepository, this.contentStore);
-        const written = await WriteWithRevision.write({ entryRepo, revisionRepo, path, content, source: this.writeSource });
+    async writeInTransaction(repos: TxRepositories, path: string, content: string, source: VfsRevisionSource = "user"): Promise<Result<{ version: number }, AppError>> {
+        const entryRepo = repos.get(SqliteVfsEntryRepository);
+        const revisionRepo = repos.get(SqliteVfsRevisionRepository);
+        const written = await WriteWithRevision.write({ entryRepo, revisionRepo, path, content, source });
         if (written.ok) {
             this.scheduleMaintenance();
         }
@@ -154,7 +148,7 @@ export class RevisionAwareVfsService implements VfsService {
         return this.inner.grep(pattern, options);
     }
 
-    /** 事务外形态（接口签名）：一行包事务，Outcome 分支经 Outcome.toResult 原样转回 Result。 */
+    /** 事务外形态（接口签名）：一行包事务，Outcome 分支经 Outcome.toResult 原样转回 Result；墓碑 source 走 options.source（缺省 "user"）。 */
     async delete(path: string, options?: VfsDeleteOptions): Promise<Result<void, AppError>> {
         return Outcome.toResult(await this.repos.execute(async (tx) => outcomeOf(await this.deleteInTransaction(tx, path, options))));
     }
@@ -169,6 +163,9 @@ export class RevisionAwareVfsService implements VfsService {
    */
     @Transactional
     async deleteInTransaction(repos: TxRepositories, path: string, options?: VfsDeleteOptions): Promise<Result<void, AppError>> {
+        // 墓碑版本行的写入通道身份（options 方法参数，构造不再收）：缺省 "user"，
+        // restore 链等通道由调用方逐调用传。
+        const source = options?.source ?? "user";
         const resolved = Path.normalize(path);
         if (!resolved.ok) return Result.err(resolved.error);
         const normalized = resolved.value;
@@ -177,14 +174,15 @@ export class RevisionAwareVfsService implements VfsService {
         }
 
         try {
-            const entryRepo = repos.get(SqliteVfsEntryRepository, this.contentStore);
-            const revisionRepo = repos.get(SqliteVfsRevisionRepository, this.contentStore);
+            const entryRepo = repos.get(SqliteVfsEntryRepository);
+            const revisionRepo = repos.get(SqliteVfsRevisionRepository);
             const recursive = options?.recursive === true;
             // 规则清理放回调**开头**（照 zip 链先例用回调取件口取 workplace repo）：
             // 路径不存在 + recursive 的早退分支也清掉幽灵规则；规则行与 VFS 行
             // 同一绝对路径坐标系，按被删路径前缀清理，失败抛错整体回滚。
+            // createWorkplaceRepo 是 delete 链测试缝（options 方法参数，构造不再收）。
             if (options?.cleanupRules === true) {
-                const workplaceRepo = this.testHook?.createWorkplaceRepo ? this.testHook.createWorkplaceRepo(repos) : repos.get(SqliteWorkplaceRepository);
+                const workplaceRepo = options.createWorkplaceRepo ? options.createWorkplaceRepo(repos) : repos.get(SqliteWorkplaceRepository);
                 TdbcTransaction.unwrapOrRollback(await workplaceRepo.deleteRulesUnderPrefix(normalized));
             }
             // 本回调内的 repo 解包走 unwrapOrRollback（事务回调，总纲 §五例外 2）：失败靠抛错回滚。
@@ -199,19 +197,19 @@ export class RevisionAwareVfsService implements VfsService {
                 if (under.length === 0) {
                     return Result.ok(undefined);
                 }
-                await appendDeletedRevisionsForSubtree(revisionRepo, entryRepo, normalized, this.writeSource);
+                await appendDeletedRevisionsForSubtree(revisionRepo, entryRepo, normalized, source);
                 TdbcTransaction.unwrapOrRollback(await entryRepo.delete(normalized, { recursive: true }));
                 return Result.ok(undefined);
             }
             if (entry.entryKind === "file") {
                 // 墓碑 revision：全局发号新号，content_hash NULL（§3.2 删除也是版本）。
                 const deletedVersion = (await revisionRepo.selectMaxVersion()) + 1;
-                await revisionRepo.append({ version: deletedVersion, path: normalized, contentHash: null, status: "deleted", mtimeMs: Date.now(), source: this.writeSource });
+                await revisionRepo.append({ version: deletedVersion, path: normalized, contentHash: null, status: "deleted", mtimeMs: Date.now(), source });
                 TdbcTransaction.unwrapOrRollback(await entryRepo.delete(normalized, { recursive: false }));
                 return Result.ok(undefined);
             }
             if (recursive) {
-                await appendDeletedRevisionsForSubtree(revisionRepo, entryRepo, normalized, this.writeSource);
+                await appendDeletedRevisionsForSubtree(revisionRepo, entryRepo, normalized, source);
                 TdbcTransaction.unwrapOrRollback(await entryRepo.delete(normalized, { recursive: true }));
                 return Result.ok(undefined);
             }
@@ -242,8 +240,8 @@ export class RevisionAwareVfsService implements VfsService {
         if (!resolved.ok) return Result.err(resolved.error);
         const normalized = resolved.value;
         try {
-            const entryRepo = repos.get(SqliteVfsEntryRepository, this.contentStore);
-            const revisionRepo = repos.get(SqliteVfsRevisionRepository, this.contentStore);
+            const entryRepo = repos.get(SqliteVfsEntryRepository);
+            const revisionRepo = repos.get(SqliteVfsRevisionRepository);
 
             // 本回调内的 repo 解包走 unwrapOrRollback（事务回调，总纲 §五例外 2）：失败靠抛错回滚。
             const existing = TdbcTransaction.unwrapOrRollback(await entryRepo.findByPath(normalized));
@@ -292,8 +290,8 @@ export class RevisionAwareVfsService implements VfsService {
         }
 
         try {
-            const entryRepo = repos.get(SqliteVfsEntryRepository, this.contentStore);
-            const revisionRepo = repos.get(SqliteVfsRevisionRepository, this.contentStore);
+            const entryRepo = repos.get(SqliteVfsEntryRepository);
+            const revisionRepo = repos.get(SqliteVfsRevisionRepository);
             // 物理删 entry，故意不走 deleteWithRevision（禁止注水墓碑）。
             TdbcTransaction.unwrapOrRollback(await entryRepo.delete(normalized, { recursive: options?.recursive === true }));
             // 删除语义「旧版本当场清掉」：同一事务内圈定该路径下全部版本行，减掉存活引用后删行。存活引用 =
@@ -341,8 +339,8 @@ export class RevisionAwareVfsService implements VfsService {
         const nameCheck = EntryNameValidator.assertValid(normalizedTo);
         if (!nameCheck.ok) return nameCheck;
         try {
-            const entryRepo = repos.get(SqliteVfsEntryRepository, this.contentStore);
-            const revisionRepo = repos.get(SqliteVfsRevisionRepository, this.contentStore);
+            const entryRepo = repos.get(SqliteVfsEntryRepository);
+            const revisionRepo = repos.get(SqliteVfsRevisionRepository);
             // 改名的版本行契约（§3.2）：entry 行 path + parent_path 前缀改写 +
             // 受影响文件发同内容 active 版本行（source='rename'）+ head 推进；
             // 旧路径的历史版本行不改写（「改名视为新文件的开始」）。
@@ -392,8 +390,8 @@ export class RevisionAwareVfsService implements VfsService {
         const nameCheck = EntryNameValidator.assertValid(normalizedNew);
         if (!nameCheck.ok) return nameCheck;
         try {
-            const entryRepo = repos.get(SqliteVfsEntryRepository, this.contentStore);
-            const revisionRepo = repos.get(SqliteVfsRevisionRepository, this.contentStore);
+            const entryRepo = repos.get(SqliteVfsEntryRepository);
+            const revisionRepo = repos.get(SqliteVfsRevisionRepository);
             // 受影响文件在改写前圈定（path 改写后旧前缀查不到）；head_version=0
             // 的文件行无 head 可复用，rename 不发版本行（§3.2），仅随子树改写。
             const scanned = TdbcTransaction.unwrapOrRollback(await entryRepo.scanFileEntriesWithMeta(normalizedOld));

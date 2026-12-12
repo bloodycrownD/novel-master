@@ -1,8 +1,8 @@
 /**
  * Workplace manager.
  *
- * 统一路径模型：服务绑定工作区根绝对路径（rootPath），规则行以树内
- * 绝对路径为键；VFS 扫描、规则读取、缓存键共用该根。实现自
+ * 统一路径模型：工作区根绝对路径（rootPath）是每个用到它的方法的首个参数，
+ * 规则行以树内绝对路径为键；VFS 扫描、规则读取、缓存键共用该根。实现自
  * `api/service/workplace` 门面原样下沉（只换宿主）；门面只保留应用在调的方法，
  * `listDirRules`/`renderFileTree` 等仅内部消费的方法随实现落在本管理器。
  *
@@ -43,27 +43,20 @@ const byKey = <T>(key: (row: T) => string) => (a: T, b: T): number => {
 };
 
 export class WorkplaceManager implements WorkplaceService {
-    /** 工作区根绝对路径（如 `/projects/{pid}/sessions/{sid}/workplace`）。 */
-    readonly rootPath: string;
-
     // 对象装配拍板②：依赖在类内部、用的时候才取——仓储经事务入口 repos 行取件
     // （this.repos.get 按类现造）；smart 规则两 provider 改取 smartSortRule
-    // 行（类内不存和某一代绑定的实例）。实例仍按根路径参数现造（workplaceAt 行
-    // 缓存「造实例的函数」，本类不是登记行），rootPath 是真正的数据参数。
+    // 行（类内不存和某一代绑定的实例）。本类登记内部行 workplaceManager（零参构造，
+    // 负责人追加定稿「不做按参数现造的行」），rootPath 是每个用到它的方法的首个数据参数。
     private get repos() { return CoreInternal.get("repos"); }
 
     /** 评估链 L1 缓存槽（一行一代：install 换代清缓存即冷缓存，与原 WeakMap 以连接为键语义一致）。 */
     private get workplaceViewCache() { return CoreInternal.get("workplaceViewCache"); }
 
-    constructor(rootPath: string) {
-        this.rootPath = rootPath;
-    }
-
-    async setDirRule(input: SetDirRuleInput): Promise<Result<void, AppError>> {
+    async setDirRule(rootPath: string, input: SetDirRuleInput): Promise<Result<void, AppError>> {
         const resolved = Path.normalize(input.dirPath);
         if (!resolved.ok) return Result.err(resolved.error);
         const dirPath = resolved.value;
-        if (input.ruleEnabled === false && dirPath === this.rootPath) {
+        if (input.ruleEnabled === false && dirPath === rootPath) {
             return Result.err(new AppError("WORKPLACE_ROOT_RULE_LOCKED", { detail: "cannot disable rules on root directory" }));
         }
         const existingRule = await this.repos.get(SqliteWorkplaceRepository).findDirRule(dirPath);
@@ -94,8 +87,8 @@ export class WorkplaceManager implements WorkplaceService {
     }
 
     // nm-style: keep-public — WorkplaceService 端口契约方法（model/workplace/workplace.ts:57 声明，本类 implements 该端口）：tool 域 overflow-sink / builtin-tool-context / curl-tool 经 Pick<WorkplaceService, …> 切片消费；内联等于删端口声明与实现，接口直接编译失败。
-    async listDirRules(): Promise<WorkplaceDirRule[]> {
-        return this.repos.get(SqliteWorkplaceRepository).listDirRulesUnderPrefix(this.rootPath);
+    async listDirRules(rootPath: string): Promise<WorkplaceDirRule[]> {
+        return this.repos.get(SqliteWorkplaceRepository).listDirRulesUnderPrefix(rootPath);
     }
 
     async setFileRule(input: SetFileRuleInput): Promise<Result<void, AppError>> {
@@ -125,10 +118,10 @@ export class WorkplaceManager implements WorkplaceService {
     }
 
     /** 实现内部函数（不在 WorkplaceService 端口上）：buildListRows / renderFileTree 的共享取数管线（conn 级缓存 + inFlight 去重）。 */
-    async materializeLiveView(): Promise<Result<WorkplaceLiveView, AppError>> {
+    async materializeLiveView(rootPath: string): Promise<Result<WorkplaceLiveView, AppError>> {
         // 并发去重由 conn 级缓存 entry.inFlight 承接（升级为跨实例，语义等价于
         // 原实例级 liveViewInFlight 的合并行为）。
-        const value = await this.evaluateCachedView();
+        const value = await this.evaluateCachedView(rootPath);
         if (!value.ok) return Result.err(value.error);
         return Result.ok({ listRows: value.value.view.rows, filetreeDisplay: value.value.filetreeDisplay });
     }
@@ -137,8 +130,8 @@ export class WorkplaceManager implements WorkplaceService {
     // nm-style: keep-public — 测试接缝：run 链已不调它（agent-runner-captured-block 钉 callCount=0），
     // workplace-materialize / workplace-list-order 两份测试直接对拍物化产物与 DFS 顺序（断言意图不变）；
     // 物化语义由 WorkplaceMaterializeEngine 单测与这里两处覆盖，实现内部函数保留为测试支持 API。
-    async materializePersistBlock(): Promise<Result<WorkplacePersistBlock, AppError>> {
-        const value = await this.evaluateCachedView();
+    async materializePersistBlock(rootPath: string): Promise<Result<WorkplacePersistBlock, AppError>> {
+        const value = await this.evaluateCachedView(rootPath);
         if (!value.ok) return Result.err(value.error);
         // 缓存命中时复用缓存 ctx 的 mtimeByPath：mtime 变化必然改变 vfs 签名
         // 触发整条重算，读-改-写一致性不受损。
@@ -147,28 +140,28 @@ export class WorkplaceManager implements WorkplaceService {
         return Result.ok({ workplaceDisplay: workplaceDisplay.value });
     }
 
-    async evaluateRuleView(): Promise<Result<WorkplaceRuleView, AppError>> {
-        const value = await this.evaluateCachedView();
+    async evaluateRuleView(rootPath: string): Promise<Result<WorkplaceRuleView, AppError>> {
+        const value = await this.evaluateCachedView(rootPath);
         if (!value.ok) return Result.err(value.error);
         return Result.ok(value.value.view);
     }
 
-    async buildListRows(): Promise<Result<WorkplaceListRow[], AppError>> {
-        const live = await this.materializeLiveView();
+    async buildListRows(rootPath: string): Promise<Result<WorkplaceListRow[], AppError>> {
+        const live = await this.materializeLiveView(rootPath);
         if (!live.ok) return Result.err(live.error);
         return Result.ok([...live.value.listRows]);
     }
 
     // nm-style: keep-public — WorkplaceService 端口契约方法（workplace.port.ts），mobile VfsListManager.reloadRows 单点消费；端口方法不能内联进调用方，内联等于删端口声明
-    async listDir(dir: string): Promise<Result<WorkplaceDirEntry[], AppError>> {
+    async listDir(rootPath: string, dir: string): Promise<Result<WorkplaceDirEntry[], AppError>> {
         const resolved = Path.normalize(dir);
         if (!resolved.ok) return Result.err(resolved.error);
         const normalized = resolved.value;
         // 必填 relativePath 的参照点是 rootPath：子树之外（含 rootPath 的祖先）无法换算，入口即拒。
-        if (!Path.hasPrefix(normalized, this.rootPath)) {
-            return Result.err(new AppError("VFS_INVALID_PATH", { path: normalized, detail: `Directory ${normalized} is outside workplace root ${this.rootPath}` }));
+        if (!Path.hasPrefix(normalized, rootPath)) {
+            return Result.err(new AppError("VFS_INVALID_PATH", { path: normalized, detail: `Directory ${normalized} is outside workplace root ${rootPath}` }));
         }
-        const value = await this.evaluateCachedView();
+        const value = await this.evaluateCachedView(rootPath);
         if (!value.ok) return Result.err(value.error);
         const { ctx, view } = value.value;
         const childPrefix = `${normalized}/`;
@@ -183,7 +176,7 @@ export class WorkplaceManager implements WorkplaceService {
         // 边界口径：根永远合法；文件行 → VFS_NOT_A_DIRECTORY；非真实目录行且前缀下
         // 无 live 文件 → VFS_NOT_FOUND。隐含目录（无目录行但有 live 文件）放行——对齐
         // vfs.list 语义（无行无子项才算不存在），其文件照常返回；幽灵规则路径两侧都不沾，NOT_FOUND。
-        if (normalized !== this.rootPath && !ctx.dirPathSet.has(normalized)) {
+        if (normalized !== rootPath && !ctx.dirPathSet.has(normalized)) {
             if (ctx.fileSet.has(normalized)) {
                 return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { path: normalized }));
             }
@@ -198,7 +191,7 @@ export class WorkplaceManager implements WorkplaceService {
         for (const row of view.rows) {
             const rowParent = Path.dirname(row.path);
             if (row.path === normalized || !rowParent.ok || rowParent.value !== normalized) continue;
-            const relative = Path.relative(this.rootPath, row.path);
+            const relative = Path.relative(rootPath, row.path);
             if (!relative.ok) return Result.err(relative.error);
             if (row.kind === "dir") {
                 if (!ctx.dirPathSet.has(row.path)) continue;
@@ -211,12 +204,12 @@ export class WorkplaceManager implements WorkplaceService {
     }
 
     /** nm-style: keep-public — WorkplaceService 端口契约方法；内联等于删端口声明。 */
-    relativePath(path: string): Result<string, AppError> {
-        return Path.relative(this.rootPath, path);
+    relativePath(rootPath: string, path: string): Result<string, AppError> {
+        return Path.relative(rootPath, path);
     }
 
-    async renderFileTree(): Promise<Result<string, AppError>> {
-        const live = await this.materializeLiveView();
+    async renderFileTree(rootPath: string): Promise<Result<string, AppError>> {
+        const live = await this.materializeLiveView(rootPath);
         if (!live.ok) return Result.err(live.error);
         return Result.ok(live.value.filetreeDisplay);
     }
@@ -231,8 +224,8 @@ export class WorkplaceManager implements WorkplaceService {
    * smart_sort_rule 全量按 sort_order 排序后的确定性序列化（原始行不编译，
    * core/B-3：增删改/启停/调序智能规则都会反映到签名，改规则后排序即时刷新）。
    */
-    private async evaluateCachedView(): Promise<Result<WorkplaceViewCacheValue, AppError>> {
-        const cacheKey = this.rootPath;
+    private async evaluateCachedView(rootPath: string): Promise<Result<WorkplaceViewCacheValue, AppError>> {
+        const cacheKey = rootPath;
         // VFS 侧缓存签名：新模型单树全库签名（任何变更都会令签名失效，宁过失效不欠失效）
         const vfs = await this.repos.get(SqliteVfsEntryRepository).computeEntrySignature();
         const dirRules = await this.repos.get(SqliteWorkplaceRepository).listDirRulesUnderPrefix(cacheKey);
@@ -251,7 +244,7 @@ export class WorkplaceManager implements WorkplaceService {
             return Result.ok({ ctx: entry.ctx, view: entry.view, filetreeDisplay: entry.filetreeDisplay });
         }
         if (entry.inFlight != null) return entry.inFlight;
-        const computing = this.computeFreshView();
+        const computing = this.computeFreshView(rootPath);
         entry.inFlight = computing;
         try {
             const value = await computing;
@@ -266,10 +259,9 @@ export class WorkplaceManager implements WorkplaceService {
     // 缓存未命中时的全量计算：调用即返回进行中的 Promise，evaluateCachedView
     // 把它挂进 entry.inFlight 做并发去重（原内联 async 箭头函数提成方法，消掉 IIFE 站点）。
     // nm-style: keep-local — 本方法承载 in-flight 并发去重不变量：返回的 Promise 身份被捕获进 entry.inFlight 做同代合并，内联回调用点必须包成立即调用的 async 箭头（立即函数门拦），单引用是形态代价不是待内联信号。
-    private async computeFreshView(): Promise<Result<WorkplaceViewCacheValue, AppError>> {
+    private async computeFreshView(rootPath: string): Promise<Result<WorkplaceViewCacheValue, AppError>> {
         // context 元数据加载（原 loadContextMetadata 内联）：不扫文件内容的
         // path/mtime/rules 查询编排，normalize 失败沿 Result 上交。
-        const rootPath = this.rootPath;
         // VFS 侧扫描前缀 = 工作区根（子树范围扫描，含根目录行自身）
         const fileMeta = await this.repos.get(SqliteVfsEntryRepository).listFileMetaUnderPrefix(rootPath);
         // 目录行查询提前到 buildWorkplaceDirSet 之前：既要喂给 allDirs，也要
@@ -346,10 +338,10 @@ export class WorkplaceManager implements WorkplaceService {
             smartRules: smartRules?.value,
             dirMtimeByPath,
         };
-        const evaluated = WorkplaceRuleEngine.evaluateView(this.rootPath, ctx);
+        const evaluated = WorkplaceRuleEngine.evaluateView(rootPath, ctx);
         if (!evaluated.ok) return Result.err(evaluated.error);
         const filetree = WorkplaceFileTree.renderForMacro({
-            rootPath: this.rootPath,
+            rootPath,
             allDirs: ctx.allDirs,
             fileSet: ctx.fileSet,
             dirRuleMap: ctx.dirRuleMap,

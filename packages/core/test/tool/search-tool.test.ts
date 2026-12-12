@@ -73,10 +73,11 @@ function makeCtx(
     };
 }
 
-function makeRunner(): ToolRunner<BuiltinToolContext> {
+function makeRunner(): { runner: ToolRunner<BuiltinToolContext>; registry: ToolRegistry<BuiltinToolContext> } {
     const registry = new ToolRegistry<BuiltinToolContext>();
     BuiltinTools.register(registry);
-    return new ToolRunner(registry);
+    // 构造参数整改：registry 是 call 的方法参数，随工厂一并返回。
+    return { runner: new ToolRunner(), registry };
 }
 
 /** bocha 成功响应（e2e 断言端点用）。 */
@@ -147,8 +148,8 @@ describe("search 工具：run 基础行为", () => {
             return ddgHtmlResponse();
         }) as typeof globalThis.fetch;
 
-        const runner = makeRunner();
-        const out = unwrap(await runner.call(
+        const { runner, registry } = makeRunner();
+        const out = unwrap(await runner.call(registry, 
             SEARCH_TOOL_NAME,
             { params: { q: "q" } },
             makeCtx({
@@ -167,8 +168,8 @@ describe("search 工具：run 基础行为", () => {
         const store = SearchConfig.createStore({ kkv, secretStore });
         unwrap(await store.setEnabled("duckduckgo", false));
 
-        const runner = makeRunner();
-        const out = unwrap(await runner.call(SEARCH_TOOL_NAME, { params: { q: "q" } }, makeCtx({ search: await assembleSearchToolContext(store) })));
+        const { runner, registry } = makeRunner();
+        const out = unwrap(await runner.call(registry, SEARCH_TOOL_NAME, { params: { q: "q" } }, makeCtx({ search: await assembleSearchToolContext(store) })));
         assert.equal(out, SEARCH_NOT_CONFIGURED_MESSAGE);
         // 中性口径：不谎报「未启用任何」，两种到达路径共用一条文案。
         assert.match(SEARCH_NOT_CONFIGURED_MESSAGE, /当前没有可用的已启用搜索引擎/);
@@ -179,8 +180,8 @@ describe("search 工具：run 基础行为", () => {
     });
 
     it("未装配 search 闭包（CLI / 旧 mock）时报可读 ToolError 而非崩溃", async () => {
-        const runner = makeRunner();
-        await rejectsErr(runner.call(SEARCH_TOOL_NAME, { params: { q: "q" } }, makeCtx()), (err) => {
+        const { runner, registry } = makeRunner();
+        await rejectsErr(runner.call(registry, SEARCH_TOOL_NAME, { params: { q: "q" } }, makeCtx()), (err) => {
             assert.ok(AppErrorOps.is(err) && err.key.startsWith("TOOL_"));
             assert.equal(err.key, "TOOL_FAILED");
             assert.match(err.message, /search/);
@@ -189,7 +190,7 @@ describe("search 工具：run 基础行为", () => {
     });
 
     it("schema：params 缺搜索词时 run 抛可读错误；count 透传给引擎", async () => {
-        const runner = makeRunner();
+        const { runner, registry } = makeRunner();
         const { kkv, secretStore } = fakeStores();
         const store = SearchConfig.createStore({ kkv, secretStore });
         await enableWithKey(store, "bocha", "sk-bocha");
@@ -198,7 +199,7 @@ describe("search 工具：run 基础行为", () => {
         const ctx = makeCtx({ search, fetchFn });
 
         // schema 只校验形状（engine/params）；搜索词缺失在 run 内以可读错误拒绝。
-        await rejectsErr(runner.call(SEARCH_TOOL_NAME, { params: { count: 5 } }, ctx), (err: unknown) => {
+        await rejectsErr(runner.call(registry, SEARCH_TOOL_NAME, { params: { count: 5 } }, ctx), (err: unknown) => {
             assert.ok(AppErrorOps.is(err) && err.key.startsWith("TOOL_"));
             const cause = (err as { cause?: unknown }).cause;
             assert.match(String(cause), /params 缺少搜索词/);
@@ -210,7 +211,7 @@ describe("search 工具：run 基础行为", () => {
             calls.push(String(url));
             return bochaResponse();
         }) as typeof globalThis.fetch;
-        const out = unwrap(await runner.call(SEARCH_TOOL_NAME, { params: { q: "q", count: 0 } }, makeCtx({ ...ctx, fetchFn: recordingFetch })));
+        const out = unwrap(await runner.call(registry, SEARCH_TOOL_NAME, { params: { q: "q", count: 0 } }, makeCtx({ ...ctx, fetchFn: recordingFetch })));
         assert.equal((out as { engine: string }).engine, "bocha");
         assert.equal(calls[0], "https://api.bochaai.com/v1/web-search");
     });
@@ -262,8 +263,8 @@ describe("search 工具：run 基础行为", () => {
             );
         }) as typeof globalThis.fetch;
 
-        const runner = makeRunner();
-        const out = unwrap(await runner.call(SEARCH_TOOL_NAME, { params: { query: "量子计算", need_content: true } }, makeCtx({ search, fetchFn })));
+        const { runner, registry } = makeRunner();
+        const out = unwrap(await runner.call(registry, SEARCH_TOOL_NAME, { params: { query: "量子计算", need_content: true } }, makeCtx({ search, fetchFn })));
         assert.equal((out as { engine: string }).engine, "deepseek");
         assert.equal(urls[0], "https://api.deepseek.com/v1/tools/search");
         const body = JSON.parse(bodies[0]!) as Record<string, unknown>;
@@ -272,11 +273,11 @@ describe("search 工具：run 基础行为", () => {
         assert.equal(body.count, 5, "{{count}} 归一后为 5");
 
         // 同名 params 覆盖模板默认值（POST 浅合并）。
-        unwrap(await runner.call(SEARCH_TOOL_NAME, { params: { q: "q", count: 99 } }, makeCtx({ search, fetchFn })));
+        unwrap(await runner.call(registry, SEARCH_TOOL_NAME, { params: { q: "q", count: 99 } }, makeCtx({ search, fetchFn })));
         assert.equal((JSON.parse(bodies[1]!) as Record<string, unknown>).count, 99);
 
         // DDG 无模板：params 不参与请求（URL 只有 q）。
-        const ddgOut = unwrap(await runner.call(SEARCH_TOOL_NAME, { engine: "duckduckgo", params: { q: "q", any: "thing" } }, makeCtx({ search, fetchFn })));
+        const ddgOut = unwrap(await runner.call(registry, SEARCH_TOOL_NAME, { engine: "duckduckgo", params: { q: "q", any: "thing" } }, makeCtx({ search, fetchFn })));
         assert.equal((ddgOut as { engine: string }).engine, "duckduckgo");
         const ddgUrl = new URL(urls[2]!);
         assert.deepEqual([...ddgUrl.searchParams.keys()], ["q"]);
@@ -318,9 +319,9 @@ describe("search 工具：run 基础行为", () => {
             },
         } as never;
 
-        const runner = makeRunner();
+        const { runner, registry } = makeRunner();
         // maxResults=20 让 20 条 3KB snippet 全量回流（缺省 5 条仅 15KB 不触发预算）。
-        const out = unwrap(await runner.call(
+        const out = unwrap(await runner.call(registry, 
             SEARCH_TOOL_NAME,
             { params: { q: "q", count: 20 } },
             makeCtx({
@@ -388,8 +389,8 @@ describe("search 工具：run 基础行为", () => {
             },
         } as never;
 
-        const runner = makeRunner();
-        const out = unwrap(await runner.call(
+        const { runner, registry } = makeRunner();
+        const out = unwrap(await runner.call(registry, 
             SEARCH_TOOL_NAME,
             { params: { q: "q", count: 20 } },
             makeCtx({
@@ -422,8 +423,8 @@ describe("search 工具：run 基础行为", () => {
                 status: 401,
             })) as typeof globalThis.fetch;
 
-        const runner = makeRunner();
-        await rejectsErr(runner.call(SEARCH_TOOL_NAME, { params: { q: "q" } }, makeCtx({ search: await assembleSearchToolContext(store), fetchFn })), (err: unknown) => {
+        const { runner, registry } = makeRunner();
+        await rejectsErr(runner.call(registry, SEARCH_TOOL_NAME, { params: { q: "q" } }, makeCtx({ search: await assembleSearchToolContext(store), fetchFn })), (err: unknown) => {
             assert.ok(AppErrorOps.is(err) && err.key.startsWith("TOOL_"));
             assert.equal(err.key, "TOOL_FAILED");
             assert.equal(err.message.includes("sk-bocha-secret"), false);
@@ -575,8 +576,8 @@ describe("search 工具：串行链执行（T-R1 四口径，fixture 模板化�
             );
         }) as typeof globalThis.fetch;
 
-        const runner = makeRunner();
-        const out = unwrap(await runner.call(SEARCH_TOOL_NAME, { params: { q: "q" } }, makeCtx({ search: await assembleSearchToolContext(store), fetchFn })));
+        const { runner, registry } = makeRunner();
+        const out = unwrap(await runner.call(registry, SEARCH_TOOL_NAME, { params: { q: "q" } }, makeCtx({ search: await assembleSearchToolContext(store), fetchFn })));
         const rec = out as { engine: string; attempts?: string; results: unknown };
         assert.equal(rec.engine, "tavily");
         assert.equal(rec.attempts, "bocha 失败(401) → tavily 成功");
@@ -606,8 +607,8 @@ describe("search 工具：串行链执行（T-R1 四口径，fixture 模板化�
             return new Response("server error sk-tavily-secret", { status: 500 });
         }) as typeof globalThis.fetch;
 
-        const runner = makeRunner();
-        await rejectsErr(runner.call(SEARCH_TOOL_NAME, { params: { q: "q" } }, makeCtx({ search: await assembleSearchToolContext(store), fetchFn })), (err: unknown) => {
+        const { runner, registry } = makeRunner();
+        await rejectsErr(runner.call(registry, SEARCH_TOOL_NAME, { params: { q: "q" } }, makeCtx({ search: await assembleSearchToolContext(store), fetchFn })), (err: unknown) => {
             assert.ok(AppErrorOps.is(err) && err.key.startsWith("TOOL_"));
             assert.equal(err.key, "TOOL_FAILED");
             const detail = (err.cause as Error).message;
@@ -635,8 +636,8 @@ describe("search 工具：串行链执行（T-R1 四口径，fixture 模板化�
             return new Response("unauthorized", { status: 401 });
         }) as typeof globalThis.fetch;
 
-        const runner = makeRunner();
-        await rejectsErr(runner.call(SEARCH_TOOL_NAME, { engine: "bocha", params: { q: "q" } }, makeCtx({ search: await assembleSearchToolContext(store), fetchFn })), (err: unknown) => {
+        const { runner, registry } = makeRunner();
+        await rejectsErr(runner.call(registry, SEARCH_TOOL_NAME, { engine: "bocha", params: { q: "q" } }, makeCtx({ search: await assembleSearchToolContext(store), fetchFn })), (err: unknown) => {
             assert.ok(AppErrorOps.is(err) && err.key.startsWith("TOOL_"));
             assert.equal(err.key, "TOOL_FAILED");
             const detail = (err.cause as Error).message;
@@ -670,11 +671,11 @@ describe("search 工具：串行链执行（T-R1 四口径，fixture 模板化�
 
         mock.timers.enable({ apis: ["setTimeout", "Date"] });
         try {
-            const runner = makeRunner();
+            const { runner, registry } = makeRunner();
             // 立即挂 rejection handler：预算耗尽在 tick 的微任务里发生，晚挂会被判 unhandledRejection。
             const callPromise = runner
                 .call(
-                    SEARCH_TOOL_NAME,
+                    registry, SEARCH_TOOL_NAME,
                     { params: { q: "q" } },
                     makeCtx({
                         search: await assembleSearchToolContext(store),
@@ -829,17 +830,17 @@ describe("search 工具：params 条数别名归一（G-1，count / max_results 
             bodies.push(String(init?.body));
             return bochaResponse();
         }) as typeof globalThis.fetch;
-        const runner = makeRunner();
+        const { runner, registry } = makeRunner();
         const ctx = makeCtx({ search, fetchFn });
 
         // snake_case 别名：max_results 与 count 同效（bocha defaultBody 的 {{count}} 槽位）。
-        unwrap(await runner.call(SEARCH_TOOL_NAME, { params: { q: "q", max_results: 9 } }, ctx));
+        unwrap(await runner.call(registry, SEARCH_TOOL_NAME, { params: { q: "q", max_results: 9 } }, ctx));
         assert.equal((JSON.parse(bodies[0]!) as Record<string, unknown>).count, 9, "max_results 别名应生效");
         // camelCase 别名：maxResults 同效。
-        unwrap(await runner.call(SEARCH_TOOL_NAME, { params: { q: "q", maxResults: 7 } }, ctx));
+        unwrap(await runner.call(registry, SEARCH_TOOL_NAME, { params: { q: "q", maxResults: 7 } }, ctx));
         assert.equal((JSON.parse(bodies[1]!) as Record<string, unknown>).count, 7, "maxResults 别名应生效");
         // 主键 count 优先：同传时别名被忽略。
-        unwrap(await runner.call(SEARCH_TOOL_NAME, { params: { q: "q", count: 3, max_results: 9 } }, ctx));
+        unwrap(await runner.call(registry, SEARCH_TOOL_NAME, { params: { q: "q", count: 3, max_results: 9 } }, ctx));
         assert.equal((JSON.parse(bodies[2]!) as Record<string, unknown>).count, 3, "count 主键优先于 max_results");
     });
 
@@ -847,15 +848,15 @@ describe("search 工具：params 条数别名归一（G-1，count / max_results 
         const { kkv, secretStore } = fakeStores();
         const store = SearchConfig.createStore({ kkv, secretStore });
         const fetchFn = (async () => ddgHtmlWithResults(3)) as typeof globalThis.fetch;
-        const runner = makeRunner();
+        const { runner, registry } = makeRunner();
         const ctx = makeCtx({ search: await assembleSearchToolContext(store), fetchFn });
 
-        const out = unwrap(await runner.call(SEARCH_TOOL_NAME, { engine: "duckduckgo", params: { q: "q", max_results: 2 } }, ctx));
+        const out = unwrap(await runner.call(registry, SEARCH_TOOL_NAME, { engine: "duckduckgo", params: { q: "q", max_results: 2 } }, ctx));
         assert.equal((out as { engine: string }).engine, "duckduckgo");
         assert.equal((out as { results: unknown[] }).results.length, 2, "max_results 别名应驱动 DDG 客户端截断");
 
         // 主键 count 优先于别名（DDG 同一口径）。
-        const pinned = unwrap(await runner.call(SEARCH_TOOL_NAME, { engine: "duckduckgo", params: { q: "q", count: 1, max_results: 3 } }, ctx));
+        const pinned = unwrap(await runner.call(registry, SEARCH_TOOL_NAME, { engine: "duckduckgo", params: { q: "q", count: 1, max_results: 3 } }, ctx));
         assert.equal((pinned as { results: unknown[] }).results.length, 1);
     });
 });
@@ -869,8 +870,8 @@ describe("search 工具：params 搜索词/条数探测边界（test-docs/G-3）
             urls.push(String(url));
             return ddgHtmlResponse();
         }) as typeof globalThis.fetch;
-        const runner = makeRunner();
-        const out = unwrap(await runner.call(SEARCH_TOOL_NAME, { engine: "duckduckgo", params: { q: "   ", query: "真词" } }, makeCtx({ search: await assembleSearchToolContext(store), fetchFn })));
+        const { runner, registry } = makeRunner();
+        const out = unwrap(await runner.call(registry, SEARCH_TOOL_NAME, { engine: "duckduckgo", params: { q: "   ", query: "真词" } }, makeCtx({ search: await assembleSearchToolContext(store), fetchFn })));
         assert.equal((out as { engine: string }).engine, "duckduckgo");
         assert.equal(new URL(urls[0]!).searchParams.get("q"), "真词", "全空白 q 应跳过，回退到 query");
     });
@@ -884,16 +885,16 @@ describe("search 工具：params 搜索词/条数探测边界（test-docs/G-3）
             urls.push(String(url));
             return ddgHtmlResponse();
         }) as typeof globalThis.fetch;
-        const runner = makeRunner();
+        const { runner, registry } = makeRunner();
         const ctx = makeCtx({ search, fetchFn });
 
-        await rejectsErr(runner.call(SEARCH_TOOL_NAME, { engine: "duckduckgo", params: { q: 42 } }, ctx), (err: unknown) => {
+        await rejectsErr(runner.call(registry, SEARCH_TOOL_NAME, { engine: "duckduckgo", params: { q: 42 } }, ctx), (err: unknown) => {
             assert.ok(AppErrorOps.is(err) && err.key.startsWith("TOOL_"));
             const cause = (err as { cause?: unknown }).cause;
             assert.match(String(cause), /params 缺少搜索词/);
             return true;
         });
-        unwrap(await runner.call(SEARCH_TOOL_NAME, { engine: "duckduckgo", params: { q: 42, query: "真词" } }, ctx));
+        unwrap(await runner.call(registry, SEARCH_TOOL_NAME, { engine: "duckduckgo", params: { q: 42, query: "真词" } }, ctx));
         assert.equal(new URL(urls[0]!).searchParams.get("q"), "真词", "非字符串 q 应被忽略，回退到 query");
     });
 
@@ -901,12 +902,12 @@ describe("search 工具：params 搜索词/条数探测边界（test-docs/G-3）
         const { kkv, secretStore } = fakeStores();
         const store = SearchConfig.createStore({ kkv, secretStore });
         const fetchFn = (async () => ddgHtmlWithResults(6)) as typeof globalThis.fetch;
-        const runner = makeRunner();
+        const { runner, registry } = makeRunner();
         const ctx = makeCtx({ search: await assembleSearchToolContext(store), fetchFn });
 
         // 现状口径：count:"7" 非 nullish 短路 ?? 链后被 typeof 守卫打回 → SearchEngine.normalizeMaxResults(undefined) = 默认 5；
         // max_results:2 因 ?? 已短路不参与（DDG 完全忽略 params，截断只随归一条数）。若实现改为 typeof 感知回落，需同步更新本断言。
-        const out = unwrap(await runner.call(SEARCH_TOOL_NAME, { engine: "duckduckgo", params: { q: "q", count: "7", max_results: 2 } }, ctx));
+        const out = unwrap(await runner.call(registry, SEARCH_TOOL_NAME, { engine: "duckduckgo", params: { q: "q", count: "7", max_results: 2 } }, ctx));
         assert.equal((out as { results: unknown[] }).results.length, 5, "字符串 count 不采纳，按默认 5 截断；max_results 不参与");
     });
 
@@ -918,8 +919,8 @@ describe("search 工具：params 搜索词/条数探测边界（test-docs/G-3）
             urls.push(String(url));
             return ddgHtmlResponse();
         }) as typeof globalThis.fetch;
-        const runner = makeRunner();
-        const out = unwrap(await runner.call(SEARCH_TOOL_NAME, { engine: "duckduckgo", params: { q: "A", query: "B" } }, makeCtx({ search: await assembleSearchToolContext(store), fetchFn })));
+        const { runner, registry } = makeRunner();
+        const out = unwrap(await runner.call(registry, SEARCH_TOOL_NAME, { engine: "duckduckgo", params: { q: "A", query: "B" } }, makeCtx({ search: await assembleSearchToolContext(store), fetchFn })));
         assert.equal((out as { engine: string }).engine, "duckduckgo");
         assert.equal(new URL(urls[0]!).searchParams.get("q"), "A", "q 应优先于 query（调换探测优先级本用例红）");
     });
@@ -933,9 +934,9 @@ describe("search 工具：params 搜索词/条数探测边界（test-docs/G-3）
             bodies.push(String(init?.body));
             return bochaResponse();
         }) as typeof globalThis.fetch;
-        const runner = makeRunner();
+        const { runner, registry } = makeRunner();
         const ctx = makeCtx({ search: await assembleSearchToolContext(store), fetchFn });
-        unwrap(await runner.call(SEARCH_TOOL_NAME, { params: { q: "q", max_results: 4, maxResults: 9 } }, ctx));
+        unwrap(await runner.call(registry, SEARCH_TOOL_NAME, { params: { q: "q", max_results: 4, maxResults: 9 } }, ctx));
         assert.equal((JSON.parse(bodies[0]!) as Record<string, unknown>).count, 4, "max_results 应优先于 maxResults");
     });
 });
@@ -944,8 +945,8 @@ describe("search 工具：显式未知 engine（钉死未知 id）", () => {
     it("engine 不在动态全集：链解析抛 AppError（search_engine_not_found，params 带 id），经 ToolRunner 包装为 FAILED", async () => {
         const { kkv, secretStore } = fakeStores();
         const store = SearchConfig.createStore({ kkv, secretStore });
-        const runner = makeRunner();
-        await rejectsErr(runner.call(SEARCH_TOOL_NAME, { engine: "google", params: { q: "q" } }, makeCtx({ search: await assembleSearchToolContext(store) })), (err: unknown) => {
+        const { runner, registry } = makeRunner();
+        await rejectsErr(runner.call(registry, SEARCH_TOOL_NAME, { engine: "google", params: { q: "q" } }, makeCtx({ search: await assembleSearchToolContext(store) })), (err: unknown) => {
             assert.ok(AppErrorOps.is(err) && err.key.startsWith("TOOL_"));
             assert.equal(err.key, "TOOL_FAILED");
             const cause = err.cause as AppError;

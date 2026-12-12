@@ -68,7 +68,7 @@ export interface FilesService {
     /** 会话单树 VFS 的手机端句柄：镜像 runtime.vfs()（每次调用返回新实例，调用方自行 memo）。 */
     sessionVfs(): VfsServiceHandle;
     // nm-style: keep-public — 边界薄委托：工作区通道的唯一手机端出口（FileReferencePicker 消费）
-    /** 绑定工作区根的手机端句柄：镜像 runtime.workplace(rootPath)；根路径仍由调用方按纪律从核心层 VfsRoots 取。 */
+    /** 绑定工作区根的手机端句柄：镜像 workplace 条目（rootPath 逐方法上传）；根路径仍由调用方按纪律从核心层 VfsRoots 取。 */
     openWorkplace(rootPath: string): WorkplaceHandle;
     // nm-style: keep-public — 特性开关的只读薄委托（FileEditorScreen / useVfsFileManager 消费）；开关的 refresh 装配原样留在 bootstrap
     /** 会话写入通道（unified tool turn）是否启用：镜像核心开关 isEnabled()。 */

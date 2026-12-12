@@ -7,6 +7,7 @@ import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/work
 import {  WorkplaceManager  } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 
 function createSpyingWorkplaceService(
     conn: import("@novel-master/core").TdbcConnection,
@@ -63,7 +64,7 @@ function createSpyingWorkplaceService(
         execute: (fn: never) => realRepos.execute(fn),
     } as typeof realRepos);
 
-    const wt = new WorkplaceManager(`/projects/${projectId}/workplace`);
+    const wt = boundWorkplace(new WorkplaceManager(), `/projects/${projectId}/workplace`);
 
     return { wt, calls, vfs: baseRepo };
 }

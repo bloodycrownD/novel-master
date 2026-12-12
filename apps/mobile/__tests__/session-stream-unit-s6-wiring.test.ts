@@ -65,13 +65,11 @@ function buildHarness(): {
     } as never);
     Services.register('agentRunManager', {run: mockRunAgentTurn as never} as never);
     Services.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
-    const manager = new SessionStreamUnitManager({
-        // 持久层开关哨兵（受理即写 starting 行的前置：runStateService 注入后 startRun 才
-        // 走 runRepo.acceptRun 登记，stop 的在途判定链路才成立）；触达一律经 runRepo 假件。
-        runStateService: {} as never,
-        // Step 2 水合分片的让步点注入同步 mock（fake timers 下无需真实定时器）
-        yieldQuantum: async () => undefined,
-    });
+    // 持久化段生产恒启用（构造参数整改：原 runStateService 开关哨兵随纯内存死分支删除，
+    // 受理即走 runRepo.acceptRun 登记，stop 的在途判定链路成立；触达一律经 runRepo 假件）。
+    Services.register('streamUnitTuning', {yieldQuantum: async () => undefined} as never);
+    Services.register('tokenEstimatorFactory', {createForSession: () => null});
+    const manager = new SessionStreamUnitManager();
     manager.markHydrated();
     return {manager, eventBus, runRepo};
 }

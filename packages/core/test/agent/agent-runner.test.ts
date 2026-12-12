@@ -1,10 +1,11 @@
 import {  outcomeValue  } from "../helpers/outcome-value.js";
+import type { AgentRunResult } from "../../src/api/model/agent/agent-run-result.js";
 import {  Result  } from "../../src/api/common/errors/either.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import { type AgentDefinition } from "@novel-master/core/model/agent";
-import {  DefaultAgentRunner, type AgentRunnerPreferences, type AgentRunnerSkills, type AgentSession  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import {  DefaultAgentRunner,  type AgentRunOptions, type AgentRunnerPreferences, type AgentRunnerSkills, type AgentSession  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
 import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
@@ -59,7 +60,7 @@ function makeRunner(options: {
     eventBus?: SimpleEventBus;
     skills?: () => AgentRunnerSkills;
     preferences?: AgentRunnerPreferences;
-}): DefaultAgentRunner {
+}): { run: (args: Omit<AgentRunOptions, "session" | "registry" | "toolCtx" | "includeCompactionOrchestrator">) => Promise<Result<AgentRunResult, AppError>> } {
     const core = freshCore(getNovelMasterTestContext().conn);
     core.register("modelRequests", options.modelRequests as DefaultModelRequestService);
     if (options.eventBus != null) core.register("eventBus", options.eventBus);
@@ -74,7 +75,12 @@ function makeRunner(options: {
                 : realRepos.get(ctor, ...rest),
         execute: (fn) => realRepos.execute(fn),
     } as typeof realRepos);
-    return new DefaultAgentRunner(options.session, options.registry, options.toolCtx, false);
+    // 构造参数整改：runner 直构零参（生产经内部行 agentRunner 取件），四样每 run 数据
+    //（session / registry / toolCtx / 对话轨布尔）收进本转接面的 run 入参——调用点
+    // runner.run({...}) 形态不变。
+    const runner = new DefaultAgentRunner();
+    const runContext = { session: options.session, registry: options.registry, toolCtx: options.toolCtx, includeCompactionOrchestrator: false };
+    return { run: (args) => runner.run({ ...runContext, ...args }) };
 }
 
 const defaultRunScope = {
@@ -397,21 +403,22 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const innerRunner = new ToolRunner(registry);
+        const innerRunner = new ToolRunner<BuiltinToolContext>();
         const trackingRunner = {
             runParallel: async (...args: Parameters<ToolRunner<BuiltinToolContext>["runParallel"]>) => {
                 runParallelInvoked = true;
                 return innerRunner.runParallel(...args);
             },
-            call: innerRunner.call.bind(innerRunner),
-        } as ToolRunner<BuiltinToolContext>;
+            call: innerRunner.call.bind(innerRunner, registry),
+        } as unknown as ToolRunner<BuiltinToolContext>;
         const runner = makeRunner({
             session,
             modelRequests: model,
             registry,
             toolCtx: mockToolCtx(mockVfs()),
         });
-        (runner as { toolRunner: ToolRunner<BuiltinToolContext> }).toolRunner = trackingRunner;
+        // 构造参数整改：toolRunner 改经内部行取——桩改登记 toolRunner 行（runner 的取值属性调用时取当代登记）。
+        registerInternalRow("toolRunner", trackingRunner as never);
 
         const result = unwrap(await runner.run({
             maxSteps: 6,
@@ -497,22 +504,23 @@ describe("AgentRunner", () => {
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        const innerRunner = new ToolRunner(registry);
+        const innerRunner = new ToolRunner<BuiltinToolContext>();
         const abortAfterToolsRunner = {
             runParallel: async (...args: Parameters<ToolRunner<BuiltinToolContext>["runParallel"]>) => {
                 const results = await innerRunner.runParallel(...args);
                 controller.abort();
                 return results;
             },
-            call: innerRunner.call.bind(innerRunner),
-        } as ToolRunner<BuiltinToolContext>;
+            call: innerRunner.call.bind(innerRunner, registry),
+        } as unknown as ToolRunner<BuiltinToolContext>;
         const runner = makeRunner({
             session,
             modelRequests: model,
             registry,
             toolCtx: mockToolCtx(mockVfs()),
         });
-        (runner as { toolRunner: ToolRunner<BuiltinToolContext> }).toolRunner = abortAfterToolsRunner;
+        // 构造参数整改：toolRunner 改经内部行取——桩改登记 toolRunner 行（runner 的取值属性调用时取当代登记）。
+        registerInternalRow("toolRunner", abortAfterToolsRunner as never);
 
         const result = unwrap(await runner.run({
             maxSteps: 3,
@@ -1120,11 +1128,7 @@ describe("AgentRunner", () => {
         unwrap(await chatSession.append("user", TextBlocks.of("edit fail")));
 
         const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write(
-            "/edit-lcs.txt",
-            "function hello() { return 1; }",
-            { versionCheck: false },
-        );
+        await vfs.write("/edit-lcs.txt", "function hello() { return 1; }");
 
         const model = createMockModel([
             {
@@ -1188,8 +1192,8 @@ describe("AgentRunner", () => {
         unwrap(await chatSession.append("user", TextBlocks.of("write conflict")));
 
         const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write("/conflict.txt", "v1", { versionCheck: false });
-        await vfs.write("/conflict.txt", "v2", { versionCheck: false });
+        await vfs.write("/conflict.txt", "v1");
+        await vfs.write("/conflict.txt", "v2");
 
         const model = createMockModel([
             {
@@ -1254,11 +1258,7 @@ describe("AgentRunner", () => {
         unwrap(await chatSession.append("user", TextBlocks.of("edit lcs")));
 
         const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write(
-            "/edit-lcs.txt",
-            "function hello() { return 1; }",
-            { versionCheck: false },
-        );
+        await vfs.write("/edit-lcs.txt", "function hello() { return 1; }");
 
         const model = createMockModel([
             {
@@ -1320,11 +1320,7 @@ describe("AgentRunner", () => {
         unwrap(await chatSession.append("user", TextBlocks.of("edit bare")));
 
         const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write(
-            "/edit-lcs.txt",
-            "function hello() { return 1; }",
-            { versionCheck: false },
-        );
+        await vfs.write("/edit-lcs.txt", "function hello() { return 1; }");
 
         const model = createMockModel([
             {

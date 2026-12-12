@@ -47,19 +47,19 @@ export class FilesService implements FilesPort {
     }
 
     // nm-style: keep-public — 边界薄委托：工作区通道的唯一手机端出口（FileReferencePicker 消费）
-    /** 绑定工作区根的手机端句柄：镜像 workplace 条目工厂；根路径仍由调用方按纪律从核心层 VfsRoots 取。 */
+    /** 绑定工作区根的手机端句柄：镜像 workplace 条目（核心行 workplace 实例，rootPath 逐方法上传）；根路径仍由调用方按纪律从核心层 VfsRoots 取。 */
     openWorkplace(rootPath: string): WorkplaceHandle {
-        const workplace = this.workplace(rootPath);
+        const workplace = this.workplace;
         return {
-            rootPath: workplace.rootPath,
-            listDir: dir => workplace.listDir(dir),
-            relativePath: path => workplace.relativePath(path),
+            rootPath,
+            listDir: dir => workplace.listDir(rootPath, dir),
+            relativePath: path => workplace.relativePath(rootPath, path),
             getDirRule: dirPath => workplace.getDirRule(dirPath),
-            setDirRule: input => workplace.setDirRule(input),
+            setDirRule: input => workplace.setDirRule(rootPath, input),
             setFileRule: input => workplace.setFileRule(input),
             renameRules: (oldPrefix, newPrefix) => workplace.renameRules(oldPrefix, newPrefix),
-            buildListRows: () => workplace.buildListRows(),
-            evaluateRuleView: () => workplace.evaluateRuleView(),
+            buildListRows: () => workplace.buildListRows(rootPath),
+            evaluateRuleView: () => workplace.evaluateRuleView(rootPath),
         };
     }
 

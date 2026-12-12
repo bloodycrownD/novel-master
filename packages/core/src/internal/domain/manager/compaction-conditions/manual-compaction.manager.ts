@@ -32,7 +32,6 @@ import type { LongTaskHooks } from "@/api/model/abort/abort-scope.js";
 import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { AbortScopeFactory } from "@/internal/domain/component/abort/create-abort-scope.js";
 import type { Result } from "@/api/common/errors/either.js";
-import { CompactionOps } from "./run-compaction.manager.js";
 
 /** 桌面 handler 差异语义的数据参数（§二取消定案；缺省 = 覆盖式登记、无 deadline）。 */
 export type ManualCompactionCancelParams = {
@@ -122,7 +121,8 @@ export class ManualCompactionManager {
             // hooks 穿透到压缩本体：desktop 现值——runCompaction 内部的入口与
             // 大读之后的 hide 前检查点共用同一 scope（desktop compaction.ts:93）。
             const hooks: LongTaskHooks = {checkpoint: () => abortScope.checkpoint()};
-            const ops = new CompactionOps();
+            // ops 取内部行 compactionOps（构造参数整改：CompactionOps 登记成行，零参托管）。
+            const ops = CoreInternal.get("compactionOps");
             const result = await ops.run({sessionId, hideStartDepth: hiddenDepth.value, trigger: "manual", hooks});
             // hooks 命中时本体返回 cancelled 形态（`ok:false` 分不出取消与真失败）。
             assert(result.cancelled !== true || abortScope.reason != null, "压缩本体报 cancelled 时 scope 必有 reason");

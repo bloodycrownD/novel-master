@@ -112,7 +112,8 @@ describe("blob 回收契约（T-GC4）", () => {
         await db.createSession(projectId, sessionId);
         // 替换目标已有一份内容（import 段 B0 deletePrefix + 覆盖写都会挤出旧 blob 引用）。
         await db.writeWorkplaceFile(projectId, sessionId, "zip-old.md", "zip-resident-content");
-        const zipSvc = new VfsZipIoManager(db.conn, new SqliteVfsEntryRepository(db.conn));
+        freshCore(db.conn);
+        const zipSvc = new VfsZipIoManager();
         const bytes = VfsZipBuild.build(new Map([["zip-new.md", "zip-imported-content"]]));
         const watcher = watchSchedule();
         try {
@@ -133,7 +134,8 @@ describe("blob 回收契约（T-GC4）", () => {
         await db.createProject(projectId);
         await db.createSession(projectId, sessionId);
         await db.writeWorkplaceFile(projectId, sessionId, "card-old.md", "card-resident-content");
-        const cardSvc = new CharacterCardImportManager(db.conn, new SqliteVfsEntryRepository(db.conn));
+        freshCore(db.conn);
+        const cardSvc = new CharacterCardImportManager();
         const watcher = watchSchedule();
         try {
             const imported = await cardSvc.import(new Map([["card-new.md", "# card\n\n角色卡正文"]]), { confirmed: true, directoryPath: SessionFiles.workplaceRoot(projectId, sessionId) });
@@ -156,7 +158,8 @@ describe("blob 回收契约（T-GC4）", () => {
         // 旧版本行被挤出「当前」、blob 引用转移——没有提交后安排就要等下一次任意
         // 安排点或启动兜底才回收（正是审查点名的缺口）。
         await db.writeWorkplaceFile(projectId, sessionId, "overwrite.md", "batch-resident-content");
-        const batchSvc = new VfsBatchIoManager(db.conn, new SqliteVfsEntryRepository(db.conn));
+        freshCore(db.conn);
+        const batchSvc = new VfsBatchIoManager();
         const targetDir = SessionFiles.workplaceRoot(projectId, sessionId);
         const plan = unwrap(await batchSvc.planBatchIngest(targetDir, [
             { kind: "file", relativePath: "overwrite.md", bytes: new TextEncoder().encode("batch-overwritten-content") },

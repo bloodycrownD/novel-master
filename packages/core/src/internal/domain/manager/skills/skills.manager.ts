@@ -36,7 +36,6 @@ import { SKILLS_ROOT, VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { SkillFrontMatterValues } from "@/internal/domain/component/skills/with-skill-front-matter-values.js";
 import { SkillZip } from "@/internal/domain/component/skills/preview-skill-zip.js";
 import { NewSkillDoc } from "@/internal/domain/component/skills/build-new-skill-doc.js";
-import { VfsZipIoManager } from "@/internal/domain/manager/vfs/vfs-zip-io.manager.js";
 import type { SkillZipPreview } from "@/api/model/skills/skill-zip-preview.js";
 import type { SkillImportOutcome, SkillDocBodyVariant } from "@/api/model/skills/skill-import-outcome.js";
 import { EffectiveSkills } from "@/internal/domain/component/effective-skills/effective-skills.js";
@@ -45,8 +44,6 @@ import type { SkillDomain } from "@/api/model/skills/skill.schema.js";
 import { SkillName } from "@/api/model/skills/skill-name.js";
 import { SqliteSkillRegisterRepository } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
 import type { SkillRegisterRepository } from "@/internal/domain/repo/skills/port/skill-register.port.js";
-import { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
-import { RevisionAwareVfsService } from "@/internal/domain/manager/vfs/revision-aware.manager.js";
 import type { SkillFileContent, SkillInfoChanges, SkillListItem, SkillListScope, SkillLocation, SkillMoveTarget, SkillWriteParams } from "@/internal/domain/model/skills/skill-service-types.js";
 
 const log = LogFactory.create("skills");
@@ -113,7 +110,7 @@ export class SkillsManager {
     /** 事务入口（红线「管理器不碰连接」）：开事务经 execute（回调返回 Outcome、不许 throw），事务外取仓储经 get；单树 VFS 经 vfs 函数行现造（两域由绝对根 `/meta/skills` 与 `/projects/{pid}/meta/skills` 编码）。 */
     private get repos() { return CoreInternal.get("repos"); }
 
-    /** 单树 VFS（vfs 行缓存的是造实例的函数，本类取函数、调用点现造——行语义同 workplaceAt/vfsIo）。 */
+    /** 单树 VFS（vfs 行缓存的是造实例的函数，本类取函数、调用点现造——行语义同 vfsIo）。 */
     private get vfs() { return CoreInternal.get("vfs"); }
 
     /** 技能注册表仓储（经 repos 行按类取，事务外取件；同 SmartSortRuleManager.rules 先例收私有方法）。 */
@@ -500,10 +497,11 @@ export class SkillsManager {
                 }
             }
 
-            // 事务内单树 vfs：inner 用回调取件口取的 entry 仓储现造（事务回调里
+            // 事务内单树 vfs：经 vfs 函数行现造零参实例（构造不再收仓储——事务回调里
             // 只许用回调给的 tx）；VFS 变更走事务内形态（writeInTransaction /
-            // renamePrefixInTransaction——事务外形态会在回调内再开事务，死锁）。
-            const vfs = new RevisionAwareVfsService(new VfsManager(tx.get(SqliteVfsEntryRepository)));
+            // renamePrefixInTransaction / readInTransaction——事务外形态会在回调内再
+            // 用事务外取法取仓储，死锁）。
+            const vfs = this.vfs();
 
             // 校验链 5：目录迁移（entry_id / revision 历史自动跟随；
             // renamePrefix 无目标存在检查，由上一步事务内查重保证）
@@ -518,7 +516,7 @@ export class SkillsManager {
             // 「治好」无效技能的行为歧义
             const entryPath = `${newPrefix}/${SKILL_ENTRY_FILE}`;
             let source: string | null = null;
-            const entryRead = await vfs.read(entryPath);
+            const entryRead = await vfs.readInTransaction(tx, entryPath);
             if (entryRead.ok) {
                 source = entryRead.value.content;
             } else if (!AppErrorOps.is(entryRead.error, "VFS_NOT_FOUND")) {
@@ -604,11 +602,11 @@ export class SkillsManager {
             // 会在下一步撞 vfs_entry.path UNIQUE）
             const ensured = await ParentDirs.ensure(entryRepo, toPrefix);
             if (!ensured.ok) return { kind: "failed", error: ensured.error };
-            // 事务内单树 vfs：inner 用回调取件口取的 entry 仓储现造（事务回调里
+            // 事务内单树 vfs：经 vfs 函数行现造零参实例（构造不再收仓储——事务回调里
             // 只许用回调给的 tx）；目录迁移走事务内形态 renamePrefixInTransaction
-            //（事务外形态会在回调内再开事务，死锁）——无目标存在检查，由上一步
-            // 查重保证
-            const vfs = new RevisionAwareVfsService(new VfsManager(entryRepo));
+            //（事务外形态会在回调内再用事务外取法取仓储，死锁）——无目标存在检查，
+            // 由上一步查重保证
+            const vfs = this.vfs();
             const moved = await vfs.renamePrefixInTransaction(tx, fromPrefix, toPrefix);
             // 回调内已知失败写 failed Outcome：execute 对非 completed 分支整体回滚并原样交还。
             if (!moved.ok) return { kind: "failed", error: moved.error };
@@ -697,7 +695,7 @@ export class SkillsManager {
         if (!root.ok) return Result.err(root.error);
         const dirPath = Path.join(root.value, p.name);
         if (!dirPath.ok) return Result.err(dirPath.error);
-        const imported = await new VfsZipIoManager().import(p.bytes, {confirmed: true, directoryPath: dirPath.value});
+        const imported = await CoreInternal.get("vfsZipIoManager").import(p.bytes, {confirmed: true, directoryPath: dirPath.value});
         if (!imported.ok) return Result.err(imported.error);
         const rewriteValues = {
             ...(preview.name !== p.name ? {name: p.name} : {}),

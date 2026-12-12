@@ -12,9 +12,12 @@ import {CoreServices} from '@novel-master/core/registry';
 import {Services} from '@/lib/service/registry';
 import {asVfs, FakeVfs, makeUserVfsTurnPort, makeWorkplace, seededVfs} from './helpers/vfs-file-manager-fakes';
 
+/** workplace 假件形态：对象装配后消费方经 Services.get('workplace') 拿服务实例（rootPath 是每个方法的首参）；makeWorkplace 工厂形态仅剩 deleteRules 补偿回调这一处自用。 */
+type WorkplaceFake = WorkplaceService | ((rootPath: string) => WorkplaceService);
+
 /** 组装被测 entry manager：假件逐名登记（核心行 vfs / workplaceAt / userVfsTurn + 手机端条目 workplace 与假件行），实例经 vfsEntries 行取（spec §测试）。 */
-function makeEntryManager(vfs: FakeVfs, workplace: (rootPath: string) => WorkplaceService, rulesCleanup?: {fail?: boolean; rootPath?: string}) {
-    const {userVfsTurn, portCalls} = makeUserVfsTurnPort(rulesCleanup ? {rulesCleanupFails: rulesCleanup.fail, onRulesCleanup: path => void (workplace(rulesCleanup.rootPath ?? '/') as unknown as {deleteRules: (p: string) => unknown}).deleteRules(path)} : undefined);
+function makeEntryManager(vfs: FakeVfs, workplace: WorkplaceFake, rulesCleanup?: {fail?: boolean; rootPath?: string}) {
+    const {userVfsTurn, portCalls} = makeUserVfsTurnPort(rulesCleanup ? {rulesCleanupFails: rulesCleanup.fail, onRulesCleanup: path => void ((typeof workplace === 'function' ? workplace(rulesCleanup.rootPath ?? '/') : workplace) as unknown as {deleteRules: (p: string) => unknown}).deleteRules(path)} : undefined);
     // 真仓储/manager 行的类内取值属性在调用时现取：假核心行喂给 vfsRepo / userVfsTurnRepo，
     // 假手机端行喂给 vfsEntries / userVfsTurnManager；annotateDraftRepo 最小 union 透传
     // （状态条投影只做 chip 合并，本套件不断言批注草稿）。
@@ -29,7 +32,7 @@ function makeEntryManager(vfs: FakeVfs, workplace: (rootPath: string) => Workpla
 }
 
 /** 组装被测 list manager：vfs / workplace 条目假件登记后取 vfsList 行（workplaceOps 走核心真行）。 */
-function makeListManager(vfs: unknown, workplace: (rootPath: string) => WorkplaceService) {
+function makeListManager(vfs: unknown, workplace: WorkplaceFake) {
     Services.register('vfs', (() => vfs) as never);
     Services.register('workplace', workplace as never);
     return Services.get('vfsList');
@@ -170,18 +173,18 @@ describe('vfs-entry.manager 批量删除部分失败（cleanupRules 同事务清
 });
 
 describe('vfs-list.manager reload 数据流（listDir 一次拿齐 / vfs.list orphan 排序）', () => {
-    /** 有 workplace 的 fake：listDir 返回排序后的直接子项；旧口子留着断言零调用（包成工厂形态喂 deps.workplace）。 */
+    /** 有 workplace 的 fake（服务实例形态，rootPath 首参口径）：listDir(rootPath, dir) 返回排序后的直接子项；旧口子留着断言零调用。 */
     function makeListWorkplace(entries: WorkplaceDirEntry[]) {
-        const listDir = jest.fn(async () => ({ok: true as const, value: entries}));
+        const listDir = jest.fn(async (_rootPath: string, dir: string) => ({ok: true as const, value: entries}));
         const buildListRows = jest.fn(async () => ({ok: true as const, value: []}));
         const getDirRule = jest.fn(async () => ({ok: true as const, value: null}));
-        const workplaceInstance = {
+        const workplace = {
             rootPath: '/projects/p1/sessions/s1/workplace',
             listDir,
             buildListRows,
             getDirRule,
-        };
-        return {workplace: (() => workplaceInstance) as unknown as (rootPath: string) => WorkplaceService, listDir, buildListRows, getDirRule};
+        } as unknown as WorkplaceService;
+        return {workplace, listDir, buildListRows, getDirRule};
     }
 
     it('T-M2：有 workplace 时 reloadRows 只调一次 listDir，不调 vfs.list / buildListRows', async () => {
@@ -193,7 +196,8 @@ describe('vfs-list.manager reload 数据流（listDir 一次拿齐 / vfs.list or
         const loaded = await makeListManager(vfs, workplace).reloadRows({workplaceRootPath: '/projects/p1/sessions/s1/workplace', path: '/', labelByPath: new Map()});
         expect(loaded.ok).toBe(true);
         expect(listDir).toHaveBeenCalledTimes(1);
-        expect(listDir).toHaveBeenCalledWith('/');
+        // rootPath 是 workplace 方法首参（对象装配拍板：调用点按根上传），dir 是浏览目录。
+        expect(listDir).toHaveBeenCalledWith('/projects/p1/sessions/s1/workplace', '/');
         expect(vfs.list as jest.Mock).not.toHaveBeenCalled();
         expect(buildListRows).not.toHaveBeenCalled();
         expect(getDirRule).not.toHaveBeenCalled();
@@ -261,14 +265,14 @@ describe('vfs-list.manager reload 数据流（listDir 一次拿齐 / vfs.list or
 });
 
 describe('vfs-entry.manager 规则守卫与迁移（T-M10：迁移失败提示）', () => {
-    /** Fake workplace：rootPath / setDirRule / renameRules；renameRules 可注入失败（包成工厂形态喂 deps.workplace）。 */
+    /** Fake workplace（服务实例形态，rootPath 首参口径）：setDirRule(rootPath, input) / renameRules(oldPrefix, newPrefix)；renameRules 可注入失败。 */
     function makeRuleWorkplace(options?: {renameRulesFails?: boolean}) {
-        const setDirRuleCalls: unknown[] = [];
+        const setDirRuleCalls: {rootPath: string; input: unknown}[] = [];
         const renameCalls: {oldDir: string; newDir: string}[] = [];
-        const workplaceInstance = {
+        const workplace = {
             rootPath: '/',
-            setDirRule: async (input: unknown) => {
-                setDirRuleCalls.push(input);
+            setDirRule: async (rootPath: string, input: unknown) => {
+                setDirRuleCalls.push({rootPath, input});
                 return {ok: true as const, value: undefined};
             },
             renameRules: async (oldDir: string, newDir: string) => {
@@ -278,8 +282,8 @@ describe('vfs-entry.manager 规则守卫与迁移（T-M10：迁移失败提示�
                 }
                 return {ok: true as const, value: undefined};
             },
-        };
-        return {workplace: (() => workplaceInstance) as unknown as (rootPath: string) => WorkplaceService, setDirRuleCalls, renameCalls};
+        } as unknown as WorkplaceService;
+        return {workplace, setDirRuleCalls, renameCalls};
     }
 
     it('toggleDirRuleEnabled：根目录不可关闭，返回 WORKPLACE_ROOT_RULE_LOCKED', async () => {
@@ -295,7 +299,8 @@ describe('vfs-entry.manager 规则守卫与迁移（T-M10：迁移失败提示�
         const toggled = await manager.toggleDirRuleEnabled('/', '/docs', false);
         expect(toggled.ok).toBe(true);
         expect(toggled.ok && toggled.value).toBe(true);
-        expect(setDirRuleCalls).toEqual([{dirPath: '/docs', ruleEnabled: true}]);
+        // rootPath 首参随调用上传，规则输入原样进 core。
+        expect(setDirRuleCalls).toEqual([{rootPath: '/', input: {dirPath: '/docs', ruleEnabled: true}}]);
     });
 
     it('renameEntry 目录改名迁移规则前缀（单条 UPDATE 口径）', async () => {

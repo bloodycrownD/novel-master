@@ -49,12 +49,12 @@ function stubExportZipArchiveDefault(): void {
 
 /** core io 替身（模块级：登记表口径在它之上建一次被测仓储，jest.fn 在 beforeEach 重置）。 */
 const io = {import: mockIoImport, export: mockIoExport, exportZipArchive: mockIoExportZipArchive} as never as VfsIoService;
-/** 被测仓储：假 vfsIo（「按需现造」函数形态，同核心行缓存值）登记为核心条目后 new。
+/** 被测仓储：假 vfsIo 服务实例直接登记为核心条目（构造参数整改后核心行缓存的就是实例）后 new。
  *  vfsApi 槽装真实例：FormatError.format 的 VFS 分支经它现取核心 vfsParts 行（无状态纯格式化），文案断言照钉真实格式化结果。 */
 fakeServices('documentIoRepo', new DocumentIo());
 fakeServices('fileIoRepo', new RnFileIo());
 fakeServices('vfsApi', new VfsRepositoryApi());
-CoreServices.install({vfsIo: () => io});
+CoreServices.install({vfsIo: io});
 const repo = new VfsIoRepository();
 
 jest.mock('@react-native-documents/picker', () => ({

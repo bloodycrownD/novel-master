@@ -14,6 +14,7 @@ import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/i
 import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import {  WorkplaceManager  } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
 import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 
 /** di 测试改道（对象装配拍板②）：WorkplaceManager 零参只收 rootPath 数据参数，vfs / workplace
@@ -126,8 +127,7 @@ describe("WorkplaceService 绑定工作区根（T-WP1① 服务面）", () => {
         await db.createSession(projectId, sessionId);
         const root = `/projects/${projectId}/sessions/${sessionId}/workplace`;
         wireRepos(db.conn);
-        const wt = new WorkplaceManager(root);
-        assert.equal(wt.rootPath, root);
+        const wt = boundWorkplace(new WorkplaceManager(), root);
 
         // 往返：子目录规则全字段落库
         const dir = `${root}/故事`;
@@ -162,7 +162,7 @@ describe("WorkplaceService 绑定工作区根（T-WP1① 服务面）", () => {
         await db.createSession(projectId, sessionId);
         const root = `/projects/${projectId}/sessions/${sessionId}/workplace`;
         wireRepos(db.conn);
-        const wt = new WorkplaceManager(root);
+        const wt = boundWorkplace(new WorkplaceManager(), root);
         const oldDir = `${root}/旧名`;
         const newDir = `${root}/新名`;
         unwrap(await wt.setDirRule({ dirPath: oldDir, headCount: 4 }));
@@ -185,7 +185,7 @@ describe("WorkplaceService 绑定工作区根（T-WP1① 服务面）", () => {
         await db.createSession(projectId, sessionId);
         const root = `/projects/${projectId}/sessions/${sessionId}/workplace`;
         wireRepos(db.conn);
-        const wt = new WorkplaceManager(root);
+        const wt = boundWorkplace(new WorkplaceManager(), root);
         await db.writeWorkplaceFile(projectId, sessionId, "故事/第一章.md", "正文");
 
         const rootListing = unwrap(await wt.listDir(root));

@@ -94,7 +94,7 @@ function makeDecideHarness(options: {
 
 async function decide(h: DecideHarness): Promise<BackfillShortCircuitDecision> {
     // decide 不消费 entryRepo，给个空壳满足 deps 形状即可。
-    return new BackfillBaselineOps({ entryRepo: {} as VfsEntryRepository, messageRepo: h.messageRepo, checkpointRepo: h.checkpointRepo, sessionKkv: h.sessionKkv, projectId: "p-decide", sessionId: "s-decide" }).decideShortCircuit();
+    return new BackfillBaselineOps().decideShortCircuit({ entryRepo: {} as VfsEntryRepository, messageRepo: h.messageRepo, checkpointRepo: h.checkpointRepo, sessionKkv: h.sessionKkv, projectId: "p-decide", sessionId: "s-decide" }, );
 }
 
 describe("createBackfillBaselineOps.decideShortCircuit（决策矩阵）", () => {

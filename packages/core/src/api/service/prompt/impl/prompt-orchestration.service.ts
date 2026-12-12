@@ -38,7 +38,7 @@ export class PromptOrchestration {
 
     constructor() {
         // 两个编排管理器住内部行（sessionPromptInputManager / promptPreviewManager，行缓存
-        // 同代一份）；装配（agentRun 组装、SkillsManager 本体读口、workplaceAt 内部直构、
+        // 同代一份）；装配（agentRun 组装、SkillsManager 本体读口、workplaceManager 内部行、
         // 偏好 / repo 窄切片）已收进各类内取值属性（对象装配拍板②）。prompt 行的 R6/R7
         // 编排成员改类内取值属性直取这两行，不再经 mountOrchestration 挂载。
         const sessionPromptInput = CoreInternal.get("sessionPromptInputManager");

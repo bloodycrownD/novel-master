@@ -9,7 +9,6 @@ import {  VfsManager  } from "../../src/internal/domain/manager/vfs/vfs.manager.
 import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/api/model/session-kkv/session-kkv-domains.js";
 import {  VfsBatchIoManager  } from "../../src/internal/domain/manager/vfs/vfs-batch-io.manager.js";
-import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK  } from "../../src/internal/domain/component/vfs/vfs-import-chunk.js";
 import {  openNovelMasterTestConnection  } from "../helpers/novel-master.js";
 import {  probeTransactions, type TransactionProbe  } from "../helpers/transaction-probe.js";
@@ -195,9 +194,8 @@ describe("VfsBatchIoService", () => {
         const root = `/projects/${project.id}/workplace`;
         const vfs = ctx.projectVfs(project.id);
 
-        const batch = new VfsBatchIoManager({
-            testHook: { throwOnWriteLogical: `${root}/chap/b.md` },
-        });
+        freshCore(ctx.conn).register("vfsIoTestHook", { throwOnWriteLogical: `${root}/chap/b.md` });
+        const batch = new VfsBatchIoManager();
         const plan = unwrap(await batch.planBatchIngest(`${root}/chap`, [
             { kind: "file", relativePath: "a.md", bytes: enc("A") },
             { kind: "file", relativePath: "b.md", bytes: enc("B") },
@@ -228,9 +226,8 @@ describe("VfsBatchIoService", () => {
         const failIndex = 200; // 第 2 片（0-based）的首个文件
         const failLogical = `${root}/chap/f${String(failIndex).padStart(4, "0")}.md`;
         // 自适应分片的片边界随实测耗时漂移 ⇒ 钉住每片 200，「前 200 个 = 第 1 片」才确定。
-        const batch = new VfsBatchIoManager({
-            testHook: { throwOnWriteLogical: failLogical, fixedShardSize: CHUNK },
-        });
+        freshCore(ctx.conn).register("vfsIoTestHook", { throwOnWriteLogical: failLogical, fixedShardSize: CHUNK });
+        const batch = new VfsBatchIoManager();
         const entries = Array.from({ length: total }, (_, i) => ({
             kind: "file" as const,
             relativePath: `f${String(i).padStart(4, "0")}.md`,
@@ -328,7 +325,7 @@ describe("VfsBatchIoService", () => {
                     if (logical.endsWith("/b.md")) {
                         throw new Error("simulated write fail");
                     }
-                    unwrap(await vfs.write(logical, content, { versionCheck: false }));
+                    unwrap(await vfs.write(logical, content));
                     writtenViaWriter.push(logical);
                     return Result.ok(undefined);
                 },
@@ -638,7 +635,7 @@ describe("VfsBatchIoService 导入后清 session 提示词缓存", () => {
                     return Result.ok(undefined);
                 },
                 async writeFile(logical, content) {
-                    unwrap(await vfs.write(logical, content, { versionCheck: false }));
+                    unwrap(await vfs.write(logical, content));
                     return Result.ok(undefined);
                 },
             },
@@ -680,7 +677,7 @@ describe("VfsBatchIoService 导入后清 session 提示词缓存", () => {
                     if (logical.endsWith("/b.md")) {
                         throw new Error("simulated write fail");
                     }
-                    await vfs.write(logical, content, { versionCheck: false });
+                    await vfs.write(logical, content);
                     return Result.ok(undefined);
                 },
             },
@@ -706,9 +703,8 @@ describe("VfsBatchIoService 导入后清 session 提示词缓存", () => {
 
         // 场景一：**同片**失败（零写入）⇒ 两域保持脏 key 原样。抛错点在第 1 片内，
         // 没有任何已提交分片，门闸 writtenLogical.length > 0 不该放行。
-        const sameShardBatch = new VfsBatchIoManager({
-            testHook: { throwOnWriteLogical: `${root}/chap/b.md` },
-        });
+        freshCore(ctx.conn).register("vfsIoTestHook", { throwOnWriteLogical: `${root}/chap/b.md` });
+        const sameShardBatch = new VfsBatchIoManager();
         await seedDirtyCaches(session.id, "tc7-same-shard");
         const sameShardPlan = unwrap(await sameShardBatch.planBatchIngest(`${root}/chap`, [
             { kind: "file", relativePath: "a.md", bytes: enc("A") },
@@ -736,9 +732,8 @@ describe("VfsBatchIoService 导入后清 session 提示词缓存", () => {
         const total = 401;
         const failIndex = 200;
         const failLogical = `${root}/chap2/f${String(failIndex).padStart(4, "0")}.md`;
-        const crossShardBatch = new VfsBatchIoManager({
-            testHook: { throwOnWriteLogical: failLogical, fixedShardSize: CHUNK },
-        });
+        freshCore(ctx.conn).register("vfsIoTestHook", { throwOnWriteLogical: failLogical, fixedShardSize: CHUNK });
+        const crossShardBatch = new VfsBatchIoManager();
         const entries = Array.from({ length: total }, (_, i) => ({
             kind: "file" as const,
             relativePath: `f${String(i).padStart(4, "0")}.md`,
@@ -782,7 +777,7 @@ describe("VfsBatchIoService 分片事务计数", () => {
     let conn: TdbcConnection;
     let probe: TransactionProbe;
     let ctx: Awaited<ReturnType<typeof openNovelMasterTestConnection>>;
-    const singleTree = (): VfsService => new VfsManager(new SqliteVfsEntryRepository(conn));
+    const singleTree = (): VfsService => new VfsManager();
 
     before(async () => {
         ctx = await openNovelMasterTestConnection();
@@ -811,8 +806,11 @@ describe("VfsBatchIoService 分片事务计数", () => {
             bytes: enc(`C${i}`),
         }));
 
-        // 「恰好 3 条事务」要求片边界确定 ⇒ 钉住每片 200。
-        const batch = new VfsBatchIoManager({ testHook: { fixedShardSize: CHUNK } });
+        // 「恰好 3 条事务」要求片边界确定 ⇒ 钉住每片 200。hook 经 registerInternalRow
+        // 补登（条目优先于行缓存）——freshCore 重装会把 before() 里装的探针装饰
+        // conn 条目冲回裸连接，事务计数就全落空了。
+        registerInternalRow("vfsIoTestHook", { fixedShardSize: CHUNK });
+        const batch = new VfsBatchIoManager();
         const plan = unwrap(await batch.planBatchIngest(`${root}/chap`, entries));
         probe.reset();
         const report = unwrap(await batch.applyBatchIngest(`${root}/chap`, plan, {

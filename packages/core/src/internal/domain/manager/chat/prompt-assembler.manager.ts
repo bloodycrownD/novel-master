@@ -19,14 +19,13 @@
  * @module domain/manager/chat/prompt-assembler
  */
 
-import type {WorkplaceService} from "@/internal/domain/model/workplace/workplace.js";
 import {CoreInternal} from "@/api/registry/core-internal.js";
 import {AttachmentScanner} from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
 import {promptPathSeen} from "../../component/chat/attachment/prompt-path-seen.js";
 import {ChatMessage} from "../../component/chat/message/chat-message.js";
 import type {ChatMessageData} from "@/api/model/chat/message.js";
 import {AttachBudget} from "../../component/chat/attachment/attach-budget.js";
-import {AttachmentHydrator, type AttachmentHydratorRuntime} from "./attachment-hydrator.manager.js";
+import {type AttachmentHydratorRound, type AttachmentHydratorRuntime} from "./attachment-hydrator.manager.js";
 import {AppError} from "@/api/common/errors/app-error.js";
 import {Result} from "@/api/common/errors/either.js";
 
@@ -53,8 +52,8 @@ export interface PrepareUserMessagesForPromptRuntime extends AttachmentHydratorR
     readonly workplaceSeenPaths?: readonly string[];
     /** 宏展开所需的当前时间（默认取 new Date()）。 */
     readonly now?: Date;
-    /** 宏展开所需的 workplace 服务（用于 $filetree 实时渲染）。 */
-    readonly workplace?: WorkplaceService;
+    /** `{{$filetree}}` 实时渲染的会话工作区根（渲染侧经内部行 workplaceManager 现取管理器；服务不再绑定根）。 */
+    readonly workplaceRootPath?: string;
     /** 回合快照的 `{{$filetree}}` 预渲染结果；传入时优先于实时渲染。 */
     readonly filetree?: string;
 }
@@ -85,7 +84,7 @@ export class PromptAssembler {
         // customAttach 宏每轮展开一次，同一轮所有 user 消息复用同一份文本。
         const extraInfoRaw = runtime.extraInfo;
         const hasExtraInfo = typeof extraInfoRaw === "string" && extraInfoRaw.trim().length > 0;
-        const macroContext = {now: runtime.now, workplace: runtime.workplace, filetree: runtime.filetree};
+        const macroContext = {now: runtime.now, workplaceRootPath: runtime.workplaceRootPath, filetree: runtime.filetree};
         const extraInfoResolved = hasExtraInfo ? await CoreInternal.get("dynamicMacrosExpansion").expand(extraInfoRaw, macroContext) : undefined;
         if (extraInfoResolved !== undefined && !extraInfoResolved.ok) {
             return Result.err(extraInfoResolved.error);
@@ -100,7 +99,11 @@ export class PromptAssembler {
                 break;
             }
         }
-        const hydrator = new AttachmentHydrator(resolvedRuntime, seen, workplaceSeen, attachBudget);
+        // hydrator 取内部行 attachmentHydrator（构造参数整改：构造函数清空）；一轮 prepare
+        // 独占的状态（runtime / seen / workplaceSeen / budget / skillSnapshot）收进 round
+        // 方法参数对象，逐消息上传。
+        const hydrator = CoreInternal.get("attachmentHydrator");
+        const round: AttachmentHydratorRound = {runtime: resolvedRuntime, seen, workplaceSeen, budget: attachBudget, skillSnapshot: null};
 
         const out: ChatMessageData[] = [];
         for (let i = 0; i < messages.length; i++) {
@@ -114,7 +117,7 @@ export class PromptAssembler {
                 out.push(message);
                 continue;
             }
-            out.push(await hydrator.hydrateMessage(message, i === latestUserInputIndex));
+            out.push(await hydrator.hydrateMessage(message, i === latestUserInputIndex, round));
         }
         return Result.ok(out);
     }

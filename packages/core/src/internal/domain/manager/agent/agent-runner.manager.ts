@@ -7,7 +7,6 @@
 import { assert } from "@/api/common/assert.js";
 import { Text } from "@/api/common/text.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type { ChatMessageData, ChatMessageHeader, MessageContent } from "@/api/model/chat/message.js";
 import type { ToolResultBlock as ChatToolResultBlock, ToolUseBlock } from "@/api/model/chat/content-block.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
@@ -42,8 +41,6 @@ import type { SessionKkvService } from "@/internal/domain/repo/session-kkv/port/
 import { WorkplaceDisplayAssembler, type AssembleWorkplaceDisplayDeps, type AssembleWorkplaceDisplayOptions } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 
-import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
-import { CompactionOps } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
 import type { MessageUsage } from "@/internal/domain/model/chat/message-usage.js";
 import type { MessageAttachment } from "@/api/model/chat/message-attachment.schema.js";
 import type { ChatSession } from "@/api/model/chat/session.js";
@@ -74,6 +71,14 @@ export interface AgentRunOptions {
     readonly savedModelId: string;
     /** Workspace current model id. */
     readonly workspaceModelId: string;
+    /** 本 run 的会话（构造参数整改：原构造参数收成 run 方法参数，运行器本身登记内部行 agentRunner）。 */
+    readonly session: AgentSession;
+    /** 本 run 的工具注册表（toolRunner 行的 runParallel 参数同源透传）。 */
+    readonly registry: ToolRegistry<BuiltinToolContext>;
+    /** 本 run 的工具上下文。 */
+    readonly toolCtx: BuiltinToolContext;
+    /** 对话轨 / 事件轨差异（原构造参数）：true 时压缩链依赖（compactionConditions / messages）可取，事件轨（子代理）恒不可取。 */
+    readonly includeCompactionOrchestrator: boolean;
     readonly maxSteps?: number;
     readonly stream?: boolean;
     readonly onStream?: (event: LlmStreamEvent) => void;
@@ -139,24 +144,19 @@ export interface AgentRunnerLastPromptUsage {
 /**
  * Executes agent loops: conditions → LLM → tools → repeat up to maxSteps.
  *
- * 原 DefaultAgentRunnerDeps 依赖构造集合随对象装配改造删除（拍板②）：依赖改
- * 类内取值属性，每 run 数据（session / registry / toolCtx）留构造参数；原
- * AgentRunnerDepsAssembler.assemble 的装配职责（含对话轨 / 事件轨
- * includeCompactionOrchestrator 差异）随之收进本类。
+ * 构造参数整改（登记内部行 agentRunner，构造函数清空）：依赖（modelRequests /
+ * eventBus / sessionKkv / promptTokenUsage / skills / preferences /
+ * messageCheckpoint / compactionConditions / toolRunner）一律类内取值属性经
+ * CoreInternal 行间取；每 run 数据（session / registry / toolCtx /
+ * includeCompactionOrchestrator）是调用那一刻才知道的值，收成 run 方法的参数
+ * （AgentRunOptions 四字段）。原 AgentRunnerDepsAssembler.assemble 的装配职责
+ * （含对话轨 / 事件轨 includeCompactionOrchestrator 差异）随之收进本类。
  */
 export class DefaultAgentRunner {
-    private readonly toolRunner: ToolRunner<BuiltinToolContext>;
-
-    /** 对话轨 / 事件轨差异（原 AgentRunnerDepsAssembler.assemble 的 includeCompactionOrchestrator）：true 时压缩链依赖（compactionConditions / messages）可取，事件轨（子代理）两依赖恒不可取，与原装配逐键一致。 */
-    private readonly includeCompactionOrchestrator: boolean;
-
-    // 构造参数均为每 run 数据：session 是本 run 的会话；registry 是本 run 的工具注册表（toolRunner 构造期绑定同原口径）；toolCtx 是本 run 的工具上下文；includeCompactionOrchestrator 对话轨 true / 事件轨 false。
-    constructor(readonly session: AgentSession, private readonly registry: ToolRegistry<BuiltinToolContext>, readonly toolCtx: BuiltinToolContext, includeCompactionOrchestrator: boolean) {
-        this.toolRunner = new ToolRunner(registry);
-        this.includeCompactionOrchestrator = includeCompactionOrchestrator;
-    }
-
     private get repos() { return CoreInternal.get("repos"); }
+
+    /** 并行工具执行器（内部行 toolRunner；registry 由 runParallel 参数传入——构造参数整改）。 */
+    private get toolRunner(): ToolRunner<BuiltinToolContext> { return CoreInternal.get("toolRunner"); }
 
     /** 模型请求口（modelRequests 行）。 */
     private get modelRequests(): Pick<DefaultModelRequestService, "request"> { return CoreInternal.get("modelRequests"); }
@@ -182,17 +182,16 @@ export class DefaultAgentRunner {
     /** mutating 工具并行 settled 后同步 checkpoint；失败会中断当前 agent run（messageCheckpoint 行切片；两轨装配恒传，与原行为一致）。 */
     private get messageCheckpoint(): Pick<DefaultMessageCheckpointService, "capture" | "backfillMissingBaselines" | "release"> { return CoreInternal.get("messageCheckpoint"); }
 
-    /** 压缩条件评估器（对话轨可取；事件轨 undefined，同上）。 */
-    private compactionConditions(): CompactionConditionEvaluator | undefined {
-        return this.includeCompactionOrchestrator ? CoreInternal.get("compactionConditions") : undefined;
-    }
-
     async run(options: AgentRunOptions): Promise<Result<AgentRunResult, AppError>> {
         const { sessionId, projectId } = options;
+        const registry = options.registry;
+        const toolCtx = options.toolCtx;
+        // 压缩条件评估器（对话轨可取；事件轨 undefined——原 compactionConditions() 私有方法内联，取值随 includeCompactionOrchestrator 参数定）。
+        const compactionConditions = options.includeCompactionOrchestrator ? CoreInternal.get("compactionConditions") : undefined;
         const persistMessages = options.persistMessages !== false;
         const publishRunLifecycle = options.publishRunLifecycle !== false;
         const bus = this.eventBus;
-        const session = persistMessages ? this.session : new EphemeralOverlayAgentSession(this.session, sessionId);
+        const session = persistMessages ? options.session : new EphemeralOverlayAgentSession(options.session, sessionId);
 
         const runId = Random.uuid();
 
@@ -226,11 +225,11 @@ export class DefaultAgentRunner {
         // 死循环检测器按 run 建一个：跨轮窗口状态收在实例里，runner 不再手动维护。
         const doomLoop = new DoomLoopDetector(options.definition.runtime);
 
-        const tools = ToolDefinitions.fromRegistry(this.registry, this.toolCtx);
+        const tools = ToolDefinitions.fromRegistry(registry, toolCtx);
         // 技能索引预算：消费装配期 toolCtx.skills 的生效清单快照（每 run 一次，
         // 回合内技能启停不即时反映）；skill 被 policy 禁用时闭包为空，
         // 索引随之置空（D4：工具与索引同进退）。
-        const skillBudget = this.toolCtx.skills?.effective.filter((s) => s.effective);
+        const skillBudget = toolCtx.skills?.effective.filter((s) => s.effective);
         const skillsIndex = skillBudget?.map((s) => ({
             name: s.name,
             displayName: s.displayName ?? s.name,
@@ -384,10 +383,11 @@ export class DefaultAgentRunner {
         }
 
         try {
-            // wt 提升到循环外（仅取一次）：工作区管理器按 run 内根路径现造（带数据参数，
-            // §5.4 核心内部链直用管理器不走应用侧门面——与 run-agent-turn 同款），每步重建
-            // 会让 liveViewInFlight 并发去重跨 step 失效。
-            const wt = new WorkplaceManager(wtRootPath);
+            // wt 提升到循环外（仅取一次）：工作区管理器经内部行 workplaceManager 取（零参行，
+            // §5.4 核心内部链直用管理器不走应用侧门面——与 run-agent-turn 同款），run 内根
+            // 路径 wtRootPath 作为方法参数逐调用上传；每步重建会让评估链 inFlight 并发去重
+            // 跨 step 失效，提升语义不变。
+            const wt = CoreInternal.get("workplaceManager");
             // 回合快照预取：文本含 `$filetree` 时渲染一次供回合内全部 step 复用，
             // 否则不渲染（回退实时渲染，等价旧行为——不含该宏时也不会走到渲染）。
             const macroLayout = options.definition.prompts;
@@ -401,7 +401,7 @@ export class DefaultAgentRunner {
             const wantsTree = macroParts.join("\n").includes("$filetree");
             let turnFiletree: string | undefined;
             if (wantsTree) {
-                const rendered = await wt.renderFileTree();
+                const rendered = await wt.renderFileTree(wtRootPath);
                 if (!rendered.ok) return finishRunFailure(rendered.error);
                 turnFiletree = rendered.value;
             }
@@ -441,7 +441,7 @@ export class DefaultAgentRunner {
                 // 评估链归零）。与 desktop build 的 ctx 同款透传（见
                 // session-prompt-input.service.ts 的 `workplaceFingerprint: fingerprint`）。
                 // sessionKkv 依赖随 WorkplaceDisplayAssembler 改造收进该类内取值属性（对象装配拍板②），装配入参不再携带。
-                const assembleDeps: AssembleWorkplaceDisplayDeps = { workplace: wt, vfs: this.toolCtx.vfs, layout: options.definition.prompts };
+                const assembleDeps: AssembleWorkplaceDisplayDeps = { workplace: wt, workplaceRootPath: wtRootPath, vfs: toolCtx.vfs, layout: options.definition.prompts };
                 const assembleOptions: AssembleWorkplaceDisplayOptions = {
                     kkvSessionId: session.kkvScopeSessionId,
                     checkpoint: () => AbortScopeFactory.interruptOf(signal),
@@ -465,14 +465,14 @@ export class DefaultAgentRunner {
                 const prepareRuntime = {
                     sessionId,
                     sessionKkv: this.sessionKkv,
-                    vfs: this.toolCtx.vfs,
+                    vfs: toolCtx.vfs,
                     // seenPaths 只吃 full 档（attach 去重 S0）；workplaceSeenPaths 吃全量可见档
                     // （workplace 省略判定）——两者分家是 S0 对齐的关键。
                     seenPaths: prefixPaths,
                     workplaceSeenPaths: visiblePaths,
                     extraInfo: options.definition.prompts.customAttach,
                     now: turnNow,
-                    workplace: wt,
+                    workplaceRootPath: wtRootPath,
                     filetree: turnFiletree,
                     // skillAttach hydrate：`$技能` 首次引用附 SKILL.md 全文。
                     // 用 skills 服务而非 toolCtx.skills——后者在 skill 被 policy
@@ -495,7 +495,7 @@ export class DefaultAgentRunner {
                 // skill load seen 共享（方向 A）：把本请求可见窗口内 `$` 引用过的
                 // 技能名回填进 skills 闭包，load 工具据此返回短提示（与 $ 附件
                 // 同一可见窗口口径；压缩隐藏后自动重置，下次 load 重新附全文）。
-                const skillsSeenCtx = this.toolCtx.skills;
+                const skillsSeenCtx = toolCtx.skills;
                 if (skillsSeenCtx?.referencedNames != null) {
                     const names = skillsSeenCtx.referencedNames;
                     names.clear();
@@ -511,9 +511,9 @@ export class DefaultAgentRunner {
                 const promptRenderCtx = {
                     workplaceDisplay,
                     messages: visible,
-                    vfs: this.toolCtx.vfs,
+                    vfs: toolCtx.vfs,
                     now: turnNow,
-                    workplace: wt,
+                    workplaceRootPath: wtRootPath,
                     filetree: turnFiletree,
                     skillsIndex,
                     // 结构化文件清单（预览侧 workplace 二级卡数据源）：组装顺产直通。
@@ -526,7 +526,7 @@ export class DefaultAgentRunner {
                 if (!promptInputBuilt.ok) return finishRunFailure(promptInputBuilt.error);
                 const promptInput = promptInputBuilt.value;
 
-                if (persistMessages && this.compactionConditions() != null) {
+                if (persistMessages && compactionConditions != null) {
                     const compactionEvaluation: CompactionEvaluationContext = {
                         sessionId,
                         modelContext: { workspaceModelId: options.workspaceModelId, savedModelId: options.savedModelId },
@@ -541,7 +541,7 @@ export class DefaultAgentRunner {
                         // 之前取的），供 VisibleFloorTrigger 零读取复用。
                         visibleMessageCount,
                     };
-                    const evaluated = await this.compactionConditions()!.shouldRequestCompaction(this.session, compactionEvaluation);
+                    const evaluated = await compactionConditions!.shouldRequestCompaction(options.session, compactionEvaluation);
                     if (!evaluated.ok) return finishRunFailure(evaluated.error);
                     const shouldCompact = evaluated.value;
                     if (signal?.aborted) {
@@ -554,10 +554,10 @@ export class DefaultAgentRunner {
                         // 在 includeCompactionOrchestrator:true 时与 compactionConditions 同注入。
                         // 压缩 ops 现造（CompactionOps 无状态协作类，sessionKkv / messages 在其类内取值属性取，行实例一代一套——绑定语义与原「deps 绑死闭包」一致）；
                         // messages 切片（hide + 截断入口）对话轨可取，事件轨 undefined——原 includeCompactionOrchestrator:false 装配同款；未注入时压缩路径由 assert 拦截（子代理不注入）。
-                        const compactionMessages = this.includeCompactionOrchestrator ? CoreInternal.get("messages") : undefined;
-                        const compaction = compactionMessages == null ? null : new CompactionOps();
+                        const compactionMessages = options.includeCompactionOrchestrator ? CoreInternal.get("messages") : undefined;
+                        const compaction = compactionMessages == null ? null : CoreInternal.get("compactionOps");
                         assert(compaction != null, "compaction requires messages");
-                        const hiddenDepth = await this.compactionConditions()!.getHideStartDepth();
+                        const hiddenDepth = await compactionConditions!.getHideStartDepth();
                         if (!hiddenDepth.ok) return finishRunFailure(hiddenDepth.error);
                         const hideStartDepth = hiddenDepth.value;
                         await compaction.run({ sessionId, hideStartDepth });
@@ -618,7 +618,7 @@ export class DefaultAgentRunner {
                 if (protocol === "gemini") {
                     if (stepCompactionEmitted || !persistMessages) {
                         // 每步 tool_use 查找源（可见-only；messages 行 + 本 run toolCtx.sessionId 推导，原 assembler 同款）。
-                        const read = await CoreInternal.get("messages").listBySession(this.toolCtx.sessionId, { includeHidden: false });
+                        const read = await CoreInternal.get("messages").listBySession(toolCtx.sessionId, { includeHidden: false });
                         // nm-throw: keep — Outcome→throw 转码：同 chat-agent-session 口径，交 runner 收口。
                         if (read.kind === "failed") throw read.error;
                         assert(read.kind === "completed", "listBySession 不应产生中断");
@@ -848,7 +848,7 @@ export class DefaultAgentRunner {
                     outcomes.push(null);
                 }
 
-                const parallelResults = await this.toolRunner.runParallel(runnableCalls, this.toolCtx);
+                const parallelResults = await this.toolRunner.runParallel(registry, runnableCalls, toolCtx);
                 let parallelIdx = 0;
                 for (let i = 0; i < outcomes.length; i++) {
                     if (outcomes[i] == null) {

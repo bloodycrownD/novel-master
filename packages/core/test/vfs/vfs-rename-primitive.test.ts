@@ -24,9 +24,10 @@ novelMasterTestFixture();
 async function seed70Files(vfs: VfsService, prefix: string): Promise<void> {
     unwrap(await vfs.mkdir(prefix));
     for (let i = 0; i < 70; i++) {
-        unwrap(await vfs.write(`${prefix}/file-${i}.md`, `content-${i}`, {
-            versionCheck: false,
-        }));
+        // 统一路径模型：write 收敛为 (path, content, source?)——全局发号 + AsyncMutex
+        // 串行化写不撞号，旧的 versionCheck 选项已废除（传对象会落到 source 参数上，
+        // 驱动层绑不上直接 INFRA_UNEXPECTED_ERROR）。
+        unwrap(await vfs.write(`${prefix}/file-${i}.md`, `content-${i}`));
     }
 }
 
@@ -96,9 +97,9 @@ describe("vfs rename primitive", () => {
         const newPath = `${root}/改名后文件.md`;
 
         // 写若干版本
-        unwrap(await svfs.write(oldPath, "v1", { versionCheck: false }));
-        unwrap(await svfs.write(oldPath, "v2", { versionCheck: false }));
-        unwrap(await svfs.write(oldPath, "v3", { versionCheck: false }));
+        unwrap(await svfs.write(oldPath, "v1"));
+        unwrap(await svfs.write(oldPath, "v2"));
+        unwrap(await svfs.write(oldPath, "v3"));
 
         // 记录 rename 前的 entry_id
         const entryBefore = unwrap(await entryRepo.findByPath(oldPath));
@@ -180,7 +181,7 @@ describe("vfs rename primitive", () => {
         const newDir = `${root}/新_名%d-${suffix}`;
 
         unwrap(await svfs.mkdir(oldDir));
-        unwrap(await svfs.write(`${oldDir}/x.md`, "x", { versionCheck: false }));
+        unwrap(await svfs.write(`${oldDir}/x.md`, "x"));
 
         unwrap(await svfs.renamePrefix(oldDir, newDir));
 
@@ -218,7 +219,7 @@ describe("vfs rename primitive", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const entryRepo = new SqliteVfsEntryRepository(ctx.conn);
 
-        unwrap(await svfs.write(`${root}/a/sub/a/notes.md`, "同款正文", { versionCheck: false }));
+        unwrap(await svfs.write(`${root}/a/sub/a/notes.md`, "同款正文"));
 
         unwrap(await svfs.renamePrefix(`${root}/a`, `${root}/a_新`));
 

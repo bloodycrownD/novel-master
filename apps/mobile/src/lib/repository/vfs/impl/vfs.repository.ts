@@ -2,7 +2,7 @@
  * VFS / workplace 的 core 访问收口：带加工的四个口（deleteEntry 透传 recursive
  * 与 cleanupRules、createFile / createDirectory 收 throw 进 Result、refreshRuleSnapshot
  * 参数聚合）+ R4 规则族与下一态查询的 core workplaceOps 行包装（spec §3.2
- * vfsRepo 行 / R4）。core 服务对象经取值属性现取（核心行 vfs / conn / workplaceAt /
+ * vfsRepo 行 / R4）。core 服务对象经取值属性现取（核心行 vfs / conn / workplace /
  * workplaceOps），方法体现取，不持 runtime。
  */
 import {CoreServices, type CoreRows} from '@novel-master/core/registry';
@@ -17,9 +17,9 @@ export class VfsRepository implements VfsPort {
         return CoreServices.get('vfs');
     }
 
-    /** 工作区服务造实例函数（核心行 workplaceAt，缓存的是「按根现造」函数）：refreshRuleSnapshot 与 R4 规则族按根路径现建（镜像 runtime.workplace）。 */
-    private get workplace(): CoreRows['workplaceAt'] {
-        return CoreServices.get('workplaceAt');
+    /** 工作区服务（核心行 workplace，无参真行）：rootPath 是每个用到它的方法的首个参数，refreshRuleSnapshot 与 R4 规则族按调用上传根路径（镜像 runtime.workplace）。 */
+    private get workplace(): CoreRows['workplace'] {
+        return CoreServices.get('workplace');
     }
 
     /** workplace 规则操作零件（核心常驻行 workplaceOps）：R4 规则族与下一态查询。 */
@@ -67,11 +67,12 @@ export class VfsRepository implements VfsPort {
         }
     }
 
-    /** 规则保存后：refreshRuleSnapshot（RuleSnapshot.refresh 转调；evaluate→写 canon→clear file_cache）。workplace(rootPath) 经取值属性现取（deps 不再收 conn——会话 KKV 住核心登记表内部行，对象装配拍板②）。 */
+    /** 规则保存后：refreshRuleSnapshot（RuleSnapshot.refresh 转调；evaluate→写 canon→clear file_cache）。workplace 经取值属性现取（deps 不再收 conn——会话 KKV 住核心登记表内部行，对象装配拍板②），根路径随 deps 上传。 */
     // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
     refreshRuleSnapshot(p: {readonly sessionId: string; readonly rootPath: string}): Promise<Result<void, AppError>> {
         return this.workplaceOps.refreshRuleSnapshot(p.sessionId, {
-            workplace: this.workplace(p.rootPath),
+            workplace: this.workplace,
+            workplaceRootPath: p.rootPath,
         });
     }
 
@@ -83,7 +84,7 @@ export class VfsRepository implements VfsPort {
         return this.workplaceOps.cycleFileInclusion(p);
     }
 
-    toggleDirRuleEnabled(p: {readonly workplace: WorkplaceRuleOpsSlice; readonly dirPath: string; readonly currentlyEnabled: boolean}): Promise<Result<boolean, AppError>> {
+    toggleDirRuleEnabled(p: {readonly workplace: WorkplaceRuleOpsSlice; readonly rootPath: string; readonly dirPath: string; readonly currentlyEnabled: boolean}): Promise<Result<boolean, AppError>> {
         return this.workplaceOps.toggleDirRuleEnabled(p);
     }
 
@@ -91,7 +92,7 @@ export class VfsRepository implements VfsPort {
         return this.workplaceOps.migrateRulesForRename({...p, vfs: this.vfs()});
     }
 
-    setDefaultDirRule(p: {readonly workplace: WorkplaceRuleOpsSlice; readonly dirRule: SetDirRuleInput}): Promise<Result<void, AppError>> {
+    setDefaultDirRule(p: {readonly workplace: WorkplaceRuleOpsSlice; readonly rootPath: string; readonly dirRule: SetDirRuleInput}): Promise<Result<void, AppError>> {
         return this.workplaceOps.setDefaultDirRule(p);
     }
 

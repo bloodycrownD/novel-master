@@ -19,6 +19,7 @@ import {TextBlocks} from '@novel-master/core/model/chat';
 // DefaultAgentDefinition 已随 service-rules R1 收进 internal（G-B 撤桶）：经 shim 直连 dist 深文件。
 import {DefaultAgentDefinition, SessionPromptInputManager} from '../test-utils/core-shim';
 import {bindCoreInternal} from '@/api/registry/core-internal.js';
+import {AttachmentHydrator} from '@/internal/domain/manager/chat/attachment-hydrator.manager.js';
 import {PromptAssembler} from '@/internal/domain/manager/chat/prompt-assembler.manager.js';
 import {PromptBuilder} from '@/internal/domain/manager/prompt/render-prompt.manager.js';
 
@@ -67,9 +68,14 @@ function makeStubDeps(): void {
             ],
         })),
     });
-    // vfs 行是「造实例的函数」条目；workplaceAt / skills 已随对象装配改 manager 内部
-    // 现造（构造纯存根，测试不触成员），不进表。
+    // vfs 行是「造实例的函数」条目；workplace 走内部行 workplaceManager、prepare 段
+    // hydrator 走内部行 attachmentHydrator（均经类内取值属性现取）——workplaceManager
+    // 本文件 assemble 已换成可控桩、不触管理器成员，给纯存根保住取件面；hydrator 给
+    // 真实例（纯类无依赖，空附件路径直返回，保住 prepare 段真链口径）；skills 仍需
+    // 进表（prepareRuntime 无条件取件）。
     coreEntries.set('vfs', jest.fn(() => ({})));
+    coreEntries.set('workplaceManager', {});
+    coreEntries.set('attachmentHydrator', new AttachmentHydrator());
     // skills 行（skillAttach hydrate 用，prepareRuntime 无条件取件）：本文件用例
     // 无 $技能 引用、不触成员，给空清单假件保住取件面。
     coreEntries.set('skills', {

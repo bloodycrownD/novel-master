@@ -58,13 +58,15 @@ function failedOutcome(error: unknown): ParallelToolOutcome {
 /**
  * Executes tools from a registry with schema validation and consistent errors.
  *
+ * 构造参数整改（登记内部行 `toolRunner`，构造函数清空）：本 run 的工具注册表
+ * registry 是调用那一刻才知道的值——call / runParallel 每次由调用方传入，
+ * 不再进构造函数。
+ *
  * @remarks
  * - NOT_FOUND, INVALID_ARGUMENT, FAILED are always surfaced as {@link ToolError}.
  * - Underlying failures are preserved via `cause` (see {@link ToolError}).
  */
 export class ToolRunner<Ctx = unknown> {
-    constructor(private readonly registry: ToolRegistry<Ctx>) {}
-
     /**
    * Calls a tool by name with input and context.
    *
@@ -76,8 +78,8 @@ export class ToolRunner<Ctx = unknown> {
    *   通道）；在途竞速的取消同样沿 `Result.err(TOOL_CANCELLED)` 返回（call 的 catch
    *   收编），Promise 不 reject。`TOOL_CANCELLED` 码保留作展示标签（UI 不弹错误文案）。
    */
-    async call<Output = unknown>(name: string, input: unknown, ctx: Ctx): Promise<Result<Output, AppError>> {
-        const tool = this.registry.get(name);
+    async call<Output = unknown>(registry: ToolRegistry<Ctx>, name: string, input: unknown, ctx: Ctx): Promise<Result<Output, AppError>> {
+        const tool = registry.get(name);
         if (!tool) {
             return Result.err(new AppError("TOOL_NOT_FOUND", {toolName: name, detail: `Tool not registered: ${name}`}));
         }
@@ -156,7 +158,7 @@ export class ToolRunner<Ctx = unknown> {
    *
    * nm-style: keep-public — 两处生产调用（user-vfs-turn 并行工具回合 + agent-runner 并行批），非单点不可内联；并发 worker 主循环与同路径串行化是编排逻辑本体。
    */
-    async runParallel(calls: readonly ToolCall[], ctx: Ctx, options?: { concurrency?: number }): Promise<ParallelToolOutcome[]> {
+    async runParallel(registry: ToolRegistry<Ctx>, calls: readonly ToolCall[], ctx: Ctx, options?: { concurrency?: number }): Promise<ParallelToolOutcome[]> {
         if (calls.length === 0) {
             return [];
         }
@@ -189,7 +191,7 @@ export class ToolRunner<Ctx = unknown> {
                 }
                 try {
                     try {
-                        const result = await this.call(call.name, call.input, ctx);
+                        const result = await this.call(registry, call.name, call.input, ctx);
                         // 已知失败与取消都沿 Result.err 接力：TOOL_CANCELLED 收成取消 outcome
                         // （保留 error 供展示层沿用 AppErrorOps.is 分类），其余原样落失败。
                         outcomes[index] = result.ok ? { ok: true, output: result.value } : failedOutcome(result.error);

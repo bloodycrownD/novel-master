@@ -472,9 +472,7 @@ describe("Chat services", () => {
             "assistant",
             TextBlocks.of("checkpoint"),
         ));
-        await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1", {
-            versionCheck: false,
-        });
+        await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
         const checkpointRepo = new SqliteMessageCheckpointRepository(ctx.conn);
         assert.equal(

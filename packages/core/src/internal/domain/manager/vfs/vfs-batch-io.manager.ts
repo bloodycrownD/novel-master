@@ -61,24 +61,18 @@ function exportRelativePath(childLogical: string, anchorLogical: string, selecti
     return Result.ok(under.length === 0 ? rootName : `${rootName}/${under}`);
 }
 
-type VfsBatchIoManagerOptions = {
-    /** @internal 回滚单测专用 */
-    readonly testHook?: VfsBatchImportTestHook;
-};
-
 /** 内部协作对象：批量协议四成员签名随 {@link VfsIoService} 的迁入成员锁定。 */
 export class VfsBatchIoManager implements Pick<VfsIoService, "planBatchIngest" | "applyBatchIngest" | "applyBatchIngestWithWriter" | "planBatchExport"> {
-    private readonly testHook?: VfsBatchImportTestHook;
-
     // 对象装配拍板② + 红线「管理器不碰连接」：依赖在类内部、用的时候才取——开事务与
     // 事务外取仓储一律经内部行 repos（RepositoryManager），会话 KKV 经 CoreInternal 取
-    // 内部行（不存和某一代绑定的实例）。
+    // 内部行（不存和某一代绑定的实例）。构造参数整改：构造函数清空，登记内部行
+    // vfsBatchIoManager——测试缝 testHook 经可选条目 vfsIoTestHook 取值属性取
+    //（生产不装 = undefined，测试经登记表 register 注入）。
     private get repos() { return CoreInternal.get("repos"); }
     private get sessionKkv() { return CoreInternal.get("sessionKkv"); }
 
-    constructor(options: VfsBatchIoManagerOptions = {}) {
-        this.testHook = options.testHook;
-    }
+    /** 回滚单测注入缝（可选条目 vfsIoTestHook；生产未装 = undefined）。 */
+    private get testHook(): VfsBatchImportTestHook | undefined { return CoreInternal.get("vfsIoTestHook"); }
 
     async planBatchIngest(targetDir: string, entries: readonly BatchIngestRawEntry[]): Promise<Result<BatchIngestPlan, AppError>> {
         const resolvedTarget = Path.normalize(targetDir);

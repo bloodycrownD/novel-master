@@ -22,6 +22,7 @@ import {  SmartSortRuleCompiler  } from "../../src/internal/domain/component/sma
 import {  WorkplaceManager  } from "../../src/internal/domain/manager/workplace/workplace.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
+import {  boundWorkplace  } from "../helpers/bound-workplace.js";
 import {  CoreServices  } from "@novel-master/core/registry";
 
 /**
@@ -93,7 +94,7 @@ function createSpyingWorkplaceService(conn: import("@novel-master/core").TdbcCon
         },
     } as never);
 
-    const wt = new WorkplaceManager(rootPath);
+    const wt = boundWorkplace(new WorkplaceManager(), rootPath);
 
     return { wt, calls, rootPath };
 }

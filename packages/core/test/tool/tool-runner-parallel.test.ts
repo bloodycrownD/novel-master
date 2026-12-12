@@ -36,10 +36,10 @@ describe("ToolRunner.runParallel", () => {
 
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
-        const runner = new ToolRunner(registry);
+        const runner = new ToolRunner();
         const ctxForTools = makeToolContext(vfs, project.id, session.id);
 
-        const outcomes = await runner.runParallel(
+        const outcomes = await runner.runParallel(registry, 
             [
                 { name: "write", input: { path: `${wp}/a.md`, content: "A" } },
                 { name: "write", input: { path: `${wp}/b.md`, content: "B" } },
@@ -73,7 +73,7 @@ describe("ToolRunner.runParallel", () => {
 
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
-        const runner = new ToolRunner(registry);
+        const runner = new ToolRunner();
         const ctxForTools = makeToolContext(vfs, project.id, session.id);
 
         const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -87,7 +87,7 @@ describe("ToolRunner.runParallel", () => {
             return originalWrite(path, content, options);
         };
 
-        await runner.runParallel(
+        await runner.runParallel(registry, 
             [
                 { name: "write", input: { path: `${wp}/race.md`, content: "first" } },
                 { name: "write", input: { path: `${wp}/race.md`, content: "second" } },
@@ -116,10 +116,10 @@ describe("ToolRunner.runParallel", () => {
 
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
-        const runner = new ToolRunner(registry);
+        const runner = new ToolRunner();
         const ctxForTools = makeToolContext(vfs, project.id, session.id);
 
-        const outcomes = await runner.runParallel(
+        const outcomes = await runner.runParallel(registry, 
             [
                 { name: "read", input: { path: `${wp}/x.md` } },
                 { name: "read", input: { path: `${wp}/y.md` } },
@@ -161,8 +161,8 @@ describe("ToolRunner.runParallel", () => {
             },
         });
 
-        const runner = new ToolRunner(registry);
-        await runner.runParallel(
+        const runner = new ToolRunner();
+        await runner.runParallel(registry, 
             Array.from({ length: 6 }, (_, i) => ({
                 name: "test.slow",
                 input: { id: i },

@@ -211,17 +211,16 @@ jest.mock('@/lib/service/registry', () => ({
 }));
 fakeServices('files', {unifiedToolTurnEnabled: () => false});
 fakeServices('vfsApi', {refreshRuleSnapshot: async () => ({ok: true as const, value: undefined}), pickImportBytes: mockPickImportBytes, importBytes: mockImportBytes, exportBytes: mockExportBytes, inclusionModeLabel: mode => CoreServices.get('workplaceOps').inclusionModeLabel(mode), nextInclusionMode: mode => CoreServices.get('workplaceOps').nextInclusionMode(mode), validateEntryName: name => CoreServices.get('vfsParts').validateEntryName(name), formatErrorForUser: (error: unknown) => CoreServices.get('vfsParts').formatErrorForUser(error)});
-// vfs 仓储链的 core 触点走核心登记表行：vfs / workplaceAt 两行盖同名 FAKE 造实例
-// 函数（VfsRepository / UserVfsTurnRepository 经取值属性现取），userVfsTurn 行沿用
+// vfs 仓储链的 core 触点走核心登记表行：vfs 行盖同名 FAKE 造实例函数（VfsRepository /
+// UserVfsTurnRepository 经取值属性现取），workplace 行随构造参数整改改实例行，盖
+// FAKE_WORKPLACE 本体（登记在 FAKE_WORKPLACE 声明之后，见下）；userVfsTurn 行沿用
 // 旧 harness 的 {} 替身（本套件不触其业务路径）；workplaceOps / vfsParts 是纯零件
 // 常驻行，真行零装配直用。
 CoreServices.register('vfs', (() => FAKE_VFS) as never);
-CoreServices.register('workplaceAt', (() => FAKE_WORKPLACE) as never);
 CoreServices.register('userVfsTurn', {} as never);
-// vfsList / vfsEntries 两行真类零参构造，四个依赖槽（vfs / workplace / vfsRepo /
+// vfsList / vfsEntries 两行真类零参构造，依赖槽（vfs / workplace / vfsRepo /
 // userVfsTurnManager / userVfsTurnRepo）逐名给 FAKE 桥接或真类实例。
 fakeServices('vfs', (() => FAKE_VFS) as never);
-fakeServices('workplace', (() => FAKE_WORKPLACE) as never);
 fakeServices('vfsList', new VfsListManager());
 fakeServices('vfsRepo', new VfsRepository());
 fakeServices('userVfsTurnRepo', new UserVfsTurnRepository());
@@ -328,6 +327,13 @@ const OPEN_FILE = jest.fn();
 // 默认 rootPath 一致；rootPath=/subdir 的用例不锁面包屑文案）。
 const FAKE_WORKPLACE = {rootPath: '/', listDir, getDirRule, setDirRule, setFileRule, relativePath: (path: string) => Path.relative('/', path)};
 const FAKE_VFS = {list, relativePath: (path: string, base: string) => Path.relative(base, path)};
+// workplace 行随构造参数整改改实例行（原 workplaceAt 造实例行退役，rootPath 逐方法
+// 上传，listDir(rootPath, path)）：mobile 行（VfsListManager / VfsEntryManager 经
+// Services.get('workplace') 直调方法）与核心行（VfsRepository 经 CoreServices.get
+// ('workplace') 现取）都盖 FAKE_WORKPLACE 本体。登记必须在 FAKE_WORKPLACE 初始化
+// 之后（fakeGet 直存直取，不再走造实例闭包）。
+fakeServices('workplace', FAKE_WORKPLACE as never);
+CoreServices.register('workplace', FAKE_WORKPLACE as never);
 // 会话工作区根（统一路径模型）；sessionId 与 pull/push 判定用它。
 const SESSION_ROOT = '/projects/p1/sessions/s1/workplace';
 
@@ -390,7 +396,8 @@ describe('VfsFileManager session list (no BlockStore capture)', () => {
         });
 
         expect(listDir).toHaveBeenCalledTimes(1);
-        expect(listDir).toHaveBeenCalledWith('/');
+        // 实例行 rootPath 逐方法上传：listDir(工作区根, 目标目录)。
+        expect(listDir).toHaveBeenCalledWith('/', '/');
         expect(list).not.toHaveBeenCalled();
     });
 
@@ -411,7 +418,7 @@ describe('VfsFileManager session list (no BlockStore capture)', () => {
         expect(setFileRule).toHaveBeenCalledWith({path: '/note.md', inclusionMode: 'show'});
         // 规则写成功后直接重调 listDir 刷新，仍不触碰 vfs.list。
         expect(listDir).toHaveBeenCalledTimes(2);
-        expect(listDir).toHaveBeenLastCalledWith('/');
+        expect(listDir).toHaveBeenLastCalledWith('/', '/');
         expect(list).not.toHaveBeenCalled();
     });
 
@@ -426,7 +433,8 @@ describe('VfsFileManager session list (no BlockStore capture)', () => {
             tree!.update(<Host rootPath="/subdir" />);
             await flushPromises();
         });
-        expect(listDir).toHaveBeenCalledWith('/subdir');
+        // 工作区根不变（FAKE_WORKPLACE.rootPath = '/'），换的是目标目录。
+        expect(listDir).toHaveBeenCalledWith('/', '/subdir');
     });
 
     it('T-WEC6: setDirRule 经文件浏览器成功且不依赖 capture', async () => {
@@ -463,8 +471,8 @@ describe('VfsFileManager session list (no BlockStore capture)', () => {
         });
 
         expect(setDirRule).toHaveBeenCalled();
-        // 规则保存后直接重调 listDir。
-        expect(listDir).toHaveBeenCalledWith('/');
+        // 规则保存后直接重调 listDir（rootPath 逐方法上传）。
+        expect(listDir).toHaveBeenCalledWith('/', '/');
     });
 
     it('file toggle-include 仅 cycle 规则（setFileRule auto→show），无 BlockStore', async () => {

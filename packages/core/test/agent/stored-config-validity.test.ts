@@ -1,4 +1,3 @@
-import { VfsManager } from "../../src/internal/domain/manager/vfs/vfs.manager.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  SerializationDecode  } from "../../src/api/common/serialization/decode.js";
@@ -7,8 +6,6 @@ import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/a
 import {  AGENT_LIST_LABELS, AgentDefinitionWire, DefaultAgentDefinition, STORED_CONFIG_LABELS  } from "../../src/internal/domain/component/agent/stored-config-validity/index.js";
 import {  FileAgentDefinitionRepository  } from "../../src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.js";
 import { RevisionAwareVfsService } from "../../src/internal/domain/manager/vfs/revision-aware.manager.js";
-import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
-import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
@@ -111,8 +108,8 @@ novelMasterTestFixture();
 describe("getRawWire + assess 集成", () => {
     it("FileAgentDefinitionRepository.getRawWireAt 不校验 schema，可 assess", async () => {
         const ctx = getNovelMasterTestContext();
-        const repo = new FileAgentDefinitionRepository(new DefaultVfsService(new VfsManager(new SqliteVfsEntryRepository(ctx.conn))));
-        const vfs = new RevisionAwareVfsService(new DefaultVfsService(new VfsManager(new SqliteVfsEntryRepository(ctx.conn))));
+        const repo = new FileAgentDefinitionRepository();
+        const vfs = new RevisionAwareVfsService();
         // 直写一个 schema 校验必败的 YAML（wire 本身合法）——健康检查要在坏定义上给出 invalid。
         const legacyYaml = "schemaVersion: 1\nname: broken\nprompts:\n  blocks: {}\n";
         unwrap(await vfs.write("/meta/agents/legacy-agent.yaml", legacyYaml));
